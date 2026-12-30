@@ -4,8 +4,9 @@
 // slides a panel out and another in. It slides in when the first opens and
 // out when the last closes (usePresence), still showing what it held.
 
-import { useRef } from 'react';
+import { useState } from 'react';
 import { usePresence } from './usePresence';
+import { SidePanel } from '../SidePanel';
 
 /**
  * @param {{
@@ -18,21 +19,21 @@ import { usePresence } from './usePresence';
 export function ViewerSidePanel({ id, mode, label, children }) {
   const presence = usePresence(!!mode);
   // While it slides out the panel keeps the content it was closed on.
-  const lastModeRef = useRef(mode);
-  if (mode) lastModeRef.current = mode;
-  const shown = mode || lastModeRef.current;
+  const [lastMode, setLastMode] = useState(mode);
+  if (mode && mode !== lastMode) setLastMode(mode);
+  const shown = mode || lastMode;
   if (!presence.mounted || !shown) return null;
   return (
-    <aside
+    <SidePanel
       id={id}
       aria-label={label}
+      floating={false}
+      width={342}
       className={`artifact-side-panel${presence.leaving ? ' is-leaving' : ''}`}
       data-mode={shown}
       data-testid="viewer-side-panel"
     >
       <div key={shown} className="artifact-side-panel-content">{children(shown)}</div>
-    </aside>
+    </SidePanel>
   );
 }
-
-export default ViewerSidePanel;

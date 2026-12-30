@@ -8,8 +8,9 @@ import { formatShortcut } from './canvasOps';
 import { placeCaret } from './caret';
 import { editingHost, elementOf, leafOf, selectionSpan } from './crossEdit';
 
-/** What a leaf registers with: `register(el, handlersRef)` and `hasCaret(el)`; null outside a root. */
-export const EditRootContext = createContext(null);
+/** What a leaf registers with: `register(el, handlersRef)` and `hasCaret(el)`; null outside a root.
+ * @typedef {{ register: (el: HTMLElement, handlersRef: import('react').RefObject<object>) => () => void, hasCaret: (el: HTMLElement) => boolean }} EditRoot */
+export const EditRootContext = createContext(/** @type {EditRoot | null} */ (null));
 export const useEditRoot = () => useContext(EditRootContext);
 
 const EMPTY = {};
@@ -27,7 +28,7 @@ const CONTROLS = 'button, a[href], input, textarea, select, label, [role="button
  */
 export function useEditableRoot(rootRef, { enabled, onCross }) {
   const leaves = useRef(new Map());
-  const current = useRef(null);
+  const current = useRef(/** @type {HTMLElement | null} */ (null));
   const cross = useRef(onCross);
   useLayoutEffect(() => { cross.current = onCross; });
   const emit = (kind, range, text = '', files = []) => cross.current({ kind, text, range, files });
@@ -205,7 +206,17 @@ export function useEditableRoot(rootRef, { enabled, onCross }) {
     }
     // Not a return on defaultPrevented: the pane takes Cmd+B, I and K from the
     // app's shortcuts that way, and the leaf still formats with them.
-    if (!ours(e)) return;
+    const selectAll = (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'a';
+    if (!ours(e)) {
+      // A field of its own in a block (a table's cell) keeps select-all to
+      // itself: the browser would take the whole doc, for the next key to replace.
+      const host = editingHost(e.target, root);
+      if (selectAll && host && host !== root && host.isContentEditable) {
+        e.preventDefault();
+        placeCaret(host, 'all');
+      }
+      return;
+    }
     const span = sync() ?? selectionSpan(root);
     if (span.cross) {
       // A composition cannot be cancelled: the selection goes before it starts.
@@ -216,8 +227,7 @@ export function useEditableRoot(rootRef, { enabled, onCross }) {
     }
     const leaf = leafFor(e, span);
     if (!leaf) return;
-    const mod = e.metaKey || e.ctrlKey;
-    if (mod && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'a' && span.range?.toString() !== leaf.textContent) {
+    if (selectAll && span.range?.toString() !== leaf.textContent) {
       // Select all takes the block's text first, then everything.
       e.preventDefault();
       placeCaret(leaf, 'all');

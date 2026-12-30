@@ -66,7 +66,7 @@ function ensureClaudeConfigDefaults(configDir: string, cwd: string): void {
       changed = true;
     }
     const realCwd = fs.realpathSync(cwd);
-    const projects = (state.projects && typeof state.projects === 'object' ? state.projects : {}) as Record<string, any>;
+    const projects = (state.projects && typeof state.projects === 'object' ? state.projects : {}) as Record<string, Record<string, unknown> | undefined>;
     if (!projects[realCwd]?.hasTrustDialogAccepted) {
       projects[realCwd] = { ...projects[realCwd], hasTrustDialogAccepted: true };
       state.projects = projects;
@@ -89,6 +89,16 @@ interface CodingTerminalOptions {
 interface StartResult {
   ok: boolean;
   reason?: string;
+}
+
+/** What coding-pty-host.ts posts back over the utility process port. */
+interface PtyHostMessage {
+  type?: 'started' | 'data' | 'exit' | 'error';
+  data?: string;
+  exitCode?: number;
+  where?: string;
+  reason?: string;
+  stack?: string | null;
 }
 
 const sessions = new Map<string, UtilityProcess>();
@@ -146,8 +156,8 @@ export async function startCodingTerminal(
     const worktree = await ensureTaskWorktree(opts.projectPath, taskId);
     cwd = worktree.path;
     isNewSession = worktree.isNew;
-  } catch (err: any) {
-    diagnostic("main.coding-terminal", "ERROR", "coding_terminal_failed_to_set_up_task_worktree_falling_back_to_project_dir", '[coding-terminal] failed to set up task worktree, falling back to project dir', err?.message || err);
+  } catch (err) {
+    diagnostic("main.coding-terminal", "ERROR", "coding_terminal_failed_to_set_up_task_worktree_falling_back_to_project_dir", '[coding-terminal] failed to set up task worktree, falling back to project dir', (err as Error | null)?.message || err);
   }
 
   // Per-project, not a single shared dir — keeps MindsHub Claude Code
@@ -176,7 +186,7 @@ export async function startCodingTerminal(
       finish({ ok: false, reason: 'Timed out starting the coding terminal.' });
     }, START_TIMEOUT_MS);
 
-    child.on('message', (msg: any) => {
+    child.on('message', (msg: PtyHostMessage | null | undefined) => {
       switch (msg?.type) {
         case 'started':
           sessions.set(taskId, child);

@@ -128,7 +128,7 @@ function noticeCount(notify) {
   return count(notify.user_ids) + count(notify.emails);
 }
 
-/** The Share panel or dialog opened. `isShared` is null while the audience is unknown. */
+/** The Share dialog opened. `isShared` is null while the audience is unknown. */
 export function reportShareOpened(artifact, { entry, isShared = null }) {
   safely(() => trackArtifactShareOpened({ ...ref(artifact, entry), isShared }));
 }
@@ -178,13 +178,13 @@ export function reportAccessChangeFailed(artifact, { entry, reason, status = nul
 /**
  * A copy button put the artifact's link on the clipboard. `access` is the
  * audience it was set to then (ShareSnapshot's `audience`); `copiedFrom` is
- * 'panel' (the Share panel) or 'viewer_header' (the address in the header).
+ * 'panel' (the Share dialog) or 'viewer_header' (the address in the header).
  */
 export function reportLinkCopied(artifact, { entry, access = 'unknown', copiedFrom = 'panel' }) {
   safely(() => trackArtifactLinkCopied({ ...ref(artifact, entry), access, copiedFrom }));
 }
 
-/** Which Share panel an open showed, once it is known (sharePanel's SHARE_PANEL). */
+/** Which Share dialog an open showed, once it is known (sharePanel's SHARE_PANEL). */
 export function reportSharePanelShown(artifact, { entry, panel }) {
   safely(() => trackArtifactSharePanelShown({ ...ref(artifact, entry), panel }));
 }

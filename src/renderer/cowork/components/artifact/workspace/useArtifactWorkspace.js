@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { host } from '../../../../platform/host';
 import i18n from '../../../../lib/i18n';
 import { productName } from '../../../../lib/deploymentBrand';
-import { draftCommentsNeedProvision } from '../../../lib/draftComments';
+import { draftCommentsNeedProvision, reviewerMayComment } from '../../../lib/draftComments';
 import {
   cancelAgentRepair,
   canUseArtifactWorkspace,
@@ -32,8 +32,8 @@ const OWNER_CAPABILITIES = {
   canResolveComments: true,
 };
 
-const REVIEWER_FALLBACK_CAPABILITIES = {
-  role: 'reviewer',
+const COMMENTER_FALLBACK_CAPABILITIES = {
+  role: 'commenter',
   canPreview: true,
   canComment: true,
 };
@@ -128,7 +128,7 @@ export function useArtifactWorkspace(artifact, { open, onChange, previewOnly = f
   // the ENG-2979 authorship tag — read this instead of `capabilities` alone.
   const capabilitiesFromServer = capabilities != null
     && capabilities !== OWNER_CAPABILITIES
-    && capabilities !== REVIEWER_FALLBACK_CAPABILITIES;
+    && capabilities !== COMMENTER_FALLBACK_CAPABILITIES;
 
   const refreshHistory = useCallback(async (
     path = source?.path,
@@ -170,7 +170,7 @@ export function useArtifactWorkspace(artifact, { open, onChange, previewOnly = f
       // server answers, and provisioning is owner-only: a reviewer asking for
       // it is refused, which used to read as an error banner with comments
       // switched off — the exact state draft review exists to avoid.
-      let review = null;
+      let review;
       try {
         review = await loadArtifactReview(artifact);
       } catch (reviewError) {
@@ -214,10 +214,9 @@ export function useArtifactWorkspace(artifact, { open, onChange, previewOnly = f
           else setError(accessError.message);
         }
       } else {
-        // The GET having succeeded IS the grant — the owner minted the auth
-        // rule when they turned draft review on, so the comments API already
-        // authorizes this reviewer and there is nothing to provision.
-        setCommentsReady(true);
+        // A reviewer provisions nothing, and may see an artifact they can't
+        // comment on (a public one), where the comments API would refuse them.
+        setCommentsReady(reviewerMayComment(review));
       }
     } else {
       // Desktop uses the local atomic comment journal keyed by the same stable
@@ -290,7 +289,7 @@ export function useArtifactWorkspace(artifact, { open, onChange, previewOnly = f
     } catch (loadError) {
       if (!isCurrent()) return;
       if (loadError?.status === 403) {
-        setCapabilities(nextCapabilities || REVIEWER_FALLBACK_CAPABILITIES);
+        setCapabilities(nextCapabilities || COMMENTER_FALLBACK_CAPABILITIES);
         setStatus('ready');
       } else if (loadError?.status === 404 || loadError?.status === 422) {
         // Unsupported artifacts can still preview, publish and review. A
@@ -497,7 +496,7 @@ export function useArtifactWorkspace(artifact, { open, onChange, previewOnly = f
   const refreshRepair = useCallback(async () => {
     if (!repair?.id) return null;
     const generation = workspaceGeneration.current;
-    const detail = await loadAgentRepair(artifact, repair.id);
+    const detail = await loadAgentRepair(artifact, repair?.id);
     if (workspaceGeneration.current !== generation) return null;
     setRepair(detail.repair);
     if (detail.compare) {
@@ -531,7 +530,7 @@ export function useArtifactWorkspace(artifact, { open, onChange, previewOnly = f
     // repair to release, so a reviewer is never sent into a 403 for resolving.
     if (!commentThreadId || !source) return null;
     const generation = workspaceGeneration.current;
-    let result = null;
+    let result;
     try {
       result = await releaseAgentRepairs(artifact, commentThreadId);
     } catch (releaseError) {
@@ -562,7 +561,7 @@ export function useArtifactWorkspace(artifact, { open, onChange, previewOnly = f
       return { decided: false, reason: 'missing-repair' };
     }
     const generation = workspaceGeneration.current;
-    const decided = await decideAgentRepair(artifact, repair.id, decision, {
+    const decided = await decideAgentRepair(artifact, repair?.id, decision, {
       // Accept writes no content, so the head the user was shown is enough.
       // Reject restores over head and would discard anything written since, so
       // it travels only with a head the user was actually warned about.

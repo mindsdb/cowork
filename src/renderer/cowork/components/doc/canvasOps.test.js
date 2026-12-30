@@ -21,6 +21,8 @@ describe('slash menu', () => {
     expect(slashItems('heading', false).map((i) => i.key)).toEqual(['heading1', 'heading2', 'heading3']);
     expect(slashItems('numbered', false).map((i) => i.label)).toEqual(['Numbered list']);
     expect(slashItems('zzz', true)).toEqual([]);
+    expect(slashItems('diagram', true).map((i) => i.key)).toEqual(['mermaid']);
+    expect(slashItems('mermaid', true).map((i) => i.label)).toEqual(['Diagram']);
   });
 
   it('reads a command being typed, and nothing else', () => {
@@ -293,6 +295,8 @@ describe('blockLabel', () => {
     expect(blockLabel(p('b'))).toBe('Empty paragraph');
     expect(blockLabel({ id: 'b', type: 'table', columns: [], rows: [] })).toBe('Table');
     expect(blockLabel({ id: 'b', type: 'chart' })).toBe('Chart');
+    expect(blockLabel({ id: 'b', type: 'code', language: 'js', code: 'x' })).toBe('Code');
+    expect(blockLabel({ id: 'b', type: 'code', language: 'Mermaid', code: 'x' })).toBe('Diagram');
     expect(blockLabel({ id: 'b', type: 'mystery' })).toBe('Block');
   });
 });
@@ -323,5 +327,43 @@ describe('placeFloat', () => {
 
   it('defaults to a point-sized popover', () => {
     expect(placeFloat(rect, {}, viewport)).toEqual({ top: 126, left: 200 });
+  });
+});
+
+describe('in a doc edited together', () => {
+  const together = { together: true };
+  const p = (id, text, more) => ({ id, type: 'paragraph', text, ...more });
+
+  it('Enter is one split, the new block without a text of its own', () => {
+    const { ops, write, focus } = enterOps({ id: 'b_1', type: 'task', done: true, indent: 1, text: 'one two' }, { before: 'one', after: ' two' }, together);
+    expect(ops).toEqual([{ op: 'split', id: 'b_1', before: 'one', after: ' two', block: { id: focus.id, type: 'task', indent: 1, done: false } }]);
+    expect(write).toEqual({ id: 'b_1', text: 'one' });
+  });
+
+  it('Enter at the very start and on an empty item stays as it is', () => {
+    const b = { id: 'b_1', type: 'bullet', indent: 0, text: '' };
+    expect(enterOps(b, { before: '', after: '' }, together)).toEqual(enterOps(b, { before: '', after: '' }));
+    expect(enterOps(b, { before: '', after: 'x' }, together).ops[0].op).toBe('insert');
+  });
+
+  it('Backspace and Delete are one join, what was typed in the joined block first', () => {
+    const blocks = [p('b_1', 'one '), p('b_2', 'tw')];
+    expect(backspaceOps(blocks, 1, 'two', together)).toEqual({
+      ops: [{ op: 'update', id: 'b_2', set: { text: 'two' } }, { op: 'merge', from: 'b_2', to: 'b_1' }],
+      write: { id: 'b_1', text: 'one two' }, focus: { id: 'b_1', where: 4 },
+    });
+    expect(deleteOps(blocks, 0, 'one! ', together).ops).toEqual([
+      { op: 'update', id: 'b_1', set: { text: 'one! ' } }, { op: 'update', id: 'b_2', set: { text: 'tw' } }, { op: 'merge', from: 'b_2', to: 'b_1' },
+    ]);
+  });
+
+  it('an empty next block is joined all the same', () => {
+    const { ops } = deleteOps([p('b_1', 'one'), { id: 'b_2', type: 'paragraph' }], 0, 'one', together);
+    expect(ops.at(-1)).toEqual({ op: 'merge', from: 'b_2', to: 'b_1' });
+  });
+
+  it('a callout with a title is not joined: its title has nowhere to go', () => {
+    const blocks = [p('b_1', 'one '), { id: 'co', type: 'callout', title: 'Note', text: 'two' }];
+    expect(deleteOps(blocks, 0, 'one ', together)).toEqual(deleteOps(blocks, 0, 'one '));
   });
 });

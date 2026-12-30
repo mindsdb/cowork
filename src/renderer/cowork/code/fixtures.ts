@@ -306,6 +306,8 @@ function fixtureState(name: string) {
         risk: 'This command can execute package scripts in the task workspace.',
         scope: 'task',
         allow_session: true,
+        session_rule: 'npm test',
+        session_warning: 'editable_scripts',
       },
     });
     events = BASE_EVENTS.slice(0, 7);
@@ -691,7 +693,7 @@ export function getCodeFixtureApi() {
       const resource = projects.find((item) => item.id === id)?.resources?.find((item) => item.id === resourceId);
       return { items: resource?.kind === 'repository' ? [...new Set([resource.default_branch || 'staging', 'main'])] : [] };
     },
-    repositoryDiff: async (_id: string, _resourceId: string): Promise<{ files: DiffFile[] }> => ({ files: [] }),
+    repositoryDiff: async (): Promise<{ files: DiffFile[] }> => ({ files: [] }),
     projectResources: async (id: string) => ({
       items: (projects.find((item) => item.id === id)?.resources || []).map((resource) => ({
         resource: copy(resource),
@@ -909,8 +911,8 @@ export function getCodeFixtureApi() {
     diff: async (id: string) => ({ files: copy(fileMap.get(id) || []) }),
     reviewFile: async (id: string) => ({ files: copy(fileMap.get(id) || []) }),
     branch: async (id: string, branch: string) => ({ ...copy(git(id)), branch, detached: false }),
-    commit: async (id: string, _message: string) => copy(git(id)),
-    apply: async (_id: string) => ({ status: 'applied', snapshot: '/tmp/cowork-recovery.patch' }),
+    commit: async (id: string) => copy(git(id)),
+    apply: async () => ({ status: 'applied', snapshot: '/tmp/cowork-recovery.patch' }),
     validate: async () => ({ items: [] }),
     deliveryPlan: async () => {
       const connected = [{

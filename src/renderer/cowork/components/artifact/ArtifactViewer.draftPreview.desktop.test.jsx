@@ -49,7 +49,11 @@ vi.mock('../../api', () => ({
   unpublishArtifact: vi.fn(),
   artifactServeUrl: vi.fn(),
 }));
-vi.mock('../../lib/artifactsStore', () => ({ deleteArtifactAndSync: vi.fn() }));
+vi.mock('../../lib/artifactsStore', () => ({
+  deleteArtifactAndSync: vi.fn(),
+  noteArtifactRenamed: vi.fn(),
+  onArtifactRenamed: () => () => {},
+}));
 vi.mock('../../lib/artifactDownload', () => ({ downloadArtifactFile: vi.fn(async () => true) }));
 vi.mock('../../lib/artifactWorkspaceApi', () => ({
   loadArtifactStats: vi.fn(),
@@ -182,7 +186,7 @@ describe('ArtifactViewer draft HTML preview on Desktop (ENG-2818)', () => {
     render(<ArtifactViewer open artifact={artifact} onClose={vi.fn()} />);
 
     const frame = await screen.findByTitle('Launch brief');
-    expect(frame.getAttribute('src')).toContain('__antonComments=1');
+    expect(frame.getAttribute('src')).toContain('__antonComments=2');
   });
 
   /*

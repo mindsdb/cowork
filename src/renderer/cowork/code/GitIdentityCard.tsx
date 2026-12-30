@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
 import Alert from '../components/ui/Alert';
 import Button from '../components/ui/Button';
@@ -34,10 +34,12 @@ export function GitIdentityCard({ setup, busy = false }: { setup: GitIdentitySet
   const [email, setEmail] = useState(setup.email);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  useEffect(() => {
+  const [prefill, setPrefill] = useState({ name: setup.name, email: setup.email });
+  if (prefill.name !== setup.name || prefill.email !== setup.email) {
+    setPrefill({ name: setup.name, email: setup.email });
     setName(setup.name);
     setEmail(setup.email);
-  }, [setup.email, setup.name]);
+  }
   const ready = Boolean(name.trim()) && looksLikeEmail(email);
   const disabled = busy || saving;
 

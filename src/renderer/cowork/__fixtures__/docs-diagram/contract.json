@@ -1,0 +1,357 @@
+{
+  "mermaid_version": "12.4.1",
+  "config": {
+    "startOnLoad": false,
+    "securityLevel": "strict",
+    "theme": "base",
+    "fontFamily": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, Helvetica, Arial, sans-serif",
+    "htmlLabels": false,
+    "look": "classic",
+    "flowchart": {
+      "htmlLabels": false,
+      "layout": "dagre",
+      "minNodeWidth": 0,
+      "wrappingWidth": 200
+    },
+    "state": {
+      "layout": "dagre",
+      "minNodeWidth": 0,
+      "wrappingWidth": 200
+    },
+    "class": {
+      "layout": "dagre"
+    },
+    "er": {
+      "layout": "dagre"
+    },
+    "requirement": {
+      "layout": "dagre"
+    },
+    "gantt": {
+      "useWidth": 648,
+      "axisFormat": "%m-%d"
+    },
+    "maxTextSize": 20000,
+    "suppressErrorRendering": true,
+    "secure": [
+      "secure",
+      "securityLevel",
+      "startOnLoad",
+      "maxTextSize",
+      "suppressErrorRendering",
+      "maxEdges",
+      "THEME_COLOR_LIMIT",
+      "theme",
+      "themeCSS",
+      "fontFamily",
+      "htmlLabels",
+      "flowchart"
+    ]
+  },
+  "theme_variables": {
+    "background": "--surface-2",
+    "primaryColor": "--surface",
+    "primaryTextColor": "--ink",
+    "primaryBorderColor": "--accent",
+    "secondaryColor": "--surface-2",
+    "tertiaryColor": "--surface-2",
+    "lineColor": "--ink-3",
+    "textColor": "--ink-2",
+    "mainBkg": "--surface",
+    "nodeBorder": "--accent",
+    "useGradient": "true",
+    "clusterBkg": "--surface-2",
+    "clusterBorder": "--line",
+    "edgeLabelBackground": "--surface-2",
+    "actorBkg": "--surface",
+    "actorBorder": "--accent",
+    "actorTextColor": "--ink",
+    "signalColor": "--ink-3",
+    "signalTextColor": "--ink-2",
+    "noteBkgColor": "--surface-2",
+    "noteTextColor": "--ink-2",
+    "noteBorderColor": "--line",
+    "pie1": "color-mix(in srgb, var(--series-1) 60%, var(--surface))",
+    "pie2": "color-mix(in srgb, var(--series-2) 60%, var(--surface))",
+    "pie3": "color-mix(in srgb, var(--series-3) 60%, var(--surface))",
+    "pie4": "color-mix(in srgb, var(--series-4) 60%, var(--surface))",
+    "pie5": "color-mix(in srgb, var(--series-5) 60%, var(--surface))",
+    "pie6": "color-mix(in srgb, var(--series-6) 60%, var(--surface))",
+    "pie7": "color-mix(in srgb, var(--series-7) 60%, var(--surface))",
+    "pie8": "color-mix(in srgb, var(--series-8) 60%, var(--surface))",
+    "pie9": "color-mix(in srgb, var(--series-1) 60%, var(--surface))",
+    "pie10": "color-mix(in srgb, var(--series-2) 60%, var(--surface))",
+    "pie11": "color-mix(in srgb, var(--series-3) 60%, var(--surface))",
+    "pie12": "color-mix(in srgb, var(--series-4) 60%, var(--surface))",
+    "cScale0": "color-mix(in srgb, var(--series-1) 60%, var(--surface))",
+    "cScale1": "color-mix(in srgb, var(--series-2) 60%, var(--surface))",
+    "cScale2": "color-mix(in srgb, var(--series-3) 60%, var(--surface))",
+    "cScale3": "color-mix(in srgb, var(--series-4) 60%, var(--surface))",
+    "cScale4": "color-mix(in srgb, var(--series-5) 60%, var(--surface))",
+    "cScale5": "color-mix(in srgb, var(--series-6) 60%, var(--surface))",
+    "cScale6": "color-mix(in srgb, var(--series-7) 60%, var(--surface))",
+    "cScale7": "color-mix(in srgb, var(--series-8) 60%, var(--surface))",
+    "cScale8": "color-mix(in srgb, var(--series-1) 60%, var(--surface))",
+    "cScale9": "color-mix(in srgb, var(--series-2) 60%, var(--surface))",
+    "cScale10": "color-mix(in srgb, var(--series-3) 60%, var(--surface))",
+    "cScale11": "color-mix(in srgb, var(--series-4) 60%, var(--surface))",
+    "cScaleLabel0": "--ink",
+    "cScaleLabel1": "--ink",
+    "cScaleLabel2": "--ink",
+    "cScaleLabel3": "--ink",
+    "cScaleLabel4": "--ink",
+    "cScaleLabel5": "--ink",
+    "cScaleLabel6": "--ink",
+    "cScaleLabel7": "--ink",
+    "cScaleLabel8": "--ink",
+    "cScaleLabel9": "--ink",
+    "cScaleLabel10": "--ink",
+    "cScaleLabel11": "--ink",
+    "cScaleInv0": "--ink-3",
+    "cScaleInv1": "--ink-3",
+    "cScaleInv2": "--ink-3",
+    "cScaleInv3": "--ink-3",
+    "cScaleInv4": "--ink-3",
+    "cScaleInv5": "--ink-3",
+    "cScaleInv6": "--ink-3",
+    "cScaleInv7": "--ink-3",
+    "cScaleInv8": "--ink-3",
+    "cScaleInv9": "--ink-3",
+    "cScaleInv10": "--ink-3",
+    "cScaleInv11": "--ink-3",
+    "git0": "color-mix(in srgb, var(--series-1) 60%, var(--surface))",
+    "git1": "color-mix(in srgb, var(--series-2) 60%, var(--surface))",
+    "git2": "color-mix(in srgb, var(--series-3) 60%, var(--surface))",
+    "git3": "color-mix(in srgb, var(--series-4) 60%, var(--surface))",
+    "git4": "color-mix(in srgb, var(--series-5) 60%, var(--surface))",
+    "git5": "color-mix(in srgb, var(--series-6) 60%, var(--surface))",
+    "git6": "color-mix(in srgb, var(--series-7) 60%, var(--surface))",
+    "git7": "color-mix(in srgb, var(--series-8) 60%, var(--surface))",
+    "gitBranchLabel0": "--ink",
+    "gitBranchLabel1": "--ink",
+    "gitBranchLabel2": "--ink",
+    "gitBranchLabel3": "--ink",
+    "gitBranchLabel4": "--ink",
+    "gitBranchLabel5": "--ink",
+    "gitBranchLabel6": "--ink",
+    "gitBranchLabel7": "--ink",
+    "fillType0": "color-mix(in srgb, var(--series-1) 40%, var(--surface))",
+    "fillType1": "color-mix(in srgb, var(--series-2) 40%, var(--surface))",
+    "fillType2": "color-mix(in srgb, var(--series-3) 40%, var(--surface))",
+    "fillType3": "color-mix(in srgb, var(--series-4) 40%, var(--surface))",
+    "fillType4": "color-mix(in srgb, var(--series-5) 40%, var(--surface))",
+    "fillType5": "color-mix(in srgb, var(--series-6) 40%, var(--surface))",
+    "fillType6": "color-mix(in srgb, var(--series-7) 40%, var(--surface))",
+    "fillType7": "color-mix(in srgb, var(--series-8) 40%, var(--surface))",
+    "pieOpacity": "1",
+    "pieStrokeColor": "--surface",
+    "pieOuterStrokeColor": "--surface",
+    "pieSectionTextColor": "--ink",
+    "pieLegendTextColor": "--ink-2",
+    "pieTitleTextColor": "--ink-2",
+    "taskBkgColor": "--surface",
+    "taskBorderColor": "--accent",
+    "taskTextColor": "--ink",
+    "taskTextDarkColor": "--ink",
+    "taskTextLightColor": "--ink",
+    "taskTextOutsideColor": "--ink-2",
+    "doneTaskBkgColor": "--surface-2",
+    "doneTaskBorderColor": "--ink-3",
+    "activeTaskBkgColor": "color-mix(in srgb, var(--series-1) 60%, var(--surface))",
+    "activeTaskBorderColor": "--series-1",
+    "critBkgColor": "color-mix(in srgb, var(--series-8) 60%, var(--surface))",
+    "critBorderColor": "--series-8",
+    "gridColor": "--line",
+    "xyChart": {
+      "backgroundColor": "--surface-2",
+      "titleColor": "--ink",
+      "dataLabelColor": "--ink",
+      "legendTextColor": "--ink-2",
+      "xAxisTitleColor": "--ink-2",
+      "xAxisLabelColor": "--ink-2",
+      "xAxisTickColor": "--ink-3",
+      "xAxisLineColor": "--ink-3",
+      "yAxisTitleColor": "--ink-2",
+      "yAxisLabelColor": "--ink-2",
+      "yAxisTickColor": "--ink-3",
+      "yAxisLineColor": "--ink-3",
+      "plotColorPalette": [
+        "--series-1",
+        "--series-2",
+        "--series-3",
+        "--series-4",
+        "--series-5",
+        "--series-6",
+        "--series-7",
+        "--series-8"
+      ]
+    }
+  },
+  "classdef_types": [
+    "flowchart-v2",
+    "flowchart-elk",
+    "swimlane",
+    "stateDiagram",
+    "classDiagram",
+    "er",
+    "requirement",
+    "block",
+    "treemap"
+  ],
+  "series": {
+    "light": [
+      "#2a78d6",
+      "#eb6834",
+      "#1baf7a",
+      "#eda100",
+      "#e87ba4",
+      "#008300",
+      "#4a3aa7",
+      "#e34948"
+    ],
+    "dark": [
+      "#3987e5",
+      "#d95926",
+      "#199e70",
+      "#c98500",
+      "#d55181",
+      "#008300",
+      "#9085e9",
+      "#e66767"
+    ]
+  },
+  "tones": {
+    "light": {
+      "green": [
+        "#e1f3e6",
+        "#1c6236"
+      ],
+      "red": [
+        "#fbe5e2",
+        "#922b20"
+      ],
+      "yellow": [
+        "#fbf0d5",
+        "#6e5010"
+      ],
+      "blue": [
+        "#e3eefb",
+        "#1c5296"
+      ],
+      "purple": [
+        "#eee7fa",
+        "#553789"
+      ],
+      "gray": [
+        "#eeeff0",
+        "#4a4f55"
+      ]
+    },
+    "dark": {
+      "green": [
+        "#173826",
+        "#9fdcb2"
+      ],
+      "red": [
+        "#45201c",
+        "#f4ada4"
+      ],
+      "yellow": [
+        "#3b3014",
+        "#f0d08a"
+      ],
+      "blue": [
+        "#18304d",
+        "#a9cbf5"
+      ],
+      "purple": [
+        "#2e2346",
+        "#cdb8f3"
+      ],
+      "gray": [
+        "#2c2f33",
+        "#c9cdd2"
+      ]
+    }
+  },
+  "name_cases": [
+    {
+      "why": "used as a class",
+      "type": "flowchart-v2",
+      "source": "flowchart LR\n A:::green --> B:::red",
+      "added": [
+        "green",
+        "red"
+      ]
+    },
+    {
+      "why": "no name in the source",
+      "type": "flowchart-v2",
+      "source": "flowchart LR\n A --> B",
+      "added": []
+    },
+    {
+      "why": "part of another word",
+      "type": "flowchart-v2",
+      "source": "flowchart LR\n A[evergreen] --> B",
+      "added": []
+    },
+    {
+      "why": "defined by the source",
+      "type": "flowchart-v2",
+      "source": "flowchart LR\n A:::green --> B:::red\n classDef green fill:#0a0",
+      "added": [
+        "red"
+      ]
+    },
+    {
+      "why": "defined after a semicolon",
+      "type": "flowchart-v2",
+      "source": "flowchart LR\n A:::green;classDef green fill:#0a0",
+      "added": []
+    },
+    {
+      "why": "defined in a list, in lower case, with CRLF",
+      "type": "er",
+      "source": "erDiagram\r\n A:::green\r\n classdef red , green fill:#0a0",
+      "added": []
+    },
+    {
+      "why": "defined only in a comment",
+      "type": "flowchart-v2",
+      "source": "flowchart LR\n A:::green\n %% classDef green fill:#0a0",
+      "added": [
+        "green"
+      ]
+    },
+    {
+      "why": "defined only in a label",
+      "type": "flowchart-v2",
+      "source": "flowchart LR\n A[\"use classDef green\"]:::green",
+      "added": [
+        "green"
+      ]
+    },
+    {
+      "why": "defined only in the title",
+      "type": "flowchart-v2",
+      "source": "---\ntitle: classDef green\n---\nflowchart LR\n A:::green",
+      "added": [
+        "green"
+      ]
+    },
+    {
+      "why": "a diagram without classDef",
+      "type": "pie",
+      "source": "pie\n \"green\" : 1",
+      "added": []
+    },
+    {
+      "why": "over Mermaid's limit with the line, under it without",
+      "type": "flowchart-v2",
+      "source": "flowchart LR\n A:::green\n %% ",
+      "fill_to": 19990,
+      "added": []
+    }
+  ]
+}

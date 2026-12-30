@@ -22,8 +22,9 @@ const mockHost = vi.hoisted(() => ({
 }));
 vi.mock('../../../platform/host', () => ({ host: mockHost }));
 // Sharing has its own tests; only the controls around it are under test here.
-vi.mock('./publish/PublishMenu', () => ({
-  PublishMenu: () => <button type="button">Share</button>,
+vi.mock('../share/ArtifactShareButton', () => ({
+  ArtifactShareButton: () => <button type="button">Share</button>,
+  SharedArtifactButton: () => null,
 }));
 
 import { ArtifactViewerHeader } from './ArtifactViewerHeader';

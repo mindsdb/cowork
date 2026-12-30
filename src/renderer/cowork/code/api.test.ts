@@ -57,7 +57,7 @@ describe('coding API boundary', () => {
   });
 
   it('encodes Windows paths as query data rather than URL structure', async () => {
-    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => ({
+    const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Partial<Response>>>(async () => ({
       ok: true,
       status: 200,
       json: async () => ({ exists: true }),
@@ -169,6 +169,18 @@ describe('coding API boundary', () => {
     expect(fetchMock).toHaveBeenCalledWith(
       'http://127.0.0.1:26866/api/v1/coding/sessions/task-1/queue/run',
       expect.objectContaining({ method: 'POST', body: JSON.stringify({ instruction_id: 'queue-1' }) }),
+    );
+  });
+
+  it('distinguishes an explicit Send from automatic queue recovery', async () => {
+    const fetchMock = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ id: 'task-1' }) }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await codingApi.runQueued('task-1', 'queue-1', { userRequested: true });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://127.0.0.1:26866/api/v1/coding/sessions/task-1/queue/run',
+      expect.objectContaining({ method: 'POST', body: JSON.stringify({ instruction_id: 'queue-1', user_requested: true }) }),
     );
   });
 

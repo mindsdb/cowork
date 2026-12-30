@@ -10,7 +10,10 @@ const { appMock, startCrashReporterMock, startHtmlLintRunnerMock, tmpState } = v
 }));
 vi.mock('electron', () => ({ app: appMock }));
 vi.mock('./crash-reporter', () => ({ startCrashReporter: () => startCrashReporterMock() }));
-vi.mock('./html-lint-runner', () => ({ startHtmlLintRunner: startHtmlLintRunnerMock }));
+vi.mock('./html-lint-runner', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./html-lint-runner')>()),
+  startHtmlLintRunner: startHtmlLintRunnerMock,
+}));
 
 // Keeps the profile sweep and mkdtemp inside a per-test dir, away from the real tmpdir.
 vi.mock('os', async (importOriginal) => {
@@ -60,39 +63,27 @@ afterEach(() => {
 
 describe('runHtmlLint: crash reporter', () => {
   // Order matters: see crash-reporter.ts.
-  it.each([true, false])('starts after userData and sessionData move to the profile (packaged: %s)', (packaged) => {
+  it('starts after userData and sessionData move to the profile', () => {
     vi.stubEnv('ANTON_HTML_LINT_TARGET', writePage());
-    vi.stubEnv('ANTON_HTML_LINT_RUNNER', writeEnvRunner());
 
-    runHtmlLint({ packaged });
+    runHtmlLint();
 
     expect(startCrashReporterMock).toHaveBeenCalledOnce();
     expect(appMock.setPath).toHaveBeenCalledTimes(2);
     const lastSetPath = Math.max(...appMock.setPath.mock.invocationCallOrder);
     expect(lastSetPath).toBeLessThan(startCrashReporterMock.mock.invocationCallOrder[0]);
   });
-
-  it('does not start without a runner in an unpackaged run', () => {
-    vi.stubEnv('ANTON_HTML_LINT_TARGET', writePage());
-    vi.stubEnv('ANTON_HTML_LINT_RUNNER', '');
-    vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
-
-    runHtmlLint({ packaged: false });
-
-    expect(appMock.exit).toHaveBeenCalledWith(2);
-    expect(startCrashReporterMock).not.toHaveBeenCalled();
-  });
 });
 
-describe('runHtmlLint: which runner runs', () => {
-  it('runs the bundled runner in a packaged build and never requires the script ANTON_HTML_LINT_RUNNER names', () => {
+describe('runHtmlLint: what the runner gets', () => {
+  it('runs its own runner and never requires the script ANTON_HTML_LINT_RUNNER names', () => {
     const page = writePage();
     vi.stubEnv('ANTON_HTML_LINT_TARGET', page);
     vi.stubEnv('ANTON_HTML_LINT_RUNNER', writeEnvRunner());
 
-    runHtmlLint({ packaged: true });
+    runHtmlLint();
 
-    expect(startHtmlLintRunnerMock).toHaveBeenCalledExactlyOnceWith(page);
+    expect(startHtmlLintRunnerMock).toHaveBeenCalledExactlyOnceWith(page, { httpOnly: false, scope: undefined, staticPage: false });
     expect(loadsOfEnvRunner()).toBe(0);
     expect(appMock.exit).not.toHaveBeenCalled();
     /* The profile still moves before the runner opens a window. */
@@ -100,11 +91,11 @@ describe('runHtmlLint: which runner runs', () => {
     expect(appMock.setPath).toHaveBeenCalledWith('userData', path.join(tmpState.dir, profiles()[0]));
   });
 
-  it('needs no ANTON_HTML_LINT_RUNNER in a packaged build', () => {
+  it('needs no ANTON_HTML_LINT_RUNNER', () => {
     vi.stubEnv('ANTON_HTML_LINT_TARGET', writePage());
     vi.stubEnv('ANTON_HTML_LINT_RUNNER', 'relative/runner.js');
 
-    runHtmlLint({ packaged: true });
+    runHtmlLint();
 
     expect(startHtmlLintRunnerMock).toHaveBeenCalledOnce();
     expect(appMock.exit).not.toHaveBeenCalled();
@@ -113,19 +104,48 @@ describe('runHtmlLint: which runner runs', () => {
   it('lints an http(s) URL target with the bundled runner', () => {
     vi.stubEnv('ANTON_HTML_LINT_TARGET', 'http://127.0.0.1:8123/index.html');
 
-    runHtmlLint({ packaged: true });
+    runHtmlLint();
 
-    expect(startHtmlLintRunnerMock).toHaveBeenCalledExactlyOnceWith('http://127.0.0.1:8123/index.html');
+    expect(startHtmlLintRunnerMock).toHaveBeenCalledExactlyOnceWith('http://127.0.0.1:8123/index.html', { httpOnly: false, scope: undefined, staticPage: false });
   });
 
-  it('requires the script ANTON_HTML_LINT_RUNNER names in an unpackaged run', () => {
-    vi.stubEnv('ANTON_HTML_LINT_TARGET', writePage());
-    vi.stubEnv('ANTON_HTML_LINT_RUNNER', writeEnvRunner());
+  it('passes on the HTTP-only switch and the scope html_lint.py sets', () => {
+    vi.stubEnv('ANTON_HTML_LINT_TARGET', 'http://127.0.0.1:8123/k3y/reports/page.html');
+    vi.stubEnv('ANTON_HTML_LINT_HTTP_ONLY', '1');
+    vi.stubEnv('ANTON_HTML_LINT_SCOPE', 'http://127.0.0.1:8123/k3y/reports/');
 
-    runHtmlLint({ packaged: false });
+    runHtmlLint();
 
-    expect(loadsOfEnvRunner()).toBe(1);
-    expect(startHtmlLintRunnerMock).not.toHaveBeenCalled();
+    expect(startHtmlLintRunnerMock).toHaveBeenCalledExactlyOnceWith(
+      'http://127.0.0.1:8123/k3y/reports/page.html', { httpOnly: true, scope: 'http://127.0.0.1:8123/k3y/reports/', staticPage: false },
+    );
+  });
+
+  it('passes on that html_lint.py serves a static page', () => {
+    vi.stubEnv('ANTON_HTML_LINT_TARGET', 'http://127.0.0.1:8123/k3y/page.html');
+    vi.stubEnv('ANTON_HTML_LINT_HTTP_ONLY', '1');
+    vi.stubEnv('ANTON_HTML_LINT_STATIC', '1');
+
+    runHtmlLint();
+
+    expect(startHtmlLintRunnerMock).toHaveBeenCalledExactlyOnceWith(
+      'http://127.0.0.1:8123/k3y/page.html', { httpOnly: true, scope: undefined, staticPage: true },
+    );
+  });
+
+  it.each([
+    { name: 'the hosts html_lint.py names', hosts: 'cdn.example.test,data.example.test', expected: ['cdn.example.test', 'data.example.test'] },
+    { name: 'no host for an empty list', hosts: '', expected: [] },
+  ])('passes on $name', ({ hosts, expected }) => {
+    const page = writePage();
+    vi.stubEnv('ANTON_HTML_LINT_TARGET', page);
+    vi.stubEnv('ANTON_HTML_LINT_HOSTS', hosts);
+
+    runHtmlLint();
+
+    expect(startHtmlLintRunnerMock).toHaveBeenCalledExactlyOnceWith(
+      page, { httpOnly: false, scope: undefined, staticPage: false, allowedHosts: expected },
+    );
   });
 
   it('ends the run with a non-zero exit when the bundled runner fails', async () => {
@@ -133,7 +153,7 @@ describe('runHtmlLint: which runner runs', () => {
     startHtmlLintRunnerMock.mockRejectedValue(new Error('no window'));
     const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
 
-    runHtmlLint({ packaged: true });
+    runHtmlLint();
     await vi.waitFor(() => expect(appMock.exit).toHaveBeenCalledWith(1));
 
     expect(String(stderr.mock.calls[0][0])).toContain('no window');
@@ -147,17 +167,20 @@ describe('runHtmlLint: refused targets', () => {
     { name: 'a folder', target: () => fs.mkdtempSync(path.join(tmpState.dir, 'site-')) },
     { name: 'a URL that does not parse', target: () => 'http://' },
     { name: 'a scheme other than http(s)', target: () => 'javascript:alert(1)' },
-  ])('refuses $name before a profile or a runner, packaged or not', ({ target }) => {
+    { name: 'a file when only HTTP is allowed', target: writePage, env: { ANTON_HTML_LINT_HTTP_ONLY: '1' }, says: 'ANTON_HTML_LINT_HTTP_ONLY' },
+    { name: 'a scope that is not an http(s) URL', target: () => 'http://127.0.0.1:8123/page.html', env: { ANTON_HTML_LINT_SCOPE: 'file:///tmp/' }, says: 'ANTON_HTML_LINT_SCOPE' },
+    { name: 'a host list with a URL in it', target: writePage, env: { ANTON_HTML_LINT_HOSTS: 'cdn.jsdelivr.net,https://evil.test' }, says: 'ANTON_HTML_LINT_HOSTS' },
+    { name: 'a host list with an upper-case host', target: writePage, env: { ANTON_HTML_LINT_HOSTS: 'CDN.example.test' }, says: 'ANTON_HTML_LINT_HOSTS' },
+  ])('refuses $name before a profile or a runner', ({ target, env = {}, says = 'ANTON_HTML_LINT_TARGET' }) => {
     vi.stubEnv('ANTON_HTML_LINT_TARGET', target());
+    for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
     vi.stubEnv('ANTON_HTML_LINT_RUNNER', writeEnvRunner());
     const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
 
-    for (const packaged of [true, false]) {
-      runHtmlLint({ packaged });
-    }
+    runHtmlLint();
 
-    expect(appMock.exit.mock.calls).toEqual([[2], [2]]);
-    expect(String(stderr.mock.calls[0][0])).toContain('ANTON_HTML_LINT_TARGET');
+    expect(appMock.exit).toHaveBeenCalledExactlyOnceWith(2);
+    expect(String(stderr.mock.calls[0][0])).toContain(says);
     expect(startHtmlLintRunnerMock).not.toHaveBeenCalled();
     expect(loadsOfEnvRunner()).toBe(0);
     expect(appMock.setPath).not.toHaveBeenCalled();

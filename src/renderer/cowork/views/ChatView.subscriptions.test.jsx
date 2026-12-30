@@ -322,8 +322,8 @@ describe('window_allowance_exhausted card', () => {
     render(withUsage(usageWith(PLUS), (
       <ChatView task={taskWith(failedTurn('window_allowance_exhausted', { resetAt, allowanceWindow: '5h' }))} />
     )));
-    const stop = card('Plan allowance used up');
-    expect(stop.getByText(new RegExp(`5-hour allowance and your balance is empty\\. Paused until ${formatResetTime(resetAt)}\\.`)))
+    const stop = card('Plan limit used up');
+    expect(stop.getByText(new RegExp(`session limit and your balance is empty\\. Paused until ${formatResetTime(resetAt)}\\.`)))
       .toBeInTheDocument();
     expect(screen.queryByText(/\$/)).toBeNull();
     await userEvent.click(stop.getByRole('button', { name: 'Add funds' }));
@@ -337,9 +337,18 @@ describe('window_allowance_exhausted card', () => {
     render(withUsage(usageWith(PRO), (
       <WindowAllowanceExhaustedCard resetAt={null} allowanceWindow="7d" isBillingOwner />
     )));
-    expect(screen.getByText(/weekly allowance and your balance is empty\. Paused until it resets\./)).toBeInTheDocument();
+    expect(screen.getByText(/weekly limit and your balance is empty\. Paused until more is available\./)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Upgrade/ })).toBeNull();
     expect(screen.getByRole('button', { name: 'Add funds' })).toBeEnabled();
+  });
+
+  it('inside the mobile app, names the session limit and when it is paused until', () => {
+    mobile.current = true;
+    const resetAt = new Date(Date.now() + 3600 * 1000).toISOString();
+    render(withUsage(usageWith(PLUS), (
+      <WindowAllowanceExhaustedCard resetAt={resetAt} allowanceWindow="5h" isBillingOwner />
+    )));
+    expect(screen.getByText(`You've used your session limit. Paused until ${formatResetTime(resetAt)}.`)).toBeInTheDocument();
   });
 
   it('inside the mobile app, reads as a usage stop with nothing to buy', () => {
@@ -349,7 +358,7 @@ describe('window_allowance_exhausted card', () => {
     )));
     expect(screen.getByText('Usage')).toBeInTheDocument();
     expect(screen.queryByText('Billing')).toBeNull();
-    expect(screen.getByText("You've used your 5-hour allowance. Paused until it resets.")).toBeInTheDocument();
+    expect(screen.getByText("You've used your session limit. Paused until more is available.")).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/balance|wallet|funds|API rates|\$/i);
     expect(screen.queryByRole('button', { name: /Add funds|Upgrade/ })).toBeNull();
   });
@@ -362,7 +371,7 @@ describe('window_allowance_exhausted card', () => {
     const error = { role: 'error', content: meta.message, ...meta };
     expect(error).toMatchObject({ code: 'window_allowance_exhausted', allowanceWindow: '7d', requiredTier: null });
     render(withUsage(usageWith(PLUS), <ChatView task={taskWith([{ role: 'user', content: 'q' }, error])} />));
-    expect(screen.getByText(/weekly allowance/)).toBeInTheDocument();
+    expect(screen.getByText(/weekly limit/)).toBeInTheDocument();
   });
 });
 
@@ -538,7 +547,7 @@ describe('plan stops with balance use beyond the plan off (ENG-4707)', () => {
     render(withUsage(usageWith(PRO, { balance: { usd: 40, canConsume: true, hasToppedUp: true, alert: null } }), (
       <ChatView task={taskWith(failedTurn('window_allowance_exhausted', { resetAt, allowanceWindow: '5h', balanceUse: 'off' }))} />
     )));
-    const stop = card("You've used your 5-hour allowance");
+    const stop = card("You've used your session limit");
     expect(stop.getByText(`Paused until ${formatResetTime(resetAt)}. To keep going now, turn on balance use in Billing to pay at API rates.`))
       .toBeInTheDocument();
     expect(stop.queryByRole('button', { name: 'Add funds' })).toBeNull();
@@ -546,19 +555,19 @@ describe('plan stops with balance use beyond the plan off (ENG-4707)', () => {
     expectBalanceUseOpened();
   });
 
-  it('says paused until it resets when the stop carries no time', () => {
+  it('says paused until more is available when the stop carries no time', () => {
     render(withUsage(usageWith(PRO, FUNDED), (
       <WindowAllowanceExhaustedCard resetAt={null} allowanceWindow="7d" balanceUse="off" isBillingOwner />
     )));
-    expect(screen.getByText("You've used your weekly allowance")).toBeInTheDocument();
-    expect(screen.getByText(/^Paused until it resets\. To keep going now, turn on balance use in Billing/)).toBeInTheDocument();
+    expect(screen.getByText("You've used your weekly limit")).toBeInTheDocument();
+    expect(screen.getByText(/^Paused until more is available\. To keep going now, turn on balance use in Billing/)).toBeInTheDocument();
   });
 
   it('keeps the empty-balance card when the flag is absent', () => {
     render(withUsage(usageWith(PRO), (
       <WindowAllowanceExhaustedCard resetAt={null} allowanceWindow="5h" isBillingOwner />
     )));
-    expect(screen.getByText('Plan allowance used up')).toBeInTheDocument();
+    expect(screen.getByText('Plan limit used up')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Add funds' })).toBeEnabled();
     expect(screen.queryByRole('button', { name: 'Turn on balance use' })).toBeNull();
   });
@@ -568,7 +577,7 @@ describe('plan stops with balance use beyond the plan off (ENG-4707)', () => {
     render(withUsage(usageWith(PLUS), (
       <WindowAllowanceExhaustedCard resetAt={null} allowanceWindow="5h" balanceUse="off" isBillingOwner />
     )));
-    expect(screen.getByText("You've used your 5-hour allowance. Paused until it resets.")).toBeInTheDocument();
+    expect(screen.getByText("You've used your session limit. Paused until more is available.")).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/balance|Billing|API rates/i);
     expect(screen.queryByRole('button')).toBeNull();
   });
@@ -590,7 +599,7 @@ describe('plan stops with balance use beyond the plan off (ENG-4707)', () => {
     render(withUsage(usageWith(PRO), (
       <WindowAllowanceExhaustedCard resetAt={null} allowanceWindow="5h" balanceUse="off" isBillingOwner />
     )));
-    expect(screen.getByText('Paused until it resets. To keep going now, turn on balance use and add funds in Billing to pay at API rates.')).toBeInTheDocument();
+    expect(screen.getByText('Paused until more is available. To keep going now, turn on balance use and add funds in Billing to pay at API rates.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Turn on balance use' })).toBeEnabled();
     await userEvent.click(screen.getByRole('button', { name: 'Add funds' }));
     expect(trackBillingOpened).toHaveBeenCalledWith('window_allowance_exhausted');
@@ -603,7 +612,7 @@ describe('plan stops with balance use beyond the plan off (ENG-4707)', () => {
     render(withUsage(usageWith(PRO, over), (
       <WindowAllowanceExhaustedCard resetAt={null} allowanceWindow="5h" balanceUse="off" isBillingOwner />
     )));
-    expect(screen.getByText('Paused until it resets. To keep going now, turn on balance use in Billing to pay at API rates.')).toBeInTheDocument();
+    expect(screen.getByText('Paused until more is available. To keep going now, turn on balance use in Billing to pay at API rates.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add funds' })).toBeNull();
   });
 

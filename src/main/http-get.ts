@@ -23,11 +23,11 @@ export function httpsGet(
   url: string,
   timeoutMs = 10000,
   absoluteTimeoutMs = timeoutMs,
-): Promise<{ statusCode: number; headers: Record<string, any>; body: Buffer }> {
+): Promise<{ statusCode: number; headers: http.IncomingHttpHeaders; body: Buffer }> {
   return new Promise((resolve, reject) => {
     let settled = false;
     let activeReq: http.ClientRequest | null = null;
-    const succeed = (v: { statusCode: number; headers: Record<string, any>; body: Buffer }) => {
+    const succeed = (v: { statusCode: number; headers: http.IncomingHttpHeaders; body: Buffer }) => {
       if (settled) return;
       settled = true;
       clearTimeout(deadline);
@@ -71,7 +71,7 @@ export function httpsGet(
           res.on('data', (chunk) => chunks.push(chunk));
           res.on('end', () => succeed({
             statusCode: res.statusCode ?? 0,
-            headers: res.headers as Record<string, any>,
+            headers: res.headers,
             body: Buffer.concat(chunks),
           }));
           res.on('error', fail);

@@ -1,12 +1,16 @@
 {
   "cardShell": {
     "notice": "Hinweis",
-    "question": "Frage"
+    "question": "Frage",
+    "answered": "Beantwortet",
+    "declined": "Abgelehnt",
+    "noLongerActive": "Nicht mehr aktiv",
+    "connection": "Verbindung"
   },
   "chatView": {
     "connectIntro": {
       "clickToReopen": "Klicken, um das Formular erneut zu öffnen",
-      "fillOutForm": "Füllen Sie das Formular im Seitenbereich aus",
+      "fillOutForm": "Füllen Sie das Formular aus, um die Verbindung herzustellen",
       "cancel": "Abbrechen",
       "disconnect": "Trennen"
     },
@@ -22,19 +26,22 @@
       "copyResponse": "Antwort kopieren",
       "agentFallback": "Agent",
       "submittedData": "Gesendete Daten",
-      "plan": "Plan"
+      "deckCopyPptx": "Erstelle eine bearbeitbare PowerPoint-Kopie dieser Präsentation.",
+      "deckCopyGoogleSlides": "Erstelle eine Kopie dieser Präsentation in Google Präsentationen.",
+      "plan": "Plan",
+      "servedModel": "{router} → {model}",
+      "servedModelTooltip": "{router} hat diese Antwort an {model} weitergeleitet",
+      "servedModelAlso": "Ebenfalls verwendet: {models}"
     },
     "incomplete": {
-      "spendCeiling": "Vorzeitig beendet: Diese Aufgabe hat ihr Token-Budget erreicht.",
-      "roundCap": "Vorzeitig beendet: Diese Aufgabe hat ihr Schrittlimit erreicht.",
-      "handbackBudget": "Vorzeitig beendet: Die automatischen Fortsetzungen waren aufgebraucht, bevor die Aufgabe abgeschlossen war.",
-      "handbackVerifierFailure": "Vorzeitig beendet: Der Agent konnte nicht bestätigen, dass die Aufgabe abgeschlossen ist.",
-      "handbackStuck": "Vorzeitig beendet: Der Agent kam bei der Aufgabe nicht weiter.",
-      "retryExhausted": "Vorzeitig beendet: Die Aufgabe ist wiederholt fehlgeschlagen.",
+      "spendCeiling": "Beim Token-Limit dieser Aufgabe angehalten. Antworten Sie „weiter“, um dort fortzufahren, wo sie aufgehört hat.",
+      "roundCap": "Beim Schrittlimit dieser Aufgabe angehalten. Antworten Sie „weiter“, um dort fortzufahren, wo sie aufgehört hat.",
+      "timeLimit": "Beim Zeitlimit dieser Aufgabe angehalten. Antworten Sie „weiter“, um dort fortzufahren, wo sie aufgehört hat.",
+      "taskRefused": "Der Assistent hat diese Aufgabe abgelehnt.",
+      "partialRefusal": "Der Assistent hat einen Teil der Aufgabe erledigt und den Rest abgelehnt.",
       "questionUnanswered": "Vorzeitig beendet: Eine Frage wurde nicht beantwortet.",
-      "contentFilter": "Vorzeitig beendet: Der Inhaltsfilter des Modells hat eine Antwort blockiert.",
-      "userStopped": "Gestoppt.",
-      "fallback": "Vor dem Abschluss beendet."
+      "contentFilter": "Der Sicherheitsfilter des Modells hat einen Teil dieser Antwort blockiert. Formulieren Sie die Anfrage anders.",
+      "userStopped": "Gestoppt."
     },
     "figureFile": {
       "attachedFile": "Angehängte Datei",
@@ -82,7 +89,9 @@
       "openLinkTooltip": "Den Link des Artefakts in einem neuen Tab öffnen",
       "updatedSeeBelow": "Das wurde aktualisiert. Die neueste Version finden Sie unten.",
       "previewThisVersion": "Diese Version anzeigen",
-      "hideVersionPreview": "Diese Version ausblenden"
+      "hideVersionPreview": "Diese Version ausblenden",
+      "showing": "Angezeigt",
+      "kindOpen": "{kind} · neben dem Chat geöffnet"
     },
     "kinds": {
       "provider": "Anbieter",
@@ -94,7 +103,8 @@
       "attachment": "Anhang",
       "conversation": "Unterhaltung",
       "agent": "Agent",
-      "server": "Server"
+      "server": "Server",
+      "error": "Fehler"
     },
     "cards": {
       "taskStopped": "Aufgabe gestoppt",
@@ -129,22 +139,22 @@
       "autoTopUpFailedBodyMobile": "Ihre Karte konnte nicht belastet werden.",
       "autoTopUpFailedBodyMember": "Ihre Karte konnte nicht belastet werden. Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen oder die Zahlungsmethode zu aktualisieren.",
       "connectProviderBodyMobile": "Verbinden Sie Ihren eigenen Anbieter in den Einstellungen.",
-      "windowUsedUpTitle": "Plan-Kontingent aufgebraucht",
-      "windowPausedUntil": "Ihr {window, select, 7d {Wochenkontingent} 5h {5-Stunden-Kontingent} other {Plan-Kontingent}} ist aufgebraucht und Ihr Guthaben ist leer. Pausiert bis {time}. Laden Sie Guthaben auf, um weiterzumachen.",
-      "windowPaused": "Ihr {window, select, 7d {Wochenkontingent} 5h {5-Stunden-Kontingent} other {Plan-Kontingent}} ist aufgebraucht und Ihr Guthaben ist leer. Pausiert bis zum Zurücksetzen. Laden Sie Guthaben auf, um weiterzumachen.",
-      "windowPausedUntilMobile": "Ihr {window, select, 7d {Wochenkontingent} 5h {5-Stunden-Kontingent} other {Plan-Kontingent}} ist aufgebraucht. Pausiert bis {time}.",
-      "windowPausedUntilMember": "Ihr {window, select, 7d {Wochenkontingent} 5h {5-Stunden-Kontingent} other {Plan-Kontingent}} ist aufgebraucht. Pausiert bis {time}. Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen.",
-      "windowPausedMobile": "Ihr {window, select, 7d {Wochenkontingent} 5h {5-Stunden-Kontingent} other {Plan-Kontingent}} ist aufgebraucht. Pausiert bis zum Zurücksetzen.",
-      "windowPausedMember": "Ihr {window, select, 7d {Wochenkontingent} 5h {5-Stunden-Kontingent} other {Plan-Kontingent}} ist aufgebraucht. Pausiert bis zum Zurücksetzen. Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen.",
-      "windowUsedUpBalanceOffTitle": "Ihr {window, select, 7d {Wochenkontingent} 5h {5-Stunden-Kontingent} other {Plan-Kontingent}} ist aufgebraucht",
+      "windowUsedUpTitle": "Planlimit aufgebraucht",
+      "windowPausedUntil": "Ihr {window, select, 7d {Wochenlimit} 5h {Sitzungslimit} other {Planlimit}} ist aufgebraucht und Ihr Guthaben ist leer. Pausiert bis {time}. Laden Sie Guthaben auf, um weiterzumachen.",
+      "windowPaused": "Ihr {window, select, 7d {Wochenlimit} 5h {Sitzungslimit} other {Planlimit}} ist aufgebraucht und Ihr Guthaben ist leer. Pausiert, bis wieder mehr verfügbar ist. Laden Sie Guthaben auf, um weiterzumachen.",
+      "windowPausedUntilMobile": "Ihr {window, select, 7d {Wochenlimit} 5h {Sitzungslimit} other {Planlimit}} ist aufgebraucht. Pausiert bis {time}.",
+      "windowPausedUntilMember": "Ihr {window, select, 7d {Wochenlimit} 5h {Sitzungslimit} other {Planlimit}} ist aufgebraucht. Pausiert bis {time}. Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen.",
+      "windowPausedMobile": "Ihr {window, select, 7d {Wochenlimit} 5h {Sitzungslimit} other {Planlimit}} ist aufgebraucht. Pausiert, bis wieder mehr verfügbar ist.",
+      "windowPausedMember": "Ihr {window, select, 7d {Wochenlimit} 5h {Sitzungslimit} other {Planlimit}} ist aufgebraucht. Pausiert, bis wieder mehr verfügbar ist. Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen.",
+      "windowUsedUpBalanceOffTitle": "Ihr {window, select, 7d {Wochenlimit} 5h {Sitzungslimit} other {Planlimit}} ist aufgebraucht",
       "windowPausedUntilBalanceOff": "Pausiert bis {time}. Um jetzt weiterzumachen, aktivieren Sie die Guthabennutzung unter Abrechnung, um zu API-Preisen zu zahlen.",
       "windowPausedUntilBalanceOffMember": "Pausiert bis {time}. Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren.",
-      "windowPausedBalanceOff": "Pausiert, bis es zurückgesetzt wird. Um jetzt weiterzumachen, aktivieren Sie die Guthabennutzung unter Abrechnung, um zu API-Preisen zu zahlen.",
-      "windowPausedBalanceOffMember": "Pausiert, bis es zurückgesetzt wird. Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren.",
+      "windowPausedBalanceOff": "Pausiert, bis wieder mehr verfügbar ist. Um jetzt weiterzumachen, aktivieren Sie die Guthabennutzung unter Abrechnung, um zu API-Preisen zu zahlen.",
+      "windowPausedBalanceOffMember": "Pausiert, bis wieder mehr verfügbar ist. Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren.",
       "windowPausedUntilBalanceOffFunds": "Pausiert bis {time}. Um jetzt weiterzumachen, aktivieren Sie die Guthabennutzung und laden Sie unter Abrechnung Guthaben auf, um zu API-Preisen zu zahlen.",
       "windowPausedUntilBalanceOffFundsMember": "Pausiert bis {time}. Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren und Guthaben aufzuladen.",
-      "windowPausedBalanceOffFunds": "Pausiert, bis es zurückgesetzt wird. Um jetzt weiterzumachen, aktivieren Sie die Guthabennutzung und laden Sie unter Abrechnung Guthaben auf, um zu API-Preisen zu zahlen.",
-      "windowPausedBalanceOffFundsMember": "Pausiert, bis es zurückgesetzt wird. Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren und Guthaben aufzuladen.",
+      "windowPausedBalanceOffFunds": "Pausiert, bis wieder mehr verfügbar ist. Um jetzt weiterzumachen, aktivieren Sie die Guthabennutzung und laden Sie unter Abrechnung Guthaben auf, um zu API-Preisen zu zahlen.",
+      "windowPausedBalanceOffFundsMember": "Pausiert, bis wieder mehr verfügbar ist. Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren und Guthaben aufzuladen.",
       "turnOnBalanceUse": "Guthabennutzung aktivieren",
       "planOffer": "{tier, select, pro {Oder holen Sie sich Pro, das dieses Modell enthält, für ein größeres Kontingent statt nutzungsbasierter Abrechnung.} other {Oder holen Sie sich Plus für ein größeres Kontingent statt nutzungsbasierter Abrechnung.}}",
       "planNowActive": "Sie haben jetzt {tier, select, pro {Pro} other {Plus}}. Senden Sie die Aufgabe erneut, um fortzufahren."
@@ -154,12 +164,12 @@
       "freeLowRefills": "Gratiskontingent: {percent} übrig · mehr verfügbar um {time}",
       "freeUsed": "Gratiskontingent aufgebraucht · Ihr Guthaben wird jetzt verwendet",
       "freeUsedUntil": "Gratiskontingent aufgebraucht · Ihr Guthaben wird bis {time} verwendet",
-      "windowLow": "{percent} Ihres {window, select, 7d {Wochenkontingents} other {5-Stunden-Kontingents}} übrig",
-      "windowLowResets": "{percent} Ihres {window, select, 7d {Wochenkontingents} other {5-Stunden-Kontingents}} übrig · mehr verfügbar um {time}",
-      "windowUsed": "{window, select, 7d {Wochenkontingent aufgebraucht} other {5-Stunden-Kontingent aufgebraucht}}",
-      "windowUsedUntil": "{window, select, 7d {Wochenkontingent aufgebraucht} other {5-Stunden-Kontingent aufgebraucht}} · pausiert bis {time}",
-      "windowOnWallet": "{window, select, 7d {Wochenkontingent aufgebraucht} other {5-Stunden-Kontingent aufgebraucht}} · Ihr Guthaben wird zu API-Preisen verwendet",
-      "windowOnWalletIfOn": "{window, select, 7d {Wochenkontingent aufgebraucht} other {5-Stunden-Kontingent aufgebraucht}} · Ihr Guthaben zahlt zu API-Preisen, wenn die Guthabennutzung unter Abrechnung aktiviert ist"
+      "windowLow": "{percent} Ihres {window, select, 7d {Wochenlimits} other {Sitzungslimits}} übrig",
+      "windowLowResets": "{percent} Ihres {window, select, 7d {Wochenlimits} other {Sitzungslimits}} übrig · mehr verfügbar um {time}",
+      "windowUsed": "{window, select, 7d {Wochenlimit aufgebraucht} other {Sitzungslimit aufgebraucht}}",
+      "windowUsedUntil": "{window, select, 7d {Wochenlimit aufgebraucht} other {Sitzungslimit aufgebraucht}} · pausiert bis {time}",
+      "windowOnWallet": "{window, select, 7d {Wochenlimit aufgebraucht} other {Sitzungslimit aufgebraucht}} · Ihr Guthaben wird zu API-Preisen verwendet",
+      "windowOnWalletIfOn": "{window, select, 7d {Wochenlimit aufgebraucht} other {Sitzungslimit aufgebraucht}} · Ihr Guthaben zahlt zu API-Preisen, wenn die Guthabennutzung unter Abrechnung aktiviert ist"
     },
     "reconnect": {
       "couldNotReconnect": "Erneute Verbindung fehlgeschlagen. Melden Sie sich ab und wieder an.",
@@ -207,8 +217,6 @@
       "title": "{who} hat ein vorübergehendes Problem"
     },
     "header": {
-      "expandPanel": "Bereich erweitern",
-      "collapsePanel": "Bereich reduzieren",
       "apps": "Apps",
       "connectAppsAndData": "Apps und Daten verbinden",
       "projects": "Projekte",
@@ -256,7 +264,8 @@
       "stalledTitle": "Die Antwort stockt",
       "stalledBody": "{product} erhält keine Rückmeldung mehr vom Agenten. Die Antwort wird möglicherweise noch erstellt. Warten Sie, bis sie fertig ist, bevor Sie erneut senden.",
       "serverBusyTitle": "Der Server ist ausgelastet",
-      "coworkUnavailableTitle": "Der Server antwortet nicht"
+      "coworkUnavailableTitle": "Der Server antwortet nicht",
+      "genericTitle": "Etwas ist schiefgelaufen"
     },
     "addon": {
       "sending": "Wird gesendet…",
@@ -279,6 +288,7 @@
       }
     },
     "reconnecting": "Verbindung wird wiederhergestellt",
+    "gettingUpdates": "Neueste Aktualisierungen werden geladen",
     "reconnectIn": "Die Aufgabe ist nicht erreichbar. Neuer Versuch in {seconds, plural, one {# Sekunde} other {# Sekunden}}.",
     "reconnectNow": "Jetzt versuchen",
     "nextSteps": {
@@ -288,7 +298,15 @@
       "makePage": "Eine Seite daraus machen",
       "schedule": "Regelmäßig ausführen",
       "scheduled": "„{title}“ geplant",
-      "scheduledDone": "Geplant ✓"
+      "scheduledDone": "Geplant ✓",
+      "keepUpdated": "Jeden Montag aktualisieren",
+      "anotherTopic": "Einen zu einem anderen Thema erstellen",
+      "forWhatISell": "Mach das für das, was ich verkaufe",
+      "forMyProduct": "Schreib eine für mein Produkt",
+      "withMyEmail": "Mach das mit meinen E-Mails",
+      "saveDrafts": "Als Entwürfe in meinem E-Mail-Konto speichern",
+      "newLeads": "Jeden Werktag neue hinzufügen",
+      "followUpsWeekdays": "Das jeden Werktag morgens prüfen"
     }
   },
   "composer": {
@@ -297,6 +315,7 @@
     "attachment": {
       "connector": "Connector",
       "image": "Bild",
+      "imageRef": "Bild {n}",
       "file": "Datei",
       "queued": "In Warteschlange",
       "remove": "Anhang entfernen"
@@ -346,11 +365,11 @@
       "browserOff": "Browser für diese Aufgabe ausschalten",
       "browserOn": "Browser für diese Aufgabe einschalten",
       "connectors": "Connectors",
-      "connectorsHint": "Das Ausschalten gilt ab Ihrer nächsten Nachricht in diesem Chat.",
       "noConnectors": "Noch keine Connectors. Fügen Sie unter {link} einen hinzu.",
       "connectAppsAndData": "Apps und Daten verbinden",
       "enableConnector": "{name} für diesen Chat aktivieren",
-      "disableConnector": "{name} für diesen Chat deaktivieren"
+      "disableConnector": "{name} für diesen Chat deaktivieren",
+      "sharedWithYou": "Mit dir geteilt"
     },
     "stop": "Generierung stoppen",
     "send": "Senden",
@@ -371,6 +390,7 @@
   },
   "askUser": {
     "announcement": "Der Agent stellt eine Frage",
+    "needsAnswer": "Antwort erforderlich",
     "hintCustom": "…oder geben Sie unten Ihre eigene Antwort ein.",
     "hintSelectOnly": "Wählen Sie oben eine Option – eine eingegebene Antwort wird nicht akzeptiert. Überspringen Sie die Frage, um etwas anderes einzugeben.",
     "skip": "Überspringen",
@@ -447,7 +467,11 @@
     "cellTimedOutTitle": "Diese Zelle wurde gestoppt – die Zeit ist abgelaufen oder sie hat nicht mehr reagiert. Die nächste Zelle sollte kleiner sein, oder die Arbeit sollte auf mehrere Zellen verteilt werden.",
     "cellTimedOut": "Zeitüberschreitung",
     "cellErrorTitle": "Diese Zelle wurde mit einem Fehler beendet.",
-    "artifactBadge": "Artefakt"
+    "artifactBadge": "Artefakt",
+    "skillBadge": "Skill",
+    "stepFailed": "Fehlgeschlagen",
+    "stepRecovered": "Mit einem Fehler beendet",
+    "sourcesCount": "{count, plural, one {# Quelle} other {# Quellen}}"
   },
   "phaseProgress": {
     "thinking": {
@@ -485,14 +509,17 @@
     "duration": "Dauer:",
     "arguments": "Argumente",
     "code": "Code",
-    "args": "Argumente",
     "packages": "Pakete:",
     "output": "Ausgabe",
     "stderr": "Stderr",
-    "hideArgs": "Argumente ausblenden",
-    "showArgs": "Argumente anzeigen",
-    "hideCode": "Code ausblenden",
-    "showCode": "Code anzeigen"
+    "showMore": "Mehr anzeigen",
+    "showLess": "Weniger anzeigen",
+    "copyCode": "Code kopieren",
+    "copyArguments": "Argumente kopieren",
+    "copyOutput": "Ausgabe kopieren",
+    "copyStderr": "Stderr kopieren",
+    "copied": "Kopiert",
+    "copyFailed": "Kopieren fehlgeschlagen"
   },
   "figure": {
     "kinds": {
@@ -523,6 +550,28 @@
     "ariaLabel": "{figure}, {state}",
     "popoverTitle": "Herkunft von {figure}"
   },
+  "evidence": {
+    "title": "Belege · {count, plural, one {# Quelle} other {# Quellen}}",
+    "foundSoFar": "Bisher gefunden",
+    "cited": "zitiert",
+    "show": "Belege anzeigen",
+    "hide": "Belege ausblenden",
+    "quote": "„{quote}“",
+    "open": "Öffnen ↗",
+    "citationLabel": "Quelle {n}: {site}",
+    "searching": "Websuche läuft…",
+    "searchingFor": "Suche im Web nach „{query}“…",
+    "more": "+{count} weitere"
+  },
+  "sources": {
+    "summary": "Quellen · {cited} zitiert · {more} weitere",
+    "summaryCited": "Quellen · {cited} zitiert",
+    "summaryNone": "Quellen · {count, plural, one {# Quelle} other {# Quellen}}",
+    "alsoConsulted": "Ebenfalls herangezogen",
+    "show": "Quellen anzeigen",
+    "hide": "Quellen ausblenden",
+    "stepMore": "+{count}"
+  },
   "markdown": {
     "artifactLocalLinkTitle": "Diese Datei befindet sich im Bereich „Artefakte“ – öffnen oder laden Sie sie dort herunter",
     "linkBlocked": "Link blockiert: nicht unterstütztes URL-Schema",
@@ -538,11 +587,9 @@
       "askRetry": "Agenten um neuen Versuch bitten",
       "dismiss": "Schließen",
       "preparing": "Formular wird vorbereitet…",
-      "specDidNotParse": "Formularspezifikation konnte nicht verarbeitet werden.",
-      "useSidePanel": "Bitten Sie den Agenten im Seitenbereich um einen neuen Versuch.",
-      "openInSidePanel": "Im Seitenbereich öffnen",
-      "form": "Formular",
-      "fillItOut": " – im Seitenbereich ausfüllen →"
+      "askToResend": "Bitten Sie den Agenten, das Formular erneut zu senden.",
+      "open": "Formular öffnen",
+      "enterDetails": "Geben Sie die Verbindungsdaten im Formular ein."
     },
     "chart": {
       "invalidSpec": "Ungültige Diagrammspezifikation",
@@ -570,6 +617,7 @@
       "pillLabel": "Folien erstellen",
       "chipLabel": "Folien",
       "placeholder": "Beschreiben Sie das Thema Ihrer Präsentation",
+      "summary": "Eine fertige Präsentation, die Sie vorführen, per Link teilen oder als PDF drucken können.",
       "samples": {
         "0": "Dashboard zur quartalsweisen Vertriebsleistung erstellen",
         "1": "Wettbewerbsumfeld und Positionierung analysieren",
@@ -577,6 +625,80 @@
         "3": "Marktchancen für eine Produkteinführung recherchieren",
         "4": "Update dieser Woche auf Basis der letzten Woche entwerfen",
         "5": "Einen Bericht in eine Präsentation umwandeln"
+      },
+      "starts": {
+        "make": {
+          "label": "Neue Präsentation erstellen",
+          "description": "Aus einer Idee oder ein paar Notizen",
+          "heading": "Erstellen wir Ihre Präsentation",
+          "placeholder": "Worum geht es in Ihrer Präsentation? Fügen Sie Notizen ein oder hängen Sie ein Dokument an"
+        },
+        "improve": {
+          "label": "Meine Präsentation verbessern",
+          "description": "Neu gestalten, kürzen oder Sprechernotizen hinzufügen",
+          "heading": "Verbessern wir Ihre Präsentation",
+          "placeholder": "Was soll sich ändern? Zum Beispiel: ein klareres Design, auf 10 Folien kürzen, Sprechernotizen hinzufügen",
+          "attachTitle": "Präsentation anhängen",
+          "attachHint": "PowerPoint oder PDF",
+          "fallback": "Keine Präsentation zur Hand? Wählen Sie stattdessen {start}.",
+          "phoneFallback": "Präsentation nicht auf diesem Telefon? Beschreiben Sie sie stattdessen"
+        },
+        "document": {
+          "label": "Dokument in Folien umwandeln",
+          "description": "Aus einem Bericht, Dokument oder Artikel",
+          "heading": "Machen wir aus Ihrem Dokument Folien",
+          "placeholder": "Fügen Sie Ihr Dokument hier ein oder hängen Sie es an, und sagen Sie, für wen der Vortrag ist",
+          "attachTitle": "Dokument anhängen",
+          "attachHint": "Word, PDF oder Text, oder fügen Sie es in das Feld ein"
+        }
+      }
+    },
+    "reports": {
+      "pillLabel": "Berichte",
+      "chipLabel": "Berichte",
+      "placeholder": "Worüber möchten Sie einen Bericht?",
+      "summary": "Antworten, Berichte und Dashboards, die Sie per Link teilen und aktuell halten können.",
+      "samples": {
+        "0": "Ein Bericht, der sich selbst aktualisiert",
+        "1": "Herausfinden, warum der Umsatz gesunken ist",
+        "2": "Monatliche KPIs über Abteilungen hinweg verfolgen",
+        "3": "Umsatz dieses Monats mit dem des Vormonats vergleichen",
+        "4": "Ein Marketing-Dashboard mit Filtern erstellen"
+      },
+      "arrivals": {
+        "automate": {
+          "heading": "Sehen Sie einen Bericht, der sich selbst aktualisiert"
+        },
+        "analyze": {
+          "heading": "Sehen Sie, was Ihre Daten verraten könnten"
+        },
+        "dashboard": {
+          "heading": "Sehen Sie ein Dashboard, in einer Minute erstellt"
+        }
+      }
+    },
+    "email": {
+      "pillLabel": "E-Mail",
+      "chipLabel": "E-Mail",
+      "placeholder": "An wen schreibst du, und warum?",
+      "summary": "Kampagnen, erste E-Mails und Nachfassmails, bereit zum Senden.",
+      "samples": {
+        "0": "Neue Leads finden und die erste E-Mail schreiben",
+        "1": "Eine Produkteinführung in vier E-Mails schreiben",
+        "2": "Die E-Mails finden, auf die niemand geantwortet hat",
+        "3": "Einen Interessenten recherchieren und die Erstansprache entwerfen",
+        "4": "Eine priorisierte Lead-Liste erstellen"
+      },
+      "arrivals": {
+        "prospecting": {
+          "heading": "Sieh, wie deine nächsten Kunden gefunden werden"
+        },
+        "marketing": {
+          "heading": "Sieh eine ganze E-Mail-Kampagne, für dich geschrieben"
+        },
+        "follow-ups": {
+          "heading": "Sieh, welche E-Mails eine Nachfassmail brauchen"
+        }
       }
     },
     "website": {
@@ -677,11 +799,14 @@
       "placeholder": "Wählen Sie ein Beispiel oder beschreiben Sie Ihre eigene Aufgabe"
     },
     "samplePrompts": "Beispiel-Prompts",
+    "startNew": "Etwas Neues starten",
+    "allActions": "Alle Aktionen",
     "pillsAriaLabel": "Aufgabentypen",
     "own-work": {
       "chipLabel": "Ihre Arbeit",
       "placeholder": "Fügen Sie Text oder einen Link ein oder hängen Sie eine Datei an"
-    }
+    },
+    "chooseFile": "Datei auswählen"
   },
   "taskRows": {
     "openProject": "{project} öffnen",
@@ -703,6 +828,7 @@
   },
   "browser": {
     "close": "Browser schließen",
+    "resize": "Browsergröße ändern",
     "shared": "Browsermodus",
     "title": "Browser",
     "unreachable": "Der Browser ist nicht erreichbar",
@@ -716,7 +842,6 @@
     "webPaneNote": "Was dieser Bereich anzeigt und was Sie hier eingeben, einschließlich Passwörtern, läuft auf dem Weg zur Website und zurück über Cloudflare und den Browserdienst von MindsDB. Die Seiteninhalte und Screenshots, die {agent} liest, gehen an den Modellanbieter, der Ihre Runde bearbeitet.",
     "unexpectedAddress": "Der Browser hat eine unerwartete Adresse zurückgegeben.",
     "couldNotOpen": "Der Browser konnte nicht geöffnet werden.",
-    "hint": "Sie und {agent} teilen sich diesen Browser. Klicken Sie hinein, um zu übernehmen.",
     "reload": "Browseransicht neu laden",
     "tryAgain": "Erneut versuchen",
     "slowTitle": "Ihr Browser braucht länger als üblich",
@@ -752,6 +877,7 @@
     "done": "Fertig",
     "takeOver": "Übernehmen",
     "newTab": "Neuer Tab",
+    "closeTab": "{tab} schließen",
     "closedTitle": "Der Browser dieser Aufgabe ist geschlossen",
     "closedDescription": "{agent} öffnet ihn wieder, wenn er benötigt wird.",
     "squeezed": "Vergrößern Sie das Fenster, um die Seite zu sehen",
@@ -800,6 +926,7 @@
       "thisTask": "Diese Aufgabe",
       "held": "Sie haben diesen Browser: Seine Tabs erscheinen, wenn Sie ihn zurückgeben.",
       "showing": "Angezeigt",
+      "closeTab": "Einen Tab schließen (für später gespeichert)",
       "closeOthers": "{count, plural, one {Den anderen Tab schließen (für später gespeichert)} other {Die anderen # Tabs schließen (für später gespeichert)}}",
       "noneMine": "Für diese Aufgabe ist kein Browser geöffnet.",
       "reopen": "{tab} erneut öffnen",
@@ -847,10 +974,16 @@
     "noMicrophone": "Kein Mikrofon gefunden.",
     "couldNotStart": "Der Sprachanruf konnte nicht gestartet werden.",
     "endedReason": "Der Anruf wurde beendet ({reason}).",
+    "endedZdr": "Der Anruf wurde beendet, weil Zero Data Retention aktiviert ist.",
     "needsCredits": "Laden Sie Guthaben auf, um den Sprachmodus zu nutzen.",
     "needsCreditsMobile": "Der Sprachmodus braucht Guthaben auf Ihrem Konto.",
     "addCredits": "Guthaben aufladen",
-    "askAdmin": "Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen."
+    "askAdmin": "Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen.",
+    "stop": "Stopp",
+    "stopListening": "Zuhören beenden und Anruf beenden",
+    "tapForUpdate": "Tippen für ein gesprochenes Update",
+    "activityStep": "Jetzt: {step}",
+    "activityRequest": "In Arbeit: {request}"
   },
   "connectorDraft": {
     "notSaved": "Connector-Vorlage · nicht gespeichert",
@@ -936,6 +1069,18 @@
     "sent": "Meldung erhalten.",
     "failed": "Die Meldung konnte nicht gesendet werden. Bitte versuche es erneut.",
     "rateLimited": "Tägliches Meldelimit erreicht. Bitte versuche es später erneut.",
-    "retryAt": "Tägliches Meldelimit erreicht. Versuche es am {when, date, short} um {when, time, short} erneut."
+    "retryAt": "Tägliches Meldelimit erreicht. Versuche es am {when, date, short} um {when, time, short} erneut.",
+    "confirmTitle": "Diesen Inhalt melden?"
+  },
+  "voiceFeed": {
+    "title": "Sprachaktivität",
+    "working": "Läuft",
+    "done": "Erledigt",
+    "failed": "Hat nicht geklappt",
+    "asked": "Wartet auf dich",
+    "fromAnton": "Von {agent}",
+    "tierAct": "Auf dem Bildschirm",
+    "tierThink": "Vom Bildschirm",
+    "tierAgent": "Bei {agent}"
   }
 }

@@ -19,57 +19,13 @@ const spies = vi.hoisted(() => ({
   trackKeyProvisioningRefused: vi.fn(),
 }));
 
-vi.mock('./api', async (importOriginal) => ({
-  ...(await importOriginal()),
-  fetchHealth: vi.fn(async () => ({ status: 'ok', config_ready: true })),
-  fetchSessions: vi.fn(async () => []),
-  fetchSession: vi.fn(async () => ({ messages: [] })),
-  fetchConversationList: vi.fn(async () => []),
-  fetchProjects: vi.fn(async () => [{ name: 'general', path: '/tmp/general' }]),
-  fetchArtifacts: vi.fn(async () => []),
-  fetchSettings: vi.fn(async () => ({})),
-  fetchPins: vi.fn(async () => []),
-  fetchSchedules: vi.fn(async () => []),
-  fetchDatasources: vi.fn(async () => ({ connections: [] })),
-  fetchInFlightList: vi.fn(async () => []),
-  fetchInFlightStatus: vi.fn(async () => ({ in_flight: false })),
-  fetchRecommendedModels: vi.fn(async () => []),
-  fetchConnector: vi.fn(async () => ({})),
-  fetchSavedConnection: vi.fn(async () => ({})),
-  updateSettings: vi.fn(async () => ({})),
-}));
+vi.mock('./api');
 
-// Spread the real host and override only what this path needs. `isElectron`
-// must be true — every SSO affordance is gated on it — but the real host
-// methods stay web-safe under happy-dom, so nothing reaches for a bridge.
-vi.mock('../platform/host', async (importOriginal) => {
-  const actual = await importOriginal();
-  return {
-    ...actual,
-    host: {
-      ...actual.host,
-      isElectron: true,
-      isMac: () => false,
-      getApiOrigin: () => 'http://localhost:1',
-      openPath: vi.fn(),
-      openExternal: vi.fn(),
-      onUpdateStatus: () => () => {},
-      onOAuthRefreshError: () => () => {},
-      onMindsHubAuthChanged: () => () => {},
-      serverDiagnostics: vi.fn(async () => ({})),
-      getShellUpdate: vi.fn(async () => null),
-      mindshubLogin: (...args) => spies.mindshubLogin(...args),
-      mindshubFinalize: (...args) => spies.mindshubFinalize(...args),
-    },
-    // Signed out: keeps the sidebar on its "Settings" footer button and the
-    // settings header on its "Sign in" affordance.
-    getAccessToken: vi.fn(async () => null),
-    getVersionInfo: vi.fn(async () => ({ app: '', ui: null, source: 'web' })),
-    isElectron: true,
-  };
-});
+vi.mock('../platform/host');
 
 vi.mock('./lib/analytics', () => ({
+  trackViewOpened: vi.fn(), trackProjectCreated: vi.fn(), trackTaskOpened: vi.fn(), trackScheduleCreated: vi.fn(),
+  trackSettingsOpened: vi.fn(), trackSettingsSectionViewed: vi.fn(), trackSettingsChanged: vi.fn(),
   trackDataSourceConnected: vi.fn(),
   trackArtifactBuilt: vi.fn(),
   trackAgentSessionStarted: vi.fn(),
@@ -90,8 +46,17 @@ vi.mock('./lib/analytics', () => ({
 }));
 
 import App from './App';
+import { fetchPins } from './api';
+import { host } from '../platform/host';
 import { __resetDraftsForTests } from './lib/draftStore';
 import { FIRST_TASK_KEY } from './lib/firstRun';
+
+fetchPins.mockImplementation(async () => []);
+
+// Every SSO affordance is gated on isElectron.
+host.isElectron = true;
+host.mindshubLogin = spies.mindshubLogin;
+host.mindshubFinalize = spies.mindshubFinalize;
 
 /** Mounts App and runs the SSO sign-in from the settings header. */
 async function signIn(user) {

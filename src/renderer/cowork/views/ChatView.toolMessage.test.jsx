@@ -137,6 +137,30 @@ describe("the page builder's plan", () => {
     expect(card.textContent).toContain('PLAN-TEXT goal');
   });
 
+  // ENG-5492: folded, the card is its line's width, with the plan's first
+  // line beside "Plan" and the chevron right after it.
+  it('shows the plan\'s first line beside its title while folded, not once open', () => {
+    render(
+      <ChatView
+        task={taskWith([
+          { role: 'user', content: 'hi' },
+          {
+            role: 'assistant', content: 'Done.', startedAt: 1000,
+            steps: [plan('step-1', '## Plan\n\n**Goal:** Rebuild the landing page\n- read the site', 1000)],
+          },
+        ])}
+        onSend={vi.fn()}
+      />,
+    );
+    const card = screen.getByTestId('plan-card');
+    const toggle = within(card).getByRole('button', { name: /Plan/ });
+    expect(toggle).toHaveTextContent('PlanRebuild the landing page');
+    expect(card.className).toContain('w-fit');
+    fireEvent.click(toggle);
+    expect(card.className).toContain('w-full');
+    expect(toggle).toHaveTextContent(/^Plan$/);
+  });
+
   it("leaves another tool's message as it was", () => {
     const { container } = render(
       <ChatView
@@ -149,5 +173,30 @@ describe("the page builder's plan", () => {
     );
     expect(screen.queryByTestId('plan-card')).toBeNull();
     expect(container.textContent).toContain('OTHER-TEXT');
+  });
+});
+
+// The scratchpad's print_to_user(): the text stays open between the steps and
+// the reply that refers to it, live and after a reload.
+describe('the text a cell shows the user', () => {
+  const shown = (at) => ({
+    ...brief('step-2', '', at), data: { markdown: '```text\nTREE-TEXT/\n```', toolName: 'print_to_user' },
+  });
+
+  it.each([
+    ['live', { role: '_streaming', content: '', streamStatus: 'in_progress' }],
+    ['finished', { role: 'assistant', content: 'The tree is above.', startedAt: 1000 }],
+  ])('is an open card in a %s turn', (_name, message) => {
+    const { container } = render(
+      <ChatView
+        task={taskWith([
+          { role: 'user', content: 'give me dir tree' },
+          { ...message, steps: [row('step-1', 'Listing the folders', 1000, 5000), shown(5000)] },
+        ])}
+        onSend={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId('user-text-card').querySelector('pre')).toHaveTextContent('TREE-TEXT/');
+    expect(inOrder(container, ['TREE-TEXT/', message.content])).toBe(true);
   });
 });

@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { useRef, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { COMPOSER_MAX_HEIGHT, useFitTextarea } from './useFitTextarea';
+import { COMPOSER_MAX_HEIGHT, fitTextarea, useFitTextarea } from './useFitTextarea';
 
 /* happy-dom does no layout, so scrollHeight is 0. Stand in for it: 20px per
    line of text, with a 40px floor for the resting rows. */
@@ -26,6 +26,16 @@ function Box() {
 }
 
 describe('useFitTextarea', () => {
+  it('keeps the native row height until layout can be measured', () => {
+    const box = document.createElement('textarea');
+    Object.defineProperty(box, 'scrollHeight', { value: 0, configurable: true });
+    fitTextarea(box);
+    expect(box.style.height).toBe('auto');
+    Object.defineProperty(box, 'scrollHeight', { value: 36 });
+    fitTextarea(box);
+    expect(box.style.height).toBe('36px');
+  });
+
   it('grows with the text and stops at the cap', () => {
     render(<Box />);
     const box = screen.getByLabelText('prompt') as HTMLTextAreaElement;

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useInsertionEffect } from 'react';
 import Ico from '../Icons';
 import { BrowserNote } from './BrowserNote';
 import Button from '../ui/Button';
@@ -112,15 +112,21 @@ export function BrowserPanel(props) {
  */
 function WebBrowserStage({
   sessionId, agentLabel = 'Anton', onClose, floating = false, extraActions = null, dock = null, onControl = null,
-  taskKey = '', onSend, onOpenUrl, startBlank = false, onPageUrl = null, onDraft = null, retrySignal = 0, footer = null,
+  taskKey = '', onSend, onOpenUrl, startBlank = false, onPageUrl = null, onDraft = null, retrySignal = 0, footer = null, resizer = null,
 }) {
   const { t } = useTranslation('chat');
   const onControlRef = useRef(onControl);
-  onControlRef.current = onControl;
+  useInsertionEffect(() => {
+    onControlRef.current = onControl;
+  });
   const onDraftRef = useRef(onDraft);
-  onDraftRef.current = onDraft;
+  useInsertionEffect(() => {
+    onDraftRef.current = onDraft;
+  });
   const onPageUrlRef = useRef(onPageUrl);
-  onPageUrlRef.current = onPageUrl;
+  useInsertionEffect(() => {
+    onPageUrlRef.current = onPageUrl;
+  });
   const [viewUrl, setViewUrl] = useState(null);
   const [error, setError] = useState(/** @type {PaneStop | null} */ (null));
   const [hidden, setHidden] = useState(tabHidden);
@@ -358,7 +364,6 @@ function WebBrowserStage({
 
   return (
     <BrowserFrame
-      hint={t('browser.hint', { agent: agentLabel })}
       below={<BrowserNote agentLabel={agentLabel}>{webPaneNote(agentLabel)}</BrowserNote>}
       actions={<Button icon size="sm" variant="subtle" aria-label={t('browser.reload')} onClick={retry}>{Ico.reload(14)}</Button>}
       onClose={onClose}
@@ -366,6 +371,7 @@ function WebBrowserStage({
       extraActions={extraActions}
       dock={dock}
       footer={footer}
+      resizer={resizer}
     >
       {viewUrl && !error && (
         <iframe
@@ -424,5 +430,3 @@ function WebBrowserStage({
     </BrowserFrame>
   );
 }
-
-export default BrowserPanel;

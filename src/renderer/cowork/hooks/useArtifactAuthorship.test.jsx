@@ -1,5 +1,5 @@
 // The owner's name in the "whose is this" marker (ENG-4455): named through
-// the MindsHub people lookup the Share panel uses, "Another member" until
+// the MindsHub people lookup the Share dialog uses, "Another member" until
 // then and when MindsHub can't name them, and one lookup for a whole list.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, renderHook, screen, waitFor } from '@testing-library/react';
@@ -22,7 +22,7 @@ const DIRECTORY = [
   { id: 'u-ana', name: 'Ana Ruiz', email: 'ana@acme.com' },
   { id: 'u-bo', name: '', email: 'bo@acme.com' },
 ];
-const ANA_CAPS = { role: 'reviewer', canEdit: false, ownerUserId: 'u-ana' };
+const ANA_CAPS = { role: 'commenter', canEdit: false, ownerUserId: 'u-ana' };
 
 beforeEach(() => {
   people.byIds.mockReset();
@@ -41,7 +41,7 @@ describe('useArtifactAuthorship', () => {
   });
 
   it('falls back to the email when MindsHub has no name', async () => {
-    const { result } = renderHook(() => useArtifactAuthorship({ role: 'reviewer', ownerUserId: 'u-bo' }));
+    const { result } = renderHook(() => useArtifactAuthorship({ role: 'commenter', ownerUserId: 'u-bo' }));
     await waitFor(() => expect(result.current.label).toBe('bo@acme.com'));
   });
 
@@ -63,8 +63,8 @@ describe('useArtifactAuthorship', () => {
 
   it.each([
     ['the viewer\'s own artifact', { role: 'owner', ownerUserId: 'u-me' }],
-    ['an older server', { role: 'reviewer' }],
-    ['an unknown owner', { role: 'reviewer', ownerUnknown: true }],
+    ['an older server', { role: 'commenter' }],
+    ['an unknown owner', { role: 'commenter', ownerUnknown: true }],
   ])('asks nothing for %s', async (_label, caps) => {
     renderHook(() => useArtifactAuthorship(caps));
     await Promise.resolve();
@@ -79,7 +79,7 @@ function Marker({ caps }) {
 
 describe('ArtifactOwnerNamesProvider', () => {
   it('names every card\'s owner in one lookup', async () => {
-    const list = [ANA_CAPS, ANA_CAPS, { role: 'reviewer', ownerUserId: 'u-bo' }, { role: 'owner' }];
+    const list = [ANA_CAPS, ANA_CAPS, { role: 'commenter', ownerUserId: 'u-bo' }, { role: 'owner' }];
     render(
       <ArtifactOwnerNamesProvider capabilitiesList={list}>
         {list.map((caps, i) => <Marker key={i} caps={caps} />)}
@@ -103,7 +103,7 @@ describe('ArtifactOwnerNamesProvider', () => {
 
 describe('useArtifactAuthorships', () => {
   it('names the owners of many rows in one lookup', async () => {
-    const list = [ANA_CAPS, { role: 'reviewer', ownerUserId: 'u-bo' }];
+    const list = [ANA_CAPS, { role: 'commenter', ownerUserId: 'u-bo' }];
     const { result } = renderHook(() => useArtifactAuthorships(list));
     await waitFor(() => expect(result.current(ANA_CAPS).label).toBe('Ana Ruiz'));
     expect(result.current(list[1]).label).toBe('bo@acme.com');

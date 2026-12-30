@@ -16,7 +16,7 @@
  * frame reports leaves the frame in place, so the caller decides what
  * replaces it.
  */
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, useInsertionEffect } from 'react';
 
 import type {
   DocumentPreviewType,
@@ -63,7 +63,9 @@ export function DocumentPreviewFrame({
   const [removed, setRemoved] = useState(false);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const handlers = useRef({ onRendered, onError });
-  handlers.current = { onRendered, onError };
+  useInsertionEffect(() => {
+    handlers.current = { onRendered, onError };
+  });
   const srcdoc = useMemo(() => buildPreviewSrcdoc({
     policy: previewFramePolicy(bundle.scriptSha256),
     token: mount.token,

@@ -30,7 +30,8 @@ export function branchNameIssue(value: string): string {
     value === 'HEAD' ||
     value === '@' ||
     value.startsWith('-') ||
-    /[\s~^:?*\[\\\x00-\x1f\x7f]/.test(value) ||
+    // eslint-disable-next-line no-control-regex -- git forbids control characters in ref names
+    /[\s~^:?*[\\\x00-\x1f\x7f]/.test(value) ||
     value.includes('..') ||
     value.includes('@{') ||
     value.endsWith('.') ||

@@ -26,7 +26,7 @@ describe('usageNotice', () => {
     const notice = usageNotice(warning)!;
     expect(notice).toMatchObject({ tone: 'danger', icon: 'clock', addCredits: true, billingTrigger: 'usage_notice', dismissible: true });
     expect(notice.key).toBe('usage:window_exhausted');
-    expect(notice.title).toMatch(/5-hour allowance used up/);
+    expect(notice.title).toMatch(/Session limit used up/);
   });
 
   it('offers the plan the warning names only where this session may buy it', () => {

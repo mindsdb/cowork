@@ -11,6 +11,9 @@
     "save": "Save",
     "cancel": "Cancel",
     "revoke": "Revoke",
+    "revokeTitle": "Revoke \"{name}\"?",
+    "revokeMessage": "This computer can no longer run Code tasks. To use it again, connect it with a new code.",
+    "revoking": "Revoking…",
     "thisComputer": "This computer",
     "online": "Online",
     "offline": "Offline",
@@ -77,6 +80,8 @@
     "onlyWhenNeededTitle": "Only show the browser when I'm needed",
     "onlyWhenNeededHelp": "Turn this off to always see the browser and watch {agent} browse. Fun for some, tedious for others.",
     "onlyWhenNeededLearn": "About showing the browser only when needed",
+    "learnFromSitesTitle": "Learn from sites",
+    "learnFromSitesHelp": "{agent} keeps short notes on how each site works and reads them on the next visit, to waste fewer steps. The notes are kept on this computer. After a browser task, a model writes them from the steps taken, without page text.",
     "decisionsAskAdmin": "Ask your admin to set up a decision model to use the browser.",
     "decisionsSetUp": "To pick its steps quickly, {agent} needs a decision model. Add its endpoint and API key, then test it.",
     "decisionsRemoved": "Off: there's no decision model anymore.",
@@ -96,7 +101,6 @@
     "unavailable": "Unavailable",
     "codeModeTitle": "Code Mode",
     "enableCodeMode": "Enable Code Mode",
-    "enabledSubtitle": "Code is available on this computer.",
     "disabledSubtitle": "Build, test, and review code with an agent on this computer.",
     "groupTitle": "Coding agent",
     "agentTitle": "Agent",
@@ -189,7 +193,8 @@
     "patternPlaceholder": "pattern",
     "instructionsPlaceholder": "persona / tone for this chat",
     "save": "Save",
-    "removeRoute": "Remove route"
+    "removeRoute": "Remove route",
+    "lockedRoute": "Only an organization admin, or the person who added this route, can change or remove it."
   },
   "decisionModel": {
     "title": "Decision model",
@@ -208,7 +213,29 @@
     "jev": "Jev",
     "modelLabel": "Model:",
     "subtitle": "Used to route and decide actions in the agent.",
+    "notSaved": "Couldn't save the decision model ({error}). Try again.",
     "showMore": "Show more",
     "showLess": "Show less"
+  },
+  "webSearch": {
+    "title": "Web search",
+    "providerTitle": "Search provider",
+    "subtitle": "Where {agent}'s web searches run.",
+    "provider": "Provider",
+    "url": "Endpoint URL",
+    "key": "API key",
+    "keySaved": "Saved. Type to replace.",
+    "test": "Test",
+    "testing": "Testing…",
+    "passed": "Search works ({ms} ms).",
+    "failed": "Search failed: {error}",
+    "providers": {
+      "mindshub": "MindsHub (Exa) — included",
+      "none": "None — no early search; the model's own search only",
+      "exa": "Exa",
+      "exa-compatible": "Exa-compatible (custom URL)",
+      "brave": "Brave"
+    },
+    "explainer": "The early search shows sources and answers simple web questions in seconds."
   }
 }

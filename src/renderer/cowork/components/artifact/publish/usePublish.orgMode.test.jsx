@@ -35,7 +35,7 @@ const wsMock = vi.hoisted(() => ({
 vi.mock('../../../lib/artifactWorkspaceApi', () => wsMock);
 
 import { usePublish } from './usePublish';
-import { accessDraftFromArtifact } from './AccessChooser';
+import { shareStateFromArtifact } from '../../../lib/shareState';
 import { ARTIFACT_SHARE_UNKNOWN, artifactShareState } from '../../../lib/orgSharing';
 
 function deferred() {
@@ -388,7 +388,7 @@ describe('usePublish on Cloud', () => {
       allowedUserIds: null,
     });
     expect(artifactShareState(result.current, { orgSharing: true })).toBe(ARTIFACT_SHARE_UNKNOWN);
-    expect(accessDraftFromArtifact(result.current, { orgSharing: true }).mode).toBe('');
+    expect(shareStateFromArtifact(result.current, { orgMode: true })).toBeNull();
 
     await act(async () => {
       read.resolve({ accessMode: 'restricted', accessEmails: [], orgAllowed: false, ownerOnly: true, allowedTeamIds: [], allowedUserIds: [] });
@@ -403,17 +403,19 @@ describe('usePublish on Cloud', () => {
     const readB = deferred();
     wsMock.loadArtifactAccess.mockImplementation((a) => (a.id === B.id
       ? readB.promise
-      : Promise.resolve({ accessMode: 'restricted', accessEmails: ['alice@x.com'], orgAllowed: false, ownerOnly: false, allowedTeamIds: [], allowedUserIds: [] })));
+      : Promise.resolve({ accessMode: 'restricted', accessEmails: ['alice@x.com'], orgAllowed: false, ownerOnly: false, allowedTeamIds: [], allowedUserIds: [], editorOffered: true })));
     const { result, rerender } = renderHook(
       ({ artifact }) => usePublish(artifact, { enabled: true }),
       { initialProps: { artifact: ORG_ARTIFACT } },
     );
     await waitFor(() => expect(result.current.accessLoaded).toBe(true));
+    expect(result.current.editorOffered).toBe(true);
 
     rerender({ artifact: B });
 
     await waitFor(() => expect(wsMock.loadArtifactAccess).toHaveBeenCalledWith(B));
     expect(result.current).toMatchObject({
+      editorOffered: false,
       accessLoaded: false, accessEmails: null, orgAllowed: null, ownerOnly: null, allowedTeamIds: null, allowedUserIds: null,
     });
     expect(artifactShareState(result.current)).toBe(ARTIFACT_SHARE_UNKNOWN);

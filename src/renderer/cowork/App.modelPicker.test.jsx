@@ -28,68 +28,31 @@ const SETTINGS = {
   configReady: true,
 };
 
-vi.mock('./api', async (importOriginal) => ({
-  ...(await importOriginal()),
-  fetchHealth: vi.fn(async () => ({ status: 'ok', config_ready: true })),
-  fetchSessions: (...args) => spies.fetchSessions(...args),
-  fetchSession: (...args) => spies.fetchSession(...args),
-  fetchSessionResult: (...args) => spies.fetchSessionResult(...args),
-  fetchOlderMessages: vi.fn(async () => ({ messages: [] })),
-  fetchConversationList: vi.fn(async () => []),
-  fetchProjects: (...args) => spies.fetchProjects(...args),
-  fetchComparisons: vi.fn(async () => ({ comparisons: [], hasMore: false })),
-  fetchArtifacts: vi.fn(async () => []),
-  fetchSettings: vi.fn(async () => SETTINGS),
-  fetchPins: vi.fn(async () => ({ pins: [] })),
-  fetchSchedules: vi.fn(async () => []),
-  fetchDatasources: vi.fn(async () => ({ connections: [] })),
-  fetchInFlightList: vi.fn(async () => []),
-  fetchInFlightStatus: vi.fn(async () => ({ in_flight: false })),
-  fetchRecommendedModels: vi.fn(async () => null),
-  fetchConnector: vi.fn(async () => ({})),
-  fetchSavedConnection: vi.fn(async () => ({})),
-  updateSettings: vi.fn(async () => ({})),
-  recordTaskVisit: vi.fn(async () => ({})),
-  cancelResponse: vi.fn(async () => ({})),
-  streamNewSession: (...args) => {
-    const handle = { kind: 'new', opts: args[args.length - 1], abort: vi.fn() };
-    streams.push(handle);
-    return handle;
-  },
-  streamMessage: (...args) => {
-    const handle = { kind: 'reply', opts: args[args.length - 1], abort: vi.fn() };
-    streams.push(handle);
-    return handle;
-  },
-}));
+vi.mock('./api');
 
-vi.mock('../platform/host', async (importOriginal) => {
-  const actual = await importOriginal();
-  return {
-    ...actual,
-    host: {
-      ...actual.host,
-      isElectron: false,
-      isMac: () => false,
-      getApiOrigin: () => 'http://localhost:1',
-      openPath: vi.fn(),
-      openExternal: vi.fn(),
-      onUpdateStatus: () => () => {},
-      onOAuthRefreshError: () => () => {},
-      onMindsHubAuthChanged: () => () => {},
-      serverDiagnostics: vi.fn(async () => ({})),
-      getShellUpdate: vi.fn(async () => null),
-      removeCodingTask: vi.fn(async () => ({})),
-    },
-    getAccessToken: vi.fn(async () => null),
-    getVersionInfo: vi.fn(async () => ({ app: '', ui: null, source: 'web' })),
-    isElectron: false,
-  };
-});
+vi.mock('../platform/host');
 
 import App from './App';
+import { fetchSessions, fetchSession, fetchSessionResult, fetchProjects, fetchSettings, fetchRecommendedModels, streamNewSession, streamMessage } from './api';
 import { __resetDraftsForTests } from './lib/draftStore';
 import { MODEL_ROUTER_ID } from './lib/modelCatalog';
+
+fetchSessions.mockImplementation((...args) => spies.fetchSessions(...args));
+fetchSession.mockImplementation((...args) => spies.fetchSession(...args));
+fetchSessionResult.mockImplementation((...args) => spies.fetchSessionResult(...args));
+fetchProjects.mockImplementation((...args) => spies.fetchProjects(...args));
+fetchSettings.mockImplementation(async () => SETTINGS);
+fetchRecommendedModels.mockImplementation(async () => null);
+streamNewSession.mockImplementation((...args) => {
+  const handle = { kind: 'new', opts: args[args.length - 1], abort: vi.fn() };
+  streams.push(handle);
+  return handle;
+});
+streamMessage.mockImplementation((...args) => {
+  const handle = { kind: 'reply', opts: args[args.length - 1], abort: vi.fn() };
+  streams.push(handle);
+  return handle;
+});
 
 function setMode(mode) {
   const meta = document.createElement('meta');

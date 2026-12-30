@@ -1,8 +1,10 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import i18n, { changeLocale } from '../../lib/i18n';
 import {
   deriveComposerWarning,
   deriveUsageWarning,
   usageTransitions,
+  usageBaseline,
   usageActionUrl,
   balanceDismissStep,
   freeDismissStep,
@@ -109,6 +111,40 @@ describe('formatting', () => {
     it('says nothing when there is nothing usable to quote', () => {
       expect(formatResetTime('nope', NOW)).toBeNull();
       expect(formatResetTime(null, NOW)).toBeNull();
+    });
+
+    // Spanish, Italian, Portuguese, French and German put the hour's article or
+    // "at" right before the value ("hasta las {time}"), so another day's date
+    // goes after the time.
+    describe('in other languages', () => {
+      const sentence = (key, time) => i18n.t(`messages.usage.${key}`, { ns: 'projects', time });
+      afterEach(async () => { await changeLocale('en'); });
+
+      it('puts the time first in Spanish, so "a las" reads before an hour', async () => {
+        await changeLocale('es');
+        expect(sentence('resetsAt', formatResetTime('2026-09-14T14:15:00Z', NOW))).toBe('Más disponible a las 14:15.');
+        expect(sentence('resetsAt', formatResetTime('2026-09-15T14:15:00Z', NOW))).toBe('Más disponible a las 14:15 del 15 de septiembre.');
+      });
+
+      it('puts the time first in Italian, so "alle" reads before an hour', async () => {
+        await changeLocale('it');
+        expect(sentence('resetsAt', formatResetTime('2026-09-14T14:15:00Z', NOW))).toBe('Altro disponibile alle 14:15.');
+        expect(sentence('resetsAt', formatResetTime('2026-09-15T14:15:00Z', NOW))).toBe('Altro disponibile alle 14:15 del 15 settembre.');
+      });
+
+      it.each([
+        ['pt-BR', 'Mais disponível às 14:15 do dia 15 de setembro.'],
+        ['fr', 'Plus disponible à 14:15 le 15 septembre.'],
+        ['de', 'Mehr verfügbar um 14:15 am 15. September.'],
+      ])('puts the time first in %s too, whose "at" also carries the hour', async (locale, expected) => {
+        await changeLocale(locale);
+        expect(sentence('resetsAt', formatResetTime('2026-09-15T14:15:00Z', NOW))).toBe(expected);
+      });
+
+      it('keeps the date first where the particle follows the time', async () => {
+        await changeLocale('ja');
+        expect(formatResetTime('2026-09-15T14:15:00Z', NOW)).toBe('9月15日, 14:15');
+      });
     });
 
     // At TZ=UTC a same-UTC-day test and a same-local-day test agree. West of
@@ -432,6 +468,30 @@ describe('deriveComposerWarning', () => {
       const w = deriveComposerWarning(u, { model: 'claude-sonnet-4' });
       expect(`${w?.title} ${w?.body}`).not.toMatch(/out of tokens/i);
     }
+  });
+});
+
+// ENG-2952: the hook now goes dark mid-session, which must not swallow a change.
+describe('usageBaseline', () => {
+  const read = (percent) => ({ reachable: true, freeTokens: { percentRemaining: percent } });
+  const DARK = { reachable: false };
+  const NO_ACCOUNT = { reachable: false, noAccount: true };
+
+  it('moves to each good read', () => {
+    expect(usageBaseline(read(40), read(30))).toEqual(read(30));
+  });
+
+  it('keeps the last good read through an outage', () => {
+    expect(usageBaseline(read(40), DARK)).toEqual(read(40));
+  });
+
+  it('forgets the account on sign-out, so the next account is not compared with it', () => {
+    expect(usageBaseline(read(40), NO_ACCOUNT)).toBe(NO_ACCOUNT);
+  });
+
+  it('starts empty before any read, and empties again on an account or org switch', () => {
+    expect(usageBaseline(null, null)).toBeNull();
+    expect(usageBaseline(read(40), null)).toBeNull();
   });
 });
 
@@ -943,7 +1003,7 @@ describe('deriveComposerWarning on a plan', () => {
   it('warns at 90% of a window with a wallet that cannot carry it, stepped for dismissal, with Pro on offer', () => {
     const w = deriveComposerWarning(planRead('plus', [{ window: '5h', percentUsed: 91, resetsAt: IN_2H }], EMPTY_WALLET));
     expect(w.kind).toBe('window_low');
-    expect(w.title).toBe('9% of your 5-hour allowance left');
+    expect(w.title).toBe('9% of your session limit left');
     expect(w.body).toMatch(/^After that, tasks pause until .+\.$/);
     expect(w.dismissKey).toBe('window_low:5h:2');
     expect(w.actions.map((a) => a.key)).toEqual(['viewUsage', 'upgrade']);
@@ -969,8 +1029,8 @@ describe('deriveComposerWarning on a plan', () => {
     }));
     expect(w.kind).toBe('window_on_wallet');
     expect(w.tone).toBe('warning');
-    expect(w.title).toBe('Weekly allowance used up');
-    expect(w.body).toMatch(/Tasks continue from your wallet at API rates if you've turned on balance use in Billing, or pause until more is available at .+\. Each use stops counting 7 days after it happens, so there's no fixed reset day\.$/);
+    expect(w.title).toBe('Weekly limit used up');
+    expect(w.body).toMatch(/Tasks continue from your balance at API rates if you've turned on balance use in Billing, or pause until more is available at .+\. Each use stops counting 7 days after it happens, so there's no fixed reset day\.$/);
     // Nothing above Pro to offer.
     expect(w.actions.map((a) => a.key)).toEqual(['viewUsage']);
   });
@@ -993,8 +1053,8 @@ describe('deriveComposerWarning on a plan', () => {
     it('on: says the wallet carries on, as before the setting existed', () => {
       const w = deriveComposerWarning(read(100, true, SHORT));
       expect(w.kind).toBe('window_on_wallet');
-      expect(w.body).toMatch(/^Continuing from your wallet at API rates until more is available at /);
-      expect(deriveComposerWarning(read(91, true, SHORT)).body).toMatch(/^After that, tasks continue from your wallet at API rates until more/);
+      expect(w.body).toMatch(/^Continuing from your balance at API rates until more is available at /);
+      expect(deriveComposerWarning(read(91, true, SHORT)).body).toMatch(/^After that, tasks continue from your balance at API rates until more/);
     });
 
     it('off: a full window pauses even with a full wallet, and offers the setting instead of funds', () => {

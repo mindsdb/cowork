@@ -76,5 +76,3 @@ export function RemoveArtifactDialog({ artifact, project, onClose, onRemoved }) 
     </Modal>
   );
 }
-
-export default RemoveArtifactDialog;

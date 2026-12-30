@@ -4,7 +4,11 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { CodeBlock, DocImageLoader, ImageBlock, MetricsBlock } from './blocks';
 import { PendingEdits } from './useSaveIndicator';
+import { TogetherContext } from './coedit/TogetherContext';
 import { DOC_CODE_MAX_CHARS } from '../markdown/hljs';
+
+// What the picture is drawn from; drawing it is DiagramView's own test.
+vi.mock('./DiagramView', () => ({ default: ({ source }) => <div data-testid="picture">{source}</div> }));
 
 afterEach(() => { vi.useRealTimers(); });
 
@@ -189,7 +193,7 @@ describe('CodeBlock', () => {
     const list = container.querySelector(`datalist#${CSS.escape(lang.getAttribute('list'))}`);
     expect([...list.querySelectorAll('option')].map((o) => o.value)).toEqual([
       'bash', 'shell', 'css', 'diff', 'dockerfile', 'go', 'javascript', 'json', 'markdown',
-      'python', 'rust', 'sql', 'typescript', 'xml', 'html', 'yaml',
+      'python', 'rust', 'sql', 'typescript', 'xml', 'html', 'yaml', 'mermaid',
     ]);
   });
 });
@@ -243,5 +247,106 @@ describe('ImageBlock', () => {
     await new Promise((resolve) => { setTimeout(resolve, 20); });
     expect(load).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('img', { name: 'Logo' })).toHaveAttribute('src', 'blob:local-1');
+  });
+});
+
+describe('CodeBlock as a diagram', () => {
+  const diagram = (extra) => code({ language: 'mermaid', code: 'flowchart LR\n  A --> B', ...extra });
+  const to = (name) => fireEvent.click(screen.getByRole('button', { name }));
+  const picture = () => screen.queryByTestId('picture');
+  const source = () => screen.queryByRole('textbox', { name: 'Code' });
+
+  it('opens on the picture, with the code one switch away', () => {
+    render(<CodeBlock block={diagram()} editable onOps={() => {}} />);
+    expect(picture()).toHaveTextContent('flowchart LR A --> B');
+    expect(source()).toBeNull();
+    expect(screen.queryByRole('combobox', { name: 'Code language' })).toBeNull();
+    to('Code');
+    expect(picture()).toBeNull();
+    expect(source()).toHaveValue('flowchart LR\n  A --> B');
+    to('Diagram');
+    expect(picture()).not.toBeNull();
+  });
+
+  it.each(['Mermaid', ' mermaid '])('takes the language %j', (language) => {
+    render(<CodeBlock block={diagram({ language })} editable onOps={() => {}} />);
+    expect(picture()).not.toBeNull();
+  });
+
+  it('opens an empty one on its code', () => {
+    render(<CodeBlock block={diagram({ code: ' \n' })} editable onOps={() => {}} />);
+    expect(source()).not.toBeNull();
+  });
+
+  it('gives other code no switch', () => {
+    render(<CodeBlock block={code()} editable onOps={() => {}} />);
+    expect(screen.queryByRole('group', { name: 'View' })).toBeNull();
+  });
+
+  it('draws the code as it was left', () => {
+    const onOps = vi.fn();
+    const { rerender } = render(<CodeBlock block={diagram()} editable onOps={onOps} />);
+    to('Code');
+    fireEvent.change(source(), { target: { value: 'flowchart TD' } });
+    fireEvent.blur(source());
+    expect(onOps).toHaveBeenCalledWith([{ op: 'update', id: 'b_c', set: { code: 'flowchart TD' } }]);
+    rerender(<CodeBlock block={diagram({ code: 'flowchart TD' })} editable onOps={onOps} />);
+    to('Diagram');
+    expect(picture()).toHaveTextContent('flowchart TD');
+  });
+
+  it('keeps the code in front of someone who makes it a diagram', () => {
+    const { rerender } = render(<CodeBlock block={diagram({ language: '' })} editable onOps={() => {}} />);
+    const box = source();
+    rerender(<CodeBlock block={diagram()} editable onOps={() => {}} />);
+    expect(source()).toBe(box);
+    expect(screen.getByRole('button', { name: 'Diagram' })).toBeInTheDocument();
+  });
+
+  it('shows the code at once when the language changes under the picture', () => {
+    const { rerender } = render(<CodeBlock block={diagram()} editable onOps={() => {}} />);
+    rerender(<CodeBlock block={diagram({ language: 'js' })} editable onOps={() => {}} />);
+    expect(picture()).toBeNull();
+    expect(source()).not.toBeNull();
+  });
+
+  it('keeps the code when the language comes back to mermaid', () => {
+    const { rerender } = render(<CodeBlock block={diagram()} editable onOps={() => {}} />);
+    rerender(<CodeBlock block={diagram({ language: 'js' })} editable onOps={() => {}} />);
+    rerender(<CodeBlock block={diagram()} editable onOps={() => {}} />);
+    expect(picture()).toBeNull();
+    expect(source()).not.toBeNull();
+  });
+
+  it('switches in a doc that cannot be edited, where the code is read-only', () => {
+    render(<CodeBlock block={diagram()} editable={false} onOps={() => {}} />);
+    to('Code');
+    expect(source()).toHaveAttribute('readonly');
+  });
+});
+
+describe('CodeBlock in a doc edited together', () => {
+  const show = (block, onOps) => <TogetherContext.Provider value={/** @type {any} */ ({})}><CodeBlock block={block} editable onOps={onOps} /></TogetherContext.Provider>;
+  const box = () => screen.getByRole('textbox', { name: 'Code' });
+
+  it('says which code its edit was made from', () => {
+    const onOps = vi.fn();
+    const { rerender } = render(show(code(), onOps));
+    box().focus();
+    fireEvent.change(box(), { target: { value: 'let a = 12;' } });
+    rerender(show(code({ code: '// note\nlet a = 1;' }), onOps));
+    fireEvent.blur(box());
+    expect(onOps).toHaveBeenCalledWith([{ op: 'update', id: 'b_c', set: { code: 'let a = 12;' }, was: { code: 'let a = 1;' } }]);
+  });
+
+  it('left with nothing typed, it shows what others wrote and sends nothing', () => {
+    const onOps = vi.fn();
+    const { rerender } = render(show(code(), onOps));
+    box().focus();
+    rerender(show(code({ code: 'let b = 2;' }), onOps));
+    expect(box()).toHaveValue('let a = 1;');
+    fireEvent.blur(box());
+    expect(box()).toHaveValue('let b = 2;');
+    expect(onOps).not.toHaveBeenCalled();
   });
 });

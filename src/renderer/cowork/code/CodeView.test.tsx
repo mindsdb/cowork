@@ -33,7 +33,7 @@ const mocks = vi.hoisted(() => ({
   useCodingSession: vi.fn(),
   composerRender: vi.fn(),
   trackBillingOpened: vi.fn(),
-  openCodeExternalUrl: vi.fn(async (_url: string) => true),
+  openCodeExternalUrl: vi.fn<(url: string) => Promise<boolean>>(async () => true),
   create: vi.fn(),
 }));
 
@@ -836,7 +836,7 @@ describe('CodeView session-list reconciliation', () => {
       status: 'awaiting_approval' as const,
       pending_approval: {
         id: 'approval-1', kind: 'command', title: 'Run command', detail: 'npm test',
-        risk: 'May run a command', scope: 'This task only', allow_session: false,
+        risk: 'May run a command', scope: 'This task only', allow_session: false, session_rule: null, session_warning: null,
       },
     };
     mocks.approve.mockReturnValueOnce(pending.promise);
@@ -866,7 +866,7 @@ describe('CodeView session-list reconciliation', () => {
       status: 'awaiting_approval' as const,
       pending_approval: {
         id: 'approval-1', kind: 'command', title: 'Run command', detail: 'npm test',
-        risk: 'May run a command', scope: 'This task only', allow_session: false,
+        risk: 'May run a command', scope: 'This task only', allow_session: false, session_rule: null, session_warning: null,
       },
     };
     mocks.approve.mockReturnValueOnce(pending.promise);
@@ -883,6 +883,22 @@ describe('CodeView session-list reconciliation', () => {
 
     expect(await screen.findByText('The approval could not be delivered to the task computer.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Approval' })).toBeEnabled();
+  });
+
+  it('only sends the cancelled queue head after the user clicks Send', async () => {
+    const stopped = {
+      ...session('stopped'),
+      status: 'cancelled' as const,
+      queued_instructions: [{ id: 'queued-1', prompt: 'Run tests', created_at: '2026-08-21T09:01:00Z' }],
+    };
+    mocks.useCodingSession.mockReturnValue({
+      session: stopped, events: [], latestEvents: {}, git: null, diff: [], loading: false, error: '',
+      refresh: vi.fn(async () => {}), refreshReview: vi.fn(async () => {}),
+    });
+    renderCode({ sessions: [stopped], selectedId: stopped.id });
+    expect(mocks.runQueued).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Send the first queued instruction' }));
+    await waitFor(() => expect(mocks.runQueued).toHaveBeenCalledWith(stopped.id, 'queued-1', { userRequested: true }));
   });
 
   it('re-enables the composer and shows the failure when a steer is rejected', async () => {
@@ -919,7 +935,7 @@ describe('CodeView session-list reconciliation', () => {
       ...session('waiting'), status: 'awaiting_approval',
       queued_instructions: [{ id: 'queued-1', prompt: 'Also add a README', created_at: '2026-09-21T09:00:00Z' }],
       ...(kind === 'approval' ? { pending_approval: {
-        id: 'approval-1', kind: 'command', title: 'Run command', detail: 'npm test', risk: '', scope: '', allow_session: false,
+        id: 'approval-1', kind: 'command', title: 'Run command', detail: 'npm test', risk: '', scope: '', allow_session: false, session_rule: null, session_warning: null,
       } } : { pending_question: { id: 'q1', questions: [{ id: 'layout', header: 'Layout', question: 'Which layout?', isOther: true, isSecret: false }] } }),
     };
     mocks.answerQuestion.mockResolvedValue(awaiting);
@@ -949,7 +965,7 @@ describe('CodeView session-list reconciliation', () => {
       status: 'awaiting_approval' as const,
       pending_approval: {
         id: 'approval-1', kind: 'command', title: 'Run command', detail: 'npm install',
-        risk: 'May run a command', scope: 'This task only', allow_session: false,
+        risk: 'May run a command', scope: 'This task only', allow_session: false, session_rule: null, session_warning: null,
       },
       queued_instructions: [{ id: 'queued-1', prompt: 'Also add a README', created_at: '2026-08-21T09:01:00Z' }],
     };
@@ -979,7 +995,7 @@ describe('CodeView session-list reconciliation', () => {
       status: 'awaiting_approval' as const,
       pending_approval: {
         id: 'approval-1', kind: 'command', title: 'Run command', detail: 'npm install',
-        risk: 'May run a command', scope: 'This task only', allow_session: false,
+        risk: 'May run a command', scope: 'This task only', allow_session: false, session_rule: null, session_warning: null,
       },
       queued_instructions: [{ id: 'queued-1', prompt: 'Also add a README', created_at: '2026-08-21T09:01:00Z' }],
     };
@@ -1269,6 +1285,21 @@ describe('CodeView session-list reconciliation', () => {
     view.rerender(<CodeView {...view.props} />);
 
     expect(indexReads).toBeLessThan(10);
+  });
+
+  it('checks for external edits each time Review opens', async () => {
+    const refreshReview = vi.fn(async () => {});
+    mocks.useCodingSession.mockReturnValue({
+      session: session('task-1'), events: [], latestEvents: {}, git: null, diff: [], loading: false,
+      error: '', refresh: vi.fn(), refreshReview,
+    });
+    renderCode({ sessions: [session('task-1')], selectedId: 'task-1' });
+    const toggle = await screen.findByText('Review menu action');
+    fireEvent.click(toggle);
+    expect(refreshReview).toHaveBeenCalledWith('task-1');
+    fireEvent.click(toggle);
+    fireEvent.click(toggle);
+    expect(refreshReview).toHaveBeenCalledTimes(2);
   });
 
   it('asks for the identity, prefilled from the account, then saves it and reruns the same commit', async () => {

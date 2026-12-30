@@ -15,6 +15,7 @@ import {
   loadArtifactDraftDocument,
   loadArtifactStats,
   loadArtifactStatsViewer,
+  renameArtifact,
   requestArtifactExport,
   setArtifactAccess,
   setArtifactTracking,
@@ -272,6 +273,14 @@ describe('createDraftLink', () => {
       '/api/v1/artifacts/drafts/proj%201/7db94eb8f0a54c7e9c1d2b3a4f5e6d70/link',
       { method: 'POST', body: '{}', headers: { 'Content-Type': 'application/json' } },
     );
+  });
+
+  it('names the revision the link is for', async () => {
+    authFetch.mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({}) });
+
+    await createDraftLink('p', 'a', { revision: 'r1' });
+
+    expect(authFetch.mock.calls.at(-1)[1]).toMatchObject({ method: 'POST', body: '{"revision":"r1"}' });
   });
 
   it('carries the server status and detail on failure', async () => {
@@ -599,5 +608,25 @@ describe('undoQuickEdit', () => {
       status: 409, detail: { reason: 'files_changed', paths: ['app.js'] },
     });
     expect(JSON.parse(authFetch.mock.calls[0][1].body)).toEqual({ expectedRevisionId: null });
+  });
+});
+
+describe('renameArtifact', () => {
+  afterEach(() => { authFetch.mockReset(); });
+
+  it('renames through PATCH on the workspace route', async () => {
+    authFetch.mockResolvedValueOnce(new Response(JSON.stringify({ name: 'New', linkTitle: 'updated' }), { status: 200 }));
+    const result = await renameArtifact({ id: 'aaaaaaaaaaaa4aaa8aaaaaaaaaaaaaaa', projectId: 'p1' }, 'New');
+    expect(result).toEqual({ name: 'New', linkTitle: 'updated' });
+    const [url, init] = authFetch.mock.calls.at(-1);
+    expect(url).toMatch(/\/artifacts\/workspace\/p1\/aaaaaaaaaaaa4aaa8aaaaaaaaaaaaaaa$/);
+    expect(init.method).toBe('PATCH');
+    expect(JSON.parse(init.body)).toEqual({ name: 'New' });
+  });
+
+  it('turns a 422 detail into the error text', async () => {
+    authFetch.mockResolvedValueOnce(new Response(JSON.stringify({ detail: "The name can't be empty." }), { status: 422 }));
+    await expect(renameArtifact({ id: 'aaaaaaaaaaaa4aaa8aaaaaaaaaaaaaaa', projectId: 'p1' }, ' '))
+      .rejects.toThrow("The name can't be empty.");
   });
 });

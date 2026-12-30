@@ -9,7 +9,7 @@ import { Check, ChevronLeft, ChevronRight, Eye, History, Link2, Sparkles, Undo2,
 import { Icon } from '../ui/Icon';
 import { Button, Menu, Tooltip } from '../ui';
 import { Modal } from '../ui/Modal';
-import { ago, groupByDay, timeLabel, whatChanged, whenPhrase, whenShort, whenTitle } from './versionHistory';
+import { ago, groupByDay, timeLabel, whatChanged, whenPhrase, whenShort, whenTitle, whoWrote } from './versionHistory';
 import { sharedTranslator, useTranslation } from '../../../lib/i18n';
 import './docVersions.css';
 
@@ -33,13 +33,12 @@ function Who({ by }) {
   );
 }
 
-function Row({ when, by, what }) {
-  const { t } = useTranslation('docs');
+function Row({ when, who, what }) {
   return (
     <span className="doc-versions__row">
       <span className="doc-versions__when">
         {when}
-        {GLYPH[by] && <span className="doc-versions__by"> · {t(`versions.who.${by}`)}</span>}
+        {who && <span className="doc-versions__by"> · {who}</span>}
       </span>
       <span className="doc-versions__what">{what}</span>
     </span>
@@ -47,7 +46,7 @@ function Row({ when, by, what }) {
 }
 
 /** The menu's rows: the doc now, then each kept version under its day. */
-export function versionItems({ list, previewing, onPick, onCurrent, now }) {
+export function versionItems({ list, names, previewing, onPick, onCurrent, now }) {
   const items = [{ heading: <span className="doc-versions__head"><span>{tr('versions.title')}</span><span>{tr('versions.saved')}</span></span> }];
   if (!list) return [...items, { key: 'loading', label: tr('versions.loading'), disabled: true }];
   if (list.failed) return [...items, { key: 'failed', label: tr('versions.loadFailed'), disabled: true }];
@@ -68,13 +67,12 @@ export function versionItems({ list, previewing, onPick, onCurrent, now }) {
       items.push({
         key: `v${v.rev}`,
         icon: <Who by={v.by} />,
-        label: <Row when={timeLabel(v.at)} by={v.by} what={whatChanged(v, now)} />,
+        label: <Row when={timeLabel(v.at)} who={whoWrote(v, names)} what={whatChanged(v, now)} />,
         hint: <span className={`doc-versions__look ${previewing === v.rev ? 'doc-versions__look--on' : ''}`}><Icon of={Eye} size={14} /></span>,
         onClick: () => onPick(v),
       });
     }
   }
-  items.push({ heading: <span className="doc-versions__foot">{tr('versions.hint')}</span> });
   return items;
 }
 
@@ -83,7 +81,7 @@ export function VersionMenu({ history, now = new Date() }) {
   const title = t('versions.title');
   const [open, setOpen] = useState(false);
   const items = versionItems({
-    list: history.list, previewing: history.preview?.entry.rev, onPick: history.open, onCurrent: history.close, now,
+    list: history.list, names: history.names, previewing: history.preview?.entry.rev, onPick: history.open, onCurrent: history.close, now,
   });
   return (
     <Menu
@@ -140,10 +138,8 @@ export function RestoreDialog({ history, shared = false, agentWriting = false, n
   const { preview, confirming, restoring, restore, cancelRestore } = history;
   // The agent writes in bursts: once seen writing, the note stays until the dialog closes.
   const [agentSeen, setAgentSeen] = useState(false);
-  useEffect(() => {
-    if (!confirming) setAgentSeen(false);
-    else if (agentWriting) setAgentSeen(true);
-  }, [confirming, agentWriting]);
+  if (!confirming && agentSeen) setAgentSeen(false);
+  else if (confirming && agentWriting && !agentSeen) setAgentSeen(true);
   // Enter confirms, as in the app's other confirmations; on a focused button it is that button's.
   useEffect(() => {
     if (!confirming || restoring) return undefined;
@@ -168,7 +164,7 @@ export function RestoreDialog({ history, shared = false, agentWriting = false, n
         <p className="doc-restore__lead">{withBoldWhen('versions.confirmLead', whenPhrase(entry.at, now))}</p>
         <div className="doc-restore__version">
           <Who by={entry.by} />
-          <Row when={timeLabel(entry.at)} by={entry.by} what={whatChanged(entry, now)} />
+          <Row when={timeLabel(entry.at)} who={whoWrote(entry, history.names)} what={whatChanged(entry, now)} />
         </div>
         <ul className="doc-restore__notes">
           {(agentWriting || agentSeen) && (

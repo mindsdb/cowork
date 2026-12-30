@@ -135,7 +135,7 @@ describe('ComposerLip', () => {
   it.each([
     ['included_allowance_exhausted', 'Your included allowance is used up', ALLOWANCE_RESETS, 'included_allowance_exhausted'],
     ['free_air_daily_spend_fuse_exceeded', 'Free models are paused', 'They resume when the daily budget resets. Add credits or choose another model to continue now.', 'free_serving_paused'],
-    ['window_allowance_exhausted', 'Your included allowance is used up', ALLOWANCE_RESETS, 'window_allowance_exhausted'],
+    ['window_allowance_exhausted', "You've used your plan limit", 'Add credits to continue now, or wait until more is available, then continue in this task.', 'window_allowance_exhausted'],
   ])('offers credits when %s blocks the turn until a reset', (code, title, body, billingTrigger) => {
     const { onAddCredits } = renderFailure(code, 'upstream 429');
     expect(screen.getByText(`${title}.`)).toBeInTheDocument();
@@ -145,6 +145,34 @@ describe('ComposerLip', () => {
     // not as a drained wallet.
     expect(onAddCredits).toHaveBeenCalledWith(billingTrigger);
     expect(screen.getByRole('button', { name: 'More options' })).toBeInTheDocument();
+  });
+
+  describe('a spent plan window with the balance empty', () => {
+    const spent = (extra: Record<string, unknown>) => {
+      const event = failure('window_allowance_exhausted', 'upstream 429');
+      return { ...event, data: { ...event.data, ...extra } };
+    };
+    const resetAt = new Date(Date.now() + 2 * 3600 * 1000).toISOString();
+
+    it('names the session limit and when more is available, as chat does', () => {
+      const notice = failureNotice(accountFailure(session(), undefined, spent({ window: '5h', reset_at: resetAt })), 'GPT 5.6 Sol');
+      expect(notice?.title).toBe("You've used your session limit");
+      expect(notice?.body).toBe(`Add credits to continue now, or wait until ${formatResetTime(resetAt)}, then continue in this task.`);
+      expect(notice).toMatchObject({ addCredits: true, billingTrigger: 'window_allowance_exhausted' });
+    });
+
+    it('names the weekly limit and waits for more when the stop carries no time', () => {
+      const notice = failureNotice(accountFailure(session(), undefined, spent({ window: '7d' })), 'GPT 5.6 Sol');
+      expect(notice?.title).toBe("You've used your weekly limit");
+      expect(notice?.body).toBe('Add credits to continue now, or wait until more is available, then continue in this task.');
+    });
+
+    it('asks a member to have an admin add funds, with the time when there is one', () => {
+      const timed = failureNotice(accountFailure(session(), undefined, spent({ window: '5h', reset_at: resetAt })), 'GPT 5.6 Sol', undefined, true, { asksAdmin: true });
+      expect(timed?.body).toBe(`Ask an admin of your organization to add funds, or wait until ${formatResetTime(resetAt)}, then continue in this task.`);
+      const untimed = failureNotice(accountFailure(session(), undefined, spent({ window: '5h' })), 'GPT 5.6 Sol', undefined, true, { asksAdmin: true });
+      expect(untimed?.body).toBe('Ask an admin of your organization to add funds, or wait until more is available, then continue in this task.');
+    });
   });
 
   it('offers credits or another model when the plan does not cover the model', async () => {
@@ -174,8 +202,8 @@ describe('ComposerLip', () => {
     it('points a spent window at the Billing setting instead of credits', () => {
       const { notice, onTurnOnBalanceUse, onAddCredits } = renderOff('window_allowance_exhausted', { window: '5h' });
       expect(notice.billingTrigger).toBe('balance_use_off');
-      expect(screen.getByText("You've used your 5-hour allowance.")).toBeInTheDocument();
-      expect(screen.getByText('Paused until it resets. To keep going now, turn on balance use in Billing to pay at API rates.')).toBeInTheDocument();
+      expect(screen.getByText("You've used your session limit.")).toBeInTheDocument();
+      expect(screen.getByText('Paused until more is available. To keep going now, turn on balance use in Billing to pay at API rates.')).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Add credits' })).toBeNull();
       fireEvent.click(screen.getByRole('button', { name: 'Turn on balance use' }));
       expect(onTurnOnBalanceUse).toHaveBeenCalledOnce();
@@ -187,7 +215,7 @@ describe('ComposerLip', () => {
     it('says when the window frees up once the stop carries reset_at', () => {
       const resetAt = new Date(Date.now() + 2 * 3600 * 1000).toISOString();
       renderOff('window_allowance_exhausted', { window: '7d', reset_at: resetAt });
-      expect(screen.getByText("You've used your weekly allowance.")).toBeInTheDocument();
+      expect(screen.getByText("You've used your weekly limit.")).toBeInTheDocument();
       expect(screen.getByText(`Paused until ${formatResetTime(resetAt)}. To keep going now, turn on balance use in Billing to pay at API rates.`)).toBeInTheDocument();
     });
 
@@ -200,7 +228,7 @@ describe('ComposerLip', () => {
       expect(screen.queryByRole('button', { name: 'Add credits' })).toBeNull();
     });
 
-    it.each([['window_allowance_exhausted', { window: '5h' }, 'Paused until it resets.'], ['model_not_in_tier', {}, '']])(
+    it.each([['window_allowance_exhausted', { window: '5h' }, 'Paused until more is available.'], ['model_not_in_tier', {}, '']])(
       '%s asks someone who cannot change the plan to get an owner to turn on balance use, with no button for it', (code, extra, lead) => {
         const notice = failureNotice(accountFailure(session(), undefined, offFailure(code, extra)), 'GPT 5.6 Sol', undefined, false, { asksOwner: true });
         if (!notice) throw new Error('no notice');
@@ -213,13 +241,13 @@ describe('ComposerLip', () => {
     it('asks a role that may add funds itself only for the setting, and keeps Add credits', () => {
       const notice = failureNotice(accountFailure(session(), undefined, offFailure('window_allowance_exhausted', { window: '5h' })), 'GPT 5.6 Sol', undefined, true, { asksOwner: true });
       if (!notice) throw new Error('no notice');
-      expect(notice.body).toBe('Paused until it resets. Ask an owner of your organization to turn on balance use.');
+      expect(notice.body).toBe('Paused until more is available. Ask an owner of your organization to turn on balance use.');
       expect(notice.addCredits).toBe(true);
     });
 
     it('with an empty wallet, asks for funds too and shows Add credits beside the setting', () => {
       const { onAddCredits, onTurnOnBalanceUse } = renderOff('window_allowance_exhausted', { window: '5h' }, true);
-      expect(screen.getByText('Paused until it resets. To keep going now, turn on balance use and add funds in Billing to pay at API rates.')).toBeInTheDocument();
+      expect(screen.getByText('Paused until more is available. To keep going now, turn on balance use and add funds in Billing to pay at API rates.')).toBeInTheDocument();
       fireEvent.click(screen.getByRole('button', { name: 'Turn on balance use' }));
       expect(onTurnOnBalanceUse).toHaveBeenCalledOnce();
       fireEvent.click(screen.getByRole('button', { name: 'Add credits' }));
@@ -237,7 +265,7 @@ describe('ComposerLip', () => {
 
     it('names the plan when the stop carries no window', () => {
       renderOff('window_allowance_exhausted');
-      expect(screen.getByText("You've used your plan allowance.")).toBeInTheDocument();
+      expect(screen.getByText("You've used your plan limit.")).toBeInTheDocument();
     });
 
     it('leads a model outside the plan with balance use and no upgrade, as with the setting on', () => {
@@ -258,7 +286,7 @@ describe('ComposerLip', () => {
     });
 
     it('carries a usage warning\'s balance-use action onto the lip', () => {
-      const notice = usageNotice({ kind: 'window_exhausted', tone: 'danger', title: '5-hour allowance used up', actions: [{ key: 'turnOnBalanceUse' }] });
+      const notice = usageNotice({ kind: 'window_exhausted', tone: 'danger', title: 'Session limit used up', actions: [{ key: 'turnOnBalanceUse' }] });
       expect(notice).toMatchObject({ turnOnBalanceUse: true, billingTrigger: 'balance_use_off' });
       expect(notice?.addCredits).toBeUndefined();
     });
@@ -470,7 +498,7 @@ describe('ComposerLip with a usage warning', () => {
     const onAddCredits = vi.fn();
     const onUpgrade = vi.fn();
     const notice = usageNotice({
-      kind: 'window_exhausted', tone: 'danger', title: '5-hour allowance used up', body: 'Tasks on your plan are paused until 3:40 PM.',
+      kind: 'window_exhausted', tone: 'danger', title: 'Session limit used up', body: 'Tasks on your plan are paused until 3:40 PM.',
       actions: [{ key: 'addFunds' }, { key: 'upgrade', tier: 'pro' }],
     }, () => true)!;
     render(<ComposerLip {...base} notice={notice} onAddCredits={onAddCredits} onUpgrade={onUpgrade} />);
@@ -505,7 +533,7 @@ describe('ComposerLip for a member who cannot add funds', () => {
     ['insufficient_credits', /Ask an admin of your organization to add funds, or choose another model/],
     ['model_not_in_tier', /Ask an admin of your organization to add funds, or choose another model/],
     ['included_allowance_exhausted', /Ask an admin of your organization to add funds, or wait for the allowance to reset/],
-    ['window_allowance_exhausted', /Ask an admin of your organization to add funds, or wait for the allowance to reset/],
+    ['window_allowance_exhausted', /Ask an admin of your organization to add funds, or wait until more is available/],
     ['free_air_daily_spend_fuse_exceeded', /Ask an admin of your organization to add funds, or choose another model/],
   ])('asks an admin on %s and offers no Add credits', (code, body) => {
     const notice = failureNotice(accountFailure(session(), undefined, failure(code, '402')), 'GPT 5.6 Sol', undefined, false, { asksAdmin: true });

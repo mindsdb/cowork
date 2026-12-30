@@ -61,7 +61,7 @@ function fakeSession() {
     setDevicePermissionHandler: vi.fn(),
     setDisplayMediaRequestHandler: vi.fn(),
     on: vi.fn(),
-    webRequest: { onBeforeRequest: vi.fn() },
+    webRequest: { onBeforeRequest: vi.fn(), onSendHeaders: vi.fn(), onCompleted: vi.fn(), onErrorOccurred: vi.fn() },
     getUserAgent: () => 'Mozilla/5.0 Chrome/142 Electron/39 Safari/537.36',
     setUserAgent: vi.fn(),
     cookies: { get: vi.fn(async () => []), flushStore: vi.fn(async () => {}) },
@@ -463,6 +463,7 @@ describe('the pane IPC', () => {
     [IPC.BROWSER_NAVIGATE, ['t-a', 'back']],
     [IPC.BROWSER_OPEN, ['t-a', 'https://example.com']],
     [IPC.BROWSER_ACTIVATE_TAB, ['t-a', 't1']],
+    [IPC.BROWSER_CLOSE_TAB, ['t-a', 't1']],
     [IPC.BROWSER_TAKE_OVER, ['t-a']],
     [IPC.BROWSER_HAND_BACK, ['t-a']],
     [IPC.BROWSER_ANSWER_LOGIN, ['t-a', null]],
@@ -512,6 +513,16 @@ describe('the pane IPC', () => {
     expect(() => handlers[IPC.BROWSER_TAKE_OVER](self, '../etc')).toThrow('bad session id');
   });
 
+  it('refuses to close a tab with a bad tab id', () => {
+    const fake = fakeWindow();
+    host.attachWindow(fake.window);
+    const handlers = ipc();
+    const self = { senderFrame: fake.mainFrame };
+    expect(() => handlers[IPC.BROWSER_CLOSE_TAB](self, 't-a', '../x')).toThrow('bad tab id');
+    expect(() => handlers[IPC.BROWSER_CLOSE_TAB](self, 't-a', 1)).toThrow('bad tab id');
+    expect(() => handlers[IPC.BROWSER_CLOSE_TAB](self, '../etc', 't1')).toThrow('bad session id');
+  });
+
   it('places the stage in the window\'s pixels, scaled by its zoom', async () => {
     const fake = fakeWindow();
     host.attachWindow(fake.window);
@@ -530,6 +541,26 @@ describe('the pane IPC', () => {
     expect(handlers[IPC.BROWSER_SET_BOUNDS](self, { x: 0, y: 0, width: 150.4, height: 120 })).toEqual({ drawn: true });
     expect(factory.tabs[0].show).toHaveBeenLastCalledWith({ x: 0, y: 0, width: 301, height: 240 });
     expect(() => handlers[IPC.BROWSER_SET_BOUNDS](self, { x: -1, y: 0, width: 1, height: 1 })).toThrow('bad bounds');
+  });
+
+  it("hands the voice call the browser the pane shows, and nothing when none is shown", async () => {
+    const fake = fakeWindow();
+    host.attachWindow(fake.window);
+    const handlers = ipc();
+    expect(host.shownPane()).toBeNull();
+    await open('t-a');
+    handlers[IPC.BROWSER_SHOW]({ senderFrame: fake.mainFrame }, 't-a', { x: 10, y: 20, width: 300, height: 400 });
+    const sessions = (host as unknown as { sessions: { page: Mock; action: Mock; screenshot: Mock } }).sessions;
+    const page = vi.spyOn(sessions, 'page').mockResolvedValue({} as never);
+    const action = vi.spyOn(sessions, 'action').mockResolvedValue({} as never);
+    const screenshot = vi.spyOn(sessions, 'screenshot').mockResolvedValue({} as never);
+    const pane = host.shownPane()!;
+    await pane.page(500);
+    await pane.act({ action: 'click' } as never);
+    await pane.screenshot(60);
+    expect(page).toHaveBeenCalledWith('t-a', 500);
+    expect(action).toHaveBeenCalledWith('t-a', { action: 'click' });
+    expect(screenshot).toHaveBeenCalledWith('t-a', false, 60);
   });
 
   it('keeps a covered task shown but draws nothing while the pane reports an empty rectangle', async () => {

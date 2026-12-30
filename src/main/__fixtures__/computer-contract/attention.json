@@ -1,0 +1,10 @@
+{
+ "front": {"app": "Google Chrome", "bundle": "com.google.Chrome", "pid": 710, "own": false},
+ "window": {"title": "Signup form", "id": 104},
+ "focused": {"role": "textfield", "name": "Company", "selection": "Acme Inc", "range": [0, 8]},
+ "under_pointer": {"role": "textfield", "name": "Email", "app": "Google Chrome", "pid": 710, "window_id": 104},
+ "pointer": {"x": 640.0, "y": 410.0},
+ "space": 3,
+ "clipboard_count": 41,
+ "ms": 6
+}

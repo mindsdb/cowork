@@ -248,6 +248,22 @@ describe('connectionIdentity — custom MCP server', () => {
 describe('listedConnectionIdentity', () => {
   const MINDSDB = { engine: 'mindsdb', label: 'MindsDB', name: 'paul-mindsdb-com-ce246b94' };
 
+  // The shapes toDatasourceRows and toSharedDatasourceRows build.
+  const OWN_SALES = { engine: 'postgres', name: 'Sales', datasourceId: 80 };
+  const SHARED_SALES = { engine: 'postgres', name: 'Sales', datasourceId: 69, sharedWithYou: true };
+
+  it('marks a shared database that reads like one of your own', () => {
+    const list = [OWN_SALES, SHARED_SALES];
+    const own = listedConnectionIdentity(OWN_SALES, list, 'Shared with you');
+    const shared = listedConnectionIdentity(SHARED_SALES, list, 'Shared with you');
+    expect(shared.subtitle).toBe('Sales · Shared with you');
+    expect(own.subtitle).toBe('Sales');
+  });
+
+  it('leaves a shared database unmarked when nothing else reads like it', () => {
+    expect(listedConnectionIdentity(SHARED_SALES, [SHARED_SALES], 'Shared with you').subtitle).toBe('Sales');
+  });
+
   it('leaves out a generated slug when the app alone names the connection', () => {
     expect(listedConnectionIdentity(MINDSDB, [MINDSDB])).toEqual({ title: 'MindsDB', subtitle: null });
   });

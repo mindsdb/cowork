@@ -37,5 +37,3 @@ export function PanelGuide({
     </div>
   );
 }
-
-export default PanelGuide;

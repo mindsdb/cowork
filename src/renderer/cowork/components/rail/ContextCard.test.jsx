@@ -34,6 +34,7 @@ const apiMock = vi.hoisted(() => ({
   addConversationFolder: vi.fn(),
   removeConversationFolder: vi.fn(),
   listConversationFolderFiles: vi.fn(),
+  fetchConnectionToolContext: vi.fn().mockResolvedValue(null),
   ANTON_PROJECT_INSTRUCTIONS_PATH: '.anton/anton.md',
 }));
 const hostState = vi.hoisted(() => ({ isWeb: true, isElectron: false, isMobileShell: false }));
@@ -799,6 +800,54 @@ describe('ContextCard — project file uploads', () => {
   });
 });
 
+describe('ContextCard — unsupported file types', () => {
+  const REFUSED = 'data.dat is not a supported file type.';
+
+  it("shows the server's sentence when it refuses a project file's type", async () => {
+    apiMock.uploadProjectFiles.mockRejectedValue(Object.assign(new Error(REFUSED), { status: 415 }));
+    await act(async () => {
+      render(<ContextCard project={{ name: 'general', path: '/projects/general' }} conversationId={null} />);
+    });
+    await act(async () => {
+      fireEvent.change(document.querySelector('input[type="file"]'), { target: { files: [new File(['x'], 'data.dat')] } });
+    });
+
+    expect(await screen.findByText(REFUSED)).toBeInTheDocument();
+  });
+
+  it("shows the server's reason for a project file it refused in a 200 answer", async () => {
+    const refusal = "evil.pdf can't be uploaded: it isn't a valid .pdf file.";
+    apiMock.uploadProjectFiles.mockResolvedValue({
+      results: [{ name: 'notes.md', ok: true, size: 1 }, { name: 'evil.pdf', ok: false, error: refusal }],
+    });
+    await act(async () => {
+      render(<ContextCard project={{ name: 'general', path: '/projects/general' }} conversationId={null} />);
+    });
+    await act(async () => {
+      fireEvent.change(document.querySelector('input[type="file"]'), {
+        target: { files: [new File(['x'], 'notes.md'), new File(['y'], 'evil.pdf')] },
+      });
+    });
+
+    expect(await screen.findByText(refusal)).toBeInTheDocument();
+  });
+
+  it('uploads a task file and names the archive it kept back', async () => {
+    apiMock.uploadAttachments.mockResolvedValue([]);
+    await act(async () => {
+      render(<ContextCard project={{ name: 'general', path: '/projects/general' }} conversationId="conv-1" />);
+    });
+    const taskInput = Array.from(document.querySelectorAll('input[type="file"]')).at(-1);
+    await act(async () => {
+      fireEvent.change(taskInput, { target: { files: [new File(['x'], 'notes.md'), new File(['y'], 'backup.zip')] } });
+    });
+
+    await waitFor(() => expect(apiMock.uploadAttachments).toHaveBeenCalledTimes(1));
+    expect(apiMock.uploadAttachments.mock.calls[0][0].map((f) => f.name)).toEqual(['notes.md']);
+    expect(screen.getByText('Files not uploaded: backup.zip. Archives, executables and SVG images aren’t supported.')).toBeInTheDocument();
+  });
+});
+
 describe('ContextCard — working folders section', () => {
   async function renderCard(conversationId = 'chat-1') {
     await act(async () => {
@@ -822,7 +871,7 @@ describe('ContextCard — working folders section', () => {
 
     expect(screen.getByText('Working folders')).toBeInTheDocument();
     expect(apiMock.listConversationFolders).not.toHaveBeenCalled();
-    const row = screen.getByRole('button', { name: /Add a folder for the agent to work in\./ });
+    const row = screen.getByRole('button', { name: /^Add a folder(?! to)/ });
     expect(row).toHaveTextContent('Desktop');
 
     fireEvent.click(row);
@@ -999,5 +1048,102 @@ describe('ContextCard — a task upload in the file viewer', () => {
     await user.click(await screen.findByRole('menuitem', { name: label }));
 
     expect(openAuthenticatedResource).toHaveBeenCalledWith(RAW, { filename: 'plan.xlsx' });
+  });
+});
+
+describe('ContextCard — connection switches', () => {
+  const GMAIL = { engine: 'gmail', name: 'Work mail', display_name: 'Gmail' };
+
+  it("shows a chat's connections with switches that reach its handler", async () => {
+    const onToggleConnection = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <ContextCard
+        project={{ name: 'general' }}
+        conversationId="conv-a"
+        connections={[GMAIL]}
+        disabledConnections={[]}
+        onToggleConnection={onToggleConnection}
+      />,
+    );
+
+    const section = await screen.findByRole('region', { name: 'Active connections' });
+    await user.click(within(section).getByRole('switch', { name: 'Disable Work mail for this chat' }));
+    expect(onToggleConnection).toHaveBeenCalledWith(GMAIL, false);
+  });
+
+  it('shows no connection switches on a project page, which passes no connections', async () => {
+    render(<ContextCard project={{ name: 'general' }} />);
+
+    expect(await screen.findByText(/Project files/)).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Active connections' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('switch', { name: /for this chat/ })).not.toBeInTheDocument();
+  });
+});
+
+// A viewer of a shared project reads its files and instructions and changes
+// none of them (ENG-5283): the server answers `canWriteFiles: false` and
+// `canEditInstructions: false`, and refuses each write too.
+describe('ContextCard — a viewer of a shared project', () => {
+  const VIEWER_CAPS = { canRun: false, canWriteFiles: false, canEditInstructions: false };
+  const FILES = [
+    { path: '.anton/anton.md', name: 'anton.md', capabilities: { canEdit: true, canDelete: true } },
+    { path: 'notes.md', name: 'notes.md', size: 10 },
+  ];
+
+  async function renderCard(capabilities, files = FILES) {
+    apiMock.listProjectFiles.mockResolvedValue({ files });
+    await act(async () => {
+      render(
+        <ContextCard
+          project={{ name: 'billing', path: '/projects/billing', capabilities }}
+          conversationId={null}
+        />,
+      );
+    });
+  }
+
+  it('offers no way to add files', async () => {
+    await renderCard(VIEWER_CAPS, []);
+    expect(screen.queryByRole('button', { name: 'Add files to this project' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Add files to give the agent context.')).not.toBeInTheDocument();
+  });
+
+  it('offers no delete on a project file, and opens it read only', async () => {
+    await renderCard(VIEWER_CAPS);
+    expect(await screen.findByText('notes.md')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Delete notes.md' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('notes.md'));
+    expect(await screen.findByRole('button', { name: 'Edit' })).toBeDisabled();
+  });
+
+  it('opens the instructions read only', async () => {
+    await renderCard(VIEWER_CAPS);
+    expect(screen.queryByRole('button', { name: 'Delete .anton/anton.md' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText('Instructions'));
+    expect(await screen.findByRole('button', { name: 'Edit' })).toBeDisabled();
+  });
+
+  it.each([
+    ['an editor', { canRun: true, canWriteFiles: true, canEditInstructions: true }],
+    ['an older server that sends no canWriteFiles', { canEditInstructions: true }],
+  ])('keeps adding and deleting files for %s', async (_name, capabilities) => {
+    await renderCard(capabilities);
+    expect(await screen.findByText('notes.md')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add files to this project' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Delete notes.md' })).toBeInTheDocument();
+  });
+});
+
+describe('ContextCard — rows carry no age', () => {
+  it('shows a project file and a task upload without when they changed', async () => {
+    const twoHoursAgo = Date.now() - 2 * 3600 * 1000;
+    apiMock.listProjectFiles.mockResolvedValue({ files: [{ path: 'notes.md', name: 'notes.md', modified: twoHoursAgo / 1000 }] });
+    apiMock.fetchAttachments.mockResolvedValue({ attachments: [{ id: 'a1', name: 'stock.csv', mime: 'text/csv', created_at: new Date(twoHoursAgo).toISOString() }] });
+    render(<ContextCard project={{ name: 'general' }} conversationId="c1" />);
+    await screen.findByText('notes.md');
+    await screen.findByText('stock.csv');
+    expect(screen.queryByText(/^\d+[smhdw]$/)).toBeNull();
   });
 });

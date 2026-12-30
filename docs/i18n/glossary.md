@@ -52,6 +52,7 @@ Anton · MindsHub · Cowork · a deployment's brand name · model and provider n
 | Backend | Backend | Backend | Technical term, kept |
 | Step (of a task) | Paso | Etapa | |
 | Figure (a number in an answer) | Cifra | Número | |
+| Evidence (web sources behind an answer) / cited | Evidencia / citada | Evidências / citada | |
 | Match system | Igual que el sistema | Igual ao sistema | |
 | Doc (a Cowork doc) | Documento | Documento | |
 | Tab / Block (in a doc) | Pestaña / Bloque | Guia / Bloco | |
@@ -59,8 +60,8 @@ Anton · MindsHub · Cowork · a deployment's brand name · model and provider n
 | To-do (block) | Pendiente | Afazer | Not *Tarea* / *Tarefa*: that is Task |
 | Version history | Historial de versiones | Histórico de versões | |
 | Plan (Free / Plus / Pro) | Plan | Plano | Subscription tier (ENG-4186). FR *forfait*, DE *Plan*, IT *piano*, JA プラン, KO 플랜, ZH 套餐 |
-| Plan allowance (5-hour / weekly) | Cupo (de 5 horas / semanal) | Cota (de 5 horas / semanal) | A plan's rolling window. Same word as the free allowance in each locale; JA uses 利用枠 here (無料枠 stays for the free one) |
-| Session limit / Weekly limit (the gauge's names for the 5-hour and 7-day windows) | Límite de sesión / Límite semanal | Limite da sessão / Limite semanal | Never name the 5-hour window by its length in a label: "5-hour limit · 99% left" reads as time left. FR *Limite de session*, DE *Sitzungslimit*, IT *Limite di sessione*, JA セッションの上限, KO 세션 한도, ZH 短时限额 (not 会话, which already means the sign-in session and a conversation) |
+| Plan allowance (what a plan includes, in general) | Cupo (del plan) | Cota (do plano) | Only for a plan's allowance as a whole ("Your plan's allowance still covers MindsHub Air", "a larger allowance"). Name a single window Session limit or Weekly limit, never "5-hour allowance". Same word as the free allowance in each locale; JA uses 利用枠 here (無料枠 stays for the free one) |
+| Session limit / Weekly limit (a plan's 5-hour and 7-day windows, everywhere: bar, panel, Settings and warnings) | Límite de sesión / Límite semanal | Limite da sessão / Limite semanal | Never name the 5-hour window by its length in a label: "5-hour limit · 99% left" reads as time left. FR *Limite de session*, DE *Sitzungslimit*, IT *Limite di sessione*, JA セッションの上限, KO 세션 한도, ZH 短时限额 (not 会话, which already means the sign-in session and a conversation). Don't call them an allowance: "allowance" is the free allowance only. The generic one is "plan limit" (ES *límite del plan*, DE *Planlimit*, JA プランの上限, ZH 套餐限额) |
 | Wallet (pay-as-you-go funds) | Saldo | Saldo | Always the locale's word for *balance*, never a separate "wallet" term |
 | API rates | Tarifas de API | Preços de API | FR *tarifs API*, DE *API-Preise*, IT *tariffe API*, JA API料金, KO API 요금, ZH API 价格 |
 | Free models (the ones the free allowance covers) | Modelos gratuitos | Modelos gratuitos | FR *modèles gratuits*, DE *kostenlose Modelle*, IT *modelli gratuiti*, JA 無料モデル, KO 무료 모델, ZH 免费模型 |
@@ -86,6 +87,7 @@ Anton · MindsHub · Cowork · a deployment's brand name · model and provider n
 | English | Japanese |
 |---|---|
 | Settings | 設定 |
+| Evidence (web sources behind an answer) / cited | 根拠 / 引用 |
 | Appearance | 外観 |
 | Language | 言語 |
 | Match system | システムに合わせる |
@@ -152,6 +154,7 @@ Anton · MindsHub · Cowork · a deployment's brand name · model and provider n
 | English | German |
 |---|---|
 | Settings | Einstellungen |
+| Evidence (web sources behind an answer) / cited | Belege / zitiert |
 | Appearance / Theme / Light / Dark | Darstellung / Design / Hell / Dunkel |
 | Language / Match system | Sprache / Wie im System |
 | Default / Custom | Standard / Benutzerdefiniert |
@@ -195,6 +198,7 @@ Anton · MindsHub · Cowork · a deployment's brand name · model and provider n
 | English | French |
 |---|---|
 | Settings | Paramètres |
+| Evidence (web sources behind an answer) / cited | Preuves / citée |
 | Appearance / Theme / Light / Dark | Apparence / Thème / Clair / Sombre |
 | Language / Match system | Langue / Comme le système |
 | Default / Custom | Par défaut / Personnalisé |
@@ -238,6 +242,7 @@ Anton · MindsHub · Cowork · a deployment's brand name · model and provider n
 | English | Korean |
 |---|---|
 | Settings | 설정 |
+| Evidence (web sources behind an answer) / cited | 근거 / 인용됨 |
 | Appearance / Theme / Light / Dark | 모양 / 테마 / 라이트 / 다크 |
 | Language / Match system | 언어 / 시스템 설정 따르기 |
 | Default / Custom | 기본값 / 사용자 지정 |
@@ -281,6 +286,7 @@ Anton · MindsHub · Cowork · a deployment's brand name · model and provider n
 | English | Italian |
 |---|---|
 | Settings | Impostazioni |
+| Evidence (web sources behind an answer) / cited | Prove / citata |
 | Appearance / Theme / Light / Dark | Aspetto / Tema / Chiaro / Scuro |
 | Language / Match system | Lingua / Come il sistema |
 | Default / Custom | Predefinito / Personalizzato |
@@ -324,6 +330,7 @@ Anton · MindsHub · Cowork · a deployment's brand name · model and provider n
 | English | Simplified Chinese |
 |---|---|
 | Settings | 设置 |
+| Evidence (web sources behind an answer) / cited | 依据 / 已引用 |
 | Appearance / Theme / Light / Dark | 外观 / 主题 / 浅色 / 深色 |
 | Language / Match system | 语言 / 跟随系统 |
 | Default / Custom | 默认 / 自定义 |

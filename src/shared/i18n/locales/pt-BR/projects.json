@@ -81,7 +81,7 @@
         "airHasRoom": "{hasModel, select, true {{scope, select, org {{model} não pode ser executado até que um proprietário ou administrador aumente o orçamento em Orçamentos. Os outros modelos continuam funcionando.} other {{model} não pode ser executado até que um administrador aumente o orçamento em Orçamentos. Os outros modelos continuam funcionando.}}} other {{scope, select, org {Os modelos pagos não podem ser executados até que um proprietário ou administrador o aumente em Orçamentos. O MindsHub Air continua funcionando enquanto durar sua cota gratuita.} other {Os modelos pagos não podem ser executados até que um administrador o aumente em Orçamentos. O MindsHub Air continua funcionando enquanto durar sua cota gratuita.}}}}"
       },
       "window": {
-        "usedUpTitle": "{window, select, 7d {Cota semanal esgotada} other {Cota de 5 horas esgotada}}",
+        "usedUpTitle": "{window, select, 7d {Limite semanal esgotado} other {Limite da sessão esgotado}}",
         "onWallet": "Continuando com seu saldo a preços de API até haver mais disponível.",
         "onWalletIfOn": "As tarefas continuam com seu saldo a preços de API se você ativou o uso do saldo em Cobrança, ou pausam até haver mais disponível.",
         "onWalletWithTime": "Continuando com seu saldo a preços de API até haver mais disponível às {time}.",
@@ -100,7 +100,7 @@
         "pausedBalanceOffFundsMember": "As tarefas do seu plano estão pausadas até haver mais disponível. Peça a um proprietário da sua organização para ativar o uso do saldo e adicionar fundos.",
         "pausedBalanceOffFundsWithTime": "As tarefas do seu plano estão pausadas até {time}. Ative o uso do saldo e adicione fundos em Cobrança para continuar a preços de API.",
         "pausedBalanceOffFundsWithTimeMember": "As tarefas do seu plano estão pausadas até {time}. Peça a um proprietário da sua organização para ativar o uso do saldo e adicionar fundos.",
-        "lowTitle": "Resta {percent} da sua cota {window, select, 7d {semanal} other {de 5 horas}}",
+        "lowTitle": "Resta {percent} do seu limite {window, select, 7d {semanal} other {da sessão}}",
         "lowThenWallet": "Depois disso, as tarefas continuam com seu saldo a preços de API até haver mais disponível.",
         "lowThenWalletIfOn": "Depois disso, as tarefas continuam com seu saldo a preços de API se você ativou o uso do saldo em Cobrança, ou pausam até haver mais disponível.",
         "lowThenWalletWithTime": "Depois disso, as tarefas continuam com seu saldo a preços de API até haver mais disponível às {time}.",
@@ -110,6 +110,7 @@
         "rolling": "{window, select, 7d {Cada uso deixa de contar 7 dias depois, então não há um dia fixo para zerar.} other {Cada uso deixa de contar 5 horas depois.}}"
       },
       "resetsAt": "Mais disponível às {time}.",
+      "resetDateTime": "{time} do dia {date}",
       "notInPlan": {
         "title": "Este modelo não está incluído no seu plano",
         "balanceOff": "Ative o uso do saldo em Faturamento para usá-lo com tarifas de API.",
@@ -260,7 +261,17 @@
         "19": "Uma coisa de cada vez…"
       },
       "artifact": "Artefato",
-      "skill": "Habilidade"
+      "skill": "Habilidade",
+      "memory": {
+        "loadingSkill": "Carregando a habilidade {label}",
+        "loadingASkill": "Carregando uma habilidade",
+        "searchingFor": "Pesquisando \"{query}\" em conversas anteriores",
+        "searching": "Pesquisando em conversas anteriores",
+        "savingNotes": "Salvando {count, plural, one {# nota} other {# notas}} na memória",
+        "savingText": "Salvando na memória: {text}",
+        "saving": "Salvando na memória"
+      },
+      "contextCompacted": "Mensagens antigas resumidas para liberar contexto"
     },
     "compare": {
       "unjudgeable": {
@@ -349,11 +360,6 @@
         "skill": "Ninguém mais pode usá-la",
         "artifact": "Ninguém mais pode abrir isto"
       },
-      "specificTitle": "Equipes e pessoas específicas",
-      "specificDesc": {
-        "skill": "Escolha equipes ou colegas",
-        "artifact": "Escolha equipes, colegas ou e-mails externos"
-      },
       "alwaysOnLabel": "Sempre incluir em todas as tarefas",
       "thisSkill": "esta habilidade",
       "alwaysOnHelp": {
@@ -378,7 +384,8 @@
       "sections": {
         "mine": "Suas",
         "sharedByOthers": "Compartilhados por outros",
-        "builtin": "Integradas"
+        "builtin": "Integradas",
+        "sharedWithYou": "Compartilhado com você"
       },
       "share": {
         "everyoneAt": "Compartilhado com todos em {org}",
@@ -389,7 +396,12 @@
         "password": "Protegido por senha",
         "shared": "Compartilhado"
       },
-      "restrictedDesc": "Compartilhado com equipes e pessoas escolhidas"
+      "restrictedDesc": "Compartilhado com equipes e pessoas escolhidas",
+      "accessTag": {
+        "sharedCount": "Compartilhado · {count}",
+        "defaultStaysPrivate": "Seu projeto padrão continua privado. Para compartilhá-lo, escolha outro padrão primeiro.",
+        "builtinStaysPrivate": "Seu projeto integrado é sempre privado. Para trabalhar com outras pessoas, crie um projeto e compartilhe-o."
+      }
     },
     "sharedResourceAccess": {
       "otherActor": "Outro membro",
@@ -399,7 +411,7 @@
       "shareLabel": "Permitir que outros dupliquem…",
       "everyoneLabel": "Todos neste stack",
       "sharedWithYouLabel": "Apps que você pode duplicar",
-      "copyGoesToGeneral": "Sua cópia vai para o seu projeto General.",
+      "copyGoesToBuiltin": "Sua cópia vai para {name}.",
       "from": "De {owner}",
       "fromForEveryone": "De {owner} · para todos",
       "duplicatedFrom": "Duplicado de {owner}",
@@ -468,6 +480,7 @@
     },
     "browserSteps": {
       "open": "Abrindo {site}",
+      "show": "Mostrando o navegador",
       "read": "Lendo a página",
       "look": "Olhando a página",
       "act": "Trabalhando na página",
@@ -497,7 +510,9 @@
         "nameRequired": "Dê um nome a esta conexão para diferenciá-la depois.",
         "tlsModeRequired": "Escolha como o certificado deste servidor deve ser verificado.",
         "caRequired": "Cole o certificado da CA ou escolha autoridades certificadoras públicas.",
-        "caTooLarge": "Esse certificado da CA passa do limite de 64 KiB. Cole só a cadeia de que este servidor precisa."
+        "caTooLarge": "Esse certificado da CA passa do limite de 64 KiB. Cole só a cadeia de que este servidor precisa.",
+        "budgetRange": "Digite um número inteiro de {min} a {max}.",
+        "budgetMin": "Digite um número inteiro de pelo menos {min}."
       },
       "hints": {
         "tlsFailed": "Não foi possível verificar o certificado do servidor. Um banco de dados auto-hospedado costuma apresentar um certificado gerado por ele mesmo, que nenhum cliente consegue verificar. Se for o caso deste servidor, desative \"Only connect if the certificate is signed by a public authority\".",
@@ -529,7 +544,8 @@
       "requestTooLarge": "Esta solicitação excede o limite de tamanho. Tente enviar menos conteúdo."
     },
     "projectUploads": {
-      "notUploaded": "Arquivos não enviados: {files}."
+      "notUploaded": "Arquivos não enviados: {files}.",
+      "unsupportedType": "Arquivos não enviados: {files}. Arquivos compactados, executáveis e imagens SVG não são compatíveis."
     },
     "fileDrop": {
       "uploading": "Enviando…"
@@ -552,6 +568,9 @@
         "fallback": "{running} · {model} {reason, select, restricted {está restrito} budget {excedeu o orçamento} unavailable {está indisponível} other {precisa de créditos}}"
       },
       "operatorDefault": "Padrão do operador",
+      "auto": {
+        "desc": "Escolhe o melhor modelo para cada tarefa"
+      },
       "restricted": {
         "title": "Um administrador da sua organização restringiu este modelo.",
         "tag": "Restrito"
@@ -617,17 +636,16 @@
       "switchStyle": "Mudar para o estilo {style}"
     },
     "conversationHistory": {
-      "thinkingDots": "Pensando...",
       "thinking": "Pensando…",
       "runningTask": "Executando tarefa…",
-      "finishedReasoning": "Raciocínio concluído",
-      "updatedContext": "Contexto atualizado",
-      "agentPhase": "{agent}: {phase}",
-      "agentWorking": "{agent} está trabalhando",
       "unexpectedError": "Ocorreu um erro inesperado."
     },
     "cloudConnector": {
-      "editTitle": "Editar {name}"
+      "editTitle": "Editar {name}",
+      "maxConcurrent": "Consultas simultâneas",
+      "maxConcurrentHelp": "Quantas consultas desta conexão podem rodar ao mesmo tempo, para todos que a usam. Se ficar vazio, uma conexão nova permite 2 e uma salva mantém o limite atual.",
+      "maxPerMinute": "Consultas por minuto",
+      "maxPerMinuteHelp": "Quantas consultas podem começar a cada minuto, para todos que a usam. Se ficar vazio, uma conexão nova permite 60 e uma salva mantém o limite atual."
     },
     "artifactRepair": {
       "queued": "Fazendo alterações",
@@ -646,7 +664,6 @@
     "deleteTitle": "Excluir a tarefa agendada?",
     "deleteMessage": "\"{title}\" será excluída permanentemente. Isso não pode ser desfeito.",
     "delete": "Excluir",
-    "keep": "Manter",
     "deleting": "Excluindo…",
     "edit": "Editar",
     "noProject": "Sem projeto",
@@ -662,6 +679,8 @@
     "lastFailed": "Última falhou",
     "lastRunFailed": "Última execução falhou",
     "stoppedAtLimit": "Parada em um limite",
+    "taskRefused": "Recusada",
+    "partialRefusal": "Parcialmente concluída",
     "waitingForUser": "Precisa da sua resposta",
     "writesRefused": "Requer aprovação",
     "done": "Concluída",
@@ -678,8 +697,6 @@
       "weekly": "Semanal",
       "monthly": "Mensal"
     },
-    "openProject": "Abrir {project}",
-    "descriptionWithNext": "{sentence} · próxima {next}",
     "stop": "Parar",
     "run": "Executar",
     "pause": "Pausar",
@@ -699,7 +716,6 @@
     "limitTitle": "A última execução parou em um limite",
     "limitNote": "Parte do trabalho pode ter sido concluída. Revise a execução antes de executá-la novamente.",
     "waitingTitle": "A última execução precisa da sua resposta",
-    "waitingNote": "Abra a conversa para responder.",
     "approvalTitle": "As alterações da última execução não foram aprovadas",
     "failedTitle": "A última execução falhou",
     "resume": "Retomar",
@@ -791,7 +807,6 @@
     "saveChanges": "Salvar alterações",
     "schedule": "Agendar",
     "sendToTeams": "Enviar resultados para meu chat do Teams",
-    "sendToTeamsHint": "A resposta de cada execução concluída vai para seu chat pessoal com {agent} no Teams.",
     "sendToTeamsNotConnected": "O Teams não está conectado, então os resultados não são enviados. Conecte o Microsoft Teams (Bot) em Conectar apps e dados."
   },
   "scheduledView": {
@@ -812,10 +827,6 @@
     "filteredCount": "{shown} de {total} tarefas agendadas",
     "count": "{count, plural, one {# tarefa agendada} other {# tarefas agendadas}}",
     "missedCount": "{count, plural, one {# execução perdida} other {# execuções perdidas}}",
-    "autoPausedOne": "“{title}” foi pausada após falhar várias execuções seguidas",
-    "autoPausedMany": "{count} tarefas agendadas foram pausadas após falhar várias execuções seguidas",
-    "review": "Revisar",
-    "reviewNamed": "Revisar “{title}”",
     "emptyTitle": "Nenhuma tarefa agendada ainda",
     "emptyDescription": "Faça o {agent} repetir uma tarefa: um resumo às segundas, uma varredura de logs a cada hora, um retrato diário de KPIs.",
     "emptyAction": "Agende sua primeira tarefa",
@@ -832,25 +843,21 @@
       "waitingForUser": "Precisa da sua resposta",
       "writesRefused": "Não aprovada"
     },
-    "sentence": "{when}, {zone}",
-    "runningNow": "Em execução agora",
     "nextRun": "Próxima execução {when}",
     "notFound": "Agendamento não encontrado.",
     "backToList": "Voltar às tarefas agendadas",
     "actionFailed": "A ação falhou.",
     "allScheduledTasks": "Todas as tarefas agendadas",
-    "enabledAriaLabel": "Agendamento ativado",
     "stopping": "Parando…",
     "stopRun": "Parar execução",
     "running": "Executando…",
     "runNow": "Executar agora",
     "scheduleAriaLabel": "Agendamento",
-    "accountDefaultModel": "Modelo padrão da conta",
     "ranOnDefaultModel": "Modelo padrão",
     "ranLate": "Atrasada",
     "modelUnavailable": "{model} não está disponível, então esta execução usou seu modelo padrão.",
-    "succeededCount": "{total, plural, one {{succeeded} de # execução concluída} other {{succeeded} de # execuções concluídas}}",
-    "promptAriaLabel": "Prompt",
+    "instructions": "Instruções",
+    "sendsToTeams": "Envia resultados para o Teams",
     "runs": "Execuções",
     "loading": "Carregando…",
     "noRuns": "Nenhuma execução ainda. Clique em Executar agora para testar.",
@@ -864,7 +871,9 @@
       "delivered": "Enviado para o Teams",
       "failed": "Não enviado para o Teams",
       "unknown": "Pode não ter chegado ao Teams"
-    }
+    },
+    "connectionsLost": "{count, plural, one {{names} não estava disponível nesta execução.} other {{names} não estavam disponíveis nesta execução.}}",
+    "connectionsLostShort": "{count, plural, one {Um banco de dados estava indisponível} other {# bancos de dados estavam indisponíveis}}"
   },
   "contextFileModal": {
     "download": "Baixar",
@@ -892,7 +901,7 @@
     "couldNotSave": "Não foi possível salvar",
     "couldNotDelete": "Não foi possível excluir",
     "deleteConfirm": {
-      "title": "Excluir {name}?",
+      "title": "Excluir \"{name}\"?",
       "message": "Esta ação não pode ser desfeita."
     },
     "delete": "Excluir",
@@ -1004,7 +1013,10 @@
     "moveTo": "Mover para {name}",
     "move": "Mover",
     "subtitleMany": "{count, plural, one {Mover # tarefa e seu trabalho} other {Mover # tarefas e seu trabalho}}",
-    "alreadyInMany": "Estas tarefas já estão em “{name}”."
+    "alreadyInMany": "Estas tarefas já estão em “{name}”.",
+    "revealsOrg": "Todos em {org} poderão ver esta tarefa e os arquivos dela.",
+    "revealsOrgGeneric": "Todos na sua organização poderão ver esta tarefa e os arquivos dela.",
+    "revealsSpecific": "As pessoas com quem este projeto é compartilhado poderão ver esta tarefa e os arquivos dela."
   },
   "projectsView": {
     "newProject": "Novo projeto",
@@ -1031,12 +1043,12 @@
       "delete": "Excluir…",
       "generalUndeletable": "O projeto General não pode ser excluído — é o espaço de trabalho de reserva para tarefas sem projeto.",
       "noDeletePermission": "Você não tem permissão para excluir este projeto.",
-      "ariaLabel": "Ações do projeto"
+      "ariaLabel": "Ações do projeto",
+      "makeDefault": "Usar como padrão para novas tarefas",
+      "personalUndeletable": "Seu projeto privado integrado não pode ser excluído."
     },
     "noRenamePermission": "Você não tem permissão para renomear este projeto.",
     "renameFailed": "Não foi possível renomear: {error}",
-    "expandPanel": "Expandir painel",
-    "collapsePanel": "Recolher painel",
     "title": "Projetos",
     "allProjects": "Todos os projetos",
     "deleting": "Excluindo…",
@@ -1049,7 +1061,10 @@
       "title": "Ainda não há projetos",
       "description": "Crie seu primeiro projeto para começar a agrupar conversas e resultados.",
       "action": "Criar seu primeiro projeto"
-    }
+    },
+    "viewerCantRun": "Você pode ver este projeto. Somente o proprietário ou um editor pode iniciar tarefas aqui.",
+    "defaultBadge": "Padrão",
+    "defaultBadgeHint": "Novas tarefas começam aqui quando você não escolhe um projeto."
   },
   "scheduleStarters": {
     "heading": "Comece com uma ideia",
@@ -1100,9 +1115,7 @@
     }
   },
   "projectSharing": {
-    "whoCanOpen": "Quem pode abrir este projeto",
     "sharedBy": "Compartilhado por {name}",
-    "ownerOnly": "Só o proprietário pode mudar com quem ele é compartilhado.",
     "changeFailed": "Não foi possível mudar quem pode abrir este projeto.",
     "notice": {
       "message": "Após uma atualização, este projeto está compartilhado com todos em {org}.",
@@ -1125,10 +1138,6 @@
       "label": "As conversas e os artefatos dessas pessoas",
       "giveBack": "Devolver a elas, no próprio projeto privado de cada uma",
       "delete": "Excluir com o projeto"
-    },
-    "notShareable": {
-      "label": "Não pode ser compartilhado",
-      "hint": "General é o seu espaço privado, então não pode ser compartilhado. Para trabalhar com outras pessoas, crie um projeto e compartilhe-o."
     }
   }
 }

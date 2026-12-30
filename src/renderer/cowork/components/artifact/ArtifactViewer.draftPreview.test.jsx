@@ -48,7 +48,11 @@ vi.mock('../../api', () => ({
   unpublishArtifact: vi.fn(),
   artifactServeUrl: vi.fn(),
 }));
-vi.mock('../../lib/artifactsStore', () => ({ deleteArtifactAndSync: vi.fn() }));
+vi.mock('../../lib/artifactsStore', () => ({
+  deleteArtifactAndSync: vi.fn(),
+  noteArtifactRenamed: vi.fn(),
+  onArtifactRenamed: () => () => {},
+}));
 vi.mock('../../lib/artifactDownload', () => ({ downloadArtifactFile: vi.fn(async () => true) }));
 // The real artifactRef: a card without a full identity must stay on srcdoc.
 vi.mock('../../lib/artifactWorkspaceApi', async (importOriginal) => ({
@@ -112,7 +116,7 @@ vi.mock('../ui/Modal', () => ({ Modal: ({ children }) => <div>{children}</div> }
 vi.mock('../ConfirmModal', () => ({ ConfirmModal: () => null }));
 
 import { ArtifactViewer } from './ArtifactViewer';
-import { ARTIFACT_FRAME_POLICY, countCsvRows } from './artifactPreviewUtils';
+import { artifactFramePolicy, countCsvRows } from './artifactPreviewUtils';
 import { previewArtifact } from '../../api';
 import { artifactsOnScreen } from '../../lib/voice/screenArtifacts';
 
@@ -223,7 +227,7 @@ describe('ArtifactViewer draft HTML preview (org-mode 401 fix)', () => {
 
     const frame = await screen.findByTitle('Launch brief');
     expect(frame.getAttribute('srcdoc')).toContain(
-      `<meta http-equiv="Content-Security-Policy" content="${ARTIFACT_FRAME_POLICY}">`,
+      `<meta http-equiv="Content-Security-Policy" content="${artifactFramePolicy()}">`,
     );
   });
 
@@ -244,7 +248,7 @@ describe('ArtifactViewer draft HTML preview (org-mode 401 fix)', () => {
 
     await screen.findByTitle('Launch brief');
     expect(loadArtifactDraftDocument).toHaveBeenCalledWith(
-      expect.stringContaining('__antonComments=1'),
+      expect.stringContaining('__antonComments=2'),
     );
   });
 
@@ -527,7 +531,7 @@ describe('ArtifactViewer draft preview through a signed link', () => {
     const src = new URL(frame.getAttribute('src'));
     expect(`${src.origin}${src.pathname}`).toBe(LINK);
     expect(src.searchParams.get('v')).toBeTruthy();
-    expect(src.searchParams.get('__antonComments')).toBe('1');
+    expect(src.searchParams.get('__antonComments')).toBe('2');
     expect(createDraftLink).toHaveBeenCalledWith('proj-1', artifact.id);
     expect(loadArtifactDraftDocument).not.toHaveBeenCalled();
   });

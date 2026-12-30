@@ -27,12 +27,13 @@ vi.mock('./generated/registry', () => ({
   })),
 }));
 vi.mock('./DocumentPreviewFrame', async () => {
-  const { useEffect } = await import('react');
+  const { useEffect, useRef } = await import('react');
   return {
     DocumentPreviewFrame(props: DocumentPreviewFrameProps) {
       if (frameStub.crash) throw new Error('the preview crashed');
+      const initialProps = useRef(props);
       useEffect(() => {
-        frameStub.mounts.push(props);
+        frameStub.mounts.push(initialProps.current);
       }, []);
       return <iframe title={props.title} className="document-preview-frame" />;
     },
@@ -176,6 +177,15 @@ describe('closing or switching files', () => {
     response.resolve(new Response(new ReadableStream({ cancel() { cancelled = true; } })));
     await waitFor(() => expect(cancelled).toBe(true));
     expect(frameStub.mounts).toHaveLength(0);
+  });
+
+  it('keeps the current file when the parent recreates its fetch callback', async () => {
+    const { rerender, props } = mount();
+    await mountedFrame();
+    const replacement = vi.fn(async () => bytesResponse());
+    rerender(<DocumentPreview {...props} fetchFile={replacement} />);
+    expect(replacement).not.toHaveBeenCalled();
+    expect(frameStub.mounts).toHaveLength(1);
   });
 
   it('mounts a new frame for the next file', async () => {

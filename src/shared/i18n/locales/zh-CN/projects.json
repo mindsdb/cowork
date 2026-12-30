@@ -81,7 +81,7 @@
         "airHasRoom": "{hasModel, select, true {{scope, select, org {在所有者或管理员于“预算”中提高上限前，{model} 无法运行。其他模型仍可使用。} other {在管理员于“预算”中提高上限前，{model} 无法运行。其他模型仍可使用。}}} other {{scope, select, org {在所有者或管理员于“预算”中提高上限前，付费模型无法运行。免费额度未用完时，MindsHub Air 仍可使用。} other {在管理员于“预算”中提高上限前，付费模型无法运行。免费额度未用完时，MindsHub Air 仍可使用。}}}}"
       },
       "window": {
-        "usedUpTitle": "{window, select, 7d {每周额度已用完} other {5 小时额度已用完}}",
+        "usedUpTitle": "{window, select, 7d {每周限额已用完} other {短时限额已用完}}",
         "onWallet": "在有更多可用之前，将按 API 价格从余额继续。",
         "onWalletIfOn": "如已在账单中开启余额使用，任务将按 API 价格从余额继续；否则将暂停到有更多可用时。",
         "onWalletWithTime": "在 {time} 有更多可用之前，将按 API 价格从余额继续。",
@@ -100,7 +100,7 @@
         "pausedBalanceOffFundsMember": "在有更多可用之前，你套餐中的任务已暂停。请让你组织的所有者开启余额使用并充值。",
         "pausedBalanceOffFundsWithTime": "套餐内的任务已暂停至 {time}。在账单中开启余额使用并充值即可按 API 价格继续。",
         "pausedBalanceOffFundsWithTimeMember": "你套餐内的任务已暂停至 {time}。请让你组织的所有者开启余额使用并充值。",
-        "lowTitle": "{window, select, 7d {每周} other {5 小时}}额度剩余 {percent}",
+        "lowTitle": "{window, select, 7d {每周} other {短时}}限额剩余 {percent}",
         "lowThenWallet": "之后，在有更多可用之前，任务将按 API 价格从余额继续。",
         "lowThenWalletIfOn": "之后，如已在账单中开启余额使用，任务将按 API 价格从余额继续；否则将暂停到有更多可用时。",
         "lowThenWalletWithTime": "之后，在 {time} 有更多可用之前，任务将按 API 价格从余额继续。",
@@ -110,6 +110,7 @@
         "rolling": "{window, select, 7d {每次用量在 7 天后不再计入，因此没有固定的重置日期。} other {每次用量在 5 小时后不再计入。}}"
       },
       "resetsAt": "{time} 有更多可用。",
+      "resetDateTime": "{date}, {time}",
       "notInPlan": {
         "title": "此模型不在你的套餐内",
         "balanceOff": "在账单中开启余额使用即可按 API 费率使用。",
@@ -260,7 +261,17 @@
         "19": "先从基础开始…"
       },
       "artifact": "产物",
-      "skill": "技能"
+      "skill": "技能",
+      "memory": {
+        "loadingSkill": "加载技能 {label}",
+        "loadingASkill": "加载技能",
+        "searchingFor": "在过往对话中搜索“{query}”",
+        "searching": "搜索过往对话",
+        "savingNotes": "将 {count, plural, other {# 条笔记}}保存到记忆",
+        "savingText": "保存到记忆：{text}",
+        "saving": "保存到记忆"
+      },
+      "contextCompacted": "已总结较早的消息以释放上下文"
     },
     "compare": {
       "unjudgeable": {
@@ -349,11 +360,6 @@
         "skill": "其他人无法使用",
         "artifact": "其他人无法打开"
       },
-      "specificTitle": "特定团队和人员",
-      "specificDesc": {
-        "skill": "选择团队或同事",
-        "artifact": "选择团队、同事或外部邮箱"
-      },
       "alwaysOnLabel": "始终包含在每个任务中",
       "thisSkill": "此技能",
       "alwaysOnHelp": {
@@ -378,7 +384,8 @@
       "sections": {
         "mine": "我的",
         "sharedByOthers": "他人分享",
-        "builtin": "内置"
+        "builtin": "内置",
+        "sharedWithYou": "与你共享"
       },
       "share": {
         "everyoneAt": "已与 {org} 的所有人分享",
@@ -389,7 +396,12 @@
         "password": "受密码保护",
         "shared": "已分享"
       },
-      "restrictedDesc": "已与所选团队和人员共享"
+      "restrictedDesc": "已与所选团队和人员共享",
+      "accessTag": {
+        "sharedCount": "已分享 · {count}",
+        "defaultStaysPrivate": "你的默认项目保持私密。要分享它，请先选择另一个默认项目。",
+        "builtinStaysPrivate": "你的内置项目始终是私密的。要与他人协作，请创建一个项目并分享它。"
+      }
     },
     "sharedResourceAccess": {
       "otherActor": "另一位成员",
@@ -399,7 +411,7 @@
       "shareLabel": "允许他人复制…",
       "everyoneLabel": "此部署中的所有人",
       "sharedWithYouLabel": "可复制的应用",
-      "copyGoesToGeneral": "你的副本会保存到“General”项目中。",
+      "copyGoesToBuiltin": "你的副本会放入“{name}”。",
       "from": "来自 {owner}",
       "fromForEveryone": "来自 {owner} · 面向所有人",
       "duplicatedFrom": "复制自 {owner}",
@@ -468,6 +480,7 @@
     },
     "browserSteps": {
       "open": "正在打开 {site}",
+      "show": "正在显示浏览器",
       "read": "正在阅读页面",
       "look": "正在查看页面",
       "act": "正在页面上操作",
@@ -497,7 +510,9 @@
         "nameRequired": "请为此连接命名，以便日后区分。",
         "tlsModeRequired": "请选择如何检查此服务器的证书。",
         "caRequired": "请粘贴 CA 证书，或选择公共证书颁发机构。",
-        "caTooLarge": "该 CA 证书超过了 64 KiB 的上限。请只粘贴此服务器所需的证书链。"
+        "caTooLarge": "该 CA 证书超过了 64 KiB 的上限。请只粘贴此服务器所需的证书链。",
+        "budgetRange": "请输入 {min} 到 {max} 之间的整数。",
+        "budgetMin": "请输入不小于 {min} 的整数。"
       },
       "hints": {
         "tlsFailed": "无法验证服务器的证书。自托管数据库通常会出示其自行生成的证书，任何客户端都无法验证。如果此服务器属于这种情况，请关闭“Only connect if the certificate is signed by a public authority”。",
@@ -529,7 +544,8 @@
       "requestTooLarge": "本次请求超过了大小限制。请尝试减少发送的内容。"
     },
     "projectUploads": {
-      "notUploaded": "未上传的文件：{files}。"
+      "notUploaded": "未上传的文件：{files}。",
+      "unsupportedType": "未上传的文件：{files}。不支持压缩包、可执行文件和 SVG 图片。"
     },
     "fileDrop": {
       "uploading": "正在上传…"
@@ -552,6 +568,9 @@
         "fallback": "{running} · {model} {reason, select, restricted {已受限} budget {已超出预算} unavailable {不可用} other {需要积分}}"
       },
       "operatorDefault": "运营方默认",
+      "auto": {
+        "desc": "为每个任务选择最合适的模型"
+      },
       "restricted": {
         "title": "你所在组织的管理员限制了此模型。",
         "tag": "受限"
@@ -617,17 +636,16 @@
       "switchStyle": "切换到 {style} 风格"
     },
     "conversationHistory": {
-      "thinkingDots": "正在思考...",
       "thinking": "正在思考…",
       "runningTask": "正在运行任务…",
-      "finishedReasoning": "推理完成",
-      "updatedContext": "已更新上下文",
-      "agentPhase": "{agent}：{phase}",
-      "agentWorking": "{agent} 正在处理",
       "unexpectedError": "发生意外错误。"
     },
     "cloudConnector": {
-      "editTitle": "编辑 {name}"
+      "editTitle": "编辑 {name}",
+      "maxConcurrent": "同时查询数",
+      "maxConcurrentHelp": "所有使用此连接的人可同时运行的查询数量。留空时，新连接允许 2 个，已保存的连接保留当前上限。",
+      "maxPerMinute": "每分钟查询数",
+      "maxPerMinuteHelp": "所有使用此连接的人每分钟可开始的查询数量。留空时，新连接允许 60 个，已保存的连接保留当前上限。"
     },
     "artifactRepair": {
       "queued": "正在修改",
@@ -646,7 +664,6 @@
     "deleteTitle": "要删除定时任务吗？",
     "deleteMessage": "“{title}”将被永久删除。此操作无法撤销。",
     "delete": "删除",
-    "keep": "保留",
     "deleting": "正在删除…",
     "edit": "编辑",
     "noProject": "无项目",
@@ -662,6 +679,8 @@
     "lastFailed": "上次失败",
     "lastRunFailed": "上次运行失败",
     "stoppedAtLimit": "达到上限后停止",
+    "taskRefused": "已拒绝",
+    "partialRefusal": "部分完成",
     "waitingForUser": "需要你回复",
     "writesRefused": "需要批准",
     "done": "已完成",
@@ -678,8 +697,6 @@
       "weekly": "每周",
       "monthly": "每月"
     },
-    "openProject": "打开 {project}",
-    "descriptionWithNext": "{sentence} · 下次：{next}",
     "stop": "停止",
     "run": "运行",
     "pause": "暂停",
@@ -699,7 +716,6 @@
     "limitTitle": "上次运行达到上限后停止",
     "limitNote": "部分工作可能已经完成。再次运行前，请先查看本次运行。",
     "waitingTitle": "上次运行需要你回复",
-    "waitingNote": "打开对话以回复。",
     "approvalTitle": "上次运行的更改未获批准",
     "failedTitle": "上次运行失败",
     "resume": "恢复",
@@ -791,7 +807,6 @@
     "saveChanges": "保存更改",
     "schedule": "创建定时",
     "sendToTeams": "将结果发送到我的 Teams 聊天",
-    "sendToTeamsHint": "每次完成运行的回答都会发送到你在 Teams 中与 {agent} 的个人聊天。",
     "sendToTeamsNotConnected": "Teams 未连接，因此不会发送结果。请在“连接应用和数据”中连接 Microsoft Teams (Bot)。"
   },
   "scheduledView": {
@@ -812,10 +827,6 @@
     "filteredCount": "{shown} / {total} 个定时任务",
     "count": "{count, plural, other {# 个定时任务}}",
     "missedCount": "{count, plural, other {# 次错过的运行}}",
-    "autoPausedOne": "“{title}”连续多次运行失败，已暂停",
-    "autoPausedMany": "{count} 个定时任务连续多次运行失败，已暂停",
-    "review": "查看",
-    "reviewNamed": "查看“{title}”",
     "emptyTitle": "还没有定时任务",
     "emptyDescription": "让 {agent} 定期重复执行任务，例如每周一的摘要、每小时的日志巡检、每天的 KPI 快照。",
     "emptyAction": "创建第一个定时任务",
@@ -832,25 +843,21 @@
       "waitingForUser": "需要你回复",
       "writesRefused": "未批准"
     },
-    "sentence": "{when}（{zone}）",
-    "runningNow": "正在运行",
     "nextRun": "下次运行：{when}",
     "notFound": "找不到定时任务。",
     "backToList": "返回定时任务",
     "actionFailed": "操作失败。",
     "allScheduledTasks": "所有定时任务",
-    "enabledAriaLabel": "已启用定时",
     "stopping": "正在停止…",
     "stopRun": "停止运行",
     "running": "正在运行…",
     "runNow": "立即运行",
     "scheduleAriaLabel": "定时",
-    "accountDefaultModel": "账户默认模型",
     "ranOnDefaultModel": "默认模型",
     "ranLate": "延迟",
     "modelUnavailable": "{model} 不可用，因此本次运行使用了你的默认模型。",
-    "succeededCount": "{total, plural, other {# 次运行中成功 {succeeded} 次}}",
-    "promptAriaLabel": "提示词",
+    "instructions": "说明",
+    "sendsToTeams": "将结果发送到 Teams",
     "runs": "运行记录",
     "loading": "正在加载…",
     "noRuns": "还没有运行记录。点击“立即运行”试一试。",
@@ -864,7 +871,9 @@
       "delivered": "已发送到 Teams",
       "failed": "未发送到 Teams",
       "unknown": "可能未送达 Teams"
-    }
+    },
+    "connectionsLost": "{count, plural, other {本次运行中 {names} 不可用。}}",
+    "connectionsLostShort": "{count, plural, other {# 个数据库不可用}}"
   },
   "contextFileModal": {
     "download": "下载",
@@ -892,7 +901,7 @@
     "couldNotSave": "无法保存",
     "couldNotDelete": "无法删除",
     "deleteConfirm": {
-      "title": "要删除 {name} 吗？",
+      "title": "删除“{name}”？",
       "message": "此操作无法撤销。"
     },
     "delete": "删除",
@@ -1004,7 +1013,10 @@
     "moveTo": "移至 {name}",
     "move": "移动",
     "subtitleMany": "{count, plural, other {移动 # 个任务及其成果}}",
-    "alreadyInMany": "这些任务已在“{name}”中。"
+    "alreadyInMany": "这些任务已在“{name}”中。",
+    "revealsOrg": "{org} 的所有人都将能看到此任务及其文件。",
+    "revealsOrgGeneric": "你组织中的所有人都将能看到此任务及其文件。",
+    "revealsSpecific": "此项目的分享对象都将能看到此任务及其文件。"
   },
   "projectsView": {
     "newProject": "新建项目",
@@ -1031,12 +1043,12 @@
       "delete": "删除…",
       "generalUndeletable": "“General”项目无法删除，它是用于收纳无归属内容的工作区。",
       "noDeletePermission": "你没有删除此项目的权限。",
-      "ariaLabel": "项目操作"
+      "ariaLabel": "项目操作",
+      "makeDefault": "设为新任务的默认项目",
+      "personalUndeletable": "你的内置私密项目无法删除。"
     },
     "noRenamePermission": "你没有重命名此项目的权限。",
     "renameFailed": "重命名失败：{error}",
-    "expandPanel": "展开面板",
-    "collapsePanel": "收起面板",
     "title": "项目",
     "allProjects": "所有项目",
     "deleting": "正在删除…",
@@ -1049,7 +1061,10 @@
       "title": "还没有项目",
       "description": "创建第一个项目，开始归类对话和产出。",
       "action": "创建第一个项目"
-    }
+    },
+    "viewerCantRun": "你可以查看此项目。只有其所有者或编辑者才能在这里开始任务。",
+    "defaultBadge": "默认",
+    "defaultBadgeHint": "未选择项目时，新任务会从这里开始。"
   },
   "scheduleStarters": {
     "heading": "从一个想法开始",
@@ -1100,9 +1115,7 @@
     }
   },
   "projectSharing": {
-    "whoCanOpen": "谁可以打开此项目",
     "sharedBy": "由 {name} 共享",
-    "ownerOnly": "只有所有者可以更改共享对象。",
     "changeFailed": "无法更改谁可以打开此项目。",
     "notice": {
       "message": "更新后，此项目已与 {org} 的所有人共享。",
@@ -1125,10 +1138,6 @@
       "label": "他们的对话和制品",
       "giveBack": "归还给他们，放入各自的私人项目",
       "delete": "与项目一起删除"
-    },
-    "notShareable": {
-      "label": "无法分享",
-      "hint": "General 是你的私人空间，无法分享。如需与他人协作，请创建一个项目并分享。"
     }
   }
 }

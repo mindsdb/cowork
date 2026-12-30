@@ -1,6 +1,6 @@
 // The Artifacts page's Share opens the viewer on its own Share menu (ENG-4687),
 // as the chat card does: one panel for every place an artifact is shared from.
-// That panel's choices, errors and connection list are PublishMenu's tests.
+// That panel's choices, errors and connection list are the Share dialog's tests (components/share).
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';

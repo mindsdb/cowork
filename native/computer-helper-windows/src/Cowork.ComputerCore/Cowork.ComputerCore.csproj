@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Pure logic, no Windows APIs: decoding, mapping, event planning, element
+       ordering, the stale check, chord refusal, the input arbiter, role
+       mapping. Builds and tests on any OS (the Swift helper's ComputerCore). -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>Cowork.ComputerCore</RootNamespace>
+  </PropertyGroup>
+</Project>

@@ -20,6 +20,15 @@ export function canRunProject(project) {
 }
 
 /**
+ * Whether the caller may add, change or delete a project's files: false for a
+ * viewer of a shared project (ENG-5283). Older servers send no
+ * `canWriteFiles`, and their projects stay writable.
+ */
+export function canWriteProjectFiles(project) {
+  return project?.capabilities?.canWriteFiles !== false;
+}
+
+/**
  * Desktop historically treats both default project names as system-owned.
  * Cowork Cloud has one immutable project, `general`; a hosted project named
  * `default` is an ordinary user-created project whose server capabilities
@@ -30,18 +39,51 @@ export function isReservedProjectName(name, isWeb = host.isWeb) {
 }
 
 /**
- * The caller's default project. In MindsHub mode that is their own General,
- * which the server flags `is_default` and names `_general-<id>`; the org's
- * shared `general` is not it. Elsewhere it is the `general` row.
+ * The caller's built-in private project ("My workspace", ENG-5823): the
+ * server flags it `is_personal` and keeps its slug `_general-<id>`. An older
+ * server sends no `is_personal`; there the slug says it.
+ */
+export function isPersonalProject(project) {
+  if (!project) return false;
+  if (typeof project.is_personal === 'boolean') return project.is_personal;
+  return typeof project.name === 'string' && project.name.startsWith('_general-');
+}
+
+/**
+ * The caller's default project: where a new task with no project goes. In
+ * MindsHub mode the server flags it `is_default` (ENG-5823: the person picks
+ * it among the projects only they can see; their built-in project until
+ * then). The org's shared `general` is never it there. Elsewhere (desktop)
+ * it is the `general` row.
  */
 export function findDefaultProject(projects) {
   const list = Array.isArray(projects) ? projects : [];
-  return list.find((p) => p?.is_default) || list.find((p) => p?.name === 'general') || null;
+  return list.find((p) => p?.is_default)
+    || list.find((p) => isPersonalProject(p))
+    || list.find((p) => p?.name === 'general')
+    || null;
 }
 
-/** Whether a project is a General (the caller's own or the org's): never renamed, deleted or shared. */
+/** The caller's built-in project ("My workspace"), where a copy of
+    something shared with them goes whatever their default is; the default
+    project where there is none (desktop, an older server). */
+export function findPersonalProject(projects) {
+  const list = Array.isArray(projects) ? projects : [];
+  return list.find((p) => isPersonalProject(p)) || findDefaultProject(list);
+}
+
+/** Whether a project is the org's General (or desktop's `general`): never
+    renamed, deleted or shared. The caller's own built-in project can be
+    renamed (ENG-5823), so it isn't reserved. */
 export function isReservedProject(project) {
-  return Boolean(project && (project.is_default || isReservedProjectName(project.name)));
+  return Boolean(project && isReservedProjectName(project.name));
+}
+
+/** Whether a project can't be deleted: a reserved one, or the caller's
+    built-in project (ENG-5823). Deleting the default falls back to the
+    built-in project, so the default itself can be. */
+export function isUndeletableProject(project) {
+  return isReservedProject(project) || isPersonalProject(project);
 }
 
 /** Stands in for an actor the server identified but deliberately did not name. */

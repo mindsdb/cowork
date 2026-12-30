@@ -11,6 +11,9 @@
     "save": "保存",
     "cancel": "取消",
     "revoke": "撤销",
+    "revokeTitle": "撤销“{name}”？",
+    "revokeMessage": "这台电脑将无法再运行编程任务。如需再次使用，请用新的代码连接。",
+    "revoking": "正在撤销…",
     "thisComputer": "这台电脑",
     "online": "在线",
     "offline": "离线",
@@ -77,6 +80,8 @@
     "onlyWhenNeededTitle": "仅在需要我时显示浏览器",
     "onlyWhenNeededHelp": "关闭后会一直显示浏览器，你可以看着 {agent} 浏览。有人觉得有趣，有人觉得乏味。",
     "onlyWhenNeededLearn": "关于仅在需要时显示浏览器",
+    "learnFromSitesTitle": "从网站中学习",
+    "learnFromSitesHelp": "{agent} 会为每个网站记下简短的使用笔记，并在下次访问时读取，以减少无用的步骤。笔记保存在这台电脑上。浏览器任务结束后，模型会根据执行的步骤写下笔记，不使用页面文字。",
     "decisionsAskAdmin": "请让你的管理员设置一个决策模型，才能使用浏览器。",
     "decisionsSetUp": "{agent} 需要一个决策模型才能快速选择步骤。请添加它的端点和 API 密钥，然后进行测试。",
     "decisionsRemoved": "已关闭：决策模型已不存在。",
@@ -96,7 +101,6 @@
     "unavailable": "不可用",
     "codeModeTitle": "代码模式",
     "enableCodeMode": "启用代码模式",
-    "enabledSubtitle": "这台电脑已可以使用 Code。",
     "disabledSubtitle": "在这台电脑上与智能体一起构建、测试和审查代码。",
     "groupTitle": "编程智能体",
     "agentTitle": "智能体",
@@ -189,7 +193,8 @@
     "patternPlaceholder": "匹配模式",
     "instructionsPlaceholder": "此聊天的角色 / 语气",
     "save": "保存",
-    "removeRoute": "移除路由"
+    "removeRoute": "移除路由",
+    "lockedRoute": "只有组织管理员或添加此路由的人可以更改或删除它。"
   },
   "decisionModel": {
     "title": "决策模型",
@@ -208,7 +213,29 @@
     "jev": "Jev",
     "modelLabel": "模型：",
     "subtitle": "用于在代理中路由和决定操作。",
+    "notSaved": "无法保存决策模型（{error}）。请重试。",
     "showMore": "显示更多",
     "showLess": "收起"
+  },
+  "webSearch": {
+    "title": "网络搜索",
+    "providerTitle": "搜索提供商",
+    "subtitle": "{agent} 的网络搜索在这里运行。",
+    "provider": "提供商",
+    "url": "端点 URL",
+    "key": "API 密钥",
+    "keySaved": "已保存。输入新密钥即可替换。",
+    "test": "测试",
+    "testing": "正在测试…",
+    "passed": "搜索正常（{ms} 毫秒）。",
+    "failed": "搜索失败：{error}",
+    "providers": {
+      "mindshub": "MindsHub（Exa）— 已包含",
+      "none": "无 — 不做提前搜索，仅使用模型自带的搜索",
+      "exa": "Exa",
+      "exa-compatible": "兼容 Exa（自定义 URL）",
+      "brave": "Brave"
+    },
+    "explainer": "提前搜索会显示来源，并在几秒内回答简单的网络问题。"
   }
 }

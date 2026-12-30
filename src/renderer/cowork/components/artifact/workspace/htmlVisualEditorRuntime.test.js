@@ -178,3 +178,74 @@ describe('HTML visual editor runtime', () => {
     expect(document.documentElement.getAttribute('data-cowork-editor-mode')).toBe('edit');
   });
 });
+
+// A deck that draws its slides from a script (ENG: slides Live edit), and one
+// that lays a click-to-advance layer over the slide.
+describe('HTML visual editor runtime, on text a script draws', () => {
+  let messages;
+  let registered;
+  beforeEach(() => {
+    messages = [];
+    registered = [];
+    vi.spyOn(window, 'postMessage').mockImplementation((message) => {
+      if (message?.source === HTML_VISUAL_EDITOR_SOURCE) messages.push(message);
+    });
+    for (const target of [window, document]) {
+      const add = target.addEventListener.bind(target);
+      vi.spyOn(target, 'addEventListener').mockImplementation((type, fn, options) => {
+        registered.push([target, type, fn, options]);
+        add(type, fn, options);
+      });
+    }
+    document.body.innerHTML = `
+      <main id="stage"><section><h1>Bitcoin fell while ANT climbed</h1><p>A <b>sharp</b> split</p><div><h2>Inner</h2></div></section></main>
+      <button id="next" ${ATTR}="cowork-edit-0" tabindex="0">Next</button>`;
+  });
+  afterEach(() => {
+    for (const [target, type, fn, options] of registered) target.removeEventListener(type, fn, options);
+    vi.restoreAllMocks();
+    document.body.innerHTML = '';
+    document.documentElement.removeAttribute('data-cowork-editor-mode');
+  });
+
+  const boot = (texts) => new Function(createHtmlVisualEditorRuntime('tok', texts))();
+
+  it('marks the element showing a script text, inline content and all, and counts it', () => {
+    boot([{ id: 's0', text: 'Bitcoin fell while ANT climbed' }, { id: 's1', text: 'A sharp split' }, { id: 's2', text: 'Inner' }]);
+    expect(document.querySelector('h1').getAttribute(ATTR)).toBe('s0');
+    expect(document.querySelector('p').getAttribute(ATTR)).toBe('s1');
+    expect(document.querySelector('b').hasAttribute(ATTR)).toBe(false);
+    // The <div> holds a heading, not inline text: its <h2> is the one.
+    expect(document.querySelector('div').hasAttribute(ATTR)).toBe(false);
+    expect(document.querySelector('h2').getAttribute(ATTR)).toBe('s2');
+    expect(messages.find((m) => m.type === 'ready')).toMatchObject({ editableCount: 4 });
+
+    press(document.querySelector('h1'));
+    expect(document.querySelector('h1').getAttribute('contenteditable')).toBe('true');
+  });
+
+  it('marks a slide the page draws later', async () => {
+    boot([{ id: 's9', text: 'Second slide title' }]);
+    document.getElementById('stage').innerHTML = '<section><h1>Second slide title</h1></section>';
+    await new Promise((resolve) => { setTimeout(resolve, 150); });
+    expect(document.querySelector('h1').getAttribute(ATTR)).toBe('s9');
+    expect(messages.filter((m) => m.type === 'ready').at(-1)).toMatchObject({ editableCount: 2 });
+  });
+
+  it('edits the text under a layer the page put on top', () => {
+    boot([]);
+    const title = document.querySelector('h1');
+    title.setAttribute(ATTR, 'cowork-edit-1');
+    const layer = document.createElement('div');
+    document.body.append(layer);
+    document.elementsFromPoint = () => [layer, title, document.body];
+    try {
+      press(layer, { clientX: 10, clientY: 10 });
+      expect(title.getAttribute('contenteditable')).toBe('true');
+      layer.dispatchEvent(trusted(new MouseEvent('pointermove', { bubbles: true, clientX: 10, clientY: 10 })));
+      expect(title.hasAttribute('data-cowork-editor-hover')).toBe(true);
+    } finally {
+      delete document.elementsFromPoint;
+    }
+  });
+});

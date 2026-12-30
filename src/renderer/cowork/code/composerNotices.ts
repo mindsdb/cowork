@@ -78,12 +78,18 @@ export const FAILURE_RECOVERY: Partial<Record<string, FailureRecovery>> = {
     addCredits: true,
     billingTrigger: 'free_serving_paused',
   },
-  // A Plus or Pro window is used up and the wallet is empty: the window is
-  // the plan's included allowance, so it reads like the free one running out.
+  // A plan window is used up and the wallet is empty. The window rolls rather
+  // than resets, so the wait is until more is available, or until the time the
+  // event gives.
   window_allowance_exhausted: {
-    title: () => i18n.t('composerNotices.allowanceExhausted.title', { ns: 'code' }),
-    body: () => i18n.t('composerNotices.allowanceExhausted.body', { ns: 'code' }),
-    bodyMember: () => i18n.t('composerNotices.allowanceExhausted.bodyMember', { ns: 'code' }),
+    title: (_modelName, _scope, _period, allowanceWindow) =>
+      i18n.t('composerNotices.windowExhausted.title', { ns: 'code', window: allowanceWindow }),
+    body: (_scope, _model, resetTime) => (resetTime
+      ? i18n.t('composerNotices.windowExhausted.bodyUntil', { ns: 'code', time: resetTime })
+      : i18n.t('composerNotices.windowExhausted.body', { ns: 'code' })),
+    bodyMember: (resetTime) => (resetTime
+      ? i18n.t('composerNotices.windowExhausted.bodyUntilMember', { ns: 'code', time: resetTime })
+      : i18n.t('composerNotices.windowExhausted.bodyMember', { ns: 'code' })),
     addCredits: true,
     billingTrigger: 'window_allowance_exhausted',
   },

@@ -45,22 +45,32 @@ const NAMED_OWNER = (name) => Object.freeze({
   description: tr('namedOwnerDescription', { name }),
 });
 
+/**
+ * Whether `role` is one someone other than the owner holds on an artifact
+ * (ENG-5283): a `commenter`, or a `viewer` who reads it without commenting.
+ * `reviewer` is what a server from before ENG-5283 called a commenter; the
+ * renderer can be newer than the server it talks to, so it still counts.
+ */
+export function isSharedArtifactRole(role) {
+  return role === 'commenter' || role === 'viewer' || role === 'reviewer';
+}
+
 /** The owner's MindsHub user id to name, or null when the marker names
     nobody (the viewer's own artifact, an unknown owner, an older server). */
 export function artifactOwnerUserId(capabilities) {
   if (!capabilities || capabilities.ownerUnknown === true) return null;
-  if (capabilities.role !== 'reviewer') return null;
+  if (!isSharedArtifactRole(capabilities.role)) return null;
   const id = capabilities.ownerUserId;
   return typeof id === 'string' && id ? id : null;
 }
 
 // `ownerName`: the owner's display name, once MindsHub has named
-// `capabilities.ownerUserId`. Without it a reviewer reads "Another member".
+// `capabilities.ownerUserId`. Without it a commenter reads "Another member".
 export function artifactAuthorship(capabilities, { ownerName = null } = {}) {
   if (!capabilities) return null;
-  // Checked first: the server sends it together with role 'reviewer'.
+  // Checked first: the server sends it together with role 'commenter'.
   if (capabilities.ownerUnknown === true) return UNKNOWN_OWNER();
-  if (capabilities.role === 'reviewer') {
+  if (isSharedArtifactRole(capabilities.role)) {
     const name = typeof ownerName === 'string' ? ownerName.trim() : '';
     return name && artifactOwnerUserId(capabilities) ? NAMED_OWNER(name) : OTHER_MEMBER();
   }

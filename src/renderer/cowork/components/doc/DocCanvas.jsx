@@ -21,9 +21,12 @@
 // editing on the person's request (agentLocks): read-only, a spinner in the
 // gutter, and no edit from beside them (a merge, a selection across them)
 // reaches them.
+// In a doc edited together (TogetherContext) each op that takes a field's text
+// carries `was`, the text it was made from, for others may have typed since.
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import PageHead from './PageHead';
 import TextBlock from './TextBlock';
+import Cursors from './Cursors';
 import BlockGutter, { LockedGutter, blockMenuItems } from './BlockGutter';
 import ChartBlock from './ChartBlock';
 import TableBlock from './TableBlock';
@@ -34,9 +37,10 @@ import AskAgent from './AskAgent';
 import { selectionPick, useCanvasSelection } from './useCanvasSelection';
 import { useFocusAfterCommit } from './useFocusAfterCommit';
 import { useSlashMenu } from './useSlashMenu';
-import { applyInlineFormat, caretOffset, caretOnEdgeLine, caretState, splitAtCaret } from './caret';
+import { applyInlineFormat, caretOffset, caretOnEdgeLine, caretState, hasFocus, splitAtCaret } from './caret';
 import { EditRootContext, useEditableRoot } from './editRoot';
-import { crossEditPlan } from './crossEdit';
+import { crossEditPlan, selectionSpan } from './crossEdit';
+import { followCaret } from './coedit/followCaret';
 import { touchesLocked } from './agentLocks';
 import { blockCopy, selectionBlocks } from './docClipboard';
 import {
@@ -44,10 +48,15 @@ import {
   matchShortcut, oneLine, pasteOps, pastesAsBlocks, turnIntoSet,
 } from './canvasOps';
 import { blockPlainText, isListBlock, isTextBlock, makeBlock } from './docModel';
+import { useTogether } from './coedit/TogetherContext';
 import { useTranslation } from '../../../lib/i18n';
 
 const NO_ITEMS = [];
+const NO_BLOCKS = [];
 const NO_CHANGES = new Set();
+
+/** The box over picked blocks: what it is about and where it sits. */
+/** @typedef {{ rect?: DOMRect, blockIds: string[], quote: string, mode: string }} AskTarget */
 
 const IMAGE_TYPES = /^image\/(png|jpeg|gif|webp)$/;
 /** The handle key of a callout's title; the block's id is its text's. */
@@ -59,17 +68,23 @@ export default function DocCanvas({
   commenting = false, onCopyBlocks, locked = NO_CHANGES,
 }) {
   const { t } = useTranslation('docs');
-  const root = useRef(null);
-  const blocksRoot = useRef(null);
-  const picker = useRef(null);
-  const pickFor = useRef(null);
+  const root = useRef(/** @type {HTMLDivElement | null} */ (null));
+  const blocksRoot = useRef(/** @type {HTMLDivElement | null} */ (null));
+  const picker = useRef(/** @type {HTMLInputElement | null} */ (null));
+  const pickFor = useRef(/** @type {import('./docModel').DocBlock | null} */ (null));
   const handles = useRef(new Map());
   const refCallbacks = useRef(new Map());
   const slashId = useId();
   const [toolbar, setToolbar] = useCanvasSelection(root, onSelectionChange); // {rect, blockIds, quote, editable, mode, range}
   // The box over picked blocks: "Edit with agent" (mode 'edit' or 'write') or a comment (mode 'comment').
-  const [askFor, setAskFor] = useState(null); // {rect, blockIds, quote, mode}
+  const [askFor, setAskFor] = useState(/** @type {AskTarget | null} */ (null));
   const posting = useRef(false);
+  // The slash menu closes a moment after its block loses the caret; none may fire once the page is gone.
+  const blurTimers = useRef(new Set());
+  useEffect(() => {
+    const timers = blurTimers.current;
+    return () => { timers.forEach(clearTimeout); timers.clear(); };
+  }, []);
   // Without a handler there is nothing to send; drop the box so it does not come back stale.
   const askHandler = askFor?.mode === 'comment' ? onComment : onAskAgent;
   useEffect(() => { if (!askHandler) setAskFor(null); }, [askHandler]);
@@ -80,30 +95,52 @@ export default function DocCanvas({
   // keeps its items while it animates out.
   const [menu, setMenu] = useState({ id: null, open: false });
   const focusBlock = useFocusAfterCommit(handles);
-  const blocks = tab?.blocks || [];
+  const blocks = tab?.blocks || NO_BLOCKS;
   const numbers = useMemo(() => listNumbers(blocks), [blocks]);
   const single = doc.tabs.length === 1;
 
+  const shared = useTogether();
+  const together = !!shared;
+  /**
+   * `ops` with what their fields showed. What was typed in those goes first, as an edit
+   * of its own: a split or a change of kind the server refuses then takes no words with it.
+   */
+  const takeText = useCallback((ops) => (!together ? ops : ops.map((op) => {
+    const fields = op.op === 'split' ? ['text'] : op.op === 'update' && typeof op.set !== 'function' ? ['text', 'title'].filter((f) => f in op.set) : [];
+    const was = { ...op.was };
+    for (const field of fields) {
+      const h = handles.current.get(field === 'title' ? titleKey(op.id) : op.id);
+      if (!h || field in was) continue;
+      h.flush();
+      was[field] = h.shown();
+    }
+    return fields.length ? { ...op, was } : op;
+  })), [together]);
   // An edit of a locked block answers false: a field's commit is then refused
   // (EditableText keeps it while the caret is there and puts it back after).
   const run = useCallback(
-    (ops) => (touchesLocked(ops, locked) ? false : apply(ops, { tab: tab.id })),
-    [apply, tab?.id, locked],
+    (ops) => (touchesLocked(ops, locked) ? false : apply(takeText(ops), { tab: tab?.id })),
+    [apply, tab?.id, locked, takeText],
   );
   const handle = (id) => handles.current.get(id);
   const blockEl = (id) => root.current?.querySelector(`[data-block-id="${id}"]`);
+  // Stable, so a chart is not redrawn on every move of the selection.
+  const showBlock = useCallback((id) => {
+    root.current?.querySelector(`[data-block-id="${id}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }, []);
   /** A canvasOps answer: the editable's text now, then the ops, then the caret. */
   const perform = ({ ops, write, focus }) => {
     // Nothing of it happens: the fields keep what they show.
     if (touchesLocked(ops, locked)) return;
-    [].concat(write || []).forEach((w) => handle(w.id)?.set(w.text));
+    const made = takeText(ops);
+    /** @type {{ id: string, text: string }[]} */ ([]).concat(write || []).forEach((w) => handle(w.id)?.set(w.text));
     // A block these ops delete had its text read into them (a merge): what it
     // still holds must not be committed once it is gone.
     ops.filter((op) => op.op === 'delete').flatMap((op) => op.target).forEach((id) => {
       handle(id)?.discard();
       handle(titleKey(id))?.discard();
     });
-    run(ops);
+    apply(made, { tab: tab?.id });
     if (focus) focusBlock(focus.id, focus.where);
   };
   /** An edit over a selection across blocks (editRoot): the selection goes, what was typed or pasted takes its place. */
@@ -127,6 +164,7 @@ export default function DocCanvas({
     const plan = crossEditPlan(blocksRoot.current, range, {
       text: kind !== 'paste' ? text : asBlocks ? '' : oneLine(text),
       split: kind === 'split' || asBlocks,
+      together,
     });
     if (!plan) return;
     const to = plan.focus;
@@ -134,14 +172,36 @@ export default function DocCanvas({
     const key = (id, field) => (field === 'title' ? titleKey(id) : id);
     perform({
       ops: asBlocks ? [...plan.ops, ...pasteOps({ id: plan.first }, text, false)] : plan.ops,
-      write: plan.ops.filter((op) => op.op === 'update').flatMap((op) => Object.entries(op.set)
-        .filter(([field]) => field === 'text' || field === 'title').map(([field, value]) => ({ id: key(op.id, field), text: value }))),
+      write: plan.write.map((w) => ({ id: key(w.id, w.field), text: w.text })),
       focus: to && { id: key(to.id, to.field), where: to.where },
     });
     if (!to) window.getSelection()?.removeAllRanges();
     if (images.length) insertImages(images, { id: plan.first });
   };
   const editRoot = useEditableRoot(blocksRoot, { enabled: editable, onCross });
+  const tabId = tab?.id;
+  const tabBlocks = tab?.blocks;
+  useEffect(() => shared?.add({
+    moved: (change) => {
+      const { leaf, range } = selectionSpan(blocksRoot.current);
+      if (!range?.collapsed || leaf?.dataset.docLeaf !== 'text' || !hasFocus(leaf)) return;
+      const to = followCaret(change, tabId, { id: leaf.dataset.block, offset: caretOffset(leaf) ?? 0 });
+      if (to) focusBlock(to.id, to.offset);
+    },
+    // The caret can't stay in a block that closes: it would slip into the next one, and the keys with it.
+    closing: (ids) => {
+      const root = blocksRoot.current;
+      // A chart's data is its table's: its cells close with that.
+      const charts = (tabBlocks || []).filter((b) => ids.includes(b.source?.table)).map((b) => b.id);
+      const held = [...ids, ...charts].map((id) => root?.querySelector(`[data-block-id="${CSS.escape(id)}"]`)).filter(Boolean);
+      const within = (node) => held.some((el) => el.contains(node));
+      const sel = window.getSelection();
+      if (!within(sel?.focusNode) && !within(sel?.anchorNode) && !within(document.activeElement)) return;
+      // A cell's field saves what it holds as it loses the focus.
+      if (root.contains(document.activeElement)) /** @type {HTMLElement} */ (document.activeElement).blur();
+      sel?.removeAllRanges();
+    },
+  }), [shared, tabId, tabBlocks, focusBlock]);
   /** "Copy as Markdown" over the selection the bar was raised for; the live one when it is still in the page. */
   const copySelection = () => {
     const range = selectionPick(blocksRoot.current)?.range ?? toolbar.range;
@@ -166,8 +226,7 @@ export default function DocCanvas({
     if (!images.length || !canImage) return;
     let after = b?.id;
     if (forLine && b) {
-      handle(b.id)?.set('');
-      if (b.text) run([{ op: 'update', id: b.id, set: { text: '' } }]);
+      perform({ ops: b.text ? [{ op: 'update', id: b.id, set: { text: '' } }] : [], write: { id: b.id, text: '' } });
     }
     for (const file of images) {
       const src = await onUploadImage(file);
@@ -186,10 +245,8 @@ export default function DocCanvas({
         pickFor.current = b;
         picker.current?.click();
       } else if (item.type === 'ask') {
-        const h = handle(b.id);
-        h?.set('');
-        if (b.text) run([{ op: 'update', id: b.id, set: { text: '' } }]);
-        setAskFor({ rect: h?.el()?.getBoundingClientRect(), blockIds: [b.id], quote: '', mode: 'write' });
+        perform({ ops: b.text ? [{ op: 'update', id: b.id, set: { text: '' } }] : [], write: { id: b.id, text: '' } });
+        setAskFor({ rect: handle(b.id)?.el()?.getBoundingClientRect(), blockIds: [b.id], quote: '', mode: 'write' });
       } else if (INSERTABLE.some((i) => i.type === item.type)) {
         insertForLine(b, item.type);
       } else {
@@ -301,12 +358,12 @@ export default function DocCanvas({
       }
       return;
     }
-    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); perform(enterOps(b, splitAtCaret(el))); return; }
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); perform(enterOps(b, splitAtCaret(el), { together })); return; }
     if (e.key === 'Backspace' || e.key === 'Delete') {
       const st = caretState(el);
       const r = e.key === 'Backspace'
-        ? st.atStart && backspaceOps(blocks, i, api.read())
-        : st.atEnd && deleteOps(blocks, i, api.read());
+        ? st.atStart && backspaceOps(blocks, i, api.read(), { together })
+        : st.atEnd && deleteOps(blocks, i, api.read(), { together });
       if (r) { e.preventDefault(); perform(r); }
       return;
     }
@@ -363,12 +420,16 @@ export default function DocCanvas({
     editable: canEdit,
     dataBlock: b.id,
     leaf: 'text',
-    onCommit: (text) => run([{ op: 'update', id: b.id, set: { text } }]),
+    // A block someone else took away commits as it goes, when its handle is no longer here to say what it showed.
+    onCommit: (text, was) => run([{ op: 'update', id: b.id, set: { text }, ...(together ? { was: { text: was } } : {}) }]),
     onKeyDown: onKeyDown(b, i),
     onInput: onInput(b),
     onPaste: onPaste(b),
     onPasteImages: canImage ? (files) => insertImages(files, b) : undefined,
-    onBlur: () => setTimeout(() => slashMenu.closeFor(b.id), 120),
+    onBlur: () => {
+      const timer = setTimeout(() => { blurTimers.current.delete(timer); slashMenu.closeFor(b.id); }, 120);
+      blurTimers.current.add(timer);
+    },
   });
 
   // ── The page ────────────────────────────────────────────────────────
@@ -435,12 +496,14 @@ export default function DocCanvas({
       );
     }
     const content = renderOther(b, canEdit);
-    if (!editable || !content) return content;
+    if (!content) return null;
     // Not text: the root's editing stops here, and a table's cells or a code
-    // block's text are editables of their own again.
+    // block's text are editables of their own again. A page that can't be edited
+    // has the same elements, so a block keeps its state (a chart's data view, a
+    // diagram's code) when comment mode starts and ends.
     return (
       <EditRootContext.Provider value={null}>
-        <div className="doc-island" contentEditable={false}>{content}</div>
+        <div className="doc-island" contentEditable={editable ? false : undefined}>{content}</div>
       </EditRootContext.Provider>
     );
   };
@@ -449,8 +512,7 @@ export default function DocCanvas({
     switch (b.type) {
       case 'table': return <TableBlock block={b} editable={canEdit} onOps={run} />;
       case 'chart': return (
-        <ChartBlock block={b} tab={tab} editable={canEdit} onOps={run}
-          onShowTable={(id) => blockEl(id)?.scrollIntoView({ block: 'center', behavior: 'smooth' })} />
+        <ChartBlock block={b} tab={tab} editable={canEdit} locked={locked} onOps={run} onShowTable={showBlock} />
       );
       case 'metrics': return <MetricsBlock block={b} editable={canEdit} onOps={run} />;
       case 'code': return <CodeBlock block={b} editable={canEdit} onOps={run} />;
@@ -478,6 +540,7 @@ export default function DocCanvas({
 
   return (
     <div className={`doc-page ${commentable ? 'doc-page--commenting' : ''}`} ref={root} onDragOver={onDragOver} onDrop={onDrop}
+      onCompositionStart={(e) => shared?.setComposing(selectionSpan(blocksRoot.current).leaf || e.target)} onCompositionEnd={() => shared?.setComposing(null)}
       onClickCapture={commentable ? commentOnClick : undefined}>
       {canImage && (
         <input ref={picker} type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden
@@ -551,9 +614,10 @@ export default function DocCanvas({
           ); })}
         </div>
       </EditRootContext.Provider>
+      {shared?.presence && <Cursors rootRef={blocksRoot} blocks={blocks} presence={shared.presence} />}
 
       {editable && (
-        <div style={{ minHeight: 120, cursor: 'text' }} onMouseDown={(e) => { e.preventDefault(); startWriting(); }} aria-hidden="true">
+        <div className="cursor-text" style={{ minHeight: 120 }} onMouseDown={(e) => { e.preventDefault(); startWriting(); }} aria-hidden="true">
           {/* A tab with nothing in it yet (one just added from the rail) said nothing at all. */}
           {!blocks.length && <p className="doc-empty-hint">{t('block.startWriting')}</p>}
         </div>
@@ -576,7 +640,7 @@ export default function DocCanvas({
       {toolbar && !askFor && toolbar.rect && !commenting && (
         <FloatingToolbar
           toolbar={toolbar}
-          canFormat={editable && !!toolbar.editable && !toolbar.blockIds.some((id) => locked.has(id))}
+          canFormat={editable && !!toolbar.editable && !toolbar.editable.dataset.plain && !toolbar.blockIds.some((id) => locked.has(id))}
           canAsk={!!onAskAgent}
           onLinkMode={() => setToolbar({ ...toolbar, mode: 'link' })}
           onClose={() => setToolbar(null)}

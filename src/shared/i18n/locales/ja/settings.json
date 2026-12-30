@@ -315,6 +315,8 @@
     "closePicker": "プロバイダの選択を閉じる"
   },
   "agent": {
+    "runningInstead": "このモデルが利用可能になるまで、代わりに {model} を使用します。",
+    "orgAdminOnly": "これを変更できるのは組織の管理者のみです。",
     "modelRouter": "モデルルーター",
     "roles": {
       "planning": "計画用モデル",
@@ -346,14 +348,14 @@
     "topUpBalance": "残高をチャージしてください",
     "modelPausedBalanceOff": "{model}は{time}まで一時停止中です。引き続き使用するには{link}。",
     "modelPausedBalanceOffMember": "{model}は{time}まで一時停止中です。組織のオーナーに残高の利用をオンにするよう依頼してください。",
-    "modelPausedBalanceOffNoTime": "{model}はプランの利用枠がリセットされるまで一時停止中です。引き続き使用するには{link}。",
-    "modelPausedBalanceOffNoTimeMember": "{model}はプランの利用枠がリセットされるまで一時停止中です。組織のオーナーに残高の利用をオンにするよう依頼してください。",
+    "modelPausedBalanceOffNoTime": "{model}はプランの上限に空きが出るまで一時停止中です。引き続き使用するには{link}。",
+    "modelPausedBalanceOffNoTimeMember": "{model}はプランの上限に空きが出るまで一時停止中です。組織のオーナーに残高の利用をオンにするよう依頼してください。",
     "modelNotInPlanBalanceOff": "{model}はご利用のプランに含まれていません。残高で使用するには{link}。",
     "modelNotInPlanBalanceOffMember": "{model}はご利用のプランに含まれていません。組織のオーナーに残高の利用をオンにするよう依頼してください。",
     "modelPausedBalanceOffFunds": "{model}は{time}まで一時停止中で、残高もありません。引き続き使用するには{link}、{funds}。",
     "modelPausedBalanceOffFundsMember": "{model}は{time}まで一時停止中で、残高もありません。組織のオーナーに残高の利用をオンにして残高を追加するよう依頼してください。",
-    "modelPausedBalanceOffNoTimeFunds": "{model}はプランの利用枠がリセットされるまで一時停止中で、残高もありません。引き続き使用するには{link}、{funds}。",
-    "modelPausedBalanceOffNoTimeFundsMember": "{model}はプランの利用枠がリセットされるまで一時停止中で、残高もありません。組織のオーナーに残高の利用をオンにして残高を追加するよう依頼してください。",
+    "modelPausedBalanceOffNoTimeFunds": "{model}はプランの上限に空きが出るまで一時停止中で、残高もありません。引き続き使用するには{link}、{funds}。",
+    "modelPausedBalanceOffNoTimeFundsMember": "{model}はプランの上限に空きが出るまで一時停止中で、残高もありません。組織のオーナーに残高の利用をオンにして残高を追加するよう依頼してください。",
     "modelNotInPlanBalanceOffFunds": "{model}はご利用のプランに含まれておらず、残高もありません。残高で使用するには{link}、{funds}。",
     "modelNotInPlanBalanceOffFundsMember": "{model}はご利用のプランに含まれておらず、残高もありません。組織のオーナーに残高の利用をオンにして残高を追加するよう依頼してください。",
     "turnOnBalanceUse": "残高の利用をオンにする",
@@ -528,6 +530,24 @@
       "subtitle": "Antonがスライド、ドキュメント、アプリ、グラフでブランドをどう使うか（トーン、使う言葉・避ける言葉、ロゴの配置など）を記述します。Antonは上記の色、書体、ロゴも使用します。",
       "placeholder": "Markdown。例：\n- 見出しは簡潔な体言止めにする\n- タイトルスライドではロゴを左上に配置する"
     },
+    "advanced": {
+      "title": "詳細"
+    },
+    "houseStyle": {
+      "title": "ハウススタイル",
+      "subtitle": "指定がないときに Anton がプレゼンテーション、ドキュメント、ページに使うスタイルです。",
+      "none": "なし"
+    },
+    "allowedStyles": {
+      "title": "許可するスタイル",
+      "subtitle": "Anton が組織で使用できるスタイルです。空のままにするとすべてのスタイルを許可します。",
+      "all": "すべてのスタイル",
+      "add": "スタイルを追加",
+      "remove": "{name}を削除"
+    },
+    "styles": {
+      "search": "スタイルを検索"
+    },
     "footer": {
       "ariaLabel": "未保存のブランディングの変更",
       "saving": "保存中…",
@@ -544,7 +564,9 @@
     "agentHelp": "通話ボタンから{agent}と話せます。オフにすると通話ボタンが非表示になり、進行中の通話は終了します。",
     "voiceTitle": "音声",
     "voiceHelp": "選ぶと試聴できます。新しい音声ごとに{agent}が短い一言を話します。",
-    "zdrSubtitle": "データ保持ゼロが有効な間はオフです。"
+    "zdrSubtitle": "データ保持ゼロが有効な間はオフです。",
+    "floatingTitle": "ウィジェットをフローティングウィンドウで表示",
+    "floatingHelp": "通話のウィジェットをデスクトップ上の専用ウィンドウで開きます。オフにするとアプリ内にのみ表示されます。"
   },
   "zdrUnknownSubtitle": "現在ご利用いただけません。しばらくしてからもう一度お試しください。"
 }

@@ -46,9 +46,20 @@ vi.mock('../../api', () => ({
   unpublishArtifact: vi.fn(),
   artifactServeUrl: () => '',
 }));
-vi.mock('../../lib/artifactsStore', () => ({ deleteArtifactAndSync: vi.fn() }));
+vi.mock('../../lib/artifactsStore', () => ({
+  deleteArtifactAndSync: vi.fn(),
+  noteArtifactRenamed: vi.fn(),
+  onArtifactRenamed: () => () => {},
+}));
 vi.mock('../../lib/artifactDownload', () => ({ downloadArtifactFile: vi.fn(async () => true) }));
-vi.mock('../../lib/authenticatedResource', () => ({ fetchAuthenticatedResponse: vi.fn() }));
+vi.mock('../../lib/authenticatedResource', () => ({ fetchAuthenticatedResponse: vi.fn(), fetchAuthenticatedBlob: vi.fn() }));
+// Whether an HTML artifact is a folder (ENG-5509) is its own request; this
+// suite counts the document preview's reads alone.
+vi.mock('../../lib/artifactBundle', () => ({
+  loadArtifactFiles: vi.fn(async () => null),
+  artifactBundleDownloadUrl: () => '',
+  isMissingRoute: () => false,
+}));
 vi.mock('../../lib/artifactWorkspaceApi', () => ({
   canUseArtifactWorkspace: (artifact) => /^[0-9a-f]{32}$/.test(artifact?.id || ''),
   loadArtifactSource: workspaceApi.loadArtifactSource,
@@ -67,7 +78,7 @@ vi.mock('../../lib/artifactWorkspaceApi', () => ({
   loadArtifactDraftDocument: vi.fn(),
 }));
 vi.mock('./publish/usePublish', () => ({ usePublish: () => publication }));
-vi.mock('./publish/PublishMenu', () => ({ PublishMenu: () => null }));
+vi.mock('../share/ArtifactShareButton', () => ({ ArtifactShareButton: () => null, SharedArtifactButton: () => null }));
 vi.mock('./comments', async (importOriginal) => {
   const real = await importOriginal();
   return {

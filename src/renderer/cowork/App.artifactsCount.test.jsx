@@ -20,30 +20,7 @@ vi.mock('../lib/mobilePush', async (importOriginal) => ({
   setMobilePushNavigator: (navigate) => spies.setNavigator(navigate),
 }));
 
-vi.mock('./api', async (importOriginal) => ({
-  ...(await importOriginal()),
-  fetchSharedArtifactPreview: (...args) => spies.fetchSharedArtifactPreview(...args),
-  fetchHealth: vi.fn(async () => ({ status: 'ok', config_ready: true })),
-  fetchSessions: vi.fn(async () => []),
-  fetchSession: vi.fn(async () => ({ messages: [] })),
-  fetchConversationList: vi.fn(async () => []),
-  fetchProjects: (...args) => spies.fetchProjects(...args),
-  fetchArtifacts: (...args) => spies.fetchArtifacts(...args),
-  fetchArtifactsStrict: (...args) => spies.fetchArtifactsStrict(...args),
-  deleteArtifact: (...args) => spies.deleteArtifact(...args),
-  deleteProject: (...args) => spies.deleteProject(...args),
-  fetchSettings: vi.fn(async () => ({ showCounters: true })),
-  fetchPins: vi.fn(async () => ({ pins: [] })),
-  fetchSchedules: vi.fn(async () => []),
-  fetchDatasources: vi.fn(async () => ({ connections: [] })),
-  fetchInFlightList: vi.fn(async () => []),
-  fetchInFlightStatus: vi.fn(async () => ({ in_flight: false })),
-  fetchRecommendedModels: vi.fn(async () => []),
-  fetchConnector: vi.fn(async () => ({})),
-  fetchSavedConnection: vi.fn(async () => ({})),
-  updateSettings: vi.fn(async () => ({})),
-  recordTaskVisit: vi.fn(async () => ({})),
-}));
+vi.mock('./api');
 
 vi.mock('./views/ProjectsView', () => ({
   default: ({ projects, onDeleteProject }) => (
@@ -61,30 +38,7 @@ vi.mock('./views/ChatView', () => ({
   default: () => <div>Chat</div>,
 }));
 
-vi.mock('../platform/host', async (importOriginal) => {
-  const actual = await importOriginal();
-  return {
-    ...actual,
-    host: {
-      ...actual.host,
-      isElectron: false,
-      isWeb: true,
-      isMac: () => false,
-      getApiOrigin: () => 'http://localhost:1',
-      openPath: vi.fn(),
-      openExternal: vi.fn(),
-      onUpdateStatus: () => () => {},
-      onOAuthRefreshError: () => () => {},
-      onMindsHubAuthChanged: () => () => {},
-      serverDiagnostics: vi.fn(async () => ({})),
-      getShellUpdate: vi.fn(async () => null),
-      removeCodingTask: vi.fn(async () => ({})),
-    },
-    getAccessToken: vi.fn(async () => null),
-    getVersionInfo: vi.fn(async () => ({ app: '', ui: null, source: 'web' })),
-    isElectron: false,
-  };
-});
+vi.mock('../platform/host');
 
 vi.mock('./components/artifact/ArtifactViewer', async (importOriginal) => ({
   ...(await importOriginal()),
@@ -92,8 +46,17 @@ vi.mock('./components/artifact/ArtifactViewer', async (importOriginal) => ({
 }));
 
 import App from './App';
-import { __resetForTests, deleteArtifactAndSync, noteArtifactRenamed } from './lib/artifactsStore';
+import { fetchSharedArtifactPreview, fetchProjects, fetchArtifacts, fetchArtifactsStrict, deleteArtifact, deleteProject, fetchSettings } from './api';
+import { __resetForTests, deleteArtifactAndSync, noteArtifactChanged, noteArtifactRenamed } from './lib/artifactsStore';
 import { FIRST_TASK_KEY } from './lib/firstRun';
+
+fetchSharedArtifactPreview.mockImplementation((...args) => spies.fetchSharedArtifactPreview(...args));
+fetchProjects.mockImplementation((...args) => spies.fetchProjects(...args));
+fetchArtifacts.mockImplementation((...args) => spies.fetchArtifacts(...args));
+fetchArtifactsStrict.mockImplementation((...args) => spies.fetchArtifactsStrict(...args));
+deleteArtifact.mockImplementation((...args) => spies.deleteArtifact(...args));
+deleteProject.mockImplementation((...args) => spies.deleteProject(...args));
+fetchSettings.mockImplementation(async () => ({ showCounters: true }));
 
 const project = {
   id: 'project-1',
@@ -169,6 +132,22 @@ describe('Live Artifacts sidebar count', () => {
     act(() => noteArtifactRenamed(gamma.id, 'Hiring plan'));
     expect(await screen.findByText('Hiring plan')).toBeInTheDocument();
     expect(screen.queryByText('Plan')).toBeNull();
+  });
+
+  it('sorts an artifact first in the library when a change reported by the store makes it the newest', async () => {
+    const user = userEvent.setup();
+    spies.fetchArtifactsStrict.mockResolvedValue([
+      { ...alpha, title: 'Alpha report', mtime: 200 },
+      { ...beta, title: 'Beta report', mtime: 100 },
+    ]);
+    render(<App />);
+    await expectCount(2);
+    await user.click(screen.getByRole('button', { name: 'Artifacts' }));
+    const titles = () => screen.getAllByText(/^(Alpha|Beta) report$/).map((el) => el.textContent);
+    await waitFor(() => expect(titles()).toEqual(['Alpha report', 'Beta report']));
+
+    act(() => noteArtifactChanged({ ...beta, mtime: 300 }));
+    await waitFor(() => expect(titles()).toEqual(['Beta report', 'Alpha report']));
   });
 
   it('drops a deleted project\'s artifacts', async () => {

@@ -22,6 +22,8 @@ async function call(path, options = {}) {
     err.detail = detail;
     throw err;
   }
+  // A deletion answers 204 with no body.
+  if (res.status === 204) return null;
   return res.json();
 }
 
@@ -34,15 +36,11 @@ export const fetchDoc = (projectRef, artifactId) => call(docPath(projectRef, art
 // it is not known then, so useDoc rereads the doc rather than send it again.
 const OPS_TIMEOUT_MS = 30_000;
 
-export async function postDocOps(projectRef, artifactId, { ops, tab, clientId }) {
+async function callInTime(path, options = {}) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), OPS_TIMEOUT_MS);
   try {
-    return await call(`${docPath(projectRef, artifactId)}/ops`, {
-      method: 'POST',
-      body: JSON.stringify({ ops, ...(tab ? { tab } : {}), clientId }),
-      signal: ctrl.signal,
-    });
+    return await call(path, { ...options, signal: ctrl.signal });
   } catch (e) {
     if (!ctrl.signal.aborted) throw e;
     throw Object.assign(new Error(tr('notice.timeout')), { code: 'timeout' });
@@ -50,6 +48,26 @@ export async function postDocOps(projectRef, artifactId, { ops, tab, clientId })
     clearTimeout(timer);
   }
 }
+
+/** Send an edit. `seq`, `baseRev` and `baseHash` number it, for a doc edited together (coedit/docQueue). */
+export const postDocOps = (projectRef, artifactId, { ops, tab, clientId, seq, baseRev, baseHash }) =>
+  callInTime(`${docPath(projectRef, artifactId)}/ops`, {
+    method: 'POST',
+    body: JSON.stringify({ ops, ...(tab ? { tab } : {}), clientId, ...(seq ? { seq, baseRev, baseHash } : {}) }),
+  });
+
+// Editing one doc together (coedit/docSession).
+
+/** Whether the doc can be edited together: `{ coedit, canEdit, canAskAgent, token }`, the token opening it once on the realtime connection. */
+export const joinDoc = (projectRef, artifactId) => callInTime(`${docPath(projectRef, artifactId)}/live`, { method: 'POST', body: '{}' });
+
+/** The doc with which state of it this is (`hash`) and which of `clientId`'s edits it holds (`lastSeq`, `evictedRev`). */
+export const fetchDocState = (projectRef, artifactId, clientId) =>
+  callInTime(`${docPath(projectRef, artifactId)}?clientId=${encodeURIComponent(clientId)}`);
+
+/** What was applied after the state `{ rev, hash }`: `{ coedit, canEdit, lastSeq, batches }`, or `reload` for the batches. */
+export const fetchDocChanges = (projectRef, artifactId, clientId, { rev, hash }) =>
+  callInTime(`${docPath(projectRef, artifactId)}/changes?${new URLSearchParams({ clientId, rev: String(rev), hash })}`);
 
 /** Download an export through the authenticated fetch, then hand it to the browser. */
 export async function downloadDocExport(projectRef, artifactId, format) {
@@ -111,6 +129,21 @@ export const fetchDocVersion = (projectRef, artifactId, rev) =>
 /** Bring version `rev` back: `{ doc, replacedRev }`, and restoring `replacedRev` undoes it. */
 export const restoreDocVersion = (projectRef, artifactId, rev) =>
   call(`${docPath(projectRef, artifactId)}/history/${encodeURIComponent(rev)}/restore`, { method: 'POST', body: '{}' });
+
+// Saved doc themes: the signed-in person's own (cowork-server /api/v1/doc-themes).
+// Writes need the window proof, which the app's shell adds to this window's requests.
+
+/** The person's saved themes, oldest first. */
+export const fetchDocThemes = () => call('/doc-themes/');
+
+/** Save `theme` ({name, font, text, background, pageWidth, tabs}); resolves the saved theme with its id. */
+export const createDocTheme = (theme) => call('/doc-themes/', { method: 'POST', body: JSON.stringify(theme) });
+
+/** Overwrite saved theme `id` with `theme`, its name included; resolves the saved theme. */
+export const updateDocTheme = (id, theme) => call(`/doc-themes/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(theme) });
+
+/** Delete saved theme `id`; docs using its values keep them. */
+export const deleteDocTheme = (id) => call(`/doc-themes/${encodeURIComponent(id)}`, { method: 'DELETE' });
 
 // A stream that never opened stops after this many tries: a server without the
 // route, or no server at all, should not keep a retry loop running for as long

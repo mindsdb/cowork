@@ -2,7 +2,6 @@
   "common": {
     "cancel": "Annuler",
     "delete": "Supprimer",
-    "keep": "Conserver",
     "remove": "Retirer",
     "time": {
       "justNow": "à l’instant",
@@ -68,7 +67,7 @@
       "removeFromProjectFilesAriaLabel": "Retirer {name} des fichiers du projet",
       "loadAttachmentsFailed": "Impossible de charger les pièces jointes",
       "uploadFailed": "Échec de l’importation.",
-      "emptyMemories": "L’agent apprend au fil de votre travail. Ses souvenirs apparaîtront ici.",
+      "emptyMemories": "Rien pour l’instant",
       "dropToAdd": "Déposez des fichiers pour les ajouter au projet",
       "projectFiles": "Fichiers du projet",
       "addToProject": "Ajouter des fichiers à ce projet",
@@ -78,12 +77,12 @@
       "attachDriveFiles": "Joindre des fichiers Google Drive",
       "addDriveFilesFailed": "Impossible d’ajouter les fichiers Google Drive.",
       "addFromSharePoint": "Ajouter des fichiers depuis SharePoint",
-      "emptyProjectFiles": "Ajoutez des fichiers pour donner du contexte à l’agent.",
+      "emptyProjectFiles": "Ajouter des fichiers",
       "truncated": "Ce dossier contient plus de fichiers que la liste ne peut en afficher, certains n’apparaissent donc pas ici.",
       "taskUploads": "Fichiers de la tâche",
       "attachToTask": "Joindre des fichiers à cette tâche",
       "loadingAttachments": "Chargement des pièces jointes…",
-      "emptyTaskUploads": "Aucun fichier joint pour l’instant. Cliquez pour en ajouter.",
+      "emptyTaskUploads": "Joindre des fichiers",
       "open": "Ouvrir",
       "moveToProjectFiles": "Déplacer vers les fichiers du projet",
       "moveFailed": "Impossible de déplacer le fichier.",
@@ -100,14 +99,23 @@
       "removeDriveFileMessage": "Cowork n’aura plus accès à ce fichier. Le fichier lui-même reste intact dans Google Drive.",
       "removeFileFailed": "Impossible de retirer le fichier.",
       "deleteAttachmentMessage": "Le fichier sera retiré des fichiers importés de cette tâche, et les prochains échanges ne le verront plus. Cette action est irréversible.",
-      "deleteAttachmentFailed": "Impossible de supprimer la pièce jointe."
+      "deleteAttachmentFailed": "Impossible de supprimer la pièce jointe.",
+      "activeConnections": "Connexions actives",
+      "connectionsHint": "La désactivation d’une connexion s’applique à partir de votre prochain message dans cette conversation.",
+      "disableConnection": "Désactiver {name} pour cette conversation",
+      "enableConnection": "Activer {name} pour cette conversation",
+      "toolsSummary": "{count, plural, one {# outil actif} other {# outils actifs}} · environ {tokens, number} tokens par message",
+      "toolsLoading": "Liste des outils…",
+      "toolsUnavailable": "Impossible de lister les outils",
+      "reconnectNeeded": "Reconnexion nécessaire",
+      "showTools": "Afficher les outils envoyés par {name}",
+      "manageTools": "Gérer les outils",
+      "removeNotionPageMessage": "L’agent ne sera plus dirigé vers cette page dans ce projet. La page elle-même reste intacte dans Notion.",
+      "pageFallbackName": "page",
+      "removePageFailed": "Impossible de retirer la page."
     },
     "progress": {
       "title": "Progression"
-    },
-    "card": {
-      "collapse": "Réduire",
-      "expand": "Développer"
     },
     "showMore": {
       "less": "Afficher moins",
@@ -115,7 +123,7 @@
     },
     "scheduled": {
       "title": "Tâches planifiées",
-      "empty": "Rien n’est encore planifié ici."
+      "empty": "Rien de planifié"
     },
     "artifacts": {
       "title": "Artefacts",
@@ -126,7 +134,7 @@
       "openInNewTab": "Ouvrir dans un nouvel onglet",
       "download": "Télécharger",
       "deleteFailed": "Échec de la suppression.",
-      "empty": "Aucun artefact pour l’instant. L’agent enregistrera ici les tableaux de bord, rapports et jeux de données qu’il produit.",
+      "empty": "Rien pour l’instant",
       "otherInProject": "Autres artefacts de ce projet",
       "published": "publié",
       "actionsAriaLabel": "Actions sur l’artefact",
@@ -145,11 +153,15 @@
       "duplicateAriaLabel": "Dupliquer {name}",
       "duplicatedToast": "Dupliquée dans ce projet."
     },
+    "toggle": {
+      "collapse": "Réduire le panneau",
+      "expand": "Développer le panneau"
+    },
     "workingFolders": {
       "title": "Dossiers de travail",
       "add": "Ajouter un dossier à ce chat",
       "adding": "Ajout…",
-      "emptyHint": "Ajoutez un dossier dans lequel l’agent pourra travailler.",
+      "emptyHint": "Ajouter un dossier",
       "loadingFiles": "Chargement des fichiers…",
       "emptyFolder": "Aucun fichier dans ce dossier.",
       "showFiles": "Afficher les fichiers de {name}",
@@ -182,8 +194,6 @@
   },
   "themeModal": {
     "title": "Paramètres d’affichage",
-    "subtitle": "Thème et style, appliqués en direct",
-    "subtitleThemeOnly": "Thème, appliqué en direct",
     "theme": "Thème",
     "light": "Clair",
     "dark": "Sombre",
@@ -279,7 +289,8 @@
       "artifact": "Artefacts",
       "attachment": "Pièces jointes",
       "schedule": "Planifications",
-      "pin": "Épinglés"
+      "pin": "Épinglés",
+      "codeTask": "Tâches de code"
     },
     "recentTasks": "Tâches récentes",
     "failed": "Échec de la recherche.",
@@ -331,7 +342,6 @@
   },
   "userMenu": {
     "switchOrgFailed": "Impossible de changer d’organisation. Veuillez réessayer.",
-    "changingOrg": "Changement d’organisation",
     "organization": "Organisation",
     "account": "Compte",
     "plan": "{tier, select, free {Forfait gratuit} plus {Forfait Plus} pro {Forfait Pro} other {Votre forfait}}",
@@ -354,6 +364,9 @@
     "runs": "{count, plural, one {# exécution} other {# exécutions}}",
     "agentWorking": "{agent} travaille sur cette tâche",
     "active": "Active",
+    "updatedUnseen": "Mise à jour depuis votre dernière ouverture",
+    "finishedUnseen": "Terminée depuis votre dernière ouverture",
+    "failedUnseen": "Échouée depuis votre dernière ouverture",
     "taskMenu": "Menu de la tâche",
     "scheduledTask": "Tâche planifiée",
     "expand": "Développer la barre latérale",
@@ -395,6 +408,7 @@
     },
     "settings": "Paramètres",
     "openSettings": "Ouvrir les paramètres",
+    "close": "Fermer la barre latérale",
     "more": "Plus",
     "viewAll": "Tout voir →"
   },
@@ -408,6 +422,7 @@
     },
     "closeMenu": "Fermer le menu",
     "openMenu": "Ouvrir le menu",
+    "taskMenu": "Menu de la tâche : {title}",
     "switchToLight": "Passer au thème clair",
     "switchToDark": "Passer au thème sombre",
     "inProject": "dans {project}",
@@ -415,7 +430,6 @@
     "closeCreateMenu": "Fermer le menu de création",
     "createNew": "Créer",
     "chat": "Nouveau chat",
-    "chatSubtitle": "Démarrer une nouvelle conversation",
     "noProjects": "Aucun projet pour l’instant.",
     "tapToStart": "Touchez pour commencer à discuter",
     "taskCount": "{count, plural, one {# tâche} other {# tâches}}",
@@ -433,16 +447,6 @@
     "signedIn": "Connecté",
     "logOut": "Se déconnecter"
   },
-  "dispatch": {
-    "qrAriaLabel": "Code d’association décoratif",
-    "defaultAgent": "l’agent",
-    "title": "Dispatch",
-    "heading": "Associer l’app mobile {product}",
-    "body": "Avec l’app mobile, parlez à {agent} pendant qu’il travaille depuis votre ordinateur. Scannez le code pour la télécharger sur votre téléphone.",
-    "signedIn": "Je suis connecté sur mon téléphone",
-    "comingSoon": "Bientôt disponible",
-    "later": "Configurer plus tard"
-  },
   "tasks": {
     "sort": {
       "recent": "Récentes",
@@ -450,7 +454,6 @@
       "project": "Projet"
     },
     "allProjects": "Tous les projets",
-    "subtitle": "Toutes les conversations de tous vos projets. Triez, filtrez et reprenez directement.",
     "searchPlaceholder": "Rechercher des tâches",
     "countFiltered": "{shown} tâches sur {total}",
     "noMatch": "Aucune tâche ne correspond à ces filtres.",
@@ -469,7 +472,7 @@
       "startFree": "Commencer gratuitement",
       "bodyMobile": "Connectez votre propre fournisseur dans les paramètres."
     },
-    "handoffHint": "Modifiez ce prompt, puis envoyez-le quand vous êtes prêt.",
+    "siteExampleHint": "Cet exemple est prêt à être lancé. Appuyez sur Envoyer : aucun fichier ni compte à connecter.",
     "signupWelcome": {
       "fromDesktop": "Votre compte est prêt. Commencez ici dans le navigateur, ou ouvrez l’application de bureau {product} et connectez-vous-y.",
       "dismiss": "Fermer"
@@ -503,7 +506,26 @@
     "markAllRead": "Tout marquer comme lu",
     "emptyTitle": "Aucune notification",
     "emptyDescription": "Les exécutions planifiées qui demandent votre attention apparaissent ici.",
-    "loadFailed": "Impossible de charger les notifications."
+    "loadFailed": "Impossible de charger les notifications.",
+    "sections": {
+      "needs": "Vous attend",
+      "problems": "Problèmes",
+      "finished": "Terminées"
+    },
+    "phrase": {
+      "waiting": "{count, plural, one {attend votre réponse} other {attend votre réponse (# exécutions)}}",
+      "failed": "{count, plural, one {a échoué} other {a échoué # fois}}",
+      "stopped": "{count, plural, one {s’est arrêtée à sa limite} other {s’est arrêtée à sa limite # fois}}",
+      "refused": "{count, plural, one {a refusé la tâche} other {a refusé la tâche # fois}}",
+      "partial": "{count, plural, one {a été en partie réalisée} other {a été en partie réalisée # fois}}",
+      "succeeded": "{count, plural, one {a terminé une exécution} other {a terminé # exécutions}}"
+    },
+    "recovered": "S’est bien exécutée depuis",
+    "action": {
+      "answer": "Répondre",
+      "viewRuns": "Voir les exécutions",
+      "open": "Ouvrir"
+    }
   },
   "shortcuts": {
     "showBrowser": "Afficher le navigateur"
@@ -541,11 +563,18 @@
     "tryIt": "Essayer cet exemple",
     "startNote": "Place le message dans la zone. Rien ne s'exécute tant que vous n'avez pas appuyé sur Envoyer.",
     "tryItNote": "Le lance maintenant avec des données d’exemple, comme une nouvelle tâche.",
+    "tryItPublicNote": "Le lance maintenant avec des données publiques, comme une nouvelle tâche.",
     "ownFile": "Utiliser mon propre fichier",
     "makeSomethingNew": "Créer quelque chose de nouveau",
-    "showingMode": "Cas d'usage : {mode}",
-    "clearMode": "Afficher tous les cas d'usage, pas seulement {mode}",
-    "modeIntro": "Des idées pour bien démarrer avec {mode}."
+    "howToStart": "Comment voulez-vous commencer ?",
+    "seeFinished": "En voir un terminé",
+    "seeWorking": "Le voir en action",
+    "fromPrompt": "Ou partez d’un prompt",
+    "useCases": "Cas d'usage",
+    "backToUseCases": "Retour aux cas d'usage",
+    "useCaseStarts": "{count, plural, one {# façon de commencer} other {# façons de commencer}}",
+    "useCaseExamples": "{count, plural, one {# exemple terminé} other {# exemples terminés}}",
+    "useCaseIdeas": "{count, plural, one {# idée à essayer} other {# idées à essayer}}"
   },
   "usageGauge": {
     "window": {
@@ -568,6 +597,7 @@
     "balanceShortPaying": "Solde · en cours",
     "balanceEmpty": "Solde épuisé",
     "balanceUseOff": "L’utilisation du solde est désactivée",
+    "balanceUnknown": "Impossible de vérifier le solde",
     "useBalance": "Utiliser le solde",
     "noLimits": "Aucune limite d'utilisation",
     "loading": "Chargement de l'utilisation",
@@ -577,7 +607,14 @@
       "outsidePlan": "Ce modèle n'est pas inclus dans votre forfait",
       "outsideFree": "Ce modèle n'est pas inclus dans le quota gratuit",
       "limitSpent": "Votre quota est épuisé pour le moment",
-      "limitSpentAt": "Votre quota : plus disponible à {time}"
+      "limitSpentAt": "Votre quota : plus disponible à {time}",
+      "planLimitSpent": "La limite de votre forfait est atteinte pour le moment",
+      "planLimitSpentAt": "Limite de votre forfait : plus disponible à {time}",
+      "outsideFreeNamed": "{count, plural, one {{models} n'est pas inclus} other {{models} ne sont pas inclus}} dans le quota gratuit",
+      "outsidePlanNamed": "{count, plural, one {{models} n'est pas inclus} other {{models} ne sont pas inclus}} dans votre {tier, select, plus {forfait Plus} pro {forfait Pro} other {forfait}}",
+      "mixedFree": "{model} n'est pas inclus dans le quota gratuit, il est donc payé avec le solde",
+      "mixedPlan": "{model} n'est pas inclus dans votre forfait, il est donc payé avec le solde",
+      "mixedBlocked": "{model} ne peut pas s'exécuter : le solde ne peut pas le payer"
     },
     "pausedUntil": "Les tâches sont en pause jusqu'à {time}.",
     "paused": "Les tâches sont en pause pour le moment.",
@@ -586,7 +623,9 @@
       "plan": "{tier, select, plus {Votre forfait Plus} pro {Votre forfait Pro} other {Votre forfait}}",
       "free": "Votre quota gratuit",
       "balance": "Votre solde",
-      "orgBalance": "Le solde de votre organisation"
+      "orgBalance": "Le solde de votre organisation",
+      "freeAndBalance": "Votre quota gratuit et votre solde",
+      "planAndBalance": "{tier, select, plus {Votre forfait Plus} pro {Votre forfait Pro} other {Votre forfait}} et votre solde"
     },
     "balance": "Solde",
     "askOwner": "Demandez à un administrateur de votre organisation d'ajouter des fonds.",
@@ -598,6 +637,9 @@
       "title": "Impossible de charger l'utilisation",
       "body": "L'utilisation s'affichera de nouveau dès qu'elle pourra être lue.",
       "tryAgain": "Réessayer"
-    }
+    },
+    "mixedBlockedNote": "{model} ne peut pas s'exécuter tant que vous n'avez pas ajouté de fonds. Vous pouvez toujours utiliser {other} séparément.",
+    "mixedBlockedBalanceOffNote": "{model} ne peut pas s'exécuter tant que l'utilisation du solde est désactivée. Vous pouvez toujours utiliser {other} séparément.",
+    "addFunds": "Ajouter des fonds"
   }
 }

@@ -204,7 +204,7 @@ describe('ChatFoldersSection', () => {
     });
 
     expect(screen.getByRole('button', { name: 'Hide files in reports' })).toBeTruthy();
-    expect(screen.queryByText('Add a folder for the agent to work in.')).toBeNull();
+    expect(screen.queryByText('Add a folder')).toBeNull();
     await waitFor(() => {
       expect(screen.getAllByTestId('folder-file-row').map((r) => r.textContent))
         .toEqual(['q3/summary.csv', 'q3/notes.md']);
@@ -262,11 +262,11 @@ describe('ChatFoldersSection', () => {
     api.listConversationFolders.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
     await renderSection();
 
-    expect(screen.queryByText('Add a folder for the agent to work in.')).toBeNull();
+    expect(screen.queryByText('Add a folder')).toBeNull();
 
     await act(async () => { answer({ folders: [] }); });
 
-    expect(screen.getByText('Add a folder for the agent to work in.')).toBeTruthy();
+    expect(screen.getByText('Add a folder')).toBeTruthy();
   });
 });
 

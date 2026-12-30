@@ -9,7 +9,6 @@
 import { describe, it, expect, vi, beforeAll, afterAll, afterEach, onTestFinished } from 'vitest';
 import { spawn, type ChildProcess } from 'child_process';
 import * as fs from 'fs';
-import * as net from 'net';
 import * as path from 'path';
 import { serverRecordFile } from './server-record';
 

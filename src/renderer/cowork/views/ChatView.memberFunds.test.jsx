@@ -182,6 +182,18 @@ describe('stopped-task cards for a member who cannot add funds', () => {
     }
   });
 
+  it('names the weekly limit and waits for more to be available, not a reset, when a member is stopped with no time', () => {
+    render(withUsage(MEMBER, <WindowAllowanceExhaustedCard resetAt={null} allowanceWindow="7d" isBillingOwner={false} />));
+    expect(document.body.textContent).toMatch(/You've used your weekly limit\. Paused until more is available\. Ask an admin of your organization to add funds\./);
+    expect(document.body.textContent).not.toMatch(/allowance|resets/i);
+  });
+
+  it('with balance use off and no time, asks a member to get an owner to turn it on once more is available', () => {
+    render(withUsage(TOP_UP_ONLY, <WindowAllowanceExhaustedCard resetAt={null} allowanceWindow="7d" balanceUse="off" />));
+    expect(screen.getByText(/^Paused until more is available\. Ask an owner of your organization to turn on balance use\.$/)).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/allowance|resets/i);
+  });
+
   it.each([
     ['the plan-window card', () => <WindowAllowanceExhaustedCard resetAt={inHours(2)} allowanceWindow="5h" balanceUse="off" />],
     ['the model-outside-the-plan card', () => <ModelUnavailableCard code="model_not_in_tier" failedModel="opus" balanceUse="off" />],

@@ -15,55 +15,18 @@ const spies = vi.hoisted(() => ({
   fetchSession: vi.fn(),
 }));
 
-vi.mock('./api', async (importOriginal) => ({
-  ...(await importOriginal()),
-  fetchHealth: vi.fn(async () => ({ status: 'ok', config_ready: true })),
-  fetchSessions: (...args) => spies.fetchSessions(...args),
-  fetchSession: (...args) => spies.fetchSession(...args),
-  fetchConversationList: vi.fn(async () => []),
-  fetchProjects: vi.fn(async () => [{ name: 'general', path: '/tmp/general' }]),
-  fetchArtifacts: vi.fn(async () => []),
-  fetchSettings: vi.fn(async () => ({})),
-  fetchPins: vi.fn(async () => ({ pins: [] })),
-  fetchSchedules: vi.fn(async () => []),
-  fetchDatasources: vi.fn(async () => ({ connections: [] })),
-  fetchInFlightList: vi.fn(async () => []),
-  fetchInFlightStatus: vi.fn(async () => ({ in_flight: false })),
-  fetchRecommendedModels: vi.fn(async () => []),
-  fetchConnector: vi.fn(async () => ({})),
-  fetchSavedConnection: vi.fn(async () => ({})),
-  fetchSkills: vi.fn(async () => []),
-  updateSettings: vi.fn(async () => ({})),
-  recordTaskVisit: vi.fn(async () => ({})),
-}));
+vi.mock('./api');
 
-vi.mock('../platform/host', async (importOriginal) => {
-  const actual = await importOriginal();
-  return {
-    ...actual,
-    host: {
-      ...actual.host,
-      isElectron: false,
-      isMac: () => false,
-      getApiOrigin: () => 'http://localhost:1',
-      openPath: vi.fn(),
-      openExternal: vi.fn(),
-      onUpdateStatus: () => () => {},
-      onOAuthRefreshError: () => () => {},
-      onMindsHubAuthChanged: () => () => {},
-      serverDiagnostics: vi.fn(async () => ({})),
-      getShellUpdate: vi.fn(async () => null),
-      removeCodingTask: vi.fn(async () => ({})),
-    },
-    getAccessToken: vi.fn(async () => null),
-    getVersionInfo: vi.fn(async () => ({ app: '', ui: null, source: 'web' })),
-    isElectron: false,
-  };
-});
+vi.mock('../platform/host');
 
 import App from './App';
+import { fetchSessions, fetchSession, fetchSkills } from './api';
 import { __resetDraftsForTests } from './lib/draftStore';
 import { FINISHED_SEEN_KEY } from './lib/finishedTasks';
+
+fetchSessions.mockImplementation((...args) => spies.fetchSessions(...args));
+fetchSession.mockImplementation((...args) => spies.fetchSession(...args));
+fetchSkills.mockImplementation(async () => []);
 
 const HOUR = 60 * 60 * 1000;
 const iso = (msAgo) => new Date(Date.now() - msAgo).toISOString();
@@ -106,6 +69,33 @@ afterEach(() => {
 });
 
 describe('a finished task the warm-up never read', () => {
+  it('keeps old sidebar marks neutral until their failed or stopped outcome loads', async () => {
+    const day = 24 * HOUR;
+    window.localStorage.setItem(FINISHED_SEEN_KEY, JSON.stringify({ baseline: iso(60 * day), seen: {} }));
+    const recent = Array.from({ length: 3 }, (_, i) => row(`recent-${i}`, (i + 1) * HOUR));
+    const old = [row('failed-old', 30 * day), row('stopped-old', 31 * day)];
+    let onItems;
+    spies.fetchSessions.mockReset().mockImplementation(async (opts = {}) => {
+      if (opts.onItems) onItems = opts.onItems;
+      return [...scheduledRuns, ...recent, ...old];
+    });
+    spies.fetchSession.mockReset().mockResolvedValue(null);
+    render(<App />);
+    await waitFor(() => expect(onItems).toBeTypeOf('function'));
+    await waitFor(() => expect(screen.getAllByLabelText('Updated since you last opened it')).toHaveLength(5));
+    // Home still lists only the three recent tasks, and does not fetch old transcripts.
+    await waitFor(() => expect(screen.getAllByTestId('home-finished-task')).toHaveLength(3), { timeout: 5000 });
+    expect(spies.fetchSession).not.toHaveBeenCalledWith('failed-old');
+    expect(spies.fetchSession).not.toHaveBeenCalledWith('stopped-old');
+    act(() => {
+      onItems('failed-old', [{ role: 'user', content: 'Build' }, { role: 'error', content: 'Failed' }]);
+      onItems('stopped-old', [{ role: 'user', content: 'Build' }, { role: 'assistant', content: 'Partial', incompleteReason: 'user_stopped' }]);
+    });
+    expect(await screen.findByLabelText('Failed since you last opened it')).toBeInTheDocument();
+    expect(screen.getAllByLabelText('Updated since you last opened it')).toHaveLength(3);
+    expect(screen.queryByLabelText('Finished since you last opened it')).toBeNull();
+  });
+
   it('reads the task itself and lists it, saying how it ended', async () => {
     render(<App />);
     const card = await screen.findByTestId('home-finished-task', {}, { timeout: 5000 });

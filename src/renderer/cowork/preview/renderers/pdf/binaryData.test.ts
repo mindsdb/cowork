@@ -17,7 +17,7 @@ interface BinaryDataCases { served: BinaryDataRequest[]; refused: BinaryDataRequ
 const CASES = load(readFileSync(join(__dirname, 'binaryData.test.yaml'), 'utf8')) as BinaryDataCases;
 
 function factory(bytes: Uint8Array | null = new Uint8Array([1, 2, 3])) {
-  const requestAsset = vi.fn(async (_name: string) => bytes);
+  const requestAsset = vi.fn<(name: string) => Promise<Uint8Array | null>>(async () => bytes);
   const BundledBinaryData = bundledBinaryData(requestAsset);
   return { data: new BundledBinaryData(), requestAsset };
 }

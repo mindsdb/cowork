@@ -68,9 +68,9 @@ describe('chatReplyFor', () => {
 
   it('reads the live row, then the saved answer', () => {
     expect(chatReplyFor([user, { role: '_streaming', content: 'Work', steps: [] }], PROMPT))
-      .toEqual({ text: 'Work', live: true, needsAnswer: false, failed: false });
+      .toMatchObject({ text: 'Work', live: true, needsAnswer: false, failed: false, active: true, steps: [] });
     expect(chatReplyFor([user, { role: 'assistant', content: 'Done.' }], PROMPT))
-      .toEqual({ text: 'Done.', live: false, needsAnswer: false, failed: false });
+      .toMatchObject({ text: 'Done.', live: false, needsAnswer: false, failed: false, active: false, steps: [] });
   });
 
   it('reads the reply to the nth asking, not an earlier one', () => {
@@ -86,6 +86,26 @@ describe('chatReplyFor', () => {
     const answered = { role: 'assistant', content: 'ok', steps: [{ badge: 'AskUser', status: 'completed', data: { answer: ['a'] } }] };
     expect(chatReplyFor([user, answered], PROMPT).needsAnswer).toBe(false);
     expect(chatReplyFor([user, { role: 'error', content: 'x' }], PROMPT).failed).toBe(true);
+  });
+
+  // ENG-5490: the bar shows the agent's steps, as the chat's step block lists them.
+  it("reads the turn's steps and timing, without its cards", () => {
+    const work = { id: 's1', label: 'Read the page', status: 'completed', _isToolCall: true };
+    const writing = { id: 's2', label: 'Writing index.html', status: 'in_progress', _isToolCall: true };
+    const question = { id: 'q1', badge: 'AskUser', status: 'completed', data: { answer: ['yes'] } };
+    const live = {
+      role: '_streaming', content: '', streamStatus: 'streaming', startedAt: 5, currentThought: { text: 'hmm' },
+      steps: [work, question, writing],
+    };
+    const mirror = chatReplyFor([user, live], PROMPT);
+    expect(mirror.steps.map((s) => s.id)).toEqual(['s1', 's2']);
+    expect(mirror).toMatchObject({ active: true, startedAt: 5, currentThought: { text: 'hmm' } });
+
+    const done = chatReplyFor([user, { role: 'assistant', content: 'ok', startedAt: 5, endedAt: 9, steps: [work] }], PROMPT);
+    expect(done).toMatchObject({ active: false, startedAt: 5, endedAt: 9, currentThought: null });
+    expect(done.steps).toEqual([work]);
+    // A live row whose stream finished is no longer working.
+    expect(chatReplyFor([user, { ...live, streamStatus: 'done' }], PROMPT).active).toBe(false);
   });
 
   it('stops at the next user message', () => {

@@ -31,6 +31,12 @@ describe('CustomizeView without onConnectNew', () => {
     console.error.mockRestore();
   });
 
+  it('keeps Connect available across renders without a connectors list', () => {
+    const { rerender } = render(<CustomizeView />);
+    rerender(<CustomizeView />);
+    expect(screen.getByRole('button', { name: 'Connect' })).toBeEnabled();
+  });
+
   it('logs an error instead of silently doing nothing when the Connect CTA is clicked', () => {
     render(<CustomizeView connectors={CONNECTIONS} />);
 

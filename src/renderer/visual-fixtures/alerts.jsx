@@ -78,7 +78,7 @@ createRoot(document.getElementById('root')).render(
     <main style={{ padding: 32, display: 'flex', flexDirection: 'column', gap: 18, maxWidth: 760 }}>
       {CASES.map((c) => (
         <section key={c.label}>
-          <p style={{ font: '12px/1.4 var(--font-body, system-ui)', color: 'var(--text-faint)', margin: '0 0 6px' }}>{c.label}</p>
+          <p style={{ font: '12px/1.4 var(--font-body, system-ui)', color: 'var(--ink-4)', margin: '0 0 6px' }}>{c.label}</p>
           {c.node}
         </section>
       ))}

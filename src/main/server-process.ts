@@ -26,12 +26,25 @@ import {
   readOrgClaim,
 } from './account-data';
 import { accountDataRoot, coworkHome, buildKind, readEnvFile } from './cowork-home';
+import { takeConnectorSecrets } from '../shared/connector-credentials';
 import { loadBundledServerCredentials } from './credential-provisioning';
 import { MINDS_API_HOST, MINDS_AUTH_HOST, MINDS_ENV_SLUG } from './minds-urls';
 import { analyticsEnv, antonDotenvNames, usageEventsOn } from './analytics-env';
 import { authHeader, clearServerCredentials, newServerCredentials, publishServerCredentials } from './server-auth';
 import { APP_CHALLENGE_HEADER, clearAppSecret, judgeServer, newAppChallenge, newAppSecret, provenServerPid, setServerTrust } from './app-secret';
-import { HANDOFF_PROTOCOL, STDIN_FLAG, launchStdinLine, serverSecuritySwitches, type LaunchHandoff } from '../shared/server-launch';
+import {
+  DATA_STORE_REFUSALS,
+  HANDOFF_PROTOCOL,
+  STDIN_FLAG,
+  UPGRADE_UNSTAMPED_STORE_ENV,
+  dataStoreRefusalOf,
+  launchStdinLine,
+  serverSecuritySwitches,
+  type DataStoreRefusal,
+  type LaunchHandoff,
+} from '../shared/server-launch';
+import type { DataStoreStartFreshResult, DataStoreUpgradeResult } from '../shared/data-store-recovery';
+import { setAsideDataStore } from './data-store-set-aside';
 import { withServerLifecycle } from './server-lifecycle';
 import {
   endGroup,
@@ -75,6 +88,8 @@ import {
   PENDING_CLEAR_CAPABILITY,
   PENDING_CLEAR_FAILURE_LOG,
 } from './pending-credential-clear';
+import { devServerDir } from './dev-server-dir';
+import { htmlLintAppEnv } from './html-lint-app';
 import { getEnvPath, resolveUv, coworkServerBinCandidates } from './uv-paths';
 import {
   SERVER_START_CAP_MS,
@@ -118,7 +133,7 @@ function currentAccountRoot(): string | null {
 // from the account root because an organization switch keeps the same account:
 // comparing account ids alone reads as unchanged across a switch, so the
 // sidecar would never be moved off the previous organization's database.
-function currentOrgStoreRoot(): string {
+export function currentOrgStoreRoot(): string {
   const account = accountDataRoot();
   return orgStoreRoot(account, readActiveOrg(account));
 }
@@ -131,6 +146,20 @@ function currentOrgStoreRoot(): string {
 // used in the packaged app: dev/web reach the server through Vite's proxy /
 // same-origin, which targets the fixed COWORK_SERVER_PORT||26866.
 function preferredServerPort(): number {
+  return portForKey(userBuildKey());
+}
+
+/* The preview listener's preferred port: deterministic per user and build,
+   like preferredServerPort, so a restarted server keeps its previews'
+   address and what its fullstack apps stored in the browser. The next port
+   when it would collide with the API. */
+export function preferredPreviewPort(apiPort: number): number {
+  const port = portForKey(`${userBuildKey()}|preview`);
+  return port === apiPort ? port + 1 : port;
+}
+
+// Names this OS user and build kind, the inputs of the derived ports.
+function userBuildKey(): string {
   // uid is stable per macOS/Linux account; Windows has no real uid (-1), so
   // fall back to the home dir, which is per-user there.
   let key: string;
@@ -144,6 +173,10 @@ function preferredServerPort(): number {
   // existing prod install still lands on its historical port.
   const kind = buildKind();
   if (kind !== 'prod') key = `${key}|kind:${kind}`;
+  return key;
+}
+
+function portForKey(key: string): number {
   const digest = crypto.createHash('sha256').update(key).digest();
   return DEFAULT_PORT + (digest.readUInt16BE(0) % PORT_SPAN);
 }
@@ -268,6 +301,18 @@ export function sidecarIsOnCurrentStores(): boolean {
 }
 
 /**
+ * Whether a start in flight is bringing a sidecar up on the account data root
+ * and organization stores this session resolves to. False when no start is in
+ * flight. The running roots are recorded only once a start is healthy, so
+ * sidecarIsOnCurrentStores cannot answer for a start.
+ */
+export function sidecarIsStartingOnCurrentStores(): boolean {
+  return isServerStarting()
+    && _startingAccountDataRoot === accountDataRoot()
+    && _startingOrgStoreRoot === currentOrgStoreRoot();
+}
+
+/**
  * Bring the running sidecar onto the current session's data root, restarting it
  * if it is serving another account's.
  *
@@ -317,11 +362,22 @@ let lastStartError: string | null = null;
 // explanation from this discriminant rather than string-matching the message,
 // so the copy and the message can change independently.
 let lastStartErrorKind: ServerStartErrorKind | null = null;
+/* The data-store refusal the last start failed on, with the SQLite file that
+   start gave its server, or null when the last start did not fail that way.
+   Recorded together where the start fails, so the file "Back up and start
+   fresh" renames is the one the refusal is about. `databasePath` is null when
+   the spawn environment named no SQLite file. */
+interface DataStoreFailure {
+  readonly refusal: DataStoreRefusal;
+  readonly databasePath: string | null;
+}
+let lastDataStoreFailure: DataStoreFailure | null = null;
 // A process found holding our port after a failed start — real evidence for
 // the panel, which otherwise can only guess that "something may be on the
 // port". Null when the port is free (the normal case).
 let lastPortHolderPid: number | null = null;
 let lastStartAt: number | null = null;
+let lastExitAt: number | null = null;
 let lastExitCode: number | null = null;
 // Whether the most-recent transition to "not running" was caused by
 // a user/app-initiated stopServer() call. Distinguishes:
@@ -491,10 +547,7 @@ export function getServerOrigin(): string {
 // packaged (the installed binary is used instead).
 function getDevServerDir(): string | null {
   if (app.isPackaged) return null;
-  if (process.env.COWORK_SERVER_DIR) {
-    return path.resolve(process.env.COWORK_SERVER_DIR);
-  }
-  return path.join(__dirname, '..', '..', '..', '..', 'cowork-server');
+  return devServerDir(path.join(__dirname, '..', '..', '..', '..'), process.env, (file) => fs.existsSync(file));
 }
 
 function getCoworkServerBin(): string | null {
@@ -533,6 +586,7 @@ type HealthProbe = {
   clearsPendingCredentials: boolean;
   /** Whether /health listed STDIN_WATCH_CAPABILITY. */
   watchesStdin: boolean;
+  readsConnectorSecrets: boolean;
   /** `app_secret_protocol` and `app_secret_proof` as /health sent them. */
   appSecretProtocol?: unknown;
   appSecretProof?: unknown;
@@ -543,7 +597,7 @@ type HealthProbe = {
   customMcp?: unknown;
 };
 
-const UNREACHABLE: HealthProbe = { state: 'unreachable', clearsPendingCredentials: false, watchesStdin: false };
+const UNREACHABLE: HealthProbe = { state: 'unreachable', clearsPendingCredentials: false, watchesStdin: false, readsConnectorSecrets: false };
 
 /** The /health fields a start reads, as the server sent them. */
 interface HealthBody {
@@ -589,6 +643,7 @@ function probeHealthOnce(port: number, timeoutMs: number, challenge?: string): P
             state: compatible ? 'compatible' : 'incompatible',
             clearsPendingCredentials: capabilities.includes(PENDING_CLEAR_CAPABILITY),
             watchesStdin: capabilities.includes(STDIN_WATCH_CAPABILITY),
+            readsConnectorSecrets: capabilities.includes('connector-secrets-stdin'),
             appSecretProtocol,
             appSecretProof: payload?.app_secret_proof,
             serverPid: payload?.server_pid,
@@ -869,6 +924,10 @@ export interface StartServerOptions {
    *  (acceptMigrationBackup) or puts back once it rejects it
    *  (restoreMigrationBackupAfterStop). */
   holdMigrationBackup?: boolean;
+  /** Set UPGRADE_UNSTAMPED_STORE_ENV in this start's spawn environment, so
+   *  the server upgrades a store with no migration version in place. Only
+   *  upgradeDataStoreAndStart passes it, for the one start a person asked for. */
+  upgradeUnstampedStore?: boolean;
 }
 
 /* The database the last spawned sidecar was given, for the restore and the
@@ -999,6 +1058,9 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
   // If a start is already in progress (e.g. from app boot), reuse it
   // instead of spawning a second python that would clash on the port.
   if (pendingStart) return pendingStart;
+  /* Whatever this start does, the refusal of the one before it no longer
+     describes the last start. */
+  lastDataStoreFailure = null;
   // Before the port lookups and the stop of a recorded server.
   holdRequestsForStart(holdLimitMs);
 
@@ -1115,21 +1177,29 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
        stamps none, so inherited ones stay out too, and the empty OWNER below
        outranks an OWNER line in a .env file the server reads. Its /health
        then names no owner. */
+    /* An inherited UPGRADE_UNSTAMPED_STORE_ENV stays out as well: the server
+       upgrades a store in place only on the start a person asked for
+       (opts.upgradeUnstampedStore, below). */
     const {
       COWORK_AUTH_TOKEN: _inheritedToken,
       COWORK_SERVER_OWNER: _inheritedServerOwner,
       OWNER: _inheritedOwner,
+      [UPGRADE_UNSTAMPED_STORE_ENV]: _inheritedStoreUpgrade,
       ...inheritedEnv
     } = process.env;
     const env = {
       /* The rest of this app's environment passes through, including any
-         SSL_CERT_FILE, REQUESTS_CA_BUNDLE, CURL_CA_BUNDLE and HTTPS_PROXY that
-         whoever started the app set. The Python server honors them for its
-         outbound HTTPS, provider requests included: they choose the roots it
-         trusts and the proxy it sends through. NODE_USE_SYSTEM_CA below
-         reaches only the Node programs the server starts, not the server.
-         These variables stay because, on a network that inspects TLS, they
-         are how the server trusts that network's root. */
+         HTTPS_PROXY that whoever started the app set, which the Python server
+         sends its outbound HTTPS through, provider requests included. The
+         server trusts the operating system's root store (truststore, at
+         cowork-server's start), so on a network that inspects TLS, the root
+         IT installs there works. A packaged build has already deleted the CA
+         names (SSL_CERT_FILE, SSL_CERT_DIR, REQUESTS_CA_BUNDLE and
+         CURL_CA_BUNDLE) from this environment (SCRUBBED_LAUNCH_ENV in
+         launch-guard.ts), because agent code can set them for the app's next
+         launch. An unpackaged run passes them on, and the server honors them
+         as well as the store. NODE_USE_SYSTEM_CA below reaches only the Node
+         programs the server starts, not the server. */
       ...inheritedEnv,
       ...(await loadBundledServerCredentials()),
       // An unpackaged checkout may use the developer-owned GitHub and Linear
@@ -1164,6 +1234,8 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
       NODE_USE_SYSTEM_CA: '1',
       COWORK_SERVER_PORT: String(serverPort),
       COWORK_LISTEN_PORT: String(serverPort),
+      // An unpackaged run lets the server pick its preview listener's port.
+      COWORK_PREVIEW_PORT: String(app.isPackaged ? preferredPreviewPort(serverPort) : 0),
       COWORK_SERVER_HOST: SERVER_HOST,
       /* No owner value: an empty OWNER outranks an OWNER line in a .env file
          the server reads, so /health names none. COWORK_REQUIRE_AUTH, which
@@ -1181,13 +1253,14 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
       // we already ship instead of needing its own browser install.
       // `process.execPath` is the binary currently running us — correct in
       // both dev (raw node_modules/electron) and packaged builds (the
-      // shipped product binary), with no app.isPackaged branching needed.
+      // shipped product binary). Only the first needs the app it loads named.
       ANTON_HTML_LINT_BROWSER: process.execPath,
+      ...htmlLintAppEnv(app.isPackaged, __dirname),
       // The agent's code runs under macOS Seatbelt or a Windows AppContainer,
       // kept from Cowork's data, the OS credential store and the server's
-      // environment. Non-prod builds first; launching the app with
+      // environment, in every build. Launching the app with
       // COWORK_DESKTOP_SANDBOX=off is the support switch.
-      ...((process.platform === 'darwin' || process.platform === 'win32') && kind !== 'prod' && process.env.COWORK_DESKTOP_SANDBOX !== 'off'
+      ...((process.platform === 'darwin' || process.platform === 'win32') && process.env.COWORK_DESKTOP_SANDBOX !== 'off'
         ? { COWORK_DESKTOP_SANDBOX: 'on' }
         : {}),
       ...(kind !== 'prod' ? { COWORK_HOME: dataHome } : {}),
@@ -1203,13 +1276,15 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
       /* Auth, tenancy, identity headers and CORS origins. The server ranks
          its environment above every .env file, and code the agent runs can
          write those files, so these go after the inherited and account
-         variables and no .env line decides them. The environment the app
-         inherits is trusted here, as it already is for PYTHONPATH. */
+         variables and no .env line decides them. Packaged builds have already removed
+         inherited Python module search paths in launch-guard.ts. */
       ...serverSecuritySwitches({ serverPort, env: inheritedEnv }),
-      // Propagate the client's environment (staging/dev) to the server so its
-      // own env-aware MindsHub defaults resolve to the same host the desktop
-      // build points at. Only set when the build is baked for a non-prod env
-      // and the caller hasn't already pinned ENV explicitly.
+      /* Propagate the client's environment (staging/dev) to the server so its
+         own env-aware MindsHub defaults resolve to the same host the desktop
+         build points at. Only set when the build is baked for a non-prod env
+         and the caller hasn't already pinned ENV explicitly. Only an
+         unpackaged run can pin it: a packaged build deletes an inherited ENV
+         at start (SCRUBBED_LAUNCH_ENV in launch-guard.ts). */
       ...(MINDS_ENV_SLUG && !process.env.ENV ? { ENV: MINDS_ENV_SLUG } : {}),
       // The auth this build signs in against. A PR environment shares ENV=dev with dev itself,
       // so without it the sidecar would mint and revoke turn keys at dev's auth.
@@ -1225,6 +1300,7 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
       ...analyticsEnv(kind, process.env, antonDotenvNames(spawnCwd ?? process.cwd()), {
         usageEvents: usageEventsOn(readEnvFile()),
       }),
+      ...(opts.upgradeUnstampedStore ? { [UPGRADE_UNSTAMPED_STORE_ENV]: 'true' } : {}),
     };
 
     /* A restore an earlier start owes, or one that stopped part-way, is
@@ -1245,7 +1321,12 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
        the server proves the app secret, and are published just before the
        start reports ready. */
     const launch = newServerCredentials();
-    const handoff: LaunchHandoff = { appSecret: newAppSecret(), ...launch, mindsApiOrigin: MINDS_API_HOST };
+    const secrets = process.platform === 'darwin' ? takeConnectorSecrets(env) : {};
+    const sendsConnectorSecrets = Object.keys(secrets).length > 0;
+    const handoff: LaunchHandoff = {
+      appSecret: newAppSecret(), ...launch, mindsApiOrigin: MINDS_API_HOST,
+      ...(sendsConnectorSecrets && { connectorSecrets: secrets }),
+    };
     const child = spawn(spawnCmd, spawnArgs, {
       cwd: spawnCwd,
       env,
@@ -1328,6 +1409,7 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
       serverStarted = false;
       serverProcess = null;
       lastExitCode = code;
+      lastExitAt = Date.now();
       // Attribute the death: if `_stopRequested` is set, this exit
       // was caused by stopServer() (user clicked Stop, or the app is
       // quitting). Otherwise the python died on its own — surface
@@ -1391,9 +1473,10 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
          request listener and authHeader() just before the started hook runs.
          That hook hands over the MindsHub credential and the in-app browser's
          key. */
+      const missingConnectorHandoff = probe.state === 'compatible' && sendsConnectorSecrets && !probe.readsConnectorSecrets;
       step = decideStartWait({
-        healthy: probe.state === 'compatible',
-        incompatible: probe.state === 'incompatible',
+        healthy: probe.state === 'compatible' && !missingConnectorHandoff,
+        incompatible: probe.state === 'incompatible' || missingConnectorHandoff,
         spawnError,
         exited: childExited,
         elapsedMs: Date.now() - waitStartedAt,
@@ -1433,19 +1516,25 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
     if (step.action === 'fail' || untrustedReason !== null) {
       if (step.action === 'fail') {
         const elapsedMs = Date.now() - waitStartedAt;
-        // The one boot death with its own remedy: a sign-out's credential clear
-        // that the backend refused to start past.
-        const kind = step.kind === 'exited' && recentStderr.includes(PENDING_CLEAR_FAILURE_LOG)
-          ? 'credential-clear'
-          : step.kind;
+        // A refused launch hand-off, for one, ends with a line naming the problem.
+        const refusal = serverStartRefusal(recentStderr);
+        const dataStoreRefusal = step.kind === 'exited' ? dataStoreRefusalOf(refusal) : null;
+        /* The boot deaths with their own remedy: a sign-out's credential clear
+           that the backend refused to start past, and a local data store the
+           backend would not open. */
+        let kind = step.kind;
+        if (step.kind === 'exited' && recentStderr.includes(PENDING_CLEAR_FAILURE_LOG)) kind = 'credential-clear';
+        else if (dataStoreRefusal) kind = 'data-store';
         lastStartErrorKind = kind;
+        lastDataStoreFailure = kind === 'data-store' && dataStoreRefusal
+          ? { refusal: dataStoreRefusal, databasePath: migrationTarget?.databasePath ?? null }
+          : null;
         lastStartError = startFailureMessage({
           kind,
           exitCode: childExitCode,
           spawnError,
           elapsedMs,
-          // A refused launch hand-off, for one, ends with a line naming the problem.
-          refusal: serverStartRefusal(recentStderr),
+          refusal,
         });
       } else {
         lastStartErrorKind = null;
@@ -1758,6 +1847,63 @@ export function serverClearsPendingCredentials(): boolean | null {
   return _serverClearsPendingCredentials ?? installedServerClearsPendingCredentials(coworkHome());
 }
 
+/**
+ * "Back up and start fresh": set the store's files aside under a new name
+ * (data-store-set-aside.ts) and start a server, which makes a new store.
+ *
+ * Main decides from its own record whether this may run: only when the last
+ * start failed on a data-store refusal, and no server is running or starting.
+ * The file it renames is the one that start gave its server. The check and
+ * the renames run in one lifecycle scope, so no start or stop runs between
+ * them. The start runs after the scope, like any other top-level start.
+ */
+export async function startFreshDataStore(): Promise<DataStoreStartFreshResult> {
+  const setAside = await withServerLifecycle(async (): Promise<DataStoreStartFreshResult> => {
+    if (isServerRunning() || isServerStarting()) return { ok: false, reason: 'server-active' };
+    const failure = lastDataStoreFailure;
+    if (!failure) return { ok: false, reason: 'not-a-data-store-failure' };
+    if (!failure.databasePath) return { ok: false, reason: 'no-store-file' };
+    // The failed server's tree kill on Windows may still hold the files.
+    await treeKills;
+    const result = await setAsideDataStore(failure.databasePath, new Date());
+    /* The store is gone from its name, so the refusal no longer describes
+       it; a second request finds nothing to set aside. */
+    if (result.ok) lastDataStoreFailure = null;
+    return result;
+  });
+  if (!setAside.ok) return setAside;
+  const started = await startServer();
+  if (started.ok) return setAside;
+  return {
+    ok: false,
+    reason: 'start-failed',
+    setAside: setAside.setAside,
+    ...(started.reason ? { detail: started.reason } : {}),
+  };
+}
+
+/**
+ * "Upgrade this data": start a server once with UPGRADE_UNSTAMPED_STORE_ENV
+ * set, so it upgrades the store in place. Runs only when the last start
+ * failed on DATA_STORE_REFUSALS.UNSTAMPED and no server is running or
+ * starting, both read from main's own record inside one lifecycle scope with
+ * the start, so that start is this request's own and carries the variable. A
+ * failed upgrade is a failed start: it restores the pre-migration backup like
+ * any other (restoreAfterFailedStart).
+ */
+export async function upgradeDataStoreAndStart(): Promise<DataStoreUpgradeResult> {
+  return withServerLifecycle(async (): Promise<DataStoreUpgradeResult> => {
+    if (isServerRunning() || isServerStarting()) {
+      return { running: false, port: serverPort, error: 'The backend is already running or starting, so no upgrade was started.' };
+    }
+    if (lastDataStoreFailure?.refusal !== DATA_STORE_REFUSALS.UNSTAMPED) {
+      return { running: false, port: serverPort, error: 'The last start did not stop on data without a version record, so there is nothing to upgrade.' };
+    }
+    const result = await startServer({ upgradeUnstampedStore: true });
+    return { running: result.ok, port: result.port ?? serverPort, ...(result.reason ? { error: result.reason } : {}) };
+  });
+}
+
 export interface ServerDiagnostics {
   running: boolean;
   starting: boolean;
@@ -1774,6 +1920,8 @@ export interface ServerDiagnostics {
   lastExitCode: number | null;
   /** Wall-clock ms of the last start attempt; null until first attempt. */
   lastStartAt: number | null;
+  /** Wall-clock ms the process last exited; with lastStartAt, how long it ran. */
+  lastExitAt: number | null;
   /** Tail of stdout+stderr since this run of the main process. */
   recentLog: string;
   /**
@@ -1784,6 +1932,11 @@ export interface ServerDiagnostics {
    * the failure-style "didn't start / crashed" panel.
    */
   lastStopIntentional: boolean | null;
+  /** Why the backend would not open its local data store, when
+   *  `lastErrorKind` is `data-store`; null otherwise. */
+  dataStoreRefusal: DataStoreRefusal | null;
+  /** The SQLite file that refusal is about, as an absolute path, or null. */
+  dataStorePath: string | null;
 }
 
 export function getServerDiagnostics(): ServerDiagnostics {
@@ -1796,7 +1949,10 @@ export function getServerDiagnostics(): ServerDiagnostics {
     portHolderPid: lastPortHolderPid,
     lastExitCode,
     lastStartAt,
+    lastExitAt,
     recentLog: recentStderr,
     lastStopIntentional,
+    dataStoreRefusal: lastDataStoreFailure?.refusal ?? null,
+    dataStorePath: lastDataStoreFailure?.databasePath ?? null,
   };
 }

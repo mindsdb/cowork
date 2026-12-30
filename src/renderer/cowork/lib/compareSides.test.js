@@ -11,7 +11,6 @@ import {
   sideNames,
   verdictLabel,
   divergedAt,
-  formatDuration,
   judgeableTurn,
   messagesUpToTurn,
   sendTargets,
@@ -111,13 +110,6 @@ describe('durations', () => {
       user('q', '2026-09-23T10:01:00Z'),
     ]);
     expect(totalDurationMs(turns)).toEqual({ total: 10_000, counted: 1 });
-  });
-
-  it('formats for a pane header', () => {
-    expect(formatDuration(12_400)).toBe('12s');
-    expect(formatDuration(184_000)).toBe('3m 04s');
-    expect(formatDuration(3_720_000)).toBe('1h 02m');
-    expect(formatDuration(null)).toBe('—');
   });
 });
 
@@ -385,8 +377,8 @@ describe('compareCreditNotice', () => {
   });
 
   it('blocks on a used-up plan window with an empty wallet, not on one the wallet carries', () => {
-    const windowOut = { kind: 'window_exhausted', tone: 'danger', title: '5-hour allowance used up', body: 'Paused.' };
-    const onWallet = { kind: 'window_on_wallet', tone: 'info', title: '5-hour allowance used up', body: 'Continuing.' };
+    const windowOut = { kind: 'window_exhausted', tone: 'danger', title: 'Session limit used up', body: 'Paused.' };
+    const onWallet = { kind: 'window_on_wallet', tone: 'info', title: 'Session limit used up', body: 'Continuing.' };
     expect(compareCreditNotice([windowOut, null])).toMatchObject({ kind: 'window_exhausted', blocks: true });
     expect(compareCreditNotice([onWallet, null])).toMatchObject({ kind: 'window_on_wallet', blocks: false });
   });

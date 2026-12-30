@@ -1,9 +1,13 @@
 // The smaller blocks: metrics, code, image, pending, divider.
 import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Copy, Sparkles, TrendingDown, TrendingUp } from 'lucide-react';
+import { Code, Copy, Sparkles, TrendingDown, TrendingUp, Workflow } from 'lucide-react';
 import { Icon } from '../ui/Icon';
+import { ToggleGroup } from '../ui/ToggleGroup';
+import DiagramView from './DiagramView';
 import EditableText from './EditableText';
+import { isDiagram } from './docModel';
 import { useFlushOnUnmount, usePendingEdit } from './useSaveIndicator';
+import { useTogether } from './coedit/TogetherContext';
 import { copyText } from '../../lib/clipboard';
 import { useTranslation } from '../../../lib/i18n';
 import { CODE_LANGUAGES, fitsDocCodeLimit, highlightCode, isDocCodeLanguage } from '../markdown/hljs';
@@ -15,7 +19,8 @@ import { CODE_LANGUAGES, fitsDocCodeLimit, highlightCode, isDocCodeLanguage } fr
  * server, so it fetches them with its credentials (DocPane); a page with the
  * images beside it needs none.
  */
-export const DocImageLoader = createContext(null);
+/** @typedef {(src: string) => Promise<Blob> | null} ImageLoader */
+export const DocImageLoader = createContext(/** @type {ImageLoader | null} */ (null));
 
 /**
  * The src an image shows from: a blob: URL for one the loader fetches, else its own src.
@@ -26,7 +31,7 @@ export const DocImageLoader = createContext(null);
 function useImageSrc(src) {
   const load = useContext(DocImageLoader);
   // What the loader made of this src: whether it fetches it, and the blob: URL once it has.
-  const [shown, setShown] = useState({ load: null, src: null, fetched: false, url: null });
+  const [shown, setShown] = useState(/** @type {{ load: ImageLoader | null, src: string | null, fetched: boolean, url: string | null }} */ ({ load: null, src: null, fetched: false, url: null }));
   useEffect(() => {
     const request = load?.(src) || null;
     setShown({ load, src, fetched: !!request, url: null });
@@ -87,21 +92,34 @@ function colourable(code, language) {
     && !code.includes('\r') && code.charCodeAt(0) !== 0xfeff;
 }
 
+const CODE_VIEWS = [['diagram', Workflow], ['code', Code]];
+
+/** Code, or a Mermaid diagram: its picture, with the code one switch away. */
 export function CodeBlock({ block, editable, onOps }) {
   const { t } = useTranslation('docs');
-  const ref = useRef(null);
+  const ref = useRef(/** @type {HTMLTextAreaElement | null} */ (null));
   const [draft, setDraft] = useState(block.code || '');
   // Typed code is committed on leaving the box, so until then it is an edit
   // waiting, as the save indicator says; and committed if the block goes
   // first, as EditableText's text is.
   const { setDirty } = usePendingEdit();
+  // The code the draft was made from: others may change the block meanwhile.
+  const from = useRef(block.code || '');
+  const together = useTogether();
   // The language as typed while its box has the focus; otherwise the block's
   // own, so a change from the agent or another window shows.
-  const [lang, setLang] = useState(null);
+  const [lang, setLang] = useState(/** @type {string | null} */ (null));
   const [copied, setCopied] = useState(false);
-  const copiedTimer = useRef(null);
+  const copiedTimer = useRef(/** @type {ReturnType<typeof setTimeout> | null} */ (null));
   const listId = useId();
-  const layerRef = useRef(null);
+  const layerRef = useRef(/** @type {HTMLPreElement | null} */ (null));
+  const diagram = isDiagram(block);
+  // How this person looks at a diagram now; the doc doesn't keep it. A block
+  // that becomes a diagram while it is being written stays code until they switch.
+  const [view, setView] = useState(() => (diagram && (block.code || '').trim() ? 'diagram' : 'code'));
+  // Not a diagram any more: forget the picture, so a block that turns back into one stays on its code.
+  if (!diagram && view === 'diagram') setView('code');
+  const drawn = view === 'diagram';
   // The language being typed colours the code at once, before it is saved.
   const language = lang ?? block.language ?? '';
   const markup = useMemo(
@@ -119,24 +137,47 @@ export function CodeBlock({ block, editable, onOps }) {
   useLayoutEffect(syncLayer, [markup]);
   useEffect(() => () => clearTimeout(copiedTimer.current), []);
   useEffect(() => {
-    if (document.activeElement !== ref.current) setDraft(block.code || '');
+    if (document.activeElement === ref.current) return;
+    from.current = block.code || '';
+    setDraft(from.current);
   }, [block.code]);
   useEffect(() => {
     const el = ref.current;
-    if (!el) return;
+    // Hidden under a diagram it measures nothing; shown again, it is measured again.
+    if (!el || drawn) return;
     el.style.height = 'auto';
     // The horizontal scrollbar takes height from the box; add it so the box has no vertical scroll.
     el.style.height = `${el.scrollHeight + (el.offsetHeight - el.clientHeight)}px`;
-  }, [draft]);
+  }, [draft, drawn]);
   const edit = (next) => { setDraft(next); setDirty(true); };
   const commit = () => {
     setDirty(false);
-    if (draft !== (block.code || '')) onOps([{ op: 'update', id: block.id, set: { code: draft } }]);
+    const was = from.current;
+    // Edited together, only what this person typed goes; with nothing typed, others' code shows.
+    if (together && draft === was) setDraft(block.code || '');
+    else if (draft !== (block.code || '')) onOps([{ op: 'update', id: block.id, set: { code: draft }, ...(together ? { was: { code: was } } : {}) }]);
+    from.current = together && draft === was ? block.code || '' : draft;
   };
   useFlushOnUnmount(commit);
   return (
-    <div className="doc-code">
-      <div className="doc-code__bar">
+    <div className="doc-code" data-view={diagram ? view : undefined}>
+      {drawn && <DiagramView source={block.code || ''} />}
+      {diagram && (
+        <div className="doc-code__switch">
+          <ToggleGroup
+            size="sm"
+            aria-label={t('diagram.view.label')}
+            value={view}
+            onValueChange={setView}
+            options={CODE_VIEWS.map(([value, icon]) => {
+              const name = t(`diagram.view.${value}`);
+              // In a narrow pane only the icon shows (doc.css), so the name is a hint too.
+              return { value, icon: <Icon of={icon} size={14} />, title: name, label: <span className="doc-code__view">{name}</span> };
+            })}
+          />
+        </div>
+      )}
+      <div className="doc-code__bar" hidden={drawn}>
         <input
           className="doc-code__lang"
           list={listId}
@@ -153,7 +194,7 @@ export function CodeBlock({ block, editable, onOps }) {
           }}
         />
         <datalist id={listId}>
-          {CODE_LANGUAGES.map((name) => <option key={name} value={name} />)}
+          {[...CODE_LANGUAGES, 'mermaid'].map((name) => <option key={name} value={name} />)}
         </datalist>
         <button type="button" className="doc-iconbtn" aria-label={t('code.copy')}
           onClick={async () => {
@@ -162,10 +203,10 @@ export function CodeBlock({ block, editable, onOps }) {
             clearTimeout(copiedTimer.current);
             copiedTimer.current = setTimeout(() => setCopied(false), 1200);
           }}>
-          {copied ? <span style={{ fontSize: 11 }}>{t('code.copied')}</span> : <Icon of={Copy} size={14} />}
+          {copied ? <span className="text-xs">{t('code.copied')}</span> : <Icon of={Copy} size={14} />}
         </button>
       </div>
-      <div className="doc-code__body">
+      <div className="doc-code__body" hidden={drawn}>
         {markup != null && (
           <pre ref={layerRef} className="doc-code__hl" aria-hidden="true">
             {/* hljs escapes the code; its markup holds only its own spans. */}

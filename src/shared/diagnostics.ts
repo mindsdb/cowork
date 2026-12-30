@@ -96,6 +96,7 @@ export function diagnostic(
           "count",
           "duration_ms",
           "exit_code",
+          "http_status",
           "exit_signal",
           "config_field",
           "config_source",
@@ -109,6 +110,13 @@ export function diagnostic(
           )
             payload[field] = entry;
           else if (field === "exit_code" && Number.isSafeInteger(entry))
+            payload[field] = entry;
+          else if (
+            field === "http_status" &&
+            Number.isSafeInteger(entry) &&
+            entry >= 100 &&
+            entry <= 599
+          )
             payload[field] = entry;
           else if (
             typeof entry === "string" &&

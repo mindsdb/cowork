@@ -99,7 +99,7 @@ export async function publishedFrameCredential(
   // key: the view host resolves the report id to the app's link.
   const linkKey = LINK_KEY.test(id);
   if (!linkKey && !REPORT_ID.test(id)) return { error: 'unavailable' };
-  let token: string | null = null;
+  let token: string | null;
   try {
     token = await getToken();
   } catch {

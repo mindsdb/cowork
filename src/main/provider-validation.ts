@@ -75,8 +75,8 @@ export async function validateAnthropic(
       return { ok: true };
     }
     return { ok: false, error: extractProviderError(res.body) || `HTTP ${res.status}` };
-  } catch (err: any) {
-    return { ok: false, error: `Cannot connect: ${err.message}` };
+  } catch (err) {
+    return { ok: false, error: `Cannot connect: ${(err as Error).message}` };
   }
 }
 
@@ -119,8 +119,8 @@ export async function validateMinds(
       return { ok: true };
     }
     return { ok: false, error: extractProviderError(res.body) || `HTTP ${res.status}` };
-  } catch (err: any) {
-    return { ok: false, error: `Cannot connect: ${err.message}` };
+  } catch (err) {
+    return { ok: false, error: `Cannot connect: ${(err as Error).message}` };
   }
 }
 
@@ -162,7 +162,7 @@ export async function validateOpenAICompatible(
     // Gemini's footguns (ENG-1145) live in classifyOpenAICompatibleResult:
     // array-shaped error bodies and a bad key that returns 400, not 401/403.
     return classifyOpenAICompatibleResult(res.status, res.body);
-  } catch (err: any) {
-    return { ok: false, error: `Cannot connect: ${err.message}` };
+  } catch (err) {
+    return { ok: false, error: `Cannot connect: ${(err as Error).message}` };
   }
 }

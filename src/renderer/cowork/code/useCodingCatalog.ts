@@ -41,23 +41,26 @@ export function useCodingCatalog(enabled = true): CodingCatalog {
 
   // Reset before consumers' model-loading effects run. Only the catalogue is
   // reset: the mounted task/project form retains its draft and selections.
-  useLayoutEffect(() => {
-    generation.current += 1;
-    modelCache.current.clear();
-    inFlight.current.clear();
+  const [resetFor, setResetFor] = useState({ enabled, revision });
+  if (resetFor.enabled !== enabled || resetFor.revision !== revision) {
+    setResetFor({ enabled, revision });
     setEngines([]);
     setEnginesLoading(enabled);
     setEngineError('');
     setModelsByEngine(EMPTY_MODELS);
     setModelErrors({});
     setLoadingModels(new Set());
+  }
+  useLayoutEffect(() => {
+    generation.current += 1;
+    modelCache.current.clear();
+    inFlight.current.clear();
     return () => { generation.current += 1; };
   }, [enabled, revision]);
 
   useEffect(() => {
     if (!enabled) return undefined;
     const requestGeneration = generation.current;
-    setEnginesLoading(true);
     codingApi.engines().then((items) => {
       if (requestGeneration === generation.current) {
         setEngines(items);

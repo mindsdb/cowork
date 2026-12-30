@@ -51,6 +51,9 @@
     "blockLocked": "Das geht gerade nicht: Der Agent bearbeitet diesen Block.",
     "editTooBig": "Diese Änderung war zu groß zum Speichern. Das Dokument zeigt den gespeicherten Stand.",
     "editFailed": "Diese Änderung konnte nicht gespeichert werden. Das Dokument zeigt den gespeicherten Stand.",
+    "editConflict": "Jemand anderes hat diese Stelle zuerst geändert, daher wurde deine Änderung nicht gespeichert.",
+    "editNoAccess": "Du kannst dieses Dokument nicht mehr bearbeiten, daher wurde deine Änderung nicht gespeichert.",
+    "copyLost": "Deinen Text kopieren",
     "imageFailed": "Das Bild konnte nicht hinzugefügt werden",
     "imageFailedStatus": "Das Bild konnte nicht hinzugefügt werden ({status})",
     "imageTooLarge": "Dieses Bild ist zu groß für ein Dokument (höchstens 10 MB).",
@@ -93,7 +96,9 @@
     "rename": "Umbenennen",
     "moveUp": "Nach oben",
     "moveDown": "Nach unten",
-    "delete": "Tab löschen"
+    "delete": "Tab löschen",
+    "moveLeft": "Nach links",
+    "moveRight": "Nach rechts"
   },
   "block": {
     "kind": {
@@ -107,6 +112,7 @@
       "chart": "Diagramm",
       "metrics": "Kennzahlen",
       "code": "Code",
+      "diagram": "Schaubild",
       "image": "Bild",
       "divider": "Trennlinie",
       "pending": "Noch zu schreibender Abschnitt",
@@ -160,6 +166,7 @@
       "callout": "Hinweisbox",
       "table": "Tabelle",
       "chart": "Diagramm",
+      "mermaid": "Schaubild",
       "metrics": "Kennzahlen",
       "code": "Code",
       "divider": "Trennlinie",
@@ -208,10 +215,16 @@
       "area": "Fläche",
       "donut": "Ring"
     },
+    "view": {
+      "label": "Ansicht",
+      "chart": "Diagramm",
+      "data": "Daten"
+    },
+    "labelColumn": "Beschriftung",
     "inUnit": "In {unit}",
     "followsTable": "Wird mit der Tabelle aktualisiert",
     "showTable": "Tabelle anzeigen",
-    "makeTable": "Daten in eine Tabelle umwandeln",
+    "editsTable": "Änderungen hier ändern die Tabelle in diesem Dokument.",
     "tableGone": "Die Tabelle dieses Diagramms ist nicht mehr in diesem Tab.",
     "noColumn": "Die Tabelle hat keine Spalte „{column}“.",
     "noNumbers": "Noch keine Zahlen zum Darstellen.",
@@ -220,6 +233,17 @@
     "tableOption": "Tabelle {number}: {columns}",
     "total": "Gesamt",
     "totalUnit": "Gesamt ({unit})"
+  },
+  "diagram": {
+    "label": "Schaubild",
+    "loading": "Schaubild wird gezeichnet…",
+    "failed": "Dieses Schaubild kann nicht gezeichnet werden.",
+    "failedReason": "Dieses Schaubild kann nicht gezeichnet werden: {reason}",
+    "view": {
+      "label": "Ansicht",
+      "diagram": "Schaubild",
+      "code": "Code"
+    }
   },
   "table": {
     "kind": {
@@ -280,7 +304,6 @@
     "loadFailed": "Die Versionen konnten nicht geladen werden. Versuchen Sie es gleich noch einmal.",
     "current": "Aktuelle Version",
     "none": "Frühere Versionen erscheinen hier, sobald sich das Dokument ändert.",
-    "hint": "Wählen Sie eine Version aus, um sie vor dem Wiederherstellen anzusehen.",
     "viewing": "Ansicht: {when}",
     "changedSince": "Seit dieser Version geändert",
     "older": "Ältere Version",
@@ -312,5 +335,62 @@
     "justNow": "gerade eben",
     "minutesAgo": "{count, plural, other {vor # Min.}}",
     "hoursAgo": "{count, plural, other {vor # Std.}}"
+  },
+  "appearance": {
+    "button": "Darstellung",
+    "bar": "Darstellung des Dokuments",
+    "themes": "Design",
+    "close": "Darstellungsbereich schließen",
+    "builtin": {
+      "default": "Standard",
+      "light": "Hell",
+      "dark": "Dunkel"
+    },
+    "sample": "Ag",
+    "font": {
+      "label": "Schrift",
+      "inter": "Inter",
+      "nunito": "Nunito",
+      "sans": "Sans",
+      "mono": "Mono"
+    },
+    "textColor": "Textfarbe",
+    "background": "Hintergrund",
+    "auto": "Auto",
+    "lowContrast": "Geringer Kontrast: Der Text ist möglicherweise schwer lesbar.",
+    "width": {
+      "label": "Seitenbreite",
+      "narrow": "Schmal",
+      "normal": "Normal",
+      "wide": "Breit",
+      "full": "Voll"
+    },
+    "tabs": {
+      "label": "Tabs",
+      "left": "Links",
+      "right": "Rechts",
+      "top": "Oben"
+    },
+    "name": "Designname",
+    "namePlaceholder": "Eigenes Design",
+    "nameReserved": "Dieser Name ist reserviert. Wählen Sie einen anderen.",
+    "nameTaken": "Sie haben bereits ein Design mit diesem Namen.",
+    "replaces": "Beim Speichern wird Ihr Design „{name}“ ersetzt.",
+    "save": "Design speichern",
+    "delete": "Löschen",
+    "builtinNote": "Integrierte Designs können nicht überschrieben oder gelöscht werden.",
+    "deleteTitle": "Design „{name}“ löschen?",
+    "deleteLead": "Dokumente, die es verwenden, behalten ihr Aussehen.",
+    "deleteConfirm": "Design löschen",
+    "saveFailed": "Das Design konnte nicht gespeichert werden.",
+    "deleteFailed": "Das Design konnte nicht gelöscht werden.",
+    "errors": {
+      "name_taken": "Sie haben bereits ein Design mit diesem Namen.",
+      "name_reserved": "Dieser Name ist reserviert. Wählen Sie einen anderen.",
+      "limit_reached": "Sie können bis zu {limit} Designs speichern. Löschen Sie eines, um ein weiteres zu speichern.",
+      "no_person": "Melden Sie sich an, um Designs zu speichern.",
+      "not_found": "Dieses Design gibt es nicht mehr.",
+      "invalid_theme": "Dieses Design enthält einen Wert, der nicht gespeichert werden kann."
+    }
   }
 }

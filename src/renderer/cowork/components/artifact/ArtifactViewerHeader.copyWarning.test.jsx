@@ -12,7 +12,7 @@ vi.mock('../../../platform/host', () => ({
     getApiOrigin: () => 'https://cowork.example',
   },
 }));
-vi.mock('./publish/PublishMenu', () => ({ PublishMenu: () => <button type="button">Share</button> }));
+vi.mock('../share/ArtifactShareButton', () => ({ ArtifactShareButton: () => <button type="button">Share</button>, SharedArtifactButton: () => null }));
 const clipboard = vi.hoisted(() => ({ copyText: vi.fn(async () => true) }));
 vi.mock('../../lib/clipboard', () => clipboard);
 vi.mock('../../lib/artifactShareAnalytics', async (importOriginal) => ({

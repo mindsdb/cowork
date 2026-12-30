@@ -81,7 +81,7 @@ describe('a doc opened outside the app from the library list', () => {
 });
 
 describe('Edit with agent from a doc in the library', () => {
-  it('hands the app the request as the doc beside a chat sends it: the passage, and the doc it is in', async () => {
+  it('hands the app the request as the doc beside a chat sends it, in the background, and stays open', async () => {
     const user = userEvent.setup();
     const onEditDocWithAgent = vi.fn();
     const onAddressWithAgent = vi.fn();
@@ -98,11 +98,13 @@ describe('Edit with agent from a doc in the library', () => {
       attachments: [],
       // The app calls it once the request's turn is over: the doc unlocks the blocks then.
       onTurnEnd: mockTurnEnd,
+      // Sent in the background: the doc stays open and follows the chat.
+      inBackground: true,
+      onChat: undefined,
     });
     // Not as a comment's repair, whose path started a new chat under the doc's.
     expect(onAddressWithAgent).not.toHaveBeenCalled();
-    // The library has no chat beside the doc: it closes for the chat to take over.
-    expect(screen.queryByRole('region', { name: /Doc editor/ })).toBeNull();
+    expect(screen.getByRole('region', { name: /Doc editor/ })).toBeInTheDocument();
   });
 });
 

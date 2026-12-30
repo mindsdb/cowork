@@ -182,7 +182,7 @@ describe('UsageBar', () => {
 
   it('keeps a dismissal across a launch: nothing to show yet is not "healthy"', async () => {
     const user = userEvent.setup();
-    const { rerender, unmount } = render(<UsageBar warning={freeLow} usageKnown />);
+    const { unmount } = render(<UsageBar warning={freeLow} usageKnown />);
     await user.click(screen.getByRole('button', { name: 'Dismiss' }));
     unmount();
     // Next launch: the bar mounts before the first poll answers.

@@ -39,6 +39,7 @@ const deleted = vi.fn(() => false);
 /* The artifacts list's card for a slug: where a chat card, which carries no
    capabilities, learns whether the person may edit the artifact. */
 const listedCard = vi.fn(() => null);
+const listedById = vi.fn(() => null);
 const revalidate = vi.fn(() => Promise.resolve());
 /* The shared document gate, stubbed per test: whether the build has the
    type's renderer and the shell supports the frame is not the card's business. */
@@ -51,10 +52,14 @@ vi.mock('../preview/kinds', () => ({
 vi.mock('../lib/artifactsStore', () => ({
   useArtifactLiveness: (card, opts) => deleted(card, opts),
   useArtifactCardBySlug: (slug) => (slug ? listedCard(slug) : null),
+  useArtifactCardById: (id) => (id ? listedById(id) : null),
   setArtifactsScope: vi.fn(),
   revalidate: (...a) => revalidate(...a),
   noteArtifactRenamed: vi.fn(),
+  noteArtifactChanged: vi.fn(),
   onArtifactRenamed: () => () => {},
+  onArtifactChanged: () => () => {},
+  onArtifactDeleted: () => () => {},
 }));
 
 vi.mock('../../platform/host', () => ({
@@ -73,11 +78,21 @@ vi.mock('../../platform/host', () => ({
 }));
 
 // The viewer's workspace/network behaviour is covered by its own tests. Here
-// we only need to prove the inline card hands the complete artifact to it.
+// we only need to prove the inline card hands the complete artifact to it: in
+// the chat's column, or in the modal where there is no column.
 vi.mock('../components/artifact', () => ({
   ArtifactViewer: ({ open, artifact, shareRequest, shareEntry }) => open
-    ? <div data-testid="artifact-viewer" data-open-share={String(!!shareRequest)} data-share-entry={shareEntry}>{artifact?.id}</div>
+    ? <div data-testid="artifact-viewer" data-title={artifact?.title} data-open-share={String(!!shareRequest)} data-share-entry={shareEntry}>{artifact?.id}</div>
     : null,
+}));
+
+vi.mock('../components/artifact/ArtifactPane', () => ({
+  ArtifactPane: ({ artifact, shareRequest, shareEntry, onClose }) => (
+    <div>
+      <div data-testid="artifact-viewer" data-title={artifact?.title} data-open-share={String(!!shareRequest)} data-share-entry={shareEntry}>{artifact?.id}</div>
+      <button type="button" onClick={onClose}>Close artifact</button>
+    </div>
+  ),
 }));
 
 // Partial mock: '../api' has many more exports than these tests touch
@@ -170,6 +185,8 @@ beforeEach(() => {
   deleted.mockReturnValue(false);
   listedCard.mockReset();
   listedCard.mockReturnValue(null);
+  listedById.mockReset();
+  listedById.mockReturnValue(null);
   revalidate.mockClear();
   canPreviewDocument.mockReset();
   canPreviewDocument.mockReturnValue(false);
@@ -1164,18 +1181,35 @@ describe('Share on the inline artifact card', () => {
     expect(share()).toBeNull();
   });
 
+  describe('a renamed artifact', () => {
+    it('shows the name the artifacts list has now and opens under it', async () => {
+      listedById.mockReturnValue({ id: ARTIFACT_ID, slug: 'clock', title: 'World clock' });
+      const user = userEvent.setup();
+      render(<ChatView task={taskWithArtifact(artifactStep())} />);
+      expect(screen.queryByRole('button', { name: 'Current time' })).toBeNull();
+      await user.click(screen.getByRole('button', { name: 'World clock' }));
+      expect(screen.getByTestId('artifact-viewer')).toHaveTextContent(ARTIFACT_ID);
+      expect(screen.getByTestId('artifact-viewer')).toHaveAttribute('data-title', 'World clock');
+    });
+
+    it('keeps the stream title while the list does not know the artifact', () => {
+      render(<ChatView task={taskWithArtifact(artifactStep())} />);
+      expect(screen.getByRole('button', { name: 'Current time' })).toBeInTheDocument();
+    });
+  });
+
   describe('on Cloud Web, where the chat card carries no capabilities', () => {
     beforeEach(() => { setOrgMode(true); hostIsWeb = true; });
 
     it('offers Share when the artifacts list says the person can edit it', () => {
-      listedCard.mockReturnValue({ slug: 'clock', capabilities: { role: 'owner', canEdit: true } });
+      listedById.mockReturnValue({ id: ARTIFACT_ID, slug: 'clock', capabilities: { role: 'owner', canEdit: true } });
       render(<ChatView task={taskWithArtifact(artifactStep())} />);
-      expect(listedCard).toHaveBeenCalledWith('clock');
+      expect(listedById).toHaveBeenCalledWith(ARTIFACT_ID);
       expect(share()).not.toBeNull();
     });
 
     it('offers no Share when the artifacts list says the person cannot edit it', () => {
-      listedCard.mockReturnValue({ slug: 'clock', capabilities: { role: 'reviewer', canEdit: false } });
+      listedById.mockReturnValue({ id: ARTIFACT_ID, slug: 'clock', capabilities: { role: 'commenter', canEdit: false } });
       render(<ChatView task={taskWithArtifact(artifactStep())} />);
       expect(share()).toBeNull();
     });
@@ -1188,7 +1222,7 @@ describe('Share on the inline artifact card', () => {
 
   it('offers no Share to someone who cannot edit the artifact', () => {
     setOrgMode(true);
-    render(<ChatView task={taskWithArtifact(artifactStep({ capabilities: { role: 'reviewer', canEdit: false, canComment: true } }))} />);
+    render(<ChatView task={taskWithArtifact(artifactStep({ capabilities: { role: 'commenter', canEdit: false, canComment: true } }))} />);
     expect(share()).toBeNull();
   });
 
@@ -1236,7 +1270,7 @@ describe('Share on the inline artifact card', () => {
     expect(screen.getByRole('button', { name: 'Preview' })).toHaveClass('btn', 'primary');
   });
 
-  it('opens the viewer with the Share panel, named as opened from the chat card', async () => {
+  it('opens the viewer with the Share dialog, named as opened from the chat card', async () => {
     const user = userEvent.setup();
     render(<ChatView task={taskWithArtifact(artifactStep())} />);
 
@@ -1248,16 +1282,28 @@ describe('Share on the inline artifact card', () => {
     expect(viewer).toHaveAttribute('data-share-entry', 'chat_card');
   });
 
-  it('opens Preview without the Share panel, as the viewer', async () => {
+  it('opens Preview without the Share dialog, as the viewer', async () => {
     const user = userEvent.setup();
     render(<ChatView task={taskWithArtifact(artifactStep())} />);
 
     await user.click(share());
-    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', { name: 'Close artifact' }));
     await user.click(screen.getByRole('button', { name: 'Preview' }));
 
     const viewer = screen.getByTestId('artifact-viewer');
     expect(viewer).toHaveAttribute('data-open-share', 'false');
     expect(viewer).toHaveAttribute('data-share-entry', 'viewer');
+  });
+
+  it('keeps the Share panel when the card of the artifact already shown is clicked', async () => {
+    const user = userEvent.setup();
+    render(<ChatView task={taskWithArtifact(artifactStep())} />);
+
+    await user.click(share());
+    // Its Preview button now reads "Showing" and is disabled; the title still opens.
+    expect(screen.queryByRole('button', { name: 'Preview' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Current time' }));
+
+    expect(screen.getByTestId('artifact-viewer')).toHaveAttribute('data-open-share', 'true');
   });
 });

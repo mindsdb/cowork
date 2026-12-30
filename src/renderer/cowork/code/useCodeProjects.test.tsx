@@ -1,14 +1,17 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { listProjects, createProject } = vi.hoisted(() => ({
+const { listProjects, createProject, updateProject, trackProjectCreated } = vi.hoisted(() => ({
+  updateProject: vi.fn(),
+  trackProjectCreated: vi.fn(),
   listProjects: vi.fn(),
   createProject: vi.fn(),
 }));
 
 vi.mock('./api', () => ({
-  codingApi: { projects: listProjects, createProject },
+  codingApi: { projects: listProjects, createProject, updateProject },
 }));
+vi.mock('../lib/analytics', () => ({ trackProjectCreated }));
 
 import { useCodeProjects } from './useCodeProjects';
 
@@ -31,6 +34,17 @@ describe('useCodeProjects', () => {
     localStorage.clear();
     listProjects.mockReset();
     listProjects.mockResolvedValue({ items: [project] });
+  });
+
+  it('keeps the new session projects when the previous request finishes last', async () => {
+    let finish!: (page: { items: typeof project[] }) => void;
+    listProjects.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    const { result, rerender } = renderHook((id: string) => useCodeProjects(id), { initialProps: 'previous' });
+    rerender(project.id);
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    await act(async () => { finish({ items: [{ ...project, id: 'previous' }] }); });
+    expect(result.current.selectedId).toBe(project.id);
+    expect(result.current.projects).toEqual([project]);
   });
 
   it('selects the first project for an existing user without a saved choice', async () => {
@@ -63,6 +77,24 @@ describe('useCodeProjects', () => {
     });
 
     expect(createProject).toHaveBeenCalledWith(expect.objectContaining({ name: 'Effort', default_reasoning_effort: 'low' }));
+  });
+
+  it('counts a new project, and not an edit or a refused create', async () => {
+    createProject.mockRejectedValueOnce(new Error('refused'));
+    updateProject.mockResolvedValue(project);
+    const { result } = renderHook(() => useCodeProjects());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    trackProjectCreated.mockClear();
+
+    await act(async () => {
+      await result.current.save(project as never, { name: 'Renamed', resources: [] } as never);
+      await result.current.save(null, { name: 'New', resources: [] } as never).catch(() => {});
+    });
+    expect(trackProjectCreated).not.toHaveBeenCalled();
+
+    createProject.mockResolvedValueOnce({ ...project, id: 'project-3' });
+    await act(async () => { await result.current.save(null, { name: 'New', resources: [] } as never); });
+    expect(trackProjectCreated).toHaveBeenCalledExactlyOnceWith({ from: 'code_view' });
   });
 
   it('replaces a project in the list at once, without another fetch', async () => {

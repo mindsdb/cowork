@@ -32,6 +32,7 @@ import { useOrgMode } from '../../../lib/orgMode';
 import { useTranslation } from '../../../lib/i18n';
 import DesktopOfferModal, { DesktopTag } from '../DesktopOfferModal';
 import { desktopOfferAvailable } from '../../lib/desktopOffer';
+import { trackProjectCreated } from '../../lib/analytics';
 
 // Kept for the Input/Textarea `style` props below: those carry the
 // `.field-input` globals class (which itself declares padding/border/bg), so
@@ -46,7 +47,7 @@ function FileList({ files, onRemove }) {
       {files.map((f, i) => (
         <div
           key={`${f.name}-${i}`}
-          className="flex items-center gap-2 py-[6px] px-[10px] rounded-[6px] bg-surface-2 border border-solid border-line font-[family-name:var(--font-body)] text-sm text-ink-2"
+          className="flex items-center gap-2 py-1.5 px-2.5 rounded-md bg-surface-2 border border-solid border-line font-[family-name:var(--font-body)] text-sm text-ink-2"
         >
           <span className="inline-flex text-ink-3">{Ico.doc(14)}</span>
           <span className="flex-1 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">{f.name}</span>
@@ -58,7 +59,7 @@ function FileList({ files, onRemove }) {
               type="button"
               onClick={() => onRemove(i)}
               aria-label={t('newProjectModal.remove')}
-              className="bg-transparent border-0 p-0 text-ink-4 hover:text-danger cursor-pointer inline-grid place-items-center w-[20px] h-[20px] rounded-[4px]"
+              className="bg-transparent border-0 p-0 text-ink-4 hover:text-danger cursor-pointer inline-grid place-items-center w-[20px] h-[20px] rounded"
             >×</button>
           </Tooltip>
         </div>
@@ -67,7 +68,7 @@ function FileList({ files, onRemove }) {
   );
 }
 
-export default function NewProjectModal({ open, onClose, onCreated }) {
+export default function NewProjectModal({ open, onClose, onCreated, from }) {
   const { t } = useTranslation('projects');
   const toastManager = useToastManager();
   const [name, setName] = useState('');
@@ -91,16 +92,22 @@ export default function NewProjectModal({ open, onClose, onCreated }) {
 
   // Reset everything when the modal opens — `open` flipping false→true
   // should always present a clean form.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (wasOpen !== open) {
+    setWasOpen(open);
+    if (open) {
+      setName('');
+      setInstructions('');
+      setFiles([]);
+      setBusy(false);
+      setError('');
+      setDragActive(false);
+      setFolderPath('');
+      setFolderOfferOpen(false);
+    }
+  }
   useEffect(() => {
-    if (!open) return;
-    setName('');
-    setInstructions('');
-    setFiles([]);
-    setBusy(false);
-    setError('');
-    setDragActive(false);
-    setFolderPath('');
-    setFolderOfferOpen(false);
+    if (!open) return undefined;
     const id = requestAnimationFrame(() => nameRef.current?.focus());
     return () => cancelAnimationFrame(id);
   }, [open]);
@@ -147,6 +154,12 @@ export default function NewProjectModal({ open, onClose, onCreated }) {
         ? await createProject(trimmed, folderPath)
         : await createProject(trimmed);
       const finalName = result?.name || trimmed;
+      trackProjectCreated({
+        from,
+        fileCount: files.length,
+        hasInstructions: Boolean((instructions || '').trim()),
+        ownFolder: Boolean(folderPath),
+      });
 
       // A server without this capability drops the unknown `path` and
       // allocates its own directory, so a 200 is not proof the folder was
@@ -253,7 +266,7 @@ export default function NewProjectModal({ open, onClose, onCreated }) {
         onClose={onClose}
       />
       <ModalBody>
-        <div className="flex flex-col gap-[14px]">
+        <div className="flex flex-col gap-3.5">
           <Field label={t('newProjectModal.nameLabel')}>
             <Input
               ref={nameRef}
@@ -283,7 +296,7 @@ export default function NewProjectModal({ open, onClose, onCreated }) {
             optional
             help={
               <>
-                {t('newProjectModal.savedAs')} <code className="font-[family-name:var(--font-mono)] bg-surface-2 py-[1px] px-[5px] rounded-[3px] text-ink-3">.anton/anton.md</code>
+                {t('newProjectModal.savedAs')} <code className="font-[family-name:var(--font-mono)] bg-surface-2 py-[1px] px-1 rounded-[3px] text-ink-3">.anton/anton.md</code>
               </>
             }
           >
@@ -329,7 +342,7 @@ export default function NewProjectModal({ open, onClose, onCreated }) {
                   <>
                     <span
                       title={folderPath}
-                      className="flex-1 min-w-0 font-[family-name:var(--font-mono)] text-[12px] text-ink-3 overflow-hidden text-ellipsis whitespace-nowrap [direction:rtl] text-left"
+                      className="flex-1 min-w-0 font-[family-name:var(--font-mono)] text-sm text-ink-3 overflow-hidden text-ellipsis whitespace-nowrap [direction:rtl] text-left"
                     >
                       {folderPath}
                     </span>
@@ -364,14 +377,14 @@ export default function NewProjectModal({ open, onClose, onCreated }) {
             />
           )}
 
-          <div className="flex flex-col gap-[6px]">
+          <div className="flex flex-col gap-1.5">
             <span className="text-sm font-medium text-ink-2">{t('newProjectModal.filesLabel')} <span className="font-normal text-ink-4">{t('newProjectModal.optional')}</span></span>
             <div
               onDragOver={(e) => { e.preventDefault(); setDragActive(true); }}
               onDragLeave={() => setDragActive(false)}
               onDrop={onDrop}
               onClick={() => !busy && fileInputRef.current?.click()}
-              className="py-[22px] px-4 rounded-[9px] text-ink-3 font-[family-name:var(--font-body)] text-[13px] text-center [transition:border-color_var(--dur-hover)_ease,background_var(--dur-hover)_ease,color_var(--dur-hover)_ease]"
+              className="py-[22px] px-4 rounded-[9px] text-ink-3 font-[family-name:var(--font-body)] text-13 text-center [transition:border-color_var(--dur-hover)_ease,background_var(--dur-hover)_ease,color_var(--dur-hover)_ease]"
               style={{
                 // Dynamic (dragActive / busy) — the fill, dashed border colour,
                 // and cursor all depend on drag + busy state.
@@ -388,7 +401,7 @@ export default function NewProjectModal({ open, onClose, onCreated }) {
               <div className="font-medium text-ink-2">
                 {t('newProjectModal.dropFiles')} <span className="text-accent">{t('newProjectModal.clickToBrowse')}</span>
               </div>
-              <div className="text-[11.5px] text-ink-4 mt-1">
+              <div className="text-sm text-ink-4 mt-1">
                 {t('newProjectModal.dropHint')}
               </div>
             </div>

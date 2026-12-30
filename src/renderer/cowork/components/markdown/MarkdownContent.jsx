@@ -24,11 +24,13 @@ import {
   TableBody,
 } from './MarkdownTable';
 import { FigureMark } from './FigureMark';
+import { CitationChip } from './CitationChip';
 import { MarkdownImage } from './MarkdownImage';
 import { host } from '../../../platform/host';
 import { isArtifactLocalPath, isSafeExternalHref, openMarkdownHref } from './markdownLinks';
 import { useSkillNames } from '../../lib/skillsStore';
 import { carryFigure, hasFigureMarks, locateFigure, placeFigures } from '../../lib/figureSources';
+import { CITATION_PATTERN } from '../../lib/webSources';
 import i18n from '../../../lib/i18n';
 import { chartBlockToPngBlob } from './utils';
 import { downloadBlob } from '../../lib/browserDownload';
@@ -38,7 +40,8 @@ import { diagnostic } from '../../../../shared/diagnostics';
 // is replaced by the nodes `splitText(value, node)` returns (kept as-is when it
 // returns null), every other node is walked. `code` / `inlineCode` keep their
 // source in `value`, not in text children, so they are never split.
-function expandTextNodes(node, splitText) {
+// `skip` names node types left whole, text and all (a link for a citation).
+function expandTextNodes(node, splitText, skip = null) {
   if (!Array.isArray(node.children)) return;
   const next = [];
   for (const child of node.children) {
@@ -46,7 +49,7 @@ function expandTextNodes(node, splitText) {
     if (parts) {
       next.push(...parts);
     } else {
-      expandTextNodes(child, splitText);
+      if (!skip?.has(child.type)) expandTextNodes(child, splitText, skip);
       next.push(child);
     }
   }
@@ -167,6 +170,45 @@ function remarkFigureSources({ figures, text }) {
   };
 }
 
+/* Nodes whose [n] stays text: a link is already its own control. */
+const _CITATION_SKIPPED_NODES = new Set(['link', 'linkReference']);
+
+/* remark plugin: turn each [n] that names one of the turn's web sources
+   (lib/webSources) into an <anton-cite data-cite={n}> element, which the
+   `components` map renders as a CitationChip. A number no source has stays
+   as written. Code keeps its source in `value`, so it is never touched. */
+function remarkCitations({ numbers }) {
+  const splitText = (value) => {
+    let out = null;
+    let last = 0;
+    for (const m of value.matchAll(CITATION_PATTERN)) {
+      const n = Number(m[1]);
+      if (!numbers.has(n)) continue;
+      out = out || [];
+      if (m.index > last) out.push({ type: 'text', value: value.slice(last, m.index) });
+      out.push({
+        type: 'citation',
+        data: { hName: 'anton-cite', hProperties: { dataCite: n } },
+        children: [{ type: 'text', value: String(n) }],
+      });
+      last = m.index + m[0].length;
+    }
+    if (out && last < value.length) out.push({ type: 'text', value: value.slice(last) });
+    return out;
+  };
+  return (tree) => expandTextNodes(tree, splitText, _CITATION_SKIPPED_NODES);
+}
+
+/* The web sources the answer being rendered cites, for the `anton-cite`
+   renderer, read through context like the figures below. */
+const WebSourcesContext = createContext(/** @type {import('../../lib/webSources').WebSource[] | null} */ (null));
+
+function CitationMark({ n, children }) {
+  const sources = useContext(WebSourcesContext);
+  const source = sources?.find((s) => s.n === n);
+  return source ? <CitationChip source={source} /> : <>[{children}]</>;
+}
+
 /**
  * The figures of the answer being rendered and their openers, for the
  * `anton-figure` renderer. Read through context so new figure data (a refetch
@@ -266,7 +308,7 @@ function remarkArtifactLocalLinks({ web = false } = {}) {
 // marks remarkFigureSources creates pass through with their index.
 const sanitizeSchema = {
   ...defaultSchema,
-  tagNames: [...(defaultSchema.tagNames || []), 'anton-figure'],
+  tagNames: [...(defaultSchema.tagNames || []), 'anton-figure', 'anton-cite'],
   attributes: {
     ...defaultSchema.attributes,
     code: [...(defaultSchema.attributes?.code || []), ['className']],
@@ -276,6 +318,7 @@ const sanitizeSchema = {
     // className — which the engram chips and this plugin both set.
     span: [...(defaultSchema.attributes?.span || []), ['className']],
     'anton-figure': ['dataFigure'],
+    'anton-cite': ['dataCite'],
   },
   protocols: {
     ...(defaultSchema.protocols || {}),
@@ -370,7 +413,7 @@ function _normalizeFormFences(text) {
   // pattern is broad enough to cover any future `data-vault-form*`
   // variant we add without further changes.
   return text.replace(
-    /([^\n])?(```data-vault-form[a-z\-]*\b[^\n]*\n[\s\S]*?\n[ \t]*```)([^\n])?/g,
+    /([^\n])?(```data-vault-form[a-z-]*\b[^\n]*\n[\s\S]*?\n[ \t]*```)([^\n])?/g,
     (_match, before, block, after) => {
       const prefix = before ? `${before}\n\n` : '';
       const suffix = after ? `\n\n${after}` : '';
@@ -458,6 +501,7 @@ export function _normalizeMathDelimiters(text) {
     return token;
   });
   const converted = _convertMathDelimiters(stashed);
+  // eslint-disable-next-line no-control-regex -- NUL delimits the code-span placeholders stashed above
   return converted.replace(/\u0000(\d+)\u0000/g, (_m, i) => code[Number(i)]);
 }
 
@@ -607,14 +651,14 @@ const _SIZES = {
   // chat defaults (and a comfortable line-height) for an elegant
   // reading column without sacrificing readability.
   dense: {
-    root: 'markdown-content space-y-2 break-words text-[12.5px] leading-[1.65] text-ink-2',
-    p: 'font-body text-[12.5px] leading-[1.65] text-ink-2 my-0 first:mt-0 last:mb-0',
+    root: 'markdown-content space-y-2 break-words text-sm leading-[1.65] text-ink-2',
+    p: 'font-body text-sm leading-[1.65] text-ink-2 my-0 first:mt-0 last:mb-0',
     h1: 's-h3 text-ink mt-3.5 mb-1.5',
-    h2: 'font-display text-[14px] font-semibold text-ink mt-3 mb-1.5',
-    h3: 'font-display text-[12px] font-semibold text-ink-3 mt-2.5 mb-1',
-    ul: 'list-disc pl-5 my-1.5 text-[12.5px] leading-[1.65] text-ink-2 space-y-1',
-    ol: 'list-decimal pl-5 my-1.5 text-[12.5px] leading-[1.65] text-ink-2 space-y-1',
-    blockquote: 'border-l-2 border-line pl-3 italic text-ink-3 my-2 text-[12.5px]',
+    h2: 'font-display text-base font-semibold text-ink mt-3 mb-1.5',
+    h3: 'font-display text-sm font-semibold text-ink-3 mt-2.5 mb-1',
+    ul: 'list-disc pl-5 my-1.5 text-sm leading-[1.65] text-ink-2 space-y-1',
+    ol: 'list-decimal pl-5 my-1.5 text-sm leading-[1.65] text-ink-2 space-y-1',
+    blockquote: 'border-l-2 border-line pl-3 italic text-ink-3 my-2 text-sm',
     li: 'text-ink-2 marker:text-ink-4',
     strong: 'font-semibold text-ink',
     em: 'italic text-ink-2',
@@ -628,11 +672,11 @@ const _SIZES = {
   // `markdown-steps` root class in globals.css; tables are compact and
   // scroll sideways; images are not rendered.
   steps: {
-    root: 'markdown-content markdown-steps space-y-1 break-words text-[12.5px] leading-[1.5]',
+    root: 'markdown-content markdown-steps space-y-1 break-words text-sm leading-normal',
     p: 'my-0',
-    h1: 'text-[12.5px] font-semibold my-0',
-    h2: 'text-[12.5px] font-semibold my-0',
-    h3: 'text-[12.5px] font-semibold my-0',
+    h1: 'text-sm font-semibold my-0',
+    h2: 'text-sm font-semibold my-0',
+    h3: 'text-sm font-semibold my-0',
     ul: 'list-disc pl-4 my-0',
     ol: 'list-decimal pl-5 my-0',
     blockquote: 'border-l-2 border-line pl-2 italic my-0',
@@ -642,7 +686,7 @@ const _SIZES = {
     hr: 'my-1.5 border-t border-line opacity-25',
     table: {
       wrap: 'my-0 overflow-x-auto',
-      table: 'border-collapse text-[12px] leading-[1.4]',
+      table: 'border-collapse text-sm leading-snug',
       th: 'border-0 border-b border-solid border-line pl-0 pr-3 py-0.5 text-left font-semibold whitespace-nowrap',
       td: 'border-0 border-solid border-line pl-0 pr-3 py-0.5 align-top',
     },
@@ -716,6 +760,9 @@ export const MarkdownContent = memo(function MarkdownContent({
      source (a project file by `path`, a conversation attachment by
      `attachment_id`); without it the popover offers no "View file". */
   onViewFigureFile = null,
+  /* The web sources of an answer that rests on a web search (lib/webSources):
+     each [n] naming one becomes a citation chip. Null renders [n] as text. */
+  webSources = null,
   /* Loads an image the document names from the document's own folder, for a
      host that serves that folder (the artifact viewer's useDraftImageLoader).
      Called with the image's `src`; returns a promise of its Blob, or null
@@ -735,6 +782,10 @@ export const MarkdownContent = memo(function MarkdownContent({
   const canOpenFigureStep = !!onOpenFigureStep;
   const canViewFigureFile = !!onViewFigureFile;
   const markFigures = hasFigureMarks(figureSources);
+  /* The source numbers as a string, so equal sources handed over as new
+     objects don't rebuild the plugins (and re-parse the answer). */
+  const citeKey = Array.isArray(webSources) ? webSources.map((s) => s.n).join(',') : '';
+  const citedSources = citeKey ? webSources : null;
   const figureContext = useMemo(() => /** @type {FigureSourcesContextValue} */ ({
     figures: markFigures ? figureSources : null,
     onOpenStep: canOpenFigureStep ? (stepId) => openFigureStepRef.current?.(stepId) : null,
@@ -773,6 +824,7 @@ export const MarkdownContent = memo(function MarkdownContent({
       remarkGfm,
       [remarkMath, { singleDollarTextMath: false }],
       ...(markFigures ? [[remarkFigureSources, { figures: figureSources, text }]] : []),
+      ...(citeKey ? [[remarkCitations, { numbers: new Set(citeKey.split(',').map(Number)) }]] : []),
       remarkHtmlComments,
       [remarkSkillMentions, skillNames],
       // Loopback neutralisation is scoped to AGENT output on web —
@@ -786,7 +838,7 @@ export const MarkdownContent = memo(function MarkdownContent({
       // Last, so every transform above sees the unchanged tree.
       ...(softBreaks ? [remarkSoftBreaks] : []),
     ],
-    [skillNames, neutralizeLoopback, softBreaks, markFigures, figureSources, text],
+    [skillNames, neutralizeLoopback, softBreaks, markFigures, figureSources, text, citeKey],
   );
 
   // Delegated click listener — every anton-code-block ships a [data-copy-code]
@@ -954,7 +1006,7 @@ export const MarkdownContent = memo(function MarkdownContent({
       if (href.startsWith('engram:')) {
         return (
           <span
-            className="inline-flex items-baseline gap-1 align-middle ml-1 mr-0.5 rounded-md border border-line bg-surface-2 px-1.5 py-[1px] text-xs text-ink-3 leading-[1.4] no-underline"
+            className="inline-flex items-baseline gap-1 align-middle ml-1 mr-0.5 rounded-md border border-line bg-surface-2 px-1.5 py-[1px] text-xs text-ink-3 leading-snug no-underline"
             // Strip the children's <a> wrapper styling — react-markdown
             // hands us the linkified text as plain text children, so
             // we render straight into the chip.
@@ -1008,6 +1060,9 @@ export const MarkdownContent = memo(function MarkdownContent({
     'anton-figure': ({ node, children, ...rest }) => (
       <FigureSourceMark index={Number(rest['data-figure'])}>{children}</FigureSourceMark>
     ),
+    'anton-cite': ({ node, children, ...rest }) => (
+      <CitationMark n={Number(rest['data-cite'])}>{children}</CitationMark>
+    ),
     ...(loadImage ? {
       img: ({ src, alt, title }) => (
         <MarkdownImage src={src} alt={alt} title={title} loadImage={loadImage} />
@@ -1046,6 +1101,7 @@ export const MarkdownContent = memo(function MarkdownContent({
   return (
     <div ref={rootRef} className={`${sz.root}${streaming ? ' is-streaming' : ''}`}>
       <FigureSourcesContext.Provider value={figureContext}>
+      <WebSourcesContext.Provider value={citedSources}>
       <Markdown
         remarkPlugins={remarkPlugins}
         // rehypeKatex runs AFTER rehypeSanitize: sanitize keeps the
@@ -1062,6 +1118,7 @@ export const MarkdownContent = memo(function MarkdownContent({
       >
         {normalized || ''}
       </Markdown>
+      </WebSourcesContext.Provider>
       </FigureSourcesContext.Provider>
     </div>
   );

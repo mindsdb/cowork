@@ -21,71 +21,9 @@ const spies = vi.hoisted(() => ({
 
 const streams = [];
 
-vi.mock('./api', async (importOriginal) => ({
-  ...(await importOriginal()),
-  fetchHealth: vi.fn(async () => ({ status: 'ok', config_ready: true })),
-  fetchSessions: (...args) => spies.fetchSessions(...args),
-  fetchSession: vi.fn(async (id) => ({ id, messages: [], hasMoreMessages: false, messagesCursor: null })),
-  fetchSessionResult: (...args) => spies.fetchSessionResult(...args),
-  fetchOlderMessages: vi.fn(async () => ({ messages: [] })),
-  fetchConversationList: vi.fn(async () => []),
-  fetchProjects: vi.fn(async () => [{ name: 'general', path: '/tmp/general' }]),
-  fetchComparisons: vi.fn(async () => ({ comparisons: [], hasMore: false })),
-  fetchArtifacts: vi.fn(async () => []),
-  // The browser is off until turned on (Beta): these tests turn it on.
-  fetchSettings: vi.fn(async () => ({ configReady: true, browserEnabled: true })),
-  fetchPins: vi.fn(async () => ({ pins: [] })),
-  fetchSchedules: vi.fn(async () => []),
-  fetchDatasources: vi.fn(async () => ({ connections: [] })),
-  fetchInFlightList: vi.fn(async () => []),
-  fetchInFlightStatus: vi.fn(async () => ({ in_flight: false })),
-  fetchRecommendedModels: vi.fn(async () => null),
-  fetchConnector: vi.fn(async () => ({})),
-  fetchSavedConnection: vi.fn(async () => ({})),
-  fetchBrowseStatus: (...args) => spies.fetchBrowseStatus(...args),
-  provisionBrowser: (...args) => spies.provisionBrowser(...args),
-  embedBrowser: (...args) => spies.embedBrowser(...args),
-  openBrowserAt: (...args) => spies.openBrowserAt(...args),
-  updateSettings: vi.fn(async () => ({})),
-  recordTaskVisit: vi.fn(async () => ({})),
-  cancelResponse: vi.fn(async () => ({})),
-  streamNewSession: (...args) => {
-    const handle = { kind: 'new', text: args[0], opts: args[args.length - 1], abort: vi.fn() };
-    streams.push(handle);
-    return handle;
-  },
-  streamMessage: (...args) => {
-    const handle = { kind: 'reply', opts: args[args.length - 1], abort: vi.fn() };
-    streams.push(handle);
-    return handle;
-  },
-}));
+vi.mock('./api');
 
-vi.mock('../platform/host', async (importOriginal) => {
-  const actual = await importOriginal();
-  return {
-    ...actual,
-    host: {
-      ...actual.host,
-      isElectron: false,
-      isWeb: true,
-      supportsInAppBrowser: false,
-      isMac: () => false,
-      getApiOrigin: () => 'http://localhost:1',
-      openPath: vi.fn(),
-      openExternal: vi.fn(),
-      onUpdateStatus: () => () => {},
-      onOAuthRefreshError: () => () => {},
-      onMindsHubAuthChanged: () => () => {},
-      serverDiagnostics: vi.fn(async () => ({})),
-      getShellUpdate: vi.fn(async () => null),
-      removeCodingTask: vi.fn(async () => ({})),
-    },
-    getAccessToken: vi.fn(async () => null),
-    getVersionInfo: vi.fn(async () => ({ app: '', ui: null, source: 'web' })),
-    isElectron: false,
-  };
-});
+vi.mock('../platform/host');
 
 vi.mock('./code/codeModeAccess', async (importOriginal) => ({
   ...(await importOriginal()),
@@ -95,8 +33,30 @@ vi.mock('./code/CodeView', () => ({ default: () => null }));
 vi.mock('./code/useCodeModeLifecycle', () => ({ useCodeModeLifecycle: () => {} }));
 
 import App from './App';
+import { fetchSessions, fetchSession, fetchSessionResult, fetchSettings, fetchRecommendedModels, fetchBrowseStatus, provisionBrowser, embedBrowser, openBrowserAt, streamNewSession, streamMessage } from './api';
 import { __resetDraftsForTests } from './lib/draftStore';
 import { browserStep } from './lib/browserSession';
+
+fetchSessions.mockImplementation((...args) => spies.fetchSessions(...args));
+fetchSession.mockImplementation(async (id) => ({ id, messages: [], hasMoreMessages: false, messagesCursor: null }));
+fetchSessionResult.mockImplementation((...args) => spies.fetchSessionResult(...args));
+// The browser is off until turned on (Beta): these tests turn it on.
+fetchSettings.mockImplementation(async () => ({ configReady: true, browserEnabled: true }));
+fetchRecommendedModels.mockImplementation(async () => null);
+fetchBrowseStatus.mockImplementation((...args) => spies.fetchBrowseStatus(...args));
+provisionBrowser.mockImplementation((...args) => spies.provisionBrowser(...args));
+embedBrowser.mockImplementation((...args) => spies.embedBrowser(...args));
+openBrowserAt.mockImplementation((...args) => spies.openBrowserAt(...args));
+streamNewSession.mockImplementation((...args) => {
+  const handle = { kind: 'new', text: args[0], opts: args[args.length - 1], abort: vi.fn() };
+  streams.push(handle);
+  return handle;
+});
+streamMessage.mockImplementation((...args) => {
+  const handle = { kind: 'reply', opts: args[args.length - 1], abort: vi.fn() };
+  streams.push(handle);
+  return handle;
+});
 
 const AVAILABLE = { enabled: true, available: true, status: 'none' };
 const NOT_ENTITLED = { enabled: true, available: false, status: 'not_entitled' };
@@ -246,6 +206,7 @@ describe('the Browser switch and pane through App', () => {
       return found;
     });
     expect(pane()).not.toHaveClass('is-floating');
+    expect(pane().querySelector('[role="separator"][aria-label="Resize the browser"]')).not.toBeNull();
     const win = { postMessage: vi.fn() };
     Object.defineProperty(frame, 'contentWindow', { configurable: true, get: () => win });
     await act(async () => {
@@ -265,6 +226,17 @@ describe('the Browser switch and pane through App', () => {
     expect(text).not.toContain('f=SFO');
     expect(opts.conversationId).toBeTruthy();
     await waitFor(() => expect(spies.openBrowserAt).toHaveBeenCalledWith(opts.conversationId, 'https://www.united.com/en/us?f=SFO&t=WAS'));
+  });
+
+  it('gives the browser opened from Home no divider while it floats over a 1000 px web window', async () => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1000 });
+    spies.fetchBrowseStatus.mockResolvedValue(AVAILABLE);
+    const user = userEvent.setup();
+    await openHomeComposer(user);
+    await user.click(screen.getByRole('button', { name: 'Show browser' }));
+    await waitFor(() => expect(pane()).not.toBeNull());
+    expect(pane()).toHaveClass('is-floating');
+    expect(pane().querySelector('[role="separator"]')).toBeNull();
   });
 
   it("a question from the viewer's address bar lands in Home's composer, unsent", async () => {

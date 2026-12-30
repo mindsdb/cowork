@@ -4,9 +4,12 @@
 
 import { useState } from 'react';
 import { Badge, Button } from '../ui';
-import { ItemActions, ItemCard, ListItem, StatusDot } from '../collection';
+import { ItemCard, ListItem } from '../collection';
+import { OverflowMenu } from '../OverflowMenu';
 import { connectionIdentity, connectorInitials, humanLabel, isLegacyEngine } from '../../lib/connectionIdentity';
-import { isDatasourceRow } from '../../lib/datasourceConnectionRows';
+import { datasourceAudienceChoice, isDatasourceRow } from '../../lib/datasourceConnectionRows';
+import { SHARED_KIND } from '../../lib/orgSharing';
+import { AccessTag } from '../AccessTag';
 import { isCustomMcp } from '../../lib/customMcp';
 import { useConfirm } from '../ConfirmModal';
 import Ico from '../Icons';
@@ -24,7 +27,7 @@ export function ConnectionLogo({ engine, label, custom, logoColor, size = 24 }) 
   const box = { width: size, height: size };
   if (custom) {
     return (
-      <span aria-hidden="true" className="inline-flex shrink-0 items-center justify-center text-[13px] font-semibold" style={{ ...box, color: logoColor || 'var(--ink-2)' }}>
+      <span aria-hidden="true" className="inline-flex shrink-0 items-center justify-center text-13 font-semibold" style={{ ...box, color: logoColor || 'var(--ink-2)' }}>
         {connectorInitials(label)}
       </span>
     );
@@ -49,7 +52,7 @@ export function ConnectionLabel({ connection, title, subtitle }) {
     <span className="flex min-w-0 items-center gap-2">
       <ConnectionLogo engine={connection.engine || 'unknown'} label={title} custom={connection.custom} logoColor={connection.logo_color} size={18} />
       <span className="flex min-w-0 flex-col">
-        <span className="truncate text-[13px] font-medium text-ink">{title}</span>
+        <span className="truncate text-13 font-medium text-ink">{title}</span>
         {subtitle && <span className="truncate text-xs text-ink-3">{subtitle}</span>}
       </span>
     </span>
@@ -62,19 +65,34 @@ export function ConnectionLabel({ connection, title, subtitle }) {
    it for them too. The operator's share stays listed under its name, and
    cowork-server refuses a new connection under that name until the operator
    stops sharing it. */
-export function disconnectPrompt({ engine, name, shared }) {
-  const title = i18n.t('connectionCard.disconnectTitle', { ns: 'library', engine, name });
-  return shared
-    ? { title, message: i18n.t('connectionCard.disconnectShared', { ns: 'library' }) }
-    : { title };
+export function disconnectPrompt(connection) {
+  const { title, subtitle } = connectionIdentity(connection);
+  const messageKey = connection.shared === true ? 'connectionCard.disconnectShared' : 'datasource.removeMessage';
+  return {
+    title: i18n.t('connectionCard.disconnectTitle', { ns: 'library', name: title }),
+    // Two accounts of one app share a title, so the message names the account.
+    message: isDatasourceRow(connection)
+      ? i18n.t('connectionCard.removeDatasource', { ns: 'library', name: subtitle })
+      : (
+        <>
+          {subtitle && <div className="mb-1 font-medium text-ink break-words">{subtitle}</div>}
+          {i18n.t(messageKey, { ns: 'library' })}
+        </>
+      ),
+    confirmLabel: i18n.t('connectionCard.disconnect', { ns: 'library' }),
+    destructive: true,
+  };
 }
 
-function useConnectionSlots({ connection, onDelete, onModify, justConnected = false }) {
+/* `onShare` puts a Share button on the card (a database connection the caller
+   manages, while auth says they may share). */
+function useConnectionSlots({
+  connection, onDelete, onModify, justConnected = false, orgName = null, onShare,
+}) {
   const { t } = useTranslation('library');
   const [busy, setBusy] = useState(false);
   const [confirm, confirmModal] = useConfirm();
   const engine = connection.engine || 'unknown';
-  const name = connection.name || connection.slug || 'unnamed';
   const { title, subtitle } = connectionIdentity(connection);
   const legacy = isLegacyEngine(engine);
   // The activator's own label is all a screen reader hears for the item.
@@ -95,7 +113,10 @@ function useConnectionSlots({ connection, onDelete, onModify, justConnected = fa
      provides, which no person created. */
   const managed = connection.managed === true;
   const shared = connection.shared === true;
-  const badge = shared ? t('share.shared') : managed ? t('connectionCard.managed') : null;
+  /* A database connection says who may use it with the access pill while
+     sharing is on; the pill then stands in for the Shared or Managed badge. */
+  const accessChoice = isDatasourceRow(connection) ? datasourceAudienceChoice(connection) : null;
+  const badge = accessChoice ? null : shared ? t('share.shared') : managed ? t('connectionCard.managed') : null;
   // An MCP connection's tool access, or the access the server reports for
   // another sign-in (Slack over REST always reads and writes); a missing MCP
   // mode runs as read. A custom MCP connection runs the tools the user
@@ -107,11 +128,7 @@ function useConnectionSlots({ connection, onDelete, onModify, justConnected = fa
   const openDetails = typeof onModify === 'function' ? () => onModify(connection) : undefined;
 
   const handleRemove = async () => {
-    const prompt = disconnectPrompt({ engine, name, shared });
-    const message = isDatasourceRow(connection)
-      ? t('connectionCard.removeDatasource', { name: subtitle })
-      : prompt.message;
-    if (!(await confirm({ ...prompt, message, confirmLabel: t('connectionCard.disconnect'), destructive: true }))) return;
+    if (!(await confirm(disconnectPrompt(connection)))) return;
     setBusy(true);
     try {
       await onDelete?.(connection);
@@ -123,32 +140,55 @@ function useConnectionSlots({ connection, onDelete, onModify, justConnected = fa
   return {
     leading: <ConnectionLogo engine={engine} label={title} custom={connection.custom} logoColor={connection.logo_color} />,
     title,
-    badges: connection.custom || badge || accessLabel ? (
+    badges: connection.custom || badge || accessLabel || accessChoice ? (
       <>
-        {connection.custom && <Badge variant="accent" size="xs">{t('connectionCard.custom')}</Badge>}
+        {connection.custom && <Badge variant="muted" size="sm">{t('connectionCard.custom')}</Badge>}
         {badge && <Badge variant="muted" size="sm">{badge}</Badge>}
+        {accessChoice && (
+          <AccessTag
+            choice={accessChoice}
+            // A recipient sees only the part of the audience that reaches
+            // them, so their tag says restricted without naming anyone.
+            teamIds={connection.sharedWithYou ? [] : connection.audience.allowedTeamIds}
+            userIds={connection.sharedWithYou ? [] : connection.audience.allowedUserIds}
+            orgName={orgName}
+            kind={SHARED_KIND.DATASOURCE}
+            testId="connection-access"
+          />
+        )}
         {accessLabel && (
           <Badge variant="muted" size="sm">{accessLabel}</Badge>
         )}
       </>
     ) : undefined,
     description: subtitle,
-    children: legacy
-      ? <span className="text-xs text-ink-4">{t('connectionCard.legacy')}</span>
-      : undefined,
+    meta: legacy ? <span className="text-ink-4">{t('connectionCard.legacy')}</span> : undefined,
+    // Connected is the normal state, so it shows nothing.
+    state: needsReconnect ? { tone: 'warning', label: statusLabel }
+      : connected ? undefined : { tone: 'muted', label: statusLabel },
     onActivate: openDetails,
-    actions: openDetails ? (
-      <Button
-        icon
-        size="sm"
-        variant="subtle"
-        aria-label={t('connectionCard.settingsLabel', { title: describedTitle, subtitle })}
-        onClick={openDetails}
-        disabled={busy}
-      >
-        {Ico.settings(14)}
-      </Button>
-    ) : undefined,
+    // The one thing to do now, when there is one, then the rest in the menu.
+    // The row itself opens the details.
+    actions: (
+      <>
+        {needsReconnect && openDetails && !managed && (
+          <Button variant="subtle" size="sm" onClick={openDetails} disabled={busy}>{t('connectionCard.reconnect')}</Button>
+        )}
+        {!managed && (
+          <OverflowMenu
+            size="sm"
+            disabled={busy}
+            label={t('connectionCard.actionsLabel', { title: describedTitle, subtitle })}
+            items={[
+              onShare && { id: 'share', icon: Ico.userPlus(14), label: t('datasourceShare.share'), onClick: () => onShare(connection) },
+              onShare && { divider: true },
+              { id: 'disconnect', icon: Ico.trash(14), label: t('connectionCard.disconnect'), danger: true, onClick: handleRemove },
+            ].filter(Boolean)}
+          />
+        )}
+        {confirmModal}
+      </>
+    ),
     /* The details of a managed connection open read-only, with no Reconnect,
        so its name says View. */
     activateLabel: t('connectionCard.activateLabel', {
@@ -160,27 +200,12 @@ function useConnectionSlots({ connection, onDelete, onModify, justConnected = fa
     busy,
     // Just connected, back from the connect flow (ENG-5106): a brief glow.
     'data-just-connected': justConnected ? '' : undefined,
-    className: needsReconnect ? 'bg-[color-mix(in_srgb,var(--warning)_8%,var(--surface))]' : undefined,
-    meta: (
-      <>
-        <StatusDot tone={needsReconnect ? 'warning' : connected ? 'success' : 'muted'}>{statusLabel}</StatusDot>
-        {/* Shown at rest, above the item's click area, so Disconnect never
-            opens the details. */}
-        {!managed && (
-          <ItemActions className="ml-auto">
-            <Button variant="subtle" size="sm" onClick={handleRemove} disabled={busy}>
-              {busy ? t('connectionCard.removing') : t('connectionCard.disconnect')}
-            </Button>
-          </ItemActions>
-        )}
-        {confirmModal}
-      </>
-    ),
   };
 }
 
 export default function ConnectionCard(props) {
-  return <ItemCard as="article" {...useConnectionSlots(props)} />;
+  // Two lines of content: the card fits them rather than the grid's taller default.
+  return <ItemCard as="article" className="min-h-0" {...useConnectionSlots(props)} />;
 }
 
 export function ConnectionRow(props) {

@@ -96,9 +96,8 @@ describe('useBootDecisions', () => {
   });
 
   it('bootstraps general when missing, then selects it', async () => {
-    let hook;
     await act(async () => {
-      ({ hook } = render({ serverOnline: true, projects: [{ id: 'x', name: 'other' }] }));
+      render({ serverOnline: true, projects: [{ id: 'x', name: 'other' }] });
     });
     expect(apiMock.createProject).toHaveBeenCalledWith('general');
     // fetchProjects → setProjects + setSelectedProject(created) happen in the async IIFE

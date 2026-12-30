@@ -11,6 +11,9 @@
     "save": "保存",
     "cancel": "キャンセル",
     "revoke": "接続を解除",
+    "revokeTitle": "「{name}」の接続を解除しますか？",
+    "revokeMessage": "このコンピュータではコーディングタスクを実行できなくなります。もう一度使用するには、新しいコードで接続してください。",
+    "revoking": "解除中…",
     "thisComputer": "このコンピュータ",
     "online": "オンライン",
     "offline": "オフライン",
@@ -77,6 +80,8 @@
     "onlyWhenNeededTitle": "自分が必要なときだけブラウザを表示",
     "onlyWhenNeededHelp": "オフにすると常にブラウザが表示され、{agent}の操作を見られます。楽しい人もいれば、退屈な人もいます。",
     "onlyWhenNeededLearn": "必要なときだけブラウザを表示する設定について",
+    "learnFromSitesTitle": "サイトから学ぶ",
+    "learnFromSitesHelp": "{agent}は各サイトの使い方を短いメモに残し、次に訪れたときに読み返して無駄な操作を減らします。メモはこのコンピュータに保存されます。ブラウザでの作業のあと、モデルがページの本文を使わずに、実行した操作からメモを書きます。",
     "decisionsAskAdmin": "ブラウザを使うには、管理者に判定モデルの設定を依頼してください。",
     "decisionsSetUp": "{agent} がすばやく手順を選ぶには判定モデルが必要です。エンドポイントと API キーを入力して、テストしてください。",
     "decisionsRemoved": "オフ: 判定モデルがなくなりました。",
@@ -96,7 +101,6 @@
     "unavailable": "利用不可",
     "codeModeTitle": "コードモード",
     "enableCodeMode": "コードモードを有効にする",
-    "enabledSubtitle": "このコンピュータでコードを利用できます。",
     "disabledSubtitle": "このコンピュータ上で、エージェントと一緒にコードのビルド、テスト、レビューを行えます。",
     "groupTitle": "コーディングエージェント",
     "agentTitle": "エージェント",
@@ -189,7 +193,8 @@
     "patternPlaceholder": "パターン",
     "instructionsPlaceholder": "このチャットでのペルソナ/口調",
     "save": "保存",
-    "removeRoute": "ルートを削除"
+    "removeRoute": "ルートを削除",
+    "lockedRoute": "このルートを変更・削除できるのは、組織の管理者か、このルートを追加した本人だけです。"
   },
   "decisionModel": {
     "title": "判定モデル",
@@ -208,7 +213,29 @@
     "jev": "Jev",
     "modelLabel": "モデル:",
     "subtitle": "エージェントでのルーティングとアクションの判断に使われます。",
+    "notSaved": "判断モデルを保存できませんでした（{error}）。もう一度お試しください。",
     "showMore": "さらに表示",
     "showLess": "表示を減らす"
+  },
+  "webSearch": {
+    "title": "ウェブ検索",
+    "providerTitle": "検索プロバイダー",
+    "subtitle": "{agent} のウェブ検索を実行する場所です。",
+    "provider": "プロバイダー",
+    "url": "エンドポイント URL",
+    "key": "API キー",
+    "keySaved": "保存済みです。入力すると置き換わります。",
+    "test": "テスト",
+    "testing": "テスト中…",
+    "passed": "検索は正常です（{ms} ミリ秒）。",
+    "failed": "検索に失敗しました：{error}",
+    "providers": {
+      "mindshub": "MindsHub（Exa）— 含まれています",
+      "none": "なし — 事前検索なし。モデル自身の検索のみ",
+      "exa": "Exa",
+      "exa-compatible": "Exa 互換（カスタム URL）",
+      "brave": "Brave"
+    },
+    "explainer": "事前検索では、出典を表示し、簡単なウェブの質問に数秒で答えます。"
   }
 }

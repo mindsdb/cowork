@@ -30,11 +30,14 @@ import {
   type Control,
   type ControlAnswer,
   type ControlRequest,
+  type InspectAnswer,
+  type InspectRequest,
   type PageSnapshot,
   type PaneDrawAnswer,
   type PaneShowAnswer,
   type SessionInfo,
   type Site,
+  type SliderStop,
   type StepAction,
   type StepRequest,
   type Tab,
@@ -54,6 +57,8 @@ const MAX_DOWNLOADS = 5;
 
 /* The agent's input steps: a popup may open while one of these runs. */
 const INPUT_STEPS: ReadonlySet<StepAction> = new Set<StepAction>(['click', 'press', 'type', 'drag', 'hover', 'scroll']);
+/* The steps after which the tab waits for the page to react (settleAfterStep). */
+const SETTLE_STEPS: ReadonlySet<StepAction> = new Set<StepAction>(['click', 'type', 'press', 'select']);
 
 /** A rectangle in the window's own coordinates (DIP). */
 export interface ViewBounds {
@@ -83,8 +88,15 @@ export interface TabView {
   canGoBack(): boolean;
   canGoForward(): boolean;
   read(maxText: number): Promise<PageSnapshot>;
-  act(request: StepRequest): Promise<void>;
-  screenshot(annotate: boolean, quality: number): Promise<Screenshot>;
+  /** Runs a step; a select that left a slider beside the value asked returns the stop on its other side. */
+  act(request: StepRequest): Promise<SliderStop | void>;
+  /** Waits for the page to react to the step `act` just ran. Never throws;
+      abortInput ends it. */
+  settleAfterStep(): Promise<void>;
+  /** With `element`, a close-up of that element. */
+  screenshot(annotate: boolean, quality: number, element?: number): Promise<Screenshot>;
+  /** The cleaned HTML fragment around one element or point. */
+  inspect(request: InspectRequest): Promise<InspectAnswer>;
   load(url: string): Promise<void>;
   back(): Promise<void>;
   forward(): Promise<void>;
@@ -112,12 +124,16 @@ export interface TabHooks {
   personInput(): void;
   popupAllowed(): boolean;
   adopt(tab: TabView): void;
+  /** The tab's page is gone without the session closing it: a sign-in popup that closed itself. */
+  pageClosed(tab: TabView): void;
   login(request: LoginRequest): void;
   download(download: BrowserDownload): void;
   /** Whether the person took the browser themselves (Take over), not one the
       agent or a page's sign-in prompt handed them: only then do downloads
       save without asking. */
   personHolds(): boolean;
+  /** Whether a person holds the browser, handed over or taken. */
+  humanHolds(): boolean;
   /** The task this tab belongs to. */
   sessionId(): string;
 }
@@ -151,6 +167,8 @@ function every(tick: () => void, ms: number): () => void {
 interface TabEntry {
   id: string;
   view: TabView;
+  /** For a popup that came to the front: the tab shown before it, shown again when it closes itself. */
+  returnTo?: string;
 }
 
 interface TaskSession {
@@ -301,10 +319,26 @@ export class BrowserSessions {
         }
         const entry = this.addTab(session, null, view);
         /* While the agent holds the browser a popup opens in the background,
-           so a page can't swap the tab the person is looking at. */
-        if (session.control.holder === 'human') this.activate(session, entry.id);
-        else entry.view.park(this.bounds ?? DEFAULT_BOUNDS);
+           so a page can't swap the tab the person is looking at, unless it
+           follows the person's own input outside an agent step: they may
+           click and type without Take over. */
+        const personOpened = !session.stepRunning
+          && session.lastPersonInputAt > session.lastAgentStepAt
+          && this.now() - session.lastPersonInputAt <= POPUP_INPUT_WINDOW_MS;
+        if (session.control.holder === 'human' || personOpened) {
+          entry.returnTo = session.activeTabId;
+          this.activate(session, entry.id);
+        } else {
+          entry.view.park(this.bounds ?? DEFAULT_BOUNDS);
+        }
         this.emitState(session);
+      },
+      /* Not queued as closeTab is: until the dead tab leaves the list, every
+         state read of it throws. */
+      pageClosed: (view) => {
+        const entry = session.tabs.find((t) => t.view === view);
+        if (!this.sessions.has(session.id) || !entry) return;
+        this.dropTab(session, entry);
       },
       login: (request) => {
         session.login?.respond(null);
@@ -320,6 +354,7 @@ export class BrowserSessions {
         this.emitState(session);
       },
       personHolds: () => personTookOver(session.control),
+      humanHolds: () => session.control.holder === 'human',
       sessionId: () => session.id,
     };
   }
@@ -418,7 +453,16 @@ export class BrowserSessions {
      person may have typed or browsed while it ran. */
   private async agentRead<T>(session: TaskSession, read: () => Promise<T>): Promise<T> {
     const seq = session.control.seq;
-    const result = await read();
+    const tab = this.active(session);
+    let result: T;
+    try {
+      result = await read();
+    } catch (error) {
+      if (session.tabs.includes(tab)) throw error;
+      const closed = new BridgeError('tab_not_found', 'The tab closed itself during the read, as a sign-in popup does once it is done. Another tab of the task is active now.');
+      closed.cause = error;
+      throw closed;
+    }
     if (session.control.seq !== seq) throw new BridgeError('human_in_control', 'The browser passed to the person during the read.');
     return result;
   }
@@ -433,30 +477,46 @@ export class BrowserSessions {
     return this.enqueue(session, async () => {
       const tab = this.active(session);
       session.stepRunning = INPUT_STEPS.has(request.step.action);
+      let otherStop: SliderStop | void;
       try {
-        await tab.view.act(request);
+        otherStop = await tab.view.act(request);
       } finally {
         session.stepRunning = false;
         session.lastAgentStepAt = this.now();
       }
+      /* After stepRunning is false: a popup the page opens during the wait
+         gets only the input window that follows the step. */
+      if (SETTLE_STEPS.has(request.step.action) && session.control.holder !== 'human') await tab.view.settleAfterStep();
       this.emitState(session);
       const current = this.active(session);
-      const answer: ActionAnswer = { ok: true, url: current.view.url() };
+      const answer: ActionAnswer = { ok: true, url: current.view.url(), ...(otherStop ? { other_stop: otherStop } : {}) };
       /* The step ran, so it answers 200 even when the browser passed to the
-         person during it or during its read, but without the page. anton then
-         asks for the page, and that call gets 409 while the person holds it. */
+         person during it or during its read, or the tab closed itself during
+         the read, but without the page. anton then asks for the page, and that
+         call gets 409 while the person holds it. */
       if (request.includePage && session.control.holder !== 'human') {
         const seq = session.control.seq;
-        const page = await current.view.read(3000);
+        let page: PageSnapshot;
+        try {
+          page = await current.view.read(3000);
+        } catch (error) {
+          if (session.tabs.includes(current)) throw error;
+          return { ...answer, url: this.active(session).view.url() };
+        }
         if (session.control.seq === seq) answer.page = page;
       }
       return answer;
     });
   }
 
-  screenshot(id: string, annotate: boolean, quality: number): Promise<Screenshot> {
+  screenshot(id: string, annotate: boolean, quality: number, element?: number): Promise<Screenshot> {
     const session = this.ensure(id);
-    return this.enqueue(session, () => this.agentRead(session, () => this.active(session).view.screenshot(annotate, quality)));
+    return this.enqueue(session, () => this.agentRead(session, () => this.active(session).view.screenshot(annotate, quality, element)));
+  }
+
+  inspect(id: string, request: InspectRequest): Promise<InspectAnswer> {
+    const session = this.ensure(id);
+    return this.enqueue(session, () => this.agentRead(session, () => this.active(session).view.inspect(request)));
   }
 
   /** POST /sessions/{id}/control: the agent hands the browser to the person,
@@ -559,21 +619,27 @@ export class BrowserSessions {
     });
   }
 
-  /** Closing the last tab leaves a blank one. */
   closeTab(id: string, tabId: string): Promise<void> {
     const session = this.ensure(id);
     return this.enqueue(session, async () => {
       const entry = session.tabs.find((t) => t.id === tabId);
       if (!entry) throw new BridgeError('tab_not_found', `no tab ${tabId}`);
-      session.tabs = session.tabs.filter((t) => t !== entry);
-      entry.view.close();
-      if (!session.tabs.length) this.addTab(session, null);
-      if (session.activeTabId === tabId || !session.tabs.some((t) => t.id === session.activeTabId)) {
-        this.activate(session, session.tabs[session.tabs.length - 1].id);
-      } else {
-        this.emitState(session);
-      }
+      this.dropTab(session, entry);
     });
+  }
+
+  /* Closing the last tab leaves a blank one. Closing the active tab activates
+     the tab a popup came from, else the last in the list. */
+  private dropTab(session: TaskSession, entry: TabEntry): void {
+    session.tabs = session.tabs.filter((t) => t !== entry);
+    entry.view.close();
+    if (!session.tabs.length) this.addTab(session, null);
+    if (session.activeTabId === entry.id || !session.tabs.some((t) => t.id === session.activeTabId)) {
+      const back = session.tabs.find((t) => t.id === entry.returnTo) ?? session.tabs[session.tabs.length - 1];
+      this.activate(session, back.id);
+    } else {
+      this.emitState(session);
+    }
   }
 
   /** The sites on record, with whether this profile still holds a cookie for each. */
@@ -624,6 +690,11 @@ export class BrowserSessions {
   private takeBounds(bounds: ViewBounds): void {
     this.stageUsable = usable(bounds);
     if (this.stageUsable) this.bounds = bounds;
+  }
+
+  /** The task whose browser the pane shows now, or null (the voice call's navigation, ENG-5770). */
+  shownSessionId(): string | null {
+    return this.shownId;
   }
 
   /** The pane shows a task's browser at `bounds`. Bounds under MIN_VIEW_PX
@@ -699,6 +770,21 @@ export class BrowserSessions {
   personActivateTab(id: string, tabId: string): void {
     const session = this.person(id);
     if (session && session.tabs.some((t) => t.id === tabId)) this.activate(session, tabId);
+  }
+
+  /** The person closes a tab whoever holds the browser. It waits for a running
+      agent step, and does nothing while a site's sign-in prompt is open. */
+  personCloseTab(id: string, tabId: string): Promise<void> {
+    const session = this.person(id);
+    if (!session) return Promise.resolve();
+    session.lastPersonInputAt = this.now();
+    const next = session.queue.then(async () => {
+      if (!this.sessions.has(session.id) || session.login) return;
+      const entry = session.tabs.find((t) => t.id === tabId);
+      if (entry) this.dropTab(session, entry);
+    });
+    session.queue = next.catch(() => undefined);
+    return next;
   }
 
   /** Take over: the person holds the browser until they click Done. */

@@ -51,6 +51,9 @@
     "blockLocked": "変更できません：エージェントがそのブロックを編集中です。",
     "editTooBig": "編集内容が大きすぎるため保存できませんでした。ドキュメントには保存済みの内容が表示されています。",
     "editFailed": "編集内容を保存できませんでした。ドキュメントには保存済みの内容が表示されています。",
+    "editConflict": "他のユーザーが先にその部分を変更したため、編集内容は保存されませんでした。",
+    "editNoAccess": "このドキュメントは編集できなくなったため、編集内容は保存されませんでした。",
+    "copyLost": "入力したテキストをコピー",
     "imageFailed": "画像を追加できませんでした",
     "imageFailedStatus": "画像を追加できませんでした（{status}）",
     "imageTooLarge": "画像が大きすぎるため、ドキュメントに追加できません（最大10 MB）。",
@@ -93,7 +96,9 @@
     "rename": "名前を変更",
     "moveUp": "上へ移動",
     "moveDown": "下へ移動",
-    "delete": "タブを削除"
+    "delete": "タブを削除",
+    "moveLeft": "左へ移動",
+    "moveRight": "右へ移動"
   },
   "block": {
     "kind": {
@@ -107,6 +112,7 @@
       "chart": "グラフ",
       "metrics": "指標",
       "code": "コード",
+      "diagram": "図",
       "image": "画像",
       "divider": "区切り線",
       "pending": "作成予定のセクション",
@@ -160,6 +166,7 @@
       "callout": "コールアウト",
       "table": "表",
       "chart": "グラフ",
+      "mermaid": "図",
       "metrics": "指標",
       "code": "コード",
       "divider": "区切り線",
@@ -208,10 +215,16 @@
       "area": "面",
       "donut": "ドーナツ"
     },
+    "view": {
+      "label": "表示",
+      "chart": "グラフ",
+      "data": "データ"
+    },
+    "labelColumn": "ラベル",
     "inUnit": "単位：{unit}",
     "followsTable": "表に合わせて更新",
     "showTable": "元の表を表示",
-    "makeTable": "データを表に変換",
+    "editsTable": "ここでの編集は、このドキュメントの表に反映されます。",
     "tableGone": "このグラフの表は、このタブにはもうありません。",
     "noColumn": "表に「{column}」列がありません。",
     "noNumbers": "表示する数値がまだありません。",
@@ -220,6 +233,17 @@
     "tableOption": "表{number}：{columns}",
     "total": "合計",
     "totalUnit": "合計（{unit}）"
+  },
+  "diagram": {
+    "label": "図",
+    "loading": "図を描画中…",
+    "failed": "この図を描画できません。",
+    "failedReason": "この図を描画できません：{reason}",
+    "view": {
+      "label": "表示",
+      "diagram": "図",
+      "code": "コード"
+    }
   },
   "table": {
     "kind": {
@@ -280,7 +304,6 @@
     "loadFailed": "バージョンを読み込めませんでした。しばらくしてからもう一度お試しください。",
     "current": "現在のバージョン",
     "none": "ドキュメントが変更されると、以前のバージョンがここに表示されます。",
-    "hint": "バージョンを選択すると、復元する前に内容を確認できます。",
     "viewing": "表示中：{when}",
     "changedSince": "このバージョン以降に変更",
     "older": "前のバージョン",
@@ -312,5 +335,62 @@
     "justNow": "たった今",
     "minutesAgo": "{count, plural, other {#分前}}",
     "hoursAgo": "{count, plural, other {#時間前}}"
+  },
+  "appearance": {
+    "button": "外観",
+    "bar": "ドキュメントの外観",
+    "themes": "テーマ",
+    "close": "外観パネルを閉じる",
+    "builtin": {
+      "default": "デフォルト",
+      "light": "ライト",
+      "dark": "ダーク"
+    },
+    "sample": "Ag",
+    "font": {
+      "label": "フォント",
+      "inter": "Inter",
+      "nunito": "Nunito",
+      "sans": "Sans",
+      "mono": "等幅"
+    },
+    "textColor": "文字の色",
+    "background": "背景",
+    "auto": "自動",
+    "lowContrast": "コントラストが低いため、文字が読みにくい可能性があります。",
+    "width": {
+      "label": "ページ幅",
+      "narrow": "狭い",
+      "normal": "標準",
+      "wide": "広い",
+      "full": "全幅"
+    },
+    "tabs": {
+      "label": "タブ",
+      "left": "左",
+      "right": "右",
+      "top": "上"
+    },
+    "name": "テーマ名",
+    "namePlaceholder": "カスタムテーマ",
+    "nameReserved": "この名前は予約されています。別の名前を選んでください。",
+    "nameTaken": "この名前のテーマはすでにあります。",
+    "replaces": "保存すると、テーマ「{name}」が置き換えられます。",
+    "save": "テーマを保存",
+    "delete": "削除",
+    "builtinNote": "組み込みテーマは上書きも削除もできません。",
+    "deleteTitle": "テーマ「{name}」を削除しますか？",
+    "deleteLead": "このテーマを使っているドキュメントの見た目は変わりません。",
+    "deleteConfirm": "テーマを削除",
+    "saveFailed": "テーマを保存できませんでした。",
+    "deleteFailed": "テーマを削除できませんでした。",
+    "errors": {
+      "name_taken": "この名前のテーマはすでにあります。",
+      "name_reserved": "この名前は予約されています。別の名前を選んでください。",
+      "limit_reached": "保存できるテーマは{limit}件までです。別のテーマを保存するには、いずれかを削除してください。",
+      "no_person": "テーマを保存するにはサインインしてください。",
+      "not_found": "このテーマはもう存在しません。",
+      "invalid_theme": "このテーマには保存できない値が含まれています。"
+    }
   }
 }

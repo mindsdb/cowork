@@ -11,7 +11,6 @@ import i18n from '../../lib/i18n';
 
 const tr = (key, vars) => i18n.t(`messages.skillSharing.${key}`, { ns: 'projects', ...vars });
 
-export const SKILL_SHARING_LABEL = 'Who can use it';
 export const skillSharingLabel = () => tr('label');
 
 export const SKILL_SHARING_PRIVATE = 'private';
@@ -32,7 +31,6 @@ export const skillSharingOptions = () => [
   { value: SKILL_SHARING_EVERYONE, label: tr('everyone.label'), description: tr('everyone.description') },
 ];
 
-export const SKILL_SHARING_CREATE_HINT = "You can change this later on the skill's page.";
 export const skillSharingCreateHint = () => tr('createHint');
 
 /* Deliberately not canUseSharedResource: that helper grants a missing key on
@@ -62,7 +60,7 @@ export function sharedFromValue(value) {
    capability granted, since cowork-server grants a shared skill's capabilities
    only to its creator (_skill_response in cowork/api/v1/endpoints/skills.py).
    Others read the creator's copy live, `enabled` included (shared_turn_skills
-   in cowork/services/skills.py), so the creator's switch and Uninstall reach
+   in cowork/services/skills.py), so the creator's switch and Remove reach
    them too. */
 export function isOwnSharedSkill(skill) {
   return isSharedSkill(skill) && canUseSharedResource(skill, 'canEdit');
