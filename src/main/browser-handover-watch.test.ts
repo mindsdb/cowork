@@ -159,6 +159,30 @@ describe('a hand-over that comes back by itself', () => {
     expect(w.sessions.info('t-a').control).not.toHaveProperty('untouched');
   });
 
+  it('on a page whose element list was cut, a scroll is no change: only another address hands back', async () => {
+    const w = watched();
+    const seats = (from: number): PageSnapshot => ({
+      ...page(Array.from({ length: 300 }, (_, i) => ({ id: i, role: 'button', name: `Seat ${i + from}` })), 'https://united.test/seats'),
+      truncated: true,
+    });
+    w.set(seats(0));
+    w.sessions.control('t-a', { holder: 'human', reason: 'Pick a seat', waitFor: { page: 'changes_untouched' } });
+    await w.sessions.tickWatches();
+    // The person scrolls with the wheel: other seats come on screen.
+    w.set(seats(150));
+    for (let i = 0; i < 3; i += 1) {
+      w.advance(WATCH_TICK_MS);
+      await w.sessions.tickWatches();
+    }
+    expect(w.sessions.info('t-a').control.holder).toBe('human');
+    w.set({ ...seats(150), url: 'https://united.test/payment' });
+    for (let i = 0; i < 2; i += 1) {
+      w.advance(WATCH_TICK_MS);
+      await w.sessions.tickWatches();
+    }
+    expect(w.sessions.info('t-a').control).toMatchObject({ holder: 'agent', untouched: true });
+  });
+
   it.each([
     ['a key or a mouse press', (w: ReturnType<typeof watched>) => w.input()],
     ['a tab switch', (w: ReturnType<typeof watched>) => w.sessions.personActivateTab('t-a', 't1')],

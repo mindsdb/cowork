@@ -78,6 +78,13 @@ export interface HandOverWatch {
   lastKey: string | null;
 }
 
+/* A cut element list keeps what is on screen first, so the person's scroll
+   alone changes it: on such a page only another address counts. */
+function changedUntouched(before: PageSnapshot, now: PageSnapshot): boolean {
+  if (before.truncated || now.truncated) return before.url !== now.url;
+  return pageChanged(before, now);
+}
+
 /** Hand back now, keep watching, or end the watch and leave the hand-over to Done. */
 export type WatchVerdict = 'hand_back' | 'wait' | 'stop';
 
@@ -108,7 +115,7 @@ export function watchTick(watch: HandOverWatch, page: PageSnapshot, { now, lastP
     return 'wait';
   }
   if (!settled) return 'wait';
-  if (untouched) return pageChanged(watch.before, page) ? 'hand_back' : 'wait';
+  if (untouched) return changedUntouched(watch.before, page) ? 'hand_back' : 'wait';
   if (!acted || now - lastPersonInputAt < WATCH_IDLE_MS) return 'wait';
   return waitForMet(watch.waitFor, watch.before, page) ? 'hand_back' : 'wait';
 }
