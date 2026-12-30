@@ -322,6 +322,7 @@
     "reportInFindings": "报告已添加到发现",
     "waitingForReport": "正在等待它的报告",
     "sendReport": "向{agent}发送报告",
+    "addReport": "将报告添加到发现",
     "askFailed": "无法请求它的报告。请重试。",
     "cannotReport": {
       "stopped": "它没有在运行，因此无法发送报告。",
@@ -329,10 +330,14 @@
     },
     "end": {
       "noReport": "它尚未向{agent}发送报告。无论如何，{agent}都会继续工作。",
+      "noReportParentEnded": "它尚未撰写报告。{agent}已结束，因此报告会放入发现。",
       "reported": "它已发送报告。{agent}会继续工作。",
+      "reportedParentEnded": "它已向{agent}发送报告。{agent}已结束。",
+      "reportInFindings": "它的报告已在发现中。",
       "filesLost": "{count, plural, other {# 个未提交的文件将丢失。}}",
       "moreFiles": "{count, plural, other {另有 # 个}}",
       "endsWhen": "{agent}收到后它就会结束。",
+      "endsWhenInFindings": "报告放入发现后它就会结束。",
       "now": "立即结束，不发送报告",
       "sendThenEnd": "发送报告后结束",
       "withoutReport": "结束，不发送报告"

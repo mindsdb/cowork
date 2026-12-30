@@ -19,6 +19,7 @@ vi.mock('../agents/agentsRequests', async importOriginal => ({
 const ID = workItemUuid(1);
 const ASKED = '2026-12-29T19:00:00Z', ARRIVED = '2026-12-29T19:01:00Z';
 const build = agent('build', ID, { group: 'working', state: 'working' });
+const endedBuild = agent('build', ID, { group: 'ended', state: 'done' });
 const row = (fields: Partial<InboxAgent> = {}) => sessionOf('build', ID, [1], { group: 'idle', state: 'idle', ...fields });
 const checked: CloseCheck = {
   session_id: 's1', name: 'session-3f9a1c2e-1', open_asks: [], running_turn: false, background_tasks: 0, recurring_crons: 0, pending_wakeups: 0,
@@ -26,16 +27,16 @@ const checked: CloseCheck = {
 };
 const onClose = vi.fn(), onEnded = vi.fn();
 
-function Window({ session }: { session: InboxAgent }) {
-  useReportThenEnd([build, session], true);
-  return <InboxSnapshotProvider value={snapshot({ sessions: [build, session] })}>
+function Window({ session, parent = build }: { session: InboxAgent; parent?: InboxAgent }) {
+  useReportThenEnd([parent, session], true);
+  return <InboxSnapshotProvider value={snapshot({ sessions: [parent, session] })}>
     <EndAgentConfirm sessionId="s1" name="Session 1" handle="session-3f9a1c2e-1" onClose={onClose} onEnded={onEnded} />
   </InboxSnapshotProvider>;
 }
-async function open(session = row()) {
-  const view = render(<Window session={session} />);
+async function open(session = row(), parent = build) {
+  const view = render(<Window session={session} parent={parent} />);
   await screen.findByText(/uncommitted file/);
-  return { show: (next: InboxAgent) => act(async () => { view.rerender(<Window session={next} />); }) };
+  return { show: (next: InboxAgent) => act(async () => { view.rerender(<Window session={next} parent={parent} />); }) };
 }
 const button = (name: string) => screen.getByRole('button', { name });
 
@@ -98,6 +99,21 @@ describe('End agent on a session', () => {
     expect(button('End agent')).toBeEnabled();
   });
 
+  it('says that the report goes in the findings once the agent it was started from has ended', async () => {
+    await open(row(), endedBuild);
+    expect(screen.getByText('It hasn’t written a report yet. Build has ended, so the report goes in the findings.')).toBeInTheDocument();
+    await userEvent.click(button('Send report, then end'));
+    expect(screen.getByText('It ends when the report is in the findings.')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['findings', 'Its report is in the findings.'],
+    ['parent', 'It sent Build its report. Build has ended.'],
+  ] as const)('never says an ended Build keeps working after a report to its %s', async (to, line) => {
+    await open(row({ sub_session_report: { asked_at: ASKED, to, arrived_at: ARRIVED } }), endedBuild);
+    expect(screen.getByText(line)).toBeInTheDocument();
+  });
+
   it('says so when the report could not be asked for', async () => {
     calls.ask.mockResolvedValue({ kind: 'failed' });
     await open();
@@ -109,19 +125,25 @@ describe('End agent on a session', () => {
 
 describe('Send report to Build', () => {
   it('asks once, waits while the session writes it, and can ask a session at rest again', async () => {
-    const { rerender } = render(<SendReportButton agent={row()} parentTitle="Build" />);
+    const { rerender } = render(<SendReportButton agent={row()} parent={build} />);
     await userEvent.click(button('Send report to Build'));
     expect(calls.ask).toHaveBeenCalledOnce();
     const asked = { sub_session_report: { asked_at: ASKED, to: 'parent' as const, arrived_at: null } };
-    rerender(<SendReportButton agent={row({ ...asked, group: 'working', state: 'working' })} parentTitle="Build" />);
+    rerender(<SendReportButton agent={row({ ...asked, group: 'working', state: 'working' })} parent={build} />);
     await userEvent.click(button('Waiting for its report'));
     expect(calls.ask).toHaveBeenCalledOnce();
-    rerender(<SendReportButton agent={row(asked)} parentTitle="Build" />);
+    rerender(<SendReportButton agent={row(asked)} parent={build} />);
     expect(button('Send report to Build')).not.toHaveAttribute('aria-disabled');
   });
 
+  it('adds the report to the findings once Build has ended', async () => {
+    render(<SendReportButton agent={row()} parent={endedBuild} />);
+    await userEvent.click(button('Add report to the findings'));
+    expect(calls.ask).toHaveBeenCalledOnce();
+  });
+
   it('is off while the session waits for an answer', async () => {
-    render(<SendReportButton agent={row({ group: 'needs_you', state: 'needs_you' })} parentTitle="Build" />);
+    render(<SendReportButton agent={row({ group: 'needs_you', state: 'needs_you' })} parent={build} />);
     await userEvent.click(button('Send report to Build'));
     expect(calls.ask).not.toHaveBeenCalled();
   });

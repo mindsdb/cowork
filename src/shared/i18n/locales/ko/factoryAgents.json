@@ -322,6 +322,7 @@
     "reportInFindings": "보고서를 발견한 내용에 추가함",
     "waitingForReport": "보고서를 기다리는 중",
     "sendReport": "{agent}에 보고서 보내기",
+    "addReport": "보고서를 발견한 내용에 추가",
     "askFailed": "보고서를 요청하지 못했습니다. 다시 시도하세요.",
     "cannotReport": {
       "stopped": "실행 중이 아니어서 보고서를 보낼 수 없습니다.",
@@ -329,10 +330,14 @@
     },
     "end": {
       "noReport": "{agent}에 아직 보고서를 보내지 않았습니다. 어느 쪽이든 {agent} 작업은 계속됩니다.",
+      "noReportParentEnded": "아직 보고서를 작성하지 않았습니다. {agent} 작업이 종료되어 보고서는 발견한 내용에 추가됩니다.",
       "reported": "보고서를 보냈습니다. {agent} 작업은 계속됩니다.",
+      "reportedParentEnded": "{agent}에 보고서를 보냈습니다. {agent} 작업은 종료되었습니다.",
+      "reportInFindings": "보고서가 발견한 내용에 있습니다.",
       "filesLost": "{count, plural, other {커밋되지 않은 파일 #개가 사라집니다.}}",
       "moreFiles": "{count, plural, other {외 #개}}",
       "endsWhen": "{agent}에 보고서가 도착하면 종료됩니다.",
+      "endsWhenInFindings": "보고서가 발견한 내용에 추가되면 종료됩니다.",
       "now": "보고서 없이 지금 종료",
       "sendThenEnd": "보고서를 보낸 뒤 종료",
       "withoutReport": "보고서 없이 종료"

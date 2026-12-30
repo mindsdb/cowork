@@ -322,6 +322,7 @@
     "reportInFindings": "レポートを調査結果に追加しました",
     "waitingForReport": "レポートを待っています",
     "sendReport": "{agent}にレポートを送る",
+    "addReport": "レポートを調査結果に追加",
     "askFailed": "レポートを依頼できませんでした。もう一度お試しください。",
     "cannotReport": {
       "stopped": "実行中ではないため、レポートを送れません。",
@@ -329,10 +330,14 @@
     },
     "end": {
       "noReport": "{agent}にまだレポートを送っていません。どちらの場合も{agent}は作業を続けます。",
+      "noReportParentEnded": "まだレポートを書いていません。{agent}は終了しているため、レポートは調査結果に入ります。",
       "reported": "レポートを送りました。{agent}は作業を続けます。",
+      "reportedParentEnded": "{agent}にレポートを送りました。{agent}は終了しています。",
+      "reportInFindings": "レポートは調査結果にあります。",
       "filesLost": "{count, plural, other {コミットされていないファイル # 件が失われます。}}",
       "moreFiles": "{count, plural, other {ほか # 件}}",
       "endsWhen": "{agent}が受け取ると終了します。",
+      "endsWhenInFindings": "レポートが調査結果に入ると終了します。",
       "now": "レポートなしで今すぐ終了",
       "sendThenEnd": "レポートを送ってから終了",
       "withoutReport": "レポートなしで終了"

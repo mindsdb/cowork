@@ -322,6 +322,7 @@
     "reportInFindings": "Rapport ajouté aux résultats",
     "waitingForReport": "En attente de son rapport",
     "sendReport": "Envoyer le rapport à {agent}",
+    "addReport": "Ajouter le rapport aux résultats",
     "askFailed": "Impossible de demander son rapport. Réessayez.",
     "cannotReport": {
       "stopped": "Elle n’est pas en cours d’exécution et ne peut donc pas envoyer de rapport.",
@@ -329,10 +330,14 @@
     },
     "end": {
       "noReport": "Elle n’a pas encore envoyé de rapport à {agent}. {agent} continue de travailler dans tous les cas.",
+      "noReportParentEnded": "Elle n’a pas encore écrit de rapport. {agent} est terminé, donc le rapport va dans les résultats.",
       "reported": "Elle a envoyé son rapport. {agent} continue de travailler.",
+      "reportedParentEnded": "Elle a envoyé son rapport à {agent}. {agent} est terminé.",
+      "reportInFindings": "Son rapport est dans les résultats.",
       "filesLost": "{count, plural, one {# fichier sans commit sera perdu.} other {# fichiers sans commit seront perdus.}}",
       "moreFiles": "{count, plural, one {et # autre} other {et # autres}}",
       "endsWhen": "Elle se termine quand {agent} le reçoit.",
+      "endsWhenInFindings": "Elle se termine quand le rapport est dans les résultats.",
       "now": "Terminer maintenant sans rapport",
       "sendThenEnd": "Envoyer le rapport, puis terminer",
       "withoutReport": "Terminer sans rapport"

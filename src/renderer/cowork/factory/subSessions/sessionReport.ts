@@ -2,6 +2,8 @@
  * What the screens read of a session's report: whether it can send one now,
  * whether one is on its way, and the agent that gets it.
  */
+import { agentTitle } from '../agents/agentsLabels';
+import type { Translate } from '../inbox/inboxLabels';
 import { agentWorks, type InboxAgent, type InboxSnapshot } from '../inbox/inboxModel';
 
 /* Why a session can't write its report now, or null when it can: it isn't
@@ -23,6 +25,14 @@ export function reportOnItsWay(agent: InboxAgent): boolean {
 export interface SessionAndParent {
   agent: InboxAgent;
   parent: InboxAgent | undefined;
+}
+
+/* The press that asks for the report. An ended agent takes no messages, so
+   the report then goes in the findings, as
+   sub_session_reports.ask_for_report_in_transaction in cowork-server sends it. */
+export function askForReportLabel(t: Translate, parent: InboxAgent): string {
+  return parent.group === 'ended' ? t('session.addReport', { ns: 'factoryAgents' })
+    : t('session.sendReport', { ns: 'factoryAgents', agent: agentTitle(t, parent) });
 }
 
 /* The session with that id and the agent it was started from, or null for an

@@ -322,6 +322,7 @@
     "reportInFindings": "Informe añadido a los hallazgos",
     "waitingForReport": "Esperando su informe",
     "sendReport": "Enviar informe a {agent}",
+    "addReport": "Añadir informe a los hallazgos",
     "askFailed": "No se pudo pedir su informe. Inténtalo de nuevo.",
     "cannotReport": {
       "stopped": "No está en ejecución, así que no puede enviar un informe.",
@@ -329,10 +330,14 @@
     },
     "end": {
       "noReport": "Aún no ha enviado un informe a {agent}. {agent} sigue trabajando en cualquier caso.",
+      "noReportParentEnded": "Aún no ha escrito un informe. {agent} ha finalizado, así que el informe va a los hallazgos.",
       "reported": "Ya envió su informe. {agent} sigue trabajando.",
+      "reportedParentEnded": "Ya envió su informe a {agent}. {agent} ha finalizado.",
+      "reportInFindings": "Su informe está en los hallazgos.",
       "filesLost": "{count, plural, one {Se perderá # archivo sin commit.} other {Se perderán # archivos sin commit.}}",
       "moreFiles": "{count, plural, one {y # más} other {y # más}}",
       "endsWhen": "Finaliza cuando {agent} lo reciba.",
+      "endsWhenInFindings": "Finaliza cuando el informe esté en los hallazgos.",
       "now": "Finalizar ahora sin informe",
       "sendThenEnd": "Enviar informe y finalizar",
       "withoutReport": "Finalizar sin informe"

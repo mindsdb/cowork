@@ -365,7 +365,7 @@ function AgentVisit({ sessionId, section, navigation, notification, receipt, inb
           {Ico.refresh(12)} {t('agent.resume')}
         </Button>}
         {noteResume && !terminalAlone && <NoteResumeButton agent={row} name={title} variant="subtle" icon={Ico.refresh(12)} />}
-        {live && session && parentTitle !== null && <SendReportButton agent={session.agent} parentTitle={parentTitle} />}
+        {live && session?.parent && <SendReportButton agent={session.agent} parent={session.parent} />}
         <EndAgentAction sessionId={sessionId} name={title} handle={handle} coordinator={flowAgent === 'coordinator'}
           offered={live} onEnded={readAgain} />
         {!terminalAlone && <NewSessionMenu sessionId={sessionId} />}

@@ -50,8 +50,11 @@ export function SessionLosses({ name, check: { load, reload } }: { name: string;
 export function SessionEndLine({ agent, parent }: SessionAndParent) {
   const { t } = useTranslation('factoryAgents');
   const to = parent ? agentTitle(t, parent) : '';
-  if (agent.sub_session_report?.arrived_at) return <p className="m-0">{t('session.end.reported', { agent: to })}</p>;
-  return <p className="m-0">{t('session.end.noReport', { agent: to })}</p>;
+  const parentEnded = parent?.group === 'ended';
+  const report = agent.sub_session_report;
+  let line = parentEnded ? 'noReportParentEnded' : 'noReport';
+  if (report?.arrived_at) line = report.to === 'findings' ? 'reportInFindings' : parentEnded ? 'reportedParentEnded' : 'reported';
+  return <p className="m-0">{t('session.end.' + line, { agent: to })}</p>;
 }
 
 export interface EndSessionDialogProps {
@@ -114,7 +117,7 @@ export function EndSessionDialog({ session, onClose, onEnded }: EndSessionDialog
         {(ending.changed || phase === 'changed') && <p role="status" className="m-0">{t('end.changed')}</p>}
         {waiting ? <>
           <p role="status" className="m-0 flex items-center gap-2 text-ink"><Icon of={LoaderCircle} size={14} className="text-accent" />{t('session.waitingForReport')}</p>
-          <p className="m-0">{t('session.end.endsWhen', { agent: to })}</p>
+          <p className="m-0">{parent?.group === 'ended' ? t('session.end.endsWhenInFindings') : t('session.end.endsWhen', { agent: to })}</p>
         </> : <>
           <SessionEndLine agent={agent} parent={parent} />
           {block && <p className="m-0">{t('session.cannotReport.' + block)}</p>}

@@ -60,7 +60,7 @@ import type { AgentLatestPage, ClaudeTrustWaitFolder } from '../../../../shared/
 import { isWaitingChangeCard } from '../../../../shared/factory-notifications';
 import type { FactoryAsk } from '../asks/types';
 import { NestLines } from '../subSessions/NestLines';
-import { reportBlock, reportOnItsWay } from '../subSessions/sessionReport';
+import { askForReportLabel, reportBlock, reportOnItsWay } from '../subSessions/sessionReport';
 import type { NestPlace } from '../subSessions/sessionTree';
 import { useAskForReport } from '../subSessions/useAskForReport';
 import type { InboxAgent, SessionCost } from '../inbox/inboxModel';
@@ -485,7 +485,7 @@ export function AgentRow({
         items={[
           { id: 'open', label: t('row.open'), onClick: open },
           ...(!quiet && hasTerminal(agent) ? [{ id: 'open-terminal', label: factoryT('asks.openTerminal'), onClick: openTerminal }] : []),
-          ...(parent && agent.group !== 'ended' ? [{ id: 'send-report', label: t('session.sendReport', { agent: agentTitle(t, parent) }),
+          ...(parent && agent.group !== 'ended' ? [{ id: 'send-report', label: askForReportLabel(t, parent),
             disabled: reportBlock(agent) !== null || reportOnItsWay(agent) || report.state === 'asking', offReason: undefined, onClick: () => { void report.ask(); } }] : []),
         ]}
         onEnd={onEnd} onDeleteRecords={onDeleteRecords} />

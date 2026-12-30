@@ -322,6 +322,7 @@
     "reportInFindings": "Relatório adicionado às descobertas",
     "waitingForReport": "Aguardando o relatório",
     "sendReport": "Enviar relatório para {agent}",
+    "addReport": "Adicionar relatório às descobertas",
     "askFailed": "Não foi possível pedir o relatório. Tente de novo.",
     "cannotReport": {
       "stopped": "Ela não está em execução, então não pode enviar um relatório.",
@@ -329,10 +330,14 @@
     },
     "end": {
       "noReport": "Ela ainda não enviou um relatório para {agent}. {agent} continua trabalhando de qualquer forma.",
+      "noReportParentEnded": "Ela ainda não escreveu um relatório. {agent} foi encerrado, então o relatório vai para as descobertas.",
       "reported": "Ela enviou o relatório. {agent} continua trabalhando.",
+      "reportedParentEnded": "Ela enviou o relatório para {agent}. {agent} foi encerrado.",
+      "reportInFindings": "O relatório dela está nas descobertas.",
       "filesLost": "{count, plural, one {# arquivo sem commit será perdido.} other {# arquivos sem commit serão perdidos.}}",
       "moreFiles": "{count, plural, one {e mais #} other {e mais #}}",
       "endsWhen": "Ela é encerrada quando {agent} o recebe.",
+      "endsWhenInFindings": "Ela é encerrada quando o relatório está nas descobertas.",
       "now": "Encerrar agora sem relatório",
       "sendThenEnd": "Enviar relatório e encerrar",
       "withoutReport": "Encerrar sem relatório"

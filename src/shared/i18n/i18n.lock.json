@@ -201075,6 +201075,40 @@
       "text": "3f3a48b6ddb7"
     }
   },
+  "factoryAgents:session.addReport": {
+    "de": {
+      "from": "cff0bf58bfa1",
+      "text": "773657bdb3b9"
+    },
+    "es": {
+      "from": "cff0bf58bfa1",
+      "text": "1d7bb71e558c"
+    },
+    "fr": {
+      "from": "cff0bf58bfa1",
+      "text": "0e2c5fdb97da"
+    },
+    "it": {
+      "from": "cff0bf58bfa1",
+      "text": "fec3fa35ff7b"
+    },
+    "ja": {
+      "from": "cff0bf58bfa1",
+      "text": "0bbef7b4a853"
+    },
+    "ko": {
+      "from": "cff0bf58bfa1",
+      "text": "152afb68fee0"
+    },
+    "pt-BR": {
+      "from": "cff0bf58bfa1",
+      "text": "8fdcfea329db"
+    },
+    "zh-CN": {
+      "from": "cff0bf58bfa1",
+      "text": "bb886aadb5f8"
+    }
+  },
   "factoryAgents:session.askFailed": {
     "de": {
       "from": "1a3a916e0b17",
@@ -201211,6 +201245,40 @@
       "text": "d5d67189cb48"
     }
   },
+  "factoryAgents:session.end.endsWhenInFindings": {
+    "de": {
+      "from": "57007371c68b",
+      "text": "57fb3fa4d67f"
+    },
+    "es": {
+      "from": "57007371c68b",
+      "text": "ee7ca3cb3141"
+    },
+    "fr": {
+      "from": "57007371c68b",
+      "text": "5f207d217de9"
+    },
+    "it": {
+      "from": "57007371c68b",
+      "text": "b8baf073f35b"
+    },
+    "ja": {
+      "from": "57007371c68b",
+      "text": "61a6ac921f68"
+    },
+    "ko": {
+      "from": "57007371c68b",
+      "text": "6587e82f9c4a"
+    },
+    "pt-BR": {
+      "from": "57007371c68b",
+      "text": "eabff50ffecb"
+    },
+    "zh-CN": {
+      "from": "57007371c68b",
+      "text": "fd0f8a075fc5"
+    }
+  },
   "factoryAgents:session.end.filesLost": {
     "de": {
       "from": "cbe52bad33a6",
@@ -201313,6 +201381,40 @@
       "text": "556583a9b4c8"
     }
   },
+  "factoryAgents:session.end.noReportParentEnded": {
+    "de": {
+      "from": "8b26417205ad",
+      "text": "3deecee1f7ab"
+    },
+    "es": {
+      "from": "8b26417205ad",
+      "text": "692172aafe19"
+    },
+    "fr": {
+      "from": "8b26417205ad",
+      "text": "5f7b46cc6ddf"
+    },
+    "it": {
+      "from": "8b26417205ad",
+      "text": "f2496630c4a1"
+    },
+    "ja": {
+      "from": "8b26417205ad",
+      "text": "8f796fbf8016"
+    },
+    "ko": {
+      "from": "8b26417205ad",
+      "text": "55399ce53a09"
+    },
+    "pt-BR": {
+      "from": "8b26417205ad",
+      "text": "02d494d1b665"
+    },
+    "zh-CN": {
+      "from": "8b26417205ad",
+      "text": "00d11d9c7a35"
+    }
+  },
   "factoryAgents:session.end.now": {
     "de": {
       "from": "0849b834a948",
@@ -201347,6 +201449,40 @@
       "text": "2174b193673b"
     }
   },
+  "factoryAgents:session.end.reportInFindings": {
+    "de": {
+      "from": "89d06cf56a8c",
+      "text": "c887fa3b7598"
+    },
+    "es": {
+      "from": "89d06cf56a8c",
+      "text": "0b1e3b549d31"
+    },
+    "fr": {
+      "from": "89d06cf56a8c",
+      "text": "2b1c55918cb9"
+    },
+    "it": {
+      "from": "89d06cf56a8c",
+      "text": "150264d6f114"
+    },
+    "ja": {
+      "from": "89d06cf56a8c",
+      "text": "be4bc94eada1"
+    },
+    "ko": {
+      "from": "89d06cf56a8c",
+      "text": "8fc34aa0dee5"
+    },
+    "pt-BR": {
+      "from": "89d06cf56a8c",
+      "text": "7bb15431c40f"
+    },
+    "zh-CN": {
+      "from": "89d06cf56a8c",
+      "text": "2d5c6033bcc5"
+    }
+  },
   "factoryAgents:session.end.reported": {
     "de": {
       "from": "ef8845287ac4",
@@ -201379,6 +201515,40 @@
     "zh-CN": {
       "from": "ef8845287ac4",
       "text": "46ddd26f865e"
+    }
+  },
+  "factoryAgents:session.end.reportedParentEnded": {
+    "de": {
+      "from": "1a23c0fa1c2b",
+      "text": "525ffa822882"
+    },
+    "es": {
+      "from": "1a23c0fa1c2b",
+      "text": "606ba2c4160c"
+    },
+    "fr": {
+      "from": "1a23c0fa1c2b",
+      "text": "b5ff1a92cfaa"
+    },
+    "it": {
+      "from": "1a23c0fa1c2b",
+      "text": "63d08715467b"
+    },
+    "ja": {
+      "from": "1a23c0fa1c2b",
+      "text": "ce8acc17c5a6"
+    },
+    "ko": {
+      "from": "1a23c0fa1c2b",
+      "text": "bc9aeba57f9f"
+    },
+    "pt-BR": {
+      "from": "1a23c0fa1c2b",
+      "text": "61b76ec463fc"
+    },
+    "zh-CN": {
+      "from": "1a23c0fa1c2b",
+      "text": "286c8721e173"
     }
   },
   "factoryAgents:session.end.sendThenEnd": {

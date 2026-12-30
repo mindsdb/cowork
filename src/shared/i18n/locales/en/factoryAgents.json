@@ -322,6 +322,7 @@
     "reportInFindings": "Report added to the findings",
     "waitingForReport": "Waiting for its report",
     "sendReport": "Send report to {agent}",
+    "addReport": "Add report to the findings",
     "askFailed": "Couldn’t ask for its report. Try again.",
     "cannotReport": {
       "stopped": "It isn’t running, so it can’t send a report.",
@@ -329,10 +330,14 @@
     },
     "end": {
       "noReport": "It hasn’t sent {agent} a report yet. {agent} keeps working either way.",
+      "noReportParentEnded": "It hasn’t written a report yet. {agent} has ended, so the report goes in the findings.",
       "reported": "It sent its report. {agent} keeps working.",
+      "reportedParentEnded": "It sent {agent} its report. {agent} has ended.",
+      "reportInFindings": "Its report is in the findings.",
       "filesLost": "{count, plural, one {# uncommitted file will be lost.} other {# uncommitted files will be lost.}}",
       "moreFiles": "{count, plural, one {and # more} other {and # more}}",
       "endsWhen": "It ends when {agent} gets it.",
+      "endsWhenInFindings": "It ends when the report is in the findings.",
       "now": "End now without report",
       "sendThenEnd": "Send report, then end",
       "withoutReport": "End without report"
