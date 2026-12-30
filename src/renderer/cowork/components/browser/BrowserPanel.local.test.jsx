@@ -658,6 +658,19 @@ describe('the desktop browser pane', () => {
       expect(screen.queryByRole('alert')).toBeNull();
     });
 
+    it('drops the error and the typed text on Escape', async () => {
+      render(<BrowserPanel sessionId="t-abc" onClose={vi.fn()} onOpenUrl={vi.fn(async () => { throw new Error('bad url'); })} onSend={vi.fn()} />);
+      emit(state());
+      act(() => bar().focus());
+      fireEvent.change(bar(), { target: { value: 'metadata.google.internal' } });
+      fireEvent.submit(bar().closest('form'));
+      await flush();
+      expect(screen.getByRole('alert')).toBeInTheDocument();
+      fireEvent.keyDown(bar(), { key: 'Escape' });
+      expect(bar()).toHaveValue('https://shop.example.test/cart');
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
     it('drops the error once the bar shows the page again', async () => {
       render(<BrowserPanel sessionId="t-abc" onClose={vi.fn()} onOpenUrl={vi.fn(async () => { throw new Error('bad url'); })} onSend={vi.fn()} />);
       emit(state());

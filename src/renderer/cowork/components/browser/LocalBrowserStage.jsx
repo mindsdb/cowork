@@ -176,7 +176,11 @@ function AddressBar({ url, loading, onSend, onOpenUrl }) {
         onFocus={editable ? () => { selectOnRender.current = true; setFocused(true); } : undefined}
         onBlur={() => { setFocused(false); setDraft(null); setFailed(false); focusingClick.current = false; }}
         onChange={(event) => { setDraft(event.target.value); setFailed(false); }}
-        onKeyDown={(event) => { if (event.key === 'Escape') setDraft(url); }}
+        onKeyDown={(event) => {
+          if (event.key !== 'Escape') return;
+          setDraft(null);
+          setFailed(false);
+        }}
         spellCheck={false}
         autoCapitalize="off"
         autoCorrect="off"
