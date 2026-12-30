@@ -1,6 +1,7 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import { buttonRow } from './helpers/button-row';
 import { axeViolations } from './helpers/axe';
+import { USER_AGENTS } from './helpers/user-agents';
 
 /* What Factory's parts hold fits inside their boxes, with the longest words
    they show, in a whole window's pane and in a split's. happy-dom has no
@@ -176,6 +177,24 @@ test('repeated sub-issues show the whole proposal and require the approval short
   await create.press(shortcut!);
   await expect.poll(() => answers.jsonValue()).toEqual([{ askId: 'sub-issues', body: { decision: 'allow_once' } }]);
 });
+
+/* A proposed Linear write stays a full card under the stage row while the
+   row's Answer holds another ask. French has the longest buttons. */
+for (const [name, platform] of [['a Mac', 'mac'], ['Linux', 'linux']] as const) {
+  test.describe(`on ${name}`, () => {
+    test.use({ userAgent: USER_AGENTS[platform] });
+    test("a Linear card under the stage row stays inside the row's column in a narrow pane", async ({ page }) => {
+      await page.addInitScript(() => localStorage.setItem('cowork.language', 'fr'));
+      await openAskPage(page, 'stage-card', 320);
+      await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
+      const cards = page.locator('.factory-stage-row__cards');
+      const card = cards.locator('.factory-ask--linear');
+      await expect(card).toBeVisible();
+      expect(right(await box(card))).toBeLessThanOrEqual(right(await box(cards)) + 0.5);
+      await expectInside(cards);
+    });
+  });
+}
 
 test('a repeated refused plan has one accessible warning inside Details and one under the steps after closing', async ({ page }) => {
   await openAskPage(page, 'refusal&repeated', SPLIT);

@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { ENTER_HINTS, USER_AGENTS } from './helpers/user-agents';
 
 /*
  * The work item page's layout, measured in a real browser on the boards'
@@ -271,6 +272,41 @@ test("shows an Anton agent's last reply over its composer, in the same column", 
     expect(Math.abs(pane.y + pane.height - composer.y - composer.height - 22), tab).toBeLessThanOrEqual(1);
   }
 });
+
+/* The card folds Revise into its menu by the room its column gives it. A
+   column that grows with the card's words would unfold it again, and so on
+   from frame to frame. In German, Revise has no room in the Chat beside the
+   document at this width. */
+for (const [name, platform] of [['a Mac', 'mac'], ['Linux', 'linux']] as const) {
+  test.describe(`on ${name}`, () => {
+    test.use({ userAgent: USER_AGENTS[platform] });
+    test("keeps the hand-off card still from frame to frame, and inside the Chat's column, in German at 1260px", async ({ page }) => {
+      await page.addInitScript(() => localStorage.setItem('cowork.language', 'de'));
+      await openScene(page, 'wi-no-terminal-handoff', 1260);
+      await expect(page.locator('html')).toHaveAttribute('lang', 'de');
+      const drafts = page.locator('.factory-wi-session__chat .factory-chat__drafts');
+      await expect(drafts.locator('.factory-ask__buttons kbd')).toHaveText(ENTER_HINTS[platform]);
+      const frames = await drafts.evaluate(async column => {
+        const nextFrame = () => new Promise(resolve => { requestAnimationFrame(resolve); });
+        for (let settling = 0; settling < 6; settling += 1) await nextFrame();
+        const seen: { revise: boolean; keysOut: boolean; width: number; past: number }[] = [];
+        for (let at = 0; at < 24; at += 1) {
+          await nextFrame();
+          const card = column.querySelector('.factory-ask')!;
+          const row = card.querySelector('.factory-ask__buttons')!;
+          const ends = [card, ...row.querySelectorAll('button')].map(part => part.getBoundingClientRect().right);
+          seen.push({
+            revise: row.querySelector('.factory-ask__revise') !== null, keysOut: row.hasAttribute('data-keys-out'),
+            width: card.getBoundingClientRect().width, past: Math.max(0, ...ends.map(end => end - column.getBoundingClientRect().right)),
+          });
+        }
+        return seen;
+      });
+      for (const frame of frames) expect(frame).toEqual({ ...frames[0], revise: false });
+      expect(frames[0].past).toBeLessThanOrEqual(0.5);
+    });
+  });
+}
 
 for (const [scene, agent] of [['wi-no-terminal', 'a Codex on MindsHub'], ['wi-anton-build', 'an Anton']] as const) {
   for (const width of [1440, 900]) {

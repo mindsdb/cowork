@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { ENTER_HINTS, USER_AGENTS } from './helpers/user-agents';
 
 /* The Start box and the coordinator's chat at the widths their boards draw.
    happy-dom has no layout, so whether a label is cut, a pick leaves its box
@@ -382,13 +383,13 @@ test("the coordinator's picks have no border at rest, and the open harness pick 
 });
 
 /* Widths where a Mac's "⌘↵" leaves Dismiss whole and "Ctrl+↵" beside Apply selected would cut it. */
-for (const [name, userAgent, hint] of [['a Mac', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', '⌘↵'], ['Linux', 'Mozilla/5.0 (X11; Linux x86_64)', 'Ctrl+↵']] as const) {
+for (const [name, platform] of [['a Mac', 'mac'], ['Linux', 'linux']] as const) {
   test(`the change card in a narrow panel keeps Dismiss whole on ${name}`, async ({ browser, baseURL }) => {
-    const page = await browser.newPage({ userAgent, baseURL });
+    const page = await browser.newPage({ userAgent: USER_AGENTS[platform], baseURL });
     for (const width of [300, 303, 306, 440]) {
       await page.goto(`/coordinator-panel-fixture.html?style=normal&width=${width}&case=change`);
       const card = page.locator('.factory-change-card');
-      await expect(card.locator('kbd')).toHaveText(hint);
+      await expect(card.locator('kbd')).toHaveText(ENTER_HINTS[platform]);
       const words = card.getByRole('button', { name: 'Dismiss' }).locator('span');
       await expect.poll(async () => words.evaluate(element => element.scrollWidth <= element.clientWidth), `${width}px`).toBe(true);
     }
@@ -652,7 +653,9 @@ test('Factory work-item tabs cycle from the running agent terminal and reopen wi
   await expect(notice).toBeVisible();
   await expect(notice).toHaveCSS('font-size', '13px');
   await expect(notice).toHaveCSS('font-weight', '400');
-  await page.keyboard.press('Meta+Shift+t');
+  /* Cmd on a Mac and Ctrl elsewhere, as the browser names its computer. */
+  const command = await page.evaluate(() => /Mac/.test(navigator.userAgent)) ? 'Meta' : 'Control';
+  await page.keyboard.press(command + '+Shift+t');
   await expect(login).toHaveAttribute('aria-selected', 'true');
   await expect(bar).toContainText('Build');
   await page.getByRole('button', { name: 'Back', exact: true }).click();

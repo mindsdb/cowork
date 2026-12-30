@@ -8,7 +8,7 @@
     <script>
       window.__widgetAsks = [];
       window.antontron = {
-        getPlatform: function () { return 'darwin'; },
+        getPlatform: function () { return /Mac/.test(navigator.userAgent) ? 'darwin' : /Windows/.test(navigator.userAgent) ? 'win32' : 'linux'; },
         widgetWindow: function (op, args) { window.__widgetAsks.push({ op: op, args: args || {} }); return Promise.resolve({ ok: true }); },
         // A generating widget's progress and a change said by voice: the fixture feeds them (window.__widgetFeed).
         onWidgetProgress: function (cb) { var f = window.__widgetFeed; f.progress.push(cb); return function () { f.progress = f.progress.filter(function (x) { return x !== cb; }); }; },
