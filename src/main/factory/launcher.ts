@@ -27,7 +27,7 @@ import {
 import { makesBranch, type BranchCheckAnswer, type BranchTarget } from '../../shared/factory-branch';
 import { codexFolderSetting, codexRecommendation, effectiveClaudeMode, permissionAgent, type CodexSetting, type PermissionAgent } from '../../shared/factory-permission';
 import type {
-  CodexCheckout, EndAgentResult, HeldBranch, HeldSetup, HostedAgentInfo, LaunchOptions, LaunchRefusal, LaunchResult,
+  CodexCheckout, EndAgentResult, HeldBranch, HeldSetup, HostedAgentInfo, HostedAgentStatus, LaunchOptions, LaunchRefusal, LaunchResult,
   LibraryFolderOverlap, MindsHubNotice, RestoreStopNotice, ResumeFailure, ResumeResult, SetupAction, StartAgainIntent, StartAgainRow, StoppedLaunch,
   TerminalChunk,
   TerminalPage,
@@ -285,6 +285,7 @@ export interface EditorModeRequest extends PermissionKeysRequest {
 }
 
 export type LauncherEvent =
+  | { readonly type: 'status'; readonly sessionId: string }
   | { readonly type: 'opened'; readonly agent: HostedAgentInfo }
   /* A relaunch that opens no page, as a restore at the start, has its row
      confirmed, so a page already open for the agent reads it again. */
@@ -383,6 +384,8 @@ export interface FactoryLauncherDeps {
   };
   readonly readPermissionKeys: (request: PermissionKeysRequest) => Promise<ClaudePermissionKeys>;
   readonly telemetryChoice: (env: Readonly<Record<string, string>>, hostedProjectId?: string) => Promise<TelemetryChoice>;
+  /* Without a local settings check, a missing terminal's cause is unknown. */
+  readonly settingsPredateStart?: (accountHome: string, sessionId: string) => Promise<boolean>;
   readonly writeFolder: (paths: SessionFilePaths, contents: SessionFolderContents) => Promise<SessionFolderWrite>;
   /* Rewrites a relaunched agent's existing folder in place, or makes it
      when it is missing (rewriteSessionFolder in session-files.ts). */
@@ -582,6 +585,7 @@ export interface FactoryLauncher {
   worktreeAuthority(sessionId: string): Promise<WorktreeCall<WorktreeAuthority>>;
   reacquireWorktree(sessionId: string, expectedHolder: string | null): Promise<WorktreeCall<true>>;
   agents(): HostedAgentInfo[];
+  agentStatus(sessionId: string, launchSeq?: number | null): Promise<HostedAgentStatus>;
   /* Whether the current scope's tab of the session exited and its agent
      doesn't come back (comesBack): no restore, Resume or trust step's Start
      again waits for it. False while this run holds no such tab. */
@@ -684,6 +688,9 @@ export interface FactoryLauncher {
   /* Whether this run holds a live process, or a start under way, for the
      session. */
   holdsSession(sessionId: string): boolean;
+  /* Show a listed restore as starting until it opens or the pass releases it.
+     This does not claim the session for holdsSession. */
+  queueRestore(sessionId: string): () => void;
   /* Whether a tab of this run holds the session's live process, with no
      start under way counted. */
   liveTab(sessionId: string): boolean;
@@ -1273,6 +1280,10 @@ function linearOrGitHubToolServers(keys: ClaudePermissionKeys): string[] {
 
 export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLauncher {
   const tabs = new Map<string, HostedTab>();
+  /* A hosted launch can have a sidecar session before it has a tab. Once
+     installed, the tab's pending row carries the wait through any retries. */
+  const opening = new Map<string, string>();
+  const queuedRestores = new Map<string, { scope: string; generation: string }>();
   const launching = new Map<string, Promise<LaunchResult>>();
   const heldSetups = new Map<string, {
     sessionId: string;
@@ -1602,13 +1613,55 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     ]);
   }
 
+  function statusChanged(scope: string, sessionId: string): void {
+    if (deps.currentScope() === scope) deps.emit({ type: 'status', sessionId });
+  }
+
+  function queueRestore(sessionId: string): () => void {
+    const scope = deps.currentScope();
+    const generation = deps.generation();
+    if (!scope || generation === null || stopping || deps.quitting() || holds(sessionId) || endedSessions.has(sessionId)) {
+      return () => {};
+    }
+    const queued = { scope, generation };
+    queuedRestores.set(sessionId, queued);
+    statusChanged(scope, sessionId);
+    return () => {
+      // Another pass may already have listed this session under a new sidecar or store.
+      if (queuedRestores.get(sessionId) !== queued) return;
+      queuedRestores.delete(sessionId);
+      statusChanged(scope, sessionId);
+    };
+  }
+
+  function cancelOpening(scope: string, sessionId: string): void {
+    if (opening.get(sessionId) !== scope) return;
+    opening.delete(sessionId);
+    statusChanged(scope, sessionId);
+  }
+
+  async function trackOpening<T>(scope: string, sessionId: string, start: () => Promise<T>): Promise<T> {
+    if (queuedRestores.get(sessionId)?.scope === scope) queuedRestores.delete(sessionId);
+    opening.set(sessionId, scope);
+    statusChanged(scope, sessionId);
+    try {
+      return await start();
+    } finally {
+      cancelOpening(scope, sessionId);
+    }
+  }
+
   function finishHistory(tab: HostedTab): void {
     if (recent.includes(tab)) return;
     recent.push(tab);
     while (recent.length > 16) {
       const oldest = recent.shift()!;
       oldest.buffer.clear();
-      if (tabs.get(oldest.info.sessionId) === oldest) tabs.delete(oldest.info.sessionId);
+      const { sessionId } = oldest.info;
+      if (tabs.get(sessionId) === oldest) {
+        tabs.delete(sessionId);
+        statusChanged(oldest.scope, sessionId);
+      }
     }
   }
 
@@ -1623,6 +1676,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     function retireIfStale(result: CallResult): boolean {
       if (!staleLaunch(result)) return false;
       tab.rowState = 'superseded';
+      if (tabs.get(sessionId) === tab) statusChanged(scope, sessionId);
       const registration = registrations.get(sessionId);
       if (registration?.launchSeq === launchSeq && registration.scope === scope) registrations.delete(sessionId);
       // Retire this PTY only. The newer launch owns the session's files and worktrees.
@@ -1644,12 +1698,21 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
             await finishEnded(put.replacedSession, scope);
           }
           tab.rowState = 'confirmed';
-          if (tabs.get(sessionId) === tab && deps.currentScope() === scope && !deps.quitting() && !endedSessions.has(sessionId)) {
-            deps.emit(tab.announce ? { type: 'opened', agent: tab.info } : { type: 'relaunched', sessionId });
+          if (tabs.get(sessionId) === tab && deps.currentScope() === scope && !deps.quitting()) {
+            /* End can beat the reply that confirms a retained exit.
+               Let an existing reader find it without opening a page. */
+            if (endedSessions.has(sessionId)) statusChanged(scope, sessionId);
+            else if (tab.announce) {
+              deps.emit({ type: 'opened', agent: tab.info });
+              // An early exit has no separate exit event. Opened carries only the tab metadata.
+              if (tab.exit && !tab.buffer.hasOutput) statusChanged(scope, sessionId);
+            } else deps.emit({ type: 'relaunched', sessionId });
           }
         } else {
           tab.launchEnded = true;
+          const wasEnded = endedSessions.has(sessionId);
           endedSessions.add(sessionId);
+          if (!wasEnded && tabs.get(sessionId) === tab) statusChanged(scope, sessionId);
           /* ended() releases nothing for a tab the quit stops, or stopped, or
              whose process exited alone, since its agent could come back. This
              one can't. */
@@ -1892,7 +1955,10 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
        before its go, takes it off. The page hears that before the exit. */
     if (cause !== 'relaunch') endRestartMarks(tab);
     tab.info = { ...tab.info, running: false, exitCode, resumable };
-    if (current && tab.rowState === 'confirmed' && deps.currentScope() === tab.scope) deps.emit({ type: 'exit', sessionId, exitCode, resumable });
+    if (current && tab.rowState === 'confirmed' && deps.currentScope() === tab.scope) {
+      deps.emit({ type: 'exit', sessionId, exitCode, resumable });
+      if (!tab.buffer.hasOutput) statusChanged(tab.scope, sessionId);
+    }
     if (current && !quitting) deps.agentEnded?.(sessionId, comesBack(tab));
     const host = tab.host;
     tab.host = null;
@@ -2395,6 +2461,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     ownedTab = tab;
     void deps.agentProcesses?.started(pid, sessionId);
     tabs.set(sessionId, tab);
+    opening.delete(sessionId);
     deps.claudeProcessesChanged?.();
     /* An end that lands while claude starts stops it here, past the last
        check. The durable obligation changes from cancelling setup to
@@ -2695,7 +2762,11 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         const setup = prepared.answer.setup;
         if (setup && !setup.ok && action !== 'start_anyway') {
           const refusal: HeldSetup = { code: 'setup_failed', output: setup.output, timedOut: setup.timedOut };
-          heldSetups.set(key, { sessionId, refusal, openedSeq, resume: proceed, cancel: async () => { await fail('worktree_failed'); } });
+          heldSetups.set(key, {
+            sessionId, refusal, openedSeq,
+            resume: (action) => trackOpening(scope, sessionId, () => proceed(action)),
+            cancel: async () => { await fail('worktree_failed'); },
+          });
           return { ok: false, refusal };
         }
         heldSetups.delete(key);
@@ -3099,32 +3170,34 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         return { ok: false, refusal: { code: 'go_unanswered' } };
       }
     }
-    const setup = harness === 'claude_code' && await opensOnSetup(options.hostedProjectId !== undefined);
-    const go = await deps.client.goCheck({
-      ask_id: askId, session_id: sessionId, telemetry, harness_version: preflight.harnessVersion,
-      ...(setup && { first_run_setup: true }),
-      ...(options.skillWarningRevision && { skill_warning_revision: options.skillWarningRevision }),
-      ...(harness !== 'claude_code' && { harness }),
-      ...(codex?.trustStep && { trust_step: true }),
-      ...(shellEffortOverride && { shell_effort_override: shellEffortOverride }),
-      ...(expected !== undefined && { expected_opened_seq: expected }),
-    }, uiLocale);
-    if (!go.ok) {
-      // A launch the user ended while the check waited keeps its end. A
-      // version_mismatch reports go_check_unanswered too, since the older
-      // sidecar takes only its own reasons and must still reopen the ask.
-      if (go.no.kind === 'unanswered' && !endedSessions.has(sessionId)) {
-        await reportFailure(scope, sessionId, 'go_check_unanswered', askId, expected);
+    return trackOpening<LaunchResult>(scope, sessionId, async () => {
+      const setup = harness === 'claude_code' && await opensOnSetup(options.hostedProjectId !== undefined);
+      const go = await deps.client.goCheck({
+        ask_id: askId, session_id: sessionId, telemetry, harness_version: preflight.harnessVersion,
+        ...(setup && { first_run_setup: true }),
+        ...(options.skillWarningRevision && { skill_warning_revision: options.skillWarningRevision }),
+        ...(harness !== 'claude_code' && { harness }),
+        ...(codex?.trustStep && { trust_step: true }),
+        ...(shellEffortOverride && { shell_effort_override: shellEffortOverride }),
+        ...(expected !== undefined && { expected_opened_seq: expected }),
+      }, uiLocale);
+      if (!go.ok) {
+        // A launch the user ended while the check waited keeps its end. A
+        // version_mismatch reports go_check_unanswered too, since the older
+        // sidecar takes only its own reasons and must still reopen the ask.
+        if (go.no.kind === 'unanswered' && !endedSessions.has(sessionId)) {
+          await reportFailure(scope, sessionId, 'go_check_unanswered', askId, expected);
+        }
+        forgetStarting(sessionId);
+        return { ok: false, refusal: go.no.kind === 'refused' ? goRefusal(go.no) : goUnansweredRefusal(go.no) };
       }
-      forgetStarting(sessionId);
-      return { ok: false, refusal: go.no.kind === 'refused' ? goRefusal(go.no) : goUnansweredRefusal(go.no) };
-    }
-    if (expected !== undefined) {
-      starting.set(sessionId, { scope, sessionId, operation: { kind: 'unconfirmed', askId, openedSeq: expected, seq: go.answer.launch_seq } });
-      checkpoint();
-    }
-    return launchAfterYes(scope, askId, key, go.answer, preflight, env, shellEffortOverride ?? go.answer.effort, telemetry, expected, branch,
-      options.worktree, codex, options.acknowledgedWarnings ?? [], confirmationCurrent);
+      if (expected !== undefined) {
+        starting.set(sessionId, { scope, sessionId, operation: { kind: 'unconfirmed', askId, openedSeq: expected, seq: go.answer.launch_seq } });
+        checkpoint();
+      }
+      return launchAfterYes(scope, askId, key, go.answer, preflight, env, shellEffortOverride ?? go.answer.effort, telemetry, expected, branch,
+        options.worktree, codex, options.acknowledgedWarnings ?? [], confirmationCurrent);
+    });
   }
 
   async function endAgent(
@@ -3151,6 +3224,11 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
 
   async function finishEnded(sessionId: string, scope: string, recoveredCodexWorktree?: string) {
     endedSessions.add(sessionId);
+    if (queuedRestores.get(sessionId)?.scope === scope) {
+      queuedRestores.delete(sessionId);
+      statusChanged(scope, sessionId);
+    }
+    cancelOpening(scope, sessionId);
     /* The agent can't come back, so its send queue drains before its
        process stops, whatever state its tab is in. */
     deps.agentEnded?.(sessionId, false);
@@ -3163,6 +3241,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     const droppedRecord = writes.delete('recovery/' + JSON.stringify([scope, sessionId, 'failure', null]));
     if (droppedReport || droppedRecord) checkpoint();
     const tab = tabs.get(sessionId);
+    if (tab?.scope === scope && tab.rowState === 'pending') statusChanged(scope, sessionId);
     const launch = preparing.get(sessionId);
     const held = [...heldSetups.values()].find((entry) => entry.sessionId === sessionId);
     if (launch && relaunches.has(sessionId) && !(tab?.host && !tab.exit)) {
@@ -3799,7 +3878,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     if (options.intent !== 'restore') endedSessions.delete(sessionId);
     const abort = new AbortController();
     preparing.set(sessionId, abort);
-    const attempt = relaunchAgent(scope, sessionId, { ...options, seq }, abort);
+    const attempt = trackOpening(scope, sessionId, () => relaunchAgent(scope, sessionId, { ...options, seq }, abort));
     relaunches.set(sessionId, attempt);
     try {
       return await attempt;
@@ -3936,6 +4015,47 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
   function currentTab(sessionId: string): HostedTab | undefined {
     const tab = tabs.get(sessionId);
     return tab?.rowState === 'confirmed' && tab.scope === deps.currentScope() ? tab : undefined;
+  }
+
+  async function agentStatus(sessionId: string, launchSeq?: number | null): Promise<HostedAgentStatus> {
+    const scope = deps.currentScope();
+    const missing = { hosted: null, starting: false, restarted: false };
+    if (!scope) return missing;
+    function local(): HostedAgentStatus | null {
+      const tab = tabs.get(sessionId);
+      const preparingScope = opening.get(sessionId);
+      const queued = queuedRestores.get(sessionId);
+      const restoring = queued?.scope === scope && queued.generation === deps.generation();
+      if (!tab && !preparingScope && !restoring && closedRelaunchSeqs.get(sessionId)?.scope !== scope) return null;
+      const starting = restoring || preparingScope === scope
+        || (tab?.scope === scope && tab.rowState === 'pending' && !tab.launchEnded && !endedSessions.has(sessionId));
+      const retained = currentTab(sessionId);
+      return {
+        hosted: retained?.info ?? null, starting, restarted: false,
+        ...(retained && !retained.info.running && !retained.buffer.hasOutput && { hasOutput: false }),
+      };
+    }
+    const known = local();
+    if (known) return known;
+    if (!launchSeq || !deps.settingsPredateStart) return missing;
+    const generation = deps.generation();
+    const home = deps.accountHome();
+    if (!home || generation === null) return missing;
+    const active = () => scope === deps.currentScope() && generation === deps.generation() && home === deps.accountHome();
+    /* Only a hook or turn from this launch proves the CLI ran. A failed
+       start can leave the session files and the previous conversation id. */
+    try {
+      const prior = await deps.settingsPredateStart(home, sessionId);
+      if (!active()) return missing;
+      const changed = local();
+      if (changed || !prior) return changed ?? missing;
+      const signal = await deps.client.resumeSignal(sessionId, 1_000);
+      if (!active()) return missing;
+      const restarted = signal?.launch_seq === launchSeq && (signal.hook_ready || signal.turn_seq > launchSeq);
+      return local() ?? { ...missing, restarted };
+    } catch {
+      return active() ? local() ?? missing : missing;
+    }
   }
 
   /* Runs one of Cowork's writes to a tab after the ones before it settle. */
@@ -4085,6 +4205,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       try { return await withHolderStopped(expectedHolder === sessionId ? null : expectedHolder, state.value.holder_state_since, resume); }
       catch (error) { return error instanceof WorktreeBusy ? HOLDER_BUSY : WORKTREE_UNREACHABLE; }
     },
+    agentStatus,
     agents() { return [...tabs.values()].filter((tab) => tab.rowState === 'confirmed' && tab.scope === deps.currentScope()).map((tab) => tab.info); },
     endedForGood(sessionId) {
       const tab = currentTab(sessionId);
@@ -4364,6 +4485,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       await reconcile();
     },
     holdsSession: holds,
+    queueRestore,
     liveTab,
     relaunch,
     heldConversation(sessionId) {
@@ -4433,6 +4555,11 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       stopping = true;
       keepingRows = keepRows;
       heldBranches.clear();
+      for (const [sessionId, { scope }] of queuedRestores) {
+        queuedRestores.delete(sessionId);
+        statusChanged(scope, sessionId);
+      }
+      for (const [sessionId, scope] of opening) cancelOpening(scope, sessionId);
       for (const abort of preparing.values()) abort.abort();
       const closed = [...tabs.values()].map((tab) => ended(tab, null, keepRows ? 'kept' : 'asked'));
       await Promise.allSettled([

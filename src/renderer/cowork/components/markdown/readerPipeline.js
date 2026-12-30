@@ -17,7 +17,7 @@ import { rehypeNeedsYourWord } from './needsYourWord';
 // marks remarkFigureSources creates pass through with their index.
 export const sanitizeSchema = {
   ...defaultSchema,
-  tagNames: [...(defaultSchema.tagNames || []), 'anton-figure'],
+  tagNames: [...(defaultSchema.tagNames || []), 'anton-figure', 'anton-cite'],
   attributes: {
     ...defaultSchema.attributes,
     code: [...(defaultSchema.attributes?.code || []), ['className']],
@@ -27,6 +27,7 @@ export const sanitizeSchema = {
     // className — which the engram chips and this plugin both set.
     span: [...(defaultSchema.attributes?.span || []), ['className']],
     'anton-figure': ['dataFigure'],
+    'anton-cite': ['dataCite'],
   },
   protocols: {
     ...(defaultSchema.protocols || {}),

@@ -8,9 +8,23 @@ import { Facet, type Extension } from '@codemirror/state';
    entry through a portal, inside its own React tree, so the contexts of the
    editor's ancestors, such as the Library's image context, reach each
    widget. A root of its own per widget would lose them. */
-/* Live preview's extensions for one editor, given the store its widgets
-   render through. `./livePreview` exports the one the Library uses. */
-export type LivePreview = (host: WidgetHostStore) => readonly Extension[];
+export interface PreviewLinks {
+  readerPageId?: string;
+  onLibraryLink?: (href: string) => void;
+}
+
+export interface PreviewExtensions {
+  /* The caret and widget host also serve the source view. */
+  base: Extension;
+  drawing: Extension;
+}
+
+/* The Library provides one set of preview extensions per open document. */
+export type LivePreview = (host: WidgetHostStore, links: PreviewLinks) => PreviewExtensions;
+
+export const previewLinks = /*@__PURE__*/ Facet.define<PreviewLinks, PreviewLinks>({
+  combine: values => values[0] ?? {},
+});
 
 export interface WidgetHostStore {
   /* Renders `node` into `el`, or renders it again with new content. */
@@ -71,8 +85,8 @@ export const widgetHost = /*@__PURE__*/ Facet.define<WidgetHostStore | null, Wid
    stopPropagation() stops the native event too, which would keep it from the
    window's shortcuts and from the document's handlers that close a menu on
    a click outside it. Only a block widget's root stops two events, each for
-   the text's sake (BlockWidget.toDOM): a click on a link, which would open
-   it, and a drop that holds no image, which would break the block. */
+   the text's sake (BlockWidget.toDOM): a middle click on a link, which
+   could bypass the host, and a drop that holds no image, which would break the block. */
 export function WidgetPortals({ host }: { host: WidgetHostStore }): JSX.Element {
   const entries = useSyncExternalStore(host.subscribe, host.snapshot);
   return createElement(Fragment, null, Array.from(entries, ([el, node]) => createPortal(node, el, portalKeys.get(el))));

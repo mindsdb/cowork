@@ -251,7 +251,7 @@ export interface LaunchClient {
   /* The session's launch and state as the sidecar's projection holds them
      now (SESSION_RESUME_SIGNAL_PATH), or null when no proven sidecar
      answered with a readable signal. */
-  resumeSignal(sessionId: string): Promise<ResumeSignal | null>;
+  resumeSignal(sessionId: string, timeoutMs?: number): Promise<ResumeSignal | null>;
 }
 
 /* The route that answers the sidecar's Factory API markers
@@ -940,8 +940,9 @@ export function createLaunchClient(deps: LaunchClientDeps): LaunchClient {
     path: string,
     body: unknown,
     extraHeaders: Record<string, string> = {},
+    timeoutMs = callTimeoutMs,
   ): Promise<Response | null> {
-    const sent = await callSidecar(deps, { method, path, body, headers: extraHeaders, timeoutMs: callTimeoutMs });
+    const sent = await callSidecar(deps, { method, path, body, headers: extraHeaders, timeoutMs });
     return sent.kind === 'response' ? sent.response : null;
   }
 
@@ -1155,8 +1156,8 @@ export function createLaunchClient(deps: LaunchClientDeps): LaunchClient {
       return result.ok ? { ok: true, answer: result.answer, send: isRecord(result.json) ? result.json.send : undefined } : result;
     },
     servesMarker,
-    async resumeSignal(sessionId) {
-      const response = await send('GET', sessionPath(SESSION_RESUME_SIGNAL_PATH, sessionId), undefined, { [FACTORY_SIGNED_IN_HEADER]: '1' });
+    async resumeSignal(sessionId, timeoutMs) {
+      const response = await send('GET', sessionPath(SESSION_RESUME_SIGNAL_PATH, sessionId), undefined, { [FACTORY_SIGNED_IN_HEADER]: '1' }, timeoutMs);
       if (!response?.ok) return null;
       const signal = await readJson(response);
       return isResumeSignal(signal) ? signal : null;

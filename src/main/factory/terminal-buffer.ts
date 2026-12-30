@@ -22,6 +22,10 @@ export class TerminalBuffer {
 
   constructor(private readonly maxChars: number = MAX_TERMINAL_BUFFER_CHARS) {}
 
+  get hasOutput(): boolean {
+    return this.items.length > 0;
+  }
+
   append(data: string, size?: TerminalSize): TerminalChunk | null {
     if (this.status !== 'running' || data === '') return null;
     this.lastSeq += 1;

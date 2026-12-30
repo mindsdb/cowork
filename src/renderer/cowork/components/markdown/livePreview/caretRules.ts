@@ -2,9 +2,11 @@ import { ensureSyntaxTree, syntaxTree } from '@codemirror/language';
 import { EditorSelection, EditorState, Prec, Transaction, type Extension, type SelectionRange } from '@codemirror/state';
 import { EditorView, keymap, ViewPlugin, type Command, type ViewUpdate } from '@codemirror/view';
 
+import { openMarkdownHref, readerLinkKind } from '../markdownReader';
 import { findBlocks, pastBlocks, showsSource, type LiveBlock, type Tree } from './blocks';
 import { caretWaits, pointerGesture, pointerPress, pointerRelease, rangesTouch, userCaret } from './caretSpan';
 import { replacedRanges, type ReplacedRange } from './inlineMarks';
+import { previewLinks } from './widgetHost';
 
 /* Where live preview lets a caret rest, so a typed key lands in text that
    shows. Every rule here moves the selection only and never changes the
@@ -116,29 +118,62 @@ function parsedTree(state: EditorState, selection: EditorSelection): Tree {
   return ensureSyntaxTree(state, upto, PARSE_BUDGET_MS) ?? syntaxTree(state);
 }
 
+function linkAt(target: EventTarget | null): string | undefined {
+  return target instanceof Element ? target.closest<HTMLElement>('[data-lp-href]')?.dataset.lpHref : undefined;
+}
+
 /* Tells pointerGesture when a press begins and when its button comes up. DOM
-   observers run before CodeMirror's own mousedown handler, so the press is
+   handlers run before CodeMirror's own mousedown handler, so the press is
    known before its first select.pointer. The button can come up outside the
    editor, so the document's events end the press, and a pointer that moves
    with no button down ends one whose mouseup never came, as a drag of text
    or a menu leaves it. */
 const pointerPresses = /*@__PURE__*/ ViewPlugin.fromClass(class {
   private held = false;
+  private linkPress: { x: number; y: number; anchor?: number } | null = null;
+  private dragged = false;
 
   constructor(private readonly view: EditorView) {}
 
-  press(button: number) {
+  open(target: EventTarget | null): boolean {
+    const href = linkAt(target);
+    if (!href) return false;
+    const links = this.view.state.facet(previewLinks);
+    const kind = readerLinkKind(href, links.readerPageId);
+    if (kind === 'library') links.onLibraryLink?.(href);
+    if (kind === 'external') openMarkdownHref(href);
+    return true;
+  }
+
+  click(event: MouseEvent): boolean {
+    return event.button === 0 && !event.shiftKey && !this.dragged && this.open(event.target);
+  }
+
+  press(event: MouseEvent): boolean {
     this.release();
-    this.held = button === 0;
+    this.held = event.button === 0;
+    this.dragged = false;
+    this.linkPress = this.held && !event.shiftKey && linkAt(event.target) ? { x: event.clientX, y: event.clientY } : null;
     this.view.dispatch({ effects: pointerPress.of({ held: this.held }) });
-    if (!this.held) return;
+    if (!this.held) return false;
     const doc = this.view.contentDOM.ownerDocument;
     doc.addEventListener('mouseup', this.release);
     doc.addEventListener('mousemove', this.moved);
+    /* Stop the editor's mousedown before it focuses or places a caret.
+       A drag that starts on the link can still select its text. */
+    return !!this.linkPress;
   }
 
   private readonly moved = (event: MouseEvent) => {
-    if (event.buttons === 0) this.release();
+    if (event.buttons === 0) return this.release();
+    if (!this.linkPress) return;
+    const next = { x: event.clientX, y: event.clientY };
+    if (!this.dragged && Math.hypot(next.x - this.linkPress.x, next.y - this.linkPress.y) < 4) return;
+    this.dragged = true;
+    this.linkPress.anchor ??= this.view.posAtCoords(this.linkPress, false);
+    const head = this.view.posAtCoords(next, false);
+    this.view.focus();
+    this.view.dispatch({ selection: { anchor: this.linkPress.anchor, head }, userEvent: 'select.pointer', scrollIntoView: true });
   };
 
   private readonly release = () => {
@@ -154,10 +189,10 @@ const pointerPresses = /*@__PURE__*/ ViewPlugin.fromClass(class {
     doc.removeEventListener('mousemove', this.moved);
   }
 }, {
-  eventObservers: {
-    mousedown(event) {
-      this.press(event.button);
-    },
+  eventHandlers: {
+    mousedown(event) { return this.press(event); },
+    click(event) { return this.click(event); },
+    keydown(event) { return event.key === 'Enter' && !event.isComposing && this.open(event.target); },
   },
 });
 
@@ -282,7 +317,7 @@ export const cursorIntoBlockUp: Command = /*@__PURE__*/ verticalIntoBlock(false)
    editor's own. */
 export const caretRules: Extension = [
   pointerGesture,
-  pointerPresses,
+  /*@__PURE__*/ Prec.high(pointerPresses),
   caretFilter,
   codeCaretFollowsParse,
   /*@__PURE__*/ Prec.high(keymap.of([

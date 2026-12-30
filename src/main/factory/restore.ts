@@ -69,6 +69,8 @@ export interface FactoryRestoreDeps {
   readonly reportMissingTranscript: (row: RestorableTab) => Promise<boolean>;
   /* launcher.holdsSession */
   readonly holdsSession: (sessionId: string) => boolean;
+  /* Shows progress while a row waits for its turn, without holding the session. */
+  readonly queueRestore: (sessionId: string) => () => void;
   /* launcher.relaunch */
   readonly relaunch: (sessionId: string, options: RelaunchOptions) => Promise<ResumeResult>;
   /* launcher.stopCount: a pass relaunches nothing more once it changes. */
@@ -209,38 +211,56 @@ export function createFactoryRestore(deps: FactoryRestoreDeps): FactoryRestore {
     const back = new Map<string, 'held' | 'relaunched'>();
     let retryMissing = false;
     const restorePass: RestorePass = { shellRead: false };
-    for (const row of listed.tabs) {
-      if (cut()) return 'cut';
+    async function restoreRow(row: RestorableTab): Promise<void> {
       if (deps.holdsSession(row.session_id)) {
         back.set(row.session_id, 'held');
-        continue;
+        return;
       }
       // A deliberately stopped tab remains closed. Its old PID can disprove
       // a missing-transcript observation but receives no signal from restore.
       if (row.inspect_only && row.pid !== null && deps.isAlive(row.pid)) {
         const command = await deps.commandLine(row.pid);
-        if (command === null ? deps.isAlive(row.pid) : runsAgent(command, row, deps.accountHome())) continue;
+        if (command === null ? deps.isAlive(row.pid) : runsAgent(command, row, deps.accountHome())) return;
       }
-      if (!row.inspect_only && !await stopPreviousAgent(row, deps, () => !cut())) {
-        if (cut()) return 'cut';
-        continue;
-      }
-      if (cut()) return 'cut';
+      if (!row.inspect_only && !await stopPreviousAgent(row, deps, () => !cut())) return;
+      if (cut()) return;
       if (row.harness === 'claude_code' && row.conversation_empty === false && row.harness_session_id) {
         const missing = await deps.missingTranscript(row);
-        if (cut()) return 'cut';
+        if (cut()) return;
         if (missing) {
-          if (deps.holdsSession(row.session_id)) continue;
+          if (deps.holdsSession(row.session_id)) return;
           if (!await deps.reportMissingTranscript(row)) retryMissing = true;
-          continue;
+          return;
         }
       }
-      if (row.inspect_only) continue;
+      if (row.inspect_only) return;
       const result = await deps.relaunch(row.session_id, {
         intent: 'restore', harness: row.harness, announce: false, seq: row.launch_seq, restorePass,
         ...(row.launch_mode === 'mindshub' && row.project_id && { hostedProjectId: row.project_id }),
       });
       if (result.ok) back.set(row.session_id, 'relaunched');
+    }
+    if (cut()) return 'cut';
+    // Publish the whole list before the first stale process or relaunch can block.
+    const waiting = new Map<string, { last: number; release: () => void }>();
+    try {
+      for (const [index, row] of listed.tabs.entries()) {
+        if (row.inspect_only) continue;
+        const pending = waiting.get(row.session_id);
+        if (pending) pending.last = index;
+        else waiting.set(row.session_id, { last: index, release: deps.queueRestore(row.session_id) });
+      }
+      for (const [index, row] of listed.tabs.entries()) {
+        if (cut()) return 'cut';
+        await restoreRow(row);
+        const pending = waiting.get(row.session_id);
+        if (pending?.last === index) {
+          pending.release();
+          waiting.delete(row.session_id);
+        }
+      }
+    } finally {
+      for (const pending of waiting.values()) pending.release();
     }
     if (cut()) return 'cut';
     const result = retryMissing ? 'list_failed' : 'done';

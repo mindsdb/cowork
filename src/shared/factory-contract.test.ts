@@ -3950,6 +3950,8 @@ describe('the factory launch contract with the sidecar', () => {
       uncommitted_files: [{ work_item_id, repo: 'sync', branch: 'retry-sync', path: 'draft.txt' }],
       unpushed_branches: [{ work_item_id, repo: 'sync', branch: 'alex/fix', commits: 2, compare_error: null },
         ...BRANCH_COMPARE_ERRORS.map(compare_error => ({ work_item_id, repo: 'sync', branch: 'alex/' + compare_error, commits: 0, compare_error }))],
+      missing_checkouts: [{ work_item_id, repo: 'sync', branch: 'alex/fix', path: '/work/sync', folder: '/worktrees/bw_1/sync' },
+        { work_item_id, repo: 'queue', branch: 'alex/fix', path: null, folder: null }],
       unavailable: [{ work_item_id, reason: 'git_unavailable' }],
     } satisfies WorkItemCloseCheck;
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
@@ -3961,7 +3963,9 @@ describe('the factory launch contract with the sidecar', () => {
     ].join('\n')], { input: JSON.stringify(check), encoding: 'utf8', timeout: 25_000 });
     expect(JSON.parse(output)).toEqual({ ...check, results: [work_item_id] });
     /* The script swaps each result for its id; parse the sidecar's answer with the work items put back. */
-    expect(parseWorkItemCloseCheck({ ...JSON.parse(output), results: check.results }).unpushed_branches).toEqual(check.unpushed_branches);
+    const parsed = parseWorkItemCloseCheck({ ...JSON.parse(output), results: check.results });
+    expect(parsed.unpushed_branches).toEqual(check.unpushed_branches);
+    expect(parsed.missing_checkouts).toEqual(check.missing_checkouts);
   }, 30_000);
 
   /* A Done or Drop request's confirmation, single and bulk, as the window

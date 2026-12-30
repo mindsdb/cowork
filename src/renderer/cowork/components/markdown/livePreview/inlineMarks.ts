@@ -2,9 +2,12 @@ import { syntaxTree } from '@codemirror/language';
 import { StateField, type EditorState, type Extension, type Range, type Transaction } from '@codemirror/state';
 import { Decoration, type DecorationSet, type WidgetType } from '@codemirror/view';
 
+import { parseProjectFileHref, readerLinkKind } from '../markdownReader';
 import { caretDecorations, rangesTouch, userCaret, type CaretRange } from './caretSpan';
+import { referenceUrl } from './linkDefinitions';
 import { mathRanges } from './mathSpans';
-import { BulletWidget, CheckboxWidget, InlineImageWidget } from './widgets';
+import { previewLinks } from './widgetHost';
+import { BulletWidget, CheckboxWidget, InlineImageWidget, ProjectFileWidget, readerSource } from './widgets';
 
 /* Live preview's inline drawing: the marks the reader never shows hide, and
    a bullet, a task's box and an inline image draw as widgets. A span shows
@@ -94,6 +97,7 @@ function isBlank(char: string): boolean {
 class InlineBuilder {
   readonly ranges: Range<Decoration>[] = [];
   private readonly seen = new Set<string>();
+  private readonly linkedImages = new Set<number>();
   private math: readonly CaretRange[] = [];
 
   /* `caret` is where the user's caret sits, or null while code put it, and
@@ -135,7 +139,11 @@ class InlineBuilder {
             this.mark(ref.from, ref.to, inlineCodeMark, 'code');
             break;
           case 'Link':
-            this.link(ref.node);
+            if (this.link(ref.node)) return false;
+            break;
+          case 'URL':
+            /* A bare GFM address. A link's own URL belongs to its label. */
+            if (ref.node.parent?.name !== 'Link' && !this.touches(ref.from, ref.to)) this.address(ref.node);
             break;
           case 'Image':
             this.image(ref.node);
@@ -257,22 +265,58 @@ class InlineBuilder {
     if (!this.touches(escape.from, escape.to)) this.hide({ from: escape.from, to: escape.from + 1 });
   }
 
-  /* `[text](url "title")` shows its text: `[` hides, and so does one range
-     from `]` to the link's end. `[text][ref]` hides its text's brackets and
-     keeps the label, dim. A shortcut `[text]` keeps its brackets, since the
-     reader shows them when no definition matches. */
-  private link(link: TreeNode): void {
+  /* Keep the label as selectable text. Only a recognized address gets
+     a link, and the destination never becomes a browser href. */
+  private markLink(from: number, to: number, href: string, images: readonly TreeNode[] = []): void {
+    const links = this.state.facet(previewLinks);
+    const kind = readerLinkKind(href, links.readerPageId, images.length > 0);
+    if (!kind || (kind === 'library' && !links.onLibraryLink)) return;
+    // Math can be part of a link label. Only suppress links parsed inside a formula.
+    if (this.math.some(span => span.from <= from && to <= span.to)) return;
+    for (const image of images) this.linkedImages.add(image.from);
+    this.mark(from, to, Decoration.mark({
+      class: 'cm-lp-link',
+      /* A mark with the exact extent of an image must wrap its widget. */
+      inclusive: images.length > 0,
+      attributes: { 'data-lp-href': href, role: 'link', tabindex: '0', title: href },
+    }), 'link');
+  }
+
+  /* Only a file card replaces the whole link and stops drawing its
+     children. A plain label can contain emphasis, code or an image. */
+  private link(link: TreeNode): boolean {
     const marks = link.getChildren('LinkMark');
-    if (marks.length < 2 || this.touches(link.from, link.to)) return;
+    if (marks.length < 2 || this.touches(link.from, link.to)) return false;
     const [open, close] = marks;
-    if (marks.length > 2 && this.text(marks[2].from, marks[2].to) === '(') {
-      this.hide({ from: open.from, to: open.to }, { from: close.from, to: link.to });
-      return;
-    }
+    const inline = marks.length > 2 && this.text(marks[2].from, marks[2].to) === '(';
     const label = link.getChild('LinkLabel');
-    if (!label || label.to - label.from <= 2) return;
-    this.hide({ from: open.from, to: open.to }, { from: close.from, to: close.to });
-    this.mark(label.from, label.to, dimMark, 'dim');
+    const url = inline ? marks[2].nextSibling : null;
+    const written = inline
+      ? url?.name === 'URL' && this.text(url.from, url.to)
+      : referenceUrl(this.state, this.tree, label && label.to - label.from > 2
+        ? this.text(label.from, label.to) : this.text(open.from, close.to));
+    if (written) {
+      const href = readerSource(written.startsWith('<') && written.endsWith('>') ? written.slice(1, -1) : written);
+      if (parseProjectFileHref(href) && this.replaceable(link.from, link.to)) {
+        this.widget(link.from, link.to, new ProjectFileWidget(href, this.text(open.to, close.from)));
+        return true;
+      }
+      this.markLink(open.to, close.from, href, link.getChildren('Image'));
+    }
+    if (inline) {
+      this.hide({ from: open.from, to: open.to }, { from: close.from, to: link.to });
+    } else if (label && label.to - label.from > 2) {
+      this.hide({ from: open.from, to: open.to }, { from: close.from, to: close.to });
+      this.mark(label.from, label.to, dimMark, 'dim');
+    }
+    return false;
+  }
+
+  private address(url: TreeNode): void {
+    const text = this.text(url.from, url.to);
+    const href = text.startsWith('www.') ? 'http://' + text
+      : text.includes('@') && !text.includes(':') ? 'mailto:' + text : text;
+    this.markLink(url.from, url.to, readerSource(href));
   }
 
   /* `![alt](src "title")` draws the image. An image alone in its paragraph
@@ -289,12 +333,15 @@ class InlineBuilder {
     const title = image.getChild('LinkTitle');
     this.widget(image.from, image.to, new InlineImageWidget(
       src, this.text(marks[0].to, marks[1].from), title ? this.text(title.from + 1, title.to - 1) : null,
+      this.linkedImages.has(image.from),
     ));
   }
 
   /* `<https://…>` shows the address without its angle brackets. */
   private autolink(link: TreeNode): void {
     if (this.touches(link.from, link.to)) return;
+    const url = link.getChild('URL');
+    if (url) this.address(url);
     this.hide(...link.getChildren('LinkMark').map(mark => ({ from: mark.from, to: mark.to })));
   }
 }

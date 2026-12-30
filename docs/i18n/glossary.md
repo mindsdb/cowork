@@ -54,6 +54,7 @@ Anton · MindsHub · Cowork · a deployment's brand name · model and provider n
 | Backend | Backend | Backend | Technical term, kept |
 | Step (of a task) | Paso | Etapa | |
 | Figure (a number in an answer) | Cifra | Número | |
+| Evidence (web sources behind an answer) / cited | Evidencia / citada | Evidências / citada | |
 | Match system | Igual que el sistema | Igual ao sistema | |
 | Doc (a Cowork doc) | Documento | Documento | |
 | Tab / Block (in a doc) | Pestaña / Bloque | Guia / Bloco | |
@@ -109,6 +110,7 @@ Anton · MindsHub · Cowork · a deployment's brand name · model and provider n
 | English | Japanese |
 |---|---|
 | Settings | 設定 |
+| Evidence (web sources behind an answer) / cited | 根拠 / 引用 |
 | Appearance | 外観 |
 | Language | 言語 |
 | Match system | システムに合わせる |
@@ -176,6 +178,7 @@ Anton · MindsHub · Cowork · a deployment's brand name · model and provider n
 | English | German |
 |---|---|
 | Settings | Einstellungen |
+| Evidence (web sources behind an answer) / cited | Belege / zitiert |
 | Appearance / Theme / Light / Dark | Darstellung / Design / Hell / Dunkel |
 | Language / Match system | Sprache / Wie im System |
 | Default / Custom | Standard / Benutzerdefiniert |
@@ -220,6 +223,7 @@ Anton · MindsHub · Cowork · a deployment's brand name · model and provider n
 | English | French |
 |---|---|
 | Settings | Paramètres |
+| Evidence (web sources behind an answer) / cited | Preuves / citée |
 | Appearance / Theme / Light / Dark | Apparence / Thème / Clair / Sombre |
 | Language / Match system | Langue / Comme le système |
 | Default / Custom | Par défaut / Personnalisé |
@@ -264,6 +268,7 @@ Anton · MindsHub · Cowork · a deployment's brand name · model and provider n
 | English | Korean |
 |---|---|
 | Settings | 설정 |
+| Evidence (web sources behind an answer) / cited | 근거 / 인용됨 |
 | Appearance / Theme / Light / Dark | 모양 / 테마 / 라이트 / 다크 |
 | Language / Match system | 언어 / 시스템 설정 따르기 |
 | Default / Custom | 기본값 / 사용자 지정 |
@@ -308,6 +313,7 @@ Anton · MindsHub · Cowork · a deployment's brand name · model and provider n
 | English | Italian |
 |---|---|
 | Settings | Impostazioni |
+| Evidence (web sources behind an answer) / cited | Prove / citata |
 | Appearance / Theme / Light / Dark | Aspetto / Tema / Chiaro / Scuro |
 | Language / Match system | Lingua / Come il sistema |
 | Default / Custom | Predefinito / Personalizzato |
@@ -352,6 +358,7 @@ Anton · MindsHub · Cowork · a deployment's brand name · model and provider n
 | English | Simplified Chinese |
 |---|---|
 | Settings | 设置 |
+| Evidence (web sources behind an answer) / cited | 依据 / 已引用 |
 | Appearance / Theme / Light / Dark | 外观 / 主题 / 浅色 / 深色 |
 | Language / Match system | 语言 / 跟随系统 |
 | Default / Custom | 默认 / 自定义 |

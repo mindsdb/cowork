@@ -116,6 +116,45 @@ it('answers a Factory MCP question in its owning Chat while the coding engine ha
   expect(screen.queryByRole('button', { name: 'Right' })).toBeNull();
 });
 
+/* Plan's hand-off to Build, open in its Chat, with a cut-off question that opened before it. */
+function showSignOff(events: CodingEvent[]) {
+  const own = { harness: 'codex_engine' as const, session_id: agent.sessionId, work_item_id: agent.workItemId };
+  const asks = [keptAsk('kept', {}, { ...own, opened_seq: 10 }), ask('sign-off', { ...own, kind: 'sign_off', source: 'sidecar', opened_seq: 20,
+    summary: 'Fix the parser, not the test.', handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: true } })];
+  const inbox = { asks, answer: vi.fn<FactoryInbox['answer']>(), latest: [] };
+  const chat = (log: CodingEvent[]) => {
+    vi.mocked(useCodingSession).mockReturnValue({
+      session: { ...session, project_id: 'p1' }, events: log, latestEvents: {}, diff: [], git: null, loading: false, error: '', reviewError: '',
+      refresh: vi.fn(async () => {}), refreshReview: vi.fn(async () => {}),
+    });
+    return <Chat agent={agent} inbox={inbox} modelMeta={modelMeta} />;
+  };
+  const view = render(chat(events));
+  return { container: view.container, log: (next: CodingEvent[]) => view.rerender(chat(next)) };
+}
+const follows = (before: Element, after: Element) => Boolean(before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+it("puts its open cards after the transcript's last item, the sign-off first, and outside the composer's dock", () => {
+  const { container } = showSignOff([message(1, START), message(2, 'Run the tests')]);
+  const cards = [...container.querySelectorAll('.factory-ask')];
+  expect(cards).toHaveLength(2);
+  expect(cards[0]).toHaveTextContent('Fix the parser, not the test.');
+  expect(follows(screen.getByText('Run the tests'), cards[0])).toBe(true);
+  expect(screen.getByRole('log')).toContainElement(cards[0] as HTMLElement);
+  expect(container.querySelector('.code-composer-dock .factory-ask')).toBeNull();
+});
+
+it("keeps a half-typed note on the sign-off while the agent's events arrive", async () => {
+  const { log } = showSignOff([message(1, START)]);
+  await userEvent.click(screen.getByRole('button', { name: /send back|revise/i }));
+  const note = screen.getAllByRole('textbox').find(box => !box.closest('.code-composer-dock'))!;
+  await userEvent.type(note, 'Split the');
+  log([message(1, START), message(2, 'One more thing')]);
+  expect(screen.getByText('One more thing')).toBeInTheDocument();
+  expect(note).toBeInTheDocument();
+  expect(note).toHaveValue('Split the');
+});
+
 it('shows its own open kept question in its Chat and answers it there', async () => {
   const own = { harness: 'codex_engine' as const, session_id: agent.sessionId, work_item_id: agent.workItemId };
   const answer = vi.fn<FactoryInbox['answer']>().mockResolvedValue(undefined);

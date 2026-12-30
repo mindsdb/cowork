@@ -228,7 +228,7 @@ it('reads an ordinary page without ever prompting or writing before the user cho
   expect(vi.mocked(authFetch).mock.calls.every(([, options]) => !options?.method || options.method === 'GET')).toBe(true);
 });
 
-it('refreshes the open reader when its next status poll sees a version imported from Linear', async () => {
+it('refreshes the open editor when its next status poll sees a version imported from Linear', async () => {
   let head = 1;
   const summary = { ...page, head_version: 1 };
   const opened = { ...summary, version: 1, file_state: 'ok' as const, body_markdown: 'Local copy before the edit.' };
@@ -249,10 +249,11 @@ it('refreshes the open reader when its next status poll sees a version imported 
       onMarkUnread={() => {}} markDisabled={false} markError={null} />);
     expect(await screen.findByText('Synced')).toBeVisible();
     expect(screen.getByRole('link', { name: issue.label })).toHaveAttribute('href', issue.url);
-    expect(screen.getByText(opened.body_markdown)).toBeVisible();
+    const editor = await screen.findByRole('textbox', { name: 'Markdown' });
+    expect(within(editor).getByText(opened.body_markdown)).toBeVisible();
     head = 2;
     await act(() => vi.advanceTimersByTimeAsync(15_000));
-    expect(await screen.findByText(remoteText)).toBeVisible();
+    expect(await within(editor).findByText(remoteText)).toBeVisible();
     expect(screen.queryByText(opened.body_markdown)).toBeNull();
     expect(screen.queryByRole('dialog')).toBeNull();
   } finally {

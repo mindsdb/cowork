@@ -98,7 +98,7 @@ import { isCoordinatorReplacement, isResumeEdits, type ContinueResult, type Resu
 import { validStopSessionId, type AgentStops, type ClaudeAgentRead, type StopConnection } from './agent-stop';
 import { fromMainWindowTopFrame } from './sender-frame';
 import { createFactoryRestore, stopPreviousAgent, type FactoryRestore } from './restore';
-import { coworkMcpPath, mintCapabilityTokens, rewriteSessionFolder, writeSessionFolder } from './session-files';
+import { coworkMcpPath, mintCapabilityTokens, rewriteSessionFolder, settingsPredateStart, writeSessionFolder } from './session-files';
 import { checkExtraFolders, folderReachesAgentConfig, type AgentConfigReach } from './session-settings';
 import { hostedTelemetryEnvironment, readTelemetryChoice, TELEMETRY_WHEN_UNREADABLE } from './telemetry-choice';
 import { lastPermissionMode, missingClaudeTranscript, missingCodexRollout } from './transcript-mode';
@@ -514,6 +514,7 @@ export function emitTo(mainWindow: () => BrowserWindow | null): (event: Launcher
     if (!window || window.isDestroyed() || !documentCanAccess(window)) return;
     try {
       if (event.type === 'opened') window.webContents.send(IPC.FACTORY_AGENT_OPENED, event.agent);
+      else if (event.type === 'status') window.webContents.send(IPC.FACTORY_AGENT_STATUS_CHANGED, event.sessionId);
       else if (event.type === 'relaunched') window.webContents.send(IPC.FACTORY_AGENT_RELAUNCHED, event.sessionId);
       else if (event.type === 'data') window.webContents.send(IPC.FACTORY_TERMINAL_DATA, event.sessionId, event.chunk);
       else if (event.type === 'extra_folder_unavailable') window.webContents.send(IPC.FACTORY_EXTRA_FOLDER_UNAVAILABLE, event.notice);
@@ -901,6 +902,7 @@ export function createAppFactoryLauncher(
       const read = await readTelemetryChoice(sources);
       return read.ok ? read.choice : TELEMETRY_WHEN_UNREADABLE;
     },
+    settingsPredateStart,
     writeFolder: writeSessionFolder,
     rewriteFolder: rewriteSessionFolder,
     removeFolder: (folder) => rm(folder, { recursive: true, force: true }),
@@ -1297,6 +1299,15 @@ export function registerFactoryLaunchHandlers(
   });
   ipcMain.handle(IPC.FACTORY_STOP_ALL, (event) => trusted(event) && (stops?.stopAll() ?? false));
   ipcMain.handle(IPC.FACTORY_AGENTS, (event) => (trusted(event) ? launcher.agents() : []));
+  ipcMain.handle(IPC.FACTORY_AGENT_STATUS, async (event, sessionId: unknown, launchSeq?: unknown) => {
+    const missing = { hosted: null, starting: false, restarted: false };
+    if (!trusted(event) || typeof sessionId !== 'string' || !SESSION_ID_PATTERN.test(sessionId)) return missing;
+    if (launchSeq !== undefined && launchSeq !== null && !positive(launchSeq)) return missing;
+    const window = mainWindow()!;
+    const origin = documents.get(window);
+    const status = await launcher.agentStatus(sessionId, launchSeq);
+    return trusted(event) && documents.get(window) === origin ? status : missing;
+  });
   ipcMain.handle(IPC.FACTORY_END_AGENT, (event, sessionId: unknown, askIds: unknown): Promise<EndAgentResult> | EndAgentResult => {
     if (!trusted(event)) return { ok: false, reason: 'failed' };
     if (typeof sessionId !== 'string' || !SESSION_ID_PATTERN.test(sessionId)) return { ok: false, reason: 'not_found' };
@@ -1630,6 +1641,7 @@ function createAppFactoryRestore(running: FactoryLauncher, client: LaunchClient,
     missingTranscript: missingClaudeTranscript,
     reportMissingTranscript: row => reportMissingTranscript({ fetch, sidecar: launchSidecarTarget }, row),
     holdsSession: (sessionId) => running.holdsSession(sessionId),
+    queueRestore: (sessionId) => running.queueRestore(sessionId),
     relaunch: (sessionId, options) => running.relaunch(sessionId, options),
     stops: () => running.stopCount(),
     accountHome: runningAccountHome,

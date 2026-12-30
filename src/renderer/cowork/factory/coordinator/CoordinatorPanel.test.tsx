@@ -35,6 +35,7 @@ import { readStartPrefill, StartRequestError } from '../start/startRequest';
 import type { WorkspaceRoute } from '../workspace/workspaceModel';
 import { WorkspaceViewShownContext } from '../workspace/workspaceViewContext';
 import { readCoordinator, startCoordinator, type CoordinatorStartAnswer } from './coordinatorApi';
+import { CoordinatorPage } from './CoordinatorPage';
 import { CoordinatorPanel, type CoordinatorPanelProps } from './CoordinatorPanel';
 import { heldCoordinatorStart, holdCoordinatorStart, releaseCoordinatorStart } from './heldStart';
 import { storeComposerPick } from './composerPick';
@@ -44,6 +45,7 @@ import { DEFAULT_START_PICK } from '../start/StartPicks';
 const host = vi.hoisted(() => ({
   previewStoppedAgent: vi.fn(), promptStoppedCoordinator: vi.fn(), continueStoppedAgent: vi.fn(),
   supportsHostedClaude: vi.fn(), preflight: vi.fn(), projectChecks: vi.fn(), readMemory: vi.fn(), launch: vi.fn(), write: vi.fn(),
+  agentStatus: vi.fn(), onOpened: () => () => {}, onExit: () => () => {}, onData: () => () => {},
 }));
 const fetchProject = vi.hoisted(() => vi.fn());
 /* No shell bridge unless a test gives one, as in the web build. */
@@ -916,6 +918,67 @@ it("keeps an ended coordinator's replies over the start card", async () => {
   const lines = screen.getByRole('list', { name: 'Messages' });
   expect(within(lines).getByText('Two items wait on review.')).toBeVisible();
   expect(lines.compareDocumentPosition(cardTitle()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+describe("the ended coordinator's Chat on its page", () => {
+  const ended = agent('coord-1', null, { name: 'alpha coordinator', flow_agent: 'coordinator', group: 'ended', state: 'done',
+    launched_at: '2026-12-04T11:00:00Z', launch_seq: 2, line_code: null });
+  const prompt = 'What is left on the retry?';
+
+  function page(listed: InboxSnapshot, route: WorkspaceRoute) {
+    const windowAsks = { ...asksState, answer: vi.fn(), undoRuleSave: vi.fn(), snapshot: listed, subscribeStoreMoved: followStoreMoves,
+      followPart: vi.fn(() => () => {}) };
+    const load = { snapshot: listed, loading: false, failed: false, stale: false, live: true, syncedAt: null, retry: vi.fn() };
+    return <CoordinatorPage {...props} route={route} active focused onOpenHarness={vi.fn()} onBack={vi.fn()} onOutcome={vi.fn()}
+      inbox={{ windowAsks, load, latest: [], asks: [], answer: windowAsks.answer }} />;
+  }
+
+  beforeEach(() => {
+    vi.mocked(readCoordinator).mockResolvedValue(none);
+    host.agentStatus.mockResolvedValue({ hosted: null, starting: false, restarted: true });
+  });
+
+  it.each(['claude_code', 'codex_tab'] as const)('shows the saved %s prompt on a Terminal link and on Open Chat', async harness => {
+    const listed = snapshot({ sessions: [{ ...ended, harness }] });
+    history({ events: [{ ...prompted(3, '2026-12-04T11:01:00Z', prompt, harness), partial_fields: ['prompt'] }] });
+    render(page(listed, { kind: 'coordinator', projectId: 'p1', section: 'terminal' }));
+    const checkChat = async () => {
+      await waitFor(() => expect(screen.getByText(prompt)).toBeVisible());
+      expect(useSessionEvents).toHaveBeenLastCalledWith('coord-1', { active: true, recordsDeleted: false, store: listed });
+      expect(screen.queryByRole('button', { name: 'Open Terminal' })).toBeNull();
+      expect(screen.getByText('Showing the first 8,192 characters of this prompt.')).toBeVisible();
+      expect(startButton()).toBeVisible();
+      expect(screen.getByPlaceholderText('Send starts the coordinator for alpha')).toBeVisible();
+    };
+    await checkChat();
+    await userEvent.click(screen.getByRole('tab', { name: 'Terminal' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Open Chat' }));
+    await checkChat();
+    expect(startCoordinator).not.toHaveBeenCalled();
+  });
+
+  it('drops the old history as soon as another coordinator owns the project, before its row arrives', async () => {
+    const route: WorkspaceRoute = { kind: 'coordinator', projectId: 'p1' };
+    history({ events: [prompted(3, '2026-12-04T11:01:00Z', prompt)] });
+    const view = render(page(snapshot({ sessions: [ended] }), route));
+    expect(await screen.findByText(prompt)).toBeVisible();
+    vi.mocked(readCoordinator).mockResolvedValue({ ...running, coordinator: { ...running.coordinator!, session_id: 'coord-2' } });
+    act(() => storeMoved?.());
+    await waitFor(() => expect(screen.queryByText(prompt)).toBeNull());
+    expect(screen.getByPlaceholderText('Ask the coordinator')).toBeVisible();
+    const replacement = agent('coord-2', null, { flow_agent: 'coordinator' });
+    history({ events: [{ ...prompted(5, '2026-12-04T11:06:00Z', 'Another prompt'), session_id: 'coord-2', partial_fields: ['prompt'] }] });
+    view.rerender(page(snapshot({ sessions: [ended, replacement] }), route));
+    expect(screen.getByText('Another prompt')).toBeVisible();
+    expect(useSessionEvents).toHaveBeenLastCalledWith('coord-2', expect.objectContaining({ active: true }));
+    expect(screen.getByRole('button', { name: 'Open Terminal' })).toBeVisible();
+  });
+
+  it('keeps the start card without reading deleted history', async () => {
+    render(page(snapshot({ sessions: [{ ...ended, records_deleted: true }] }), { kind: 'coordinator', projectId: 'p1' }));
+    expect(await screen.findByText('No coordinator yet.')).toBeVisible();
+    expect(useSessionEvents).not.toHaveBeenCalled();
+  });
 });
 
 describe("the coordinator's rule request", () => {
