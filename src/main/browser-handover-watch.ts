@@ -103,10 +103,13 @@ export function promisesHandBack(watch: HandOverWatch | null): boolean {
 /**
  * One tick's verdict. Updates the watch's baseline and last key.
  */
-export function watchTick(watch: HandOverWatch, page: PageSnapshot, { now, lastPersonInputAt }: { now: number; lastPersonInputAt: number }): WatchVerdict {
+export function watchTick(
+  watch: HandOverWatch, page: PageSnapshot,
+  { now, lastPersonInputAt, lastPersonActedAt }: { now: number; lastPersonInputAt: number; lastPersonActedAt: number },
+): WatchVerdict {
   const untouched = watchesUntouched(watch.waitFor);
+  if (untouched && lastPersonActedAt > watch.handedAt) return 'stop';
   const acted = lastPersonInputAt > watch.handedAt;
-  if (untouched && acted) return 'stop';
   const key = pageKey(page);
   const settled = watch.lastKey === key;
   watch.lastKey = key;

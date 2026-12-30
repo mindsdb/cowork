@@ -82,6 +82,7 @@ function watched() {
     set: (next: PageSnapshot) => { current = next; },
     input: () => hooks?.personInput(),
     login: () => hooks?.login({ host: 'intranet.test', respond: vi.fn() }),
+    popupAllowed: () => hooks?.popupAllowed(),
     advance: (ms: number) => { clock += ms; },
     ticks,
     stopped: () => stopped,
@@ -207,6 +208,14 @@ describe('a hand-over that comes back by itself', () => {
     w.sessions.handBack('t-a');
     expect(w.sessions.info('t-a').control).toMatchObject({ holder: 'agent', by: 'person' });
     expect(w.sessions.info('t-a').control).not.toHaveProperty('untouched');
+  });
+
+  it('a tab switch is acting for the watch, but opens no window for the page\'s popups', () => {
+    const w = watched();
+    w.sessions.personActivateTab('t-a', 't1');
+    expect(w.popupAllowed()).toBe(false);
+    w.input();
+    expect(w.popupAllowed()).toBe(true);
   });
 
   it("Done first ends the watch, and a hand-over with nothing to wait for isn't watched", async () => {

@@ -183,6 +183,9 @@ interface TaskSession {
   lastUsed: number;
   lastAgentStepAt: number;
   lastPersonInputAt: number;
+  /** The person's last act: input, a pane navigation, a tab switch or close.
+      It ends a hand-over watch for a page that changes untouched. */
+  lastPersonActedAt: number;
   login: LoginRequest | null;
   downloads: BrowserDownload[];
   /** A hand-over that comes back by itself once the person did what it waits for. */
@@ -276,6 +279,7 @@ export class BrowserSessions {
       lastUsed: now,
       lastAgentStepAt: 0,
       lastPersonInputAt: 0,
+      lastPersonActedAt: 0,
       login: null,
       downloads: [],
       watch: null,
@@ -305,6 +309,7 @@ export class BrowserSessions {
       changed: () => this.emitState(session),
       personInput: () => {
         session.lastPersonInputAt = this.now();
+        session.lastPersonActedAt = session.lastPersonInputAt;
         session.lastUsed = session.lastPersonInputAt;
       },
       popupAllowed: () => {
@@ -543,7 +548,9 @@ export class BrowserSessions {
       return;
     }
     if (session.watch !== watch || session.control.seq !== watch.seq || !this.sessions.has(session.id)) return;
-    const verdict = watchTick(watch, page, { now: this.now(), lastPersonInputAt: session.lastPersonInputAt });
+    const verdict = watchTick(watch, page, {
+      now: this.now(), lastPersonInputAt: session.lastPersonInputAt, lastPersonActedAt: session.lastPersonActedAt,
+    });
     if (verdict === 'hand_back') {
       const untouched = watchesUntouched(watch.waitFor);
       this.setControl(session, 'agent', '', 'person', undefined, untouched);
@@ -753,6 +760,7 @@ export class BrowserSessions {
     const session = this.person(id);
     if (!session) return;
     session.lastPersonInputAt = this.now();
+    session.lastPersonActedAt = session.lastPersonInputAt;
     const view = this.active(session).view;
     await (where === 'back' ? view.back() : where === 'forward' ? view.forward() : view.reload());
   }
@@ -772,14 +780,16 @@ export class BrowserSessions {
     if (url === null) return;
     existing.lastUsed = this.now();
     existing.lastPersonInputAt = this.now();
+    existing.lastPersonActedAt = existing.lastPersonInputAt;
     await this.active(existing).view.load(url);
   }
 
   personActivateTab(id: string, tabId: string): void {
     const session = this.person(id);
     if (!session || !session.tabs.some((t) => t.id === tabId)) return;
-    // A tab switch is acting: a watch for an untouched page must not take the browser mid sign-in.
-    session.lastPersonInputAt = this.now();
+    // Acting, so an untouched watch never takes the browser mid sign-in. Not
+    // input: the popup clock stays the page's own.
+    session.lastPersonActedAt = this.now();
     this.activate(session, tabId);
   }
 
@@ -789,6 +799,7 @@ export class BrowserSessions {
     const session = this.person(id);
     if (!session) return Promise.resolve();
     session.lastPersonInputAt = this.now();
+    session.lastPersonActedAt = session.lastPersonInputAt;
     const next = session.queue.then(async () => {
       if (!this.sessions.has(session.id) || session.login) return;
       const entry = session.tabs.find((t) => t.id === tabId);
@@ -817,7 +828,6 @@ export class BrowserSessions {
   answerLogin(id: string, answer: BrowserLoginAnswer | null): void {
     const session = this.person(id);
     if (!session?.login) return;
-    session.lastPersonInputAt = this.now();
     session.login.respond(answer);
     session.login = null;
     this.emitState(session);
