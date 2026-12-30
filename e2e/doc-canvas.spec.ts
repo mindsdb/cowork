@@ -679,6 +679,22 @@ test.describe('a Mermaid diagram', () => {
     await setDocTheme(page, null);
     await expect.poll(source).not.toContain('rgb(30, 31, 34)');
   });
+
+  test("a mind map's labels are in the middle of their shapes", async ({ page }) => {
+    await page.goto('/?doc=mindmap');
+    await expect(picture(page, 'mindmap')).toBeVisible();
+    const offsets = await picture(page, 'mindmap').evaluate((el: HTMLImageElement) => {
+      const holder = document.body.appendChild(document.createElement('div'));
+      holder.innerHTML = decodeURIComponent(el.src.slice(el.src.indexOf(',') + 1));
+      const middle = (part: Element) => { const box = part.getBoundingClientRect(); return box.x + box.width / 2; };
+      return Object.fromEntries([...holder.querySelectorAll('.mindmap-node')].map((node) => {
+        const label = node.querySelector('text')!;
+        return [label.textContent!.trim(), Math.abs(middle(label) - middle(node.querySelector('.label-container, .node-bkg')!))];
+      }));
+    });
+    expect(Object.keys(offsets).sort()).toEqual(['Hexagon', 'Plain', 'Product launch', 'Rounded', 'Square']);
+    for (const [name, offset] of Object.entries(offsets)) expect(offset, name).toBeLessThan(2);
+  });
 });
 
 test.describe('the colours of a Mermaid diagram', () => {
@@ -839,5 +855,145 @@ test.describe('a doc edited together', () => {
     await cdp.send('Input.imeSetComposition', { text: 'にほ', selectionStart: 2, selectionEnd: 2 });
     await cdp.send('Input.insertText', { text: '日本' });
     await expect(leaf(page, 'b_1')).toHaveText('So Alpha beta gamma delta日本');
+  });
+});
+
+test.describe('others\' carets', () => {
+  const cursor = (block: string, anchor: number, head = anchor, field: string | null = 'text') => ({ rev: 1, block, field, anchor, head });
+  const here = (page: Page, ...cursors: unknown[]) => page.evaluate((all) => {
+    (window as unknown as { othersHere: (p: unknown[]) => void }).othersHere(
+      all.map((c, i) => ({ id: `${i}`, userId: `u${i}`, name: `Person ${i}`, cursor: c, locked: [] })));
+  }, cursors);
+  /** Where the page has the letter at `at` of a field, and where the mark is, in px. */
+  const places = (page: Page, id: string, at: number, mark = '.doc-cursors__caret') => page.evaluate(([block, offset, selector]) => {
+    const el = document.querySelector(`[data-doc-leaf="text"][data-block="${block}"]`)!;
+    const range = document.createRange();
+    range.setStart(el.firstChild!, offset as number);
+    const box = (r: DOMRect) => [Math.round(r.left), Math.round(r.top)];
+    return { letter: box(range.getClientRects()[0] as DOMRect), mark: box(document.querySelector(selector as string)!.getBoundingClientRect()) };
+  }, [id, at, mark]);
+  const near = ({ letter, mark }: { letter: number[]; mark: number[] }) => {
+    expect(Math.abs(letter[0] - mark[0])).toBeLessThanOrEqual(2);
+    expect(Math.abs(letter[1] - mark[1])).toBeLessThanOrEqual(2);
+  };
+  const told = (page: Page) => page.evaluate(() => (window as unknown as { docCarets: Record<string, unknown>[] }).docCarets.at(-1));
+
+  test.beforeEach(async ({ page }) => {
+    await page.goto('/?together');
+    await expect(leaf(page, 'b_1')).toHaveText('Alpha beta gamma delta');
+  });
+
+  test('stand in the words they are in while this page types before them', async ({ page }) => {
+    await here(page, cursor('b_1', 11));
+    near(await places(page, 'b_1', 11));
+    await expect(page.locator('.doc-cursors__name')).toHaveText('Person 0');
+    await leaf(page, 'b_1').click();
+    await page.keyboard.press('Home');
+    await page.keyboard.type('Oh, ');
+    near(await places(page, 'b_1', 15));
+    await expect(leaf(page, 'b_1')).toHaveText('Oh, Alpha beta gamma delta');
+  });
+
+  test('show the words selected, a frame around a table, and nothing for a block of another tab', async ({ page }) => {
+    await here(page, cursor('b_1', 6, 10), cursor('t_1b', 0, 0, null), cursor('elsewhere', 1), null);
+    await expect(page.locator('.doc-cursors__words')).toHaveCount(1);
+    await expect(page.locator('.doc-cursors__caret')).toHaveCount(1);
+    await expect(page.locator('.doc-cursors__frame')).toHaveCount(1);
+    near(await places(page, 'b_1', 6, '.doc-cursors__words'));
+  });
+
+  test('take no clicks and are no part of the text', async ({ page }) => {
+    await here(page, cursor('b_1', 3));
+    const { mark } = await places(page, 'b_1', 3);
+    await page.mouse.click(mark[0], mark[1] + 8);
+    await page.keyboard.type('X');
+    await expect(leaf(page, 'b_1')).toHaveText('AlpXha beta gamma delta');
+  });
+
+  test('are told where this page\'s caret is: a selection, one over blocks, a table, and not the chat', async ({ page }) => {
+    await leaf(page, 'b_1').click();
+    await page.keyboard.press('Home');
+    await page.keyboard.press('Shift+ArrowRight');
+    await expect.poll(() => told(page)).toMatchObject({ block: 'b_1', field: 'text', anchor: 0, head: 1 });
+    await page.keyboard.press('Shift+ArrowDown');
+    await expect.poll(() => told(page)).toMatchObject({ block: 'b_2', field: 'text', anchor: 0 });
+    await page.locator('[data-block-id="t_1b"] td').first().click();
+    await expect.poll(() => told(page)).toMatchObject({ block: 't_1b', field: null });
+    await page.evaluate(() => {
+      const chat = document.createElement('textarea');
+      document.body.append(chat);
+      chat.focus();
+    });
+    await page.waitForTimeout(150);
+    expect(await told(page)).toMatchObject({ block: 't_1b' });
+  });
+});
+
+test.describe('blocks others\' agents take', () => {
+  const savedOps = (page: Page) => page.evaluate(() => JSON.stringify((window as unknown as { docOps: unknown[] }).docOps));
+  const lock = (page: Page, ...ids: string[]) => page.evaluate((all) => {
+    (window as unknown as { othersLock: (ids: string[]) => void }).othersLock(all);
+  }, ids);
+
+  test.beforeEach(async ({ page }) => {
+    await page.goto('/?together');
+    await expect(leaf(page, 'b_1')).toHaveText('Alpha beta gamma delta');
+  });
+
+  test('keep what was typed in them, and the keys after that go nowhere', async ({ page }) => {
+    await leaf(page, 'b_1').click();
+    await page.keyboard.press('End');
+    await page.keyboard.type(' typed');
+    await lock(page, 'b_1');
+    await page.keyboard.type('MORE');
+    await page.waitForTimeout(700);
+    await expect(leaf(page, 'b_1')).toHaveText('Alpha beta gamma delta typed');
+    await expect(leaf(page, 'b_2')).toHaveText('Second heading');
+    const saved = await savedOps(page);
+    expect(saved).toContain('typed');
+    expect(saved).not.toContain('MORE');
+    await lock(page);
+    await leaf(page, 'b_1').click();
+    await page.keyboard.press('End');
+    await page.keyboard.type('!');
+    await expect(leaf(page, 'b_1')).toHaveText('Alpha beta gamma delta typed!');
+  });
+
+  test('save a table cell someone is typing in', async ({ page }) => {
+    await page.locator('[data-block-id="t_1b"] td').first().click();
+    await page.keyboard.press('End');
+    await page.keyboard.type(' and pears');
+    await lock(page, 't_1b');
+    await page.keyboard.type('MORE');
+    await page.waitForTimeout(700);
+    await expect(page.locator('[data-block-id="t_1b"]')).toContainText('and pears');
+    const saved = await savedOps(page);
+    expect(saved).toContain('and pears');
+    expect(saved).not.toContain('MORE');
+  });
+
+  test('save a cell typed in through the chart drawn from a table that closes', async ({ page }) => {
+    await page.goto('/?together&doc=charts');
+    const chart = page.locator('[data-block-id="linked"]');
+    await chart.hover();
+    await chart.getByText('Data', { exact: true }).click();
+    await chart.locator('td', { hasText: 'Jan' }).first().click();
+    await page.keyboard.press('End');
+    await page.keyboard.type(' typed');
+    await lock(page, 'tbl');
+    await page.keyboard.type('MORE');
+    await page.waitForTimeout(700);
+    const saved = await savedOps(page);
+    expect(saved).toContain('Jan typed');
+    expect(saved).not.toContain('MORE');
+  });
+
+  test('leave typing in the others alone', async ({ page }) => {
+    await leaf(page, 'b_3').click();
+    await page.keyboard.press('End');
+    await page.keyboard.type(' four');
+    await lock(page, 'b_1', 't_1b');
+    await page.keyboard.type(' five');
+    await expect(leaf(page, 'b_3')).toHaveText('Item one two three four five');
   });
 });

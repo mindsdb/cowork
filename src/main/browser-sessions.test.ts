@@ -481,6 +481,7 @@ describe('live tasks', () => {
     ['input in the page', () => {}, (_s, tabs) => tabs[0].hooks.personInput()],
     ['back', () => {}, (s) => s.personNavigate('t-a', 'back')],
     ['a tab switch', () => {}, (s) => s.personActivateTab('t-a', 't1')],
+    ['a tab close', () => {}, (s) => s.personCloseTab('t-a', 't1')],
     ['Take over', () => {}, (s) => s.takeOver('t-a')],
     ['Done', (s) => s.takeOver('t-a'), (s) => s.handBack('t-a')],
     ['an answer to a sign-in prompt', (_s, tabs) => tabs[0].hooks.login({ host: 'intranet.test', respond: vi.fn() }), (s) => s.answerLogin('t-a', null)],
@@ -594,6 +595,129 @@ describe('the pane', () => {
     tabs[0].hooks.adopt(second);
     expect(sessions.stateOf('t-a')!.tabs.find((t) => t.active)!.id).toBe('t3');
     expect(second.shownAt).toEqual(BOUNDS);
+  });
+
+  it("brings a popup forward when the person's own click opened it, without Take over", async () => {
+    const { sessions, tabs, factory, advance } = harness();
+    sessions.open('t-a', null);
+    sessions.show('t-a', BOUNDS);
+    await sessions.action('t-a', step({ action: 'click', element: 1 }));
+    const afterAgent = factory.create(tabs[0].hooks, null) as FakeTab;
+    tabs[0].hooks.adopt(afterAgent);
+    expect(sessions.stateOf('t-a')!.tabs.find((t) => t.active)!.id).toBe('t1');
+    advance(10);
+    tabs[0].hooks.personInput();
+    const afterPerson = factory.create(tabs[0].hooks, null) as FakeTab;
+    tabs[0].hooks.adopt(afterPerson);
+    expect(sessions.stateOf('t-a')!.tabs.find((t) => t.active)!.id).toBe('t3');
+    expect(afterPerson.shownAt).toEqual(BOUNDS);
+    expect(sessions.stateOf('t-a')!.control.holder).toBe('agent');
+  });
+
+  it("keeps a popup in the background when it opens during the agent's input step, though the person clicked just before", async () => {
+    const { sessions, tabs, factory } = harness();
+    sessions.open('t-a', null);
+    sessions.show('t-a', BOUNDS);
+    tabs[0].hooks.personInput();
+    const clicking = deferred();
+    tabs[0].act.mockImplementationOnce(() => clicking.promise);
+    const running = sessions.action('t-a', step({ action: 'click', element: 1 }));
+    await vi.waitFor(() => expect(tabs[0].act).toHaveBeenCalled());
+    const popup = factory.create(tabs[0].hooks, null) as FakeTab;
+    tabs[0].hooks.adopt(popup);
+    expect(sessions.stateOf('t-a')!.tabs.find((t) => t.active)!.id).toBe('t1');
+    clicking.resolve();
+    await running;
+  });
+
+  it('drops a popup whose page closed itself and shows the tab left, so no state read touches the dead page', () => {
+    const { sessions, tabs, factory, states } = harness();
+    sessions.open('t-a', 'https://booking.test/');
+    sessions.show('t-a', BOUNDS);
+    sessions.takeOver('t-a');
+    const popup = factory.create(tabs[0].hooks, null) as FakeTab;
+    tabs[0].hooks.adopt(popup);
+    expect(sessions.stateOf('t-a')!.tabs.find((t) => t.active)!.id).toBe('t2');
+    popup.url = () => { throw new TypeError("Cannot read properties of undefined (reading 'getURL')"); };
+    tabs[0].hooks.pageClosed(popup);
+    expect(sessions.stateOf('t-a')!.tabs.map((t) => [t.id, t.active])).toEqual([['t1', true]]);
+    expect(states.at(-1)).toMatchObject({ open: true, url: 'https://booking.test/' });
+    expect(tabs[0].shownAt).toEqual(BOUNDS);
+    expect(() => tabs[0].hooks.changed()).not.toThrow();
+  });
+
+  it('shows the tab the popup came from again when the popup closes itself, not the last tab', async () => {
+    const { sessions, tabs, factory } = harness();
+    sessions.open('t-a', 'https://booking.test/');
+    sessions.show('t-a', BOUNDS);
+    await sessions.newTab('t-a', 'https://other.test/');
+    await sessions.activateTab('t-a', 't1');
+    tabs[0].hooks.personInput();
+    const popup = factory.create(tabs[0].hooks, null) as FakeTab;
+    tabs[0].hooks.adopt(popup);
+    expect(sessions.stateOf('t-a')!.tabs.find((t) => t.active)!.id).toBe('t3');
+    tabs[0].hooks.pageClosed(popup);
+    expect(sessions.stateOf('t-a')!.tabs.find((t) => t.active)!.id).toBe('t1');
+  });
+
+  it('shows the tab the popup came from again when the person closes the popup in the pane', async () => {
+    const { sessions, tabs, factory } = harness();
+    sessions.open('t-a', 'https://booking.test/');
+    sessions.show('t-a', BOUNDS);
+    await sessions.newTab('t-a', 'https://other.test/');
+    await sessions.activateTab('t-a', 't1');
+    tabs[0].hooks.personInput();
+    const popup = factory.create(tabs[0].hooks, null) as FakeTab;
+    tabs[0].hooks.adopt(popup);
+    await sessions.personCloseTab('t-a', 't3');
+    expect(popup.closed).toBe(true);
+    expect(sessions.stateOf('t-a')!.tabs.map((t) => [t.id, t.active])).toEqual([['t1', true], ['t2', false]]);
+  });
+
+  it('shows the tab the popup came from again when the agent closes the popup', async () => {
+    const { sessions, tabs, factory } = harness();
+    sessions.open('t-a', 'https://booking.test/');
+    sessions.show('t-a', BOUNDS);
+    await sessions.newTab('t-a', 'https://other.test/');
+    await sessions.activateTab('t-a', 't1');
+    tabs[0].hooks.personInput();
+    tabs[0].hooks.adopt(factory.create(tabs[0].hooks, null) as FakeTab);
+    await sessions.closeTab('t-a', 't3');
+    expect(sessions.stateOf('t-a')!.tabs.map((t) => [t.id, t.active])).toEqual([['t1', true], ['t2', false]]);
+  });
+
+  it('answers a page read of a tab that closed itself during it with tab_not_found', async () => {
+    const { sessions, tabs } = harness();
+    sessions.open('t-a', 'https://booking.test/');
+    await sessions.newTab('t-a', 'https://accounts.test/');
+    const popup = tabs[1];
+    popup.read.mockImplementationOnce(async () => {
+      popup.hooks.pageClosed(popup);
+      throw new TypeError("Cannot read properties of undefined (reading 'getURL')");
+    });
+    await expect(sessions.page('t-a', 1000)).rejects.toMatchObject({ code: 'tab_not_found', status: 404 });
+    expect(sessions.stateOf('t-a')!.tabs.map((t) => t.id)).toEqual(['t1']);
+  });
+
+  it('answers a step 200 without its page when the tab closed itself during the page read', async () => {
+    const { sessions, tabs } = harness();
+    sessions.open('t-a', 'https://booking.test/');
+    await sessions.newTab('t-a', 'https://accounts.test/');
+    const popup = tabs[1];
+    popup.read.mockImplementationOnce(async () => {
+      popup.hooks.pageClosed(popup);
+      throw new TypeError("Cannot read properties of undefined (reading 'getURL')");
+    });
+    const answer = await sessions.action('t-a', step({ action: 'click', element: 1, include_page: true }));
+    expect(answer).toMatchObject({ ok: true, url: 'https://booking.test/' });
+    expect(answer).not.toHaveProperty('page');
+  });
+
+  it('leaves a blank tab when the only tab\'s page closed itself', () => {
+    const { sessions, tabs } = harness();
+    sessions.open('t-a', 'https://a.test/');
+    tabs[0].hooks.pageClosed(tabs[0]);
+    expect(sessions.stateOf('t-a')!.tabs).toEqual([{ id: 't2', url: 'about:blank', title: 'Title', active: true }]);
   });
 
   it('allows a popup only right after an agent step or the person\'s input', async () => {
@@ -711,6 +835,78 @@ describe('the pane', () => {
     sessions.takeOver('t-none');
     sessions.handBack('t-none');
     await sessions.personNavigate('t-none', 'back');
+    await sessions.personCloseTab('t-none', 't1');
     expect(sessions.liveIds()).toEqual([]);
+  });
+});
+
+describe("the person's tab close", () => {
+  async function threeTabs() {
+    const h = harness();
+    h.sessions.open('t-a', 'https://a.test/');
+    await h.sessions.newTab('t-a', 'https://b.test/');
+    await h.sessions.newTab('t-a', 'https://c.test/');
+    await h.sessions.activateTab('t-a', 't2');
+    return h;
+  }
+
+  it('closes a side tab and keeps the active one', async () => {
+    const { sessions, tabs, states } = await threeTabs();
+    await sessions.personCloseTab('t-a', 't1');
+    expect(tabs[0].closed).toBe(true);
+    expect(states.at(-1)!.tabs.map((t) => [t.id, t.active])).toEqual([['t2', true], ['t3', false]]);
+  });
+
+  it('closes the active tab and activates the last in the list', async () => {
+    const { sessions, tabs, states } = await threeTabs();
+    await sessions.personCloseTab('t-a', 't2');
+    expect(tabs[1].closed).toBe(true);
+    expect(states.at(-1)!.tabs.map((t) => [t.id, t.active])).toEqual([['t1', false], ['t3', true]]);
+  });
+
+  it('leaves a blank tab when the last one closes', async () => {
+    const { sessions, tabs } = harness();
+    sessions.open('t-a', 'https://a.test/');
+    await sessions.personCloseTab('t-a', 't1');
+    expect(tabs[0].closed).toBe(true);
+    expect(sessions.stateOf('t-a')!.tabs).toEqual([{ id: 't2', url: 'about:blank', title: 'Title', active: true }]);
+  });
+
+  it('closes a tab while the person holds the browser', async () => {
+    const { sessions, tabs } = await threeTabs();
+    sessions.takeOver('t-a');
+    await sessions.personCloseTab('t-a', 't3');
+    expect(tabs[2].closed).toBe(true);
+    expect(sessions.info('t-a').control.holder).toBe('human');
+  });
+
+  it("waits for the agent's running step, then closes its tab", async () => {
+    const { sessions, tabs, release } = harness();
+    sessions.open('t-a', null);
+    const running = sessions.action('t-a', step({ action: 'wait', ms: 1000 }));
+    await vi.waitFor(() => expect(tabs[0].actions).toHaveLength(1));
+    const closing = sessions.personCloseTab('t-a', 't1');
+    await Promise.resolve();
+    expect(tabs[0].closed).toBe(false);
+    release();
+    await running;
+    await closing;
+    expect(tabs[0].closed).toBe(true);
+    expect(sessions.stateOf('t-a')!.tabs.map((t) => t.id)).toEqual(['t2']);
+  });
+
+  it('ignores an unknown tab', async () => {
+    const { sessions, tabs } = harness();
+    sessions.open('t-a', null);
+    await sessions.personCloseTab('t-a', 't9');
+    expect(tabs[0].closed).toBe(false);
+  });
+
+  it("closes nothing while a site's sign-in prompt is open", async () => {
+    const { sessions, tabs } = await threeTabs();
+    tabs[1].hooks.login({ host: 'intranet.test', respond: vi.fn() });
+    await sessions.personCloseTab('t-a', 't1');
+    expect(tabs[0].closed).toBe(false);
+    expect(sessions.stateOf('t-a')!.tabs).toHaveLength(3);
   });
 });

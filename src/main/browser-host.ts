@@ -659,6 +659,10 @@ export class InAppBrowserHost {
       if (typeof tabId !== 'string' || !TAB_ID_PATTERN.test(tabId)) throw new Error('bad tab id');
       this.sessions.personActivateTab(sessionArg(id), tabId);
     });
+    handle(IPC.BROWSER_CLOSE_TAB, (id, tabId) => {
+      if (typeof tabId !== 'string' || !TAB_ID_PATTERN.test(tabId)) throw new Error('bad tab id');
+      return this.sessions.personCloseTab(sessionArg(id), tabId);
+    });
     handle(IPC.BROWSER_TAKE_OVER, (id) => this.sessions.takeOver(sessionArg(id)));
     handle(IPC.BROWSER_HAND_BACK, (id) => this.sessions.handBack(sessionArg(id)));
     handle(IPC.BROWSER_ANSWER_LOGIN, (id, answer) => {
