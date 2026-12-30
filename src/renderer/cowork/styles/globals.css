@@ -925,6 +925,7 @@ a[href],
 /* "Trying to reconnect…" beside a lost connection's error. */
 .chat-reconnecting { margin-left: var(--space-2-5); color: var(--ink-3); white-space: nowrap; }
 .chat-reconnecting.is-countdown { display: block; margin: var(--space-1) 0 0; white-space: normal; }
+.chat-reconnecting.is-quiet { display: block; margin: 0; white-space: normal; }
 .chat-reconnecting__now { margin-left: var(--space-2); padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .chat-reconnecting__dots span { animation: typing 1.2s infinite both; }
 .chat-reconnecting__dots span:nth-child(2) { animation-delay: 0.2s; }
@@ -4347,6 +4348,37 @@ body[data-theme="dark"] .anton-figure {
   text-decoration-color: var(--warning);
 }
 .anton-figure:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+/* A [n] citation in an answer that rests on a web search (CitationChip,
+   ENG-6076): a small raised chip, the number only. */
+.anton-cite {
+  all: unset;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.4em;
+  height: 1.4em;
+  padding: 0 0.3em;
+  margin: 0 0.1em;
+  box-sizing: border-box;
+  vertical-align: super;
+  font-size: 0.68em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  border-radius: var(--r-sm);
+  transition: background var(--dur-hover) ease, color var(--dur-hover) ease;
+}
+.anton-cite:hover,
+.anton-cite[data-popup-open] {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.anton-cite:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }

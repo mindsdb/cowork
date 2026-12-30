@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { codingApi, type CodeProject } from './api';
 import { DEFAULT_CODING_AGENT_MODEL } from './defaults';
@@ -15,10 +15,11 @@ export function useCodeProjects(sessionProjectId?: string | null) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const page = await codingApi.projects();
+  const generation = useRef(0);
+  const readProjects = useCallback(() => {
+    const request = ++generation.current;
+    return codingApi.projects().then((page) => {
+      if (request !== generation.current) return;
       setProjects(page.items);
       setError('');
       setSelectedIdState((current) => {
@@ -28,17 +29,24 @@ export function useCodeProjects(sessionProjectId?: string | null) {
         if (stored === NO_PROJECT_STORAGE_VALUE) return null;
         return page.items.some((item) => item.id === stored) ? stored : page.items[0]?.id || null;
       });
-    } catch (reason) {
+    }).catch((reason: unknown) => {
+      if (request !== generation.current) return;
       setError(reason instanceof Error ? reason.message : i18n.t('projects.loadFailed', { ns: 'code' }));
-    } finally {
-      setLoading(false);
-    }
+    }).finally(() => {
+      if (request === generation.current) setLoading(false);
+    });
   }, [sessionProjectId]);
 
-  useEffect(() => { void load(); }, [load]);
+  const load = useCallback(() => {
+    setLoading(true);
+    return readProjects();
+  }, [readProjects]);
+
+  useEffect(() => { void readProjects(); }, [readProjects]);
 
   const [seen, setSeen] = useState({ projects, sessionProjectId });
   if (seen.projects !== projects || seen.sessionProjectId !== sessionProjectId) {
+    if (seen.sessionProjectId !== sessionProjectId) setLoading(true);
     setSeen({ projects, sessionProjectId });
     if (sessionProjectId && projects.some((item) => item.id === sessionProjectId)) {
       setSelectedIdState(sessionProjectId);

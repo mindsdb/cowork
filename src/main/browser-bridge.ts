@@ -25,6 +25,7 @@ import {
   BROWSER_HOST_API,
   bridgeUrl,
   parseControlRequest,
+  parseInspectRequest,
   parseNewTab,
   parseNoteSite,
   parseOpenSession,
@@ -273,6 +274,9 @@ async function route(deps: BridgeDeps, req: http.IncomingMessage, res: http.Serv
       return;
     case 'POST action':
       sendJson(res, 200, await sessions.action(id, checked(parseStepRequest(await readBody(req)))));
+      return;
+    case 'POST inspect':
+      sendJson(res, 200, await sessions.inspect(id, checked(parseInspectRequest(await readBody(req)))));
       return;
     case 'GET screenshot': {
       const format = url.searchParams.get('format') ?? 'jpeg';
