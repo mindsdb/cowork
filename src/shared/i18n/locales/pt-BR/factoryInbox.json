@@ -572,7 +572,6 @@
     },
     "deniedDraft": {
       "title": "PR em rascunho recusada. Nenhuma alteração foi enviada.",
-      "revise": "Devolver com uma nota",
       "review": "Revisar sem PR",
       "local": "As alterações locais serão revisadas sem uma PR.",
       "changed": "A solicitação de PR em rascunho mudou. Confira a solicitação mais recente."

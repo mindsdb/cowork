@@ -128,14 +128,7 @@
     "sentBack": {
       "group": "Ihre Notiz und warum {agent} nicht gestartet ist",
       "noteTitle": "Ihre Notiz für den nächsten Lauf",
-      "revised": {
-        "start_work": "Sie haben den Plan bei der Übergabe überarbeitet · {time}",
-        "build": "Sie haben den Build bei der Übergabe überarbeitet · {time}",
-        "review": "Sie haben das Review bei der Übergabe überarbeitet · {time}",
-        "debug": "Sie haben die Fehlersuche bei der Übergabe überarbeitet · {time}",
-        "answer": "Sie haben die Antwort bei der Übergabe überarbeitet · {time}",
-        "pr_review": "Sie haben das PR-Review bei der Übergabe überarbeitet · {time}"
-      },
+      "sent": "Von Ihnen an „{agent}“ zurückgegeben · {time}",
       "refusedTitle": "Der neue Lauf von {agent} ist nicht gestartet",
       "extraFolder": "Einer der zusätzlichen Ordner des Projekts fehlt, wurde verschoben oder kann nicht gelesen werden: {folder}. Starten Sie {agent} erneut, sobald der Ordner wieder da ist.",
       "extraFolderUnnamed": "Einer der zusätzlichen Ordner des Projekts fehlt, wurde verschoben oder kann nicht gelesen werden. Starten Sie {agent} erneut, sobald der Ordner wieder da ist.",
@@ -152,6 +145,18 @@
     "notNow": "Nicht jetzt",
     "signOff": "Freigeben",
     "sendBack": "Zurückgeben",
+    "sendBackTo": {
+      "open": "An „{agent}“ zurückgeben",
+      "note": "Hinweis für den neuen Lauf von „{agent}“",
+      "placeholder": "Was soll „{agent}“ ändern?",
+      "send": "„{agent}“ erneut ausführen",
+      "keepsDraft": "„{agent}“ startet einen neuen Lauf und überarbeitet diesen Entwurf nach Ihrem Hinweis.",
+      "keepsCommits": "„{agent}“ startet einen neuen Lauf auf diesem Branch. Die Commits bleiben erhalten, und vor dem Programmieren wird neu geplant.",
+      "keepsCommitsThen": "„{agent}“ startet einen neuen Lauf auf diesem Branch. Die Commits bleiben erhalten, und vor dem Programmieren wird neu geplant. „{next}“ läuft erneut, nachdem Sie „{agent}“ freigegeben haben.",
+      "draft": "Entwurf von „{agent}“",
+      "report": "Bericht von „{agent}“",
+      "openReport": "Bericht öffnen"
+    },
     "signOffTo": {
       "start": {
         "start_work": "„Planung“ starten",
@@ -167,16 +172,6 @@
       "postReview": "Prüfung veröffentlichen"
     },
     "signOffStarts": "„{agent}“ freigeben und „{next}“ starten",
-    "revise": {
-      "start_work": "„Planung“ überarbeiten",
-      "build": "„Umsetzung“ überarbeiten",
-      "review": "„Prüfung“ überarbeiten",
-      "debug": "„Fehlersuche“ überarbeiten",
-      "answer": "„Antwort“ überarbeiten",
-      "pr_review": "„PR-Prüfung“ überarbeiten"
-    },
-    "reviseNote": "Hinweis für „{agent}“",
-    "revisePlaceholder": "Was soll „{agent}“ ändern?",
     "nextPicks": "Auswahl für „{agent}“: {picks}",
     "nextPicksTitle": "Auswahl für „{agent}“",
     "stopHere": {

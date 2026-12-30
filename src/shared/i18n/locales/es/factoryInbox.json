@@ -572,7 +572,6 @@
     },
     "deniedDraft": {
       "title": "PR en borrador rechazada. No se envió ningún cambio.",
-      "revise": "Devolver con una nota",
       "review": "Revisar sin PR",
       "local": "Se revisarán los cambios locales sin una PR.",
       "changed": "La solicitud de PR en borrador cambió. Consulta la solicitud más reciente."
