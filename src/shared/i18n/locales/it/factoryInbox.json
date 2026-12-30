@@ -43,6 +43,12 @@
     "dropHelp": "L’elemento di lavoro viene scartato. Puoi annullare l’operazione.",
     "closeWaits": "La chiusura attende che Cowork si riconnetta.",
     "dropWaits": "Lo scarto attende che Cowork si riconnetta.",
+    "missing": {
+      "lead": "{count, plural, one {Il progetto è stato eliminato e Cowork non riesce a trovare o verificare questa copia locale del repository, quindi non può elencare il lavoro non salvato che contiene. Cowork non rimuove nulla al suo interno.} other {Il progetto è stato eliminato e Cowork non riesce a trovare o verificare queste copie locali dei repository, quindi non può elencare il lavoro non salvato che contengono. Cowork non rimuove nulla al loro interno.}}",
+      "path": "Ultimo percorso noto: {path}",
+      "noPath": "Cowork non ha registrato il percorso.",
+      "folder": "Cartella dell’albero di lavoro che resta sul disco: {folder}"
+    },
     "branches": {
       "title": "{count, plural, one {Mantenere il ramo non inviato?} other {Mantenere i rami non inviati?}}",
       "closeLead": "{count, plural, one {Questi commit si trovano solo su questo computer. Chiudendo, il ramo resta e il suo albero di lavoro viene rimosso.} other {Questi commit si trovano solo su questo computer. Chiudendo, i rami restano e i loro alberi di lavoro vengono rimossi.}}",

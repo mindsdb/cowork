@@ -2,9 +2,11 @@ import { syntaxTree } from '@codemirror/language';
 import { StateField, type EditorState, type Range, type Text, type Transaction } from '@codemirror/state';
 import { Decoration, EditorView, type DecorationSet } from '@codemirror/view';
 
+import { lineMarker } from '../markdownEditorFlash';
 import { looksLikeYamlKey, yamlFrontmatterEnd } from '../markdownEditorText';
 import { readNeedsYourWord } from '../needsYourWord';
 import { caretTouches, pointerGesture, settledSelection, userCaret } from './caretSpan';
+import { definitionsIn, linkDefinitions, type LinkDefinition } from './linkDefinitions';
 import { mathIn } from './inlineMarks';
 import { BlockWidget, type BlockContent } from './widgets';
 
@@ -83,50 +85,6 @@ function mermaidBlock(state: EditorState, node: SyntaxNode): FoundBlock | null {
   if (!info || state.sliceDoc(info.from, info.to).trim().split(/\s/)[0] !== 'mermaid') return null;
   const range = lineRange(state.doc, node.from, node.to);
   return { kind: 'mermaid', ...range, content: { kind: 'mermaid', source: state.sliceDoc(range.from, range.to) } };
-}
-
-/* A link definition of the page, `[label]: address "title"`. */
-interface LinkDefinition {
-  /* Its label in brackets, as foldLabels writes it. */
-  label: string;
-  text: string;
-}
-
-/* The nodes a link definition can sit in. */
-const DEFINITION_HOLDERS: ReadonlySet<string> = /*@__PURE__*/ new Set([
-  'Document', 'Blockquote', 'BulletList', 'OrderedList', 'ListItem',
-]);
-
-/* `text` with its labels as Markdown compares them: any run of blanks and
-   line breaks is one space, none stands beside a bracket, and case doesn't
-   count. */
-function foldLabels(text: string): string {
-  return text.replace(/\s+/g, ' ').replace(/\[ | \]/g, edge => edge.trim()).toLowerCase().toUpperCase();
-}
-
-/* The page's link definitions, in text order. A footnote's `[^1]: …` can
-   parse as one and is left out, since a widget draws no footnotes. */
-function linkDefinitions(state: EditorState, tree: Tree): readonly LinkDefinition[] {
-  const definitions: LinkDefinition[] = [];
-  tree.iterate({
-    enter: (ref) => {
-      if (ref.name !== 'LinkReference') return DEFINITION_HOLDERS.has(ref.name);
-      const label = ref.node.getChild('LinkLabel');
-      const url = ref.node.getChild('URL');
-      if (!label || !url || state.sliceDoc(label.from, label.from + 2) === '[^') return false;
-      const title = ref.node.getChild('LinkTitle');
-      const written = [label, url, title].map(part => (part ? state.sliceDoc(part.from, part.to) : ''));
-      definitions.push({ label: foldLabels(written[0]), text: `${written[0]}: ${written[1]} ${written[2]}`.trimEnd() });
-      return false;
-    },
-  });
-  return definitions;
-}
-
-/* The definitions whose label `source` holds in brackets, one on each line. */
-function definitionsIn(source: string, definitions: readonly LinkDefinition[]): string {
-  const folded = foldLabels(source);
-  return definitions.filter(({ label }) => folded.includes(label)).map(({ text }) => text).join('\n');
 }
 
 function tableBlock(state: EditorState, node: SyntaxNode): FoundBlock {
@@ -307,20 +265,24 @@ export function findBlocks(state: EditorState, tree: Tree = syntaxTree(state)): 
    while any selection reaches strictly inside it, which happens when the
    parse finds the block after code put the caret there, and while a caret
    sits at the end of a block that ends the text, which no caret can get
-   past without a change to the text. While the main button is down, the
+   past without a change to the text. A page consisting of one block keeps
+   its preview until the user places a caret (caretTouches). While the main button is down, the
    selection from before the press counts (settledSelection). */
 export function showsSource(state: EditorState, block: LiveBlock): boolean {
   if (caretTouches(state, block.from, block.to)) return true;
-  const endsText = block.to === state.doc.length;
+  const endsText = block.from > 0 && block.to === state.doc.length;
   return settledSelection(state).ranges.some(range => (range.from < block.to && range.to > block.from)
     || (endsText && range.head === block.to));
 }
 
 function drawBlocks(state: EditorState): DecorationSet {
   const ranges: Range<Decoration>[] = [];
+  const marker = state.field(lineMarker, false);
   for (const block of scanBlocks(state, syntaxTree(state)).found) {
     if (showsSource(state, block)) continue;
-    ranges.push(Decoration.replace({ widget: new BlockWidget(block.content), block: true }).range(block.from, block.to));
+    const target = marker && marker.from >= block.from && marker.from <= block.to ? marker.line : undefined;
+    const widget = new BlockWidget(block.content, state.doc.lineAt(block.from).number, target);
+    ranges.push(Decoration.replace({ widget, block: true }).range(block.from, block.to));
   }
   return Decoration.set(ranges);
 }
@@ -333,6 +295,7 @@ export const liveBlocks = /*@__PURE__*/ StateField.define<DecorationSet>({
   update(value, tr) {
     const changed = tr.docChanged || tr.startState.selection !== tr.state.selection
       || syntaxTree(tr.startState) !== syntaxTree(tr.state)
+      || tr.startState.field(lineMarker, false) !== tr.state.field(lineMarker, false)
       || tr.startState.field(pointerGesture, false) !== tr.state.field(pointerGesture, false)
       || tr.startState.field(userCaret, false) !== tr.state.field(userCaret, false);
     return changed ? drawBlocks(tr.state) : value;
@@ -351,7 +314,7 @@ function pastBlock(doc: Text, block: LiveBlock): number {
 /* Where a caret at `pos` goes so that it sits in no closed block: past the
    block that holds it, and on past each block that starts where that one's
    next line does. A block that ends the text leaves the caret at its end,
-   where showsSource opens it. `blocks` is findBlocks' list, in order. */
+   where showsSource may open it. `blocks` is findBlocks' list, in order. */
 export function pastBlocks(doc: Text, blocks: readonly LiveBlock[], pos: number): number {
   let at = pos;
   for (const block of blocks) {

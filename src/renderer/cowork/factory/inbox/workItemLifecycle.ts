@@ -54,6 +54,18 @@ export interface UnpushedBranch extends ScopedFinding {
   /* Why Cowork could not compare the branch with GitHub; null when it did. */
   compare_error: BranchCompareError | null;
 }
+/* A deleted project's repository whose checkout Cowork can't check. A
+   confirmed Close or Drop retires the branch's records and removes nothing
+   from disk. Mirrors MissingCheckout in cowork-server's
+   cowork/factory/lifecycle_contracts.py. */
+export interface MissingCheckout extends ScopedFinding {
+  repo: string;
+  branch: string;
+  /* Where the checkout last was; null when no record names it. */
+  path: string | null;
+  /* The Factory worktree folder that stays on disk; null when none is there. */
+  folder: string | null;
+}
 /* A work item as a lifecycle answer carries it, with the fields the window
    reads: the sidecar sends the whole work item (WorkItem in cowork-server's
    cowork/factory/work_item_contracts.py). */
@@ -77,6 +89,7 @@ export interface CloseCheck {
   running_agents: CheckedAgent[];
   uncommitted_files: (ScopedFinding & { repo: string; branch: string; path: string })[];
   unpushed_branches: UnpushedBranch[];
+  missing_checkouts: MissingCheckout[];
   unavailable: (ScopedFinding & { reason: string })[];
   confirmation_token: string | null;
   undo_token: string | null;
@@ -151,6 +164,15 @@ function unpushedBranches(value: unknown): UnpushedBranch[] {
   });
 }
 
+/* A sidecar that predates the field finds no missing checkout: it answers one
+   as `unavailable`. */
+function missingCheckouts(value: unknown): MissingCheckout[] {
+  if (value === undefined) return [];
+  return strings(value, ['work_item_id', 'repo', 'branch']).map(({ work_item_id, repo, branch, path, folder }) => ({
+    work_item_id, repo, branch, path: path === null ? null : text(path), folder: folder === null ? null : text(folder),
+  }));
+}
+
 /* A Done or Drop answer's body, read as CloseCheck. A body of another shape
    throws. */
 export function parseWorkItemCloseCheck(value: unknown): CloseCheck {
@@ -164,6 +186,7 @@ export function parseWorkItemCloseCheck(value: unknown): CloseCheck {
     running_agents: checkedAgents(body.running_agents),
     uncommitted_files: strings(body.uncommitted_files, ['work_item_id', 'repo', 'branch', 'path']),
     unpushed_branches: unpushedBranches(body.unpushed_branches),
+    missing_checkouts: missingCheckouts(body.missing_checkouts),
     unavailable: strings(body.unavailable, ['work_item_id', 'reason']),
     confirmation_token: body.confirmation_token == null ? null : text(body.confirmation_token),
     undo_token: body.undo_token == null ? null : text(body.undo_token),

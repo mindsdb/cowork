@@ -741,6 +741,7 @@ export const EventTimeline = memo(function EventTimeline({
   recovering = false,
   onOpenReview,
   renderStartLine,
+  endSlot,
 }: {
   events: CodingEvent[];
   latestEvents: LatestEvents;
@@ -751,6 +752,10 @@ export const EventTimeline = memo(function EventTimeline({
    *  bubble, for a task the user didn't write it for (a Factory agent).
    *  Keep it stable: a new function redraws the timeline. */
   renderStartLine?: (line: string) => ReactNode;
+  /** Takes the element after the transcript's last item, which scrolls with
+   *  it, so a caller can portal its own cards there. Keep it stable, like
+   *  `renderStartLine`. */
+  endSlot?: (node: HTMLDivElement | null) => void;
 }) {
   const { t } = useTranslation('code');
   const items = useTimelineItems(events, session.id);
@@ -809,6 +814,7 @@ export const EventTimeline = memo(function EventTimeline({
       stick={stick}
       className="code-timeline scroll-clean"
       contentClassName="code-timeline__inner chat-column"
+      end={endSlot && <div ref={endSlot} />}
     >
       {hiddenCount > 0 && (
         <Button
@@ -853,4 +859,5 @@ export const EventTimeline = memo(function EventTimeline({
   && left.recovering === right.recovering
   && left.onOpenReview === right.onOpenReview
   && left.renderStartLine === right.renderStartLine
+  && left.endSlot === right.endSlot
 ));

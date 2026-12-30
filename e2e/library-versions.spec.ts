@@ -17,6 +17,9 @@ test('shows a project watcher stop and the file and writer notices in the reader
   await page.getByRole('button', { name: 'Clock test', exact: true }).click();
   await expect(page.getByText("This file is a link, so Cowork doesn't read it.")).toBeVisible();
   await expect(page.locator('.library-reader')).toContainText('The clock drifts by 2 s an hour.');
+  await page.locator('.library-reader').getByText('The clock drifts by 2 s an hour.').click();
+  await expect(page.getByRole('textbox', { name: 'Markdown' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'View Markdown' })).toHaveCount(0);
   await page.goto('/?watcher=suspected&theme=dark');
   await page.getByRole('button', { name: 'Clock test', exact: true }).click();
   await page.getByRole('tab', { name: 'Activity' }).click();
@@ -68,7 +71,8 @@ for (const lang of SUPPORTED_LOCALES) {
 
 test('compares an older version with the head as one change per edited paragraph, in the reader’s place under Activity', async ({ page }) => {
   await page.goto('/?versions=1');
-  const reader = page.locator('.library-reader');
+  const reader = page.getByRole('tabpanel', { name: 'Page' });
+  await expect(reader.getByRole('textbox', { name: 'Markdown' })).toBeVisible();
   await expect(reader).toContainText('The clock drifts by 2 s an hour.');
   const readerBox = await reader.boundingBox();
   await page.getByRole('tab', { name: 'Activity' }).click();

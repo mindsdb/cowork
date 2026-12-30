@@ -45,10 +45,10 @@ The screenshots mark each control you use with an amber ring and a number, in th
 
 ## 1. Install the Preview build
 
-Each build of the `factory-m0` branch updates one comment on [cowork#1714](https://github.com/mindsdb/cowork/pull/1714), headed **Installers built**, with its installers. That pull request stays open as a draft and never merges, and the comment stays in place.
+Each build of the `factory-m0` branch updates one comment on [cowork#1714](https://github.com/mindsdb/cowork/pull/1714), headed **Installers built**, with the installers it built. The comment keeps the newest installer of each platform and names the commit it came from. That pull request stays open as a draft and never merges, and the comment stays in place.
 
 1. Open the [Installers built comment](https://github.com/mindsdb/cowork/pull/1714#issuecomment-7802972860).
-2. In the **macOS installer (.pkg)** row, click the link. The file's name reads like `mindshub-cowork-2.26.12.14.1-preview-cda5937.pkg`.
+2. In the **macOS installer (.pkg)** row, click the `downloads.mindshub.ai` link. The file's name reads like `mindshub-cowork-2.26.12.14.1-preview-cda5937.pkg`.
 3. Open the file, and follow the installer.
 
 On Linux, click the link in the **Linux installer (.deb)** row for your computer's chip, **amd64** or **arm64**. Then install the file with `sudo apt install ./<file>.deb`, which also installs what the app needs.

@@ -2,12 +2,13 @@ import { writeFileSync } from 'node:fs';
 import { test, expect, type Page } from '@playwright/test';
 import { WHERE_IT_STANDS } from './library-reader/caret-board-page';
 
-/* Captures board WI-Edit-A1-Caret's findings page in Edit, in the app's Dark
+/* Captures board WI-Edit-A1-Caret's findings page in the app's Dark
    look with the Normal style, with the caret at the end of the "Where it
    stands" paragraph: the editor's text column as build.png and the whole
    main column as build-full.png, both at device scale 2, and the styles a
-   design-vs-build comparison reads as build-styles.json. It then shows the
-   page in Read and captures the reader's column as read.png, with the
+   design comparison reads as build-styles.json. The open More menu is
+   captured separately in build-menu.png. It then shows the
+   page read-only and captures the reader's column as read.png, with the
    "Needs your word" box's styles as read-styles.json, since the box's rules
    are the reader's too. Set A1_SHOTS to a folder to run it. */
 
@@ -17,8 +18,6 @@ const WIDTH = Number(process.env.A1_WIDTH ?? 1280);
 test.use({ deviceScaleFactor: 2 });
 
 const editorBox = (page: Page) => page.getByRole('textbox', { name: 'Markdown', exact: true });
-const option = (page: Page, name: 'Read' | 'Edit') =>
-  page.getByRole('group', { name: 'View' }).getByRole('button', { name, exact: true });
 
 /* A point just right of the "Where it stands" paragraph's last word. */
 async function paragraphEnd(page: Page) {
@@ -140,14 +139,13 @@ async function measure(page: Page) {
   });
 }
 
-test('captures board WI-Edit-A1-Caret\'s page in Edit, Dark and Normal', async ({ page }) => {
+test('captures board WI-Edit-A1-Caret\'s page with a caret, Dark and Normal', async ({ page }) => {
   test.skip(!shots, 'Set A1_SHOTS to a folder to keep the captures');
   await page.setViewportSize({ width: WIDTH, height: 1100 });
   await page.goto('/?editor=caret-board&theme=dark');
-  await expect(page.locator('.library-reader')).toBeVisible();
+  await expect(editorBox(page)).toBeVisible();
+  await expect(editorBox(page)).not.toBeFocused();
   await page.evaluate(() => document.fonts.ready);
-  await option(page, 'Edit').click();
-  await expect(editorBox(page)).toBeFocused();
   await expect(editorBox(page).locator('[data-needs-word-section]')).toBeVisible();
   const { x, y } = await paragraphEnd(page);
   await page.mouse.click(x, y);
@@ -163,7 +161,14 @@ test('captures board WI-Edit-A1-Caret\'s page in Edit, Dark and Normal', async (
   await page.locator('.cm-live-preview .cm-content').screenshot({ path: `${shots}/build.png` });
   await page.locator('.library-page__col').screenshot({ path: `${shots}/build-full.png` });
 
-  await option(page, 'Read').click();
+  await page.locator('.library-page-title').getByRole('button', { name: 'More actions' }).click();
+  const menu = page.getByRole('menu');
+  await expect(menu.getByText('View Markdown', { exact: true })).toBeVisible();
+  await expect(menu.getByText('Mark unread', { exact: true })).toBeVisible();
+  await page.mouse.move(1, 1);
+  await page.screenshot({ path: `${shots}/build-menu.png` });
+
+  await page.goto('/?editor=caret-board&theme=dark&readonly');
   const column = page.locator('.library-reader .library-reader-column');
   await expect(column.locator('[data-needs-word-section]')).toBeVisible();
   await page.mouse.move(1, 1);
@@ -200,10 +205,9 @@ for (const theme of ['dark', 'light'] as const) {
     /* Tall enough for the whole menu to open under its line, as the board draws it. */
     await page.setViewportSize({ width: WIDTH, height: 1300 });
     await page.goto(`/?editor=caret-board&theme=${theme}`);
-    await expect(page.locator('.library-reader')).toBeVisible();
+    await expect(editorBox(page)).toBeVisible();
+    await expect(editorBox(page)).not.toBeFocused();
     await page.evaluate(() => document.fonts.ready);
-    await option(page, 'Edit').click();
-    await expect(editorBox(page)).toBeFocused();
     const paragraph = editorBox(page).locator('.cm-line').filter({ hasText: 'match your answers.' });
     await paragraph.click();
     await page.keyboard.press('End');

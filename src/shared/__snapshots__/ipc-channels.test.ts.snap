@@ -81,6 +81,8 @@ exports[`IPC channel contract > locks the full channel map (a rename here is a b
   "FACTORY_AGENTS": "factory:agents",
   "FACTORY_AGENT_OPENED": "factory:agent-opened",
   "FACTORY_AGENT_RELAUNCHED": "factory:agent-relaunched",
+  "FACTORY_AGENT_STATUS": "factory:agent-status",
+  "FACTORY_AGENT_STATUS_CHANGED": "factory:agent-status-changed",
   "FACTORY_BRANCH_CHECK": "factory:branch-check",
   "FACTORY_CHAT_DRAFT_READ": "factory:chat-draft-read",
   "FACTORY_CHAT_DRAFT_WRITE": "factory:chat-draft-write",

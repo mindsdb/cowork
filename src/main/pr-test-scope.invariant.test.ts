@@ -198,6 +198,25 @@ function runStep(run: string, env: Record<string, string>, stub = GITHUB_STUB) {
   }
 }
 
+interface GitHubContext {
+  run_id: number;
+  event: { action: string; label: { name?: string }; pull_request: { number: number } };
+}
+
+/**
+ * Replace each `${{ }}` in a workflow value with its result. GitHub's `&&` and `||`
+ * return an operand, as JavaScript's do, so only its functions need a stand-in.
+ */
+function evaluate(value: string, github: GitHubContext): string {
+  const functions = {
+    contains: (list: unknown[], item: unknown) => list.includes(item),
+    format: (text: string, ...values: unknown[]) => text.replace(/\{(\d+)\}/g, (_match, index) => String(values[Number(index)])),
+    fromJSON: JSON.parse,
+  };
+  return value.replace(/\$\{\{(.+?)\}\}/g, (_match, expression: string) =>
+    String(new Function('github', ...Object.keys(functions), `return ${expression}`)(github, ...Object.values(functions))));
+}
+
 describe('PR tests', () => {
   it.skipIf(isWindows)('requires every unit job and matrix runner that staging can satisfy', () => {
     const args = verifierArguments();
@@ -351,14 +370,7 @@ describe('PR tests', () => {
       "github.event.action != 'labeled' && github.event.action != 'unlabeled' || " +
       `contains(${INSTALLER_LABELS}, github.event.label.name)`,
     );
-    // An unrelated label skips the job, and its group belongs to its own run, so it
-    // cancels no installer build even if a skipped job joins its group.
-    expect(pipeline.installers.concurrency).toEqual({
-      group: 'pr-installers-${{ github.event.pull_request.number }}' +
-        "${{ (github.event.action == 'labeled' || github.event.action == 'unlabeled') && " +
-        `!contains(${INSTALLER_LABELS}, github.event.label.name) && format('-{0}', github.run_id) || '' }}`,
-      'cancel-in-progress': true,
-    });
+    expect(pipeline.installers.concurrency!['cancel-in-progress']).toBe(true);
     // A lock on the caller would hold every job of build-deploy.yml, so the next
     // revision's image would wait for the previous rollout.
     expect(pipeline['build-deploy'].concurrency).toBeUndefined();
@@ -386,6 +398,23 @@ describe('PR tests', () => {
       env: { SOURCE_URL: '${{ needs.test-suite.outputs.source-url }}' },
       run: expect.stringContaining('GITHUB_STEP_SUMMARY'),
     });
+  });
+
+  // Runs in one group cancel each other. A Windows build waits for its reviewer, so
+  // only its own label may cancel it. An unrelated label skips the job, and its group
+  // belongs to its own run, so it cancels no build even if a skipped job joins it.
+  it.each([
+    ['synchronize', undefined, 'pr-installers-7'],
+    ['opened', undefined, 'pr-installers-7'],
+    ['labeled', 'signed-macos-pkg', 'pr-installers-7'],
+    ['unlabeled', 'build-linux-deb', 'pr-installers-7'],
+    ['labeled', 'signed-windows-ev', 'pr-installers-7-windows'],
+    ['unlabeled', 'signed-windows-ev', 'pr-installers-7-windows'],
+    ['labeled', 'deploy', 'pr-installers-7-99'],
+  ])('puts the installers of a %s event (label %s) in the group %s', (action, label, group) => {
+    expect(evaluate(pipeline.installers.concurrency!.group, {
+      run_id: 99, event: { action, label: { name: label }, pull_request: { number: 7 } },
+    })).toBe(group);
   });
 
   it('cancels the label-run checks of the previous head on a push', () => {
