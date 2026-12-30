@@ -139,8 +139,9 @@ function Dock({ available, project, projects, bridge, slot }: DockProps & { brid
   const defaultFolder = project?.path || home;
   const tabs = useMemo(() => list?.tabs ?? [], [list]);
   const active = tabs.find((tab) => tab.id === activeId) ?? tabs[0] ?? null;
-  /* A question about a program that ended meanwhile goes away. */
+  /* A question about a program that ended meanwhile goes away, and stays away after Restart. */
   const closeCheck = askedClose && tabs.some(({ id, state }) => id === askedClose.tab.id && (state.kind === 'running' || state.kind === 'opening')) ? askedClose : null;
+  if (askedClose && !closeCheck) setCloseCheck(null);
   const tabsRef = useRef(tabs);
   useLayoutEffect(() => { tabsRef.current = tabs; }, [tabs]);
 
@@ -443,6 +444,9 @@ function Dock({ available, project, projects, bridge, slot }: DockProps & { brid
           if (tab) void close(tab, true);
         }}
         onClose={() => setCloseCheck(null)}
+        /* The tab in front keeps the focus in the panel, its terminal once it has one. */
+        finalFocus={() => sectionRef.current?.querySelector<HTMLElement>('.user-terminal__screen textarea')
+          ?? (active && tabButton(sectionRef.current, active.id)) ?? true}
       />
     </section>
   );

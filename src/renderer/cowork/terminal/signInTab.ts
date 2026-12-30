@@ -62,7 +62,8 @@ function isInTerminal(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest('.user-terminal, .factory-workspace__terminal-divider, [data-base-ui-portal]') !== null;
 }
 
-const PRESSES = ['pointerdown', 'mousedown', 'contextmenu', 'click', 'auxclick'] as const;
+/* The releases are here since Chromium on Linux pastes on a middle button's. */
+const PRESSES = ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'contextmenu', 'click', 'auxclick'] as const;
 
 /** Whether Project settings, with its unsaved edits, waits out of sight while
  * a sign-in tab needs the Terminal. The wait ends once that login signs in,
@@ -115,6 +116,9 @@ export function useWaitForSignInTab(settingsOpen: boolean): boolean {
       else if (entered) end();
     };
     for (const press of PRESSES) window.addEventListener(press, onPress, true);
+    /* A touch that turns into a scroll ends with no click. */
+    const onCancel = () => { beganInTerminal = null; };
+    window.addEventListener('pointercancel', onCancel, true);
     window.addEventListener('focusin', onFocus, true);
     window.addEventListener('keydown', onKey, true);
     const stopChanged = host.userTerminal?.onChanged(({ tabs }) => {
@@ -124,6 +128,7 @@ export function useWaitForSignInTab(settingsOpen: boolean): boolean {
     const stopPanel = terminalPanel.subscribe(() => { if (!terminalPanel.get().shown) end(); });
     return () => {
       for (const press of PRESSES) window.removeEventListener(press, onPress, true);
+      window.removeEventListener('pointercancel', onCancel, true);
       window.removeEventListener('focusin', onFocus, true);
       window.removeEventListener('keydown', onKey, true);
       clearTimeout(leaving);

@@ -106,6 +106,9 @@ describe('leaving the Terminal', () => {
     const page = screen.getByRole('button', { name: 'Page' });
     fireEvent.pointerDown(page, { button: 2 });
     expect(fireEvent.contextMenu(page)).toBe(false);
+    /* Chromium on Linux pastes on a middle button's release. */
+    expect(fireEvent.pointerUp(page, { button: 2 })).toBe(false);
+    expect(fireEvent.mouseUp(page, { button: 2 })).toBe(false);
     expect(screen.getByRole('status')).toHaveTextContent('waits');
     fireEvent(page, new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 2 }));
     expect(screen.getByRole('status')).toHaveTextContent('back');
@@ -121,6 +124,15 @@ describe('leaving the Terminal', () => {
     /* A key's click has no press before it. */
     fireEvent.click(screen.getByRole('button', { name: 'Page' }));
     expect(screen.getByRole('status')).toHaveTextContent('back');
+  });
+
+  it('forgets a touch that ends as a scroll', () => {
+    render(<Window held onPage={() => {}} />);
+    terminal.show();
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Page' }));
+    fireEvent.pointerCancel(screen.getByRole('button', { name: 'Page' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Shell' }));
+    expect(screen.getByRole('status')).toHaveTextContent('waits');
   });
 
   it('brings it back on the key that leaves the terminal, though the focus goes nowhere', async () => {

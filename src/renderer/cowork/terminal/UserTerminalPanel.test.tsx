@@ -506,6 +506,24 @@ describe('UserTerminalDock', () => {
     await waitFor(() => expect(bridge.close).toHaveBeenCalledWith('t1'));
   });
 
+  it('drops the question once the program ends, keeps the focus in the panel, and does not ask again after Restart', async () => {
+    const user = userEvent.setup();
+    const { bridge, push } = renderDock([tab({ id: 't1' })]);
+    bridge.foreground.mockResolvedValue({ kind: 'program', name: 'sleep' });
+    const panel = () => screen.getByRole('region', { name: 'Terminal' });
+    await user.click(await screen.findByRole('button', { name: 'Close zsh · cowork' }));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(panel()).toContainElement(document.activeElement as HTMLElement));
+    await user.click(screen.getByRole('button', { name: 'Close zsh · cowork' }));
+    await screen.findByRole('dialog');
+    act(() => push({ home: HOME, tabs: [tab({ id: 't1', state: { kind: 'exited', exitCode: 1 } })] }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(panel()).toContainElement(document.activeElement as HTMLElement));
+    act(() => push({ home: HOME, tabs: [tab({ id: 't1', run: 2 })] }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(bridge.close).not.toHaveBeenCalled();
+  });
+
   it('asks before closing when the host cannot tell whether a program runs, or the check fails', async () => {
     const user = userEvent.setup();
     const { bridge } = renderDock([tab({ id: 't1' })]);
