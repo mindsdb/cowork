@@ -8,25 +8,26 @@ import { llmViaMindsHub } from '../../lib/voice/voicePrefs';
 
 /* Settings > Agent > Web search (ENG-6076), beside the decision model.
 
-   For someone not on MindsHub (their own API keys, or a local model), the
-   agent searches the web only through a search provider they add here:
-   Exa, an Exa-compatible endpoint at their own URL, or Brave. The settings
-   are cowork-server's (`web_search_provider`: none | exa | brave,
-   `web_search_base_url` for an Exa-compatible endpoint, `web_search_api_key`
-   stored as a secret and read back as '***' when set) and save with the form,
-   like the decision model's. Test sends one search through the provider in
-   the fields, or the stored one where they are unchanged.
+   Where the turn's web search runs. cowork-server's `web_search_provider`:
+     mindshub  MindsHub's search (Exa), included, no key: the early search
+               beside the route decision that shows sources and answers simple
+               web questions in seconds
+     none      no early search: turns run as before it, and the model keeps its
+               own web search
+     exa       the organization's own Exa key, or an Exa-compatible endpoint at
+               `web_search_base_url` ("Exa-compatible (custom URL)" here)
+     brave     the organization's own Brave key
+   The server reads an unset choice as MindsHub when the models run on
+   MindsHub, else none, and lists that. The key (`web_search_api_key`) is a
+   secret read back as '***'. The fields save with the form, like the decision
+   model's, and Test sends one search through the provider in the fields, or
+   the stored one where they are unchanged. MindsHub is offered where the
+   models run on MindsHub, or where it is already the choice.
 
-   On MindsHub, web search is included: the group says so, folded, and the
-   fields stay available underneath. Without MindsHub and without a provider,
-   a line in this group says the agent can't search the web until one is
-   added; nothing anywhere else in the app changes.
-
-   A server that predates the settings lists no `web_search_provider` (every
-   server that has it lists it, 'none' by default) and would refuse to save
-   it, so the group shows nothing there; nor does a server that marks them
-   unavailable (`available: false`: a hosted deployment whose turns run on
-   pods, where they can't take effect). See webSearchSettingsShown.
+   A server that predates the settings lists no `web_search_provider` and
+   would refuse to save it, so the group shows nothing there; nor where a
+   server marks the settings unavailable (`available: false`).
+   See webSearchSettingsShown.
 
    The server clears the stored key when the provider or URL changes without
    a new one, so after such a change the key field reads empty, not saved.
@@ -42,11 +43,14 @@ export function webSearchSettingsShown(settings) {
 }
 
 /* The picker's choices. 'exa-compatible' is the server's 'exa' at a custom URL. */
-const CHOICES = ['none', 'exa', 'exa-compatible', 'brave'];
+const CHOICES = ['mindshub', 'none', 'exa', 'exa-compatible', 'brave'];
+/** The server's value for a choice. */
+const providerFor = (choice) => (choice === 'exa-compatible' ? 'exa' : choice);
 
 /** What the picker shows for the saved settings. */
 export function webSearchChoice(settings) {
   const provider = String(settings?.webSearchProvider || '').trim().toLowerCase();
+  if (provider === 'mindshub') return 'mindshub';
   if (provider === 'brave') return 'brave';
   if (provider === 'exa') return String(settings?.webSearchBaseUrl || '').trim() ? 'exa-compatible' : 'exa';
   return 'none';
@@ -63,7 +67,9 @@ export default function WebSearchSettingsGroup({ settings, setSetting, agentLabe
   const choice = picked === 'exa-compatible' && saved === 'exa' ? 'exa-compatible' : saved;
   const url = (settings.webSearchBaseUrl ?? '').trim();
   const storedKey = settings.webSearchApiKey ?? '';
-  const provider = choice === 'none' ? 'none' : choice === 'brave' ? 'brave' : 'exa';
+  const provider = providerFor(choice);
+  // MindsHub's search is included: no key, no URL.
+  const ownProvider = choice === 'exa' || choice === 'exa-compatible' || choice === 'brave';
   // The provider and URL the saved key belongs to: taken again whenever the
   // key the server reports changes (a load, a save).
   const savedProvider = String(settings.webSearchProvider || 'none');
@@ -80,7 +86,7 @@ export default function WebSearchSettingsGroup({ settings, setSetting, agentLabe
   const pick = (next) => {
     clearTest();
     setPicked(next);
-    setSetting('webSearchProvider', next === 'none' ? 'none' : next === 'brave' ? 'brave' : 'exa');
+    setSetting('webSearchProvider', providerFor(next));
     // Only an Exa-compatible endpoint has a URL of its own.
     if (next !== 'exa-compatible') setSetting('webSearchBaseUrl', '');
   };
@@ -89,7 +95,7 @@ export default function WebSearchSettingsGroup({ settings, setSetting, agentLabe
     setTest({ busy: true, ok: null, note: '' });
     let answer;
     try {
-      answer = await testWebSearch({ provider, baseUrl: choice === 'exa-compatible' ? url : '', apiKey: key });
+      answer = await testWebSearch({ provider, baseUrl: choice === 'exa-compatible' ? url : '', apiKey: ownProvider ? key : '' });
     } catch (err) {
       setTest({ busy: false, ok: false, note: t('webSearch.failed', { error: err?.message || '?' }) });
       return;
@@ -103,13 +109,14 @@ export default function WebSearchSettingsGroup({ settings, setSetting, agentLabe
 
   if (!webSearchSettingsShown(settings)) return null;
 
-  const options = CHOICES.map((value) => ({ value, label: t(`webSearch.providers.${value}`) }));
+  const options = CHOICES
+    .filter((value) => value !== 'mindshub' || viaMindsHub || choice === 'mindshub')
+    .map((value) => ({ value, label: t(`webSearch.providers.${value}`) }));
   const needsUrl = choice === 'exa-compatible';
-  const canTest = choice !== 'none' && Boolean(key) && (!needsUrl || Boolean(url)) && !test.busy && !readOnly;
+  const canTest = choice !== 'none' && (!ownProvider || Boolean(key)) && (!needsUrl || Boolean(url)) && !test.busy && !readOnly;
 
   return (
-    <SettingsGroup title={t('webSearch.title')} collapsible defaultCollapsed={viaMindsHub && choice === 'none'}>
-      {viaMindsHub && <p className="m-0 pb-2 text-sm text-ink-3" data-testid="web-search-included">{t('webSearch.includedWithMindsHub')}</p>}
+    <SettingsGroup title={t('webSearch.title')}>
       <Section title={t('webSearch.providerTitle')} subtitle={t('webSearch.subtitle', { agent: agentLabel })}>
         <div className="flex min-w-[240px] flex-col gap-3">
           <Field label={t('webSearch.provider')}>
@@ -120,6 +127,7 @@ export default function WebSearchSettingsGroup({ settings, setSetting, agentLabe
               disabled={readOnly}
               ariaLabel={t('webSearch.provider')}
             />
+            <span className="mt-1 block text-sm text-ink-3" data-testid="web-search-explainer">{t('webSearch.explainer')}</span>
           </Field>
           {needsUrl && (
             <Field label={t('webSearch.url')}>
@@ -137,7 +145,7 @@ export default function WebSearchSettingsGroup({ settings, setSetting, agentLabe
               )}
             </Field>
           )}
-          {choice !== 'none' && (
+          {ownProvider && (
             <Field label={t('webSearch.key')}>
               {/* A saved key reads as '***': the field shows it as saved, and typing replaces it. */}
               <Input
@@ -160,9 +168,6 @@ export default function WebSearchSettingsGroup({ settings, setSetting, agentLabe
                 <span role="status" data-testid="web-search-test-result" className={`text-sm ${test.ok === false ? 'text-danger' : 'text-ink-3'}`}>{test.note}</span>
               )}
             </div>
-          )}
-          {choice === 'none' && !viaMindsHub && (
-            <p className="m-0 text-sm text-ink-3" data-testid="web-search-none">{t('webSearch.noneHint', { agent: agentLabel })}</p>
           )}
         </div>
       </Section>

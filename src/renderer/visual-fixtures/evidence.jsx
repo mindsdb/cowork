@@ -68,7 +68,8 @@ const SOURCES = {
     { n: 1, url: 'https://airandspace.si.edu/exhibitions/wright-brothers', site: 'airandspace.si.edu', title: 'The Wright Brothers & The Invention of the Aerial Age', quote: 'On December 17, 1903, Wilbur and Orville Wright made four brief flights at Kitty Hawk with their first powered aircraft.', published_date: null, icon: icon('S', '#2f6f9f') },
     { n: 2, url: 'https://www.nasa.gov/wright-brothers', site: 'nasa.gov', title: 'The Wright Brothers: First Flight', quote: '…the first powered, sustained and controlled airplane flight lasted 12 seconds and covered 120 feet.', published_date: '2023-12-17', icon: BROKEN_ICON },
     { n: 3, url: 'https://www.britannica.com/technology/airplane', site: 'britannica.com', title: 'Airplane | Definition, Types, Mechanics', quote: 'An airplane is any of a class of fixed-wing aircraft that is heavier than air, propelled by a screw propeller or a high-velocity jet.', published_date: '2024-08-02', icon: icon('B', '#c2410c') },
-    { n: 4, url: 'https://en.wikipedia.org/wiki/Wright_Flyer', site: 'en.wikipedia.org', title: 'Wright Flyer', quote: 'The Wright Flyer was the first successful heavier-than-air powered aircraft.', published_date: null, icon: icon('W', '#334155') },
+    { n: 4, url: 'https://en.wikipedia.org/wiki/Wright_Flyer', site: 'en.wikipedia.org', title: 'Wright Flyer', // Raw markdown, as a page snippet can carry it: the card shows it as plain text.
+      quote: '## The Wright Flyer\nThe Wright Flyer was the **first** successful heavier-than-air [powered aircraft](https://en.wikipedia.org/wiki/Aircraft).', published_date: null, icon: icon('W', '#334155') },
     { n: 5, url: 'https://www.loc.gov/wright-brothers', site: 'loc.gov', title: 'Wilbur and Orville Wright Papers', quote: '', published_date: null },
   ],
 };
@@ -124,7 +125,7 @@ const stepUpdate = (id, sources, cited = []) => ({ type: 'response.web_sources',
 const AGENT_ANSWER = 'The first powered, controlled flight was made by the Wright brothers on December 17, 1903, at Kill Devil Hills near Kitty Hawk. Their own notebooks, kept at the [Library of Congress](https://www.loc.gov/collections/wilbur-and-orville-wright-papers/), log four flights that day, the longest 852 feet in 59 seconds.';
 const AGENT_EVENTS = [
   created('anton'),
-  { ...SOURCES, route: 'agent', sources: SOURCES.sources.slice(0, 3) },
+  { ...SOURCES, route: 'agent' },
   { type: 'response.first_take.delta', delta: "I'll check a few primary sources on the first powered flight and put together a short timeline." },
   ...pad('toolu_news', 'Search news coverage of the first flight'),
   stepUpdate('toolu_news', [

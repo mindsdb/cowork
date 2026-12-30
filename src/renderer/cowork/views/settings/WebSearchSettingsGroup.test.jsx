@@ -23,6 +23,7 @@ function Form({ initial, onSet = () => {}, mindsConnected = false, urlError = nu
 describe('webSearchChoice', () => {
   it("reads the server's settings as the picker's choice", () => {
     expect(webSearchChoice({})).toBe('none');
+    expect(webSearchChoice({ webSearchProvider: 'mindshub' })).toBe('mindshub');
     expect(webSearchChoice({ webSearchProvider: 'none' })).toBe('none');
     expect(webSearchChoice({ webSearchProvider: 'exa' })).toBe('exa');
     expect(webSearchChoice({ webSearchProvider: 'exa', webSearchBaseUrl: 'https://s.example' })).toBe('exa-compatible');
@@ -46,23 +47,44 @@ describe('WebSearchSettingsGroup', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it("without MindsHub or a provider, says in this group alone that the agent can't search yet", () => {
+  it('says what the early search does, under the picker', () => {
     render(<Form initial={{}} />);
-    expect(screen.getByText('Web search')).toBeInTheDocument();
-    expect(screen.getByTestId('web-search-none')).toHaveTextContent("Cowork can't search the web until you add a provider.");
+    expect(screen.getByTestId('web-search-explainer')).toHaveTextContent('The early search shows sources and answers simple web questions in seconds.');
+    // None: no key, no URL, no Test, and no other line.
     expect(screen.queryByLabelText('API key')).not.toBeInTheDocument();
-    expect(screen.queryByText('Web search is included with MindsHub.')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Test' })).not.toBeInTheDocument();
   });
 
-  it('on MindsHub says web search is included, folded, with the fields still underneath', async () => {
+  it('on MindsHub offers MindsHub (included) with no key, and Test runs it', async () => {
     const user = userEvent.setup();
-    render(<Form initial={{ planningProvider: 'minds-cloud' }} mindsConnected />);
-    const heading = screen.getByRole('button', { name: /Web search/ });
-    expect(heading).toHaveAttribute('aria-expanded', 'false');
-    await user.click(heading);
-    expect(screen.getByTestId('web-search-included')).toHaveTextContent('Web search is included with MindsHub.');
-    expect(screen.queryByTestId('web-search-none')).not.toBeInTheDocument();
-    expect(screen.getByRole('combobox', { name: 'Provider' })).toBeInTheDocument();
+    testWebSearch.mockResolvedValueOnce({ ok: true, error: null, ms: 180 });
+    render(<Form initial={{ planningProvider: 'minds-cloud', webSearchProvider: 'mindshub' }} mindsConnected />);
+    expect(screen.getByRole('combobox', { name: 'Provider' })).toHaveTextContent('MindsHub (Exa) — included');
+    expect(screen.queryByLabelText('API key')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Endpoint URL')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Test' }));
+    await waitFor(() => expect(screen.getByTestId('web-search-test-result')).toHaveTextContent('Search works (180 ms).'));
+    expect(testWebSearch).toHaveBeenCalledWith({ provider: 'mindshub', baseUrl: '', apiKey: '' });
+    await user.click(screen.getByRole('combobox', { name: 'Provider' }));
+    expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual([
+      'MindsHub (Exa) — included', "None — no early search; the model's own search only", 'Exa', 'Exa-compatible (custom URL)', 'Brave',
+    ]);
+  });
+
+  it('does not offer MindsHub off MindsHub, unless it is already the choice', async () => {
+    const user = userEvent.setup();
+    render(<Form initial={{}} />);
+    await user.click(screen.getByRole('combobox', { name: 'Provider' }));
+    expect((await screen.findAllByRole('option')).map((o) => o.textContent)).not.toContain('MindsHub (Exa) — included');
+  });
+
+  it('picking None saves none', async () => {
+    const user = userEvent.setup();
+    const onSet = vi.fn();
+    render(<Form initial={{ planningProvider: 'minds-cloud', webSearchProvider: 'mindshub' }} mindsConnected onSet={onSet} />);
+    await user.click(screen.getByRole('combobox', { name: 'Provider' }));
+    await user.click(await screen.findByRole('option', { name: /^None/ }));
+    expect(onSet).toHaveBeenCalledWith('webSearchProvider', 'none');
   });
 
   it('picks Exa-compatible as exa with a URL field, and drops the URL for plain Exa or Brave', async () => {

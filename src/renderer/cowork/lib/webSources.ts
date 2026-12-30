@@ -36,6 +36,30 @@ export type WebSources = {
 
 const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
 
+/**
+ * A quote or title as plain text: a page's snippet can carry its markdown
+ * (`## Heading`, `**bold**`, `[link](url)`, list markers, code ticks). The
+ * server strips it too; this keeps the cards plain whatever it sends. Never
+ * rendered as markdown.
+ */
+export function plainText(value: unknown): string {
+  let out = text(value);
+  if (!out) return '';
+  out = out
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1') // images → alt text
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1') // links → their text
+    .replace(/<\/?[a-z][^>]*>/gi, '') // stray HTML tags
+    .replace(/^[ \t]*#{1,6}[ \t]+/gm, '') // headings
+    .replace(/^[ \t]*>[ \t]?/gm, '') // block quotes
+    .replace(/^[ \t]*(?:[-*+•]|\d+[.)])[ \t]+/gm, '') // list markers
+    .replace(/`{1,3}([^`]*)`{1,3}/g, '$1') // code ticks
+    .replace(/(\*\*|__)(?=\S)([\s\S]*?\S)\1/g, '$2') // bold
+    .replace(/(^|[^\w*])\*(?=\S)([^*]*?\S)\*(?!\w)/g, '$1$2') // *em*
+    .replace(/(^|[^\w_])_(?=\S)([^_]*?\S)_(?!\w)/g, '$1$2') // _em_
+    .replace(/~~([^~]+)~~/g, '$1'); // strikethrough
+  return out.replace(/\s+/g, ' ').trim();
+}
+
 /* An icon the server read off the site: a base64 data:image URI, nothing else. */
 const ICON_PATTERN = /^data:image\/(?:png|gif|jpeg|webp|avif|x-icon|vnd\.microsoft\.icon|svg\+xml);base64,[A-Za-z0-9+/]+={0,2}$/;
 const iconOf = (value: unknown) => {
@@ -77,8 +101,8 @@ function readSources(sources: unknown): WebSource[] {
       n,
       url,
       site: text(s.site) || hostOf(url),
-      title: text(s.title),
-      quote: text(s.quote),
+      title: plainText(s.title),
+      quote: plainText(s.quote),
       publishedDate: text(s.published_date) || null,
       icon: iconOf(s.icon),
     });

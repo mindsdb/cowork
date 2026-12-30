@@ -76,6 +76,25 @@ describe('EvidencePanel', () => {
     expect(screen.queryByTestId('evidence-panel')).toBeNull();
   });
 
+  it('shows two cards on a wide screen, then "+N more" for the rest; a phone row keeps all', () => {
+    const five = { ...WEB, sources: [...WEB.sources, { ...WEB.sources[0], n: 4 }, { ...WEB.sources[0], n: 5 }] };
+    render(<EvidencePanel webSources={five} />);
+    // All five stay in the DOM for the phone's swipe row; past two they hide from sm up.
+    expect(cards()).toHaveLength(5);
+    expect(cards().map((c) => c.className.includes('sm:hidden'))).toEqual([false, false, true, true, true]);
+    const more = screen.getByTestId('evidence-more');
+    expect(more.textContent).toBe('+3 more');
+    expect(more.className).toContain('max-sm:hidden');
+    fireEvent.click(more);
+    expect(cards().some((c) => c.className.includes('sm:hidden'))).toBe(false);
+    expect(screen.queryByTestId('evidence-more')).toBeNull();
+  });
+
+  it('has no "+N more" with two cards or fewer', () => {
+    render(<EvidencePanel webSources={{ ...WEB, sources: WEB.sources.slice(0, 2) }} />);
+    expect(screen.queryByTestId('evidence-more')).toBeNull();
+  });
+
   it('opens and closes with one click while the answer is written', () => {
     render(<EvidencePanel webSources={WEB} />);
     fireEvent.click(header());

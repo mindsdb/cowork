@@ -559,7 +559,8 @@
     "open": "Open ↗",
     "citationLabel": "Source {n}: {site}",
     "searching": "Searching the web…",
-    "searchingFor": "Searching the web for “{query}”…"
+    "searchingFor": "Searching the web for “{query}”…",
+    "more": "+{count} more"
   },
   "sources": {
     "summary": "Sources · {cited} cited · {more} more",

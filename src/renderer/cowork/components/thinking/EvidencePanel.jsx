@@ -37,6 +37,9 @@ import { useTranslation } from '../../../lib/i18n';
 /* '1' open, '0' closed, nothing before the person's first choice. */
 export const EVIDENCE_OPEN_KEY = 'cowork.evidence.open';
 
+/** How many cards the panel shows on a wide screen before "+N more". */
+const EVIDENCE_CARDS_SHOWN = 2;
+
 /** How long after the answer is done the panel folds. */
 export const EVIDENCE_FOLD_DELAY_MS = 1000;
 
@@ -160,8 +163,8 @@ function sourceDate(publishedDate) {
   return localDate(publishedDate, { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' });
 }
 
-/** @param {{ source: WebSource, cited: boolean, index: number, animate: boolean }} props */
-function EvidenceCard({ source, cited, index, animate }) {
+/** @param {{ source: WebSource, cited: boolean, index: number, animate: boolean, folded?: boolean }} props */
+function EvidenceCard({ source, cited, index, animate, folded = false }) {
   const { t } = useTranslation('chat');
   const date = sourceDate(source.publishedDate);
   const body = source.quote || source.title;
@@ -182,6 +185,9 @@ function EvidenceCard({ source, cited, index, animate }) {
         '[transition:opacity_var(--dur-layout)_ease,border-color_var(--dur-hover)_ease]',
         'hover:border-[var(--line-2)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
         'max-sm:w-[80%] max-sm:flex-none max-sm:snap-start',
+        // Past the first two on a wide screen, until "+N more"; a phone's
+        // swipe row always has every card.
+        folded && 'sm:hidden',
         cited ? 'border-[color-mix(in_srgb,var(--accent)_35%,var(--line))]' : 'border-line',
         animate && 'opacity-0 [animation:fadein-up_var(--dur-layout)_var(--ease-out)_var(--stagger)_both]',
       )}
@@ -221,6 +227,7 @@ export function EvidencePanel({ webSources, cited = [], leaving = false, searchi
   const rootRef = useRef(null);
   const carried = webSources ? turnMemory.get(webSources) : undefined;
   const [chosen, setChosen] = useState(() => carried?.chosen ?? null);
+  const [showAll, setShowAll] = useState(false);
   // The turn ended: fold away about a second later, into the footer.
   const [gone, setGone] = useState(() => carried?.gone === true);
   useEffect(() => {
@@ -288,9 +295,22 @@ export function EvidencePanel({ webSources, cited = [], leaving = false, searchi
                 cited={citedSet.has(s.n)}
                 // Cards fade in as they arrive; a finished turn's are already there.
                 animate={!leaving}
+                folded={!showAll && i >= EVIDENCE_CARDS_SHOWN}
               />
             ))}
           </div>
+          {/* On a wide screen, two cards and then the rest on request, as
+              under a step (TurnSources). */}
+          {!showAll && count > EVIDENCE_CARDS_SHOWN && (
+            <button
+              type="button"
+              data-testid="evidence-more"
+              className="mb-1 rounded-md border border-solid border-line bg-transparent px-1.5 py-0.5 text-xs text-ink-3 hover:text-ink max-sm:hidden"
+              onClick={() => setShowAll(true)}
+            >
+              {t('evidence.more', { count: count - EVIDENCE_CARDS_SHOWN })}
+            </button>
+          )}
         </Collapsible>
       </div>
     </div>

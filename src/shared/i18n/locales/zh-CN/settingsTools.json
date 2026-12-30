@@ -218,7 +218,7 @@
   "webSearch": {
     "title": "网络搜索",
     "providerTitle": "搜索提供商",
-    "subtitle": "{agent} 需要时在这里搜索网络。使用你自己的密钥。",
+    "subtitle": "{agent} 的网络搜索在这里运行。",
     "provider": "提供商",
     "url": "端点 URL",
     "key": "API 密钥",
@@ -227,13 +227,13 @@
     "testing": "正在测试…",
     "passed": "搜索正常（{ms} 毫秒）。",
     "failed": "搜索失败：{error}",
-    "includedWithMindsHub": "MindsHub 已包含网络搜索。",
-    "noneHint": "添加提供商之前，{agent} 无法搜索网络。",
     "providers": {
-      "none": "无",
+      "mindshub": "MindsHub（Exa）— 已包含",
+      "none": "无 — 不做提前搜索，仅使用模型自带的搜索",
       "exa": "Exa",
       "exa-compatible": "兼容 Exa（自定义 URL）",
       "brave": "Brave"
-    }
+    },
+    "explainer": "提前搜索会显示来源，并在几秒内回答简单的网络问题。"
   }
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addStepSources, allTurnSources, citedSourceNumbers, citedTurnSources, parseStepSources, parseWebSources } from './webSources';
+import { plainText, addStepSources, allTurnSources, citedSourceNumbers, citedTurnSources, parseStepSources, parseWebSources } from './webSources';
 
 const EVENT = {
   type: 'response.web_sources',
@@ -118,6 +118,25 @@ describe('agent step sources', () => {
   it('keeps [n] citations for a direct answer', () => {
     const direct = parseWebSources({ route: 'direct', sources: [hit(1, 'nasa.gov'), hit(2, 'loc.gov')] });
     expect([...citedTurnSources('Per [2].', direct, null)]).toEqual([2]);
+  });
+});
+
+describe('plainText', () => {
+  it('strips the markdown a page snippet can carry', () => {
+    expect(plainText('## Enterprise intelligence for **every** team')).toBe('Enterprise intelligence for every team');
+    expect(plainText('# Salesforce\n- Fast\n- Secure\n1. First')).toBe('Salesforce Fast Secure First');
+    expect(plainText('Read [the docs](https://x.example/docs) and ![logo](a.png) `npm i` _now_ *here* ~~old~~')).toBe('Read the docs and logo npm i now here old');
+    expect(plainText('> quoted <b>bold</b>')).toBe('quoted bold');
+  });
+
+  it('keeps ordinary text, snake_case and arithmetic alone', () => {
+    expect(plainText('Use snake_case_names and 2*3*4 = 24.')).toBe('Use snake_case_names and 2*3*4 = 24.');
+    expect(plainText(null)).toBe('');
+  });
+
+  it('applies to the cards\' quotes and titles', () => {
+    const parsed = parseWebSources({ sources: [{ n: 1, url: 'https://a.example', title: '# Salesforce', quote: '## Enterprise **AI**' }] });
+    expect(parsed?.sources[0]).toMatchObject({ title: 'Salesforce', quote: 'Enterprise AI' });
   });
 });
 

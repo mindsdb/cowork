@@ -559,7 +559,8 @@
     "open": "Abrir ↗",
     "citationLabel": "Fuente {n}: {site}",
     "searching": "Buscando en la web…",
-    "searchingFor": "Buscando en la web “{query}”…"
+    "searchingFor": "Buscando en la web “{query}”…",
+    "more": "+{count} más"
   },
   "sources": {
     "summary": "Fuentes · {cited} citadas · {more} más",

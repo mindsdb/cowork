@@ -218,7 +218,7 @@
   "webSearch": {
     "title": "Pesquisa na web",
     "providerTitle": "Provedor de pesquisa",
-    "subtitle": "Onde {agent} pesquisa na web quando precisa. Use sua própria chave.",
+    "subtitle": "Onde as pesquisas na web de {agent} são feitas.",
     "provider": "Provedor",
     "url": "URL do endpoint",
     "key": "Chave de API",
@@ -227,13 +227,13 @@
     "testing": "Testando…",
     "passed": "A pesquisa funciona ({ms} ms).",
     "failed": "A pesquisa falhou: {error}",
-    "includedWithMindsHub": "A pesquisa na web está incluída no MindsHub.",
-    "noneHint": "{agent} não pode pesquisar na web até você adicionar um provedor.",
     "providers": {
-      "none": "Nenhum",
+      "mindshub": "MindsHub (Exa): incluída",
+      "none": "Nenhuma: sem pesquisa antecipada; só a pesquisa do próprio modelo",
       "exa": "Exa",
       "exa-compatible": "Compatível com Exa (URL própria)",
       "brave": "Brave"
-    }
+    },
+    "explainer": "A pesquisa antecipada mostra fontes e responde perguntas simples da web em segundos."
   }
 }

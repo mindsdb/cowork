@@ -218,7 +218,7 @@
   "webSearch": {
     "title": "Recherche web",
     "providerTitle": "Fournisseur de recherche",
-    "subtitle": "Où {agent} cherche sur le web quand il en a besoin. Avec votre propre clé.",
+    "subtitle": "Où s’effectuent les recherches web de {agent}.",
     "provider": "Fournisseur",
     "url": "URL du point de terminaison",
     "key": "Clé d’API",
@@ -227,13 +227,13 @@
     "testing": "Test en cours…",
     "passed": "La recherche fonctionne ({ms} ms).",
     "failed": "La recherche a échoué : {error}",
-    "includedWithMindsHub": "La recherche web est incluse avec MindsHub.",
-    "noneHint": "{agent} ne peut pas chercher sur le web tant que vous n’avez pas ajouté de fournisseur.",
     "providers": {
-      "none": "Aucun",
+      "mindshub": "MindsHub (Exa) — incluse",
+      "none": "Aucune — pas de recherche anticipée ; seule la recherche du modèle",
       "exa": "Exa",
       "exa-compatible": "Compatible Exa (URL personnalisée)",
       "brave": "Brave"
-    }
+    },
+    "explainer": "La recherche anticipée affiche les sources et répond aux questions web simples en quelques secondes."
   }
 }
