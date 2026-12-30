@@ -2422,7 +2422,7 @@
     "replacesTeam": "Replaces the team’s",
     "useTeamSteps": "Use the team’s steps",
     "useSkillSteps": "Use {skill}’s steps",
-    "stepsInvalid": "Factory can’t read these steps, so {stage} runs Factory’s own and its start waits for you.",
+    "stepsInvalid": "Factory can’t read these steps, so {stage} runs Factory’s own and starts only once you confirm.",
     "stepsOf": "{stage}’s steps",
     "needsApproval": "Needs your approval",
     "needsApprovalOrAuto": "Needs your approval, or Auto’s",

@@ -52,5 +52,9 @@ for (const width of WIDTHS) {
     await expect(pane.getByRole('textbox')).toHaveValue('Design spec');
     expect(await overflows(pane)).toEqual([]);
     await shot(page, `kinds-of-work-step-${width}`);
+    // Escape leaves the step's editor, and Settings stays open.
+    await page.keyboard.press('Escape');
+    await expect(pane.getByRole('textbox')).toHaveCount(0);
+    await expect(plan).toBeVisible();
   });
 }

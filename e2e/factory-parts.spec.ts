@@ -961,7 +961,7 @@ test.describe("an agent's sign-off on its page", () => {
     expect(alpha).toBeCloseTo(0.06, 3);
     expect(await inset(page, page.locator('.factory-agent-tab__cards'))).toBe(EDGE);
     /* Review ends at its Sign-off, so Build at its plan shows a step not started. */
-    await openSignOff(page, '?case=plan');
+    await openSignOff(page, '?case=plan&theme=dark');
     const later = page.locator('.factory-agent-tab__steps li').last().locator('.factory-agent-tab__step');
     await expect(later).toHaveText('Sign-off');
     expect(await style(later, 'background-color')).toBe('rgb(14, 22, 38)');

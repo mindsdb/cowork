@@ -1,4 +1,4 @@
-import { useId, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Hourglass, Lock, Plus } from 'lucide-react';
 import type { KindStage, KindStageStep, StageStepWrite } from '../../../../shared/factory-contract';
 import { useTranslation } from '../../../lib/i18n';
@@ -34,21 +34,30 @@ function StepEditor({ initial, factoryStep, busy, error, onSave, onRemove, onCan
   const [waits, setWaits] = useState(initial.waits);
   const waitId = useId();
   const ready = label.trim().length > 0 && !busy;
-  function onKeyDown(event: KeyboardEvent) {
-    if (event.nativeEvent.isComposing) return;
-    if (event.key === 'Escape') {
-      /* Escape leaves the editor, not the Settings dialog it sits in. */
-      event.preventDefault();
-      event.stopPropagation();
-      if (!busy) onCancel();
-    } else if (event.key === 'Enter' && event.target instanceof HTMLInputElement) {
-      event.preventDefault();
-      if (ready) onSave({ label, waits });
-    }
+  const form = useRef<HTMLDivElement>(null);
+  const field = useRef<HTMLInputElement>(null);
+  /* Escape leaves the editor, not the Settings dialog it sits in. */
+  const onEscape = useEffectEvent((event: globalThis.KeyboardEvent) => {
+    if (event.key !== 'Escape' || event.isComposing) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (!busy) onCancel();
+  });
+  useEffect(() => {
+    field.current?.focus();
+    const editor = form.current;
+    const listener = (event: globalThis.KeyboardEvent) => onEscape(event);
+    editor?.addEventListener('keydown', listener);
+    return () => editor?.removeEventListener('keydown', listener);
+  }, []);
+  function saveOnEnter(event: KeyboardEvent) {
+    if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+    event.preventDefault();
+    if (ready) onSave({ label, waits });
   }
-  return <div className="kind-step-form" role="group" aria-label={t('kindPages.stepEditor')} onKeyDown={onKeyDown}>
+  return <div ref={form} className="kind-step-form" role="group" aria-label={t('kindPages.stepEditor')}>
     <Field label={t('kindPages.label')} error={error ? t(error) : undefined}>
-      <Input autoFocus value={label} maxLength={LABEL_MAX} onChange={setLabel} />
+      <Input ref={field} value={label} maxLength={LABEL_MAX} onChange={setLabel} onKeyDown={saveOnEnter} />
     </Field>
     {!factoryStep && <div className="kind-step-form__wait">
       <Switch size="sm" checked={waits} onCheckedChange={setWaits} aria-labelledby={waitId} />
