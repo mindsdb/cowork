@@ -1,0 +1,1105 @@
+{
+  "commit": "739fd1942",
+  "cells": {
+    "no warning": {
+      "sent": [
+        "claude_code claude-opus-5-5 high"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "a warning shown: Claude Code’s version didn’t read": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done.",
+      "takesOff": [],
+      "clicks": [
+        "Start"
+      ]
+    },
+    "a warning after the click: Claude Code’s version didn’t read": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done.",
+      "takesOff": [],
+      "clicks": [
+        "Start"
+      ]
+    },
+    "a warning shown: Claude Code is below 2.1.337": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done.",
+      "takesOff": [],
+      "clicks": [
+        "Start"
+      ]
+    },
+    "a warning whose version changed after the person read it": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done.",
+      "takesOff": [],
+      "clicks": [
+        "Start"
+      ]
+    },
+    "a warning shown: Claude Code is below 2.1.310": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done.",
+      "takesOff": [],
+      "clicks": [
+        "Start"
+      ]
+    },
+    "a warning shown: the shell sets the effort": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done.",
+      "takesOff": [],
+      "clicks": [
+        "Start"
+      ]
+    },
+    "a warning shown: a helper is missing": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done.",
+      "takesOff": [],
+      "clicks": [
+        "Start"
+      ]
+    },
+    "a warning shown: the shell setup didn’t read": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done.",
+      "takesOff": [],
+      "clicks": [
+        "Start"
+      ]
+    },
+    "a warning after the click: the shell setup didn’t read": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done.",
+      "takesOff": [],
+      "clicks": [
+        "Start"
+      ]
+    },
+    "a warning shown: the Project’s skills are off": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done.",
+      "takesOff": [],
+      "clicks": [
+        "Start"
+      ]
+    },
+    "a warning after the click: the Project’s skills are off": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done.",
+      "takesOff": [],
+      "clicks": [
+        "Start"
+      ]
+    },
+    "a second warning after the click": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done.",
+      "takesOff": [],
+      "clicks": [
+        "Start"
+      ]
+    },
+    "a warning shown that cleared by the click": {
+      "sent": [
+        "claude_code claude-opus-5-5 high"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "a warning shown: Codex is below its minimum": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done.",
+      "takesOff": [],
+      "clicks": [
+        "Start"
+      ]
+    },
+    "a warning shown: Codex asks to trust the folder": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done.",
+      "takesOff": [],
+      "clicks": [
+        "Start"
+      ]
+    },
+    "Codex · MindsHub, whose start reads none of Claude Code’s checks": {
+      "sent": [
+        "codex_engine gpt-5.5-codex high"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "a skill warning shown: skill_depth": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done.",
+      "takesOff": [],
+      "clicks": [
+        "Start",
+        "Start anyway"
+      ]
+    },
+    "a skill warning shown: skill_entry_budget": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done.",
+      "takesOff": [],
+      "clicks": [
+        "Start",
+        "Start anyway"
+      ]
+    },
+    "a skill warning shown: skill_catalog_budget": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done.",
+      "takesOff": [],
+      "clicks": [
+        "Start",
+        "Start anyway"
+      ]
+    },
+    "a skill warning shown: skill_step_invalid": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done.",
+      "takesOff": [],
+      "clicks": [
+        "Start",
+        "Start anyway"
+      ]
+    },
+    "a skill warning shown: skill_stop_reserved": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done.",
+      "takesOff": [],
+      "clicks": [
+        "Start",
+        "Start anyway"
+      ]
+    },
+    "a skill note after the click, which holds nothing": {
+      "sent": [
+        "claude_code claude-opus-5-5 high"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "a skill warning after the click": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done.",
+      "takesOff": [],
+      "clicks": [
+        "Start",
+        "Start anyway"
+      ]
+    },
+    "a skill warning shown that this build doesn’t know": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done.",
+      "takesOff": [],
+      "clicks": [
+        "Start",
+        "Start anyway"
+      ]
+    },
+    "the same skill warning shown, at a new revision": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done.",
+      "takesOff": [],
+      "clicks": [
+        "Start",
+        "Start anyway"
+      ]
+    },
+    "a launch warning and a skill warning shown": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done.",
+      "takesOff": [],
+      "clicks": [
+        "Start",
+        "Start anyway"
+      ]
+    },
+    "a refusal shown: Claude Code isn’t installed": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done. Start is off",
+      "takesOff": [],
+      "clicks": [
+        "Start"
+      ]
+    },
+    "a refusal shown that the person fixed by the click": {
+      "sent": [
+        "claude_code claude-opus-5-5 high"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "a refusal after the click: Claude Code isn’t installed": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done. Start is off",
+      "takesOff": [],
+      "clicks": [
+        "Start"
+      ]
+    },
+    "a refusal shown: Codex doesn’t trust the repository": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done. Start is off",
+      "takesOff": [],
+      "clicks": [
+        "Start"
+      ]
+    },
+    "a refusal shown: a required skill is missing": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done. Start is off",
+      "takesOff": [],
+      "clicks": [
+        "Start"
+      ]
+    },
+    "a wait shown: Cowork’s service still starts": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done.",
+      "takesOff": [],
+      "clicks": [
+        "Start"
+      ]
+    },
+    "checks still out at the click, which come back clear": {
+      "sent": [
+        "claude_code claude-opus-5-5 high"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "checks still out at the click, which come back with a warning": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done.",
+      "takesOff": [],
+      "clicks": [
+        "Start"
+      ]
+    },
+    "checks that never answer": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done.",
+      "takesOff": [],
+      "clicks": null
+    },
+    "checks that fail": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done.",
+      "takesOff": [],
+      "clicks": [
+        "Start"
+      ]
+    },
+    "a busy agent holds the folder": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done.",
+      "takesOff": [],
+      "clicks": [
+        "Start"
+      ]
+    },
+    "an idle agent holds the folder": {
+      "sent": [
+        "claude_code claude-opus-5-5 high"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "an agent turns busy in the folder as the start runs": {
+      "sent": [
+        "claude_code claude-opus-5-5 high"
+      ],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done.",
+      "takesOff": [],
+      "clicks": [
+        "Start"
+      ]
+    },
+    "the folder’s holder doesn’t read": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done.",
+      "takesOff": [],
+      "clicks": [
+        "Start"
+      ]
+    },
+    "Claude Code’s settings no longer read after the click": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done.",
+      "takesOff": [],
+      "clicks": [
+        "Start"
+      ]
+    },
+    "a repository that needs a clone": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done. Start is off",
+      "takesOff": [],
+      "clicks": [
+        "Start"
+      ]
+    },
+    "a repository of the Project that needs a clone, which the work item doesn’t name": {
+      "sent": [
+        "claude_code claude-opus-5-5 high"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "the Project doesn’t read": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done. Start is off",
+      "takesOff": [],
+      "clicks": [
+        "Start"
+      ]
+    },
+    "no repository named, of several": {
+      "sent": [
+        "claude_code claude-opus-5-5 high"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "no repository named, of one": {
+      "sent": [
+        "claude_code claude-opus-5-5 high"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "no repository named, of none": {
+      "sent": [
+        "claude_code claude-opus-5-5 high"
+      ],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done.",
+      "takesOff": [],
+      "clicks": null
+    },
+    "no repository named, of several, for a General item’s Answer": {
+      "sent": [
+        "claude_code claude-opus-5-5 high"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "skills that can’t load, shown, for a General item’s Answer": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Answer? The last agent is done.",
+      "takesOff": [],
+      "clicks": [
+        "Start"
+      ]
+    },
+    "several repositories, for Review": {
+      "sent": [
+        "claude_code claude-opus-5-5 high"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "a dead remote, for Review": {
+      "sent": [
+        "claude_code claude-opus-5-5 high"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "the person’s own pick": {
+      "sent": [
+        "claude_code claude-opus-5-5 low"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "the person’s own pick on Codex, with its warning shown": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done.",
+      "takesOff": [],
+      "clicks": [
+        "Start"
+      ]
+    },
+    "the person’s own pick, held by a warning after the click": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done.",
+      "takesOff": [],
+      "clicks": [
+        "Start"
+      ]
+    },
+    "the person’s own pick, after a dead remote": {
+      "sent": [
+        "claude_code claude-opus-5-5 low"
+      ],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done.",
+      "takesOff": [],
+      "clicks": [
+        "Start"
+      ]
+    },
+    "one dead remote": {
+      "sent": [
+        "claude_code claude-opus-5-5 high"
+      ],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done.",
+      "takesOff": [],
+      "clicks": [
+        "Start"
+      ]
+    },
+    "two dead remotes": {
+      "sent": [
+        "claude_code claude-opus-5-5 high"
+      ],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done.",
+      "takesOff": [],
+      "clicks": [
+        "Start"
+      ]
+    },
+    "a dead remote in the only repository": {
+      "sent": [
+        "claude_code claude-opus-5-5 high"
+      ],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done.",
+      "takesOff": [],
+      "clicks": [
+        "Start"
+      ]
+    },
+    "Remove after one dead remote": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done.",
+      "takesOff": [],
+      "clicks": null
+    },
+    "Retry after Remove": {
+      "sent": [
+        "claude-opus-5-5 high"
+      ],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done.",
+      "takesOff": [],
+      "clicks": null
+    },
+    "Remove of one after two dead remotes": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done.",
+      "takesOff": [],
+      "clicks": [
+        "Start"
+      ]
+    },
+    "Remove that the sidecar refuses": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done.",
+      "takesOff": [],
+      "clicks": [
+        "Start"
+      ]
+    },
+    "Retry on a remote that is still dead": {
+      "sent": [
+        "claude-opus-5-5 high"
+      ],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done.",
+      "takesOff": [],
+      "clicks": [
+        "Start"
+      ]
+    },
+    "Retry on a remote that answers again": {
+      "sent": [
+        "claude-opus-5-5 high"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "Not now after one dead remote": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you",
+      "takesOff": [],
+      "clicks": null
+    },
+    "a dead remote, once the first agent works again": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Working | Start Build? The last agent is done.",
+      "takesOff": [],
+      "clicks": [
+        "Start"
+      ]
+    },
+    "a dead remote, after a reload": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done.",
+      "takesOff": [],
+      "clicks": [
+        "Start"
+      ]
+    },
+    "a warning that comes up as the start runs": {
+      "sent": [
+        "claude_code claude-opus-5-5 high"
+      ],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done.",
+      "takesOff": [],
+      "clicks": [
+        "Start"
+      ]
+    },
+    "a launch that fails after its go": {
+      "sent": [
+        "claude_code claude-opus-5-5 high"
+      ],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done.",
+      "takesOff": [],
+      "clicks": [
+        "Start"
+      ]
+    },
+    "Cowork’s service gives the go no answer": {
+      "sent": [
+        "claude_code claude-opus-5-5 high"
+      ],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done.",
+      "takesOff": [],
+      "clicks": [
+        "Start"
+      ]
+    },
+    "a start that never reaches Cowork’s service": {
+      "sent": [
+        "claude_code claude-opus-5-5 high",
+        "claude_code claude-opus-5-5 high",
+        "claude_code claude-opus-5-5 high"
+      ],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done.",
+      "takesOff": [],
+      "clicks": [
+        "Start"
+      ]
+    },
+    "a start that reaches Cowork’s service at the second try": {
+      "sent": [
+        "claude_code claude-opus-5-5 high",
+        "claude_code claude-opus-5-5 high"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "a sign-off that the sidecar doesn’t take": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Cowork could not send your answer.",
+      "takesOff": [],
+      "clicks": [
+        "Retry"
+      ]
+    },
+    "two clicks on Start build": {
+      "sent": [
+        "claude_code claude-opus-5-5 high"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "a click on the row while the start runs": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done.",
+      "takesOff": [],
+      "clicks": []
+    },
+    "Not now while the start runs": {
+      "sent": [],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "a reload while the start runs": {
+      "sent": [],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "a click after a reload, while the start still runs": {
+      "sent": [
+        "claude-opus-5-5 high"
+      ],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Error Couldn’t start this agent. Try again.",
+      "takesOff": [],
+      "clicks": []
+    },
+    "a Send back’s redo": {
+      "sent": [
+        "claude-opus-5-5 high by the Send back"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "a Send back’s redo, with a warning": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Build · Sign-off · Needs you | Sent back Build starts again on the same picks.",
+      "takesOff": [],
+      "clicks": [
+        "Start Build again"
+      ]
+    },
+    "a Send back’s redo, whose folder a busy agent frees": {
+      "sent": [
+        "claude-opus-5-5 high by the Send back"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "a Send back’s redo, with a dead remote": {
+      "sent": [
+        "claude-opus-5-5 high by the Send back"
+      ],
+      "agent": "waits",
+      "shows": "Build · Sign-off · Needs you | Sent back Build starts again on the same picks.",
+      "takesOff": [],
+      "clicks": [
+        "Start Build again"
+      ]
+    },
+    "Fix my PR’s redo, with a dead remote": {
+      "sent": [
+        "claude-opus-5-5 high by the Send back"
+      ],
+      "agent": "waits",
+      "shows": "Review · Sign-off · Needs you | Sent back Review starts again on the same picks.",
+      "takesOff": [],
+      "clicks": [
+        "Start Review again"
+      ]
+    },
+    "Fix my PR’s redo": {
+      "sent": [
+        "claude-opus-5-5 high by the Send back"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "Auto: no warning": {
+      "sent": [
+        "mindshub claude-opus-5-5 high by Auto"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "Auto: a warning": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done. Auto answers this",
+      "takesOff": [],
+      "clicks": [
+        "Start"
+      ]
+    },
+    "Auto: a warning that clears in its first minute": {
+      "sent": [
+        "mindshub claude-opus-5-5 high by Auto"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "Auto: a warning that the person saw as they signed off": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done. Auto answers this",
+      "takesOff": [],
+      "clicks": [
+        "Start"
+      ]
+    },
+    "Auto: a skill warning": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done. Auto answers this",
+      "takesOff": [],
+      "clicks": [
+        "Start"
+      ]
+    },
+    "Auto: a refusal": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done. Auto answers this Start is off",
+      "takesOff": [],
+      "clicks": [
+        "Start"
+      ]
+    },
+    "Auto: a wait that goes on": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done. Auto answers this",
+      "takesOff": [],
+      "clicks": [
+        "Start"
+      ]
+    },
+    "Auto: a wait that ends in its first minute": {
+      "sent": [
+        "mindshub claude-opus-5-5 high by Auto"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "Auto: checks that never answer": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done. Auto answers this",
+      "takesOff": [],
+      "clicks": null
+    },
+    "Auto: checks that answer again after they hung": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done. Auto answers this",
+      "takesOff": [],
+      "clicks": null
+    },
+    "Auto: a busy agent holds the folder": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done. Auto answers this",
+      "takesOff": [],
+      "clicks": null
+    },
+    "Auto: a busy agent frees the folder after four minutes": {
+      "sent": [
+        "mindshub claude-opus-5-5 high by Auto"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "Auto: a repository that needs a clone": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done. Auto answers this Start is off",
+      "takesOff": [],
+      "clicks": [
+        "Start"
+      ]
+    },
+    "Auto: the Project doesn’t read": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done. Auto answers this Start is off",
+      "takesOff": [],
+      "clicks": [
+        "Start"
+      ]
+    },
+    "Auto: the Project reads at its second try": {
+      "sent": [
+        "mindshub claude-opus-5-5 high by Auto"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "Auto: Claude Code’s settings don’t read": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done. Auto answers this",
+      "takesOff": [],
+      "clicks": [
+        "Start"
+      ]
+    },
+    "Auto: no repository named, of several": {
+      "sent": [
+        "claude_code mindshub claude-opus-5-5 high"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "Auto: no repository named, of several, with no click": {
+      "sent": [
+        "mindshub claude-opus-5-5 high by Auto"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "Auto: no repository named, of none": {
+      "sent": [
+        "mindshub claude-opus-5-5 high by Auto"
+      ],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done. Auto answers this",
+      "takesOff": [],
+      "clicks": null
+    },
+    "Auto: no repository named, of one": {
+      "sent": [
+        "mindshub claude-opus-5-5 high by Auto"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "Auto: one dead remote": {
+      "sent": [
+        "mindshub claude-opus-5-5 high by Auto"
+      ],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done. Auto answers this",
+      "takesOff": [],
+      "clicks": [
+        "Start"
+      ]
+    },
+    "Auto: one dead remote, which answers again": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done. Auto answers this",
+      "takesOff": [],
+      "clicks": [
+        "Start"
+      ]
+    },
+    "Auto: Remove after one dead remote": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done. Auto answers this",
+      "takesOff": [],
+      "clicks": null
+    },
+    "Auto: the coordinator takes the dead one off": {
+      "sent": [
+        "mindshub claude-opus-5-5 high by Auto"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "Auto: the coordinator takes one off before the start": {
+      "sent": [
+        "mindshub claude-opus-5-5 high by Auto"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "Auto: a dead remote, after a reload": {
+      "sent": [
+        "mindshub claude-opus-5-5 high by Auto"
+      ],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done. Auto answers this",
+      "takesOff": [],
+      "clicks": [
+        "Start"
+      ]
+    },
+    "Auto: a dead remote that answers again, after a reload": {
+      "sent": [
+        "mindshub claude-opus-5-5 high by Auto"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "Auto: a reload before the ask opened": {
+      "sent": [
+        "mindshub claude-opus-5-5 high by Auto"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "Auto: a reload while the start runs": {
+      "sent": [
+        "mindshub claude-opus-5-5 high by Auto"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "Auto: a launch that fails after its go": {
+      "sent": [
+        "mindshub claude-opus-5-5 high by Auto"
+      ],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done. Needs you",
+      "takesOff": [],
+      "clicks": [
+        "Start"
+      ]
+    },
+    "Auto: the person’s own pick": {
+      "sent": [
+        "claude_code mindshub claude-opus-5-5 low"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "Auto: the person’s own pick, held by a warning that cleared": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done. Auto answers this",
+      "takesOff": [],
+      "clicks": [
+        "Start"
+      ]
+    },
+    "Auto: the person’s own pick, held, and then other repositories": {
+      "sent": [
+        "mindshub claude-opus-5-5 high by Auto"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "Auto: the ask’s own pick, held by a warning that clears": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done. Auto answers this",
+      "takesOff": [],
+      "clicks": [
+        "Start"
+      ]
+    },
+    "Auto: Not now after one dead remote": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you",
+      "takesOff": [],
+      "clicks": null
+    }
+  }
+}

@@ -51,8 +51,8 @@ export interface RefusalError extends Error {
   body: Record<string, unknown> | null;
 }
 
-/** POST /projects/; `repositories` are rows such as a clone's answer. Rejects with a RefusalError when the server refuses. */
-export function createProject(name: string, path?: string, repositories?: readonly ProjectResource[]): Promise<ProjectRow>;
+/** POST /projects/; `repositories` are rows such as a clone's answer. `shareWithOrganization` starts it shared with everyone at the organization, as editors; without the permission it starts private. Rejects with a RefusalError when the server refuses. */
+export function createProject(name: string, path?: string, repositories?: readonly ProjectResource[], shareWithOrganization?: boolean): Promise<ProjectRow>;
 
 /** A connection muted for one chat or task; a database is named by id, and one shared with the person says so. */
 export type DisabledConnection = { engine: string; name: string; datasource_id?: number; shared?: true };
@@ -593,6 +593,13 @@ export function testDecisionModel(target?: {
   url?: string | null;
   apiKey?: string | null;
   model?: string | null;
+}): Promise<{ ok: boolean; error: string | null; ms?: number }>;
+/** Runs one search through the web search provider given, or the stored one where left out
+ *  (a key of '***' is the stored one; a baseUrl of '' is the provider's own endpoint). */
+export function testWebSearch(target?: {
+  provider?: 'mindshub' | 'exa' | 'brave' | null;
+  baseUrl?: string | null;
+  apiKey?: string | null;
 }): Promise<{ ok: boolean; error: string | null; ms?: number }>;
 /** '' on the web and on any failure. */
 export function revealSettingKey(name: string): Promise<string>;

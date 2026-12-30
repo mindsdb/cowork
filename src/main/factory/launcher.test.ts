@@ -19,7 +19,7 @@ import {
   type GoCheckPick, type HostedTraySendAnswer, type NoCodeFlowAgent, type ClaudeRelaunchAnswer, type CodexRelaunchAnswer, type RelaunchRequest,
   type TrayReopenRequest, type WorktreeResource,
 } from '../../shared/factory-contract';
-import { WRITE_UNANSWERED_REASONS, type CodexCheckout, type HostedAgentInfo, type ResumeResult } from '../../shared/factory-launch';
+import { WRITE_UNANSWERED_REASONS, type CodexCheckout, type HostedAgentInfo, type LaunchOptions, type ResumeResult } from '../../shared/factory-launch';
 import type { LaunchCheck } from '../../shared/factory-launch-checks';
 import type { ClaudePermissionMode, CodexPermissionReading } from '../../shared/factory-permission';
 import { CLAUDE_AI_CONNECTOR_RULES, buildAskRules, readGate, writeAskRules } from './ask-rules';
@@ -3586,6 +3586,20 @@ describe('the work item\u2019s branch before the go check', () => {
     expect(await launcher.heldSetup('ask_1')).toBeNull();
   });
 
+  /* The window reads the opening to tell a refusal of the ask it shows from
+     one of an earlier opening. */
+  it.each<[string, LaunchOptions]>([
+    ['the opening the launch expects', { expectedOpenedSeq: 12 }],
+    ['the opening and the pick the click names', { branchApproval: { decision: 'start', opened_seq: 12, pick: { model: 'claude-opus-5-5', effort: 'max', ultracode: false }, memory_level: null } }],
+  ])('stamps the branch refusal it keeps with %s', async (_case, options) => {
+    const refusal = { error: 'no_repository_selected' as const };
+    const h = harness({ made: () => ({ ok: false, refusal }), overrides: LAUNCHES });
+    const launcher = createFactoryLauncher(h.deps);
+    expect(await launcher.launch('ask_1', undefined, { branch: BUILD, ...options })).toEqual({ ok: false, refusal: { code: 'branch_refused', refusal } });
+    expect(await launcher.heldSetup('ask_1')).toEqual({ code: 'branch_refused', refusal, openedSeq: 12,
+      ...(typeof options.branchApproval === 'object' && { pick: options.branchApproval.pick }) });
+  });
+
   /* The branch route refused the Start's answer, so it recorded no go: the
      launch says why, and Auto's sender keeps nothing for it. */
   it.each(['ask_changed', 'auto_declined'] as const)("answers a start whose answer the branch route refused with %s as that refusal, and uses no go", async (error) => {
@@ -3598,7 +3612,7 @@ describe('the work item\u2019s branch before the go check', () => {
 
   it('shows Git\u2019s words for an unreachable remote, and a plain Start tries again', async () => {
     const failed: BranchCreateAnswer = {
-      ok: false, refusal: { error: 'git_failed', resource_id: 'res_1', repo: 'alpha-api', git: 'fatal: unable to access: Could not resolve host: github.com' },
+      ok: false, refusal: { error: 'git_failed', failures: [{ resource_id: 'res_1', repo: 'alpha-api', git: 'fatal: unable to access: Could not resolve host: github.com' }] },
     };
     const made = vi.fn((target: BranchTarget): BranchCreateAnswer => ({ ok: true, result: { branch: target.name, repositories: [] } }))
       .mockReturnValueOnce(failed);
@@ -3813,7 +3827,8 @@ describe('a step that fails after the yes', () => {
 describe('one launch per ask at a time', () => {
   it('refuses a second launch of the same ask while the first runs, and allows one after', async () => {
     let release!: () => void;
-    const h = harness();
+    let scope = 'account:org';
+    const h = harness({ overrides: { currentScope: () => scope } });
     const gate = new Promise<void>((resolve) => { release = resolve; });
     h.client.goCheck.mockImplementationOnce(async ({ session_id }: { session_id: string }) => {
       await gate;
@@ -3823,8 +3838,14 @@ describe('one launch per ask at a time', () => {
     const first = launcher.launch('ask_1');
     await vi.waitFor(() => expect(h.client.goCheck).toHaveBeenCalledTimes(1));
     expect(await launcher.launch('ask_1')).toEqual({ ok: false, refusal: { code: 'launch_running' } });
+    /* A window that reloads reads it back, in the signed-in user's store alone. */
+    expect(launcher.runningStarts()).toEqual(['ask_1']);
+    scope = 'another store';
+    expect(launcher.runningStarts()).toEqual([]);
+    scope = 'account:org';
     release();
     expect((await first).ok).toBe(true);
+    expect(launcher.runningStarts()).toEqual([]);
     expect(h.hosts).toHaveLength(1);
     await launcher.launch('ask_1');
     expect(h.client.goCheck).toHaveBeenCalledTimes(2);

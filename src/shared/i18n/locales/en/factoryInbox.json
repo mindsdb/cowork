@@ -646,7 +646,11 @@
         "fixed": "{agent} is already preparing the folders of these repositories, so they can’t change now.",
         "failed": "Cowork couldn’t save the repositories. Try again.",
         "noReopen": "The card didn’t reopen with the new repositories, so nothing started. Try again.",
-        "addToProject": "Add repository…"
+        "addToProject": "Add repository…",
+        "question": "Which repositories does {agent} need?",
+        "startOff": "Select a repository for this work item first. Start stays off until you do.",
+        "signedOffNoBranch": "{agent} is signed off, and Cowork made no branch.",
+        "saving": "Saving…"
       },
       "does": {
         "start_work": "Plan reads the work item and drafts a plan for your sign-off.",
@@ -832,7 +836,9 @@
     },
     "notes_answered": "{agent} answered your notes",
     "reminder_due": "Your reminder came due",
+    "stopped_by": "{agent} was stopped by {person}",
     "unnamed": {
+      "stoppedBy": "{agent} was stopped by a teammate",
       "permission": "{agent} asks for permission",
       "reachesPeople": "{agent} asks to reach other people",
       "findings": "New finding",

@@ -98,6 +98,7 @@ export const IPC = {
   FACTORY_CLAUDE_TRUST_READ: 'factory:claude-trust-read',
   FACTORY_LAUNCH: 'factory:launch',
   FACTORY_HELD_SETUP: 'factory:held-setup',
+  FACTORY_RUNNING_STARTS: 'factory:running-starts',
   FACTORY_BRANCH_CHECK: 'factory:branch-check',
   FACTORY_WORKTREE_PREVIEW: 'factory:worktree-preview',
   FACTORY_WORKTREE_AUTHORITY: 'factory:worktree-authority',

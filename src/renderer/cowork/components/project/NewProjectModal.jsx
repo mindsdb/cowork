@@ -33,6 +33,9 @@ import {
 } from '../../api';
 import { factoryLaunch, host } from '../../../platform/host';
 import { useOrgMode } from '../../../lib/orgMode';
+import { useSharingCapabilities, useSharingOrgName } from '../../hooks/useOrgSharing';
+import { canShareWithOrg, permissionsUnknown, SHARED_KIND } from '../../lib/orgSharing';
+import { LOAD_STATUS } from '../../lib/sharingContract';
 import { useTranslation } from '../../../lib/i18n';
 import DesktopOfferModal, { DesktopTag } from '../DesktopOfferModal';
 import { desktopOfferAvailable } from '../../lib/desktopOffer';
@@ -75,8 +78,11 @@ function FileList({ files, onRemove }) {
 /* `cloneRepositories`: a repository added by URL is cloned into a folder the
    user picks, and every repository row needs a base branch, as Factory starts
    agents only on a checkout on this computer. Without it, as in Code mode, a
-   URL row is saved and cloned later. */
-export default function NewProjectModal({ open, suspended = false, onClose, onCreated, onOpenConnectors, unified, connections, cloneRepositories = false, from }) {
+   URL row is saved and cloned later.
+   `forOrganization`: in org mode the project starts shared with everyone at
+   the organization, as Factory's do, and the dialog says so, or says why it
+   starts private. */
+export default function NewProjectModal({ open, suspended = false, onClose, onCreated, onOpenConnectors, unified, connections, cloneRepositories = false, forOrganization = false, from }) {
   const shared = useContext(UnifiedProjectsContext);
   const unifiedProjects = unified ?? shared.enabled;
   const { t: tCode } = useTranslation('code');
@@ -103,6 +109,17 @@ export default function NewProjectModal({ open, suspended = false, onClose, onCr
   // rather than offered and refused.
   const orgMode = useOrgMode();
   const canChooseFolder = (host.isElectron || unified === true) && !orgMode;
+  const asksAudience = open && orgMode && forOrganization;
+  const { status: audienceStatus, capabilities } = useSharingCapabilities(asksAudience);
+  const orgName = useSharingOrgName(asksAudience);
+  const audienceLoading = asksAudience && audienceStatus === LOAD_STATUS.LOADING;
+  const sharesWithOrg = asksAudience && canShareWithOrg(capabilities, SHARED_KIND.PROJECT);
+  const audienceLine = () => {
+    if (!asksAudience || audienceLoading) return null;
+    if (sharesWithOrg) return t(orgName ? 'newProjectModal.audience.org' : 'newProjectModal.audience.organization', { org: orgName });
+    const unreachable = audienceStatus === LOAD_STATUS.ERROR || permissionsUnknown(capabilities);
+    return t(unreachable ? 'newProjectModal.audience.unreachable' : 'newProjectModal.audience.roleWithheld');
+  };
   // The web build keeps the field, and its button offers the desktop app.
   const offersFolder = !canChooseFolder && desktopOfferAvailable();
   const [folderOfferOpen, setFolderOfferOpen] = useState(false);
@@ -158,7 +175,7 @@ export default function NewProjectModal({ open, suspended = false, onClose, onCr
     /* A repository still cloning would be missing from the new project, and
        one with no base branch can't start work. Enter in the name field
        reaches here past the disabled Create button. */
-    if (cloning || missingBranch.length) return;
+    if (cloning || audienceLoading || missingBranch.length) return;
     const trimmed = name.trim();
     if (!trimmed) {
       setError(t('newProjectModal.nameRequired'));
@@ -186,7 +203,8 @@ export default function NewProjectModal({ open, suspended = false, onClose, onCr
       // request body stays exactly what it was before this option existed.
       const resources = applyCommandDrafts(repositories, commandDrafts);
       let result;
-      if (resources.length) result = await createProject(trimmed, folderPath || undefined, resources);
+      if (sharesWithOrg) result = await createProject(trimmed, folderPath || undefined, resources, true);
+      else if (resources.length) result = await createProject(trimmed, folderPath || undefined, resources);
       else if (folderPath) result = await createProject(trimmed, folderPath);
       else result = await createProject(trimmed);
       const finalName = result?.name || trimmed;
@@ -196,6 +214,12 @@ export default function NewProjectModal({ open, suspended = false, onClose, onCr
         hasInstructions: Boolean((instructions || '').trim()),
         ownFolder: Boolean(folderPath),
       });
+
+      // The server shares the project after it makes it, and leaves it private
+      // when MindsHub or the save fails.
+      if (sharesWithOrg && result?.access?.mode !== 'org') {
+        toastManager.add({ type: 'danger', timeout: 0, title: t('newProjectModal.audience.notShared', { name: projectLabel(result) || finalName }) });
+      }
 
       // A server without this capability drops the unknown `path` and
       // allocates its own directory, so a 200 is not proof the folder was
@@ -483,6 +507,7 @@ export default function NewProjectModal({ open, suspended = false, onClose, onCr
             <FileList files={files} onRemove={removeFile} />
           </div>
 
+          {audienceLine() && <p className="m-0 text-sm text-ink-3">{audienceLine()}</p>}
           {missingBranch.length > 0 && (
             <p className="text-sm text-ink-3" role="status">
               {tFactory('repositories.dialog.missingBranch', { names: missingBranch.map((resource) => resource.name).join(', ') })}
@@ -506,7 +531,7 @@ export default function NewProjectModal({ open, suspended = false, onClose, onCr
         <Button
           variant="primary"
           onClick={create}
-          disabled={busy || cloning || missingBranch.length > 0 || !name.trim()}
+          disabled={busy || cloning || audienceLoading || missingBranch.length > 0 || !name.trim()}
         >
           {!busy && Ico.plus(14)}
           {busy ? t('newProjectModal.creating') : t('newProjectModal.create')}

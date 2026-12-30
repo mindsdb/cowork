@@ -19,6 +19,7 @@ import { useCodingSession } from '../../code/useCodingSession';
 import { agentTitle } from '../agents/agentsLabels';
 import Alert from '../../components/ui/Alert';
 import Button from '../../components/ui/Button';
+import { reopensOnRepositories } from '../asks/cardOpenings';
 import { FactoryAskCards } from '../asks/FactoryAskCards';
 import { isAgentQuestion, isExternalWriteAsk, isPageQuestion, type FactoryAsk } from '../asks/types';
 import type { OpenLibraryTab } from '../library/LibraryPage';
@@ -158,8 +159,10 @@ export function EngineAgentChat({ agent, inbox, revealedAsk, authority, active =
     });
   }
   const owned = session?.id === agent.sessionId && session.factory_owned === true;
-  /* The agent's open asks; its page's History keeps the closed ones. */
-  const cards = inbox?.asks.filter(ask => ask.state === 'open' && (ask.handoff || ask.kind === 'skill_stop' || ask.kind === 'kept_ask'
+  /* The agent's open asks; its page's History keeps the closed ones. A
+     hand-off that a change of the work item's repositories closed opens again
+     at once, and its card stays between the two. */
+  const cards = inbox?.asks.filter(ask => (ask.state === 'open' || reopensOnRepositories(ask, inbox.asks)) && (ask.handoff || ask.kind === 'skill_stop' || ask.kind === 'kept_ask'
     || (isAgentQuestion(ask) && ask.harness === 'codex_engine') || isPageQuestion(ask) || isExternalWriteAsk(ask))
     && ask.session_id === agent.sessionId && ask.project_id === session?.project_id && ask.work_item_id === agent.workItemId);
   const writing = writesCode(agent.flowAgent);

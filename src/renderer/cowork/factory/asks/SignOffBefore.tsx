@@ -6,7 +6,8 @@
  * the start line with Copy, and the agent's skill lines. A Sign off sends
  * none of them: the window starts the opened ask on the pill's pick, with the
  * branch name and the start line that ask proposes (useAutoAnswers), so the
- * menu shows both read-only.
+ * menu shows both read-only. The agent's launch checks show under the
+ * sign-off's buttons instead (NextAgentChecks).
  *
  * The permission reading also decides the primary: a settings file that
  * reads as unknown keeps "Start build" off, as it keeps the opened ask's
@@ -22,12 +23,14 @@
 import { useId, useState } from 'react';
 import { useTranslation } from '../../../lib/i18n';
 import { SIGN_OFF_NEXT_START_MARKER, type FactoryStartPick, type FlowAgent, type WorkItemMode, type WorkKind } from '../../../../shared/factory-contract';
+import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 import { settingsStopStart } from '../../../../shared/factory-permission';
 import { writesCode } from '../../../../shared/factory-worktree';
 import Button from '../../components/ui/Button';
 import { copyText } from '../../lib/clipboard';
 import { servesFactoryApiMarker } from '../factoryVersion';
 import { useFactoryVersion } from '../useFactoryVersion';
+import { refusesCodexSetting } from '../launch/LaunchChecks';
 import { BranchLine } from '../start/BranchLine';
 import { PermissionLine, permissionTarget, usePermissionView, type PermissionView } from '../start/PermissionLine';
 import { useBranchLine } from '../start/useBranchLine';
@@ -61,13 +64,15 @@ export function useSignOffChecks({ ask, nextAgent, pick }: {
   return { permission: view, hold: reading !== null && settingsStopStart(reading) };
 }
 
-export function SignOffBefore({ ask, nextAgent, agent, pick, checks, workKind, workItemMode }: {
+export function SignOffBefore({ ask, nextAgent, agent, pick, checks, startChecks, workKind, workItemMode }: {
   ask: FactoryAsk;
   nextAgent: FlowAgent;
   /** The next agent's name, as "Build". */
   agent: string;
   pick: FactoryStartPick;
   checks: SignOffChecks;
+  /** The launch checks that show under the sign-off's buttons. */
+  startChecks: readonly LaunchCheck[];
   workKind: WorkKind | null;
   workItemMode: WorkItemMode | undefined;
 }) {
@@ -86,13 +91,17 @@ export function SignOffBefore({ ask, nextAgent, agent, pick, checks, workKind, w
   const skillLayers = useSkillLayers({ projectId: ask.project_id, enabled: !hasDependencies });
   const skills = !hasDependencies && skillLayers.load.status === 'ready'
     ? skillLines(skillLayers.load.layers, ask.project_id, nextAgent, workKind, harness) : [];
+  /* A Codex setting Codex won't start on shows under the buttons with its
+     fix, and the permission line would only name it again. */
+  const permission = checks.permission?.kind === 'reading' && checks.permission.reading.harness === 'codex_tab' && refusesCodexSetting(startChecks)
+    ? null : checks.permission;
   const line = ask.handoff?.kind === 'sign_off' ? ask.handoff.then?.next_start_line_heads?.[harness] ?? null : null;
   const headingId = useId();
   return <>
     <p className="factory-ask__next-start-heading" id={headingId}>{t('launch.before', { agent })}</p>
     <div className="factory-ask__next-start" role="group" aria-labelledby={headingId}>
     {branch.active && <BranchLine line={branch} agent={agent} projectId={ask.project_id} launching={false} readOnly />}
-    {checks.permission && <PermissionLine view={checks.permission} flowAgent={nextAgent} agent={agent} workItemMode={workItemMode} model={pick.model} />}
+    {permission && <PermissionLine view={permission} flowAgent={nextAgent} agent={agent} workItemMode={workItemMode} model={pick.model} />}
     {opening && <WorktreeCheck call={preview.call} agent={agent} onHolderEnded={preview.refresh} />}
     {line && <div className="factory-ask__next-start-line">
       <div className="factory-ask__next-start-line-head">

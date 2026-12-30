@@ -46,6 +46,7 @@ const host = vi.hoisted(() => ({
   previewStoppedAgent: vi.fn(), promptStoppedCoordinator: vi.fn(), continueStoppedAgent: vi.fn(),
   supportsHostedClaude: vi.fn(), preflight: vi.fn(), projectChecks: vi.fn(), readMemory: vi.fn(), launch: vi.fn(), write: vi.fn(),
   agentStatus: vi.fn(), onOpened: () => () => {}, onExit: () => () => {}, onData: () => () => {},
+  readPermission: vi.fn(), previewWorktree: vi.fn(), checkBranch: vi.fn(), heldSetup: vi.fn(),
 }));
 const fetchProject = vi.hoisted(() => vi.fn());
 /* No shell bridge unless a test gives one, as in the web build. */
@@ -68,7 +69,9 @@ vi.mock('./coordinatorApi', async importActual => ({
 }));
 vi.mock('../../lib/clipboard', async actual => ({ ...await actual<typeof import('../../lib/clipboard')>(), copyText: vi.fn() }));
 vi.mock('../inbox/useFactoryInbox', () => ({ useFactoryInbox: vi.fn() }));
-vi.mock('../asks/useFactoryAsks', () => ({ useFactoryAsks: vi.fn(), useFollowPart: vi.fn() }));
+vi.mock('../asks/useFactoryAsks', async actual => ({
+  ...await actual<typeof import('../asks/useFactoryAsks')>(), useFactoryAsks: vi.fn(), useFollowPart: vi.fn(),
+}));
 vi.mock('../agent/agentPage', async actual => ({
   ...await actual<typeof import('../agent/agentPage')>(), openFactoryAgentPage: vi.fn(), openFactoryAgentTerminal: vi.fn(),
 }));
@@ -1052,6 +1055,47 @@ describe("the coordinator's rule request", () => {
     expect(screen.queryByText(/^from /, { selector: '.factory-rule-item *' })).toBeNull();
     expect(screen.getAllByRole('button', { name: 'Save selected' })).toHaveLength(1);
   });
+});
+
+/* A coordinator proposed the agent that a hand-off waits to start. The hand-off's
+   own card shows elsewhere, and the proposal's Start here answers it. */
+describe("the coordinator's proposal of a later agent", () => {
+  it("starts through the open hand-off, and asks the store for its work item's repositories", async () => {
+    vi.mocked(readCoordinator).mockResolvedValue(running);
+    const proposal = { flow_agent: 'build' as const, harness: 'claude_code' as const, launch_mode: 'own_login' as const, model: null, effort: null, ultracode: false,
+      start_line: 'Build the export.', proposed_by_session_id: 'coord-1', proposed_by_name: 'alpha coordinator' };
+    const next = ask('next', { kind: 'next_agent', session_id: 'plan-1', work_item_id: workItemUuid(12), opened_seq: 12, storeEpoch: 1,
+      handoff: { kind: 'next', flow_agent: 'start_work', report_written: true }, proposal: { ...proposal, proposed_by_session_id: null, proposed_by_name: null } });
+    asksState.asks = [ask('proposed', { kind: 'next_agent', session_id: 'coord-1', work_item_id: workItemUuid(12), opened_seq: 30, storeEpoch: 1, proposal }), next];
+    host.readPermission.mockResolvedValue(null);
+    host.previewWorktree.mockResolvedValue({ kind: 'unreachable' });
+    host.checkBranch.mockResolvedValue({ ok: false, error: 'unavailable' });
+    host.heldSetup.mockResolvedValue(null);
+    const followPart = vi.fn(() => () => {});
+    const inbox = snapshot({ sessions: [agent('coord-1', null, { flow_agent: 'coordinator' })], work_items: [workItem(12)] });
+    vi.mocked(useFactoryAsks).mockImplementation(() => ({
+      ...asksState, loading: false, answer: vi.fn(), undoRuleSave: vi.fn(), snapshot: inbox, syncedAt: null, fileRead: 0, libraryWrites: { workItems: new Map(), pages: new Map() },
+      streamOpens: 0, retry: vi.fn(), followUsage: vi.fn(() => () => {}), followPart, live: true, epoch: inbox.epoch, workItemChanges: new WorkItemFrameCounter(),
+      subscribeStoreMoved: followStoreMoves,
+    }));
+    render(<CoordinatorPanel {...props} />);
+    await waitFor(() => expect(document.querySelector('[data-factory-ask="proposed"]')).not.toBeNull());
+    expect(useFollowPart).toHaveBeenLastCalledWith(followPart, 'repositories', true);
+    expect(document.querySelector('[data-factory-ask="next"]')).toBeNull();
+    expect(screen.queryByText('Start turns on once the work item’s current agent hands off to Build.')).toBeNull();
+  });
+});
+
+/* The checks the sign-off shows of the next agent's start read its work
+   item's repositories, which a lean read leaves out. */
+it("asks the store for the repositories while a sign-off in its chat starts the next agent", async () => {
+  vi.mocked(readCoordinator).mockResolvedValue(running);
+  asksState.asks = [ask('sign-off', { kind: 'sign_off', session_id: 'coord-1', opened_seq: 7,
+    handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: true,
+      then: { next_agent: 'build', goes_on: null, next_pick: null, send_back_to: 'start_work' } } })];
+  render(<CoordinatorPanel {...props} />);
+  expect(await screen.findByRole('button', { name: 'Start build' })).toBeVisible();
+  expect(useFollowPart).toHaveBeenLastCalledWith(expect.any(Function), 'repositories', true);
 });
 
 describe("the coordinator's change card", () => {

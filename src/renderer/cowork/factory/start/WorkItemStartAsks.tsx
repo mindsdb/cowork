@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { AskDetails, AskRow, AskRowIcon, isRowStartKey, RowStartButton, startFromRow, StartOffNote, useKeptContent } from '../asks/AskRow';
 import { oneLine } from '../asks/askHeading';
 import Button from '../../components/ui/Button';
@@ -9,6 +9,7 @@ import { oneLineText } from '../../../../shared/factory-one-line';
 import { useTranslation } from '../../../lib/i18n';
 import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
 import { FactoryAskCards, type ExtraAskRow, type FactoryAskCardsProps } from '../asks/FactoryAskCards';
+import { answeredOnStage, StageStartContext } from '../asks/stageStart';
 import { agentProposal, isWorkItemCard, type FactoryAsk, type SelectedRepository } from '../asks/types';
 import { matchesNotificationOpening } from '../inbox/NotificationAsk';
 import { usePendingAgent, type StartState } from './HostedStartComposer';
@@ -78,10 +79,10 @@ function WorkItemStartPanel({ asks, answer, prompts = [], agentName, closeReques
   const cards = asks.filter(ask => {
     if (notification?.storeEpoch !== undefined && notification.storeEpoch !== ask.storeEpoch) return false;
     /* A newer opening of the notified ask is another ask to answer, except
-       the one an edit of a first start's card made, as a new kind or new
-       repositories. */
+       the one an edit of its own card made, as a new kind on a first start's
+       or new repositories on that or a hand-off's. */
     if (notification && ask.ask_id === notification.askId && !matchesNotificationOpening(ask, notification)
-      && !(isPreparedStart(ask) && isEditReopenReason(ask.launch_failure_reason))) return false;
+      && !((isPreparedStart(ask) || ask.handoff?.kind === 'next') && isEditReopenReason(ask.launch_failure_reason))) return false;
     return ask === notifiedAsk || nativePrompts.has(ask) || closing.has(ask) || (ask.work_item_id === workItemId
       && (projectId === undefined || ask.project_id === projectId) && isWorkItemCard(ask));
   });
@@ -135,8 +136,11 @@ function WorkItemStartPanel({ asks, answer, prompts = [], agentName, closeReques
     if (error) next.add(openedSeq); else next.delete(openedSeq);
     return next;
   }), []);
-  // The snapshot contains open asks only. A saved approval keeps its retry controls after navigation.
-  const missing = recoveries.filter(({ record, held }) => (record.state === 'approved' || held)
+  /* The snapshot contains open asks only. A saved approval keeps its retry
+     controls after navigation, but for the start the stage row shows, whose
+     launch still runs. */
+  const stageStart = useContext(StageStartContext);
+  const missing = recoveries.filter(({ record, held }) => (record.state === 'approved' || held) && !answeredOnStage(stageStart, record)
     && !cards.some(ask => ask.ask_id === record.ask_id && ask.opened_seq === record.opened_seq));
   /* While a Draft's "No agent yet." frame stands in a saved Start's place
      (savedStartFrame.ts), the saved Start draws no row, and the frame's

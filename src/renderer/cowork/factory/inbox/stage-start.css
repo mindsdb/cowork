@@ -1,0 +1,67 @@
+/* A next agent's start on the work item page's stage row (StageStart): its
+   first line after the stage's state, then one line for each repository. */
+.factory-stage-start__line {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-2);
+  line-height: 1.5;
+  text-overflow: ellipsis;
+}
+
+.factory-stage-start__line[data-failed] {
+  color: var(--danger-text, var(--danger));
+  font-size: 12px;
+}
+
+/* The names start under the stage's name, past its dot. Five lines of 18.125px
+   and the four gaps between them show, and the rest scroll. */
+.factory-stage-start__repositories {
+  display: grid;
+  gap: 8px;
+  max-height: calc(5 * 18.125px + 4 * 8px);
+  margin: 0 0 14px;
+  padding: 0 0 0 15px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.factory-stage-start__repositories:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.factory-stage-start__repositories > li {
+  display: grid;
+  grid-template-columns: 112px 160px minmax(0, 1fr);
+  align-items: center;
+  column-gap: 12px;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+/* A narrow page gives the bar less, so the step's words stay whole. */
+@container factory-wi (width < 560px) {
+  .factory-stage-start__repositories > li { grid-template-columns: 112px 96px minmax(0, 1fr); }
+}
+
+.factory-stage-start__name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.factory-stage-start__phase {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-3);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The sign-off behind a start waits here, unseen, until its answer arrives. */
+.factory-stage-row__end[hidden] {
+  display: none;
+}

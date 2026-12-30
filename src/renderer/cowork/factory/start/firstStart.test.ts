@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { FactoryStartPick } from '../../../../shared/factory-contract';
 import { authFetch } from '../../api';
 import {
-  launchHarness, readFirstStart, readLaunchOpening, samePick, startBoxPick, validPick, validStartPrefill,
+  isOwnPick, launchHarness, readFirstStart, readLaunchOpening, samePick, startBoxPick, validPick, validStartPrefill,
 } from './firstStart';
 import { readStartPrefill } from './startRequest';
 
@@ -151,4 +151,15 @@ describe("an opening of a work item in Auto", () => {
     vi.mocked(authFetch).mockResolvedValueOnce(Response.json(record(mode)));
     await expect(readFirstStart(ID, signal)).rejects.toThrow();
   });
+});
+
+it("tells the person's own pick from the one the ask proposes, however each writes its harness, payer and modes", () => {
+  const proposed = { harness: 'claude_code', launch_mode: null, model: 'claude-sonnet-5-5', effort: 'high', ultracode: false } as const;
+  const same: FactoryStartPick = { model: 'claude-sonnet-5-5', effort: 'high', ultracode: false };
+  expect(isOwnPick(same, proposed)).toBe(false);
+  expect(isOwnPick({ ...same, harness: 'claude_code', launch_mode: 'own_login', ask_first: true }, proposed)).toBe(false);
+  expect(isOwnPick({ ...same, harness: 'codex_engine', engine_permission_mode: 'workspace' }, { ...proposed, harness: 'codex_engine' })).toBe(false);
+  expect(isOwnPick({ ...same, launch_mode: 'mindshub' }, proposed)).toBe(true);
+  expect(isOwnPick({ ...same, effort: 'max' }, proposed)).toBe(true);
+  expect(isOwnPick({ ...same, harness: 'codex_tab' }, proposed)).toBe(true);
 });

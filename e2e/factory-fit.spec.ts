@@ -1031,6 +1031,35 @@ for (const width of [400, 860]) for (const language of ['en', 'de']) {
   });
 }
 
+/* What holds the next agent's start takes a line each under the sign-off's
+   buttons. A long one wraps inside the pane, and never pushes a button to a
+   second line or out of the row. */
+for (const layout of ['rows', 'cards'] as const) for (const [width, language] of [[300, 'en'], [300, 'es'], [400, 'de'], [860, 'en']] as const) {
+  test(`a sign-off's warnings wrap under its one line of buttons as ${layout} in a ${width}px pane, in ${language}`, async ({ page }) => {
+    await page.addInitScript(lang => {
+      localStorage.setItem('cowork.language', lang);
+      /* The desktop's checks: the user's shell sets the effort, and the project's skills are off. */
+      Object.assign(window, { antontron: { factoryLaunch: {
+        supportsHostedClaude: () => true, supportsEngine: () => true, readPermission: async () => null, heldSetup: async () => null, readMemory: async () => null,
+        agents: async () => [], onOpened: () => () => {},
+        preflight: async () => [{ code: 'effort_env_exported', level: 'warning' }],
+        projectChecks: async () => [{ code: 'factory_plugin_disabled', level: 'warning' }],
+      } } });
+    }, language);
+    await open(page, `next-agent-checks&layout=${layout}`, width);
+    await expect(page.locator('html')).toHaveAttribute('lang', language);
+    const section = page.locator('[data-row="sign-off"]');
+    const lines = section.locator('.factory-ask__next-checks:visible');
+    await expect(lines.getByRole('listitem')).toHaveCount(2);
+    await shot(page, `next-agent-checks-${layout}-${width}-${language}`);
+    const buttons = section.locator('.factory-ask__buttons:visible').first();
+    const { lines: rows, heights, inside, wrapped } = await buttonRow(buttons.locator('button'), section);
+    expect({ rows, heights, inside, wrapped }).toEqual({ rows: 1, heights: [28], inside: true, wrapped: [] });
+    expect((await box(lines)).y).toBeGreaterThanOrEqual(bottom(await box(buttons)));
+    await expectInside(page.getByTestId('pane'));
+  });
+}
+
 /* An action in ⋯ that moves the focus on keeps it there, over the menu's own
    return of the focus to ⋯. */
 test('the ⋯ menu opens the note, Details and Stop here with the focus inside each, and says why an action is off', async ({ page }) => {

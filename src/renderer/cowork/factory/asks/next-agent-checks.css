@@ -1,0 +1,31 @@
+/* What holds the next agent's start, under a sign-off's buttons
+   (NextAgentNotes): one line each at the buttons' end, 12.5px, with its fix
+   as a link 8px after its words. A long one wraps inside the pane. */
+.factory-ask__next-checks {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  min-width: 0;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+  text-align: end;
+}
+.factory-ask__next-checks > div,
+.factory-ask__next-checks .factory-launch-checks { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.factory-ask__next-checks .factory-launch-checks__check { font-size: 12.5px; line-height: 1.5; }
+.factory-ask__next-checks .factory-launch-checks__check:is([data-level='warning'], [data-confirm]) { color: var(--warning-text); }
+.factory-ask__next-checks .factory-launch-checks__check[data-level='refusal'] { color: var(--danger-text); }
+/* A shell's own words keep their lines from the left. */
+.factory-ask__next-checks .factory-launch-checks__error { text-align: start; }
+
+/* Each place's own sides, and nothing where the box holds no line: the stage
+   row's gutters are the row's own, and its line above already leaves 10px. */
+.factory-stage-row__under > .factory-ask__next-checks:not(:empty) { padding-bottom: 10px; }
+.factory-ask-rows__list .factory-ask__next-checks:not(:empty) { padding: 0 12px 10px; }
+.factory-ask > .factory-ask__next-checks:not(:empty) { padding: 0 14px 12px; }
+/* In Details, the foot's own fill under its buttons. */
+.factory-ask--details > .factory-ask__next-checks:not(:empty) {
+  flex: none;
+  padding: 0 16px 12px;
+  background: color-mix(in srgb, var(--bg) 60%, var(--surface));
+}

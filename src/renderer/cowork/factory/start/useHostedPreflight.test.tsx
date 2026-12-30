@@ -1,8 +1,9 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import type { LaunchCheck, LaunchCheckContext } from '../../../../shared/factory-launch-checks';
 import { refreshHostedChecks, setHostedChecks, useHostedPreflight } from './useHostedPreflight';
 import { setFactoryServiceAnswering } from '../account/useFactoryAccount';
+import { START_READS_DEADLINE_MS } from './readInTime';
 
 const launch = vi.hoisted(() => ({
   preflight: vi.fn<() => Promise<readonly LaunchCheck[]>>(),
@@ -127,6 +128,19 @@ it('waits for the sidecar when a read fails', async () => {
   launch.preflight.mockRejectedValueOnce(new Error('gone'));
   const card = renderHook(() => useHostedPreflight(true, 'claude_code', undefined, REPO));
   await waitFor(() => expect(card.result.current).toEqual([{ code: 'sidecar_waiting', level: 'wait' }]));
+});
+
+it('waits for the sidecar when a read never answers, and reads again on Retry', async () => {
+  vi.useFakeTimers();
+  onTestFinished(() => { vi.useRealTimers(); });
+  launch.preflight.mockReturnValueOnce(new Promise(() => {}));
+  const card = renderHook(() => useHostedPreflight(true, 'claude_code', undefined, REPO));
+  await act(() => vi.advanceTimersByTimeAsync(START_READS_DEADLINE_MS - 1));
+  expect(card.result.current).toBeNull();
+  await act(() => vi.advanceTimersByTimeAsync(1));
+  expect(card.result.current).toEqual([{ code: 'sidecar_waiting', level: 'wait' }]);
+  await act(async () => refreshHostedChecks(REPO));
+  expect(card.result.current).toEqual([EFFORT]);
 });
 
 /* A sign-in restarts Cowork's service onto the account, and a read

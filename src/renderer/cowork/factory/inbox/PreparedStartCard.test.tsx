@@ -868,6 +868,21 @@ describe('the first agent’s card', () => {
       expect.anything(), { workItemId: WORK_ITEM, flowAgent: 'review', workKind: 'pr_fix', name: 'flaky-login' }));
   });
 
+  it.each([['with no warning', []], ['past a warning', [{ code: 'effort_env_exported', level: 'warning' }]]])('reads Retry once Git failed in its branch, as the failure’s words say, %s', async (_case, checks) => {
+    host.preflight.mockResolvedValue(checks as never);
+    host.checkBranch.mockResolvedValue(branchAnswer as never);
+    vi.mocked(readStartPrefill).mockResolvedValue(row('claude-opus-5-5', 'high'));
+    answer.mockResolvedValue({ ok: false, refusal: { code: 'branch_refused', refusal: { error: 'git_failed', failures: [
+      { resource_id: 'r1', repo: 'mindsdb/auth', git: 'fatal: unable to access' }] } } });
+    opened('pr_fix');
+    const region = await screen.findByRole('region', { name: 'Review' });
+    const start = within(region).getByRole('button', { name: /^Start/ });
+    await waitFor(() => expect(start).toBeEnabled());
+    await userEvent.click(start);
+    expect(await within(region).findByText('Review didn’t start. Fix what Git says, then click Retry.')).toBeVisible();
+    await waitFor(() => expect(within(region).getByRole('button', { name: /^Retry/ })).toBeEnabled());
+  });
+
   it.each(CHORD_PLATFORMS)('leaves out the key hint only off a Mac where the hint wraps the foot, on $name', async platform => {
     runOn(platform);
     const height = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) {
@@ -1025,14 +1040,18 @@ describe('the Repositories row on Plan’s card', () => {
     expect(patchWorkItem).not.toHaveBeenCalled();
   });
 
-  it('turns Start off and says so once no repository is left', async () => {
-    render(page([opening(['r1'])], REPOSITORIES));
+  /* Plan makes no branch, so its start needs no repository. */
+  it('starts with no repository once the user took the last one off', async () => {
+    const view = render(page([opening(['r1'])], REPOSITORIES));
     await waitFor(() => expect(startButton()).toBeEnabled());
     await waitFor(() => expect(addButton()).toBeEnabled());
-    expect(within(card()).queryByRole('note')).toBeNull();
     await userEvent.click(within(card()).getByRole('button', { name: 'Remove auth' }));
-    await waitFor(() => expect(startButton()).toBeDisabled());
-    expect(within(card()).getByRole('note')).toHaveTextContent('Select a repository for this work item first.');
+    await waitFor(() => expect(patchWorkItem).toHaveBeenCalledExactlyOnceWith(WORK_ITEM, { repositories: [] }));
+    view.rerender(page([reopenedWith([])], []));
+    await waitFor(() => expect(startButton()).toBeEnabled());
+    expect(within(card()).queryByRole('note')).toBeNull();
+    await startAndWait();
+    await waitFor(() => expect(answer).toHaveBeenCalledOnce());
   });
 
   /* A launch refuses a repository the Project no longer holds. */
@@ -1192,7 +1211,6 @@ describe('the Repositories row on Plan’s card', () => {
       await userEvent.click(addButton());
       const open = await screen.findByRole('dialog', { name: 'The project’s other repositories' });
       await userEvent.click(within(open).getByRole('checkbox', { name: 'cowork' }));
-      await waitFor(() => expect(patchWorkItem).toHaveBeenCalledOnce());
       const shown = card();
       view.rerender(page([closed(['r1'])], REPOSITORIES, notification));
       view.rerender(page([reopenedWith(['r1', 'r2'])], TWO, notification));
@@ -1201,8 +1219,10 @@ describe('the Repositories row on Plan’s card', () => {
       expect(within(list()).getByRole('checkbox', { name: 'cowork' })).toHaveAttribute('aria-checked', 'true');
       expect(within(card()).getByRole('button', { name: 'Remove cowork' })).toBeVisible();
       await userEvent.click(within(list()).getByRole('checkbox', { name: 'anton' }));
-      await waitFor(() => expect(patchWorkItem).toHaveBeenLastCalledWith(WORK_ITEM, { repositories: [
-        { resource_id: 'r1', base_branch: 'main' }, { resource_id: 'r2', base_branch: null }, { resource_id: 'r3', base_branch: null },
+      expect(patchWorkItem).not.toHaveBeenCalled();
+      await userEvent.keyboard('{Escape}');
+      await waitFor(() => expect(patchWorkItem).toHaveBeenCalledExactlyOnceWith(WORK_ITEM, { repositories: [
+        { resource_id: 'r1', base_branch: 'main' }, { resource_id: 'r2', base_branch: 'main' }, { resource_id: 'r3', base_branch: null },
       ] }));
     });
 
@@ -1239,6 +1259,7 @@ describe('the Repositories row on Plan’s card', () => {
     await userEvent.click(within(card()).getByRole('button', { name: 'Remove cowork' }));
     await userEvent.click(addButton());
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('checkbox', { name: 'anton' }));
+    await userEvent.keyboard('{Escape}');
     await waitFor(() => expect(answers).toHaveLength(1));
     await act(async () => { answers[0].reject(fixed()); });
     await waitFor(() => expect(answers).toHaveLength(2));

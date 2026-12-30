@@ -307,7 +307,8 @@ export function StartOffNote() {
 
 /**
  * The rows list: "N need you", then the rows in the order the caller
- * gives, errors first. Four rows show; a fifth makes the list scroll, with a
+ * gives, errors first. `count` leaves out the rows that wait hidden, and with
+ * only those the list hides and keeps them mounted. Four rows show; a fifth makes the list scroll, with a
  * scrollbar that always shows (ask-cards.css).
  */
 export function AskRows({ count, children }: { count: number; children: ReactNode }) {
@@ -331,8 +332,8 @@ export function AskRows({ count, children }: { count: number; children: ReactNod
     for (const child of element.children) observer.observe(child);
     return () => observer.disconnect();
   });
-  if (count === 0) return null;
-  return <section className="factory-ask-rows" aria-label={t('asks.rows.waiting', { count })}>
+  if (Children.count(children) === 0) return null;
+  return <section className="factory-ask-rows" hidden={count === 0} aria-label={t('asks.rows.waiting', { count })}>
     <p className="factory-ask-rows__head"><b>{t('asks.rows.waiting', { count })}</b> <span>{t('asks.rows.order')}</span></p>
     <div ref={list} className="factory-ask-rows__list">{children}</div>
   </section>;
