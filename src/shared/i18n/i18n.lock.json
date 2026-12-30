@@ -44675,6 +44675,40 @@
       "text": "8b410a82d2b7"
     }
   },
+  "chat:chatView.gettingUpdates": {
+    "de": {
+      "from": "d292ae6c4546",
+      "text": "e1d3eee99098"
+    },
+    "es": {
+      "from": "d292ae6c4546",
+      "text": "4e06a93957e4"
+    },
+    "fr": {
+      "from": "d292ae6c4546",
+      "text": "a7c795b7b6cb"
+    },
+    "it": {
+      "from": "d292ae6c4546",
+      "text": "fcff8ce07878"
+    },
+    "ja": {
+      "from": "d292ae6c4546",
+      "text": "cec4ed04ca84"
+    },
+    "ko": {
+      "from": "d292ae6c4546",
+      "text": "50f387f643f4"
+    },
+    "pt-BR": {
+      "from": "d292ae6c4546",
+      "text": "7f675c57ca13"
+    },
+    "zh-CN": {
+      "from": "d292ae6c4546",
+      "text": "17b67de448ed"
+    }
+  },
   "chat:chatView.header.allProjects": {
     "de": {
       "from": "4b87271b6b81",

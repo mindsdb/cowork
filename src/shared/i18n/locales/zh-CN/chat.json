@@ -288,6 +288,7 @@
       }
     },
     "reconnecting": "正在尝试重新连接",
+    "gettingUpdates": "正在获取最新进展",
     "reconnectIn": "无法连接到任务。{seconds, plural, other {# 秒后}}重试。",
     "reconnectNow": "立即重试",
     "nextSteps": {
