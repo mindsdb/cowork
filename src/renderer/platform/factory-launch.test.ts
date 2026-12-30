@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { FactoryLaunchBridge } from '../../shared/factory-launch';
-import { factoryLaunchHost, launchesInLanguage } from './factory-launch';
+import { factoryLaunchHost, launchesInLanguage, launchesWithFailuresListed } from './factory-launch';
 
 describe('factoryLaunchHost', () => {
   it('uses the preload bridge when the shell has one', () => {
@@ -142,6 +142,38 @@ describe('factoryLaunchHost', () => {
     expect(host.onQuitAskClosed).toBeUndefined();
     expect(host.quitAskShown).toBeUndefined();
     expect(host.onRelaunched).toBeUndefined();
+  });
+});
+
+describe('launchesWithFailuresListed', () => {
+  const GIT = { resource_id: 'res-1', repo: 'mindsdb/docs', git: 'fatal: Could not read from remote repository.' };
+  const refused = (refusal: object) => ({ code: 'branch_refused', refusal, openedSeq: 3 });
+
+  /* An update can replace the page and leave the desktop main that names one repository, with no list. */
+  it.each([
+    ['one repository with no list', { error: 'git_failed', ...GIT }, { error: 'git_failed', failures: [GIT] }],
+    ['a list', { error: 'git_failed', failures: [GIT, { ...GIT, resource_id: 'res-2' }] }, { error: 'git_failed', failures: [GIT, { ...GIT, resource_id: 'res-2' }] }],
+    ['no repository', { error: 'git_failed', resource_id: null, repo: null, git: GIT.git }, { error: 'unavailable' }],
+    ['another refusal', { error: 'branch_taken', repositories: [] }, { error: 'branch_taken', repositories: [] }],
+  ])('reads a branch refusal that names %s, from a launch and from a held go', async (_case, answered, read) => {
+    const host = launchesWithFailuresListed({
+      launch: async () => ({ ok: false, refusal: refused(answered) }), heldSetup: async () => refused(answered),
+    } as unknown as FactoryLaunchBridge);
+    expect(await host.launch('ask_1')).toEqual({ ok: false, refusal: refused(read) });
+    expect(await host.heldSetup('ask_1')).toEqual(refused(read));
+  });
+
+  it('passes on every other answer', async () => {
+    const setup = { code: 'setup_failed', output: 'npm ERR!', timedOut: false };
+    const started = { ok: true, agent: { sessionId: 'build-1' } };
+    const launch = vi.fn(async (): Promise<unknown> => started);
+    const heldSetup = vi.fn(async (): Promise<unknown> => setup);
+    const host = launchesWithFailuresListed({ launch, heldSetup } as unknown as FactoryLaunchBridge);
+    expect(await host.launch('ask_1', 'retry', { expectedOpenedSeq: 3 })).toBe(started);
+    expect(launch).toHaveBeenCalledExactlyOnceWith('ask_1', 'retry', { expectedOpenedSeq: 3 });
+    expect(await host.heldSetup('ask_1')).toBe(setup);
+    heldSetup.mockResolvedValue(null);
+    expect(await host.heldSetup('ask_1')).toBeNull();
   });
 });
 

@@ -36,6 +36,8 @@ import type { CodexPermissionReading, PermissionReading, PermissionReadRequest }
 import type { FactorySendQueueBridge, SendQueueSnapshot } from '../../shared/factory-send-queue';
 
 const params = new URLSearchParams(window.location.search);
+const scene = params.get('case');
+export const missingTerminal = scene === 'ended' || scene === 'stopped' || scene === 'elsewhere' || scene === 'starting' ? scene : null;
 const exitedAlone = params.get('case') === 'exited-alone';
 const exited = params.get('case') === 'exited' || exitedAlone;
 const exitCode = exitedAlone ? 137 : 0;
@@ -64,7 +66,8 @@ export const planAgent = params.get('case') === 'plan' ? 'build' as const : para
    its Terminal. */
 /* ?case=sign-off-waiting and ?case=signed-off: Review on the sync job at its Sign-off step. */
 export const signOffCase = params.get('case') === 'sign-off-waiting' ? 'waiting' as const
-  : params.get('case') === 'signed-off' ? 'signed' as const : null;
+  : scene === 'stopped' ? 'stopped' as const
+  : scene === 'signed-off' || scene === 'ended' || scene === 'elsewhere' ? 'signed' as const : null;
 const cliVersion = planAgent ? CLAUDE_CODE_INBOX_ANSWERS_VERSION : signOffCase ? '2.1.337' : '2.1.336';
 const chatCase = params.get('case') === 'chat';
 const linksCase = params.get('case') === 'links';
@@ -200,9 +203,16 @@ Object.assign(window, { fixtureOpened, antontron: {
   factoryLaunch: {
     preflight: async () => [],
     launch: async () => ({ ok: true, agent: fixtureAgent }),
-    agents: async () => [fixtureAgent],
+    agents: async () => missingTerminal ? [] : [fixtureAgent],
+    ...(missingTerminal && {
+      agentStatus: async (sessionId: string) => ({
+        hosted: null,
+        starting: sessionId === fixtureAgent.sessionId && missingTerminal === 'starting',
+        restarted: sessionId === fixtureAgent.sessionId && (missingTerminal === 'ended' || missingTerminal === 'stopped'),
+      }),
+    }),
     page: async (sessionId: string, after: number) => {
-      if (sessionId !== fixtureAgent.sessionId) return null;
+      if (missingTerminal || sessionId !== fixtureAgent.sessionId) return null;
       return {
         items: after < 1 ? [{ seq: 1, data: codexTrust ? CODEX_SCREEN : signOffCase ? REVIEW_SCREEN : SCREEN }] : [],
         firstSeq: 1,

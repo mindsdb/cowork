@@ -8,13 +8,14 @@ import { AskAnswerRefused } from '../asks/useFactoryAsks';
 import type { LaunchResult } from '../../../../shared/factory-launch';
 import { readFirstStart } from './firstStart';
 import { forgetSpawnChecks } from './spawnChecks';
+import { forgetStartRecords } from './startRecord';
 
 const host = vi.hoisted(() => ({
   previewWorktree: vi.fn(async () => ({ kind: 'ok', value: {
     held_by: null, holder_session_id: null, holder_busy: false, holder_background: false, holder_state_since: null, uncommitted: [], ports: {},
   } })),
   mindshubNotices: vi.fn(async () => []), supportsEngine: vi.fn(), supportsHostedClaude: vi.fn(), preflight: vi.fn(), readMemory: vi.fn(), readPermission: vi.fn(), launch: vi.fn(),
-  checkBranch: vi.fn(),
+  checkBranch: vi.fn(), heldSetup: vi.fn(),
 }));
 const fetchProject = vi.hoisted(() => vi.fn());
 const openProjectKinds = vi.hoisted(() => vi.fn());
@@ -61,6 +62,8 @@ const start = () => screen.getByRole('button', { name: /^Start$/ });
 beforeEach(() => {
   vi.resetAllMocks();
   forgetSpawnChecks();
+  forgetStartRecords();
+  host.heldSetup.mockResolvedValue(null);
   host.supportsHostedClaude.mockReturnValue(true);
   host.preflight.mockResolvedValue([]);
   host.readMemory.mockResolvedValue({ level: 'normal', swap: '' });

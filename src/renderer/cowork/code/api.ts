@@ -10,11 +10,13 @@ import { workspaceReasonText } from './workspaceMode';
 import type {
   CodeComputer,
   ComputerStatus,
+  ProjectBranch,
   ProjectFolder,
   ProjectResource,
   ProjectResourceState,
   RepositoryCloneRequest,
   RepositoryCloneStop,
+  RepositoryResource,
   TaskRunStatus,
 } from './resourceModels';
 
@@ -23,6 +25,7 @@ export type {
   CodeComputer,
   ComputerStatus,
   LocalFolderResource,
+  ProjectBranch,
   ProjectCommand,
   ProjectFolder,
   ProjectResource,
@@ -37,6 +40,8 @@ export type {
 /* The sidecar route that clones a repository into a new folder; the Factory
    editors call it for a repository added by URL. */
 export const REPOSITORY_CLONE_PATH = '/project-resources/clone';
+/* The sidecar route that lists the branches a repository's row can start from. */
+export const RESOURCE_BRANCHES_PATH = '/project-resources/branches';
 /* The sidecar route that stops a running clone, as the sidecar's router
    names it; `clone_id` is the clone request's `id`. */
 export const REPOSITORY_CLONE_STOP_PATH = `${REPOSITORY_CLONE_PATH}/{clone_id}/stop`;
@@ -1037,6 +1042,9 @@ const liveCodingApi = {
     method: 'DELETE',
   }),
   resolveLocalResource: (body: ProjectFolder) => requestJson<ProjectResource>('/project-resources/inspect', {
+    method: 'POST', body: JSON.stringify(body),
+  }),
+  resourceBranches: (body: RepositoryResource) => requestJson<{ items: ProjectBranch[] }>(RESOURCE_BRANCHES_PATH, {
     method: 'POST', body: JSON.stringify(body),
   }),
   cloneResource: (body: RepositoryCloneRequest) => requestJson<ProjectResource>(REPOSITORY_CLONE_PATH, {

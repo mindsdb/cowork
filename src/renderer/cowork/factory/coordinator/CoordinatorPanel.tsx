@@ -63,12 +63,13 @@ import { writerSession } from '../library/trayModel';
 import { useFactoryAsks, useFollowPart, type WindowAsks } from '../asks/useFactoryAsks';
 import { useEventsWhileShown } from '../workspace/workspaceViewContext';
 import { dateTitle } from '../inbox/inboxLabels';
-import { buildEntries, INACTIVE_SESSION_STATES, type AgentPick, type InboxSnapshot } from '../inbox/inboxModel';
+import { buildEntries, INACTIVE_SESSION_STATES, type AgentPick, type InboxAgent, type InboxSnapshot } from '../inbox/inboxModel';
 import { useNow } from '../inbox/useNow';
 import { draftHolds, FAILURE_LINES, REFUSAL_LINES, sendFootText, type SendFootLine } from '../queue/queueModel';
 import { SendQueueList } from '../queue/SendQueueList';
 import { SendRecordList } from '../queue/SendRecordList';
 import { returnedTo, useSendQueueStore } from '../queue/sendQueueStore';
+import { showsStartRepositories } from '../start/HandoffRepositories';
 import { HostedStartNotes, useHostedStart } from '../start/HostedStartComposer';
 import './coordinator-panel.css';
 import { launchHarness, menuPick, samePick, validPick } from '../start/firstStart';
@@ -202,8 +203,16 @@ export function CoordinatorPanel(props: CoordinatorPanelProps) {
   return <CoordinatorChat key={JSON.stringify([props.storeKey, props.projectId])} view={view} windowAsks={store} {...props} />;
 }
 
+interface CoordinatorChatProps extends CoordinatorPanelProps {
+  view: CoordinatorView;
+  windowAsks: WindowAsks;
+  /* When the project has no owner, the session the Terminal pill still shows. */
+  endedSession?: InboxAgent;
+  terminalMissing?: boolean;
+}
+
 export function CoordinatorChat({ view, windowAsks, storeKey, projectId, projectName, serverOnline, models, modelMeta, onOpenPage, onOpenMemories, active = true,
-  openedFor = null }: CoordinatorPanelProps & { view: CoordinatorView; windowAsks: WindowAsks }) {
+  openedFor = null, endedSession, terminalMissing = false }: CoordinatorChatProps) {
   const { t } = useTranslation('factory');
   const { t: writer } = useTranslation('factoryLibrary');
   /* The window's asks store also tells the panel when to read the
@@ -250,7 +259,10 @@ export function CoordinatorChat({ view, windowAsks, storeKey, projectId, project
   const session = loaded?.coordinator ?? null;
   const sessionId = session?.session_id ?? null;
   const sessionRow = writerSession(snapshot, sessionId);
-  const harness = sessionRow?.harness;
+  /* Only history can use the last ended coordinator. Send and Start follow
+     the current owner, even before its row arrives. */
+  const historyRow = session ? sessionRow : endedSession?.records_deleted ? null : endedSession;
+  const harness = historyRow?.harness;
   const hosted: HostedHarness | null = harness === 'claude_code' || harness === 'codex_tab' ? harness : null;
   /* The checks before a launch, the memory reading and the project read run
      only while the project has no coordinator. */
@@ -526,9 +538,14 @@ export function CoordinatorChat({ view, windowAsks, storeKey, projectId, project
   const ruleAsks = asks.filter(ask => ask.kind === 'rule_proposal' && (ask.state === 'open' || ask.undoAvailable)
     && ask.project_id === projectId && ask.storeEpoch === snapshot?.epoch && ask.session_id !== null
     && (ask.session_id === sessionId || writerSession(snapshot, ask.session_id)?.flow_agent === 'coordinator'));
+  /* The hand-offs that the coordinator's proposals start through. */
+  const handoffs = asks.filter(ask => ask.kind === 'next_agent' && ask.handoff?.kind === 'next' && ask.project_id === projectId
+    && ask.storeEpoch === snapshot?.epoch);
   /* A fact names its repository by as much of its key as tells it from the
-     other repositories of the project's work items. */
-  useFollowPart(windowAsks.followPart, 'repositories', ruleAsks.length > 0);
+     other repositories of the project's work items. A proposal's Start shows
+     its work item's, and a sign-off that starts the next agent checks them
+     first. */
+  useFollowPart(windowAsks.followPart, 'repositories', ruleAsks.length > 0 || showsStartRepositories(chatAsks));
   const repositoryKeys = ruleAsks.length === 0 ? [] : [...new Set((snapshot?.work_items ?? []).filter(item => item.project_id === projectId)
     .flatMap(item => (item.repositories ?? []).flatMap(row => row.tier_key ? [row.tier_key] : [])))];
   /* One card per ask: the answered copy from the snapshot's recent cards,
@@ -570,9 +587,9 @@ export function CoordinatorChat({ view, windowAsks, storeKey, projectId, project
         <Button type="button" variant="default" size="sm" onClick={retry}>{t('coordinator.retry')}</Button>
       </div>}
       {/* An ended coordinator's lines stay, over the start card. */}
-      {session && hosted
-        ? <SessionMessages sessionId={session.session_id} harness={hosted} lines={lines} sender={agent} quiet={quiet}
-          recordsDeleted={sessionRow ? sessionRow.records_deleted : null} store={snapshot} active={active} />
+      {historyRow && hosted
+        ? <SessionMessages sessionId={historyRow.session_id} harness={hosted} lines={lines} sender={agent} quiet={!!session && quiet}
+          recordsDeleted={historyRow.records_deleted} store={snapshot} active={active} terminalMissing={terminalMissing} />
         : <>
           <MessageList rows={lines} sender={agent} />
           {session && lines.length === 0 && quiet && <p className="m-0 text-sm text-ink-3">{t('coordinator.noMessages')}</p>}
@@ -581,7 +598,7 @@ export function CoordinatorChat({ view, windowAsks, storeKey, projectId, project
           names it by its kind, with a coordinator's lines. The panel is the
           Chat pill of the coordinator's own page, so its cards offer no
           Open the agent. */}
-      {chatAsks.length > 0 && <FactoryAskCards asks={chatAsks} inAgentView onAnswer={answer} onOpenTerminal={openFactoryAgentTerminal}
+      {chatAsks.length > 0 && <FactoryAskCards asks={chatAsks} handoffs={handoffs} inAgentView onAnswer={answer} onOpenTerminal={openFactoryAgentTerminal}
         onOpenPage={onOpenPage} agentRow={() => ({ name: session?.name ?? agent, flow_agent: 'coordinator' })} />}
       {ruleAsks.map(ask => <RuleCard key={JSON.stringify([ask.storeEpoch, askProjectionKey(ask)])} ask={ask} onAnswer={answer}
         onUndo={undoRuleSave} onOpenMemories={onOpenMemories} agentName={agent} agentEnded={hasEnded(ask.session_id)}
@@ -637,7 +654,7 @@ function MessageList({ rows, sender, session }: {
   /* The coordinator's name over its replies. */
   sender: string;
   /* The session whose items the rows hold, when they hold any. */
-  session?: { readonly harness: HostedHarness; readonly sessionId: string };
+  session?: { readonly harness: HostedHarness; readonly sessionId: string; readonly terminalMissing: boolean };
 }) {
   const { t } = useTranslation('factory');
   const { t: writer } = useTranslation('factoryLibrary');
@@ -659,7 +676,7 @@ function MessageList({ rows, sender, session }: {
         : session && <li key={'session:' + row.items[0].seq} className="min-w-0">
           {row.items.map(item => {
             const entry = <ChatEntry key={item.seq} item={item} harness={session.harness} agentName={sender} now={now} isLastReply={item === lastReply}
-              onOpenTerminal={() => openFactoryAgentTerminal(session.sessionId)} />;
+              terminalMissing={session.terminalMissing} onOpenTerminal={() => openFactoryAgentTerminal(session.sessionId)} />;
             /* The coordinator's name sits 8px over an answer, as it does over a
                message. The answer's own label names the coordinator to a screen reader. */
             return item.kind === 'reply' ? <div key={item.seq} className="my-3.5 flex flex-col gap-2 [&>article]:m-0">
@@ -671,20 +688,20 @@ function MessageList({ rows, sender, session }: {
   </ol>;
 }
 
-/* A running coordinator's messages: the panel's lines with what its session
+/* A coordinator's messages: the panel's lines with what its session
    shows, read from the session's stored events as an agent's Chat reads them. */
-function SessionMessages({ sessionId, harness, lines, sender, quiet, recordsDeleted, store, active }: {
+function SessionMessages({ sessionId, harness, lines, sender, quiet, recordsDeleted, store, active, terminalMissing }: {
   sessionId: string;
   harness: HostedHarness;
   lines: readonly PanelLine[];
   sender: string;
-  /* No ask, rule card, change card, Restart or Replace card shows under the messages. */
+  /* No ask, rule card, change card, Start, Restart or Replace card shows under the messages. */
   quiet: boolean;
-  /* The coordinator row's records_deleted; null before the row loads. */
-  recordsDeleted: boolean | null;
+  recordsDeleted: boolean;
   /* Where the window's last snapshot read the store; null before it loads. */
   store: StorePosition | null;
   active: boolean;
+  terminalMissing: boolean;
 }) {
   const { t } = useTranslation('factory');
   const history = useSessionEvents(sessionId, { active, recordsDeleted, store });
@@ -702,7 +719,7 @@ function SessionMessages({ sessionId, harness, lines, sender, quiet, recordsDele
     state = <p className="m-0 text-sm text-ink-3">{t('coordinator.noMessages')}</p>;
   }
   return <>
-    <MessageList rows={rows} sender={sender} session={{ harness, sessionId }} />
+    <MessageList rows={rows} sender={sender} session={{ harness, sessionId, terminalMissing }} />
     {state}
   </>;
 }

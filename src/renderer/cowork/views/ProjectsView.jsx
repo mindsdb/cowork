@@ -674,6 +674,8 @@ export default function ProjectsView({
   // The project whose card that page marks as the one in use.
   currentProjectId = null,
   onCreateProject,
+  // Factory's projects start shared with everyone at the organization.
+  forOrganization = false,
   onDeleteProject,
   // Makes a project the caller's default for new tasks (ENG-5823): the
   // parent calls the server, says how it went and refetches.
@@ -1139,6 +1141,7 @@ export default function ProjectsView({
         from="projects_page"
         open={creating}
         cloneRepositories
+        forOrganization={forOrganization}
         onClose={() => setCreating(false)}
         onCreated={(result) => {
           // Reuse the existing parent callback so the App-level

@@ -1404,6 +1404,40 @@ it("names a longer hand-off by its one line and draws the rest of its summary un
   expect(cardSummary()).toHaveTextContent(/^It keeps each line break\.$/);
 });
 
+/* An agent's Chat draws whole cards, and a sign-off's click swaps its card for the next agent's. */
+describe("the focus of a sign-off's button that leaves with its card", () => {
+  const signOff: FactoryAsk = { ...base, ask_id: 'signs-off', grant: null, kind: 'sign_off', opened_seq: 16, work_item_id: 'item-1',
+    handoff: { kind: 'sign_off', flow_agent: 'review', report_written: true } };
+  const next: FactoryAsk = { ...base, ask_id: 'starts-next', grant: null, kind: 'next_agent', opened_seq: 17, work_item_id: 'item-1',
+    handoff: { kind: 'next', flow_agent: 'review', report_written: true } };
+  const nextCard = () => document.querySelector('[data-factory-ask="starts-next"]');
+  const press = () => screen.getByRole('button', { name: /^Sign off/ }).focus();
+
+  it.each([
+    ['in the same update', [[next]]],
+    ['once that card arrives', [[], [next]]],
+    ['which arrived before it left', [[signOff, next], [next]]],
+  ])("goes to the next agent's card, %s", (_when, updates) => {
+    const view = render(list([signOff]));
+    press();
+    for (const asks of updates) view.rerender(list(asks));
+    expect(nextCard()).toHaveFocus();
+  });
+
+  it('stays where the person moved it, and goes to no other work item', () => {
+    const page = (asks: FactoryAsk[]) => <><button>Elsewhere</button>{list(asks)}</>;
+    const view = render(page([signOff]));
+    press();
+    screen.getByRole('button', { name: 'Elsewhere' }).focus();
+    view.rerender(page([next]));
+    expect(screen.getByRole('button', { name: 'Elsewhere' })).toHaveFocus();
+    view.rerender(page([signOff]));
+    press();
+    view.rerender(page([{ ...next, work_item_id: 'item-2' }]));
+    expect(nextCard()).not.toHaveFocus();
+  });
+});
+
 it("draws a longer hand-off's first line under the question too when the question doesn't say that line", () => {
   const draft: FactoryAsk = { ...base, grant: null, kind: 'sign_off', opened_seq: 16, summary: '',
     handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: false } };
@@ -2812,7 +2846,7 @@ describe('a sign-off that says what it leads to', () => {
     expect(pill()).toHaveAccessibleName('Build’s picks: Claude · Sonnet 5.5 · Medium · Ultracode');
     await userEvent.click(screen.getByRole('button', { name: 'Start build' }));
     expect(request).toHaveBeenCalledExactlyOnceWith({ ask_id: 'first', project_id: 'demo', work_item_id: '12', session_id: 'start-12',
-      next_agent: 'build', pick: mindsHub });
+      next_agent: 'build', pick: mindsHub, shown: { checks: [], skills: null }, list: expect.any(String) });
     expect(onAnswer).toHaveBeenCalledExactlyOnceWith('first', { decision: 'sign_off', opened_seq: 16 });
     expect(request.mock.invocationCallOrder[0]).toBeLessThan(onAnswer.mock.invocationCallOrder[0]);
     expect(drop).not.toHaveBeenCalled();

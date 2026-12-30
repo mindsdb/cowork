@@ -178,7 +178,8 @@ describe('a long streamed answer', { timeout: 90_000 }, () => {
 
     await send(user, 'List river facts');
 
-    expect(await screen.findByText(/interrupted before it finished/i)).toBeInTheDocument();
+    // A dropped connection reads as getting updates while it reconnects (ENG-6107).
+    expect(await screen.findByText(/Getting the latest updates/)).toBeInTheDocument();
     expect(screen.getByText(`River fact ${ITEMS}.`)).toBeInTheDocument();
   });
 
@@ -190,7 +191,8 @@ describe('a long streamed answer', { timeout: 90_000 }, () => {
 
     await user.click(await screen.findByText('Alpha task'));
 
-    expect(await screen.findByText(/interrupted before it finished/i)).toBeInTheDocument();
+    // A dropped connection reads as getting updates while it reconnects (ENG-6107).
+    expect(await screen.findByText(/Getting the latest updates/)).toBeInTheDocument();
     expect(screen.getByText(`River fact ${ITEMS}.`)).toBeInTheDocument();
   });
 });

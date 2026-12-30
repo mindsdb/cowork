@@ -18,11 +18,9 @@ export function useCodeProjects(sessionProjectId?: string | null) {
   const [unified, setUnified] = useState(false);
   const sequence = useRef(0);
 
-  const load = useCallback(async () => {
+  const readProjects = useCallback(() => {
     const version = ++sequence.current;
-    setLoading(true);
-    try {
-      const page = await codingApi.projects();
+    return codingApi.projects().then(async (page) => {
       if (version !== sequence.current) return;
       const merged = page.unified_projects === true;
       let stored = localStorage.getItem(merged ? LAST_PROJECT_KEY : LEGACY_PROJECT_KEY);
@@ -49,28 +47,34 @@ export function useCodeProjects(sessionProjectId?: string | null) {
         if (stored === NO_PROJECT_STORAGE_VALUE) return null;
         return page.items.some((item) => item.id === stored) ? stored : page.items[0]?.id || null;
       });
-    } catch (reason) {
+    }).catch((reason: unknown) => {
       if (version === sequence.current) setError(reason instanceof Error ? reason.message : i18n.t('projects.loadFailed', { ns: 'code' }));
-    } finally {
+    }).finally(() => {
       if (version === sequence.current) setLoading(false);
-    }
+    });
   }, [sessionProjectId]);
+
+  const load = useCallback(() => {
+    setLoading(true);
+    return readProjects();
+  }, [readProjects]);
 
   useEffect(() => {
     /* The cleanup moves the shared counter on, so a read still in flight
        drops its answer. */
     const counter = sequence;
-    void load();
+    void readProjects();
     const refresh = () => { void load(); };
     window.addEventListener('anton:projects-changed', refresh);
     return () => {
       counter.current++;
       window.removeEventListener('anton:projects-changed', refresh);
     };
-  }, [load]);
+  }, [readProjects, load]);
 
   const [seen, setSeen] = useState({ projects, sessionProjectId });
   if (seen.projects !== projects || seen.sessionProjectId !== sessionProjectId) {
+    if (seen.sessionProjectId !== sessionProjectId) setLoading(true);
     setSeen({ projects, sessionProjectId });
     if (sessionProjectId && projects.some((item) => item.id === sessionProjectId)) {
       setSelectedIdState(sessionProjectId);

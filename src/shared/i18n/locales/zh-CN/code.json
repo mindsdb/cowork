@@ -1074,7 +1074,11 @@
     "ariaLabel": "{name} 的起始分支",
     "placeholder": "默认分支",
     "searchPlaceholder": "查找分支…",
-    "menuLabel": "起始分支"
+    "menuLabel": "起始分支",
+    "loading": "正在加载分支…",
+    "loadFailedReason": "无法加载分支：{reason}",
+    "onRemote": "在 {remote} 上",
+    "useName": "使用“{name}”"
   },
   "repositoryPicker": {
     "resultsAriaLabel": "GitHub 仓库",

@@ -93,8 +93,8 @@ const CASES: { label: string; line: BranchLineState }[] = [
   { label: 'A check that got no answer: Start stays on', line: line({ check: { ok: false, error: 'unavailable' } }) },
   { label: 'Start found the name taken', line: line({ startOff: true, refusal: takenRefusal, check: null }) },
   { label: 'Start couldn’t make the branch', line: line({ check: null, refusal: {
-    error: 'git_failed', resource_id: 'res-northwind/web', repo: 'northwind/web',
-    git: "fatal: couldn't find remote ref staging" } }) },
+    error: 'git_failed', failures: [{ resource_id: 'res-northwind/web', repo: 'northwind/web',
+      git: "fatal: couldn't find remote ref staging" }] } }) },
   { label: 'A name Git refuses', line: line({ name: 'alex/wi-3f9a1c2e..sync', startOff: true, check: { ok: false, error: 'invalid_branch_name' } }) },
   { label: 'The work item’s own branch, on a later start', line: line({ editable: false, check: { ok: true, check: check(
     [repository('northwind/sync', 'own'), repository('northwind/web', 'own')], { own: true }) } }) },

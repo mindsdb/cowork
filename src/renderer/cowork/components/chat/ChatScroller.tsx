@@ -30,6 +30,7 @@ export function ChatScroller({
   scrollProps,
   overlay,
   minimap = true,
+  end,
   children,
 }: {
   stick: StickToBottom;
@@ -39,35 +40,51 @@ export function ChatScroller({
   overlay?: ReactNode;
   /** Off where the transcript is too narrow to spare the edge (a comparison pane). */
   minimap?: boolean;
+  /** Follows the transcript and scrolls with it, such as the slot for the
+   *  cards that wait on the user. A transcript shorter than its box keeps it
+   *  at the box's foot, over the composer. */
+  end?: ReactNode;
   children: ReactNode;
 }) {
   const { t } = useTranslation('chat');
   const contentRef = useRef<HTMLDivElement>(null);
-  const { scrollRef, reserveRef, onScroll, onWheel, isStuck, scrollToBottom, isAtBottom, isFar, updateReserve, releaseAnchor, pause, setSelecting } = stick;
+  const { scrollRef, reserveRef, onScroll, onWheel, follow, scrollToBottom, isAtBottom, isFar, updateReserve, releaseAnchor, pause, setSelecting } = stick;
   // Bumped when the content changes size or its nodes change, so the minimap
   // re-reads turns. Switching between two equally tall conversations swaps
   // the turns without a resize.
   const [layoutVersion, setLayoutVersion] = useState(0);
   const versionFrame = useRef(0);
   // Content that grows in place (a streamed answer, an opened tray) keeps a
-  // pinned reader at the end without the transcript re-rendering.
+  // pinned reader at the end without the transcript re-rendering. So does a
+  // box that shrinks as the composer or a notice beside it grows, which fires
+  // no scroll.
   useEffect(() => {
     const content = contentRef.current;
-    if (!content || typeof ResizeObserver === 'undefined') return undefined;
+    const box = scrollRef.current;
+    if (!content || !box || typeof ResizeObserver === 'undefined') return undefined;
     const bump = () => {
       cancelAnimationFrame(versionFrame.current);
       versionFrame.current = requestAnimationFrame(() => setLayoutVersion((v) => v + 1));
     };
     const resize = new ResizeObserver(() => {
       updateReserve();
-      if (isStuck()) scrollToBottom('auto');
+      follow();
       bump();
     });
     resize.observe(content, { box: 'border-box' });
-    const mutation = new MutationObserver(bump);
+    resize.observe(box);
+    // A card at the end that gives way to a taller one can leave the content
+    // short for one layout, and the browser then moves the view up. Following
+    // the end as the cards change, before the scroll event for that move
+    // comes, keeps it from counting as the reader's own scroll up.
+    const mutation = new MutationObserver((changes) => {
+      const items = content.querySelector('[data-chat-items]');
+      if (items && changes.some(({ target }) => !items.contains(target))) follow();
+      bump();
+    });
     mutation.observe(content, { childList: true, subtree: true });
     return () => { resize.disconnect(); mutation.disconnect(); cancelAnimationFrame(versionFrame.current); };
-  }, [isStuck, scrollToBottom, updateReserve]);
+  }, [follow, scrollRef, updateReserve]);
   // Stop following while the reader selects text in the transcript.
   useEffect(() => {
     const onSelection = () => {
@@ -102,8 +119,8 @@ export function ChatScroller({
         }}
         className={`chat-scroller__box flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden ${className}`}
       >
-        <div ref={contentRef} className={`chat-scroller__content ${contentClassName}`}>
-          {children}
+        <div ref={contentRef} className={`chat-scroller__content ${end ? 'has-end' : ''} ${contentClassName}`}>
+          {end ? <><div data-chat-items="">{children}</div>{end}</> : children}
           {/* Room below a just-sent message, so it can rest at the top while
               the answer streams in (useStickToBottom.anchorLastTurn). */}
           <div ref={reserveRef} className="chat-scroller__reserve" aria-hidden="true" />

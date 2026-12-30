@@ -26,6 +26,7 @@ import { FactoryAskCards } from '../asks/FactoryAskCards';
 import { askProjectionKey } from '../asks/types';
 import type { StartCatalog } from '../start/StartPicks';
 import { useLaunchOutcome } from '../start/HostedStartComposer';
+import { showsStartRepositories } from '../start/HandoffRepositories';
 import type { AnswerAsk } from '../start/ProposalStart';
 import { WorkItemStartAsks } from '../start/WorkItemStartAsks';
 import { matchesNotificationOpening } from './NotificationAsk';
@@ -83,19 +84,25 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
      the repositories, which its first agent's card shows, and for the dropped
      items, so a drop from another window or an agent keeps the page on its
      item: a lean read would leave it out, and the page would blank until it
-     asked. A kept view that doesn't show asks for nothing (useFollowPart). */
+     asked. The list asks for the repositories while a kept Start's card there
+     shows them. A kept view that doesn't show asks for nothing (useFollowPart). */
   const { view } = inbox;
-  useFollowPart(load.followPart, 'repositories', view.kind === 'item');
+  const openAsk = (askId: string) => asks.find(row => row.ask_id === askId && row.state === 'open');
+  const openKept = [...inbox.autoStarts?.kept.values() ?? []].flatMap(({ ask }) => openAsk(ask.ask_id) ?? []);
+  useFollowPart(load.followPart, 'repositories', view.kind === 'item' || showsStartRepositories(openKept));
   useFollowPart(load.followPart, 'dropped', (view.kind === 'list' && (view.tab === 'dropped' || view.tab === 'all')) || view.kind === 'item');
   if (inbox.view.kind === 'list') {
     const tab = inbox.view.tab;
     const visible = inbox.entries.filter(entry => inWorkItemsTab(entry, tab) && matchesChips(entry, inbox.chips, now));
-    /* Auto's kept Starts of this store's work items that the tab shows, once
-       their asks close. An open ask is its row's alone: a click on the row
-       opens the work item's page, whose card starts it by hand. */
+    /* Auto's kept Starts of this store's work items that the tab shows. One
+       whose ask is still open shows once its launch was refused, as that open
+       ask's own card, which holds the refusal and its Retry. Until then an
+       open ask is its row's alone: a click on the row opens the work item's
+       page, whose card starts it by hand. */
     const epoch = load.snapshot?.epoch;
-    const autoStarts = inbox.autoStarts && { ...inbox.autoStarts, kept: new Map([...inbox.autoStarts.kept].filter(([, { ask }]) =>
-      ask.storeEpoch === epoch && !asks.some(row => row.ask_id === ask.ask_id && row.state === 'open') && visible.some(entry => entry.item.id === ask.work_item_id && entry.item.project_id === ask.project_id))) };
+    const autoStarts = inbox.autoStarts && { ...inbox.autoStarts, kept: new Map([...inbox.autoStarts.kept].filter(([, { ask, refusal, failed }]) =>
+      ask.storeEpoch === epoch && (refusal || failed || !openAsk(ask.ask_id)) && visible.some(entry => entry.item.id === ask.work_item_id && entry.item.project_id === ask.project_id))) };
+    const refusedAsks = [...autoStarts?.kept.values() ?? []].flatMap(({ ask }) => openAsk(ask.ask_id) ?? []);
     const noticeAgent = (sessionId: string) => {
       const agent = load.snapshot?.sessions.find(row => row.session_id === sessionId);
       if (!agent) return undefined;
@@ -111,7 +118,7 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
     const requests = storeKey !== undefined ? coordinatorRequestRows({ inbox, answer, projectName, onOpenPage }) : undefined;
     return <WorkItemsList inbox={inbox} projectName={projectName} requests={requests}
       notice={storeKey !== undefined && <RestoreCard key={storeKey} noticeAgent={noticeAgent} />}>
-      {storeKey !== undefined && <FactoryAskCards key={JSON.stringify([storeKey, load.snapshot?.epoch, tab, inbox.chips])} retainStarts autoStarts={autoStarts} onOpenWorkItem={inbox.showItem} asks={[]} onAnswer={answer}
+      {storeKey !== undefined && <FactoryAskCards key={JSON.stringify([storeKey, load.snapshot?.epoch, tab, inbox.chips])} retainStarts autoStarts={autoStarts} onOpenWorkItem={inbox.showItem} asks={refusedAsks} onAnswer={answer}
         agentName={sessionId => {
           const agent = load.snapshot?.sessions.find(row => row.session_id === sessionId);
           return agent && agentTitle(t, agent);

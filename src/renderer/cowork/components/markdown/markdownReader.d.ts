@@ -11,3 +11,7 @@ export type { LibraryHref, RelativeLibraryHref } from './libraryAddresses';
 export type ProjectFileLinkRenderer = (link: ProjectFileHref) => ReactNode;
 
 export const ProjectFileLinkContext: Context<ProjectFileLinkRenderer | null>;
+
+export function readerLinkKind(href: string, pageId?: string, holdsImage?: boolean): 'library' | 'external' | null;
+export function openMarkdownHref(href: string): void;
+export function ProjectFileLink(props: { href: string; children: ReactNode }): ReactNode;

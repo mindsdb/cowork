@@ -145,12 +145,24 @@ export class EditorSurface implements TraySurface {
       this.pressed = false;
       setTimeout(() => this.redraw());
     };
+    /* CodeMirror consumes Tab for indentation. After Escape it lets the
+       browser move focus. When words are selected, the toolbar should be
+       next even if links or copy buttons sit inside the text. */
+    const tabToToolbar = (event: KeyboardEvent) => {
+      if (event.target !== view.contentDOM || event.key !== 'Tab' || event.defaultPrevented || event.isComposing
+        || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey || view.state.selection.main.empty) return;
+      const button = this.overlay.querySelector<HTMLButtonElement>('.library-tray-toolbar button[tabindex="0"]:not(:disabled)');
+      if (!button) return;
+      event.preventDefault();
+      button.focus();
+    };
     /* A widget's content renders after CodeMirror places it. */
     const widgets = new MutationObserver(records => {
       if (records.some(({ target }) => target instanceof Element && target.closest('.cm-lp-block'))) this.redraw();
     });
     widgets.observe(view.contentDOM, { childList: true, subtree: true });
     view.contentDOM.addEventListener('mousedown', press);
+    view.scrollDOM.addEventListener('keydown', tabToToolbar);
     ownerDocument.addEventListener('mouseup', lift, true);
     ownerDocument.addEventListener('dragend', lift, true);
     ownerDocument.addEventListener('focusin', focusMoved);
@@ -160,6 +172,7 @@ export class EditorSurface implements TraySurface {
       update: (update: ViewUpdate) => this.update(update),
       destroy: () => {
         view.contentDOM.removeEventListener('mousedown', press);
+        view.scrollDOM.removeEventListener('keydown', tabToToolbar);
         ownerDocument.removeEventListener('mouseup', lift, true);
         ownerDocument.removeEventListener('dragend', lift, true);
         ownerDocument.removeEventListener('focusin', focusMoved);
