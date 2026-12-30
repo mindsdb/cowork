@@ -236,6 +236,8 @@ export function LocalBrowserStage({
 }) {
   const { t } = useTranslation('chat');
   const browser = host.inAppBrowser;
+  // An older shell, which a newer renderer can run on, has no tab close.
+  const canCloseTab = typeof browser.closeTab === 'function';
   const stageRef = useRef(null);
   /** @type {[BrowserViewState | null, (s: BrowserViewState | null) => void]} */
   const [state, setState] = useState(null);
@@ -428,7 +430,7 @@ export function LocalBrowserStage({
                 >
                   {label}
                 </button>
-                {!signIn && (
+                {canCloseTab && !signIn && (
                   <button
                     type="button"
                     className="browser-panel__tab-close"

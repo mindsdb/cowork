@@ -799,6 +799,25 @@ describe('the desktop browser pane', () => {
     expect(calls('closeTab')).toEqual([['closeTab', 't-abc', 't1'], ['closeTab', 't-abc', 't2']]);
   });
 
+  it('shows no X on an older shell whose bridge has no tab close', async () => {
+    const { host } = await import('../../../platform/host');
+    const closeTab = host.inAppBrowser.closeTab;
+    delete host.inAppBrowser.closeTab;
+    try {
+      render(<BrowserPanel sessionId="t-abc" onClose={vi.fn()} />);
+      emit(state({
+        tabs: [
+          { id: 't1', url: 'https://a.test/', title: 'A', active: true },
+          { id: 't2', url: 'https://b.test/', title: 'B', active: false },
+        ],
+      }));
+      expect(screen.getByRole('button', { name: 'B' })).toBeInTheDocument();
+      expect(document.querySelector('.browser-panel__tab-close')).toBeNull();
+    } finally {
+      host.inAppBrowser.closeTab = closeTab;
+    }
+  });
+
   it('shows no X for a single tab', async () => {
     render(<BrowserPanel sessionId="t-abc" onClose={vi.fn()} />);
     emit(state());
