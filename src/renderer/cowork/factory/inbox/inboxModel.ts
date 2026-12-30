@@ -1411,6 +1411,20 @@ function answeredPick(value: unknown): AnsweredPick {
   };
 }
 
+/* A session whose start failed gives its number back (_next_number in
+   cowork-server's cowork/factory/sub_sessions.py). Its row says that it
+   failed until another start takes the number, whose row then stands for
+   both. */
+function withoutRetriedStarts(sessions: InboxAgent[]): InboxAgent[] {
+  const launched = (row: InboxAgent) => row.launched_at ? Date.parse(row.launched_at) : 0;
+  return sessions.filter(row => {
+    if (!row.sub_session || row.state !== 'failed' || row.conversation_count > 0) return true;
+    const number = row.sub_session.numbers.at(-1);
+    return !sessions.some(other => other.work_item_id === row.work_item_id && other.sub_session?.numbers.at(-1) === number
+      && launched(other) > launched(row));
+  });
+}
+
 /**
  * The parts of a snapshot body the Inbox and the Agents list read, from the
  * window's one read. A sidecar from before `work_items`, `unread`,
@@ -1428,7 +1442,7 @@ export function parseInboxSnapshot(body: unknown): InboxSnapshot {
     recent_restarted_asks: snapshot.recent_restarted_asks === undefined ? [] : list(snapshot.recent_restarted_asks).map(ask),
     recent_rule_saves: snapshot.recent_rule_saves === undefined ? [] : list(snapshot.recent_rule_saves).map(ask),
     recent_change_cards: snapshot.recent_change_cards === undefined ? [] : list(snapshot.recent_change_cards).map(changeCardAsk),
-    sessions: snapshot.sessions === undefined ? [] : list(snapshot.sessions).map(agent),
+    sessions: snapshot.sessions === undefined ? [] : withoutRetriedStarts(list(snapshot.sessions).map(agent)),
     work_items: snapshot.work_items === undefined ? [] : list(snapshot.work_items).map(workItem),
     unread: snapshot.unread === undefined ? [] : list(snapshot.unread).map(unread),
     session_costs: snapshot.session_costs === undefined ? [] : list(snapshot.session_costs).map(sessionCost),

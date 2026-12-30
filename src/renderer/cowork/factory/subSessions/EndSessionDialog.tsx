@@ -127,10 +127,10 @@ export function EndSessionDialog({ session, onClose, onEnded }: EndSessionDialog
       </div>
     </ModalBody>
     <ModalFooter cancel={<Button variant="subtle" disabled={ending.busy} onClick={() => close(false)}>{t('end.cancel')}</Button>}>
-      {waiting ? endNow(t('session.end.now')) : reported ? endNow(t('end.confirm')) : <>
+      {waiting ? endNow(t('session.end.now')) : reported ? endNow(t('end.confirm')) : <div className="flex flex-wrap justify-end gap-2 whitespace-nowrap">
         {block === null && <Button variant="primary" disabled={off || !loaded} onClick={() => void sendThenEnd()}>{t('session.end.sendThenEnd')}</Button>}
         {endNow(t('session.end.withoutReport'))}
-      </>}
+      </div>}
     </ModalFooter>
   </Modal>;
 }
