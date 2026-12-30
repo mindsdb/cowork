@@ -102,6 +102,9 @@
 .factory-wi-title__state[data-standing="needs_you"] {
   color: var(--warning-text);
 }
+.factory-wi-title__state[data-standing="working"] {
+  color: var(--factory-ultracode-ink);
+}
 /* In a narrow page the title keeps the line to itself when it needs it: what
    no longer fits after it, the buttons first, drops to the next line. */
 @container factory-wi (width < 900px) {
@@ -232,7 +235,7 @@
   flex: none;
   padding: 14px 22px 0;
 }
-.factory-wi__strip:not(:has(.factory-stage-row__cards > :not(:empty))) {
+.factory-wi__strip:not(:has(.factory-stage-row__cards > :not(:empty, .hidden))) {
   display: none;
 }
 .factory-wi__strip > .factory-stage-row__cards { margin: 0; }

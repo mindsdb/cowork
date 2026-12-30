@@ -884,6 +884,19 @@ describe('the stage row', () => {
       expect(region().querySelector('.factory-ask-row, .factory-stage-row__handoff')).toBeNull();
     });
 
+    /* What the start its button leads to waits on has no room beside the
+       steps, so the row gives it a place under the whole line. */
+    it('gives a place under the line, beside no step, for what the next agent’s start waits on, and none without a then', async () => {
+      const { unmount } = line([signOff(true)]);
+      await waitFor(() => expect(end()).not.toBeEmptyDOMElement());
+      const under = region().querySelector<HTMLElement>('.factory-stage-row__under')!;
+      expect(under.previousElementSibling).toHaveClass('factory-stage-row__line');
+      expect(under.closest('.factory-stage-row__line')).toBeNull();
+      unmount();
+      line([signOff(false)]);
+      expect(region().querySelector('.factory-stage-row__under')).toBeNull();
+    });
+
     it('keeps the row under the line for a sign-off with no then, and no buttons at the line\'s end', () => {
       line([signOff(false)]);
       expect(end()).toBeNull();

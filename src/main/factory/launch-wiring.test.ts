@@ -1038,6 +1038,7 @@ describe('the launch IPC', () => {
       agentStatus: vi.fn(async () => ({ hosted: null, starting: true, restarted: false })),
       end: vi.fn(async () => ({ ok: true })),
       heldSetup: vi.fn(() => ({ code: 'setup_failed', output: 'setup', timedOut: false })),
+      runningStarts: vi.fn(() => ['ask_1']),
       checkBranch: vi.fn(async () => ({ ok: true, check: { name: 'jdoe/wi-12-fix', own: false, refusal: null, startable: true, repositories: [] } })),
       page: vi.fn(() => ({ items: [] })),
       write: vi.fn(),
@@ -1093,6 +1094,7 @@ describe('the launch IPC', () => {
     await call(IPC.FACTORY_LAUNCH, fromTop, 'ask_1', undefined, { ...options, checkContext: { projectId: '' } });
     expect(fake.launch).not.toHaveBeenCalled();
     expect(await call(IPC.FACTORY_HELD_SETUP, fromTop, 'ask_1')).toMatchObject({ code: 'setup_failed' });
+    expect(call(IPC.FACTORY_RUNNING_STARTS, fromTop)).toEqual(['ask_1']);
     expect(call(IPC.FACTORY_AGENTS, fromTop)).toEqual([{ sessionId: 's1' }]);
     call(IPC.FACTORY_TERMINAL_PAGE, fromTop, 's1', 4);
     expect(fake.page).toHaveBeenCalledWith('s1', 4);
@@ -1534,6 +1536,7 @@ describe('the launch IPC', () => {
     expect(call(IPC.FACTORY_AGENTS, fromSubframe)).toEqual([]);
     expect(await call(IPC.FACTORY_HELD_SETUP, fromSubframe, 'ask_1')).toBeNull();
     expect(fake.heldSetup).not.toHaveBeenCalled();
+    expect(call(IPC.FACTORY_RUNNING_STARTS, fromSubframe)).toEqual([]);
     expect(call(IPC.FACTORY_TERMINAL_PAGE, fromSubframe, 's1', 0)).toBeNull();
     call(IPC.FACTORY_TERMINAL_INPUT, fromSubframe, 's1', 'x');
     call(IPC.FACTORY_TERMINAL_RESIZE, fromSubframe, 's1', 100, 30);

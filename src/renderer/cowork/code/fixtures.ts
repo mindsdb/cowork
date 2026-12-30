@@ -7,11 +7,13 @@ import type {
   EngineCapability,
   GitState,
   SessionCreateBody,
+  ProjectBranch,
   ProjectFolder,
   ProjectResource,
   RecoveryPlan,
   RepositoryCloneRequest,
   RepositoryCloneStop,
+  RepositoryResource,
   SkillLibraryItem,
   WorkspaceInspection,
   WorkspaceModeOptions,
@@ -697,6 +699,13 @@ export function getCodeFixtureApi() {
       const resource = projects.find((item) => item.id === id)?.resources?.find((item) => item.id === resourceId);
       return { items: resource?.kind === 'repository' ? [...new Set([resource.default_branch || 'staging', 'main'])] : [] };
     },
+    resourceBranches: async (resource: RepositoryResource): Promise<{ items: ProjectBranch[] }> => ({
+      items: [
+        { name: 'chore/staging-sync', local: false, remote: 'origin' },
+        { name: 'main', local: true, remote: 'origin' },
+        { name: 'staging', local: true, remote: 'origin' },
+      ].map((branch) => (resource.local_path ? branch : { ...branch, local: false, remote: null })),
+    }),
     repositoryDiff: async (): Promise<{ files: DiffFile[] }> => ({ files: [] }),
     projectResources: async (id: string) => ({
       items: (projects.find((item) => item.id === id)?.resources || []).map((resource) => ({

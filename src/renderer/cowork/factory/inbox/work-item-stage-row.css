@@ -14,6 +14,12 @@
   border-bottom: 1px solid var(--line);
 }
 
+/* The row takes the focus of a button that leaves it as a start begins. */
+.factory-stage-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
 .factory-stage-row__line {
   display: flex;
   align-items: center;
@@ -299,8 +305,10 @@ button.factory-stage-row__step:focus-visible {
    Start build ⌘↵" and the ⋯ menu, 12px from the row's right edge. The steps keep
    room for the fold and the Sign-off step: past that, the done steps fold
    (StepsLine), and with no room for even those, the buttons wrap under the
-   line, at its end, and the steps take the line's width again. */
-.factory-stage-row:has(> .factory-stage-row__line[data-ends="handoff"]) {
+   line, at its end, and the steps take the line's width again. The start that
+   the buttons begin keeps the ⋯ menu where it was. */
+.factory-stage-row:has(> .factory-stage-row__line[data-ends="handoff"]),
+.factory-stage-row[data-mode="start"] {
   padding-right: 12px;
 }
 
@@ -571,7 +579,7 @@ button.factory-stage-row__step:focus-visible {
   gap: 8px;
   margin-top: 10px;
 }
-.factory-stage-row__cards:not(:has(> :not(:empty))) {
+.factory-stage-row__cards:not(:has(> :not(:empty, .hidden))) {
   display: none;
 }
 /* An ask row's kind, a hand-off's Sign-off included, in a column 64px wide,
@@ -586,6 +594,6 @@ button.factory-stage-row__step:focus-visible {
 .factory-stage-row[data-mode="none"] .factory-stage-row__cards {
   margin: 10px 0;
 }
-.factory-stage-row[data-mode="none"]:has(> .factory-stage-row__cards:not(:has(> :not(:empty)))) {
+.factory-stage-row[data-mode="none"]:has(> .factory-stage-row__cards:not(:has(> :not(:empty, .hidden)))) {
   display: none;
 }

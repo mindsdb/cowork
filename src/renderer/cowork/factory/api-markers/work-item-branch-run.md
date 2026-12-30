@@ -1,0 +1,2 @@
+`GET /api/v1/factory/work-items/{work_item_id}/branch-run` answers `run`, the work item's last branch step with the `phase` of each repository, or null.
+A branch Git couldn't make answers `git_failed` with `failures`, one for each repository, in place of a single `resource_id`, `repo` and `git`. The branch route and its check answer `no_repository_selected` for a work item that names none of its Project's repositories. A change of a work item's repositories that only removes ones with no branch goes through after another repository has its branch.

@@ -133,6 +133,7 @@ describe('factoryLaunchBridge', () => {
     const options = { expectedOpenedSeq: 8 };
     await bridge.launch('ask_1', undefined, options);
     await bridge.heldSetup('ask_1');
+    await bridge.runningStarts?.();
     const target = { workItemId: '00000012-0000-4000-8000-000000000012', flowAgent: 'build' as const, name: 'jdoe/wi-12-fix' };
     await bridge.checkBranch(target);
     await bridge.setVisible('s1', false);
@@ -166,6 +167,7 @@ describe('factoryLaunchBridge', () => {
       [IPC.FACTORY_LAUNCH, 'ask_1', 'retry'],
       [IPC.FACTORY_LAUNCH, 'ask_1', undefined, options],
       [IPC.FACTORY_HELD_SETUP, 'ask_1'],
+      [IPC.FACTORY_RUNNING_STARTS],
       [IPC.FACTORY_BRANCH_CHECK, target],
       [IPC.FACTORY_TERMINAL_VISIBILITY, 's1', false],
       [IPC.FACTORY_END_AGENT, 's1', ['ask_1', 'ask_2']],

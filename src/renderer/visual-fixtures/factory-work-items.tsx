@@ -33,6 +33,7 @@ import { terminalPanel } from '../cowork/terminal/panelState';
 import { UserTerminalDock } from '../cowork/terminal/UserTerminalPanel';
 import { initialWorkspace, workspaceReducer } from '../cowork/factory/workspace/workspaceModel';
 import { closeResponse } from './factory-close';
+import { startRepositoriesResponse } from './factory-start-repositories';
 import { boardLayout, boardSample, WORK_ITEM_TAB_BOARDS } from './factory-workspace-samples';
 import { useTranslation } from '../lib/i18n';
 import type { PageSave } from '../cowork/factory/library/pages';
@@ -40,9 +41,10 @@ import {
   FACTORY_START_PREFILL_PATH, FACTORY_TRAY_NOTES_PATH, FACTORY_TRAY_SENDS_PATH, type SessionEventsPage, type StartPrefill, type TraySendList,
   type WorkItemEventsPage,
 } from '../../shared/factory-contract';
-import { FINDING_ID, isScene, LOGIN_ID, PROJECT_ID, SCENE_REPOSITORY, sceneOf } from './factory-work-item-scenes';
+import { FINDING_ID, isScene, LOGIN_ID, PLAN_HARNESSES, PROJECT_ID, SCENE_REPOSITORY, sceneOf } from './factory-work-item-scenes';
 import { FINDINGS_SYNC_STATES, isOneOf } from '../../shared/factory-contract';
 import { FindingsStates, partsState } from './factory-findings-states';
+import { buildStartResponse } from './factory-build-start';
 import { versionListOf } from '../cowork/factory/library/versionListFixtures';
 
 /* ENG-4813's work item page boards, drawn by the app's own parts in the
@@ -66,16 +68,22 @@ import { versionListOf } from '../cowork/factory/library/versionListFixtures';
    library). The capture opens the More menu, the Due calendar and the
    Activity view, and folds the side bar's groups the board folds.
    The wi- scenes draw ENG-5776's boards on the flaky login test's page at
-   11:02 AM on Tue 1 Dec 2026, with Build's terminal or Review's chat. A
+   11:02 AM on Tue 1 Dec 2026, with Build's terminal or Review's chat, and
+   &view=agent opens the scene's agent on its own page. On
+   wi-handoff-warning, &checks names what holds Build's start, and on a
+   scene of Plan's sign-off &plan=codex_engine or &plan=anton runs Plan
+   there, with no Terminal. A
    version the page saves of a note lands in `window.fixtureSaves`, in the
    order it came, and the note reads as that version from then on. */
 
 const params = new URLSearchParams(window.location.search);
 const sceneName = params.get('scene');
 const findingsState = params.get('sync');
+const planOn = params.get('plan');
 if (!isScene(sceneName)) throw new Error(`?scene must name a board's scene, not ${sceneName}`);
 const scene = sceneOf(sceneName, { longPage: params.get('page') === 'long', noComment: params.get('comment') === 'none',
-  fullChips: params.get('chips') === 'full', findingsState: params.get('view') === 'states' ? 'conflict'
+  fullChips: params.get('chips') === 'full', manyRepositories: params.get('repositories') === 'many',
+  ...(isOneOf(PLAN_HARNESSES, planOn) && { planOn }), findingsState: params.get('view') === 'states' ? 'conflict'
     : isOneOf(FINDINGS_SYNC_STATES, findingsState) ? findingsState : undefined });
 const board = params.get('board');
 const tabBoard = board && WORK_ITEM_TAB_BOARDS.includes(board) ? board : null;
@@ -138,12 +146,16 @@ const versionsRoute = /\/factory\/library\/pages\/([^/]+)\/versions(?:\/(\d+))?$
 window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(input instanceof Request ? input.url : input, window.location.href);
   const path = url.pathname;
+  const saved = startRepositoriesResponse(scene, path, init, storeMoved);
+  if (saved) return Promise.resolve(saved);
   if (path === '/api/v1/connectors/connections/') return answer(CONNECTIONS);
-  if (sceneName === 'plan-handoff') {
+  const start = buildStartResponse(scene, path, init);
+  if (start) return start;
+  if (sceneName === 'plan-handoff' || sceneName === 'wi-start-build' || sceneName === 'wi-handoff-warning' || scene.startRepositories) {
     if (path === '/api/v1/coding/projects/' + PROJECT_ID) return answer({ ...codeProject,
       resources: codeProject.resources?.map(repo => ({ ...repo, local_path: '/Users/alex/Projects/mindsdb/cowork' })) });
     if (path.endsWith('/factory/version')) {
-      return answer({ factory_api_version: '0123456789ab', factory_api_markers: ['skill-dependencies'] });
+      return answer({ factory_api_version: '0123456789ab', factory_api_markers: ['skill-dependencies', ...(sceneName === 'wi-handoff-warning' ? ['sign-off-next-start'] : [])] });
     }
     if (path.endsWith('/factory/skill-dependencies')) {
       const roots = ['small-fix', 'kickoff-ticket'];
@@ -240,21 +252,35 @@ window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
   }
   return answer({ detail: 'not_found' }, 404);
 };
+/* The page's open streams, which a scene that takes writes tells of each one. */
+const streams = new Set<EventTarget>();
+function storeMoved() {
+  for (const stream of streams) stream.dispatchEvent(new Event('factory-state-changed'));
+}
 window.EventSource = class extends EventTarget {
   onopen?: () => void;
   private timer: ReturnType<typeof setTimeout>;
+  private readonly moved = () => { this.dispatchEvent(new MessageEvent('factory-state-changed', { data: '{}' })); };
   constructor() {
     super();
+    streams.add(this);
     this.timer = setTimeout(() => this.onopen?.(), 10);
+    window.addEventListener('fixture:state-changed', this.moved);
   }
-  close() { clearTimeout(this.timer); }
+  close() {
+    clearTimeout(this.timer);
+    window.removeEventListener('fixture:state-changed', this.moved);
+    streams.delete(this);
+  }
 } as unknown as typeof EventSource;
 
 /* The scene's work item's page, the work items list for R12, or the finding for ENG-5501. */
 function sceneLayout() {
   const title = scene.snapshot.work_items.find(item => item.id === scene.workItemId)?.title;
+  const agentId = scene.terminal?.agent.sessionId ?? scene.coding?.session.id ?? scene.conversation?.id;
   const route = sceneName === 'project' ? { kind: 'inbox' as const }
     : scene.findingsSync && params.get('view') === 'library' ? { kind: 'page' as const, id: scene.findingsSync.page_id, workItemId: scene.workItemId }
+    : params.get('view') === 'agent' && agentId ? { kind: 'agent' as const, id: agentId, workItemId: scene.workItemId }
     : sceneName === 'library' ? { kind: 'page' as const, id: FINDING_ID, workItemId: LOGIN_ID }
     : { kind: 'workItem' as const, id: scene.workItemId, title };
   return workspaceReducer(initialWorkspace(), { type: 'open', route, options: {} });

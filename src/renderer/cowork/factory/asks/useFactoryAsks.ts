@@ -10,7 +10,8 @@ import type { CodexCheckout } from '../../../../shared/factory-launch';
 import { sharedTranslator } from '../../../lib/i18n';
 import { parseRefusalBody, readRefusalObject } from '../../lib/httpRefusal';
 import { MindsHubCostRecordsPending, RepositoryNotCloned, StartRequestError, StartSignInRequired, startRefusal } from '../start/startRequest';
-import { launchHarness, readFirstStart, readLaunchOpening, samePick } from '../start/firstStart';
+import { isOwnPick, launchHarness, menuPick, readFirstStart, readLaunchOpening, samePick } from '../start/firstStart';
+import { beginStart, endStart, startRuns, startSends, type HeldBy, type StartRun } from '../start/startRecord';
 import type { ShownChecks } from '../start/useHostedPreflight';
 import { deliverFactoryPlanLine, deliverFactorySignOff, factoryLaunch } from '../../../platform/host';
 import { diagnostic } from '../../../../shared/diagnostics';
@@ -150,6 +151,23 @@ export function startDraftRefusal(ask: FactoryAsk | undefined, body: AskAnswer, 
    same answer may go again later. */
 export class AnswerNotSent extends Error {}
 
+/* The answer path sent nothing: it refused the answer itself (AnswerNotSent),
+   or the store changed under the request and ended it. */
+export function answerNotSent(cause: unknown): boolean {
+  return cause instanceof AnswerNotSent || (cause instanceof DOMException && cause.name === 'AbortError');
+}
+
+/* An answer whose request never reached the sidecar: fetch's own failure. */
+export function networkFailure(cause: unknown): boolean {
+  return cause instanceof TypeError;
+}
+
+/* What a hand-off's start record says when its answer threw `cause`. */
+export function heldAnswer(cause: unknown): HeldBy {
+  if (answerNotSent(cause) || networkFailure(cause)) return { by: 'not_sent' };
+  return cause instanceof RepositoryNotCloned ? { by: 'repositories', status: 'remote' } : { by: 'answer_refused' };
+}
+
 /* The sidecar refused a Start's answer with a 409, so it recorded no go for
    this answer. `bodyReason` is the body's reason as sent, such as
    `ask_closed`, or Auto's `auto_declined` (AUTO_DECLINED), or null when the
@@ -242,6 +260,17 @@ export interface AnswerOptions {
   /** The work item of an ask the view just had opened, whose launch follows
       the answer even when the store hasn't read the ask yet. */
   workItemId?: string;
+}
+
+/* Records the Start `body` of the hand-off `ask`, for one whose caller
+   recorded none, or answers null for an ask that is no hand-off. The answer
+   path's own rows name no store, so it names `storeEpoch`. */
+function recordHandoffStart(ask: FactoryAsk, body: LaunchAnswer, storeEpoch: number | undefined): StartRun | null {
+  if (ask.handoff?.kind !== 'next' || !ask.proposal) return null;
+  const run = beginStart({ ask_id: ask.ask_id, opened_seq: body.opened_seq, store_epoch: storeEpoch, work_item_id: ask.work_item_id,
+    agent: ask.proposal.flow_agent, pick: menuPick(body.pick), own_pick: isOwnPick(body.pick, ask.proposal) });
+  run?.asks(body);
+  return run;
 }
 
 /* Posts an Anton ask's answer to Anton's own route and returns the receipt
@@ -1134,7 +1163,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
     } else if (outcome.kind === 'refused' || outcome.kind === 'failed') keepUntypedNote(target, { note, outcome });
   }, [sendQueue]);
 
-  const answer = useCallback(async (askId: string, body: AskAnswer, shownChecks?: ShownChecks, branch?: BranchTarget, worktree?: WorktreeTarget,
+  const sendAnswer = useCallback(async (askId: string, body: AskAnswer, shownChecks?: ShownChecks, branch?: BranchTarget, worktree?: WorktreeTarget,
     codexCheckouts?: readonly CodexCheckout[], { source, workItemId: openedOn }: AnswerOptions = {}) => {
     const signal = activeAnswerSignal.current;
     const epoch = answerEpoch.current;
@@ -1177,6 +1206,8 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
           ...launchHarness(submitted.pick, codexCheckouts, workItemId),
         });
         if (!launched.ok && launched.refusal.code === 'launch_failed' && launched.refusal.reason === 'agent_writes_code') {
+          /* The start record keeps the launch's refusal, which this error drops. */
+          endStart(askId, body, launched);
           throw new StartRequestError(sharedTranslator('factory')('handoff.worktreeUnavailable'));
         }
         return launched;
@@ -1269,6 +1300,27 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
       }
     }
   }, [store, typePlanNote]);
+
+  /* The one path every card's click and the window's sender take. A hand-off's
+     agent starts once, whichever copy of its card asks: while one start of the
+     ask runs, only the answer that start sends goes out (startRecord.ts), also
+     from another view's own useFactoryAsks, such as the coordinator's panel. A
+     Start that no record began gets one here. */
+  const answer = useCallback(async (...sent: Parameters<typeof sendAnswer>): ReturnType<typeof sendAnswer> => {
+    const [askId, body] = sent;
+    if (!('pick' in body) || startSends(askId, body)) return sendAnswer(...sent);
+    if (startRuns(askId)) throw new AnswerNotSent('Launch already in progress');
+    const opening = openById.current(askId);
+    const run = opening ? recordHandoffStart(opening, body, answerEpoch.current) : null;
+    try {
+      const result = await sendAnswer(...sent);
+      run?.ended(result);
+      return result;
+    } catch (cause) {
+      run?.held(heldAnswer(cause));
+      throw cause;
+    }
+  }, [sendAnswer]);
 
   const undoRuleSave = useCallback(async (askId: string) => {
     const signal = activeAnswerSignal.current;

@@ -8,6 +8,7 @@ import type { FactorySkillPreview } from '../../../../shared/factory-contract';
 import { FactoryAskCards } from '../asks/FactoryAskCards';
 import { ask, workItemUuid } from '../inbox/inboxFixtures';
 import { DEFAULT_START_PICK } from '../start/StartPicks';
+import { forgetStartRecords } from '../start/startRecord';
 import { RefusalCard } from '../launch/LaunchChecks';
 import { HostedStartComposer } from '../start/HostedStartComposer';
 import { FactoryProjectSkillList } from '../projectSettings/FactoryProjectSkillList';
@@ -57,7 +58,7 @@ function composer(onStart = vi.fn(async () => null)) {
     pick={DEFAULT_START_PICK} onPick={() => {}} ready onStart={onStart} failureMessage="Start failed" />);
   return onStart;
 }
-beforeEach(() => { resetFactoryVersionStoreForTests(); vi.clearAllMocks(); projectChecks.mockResolvedValue([]); });
+beforeEach(() => { resetFactoryVersionStoreForTests(); forgetStartRecords(); vi.clearAllMocks(); projectChecks.mockResolvedValue([]); });
 
 it.each([
   ['skill_missing', ['build-lite', 'missing-skill'], 'A required skill is missing: missing-skill'],

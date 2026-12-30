@@ -3,6 +3,7 @@ import { RELAUNCH_INTENTS, SESSION_ID_PATTERN } from "./factory-contract";
 import {
   COORDINATOR_BRING_TRIGGERS,
   COORDINATOR_BRINGS,
+  LAUNCH_REFUSAL_CODES,
   PROJECT_ID_PATTERN,
   RESUME_FAILURES,
 } from "./factory-launch";
@@ -144,6 +145,7 @@ export function diagnostic(
           "bring_trigger",
           "project_id",
           "bring",
+          "refusal_code",
         ]) {
           const entry = Object.getOwnPropertyDescriptor(value, field)?.value;
           if (
@@ -220,6 +222,9 @@ export function diagnostic(
               (field === "project_id" && PROJECT_ID_PATTERN.test(entry)) ||
               (field === "bring" &&
                 (COORDINATOR_BRINGS as readonly string[]).includes(entry)) ||
+              // Why a launch started nothing (LaunchRefusal).
+              (field === "refusal_code" &&
+                LAUNCH_REFUSAL_CODES.includes(entry)) ||
               (field === "http_method" && HTTP_METHODS.includes(entry)) ||
               (field === "route" &&
                 entry.length <= 200 &&

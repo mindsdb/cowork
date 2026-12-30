@@ -1074,7 +1074,11 @@
     "ariaLabel": "Iniciar {name} a partir de",
     "placeholder": "Branch padrão",
     "searchPlaceholder": "Encontrar um branch…",
-    "menuLabel": "Iniciar a partir de"
+    "menuLabel": "Iniciar a partir de",
+    "loading": "Carregando branches…",
+    "loadFailedReason": "Não foi possível carregar os branches: {reason}",
+    "onRemote": "em {remote}",
+    "useName": "Usar “{name}”"
   },
   "repositoryPicker": {
     "resultsAriaLabel": "Repositórios do GitHub",

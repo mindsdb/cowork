@@ -32,6 +32,7 @@ import type { WorkItemWithoutRepositories } from '../workItems';
 import type { OpenLibraryTab } from '../library/LibraryPage';
 import { SendQueueList } from '../queue/SendQueueList';
 import { SendRecordList } from '../queue/SendRecordList';
+import { showsStartRepositories } from '../start/HandoffRepositories';
 import { useLaunchOutcome } from '../start/HostedStartComposer';
 import { useWorktreeAuthority } from '../start/WorktreeCheck';
 import type { StartCatalog } from '../start/StartPicks';
@@ -177,6 +178,9 @@ function AgentVisit({ sessionId, section, navigation, notification, receipt, inb
   const item = load.snapshot?.work_items.find(candidate => candidate.id === workId && (!row || candidate.project_id === row.project_id));
   /* The tab names its agent's work item, a dropped one too. */
   useFollowPart(load.followPart, 'dropped', namesDroppedItem(load.snapshot, row ? [row] : []));
+  /* A hand-off's card here shows and saves its work item's repositories, and
+     a sign-off that starts the next agent checks them first. */
+  useFollowPart(load.followPart, 'repositories', showsStartRepositories(agentAsks));
   const flowAgent = row?.flow_agent ?? currentAgent?.flowAgent ?? '';
   const agentSteps = stepsFor(flowAgent, item?.work_kind, row?.stage_steps);
   /* Only an agent with a Sign-off step reads its work item's events for it. */

@@ -1074,7 +1074,11 @@
     "ariaLabel": "Avvia {name} da",
     "placeholder": "Branch predefinito",
     "searchPlaceholder": "Trova un branch…",
-    "menuLabel": "Parti da"
+    "menuLabel": "Parti da",
+    "loading": "Caricamento dei branch…",
+    "loadFailedReason": "Impossibile caricare i branch: {reason}",
+    "onRemote": "su {remote}",
+    "useName": "Usa “{name}”"
   },
   "repositoryPicker": {
     "resultsAriaLabel": "Repository GitHub",

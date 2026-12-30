@@ -134,15 +134,16 @@ export async function readStartPrefill(projectId: string | null, kind: WorkKind 
    words. Only the Start box sends `update_page_id` and `work_item_id`, so
    only it gets a refusal of that page or to-do, and only its Fix my PR gets a
    refusal of the PR. `todoStart` says the request named a to-do, so a 404
-   `work_item_not_found` is that to-do's, and a 409 naming a note save code is
-   its note's. The sidecar's 401s about Factory's account,
+   `work_item_not_found` is that to-do's, a 409 naming a note save code is its
+   note's, and a 422 `no_repository_selected` says it names none of its
+   Project's several repositories. The sidecar's 401s about Factory's account,
    FACTORY_ASSERTION_REQUIRED and FACTORY_SIGNED_IN_ACCOUNT_REQUIRED, are no
    refusal the user acts on: desktop main says whether Factory is signed out
    (useFactoryAccount), and Start is off then, so such a 401 is a failed
    start the user tries again. */
 export type StartRefusal =
   | 'request_conflict' | 'sign_in' | 'reopen' | 'project_unavailable' | 'clone_required' | 'invalid_input'
-  | 'mindshub_cost_records_pending' | typeof START_MODE_CHANGED | typeof TICKETS_UNLINKED | UpdatePageRefusal | TodoStartRefusal | PrFixRefusal;
+  | 'no_repository_selected' | 'mindshub_cost_records_pending' | typeof START_MODE_CHANGED | typeof TICKETS_UNLINKED | UpdatePageRefusal | TodoStartRefusal | PrFixRefusal;
 
 export function startRefusal(status: number, text: string, todoStart = false): StartRefusal | null {
   const { code, message, body } = parseRefusalBody(text);
@@ -150,6 +151,7 @@ export function startRefusal(status: number, text: string, todoStart = false): S
   if (todoStart && status === 404 && reason === 'work_item_not_found') return 'todo_gone';
   const noteRefusal = TODO_NOTE_REFUSALS.find(code => code === reason);
   if (todoStart && status === 409 && noteRefusal) return noteRefusal;
+  if (todoStart && status === 422 && reason === 'no_repository_selected') return reason;
   if (status === 409 && reason === 'mindshub_cost_records_pending') return reason;
   if (status === 409 && reason === START_MODE_CHANGED) return START_MODE_CHANGED;
   if (status === 409 && reason === TICKETS_UNLINKED) return TICKETS_UNLINKED;
@@ -175,6 +177,7 @@ const CREATE_REFUSALS: Record<StartRefusal, string> = {
   reopen: 'startBox.errors.reopen',
   project_unavailable: 'startBox.errors.projectUnavailable',
   clone_required: 'startBox.cloneRequired',
+  no_repository_selected: 'worktree.refused.noRepository',
   invalid_input: 'startBox.errors.invalidInput',
   update_page_not_found: 'startBox.errors.updatePageNotFound',
   update_page_not_in_text: 'startBox.errors.updatePageNotInText',

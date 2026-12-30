@@ -32,14 +32,20 @@ import type {
 } from '../../shared/factory-contract';
 import type { HostedAgentInfo } from '../../shared/factory-launch';
 import { SYNC_JOB_ID } from './factory-sample-ids';
+import { buildHandoff, LONG_REPOSITORY, picked, START_REPOSITORIES } from './factory-start-repositories';
 import { findingsDocumentScene } from './factory-findings-document';
 import type { FindingsSyncState } from '../../shared/factory-contract';
 
 /* The scenes of ENG-5776's boards, each a state of Build's stage, or of
    Plan's before it. No board draws wi-long-steps, whose steps run past the
-   row. */
-const FLAKY_SCENES = ['wi-design-stop', 'wi-long-steps', 'wi-working', 'wi-asks', 'wi-handoff', 'wi-handoff-long', 'wi-stopped', 'wi-no-terminal', 'wi-no-terminal-handoff', 'wi-no-terminal-handoff-long', 'wi-no-terminal-next-long', 'wi-anton', 'wi-anton-build', 'wi-sent-back',
-  'wi-signed-off', 'wi-review-sign-off'] as const;
+   row. wi-start-build is wi-handoff on three repositories with no branch
+   yet: its Start build runs Build's start (factory-build-start.ts). The
+   other wi-start- scenes start Build on a work item whose repositories can
+   still change: three of the Project's 17, none before Plan's sign-off, and
+   one with a 60-character name. */
+const FLAKY_SCENES = ['wi-design-stop', 'wi-long-steps', 'wi-working', 'wi-asks', 'wi-handoff', 'wi-handoff-warning', 'wi-handoff-long', 'wi-stopped',
+  'wi-no-terminal', 'wi-no-terminal-handoff', 'wi-no-terminal-handoff-long', 'wi-no-terminal-next-long', 'wi-anton', 'wi-anton-build', 'wi-sent-back',
+  'wi-signed-off', 'wi-review-sign-off', 'wi-start-build', 'wi-start-repositories', 'wi-start-no-repository', 'wi-start-long-repository'] as const;
 type FlakySceneName = (typeof FLAKY_SCENES)[number];
 
 export const SCENES = ['start', 'wi-starting', 'plan-handoff', 'draft', 'more', 'due', 'account', 'activity', 'project', 'rerun', 'close', 'findings', 'library',
@@ -65,6 +71,9 @@ export interface Scene {
   findingsSync?: FindingsSyncState;
   /* All the Project's repositories, including ones the work item didn't take. */
   projectRepositories?: WorkItemRepository[];
+  /* Whether the scene takes a sign-off, a save of the work item's repositories
+     and a branch check (factory-start-repositories.ts). */
+  startRepositories?: boolean;
   /* The Project's connections read, or null for a 404. */
   connections: FactoryProjectConnections | null;
   /* The tray of the Library page the scene opens, or null for a 404. */
@@ -81,6 +90,10 @@ export interface Scene {
   /* The work item's closed asks, newest first, as the answers route serves
      them; none where the scene leaves it out. */
   answers?: FactoryAsk[];
+  /* The next agent's ask that the scene's sign-off opens. */
+  nextAsk?: FactoryAsk;
+  /* That agent, as it runs once its launch answered. */
+  startedAgent?: InboxAgent;
 }
 
 export interface SceneTerminal {
@@ -115,7 +128,14 @@ export interface SceneOptions {
   noComment?: boolean;
   fullChips?: boolean;
   findingsState?: FindingsSyncState['state'];
+  /* Seven repositories on wi-start-build, one with a name of 60 characters. */
+  manyRepositories?: boolean;
+  /* Plan's harness on a scene of its sign-off, in place of Claude Code.
+     Neither has a Terminal, and an engine agent's Chat draws the hand-off too. */
+  planOn?: PlanHarness;
 }
+export const PLAN_HARNESSES = ['codex_engine', 'anton'] as const;
+export type PlanHarness = (typeof PLAN_HARNESSES)[number];
 
 /* A wall-clock time in the page's own time zone: `day` 0 is Tue 1 Dec 2026,
    -1 the Monday before it. */
@@ -1196,7 +1216,15 @@ function startingScene(): Scene {
   };
 }
 
-function flakyScene(name: FlakySceneName): Scene {
+/* The repositories Build makes its branch in as it starts. */
+function startRepositories(many = false): WorkItemRepository[] {
+  const names = ['cowork-server', 'cowork', 'docs'];
+  if (many) names.push('northwind-customer-portal-authentication-service-shared-test', 'mobile', 'site', 'infra');
+  return names.map(name => ({ resource_id: 'res-mindsdb/' + name, repo: 'mindsdb/' + name, base_branch: 'staging', branch_created_at: null,
+    tier_key: 'github.com/mindsdb/' + name }));
+}
+
+function flakyScene(name: FlakySceneName, options: SceneOptions = {}): Scene {
   const base = baseScene();
   const rest = others(tue(10, 28));
   const sideBar = {
@@ -1226,6 +1254,8 @@ function flakyScene(name: FlakySceneName): Scene {
     handoff: { kind: 'sign_off', flow_agent: 'build', report_written: true }, answerable_in: ['inbox'], opened_at: tue(11, 0), opened_seq: 15,
     summary: 'Build is done: the fix, its test, CI’s retry of 3, and the docs.',
   });
+  const picksRepositories = name.startsWith('wi-start-') && name !== 'wi-start-build';
+  const planSuggests = name.startsWith('wi-start-') ? 'low' as const : 'high' as const;
   /* The next stage's pick each hand-off board's pill shows: Claude Code on
      its own login, Opus 5.5 at High, Ultracode off. */
   const nextPick = { harness: 'claude_code', launch_mode: 'own_login', model: 'claude-opus-5-5', effort: 'high', ultracode: false } as const;
@@ -1236,6 +1266,8 @@ function flakyScene(name: FlakySceneName): Scene {
   let coding: SceneCoding | null = null;
   let conversation: SceneConversation | undefined;
   let answers: FactoryAsk[] | undefined;
+  let nextAsk: FactoryAsk | undefined;
+  let projectRepositories: WorkItemRepository[] | undefined;
   switch (name) {
     /* Plan at the Design stop its skill declares. The long one declares ten
        more steps after Design, so Sign-off sits past the row's end. */
@@ -1265,25 +1297,31 @@ function flakyScene(name: FlakySceneName): Scene {
       break;
     /* Plan at its sign-off, before Build starts, as WI-A5-HandOff draws it:
        the sign-off leads to Build, its Revise runs Plan again, and Plan
-       suggested Build's effort, which the picks panel tags. */
+       suggested Build's effort, which the picks panel tags. On
+       wi-handoff-warning something also holds Build's start, which the
+       bridge's launch checks name (factory-work-items-bridge.ts). */
+    case 'wi-start-build':
+    case 'wi-start-no-repository':
     case 'wi-handoff':
+    case 'wi-handoff-warning':
     case 'wi-no-terminal-handoff':
     case 'wi-no-terminal-handoff-long':
     case 'wi-no-terminal-next-long':
     case 'wi-anton':
     case 'wi-anton-build': {
-      const anton = name === 'wi-anton' || name === 'wi-anton-build';
-      const engine = !anton && name !== 'wi-handoff';
+      const anton = name === 'wi-anton' || name === 'wi-anton-build' || options.planOn === 'anton';
+      const engine = options.planOn === 'codex_engine' || name === 'wi-no-terminal-handoff' || name === 'wi-no-terminal-handoff-long' || name === 'wi-no-terminal-next-long';
       const planWaits = { ...flakyPlan, ...(engine && { harness: 'codex_engine' as const, pick: { model: 'gpt-6.1-sol', effort: 'high' } }),
         ...(anton && { harness: 'anton' as const, pick: { model: 'claude-opus-5-5', effort: 'high' } }), group: 'needs_you' as const, state: 'needs_you' as const, line_code: 'needs_you' as const,
         state_since: tue(11, 0), last_signal_at: tue(11, 0) };
-      item = { ...flaky, flow_step: 'start_work', agent_step: 'sign_off' };
+      item = { ...flaky, flow_step: 'start_work', agent_step: 'sign_off', ...(picksRepositories && { repositories: [], branch: null }),
+        ...(name === 'wi-handoff-warning' && { branch: null, repositories: [{ ...RETRY_REPOSITORY, branch_created_at: null }] }) };
       agents = [planWaits];
       asks = [ask('plan-sign-off', {
         kind: 'sign_off', source: 'sidecar', session_id: flakyPlan.session_id, work_item_id: flaky.id, agent_name: 'Plan',
         handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: true,
-          then: { next_agent: 'build', goes_on: null, send_back_to: 'start_work', next_pick: nextPick },
-          suggested: { harness: 'claude_code', model: 'claude-opus-5-5', effort: 'high', ultracode: false } },
+          then: { next_agent: 'build', goes_on: null, send_back_to: 'start_work', next_pick: { ...nextPick, effort: planSuggests } },
+          suggested: { harness: 'claude_code', model: 'claude-opus-5-5', effort: planSuggests, ultracode: false } },
         answerable_in: ['inbox'], opened_at: tue(11, 0), opened_seq: 11, summary: PLAN_DRAFT,
       })];
       /* Plan's launch, its Research and Write the plan, the last done at
@@ -1308,6 +1346,34 @@ function flakyScene(name: FlakySceneName): Scene {
         agents = [{ ...planWaits, flow_agent: 'build', name: 'Build', group: 'working', state: 'working', line_code: 'working' }];
         asks = [];
       }
+      if (name === 'wi-start-build') {
+        const repositories = startRepositories(options.manyRepositories);
+        item = { ...item, branch: null, repositories };
+        projectRepositories = [...repositories, ...START_REPOSITORIES.filter(({ repo }) =>
+          !repositories.some(picked => picked.repo.split('/')[1] === repo.split('/')[1]))];
+        nextAsk = ask('next-build', {
+          kind: 'next_agent', source: 'sidecar', session_id: flakyPlan.session_id, work_item_id: flaky.id, agent_name: 'Plan',
+          handoff: { kind: 'next', flow_agent: 'start_work', report_written: true,
+            suggested: { harness: 'claude_code', model: 'claude-opus-5-5', effort: 'low', ultracode: false } },
+          proposal: { flow_agent: 'build', ...nextPick, effort: 'low', repositories, proposed_by_session_id: null, proposed_by_name: null,
+            start_line: `Build on work item 3f9a1c2e (small fix). Read it with work_item_get for ${flaky.id}, then load your skills (factory:kickoff-ticket) and follow them.`,
+            /* As the sidecar serializes the suggestion (proposalSuggestion). */
+            ...{ suggested_by: 'start_work', recommended_harness: 'claude_code', recommended_model: 'claude-opus-5-5', recommended_effort: 'low' } },
+          answerable_in: ['inbox'], opened_at: tue(11, 1), opened_seq: 18, summary: PLAN_DRAFT,
+        });
+      }
+      break;
+    }
+    case 'wi-start-repositories':
+    case 'wi-start-long-repository': {
+      const repositories = name === 'wi-start-repositories' ? picked('cowork-server', 'cowork', 'docs') : picked(LONG_REPOSITORY, 'cowork');
+      const planIdle = { ...flakyPlan, group: 'idle' as const, state: 'idle' as const, line_code: 'idle' as const, state_since: tue(11, 1) };
+      item = { ...flaky, flow_step: 'start_work', agent_step: 'sign_off', done_stage_session: flakyPlan.session_id, repositories, branch: null,
+        start_sign_off: { session_id: flakyPlan.session_id, linear_ticket_due: false } };
+      agents = [planIdle];
+      asks = [buildHandoff(flakyPlan.session_id, flaky.id, 14, repositories)];
+      events = events.slice(0, 3);
+      terminal = flakyTerminal('plan', planIdle);
       break;
     }
     /* The team's Build skill adds five work steps around Code. The hand-off
@@ -1439,6 +1505,10 @@ function flakyScene(name: FlakySceneName): Scene {
     coding,
     conversation,
     answers,
+    nextAsk,
+    ...(nextAsk && { startedAgent: { ...flakyBuild, group: 'working', state: 'working', line_code: 'working', launched_at: tue(11, 2), state_since: tue(11, 2) } }),
+    projectRepositories,
+    ...(picksRepositories && { startRepositories: true, projectRepositories: START_REPOSITORIES }),
   };
 }
 
@@ -1476,6 +1546,7 @@ export function sceneOf(name: SceneName, options: SceneOptions = {}): Scene {
     case 'wi-working':
     case 'wi-asks':
     case 'wi-handoff':
+    case 'wi-handoff-warning':
     case 'wi-handoff-long':
     case 'wi-stopped':
     case 'wi-no-terminal':
@@ -1486,7 +1557,11 @@ export function sceneOf(name: SceneName, options: SceneOptions = {}): Scene {
     case 'wi-anton-build':
     case 'wi-sent-back':
     case 'wi-signed-off':
-    case 'wi-review-sign-off': return flakyScene(name);
+    case 'wi-review-sign-off':
+    case 'wi-start-build':
+    case 'wi-start-repositories':
+    case 'wi-start-no-repository':
+    case 'wi-start-long-repository': return flakyScene(name, options);
   }
 }
 
