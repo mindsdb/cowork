@@ -312,6 +312,17 @@ describe('any other end', () => {
     expect(card.queryByRole('button', { name: /^Start anyway/ })).toBeNull();
   });
 
+  it('reads Retry past a warning on the row and the card once the branch step gave no answer', async () => {
+    host.preflight.mockResolvedValue([{ code: 'effort_env_exported', level: 'warning' }]);
+    const copies = [copy(), copy({ card: true })];
+    refuse({ code: 'branch_refused', refusal: { error: 'unavailable' } });
+    for (const shown of copies) {
+      expect(shown.getAllByText(/Click Retry to try again/)[0]).toBeVisible();
+      await waitFor(() => expect(shown.getAllByRole('button', { name: /^Retry/ })[0]).toBeEnabled());
+      expect(shown.queryByRole('button', { name: /^Start anyway/ })).toBeNull();
+    }
+  });
+
   it('is announced only by the copies that announce their asks', () => {
     hold({ by: 'read_failed' });
     expect(why(copy())).toHaveAttribute('role', 'alert');

@@ -2002,6 +2002,7 @@
       "waiting": "대기 중",
       "checking": "원격 확인 중",
       "fetching": "{branch} 가져오는 중",
+      "fetchingBase": "기본 브랜치 가져오는 중",
       "making": "브랜치 만드는 중",
       "done": "완료",
       "failed": "실패"

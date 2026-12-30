@@ -2002,6 +2002,7 @@
       "waiting": "待機中",
       "checking": "リモートを確認中",
       "fetching": "{branch} を取得中",
+      "fetchingBase": "ベースブランチを取得中",
       "making": "ブランチを作成中",
       "done": "完了",
       "failed": "失敗"

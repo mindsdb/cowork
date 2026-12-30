@@ -1938,6 +1938,7 @@
       "waiting": "Waiting",
       "checking": "Checking the remote",
       "fetching": "Fetching {branch}",
+      "fetchingBase": "Fetching the base branch",
       "making": "Making the branch",
       "done": "Done",
       "failed": "Failed"

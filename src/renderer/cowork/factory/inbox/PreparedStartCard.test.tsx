@@ -856,7 +856,8 @@ describe('the first agent’s card', () => {
       expect.anything(), { workItemId: WORK_ITEM, flowAgent: 'review', workKind: 'pr_fix', name: 'flaky-login' }));
   });
 
-  it('reads Retry once Git failed in its branch, as the failure’s words say', async () => {
+  it.each([['with no warning', []], ['past a warning', [{ code: 'effort_env_exported', level: 'warning' }]]])('reads Retry once Git failed in its branch, as the failure’s words say, %s', async (_case, checks) => {
+    host.preflight.mockResolvedValue(checks as never);
     host.checkBranch.mockResolvedValue(branchAnswer as never);
     vi.mocked(readStartPrefill).mockResolvedValue(row('claude-opus-5-5', 'high'));
     answer.mockResolvedValue({ ok: false, refusal: { code: 'branch_refused', refusal: { error: 'git_failed', failures: [

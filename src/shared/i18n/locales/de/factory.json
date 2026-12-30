@@ -1938,6 +1938,7 @@
       "waiting": "Wartet",
       "checking": "Remote wird geprüft",
       "fetching": "{branch} wird abgerufen",
+      "fetchingBase": "Basis-Branch wird abgerufen",
       "making": "Branch wird angelegt",
       "done": "Fertig",
       "failed": "Fehlgeschlagen"

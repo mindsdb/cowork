@@ -247,7 +247,6 @@ function StageCard({ ask, slot, children }: { ask: FactoryAsk; slot: HTMLElement
 
 const NO_HANDOFFS: readonly FactoryAsk[] = [];
 
-/** The Inbox, work-item page, and agent tab render the same Ask projection. */
 /* A sign-off's card leaves as its click signs off, with the focus of the
    button it was, and the next agent's card comes in its place, in one update
    or two. That card then takes the focus, unless the person moved it. On the
@@ -281,6 +280,7 @@ function useNextAgentFocus(asks: readonly FactoryAsk[]) {
   };
 }
 
+/** The Inbox, work-item page, and agent tab render the same Ask projection. */
 export function FactoryAskCards({ asks: given, handoffs = NO_HANDOFFS, revealedAsk, agentName, agentRow, workItemTitle, workItemMode, onAnswer, onOpenAgent, inAgentView, onOpenTerminal, onOpenPage, onStarted, onOutcome, announce, models, modelMeta, recoveries, retainStarts, signOffFirst, autoStarts, onOpenWorkItem, terminalBelow,
   layout = 'cards', extraRows = [], foldRepeated = true, stopHereFailures, transcript }: FactoryAskCardsProps) {
   const { t } = useTranslation('factory');

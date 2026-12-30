@@ -120,7 +120,9 @@ describe('while the next agent starts', () => {
     const started = begin();
     act(() => started.asks());
     expect(status).toHaveTextContent('Build is starting.');
+    expect(region().queryByRole('alert')).toBeNull();
     await waitFor(() => expect(lines()).toHaveLength(3));
+    expect(region().queryByRole('alert')).toBeNull();
     expect(words()?.closest('[aria-live], [role="status"], [role="alert"]')).toBeNull();
     expect(region().getByRole('list').closest('[aria-live], [role="status"], [role="alert"]')).toBeNull();
   });
@@ -135,6 +137,18 @@ describe('while the next agent starts', () => {
     expect(region().getByRole('list', { name: 'Build’s start in each repository' })).toBeVisible();
     expect(region().getByRole('progressbar', { name: 'server: Fetching staging' })).toHaveAttribute('aria-valuenow', '50');
     expect(region().getAllByRole('progressbar')).toHaveLength(2);
+  });
+
+  it('draws the project’s only repository for a work item that names none, also once its branch is recorded', async () => {
+    const [server] = THREE;
+    vi.mocked(readBranchRun).mockResolvedValue(run(['fetching'], [server]));
+    const view = render(<Page asks={[next]} repositories={[]} />);
+    const started = begin();
+    act(() => started.asks());
+    await waitFor(() => expect(lines()).toEqual(['serverFetching the base branch']));
+    expect(words()).toHaveTextContent('Build·Working·Fetching 1 repository');
+    view.rerender(<Page asks={[next]} repositories={[repository('server', '2026-12-01T10:00:00Z')]} />);
+    expect(lines()).toHaveLength(1);
   });
 
   it('counts only the repositories without a branch, and names no step where each has one', () => {

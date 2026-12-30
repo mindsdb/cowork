@@ -1938,6 +1938,7 @@
       "waiting": "En attente",
       "checking": "Vérification du dépôt distant",
       "fetching": "Récupération de {branch}",
+      "fetchingBase": "Récupération de la branche de base",
       "making": "Création de la branche",
       "done": "Terminé",
       "failed": "Échec"

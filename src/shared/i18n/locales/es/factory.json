@@ -1938,6 +1938,7 @@
       "waiting": "En espera",
       "checking": "Comprobando el remoto",
       "fetching": "Obteniendo {branch}",
+      "fetchingBase": "Obteniendo la rama base",
       "making": "Creando la rama",
       "done": "Listo",
       "failed": "Error"

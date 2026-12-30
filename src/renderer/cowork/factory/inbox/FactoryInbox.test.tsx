@@ -861,6 +861,24 @@ describe('the side bar', () => {
     expect(rowTitles('Needs you')).toEqual([expect.stringContaining('Build didn’t start')]);
   });
 
+  it('names and counts only the asks that still wait while the next agent of their work item starts', async () => {
+    const pick = { launch_mode: 'own_login', model: null, effort: null, ultracode: false } as const;
+    const build = ask('next', { kind: 'next_agent', work_item_id: workItemUuid(1), session_id: 'plan-1', opened_seq: 40, summary: 'Plan is done.', opened_at: minutesAgo(9),
+      handoff: { kind: 'next', flow_agent: 'start_work', report_written: true },
+      proposal: { flow_agent: 'build', harness: 'claude_code', ...pick, start_line: 'Build it.', proposed_by_session_id: null, proposed_by_name: null } });
+    const question = ask('q1', { kind: 'question', work_item_id: workItemUuid(1), session_id: 'plan-1', opened_seq: 41, summary: 'Which export comes first?', opened_at: minutesAgo(1) });
+    state = snapshot({ work_items: [workItem(1, { id: workItemUuid(1), title: 'Login flake' })], open_asks: [build, question] });
+    render(<Window />);
+    await openStream();
+    const line = () => within(group('Needs you')).getByRole('button', { name: /Login flake/ });
+    const listed = () => within(screen.getByTestId('factory-work-items')).getByRole('button', { name: 'Login flake' }).closest<HTMLElement>('[data-work-item-id]')!;
+    await waitFor(() => expect(listed()).toHaveTextContent('2 asks'));
+    expect(line()).not.toHaveTextContent('Which export comes first?');
+    act(() => { beginStart({ ask_id: 'next', opened_seq: 40, store_epoch: undefined, work_item_id: workItemUuid(1), agent: 'build', pick, own_pick: false }); });
+    expect(listed()).toHaveTextContent('1 ask');
+    expect(line()).toHaveTextContent('Which export comes first?');
+  });
+
   it("lists an Anton coordinator's question as a row that opens its Chat, and counts it as open", async () => {
     state = snapshot({ open_asks: [ask('anton-coordinator', {
       kind: 'question', harness: 'anton', source: 'anton_stream', session_id: 'coordinator-1', work_item_id: null, opened_seq: 40,

@@ -496,8 +496,7 @@ export function PreparedStartCard({ ask, item, source, workItemMode, live, revea
       {tag && <AutoTag kind={tag} />}
       <Button size="sm" variant="primary" disabled={!start.canStart} aria-busy={busy || undefined} aria-keyshortcuts="Meta+Enter"
         onClick={() => { void start.submit(); }}>
-        {start.gate === 'warned' ? factory('launch.startAnyway')
-          : factory(branchRefusalRetries(branch.refusal) ? 'asks.rows.retry' : 'startBox.start')}<kbd aria-hidden="true" className="ml-1.5 text-xs opacity-75">⌘↵</kbd>
+        {factory(branchRefusalRetries(branch.refusal) ? 'asks.rows.retry' : start.gate === 'warned' ? 'launch.startAnyway' : 'startBox.start')}<kbd aria-hidden="true" className="ml-1.5 text-xs opacity-75">⌘↵</kbd>
       </Button>
     </div>
   </section></div>;

@@ -131715,6 +131715,40 @@
       "text": "8281eb1fb308"
     }
   },
+  "factory:agentStart.phase.fetchingBase": {
+    "de": {
+      "from": "ceff510bc59c",
+      "text": "7f2e6cc3ee86"
+    },
+    "es": {
+      "from": "ceff510bc59c",
+      "text": "155704ff7b29"
+    },
+    "fr": {
+      "from": "ceff510bc59c",
+      "text": "f36b54e672ab"
+    },
+    "it": {
+      "from": "ceff510bc59c",
+      "text": "e5d64648cf36"
+    },
+    "ja": {
+      "from": "ceff510bc59c",
+      "text": "93e91134afe6"
+    },
+    "ko": {
+      "from": "ceff510bc59c",
+      "text": "3e143199041c"
+    },
+    "pt-BR": {
+      "from": "ceff510bc59c",
+      "text": "e6ae0573b558"
+    },
+    "zh-CN": {
+      "from": "ceff510bc59c",
+      "text": "3b2a928fc19a"
+    }
+  },
   "factory:agentStart.phase.making": {
     "de": {
       "from": "a45c79cb3107",

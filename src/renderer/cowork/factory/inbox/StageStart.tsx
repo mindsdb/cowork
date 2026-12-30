@@ -27,8 +27,9 @@ export interface StageStart {
   /* How far the branch step has got in each repository, or null for a start
      that makes no branch, and where no read can say. */
   readonly progress: BranchProgress | null;
-  /* How many repositories get their branch in this start, or null while the
-     page has not read the work item's repositories. */
+  /* How many repositories get their branch in this start, or null where the
+     work item doesn't say: before the page has read its repositories, and for
+     one that names none, whose start takes its project's only one. */
   readonly branches: number | null;
 }
 
@@ -57,9 +58,9 @@ export function useStageStart({ item, start: current, asks }: InboxEntry, starti
   const running = start !== null && start.end === null && makesBranch(start.agent, item.work_kind) ? start : null;
   /* The count holds as the start began. The work item records the branches
      while the agent still launches, and the lines stay until it joins. */
-  const without = item.repositories?.filter(repository => repository.branch_created_at === null).length ?? null;
-  const [counted, setCounted] = useState<{ id: string; branches: number } | null>(null);
-  if (running && without !== null && counted?.id !== running.id) setCounted({ id: running.id, branches: without });
+  const without = item.repositories?.length ? item.repositories.filter(repository => repository.branch_created_at === null).length : null;
+  const [counted, setCounted] = useState<{ id: string; branches: number | null } | null>(null);
+  if (running && item.repositories && counted?.id !== running.id) setCounted({ id: running.id, branches: without });
   const branches = running === null ? 0 : counted?.id === running.id ? counted.branches : without;
   const read = useBranchProgress(item.id, branches === 0 ? null : running);
   /* A sidecar that can't say how far it got leaves no line that never moves. */
@@ -117,7 +118,8 @@ export function StartRepositories({ shown: { start, progress }, item }: { shown:
   const names = progress.repositories.map(({ repo }) => repo);
   const phaseWords = ({ phase, resource_id }: RepositoryProgress) => {
     const branch = item.repositories?.find(repository => repository.resource_id === resource_id)?.base_branch;
-    return phase === 'fetching' ? t('agentStart.phase.fetching', { branch: branch ?? '' }) : t('agentStart.phase.' + phase);
+    if (phase !== 'fetching') return t('agentStart.phase.' + phase);
+    return branch ? t('agentStart.phase.fetching', { branch }) : t('agentStart.phase.fetchingBase');
   };
   return <ul className="factory-stage-start__repositories" aria-label={t('agentStart.repositories', { agent: inbox('agents.' + start.agent) })}>
     {progress.repositories.map(repository => {

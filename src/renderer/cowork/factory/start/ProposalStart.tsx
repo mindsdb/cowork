@@ -475,7 +475,7 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
         ?? (pick.launch_mode === 'mindshub' && ask?.launch_failure_reason === 'mindshub_cost_records_pending'
           ? { code: 'go_refused', go: 'mindshub_cost_records_pending' } : null)}
       heldError={endedError} starting={running !== null} retries={ended ? endRetriesOnCard(ended) : branchRefusalRetries(branch.refusal)}
-      pastWarnings={branch.refusal?.error === 'git_failed'}
+      pastWarnings={branchRefusalRetries(branch.refusal)}
       onReread={askId ? () => dropSpawnChecks(askId) : undefined} onPendingConfirmed={onStarted}
       failureMessage={t('startBox.answerFailed')}>
       {offered && !later && <StartLine text={line} />}
