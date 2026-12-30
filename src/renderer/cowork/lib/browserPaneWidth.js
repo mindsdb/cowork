@@ -5,7 +5,7 @@ import { useNativeOverlay } from './nativeOverlay';
 /* The browser pane's width beside the chat, as a share of the chat area. One
    value for every task and for Home, kept in localStorage across restarts. */
 
-const KEY = 'anton.browserPane.share';
+const STORAGE_NAME = 'anton.browserPane.share';
 
 const clamp = (share) => Math.max(SHARE_MIN, Math.min(SHARE_MAX, share));
 
@@ -15,7 +15,7 @@ const listeners = new Set();
 
 function read() {
   try {
-    const raw = window.localStorage.getItem(KEY);
+    const raw = window.localStorage.getItem(STORAGE_NAME);
     const stored = raw === null ? Number.NaN : Number(raw);
     return Number.isFinite(stored) ? clamp(stored) : BROWSER_SHARE_DEFAULT;
   } catch {
@@ -39,7 +39,7 @@ export function setBrowserPaneShare(next) {
   if (value === current()) return;
   share = value;
   try {
-    window.localStorage.setItem(KEY, String(value));
+    window.localStorage.setItem(STORAGE_NAME, String(value));
   } catch { /* storage unavailable: the width lasts until the app restarts */ }
   for (const listener of listeners) listener();
 }

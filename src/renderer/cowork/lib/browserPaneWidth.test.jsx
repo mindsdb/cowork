@@ -3,7 +3,7 @@ import { act, renderHook } from '@testing-library/react';
 import { resetBrowserPaneShareForTests, setBrowserPaneShare, useBrowserPaneShare } from './browserPaneWidth';
 import { useNativeOverlayOpen } from './nativeOverlay';
 
-const KEY = 'anton.browserPane.share';
+const STORAGE_NAME = 'anton.browserPane.share';
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -21,13 +21,13 @@ describe('the browser pane width', () => {
   });
 
   it('reads the stored width, clamped to the divider bounds', () => {
-    window.localStorage.setItem(KEY, '0.64');
+    window.localStorage.setItem(STORAGE_NAME, '0.64');
     expect(renderHook(() => useBrowserPaneShare()).result.current.share).toBe(0.64);
     resetBrowserPaneShareForTests();
-    window.localStorage.setItem(KEY, '0.95');
+    window.localStorage.setItem(STORAGE_NAME, '0.95');
     expect(renderHook(() => useBrowserPaneShare()).result.current.share).toBe(0.78);
     resetBrowserPaneShareForTests();
-    window.localStorage.setItem(KEY, 'wide');
+    window.localStorage.setItem(STORAGE_NAME, 'wide');
     expect(renderHook(() => useBrowserPaneShare()).result.current.share).toBe(0.5);
   });
 
@@ -35,7 +35,7 @@ describe('the browser pane width', () => {
     const { result } = renderHook(() => useBrowserPaneShare());
     act(() => result.current.setShare(0.1));
     expect(result.current.share).toBe(0.32);
-    expect(window.localStorage.getItem(KEY)).toBe('0.32');
+    expect(window.localStorage.getItem(STORAGE_NAME)).toBe('0.32');
   });
 
   it('works without storage, for this run only', () => {
