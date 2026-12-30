@@ -86,12 +86,12 @@ describe('installQuitSignalHandlers', () => {
 
 describe('keepAppThroughSessionEnd', () => {
   const LIMIT_OFF = 'disable-gpu-process-crash-limit';
-  function guarded(platform: NodeJS.Platform) {
+  function guarded(platform: NodeJS.Platform, launchedWith: string[] = []) {
     const emitter = new EventEmitter();
-    const switches = new Set<string>();
+    const switches = new Set<string>(launchedWith);
     keepAppThroughSessionEnd({
       on: (event, listener) => emitter.on(event, listener),
-      commandLine: { appendSwitch: (name) => { switches.add(name); }, removeSwitch: (name) => { switches.delete(name); } },
+      commandLine: { hasSwitch: (name) => switches.has(name), appendSwitch: (name) => { switches.add(name); }, removeSwitch: (name) => { switches.delete(name); } },
     }, platform);
     return { switches, gone: (type: string, reason: string) => emitter.emit('child-process-gone', {}, { type, reason }) };
   }
@@ -122,6 +122,13 @@ describe('keepAppThroughSessionEnd', () => {
     vi.advanceTimersByTime(SESSION_END_WAIT_MS);
     expect(switches.size).toBe(0);
     gone('GPU', 'launch-failed');
+    expect([...switches]).toEqual([LIMIT_OFF]);
+  });
+
+  it('keeps the switch of someone who started the app with it', () => {
+    const { switches, gone } = guarded('linux', [LIMIT_OFF]);
+    gone('GPU', 'launch-failed');
+    vi.advanceTimersByTime(SESSION_END_WAIT_MS);
     expect([...switches]).toEqual([LIMIT_OFF]);
   });
 

@@ -16,6 +16,7 @@ import { buildKind } from './cowork-home';
 import { devRun } from './dev-run';
 import { keychainServiceName } from './channels';
 import { storeScope } from './keychain-service';
+import { openPasswordStore } from './password-store';
 
 const SERVICE_NAME = keychainServiceName('cowork-custom-mcp', buildKind(), devRun());
 // 1800 bytes are 2400 base64 characters, all ASCII, so 2400 bytes in any encoding.
@@ -32,20 +33,9 @@ export class CustomMcpKeychainError extends Error {
   }
 }
 
-/** The keytar module itself; callers use `keytar()`, which imports it only once. */
-async function importKeytar() {
-  return (await import('keytar')).default;
-}
-
-let keytarModule: ReturnType<typeof importKeytar> | null = null;
-
-/** keytar, imported once and shared, so calls that start together all use the same module. */
+/** keytar, once the keychain is open. */
 async function keytar() {
-  keytarModule ??= importKeytar().catch((err: unknown) => {
-    keytarModule = null;
-    throw err;
-  });
-  return keytarModule;
+  return call('be opened', openPasswordStore);
 }
 
 function connectionPrefix(storeRoot: string, id: string): string {
@@ -64,6 +54,7 @@ async function call<T>(what: string, run: () => Promise<T>): Promise<T> {
   try {
     return await run();
   } catch (err) {
+    if (err instanceof CustomMcpKeychainError) throw err;
     throw new CustomMcpKeychainError(`the keychain could not ${what}`, err);
   }
 }

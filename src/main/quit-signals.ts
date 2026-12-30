@@ -59,11 +59,11 @@ export const SESSION_END_WAIT_MS = 2_000;
 export function keepAppThroughSessionEnd(
   app: {
     on: (event: 'child-process-gone', listener: (event: unknown, details: { type: string; reason: string }) => void) => unknown;
-    commandLine: { appendSwitch: (name: string) => void; removeSwitch: (name: string) => void };
+    commandLine: { hasSwitch: (name: string) => boolean; appendSwitch: (name: string) => void; removeSwitch: (name: string) => void };
   },
   platform: NodeJS.Platform = process.platform,
 ): void {
-  if (platform !== 'linux') return;
+  if (platform !== 'linux' || app.commandLine.hasSwitch(KEEP_WITHOUT_GPU)) return;
   let held = false;
   app.on('child-process-gone', (_event, details) => {
     if (held || details.type !== 'GPU' || details.reason !== 'launch-failed') return;

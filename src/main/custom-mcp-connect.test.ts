@@ -15,6 +15,9 @@ vi.mock('electron', () => ({ session: { defaultSession: { resolveProxy: async ()
 vi.mock('./cowork-home', () => ({ buildKind: () => 'dev' }));
 vi.mock('./keychain-fallback', () => ({ getFallbackPassword: vi.fn(), setFallbackPassword: vi.fn(), deleteFallbackPassword: vi.fn() }));
 
+/* On Linux, opening the store writes an entry of its own, which password-store.test.ts covers. */
+Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true });
+
 /** The OS keychain: account -> password, for the one custom MCP service. */
 const keychain = vi.hoisted(() => ({
   entries: new Map<string, string>(), failWrites: false, failFind: false, writesBeforeFailure: Infinity,
