@@ -25,9 +25,6 @@ export type WebSource = {
   publishedDate: string | null;
   /** The site's icon as a data:image URI, or null: the card shows a globe. */
   icon: string | null;
-  /** The server held this source back from the agent (Jev flagged it as a
-   *  possible prompt injection): shown dimmed, never counted as cited. */
-  flagged: boolean;
 };
 
 export type WebSources = {
@@ -64,7 +61,7 @@ export function plainText(value: unknown): string {
 }
 
 /* An icon the server read off the site: a base64 data:image URI, nothing else. */
-const ICON_PATTERN = /^data:image\/(?:png|gif|jpeg|webp|avif|x-icon|vnd\.microsoft\.icon|svg\+xml);base64,[A-Za-z0-9+/]+={0,2}$/;
+const ICON_PATTERN = /^data:image\/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
 const iconOf = (value: unknown) => {
   const icon = text(value);
   return ICON_PATTERN.test(icon) ? icon : null;
@@ -108,7 +105,6 @@ function readSources(sources: unknown): WebSource[] {
       quote: plainText(s.quote),
       publishedDate: text(s.published_date) || null,
       icon: iconOf(s.icon),
-      flagged: s.flagged === true,
     });
   }
   return parsed.sort((a, b) => a.n - b.n);
@@ -141,8 +137,7 @@ export const CITATION_PATTERN = /\[(\d{1,3})\]/g;
  *  with no source is not a citation, and an agent turn cites none. */
 export function citedSourceNumbers(answer: string | null | undefined, webSources: WebSources | null | undefined): number[] {
   if (!answer || !citesInline(webSources)) return [];
-  // A source held back from the agent is never a citation, even if a [n] names it.
-  const known = new Set(webSources.sources.filter((s) => !s.flagged).map((s) => s.n));
+  const known = new Set(webSources.sources.map((s) => s.n));
   const cited = new Set<number>();
   for (const m of answer.matchAll(CITATION_PATTERN)) {
     const n = Number(m[1]);
@@ -266,7 +261,7 @@ export function citedTurnSources(
   // The model's own citations name pages; a link in the answer may name the site.
   const named = keys(stepSources?.citedUrls || []);
   const linked = keys(linkedUrls(answer || ''));
-  const keyed = sources.filter((src) => !src.flagged).map((src) => ({ n: src.n, key: urlKey(src.url) }));
+  const keyed = sources.map((src) => ({ n: src.n, key: urlKey(src.url) }));
   const cited = new Set<number>();
   for (const { full } of named) {
     for (const src of keyed) if (src.key?.full === full) cited.add(src.n);

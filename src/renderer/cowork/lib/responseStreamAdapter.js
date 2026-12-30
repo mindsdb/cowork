@@ -730,8 +730,8 @@ export function reduceStream(state, event, now = Date.now, { replay = false } = 
       error: event.error || event.message || tr('responseFailed'),
       // Stable wire code (e.g. 'token_limit') so the renderer can show a
       // richer affordance — the out-of-credits card — instead of plain text.
-      webSearching: null,
       errorCode: event.code || null,
+      webSearching: null,
       currentThought: null,
       firstTake: CLEARED_TAKE,
       // Present only when a partial assistant row was persisted before the
@@ -1520,6 +1520,15 @@ export function reduceStream(state, event, now = Date.now, { replay = false } = 
       }
     }
 
+    /* The server is searching the web before the answer (ENG-6076): the
+       evidence panel's searching line, until the sources arrive. Not a step:
+       the panel stands for the search. */
+    if (phase === 'web_search') {
+      if (state.webSources || state.bodyIsAnswer || state.status === 'done' || state.status === 'error') return state;
+      const query = typeof event.query === 'string' ? event.query.trim() : '';
+      return { ...state, webSearching: { query, startedAt: state.webSearching?.startedAt ?? eventTs } };
+    }
+
     // anton is deliberately idle, waiting out a velocity rate-limit before
     // resuming the same step (ENG-1537). Surfaced as an ephemeral live line —
     // the turn is NOT failing, so it must not look like an error, and it must
@@ -1531,15 +1540,6 @@ export function reduceStream(state, event, now = Date.now, { replay = false } = 
     // Every other ad-hoc phase falls through to the `return state` at the
     // bottom of this block and is discarded as noise — which is exactly why
     // this needs an explicit branch.
-    /* The server is searching the web before the answer (ENG-6076): the
-       evidence panel's searching line, until the sources arrive. Not a step:
-       the panel stands for the search. */
-    if (phase === 'web_search') {
-      if (state.webSources || state.bodyIsAnswer || state.status === 'done' || state.status === 'error') return state;
-      const query = typeof event.query === 'string' ? event.query.trim() : '';
-      return { ...state, webSearching: { query, startedAt: state.webSearching?.startedAt ?? eventTs } };
-    }
-
     if (phase === 'rate_limited') {
       const text = event.message || event.content || tr('rateLimitedWaiting');
       // A fresh burst, not an append: this interrupts whatever the model was

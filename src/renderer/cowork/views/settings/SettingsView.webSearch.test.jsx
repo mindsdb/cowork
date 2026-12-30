@@ -52,14 +52,10 @@ function Harness({ initial, onSave }) {
 }
 
 describe('Settings > Web search', () => {
-  it('shows on a server with the settings, and not where it marks them unavailable or lacks them', async () => {
+  it('shows on a server with the settings, and not on one without them', async () => {
     const { unmount } = render(<Harness initial={{ ...BASE, webSearchProvider: 'none' }} onSave={vi.fn()} />);
     expect(await screen.findByText('Web search')).toBeInTheDocument();
     unmount();
-    const second = render(<Harness initial={{ ...BASE, webSearchProvider: 'none', unavailableSettings: { webSearchProvider: true, webSearchBaseUrl: true, webSearchApiKey: true } }} onSave={vi.fn()} />);
-    expect(await screen.findByText('Planning model')).toBeInTheDocument();
-    expect(screen.queryByText('Web search')).toBeNull();
-    second.unmount();
     render(<Harness initial={BASE} onSave={vi.fn()} />);
     expect(await screen.findByText('Planning model')).toBeInTheDocument();
     expect(screen.queryByText('Web search')).toBeNull();

@@ -531,7 +531,7 @@ export function testDecisionModel(target?: {
 /** Runs one search through the web search provider given, or the stored one where left out
  *  (a key of '***' is the stored one; a baseUrl of '' is the provider's own endpoint). */
 export function testWebSearch(target?: {
-  provider?: 'exa' | 'brave' | string | null;
+  provider?: 'mindshub' | 'exa' | 'brave' | null;
   baseUrl?: string | null;
   apiKey?: string | null;
 }): Promise<{ ok: boolean; error: string | null; ms?: number }>;

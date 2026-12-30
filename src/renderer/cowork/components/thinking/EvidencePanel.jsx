@@ -34,9 +34,6 @@ import { useTranslation } from '../../../lib/i18n';
 /** @typedef {import('../../lib/webSources').WebSources} WebSources */
 /** @typedef {import('../../lib/webSources').WebSource} WebSource */
 
-/* '1' open, '0' closed, nothing before the person's first choice. */
-export const EVIDENCE_OPEN_KEY = 'cowork.evidence.open';
-
 /** How many cards the panel shows on a wide screen before "+N more". */
 const EVIDENCE_CARDS_SHOWN = 2;
 
@@ -46,24 +43,6 @@ export const EVIDENCE_FOLD_DELAY_MS = 1000;
 /* How long the fold animates, with room to spare: the answer is held in place
    on screen for that long. */
 const FOLD_ANCHOR_MS = 600;
-
-/** The saved choice: true (open), false (closed), or null before any. */
-export function readEvidenceOpen(storage = globalThis.localStorage) {
-  try {
-    const saved = storage?.getItem(EVIDENCE_OPEN_KEY);
-    return saved === '1' ? true : saved === '0' ? false : null;
-  } catch {
-    return null;
-  }
-}
-
-export function writeEvidenceOpen(open, storage = globalThis.localStorage) {
-  try {
-    storage?.setItem(EVIDENCE_OPEN_KEY, open ? '1' : '0');
-  } catch {
-    // Storage blocked: the choice lasts this visit.
-  }
-}
 
 /* Per turn, keyed by its sources object (the same object on the live row
    and the finished message): the person's own open or close, and whether the
@@ -124,12 +103,6 @@ export function sourceLinkProps(url) {
       openMarkdownHref(url);
     },
   };
-}
-
-/** The small note on a source the server held back from the agent. */
-export function FlaggedNote() {
-  const { t } = useTranslation('chat');
-  return <span className="flex-none text-2xs uppercase tracking-wider text-ink-4" data-testid="source-flagged">{t('evidence.flagged')}</span>;
 }
 
 /** The site's icon (the data:image URI the server sent with the source), or
@@ -194,7 +167,6 @@ function EvidenceCard({ source, cited, index, animate, folded = false }) {
       {...sourceLinkProps(source.url)}
       data-testid="evidence-card"
       data-cited={cited ? '' : undefined}
-      data-flagged={source.flagged ? '' : undefined}
       className={clsx(
         'group/card flex min-w-0 flex-col gap-1 rounded-lg border border-solid px-3 py-2 text-left no-underline',
         'bg-[color-mix(in_srgb,var(--ink)_2.5%,var(--surface))]',
@@ -204,7 +176,6 @@ function EvidenceCard({ source, cited, index, animate, folded = false }) {
         // Past the first two on a wide screen, until "+N more"; a phone's
         // swipe row always has every card.
         folded && 'sm:hidden',
-        source.flagged && 'opacity-55',
         cited ? 'border-[color-mix(in_srgb,var(--accent)_35%,var(--line))]' : 'border-line',
         animate && 'opacity-0 [animation:fadein-up_var(--dur-layout)_var(--ease-out)_var(--stagger)_both]',
       )}
@@ -215,7 +186,6 @@ function EvidenceCard({ source, cited, index, animate, folded = false }) {
         <SourceFavicon icon={source.icon} />
         <span className="min-w-0 truncate text-ink-2" title={source.site}>{source.site}</span>
         {date && <span className="flex-none text-ink-4">· {date}</span>}
-        {source.flagged && <span className="ml-auto"><FlaggedNote /></span>}
         {cited && (
           <span className="ml-auto inline-flex flex-none items-center gap-1 text-accent" data-testid="evidence-cited">
             <span aria-hidden="true" className="inline-block h-1.5 w-1.5 rounded-full bg-accent" />

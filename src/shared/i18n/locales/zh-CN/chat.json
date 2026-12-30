@@ -560,8 +560,7 @@
     "citationLabel": "来源 {n}：{site}",
     "searching": "正在搜索网络…",
     "searchingFor": "正在网络上搜索“{query}”…",
-    "more": "+{count} 个",
-    "flagged": "已对代理隐藏"
+    "more": "+{count} 个"
   },
   "sources": {
     "summary": "来源 · 已引用 {cited} 个 · 另有 {more} 个",

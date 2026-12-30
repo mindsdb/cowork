@@ -560,8 +560,7 @@
     "citationLabel": "Fonte {n}: {site}",
     "searching": "Ricerca sul web…",
     "searchingFor": "Ricerca sul web di «{query}»…",
-    "more": "+{count} altre",
-    "flagged": "Nascosta all’agente"
+    "more": "+{count} altre"
   },
   "sources": {
     "summary": "Fonti · {cited} citate · altre {more}",

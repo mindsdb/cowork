@@ -560,8 +560,7 @@
     "citationLabel": "출처 {n}: {site}",
     "searching": "웹 검색 중…",
     "searchingFor": "웹에서 “{query}” 검색 중…",
-    "more": "+{count}개 더",
-    "flagged": "에이전트에게 숨김"
+    "more": "+{count}개 더"
   },
   "sources": {
     "summary": "출처 · {cited}개 인용 · 외 {more}개",

@@ -18,7 +18,7 @@ describe('parseWebSources', () => {
     expect(parsed).toMatchObject({ query: 'when was the airplane invented', searchMs: 280, route: 'direct' });
     expect(parsed?.sources.map((s) => s.n)).toEqual([1, 2]);
     expect(parsed?.sources[1]).toEqual({
-      n: 2, url: 'https://www.nasa.gov/wright', site: 'nasa.gov', title: 'Wright Flyer', quote: 'the first powered flight', publishedDate: '2023-05-01', icon: null, flagged: false,
+      n: 2, url: 'https://www.nasa.gov/wright', site: 'nasa.gov', title: 'Wright Flyer', quote: 'the first powered flight', publishedDate: '2023-05-01', icon: null,
     });
   });
 
@@ -39,7 +39,7 @@ describe('parseWebSources', () => {
       ],
     });
     expect(parsed?.sources).toEqual([
-      { n: 1, url: 'https://a.example/x', site: 'a.example', title: '', quote: '', publishedDate: null, icon: null, flagged: false },
+      { n: 1, url: 'https://a.example/x', site: 'a.example', title: '', quote: '', publishedDate: null, icon: null },
     ]);
   });
 
@@ -83,13 +83,14 @@ describe('source icons', () => {
 
   it('keeps a base64 data:image icon', () => {
     expect(iconOf('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==')).toBe('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==');
-    expect(iconOf('data:image/svg+xml;base64,PHN2Zy8+')).toBe('data:image/svg+xml;base64,PHN2Zy8+');
-    expect(iconOf('data:image/avif;base64,AAAAIGZ0eXBhdmlm')).toBe('data:image/avif;base64,AAAAIGZ0eXBhdmlm');
+    expect(iconOf('data:image/webp;base64,UklGRg==')).toBe('data:image/webp;base64,UklGRg==');
   });
 
   it('drops anything else: a remote address, another type, or no icon', () => {
     expect(iconOf('https://a.example/favicon.ico')).toBeNull();
     expect(iconOf('data:text/html;base64,PGgxPg==')).toBeNull();
+    expect(iconOf('data:image/svg+xml;base64,PHN2Zy8+')).toBeNull();
+    expect(iconOf('data:image/avif;base64,AAAAIGZ0eXBhdmlm')).toBeNull();
     expect(iconOf('data:image/png,not-base64 <x>')).toBeNull();
     expect(iconOf(undefined)).toBeNull();
   });
@@ -139,21 +140,3 @@ describe('plainText', () => {
     expect(parsed?.sources[0]).toMatchObject({ title: 'Salesforce', quote: 'Enterprise AI' });
   });
 });
-
-describe('flagged sources', () => {
-  const flagged = parseWebSources({ route: 'direct', sources: [
-    { n: 1, url: 'https://a.example/p', site: 'a.example' },
-    { n: 2, url: 'https://b.example/p', site: 'b.example', flagged: true },
-  ] });
-
-  it('reads flagged only when the server says true', () => {
-    expect(flagged?.sources.map((s) => s.flagged)).toEqual([false, true]);
-  });
-
-  it('never counts a flagged source as cited, by [n] or by URL', () => {
-    expect(citedSourceNumbers('Per [1] and [2].', flagged)).toEqual([1]);
-    const steps = addStepSources(null, parseStepSources({ origin: 'agent_step', sources: [{ n: 3, url: 'https://c.example/p', flagged: true }], cited_urls: ['https://c.example/p'] })!, 'tool:t');
-    expect([...citedTurnSources('See https://b.example/p.', { ...flagged!, route: 'agent' }, steps)]).toEqual([]);
-  });
-});
-

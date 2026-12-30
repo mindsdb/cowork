@@ -70,12 +70,5 @@ describe('citations', () => {
       vi.useRealTimers();
     }
   });
-
-  it('gives a source held back from the agent no chip', () => {
-    const sources = SOURCES.map((s) => (s.n === 2 ? { ...s, flagged: true } : s));
-    const { container } = render(<MarkdownContent text="First [1], second [2]." isAssistant webSources={sources} />);
-    expect(screen.getAllByTestId('citation-chip').map((c) => c.textContent)).toEqual(['1']);
-    expect(container.textContent).toContain('second [2]');
-  });
 });
 

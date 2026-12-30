@@ -184,23 +184,8 @@ describe('WebSearchSettingsGroup', () => {
 });
 
 describe('webSearchSettingsShown', () => {
-  const row = (key, value, extra = {}) => ({ key, value, is_set: false, is_sensitive: false, ...extra });
-
-  it('hides the group where the server marks the settings unavailable; null or missing is available', () => {
-    const rows = (available) => [
-      row('web_search_provider', 'none', { available }),
-      row('web_search_base_url', '', { available }),
-      row('web_search_api_key', null, { is_sensitive: true, available }),
-    ];
-    expect(webSearchSettingsShown(transformSettingsRows(rows(false)))).toBe(false);
-    expect(webSearchSettingsShown(transformSettingsRows(rows(null)))).toBe(true);
-    expect(webSearchSettingsShown(transformSettingsRows(rows(undefined)))).toBe(true);
+  it('shows the group on a server that lists the setting', () => {
+    expect(webSearchSettingsShown(transformSettingsRows([{ key: 'web_search_provider', value: 'none', is_set: false, is_sensitive: false }]))).toBe(true);
     expect(webSearchSettingsShown(transformSettingsRows([]))).toBe(false);
   });
-
-  it('renders nothing when unavailable', () => {
-    const { container } = render(<Form initial={{ unavailableSettings: { webSearchProvider: true } }} />);
-    expect(container).toBeEmptyDOMElement();
-  });
 });
-

@@ -25,21 +25,18 @@ import { llmViaMindsHub } from '../../lib/voice/voicePrefs';
    models run on MindsHub, or where it is already the choice.
 
    A server that predates the settings lists no `web_search_provider` and
-   would refuse to save it, so the group shows nothing there; nor where a
-   server marks the settings unavailable (`available: false`).
-   See webSearchSettingsShown.
+   would refuse to save it, so the group shows nothing there
+   (webSearchSettingsShown).
 
    The server clears the stored key when the provider or URL changes without
    a new one, so after such a change the key field reads empty, not saved.
    A save the server refuses over the URL (`urlError`, its message) shows
    under the URL field until the URL is edited. */
 
-/** Whether Settings shows the group: the server has the settings, and hasn't
- *  marked them unavailable (null or missing reads as available). */
+/** Whether Settings shows the group: the server has the settings (every
+ *  server that does lists web_search_provider). */
 export function webSearchSettingsShown(settings) {
-  if (settings?.webSearchProvider === undefined) return false;
-  const unavailable = settings?.unavailableSettings || {};
-  return !['webSearchProvider', 'webSearchBaseUrl', 'webSearchApiKey'].some((k) => unavailable[k]);
+  return settings?.webSearchProvider !== undefined;
 }
 
 /* The picker's choices. 'exa-compatible' is the server's 'exa' at a custom URL. */

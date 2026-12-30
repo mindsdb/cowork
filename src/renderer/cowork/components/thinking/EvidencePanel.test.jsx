@@ -6,7 +6,7 @@ vi.mock('../../../platform/host', () => ({
 }));
 
 import {
-  EVIDENCE_FOLD_DELAY_MS, EvidencePanel, IconStack, readEvidenceOpen, writeEvidenceOpen,
+  EVIDENCE_FOLD_DELAY_MS, EvidencePanel, IconStack,
 } from './EvidencePanel';
 import { GENTLE_FOLD_MS } from '../../hooks/useFold';
 import { parseWebSources } from '../../lib/webSources';
@@ -88,14 +88,6 @@ describe('EvidencePanel', () => {
     fireEvent.click(more);
     expect(cards().some((c) => c.className.includes('sm:hidden'))).toBe(false);
     expect(screen.queryByTestId('evidence-more')).toBeNull();
-  });
-
-  it('dims a source held back from the agent and says so', () => {
-    render(<EvidencePanel webSources={{ ...WEB, sources: WEB.sources.map((s) => (s.n === 3 ? { ...s, flagged: true } : s)) }} />);
-    expect(cards()[2]).toHaveAttribute('data-flagged');
-    expect(cards()[2].className).toContain('opacity-55');
-    expect(within(cards()[2]).getByTestId('source-flagged').textContent).toBe('Hidden from the agent');
-    expect(cards()[0]).not.toHaveAttribute('data-flagged');
   });
 
   it('has no "+N more" with two cards or fewer', () => {
@@ -186,21 +178,5 @@ describe('searching', () => {
   it('says only that it is searching when the step names no query', () => {
     render(<EvidencePanel webSources={null} searching={{ query: '' }} />);
     expect(screen.getByTestId('evidence-searching').textContent).toBe('Searching the web…');
-  });
-});
-
-describe('the saved choice', () => {
-  it('reads back what was written, and nothing before a choice', () => {
-    expect(readEvidenceOpen()).toBeNull();
-    writeEvidenceOpen(true);
-    expect(readEvidenceOpen()).toBe(true);
-    writeEvidenceOpen(false);
-    expect(readEvidenceOpen()).toBe(false);
-  });
-
-  it('survives storage that throws', () => {
-    const broken = { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('blocked'); } };
-    expect(readEvidenceOpen(broken)).toBeNull();
-    expect(() => writeEvidenceOpen(true, broken)).not.toThrow();
   });
 });

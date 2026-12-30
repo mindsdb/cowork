@@ -14,13 +14,36 @@
 import { createContext, memo, useContext, useMemo, useState } from 'react';
 import clsx from 'clsx';
 import { Collapsible } from '../ui';
-import { FlaggedNote, IconStack, SourceFavicon, readEvidenceOpen, sourceLinkProps, writeEvidenceOpen } from './EvidencePanel';
+import { IconStack, SourceFavicon, sourceLinkProps } from './EvidencePanel';
 import { allTurnSources, citedTurnSources, citesWithChips, sourcesForStep } from '../../lib/webSources';
 import { useTranslation } from '../../../lib/i18n';
 
 /** @typedef {import('../../lib/webSources').WebSource} WebSource */
 /** @typedef {import('../../lib/webSources').WebSources} WebSources */
 /** @typedef {import('../../lib/webSources').StepSources} StepSources */
+
+/* Whether the Sources footer is open: '1' open, '0' closed, nothing before
+   the person's first choice. The key keeps the name it had when the evidence
+   panel held this choice, so a saved choice carries over. */
+export const SOURCES_FOOTER_OPEN_KEY = 'cowork.evidence.open';
+
+/** The saved choice: true (open), false (closed), or null before any. */
+export function readSourcesFooterOpen(storage = globalThis.localStorage) {
+  try {
+    const saved = storage?.getItem(SOURCES_FOOTER_OPEN_KEY);
+    return saved === '1' ? true : saved === '0' ? false : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeSourcesFooterOpen(open, storage = globalThis.localStorage) {
+  try {
+    storage?.setItem(SOURCES_FOOTER_OPEN_KEY, open ? '1' : '0');
+  } catch {
+    // Storage blocked: the choice lasts this visit.
+  }
+}
 
 /** How many of a step's cards show before "+N". */
 const STEP_CARDS_SHOWN = 2;
@@ -53,12 +76,10 @@ function StepSourceCard({ source, animate, index }) {
     <a
       {...sourceLinkProps(source.url)}
       data-testid="step-source-card"
-      data-flagged={source.flagged ? '' : undefined}
       className={clsx(
         'flex min-w-0 max-w-full flex-col gap-0.5 rounded-md border border-solid border-line px-2 py-1.5 text-left no-underline sm:max-w-[260px]',
         'bg-[color-mix(in_srgb,var(--ink)_2.5%,var(--surface))] hover:border-[var(--line-2)]',
         'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
-        source.flagged && 'opacity-55',
         animate && 'opacity-0 [animation:fadein-up_var(--dur-layout)_var(--ease-out)_var(--stagger)_both]',
       )}
       style={animate ? { '--stagger': `calc(${index * 2} * var(--dur-stagger))` } : undefined}
@@ -66,7 +87,6 @@ function StepSourceCard({ source, animate, index }) {
       <span className="flex min-w-0 items-center gap-1.5 text-xs text-ink-3">
         <SourceFavicon icon={source.icon} size={12} />
         <span className="min-w-0 truncate">{source.site}</span>
-        {source.flagged && <FlaggedNote />}
       </span>
       {(source.quote || source.title) && (
         <span className="line-clamp-2 text-xs leading-snug text-ink-2">
@@ -142,16 +162,11 @@ function ConsultedRow({ source }) {
       <a
         {...sourceLinkProps(source.url)}
         data-testid="footer-consulted"
-        data-flagged={source.flagged ? '' : undefined}
-        className={clsx(
-          'flex min-w-0 items-center gap-1.5 rounded-md px-1 py-0.5 text-left text-sm no-underline hover:bg-surface-2/60 focus-visible:outline-2 focus-visible:outline-accent',
-          source.flagged && 'opacity-55',
-        )}
+        className="flex min-w-0 items-center gap-1.5 rounded-md px-1 py-0.5 text-left text-sm no-underline hover:bg-surface-2/60 focus-visible:outline-2 focus-visible:outline-accent"
       >
         <SourceFavicon icon={source.icon} />
         <span className="flex-none text-ink-3">{source.site}</span>
         {source.title && <span className="min-w-0 truncate text-ink-2">{source.title}</span>}
-        {source.flagged && <FlaggedNote />}
       </a>
     </li>
   );
@@ -165,7 +180,7 @@ function ConsultedRow({ source }) {
  */
 export const SourcesFooter = memo(function SourcesFooter({ webSources = null, stepSources = null, content = '' }) {
   const { t } = useTranslation('chat');
-  const [open, setOpen] = useState(() => readEvidenceOpen() === true);
+  const [open, setOpen] = useState(() => readSourcesFooterOpen() === true);
   const sources = useMemo(() => allTurnSources(webSources, stepSources), [webSources, stepSources]);
   const cited = useMemo(() => citedTurnSources(content, webSources, stepSources), [content, webSources, stepSources]);
   if (sources.length === 0) return null;
@@ -186,7 +201,7 @@ export const SourcesFooter = memo(function SourcesFooter({ webSources = null, st
 
   const onOpenChange = (next) => {
     setOpen(next);
-    writeEvidenceOpen(next);
+    writeSourcesFooterOpen(next);
   };
 
   return (

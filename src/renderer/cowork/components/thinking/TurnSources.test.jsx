@@ -5,9 +5,8 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 
 vi.mock('../../../platform/host', () => ({ host: { isWeb: false, getApiOrigin: () => 'http://localhost:1', openExternal: vi.fn(async () => {}) } }));
 
-import { SourcesFooter, StepSourceCards, TurnSourcesProvider } from './TurnSources';
+import { SOURCES_FOOTER_OPEN_KEY, SourcesFooter, StepSourceCards, TurnSourcesProvider, readSourcesFooterOpen, writeSourcesFooterOpen } from './TurnSources';
 import { ThinkingBlock } from './ThinkingBlock';
-import { EVIDENCE_OPEN_KEY } from './EvidencePanel';
 import { addStepSources, parseStepSources, parseWebSources } from '../../lib/webSources';
 import { host } from '../../../platform/host';
 
@@ -55,7 +54,7 @@ describe('SourcesFooter', () => {
   });
 
   it("numbers an agent turn's cited sources by first citation, gaps in the turn-wide n closed", () => {
-    localStorage.setItem(EVIDENCE_OPEN_KEY, '1');
+    localStorage.setItem(SOURCES_FOOTER_OPEN_KEY, '1');
     const later = steps([
       [{ tool_use_id: 't1', sources: [src(3, 'nasa.gov'), src(9, 'loc.gov')], cited_urls: ['https://loc.gov/page-9'] }, 'tool:t1'],
     ]);
@@ -66,7 +65,7 @@ describe('SourcesFooter', () => {
   });
 
   it("keeps a direct answer's turn-wide n, to match its chips", () => {
-    localStorage.setItem(EVIDENCE_OPEN_KEY, '1');
+    localStorage.setItem(SOURCES_FOOTER_OPEN_KEY, '1');
     const direct = parseWebSources({ route: 'direct', sources: [src(1, 'a.example'), src(2, 'b.example'), src(3, 'c.example')] });
     render(<SourcesFooter webSources={direct} content="Per [3] and [1]." />);
     expect(screen.getAllByTestId('footer-cited').map((r) => r.textContent.match(/^\d+/)[0])).toEqual(['1', '3']);
@@ -91,33 +90,20 @@ describe('SourcesFooter', () => {
     const { unmount } = render(<SourcesFooter webSources={DIRECT()} content="" />);
     expect(footerLine().getAttribute('aria-expanded')).toBe('false');
     fireEvent.click(footerLine());
-    expect(localStorage.getItem(EVIDENCE_OPEN_KEY)).toBe('1');
+    expect(localStorage.getItem(SOURCES_FOOTER_OPEN_KEY)).toBe('1');
     unmount();
     render(<SourcesFooter webSources={DIRECT()} content="" />);
     expect(footerLine().getAttribute('aria-expanded')).toBe('true');
   });
 
   it('opens a source in a new tab through the host', () => {
-    localStorage.setItem(EVIDENCE_OPEN_KEY, '1');
+    localStorage.setItem(SOURCES_FOOTER_OPEN_KEY, '1');
     render(<SourcesFooter webSources={DIRECT()} content="[1]" />);
     const row = screen.getAllByTestId('footer-cited')[0];
     expect(row.getAttribute('target')).toBe('_blank');
     expect(row.getAttribute('rel')).toContain('noopener');
     fireEvent.click(row);
     expect(host.openExternal).toHaveBeenCalledWith('https://weather.gov/page-1');
-  });
-});
-
-describe('flagged sources', () => {
-  it('show dimmed, marked hidden from the agent, and never cited', () => {
-    localStorage.setItem(EVIDENCE_OPEN_KEY, '1');
-    const direct = parseWebSources({ route: 'direct', sources: [src(1, 'a.example'), src(2, 'b.example', { flagged: true })] });
-    render(<SourcesFooter webSources={direct} content="Per [1] and [2]." />);
-    expect(footerLine().textContent).toContain('Sources · 1 cited · 1 more');
-    const row = screen.getByTestId('footer-consulted');
-    expect(row).toHaveAttribute('data-flagged');
-    expect(row.className).toContain('opacity-55');
-    expect(row.textContent).toContain('Hidden from the agent');
   });
 });
 
@@ -168,5 +154,25 @@ describe('the steps list', () => {
     expect(screen.getAllByRole('button')[0].textContent).toContain('· 4 sources');
     rerender(<ThinkingBlock steps={[step('s1', 'toolu_1')]} startedAt={1000} endedAt={42_000} />);
     expect(screen.queryByTestId('thinking-source-count')).toBeNull();
+  });
+});
+
+describe("the footer's saved choice", () => {
+  it('keeps the storage key it had, so a saved choice carries over', () => {
+    expect(SOURCES_FOOTER_OPEN_KEY).toBe('cowork.evidence.open');
+  });
+
+  it('reads back what was written, and nothing before a choice', () => {
+    expect(readSourcesFooterOpen()).toBeNull();
+    writeSourcesFooterOpen(true);
+    expect(readSourcesFooterOpen()).toBe(true);
+    writeSourcesFooterOpen(false);
+    expect(readSourcesFooterOpen()).toBe(false);
+  });
+
+  it('survives storage that throws', () => {
+    const broken = { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('blocked'); } };
+    expect(readSourcesFooterOpen(broken)).toBeNull();
+    expect(() => writeSourcesFooterOpen(true, broken)).not.toThrow();
   });
 });
