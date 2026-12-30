@@ -160,7 +160,8 @@
       "edit": "Editar",
       "editAriaLabel": "Editar comentario",
       "pinned": "fijado",
-      "pinnedTip": "Fijado a una parte concreta del artefacto. Haz clic en el comentario para ir allí."
+      "pinnedTip": "Fijado a una parte concreta del artefacto. Haz clic en el comentario para ir allí.",
+      "timeTip": "Un momento o un tramo del video. Haz clic en el comentario para ir allí."
     },
     "errors": {
       "load": "No se pudieron cargar los comentarios",
@@ -745,7 +746,13 @@
     "comment": {
       "onArtifact": "Atiende este comentario sobre el artefacto:",
       "onText": "Atiende este comentario sobre el texto «{quote}»:",
-      "onElement": "Atiende este comentario sobre el elemento `{selector}`:"
+      "onElement": "Atiende este comentario sobre el elemento `{selector}`:",
+      "onTime": "{scope}, atiende este comentario:",
+      "onScope": "Atiende este comentario:"
+    },
+    "scope": {
+      "label": "Qué cambiar",
+      "sentAt": "Sobre {range}:"
     }
   },
   "stats": {
@@ -988,5 +995,186 @@
   },
   "column": {
     "resize": "Cambiar el tamaño del artefacto"
+  },
+  "video": {
+    "player": "Video",
+    "controls": "Controles del video",
+    "play": "Reproducir",
+    "pause": "Pausar",
+    "mute": "Silenciar",
+    "unmute": "Activar sonido",
+    "volume": "Volumen",
+    "fullscreen": "Pantalla completa",
+    "exitFullscreen": "Salir de pantalla completa",
+    "loading": "Cargando el video…",
+    "failed": "No se pudo cargar el video.",
+    "timeline": "Línea de tiempo",
+    "timelineValue": "{time} de {duration}",
+    "timelineValueScene": "{time} de {duration}, escena {scene}",
+    "markers": "Comentarios en la línea de tiempo",
+    "markerLabel": "Comentario {when}: {text}",
+    "sceneLabel": "Escena {label}, {range}",
+    "selection": "Seleccionado: {range}",
+    "clearSelection": "Borrar la selección",
+    "commentAt": "Comentar en {time}",
+    "commentRange": "Comentar sobre {range}",
+    "version": "Versión",
+    "shortcutsHelp": "Espacio o K reproduce y pausa. Las flechas izquierda y derecha avanzan o retroceden 5 segundos, J y L 10 segundos, coma y punto un fotograma. Re Pág y Av Pág van a la escena anterior y a la siguiente. I y O marcan el inicio y el final de un tramo, y Escape lo borra. M silencia, F activa la pantalla completa.",
+    "spokenMoment": "en {time}",
+    "spokenRange": "de {start} a {end}",
+    "scopeLine": "En {range}",
+    "scopeLineScenes": "En {range} ({count, plural, one {escena} other {escenas}}: {scenes})",
+    "scope": {
+      "whole": "Todo el video",
+      "at": "En {time}",
+      "range": "Solo {range}",
+      "onTrack": "{track} · {scope}",
+      "trackWhole": "todo"
+    },
+    "insert": {
+      "at": "Insertar clip en {time}",
+      "over": "Insertar clip sobre {range}",
+      "title": "Insertar un clip",
+      "atLabel": "En {time}",
+      "overLabel": "Sobre {range}",
+      "source": "De dónde sale el clip",
+      "generate": "Generar un clip",
+      "existing": "Clips de este proyecto",
+      "loadingClips": "Cargando los clips del proyecto…",
+      "noClips": "Todavía no hay clips de video en este proyecto.",
+      "insert": "Insertar",
+      "request": "Inserta el clip {path} en {time}"
+    },
+    "generate": {
+      "title": "Generar un clip de video",
+      "mode": "Modo",
+      "modes": {
+        "new": "Clip nuevo",
+        "continue": "Continuar",
+        "edit": "Editar"
+      },
+      "modeHints": {
+        "new": "Un clip a partir de la instrucción y las referencias.",
+        "continue": "Un clip que continúa desde el final del video.",
+        "edit": "El video, cambiado según la instrucción."
+      },
+      "prompt": "Instrucción",
+      "promptPlaceholder": "Un paneo lento sobre una ciudad al atardecer…",
+      "promptHint": "Menciona las referencias en la instrucción por sus etiquetas, como @Image1 o @Video1.",
+      "references": "Referencias",
+      "removeReference": "Quitar {tag}, {name}",
+      "upload": "Subir",
+      "currentFrame": "Fotograma en {time}",
+      "frameName": "Fotograma en {time}",
+      "selectedRange": "Tramo {range}",
+      "wholeVideo": "El video completo",
+      "rangeName": "Tramo {range}",
+      "fromArtifacts": "De artefactos",
+      "duration": "Duración (segundos)",
+      "ratio": "Proporción",
+      "moderation": "Moderación",
+      "moderationLevels": {
+        "auto": "Automática",
+        "low": "Baja"
+      },
+      "costNote": "La generación se cobra por segundo de video y no está cubierta por la retención cero de datos.",
+      "generating": "Generando… {elapsed} (suele tardar de 1 a 4 minutos)",
+      "done": "El clip está listo.",
+      "kept": "El clip se guardó en el proyecto.",
+      "result": "Clip generado",
+      "stopWatching": "Dejar de esperar",
+      "close": "Cerrar",
+      "generate": "Generar",
+      "again": "Generar otro",
+      "keep": "Guardar en el proyecto",
+      "needsPrompt": "Primero describe el clip.",
+      "needsVideo": "Continuar y Editar necesitan un video: abre uno en la vista previa o agrega una referencia de video.",
+      "tooMany": "{kind, select, image {Demasiadas imágenes: como máximo {max}.} video {Demasiados videos: como máximo {max}.} other {Demasiados archivos de audio: como máximo {max}.}}",
+      "unsupportedFile": "“{name}” no puede ser una referencia. Usa imágenes PNG, JPEG o WebP, video MP4, MOV o M4V, o audio MP3, WAV, M4A u Ogg.",
+      "uploadFailed": "No se pudo subir el archivo.",
+      "unavailable": "La generación de video necesita un modelo de video. Elige uno en Configuración, en Agente.",
+      "errors": {
+        "policy": "La política de contenido del proveedor rechazó este clip. Prueba con otra instrucción.",
+        "overloaded": "El servicio de video está ocupado. Inténtalo de nuevo en un minuto.",
+        "zdr": "Tu organización exige retención cero de datos, y la generación de video no puede ofrecerla.",
+        "zdrUnknown": "La generación de video no está disponible ahora: no se pudo comprobar la retención de datos cero. Vuelve a intentarlo en breve.",
+        "noModel": "No hay ningún modelo de video configurado. Elige uno en Configuración.",
+        "disabled": "La generación de video está desactivada para tu organización.",
+        "notOnMindsHub": "La generación de video necesita MindsHub como proveedor de modelos.",
+        "cutOnDesktop": "Los fotogramas y fragmentos de un video se recortan en la app de escritorio. Aquí, añade el video completo como referencia.",
+        "rateLimited": "Demasiados clips a la vez. Inténtalo de nuevo en un minuto.",
+        "failed": "No se pudo generar el clip.",
+        "projectRequired": "Para guardar un clip se necesita un proyecto. Abre un proyecto para guardar clips.",
+        "notFoundAfterStart": "El clip no aparece entre tus clips recientes. Puedes enviarlo de nuevo.",
+        "referencesTooLarge": "Las referencias suman más de 45 MB, el máximo que admite un clip. Quita algunas o usa archivos más cortos o más pequeños.",
+        "needsConform": "Para continuar o editar este video aquí, debe estar a 24 fps, al tamaño del clip y durar de 4 a 30 segundos. Pide a Anton que lo vuelva a exportar así, o hazlo en la app de escritorio.",
+        "referenceTooLong": "Ese video dura más de 30 segundos, el máximo que un clip puede continuar o editar. Selecciona un fragmento más corto o usa un video más corto.",
+        "referenceTooShort": "Ese video dura menos de 4 segundos, el mínimo que un clip puede continuar o editar. Selecciona un fragmento más largo o usa un video más largo."
+      },
+      "mayHaveStarted": "La solicitud no obtuvo respuesta, pero es posible que el clip se siga generando. Revisando tus clips recientes…",
+      "keepNeedsProject": "Abre un proyecto para guardar clips. Puedes ver este aquí.",
+      "referencesTooLarge": "Con “{name}”, las referencias superarían los {mb} MB en total, el máximo que admite un clip.",
+      "referencesLimit": "Hasta {mb} MB de referencias en total.",
+      "needsConformHint": "Continuar y Editar necesitan este video a 24 fps, al tamaño del clip y de 4 a 30 segundos. Pide a Anton que lo vuelva a exportar así, o usa la app de escritorio."
+    },
+    "scopeLineTrack": "{track}, {range}",
+    "scopeLineTrackScenes": "{track}, {range} ({count, plural, one {escena} other {escenas}}: {scenes})",
+    "scopeLineTrackWhole": "{track}, todo el vídeo",
+    "sound": {
+      "scopeWhole": "{track} · todo",
+      "volume": "Volumen",
+      "percent": "{percent}%",
+      "newTrack": "Nueva pista…",
+      "useSimple": "Usar la melodía sencilla",
+      "useGenerated": "Usar música generada",
+      "changeVoice": "Cambiar voz…",
+      "speed": "Velocidad",
+      "speedValue": "{speed}×",
+      "lanes": "Pistas de sonido",
+      "pick": "Pedir cambios solo en la pista {track}",
+      "unpick": "Pedir cambios en todo el vídeo",
+      "lineLabel": "Locución {when}: {text}",
+      "inMix": "{track} en la vista previa",
+      "options": "Opciones de {track}",
+      "apply": "Aplicar",
+      "moodLabel": "¿Cómo debería sonar la nueva pista?",
+      "moodPlaceholder": "Más tranquila, con un crescendo lento",
+      "cancel": "Cancelar",
+      "makeTrack": "Crear la pista",
+      "lineTitle": "Frase de la locución, {range}",
+      "respeak": "Volver a grabar",
+      "trackNames": {
+        "music": "Música",
+        "voice": "Voz",
+        "sfx": "Efectos"
+      },
+      "trackLong": {
+        "music": "Música",
+        "voice": "Locución",
+        "sfx": "Efectos de sonido"
+      },
+      "phrase": {
+        "off": "{track} desactivada",
+        "on": "{track} activada",
+        "volume": "{track} al {percent}% de volumen",
+        "speed": "{track} a velocidad {speed}×"
+      },
+      "request": {
+        "apply": "Remezcla solo el sonido y conserva la imagen: {changes}.",
+        "newMusic": "Crea una nueva pista de música para este vídeo.",
+        "newMusicMood": "Crea una nueva pista de música para este vídeo: {mood}",
+        "musicGenerated": "Usa música generada para este vídeo.",
+        "musicSimple": "Usa la melodía sencilla integrada como música de este vídeo.",
+        "voice": "Cambia la voz de la locución a {name} (id de voz {id}).",
+        "line": "Vuelve a grabar esta frase de la locución así: \"{text}\"",
+        "addMusic": "Añade música a este vídeo.",
+        "addVoice": "Añade una locución a este vídeo."
+      },
+      "add": {
+        "music": "Música",
+        "voice": "Locución"
+      },
+      "stemsUnavailable": "Una pista de sonido no se cargó, así que la vista previa reproduce la mezcla del propio vídeo. Los cambios que apliques la siguen remezclando."
+    }
   }
 }

@@ -401,6 +401,19 @@
       "handedBack": "Devuelto, continuó",
       "stopped": "Traspaso detenido",
       "ended": "Traspaso terminado"
+    },
+    "rows": {
+      "length": "Duración",
+      "look": "Estilo",
+      "shape": "Formato",
+      "sound": "Sonido",
+      "music": "Música",
+      "voice": "Voz",
+      "pace": "Ritmo",
+      "language": "Idioma",
+      "quality": "Calidad",
+      "several": "{row} (elige una o más)",
+      "more": "Más opciones"
     }
   },
   "codingTerminal": {
@@ -962,7 +975,13 @@
     "stopListening": "Dejar de escuchar y terminar la llamada",
     "tapForUpdate": "Toca para escuchar cómo va",
     "activityStep": "Ahora: {step}",
-    "activityRequest": "En ello: {request}"
+    "activityRequest": "En ello: {request}",
+    "relayFallback": "La voz de ElevenLabs no responde, así que esta llamada sigue con una voz de GPT-Live.",
+    "librarySubtitle": "Escucha una muestra y elige la voz de tus llamadas.",
+    "groupGptLive": "GPT-Live",
+    "groupElevenLabs": "ElevenLabs",
+    "moreVoices": "Más voces…",
+    "relayFallbackFunds": "Tu saldo es bajo, así que esta llamada sigue con una voz de GPT-Live."
   },
   "connectorDraft": {
     "notSaved": "Plantilla de conector · sin guardar",
@@ -1066,5 +1085,26 @@
     "allowOnce": "Permitir una vez",
     "alwaysAllow": "Permitir siempre",
     "back": "Atrás"
+  },
+  "voices": {
+    "playSample": "Reproducir una muestra de {name}",
+    "stopSample": "Detener la muestra de {name}",
+    "sampleFailed": "No se pudo reproducir la muestra",
+    "libraryTitle": "Voces",
+    "librarySubtitle": "Escucha una muestra y elige una. Será tu voz predeterminada.",
+    "search": "Buscar voces",
+    "language": "Idioma",
+    "accent": "Acento",
+    "gender": "Género",
+    "any": "Cualquiera",
+    "loadFailed": "No se pudo cargar la lista de voces. Inténtalo de nuevo en un momento.",
+    "loading": "Cargando voces",
+    "none": "Ninguna voz coincide.",
+    "cancel": "Cancelar",
+    "use": "Usar {name}",
+    "choose": "Elige una voz",
+    "more": "Más voces",
+    "answer": "Usa la voz {name} ({id})",
+    "previewUnavailable": "Vista previa no disponible"
   }
 }
