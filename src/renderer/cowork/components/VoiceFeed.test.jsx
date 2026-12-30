@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import VoiceFeed from './VoiceFeed';
+import VoiceFeed, { grouped } from './VoiceFeed';
 import { recentCards } from '../lib/voice/useVoiceFeed';
 
 const card = (id, text, status, extra = {}) => ({ id, text, status, kind: 'goal', t: 1000, ...extra });
@@ -28,6 +28,16 @@ describe('VoiceFeed', () => {
     expect(items[1]).toHaveTextContent('From the screen');
     expect(items[2]).toHaveTextContent('Working · With Anton');
     expect(items[3]).toHaveTextContent(/^oldDone$/);
+  });
+  it('a compound request\'s parts are one group: the agent part right under the computer part (draft.13)', () => {
+    const cards = [card('a', 'read the weekly summary', 'done', { goal_id: 'g1', tier: 'act' }), card('b', 'something else', 'done', { goal_id: 'g2' }), card('c', 'build the widget', 'working', { goal_id: 'anton-1', tier: 'agent', after: 'g1' })];
+    expect(grouped(cards).map((c) => [c.id, Boolean(c.part)])).toEqual([['a', false], ['c', true], ['b', false]]);
+    render(<VoiceFeed cards={cards} agentLabel="Anton" />);
+    const items = screen.getAllByRole('listitem');
+    expect(items[1]).toHaveClass('is-part');
+    expect(items[1]).toHaveTextContent('build the widgetWorking · With Anton');
+    // A part whose goal isn't in the feed stands alone.
+    expect(grouped([card('c', 'x', 'done', { after: 'gone' })])[0].part).toBeUndefined();
   });
   it('keeps the recent cards for the feed with no call', () => {
     expect(recentCards([card('a', 'x', 'done', { t: 0 }), card('b', 'y', 'done', { t: 100_000 })], 150_000, 120_000).map((c) => c.id)).toEqual(['b']);

@@ -38,6 +38,7 @@ import CodingAgentSettingsSection from './CodingAgentSettingsSection';
 import OrgBrandingFields from './OrgBrandingFields';
 import BrowserSettingsSection from './BrowserSettingsSection';
 import DecisionModelSettingsGroup from './DecisionModelSettingsGroup';
+import WebSearchSettingsGroup, { webSearchSettingsShown } from './WebSearchSettingsGroup';
 import VoiceSettingsSection from './VoiceSettingsSection';
 import ComputerSettingsSection, { ComputerHelperNotBuilt } from './ComputerSettingsSection';
 import { llmViaMindsHub } from '../../lib/voice/voicePrefs';
@@ -64,7 +65,7 @@ const FIELD_ICON_BTN = `${FIELD_ICON_BTN_BASE} absolute right-1 top-1/2 -transla
 
 // Native <input type="color"> rendered as a small swatch well.
 const COLOR_SWATCH_INPUT =
-  'w-[64px] h-[32px] p-0.5 border border-solid border-line-2 rounded-md bg-surface cursor-pointer';
+  'w-[64px] h-[32px] p-0.5 border border-solid border-line rounded-md bg-surface cursor-pointer';
 
 const FAVICON_MIME_TYPES = ['image/png', 'image/x-icon', 'image/vnd.microsoft.icon', 'image/svg+xml', 'image/webp'];
 const FAVICON_EXTENSION_TYPES = { png: 'image/png', ico: 'image/x-icon', svg: 'image/svg+xml', webp: 'image/webp' };
@@ -976,6 +977,8 @@ export default function SettingsView({
   const asksAdmin = asksAdminForFunds(hubUsage);
   const [saved, setSaved] = useState(false);
   const [saveError, setSaveError] = useState(null);
+  // A save the server refused over the web search URL: shown under the field (WebSearchSettingsGroup).
+  const [webSearchUrlError, setWebSearchUrlError] = useState(null);
   const [validation, setValidation] = useState(null);
   const [testing, setTesting] = useState(false);
   const [tested, setTested] = useState(false);
@@ -1413,6 +1416,7 @@ export default function SettingsView({
     setTesting(true);
     resetTested();
     setSaveError(null);
+    setWebSearchUrlError(null);
     let result;
     try {
       result = await onSave(patch);
@@ -1426,6 +1430,12 @@ export default function SettingsView({
       }
     } catch (err) {
       setSaveError(err.message || t('footer.errors.saveFailed'));
+      // The server refuses a web search URL it can't use (not a web address,
+      // or an agent too old for a custom endpoint) with a 400 naming it.
+      const sentUrl = typeof patch.webSearchBaseUrl === 'string' ? patch.webSearchBaseUrl.trim() : '';
+      if (err?.status === 400 && sentUrl && /web search/i.test(err?.message || '')) {
+        setWebSearchUrlError({ url: sentUrl, message: err.message });
+      }
       setSaved(false);
       setTesting(false);
       return;
@@ -1468,8 +1478,8 @@ export default function SettingsView({
         className="flex-1 text-13 font-medium text-ink-3 inline-flex items-center gap-1.5"
       >
         {testing && <span aria-hidden="true" className="spinner" style={{ width: 12, height: 12 }} />}
-        {!testing && tested && configReady && <span aria-hidden="true" className="text-sage-500 inline-flex">{Ico.check(14)}</span>}
-        {!testing && saved && !tested && <span aria-hidden="true" className="text-sage-500 inline-flex">{Ico.check(14)}</span>}
+        {!testing && tested && configReady && <span aria-hidden="true" className="text-accent inline-flex">{Ico.check(14)}</span>}
+        {!testing && saved && !tested && <span aria-hidden="true" className="text-accent inline-flex">{Ico.check(14)}</span>}
         <span>
           {saveError ? saveError : testing ? (providerTestsAvailable ? t('footer.status.testing') : t('footer.status.saving'))
             : tested ? (configReady
@@ -1788,7 +1798,6 @@ export default function SettingsView({
                 const defaultProvider =
                   visibleProviders.find((p) => p.type === defaultModeProviderType) ||
                   visibleProviders[0];
-                const multipleProviders = visibleProviders.length > 1;
 
                 // Plain bold field label. Note: no dotted underline — that reads as
                 // a "hover for a tooltip" affordance, and none is wired here.
@@ -1797,7 +1806,7 @@ export default function SettingsView({
                 );
 
 
-                // For each role: render provider selector (when N>1) +
+                // For each role: render provider selector (when more than one can run) +
                 // model field. When the user picks a new provider, auto-
                 // fill the role with that provider's recommended default
                 // for the role. Empty overrides fall back to the default
@@ -1814,6 +1823,9 @@ export default function SettingsView({
                     ? rawType
                     : defaultModeProviderType;
                   const providerWasRepointed = curType !== rawType;
+                  // A provider with no key or URL can't run a role: the server resolves the
+                  // role elsewhere and rejects the model (ENG-2396).
+                  const selectableProviders = visibleProviders.filter(providerConfigured);
                   // Role slot in the per-provider default tuple
                   // [planning, coding, router]. Router falls back to the coding
                   // default when the backend hasn't sent a 3rd slot yet.
@@ -1922,7 +1934,7 @@ export default function SettingsView({
                   return (
                     <Section title={label} subtitle={subtitle} notice={probeNoticeNode}>
                       <div className="grid gap-1.5">
-                        {multipleProviders && (
+                        {selectableProviders.length > 1 && (
                           <label className="grid gap-1">
                             {fieldLabel(t('agent.providerLabel'))}
                             <Select
@@ -1956,7 +1968,7 @@ export default function SettingsView({
                               invalid={providerUnusable}
                               aria-describedby={(providerUnusable || providerCheckingNotice) ? providerWarnId : undefined}
                               title={t('agent.providerHint', { role })}
-                              options={visibleProviders.map((p) => ({ value: p.type, label: providerDisplayName(p) }))}
+                              options={selectableProviders.map((p) => ({ value: p.type, label: providerDisplayName(p) }))}
                             />
                           </label>
                         )}
@@ -2192,6 +2204,22 @@ export default function SettingsView({
             </div>
           )}
         </div>
+
+        {/* Where the agent searches the web off MindsHub; on MindsHub it is
+            included. Only on a server that has the settings and can apply
+            them (webSearchSettingsShown). */}
+        {webSearchSettingsShown(settings) && (
+          <OrgReadOnly locked={orgReadOnly} note={false}>
+            <WebSearchSettingsGroup
+              settings={settings}
+              setSetting={setSetting}
+              agentLabel={agentLabel || 'Anton'}
+              mindsConnected={mindsConnected}
+              readOnly={orgReadOnly}
+              urlError={webSearchUrlError}
+            />
+          </OrgReadOnly>
+        )}
 
         <SettingsGroup title={t('memory.title')}>
           <Section title={t('memory.mode.title')} subtitle={t('memory.mode.subtitle', { agent: agentLabel || 'Anton' })}>
@@ -2820,7 +2848,7 @@ export default function SettingsView({
               <img
                 src={settings.navLogo}
                 alt=""
-                className="w-8 h-8 object-contain rounded-md border border-solid border-line-2 bg-surface"
+                className="w-8 h-8 object-contain rounded-md border border-solid border-line bg-surface"
               />
             )}
             <Button
@@ -2855,7 +2883,7 @@ export default function SettingsView({
           <Section title={t('appearance.favicon.title')} subtitle={t('appearance.favicon.subtitle')}>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
               {settings.favicon && (
-                <img src={settings.favicon} alt={t('appearance.favicon.previewAlt')} className="w-8 h-8 object-contain rounded-md border border-solid border-line-2 bg-surface" />
+                <img src={settings.favicon} alt={t('appearance.favicon.previewAlt')} className="w-8 h-8 object-contain rounded-md border border-solid border-line bg-surface" />
               )}
               <Button variant="subtle" className="whitespace-nowrap" onClick={() => faviconInputRef.current?.click()}>
                 {settings.favicon ? t('appearance.favicon.change') : t('appearance.favicon.upload')}

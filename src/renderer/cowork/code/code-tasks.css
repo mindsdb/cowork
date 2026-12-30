@@ -1,2 +1,0 @@
-.code-tasks-view { flex: 1; min-width: 0; min-height: 0; overflow: auto; padding-bottom: var(--space-8); container-type: inline-size; }
-.code-tasks-view__actions { display: flex; align-items: center; gap: var(--space-2); }

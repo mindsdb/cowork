@@ -53,9 +53,10 @@ export interface StepRowProps {
   className?: string;
 }
 
+/** The running step's animated ellipsis (also the generating widget's HUD, ArtifactWidget.tsx). */
 const DOT_FRAMES = ['.', '..', '...', '..', '.'];
 
-function TextDots() {
+export function TextDots() {
   const [idx, setIdx] = useState(0);
   useEffect(() => {
     const id = setInterval(() => setIdx((i) => (i + 1) % DOT_FRAMES.length), 400);

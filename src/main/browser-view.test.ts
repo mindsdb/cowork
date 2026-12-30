@@ -64,7 +64,7 @@ const electron = vi.hoisted(() => {
       if (code.includes('"kind":"focusedSecret"')) return { secret: false };
       if (code.includes('"kind":"watch"')) return { ok: true };
       if (code.includes('"kind":"changes"')) return { count: this.changes };
-      return { url: this.url, title: 'Title', scroll: { y: 0, height: 600, viewport: 600 }, elements: [], text: '', truncated: false, frames: [], boxes: [], grids: [], sections: [], cards: [], viewport: { width: 800, height: 600 } };
+      return { url: this.url, title: 'Title', scroll: { y: 0, height: 600, viewport: 600 }, elements: [], text: '', truncated: false, frames: [], boxes: [], grids: [], sections: [], cards: [], dialog: null, viewport: { width: 800, height: 600 } };
     });
   }
   class WebContentsView {
@@ -118,6 +118,7 @@ function setup(popupAllowed = false) {
     personInput: vi.fn(),
     popupAllowed: vi.fn(() => popupAllowed),
     adopt: vi.fn(),
+    pageClosed: vi.fn(),
     login: vi.fn(),
     download: vi.fn(),
     personHolds: vi.fn(() => false),
@@ -155,6 +156,23 @@ describe('ElectronTab', () => {
     expect(contents.loadURL).toHaveBeenCalledWith('https://a.test/');
     expect(ctx.register).toHaveBeenCalledWith(contents, expect.anything());
     expect(Object.keys(contents.listeners)).toEqual(expect.arrayContaining(['will-navigate', 'will-redirect', 'login', 'before-input-event']));
+  });
+
+  it('tells the session when the page closes itself, and not when the tab closes it', () => {
+    const selfClosed = setup();
+    selfClosed.view.webContents = undefined as unknown as Contents;
+    selfClosed.contents.listeners.destroyed[0]();
+    // Compared by reference: printing a tab would call its inspect() with no request.
+    const closedTabs = vi.mocked(selfClosed.hooks.pageClosed).mock.calls.map(([tab]) => tab === selfClosed.tab);
+    expect(closedTabs).toEqual([true]);
+    expect(selfClosed.window.contentView.removeChildView).toHaveBeenCalledWith(selfClosed.view);
+    selfClosed.tab.close();
+    expect(selfClosed.window.contentView.removeChildView).toHaveBeenCalledTimes(1);
+
+    const closedByTab = setup();
+    closedByTab.tab.close();
+    closedByTab.contents.listeners.destroyed[0]();
+    expect(closedByTab.hooks.pageClosed).not.toHaveBeenCalled();
   });
 
   it('refuses a popup without recent input, and makes a tab of one that follows input', () => {
@@ -267,6 +285,19 @@ describe('ElectronTab', () => {
       const running = tab.act(stepOf({ action: 'wait', ms: 30_000 }));
       tab.abortInput();
       await expect(running).rejects.toMatchObject({ code: 'human_in_control' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('ends a step whose page closes itself without saying the person took over', async () => {
+    const { tab, contents, view } = setup();
+    vi.useFakeTimers();
+    try {
+      const running = tab.act(stepOf({ action: 'wait', ms: 30_000 }));
+      view.webContents = undefined as unknown as Contents;
+      contents.listeners.destroyed[0]();
+      await expect(running).rejects.toMatchObject({ code: 'tab_not_found' });
     } finally {
       vi.useRealTimers();
     }
@@ -460,6 +491,47 @@ describe('ElectronTab', () => {
     expect(contents.destroyed).toBe(true);
     tab.show({ x: 1, y: 2, width: 3, height: 4 });
     expect(view.bounds).toEqual({ x: -799, y: -699, width: 800, height: 700 });
+  });
+});
+
+describe('inspect', () => {
+  const FRAGMENT = { ok: true, url: 'https://a.test/', html: '<div n="7">Compose</div>', elements: [{ id: 7, role: 'clickable', name: 'Compose' }], truncated: false };
+  function answering(contents: Contents, viewportWidth: number, inspected: unknown): void {
+    const original = contents.executeJavaScriptInIsolatedWorld.getMockImplementation()!;
+    contents.executeJavaScriptInIsolatedWorld.mockImplementation((world: number, scripts: Array<{ code: string }>) => {
+      const code = scripts[0].code;
+      if (code.includes('"kind":"viewport"')) return Promise.resolve({ width: viewportWidth, height: 1000 });
+      if (code.includes('"kind":"inspect"')) return Promise.resolve(inspected) as ReturnType<typeof original>;
+      return original(world, scripts);
+    });
+  }
+  const sentTarget = (contents: Contents) => {
+    const code = worldCalls(contents, 'inspect')[0][1][0].code;
+    return JSON.parse(code.slice(code.lastIndexOf('{"kind":"inspect"'), -1)) as { target: unknown; maxChars: number; maxLevels: number };
+  };
+
+  it('scales a screenshot point back to the page and answers the fragment', async () => {
+    const { tab, contents } = setup();
+    answering(contents, 2048, FRAGMENT);
+    const answer = await tab.inspect({ target: { x: 100, y: 50 }, coords: 'screenshot' });
+    expect(answer).toEqual({ url: 'https://a.test/', html: FRAGMENT.html, elements: FRAGMENT.elements, truncated: false });
+    expect(sentTarget(contents)).toEqual({ kind: 'inspect', target: { x: 200, y: 100 }, maxChars: 2000, maxLevels: 4 });
+  });
+
+  it('refuses a point outside the view before it reads the page', async () => {
+    const { tab, contents } = setup();
+    answering(contents, 800, FRAGMENT);
+    await expect(tab.inspect({ target: { x: 900, y: 10 }, coords: 'page' })).rejects.toMatchObject({ code: 'bad_request' });
+    expect(worldCalls(contents, 'inspect')).toEqual([]);
+  });
+
+  it('answers stale_element for a gone element and bad_request for a point on nothing', async () => {
+    const { tab, contents } = setup();
+    answering(contents, 800, { ok: false, reason: 'not_found' });
+    await expect(tab.inspect({ target: { element: 7 }, coords: 'page' })).rejects.toMatchObject({ code: 'stale_element' });
+    expect(sentTarget(contents).target).toEqual({ id: 7 });
+    answering(contents, 800, { ok: false, reason: 'nothing' });
+    await expect(tab.inspect({ target: { x: 5, y: 5 }, coords: 'page' })).rejects.toMatchObject({ code: 'bad_request' });
   });
 });
 

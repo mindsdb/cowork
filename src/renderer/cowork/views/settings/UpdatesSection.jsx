@@ -20,7 +20,7 @@ import { sharedTranslator, useTranslation } from '../../../lib/i18n';
 
 const UPDATE_CARD_CLASS =
   'flex items-center gap-3 flex-wrap py-2.5 px-3 border border-solid ' +
-  'border-[color-mix(in_srgb,var(--sage-500)_30%,transparent)] bg-[color-mix(in_srgb,var(--sage-500)_12%,transparent)] rounded-lg';
+  'border-[color-mix(in_srgb,var(--accent)_30%,transparent)] bg-[color-mix(in_srgb,var(--accent)_12%,transparent)] rounded-lg';
 const UPDATE_CARD_BODY_CLASS = 'flex flex-col gap-0.5 flex-1 min-w-[160px]';
 
 // How long one /health read may take before the Server and Agent rows say so,

@@ -55,6 +55,7 @@ sealed class Helper
     readonly StopLatch stop = new();
     bool acting;
     bool mainBusy;
+    bool mainArmed;
     bool widgetFocused;
     readonly ConfirmGrace confirmGrace = new();
     readonly ElementTableStore<Uia.Node> tables = new(8);
@@ -77,6 +78,7 @@ sealed class Helper
 
     StopState? StopNow { get { lock (stateLock) return stop.Pending; } }
     bool Busy { get { lock (stateLock) return acting || mainBusy; } }
+    bool Armed { get { lock (stateLock) return mainArmed; } }
     bool BusyActing { get { lock (stateLock) return acting; } }
 
     public void SetStop(StopState s, bool announce = true)
@@ -91,9 +93,13 @@ sealed class Helper
     public void Start(string? combo)
     {
         watch.Busy = () => Busy;
+        watch.Armed = () => Armed;
         watch.LastInjected = () => poster.LastPosted;
         watch.OnDecision = d =>
         {
+            // Esc twice with nothing acting (a live call, pending voice work): main stops it all. No stop is latched,
+            // so a later task never starts stopped.
+            if (d == InputArbiter.Decision.Escape && !Busy) { Out.Event("stopped", new() { ["reason"] = StopState.Escape.Raw() }); return; }
             bool suspended;
             lock (stateLock) suspended = confirmGrace.Suspended(Uptime());
             if (StopGate.Latch(d, suspended) is { } s) SetStop(s);
@@ -159,7 +165,7 @@ sealed class Helper
                 break;
             }
             case "set_busy":
-                lock (stateLock) mainBusy = Json.Bool(p["busy"]) ?? false;
+                lock (stateLock) { mainBusy = Json.Bool(p["busy"]) ?? false; mainArmed = Json.Bool(p["armed"]) ?? false; }
                 Out.Respond(id, new());
                 break;
             case "stop":

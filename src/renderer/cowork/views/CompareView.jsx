@@ -12,7 +12,7 @@ import ChatView from './ChatView';
 import ModelSelect from '../components/ModelSelect.jsx';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { OverflowMenu } from '../components/OverflowMenu';
-import { PageHeader } from '../components/collection';
+import { Page, PageHeader } from '../components/collection';
 import { Alert, Badge, Button, CardRow, EmptyState, Select, Spinner, Tooltip } from '../components/ui';
 import { ProviderIcon } from '../components/ProviderIcon';
 import { SearchInput, SortPill } from '../components/collection';
@@ -349,7 +349,7 @@ export default function CompareView({ models = [], modelMeta, projects = [], age
 
   if (comparisons === null) {
     return (
-      <div className="flex-1 min-h-0 flex flex-col">
+      <Page>
         <PageHeader title={t('compare.pageTitle')} />
         <EmptyState
           icon={Ico.columns(32)}
@@ -360,7 +360,7 @@ export default function CompareView({ models = [], modelMeta, projects = [], age
             ? t('compare.updateNeededWeb')
             : t('compare.updateNeededDesktop')}
         />
-      </div>
+      </Page>
     );
   }
 
@@ -505,120 +505,118 @@ function ComparisonHistory({ comparisons, hasMore = false, loadingOlder = false,
     <Button variant="primary" onClick={onNew}>{Ico.plus(14)} {t('compare.newComparison')}</Button>
   );
   return (
-    <div className="flex-1 min-h-0 flex flex-col">
+    <Page>
       <PageHeader
         title={t('compare.historyTitle')}
         actions={newButton}
       />
-      <div className="flex-1 min-h-0 overflow-y-auto pb-8">
-        <div ref={listRef} className="max-w-[1080px] mx-auto w-full px-7 max-sm:px-3.5 flex flex-col gap-3">
-          {error && <Alert variant="danger">{error}</Alert>}
-          {comparisons === undefined && !error && <div className="py-10 text-center"><Spinner /></div>}
-          {filtering && (
-            <div className="flex items-center gap-2.5 flex-wrap">
-              <SearchInput value={query} onChange={setQuery} placeholder={t('compare.search')} shortcut="" />
-              <SortPill label={t('compare.modelFilter')} value={model} onChange={setModel} options={modelFilterOptions(all, models)} />
-              <SortPill label={t('compare.columns.winner')} value={verdict} onChange={setVerdict} options={VERDICT_FILTERS.map((id) => ({ id, label: t(`compare.verdictFilters.${id}`) }))} />
-              <SortPill value={sort} onChange={setSort} options={SORTS.map((id) => ({ id, label: t(`compare.sorts.${id}`) }))} />
-            </div>
-          )}
-          {all.length === 0 && !error && (
-            <EmptyState
-              icon={Ico.columns(32)}
-              title={t('compare.newTitle')}
-              description={t('compare.newSubtitle')}
-            />
-          )}
-          {all.length > 0 && (
-            <div className="rounded-xl border border-solid border-line overflow-hidden">
-              {!stacked && <HistoryHeaderRow />}
-              {rows.map((c) => {
-                const [a, b] = c.sides || [];
-                const names = namesFor(models, a, b);
-                const turns = turnsLabel(a?.turnCount, b?.turnCount, names);
-                const cost = historyCost(c.sides || []);
-                const costText = cost?.included ? t('compare.includedInPlan') : cost?.text;
-                const title = (extra = '') => <span className={`truncate text-base text-ink font-medium${extra}`} title={c.title}>{c.title}</span>;
-                /* One model per line, so each name is shown whole. */
-                const modelTags = (
-                  <span className="flex flex-col gap-1 min-w-0">
-                    <ModelTag id={a?.model} name={names.a} />
-                    <ModelTag id={b?.model} name={names.b} />
-                  </span>
-                );
-                const turnCount = <span className="text-ink-3 font-mono text-xs" title={turns.title}>{turns.text}</span>;
-                const costCell = offersBilling() && (
-                  <span
-                    className={`text-ink-3 text-xs ${cost?.included ? 'leading-tight' : 'font-mono tabular-nums'}`}
-                    title={cost?.text ? t('compare.costTitle') : undefined}
-                    aria-label={cost?.text ? t('compare.costAria', { cost: cost.text }) : (costText ?? t('compare.costUnread'))}
-                  >
-                    {costText ?? '—'}
-                  </span>
-                );
-                const winner = <span className="min-w-0"><WinnerChip verdict={c.verdict} names={names} /></span>;
-                const age = <span className="text-ink-4 font-mono text-xs">{relativeAge(c.createdAt)}</span>;
-                const chevron = <span aria-hidden className="text-ink-4 opacity-0 group-hover:opacity-100 transition-opacity">{Ico.chevRight(14)}</span>;
-                const rowProps = {
-                  as: 'div',
-                  onActivate: () => onOpen(c.id),
-                  'aria-label': t('compare.openComparison', { title: c.title }),
-                };
-                if (stacked) {
-                  return (
-                    <CardRow key={c.id} {...rowProps} className="group flex flex-col gap-2 py-3 px-3.5 cursor-pointer transition-colors hover:bg-surface-2">
-                      <span className="flex items-center gap-2 min-w-0">
-                        {title(' flex-1 min-w-0')}
-                        {age}
-                      </span>
-                      {modelTags}
-                      <span className="flex flex-wrap items-center gap-x-3 gap-y-1.5 min-w-0">
-                        <span className="inline-flex items-center gap-1.5">
-                          <span className={LABEL_CLASS}>{t('compare.columns.turns')}</span>
-                          {turnCount}
-                        </span>
-                        {/* A bare dash with no column above it reads as a separator. */}
-                        {cost && costCell}
-                        <span className="inline-flex items-center gap-1.5 min-w-0 max-w-full">
-                          <span className={LABEL_CLASS}>{t('compare.columns.winner')}</span>
-                          {winner}
-                        </span>
-                      </span>
-                    </CardRow>
-                  );
-                }
+      <div ref={listRef} className="flex flex-col gap-3">
+        {error && <Alert variant="danger">{error}</Alert>}
+        {comparisons === undefined && !error && <div className="py-10 text-center"><Spinner /></div>}
+        {filtering && (
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <SearchInput value={query} onChange={setQuery} placeholder={t('compare.search')} shortcut="" />
+            <SortPill label={t('compare.modelFilter')} value={model} onChange={setModel} options={modelFilterOptions(all, models)} />
+            <SortPill label={t('compare.columns.winner')} value={verdict} onChange={setVerdict} options={VERDICT_FILTERS.map((id) => ({ id, label: t(`compare.verdictFilters.${id}`) }))} />
+            <SortPill value={sort} onChange={setSort} options={SORTS.map((id) => ({ id, label: t(`compare.sorts.${id}`) }))} />
+          </div>
+        )}
+        {all.length === 0 && !error && (
+          <EmptyState
+            icon={Ico.columns(32)}
+            title={t('compare.newTitle')}
+            description={t('compare.newSubtitle')}
+          />
+        )}
+        {all.length > 0 && (
+          <div className="rounded-xl border border-solid border-line overflow-hidden">
+            {!stacked && <HistoryHeaderRow />}
+            {rows.map((c) => {
+              const [a, b] = c.sides || [];
+              const names = namesFor(models, a, b);
+              const turns = turnsLabel(a?.turnCount, b?.turnCount, names);
+              const cost = historyCost(c.sides || []);
+              const costText = cost?.included ? t('compare.includedInPlan') : cost?.text;
+              const title = (extra = '') => <span className={`truncate text-base text-ink font-medium${extra}`} title={c.title}>{c.title}</span>;
+              /* One model per line, so each name is shown whole. */
+              const modelTags = (
+                <span className="flex flex-col gap-1 min-w-0">
+                  <ModelTag id={a?.model} name={names.a} />
+                  <ModelTag id={b?.model} name={names.b} />
+                </span>
+              );
+              const turnCount = <span className="text-ink-3 font-mono text-xs" title={turns.title}>{turns.text}</span>;
+              const costCell = offersBilling() && (
+                <span
+                  className={`text-ink-3 text-xs ${cost?.included ? 'leading-tight' : 'font-mono tabular-nums'}`}
+                  title={cost?.text ? t('compare.costTitle') : undefined}
+                  aria-label={cost?.text ? t('compare.costAria', { cost: cost.text }) : (costText ?? t('compare.costUnread'))}
+                >
+                  {costText ?? '—'}
+                </span>
+              );
+              const winner = <span className="min-w-0"><WinnerChip verdict={c.verdict} names={names} /></span>;
+              const age = <span className="text-ink-4 font-mono text-xs">{relativeAge(c.createdAt)}</span>;
+              const chevron = <span aria-hidden className="text-ink-4 opacity-0 group-hover:opacity-100 transition-opacity">{Ico.chevRight(14)}</span>;
+              const rowProps = {
+                as: 'div',
+                onActivate: () => onOpen(c.id),
+                'aria-label': t('compare.openComparison', { title: c.title }),
+              };
+              if (stacked) {
                 return (
-                  <CardRow
-                    key={c.id}
-                    {...rowProps}
-                    className="group grid gap-3.5 py-3 px-3.5 items-center cursor-pointer transition-colors hover:bg-surface-2"
-                    style={{ gridTemplateColumns: historyGrid() }}
-                  >
-                    {title()}
+                  <CardRow key={c.id} {...rowProps} className="group flex flex-col gap-2 py-3 px-3.5 cursor-pointer transition-colors hover:bg-surface-2">
+                    <span className="flex items-center gap-2 min-w-0">
+                      {title(' flex-1 min-w-0')}
+                      {age}
+                    </span>
                     {modelTags}
-                    <span className="text-center">{turnCount}</span>
-                    {costCell}
-                    {winner}
-                    {age}
-                    {chevron}
+                    <span className="flex flex-wrap items-center gap-x-3 gap-y-1.5 min-w-0">
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className={LABEL_CLASS}>{t('compare.columns.turns')}</span>
+                        {turnCount}
+                      </span>
+                      {/* A bare dash with no column above it reads as a separator. */}
+                      {cost && costCell}
+                      <span className="inline-flex items-center gap-1.5 min-w-0 max-w-full">
+                        <span className={LABEL_CLASS}>{t('compare.columns.winner')}</span>
+                        {winner}
+                      </span>
+                    </span>
                   </CardRow>
                 );
-              })}
-              {rows.length === 0 && (
-                <div className="py-10 text-center text-13 text-ink-4">{t('compare.noMatch')}</div>
-              )}
-            </div>
-          )}
-          {hasMore && (
-            <div className="flex justify-center">
-              <Button size="sm" onClick={onLoadOlder} disabled={loadingOlder}>
-                {loadingOlder ? t('compare.loading') : t('compare.showOlder')}
-              </Button>
-            </div>
-          )}
-        </div>
+              }
+              return (
+                <CardRow
+                  key={c.id}
+                  {...rowProps}
+                  className="group grid gap-3.5 py-3 px-3.5 items-center cursor-pointer transition-colors hover:bg-surface-2"
+                  style={{ gridTemplateColumns: historyGrid() }}
+                >
+                  {title()}
+                  {modelTags}
+                  <span className="text-center">{turnCount}</span>
+                  {costCell}
+                  {winner}
+                  {age}
+                  {chevron}
+                </CardRow>
+              );
+            })}
+            {rows.length === 0 && (
+              <div className="py-10 text-center text-13 text-ink-4">{t('compare.noMatch')}</div>
+            )}
+          </div>
+        )}
+        {hasMore && (
+          <div className="flex justify-center">
+            <Button size="sm" onClick={onLoadOlder} disabled={loadingOlder}>
+              {loadingOlder ? t('compare.loading') : t('compare.showOlder')}
+            </Button>
+          </div>
+        )}
       </div>
-    </div>
+    </Page>
   );
 }
 

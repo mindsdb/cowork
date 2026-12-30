@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import Ico from '../components/Icons';
 import { Alert, Button, EmptyState } from '../components/ui';
-import { PageHeader as CollectionPageHeader } from '../components/collection';
+import { Page, PageHeader as CollectionPageHeader } from '../components/collection';
 import { copyText } from '../lib/clipboard';
 import { host } from '../../platform/host';
 import {
@@ -26,13 +26,13 @@ export default function UtilitiesView({ onRefreshArtifacts }) {
   }, []);
 
   return (
-    <div className="scroll-clean titlebar-fade titlebar-fade--page flex-1 overflow-y-auto">
+    <Page>
       <CollectionPageHeader title={t('publish.title')} subtitle={t('publish.subtitle')} />
-      {status && <Alert variant="danger" role="status" aria-live="polite" className="mx-7 mt-4 max-sm:mx-3.5" style={{ fontSize: 12.5 }}>{status}</Alert>}
+      {status && <Alert variant="danger" role="status" aria-live="polite" className="mb-4" style={{ fontSize: 12.5 }}>{status}</Alert>}
       {data
         ? <PublishView data={data} setData={setData} setStatus={setStatus} onRefreshArtifacts={onRefreshArtifacts} />
         : <EmptyState size="sm" title={t('recipients.loading')} />}
-    </div>
+    </Page>
   );
 }
 
@@ -79,19 +79,19 @@ function PublishView({ data, setData, setStatus, onRefreshArtifacts }) {
   const artifacts = (data.artifacts || []).filter((a) => !isWidgetArtifact(a));
 
   return (
-    <div className="p-[28px] flex flex-col gap-2.5">
+    <div className="flex flex-col gap-2.5">
       {!data.publishReady && (
         <Alert variant="warning">
           {t('publish.notReady')}
         </Alert>
       )}
       {artifacts.length ? artifacts.map((artifact) => (
-        <div key={artifact.path} className="flex items-center gap-3 p-3 border border-solid border-[var(--border-01)] rounded-[9px]">
+        <div key={artifact.path} className="flex items-center gap-3 p-3 border border-solid border-line rounded-[9px]">
           <span className="text-accent-2 inline-flex">{Ico.upload(14)}</span>
           <div className="flex-1 min-w-0">
             <div className="text-base font-[650] text-strong">{artifact.title}</div>
             <div className="text-sm text-[var(--ink-3)] whitespace-nowrap overflow-hidden text-ellipsis">{artifact.path}</div>
-            {artifact.publishedUrl && <div className="text-sm text-[var(--sage-700)] mt-1 select-text">{artifact.publishedUrl}</div>}
+            {artifact.publishedUrl && <div className="text-sm text-accent mt-1 select-text">{artifact.publishedUrl}</div>}
           </div>
           {artifact.publishedUrl && <Button variant="subtle" onClick={() => copyUrl(artifact)}>{t('publish.copyUrl')}</Button>}
           {artifact.publishedUrl && <Button variant="subtle" onClick={() => host.openExternal(artifact.publishedUrl)}>{t('publish.open')}</Button>}
@@ -104,7 +104,7 @@ function PublishView({ data, setData, setStatus, onRefreshArtifacts }) {
           {(data.history || []).slice(0, 10).map((item) => (
             <div key={`${item.artifact}-${item.publishedAt}`} className="py-2 border-t border-x-0 border-b-0 border-solid border-[var(--line)] text-sm">
               <strong>{item.artifactName}</strong>
-              {item.url && <span className="ml-2 text-[var(--sage-700)] select-text">{item.url}</span>}
+              {item.url && <span className="ml-2 text-accent select-text">{item.url}</span>}
             </div>
           ))}
         </div>

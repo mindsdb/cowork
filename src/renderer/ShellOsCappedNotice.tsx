@@ -57,7 +57,7 @@ export function ShellOsCappedNotice({ verdict, onDismiss, topOffset = 12 }: Shel
         variant="warning"
         title={notice.title}
         icon={Ico.warning ? Ico.warning(16) : undefined}
-        className="items-start shadow-lg"
+        className="items-start shadow-sh-popup"
       >
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <span className="flex-1 min-w-[200px]">{notice.body}</span>

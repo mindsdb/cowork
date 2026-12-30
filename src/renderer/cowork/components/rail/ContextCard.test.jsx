@@ -34,6 +34,7 @@ const apiMock = vi.hoisted(() => ({
   addConversationFolder: vi.fn(),
   removeConversationFolder: vi.fn(),
   listConversationFolderFiles: vi.fn(),
+  fetchConnectionToolContext: vi.fn().mockResolvedValue(null),
   ANTON_PROJECT_INSTRUCTIONS_PATH: '.anton/anton.md',
 }));
 const hostState = vi.hoisted(() => ({ isWeb: true, isElectron: false, isMobileShell: false }));
@@ -1047,6 +1048,36 @@ describe('ContextCard — a task upload in the file viewer', () => {
     await user.click(await screen.findByRole('menuitem', { name: label }));
 
     expect(openAuthenticatedResource).toHaveBeenCalledWith(RAW, { filename: 'plan.xlsx' });
+  });
+});
+
+describe('ContextCard — connection switches', () => {
+  const GMAIL = { engine: 'gmail', name: 'Work mail', display_name: 'Gmail' };
+
+  it("shows a chat's connections with switches that reach its handler", async () => {
+    const onToggleConnection = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <ContextCard
+        project={{ name: 'general' }}
+        conversationId="conv-a"
+        connections={[GMAIL]}
+        disabledConnections={[]}
+        onToggleConnection={onToggleConnection}
+      />,
+    );
+
+    const section = await screen.findByRole('region', { name: 'Active connections' });
+    await user.click(within(section).getByRole('switch', { name: 'Disable Work mail for this chat' }));
+    expect(onToggleConnection).toHaveBeenCalledWith(GMAIL, false);
+  });
+
+  it('shows no connection switches on a project page, which passes no connections', async () => {
+    render(<ContextCard project={{ name: 'general' }} />);
+
+    expect(await screen.findByText(/Project files/)).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Active connections' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('switch', { name: /for this chat/ })).not.toBeInTheDocument();
   });
 });
 

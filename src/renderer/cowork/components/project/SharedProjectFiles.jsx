@@ -1,3 +1,4 @@
+import { Page } from '../collection';
 import { host } from '../../../platform/host';
 import { downloadBlob, MOBILE_DOWNLOAD_NOTE } from '../../lib/browserDownload';
 import { useEffect, useRef, useState } from 'react';
@@ -84,7 +85,7 @@ export default function SharedProjectFiles({ project, onShowAll }) {
   };
 
   return (
-    <section className="scroll-clean titlebar-fade titlebar-fade--page flex-1 min-h-0 overflow-auto font-body text-ink-2" aria-label={t('sharedProjectFiles.ariaLabel')}>
+    <Page as="section" className="font-body text-ink-2" aria-label={t('sharedProjectFiles.ariaLabel')}>
       {/* Projects › [project], in the app titlebar as on the owner's project page. */}
       <AppHeader>
         <div className="flex items-center gap-2 min-w-0 flex-[1_1_0] overflow-hidden">
@@ -93,7 +94,7 @@ export default function SharedProjectFiles({ project, onShowAll }) {
           <CrumbCurrent label={projectLabel(project)} />
         </div>
       </AppHeader>
-      <div className="max-w-[960px] mx-auto px-7 max-sm:px-3.5 pt-3 pb-8 flex flex-col gap-5">
+      <div className="pt-3 flex flex-col gap-5">
         <div>
           <p className="text-xs font-semibold text-accent">{t('sharedProjectFiles.sharedReadOnly')}</p>
           <h1 className="s-h2 m-0 mt-2 text-ink">{projectLabel(project)}</h1>
@@ -128,6 +129,6 @@ export default function SharedProjectFiles({ project, onShowAll }) {
           </div>
         )}
       </div>
-    </section>
+    </Page>
   );
 }

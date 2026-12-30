@@ -94,7 +94,7 @@ export function FilterChips({ filters, onClear }: { filters: Filter[]; onClear: 
   return (
     <div className="flex flex-wrap items-center gap-1.5" aria-label={t('collection.filter.activeFilters')} role="group">
       {active.map((f) => (
-        <span key={f.id} className="inline-flex h-[26px] max-w-full items-center overflow-hidden rounded-md border border-solid border-line-2 bg-surface font-body text-xs text-ink-2">
+        <span key={f.id} className="inline-flex h-[26px] max-w-full items-center overflow-hidden rounded-md border border-solid border-line bg-surface font-body text-xs text-ink-2">
           {!f.toggle && <span className="px-2 text-ink-4">{f.label}</span>}
           <span className={cn('min-w-0 truncate px-2', !f.toggle && 'border-y-0 border-r-0 border-l border-solid border-line')}>{valueLabel(f)}</span>
           <button

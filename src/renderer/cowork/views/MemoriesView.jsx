@@ -11,7 +11,7 @@ import { Alert, Button, Textarea } from '../components/ui';
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '../components/ui/Modal';
 import { useToastManager } from '../components/ui/Toast';
 import {
-  CollectionState, FilterChips, FilterMenu, FilterRow, ListGroup, ListItem, PageHeader, SearchInput, useCollectionShortcut,
+  CollectionState, FilterChips, FilterMenu, FilterRow, ListGroup, ListItem, Page, PageHeader, SearchInput, useCollectionShortcut,
 } from '../components/collection';
 import { ConfirmModal, useConfirm } from '../components/ConfirmModal';
 import { useFitTextarea } from '../components/chat/useFitTextarea';
@@ -32,7 +32,6 @@ import { useTranslation } from '../../lib/i18n';
 // A deployment's brand names the product on the pages where memory is a
 // person's own, so the copy below reads it instead of saying Cowork.
 const PRODUCT_NAME = productName(STOCK_SHORT_NAME);
-const PAGE = 'mx-8 max-sm:mx-3.5';
 // A list that fits on one screen has nothing to search for.
 const SEARCH_FROM = 9;
 
@@ -168,7 +167,7 @@ function GroupNotes({ files }) {
 function NothingRemembered() {
   const { t } = useTranslation('library');
   return (
-    <Alert variant="info" title={t('memory.emptyHelp.title')} className={PAGE}>
+    <Alert variant="info" title={t('memory.emptyHelp.title')}>
       <p className="m-0">{t('memory.emptyHelp.body', { product: PRODUCT_NAME })}</p>
       <ul className="my-2 pl-5">
         <li>{t('memory.emptyHelp.profile')}</li>
@@ -338,12 +337,12 @@ export default function MemoriesView({ projects = [] }) {
   };
 
   const loadFailed = loadError && (
-    <RetryAlert message={loadError} onRetry={() => load({ forceFresh: true })} className={`${PAGE} mb-4`} />
+    <RetryAlert message={loadError} onRetry={() => load({ forceFresh: true })} className="mb-4" />
   );
 
   return (
     <>
-      <div className="scroll-clean titlebar-fade titlebar-fade--page flex-1 overflow-y-auto pb-10">
+      <Page>
         <PageHeader
           title={t('memory.title')}
           actions={canReset ? (
@@ -376,10 +375,9 @@ export default function MemoriesView({ projects = [] }) {
             onClear={clearFilters}
             skeleton="group"
             skeletonCount={3}
-            skeletonClassName={PAGE}
-            empty={{ className: PAGE }}
+            empty={{}}
           >
-            <div className={`${PAGE} flex flex-col gap-6`}>
+            <div className="flex flex-col gap-6">
               {shown.map((group) => (
                 <div key={group.key}>
                   <ListGroup title={<h2>{group.name}</h2>} actions={groupMenu(group)}>
@@ -408,7 +406,7 @@ export default function MemoriesView({ projects = [] }) {
             </div>
           </CollectionState>
         )}
-      </div>
+      </Page>
       {editing && (
         <EditMemoryModal
           row={editing}

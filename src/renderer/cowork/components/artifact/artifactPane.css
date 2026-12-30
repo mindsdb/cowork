@@ -6,13 +6,9 @@
 .artifact-pane--side {
   height: 100%;
   background: var(--surface);
-  border-left: 1px solid var(--line);
   container-type: inline-size;
   container-name: artifact-pane;
 }
-/* Expanded to the main column's edge, with no chat beside it to rule off, as
-   an expanded doc (docPane.css). */
-.artifact-pane--side:has(> .artifact-viewer-topbar[data-corner='main']) { border-left-color: transparent; }
 /* Filling the window on a Mac, the header is the window's title bar: its bare
    stretches drag the window, as a doc's do. */
 .artifact-pane--side .artifact-viewer-topbar[data-corner='window'] { -webkit-app-region: drag; }
@@ -50,7 +46,7 @@
     background: var(--surface-2);
   }
   .artifact-pane--side .artifact-visual-pane-tabs button { min-width: 82px; height: 28px; border: 0; border-radius: var(--r); color: var(--ink-3); background: transparent; font: 500 11px/1 var(--font-body); }
-  .artifact-pane--side .artifact-visual-pane-tabs button[aria-selected="true"] { color: var(--ink); background: var(--surface); box-shadow: 0 1px 2px rgba(0, 0, 0, .07); }
+  .artifact-pane--side .artifact-visual-pane-tabs button[aria-selected="true"] { color: var(--ink); background: var(--surface); box-shadow: var(--toggle-selected-shadow); }
   .artifact-pane--side .artifact-visual-compare-grid { grid-template-columns: 1fr; }
   .artifact-pane--side .artifact-visual-compare-grid section + section { border-left: 0; }
   .artifact-pane--side .artifact-visual-compare-grid[data-active-pane="before"] [data-comparison-pane="after"],

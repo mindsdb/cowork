@@ -3,7 +3,9 @@
 // useSideColumnLayout's.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useReportDockedPanel } from '../../lib/dockedPanels';
 import { SHARE_MAX, SHARE_MIN, docShare, docShareAt, docShareForKey } from '../doc/docLayout';
+import './side-column.css';
 
 const pct = (share) => Math.round(share * 100);
 
@@ -12,7 +14,7 @@ const pct = (share) => Math.round(share * 100);
  * (released, cancelled, or the capture lost) all arrive here, and nothing
  * outlives the column.
  */
-function Resizer({ areaRef, label, share, resizing, onResizing, onShare }) {
+export function Resizer({ areaRef, label, share, resizing, onResizing, onShare }) {
   const box = useRef(/** @type {DOMRect | null} */ (null)); // the chat area, measured when the drag starts
   const end = () => {
     if (!box.current) return;
@@ -68,7 +70,12 @@ function placeHost(host, slot, narrow) {
   else parent.appendChild(host);
 }
 
+// The room it asks for beside the chat; in a window without it, the sidebar
+// steps down to its rail.
+const DOCK_PX = 480;
+
 export default function SideColumn({ narrow, areaRef, layout, resizeLabel, children }) {
+  useReportDockedPanel(!narrow && !layout.expanded, DOCK_PX);
   // The children always render into this one element, which moves between the
   // chat and the page: a change of `narrow` then does not remount them, which
   // would drop unsaved text and abort a running edit.
@@ -83,7 +90,7 @@ export default function SideColumn({ narrow, areaRef, layout, resizeLabel, child
   return (
     <>
       <div
-        className={narrow ? 'hidden' : 'relative min-w-0 min-h-0'}
+        className={narrow ? 'hidden' : `side-column${layout.expanded ? ' is-expanded' : ''} relative min-w-0 min-h-0`}
         style={narrow ? undefined : { height: '100%' }}
       >
         {!narrow && !layout.expanded && (

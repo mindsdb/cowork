@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useInsertionEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useEffectEvent, useInsertionEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { projectLabel } from '../lib/projectLabel';
 import Ico from './Icons';
 import { ComposerFrame } from './chat/ComposerFrame';
@@ -535,24 +535,20 @@ export default function Composer({
      pending pill lands on the picker that replaces it (ModelSelect and
      Combobox spread their other props, `ref` included, onto the trigger),
      not on the page body. */
+  const [wasPending, setWasPending] = useState(modelsPending);
   const [modelsAnnouncement, setModelsAnnouncement] = useState('');
-  const modelsWerePendingRef = useRef(false);
+  if (modelsPending !== wasPending) {
+    setWasPending(modelsPending);
+    setModelsAnnouncement(!modelsPending && models?.length ? t('composer.model.loaded') : '');
+  }
   const modelsPillHadFocusRef = useRef(false);
   const modelPickerRef = useRef(null);
   const onModelsPillFocusLost = useCallback(() => { modelsPillHadFocusRef.current = true; }, []);
   useEffect(() => {
-    const arrived = modelsWerePendingRef.current && !modelsPending && (models?.length || 0) > 0;
-    modelsWerePendingRef.current = modelsPending;
-    if (modelsPending) {
-      setModelsAnnouncement('');
-      return;
-    }
-    if (arrived) {
-      setModelsAnnouncement(t('composer.model.loaded'));
-      if (modelsPillHadFocusRef.current) modelPickerRef.current?.focus();
-    }
+    if (modelsPending) return;
+    if (modelsPillHadFocusRef.current && models?.length) modelPickerRef.current?.focus();
     modelsPillHadFocusRef.current = false;
-  }, [modelsPending, models, t]);
+  }, [modelsPending, models]);
 
   // With platform UI off, the operator's picker (lib/modelPicker) shows only
   // the models the operator offers. With none offered it shows nothing at
@@ -661,6 +657,20 @@ export default function Composer({
   // the shell (which sizes to the textarea) with no height bookkeeping here.
   useFitTextarea(taRef, value);
 
+  // Refresh the caret-position ref + derived inFence flag on selection
+  // events. Cheap: an int write to a ref plus a setState that no-ops
+  // unless the boolean actually changes. Memoized on `parsedFences` so
+  // every invocation closes over the latest cached parse result without
+  // forcing a re-parse of `value`.
+  const syncCaret = useCallback(() => {
+    const ta = taRef.current;
+    if (!ta) return;
+    const pos = ta.selectionStart;
+    caretPosRef.current = pos;
+    const next = fenceCtxAtParsed(parsedFences.fences, pos) !== null;
+    setInFence((prev) => (prev === next ? prev : next));
+  }, [parsedFences]);
+
   // After every commit: apply any pending caret position from the
   // setValue fallback path, then re-derive `inFence` from the current
   // textarea state. Runs before paint (useLayoutEffect) so the visual
@@ -680,10 +690,7 @@ export default function Composer({
       }
       pendingCaretRef.current = null;
     }
-    const pos = ta.selectionStart;
-    caretPosRef.current = pos;
-    const next = fenceCtxAtParsed(parsedFences.fences, pos) !== null;
-    setInFence((prev) => (prev === next ? prev : next));
+    syncCaret();
     // Re-sync overlay scroll after any value change so the freshly
     // re-laid-out overlay matches the textarea's current scrollTop.
     if (overlayRef.current) {
@@ -691,20 +698,6 @@ export default function Composer({
       overlayRef.current.scrollLeft = ta.scrollLeft;
     }
   });
-
-  // Refresh the caret-position ref + derived inFence flag on selection
-  // events. Cheap: an int write to a ref plus a setState that no-ops
-  // unless the boolean actually changes. Memoized on `parsedFences` so
-  // every invocation closes over the latest cached parse result without
-  // forcing a re-parse of `value`.
-  const syncCaret = useCallback(() => {
-    const ta = taRef.current;
-    if (!ta) return;
-    const pos = ta.selectionStart;
-    caretPosRef.current = pos;
-    const next = fenceCtxAtParsed(parsedFences.fences, pos) !== null;
-    setInFence((prev) => (prev === next ? prev : next));
-  }, [parsedFences]);
 
   // Mirror the textarea's scroll position onto the overlay so long
   // content stays char-for-char aligned through wheel/keyboard scroll.
@@ -849,7 +842,12 @@ export default function Composer({
   }, [focusRequest]);
 
   const pendingSendRef = useRef(null);
-  const [sendTick, setSendTick] = useState(0);
+  const bump = prefill?.bump;
+  const [lastBump, setLastBump] = useState(bump);
+  if (lastBump !== bump) {
+    setLastBump(bump);
+    if (bump) setError('');
+  }
   // Edit-and-resend: when ChatView bumps `prefill`, drop the supplied
   // text into the composer and focus the textarea so the user can
   // immediately tweak + send. Guarded on `bump > 0` so the initial
@@ -864,11 +862,12 @@ export default function Composer({
   // messages were queued): that text is handed BACK to the user, so it joins
   // the current draft instead of destroying it. Edit-and-resend and the home
   // chips leave `append` unset and keep the replace semantics.
-  useEffect(() => {
+  // A bump is a command. Read the current draft and send handler without
+  // replaying the command when the parent recreates the prefill object.
+  const applyPrefill = useEffectEvent(() => {
     if (!prefill || !prefill.bump) return;
     const incoming = prefill.text || '';
     const ta = taRef.current;
-    setError('');
     if (prefill.append) {
       // The updater form rather than this effect's `value` closure (deps are
       // only `prefill?.bump`, so it can be a render behind) or `ta.value`:
@@ -901,21 +900,20 @@ export default function Composer({
     }
     // `prefill.send` sends the text as if Send were pressed, once it is the
     // composer's value and onSend is this render's, so the model and the
-    // caller's state ride along as on any send. The tick re-renders even when
-    // the text was already there.
+    // caller's state ride along as on any send. The bump triggers the send
+    // effect even when the text was already there.
     if (prefill.send && text.trim()) {
       pendingSendRef.current = text;
-      setSendTick((n) => n + 1);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [prefill?.bump]);
+  });
+  useEffect(() => { applyPrefill(); }, [bump]);
   // handleSend is declared further down; the ref holds this render's.
   const handleSendRef = useRef(null);
   useEffect(() => {
     if (pendingSendRef.current === null || value !== pendingSendRef.current) return;
     pendingSendRef.current = null;
     handleSendRef.current();
-  }, [value, sendTick]);
+  }, [value, bump]);
 
   // Close the open meta-pill menu on any press that isn't on the menu
   // popup itself or a trigger pill. The previous version only closed on

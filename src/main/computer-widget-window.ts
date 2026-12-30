@@ -64,8 +64,8 @@ export class ComputerWidgetWindow {
   private follow: NodeJS.Timeout | null = null;
   private ready = false;
   private queued: Array<[string, unknown]> = [];
-  /* Sent again after every load of the page (a reload, a crash): the brand icon. */
-  private sticky: WidgetEvent | null = null;
+  /* Sent again after every load of the page (a reload, a crash), the last of each kind: the brand icon, the dock. */
+  private sticky = new Map<WidgetEvent['kind'], WidgetEvent>();
 
   constructor(private readonly deps: WidgetWindowDeps) {}
 
@@ -89,7 +89,7 @@ export class ComputerWidgetWindow {
 
   /** An event the page gets now and again after every load. */
   setSticky(event: WidgetEvent): void {
-    this.sticky = event;
+    this.sticky.set(event.kind, event);
     this.sendEvent(event);
   }
 
@@ -139,7 +139,7 @@ export class ComputerWidgetWindow {
     win.webContents.on('did-finish-load', () => {
       this.ready = true;
       const queued = this.queued.splice(0);
-      if (this.sticky && !queued.some(([, p]) => p === this.sticky)) queued.unshift([IPC.COMPUTER_WIDGET_STATE, this.sticky]);
+      for (const kept of this.sticky.values()) if (!queued.some(([, p]) => p === kept)) queued.unshift([IPC.COMPUTER_WIDGET_STATE, kept]);
       for (const [channel, payload] of queued) win.webContents.send(channel, payload);
     });
     win.on('focus', () => this.deps.onFocus?.(true));

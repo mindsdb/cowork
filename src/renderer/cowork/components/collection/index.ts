@@ -1,6 +1,7 @@
 // Collection kit: shared pieces for index pages. See README.md for which
-// piece goes where. Pages compose these pieces; no single shell owns a page.
+// piece goes where. Pages compose these pieces inside a <Page>.
 
+export { Page } from './Page';
 export { PageHeader } from './PageHeader';
 export type { PageHeaderProps, PageHeaderCrumb } from './PageHeader';
 export { FilterRow } from './FilterRow';
@@ -12,7 +13,7 @@ export type { SortOption, SortPillProps } from './SortPill';
 export { HoverMenu } from './HoverMenu';
 export { useCollectionShortcut } from './useCollectionShortcut';
 export { CardGrid, ItemCard } from './ItemCard';
-export { ListGroup, ListItem, ListNotice } from './ListGroup';
+export { GroupHeader, ListGroup, ListItem, ListNotice } from './ListGroup';
 export { ItemActions } from './itemParts';
 export type { ItemSlots, ItemSelect } from './itemParts';
 export { useSelection, toggleId, selectedAmong, selectionState } from './useSelection';
