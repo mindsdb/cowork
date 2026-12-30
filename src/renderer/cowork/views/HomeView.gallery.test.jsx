@@ -4,12 +4,11 @@
 // waits, editable, for them to press Send.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { useEffect, useState } from 'react';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import HomeView from './HomeView';
-import AppTitlebar from '../components/AppTitlebar';
-import { AppHeaderProvider } from '../components/appHeader';
 import { findSample } from '../lib/consoleHandoff';
+import { TASK_MODES } from '../components/taskmodes/taskModes';
 import { __resetDraftsForTests } from '../lib/draftStore';
 import { reset as resetOnboarding } from '../components/onboarding/onboardingStore';
 
@@ -286,26 +285,18 @@ describe('HomeView gallery start', () => {
     expect(screen.getByRole('button', { name: 'Remove Wide Research mode' })).toBeInTheDocument();
   });
 
-  it('shows the Use Case Gallery button only when it can open the column', async () => {
+  it('offers five starters and All use cases when the gallery can open, every starter otherwise', async () => {
     const onOpenGallery = vi.fn();
+    const pills = () => within(screen.getByRole('group', { name: 'Task types' })).getAllByRole('button');
     const { unmount } = render(<Home onSend={vi.fn()} onOpenGallery={onOpenGallery} />);
-    await userEvent.setup().click(await screen.findByRole('button', { name: 'Use Case Gallery' }));
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'All use cases' }));
     expect(onOpenGallery).toHaveBeenCalledTimes(1);
+    expect(pills()).toHaveLength(6);
     unmount();
 
     render(<Home onSend={vi.fn()} />);
     await screen.findByRole('textbox');
-    expect(screen.queryByRole('button', { name: 'Use Case Gallery' })).not.toBeInTheDocument();
-  });
-
-  it('puts the Use Case Gallery button in the titlebar row when there is one', async () => {
-    render(
-      <AppHeaderProvider>
-        <AppTitlebar />
-        <Home onSend={vi.fn()} onOpenGallery={vi.fn()} />
-      </AppHeaderProvider>,
-    );
-    const button = await screen.findByRole('button', { name: 'Use Case Gallery' });
-    expect(screen.getByTestId('app-titlebar')).toContainElement(button);
+    expect(screen.queryByRole('button', { name: 'All use cases' })).not.toBeInTheDocument();
+    expect(pills()).toHaveLength(TASK_MODES.length);
   });
 });

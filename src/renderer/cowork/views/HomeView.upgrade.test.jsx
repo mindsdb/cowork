@@ -82,7 +82,7 @@ describe('Home upgrade button', () => {
     account.user = user;
     renderHome(usage());
 
-    await screen.findByRole('button', { name: /Use Case Gallery/ });
+    await screen.findByRole('button', { name: /All use cases/ });
     await waitFor(() => expect(screen.queryByRole('button', { name: /Get Plus|Upgrade/ })).toBeNull());
   });
 });

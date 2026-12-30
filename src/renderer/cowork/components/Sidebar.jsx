@@ -197,7 +197,7 @@ function RailBrand({ logo, onExpand, expandTooltip, notices }) {
   );
 }
 
-function RecentItem({ task, onClick, projects, onPin, onUnpin, onRename, onDelete, onMoveToProject, showTimestamp = true, isActive = false, finished = null, selected = false, agentLabel }) {
+function RecentItem({ task, onClick, projects, onPin, onUnpin, onRename, onDelete, onMoveToProject, showTimestamp = true, isActive = false, finished = null, result = null, selected = false, agentLabel }) {
   const { t } = useTranslation('shell');
   const [menuOpen, setMenuOpen] = useState(false);
   const [anchorRect, setAnchorRect] = useState(null);
@@ -276,6 +276,7 @@ function RecentItem({ task, onClick, projects, onPin, onUnpin, onRename, onDelet
           className="flex-1 min-w-0"
         />
       ) : (
+      <Tooltip content={mark ? result : null} side="right" className="max-w-[280px]">
       <button className={`recent-item${selected ? ' is-selected' : ''} relative flex-1 min-w-0`} onClick={onClick} aria-label={task.title}>
         <span className={`recent-row__title flex-1 min-w-0${showKebab && !slotAtRest ? ' is-clipped' : ''}`}>
           {task.title || t('recents.untitled')}
@@ -333,6 +334,7 @@ function RecentItem({ task, onClick, projects, onPin, onUnpin, onRename, onDelet
           </span>
         </span>
       </button>
+      </Tooltip>
       )}
 
       <TaskMenu
@@ -372,6 +374,8 @@ export default function Sidebar({
   // Unseen tasks, id → 'finished', 'failed', or 'unseen' while the transcript
   // is unknown (sidebarFinishedMarks), marked until they are opened.
   finishedMarks = null,
+  // What each unseen finished task ended with, shown on hover beside its mark.
+  finishedResults = null,
   // Asks for a background refresh of `tasks`: hovering the rail's recents
   // calls it, so the list is current by the time it opens (ENG-5491).
   onPeekTasks = null,
@@ -998,6 +1002,7 @@ export default function Sidebar({
                   showTimestamp={showCounters}
                   isActive={activeTaskIds.has(task.id)}
                   finished={finishedMarks?.get(task.id) ?? null}
+                  result={finishedResults?.get(task.id) ?? null}
                   selected={activeTaskId === task.id}
                   agentLabel={agentLabel}
                 />
@@ -1100,6 +1105,7 @@ export default function Sidebar({
                 showTimestamp={showCounters}
                 isActive={!isGroup && activeTaskIds.has(t.id)}
                 finished={isGroup ? null : finishedMarks?.get(t.id) ?? null}
+                result={isGroup ? null : finishedResults?.get(t.id) ?? null}
                 selected={!isGroup && activeTaskId === t.id}
                 agentLabel={agentLabel}
               />

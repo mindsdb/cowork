@@ -11,7 +11,7 @@ import UseCaseStarts from '../components/gallery/UseCaseStarts';
 import { useBreakpoint } from '../hooks/useBreakpoint';
 import { completeStepTracked } from '../components/onboarding/track';
 import { stepsCompletedBySend } from '../components/onboarding/completion';
-import { OrbitMorph, Button, Alert } from '../components/ui';
+import { OrbitMorph, Button } from '../components/ui';
 import { AppHeader, useAppHeaderSlots } from '../components/appHeader';
 import { useNewComparison } from './CompareView';
 import { releasesUseCase } from '../components/gallery/galleryRules';
@@ -21,8 +21,7 @@ import { MINDS_BILLING_URL } from '../../lib/mindsUrls';
 import { useConsoleLink } from '../hooks/useConsoleLink';
 import { useUpgradeOffer } from '../hooks/useUpgradeOffer';
 import { billingCopyKey, offersBilling } from '../lib/billingLinks';
-import { trackBillingOpened, setEntryAttribution, trackComposerReady, trackContinueClicked, trackContinueShown, trackExamplePicked, trackSignupLanded } from '../lib/analytics';
-import { FINISHED_STATE, ageInDays } from '../lib/finishedTasks';
+import { trackBillingOpened, setEntryAttribution, trackComposerReady, trackExamplePicked, trackSignupLanded } from '../lib/analytics';
 import {
   takeConsoleHandoff, takeAccountEntry, peekConsoleHandoff, markConsoleHandoffRecorded, sampleId, isUntouchedSample, OWN_WORK_START,
   RETIRED_PROMPTS, SITE_ENTRY_SOURCE, SITE_OPENS_GALLERY, SITE_OPENS_HOME, siteArrivalOpens, siteArrivalProps,
@@ -230,97 +229,9 @@ function useOrbCenterOffset(orbRef, containerRef) {
 }
 
 
-/* What a finished task's row says under its title (lib/finishedTasks): what
-   it made, the start of its answer, or how it ended; the task's own
-   subtitle until its transcript has loaded. */
-function finishedLine(t, task, summary) {
-  if (!summary) return task.subtitle;
-  switch (summary.state) {
-    case FINISHED_STATE.ARTIFACT:
-      return summary.artifactTitle ? t('home.finished.made', { title: summary.artifactTitle }) : t('home.finished.done');
-    case FINISHED_STATE.ANSWER: return summary.excerpt || t('home.finished.done');
-    case FINISHED_STATE.QUESTION: return t('home.finished.waiting');
-    case FINISHED_STATE.STOPPED: return t('home.finished.stopped');
-    default: return t('home.finished.failed');
-  }
-}
-
-/* One task row on Home: a marker, the title and a second line, opening the
-   task. A running task's marker pulses; a finished one's is a check. */
-function HomeTaskRow({ marker, title, line, onClick, testId }) {
-  return (
-    <button
-      type="button"
-      // <button> (not <div>) so the global `button { -webkit-app-region:
-      // no-drag }` rule fires — otherwise the window-shell drag region
-      // swallows mousedown. The utilities below reset the button chrome so
-      // it matches the prior <div> layout; `.task-row` owns the rest.
-      className="task-row border-0 bg-transparent text-left font-[inherit] text-inherit w-full"
-      onClick={onClick}
-      aria-label={title}
-      data-testid={testId}
-    >
-      {marker}
-      <div className="flex-1 min-w-0">
-        <div className="text-base font-medium text-strong">{title}</div>
-        <div className="text-sm text-[var(--ink-3)] mt-0.5 truncate">{line}</div>
-      </div>
-      <span className="inline-flex text-[var(--ink-4)] mt-1">{Ico.chevRight(14)}</span>
-    </button>
-  );
-}
-
-function FinishedRow({ task, summary, onSelect }) {
-  const { t } = useTranslation('shell');
-  const state = summary?.state ?? null;
-  useEffect(() => {
-    if (state) trackContinueShown(task.id, { state, ageDays: ageInDays(task) });
-  }, [task, state]);
-  return (
-    <HomeTaskRow
-      marker={<span aria-hidden="true" className="inline-flex shrink-0 text-success mt-[3px]">{Ico.check(14)}</span>}
-      title={task.title}
-      line={finishedLine(t, task, summary)}
-      onClick={() => {
-        trackContinueClicked(task.id, { state });
-        onSelect(task.id);
-      }}
-      testId="home-finished-task"
-    />
-  );
-}
-
-/* The person's tasks on Home: the running ones, then the ones that finished
-   since they last had them open (ENG-5106), in the same rows. Opening a
-   finished task takes it off the list; Clear empties it. */
-function ActiveList({ tasks, finished = [], onSelect, onClear }) {
-  const { t } = useTranslation('shell');
-  if (!tasks.length && !finished.length) return null;
-  return (
-    <div className="w-full max-w-[640px] mt-9">
-      <div className="flex items-center mb-2 py-0 px-1">
-        <div className="text-sm font-semibold text-[var(--ink-2)] tracking-[0.02em]">{t('home.active')}</div>
-        <div className="flex-1" />
-        <Button variant="subtle" onClick={onClear}>{t('home.clearActive')}</Button>
-      </div>
-      <div className="flex flex-col gap-0.5">
-        {tasks.map((task) => (
-          <HomeTaskRow
-            key={task.id}
-            marker={<span className="pulse-dot w-2 h-2 rounded-full shrink-0 bg-accent mt-2" />}
-            title={task.title}
-            line={task.subtitle}
-            onClick={() => onSelect(task.id)}
-          />
-        ))}
-        {finished.map(({ task, summary }) => (
-          <FinishedRow key={task.id} task={task} summary={summary} onSelect={onSelect} />
-        ))}
-      </div>
-    </div>
-  );
-}
-
+// Help under the composer reads as a caption of it: one line of small text
+// on the composer's left edge, not a boxed alert.
+const CAPTION = 'mt-2.5 mb-0 px-1 w-full max-w-[var(--composer-max-width,640px)] text-13 text-ink-3';
 
 /* A use case of the pills (TASK_MODES), whose samples the gallery lists;
    not the featured examples or own-work modes, which keep their own lists. */
@@ -347,7 +258,7 @@ const siteExampleOf = (handoff) => (host.isWeb && !PLATFORM_UI
 
 export default function HomeView({
   greeting, onComposeTask,
-  activeTasks, finishedTasks = [], onSelectTask, onClearActive,
+  activeTasks,
   // A new person's first visit, before their first task (ENG-5349): the box
   // drops the project picker beneath it.
   firstRun = false,
@@ -1138,11 +1049,6 @@ export default function HomeView({
         const actions = (
           <>
             <HomeUpgradeButton />
-            {onOpenGallery && (
-              <Button variant="default" size="sm" onClick={onOpenGallery}>
-                {Ico.grid(14)} {t('gallery.open')}
-              </Button>
-            )}
             {topShortcuts}
           </>
         );
@@ -1369,20 +1275,19 @@ export default function HomeView({
               overflows downward; the scroll container still reaches it
               because descendant overflow extends the scrollable area. */}
           <div className="home-suggestions w-full h-0 max-sm:h-auto overflow-visible flex flex-col items-center">
-            {/* What to do with an example placed in the box: a help card, as
-                the app gives other guidance, not loose text under the box. */}
-            {/* Compare: what it does, in a word, and anything about either
-                model's credits that would stop it. */}
-            {compare && (
-              <Alert variant="info" role="status" className="mt-3 w-full max-w-[var(--composer-max-width,640px)]">
-                {t('home.compareHelp')}
-              </Alert>
-            )}
-            {comparison.notice && (
+            {/* One caption line under the composer, never a stack: a credits
+                problem first, then what the picked mode does, then how the
+                person arrived, then another way in. */}
+            {comparison.notice ? (
               <div className="mt-3 w-full max-w-[var(--composer-max-width,640px)]">{comparison.notice}</div>
-            )}
-            {startFallback && (
-              <p className="mt-3 mb-0 w-full max-w-[var(--composer-max-width,640px)] text-13 text-ink-2">
+            ) : compare ? (
+              <p role="status" className={CAPTION}>{t('home.compareHelp')}</p>
+            ) : galleryHint && taskMode ? (
+              <p role="status" className={CAPTION}>{t('home.galleryHint', { title: galleryHint })}</p>
+            ) : siteExample?.placed && taskMode ? (
+              <p role="status" className={CAPTION}>{t('home.siteExampleHint')}</p>
+            ) : startFallback ? (
+              <p className={CAPTION}>
                 {startFallback.before}
                 <button
                   type="button"
@@ -1396,7 +1301,7 @@ export default function HomeView({
                 </button>
                 {startFallback.after}
               </p>
-            )}
+            ) : null}
             {phoneStarts && boxStart.phoneFallback && !attachments?.length && (
               <Button
                 variant="subtle"
@@ -1408,16 +1313,6 @@ export default function HomeView({
               >
                 {boxStart.phoneFallback.label}
               </Button>
-            )}
-            {galleryHint && taskMode && (
-              <Alert variant="info" role="status" className="mt-3 w-full max-w-[var(--composer-max-width,640px)]">
-                {t('home.galleryHint', { title: galleryHint })}
-              </Alert>
-            )}
-            {siteExample?.placed && taskMode && (
-              <Alert variant="info" role="status" className="mt-3 w-full max-w-[var(--composer-max-width,640px)]">
-                {t('home.siteExampleHint')}
-              </Alert>
             )}
             {phoneExample && (
               <ArrivalExample
@@ -1460,13 +1355,11 @@ export default function HomeView({
                       setTaskMode(mode);
                       if (onShowUseCase && isUseCase(mode)) onShowUseCase(mode.id);
                     }}
+                    limit={5}
+                    more={onOpenGallery && !showMobileGrid ? { label: t('home.allUseCases'), onClick: onOpenGallery } : null}
                   />
                 )
             )}
-            {/* Finished tasks only while Home is in view: it stays mounted behind
-                the Code workspace, where a listed task would count as shown to
-                someone who never saw it. */}
-            <ActiveList tasks={activeTasks} finished={active && !codingModeEnabled ? finishedTasks : []} onSelect={onSelectTask} onClear={onClearActive} />
 
           </div>
         </div>

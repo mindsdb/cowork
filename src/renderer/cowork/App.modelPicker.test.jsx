@@ -249,7 +249,7 @@ describe('a link to Compare Models where users choose no model', () => {
 // Compare is New task with two models (ENG-5106): the box stays, with what
 // was typed in it, and only the model pills change.
 describe('Compare on New task', () => {
-  it('swaps the model pill for two pickers and a help card, keeping what was typed', async () => {
+  it('swaps the model pill for two pickers and a help line, keeping what was typed', async () => {
     setMode('open');
     spies.fetchSessions.mockResolvedValue([
       { id: 'conv-a', title: 'Alpha task', messages: [], status: 'idle', projectName: 'general' },
@@ -261,13 +261,13 @@ describe('Compare on New task', () => {
     await user.click(document.querySelector('textarea'));
     await user.keyboard('Rank the vendors');
     await user.click(screen.getAllByRole('button', { name: 'Compare Models' })[0]);
-    expect(await screen.findByText(/Compare gives your task to two models/)).toBeTruthy();
+    expect(await screen.findByText(/Two models do the same task side by side/)).toBeTruthy();
     expect(screen.getByLabelText('Model A')).toBeTruthy();
     expect(screen.getByLabelText('Model B')).toBeTruthy();
     expect(document.querySelector('textarea').value).toBe('Rank the vendors');
 
     await user.click(screen.getAllByRole('button', { name: 'Cowork' })[0]);
-    await waitFor(() => expect(screen.queryByText(/Compare gives your task to two models/)).toBeNull());
+    await waitFor(() => expect(screen.queryByText(/Two models do the same task side by side/)).toBeNull());
     expect(screen.queryByLabelText('Model A')).toBeNull();
     expect(document.querySelector('textarea').value).toBe('Rank the vendors');
   });
@@ -278,6 +278,6 @@ describe('Compare on New task', () => {
     render(<App />);
     await screen.findByText('Compare two models');
     await userEvent.setup().click(screen.getAllByRole('button', { name: /New comparison/ })[0]);
-    expect(await screen.findByText(/Compare gives your task to two models/)).toBeTruthy();
+    expect(await screen.findByText(/Two models do the same task side by side/)).toBeTruthy();
   });
 });

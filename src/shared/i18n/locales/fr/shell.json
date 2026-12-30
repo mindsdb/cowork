@@ -462,8 +462,6 @@
   },
   "home": {
     "greetingFallback": "On attaque quoi dans votre liste ?",
-    "active": "Vos tâches",
-    "clearActive": "Effacer",
     "connectProvider": {
       "title": "Connectez un fournisseur pour commencer à discuter",
       "operatorTitle": "Un fournisseur doit être configuré",
@@ -486,7 +484,8 @@
       "stopped": "Vous avez arrêté cette tâche avant la fin.",
       "failed": "Cette tâche ne s’est pas terminée."
     },
-    "compareHelp": "Comparer confie votre tâche à deux modèles à la fois. Chacun travaille sur sa propre copie des fichiers, côte à côte, pour voir lequel s'en sort le mieux. Choisissez les deux modèles, puis envoyez."
+    "compareHelp": "Deux modèles font la même tâche côte à côte, chacun sur sa propre copie des fichiers.",
+    "allUseCases": "Tous les cas d'usage"
   },
   "logout": {
     "title": "Se déconnecter de {product} ?",

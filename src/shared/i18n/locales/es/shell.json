@@ -462,8 +462,6 @@
   },
   "home": {
     "greetingFallback": "Vamos a tachar algo de tu lista",
-    "active": "Tus tareas",
-    "clearActive": "Borrar",
     "connectProvider": {
       "title": "Conecta un proveedor para empezar a chatear",
       "operatorTitle": "Se requiere configurar un proveedor",
@@ -486,7 +484,8 @@
       "stopped": "Detuviste esta tarea antes de que terminara.",
       "failed": "Esta tarea no terminó."
     },
-    "compareHelp": "Comparar da tu tarea a dos modelos a la vez. Cada uno trabaja en su propia copia de los archivos, uno junto al otro, para que veas cuál lo hace mejor. Elige los dos modelos y envía."
+    "compareHelp": "Dos modelos hacen la misma tarea en paralelo, cada uno en su propia copia de los archivos.",
+    "allUseCases": "Todos los casos de uso"
   },
   "logout": {
     "title": "¿Cerrar sesión en {product}?",
