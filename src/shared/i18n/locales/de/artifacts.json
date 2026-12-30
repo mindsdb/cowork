@@ -1028,7 +1028,9 @@
     "scope": {
       "whole": "Ganzes Video",
       "at": "Bei {time}",
-      "range": "Nur {range}"
+      "range": "Nur {range}",
+      "onTrack": "{track} · {scope}",
+      "trackWhole": "ganz"
     },
     "insert": {
       "at": "Clip bei {time} einfügen",
@@ -1115,6 +1117,64 @@
       "referencesTooLarge": "Mit „{name}“ wären die Referenzen zusammen größer als {mb} MB, das Maximum für einen Clip.",
       "referencesLimit": "Insgesamt bis zu {mb} MB an Referenzen.",
       "needsConformHint": "Fortsetzen und Bearbeiten brauchen dieses Video mit 24 fps in der Größe des Clips und 4 bis 30 Sekunden lang. Bitten Sie Anton, es so neu zu exportieren, oder nutzen Sie die Desktop-App."
+    },
+    "scopeLineTrack": "{track}, {range}",
+    "scopeLineTrackScenes": "{track}, {range} ({count, plural, one {Szene} other {Szenen}}: {scenes})",
+    "scopeLineTrackWhole": "{track}, ganzes Video",
+    "sound": {
+      "scopeWhole": "{track} · ganz",
+      "volume": "Lautstärke",
+      "percent": "{percent}%",
+      "newTrack": "Neuer Track…",
+      "useSimple": "Einfache Melodie verwenden",
+      "useGenerated": "Generierte Musik verwenden",
+      "changeVoice": "Stimme ändern…",
+      "speed": "Tempo",
+      "speedValue": "{speed}×",
+      "lanes": "Tonspuren",
+      "pick": "Nur zur Spur {track} fragen",
+      "unpick": "Zum ganzen Video fragen",
+      "lineLabel": "Sprecherstimme {when}: {text}",
+      "inMix": "{track} in der Vorschau",
+      "options": "Optionen für {track}",
+      "apply": "Anwenden",
+      "moodLabel": "Wie soll der neue Track klingen?",
+      "moodPlaceholder": "Ruhiger, mit langsamem Aufbau",
+      "cancel": "Abbrechen",
+      "makeTrack": "Track erstellen",
+      "lineTitle": "Zeile der Sprecherstimme, {range}",
+      "respeak": "Neu sprechen",
+      "trackNames": {
+        "music": "Musik",
+        "voice": "Stimme",
+        "sfx": "Effekte"
+      },
+      "trackLong": {
+        "music": "Musik",
+        "voice": "Sprecherstimme",
+        "sfx": "Soundeffekte"
+      },
+      "phrase": {
+        "off": "{track} aus",
+        "on": "{track} an",
+        "volume": "{track} mit {percent} % Lautstärke",
+        "speed": "{track} mit {speed}× Tempo"
+      },
+      "request": {
+        "apply": "Mische nur den Ton neu und behalte das Bild: {changes}.",
+        "newMusic": "Erstelle einen neuen Musiktrack für dieses Video.",
+        "newMusicMood": "Erstelle einen neuen Musiktrack für dieses Video: {mood}",
+        "musicGenerated": "Verwende generierte Musik für dieses Video.",
+        "musicSimple": "Verwende die einfache eingebaute Melodie als Musik für dieses Video.",
+        "voice": "Ändere die Sprecherstimme zu {name} (Stimm-ID {id}).",
+        "line": "Sprich diese Zeile der Sprecherstimme neu: „{text}“",
+        "addMusic": "Füge diesem Video Musik hinzu.",
+        "addVoice": "Füge diesem Video eine Sprecherstimme hinzu."
+      },
+      "add": {
+        "music": "Musik",
+        "voice": "Sprecherstimme"
+      }
     }
   }
 }

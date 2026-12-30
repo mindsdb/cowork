@@ -1028,7 +1028,9 @@
     "scope": {
       "whole": "Todo el video",
       "at": "En {time}",
-      "range": "Solo {range}"
+      "range": "Solo {range}",
+      "onTrack": "{track} · {scope}",
+      "trackWhole": "todo"
     },
     "insert": {
       "at": "Insertar clip en {time}",
@@ -1115,6 +1117,64 @@
       "referencesTooLarge": "Con “{name}”, las referencias superarían los {mb} MB en total, el máximo que admite un clip.",
       "referencesLimit": "Hasta {mb} MB de referencias en total.",
       "needsConformHint": "Continuar y Editar necesitan este video a 24 fps, al tamaño del clip y de 4 a 30 segundos. Pide a Anton que lo vuelva a exportar así, o usa la app de escritorio."
+    },
+    "scopeLineTrack": "{track}, {range}",
+    "scopeLineTrackScenes": "{track}, {range} ({count, plural, one {escena} other {escenas}}: {scenes})",
+    "scopeLineTrackWhole": "{track}, todo el vídeo",
+    "sound": {
+      "scopeWhole": "{track} · todo",
+      "volume": "Volumen",
+      "percent": "{percent}%",
+      "newTrack": "Nueva pista…",
+      "useSimple": "Usar la melodía sencilla",
+      "useGenerated": "Usar música generada",
+      "changeVoice": "Cambiar voz…",
+      "speed": "Velocidad",
+      "speedValue": "{speed}×",
+      "lanes": "Pistas de sonido",
+      "pick": "Pedir cambios solo en la pista {track}",
+      "unpick": "Pedir cambios en todo el vídeo",
+      "lineLabel": "Locución {when}: {text}",
+      "inMix": "{track} en la vista previa",
+      "options": "Opciones de {track}",
+      "apply": "Aplicar",
+      "moodLabel": "¿Cómo debería sonar la nueva pista?",
+      "moodPlaceholder": "Más tranquila, con un crescendo lento",
+      "cancel": "Cancelar",
+      "makeTrack": "Crear la pista",
+      "lineTitle": "Frase de la locución, {range}",
+      "respeak": "Volver a grabar",
+      "trackNames": {
+        "music": "Música",
+        "voice": "Voz",
+        "sfx": "Efectos"
+      },
+      "trackLong": {
+        "music": "Música",
+        "voice": "Locución",
+        "sfx": "Efectos de sonido"
+      },
+      "phrase": {
+        "off": "{track} desactivada",
+        "on": "{track} activada",
+        "volume": "{track} al {percent}% de volumen",
+        "speed": "{track} a velocidad {speed}×"
+      },
+      "request": {
+        "apply": "Remezcla solo el sonido y conserva la imagen: {changes}.",
+        "newMusic": "Crea una nueva pista de música para este vídeo.",
+        "newMusicMood": "Crea una nueva pista de música para este vídeo: {mood}",
+        "musicGenerated": "Usa música generada para este vídeo.",
+        "musicSimple": "Usa la melodía sencilla integrada como música de este vídeo.",
+        "voice": "Cambia la voz de la locución a {name} (id de voz {id}).",
+        "line": "Vuelve a grabar esta frase de la locución así: \"{text}\"",
+        "addMusic": "Añade música a este vídeo.",
+        "addVoice": "Añade una locución a este vídeo."
+      },
+      "add": {
+        "music": "Música",
+        "voice": "Locución"
+      }
     }
   }
 }

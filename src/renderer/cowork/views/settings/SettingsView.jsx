@@ -40,6 +40,8 @@ import BrowserSettingsSection from './BrowserSettingsSection';
 import DecisionModelSettingsGroup from './DecisionModelSettingsGroup';
 import VoiceSettingsSection from './VoiceSettingsSection';
 import VideoProfileSettings from './VideoProfileSettings';
+import AudioSettings from './AudioSettings';
+import Collapsible from '../../components/ui/Collapsible';
 import ComputerSettingsSection, { ComputerHelperNotBuilt } from './ComputerSettingsSection';
 import { llmViaMindsHub } from '../../lib/voice/voicePrefs';
 import ComputersSettingsSection from './ComputersSettingsSection';
@@ -1002,7 +1004,9 @@ export default function SettingsView({
   // Per-role "refetching model list on dropdown open" flag — drives the
   // trigger's spinner so a still-open dropdown showing possibly-stale
   // locked/unlocked state doesn't read as done loading.
-  const [modelRefreshing, setModelRefreshing] = useState({ planning: false, coding: false, router: false, codingAgent: false, image: false, video: false });
+  const [modelRefreshing, setModelRefreshing] = useState({ planning: false, coding: false, router: false, codingAgent: false, image: false, video: false, music: false });
+  // Settings → Agent's Show more: the image, video, music, voice-over and decision models (ENG-6108).
+  const [moreModels, setMoreModels] = useState(false);
   // Start by distrusting a persisted provider failure. The mount-time check
   // below decides whether it is still real before failure UI is shown. A deployment
   // with testing disabled keeps the stored result without running connectivity tests.
@@ -2169,6 +2173,18 @@ export default function SettingsView({
                     {showRouterRoleRow(settings.routing, settings.gate)
                       && RoleRow({ role: 'router', label: t('agent.roles.router') })}
                     {RoleRow({ role: 'coding', label: t('agent.roles.coding') })}
+                    {/* The main models stay in view; the rest wait under Show
+                        more (ENG-6108). Zero data retention keeps generated
+                        images, video and audio off, so their rows go, with
+                        one line saying why. */}
+                    <Collapsible
+                      open={moreModels}
+                      onOpenChange={setMoreModels}
+                      title={moreModels ? t('agent.showLess') : t('agent.showMore')}
+                    >
+                    {jevZdrOff ? (
+                      <p className="m-0 px-1 pb-2 text-sm text-ink-3" role="note">{t('agent.zdrGenerationOff')}</p>
+                    ) : (<>
                     {ImageModelRow()}
                     {/* The model video generation runs on, and a new clip's
                         defaults (ENG-6075). Personal, as the image model is:
@@ -2198,9 +2214,36 @@ export default function SettingsView({
                         );
                       }}
                     />
+                    {/* Music and the default voice-over voice (ENG-6108). */}
+                    <AudioSettings
+                      settings={settings}
+                      setSetting={setSetting}
+                      orgReadOnly={orgReadOnly}
+                      onOpenChange={(isOpen) => refreshModelsOnOpen('music', isOpen)}
+                      loading={modelRefreshing.music}
+                      lockedHint={(model) => {
+                        const modelEnabled = settings.modelEnabled || {};
+                        if (!model || !isModelLocked(modelEnabled, model)) return null;
+                        return (
+                          <UnavailableModelHint
+                            label={displayModelLabel(model, settings.modelLabels || {})}
+                            restricted={isModelRestricted(modelEnabled, settings.modelDisabledReasons, model)}
+                            zdr={isModelZdrRestricted(modelEnabled, settings.modelDisabledReasons, model)}
+                            budgetReached={isModelBudgetReached(modelEnabled, settings.modelDisabledReasons, model)}
+                            windowLocked={(settings.modelDisabledReasons || {})[model] === WINDOW_ALLOWANCE_EXHAUSTED_REASON}
+                            tierLocked={isModelNotInTier(modelEnabled, settings.modelDisabledReasons, model)}
+                            isBillingOwner={isBillingOwner}
+                            asksAdmin={asksAdmin}
+                          />
+                        );
+                      }}
+                    />
+                    </>)}
                     {/* The decision model: Jev when signed in to MindsHub for
                         inference, else the organization's own endpoint, for
-                        whoever may set it (routing.canSetDecisionModel). */}
+                        whoever may set it (routing.canSetDecisionModel). It
+                        stays under zero data retention: an org's own
+                        endpoint is still its to set. */}
                     <OrgReadOnly locked={orgReadOnly} note={false}>
                       <DecisionModelSettingsGroup
                         embedded
@@ -2211,6 +2254,7 @@ export default function SettingsView({
                         readOnly={orgReadOnly}
                       />
                     </OrgReadOnly>
+                    </Collapsible>
                   </>
                 );
               })()}

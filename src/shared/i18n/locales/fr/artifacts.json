@@ -1028,7 +1028,9 @@
     "scope": {
       "whole": "Toute la vidéo",
       "at": "À {time}",
-      "range": "Seulement {range}"
+      "range": "Seulement {range}",
+      "onTrack": "{track} · {scope}",
+      "trackWhole": "entier"
     },
     "insert": {
       "at": "Insérer un clip à {time}",
@@ -1115,6 +1117,64 @@
       "referencesTooLarge": "Avec « {name} », les références dépasseraient {mb} Mo au total, le maximum pour un clip.",
       "referencesLimit": "Jusqu’à {mb} Mo de références au total.",
       "needsConformHint": "Prolonger et Modifier demandent cette vidéo en 24 i/s à la taille du clip, d’une durée de 4 à 30 secondes. Demandez à Anton de la réexporter ainsi, ou utilisez l’application de bureau."
+    },
+    "scopeLineTrack": "{track}, {range}",
+    "scopeLineTrackScenes": "{track}, {range} ({count, plural, one {scène} other {scènes}} : {scenes})",
+    "scopeLineTrackWhole": "{track}, toute la vidéo",
+    "sound": {
+      "scopeWhole": "{track} · entier",
+      "volume": "Volume",
+      "percent": "{percent}%",
+      "newTrack": "Nouvelle piste…",
+      "useSimple": "Utiliser la mélodie simple",
+      "useGenerated": "Utiliser une musique générée",
+      "changeVoice": "Changer de voix…",
+      "speed": "Vitesse",
+      "speedValue": "{speed}×",
+      "lanes": "Pistes sonores",
+      "pick": "Demander uniquement pour la piste {track}",
+      "unpick": "Demander pour toute la vidéo",
+      "lineLabel": "Voix off {when} : {text}",
+      "inMix": "{track} dans l’aperçu",
+      "options": "Options de {track}",
+      "apply": "Appliquer",
+      "moodLabel": "Quelle ambiance pour la nouvelle piste ?",
+      "moodPlaceholder": "Plus calme, avec une montée lente",
+      "cancel": "Annuler",
+      "makeTrack": "Créer la piste",
+      "lineTitle": "Réplique de la voix off, {range}",
+      "respeak": "Réenregistrer",
+      "trackNames": {
+        "music": "Musique",
+        "voice": "Voix",
+        "sfx": "Effets"
+      },
+      "trackLong": {
+        "music": "Musique",
+        "voice": "Voix off",
+        "sfx": "Effets sonores"
+      },
+      "phrase": {
+        "off": "{track} coupée",
+        "on": "{track} activée",
+        "volume": "{track} à {percent} % du volume",
+        "speed": "{track} à la vitesse {speed}×"
+      },
+      "request": {
+        "apply": "Remixe seulement le son en gardant l’image : {changes}.",
+        "newMusic": "Crée une nouvelle piste musicale pour cette vidéo.",
+        "newMusicMood": "Crée une nouvelle piste musicale pour cette vidéo : {mood}",
+        "musicGenerated": "Utilise une musique générée pour cette vidéo.",
+        "musicSimple": "Utilise la mélodie simple intégrée comme musique de cette vidéo.",
+        "voice": "Remplace la voix off par {name} (identifiant de voix {id}).",
+        "line": "Réenregistre cette réplique de la voix off ainsi : « {text} »",
+        "addMusic": "Ajoute de la musique à cette vidéo.",
+        "addVoice": "Ajoute une voix off à cette vidéo."
+      },
+      "add": {
+        "music": "Musique",
+        "voice": "Voix off"
+      }
     }
   }
 }

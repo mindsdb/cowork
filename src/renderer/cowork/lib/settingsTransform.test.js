@@ -1711,3 +1711,33 @@ describe('video model and profile (ENG-6075)', () => {
     expect(VIDEO_RATIOS).toEqual(['16:9', '9:16', '4:3', '3:4', '1:1', '21:9']);
   });
 });
+
+describe('generated audio settings (ENG-6108)', () => {
+  it('reads the audio list, the music default and availability, and keeps audio models out of chat lists', () => {
+    const audio = { available: true, reason: null, models: { music: 'music_v2', voiceover: 'tts_flash' }, voice: { id: 'v1', name: 'Rachel' } };
+    const merged = mergeRecommendedModels({}, {
+      recommendedModels: { 'minds-cloud': ['mindshub_air', 'tts_flash'] },
+      audioModels: ['music_v2', 'tts_flash'],
+      musicModelDefault: 'music_v2',
+      audio,
+    });
+    expect(merged.audioModels).toEqual(['music_v2', 'tts_flash']);
+    expect(merged.musicModelDefault).toBe('music_v2');
+    expect(merged.audioAvailability).toEqual(audio);
+    expect(merged.recommendedModels['minds-cloud']).toEqual(['mindshub_air']);
+  });
+
+  it("maps the person's voice and the music switch both ways", () => {
+    const rows = [
+      { key: 'voiceover_voice_id', value: 'v1', is_set: true },
+      { key: 'voiceover_voice_name', value: 'Rachel', is_set: true },
+      { key: 'music_generation_enabled', value: 'false', is_set: true },
+      { key: 'music_model', value: 'music_v2', is_set: false },
+    ];
+    const settings = transformSettingsRows(rows);
+    expect(settings.voiceoverVoiceId).toBe('v1');
+    expect(settings.voiceoverVoiceName).toBe('Rachel');
+    expect(settings.musicModel).toBeUndefined();
+    expect(transformSettingsRows([]).audioModels).toEqual([]);
+  });
+});

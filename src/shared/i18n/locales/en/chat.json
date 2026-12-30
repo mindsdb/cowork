@@ -421,6 +421,19 @@
       "handedBack": "Handed back — continued",
       "stopped": "Hand-over stopped",
       "ended": "Hand-over ended"
+    },
+    "rows": {
+      "length": "Length",
+      "look": "Look",
+      "shape": "Shape",
+      "sound": "Sound",
+      "music": "Music",
+      "voice": "Voice",
+      "pace": "Pace",
+      "language": "Language",
+      "quality": "Quality",
+      "several": "{row} (choose one or more)",
+      "more": "More options"
     }
   },
   "codingTerminal": {
@@ -1055,5 +1068,25 @@
     "tierAct": "On screen",
     "tierThink": "From the screen",
     "tierAgent": "With {agent}"
+  },
+  "voices": {
+    "playSample": "Play a sample of {name}",
+    "stopSample": "Stop the sample of {name}",
+    "sampleFailed": "The sample couldn't play",
+    "libraryTitle": "Voices",
+    "librarySubtitle": "Play a sample, then pick one. It becomes your default voice.",
+    "search": "Search voices",
+    "language": "Language",
+    "accent": "Accent",
+    "gender": "Gender",
+    "any": "Any",
+    "loadFailed": "The voice list couldn't load. Try again in a moment.",
+    "loading": "Loading voices",
+    "none": "No voice matches.",
+    "cancel": "Cancel",
+    "use": "Use {name}",
+    "choose": "Choose a voice",
+    "more": "More voices",
+    "answer": "Use the voice {name} ({id})"
   }
 }

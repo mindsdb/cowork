@@ -1028,7 +1028,9 @@
     "scope": {
       "whole": "전체 동영상",
       "at": "{time} 시점",
-      "range": "{range}만"
+      "range": "{range}만",
+      "onTrack": "{track} · {scope}",
+      "trackWhole": "전체"
     },
     "insert": {
       "at": "{time}에 클립 삽입",
@@ -1115,6 +1117,64 @@
       "referencesTooLarge": "“{name}”을(를) 추가하면 참조 합계가 한도인 {mb}MB를 넘습니다.",
       "referencesLimit": "참조는 합계 최대 {mb}MB입니다.",
       "needsConformHint": "‘이어서’와 ‘편집’에는 이 동영상이 클립 크기의 24fps, 길이 4~30초여야 합니다. Anton에게 다시 내보내 달라고 요청하거나 데스크톱 앱을 사용하세요."
+    },
+    "scopeLineTrack": "{track}, {range}",
+    "scopeLineTrackScenes": "{track}, {range}({count, plural, other {장면}}: {scenes})",
+    "scopeLineTrackWhole": "{track}, 동영상 전체",
+    "sound": {
+      "scopeWhole": "{track} · 전체",
+      "volume": "볼륨",
+      "percent": "{percent}%",
+      "newTrack": "새 트랙…",
+      "useSimple": "간단한 멜로디 사용",
+      "useGenerated": "생성된 음악 사용",
+      "changeVoice": "음성 변경…",
+      "speed": "속도",
+      "speedValue": "{speed}×",
+      "lanes": "사운드 트랙",
+      "pick": "{track} 트랙만 요청",
+      "unpick": "동영상 전체 요청",
+      "lineLabel": "내레이션 {when}: {text}",
+      "inMix": "미리보기의 {track}",
+      "options": "{track} 옵션",
+      "apply": "적용",
+      "moodLabel": "새 트랙의 분위기는 어땠으면 하나요?",
+      "moodPlaceholder": "더 차분하게, 천천히 고조되게",
+      "cancel": "취소",
+      "makeTrack": "트랙 만들기",
+      "lineTitle": "내레이션 문장, {range}",
+      "respeak": "다시 녹음",
+      "trackNames": {
+        "music": "음악",
+        "voice": "음성",
+        "sfx": "효과음"
+      },
+      "trackLong": {
+        "music": "음악",
+        "voice": "내레이션",
+        "sfx": "효과음"
+      },
+      "phrase": {
+        "off": "{track} 끄기",
+        "on": "{track} 켜기",
+        "volume": "{track} 볼륨 {percent}%",
+        "speed": "{track} 속도 {speed}×"
+      },
+      "request": {
+        "apply": "영상은 그대로 두고 사운드만 다시 믹스해 주세요: {changes}.",
+        "newMusic": "이 동영상에 쓸 새 음악 트랙을 만들어 주세요.",
+        "newMusicMood": "이 동영상에 쓸 새 음악 트랙을 만들어 주세요: {mood}",
+        "musicGenerated": "이 동영상에 생성된 음악을 사용해 주세요.",
+        "musicSimple": "이 동영상의 음악으로 기본 제공되는 간단한 멜로디를 사용해 주세요.",
+        "voice": "내레이션 음성을 {name}(음성 ID {id})(으)로 바꿔 주세요.",
+        "line": "이 내레이션 문장을 다음과 같이 다시 녹음해 주세요: \"{text}\"",
+        "addMusic": "이 동영상에 음악을 추가해 주세요.",
+        "addVoice": "이 동영상에 내레이션을 추가해 주세요."
+      },
+      "add": {
+        "music": "음악",
+        "voice": "내레이션"
+      }
     }
   }
 }

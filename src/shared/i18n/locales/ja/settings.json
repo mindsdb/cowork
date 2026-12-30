@@ -327,7 +327,11 @@
       "image": "画像モデル",
       "imageSubtitle": "画像の生成と編集に使用されます。",
       "video": "動画モデル",
-      "videoSubtitle": "動画クリップの生成に使用されます。"
+      "videoSubtitle": "動画クリップの生成に使用されます。",
+      "music": "音楽モデル",
+      "musicSubtitle": "動画の生成音楽に使われます。",
+      "voiceover": "ナレーションの音声",
+      "voiceoverSubtitle": "動画のナレーションに使う既定の音声です。"
     },
     "providerLabel": "プロバイダ：",
     "modelLabel": "モデル：",
@@ -387,6 +391,18 @@
       "durationHint": "クリップの長さは{min}〜{max}秒です。",
       "costNote": "生成は動画の秒数単位で課金され、データ保持ゼロの対象外です。",
       "tryIt": "クリップを生成"
+    },
+    "showMore": "さらに表示",
+    "showLess": "表示を減らす",
+    "zdrGenerationOff": "組織でゼロデータ保持が有効なため、画像・動画・音楽・ナレーションの生成はオフです。",
+    "music": {
+      "enabled": "音楽の生成",
+      "unavailable": "生成音楽には MindsHub が必要で、このアカウントでは利用できません。",
+      "modelHint": "音楽を生成するモデル"
+    },
+    "voiceover": {
+      "automatic": "動画ごとに選択",
+      "change": "変更"
     }
   },
   "memory": {

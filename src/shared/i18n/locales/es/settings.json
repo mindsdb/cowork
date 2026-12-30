@@ -327,7 +327,11 @@
       "image": "Modelo de imagen",
       "imageSubtitle": "Se usa para generar y editar imágenes.",
       "video": "Modelo de video",
-      "videoSubtitle": "Se usa para generar clips de video."
+      "videoSubtitle": "Se usa para generar clips de video.",
+      "music": "Modelo de música",
+      "musicSubtitle": "Se usa para la música generada en los vídeos.",
+      "voiceover": "Voz de locución",
+      "voiceoverSubtitle": "La voz predeterminada para las locuciones de vídeo."
     },
     "providerLabel": "Proveedor:",
     "modelLabel": "Modelo:",
@@ -387,6 +391,18 @@
       "durationHint": "Un clip dura de {min} a {max} segundos.",
       "costNote": "La generación se cobra por segundo de video y no está cubierta por la retención cero de datos.",
       "tryIt": "Generar un clip"
+    },
+    "showMore": "Mostrar más",
+    "showLess": "Mostrar menos",
+    "zdrGenerationOff": "La generación de imágenes, vídeo, música y locución está desactivada porque tu organización usa retención de datos cero.",
+    "music": {
+      "enabled": "Generación de música",
+      "unavailable": "La música generada necesita MindsHub y no está disponible para esta cuenta.",
+      "modelHint": "El modelo que genera la música"
+    },
+    "voiceover": {
+      "automatic": "Se elige para cada vídeo",
+      "change": "Cambiar"
     }
   },
   "memory": {

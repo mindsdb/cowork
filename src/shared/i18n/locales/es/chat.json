@@ -421,6 +421,19 @@
       "handedBack": "Devuelto, continuó",
       "stopped": "Traspaso detenido",
       "ended": "Traspaso terminado"
+    },
+    "rows": {
+      "length": "Duración",
+      "look": "Estilo",
+      "shape": "Formato",
+      "sound": "Sonido",
+      "music": "Música",
+      "voice": "Voz",
+      "pace": "Ritmo",
+      "language": "Idioma",
+      "quality": "Calidad",
+      "several": "{row} (elige una o más)",
+      "more": "Más opciones"
     }
   },
   "codingTerminal": {
@@ -1055,5 +1068,25 @@
     "tierAct": "En pantalla",
     "tierThink": "Desde la pantalla",
     "tierAgent": "Con {agent}"
+  },
+  "voices": {
+    "playSample": "Reproducir una muestra de {name}",
+    "stopSample": "Detener la muestra de {name}",
+    "sampleFailed": "No se pudo reproducir la muestra",
+    "libraryTitle": "Voces",
+    "librarySubtitle": "Escucha una muestra y elige una. Será tu voz predeterminada.",
+    "search": "Buscar voces",
+    "language": "Idioma",
+    "accent": "Acento",
+    "gender": "Género",
+    "any": "Cualquiera",
+    "loadFailed": "No se pudo cargar la lista de voces. Inténtalo de nuevo en un momento.",
+    "loading": "Cargando voces",
+    "none": "Ninguna voz coincide.",
+    "cancel": "Cancelar",
+    "use": "Usar {name}",
+    "choose": "Elige una voz",
+    "more": "Más voces",
+    "answer": "Usa la voz {name} ({id})"
   }
 }

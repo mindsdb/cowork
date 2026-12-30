@@ -27,6 +27,7 @@ import {
 } from '../../../lib/videoTime';
 import { loadVideoSidecar, siblingFileUrl, urlFileName, videoVersions } from '../../../lib/videoSidecar';
 import { clipAgentPath } from '../../../lib/videoGenerationApi';
+import { soundRequest as buildSoundRequest } from '../../../lib/videoSound';
 import { createDraftFileLink } from '../../../lib/artifactWorkspaceApi';
 import { usesDraftLink } from '../htmlPreviewSource';
 import { canFetchDraftWithCredentials, draftNavigationIsAuthorized, withArtifactVersion } from '../artifactPreviewUtils';
@@ -167,6 +168,8 @@ export function useVideoReview(artifact, { enabled, orgMode = false, draftLinks 
   const [versionFile, setVersionFile] = useState('');
   const [selection, setSelectionState] = useState(null);
   const [scope, setScope] = useState('whole');
+  // A sound track the bar's scope is narrowed to (ENG-6108): '' for the whole picture.
+  const [track, setTrack] = useState('');
   const [second, setSecond] = useState(0);
   const [duration, setDuration] = useState(0);
   const timeRef = useRef(0);
@@ -179,6 +182,7 @@ export function useVideoReview(artifact, { enabled, orgMode = false, draftLinks 
     setVersionFile('');
     setSelectionState(null);
     setScope('whole');
+    setTrack('');
     setSecond(0);
     setDuration(0);
   }
@@ -231,6 +235,15 @@ export function useVideoReview(artifact, { enabled, orgMode = false, draftLinks 
   // A small image, read as a blob on the web: img-src names no draft host.
   const poster = useVideoSrc(posterUrl).src || '';
 
+  // The sound stems beside the file (ENG-6108), each played from its own
+  // link the way the video is, so a lane's switch mutes it at once. A version
+  // other than the main file has stems only if its own sidecar lists them.
+  const audio = (onMain ? main?.audio : own?.audio) || null;
+  const stemUrl = (stem) => (enabled && stem?.file ? withArtifactVersion(siblingFileUrl(baseUrl, stem.file), contentVersion) : '');
+  const musicStem = useVideoSrc(stemUrl(audio?.music), mintLink);
+  const voiceStem = useVideoSrc(stemUrl(audio?.voice), mintLink);
+  const sfxStem = useVideoSrc(stemUrl(audio?.sfx), mintLink);
+
   const onTimeChange = useCallback((value) => {
     timeRef.current = value;
     const whole = Math.floor(value);
@@ -251,6 +264,7 @@ export function useVideoReview(artifact, { enabled, orgMode = false, draftLinks 
     setVersionFile(next?.main ? '' : next?.file || '');
     setSelectionState(null);
     setScope((prev) => (prev === 'range' ? 'whole' : prev));
+    setTrack('');
   }, []);
 
   const markers = useMemo(() => videoMarkers(threads, versionName), [threads, versionName]);
@@ -263,27 +277,48 @@ export function useVideoReview(artifact, { enabled, orgMode = false, draftLinks 
   const rangeAnchor = () => (selection ? makeTimeAnchor(selection.start, selection.end, versionName) : null);
 
   // The bar's scope (Whole video · At 0:12 · 0:12–0:15).
-  const effectiveScope = scope === 'range' && !selection ? 'whole' : scope;
+  // A track the video doesn't have (another version) narrows nothing.
+  const scopeTrack = track && audio?.[track] ? track : '';
+  // On a sound track a scope is the whole track or a range: a moment there
+  // would read as the whole track (a track anchor without `end`).
+  const effectiveScope = (scope === 'range' && !selection) || (scope === 'at' && scopeTrack) ? 'whole' : scope;
   const scopeAnchor = () => (effectiveScope === 'at' ? momentAnchor() : effectiveScope === 'range' ? rangeAnchor() : null);
   const stateRef = useRef(null);
   useInsertionEffect(() => {
-    stateRef.current = { scopeAnchor, scenes, selection, duration, versionName, momentAnchor };
+    stateRef.current = { scopeAnchor, scenes, selection, duration, versionName, momentAnchor, track: scopeTrack };
   });
+  // With a track picked, each choice names it: "Music · whole", "Voice · 0:12–0:20".
+  const onTrack = (label) => (scopeTrack ? tr('scope.onTrack', { track: tr(`sound.trackNames.${scopeTrack}`), scope: label }) : label);
+  const wholeLabel = scopeTrack ? tr('scope.trackWhole') : tr('scope.whole');
   const scopeOptions = [
-    { value: 'whole', label: tr('scope.whole'), ariaLabel: tr('scope.whole') },
-    { value: 'at', label: tr('scope.at', { time: formatVideoTime(second) }), ariaLabel: tr('scope.at', { time: formatVideoTime(second) }) },
+    { value: 'whole', label: onTrack(wholeLabel), ariaLabel: onTrack(wholeLabel) },
+    ...(scopeTrack ? [] : [{ value: 'at', label: tr('scope.at', { time: formatVideoTime(second) }), ariaLabel: tr('scope.at', { time: formatVideoTime(second) }) }]),
     ...(selection ? [{
       value: 'range',
-      label: formatTimeRange(selection),
-      ariaLabel: tr('scope.range', { range: spokenTimeRange(selection) }),
+      label: onTrack(formatTimeRange(selection)),
+      ariaLabel: onTrack(tr('scope.range', { range: spokenTimeRange(selection) })),
     }] : []),
   ];
   /** What a request sent now is about: `{ anchor, line, label }`, or null for the whole video. */
   const resolveScope = useCallback(() => {
     const state = stateRef.current;
-    const anchor = state?.scopeAnchor() || null;
-    if (!anchor) return null;
-    return { anchor: anchorForRequest(anchor), line: timeScopeLine(anchor, state.scenes), label: formatTimeRange(anchor) };
+    const timed = state?.scopeAnchor() || null;
+    const picked = state?.track || '';
+    if (!timed && !picked) return null;
+    // A whole track is a track anchor with no `end` (the server's rule).
+    const whole = !timed;
+    const anchor = timed ? { ...timed, ...(picked ? { track: picked } : {}) } : { kind: 'time', start: 0, track: picked };
+    const trackLabel = picked ? tr(`sound.trackNames.${picked}`) : '';
+    const label = whole
+      ? tr('sound.scopeWhole', { track: trackLabel })
+      : picked ? tr('scope.onTrack', { track: trackLabel, scope: formatTimeRange(anchor) }) : formatTimeRange(anchor);
+    return { anchor: anchorForRequest(anchor), line: timeScopeLine(anchor, state.scenes), label };
+  }, []);
+
+  /** A sound lane's change request (lib/videoSound), `{ message, options }`, or null. */
+  const soundRequest = useCallback((kind, data) => {
+    const state = stateRef.current;
+    return buildSoundRequest(kind, data, { scenes: state?.scenes || [] });
   }, []);
 
   /** What a voice call reads of the video: the time, the selection, the scene. */
@@ -354,6 +389,14 @@ export function useVideoReview(artifact, { enabled, orgMode = false, draftLinks 
     seek,
     scope: effectiveScope,
     setScope,
+    // The sound lanes (ENG-6108): the stems, each `{ src, failed, refresh }`,
+    // the track the bar's scope is narrowed to, and their change requests.
+    audio,
+    stems: { music: musicStem, voice: voiceStem, sfx: sfxStem },
+    track: scopeTrack,
+    setTrack,
+    soundRequest,
+    hasSoundInfo: !!main?.hasAudio,
     scopeOptions,
     resolveScope,
     snapshot,

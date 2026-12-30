@@ -23,6 +23,10 @@ import ChatCardShell from './ChatCardShell';
 import { cn } from '../lib/cn';
 import Ico from './Icons';
 import Kbd from './ui/Kbd';
+import { ToggleGroup } from './ui/ToggleGroup';
+import { VoiceChoices, VoiceLibraryDialog } from './VoicePicker';
+import { initialRowPicks, KNOWN_ROWS, orderedPicks, pickInRow, rowForm, voiceCard } from '../lib/askUserRows';
+import { fetchVoices, saveDefaultVoice } from '../lib/voiceLibrary';
 import { useTranslation } from '../../lib/i18n';
 
 // An option button. Hover is `enabled:` only and the cursor resets when
@@ -68,6 +72,31 @@ export default function AskUserCard({ step, conversationId, onAnswered, onAnswer
   const answer = lateAnswer || q.answer || null;
   const isMany = q.select === 'many';
   const [picked, setPicked] = useState([]);
+  /* Two layouts drawn from the option values alone (lib/askUserRows,
+     ENG-6108): the row form, one line of one-tap choices per row, each row
+     starting on its first option; and the voice card, voices with a ▶ each.
+     Any other card is the list below. */
+  const rows = useMemo(() => rowForm(q), [q]);
+  const voices = useMemo(() => (rows ? null : voiceCard(q)), [q, rows]);
+  const [rowPicks, setRowPicks] = useState(() => initialRowPicks(rows));
+  const [moreRows, setMoreRows] = useState(false);
+  const [voicePick, setVoicePick] = useState(() => voices?.[0]?.value || '');
+  // Each card voice's ▶ plays the server's copy of its free sample, when the voice list has one.
+  const [samples, setSamples] = useState({});
+  const voiceIds = voices ? voices.map((v) => v.id).join('\n') : '';
+  useEffect(() => {
+    if (!voiceIds) return undefined;
+    const controller = new AbortController();
+    const ids = new Set(voiceIds.split('\n'));
+    fetchVoices({ signal: controller.signal })
+      .then((list) => {
+        if (controller.signal.aborted) return;
+        setSamples(Object.fromEntries(list.filter((v) => ids.has(v.id) && v.previewUrl).map((v) => [v.id, v.previewUrl])));
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [voiceIds]);
+  const [library, setLibrary] = useState(false);
   const [gone, setGone] = useState(false);
   const [busy, setBusy] = useState(false);
   // Why the browser refused the person's approval of a held step, if it did.
@@ -182,7 +211,7 @@ export default function AskUserCard({ step, conversationId, onAnswered, onAnswer
     if (reopened) {
       // Stays busy: the sent message starts a new turn, which closes this card.
       const labelOf = (v) => (q.options || []).find((o) => o.value === v)?.label || v;
-      onAnswerAsMessage?.(payload.values.map(labelOf).join(', '));
+      onAnswerAsMessage?.(payload.text || (payload.values || []).map(labelOf).join(', '));
       return;
     }
     /* The commit hold on the web: on Approve the browser records the approval
@@ -250,8 +279,27 @@ export default function AskUserCard({ step, conversationId, onAnswered, onAnswer
   // to serve.
   const answerText = answer?.text || chosenLabels.join(', ');
 
+  const pickedVoice = voices?.find((v) => v.value === voicePick) || null;
+  // A voice picked is also the person's default from now on.
+  const sendVoice = (voice, payload) => {
+    void saveDefaultVoice({ id: voice.id, name: voice.name ?? voice.label });
+    void send(payload);
+  };
+  const primaryAction = rows
+    ? { label: t('askUser.send'), onClick: () => send({ values: orderedPicks(q, rowPicks) }), disabled: rowPicks.length === 0 || busy }
+    : voices
+      ? {
+        label: pickedVoice ? t('voices.use', { name: pickedVoice.label }) : t('voices.choose'),
+        onClick: () => { if (pickedVoice) sendVoice(pickedVoice, { values: [pickedVoice.value] }); },
+        disabled: !pickedVoice || busy,
+      }
+      : isMany
+        ? { label: t('askUser.send'), onClick: () => send({ values: picked }), disabled: picked.length === 0 || busy }
+        : null;
+
   // Single-select submits on the option click, so it has no primary; a
-  // multi-select stages picks until Send. The hint says what the composer
+  // multi-select stages picks until Send. The row form and the voice card
+  // stage picks too. The hint says what the composer
   // enforces: a select-only question refuses typed text (it would be rejected
   // as an answer, and it cannot be sent as a message without deadlocking the
   // blocked turn), so the user learns it before hitting it.
@@ -264,9 +312,7 @@ export default function AskUserCard({ step, conversationId, onAnswered, onAnswer
       </span>
     ),
     secondary: reopened ? null : { label: t('askUser.skip'), onClick: () => send({ skipped: true }), disabled: busy },
-    primary: isMany
-      ? { label: t('askUser.send'), onClick: () => send({ values: picked }), disabled: picked.length === 0 || busy }
-      : null,
+    primary: primaryAction,
   };
 
   if (positionCard && (answer || !positionLate)) return null;
@@ -314,6 +360,52 @@ export default function AskUserCard({ step, conversationId, onAnswered, onAnswer
           worse to a screen reader than an honest toggle group. `aria-pressed`
           is therefore set in BOTH modes — for single-select it reflects the
           server's recorded answer. */}
+      {rows ? (
+        <RowForm
+          rows={rows}
+          picks={settled ? (answer?.values || []) : rowPicks}
+          onPick={(row, value) => setRowPicks((prev) => pickInRow(prev, row, value))}
+          disabled={settled || busy}
+          moreOpen={moreRows || settled}
+          onMore={() => setMoreRows(true)}
+          promptId={promptId}
+        />
+      ) : voices ? (
+        <>
+          <VoiceChoices
+            voices={voices.map((v) => ({
+              id: v.value,
+              name: v.label,
+              traits: v.detail,
+              previewUrl: samples[v.id] || '',
+            }))}
+            value={settled ? (answer?.values?.[0] || '') : voicePick}
+            onValueChange={setVoicePick}
+            label={prompt.trim() || t('voices.libraryTitle')}
+            disabled={settled || busy}
+            keyPrefix={`card:${q.question_id || ''}`}
+          />
+          {/* The whole catalog, when a voice off the card can still answer it (as typed text). */}
+          {!settled && (q.allow_custom || reopened) ? (
+            <div className="mt-1 flex justify-end">
+              <button type="button" className="ask-user-more" onClick={() => setLibrary(true)} disabled={busy}>
+                {t('voices.more')} <span aria-hidden="true">›</span>
+              </button>
+            </div>
+          ) : null}
+          <VoiceLibraryDialog
+            open={library}
+            onClose={() => setLibrary(false)}
+            busy={busy}
+            selectedId={pickedVoice?.id || ''}
+            onPick={(voice) => {
+              setLibrary(false);
+              const offered = voices.find((v) => v.id === voice.id);
+              sendVoice(voice, offered ? { values: [offered.value] } : { text: t('voices.answer', { name: voice.name, id: voice.id }) });
+            }}
+          />
+        </>
+      ) : (
       <div
         className="group/opts flex flex-col gap-0.5"
         role="group"
@@ -365,6 +457,7 @@ export default function AskUserCard({ step, conversationId, onAnswered, onAnswer
           );
         })}
       </div>
+      )}
 
       {refusal && !settled ? <div role="alert" className="mt-2 text-xs text-danger">{refusal}</div> : null}
 
@@ -381,5 +474,70 @@ export default function AskUserCard({ step, conversationId, onAnswered, onAnswer
         </div>
       ) : null}
     </ChatCardShell>
+  );
+}
+
+/**
+ * The row form (ENG-6108): each row of a card named by row as one line of
+ * one-tap choices, its name beside it (above it on a phone). Secondary rows
+ * wait behind "More options".
+ */
+function RowForm({ rows, picks, onPick, disabled, moreOpen, onMore, promptId }) {
+  const { t } = useTranslation('chat');
+  const shown = rows.filter((row) => moreOpen || !row.secondary);
+  const hidden = rows.length - shown.length;
+  return (
+    <div className="ask-user-rows" role="group" aria-labelledby={promptId}>
+      {shown.map((row) => {
+        const label = KNOWN_ROWS.has(row.name)
+          ? t(`askUser.rows.${row.name}`)
+          : row.name.charAt(0).toUpperCase() + row.name.slice(1).replace(/[-_]/g, ' ');
+        const inRow = row.options.map((o) => o.value);
+        const rowPicks = picks.filter((v) => inRow.includes(v));
+        const options = row.options.map((option) => ({
+          value: option.value,
+          label: option.label || option.value,
+          ...(option.detail ? { tooltip: option.detail } : {}),
+        }));
+        const pick = (value) => onPick(row, value);
+        return (
+          <div key={row.name} className="ask-user-row">
+            <span className="ask-user-row-name" aria-hidden="true">{label}</span>
+            {row.multi ? (
+              <ToggleGroup
+                size="sm"
+                wrap
+                aria-label={t('askUser.rows.several', { row: label })}
+                values={rowPicks}
+                onValuesChange={(next) => {
+                  // The one value that changed.
+                  const changed = next.find((v) => !rowPicks.includes(v)) || rowPicks.find((v) => !next.includes(v));
+                  if (changed) pick(changed);
+                }}
+                options={options}
+                disabled={disabled}
+              />
+            ) : (
+              <ToggleGroup
+                size="sm"
+                wrap
+                aria-label={label}
+                value={rowPicks[0] || ''}
+                onValueChange={pick}
+                options={options}
+                disabled={disabled}
+              />
+            )}
+          </div>
+        );
+      })}
+      {hidden > 0 ? (
+        <div className="flex justify-end">
+          <button type="button" className="ask-user-more" onClick={onMore} disabled={disabled}>
+            {t('askUser.rows.more')} <span aria-hidden="true">›</span>
+          </button>
+        </div>
+      ) : null}
+    </div>
   );
 }

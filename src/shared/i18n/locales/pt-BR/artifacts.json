@@ -1028,7 +1028,9 @@
     "scope": {
       "whole": "Vídeo inteiro",
       "at": "Em {time}",
-      "range": "Só {range}"
+      "range": "Só {range}",
+      "onTrack": "{track} · {scope}",
+      "trackWhole": "inteiro"
     },
     "insert": {
       "at": "Inserir clipe em {time}",
@@ -1115,6 +1117,64 @@
       "referencesTooLarge": "Com “{name}”, as referências passariam de {mb} MB no total, o máximo que um clipe aceita.",
       "referencesLimit": "Até {mb} MB de referências no total.",
       "needsConformHint": "Continuar e Editar precisam deste vídeo a 24 fps no tamanho do clipe, com 4 a 30 segundos. Peça ao Anton para exportá-lo de novo assim ou use o app para desktop."
+    },
+    "scopeLineTrack": "{track}, {range}",
+    "scopeLineTrackScenes": "{track}, {range} ({count, plural, one {cena} other {cenas}}: {scenes})",
+    "scopeLineTrackWhole": "{track}, vídeo inteiro",
+    "sound": {
+      "scopeWhole": "{track} · inteiro",
+      "volume": "Volume",
+      "percent": "{percent}%",
+      "newTrack": "Nova faixa…",
+      "useSimple": "Usar a melodia simples",
+      "useGenerated": "Usar música gerada",
+      "changeVoice": "Trocar voz…",
+      "speed": "Velocidade",
+      "speedValue": "{speed}×",
+      "lanes": "Faixas de som",
+      "pick": "Pedir mudanças só na faixa {track}",
+      "unpick": "Pedir mudanças no vídeo inteiro",
+      "lineLabel": "Narração {when}: {text}",
+      "inMix": "{track} na prévia",
+      "options": "Opções de {track}",
+      "apply": "Aplicar",
+      "moodLabel": "Como a nova faixa deve soar?",
+      "moodPlaceholder": "Mais calma, crescendo devagar",
+      "cancel": "Cancelar",
+      "makeTrack": "Criar a faixa",
+      "lineTitle": "Frase da narração, {range}",
+      "respeak": "Regravar",
+      "trackNames": {
+        "music": "Música",
+        "voice": "Voz",
+        "sfx": "Efeitos"
+      },
+      "trackLong": {
+        "music": "Música",
+        "voice": "Narração",
+        "sfx": "Efeitos sonoros"
+      },
+      "phrase": {
+        "off": "{track} desligada",
+        "on": "{track} ligada",
+        "volume": "{track} com {percent}% de volume",
+        "speed": "{track} na velocidade {speed}×"
+      },
+      "request": {
+        "apply": "Remixe só o som, mantendo a imagem: {changes}.",
+        "newMusic": "Crie uma nova faixa de música para este vídeo.",
+        "newMusicMood": "Crie uma nova faixa de música para este vídeo: {mood}",
+        "musicGenerated": "Use música gerada neste vídeo.",
+        "musicSimple": "Use a melodia simples integrada como música deste vídeo.",
+        "voice": "Troque a voz da narração para {name} (id da voz {id}).",
+        "line": "Regrave esta frase da narração assim: \"{text}\"",
+        "addMusic": "Adicione música a este vídeo.",
+        "addVoice": "Adicione uma narração a este vídeo."
+      },
+      "add": {
+        "music": "Música",
+        "voice": "Narração"
+      }
     }
   }
 }

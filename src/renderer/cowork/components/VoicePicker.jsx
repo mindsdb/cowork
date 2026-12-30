@@ -1,0 +1,171 @@
+// Voice-over voices (ENG-6108): the ▶ that plays a voice's sample, and the
+// voice library ("More voices"), the full catalog with search and filters
+// for language, accent and gender. The ask_user voice card, the video's
+// sound lanes and Settings pick voices with these.
+//
+// A sample plays through lib/audioPreview: one at a time, app-wide, and only
+// from our own API.
+
+import { useEffect, useId, useMemo, useState } from 'react';
+import Ico from './Icons';
+import { Input, Select, Spinner, Tooltip, RadioGroup, Radio } from './ui';
+import Button from './ui/Button';
+import { Modal, ModalBody, ModalFooter, ModalHeader, ModalToolbar } from './ui/Modal';
+import { stopPreview, togglePreview, usePreviewStatus } from '../lib/audioPreview';
+import { fetchVoices, filterVoices, voiceFilterChoices, voiceTraits } from '../lib/voiceLibrary';
+import { currentLocale, useTranslation } from '../../lib/i18n';
+
+/** A language code ("en") as its name in the app's language; any other label as written. */
+export function traitLabel(value) {
+  if (!value) return '';
+  if (/^[a-z]{2,3}(?:-[a-z0-9]+)?$/i.test(value) && value.length <= 8) {
+    try {
+      const name = new Intl.DisplayNames([currentLocale()], { type: 'language' }).of(value);
+      if (name && name.toLowerCase() !== value.toLowerCase()) return name;
+    } catch { /* not a code */ }
+  }
+  return value.charAt(0).toUpperCase() + value.slice(1);
+}
+
+/** ▶ / ■ for a voice's sample. Draws nothing without a URL to play. */
+export function VoicePreviewButton({ previewKey, url, name, size = 'md' }) {
+  const { t } = useTranslation('chat');
+  const status = usePreviewStatus(previewKey);
+  if (!url) return null;
+  const busy = status === 'playing' || status === 'loading';
+  const label = busy ? t('voices.stopSample', { name }) : t('voices.playSample', { name });
+  return (
+    <Tooltip content={status === 'failed' ? t('voices.sampleFailed') : label}>
+      <button
+        type="button"
+        className={`voice-preview-btn${size === 'sm' ? ' is-sm' : ''}`}
+        aria-label={label}
+        aria-pressed={busy}
+        data-status={status}
+        onClick={() => { void togglePreview(previewKey, url); }}
+      >
+        {status === 'loading' ? <Spinner intervalMs={90} /> : status === 'playing' ? Ico.stop(12) : Ico.play(12)}
+      </button>
+    </Tooltip>
+  );
+}
+
+const ANY = '';
+
+/**
+ * The full voice list in a dialog. `onPick(voice)` gets the chosen voice;
+ * `selectedId` starts picked. The list loads when the dialog opens.
+ */
+export function VoiceLibraryDialog({ open, onClose, onPick, selectedId = '', busy = false }) {
+  const { t } = useTranslation('chat');
+  const titleId = useId();
+  const [voices, setVoices] = useState(null);
+  const [failed, setFailed] = useState(false);
+  const [query, setQuery] = useState('');
+  const [language, setLanguage] = useState(ANY);
+  const [accent, setAccent] = useState(ANY);
+  const [gender, setGender] = useState(ANY);
+  const [picked, setPicked] = useState(selectedId);
+  const [openSeen, setOpenSeen] = useState(open);
+  if (openSeen !== open) {
+    setOpenSeen(open);
+    if (open) setPicked(selectedId);
+  }
+
+  useEffect(() => {
+    if (!open || voices) return undefined;
+    const controller = new AbortController();
+    fetchVoices({ signal: controller.signal })
+      .then((list) => { if (!controller.signal.aborted) { setVoices(list); setFailed(false); } })
+      .catch(() => { if (!controller.signal.aborted) setFailed(true); });
+    return () => controller.abort();
+  }, [open, voices]);
+  // Closing the dialog stops its sample.
+  useEffect(() => (open ? () => stopPreview() : undefined), [open]);
+
+  const choices = useMemo(() => voiceFilterChoices(voices || []), [voices]);
+  const shown = useMemo(
+    () => filterVoices(voices || [], { query, language, accent, gender }),
+    [voices, query, language, accent, gender],
+  );
+  const pickedVoice = (voices || []).find((v) => v.id === picked) || null;
+  const filterOptions = (values, anyLabel) => [
+    { value: ANY, label: anyLabel },
+    ...values.map((value) => ({ value, label: traitLabel(value) })),
+  ];
+
+  return (
+    <Modal open={open} onClose={onClose} size="md" labelledBy={titleId} dismissible={!busy}>
+      <ModalHeader id={titleId} title={t('voices.libraryTitle')} subtitle={t('voices.librarySubtitle')} onClose={onClose} />
+      <ModalToolbar>
+        <div className="voice-library-filters">
+          <Input
+            type="search"
+            value={query}
+            onChange={setQuery}
+            placeholder={t('voices.search')}
+            aria-label={t('voices.search')}
+            leading={Ico.search(14)}
+            wrapperClassName="voice-library-search"
+          />
+          {choices.language.length > 1 && (
+            <Select variant="pill" size="sm" label={t('voices.language')} value={language} onValueChange={setLanguage}
+              options={filterOptions(choices.language, t('voices.any'))} />
+          )}
+          {choices.accent.length > 1 && (
+            <Select variant="pill" size="sm" label={t('voices.accent')} value={accent} onValueChange={setAccent}
+              options={filterOptions(choices.accent, t('voices.any'))} />
+          )}
+          {choices.gender.length > 1 && (
+            <Select variant="pill" size="sm" label={t('voices.gender')} value={gender} onValueChange={setGender}
+              options={filterOptions(choices.gender, t('voices.any'))} />
+          )}
+        </div>
+      </ModalToolbar>
+      <ModalBody>
+        {failed ? (
+          <p className="m-0 text-sm text-ink-3" role="alert">{t('voices.loadFailed')}</p>
+        ) : !voices ? (
+          <p className="m-0 flex items-center gap-2 text-sm text-ink-3"><Spinner intervalMs={90} /> {t('voices.loading')}</p>
+        ) : shown.length === 0 ? (
+          <p className="m-0 text-sm text-ink-3">{t('voices.none')}</p>
+        ) : (
+          <VoiceChoices voices={shown} value={picked} onValueChange={setPicked} label={t('voices.libraryTitle')} keyPrefix="library" />
+        )}
+      </ModalBody>
+      <ModalFooter cancel={<Button variant="subtle" onClick={onClose} disabled={busy}>{t('voices.cancel')}</Button>}>
+        <Button
+          variant="primary"
+          disabled={!pickedVoice || busy}
+          onClick={() => { if (pickedVoice) onPick?.(pickedVoice); }}
+        >
+          {pickedVoice ? t('voices.use', { name: pickedVoice.name }) : t('voices.choose')}
+        </Button>
+      </ModalFooter>
+    </Modal>
+  );
+}
+
+/**
+ * Voices as one choice: each a row with its ▶, its name and what it sounds
+ * like. `voices`: `{ id, name, traits?, description?, previewUrl? }`.
+ */
+export function VoiceChoices({ voices, value, onValueChange, label, disabled = false, keyPrefix = 'voice' }) {
+  return (
+    <RadioGroup value={value} onValueChange={onValueChange} aria-label={label} disabled={disabled} className="voice-choices">
+      {voices.map((voice) => (
+        <div key={voice.id} className="voice-choice">
+          <VoicePreviewButton previewKey={`${keyPrefix}:${voice.id}`} url={voice.previewUrl} name={voice.name} />
+          <Radio value={voice.id} indicator="end" className="voice-choice-radio" disabled={disabled}>
+            <span className="voice-choice-text">
+              <span className="voice-choice-name">{voice.name}</span>
+              {(voice.traits ?? voiceTraits(voice)) ? (
+                <span className="voice-choice-traits">{voice.traits ?? voiceTraits(voice)}</span>
+              ) : null}
+            </span>
+          </Radio>
+        </div>
+      ))}
+    </RadioGroup>
+  );
+}

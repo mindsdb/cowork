@@ -1646,6 +1646,11 @@ export function ArtifactPane({
     const request = clipRange ? video.clipInsertRequest(clipRange, clip) : null;
     if (request) void quickEdit.send(request.message, request.options);
   };
+  // A sound lane's change (ENG-6108): a request like the bar's, scoped to its track.
+  const sendSoundRequest = (kind, data) => {
+    const request = video.soundRequest(kind, data);
+    if (request) void quickEdit.send(request.message, request.options);
+  };
   const voiceChangeTitle = artifact?.title || artifact?.path?.split('/').pop() || '';
   const quickEditSend = quickEdit.send;
   const workspaceDirty = !!workspace.dirty;
@@ -2263,6 +2268,15 @@ export function ArtifactPane({
       canComment: commentsEnabled && comments.capabilities?.canComment !== false,
       onComment: pinVideoComment,
       onInsertClip: canInsertClip ? setClipRange : null,
+      // The sound lanes (ENG-6108): requests go the way the bar's do.
+      sound: video.audio || video.hasSoundInfo ? {
+        audio: video.audio,
+        stems: video.stems,
+        track: video.track,
+        onTrack: video.setTrack,
+        onRequest: canInsertClip ? sendSoundRequest : null,
+        offersAdd: video.hasSoundInfo,
+      } : null,
       controllerRef: video.controllerRef,
     } : null,
     liveApp: liveAppView

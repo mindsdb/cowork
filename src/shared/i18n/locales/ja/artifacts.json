@@ -1028,7 +1028,9 @@
     "scope": {
       "whole": "動画全体",
       "at": "{time}の時点",
-      "range": "{range}のみ"
+      "range": "{range}のみ",
+      "onTrack": "{track} · {scope}",
+      "trackWhole": "全体"
     },
     "insert": {
       "at": "{time}にクリップを挿入",
@@ -1115,6 +1117,64 @@
       "referencesTooLarge": "「{name}」を加えると参照の合計が上限の {mb} MB を超えます。",
       "referencesLimit": "参照は合計 {mb} MB まで。",
       "needsConformHint": "「続き」と「編集」には、この動画がクリップのサイズで 24 fps、長さ 4〜30 秒である必要があります。Anton に書き出し直しを依頼するか、デスクトップアプリを使ってください。"
+    },
+    "scopeLineTrack": "{track}、{range}",
+    "scopeLineTrackScenes": "{track}、{range}（{count, plural, other {シーン}}：{scenes}）",
+    "scopeLineTrackWhole": "{track}、動画全体",
+    "sound": {
+      "scopeWhole": "{track} · 全体",
+      "volume": "音量",
+      "percent": "{percent}%",
+      "newTrack": "新しいトラック…",
+      "useSimple": "シンプルな曲を使う",
+      "useGenerated": "生成した音楽を使う",
+      "changeVoice": "音声を変更…",
+      "speed": "速度",
+      "speedValue": "{speed}×",
+      "lanes": "サウンドトラック",
+      "pick": "{track} トラックだけを対象にする",
+      "unpick": "動画全体を対象にする",
+      "lineLabel": "ナレーション {when}: {text}",
+      "inMix": "プレビューの{track}",
+      "options": "{track} のオプション",
+      "apply": "適用",
+      "moodLabel": "新しいトラックはどんな雰囲気にしますか？",
+      "moodPlaceholder": "落ち着いた感じで、ゆっくり盛り上がる",
+      "cancel": "キャンセル",
+      "makeTrack": "トラックを作成",
+      "lineTitle": "ナレーションの行、{range}",
+      "respeak": "読み直す",
+      "trackNames": {
+        "music": "音楽",
+        "voice": "音声",
+        "sfx": "効果音"
+      },
+      "trackLong": {
+        "music": "音楽",
+        "voice": "ナレーション",
+        "sfx": "効果音"
+      },
+      "phrase": {
+        "off": "{track} オフ",
+        "on": "{track} オン",
+        "volume": "{track} を音量 {percent}% に",
+        "speed": "{track} を {speed}× の速度に"
+      },
+      "request": {
+        "apply": "映像はそのままで、音声だけをミックスし直してください: {changes}。",
+        "newMusic": "この動画用に新しい音楽トラックを作ってください。",
+        "newMusicMood": "この動画用に新しい音楽トラックを作ってください: {mood}",
+        "musicGenerated": "この動画には生成した音楽を使ってください。",
+        "musicSimple": "この動画の音楽には内蔵のシンプルな曲を使ってください。",
+        "voice": "ナレーションの音声を {name}（音声 ID {id}）に変えてください。",
+        "line": "このナレーションの行を次のように読み直してください:「{text}」",
+        "addMusic": "この動画に音楽を追加してください。",
+        "addVoice": "この動画にナレーションを追加してください。"
+      },
+      "add": {
+        "music": "音楽",
+        "voice": "ナレーション"
+      }
     }
   }
 }

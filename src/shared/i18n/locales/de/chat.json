@@ -421,6 +421,19 @@
       "handedBack": "Zurückgegeben – weiter",
       "stopped": "Übergabe gestoppt",
       "ended": "Übergabe beendet"
+    },
+    "rows": {
+      "length": "Länge",
+      "look": "Look",
+      "shape": "Format",
+      "sound": "Ton",
+      "music": "Musik",
+      "voice": "Stimme",
+      "pace": "Tempo",
+      "language": "Sprache",
+      "quality": "Qualität",
+      "several": "{row} (eine oder mehrere wählen)",
+      "more": "Weitere Optionen"
     }
   },
   "codingTerminal": {
@@ -1055,5 +1068,25 @@
     "tierAct": "Auf dem Bildschirm",
     "tierThink": "Vom Bildschirm",
     "tierAgent": "Bei {agent}"
+  },
+  "voices": {
+    "playSample": "Hörprobe von {name} abspielen",
+    "stopSample": "Hörprobe von {name} stoppen",
+    "sampleFailed": "Die Hörprobe konnte nicht abgespielt werden",
+    "libraryTitle": "Stimmen",
+    "librarySubtitle": "Hören Sie eine Probe und wählen Sie eine Stimme. Sie wird Ihre Standardstimme.",
+    "search": "Stimmen suchen",
+    "language": "Sprache",
+    "accent": "Akzent",
+    "gender": "Geschlecht",
+    "any": "Alle",
+    "loadFailed": "Die Stimmenliste konnte nicht geladen werden. Versuchen Sie es gleich noch einmal.",
+    "loading": "Stimmen werden geladen",
+    "none": "Keine passende Stimme.",
+    "cancel": "Abbrechen",
+    "use": "{name} verwenden",
+    "choose": "Stimme wählen",
+    "more": "Weitere Stimmen",
+    "answer": "Verwende die Stimme {name} ({id})"
   }
 }

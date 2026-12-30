@@ -327,7 +327,11 @@
       "image": "图像模型",
       "imageSubtitle": "用于生成和编辑图像。",
       "video": "视频模型",
-      "videoSubtitle": "用于生成视频片段。"
+      "videoSubtitle": "用于生成视频片段。",
+      "music": "音乐模型",
+      "musicSubtitle": "用于视频中生成的音乐。",
+      "voiceover": "旁白配音",
+      "voiceoverSubtitle": "视频旁白的默认配音。"
     },
     "providerLabel": "服务商：",
     "modelLabel": "模型：",
@@ -387,6 +391,18 @@
       "durationHint": "片段时长为 {min} 到 {max} 秒。",
       "costNote": "生成按视频秒数计费，且不受零数据保留保护。",
       "tryIt": "生成片段"
+    },
+    "showMore": "显示更多",
+    "showLess": "收起",
+    "zdrGenerationOff": "你的组织启用了零数据保留，因此图片、视频、音乐和旁白配音生成已关闭。",
+    "music": {
+      "enabled": "音乐生成",
+      "unavailable": "生成音乐需要 MindsHub，此账户无法使用。",
+      "modelHint": "生成音乐所用的模型"
+    },
+    "voiceover": {
+      "automatic": "每个视频单独选择",
+      "change": "更改"
     }
   },
   "memory": {

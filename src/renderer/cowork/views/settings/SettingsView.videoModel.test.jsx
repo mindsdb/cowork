@@ -29,6 +29,15 @@ vi.mock('../ChannelsView', () => ({ default: () => <div data-testid="channels-st
 import SettingsView from './SettingsView';
 import { mergeRecommendedModels } from '../../lib/settingsTransform';
 
+// The image, video, music, voice-over and decision models sit under Show more (ENG-6108).
+function renderOpen(ui) {
+  const view = render(ui);
+  const more = screen.queryByRole('button', { name: 'Show more' });
+  if (more) fireEvent.click(more);
+  return view;
+}
+
+
 const MUSE = 'aurora-video-1';
 const REEL = 'reel-video-1';
 
@@ -94,7 +103,7 @@ beforeEach(() => {
 describe('SettingsView: Video model and profile (ENG-6075)', () => {
   it('lists only the video models the providers offer, and the catalog default', async () => {
     const user = userEvent.setup();
-    render(<Harness initialSettings={settingsWith()} onSave={onSave} />);
+    renderOpen(<Harness initialSettings={settingsWith()} onSave={onSave} />);
     expect(screen.getByText('Video model')).toBeInTheDocument();
     expect(videoPicker()).toHaveTextContent('Aurora Video 1');
     await user.click(videoPicker());
@@ -105,7 +114,7 @@ describe('SettingsView: Video model and profile (ENG-6075)', () => {
 
   it('starts from the defaults, says it is billed per second, and saves a changed profile', async () => {
     const user = userEvent.setup();
-    render(<Harness initialSettings={settingsWith()} onSave={onSave} />);
+    renderOpen(<Harness initialSettings={settingsWith()} onSave={onSave} />);
     const duration = screen.getByRole('spinbutton', { name: 'Default duration (seconds)' });
     expect(duration).toHaveValue(10);
     expect(duration).toHaveAttribute('min', '4');
@@ -117,17 +126,17 @@ describe('SettingsView: Video model and profile (ENG-6075)', () => {
   });
 
   it('explains each reason the server gives for no video', () => {
-    const { unmount } = render(<Harness initialSettings={settingsWith({}, { video: { available: false, reason: 'zdr_restricted', model: null } })} onSave={onSave} />);
+    const { unmount } = renderOpen(<Harness initialSettings={settingsWith({}, { video: { available: false, reason: 'zdr_restricted', model: null } })} onSave={onSave} />);
     expect(screen.getByRole('note')).toHaveTextContent(/zero data retention/);
     expect(screen.queryByTitle('Pick the model used to generate video clips.')).toBeNull();
     unmount();
-    render(<Harness initialSettings={settingsWith({}, { videoModels: [], videoModelDefault: '', video: { available: false, reason: 'no_video_model', model: null } })} onSave={onSave} />);
+    renderOpen(<Harness initialSettings={settingsWith({}, { videoModels: [], videoModelDefault: '', video: { available: false, reason: 'no_video_model', model: null } })} onSave={onSave} />);
     expect(screen.getByRole('note')).toHaveTextContent(/No video model is available yet/);
   });
 
   it("turns video off with the organization's switch", async () => {
     const user = userEvent.setup();
-    render(<Harness initialSettings={settingsWith()} onSave={onSave} />);
+    renderOpen(<Harness initialSettings={settingsWith()} onSave={onSave} />);
     await user.click(screen.getByRole('switch', { name: 'Video generation' }));
     expect(screen.getByRole('note')).toHaveTextContent(/turned off for your organization/);
     await user.click(screen.getByRole('button', { name: /^Save/ }));
@@ -135,7 +144,7 @@ describe('SettingsView: Video model and profile (ENG-6075)', () => {
   });
 
   it('hides the row on an older server when MindsHub lists no video model', () => {
-    render(<Harness initialSettings={settingsWith({}, { videoModels: [], videoModelDefault: '', video: undefined })} onSave={onSave} />);
+    renderOpen(<Harness initialSettings={settingsWith({}, { videoModels: [], videoModelDefault: '', video: undefined })} onSave={onSave} />);
     expect(screen.queryByText('Video model')).toBeNull();
   });
 });

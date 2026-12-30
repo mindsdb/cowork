@@ -4,7 +4,8 @@
 // A time anchor rides in the comment's `selector` JSON, as a text or block
 // anchor does: `{"kind":"time","start":12.4,"end":15.0}`, with `end` left out
 // for a single moment. A comment on a version other than the main file (a
-// variant in the video's sidecar) names it in `variant`. The same object goes
+// variant in the video's sidecar) names it in `variant`, and a request about
+// one sound track names it in `track` (ENG-6108). The same object goes
 // with a quick edit as `anchor`; a request about the whole video has none.
 
 import i18n from '../../lib/i18n';
@@ -15,6 +16,8 @@ const tr = (key, vars) => i18n.t(`video.${key}`, { ns: 'artifacts', ...vars });
 const round = (seconds) => Math.round(seconds * 10) / 10;
 // A range shorter than this is a moment: a drag that barely moved, or I and O on one frame.
 const MIN_RANGE_SECONDS = 0.2;
+// The sound tracks a time anchor may name (ENG-6108).
+const TRACKS = new Set(['music', 'voice', 'sfx']);
 
 /** `seconds` as a clock: "0:12", "1:05", "1:02:03". Negative or unknown reads as 0:00. */
 export function formatVideoTime(seconds) {
@@ -85,6 +88,7 @@ export function anchorForRequest(anchor) {
   const out = { kind: 'time', start: anchor.start };
   if (Number.isFinite(anchor.end)) out.end = anchor.end;
   if (anchor.variant) out.variant = anchor.variant;
+  if (TRACKS.has(anchor.track)) out.track = anchor.track;
   return out;
 }
 
@@ -112,10 +116,20 @@ const MAX_SCOPE_LINE = 400;
 export function timeScopeLine(anchor, scenes = []) {
   if (!anchor) return '';
   const range = formatTimeRange(anchor);
-  const labels = scenesForAnchor(anchor, scenes).map((scene) => scene.label).filter(Boolean);
-  const line = labels.length
-    ? tr('scopeLineScenes', { range, count: labels.length, scenes: labels.join(', ') })
-    : tr('scopeLine', { range });
+  // A sound track's scope (ENG-6108) names the track first: "Voice-over, 0:12–0:20";
+  // a track anchor with no `end` is the whole track: "Music, whole video".
+  const track = TRACKS.has(anchor.track) ? tr(`sound.trackLong.${anchor.track}`) : '';
+  const whole = Boolean(track) && anchor.end == null;
+  const labels = whole ? [] : scenesForAnchor(anchor, scenes).map((scene) => scene.label).filter(Boolean);
+  const line = track
+    ? (whole
+      ? tr('scopeLineTrackWhole', { track })
+      : labels.length
+        ? tr('scopeLineTrackScenes', { track, range, count: labels.length, scenes: labels.join(', ') })
+        : tr('scopeLineTrack', { track, range }))
+    : labels.length
+      ? tr('scopeLineScenes', { range, count: labels.length, scenes: labels.join(', ') })
+      : tr('scopeLine', { range });
   // One line, as long as the server's (MAX_SCOPE_LINE), so a history entry fits its limit.
   const flat = line.split(/\s+/).filter(Boolean).join(' ');
   return flat.length <= MAX_SCOPE_LINE ? flat : `${flat.slice(0, MAX_SCOPE_LINE - 1)}…`;

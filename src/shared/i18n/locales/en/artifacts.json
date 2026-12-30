@@ -1028,7 +1028,9 @@
     "scope": {
       "whole": "Whole video",
       "at": "At {time}",
-      "range": "Only {range}"
+      "range": "Only {range}",
+      "onTrack": "{track} · {scope}",
+      "trackWhole": "whole"
     },
     "insert": {
       "at": "Insert clip at {time}",
@@ -1115,6 +1117,64 @@
       "referencesTooLarge": "“{name}” would take the references over {mb} MB in all, the most one clip can take.",
       "referencesLimit": "Up to {mb} MB of references in all.",
       "needsConformHint": "Continue and Edit need this video at 24 fps at the clip's size, 4 to 30 seconds long. Ask Anton to re-export it that way, or use the desktop app."
+    },
+    "scopeLineTrack": "{track}, {range}",
+    "scopeLineTrackScenes": "{track}, {range} ({count, plural, one {scene} other {scenes}}: {scenes})",
+    "scopeLineTrackWhole": "{track}, whole video",
+    "sound": {
+      "scopeWhole": "{track} · whole",
+      "volume": "Volume",
+      "percent": "{percent}%",
+      "newTrack": "New track…",
+      "useSimple": "Use the simple tune",
+      "useGenerated": "Use generated music",
+      "changeVoice": "Change voice…",
+      "speed": "Speed",
+      "speedValue": "{speed}×",
+      "lanes": "Sound tracks",
+      "pick": "Ask about the {track} track only",
+      "unpick": "Ask about the whole video",
+      "lineLabel": "Voice-over {when}: {text}",
+      "inMix": "{track} in the preview",
+      "options": "{track} options",
+      "apply": "Apply",
+      "moodLabel": "What should the new track feel like?",
+      "moodPlaceholder": "Calmer, with a slow build",
+      "cancel": "Cancel",
+      "makeTrack": "Make the track",
+      "lineTitle": "Voice-over line, {range}",
+      "respeak": "Re-speak",
+      "trackNames": {
+        "music": "Music",
+        "voice": "Voice",
+        "sfx": "Effects"
+      },
+      "trackLong": {
+        "music": "Music",
+        "voice": "Voice-over",
+        "sfx": "Sound effects"
+      },
+      "phrase": {
+        "off": "{track} off",
+        "on": "{track} on",
+        "volume": "{track} at {percent}% volume",
+        "speed": "{track} at {speed}× speed"
+      },
+      "request": {
+        "apply": "Remix only the sound, keeping the picture: {changes}.",
+        "newMusic": "Make a new music track for this video.",
+        "newMusicMood": "Make a new music track for this video: {mood}",
+        "musicGenerated": "Use generated music for this video.",
+        "musicSimple": "Use the simple built-in tune for this video's music.",
+        "voice": "Change the voice-over voice to {name} (voice id {id}).",
+        "line": "Re-speak this voice-over line as: \"{text}\"",
+        "addMusic": "Add music to this video.",
+        "addVoice": "Add a voice-over to this video."
+      },
+      "add": {
+        "music": "Music",
+        "voice": "Voice-over"
+      }
     }
   }
 }

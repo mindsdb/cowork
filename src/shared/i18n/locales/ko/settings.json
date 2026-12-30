@@ -327,7 +327,11 @@
       "image": "이미지 모델",
       "imageSubtitle": "이미지를 생성하고 편집하는 데 사용됩니다.",
       "video": "동영상 모델",
-      "videoSubtitle": "동영상 클립을 생성하는 데 사용됩니다."
+      "videoSubtitle": "동영상 클립을 생성하는 데 사용됩니다.",
+      "music": "음악 모델",
+      "musicSubtitle": "동영상의 생성 음악에 사용됩니다.",
+      "voiceover": "내레이션 음성",
+      "voiceoverSubtitle": "동영상 내레이션의 기본 음성입니다."
     },
     "providerLabel": "공급자:",
     "modelLabel": "모델:",
@@ -387,6 +391,18 @@
       "durationHint": "클립 길이는 {min}~{max}초입니다.",
       "costNote": "생성 비용은 동영상 초 단위로 청구되며 데이터 무보존이 적용되지 않습니다.",
       "tryIt": "클립 생성"
+    },
+    "showMore": "더 보기",
+    "showLess": "간단히 보기",
+    "zdrGenerationOff": "조직에서 데이터 무보존을 사용하므로 이미지, 동영상, 음악, 내레이션 생성이 꺼져 있습니다.",
+    "music": {
+      "enabled": "음악 생성",
+      "unavailable": "생성 음악은 MindsHub가 필요하며 이 계정에서는 사용할 수 없습니다.",
+      "modelHint": "음악을 생성하는 모델"
+    },
+    "voiceover": {
+      "automatic": "동영상마다 선택",
+      "change": "변경"
     }
   },
   "memory": {

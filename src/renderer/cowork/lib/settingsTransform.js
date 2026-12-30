@@ -60,6 +60,12 @@ export const SETTINGS_KEY_MAP = {
   video_resolution: 'videoResolution',
   video_moderation: 'videoModeration',
   video_generation_enabled: 'videoGenerationEnabled',
+  // Generated music and the default voice-over voice (ENG-6108), on MindsHub's
+  // audio models: `music_generation_enabled` is the organization's switch.
+  music_model: 'musicModel',
+  music_generation_enabled: 'musicGenerationEnabled',
+  voiceover_voice_id: 'voiceoverVoiceId',
+  voiceover_voice_name: 'voiceoverVoiceName',
   openai_base_url: 'openaiBaseUrl',
   model_mode: 'modelMode',
   model_overrides: 'modelOverrides',
@@ -239,9 +245,14 @@ export const STATIC_SETTINGS = {
   // Empty when no provider serves one; never a compiled default.
   videoModels: [],
   videoModelDefault: '',
+  // Music models (ENG-6108), kept out of every chat list like the video ones.
+  audioModels: [],
+  musicModelDefault: '',
   // Whether video can be generated now and why not (the answer's `video`:
   // `{available, reason, message, model, profile, choices}`), null until read.
   videoAvailability: null,
+  // Whether generated audio can be made (the answer's `audio`: `{available, reason, message?, models, voice}`), null until read.
+  audioAvailability: null,
   // Decision models MindsHub serves (ENG-5770): the recommended-models
   // answer's `decisionModels` ids, in its order (filled at runtime by the
   // overlay); their names ride `modelLabels`, a lock `modelEnabled`. Empty
@@ -413,6 +424,14 @@ export function mergeRecommendedModels(prev, rec, { keepOrder = false } = {}) {
   const videoModels = liveVideoModels.length
     ? (keepOrder ? keepListOrder(base.videoModels, liveVideoModels) : liveVideoModels)
     : (videoListLive ? [] : (Array.isArray(base.videoModels) ? base.videoModels : []));
+  // Audio models (ENG-6108: music, sound effects and voice-over), the same way.
+  const liveAudioModels = Array.isArray(rec.audioModels)
+    ? rec.audioModels.filter((id) => typeof id === 'string' && id)
+    : [];
+  const audioListLive = liveAudioModels.length > 0 || (mindsHubRead && Array.isArray(rec.audioModels));
+  const audioModels = liveAudioModels.length
+    ? (keepOrder ? keepListOrder(base.audioModels, liveAudioModels) : liveAudioModels)
+    : (audioListLive ? [] : (Array.isArray(base.audioModels) ? base.audioModels : []));
   const imageModels = liveImageModels.length
     ? (keepOrder ? keepListOrder(base.imageModels, liveImageModels) : liveImageModels)
     : (imageListLive ? [] : (Array.isArray(base.imageModels) ? base.imageModels : []));
@@ -421,8 +440,8 @@ export function mergeRecommendedModels(prev, rec, { keepOrder = false } = {}) {
   // lists; stripping them here as well covers a bucket that lists them anyway
   // (an OpenAI-compatible endpoint pointed at MindsHub, say).
   const withoutImageModels = (buckets) => {
-    if (imageModels.length === 0 && videoModels.length === 0) return buckets;
-    const image = new Set([...imageModels, ...videoModels]);
+    if (imageModels.length === 0 && videoModels.length === 0 && audioModels.length === 0) return buckets;
+    const image = new Set([...imageModels, ...videoModels, ...audioModels]);
     return Object.fromEntries(Object.entries(buckets).map(([k, ids]) => (
       [k, Array.isArray(ids) ? ids.filter((id) => !image.has(id)) : ids]
     )));
@@ -443,6 +462,10 @@ export function mergeRecommendedModels(prev, rec, { keepOrder = false } = {}) {
     videoModelDefault: (typeof rec.videoModelDefault === 'string' && rec.videoModelDefault)
       || (videoListLive ? '' : base.videoModelDefault) || '',
     videoAvailability: rec.video && typeof rec.video === 'object' ? rec.video : (base.videoAvailability ?? null),
+    audioModels,
+    musicModelDefault: (typeof rec.musicModelDefault === 'string' && rec.musicModelDefault)
+      || (audioListLive ? '' : base.musicModelDefault) || '',
+    audioAvailability: rec.audio && typeof rec.audio === 'object' ? rec.audio : (base.audioAvailability ?? null),
     // The answer's list is the list (empty without a MindsHub key); an
     // answer without the field (an older server) keeps ours.
     decisionModels: Array.isArray(rec.decisionModels)
@@ -873,7 +896,7 @@ export function transformSettingsRows(rows) {
     }
     // An unset image_model carries the server's start-time default, not a pick:
     // leave it unset so the picker follows the live `imageModelDefault`.
-    if ((clientKey === 'imageModel' || clientKey === 'videoModel') && row.is_set === false) continue;
+    if ((clientKey === 'imageModel' || clientKey === 'videoModel' || clientKey === 'musicModel') && row.is_set === false) continue;
     if (row.is_sensitive) {
       result[clientKey] = row.is_set ? '***' : '';
     } else if (row.value != null) {

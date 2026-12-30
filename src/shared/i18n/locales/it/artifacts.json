@@ -1028,7 +1028,9 @@
     "scope": {
       "whole": "Intero video",
       "at": "A {time}",
-      "range": "Solo {range}"
+      "range": "Solo {range}",
+      "onTrack": "{track} · {scope}",
+      "trackWhole": "intero"
     },
     "insert": {
       "at": "Inserisci clip a {time}",
@@ -1115,6 +1117,64 @@
       "referencesTooLarge": "Con “{name}” i riferimenti supererebbero {mb} MB in totale, il massimo per una clip.",
       "referencesLimit": "Fino a {mb} MB di riferimenti in totale.",
       "needsConformHint": "Continua e Modifica richiedono questo video a 24 fps nelle dimensioni della clip, lungo da 4 a 30 secondi. Chiedi ad Anton di riesportarlo così, oppure usa l’app desktop."
+    },
+    "scopeLineTrack": "{track}, {range}",
+    "scopeLineTrackScenes": "{track}, {range} ({count, plural, one {scena} other {scene}}: {scenes})",
+    "scopeLineTrackWhole": "{track}, tutto il video",
+    "sound": {
+      "scopeWhole": "{track} · intero",
+      "volume": "Volume",
+      "percent": "{percent}%",
+      "newTrack": "Nuova traccia…",
+      "useSimple": "Usa la melodia semplice",
+      "useGenerated": "Usa musica generata",
+      "changeVoice": "Cambia voce…",
+      "speed": "Velocità",
+      "speedValue": "{speed}×",
+      "lanes": "Tracce audio",
+      "pick": "Chiedi solo per la traccia {track}",
+      "unpick": "Chiedi per tutto il video",
+      "lineLabel": "Voce fuori campo {when}: {text}",
+      "inMix": "{track} nell’anteprima",
+      "options": "Opzioni {track}",
+      "apply": "Applica",
+      "moodLabel": "Che atmosfera deve avere la nuova traccia?",
+      "moodPlaceholder": "Più calma, con una crescita lenta",
+      "cancel": "Annulla",
+      "makeTrack": "Crea la traccia",
+      "lineTitle": "Battuta della voce fuori campo, {range}",
+      "respeak": "Registra di nuovo",
+      "trackNames": {
+        "music": "Musica",
+        "voice": "Voce",
+        "sfx": "Effetti"
+      },
+      "trackLong": {
+        "music": "Musica",
+        "voice": "Voce fuori campo",
+        "sfx": "Effetti sonori"
+      },
+      "phrase": {
+        "off": "{track} disattivata",
+        "on": "{track} attivata",
+        "volume": "{track} al {percent}% del volume",
+        "speed": "{track} a velocità {speed}×"
+      },
+      "request": {
+        "apply": "Rimixa solo l’audio mantenendo le immagini: {changes}.",
+        "newMusic": "Crea una nuova traccia musicale per questo video.",
+        "newMusicMood": "Crea una nuova traccia musicale per questo video: {mood}",
+        "musicGenerated": "Usa musica generata per questo video.",
+        "musicSimple": "Usa la melodia semplice integrata come musica di questo video.",
+        "voice": "Cambia la voce fuori campo con {name} (id voce {id}).",
+        "line": "Registra di nuovo questa battuta così: \"{text}\"",
+        "addMusic": "Aggiungi musica a questo video.",
+        "addVoice": "Aggiungi una voce fuori campo a questo video."
+      },
+      "add": {
+        "music": "Musica",
+        "voice": "Voce fuori campo"
+      }
     }
   }
 }

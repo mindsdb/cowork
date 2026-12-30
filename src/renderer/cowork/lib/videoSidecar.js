@@ -3,7 +3,11 @@
 //   version, duration, fps, size, aspect,
 //   scenes: [{ id, start, end, label, source: filmed|asset|generated }],
 //   style, languages,
-//   variants: [{ name, file, aspect, language }].
+//   variants: [{ name, file, aspect, language }],
+//   audio: { music: { file, source: generated|synth, prompt, on, volume },
+//            voiceover: { file, voice: { id, name }, lines: [{ start, end, text, file }],
+//                         on, volume, speed },
+//            sfx: { file, on, volume } }   (ENG-6108; each track optional)
 // The preview reads it for the timeline's scene marks and the variants
 // switcher. A video without one, or with one this reads as nothing, plays in
 // a plain player.
@@ -57,6 +61,50 @@ export function videoSidecarUrl(url) {
   if (!name) return '';
   const stem = name.replace(/\.[^.]+$/, '');
   return stem ? siblingFileUrl(url, `${stem}.video.json`) : '';
+}
+
+const MAX_LINES = 400;
+const MAX_LINE_CHARS = 1000;
+const volumeOf = (value) => (Number.isFinite(Number(value)) ? Math.min(1, Math.max(0, Number(value))) : 1);
+
+/**
+ * The sound tracks of a sidecar's `audio` (ENG-6108), `{ music, voice, sfx }`,
+ * each null when the video has no such stem. A track is a file beside the
+ * video (a plain name only), whether it is on in the mix, and its volume;
+ * music says what made it, and the voice-over its voice, speed and lines.
+ */
+export function normalizeVideoAudio(raw) {
+  const empty = { music: null, voice: null, sfx: null };
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return empty;
+  const track = (value) => {
+    if (!value || typeof value !== 'object') return null;
+    const file = plainName(value.file);
+    if (!file) return null;
+    return { file, on: value.on !== false, volume: volumeOf(value.volume) };
+  };
+  const music = track(raw.music);
+  if (music) {
+    music.source = raw.music.source === 'generated' ? 'generated' : 'synth';
+    music.prompt = text(raw.music.prompt, 300);
+  }
+  const voice = track(raw.voiceover);
+  if (voice) {
+    const named = raw.voiceover.voice && typeof raw.voiceover.voice === 'object' ? raw.voiceover.voice : {};
+    voice.voice = { id: text(named.id, 80), name: text(named.name) };
+    const speed = Number(raw.voiceover.speed);
+    voice.speed = Number.isFinite(speed) && speed >= 0.5 && speed <= 2 ? speed : 1;
+    voice.lines = (Array.isArray(raw.voiceover.lines) ? raw.voiceover.lines : [])
+      .slice(0, MAX_LINES)
+      .map((line) => {
+        const start = seconds(line?.start);
+        const end = seconds(line?.end);
+        if (start === null || end === null || end <= start) return null;
+        return { start, end, text: text(line.text, MAX_LINE_CHARS) };
+      })
+      .filter(Boolean)
+      .sort((a, b) => a.start - b.start);
+  }
+  return { music, voice, sfx: track(raw.sfx) };
 }
 
 /**
@@ -114,6 +162,9 @@ export function normalizeVideoSidecar(raw) {
     languages: (Array.isArray(raw.languages) ? raw.languages : []).map((l) => text(l, 35)).filter(Boolean),
     scenes,
     variants,
+    audio: normalizeVideoAudio(raw.audio),
+    // Whether the sidecar speaks of sound at all (a video made before sound lanes doesn't).
+    hasAudio: !!raw.audio && typeof raw.audio === 'object',
   };
 }
 

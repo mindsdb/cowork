@@ -57,7 +57,16 @@ export const STATIC_SETTINGS: {
   imageModels: string[];
   videoModels: string[];
   videoModelDefault: string;
+  audioModels: string[];
+  musicModelDefault: string;
   videoAvailability: VideoAvailability | null;
+  audioAvailability: {
+    available: boolean;
+    reason: string | null;
+    message?: string;
+    models?: { music?: string; sound_effects?: string; voiceover?: string };
+    voice?: { id: string; name: string } | null;
+  } | null;
   imageModelDefault: string;
 };
 

@@ -18,12 +18,34 @@ import { Spinner, Tooltip } from '../../ui';
 import { currentLocale, useTranslation } from '../../../../lib/i18n';
 import { formatTimeRange, formatVideoTime } from '../../../lib/videoTime';
 import { VideoTimeline } from './VideoTimeline';
+import { SoundLanes } from './SoundLanes';
 import { usePlayheadAcrossLinks } from './useVideoReview';
+import { savedMix, SOUND_TRACKS } from '../../../lib/videoSound';
 import './videoPreview.css';
 
 const STEP_SECONDS = 5;
+// A stem this far from the picture is put back in step.
+const STEM_DRIFT_SECONDS = 0.08;
 const JUMP_SECONDS = 10;
 const DEFAULT_FPS = 30;
+
+/** Puts each stem in step with the video: its time (on a seek, or once it drifts), rate, and play or pause. */
+export function syncStemsTo(video, stems, action) {
+  if (!video) return;
+  for (const name of SOUND_TRACKS) {
+    const stem = stems[name];
+    if (!stem) continue;
+    if (action === 'seek' || Math.abs(stem.currentTime - video.currentTime) > STEM_DRIFT_SECONDS) {
+      try { stem.currentTime = video.currentTime; } catch { /* not seekable yet */ }
+    }
+    stem.playbackRate = video.playbackRate;
+    if (action === 'play' && stem.paused) {
+      const started = stem.play?.();
+      if (started && typeof started.catch === 'function') started.catch(() => {});
+    }
+    if (action === 'pause') stem.pause?.();
+  }
+}
 
 const isTypingTarget = (el) => !!el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName));
 
@@ -70,6 +92,9 @@ export function VideoPreview({
   // "Insert clip" at the playhead or over the selection (ENG-6075), called
   // with `{ start, end? }`. Absent: no such button.
   onInsertClip = null,
+  // The sound lanes (ENG-6108): `{ audio, stems, track, onTrack, onRequest,
+  // offersAdd }` from useVideoReview, or null for none.
+  sound = null,
   controllerRef,
 }) {
   const { t } = useTranslation('artifacts');
@@ -86,6 +111,84 @@ export function VideoPreview({
   const [mediaError, setMediaError] = useState(false);
   // The start a range is being marked from with I, until O ends it.
   const [markIn, setMarkIn] = useState(null);
+
+  /* The stems (ENG-6108). Once every stem the video has can play, they play
+     beside the picture and the video's own mix is silenced: a lane's switch
+     then mutes its track at once. The player's volume and mute act on the
+     stems then. Until they can (or if one fails), the video plays its mix. */
+  const audio = sound?.audio || null;
+  const stemRefs = useRef({});
+  const [stemReady, setStemReady] = useState({});
+  const [mix, setMix] = useState(() => savedMix(audio));
+  const [audioSeen, setAudioSeen] = useState(audio);
+  if (audioSeen !== audio) {
+    setAudioSeen(audio);
+    setMix(savedMix(audio));
+    setStemReady({});
+  }
+  const stemTracks = SOUND_TRACKS.filter((name) => audio?.[name] && sound?.stems?.[name]?.src);
+  const stemsLive = stemTracks.length > 0 && stemTracks.every((name) => stemReady[name] === true);
+  const stemsLiveRef = useRef(false);
+  // One Audio per stem, made outside the page (it is never shown): silent and
+  // paused until every stem can play.
+  const stemSources = stemTracks.map((name) => `${name}\n${sound.stems[name].src}`).join('\n');
+  const stemRefresh = useRef(null);
+  useInsertionEffect(() => {
+    stemRefresh.current = (name) => sound?.stems?.[name]?.refresh?.();
+  });
+  useEffect(() => {
+    const lines = stemSources ? stemSources.split('\n') : [];
+    const made = {};
+    for (let i = 0; i + 1 < lines.length; i += 2) {
+      const [name, src] = [lines[i], lines[i + 1]];
+      const stem = new Audio();
+      stem.preload = 'auto';
+      stem.addEventListener('canplay', () => setStemReady((prev) => (prev[name] === true ? prev : { ...prev, [name]: true })));
+      stem.addEventListener('error', () => {
+        setStemReady((prev) => ({ ...prev, [name]: false }));
+        stemRefresh.current?.(name);
+      });
+      stem.src = src;
+      made[name] = stem;
+    }
+    stemRefs.current = made;
+    return () => {
+      for (const stem of Object.values(made)) {
+        stem.pause();
+        stem.removeAttribute('src');
+      }
+      stemRefs.current = {};
+      setStemReady({});
+    };
+  }, [stemSources]);
+  const syncStems = (action) => {
+    if (stemsLiveRef.current) syncStemsTo(videoRef.current, stemRefs.current, action);
+  };
+  // Live stems: the video falls silent, and the player's volume moves to the stems.
+  useEffect(() => {
+    stemsLiveRef.current = stemsLive;
+    const video = videoRef.current;
+    if (!video) return undefined;
+    if (!stemsLive) return undefined;
+    const stems = stemRefs.current;
+    const before = { muted: video.muted };
+    video.muted = true;
+    syncStemsTo(video, stems, 'seek');
+    if (!video.paused) syncStemsTo(video, stems, 'play');
+    return () => {
+      video.muted = before.muted;
+      for (const name of SOUND_TRACKS) stems[name]?.pause?.();
+    };
+  }, [stemsLive]);
+  useEffect(() => {
+    for (const name of SOUND_TRACKS) {
+      const stem = stemRefs.current[name];
+      if (!stem) continue;
+      const lane = mix[name] || { on: true, volume: 1 };
+      stem.volume = Math.min(1, Math.max(0, volume * (lane.volume ?? 1)));
+      stem.muted = muted || !lane.on;
+    }
+  }, [mix, volume, muted, stemsLive]);
 
   // A new file (another version, a reload) starts over: the element loads it
   // and reports its own time and duration.
@@ -123,6 +226,7 @@ export function VideoPreview({
       if (video) {
         setTime(video.currentTime);
         onTimeRef.current?.(video.currentTime);
+        syncStems('drift');
       }
       frame = requestAnimationFrame(tick);
     };
@@ -143,6 +247,7 @@ export function VideoPreview({
     const next = Math.min(Math.max(0, seconds), end || Math.max(0, seconds));
     video.currentTime = next;
     report(next);
+    syncStems('seek');
   };
   const play = () => {
     const video = videoRef.current;
@@ -161,7 +266,9 @@ export function VideoPreview({
     pause();
     seek((videoRef.current?.currentTime || 0) + direction / (fps || DEFAULT_FPS));
   };
+  // With live stems the video stays silent, so mute and volume are the player's own.
   const toggleMute = () => {
+    if (stemsLiveRef.current) { setMuted((m) => !m); return; }
     const video = videoRef.current;
     if (video) video.muted = !video.muted;
   };
@@ -296,16 +403,23 @@ export function VideoPreview({
               onPlay={(event) => {
                 playhead.note(event.currentTarget);
                 setPlaying(true);
+                syncStems('play');
               }}
               onPause={(event) => {
                 playhead.note(event.currentTarget);
                 setPlaying(false);
+                syncStems('pause');
               }}
-              onEnded={() => setPlaying(false)}
+              onEnded={() => { setPlaying(false); syncStems('pause'); }}
               onVolumeChange={(event) => {
+                if (stemsLiveRef.current) return;
                 setVolume(event.currentTarget.volume);
                 setMuted(event.currentTarget.muted);
               }}
+              onSeeked={() => syncStems('seek')}
+              onWaiting={() => syncStems('pause')}
+              onPlaying={() => syncStems('play')}
+              onRateChange={() => syncStems('drift')}
               onError={() => { if (!onSourceError?.()) setMediaError(true); }}
             >
               <track
@@ -349,6 +463,20 @@ export function VideoPreview({
           onSelect={(range) => { onSelectionChange?.(range); seek(range.start); }}
           onMarker={(marker) => { pause(); seek(marker.anchor.start); onMarker?.(marker); }}
         />
+        {sound && (
+          <SoundLanes
+            audio={audio}
+            mix={mix}
+            onMix={(name, patch) => setMix((prev) => ({ ...prev, [name]: { ...prev[name], ...patch } }))}
+            duration={shownDuration}
+            live={stemsLive}
+            track={sound.track}
+            onTrack={sound.onTrack}
+            onRequest={sound.onRequest}
+            offersAdd={sound.offersAdd}
+            onSeek={seek}
+          />
+        )}
         <div className="video-preview-row">
           <Tooltip content={playing ? t('video.pause') : t('video.play')}>
             <button
@@ -387,9 +515,14 @@ export function VideoPreview({
               aria-label={t('video.volume')}
               disabled={!src || error}
               onChange={(event) => {
+                const value = Number(event.target.value);
+                if (stemsLiveRef.current) {
+                  setVolume(value);
+                  setMuted(value === 0);
+                  return;
+                }
                 const video = videoRef.current;
                 if (!video) return;
-                const value = Number(event.target.value);
                 video.volume = value;
                 video.muted = value === 0;
               }}

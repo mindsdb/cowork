@@ -1028,7 +1028,9 @@
     "scope": {
       "whole": "整个视频",
       "at": "在 {time} 处",
-      "range": "仅 {range}"
+      "range": "仅 {range}",
+      "onTrack": "{track} · {scope}",
+      "trackWhole": "全部"
     },
     "insert": {
       "at": "在 {time} 处插入片段",
@@ -1115,6 +1117,64 @@
       "referencesTooLarge": "加入“{name}”后，参考文件合计将超过 {mb} MB 的上限。",
       "referencesLimit": "参考文件合计最多 {mb} MB。",
       "needsConformHint": "“续写”和“编辑”需要此视频为片段尺寸下的 24 fps，时长 4 到 30 秒。请让 Anton 重新导出，或使用桌面应用。"
+    },
+    "scopeLineTrack": "{track}，{range}",
+    "scopeLineTrackScenes": "{track}，{range}（{count, plural, other {场景}}：{scenes}）",
+    "scopeLineTrackWhole": "{track}，整个视频",
+    "sound": {
+      "scopeWhole": "{track} · 全部",
+      "volume": "音量",
+      "percent": "{percent}%",
+      "newTrack": "新音轨…",
+      "useSimple": "使用简单旋律",
+      "useGenerated": "使用生成的音乐",
+      "changeVoice": "更换配音…",
+      "speed": "语速",
+      "speedValue": "{speed}×",
+      "lanes": "音轨",
+      "pick": "只针对 {track} 音轨",
+      "unpick": "针对整个视频",
+      "lineLabel": "旁白 {when}：{text}",
+      "inMix": "预览中的{track}",
+      "options": "{track}选项",
+      "apply": "应用",
+      "moodLabel": "新音轨想要什么感觉？",
+      "moodPlaceholder": "更平静一些，慢慢推进",
+      "cancel": "取消",
+      "makeTrack": "生成音轨",
+      "lineTitle": "旁白台词，{range}",
+      "respeak": "重新配音",
+      "trackNames": {
+        "music": "音乐",
+        "voice": "配音",
+        "sfx": "音效"
+      },
+      "trackLong": {
+        "music": "音乐",
+        "voice": "旁白配音",
+        "sfx": "音效"
+      },
+      "phrase": {
+        "off": "关闭{track}",
+        "on": "开启{track}",
+        "volume": "{track}音量 {percent}%",
+        "speed": "{track}语速 {speed}×"
+      },
+      "request": {
+        "apply": "保留画面，只重新混音：{changes}。",
+        "newMusic": "为这个视频制作一条新的音乐音轨。",
+        "newMusicMood": "为这个视频制作一条新的音乐音轨：{mood}",
+        "musicGenerated": "这个视频使用生成的音乐。",
+        "musicSimple": "这个视频的音乐使用内置的简单旋律。",
+        "voice": "把旁白配音换成 {name}（配音 ID {id}）。",
+        "line": "把这句旁白重新配成：\"{text}\"",
+        "addMusic": "给这个视频加上音乐。",
+        "addVoice": "给这个视频加上旁白配音。"
+      },
+      "add": {
+        "music": "音乐",
+        "voice": "旁白配音"
+      }
     }
   }
 }
