@@ -1042,8 +1042,7 @@
       "loadingClips": "Chargement des clips du projet…",
       "noClips": "Aucun clip vidéo dans ce projet pour l’instant.",
       "insert": "Insérer",
-      "request": "Insère le clip « {name} » (artefact {id}, fichier {file}) à cet endroit, et remonte la vidéo autour.",
-      "requestRange": "Remplace ce passage par le clip « {name} » (artefact {id}, fichier {file}), et remonte la vidéo autour."
+      "request": "Insère le clip {path} à {time}"
     },
     "generate": {
       "title": "Générer un clip vidéo",
@@ -1107,13 +1106,15 @@
         "projectRequired": "Conserver un clip nécessite un projet. Ouvrez un projet pour conserver des clips.",
         "notFoundAfterStart": "Le clip n’apparaît pas parmi vos clips récents. Vous pouvez le renvoyer.",
         "referencesTooLarge": "Les références dépassent 45 Mo au total, le maximum pour un clip. Retirez-en quelques-unes, ou utilisez des fichiers plus courts ou plus légers.",
-        "needsConform": "Pour prolonger ou modifier cette vidéo ici, elle doit être en 24 i/s à la taille du clip. Demandez à Anton de la réexporter ainsi, ou utilisez l’application de bureau."
+        "needsConform": "Pour prolonger ou modifier cette vidéo ici, elle doit être en 24 i/s à la taille du clip et durer de 4 à 30 secondes. Demandez à Anton de la réexporter ainsi, ou utilisez l’application de bureau.",
+        "referenceTooLong": "Cette vidéo dure plus de 30 secondes, le maximum qu’un clip peut prolonger ou modifier. Sélectionnez un extrait plus court ou utilisez une vidéo plus courte.",
+        "referenceTooShort": "Cette vidéo dure moins de 4 secondes, le minimum qu’un clip peut prolonger ou modifier. Sélectionnez un extrait plus long ou utilisez une vidéo plus longue."
       },
       "mayHaveStarted": "La demande est restée sans réponse, mais le clip est peut-être encore en cours de génération. Vérification de vos clips récents…",
       "keepNeedsProject": "Ouvrez un projet pour conserver des clips. Vous pouvez regarder celui-ci ici.",
       "referencesTooLarge": "Avec « {name} », les références dépasseraient {mb} Mo au total, le maximum pour un clip.",
       "referencesLimit": "Jusqu’à {mb} Mo de références au total.",
-      "needsConformHint": "Prolonger et Modifier demandent cette vidéo en 24 i/s à la taille du clip. Demandez à Anton de la réexporter ainsi, ou utilisez l’application de bureau."
+      "needsConformHint": "Prolonger et Modifier demandent cette vidéo en 24 i/s à la taille du clip, d’une durée de 4 à 30 secondes. Demandez à Anton de la réexporter ainsi, ou utilisez l’application de bureau."
     }
   }
 }

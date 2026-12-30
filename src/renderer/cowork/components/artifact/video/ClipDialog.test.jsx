@@ -94,7 +94,7 @@ describe('ClipDialog', () => {
     expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
     expect(screen.getByText(/need this video at 24 fps/)).toBeInTheDocument();
-    rerender(<ClipDialog open orgMode source={{ ...SOURCE, sidecar: { fps: 24, size: { width: 1280, height: 720 } } }} />);
+    rerender(<ClipDialog open orgMode source={{ ...SOURCE, sidecar: { fps: 24, size: { width: 1280, height: 720 }, duration: 12 } }} />);
     expect(screen.getByRole('button', { name: 'Edit' })).toBeInTheDocument();
     // The desktop conforms it itself.
     rerender(<ClipDialog open source={{ ...SOURCE, sidecar: null }} />);
@@ -111,6 +111,33 @@ describe('ClipDialog', () => {
     });
     expect(uploadClipReference).not.toHaveBeenCalled();
     expect(screen.getByRole('alert')).toHaveTextContent('over 45 MB in all');
+  });
+
+  it('continues the video previewed as previousVideo (its range on the desktop), not as a reference', async () => {
+    createClip.mockResolvedValue({ id: 'vid_1', status: 'queued' });
+    readClip.mockResolvedValue({ id: 'vid_1', status: 'queued' });
+    render(<ClipDialog open source={{ ...SOURCE, selection: { start: 2, end: 8 } }} />);
+    fireEvent.change(promptBox(), { target: { value: 'Keep going' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Generate' })); });
+    expect(createClip.mock.calls[0][0]).toMatchObject({
+      previousVideo: { type: 'range', projectRef: 'p1', artifactId: ID, path: 'promo.mp4', start: 2, end: 8 },
+      references: [],
+    });
+  });
+
+  it('continues an uploaded video as previousVideo where nothing is previewed', async () => {
+    createClip.mockResolvedValue({ id: 'vid_1', status: 'queued' });
+    readClip.mockResolvedValue({ id: 'vid_1', status: 'queued' });
+    uploadClipReference.mockResolvedValue({ id: 'f1', filename: 'take.mp4' });
+    const { container } = render(<ClipDialog open />);
+    await act(async () => {
+      fireEvent.change(container.querySelector('input[type="file"]'), { target: { files: [new File(['x'], 'take.mp4')] } });
+    });
+    fireEvent.change(promptBox(), { target: { value: 'Keep going' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Generate' })); });
+    expect(createClip.mock.calls[0][0]).toMatchObject({ previousVideo: { type: 'file', fileId: 'f1' }, references: [] });
   });
 
   it('asks for a prompt first', () => {
@@ -195,14 +222,18 @@ describe('ClipDialog', () => {
     vi.useFakeTimers({ shouldAdvanceTime: false });
     createClip.mockResolvedValue({ id: 'vid_1', status: 'queued' });
     readClip.mockResolvedValue({ id: 'vid_1', status: 'completed' });
-    saveClipArtifact.mockResolvedValue({ artifactId: CLIP, slug: 'logo', path: 'clip.mp4', projectId: 'p1' });
+    saveClipArtifact.mockResolvedValue({
+      artifactId: CLIP, slug: 'logo', path: 'clip.mp4', projectId: 'p1', agentPath: '.anton/artifacts/logo/clip.mp4',
+    });
     const onInsert = vi.fn();
     render(<ClipDialog open source={SOURCE} projectId="p1" insert={{ label: 'At 0:12', onInsert }} />);
     fireEvent.change(promptBox(), { target: { value: 'A logo sting' } });
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Generate' })); });
     await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Insert' })); });
-    expect(onInsert).toHaveBeenCalledWith({ id: CLIP, projectId: 'p1', slug: 'logo', title: 'A logo sting', path: 'clip.mp4' });
+    expect(onInsert).toHaveBeenCalledWith({
+      id: CLIP, projectId: 'p1', slug: 'logo', title: 'A logo sting', path: 'clip.mp4', agentPath: '.anton/artifacts/logo/clip.mp4',
+    });
   });
 
   it('explains when no video model can run, and offers only the project\'s clips to insert', async () => {
@@ -232,6 +263,8 @@ describe('clipErrorMessage', () => {
       .toMatch(/Open a project to keep clips/);
     expect(clipErrorMessage({ status: 422, detail: { code: 'references_too_large' } })).toMatch(/more than 45 MB/);
     expect(clipErrorMessage({ status: 422, detail: { code: 'reference_needs_conform' } })).toMatch(/24 fps/);
+    expect(clipErrorMessage({ status: 422, detail: { code: 'reference_too_long' } })).toMatch(/longer than 30 seconds/);
+    expect(clipErrorMessage({ status: 422, detail: { code: 'reference_too_short' } })).toMatch(/shorter than 4 seconds/);
     expect(clipErrorMessage({ status: 'failed', error: { message: 'Bad prompt' } })).toBe('Bad prompt');
     expect(clipErrorMessage({})).toBe('The clip could not be generated.');
   });

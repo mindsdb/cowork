@@ -26,7 +26,7 @@ import {
   timeScopeLine,
 } from '../../../lib/videoTime';
 import { loadVideoSidecar, siblingFileUrl, urlFileName, videoVersions } from '../../../lib/videoSidecar';
-import { artifactSource } from '../../../lib/videoGenerationApi';
+import { clipAgentPath } from '../../../lib/videoGenerationApi';
 import { createDraftFileLink } from '../../../lib/artifactWorkspaceApi';
 import { usesDraftLink } from '../htmlPreviewSource';
 import { canFetchDraftWithCredentials, draftNavigationIsAuthorized, withArtifactVersion } from '../artifactPreviewUtils';
@@ -316,12 +316,10 @@ export function useVideoReview(artifact, { enabled, orgMode = false, draftLinks 
   const clipInsertRequest = useCallback((range, clip) => {
     const state = stateRef.current;
     const anchor = makeTimeAnchor(range.start, range.end ?? null, state?.versionName || null);
-    const ref = artifactSource(clip);
-    if (!anchor || !ref) return null;
-    const name = clip?.title || (clip?.path || '').split('/').pop() || ref.artifactId;
-    const message = Number.isFinite(anchor.end)
-      ? tr('insert.requestRange', { name, id: ref.artifactId, file: ref.path })
-      : tr('insert.request', { name, id: ref.artifactId, file: ref.path });
+    // The clip as Anton finds it in the workspace; the server passes the text through.
+    const path = clipAgentPath(clip);
+    if (!anchor || !path) return null;
+    const message = tr('insert.request', { path, time: formatTimeRange(anchor) });
     return {
       message,
       options: {

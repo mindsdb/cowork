@@ -1042,8 +1042,7 @@
       "loadingClips": "Carregando os clipes do projeto…",
       "noClips": "Ainda não há clipes de vídeo neste projeto.",
       "insert": "Inserir",
-      "request": "Insira o clipe “{name}” (artefato {id}, arquivo {file}) neste ponto e remonte o vídeo em torno dele.",
-      "requestRange": "Substitua esta parte pelo clipe “{name}” (artefato {id}, arquivo {file}) e remonte o vídeo em torno dele."
+      "request": "Insira o clipe {path} em {time}"
     },
     "generate": {
       "title": "Gerar um clipe de vídeo",
@@ -1107,13 +1106,15 @@
         "projectRequired": "Guardar um clipe exige um projeto. Abra um projeto para guardar clipes.",
         "notFoundAfterStart": "O clipe não apareceu entre seus clipes recentes. Você pode enviá-lo novamente.",
         "referencesTooLarge": "As referências somam mais de 45 MB, o máximo que um clipe aceita. Remova algumas ou use arquivos mais curtos ou menores.",
-        "needsConform": "Para continuar ou editar este vídeo aqui, ele precisa estar a 24 fps no tamanho do clipe. Peça ao Anton para exportá-lo de novo assim ou faça isso no app para desktop."
+        "needsConform": "Para continuar ou editar este vídeo aqui, ele precisa estar a 24 fps no tamanho do clipe e ter de 4 a 30 segundos. Peça ao Anton para exportá-lo de novo assim ou faça isso no app para desktop.",
+        "referenceTooLong": "Esse vídeo tem mais de 30 segundos, o máximo que um clipe pode continuar ou editar. Selecione um trecho mais curto ou use um vídeo mais curto.",
+        "referenceTooShort": "Esse vídeo tem menos de 4 segundos, o mínimo que um clipe pode continuar ou editar. Selecione um trecho mais longo ou use um vídeo mais longo."
       },
       "mayHaveStarted": "A solicitação ficou sem resposta, mas o clipe ainda pode estar sendo gerado. Verificando seus clipes recentes…",
       "keepNeedsProject": "Abra um projeto para guardar clipes. Você pode assistir a este aqui.",
       "referencesTooLarge": "Com “{name}”, as referências passariam de {mb} MB no total, o máximo que um clipe aceita.",
       "referencesLimit": "Até {mb} MB de referências no total.",
-      "needsConformHint": "Continuar e Editar precisam deste vídeo a 24 fps no tamanho do clipe. Peça ao Anton para exportá-lo de novo assim ou use o app para desktop."
+      "needsConformHint": "Continuar e Editar precisam deste vídeo a 24 fps no tamanho do clipe, com 4 a 30 segundos. Peça ao Anton para exportá-lo de novo assim ou use o app para desktop."
     }
   }
 }

@@ -6,7 +6,7 @@ import { authFetch } from '../api';
 import {
   artifactSource, clipContentUrl, clipMayHaveStarted, clipMediaLink, clipRequestBody, createClip, listClips, readClip,
   readVideoAvailability, REFERENCE_ACCEPT, referenceRole, referencesBytes, referencesOverLimit, referenceTags,
-  saveClipArtifact, uploadClipReference, videoIsConformed,
+  saveClipArtifact, uploadClipReference, videoIsConformed, clipAgentPath,
 } from './videoGenerationApi';
 
 const ID = '11111111-2222-3333-4444-555555555555';
@@ -36,11 +36,19 @@ describe('references', () => {
     expect(referencesBytes([{ bytes: 10 }, { bytes: 5 }, { source: {} }])).toBe(15);
   });
   it('knows a video already at 24 fps at the clip size', () => {
-    const sidecar = { fps: 24, size: { width: 720, height: 1280 } };
+    const sidecar = { fps: 24, size: { width: 720, height: 1280 }, duration: 12 };
     expect(videoIsConformed(sidecar, { ratio: '9:16' })).toBe(true);
+    expect(videoIsConformed({ ...sidecar, duration: 31 }, { ratio: '9:16' })).toBe(false);
+    expect(videoIsConformed({ ...sidecar, duration: 3 }, { ratio: '9:16' })).toBe(false);
     expect(videoIsConformed(sidecar, { ratio: '16:9' })).toBe(false);
     expect(videoIsConformed({ ...sidecar, fps: 30 }, { ratio: '9:16' })).toBe(false);
     expect(videoIsConformed(null, { ratio: '9:16' })).toBe(false);
+  });
+  it('names a kept clip as Anton finds it', () => {
+    expect(clipAgentPath({ agentPath: '.anton/artifacts/logo/clip.mp4', slug: 'x', path: 'clip.mp4' })).toBe('.anton/artifacts/logo/clip.mp4');
+    expect(clipAgentPath({ slug: 'city', path: '/w/.anton/artifacts/city/city.mp4' })).toBe('.anton/artifacts/city/city.mp4');
+    expect(clipAgentPath({ path: '/w/.anton/artifacts/reel/reel.mp4' })).toBe('.anton/artifacts/reel/reel.mp4');
+    expect(clipAgentPath({})).toBe('');
   });
   it('tags each reference per role, in order', () => {
     expect(referenceTags([{ role: 'image' }, { role: 'video' }, { role: 'image' }, { role: 'audio' }]))
@@ -70,8 +78,10 @@ describe('clipRequestBody', () => {
       references: [{ role: 'image', source }],
     });
   });
-  it('continues from an inference video id', () => {
+  it('continues from an inference video id, or from a source', () => {
     expect(clipRequestBody({ prompt: 'x', previousVideo: 'vid_1' })).toEqual({ prompt: 'x', previousVideo: 'vid_1', references: [] });
+    const range = { type: 'range', projectRef: 'p', artifactId: HEX, path: 'promo.mp4', start: 2, end: 8 };
+    expect(clipRequestBody({ prompt: 'x', previousVideo: range })).toEqual({ prompt: 'x', previousVideo: range, references: [] });
   });
 });
 

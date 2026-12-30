@@ -1042,8 +1042,7 @@
       "loadingClips": "Clips des Projekts werden geladen…",
       "noClips": "In diesem Projekt gibt es noch keine Videoclips.",
       "insert": "Einfügen",
-      "request": "Füge den Clip „{name}“ (Artefakt {id}, Datei {file}) an dieser Stelle ein und schneide das Video darum herum neu.",
-      "requestRange": "Ersetze diesen Teil durch den Clip „{name}“ (Artefakt {id}, Datei {file}) und schneide das Video darum herum neu."
+      "request": "Füge den Clip {path} bei {time} ein"
     },
     "generate": {
       "title": "Videoclip generieren",
@@ -1107,13 +1106,15 @@
         "projectRequired": "Zum Behalten eines Clips ist ein Projekt nötig. Öffnen Sie ein Projekt, um Clips zu behalten.",
         "notFoundAfterStart": "Der Clip ist nicht unter Ihren letzten Clips aufgetaucht. Sie können ihn erneut senden.",
         "referencesTooLarge": "Die Referenzen sind zusammen größer als 45 MB, das Maximum für einen Clip. Entfernen Sie einige oder verwenden Sie kürzere oder kleinere Dateien.",
-        "needsConform": "Um dieses Video hier fortzusetzen oder zu bearbeiten, muss es 24 fps in der Größe des Clips haben. Bitten Sie Anton, es so neu zu exportieren, oder nutzen Sie die Desktop-App."
+        "needsConform": "Um dieses Video hier fortzusetzen oder zu bearbeiten, muss es 24 fps in der Größe des Clips haben und 4 bis 30 Sekunden lang sein. Bitten Sie Anton, es so neu zu exportieren, oder nutzen Sie die Desktop-App.",
+        "referenceTooLong": "Dieses Video ist länger als 30 Sekunden, das Maximum zum Fortsetzen oder Bearbeiten. Wählen Sie einen kürzeren Ausschnitt oder ein kürzeres Video.",
+        "referenceTooShort": "Dieses Video ist kürzer als 4 Sekunden, das Minimum zum Fortsetzen oder Bearbeiten. Wählen Sie einen längeren Ausschnitt oder ein längeres Video."
       },
       "mayHaveStarted": "Die Anfrage blieb ohne Antwort, aber der Clip wird möglicherweise noch erstellt. Ihre letzten Clips werden geprüft…",
       "keepNeedsProject": "Öffnen Sie ein Projekt, um Clips zu behalten. Diesen können Sie sich hier ansehen.",
       "referencesTooLarge": "Mit „{name}“ wären die Referenzen zusammen größer als {mb} MB, das Maximum für einen Clip.",
       "referencesLimit": "Insgesamt bis zu {mb} MB an Referenzen.",
-      "needsConformHint": "Fortsetzen und Bearbeiten brauchen dieses Video mit 24 fps in der Größe des Clips. Bitten Sie Anton, es so neu zu exportieren, oder nutzen Sie die Desktop-App."
+      "needsConformHint": "Fortsetzen und Bearbeiten brauchen dieses Video mit 24 fps in der Größe des Clips und 4 bis 30 Sekunden lang. Bitten Sie Anton, es so neu zu exportieren, oder nutzen Sie die Desktop-App."
     }
   }
 }

@@ -6,6 +6,8 @@
 //   GET  /api/v1/videos/availability   { available, reason, message?, model, profile, choices }
 //   POST /api/v1/videos/               { prompt, model?, duration?, ratio?, resolution?,
 //                                        moderation?, previousVideo?, references } → job
+//                                      previousVideo: an inference id, or an artifact,
+//                                      range or file source (never a frame)
 //   GET  /api/v1/videos/{id}           the job: { id, status, progress?, error?, ... }
 //   GET  /api/v1/videos/               { data: [job], has_more } (`limit`, `after`, `order`)
 //   GET  /api/v1/videos/{id}/content   the MP4 (Range passes through)
@@ -13,7 +15,7 @@
 //                                      on the draft host, for a web <video>; 404
 //                                      `media_links_unavailable` where there are none
 //   POST /api/v1/videos/{id}/artifact  { projectId, title, prompt?, duration?, ratio? }
-//                                      → { artifactId, slug, path, sidecar, projectId }
+//                                      → { artifactId, slug, path, sidecar, projectId, agentPath }
 //   POST /api/v1/files/                multipart `file` + `purpose`: an upload, `{ id, filename }`
 //
 // A reference is `{ role: image | video | audio, source }`, the source one of
@@ -67,17 +69,36 @@ const OUTPUT_SIZES_720P = {
   '16:9': [1280, 720], '9:16': [720, 1280], '4:3': [960, 720], '3:4': [720, 960], '1:1': [720, 720], '21:9': [1680, 720],
 };
 const CLIP_FPS = 24;
+// How long a video to continue or edit may be (422 `reference_too_short` / `reference_too_long`).
+const REFERENCE_SECONDS_MIN = 4;
+const REFERENCE_SECONDS_MAX = 30;
 
 /**
  * Whether a video, by its sidecar, is already what a clip of `ratio` at
- * `resolution` is made from: 24 fps at the output size. A cloud server
+ * `resolution` is made from: 24 fps at the output size, 4 to 30 seconds long. A cloud server
  * doesn't conform a video (422 `reference_needs_conform`), so continuing or
  * editing one there needs it.
  */
 export function videoIsConformed(sidecar, { ratio, resolution = '720p' } = {}) {
   const size = resolution === '720p' ? OUTPUT_SIZES_720P[ratio] : null;
+  const seconds = Number(sidecar?.duration);
   return !!size && sidecar?.fps === CLIP_FPS
-    && sidecar?.size?.width === size[0] && sidecar?.size?.height === size[1];
+    && sidecar?.size?.width === size[0] && sidecar?.size?.height === size[1]
+    && seconds >= REFERENCE_SECONDS_MIN && seconds <= REFERENCE_SECONDS_MAX;
+}
+
+/**
+ * Where Anton finds a clip kept as an artifact: the save's `agentPath`, else
+ * `.anton/artifacts/<slug>/<file>` from the artifact's slug (or its folder)
+ * and its file. Empty when neither is known.
+ */
+export function clipAgentPath(clip) {
+  if (clip?.agentPath) return String(clip.agentPath);
+  const lastSegment = (value) => String(value || '').split(/[\\/]/).filter(Boolean).pop() || '';
+  const parent = String(clip?.path || '').replace(/[\\/][^\\/]*$/, '');
+  const slug = clip?.slug || lastSegment(clip?.folder) || lastSegment(parent);
+  const file = artifactFilePath(clip);
+  return slug && file ? `.anton/artifacts/${slug}/${file}` : '';
 }
 /** The file picker's `accept`: only what the server takes as a reference. */
 export const REFERENCE_ACCEPT = Object.values(REFERENCE_EXTS).flat().join(',');

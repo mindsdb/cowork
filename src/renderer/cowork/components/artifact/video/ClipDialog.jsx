@@ -11,8 +11,9 @@
 // the clip, which the person keeps as an artifact of the project.
 //
 // The modes, as the video API has them: a new clip from the prompt and the
-// references; continue, which carries on from the clip made here last
-// (`previousVideo`), else from the video previewed, sent as a reference; and
+// references; continue, which carries on (`previousVideo`) from the clip made
+// here last, else from the video previewed (its range on the desktop), else
+// from the first video reference; and
 // edit, which sends the video previewed (its selected range on the desktop)
 // as the reference the prompt changes.
 //
@@ -215,9 +216,23 @@ export function ClipDialog({
       setFormError(t('video.generate.needsPrompt'));
       return;
     }
-    const continuesClip = activeMode === 'continue' && !!lastClip;
-    const addsSource = activeMode !== 'new' && !continuesClip && !!sourceVideo && sourceUsable;
-    if (activeMode !== 'new' && !continuesClip && !addsSource && !hasVideoReference) {
+    const usableSource = sourceVideo && sourceUsable ? sourceVideo : null;
+    let previousVideo = null;
+    let sent = references;
+    if (activeMode === 'continue') {
+      // Carries on from the clip made here last, else the video previewed (its
+      // range if one is selected), else the first video reference.
+      const firstVideo = references.find((ref) => ref.role === 'video') || null;
+      if (lastClip) previousVideo = lastClip;
+      else if (usableSource) previousVideo = usableSource.source;
+      else if (firstVideo) {
+        previousVideo = firstVideo.source;
+        sent = references.filter((ref) => ref !== firstVideo);
+      }
+    } else if (activeMode === 'edit' && usableSource) {
+      sent = [usableSource, ...references];
+    }
+    if (activeMode !== 'new' && !previousVideo && !(activeMode === 'edit' && (usableSource || hasVideoReference))) {
       setFormError(t('video.generate.needsVideo'));
       return;
     }
@@ -228,8 +243,8 @@ export function ClipDialog({
       ratio,
       resolution: defaults.resolution,
       moderation,
-      references: addsSource ? [sourceVideo, ...references] : references,
-      previousVideo: continuesClip ? lastClip : null,
+      references: sent,
+      previousVideo,
     }));
   };
 
@@ -244,6 +259,7 @@ export function ClipDialog({
       const saved = await saveClipArtifact(generation.id, { projectId, title, prompt: prompt.trim(), duration, ratio });
       const card = {
         id: saved.artifactId, projectId: saved.projectId || projectId, slug: saved.slug, title, path: saved.path,
+        ...(saved.agentPath ? { agentPath: saved.agentPath } : {}),
       };
       setKept(card);
       return card;

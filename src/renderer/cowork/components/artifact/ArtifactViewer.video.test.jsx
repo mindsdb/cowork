@@ -210,7 +210,10 @@ describe('a video in the viewer', () => {
   it('inserts a clip from the project at the playhead, as a change scoped there that names the clip', async () => {
     const api = await import('../../api');
     api.fetchArtifacts.mockResolvedValue([
-      { id: CLIP_ID, projectId: 'proj-1', title: 'City at dusk', path: '/artifacts/clips/city.mp4', draftUrl: `/api/v1/artifacts/drafts/proj-1/${CLIP_ID}/city.mp4` },
+      {
+        id: CLIP_ID, projectId: 'proj-1', slug: 'city-at-dusk', title: 'City at dusk', path: '/artifacts/city-at-dusk/city.mp4',
+        draftUrl: `/api/v1/artifacts/drafts/proj-1/${CLIP_ID}/city.mp4`,
+      },
     ]);
     const { el } = await renderVideo({ video: { available: false, profile: null } });
     seekTo(el, 7);
@@ -221,6 +224,6 @@ describe('a video in the viewer', () => {
     const body = workspaceApi.streamQuickEdit.mock.calls[0][1];
     expect(body.anchor).toEqual({ kind: 'time', start: 7 });
     expect(body).not.toHaveProperty('clip');
-    expect(body.message).toBe(`Insert the clip “City at dusk” (artifact ${CLIP_ID}, file city.mp4) at this point, and re-cut the video around it.`);
+    expect(body.message).toBe('Insert the clip .anton/artifacts/city-at-dusk/city.mp4 at 0:07');
   });
 });

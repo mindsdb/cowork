@@ -1042,8 +1042,7 @@
       "loadingClips": "正在加载项目中的片段…",
       "noClips": "此项目中还没有视频片段。",
       "insert": "插入",
-      "request": "在此处插入片段“{name}”（产物 {id}，文件 {file}），并围绕它重新剪辑视频。",
-      "requestRange": "用片段“{name}”（产物 {id}，文件 {file}）替换这一部分，并围绕它重新剪辑视频。"
+      "request": "在 {time} 插入片段 {path}"
     },
     "generate": {
       "title": "生成视频片段",
@@ -1107,13 +1106,15 @@
         "projectRequired": "保存片段需要项目。请打开一个项目来保存片段。",
         "notFoundAfterStart": "最近的片段中没有找到它。你可以重新发送。",
         "referencesTooLarge": "参考文件合计超过 45 MB，即一个片段的上限。请移除一些，或使用更短、更小的文件。",
-        "needsConform": "要在这里继续或编辑此视频，它必须是片段尺寸下的 24 fps。请让 Anton 按此重新导出，或使用桌面应用。"
+        "needsConform": "要在这里继续或编辑此视频，它必须是片段尺寸下的 24 fps，时长 4 到 30 秒。请让 Anton 按此重新导出，或使用桌面应用。",
+        "referenceTooLong": "该视频超过 30 秒，这是续写或编辑的上限。请选择更短的范围，或使用更短的视频。",
+        "referenceTooShort": "该视频短于 4 秒，这是续写或编辑的下限。请选择更长的范围，或使用更长的视频。"
       },
       "mayHaveStarted": "请求未得到响应，但片段可能仍在生成。正在检查你最近的片段…",
       "keepNeedsProject": "打开一个项目即可保存片段。你可以在这里观看这个片段。",
       "referencesTooLarge": "加入“{name}”后，参考文件合计将超过 {mb} MB 的上限。",
       "referencesLimit": "参考文件合计最多 {mb} MB。",
-      "needsConformHint": "“续写”和“编辑”需要此视频为片段尺寸下的 24 fps。请让 Anton 重新导出，或使用桌面应用。"
+      "needsConformHint": "“续写”和“编辑”需要此视频为片段尺寸下的 24 fps，时长 4 到 30 秒。请让 Anton 重新导出，或使用桌面应用。"
     }
   }
 }

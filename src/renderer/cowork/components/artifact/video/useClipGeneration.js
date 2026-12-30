@@ -33,6 +33,8 @@ export function clipErrorMessage(error) {
     case 'project_required': return tr('projectRequired');
     case 'references_too_large': return tr('referencesTooLarge');
     case 'reference_needs_conform': return tr('needsConform');
+    case 'reference_too_long': return tr('referenceTooLong');
+    case 'reference_too_short': return tr('referenceTooShort');
     default: break;
   }
   const status = Number(error?.status);

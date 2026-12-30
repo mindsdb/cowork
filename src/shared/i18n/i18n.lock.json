@@ -33151,36 +33151,36 @@
   },
   "artifacts:video.generate.errors.needsConform": {
     "de": {
-      "from": "f9efb3f1748a",
-      "text": "06da1fd8ad28"
+      "from": "bacb25dc6c90",
+      "text": "318d39a899e2"
     },
     "es": {
-      "from": "f9efb3f1748a",
-      "text": "fb0fecb1cdd7"
+      "from": "bacb25dc6c90",
+      "text": "92e2fa2745db"
     },
     "fr": {
-      "from": "f9efb3f1748a",
-      "text": "091a3b1af5e0"
+      "from": "bacb25dc6c90",
+      "text": "165b878860e5"
     },
     "it": {
-      "from": "f9efb3f1748a",
-      "text": "ca4ec898b51b"
+      "from": "bacb25dc6c90",
+      "text": "c5c237f6a874"
     },
     "ja": {
-      "from": "f9efb3f1748a",
-      "text": "4d8ffe7c1031"
+      "from": "bacb25dc6c90",
+      "text": "56a819644037"
     },
     "ko": {
-      "from": "f9efb3f1748a",
-      "text": "2d427af4f1ee"
+      "from": "bacb25dc6c90",
+      "text": "2ae673feef36"
     },
     "pt-BR": {
-      "from": "f9efb3f1748a",
-      "text": "d0c58047478d"
+      "from": "bacb25dc6c90",
+      "text": "89f4d7b54118"
     },
     "zh-CN": {
-      "from": "f9efb3f1748a",
-      "text": "4953b4fa8a61"
+      "from": "bacb25dc6c90",
+      "text": "c780dfad5550"
     }
   },
   "artifacts:video.generate.errors.noModel": {
@@ -33419,6 +33419,74 @@
     "zh-CN": {
       "from": "3b6555b33e8c",
       "text": "dc473ea7c763"
+    }
+  },
+  "artifacts:video.generate.errors.referenceTooLong": {
+    "de": {
+      "from": "a3dee32be84a",
+      "text": "6b49dcf09f02"
+    },
+    "es": {
+      "from": "a3dee32be84a",
+      "text": "9876046f6dd0"
+    },
+    "fr": {
+      "from": "a3dee32be84a",
+      "text": "1238e235fb80"
+    },
+    "it": {
+      "from": "a3dee32be84a",
+      "text": "b4fa2eea9e0a"
+    },
+    "ja": {
+      "from": "a3dee32be84a",
+      "text": "06a25d9fcf77"
+    },
+    "ko": {
+      "from": "a3dee32be84a",
+      "text": "3573cc39d783"
+    },
+    "pt-BR": {
+      "from": "a3dee32be84a",
+      "text": "e2ec58734834"
+    },
+    "zh-CN": {
+      "from": "a3dee32be84a",
+      "text": "4d1296d12aa1"
+    }
+  },
+  "artifacts:video.generate.errors.referenceTooShort": {
+    "de": {
+      "from": "be00cf8c8ae3",
+      "text": "1f502cc81f7b"
+    },
+    "es": {
+      "from": "be00cf8c8ae3",
+      "text": "59076e5a704f"
+    },
+    "fr": {
+      "from": "be00cf8c8ae3",
+      "text": "bd2fecb36163"
+    },
+    "it": {
+      "from": "be00cf8c8ae3",
+      "text": "996fac5a8494"
+    },
+    "ja": {
+      "from": "be00cf8c8ae3",
+      "text": "5d2d3e57811b"
+    },
+    "ko": {
+      "from": "be00cf8c8ae3",
+      "text": "dd5702d7193f"
+    },
+    "pt-BR": {
+      "from": "be00cf8c8ae3",
+      "text": "65a68782704a"
+    },
+    "zh-CN": {
+      "from": "be00cf8c8ae3",
+      "text": "e2ec1e605d4c"
     }
   },
   "artifacts:video.generate.errors.referencesTooLarge": {
@@ -34137,36 +34205,36 @@
   },
   "artifacts:video.generate.needsConformHint": {
     "de": {
-      "from": "cb79a081f487",
-      "text": "5ee77f20fd8d"
+      "from": "6354610623ae",
+      "text": "74dc67430be1"
     },
     "es": {
-      "from": "cb79a081f487",
-      "text": "17df9b252e98"
+      "from": "6354610623ae",
+      "text": "7f773ec7acef"
     },
     "fr": {
-      "from": "cb79a081f487",
-      "text": "fcd4ed02c57c"
+      "from": "6354610623ae",
+      "text": "eaa401f20de7"
     },
     "it": {
-      "from": "cb79a081f487",
-      "text": "a5e8c99bd4c9"
+      "from": "6354610623ae",
+      "text": "0025179bddeb"
     },
     "ja": {
-      "from": "cb79a081f487",
-      "text": "e1854f0865a6"
+      "from": "6354610623ae",
+      "text": "dbf94a9cfb3f"
     },
     "ko": {
-      "from": "cb79a081f487",
-      "text": "ffbd80c269ab"
+      "from": "6354610623ae",
+      "text": "78bb9decce29"
     },
     "pt-BR": {
-      "from": "cb79a081f487",
-      "text": "bb6c3f47d95d"
+      "from": "6354610623ae",
+      "text": "ae4568d1a59c"
     },
     "zh-CN": {
-      "from": "cb79a081f487",
-      "text": "ee8a58bc597c"
+      "from": "6354610623ae",
+      "text": "304440b5396f"
     }
   },
   "artifacts:video.generate.needsPrompt": {
@@ -35191,70 +35259,36 @@
   },
   "artifacts:video.insert.request": {
     "de": {
-      "from": "9cb75ef83758",
-      "text": "bc46d57db632"
+      "from": "753d4f020a4b",
+      "text": "c773d7172b7e"
     },
     "es": {
-      "from": "9cb75ef83758",
-      "text": "e633a4569466"
+      "from": "753d4f020a4b",
+      "text": "9676107d7ad2"
     },
     "fr": {
-      "from": "9cb75ef83758",
-      "text": "6ed55c61e412"
+      "from": "753d4f020a4b",
+      "text": "eadc10ecf823"
     },
     "it": {
-      "from": "9cb75ef83758",
-      "text": "0258e03b30d8"
+      "from": "753d4f020a4b",
+      "text": "7f7933abd24e"
     },
     "ja": {
-      "from": "9cb75ef83758",
-      "text": "612fa0f609a0"
+      "from": "753d4f020a4b",
+      "text": "fc2d14b788f2"
     },
     "ko": {
-      "from": "9cb75ef83758",
-      "text": "4cd557c9ed4f"
+      "from": "753d4f020a4b",
+      "text": "3dc34ee0b9af"
     },
     "pt-BR": {
-      "from": "9cb75ef83758",
-      "text": "33c089b041e7"
+      "from": "753d4f020a4b",
+      "text": "0c50fc9178e0"
     },
     "zh-CN": {
-      "from": "9cb75ef83758",
-      "text": "abd6fa07dd8b"
-    }
-  },
-  "artifacts:video.insert.requestRange": {
-    "de": {
-      "from": "49db25195955",
-      "text": "4794c28d3778"
-    },
-    "es": {
-      "from": "49db25195955",
-      "text": "a37974d49990"
-    },
-    "fr": {
-      "from": "49db25195955",
-      "text": "6b335af88562"
-    },
-    "it": {
-      "from": "49db25195955",
-      "text": "ada20552bd78"
-    },
-    "ja": {
-      "from": "49db25195955",
-      "text": "62760bebabc0"
-    },
-    "ko": {
-      "from": "49db25195955",
-      "text": "c15dc924cc14"
-    },
-    "pt-BR": {
-      "from": "49db25195955",
-      "text": "dad0a83eff39"
-    },
-    "zh-CN": {
-      "from": "49db25195955",
-      "text": "5f38ff69a64a"
+      "from": "753d4f020a4b",
+      "text": "815254511398"
     }
   },
   "artifacts:video.insert.source": {

@@ -1042,8 +1042,7 @@
       "loadingClips": "Loading the project's clips…",
       "noClips": "No video clips in this project yet.",
       "insert": "Insert",
-      "request": "Insert the clip “{name}” (artifact {id}, file {file}) at this point, and re-cut the video around it.",
-      "requestRange": "Replace this part with the clip “{name}” (artifact {id}, file {file}), and re-cut the video around it."
+      "request": "Insert the clip {path} at {time}"
     },
     "generate": {
       "title": "Generate a video clip",
@@ -1107,13 +1106,15 @@
         "projectRequired": "Keeping a clip needs a project. Open a project to keep clips.",
         "notFoundAfterStart": "The clip didn't show up in your recent clips. You can send it again.",
         "referencesTooLarge": "The references add up to more than 45 MB, the most one clip can take. Remove some, or use shorter or smaller files.",
-        "needsConform": "This video has to be 24 fps at the clip's size to continue or edit it here. Ask Anton to re-export it that way, or do it in the desktop app."
+        "needsConform": "This video has to be 24 fps at the clip's size and 4 to 30 seconds long to continue or edit it here. Ask Anton to re-export it that way, or do it in the desktop app.",
+        "referenceTooLong": "That video is longer than 30 seconds, the most a clip can continue or edit. Select a shorter range, or use a shorter video.",
+        "referenceTooShort": "That video is shorter than 4 seconds, the least a clip can continue or edit. Select a longer range, or use a longer video."
       },
       "mayHaveStarted": "The request didn't get an answer, but the clip may still be generating. Checking your recent clips…",
       "keepNeedsProject": "Open a project to keep clips. You can watch this one here.",
       "referencesTooLarge": "“{name}” would take the references over {mb} MB in all, the most one clip can take.",
       "referencesLimit": "Up to {mb} MB of references in all.",
-      "needsConformHint": "Continue and Edit need this video at 24 fps at the clip's size. Ask Anton to re-export it that way, or use the desktop app."
+      "needsConformHint": "Continue and Edit need this video at 24 fps at the clip's size, 4 to 30 seconds long. Ask Anton to re-export it that way, or use the desktop app."
     }
   }
 }

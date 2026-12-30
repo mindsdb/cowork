@@ -1042,8 +1042,7 @@
       "loadingClips": "Caricamento delle clip del progetto…",
       "noClips": "Ancora nessuna clip video in questo progetto.",
       "insert": "Inserisci",
-      "request": "Inserisci la clip «{name}» (artefatto {id}, file {file}) in questo punto e rimonta il video attorno a essa.",
-      "requestRange": "Sostituisci questa parte con la clip «{name}» (artefatto {id}, file {file}) e rimonta il video attorno a essa."
+      "request": "Inserisci la clip {path} a {time}"
     },
     "generate": {
       "title": "Genera una clip video",
@@ -1107,13 +1106,15 @@
         "projectRequired": "Per conservare un clip serve un progetto. Apri un progetto per conservare i clip.",
         "notFoundAfterStart": "Il clip non compare tra i tuoi clip recenti. Puoi inviarlo di nuovo.",
         "referencesTooLarge": "I riferimenti superano in totale 45 MB, il massimo per una clip. Rimuovine alcuni o usa file più brevi o più leggeri.",
-        "needsConform": "Per continuare o modificare questo video qui, deve essere a 24 fps nelle dimensioni della clip. Chiedi ad Anton di riesportarlo così, oppure usa l’app desktop."
+        "needsConform": "Per continuare o modificare questo video qui, deve essere a 24 fps nelle dimensioni della clip e durare da 4 a 30 secondi. Chiedi ad Anton di riesportarlo così, oppure usa l’app desktop.",
+        "referenceTooLong": "Quel video dura più di 30 secondi, il massimo che una clip può continuare o modificare. Seleziona un intervallo più breve o usa un video più breve.",
+        "referenceTooShort": "Quel video dura meno di 4 secondi, il minimo che una clip può continuare o modificare. Seleziona un intervallo più lungo o usa un video più lungo."
       },
       "mayHaveStarted": "La richiesta non ha ricevuto risposta, ma il clip potrebbe essere ancora in generazione. Controllo dei tuoi clip recenti…",
       "keepNeedsProject": "Apri un progetto per conservare i clip. Puoi guardare questo qui.",
       "referencesTooLarge": "Con “{name}” i riferimenti supererebbero {mb} MB in totale, il massimo per una clip.",
       "referencesLimit": "Fino a {mb} MB di riferimenti in totale.",
-      "needsConformHint": "Continua e Modifica richiedono questo video a 24 fps nelle dimensioni della clip. Chiedi ad Anton di riesportarlo così, oppure usa l’app desktop."
+      "needsConformHint": "Continua e Modifica richiedono questo video a 24 fps nelle dimensioni della clip, lungo da 4 a 30 secondi. Chiedi ad Anton di riesportarlo così, oppure usa l’app desktop."
     }
   }
 }
