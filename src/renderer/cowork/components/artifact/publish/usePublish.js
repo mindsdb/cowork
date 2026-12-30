@@ -184,13 +184,13 @@ export function usePublish(artifact, { onChange, enabled = false, entry = 'viewe
   const [pendingDatasources, setPendingDatasources] = useState([]);
   const pendingRequestRef = useRef(0);
   // Names the artifact on screen: its path on desktop, project and id in org
-  // mode. The ref is written during render so a switch is seen before any
-  // refresh() response from the previous artifact lands.
+  // mode. Publish the committed identity before layout effects run, so a
+  // discarded render cannot invalidate the visible artifact's requests.
   const identityKey = orgMode
     ? `${artifact?.projectId || ''}/${artifact?.id || ''}`
     : targetPath;
   const identityKeyRef = useRef(identityKey);
-  identityKeyRef.current = identityKey;
+  useInsertionEffect(() => { identityKeyRef.current = identityKey; }, [identityKey]);
 
   // Applied only while it is the latest request for the artifact on screen, so
   // a slow answer for the previous artifact never fills this one's list.

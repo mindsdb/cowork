@@ -1,5 +1,7 @@
-// A dropped connection's error counts down to the next try to reach the turn,
-// and Try now asks for it at once (App's recoverDroppedTurn listens).
+// A dropped connection first reads as a calm "Getting the latest updates"
+// while App's recoverDroppedTurn quietly reaches the turn (ENG-6107). Once its
+// quiet tries have missed, the error counts down to the next try, and Try now
+// asks for it at once (recoverDroppedTurn listens).
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 
@@ -30,11 +32,24 @@ const task = (error) => ({
 afterEach(() => vi.useRealTimers());
 
 describe('a dropped connection\'s error', () => {
+  it('reads as getting the latest updates, not an error, while the first tries run', () => {
+    render(<ChatView task={task({ _dropped: true, _reconnecting: true, _retryAt: Date.now() + 2000, _tries: 4 })} />);
+    expect(screen.getByText('Getting the latest updates').closest('[role="status"]')).not.toBeNull();
+    expect(screen.queryByText('Load failed')).toBeNull();
+    expect(screen.queryByText('Something went wrong')).toBeNull();
+  });
+
+  it('shows the error once it stops trying, even before the quiet tries ran out', () => {
+    render(<ChatView task={task({ _dropped: true, _reconnecting: false, _tries: 1 })} />);
+    expect(screen.getByText('Load failed')).toBeInTheDocument();
+    expect(screen.queryByText(/Getting the latest updates/)).toBeNull();
+  });
+
   it('counts down to the next try, and Try now asks for it at once', () => {
     vi.useFakeTimers({ now: 1_000_000 });
     const asked = vi.fn();
     window.addEventListener('cowork:retry-dropped-turn', asked);
-    render(<ChatView task={task({ _dropped: true, _reconnecting: true, _retryAt: 1_000_000 + 5000 })} />);
+    render(<ChatView task={task({ _dropped: true, _reconnecting: true, _retryAt: 1_000_000 + 5000, _tries: 5 })} />);
     expect(screen.getByText(/Trying again in 5 seconds/)).toBeInTheDocument();
     act(() => { vi.advanceTimersByTime(2000); });
     expect(screen.getByText(/Trying again in 3 seconds/)).toBeInTheDocument();
@@ -44,7 +59,7 @@ describe('a dropped connection\'s error', () => {
   });
 
   it('says it is reconnecting while a try is under way', () => {
-    render(<ChatView task={task({ _dropped: true, _reconnecting: true, _retryAt: null })} />);
+    render(<ChatView task={task({ _dropped: true, _reconnecting: true, _retryAt: null, _tries: 5 })} />);
     expect(screen.getByText(/Trying to reconnect/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Try now' })).toBeNull();
   });
