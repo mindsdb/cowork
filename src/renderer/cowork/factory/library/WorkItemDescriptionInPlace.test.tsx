@@ -468,7 +468,7 @@ it('shows a line typed in place in the Library’s page of the note once the sav
   };
   const both = (refreshRead: number) => <>
     <WorkItemDescription notesPageId="in-place-library" onOpenPage={vi.fn()} inPlace />
-    <div data-testid="library"><LibraryPage {...libraryProps} refreshRead={refreshRead} /></div>
+    <div data-testid="library"><LibraryPage {...libraryProps} navigationActive={false} refreshRead={refreshRead} /></div>
   </>;
   const { rerender } = render(both(0));
   const library = within(screen.getByTestId('library'));

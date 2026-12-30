@@ -27,14 +27,8 @@
   min-height: 0;
 }
 
-/* The title row: the title, the kind chip, then Mark unread and the Read
-   and Edit switch at the row's end. A title longer than its room wraps onto
-   more lines. When the title and the kind would get less than 360px, the
-   controls wrap onto a line of their own under them, so the title keeps
-   several words a line, and the controls wrap among themselves in a pane
-   too narrow for one line of them, so nothing runs past the pane's edge.
-   The board puts a spacer between the kind and Mark unread, so the two sit
-   20px apart. */
+/* Keep the title and kind together. A long failure with a Retry action
+   can wrap below them in a narrow pane. */
 .library-page-title {
   display: flex;
   flex: none;
@@ -76,30 +70,33 @@
   margin-left: auto;
 }
 
-/* The page's own failures, such as Mark unread's and Archive's, under the
-   title row in Read and in Edit, and Edit's column, which holds the editor's
-   box, take the text column (reader-contents.css): the main column's 22 px
-   edge, then every pixel up to the 40 px gutter before the outline. So the
-   text keeps its place as the page switches between Read and Edit. The
-   failure line takes no room while it holds none. */
-.library-page-lines, .library-page-edit {
+/* Title action failures line up with the text below the pills. The
+   reader keeps 40 px for line labels, the editor uses A1's 28 px. */
+.library-page-lines {
   box-sizing: border-box;
   width: calc(100cqi - var(--library-outline) - 62px);
   margin-inline-start: 22px;
-}
-.library-page-lines {
   display: grid;
   flex: none;
   gap: 8px;
   padding-top: 4px;
 }
-.library-page-edit { flex: none; margin-inline-end: 40px; }
-/* A text with no heading draws no outline, and Read's text then takes the
-   outline's room too, so Edit's box does the same. */
-.library-page-edit[data-outline="none"] { width: calc(100cqi - 62px); }
 .library-page-lines:empty {
   display: none;
 }
+.library-page__views:has(.library-page-edit) .library-page-lines {
+  width: calc(100cqi - var(--library-outline) - 50px);
+}
+/* The outline takes its own width and leaves it all to the text on a
+   page with no headings. The outer column already puts the first line or
+   warning 14 px below the pills, so the preview needs no second inset. */
+.library-page-edit {
+  flex: 1;
+  min-width: 0;
+  margin-inline: 22px 28px;
+}
+.library-page-edit .cm-editor.cm-live-preview .cm-content { padding-top: 0; }
+.library-page-edit .cm-editor.cm-live-preview .cm-lp-inline-code { font-size: 12.5px; }
 
 /* A view under the pills, from the row's line to the pane's bottom. */
 .library-page__main {

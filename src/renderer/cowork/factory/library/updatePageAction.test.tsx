@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import type { ReactElement } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { authFetch } from '../../api';
+import { shiftShortcut } from '../../lib/shortcutLabel';
 import { folderLevelAnswer, leftForFolderTree } from './folderTreeFixtures';
 import { ToastProvider } from '../../components/ui/Toast';
 import { onPageUpdateRequest, type PageUpdateTarget } from '../start/pageUpdateStart';
@@ -82,7 +83,7 @@ it('asks for the Start box from the page’s menu with the address Copy address 
   await user.click(screen.getByRole('button', { name: 'More actions' }));
   const menu = await screen.findByRole('menu');
   expect(within(menu).getAllByRole('menuitem').map(item => item.textContent)).toEqual([
-    'Update it with an agent', 'Remind me laterZ', 'Copy address', 'Archive',
+    'Remind me laterZ', 'Update it with an agent', 'Copy address', 'View Markdown' + shiftShortcut('M'), 'Archive',
   ]);
   await user.click(within(menu).getByRole('menuitem', { name: 'Update it with an agent' }));
   expect(requested).toEqual([expected]);
@@ -147,8 +148,9 @@ it.each([
   await screen.findByText('The retry race.');
   await user.click(screen.getByRole('button', { name: 'More actions' }));
   const menu = await screen.findByRole('menu');
+  const pageItems = [...rowItems, 'View Markdown' + shiftShortcut('M')];
   expect(within(menu).getAllByRole('menuitem').map(item => item.textContent))
-    .toEqual(deletable ? ['Remind me laterZ', 'Copy address', 'Archive'] : ['Remind me laterZ', 'Copy address']);
+    .toEqual(deletable ? [...pageItems, 'Archive'] : pageItems);
   expect(requested).toEqual([]);
 });
 

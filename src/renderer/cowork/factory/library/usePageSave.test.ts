@@ -7,6 +7,7 @@ import {
 } from '../../lib/organizationCacheIdentity';
 import { clearPageDraft, flushPageDrafts, forgetPageDrafts, readPageDraft } from './pageDraft';
 import type { PageSave } from './pages';
+import { threeWayMerge } from './threeWayMerge';
 import {
   settledPageSaves, usePageSave, type SaveOutcome, type UsePageSave, type UsePageSaveOptions,
 } from './usePageSave';
@@ -148,6 +149,164 @@ it('saves after two idle minutes only when the draft changed, and each change re
   expect(result.current.state).toEqual({ kind: 'saved', version: 6 });
   await wait(IDLE_MS);
   expect(posts()).toHaveLength(1);
+});
+
+it('keeps a newer version and the local draft through repeated pauses and closing the page', async () => {
+  let head = 5;
+  const { result, unmount } = render({ idleMs: 1500, getHeadVersion: () => head });
+  edit(result, 'Mine');
+  await wait(1499);
+  head = 6;
+  await wait(1);
+  expect(posts()).toEqual([]);
+  expect(result.current.state).toEqual({ kind: 'unsaved' });
+  edit(result, 'Mine again');
+  await wait(1500);
+  unmount();
+  await settledPageSaves(PAGE);
+  expect(posts()).toEqual([]);
+  expect(storedText(KEY + '5')).toBe('Mine again');
+});
+
+it('resumes automatic saves after Merge and keeps an explicit Cmd-S available for a conflict', async () => {
+  let head = 6;
+  answers = [created(7), created(9, 8)];
+  const { result } = render({ idleMs: 1500, getHeadVersion: () => head });
+  edit(result, 'Mine');
+  await wait(1500);
+  expect(posts()).toEqual([]);
+  text = 'Merged';
+  act(() => {
+    result.current.rebase(6, 'Build');
+    result.current.noteChange();
+  });
+  await wait(1500);
+  expect(posts()).toEqual([{ base_version: 6, body_markdown: 'Merged' }]);
+  edit(result, 'More');
+  head = 8;
+  await act(() => result.current.save());
+  expect(result.current.race).toEqual({ first: 8, second: 9 });
+  expect(posts()[1]).toEqual({ base_version: 7, body_markdown: 'More' });
+});
+
+it('checks the version again when a previous save lands during a closing save', async () => {
+  let head = 5;
+  answers = ['hold'];
+  const { result, unmount } = render({ idleMs: 1500, getHeadVersion: () => head });
+  edit(result, 'First');
+  await wait(1500);
+  edit(result, 'Second');
+  await wait(1500);
+  head = 7;
+  unmount();
+  held[0](created(6));
+  await settledPageSaves(PAGE);
+  expect(posts()).toEqual([{ base_version: 5, body_markdown: 'First' }]);
+  expect(readPageDraft(PAGE)).toMatchObject({ baseVersion: 6, text: 'Second' });
+});
+
+it('checks the version after a timed-out save settles and before posting the newer typing', async () => {
+  let head = 5;
+  answers = [new TypeError('No answer'), 'hold'];
+  const { result } = render({ idleMs: 1500, getHeadVersion: () => head });
+  edit(result, 'First');
+  await wait(1500);
+  expect(result.current.state).toEqual({ kind: 'failed', reason: 'unreachable' });
+  edit(result, 'Second');
+  await wait(1500);
+  head = 7;
+  await act(async () => { held[0](created(6)); });
+  await wait(1);
+  const attempts = sent();
+  expect(attempts).toHaveLength(2);
+  expect(attempts[1]).toEqual(attempts[0]);
+  expect(result.current.state).toEqual({ kind: 'unsaved' });
+  expect(readPageDraft(PAGE)).toMatchObject({ baseVersion: 6, text: 'Second' });
+});
+
+it.each(['idle', 'close'])('respects the last keystroke during a lost save’s replay on %s', async trigger => {
+  answers = [new TypeError('No answer'), 'hold', created(7)];
+  const { result } = render({ idleMs: 1500, getHeadVersion: () => 5 });
+  edit(result, 'A');
+  await wait(1500);
+  edit(result, 'AB');
+  await wait(1500);
+  expect(sent()[1]).toEqual(sent()[0]);
+  edit(result, 'ABC');
+  await act(async () => {
+    const closing = trigger === 'close' ? result.current.close() : null;
+    held[0](created(6));
+    if (closing) await closing;
+  });
+  if (trigger === 'idle') {
+    await wait(1499);
+    expect(posts()).toHaveLength(2);
+    await wait(1);
+  }
+  expect(posts()).toHaveLength(3);
+  expect(posts()[2]).toEqual({ base_version: 6, body_markdown: 'ABC' });
+});
+
+it.each([5, 6])('checks head %i after the pending paste before retrying a full disk', async nextHead => {
+  let head = 5;
+  let release!: () => void;
+  const paste = new Promise<void>(resolve => { release = resolve; });
+  const { result } = render({ getHeadVersion: () => head, afterEdits: next => paste.then(next) });
+  answers = [Response.json({ detail: { error: 'disk_full' } }, { status: 507 }), created(6)];
+  edit(result, 'Draft');
+  await act(() => result.current.save());
+  expect(result.current.state).toEqual({ kind: 'failed', reason: 'disk_full' });
+  let retry!: Promise<SaveOutcome>;
+  act(() => { retry = result.current.retry(); });
+  expect(posts()).toHaveLength(1);
+  /* The upload completes after the original draft's timestamp. */
+  await wait(1);
+  const withImage = 'Draft ![](images/plot.png)';
+  edit(result, withImage);
+  head = nextHead;
+  await act(async () => {
+    release();
+    await retry;
+  });
+  if (head === 6) {
+    expect(posts()).toHaveLength(1);
+    expect(readPageDraft(PAGE)).toMatchObject({ baseVersion: 5, text: withImage });
+  } else {
+    expect(posts()[1]).toEqual({ base_version: 5, body_markdown: withImage });
+    expect(new Set(saveIds()).size).toBe(2);
+    expect(readPageDraft(PAGE)).toBeNull();
+  }
+});
+
+it('resets the idle pause after an image link lands instead of saving a partial draft', async () => {
+  let release!: () => void;
+  const paste = new Promise<void>(resolve => { release = resolve; });
+  const { result } = render({ idleMs: 1500, getHeadVersion: () => 5, afterEdits: next => paste.then(next) });
+  answers = [created(6)];
+  edit(result, 'First');
+  await wait(1500);
+  expect(posts()).toEqual([]);
+  edit(result, 'First ![](images/plot.png)');
+  release();
+  await wait(1499);
+  expect(posts()).toEqual([]);
+  await wait(1);
+  expect(posts()).toEqual([{ base_version: 5, body_markdown: 'First ![](images/plot.png)' }]);
+});
+
+it('keeps the last draft when a page becomes read-only, including a paste that finishes after close', async () => {
+  let release!: () => void;
+  const paste = new Promise<void>(resolve => { release = resolve; });
+  const { result, unmount } = render({ idleMs: 1500, getHeadVersion: () => 5, afterEdits: next => paste.then(next) });
+  edit(result, 'Keep');
+  result.current.suspendAutoSave();
+  unmount();
+  edit(result, 'Keep ![](images/plot.png)');
+  release();
+  await settledPageSaves(PAGE);
+  await wait(1500);
+  expect(posts()).toEqual([]);
+  expect(storedText(KEY + '5')).toBe('Keep ![](images/plot.png)');
 });
 
 it('queues exactly one more save when Cmd-S comes while a save is on its way', async () => {
@@ -406,6 +565,31 @@ it('posts nothing when the editor closes with nothing to save', async () => {
   expect(posts()).toEqual([]);
 });
 
+it('waits for a paste started during a handoff and saves its link before releasing the page', async () => {
+  let release!: () => void;
+  const pending: { paste?: Promise<void> } = {};
+  const { result } = render({ afterEdits: next => pending.paste ? pending.paste.then(next) : next() });
+  answers = ['hold', created(7)];
+  edit(result, 'Before');
+  act(() => { void result.current.close(); });
+  let settled = false;
+  const ready = settledPageSaves(PAGE).then(() => { settled = true; });
+  pending.paste = new Promise<void>(resolve => { release = resolve; });
+  await act(async () => { held[0](created(6)); });
+  await wait(0);
+  expect(settled).toBe(false);
+  edit(result, 'Before ![](images/plot.png)');
+  await act(async () => {
+    release();
+    await ready;
+  });
+  expect(posts()).toEqual([
+    { base_version: 5, body_markdown: 'Before' },
+    { base_version: 6, body_markdown: 'Before ![](images/plot.png)' },
+  ]);
+  expect(readPageDraft(PAGE)).toBeNull();
+});
+
 it('clears the draft after a save of unchanged text, and moves it onto the new version when the text changed during the post', async () => {
   answers = ['hold', created(7)];
   const { result } = render();
@@ -537,7 +721,7 @@ it('stores the time a change hands over, such as an untouched restored draft\'s,
   expect(readPageDraft(PAGE)).toMatchObject({ text: 'Restored, then typed', savedAt: Date.now(), listedIn: 'auth' });
 });
 
-it('keeps the base a merge moved it to when Retry finds that a lost save landed on an older version', async () => {
+it('keeps the Description’s merge base when Retry finds that a lost save landed on an older version', async () => {
   /* The lost save made version 6, and Build saved version 7 on top of it. */
   answers = [new DOMException('The operation timed out.', 'TimeoutError'), created(6), created(8)];
   const { result } = render();
@@ -556,6 +740,82 @@ it('keeps the base a merge moved it to when Retry finds that a lost save landed 
   expect([...result.current.ownVersions]).toEqual([6, 8]);
   expect(result.current.race).toBeNull();
   expect(result.current.state).toEqual({ kind: 'saved', version: 8 });
+});
+
+it.each([
+  ['idle', false], ['idle', true], ['close', false], ['close', true],
+] as const)('never replays the pre-merge draft on %s when the timed-out save landed = %s', async (trigger, landed) => {
+  let head = 5;
+  const { result } = render({ idleMs: 1500, getHeadVersion: () => head });
+  answers = [new DOMException('No answer', 'TimeoutError'), created(7)];
+  const mine = 'Mine\n\nBody';
+  edit(result, mine);
+  await wait(1500);
+  expect(result.current.state).toEqual({ kind: 'failed', reason: 'timeout' });
+  /* Build changed the body on top of the last stored version. If the
+     first save landed, Build's version already includes our title. */
+  head = landed ? 7 : 6;
+  text = 'Mine\n\nBuild';
+  act(() => {
+    result.current.rebase(head, landed ? text : 'Title\n\nBuild');
+    result.current.noteChange();
+  });
+  if (trigger === 'idle') await wait(1500);
+  else await act(() => result.current.close());
+  expect(posts()).toEqual([
+    { base_version: 5, body_markdown: mine },
+    ...landed ? [] : [{ base_version: 6, body_markdown: text }],
+  ]);
+  if (!landed) expect(saveIds()[1]).not.toBe(saveIds()[0]);
+  expect(result.current.stored).toEqual({ version: 7, body: text });
+  expect(readPageDraft(PAGE)).toBeNull();
+});
+
+it('ignores a timeout that arrives after a Library merge moved the draft forward', async () => {
+  let head = 5;
+  const { result } = render({ idleMs: 1500, getHeadVersion: () => head });
+  answers = ['hold', created(7)];
+  edit(result, 'Mine');
+  await wait(1500);
+  head = 6;
+  text = 'Mine and Build';
+  act(() => {
+    result.current.rebase(head, 'Build');
+    result.current.noteChange();
+  });
+  await act(async () => { held[0](new DOMException('No answer', 'TimeoutError')); });
+  await wait(1500);
+  expect(posts()).toEqual([
+    { base_version: 5, body_markdown: 'Mine' },
+    { base_version: 6, body_markdown: text },
+  ]);
+});
+
+it('keeps Build’s version intact when a merge after a timeout exceeds the body limit', async () => {
+  let head = 5;
+  const base = 'A\n' + 'x'.repeat(LIBRARY_MAX_BODY_BYTES - 8) + '\nB\n';
+  const draft = '123' + base;
+  const theirs = base.replace('B\n', 'B456\n');
+  const { result } = render({ baseBody: base, idleMs: 1500, getHeadVersion: () => head });
+  answers = [new DOMException('No answer', 'TimeoutError')];
+  edit(result, draft);
+  await wait(1500);
+  expect(result.current.state).toEqual({ kind: 'failed', reason: 'timeout' });
+  head = 6;
+  const merged = threeWayMerge({ base, draft, theirs, separator: '\n' });
+  if (!merged.ok) throw new Error('Expected the two independent edits to merge.');
+  text = merged.text;
+  expect(text.length).toBeGreaterThan(LIBRARY_MAX_BODY_BYTES);
+  act(() => {
+    result.current.rebase(head, theirs);
+    result.current.noteChange();
+  });
+  await wait(1500);
+  await act(() => result.current.close());
+  expect(sent()).toHaveLength(1);
+  expect(result.current.state).toEqual({ kind: 'failed', reason: 'too_large' });
+  expect(result.current.stored).toEqual({ version: 6, body: theirs });
+  expect(readPageDraft(PAGE)).toMatchObject({ baseVersion: 6, text });
 });
 
 it('keeps the version a save of its own moved the base to when a merge then rebases on an older version', async () => {

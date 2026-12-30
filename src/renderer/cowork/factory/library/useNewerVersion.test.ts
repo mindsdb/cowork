@@ -215,3 +215,25 @@ it('aborts a list when a newer one starts, and drops its late answer', async () 
   await wait();
   expect(result.current.newer).toEqual(version(6));
 });
+
+it('uses Activity’s list for the same head and asks its owner to refresh on focus and idle polling', async () => {
+  const history = { reload: vi.fn(), versions: [version(6)] };
+  const { result } = watch({ headVersion: 6, history });
+  await wait();
+  expect(result.current.newer).toEqual(version(6));
+  expect(history.reload).not.toHaveBeenCalled();
+  focusWindow();
+  await wait(INTERVAL_MS);
+  expect(history.reload).toHaveBeenCalledTimes(2);
+  expect(listings()).toBe(0);
+});
+
+it("asks Activity's list to load again at once when the sidecar refuses a save for a newer version's text", async () => {
+  const history = { reload: vi.fn(), versions: [version(5, 'user')] };
+  const { rerender } = watch({ history });
+  await wait();
+  expect(history.reload).not.toHaveBeenCalled();
+  rerender({ pageId: PAGE, baseVersion: 5, ownVersions: new Set(), headVersion: 5, connected: true, history, refused: true });
+  expect(history.reload).toHaveBeenCalledOnce();
+  expect(listings()).toBe(0);
+});

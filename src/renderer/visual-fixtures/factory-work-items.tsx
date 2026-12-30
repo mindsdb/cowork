@@ -3,6 +3,7 @@ import { StrictMode, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import '../cowork/styles/globals.css';
+import '../cowork/styles/skin-8bit.css';
 import '../styles.css';
 import '../cowork/styles/tailwind.css';
 import AppTitlebar from '../cowork/components/AppTitlebar';
@@ -191,6 +192,12 @@ window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
   if (coding && scene.coding?.session.id === decodeURIComponent(coding[1])) {
     const { session, events } = scene.coding;
     return coding[2] ? answer({ items: events, next_seq: events.length }) : answer(session);
+  }
+  if (scene.conversation) {
+    const { id, messages } = scene.conversation;
+    if (path.endsWith('/conversations/' + id)) return answer({ id, title: 'Plan', projectId: PROJECT_ID, harness: 'anton', model: 'claude-opus-5-5' });
+    if (path.endsWith(`/conversations/${id}/items`)) return answer(messages);
+    if (path.endsWith('/responses/in-flight')) return answer({ in_flight: false, has_buffer: false, latest_seq: 0 });
   }
   if (path.endsWith('/factory/library/pages')) return answer({ pages: scene.pages });
   if (path.endsWith('/factory/library/preferences')) return answer(defaultPreferences);

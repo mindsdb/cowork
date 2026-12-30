@@ -71,7 +71,7 @@ async function openScene(page: Page, scene: string, width = 1440, height = 960) 
   await page.goto('/?scene=' + scene);
   await expect(page.locator('.factory-stage-row')).toBeVisible({ timeout: 20_000 });
   await expect(page.locator('.factory-wi__doc')).toContainText('Change log');
-  if (scene !== 'wi-no-terminal') await expect(page.locator('.factory-wi-session__terminal .xterm-rows')).toContainText('●');
+  if (!scene.startsWith('wi-no-terminal') && !scene.startsWith('wi-anton')) await expect(page.locator('.factory-wi-session__terminal .xterm-rows')).toContainText('●');
   await page.evaluate(() => document.fonts.ready);
 }
 
@@ -200,32 +200,114 @@ test('draws Terminal and Chat in one window box, and only what the box shows cha
   expect(await box(window)).toEqual(terminal.window);
 });
 
-/* The window box's fill per view and theme: in Normal Dark the Chat box is
-   the boards' #0B1220 (WI-A6-Chat's `.chv`) and the Terminal keeps its
-   screen's #05080F; another dark style's Chat box differs from its
-   Terminal too; in light both stay --surface. The chat's sticky step heads
-   take the Chat box's fill, so a scrolled step head reads as the box. */
-test('fills the Chat box apart from the Terminal in Dark, and leaves light on --surface', async ({ page }) => {
+/* The Terminal's screen has a box: a border, corners and a fill, which is
+   #05080F in Normal Dark and --surface in light. The Chat has none, and its
+   sticky step heads take the window's own fill, so a scrolled step head
+   reads as the page. */
+test('draws no box around Chat, and keeps the Terminal in its own', async ({ page }) => {
   await openScene(page, 'wi-asks');
   const window = page.locator('.factory-wi-session__window');
-  const fill = () => window.evaluate(node => getComputedStyle(node).backgroundColor);
+  const drawn = () => window.evaluate(node => {
+    const { backgroundColor, borderTopWidth, borderTopLeftRadius } = getComputedStyle(node);
+    return [backgroundColor, borderTopWidth, borderTopLeftRadius];
+  });
+  const NO_BOX = ['rgba(0, 0, 0, 0)', '0px', '0px'];
   const stepHead = () => page.locator('.factory-chat__step-head').first().evaluate(node => getComputedStyle(node).backgroundColor);
-  for (const theme of ['dark', 'light'] as const) {
-    await page.evaluate(value => { document.body.dataset.theme = value; }, theme);
-    const surface = await tokenColor(page, '--surface');
-    await showTab(page, 'Terminal');
-    expect(await fill(), theme + ' Terminal').toBe(theme === 'dark' ? 'rgb(5, 8, 15)' : surface);
+  const chatReads = async (look: string, pageFill: string) => {
     await showTab(page, 'Chat');
     await expect(page.locator('.factory-chat__step-head').first()).toBeVisible();
-    expect(await fill(), theme + ' Chat').toBe(theme === 'dark' ? 'rgb(11, 18, 32)' : surface);
-    expect(await stepHead(), theme + ' step head').toBe(await fill());
+    expect(await drawn(), look + ' Chat').toEqual(NO_BOX);
+    expect(await stepHead(), look + ' step head').toBe(pageFill);
+  };
+  for (const theme of ['dark', 'light'] as const) {
+    await page.evaluate(value => {
+      document.body.dataset.theme = value;
+      document.body.classList.remove('gf-theme-dark', 'gf-theme-light');
+      document.body.classList.add('gf-theme-' + value);
+    }, theme);
+    await showTab(page, 'Terminal');
+    expect(await drawn(), theme + ' Terminal').toEqual([theme === 'dark' ? 'rgb(5, 8, 15)' : await tokenColor(page, '--surface'), '1px', '10px']);
+    await chatReads(theme, theme === 'dark' ? 'rgb(10, 20, 38)' : await tokenColor(page, '--bg'));
   }
-  await page.evaluate(() => { document.body.dataset.theme = 'dark'; document.body.dataset.skin = '8bit'; });
-  await showTab(page, 'Terminal');
-  const terminal = await fill();
+  await page.evaluate(() => {
+    document.body.dataset.theme = 'dark';
+    document.body.dataset.skin = '8bit';
+    document.body.classList.replace('gf-theme-light', 'gf-theme-dark');
+  });
+  await chatReads('8-bit dark', 'rgb(10, 10, 19)');
+});
+
+test("keeps the last reply in view above a sign-off whose summary has 200 lines, and the composer under it", async ({ page }) => {
+  await openScene(page, 'wi-no-terminal-handoff-long');
+  for (const tab of ['Chat', 'Overview']) {
+    await showTab(page, tab);
+    const chat = page.locator('.factory-wi-session__chat');
+    const reply = chat.getByText('The plan is ready for your sign-off.');
+    await expect(reply, tab).toBeInViewport({ ratio: 1 });
+    const scroller = await box(chat.locator('.chat-scroller__box'));
+    expect((await box(reply)).y, tab).toBeGreaterThanOrEqual(scroller.y);
+    await expect(chat.locator('.factory-ask').getByRole('button', { name: /Start build/ }), tab).toBeInViewport({ ratio: 1 });
+    await expect(chat.locator('.composer-frame'), tab).toBeInViewport({ ratio: 1 });
+  }
+});
+
+/* Anton's transcript fills its row from its own content, which a container
+   sized in both directions would make zero. */
+test("shows an Anton agent's last reply over its composer, in the same column", async ({ page }) => {
+  await openScene(page, 'wi-anton');
+  for (const tab of ['Chat', 'Overview']) {
+    await showTab(page, tab);
+    const chat = page.locator('.factory-wi-session__chat');
+    const reply = chat.getByText('The plan is ready for your sign-off.');
+    await expect(reply, tab).toBeInViewport({ ratio: 1 });
+    const scroller = await box(chat.locator('.chat-scroller__box'));
+    const composer = await box(chat.locator('.composer-frame'));
+    expect(scroller.height, tab).toBeGreaterThan(200);
+    expect(scroller.y + scroller.height, tab).toBeLessThanOrEqual(composer.y);
+    expect(await chat.locator('.chat-scroller__box').evaluate(node => getComputedStyle(node).paddingTop), tab).toBe('24px');
+    const column = await box(chat.locator('.chat-scroller__box .chat-column'));
+    expect([column.x, column.width], tab).toEqual([composer.x, composer.width]);
+    const pane = await box(page.locator('.factory-wi__session'));
+    expect(Math.abs(pane.y + pane.height - composer.y - composer.height - 22), tab).toBeLessThanOrEqual(1);
+  }
+});
+
+for (const [scene, agent] of [['wi-no-terminal', 'a Codex on MindsHub'], ['wi-anton-build', 'an Anton']] as const) {
+  for (const width of [1440, 900]) {
+    test(`shows ${agent} writer's folder notice in its Chat's column at ${width}px`, async ({ page }) => {
+      await openScene(page, scene + '&folder=taken', width);
+      await showTab(page, 'Chat');
+      const chat = page.locator('.factory-wi-session__chat');
+      const notice = await box(chat.getByRole('button', { name: 'Resume agent', exact: true }).locator('xpath=ancestor::div[1]'));
+      const composer = await box(chat.locator('.composer-frame'));
+      expect(Math.abs(notice.x - composer.x)).toBeLessThanOrEqual(1);
+      expect(Math.abs(notice.width - composer.width)).toBeLessThanOrEqual(1);
+      expect(Math.abs(composer.y - notice.y - notice.height - 8)).toBeLessThanOrEqual(1);
+    });
+  }
+}
+
+/* The Hand-off fold on a next agent's card stops at 18rem, however tall the window. */
+test("keeps a next agent's Hand-off fold within 18rem in a tall window", async ({ page }) => {
+  await openScene(page, 'wi-no-terminal-next-long', 1440, 1600);
   await showTab(page, 'Chat');
-  expect(await fill(), '8-bit dark Chat').not.toBe(terminal);
-  expect(await stepHead(), '8-bit dark step head').toBe(await fill());
+  const fold = page.locator('.factory-wi-session__chat .factory-chat__drafts .factory-ask__fold .factory-ask__summary');
+  await expect(fold).toBeVisible();
+  expect((await box(fold)).height).toBeLessThanOrEqual(288);
+});
+
+/* The window is about 230px tall here, too short for the card and a reply. */
+test("keeps the sign-off's buttons and the composer in reach at 900 by 600", async ({ page }) => {
+  await openScene(page, 'wi-no-terminal-handoff-long', 900, 600);
+  await showTab(page, 'Chat');
+  const chat = page.locator('.factory-wi-session__chat');
+  const window = await box(page.locator('.factory-wi-session__window'));
+  for (const part of [chat.locator('.factory-ask').getByRole('button', { name: /Start build/ }), chat.locator('.composer-frame')]) {
+    await expect(part).toBeInViewport({ ratio: 1 });
+    const { y, height } = await box(part);
+    expect(y).toBeGreaterThanOrEqual(window.y);
+    expect(y + height).toBeLessThanOrEqual(window.y + window.height);
+  }
 });
 
 /* The answers open under Answer only on its click, as the board draws them,
