@@ -5,6 +5,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { KIND_STAGES_MARKER, type FactoryKindStages, type FlowAgent, type KindStageWrite, type WorkKind } from '../../../../shared/factory-contract';
+import { reloadSkills } from '../../lib/skillsStore';
 import { FactoryReadFailed } from '../factoryRead';
 import { servesFactoryApiMarker } from '../factoryVersion';
 import { refusedStepsReasonKey } from '../skills/skillDependencies';
@@ -67,6 +68,9 @@ export function useKindStages(projectId: string | null): KindStagesView {
   }, [served, projectId, attempt]);
   const reload = useCallback(() => setAttempt(count => count + 1), []);
   const accept = useCallback((answer: FactoryKindStages) => {
+    /* The write made, changed or deleted the person's version of a kind's
+       skill, which "Your copies" lists from the shared skills. */
+    void reloadSkills({ afterCurrent: true });
     if (projectId !== shown.current) return;
     newest.current += 1;
     setHeld({ projectId, stages: answer });

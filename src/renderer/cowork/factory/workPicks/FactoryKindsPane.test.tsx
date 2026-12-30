@@ -35,10 +35,12 @@ vi.mock('../skills/useSkillLayers', () => ({
 vi.mock('../../lib/skillsStore', async importOriginal => ({
   ...await importOriginal<typeof import('../../lib/skillsStore')>(),
   useSkills: () => ({ skills: store.skills, catalogueStatus: 'loaded', reload: vi.fn(), canShare: false }),
+  reloadSkills: vi.fn(async () => ({ ok: true, skills: [] })),
 }));
 
 import { authFetch } from '../../api';
 import { resetSkillLibraryCache } from '../../code/useSkillLibrary';
+import { reloadSkills } from '../../lib/skillsStore';
 import { FactoryProjectSettingsProvider, type FactoryProjectSettingsSources } from '../projectSettings/FactoryProjectSettings';
 import {
   AGENT_SKILLS, AUTH_ANSWER, AUTH_PROJECT_ID, BILLING_ANSWER, BILLING_PROJECT_ID, LAYERS, layersFor,
@@ -404,6 +406,22 @@ describe("A kind's page", { timeout: 20_000 }, () => {
     await user.click(await plan.findByRole('button', { name: 'Edit Write the plan' }));
     await user.click(plan.getByRole('button', { name: 'Remove' }));
     await waitFor(() => expect(stepNames(plan)).toEqual(['Design spec', 'Research', 'Sign-off', 'Create the ticket']));
+  });
+
+  it('reads my copies again after a change to a stage and after a reset', async () => {
+    const user = userEvent.setup();
+    serve();
+    await renderPane();
+    await openKind(user, 'Debug');
+    const plan = await card('Plan');
+    expect(reloadSkills).not.toHaveBeenCalled();
+    await user.click(plan.getByRole('button', { name: /^Edit/ }));
+    await user.click(plan.getByRole('button', { name: 'Remove' }));
+    await waitFor(() => expect(reloadSkills).toHaveBeenCalledExactlyOnceWith({ afterCurrent: true }));
+    await user.click(screen.getByRole('button', { name: 'Actions for Debug' }));
+    await user.click(await screen.findByRole('menuitem', { name: /Reset Debug to Factory’s/ }));
+    await user.click(within(await screen.findByRole('dialog', { name: 'Reset Debug to Factory’s?' })).getByRole('button', { name: 'Reset' }));
+    await waitFor(() => expect(reloadSkills).toHaveBeenCalledTimes(2));
   });
 
   it('resets a kind after a confirm that names what goes', async () => {

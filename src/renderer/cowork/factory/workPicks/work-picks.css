@@ -82,7 +82,8 @@
 .kind-stage__foot { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 4px 16px; margin-top: 8px; color: var(--ink-3); font-size: 12.5px; line-height: 20px; }
 .kind-stage__foot p { margin: 0; }
 .kind-stage__loads { grid-column: 2; }
-.kind-stage__loads-toggle { font-size: 12.5px; line-height: 20px; }
+/* Two classes, since the shared part's own text size loads after this file in the app. */
+.kind-stage__foot .kind-stage__loads-toggle { font-size: 12.5px; line-height: 20px; }
 .kind-stage__loads-toggle > span { display: inline-flex; align-items: center; gap: 5px; }
 /* Open, the list takes the card's width under the Send back line. */
 .kind-stage__loads[data-open] { grid-column: 1 / -1; }
