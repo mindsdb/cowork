@@ -104,12 +104,14 @@
     "verifyFailed": "Die Berechtigung zum Ersetzen dieses geteilten Skills konnte nicht geprüft werden. Versuchen Sie es erneut.",
     "sharingKept": "Der vorhandene Skill wurde überschrieben. Wer ihn nutzen kann, bleibt unverändert: Legen Sie das auf der Seite des Skills fest.",
     "saveFailed": "Der Skill konnte nicht gespeichert werden.",
-    "saved": "Gespeichert",
-    "draft": "Entwurf · nicht gespeichert",
-    "download": "Skill herunterladen",
+    "saved": "Skill · gespeichert",
+    "draft": "Skill-Entwurf · nicht gespeichert",
+    "download": "Herunterladen",
     "saving": "Wird gespeichert…",
     "readOnly": "Schreibgeschützt",
-    "save": "Skill speichern"
+    "save": "Skill speichern",
+    "downloadFile": "{filename} herunterladen",
+    "preview": "Skill-Vorschau: {name}"
   },
   "skillDetail": {
     "you": "Sie",
@@ -136,7 +138,6 @@
     "shareCreateFailed": "Der Skill wurde erstellt, konnte aber nicht geteilt werden: {reason}. Sie können ihn über das Menü des Skills teilen.",
     "editTitle": "Skill bearbeiten",
     "addTitle": "Skill hinzufügen",
-    "subtitle": "Geben Sie einen Namen, eine Beschreibung und Anweisungen für den Skill ein.",
     "ownSharedChangeNote": "Der Skill ist geteilt: Ihre Änderungen gelten für alle, mit denen er geteilt ist, ab ihrer nächsten Antwort.",
     "label": "Bezeichnung",
     "description": "Beschreibung",
@@ -173,13 +174,11 @@
       "noPermission": "Sie sind nicht berechtigt, diesen Skill zu aktivieren oder zu deaktivieren.",
       "ownSharedHint": "{label}. Das Aktivieren oder Deaktivieren gilt für alle, mit denen er geteilt ist."
     },
-    "updatedAge": "Aktualisiert {age}",
     "sharedBy": "Geteilt von {email}",
     "sharedByPrefix": "Geteilt von {email}. ",
     "upload": {
       "failed": "Der Skill konnte nicht hochgeladen werden.",
       "title": "Skill-Dateien hochladen",
-      "subtitle": "Laden Sie eine .md- oder .skill-Datei hoch, um einen Skill zu importieren.",
       "sizeKb": "{size} KB",
       "dropHint": "Zum Hochladen hierher ziehen oder klicken",
       "requirements": "Dateianforderungen",
@@ -219,8 +218,8 @@
       "tryInChat": "Im Chat ausprobieren",
       "edit": "Bearbeiten",
       "noEditPermission": "Sie sind nicht berechtigt, diesen Skill zu bearbeiten.",
-      "uninstall": "Deinstallieren",
-      "noUninstallPermission": "Sie sind nicht berechtigt, diesen Skill zu deinstallieren."
+      "remove": "Entfernen",
+      "noRemovePermission": "Sie sind nicht berechtigt, diesen Skill zu entfernen."
     },
     "sharedAriaLabel": "Geteilt: {name}",
     "moreActionsFor": "Weitere Aktionen für {name}",
@@ -239,7 +238,8 @@
     },
     "remove": {
       "title": "Skill „{name}“ entfernen?",
-      "ownSharedNote": "Er ist geteilt, daher verlieren ihn auch alle, mit denen er geteilt ist."
+      "ownSharedNote": "Er ist geteilt, daher verlieren ihn auch alle, mit denen er geteilt ist.",
+      "message": "Dies kann nicht rückgängig gemacht werden."
     },
     "disableEveryone": {
       "title": "{name} für alle deaktivieren, mit denen er geteilt ist?",
@@ -276,7 +276,6 @@
     "secretSaved": "•••••••• gespeichert",
     "sharepoint": {
       "title": "Schlüssel und Websites",
-      "intro": "Ändern Sie den App-Schlüssel oder die Websites, die diese Verbindung lesen darf. {product} prüft den Schlüssel vor dem Speichern bei Microsoft.",
       "edit": "Schlüssel und Websites bearbeiten"
     },
     "toolAccess": {
@@ -305,30 +304,19 @@
     "disconnectFailed": "Trennen fehlgeschlagen",
     "ok": "OK"
   },
-  "utilities": {
-    "title": "Dienstprogramm"
-  },
   "memory": {
     "title": "Erinnerungen",
-    "subtitle": "Profil, Regeln und Erkenntnisse, die der Agent aufgabenübergreifend nutzen kann.",
     "scope": {
       "global": "Global",
       "deployment": "Bereitstellung",
-      "projectMemory": "Projektgedächtnis",
-      "project": "Projekt · {name}"
+      "projectMemory": "Projektgedächtnis"
     },
     "readOnly": {
       "deployment": "Schreibgeschützt. Ihr Betreiber legt diese Regeln für alle fest, und jede Antwort hält sich daran.",
       "ownAuto": "Nur für Sie. {product} speichert dies während Ihrer Arbeit selbstständig, daher kann es nicht bearbeitet werden. Sie können es löschen.",
-      "ownAutoEditTitle": "{product} speichert diese Erinnerung selbstständig, daher kann sie nicht bearbeitet werden.",
       "shared": "Schreibgeschützt. Nur der Verfasser der Erinnerung oder ein Administrator der Organisation kann sie ändern."
     },
-    "noEditPermission": "Sie sind nicht berechtigt, diese geteilte Erinnerung zu bearbeiten.",
-    "noDeletePermission": "Sie sind nicht berechtigt, diese geteilte Erinnerung zu löschen.",
-    "noCategory": "Keine Gedächtniskategorie ausgewählt.",
-    "pickProject": "Wählen Sie ein Projekt für diese Erinnerung aus.",
     "saved": "Erinnerung „{name}“ gespeichert.",
-    "saveFailed": "Die Erinnerung konnte nicht gespeichert werden.",
     "delete": {
       "title": "Erinnerung „{name}“ löschen?",
       "message": "Dadurch wird der gespeicherte Inhalt gelöscht.",
@@ -344,9 +332,6 @@
       "confirm": "Gedächtnis zurücksetzen",
       "busy": "Wird zurückgesetzt…"
     },
-    "empty": "Keine Gedächtniseinträge gefunden.",
-    "selectHint": "Wähle links einen Eintrag aus, um ihn zu lesen.",
-    "active": "· aktiv",
     "emptyHelp": {
       "title": "Noch nichts gemerkt",
       "body": "Während du arbeitest, macht sich {product} Notizen, die beim nächsten Mal helfen:",
@@ -354,7 +339,10 @@
       "rules": "Regeln: was immer oder nie getan werden soll.",
       "lessons": "Erfahrungen: was früher funktioniert hat und was nicht.",
       "howTo": "Du musst nichts einrichten. Wenn du jetzt etwas beibringen möchtest, sag es einfach in einer beliebigen Aufgabe, zum Beispiel: „Merk dir, dass unsere Woche am Montag beginnt.“ Es erscheint dann hier."
-    }
+    },
+    "searchPlaceholder": "Erinnerungen durchsuchen",
+    "content": "Erinnerung",
+    "nothingSaved": "Noch nichts gespeichert."
   },
   "publish": {
     "title": "Teilen",
@@ -372,7 +360,7 @@
     "history": "Freigabeverlauf"
   },
   "connectionCard": {
-    "disconnectTitle": "{engine}/{name} trennen?",
+    "disconnectTitle": "{name} trennen?",
     "disconnectShared": "Sie ist geteilt, daher verlieren sie auch alle, mit denen sie geteilt ist. Eine neue Verbindung kann ihren Namen erst verwenden, wenn Ihr Betreiber das Teilen beendet.",
     "customTitle": "{title} (benutzerdefinierter Connector)",
     "repairHint": ". Von einer älteren Version gespeichert. Trennen Sie die Verbindung und verbinden Sie sie erneut.",
@@ -384,7 +372,8 @@
     "legacy": "Von einer älteren Version gespeichert. Trennen Sie die Verbindung und verbinden Sie sie erneut.",
     "activateLabel": "{title} {action, select, view {anzeigen} reconnect {erneut verbinden} other {verwalten}}: {subtitle}{hint}",
     "removing": "Wird entfernt…",
-    "settingsLabel": "Einstellungen für {title}: {subtitle}"
+    "reconnect": "Neu verbinden",
+    "actionsLabel": "Mehr für {title}: {subtitle}"
   },
   "datasource": {
     "failed": "Das hat nicht funktioniert.",
@@ -423,7 +412,7 @@
     "passwordNote": "Das Passwort wird vom Server verschlüsselt gespeichert und nie wieder angezeigt. Abfragen sind schreibgeschützt.",
     "working": "Wird ausgeführt…",
     "tryAgain": "Erneut versuchen",
-    "removeTitle": "{name} entfernen?",
+    "removeTitle": "„{name}“ entfernen?",
     "removeMessage": "Die gespeicherten Anmeldedaten werden gelöscht, und Unterhaltungen, die diese Verbindung nutzen, verlieren den Zugriff. Sie können sie später erneut hinzufügen.",
     "description": "Beschreibung",
     "type": "Typ",
@@ -565,8 +554,7 @@
     "formCrashed": "Das Formular ist abgestürzt:",
     "theProvider": "Anbieter",
     "hero": {
-      "authorize": "Mit {provider} autorisieren",
-      "helper": "Öffnet die Autorisierung bei {provider} in Ihrem Browser – mit einem Klick verbunden."
+      "authorize": "Mit {provider} autorisieren"
     },
     "howToLink": "Anleitung",
     "pending": {
@@ -700,9 +688,7 @@
     "title": "MCP-Server hinzufügen",
     "subtitle": "Wenn der Server eine Anmeldung verlangt, meldest du dich auf seiner eigenen Anmeldeseite an.",
     "name": "Name",
-    "nameHelp": "So erscheint diese Verbindung in Anton.",
     "url": "Server-URL",
-    "urlHelp": "Die https-Adresse des Servers.",
     "advanced": "Erweitert",
     "clientId": "Client-ID",
     "clientIdHelp": "Nur für einen Server, der Apps nicht selbst registriert.",

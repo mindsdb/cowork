@@ -5,7 +5,23 @@
 // the SVG. Labels render as SVG text (htmlLabels off) rather than
 // <foreignObject>, which also keeps the SVG drawable onto a canvas.
 
+import { mermaidPalette, setsOwnTheme, withColorNames } from './mermaidColors';
 import { MERMAID_LIMITS, mermaidThemeVariables, svgDataUrl } from './utils';
+
+// Settings a source can't change, at any depth: Mermaid's own list, and a number
+// it loops up to while drawing, which would freeze the window.
+const SECURE = ['secure', 'securityLevel', 'startOnLoad', 'maxTextSize', 'suppressErrorRendering', 'maxEdges', 'THEME_COLOR_LIMIT'];
+
+// Mermaid 12 changed its defaults. The look, layouts and widths here are the
+// earlier ones, so a diagram keeps the shape its author saw.
+const SHAPE = {
+  look: 'classic',
+  flowchart: { htmlLabels: false, layout: 'dagre', minNodeWidth: 0, wrappingWidth: 200 },
+  state: { layout: 'dagre', minNodeWidth: 0, wrappingWidth: 200 },
+  class: { layout: 'dagre' },
+  er: { layout: 'dagre' },
+  requirement: { layout: 'dagre' },
+};
 
 // A doc's page draws with the same settings (cowork-server,
 // cowork/docs/diagram.py): __fixtures__/docs-diagram/contract.json pins both.
@@ -14,17 +30,22 @@ const DOC_CONFIG = {
   // and scaled down to the column its text is too small to read. At this width
   // Mermaid's full dates run into each other, so the axis shows month and day.
   gantt: { useWidth: 648, axisFormat: '%m-%d' },
-  // Mermaid's own list, then what an `init` in the source could restyle.
-  secure: [
-    'secure', 'securityLevel', 'startOnLoad', 'maxTextSize', 'suppressErrorRendering', 'maxEdges',
-    'theme', 'themeVariables', 'themeCSS', 'fontFamily', 'htmlLabels', 'flowchart',
-  ],
+  // What a source could restyle, besides SECURE. `themeVariables` is left open:
+  // a doc may set its own colors.
+  secure: [...SECURE, 'theme', 'themeCSS', 'fontFamily', 'htmlLabels', 'flowchart'],
 };
 
 // Mermaid's configuration is global: one drawing sets it and finishes before
 // the next one starts.
 let queue = Promise.resolve();
 let seq = 0;
+
+/** The source to draw for a doc. Only after `initialize`: before it Mermaid knows no diagram types. */
+function named(mermaid, source, theme) {
+  let type;
+  try { type = mermaid.detectType(source); } catch { return source; }
+  return withColorNames(source, type, theme.palette.names);
+}
 
 /**
  * The SVG of `source`, as text; rejects when it does not parse. `forDoc` draws
@@ -42,15 +63,20 @@ export function drawMermaid(source, { theme, forDoc = false, signal }) {
         startOnLoad: false,
         securityLevel: 'strict',
         theme: 'base',
-        themeVariables: mermaidThemeVariables(theme),
+        // In chat a source can choose its own theme, and our palettes would win over it.
+        themeVariables: {
+          ...mermaidThemeVariables(theme),
+          ...(forDoc || !setsOwnTheme(source) ? mermaidPalette(theme) : {}),
+        },
         fontFamily: theme.fontBody,
         htmlLabels: false,
-        flowchart: { htmlLabels: false },
+        ...SHAPE,
         maxTextSize: MERMAID_LIMITS.maxBytes,
         suppressErrorRendering: true,
+        secure: SECURE,
         ...(forDoc ? DOC_CONFIG : {}),
       });
-      return (await mermaid.render(id, source)).svg;
+      return (await mermaid.render(id, forDoc ? named(mermaid, source, theme) : source)).svg;
     } finally {
       // A failed render can leave its scratch node in <body>.
       document.getElementById(`d${id}`)?.remove();

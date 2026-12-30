@@ -40,6 +40,7 @@ export function browserActionLabel(args) {
   if (action === 'run' && goal) return goal.length > MAX_GOAL_CHARS ? `${goal.slice(0, MAX_GOAL_CHARS - 1)}…` : goal;
   const site = siteOf(args?.url || (args?.step?.action === 'navigate' ? args.step.url : ''));
   if (site) return tr('open', { site });
+  if (action === 'show') return tr('show');
   if (action === 'page') return tr('read');
   if (action === 'screenshot') return tr('look');
   if (action === 'act') return tr('act');

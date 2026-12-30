@@ -1,0 +1,52 @@
+import clsx from 'clsx';
+// The web build's "Working folders" section: the same heading, add button and
+// empty row the desktop app shows (ChatFoldersSection), in the same place.
+// The browser can't reach a folder on the computer, so both open the offer
+// of the desktop app instead of a folder picker.
+
+import { useState } from 'react';
+import Ico from '../Icons';
+import { Button, Tooltip } from '../ui';
+import DesktopOfferModal, { DesktopTag } from '../DesktopOfferModal';
+import { useTranslation } from '../../../lib/i18n';
+
+export function ChatFoldersOffer() {
+  const { t } = useTranslation('shell');
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="flex flex-col gap-0.5">
+      <div className="flex items-center justify-between px-1 mb-1.5">
+        <span className="section-label">
+          {t('rail.workingFolders.title')}
+        </span>
+        <Tooltip content={t('rail.workingFolders.add')}>
+          <Button variant="subtle" size="xxs" icon
+            aria-label={t('rail.workingFolders.add')}
+            aria-haspopup="dialog"
+            onClick={() => setOpen(true)}
+            className={clsx(
+              'inline-flex items-center justify-center h-5 w-5 -mr-[5px] rounded',
+              'text-ink-4 hover:text-ink hover:bg-surface-2',
+              'transition-colors bg-transparent border-0 cursor-pointer',
+            )}
+          >
+            {Ico.plus(14)}
+          </Button>
+        </Tooltip>
+      </div>
+      <Button variant="subtle" size="sm" block className="rail-empty-action"
+        aria-haspopup="dialog"
+        onClick={() => setOpen(true)}
+      >
+        <span className="text-ink-4 inline-flex flex-none">{Ico.folder(14)}</span>
+        <span className="flex-1">{t('rail.workingFolders.emptyHint')}</span>
+        <DesktopTag />
+      </Button>
+      <DesktopOfferModal
+        feature={open ? 'local_folder' : null}
+        entry="chat_context"
+        onClose={() => setOpen(false)}
+      />
+    </div>
+  );
+}

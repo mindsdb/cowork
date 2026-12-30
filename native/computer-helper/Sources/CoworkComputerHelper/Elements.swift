@@ -77,6 +77,8 @@ enum ElementReader {
         let isTerminal = TerminalText.isTerminal(bundle: NSRunningApplication(processIdentifier: pid)?.bundleIdentifier ?? "")
         var terminal: (node: AXNode, attrs: AXAttrs, rect: (x: Int, y: Int, w: Int, h: Int), path: String, area: Double)?
         let root = AXNode.application(pid: pid)
+        // Which element has the keys: a step types or sends there, and says which field it was.
+        let focusedElement = root.focused?.element
         let started = Date()
         // The window the person is in (focused, else main) and what floats on the app; the app's
         // other windows are only named (WindowScope): two Chrome windows never read as one.
@@ -150,11 +152,12 @@ enum ElementReader {
                 let shownName = name.isEmpty && role == "AXStaticText" ? ElementNaming.capped(rawText ?? "") : name
                 if !shownName.isEmpty || value != nil || AXNode.pressRoles.contains(role) || AXNode.textRoles.contains(role),
                    let snap = AXNode.snapshot(a, pid: pid) {
-                    let item = ElementItem(role: isTab ? "tab" : ElementNaming.role(role, subrole: subrole), name: shownName,
+                    var item = ElementItem(role: isTab ? "tab" : ElementNaming.role(role, subrole: subrole), name: shownName,
                                            value: role == "AXStaticText" ? nil : value, enabled: snap.enabled, layer: layer,
                                            dialog: dialog.isEmpty ? nil : ElementNaming.capped(dialog),
                                            x: r.x + r.w / 2, y: r.y + r.h / 2, w: r.w, h: r.h,
                                            path: ElementNaming.path(above))
+                    if let focusedElement, CFEqual(focusedElement, n.element) { item.focused = true }
                     out.append(ElementEntry(item: item, actionable: actionable.contains(role), snapshot: snap, ref: n))
                 }
             }

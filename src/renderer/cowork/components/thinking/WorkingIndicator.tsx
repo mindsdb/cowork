@@ -39,8 +39,6 @@ export function WorkingIndicator({ slotId, label }: { slotId?: string | null; la
           style={{ width: 6, height: 6 }}
         />
       )}
-      {/* Same size as the answer body so the status reads as
-          part of the message, not as fine print. */}
       <span className="thinking-shimmer min-w-0 truncate text-base">{label}</span>
     </span>
   );

@@ -128,7 +128,6 @@ export function TaskRepositoryDrawer({
       labelledBy={titleId}
     >
       <div className="code-repository-drawer__header">
-        <span className="section-label">{t('repositoryDrawer.newTask')}</span>
         <ModalHeader id={titleId} title={t('repositoryDrawer.title')} onClose={onClose} />
       </div>
       <ModalBody padding="var(--space-6)" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
@@ -271,7 +270,6 @@ export function TaskRepositoryDrawer({
                   <Radio value="committed" variant="card" size="sm">
                     <span>
                       <strong>{t('repositoryDrawer.committedTitle')}</strong>
-                      <small>{t('repositoryDrawer.committedHint')}</small>
                     </span>
                   </Radio>
                   <Radio value="include" variant="card" size="sm">

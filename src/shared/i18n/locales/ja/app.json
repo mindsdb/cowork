@@ -4,8 +4,6 @@
     "untitledTask": "無題のタスク",
     "newTask": "新しいタスク",
     "delete": "削除",
-    "keep": "残す",
-    "cancel": "キャンセル",
     "connect": "接続"
   },
   "connect": {
@@ -34,10 +32,6 @@
     "savedValuesDescription": "この接続に保存されている値を編集します。"
   },
   "disconnect": {
-    "title": "{name}の接続を解除しますか？",
-    "titleFallback": "この接続を解除しますか？",
-    "message": "保存されている{engine}の接続と認証情報が削除されます。後でもう一度接続できます。",
-    "confirm": "接続を解除",
     "busy": "接続を解除中…"
   },
   "oauth": {
@@ -129,9 +123,6 @@
     "retrying": "再試行中…",
     "retry": "再試行",
     "tryAgain": "再試行",
-    "switchToLight": "ライトテーマに切り替え",
-    "switchToDark": "ダークテーマに切り替え",
-    "toggleTheme": "カラーテーマを切り替え",
     "dismiss": "閉じる",
     "dismissUntilNextLaunch": "次回起動時まで非表示",
     "serviceUnconfiguredTitle": "サービスはまだ設定されていません",
@@ -291,9 +282,11 @@
   },
   "bootStatus": {
     "downloading": "最新のアップデートをダウンロード中…",
+    "downloadingApp": "アップデートをダウンロード中です。準備ができるとCoworkは自動的に再起動します。",
     "finishing": "まもなく完了します…",
     "installing": "アップデートをインストール中です。Coworkは自動的に再起動します…",
     "signingIn": "サインイン中…",
+    "skipUpdate": "今すぐ開いて後でアップデート",
     "starting": "エンジンを起動中…",
     "workspace": "ワークスペースを読み込み中…"
   },

@@ -4,6 +4,15 @@
 // is confirm-specific so it stays here. Replaces the native window.confirm
 // alert so destructive flows match the rest of the UX.
 //
+// Copy, so every confirmation reads the same:
+//   - title: the action and its object as a question, with a user-given name
+//     in quotes (Delete "Q3 report"?).
+//   - message: always one, saying what is lost or what stays.
+//   - confirmLabel: the title's verb (Delete, Remove, Disconnect).
+//   - cancelLabel: leave it out, so it reads Cancel. Pass one only when
+//     dismissing is a choice of its own, like "Keep editing" for unsaved work.
+//   - failures go in `error`, not in `message`.
+//
 // Usage pattern: lift state for `open` + `payload` to the parent, then
 // call onConfirm(payload) from inside this modal.
 

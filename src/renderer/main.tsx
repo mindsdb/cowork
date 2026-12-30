@@ -26,6 +26,7 @@ import { loadSkin } from './lib/skins';
 import { whenI18nReady } from './lib/i18n';
 import { purgeOrganizationScopedState, purgeStaleAccountState } from './cowork/lib/accountLocalState';
 import { accountSessionSync } from './platform/host';
+import { allowPreviewListenerInThisWindow } from './lib/previewListener';
 import { reset as resetOnboardingProgress } from './cowork/components/onboarding/onboardingStore';
 
 // Drop the previous account's browser caches BEFORE React mounts.
@@ -98,6 +99,8 @@ if (typeof window !== 'undefined' && !window.antontron) {
     document.body.dataset.skin = loadSkin();
     document.body.classList.add(theme === 'light' ? 'gf-theme-light' : 'gf-theme-dark');
   })();
+
+  allowPreviewListenerInThisWindow();
 
   // Load the user's language before the first paint, so a Spanish or
   // Portuguese user never sees an English flash. Bounded and never rejects.

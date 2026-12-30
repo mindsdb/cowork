@@ -26,7 +26,7 @@ export function StatsChart({ daily = NO_DAYS }) {
       const canvas = canvasRef.current;
       if (cancelled || !canvas) return;
       Chart.register(...registerables);
-      const bar = themeValue(canvas, '--accent', '#1F9CB0');
+      const bar = themeValue(canvas, '--accent', '#187988');
       const ink = themeValue(canvas, '--ink-4', '#9B9FA3');
       const grid = themeValue(canvas, '--line', '#E4E4E1');
       chart = new Chart(canvas, {

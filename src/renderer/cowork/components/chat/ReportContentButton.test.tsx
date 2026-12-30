@@ -26,7 +26,7 @@ describe('report content', () => {
     render(<ReportContentButton artifactTarget={{ projectId: 'project', artifactId: 'artifact' }} trigger={Toolbar} />);
     const button = screen.getByRole('button', { name: 'Report content' });
     expect(button).toHaveAttribute('data-toolbar');
-    expect(button).not.toHaveClass('turn-action-btn');
+    expect(button).not.toHaveClass('btn');
   });
   it('asks for consent and shows receipt only after the server accepts', async () => {
     setOrgMode(true);

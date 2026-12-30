@@ -40,7 +40,10 @@ theming, and behaviour get fixed in one place instead of per call-site.
 
 The bespoke button systems (`channels-btn`, `dispatch-btn`, `customize-*btn`) were folded
 into `<Button>` during the ENG-936 button sweep; their CSS classes in `globals.css` are now
-orphaned and can be dropped in the design-system styling follow-up. Use `<Button icon>` for icon actions.
+orphaned and can be dropped in the design-system styling follow-up. `icon-btn` survives on a
+few window-chrome affordances (the titlebar's sidebar toggle and new-task shortcut) where a
+custom animation or Electron drag-region is essential; genuine icon actions elsewhere use
+`<Button icon>`.
 
 Structural affordances are **not** buttons in this sense and stay as raw elements: menu items
 (use `Menu`), list/nav rows, panel-switching tab bars (use `Tabs`), segmented toggles (use

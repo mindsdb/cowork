@@ -96,7 +96,6 @@ function DeleteAccountRow({ card }) {
         title={t('account.delete.confirmTitle')}
         message={t('account.delete.confirmBody')}
         confirmLabel={t('account.delete.button')}
-        cancelLabel={t('account.cancel')}
         destructive
         busy={sending}
         busyLabel={t('account.delete.sending')}
@@ -253,7 +252,6 @@ export default function AccountSection({ isSsoConnected = false, ssoError = '', 
       title={LOGOUT_CONFIRM_COPY.title}
       message={LOGOUT_CONFIRM_COPY.message}
       confirmLabel={LOGOUT_CONFIRM_COPY.confirmLabel}
-      cancelLabel={t('account.cancel')}
       destructive
       busy={loggingOut}
       // Sign-out can outlast the person's patience, so the dialog hands the

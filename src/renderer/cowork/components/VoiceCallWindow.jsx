@@ -176,7 +176,7 @@ export default function VoiceCallWindow({ call, agentLabel = 'Anton', docked = f
               <div className="voice-call__status">{statusLine}</div>
             )}
             {live && detailShows && <div key={detail} className="voice-call__detail fades-out" style={fadeStyle(detailMs)} aria-live="polite">{detail}</div>}
-            {/* ENG-5836: the call's goals and how each went (v2 on: main's feed). */}
+            {/* ENG-5836: the call's goals and how each went (main's feed, on the desktop). */}
             {live && feed?.length ? <VoiceFeed cards={feed} agentLabel={agentLabel} /> : null}
             {/* Refused for want of credits (ENG-4923): straight to adding some,
                 or for a member, a line asking an admin to. */}

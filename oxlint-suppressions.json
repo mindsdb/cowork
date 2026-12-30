@@ -1,9 +1,4 @@
 {
-  "src/renderer/cowork/App.jsx": {
-    "jsx-a11y/mouse-events-have-key-events": {
-      "count": 4
-    }
-  },
   "src/renderer/cowork/code/CodeCommandPalette.tsx": {
     "jsx-a11y/interactive-supports-focus": {
       "count": 1
@@ -37,9 +32,6 @@
   },
   "src/renderer/cowork/code/NewTaskPanel.tsx": {
     "jsx-a11y/no-autofocus": {
-      "count": 1
-    },
-    "jsx-a11y/no-noninteractive-element-interactions": {
       "count": 1
     }
   },
@@ -113,9 +105,6 @@
     "jsx-a11y/interactive-supports-focus": {
       "count": 1
     },
-    "jsx-a11y/mouse-events-have-key-events": {
-      "count": 2
-    },
     "jsx-a11y/no-static-element-interactions": {
       "count": 2
     }
@@ -165,11 +154,6 @@
       "count": 1
     },
     "jsx-a11y/no-autofocus": {
-      "count": 1
-    }
-  },
-  "src/renderer/cowork/components/SkillCard.jsx": {
-    "jsx-a11y/no-static-element-interactions": {
       "count": 1
     }
   },
@@ -244,11 +228,6 @@
       "count": 1
     }
   },
-  "src/renderer/cowork/components/datavault/DataVaultFormPanel.jsx": {
-    "jsx-a11y/mouse-events-have-key-events": {
-      "count": 6
-    }
-  },
   "src/renderer/cowork/components/doc/ChartBlock.jsx": {
     "jsx-a11y/no-noninteractive-element-interactions": {
       "count": 2
@@ -276,11 +255,6 @@
   "src/renderer/cowork/components/doc/TableBlock.jsx": {
     "jsx-a11y/no-autofocus": {
       "count": 2
-    }
-  },
-  "src/renderer/cowork/components/gallery/GalleryColumn.jsx": {
-    "jsx-a11y/no-noninteractive-element-interactions": {
-      "count": 1
     }
   },
   "src/renderer/cowork/components/markdown/FigureMark.jsx": {
@@ -327,19 +301,6 @@
       "count": 1
     }
   },
-  "src/renderer/cowork/components/thinking/ScratchpadModal.jsx": {
-    "jsx-a11y/mouse-events-have-key-events": {
-      "count": 2
-    }
-  },
-  "src/renderer/cowork/components/thinking/ThinkingStep.jsx": {
-    "jsx-a11y/click-events-have-key-events": {
-      "count": 1
-    },
-    "jsx-a11y/no-static-element-interactions": {
-      "count": 1
-    }
-  },
   "src/renderer/cowork/components/ui/Modal.tsx": {
     "jsx-a11y/mouse-events-have-key-events": {
       "count": 2
@@ -354,9 +315,6 @@
     "jsx-a11y/click-events-have-key-events": {
       "count": 1
     },
-    "jsx-a11y/mouse-events-have-key-events": {
-      "count": 4
-    },
     "jsx-a11y/no-static-element-interactions": {
       "count": 1
     }
@@ -364,9 +322,6 @@
   "src/renderer/cowork/views/ChatView.jsx": {
     "jsx-a11y/click-events-have-key-events": {
       "count": 1
-    },
-    "jsx-a11y/mouse-events-have-key-events": {
-      "count": 2
     },
     "jsx-a11y/no-static-element-interactions": {
       "count": 4
@@ -379,7 +334,7 @@
   },
   "src/renderer/cowork/views/ScheduleDetailView.jsx": {
     "jsx-a11y/no-noninteractive-tabindex": {
-      "count": 3
+      "count": 2
     }
   },
   "src/renderer/cowork/views/SkillsView.jsx": {

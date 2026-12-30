@@ -35,6 +35,7 @@ const SANDBOX_STATUS_KEYS: Record<string, string> = {
 export function RuntimeControlsModal({
   open,
   sessionId,
+  windowsLocal = false,
   value,
   models,
   modelMeta,
@@ -45,6 +46,7 @@ export function RuntimeControlsModal({
 }: {
   open: boolean;
   sessionId: string;
+  windowsLocal?: boolean;
   value: RuntimeControls;
   models: ModelPickerSource[];
   modelMeta: ModelPickerMeta;
@@ -124,7 +126,11 @@ export function RuntimeControlsModal({
       // A model with no levels rejects any effort, including one the task
       // still stores from an earlier model. The draft keeps it so switching
       // back restores it; only the update drops it.
-      await onApply(offersNoEffort ? { ...draft, reasoning_effort: null } : draft);
+      await onApply({
+        ...draft,
+        reasoning_effort: offersNoEffort ? null : draft.reasoning_effort,
+        web_search: !windowsLocal && draft.web_search,
+      });
     } catch (reason) {
       setSubmitError(reason instanceof Error && reason.message ? reason.message : t('runtimeControls.tryAgain'));
     }
@@ -197,23 +203,23 @@ export function RuntimeControlsModal({
             <div><strong>{t('runtimeControls.network.title')}</strong><small>{draft.permission_mode === 'full_access' ? t('runtimeControls.network.includedWithFullAccess') : t('runtimeControls.network.description')}</small></div>
             <Switch
               checked={draft.network_access}
-              onCheckedChange={(checked) => setDraft((current) => ({ ...current, network_access: checked, web_search: checked ? current.web_search : false }))}
+              onCheckedChange={(checked) => update('network_access', checked)}
               disabled={busy || draft.permission_mode === 'full_access'}
               aria-label={t('runtimeControls.network.title')}
             />
           </div>
           <div className="code-controls-toggle">
-            <div><strong>{t('runtimeControls.webSearch.title')}</strong><small>{t('runtimeControls.webSearch.description')}</small></div>
+            <div><strong>{t('runtimeControls.webSearch.title')}</strong></div>
             <Switch
-              checked={draft.web_search}
-              onCheckedChange={(checked) => setDraft((current) => ({ ...current, web_search: checked, network_access: checked || current.network_access }))}
-              disabled={busy}
+              checked={!windowsLocal && draft.web_search}
+              onCheckedChange={(checked) => update('web_search', checked)}
+              disabled={busy || windowsLocal}
               aria-label={t('runtimeControls.webSearch.title')}
             />
           </div>
           <div className="code-controls-folders">
             <div className="code-controls-folders__heading">
-              <div><strong>{t('runtimeControls.folders.title')}</strong><small>{t('runtimeControls.folders.description')}</small></div>
+              <div><strong>{t('runtimeControls.folders.title')}</strong></div>
               <Button variant="subtle" size="sm" disabled={busy} onClick={() => void addFolder()}>{t('runtimeControls.folders.add')}</Button>
             </div>
             {draft.additional_dirs.length > 0 && (

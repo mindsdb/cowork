@@ -47,9 +47,10 @@ describe('TaskList', () => {
     expect(screen.queryByText('Digest run one')).not.toBeInTheDocument();
   });
 
-  it('shows a task subtitle, and no project in the meta', () => {
+  // A row is one line, and every row's project is the page's own.
+  it('shows neither a subtitle nor the project', () => {
     setup();
-    expect(screen.getByText('Drafted the Q3 summary')).toBeInTheDocument();
+    expect(screen.queryByText('Drafted the Q3 summary')).not.toBeInTheDocument();
     expect(screen.queryByText('metrics')).not.toBeInTheDocument();
   });
 
@@ -59,13 +60,15 @@ describe('TaskList', () => {
     expect(props.onSelectTask).toHaveBeenCalledWith('t1');
     await user.click(screen.getByRole('button', { name: 'Daily digest' }));
     expect(props.onOpenSchedule).toHaveBeenCalledWith('s1');
-    await user.click(screen.getByRole('button', { name: 'Open latest run' }));
+    await user.click(screen.getByRole('button', { name: 'Actions for Daily digest' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Open latest run' }));
     expect(props.onSelectTask).toHaveBeenLastCalledWith('r2');
   });
 
-  it('offers no task menu on a schedule group row', () => {
-    setup();
-    expect(screen.getAllByRole('button', { name: /^Actions for/ })).toHaveLength(2);
+  it('offers only the latest run in a schedule group row\'s menu', async () => {
+    const { user } = setup();
+    await user.click(screen.getByRole('button', { name: 'Actions for Daily digest' }));
+    expect(await screen.findAllByRole('menuitem')).toHaveLength(1);
   });
 
   it('moves and deletes from the task menu without opening the task', async () => {
@@ -88,9 +91,11 @@ describe('TaskList', () => {
     expect(screen.queryByRole('menuitem', { name: 'Move to project…' })).not.toBeInTheDocument();
   });
 
-  it('renders no menu when no menu handlers are wired', () => {
+  it('renders no task menu when no menu handlers are wired', () => {
     setup({ onDeleteTask: undefined, onMoveTaskToProject: undefined });
-    expect(screen.queryByRole('button', { name: /^Actions for/ })).not.toBeInTheDocument();
+    // The schedule group keeps its own menu, for its latest run.
+    expect(screen.getAllByRole('button', { name: /^Actions for/ }).map((b) => b.getAttribute('aria-label')))
+      .toEqual(['Actions for Daily digest']);
   });
 
   it('shows the empty state', () => {
@@ -165,9 +170,9 @@ describe('TaskList — select several', () => {
 
   it('acts on what the search shows, and Done leaves select mode', async () => {
     const { user, props } = setup();
+    await user.type(screen.getByLabelText('Search tasks'), 'beta');
     await user.click(screen.getByRole('button', { name: 'Select' }));
     await user.click(screen.getByRole('checkbox', { name: 'Select all' }));
-    await user.type(screen.getByLabelText('Search tasks'), 'beta');
     expect(screen.getByText('1 selected')).toBeInTheDocument();
     await user.click(within(screen.getByRole('toolbar', { name: 'Selection' })).getByRole('button', { name: 'Delete' }));
     expect(props.onDeleteTask).toHaveBeenCalledWith(['t2']);
@@ -175,6 +180,14 @@ describe('TaskList — select several', () => {
     await user.click(screen.getByRole('button', { name: 'Done' }));
     expect(screen.queryByRole('toolbar', { name: 'Selection' })).not.toBeInTheDocument();
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+  });
+
+  it('swaps the toolbar for the selection bar, rather than adding a box under it', async () => {
+    const { user } = setup();
+    await user.click(screen.getByRole('button', { name: 'Select' }));
+    expect(screen.getByRole('toolbar', { name: 'Selection' })).toBeInTheDocument();
+    expect(screen.queryByLabelText('Search tasks')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Select' })).not.toBeInTheDocument();
   });
 
   it('offers no Select without a bulk action to take', () => {

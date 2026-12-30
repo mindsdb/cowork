@@ -24,6 +24,12 @@ vi.mock('../../platform/host', async (importOriginal) => ({
 
 import CustomizeView from './CustomizeView';
 
+// Opens a connection item's ⋮ menu and picks an entry; the menu is portaled, so the entry is found page-wide.
+async function pickFromMenu(card, item) {
+  await userEvent.click(within(card).getByRole('button', { name: /^More for / }));
+  await userEvent.click(await screen.findByRole('menuitem', { name: item }));
+}
+
 const ACME = {
   id: 7, connector_id: 'acme_crm', name: 'Acme', secure_keys: ['api_key'], status: 'verified',
   credential_version: 1, created_at: '2026-11-09T10:00:00Z', updated_at: '2026-11-09T10:00:00Z', template_missing: false,
@@ -50,7 +56,8 @@ describe('custom connections on the connections page', () => {
 
     const card = await acmeCard();
     expect(within(card).getByText('Custom')).toBeInTheDocument();
-    expect(within(card).getByText('Connected')).toBeInTheDocument();
+    // Healthy is the normal state, so the card shows no state of its own.
+    expect(within(card).queryByRole('img', { name: /Reconnect needed/ })).not.toBeInTheDocument();
   });
 
   it('removes one through its own relay and drops the card', async () => {
@@ -58,7 +65,7 @@ describe('custom connections on the connections page', () => {
     const card = await acmeCard();
     api.listCustomConnections.mockResolvedValue([]);
 
-    await userEvent.click(within(card).getByRole('button', { name: 'Disconnect' }));
+    await pickFromMenu(card, 'Disconnect');
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Disconnect' }));
 
     await waitFor(() => expect(screen.queryAllByText('Acme', { exact: false })).toHaveLength(0));
@@ -73,7 +80,7 @@ describe('custom connections on the connections page', () => {
     render(<CustomizeView connectors={[]} />);
     const card = await acmeCard();
 
-    await userEvent.click(within(card).getByRole('button', { name: 'Disconnect' }));
+    await pickFromMenu(card, 'Disconnect');
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Disconnect' }));
 
     expect(await screen.findByRole('dialog', { name: 'Could not disconnect' })).toHaveTextContent('auth refused');

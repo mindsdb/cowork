@@ -33,8 +33,9 @@ const openedRequests = new WeakSet();
 /**
  * The owner's Share button.
  *
- * `openRequest` is one Share clicked outside the viewer: the dialog opens
- * once, when the button mounts, and `onRequestClosed` runs when it closes.
+ * `openRequest` is one Share clicked outside the viewer (a new object per
+ * click): the dialog opens once for it, as the button mounts or while it is on
+ * screen, and `onRequestClosed` runs when it closes.
  * `chooseSignal` is a count the viewer header raises to open it (Choose who
  * at its copy warning).
  */
@@ -44,6 +45,14 @@ export function ArtifactShareButton({
 }) {
   const [fromRequest, setFromRequest] = useState(() => !!openRequest && !disabled && !openedRequests.has(openRequest));
   const [open, setOpen] = useState(fromRequest);
+  const [requestSeen, setRequestSeen] = useState(openRequest);
+  if (openRequest !== requestSeen) {
+    setRequestSeen(openRequest);
+    if (openRequest && !disabled && !open) {
+      setFromRequest(true);
+      setOpen(true);
+    }
+  }
   const { shareState, isSharedWithSomeone } = useArtifactShareState(pub);
   const entry = pub.entry || 'viewer';
 
@@ -84,7 +93,7 @@ export function ArtifactShareButton({
     openedRequests.add(openRequest);
     reportOpened();
   });
-  useEffect(() => { reportRequestOpened(); }, []);
+  useEffect(() => { reportRequestOpened(); }, [openRequest]);
 
   // Which panel this open showed, once it is known.
   const panel = open ? sharePanelFor(pub) : null;

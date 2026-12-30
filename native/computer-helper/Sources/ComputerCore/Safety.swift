@@ -50,8 +50,10 @@ public struct ObservedInput: Equatable, Sendable {
 /// What the person's input means for a running task (the contract's stop rules).
 ///
 /// - Our own tagged events are ignored.
-/// - Esc twice within 1 s while busy: `.escape`. While idle nothing runs, so
-///   nothing is stopped and no stop is left pending for the next task.
+/// - Esc twice within 1 s while busy or armed (a voice call is live, or voice work is pending: main says so):
+///   `.escape`. The pair counts when either Esc came while busy or armed, so a first Esc that stopped a step
+///   as a takeover still makes the second one Esc twice. With no call and no work, nothing is stopped and no
+///   stop is left pending for the next task: Esc stays the person's own key.
 /// - While busy, a key down, a mouse down, a scroll, a changed modifier
 ///   state, or 3 mouse moves within 0.25 s: `.userInput`.
 /// - A flagsChanged that leaves the modifier state as it was changes nothing
@@ -64,10 +66,12 @@ public struct InputArbiter: Sendable {
     public var moveWindow = 0.25
     private var moves: [Double] = []
     public private(set) var lastFlags: UInt64 = 0
+    /// Whether the pair's first Esc came while busy or armed.
+    private var firstCounted = false
 
     public init() {}
 
-    public mutating func observe(_ e: ObservedInput, busy: Bool) -> Decision {
+    public mutating func observe(_ e: ObservedInput, busy: Bool, armed: Bool = false) -> Decision {
         if e.isOurs { return .ignore }
         if e.kind == .flagsChanged, let f = e.flags {
             let unchanged = f == lastFlags
@@ -75,9 +79,14 @@ public struct InputArbiter: Sendable {
             if unchanged { return .ignore }
         }
         if e.kind == .keyDown, e.keyCode == Keys.escapeKeyCode {
-            let twice = killSwitch.onEscape(at: e.time)
-            guard busy else { return .ignore }
-            return twice ? .escape : .userInput
+            let live = busy || armed
+            if killSwitch.onEscape(at: e.time) {
+                let counted = live || firstCounted
+                firstCounted = false
+                return counted ? .escape : .ignore
+            }
+            firstCounted = live
+            return busy ? .userInput : .ignore
         }
         guard busy else { return .ignore }
         switch e.kind {
@@ -104,12 +113,13 @@ public struct StopLatch: Sendable {
 
     public init() {}
 
-    /// Records a stop. Returns true when there was none pending.
+    /// Records a stop. Returns true when it is news: none was pending, or Esc twice takes over a takeover or a
+    /// /stop (the first Esc of a pair is a takeover while busy; the pair must still be heard).
     @discardableResult
     public mutating func set(_ s: StopState) -> Bool {
-        let fresh = pending == nil
+        let news = pending == nil || (s == .escape && pending != .escape)
         if pending == nil || s == .escape { pending = s }
-        return fresh
+        return news
     }
 
     /// The pending stop, cleared.

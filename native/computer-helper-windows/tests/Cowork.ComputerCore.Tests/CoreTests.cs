@@ -438,6 +438,26 @@ public class ArbiterTests
     const ObservedInput.InputKind KeyDown = ObservedInput.InputKind.KeyDown;
 
     [Fact]
+    public void EscTwiceStopsALiveCallOrPendingWorkAndTheFirstEscNeverUsesThePairUp()
+    {
+        var a = new InputArbiter();
+        Assert.Equal(InputArbiter.Decision.Ignore, a.Observe(I(KeyDown, 0, 0x1B), false, true));
+        Assert.Equal(InputArbiter.Decision.Escape, a.Observe(I(KeyDown, 0.4, 0x1B), false, true));
+        Assert.Equal(InputArbiter.Decision.Ignore, a.Observe(I(KeyDown, 3, 0x1B), false, true));
+        Assert.Equal(InputArbiter.Decision.Ignore, a.Observe(I(KeyDown, 6, 0x1B), false, true));
+        var idle = new InputArbiter();
+        Assert.Equal(InputArbiter.Decision.Ignore, idle.Observe(I(KeyDown, 0, 0x1B), false));
+        Assert.Equal(InputArbiter.Decision.Ignore, idle.Observe(I(KeyDown, 0.3, 0x1B), false));
+        var step = new InputArbiter();
+        Assert.Equal(InputArbiter.Decision.UserInput, step.Observe(I(KeyDown, 0, 0x1B), true));
+        Assert.Equal(InputArbiter.Decision.Escape, step.Observe(I(KeyDown, 0.5, 0x1B), false));
+        var latch = new StopLatch();
+        Assert.True(latch.Set(StopState.UserInput));
+        Assert.True(latch.Set(StopState.Escape));
+        Assert.False(latch.Set(StopState.Escape));
+    }
+
+    [Fact]
     public void EscapeTwiceWithinASecondStops()
     {
         var a = new InputArbiter();

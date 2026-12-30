@@ -23,17 +23,17 @@ vi.mock('./api');
 vi.mock('./views/ChatView', async () => {
   const { useEffect, useState } = await import('react');
   // Keeps what it was asked to dock, as the real chat opens it beside itself.
-  function Chat({ task, dockDoc, onDocDocked }) {
+  function Chat({ task, dockItem, onItemDocked }) {
     const [docked, setDocked] = useState(null);
     useEffect(() => {
-      if (!dockDoc) return;
-      setDocked(dockDoc);
-      onDocDocked?.();
-    }, [dockDoc, onDocDocked]);
+      if (!dockItem) return;
+      setDocked(dockItem);
+      onItemDocked?.();
+    }, [dockItem, onItemDocked]);
     return (
       <div>
         <div data-testid="chat-id">{task?.id}</div>
-        <div data-testid="docked">{docked ? `${docked.artifact.id}@${docked.tabId}` : 'none'}</div>
+        <div data-testid="docked">{docked ? `${docked.artifact.id}@${docked.tabId}@${JSON.stringify(docked.view ?? null)}` : 'none'}</div>
       </div>
     );
   }
@@ -44,6 +44,7 @@ vi.mock('./views/ArtifactsView', async () => {
   const { useContext } = await import('react');
   const { OriginChatContext } = await import('./lib/originChat');
   const art = { id: 'doc-1', projectId: 'proj-general', originConversationId: 'conv-a' };
+  const page = { id: '0123456789abcdef0123456789abcdef', path: '/p/a/index.html', title: 'A', originConversationId: 'conv-a' };
   function Page() {
     const chats = useContext(OriginChatContext);
     return (
@@ -53,6 +54,9 @@ vi.mock('./views/ArtifactsView', async () => {
         </button>
         <button type="button" onClick={() => chats.open('conv-b')}>open chat from page</button>
         <button type="button" onClick={() => chats.open('conv-a')}>open doc chat from page</button>
+        <button type="button" onClick={() => chats.open('conv-a', { dock: { artifact: page, view: { scroll: 4 } } })}>
+          open chat from page preview
+        </button>
       </div>
     );
   }
@@ -106,6 +110,17 @@ describe('Open chat from a preview in Live Artifacts', () => {
     await vi.waitFor(() => expect(screen.getByTestId('chat-id')).toHaveTextContent('conv-a'));
     await settle();
     expect(screen.getByTestId('docked')).toHaveTextContent('none');
+  });
+
+  it("opens a regular artifact's chat with the artifact and its view to dock", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await openLiveArtifacts(user);
+
+    await user.click(screen.getByRole('button', { name: 'open chat from page preview' }));
+
+    expect(await screen.findByTestId('chat-id')).toHaveTextContent('conv-a');
+    expect(screen.getByTestId('docked')).toHaveTextContent('0123456789abcdef0123456789abcdef@undefined@{"scroll":4}');
   });
 
   it('drops the doc when another chat is opened before its own chat shows', async () => {

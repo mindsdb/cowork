@@ -54,8 +54,7 @@ for (const lang of ['en', 'pt-BR', 'fr', 'de', 'es', 'ja']) {
 
     for (const width of [320, 360, 390, 430, 639]) {
       await page.setViewportSize({ width, height: 800 });
-      const strip = await page.evaluate(() => {
-        const el = document.querySelector('.absolute.top-3\\.5.right-3\\.5')!;
+      const strip = await offer.locator('..').evaluate((el) => {
         return {
           left: el.getBoundingClientRect().left,
           buttons: [...el.querySelectorAll('button')].map((b) => ({

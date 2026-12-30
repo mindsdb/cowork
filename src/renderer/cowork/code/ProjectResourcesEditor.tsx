@@ -82,12 +82,12 @@ export function ProjectResourcesEditor({
   const repositoryTrigger = useRef<HTMLButtonElement>(null);
   // The trigger swaps from the empty-state choice to "Add repository" once a
   // source exists, so focus returns after render to whichever one is mounted.
-  const [focusTrigger, setFocusTrigger] = useState(false);
+  const focusTrigger = useRef(false);
   useEffect(() => {
-    if (!focusTrigger) return;
+    if (repositoryOpen || !focusTrigger.current) return;
     repositoryTrigger.current?.focus();
-    setFocusTrigger(false);
-  }, [focusTrigger]);
+    focusTrigger.current = false;
+  }, [repositoryOpen]);
   const [adding, setAdding] = useState(false);
   const [commandsOpen, setCommandsOpen] = useState<Set<string>>(() => new Set());
   const computersById = useMemo(() => new Map(computers.map((computer) => [computer.id, computer])), [computers]);
@@ -119,6 +119,11 @@ export function ProjectResourcesEditor({
     }
   };
 
+  const closeRepositoryPicker = () => {
+    focusTrigger.current = true;
+    setRepositoryOpen(false);
+  };
+
   const addRepository = (value: string, repository?: GitHubRepository) => {
     const url = value.trim();
     if (!/^(https:\/\/|ssh:\/\/|git@)[^\s]+$/i.test(url)) {
@@ -144,8 +149,7 @@ export function ProjectResourcesEditor({
     }]);
     if (repository) onRepositoryConnection(repository.connection_name);
     if (!resources.length) onFirstResource(name);
-    setRepositoryOpen(false);
-    setFocusTrigger(true);
+    closeRepositoryPicker();
     onError('');
   };
 
@@ -161,7 +165,6 @@ export function ProjectResourcesEditor({
     return next;
   });
 
-  const closeRepositoryPicker = () => { setRepositoryOpen(false); setFocusTrigger(true); };
   const repositoryForm = repositoryOpen && (
     <RepositoryPicker connections={connections} disabled={!!disabled}
       existingUrls={resources.flatMap((resource) => resource.kind === 'repository' && resource.source_url ? [resource.source_url] : [])}

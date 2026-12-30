@@ -1,4 +1,5 @@
 import Button from './ui/Button';
+import { useLiveAnnouncement } from '../hooks/useLiveAnnouncement';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { submitAnswer } from '../api';
 import {
@@ -31,6 +32,20 @@ const OPTION_IDLE = 'disabled:opacity-60';
 const OPTION_SELECTED = 'font-medium';
 
 /**
+ * Where a question is in its life, in ChatCardShell's state vocabulary. The
+ * server's recorded answer wins over the local `expired` / `gone` flags: a
+ * question answered in another tab and then replayed is answered, not expired.
+ * A skip is the user turning the question down, so it is `denied`.
+ */
+function askUserCardState({ answer, expired = false, gone = false }) {
+  if (answer?.status === 'cancelled') return 'denied';
+  if (answer?.status === 'timeout') return 'expired';
+  if (answer) return 'answered';
+  if (expired || gone) return 'expired';
+  return 'pending';
+}
+
+/**
  * An inline question card: the agent is blocked until this is answered.
  *
  * The answered state is driven by `step.data.answer`, which arrives on the
@@ -58,7 +73,10 @@ export default function AskUserCard({ step, conversationId, onAnswered, onAnswer
   const recordedApproval = useRef(null);
   const promptId = useId();
 
-  const settled = !reopened && (Boolean(answer) || expired || gone);
+  // A reopened card takes a pick whatever its recorded answer, so it stays
+  // pending until the message it sends starts a new turn.
+  const state = reopened ? 'pending' : askUserCardState({ answer, expired, gone });
+  const settled = state !== 'pending';
 
   /* A position card always, and a held browser step with Approve browser
      steps off, is approved by the app (lib/browserApproval.js
@@ -152,10 +170,7 @@ export default function AskUserCard({ step, conversationId, onAnswered, onAnswer
   // card that arrives with its text already in place is silent. The line is
   // fixed: the prompt can be a long markdown brief, and it is read through
   // the options group's aria-labelledby instead.
-  const [announcement, setAnnouncement] = useState('');
-  useEffect(() => {
-    setAnnouncement(settled ? '' : t('askUser.announcement'));
-  }, [settled, t]);
+  const announcement = useLiveAnnouncement(settled ? '' : t('askUser.announcement'));
 
   const send = async (payload) => {
     if (settled || busy) return;
@@ -252,27 +267,27 @@ export default function AskUserCard({ step, conversationId, onAnswered, onAnswer
 
   if (positionCard && (answer || !positionLate)) return null;
 
+  // The receipt a settled card ends with. The answer is body text, not a
+  // status caption: a composer-typed answer is not echoed as a user message
+  // anywhere else. The bold prefix (styled like markdown bold) sets it apart
+  // from the prompt, which uses the same prose style.
+  const receipt = {
+    denied: t('askUser.skipped'),
+    expired: answer?.status === 'timeout' ? t('askUser.timedOut') : t('askUser.noLongerActive'),
+    answered: answerText ? (
+      <MarkdownPlainText>
+        <strong className="font-semibold text-ink">{t('askUser.answered')}</strong> {answerText}
+      </MarkdownPlainText>
+    ) : undefined,
+  }[state];
+
   return (
     <ChatCardShell
       tone="question"
       kind={!settled && t('askUser.needsAnswer')}
       actions={actions}
-      footer={settled ? (
-        <>
-          {answer?.status === 'cancelled' ? <div className="text-xs text-ink-4">{t('askUser.skipped')}</div> : null}
-          {answer?.status === 'timeout' ? <div className="text-xs text-ink-4">{t('askUser.timedOut')}</div> : null}
-          {/* Body text, not a status caption: a composer-typed answer is not
-              echoed as a user message anywhere else. The bold prefix (styled
-              like markdown bold) sets it apart from the prompt, which uses the
-              same prose style. */}
-          {answerText ? (
-            <MarkdownPlainText>
-              <strong className="font-semibold text-ink">{t('askUser.answered')}</strong> {answerText}
-            </MarkdownPlainText>
-          ) : null}
-          {expired || gone ? <div className="text-xs text-ink-4">{t('askUser.noLongerActive')}</div> : null}
-        </>
-      ) : null}
+      state={state}
+      receipt={receipt}
     >
       {/* Only paragraphs reset their outer margins in the markdown sizes;
           drop them for a leading heading or trailing list in the card. */}

@@ -118,7 +118,7 @@ function SkeletonRow({ width }) {
 function useMenuPosition(anchorRef, open, boundaryRef = null) {
   const [position, setPosition] = useState(null);
   useLayoutEffect(() => {
-    if (!open) { setPosition(null); return undefined; }
+    if (!open) return undefined;
     const place = () => {
       const anchor = anchorRef.current;
       if (!anchor) return;

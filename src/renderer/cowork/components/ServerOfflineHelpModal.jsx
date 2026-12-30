@@ -13,6 +13,7 @@ import { host } from '../../platform/host';
 import { backendFailureCopy, exitCodeLabel } from '../../../shared/server-status';
 import { scrubLog } from '../lib/diagnostics';
 import { sharedTranslator, useTranslation } from '../../lib/i18n';
+import { localDate } from '../lib/formatTime';
 
 export default function ServerOfflineHelpModal({
   open,
@@ -63,9 +64,7 @@ export default function ServerOfflineHelpModal({
   const log = useMemo(() => scrubLog(diag?.recentLog).trim(), [diag?.recentLog]);
   const port = diag?.port;
   const errorKind = diag?.lastErrorKind ?? null;
-  const startedAt = diag?.lastStartAt
-    ? new Date(diag.lastStartAt).toLocaleTimeString()
-    : null;
+  const startedAt = localDate(diag?.lastStartAt, { timeStyle: 'medium' });
   // "never started" is wrong for a backend that was still importing when we
   // stopped waiting for it (the most common failure on a slow machine's first
   // launch), and equally wrong for one the user deliberately stopped — a

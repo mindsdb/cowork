@@ -116,9 +116,7 @@ export default function CodingAgentSettingsSection({
     <SettingsGroup title={t('codingAgent.codeModeTitle')}>
       <Section
         title={t('codingAgent.enableCodeMode')}
-        subtitle={enabled
-          ? t('codingAgent.enabledSubtitle')
-          : t('codingAgent.disabledSubtitle')}
+        subtitle={enabled ? undefined : t('codingAgent.disabledSubtitle')}
       >
         <Switch
           checked={enabled}

@@ -4,8 +4,6 @@
     "untitledTask": "未命名任务",
     "newTask": "新建任务",
     "delete": "删除",
-    "keep": "保留",
-    "cancel": "取消",
     "connect": "连接"
   },
   "connect": {
@@ -34,10 +32,6 @@
     "savedValuesDescription": "编辑此连接中存储的值。"
   },
   "disconnect": {
-    "title": "断开 {name}？",
-    "titleFallback": "断开此连接？",
-    "message": "已保存的 {engine} 连接及其存储的凭据将被删除。你之后可以重新连接。",
-    "confirm": "断开连接",
     "busy": "正在断开…"
   },
   "oauth": {
@@ -129,9 +123,6 @@
     "retrying": "正在重试…",
     "retry": "重试",
     "tryAgain": "重试",
-    "switchToLight": "切换到浅色主题",
-    "switchToDark": "切换到深色主题",
-    "toggleTheme": "切换颜色主题",
     "dismiss": "关闭",
     "dismissUntilNextLaunch": "关闭，下次启动前不再显示",
     "serviceUnconfiguredTitle": "服务尚未配置",
@@ -291,9 +282,11 @@
   },
   "bootStatus": {
     "downloading": "正在下载最新更新…",
+    "downloadingApp": "正在下载更新。准备就绪后，Cowork 将重新打开。",
     "finishing": "即将完成…",
     "installing": "正在安装更新，Cowork 将重新打开…",
     "signingIn": "正在登录…",
+    "skipUpdate": "立即打开，稍后更新",
     "starting": "正在启动引擎…",
     "workspace": "正在加载工作区…"
   },

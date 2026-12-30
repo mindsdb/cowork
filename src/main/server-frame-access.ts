@@ -1,6 +1,6 @@
 import { randomBytes } from 'crypto';
 
-import type { GuardedFrame } from './document-preview-guard';
+import { isTopChild, type GuardedFrame } from './document-preview-guard';
 
 /*
  * Which frames may reach the local server, and with what. The server-token
@@ -87,7 +87,6 @@ const ESCAPED_SEPARATOR = /%(?:2f|5c|2e)/i;
 const DRAFT = new RegExp(`^/api/v1/artifacts/drafts/(${SEGMENT})/(${SEGMENT})/`);
 const SERVE = new RegExp(`^/api/v1/artifacts/serve/${SEGMENT}/(?:${SEGMENT}/)*`);
 const PREVIEW_ASSET = new RegExp(`^/api/v1/artifacts/preview-asset/${SEGMENT}/`);
-const PROXY = new RegExp(`^/api/v1/artifacts/proxy/${SEGMENT}/`);
 const REVISION_FILES = new RegExp(`^${SEGMENT}/files/`);
 const PROJECT_PREVIEW_ASSET = '/api/v1/projects/preview-asset/';
 const NAME_PREFIX = 'cowork-artifact-frame-';
@@ -102,8 +101,9 @@ function scoped(allows: (method: string, path: string) => boolean): FrameAccess 
 /* The routes an artifact frame at `path` may use, keyed by the prefix that
    names them, or null when the path is no artifact route:
    - a draft reads its own draft folder and its own saved revisions' files;
-   - a mounted page reads the folder it is served from;
-   - a fullstack app sends anything to its own proxy prefix. */
+   - a mounted page reads the folder it is served from.
+   A fullstack app's proxy route is none of these: apps load from the server's
+   preview listener, on a host of their own and without the token. */
 function accessForArtifactPath(path: string): { scope: string; access: FrameAccess } | null {
   if (ESCAPED_SEPARATOR.test(path)) return null;
   const draft = DRAFT.exec(path);
@@ -116,8 +116,6 @@ function accessForArtifactPath(path: string): { scope: string; access: FrameAcce
   }
   const folder = SERVE.exec(path)?.[0] ?? PREVIEW_ASSET.exec(path)?.[0];
   if (folder) return { scope: folder, access: scoped((method, p) => READS.has(method) && p.startsWith(folder)) };
-  const proxy = PROXY.exec(path)?.[0];
-  if (proxy) return { scope: proxy, access: scoped((_method, p) => p.startsWith(proxy)) };
   return null;
 }
 
@@ -133,12 +131,6 @@ export function createServerFrameAccess(deps: ServerFrameAccessDeps): ServerFram
   const names = new Map<string, string>();
   /* frameTreeNodeId -> what the frame, and every frame inside it, may do. */
   const frames = new Map<number, FrameAccess>();
-
-  /* Whether the frame sits directly under its window's top-level frame. */
-  const isTopChild = (frame: GuardedFrame): boolean => {
-    const { parent } = frame;
-    return !!parent && parent.parent === null;
-  };
 
   const attachShellWindow = (contents: ShellContents): void => {
     const windowId = contents.id;

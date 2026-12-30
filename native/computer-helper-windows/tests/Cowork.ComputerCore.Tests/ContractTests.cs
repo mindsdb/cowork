@@ -83,6 +83,15 @@ public class ContractShapeTests
     }
 
     [Fact]
+    public void TheFocusedElementSaysSoAndNoOtherDoes()
+    {
+        var plain = new ElementItem("textarea", "Notes", null, true, null, null, 1, 1, 2, 2);
+        Assert.False(plain.Json().ContainsKey("focused"));
+        var focused = plain with { Focused = true };
+        Assert.Equal(true, focused.Json()["focused"]);
+    }
+
+    [Fact]
     public void ElementsOnlyObserveMatchesTheFixture()
     {
         var fixture = Fixtures.Load("observe-elements-only.json");

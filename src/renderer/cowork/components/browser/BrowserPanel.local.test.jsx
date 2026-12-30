@@ -39,6 +39,7 @@ vi.mock('../../../platform/host', () => {
         forward: record('forward'),
         reload: record('reload'),
         activateTab: record('activateTab'),
+        closeTab: record('closeTab'),
         takeOver: record('takeOver'),
         handBack: record('handBack'),
         answerLogin: record('answerLogin'),
@@ -59,6 +60,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BrowserPanel } from './BrowserPanel';
 import { DOWNLOAD_ARM_MS, NOWHERE } from './LocalBrowserStage';
+import { browserRequestFor } from './BlankBrowserPanel';
 import { DESKTOP_SIGN_INS } from '../../views/settings/BrowserSettingsSection';
 import { Modal } from '../ui/Modal';
 import { OutsidePressLayer } from '../ui/OutsidePressLayer';
@@ -586,7 +588,8 @@ describe('the desktop browser pane', () => {
     ['an opener-written blank popup', 'about:blank', 'Your turn on about:blank: Sign in to continue. Click Done to hand it back to Cowork.', 'about:blank'],
     ['a blank popup whose opener set its fragment', 'about:blank#accounts.mindshub.ai', 'Your turn on about:blank: Sign in to continue. Click Done to hand it back to Cowork.', 'about:blank'],
     ['a blank popup whose opener set its query', 'about:blank?accounts.mindshub.ai', 'Your turn on about:blank: Sign in to continue. Click Done to hand it back to Cowork.', 'about:blank'],
-    ['a tab with no address yet', '', 'Your turn on a new tab: Sign in to continue. Click Done to hand it back to Cowork.', 'New tab'],
+    ['a tab with no address yet', '', 'Your turn on a new tab: Sign in to continue. Click Done to hand it back to Cowork.', ''],
+    ['a page whose query and fragment name another host', 'https://evil.test/login?accounts.mindshub.ai#accounts.mindshub.ai', 'Your turn on evil.test: Sign in to continue. Click Done to hand it back to Cowork.', 'https://evil.test/login'],
   ])('never puts text the page chooses where the host goes, for %s', async (_name, url, hint, slot) => {
     render(<BrowserPanel sessionId="t-abc" agentLabel="Cowork" onClose={vi.fn()} />);
     emit(state({
@@ -596,8 +599,159 @@ describe('the desktop browser pane', () => {
       control: { holder: 'human', reason: 'Sign in to continue', since: 2, seq: 1, by: 'agent' },
     }));
     expect(screen.getByText(hint)).toBeInTheDocument();
-    expect(document.querySelector('.browser-panel__site')).toHaveTextContent(slot);
-    expect(document.querySelector('.browser-panel__site')).not.toHaveTextContent('accounts.mindshub.ai');
+    expect(screen.getByRole('textbox', { name: 'Address' })).toHaveValue(slot);
+    expect(screen.getByRole('textbox', { name: 'Address' }).value).not.toContain('accounts.mindshub.ai');
+  });
+
+  describe('the address bar', () => {
+    const bar = () => screen.getByRole('textbox', { name: 'Address' });
+
+    it('opens an address in the current tab, and shows the page again once it loses focus', async () => {
+      const onOpenUrl = vi.fn(async () => {});
+      const onSend = vi.fn();
+      render(<BrowserPanel sessionId="t-abc" onClose={vi.fn()} onOpenUrl={onOpenUrl} onSend={onSend} />);
+      emit(state());
+      fireEvent.focus(bar());
+      expect(bar()).toHaveValue('https://shop.example.test/cart');
+      fireEvent.change(bar(), { target: { value: 'example.com' } });
+      fireEvent.submit(bar().closest('form'));
+      await flush();
+      expect(onOpenUrl).toHaveBeenCalledWith('https://example.com');
+      expect(onSend).not.toHaveBeenCalled();
+    });
+
+    it('selects the whole address when it takes focus, and the focusing click keeps it selected', async () => {
+      render(<BrowserPanel sessionId="t-abc" onClose={vi.fn()} onOpenUrl={vi.fn()} onSend={vi.fn()} />);
+      emit(state({ url: 'https://mail.example.test/inbox?session=s3cret#top' }));
+      const whole = 'https://mail.example.test/inbox?session=s3cret#top';
+      fireEvent.mouseDown(bar());
+      act(() => bar().focus());
+      expect(bar()).toHaveValue(whole);
+      expect([bar().selectionStart, bar().selectionEnd]).toEqual([0, whole.length]);
+      expect(fireEvent.mouseUp(bar())).toBe(false);
+      // A later click in the focused bar places the caret as usual.
+      fireEvent.mouseDown(bar());
+      expect(fireEvent.mouseUp(bar())).toBe(true);
+    });
+
+    it('keeps the selection for a click that brings the window back to the bar', async () => {
+      render(<BrowserPanel sessionId="t-abc" onClose={vi.fn()} onOpenUrl={vi.fn()} onSend={vi.fn()} />);
+      emit(state());
+      act(() => bar().focus());
+      // Another app took the window's focus; the bar stayed the active element.
+      vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+      fireEvent.mouseDown(bar());
+      expect(fireEvent.mouseUp(bar())).toBe(false);
+    });
+
+    it('says an address could not open, and keeps what the person typed', async () => {
+      const onOpenUrl = vi.fn(async () => { throw new Error('bad url'); });
+      render(<BrowserPanel sessionId="t-abc" onClose={vi.fn()} onOpenUrl={onOpenUrl} onSend={vi.fn()} />);
+      emit(state());
+      fireEvent.focus(bar());
+      fireEvent.change(bar(), { target: { value: 'metadata.google.internal' } });
+      fireEvent.submit(bar().closest('form'));
+      await flush();
+      expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t open that page.');
+      expect(bar()).toHaveValue('metadata.google.internal');
+      fireEvent.change(bar(), { target: { value: 'example.com' } });
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('drops the error and the typed text on Escape', async () => {
+      render(<BrowserPanel sessionId="t-abc" onClose={vi.fn()} onOpenUrl={vi.fn(async () => { throw new Error('bad url'); })} onSend={vi.fn()} />);
+      emit(state());
+      act(() => bar().focus());
+      fireEvent.change(bar(), { target: { value: 'metadata.google.internal' } });
+      fireEvent.submit(bar().closest('form'));
+      await flush();
+      expect(screen.getByRole('alert')).toBeInTheDocument();
+      fireEvent.keyDown(bar(), { key: 'Escape' });
+      expect(bar()).toHaveValue('https://shop.example.test/cart');
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('drops the error once the bar shows the page again', async () => {
+      render(<BrowserPanel sessionId="t-abc" onClose={vi.fn()} onOpenUrl={vi.fn(async () => { throw new Error('bad url'); })} onSend={vi.fn()} />);
+      emit(state());
+      fireEvent.focus(bar());
+      fireEvent.change(bar(), { target: { value: 'metadata.google.internal' } });
+      fireEvent.submit(bar().closest('form'));
+      await flush();
+      expect(screen.getByRole('alert')).toBeInTheDocument();
+      fireEvent.blur(bar());
+      expect(bar()).toHaveValue('https://shop.example.test/cart');
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('asks the agent to search for text that is not an address, and clears', async () => {
+      const onOpenUrl = vi.fn(async () => {});
+      const onSend = vi.fn();
+      render(<BrowserPanel sessionId="t-abc" onClose={vi.fn()} onOpenUrl={onOpenUrl} onSend={onSend} />);
+      emit(state());
+      fireEvent.focus(bar());
+      fireEvent.change(bar(), { target: { value: 'cheap flights to lisbon' } });
+      fireEvent.submit(bar().closest('form'));
+      expect(onSend).toHaveBeenCalledWith(browserRequestFor('cheap flights to lisbon'));
+      expect(onOpenUrl).not.toHaveBeenCalled();
+      expect(bar()).toHaveValue('');
+    });
+
+    it('keeps what the person types when the page changes, and Escape restores the address', async () => {
+      render(<BrowserPanel sessionId="t-abc" onClose={vi.fn()} onOpenUrl={vi.fn()} onSend={vi.fn()} />);
+      emit(state());
+      fireEvent.focus(bar());
+      fireEvent.change(bar(), { target: { value: 'half typed' } });
+      emit(state({ url: 'https://shop.example.test/checkout' }));
+      expect(bar()).toHaveValue('half typed');
+      fireEvent.keyDown(bar(), { key: 'Escape' });
+      expect(bar()).toHaveValue('https://shop.example.test/checkout');
+    });
+
+    it('follows the page while it has focus and nothing is typed, and Enter then opens nothing', async () => {
+      const onOpenUrl = vi.fn(async () => {});
+      render(<BrowserPanel sessionId="t-abc" onClose={vi.fn()} onOpenUrl={onOpenUrl} onSend={vi.fn()} />);
+      emit(state({ url: 'https://a.test/x' }));
+      act(() => bar().focus());
+      emit(state({ url: 'https://b.test/y' }));
+      expect(bar()).toHaveValue('https://b.test/y');
+      fireEvent.submit(bar().closest('form'));
+      await flush();
+      expect(onOpenUrl).not.toHaveBeenCalled();
+    });
+
+    it('shows the place without query or fragment until it has focus, then the whole address', async () => {
+      render(<BrowserPanel sessionId="t-abc" onClose={vi.fn()} onOpenUrl={vi.fn()} onSend={vi.fn()} />);
+      emit(state({ url: 'https://mail.example.test/inbox?session=s3cret#top' }));
+      expect(bar()).toHaveValue('https://mail.example.test/inbox');
+      fireEvent.focus(bar());
+      expect(bar()).toHaveValue('https://mail.example.test/inbox?session=s3cret#top');
+      fireEvent.blur(bar());
+      expect(bar()).toHaveValue('https://mail.example.test/inbox');
+    });
+
+    it('is empty with a placeholder on a blank tab', async () => {
+      render(<BrowserPanel sessionId="t-abc" onClose={vi.fn()} />);
+      emit(state({ url: '', tabs: [{ id: 't1', url: '', title: '', active: true }] }));
+      expect(bar()).toHaveValue('');
+      expect(bar()).toHaveAttribute('placeholder', 'Ask or type a URL');
+    });
+
+    it("is read only while a site's sign-in form covers the page", async () => {
+      render(<BrowserPanel sessionId="t-abc" onClose={vi.fn()} onOpenUrl={vi.fn()} onSend={vi.fn()} />);
+      emit(state({ login: { host: 'intranet.test' }, control: { holder: 'human', reason: 'intranet.test asks for a username and password.', since: 2, seq: 1, by: 'agent' } }));
+      expect(bar()).toHaveAttribute('readonly');
+      emit(state());
+      expect(bar()).not.toHaveAttribute('readonly');
+    });
+
+    it('is read only with no way to act on it', async () => {
+      render(<BrowserPanel sessionId="t-abc" onClose={vi.fn()} />);
+      emit(state({ url: 'https://shop.example.test/cart?x=1' }));
+      expect(bar()).toHaveAttribute('readonly');
+      fireEvent.focus(bar());
+      expect(bar()).toHaveValue('https://shop.example.test/cart');
+    });
   });
 
   it("reports the page it shows, whole, for the off-task browser's carry-over (which strips it for prompts)", async () => {
@@ -654,6 +808,60 @@ describe('the desktop browser pane', () => {
     fireEvent.click(screen.getByRole('button', { name: 'B' }));
     expect(calls('activateTab')).toEqual([['activateTab', 't-abc', 't2']]);
     expect(screen.getByText('report.pdf is in Downloads, in Cowork browser.')).toBeInTheDocument();
+  });
+
+  it('closes a tab from its X, any tab the row shows', async () => {
+    render(<BrowserPanel sessionId="t-abc" onClose={vi.fn()} />);
+    emit(state({
+      tabs: [
+        { id: 't1', url: 'https://a.test/', title: 'A', active: true },
+        { id: 't2', url: 'https://b.test/', title: 'B', active: false },
+      ],
+      control: { holder: 'human', reason: '', since: 2, seq: 1, by: 'person' },
+    }));
+    fireEvent.click(screen.getByRole('button', { name: 'Close A' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Close B' }));
+    expect(calls('closeTab')).toEqual([['closeTab', 't-abc', 't1'], ['closeTab', 't-abc', 't2']]);
+  });
+
+  it('shows no X on an older shell whose bridge has no tab close', async () => {
+    const { host } = await import('../../../platform/host');
+    const closeTab = host.inAppBrowser.closeTab;
+    delete host.inAppBrowser.closeTab;
+    try {
+      render(<BrowserPanel sessionId="t-abc" onClose={vi.fn()} />);
+      emit(state({
+        tabs: [
+          { id: 't1', url: 'https://a.test/', title: 'A', active: true },
+          { id: 't2', url: 'https://b.test/', title: 'B', active: false },
+        ],
+      }));
+      expect(screen.getByRole('button', { name: 'B' })).toBeInTheDocument();
+      expect(document.querySelector('.browser-panel__tab-close')).toBeNull();
+    } finally {
+      host.inAppBrowser.closeTab = closeTab;
+    }
+  });
+
+  it('shows no X for a single tab', async () => {
+    render(<BrowserPanel sessionId="t-abc" onClose={vi.fn()} />);
+    emit(state());
+    expect(screen.queryByRole('button', { name: 'Close Cart' })).not.toBeInTheDocument();
+    expect(document.querySelector('.browser-panel__tab-close')).toBeNull();
+  });
+
+  it("hides the X while a site's sign-in form shows", async () => {
+    render(<BrowserPanel sessionId="t-abc" onClose={vi.fn()} />);
+    emit(state({
+      tabs: [
+        { id: 't1', url: 'https://a.test/', title: 'A', active: true },
+        { id: 't2', url: 'https://b.test/', title: 'B', active: false },
+      ],
+      login: { host: 'intranet.test' },
+      control: { holder: 'human', reason: 'intranet.test asks for a username and password.', since: 2, seq: 1, by: 'agent' },
+    }));
+    expect(screen.getByRole('button', { name: 'B' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Close B' })).not.toBeInTheDocument();
   });
 
   it('asks before saving a download that started while the agent held the browser', async () => {

@@ -231,7 +231,7 @@ export default function ProjectPicker({
               >
                 <span className="inline-flex text-ink-4">{Ico.folder(14)}</span>
                 <span className="flex-1 truncate">{noneLabel}</span>
-                {!project && <span className="text-[var(--primary-700)]">{Ico.check(14)}</span>}
+                {!project && <span className="text-accent-2">{Ico.check(14)}</span>}
               </Button>
             )}
             {_filteredProjects.length === 0 ? (
@@ -256,7 +256,7 @@ export default function ProjectPicker({
                     <span className="inline-flex text-ink-2">{Ico.folder(14)}</span>
                     <span className="flex-1 truncate">{projectLabel(p)}</span>
                     {sharingTagOf(p)}
-                    {project?.name === p.name && <span className="text-[var(--primary-700)]">{Ico.check(14)}</span>}
+                    {project?.name === p.name && <span className="text-accent-2">{Ico.check(14)}</span>}
                   </Button>
                 ))}
               </div>
@@ -290,8 +290,12 @@ export default function ProjectPicker({
                     setNewProjectOpen(true);
                   }
                 }}
+                // cascade-forced: legacy .menu-item sets color at
+                // rest; a same-property Tailwind utility would
+                // lose to it (loads after Tailwind).
+                style={{ color: 'var(--accent-2)' }}
               >
-                <span className="inline-flex text-[var(--primary-700)]">{Ico.plus(14)}</span>
+                <span className="inline-flex text-accent-2">{Ico.plus(14)}</span>
                 <span className="flex-1 truncate">
                   {projectMenuBusy
                     ? t('projectPicker.creating')

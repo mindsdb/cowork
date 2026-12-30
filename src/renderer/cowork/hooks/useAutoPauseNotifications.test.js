@@ -1,22 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { askToNotify, pauseKey, unseenAutoPauses, useAutoPauseNotifications } from './useAutoPauseNotifications';
+import { askToNotify, useAutoPauseNotifications } from './useAutoPauseNotifications';
 
 const paused = { id: 's1', title: 'Weekly digest', enabled: false, state: 'auto_paused', autoPausedAt: '2026-10-14T09:00:00Z' };
-
-describe('unseenAutoPauses', () => {
-  it('returns auto-paused schedules the user has not reviewed', () => {
-    const userPaused = { id: 's2', enabled: false, state: 'paused', autoPausedAt: null };
-    const active = { id: 's3', enabled: true, state: 'active', autoPausedAt: null };
-    expect(unseenAutoPauses([paused, userPaused, active], [])).toEqual([paused]);
-    expect(unseenAutoPauses([paused], [pauseKey(paused)])).toEqual([]);
-  });
-
-  it('treats a later pause of the same schedule as unseen', () => {
-    const later = { ...paused, autoPausedAt: '2026-10-21T09:00:00Z' };
-    expect(unseenAutoPauses([later], [pauseKey(paused)])).toEqual([later]);
-  });
-});
 
 describe('useAutoPauseNotifications', () => {
   let shown;
@@ -61,35 +47,30 @@ describe('useAutoPauseNotifications', () => {
 
   it('never asks from the poll, and notifies a pause once the user allows it', async () => {
     FakeNotification.permission = 'default';
-    const { result, rerender } = renderHook(({ list }) => useAutoPauseNotifications(list, vi.fn()), {
+    const { rerender } = renderHook(({ list }) => useAutoPauseNotifications(list, vi.fn()), {
       initialProps: { list: [paused] },
     });
     await Promise.resolve();
     expect(FakeNotification.requestPermission).not.toHaveBeenCalled();
     expect(shown).toHaveLength(0);
-    expect(result.current.unseen).toEqual([paused]);
 
     FakeNotification.permission = 'granted';
     rerender({ list: [{ ...paused }] });
     await waitFor(() => expect(shown).toHaveLength(1));
   });
 
-  it('keeps a denied pause unseen until it is reviewed, and does not notify it later', async () => {
+  it('does not notify a denied pause later', async () => {
     FakeNotification.permission = 'denied';
-    const { result, rerender } = renderHook(({ list }) => useAutoPauseNotifications(list, vi.fn()), {
+    const { rerender } = renderHook(({ list }) => useAutoPauseNotifications(list, vi.fn()), {
       initialProps: { list: [paused] },
     });
     await Promise.resolve();
     expect(shown).toHaveLength(0);
-    expect(result.current.unseen).toEqual([paused]);
 
     FakeNotification.permission = 'granted';
     rerender({ list: [{ ...paused }] });
     await Promise.resolve();
     expect(shown).toHaveLength(0);
-
-    act(() => result.current.markReviewed(paused));
-    expect(result.current.unseen).toEqual([]);
   });
 
   it('does not notify a pause the user already reviewed', async () => {
@@ -113,19 +94,11 @@ describe('useAutoPauseNotifications', () => {
     const again = renderHook(() => useAutoPauseNotifications([paused], vi.fn()));
     await Promise.resolve();
     expect(shown).toHaveLength(1);
-    expect(again.result.current.unseen).toEqual([]);
 
     const later = { ...paused, autoPausedAt: '2026-10-21T09:00:00Z' };
     again.rerender();
-    const next = renderHook(() => useAutoPauseNotifications([later], vi.fn()));
+    renderHook(() => useAutoPauseNotifications([later], vi.fn()));
     await waitFor(() => expect(shown).toHaveLength(2));
-    expect(next.result.current.unseen).toEqual([later]);
-  });
-
-  it('shows the pause in the app when there is no notification API at all', () => {
-    vi.stubGlobal('Notification', undefined);
-    const { result } = renderHook(() => useAutoPauseNotifications([paused], vi.fn()));
-    expect(result.current.unseen).toEqual([paused]);
   });
 });
 

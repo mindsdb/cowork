@@ -23,9 +23,9 @@ import { Tooltip as BaseTooltip } from '@base-ui/react/tooltip';
 import Ico from '../Icons';
 import { Button, OutsidePressLayer } from '../ui';
 import { TooltipBubble, tokenDelay } from '../ui/Tooltip';
+import { CopyButton } from '../CopyButton';
 import { CodeBlock } from '../thinking/CodeBlock';
 import { host } from '../../../platform/host';
-import { copyText } from '../../lib/clipboard';
 import { figureSourceText } from '../../lib/figureSources';
 import { isArtifactLocalPath, isSafeExternalHref, openMarkdownHref } from './markdownLinks';
 import i18n, { useTranslation } from '../../../lib/i18n';
@@ -48,31 +48,6 @@ function shortState(figure) {
   if (figure.origin === 'none') return i18n.t('figure.states.none', { ns: 'chat' });
   if (figure.origin === 'earlier_answer') return i18n.t('figure.states.earlierAnswer', { ns: 'chat' });
   return i18n.t(KIND_STATES[figure.sources[0]?.kind] || KIND_STATES.step, { ns: 'chat' });
-}
-
-/* Its own click handler, because MarkdownContent's delegated copy listener
-   sits on the answer's root and this popover renders in a portal outside it.
-   The button says Copied, or Could not copy, for a moment after a press. */
-function CopyButton({ text, label }) {
-  const { t } = useTranslation('chat');
-  const [status, setStatus] = useState(/** @type {'idle' | 'copied' | 'failed'} */ ('idle'));
-  useEffect(() => {
-    if (status === 'idle') return undefined;
-    const timer = setTimeout(() => setStatus('idle'), 1200);
-    return () => clearTimeout(timer);
-  }, [status]);
-  const said = { idle: label, copied: t('figure.copied'), failed: t('figure.copyFailed') }[status];
-  return (
-    <Button
-      size="xs"
-      variant="subtle"
-      aria-label={said}
-      onClick={() => { copyText(text).then((ok) => setStatus(ok ? 'copied' : 'failed')); }}
-    >
-      {status === 'copied' ? Ico.check(12) : Ico.copy(12)}
-      {status === 'idle' ? t('figure.copy') : said}
-    </Button>
-  );
 }
 
 /* A request is one line of text, so it wraps; SQL keeps its own lines. */

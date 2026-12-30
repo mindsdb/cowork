@@ -1,8 +1,9 @@
 // Test-only entry: a live inline artifact card and the viewer its Preview
-// opens, wired as ChatView wires them (handleArtifactOpen, viewRequest,
-// onChange -> setPreviewArt). The spec plays the server. Instrumentation:
-// window.__inlineLog gets every preview message from either frame, every
-// frame src/srcdoc change and every viewer render.
+// opens, wired as ChatView wires them in a model comparison's pane
+// (handleArtifactOpen, viewRequest, onChange -> setPreviewArt); any other chat
+// opens the artifact in its column. The spec plays the server.
+// Instrumentation: window.__inlineLog gets every preview message from either
+// frame, every frame src/srcdoc change and every viewer render.
 import React, { Profiler, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ArtifactCard } from '../../src/renderer/cowork/views/ChatView.jsx';

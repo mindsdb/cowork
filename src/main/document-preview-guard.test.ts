@@ -1,7 +1,7 @@
 import { EventEmitter } from 'events';
 import { describe, expect, it, vi } from 'vitest';
 
-import { PREVIEW_FRAME_NAME } from '../shared/document-preview';
+import { PREVIEW_FRAME_NAME, PROJECT_HTML_PREVIEW_FRAME_NAME } from '../shared/document-preview';
 import { DISPOSED, disposedFrame as disposedFrameWithId } from './__fixtures__/guarded-frames';
 import { guardDocumentPreviewFrames, type FrameNavigation, type GuardedFrame } from './document-preview-guard';
 
@@ -91,6 +91,25 @@ describe('the preview mark', () => {
     const { navigate, create } = setup();
     expect(() => create(null)).not.toThrow();
     expect(startsHeld(navigate, frame())).toBe(false);
+  });
+});
+
+describe('the project HTML preview mark', () => {
+  function mayRead(parent: (main: GuardedFrame) => GuardedFrame): boolean {
+    const contents = new EventEmitter();
+    const guard = guardDocumentPreviewFrames(contents);
+    const main = frame({ url: 'file:///app/index.html' });
+    const created = frame({ name: PROJECT_HTML_PREVIEW_FRAME_NAME, parent: parent(main) });
+    contents.emit('frame-created', {}, { frame: created });
+    return guard.mayReadPreviewAssets(created);
+  }
+
+  it('marks a frame with the name directly under the main frame', () => {
+    expect(mayRead((main) => main)).toBe(true);
+  });
+
+  it('does not mark a frame with the name nested deeper', () => {
+    expect(mayRead((main) => frame({ parent: main }))).toBe(false);
   });
 });
 

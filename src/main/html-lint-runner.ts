@@ -1,7 +1,7 @@
-/* The HTML lint runner a packaged build runs, and the reference copy: anton's
- * older anton/core/artifacts/_html_lint_runner.js follows this one until anton
- * drops it. A packaged build runs this copy instead of a script the environment
- * names, which would run as this signed binary's main process. Its contract is
+/* The HTML lint runner this app runs, and the reference copy: anton's older
+ * anton/core/artifacts/_html_lint_runner.js, which a server without
+ * HTML_LINT_APP_ENV still starts in a bare Electron, follows this one until
+ * anton drops it. Its contract is
  * the output anton/core/artifacts/html_lint.py parses.
  *
  * Target: a file path, served from its own folder (see LINT_SCHEME below), or

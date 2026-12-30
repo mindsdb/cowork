@@ -725,8 +725,9 @@ export function QuickEditBar({
             // Chat only: the bar is a way into the chat, for questions too.
             placeholder={direct ? t('quickEdit.placeholder') : t('quickEdit.placeholderChat')}
             aria-label={t('quickEdit.inputLabel')}
-            className="flex-1 min-w-0 resize-none outline-none border-0 bg-transparent\n              text-base max-sm:text-[16px] text-ink placeholder:text-ink-4 px-1 overflow-y-hidden"
-            style={{ fontFamily: 'inherit', height: 24, lineHeight: '24px' }}
+            className="flex-1 min-w-0 resize-none outline-none border-0 bg-transparent
+              text-base max-sm:text-[16px] leading-[24px] text-ink placeholder:text-ink-4 px-1 overflow-y-hidden"
+            style={{ fontFamily: 'inherit', height: 24 }}
             onChange={(e) => { setText(e.target.value); requestAnimationFrame(grow); }}
             onPaste={attachments.onPaste}
             onKeyDown={(e) => {
@@ -742,6 +743,13 @@ export function QuickEditBar({
               aria-label={t('quickEdit.send')}
               disabled={!canSend}
               onClick={submit}
+              className={[
+                'artifact-quick-edit-send w-[24px] h-[24px] rounded-full flex items-center justify-center shrink-0',
+                'border-0 p-0 transition-[background,opacity,transform] active:scale-[.92]',
+                canSend
+                  ? 'bg-[var(--accent-solid)] text-[var(--accent-solid-ink)] opacity-100 cursor-pointer'
+                  : 'bg-transparent text-ink opacity-45 cursor-default',
+              ].join(' ')}
             >
               <ArrowUpIcon />
             </Button>

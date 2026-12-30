@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, useInsertionEffect } from 
 import Ico from '../Icons';
 import { ActionBar, Button, Card, Input, Tabs, TabList, Tab } from '../ui';
 import { Crumb, CrumbSep } from '../ui/Crumb';
+import { SidePanel } from '../SidePanel';
 import { MarkdownContent } from '../markdown/MarkdownContent';
 import { answerMarkdown } from './galleryAnswer';
 import { useTranslation } from '../../../lib/i18n';
@@ -38,7 +39,7 @@ const SEARCH_SETTLE_MS = 1000;
 
 // The same pill tabs as the own-work panel on Home, wrapping rather than
 // scrolling sideways.
-const pillTab = 'mb-0 rounded-full border border-solid border-line-2 px-3 py-1 [font-family:inherit] text-sm font-medium text-[var(--ink-2)] hover:text-[var(--ink)] aria-[selected=true]:border-[var(--ink)] aria-[selected=true]:bg-[var(--ink)] aria-[selected=true]:text-[var(--surface)]';
+const pillTab = 'mb-0 rounded-full border border-solid border-line px-3 py-1 [font-family:inherit] text-sm font-medium text-[var(--ink-2)] hover:text-[var(--ink)] aria-[selected=true]:border-[var(--ink)] aria-[selected=true]:bg-[var(--ink)] aria-[selected=true]:text-[var(--surface)]';
 
 function Meta({ entry }) {
   const { t } = useTranslation('shell');
@@ -145,17 +146,16 @@ function Example({ entry, openExternal }) {
   );
 }
 
-function Detail({ entry, position, total, query, onBack, onGallery = onBack, onStep, crumb, onStart, onOwnWork, onHide, openExternal, reserveCorner, focusRequest, homeState }) {
+function Detail({ entry, position, total, query, onBack, onGallery = onBack, onStep, crumb, onStart, onOwnWork, onHide, openExternal, reserveCorner, focusRequest, headingRef, homeState }) {
   const now = startsNow(entry, homeState);
   // A report that refreshes is made from public data, not a sample.
   const runNote = entry.sample?.refreshes || entry.sample?.publicData ? 'gallery.tryItPublicNote' : 'gallery.tryItNote';
   const { t } = useTranslation('shell');
-  const headingRef = useRef(null);
   // Opening an example hides the row that had focus, which would drop focus to
   // the page and leave Escape and the arrow keys with nothing to act on.
   useEffect(() => {
     if (focusRequest) headingRef.current?.focus();
-  }, [focusRequest]);
+  }, [focusRequest, headingRef]);
   const english = useEnglish();
   const minutes = runMinutes(entry.seconds);
   const facts = [
@@ -202,10 +202,9 @@ function Detail({ entry, position, total, query, onBack, onGallery = onBack, onS
       <div className={`px-4 py-3 border-t border-line flex flex-col gap-2 ${reserveCorner ? 'pr-12' : ''}`}>
         <ActionBar
           size="md"
-          primary={{ label: t(now ? 'gallery.tryIt' : 'gallery.start'), onClick: () => onStart(entry, now) }}
+          primary={{ label: t(now ? 'gallery.tryIt' : 'gallery.start'), onClick: () => onStart(entry, now), tooltip: t(now ? runNote : 'gallery.startNote') }}
           secondary={takesOwnFile(entry) && onOwnWork ? { label: t('gallery.ownFile'), onClick: onOwnWork } : null}
         />
-        <p className="m-0 text-sm text-ink-3 text-right">{t(now ? runNote : 'gallery.startNote')}</p>
       </div>
     </div>
   );
@@ -254,6 +253,7 @@ export default function GalleryColumn({
   const { query, category, mode = null, openId } = place;
   const setQuery = (value) => update({ query: value });
   const setCategory = (value) => update({ category: value });
+  const headingRef = useRef(null);
   const [focusDetail, setFocusDetail] = useState(0);
   const [focusList, setFocusList] = useState(null);
   const searchRef = useRef(null);
@@ -281,7 +281,7 @@ export default function GalleryColumn({
     if (!manifest) {
       focusOnLoadRef.current = true;
       statusRef.current?.focus();
-    } else if (openId) setFocusDetail((n) => n + 1);
+    } else if (openId) headingRef.current?.focus();
     else landing()?.focus();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusSearch]);
@@ -308,7 +308,7 @@ export default function GalleryColumn({
     focusOnLoadRef.current = false;
     const active = document.activeElement;
     if (active && active !== document.body && !asideRef.current?.contains(active)) return;
-    if (placeRef.current.openId) setFocusDetail((n) => n + 1);
+    if (placeRef.current.openId) headingRef.current?.focus();
     else landing()?.focus();
   }, [manifest]);
   const retry = () => {
@@ -397,14 +397,18 @@ export default function GalleryColumn({
     if (event.key === 'ArrowRight') step(1);
   };
 
+  const Frame = variant === 'panel' ? SidePanel : 'aside';
   const tabs = view ? [{ category: ALL_CATEGORIES, label: t('gallery.all') }, ...view.categories.map((name) => ({ category: name, label: name }))] : [];
 
   return (
-    <aside
+    // Beside Home it is the shared right-hand panel; in the phone's sheet it
+    // fills the sheet.
+    <Frame
       ref={asideRef}
       aria-labelledby="home-gallery-title"
       onKeyDown={onKeyDown}
-      className={`home-gallery flex flex-col min-h-0 h-full overflow-hidden bg-[var(--sidebar-bg,var(--surface))] ${variant === 'panel' ? 'border border-solid border-line rounded-xl shadow-sh-2' : ''} ${className}`}
+      {...(variant === 'panel' ? { floating: false } : null)}
+      className={`home-gallery flex flex-col min-h-0 h-full overflow-hidden ${variant === 'panel' ? '' : 'bg-[var(--sidebar-bg,var(--surface))]'} ${className}`}
     >
       {opened ? (
         <Detail
@@ -428,6 +432,7 @@ export default function GalleryColumn({
           onHide={() => onHide('button')}
           openExternal={openExternal}
           reserveCorner={reserveCorner}
+          headingRef={headingRef}
           focusRequest={focusDetail}
         />
       ) : null}
@@ -538,6 +543,6 @@ export default function GalleryColumn({
           )}
         </div>
       </div>
-    </aside>
+    </Frame>
   );
 }
