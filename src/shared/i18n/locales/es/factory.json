@@ -1926,15 +1926,55 @@
     "checkedOut": "Primero saca {repo} de {branch}: Corregir mi PR trabaja en esa rama en su propia carpeta.",
     "diverged": "Tu {branch} tiene commits que el PR no tiene. Haz push de ellos o elimínalos primero.",
     "invalid": "Git no puede usar esto como nombre de rama. Cámbialo para activar Iniciar.",
-    "gitFailed": "Cowork no pudo crear la rama en {repo}. Corrige lo que indica Git y vuelve a hacer clic en Iniciar.",
-    "gitFailedAnywhere": "Cowork no pudo crear la rama. Corrige lo que indica Git y vuelve a hacer clic en Iniciar.",
-    "unanswered": "Cowork no pudo crear la rama. Vuelve a hacer clic en Iniciar.",
+    "unanswered": "Cowork no pudo crear la rama. Haz clic en Reintentar.",
     "uncheckable": "Cowork no pudo comprobar el nombre. Iniciar lo comprueba de nuevo.",
     "noRepository": {
       "title": "Añade un repositorio a este proyecto",
       "body": "{agent} escribe código y este proyecto no tiene ningún repositorio. Iniciar seguirá desactivado hasta que tenga uno.",
       "noRemoteBody": "{agent} escribe código y las carpetas de este proyecto no tienen ningún remoto. Iniciar seguirá desactivado hasta que el proyecto tenga un repositorio con un remoto.",
       "settings": "Configuración del proyecto"
+    }
+  },
+  "agentStart": {
+    "offWhile": "No está disponible mientras se inicia {agent}.",
+    "repositories": "El inicio de {agent} en cada repositorio",
+    "checking": "{count, plural, one {Comprobando # repositorio} other {Comprobando # repositorios}}",
+    "fetching": "{count, plural, one {Obteniendo # repositorio} other {Obteniendo # repositorios}}",
+    "making": "{count, plural, one {Creando la rama en # repositorio} other {Creando la rama en # repositorios}}",
+    "phase": {
+      "waiting": "En espera",
+      "checking": "Comprobando el remoto",
+      "fetching": "Obteniendo {branch}",
+      "fetchingBase": "Obteniendo la rama base",
+      "making": "Creando la rama",
+      "done": "Listo",
+      "failed": "Error"
+    },
+    "meter": "{repo}: {phase}",
+    "failed": {
+      "lineOne": "Cowork no pudo crear la rama en {repo}.",
+      "line": "{count, plural, one {Cowork no pudo crear la rama en # repositorio.} other {Cowork no pudo crear la rama en # repositorios.}}",
+      "titleOne": "Cowork no pudo crear la rama en {repo}",
+      "title": "{count, plural, one {Cowork no pudo crear la rama en # repositorio} other {Cowork no pudo crear la rama en # repositorios}}",
+      "group": "Error en {repo}",
+      "remove": "Quitar de este elemento de trabajo",
+      "removeNamed": "Quitar {repo} de este elemento de trabajo",
+      "fix": "{agent} no se inició. Corrige lo que indica Git y haz clic en Reintentar.",
+      "fixOrRemove": "{count, plural, one {{agent} no se inició. Corrige lo que indica Git, o quita el repositorio que falló, y haz clic en Reintentar.} other {{agent} no se inició. Corrige lo que indica Git, o quita los repositorios que fallaron, y haz clic en Reintentar.}}"
+    },
+    "held": {
+      "shell": "Esta versión de Cowork no puede iniciar {agent} en este entorno.",
+      "skillsRefused": "Una habilidad que usa {agent} impide que se inicie. Abre Detalles para corregirla.",
+      "skillsWarned": "Una habilidad que usa {agent} tiene una advertencia. Abre Detalles para revisarla.",
+      "readFailed": "Cowork no pudo leer lo que {agent} necesita para iniciarse. Inténtalo de nuevo.",
+      "reopened": "Los repositorios de este elemento de trabajo cambiaron. Haz clic en Iniciar para iniciar {agent} con ellos.",
+      "removed": "Los repositorios de este elemento de trabajo cambiaron. Haz clic en Reintentar para iniciar {agent} con ellos.",
+      "notOnThem": "Los repositorios de este elemento de trabajo cambiaron. {agent} aún no se ha iniciado con ellos."
+    },
+    "blocked": {
+      "taken": "{repo} ya tiene una rama que ocupa este nombre. Cambia el nombre en Detalles.",
+      "checkedOut": "{repo} tiene activa la rama del PR. Primero cámbialo a otra rama.",
+      "diverged": "Tu rama en {repo} tiene commits que el PR no tiene. Haz push de ellos o elimínalos primero."
     }
   },
   "records": {

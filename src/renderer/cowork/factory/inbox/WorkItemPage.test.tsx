@@ -13,6 +13,7 @@ import type { LibraryWrites } from '../asks/useFactoryAsks';
 import { WorkItemDescription } from '../library/LibraryPage';
 import { clearPageDraft, flushPageDrafts } from '../library/pageDraft';
 import type { PageSave, PageSummary, PageVersion } from '../library/pages';
+import type { HandoffStart } from '../start/handoffStart';
 /* The Description's edit loads the editor as its own chunk. Loading it here
    first keeps that load out of the edit test's wait for the editor. */
 import '../../components/markdown/MarkdownEditor';
@@ -197,6 +198,32 @@ it('says so when copying the ID fails, and copies it on the next click', async (
   await userEvent.click(id);
   expect(copyText).toHaveBeenCalledTimes(2);
   await waitFor(() => expect(within(details).getByRole('status')).toHaveTextContent('Copied'));
+});
+
+/* The ask leaves the page before the history says that Build's go came. */
+it('offers no second Start of the next agent while one runs', () => {
+  const data = snapshot({ work_items: [workItem(12, { id: ID, flow_step: 'start_work', work_kind: 'feature', session_ids: ['plan'] })],
+    sessions: [agent('plan', ID, { flow_agent: 'start_work', state: 'done', group: 'ended', action_code: null })] });
+  const start: HandoffStart = { id: 's', agent: 'build', harness: 'claude_code', ask_id: 'next', answers: ['next'], since: '2026-12-04T12:00:00Z', asked: true, end: null };
+  const shown = (running?: HandoffStart) => <WorkItemPage entry={{ ...buildEntries(data)[0], start: running }} titleOf={() => undefined} models={undefined} />;
+  const view = render(shown());
+  expect(screen.getByRole('button', { name: 'Start Build' })).toBeVisible();
+  view.rerender(shown(start));
+  expect(screen.queryByRole('button', { name: 'Start Build' })).toBeNull();
+});
+
+it("reads Working beside the title, as the stage row does, while the next agent starts, and the work item's standing otherwise", () => {
+  const shown = (start: HandoffStart) => <WorkItemPage entry={{ ...entry(), start }} titleOf={() => undefined} models={undefined} />;
+  const start: HandoffStart = { id: 's', agent: 'build', harness: 'claude_code', ask_id: 'next', answers: ['next'], since: '2026-12-04T12:00:00Z', asked: true, end: null };
+  const view = render(shown(start));
+  const state = () => document.querySelector('.factory-wi-title__state');
+  expect(state()).toHaveTextContent(/^Working$/);
+  expect(state()).toHaveAttribute('data-standing', 'working');
+  view.rerender(shown({ ...start, end: { kind: 'held', held: { by: 'not_sent' } } }));
+  expect(state()).not.toHaveTextContent('Working');
+  /* Another agent's question waits meanwhile. */
+  view.rerender(<WorkItemPage entry={{ ...entry(), start, standing: 'needs_you' }} titleOf={() => undefined} models={undefined} />);
+  expect(state()).toHaveTextContent('Needs you');
 });
 
 it('drops "Copied" when the page shows another work item', async () => {
