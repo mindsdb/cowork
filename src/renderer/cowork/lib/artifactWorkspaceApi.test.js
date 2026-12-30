@@ -8,6 +8,7 @@ vi.mock('../api', () => ({ authFetch: vi.fn(), BASE: '/api/v1' }));
 import {
   artifactRef,
   canUseArtifactWorkspace,
+  createDraftFileLink,
   createDraftLink,
   deleteArtifactStats,
   loadArtifactAudience,
@@ -298,6 +299,21 @@ describe('createDraftLink', () => {
 
   it('refuses to call without a full identity', async () => {
     await expect(createDraftLink('', 'x')).rejects.toThrow('Artifact has no full identity');
+  });
+
+  // A web <video> (ENG-6072): a link to one file of the draft, by its draft URL.
+  it('links one file of a draft by its path, and takes only a draft host link', async () => {
+    const link = { url: 'https://draft.mindshub.co/_t/v1.a.b/cuts/promo%209x16.mp4', expiresAt: 1_900_000_000 };
+    authFetch.mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve(link) });
+
+    await expect(createDraftFileLink('/api/v1/artifacts/drafts/p1/7db94eb8f0a54c7e9c1d2b3a4f5e6d70/cuts/promo%209x16.mp4?v=3'))
+      .resolves.toEqual(link);
+    const [url, options] = authFetch.mock.calls.at(-1);
+    expect(url).toBe('/api/v1/artifacts/drafts/p1/7db94eb8f0a54c7e9c1d2b3a4f5e6d70/link');
+    expect(JSON.parse(options.body)).toEqual({ path: 'cuts/promo 9x16.mp4' });
+
+    authFetch.mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ url: 'https://elsewhere.example/_t/x/a.mp4' }) });
+    await expect(createDraftFileLink('/api/v1/artifacts/drafts/p1/7db94eb8f0a54c7e9c1d2b3a4f5e6d70/a.mp4')).rejects.toThrow();
   });
 });
 

@@ -5,7 +5,7 @@ import { load } from 'js-yaml';
 import {
   canDownloadArtifact, canDownloadOrgDraft, canShowInBrowserTab,
   canPreviewLocally, canPreviewOrgDraft, isFilePageArtifact, isImageArtifact, isInlineArtifact, isInlinePreviewable,
-  isPublishableArtifact, isWidgetArtifact, PUBLISHABLE_FILE_EXTS,
+  isPublishableArtifact, isVideoArtifact, isWidgetArtifact, PUBLISHABLE_FILE_EXTS,
 } from './artifactKinds';
 
 const FIXTURES = load(readFileSync(resolve(import.meta.dirname, 'artifactSurfaces.yaml'), 'utf-8'));
@@ -233,5 +233,18 @@ describe('isWidgetArtifact', () => {
     expect(isWidgetArtifact({})).toBe(false);
     expect(isWidgetArtifact(null)).toBe(false);
     expect(isWidgetArtifact({ display: 1 })).toBe(false);
+  });
+});
+
+describe('isVideoArtifact (ENG-6072)', () => {
+  it('is true for mp4, m4v and webm, by declared ext or path', () => {
+    expect(isVideoArtifact({ ext: '.mp4', path: '/a/promo.mp4' })).toBe(true);
+    expect(isVideoArtifact({ path: '/a/promo.WEBM' })).toBe(true);
+    expect(isVideoArtifact({ path: '/a/clip.m4v' })).toBe(true);
+  });
+  it('is false for anything else', () => {
+    expect(isVideoArtifact({ path: '/a/promo.video.json' })).toBe(false);
+    expect(isVideoArtifact({ path: '/a/logo.png' })).toBe(false);
+    expect(isVideoArtifact(null)).toBe(false);
   });
 });

@@ -15,6 +15,12 @@
 //   <ToggleGroup size="sm" ... />
 //   <ToggleGroup disabled={busy} ... />
 //   <ToggleGroup block ... />   fills its column, options equal width
+//   <ToggleGroup wrap ... />    wraps onto more lines on a narrow screen
+//
+// Several options at once: pass `values` and `onValuesChange` in place of
+// `value` and `onValueChange`. At least one stays pressed.
+//
+//   <ToggleGroup values={sounds} onValuesChange={setSounds} options={…} />
 //
 // The selected fill is one pill that slides to the chosen option rather than
 // each option painting its own, so a change reads as motion, not a swap.
@@ -48,8 +54,13 @@ export interface ToggleGroupOption {
 }
 
 export interface ToggleGroupProps {
-  value: string;
-  onValueChange: (value: string) => void;
+  value?: string;
+  onValueChange?: (value: string) => void;
+  /** Several options pressed at once, in place of `value`. */
+  values?: string[];
+  onValuesChange?: (values: string[]) => void;
+  /** Wraps onto more lines rather than overflowing (each option paints its own fill). */
+  wrap?: boolean;
   options: ToggleGroupOption[];
   size?: 'sm' | 'md';
   disabled?: boolean;
@@ -62,8 +73,11 @@ export interface ToggleGroupProps {
 }
 
 export function ToggleGroup({
-  value,
+  value = '',
   onValueChange,
+  values,
+  onValuesChange,
+  wrap = false,
   options,
   size = 'md',
   disabled = false,
@@ -79,6 +93,11 @@ export function ToggleGroup({
   const [pill, setPill] = useState<{ x: number; w: number } | null>(null);
   // The pill lands without sliding on first paint; only later moves animate.
   const [settled, setSettled] = useState(false);
+  const multiple = Array.isArray(values);
+  // One sliding pill needs one selection on one line; otherwise each pressed
+  // option paints its own fill.
+  const slides = !multiple && !wrap;
+  const pressed = (v: string) => (multiple ? values.includes(v) : value === v);
 
   // Measured, not computed: option widths change when labels hide at narrow
   // widths, and content-sized options change width on their own (a label
@@ -87,7 +106,7 @@ export function ToggleGroup({
   useLayoutEffect(() => {
     const group = groupRef.current;
     const measure = () => {
-      const el = items.current.get(value);
+      const el = slides ? items.current.get(value) : undefined;
       // No layout (hidden, or a DOM without one): the option paints its own fill.
       setPill(el && el.offsetWidth ? { x: el.offsetLeft, w: el.offsetWidth } : null);
     };
@@ -97,7 +116,7 @@ export function ToggleGroup({
     observer.observe(group);
     items.current.forEach((el) => observer.observe(el));
     return () => observer.disconnect();
-  }, [value, options.length]);
+  }, [value, options.length, slides]);
   useLayoutEffect(() => {
     if (!pill || settled) return undefined;
     const frame = requestAnimationFrame(() => setSettled(true));
@@ -106,17 +125,23 @@ export function ToggleGroup({
 
   return (
     <BaseToggleGroup
-      value={[value]}
+      value={multiple ? values : [value]}
+      multiple={multiple}
       onValueChange={(newValue) => {
+        if (multiple) {
+          // Keep at least one pressed.
+          if (newValue.length) onValuesChange?.(newValue);
+          return;
+        }
         // BaseToggleGroup returns an array; we want single-select behavior.
         // When clicking the already-active item, newValue removes it
         // (empty array) — ignore that to keep one always selected.
         const next = newValue.find((v) => v !== value);
-        if (next) onValueChange(next);
+        if (next) onValueChange?.(next);
       }}
       disabled={disabled}
       ref={groupRef}
-      className={cn('relative items-center', block ? 'flex w-full' : 'inline-flex', disabled && 'opacity-[0.55]', className)}
+      className={cn('relative items-center', block ? 'flex w-full' : 'inline-flex', wrap && 'flex-wrap gap-0.5', disabled && 'opacity-[0.55]', className)}
       style={{
         padding: cs.padding,
         borderRadius: cs.borderRadius,
@@ -153,7 +178,7 @@ export function ToggleGroup({
         // separator — hidden (not removed, so nothing reflows) whenever
         // either side of the boundary is the current selection.
         const prev = options[i - 1];
-        const dividerHidden = value === opt.value || (prev && value === prev.value);
+        const dividerHidden = pressed(opt.value) || (prev && pressed(prev.value));
         const toggle = (
           <BaseToggle
             value={opt.value}
@@ -191,7 +216,7 @@ export function ToggleGroup({
         );
         return (
           <Fragment key={opt.value}>
-            {i > 0 && (
+            {i > 0 && !wrap && (
               <span
                 aria-hidden="true"
                 style={{

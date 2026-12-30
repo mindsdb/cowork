@@ -24,6 +24,15 @@ vi.mock('../ChannelsView', () => ({ default: () => <div data-testid="channels-st
 
 import SettingsView from './SettingsView';
 
+// The image, video, music, voice-over and decision models sit under Show more (ENG-6108).
+function renderOpen(ui) {
+  const view = render(ui);
+  const more = screen.queryByRole('button', { name: 'Show more' });
+  if (more) fireEvent.click(more);
+  return view;
+}
+
+
 const MINDS = { type: 'minds-cloud', apiKey: '***', mindsUrl: 'https://api.mindshub.ai' };
 const COMPAT = { type: 'openai-compatible', apiKey: '', baseUrl: 'http://localhost:11434/v1' };
 
@@ -78,20 +87,20 @@ afterEach(() => { host.isWeb = false; });
 
 describe('the router row', () => {
   it('is hidden once the server routes with a decision model', async () => {
-    render(<Harness initial={settingsFor('minds-cloud', MINDS, { routing: { mode: 'jev' } })} />);
+    renderOpen(<Harness initial={settingsFor('minds-cloud', MINDS, { routing: { mode: 'jev' } })} />);
     expect(await screen.findByText('Planning model')).toBeInTheDocument();
     expect(screen.queryByText(ROUTER_ROW)).toBeNull();
   });
 
   it('stays on openai-compatible, where its pick is the only router model', async () => {
-    render(<Harness initial={settingsFor('openai-compatible', COMPAT, { routing: { mode: 'llm', routerProvider: 'openai-compatible' } })} />);
+    renderOpen(<Harness initial={settingsFor('openai-compatible', COMPAT, { routing: { mode: 'llm', routerProvider: 'openai-compatible' } })} />);
     expect(await screen.findByText(ROUTER_ROW)).toBeInTheDocument();
   });
 
   it("follows the server's resolution, not the stored provider", async () => {
     // Stored on MindsHub with no key; the server resolved the role to the
     // org's openai-compatible endpoint, whose gate runs on this pick.
-    render(<Harness initial={settingsFor('minds-cloud', MINDS, {
+    renderOpen(<Harness initial={settingsFor('minds-cloud', MINDS, {
       routing: { mode: 'llm', routerProvider: 'openai-compatible' },
       gate: { provider: 'openai-compatible', model: 'llama', followsRouterPick: true },
     })} />);
@@ -99,7 +108,7 @@ describe('the router row', () => {
   });
 
   it('stays on an older server, which still gates on it', async () => {
-    render(<Harness initial={settingsFor('minds-cloud', MINDS)} />);
+    renderOpen(<Harness initial={settingsFor('minds-cloud', MINDS)} />);
     expect(await screen.findByText(ROUTER_ROW)).toBeInTheDocument();
   });
 });
@@ -110,7 +119,7 @@ describe('the Fast answers with Jev switch', () => {
     ['another provider', 'openai-compatible', COMPAT, { mode: 'llm' }],
     ["an org's own decision model off MindsHub", 'openai-compatible', COMPAT, { mode: 'own' }],
   ])('is absent on %s, where it would change nothing', async (_name, type, card, routing) => {
-    render(<Harness initial={settingsFor(type, card, { routing })} />);
+    renderOpen(<Harness initial={settingsFor(type, card, { routing })} />);
     await expandAdvanced();
     expect(screen.getByText('Max steps per task')).toBeInTheDocument();
     expect(screen.queryByLabelText(SWITCH)).toBeNull();
@@ -118,7 +127,7 @@ describe('the Fast answers with Jev switch', () => {
 
   it.each([['the LLM gate', 'llm'], ["an org's own decision model", 'own']])(
     'shows with %s when coding runs on MindsHub, for the completion check', async (_name, mode) => {
-      render(<Harness initial={settingsFor('minds-cloud', MINDS, { routing: { mode } })} />);
+      renderOpen(<Harness initial={settingsFor('minds-cloud', MINDS, { routing: { mode } })} />);
       await expandAdvanced();
       expect(screen.getByLabelText(SWITCH)).toBeChecked();
     },
@@ -126,7 +135,7 @@ describe('the Fast answers with Jev switch', () => {
 
   it('shows on a server that sends no budget settings', async () => {
     const { maxToolRounds: _r, maxContinuations: _c, ...noBudgets } = settingsFor('minds-cloud', MINDS, { routing: { mode: 'jev' } });
-    render(<Harness initial={noBudgets} />);
+    renderOpen(<Harness initial={noBudgets} />);
     await expandAdvanced();
     expect(screen.getByLabelText(SWITCH)).toBeChecked();
     expect(screen.queryByText('Max steps per task')).toBeNull();
@@ -134,20 +143,20 @@ describe('the Fast answers with Jev switch', () => {
 
   it('shows beside the budget rows on hosted web', async () => {
     host.isWeb = true;
-    render(<Harness initial={settingsFor('minds-cloud', MINDS, { routing: { mode: 'jev' } })} />);
+    renderOpen(<Harness initial={settingsFor('minds-cloud', MINDS, { routing: { mode: 'jev' } })} />);
     await expandAdvanced();
     expect(screen.getByLabelText(SWITCH)).toBeChecked();
     expect(screen.getByText('Max steps per task')).toBeInTheDocument();
   });
 
   it('shows off once the organization turned Jev off', async () => {
-    render(<Harness initial={settingsFor('minds-cloud', MINDS, { routing: { mode: 'off' }, jevDecisionsEnabled: false })} />);
+    renderOpen(<Harness initial={settingsFor('minds-cloud', MINDS, { routing: { mode: 'off' }, jevDecisionsEnabled: false })} />);
     await expandAdvanced();
     expect(screen.getByLabelText(SWITCH)).not.toBeChecked();
   });
 
   it('shows off and disabled while zero data retention is on', async () => {
-    render(<Harness initial={settingsFor('minds-cloud', MINDS, { routing: { mode: 'jev', zdr: true } })} />);
+    renderOpen(<Harness initial={settingsFor('minds-cloud', MINDS, { routing: { mode: 'jev', zdr: true } })} />);
     await expandAdvanced();
     expect(screen.getByLabelText(SWITCH)).not.toBeChecked();
     expect(screen.getByLabelText(SWITCH)).toHaveAttribute('aria-disabled', 'true');
@@ -155,7 +164,7 @@ describe('the Fast answers with Jev switch', () => {
   });
 
   it('stays usable when the server says zero data retention is off', async () => {
-    render(<Harness initial={settingsFor('minds-cloud', MINDS, { routing: { mode: 'jev', zdr: false } })} />);
+    renderOpen(<Harness initial={settingsFor('minds-cloud', MINDS, { routing: { mode: 'jev', zdr: false } })} />);
     await expandAdvanced();
     expect(screen.getByLabelText(SWITCH)).toBeChecked();
     expect(screen.getByLabelText(SWITCH)).not.toHaveAttribute('aria-disabled', 'true');
@@ -163,7 +172,7 @@ describe('the Fast answers with Jev switch', () => {
 
   it('saves turning Jev off', async () => {
     const onSave = vi.fn(async () => {});
-    render(<SettingsView
+    renderOpen(<SettingsView
       settings={settingsFor('minds-cloud', MINDS, { routing: { mode: 'jev' } })}
       setSetting={vi.fn()} onSave={onSave}
       theme="dark" onThemeChange={vi.fn()} skin="default" onSkinChange={vi.fn()}
@@ -184,7 +193,7 @@ describe('the Fast answers with Jev switch', () => {
 describe('the Decision model group', () => {
   it('signed in to MindsHub, is just Jev in the Model router card, with no fields', async () => {
     for (const routing of [undefined, { mode: 'jev' }, { mode: 'jev', canSetDecisionModel: true }]) {
-      const { unmount } = render(<Harness initial={settingsFor('minds-cloud', MINDS, { routing })} />);
+      const { unmount } = renderOpen(<Harness initial={settingsFor('minds-cloud', MINDS, { routing })} />);
       expect(await screen.findByText('Planning model')).toBeInTheDocument();
       // Folded under Show more after the coding model.
       expect(screen.queryByText('Decision model')).toBeNull();
@@ -199,7 +208,7 @@ describe('the Decision model group', () => {
   it('without MindsHub, is absent for whoever may not change the provider, and on an older server', async () => {
     const local = { ...COMPAT, name: 'Local' };
     for (const routing of [undefined, { mode: 'llm' }, { mode: 'llm', canSetDecisionModel: false }]) {
-      const { unmount } = render(<Harness initial={settingsFor('openai-compatible', local, { routing })} />);
+      const { unmount } = renderOpen(<Harness initial={settingsFor('openai-compatible', local, { routing })} />);
       expect(await screen.findByText('Planning model')).toBeInTheDocument();
       expect(screen.queryByText('Decision model')).toBeNull();
       expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull();
@@ -209,7 +218,7 @@ describe('the Decision model group', () => {
 
   it('sits with the provider settings, and its fields save with the form', async () => {
     const onSave = vi.fn(async () => {});
-    render(<SettingsView
+    renderOpen(<SettingsView
       settings={settingsFor('openai-compatible', { ...COMPAT, name: 'Local' }, { routing: { mode: 'llm', routerProvider: 'openai-compatible', canSetDecisionModel: true } })}
       setSetting={vi.fn()} onSave={onSave}
       theme="dark" onThemeChange={vi.fn()} skin="default" onSkinChange={vi.fn()}
