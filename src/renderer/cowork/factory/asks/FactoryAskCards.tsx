@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useState, type ReactElement, type ReactNode } from 'react';
+import { useCallback, useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type FocusEvent, type ReactElement, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { COORDINATOR_LIFECYCLE_KINDS, isOneOf, type WorkItemMode } from '../../../../shared/factory-contract';
 import { isAntonRefusal, isHeldRefusal, type LaunchRefusal, type LaunchResult } from '../../../../shared/factory-launch';
@@ -248,6 +248,39 @@ function StageCard({ ask, slot, children }: { ask: FactoryAsk; slot: HTMLElement
 const NO_HANDOFFS: readonly FactoryAsk[] = [];
 
 /** The Inbox, work-item page, and agent tab render the same Ask projection. */
+/* A sign-off's card leaves as its click signs off, with the focus of the
+   button it was, and the next agent's card comes in its place, in one update
+   or two. That card then takes the focus, unless the person moved it. On the
+   work item page, the stage row keeps it (useKeptFocus). */
+function useNextAgentFocus(asks: readonly FactoryAsk[]) {
+  const list = useRef<HTMLDivElement>(null);
+  const held = useRef<{ readonly by: Element; readonly signOff: FactoryAsk } | null>(null);
+  useLayoutEffect(() => {
+    if (!held.current || held.current.by.isConnected) return;
+    const { signOff } = held.current;
+    if (document.activeElement && document.activeElement !== document.body) {
+      held.current = null;
+      return;
+    }
+    const next = asks.find(ask => ask.state === 'open' && ask.handoff?.kind === 'next' && ask.project_id === signOff.project_id
+      && ask.work_item_id === signOff.work_item_id && ask.session_id === signOff.session_id);
+    const card = next && list.current?.querySelector<HTMLElement>(`[data-factory-ask="${CSS.escape(next.ask_id)}"]`);
+    if (!card) return;
+    held.current = null;
+    card.focus({ preventScroll: true });
+  });
+  return {
+    ref: list,
+    onFocus: (event: FocusEvent) => {
+      const id = event.target.closest('[data-factory-ask]')?.getAttribute('data-factory-ask');
+      const signOff = asks.find(ask => ask.ask_id === id && ask.kind === 'sign_off');
+      held.current = signOff ? { by: event.target, signOff } : null;
+    },
+    /* A button that turns off as it is clicked can blur to nothing. */
+    onBlur: (event: FocusEvent) => { if (event.relatedTarget) held.current = null; },
+  };
+}
+
 export function FactoryAskCards({ asks: given, handoffs = NO_HANDOFFS, revealedAsk, agentName, agentRow, workItemTitle, workItemMode, onAnswer, onOpenAgent, inAgentView, onOpenTerminal, onOpenPage, onStarted, onOutcome, announce, models, modelMeta, recoveries, retainStarts, signOffFirst, autoStarts, onOpenWorkItem, terminalBelow,
   layout = 'cards', extraRows = [], foldRepeated = true, stopHereFailures, transcript }: FactoryAskCardsProps) {
   const { t } = useTranslation('factory');
@@ -263,6 +296,7 @@ export function FactoryAskCards({ asks: given, handoffs = NO_HANDOFFS, revealedA
   if (drawn !== openings) setOpenings(drawn);
   const asks = drawnOpenings(drawn, given);
   const routes = [...asks, ...drawnOpenings(drawn, handoffs)];
+  const nextAgentFocus = useNextAgentFocus(asks);
   /* The sign-off whose buttons end the work item page's stage line. It
      draws there alone, outside any repeated agent's group. */
   const stageLine = useContext(StageLineContext);
@@ -462,7 +496,7 @@ export function FactoryAskCards({ asks: given, handoffs = NO_HANDOFFS, revealedA
   /* A Stop here's error row shows above the cards too. In full, an answered
      ask leaves, as it leaves the rows it stands for. */
   if (!rows) {
-    return <div className="flex flex-col gap-2 empty:hidden">
+    return <div className="flex flex-col gap-2 empty:hidden" {...nextAgentFocus}>
       {stopHereRows.length > 0 && <AskRows count={stopHereRows.length}>{stopHereRows}</AskRows>}
       {sorted.map(ask => render(ask, false))}
     </div>;

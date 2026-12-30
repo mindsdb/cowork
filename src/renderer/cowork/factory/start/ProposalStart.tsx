@@ -32,8 +32,9 @@ import { useBranchLine } from './useBranchLine';
 import type { RepositoryRemoval } from './useRepositoryRemoval';
 import { dropSpawnChecks, keepSpawnChecks, useAntonRefusal, useSpawnChecks } from './spawnChecks';
 import { startHold } from './startGate';
+import { readInTime } from './readInTime';
 import {
-  beginStart, readInTime, restoreRefusedStart, useKeptStartPick, useStartRecord, type StartOf, type StartRun,
+  beginStart, restoreRefusedStart, useKeptStartPick, useStartRecord, type StartOf, type StartRun,
 } from './startRecord';
 import { skillLines } from '../skills/skillLayerLabels';
 import { useSkillDependenciesSupported } from '../skills/skillDependencies';
@@ -474,6 +475,7 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
         ?? (pick.launch_mode === 'mindshub' && ask?.launch_failure_reason === 'mindshub_cost_records_pending'
           ? { code: 'go_refused', go: 'mindshub_cost_records_pending' } : null)}
       heldError={endedError} starting={running !== null} retries={ended ? endRetriesOnCard(ended) : branchRefusalRetries(branch.refusal)}
+      pastWarnings={branch.refusal?.error === 'git_failed'}
       onReread={askId ? () => dropSpawnChecks(askId) : undefined} onPendingConfirmed={onStarted}
       failureMessage={t('startBox.answerFailed')}>
       {offered && !later && <StartLine text={line} />}

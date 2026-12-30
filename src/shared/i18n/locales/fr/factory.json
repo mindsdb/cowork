@@ -1957,6 +1957,7 @@
     "held": {
       "shell": "Cette version de Cowork ne peut pas démarrer « {agent} » dans cet environnement.",
       "skillsRefused": "Une compétence utilisée par « {agent} » empêche son démarrage. Ouvrez Détails pour la corriger.",
+      "skillsWarned": "Une compétence utilisée par « {agent} » comporte un avertissement. Ouvrez Détails pour le consulter.",
       "readFailed": "Cowork n’a pas pu lire ce dont « {agent} » a besoin pour démarrer. Réessayez.",
       "reopened": "Les dépôts de cet élément de travail ont changé. Cliquez sur Démarrer pour lancer « {agent} » avec eux.",
       "removed": "Les dépôts de cet élément de travail ont changé. Cliquez sur Réessayer pour lancer « {agent} » avec eux.",

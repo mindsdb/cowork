@@ -20,8 +20,9 @@ import { handoffStarts } from './handoffStart';
 import { ProposalStart, type AnswerAsk } from './ProposalStart';
 import { forgetSpawnChecks } from './spawnChecks';
 import { useStartsElsewhere } from './useStartsElsewhere';
+import { START_READS_DEADLINE_MS } from './readInTime';
 import {
-  beginStart, followStarts, forgetStartRecords, START_READS_DEADLINE_MS, startRecordOf, startSends, type HeldBy, type StartOf, type StartRun,
+  beginStart, followStarts, forgetStartRecords, startRecordOf, startSends, type HeldBy, type StartOf, type StartRun,
 } from './startRecord';
 
 const host = vi.hoisted(() => ({

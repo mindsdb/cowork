@@ -634,6 +634,9 @@ interface HostedStartProps extends StartCatalog {
   starting?: boolean;
   /* The start's failure names Retry as the click to try again, so Start reads so. */
   retries?: boolean;
+  /* The start that failed already went past the card's warnings, so its
+     button stays Retry, as the words over it name it. */
+  pastWarnings?: boolean;
   onReread?: () => void;
   settingsFixed?: boolean;
   onBegin?: (pick: FactoryStartPick) => StartRun | null;
@@ -663,6 +666,8 @@ export interface StartState {
   busy: boolean;
   refused: number;
   failed: boolean;
+  /* A check didn't read, so Start is off until the card's own Retry reads it again. */
+  unread: boolean;
   antonRefusal: AntonRefusal | null;
   /* The settings file behind a config_unreadable refusal reads again. */
   settingsFixed: boolean;
@@ -703,7 +708,7 @@ function refusalFixes(refusals: ReadonlyMap<string, RefusalAction | null>): Refu
 
 export function HostedStartComposer({ projectId, repositories, agentFolder = null, agent, flowAgent, workKind, pick, onPick, ready, startOff, startable, claudeOnly = false,
   freezePick, approvedPick, children, summary, handoff, underStart, startLine, models, modelMeta,
-  failureMessage, onBegin, onStart, onPendingConfirmed, heldRefusal, heldError, starting, retries = false, onReread, settingsFixed = false, details, asks = false }: HostedStartProps) {
+  failureMessage, onBegin, onStart, onPendingConfirmed, heldRefusal, heldError, starting, retries = false, pastWarnings = false, onReread, settingsFixed = false, details, asks = false }: HostedStartProps) {
   const { t } = useTranslation('factory');
   /* A change of harness waits for Codex's models, and Start waits for it. */
   const [switching, setSwitching] = useState(false);
@@ -720,7 +725,7 @@ export function HostedStartComposer({ projectId, repositories, agentFolder = nul
   const startButton = (
     <Button type="button" className="factory-start__go" data-factory-start="" aria-keyshortcuts="Meta+Enter" variant="primary" size="sm" disabled={!canStart || refusal?.code === 'setup_failed'}
       focusableWhenDisabled={busy} onClick={pressStart}>
-      {busy ? t('startBox.preparing') : gate === 'warned' && !showWarning ? t('launch.startAnyway') : retries ? t('asks.rows.retry') : t('startBox.start')}
+      {busy ? t('startBox.preparing') : gate === 'warned' && !showWarning && !pastWarnings ? t('launch.startAnyway') : retries ? t('asks.rows.retry') : t('startBox.start')}
       <kbd aria-hidden="true" className="ml-1 text-xs opacity-75">⌘↵</kbd>
     </Button>
   );
@@ -729,10 +734,11 @@ export function HostedStartComposer({ projectId, repositories, agentFolder = nul
   const reportState = useEffectEvent((state: StartState) => details?.onState(state));
   const refused = refusals.size;
   const failed = Boolean(error) || (refusal !== null && refusalFailsStart(refusal));
+  const unread = start.checks?.some(check => check.code === 'sidecar_waiting') ?? false;
   const antonRefusal = refusal !== null && isAntonRefusal(refusal) ? refusal : null;
   useEffect(() => {
-    reportState({ canStart: startNow, asks, confirms, busy, refused, failed, antonRefusal, settingsFixed });
-  }, [startNow, asks, confirms, busy, refused, failed, antonRefusal, settingsFixed]);
+    reportState({ canStart: startNow, asks, confirms, busy, refused, failed, unread, antonRefusal, settingsFixed });
+  }, [startNow, asks, confirms, busy, refused, failed, unread, antonRefusal, settingsFixed]);
   // ⌘↵ from any control in the card starts the work; the card only catches the key as it bubbles.
   const startKey = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === 'Enter' && event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey

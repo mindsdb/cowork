@@ -43,7 +43,8 @@ import type { StartHold } from './startGate';
    repositories: one needs a clone on this computer (`remote`), the Project
    didn't read (`failed`), or the work item names none of the several its
    Project has (`unselected`). checks: the ones that wait on the person. skills: the skill
-   preview refuses, or warns of something the person didn't see. gate: what
+   preview refuses, warns the person for the first time, or changed the
+   warnings they saw. gate: what
    the start gate holds on (startHold). read_failed: another read the start
    needs failed, or its reads didn't answer in time (readInTime). not_sent:
    this window sent nothing, or the request reached no sidecar. answer_refused:
@@ -54,7 +55,7 @@ import type { StartHold } from './startGate';
 export type HeldBy =
   | { readonly by: 'repositories'; readonly status: 'remote' | 'failed' | 'unselected' }
   | { readonly by: 'checks'; readonly checks: readonly LaunchCheck[] }
-  | { readonly by: 'skills'; readonly gate: 'refused' | 'warned' }
+  | { readonly by: 'skills'; readonly gate: 'refused' | 'warned' | 'changed' }
   | { readonly by: 'gate'; readonly hold: StartHold }
   | { readonly by: 'read_failed' }
   | { readonly by: 'not_sent' }
@@ -123,12 +124,6 @@ let records: readonly StartRecord[] = [];
 
 type Opening = Pick<FactoryAsk, 'ask_id' | 'opened_seq' | 'storeEpoch'>;
 
-/* The longest a start may read before it asks the sidecar, in ms. The login
-   shell, the CLI's version, the skill preview and the folder's preview each
-   give up after about 10 seconds, so a start whose reads answer asks well
-   within this. The Project's read has no limit of its own. */
-export const START_READS_DEADLINE_MS = 60_000;
-
 function changed(): void {
   records = [...entries.values()].map(entry => entry.record);
   listeners.forEach(notify => notify());
@@ -141,21 +136,6 @@ function subscribe(notify: () => void): () => void {
 
 function drop(askId: string): void {
   if (entries.delete(askId)) changed();
-}
-
-/* Answers as `reads` do, or fails once START_READS_DEADLINE_MS passed. A read
-   that never answers would otherwise keep its start running, and Start off on
-   every copy of the card. */
-export async function readInTime<T>(reads: Promise<T>): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(() => reject(new Error('A read the start needs did not answer in time')), START_READS_DEADLINE_MS);
-  });
-  try {
-    return await Promise.race([reads, late]);
-  } finally {
-    clearTimeout(timer);
-  }
 }
 
 /* Records a start that runs, in place of what the ask's last start left, and

@@ -131443,6 +131443,40 @@
       "text": "1f648db41e45"
     }
   },
+  "factory:agentStart.held.skillsWarned": {
+    "de": {
+      "from": "c8d379e79352",
+      "text": "f7448d6f9ab0"
+    },
+    "es": {
+      "from": "c8d379e79352",
+      "text": "c2da1590e628"
+    },
+    "fr": {
+      "from": "c8d379e79352",
+      "text": "8b5f3a3d030f"
+    },
+    "it": {
+      "from": "c8d379e79352",
+      "text": "846a1b35bb84"
+    },
+    "ja": {
+      "from": "c8d379e79352",
+      "text": "87baa4fbe0ce"
+    },
+    "ko": {
+      "from": "c8d379e79352",
+      "text": "904ced37d28c"
+    },
+    "pt-BR": {
+      "from": "c8d379e79352",
+      "text": "afcba712e13a"
+    },
+    "zh-CN": {
+      "from": "c8d379e79352",
+      "text": "1e9ef996f1fb"
+    }
+  },
   "factory:agentStart.making": {
     "de": {
       "from": "9c1d3ee1b1f5",

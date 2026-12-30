@@ -289,6 +289,16 @@ describe('any other end', () => {
     await waitFor(() => expect(row.getByRole('button', { name: /^Retry/ })).toBeEnabled());
   });
 
+  it('keeps its Retry past a warning after Git failed the start, as the words over it say', async () => {
+    host.preflight.mockResolvedValue([{ code: 'effort_env_exported', level: 'warning' }]);
+    const card = copy({ card: true });
+    expect(await card.findByRole('button', { name: /^Start anyway/ })).toBeEnabled();
+    refuse(gitFailed());
+    expect(card.getByText(/then click Retry/)).toBeVisible();
+    await waitFor(() => expect(card.getByRole('button', { name: /^Retry/ })).toBeEnabled());
+    expect(card.queryByRole('button', { name: /^Start anyway/ })).toBeNull();
+  });
+
   it('is announced only by the copies that announce their asks', () => {
     hold({ by: 'read_failed' });
     expect(why(copy())).toHaveAttribute('role', 'alert');
@@ -307,7 +317,7 @@ describe('any other end', () => {
   it('offers only Details where the person has something to review first', () => {
     hold({ by: 'skills', gate: 'warned' });
     const row = copy();
-    expect(row.getByText('The skill warnings changed. Review the updated warnings before starting again.')).toBeVisible();
+    expect(row.getByText('A skill that Build uses has a warning. Open Details to review it.')).toBeVisible();
     expect(row.queryByRole('button', { name: /^(Start|Retry)/ })).toBeNull();
     expect(row.getByRole('button', { name: /^Details/ })).toBeVisible();
   });
@@ -318,6 +328,20 @@ describe('any other end', () => {
     expect(row.getAllByText('Build didn’t start')[0]).toBeVisible();
     await waitFor(() => expect(row.getByRole('button', { name: /^Start/ })).toBeEnabled());
     expect(row.queryByRole('button', { name: /^Retry/ })).toBeNull();
+  });
+
+  it('opens Details from Retry where a check there did not read, which reads it again', async () => {
+    host.preflight.mockRejectedValue(new Error('no answer'));
+    hold({ by: 'read_failed' });
+    const row = copy();
+    await waitFor(() => expect(row.getByRole('button', { name: 'Retry' })).toBeEnabled());
+    expect(host.preflight).toHaveBeenCalledOnce();
+    fireEvent.click(row.getByRole('button', { name: 'Retry' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(dialog.getByRole('tab', { name: /^Before Build starts/ })).toHaveAttribute('aria-selected', 'true');
+    host.preflight.mockResolvedValue([]);
+    fireEvent.click(within(await dialog.findByText(/Waiting for Cowork/)).getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(host.preflight).toHaveBeenCalledTimes(2));
   });
 
   it('opens Details from Retry where the refusal there has the Retry of its own', async () => {

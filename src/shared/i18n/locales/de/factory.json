@@ -1957,6 +1957,7 @@
     "held": {
       "shell": "Diese Version von Cowork kann „{agent}“ in dieser Umgebung nicht starten.",
       "skillsRefused": "Ein Skill, den „{agent}“ verwendet, verhindert den Start. Öffnen Sie „Details“, um ihn zu korrigieren.",
+      "skillsWarned": "Zu einem Skill, den „{agent}“ verwendet, gibt es eine Warnung. Öffnen Sie „Details“, um sie zu prüfen.",
       "readFailed": "Cowork konnte nicht lesen, was „{agent}“ zum Starten braucht. Versuchen Sie es erneut.",
       "reopened": "Die Repositorys dieses Arbeitselements haben sich geändert. Klicken Sie auf „Starten“, um „{agent}“ damit zu starten.",
       "removed": "Die Repositorys dieses Arbeitselements haben sich geändert. Klicken Sie auf „Erneut versuchen“, um „{agent}“ damit zu starten.",

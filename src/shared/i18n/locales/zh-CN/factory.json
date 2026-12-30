@@ -1957,6 +1957,7 @@
     "held": {
       "shell": "此版本的 Cowork 无法在此运行环境中启动“{agent}”。",
       "skillsRefused": "“{agent}”使用的一项技能使其无法启动。请打开“详情”进行修复。",
+      "skillsWarned": "“{agent}”使用的一项技能有警告。请打开“详情”查看。",
       "readFailed": "Cowork 无法读取“{agent}”启动所需的信息。请重试。",
       "reopened": "此工作项的仓库已更改。点击“开始”即可在这些仓库上启动“{agent}”。",
       "removed": "此工作项的仓库已更改。点击“重试”即可在这些仓库上启动“{agent}”。",

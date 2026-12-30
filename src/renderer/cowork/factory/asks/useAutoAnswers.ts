@@ -74,14 +74,15 @@ import { factoryLaunch } from '../../../platform/host';
 import { needsRepositoryPick } from '../inbox/StartCardRepositories';
 import { readProjectRepositories } from '../inbox/useProjectRepositories';
 import { launchGate } from '../launch/LaunchChecks';
-import { holdsUnseenWarning, skillPreviewGate } from '../skills/DependencyChecks';
+import { holdsStart, holdsUnseenWarning, skillPreviewGate } from '../skills/DependencyChecks';
 import { readSkillPreview, skillDependenciesServed } from '../skills/skillDependencies';
 import { isOwnPick, menuPick, proposalPick } from '../start/firstStart';
 import { codexTrustCheckouts, readRepositoryCheck } from '../start/HostedStartComposer';
 import { keepSpawnChecks } from '../start/spawnChecks';
 import { shellRunsLaunchMode, startHold, type StartHold } from '../start/startGate';
+import { readInTime } from '../start/readInTime';
 import {
-  beginStart, beginUnattendedStart, failedInGit, followStarts, holdUnattendedStart, keptStartPick, readInTime, restoreRefusedStart, runsElsewhere, startRecordOf,
+  beginStart, beginUnattendedStart, failedInGit, followStarts, holdUnattendedStart, keptStartPick, restoreRefusedStart, runsElsewhere, startRecordOf,
   startRuns, type HeldBy, type StartOf, type StartRun,
 } from '../start/startRecord';
 import {
@@ -309,10 +310,15 @@ async function startCall(ask: FactoryAsk, go: StartGo): Promise<AutoAnswerCall |
     if (shown.skills && !skills.refusal && !holdsUnseenWarning(shown.skills, skills)) skillWarningRevision = skills.warning_revision;
     else gate = skillPreviewGate(checksGate, { status: 'ready', value: skills });
     /* The checks' own hold is the one to name while they hold too. */
-    if (checksGate === 'clear' && gate !== 'clear') held = { by: 'skills', gate: gate === 'refused' ? 'refused' : 'warned' };
+    if (checksGate === 'clear' && gate !== 'clear') {
+      held = { by: 'skills', gate: gate === 'refused' ? 'refused' : shown.skills && holdsStart(shown.skills) ? 'changed' : 'warned' };
+    }
   }
   if (gate !== 'clear') {
     diagnostic(LOGGER, 'INFO', 'factory_auto_start_waits_on_checks', { gate, go: go.by });
+    /* The ask's card can still show the checks an earlier read answered, such
+       as the sign-off's, and its Start goes by the ones it shows. */
+    if (hosted) setHostedChecks(hosted, checks, codexCheckouts, context);
     return { outcome: 'unsendable', held };
   }
   const branch: BranchTarget | undefined = workItemId && takesBranch

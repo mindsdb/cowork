@@ -11,7 +11,8 @@ import type { WorktreeCall, WorktreePreview } from '../../../../shared/factory-w
 import { ask } from '../inbox/inboxFixtures';
 import { forgetSpawnChecks, useSpawnChecks } from '../start/spawnChecks';
 import { RepositoryNotCloned } from '../start/startRequest';
-import { beginStart, forgetStartRecords, keepStartElsewhere, keptStartPick, START_READS_DEADLINE_MS, startRecordOf, startSends, type HeldBy, type StartRun } from '../start/startRecord';
+import { START_READS_DEADLINE_MS } from '../start/readInTime';
+import { beginStart, forgetStartRecords, keepStartElsewhere, keptStartPick, startRecordOf, startSends, type HeldBy, type StartRun } from '../start/startRecord';
 import { useHostedPreflight } from '../start/useHostedPreflight';
 import { FactoryAskCards, type FactoryAskCardsProps } from './FactoryAskCards';
 import { NO_KEPT_STARTS, type KeptStarts } from './keptStarts';
@@ -1562,6 +1563,16 @@ describe("the start record, as the sender's Starts write it", () => {
       view.unmount();
     });
 
+    it("shows the check it held on at once on a card that read its checks before", async () => {
+      const card = renderHook(() => useHostedPreflight(true, 'claude_code', [], CONTEXT));
+      await vi.waitFor(() => expect(card.result.current).toEqual([]));
+      host.preflight.mockResolvedValue([WARNING]);
+      host.projectChecks.mockResolvedValue([OWN_WARNING]);
+      request({ checks: [], skills: null });
+      await act(() => sendAutoAnswer(opened(), senderAnswer(opened())!, deps()));
+      expect(card.result.current).toEqual([WARNING, OWN_WARNING]);
+    });
+
     it('acknowledges the skill warnings it showed, and holds on any other', async () => {
       skills.served.mockResolvedValue(true);
       skills.preview.mockResolvedValue(UNREADABLE_STEPS);
@@ -1573,6 +1584,11 @@ describe("the start record, as the sender's Starts write it", () => {
       request({ checks: [], skills: CLEAR_SKILLS });
       await sendAutoAnswer(other, senderAnswer(other)!, deps());
       expect(stateOf(other)).toEqual({ kind: 'held', held: { by: 'skills', gate: 'warned' } });
+      const changed = opened({ ask_id: 'changed' });
+      skills.preview.mockResolvedValue({ ...UNREADABLE_STEPS, warnings: UNREADABLE_STEPS.warnings.map(warning => ({ ...warning, name: 'other' })) });
+      request({ checks: [], skills: UNREADABLE_STEPS });
+      await sendAutoAnswer(changed, senderAnswer(changed)!, deps());
+      expect(stateOf(changed)).toEqual({ kind: 'held', held: { by: 'skills', gate: 'changed' } });
     });
 
     it('holds on a skill the sidecar refuses, whatever it showed', async () => {

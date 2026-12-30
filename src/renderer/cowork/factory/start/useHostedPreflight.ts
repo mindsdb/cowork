@@ -4,6 +4,7 @@ import type { CodexCheckout, LaunchOptions } from '../../../../shared/factory-la
 import { PROJECT_CHECK_CODES, type LaunchCheck, type LaunchCheckContext } from '../../../../shared/factory-launch-checks';
 import { factoryLaunch } from '../../../platform/host';
 import { subscribeFactoryAccessReturns } from '../account/useFactoryAccount';
+import { readInTime } from './readInTime';
 
 /* What a Start click carries from the checks it showed into its launch
    options: the warnings the user starts past, and the context the checks ran
@@ -141,12 +142,14 @@ function show(entry: Read, next: readonly LaunchCheck[] | null) {
   entry.listeners.forEach(notify => notify());
 }
 
+/* A read that never answers ends as one that failed (readInTime), so the
+   card's Retry can read again. */
 function read(entry: Read) {
   if (entry.activeRead || !entry.listeners.size) return;
   show(entry, null);
   const pending = {};
   entry.activeRead = pending;
-  entry.ask().then(next => {
+  readInTime(entry.ask()).then(next => {
     if (entry.activeRead === pending) show(entry, next);
   }, () => {
     if (entry.activeRead === pending) show(entry, WAITING);

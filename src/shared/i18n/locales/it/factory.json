@@ -1957,6 +1957,7 @@
     "held": {
       "shell": "Questa versione di Cowork non può avviare {agent} in questo ambiente.",
       "skillsRefused": "Una competenza usata da {agent} ne impedisce l’avvio. Apri Dettagli per correggerla.",
+      "skillsWarned": "Una competenza usata da {agent} ha un avviso. Apri Dettagli per controllarlo.",
       "readFailed": "Cowork non è riuscito a leggere ciò che serve a {agent} per avviarsi. Riprova.",
       "reopened": "I repository di questo elemento di lavoro sono cambiati. Fai clic su Avvia per avviare {agent} con questi.",
       "removed": "I repository di questo elemento di lavoro sono cambiati. Fai clic su Riprova per avviare {agent} con questi.",

@@ -29,11 +29,15 @@ const HELD_REPOSITORIES: Readonly<Record<Extract<HeldBy, { by: 'repositories' }>
   remote: 'startBox.cloneRequired', failed: 'startBox.projectReadFailed', unselected: SELECT_REPOSITORY,
 };
 
+const HELD_SKILLS: Readonly<Record<Extract<HeldBy, { by: 'skills' }>['gate'], string>> = {
+  refused: 'agentStart.held.skillsRefused', warned: 'agentStart.held.skillsWarned', changed: 'launch.refusals.skill_warnings_changed',
+};
+
 function heldLine(held: HeldBy, agent: string, t: Translate): string {
   switch (held.by) {
     case 'repositories': return t(HELD_REPOSITORIES[held.status]);
     case 'checks': return heldChecksLine(held.checks, agent, t);
-    case 'skills': return t(held.gate === 'refused' ? 'agentStart.held.skillsRefused' : 'launch.refusals.skill_warnings_changed', { agent });
+    case 'skills': return t(HELD_SKILLS[held.gate], { agent });
     case 'gate': return gateLine(held.hold, agent, t);
     case 'read_failed': return t('agentStart.held.readFailed', { agent });
     case 'not_sent':

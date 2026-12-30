@@ -1957,6 +1957,7 @@
     "held": {
       "shell": "This version of Cowork can’t start {agent} on this harness.",
       "skillsRefused": "A skill that {agent} uses keeps it from starting. Open Details to fix it.",
+      "skillsWarned": "A skill that {agent} uses has a warning. Open Details to review it.",
       "readFailed": "Cowork couldn’t read what {agent} needs to start. Try again.",
       "reopened": "This work item’s repositories changed. Click Start to start {agent} on them.",
       "removed": "This work item’s repositories changed. Click Retry to start {agent} on them.",

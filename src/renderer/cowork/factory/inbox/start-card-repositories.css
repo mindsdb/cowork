@@ -115,7 +115,8 @@
   color: var(--ink);
 }
 .factory-wi-repos__remove:disabled {
-  cursor: default;
+  cursor: not-allowed;
+  opacity: 0.55;
 }
 /* + Add: Cowork's small button, a chip's 28px high, filled while its list is
    open. */

@@ -1931,9 +1931,10 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
     const rowTitle = errorMessage ?? sentBackLine ?? (ask.kind === 'permission' && headings.grant ? undefined
       : repositoryLine ?? antonHeading ?? oneLineText(hookLine ?? detailsText ?? asked ?? summary));
     /* An error's Details opens where its failure and Retry show: a Start's
-       on the Before tab, and an answer's beside the answer. */
+       on the Before tab, and an answer's beside the answer. A Start that
+       needs a repository first opens there too, on that question. */
     function openDetails() {
-      if (errorMessage !== null && !failedAnswer && proposalShown) setDetailsTab('checks');
+      if (startState?.asks || (errorMessage !== null && !failedAnswer && proposalShown)) setDetailsTab('checks');
       setDetailsFocus(null);
       setDetailsOpen(true);
     }
@@ -2008,10 +2009,12 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
     /* The start's Retry runs it again on the pick it kept. What waits on the
        person's review has only Details, which opens on it, and so does
        Anton's refusal, which stands. A refusal that turns Start off by
-       itself, as MindsHub's does, has its own Retry there. */
+       itself, as MindsHub's does, has its own Retry there, and so has a
+       check that didn't read. */
     const endedBy = endedStart?.kind === 'held' ? endedStart.held.by : null;
     const endStands = endedBy === 'checks' || endedBy === 'skills' || antonEnd !== null;
-    const retryInDetails = startOff && endedStart?.kind === 'refused' && startState.failed && startState.refused === 1;
+    const retryInDetails = (startOff && endedStart?.kind === 'refused' && startState.failed && startState.refused === 1)
+      || (endedStart !== null && startState !== null && startState.unread);
     const startLabel = handoff?.sent_back ? t('handoff.startAgain', { agent: startedAgent }) : startEnd && !endAsksForStart(startEnd) ? t('asks.rows.retry') : undefined;
     const retryStart = endedStart === null || endStands ? null
       : retryInDetails ? <Button size="sm" onClick={openDetails}>{t('asks.rows.retry')}</Button>
@@ -2020,8 +2023,11 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
       ? startEnd.refusal.refusal.failures : null;
     const endReason = startEnd && !endSaidAbove && !antonEnd ? <p className="factory-ask-row__why" role={announce ? 'alert' : undefined}
       data-failed={startEndFailed(startEnd) ? '' : undefined}>{startEndLine(startEnd, startedAgent, (startRecord?.pick ?? ask.proposal)?.harness, t)}</p> : null;
-    const endNote = endReason || gitFailures ? <>
-      {endReason}
+    /* No start of this ask ended, as in Auto, which sends none for a work item
+       that names no repository. The row then says what its Start needs. */
+    const needNote = startOff && startState.asks && !startEnd ? <p className="factory-ask-row__why">{t('worktree.refused.noRepository')}</p> : null;
+    const endNote = endReason || needNote || gitFailures ? <>
+      {endReason ?? needNote}
       {gitFailures && <FailedRepositories failures={gitFailures} removal={removal} />}
     </> : null;
     const answers = endedStart ? retryStart : errorMessage !== null
