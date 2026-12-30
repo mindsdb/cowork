@@ -151,7 +151,7 @@ export function PageBars({ bars = [], mode = 'spent', label }) {
               id={tooltipId}
               role="tooltip"
               className="pointer-events-none absolute bottom-full z-10 mb-1.5 flex w-max max-w-[200px]
-                flex-col gap-0.5 rounded-lg border border-line bg-surface px-2.5 py-2 shadow-[var(--sh-2)]"
+                flex-col gap-0.5 rounded-lg border border-line bg-surface px-2.5 py-2 shadow-sh-popup"
               style={cardPlacement}
             >
               <span className="text-xs leading-[14px] tabular-nums text-ink-3">

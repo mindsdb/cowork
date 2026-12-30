@@ -310,3 +310,17 @@ describe('a server update whose rollback also failed', () => {
     expect(b?.hint).toBe('The server couldn’t start after the update. Restart the app to recover.');
   });
 });
+
+describe('quietDownloads', () => {
+  const at = (trigger: string) => deriveUpdateBanner(coordinateUpdates({
+    ...EMPTY_UPDATE_INPUT,
+    shell: { phase: 'downloading', mode: 'auto', channel: 'prod', currentVersion: '1', trigger },
+  }), { quietDownloads: true });
+
+  it('hides a download the app started, not one someone asked for', () => {
+    expect(at('boot')).toBeNull();
+    expect(at('periodic')).toBeNull();
+    expect(at('retry')).toMatchObject({ title: 'Downloading update…' });
+    expect(at('manual')).toMatchObject({ title: 'Downloading update…' });
+  });
+});

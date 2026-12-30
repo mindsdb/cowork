@@ -6,21 +6,8 @@ import Select from '../components/ui/Select';
 import { ToggleGroup } from '../components/ui/ToggleGroup';
 import type { ProjectConnection, WorkItemSummary } from './api';
 import { developerProviderLabel, type DeveloperProvider } from './developerTools';
-import i18n, { currentLocale, useTranslation } from '../../lib/i18n';
-
-function updatedLabel(value: string): string {
-  if (!value) return '';
-  const timestamp = new Date(value).valueOf();
-  if (!Number.isFinite(timestamp)) return '';
-  const elapsed = Math.max(0, Date.now() - timestamp);
-  const hours = Math.floor(elapsed / 3_600_000);
-  if (hours < 1) return i18n.t('workItemPicker.justNow', { ns: 'code' });
-  if (hours < 24) return i18n.t('workItemPicker.hours', { ns: 'code', count: hours });
-  const days = Math.floor(hours / 24);
-  return days < 30
-    ? i18n.t('workItemPicker.days', { ns: 'code', count: days })
-    : new Date(value).toLocaleDateString(currentLocale(), { month: 'short', day: 'numeric' });
-}
+import { useTranslation } from '../../lib/i18n';
+import { compactAge } from '../lib/formatTime';
 
 export function WorkItemPicker({
   provider,
@@ -133,7 +120,7 @@ export function WorkItemPicker({
                   <strong>{item.title}</strong>
                   <small>{[item.external_id, item.state, item.assignee].filter(Boolean).join(' · ')}</small>
                 </span>
-                <time>{updatedLabel(item.updated_at)}</time>
+                <time>{compactAge(item.updated_at)}</time>
               </button>
             ))}
           </div>

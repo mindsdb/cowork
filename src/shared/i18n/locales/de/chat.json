@@ -1,12 +1,16 @@
 {
   "cardShell": {
     "notice": "Hinweis",
-    "question": "Frage"
+    "question": "Frage",
+    "answered": "Beantwortet",
+    "declined": "Abgelehnt",
+    "noLongerActive": "Nicht mehr aktiv",
+    "connection": "Verbindung"
   },
   "chatView": {
     "connectIntro": {
       "clickToReopen": "Klicken, um das Formular erneut zu öffnen",
-      "fillOutForm": "Füllen Sie das Formular im Seitenbereich aus",
+      "fillOutForm": "Füllen Sie das Formular aus, um die Verbindung herzustellen",
       "cancel": "Abbrechen",
       "disconnect": "Trennen"
     },
@@ -85,7 +89,9 @@
       "openLinkTooltip": "Den Link des Artefakts in einem neuen Tab öffnen",
       "updatedSeeBelow": "Das wurde aktualisiert. Die neueste Version finden Sie unten.",
       "previewThisVersion": "Diese Version anzeigen",
-      "hideVersionPreview": "Diese Version ausblenden"
+      "hideVersionPreview": "Diese Version ausblenden",
+      "showing": "Angezeigt",
+      "kindOpen": "{kind} · neben dem Chat geöffnet"
     },
     "kinds": {
       "provider": "Anbieter",
@@ -97,7 +103,8 @@
       "attachment": "Anhang",
       "conversation": "Unterhaltung",
       "agent": "Agent",
-      "server": "Server"
+      "server": "Server",
+      "error": "Fehler"
     },
     "cards": {
       "taskStopped": "Aufgabe gestoppt",
@@ -210,8 +217,6 @@
       "title": "{who} hat ein vorübergehendes Problem"
     },
     "header": {
-      "expandPanel": "Bereich erweitern",
-      "collapsePanel": "Bereich reduzieren",
       "apps": "Apps",
       "connectAppsAndData": "Apps und Daten verbinden",
       "projects": "Projekte",
@@ -259,7 +264,8 @@
       "stalledTitle": "Die Antwort stockt",
       "stalledBody": "{product} erhält keine Rückmeldung mehr vom Agenten. Die Antwort wird möglicherweise noch erstellt. Warten Sie, bis sie fertig ist, bevor Sie erneut senden.",
       "serverBusyTitle": "Der Server ist ausgelastet",
-      "coworkUnavailableTitle": "Der Server antwortet nicht"
+      "coworkUnavailableTitle": "Der Server antwortet nicht",
+      "genericTitle": "Etwas ist schiefgelaufen"
     },
     "addon": {
       "sending": "Wird gesendet…",
@@ -282,6 +288,7 @@
       }
     },
     "reconnecting": "Verbindung wird wiederhergestellt",
+    "gettingUpdates": "Neueste Aktualisierungen werden geladen",
     "reconnectIn": "Die Aufgabe ist nicht erreichbar. Neuer Versuch in {seconds, plural, one {# Sekunde} other {# Sekunden}}.",
     "reconnectNow": "Jetzt versuchen",
     "nextSteps": {
@@ -358,7 +365,6 @@
       "browserOff": "Browser für diese Aufgabe ausschalten",
       "browserOn": "Browser für diese Aufgabe einschalten",
       "connectors": "Connectors",
-      "connectorsHint": "Das Ausschalten gilt ab Ihrer nächsten Nachricht in diesem Chat.",
       "noConnectors": "Noch keine Connectors. Fügen Sie unter {link} einen hinzu.",
       "connectAppsAndData": "Apps und Daten verbinden",
       "enableConnector": "{name} für diesen Chat aktivieren",
@@ -461,7 +467,11 @@
     "cellTimedOutTitle": "Diese Zelle wurde gestoppt – die Zeit ist abgelaufen oder sie hat nicht mehr reagiert. Die nächste Zelle sollte kleiner sein, oder die Arbeit sollte auf mehrere Zellen verteilt werden.",
     "cellTimedOut": "Zeitüberschreitung",
     "cellErrorTitle": "Diese Zelle wurde mit einem Fehler beendet.",
-    "artifactBadge": "Artefakt"
+    "artifactBadge": "Artefakt",
+    "skillBadge": "Skill",
+    "stepFailed": "Fehlgeschlagen",
+    "stepRecovered": "Mit einem Fehler beendet",
+    "sourcesCount": "{count, plural, one {# Quelle} other {# Quellen}}"
   },
   "phaseProgress": {
     "thinking": {
@@ -499,14 +509,17 @@
     "duration": "Dauer:",
     "arguments": "Argumente",
     "code": "Code",
-    "args": "Argumente",
     "packages": "Pakete:",
     "output": "Ausgabe",
     "stderr": "Stderr",
-    "hideArgs": "Argumente ausblenden",
-    "showArgs": "Argumente anzeigen",
-    "hideCode": "Code ausblenden",
-    "showCode": "Code anzeigen"
+    "showMore": "Mehr anzeigen",
+    "showLess": "Weniger anzeigen",
+    "copyCode": "Code kopieren",
+    "copyArguments": "Argumente kopieren",
+    "copyOutput": "Ausgabe kopieren",
+    "copyStderr": "Stderr kopieren",
+    "copied": "Kopiert",
+    "copyFailed": "Kopieren fehlgeschlagen"
   },
   "figure": {
     "kinds": {
@@ -537,6 +550,28 @@
     "ariaLabel": "{figure}, {state}",
     "popoverTitle": "Herkunft von {figure}"
   },
+  "evidence": {
+    "title": "Belege · {count, plural, one {# Quelle} other {# Quellen}}",
+    "foundSoFar": "Bisher gefunden",
+    "cited": "zitiert",
+    "show": "Belege anzeigen",
+    "hide": "Belege ausblenden",
+    "quote": "„{quote}“",
+    "open": "Öffnen ↗",
+    "citationLabel": "Quelle {n}: {site}",
+    "searching": "Websuche läuft…",
+    "searchingFor": "Suche im Web nach „{query}“…",
+    "more": "+{count} weitere"
+  },
+  "sources": {
+    "summary": "Quellen · {cited} zitiert · {more} weitere",
+    "summaryCited": "Quellen · {cited} zitiert",
+    "summaryNone": "Quellen · {count, plural, one {# Quelle} other {# Quellen}}",
+    "alsoConsulted": "Ebenfalls herangezogen",
+    "show": "Quellen anzeigen",
+    "hide": "Quellen ausblenden",
+    "stepMore": "+{count}"
+  },
   "markdown": {
     "artifactLocalLinkTitle": "Diese Datei befindet sich im Bereich „Artefakte“ – öffnen oder laden Sie sie dort herunter",
     "linkBlocked": "Link blockiert: nicht unterstütztes URL-Schema",
@@ -552,11 +587,9 @@
       "askRetry": "Agenten um neuen Versuch bitten",
       "dismiss": "Schließen",
       "preparing": "Formular wird vorbereitet…",
-      "specDidNotParse": "Formularspezifikation konnte nicht verarbeitet werden.",
-      "useSidePanel": "Bitten Sie den Agenten im Seitenbereich um einen neuen Versuch.",
-      "openInSidePanel": "Im Seitenbereich öffnen",
-      "form": "Formular",
-      "fillItOut": " – im Seitenbereich ausfüllen →"
+      "askToResend": "Bitten Sie den Agenten, das Formular erneut zu senden.",
+      "open": "Formular öffnen",
+      "enterDetails": "Geben Sie die Verbindungsdaten im Formular ein."
     },
     "chart": {
       "invalidSpec": "Ungültige Diagrammspezifikation",
@@ -795,6 +828,7 @@
   },
   "browser": {
     "close": "Browser schließen",
+    "resize": "Browsergröße ändern",
     "shared": "Browsermodus",
     "title": "Browser",
     "unreachable": "Der Browser ist nicht erreichbar",
@@ -808,7 +842,6 @@
     "webPaneNote": "Was dieser Bereich anzeigt und was Sie hier eingeben, einschließlich Passwörtern, läuft auf dem Weg zur Website und zurück über Cloudflare und den Browserdienst von MindsDB. Die Seiteninhalte und Screenshots, die {agent} liest, gehen an den Modellanbieter, der Ihre Runde bearbeitet.",
     "unexpectedAddress": "Der Browser hat eine unerwartete Adresse zurückgegeben.",
     "couldNotOpen": "Der Browser konnte nicht geöffnet werden.",
-    "hint": "Sie und {agent} teilen sich diesen Browser. Klicken Sie hinein, um zu übernehmen.",
     "reload": "Browseransicht neu laden",
     "tryAgain": "Erneut versuchen",
     "slowTitle": "Ihr Browser braucht länger als üblich",
@@ -844,6 +877,7 @@
     "done": "Fertig",
     "takeOver": "Übernehmen",
     "newTab": "Neuer Tab",
+    "closeTab": "{tab} schließen",
     "closedTitle": "Der Browser dieser Aufgabe ist geschlossen",
     "closedDescription": "{agent} öffnet ihn wieder, wenn er benötigt wird.",
     "squeezed": "Vergrößern Sie das Fenster, um die Seite zu sehen",
@@ -892,6 +926,7 @@
       "thisTask": "Diese Aufgabe",
       "held": "Sie haben diesen Browser: Seine Tabs erscheinen, wenn Sie ihn zurückgeben.",
       "showing": "Angezeigt",
+      "closeTab": "Einen Tab schließen (für später gespeichert)",
       "closeOthers": "{count, plural, one {Den anderen Tab schließen (für später gespeichert)} other {Die anderen # Tabs schließen (für später gespeichert)}}",
       "noneMine": "Für diese Aufgabe ist kein Browser geöffnet.",
       "reopen": "{tab} erneut öffnen",
@@ -1034,7 +1069,8 @@
     "sent": "Meldung erhalten.",
     "failed": "Die Meldung konnte nicht gesendet werden. Bitte versuche es erneut.",
     "rateLimited": "Tägliches Meldelimit erreicht. Bitte versuche es später erneut.",
-    "retryAt": "Tägliches Meldelimit erreicht. Versuche es am {when, date, short} um {when, time, short} erneut."
+    "retryAt": "Tägliches Meldelimit erreicht. Versuche es am {when, date, short} um {when, time, short} erneut.",
+    "confirmTitle": "Diesen Inhalt melden?"
   },
   "voiceFeed": {
     "title": "Sprachaktivität",

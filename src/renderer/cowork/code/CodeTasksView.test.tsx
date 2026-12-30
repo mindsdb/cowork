@@ -47,8 +47,9 @@ describe('CodeTasksView', () => {
 
   it('shows a status only when the task needs noticing', () => {
     setup();
-    expect(screen.getByText('Needs approval')).toBeInTheDocument();
-    expect(screen.queryByText('Completed')).not.toBeInTheDocument();
+    // The state is the row's glyph, named for screen readers and its tooltip.
+    expect(screen.getByRole('img', { name: 'Needs approval' })).toBeInTheDocument();
+    expect(screen.queryByRole('img', { name: 'Completed' })).not.toBeInTheDocument();
   });
 
   it('scopes project tasks by ID even when project names match; offers new task and settings separately', async () => {
@@ -136,6 +137,19 @@ describe('CodeTasksView', () => {
     expect(props.onNewTask).not.toHaveBeenCalled();
   });
 
+  it('restores an archived task from the Archived filter', async () => {
+    const onSetArchived = vi.fn().mockResolvedValue(undefined);
+    const { user } = setup({ taskActions: {
+      onSetPinned: vi.fn(), onRename: vi.fn(), onSetArchived, onDelete: vi.fn(),
+    } });
+    await user.click(screen.getByRole('button', { name: 'Filter' }));
+    await user.click(screen.getByRole('menuitemcheckbox', { name: 'Archived' }));
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', { name: 'Actions for Archived task' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Restore' }));
+    expect(onSetArchived).toHaveBeenCalledWith('Archived task', false);
+  });
+
   it('retains history for an unavailable project without creating tasks in it', async () => {
     const { user, props } = setup({ projectId: 'p1', projects: [] });
     expect(screen.getByRole('button', { name: 'New task' })).toBeDisabled();
@@ -185,8 +199,8 @@ describe('CodeTasksView', () => {
     const updated = task('Plan', { task_mode: 'plan' });
     const { user, props, rerender } = setup({ sessions: [updated, task('Broken', { status: 'failed' }), task('Done')] });
     await pickFilter(user, 'Status', 'Needs attention');
-    expect(screen.getByText('Review plan')).toBeInTheDocument();
-    expect(within(screen.getByRole('region', { name: 'Code tasks' })).getByText('Failed')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Review plan' })).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'Code tasks' })).getByRole('img', { name: 'Failed' })).toBeInTheDocument();
     expect(screen.queryByText('Done')).not.toBeInTheDocument();
     rerender(<CodeTasksView {...props} sessions={[{ ...updated, status: 'running' }]} />);
     expect(screen.getByText('No matching tasks')).toBeInTheDocument();

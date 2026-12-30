@@ -195,7 +195,6 @@ export function SkillModal({ open, onClose, onSaved, onError, onPartialSave, ini
       <ModalHeader
         id="skill-modal-title"
         title={isEdit ? t('skillModal.editTitle') : t('skillModal.addTitle')}
-        subtitle={t('skillModal.subtitle')}
         onClose={handleClose}
       />
       {/* Two columns on a wide window: what the skill says on the left, where

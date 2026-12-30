@@ -504,3 +504,17 @@ describe('ArtifactViewerBody published app preview', () => {
     expect(screen.getByTitle('Deck preview').hasAttribute('inert')).toBe(false);
   });
 });
+
+// The owner's 22 Dec frame: a page made for the dark theme shown on white in the viewer.
+describe('the preview frame and the theme', () => {
+  const PAGE_URL = 'http://127.0.0.1:26866/m/tok/index.html';
+  it('a page that follows the theme gets a see-through frame in that color scheme; any other keeps its white', () => {
+    const { rerender } = render(renderBody('preview', { kind: 'static', url: PAGE_URL, frameTheme: 'dark' }));
+    const frame = document.querySelector('iframe');
+    expect(frame.style.background).toBe('transparent');
+    expect(frame.style.colorScheme).toBe('dark');
+    rerender(renderBody('preview', { kind: 'proxy', url: PAGE_URL, frameTheme: null }));
+    expect(document.querySelector('iframe').style.background).toMatch(/#fff|rgb\(255, 255, 255\)/);
+    expect(document.querySelector('iframe').style.colorScheme).toBe('');
+  });
+});

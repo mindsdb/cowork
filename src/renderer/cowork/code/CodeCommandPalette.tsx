@@ -5,6 +5,7 @@ import Ico from '../components/Icons';
 import Button from '../components/ui/Button';
 import Input from '../components/ui/Input';
 import type { EngineCommand, SkillLibraryItem } from './api';
+import { handleListKey } from './listKeys';
 import { skillSupersedesHint } from './presentation';
 import { useSkillLibrary } from './useSkillLibrary';
 
@@ -138,26 +139,13 @@ export function CodeCommandPalette({
   }, []);
 
   const handleKeyDown = (event: React.KeyboardEvent) => {
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      onDismiss();
-      return;
-    }
-    if (!items.length) return;
-    if (event.key === 'ArrowDown') {
-      event.preventDefault();
-      onSelectedIndexChange((selected + 1) % items.length);
-      return;
-    }
-    if (event.key === 'ArrowUp') {
-      event.preventDefault();
-      onSelectedIndexChange((selected - 1 + items.length) % items.length);
-      return;
-    }
-    if (event.key === 'Enter' || event.key === 'Tab') {
-      event.preventDefault();
-      onChoose(items[selected]);
-    }
+    handleListKey(event, {
+      count: items.length,
+      index: selected,
+      onIndexChange: onSelectedIndexChange,
+      onChoose: (index) => onChoose(items[index]),
+      onDismiss,
+    });
   };
 
   const renderItem = (item: CodePaletteItem) => {

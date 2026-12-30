@@ -197,7 +197,7 @@ describe('Agent settings outside a hosted organization (Desktop)', () => {
 
   it('still shows and keeps the configured own endpoint', async () => {
     const { container } = render(<Harness initial={stuckSettings()} onSave={vi.fn()} />);
-    expect(container.textContent).toMatch(/Provider:api\.openai\.com/);
+    expect(container.textContent).toMatch(/api\.openai\.com/);
     cleanup();
 
     const patch = await save(stuckSettings());

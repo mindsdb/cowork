@@ -257,6 +257,30 @@ When enabled, main owns one immutable shell-update snapshot:
   cowork-server adoption, filter `channel = server` and exclude
   `component = anton-agent`.
 
+
+### An update found at launch
+
+The launch screen owns an app update it finds, so nobody is let into the app and
+then asked to restart it. In auto mode every launch waits up to 5 seconds for
+the shell boot check. If a download starts, the loading gate holds: the screen
+shows its progress and **Open now, update later**, and when the download is
+ready the app installs it and reopens. `launchHold` on the coordinator state
+tells the renderer the gate is holding.
+
+The gate lets go without installing when:
+
+- the person chooses **Open now, update later**. The download carries on and
+  installs on quit;
+- the download fails, or makes no progress for 30 seconds;
+- an install of this target has already failed;
+- a task is running, or the sidecar cannot say. The banner's Restart asks first;
+- the renderer is on sign-in or setup, not the launch screen.
+
+In the app, the sidebar says nothing of a download the app started itself. It
+shows **Update ready** once there is something to do. Settings shows progress.
+
+When setup installs the server during a launch, updates start after setup and
+are only offered, since the person is already in the app.
 ### Stranded updates: installed at the next launch (ENG-2764)
 
 Install-on-quit only runs on a clean quit. After a force-quit, crash, or reboot,
@@ -269,8 +293,7 @@ by a boot install or a Restart click, the loading gate also waits on the shell
 boot check, for up to 10 seconds in all. The install itself runs to completion
 in the background (sidecar stop, hand-off, launch window, and the sidecar
 restored if the installer neither quits nor errors); the gate only waits for its
-outcome while that budget lasts. Every other launch
-skips the wait. If that check replays a cached download, the app installs it
+outcome while that budget lasts. If that check replays a cached download, the app installs it
 and relaunches before it is shown. The install starts only after the OTA boot
 apply has settled, so it never quits the app mid-apply; the gate is held by
 that apply anyway. On Windows the loading screen reads "Installing the update
@@ -283,8 +306,8 @@ in `src/main/update-logic.ts` requires all of:
 - the mode is `auto`;
 - no bytes were transferred this launch. electron-updater replays a cached
   download without emitting `download-progress`, so this separates a stranded
-  update from a fresh one. The gate is released at the first progress event, and
-  a fresh download is left to the banner and the next quit;
+  update from a fresh one. A fresh download installs only if the launch screen
+  was held for it (above);
 - no install of this target has been attempted. A failed boot install is
   marked before it runs; a failed Restart click leaves `installSource` behind.
   Either falls back to the banner.
@@ -567,7 +590,8 @@ shell's own apply and install channels.
 
 Every surface renders from this one state, so none can disagree:
 
-- the **loading screen** line (`deriveBootStatus`) reads `applying`;
+- the **loading screen** line (`deriveBootStatus`) reads `applying` and
+  `launchHold`;
 - the **sidebar banner** and the **Settings → Updates card** are the same
   `deriveUpdateBanner(state)`; Settings only skips the per-version dismissal
   of the manual notice;

@@ -19,6 +19,8 @@ public struct ElementItem: Equatable, Sendable {
     /// Where it sits: the names of the containers above it, outermost first,
     /// the last three joined by " > " (contract v1.1). "" when none is named.
     public var path: String
+    /// The element that has the keyboard focus (the app's focused element): sent only when true, as main reads it.
+    public var focused: Bool = false
 
     public init(role: String, name: String, value: String?, enabled: Bool, layer: String?, dialog: String?,
                 x: Int, y: Int, w: Int, h: Int, path: String = "") {
@@ -36,11 +38,13 @@ public struct ElementItem: Equatable, Sendable {
     }
 
     public var json: [String: Any] {
-        [
+        var out: [String: Any] = [
             "n": n, "role": role, "name": name, "value": value as Any? ?? NSNull(), "enabled": enabled,
             "layer": layer as Any? ?? NSNull(), "dialog": dialog as Any? ?? NSNull(),
             "x": x, "y": y, "w": w, "h": h, "secure": false, "path": path,
         ]
+        if focused { out["focused"] = true }
+        return out
     }
 }
 
@@ -112,13 +116,18 @@ public enum ElementNaming {
 
     public static func role(_ axRole: String, subrole: String = "") -> String {
         if axRole == "AXButton", windowButtons.contains(subrole) { return "window_button" }
+        // A switch (System Settings' toggles, a web page's role=switch) is a checkbox with this subrole: said as one.
+        if axRole == "AXCheckBox", subrole == "AXSwitch" { return "switch" }
         let r = axRole == "AXTextField" && subrole == "AXSearchField" ? "AXSearchField" : axRole
         return (r.hasPrefix("AX") ? String(r.dropFirst(2)) : r).lowercased()
     }
 
     /// Whitespace collapsed, capped at 60 characters.
-    public static func capped(_ s: String) -> String {
-        String(s.split(whereSeparator: \.isWhitespace).joined(separator: " ").prefix(textLimit))
+    public static func capped(_ s: String) -> String { capped(s, limit: textLimit) }
+
+    /// Whitespace collapsed, capped at `limit` characters (a read of what a list says asks for more than 60).
+    public static func capped(_ s: String, limit: Int) -> String {
+        String(s.split(whereSeparator: \.isWhitespace).joined(separator: " ").prefix(limit))
     }
 
     /// The first non-empty of title, description, placeholder, identifier.

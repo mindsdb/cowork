@@ -30,7 +30,7 @@ export default function DocModal({ artifact, onClose, onAskAgent, conversationId
       onClose?.();
       then();
     },
-    dockTab: isNarrow ? undefined : () => shownTab.current,
+    dock: isNarrow ? undefined : () => ({ tabId: shownTab.current }),
   });
   const chats = useContext(OriginChatContext);
   const openAskChat = chats ? (id) => {

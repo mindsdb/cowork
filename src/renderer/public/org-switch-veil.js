@@ -12,7 +12,7 @@
     var light = document.body.dataset.theme === 'light';
     var ink = light ? '#0E0F10' : '#F2F6FF';
     var muted = light ? '#6B6F73' : '#8A97AE';
-    var accent = light ? '#1F9CB0' : 'rgb(34, 211, 238)';
+    var accent = light ? '#187988' : '#5ACBDA';
     var track = light ? '#ECECEA' : '#1A2640'; // --surface-3
     // --bg, opaque: the cover that follows hides the field behind its scrim,
     // so the veil does too, and the two frames match.

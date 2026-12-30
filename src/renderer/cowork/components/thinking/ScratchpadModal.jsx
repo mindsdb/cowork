@@ -1,9 +1,7 @@
-// Scratchpad viewer — input/output focused, with a toggle to reveal
-// the underlying code + stderr per cell. Borrowed visual structure
-// from mdb-ai's playground panel: tabs across the top group cells by
-// `_scratchpadTabId` (anton's `name`); each cell shows description +
-// timing + output prominently, with code/errors hidden behind a
-// "Show code" toggle.
+// Scratchpad viewer. Borrowed visual structure from mdb-ai's playground
+// panel: tabs across the top group cells by `_scratchpadTabId` (anton's
+// `name`); each cell shows description + timing, then its code, output and
+// stderr as collapsible sections. Code starts closed, the results open.
 //
 // Code is syntax-highlighted via prism (CodeBlock component) and uses
 // JetBrains Mono for the editor font. Theme follows body[data-theme].
@@ -11,20 +9,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
 import Ico from '../Icons';
-import { Badge } from '../ui';
+import { Badge, Button, Tooltip } from '../ui';
+import { Collapsible } from '../ui/Collapsible';
 import { Modal, ModalBody, ModalHeader, ModalToolbar } from '../ui/Modal';
 import { useBreakpoint } from '../../hooks/useBreakpoint';
+import { copyText } from '../../lib/clipboard';
 import { CodeBlock } from './CodeBlock';
-import i18n, { useTranslation } from '../../../lib/i18n';
+import { useTranslation } from '../../../lib/i18n';
+import { formatExactDuration } from '../../lib/duration';
 
-function fmtMs(ms) {
-  if (!Number.isFinite(ms) || ms < 0) return null;
-  if (ms < 1000) return i18n.t('duration.milliseconds', { ns: 'chat', ms: Math.round(ms) });
-  if (ms < 60_000) return i18n.t('duration.seconds', { ns: 'chat', seconds: (ms / 1000).toFixed(1) });
-  const m = Math.floor(ms / 60000);
-  const s = Math.floor((ms % 60000) / 1000);
-  return i18n.t('duration.minutesSeconds', { ns: 'chat', minutes: m, seconds: s });
-}
 
 function detectLanguage(data, isToolCall) {
   if (isToolCall) return 'json';
@@ -41,6 +34,11 @@ function detectLanguage(data, isToolCall) {
 // `step x/y` counter reflects the position within this single
 // group rather than 1/1 over and over.
 const UNNAMED_TAB_KEY = '__unnamed__';
+
+// How much of a section shows before its "Show more" button.
+const MAX_LINES = 30;
+
+const PRE_CLASS = 'm-0 overflow-x-auto rounded-md border p-3 font-mono text-sm leading-snug';
 
 export function ScratchpadModal({ open, onClose, steps = [], focusStepId = null }) {
   const { t } = useTranslation('chat');
@@ -186,7 +184,6 @@ export function ScratchpadModal({ open, onClose, steps = [], focusStepId = null 
 
 function CellView({ cell, index, total, focused = false }) {
   const { t } = useTranslation('chat');
-  const [showCode, setShowCode] = useState(false);
   const containerRef = useRef(null);
   const data = cell.data || {};
 
@@ -246,13 +243,14 @@ function CellView({ cell, index, total, focused = false }) {
         ? cell.executionCompletedAt - cell.executionStartedAt
         : null);
   const language = detectLanguage(data, isToolCall);
-  const hasErr = !!stderr;
-  // Auto-reveal code for the cell that has an error (likely what the
-  // user wants to inspect right away).
-  const [hadErr, setHadErr] = useState(false);
-  if (hadErr !== hasErr) {
-    setHadErr(hasErr);
-    if (hasErr) setShowCode(true);
+  const packages = !isToolCall && Array.isArray(data.packages) ? data.packages.join(', ') : '';
+  let output = stdout;
+  let outputIsJson = false;
+  if (isToolCall && stdout) {
+    try {
+      output = JSON.stringify(JSON.parse(stdout), null, 2);
+      outputIsJson = true;
+    } catch { /* not JSON — render as plain text */ }
   }
 
   return (
@@ -261,6 +259,8 @@ function CellView({ cell, index, total, focused = false }) {
       className={clsx(
         'scratchpad-cell',
         'border-b border-line py-5 last:border-b-0',
+        // The app root turns text selection off; code and logs must be copyable.
+        'select-text',
         // Inset the card 4px so the highlight bar can sit at the
         // exact left edge of the cell when focused. Padding stays
         // consistent in both states.
@@ -273,104 +273,61 @@ function CellView({ cell, index, total, focused = false }) {
         'transition-colors duration-[calc(var(--dur-layout)*3.5)]',
       )}
     >
-      {/* Two-column grid: step-badge | content. Everything visible
-          for the cell — description, timing meta, code/output/stderr
-          sections, and the toggle — lives in the right column, so
-          all those blocks share a single left edge that's aligned
-          with the description text rather than with the step
-          counter. The badge stays on the left, baseline-aligned to
-          the first row of the description. On mobile we collapse to
-          a single column (see globals.css) so output/code fill the
-          full width. */}
+      {/* Two-column grid: step-badge | content. The description, timing
+          and sections share the right column's left edge. On mobile it
+          collapses to one column (globals.css) so code and output fill
+          the width. */}
       <div className="scratchpad-cell-grid grid items-start grid-cols-[auto_1fr] gap-x-3">
         <span className="text-xs tabular-nums text-ink-4 pt-0.5">
           {t('scratchpad.stepOf', { index, total })}
         </span>
 
         <div className="min-w-0 flex flex-col gap-1">
-          {/* Title row — description on the left, code toggle on the
-              right. The toggle stays inline with the description so
-              hitting "Code" lands at eye level, not floated above
-              the badge. */}
-          <div className="flex items-baseline justify-between gap-3">
-            <span className="truncate font-display text-base font-semibold text-ink">
-              {data.one_line_description || cell.label || t('scratchpad.untitled')}
-            </span>
-            {code && (
-              <CodeToggle checked={showCode} onChange={setShowCode} isToolCall={isToolCall} />
-            )}
-          </div>
+          <span className="truncate font-display text-base font-semibold text-ink">
+            {data.one_line_description || cell.label || t('scratchpad.untitled')}
+          </span>
 
           {/* Always render reason + exec, even when timing data is
               missing — a "—" placeholder reads as "no data" without
               the meta strip going missing entirely. */}
           {!isToolCall && (
             <div className="flex items-center gap-3 text-xs tabular-nums text-ink-4">
-              <span>{t('scratchpad.reason')} <span className="text-ink-3">{fmtMs(reasoningMs) ?? '—'}</span></span>
-              <span>{t('scratchpad.exec')} <span className="text-ink-3">{fmtMs(executionMs) ?? '—'}</span></span>
+              <span>{t('scratchpad.reason')} <span className="text-ink-3">{formatExactDuration(reasoningMs) ?? '—'}</span></span>
+              <span>{t('scratchpad.exec')} <span className="text-ink-3">{formatExactDuration(executionMs) ?? '—'}</span></span>
             </div>
           )}
           {isToolCall && executionMs != null && (
             <div className="flex items-center gap-3 text-xs tabular-nums text-ink-4">
-              <span>{t('scratchpad.duration')} <span className="text-ink-3">{fmtMs(executionMs) ?? '—'}</span></span>
+              <span>{t('scratchpad.duration')} <span className="text-ink-3">{formatExactDuration(executionMs) ?? '—'}</span></span>
             </div>
           )}
 
-          {/* Code/args first when expanded — the user toggled it ON to
-              see the source, so it should lead. Output and stderr
-              follow. When the toggle is off, we render output bare
-              without a label as the lone artefact of the cell run. */}
-          {showCode && code && (
+          {code && (
             <Section
-              label={isToolCall ? t('scratchpad.arguments') : t('scratchpad.code')}
-              right={!isToolCall && Array.isArray(data.packages) && data.packages.length > 0 ? (
-                <span
-                  className="text-xs text-ink-4 truncate max-w-[60%]"
-                  title={data.packages.join(', ')}
-                >
-                  {t('scratchpad.packages')} <span className="text-ink-3">{data.packages.join(', ')}</span>
+              title={isToolCall ? t('scratchpad.arguments') : t('scratchpad.code')}
+              meta={packages && (
+                <span className="pointer-events-auto inline-block max-w-[40vw] truncate align-bottom md:max-w-[420px]" title={packages}>
+                  {t('scratchpad.packages')} <span className="text-ink-3">{packages}</span>
                 </span>
-              ) : null}
+              )}
+              copyLabel={isToolCall ? t('scratchpad.copyArguments') : t('scratchpad.copyCode')}
+              text={code}
             >
-              <div className="overflow-hidden rounded-md border border-line">
-                <CodeBlock code={code} language={language} />
-              </div>
+              {(shown) => <HighlightedBlock code={shown} language={language} />}
             </Section>
           )}
 
-          {/* Output — bare pre when code is hidden (clean focus on
-              the result), or labelled Section when sitting next to
-              code so the two read evenly. For tool-call cells, try
-              to pretty-print JSON output with syntax highlighting. */}
-          {stdout && (
-            (() => {
-              let formattedOutput = stdout;
-              let outputLang = null;
-              if (isToolCall) {
-                try {
-                  const parsed = JSON.parse(stdout);
-                  formattedOutput = JSON.stringify(parsed, null, 2);
-                  outputLang = 'json';
-                } catch { /* not JSON — render as plain text */ }
-              }
-              const outputBlock = outputLang
-                ? <div className="overflow-hidden rounded-md border border-line"><CodeBlock code={formattedOutput} language={outputLang} /></div>
-                : <pre className="overflow-x-auto rounded-md border border-line bg-surface-2 p-3 font-mono text-sm leading-snug text-ink">{formattedOutput}</pre>;
-              return showCode
-                ? <Section label={t('scratchpad.output')}>{outputBlock}</Section>
-                : <div className="mt-4">{outputBlock}</div>;
-            })()
+          {output && (
+            <Section title={t('scratchpad.output')} copyLabel={t('scratchpad.copyOutput')} text={output} defaultOpen>
+              {(shown) => (outputIsJson
+                ? <HighlightedBlock code={shown} language="json" />
+                : <pre className={clsx(PRE_CLASS, 'border-line bg-surface-2 text-ink')}>{shown}</pre>)}
+            </Section>
           )}
 
-          {/* Stderr — only visible alongside the rest of the
-              inspector (toggle on) since it's a debug signal, not a
-              top-line result. Auto-revealed for errored cells via
-              the check that flips showCode true above. */}
-          {showCode && hasErr && (
-            <Section label={t('scratchpad.stderr')}>
-              <pre className="overflow-x-auto rounded-md border border-red-200 bg-red-50 p-3 font-mono text-sm leading-snug text-red-700">
-{stderr}
-              </pre>
+          {stderr && (
+            <Section title={t('scratchpad.stderr')} copyLabel={t('scratchpad.copyStderr')} text={stderr} defaultOpen>
+              {(shown) => <pre className={clsx(PRE_CLASS, 'border-red-200 bg-red-50 text-red-700')}>{shown}</pre>}
             </Section>
           )}
         </div>
@@ -379,55 +336,83 @@ function CellView({ cell, index, total, focused = false }) {
   );
 }
 
-// Material-style switch for the "Show code" affordance. Reads as
-// a labelled toggle: the word "Code" with a 32×18 track + 14px
-// thumb to its right. On = accent fill, off = surface-2. Both
-// states inherit theme via CSS variables so dark/light Just Work.
-function CodeToggle({ checked, onChange, isToolCall = false }) {
-  const { t } = useTranslation('chat');
-  const label = isToolCall ? t('scratchpad.args') : t('scratchpad.code');
-  const ariaLabel = isToolCall
-    ? (checked ? t('scratchpad.hideArgs') : t('scratchpad.showArgs'))
-    : (checked ? t('scratchpad.hideCode') : t('scratchpad.showCode'));
+function HighlightedBlock({ code, language }) {
   return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={!!checked}
-      aria-label={ariaLabel}
-      onClick={() => onChange?.(!checked)}
-      className="inline-flex items-center gap-2 shrink-0 py-1 px-1.5 bg-transparent border-0 rounded-md cursor-pointer font-[family-name:var(--font-body)] text-sm font-medium text-ink-3 hover:text-ink-2 [transition:color_var(--dur-hover)_ease]"
-    >
-      <span>{label}</span>
-      <span
-        aria-hidden
-        className="relative inline-block w-8 h-[18px] rounded-full [transition:background_var(--dur-hover)_ease]"
-        style={{
-          background: checked
-            ? 'var(--accent)'
-            : 'color-mix(in srgb, var(--ink) 18%, transparent)',
-        }}
-      >
-        <span
-          className="absolute top-0.5 w-[14px] h-[14px] rounded-full bg-white shadow-[0_1px_2px_rgba(15,16,17,0.18)] [transition:left_var(--dur-hover)_var(--ease-in-out)]"
-          style={{ left: checked ? 16 : 2 }}
-        />
-      </span>
-    </button>
+    <div className="overflow-hidden rounded-md border border-line">
+      <CodeBlock code={code} language={language} maxHeight="none" />
+    </div>
   );
 }
 
-
-function Section({ label, muted = false, right, children }) {
+function CopyButton({ label, text }) {
+  const { t } = useTranslation('chat');
+  const [status, setStatus] = useState('idle');
+  useEffect(() => {
+    if (status === 'idle') return undefined;
+    const timer = setTimeout(() => setStatus('idle'), 1600);
+    return () => clearTimeout(timer);
+  }, [status]);
+  const copied = status === 'copied';
   return (
-    <div className="mt-4 flex flex-col gap-1.5">
-      <div className="flex items-baseline justify-between gap-3">
-        <span className={clsx('section-label', muted && 'opacity-60')}>
-          {label}
-        </span>
-        {right}
-      </div>
-      {children}
-    </div>
+    <span className="inline-flex items-center gap-1">
+      <Tooltip content={copied ? t('scratchpad.copied') : label}>
+        <Button
+          icon
+          size="xxs"
+          variant="subtle"
+          aria-label={label}
+          onClick={async () => setStatus(await copyText(text) ? 'copied' : 'failed')}
+        >
+          {copied ? Ico.check(12) : Ico.copy(12)}
+        </Button>
+      </Tooltip>
+      <span role="status" className={status === 'failed' ? 'text-danger' : 'sr-only'}>
+        {copied && t('scratchpad.copied')}
+        {status === 'failed' && t('scratchpad.copyFailed')}
+      </span>
+    </span>
+  );
+}
+
+// A collapsible section that first shows MAX_LINES lines of `text`. The text
+// is cut, not clipped with a max-height: none of these blocks wrap lines, so
+// the cut is exact in every font and nothing hidden can be scrolled to. The
+// copy button always takes the whole text, closed or cut.
+function Section({ title, meta, copyLabel, text, defaultOpen = false, children }) {
+  const { t } = useTranslation('chat');
+  const [expanded, setExpanded] = useState(false);
+  const full = String(text).trimEnd();
+  const lines = full.split('\n');
+  const capped = lines.length > MAX_LINES;
+  const shown = capped && !expanded ? lines.slice(0, MAX_LINES).join('\n') : full;
+  const toggle = (e) => {
+    const button = e.currentTarget;
+    setExpanded(!expanded);
+    // Cutting a long text back leaves the scroll position far below this
+    // section, so bring the button back into view.
+    if (expanded) requestAnimationFrame(() => button.scrollIntoView?.({ block: 'nearest' }));
+  };
+  return (
+    <Collapsible
+      variant="compact"
+      className="mt-2"
+      triggerClassName="px-0"
+      title={title}
+      aside={<CopyButton label={copyLabel} text={full} />}
+      meta={meta || null}
+      defaultOpen={defaultOpen}
+    >
+      {children(shown)}
+      {capped && (
+        <button
+          type="button"
+          aria-expanded={expanded}
+          onClick={toggle}
+          className="mt-2 block scroll-mt-40 cursor-pointer border-0 bg-transparent p-0 font-body text-sm font-medium text-ink-3 hover:text-ink"
+        >
+          {expanded ? t('scratchpad.showLess') : t('scratchpad.showMore')}
+        </button>
+      )}
+    </Collapsible>
   );
 }

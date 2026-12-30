@@ -66,20 +66,24 @@ export const sessionInfoShape = shape(
 
 export const openSessionShape = shape({ session_id: str, resumed: bool, url: nullable(str) });
 
+const boxShape = shape({ x: num, y: num, width: num, height: num });
+
 const elementShape = shape(
   { id: int, role: str, name: str },
   {
     value: nullable(str),
     value_hidden: bool,
+    chosen: list(str),
     type: str,
     checked: nullable(bool),
     disabled: bool,
     offscreen: bool,
     focused: bool,
     range: shape({ now: num, min: num, max: num }),
-    // The router's: the containers around it, and whether it is in the open dialog.
+    // The containers around it (the router's), and whether it is in an open dialog.
     context: str,
     in_dialog: bool,
+    in_window: bool,
     options: list(str),
     // A grid cell's: what it shows, and where it sits.
     text: str,
@@ -88,6 +92,8 @@ const elementShape = shape(
     y: int,
     section: int,
     card: shape({ group: int, item: int }),
+    // On the screen: its box relative to the viewport.
+    box: nullable(boxShape),
   },
 );
 
@@ -102,10 +108,13 @@ export const pageShape = shape(
     sections: list(shape({ id: int }, { title: str, y: int })),
     cards: list(shape({ group: int }, { titles: list(str), section: int })),
     stopped: bool,
+    dialog: nullable(shape({}, { title: str, box: nullable(boxShape), modal: bool })),
   },
 );
 
-export const actionAnswerShape = shape({ ok: bool, url: str }, { page: nullable(pageShape) });
+export const inspectAnswerShape = shape({ url: str, html: str, elements: list(elementShape), truncated: bool });
+
+export const actionAnswerShape = shape({ ok: bool, url: str }, { page: nullable(pageShape), other_stop: shape({ value: num }, { text: str }) });
 
 const tabShape = shape({ id: str, url: str, title: str, active: bool });
 export const tabsAnswerShape = shape({ tabs: list(tabShape) });
@@ -140,6 +149,7 @@ export const RESPONSE_SHAPES: Record<string, Check> = {
   'GET /sessions/{id}': sessionInfoShape,
   'GET /sessions/{id}/page': pageShape,
   'POST /sessions/{id}/action': actionAnswerShape,
+  'POST /sessions/{id}/inspect': inspectAnswerShape,
   'POST /sessions/{id}/control': controlShape,
   'GET /sessions/{id}/tabs': tabsAnswerShape,
   'POST /sessions/{id}/tabs': tabAnswerShape,

@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { SharingSectionTitle } from '../components/SharingSectionTitle';
 import { AccessTag } from '../components/AccessTag';
 import { projectLabelByName } from '../lib/projectLabel';
 import Ico from '../components/Icons';
 import {
-  PageHeader, FilterRow, SearchInput, SortPill, CollectionState,
+  Page, PageHeader, FilterRow, SearchInput, SortPill, CollectionState,
   ListGroup, ListItem, useCollectionShortcut,
 } from '../components/collection';
 import { Menu, Badge, Button, Field, Select, Tooltip } from '../components/ui';
@@ -36,7 +36,6 @@ import {
   skillOwnerEmail,
 } from '../lib/orgSharing';
 import { LOAD_STATUS } from '../lib/sharingContract';
-import { relativeAge } from '../lib/formatTime';
 import SharedResourceAttribution from '../components/SharedResourceAttribution';
 import {
   canUseSharedResource,
@@ -62,7 +61,7 @@ const tr = (key, vars) => i18n.t(key, { ns: 'library', ...vars });
    someone else shares with the caller. */
 const sharedSkillNote = () => tr('skills.sharedSkillNote');
 
-/* Why Edit or Uninstall is disabled, shown beside the menu item. Only an
+/* Why Edit or Remove is disabled, shown beside the menu item. Only an
    explicit `shared: true` names sharing. A built-in offers neither. */
 function lockedActionHint(skill) {
   if (isSharedSkill(skill)) return tr('skills.lockedHint.sharedWithYou');
@@ -152,12 +151,11 @@ function SkillTile() {
 }
 
 // A kit row: tile, name, one line of description, then a row of badges (who
-// it reaches, Always on, who shared it). Project and last update sit at the
+// it reaches, Always on, who shared it). The project sits at the
 // right; the switch, Share and the overflow menu after them. Share and the
 // menu show on hover or focus, and always on a touch screen.
 function SkillRow({ skill, onClick, projects = [], capabilities = null, orgName = null, teams = [], actions = null, disabled = false, disabledForEveryone = false }) {
   const { t } = useTranslation('library');
-  const age = relativeAge(skill.updatedAt);
   // Project label, not slug (ENG-1676); unscoped skills apply everywhere.
   const project = projectLabelByName(projects, skill.projects?.[0] || skill.project);
   /* Sharing in MindsHub mode is on where `capabilities`
@@ -174,43 +172,29 @@ function SkillRow({ skill, onClick, projects = [], capabilities = null, orgName 
   const audience = orgSharingOn && !skill.isBuiltin ? skillAudienceChoice(skill, { teams }) : null;
   const reach = audience ? skillAccess(skill) : null;
   const alwaysOn = orgSharingOn && isSkillAlwaysOn(skill);
-  const hasBadges = disabled || disabledForEveryone || skill.isBuiltin || shared || alwaysOn || sharedBy;
   return (
     <ListItem
       as="article"
       aria-label={skill.label}
       leading={<SkillTile skill={skill} />}
+      // Switched off is the one state worth a glyph; on is normal.
+      state={disabledForEveryone ? { tone: 'muted', label: t('skillDetail.disabledForEveryone') }
+        : disabled ? { tone: 'muted', label: t('skillDetail.disabled') } : undefined}
       title={skill.label}
-      // Who can use it, beside its name as on a project (ENG-5106).
-      badges={audience ? (
-        <AccessTag
-          choice={audience}
-          teamIds={reach.allowedTeamIds}
-          userIds={reach.allowedUserIds}
-          orgName={orgName}
-          kind={SHARED_KIND.SKILL}
-          testId="skill-access-tag"
-        />
-      ) : undefined}
-      description={skill.description || skill.declarative?.slice(0, 120) || '—'}
-      onActivate={() => onClick(skill)}
-      meta={(
+      // Who can use it and what kind it is, beside its name as on a project
+      // (ENG-5106). Built-ins are everyone's and say so with their own badge.
+      badges={audience || skill.isBuiltin || shared || alwaysOn ? (
         <>
-          <span className="inline-flex min-w-0 items-center gap-1">
-            {Ico.folder(12)}
-            <span className="truncate">{project || t('skillDetail.allProjects')}</span>
-          </span>
-          {author && <span className="max-w-[160px] truncate" title={author}>{author}</span>}
-          {age && <span className="whitespace-nowrap">{t('skills.updatedAge', { age })}</span>}
-        </>
-      )}
-      actions={actions}
-    >
-      {hasBadges && (
-        <div className="mt-1 flex min-w-0 flex-wrap items-center gap-1.5" data-testid="skill-badges">
-          {disabledForEveryone
-            ? <Badge variant="muted" size="sm">{t('skillDetail.disabledForEveryone')}</Badge>
-            : disabled && <Badge variant="muted" size="sm">{t('skillDetail.disabled')}</Badge>}
+          {audience && (
+            <AccessTag
+              choice={audience}
+              teamIds={reach.allowedTeamIds}
+              userIds={reach.allowedUserIds}
+              orgName={orgName}
+              kind={SHARED_KIND.SKILL}
+              testId="skill-access-tag"
+            />
+          )}
           {skill.isBuiltin && <Badge variant="muted" size="sm">{t('skillDetail.builtIn')}</Badge>}
           {shared && <Badge variant="muted" size="sm">{t('share.shared')}</Badge>}
           {alwaysOn && (
@@ -218,10 +202,14 @@ function SkillRow({ skill, onClick, projects = [], capabilities = null, orgName 
               <span className="relative z-10 inline-flex"><Badge variant="accent" size="sm">{alwaysOnBadge()}</Badge></span>
             </Tooltip>
           )}
-          {sharedBy && <span className="max-w-[240px] truncate font-body text-xs text-ink-4" title={sharedBy}>{t('skills.sharedBy', { email: sharedBy })}</span>}
-        </div>
-      )}
-    </ListItem>
+        </>
+      ) : undefined}
+      description={skill.description || skill.declarative?.slice(0, 120) || '—'}
+      meta={sharedBy || author ? <span className="max-w-[240px] truncate" title={sharedBy || author}>{sharedBy ? t('skills.sharedBy', { email: sharedBy }) : author}</span> : undefined}
+      context={project || t('skillDetail.allProjects')}
+      onActivate={() => onClick(skill)}
+      actions={actions}
+    />
   );
 }
 
@@ -231,7 +219,6 @@ const REVEAL_ACTIONS = 'flex items-center gap-1 opacity-0 transition-opacity dur
 
 // Page margin of the row group, shared with its loading skeleton so loading
 // does not shift the layout.
-const LIST_CLASS = 'mx-8 max-sm:mx-3.5 mb-[60px]';
 
 /* Whether the person opened or folded the Built-in section: true, false, or
    null when they never chose (the page then decides, see builtinOpen). Storage
@@ -260,7 +247,7 @@ function BuiltinSection({ count, open, onToggle, children }) {
   const listId = 'skills-builtin-list';
   return (
     <section aria-label={t('skillDetail.builtIn')} className="grid min-w-0 grid-cols-1 gap-2">
-      <h2 className="m-0 flex min-h-8 items-center px-1">
+      <h2 className="m-0 flex min-h-8 items-center">
         <button
           type="button"
           aria-expanded={open}
@@ -322,7 +309,7 @@ function UploadSkillModal({ open, onClose, onSaved, onError, canShare = false })
 
   return (
     <Modal open={open} onClose={onClose} width="min(549px, 92vw)" labelledBy="upload-skill-title" dismissible={!busy}>
-      <ModalHeader id="upload-skill-title" title={t('skills.upload.title')} subtitle={t('skills.upload.subtitle')} onClose={onClose} />
+      <ModalHeader id="upload-skill-title" title={t('skills.upload.title')} onClose={onClose} />
       <ModalBody padding="20px">
         <div className="flex flex-col gap-4">
 
@@ -428,6 +415,14 @@ function CreateSkillDropdown({ onWrite, onUpload, onCowork }) {
   return <Menu trigger={trigger} items={items} align="end" width={220} />;
 }
 
+// Keep local edits until the catalogue supplies a new snapshot. A skill
+// that disappears must not fall back to its original permissions.
+function openSkill(selection, skills) {
+  if (!selection) return null;
+  if (!skills || skills === selection.source) return selection.skill;
+  return skills.find((skill) => skill.label === selection.skill.label) ?? null;
+}
+
 export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
   const { t } = useTranslation('library');
   const sortOptions = [
@@ -438,7 +433,17 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
   // "/" menu (and skill-card saves sync back to this page) with no reload.
   const { skills, reload, canShare }  = useSkills();
   const [projects, setProjects]       = useState([]);
-  const [selected, setSelected]       = useState(null);
+  const [selection, setSelection]     = useState(null);
+  const selected = openSkill(selection, skills);
+  if (selection && !selected) setSelection(null);
+  const setSelected = (update) => {
+    setSelection((previous) => {
+      const current = openSkill(previous, skills);
+      const skill = typeof update === 'function' ? update(current) : update;
+      if (skill === current) return previous;
+      return skill ? { skill, source: skills } : null;
+    });
+  };
   const [modalSkill, setModalSkill]   = useState(null); // null = closed, undefined = new, skill = edit
   const [uploadOpen, setUploadOpen]   = useState(false);
   const toastManager = useToastManager();
@@ -477,22 +482,17 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
   } = sharing;
   const sharingStatus = sharing.status;
 
+  const reloadOnMount = useEffectEvent(() => reload());
   useEffect(() => {
     fetchProjects().then(setProjects);
-    reload();
+    void reloadOnMount();
   }, []);
-
-  useEffect(() => {
-    if (!selected || !Array.isArray(skills)) return;
-    const fresh = skills.find((skill) => skill.label === selected.label);
-    if (fresh) setSelected((current) => (current === fresh ? current : fresh));
-  }, [skills]);
 
   /* The open skill always mirrors the shared catalogue. Mutation endpoints
      serialize a skill separately from the list, and a response that omits
      `capabilities` reads as a denial on hosted Cowork, so adopting one would
-     lock the creator out of the skill they just saved. The effect above
-     re-points `selected` at the reloaded entry; a save response only names
+     lock the creator out of the skill they just saved. The open detail follows
+     the reloaded entry; a save response only names
      the skill for the toast. */
   const onSkillSaved = (saved, {
     shared = false, stoppedSharing = false, sharedWithAudience = false, updatedSharing = false,
@@ -537,7 +537,7 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
 
   /* Applies on change, like the enabled switch: the control moves at once,
      and a refusal moves it back and shows the server's sentence. The reload
-     inside the write re-points the open skill through the effect above. */
+     inside the write re-points the open skill to the refreshed entry. */
   const changeSharing = async (skill, value) => {
     const targetLabel = skill.label;
     const shared = sharedFromValue(value);
@@ -596,8 +596,8 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
 
   /* Turns a skill on or off for everyone: its own `enabled`. The switch
      moves at once; a refusal moves it back and shows the server's sentence.
-     The reload inside the save re-points the open skill through the effect
-     above; adopting the response here would trade the catalog entry for a
+     The reload inside the save re-points the open skill to the latest
+     entry; adopting the response here would trade the catalog entry for a
      serializer that need not carry capabilities. True once it is saved, and
      only for the latest request on the skill. */
   const writeEnabled = async (skill, next) => {
@@ -690,7 +690,7 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
       : [{ id: 'enable-everyone', label: t('skills.menu.enableEveryone'), icon: Ico.power(14), onClick: () => setEnabledForEveryone(skill, true) }];
   };
   /* The skill's menu: Try in chat, on or off for everyone where the caller
-     edits a skill others see, then Edit and Uninstall where they apply. */
+     edits a skill others see, then Edit and Remove where they apply. */
   const skillMenuItems = (skill) => [
     { id: 'try', label: t('skills.menu.tryInChat'), icon: Ico.chats(14), onClick: () => onTryInChat?.(`/${skill.label}`, skill.projects?.[0]) },
     ...everyoneMenuItems(skill),
@@ -703,10 +703,10 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
     },
     { divider: true },
     {
-      id: 'uninstall', label: t('skills.menu.uninstall'), icon: Ico.trash(14), danger: true,
+      id: 'remove', label: t('skills.menu.remove'), icon: Ico.trash(14), danger: true,
       disabled: !canUseSharedResource(skill, 'canDelete'),
       hint: !canUseSharedResource(skill, 'canDelete') ? lockedActionHint(skill) : undefined,
-      title: !canUseSharedResource(skill, 'canDelete') ? t('skills.menu.noUninstallPermission') : undefined,
+      title: !canUseSharedResource(skill, 'canDelete') ? t('skills.menu.noRemovePermission') : undefined,
       onClick: () => remove(skill),
     }]),
   ];
@@ -796,76 +796,70 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
   );
 
   return (
-    <div className="scroll-clean flex-1 overflow-y-auto pb-10">
+    <Page>
       {selected ? (
         // ── Detail view ────────────────────────────────────────────────────
-        <>
-          <PageHeader
-            crumbs={[{ label: t('skills.title'), onClick: () => setSelected(null) }]}
-            current={selected.label}
-          />
-          <SkillDetail
-            skill={selected}
-            projects={projects}
-            capabilities={sharingCapabilities}
-            orgName={orgName}
-            teamsState={orgSharingOn ? teamsState : null}
-            enabled={isEnabled(selected)}
-            disabledForEveryone={isDisabledForEveryone(selected)}
-            canEdit={!hidesOwnerActions(selected) && canUseSharedResource(selected, 'canEdit')}
-            onEdit={() => startEdit(selected)}
-            actions={(
-              <>
-                {canOpenShare(selected) && shareMenu(selected, (
-                  <Button variant="default">
-                    <ShareStateLabel state={shareState(selected)} />
-                  </Button>
-                ))}
-                {!hidesOwnerActions(selected) && canUseSharedResource(selected, 'canEdit') && (
-                  <Button variant="default" onClick={() => startEdit(selected)} aria-label={t('skills.editNamed', { name: selected.label })}>
-                    {Ico.edit(14)}
-                    {t('skills.menu.edit')}
-                  </Button>
-                )}
-                {enabledControl(selected, 'md')}
-                <OverflowMenu items={skillMenuItems(selected)} />
-              </>
-            )}
-            notes={(
-              <div className="flex flex-col gap-2 empty:hidden">
-                {!orgSharingOn && <SharedResourceAttribution resource={selected} />}
-                {orgSharingOn && !canEditSkill(selected) && !selected.isBuiltin && (
-                  <p className="m-0 text-sm text-ink-3" role="note">
-                    {skillOwnerEmail(selected) ? t('skills.sharedByPrefix', { email: skillOwnerEmail(selected) }) : ''}
-                    {readOnlyOrgNote(selected)}
-                  </p>
-                )}
-                {!orgSharingOn && !canUseSharedResource(selected, 'canEdit') && (
-                  <p className="m-0 text-sm text-ink-3" role="note">
-                    {readOnlyNote(selected)}
-                  </p>
-                )}
-                {!orgSharingOn && isOwnSharedSkill(selected) && (
-                  <p className="m-0 text-sm text-ink-3" role="note">
-                    {t('skillModal.ownSharedChangeNote')}
-                  </p>
-                )}
-              </div>
-            )}
-            sharingControl={!orgSharingOn && canShareSkill(selected) ? (
-              <Select
-                ariaLabel={skillSharingLabel()}
-                options={skillSharingOptions()}
-                value={pendingSharing.get(selected.label) ?? sharingValue(selected)}
-                onValueChange={(value) => changeSharing(selected, value)}
-                disabled={pendingSharing.has(selected.label)}
-                size="sm"
-                width={260}
-                menuMinWidth={300}
-              />
-            ) : null}
-          />
-        </>
+        <SkillDetail
+          skill={selected}
+          projects={projects}
+          capabilities={sharingCapabilities}
+          orgName={orgName}
+          teamsState={orgSharingOn ? teamsState : null}
+          enabled={isEnabled(selected)}
+          disabledForEveryone={isDisabledForEveryone(selected)}
+          canEdit={!hidesOwnerActions(selected) && canUseSharedResource(selected, 'canEdit')}
+          onBack={() => setSelected(null)}
+          onEdit={() => startEdit(selected)}
+          actions={(
+            <>
+              {canOpenShare(selected) && shareMenu(selected, (
+                <Button variant="default">
+                  <ShareStateLabel state={shareState(selected)} />
+                </Button>
+              ))}
+              {!hidesOwnerActions(selected) && canUseSharedResource(selected, 'canEdit') && (
+                <Button variant="default" onClick={() => startEdit(selected)} aria-label={t('skills.editNamed', { name: selected.label })}>
+                  {t('skills.menu.edit')}
+                </Button>
+              )}
+              {enabledControl(selected, 'md')}
+              <OverflowMenu icon={Ico.moreVert(16)} size="md" triggerClassName="-mr-2" items={skillMenuItems(selected)} />
+            </>
+          )}
+          notes={(
+            <div className="flex flex-col gap-2 empty:hidden">
+              {!orgSharingOn && <SharedResourceAttribution resource={selected} />}
+              {orgSharingOn && !canEditSkill(selected) && !selected.isBuiltin && (
+                <p className="m-0 text-sm text-ink-3" role="note">
+                  {skillOwnerEmail(selected) ? t('skills.sharedByPrefix', { email: skillOwnerEmail(selected) }) : ''}
+                  {readOnlyOrgNote(selected)}
+                </p>
+              )}
+              {!orgSharingOn && !canUseSharedResource(selected, 'canEdit') && (
+                <p className="m-0 text-sm text-ink-3" role="note">
+                  {readOnlyNote(selected)}
+                </p>
+              )}
+              {!orgSharingOn && isOwnSharedSkill(selected) && (
+                <p className="m-0 text-sm text-ink-3" role="note">
+                  {t('skillModal.ownSharedChangeNote')}
+                </p>
+              )}
+            </div>
+          )}
+          sharingControl={!orgSharingOn && canShareSkill(selected) ? (
+            <Select
+              ariaLabel={skillSharingLabel()}
+              options={skillSharingOptions()}
+              value={pendingSharing.get(selected.label) ?? sharingValue(selected)}
+              onValueChange={(value) => changeSharing(selected, value)}
+              disabled={pendingSharing.has(selected.label)}
+              size="sm"
+              width={260}
+              menuMinWidth={300}
+            />
+          ) : null}
+        />
       ) : (
         // ── List ───────────────────────────────────────────────────────────
         <>
@@ -888,11 +882,9 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
               )}
             />
           )}
-          {mindsHubNotice && <div className={`${LIST_CLASS} mb-4`}>{mindsHubNotice}</div>}
+          {mindsHubNotice && <div className="mb-4">{mindsHubNotice}</div>}
           {sharingStatus === LOAD_STATUS.ERROR ? (
-            <div className={LIST_CLASS}>
-              <LoadStatus status={sharingStatus} what={t('skills.sharingSettings')} onRetry={sharing.retry} />
-            </div>
+            <LoadStatus status={sharingStatus} what={t('skills.sharingSettings')} onRetry={sharing.retry} />
           ) : (
             <CollectionState
               loading={skills === null || sharingStatus === LOAD_STATUS.LOADING}
@@ -901,17 +893,15 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
               query={search}
               onClear={() => setSearch('')}
               skeleton="group"
-              skeletonClassName={LIST_CLASS}
               empty={{
                 icon: Ico.cube(20),
                 title: t('skills.empty.title'),
                 description: t('skills.empty.description', { product: productName('Cowork') }),
                 action: { label: t('skills.empty.action'), onClick: startNew },
-                className: 'mx-8 max-sm:mx-3.5 mb-8',
               }}
             >
               {orgSharingOn ? (
-                <div className={`${LIST_CLASS} flex flex-col gap-6`}>
+                <div className="flex flex-col gap-6">
                   {/* Only the sections that hold a skill; an empty list keeps
                       CollectionState's one empty state. */}
                   {groupSkillsByOwner(sorted).map((group) => (group.id === 'builtin' ? (
@@ -930,7 +920,7 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
                   )))}
                 </div>
               ) : (
-                <div className={`${LIST_CLASS} flex flex-col gap-6`}>
+                <div className="flex flex-col gap-6">
                   {ownSkills.length > 0 && <ListGroup>{ownSkills.map(skillRow)}</ListGroup>}
                   {builtinSkills.length > 0 && (
                     <BuiltinSection count={builtinSkills.length} open={builtinOpen} onToggle={toggleBuiltin}>
@@ -953,7 +943,7 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
       <ConfirmModal
         open={!!removing}
         title={removing ? t('skills.remove.title', { name: removing.label }) : ''}
-        message={removing && isOwnSharedSkill(removing) ? t('skills.remove.ownSharedNote') : undefined}
+        message={removing && isOwnSharedSkill(removing) ? t('skills.remove.ownSharedNote') : t('skills.remove.message')}
         confirmLabel={t('recipients.removeTooltip')}
         destructive
         onClose={() => setRemoving(null)}
@@ -984,6 +974,6 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
         capabilities={sharingCapabilities}
         orgName={orgName}
       />
-    </div>
+    </Page>
   );
 }

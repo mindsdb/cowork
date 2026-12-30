@@ -1,11 +1,17 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import Ico from '../Icons';
+import Button, { type ButtonProps } from '../ui/Button';
 import Tooltip from '../ui/Tooltip';
 import { copyText } from '../../lib/clipboard';
 import { useTranslation } from '../../../lib/i18n';
 
-const ICON_SZ = 16;
+const ICON_SZ = 14;
+
+/** One action in the row: the design system's quiet icon button. */
+export function TurnActionButton(props: Omit<ButtonProps, 'variant' | 'size' | 'icon'>) {
+  return <Button {...props} icon size="xs" variant="subtle" />;
+}
 
 /**
  * The action row under a chat turn, shared by Cowork chat and Code Mode:
@@ -69,29 +75,27 @@ export function TurnActions({
     <div className={`turn-actions${isLast ? ' is-last' : ''} ${align === 'right' ? 'justify-end' : 'justify-start'}`}>
       {onEdit && (
         <Tooltip content={t('turnActions.editTooltip')}>
-          <button type="button" className="turn-action-btn" onClick={onEdit} aria-label={t('turnActions.editAriaLabel')}>
+          <TurnActionButton onClick={onEdit} aria-label={t('turnActions.editAriaLabel')}>
             {Ico.edit(ICON_SZ)}
-          </button>
+          </TurnActionButton>
         </Tooltip>
       )}
       {canCopy && (
         <Tooltip content={copied ? t('turnActions.copied') : copyLabel}>
-          <button
-            type="button"
-            className={`turn-action-btn${copied ? ' is-done' : ''}`}
+          <TurnActionButton
             aria-label={copyLabel}
             disabled={status === 'copying'}
             onClick={() => void onCopy()}
           >
             {copied ? Ico.check(ICON_SZ) : Ico.copy(ICON_SZ)}
-          </button>
+          </TurnActionButton>
         </Tooltip>
       )}
       {onDelete && (
         <Tooltip content={t('turnActions.delete')}>
-          <button type="button" className="turn-action-btn turn-action-btn--danger" aria-label={t('turnActions.delete')} onClick={onDelete}>
+          <TurnActionButton aria-label={t('turnActions.delete')} onClick={onDelete}>
             {Ico.trash(ICON_SZ)}
-          </button>
+          </TurnActionButton>
         </Tooltip>
       )}
       {children}

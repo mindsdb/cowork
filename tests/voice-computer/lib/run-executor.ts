@@ -41,7 +41,15 @@ export async function runE1(c: Case): Promise<Outcome> {
     const bad = commands.map(helperCommandProblem).find(Boolean);
     if (bad) return { ...base, pass: false, why: `helper would refuse: ${bad}` };
     await nav.observe(c.actions?.[0]?.target?.app ?? '');
-    const answer = await nav.actBody({ table_id: 't1', commands });
+    let answer = await nav.actBody({ table_id: 't1', commands });
+    // A send asks first by default (Ask before "Sending, posting or calling"): the person says yes on the pill,
+    // then the same step goes.
+    if ('ask' in answer && answer.ask) {
+      const pressed = commands.find((cmd) => typeof cmd.n === 'number');
+      const target = typeof (answer as { target?: unknown }).target === 'string' ? (answer as { target: string }).target : pressed ? `c${String(pressed.n)}` : '';
+      await nav.confirm(String(answer.ask), target);
+      answer = await nav.actBody({ table_id: 't1', commands });
+    }
     const ms = now() - t;
     if ('error' in answer && answer.error) return { ...base, pass: false, why: `v1 act path: ${answer.error}`, ms };
     const sent = calls.filter((x) => x.method === 'act').flatMap((x) => (x.input as { commands: Record<string, unknown>[] }).commands);

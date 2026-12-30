@@ -7,7 +7,7 @@
    kept out of the chat like the cloud database form. Pure, so each shape is
    testable on its own. */
 
-import { toCloudSpec } from './cloudConnectorSpec';
+import { isCloudDatasourceSpec, toCloudSpec, toOrgConnectorSpec } from './cloudConnectorSpec';
 import { SHAREPOINT_ENGINE } from './connectorIds';
 
 export const ADDRESS_FIELD = '_api_address';
@@ -83,16 +83,18 @@ export function toCustomConnectSpec(spec, check, label, authSummary = null) {
 
 /**
  * The connect form a picked connector opens. In cloud, a member's own custom
- * connector connects through its own check, never through a chat turn; any
- * other connector is shaped for the hosted path. Desktop takes the spec as is.
- * `sharingOn` is whether connection sharing is on for the caller: a manager's
- * database form then offers the two budget limits.
+ * connector connects through its own check, never through a chat turn; a
+ * cloud datasource gets its cloud form (toCloudSpec); any other built-in
+ * offers only the methods cloud runs (toOrgConnectorSpec). Desktop takes the
+ * spec as is. `sharingOn` is whether connection sharing is on for the caller:
+ * a manager's database form then offers the two budget limits.
  * @param {{full: object, baseSpec: object, label: string, orgMode: boolean, editingConnection?: object|null, sharingOn?: boolean}} args
  * @returns {object}
  */
 export function connectSpecFor({ full, baseSpec, label, orgMode, editingConnection = null, sharingOn = false }) {
   if (!orgMode) return baseSpec;
   if (full?.custom) return toCustomConnectSpec(baseSpec, full.check || null, label, full.auth_summary || null);
+  if (!isCloudDatasourceSpec(baseSpec)) return toOrgConnectorSpec(baseSpec);
   // A new connection is the caller's to manage; an edit, only when auth says so.
   const budget = editingConnection ? editingConnection.editable === true : sharingOn;
   return toCloudSpec(baseSpec, editingConnection, { budget });

@@ -68,8 +68,8 @@ export function UnanchoredComposer({
   return (
     <div
       className="relative shrink-0 flex flex-col bg-surface rounded-2xl
-        border-[0.5px] border-[rgba(39,39,42,0.15)]
-        focus-within:border-[rgba(39,39,42,0.3)] transition-colors"
+        border border-solid border-line
+        focus-within:border-line-2 transition-colors"
       {...attachments.dropHandlers}
     >
       <AttachmentStrip attachments={attachments.images} onRemove={attachments.remove} className="artifact-image-strip" />
@@ -82,7 +82,8 @@ export function UnanchoredComposer({
         placeholder={placeholder}
         aria-label={ariaLabel}
         disabled={pending}
-        className="flex-1 min-w-0 resize-none outline-none border-0 bg-transparent\n          text-base leading-[24px] text-ink placeholder:text-ink-4 px-1 overflow-y-hidden"
+        className="flex-1 min-w-0 resize-none outline-none border-0 bg-transparent
+          text-base leading-[24px] text-ink placeholder:text-ink-4 px-1 overflow-y-hidden"
         style={{ fontFamily: 'inherit', height: 24 }}
         onChange={(e) => { setText(e.target.value); requestAnimationFrame(grow); }}
         onPaste={attachments.onPaste}
@@ -100,7 +101,7 @@ export function UnanchoredComposer({
             'w-[24px] h-[24px] rounded-full flex items-center justify-center shrink-0',
             'border-0 p-0 transition-[background,opacity,transform] active:scale-[.92]',
             canSend
-              ? 'bg-[#146573] text-white opacity-100 cursor-pointer'
+              ? 'bg-[var(--accent-solid)] text-[var(--accent-solid-ink)] opacity-100 cursor-pointer'
               : 'bg-transparent text-ink opacity-45 cursor-default',
           ].join(' ')}
         >

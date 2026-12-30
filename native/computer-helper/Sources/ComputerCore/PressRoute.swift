@@ -27,3 +27,22 @@ public enum PressRoute {
         return canAXPress ? .axPress : .fail
     }
 }
+
+/// How el_set hands a value to Accessibility. A slider or stepper takes a number: Chromium reports a string
+/// set on one as done and leaves the value where it was (live eval: "Volume is still 30").
+public enum SetValue {
+    public static let numericRoles: Set<String> = ["AXSlider", "AXIncrementor", "AXValueIndicator"]
+
+    /// The number to set, for a numeric role and text that is a number ("50", "50%", "2.5"); nil means set the text.
+    public static func number(role: String, text: String) -> Double? {
+        guard numericRoles.contains(role) else { return nil }
+        let t = text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "%", with: "")
+        return Double(t).flatMap { $0.isFinite ? $0 : nil }
+    }
+
+    /// Whether the value read back is the one set (a number compared as a number, text exactly).
+    public static func took(_ text: String, readBack: String, role: String) -> Bool {
+        if let want = number(role: role, text: text), let got = Double(readBack.trimmingCharacters(in: .whitespaces)) { return abs(want - got) < 0.5 }
+        return readBack == text
+    }
+}

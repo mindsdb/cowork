@@ -3,8 +3,6 @@
    divider that resizes it beside the chat. The shared page's editor wears the
    same header and banners. */
 
-.doc-pane { border-left: 1px solid var(--line); }
-
 .doc-header {
   display: flex;
   align-items: center;
@@ -16,23 +14,16 @@
   -webkit-app-region: no-drag;
   transition: padding var(--dur-layout) var(--ease-out);
 }
-/* A header in a corner something is drawn over (headerCorner, DocPane.jsx).
+/* A header in a corner something is drawn over (layout/headerCorner.js).
    Filling the window on a Mac it is the window's title bar: its row sits on
    the line of the window's buttons (centred at y 31), starts past them where
    the shell's open-sidebar icon sits beside them (x 103; the buttons end near
    x 80), and its bare stretches drag the window. */
 .doc-root[data-corner='window'] > .doc-header { height: 62px; padding-left: 103px; -webkit-app-region: drag; }
 .doc-root[data-corner='window'] > .doc-header :is(button, a, input) { -webkit-app-region: no-drag; }
-/* Expanded to the main column's edge, with no chat beside it to rule off, it
-   starts its row past the shell's open-sidebar button while the sidebar is
-   folded away: the shell says where in the window (0 while the sidebar is
-   docked over the corner), the pane where it starts itself. The pane starts
-   9px down the window, so the row also lifts 2px onto the buttons' line. */
-.doc-pane[data-corner='main'] { border-left-color: transparent; }
-.doc-root[data-corner='main'] > .doc-header {
-  padding-left: max(16px, calc(var(--titlebar-safe-left, 0px) - var(--doc-left, 0px)));
-  padding-bottom: min(4px, var(--titlebar-safe-left, 0px));
-}
+/* Expanded to the main column's edge. The window's corner belongs to the sidebar or the titlebar row above, so the
+   header keeps its own inset. */
+.doc-root[data-corner='main'] > .doc-header { padding-left: 16px; }
 .doc-header__icon { color: var(--ink-3); display: inline-grid; place-items: center; }
 /* Expand or full screen, then close, past a divider, as in the artifact viewer's header
    (`.artifact-viewer-window-controls`): one group that never wraps apart. */
@@ -106,11 +97,15 @@
 }
 .doc-banner--info { background: var(--accent-bg); color: var(--info-text); border-color: var(--info-border); }
 .doc-banner__spacer { flex: 1; }
+/* The words take what room the message and the buttons leave; in a narrow pane the buttons go below. */
+.doc-banner:has(.doc-banner__lost) { flex-wrap: wrap; }
+.doc-banner:has(.doc-banner__lost) .doc-addbtn { flex: none; }
+.doc-banner__lost { flex: 1000 1 60px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Above chart tooltips and the tab rail's resizer, under the floating toolbars.
    The dark theme's tints are translucent: the page would show through. */
 .doc-banner--float {
   position: absolute; top: 0; left: 0; right: 0; z-index: 6;
-  box-shadow: var(--sh-1);
+  box-shadow: var(--sh-popup);
   background: linear-gradient(var(--warning-bg), var(--warning-bg)), var(--surface);
 }
 .doc-banner--float.doc-banner--info { background: linear-gradient(var(--accent-bg), var(--accent-bg)), var(--surface); }
@@ -127,7 +122,7 @@
 .artifact-viewer-body[data-narrow] > .artifact-side-panel[data-mode="appearance"] {
   position: absolute; inset: 0 0 0 auto;
   width: min(342px, 100%);
-  box-shadow: 0 0 24px rgba(0, 0, 0, .14);
+  box-shadow: var(--sh-popup);
 }
 
 /* A narrow pane gives the page a narrower gutter. */
@@ -139,18 +134,6 @@
 .doc-skeleton { max-width: var(--doc-page-max); margin: 0 auto; padding: 40px var(--doc-gutter); display: grid; gap: var(--space-3); }
 .doc-skeleton > div { height: 12px; border-radius: var(--r); background: var(--surface-2); }
 .doc-skeleton > div:first-child { height: 28px; width: 60%; margin-bottom: var(--space-3-5); }
-
-/* Pane resize handle (beside the chat) */
-.doc-resizer {
-  position: absolute; left: -4px; top: 0; bottom: 0; width: 8px;
-  cursor: col-resize; z-index: 4;
-}
-.doc-resizer::after {
-  content: ''; position: absolute; left: 3px; top: 0; bottom: 0; width: 2px;
-  background: transparent; transition: background 120ms;
-}
-.doc-resizer:hover::after, .doc-resizer[data-active="true"]::after, .doc-resizer:focus-visible::after { background: var(--accent); }
-.doc-resizer:focus-visible { outline: none; }
 
 @media (prefers-reduced-motion: reduce) {
   .doc-header__pulse { animation: none; }

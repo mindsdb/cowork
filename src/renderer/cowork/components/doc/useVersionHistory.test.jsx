@@ -4,7 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
 
 vi.mock('./docApi');
+vi.mock('../../api', async (original) => ({ ...(await original()), fetchMindsHubPeopleByIds: vi.fn() }));
 
+import { fetchMindsHubPeopleByIds } from '../../api';
 import * as api from './docApi';
 import { RESTORED_SHOWN_MS, useVersionHistory } from './useVersionHistory';
 
@@ -49,6 +51,18 @@ describe('the list', () => {
     await act(() => result.current.load());
     expect(result.current.list).toEqual({ failed: true });
   });
+});
+
+it('names the others who wrote the versions, asking for each once', async () => {
+  const people = (...ids) => ids.map((id) => ({ id, own: id === 'me' }));
+  api.fetchDocHistory.mockResolvedValue({
+    current: { ...LIST.current, people: people('me', 'bob') }, versions: [{ ...LIST.versions[0], people: people('bob', 'eve', 'gone') }],
+  });
+  fetchMindsHubPeopleByIds.mockResolvedValue({ reachable: true, people: [{ id: 'bob', name: 'Bob Ray' }, { id: 'eve', email: 'eve@acme.test' }] });
+  const { result } = setup();
+  await act(() => result.current.load());
+  await waitFor(() => expect(result.current.names).toEqual(new Map([['bob', 'Bob Ray'], ['eve', 'eve@acme.test'], ['gone', 'Unknown person']])));
+  expect(fetchMindsHubPeopleByIds.mock.calls).toEqual([[['bob', 'eve', 'gone']]]);
 });
 
 describe('the list asked for twice', () => {

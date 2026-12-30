@@ -4,13 +4,7 @@
 import { useState } from 'react';
 import { Button, Spinner } from '../ui';
 import i18n, { useTranslation } from '../../../lib/i18n';
-
-function formatWhen(iso) {
-  if (!iso) return '';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  return d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-}
+import { localDate } from '../../lib/formatTime';
 
 // Newest first, so the highest version number is at index 0.
 function versionLabel(v, i, total) {
@@ -40,7 +34,7 @@ export function ArtifactVersions({ pub }) {
           >
             <span className="min-w-0 flex-1">
               <span className="block truncate font-body font-semibold text-sm text-ink">{versionLabel(v, i, versions.length)}</span>
-              <span className="block font-body text-xs text-ink-3 mt-px">{formatWhen(v.publishedAt) || '—'}</span>
+              <span className="block font-body text-xs text-ink-3 mt-px">{localDate(v.publishedAt, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) || '—'}</span>
             </span>
             {live ? (
               <span className="shrink-0 inline-flex items-center gap-1 font-body font-semibold text-sm text-accent">

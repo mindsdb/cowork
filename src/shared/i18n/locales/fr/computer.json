@@ -76,10 +76,14 @@
     "disclosureScreen": "Le texte de l'écran et de l'accessibilité va à votre fournisseur de modèles ({provider}).",
     "disclosureMasked": "Seulement pendant une demande : des images de votre écran, avec les champs de mot de passe masqués, et le texte de l'app au premier plan.",
     "disclosureVoice": "Votre voix n'est envoyée à MindsHub que pendant un appel, pour être transcrite.",
-    "disclosureSafety": "Les contrôles de sécurité utilisent {decider, select, own {le modèle de décision de votre organisation} mindshub {Jev de MindsHub} other {aucun modèle}}. Par défaut, seule une suppression vous demande d'abord ; choisissez-en plus sous « Demander avant de ».",
+    "disclosureSafety": "Les contrôles de sécurité utilisent {decider, select, own {le modèle de décision de votre organisation} mindshub {Jev de MindsHub} other {aucun modèle}}. Par défaut, une suppression et un envoi, une publication ou un appel vous demandent d'abord confirmation ; modifiez cela sous « Demander avant de ».",
     "yourProvider": "votre fournisseur",
     "askBeforeTitle": "Demander avant de",
     "askBeforeHelp": "{agent} clique et tape sans demander, sauf pour ce que vous activez ici. Il demande alors une fois, à l'écran et à voix haute.",
+    "showOrbTitle": "Afficher l’orbe pendant l’action",
+    "showOrbHelp": "Pendant que {agent} utilise votre ordinateur à la voix, un petit orbe vole vers ce qu’il va cliquer ou remplir, et montre ce qu’il y fait.",
+    "askAntonScreenTitle": "Demander avant que {agent} utilise l’écran",
+    "askAntonScreenHelp": "Quand {agent} a besoin de votre écran pour son propre travail, il attend que vous arrêtiez de taper, puis il continue. Activez cette option pour qu’il vous demande d’abord.",
     "askDelete": "Supprimer quelque chose",
     "askBuy": "Acheter ou payer",
     "askSend": "Envoyer, publier ou appeler",
@@ -139,6 +143,26 @@
     "ask": "Poser une question",
     "askSend": "Demander",
     "open": "Ouvrir dans Cowork",
-    "close": "Fermer"
+    "close": "Fermer",
+    "askPlaceholder": "Posez une question…",
+    "generating": "Création du widget",
+    "waiting": "En attente de la première mise à jour…",
+    "failed": "Impossible de créer le widget.",
+    "dismiss": "Ignorer",
+    "updateFailed": "Impossible de modifier le widget ; il reste tel quel.",
+    "minimize": "Réduire"
+  },
+  "dock": {
+    "label": "{count, plural, one {# widget réduit} other {# widgets réduits}}",
+    "title": "Réduits · {count}",
+    "untitled": "Widget sans titre",
+    "restore": "Restaurer {title} ({status})",
+    "close": "Fermer {title}",
+    "status": {
+      "compiling": "création",
+      "updating": "mise à jour",
+      "ready": "prêt",
+      "failed": "échec"
+    }
   }
 }

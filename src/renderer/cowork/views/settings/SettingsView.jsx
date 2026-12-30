@@ -33,11 +33,12 @@ import UpdatesSection from './UpdatesSection';
 import BackendSection from './BackendSection';
 import AccountSection from './AccountSection';
 import UsageSection from './UsageSection';
-import { SettingsGroup, SettingsLayoutContext, Section, SettingsSectionPanel } from './settingsLayout';
+import { SettingsGroup, SettingsLayoutContext, Section, SettingsSectionPanel, OrgReadOnly, OrgReadOnlyNote } from './settingsLayout';
 import CodingAgentSettingsSection from './CodingAgentSettingsSection';
 import OrgBrandingFields from './OrgBrandingFields';
 import BrowserSettingsSection from './BrowserSettingsSection';
 import DecisionModelSettingsGroup from './DecisionModelSettingsGroup';
+import WebSearchSettingsGroup, { webSearchSettingsShown } from './WebSearchSettingsGroup';
 import VoiceSettingsSection from './VoiceSettingsSection';
 import ComputerSettingsSection, { ComputerHelperNotBuilt } from './ComputerSettingsSection';
 import { llmViaMindsHub } from '../../lib/voice/voicePrefs';
@@ -64,7 +65,7 @@ const FIELD_ICON_BTN = `${FIELD_ICON_BTN_BASE} absolute right-1 top-1/2 -transla
 
 // Native <input type="color"> rendered as a small swatch well.
 const COLOR_SWATCH_INPUT =
-  'w-[64px] h-[32px] p-0.5 border border-solid border-line-2 rounded-md bg-surface cursor-pointer';
+  'w-[64px] h-[32px] p-0.5 border border-solid border-line rounded-md bg-surface cursor-pointer';
 
 const FAVICON_MIME_TYPES = ['image/png', 'image/x-icon', 'image/vnd.microsoft.icon', 'image/svg+xml', 'image/webp'];
 const FAVICON_EXTENSION_TYPES = { png: 'image/png', ico: 'image/x-icon', svg: 'image/svg+xml', webp: 'image/webp' };
@@ -379,7 +380,7 @@ export function UnavailableModelHint({ label, restricted, zdr = false, budgetRea
 // `lockedValue`: while the limits switch is off the field is read-only and
 // shows the safety limit in force instead of the user's saved value, which is
 // left untouched for when the switch goes back on.
-function BudgetNumberField({ settingKey, value, savedValue, spec, label, setSetting, unlimitedLabel, lockedValue = null }) {
+function BudgetNumberField({ settingKey, value, savedValue, spec, label, setSetting, unlimitedLabel, lockedValue = null, readOnly = false }) {
   const { t } = useTranslation('settings');
   const { min, max, fallback } = spec;
   const hintId = useId();
@@ -420,7 +421,7 @@ function BudgetNumberField({ settingKey, value, savedValue, spec, label, setSett
             inputMode="decimal"
             min={toDisplay(min)}
             max={toDisplay(max)}
-            disabled={locked || isUnlimited}
+            disabled={locked || readOnly || isUnlimited}
             // Show the number they'd return to, not the max: a disabled field
             // reading 50000000 invites someone to "fix" it back down by hand.
             value={locked
@@ -467,7 +468,7 @@ function BudgetNumberField({ settingKey, value, savedValue, spec, label, setSett
           <label className="inline-flex items-baseline gap-1.5 whitespace-nowrap">
             <Checkbox
               checked={isUnlimited}
-              disabled={locked}
+              disabled={locked || readOnly}
               onCheckedChange={(on) => setSetting(
                 settingKey,
                 on
@@ -759,6 +760,9 @@ const PROVIDER_TYPE_DESC = {
   gemini: 'providers.desc.gemini',
   'openai-compatible': 'providers.desc.openaiCompatible',
 };
+// The row already names the provider and asks for its key, so these two
+// keep their description for the add menu's tooltip only.
+const TOOLTIP_ONLY_DESC = new Set(['anthropic', 'openai']);
 
 const GET_KEY_URL = {
   'minds-cloud': MINDS_API_KEY_URL,
@@ -959,6 +963,8 @@ export default function SettingsView({
   };
   const orgLocks = look?.lockedByOrg ?? NO_ORG_LOCKS;
   const orgMode = useOrgMode();
+  // Org settings are read-only for a member; an older server that doesn't say stays editable.
+  const orgReadOnly = orgMode && settings?.canManageOrg === false;
   const providerTestsAvailable = providerTestsEnabled(host.isWeb);
   // The `/hub/usage/` view App polls: the probe notice reads it for the
   // allowance copy and the funds link. Null outside the provider (tests).
@@ -971,6 +977,8 @@ export default function SettingsView({
   const asksAdmin = asksAdminForFunds(hubUsage);
   const [saved, setSaved] = useState(false);
   const [saveError, setSaveError] = useState(null);
+  // A save the server refused over the web search URL: shown under the field (WebSearchSettingsGroup).
+  const [webSearchUrlError, setWebSearchUrlError] = useState(null);
   const [validation, setValidation] = useState(null);
   const [testing, setTesting] = useState(false);
   const [tested, setTested] = useState(false);
@@ -1408,6 +1416,7 @@ export default function SettingsView({
     setTesting(true);
     resetTested();
     setSaveError(null);
+    setWebSearchUrlError(null);
     let result;
     try {
       result = await onSave(patch);
@@ -1421,6 +1430,12 @@ export default function SettingsView({
       }
     } catch (err) {
       setSaveError(err.message || t('footer.errors.saveFailed'));
+      // The server refuses a web search URL it can't use (not a web address,
+      // or an agent too old for a custom endpoint) with a 400 naming it.
+      const sentUrl = typeof patch.webSearchBaseUrl === 'string' ? patch.webSearchBaseUrl.trim() : '';
+      if (err?.status === 400 && sentUrl && /web search/i.test(err?.message || '')) {
+        setWebSearchUrlError({ url: sentUrl, message: err.message });
+      }
       setSaved(false);
       setTesting(false);
       return;
@@ -1463,8 +1478,8 @@ export default function SettingsView({
         className="flex-1 text-13 font-medium text-ink-3 inline-flex items-center gap-1.5"
       >
         {testing && <span aria-hidden="true" className="spinner" style={{ width: 12, height: 12 }} />}
-        {!testing && tested && configReady && <span aria-hidden="true" className="text-sage-500 inline-flex">{Ico.check(14)}</span>}
-        {!testing && saved && !tested && <span aria-hidden="true" className="text-sage-500 inline-flex">{Ico.check(14)}</span>}
+        {!testing && tested && configReady && <span aria-hidden="true" className="text-accent inline-flex">{Ico.check(14)}</span>}
+        {!testing && saved && !tested && <span aria-hidden="true" className="text-accent inline-flex">{Ico.check(14)}</span>}
         <span>
           {saveError ? saveError : testing ? (providerTestsAvailable ? t('footer.status.testing') : t('footer.status.saving'))
             : tested ? (configReady
@@ -1615,7 +1630,7 @@ export default function SettingsView({
                     {/* Left: name + description */}
                     <div>
                       {titleNode}
-                      {PROVIDER_TYPE_DESC[p.type] && (PLATFORM_UI || p.type !== 'minds-cloud') && (
+                      {PROVIDER_TYPE_DESC[p.type] && !TOOLTIP_ONLY_DESC.has(p.type) && (PLATFORM_UI || p.type !== 'minds-cloud') && (
                         <div className="text-sm text-ink-3 mt-1.5 max-w-[380px] leading-[1.45]">
                           {t(PROVIDER_TYPE_DESC[p.type])}
                         </div>
@@ -1775,6 +1790,7 @@ export default function SettingsView({
           </div>}
           {PLATFORM_UI && <div className={anyProviderConfigured ? 'order-1' : 'order-none'}>
             <SettingsGroup title={t('agent.modelRouter')}>
+              {orgReadOnly && <OrgReadOnlyNote />}
               {(() => {
                 // The default-mode provider is the implicit fallback for
                 // any role that hasn't been explicitly assigned an
@@ -1782,7 +1798,6 @@ export default function SettingsView({
                 const defaultProvider =
                   visibleProviders.find((p) => p.type === defaultModeProviderType) ||
                   visibleProviders[0];
-                const multipleProviders = visibleProviders.length > 1;
 
                 // Plain bold field label. Note: no dotted underline — that reads as
                 // a "hover for a tooltip" affordance, and none is wired here.
@@ -1791,7 +1806,7 @@ export default function SettingsView({
                 );
 
 
-                // For each role: render provider selector (when N>1) +
+                // For each role: render provider selector (when more than one can run) +
                 // model field. When the user picks a new provider, auto-
                 // fill the role with that provider's recommended default
                 // for the role. Empty overrides fall back to the default
@@ -1808,6 +1823,9 @@ export default function SettingsView({
                     ? rawType
                     : defaultModeProviderType;
                   const providerWasRepointed = curType !== rawType;
+                  // A provider with no key or URL can't run a role: the server resolves the
+                  // role elsewhere and rejects the model (ENG-2396).
+                  const selectableProviders = visibleProviders.filter(providerConfigured);
                   // Role slot in the per-provider default tuple
                   // [planning, coding, router]. Router falls back to the coding
                   // default when the backend hasn't sent a 3rd slot yet.
@@ -1916,12 +1934,14 @@ export default function SettingsView({
                   return (
                     <Section title={label} subtitle={subtitle} notice={probeNoticeNode}>
                       <div className="grid gap-1.5">
-                        {multipleProviders && (
+                        {selectableProviders.length > 1 && (
                           <label className="grid gap-1">
                             {fieldLabel(t('agent.providerLabel'))}
                             <Select
                               value={curType}
+                              disabled={orgReadOnly}
                               onValueChange={(type) => {
+                                if (orgReadOnly) return;
                                 // Seed the first wallet-affordable candidate,
                                 // not the raw pair value: writing a locked
                                 // model on a provider switch converts the
@@ -1948,7 +1968,7 @@ export default function SettingsView({
                               invalid={providerUnusable}
                               aria-describedby={(providerUnusable || providerCheckingNotice) ? providerWarnId : undefined}
                               title={t('agent.providerHint', { role })}
-                              options={visibleProviders.map((p) => ({ value: p.type, label: providerDisplayName(p) }))}
+                              options={selectableProviders.map((p) => ({ value: p.type, label: providerDisplayName(p) }))}
                             />
                           </label>
                         )}
@@ -1966,7 +1986,7 @@ export default function SettingsView({
                             // maker field (so the picker's sections stop being
                             // inferred from the alias) plus the family metadata
                             // that tags the moving aliases "latest".
-                            const modelOptions = buildModelOptions(
+                            const builtOptions = buildModelOptions(
                               curModel, modelList, allowOther, showStalePin, modelEnabled,
                               settings.modelLabels || {},
                               {
@@ -1977,6 +1997,10 @@ export default function SettingsView({
                                 modelCoveredByTier: settings.modelCoveredByTier,
                               },
                             );
+                            // A member can open the picker (effort stays editable) but not change the model.
+                            const modelOptions = orgReadOnly
+                              ? builtOptions.map((o) => ({ ...o, disabled: true }))
+                              : builtOptions;
                             return (
                               <>
                               <label className="grid gap-1">
@@ -1984,6 +2008,7 @@ export default function SettingsView({
                                 <ModelSelect
                                   value={selectValue || firstEnabledModel}
                                   onValueChange={(next) => {
+                                    if (orgReadOnly) return;
                                     if (next === '__custom__') {
                                       setModelInputMode((m) => ({ ...m, [role]: true }));
                                       writeOverride({ providerType: curType, model: curModel || '' });
@@ -2012,6 +2037,7 @@ export default function SettingsView({
                                   <TextInput
                                     value={curModel}
                                     onChange={(v) => writeOverride({ providerType: curType, model: v })}
+                                    disabled={orgReadOnly}
                                     placeholder={t('agent.customModelPlaceholder')}
                                     title={t('agent.customModelHint')}
                                   />
@@ -2034,6 +2060,13 @@ export default function SettingsView({
                                   asksAdmin={asksAdmin}
                                 />
                               )}
+                              {/* A saved pick the server can't run: say what runs instead. */}
+                              {!inputMode && !!curModel && isLocked(curModel) && !!settings.resolvedModels?.[role]
+                                && settings.resolvedModels[role] !== curModel && (
+                                <p className="m-0 text-sm text-ink-3">
+                                  {t('agent.runningInstead', { model: displayModelLabel(settings.resolvedModels[role], settings.modelLabels || {}) })}
+                                </p>
+                              )}
                             </>);
                           })()
                         ) : (
@@ -2042,6 +2075,7 @@ export default function SettingsView({
                             <TextInput
                               value={curModel}
                               onChange={(v) => writeOverride({ providerType: curType, model: v })}
+                              disabled={orgReadOnly}
                               placeholder="model-id"
                               title={t('agent.modelIdHint')}
                             />
@@ -2148,13 +2182,16 @@ export default function SettingsView({
                     {/* The decision model: Jev when signed in to MindsHub for
                         inference, else the organization's own endpoint, for
                         whoever may set it (routing.canSetDecisionModel). */}
-                    <DecisionModelSettingsGroup
-                      embedded
-                      settings={settings}
-                      setSetting={setSetting}
-                      agentLabel={agentLabel || 'Anton'}
-                      mindsConnected={mindsConnected}
-                    />
+                    <OrgReadOnly locked={orgReadOnly} note={false}>
+                      <DecisionModelSettingsGroup
+                        embedded
+                        settings={settings}
+                        setSetting={setSetting}
+                        agentLabel={agentLabel || 'Anton'}
+                        mindsConnected={mindsConnected}
+                        readOnly={orgReadOnly}
+                      />
+                    </OrgReadOnly>
                   </>
                 );
               })()}
@@ -2167,6 +2204,22 @@ export default function SettingsView({
             </div>
           )}
         </div>
+
+        {/* Where the agent searches the web off MindsHub; on MindsHub it is
+            included. Only on a server that has the settings and can apply
+            them (webSearchSettingsShown). */}
+        {webSearchSettingsShown(settings) && (
+          <OrgReadOnly locked={orgReadOnly} note={false}>
+            <WebSearchSettingsGroup
+              settings={settings}
+              setSetting={setSetting}
+              agentLabel={agentLabel || 'Anton'}
+              mindsConnected={mindsConnected}
+              readOnly={orgReadOnly}
+              urlError={webSearchUrlError}
+            />
+          </OrgReadOnly>
+        )}
 
         <SettingsGroup title={t('memory.title')}>
           <Section title={t('memory.mode.title')} subtitle={t('memory.mode.subtitle', { agent: agentLabel || 'Anton' })}>
@@ -2244,7 +2297,7 @@ export default function SettingsView({
 
         {(hasBudgetSettings || jevSwitchShown || jevClassify.shown) && (
           <SettingsGroup title={t('advanced.title')} collapsible defaultCollapsed>
-            {hasBudgetSettings && <>
+            {hasBudgetSettings && <OrgReadOnly locked={orgReadOnly}>
             {hasLimitsSwitch && (
               <Section
                 title={t('advanced.limits.title')}
@@ -2254,6 +2307,7 @@ export default function SettingsView({
               >
                 <Switch
                   checked={limitsOn}
+                  disabled={orgReadOnly}
                   onCheckedChange={(v) => setSetting('limitsEnabled', v)}
                   aria-label={t('advanced.limits.title')}
                 />
@@ -2271,6 +2325,7 @@ export default function SettingsView({
                 spec={budgetSpec('maxToolRounds', settings.budgetDefaults)}
                 label={t('advanced.maxSteps.title')}
                 setSetting={setSetting}
+                readOnly={orgReadOnly}
               />
             </Section>
             <Section
@@ -2285,6 +2340,7 @@ export default function SettingsView({
                 spec={budgetSpec('maxContinuations', settings.budgetDefaults)}
                 label={t('advanced.maxContinuations.title')}
                 setSetting={setSetting}
+                readOnly={orgReadOnly}
               />
             </Section>
             {/* Gated on its OWN key, not folded into `hasBudgetSettings`.
@@ -2306,15 +2362,16 @@ export default function SettingsView({
                   label={t('advanced.maxTokens.title')}
                   setSetting={setSetting}
                   unlimitedLabel={t('advanced.maxTokens.noLimit')}
+                  readOnly={orgReadOnly}
                 />
               </Section>
             )}
-            </>}
+            </OrgReadOnly>}
             {/* An org-level setting, like the budgets: who may change it is
                 the server's call. Its own condition, so a server without the
                 budget rows still shows it. */}
             {jevSwitchShown && (
-              <Section
+              <OrgReadOnly locked={orgReadOnly} note={!hasBudgetSettings}><Section
                 title={t('advanced.jev.title')}
                 subtitle={zdrStateUnknown
                   ? t('zdrUnknownSubtitle')
@@ -2324,14 +2381,14 @@ export default function SettingsView({
               >
                 <Switch
                   checked={jevZdrOff ? false : (settings.jevDecisionsEnabled ?? true)}
-                  disabled={jevZdrOff}
+                  disabled={jevZdrOff || orgReadOnly}
                   onCheckedChange={(v) => setSetting('jevDecisionsEnabled', v)}
                   aria-label={t('advanced.jev.title')}
                 />
-              </Section>
+              </Section></OrgReadOnly>
             )}
             {jevClassify.shown && (
-              <Section
+              <OrgReadOnly locked={orgReadOnly} note={false}><Section
                 title={t('advanced.jevClassify.title')}
                 subtitle={jevClassify.zdr
                   ? t(zdrStateUnknown ? 'zdrUnknownSubtitle' : 'advanced.jevClassify.zdrUnavailable')
@@ -2341,11 +2398,11 @@ export default function SettingsView({
               >
                 <Switch
                   checked={jevClassify.checked}
-                  disabled={!jevClassify.available}
+                  disabled={!jevClassify.available || orgReadOnly}
                   onCheckedChange={(v) => setSetting('jevClassifyEnabled', v)}
                   aria-label={t('advanced.jevClassify.title')}
                 />
-              </Section>
+              </Section></OrgReadOnly>
             )}
           </SettingsGroup>
         )}
@@ -2791,7 +2848,7 @@ export default function SettingsView({
               <img
                 src={settings.navLogo}
                 alt=""
-                className="w-8 h-8 object-contain rounded-md border border-solid border-line-2 bg-surface"
+                className="w-8 h-8 object-contain rounded-md border border-solid border-line bg-surface"
               />
             )}
             <Button
@@ -2826,7 +2883,7 @@ export default function SettingsView({
           <Section title={t('appearance.favicon.title')} subtitle={t('appearance.favicon.subtitle')}>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
               {settings.favicon && (
-                <img src={settings.favicon} alt={t('appearance.favicon.previewAlt')} className="w-8 h-8 object-contain rounded-md border border-solid border-line-2 bg-surface" />
+                <img src={settings.favicon} alt={t('appearance.favicon.previewAlt')} className="w-8 h-8 object-contain rounded-md border border-solid border-line bg-surface" />
               )}
               <Button variant="subtle" className="whitespace-nowrap" onClick={() => faviconInputRef.current?.click()}>
                 {settings.favicon ? t('appearance.favicon.change') : t('appearance.favicon.upload')}
