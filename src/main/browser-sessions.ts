@@ -779,6 +779,7 @@ export class BrowserSessions {
   answerLogin(id: string, answer: BrowserLoginAnswer | null): void {
     const session = this.person(id);
     if (!session?.login) return;
+    session.lastPersonInputAt = this.now();
     session.login.respond(answer);
     session.login = null;
     this.emitState(session);

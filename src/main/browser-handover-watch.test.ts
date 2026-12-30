@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { PageElement, PageSnapshot } from '../shared/browser-contract';
 import { parseControlRequest } from '../shared/browser-contract';
 import { BrowserSessions, type TabHooks, type TabView } from './browser-sessions';
@@ -81,6 +81,7 @@ function watched() {
     sessions,
     set: (next: PageSnapshot) => { current = next; },
     input: () => hooks?.personInput(),
+    login: () => hooks?.login({ host: 'intranet.test', respond: vi.fn() }),
     advance: (ms: number) => { clock += ms; },
     ticks,
     stopped: () => stopped,
@@ -157,6 +158,10 @@ describe('a hand-over that comes back by itself', () => {
   it.each([
     ['a key or a mouse press', (w: ReturnType<typeof watched>) => w.input()],
     ['a tab switch', (w: ReturnType<typeof watched>) => w.sessions.personActivateTab('t-a', 't1')],
+    ['an answer to the site\'s sign-in prompt', (w: ReturnType<typeof watched>) => {
+      w.login();
+      w.sessions.answerLogin('t-a', { username: 'ada', password: 'pw' });
+    }],
   ])('%s after the hand-over ends an untouched watch: only Done hands back', async (_name, act) => {
     const w = watched();
     w.sessions.control('t-a', { holder: 'human', reason: 'Sign in', waitFor: { page: 'changes_untouched' } });
