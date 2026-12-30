@@ -1,6 +1,7 @@
 import { test, expect, type Browser, type Locator, type Page } from '@playwright/test';
 import { axeViolations } from './helpers/axe';
 import { buttonRow } from './helpers/button-row';
+import { ENTER_HINTS, USER_AGENTS, type Platform } from './helpers/user-agents';
 import { workItemUuid } from '../src/renderer/cowork/factory/inbox/inboxFixtures';
 import { LIBRARY_KIND_ICONS } from '../src/renderer/cowork/factory/parts/kindIcons';
 import { WORK_KINDS } from '../src/shared/factory-contract';
@@ -806,16 +807,14 @@ test.describe("a Claude Code agent's own plan and question", () => {
     });
   }
 
-  const PLATFORMS = { mac: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', linux: 'Mozilla/5.0 (X11; Linux x86_64)' } as const;
-
   /* One frame of the cards and rows, on `platform` in `lang`. */
-  async function openFrame(browser: Browser, baseURL: string | undefined, platform: keyof typeof PLATFORMS, state: string, lang: string) {
-    const page = await browser.newPage({ userAgent: PLATFORMS[platform], baseURL });
+  async function openFrame(browser: Browser, baseURL: string | undefined, platform: Platform, state: string, lang: string) {
+    const page = await browser.newPage({ userAgent: USER_AGENTS[platform], baseURL });
     await openAgent(page, `?case=plan-cards&lng=${lang}`);
     await expect(page.locator('html')).toHaveAttribute('lang', lang);
     await page.evaluate(() => document.fonts.ready);
     const frame = page.locator(`[data-state="${state}"]`);
-    await expect(frame.locator('kbd').first()).toHaveText(platform === 'mac' ? '⌘↵' : 'Ctrl+↵');
+    await expect(frame.locator('kbd').first()).toHaveText(ENTER_HINTS[platform]);
     return frame;
   }
 
@@ -867,7 +866,7 @@ test.describe("a Claude Code agent's own plan and question", () => {
      and goes changes the width it is measured in. */
   for (const lang of ['ko', 'zh-CN'] as const) {
     test(`the hand-off card at 280px keeps Revise and its key hint still from frame to frame, in ${lang}`, async ({ browser, baseURL }) => {
-      const drawnAt280 = async (platform: keyof typeof PLATFORMS) => {
+      const drawnAt280 = async (platform: Platform) => {
         const frame = await openFrame(browser, baseURL, platform, '19 · The hand-off card', lang);
         const states = await frame.evaluate(async (element: HTMLElement) => {
           const nextFrame = () => new Promise(resolve => { requestAnimationFrame(resolve); });

@@ -42,11 +42,13 @@
 }
 
 /* The cards at the transcript's end, 12px under its last item, whose own
-   margin would add to that. */
+   margin would add to that. Their column takes the transcript's width and
+   never more for a card's words, since a card fits its buttons to it. */
 .factory-chat .chat-scroller__content:has(.factory-chat__drafts > :not(:empty)) > :first-child > :last-child,
 .factory-chat .chat-scroller__content:has(.factory-chat__drafts > :not(:empty)) > :first-child > .factory-chat__group:last-child > :last-child { margin-bottom: 0; }
 .factory-chat__drafts {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   min-width: 0;
   margin-block-start: 12px;

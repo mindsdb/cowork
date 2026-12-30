@@ -565,9 +565,12 @@ button.factory-stage-row__step:focus-visible {
 
 /* The host's cards under the row, in a state with no Answer: hidden while
    no card draws anything. Each host part keeps its wrapper while it draws
-   nothing, so the box hides while every child it holds is empty. */
+   nothing, so the box hides while every child it holds is empty. Their
+   column takes the row's width and never more for a card's words, since a
+   card fits its buttons to it. */
 .factory-stage-row__cards {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   margin-top: 10px;
 }

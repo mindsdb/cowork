@@ -1,8 +1,9 @@
-/* A stand-in for the desktop bridge on macOS, set before platform/host reads
-   it, for factory-work-items.tsx: the side bar leaves the traffic lights'
-   room as the Mac app does, and the signed-in account is Alex Morgan in
-   Northwind, whose initials mark a comment. The token is unsigned: only the
-   page decodes it, and no request leaves the page.
+/* A stand-in for the desktop bridge, set before platform/host reads it, for
+   factory-work-items.tsx: its platform is the browser's own, so on a Mac the
+   side bar leaves the traffic lights' room as the Mac app does, and the
+   signed-in account is Alex Morgan in Northwind, whose initials mark a
+   comment. The token is unsigned: only the page decodes it, and no request
+   leaves the page.
 
    A scene whose agent runs in a terminal or as an engine agent (Scene.
    terminal and Scene.coding, ENG-5776's wi- scenes) gets desktop main's
@@ -102,6 +103,7 @@ const factoryChatDrafts: FactoryChatDraftsBridge = {
 /* Plan's open Start Build uses the same checked desktop launch as the
    next-agent fixture. Other work-item scenes only need the account. */
 const launch = terminal || scene?.coding || scene?.conversation || sceneName === 'wi-starting' ? sessionLaunch(terminal) : sceneName === 'plan-handoff' ? nextAgentLaunch : undefined;
+const platform = /Mac/.test(navigator.userAgent) ? 'darwin' : /Windows/.test(navigator.userAgent) ? 'win32' : 'linux';
 const handOff = sceneName === 'wi-handoff' || sceneName === 'wi-handoff-long';
 
 function base64Url(value: object): string {
@@ -123,7 +125,7 @@ Object.assign(window, { antontron: {
   ...(handOff && { factoryHealth: { cliVersions: async () => ({
     claude: { kind: 'version', version: '2.1.337' }, codex: { kind: 'version', version: '0.173.0' } }) } }),
   homeDir: '/Users/alex',
-  getPlatform: () => 'darwin',
+  getPlatform: () => platform,
   getAccessToken: async () => TOKEN,
 } });
 
