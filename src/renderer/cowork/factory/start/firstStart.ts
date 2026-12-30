@@ -82,6 +82,13 @@ export function samePick(a: FactoryStartPick, b: FactoryStartPick): boolean {
     && (a.engine_permission_mode ?? null) === (b.engine_permission_mode ?? null);
 }
 
+/* Whether `pick` is the person's own for the start of an ask that proposes
+   `proposal`, not the one the ask would start on by itself. A pick they saw
+   and left as it was is no choice: Auto may start on it too. */
+export function isOwnPick(pick: FactoryStartPick, proposal: Parameters<typeof proposalPick>[0]): boolean {
+  return !samePick(menuPick(pick), proposalPick(proposal));
+}
+
 export type LaunchOpening = FactoryLaunchOpening | (FactoryFirstStart & { start_line?: never });
 
 function validOpeningSession(record: LaunchOpening): boolean {

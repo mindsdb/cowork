@@ -556,7 +556,7 @@ export const AUTO_DECLINED = 'auto_declined';
 export const ENGINE_WITHDRAWALS = [
   'Agent withdrew the request', 'Approval could not start', 'Agent withdrew the question', 'Agent interrupted',
   'Cowork restarted', 'Hold lost', 'Agent ended', 'Agent relaunched', 'Agent failed', 'Superseded by a newer request',
-  'Request canceled', 'Denied by another hook',
+  'Request canceled', 'Denied by another hook', 'Agent stopped',
 ] as const;
 export type EngineWithdrawal = (typeof ENGINE_WITHDRAWALS)[number];
 
@@ -4190,6 +4190,8 @@ export interface WorkItemEvent {
   readonly work_item_id: string | null;
   readonly harness: string | null;
   readonly source: string;
+  /* The person whose agent or window the event came from. */
+  readonly user_id?: string;
   readonly data: Readonly<Record<string, unknown>>;
 }
 
@@ -4302,7 +4304,7 @@ export const INBOX_NEW_LINE_CODES = [
   'trust_pending', 'setup_pending', 'waiting', 'report.findings', 'report.plan', 'report.answer',
   'pr.opened', 'pr.merged', 'pr.closed', 'ci.failing', 'ci.passing_again', 'part.done', 'part.failed',
   'failed', 'interrupted', 'resume_needed', 'mail.stopped', 'mail.loop_stopped', 'mail.permission_class',
-  'notes_answered', 'reminder_due',
+  'notes_answered', 'reminder_due', 'stopped_by',
 ] as const;
 export type InboxNewLineCode = (typeof INBOX_NEW_LINE_CODES)[number];
 
@@ -4334,6 +4336,9 @@ export interface InboxNewLineParams {
      ClaudeTrustWaitFolder.inside_name, which is the Project's repository
      whose folder it is, or the checkout's last part. */
   readonly inside?: string;
+  /* With stopped_by: the user id of the person who stopped the agent, who
+     isn't its author. */
+  readonly stopped_by?: string;
 }
 
 /* One New Inbox entry, as the snapshot's `unread` lists it. Mirrored as
@@ -5011,12 +5016,15 @@ export type AntonReopenReason = (typeof ANTON_REOPEN_REASONS)[number];
 
 /* The sidecar reopened a first start with no go on the work item's new kind. */
 export const KIND_CHANGED_REOPEN = 'work_kind_changed';
+/* The sidecar reopened a next-agent ask on the work item's new repositories.
+   The proposal keeps its agent and its picks. */
+export const REPOSITORIES_CHANGED_REOPEN = 'repositories_changed';
 /* Reasons the sidecar reopens a next-agent ask for the person's own edit of
    its card, such as a new kind or new repositories. They are not launch
    failures, so no surface words them as one. An approval an older build
    recorded reopens with `repositories_changed` too, when its checkouts no
    longer match the work item's. */
-export const EDIT_REOPEN_REASONS = [KIND_CHANGED_REOPEN, 'repositories_changed'] as const;
+export const EDIT_REOPEN_REASONS = [KIND_CHANGED_REOPEN, REPOSITORIES_CHANGED_REOPEN] as const;
 export type EditReopenReason = (typeof EDIT_REOPEN_REASONS)[number];
 
 export function isEditReopenReason(value: string | null | undefined): boolean {

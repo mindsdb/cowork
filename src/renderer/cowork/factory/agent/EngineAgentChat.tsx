@@ -1,4 +1,5 @@
 import type { WindowSpan } from '../../../../shared/factory-input';
+import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { EngineAgentInfo, LaunchResult } from '../../../../shared/factory-launch';
 import { ENGINE_RECORDS_DELETED, type FactoryStartPick } from '../../../../shared/factory-contract';
@@ -18,6 +19,7 @@ import { useCodingSession } from '../../code/useCodingSession';
 import { agentTitle } from '../agents/agentsLabels';
 import Alert from '../../components/ui/Alert';
 import Button from '../../components/ui/Button';
+import { reopensOnRepositories } from '../asks/cardOpenings';
 import { FactoryAskCards } from '../asks/FactoryAskCards';
 import { isAgentQuestion, isExternalWriteAsk, isPageQuestion, type FactoryAsk } from '../asks/types';
 import type { OpenLibraryTab } from '../library/LibraryPage';
@@ -30,6 +32,7 @@ import { openFactoryAgentTerminal } from './agentPage';
 import { startLineNote } from './chatModel';
 import { CoworkLine } from './CoworkLine';
 import { StartPicks, type StartCatalog } from '../start/StartPicks';
+import './factory-chat.css';
 
 const NO_COMMANDS: EngineCommand[] = [];
 
@@ -64,6 +67,8 @@ export function EngineAgentChat({ agent, inbox, revealedAsk, authority, active =
   const [busy, setBusy] = useState(false);
   const [answering, setAnswering] = useState(false);
   const [error, setError] = useState('');
+  /* The transcript's end, where the agent's Factory cards sit. */
+  const [cardsSlot, setCardsSlot] = useState<HTMLDivElement | null>(null);
   const model = session?.model ?? null;
   const effort = session?.reasoning_effort ?? null;
   const original = JSON.stringify([model, effort]);
@@ -154,8 +159,10 @@ export function EngineAgentChat({ agent, inbox, revealedAsk, authority, active =
     });
   }
   const owned = session?.id === agent.sessionId && session.factory_owned === true;
-  /* The agent's open asks; its page's History keeps the closed ones. */
-  const cards = inbox?.asks.filter(ask => ask.state === 'open' && (ask.handoff || ask.kind === 'skill_stop' || ask.kind === 'kept_ask'
+  /* The agent's open asks; its page's History keeps the closed ones. A
+     hand-off that a change of the work item's repositories closed opens again
+     at once, and its card stays between the two. */
+  const cards = inbox?.asks.filter(ask => (ask.state === 'open' || reopensOnRepositories(ask, inbox.asks)) && (ask.handoff || ask.kind === 'skill_stop' || ask.kind === 'kept_ask'
     || (isAgentQuestion(ask) && ask.harness === 'codex_engine') || isPageQuestion(ask) || isExternalWriteAsk(ask))
     && ask.session_id === agent.sessionId && ask.project_id === session?.project_id && ask.work_item_id === agent.workItemId);
   const writing = writesCode(agent.flowAgent);
@@ -163,7 +170,7 @@ export function EngineAgentChat({ agent, inbox, revealedAsk, authority, active =
   useQueuedInstructionResume(active && owned && mayWrite ? session : null, detail.refresh, setError);
   const unavailable = !session && !detail.loading;
   const loadError = detail.error || (unavailable ? t('agent.openFailed') : '');
-  return <section className="factory-agent factory-engine-chat code-page" aria-label={name}>
+  return <section className="factory-agent factory-chat factory-engine-chat code-page" aria-label={name}>
     {(error || loadError) && <Alert role="alert" variant="danger" className="mx-[22px] mt-3"
       actions={loadError && <Button size="sm" onClick={() => void detail.refresh()}>{t('startBox.retry')}</Button>}>
       {error || loadError}
@@ -171,19 +178,24 @@ export function EngineAgentChat({ agent, inbox, revealedAsk, authority, active =
     {!owned && session && <Alert role="alert" variant="danger" className="mx-[22px] mt-3">{t('agent.openFailed')}</Alert>}
     {owned && <div className="code-workspace">
       <section className="code-conversation">
-        <EventTimeline session={session} events={detail.events} latestEvents={detail.latestEvents} renderStartLine={renderStartLine} />
-        <div className="code-composer-dock">
-          {writing && <ReclaimWorktree sessionId={agent.sessionId} name={name} call={authority.call} refresh={authority.refresh} />}
-          <PromptQueue items={session.queued_instructions ?? []} busy={busy || !mayWrite}
-            active={isActiveStatus(session.status) && !session.pending_approval && !session.pending_question}
-            onSteer={id => perform(() => codingApi.steerQueued(session.id, id)).catch(() => {})}
-            onRemove={id => perform(() => codingApi.removeQueued(session.id, id)).catch(() => {})} />
-          {inbox && cards && <FactoryAskCards revealedAsk={revealedAsk} retainStarts inAgentView announce={announce} onOpenWorkItem={inbox.showItem} asks={cards} onAnswer={inbox.answer} onOutcome={onOutcome} models={models} modelMeta={modelMeta}
+        <EventTimeline session={session} events={detail.events} latestEvents={detail.latestEvents} renderStartLine={renderStartLine} endSlot={setCardsSlot} />
+        {inbox && cards && cardsSlot && createPortal(<div className="factory-chat__drafts">
+          <FactoryAskCards signOffFirst revealedAsk={revealedAsk} retainStarts inAgentView announce={announce} onOpenWorkItem={inbox.showItem} asks={cards} onAnswer={inbox.answer} onOutcome={onOutcome} models={models} modelMeta={modelMeta}
             agentName={() => name} workItemTitle={(id, project) =>
               inbox.latest.find(entry => entry.item.id === id && entry.item.project_id === project)?.item.title}
             workItemMode={(id, project) =>
               inbox.latest.find(entry => entry.item.id === id && entry.item.project_id === project)?.item.mode}
-            onOpenTerminal={onOpenTerminal} onOpenPage={onOpenPage} stopHereFailures={{ session_id: agent.sessionId }} />}
+            onOpenTerminal={onOpenTerminal} onOpenPage={onOpenPage} stopHereFailures={{ session_id: agent.sessionId }} />
+        </div>, cardsSlot)}
+        <div className="code-composer-dock">
+          {/* The dock pads the column's gutter, so the notice takes the composer's own width. */}
+          {writing && <div className="mx-auto w-full max-w-[var(--code-measure)] pb-2 empty:hidden">
+            <ReclaimWorktree sessionId={agent.sessionId} name={name} call={authority.call} refresh={authority.refresh} />
+          </div>}
+          <PromptQueue items={session.queued_instructions ?? []} busy={busy || !mayWrite}
+            active={isActiveStatus(session.status) && !session.pending_approval && !session.pending_question}
+            onSteer={id => perform(() => codingApi.steerQueued(session.id, id)).catch(() => {})}
+            onRemove={id => perform(() => codingApi.removeQueued(session.id, id)).catch(() => {})} />
           {session.pending_question && <QuestionCard key={session.pending_question.id} pending={session.pending_question} busy={answering}
             onAnswer={answers => perform(() => codingApi.answerQuestion(session.id, session.pending_question!.id, answers), true)} />}
           {!session.pending_question && session.pending_approval && <ApprovalCard approval={session.pending_approval} busy={answering}

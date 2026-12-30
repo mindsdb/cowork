@@ -569,6 +569,7 @@
       "agentEnded": "Agent beendet",
       "agentInterrupted": "Agent unterbrochen",
       "agentRelaunched": "Agent neu gestartet",
+      "agentStopped": "Agent gestoppt",
       "agentFailed": "Agent fehlgeschlagen",
       "holdLost": "Der Agent wartet nicht mehr",
       "pageSuperseded": "Eine neuere Version der Seite ist verfügbar",
@@ -1158,6 +1159,12 @@
     },
     "messages": "Nachrichten",
     "terminalUnavailable": "Das Terminal dieses Agenten ist nicht verfügbar.",
+    "terminalRestarted": "Cowork behält die Terminalausgabe von {agent} bei einem Neustart nicht bei.",
+    "terminalNotHere": "Die Terminalausgabe von {agent} ist auf diesem Computer nicht verfügbar.",
+    "terminalSavedChat": "Öffnen Sie den Chat, um die gespeicherte Unterhaltung zu lesen.",
+    "terminalResume": "Mit „Fortsetzen“ starten Sie den Agenten in einem neuen Terminal erneut.",
+    "terminalStarting": "{agent} wird gestartet…",
+    "terminalOpenChat": "Chat öffnen",
     "openFailed": "Dieser Agent konnte nicht geöffnet werden.",
     "backgroundOff": "Hintergrundsitzungen sind in Cowork-Tabs aus, und /fork startet einen Subagenten.",
     "messagesUnchecked": "Nachrichten Ihrer anderen Agenten kommen hier ungeprüft an.",
@@ -1270,6 +1277,16 @@
         "replyCut": "Angezeigt werden die ersten 8.192 Zeichen dieser Antwort. Der Rest steht im Terminal: Drücken Sie dort Strg+O.",
         "answerLength": "Cowork speichert nur die Länge der Antwort. Die Antwort steht im Terminal.",
         "commandNotStored": "Cowork hat diesen Befehl und seine Ausgabe nicht gespeichert. Beides steht im Terminal."
+      },
+      "emptySaved": "Es wurden keine Eingaben gespeichert.",
+      "unsavedReply": "Diese Antwort wurde nicht gespeichert.",
+      "savedNotes": {
+        "outputCut": "Angezeigt werden die ersten 8 KiB dieser Ausgabe, geschwärzt.",
+        "inputCut": "Angezeigt wird der Anfang dieser Eingabe.",
+        "promptCut": "Angezeigt werden die ersten 8.192 Zeichen dieses Prompts.",
+        "replyCut": "Angezeigt werden die ersten 8.192 Zeichen dieser Antwort.",
+        "answerLength": "Cowork speichert nur die Länge der Antwort.",
+        "commandNotStored": "Cowork hat diesen Befehl und seine Ausgabe nicht gespeichert."
       },
       "codexNotes": {
         "outputCut": "Angezeigt werden die ersten 8 KiB dieser Ausgabe, geschwärzt. Die vollständige Ausgabe steht im Terminal.",
@@ -1903,15 +1920,55 @@
     "checkedOut": "Wechseln Sie {repo} zuerst von {branch} weg: „Meinen PR korrigieren“ arbeitet auf diesem Branch in einem eigenen Ordner.",
     "diverged": "Ihr {branch} hat Commits, die der PR nicht hat. Pushen oder entfernen Sie sie zuerst.",
     "invalid": "Git kann das nicht als Branch-Namen verwenden. Ändern Sie ihn, um „Starten“ einzuschalten.",
-    "gitFailed": "Cowork konnte den Branch in {repo} nicht anlegen. Beheben Sie, was Git meldet, und klicken Sie dann erneut auf „Starten“.",
-    "gitFailedAnywhere": "Cowork konnte den Branch nicht anlegen. Beheben Sie, was Git meldet, und klicken Sie dann erneut auf „Starten“.",
-    "unanswered": "Cowork konnte den Branch nicht anlegen. Klicken Sie erneut auf „Starten“.",
+    "unanswered": "Cowork konnte den Branch nicht anlegen. Klicken Sie auf „Erneut versuchen“.",
     "uncheckable": "Cowork konnte den Namen nicht prüfen. „Starten“ prüft ihn erneut.",
     "noRepository": {
       "title": "Fügen Sie diesem Projekt ein Repository hinzu",
       "body": "{agent} schreibt Code, und dieses Projekt hat kein Repository. „Starten“ bleibt aus, bis es eines hat.",
       "noRemoteBody": "{agent} schreibt Code, und die Ordner dieses Projekts haben kein Remote. „Starten“ bleibt aus, bis das Projekt ein Repository mit einem Remote hat.",
       "settings": "Projekteinstellungen"
+    }
+  },
+  "agentStart": {
+    "offWhile": "Nicht verfügbar, während „{agent}“ startet.",
+    "repositories": "Start von „{agent}“ in jedem Repository",
+    "checking": "{count, plural, one {# Repository wird geprüft} other {# Repositorys werden geprüft}}",
+    "fetching": "{count, plural, one {# Repository wird abgerufen} other {# Repositorys werden abgerufen}}",
+    "making": "{count, plural, one {Branch wird in # Repository angelegt} other {Branch wird in # Repositorys angelegt}}",
+    "phase": {
+      "waiting": "Wartet",
+      "checking": "Remote wird geprüft",
+      "fetching": "{branch} wird abgerufen",
+      "fetchingBase": "Basis-Branch wird abgerufen",
+      "making": "Branch wird angelegt",
+      "done": "Fertig",
+      "failed": "Fehlgeschlagen"
+    },
+    "meter": "{repo}: {phase}",
+    "failed": {
+      "lineOne": "Cowork konnte den Branch in {repo} nicht anlegen.",
+      "line": "{count, plural, one {Cowork konnte den Branch in # Repository nicht anlegen.} other {Cowork konnte den Branch in # Repositorys nicht anlegen.}}",
+      "titleOne": "Cowork konnte den Branch in {repo} nicht anlegen",
+      "title": "{count, plural, one {Cowork konnte den Branch in # Repository nicht anlegen} other {Cowork konnte den Branch in # Repositorys nicht anlegen}}",
+      "group": "{repo} fehlgeschlagen",
+      "remove": "Aus diesem Arbeitselement entfernen",
+      "removeNamed": "{repo} aus diesem Arbeitselement entfernen",
+      "fix": "„{agent}“ ist nicht gestartet. Beheben Sie, was Git meldet, und klicken Sie dann auf „Erneut versuchen“.",
+      "fixOrRemove": "{count, plural, one {„{agent}“ ist nicht gestartet. Beheben Sie, was Git meldet, oder entfernen Sie das fehlgeschlagene Repository, und klicken Sie dann auf „Erneut versuchen“.} other {„{agent}“ ist nicht gestartet. Beheben Sie, was Git meldet, oder entfernen Sie die fehlgeschlagenen Repositorys, und klicken Sie dann auf „Erneut versuchen“.}}"
+    },
+    "held": {
+      "shell": "Diese Version von Cowork kann „{agent}“ in dieser Umgebung nicht starten.",
+      "skillsRefused": "Ein Skill, den „{agent}“ verwendet, verhindert den Start. Öffnen Sie „Details“, um ihn zu korrigieren.",
+      "skillsWarned": "Zu einem Skill, den „{agent}“ verwendet, gibt es eine Warnung. Öffnen Sie „Details“, um sie zu prüfen.",
+      "readFailed": "Cowork konnte nicht lesen, was „{agent}“ zum Starten braucht. Versuchen Sie es erneut.",
+      "reopened": "Die Repositorys dieses Arbeitselements haben sich geändert. Klicken Sie auf „Starten“, um „{agent}“ damit zu starten.",
+      "removed": "Die Repositorys dieses Arbeitselements haben sich geändert. Klicken Sie auf „Erneut versuchen“, um „{agent}“ damit zu starten.",
+      "notOnThem": "Die Repositorys dieses Arbeitselements haben sich geändert. „{agent}“ wurde damit noch nicht gestartet."
+    },
+    "blocked": {
+      "taken": "In {repo} belegt schon ein Branch diesen Namen. Ändern Sie den Namen unter „Details“.",
+      "checkedOut": "In {repo} ist der Branch des PR ausgecheckt. Wechseln Sie dort zuerst zu einem anderen Branch.",
+      "diverged": "Ihr Branch in {repo} hat Commits, die der PR nicht hat. Pushen oder entfernen Sie sie zuerst."
     }
   },
   "records": {

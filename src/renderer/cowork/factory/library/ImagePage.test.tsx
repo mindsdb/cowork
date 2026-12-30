@@ -467,7 +467,7 @@ it('keeps a Markdown page in the reader, its images with no frame and their alt 
   expect(await screen.findByRole('button', { name: 'Zoom shot' })).toBeInTheDocument();
   expect(image.parentElement).not.toHaveClass('border');
   expect(screen.getByRole('tab', { name: 'Page' })).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Mark unread' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'View Markdown' })).toBeInTheDocument();
   view.unmount();
   state.image = async () => json({ detail: { error: 'unsupported_image' } }, 415);
   render(<LibraryPage {...pageProps({ summary: note })} />);

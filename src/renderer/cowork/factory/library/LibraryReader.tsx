@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 
 import { MarkdownContent, type ReaderAnnotation } from '../../components/markdown/MarkdownContent';
 import { ProjectFileCard } from './ProjectFileCard';
-import { parseLibraryHref, parseRelativeLibraryHref, ProjectFileLinkContext } from '../../components/markdown/markdownReader';
+import { ProjectFileLinkContext } from '../../components/markdown/markdownReader';
 import { useTranslation } from '../../../lib/i18n';
 import { anchorFromRange, readRenderedText, resolveAnchor, type RenderedBlock, type RenderedText } from './anchorResolver';
 import { useReaderContents } from './useReaderContents';
@@ -12,7 +12,7 @@ import { usePageTray, type ReaderTray } from './trayReader';
 import { ImageZoomProvider } from './ImageZoom';
 import { LibraryImageContext } from './pageImages';
 import { usePageImages } from './usePageImages';
-import { refusedLinkPageId } from './pages';
+import { useLibraryLinks, type LinkNotice } from './useLibraryLinks';
 import './reader-contents.css';
 
 /* How long a block a link opened stays highlighted. */
@@ -68,7 +68,7 @@ export interface LibraryReaderProps<TPage extends LibraryPageText = LibraryPageT
   /** Back restores the position saved when this visit was left. */
   initialScrollTop?: number;
   onScrollPosition?: (top: number) => void;
-  onDisplayPage?: (page: TPage, previousScrollTop: number) => void;
+  onDisplayPage?: (page: TPage, previousScrollTop: number, place: LinkPlace) => void;
   /* Names the displayed page on mount and whenever the reader changes pages. */
   onShowPage?: ((pageId: string) => void) | null;
   /* The page's tray, for a page record with a version. The reader marks its
@@ -88,8 +88,6 @@ interface Target {
   /* Counts every open, so a second click on the same link scrolls again. */
   seq: number;
 }
-
-type Notice = { kind: 'pageNotFound' | 'pageLoadFailed' | 'sectionNotFound'; address: string } | null;
 
 /* The number of lines in the file, as `library_read` numbers them: a
    trailing newline ends the last line rather than starting a new one. */
@@ -286,21 +284,16 @@ export function LibraryReader<TPage extends LibraryPageText = LibraryPageText>({
   const bodyRef = useRef<HTMLDivElement>(null);
   const [page, setPage] = useState<LibraryPageText>({ pageId, text, attachmentName, path, version });
   const [target, setTarget] = useState<Target>({ line, heading, fallbackHeading, scrollTop: initialScrollTop, seq: 0 });
-  const [linkNotice, setNotice] = useState<Notice>(null);
+  const [linkNotice, setNotice] = useState<LinkNotice>(null);
   const { headings, ready, findHeading, active, jump, tailRef, contentsRef } = useReaderContents(scrollRef, bodyRef, page.pageId, page.text);
   const notice = linkNotice ?? (visible && ready && target.heading && !findHeading(target.heading, target.fallbackHeading)
     ? { kind: 'sectionNotFound', address: `library:${page.pageId}#${target.heading}` } : null);
   const pageImages = usePageImages(page.pageId, page.path, page.text, page.version);
-  const loadSeq = useRef(0);
   // The target last scrolled to, so a new version of the page keeps the place.
   const appliedSeq = useRef(-1);
   const flash = useRef<{ el: HTMLElement; timer: ReturnType<typeof setTimeout> } | null>(null);
-  // Read at click time, so a host passing fresh callbacks every render doesn't
-  // make the page parse again.
-  const host = useRef({ loadPage, loadRelativePage, onOpenPage, onOpenRefusedPage, onOpenThread, onScrollPosition, onDisplayPage, onShowPage });
-  useLayoutEffect(() => {
-    host.current = { loadPage, loadRelativePage, onOpenPage, onOpenRefusedPage, onOpenThread, onScrollPosition, onDisplayPage, onShowPage };
-  });
+  const showPage = useRef(onShowPage);
+  useLayoutEffect(() => { showPage.current = onShowPage; }, [onShowPage]);
 
   // The host showing another page or line replaces whatever a link opened
   // (React's "adjust state when a prop changes"). A new version of the page
@@ -330,14 +323,8 @@ export function LibraryReader<TPage extends LibraryPageText = LibraryPageText>({
      paints, so the header always names the page the reader shows, however
      that page came to show. */
   useLayoutEffect(() => {
-    host.current.onShowPage?.(page.pageId);
+    showPage.current?.(page.pageId);
   }, [page.pageId]);
-
-  // A page or line the host chose drops the answer to an earlier link click.
-  useLayoutEffect(() => {
-    loadSeq.current += 1;
-    return () => { loadSeq.current += 1; };
-  }, [pageId, line, heading, fallbackHeading, navigation, navigationActive]);
 
   const clearFlash = () => {
     if (!flash.current) return;
@@ -441,60 +428,17 @@ export function LibraryReader<TPage extends LibraryPageText = LibraryPageText>({
     }
   };
 
-  const openLink = useCallback((href: string) => {
-    const absolute = parseLibraryHref(href, page.pageId);
-    const relative = absolute ? null : parseRelativeLibraryHref(href);
-    const parsed = absolute ?? relative;
-    if (!parsed) return;
-    const seq = ++loadSeq.current;
-    const place: LinkPlace = {
-      line: parsed.line ?? undefined, heading: parsed.heading, fallbackHeading: parsed.fallbackHeading,
-      ...(parsed.sendId && { sendId: parsed.sendId }),
-    };
-    const openTarget = () => setTarget(prev => ({
-      line: parsed.line, heading: parsed.heading, fallbackHeading: parsed.fallbackHeading, seq: prev.seq + 1,
-    }));
-    if (absolute?.pageId === page.pageId) {
-      setNotice(null);
-      if (parsed.sendId) host.current.onOpenThread?.(parsed.sendId);
-      else openTarget();
-      return;
-    }
-    const request = absolute ? host.current.loadPage(absolute.pageId)
-      : relative && host.current.loadRelativePage?.(relative.path, page.pageId);
-    if (!request) {
-      setNotice({ kind: 'pageNotFound', address: href });
-      return;
-    }
-    request.then((loaded) => {
-      if (seq !== loadSeq.current) return;
-      if (!loaded) {
-        setNotice({ kind: 'pageNotFound', address: href });
-        return;
-      }
-      const previousScrollTop = scrollRef.current?.scrollTop ?? 0;
-      setNotice(null);
-      if (host.current.onOpenPage) {
-        host.current.onScrollPosition?.(previousScrollTop);
-        host.current.onOpenPage(loaded, place);
-        return;
-      }
+  const openLink = useLibraryLinks(page.pageId, {
+    loadPage, loadRelativePage, onOpenPage, onOpenRefusedPage, onOpenThread, onScrollPosition,
+    line, heading, fallbackHeading, navigation, navigationActive, setNotice,
+    scrollTop: () => scrollRef.current?.scrollTop ?? 0,
+    jump: place => setTarget(prev => ({ ...place, line: place.line ?? null, seq: prev.seq + 1 })),
+    onDisplayPage: (loaded, top, place) => {
       setPage(loaded);
-      openTarget();
-      host.current.onDisplayPage?.(loaded, previousScrollTop);
-    }, (error: unknown) => {
-      if (seq !== loadSeq.current) return;
-      const openRefused = host.current.onOpenRefusedPage;
-      const refusedId = refusedLinkPageId(error, absolute?.pageId);
-      if (refusedId && openRefused) {
-        setNotice(null);
-        host.current.onScrollPosition?.(scrollRef.current?.scrollTop ?? 0);
-        openRefused(refusedId, place);
-        return;
-      }
-      setNotice({ kind: 'pageLoadFailed', address: href });
-    });
-  }, [page.pageId]);
+      setTarget(prev => ({ ...place, line: place.line ?? null, seq: prev.seq + 1 }));
+      onDisplayPage?.(loaded, top, place);
+    },
+  });
 
   const renderFile = useCallback(({ name }: { name: string }) => (
     name === page.attachmentName ? <ProjectFileCard key={page.pageId} pageId={page.pageId} name={name} /> : null

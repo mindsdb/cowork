@@ -170,14 +170,31 @@ it.each(['apply', 'discard'] as const)('reads the two retained versions and scop
   expect(screen.getByText('Synced')).toBeVisible();
   expect(store.versionReads).toEqual([3, 2]);
   const change = screen.getByRole('group', { name: 'Linear’s version · on the page' });
-  expect(change.closest('li')).not.toBeNull();
+  const editor = await screen.findByRole('textbox', { name: 'Markdown' });
+  expect(change.compareDocumentPosition(editor) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(change).not.toHaveTextContent('Agreed decision');
   expect(change).not.toHaveTextContent('Unchanged decision');
-  expect(screen.getByText('Agreed decision').compareDocumentPosition(change) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(editor).toHaveTextContent('Agreed decision');
+  expect(editor).toHaveTextContent('Remote text');
+  expect(editor).toHaveTextContent('Unchanged decision');
+  expect(editor).not.toHaveTextContent('Retained local text');
   expect(screen.getByRole('group', { name: 'Your change · kept here' })).toHaveTextContent('Retained local text');
   expect(screen.getByRole('group', { name: 'Linear’s version · on the page' })).toHaveTextContent('Remote text');
   await user.click(screen.getByRole('button', { name: action === 'apply' ? 'Apply my change' : 'Discard' }));
   expect(resolveFindingsSync).toHaveBeenCalledWith('one', { action, destination, common_version: 3, conflict_version: 2 });
   await waitFor(() => expect(screen.queryByRole('button', { name: 'Discard' })).toBeNull());
+});
+
+it('keeps the conflict beside its original list item on a read-only page', async () => {
+  const store = server({ ...linked, state: 'conflict', common_version: 3, conflict_version: 2 },
+    { ...page, version: 3, head_version: 3, file_state: 'not_text', body_markdown: '- Agreed decision\n- Remote text\n- Unchanged decision' });
+  render(<LibraryPage {...props} summary={store.current} opened={store.current} />);
+  const change = await screen.findByRole('group', { name: 'Linear’s version · on the page' });
+  expect(screen.queryByRole('textbox', { name: 'Markdown' })).toBeNull();
+  expect(change.closest('li')).not.toBeNull();
+  expect(change).toHaveTextContent('Remote text');
+  expect(change).not.toHaveTextContent('Unchanged decision');
+  expect(screen.getByText('Agreed decision').compareDocumentPosition(change) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
 it.each(['delayed', 'failed'])('compares saved versions while a stale page refresh is %s', async result => {

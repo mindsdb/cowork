@@ -13,20 +13,23 @@ import type { LibraryWrites } from '../asks/useFactoryAsks';
 import { WorkItemDescription } from '../library/LibraryPage';
 import { clearPageDraft, flushPageDrafts } from '../library/pageDraft';
 import type { PageSave, PageSummary, PageVersion } from '../library/pages';
+import type { HandoffStart } from '../start/handoffStart';
 /* The Description's edit loads the editor as its own chunk. Loading it here
    first keeps that load out of the edit test's wait for the editor. */
 import '../../components/markdown/MarkdownEditor';
 import { FactoryWorkItemActions, useWorkItemActions, WorkItemActionsProvider, type WorkItemActions } from '../keys/workItemActions';
-import { agent, ask, draftPrAsk, minutesAgo, NOW, snapshot, workItem } from './inboxFixtures';
+import { agent, ask, draftPrAsk, keptAsk, minutesAgo, NOW, snapshot, workItem } from './inboxFixtures';
 import { buildEntries, type InboxSnapshot, type InboxWorkItem } from './inboxModel';
 import { useDescriptionChanges, useWorkItemPages } from './useWorkItemReads';
 import { useWorkItemHistory } from './useWorkItemHistory';
 import { WorkItemPage } from './WorkItemPage';
 import { ActivityList } from './WorkItemActivity';
 import { useWorkItemControlCalls } from './WorkItemControls';
+import { launchSavedStart } from '../start/savedStartLaunch';
 import { WorkItemSession } from './WorkItemSession';
 import { WorkItemStageRow } from './WorkItemStageRow';
 import { AgentMessages } from '../agent/AgentMessages';
+import { useSessionEvents } from '../agent/useSessionEvents';
 import { WorkItemRemindHost } from './WorkItemRemindHost';
 import type { AddedBlock } from './workItemView';
 
@@ -35,7 +38,7 @@ vi.mock('../../api', () => ({ authFetch: vi.fn(), submitAnswer: vi.fn(), fetchFa
   BASE: 'http://localhost/api/v1' }));
 import { authFetch } from '../../api';
 import { versionListOf } from '../library/versionListFixtures';
-vi.mock('../../lib/clipboard', () => ({ copyText: vi.fn() }));
+vi.mock(import('../../lib/clipboard'), async actual => ({ ...await actual(), copyText: vi.fn() }));
 vi.mock('./useWorkItemReads', () => ({ useWorkItemPages: vi.fn(), useDescriptionChanges: vi.fn() }));
 vi.mock('./useWorkItemHistory', () => ({ useWorkItemHistory: vi.fn() }));
 /* The signed-in account, whose initials mark a comment. */
@@ -60,6 +63,9 @@ vi.mock('./WorkItemControls', async importOriginal => {
   return { ...actual, useWorkItemControlCalls: vi.fn(actual.useWorkItemControlCalls) };
 });
 vi.mock('./WorkItemSession', () => ({ WorkItemSession: vi.fn(() => <div data-testid="session" />) }));
+vi.mock('../agent/useSessionEvents', () => ({ useSessionEvents: vi.fn() }));
+vi.mock('../agent/HostedAgentComposer', () => ({ HostedAgentComposer: () => null }));
+vi.mock('../queue/SendQueueList', () => ({ SendQueueList: () => null }));
 vi.mock('../agent/AgentMessages', () => ({ AgentMessages: vi.fn(({ name }: { name: string }) => <p>{`Messages of ${name}`}</p>) }));
 beforeEach(() => {
   vi.mocked(authFetch).mockImplementation(async url => String(url).includes('/factory/answers?')
@@ -90,6 +96,83 @@ async function openDetails() {
   return toggle.closest('[data-open]') as HTMLElement;
 }
 
+it('shows the first agent starting before its session reaches the work item', async () => {
+  await launchSavedStart(ID, 'start_work', async () => {
+    const view = render(<WorkItemPage entry={entry()} titleOf={() => undefined} models={undefined} />);
+    expect(screen.getByText('Starting Plan…')).toBeVisible();
+    view.unmount();
+  });
+});
+
+it('passes a local Start only to its own stage as soon as the row arrives', async () => {
+  await launchSavedStart(ID, 'start_work', async () => {
+    for (const flow of ['start_work', 'build'] as const) {
+      const data = snapshot({ work_items: [workItem(12, { id: ID, flow_step: flow, session_ids: ['s'] })],
+        sessions: [agent('s', ID, { flow_agent: flow })] });
+      const view = render(<WorkItemPage entry={buildEntries(data)[0]} titleOf={() => undefined} models={undefined} />);
+      expect(vi.mocked(WorkItemSession).mock.lastCall?.[0].launching).toBe(flow === 'start_work');
+      view.unmount();
+    }
+  });
+});
+
+/* Render the stage, the session and its saved Chat together. Desktop main's
+   list is empty and the send queue holds no other Resume control. */
+const [stageModule, sessionModule] = await Promise.all([
+  vi.importActual<typeof import('./WorkItemStageRow')>('./WorkItemStageRow'),
+  vi.importActual<typeof import('./WorkItemSession')>('./WorkItemSession'),
+]);
+describe('a work item without Terminal output', () => {
+  beforeEach(() => {
+    vi.mocked(WorkItemStageRow).mockImplementation(stageModule.WorkItemStageRow);
+    vi.mocked(WorkItemSession).mockImplementation(sessionModule.WorkItemSession);
+    vi.mocked(useSessionEvents).mockReturnValue({ events: [], loaded: true, error: false, unavailable: false, syncedAt: null, retry: vi.fn() });
+  });
+
+  const stopped = agent('build', ID, { group: 'stopped', state: 'stopped', action_code: 'resume', line_code: 'stopped', launch_seq: 8 });
+  const subject = { session_id: 'build', work_item_id: ID };
+  function page(row = stopped, asks: FactoryAsk[] = []) {
+    const data = snapshot({ work_items: [workItem(12, { id: ID, session_ids: ['build'] })], sessions: [row], open_asks: asks });
+    const load = { snapshot: data, loading: false, failed: false, live: true, fileRead: 1, retry: vi.fn() };
+    return <WorkItemPage entry={buildEntries(data)[0]} load={load} titleOf={() => undefined} models={undefined} routeTab="terminal" />;
+  }
+
+  it('mentions Resume only when the stage offers it, including after the ask changes', async () => {
+    const redo = ask('redo', { ...subject, kind: 'next_agent',
+      handoff: { kind: 'next', flow_agent: 'build', report_written: true, sent_back: 'waits' } });
+    const view = render(page(stopped, [redo]));
+    const stage = screen.getByRole('region', { name: 'Stage' });
+    expect(await screen.findByRole('button', { name: 'Open Chat' })).toBeVisible();
+    expect(stage).toHaveAttribute('data-mode', 'sent_back');
+    expect(within(stage).queryByRole('button', { name: 'Resume Build' })).toBeNull();
+    expect(screen.queryByText(/Resume starts/)).toBeNull();
+    view.rerender(page(stopped, [keptAsk('cut', {}, subject)]));
+    expect(within(stage).getByRole('button', { name: 'Answer' })).toBeVisible();
+    expect(within(stage).queryByRole('button', { name: 'Resume Build' })).toBeNull();
+    expect(screen.queryByText(/Resume starts/)).toBeNull();
+    view.rerender(page());
+    expect(within(stage).getByRole('button', { name: 'Resume Build' })).toBeEnabled();
+    expect(screen.getByText('Resume starts it again in a new Terminal.')).toBeVisible();
+    view.rerender(page({ ...stopped, line_code: 'transcript_missing' }));
+    expect(within(stage).getByRole('button', { name: 'Start new agent' })).toBeVisible();
+    expect(screen.queryByText(/Resume starts/)).toBeNull();
+  });
+
+  it('opens the saved prompt after a Codex restore ended at its trust step and keeps the reader in Chat', async () => {
+    const prompt = 'Reproduce the flaky login test';
+    vi.mocked(useSessionEvents).mockReturnValue({ loaded: true, error: false, unavailable: false, syncedAt: null, retry: vi.fn(),
+      events: [{ seq: 3, at: minutesAgo(12), session_id: 'build', harness: 'codex_tab', source: 'hook', prompt_id: null, partial_fields: ['prompt'],
+        kind: 'turn.started', data: { turn_index: 1, opened_by: 'user', prompt, spans: [], command: null } }] });
+    render(page({ ...stopped, harness: 'codex_tab', state: 'done', group: 'ended', trust_step: true, owes_start_line: false, action_code: null }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Open Chat' }));
+    expect(screen.getByRole('tab', { name: 'Chat' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText(prompt)).toBeVisible();
+    expect(screen.getByText('Showing the first 8,192 characters of this prompt.')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Open Terminal' })).toBeNull();
+    expect(useSessionEvents).toHaveBeenCalledWith('build', expect.objectContaining({ active: true }));
+  });
+});
+
 it('shows the full ID as the first row of Details, with no Number row, and copies it on a click', async () => {
   vi.mocked(copyText).mockResolvedValue(true);
   render(<WorkItemPage entry={entry()} titleOf={() => undefined} models={undefined} />);
@@ -115,6 +198,32 @@ it('says so when copying the ID fails, and copies it on the next click', async (
   await userEvent.click(id);
   expect(copyText).toHaveBeenCalledTimes(2);
   await waitFor(() => expect(within(details).getByRole('status')).toHaveTextContent('Copied'));
+});
+
+/* The ask leaves the page before the history says that Build's go came. */
+it('offers no second Start of the next agent while one runs', () => {
+  const data = snapshot({ work_items: [workItem(12, { id: ID, flow_step: 'start_work', work_kind: 'feature', session_ids: ['plan'] })],
+    sessions: [agent('plan', ID, { flow_agent: 'start_work', state: 'done', group: 'ended', action_code: null })] });
+  const start: HandoffStart = { id: 's', agent: 'build', harness: 'claude_code', ask_id: 'next', answers: ['next'], since: '2026-12-04T12:00:00Z', asked: true, end: null };
+  const shown = (running?: HandoffStart) => <WorkItemPage entry={{ ...buildEntries(data)[0], start: running }} titleOf={() => undefined} models={undefined} />;
+  const view = render(shown());
+  expect(screen.getByRole('button', { name: 'Start Build' })).toBeVisible();
+  view.rerender(shown(start));
+  expect(screen.queryByRole('button', { name: 'Start Build' })).toBeNull();
+});
+
+it("reads Working beside the title, as the stage row does, while the next agent starts, and the work item's standing otherwise", () => {
+  const shown = (start: HandoffStart) => <WorkItemPage entry={{ ...entry(), start }} titleOf={() => undefined} models={undefined} />;
+  const start: HandoffStart = { id: 's', agent: 'build', harness: 'claude_code', ask_id: 'next', answers: ['next'], since: '2026-12-04T12:00:00Z', asked: true, end: null };
+  const view = render(shown(start));
+  const state = () => document.querySelector('.factory-wi-title__state');
+  expect(state()).toHaveTextContent(/^Working$/);
+  expect(state()).toHaveAttribute('data-standing', 'working');
+  view.rerender(shown({ ...start, end: { kind: 'held', held: { by: 'not_sent' } } }));
+  expect(state()).not.toHaveTextContent('Working');
+  /* Another agent's question waits meanwhile. */
+  view.rerender(<WorkItemPage entry={{ ...entry(), start, standing: 'needs_you' }} titleOf={() => undefined} models={undefined} />);
+  expect(state()).toHaveTextContent('Needs you');
 });
 
 it('drops "Copied" when the page shows another work item', async () => {

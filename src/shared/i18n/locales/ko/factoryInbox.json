@@ -43,6 +43,12 @@
     "dropHelp": "작업 항목이 폐기됩니다. 폐기를 취소할 수 있습니다.",
     "closeWaits": "Cowork가 다시 연결되면 닫을 수 있습니다.",
     "dropWaits": "Cowork가 다시 연결되면 폐기할 수 있습니다.",
+    "missing": {
+      "lead": "{count, plural, other {프로젝트가 삭제되었고 Cowork에서 저장소의 로컬 사본을 찾거나 확인할 수 없어 저장되지 않은 작업을 표시할 수 없습니다. Cowork는 그곳에서 아무것도 삭제하지 않습니다.}}",
+      "path": "마지막으로 확인된 경로: {path}",
+      "noPath": "Cowork에 경로 기록이 없습니다.",
+      "folder": "디스크에 남는 작업 트리 폴더: {folder}"
+    },
     "branches": {
       "title": "{count, plural, other {푸시하지 않은 브랜치를 유지할까요?}}",
       "closeLead": "{count, plural, other {이 커밋은 이 컴퓨터에만 있습니다. 닫으면 브랜치는 유지되고 작업 트리는 삭제됩니다.}}",
@@ -639,7 +645,11 @@
         "fixed": "{agent}이(가) 이미 이 저장소들의 폴더를 준비하고 있어 지금은 변경할 수 없습니다.",
         "failed": "Cowork가 저장소를 저장하지 못했습니다. 다시 시도하세요.",
         "noReopen": "카드가 새 저장소로 다시 열리지 않아 아무것도 시작되지 않았습니다. 다시 시도하세요.",
-        "addToProject": "저장소 추가…"
+        "addToProject": "저장소 추가…",
+        "question": "{agent}에 어떤 저장소가 필요한가요?",
+        "startOff": "먼저 이 작업 항목의 저장소를 선택하세요. 선택할 때까지 시작할 수 없습니다.",
+        "signedOffNoBranch": "{agent} 최종 승인이 완료되었고 Cowork는 브랜치를 만들지 않았습니다.",
+        "saving": "저장 중…"
       },
       "does": {
         "start_work": "‘기획’이 작업 항목을 읽고 최종 승인을 받을 계획 초안을 작성합니다.",
@@ -825,7 +835,9 @@
     },
     "notes_answered": "{agent}이(가) 메모에 답했습니다",
     "reminder_due": "알림 시간이 되었습니다",
+    "stopped_by": "{person}님이 {agent}을(를) 중지했습니다",
     "unnamed": {
+      "stoppedBy": "팀원이 {agent}을(를) 중지했습니다",
       "permission": "{agent}이(가) 권한을 요청합니다",
       "reachesPeople": "{agent}이(가) 다른 사람에게 연락하도록 요청합니다",
       "findings": "새 발견",

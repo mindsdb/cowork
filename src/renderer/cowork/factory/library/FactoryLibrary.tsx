@@ -1,3 +1,4 @@
+import type { LinkPlace } from './LibraryReader';
 import {
   useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties,
   type MouseEvent, type ReactElement, type ReactNode, type Ref,
@@ -530,7 +531,7 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
      the version its page first showed, which the page's line about a saved
      version counts from, once the page's first read answers. */
   const [history, setHistory] = useState<{
-    id: string; openedVersion?: number; unlisted?: PageSummary; epoch?: number; scrollTop?: number;
+    id: string; openedVersion?: number; unlisted?: PageSummary; epoch?: number; scrollTop?: number; place?: LinkPlace;
   }[]>([]);
   const [linked, setLinked] = useState<{ detail: PageDetail; listRead?: number; fileRead?: number; epoch?: number } | null>(null);
   const list = useRef<HTMLElement>(null);
@@ -892,7 +893,7 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
     const firstDirectRead = workspacePage && observedRead === 1 && (listed || !pageGroup(selected.kind));
     const movingDirectPage = workspacePage && (trashed || moving.has(selected.page_id));
     const refreshRead = firstDirectRead || movingDirectPage || (opened && observedRead === openedRead) ? undefined : observedRead;
-    function showLinkedPage(detail: PageDetail, previousScrollTop: number) {
+    function showLinkedPage(detail: PageDetail, previousScrollTop: number, place: LinkPlace) {
       if (!location || detail.page_id === location.id) return;
       const inList = [pages, waiting, treePages].some(rows => rows.some(row => row.page_id === detail.page_id));
       // Keep a header for Back when the target is private or belongs to another
@@ -903,8 +904,8 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
       const priorVisit = history.find(entry => entry.epoch === epoch && entry.id === detail.page_id);
       setHistory([
         ...history.slice(0, -1),
-        { ...location, scrollTop: previousScrollTop },
-        { id: detail.page_id, openedVersion: priorVisit?.openedVersion ?? detail.version, epoch, unlisted },
+        { ...location, place: undefined, scrollTop: previousScrollTop },
+        { id: detail.page_id, openedVersion: priorVisit?.openedVersion ?? detail.version, epoch, unlisted, place },
       ]);
       setLinked({ detail, epoch, listRead, fileRead });
     }
@@ -918,7 +919,9 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
     return <>{pickerMenu}<LibraryPage key={workspacePage ? 'direct' : epoch} summary={selected} listed={Boolean(listed)} connected={!stale} opened={opened}
       listedPages={selected.project_id === projectId ? listing : undefined}
       written={written[selected.page_id]} trayChanged={trayChanges[selected.page_id] ?? 0} openedVersion={location?.epoch === epoch ? location?.openedVersion : undefined}
-      line={workspacePage?.line} heading={workspacePage?.heading} fallbackHeading={workspacePage?.fallbackHeading} sendId={workspacePage?.sendId} navigation={workspacePage?.navigation} onOpenPage={onOpenPage} navigationActive={workspacePage?.focused} visible={workspacePage?.active}
+      line={workspacePage?.line ?? location?.place?.line} heading={workspacePage?.heading ?? location?.place?.heading}
+      fallbackHeading={workspacePage?.fallbackHeading ?? location?.place?.fallbackHeading} sendId={workspacePage?.sendId ?? location?.place?.sendId}
+      navigation={workspacePage?.navigation} onOpenPage={onOpenPage} navigationActive={workspacePage?.focused} visible={workspacePage?.active}
       initialScrollTop={workspacePage?.initialScrollTop ?? (location?.epoch === epoch ? location?.scrollTop : undefined)}
       onScrollPosition={workspacePage?.onScrollPosition} onMissing={workspacePage?.onRemoved}
       refreshRead={refreshRead} folderName={selected.project_id !== projectId || error ? null : folder?.folder_name} onList={workspacePage ? undefined : showList}

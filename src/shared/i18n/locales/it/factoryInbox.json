@@ -43,6 +43,12 @@
     "dropHelp": "L’elemento di lavoro viene scartato. Puoi annullare l’operazione.",
     "closeWaits": "La chiusura attende che Cowork si riconnetta.",
     "dropWaits": "Lo scarto attende che Cowork si riconnetta.",
+    "missing": {
+      "lead": "{count, plural, one {Il progetto è stato eliminato e Cowork non riesce a trovare o verificare questa copia locale del repository, quindi non può elencare il lavoro non salvato che contiene. Cowork non rimuove nulla al suo interno.} other {Il progetto è stato eliminato e Cowork non riesce a trovare o verificare queste copie locali dei repository, quindi non può elencare il lavoro non salvato che contengono. Cowork non rimuove nulla al loro interno.}}",
+      "path": "Ultimo percorso noto: {path}",
+      "noPath": "Cowork non ha registrato il percorso.",
+      "folder": "Cartella dell’albero di lavoro che resta sul disco: {folder}"
+    },
     "branches": {
       "title": "{count, plural, one {Mantenere il ramo non inviato?} other {Mantenere i rami non inviati?}}",
       "closeLead": "{count, plural, one {Questi commit si trovano solo su questo computer. Chiudendo, il ramo resta e il suo albero di lavoro viene rimosso.} other {Questi commit si trovano solo su questo computer. Chiudendo, i rami restano e i loro alberi di lavoro vengono rimossi.}}",
@@ -639,7 +645,11 @@
         "fixed": "{agent} sta già preparando le cartelle di questi repository, quindi ora non possono cambiare.",
         "failed": "Cowork non è riuscito a salvare i repository. Riprova.",
         "noReopen": "La scheda non si è riaperta con i nuovi repository, quindi non è stato avviato nulla. Riprova.",
-        "addToProject": "Aggiungi repository…"
+        "addToProject": "Aggiungi repository…",
+        "question": "Quali repository servono a {agent}?",
+        "startOff": "Seleziona prima un repository per questo elemento di lavoro. Avvia resta disattivato finché non lo fai.",
+        "signedOffNoBranch": "{agent} ha il tuo benestare e Cowork non ha creato alcun branch.",
+        "saving": "Salvataggio…"
       },
       "does": {
         "start_work": "Pianificazione legge l’elemento di lavoro e prepara un piano per il tuo benestare.",
@@ -825,7 +835,9 @@
     },
     "notes_answered": "{agent} ha risposto alle tue note",
     "reminder_due": "È scaduto il tuo promemoria",
+    "stopped_by": "{agent} è stato fermato da {person}",
     "unnamed": {
+      "stoppedBy": "{agent} è stato fermato da un membro del tuo team",
       "permission": "{agent} chiede un’autorizzazione",
       "reachesPeople": "{agent} chiede di contattare altre persone",
       "findings": "Nuova scoperta",

@@ -70,6 +70,7 @@ export function WorkItemCloseDialog({ state, busy, live, snapshot, titleOf, choo
   const openAsks = looseAsks(check, snapshot);
   const openCount = openAsks.length + check.running_agents.length;
   const unavailable = check.unavailable.length > 0;
+  const missing = check.missing_checkouts;
   const branches = check.unpushed_branches;
   /* The changes name unpushed branches, so the dialog asks whether to keep them. */
   const keeping = view === 'changes' && branches.length > 0;
@@ -107,6 +108,19 @@ export function WorkItemCloseDialog({ state, busy, live, snapshot, titleOf, choo
             <ul className="mt-1 mb-0 grid list-disc gap-1 ps-5">
               {check.unavailable.map((row, index) => <li key={index}>
                 {ids.length > 1 && <strong>{titleOf(row.work_item_id)} · </strong>}{row.reason}
+              </li>)}
+            </ul>
+          </Alert>}
+          {missing.length > 0 && <Alert role="alert" variant="warning">
+            {t('lifecycle.missing.lead', { count: missing.length })}
+            <ul className="mt-1 mb-0 grid list-disc gap-1 ps-5">
+              {missing.map(row => <li key={JSON.stringify([row.work_item_id, row.repo, row.branch])} className="[overflow-wrap:anywhere]">
+                {ids.length > 1 && <strong>{titleOf(row.work_item_id)} · </strong>}<strong>{row.repo}</strong> · <code>{row.branch}</code>
+                <span className="block">{row.path === null ? t('lifecycle.missing.noPath')
+                  : withSlots(t('lifecycle.missing.path', { path: slot('path') }), { path: <code>{row.path}</code> })}</span>
+                {row.folder !== null && <span className="block">
+                  {withSlots(t('lifecycle.missing.folder', { folder: slot('folder') }), { folder: <code>{row.folder}</code> })}
+                </span>}
               </li>)}
             </ul>
           </Alert>}

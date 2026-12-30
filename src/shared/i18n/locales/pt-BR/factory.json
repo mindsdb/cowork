@@ -569,6 +569,7 @@
       "agentEnded": "O agente encerrou a execução",
       "agentInterrupted": "O agente foi interrompido",
       "agentRelaunched": "O agente foi reiniciado",
+      "agentStopped": "O agente foi parado",
       "agentFailed": "O agente falhou",
       "holdLost": "O agente parou de aguardar",
       "pageSuperseded": "Há uma versão mais recente da página",
@@ -1158,6 +1159,12 @@
     },
     "messages": "Mensagens",
     "terminalUnavailable": "O Terminal deste agente está indisponível.",
+    "terminalRestarted": "O Cowork não mantém a saída do Terminal de {agent} entre reinicializações.",
+    "terminalNotHere": "A saída do Terminal de {agent} não está neste computador.",
+    "terminalSavedChat": "Abra o chat para ler a conversa salva.",
+    "terminalResume": "A opção “Retomar” reinicia o agente em um novo Terminal.",
+    "terminalStarting": "Iniciando {agent}…",
+    "terminalOpenChat": "Abrir o chat",
     "openFailed": "Não foi possível abrir este agente.",
     "backgroundOff": "As sessões em segundo plano ficam desativadas nas abas do Cowork, e /fork inicia um subagente.",
     "messagesUnchecked": "As mensagens dos seus outros agentes chegam aqui sem verificação.",
@@ -1270,6 +1277,16 @@
         "replyCut": "Mostrando os primeiros 8.192 caracteres desta resposta. O resto está no terminal: pressione Ctrl+O lá.",
         "answerLength": "O Cowork guarda só o tamanho da resposta. A resposta está no terminal.",
         "commandNotStored": "O Cowork não guardou este comando nem a saída dele. Eles estão no terminal."
+      },
+      "emptySaved": "Nenhum prompt foi salvo.",
+      "unsavedReply": "Esta resposta não foi salva.",
+      "savedNotes": {
+        "outputCut": "Mostrando os primeiros 8 KiB desta saída, com dados ocultos.",
+        "inputCut": "Mostrando o início desta entrada.",
+        "promptCut": "Mostrando os primeiros 8.192 caracteres deste prompt.",
+        "replyCut": "Mostrando os primeiros 8.192 caracteres desta resposta.",
+        "answerLength": "O Cowork guarda só o tamanho da resposta.",
+        "commandNotStored": "O Cowork não guardou este comando nem a saída dele."
       },
       "codexNotes": {
         "outputCut": "Mostrando os primeiros 8 KiB desta saída, com dados ocultos. A saída completa está no terminal.",
@@ -1903,15 +1920,55 @@
     "checkedOut": "Primeiro tire {repo} de {branch}: Corrigir meu PR trabalha nessa branch em uma pasta própria.",
     "diverged": "Sua {branch} tem commits que o PR não tem. Faça push deles ou remova-os primeiro.",
     "invalid": "O Git não pode usar isto como nome de branch. Edite-o para ativar Iniciar.",
-    "gitFailed": "O Cowork não conseguiu criar a branch em {repo}. Corrija o que o Git informa e clique em Iniciar para tentar de novo.",
-    "gitFailedAnywhere": "O Cowork não conseguiu criar a branch. Corrija o que o Git informa e clique em Iniciar de novo.",
-    "unanswered": "O Cowork não conseguiu criar a branch. Clique em Iniciar para tentar de novo.",
+    "unanswered": "O Cowork não conseguiu criar a branch. Clique em Tentar de novo.",
     "uncheckable": "O Cowork não conseguiu verificar o nome. Iniciar verifica de novo.",
     "noRepository": {
       "title": "Adicione um repositório a este projeto",
       "body": "{agent} escreve código, e este projeto não tem repositório. Iniciar fica desativado até que ele tenha um.",
       "noRemoteBody": "{agent} escreve código, e as pastas deste projeto não têm nenhum remoto. Iniciar fica desativado até que o projeto tenha um repositório com um remoto.",
       "settings": "Configurações do projeto"
+    }
+  },
+  "agentStart": {
+    "offWhile": "Indisponível enquanto {agent} inicia.",
+    "repositories": "O início de {agent} em cada repositório",
+    "checking": "{count, plural, one {Verificando # repositório} other {Verificando # repositórios}}",
+    "fetching": "{count, plural, one {Buscando # repositório} other {Buscando # repositórios}}",
+    "making": "{count, plural, one {Criando a branch em # repositório} other {Criando a branch em # repositórios}}",
+    "phase": {
+      "waiting": "Aguardando",
+      "checking": "Verificando o remoto",
+      "fetching": "Buscando {branch}",
+      "fetchingBase": "Buscando a branch base",
+      "making": "Criando a branch",
+      "done": "Concluído",
+      "failed": "Falhou"
+    },
+    "meter": "{repo}: {phase}",
+    "failed": {
+      "lineOne": "O Cowork não conseguiu criar a branch em {repo}.",
+      "line": "{count, plural, one {O Cowork não conseguiu criar a branch em # repositório.} other {O Cowork não conseguiu criar a branch em # repositórios.}}",
+      "titleOne": "O Cowork não conseguiu criar a branch em {repo}",
+      "title": "{count, plural, one {O Cowork não conseguiu criar a branch em # repositório} other {O Cowork não conseguiu criar a branch em # repositórios}}",
+      "group": "Falha em {repo}",
+      "remove": "Remover deste item de trabalho",
+      "removeNamed": "Remover {repo} deste item de trabalho",
+      "fix": "{agent} não iniciou. Corrija o que o Git informa e clique em Tentar de novo.",
+      "fixOrRemove": "{count, plural, one {{agent} não iniciou. Corrija o que o Git informa, ou remova o repositório que falhou, e clique em Tentar de novo.} other {{agent} não iniciou. Corrija o que o Git informa, ou remova os repositórios que falharam, e clique em Tentar de novo.}}"
+    },
+    "held": {
+      "shell": "Esta versão do Cowork não consegue iniciar {agent} neste ambiente.",
+      "skillsRefused": "Uma habilidade que {agent} usa impede o início. Abra Detalhes para corrigi-la.",
+      "skillsWarned": "Uma habilidade que {agent} usa tem um aviso. Abra Detalhes para revisá-lo.",
+      "readFailed": "O Cowork não conseguiu ler o que {agent} precisa para iniciar. Tente novamente.",
+      "reopened": "Os repositórios deste item de trabalho mudaram. Clique em Iniciar para iniciar {agent} com eles.",
+      "removed": "Os repositórios deste item de trabalho mudaram. Clique em Tentar de novo para iniciar {agent} com eles.",
+      "notOnThem": "Os repositórios deste item de trabalho mudaram. {agent} ainda não foi iniciado com eles."
+    },
+    "blocked": {
+      "taken": "{repo} já tem uma branch que ocupa este nome. Edite o nome em Detalhes.",
+      "checkedOut": "{repo} está na branch do PR. Primeiro mude para outra branch.",
+      "diverged": "Sua branch em {repo} tem commits que o PR não tem. Faça push deles ou remova-os primeiro."
     }
   },
   "records": {

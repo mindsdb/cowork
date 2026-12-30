@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { baseBranchPicker, pickBaseBranch } from '../../code/baseBranchTestSupport';
 
 const api = vi.hoisted(() => ({
   createProject: vi.fn(async () => ({ id: 'project-1', name: 'billing' })),
@@ -52,6 +54,7 @@ vi.mock('../../code/api', async (importOriginal) => {
     cloneResource: coding.cloneResource,
     resolveLocalResource: coding.resolveLocalResource,
     githubRepositories: coding.githubRepositories,
+    resourceBranches: async () => ({ items: [{ name: 'main', local: true, remote: 'origin' }] }),
   } };
 });
 
@@ -264,13 +267,12 @@ describe('NewProjectModal folder selection', () => {
     expect(api.createProject).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole('button', { name: /^notes\b/ }));
-    const branch = screen.getByRole('textbox', { name: 'Base branch' });
-    expect(branch).toHaveAttribute('placeholder', 'Branch, such as main');
-    fireEvent.change(branch, { target: { value: 'main' } });
+    expect(baseBranchPicker(document.body)).toHaveTextContent('Branch, such as main');
+    await pickBaseBranch(userEvent.setup(), document.body, 'main');
     expect(screen.queryByText(/Set a base branch/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Create' }));
     await waitFor(() => expect(api.createProject).toHaveBeenCalledWith('billing', undefined, [
-      expect.objectContaining({ name: 'notes', local_path: '/Users/me/Documents/notes', default_branch: 'main' }),
+      expect.objectContaining({ name: 'notes', local_path: '/Users/me/Documents/notes', default_branch: 'main', default_branch_remote: 'origin' }),
     ]));
   });
 

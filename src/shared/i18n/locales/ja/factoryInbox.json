@@ -43,6 +43,12 @@
     "dropHelp": "作業項目を破棄します。破棄は取り消せます。",
     "closeWaits": "Cowork が再接続されると閉じられます。",
     "dropWaits": "Cowork が再接続されると破棄できます。",
+    "missing": {
+      "lead": "{count, plural, other {プロジェクトが削除されていて、Cowork はリポジトリのローカルコピーを見つけることも確認することもできません。そのため、未保存の作業を一覧表示できません。そこにあるものは何も削除されません。}}",
+      "path": "最後に確認されたパス: {path}",
+      "noPath": "パスの記録がありません。",
+      "folder": "ディスクに残るワークツリーのフォルダ: {folder}"
+    },
     "branches": {
       "title": "{count, plural, other {未プッシュのブランチを残しますか？}}",
       "closeLead": "{count, plural, other {これらのコミットはこのコンピューターにしかありません。閉じるとブランチは残り、ワークツリーは削除されます。}}",
@@ -639,7 +645,11 @@
         "fixed": "{agent}がこれらのリポジトリのフォルダをすでに準備しているため、今は変更できません。",
         "failed": "Cowork はリポジトリを保存できませんでした。もう一度お試しください。",
         "noReopen": "カードが新しいリポジトリで開き直されなかったため、何も開始されませんでした。もう一度お試しください。",
-        "addToProject": "リポジトリを追加…"
+        "addToProject": "リポジトリを追加…",
+        "question": "{agent}にはどのリポジトリが必要ですか？",
+        "startOff": "まずこの作業項目のリポジトリを選択してください。選択するまで開始できません。",
+        "signedOffNoBranch": "{agent}は最終承認済みで、Coworkはブランチを作成していません。",
+        "saving": "保存中…"
       },
       "does": {
         "start_work": "「計画」が作業項目を読み、最終承認に向けて計画の下書きを作成します。",
@@ -825,7 +835,9 @@
     },
     "notes_answered": "{agent} がメモに回答しました",
     "reminder_due": "リマインダーの時刻になりました",
+    "stopped_by": "{agent} は {person} によって停止されました",
     "unnamed": {
+      "stoppedBy": "{agent} はチームメンバーによって停止されました",
       "permission": "{agent} が許可を求めています",
       "reachesPeople": "{agent} が他の人への連絡を求めています",
       "findings": "新しい調査結果",

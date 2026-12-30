@@ -292,6 +292,15 @@ it('says a to-do the sidecar no longer finds is gone, and only for a Start that 
   expect(plain.message).toBe('Couldn’t create this work item. Try again.');
 });
 
+it('asks for a repository when the to-do names none of its Project’s several, and only for a Start that names a to-do', async () => {
+  const body = { detail: 'This to-do has no repository, and its project has several. Select one, then start it.', reason: 'no_repository_selected' };
+  vi.mocked(authFetch).mockImplementation(async () => Response.json(body, { status: 422 }));
+  const error = await createStartWorkItem({ ...request, work_item_id: receipt.id }, signal, 'Alpha').catch(cause => cause);
+  expect(error).toBeInstanceOf(StartCreateRefused);
+  expect(error.message).toBe('Select a repository for this work item first.');
+  expect(startRefusal(422, JSON.stringify(body))).toBe('invalid_input');
+});
+
 it.each([
   ['page_file_link', 'This to-do’s note can’t be saved: the page’s file is a link.'],
   ['page_file_unreadable', 'This to-do’s note can’t be saved: Cowork can’t read the page’s file.'],

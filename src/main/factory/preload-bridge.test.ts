@@ -133,12 +133,14 @@ describe('factoryLaunchBridge', () => {
     const options = { expectedOpenedSeq: 8 };
     await bridge.launch('ask_1', undefined, options);
     await bridge.heldSetup('ask_1');
+    await bridge.runningStarts?.();
     const target = { workItemId: '00000012-0000-4000-8000-000000000012', flowAgent: 'build' as const, name: 'jdoe/wi-12-fix' };
     await bridge.checkBranch(target);
     await bridge.setVisible('s1', false);
     await bridge.endAgent('s1', ['ask_1', 'ask_2']);
     await bridge.endAgent('s1', null);
     await bridge.agents();
+    await bridge.agentStatus?.('s1', 42);
     await bridge.stopNow('s1');
     await bridge.stopNow('s1', true);
     await bridge.stopNow('s1', false, true, 42);
@@ -165,11 +167,13 @@ describe('factoryLaunchBridge', () => {
       [IPC.FACTORY_LAUNCH, 'ask_1', 'retry'],
       [IPC.FACTORY_LAUNCH, 'ask_1', undefined, options],
       [IPC.FACTORY_HELD_SETUP, 'ask_1'],
+      [IPC.FACTORY_RUNNING_STARTS],
       [IPC.FACTORY_BRANCH_CHECK, target],
       [IPC.FACTORY_TERMINAL_VISIBILITY, 's1', false],
       [IPC.FACTORY_END_AGENT, 's1', ['ask_1', 'ask_2']],
       [IPC.FACTORY_END_AGENT, 's1', null],
       [IPC.FACTORY_AGENTS],
+      [IPC.FACTORY_AGENT_STATUS, 's1', 42],
       [IPC.FACTORY_STOP_NOW, 's1', false, false],
       [IPC.FACTORY_STOP_NOW, 's1', true, false],
       [IPC.FACTORY_STOP_NOW, 's1', false, true, 42],
@@ -249,9 +253,11 @@ describe('factoryLaunchBridge', () => {
     const onQuitAsk = vi.fn();
     const onQuitAskClosed = vi.fn();
     const onRelaunched = vi.fn();
+    const onStatus = vi.fn();
     const unsubscribe = [
       bridge.onRestoreCard?.(onRestoreCard), bridge.onQuitAsk?.(onQuitAsk), bridge.onQuitAskClosed?.(onQuitAskClosed),
       bridge.onRelaunched?.(onRelaunched),
+      bridge.onAgentStatusChanged?.(onStatus),
     ];
     const push = (channel: string, ...args: unknown[]) => {
       for (const listener of ipc.listeners.get(channel) ?? []) listener({} as IpcRendererEvent, ...args);
@@ -264,20 +270,24 @@ describe('factoryLaunchBridge', () => {
     push(IPC.FACTORY_QUIT_ASK, ask);
     push(IPC.FACTORY_QUIT_ASK_CLOSED, 'quit-1');
     push(IPC.FACTORY_AGENT_RELAUNCHED, 's1');
+    push(IPC.FACTORY_AGENT_STATUS_CHANGED, 's1');
     for (const stop of unsubscribe) stop?.();
     push(IPC.FACTORY_RESTORE_CARD_CHANGED, card);
     push(IPC.FACTORY_QUIT_ASK, ask);
     push(IPC.FACTORY_QUIT_ASK_CLOSED, 'quit-2');
     push(IPC.FACTORY_AGENT_RELAUNCHED, 's2');
+    push(IPC.FACTORY_AGENT_STATUS_CHANGED, 's2');
 
     expect(onRestoreCard.mock.calls).toEqual([[card], [null]]);
     expect(onQuitAsk.mock.calls).toEqual([[ask]]);
     expect(onQuitAskClosed.mock.calls).toEqual([['quit-1']]);
     expect(onRelaunched.mock.calls).toEqual([['s1']]);
+    expect(onStatus.mock.calls).toEqual([['s1']]);
     expect(ipc.listeners.get(IPC.FACTORY_RESTORE_CARD_CHANGED)?.size).toBe(0);
     expect(ipc.listeners.get(IPC.FACTORY_QUIT_ASK)?.size).toBe(0);
     expect(ipc.listeners.get(IPC.FACTORY_QUIT_ASK_CLOSED)?.size).toBe(0);
     expect(ipc.listeners.get(IPC.FACTORY_AGENT_RELAUNCHED)?.size).toBe(0);
+    expect(ipc.listeners.get(IPC.FACTORY_AGENT_STATUS_CHANGED)?.size).toBe(0);
   });
 
   it('reads and dismisses the relaunches an extra folder stopped, and hands each new one to its callback until it unsubscribes', async () => {

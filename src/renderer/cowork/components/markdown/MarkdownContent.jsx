@@ -24,6 +24,7 @@ import {
   TableBody,
 } from './MarkdownTable';
 import { FigureMark } from './FigureMark';
+import { CitationChip } from './CitationChip';
 import { MarkdownImage } from './MarkdownImage';
 import { host } from '../../../platform/host';
 import { isArtifactLocalPath, isSafeExternalHref, openMarkdownHref } from './markdownLinks';
@@ -35,6 +36,7 @@ import {
 } from './readerPipeline';
 import { useSkillNames } from '../../lib/skillsStore';
 import { carryFigure, hasFigureMarks, locateFigure, placeFigures } from '../../lib/figureSources';
+import { CITATION_PATTERN } from '../../lib/webSources';
 import i18n from '../../../lib/i18n';
 import { chartBlockToPngBlob } from './utils';
 import { downloadBlob } from '../../lib/browserDownload';
@@ -44,7 +46,8 @@ import { diagnostic } from '../../../../shared/diagnostics';
 // is replaced by the nodes `splitText(value, node)` returns (kept as-is when it
 // returns null), every other node is walked. `code` / `inlineCode` keep their
 // source in `value`, not in text children, so they are never split.
-function expandTextNodes(node, splitText) {
+// `skip` names node types left whole, text and all (a link for a citation).
+function expandTextNodes(node, splitText, skip = null) {
   if (!Array.isArray(node.children)) return;
   const next = [];
   for (const child of node.children) {
@@ -52,7 +55,7 @@ function expandTextNodes(node, splitText) {
     if (parts) {
       next.push(...parts);
     } else {
-      expandTextNodes(child, splitText);
+      if (!skip?.has(child.type)) expandTextNodes(child, splitText, skip);
       next.push(child);
     }
   }
@@ -171,6 +174,45 @@ function remarkFigureSources({ figures, text }) {
       return out;
     });
   };
+}
+
+/* Nodes whose [n] stays text: a link is already its own control. */
+const _CITATION_SKIPPED_NODES = new Set(['link', 'linkReference']);
+
+/* remark plugin: turn each [n] that names one of the turn's web sources
+   (lib/webSources) into an <anton-cite data-cite={n}> element, which the
+   `components` map renders as a CitationChip. A number no source has stays
+   as written. Code keeps its source in `value`, so it is never touched. */
+function remarkCitations({ numbers }) {
+  const splitText = (value) => {
+    let out = null;
+    let last = 0;
+    for (const m of value.matchAll(CITATION_PATTERN)) {
+      const n = Number(m[1]);
+      if (!numbers.has(n)) continue;
+      out = out || [];
+      if (m.index > last) out.push({ type: 'text', value: value.slice(last, m.index) });
+      out.push({
+        type: 'citation',
+        data: { hName: 'anton-cite', hProperties: { dataCite: n } },
+        children: [{ type: 'text', value: String(n) }],
+      });
+      last = m.index + m[0].length;
+    }
+    if (out && last < value.length) out.push({ type: 'text', value: value.slice(last) });
+    return out;
+  };
+  return (tree) => expandTextNodes(tree, splitText, _CITATION_SKIPPED_NODES);
+}
+
+/* The web sources the answer being rendered cites, for the `anton-cite`
+   renderer, read through context like the figures below. */
+const WebSourcesContext = createContext(/** @type {import('../../lib/webSources').WebSource[] | null} */ (null));
+
+function CitationMark({ n, children }) {
+  const sources = useContext(WebSourcesContext);
+  const source = sources?.find((s) => s.n === n);
+  return source ? <CitationChip source={source} /> : <>[{children}]</>;
 }
 
 /**
@@ -646,6 +688,9 @@ export const MarkdownContent = memo(function MarkdownContent({
      source (a project file by `path`, a conversation attachment by
      `attachment_id`); without it the popover offers no "View file". */
   onViewFigureFile = null,
+  /* The web sources of an answer that rests on a web search (lib/webSources):
+     each [n] naming one becomes a citation chip. Null renders [n] as text. */
+  webSources = null,
   /* Loads an image the document names from the document's own folder, for a
      host that serves that folder (the artifact viewer's useDraftImageLoader).
      Called with the image's `src`; returns a promise of its Blob, or null
@@ -681,6 +726,10 @@ export const MarkdownContent = memo(function MarkdownContent({
   const markFigures = hasFigureMarks(figureSources);
   const formsOn = enableForms && !reader;
   const chartsOn = enableCharts && !reader;
+  /* The source numbers as a string, so equal sources handed over as new
+     objects don't rebuild the plugins (and re-parse the answer). */
+  const citeKey = Array.isArray(webSources) ? webSources.map((s) => s.n).join(',') : '';
+  const citedSources = citeKey ? webSources : null;
   const figureContext = useMemo(() => /** @type {FigureSourcesContextValue} */ ({
     figures: markFigures ? figureSources : null,
     onOpenStep: canOpenFigureStep ? (stepId) => openFigureStepRef.current?.(stepId) : null,
@@ -725,6 +774,7 @@ export const MarkdownContent = memo(function MarkdownContent({
       ...(markFigures ? [[remarkFigureSources, { figures: figureSources, text }]] : []),
       ...(asWritten ? [remarkAsWritten] : []),
       ...(headingShift > 0 ? [[remarkShiftHeadings, headingShift]] : []),
+      ...(citeKey ? [[remarkCitations, { numbers: new Set(citeKey.split(',').map(Number)) }]] : []),
       remarkHtmlComments,
       [remarkSkillMentions, skillNames],
       // Loopback neutralisation is scoped to AGENT output on web —
@@ -738,7 +788,7 @@ export const MarkdownContent = memo(function MarkdownContent({
       // Last, so every transform above sees the unchanged tree.
       ...(softBreaks ? [remarkSoftBreaks] : []),
     ],
-    [skillNames, neutralizeLoopback, softBreaks, markFigures, figureSources, text, asWritten, headingShift],
+    [skillNames, neutralizeLoopback, softBreaks, markFigures, figureSources, text, asWritten, headingShift, citeKey],
   );
 
   // Delegated click listener — every anton-code-block ships a [data-copy-code]
@@ -963,6 +1013,9 @@ export const MarkdownContent = memo(function MarkdownContent({
     'anton-figure': ({ node, children, ...rest }) => (
       <FigureSourceMark index={Number(rest['data-figure'])}>{children}</FigureSourceMark>
     ),
+    'anton-cite': ({ node, children, ...rest }) => (
+      <CitationMark n={Number(rest['data-cite'])}>{children}</CitationMark>
+    ),
     ...(loadImage ? {
       img: ({ src, alt, title }) => (
         <MarkdownImage src={src} alt={alt} title={title} loadImage={loadImage} />
@@ -1011,6 +1064,7 @@ export const MarkdownContent = memo(function MarkdownContent({
     <div ref={rootRef} className={`${sz.root}${streaming ? ' is-streaming' : ''}`}>
       <FigureSourcesContext.Provider value={figureContext}>
       <LibraryLinkContext.Provider value={onLibraryLink}>
+      <WebSourcesContext.Provider value={citedSources}>
       <Markdown
         remarkPlugins={remarkPlugins}
         // rehypeKatex runs AFTER rehypeSanitize: sanitize keeps the
@@ -1029,6 +1083,7 @@ export const MarkdownContent = memo(function MarkdownContent({
       >
         {normalized || ''}
       </Markdown>
+      </WebSourcesContext.Provider>
       </LibraryLinkContext.Provider>
       </FigureSourcesContext.Provider>
     </div>

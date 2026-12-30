@@ -43,6 +43,12 @@
     "dropHelp": "工作项将被放弃。你可以撤销此操作。",
     "closeWaits": "Cowork 重新连接后才能关闭。",
     "dropWaits": "Cowork 重新连接后才能放弃。",
+    "missing": {
+      "lead": "{count, plural, other {项目已删除，Cowork 找不到或无法验证仓库的本地副本，因此无法列出其中未保存的工作。Cowork 不会删除其中的任何内容。}}",
+      "path": "最后已知路径：{path}",
+      "noPath": "Cowork 没有记录其路径。",
+      "folder": "保留在磁盘上的工作树文件夹：{folder}"
+    },
     "branches": {
       "title": "{count, plural, other {保留未推送的分支？}}",
       "closeLead": "{count, plural, other {这些提交仅存在于这台计算机上。关闭后会保留分支并移除其工作树。}}",
@@ -639,7 +645,11 @@
         "fixed": "{agent} 已在准备这些仓库的文件夹，因此现在无法更改。",
         "failed": "Cowork 无法保存仓库。请重试。",
         "noReopen": "卡片没有以新仓库重新打开，因此没有启动任何内容。请重试。",
-        "addToProject": "添加仓库…"
+        "addToProject": "添加仓库…",
+        "question": "{agent} 需要哪些仓库？",
+        "startOff": "请先为此工作项选择一个仓库。选择之前无法开始。",
+        "signedOffNoBranch": "{agent} 已签核，Cowork 没有创建分支。",
+        "saving": "正在保存…"
       },
       "does": {
         "start_work": "“规划”会阅读工作项，并起草一份计划供你签核。",
@@ -825,7 +835,9 @@
     },
     "notes_answered": "{agent} 回复了你的笔记",
     "reminder_due": "你的提醒时间到了",
+    "stopped_by": "{person} 停止了 {agent}",
     "unnamed": {
+      "stoppedBy": "一位团队成员停止了 {agent}",
       "permission": "{agent} 请求权限",
       "reachesPeople": "{agent} 请求联系其他人",
       "findings": "新发现",

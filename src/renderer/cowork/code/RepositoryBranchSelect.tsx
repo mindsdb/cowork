@@ -1,9 +1,14 @@
 import { useState } from 'react';
 import { GitBranch } from 'lucide-react';
 import { Icon } from '../components/ui/Icon';
-import Combobox from '../components/ui/Combobox';
+import Combobox, { type ComboboxItem } from '../components/ui/Combobox';
 import { codingApi } from './api';
 import { useTranslation } from '../../lib/i18n';
+
+/* One branch as a picker's row. */
+export function branchItem(branch: string): ComboboxItem {
+  return { value: branch, label: branch, icon: <Icon of={GitBranch} size={14} /> };
+}
 
 export function RepositoryBranchSelect({
   projectId,
@@ -56,7 +61,7 @@ export function RepositoryBranchSelect({
           {
             key: 'branches',
             name: null,
-            items: options.map((branch) => ({ value: branch, label: branch, icon: <Icon of={GitBranch} size={14} /> })),
+            items: options.map(branchItem),
           },
         ]}
         placeholder={t('branchSelect.placeholder')}
