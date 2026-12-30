@@ -2508,6 +2508,14 @@ app.whenReady().then(async () => {
   // checkConfigured() can await the real readiness without polling.
   let resolveBootServer: () => void = () => {};
   bootServerSettled = new Promise<void>((resolve) => { resolveBootServer = resolve; });
+  // The boot token refresh is plain HTTP to Keycloak and needs neither the
+  // login-shell PATH nor the install check, so it starts now instead of
+  // queuing behind both (a shell probe alone can take seconds). Its outcome is
+  // still handled below, before the server starts, exactly as before.
+  const bootToken = getRefreshToken();
+  const bootRefresh = bootToken ? refreshTokensOnly() : null;
+  // Observe early failures until runBootAuth awaits the original promise.
+  bootRefresh?.catch(() => {});
   // Bounded by primeLoginShellPath()'s own timeout — checkInstallStatus and
   // the server spawn below both resolve uv through the PATH it caches.
   await primeLoginShellPath();
@@ -2542,8 +2550,8 @@ app.whenReady().then(async () => {
     const { antonInstalled } = await checkInstallStatus();
     const next = await runBootAuth({
       antonInstalled,
-      getRefreshToken,
-      refreshTokensOnly,
+      getRefreshToken: () => bootToken,
+      refreshTokensOnly: () => bootRefresh ?? refreshTokensOnly(),
       getEnvPath: getAntonEnvPath,
       resolveBootServer,
       bootUpdateDone,
