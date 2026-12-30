@@ -44,10 +44,23 @@ document.body.classList.add(theme === 'dark' ? 'gf-theme-dark' : 'gf-theme-light
 document.body.style.margin = '0';
 document.body.style.background = 'var(--bg)';
 
-/* A letter on a colored tile, as the server's data:image URI. */
-const icon = (letter, color) => `data:image/svg+xml;base64,${btoa(
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" rx="3" fill="${color}"/><text x="8" y="12" font-family="Arial" font-size="11" font-weight="700" text-anchor="middle" fill="#fff">${letter}</text></svg>`,
-)}`;
+/* A letter on a colored tile, as the server's data:image URI (a PNG). */
+const icon = (letter, color) => {
+  const canvas = document.createElement('canvas');
+  canvas.width = 32;
+  canvas.height = 32;
+  const g = canvas.getContext('2d');
+  g.fillStyle = color;
+  g.beginPath();
+  g.roundRect(0, 0, 32, 32, 6);
+  g.fill();
+  g.fillStyle = '#fff';
+  g.font = 'bold 22px Arial';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(letter, 16, 17);
+  return canvas.toDataURL('image/png');
+};
 const BROKEN_ICON = 'data:image/png;base64,AAAA';
 
 const QUESTION = 'when was the airplane invented';

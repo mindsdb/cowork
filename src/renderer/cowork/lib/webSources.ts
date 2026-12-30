@@ -32,6 +32,10 @@ export type WebSources = {
   searchMs: number | null;
   route: 'direct' | 'agent';
   sources: WebSource[];
+  /** The same object across a turn's sources events (the server sends the
+   *  event again once the icons arrive): what the panel keeps the person's
+   *  choices under, so a resend changes nothing they did. Set by the reducer. */
+  turnKey?: object;
 };
 
 const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');

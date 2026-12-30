@@ -1088,8 +1088,12 @@ export function reduceStream(state, event, now = Date.now, { replay = false } = 
     return { ...state, stepSources: addStepSources(state.stepSources, update, key) };
   }
   if (type === 'response.web_sources') {
-    const webSources = parseWebSources(event);
-    return webSources ? { ...state, webSources, webSearching: null } : state;
+    const parsed = parseWebSources(event);
+    if (!parsed) return state;
+    // A resend (the icons arrived, or the route changed) replaces the sources
+    // but keeps the turn's key, so the panel keeps what the person chose.
+    const webSources = { ...parsed, turnKey: state.webSources?.turnKey ?? {} };
+    return { ...state, webSources, webSearching: null };
   }
 
   // ── thought.* sub-events live under response.in_progress ──────────

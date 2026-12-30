@@ -139,6 +139,7 @@ function CitedRow({ source, number }) {
       <a
         {...sourceLinkProps(source.url)}
         data-testid="footer-cited"
+        data-source-n={source.n}
         className="flex min-w-0 gap-2 rounded-md px-1 py-1 text-left no-underline hover:bg-surface-2/60 focus-visible:outline-2 focus-visible:outline-accent"
       >
         <span className="w-5 flex-none text-right text-xs tabular-nums leading-5 text-ink-4">{number}</span>
@@ -162,6 +163,7 @@ function ConsultedRow({ source }) {
       <a
         {...sourceLinkProps(source.url)}
         data-testid="footer-consulted"
+        data-source-n={source.n}
         className="flex min-w-0 items-center gap-1.5 rounded-md px-1 py-0.5 text-left text-sm no-underline hover:bg-surface-2/60 focus-visible:outline-2 focus-visible:outline-accent"
       >
         <SourceFavicon icon={source.icon} />

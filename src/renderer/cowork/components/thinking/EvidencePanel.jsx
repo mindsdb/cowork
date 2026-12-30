@@ -12,9 +12,11 @@
 //                                         soon as the answer cites it as [n]
 //   the agent took the turn            →  Found so far  ⌃            (open
 //                                         above the steps while it works)
-//   about 1 s after the turn ends      →  the panel folds away; the Sources
-//                                         footer after the answer
-//                                         (TurnSources) takes its place
+//   about 1 s after the turn ends      →  the panel folds away, its cards
+//                                         flying into their rows in the
+//                                         Sources footer after the answer
+//                                         (TurnSources), or into its line
+//                                         while it is shut (flyCardsToFooter)
 //
 // Folding keeps the answer where it is on screen. A click opens or closes
 // the panel; the live turn and the finished message are two rows, so that
@@ -22,7 +24,7 @@
 // rows share). Whether the footer is open is the choice kept on this device.
 
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { GENTLE_FOLD_MS, useFold } from '../../hooks/useFold';
+import { GENTLE_FOLD_MS, prefersReducedMotion, useFold } from '../../hooks/useFold';
 import clsx from 'clsx';
 import { Collapsible } from '../ui';
 import Ico from '../Icons';
@@ -44,12 +46,102 @@ export const EVIDENCE_FOLD_DELAY_MS = 1000;
    on screen for that long. */
 const FOLD_ANCHOR_MS = 600;
 
-/* Per turn, keyed by its sources object (the same object on the live row
-   and the finished message): the person's own open or close, and whether the
-   panel has already folded away. */
+/* Per turn, keyed by its sources' turnKey (kept across a resend, and on the
+   live row and the finished message alike), else the sources object: the
+   person's own open or close, and whether the panel has already folded away. */
 const turnMemory = new WeakMap();
+const memoryKey = (webSources) => (webSources && typeof webSources === 'object' ? webSources.turnKey || webSources : null);
 function rememberTurn(webSources, patch) {
-  if (webSources && typeof webSources === 'object') turnMemory.set(webSources, { ...turnMemory.get(webSources), ...patch });
+  const key = memoryKey(webSources);
+  if (key) turnMemory.set(key, { ...turnMemory.get(key), ...patch });
+}
+
+/* The flight into the footer: each card on screen moves into its row there,
+   or into the footer's line while the footer is shut. */
+export const FLY_MS = 400;
+export const FLY_STAGGER_MS = 40;
+const FLY_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)';
+
+/** Whether a rect shows any part of itself in the window. */
+function onScreen(rect) {
+  return rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.right > 0
+    && rect.top < window.innerHeight && rect.left < window.innerWidth;
+}
+
+/**
+ * As the panel folds away at the end of a turn, show where its cards went:
+ * each card on screen is copied in place (position: fixed, out of the
+ * layout) and the copy moves and shrinks into the card's row in the turn's
+ * Sources footer, or into the footer's line while it is shut, one after
+ * another; each row fades in as its card lands. Meanwhile the panel fades
+ * but keeps its height, so the rows stay where the copies are headed; it
+ * closes once they land. Transforms and opacity only. Nothing moves with
+ * reduced motion, or without the Web Animations API.
+ * Returns `{ stop, ms }` (stop removes the copies; ms is when the last one
+ * lands), or null.
+ */
+export function flyCardsToFooter(root) {
+  if (!root || prefersReducedMotion() || typeof document === 'undefined') return null;
+  const footer = root.closest('.answer-turn')?.querySelector('[data-testid="sources-footer"]');
+  const line = footer?.querySelector('button');
+  if (!footer || !line) return null;
+  const animations = [];
+  const copies = [];
+  let landed = 0;
+  for (const card of root.querySelectorAll('[data-testid="evidence-card"]')) {
+    if (typeof card.animate !== 'function') return null;
+    const from = card.getBoundingClientRect();
+    if (!onScreen(from)) continue;
+    const row = footer.querySelector(`[data-source-n="${card.dataset.sourceN}"]`);
+    const rowRect = row?.getBoundingClientRect();
+    const toRow = rowRect && rowRect.width > 0;
+    const to = toRow ? rowRect : line.getBoundingClientRect();
+    const copy = card.cloneNode(true);
+    copy.removeAttribute('data-testid');
+    copy.setAttribute('aria-hidden', 'true');
+    copy.setAttribute('data-evidence-flight', '');
+    Object.assign(copy.style, {
+      position: 'fixed', left: `${from.left}px`, top: `${from.top}px`, width: `${from.width}px`, height: `${from.height}px`,
+      margin: '0', zIndex: '60', pointerEvents: 'none', transformOrigin: 'top left', willChange: 'transform, opacity',
+    });
+    document.body.appendChild(copy);
+    copies.push(copy);
+    const delay = landed * FLY_STAGGER_MS;
+    const dx = to.left - from.left;
+    const dy = to.top - from.top;
+    // One scale both ways, so the card's text shrinks rather than squashes:
+    // the card settles onto its row's height, from the row's left edge.
+    const scale = Math.max(0.05, Math.min(1, to.height / from.height, to.width / from.width));
+    const flight = copy.animate(
+      [{ transform: 'none', opacity: 1 }, { transform: `translate(${dx}px, ${dy}px) scale(${scale})`, opacity: 0.1 }],
+      { duration: FLY_MS, delay, easing: FLY_EASING, fill: 'both' },
+    );
+    flight.onfinish = () => copy.remove();
+    animations.push(flight);
+    if (toRow) {
+      animations.push(row.animate(
+        [{ opacity: 0, transform: 'scale(0.98)' }, { opacity: 1, transform: 'none' }],
+        { duration: 220, delay: delay + FLY_MS * 0.7, easing: FLY_EASING, fill: 'backwards' },
+      ));
+    }
+    landed += 1;
+  }
+  if (landed === 0) return null;
+  // The panel fades while its cards fly; it closes once they land.
+  root.style.transition = 'opacity var(--dur-layout) ease-out';
+  root.style.opacity = '0';
+  // The footer's line answers the landing (a shut footer takes every card).
+  animations.push(line.animate(
+    [{ transform: 'none' }, { transform: 'scale(1.04)' }, { transform: 'none' }],
+    { duration: 260, delay: FLY_MS * 0.8 + (landed - 1) * FLY_STAGGER_MS, easing: FLY_EASING },
+  ));
+  return {
+    ms: FLY_MS + (landed - 1) * FLY_STAGGER_MS,
+    stop: () => {
+      for (const a of animations) a.cancel();
+      for (const c of copies) c.remove();
+    },
+  };
 }
 
 /** The nearest ancestor that scrolls, or null. */
@@ -166,6 +258,7 @@ function EvidenceCard({ source, cited, index, animate, folded = false }) {
     <a
       {...sourceLinkProps(source.url)}
       data-testid="evidence-card"
+      data-source-n={source.n}
       data-cited={cited ? '' : undefined}
       className={clsx(
         'group/card flex min-w-0 flex-col gap-1 rounded-lg border border-solid px-3 py-2 text-left no-underline',
@@ -213,19 +306,35 @@ function EvidenceCard({ source, cited, index, animate, folded = false }) {
 export function EvidencePanel({ webSources, cited = [], leaving = false, searching = null }) {
   const { t } = useTranslation('chat');
   const rootRef = useRef(null);
-  const carried = webSources ? turnMemory.get(webSources) : undefined;
+  const carried = webSources ? turnMemory.get(memoryKey(webSources)) : undefined;
   const [chosen, setChosen] = useState(() => carried?.chosen ?? null);
   const [showAll, setShowAll] = useState(false);
   // The turn ended: fold away about a second later, into the footer.
   const [gone, setGone] = useState(() => carried?.gone === true);
+  // The latest sources, for the timer: a resend must not restart the fold.
+  const sourcesRef = useRef(webSources);
+  useEffect(() => { sourcesRef.current = webSources; });
+  // The cards' flight into the footer, stopped if the panel goes first.
+  const flightRef = useRef(null);
+  useEffect(() => () => flightRef.current?.stop(), []);
   useEffect(() => {
     if (!leaving || gone) return undefined;
-    const id = setTimeout(() => {
+    let landedTimer = 0;
+    const close = () => {
       setGone(true);
-      rememberTurn(webSources, { gone: true });
+      rememberTurn(sourcesRef.current, { gone: true });
+    };
+    const id = setTimeout(() => {
+      flightRef.current = flyCardsToFooter(rootRef.current);
+      // With a flight, close once the cards land; else fold now.
+      if (flightRef.current) landedTimer = setTimeout(close, flightRef.current.ms);
+      else close();
     }, EVIDENCE_FOLD_DELAY_MS);
-    return () => clearTimeout(id);
-  }, [leaving, gone, webSources]);
+    return () => {
+      clearTimeout(id);
+      clearTimeout(landedTimer);
+    };
+  }, [leaving, gone]);
   const fold = useFold(!gone, { animateOpen: false, durationMs: GENTLE_FOLD_MS });
   const open = chosen ?? true;
   useAnchoredFold(rootRef, open && !gone);

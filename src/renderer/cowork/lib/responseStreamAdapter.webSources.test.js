@@ -37,6 +37,14 @@ describe('response.web_sources', () => {
     expect(state.webSources).toBeNull();
   });
 
+  it('keeps the turn key when the sources are sent again (the icons arrived)', () => {
+    const first = reduceAll([SOURCES]);
+    const again = reduceStream(first, { ...SOURCES, sources: SOURCES.sources.map((s) => ({ ...s, icon: 'data:image/png;base64,iVBORw0KGgo=' })) }, () => 1000);
+    expect(again.webSources).not.toBe(first.webSources);
+    expect(again.webSources.turnKey).toBe(first.webSources.turnKey);
+    expect(again.webSources.sources[0].icon).toBe('data:image/png;base64,iVBORw0KGgo=');
+  });
+
   it('takes a later event in place of the first (the direct answer handed over to the agent)', () => {
     const state = reduceAll([SOURCES, { ...SOURCES, route: 'agent', sources: SOURCES.sources.slice(0, 2) }]);
     expect(state.webSources.route).toBe('agent');
