@@ -22,11 +22,11 @@
  *
  * Every function takes its request function as a required argument. That is what
  * makes the model on the wire assertable without a network, and it keeps the
- * socket (and the certificate-validation escape hatch that comes with it) in
- * index.ts rather than moving a security-relevant line into a new file.
+ * Node HTTP transport in http-request.ts independently testable.
  */
 import { extractProviderError, classifyOpenAICompatibleResult } from './provider-error';
 import {
+  MINDS_API_HOST,
   MINDS_PROBE_MODEL,
   MINDS_REQUEST_KIND_HEADER,
   MINDS_REQUEST_KIND_PROBE,
@@ -75,14 +75,13 @@ export async function validateAnthropic(
       return { ok: true };
     }
     return { ok: false, error: extractProviderError(res.body) || `HTTP ${res.status}` };
-  } catch (err: any) {
-    return { ok: false, error: `Cannot connect: ${err.message}` };
+  } catch (err) {
+    return { ok: false, error: `Cannot connect: ${(err as Error).message}` };
   }
 }
 
 export async function validateMinds(
   apiKey: string,
-  baseUrl: string,
   request: RequestFn,
 ): Promise<ValidationResult> {
   try {
@@ -93,10 +92,9 @@ export async function validateMinds(
     // refuse a 1-token budget and fail the probe for a good key, which the
     // sidecar's _chat_probe documents. Mirrors minds_chat_base_url in
     // cowork-server: mdb.ai needs /api/v1, others need /v1.
-    const base = baseUrl.replace(/\/+$/, '');
-    const chatBase = base.endsWith('/v1')
-      ? base
-      : base.includes('mdb.ai') ? `${base}/api/v1` : `${base}/v1`;
+    const host = new URL(MINDS_API_HOST).hostname.replace(/\.+$/, '');
+    const apiPath = host === 'mdb.ai' || host.endsWith('.mdb.ai') ? '/api/v1' : '/v1';
+    const chatBase = MINDS_API_HOST + apiPath;
     const res = await request(`${chatBase}/chat/completions`, {
       method: 'POST',
       headers: {
@@ -121,8 +119,8 @@ export async function validateMinds(
       return { ok: true };
     }
     return { ok: false, error: extractProviderError(res.body) || `HTTP ${res.status}` };
-  } catch (err: any) {
-    return { ok: false, error: `Cannot connect: ${err.message}` };
+  } catch (err) {
+    return { ok: false, error: `Cannot connect: ${(err as Error).message}` };
   }
 }
 
@@ -164,7 +162,7 @@ export async function validateOpenAICompatible(
     // Gemini's footguns (ENG-1145) live in classifyOpenAICompatibleResult:
     // array-shaped error bodies and a bad key that returns 400, not 401/403.
     return classifyOpenAICompatibleResult(res.status, res.body);
-  } catch (err: any) {
-    return { ok: false, error: `Cannot connect: ${err.message}` };
+  } catch (err) {
+    return { ok: false, error: `Cannot connect: ${(err as Error).message}` };
   }
 }

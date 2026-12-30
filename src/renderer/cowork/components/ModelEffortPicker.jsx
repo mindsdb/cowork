@@ -1,8 +1,8 @@
 // A model pill and a reasoning-effort pill, for surfaces away from the
 // composer that send a request on a model: the artifact viewer's chat bar
 // (ENG-4227). Built from the composer's own parts so it looks and behaves the
-// same: <ModelSelect> over buildModelPickerOptions, the Model Router (or
-// operator default) row first, the operator's picker policy
+// same: <ModelSelect> over buildModelPickerOptions, Auto then Model Router
+// (or the operator default) first, the operator's picker policy
 // (lib/modelPicker) when platform UI is off, and the effort <Select> shown
 // only for a model that advertises levels.
 //
@@ -12,11 +12,12 @@
 
 import { useMemo } from 'react';
 import ModelSelect from './ModelSelect.jsx';
-import Select from './ui/Select.jsx';
+import Select from './ui/Select';
 import {
   MODEL_ROUTER_ID, modelRouterLabel, operatorDefaultLabel,
 } from '../lib/modelCatalog';
-import { buildModelPickerOptions, offeredModels } from '../lib/modelPickerOptions';
+import { buildModelPickerOptions, modelRouterStatus, offeredModels, splitRouterOptions } from '../lib/modelPickerOptions';
+import { routerDetailFields } from './ModelSelect.jsx';
 import {
   MODEL_DEFAULT_VALUE, effortLevelsFor, effortOptions, operatorEffortOptions,
 } from '../code/reasoning';
@@ -73,9 +74,20 @@ export function ModelEffortPicker({
         ...buildModelPickerOptions(operatorModels, modelMeta),
       ];
     }
+    // Auto leads the MindsHub section, then Model Router.
+    const [routerOptions, otherOptions] = splitRouterOptions(buildModelPickerOptions(models || [], modelMeta), modelMeta);
     return [
-      { value: MODEL_ROUTER_ID, label: modelRouterLabel(), maker: 'mindshub', title: t('composer.model.routerTitle') },
-      ...buildModelPickerOptions(models || [], modelMeta),
+      ...routerOptions,
+      {
+        value: MODEL_ROUTER_ID,
+        label: modelRouterLabel(),
+        maker: 'mindshub',
+        info: t('composer.model.routerTitle'),
+        // A bar request under Model Router carries no effort, so the quick
+        // edit runs at its own default rather than the saved one.
+        ...routerDetailFields(modelRouterStatus(models || [], modelMeta, null, DEFAULT_EFFORT)),
+      },
+      ...otherOptions,
     ];
   }, [operatorPicker, operatorModels, models, modelMeta, t]);
 

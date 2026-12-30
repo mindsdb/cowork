@@ -21,23 +21,25 @@ import {
   expectedOrganizationHeaders,
   handleOrganizationBoundaryResponse,
 } from '../cowork/lib/organizationRequestBoundary';
+import { clearAccountScopedStateForSignOut } from '../cowork/lib/accountLocalState';
+import { clearDraftsForOrganizationSwitch } from '../cowork/lib/draftStore';
 import { MINDS_KEYCLOAK_URL } from './mindsUrls';
+import { endViewSession } from './viewSession';
 import { isMobileShell } from './mobileShell';
 import { MOBILE_KEYCLOAK_CLIENT_ID, createMobileShellAdapter } from './mobileAuth';
+import { clearMobileSession, getMobileSessionStore, restoreMobileSession, saveMobileSession, serializedMobileSessionStore } from './mobileSession';
+import { holdSignInReturnOnLogin, rememberSignInReturnPath, signInRedirectUri } from './signInReturn';
 
 // Single source of truth for the Keycloak host lives in mindsUrls.ts so the
 // login flow and the sign-up link (mindsRegisterUrl) always agree on the
 // environment (prod / staging / dev).
 const keycloakUrl = MINDS_KEYCLOAK_URL;
 
-// Base URL without query params for Keycloak redirect (Keycloak validates strictly)
-const redirectUri = typeof window !== 'undefined'
-  ? `${window.location.protocol}//${window.location.host}${window.location.pathname}`
-  : undefined;
+const redirectUri = typeof window !== 'undefined' ? signInRedirectUri() : undefined;
 
 // Web uses the `public-client` (browser redirect + web origins), same as the
 // MindsHub console. `anton-desktop` is the loopback-only PKCE client for the
-// native desktop app (redirectUris http://127.0.0.1:*) and can't serve a
+// native desktop app (loopback redirect only) and can't serve a
 // browser origin, so it must not be used here. The mobile app (ENG-4023)
 // signs in through the system browser and returns on an app-scheme redirect,
 // which only its own client, `cowork-mobile`, allows.
@@ -46,22 +48,44 @@ const keycloak = new Keycloak({
   realm: 'mindsdb',
   clientId: isMobileShell ? MOBILE_KEYCLOAK_CLIENT_ID : 'public-client',
 });
+holdSignInReturnOnLogin(keycloak);
 
 keycloak.onAuthError = () => {
   keycloak.clearToken();
   // In the app a login opens the browser sheet. Reopening it on every auth
   // error would loop; the app's sign-in screen asks instead.
   if (isMobileShell) return;
+  rememberSignInReturnPath(window.location.pathname);
   keycloak.login({ redirectUri });
 };
 
 export { keycloak };
 
 /** The keycloak-js adapter for the mobile app; null in a browser. */
+const realmOidcUrl = `${MINDS_KEYCLOAK_URL.replace(/\/$/, '')}/realms/mindsdb/protocol/openid-connect`;
+
+const nativeSessionStore = getMobileSessionStore();
+const sessionStore = nativeSessionStore ? serializedMobileSessionStore(nativeSessionStore) : null;
+
+/** Restore, save and forget the app's signed-in session across launches. */
+export const mobileSession = isMobileShell
+  ? {
+    restore: () => restoreMobileSession({
+      store: sessionStore,
+      tokenUrl: `${realmOidcUrl}/token`,
+      clientId: MOBILE_KEYCLOAK_CLIENT_ID,
+    }),
+    save: (tokens: { token?: string; refreshToken?: string; idToken?: string }) =>
+      saveMobileSession(sessionStore, tokens),
+    forget: () => clearMobileSession(sessionStore),
+  }
+  : null;
+
 export const mobileShellAdapter = isMobileShell
   ? createMobileShellAdapter({
     keycloak,
-    logoutUrl: `${MINDS_KEYCLOAK_URL.replace(/\/$/, '')}/realms/mindsdb/protocol/openid-connect/logout`,
+    logoutUrl: `${realmOidcUrl}/logout`,
+    forgetSession: async () => { await sessionStore?.signOut(); },
     // Stop this phone's push notifications for the user signing out, while
     // the access token can still authenticate the call. Imported lazily:
     // mobilePush pulls in the API client, which reaches back here through host.ts.
@@ -528,7 +552,18 @@ export function __resetOrganizationTransitionForTests(): void {
 export const logout = async (): Promise<void> => {
   if (!keycloak.authenticated) return;
   // Never blocked by the preview revoke: a stuck sign-out would keep this
-  // browser's session for the next person at the machine.
-  await closeLiveAppPreviewsForSignOut();
+  // browser's session for the next person at the machine. Both settle before
+  // Keycloak, whose redirect leaves this page.
+  await Promise.allSettled([closeLiveAppPreviewsForSignOut(), endViewSession()]);
+  // Before the redirect leaves this page, so the next person on this browser
+  // cannot read this account's cached conversations or drafts. Drafts go
+  // through their store first, which also deletes attachment bytes from
+  // IndexedDB and stops a pending flush writing them back on pagehide.
+  try {
+    clearDraftsForOrganizationSwitch();
+  } catch {
+    // Never block sign-out; the storage sweep below still runs.
+  }
+  clearAccountScopedStateForSignOut();
   await keycloak.logout({ redirectUri });
 };

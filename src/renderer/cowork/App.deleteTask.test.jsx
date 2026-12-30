@@ -8,7 +8,7 @@
 // App.askUser.send.test.jsx, because performDeleteTask is an inner closure and
 // not an exported helper. Third copy of the block; a shared fixture is worth
 // doing on the next one.
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
@@ -21,62 +21,23 @@ const spies = vi.hoisted(() => {
     sessions,
     deleteConversation: vi.fn(),
     fetchSessions: vi.fn(),
+    createProject: vi.fn(),
+    moveTaskToProject: vi.fn(),
   };
 });
 
-vi.mock('./api', async (importOriginal) => ({
-  ...(await importOriginal()),
-  fetchHealth: vi.fn(async () => ({ status: 'ok', config_ready: true })),
-  fetchSessions: (...args) => spies.fetchSessions(...args),
-  fetchSession: vi.fn(async () => ({ messages: [] })),
-  fetchConversationList: vi.fn(async () => []),
-  fetchProjects: vi.fn(async () => [{ name: 'general', path: '/tmp/general' }]),
-  fetchArtifacts: vi.fn(async () => []),
-  fetchSettings: vi.fn(async () => ({})),
-  fetchPins: vi.fn(async () => ({ pins: [] })),
-  fetchSchedules: vi.fn(async () => []),
-  fetchDatasources: vi.fn(async () => ({ connections: [] })),
-  fetchInFlightList: vi.fn(async () => []),
-  fetchInFlightStatus: vi.fn(async () => ({ in_flight: false })),
-  fetchRecommendedModels: vi.fn(async () => []),
-  fetchConnector: vi.fn(async () => ({})),
-  fetchSavedConnection: vi.fn(async () => ({})),
-  updateSettings: vi.fn(async () => ({})),
-  recordTaskVisit: vi.fn(async () => ({})),
-  unpinTask: vi.fn(async () => ({})),
-  deleteConversation: (...args) => spies.deleteConversation(...args),
-}));
+vi.mock('./api');
 
-// Spread the real host and override only what a mount needs. isElectron stays
-// false, so every real host method returns its no-Electron default rather than
-// reaching for a bridge.
-vi.mock('../platform/host', async (importOriginal) => {
-  const actual = await importOriginal();
-  return {
-    ...actual,
-    host: {
-      ...actual.host,
-      isElectron: false,
-      isMac: () => false,
-      getApiOrigin: () => 'http://localhost:1',
-      openPath: vi.fn(),
-      openExternal: vi.fn(),
-      onUpdateStatus: () => () => {},
-      onOAuthRefreshError: () => () => {},
-      onMindsHubAuthChanged: () => () => {},
-      getKeychainPref: vi.fn(async () => false),
-      serverDiagnostics: vi.fn(async () => ({})),
-      getShellUpdate: vi.fn(async () => null),
-      removeCodingTask: vi.fn(async () => ({})),
-    },
-    getAccessToken: vi.fn(async () => null),
-    getVersionInfo: vi.fn(async () => ({ app: '', ui: null, source: 'web' })),
-    isElectron: false,
-  };
-});
+vi.mock('../platform/host');
 
 import App from './App';
+import { fetchSessions, deleteConversation, createProject, moveTaskToProject } from './api';
 import { __resetDraftsForTests } from './lib/draftStore';
+
+fetchSessions.mockImplementation((...args) => spies.fetchSessions(...args));
+deleteConversation.mockImplementation((...args) => spies.deleteConversation(...args));
+createProject.mockImplementation((...args) => spies.createProject(...args));
+moveTaskToProject.mockImplementation((...args) => spies.moveTaskToProject(...args));
 
 /** Mounts App and drives the sidebar's Delete all the way through the confirm.
  *
@@ -195,6 +156,48 @@ describe('deleting a chat from the sidebar', () => {
   });
 });
 
+describe('deleting several tasks from the Tasks page (ENG-4937)', () => {
+  afterEach(() => window.history.replaceState(null, '', '/'));
+
+  it('asks once, then deletes each selected task', async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    window.history.replaceState(null, '', '/tasks');
+    render(<App />);
+    await user.click(await screen.findByRole('button', { name: 'Select' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Select all' }));
+    await user.click(within(screen.getByRole('toolbar', { name: 'Selection' })).getByRole('button', { name: 'Delete' }));
+
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Delete 2 tasks?')).toBeTruthy();
+    await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    await waitFor(() => expect(spies.deleteConversation).toHaveBeenCalledTimes(2));
+    expect(spies.deleteConversation.mock.calls.map(([id]) => id).sort()).toEqual(['conv-a', 'conv-b']);
+    expect(screen.queryByText(/Couldn't delete this chat/)).toBeNull();
+  });
+
+  it('moves every selected task into a new project, creating it once', async () => {
+    spies.createProject.mockReset().mockResolvedValue({ name: 'q4-review', path: '/tmp/q4-review' });
+    spies.moveTaskToProject.mockReset().mockResolvedValue({});
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    window.history.replaceState(null, '', '/tasks');
+    render(<App />);
+    await user.click(await screen.findByRole('button', { name: 'Select' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Select all' }));
+    await user.click(within(screen.getByRole('toolbar', { name: 'Selection' })).getByRole('button', { name: 'Move to project…' }));
+
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByPlaceholderText(/Search projects/), 'Q4 review');
+    await user.click(within(dialog).getByRole('button', { name: 'Move to Q4 review' }));
+
+    await waitFor(() => expect(spies.moveTaskToProject).toHaveBeenCalledTimes(2));
+    expect(spies.createProject).toHaveBeenCalledTimes(1);
+    expect(spies.moveTaskToProject.mock.calls.map(([id, name]) => [id, name]).sort()).toEqual([
+      ['conv-a', 'q4-review'], ['conv-b', 'q4-review'],
+    ]);
+  });
+});
+
 describe('the recents list tells loading, empty and failed apart end-to-end (ENG-2246)', () => {
   // The Sidebar states and the api return shape each had their own tests, but
   // nothing asserted App wires them: deleting both `setTasksStatus` calls from
@@ -222,9 +225,9 @@ describe('the recents list tells loading, empty and failed apart end-to-end (ENG
 
   it('warms the transcripts once per session, not once per refreshData', async () => {
     // The warm-up is the fix's actual win: without the gate a desktop cold
-    // start fires 100 /items instead of 50. refreshData re-enters on the
-    // serverOnline false->true flip that its OWN fetchHealth causes, so the
-    // gate only holds if warmedRef is set before that second entry.
+    // start fires 100 /items instead of 50. refreshData can re-enter before
+    // the list returns (the server coming online), so the gate only holds if
+    // warmedRef is set before that second entry.
     spies.fetchSessions.mockReset().mockImplementation(
       async () => spies.sessions.map((s) => ({ ...s })),
     );

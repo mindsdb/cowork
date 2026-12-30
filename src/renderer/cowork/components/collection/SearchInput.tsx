@@ -40,7 +40,7 @@ export function SearchInput({
       placeholder={placeholder}
       leading={Ico.search(14)}
       trailing={shortcut && <Kbd>{shortcut}</Kbd>}
-      wrapperClassName="flex-[0_1_320px] min-w-[220px]"
+      wrapperClassName="flex-[0_1_320px] min-w-[220px] max-sm:basis-full max-sm:min-w-0 max-sm:min-h-11 max-sm:[&>span:has(kbd)]:hidden"
     />
   );
 }

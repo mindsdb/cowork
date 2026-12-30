@@ -88,7 +88,7 @@ const requests = readdirSync(FIXTURES).filter((f) => f.endsWith('.json'))
 
 const responses = readdirSync(FIXTURES).filter((f) => f.endsWith('.json') && f !== 'error.json')
   .flatMap((file) => examples(file).map(([name, e]): [string, string, FixtureExample] => [file, name, e]))
-  .filter(([, , e]) => e.kind === 'response');
+  .filter(([, , e]) => e.kind === 'response' && (e.status ?? 200) < 400);
 
 describe('the in-app host against the contract fixtures', () => {
   it.each(requests)('%s "%s": the host answers in the contract', async (_file, _name, example) => {
@@ -118,6 +118,7 @@ describe('the in-app host against the contract fixtures', () => {
     ['person_only', () => call('POST', `/sessions/${SESSION}/control`, { holder: 'agent', reason: '' })],
     ['bad_request', () => call('POST', `/sessions/${SESSION}/action`, { action: 'click' })],
     ['tab_not_found', () => call('POST', `/sessions/${SESSION}/tabs/t9/activate`)],
+    ['not_found', () => call('POST', `/sessions/${SESSION}/nothing-here`, {})],
     ['human_in_control', async () => {
       await call('POST', `/sessions/${SESSION}/control`, { holder: 'human', reason: 'Please sign in' });
       return call('GET', `/sessions/${SESSION}/page`);

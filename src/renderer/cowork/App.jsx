@@ -1,22 +1,26 @@
+import ProjectPicker from './components/ProjectPicker';
 import { diagnostic } from '../../shared/diagnostics';
+import { planFailureFields } from './lib/subscriptionPlan';
+import { deckCopyLineKey, parseDeckCopyPrompt } from './lib/deckExport';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { flushSync } from 'react-dom';
 import Ico from './components/Icons';
 import MoveToProjectModal from './components/MoveToProjectModal';
-import { pickConnectWelcome } from './lib/connectWelcomes';
 import { connectSpecFor, desktopOnlyOffer, mayConnectThroughChat, toCustomConnectionRows } from './lib/customConnect';
 import { composerConnectorList } from './lib/composerConnectors';
-import { toDatasourceRows } from './lib/datasourceConnectionRows';
+import { toDatasourceRows, toSharedDatasourceRows } from './lib/datasourceConnectionRows';
 import { buildCustomConnectorRequest } from './lib/customConnectorRequest';
 import { isAntonConfigError, normalizeAntonError } from './lib/antonErrors';
 import { mergeTasksFromServer } from './lib/mergeTasks';
+import { createTaskListRefresher, startedCids } from './lib/taskListRefresh';
+import { keepsTurnWithoutText } from './lib/stopReasons';
 import { resolveConversationLoadState } from './lib/conversationLoadingGate';
 import { mergeMessagePage, reconcilePaginationState, knownRowIds } from './lib/mergeMessagePage';
 import {
   isDroppedStream, withoutDroppedRows, droppedError, stopReconnecting, historyEndsTurn,
-  waitOrOnline, RECONNECT_DELAYS_MS,
+  waitToRetry, reconnectDelayMs, retryAt, droppedTurnTakenOver,
 } from './lib/droppedTurn';
-import { stampUserMessageId } from './lib/stampUserMessageId';
+import { stampUserMessageId, withTurnQuestion } from './lib/stampUserMessageId';
 import { displayToggleMode, nextToggledSkin, styleToggleLabel } from './lib/displayToggle';
 // OnboardingShell removed — the desktop shell's renderer handles terms/install/
 // provider setup. The cowork app is mounted by CoworkApp.tsx only after
@@ -24,14 +28,36 @@ import { displayToggleMode, nextToggledSkin, styleToggleLabel } from './lib/disp
 import Sidebar from './components/Sidebar';
 import ThemeModal from './components/ThemeModal';
 import AppShell from './components/AppShell';
+import AppTitlebar from './components/AppTitlebar';
+import { overlayAppRegion } from './lib/appRegion';
+import { shortcutLabel } from './lib/shortcut';
+import { AppHeaderProvider, AppHeaderScope } from './components/appHeader';
 import { ConfirmModal } from './components/ConfirmModal';
-import { Modal, ModalHeader, ModalBody, ModalFooter } from './components/ui/Modal';
-import { Button, EmptyState, Tooltip } from './components/ui';
+import { ProjectDeleteImpactNote, OTHERS_WORK, useProjectDeleteImpact } from './components/project/ProjectDeleteImpactNote';
+import { Modal, ModalHeader, ModalBody } from './components/ui/Modal';
+import { EmptyState, Takeover, Tooltip } from './components/ui';
 import { ToastProvider, useToastManager } from './components/ui/Toast';
 import HomeView from './views/HomeView';
+import GalleryColumn from './components/gallery/GalleryColumn';
+import { composerPrefillHandler } from './lib/composerPrefill';
+import { orgSwitchLanded } from '../lib/orgSwitch';
+import { FINISHED_MAX, FINISHED_SEEN_KEY, finishedSummary, forgetContinueCard, pickFinishedTasks, sidebarFinishedMarks, touchedAtTurnEnd } from './lib/finishedTasks';
+import { changedSinceSeen, useSeenMarks } from './hooks/useSeenMarks';
+import { useHomeGallery } from './components/gallery/useHomeGallery';
+import { homeGalleryInputs, homeGalleryProps } from './components/gallery/homeGalleryWiring';
+import { siteLinkWaiting } from './lib/consoleHandoff';
+import GalleryStarters from './components/gallery/GalleryStarters';
+import DesktopOfferModal from './components/DesktopOfferModal';
+import { desktopOfferAvailable } from './lib/desktopOffer';
+import { galleryOffered, releasesUseCase } from './components/gallery/galleryRules';
+import { ALL_CATEGORIES } from './components/gallery/galleryFilter';
 import ChatView, { warmBrowser } from './views/ChatView';
 import ProjectsView from './views/ProjectsView';
 import ScheduledView from './views/ScheduledView';
+import ScheduleTaskModal from './components/schedule/ScheduleTaskModal';
+import { localFileAttachments } from './lib/localFileAttachments';
+import { refusedUploadsSentence, splitRefusedUploads } from './lib/uploadFileTypes';
+import { useScheduleFromAnswer } from './hooks/useScheduleFromAnswer';
 import TasksView from './views/TasksView';
 import ScheduleDetailView from './views/ScheduleDetailView';
 import ArtifactsView from './views/ArtifactsView';
@@ -39,40 +65,60 @@ import CustomizeView from './views/CustomizeView';
 import SettingsView from './views/settings/SettingsView';
 import { LanguageHeaderSelect } from './views/settings/LanguageSection';
 import i18n, { useTranslation } from '../lib/i18n';
+import MemoriesView from './views/MemoriesView';
 import UtilitiesView from './views/UtilitiesView';
 import SkillsView from './views/SkillsView';
-import CompareView from './views/CompareView';
+import CompareView, { startComparison } from './views/CompareView';
 import CodeView from './code/CodeView';
 import { useCodeModeAccess } from './code/codeModeAccess';
 import { DEFAULT_CODING_AGENT_ENGINE, DEFAULT_CODING_AGENT_MODEL } from './code/defaults';
+import { isActiveStatus } from './code/presentation';
 import { useCodeWorkspace } from './code/useCodeWorkspace';
 import { useCodeModeLifecycle } from './code/useCodeModeLifecycle';
 import SearchModal from './components/SearchModal';
+import { codeTaskHits } from './code/searchHits';
 import { projectLabel } from './lib/projectLabel';
 import ConnectorPicker from './components/connector/ConnectorPicker';
 import ServerOfflineHelpModal from './components/ServerOfflineHelpModal';
 import ComingSoonModal from './components/ComingSoonModal';
 import SharePointSetupModal, { SHAREPOINT_ENGINE } from './components/sharepoint/SharePointSetupModal';
+import TeamsBotModal, { TEAMS_BOT_ENGINE } from './components/teams/TeamsBotModal';
+import CustomMcpConnectModal from './components/connector/CustomMcpConnectModal';
+import { disconnectCustomMcp, isCustomMcp } from './lib/customMcp';
+import { disconnectPrompt } from './components/connector/ConnectionCard';
 import { useSharePointImport } from './components/sharepoint/useSharePointImport';
 import { applyConnectorTestEvent } from './components/datavault/connectorTestStore';
 import { handleArtifactCheckEvent } from './lib/artifactCheck';
 import { ModelPickerContext } from './lib/modelPickerContext';
 import { onConversationRefresh } from './lib/conversationRefresh';
-import { setForm as setDataVaultForm, getForm as getDataVaultForm, clearForm as clearDataVaultForm, patchForm as patchDataVaultForm, getFormState as getDataVaultFormState, moveForm as moveDataVaultForm, subscribe as subscribeDataVaultForm } from './components/datavault/formStore';
+import { setForm as setDataVaultForm, getForm as getDataVaultForm, clearForm as clearDataVaultForm, patchForm as patchDataVaultForm, getFormState as getDataVaultFormState, moveForm as moveDataVaultForm } from './components/datavault/formStore';
 import { extractFormSpec } from './components/datavault/parseFormSpec';
 import { host } from '../platform/host';
 import { applyFavicon, applyNavTitleColor, applyOrgFavicon } from '../lib/navBranding';
+import { navBrand } from './lib/sidebarBrand';
 import { getAgentLabel } from './lib/agentLabel';
 import { resolveTaskProject } from './lib/resolveTaskProject';
-import { canRunProject, canUseSharedResource } from './lib/sharedResourceAccess';
+import { canRunProject, canUseSharedResource, findDefaultProject, findPersonalProject } from './lib/sharedResourceAccess';
 import {
   selectNextQueuedTask, mergeQueuesForAdoptedId, reservationReleaseDecision, finishedCids,
   runsAwaitingTheirStart, runStartProbeOutcome, RUN_START_PROBE_DELAYS_MS,
 } from './lib/messageQueue';
 import { loadCachedSettings } from './lib/settingsCache';
 import { useOrgMode } from '../lib/orgMode';
-import { clearDraft, moveDraft } from './lib/draftStore';
-import { useBreakpoint } from './hooks/useBreakpoint';
+import { getDocsEnabled } from '../lib/docsEnabled';
+import { clearDraft, getDraft, moveDraft, setDraft } from './lib/draftStore';
+import { carryToCode, codeDraftText } from './lib/modeSwitchDraft';
+import { takeDocContext } from './lib/docViewContext';
+import {
+  isPendingFileAttachment,
+  isReferenceOnlyAttachment,
+  resolveComposerAttachmentsForSend,
+} from './lib/resolveComposerAttachments';
+import { clearDraftAttachments, getDraftAttachments, reloadDraftAttachmentsAfterPurge, setDraftAttachments } from './lib/draftAttachments';
+import { connectEmail, returnToChat, useReturnToConnectors } from './hooks/useReturnToConnectors';
+import { useDraftAttachments } from './hooks/useDraftAttachments';
+import { useBreakpoint, useWindowWidth } from './hooks/useBreakpoint';
+import { DockedPanelsProvider, panelCrowdsSidebar, useDockedPanels } from './lib/dockedPanels';
 import { useBrowseAvailable } from './hooks/useBrowseAvailable';
 import { useGoogleDrivePicker } from './hooks/useGoogleDrivePicker';
 import { useNotionPagePicker } from './hooks/useNotionPagePicker';
@@ -87,72 +133,78 @@ import { useBootDecisions } from './hooks/useBootDecisions';
 import { usePendingDatasourceRefresh } from './hooks/usePendingDatasourceRefresh';
 import { useServerControl } from './hooks/useServerControl';
 import { useSidebarNav } from './hooks/useSidebarNav';
+import { useFirstRun } from './lib/firstRun';
 import { useSso } from './hooks/useSso';
 import { useHubUsage } from './hooks/useHubUsage';
+import { useOnAnyFinished } from './hooks/useOnAnyFinished';
 import { useModelAvailabilityTriggers } from './hooks/useModelAvailabilityTriggers';
+import { mindsHubConfigured, useModelListRetry } from './hooks/useModelListRetry';
 import { HubUsageContext } from './lib/hubUsageContext';
-import { usageTransitions } from './lib/usageWarnings';
+import { gaugeModelId } from './lib/usageGauge';
+import { usageBaseline, usageTransitions, walletCanPay } from './lib/usageWarnings';
 import { createAvailabilityRefresher, mergeChangesNothing, REFRESH_SCOPE, serverHonorsRefreshScope } from './lib/modelRefresh';
 import { currentTurnAnchorId, dropNoticesFromTurn, withUsageNotices } from './lib/usageNoticePlacement';
 import { useThemeSkin } from './hooks/useThemeSkin';
 import { useOrgBranding } from './hooks/useOrgBranding';
+import { OrgBrandingNameContext } from './hooks/useOrgBrandingName';
 import { windowTitleFor, withBrandingDraft } from '../lib/orgBranding';
 import { productName } from '../lib/deploymentBrand';
 import { STOCK_PRODUCT_NAME, STOCK_WORDMARK } from '../../shared/product-name';
 import { takeSettingsDeepLink } from './lib/settingsDeepLink';
 import { useAppUpdates } from './hooks/useAppUpdates';
-import { deriveUpdateBanner, restartUnderway } from '../../shared/update-banner';
+import { restartUnderway } from '../../shared/update-banner';
 import { useSchedules } from './hooks/useSchedules';
 import { stopScheduleRun } from './lib/stopScheduleRun';
 import { useAutoPauseNotifications } from './hooks/useAutoPauseNotifications';
 import { useScheduleRunNotifications } from './hooks/useScheduleRunNotifications';
+import { useNotices } from './hooks/useNotices';
 import { shouldKeepAwake } from './lib/scheduleKeepAwake';
-import { fetchSessions, fetchSession, fetchSessionResult, fetchOlderMessages, fetchConversationList, fetchProjects, fetchArtifactsStrict, fetchSettings, fetchHealth,
+import { EAGER as WARMED_CONVERSATIONS, fetchSessions, fetchSession, fetchSessionResult, fetchConversationStatus, fetchOlderMessages, fetchConversationList, fetchProjects, fetchArtifactsStrict, fetchSettings, fetchHealth,
          createProject, updateSettings, streamNewSession, streamMessage,
          streamDataVaultSubmission,
-         allocateConversationId, uploadAttachments, openBrowserAt,
+         allocateConversationId, openBrowserAt,
          deleteAttachment, searchCowork, fetchPins, pinTask, unpinTask,
          recordTaskVisit,
-         runScheduleNow, fetchScheduleRuns, fetchDatasources, MOCK_DATA,
-         renameConversation, deleteConversation, deleteConversationTurn, moveConversation, moveTaskToProject,
-         deleteProject, cancelScratchpad, cancelResponse, fetchConnector,
-         fetchSavedConnection, deleteDatasource, deletePickedFile,
+         runScheduleNow, fetchScheduleRuns, fetchDatasources,
+         renameConversation, fetchConversationTitle, deleteConversation, deleteConversationTurn, moveTaskToProject,
+         deleteProject, setDefaultProject, cancelScratchpad, cancelResponse, fetchConnector,
+         deleteDatasource,
          fetchInFlightStatus, tailInFlight, fetchInFlightList, submitAnswer,
-         fetchRecommendedModels, createConversation, revealSettingKey,
-         SHORT_REQUEST_TIMEOUT_MS, listDatasourceConnections, listCustomConnections, fetchVoiceStatus, readBrowserApproveSteps} from './api';
+         fetchRecommendedModels, createConversation, revealInferenceKey,
+         SHORT_REQUEST_TIMEOUT_MS, listDatasourceConnections, listSharedDatasourceConnections, listCustomConnections, fetchVoiceStatus, readBrowserApproveSteps, voiceV2, voiceAntonEpoch, voiceNext} from './api';
 import { describeNotionReferencePages, loadNotionPageTexts } from './lib/notionReferencePages';
 import { answerBody, initialStreamState, liveTurnEndedAt, reduceStream, roundText, settleRound, settleStreamingRow, visibleFirstTake } from './lib/responseStreamAdapter';
 import { rebaseFigureSources } from './lib/figureSources';
 import { frameScheduler } from './lib/frameScheduler';
 import {
   stripStreaming,
-  reconcileTaskMessages,
   removeThinkingPlaceholder,
   withThinkingPlaceholder,
   markActivityDone,
   applySessionMessages,
   persistTurnState,
-  mergeConvTurns,
   removeConvTurnsFor,
 } from './lib/conversationHistory';
-import { noteArtifactsFromSteps, onArtifactDeleted } from './lib/artifactsStore';
-import { createLatestLoader, withArtifactChange, withoutArtifact, withoutProjectArtifacts } from './lib/artifactList';
+import { noteArtifactsFromSteps, onArtifactChanged, onArtifactDeleted, onArtifactRenamed, revalidate as revalidateArtifactsStore } from './lib/artifactsStore';
+import { createLatestLoader, withArtifactChange, withArtifactPublishChange, withArtifactTitle, withoutArtifact, withoutProjectArtifacts } from './lib/artifactList';
 import { resolveRepairConversation } from './lib/artifactRepairChat';
+import { OriginChatContext, checkOriginChat } from './lib/originChat';
+import { originConversationId } from './lib/artifactIdentity';
 import { isOrphanUser } from './lib/turnVisibility';
 import { isArtifactTipDismissed, dismissArtifactTip, dismissIfUntouched } from './components/onboarding/onboardingStore';
 import { recommendedModelOptions, providerValueToType,
-         mergeRecommendedModels } from './lib/settingsTransform';
-import { trackDataSourceConnected, trackArtifactBuilt, trackAgentSessionStarted, trackNewTaskMessageSent, sendWithStartVia, trackAppInstalled, trackFirstQuery, trackFirstResponse, classifyFirstResponse, trackTurnFailed, trackCodeViewOpened } from './lib/analytics';
+         mergeRecommendedModels, routerPlanningModel, effectiveRoleModel, effectiveRoleProvider, jevOffForZdr } from './lib/settingsTransform';
+import { trackDataSourceConnected, trackAgentSessionStarted, trackNewTaskMessageSent, sendWithStartVia, trackAppInstalled, trackFirstQuery, trackFirstResponse, classifyFirstResponse, trackTurnFailed, trackCodeViewOpened, trackViewOpened, trackProjectCreated, trackTaskOpened } from './lib/analytics';
 import { addonEligibility } from './lib/addons';
 import { useAddons } from './hooks/useAddons';
 import { classifyStart } from './components/onboarding/completion';
 import { useWorkspaceAttribute } from './lib/useWorkspaceAttribute';
-import { MODEL_ROUTER_ID, MODEL_ROUTER, MINDSHUB_AIR_MODEL_ID, isModelLocked } from './lib/modelCatalog';
-import { offeredModelId, offeredModels } from './lib/modelPickerOptions';
+import { MODEL_ROUTER_ID, MODEL_ROUTER, MINDSHUB_AIR_MODEL_ID, isClaudeCodeModel, isModelLocked, withoutRouterModelEntries } from './lib/modelCatalog';
+import { modelRouterModelId, sendableModelPick, shownModelPick } from './lib/modelPickerOptions';
 import { compareAvailable } from './lib/compareSides';
 import { modelPickerMode } from '../lib/modelPicker';
 import { PLATFORM_UI } from '../lib/deployment';
-import { noteMobilePushTaskStarted, setMobilePushNavigator } from '../lib/mobilePush';
+import { offerMobileTaskNotifications, setMobilePushNavigator } from '../lib/mobilePush';
 import {
   CoworkProvider,
   CoworkRouterProvider,
@@ -166,25 +218,41 @@ import {
   loadConversation,
 } from './CoworkRouter';
 import { normalizeComposerDisabledConnections, toggleConnectionMute } from './lib/connectionMutes';
+import { ConversationTranscriptsContext, transcriptLookup } from './lib/chatTranscriptContext';
 import { rememberTaskBrowser } from './lib/taskBrowser';
 import { newTaskBrowserOff, showsBrowserSwitch, taskBrowserOn } from './lib/browserSwitch';
 import { useNativeOverlay } from './lib/nativeOverlay';
 import VoiceCallWindow from './components/VoiceCallWindow';
-import VoiceLauncher from './components/VoiceLauncher';
 import TopShortcuts from './components/TopShortcuts';
 import BlankBrowserPanel from './components/browser/BlankBrowserPanel';
 import { BrowserPanel } from './components/browser/BrowserPanel';
 import { useVoiceCall, voiceCallRunning } from './lib/voice/useVoiceCall';
-import { askInTask, createCallWork, createQueueWatch, sendForOwnTurn } from './lib/voice/callWork';
-import { describeScreen, describeSteps, isRunning, runOperator } from './lib/voice/operator';
-import { artifactsOnScreen } from './lib/voice/screenArtifacts';
+import { callSnapshot, lookingTask } from './lib/voice/callSnapshot';
+import { APPS_FRESH_MS, createScreenContext, describeWork, lookedAt, ownWindowSensitive, splitAnswer, turnScreenDebug, withCowork } from './lib/voice/screenContext';
+import { callActivity, describeCallActivity } from './lib/voice/callActivity';
+import { ZDR_RECHECK_MS, bindZdrLatch, latchZdr, nextZdrRecheck, zdrRecheckWait, zdrRecheckWanted, onZdrRefusal, oncePerGap, releaseZdrLatch, setVoiceZdrOff, voiceServed, zdrEndsCall, zdrKnownOn, zdrLatchHolds, zdrRefusalNotice } from './lib/voice/zdrVoice';
+import { askInTask, callTaskFor, createCallWork, createQueueWatch, sendForOwnTurn, sendUntilTurnEnd } from './lib/voice/callWork';
+import { answerAntonRequest } from './lib/voice/antonRequests';
+import { computerRecap, describeFound, describeScreen, describeSteps, findTasks, isRunning, noteHeard, noteSpoken, runOperator, seedComputerResults } from './lib/voice/operator';
+import { describeMoveReveal, findCallProject, newCallTaskProject } from './lib/voice/callProjects';
+import { useSharingOrgName } from './hooks/useOrgSharing';
+import { VoiceCallContext } from './lib/voice/voiceCallContext';
+import { artifactsOnScreen, changeArtifactOnScreen } from './lib/voice/screenArtifacts';
+import { floatWorkWidget, generatingTitle, makesWidget, progressLines, updatingTitle, widgetTaskCandidates, widgetsForOperator } from './lib/voice/widgetCards';
+import { useVoiceFeed } from './lib/voice/useVoiceFeed';
+import VoiceFeed from './components/VoiceFeed';
+import { widgetActions, widgetsOnScreen } from './lib/voice/screenWidgets';
 import { createSeenCallBack } from './lib/voice/seenCallBack';
+import { createComputerTasks } from './lib/voice/computerTasks';
+import { SEND_ASK, createStepLoop } from './lib/voice/stepLoop';
+import { sayLine } from './lib/voice/speechArbiter';
+import { createAimThinking } from './lib/voice/aimThinking';
 import {
   callNeedActions, createCallNeeds, openNeeds,
 } from './lib/voice/callNeeds';
 import { handBackBrowser } from './lib/browserHandBack';
 import {
-  desktopTaskSession, latestBrowserSessionIdIn, offTaskBrowserId, pageOriginForContext,
+  carriedPageFor, desktopTaskSession, latestBrowserSessionIdIn, offTaskBrowserId, pageOriginForContext,
 } from './lib/browserSession';
 import { VOICES, getVoicePrefs, llmViaMindsHub, setVoicePrefs, subscribeVoicePrefs, useVoicePrefs, voiceLabel } from './lib/voice/voicePrefs';
 import { warmBrowserForSession } from './lib/browserWarmUp';
@@ -193,8 +261,17 @@ import {
   approveCardsForPerson, browserApprovalIds, declineBrowserApproval, isAutoApprovedCard,
 } from './lib/browserApproval';
 import { forgetLegacyBrowserPrefs, setBrowserSettingSaver, syncBrowserPrefs } from './lib/browserPrefs';
-import { reportTurnEnd, TURN_STOPPED, waitForTurnEnd } from './lib/voice/turnEnds';
-import { Outlet } from 'react-router-dom';
+import { onAnyTurnEnd, reportTurnEnd, TURN_STOPPED, waitForTurnEnd } from './lib/voice/turnEnds';
+import { stopEverything, voiceWorkPending } from './lib/voice/stopKeys';
+import { operatorCallRow, sendDevText } from './lib/voice/devText';
+import { SharedArtifactPreview } from './components/artifact/SharedArtifactPreview';
+import { Outlet, useLocation, useNavigate } from 'react-router-dom';
+
+// The action orb thinks while the step picker, Jev, a consult or a compose works (one count for the whole window).
+const aimThinking = createAimThinking((stage) => (host.computerCapabilities().includes('open_app') ? host.computerNav('aim_stage', { stage }) : null));
+
+// Dev: the speech log's rows that go to the text log only (voice-text.jsonl), not to voice-turns.jsonl.
+const DEV_TEXT_ONLY = new Set(['speech_submit', 'said', 'agent_audio', 'mic', 'call_start']);
 
 /* One-of-ten encouraging follow-ups picked when a connect task is
  * created. Reads as a friendly nudge after the connect-intro card —
@@ -208,6 +285,18 @@ const CONNECT_FOLLOWUPS = [
 
 /* Translate in the `app` namespace at the moment the text is needed. */
 const tApp = (key, vars) => i18n.t(key, { ns: 'app', ...vars });
+const tShell = (key, vars) => i18n.t(key, { ns: 'shell', ...vars });
+
+/**
+ * Renames a chat the server has just titled from `sent`. A chat whose title
+ * is anything else (an older chat the message joined) keeps it. A failed read
+ * or rename leaves the server's title.
+ */
+async function retitleNewChat(id, sent, title) {
+  const current = await fetchConversationTitle(id);
+  if (!current || !sent.startsWith(current.replace(/…$/, '').trim().slice(0, 40))) return;
+  await renameConversation(id, title).catch(() => {});
+}
 
 /* A translated sentence with one value shown in bold. The value goes in as a
    marker, so each language keeps its own word order around it. */
@@ -219,8 +308,9 @@ function withBold(key, name, value) {
 
 // Print a version/build banner to the browser console on startup so
 // developers and QA can quickly confirm which releases are running.
-// UI line prints immediately (build-time). Server versions are fetched
-// eagerly from /health so they appear even if AppCore hasn't mounted.
+// UI line prints immediately (build-time). The server lines print from the
+// first health check AppCore makes (logServerVersions): a request of its own
+// here ran before web sign-in, so it always failed there.
 {
   const ui = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '?';
   const hash = typeof __GIT_HASH__ !== 'undefined' && __GIT_HASH__ ? __GIT_HASH__ : '';
@@ -231,11 +321,14 @@ function withBold(key, name, value) {
     'background:#334;color:#eee;padding:2px 6px;border-radius:0 3px 3px 0',
   );
   diagnostic("renderer.cowork.App", "INFO", "ui_cowork", `  UI (cowork):  ${ui}${hash ? ` (${hash})` : ''}${built ? `  built ${built}` : ''}`);
-  fetchHealth().then((h) => {
-    if (!h || h.status === 'offline') return;
-    diagnostic("renderer.cowork.App", "INFO", "server_cowork_server", `  Server (cowork-server):  ${h.server_version || '?'}`);
-    diagnostic("renderer.cowork.App", "INFO", "agent_anton_agent", `  Agent (anton-agent):     ${h.anton_version || '?'}`);
-  }).catch(() => {});
+}
+
+let serverVersionsLogged = false;
+function logServerVersions(h) {
+  if (serverVersionsLogged || !h || h.status === 'offline') return;
+  serverVersionsLogged = true;
+  diagnostic("renderer.cowork.App", "INFO", "server_cowork_server", `  Server (cowork-server):  ${h.server_version || '?'}`);
+  diagnostic("renderer.cowork.App", "INFO", "agent_anton_agent", `  Agent (anton-agent):     ${h.anton_version || '?'}`);
 }
 
 // Build a short context block describing the user's current
@@ -265,20 +358,6 @@ function describeConnectFormState(state) {
     '[connect form state — Anton-only context, do not echo back]',
     ...lines,
   ].join('\n');
-}
-
-function isPendingFileAttachment(a) {
-  return !!(a && a.pendingFile instanceof File);
-}
-
-// Google-Drive-picked files aren't uploaded bytes — the agent reads them
-// directly via the connector's persisted `_picked_files` grant (see
-// cowork-server's harness integration_guidance), independent of any one
-// message. The chip is a visual confirmation only, so it must never be
-// resolved to an upload or sent as a real attachment id. Notion pages work the
-// same way: the agent reads them with its notion-fetch tool.
-function isReferenceOnlyAttachment(a) {
-  return !!(a && (a.source === 'gdrive' || a.source === 'notion'));
 }
 
 // Activation gate (ENG-736): fire from the chat send/reply terminal handlers,
@@ -485,32 +564,6 @@ export async function resolvePendingAnswer({ steps, conversationId, text, submit
   return { action: 'consumed' };
 }
 
-async function resolveComposerAttachmentsForSend(projectName, sessionId, attachments) {
-  const list = Array.isArray(attachments) ? attachments : [];
-  const pending = list.filter(isPendingFileAttachment);
-  const reference = list.filter(isReferenceOnlyAttachment);
-  const rest = list.filter((a) => !isPendingFileAttachment(a) && !isReferenceOnlyAttachment(a));
-  if (pending.length) {
-    if (!projectName || !sessionId) {
-      throw new Error(tApp('attachments.needSavedConversation'));
-    }
-    if (String(sessionId).startsWith('tmp-')) {
-      throw new Error(tApp('attachments.waitForStart'));
-    }
-  }
-  let uploaded = [];
-  if (pending.length) {
-    const files = pending.map((p) => p.pendingFile);
-    uploaded = await uploadAttachments(files, { projectName, sessionId });
-  }
-  // `reference` chips ride along for display (so the sent message's chat
-  // history still shows which Drive files were relevant) but are excluded
-  // from attachmentIds — there is no backend attachment record for them.
-  const resolved = [...rest, ...uploaded];
-  const merged = [...resolved, ...reference];
-  return { merged, attachmentIds: resolved.map((x) => x.id), reference };
-}
-
 // Google-Drive-picked files carry no real attachment id (see
 // isReferenceOnlyAttachment above), so unlike a normal attachment the
 // agent gets no signal at all that a message's "this file" refers to
@@ -544,14 +597,7 @@ function describeReferenceAttachments(reference, notionTexts) {
     .filter(Boolean).join('\n\n');
 }
 
-const ACCENT_VARS = {
-  aqua:  {},
-  ocean: { '--primary-700': '#276F86', '--primary-600': '#3796B3', '--primary-500': '#53AECA', '--primary-400': '#48BEE3', '--primary-300': '#71CDE9', '--primary-50': '#E2F5FD' },
-  sage:  { '--primary-700': '#3D6159', '--primary-600': '#4D7A70', '--primary-500': '#5D9287', '--primary-400': '#78BAAC', '--primary-300': '#84CCBD', '--primary-50': '#D3F9F0' },
-  stone: { '--primary-700': '#3A464B', '--primary-600': '#55666D', '--primary-500': '#64777E', '--primary-400': '#7D95A1', '--primary-300': '#A0BECA', '--primary-50': '#EBF2F5' },
-};
-
-// Open the data-vault side panel for a form the agent just streamed.
+// Open the data-vault form modal for a form the agent just streamed.
 // Called from the stream `onDone` handlers — the deterministic, fires-
 // exactly-once-per-turn place to do this. We can't rely on the
 // in-markdown MarkdownCode path: by the time the streamed block is
@@ -576,13 +622,15 @@ function openStreamedForm(conversationId, finalContent) {
 
 async function loadSessionMessagesWithRetry(
   cid,
-  { isLive = false, isServerInFlight = false, skipLocalSidecar = false, timeoutMs } = {},
+  { isLive = false, isServerInFlight = false, skipLocalSidecar = false, timeoutMs, unmountedRef } = {},
 ) {
   for (let attempt = 0; attempt < 3; attempt += 1) {
     if (attempt > 0) {
       await new Promise((resolve) => { setTimeout(resolve, 50 * attempt); });
     }
+    if (unmountedRef?.current) return null;
     const fresh = await fetchSession(cid, { timeoutMs });
+    if (unmountedRef?.current) return null;
     if (!fresh || !Array.isArray(fresh.messages)) continue;
     return {
       // Only the most recent page — the caller merges this
@@ -691,6 +739,17 @@ export function searchRecents(tasks, projects) {
   ];
 }
 
+function RoutedArtifactsView(props) {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const target = location.state?.sharedArtifact;
+  return <>
+    <ArtifactsView {...props} />
+    {target && <SharedArtifactPreview key={location.key} target={target}
+      onClose={() => navigate({ pathname: location.pathname, search: location.search }, { replace: true })} />}
+  </>;
+}
+
 function AppCore() {
   const { t: tSettings } = useTranslation('settings');
   // Seed from the read-through cache of the last settings fetch, not a literal
@@ -752,16 +811,41 @@ function AppCore() {
   // on Retry, manual server start, and run-schedule-now. Each repeat is 50
   // requests whose results the `local.length > 0` guard then discards.
   const warmedRef = useRef(false);
+  // The conversations that warm-up reads, so Home's finished tasks don't read
+  // one of them a second time.
+  const warmingIdsRef = useRef(new Set());
   useEffect(() => { tasksRef.current = tasks; }, [tasks]);
   // The voice call with Anton (ENG-4138): GPT-Live through MindsHub
   // Inference. Its requests go to Anton in the task callTaskIdRef names, and
   // callContextRef (set below) says what that task is about.
   const callTaskIdRef = useRef(null);
+  // When the call that runs started (ms): the feed and the planner's context are that call's.
+  const callStartRef = useRef(0);
+  const callActionsRef = useRef(null);
+  // The widgets this window floated already (card ids): a piece of work never floats the same one twice.
+  const floatedWidgetsRef = useRef(new Set());
+  // W4: the tasks whose widget is being made in a generating window, and the progress keys each has sent.
+  const generatingRef = useRef(new Map());
+  // A change to a widget on screen: the tasks whose floating widget shows the update HUD now.
+  const updatingWidgetRef = useRef(new Set());
+  // A widget's change sent (by voice or its ask row): the update HUD over it at once; its task's turn end brings the new version.
+  const startWidgetUpdateRef = useRef(() => {});
+  // Cowork to the front, unless a widget window shows for the call's work (W4: never over the widget).
+  const showCoworkRef = useRef(() => host.runComputerAction('show_cowork', {}));
+  // What the operator knows of Cowork's own side (smoke test 5): the person's connections, and whether widgets float.
+  const coworkContextRef = useRef(async () => null);
+  const refreshFloatingWidgetsRef = useRef(async () => {});
+  /* "Open the widget (about X) again" when main has shown none this run: the widget a task made, floated again; the
+     call's task and its work first, then a task whose title has the words (the owner's 03:50: "about this performance"). */
+  const reopenWorkWidgetRef = useRef(async () => null);
   const callContextRef = useRef(null);
   const [voiceAvailable, setVoiceAvailable] = useState(false);
   // Read with the rest of the app's data (refreshData): at start, and again
   // whenever the server comes online. A failed read keeps the last answer and
-  // asks again a little later, a few times; only the newest read counts.
+  // asks again a little later, a few times; only the newest read counts. A no
+  // is asked again the same way (ENG-5836: at launch the server's no can be a
+  // passing one, uncached there: the hub probe timed out or ZDR wasn't read yet,
+  // and a window launched in the background gets no focus to re-check on).
   const voiceStatusRead = useRef({ seq: 0, timer: null });
   const readVoiceStatus = useCallback((attempt = 0) => {
     const reads = voiceStatusRead.current;
@@ -770,10 +854,8 @@ function AppCore() {
     const seq = reads.seq;
     fetchVoiceStatus().then((status) => {
       if (seq !== reads.seq) return;
-      if (!status.failed) {
-        setVoiceAvailable(status.available);
-        return;
-      }
+      if (!status.failed) setVoiceAvailable(status.available);
+      if (status.available) return;
       if (attempt + 1 < VOICE_STATUS_TRIES) {
         reads.timer = setTimeout(() => readVoiceStatus(attempt + 1), VOICE_STATUS_RETRY_MS * (attempt + 1));
       }
@@ -783,16 +865,43 @@ function AppCore() {
     clearTimeout(voiceStatusRead.current.timer);
     voiceStatusRead.current.seq += 1;
   }, []);
+  // A no can be a passing one (the hub not reachable yet at launch), so coming
+  // back to the window asks again while there is no call button, at most once
+  // per VOICE_STATUS_RETRY_MS.
+  const voiceAvailableRef = useRef(voiceAvailable);
+  voiceAvailableRef.current = voiceAvailable;
+  useEffect(() => {
+    const recheck = oncePerGap(() => readVoiceStatus(), VOICE_STATUS_RETRY_MS);
+    const onFocus = () => { if (!voiceAvailableRef.current) recheck(); };
+    const onVisible = () => { if (document.visibilityState === 'visible') onFocus(); };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [readVoiceStatus]);
   // Its requests go through the operator (lib/voice/operator.js), which can
   // also run the app: projects, moving and stopping tasks, a task's steps, the
   // browser. Its history lives for one call.
   const operateFromCallRef = useRef(null);
+  /* "Talk to your Mac" (ENG-5748): the call the desktop widget started or
+     joined. Work this call hands Anton goes with `computer: true`, so he may
+     control the Mac. Hands-free keeps the microphone open between presses. */
+  const callComputerRef = useRef(false);
+  const callHandsFreeRef = useRef(false);
   const callScreenRef = useRef({});
   const callWorkRef = useRef(createCallWork());
-  // Queued messages the call waits on (lib/voice/callWork.js): the queue's
-  // drain and every queue write report to it.
+  // Queued messages something waits on (lib/voice/callWork.js): the voice
+  // call's requests, and a doc's "Edit with agent" (sendUntilTurnEnd). The
+  // queue's drain and every queue write report to it.
   const callQueueWatchRef = useRef(createQueueWatch());
   const voiceHistoryRef = useRef([]);
+  // What the computer did on earlier calls (main keeps it 30 minutes), said to the call at its start in one line.
+  const computerRecapRef = useRef('');
+  // Tasks the call's search_tasks found, by id, so open_task can open one
+  // older than the tasks loaded here.
+  const callFoundRef = useRef(new Map());
   // The call hung up while Anton worked on its requests: it calls back with the result.
   const callBackRef = useRef(false);
   const callBackSeenRef = useRef({ canCallBack: false });
@@ -804,13 +913,149 @@ function AppCore() {
   const callNeedsRef = useRef(null);
   const callNeedsSeenRef = useRef({});
   const noteCallNeedsRef = useRef(null);
+  // The call's computer task (ENG-5770, lib/voice/computerTasks.js): the
+  // step loop and the quick moves said plainly.
+  const computerTasksRef = useRef(null);
+  // What is on the person's screen, for the operator (ENG-5770, lib/voice/screenContext.js).
+  const screenContextRef = useRef(null);
+  if (!screenContextRef.current) {
+    screenContextRef.current = createScreenContext({
+      read: () => host.computerNav('screen', {}),
+      enabled: () => host.computerScreenReady(),
+    });
+  }
+  // The installed apps' names, for the operator to pick an app that isn't running (a Mac only).
+  const appListRef = useRef(null);
+  if (!appListRef.current) {
+    appListRef.current = createScreenContext({
+      read: () => host.computerNav('apps', {}),
+      enabled: () => host.computerCapabilities().includes('open_app'),
+      pick: (answer) => (Array.isArray(answer?.apps) && answer.apps.length ? answer.apps : null),
+      freshMs: APPS_FRESH_MS,
+    });
+  }
+  // look_at_screen is running: the widget's legend says so.
+  const lookingRef = useRef(false);
+  // The whole of the operator's last long answer: shown, not spoken (the widget, or the call's card).
+  const [callDetail, setCallDetail] = useState('');
+  // Whether the detail is what a read found (shown a little longer, then gone: it was said).
+  const [callDetailRead, setCallDetailRead] = useState(false);
+  // ENG-5836: the voice feed (main's, on the desktop), shown on the call's card and, with no call up, on its own.
+  const voiceFeed = useVoiceFeed();
+  const callFeed = voiceFeed.cards.filter((c) => typeof c?.t === 'number' && c.t >= callStartRef.current);
+  const callDetailRef = useRef('');
+  callDetailRef.current = callDetail;
+  // The agent's name, for the widget's legend and the stuck ladder's lines.
+  const agentLabelRef = useRef(agentLabel);
+  agentLabelRef.current = agentLabel;
+  // When the latest operator round began: open_app keeps to what the person said after it.
+  const askedAtRef = useRef(0);
   const voiceCall = useVoiceCall({
-    onAsk: (request) => operateFromCallRef.current(request),
+    onAsk: (request, spoken) => {
+      if (import.meta.env?.DEV) sendDevText(host.computerNav, 'delegation', { request });
+      return operateFromCallRef.current(request, spoken);
+    },
     context: () => callContextRef.current?.() || '',
+    recap: () => computerRecapRef.current,
+    // What the person heard, every line, for the operator: "what did you just say?", and no repeats.
+    onSaid: (line) => { noteSpoken(voiceHistoryRef.current, line); },
     // Work running for the call: a quiet call hangs up and calls back once it's done.
     busy: () => callWorkRef.current.busy(),
+    // The computer run waits on its question: nothing it asks about was done, so a claim of it is unbacked.
+    waitingOnYes: () => computerTasksRef.current?.waitingOnYes?.() === true,
+    // The call works on the screen (its claim rule, hand-overs and quiet rules) only where it can: a desktop with
+    // Computer control on. With it off, as in the browser (ENG-6038).
+    screenWork: () => host.computerScreenReady(),
     onAway: () => { callBackRef.current = true; setCallBackPending(true); },
+    // A tap on the card: what Anton is doing for the call, said in a sentence or two (ENG-5766).
+    update: () => describeCallActivity({ works: callWorkRef.current.all(), tasks: tasksRef.current }),
+    // What the person is saying, as it comes: a switch said plainly ("go to Slack") goes up before the pause ends it.
+    onPartial: (soFar) => computerTasksRef.current?.partial(soFar),
+    // Each segment the person finished saying: what it means for a running computer task.
+    onUtterance: (said) => {
+      // Where they were looking: the timeline runs a moment more, then stops (main's attention).
+      if (host.computerCapabilities().includes('open_app')) void Promise.resolve(host.computerNav?.('attention', { op: 'stop' })).catch(() => {});
+      // Every line said, for the operator's history: what was asked even when the voice handed nothing over.
+      noteHeard(voiceHistoryRef.current, said);
+      const routed = computerTasksRef.current?.heard(said);
+      // Dev (the voice test harness): what was heard, and what the intent router made of it.
+      if (import.meta.env?.DEV) {
+        sendDevText(host.computerNav, 'heard', { text: said, task: null });
+        void Promise.resolve(routed).then((verdict) => sendDevText(host.computerNav, 'route', { said, tool: verdict?.tool || null })).catch(() => {});
+      }
+    },
+    // The person started speaking: read the screen now, so their request has it (Computer control on).
+    onSpeechStart: () => {
+      if (import.meta.env?.DEV) sendDevText(host.computerNav, 'person_start', {});
+      void screenContextRef.current?.refresh(); void appListRef.current?.refresh();
+      // Where they are looking as they start to speak, and what changes while they do (main's attention, read-only, beside the call).
+      if (host.computerCapabilities().includes('open_app')) void Promise.resolve(host.computerNav?.('attention', { op: 'start' })).catch(() => {});
+    },
+    // How long the start took, ask to live microphone (dev: the console, and the recording folder when set).
+    onTiming: (timing) => {
+      if (!import.meta.env?.DEV) return;
+      console.debug('[voice] start', timing);
+      void host.computerNav?.('timing', { timing }).catch?.(() => {});
+    },
+    // The speech arbiter's starts, cuts (by whom) and drops (dev: the console, and voice-turns.jsonl).
+    // Dev also: every item with its words, and what the call said and heard (voice-text.jsonl, the voice test harness).
+    onSpeechLog: import.meta.env?.DEV ? (said) => {
+      // The run's question after typing: how long from the keys in to its line starting (the owner's target: 500 ms).
+      const typedAt = said.event === 'speech_start' && said.said === SEND_ASK ? computerTasksRef.current?.typedAt?.() || 0 : 0;
+      const speech = typedAt ? { ...said, typed_to_speech_ms: Date.now() - typedAt } : said;
+      sendDevText(host.computerNav, speech.event, speech);
+      if (DEV_TEXT_ONLY.has(speech.event)) return;
+      console.debug('[voice] speech', speech);
+      void host.computerNav?.('speech_debug', { speech }).catch?.(() => {});
+    } : undefined,
   });
+  if (!computerTasksRef.current) {
+    computerTasksRef.current = createComputerTasks({
+      nav: (op, args) => host.computerNav(op, args),
+      // ENG-5836: main's runtime runs the call's screen work here (the desktop with Computer control on; never the web or an older shell).
+      desktopRuntime: () => host.voiceRuntimeHere(),
+      // ENG-5836 P3: the server's v2 planner (POST /voice/v2/plan), on the desktop.
+      plan: (body) => voiceV2('plan', body),
+      // When this call started: the planner's context and the feed are this call's only.
+      callSince: () => callStartRef.current,
+      // "Open the widget again" when main has shown none this run: the widget the call's work made, floated again.
+      reopenWidget: (name = '') => reopenWorkWidgetRef.current(name),
+      // A stop (spoken, or the Stop control) ends Anton's desktop requests too: the server drops what it still had queued.
+      onStop: () => { void voiceAntonEpoch({ stop: true }); },
+      /* The step loop: each request is a goal the server decides one step at a time (POST /voice/next, over the
+         computer map and API), each step run in front and checked. A step's own `say` is spoken as it runs, through the
+         arbiter as a line it owes (never dropped as progress). */
+      stepLoop: createStepLoop({
+        nav: (op, args) => host.computerNav(op, args), next: aimThinking(voiceNext),
+        // `background`: a report the run makes on its own (a watched send's reply): it waits for the floor and drops once
+        // a newer request is made (useVoiceCall's tell); `stale`: the run let it go.
+        // `asks`: the run's question said again in other words (its send can't be confirmed): asked, never dropped as
+        // acknowledged after the line it corrects.
+        say: (line, { background = false, stale = null, asks = false } = {}) => callNeedsSeenRef.current.voiceCall?.tell(sayLine(line, { asks }), asks
+          ? { source: 'step-loop', priority: 1, question: true, said: line, line, event: `step-loop:${Date.now()}` }
+          : { source: 'step-loop', priority: 2, said: line, line, ack: true, ackWithin: 1500, event: `step-loop:${Date.now()}`, ...(background ? { background: true } : {}), ...(stale ? { stale } : {}) }),
+        log: import.meta.env.DEV ? (row) => sendDevText(host.computerNav, 'route_log', row) : null,
+        // A yes's grace: "OK, sending it." said, the words heard while it plays read, before the step runs.
+        grace: (asked) => computerTasksRef.current?.confirmGrace(asked) ?? { choice: 'failed' },
+      }),
+      // The person's words answered the run's question: the call never asks it again (the owner's 05:50 call).
+      onAnswered: () => callNeedsSeenRef.current.voiceCall?.answered?.(),
+      // When the voice last spoke, and the quick check of words said after a yes (POST /voice/v2/confirm).
+      spokeAt: () => callNeedsSeenRef.current.voiceCall?.spokeAt?.() ?? 0,
+      classifyConfirm: (body) => voiceV2('confirm', body),
+      openApp: (name) => host.runComputerAction('open_app', { name }),
+      // "clock", "Zoom": the installed app it means, with its bundle id (main's app catalog).
+      resolveApp: (name) => host.computerNav('resolve_app', { name }),
+      // Through the call's speech arbiter: the narrator's item says how much it matters.
+      tell: (content, item) => callNeedsSeenRef.current.voiceCall?.tell(content, item),
+      // This app's own window to the front: "open Cowork", and a task's result.
+      showApp: () => showCoworkRef.current(),
+      log: import.meta.env.DEV ? (line) => {
+        console.debug('[computer-task]', line);
+        sendDevText(host.computerNav, line && typeof line === 'object' && 'intent' in line ? 'route_log' : 'task_log', line && typeof line === 'object' ? line : { line: String(line) });
+      } : null,
+    });
+  }
   if (!seenCallBackRef.current) {
     // The call as this render has it (callNeedsSeenRef, refreshed below).
     seenCallBackRef.current = createSeenCallBack({
@@ -828,7 +1073,43 @@ function AppCore() {
   // call, says a short line in it.
   const voicePrefs = useVoicePrefs();
   const voicePrefsSeenRef = useRef(null);
-  voicePrefsSeenRef.current = { voiceCall, voiceAvailable };
+  // After a ZDR refusal, voice stays hidden for that account and org until a fresh read says ZDR is off
+  // (lib/voice/zdrVoice.js); the scope is set where the account is known, below.
+  const [zdrLatch, setZdrLatch] = useState(null);
+  const zdrScopeRef = useRef(null);
+  const zdrLatchRef = useRef(null);
+  useEffect(() => { zdrLatchRef.current = zdrLatch; }, [zdrLatch]);
+  // Every settings read that carries `routing` (app data refresh, saves, availability) can lift it.
+  // `scope` is the account and org when the read started.
+  const noteZdrRead = useCallback((routing, startedAt, scope) => {
+    setZdrLatch((latch) => releaseZdrLatch(latch, routing, startedAt, scope));
+  }, []);
+  // ZDR known on ends a live call, with a line saying why (ENG-5272). An unreadable ZDR state only
+  // hides voice: the server refuses the next voice step if ZDR is on.
+  const { cutOff: cutOffCall } = voiceCall;
+  const endCallForZdr = useCallback((notice) => {
+    callBackRef.current = false;
+    setCallBackPending(false);
+    cutOffCall(notice);
+  }, [cutOffCall]);
+  const voiceZdrOn = zdrKnownOn(settings.routing);
+  useEffect(() => {
+    if (zdrEndsCall(voiceZdrOn, voiceCall.phase)) endCallForZdr(i18n.t('voiceCall.endedZdr', { ns: 'chat' }));
+  }, [voiceZdrOn, voiceCall.phase, endCallForZdr]);
+  // A computer task lasts as long as its call.
+  const callUp = voiceCallRunning(voiceCall.phase);
+  useEffect(() => { if (callUp) callStartRef.current = Date.now(); }, [callUp]);
+  // Ended at the call's end and again at its start: a new call never takes up a run from the one before.
+  useEffect(() => {
+    computerTasksRef.current?.end();
+  }, [callUp]);
+  // ZDR turning off: /voice/status still holds its ZDR answer, so read it again.
+  const voiceZdrOff = jevOffForZdr(settings.routing);
+  const voiceZdrOffRef = useRef(voiceZdrOff);
+  useEffect(() => {
+    if (voiceZdrOffRef.current && !voiceZdrOff) readVoiceStatus();
+    voiceZdrOffRef.current = voiceZdrOff;
+  }, [voiceZdrOff, readVoiceStatus]);
   useEffect(() => subscribeVoicePrefs((prefs, { voiceChanged }) => {
     const { voiceCall: calling, voiceAvailable: canCall } = voicePrefsSeenRef.current;
     if (!prefs.enabled) {
@@ -911,7 +1192,9 @@ function AppCore() {
   const deletedTaskIdsRef = useRef(new Set());
   const [projects, setProjects] = useState([]);
   const runnableProjects = useMemo(() => projects.filter(canRunProject), [projects]);
-  const [moveModalTask, setMoveModalTask] = useState(null);  // task pending a move-to-project
+  // Tasks pending a move-to-project: one from a row's menu, several from a
+  // list's selection (ENG-4937). Empty = no dialog.
+  const [moveModalTasks, setMoveModalTasks] = useState([]);
   const [artifacts, setArtifacts] = useState([]);
   // False until the first artifacts fetch settles, so Live Artifacts shows
   // skeletons instead of a premature "No artifacts yet".
@@ -955,8 +1238,21 @@ function AppCore() {
       }
     }
     setArtifacts(data);
+    // Loaded once a list is actually in, whichever reload brought it: a
+    // superseded first load must not end the skeleton on an empty list,
+    // which read as "No artifacts yet" for a moment (ENG-4585).
+    setArtifactsLoaded(true);
+  }, {
+    // A failed load ends the skeleton too, rather than loading forever.
+    onFailed: () => setArtifactsLoaded(true),
   }));
   const reloadArtifacts = artifactsLoader.reload;
+  // The chat cards, the rail and open viewers read the shared store, not
+  // App's list: a turn can rename an artifact without creating one.
+  const reloadArtifactsAfterTurn = useCallback(() => {
+    reloadArtifacts();
+    revalidateArtifactsStore({ fresh: true }).catch(() => {});
+  }, [reloadArtifacts]);
   // A delete from any surface (the artifacts page, a chat's viewer or working
   // folder) must reach the sidebar count.
   useEffect(() => onArtifactDeleted((card) => {
@@ -968,6 +1264,17 @@ function AppCore() {
       reloadArtifacts();
     }
   }), [artifactsLoader, reloadArtifacts]);
+  // An artifact renamed from any surface, or a store load, retitles its card
+  // in the library and the sidebar.
+  useEffect(() => onArtifactRenamed(({ id, title }) => {
+    if (withArtifactTitle(artifactsRef.current, id, title) === artifactsRef.current) return;
+    artifactsLoader.change(() => setArtifacts((prev) => withArtifactTitle(prev, id, title)));
+  }), [artifactsLoader]);
+  // A change made in a chat's column, or saved as a viewer closed.
+  useEffect(() => onArtifactChanged((change) => {
+    if (withArtifactPublishChange(artifactsRef.current, change) === artifactsRef.current) return;
+    artifactsLoader.change(() => setArtifacts((prev) => withArtifactPublishChange(prev, change)));
+  }), [artifactsLoader]);
   // Publish state changes made on the artifacts page.
   const handleArtifactChanged = useCallback((updated) => {
     artifactsLoader.change(() => setArtifacts((prev) => withArtifactChange(prev, updated)));
@@ -996,7 +1303,9 @@ function AppCore() {
   // merged into it would vanish the next time one ran — including on a visit
   // to the connections page.
   const [datasourceConnectors, setDatasourceConnectors] = useState([]);
-  const [composerAttachments, setComposerAttachments] = useState([]);
+  // Whether connection sharing is on for the caller (auth answered `sharing`):
+  // a new database connection's form then offers the budget limits.
+  const [datasourceSharingOn, setDatasourceSharingOn] = useState(false);
   /** Muted vault connections for the next send (all composers); persisted on stream. */
   const [composerDisabledConnections, setComposerDisabledConnections] = useState([]);
   /** The + menu's Browser switch, off for the next new task (ENG-3188). */
@@ -1004,22 +1313,31 @@ function AppCore() {
   const [composerPrefill, setComposerPrefill] = useState(null);
   // Set by the checklist's "Try an example" row; Home answers it and clears it.
   const [examplesRequest, setExamplesRequest] = useState(0);
+  const [ownWorkRequest, setOwnWorkRequest] = useState(0);
   const [searchOpen, setSearchOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   // null = no section selected: the mobile master-detail shows its section
   // list; desktop (no list) falls back to 'agent' where it's read.
   const [settingsSection, setSettingsSection] = useState(null);
+  const [settingsOpenedFrom, setSettingsOpenedFrom] = useState(null);
   const [connectorPickerOpen, setConnectorPickerOpen] = useState(false);
   const [sharePointSetupOpen, setSharePointSetupOpen] = useState(false);
+  const [teamsBotOpen, setTeamsBotOpen] = useState(false);
+  const [customMcpOpen, setCustomMcpOpen] = useState(false);
   const [serverHelpOpen, setServerHelpOpen] = useState(false);
   // Pending delete confirm — task id whose delete is awaiting user
   // confirmation in the modal. null = no modal.
   const [pendingDisconnect, setPendingDisconnect] = useState(null);
   const [disconnectBusy, setDisconnectBusy] = useState(false);
   const [disconnectError, setDisconnectError] = useState('');
-  const [pendingDeleteTaskId, setPendingDeleteTaskId] = useState(null);
+  // Ids awaiting the delete confirm: one from a row's menu, several from a
+  // list's selection (ENG-4937). Empty = no modal.
+  const [pendingDeleteTaskIds, setPendingDeleteTaskIds] = useState([]);
   // Pending project delete — same pattern but for entire projects.
   const [pendingDeleteProject, setPendingDeleteProject] = useState(null);
+  // What deleting it does with other people's work in it (ENG-4943).
+  const [deleteOthersWork, setDeleteOthersWork] = useState(OTHERS_WORK.RETURN);
+  const deleteImpactMembers = useProjectDeleteImpact(pendingDeleteProject);
   /* Keys (id, else name) of the projects whose DELETE is on the wire. The
      server cascades every conversation in the project, so the round trip runs
      long enough that a card left untouched reads as "nothing happened" and
@@ -1055,6 +1373,20 @@ function AppCore() {
   // above cannot own teardown: Stop has to reach the controller belonging to
   // the conversation it stops, not whichever one claimed them last.
   const liveStreamsRef = useRef(new Map()); // cid -> { ctrl, pad }
+  /*
+   * Conversations a send is still setting up a turn in: from its reservation
+   * until its stream registers (or the send gives up), while it uploads files
+   * and loads Notion pages. The shared slot above can't say this per
+   * conversation, since another conversation's send takes it meanwhile, so a
+   * second send into the same conversation reads this instead (ENG-4635).
+   */
+  const settingUpRef = useRef(new Set()); // cid
+  // A send here holds the shared slot or is still setting its turn up. Reads
+  // that asked only `activeStreamingTaskIdRef.current === cid` missed a send
+  // whose slot another conversation's send took meanwhile.
+  const settingUpHere = useCallback((cid) => (
+    Boolean(cid) && (activeStreamingTaskIdRef.current === cid || settingUpRef.current.has(cid))
+  ), []);
   /*
    * Conversations a Stop is ending, from its cancel request until that Stop
    * has finished. Each maps to a promise that settles true once that Stop has
@@ -1102,6 +1434,8 @@ function AppCore() {
     }
     liveStreamsRef.current.set(cid, { ctrl, pad: prev?.pad ?? null });
     streamCountRef.current.set(cid, (streamCountRef.current.get(cid) ?? 0) + 1);
+    // Its turn is live now: liveStreamsRef holds it from here.
+    settingUpRef.current.delete(cid);
   }, []);
 
   // Drop the record only when `ctrl` is still the registered one, so a stream
@@ -1155,6 +1489,7 @@ function AppCore() {
    * lets reopening it re-attach a second stream that aborts the running one.
    */
   const releaseSlotClaim = useCallback((...ids) => {
+    ids.forEach((cid) => settingUpRef.current.delete(cid));
     const held = activeStreamingTaskIdRef.current;
     if (held && ids.includes(held)) activeStreamingTaskIdRef.current = null;
   }, []);
@@ -1190,11 +1525,32 @@ function AppCore() {
   const recoverDroppedTurnRef = useRef(null);
   // Conversations with a dropped-turn recovery out, so a second drop waits on it.
   const droppedRecoveryRef = useRef(new Set());
+  // The dropped-turn reconnects and run-start probes wait minutes between
+  // tries; they read this to stop once the App is gone instead of polling and
+  // reattaching for it.
+  const unmountedRef = useRef(false);
+  useEffect(() => {
+    // Reset on mount too: StrictMode unmounts and remounts the same instance.
+    unmountedRef.current = false;
+    return () => { unmountedRef.current = true; };
+  }, []);
 
   // Running tally for the stranded-reservation self-heal (reservationReleaseDecision):
   // a stream that dies with no terminal pins the slot forever, so the in-flight
   // poll releases it once the server lists then stops listing the task.
   const staleReservationRef = useRef({ cid: null, misses: 0, seen: false, lastMissAt: 0 });
+  // Every stream site reserves its turn here. The tally above belongs to the
+  // turn before, and nothing cleared it when that turn ended: with no poll in
+  // between (the heartbeat stops once nothing is in flight), a follow-up in the
+  // same conversation inherited its `seen`. The poll then read this turn's
+  // registration lag as the previous turn vanishing, counted its events for
+  // nothing, and reaped the live stream at two misses: the indicator went, the
+  // next message started a second turn the server refused (ENG-5257).
+  const reserveStreamSlot = (cid) => {
+    activeStreamingTaskIdRef.current = cid;
+    activeStreamProducedRef.current = false; // fresh stream: no events yet
+    staleReservationRef.current = { cid: null, misses: 0, seen: false, lastMissAt: 0 };
+  };
 
   // Serializes refreshInFlightSet so overlapping interval/focus polls can't
   // double-count a miss (see the wrapper below).
@@ -1209,6 +1565,32 @@ function AppCore() {
   // Live steps per task, so handleSendInTask can see a pending question
   // without threading stream state through the composer.
   const liveStepsRef = useRef({});
+
+  // Drops any pending question these conversations were blocked on, so the
+  // composer stops redirecting typed text into a question nobody can answer
+  // any more. Called from every terminal path (done, error, cancel, Stop) —
+  // including for `cancelled`, which the stream call sites bail out on before
+  // handleStreamError ever runs.
+  const releaseLiveSteps = useCallback((ids) => {
+    (ids || []).forEach((tid) => { if (tid) delete liveStepsRef.current[tid]; });
+  }, []);
+
+  // Same, plus every alias of the conversation. Stop only knows the adopted
+  // id, but a stream that started on a `tmp-…` id wrote its steps under BOTH
+  // keys, and the pre-adoption one is unreachable by name once the task has
+  // been renamed — it would leak in the map forever. The aliases hold the
+  // identical steps array (the only writer is updateLiveStepsAndDrainQueue,
+  // which assigns the same reference to every id), so value identity is
+  // exactly the alias set.
+  const releaseLiveStepsWithAliases = useCallback((taskId) => {
+    if (!taskId) return;
+    const dying = liveStepsRef.current[taskId];
+    delete liveStepsRef.current[taskId];
+    if (!dying) return;
+    Object.keys(liveStepsRef.current).forEach((key) => {
+      if (liveStepsRef.current[key] === dying) delete liveStepsRef.current[key];
+    });
+  }, []);
 
   // question_id values we've already drained a pre-existing queue for.
   // Explicit one-shot guard rather than relying on "the queue is already
@@ -1239,7 +1621,7 @@ function AppCore() {
   //   2. Window focus — every return from another tab/window/client.
   //   3. Heartbeat — every 5s, but ONLY while the set is non-empty.
   //      (No polling when nothing's in flight; idle tabs cost zero.)
-  //   4. Local mutation — markInFlight / markInFlightDone fire when
+  //   4. Local mutation — markInFlight / markTurnEnded fire when
   //      this tab itself starts / finishes a stream, so we beat any
   //      server round-trip for our own activity.
   const [inFlightSet, setInFlightSet] = useState(() => new Set());
@@ -1295,8 +1677,19 @@ function AppCore() {
     refetchConversationMessages(cid);
   }), [hasLiveTurnHere, refetchConversationMessages]);
 
+  // The task list, refreshed in the background whenever someone is about to
+  // look at it, so work done in another window or on another device shows
+  // without waiting (ENG-5491). Throttled, one request at a time.
+  const refreshTaskList = useMemo(() => createTaskListRefresher(() => fetchSessions().then((data) => {
+    if (Array.isArray(data)) setTasks((prev) => mergeTasksFromServer(data, prev).filter((t) => !deletedTaskIdsRef.current.has(t.id)));
+  })), []);
+
   const reconcileInFlight = useCallback(async () => {
+    const reservationAtStart = staleReservationRef.current;
     const items = await fetchInFlightList();
+    // Polls are serialized. A new reservation replaces the tally even for the
+    // same conversation, so this snapshot could mark a later turn as seen.
+    if (reservationAtStart !== staleReservationRef.current) return;
     // A failed poll returns null, NOT [] — don't reconcile: treating it as "server
     // reports nothing" would clear inFlightSet and count a false miss, so two blips
     // could abort a healthy turn. Skip; the tally is preserved for the next poll.
@@ -1315,7 +1708,10 @@ function AppCore() {
     // Releasing then would let the send reassign the refs into a second
     // concurrent stream on one conversation; a real strand still holds its dead
     // controller.
-    const preflight = Boolean(streaming) && !activeStreamCtrlRef.current;
+    // With tasks side by side the shared controller can be another
+    // conversation's while this one still uploads (ENG-4635), so its own
+    // setup entry counts too.
+    const preflight = Boolean(streaming) && (!activeStreamCtrlRef.current || settingUpRef.current.has(streaming));
     // Suppresses the unseen reap when the turn has produced events but the poll
     // hasn't listed it yet (see reservationReleaseDecision / the ref's decl).
     const producedData = activeStreamProducedRef.current;
@@ -1340,6 +1736,7 @@ function AppCore() {
       }
       activeStreamCtrlRef.current = null;
       activeStreamingTaskIdRef.current = null;
+      settingUpRef.current.delete(streaming);
       activeStreamProducedRef.current = false;
       staleReservationRef.current = { cid: null, misses: 0, seen: false, lastMissAt: 0 };
       // Clear the dead turn's live steps like every terminal path, else a turn
@@ -1347,8 +1744,11 @@ function AppCore() {
       // message gets redirected into answering a gone run. Alias-aware so a
       // tmp->canonical pre-adoption id is cleared too.
       releaseLiveStepsWithAliases(streaming);
+      // The aborted stream's own terminal never runs: whatever waits on this
+      // turn's end (a voice call, a doc's locked blocks) hears it here.
+      reportTurnEnd([streaming, tasksRef.current.find((t) => t.id === streaming)?.renamedFrom], { error: 'The turn was lost.' });
       // setInFlightSet below drops `streaming` and its finished-diff marks the
-      // task idle, so no explicit markInFlightDone. Drain via the ref (this
+      // task idle, so no explicit markTurnEnded. Drain via the ref (this
       // callback is mount-frozen and would close over a stale drain).
       drainNextQueuedMessageRef.current?.();
     }
@@ -1370,18 +1770,22 @@ function AppCore() {
       // refetch that conversation's messages so the UI catches up.
       const next = new Set(inFlightIds);
       const finished = finishedCids(prev, inFlightIds, activeStreamingTaskIdRef.current);
-      if (finished.length > 0) {
+      const started = startedCids(prev, inFlightIds);
+      if (finished.length > 0 || started.length > 0) {
         // Defer the refetch so we don't synchronously trigger a
         // re-render storm.
         setTimeout(() => {
           finished.forEach((cid) => {
             refetchConversationMessages(cid);
           });
+          // A turn that started or ended elsewhere moves its task in the list
+          // (or adds it, when it is new): refresh the list too (ENG-5491).
+          refreshTaskList({ force: true });
         }, 0);
       }
       return next;
     });
-  }, [abortStream, hasLiveTurnHere, refetchConversationMessages]);
+  }, [abortStream, refetchConversationMessages, refreshTaskList, releaseLiveStepsWithAliases]);
 
   const refreshInFlightSet = useCallback(async () => {
     // Coalesce overlapping polls (5s interval + focus refresh) so two concurrent
@@ -1406,7 +1810,7 @@ function AppCore() {
     });
   }, []);
 
-  const markInFlightDone = useCallback((cid) => {
+  const clearInFlight = useCallback((cid) => {
     if (!cid) return;
     setInFlightSet((prev) => {
       if (!prev.has(cid)) return prev;
@@ -1416,15 +1820,33 @@ function AppCore() {
     });
   }, []);
 
+  // A turn that finished, failed, was stopped or was refused by the server makes
+  // the task unread on Home. Re-keying a task or cleaning up a failed upload
+  // doesn't: those only clear the running indicator.
+  const markTurnEnded = useCallback((cid) => {
+    if (!cid) return;
+    clearInFlight(cid);
+    const now = Date.now();
+    setTasks((prev) => prev.map((t) => (t.id === cid ? touchedAtTurnEnd(t, now) : t)));
+  }, [clearInFlight]);
+
   // Boot-time hydration of the in-flight set + focus-event refresh.
   // Must come AFTER `refreshInFlightSet` is declared — the deps array
   // is evaluated at render time and would TDZ-throw otherwise.
   useEffect(() => {
     refreshInFlightSet();
-    const onFocus = () => { refreshInFlightSet(); };
+    // Coming back to the window (or to the tab, or to the phone app, where
+    // there is no window focus) is when work done elsewhere is looked for:
+    // refresh what is running and the task list (ENG-5491).
+    const onFocus = () => { refreshInFlightSet(); refreshTaskList(); };
+    const onVisible = () => { if (document.visibilityState === 'visible') onFocus(); };
     window.addEventListener('focus', onFocus);
-    return () => window.removeEventListener('focus', onFocus);
-  }, [refreshInFlightSet]);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [refreshInFlightSet, refreshTaskList]);
 
   // Stray-drop guard: a file dropped OUTSIDE a registered dropzone would
   // otherwise make the (Electron) window navigate to / open the file.
@@ -1483,6 +1905,9 @@ function AppCore() {
       // is out, `addonOffer` for the slot a mid-task send holds from the
       // moment Enter is pressed, `addonLocalKey` to find it again, and
       // `paused` + `unconfirmed` when nobody can say whether it was added.
+      // A doc message's `output` ("Write it as a doc") and `docContext` (the
+      // doc beside the chat as it was when this was sent) ride here too, so
+      // they belong to this message and not to whichever turn starts first.
       ...(extra || {}),
     };
     updateMessageQueue((prev) => ({ ...prev, [taskId]: [...(prev[taskId] || []), item] }));
@@ -1497,6 +1922,16 @@ function AppCore() {
       return { ...prev, [taskId]: arr.map((q) => (q.id === itemId ? { ...q, ...patch } : q)) };
     });
   };
+  // A deleted chat's queued messages never run: they leave the queue, so
+  // whatever follows them to their turn (queueWatch) stops waiting.
+  const dropQueueOf = (taskId) => {
+    if (!messageQueueRef.current[taskId]) return;
+    updateMessageQueue((prev) => {
+      const next = { ...prev };
+      delete next[taskId];
+      return next;
+    });
+  };
   const removeFromQueue = (taskId, itemId) => {
     updateMessageQueue((prev) => {
       const arr = (prev[taskId] || []).filter((q) => q.id !== itemId);
@@ -1505,6 +1940,18 @@ function AppCore() {
       else next[taskId] = arr;
       return next;
     });
+  };
+  // The person took a queued message out. One that held its chat optimistic
+  // (a request from the library or an artifact's viewer) lets the mark go
+  // when no turn runs there and nothing else queued holds it.
+  const removeQueuedItem = (taskId, itemId) => {
+    const queued = messageQueueRef.current[taskId] || [];
+    const item = queued.find((q) => q.id === itemId);
+    removeFromQueue(taskId, itemId);
+    if (item?.holdsOptimistic && !hasLiveTurnHere(taskId)
+      && !queued.some((q) => q.id !== itemId && q.holdsOptimistic)) {
+      clearOptimisticConversation(taskId);
+    }
   };
   // The first item that may run: a paused one waits for the person.
   const queueHead = (taskId) => (messageQueueRef.current[taskId] || []).find((q) => !q.paused) || null;
@@ -1592,6 +2039,11 @@ function AppCore() {
     noteArtifactsFromSteps(steps);
     taskIds.forEach((tid) => {
       if (tid) liveStepsRef.current[tid] = steps;
+      // W4: a widget being made for this task: its generating window streams the task's own steps.
+      const sent = tid ? generatingRef.current.get(String(tid)) : null;
+      const entries = sent ? progressLines(steps, sent) : [];
+      // `lines` for a shell older than entries (one line each); a newer one takes the entries alone.
+      if (entries.length) void host.computerNav?.('widget_progress', { goal_id: String(tid), entries, lines: entries.map((e) => `${e.text.slice(0, 160)}${e.status === 'failed' ? ' — failed' : e.status === 'done' ? ' — done' : ''}`) })?.catch?.(() => {});
     });
     void approveCardsForPerson({
       taskIds, steps, seen: autoApprovedRef.current, isWeb: host.isWeb, submit: submitAnswer, readAsks: readApproveStepsHere,
@@ -1622,13 +2074,7 @@ function AppCore() {
     // shared slot (that discards an earlier drain's text).
     //
     // The files those queued messages were carrying ride the SAME entry as the
-    // text, because they have to travel together: the removal above
-    // deletes the only other reference to them, while `composerAttachments` is a
-    // single app-wide list that is not keyed by task. Staging them here would
-    // therefore put task A's files on whatever task happens to be on screen, and
-    // sending from there would upload and send them against the wrong
-    // conversation. They are staged when — and only when — this task's redirect
-    // is consumed, by the ChatView actually showing this task.
+    // text, so both are staged together when ChatView consumes the redirect.
     setComposerRedirects((prev) => ({
       ...prev,
       [plan.taskId]: {
@@ -1638,32 +2084,6 @@ function AppCore() {
       },
     }));
   };
-
-  // Drops any pending question these conversations were blocked on, so the
-  // composer stops redirecting typed text into a question nobody can answer
-  // any more. Called from every terminal path (done, error, cancel, Stop) —
-  // including for `cancelled`, which the stream call sites bail out on before
-  // handleStreamError ever runs.
-  const releaseLiveSteps = useCallback((ids) => {
-    (ids || []).forEach((tid) => { if (tid) delete liveStepsRef.current[tid]; });
-  }, []);
-
-  // Same, plus every alias of the conversation. Stop only knows the adopted
-  // id, but a stream that started on a `tmp-…` id wrote its steps under BOTH
-  // keys, and the pre-adoption one is unreachable by name once the task has
-  // been renamed — it would leak in the map forever. The aliases hold the
-  // identical steps array (the only writer is updateLiveStepsAndDrainQueue,
-  // which assigns the same reference to every id), so value identity is
-  // exactly the alias set.
-  const releaseLiveStepsWithAliases = useCallback((taskId) => {
-    if (!taskId) return;
-    const dying = liveStepsRef.current[taskId];
-    delete liveStepsRef.current[taskId];
-    if (!dying) return;
-    Object.keys(liveStepsRef.current).forEach((key) => {
-      if (liveStepsRef.current[key] === dying) delete liveStepsRef.current[key];
-    });
-  }, []);
 
   // Retires ONE question from the mirror (see retireQuestionFromSteps for why
   // granularity matters), leaving anything else the conversation is blocked on
@@ -1819,7 +2239,7 @@ function AppCore() {
       };
     }));
 
-    markInFlightDone(cidToCancel);
+    markTurnEnded(cidToCancel);
     /*
      * Stop kills the run, and with it any question that run was waiting
      * on. Without this the composer stays hijacked: the next send would be
@@ -1891,7 +2311,7 @@ function AppCore() {
     } catch { /* placeholders already stripped */ }
     endStopping(true);
     drainNextQueuedMessageRef.current?.(cidToCancel);
-  }, [markInFlightDone, releaseLiveStepsWithAliases, abortStream, releaseSlotClaim]);
+  }, [markTurnEnded, releaseLiveStepsWithAliases, abortStream, releaseSlotClaim]);
 
   /** @param {string[]} taskIds @param {string|null} cid @param {string} message
    *  @param {import('./api').StreamFailure} event */
@@ -1919,7 +2339,7 @@ function AppCore() {
        heartbeat keeps polling and refetches the conversation once that turn
        finishes. The refused question survives that refetch (see
        unsavedRefusedQuestions). */
-    if (event?.code !== 'turn_in_progress') ids.forEach((id) => markInFlightDone(id));
+    if (event?.code !== 'turn_in_progress') ids.forEach((id) => markTurnEnded(id));
 
     let releaseRecovery;
     const recovery = new Promise((resolve) => { releaseRecovery = resolve; });
@@ -1996,7 +2416,8 @@ function AppCore() {
         // otherwise keeps the `_streaming` stub and leaves "Stop" on screen.
         const settled = t.messages.filter((m) => m.role !== '_streaming' && m.role !== 'activity');
         return {
-          ...t,
+          // The person may have left while the first history request was pending.
+          ...touchedAtTurnEnd(t),
           status: hasError ? 'error' : 'idle',
           messages: mergeMessagePage(settled, loaded.messages, knownIds),
           ...reconcilePaginationState(t, loaded),
@@ -2022,6 +2443,10 @@ function AppCore() {
           id,
           role: 'assistant',
           streamStatus: 'error',
+          // History may still contain only the question. The failure frame
+          // already tells us when the server stopped the partial answer.
+          ...(event?.type === 'response.failed' && Number.isFinite(event.at_ms)
+            ? { endedAt: event.at_ms } : {}),
           ...(dropped && !id ? { _dropped: true, _userMessageId: event?.user_message_id ?? null } : {}),
         }];
       })));
@@ -2045,6 +2470,10 @@ function AppCore() {
             retryAfter: typeof event?.retry_after === 'number' ? event.retry_after : null,
             retryAt: typeof event?.retry_at === 'string' ? event.retry_at : null,
             resetAt: typeof event?.reset_at === 'string' ? event.reset_at : null,
+            ...planFailureFields(event),
+            budgetScope: typeof event?.budget_scope === 'string' ? event.budget_scope : null,
+            budgetPeriod: typeof event?.budget_period === 'string' ? event.budget_period : null,
+            budgetModel: typeof event?.budget_model === 'string' && event.budget_model ? event.budget_model : null,
             requestId: typeof event?.request_id === 'string' ? event.request_id : null,
             /* Client-only: a lost connection, shown with "Trying to
                reconnect" while recoverDroppedTurn tries to reach the turn,
@@ -2060,8 +2489,10 @@ function AppCore() {
     if (isAntonConfigError(message, event)) {
       fetchHealth().then((h) => setHealth(h));
     }
-    if (dropped && reportsFailure) void recoverDroppedTurnRef.current?.(cid);
-  }, [markInFlightDone, releaseLiveSteps, releaseSlotClaim]);
+    // A turn that finished while the page was away: its artifacts too.
+    if (recovered && reportsFailure) reloadArtifactsAfterTurn();
+    if (dropped && reportsFailure) void recoverDroppedTurnRef.current?.(cid, { immediate: event?.woke === true });
+  }, [markTurnEnded, releaseLiveSteps, releaseSlotClaim, reloadArtifactsAfterTurn]);
 
   // Per-task streaming state is derived inside ChatView (it has the
   // task object via props). Don't compute it here — `activeTaskId` is
@@ -2076,6 +2507,10 @@ function AppCore() {
     recommendedModelOptions(settings.recommendedModels, 'minds-cloud', settings.modelLabels)
       .map((o) => ({ id: o.id, name: o.label }))
   ), [settings.recommendedModels, settings.modelLabels]);
+  // Code runs one fixed model, so it never offers a router model (MindsHub's `auto`).
+  const codeModels = useMemo(() => withoutRouterModelEntries(
+    mindsModels, { routerModels: settings.routerModels, modelProviders: settings.modelProviders },
+  ), [mindsModels, settings.routerModels, settings.modelProviders]);
   const models = useMemo(() => {
     const providerType = providerValueToType(settings.planningProvider) || 'minds-cloud';
     if (providerType === 'minds-cloud') return mindsModels;
@@ -2088,56 +2523,97 @@ function AppCore() {
   // operator has since removed, runs on the operator's model instead of being
   // refused. Without it this is the identity, and api.js sends no model.
   const [pickerMode] = useState(modelPickerMode);
-  const sendableModelId = useCallback((id) => (
-    pickerMode === 'off' ? (id ?? null) : offeredModelId(id, offeredModels(models, settings.modelEnabled))
-  ), [pickerMode, models, settings.modelEnabled]);
+  const sendableModelId = useCallback((id) => sendableModelPick(id, {
+    pickerMode, models, modelEnabled: settings.modelEnabled, modelDisabledReasons: settings.modelDisabledReasons,
+  }), [pickerMode, models, settings.modelEnabled, settings.modelDisabledReasons]);
   const showCompare = useMemo(
     () => compareAvailable({ platformUi: PLATFORM_UI, pickerMode, models, modelEnabled: settings.modelEnabled }),
     [pickerMode, models, settings.modelEnabled],
   );
-  // Picker metadata for the composer's model menu, passed as one bag so the
-  // components in between don't grow a prop each. The composer groups rather than
-  // App because ChatView builds its own single-item list, which stays ungrouped.
   // One throttled re-check for every picker outside Settings ('all') and the availability
   // triggers ('minds'). A deferred call is queued, not dropped; stale responses are dropped.
   const availability = useRef(null);
   if (!availability.current) {
     availability.current = createAvailabilityRefresher({
-      fetch: (scope) => fetchRecommendedModels({ refresh: true, scope }),
+      // When the read started, so the ZDR latch lets go only on one past the server's cache.
+      fetch: async (scope) => {
+        const startedAt = Date.now();
+        const zdrScope = zdrScopeRef.current;
+        const data = await fetchRecommendedModels({ refresh: true, scope });
+        return data ? { data, startedAt, zdrScope } : null;
+      },
       // keepOrder: a menu may be open on this list. Skipping a no-op keeps App from re-rendering per poll.
-      apply: (data) => setSettings((prev) => {
-        const merged = mergeRecommendedModels(prev, data, { keepOrder: true });
-        return merged && !mergeChangesNothing(prev, merged) ? { ...prev, ...merged } : prev;
-      }),
+      apply: ({ data, startedAt, zdrScope }) => {
+        noteZdrRead(data.routing, startedAt, zdrScope);
+        setSettings((prev) => {
+          const merged = mergeRecommendedModels(prev, data, { keepOrder: true });
+          return merged && !mergeChangesNothing(prev, merged) ? { ...prev, ...merged } : prev;
+        });
+      },
     });
   }
   useEffect(() => () => availability.current?.cancel(), []);
   const refreshModelAvailability = useCallback(() => availability.current.refresh(REFRESH_SCOPE.all), []);
-  const refreshCreditLocks = useCallback(() => availability.current.refresh(REFRESH_SCOPE.minds), []);
-
-  const modelMeta = useMemo(() => ({
-    modelProviders: settings.modelProviders,
-    modelFamilies: settings.modelFamilies,
-    modelEnabled: settings.modelEnabled,
-    // Why a row above is unavailable, so an admin-restricted model reads
-    // "Restricted" instead of "Needs credits" (mergeRecommendedModels keeps it
-    // in step with modelEnabled).
-    modelDisabledReasons: settings.modelDisabledReasons,
-    // Which models advertise reasoning-effort levels (ENG-1940) — same
-    // settings key SettingsView's per-role effort picker reads, so
-    // Composer's EffortSelect stays in lockstep with it.
-    modelEfforts: settings.modelEfforts,
-    // The effort saved beside the planning model in Settings. A turn with no
-    // per-task pick sends no effort (see taskEffort in handleSendInTask) and
-    // the server falls back to this one (providers.build_llm_client), so the
-    // composer's effort pill reads it to show the level that will run.
-    planningReasoningEffort: settings.planningReasoningEffort,
-    onRefresh: refreshModelAvailability,
-  }), [settings.modelProviders, settings.modelFamilies, settings.modelEnabled, settings.modelDisabledReasons, settings.modelEfforts, settings.planningReasoningEffort, refreshModelAvailability]);
-  // The composer's catalog and picker metadata for the artifact viewer's chat
-  // bar (ENG-4227), the same ones the composer gets.
-  const modelPickerCtx = useMemo(() => ({ models, modelMeta }), [models, modelMeta]);
+  const refreshMindsModels = useCallback(() => availability.current.refresh(REFRESH_SCOPE.minds), []);
+  // A ZDR refusal (a turn, a call, dictation; noted in api.js) hides voice until a fresh read says
+  // ZDR is off, ends a live call and dictation, and refetches settings and voice status: now, once
+  // per burst, and again once the server's ZDR cache has expired.
+  useEffect(() => {
+    const reread = () => {
+      refreshMindsModels();
+      readVoiceStatus();
+    };
+    const refetch = oncePerGap(reread);
+    // Once the server's ZDR cache has expired; while voice is held off, a read that fails or says
+    // ZDR is unreadable tries again. Only the newest refusal's re-check (`generation`) reschedules.
+    let recheck = null;
+    let generation = 0;
+    let disposed = false;
+    const scheduleRecheck = (delay, failed, gen) => {
+      clearTimeout(recheck);
+      recheck = setTimeout(async () => {
+        const scope = zdrScopeRef.current;
+        if (!zdrRecheckWanted(zdrLatchRef.current, scope, scope)) return;
+        readVoiceStatus();
+        const startedAt = Date.now();
+        const data = await fetchRecommendedModels({ refresh: true, scope: REFRESH_SCOPE.minds });
+        if (data) {
+          noteZdrRead(data.routing, startedAt, scope);
+          setSettings((prev) => {
+            const merged = mergeRecommendedModels(prev, data, { keepOrder: true });
+            return merged && !mergeChangesNothing(prev, merged) ? { ...prev, ...merged } : prev;
+          });
+        }
+        if (disposed || gen !== generation || !zdrRecheckWanted(zdrLatchRef.current, scope, zdrScopeRef.current)) return;
+        const latch = data ? releaseZdrLatch(zdrLatchRef.current, data.routing, startedAt, scope) : zdrLatchRef.current;
+        if (!latch) return;
+        const early = zdrRecheckWait(latch, Date.now());
+        if (data && early > 0) { scheduleRecheck(early, failed, gen); return; }
+        // Known on: settings hide voice now, and a later read that says off lifts the hold.
+        if (latch.onSeenAt !== null) return;
+        const next = nextZdrRecheck(failed + 1);
+        if (next !== null) scheduleRecheck(next, failed + 1, gen);
+      }, delay);
+    };
+    const unsubscribe = onZdrRefusal((failure) => {
+      setZdrLatch(latchZdr(zdrScopeRef.current, Date.now()));
+      setVoiceZdrOff(true);
+      const calling = voicePrefsSeenRef.current?.voiceCall;
+      if (calling && zdrEndsCall(true, calling.phase)) {
+        endCallForZdr(zdrRefusalNotice(failure, i18n.t('voiceCall.endedZdr', { ns: 'chat' })));
+      }
+      refetch();
+      generation += 1;
+      scheduleRecheck(ZDR_RECHECK_MS, 0, generation);
+    });
+    return () => {
+      disposed = true;
+      unsubscribe();
+      clearTimeout(recheck);
+    };
+  }, [refreshMindsModels, readVoiceStatus, endCallForZdr, noteZdrRead]);
   const { isMobile, isNarrow } = useBreakpoint();
+  const windowWidth = useWindowWidth();
 
   // iOS/Android auto-zoom workaround: toggle the viewport meta tag around
   // text-input focus so mobile browsers don't leave the app magnified.
@@ -2150,14 +2626,17 @@ function AppCore() {
   const codeFixtureActive = import.meta.env.DEV
     && new URLSearchParams(window.location.search).has('codeFixture');
   const codeModeEnabled = codeFixtureActive || codeModeAccess.enabled;
-  // Nav-shell layout state (collapsed rail, off-canvas popout, collapsible
-  // routes, and the derived popout flag) lives in useSidebarNav.
+  // A new person's first visit, until their first task (ENG-5349): the
+  // sidebar starts as the rail and shows only what starting a task needs,
+  // the gallery opens, and New task drops the project picker and mode switch.
+  const firstRun = useFirstRun({ tasks, tasksStatus });
+  // Nav-shell layout state (collapsed rail, off-canvas popout, and the
+  // derived popout flag) lives in useSidebarNav.
   const {
     sidebarCollapsed, setSidebarCollapsed,
     navPopoutOpen, setNavPopoutOpen,
-    sidebarCollapsibleRoutes,
     sidebarPopout,
-  } = useSidebarNav({ isNarrow });
+  } = useSidebarNav({ isNarrow, firstRun, alwaysDocked: !host.isWeb });
   const orgMode = useOrgMode();
   // The org's branding: hosted org mode only. Read at startup, on
   // an org switch or sign-in, and each time Settings opens; never polled.
@@ -2205,16 +2684,25 @@ function AppCore() {
   const [comingSoonFeature, setComingSoonFeature] = useState(null);
   // The custom route the "Coming soon" dialog offers for a connector cloud doesn't run.
   const [comingSoonOffer, setComingSoonOffer] = useState(null);
+  const [comingSoonConnectorId, setComingSoonConnectorId] = useState(null);
   const [customConnectors, setCustomConnectors] = useState([]);
+  // The connection whose settings Connect Apps and Data opens next; cleared once it has.
+  const [connectionToOpen, setConnectionToOpen] = useState(null);
   const composerConnectors = useMemo(
     () => composerConnectorList(connectors, datasourceConnectors, customConnectors),
     [connectors, datasourceConnectors, customConnectors],
   );
   const refreshDatasourceConnectors = useCallback(() => {
     if (!orgMode) return Promise.resolve();
-    return listDatasourceConnections()
-      .then((rows) => setDatasourceConnectors(toDatasourceRows(rows)))
-      .catch(() => setDatasourceConnectors([]));
+    // The caller's own databases and those shared with them, offered side by
+    // side in the composer and the task dialog. The shared read never throws.
+    return Promise.all([
+      listDatasourceConnections().then(toDatasourceRows).catch(() => []),
+      listSharedDatasourceConnections(),
+    ]).then(([own, { sharedWithYou, sharing }]) => {
+      setDatasourceConnectors([...own, ...toSharedDatasourceRows(sharedWithYou)]);
+      setDatasourceSharingOn(sharing != null);
+    });
   }, [orgMode]);
   const refreshCustomConnectors = useCallback(() => {
     if (!orgMode) return Promise.resolve();
@@ -2222,40 +2710,51 @@ function AppCore() {
       .then((rows) => setCustomConnectors(toCustomConnectionRows(rows)))
       .catch(() => setCustomConnectors([]));
   }, [orgMode]);
+  const refreshConnectors = useCallback(() => fetchDatasources()
+    .then((data) => setConnectors(Array.isArray(data?.connections) ? data.connections : []))
+    .catch(() => {}), []);
   // Connecting or removing a database happens in two other places — the
   // connect form's panel and the connections page — and both already announce
   // it with this event, which is also what the project Context card listens
   // to. Without this the composer's toggles would keep the boot-time list for
   // the rest of the session: a connection made now would never appear, and a
-  // removed one would never leave.
+  // removed one would never leave. A custom MCP server that a sign-in saved
+  // after its form stopped waiting is announced the same way, and lives in
+  // the connections list.
   useEffect(() => {
-    const onChanged = () => { refreshDatasourceConnectors(); refreshCustomConnectors(); };
+    const onChanged = () => { refreshConnectors(); refreshDatasourceConnectors(); refreshCustomConnectors(); };
     window.addEventListener('anton:connections-changed', onChanged);
     return () => window.removeEventListener('anton:connections-changed', onChanged);
-  }, [refreshDatasourceConnectors, refreshCustomConnectors]);
+  }, [refreshConnectors, refreshDatasourceConnectors, refreshCustomConnectors]);
   // That one refresh lands while a fresh connection can still be pending, and
   // the composer offers verified connections only, so without this a database
   // that passes its check a moment later stays absent until a reload.
   usePendingDatasourceRefresh(datasourceConnectors, refreshDatasourceConnectors, orgMode);
 
-  // Routes that allow the sidebar to be collapsed via Cmd+B. Read via
-  // a ref so the keydown listener (mounted once) sees the live route
-  // without needing to rebind on every navigation.
+  // The live route, read via a ref so callbacks bound once (deletion
+  // settlement below) see it without rebinding on every navigation.
   const routeRef = useRef('home');
-  // Global keyboard shortcuts. Cmd/Ctrl+B toggles the sidebar in a Cowork
-  // task or anywhere in Code; Cmd/Ctrl+K opens search; Cmd/Ctrl+N starts a
-  // new task.
+  // Cmd+B opens the drawer in the narrow band, where the docked sidebar's
+  // collapsed state has no visible effect; a ref for the mount-once listener.
+  // Cmd+B's handler is registered once; it toggles through this.
+  const toggleSidebarRef = useRef(() => {});
+  const sidebarPopoutRef = useRef(sidebarPopout);
+  sidebarPopoutRef.current = sidebarPopout;
+  // Global keyboard shortcuts. Cmd/Ctrl+B toggles the sidebar; Cmd/Ctrl+K
+  // opens search; Cmd/Ctrl+N starts a new task.
   useEffect(() => {
     const onKey = (e) => {
       const mod = e.metaKey || e.ctrlKey;
       if (!mod || e.altKey || e.shiftKey) return;
+      // A shortcut the focused control already took is not the app's: in a
+      // doc, Cmd+B bolds and Cmd+K adds a link.
+      if (e.defaultPrevented) return;
       const key = e.key.toLowerCase();
       if (key === 'b') {
-        // Cowork mirrors Main's task-only affordance; Code treats the whole
-        // workspace as one collapsible navigation scope.
-        if (!sidebarCollapsibleRoutes.has(routeRef.current)) return;
+        // The sidebar collapses to its icon rail on every route (ENG-4923).
         e.preventDefault();
-        setSidebarCollapsed((c) => !c);
+        if (sidebarPopoutRef.current) setNavPopoutOpen((open) => !open);
+        else toggleSidebarRef.current();
       } else if (key === 'k') {
         e.preventDefault();
         setSearchOpen(true);
@@ -2270,7 +2769,7 @@ function AppCore() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [sidebarCollapsibleRoutes]);
+  }, [setNavPopoutOpen, setSidebarCollapsed]);
 
   // After a *mouse* click on a button, drop its keyboard focus so a later
   // stray Space/Enter doesn't re-trigger that button (e.g. clicking
@@ -2354,8 +2853,15 @@ function AppCore() {
     if (next === 'code' && !codeModeEnabled) return;
     if (sidebarPopout) setNavPopoutOpen(false);
     if (next === 'code') setCodeWorkspaceMounted(true);
+    // The words typed so far cross the switch (lib/modeSwitchDraft): into
+    // Code's box, or back into New task's when it holds none of its own.
+    if (next === 'code' && workspaceMode !== 'code') carryToCode(getDraft('new'));
+    if (next === 'cowork' && workspaceMode === 'code') {
+      const carried = codeDraftText();
+      if (carried.trim() && !getDraft('new').trim()) setDraft('new', carried);
+    }
     setWorkspaceMode(next);
-  }, [codeModeEnabled, sidebarPopout]);
+  }, [codeModeEnabled, sidebarPopout, workspaceMode, setNavPopoutOpen]);
   const openCode = useCallback(() => changeWorkspace('code'), [changeWorkspace]);
   // Code owns a separate task history, but its route-specific navigation is
   // rendered by the canonical Cowork sidebar instead of a second nested rail.
@@ -2418,11 +2924,50 @@ function AppCore() {
   if (!routerRef.current) routerRef.current = createCoworkRouter();
   // Mobile app (ENG-4023): a tapped push notification opens its route here,
   // including one tapped before the router existed (cold start). No-op elsewhere.
-  useEffect(() => setMobilePushNavigator((path) => { routerRef.current?.navigate(path); }), []);
+  useEffect(() => setMobilePushNavigator((path) => {
+    // Only the push controller delivers a pending tap. An address-bar fragment
+    // must never instruct the app to open an external destination.
+    if (path.startsWith('/artifacts#shared=')) {
+      const params = new URLSearchParams(path.split('#')[1]);
+      const ref = params.get('ref');
+      const [project_id, artifact_id] = ref?.split('/') ?? [];
+      const sharedArtifact = ref ? { project_id, artifact_id } : {};
+      routerRef.current.navigate('/artifacts', { state: { sharedArtifact } });
+    } else {
+      routerRef.current.navigate(path);
+    }
+  }), []);
   const [route, setRoute] = useState(initialNav.route); // home | task | projects | scheduled | schedule-detail | artifacts | customize
+  // Projects, Scheduled and Artifacts, from any entry point; the tracker keeps
+  // the first of each per launch and ignores other routes.
+  useEffect(() => {
+    trackViewOpened(route);
+  }, [route]);
   // Keep a ref of the live route so the keydown listener (bound
   // once on mount) can read it without a re-bind on every nav.
   routeRef.current = effectiveWorkspaceMode === 'code' ? 'code' : route;
+  // The Use Case Gallery column beside Home.
+  // The mode switch's own state (ENG-4923): Compare reached from it is New
+  // task with two models (ENG-5106); Code chosen from it on the web offers
+  // the desktop app.
+  const [homeCompare, setHomeCompare] = useState(false);
+  // A comparison New task just started, for the Compare page to open (and
+  // send its first message) once; it says when it took it.
+  const [compareOpen, setCompareOpen] = useState(null);
+  const [codeOfferOpen, setCodeOfferOpen] = useState(false);
+  // A website link opens the gallery on its use case once Home has taken it;
+  // until then the gallery doesn't open by itself.
+  const [linkWaitingAtLoad] = useState(() => siteLinkWaiting());
+  const gallery = useHomeGallery({
+    ...homeGalleryInputs({ route, workspaceMode: effectiveWorkspaceMode, isMobile }),
+    // Not at phone width, in the browser as in the mobile app (ENG-4923):
+    // the gallery is a desktop-sized way in, and a phone's Home has no room.
+    offered: galleryOffered({ isWeb: host.isWeb, platformUi: PLATFORM_UI, isMobileShell: host.isMobileShell || isMobile }),
+    tasks,
+    tasksStatus,
+    firstRun,
+    holdForLink: linkWaitingAtLoad,
+  });
   // Route-aware gravity-field intensity: dense work surfaces quiet the
   // light-mode field (gf-quiet + gravity-field.css) so it never competes
   // with content; the home stage keeps the full ambient motion.
@@ -2436,13 +2981,28 @@ function AppCore() {
     window.gravityField?.setFrameRate?.(denseWorkspace ? 1 : 4);
     return () => document.body.classList.remove('gf-quiet');
   }, [effectiveWorkspaceMode, route]);
-  // Cowork preserves Main's focused task-only collapse behavior. Code's
-  // project, connector, skill, new-task, and task surfaces all share one
-  // stable desktop navigation pane, so collapse is available throughout the
-  // workspace. Narrow/tablet layouts continue to use the overlay drawer.
-  const activeSidebarRoute = effectiveWorkspaceMode === 'code' ? 'code' : route;
-  const sidebarCanCollapse = !sidebarPopout && sidebarCollapsibleRoutes.has(activeSidebarRoute);
-  const sidebarCollapsedEffective = sidebarCanCollapse && sidebarCollapsed;
+  // The docked sidebar collapses to its icon rail on every route, in Cowork
+  // and Code alike (ENG-4923). Narrow/tablet layouts keep the overlay drawer.
+  const sidebarCanCollapse = !sidebarPopout;
+  // The desktop sidebar steps down to its rail, leaving the saved choice
+  // alone, in a narrow window, and in a wider one while a docked right-hand
+  // panel leaves the page too little room. Expanding it then keeps it open
+  // until the reason changes.
+  const dockedPanels = useDockedPanels();
+  const panelCrowds = !host.isWeb && !isMobile && panelCrowdsSidebar(windowWidth, dockedPanels.widest);
+  const crowdedBy = panelCrowds ? 'panel' : (!host.isWeb && isNarrow && !isMobile ? 'window' : null);
+  const [openThoughCrowdedBy, setOpenThoughCrowdedBy] = useState(null);
+  if (openThoughCrowdedBy && openThoughCrowdedBy !== crowdedBy) setOpenThoughCrowdedBy(null);
+  const sidebarCollapsedEffective = sidebarCanCollapse && (sidebarCollapsed || (crowdedBy && !openThoughCrowdedBy));
+  const toggleSidebarCollapsed = () => {
+    if (crowdedBy) {
+      setOpenThoughCrowdedBy(sidebarCollapsedEffective ? crowdedBy : null);
+      if (sidebarCollapsedEffective) setSidebarCollapsed(false);
+      return;
+    }
+    setSidebarCollapsed((c) => !c);
+  };
+  toggleSidebarRef.current = toggleSidebarCollapsed;
   const [activeTaskId, setActiveTaskId] = useState(initialNav.activeTaskId);
   // Long-running destructive requests must reconcile against wherever the
   // user navigated while they were in flight, not the render that launched
@@ -2475,7 +3035,9 @@ function AppCore() {
   // Never re-synced from settings after that: its whole point is that it
   // always tracks Settings live, server-side, without the renderer needing
   // to know the current planning/coding/router model.
-  const [selectedModel, setSelectedModel] = useState(MODEL_ROUTER);
+  const [pickedModel, setSelectedModel] = useState(MODEL_ROUTER);
+  // A pick ZDR now blocks shows and sends as Model Router, as a task's does; the pick comes back if ZDR goes off.
+  const selectedModel = shownModelPick(pickedModel, settings, MODEL_ROUTER);
   // Reasoning-effort pick for the home/new-task composer (ENG-1940) —
   // sibling state to selectedModel. '' means "no explicit pick, use the
   // model's (or account's) default effort" — never re-synced from
@@ -2512,84 +3074,64 @@ function AppCore() {
 
   const toastManager = useToastManager();
   useEffect(() => { toastManagerRef.current = toastManager; }, [toastManager]);
-  // OTA UI update + shell (desktop binary) update lifecycle — status, the
-  // apply/download/dismiss handlers, and the host subscriptions that feed
-  // them — all live in useAppUpdates.
   const {
-    updateStatus,
-    shellUpdate,
-    shellAutoUpdate,
-    shellUpdateDismissed,
-    handleApplyUpdate,
-    handleDownloadShellUpdate,
-    handleShellAutoUpdateDownload,
-    handleShellAutoUpdateInstall,
-    handleShellAutoUpdateRetry,
-    handleShellAutoUpdateAction,
+    updateState,
+    updateBanner,
+    handleUpdateAction,
     dismissShellUpdate,
   } = useAppUpdates();
-  /* The OTA update curtain covers the window while an update downloads and
-     the UI reloads. It counts as an overlay, so the desktop browser pane's
-     native view steps aside rather than draw over it. */
-  const updateCurtainUp = updateStatus?.phase === 'downloading' || updateStatus?.phase === 'reloading';
-  useNativeOverlay(updateCurtainUp);
+  const updateCurtainUp = updateState?.applying === 'downloading' || updateState?.applying === 'reloading';
 
-  // Collapse the three update mechanisms into one shell-first banner (or null).
-  // The manual notice is dismissal-filtered here before it can win the slot.
-  const updateBanner = deriveUpdateBanner({
-    ota: updateStatus,
-    shellAuto: shellAutoUpdate,
-    // Linux ships a .deb, which is installed rather than launched, so the
-    // notice names the install command instead of saying to open it.
-    shellManual: shellUpdate && shellUpdate.version !== shellUpdateDismissed
-      ? { version: shellUpdate.version, debInstaller: host.getPlatform() === 'linux' }
-      : null,
-  }, tApp);
   // Close Settings once a restart is underway. Its "Restart now" buttons wait
   // on requests that resolve only as the window reloads or the app quits, so
   // without this the modal stays up over the update overlay.
-  const restartInProgress = restartUnderway({ ota: updateStatus, shellAuto: shellAutoUpdate });
+  const restartInProgress = restartUnderway(updateState);
   useEffect(() => {
     if (restartInProgress) setSettingsOpen(false);
   }, [restartInProgress]);
-  const handleUpdateAction = useCallback((action) => {
-    if (action === 'apply-ota') return handleApplyUpdate();
-    if (action === 'shell-auto') return handleShellAutoUpdateAction();
-    if (action === 'download-installer') return handleDownloadShellUpdate();
-    return undefined;
-  }, [handleApplyUpdate, handleShellAutoUpdateAction, handleDownloadShellUpdate]);
+
+  // Merges a warmed transcript in without disturbing a live conversation:
+  // anything mid-stream, or already filled, keeps what it has.
+  // Shared by the startup warm-up and Home's finished tasks (ENG-5106).
+  const warmTranscript = useCallback((id, msgs, page) => setTasks((prev) => prev.map((t) => {
+    if (t.id !== id) return t;
+    const local = Array.isArray(t.messages) ? t.messages : [];
+    if (local.length > 0) return t;   // covers _streaming too: the placeholder is an element
+    // The warm-up fetches a page, not the whole history, so the boundary has
+    // to come from what it actually loaded. Hardcoding "nothing more to
+    // load" here is what hid "load earlier" on every recently-opened task.
+    return {
+      ...t,
+      messages: msgs,
+      messagesStatus: 'loaded',
+      hasMoreMessages: page?.hasMoreMessages ?? false,
+      messagesCursor: page?.messagesCursor ?? null,
+    };
+  })), []);
+
+  // Starts from serverOnline's initial value, so web (which starts online)
+  // doesn't read the first render as the server coming online and load
+  // everything twice. The effect below keeps it in step afterwards.
+  const wasOnlineRef = useRef(serverOnline);
 
   // Load data from server on mount
   const refreshData = useCallback(() => {
     fetchHealth().then((h) => {
       setHealth(h);
-      setServerOnline(h.status === 'ok');
+      logServerVersions(h);
+      const online = h.status === 'ok';
+      // This refresh already sent every other read: don't let the flip it
+      // causes send them all again.
+      if (online) wasOnlineRef.current = true;
+      setServerOnline(online);
     });
     // A retry after a failure must look like it did something; without this
     // the error copy sits there until the request resolves.
     setTasksStatus((prev) => (prev === 'failed' ? 'loading' : prev));
-    // Merges a warmed transcript in without disturbing a live conversation:
-    // anything mid-stream, or already filled, keeps what it has.
-    const warmTranscript = (id, msgs, page) => setTasks((prev) => prev.map((t) => {
-      if (t.id !== id) return t;
-      const local = Array.isArray(t.messages) ? t.messages : [];
-      if (local.length > 0) return t;   // covers _streaming too: the placeholder is an element
-      // The warm-up fetches a page, not the whole history, so the boundary has
-      // to come from what it actually loaded. Hardcoding "nothing more to
-      // load" here is what hid "load earlier" on every recently-opened task.
-      return {
-        ...t,
-        messages: msgs,
-        messagesStatus: 'loaded',
-        hasMoreMessages: page?.hasMoreMessages ?? false,
-        messagesCursor: page?.messagesCursor ?? null,
-      };
-    }));
-    // Claimed synchronously, not on resolve: refreshData re-enters on the
-    // serverOnline false->true flip that its own fetchHealth above causes, and
-    // /health beats a 200-conversation list every time — so latching in the
-    // .then() below left the second entry still unwarmed and fired the fan-out
-    // twice, the exact 100 requests this gate exists to prevent.
+    // Claimed synchronously, not on resolve: refreshData can re-enter before
+    // the list returns (the server coming online, a manual start), and a
+    // claim taken in the .then() below would let that second entry fire the
+    // fan-out again, the exact 100 requests this gate exists to prevent.
     const warming = !warmedRef.current;
     if (warming) warmedRef.current = true;
     fetchSessions(warming ? { onItems: warmTranscript } : {}).then((data) => {
@@ -2618,10 +3160,11 @@ function AppCore() {
         onboardingFreshnessResolvedRef.current = true;
         if (data.length > 0) dismissIfUntouched();
       }
+      if (warming) warmingIdsRef.current = new Set(data.slice(0, WARMED_CONVERSATIONS).map((t) => t.id));
       setTasks((prev) => mergeTasksFromServer(data, prev).filter((t) => !deletedTaskIdsRef.current.has(t.id)));
     });
     fetchProjects().then((data) => { if (Array.isArray(data)) setProjects(data); }).finally(() => setProjectsLoaded(true));
-    reloadArtifacts().finally(() => setArtifactsLoaded(true));
+    reloadArtifacts();
     fetchPins().then((data) => setPins(data.pins || []));
     refreshSchedules().catch(() => {});
     fetchDatasources()
@@ -2629,14 +3172,23 @@ function AppCore() {
       .catch(() => setConnectors([]));
     refreshDatasourceConnectors();
     refreshCustomConnectors();
+    const settingsAskedAt = Date.now();
+    const settingsScope = zdrScopeRef.current;
     fetchSettings().then((data) => {
       if (data && typeof data === 'object') {
+        noteZdrRead(data.routing, settingsAskedAt, settingsScope);
         setSettings((prev) => ({ ...prev, ...data }));
         setSettingsLoaded(true);
       }
     });
     readVoiceStatus();
-  }, [refreshSchedules, reloadArtifacts, readVoiceStatus]);
+  }, [refreshSchedules, reloadArtifacts, readVoiceStatus, warmTranscript, noteZdrRead]);
+
+  // A switch carried across its reload holds its cover until the sidebar has
+  // the new organization's tasks and projects, so the app never shows empty.
+  useEffect(() => {
+    if (tasksStatus !== 'loading' && projectsLoaded) orgSwitchLanded();
+  }, [tasksStatus, projectsLoaded]);
 
   useEffect(() => {
     refreshData();
@@ -2687,8 +3239,8 @@ function AppCore() {
   // user manually starting, etc.), re-fetch everything. Without this,
   // the initial refreshData() on a slow-cold-boot returns empties and
   // the UI is stuck showing "configure anton" until the user cycles
-  // the toggle by hand.
-  const wasOnlineRef = useRef(false);
+  // the toggle by hand. A flip refreshData's own health check caused is
+  // not one of those: it already sent every read alongside that check.
   useEffect(() => {
     if (serverOnline && !wasOnlineRef.current) {
       refreshData();
@@ -2716,7 +3268,7 @@ function AppCore() {
   // the previous hand-rolled banner (these need action, not a fade-out).
   useEffect(() => {
     return host.onOAuthRefreshError((payload) => {
-      toastManager.add({
+      toastManagerRef.current?.add({
         type: payload.permanent ? 'danger' : 'warning',
         timeout: 0,
         title: withBold(
@@ -2729,16 +3281,19 @@ function AppCore() {
   }, []);
 
   const saveSettings = useCallback(async (patch) => {
+    const savedAt = Date.now();
+    const savedScope = zdrScopeRef.current;
     const result = await updateSettings(patch);
     // Only acknowledged writes or a successful canonical read enter App state.
     // Drafts and failed-read fallback values never become committed settings.
+    noteZdrRead(result.settings?.routing, savedAt, savedScope);
     setSettings((prev) => ({ ...prev, ...(result.settings || result.committedPatch) }));
     fetchHealth().then((h) => {
       setHealth(h);
       setServerOnline(h.status === 'ok');
     });
     return result;
-  }, []);
+  }, [noteZdrRead, setServerOnline]);
   // A held step's card can turn Approve browser steps off (its Skip approvals).
   useEffect(() => setBrowserSettingSaver(saveSettings), [saveSettings]);
 
@@ -2770,6 +3325,19 @@ function AppCore() {
     projectDetailPending != null &&
     !(selectedProject && (selectedProject.id === projectDetailPending || selectedProject.name === projectDetailPending));
   const selectedProjectForView = projectDetailResolving ? null : selectedProject;
+  // Attachments are drafted per composer, under the same key as its text
+  // (see Composer's useDraft), so they survive switching threads.
+  const composerDraftKey = route === 'task'
+    ? (currentTask?.id ?? activeTaskId ?? null)
+    : route === 'projects' && selectedProjectForView
+      ? `project:${selectedProjectForView.id || selectedProjectForView.name}`
+      : 'new';
+  const [composerAttachments, setComposerAttachments] = useDraftAttachments(composerDraftKey);
+  // Clears only what was sent, so a file added while the send ran stays drafted.
+  const clearSentComposerAttachments = (sent) => {
+    const ids = new Set(sent.map((a) => a?.id));
+    setComposerAttachments((prev) => prev.filter((a) => !ids.has(a.id)));
+  };
   const currentTaskProject = resolveTaskProject(currentTask, runnableProjects) || runnableSelectedProject;
   const currentTaskModel = currentTask?.model
     ? (sendableModelId(currentTask.model) === MODEL_ROUTER_ID
@@ -2793,7 +3361,7 @@ function AppCore() {
   const airAvailableForSwitch =
     (settings.recommendedModels?.['minds-cloud'] || []).includes(MINDSHUB_AIR_MODEL_ID)
     && !isModelLocked(settings.modelEnabled, MINDSHUB_AIR_MODEL_ID);
-  const handleSwitchToAirAndResend = (text, attachments = null) => {
+  const handleSwitchToAirAndResend = (text, attachments = null, docContext = null) => {
     if (!currentTask || !text) return;
     // Persist the switch on the task so follow-up sends stay on Air, and
     // override the same send explicitly — the state write isn't visible to
@@ -2801,7 +3369,7 @@ function AppCore() {
     setTasks((prev) => prev.map((t) => (t.id === currentTask.id ? { ...t, model: MINDSHUB_AIR_MODEL_ID } : t)));
     /* `attachments` is the failed message's own list, so its files go with the
        resend and the composer's staged files stay put. */
-    handleSendInTask(text, attachments, { modelOverride: MINDSHUB_AIR_MODEL_ID });
+    handleSendInTask(text, attachments, { modelOverride: MINDSHUB_AIR_MODEL_ID, docContext });
   };
 
   useEffect(() => {
@@ -2812,6 +3380,24 @@ function AppCore() {
       setComposerBrowserOff(false);
     }
   }, [route]);
+
+  // A run opened before it saved its prompt, such as one just started with
+  // Run now, loads with no question; the stream names it but doesn't carry it.
+  const loadTurnQuestion = useCallback(async (taskId, userMessageId) => {
+    const task = tasksRef.current.find((t) => t.id === taskId);
+    if (task?.messages?.some((m) => m?.id === userMessageId)) return true;
+    const fresh = await fetchSession(taskId).catch(() => null);
+    if (unmountedRef.current || !Array.isArray(fresh?.messages)) return false;
+    const question = applySessionMessages(taskId, fresh.messages)
+      .find((m) => m.role === 'user' && m.id === userMessageId);
+    if (!question) return false;
+    setTasks((prev) => prev.map((t) => {
+      if (t.id !== taskId) return t;
+      const messages = withTurnQuestion(t.messages, question);
+      return messages === t.messages ? t : { ...t, messages };
+    }));
+    return true;
+  }, []);
 
   // Phase 2 reconnect — when the user opens a conversation whose
   // turn is still running server-side (closed-tab-and-came-back, or
@@ -2825,11 +3411,11 @@ function AppCore() {
   // buildStreamHandlers() refactor is a fine follow-up once both
   // paths have stabilised.)
   const reconnectInFlight = useCallback(async (taskId) => {
-    if (!taskId) return false;
+    if (!taskId || unmountedRef.current) return false;
     // A tail or send registered here, or a send holding the slot while it
     // uploads. A second stream would abort it, whoever holds the shared slot.
     const alreadyStreamingHere = () => (
-      liveStreamsRef.current.has(taskId) || activeStreamingTaskIdRef.current === taskId
+      liveStreamsRef.current.has(taskId) || settingUpHere(taskId)
     );
     if (alreadyStreamingHere()) return true;
     let status;
@@ -2838,7 +3424,9 @@ function AppCore() {
     } catch {
       return false;
     }
-    if (!status || !status.in_flight) return false;
+    // Unmount may happen while the probe is pending. Do not open a stream
+    // for an App that is gone, even when the server still has a live turn.
+    if (unmountedRef.current || !status || !status.in_flight) return false;
     // A send or queued drain may have started here while the probe was out.
     if (alreadyStreamingHere()) return true;
 
@@ -2848,6 +3436,7 @@ function AppCore() {
     markInFlight(taskId);
 
     let streamState = initialStreamState();
+    let questionLoad;
 
     const flushStreaming = () => {
       if (!isCurrentStream(taskId, ctrl)) return;
@@ -2861,6 +3450,9 @@ function AppCore() {
           steps: streamState.steps,
           currentThought: streamState.currentThought,
           firstTake: visibleFirstTake(streamState.firstTake),
+          webSources: streamState.webSources,
+          webSearching: streamState.webSearching,
+          stepSources: streamState.stepSources,
           startedAt: streamState.startedAt,
           streamStatus: streamState.status,
           harness: streamState.harness,
@@ -2870,8 +3462,7 @@ function AppCore() {
 
     const streamFlush = frameScheduler(() => flushSync(flushStreaming));
 
-    activeStreamingTaskIdRef.current = taskId;
-    activeStreamProducedRef.current = false; // fresh stream: no events yet
+    reserveStreamSlot(taskId);
     const ctrl = tailInFlight(taskId, {
       fromSeq: 0, // Replay from the start — the reducer is idempotent
                   // over text deltas, and from_seq=0 keeps the rebuild
@@ -2883,6 +3474,9 @@ function AppCore() {
         handleArtifactCheckEvent(ev);
         streamState = reduceStream(streamState, ev);
         stampUserMessageIdOnTasks([taskId], streamState.userMessageId);
+        if (streamState.userMessageId && !questionLoad) {
+          questionLoad = loadTurnQuestion(taskId, streamState.userMessageId);
+        }
         updateLiveStepsAndDrainQueue([taskId], streamState.steps);
         const open = streamState.steps.find((s) => s.status === 'in_progress' && s._isScratchpad);
         if (open?._scratchpadTabId) {
@@ -2895,9 +3489,15 @@ function AppCore() {
         const superseded = !isCurrentStream(taskId, ctrl);
         releaseStream(taskId, ctrl);
         if (superseded) return;
+        // The first read can still be pending when a short run finishes.
+        // Retry once if it missed the prompt, without delaying the answer.
+        const questionId = streamState.userMessageId;
+        questionLoad?.then((loaded) => {
+          if (!loaded && !unmountedRef.current) return loadTurnQuestion(taskId, questionId);
+        });
         if (activeStreamCtrlRef.current === ctrl) activeStreamCtrlRef.current = null;
         releaseSlotClaim(taskId);
-        markInFlightDone(taskId);
+        markTurnEnded(taskId);
         releaseLiveSteps([taskId]);
         // Text still being written when the stream ended is the answer.
         streamState = settleRound(streamState);
@@ -2910,16 +3510,15 @@ function AppCore() {
            narration this message dropped before a tool call. */
         const finalFigureSources = rebaseFigureSources(streamState.figureSources, streamState.answerText, finalContent, streamState.bodyTextMap);
         // The persisted row's real id, off response.completed/
-        // failed — absent for an empty/config-error turn (nothing persisted).
+        // failed — absent for an empty turn (nothing persisted).
         const finalAssistantMessageId = streamState.assistantMessageId;
         const finalIncompleteReason = streamState.incompleteReason;
-        const configErrorInBody = finalContent && isAntonConfigError(finalContent, null);
-        // Activation gate (ENG-736): a completed turn (status 'done') is a real
-        // answer (success), unless a config error was wrapped into its 200 body.
-        // A reconnect that saw no completion records nothing.
+        // A completed turn (status 'done') is a real answer. Its text is never
+        // read as a provider error: answers can quote those strings, and real
+        // provider failures arrive as response.failed. A reconnect that saw no
+        // completion records nothing.
         fireFirstResponse(classifyFirstResponse({
-          completed: streamState.status === 'done',
-          isConfigError: !!configErrorInBody,
+          completed: streamState.status === 'done' && finalIncompleteReason !== 'user_stopped',
         }));
         setTasks((prev) => prev.map((t) => {
           if (t.id !== taskId) return t;
@@ -2927,12 +3526,10 @@ function AppCore() {
           // finished message instead of vanishing with the live row (ENG-3554).
           const leavingTake = t.messages.find((m) => m.role === '_streaming')?.firstTake?.text || '';
           const msgs = markActivityDone(removeThinkingPlaceholder(stripStreaming(t.messages)));
-          if (configErrorInBody) {
-            return { ...t, status: 'idle', messages: [...msgs, { role: 'provider_required' }] };
-          }
-          return finalContent
+          return finalContent || keepsTurnWithoutText(finalIncompleteReason, finalSteps)
             ? { ...t, status: 'idle', messages: [...msgs, {
                 role: 'assistant',
+                _replyToUserId: questionId,
                 content: finalContent,
                 // Client-only: lets its steps fold shut instead of vanishing
                 // when the live turn is swapped for this message (ENG-3554).
@@ -2943,17 +3540,20 @@ function AppCore() {
                 endedAt: finalEndedAt,
                 harness: finalHarness,
                 ...(finalFigureSources ? { figureSources: finalFigureSources } : {}),
+                ...(streamState.servedModels ? { servedModels: streamState.servedModels } : {}),
+                ...(streamState.webSources ? { webSources: streamState.webSources } : {}),
+                ...(streamState.stepSources ? { stepSources: streamState.stepSources } : {}),
                 ...(finalAssistantMessageId ? { id: finalAssistantMessageId } : {}),
                 ...(finalIncompleteReason ? { incompleteReason: finalIncompleteReason } : {}),
               }] }
             : { ...t, status: 'idle', messages: msgs };
         }));
-        if (finalContent && !configErrorInBody) {
+        if (finalContent) {
           persistTurnState(taskId, finalAssistantMessageId, finalSteps, finalStartedAt);
-          // Open the side panel if the agent streamed a connect form.
+          // Open the form modal if the agent streamed a connect form.
           openStreamedForm(taskId, finalContent);
         }
-        reloadArtifacts();
+        reloadArtifactsAfterTurn();
         // A reconnect tail also holds the shared stream slot, so a message
         // queued against any task while it ran must be drained here too —
         // otherwise it strands at "N queued · waiting for Anton" (ENG-1378).
@@ -2987,32 +3587,52 @@ function AppCore() {
     activeStreamCtrlRef.current = ctrl;
     registerStream(taskId, ctrl);
     return true;
-  }, [markInFlight, markInFlightDone, handleStreamError, registerStream, releaseStream, setStreamPad, releaseSlotClaim]);
+  }, [markInFlight, markTurnEnded, handleStreamError, registerStream, releaseStream, setStreamPad, releaseSlotClaim, settingUpHere, loadTurnQuestion, reloadArtifactsAfterTurn]);
 
   /*
    * A dropped connection, not a failed turn: keep trying to reach the turn
    * until it is back, then take the error away. A turn still running is
    * reattached (its stream replays from the start); one that finished
    * meanwhile has its answer, or its saved failure, loaded in place of the
-   * error. The error stays, without "Trying to reconnect", once the tries run
-   * out, the turn is gone without an ending, or another turn takes over.
+   * error: what opening the app again would show. The first tries are quiet
+   * (ENG-6107): the chat says it is getting the latest updates, and only once
+   * QUIET_RECONNECT_TRIES have missed does the error show, counting down to
+   * the next try. It keeps trying, a few seconds apart and then every half
+   * minute, tries at once when the app comes back (a phone unlocked, the
+   * window focused) and, for a page that came back to a dead connection
+   * (`immediate`), right away. The error stays, without the countdown,
+   * once the turn is gone without an ending or another turn takes over.
    */
-  const recoverDroppedTurn = useCallback(async (cid) => {
+  const recoverDroppedTurn = useCallback(async (cid, { immediate = false } = {}) => {
     if (!cid || droppedRecoveryRef.current.has(cid)) return;
     droppedRecoveryRef.current.add(cid);
-    const current = () => tasksRef.current.find((t) => t.id === cid);
+    // Gone once the App unmounts, which ends the loop at its next check.
+    const current = () => (unmountedRef.current ? undefined : tasksRef.current.find((t) => t.id === cid));
     const settle = (update) => setTasks((prev) => prev.map((t) => (
       t.id === cid && droppedError(t) ? update(t) : t
     )));
+    // Another path reattached to the turn while this one waited (opening
+    // the task, the in-flight poll): it is reached, so the drop's rows go,
+    // unless a newer question took the conversation over.
+    const reachedElsewhere = () => {
+      if (!liveStreamsRef.current.has(cid)) return;
+      settle((t) => (droppedTurnTakenOver(t.messages, droppedError(t))
+        ? t
+        : { ...t, messages: withoutDroppedRows(t.messages, droppedError(t)) }));
+    };
     try {
-      for (const delay of RECONNECT_DELAYS_MS) {
-        await waitOrOnline(delay);
-        if (!droppedError(current()) || hasLiveTurnHere(cid)) return;
+      for (let attempt = 0; ; attempt += 1) {
+        // A page that came back to a dead connection tries at once.
+        const delay = immediate && attempt === 0 ? 0 : reconnectDelayMs(attempt);
+        settle((t) => ({ ...t, messages: retryAt(t.messages, Date.now() + delay, attempt) }));
+        await waitToRetry(delay);
+        if (!droppedError(current()) || hasLiveTurnHere(cid)) return reachedElsewhere();
+        settle((t) => ({ ...t, messages: retryAt(t.messages, null) }));
         let status;
         try {
           status = await fetchInFlightStatus(cid, { strict: true, timeoutMs: SHORT_REQUEST_TIMEOUT_MS });
         } catch { continue; } // Still offline.
-        if (!droppedError(current()) || hasLiveTurnHere(cid)) return;
+        if (!droppedError(current()) || hasLiveTurnHere(cid)) return reachedElsewhere();
         if (status?.in_flight) {
           if (await reconnectInFlight(cid).catch(() => false)) {
             settle((t) => ({ ...t, messages: withoutDroppedRows(t.messages, droppedError(t)) }));
@@ -3022,52 +3642,105 @@ function AppCore() {
         }
         let loaded = null;
         try {
-          loaded = await loadSessionMessagesWithRetry(cid, { timeoutMs: SHORT_REQUEST_TIMEOUT_MS });
+          loaded = await loadSessionMessagesWithRetry(cid, { timeoutMs: SHORT_REQUEST_TIMEOUT_MS, unmountedRef });
         } catch { continue; }
+        if (!droppedError(current()) || hasLiveTurnHere(cid)) return reachedElsewhere();
         if (!loaded) continue;
-        if (!droppedError(current()) || hasLiveTurnHere(cid)) return;
         const knownIds = knownIdsOf(cid);
         settle((t) => {
           if (!historyEndsTurn(loaded.messages, droppedError(t)?._userMessageId)) return t;
           const hasError = loaded.messages.some((m) => m.role === 'error' || m.role === 'provider_required');
+          // The person may have seen the error and left: the answer is new.
           return {
-            ...t,
+            ...touchedAtTurnEnd(t),
             status: hasError ? 'error' : 'idle',
             messages: mergeMessagePage(withoutDroppedRows(t.messages, droppedError(t)), loaded.messages, knownIds),
             ...reconcilePaginationState(t, loaded),
           };
         });
+        // The turn finished while the connection was down: its artifacts too.
+        reloadArtifactsAfterTurn();
         return;
       }
     } finally {
       droppedRecoveryRef.current.delete(cid);
       settle((t) => ({ ...t, messages: stopReconnecting(t.messages) }));
     }
-  }, [hasLiveTurnHere, reconnectInFlight]);
+  }, [hasLiveTurnHere, reconnectInFlight, reloadArtifactsAfterTurn]);
   recoverDroppedTurnRef.current = recoverDroppedTurn;
 
   // Navigation intent only: flipping route + activeTaskId drives the URL to
   // `/c/:id`, whose loader + openConversation() (below) do the hydration and
   // stream reattach — so sidebar click / deep link / refresh / Back all run one
   // path.
-  const selectTask = (id) => {
+  // `from` is set only where the person picks an existing chat. The app's own
+  // moves to a chat (a resumed send, a voice call's work) pass none.
+  const selectTask = (id, from) => {
+    if (from && id && !(route === 'task' && activeTaskId === id)) trackTaskOpened(from);
     if (sidebarPopout) setNavPopoutOpen(false);
+    // A doc or an artifact waiting to dock beside another chat (one that never
+    // showed) is not brought up later, when that chat is opened for something
+    // else.
+    setToDock((d) => (d && ![d.taskId, d.placeholderId].includes(id) ? null : d));
     setWorkspaceMode('cowork');
-    // Clear the composer here (the sync nav intent), not in openConversation:
-    // that runs after the async loader and would wipe a queued-message redirect
-    // ChatView stages for the conversation. Matches staging's ordering.
-    setComposerAttachments([]);
     setActiveTaskId(id);
     setRoute('task');
   };
+  // Nor once the person leaves the chat page before that chat showed.
+  const lastRoute = useRef(route);
+  useEffect(() => {
+    if (lastRoute.current === 'task' && route !== 'task') setToDock(null);
+    lastRoute.current = route;
+  }, [route]);
+  const selectTaskRef = useRef(selectTask);
+  selectTaskRef.current = selectTask;
+  /* A floating widget's header (ENG-5836, the owner's feedback): "Open in Cowork" shows its task (main brought the
+     window up); "Ask about this" goes to the call when one is up, with the widget as context, else into its task. */
+  const widgetAskRef = useRef(null);
+  widgetAskRef.current = ({ card, text = '', open = false, task: toTask = false } = {}) => {
+    const taskId = card?.goal_id ? String(card.goal_id) : '';
+    const task = taskId ? tasksRef.current.find((t) => t.id === taskId) : null;
+    if (open) { if (task) selectTaskRef.current(task.id, 'widget'); return; }
+    const words = String(text || '').trim();
+    if (!words) return;
+    // A change said by voice and typed into the widget's ask row (W3): its task makes it, never the call again.
+    if (toTask) { if (task) { startWidgetUpdateRef.current(task.id, words); void handleSendInTask(words, null, { targetTask: task, origin: 'voice' }); } return; }
+    const about = `About the widget "${String(card?.title || 'widget').slice(0, 120)}"${task ? ` (in the task "${task.title}")` : ''}: ${words}`;
+    if (voiceCall.isOn()) {
+      void Promise.resolve(operateFromCallRef.current?.(about)).then((answer) => {
+        const said = typeof answer === 'string' ? answer : answer?.text;
+        if (said && String(said).trim()) voiceCall.announce(String(said));
+      }).catch(() => {});
+      return;
+    }
+    if (task) { startWidgetUpdateRef.current(task.id, words); void handleSendInTask(words, null, { targetTask: task }); }
+  };
+  useEffect(() => host.onWidgetAsk?.((ask) => widgetAskRef.current?.(ask)) ?? undefined, []);
+  // A floating widget follows its task: at each turn's end there, the task's latest widget version replaces it in place
+  // (once per new version: floatWidget skips one already floated), and a change that brought none says so over the old.
+  useEffect(() => onAnyTurnEnd((ids, { error }) => { void refreshFloatingWidgetsRef.current(ids, error); }), []);
+  // A preview's Open chat (lib/originChat): shows a chat, the previewed doc or
+  // artifact docked beside it, and says beforehand whether it can be opened.
+  const originChat = useMemo(() => ({
+    open: (id, { dock } = {}) => {
+      if (dock) setToDock({ taskId: id, ...dock });
+      selectTaskRef.current(id, 'artifact');
+    },
+    check: (id) => checkOriginChat(id, {
+      tasks: tasksRef.current,
+      deletedIds: deletedTaskIdsRef.current,
+      fetchStatus: (chatId) => fetchConversationStatus(chatId, { timeoutMs: SHORT_REQUEST_TIMEOUT_MS }),
+    }),
+  }), []);
 
-  // Hydrate + reattach the conversation the `/c/:id` route resolved. `loaded` is
-  // the loader result: `{ task }`, `{ optimistic: true }` (new-chat mid-send —
-  // messages live locally, don't clobber), or `{ unavailable: true }` (transient
-  // failure).
-  const openConversation = useCallback((id, loaded) => {
-    setActiveTaskId(id);
-    setRoute('task');
+  // Hydrate + reattach a conversation. `loaded` is the `/c/:id` loader result:
+  // `{ task }`, `{ optimistic: true }` (new-chat mid-send — messages live
+  // locally, don't clobber), or `{ unavailable: true }` (transient failure).
+  // openConversation (below) runs it for the chat it shows; it also loads a
+  // chat a turn is sent into while another page stays on screen (the artifact
+  // viewer's hand-off, ENG-4560). `visit: false` leaves recents ordering alone
+  // then, since nobody opened the chat.
+  const hydrateConversation = useCallback((id, loaded, { visit = true } = {}) => {
     // Composer is cleared by selectTask (sync), not here — see there. On a
     // loader failure flag it for a retry; any resolvable result clears a stale
     // error. The render only shows it when the conversation is absent locally,
@@ -3091,7 +3764,7 @@ function AppCore() {
     // Is this conversation actually mid-stream right now? If yes, we LEAVE
     // running indicators alone. If no, reconcile strips zombie placeholders
     // and collapses stale step state.
-    const isLive = activeStreamingTaskIdRef.current === id;
+    const isLive = settingUpHere(id);
     // Cross-client cache (Option B): when the server says this
     // conversation's producer is still running, skip the "things stopped"
     // continuation prompt — the reconnect above attaches to the live tail.
@@ -3101,12 +3774,14 @@ function AppCore() {
     // pins + the capped recents list. Runs before the empty-transcript return
     // below so every successful open updates recency — matching the prior
     // selectTask path, which recorded a visit regardless of message count.
-    recordTaskVisit(fresh, false).then(() => {
-      fetchPins().then((data) => setPins(data.pins || []));
-      fetchSessions().then((data) => {
-        if (Array.isArray(data)) setTasks((prev) => mergeTasksFromServer(data, prev).filter((t) => !deletedTaskIdsRef.current.has(t.id)));
-      });
-    }).catch(() => {});
+    if (visit) {
+      recordTaskVisit(fresh, false).then(() => {
+        fetchPins().then((data) => setPins(data.pins || []));
+        fetchSessions().then((data) => {
+          if (Array.isArray(data)) setTasks((prev) => mergeTasksFromServer(data, prev).filter((t) => !deletedTaskIdsRef.current.has(t.id)));
+        });
+      }).catch(() => {});
+    }
 
     // A delete left unconfirmed here may have committed since; this page shows it.
     const pendingCut = unconfirmedDeletesRef.current[id];
@@ -3126,7 +3801,7 @@ function AppCore() {
       // Unless the page proves a pending delete took everything. A turn just
       // sent here is not on the server yet, so it keeps the rows.
       const emptiedByCut = cutCommitted
-        && activeStreamingTaskIdRef.current !== id && !hasLiveTurnHere(id);
+        && !settingUpHere(id) && !hasLiveTurnHere(id);
       // An empty page means every row this read knew of is gone; rows that
       // arrived after it began stay. The cut's own ids count as known: a read
       // started during the DELETE predates the rows that delete's resync wrote.
@@ -3193,24 +3868,35 @@ function AppCore() {
       ? prev.map((t) => (t.id === id ? patch(t) : t))
       : [patch(fresh), ...prev]));
     if (cutCommitted) settleCut();
-  }, [reconnectInFlight]);
+  }, [reconnectInFlight, settingUpHere, hasLiveTurnHere]);
 
-  const newTask = () => {
+  // Show the conversation the `/c/:id` route resolved, and hydrate it.
+  const openConversation = useCallback((id, loaded) => {
+    setActiveTaskId(id);
+    setRoute('task');
+    hydrateConversation(id, loaded);
+  }, [hydrateConversation]);
+
+  const newTask = useCallback(() => {
     if (sidebarPopout) setNavPopoutOpen(false);
     setWorkspaceMode('cowork');
     setActiveTaskId(null);
-    setComposerAttachments([]);
     setComposerPrefill(null);
     setRoute('home');
-  };
+  }, [sidebarPopout, setNavPopoutOpen]);
 
   const handleNavigateHomeWithPrefill = (text, projectName) => {
     setWorkspaceMode('cowork');
     setActiveTaskId(null);
-    setComposerAttachments([]);
+    // The prefill starts Home's draft over.
+    clearDraftAttachments('new');
     setComposerPrefill({ text, bump: Date.now() });
-    const targetName = projectName || 'general';
-    const proj = projects.find((p) => p.name === targetName);
+    // No project: the person's default. `general` names the built-in project
+    // (My workspace in MindsHub mode, ENG-5823), never the org's shared
+    // `general`, which a lookup by name would find.
+    const proj = !projectName ? findDefaultProject(projects)
+      : projectName === 'general' ? findPersonalProject(projects)
+      : projects.find((p) => p.name === projectName);
     if (proj) setSelectedProject(proj);
     setRoute('home');
   };
@@ -3223,226 +3909,18 @@ function AppCore() {
   // to a renderer-side DataVaultForm (no chat round-trip) is the
   // next step — for this round we keep the agent path so we can
   // validate the picker UX without rewriting the form flow.
-  const handleStartConnectChat = () => {
+  const handleStartConnectChat = ({ known = null } = {}) => {
+    connectKnownRef.current = known;
     setConnectorPickerOpen(true);
   };
-  // Modify-existing-connection flow: same chat-task + form shape as
-  // handleConnectorPicked, but skips the picker (engine is known)
-  // and pre-fills every field the renderer is allowed to see —
-  // non-secrets verbatim from the vault, secrets as the
-  // `ANTON_VAULT_KEEP` sentinel. Saving via the existing submission
-  // path runs the server-side merge: any field still carrying the
-  // sentinel resolves to its prior on-disk value, so the user only
-  // re-types what they actually want to change.
-  const handleModifyConnection = async (connection) => {
-    if (!connection?.engine) return;
-    // Connector spec + saved record fetched in parallel — both feed
-    // into the injected form. The spec gives us field shape (types,
-    // labels, descriptions, secret flags); the saved record gives
-    // us the values to pre-fill.
-    const [full, savedRaw] = await Promise.all([
-      fetchConnector(connection.engine).catch((e) => {
-        // eslint-disable-next-line no-console
-        diagnostic("renderer.cowork.App", "WARNING", "connectors_failed_to_load_full_spec_for_modify", '[connectors] failed to load full spec for modify', e);
-        return null;
-      }),
-      fetchSavedConnection(connection.engine, connection.name).catch((e) => {
-        // eslint-disable-next-line no-console
-        diagnostic("renderer.cowork.App", "WARNING", "connectors_failed_to_load_saved_connection_for_modify", '[connectors] failed to load saved connection for modify', e);
-        return null;
-      }),
-    ]);
-    const saved = savedRaw || { fields: {}, secureKeys: [] };
-    const savedFields = saved.fields || {};
-
-    const label = full?.label || connection.engine;
-    const tempId = 'tmp-modify-' + Date.now();
-    const hasLiteralForm = !!(full && full.form);
-
-    setTasks((prev) => [{
-      id: tempId,
-      title: tApp('modify.taskTitle', { name: connection.name || label }),
-      subtitle: tApp('common.justNow'),
-      status: hasLiteralForm ? 'idle' : 'active',
-      messages: hasLiteralForm
-        ? [
-            {
-              role: 'assistant',
-              _kind: 'connect_intro',
-              connector: {
-                id: full.id,
-                label,
-                logo: full.form?.logo || full.logo,
-                logo_color: full.form?.logo_color || full.logo_color,
-              },
-              content: tApp('modify.taskTitle', { name: connection.name || label }),
-              // Modify-specific metadata so ChatView can render the
-              // intro card with Cancel + Disconnect actions instead
-              // of the plain "fill out the form" affordance.
-              _modify: true,
-              _engine: connection.engine,
-              _existing_name: connection.name,
-              _client_only: true,
-            },
-            {
-              role: 'assistant',
-              content: tApp('modify.body', { name: connection.name }),
-              _client_only: true,
-            },
-          ]
-        : [
-            {
-              role: 'assistant',
-              content: tApp('modify.intro', { name: connection.name || label }),
-              _client_only: true,
-            },
-          ],
-      projectName: runnableSelectedProject?.name || 'general',
-      projectPath: runnableSelectedProject?.path || null,
-      model: selectedModel?.id || null,
-      reasoningEffort: selectedEffort || null,
-      attachments: [],
-    }, ...prev]);
-    setActiveTaskId(tempId);
-    setComposerAttachments([]);
-    setRoute('task');
-
-
-    if (hasLiteralForm) {
-      // Underscore-prefixed keys in the vault record are metadata
-      // stamps from previous saves (e.g. `_method`, `_connector_id`)
-      // — not user-typed inputs. Read what we need before filtering.
-      const savedMethodId = savedFields._method || null;
-      // Build the value map for actual user fields. Strip the meta
-      // stamps so they never render as form inputs.
-      const valueByName = Object.fromEntries(
-        Object.entries(savedFields).filter(([k]) => !k.startsWith('_'))
-      );
-
-      // Pure synthesis — the synthetic method's fields come from
-      // the saved record alone, with NO attribute borrowing from
-      // any spec method. The user's intent: "append a new option,
-      // not append to the attributes of an existing option". So we
-      // build each field from scratch using only what we know
-      // about the saved key — the key name (titlecased into a
-      // human label) and whether it was classified secret on save.
-      // The rendered form is exactly what's in the vault: same
-      // keys, no spec leakage, no surprise fields.
-      const niceLabel = (name) => String(name || '')
-        .replace(/_/g, ' ')
-        .replace(/\b\w/g, (c) => c.toUpperCase());
-
-      const syntheticFields = Object.keys(valueByName).map((k) => {
-        const isSecret = (saved.secureKeys || []).includes(k);
-        return {
-          name: k,
-          label: niceLabel(k),
-          type: isSecret ? 'password' : 'text',
-          secret: isSecret,
-          required: false,
-          default: valueByName[k],
-        };
-      });
-
-      const isMultiMethod = Array.isArray(full.form.methods) && full.form.methods.length > 0;
-      const matchedSpecMethod = isMultiMethod
-        ? (full.form.methods.find((m) => m && m.id === savedMethodId) || null)
-        : null;
-
-      let nextSpec;
-      if (isMultiMethod) {
-        // Synthesize a NEW method option with id `__edit_current__`.
-        // The original methods stay in the array untouched — the
-        // picker shows the synthetic *plus* every original, so the
-        // user can edit current values OR start fresh on any method.
-        //
-        // `_underlying_method` carries the saved method's real id
-        // through to submit. The form panel reads this and sends it
-        // as the `method` / `auth_method` to the server, so server-
-        // side validation accepts the submit (it sees a real id).
-        // OAuth submit_action / oauth metadata / actions are
-        // inherited from the matched original so the OAuth launch
-        // path still triggers when the original method was OAuth.
-        // When the saved method id no longer matches anything in
-        // the spec (renamed / removed in a connector update), we
-        // still publish the synthetic — `_underlying_method` is
-        // null and the submit falls through the agent's custom
-        // save path, which doesn't validate against the spec's
-        // method list.
-        const synthMethod = {
-          id: '__edit_current__',
-          label: tApp('modify.savedValuesLabel'),
-          description: tApp('modify.savedValuesDescription'),
-          fields: syntheticFields,
-          // No `submit_action` / `oauth` / `actions` inherited from
-          // any spec method — the synthetic stands on its own. The
-          // submit goes through the regular agent path; if the user
-          // wants to re-run OAuth (or any other launch flow), they
-          // click "Back to options" and pick the original method,
-          // which still has those affordances.
-          //
-          // Hidden marker — server-side validation rejects unknown
-          // method ids, so on submit the form panel sends the saved
-          // method's real id (resolved through `_underlying_method`)
-          // as the `method` / `auth_method`. Synthetic id stays
-          // local, used only for picker selection + state keying.
-          _underlying_method: matchedSpecMethod?.id || null,
-        };
-        nextSpec = {
-          ...full.form,
-          // ADD, don't replace. Synthetic at the front so the picker
-          // shows it first (and so `selected_method = __edit_current__`
-          // resolves to it on initial render).
-          methods: [synthMethod, ...full.form.methods],
-          selected_method: '__edit_current__',
-          engine: full.form.engine || full.id,
-          _connector_id: full.id,
-          // Saved before connection tests: the form shows the rebuild text, not fields.
-          _needs_rebuild: !!full.needs_rebuild,
-          _secure_keys: saved.secureKeys || [],
-          _modify: true,
-          _existing_name: connection.name,
-          name: connection.name,
-          user_label: saved.user_label || null,
-          logo: full.form.logo || full.logo,
-          logo_color: full.form.logo_color || full.logo_color,
-        };
-      } else {
-        // Single-method form — there's no method picker, so we just
-        // replace top-level fields with the synthetic ones. There's
-        // nothing to "go back to" anyway.
-        nextSpec = {
-          ...full.form,
-          fields: syntheticFields,
-          engine: full.form.engine || full.id,
-          _connector_id: full.id,
-          // Saved before connection tests: the form shows the rebuild text, not fields.
-          _needs_rebuild: !!full.needs_rebuild,
-          _secure_keys: saved.secureKeys || [],
-          _modify: true,
-          _existing_name: connection.name,
-          name: connection.name,
-          user_label: saved.user_label || null,
-          logo: full.form.logo || full.logo,
-          logo_color: full.form.logo_color || full.logo_color,
-        };
-      }
-      setDataVaultForm(tempId, nextSpec);
-      // Cache the spec on the connect_intro message so the bubble
-      // can re-publish it (re-open the panel) if the user closes
-      // the form and clicks the card.
-      setTasks((prev) => prev.map((t) => t.id !== tempId ? t : {
-        ...t,
-        messages: t.messages.map((m) =>
-          m && m._kind === 'connect_intro' ? { ...m, _form_spec: nextSpec } : m
-        ),
-      }));
-    } else {
-      // No registry entry — fall back to the chat-agent flow. Anton
-      // can still walk the user through the change.
-      Promise.resolve().then(() => sendFromApp(tApp('modify.chatRequest', { name: connection.name, label })));
-    }
-  };
+  // Connections the Connectors page had when its Connect opened the picker,
+  // so the one made stands out on the way back (ENG-5106).
+  const connectKnownRef = useRef(null);
+  // Back on Connectors from a connect: which card glows ({ known } or { name }).
+  const [connectorsHighlight, setConnectorsHighlight] = useState(null);
+  const clearConnectorsHighlight = useCallback(() => setConnectorsHighlight(null), []);
+  // Leaving Connectors ends it, so it never replays on the next visit.
+  if (connectorsHighlight && route !== 'customize') setConnectorsHighlight(null);
   // Cancel a modify-flow task: drop the synthetic chat task we
   // just created and route back to the Connect Apps and Data page.
   // Modify tasks are always tmp- (we never persist them server-
@@ -3470,9 +3948,9 @@ function AppCore() {
     setDisconnectError('');
     setDisconnectBusy(true);
     try {
-      await deleteDatasource(engine, name);
+      if (isCustomMcp(engine)) await disconnectCustomMcp(name, () => deleteDatasource(engine, name));
+      else await deleteDatasource(engine, name);
     } catch (e) {
-      // eslint-disable-next-line no-console
       diagnostic("renderer.cowork.App", "WARNING", "connectors_disconnect_failed", '[connectors] disconnect failed', e);
       // Answered in the dialog, which stays open: the connection is still
       // there and the next thing the person does is try again or give up.
@@ -3537,15 +4015,51 @@ function AppCore() {
     }
   };
 
-  const handleConnectorPicked = async (connector, { existingName, editingConnection = null } = {}) => {
+  // A connect started on Connectors goes back there once it succeeds.
+  useReturnToConnectors({
+    route,
+    taskId: activeTaskId,
+    onReturn: (target) => {
+      // Connected from a chat's next step: back to that chat, where the step
+      // waits to be clicked again.
+      if (target?.chat) {
+        // The connect task gets its server id when the success message is
+        // sent, often during the fetch below; under either id it is the same
+        // task, and the person is still on it.
+        const connectTask = activeTaskIdRef.current;
+        const onConnectTask = () => {
+          const active = activeTaskIdRef.current;
+          return active === connectTask
+            || tasksRef.current.some((t) => t.id === active && t.renamedFrom === connectTask);
+        };
+        returnToChat(target.chat, {
+          refresh: refreshConnectors,
+          isCurrent: () => routeRef.current === 'task' && onConnectTask(),
+          open: (chat) => { setActiveTaskId(chat); setRoute('task'); },
+        });
+        return;
+      }
+      setConnectorsHighlight(target);
+      setRoute('customize');
+    },
+  });
+
+  const handleConnectorPicked = async (connector, { existingName, editingConnection = null, returnToChat = false, isCurrent = null } = {}) => {
     setConnectorPickerOpen(false);
     if (!connector?.id) return;
+    // Microsoft Teams (Bot) saves no credential: its own panel takes the
+    // person's opt-in instead of a connect chat.
+    if (connector.id === TEAMS_BOT_ENGINE) {
+      setTeamsBotOpen(true);
+      return;
+    }
     // SharePoint saves only through its own routes, which check the key with
     // Microsoft first, so it opens its own form instead of a connect chat.
     if (connector.id === SHAREPOINT_ENGINE) {
       // The SharePoint routes are refused in org mode; offer the desktop app.
       if (orgMode) {
         setComingSoonOffer(null);
+        setComingSoonConnectorId(connector.id);
         setComingSoonFeature(connector.label || 'SharePoint');
       }
       else setSharePointSetupOpen(true);
@@ -3559,14 +4073,19 @@ function AppCore() {
     try {
       full = await fetchConnector(connector.id);
     } catch (e) {
-      // eslint-disable-next-line no-console
       diagnostic("renderer.cowork.App", "WARNING", "connectors_failed_to_load_full_spec_falling_back_to_chat", '[connectors] failed to load full spec, falling back to chat', e);
     }
+    // A step that asked for this connect, left while the spec loaded: the
+    // connect would open over wherever the person is now.
+    if (isCurrent && !isCurrent()) return;
 
     const label = full?.label || connector.label || connector.id;
     const tempId = 'tmp-connect-' + Date.now();
     const hasLiteralForm = !!(full && full.form);
     const chatBlocked = !hasLiteralForm && !mayConnectThroughChat({ orgMode, connector });
+    // With no project picked, the person's default (ENG-5823), not the org's
+    // General. `general` is left only for a desktop with no project at all.
+    const connectProject = runnableSelectedProject || findDefaultProject(runnableProjects);
 
     setTasks((prev) => [{
       id: tempId,
@@ -3608,14 +4127,13 @@ function AppCore() {
               _client_only: true,
             },
           ],
-      projectName: runnableSelectedProject?.name || 'general',
-      projectPath: runnableSelectedProject?.path || null,
+      projectName: connectProject?.name || 'general',
+      projectPath: connectProject?.path || null,
       model: selectedModel?.id || null,
       reasoningEffort: selectedEffort || null,
       attachments: [],
     }, ...prev]);
     setActiveTaskId(tempId);
-    setComposerAttachments([]);
     setRoute('task');
 
     if (hasLiteralForm) {
@@ -3629,8 +4147,8 @@ function AppCore() {
       // it: that block replaces the desktop fields and copy whole, and a
       // method without one is not offered, because the relay supports exactly
       // one method per database connector and refuses the rest. OAuth methods
-      // stay beside the cloud form; a connector with no cloud block passes
-      // through untouched.
+      // stay beside the cloud form; any other built-in offers only its OAuth
+      // methods, since the server refuses its token forms (connectSpecFor).
       const baseSpec = {
         ...full.form,
         // Stamp the canonical engine slug so server-side code
@@ -3650,7 +4168,19 @@ function AppCore() {
         logo: full.form.logo || full.logo,
         logo_color: full.form.logo_color || full.logo_color,
       };
-      const connectSpec = connectSpecFor({ full, baseSpec, label, orgMode, editingConnection });
+      const connectSpec = {
+        ...connectSpecFor({ full, baseSpec, label, orgMode, editingConnection, sharingOn: datasourceSharingOn }),
+        // Connected from Connect Apps and Data (ENG-5106): once it succeeds,
+        // back there, where the one made glows, rather than staying in the
+        // connect task (useReturnToConnectors).
+        ...(originRoute === 'customize' ? {
+          _return_to_connectors: existingName || editingConnection
+            ? { name: existingName || editingConnection.name, engine: connector.id }
+            : { known: connectKnownRef.current },
+        } : {}),
+        ...(returnToChat && originRoute === 'task' && originTaskId ? { _return_to_connectors: { chat: originTaskId } } : {}),
+      };
+      connectKnownRef.current = null;
       setDataVaultForm(tempId, connectSpec);
       // Remember where to return if the user closes the connect modal
       // before actually connecting — the connect task above is throwaway
@@ -3687,6 +4217,7 @@ function AppCore() {
     removeGoogleDriveFileReference,
   } = useGoogleDrivePicker({
     selectedProject: runnableSelectedProject,
+    defaultProjectName: findDefaultProject(runnableProjects)?.name || null,
     currentTask,
     setComposerAttachments,
     setActiveTaskId,
@@ -3704,7 +4235,7 @@ function AppCore() {
     handleAddNotionProjectPages,
     fetchNotionProjectPages,
     removeNotionProjectPage,
-  } = useNotionPagePicker({ selectedProject, setComposerAttachments });
+  } = useNotionPagePicker({ selectedProject, setComposerAttachments, defaultProjectName: findDefaultProject(runnableProjects)?.name || null });
   const { startSharePointImport, sharePointModals } = useSharePointImport({
     connections: connectors,
     projects,
@@ -3735,14 +4266,27 @@ function AppCore() {
     refreshData,
   });
   const codeAccountUser = useAccountUser(ssoConnected);
+  // The org's name as the project header shows it, for what the voice call
+  // says about who can see a project ("everyone at Acme", ENG-5823).
+  const callOrgName = useSharingOrgName(orgMode);
   // Start the person's browser pod as soon as their web session opens
-  // (lib/browserWarmUp.js), not when a task first needs it.
+  // (lib/browserWarmUp.ts), not when a task first needs it.
   const warmAccount = codeAccountUser?.sub ?? null;
   useEffect(() => {
     if (!host.isWeb || !warmAccount) return undefined;
     return warmBrowserForSession({ warm: warmBrowser, readStatus: readBrowseStatus });
   }, [warmAccount]);
   const codeSkillScopeKey = skillScopeKey(codeAccountUser);
+  // Voice for this account and org: served, settings don't report ZDR, and no ZDR refusal holds it off.
+  useEffect(() => {
+    zdrScopeRef.current = codeSkillScopeKey;
+    setZdrLatch((latch) => bindZdrLatch(latch, codeSkillScopeKey));
+  }, [codeSkillScopeKey]);
+  const zdrLatched = zdrLatchHolds(zdrLatch, codeSkillScopeKey);
+  const voiceOn = voiceServed(voiceAvailable, settings.routing) && !zdrLatched;
+  voicePrefsSeenRef.current = { voiceCall, voiceAvailable: voiceOn };
+  // Held off for ZDR (known on, or refused) stops a running dictation.
+  useEffect(() => { setVoiceZdrOff(voiceZdrOn || zdrLatched); }, [voiceZdrOn, zdrLatched]);
 
   // undefined (never a real accountId or the null of "signed out") so the
   // very first render always runs the check below at least once.
@@ -3783,6 +4327,8 @@ function AppCore() {
     // caches its localStorage keys into a module-level variable at import
     // time, so removing the keys alone leaves that snapshot stale.
     if (purgedStaleAccount) resetOnboardingProgress();
+    // The attachment store read storage above this purge; drop what it read.
+    if (purgedStaleAccount) reloadDraftAttachmentsAfterPurge();
 
     /**
      * A document that has already rendered for another account reloads rather
@@ -3821,24 +4367,186 @@ function AppCore() {
   // finishes too, so a task that just spent the last free tokens flips the
   // notice without waiting for the next tick.
   const { usage: hubUsage, refresh: refreshHubUsage } = useHubUsage(codeAccountUser);
+  // Home's finished tasks (lib/finishedTasks, ENG-5106): tasks that finished
+  // since the person last had them open, listed with the running ones. The
+  // task on screen is marked seen up to its last change (hooks/useSeenMarks), so a
+  // task opened from anywhere leaves the list.
+  // On screen, not just selected: the selection survives going to Settings
+  // or Projects, and a task that finishes there hasn't been seen.
+  const taskOnScreen = !settingsOpen && route === 'task' && effectiveWorkspaceMode === 'cowork' ? activeTaskId : null;
+  const onScreenUpdatedAt = tasks.find((t) => t.id === taskOnScreen)?.updatedAt ?? null;
+  const { state: homeSeen, markSeen: markHomeSeen } = useSeenMarks(FINISHED_SEEN_KEY, taskOnScreen, onScreenUpdatedAt);
+  // Every finished task the person hasn't seen; Home lists the newest few,
+  // and Clear marks them all, so clearing never pulls older ones in.
+  const unseenFinished = useMemo(
+    () => pickFinishedTasks(tasks, {
+      inFlight: inFlightSet,
+      isUnseen: (t) => t.id !== taskOnScreen && changedSinceSeen(homeSeen, t.id, t.updatedAt),
+      max: Infinity,
+    }),
+    [tasks, inFlightSet, homeSeen, taskOnScreen],
+  );
+  const finishedTasks = useMemo(() => unseenFinished.slice(0, FINISHED_MAX), [unseenFinished]);
+  // Sidebar marks persist until seen; Home alone limits how old its rows are.
+  const sidebarFinished = useMemo(() => sidebarFinishedMarks(pickFinishedTasks(tasks, {
+    inFlight: inFlightSet,
+    isUnseen: (t) => t.id !== taskOnScreen && changedSinceSeen(homeSeen, t.id, t.updatedAt),
+    max: Infinity,
+    maxAgeDays: Infinity,
+  })), [tasks, inFlightSet, homeSeen, taskOnScreen]);
+  // The startup warm-up reads only the newest conversations, and scheduled
+  // runs count among them, so a listed task can sit past it and never load.
+  // Read those transcripts here, once each, merged as the warm-up merges
+  // them, so each row can say how its task ended.
+  const finishedFetchedRef = useRef(new Set());
+  const unloadedFinishedIds = finishedTasks
+    .filter((t) => t.messagesStatus !== 'loaded')
+    .map((t) => String(t.id))
+    .join(',');
+  useEffect(() => {
+    if (!unloadedFinishedIds) return;
+    for (const id of unloadedFinishedIds.split(',')) {
+      if (finishedFetchedRef.current.has(id) || warmingIdsRef.current.has(id)) continue;
+      finishedFetchedRef.current.add(id);
+      fetchSession(id).then((fresh) => {
+        if (fresh && Array.isArray(fresh.messages)) warmTranscript(id, fresh.messages, fresh);
+      }).catch(() => {});
+    }
+  }, [unloadedFinishedIds, warmTranscript]);
+  useEffect(() => { forgetContinueCard(); }, []);
+  const homeFinished = useMemo(
+    () => finishedTasks.map((task) => ({ task, summary: finishedSummary(task) })),
+    [finishedTasks],
+  );
+  // Clear empties Home's list: running tasks stop showing as running, and the
+  // finished ones are marked seen.
+  const clearHomeTasks = () => {
+    clearActive();
+    markHomeSeen(unseenFinished.map((t) => [String(t.id), t.updatedAt]));
+  };
   useModelAvailabilityTriggers({
-    refresh: refreshCreditLocks,
+    refresh: refreshMindsModels,
     modelEnabled: settings.modelEnabled,
     modelDisabledReasons: settings.modelDisabledReasons,
     mindsIds: settings.recommendedModels?.['minds-cloud'],
     usage: hubUsage,
     canNarrowRefresh: () => serverHonorsRefreshScope(REFRESH_SCOPE.minds),
   });
+  /* The settings load fills the MindsHub list once. When the server's MindsHub
+     listing was slow or failed, the list comes back empty, or holds the ids
+     the server stored at its last good listing (`mindsCatalog` 'stored'),
+     with no labels, effort levels or grouping. Where MindsHub runs this
+     person's planning and is configured for them (mindsHubConfigured), App
+     re-fetches the list through the availability refresher until a live one
+     arrives. A stored list shows the picker meanwhile. An empty one makes the
+     composer's model pill read as loading instead of sending the person to
+     Settings, and as unavailable once the backoff's last retry has fired
+     (MODEL_LIST_SETTLE_AFTER_MS into a visible wait). A desktop with nobody signed in and no
+     provider never polls. */
+  const mindsHubPlanning = llmViaMindsHub(settings)
+    && mindsHubConfigured({ platformUi: PLATFORM_UI, hostedMindsHub, health });
+  const mindsModelsLoading = mindsHubPlanning && mindsModels.length === 0;
+  const { unavailable: mindsModelsUnavailable } = useModelListRetry({
+    waiting: settingsLoaded && mindsHubPlanning && (mindsModels.length === 0 || settings.mindsCatalog === 'stored'),
+    refresh: refreshMindsModels,
+  });
+
+  // What a send on Model Router runs, named under its pill.
+  const planningModelId = routerPlanningModel(settings);
+  const planningProviderType = effectiveRoleProvider(settings, 'planning');
+  const planningModelStored = !!effectiveRoleModel(settings, 'planning');
+  // Picker metadata for the composer's model menu, passed as one bag so the
+  // components in between don't grow a prop each. The composer groups rather than
+  // App because ChatView builds its own single-item list, which stays ungrouped.
+  const modelMeta = useMemo(() => ({
+    modelProviders: settings.modelProviders,
+    modelFamilies: settings.modelFamilies,
+    modelEnabled: settings.modelEnabled,
+    // Why a row above is unavailable, so an admin- or ZDR-restricted model reads
+    // "Restricted" or "Zero data retention" instead of "Needs credits"
+    // (mergeRecommendedModels keeps it in step with modelEnabled).
+    modelDisabledReasons: settings.modelDisabledReasons,
+    // Which plan covers each model (ENG-4186), for the picker's tier tags.
+    modelCoveredByTier: settings.modelCoveredByTier,
+    // Router model ids (MindsHub's `auto`): listed first, with a description.
+    routerModels: settings.routerModels,
+    // Which models advertise reasoning-effort levels (ENG-1940) — same
+    // settings key SettingsView's per-role effort picker reads, so
+    // Composer's EffortSelect stays in lockstep with it.
+    modelEfforts: settings.modelEfforts,
+    // The effort saved beside the planning model in Settings. A turn with no
+    // per-task pick sends no effort (see taskEffort in handleSendInTask) and
+    // the server falls back to this one while the planning model is the one
+    // running, so the composer's effort pill reads it to show the level that
+    // will run.
+    planningReasoningEffort: settings.planningReasoningEffort,
+    planningModel: planningModelId,
+    planningProvider: planningProviderType,
+    planningModelStored,
+    onRefresh: refreshModelAvailability,
+    /* While the MindsHub list is empty and App retries it (above), the
+       composer's empty-catalog pill reads as loading, then as unavailable
+       once the retries have run out. A click on it retries only the MindsHub
+       listing, so it never forces a custom endpoint's listing as well. */
+    modelsLoading: mindsModelsLoading && !mindsModelsUnavailable,
+    modelsUnavailable: mindsModelsLoading && mindsModelsUnavailable,
+    onRetryModels: refreshMindsModels,
+  }), [settings.modelProviders, settings.routerModels, settings.modelFamilies, settings.modelEnabled, settings.modelDisabledReasons, settings.modelCoveredByTier, settings.modelEfforts, settings.planningReasoningEffort, planningModelId, planningProviderType, planningModelStored, refreshModelAvailability, mindsModelsLoading, mindsModelsUnavailable, refreshMindsModels]);
+  // The composer's catalog and picker metadata for the artifact viewer's chat
+  // bar (ENG-4227), the same ones the composer gets.
+  const modelPickerCtx = useMemo(() => ({ models, modelMeta }), [models, modelMeta]);
+  // `model` and `coveredByTier` are the pick the current view sends with, so
+  // the rail's usage gauge can say when the balance, not the allowance, pays.
+  // Code reports the live draft selection or the open task model. Management
+  // screens keep the last task selected (as the
+  // sidebar's highlight accounts for). In chat it is the open task's model on
+  // a task, and the composer's own pick everywhere else (Home, Projects).
+  // Model Router counts as the model it will run, which may be a paid one.
+  const [codeDraftModel, setCodeDraftModel] = useState(null);
+  const gaugeCodeTaskOnScreen = effectiveWorkspaceMode === 'code' && !!activeCodingSessionId && !codeNewTask && !codeManagementRoute;
+  const gaugePick = gaugeModelId({
+    code: effectiveWorkspaceMode === 'code',
+    codeTaskOnScreen: gaugeCodeTaskOnScreen,
+    codeTaskModel: gaugeCodeTaskOnScreen ? codingSessions.find((s) => s.id === activeCodingSessionId)?.model : null,
+    codeDefaultModel: (!codeManagementRoute && codeDraftModel) || settings.codingAgentModel || DEFAULT_CODING_AGENT_MODEL,
+    route,
+    taskModel: currentTaskModel,
+    composerModel: selectedModel,
+  });
+  const gaugeViaRouter = effectiveWorkspaceMode !== 'code' && (!gaugePick || gaugePick === MODEL_ROUTER_ID);
+  const gaugeModel = gaugeViaRouter ? modelRouterModelId(models, modelMeta) : gaugePick;
+  const gaugeCoveredByTier = gaugeModel ? settings.modelCoveredByTier?.[gaugeModel] ?? null : null;
+  // A comparison on screen runs two models; CompareView reports them here so
+  // the gauge reads both instead of the composer's pick.
+  const [gaugeCompareModels, setGaugeCompareModels] = useState(null);
+  const gaugeModels = useMemo(() => (
+    effectiveWorkspaceMode !== 'code' && gaugeCompareModels?.length
+      ? gaugeCompareModels.map((id) => ({ id, coveredByTier: settings.modelCoveredByTier?.[id] ?? null }))
+      : null
+  ), [effectiveWorkspaceMode, gaugeCompareModels, settings.modelCoveredByTier]);
   const hubUsageCtx = useMemo(() => ({
     usage: hubUsage,
     providerType: providerValueToType(settings.planningProvider) || 'minds-cloud',
     refresh: refreshHubUsage,
-  }), [hubUsage, settings.planningProvider, refreshHubUsage]);
-  const prevInFlightSize = useRef(inFlightSet.size);
-  useEffect(() => {
-    if (inFlightSet.size < prevInFlightSize.current) refreshHubUsage();
-    prevInFlightSize.current = inFlightSet.size;
-  }, [inFlightSet.size, refreshHubUsage]);
+    model: gaugeModel,
+    coveredByTier: gaugeCoveredByTier,
+    viaRouter: gaugeViaRouter,
+    models: gaugeModels,
+    setCompareModels: setGaugeCompareModels,
+    modelLabels: settings.modelLabels,
+    // Code tasks always run on MindsHub (Codex needs a MindsHub connection),
+    // whatever provider chat uses, so in Code the gauge reads MindsHub usage.
+    gaugeProviderType: effectiveWorkspaceMode === 'code' ? 'minds-cloud' : null,
+    // Known before any usage read answers (the poll waits for this account), so
+    // per-organization dismissals never fall back to the shared key on mount.
+    organizationId: codeAccountUser?.orgId ?? null,
+  }), [hubUsage, settings.planningProvider, refreshHubUsage, gaugeModel, gaugeCoveredByTier, gaugeViaRouter, gaugeModels, settings.modelLabels, effectiveWorkspaceMode, codeAccountUser?.orgId]);
+  // A finished turn spent allowance the cached usage predates, so it reads
+  // past the sidecar's cache. A Code turn spends the same allowance and balance.
+  const refreshUsageAfterTurn = useCallback(() => refreshHubUsage({ fresh: true }), [refreshHubUsage]);
+  useOnAnyFinished(inFlightSet, refreshUsageAfterTurn);
+  const runningCodingIds = codingSessions.filter((s) => isActiveStatus(s.status)).map((s) => s.id);
+  useOnAnyFinished(runningCodingIds, refreshUsageAfterTurn);
   // A usage change DURING a task lands in that task's timeline: free tokens
   // ran out (the task went on, now on the balance) or an auto top up failed.
   // Kept on the task as `usageNotices`, not in `messages`: they are not turns,
@@ -3847,7 +4555,7 @@ function AppCore() {
   const prevHubUsage = useRef(hubUsage);
   useEffect(() => {
     const before = prevHubUsage.current;
-    prevHubUsage.current = hubUsage;
+    prevHubUsage.current = usageBaseline(before, hubUsage);
     const streamingId = activeStreamingTaskIdRef.current;
     const providerType = hubUsageCtx.providerType;
     if (!streamingId || !usageTransitions(before, hubUsage, { providerType }).length) return;
@@ -3855,24 +4563,37 @@ function AppCore() {
     setTasks((prev) => prev.map((t) => {
       if (t.id !== streamingId) return t;
       // The task's own pick decides which resource it spends, same as the
-      // composer: a task on an explicit paid model never hears about free tokens.
-      const changes = usageTransitions(before, hubUsage, { model: t.model, providerType });
+      // composer: a task on an explicit paid model never hears about free
+      // tokens, and one outside its plan never hears about the plan's windows.
+      const changes = usageTransitions(before, hubUsage, {
+        model: t.model,
+        providerType,
+        coveredByTier: settings.modelCoveredByTier?.[t.model] ?? null,
+      });
       if (!changes.length) return t;
       const anchorId = currentTurnAnchorId(t.messages);
       return { ...t, usageNotices: withUsageNotices(t.usageNotices, changes.map((c) => ({ ...c, createdAt, anchorId }))) };
     }));
-  }, [hubUsage, hubUsageCtx.providerType]);
+  }, [hubUsage, hubUsageCtx.providerType, settings.modelCoveredByTier]);
 
   // Open the Settings surface. A named section drills straight to it (desktop
   // and the mobile master-detail alike). A bare open leaves desktop on its
   // last section (it has no list) but resets the mobile surface to its section
   // list — hence the isMobile-gated null. Single home for this rule so the
   // call sites don't each re-spell it.
-  const openSettings = (section = null) => {
+  const openSettings = (section = null, from = 'other') => {
+    setSettingsOpenedFrom(from);
     if (section) setSettingsSection(section);
     else if (isMobile) setSettingsSection(null);
     setSettingsOpen(true);
   };
+
+  // The "Talk to your Mac" menu-bar item's Settings: the Agent page, where its group lives.
+  useEffect(() => host.computerControl.onOpenSettings(() => {
+    setSettingsOpenedFrom('other');
+    setSettingsSection('agent');
+    setSettingsOpen(true);
+  }), []);
 
   // A link into Settings (?settings=appearance&section=branding, captured in
   // web-main.tsx before login): open that page once, scrolled to that part.
@@ -3882,11 +4603,16 @@ function AppCore() {
     const link = takeSettingsDeepLink();
     if (!link) return;
     setAppearanceAnchor(link.section);
-    openSettings(link.page);
+    openSettings(link.page, 'link');
     // Once, on mount.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  /** Opens Connect Apps and Data with one connection's settings open (the side panel's Manage tools). */
+  const openConnectionSettings = (connection) => {
+    setConnectionToOpen({ engine: connection.engine, name: connection.name });
+    navigate('customize');
+  };
   const navigate = (key) => {
     if (sidebarPopout) setNavPopoutOpen(false);
     // Compatibility for any stale internal entry point while the dedicated
@@ -3898,7 +4624,7 @@ function AppCore() {
     if (key === 'settings' || key.startsWith('settings:')) {
       // Targeted (settings:backend) opens that section; a bare `settings`
       // opens the mobile section list (null) / desktop's last section.
-      openSettings(key.includes(':') ? key.split(':')[1] : null);
+      openSettings(key.includes(':') ? key.split(':')[1] : null, 'nav');
       return;
     }
     if (key === 'projects') {
@@ -3976,20 +4702,13 @@ function AppCore() {
     refreshSchedules().catch(() => {});
   }, [refreshSchedules]);
 
-  const attachmentProjectPath = currentTask?.projectPath || runnableSelectedProject?.path || null;
-  const attachmentProjectName = currentTask?.projectName || runnableSelectedProject?.name || null;
-  const attachmentSessionId = route === 'task' && currentTask && !String(currentTask.id).startsWith('tmp-') ? currentTask.id : null;
-
   const handleAttachFiles = (files) => {
-    const list = Array.from(files || []).map((file) => ({
-      id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 11)}`,
-      source: 'file',
-      pendingFile: file,
-      name: file.name,
-      mime: file.type || undefined,
-      size: file.size,
-    }));
+    const { allowed, refused } = splitRefusedUploads(files);
+    if (refused.length) toastManager.add({ type: 'danger', title: refusedUploadsSentence(refused) });
+    const list = localFileAttachments(allowed);
     setComposerAttachments((prev) => [...prev, ...list]);
+    // The composer numbers the images among these (lib/imageRefs).
+    return list;
   };
 
   // Mutes for a chat that does not exist yet (Home, Projects).
@@ -4074,7 +4793,7 @@ function AppCore() {
       // Network blip — fall through to the cached value.
     }
     return health?.config_ready !== false;
-  }, [health]);
+  }, [health, setServerOnline]);
 
   // Coding mode (MVP, ENG-1656 follow-up): the task never goes through
   // anton/`/responses` — it's recorded (harness/model) via a direct
@@ -4084,16 +4803,25 @@ function AppCore() {
   // errors here surface through the composer's existing inline error UI
   // (same as any other send failure) — no separate toast plumbing needed.
   const launchCodingModeTask = async (text, meta) => {
-    let generalProject = runnableProjects.find((p) => p.name === 'general');
+    let generalProject = findDefaultProject(runnableProjects);
     const effectiveProject = meta?.project || (canRunProject(selectedProject) ? selectedProject : null) || generalProject;
     if (!canRunProject(effectiveProject)) throw new Error(tApp('tasks.ownerOnly'));
     if (!effectiveProject?.path) {
       throw new Error(tApp('codeMode.needFolder'));
     }
-    if (!meta.model || meta.model === MODEL_ROUTER_ID) {
+    // Claude Code runs one fixed model, so Model Router and router models (`auto`) can't launch it.
+    const routerMeta = { routerModels: settings.routerModels, modelProviders: settings.modelProviders };
+    if (!isClaudeCodeModel(meta.model, routerMeta)) {
       throw new Error(tApp('codeMode.needModel'));
     }
-    const authToken = await revealSettingKey('minds');
+    let authToken;
+    try {
+      authToken = await revealInferenceKey();
+    } catch (err) {
+      // Signed in, but the organization's turn key isn't minted yet.
+      if (err?.code === 'turn_key_unavailable') throw new Error(tApp('codeMode.noTurnKey'), { cause: err });
+      throw err;
+    }
     if (!authToken) {
       throw new Error(tApp('codeMode.noKey'));
     }
@@ -4135,7 +4863,7 @@ function AppCore() {
   // place. Returns null rather than throwing so a caller can surface an
   // actionable error instead of sending against a project that isn't there.
   const ensureGeneralProject = async () => {
-    const existing = runnableProjects.find((p) => p.name === 'general');
+    const existing = findDefaultProject(runnableProjects);
     if (existing) return existing;
     try {
       await createProject('general');
@@ -4143,9 +4871,10 @@ function AppCore() {
       if (Array.isArray(fresh)) setProjects(fresh);
       // createProject resolved, so `general` exists even if this refetch came
       // back stale — fall back to a name-only record so the caller adopts it.
-      return (fresh || []).find((p) => canRunProject(p) && p.name === 'general') || { name: 'general' };
+      // Only desktop gets here: in MindsHub mode the built-in project always
+      // exists, so findDefaultProject above already answered (ENG-5823).
+      return findDefaultProject((fresh || []).filter(canRunProject)) || { name: 'general' };
     } catch (e) {
-      // eslint-disable-next-line no-console
       diagnostic("renderer.cowork.App", "WARNING", "ensuregeneralproject_could_not_bootstrap_general_project", '[ensureGeneralProject] could not bootstrap general project', e);
       return null;
     }
@@ -4183,6 +4912,8 @@ function AppCore() {
   const carriedPageRef = useRef(null);
   carriedPageRef.current = carriedBrowserPage;
 
+  // `meta.docRequest` is a request sent from elsewhere ("Edit with agent"
+  // from the library), naming the doc it is about.
   const handleSendFromHome = async (text, meta) => {
     if (!canRunProject(meta?.project) || (route === 'projects' && !canRunProject(selectedProject))) {
       throw new Error(tApp('tasks.ownerOnly'));
@@ -4197,17 +4928,22 @@ function AppCore() {
     // Preflight: no provider configured → render an action card task
     // instead of routing through anton's LLM path.
     if (!(await ensureProviderReady())) {
-      const taskId = `tmp-${Date.now()}`;
-      const generalFallback = runnableProjects.find((p) => p.name === 'general');
+      // Sent from a page that stays on screen (meta.background): no chat
+      // opens to show the card, so the caller reports the refusal.
+      if (meta?.background) return false;
+      // A caller that keeps something beside this chat (a doc) names the
+      // placeholder's id ahead, so it finds the chat this makes.
+      const taskId = meta?.placeholderId || `tmp-${Date.now()}`;
+      const generalFallback = findDefaultProject(runnableProjects);
       const requestedProject = meta?.project || (canRunProject(selectedProject) ? selectedProject : null);
-      const effectiveProjectName = requestedProject?.name || 'general';
+      const effectiveProjectName = requestedProject?.name || generalFallback?.name || 'general';
       const effectiveProjectId = (requestedProject ? requestedProject.id : generalFallback?.id) || null;
       const effectiveProjectPath = requestedProject?.path
         || generalFallback?.path
         || null;
       setTasks((prev) => [{
         id: taskId,
-        title: text.length > 60 ? text.slice(0, 57) + '…' : text,
+        title: meta?.title || (text.length > 60 ? text.slice(0, 57) + '…' : text),
         subtitle: tApp('common.justNow'),
         status: 'idle',
         messages: [
@@ -4226,7 +4962,7 @@ function AppCore() {
       }, ...prev]);
       setActiveTaskId(taskId);
       setRoute('task');
-      setComposerAttachments([]);
+      // Nothing was sent, so the drafted files stay.
       return false;
     }
 
@@ -4234,29 +4970,31 @@ function AppCore() {
     // task into "general" (server provisions it on startup). If for
     // any reason it isn't in the projects list yet (e.g. an upgrade
     // from a build that didn't auto-create it), bootstrap it now.
-    let generalProject = runnableProjects.find((p) => p.name === 'general');
+    let generalProject = findDefaultProject(runnableProjects);
     const requestedProject = meta?.project || (canRunProject(selectedProject) ? selectedProject : null);
     if (!requestedProject && !generalProject) {
       generalProject = await ensureGeneralProject();
     }
-    const effectiveProjectName = requestedProject?.name || 'general';
+    const effectiveProjectName = requestedProject?.name || generalProject?.name || 'general';
     const effectiveProjectId = (requestedProject ? requestedProject.id : generalProject?.id) || null;
     const effectiveProjectPath = requestedProject?.path || generalProject?.path || null;
 
     // A caller that is not the composer (the artifact viewer) passes its own
-    // mutes and attachments; the composer is still cleared, as the new chat opens.
+    // mutes and attachments, and leaves the composer's draft alone.
     const disabledForSend = normalizeComposerDisabledConnections(
       meta?.disabledConnections ?? composerDisabledConnections,
     );
     // Only the composer's own switch: the browser is off only when switched off.
     const browserOffForSend = newTaskBrowserOff({ callerBrowserOff: meta?.browserOff, browserOnInSettings, composerBrowserOff });
 
-    const rawComposer = meta?.attachments ?? composerAttachments;
+    // Only the composer's own sends carry its drafted files; other callers
+    // (connect buttons, the sidebar) must not pick up a draft left on Home.
+    const rawComposer = meta?.attachments ?? (meta?.fromComposer ? composerAttachments : []);
     const hasPendingFiles = rawComposer.some(isPendingFileAttachment);
     const suppliedConversationId = meta?.conversationId || null;
     // The browser open beside Home or the project on a page: the task is
     // about it, and its own browser opens there, so it needs its real id now.
-    const carried = carriedBrowserPage();
+    const carried = carriedPageFor(meta, carriedBrowserPage);
     const taskId = suppliedConversationId
       || (hasPendingFiles || carried ? allocateConversationId() : `tmp-${Date.now()}`);
     // Flag the not-yet-persisted id so the route loader renders from local
@@ -4275,7 +5013,10 @@ function AppCore() {
       carried ? describeOpenBrowserPage(pageOriginForContext(carried)) : '',
     ].filter(Boolean).join('\n\n');
     if (carried) void carryBrowserInto(taskId, carried);
-    setComposerAttachments([]);
+    // A chat started in the background leaves the composer as it was.
+    if (meta?.fromComposer && !meta?.background) clearSentComposerAttachments(rawComposer);
+    // A new conversation has no doc view yet: this is just the request's.
+    const docContext = takeDocContext(taskId, meta?.docRequest);
 
     // Two-phase send so the new-task experience matches the in-chat
     // send. Previously we shipped the user message + placeholder in the
@@ -4291,7 +5032,7 @@ function AppCore() {
     //      handleSendInTask.
     const newT = {
       id: taskId,
-      title: text.length > 60 ? text.slice(0, 57) + '…' : text,
+      title: meta?.title || (text.length > 60 ? text.slice(0, 57) + '…' : text),
       subtitle: tApp('common.justNow'),
       status: 'active',
       messages: [],
@@ -4320,13 +5061,18 @@ function AppCore() {
       updatedAt: new Date().toISOString(),
     };
     setTasks((prev) => [newT, ...prev]);
-    setActiveTaskId(taskId);
-    setRoute('task');
-    // Mobile app (ENG-4023): the first task started is when the app offers
-    // "notify me when tasks finish" (once; no-op outside the app).
-    noteMobilePushTaskStarted();
+    // meta.background: the chat starts without being shown; the page that
+    // sent it (the artifact viewer, ENG-4560) stays on screen and reads the
+    // turn from `tasks`.
+    if (!meta?.background) {
+      setActiveTaskId(taskId);
+      setRoute('task');
+    }
+    // Also offer for tasks sent without typing in the home composer.
+    offerMobileTaskNotifications();
 
     let resolvedId = taskId;
+    let retitled = false;
     /*
      * Server mints the canonical id on `response.created` for tmp- tasks.
      * adoptServerId renames the task, which is the id Stop cancels, and
@@ -4348,8 +5094,9 @@ function AppCore() {
       if (activeStreamingTaskIdRef.current === previousId) {
         activeStreamingTaskIdRef.current = sid;
       }
+      if (settingUpRef.current.delete(previousId)) settingUpRef.current.add(sid);
       rekeyStream(previousId, sid);
-      markInFlightDone(previousId);
+      clearInFlight(previousId);
       markInFlight(sid);
       setActiveTaskId((curr) => (curr === previousId ? sid : curr));
       migrateQueuedMessages([previousId, taskId], sid);
@@ -4370,6 +5117,9 @@ function AppCore() {
           steps: streamState.steps,
           currentThought: streamState.currentThought,
           firstTake: visibleFirstTake(streamState.firstTake),
+          webSources: streamState.webSources,
+          webSearching: streamState.webSearching,
+          stepSources: streamState.stepSources,
           startedAt: streamState.startedAt,
           streamStatus: streamState.status,
           harness: streamState.harness,
@@ -4389,7 +5139,10 @@ function AppCore() {
           ? {
               ...t,
               messages: withThinkingPlaceholder(
-                [{ role: 'user', content: text, attachments: sendingAttachments }],
+                [{
+                  role: 'user', content: text, attachments: sendingAttachments, ...(docContext ? { docContext } : {}), ...(meta?.output ? { output: meta.output } : {}),
+                  ...(meta?.origin === 'voice' ? { origin: 'voice' } : {}),
+                }],
                 // New-task path: the placeholder phase is genuinely
                 // "spinning up the conversation" — anton-core has to
                 // boot the LLM session, attach memories, etc. — so
@@ -4407,13 +5160,12 @@ function AppCore() {
       registerStream(taskId, sessionCtrl);
       // Tag which task is mid-flight so reconcileTaskMessages can
       // tell legitimate running indicators from zombies on reload.
-      activeStreamingTaskIdRef.current = taskId;
-      activeStreamProducedRef.current = false; // fresh stream: no events yet
+      reserveStreamSlot(taskId);
       markInFlight(taskId);
     };
     // Before the session-start event, which clears the console attribution this reads.
-    trackNewTaskMessageSent({ text, attachments: sendingAttachments.length, start: classifyStart(text) });
-    trackAgentSessionStarted();
+    trackNewTaskMessageSent({ text, attachments: sendingAttachments.length, start: classifyStart(text), taskMode: meta?.taskMode, startVia: meta?.startVia });
+    trackAgentSessionStarted({ exampleId: meta?.entryExampleId });
     trackFirstQuery();
     const streamNewSessionFn = () => streamNewSession(sendText, {
       conversationId: suppliedConversationId || (hasPendingFiles || carried ? taskId : undefined),
@@ -4426,10 +5178,21 @@ function AppCore() {
       attachmentIds,
       disabledConnections: disabledForSend,
       browserOff: browserOffForSend,
+      // A turn the voice call hands Anton while it is "Talk to your Mac": he may control the Mac.
+      computer: meta?.computer === true,
+      output: meta?.output,
+      docContext,
+      origin: meta?.origin,
       onEvent(ev) {
         if (!isCurrentStream(resolvedId, sessionCtrl)) return;
         const sid = ev?.conversation_id || ev?.response?.conversation_id;
         if (sid) adoptServerId(sid);
+        // The server titles a new chat from its first message; a caller's own
+        // title replaces that once the chat exists.
+        if (sid && meta?.title && !retitled) {
+          retitled = true;
+          void retitleNewChat(sid, text, meta.title);
+        }
         // A preview check is answered here and left out of the steps.
         handleArtifactCheckEvent(ev);
         streamState = reduceStream(streamState, ev);
@@ -4468,8 +5231,11 @@ function AppCore() {
         // Turn done → conversation persisted; drop the optimistic flag so a
         // later revisit hydrates fresh instead of replaying this snapshot.
         clearOptimisticConversation(finalId);
-        markInFlightDone(finalId);
-        if (finalId !== taskId) markInFlightDone(taskId);
+        // If onDone supplies the first server id, the row still has its
+        // temporary id until the rename below.
+        markTurnEnded(resolvedId);
+        if (finalId !== resolvedId) clearInFlight(finalId);
+        if (resolvedId !== taskId) clearInFlight(taskId);
         releaseLiveSteps([finalId, taskId]);
         // Text still being written when the stream ended is the answer.
         streamState = settleRound(streamState);
@@ -4482,20 +5248,15 @@ function AppCore() {
            narration this message dropped before a tool call. */
         const finalFigureSources = rebaseFigureSources(streamState.figureSources, streamState.answerText, finalContent, streamState.bodyTextMap);
         // The persisted row's real id, off response.completed/
-        // failed — absent for an empty/config-error turn (nothing persisted).
+        // failed — absent for an empty turn (nothing persisted).
         const finalAssistantMessageId = streamState.assistantMessageId;
         const finalIncompleteReason = streamState.incompleteReason;
-        // Anton sometimes wraps auth failures into a 200 stream that
-        // emits the error as plain assistant text. Detect that case
-        // and replace the assistant turn with the provider_required
-        // card instead of rendering the raw SDK message.
-        const configErrorInBody = finalContent && isAntonConfigError(finalContent, null);
-        // Activation gate (ENG-736): a completed turn (status 'done') is a real
-        // answer (success), unless a config error was wrapped into its 200 body.
-        // A reconnect that saw no completion records nothing.
+        // A completed turn (status 'done') is a real answer. Its text is never
+        // read as a provider error: answers can quote those strings, and real
+        // provider failures arrive as response.failed. A reconnect that saw no
+        // completion records nothing.
         fireFirstResponse(classifyFirstResponse({
-          completed: streamState.status === 'done',
-          isConfigError: !!configErrorInBody,
+          completed: streamState.status === 'done' && finalIncompleteReason !== 'user_stopped',
         }));
         setTasks((prev) => prev.map((t) => {
           if (t.id !== finalId && t.id !== resolvedId && t.id !== taskId) return t;
@@ -4503,10 +5264,7 @@ function AppCore() {
           // finished message instead of vanishing with the live row (ENG-3554).
           const leavingTake = t.messages.find((m) => m.role === '_streaming')?.firstTake?.text || '';
           const msgs = markActivityDone(removeThinkingPlaceholder(stripStreaming(t.messages)));
-          if (configErrorInBody) {
-            return { ...t, id: finalId, renamedFrom: t.id, status: 'idle', messages: [...msgs, { role: 'provider_required' }] };
-          }
-          return finalContent
+          return finalContent || keepsTurnWithoutText(finalIncompleteReason, finalSteps)
             ? { ...t, id: finalId, renamedFrom: t.id, status: 'idle', messages: [...msgs, {
                 role: 'assistant',
                 content: finalContent,
@@ -4519,6 +5277,9 @@ function AppCore() {
                 endedAt: finalEndedAt,
                 harness: finalHarness,
                 ...(finalFigureSources ? { figureSources: finalFigureSources } : {}),
+                ...(streamState.servedModels ? { servedModels: streamState.servedModels } : {}),
+                ...(streamState.webSources ? { webSources: streamState.webSources } : {}),
+                ...(streamState.stepSources ? { stepSources: streamState.stepSources } : {}),
                 ...(finalAssistantMessageId ? { id: finalAssistantMessageId } : {}),
                 ...(finalIncompleteReason ? { incompleteReason: finalIncompleteReason } : {}),
               }] }
@@ -4532,14 +5293,14 @@ function AppCore() {
         // inline artifact cards, and scratchpad tabs. Anton's own
         // history file doesn't carry step metadata, so this is a
         // sidecar in localStorage.
-        if (finalContent && !configErrorInBody) {
+        if (finalContent) {
           persistTurnState(finalId, finalAssistantMessageId, finalSteps, finalStartedAt);
-          // If the agent streamed a connect form, open the side panel
+          // If the agent streamed a connect form, open the form modal
           // now (keyed to the resolved conversation id the panel reads).
           openStreamedForm(finalId, finalContent);
         }
         reportTurnDone([finalId, resolvedId, taskId], finalContent, finalId);
-        reloadArtifacts();
+        reloadArtifactsAfterTurn();
         // This turn held the shared stream slot; drain anything queued
         // against any task while it ran (ENG-1378).
         drainNextQueuedMessage(finalId);
@@ -4583,7 +5344,7 @@ function AppCore() {
     if (homeComposerSendingRef.current) return false;
     homeComposerSendingRef.current = true;
     try {
-      return await handleSendFromHome(text, meta);
+      return await handleSendFromHome(text, { ...meta, fromComposer: true });
     } finally {
       homeComposerSendingRef.current = false;
     }
@@ -4601,8 +5362,19 @@ function AppCore() {
   const handleSendInTask = async (text, queuedAttachments = null, opts = {}) => {
     // opts.targetTask lets the queue drain re-send to a specific task the
     // user may not currently be viewing (ENG-1378); a fresh composer send
-    // defaults to the task on screen.
+    // defaults to the task on screen. opts.output and opts.docRequest are
+    // this message's doc choices (see enqueueMessage); a drained message
+    // brings the doc context it was sent with as opts.docContext.
+    // opts.onTurnEnd is called once this message's own turn is over (a doc's
+    // "Edit with agent" unlocks the blocks it asked about then).
     const targetTask = opts.targetTask || currentTask;
+    if (opts.onTurnEnd) {
+      const { onTurnEnd, ...rest } = opts;
+      return sendUntilTurnEnd({
+        taskId: targetTask?.id, onTurnEnd, queueWatch: callQueueWatchRef.current,
+        send: (onQueued, onStarting) => handleSendInTask(text, queuedAttachments, { ...rest, onQueued, onStarting }),
+      });
+    }
     if (!targetTask) return false;
     const targetProject = projects.find((project) => project.id === targetTask.projectId);
     if (targetProject && !canRunProject(targetProject)) return false;
@@ -4632,9 +5404,7 @@ function AppCore() {
             }
           : t,
       ));
-      // Only a fresh send owns the live composer's attachments; a drained
-      // queued item must not clear the composer of whatever task is on screen.
-      if (queuedAttachments == null) setComposerAttachments([]);
+      // Nothing was sent, so the drafted files stay.
       return false;
     }
 
@@ -4661,11 +5431,11 @@ function AppCore() {
       // exists to prevent.
       const orphaned = queuedAttachments ?? composerAttachments;
       if (queuedAttachments != null && queuedAttachments.length > 0) {
-        setComposerAttachments((prev) => {
-          const have = new Set(prev.map((a) => a.id));
-          const back = queuedAttachments.filter((a) => a && !have.has(a.id));
-          return back.length > 0 ? [...prev, ...back] : prev;
-        });
+        // Back to the drained task's own draft, not whichever one is on screen.
+        const prev = getDraftAttachments(id);
+        const have = new Set(prev.map((a) => a.id));
+        const back = queuedAttachments.filter((a) => a && !have.has(a.id));
+        if (back.length > 0) setDraftAttachments(id, [...prev, ...back]);
       }
       if (orphaned.length > 0) {
         toastManager.add({
@@ -4702,39 +5472,48 @@ function AppCore() {
       retireLiveQuestion(id, answerOutcome.questionId);
     }
 
+    // The doc open beside this chat as it is now, taken for this message: it
+    // goes with it, through the queue if a turn is running, and the passage
+    // picked in it goes with this message only. Taken any later (as the queue
+    // drains, say), it would be whatever the pane shows then, or nothing once
+    // the person has moved to another chat.
+    const docContext = opts.docContext !== undefined ? opts.docContext : takeDocContext(id, opts.docRequest);
+
     // Anton-core can't run two turns in parallel against the same
-    // conversation, so if a stream is in flight (or one is about to
-    // start) for this task we queue the new message and let
-    // onDone/onError drain it.
+    // conversation, so if this task has a turn in flight (or one is about to
+    // start) we queue the new message and let that turn's onDone/onError
+    // drain it. Turns in OTHER conversations don't matter: they run side by
+    // side (ENG-4635). This used to queue whenever any conversation held the
+    // shared slot (the ENG-1378 hotfix), so a follow-up in an idle task waited
+    // for every other running task to finish.
     //
-    // The check covers two race conditions:
-    //   1) `activeStreamCtrlRef` is already set — a fully launched
-    //      stream is in flight.
-    //   2) `activeStreamingTaskIdRef` is set but the controller hasn't
-    //      been assigned yet — a previous invocation is mid-await
-    //      (resolving attachments). This holds for ANY task's
-    //      reservation, not just this id: two rapid clicks on the same
-    //      task, or a manual send that lands while a cross-task drain
-    //      (ENG-1378) is between reserving the slot and awaiting
-    //      attachments, both otherwise pass the guard and start a second
-    //      parallel stream against anton-core (which runs one turn at a
-    //      time). The reservation is always cleared on done/error, so a
-    //      broadened guard cannot wedge later sends.
-    //   3) This task still has a live stream while the shared slot is free,
-    //      as after another task's Stop or terminal released it. A send now
-    //      would register over that stream and abort it mid-answer; the
-    //      stream's own terminal drops the record and drains this queue.
-    //      Likewise while a Stop on this task is running, which would abort the
-    //      new stream and leave its server turn running, or a turn delete is,
+    // The check covers:
+    //   1) A send into this task still setting up its turn (settingUpRef):
+    //      between its reservation and its stream registering it awaits
+    //      uploads and Notion pages. Two rapid sends, or a manual send that
+    //      lands while a drain into this task is in that window, would
+    //      otherwise start a second stream on one conversation. The entry is
+    //      cleared when the stream registers or the send gives up
+    //      (releaseSlotClaim), so it cannot wedge later sends.
+    //   2) This task has a live stream (hasLiveTurnHere). A send now would
+    //      register over that stream and abort it mid-answer; the stream's
+    //      own terminal drops the record and drains this queue. Likewise
+    //      while a Stop on this task is running, which would abort the new
+    //      stream and leave its server turn running, or a turn delete is,
     //      which may remove the new turn. The message waits, and that Stop or
     //      delete drains it once it has finished.
-    if (activeStreamingTaskIdRef.current || activeStreamCtrlRef.current || hasLiveTurnHere(id)) {
+    if (settingUpRef.current.has(id) || hasLiveTurnHere(id)) {
       // A message typed into a task that is working right now may belong to
       // that task ("use the sales DB instead"): offer it to the running turn
       // first (ENG-4194). Only the person's own composer sends: a drained or
       // machine-written prompt (a repair) always queues, as before.
       let queuedReason = null;
-      if (!opts.targetTask && !opts.skipPendingAnswer && hasLiveTurnHere(id)) {
+      // A message that asks for a doc ("Write it as a doc") or acts on a
+      // passage ("Edit with agent") needs its own turn with that context:
+      // an add-on reaches the running turn as text alone. Without doc tools
+      // the request carries no doc context, so such a message is like any other.
+      const asksForDoc = getDocsEnabled() && Boolean(opts.output || docContext?.request || docContext?.selection);
+      if (!opts.targetTask && !opts.skipPendingAnswer && !asksForDoc && hasLiveTurnHere(id)) {
         const eligibility = addonEligibility({
           conversationId: id,
           text,
@@ -4759,18 +5538,30 @@ function AppCore() {
         queuedAttachments ?? composerAttachments,
         mutesForSend,
         queuedReason,
+        {
+          ...(opts.output ? { output: opts.output } : {}),
+          ...(docContext ? { docContext } : {}),
+          ...(opts.origin === 'voice' ? { origin: 'voice' } : {}),
+          // Its sender marked the chat optimistic until this turn runs; removed
+          // from the queue, no turn comes to drop the mark (removeQueuedItem).
+          ...(opts.holdsOptimistic ? { holdsOptimistic: true } : {}),
+        },
       );
       // A voice call that sent it follows its queue item to its own turn.
       opts.onQueued?.(queuedId);
-      if (queuedAttachments == null) setComposerAttachments([]);
+      if (queuedAttachments == null) clearSentComposerAttachments(composerAttachments);
       // Queued counts as sent: the drain runs it when the slot frees, so a
       // repair waiting on this prompt will get its turn.
       return true;
     }
     // Synchronous reservation so a second invocation that fires
-    // before our awaits resolve sees us as "in flight."
-    activeStreamingTaskIdRef.current = id;
-    activeStreamProducedRef.current = false; // fresh stream: no events yet
+    // before our awaits resolve sees us as "in flight." That check reads this
+    // conversation's own entry: another conversation's send may take the
+    // shared slot before this stream registers.
+    reserveStreamSlot(id);
+    settingUpRef.current.add(id);
+    // The next turn to end here is this message's own (sendForOwnTurn).
+    opts.onStarting?.();
     // Cross-client cache: we know this conversation is about to be
     // mid-stream. Marking immediately (rather than waiting for the
     // /in-flight-list poll to discover it) means reconcileTaskMessages
@@ -4812,7 +5603,7 @@ function AppCore() {
       // throws the actionable "Pick a project…" error (surfaced via the toast
       // below) rather than sending against a project that isn't there.
       if (general) {
-        taskProjectName = general.name || 'general';
+        taskProjectName = general.name;
         taskProjectId = general.id || null;
         taskProjectPath = general.path || null;
       }
@@ -4846,14 +5637,12 @@ function AppCore() {
       // The send marked the task in flight before uploading. Nothing ran, so
       // clear it now rather than leave the sidebar's running dot on until the
       // next in-flight poll.
-      markInFlightDone(id);
-      // Other tasks' messages were queued behind this reservation, so send
-      // the next one now. This task is skipped: retrying its failed upload
-      // straight away would fail again. A send the drain started carries the
-      // tasks its drain chain already skipped, so two tasks whose uploads keep
-      // failing don't hand the slot back and forth: each is tried once, and
-      // the next turn to finish drains them again.
-      drainNextQueuedMessage(null, [...(opts.drainSkipped || []), id]);
+      clearInFlight(id);
+      // No drain here. Only this task's own messages can wait on this send
+      // (another task's never queue behind it: ENG-4635), and retrying its
+      // failed upload straight away would fail again; its next turn to finish
+      // drains them. (Before ENG-4635 every task's queue waited on this
+      // reservation, so a failure had to drain the next task's.)
       // Make the failure impossible to miss. The inline composer error alone
       // was easy to overlook, so a file that couldn't upload just sat at
       // "Queued" with no visible reason (the exact shape of the stuck-upload
@@ -4875,7 +5664,11 @@ function AppCore() {
             ...t,
             status: 'active',
             attachments: [...(t.attachments || []), ...sendingAttachments],
-            messages: withThinkingPlaceholder([...t.messages, { role: 'user', content: text, attachments: sendingAttachments }]),
+            messages: withThinkingPlaceholder([...t.messages, {
+              role: 'user', content: text, attachments: sendingAttachments, ...(docContext ? { docContext } : {}),
+              ...(opts.output ? { output: opts.output } : {}),
+              ...(opts.origin === 'voice' ? { origin: 'voice' } : {}),
+            }]),
             // "Reviving" a task (replying in an existing one) must
             // bump updatedAt locally — the server only rewrites
             // _meta.json when the turn completes, but we want
@@ -4890,7 +5683,7 @@ function AppCore() {
     // A fresh send just consumed the live composer's attachments; a
     // drained queued item brought its own, so don't wipe whatever the
     // user may have started composing since.
-    if (queuedAttachments == null) setComposerAttachments([]);
+    if (queuedAttachments == null) clearSentComposerAttachments(composerAttachments);
 
     let streamState = initialStreamState();
     // `id` is the local task id we started with. If it's a temporary
@@ -4916,8 +5709,9 @@ function AppCore() {
       if (activeStreamingTaskIdRef.current === previousId) {
         activeStreamingTaskIdRef.current = sid;
       }
+      if (settingUpRef.current.delete(previousId)) settingUpRef.current.add(sid);
       rekeyStream(previousId, sid);
-      markInFlightDone(previousId);
+      clearInFlight(previousId);
       markInFlight(sid);
       setActiveTaskId((curr) => (curr === previousId ? sid : curr));
       migrateQueuedMessages([previousId, id], sid);
@@ -4939,6 +5733,9 @@ function AppCore() {
           steps: streamState.steps,
           currentThought: streamState.currentThought,
           firstTake: visibleFirstTake(streamState.firstTake),
+          webSources: streamState.webSources,
+          webSearching: streamState.webSearching,
+          stepSources: streamState.stepSources,
           startedAt: streamState.startedAt,
           streamStatus: streamState.status,
           harness: streamState.harness,
@@ -4970,6 +5767,10 @@ function AppCore() {
       attachmentIds,
       disabledConnections: disabledForSend,
       browserOff: browserOffForSend,
+      computer: opts.computer === true,
+      output: opts.output,
+      docContext,
+      origin: opts.origin,
       onEvent(ev) {
         if (!isCurrentStream(resolvedId || id, ctrl)) return;
         // Adopt the server's canonical id as soon as it lands. The
@@ -4998,8 +5799,8 @@ function AppCore() {
         // Turn done → conversation persisted; drop the optimistic flag (set if
         // `id` was a tmp-connect id that adopted a server id).
         clearOptimisticConversation(resolvedId);
-        markInFlightDone(resolvedId);
-        if (resolvedId !== id) markInFlightDone(id);
+        markTurnEnded(resolvedId);
+        if (resolvedId !== id) clearInFlight(id);
         releaseLiveSteps([resolvedId, id]);
         // Text still being written when the stream ended is the answer.
         streamState = settleRound(streamState);
@@ -5012,16 +5813,15 @@ function AppCore() {
            narration this message dropped before a tool call. */
         const finalFigureSources = rebaseFigureSources(streamState.figureSources, streamState.answerText, finalContent, streamState.bodyTextMap);
         // The persisted row's real id, off response.completed/
-        // failed — absent for an empty/config-error turn (nothing persisted).
+        // failed — absent for an empty turn (nothing persisted).
         const finalAssistantMessageId = streamState.assistantMessageId;
         const finalIncompleteReason = streamState.incompleteReason;
-        const configErrorInBody = finalContent && isAntonConfigError(finalContent, null);
-        // Activation gate (ENG-736): a completed turn (status 'done') is a real
-        // answer (success), unless a config error was wrapped into its 200 body.
-        // A reconnect that saw no completion records nothing.
+        // A completed turn (status 'done') is a real answer. Its text is never
+        // read as a provider error: answers can quote those strings, and real
+        // provider failures arrive as response.failed. A reconnect that saw no
+        // completion records nothing.
         fireFirstResponse(classifyFirstResponse({
-          completed: streamState.status === 'done',
-          isConfigError: !!configErrorInBody,
+          completed: streamState.status === 'done' && finalIncompleteReason !== 'user_stopped',
         }));
         setTasks((prev) => prev.map((t) => {
           if (t.id !== id && t.id !== resolvedId) return t;
@@ -5029,10 +5829,7 @@ function AppCore() {
           // finished message instead of vanishing with the live row (ENG-3554).
           const leavingTake = t.messages.find((m) => m.role === '_streaming')?.firstTake?.text || '';
           const msgs = markActivityDone(removeThinkingPlaceholder(stripStreaming(t.messages)));
-          if (configErrorInBody) {
-            return { ...t, status: 'idle', messages: [...msgs, { role: 'provider_required' }] };
-          }
-          return finalContent
+          return finalContent || keepsTurnWithoutText(finalIncompleteReason, finalSteps)
             ? { ...t, status: 'idle', messages: [...msgs, {
                 role: 'assistant',
                 content: finalContent,
@@ -5045,18 +5842,21 @@ function AppCore() {
                 endedAt: finalEndedAt,
                 harness: finalHarness,
                 ...(finalFigureSources ? { figureSources: finalFigureSources } : {}),
+                ...(streamState.servedModels ? { servedModels: streamState.servedModels } : {}),
+                ...(streamState.webSources ? { webSources: streamState.webSources } : {}),
+                ...(streamState.stepSources ? { stepSources: streamState.stepSources } : {}),
                 ...(finalAssistantMessageId ? { id: finalAssistantMessageId } : {}),
                 ...(finalIncompleteReason ? { incompleteReason: finalIncompleteReason } : {}),
               }] }
             : { ...t, status: 'idle', messages: msgs };
         }));
-        if (finalContent && !configErrorInBody) {
+        if (finalContent) {
           // Sidecar — see persistTurnState comment for the full schema.
           persistTurnState(resolvedId, finalAssistantMessageId, finalSteps, finalStartedAt);
           openStreamedForm(resolvedId, finalContent);
         }
         reportTurnDone([resolvedId, id], finalContent, resolvedId);
-        reloadArtifacts();
+        reloadArtifactsAfterTurn();
         // Drain the next queued message now that the single stream slot is
         // free. Sweeps every task's queue (preferring this task for FIFO
         // order on its own follow-ups), not just the finishing task's — a
@@ -5114,14 +5914,19 @@ function AppCore() {
       const { sent, finished } = await askInTask({
         taskId: id,
         queueWatch: callQueueWatchRef.current,
-        send: (onQueued) => handleSendInTask(request, [], { targetTask: existing, onQueued }),
+        // Anton gets it as a message; the chat doesn't show it as typed (ENG-5766).
+        send: (onQueued, onStarting) => handleSendInTask(request, [], { targetTask: existing, onQueued, onStarting, computer: callComputerRef.current, origin: 'voice' }),
       });
       if (!sent) throw new Error(`${agentLabel} couldn't take the request.`);
       return { taskId: id, finished };
     }
+    // A new task goes where the person named, else to their default project
+    // (ENG-5823): never the project on screen or the org's General by default.
+    const target = newCallTaskProject((callScreenRef.current.projects || []).filter(canRunProject), project);
     const turn = waitForTurnEnd(id);
     const sent = await handleSendFromHome(request, {
-      conversationId: id, attachments: [], disabledConnections: [], ...(project ? { project } : {}),
+      conversationId: id, attachments: [], disabledConnections: [], origin: 'voice', ...(target ? { project: target } : {}),
+      ...(callComputerRef.current ? { computer: true } : {}),
     });
     if (sent === false) {
       turn.cancel();
@@ -5137,8 +5942,37 @@ function AppCore() {
   /* Work the voice call gave Anton finished: said on the call while it is up,
      or in a call back when the call hung up to wait for it. A call the person
      ended themselves stays ended. */
+  // On the desktop only (main's runtime shows them), and each widget once.
+  // Settings > Voice, "Show widgets as floating windows" off: the widget stays in the app only, as before.
+  // Each version once: its path and version (the message it came in, its mtime). `fresh`: read the session, not the
+  // list. `onNew(card)` hears only of a version not floated before.
+  const floatWidget = (work, { fresh = false, onNew = null } = {}) => (!host.voiceRuntimeHere() || !getVoicePrefs().floatingWidgets ? Promise.resolve(null) : floatWorkWidget(work, {
+    listed: fresh ? null : tasksRef.current.find((t) => t.id === work.taskId),
+    read: fetchSession,
+    show: (card) => {
+      const key = card?.artifact?.path ? `${card.artifact.path}@${card.version ?? card.artifact.mtime ?? ''}` : card?.card_id;
+      if (!key || floatedWidgetsRef.current.has(key)) return null;
+      floatedWidgetsRef.current.add(key);
+      onNew?.(card);
+      return host.computerNav?.('widget_show', { card });
+    },
+  }));
   const reportCallWork = (work, { content = '', error = '' }) => {
+    // Its feed card (a compound request's agent part): how it ended.
+    if (work.feedId) void host.computerNav?.('store_write', { kind: 'goal', by: 'planner', goal_id: work.feedId, status: error ? 'failed' : 'done' })?.catch?.(() => {});
     const title = tasksRef.current.find((t) => t.id === work.taskId)?.title;
+    // ENG-5836 Phase 7: a widget the work made floats on the desktop (main's runtime shows it). A task
+    // the call made may not have its messages in the list yet when its turn ends: then its session is read.
+    // W4: its generating window swaps in place to the widget, or shows why there is none.
+    const generating = work.taskId && generatingRef.current.has(String(work.taskId));
+    if (generating) generatingRef.current.delete(String(work.taskId));
+    if (!error) {
+      void floatWidget(work).then((card) => {
+        if (generating && !card) void host.computerNav?.('widget_progress', { goal_id: String(work.taskId), status: 'failed', reason: 'It finished without a widget.' })?.catch?.(() => {});
+      });
+    } else if (generating) {
+      void host.computerNav?.('widget_progress', { goal_id: String(work.taskId), status: 'failed', reason: error === TURN_STOPPED ? 'Stopped before it finished.' : String(error).slice(0, 300) })?.catch?.(() => {});
+    }
     const where = title ? ` in "${title}"` : '';
     const news = error === TURN_STOPPED
       ? `${agentLabel}'s work on "${work.request}"${where} was stopped before it finished.`
@@ -5195,22 +6029,21 @@ function AppCore() {
   // here as the person, through the same handlers their clicks use. The
   // operator reads the screen each round, so it reads it from this ref, which
   // every render refreshes.
-  callScreenRef.current = { route, currentTask, selectedProject, projects };
+  callScreenRef.current = { route, currentTask, selectedProject, projects, settingsOpen, orgName: callOrgName };
   const callTask = (id) => {
     const task = tasksRef.current.find((t) => t.id === id);
     if (!task) throw new Error(`There is no task with the id ${id}.`);
     return task;
   };
-  const callProject = (name) => {
-    const wanted = String(name || '').trim().toLowerCase();
-    return (callScreenRef.current.projects || []).find((p) => p.name.toLowerCase() === wanted) || null;
-  };
-  // Work the call gave Anton that is still running: one at a time, so two
-  // requests never run side by side and two answers never talk over each
-  // other. A request while one runs is queued behind it or, when it should
+  // A project the call names, by the label people see or its slug (ENG-5823).
+  const callProject = (name) => findCallProject(callScreenRef.current.projects, name);
+  // Work the call gave Anton that is still running, each in its own task.
+  // Work for a new task, or a task the call isn't working in, starts at once
+  // beside it (ENG-4631: it used to queue behind whatever ran). More work in a
+  // task the call is busy in is queued behind it there or, when it should
   // replace it, the person is asked first (the operator decides, from
   // ask_anton's refusal).
-  const callBusy = () => callWorkRef.current.first();
+  const callBusyIn = (taskId) => (taskId ? callWorkRef.current.inTask(taskId)[0] || null : null);
   // The call's last work went without an answer to say (given up on): with
   // nothing left running, there is nothing to call back about.
   const callWorkGone = () => {
@@ -5218,22 +6051,113 @@ function AppCore() {
     callBackRef.current = false;
     setCallBackPending(false);
   };
+  /* A widget tool's answer: main's line, or why not; "show" with none shown this run looks in the call's work. */
+  reopenWorkWidgetRef.current = async (name = '') => {
+    if (!host.voiceRuntimeHere() || !getVoicePrefs().floatingWidgets) return null;
+    const ids = widgetTaskCandidates({ name, callTaskId: callTaskIdRef.current, workTaskIds: callWorkRef.current.all().map((w) => w.taskId), tasks: tasksRef.current });
+    for (const taskId of ids) {
+      const card = await floatWorkWidget({ taskId, request: '' }, { listed: tasksRef.current.find((t) => t.id === taskId), read: fetchSession, show: (c) => host.computerNav?.('widget_show', { card: c }) }).catch(() => null);
+      if (card) return card;
+    }
+    return null;
+  };
+  const widgetTool = async (tool, args) => {
+    const r = await Promise.resolve(host.computerNav?.('widget_op', { tool, ...args })).catch(() => null);
+    if (r?.handled) return r.error ? String(r.error) : String(r.line || 'Done.');
+    if (r?.reopen) {
+      const card = await reopenWorkWidgetRef.current(r.reopen.name || '').catch(() => null);
+      return card ? "The widget's back on screen." : 'No widget from this call to show again.';
+    }
+    return "The floating widgets aren't available here.";
+  };
+  showCoworkRef.current = async () => {
+    const goals = [...new Set([...callWorkRef.current.all().map((w) => w.taskId), callTaskIdRef.current, ...generatingRef.current.keys()].filter(Boolean))];
+    for (const goalId of goals) {
+      const r = await Promise.resolve(host.computerNav?.('widget_shows_for', { goal_id: String(goalId) })).catch(() => null);
+      if (r?.shows) return 'The widget is on screen for that work, so Cowork stays behind it.';
+    }
+    return host.runComputerAction('show_cowork', {});
+  };
+  // The person's connections (names and kinds; connected or not) and whether widgets float, for the operator.
+  // The open widgets by title (main's widget_list), never waited on long: unread, they're unknown.
+  coworkContextRef.current = async () => {
+    const floating = Boolean(host.voiceRuntimeHere() && getVoicePrefs().floatingWidgets);
+    const listed = floating ? await Promise.race([
+      Promise.resolve(host.computerNav?.('widget_list', {})).catch(() => null),
+      new Promise((done) => { setTimeout(() => done(null), 150); }),
+    ]) : null;
+    return {
+      connectors: composerConnectors.slice(0, 80).map((c) => ({ name: String(c.name || ''), kind: String(c.engine || ''), connected: !c.status || c.status === 'connected' })),
+      ...widgetsForOperator({ floating, listed: listed?.widgets }),
+    };
+  };
+  startWidgetUpdateRef.current = (taskId, change) => {
+    if (!taskId || !host.voiceRuntimeHere() || !getVoicePrefs().floatingWidgets) return;
+    updatingWidgetRef.current.add(String(taskId));
+    generatingRef.current.set(String(taskId), new Map());
+    void Promise.resolve(host.computerNav?.('widget_generating', { goal_id: String(taskId), title: updatingTitle(change) })).catch(() => {});
+  };
+  refreshFloatingWidgetsRef.current = async (ids, error) => {
+    if (!host.voiceRuntimeHere() || !getVoicePrefs().floatingWidgets) return;
+    for (const id of new Set((ids || []).map(String))) {
+      const updating = updatingWidgetRef.current.has(id);
+      // Call work has its own end (reportCallWork); a task with no floating widget has nothing to follow.
+      if (!updating && (callWorkRef.current.inTask(id).length || generatingRef.current.has(id))) continue;
+      if (!updating) {
+        const shows = await Promise.resolve(host.computerNav?.('widget_shows_for', { goal_id: id })).catch(() => null);
+        if (!shows?.shows) continue;
+      }
+      updatingWidgetRef.current.delete(id);
+      generatingRef.current.delete(id);
+      const failed = (reason) => void host.computerNav?.('widget_progress', { goal_id: id, status: 'failed', reason })?.catch?.(() => {});
+      if (error) { if (updating) failed(error === TURN_STOPPED ? 'Stopped before it finished.' : String(error).slice(0, 300)); continue; }
+      // Read fresh: the list may not have the turn's messages yet.
+      let fresh = null;
+      await floatWidget({ taskId: id, request: '' }, { fresh: true, onNew: (card) => { fresh = card; } }).catch(() => null);
+      if (updating && !fresh) failed('It finished without a new version; the widget stays as it was.');
+    }
+  };
+  /* W4: a request that will make a widget opens its window now, a generating HUD streaming the task's progress. */
+  const startGenerating = (taskId, request, produces) => {
+    if (!taskId || !host.voiceRuntimeHere() || !getVoicePrefs().floatingWidgets || !makesWidget(request, produces)) return;
+    generatingRef.current.set(String(taskId), new Map());
+    void Promise.resolve(host.computerNav?.('widget_generating', { goal_id: String(taskId), title: generatingTitle(request, produces) })).catch(() => {});
+  };
   const callActions = {
-    ask_anton: async ({ request, task_id: taskId, project }) => {
-      const busy = callBusy();
+    ask_anton: async ({ request, task_id: askedTask, project, separate, feedId = '' }, { produces = null } = {}) => {
+      // One call, one task (ENG-5836): "new" stays in the call's task unless a project is named;
+      // busy there, it waits its turn behind the call's work.
+      // On the web (and the desktop with Computer control off), the same rule over the task open on screen
+      // (ENG-6038): "new" goes on in it unless they asked for a new or separate task; on Home it is a new task.
+      const { route: screenRoute, currentTask: onScreen } = callScreenRef.current;
+      const target = callTaskFor({
+        taskId: askedTask, project, separate, tasks: tasksRef.current, busyIn: callBusyIn,
+        callTaskId: host.voiceRuntimeHere() ? callTaskIdRef.current : (screenRoute === 'task' && onScreen?.id) || null,
+      });
+      if (target.queue) return callActions.queue_for_anton({ request, task_id: target.taskId });
+      const taskId = target.taskId;
+      const existing = taskId ? callTask(taskId) : null;
+      const busy = callBusyIn(existing?.id);
       if (busy) {
-        const where = tasksRef.current.find((t) => t.id === busy.taskId)?.title;
-        return `Not started: ${agentLabel} is still working on "${busy.request}"${where ? ` in "${where}"` : ''}. `
-          + 'Tell the user that, then either queue this with queue_for_anton, or ask whether to stop that work '
-          + 'and do this now (stop_task, then ask_anton).';
+        return `Not started: ${agentLabel} is still working on "${busy.request}" in "${existing.title}". `
+          + "Tell the user that, then queue this there with queue_for_anton, start it in a new task (task_id 'new', "
+          + "separate: true) when it is separate work, or ask whether to stop that work and do this now "
+          + '(stop_task, then ask_anton).';
       }
       const inProject = project ? callProject(project) : null;
       if (project && !inProject) throw new Error(`There is no project called "${project}".`);
-      const existing = taskId && taskId !== 'new' ? callTask(taskId) : null;
       if (existing && !(callScreenRef.current.route === 'task' && callScreenRef.current.currentTask?.id === existing.id)) {
         selectTask(existing.id);
       }
       const work = callWorkRef.current.add({ request: String(request || ''), taskId: existing?.id || null });
+      // The feed card this work is (a compound request's agent part joins the computer part's card as one group):
+      // computerTasks names it; the server's srv-1 hand-over (its data from the screen) follows the last goal.
+      const fromScreen = !feedId && /\n\nData read from the screen \(/.test(String(request || ''));
+      work.feedId = feedId || (fromScreen ? `anton-${Date.now().toString(36)}` : '');
+      if (fromScreen) {
+        void host.computerNav?.('store_write', { kind: 'goal', by: 'conversation', text: String(request).split('\n\n')[0].slice(0, 300), goal_id: work.feedId })?.catch?.(() => {});
+        void host.computerNav?.('store_write', { kind: 'goal', by: 'planner', goal_id: work.feedId, tier: 'agent' })?.catch?.(() => {});
+      }
       let sent;
       try {
         sent = await sendFromCall(work.request, { taskId: existing?.id, newTask: !existing, project: inProject });
@@ -5243,6 +6167,7 @@ function AppCore() {
       }
       // The call doesn't wait for the answer: it hears it when it comes, or is called back with it.
       work.taskId = sent.taskId;
+      startGenerating(sent.taskId, work.request, produces);
       sent.finished.then(
         (content) => { if (work.settle()) reportCallWork(work, { content }); },
         (err) => {
@@ -5256,7 +6181,10 @@ function AppCore() {
       return `Sent to ${agentLabel}${title ? ` in "${title}"` : ' in a new task'}. Tell the user in a few words that `
         + `${agentLabel} is on it and you'll get back to them when it's done. Don't wait for the answer.`;
     },
-    queue_for_anton: async ({ request, task_id: taskId }) => {
+    // A change to the artifact open on screen, asked the way its "Ask for a
+    // change" box asks: the viewer's own bar runs it, and the preview shows it.
+    change_artifact: async ({ request }) => changeArtifactOnScreen(request),
+    queue_for_anton: async ({ request, task_id: taskId }, { produces = null } = {}) => {
       // The call's latest work: this one runs, and is said, after it.
       const ahead = callWorkRef.current.last();
       const task = taskId && taskId !== 'new' ? callTask(taskId) : (ahead?.taskId && callTask(ahead.taskId));
@@ -5268,10 +6196,11 @@ function AppCore() {
       const { sent, turn } = await sendForOwnTurn({
         taskId: task.id,
         queueWatch: callQueueWatchRef.current,
-        send: (onQueued) => handleSendInTask(text, [], { targetTask: task, onQueued }),
+        send: (onQueued, onStarting) => handleSendInTask(text, [], { targetTask: task, onQueued, onStarting, origin: 'voice' }),
       });
       if (!sent) throw new Error(`${agentLabel} couldn't take the request.`);
       const work = callWorkRef.current.add({ request: text, taskId: task.id });
+      startGenerating(task.id, text, produces);
       voiceCall.armAway();
       void (async () => {
         const { content, error, timedOut } = await turn;
@@ -5287,31 +6216,52 @@ function AppCore() {
     },
     create_project: async ({ name }) => {
       const known = callProject(name);
-      if (known) return `The project "${known.name}" already exists.`;
-      const created = await handleCreateProject({ name: String(name).trim(), _inline: true });
-      return `Created the project "${created?.name || name}".`;
+      if (known) return `The project "${projectLabel(known)}" already exists.`;
+      const created = await handleCreateProject({ name: String(name).trim(), _inline: true, from: 'voice_call' });
+      return `Created the project "${projectLabel(created) || name}".`;
     },
     move_task: async ({ task_id: taskId, project }) => {
       const task = callTask(taskId);
       const known = callProject(project);
+      // Out of a private project into a shared one: the person hears who can
+      // now see it (ENG-5823).
+      const from = (callScreenRef.current.projects || []).find((p) => p.name === task.projectName);
+      const reveal = known ? describeMoveReveal(from, known, { orgName: callScreenRef.current.orgName }) : null;
       try {
         await moveTask(task, known?.name || String(project).trim(), { isNew: !known });
       } finally {
         await refreshAfterMove();
       }
-      return `Moved "${task.title}" to ${known ? `"${known.name}"` : `a new project, "${project}"`}.`;
+      const moved = `Moved "${task.title}" to ${known ? `"${projectLabel(known)}"` : `a new project, "${project}"`}.`;
+      return reveal ? `${moved} ${reveal}` : moved;
     },
     open_task: ({ task_id: taskId }) => {
-      const task = callTask(taskId);
-      selectTask(task.id);
+      // A task search_tasks found can be older than the tasks loaded here.
+      const found = callFoundRef.current.get(String(taskId));
+      const task = found && !tasksRef.current.some((t) => t.id === found.id) ? found : callTask(taskId);
+      selectTask(task.id, 'voice_call');
       return `Opened "${task.title}".`;
+    },
+    // Tasks by what the person calls them ("the pricing one"), including those
+    // too old for the snapshot's recent list (ENG-4631).
+    search_tasks: async ({ query }) => {
+      const text = String(query || '').trim();
+      let hits = [];
+      try {
+        hits = (await searchCowork(text))?.results || [];
+      } catch {
+        // The loaded tasks still answer.
+      }
+      const found = findTasks({ query: text, tasks: tasksRef.current, hits, projects: callScreenRef.current.projects });
+      found.forEach((t) => callFoundRef.current.set(t.id, t));
+      return describeFound(text, found);
     },
     open_project: ({ project }) => {
       const known = callProject(project);
       if (!known) throw new Error(`There is no project called "${project}".`);
       setSelectedProject(known);
       setRoute('projects');
-      return `Opened the project "${known.name}".`;
+      return `Opened the project "${projectLabel(known)}".`;
     },
     task_steps: async ({ task_id: taskId }) => {
       let task = callTask(taskId);
@@ -5358,6 +6308,10 @@ function AppCore() {
       submit: submitAnswer,
       agentLabel,
     }),
+    // An inline artifact or widget live on screen (ENG-4684): its state set,
+    // or its Submit sent, as the person's own change in its frame would
+    // (lib/voice/screenWidgets.js).
+    ...widgetActions(),
     // Saved like a pick in Settings; the prefs listener above moves the call
     // to it, a moment later so this answer gets back first.
     change_voice: ({ voice }) => {
@@ -5366,25 +6320,142 @@ function AppCore() {
       setTimeout(() => setVoicePrefs({ voice }), 300);
       return `Switching to ${voiceLabel(voice)}; the call reconnects in that voice.`;
     },
+    // The person's own computer (ENG-5766): offered only to the desktop app on
+    // a Mac (host.computerCapabilities), and run in Electron main.
+    // Not when the person has since named another app plainly (computerTasks.movedSince): their last word wins.
+    open_app: ({ name }) => {
+      const since = computerTasksRef.current?.movedSince?.(askedAtRef.current, String(name || '')) || '';
+      if (since) return `Not opened: the person has since asked for ${since}, which is in front now.`;
+      // Its window the person used last, raised on whatever desktop it is, and it stays (computerTasks.openApp).
+      return computerTasksRef.current.openApp(String(name || ''));
+    },
+    // "Open Cowork", "show me what you did": this app's own window to the front (main), never over the widget a
+    // window shows for the call's work (W4).
+    show_cowork: () => showCoworkRef.current(),
+    // W1: the floating widgets (draft.14's widget tools): main's widget commands, never the planner or a task.
+    widget_show: ({ title = '' } = {}) => widgetTool('widget_show', { title }),
+    widget_close: ({ title = '', all = false } = {}) => widgetTool('widget_close', { title, all: all === true }),
+    // The owner's 05:29 call: minimize folds a widget into the orb (never closes it); restore flies it back out.
+    widget_minimize: ({ title = '' } = {}) => widgetTool('widget_minimize', { title }),
+    widget_restore: ({ title = '' } = {}) => widgetTool('widget_restore', { title }),
+    widget_move: ({ title = '', to = 'all', desktop } = {}) => widgetTool('widget_move', { title, to, ...(typeof desktop === 'number' ? { desktop } : {}) }),
+    // W3: a change goes through the widget's own ask box, into its task (the widget updates when its new version lands).
+    widget_change: ({ title = '', change = '', send } = {}) => widgetTool('widget_change', { title, change, ...(send === false ? { send: false } : {}) }),
+    // Inside the widget's own page (W5): a control set to a value ("move the slider to 3"), a press, a scroll; each said
+    // from what the page reads back, never a "Done" with nothing run.
+    widget_set: ({ title = '', label = '', value = '' } = {}) => widgetTool('widget_set', { title, label, value }),
+    widget_click: ({ title = '', label = '' } = {}) => widgetTool('widget_click', { title, label }),
+    widget_scroll: ({ title = '', dir = 'down', amount = 'page' } = {}) => widgetTool('widget_scroll', { title, dir, amount }),
+    // A window as a picture for the operator (Computer control on): by
+    // default the frontmost one on the active display that isn't this app's;
+    // `display` or `app` picks another (this app's name: its own window).
+    look_at_screen: async ({ display, app } = {}) => {
+      lookingRef.current = app ? String(app) : true;
+      try {
+        const shot = await host.computerNav('look_at_screen', {
+          ...(Number.isFinite(display) ? { display } : {}),
+          ...(typeof app === 'string' && app.trim() ? { app: app.trim() } : {}),
+          // Cowork may capture itself only when nothing secret can be on it.
+          own_sensitive: ownWindowSensitive(callScreenRef.current.settingsOpen, document),
+        });
+        if (shot?.error || !shot?.image) return String(shot?.error || "I couldn't capture the window.");
+        return { text: lookedAt(shot), image: `data:image/jpeg;base64,${shot.image}` };
+      } finally {
+        lookingRef.current = false;
+      }
+    },
+    // ENG-5770: a task the executor runs step by step (lib/voice/computerTasks.js).
+    // call_contact is its fixed case; the call button waits for the person's yes.
+    // `said`: the operator's decided line, already spoken ("Let me open Clock."): the task doesn't say it again.
+    operate_computer: (args, { said = '' } = {}) => computerTasksRef.current.operate({ ...args, announced: said }),
+    call_contact: (args, { said = '' } = {}) => computerTasksRef.current.callContact({ ...args, announced: said }),
     // The person asked to hang up: the card's X, once the goodbye is said.
-    hang_up: () => {
+    // Decided by the decisions model (`now`): no goodbye comes, so at once.
+    hang_up: (_args, { now = false } = {}) => {
+      if (now) {
+        if (!voiceCall.isOn?.()) return 'There is no call to hang up.';
+        void voiceCall.hangUp();
+        return 'Hung up.';
+      }
       if (!voiceCall.hangUpAfterAnswer()) return 'There is no call to hang up.';
       return 'Hanging up once your answer is said: say only a brief goodbye, or nothing.';
     },
   };
-  operateFromCallRef.current = (request) => runOperator({
+  // ENG-5836 draft.13: a compound request's agent part (computerTasks hands it over) and the server's srv-1 both go
+  // through ask_anton; callActionsRef lets computerTasks, made once, reach this render's actions.
+  callActionsRef.current = callActions;
+  operateFromCallRef.current = (request, { filler = '', say = null, noFast = false } = {}) => {
+    // A short command main already ran from the transcript ("scroll down"): its outcome is the answer, never
+    // the operator's own guess at a tool (ENG-5836: look_at_screen, then "I can't scroll the page from here").
+    const quick = noFast ? null : computerTasksRef.current?.fastAnswer?.(request);
+    if (quick) return quick.then((line) => line ?? operateFromCallRef.current(request, { filler, say, noFast: true }));
+    askedAtRef.current = Date.now();
+    // The person's request, kept a few minutes as the objective words that only steer toward it keep (simple mode).
+    computerTasksRef.current?.noteRequest?.(request);
+    let serverDetail = '';
+    return runOperator({
     request,
+    filler,
+    say,
+    // Words for the computer run open now go to it, never to a tool the model picks (smoke test 4).
+    owns: (words) => computerTasksRef.current?.owns?.(words) === true,
+    // The computer run's own line comes back said as it is: no operator round to compose it again.
+    asIs: (name, result) => name === 'operate_computer' && computerTasksRef.current?.spokenAsIs?.(result) === true,
+    // The computer can be used now (desktop, Computer control on and allowed), so the step loop runs: only then is an
+    // unbacked screen claim handed to it; otherwise the operator's words are said as they are.
+    canOperate: () => host.computerScreenReady() === true,
+    // Anton has an open question: only then may a bare yes go to it.
+    antonAsking: () => tasksRef.current.some((t) => openNeeds(liveStepsRef.current[t.id]).length > 0),
     history: voiceHistoryRef.current,
     snapshot: () => describeScreen({
-      ...callScreenRef.current, tasks: tasksRef.current, callTaskId: callTaskIdRef.current, working: callBusy(),
+      ...callScreenRef.current, tasks: tasksRef.current, callTaskId: callTaskIdRef.current, working: callWorkRef.current.all(),
       browserPage: pageOriginForContext(carriedPageRef.current?.() || ''),
       artifacts: artifactsOnScreen(),
       waiting: tasksRef.current
         .map((t) => ({ id: t.id, title: t.title, needs: openNeeds(liveStepsRef.current[t.id]) }))
         .filter((w) => w.needs.length),
     }),
+    widgets: widgetsOnScreen,
+    // With Computer control on: the screen (cached, never waited on past 200 ms) and Anton's work here.
+    // On a Mac: the installed apps; with Computer control on, the screen too (cached, never waited on past 200 ms) and Anton's work here.
+    context: host.computerCapabilities().includes('open_app') ? async () => {
+      const ready = host.computerScreenReady();
+      // Cowork in front describes itself from its own state.
+      const screen = ready ? withCowork(await screenContextRef.current.get(), {
+        ...callScreenRef.current, browserPage: pageOriginForContext(carriedPageRef.current?.() || ''), artifacts: artifactsOnScreen(),
+      }) : null;
+      if (import.meta.env?.DEV) {
+        // Dev: each turn's screen, sent or why not (the console, and the recording folder when set).
+        // Beside the turn, never in its way: the status read (a helper poll) doesn't hold the 200 ms context.
+        const why = screenContextRef.current.why?.();
+        void host.computerControl.getStatus().catch(() => null).then((status) => {
+          const turn = turnScreenDebug({ capabilities: host.computerCapabilities(), ready, screen, why, status });
+          console.debug('[voice] turn screen', turn);
+          void host.computerNav?.('turn_debug', { turn }).catch?.(() => {});
+        });
+      }
+      return {
+        ...(ready ? { screen, work: describeWork({ tasks: tasksRef.current, currentTask: callScreenRef.current.currentTask }) } : {}),
+        installed_apps: await appListRef.current.get(),
+        cowork: await coworkContextRef.current(),
+      };
+    } : null,
     actions: callActions,
+    // The server split it already (#1419: a look's answer and its detail).
+    onDetail: (detail) => { serverDetail = detail; },
+    // Dev (the voice test harness): each round's route and calls.
+    onRound: import.meta.env?.DEV ? (round) => sendDevText(host.computerNav, 'operator_round', round) : null,
+    // Dev (the call log): each operator call, its arguments redacted, and its answer.
+    onCall: import.meta.env?.DEV ? (call) => sendDevText(host.computerNav, 'operator_call', operatorCallRow(call)) : null,
+  }).then((said) => {
+    setCallDetailRead(false);
+    if (serverDetail) { setCallDetail(serverDetail); return said; }
+    // Spoken short; the whole of a long answer shows on screen.
+    const { spoken, detail } = splitAnswer(said);
+    setCallDetail(detail);
+    return spoken;
   });
+  };
   // The current task's project's tasks, for the browser pane's list of the
   // project's browsers (ENG-4138, prototype).
   const projectTasksForBrowsers = useMemo(() => {
@@ -5394,11 +6465,13 @@ function AppCore() {
       .filter((t) => (t.projectName || 'general') === project && /^[A-Za-z0-9_-]{1,64}$/.test(String(t.id)))
       .slice(0, 100)
       .map((t) => ({ id: t.id, title: t.title }));
-  }, [tasks, currentTask?.id, currentTask?.projectName]);
+  }, [tasks, currentTask]);
   /* Show browser from Home or Projects: the task view's pane, beside the page
-     on a wide screen and over it otherwise, so the page stays usable. On the
+     (on the web, over it when the window is narrow), so the page stays usable. On the
      web it shows at once, with the start page, while the browser opens. */
-  const offTaskPaneFloats = isNarrow || isMobile || !(route === 'home' || route === 'projects');
+  // The Use Case Gallery takes the docked spot beside Home, so a browser
+  // opened there floats over the page instead of hiding the gallery.
+  const offTaskPaneFloats = (host.isWeb && isNarrow) || isMobile || !(route === 'home' || route === 'projects') || (route === 'home' && gallery.open);
   const offTaskPaneProps = {
     floating: offTaskPaneFloats,
     taskKey: route,
@@ -5429,30 +6502,210 @@ function AppCore() {
       {dockOffTask && offTaskPane}
     </div>
   );
+  // The Use Case Gallery column: docked beside Home while the browser pane is
+  // not, a sheet over Home on a phone. The wrapper is the same element open or
+  // shut, so Home, and what is typed in it, is not remounted when it opens.
+  // Counts the times the person went back from the gallery's use case to the
+  // use cases, so Home drops the use case from its box too (HomeView's
+  // useCaseClearRequest).
+  const [useCaseClearRequest, setUseCaseClearRequest] = useState(0);
+  // Counts the times the person closed the gallery while it showed a use
+  // case, so Home drops an untouched use case (HomeView's useCaseLeaveRequest).
+  const [useCaseLeaveRequest, setUseCaseLeaveRequest] = useState(0);
+  const galleryColumn = gallery.open && route === 'home' && (
+    <GalleryColumn
+      manifest={gallery.manifest}
+      failure={gallery.failure}
+      onRetry={gallery.retry}
+      onHide={(how) => {
+        // Closed by the person on a use case: Home gives the use case back
+        // to its buttons if nothing was written for it yet (HomeView's
+        // useCaseLeaveRequest), and the gallery forgets it with Home, so it
+        // opens next on every use case. A start closes it too, and keeps the
+        // use case.
+        const untouched = releasesUseCase({ draft: getDraft('new'), attachmentCount: composerAttachments.length });
+        if (gallery.close(how, { untouched })) setUseCaseLeaveRequest((n) => n + 1);
+      }}
+      onStart={gallery.start}
+      filesAttached={composerAttachments.length > 0}
+      setupNeeded={(health.config_ready ?? settings.configReady) !== true}
+      onOwnWork={() => {
+        gallery.hide('own_work');
+        setOwnWorkRequest(Date.now());
+      }}
+      openExternal={(url) => host.openExternal(url)}
+      focusSearch={gallery.focusSearch}
+      place={gallery.place}
+      onPlaceChange={gallery.setPlace}
+      onClearMode={() => {
+        gallery.clearMode();
+        setUseCaseClearRequest((n) => n + 1);
+      }}
+      pickedStart={gallery.pickedStart}
+      onPickStart={gallery.pickStart}
+      onPickUseCase={gallery.openUseCase}
+      variant={isMobile ? 'sheet' : 'panel'}
+      reserveCorner={!isMobile}
+    />
+  );
+  const galleryDocked = Boolean(galleryColumn) && !isMobile && !dockOffTask;
+  const galleryShown = galleryDocked || (isMobile && Boolean(galleryColumn));
+  const besideGallery = (view) => (
+    <div className={`flex-1 min-h-0 ${galleryDocked ? 'grid grid-cols-[minmax(0,1fr)_minmax(340px,440px)]' : 'flex flex-col'}`}>
+      <div className="min-w-0 min-h-0 flex-1 flex flex-col">{view}</div>
+      {galleryDocked && galleryColumn}
+    </div>
+  );
   // An ended voice call only shows its card: the call button dismisses it and starts anew.
   const noCallRunning = !voiceCallRunning(voiceCall.phase);
+  // The composers' dictate mic (ENG-4630): the call's lane, so only where live
+  // voice is served through MindsHub, and not during a call, which holds the
+  // microphone. Not tied to the voice agent setting: it only types.
+  const dictationAvailable = voiceOn && llmViaMindsHub(settings) && noCallRunning;
   // Voice calls only where the LLM provider is MindsHub: the call runs on
   // MindsHub. With another provider every call button is hidden.
   const voiceOffered = llmViaMindsHub(settings) && voicePrefs.enabled;
   // A call back needs voice calls on.
-  callBackSeenRef.current = { canCallBack: voiceAvailable && voiceOffered };
-  const startVoiceCall = voiceAvailable && voiceOffered && noCallRunning
-    ? () => {
+  callBackSeenRef.current = { canCallBack: voiceOn && voiceOffered };
+  const startVoiceCall = voiceOn && voiceOffered && noCallRunning
+    ? ({ invokedAt = null } = {}) => {
       callTaskIdRef.current = route === 'task' && currentTask ? currentTask.id : null;
       // Calling while a call back is due: the work goes on, and its result is
       // said on this call. Work left over with nothing running anywhere is
       // stale: it would hold the call busy for good.
-      if (!callBackRef.current) voiceHistoryRef.current = [];
+      if (!callBackRef.current) {
+        const history = [];
+        voiceHistoryRef.current = history;
+        callFoundRef.current = new Map();
+        computerRecapRef.current = '';
+        // What the computer did on earlier calls: in this call's history, and one line for it to start with.
+        void Promise.resolve(host.computerNav?.('recent_results', {})).then((answer) => {
+          if (voiceHistoryRef.current !== history || !Array.isArray(answer?.results)) return;
+          seedComputerResults(history, answer.results);
+          computerRecapRef.current = computerRecap(answer.results);
+          // Dev (the voice test harness): whether the new call started knowing the earlier calls' results.
+          if (import.meta.env.DEV) sendDevText(host.computerNav, 'recap', { results: answer.results.length, chars: computerRecapRef.current.length });
+        }).catch(() => {});
+      }
       const anythingRunning = Boolean(activeStreamingTaskIdRef.current) || tasksRef.current.some(isRunning)
         || Object.values(messageQueueRef.current).some((queue) => queue?.length);
       if (!anythingRunning) callWorkRef.current.clear();
       callBackRef.current = false;
       setCallBackPending(false);
-      void voiceCall.start({ voice: getVoicePrefs().voice });
+      // A new call shows nothing of the last one's.
+      setCallDetail('');
+      setCallDetailRead(false);
+      void voiceCall.start({ voice: getVoicePrefs().voice, invokedAt });
     }
     : null;
-  // The voice call's round button (VoiceLauncher): a click starts a voice
-  // call; while one runs it shows that, and the call's card ends it.
+  /* The desktop widget's voice is this call: main hands its hold-to-talk
+     actions here, and gets the call's state back for the widget. */
+  const startVoiceCallRef = useRef(null);
+  startVoiceCallRef.current = startVoiceCall;
+  const voiceCallRef = useRef(voiceCall);
+  voiceCallRef.current = voiceCall;
+  // Whether the floating widget is up (main's Computer control status).
+  const [computerWidgetShown, setComputerWidgetShown] = useState(false);
+  useEffect(() => {
+    if (!host.supportsComputerControl) return undefined;
+    let live = true;
+    const take = (status) => { if (live) setComputerWidgetShown(status?.widgetShown === true); };
+    void host.computerControl.getStatus().then(take).catch(() => {});
+    const off = host.computerControl.onStatus(take);
+    return () => { live = false; off?.(); };
+  }, []);
+  // ENG-5836: Anton's desktop tool asks the call (tell, do, cancel); main answers the rest.
+  useEffect(() => {
+    if (!host.supportsComputerControl || !host.computerControl.onAntonRequest) return undefined;
+    return host.computerControl.onAntonRequest((request, answer) => {
+      const tell = (content, item) => callNeedsSeenRef.current.voiceCall?.tell(content, item);
+      void answerAntonRequest(request, { tell, tasks: computerTasksRef.current })
+        .then(answer, () => answer({ ok: false, error: { code: 'no_desktop', message: 'The desktop failed to answer.' } }));
+    });
+  }, []);
+  useEffect(() => {
+    if (!host.supportsComputerControl) return undefined;
+    const unavailable = () => host.computerControl.reportCallState({ ...callSnapshot(voiceCallRef.current, callHandsFreeRef.current), phase: 'unavailable' });
+    return host.computerControl.onCallControl((action, at) => {
+      const call = voiceCallRef.current;
+      const running = voiceCallRunning(call.phase);
+      if (action === 'stop_task') {
+        computerTasksRef.current?.stop();
+        return;
+      }
+      // Esc, maybe the first of a pair (main sends it only while Esc twice is armed): the call's log has it.
+      if (action === 'stop_key') { sendDevText(host.computerNav, 'stop_key', { press: 1, call: running }); return; }
+      // Esc twice: everything voice runs stops, and the call ends.
+      if (action === 'stop_all') {
+        callHandsFreeRef.current = false;
+        const widgetGoals = [...generatingRef.current.keys(), ...updatingWidgetRef.current];
+        generatingRef.current.clear();
+        updatingWidgetRef.current.clear();
+        stopEverything({
+          tasks: computerTasksRef.current,
+          widgetGoals,
+          failWidget: (goal, reason) => { void Promise.resolve(host.computerNav?.('widget_progress', { goal_id: goal, status: 'failed', reason })).catch(() => {}); },
+          callRunning: running,
+          endCall: () => { void call.hangUp(); },
+          log: (event, fields) => sendDevText(host.computerNav, event, fields),
+        });
+        return;
+      }
+      // The widget's Mute: the call stays, its microphone off or back on.
+      if (action === 'mic_off' || action === 'mic_on') {
+        if (running) call.setMic(action === 'mic_on');
+        return;
+      }
+      if (action === 'end') {
+        callHandsFreeRef.current = false;
+        if (running) void call.hangUp();
+        return;
+      }
+      if (action === 'talk_up') {
+        if (running && !callHandsFreeRef.current) call.setMic(false);
+        return;
+      }
+      // talk_down, hands_free: start the call, or join the one that runs, and open the microphone.
+      callHandsFreeRef.current = action === 'hands_free';
+      if (!running) {
+        if (call.phase === 'ended') call.dismiss();
+        const start = startVoiceCallRef.current;
+        if (!start) { unavailable(); return; }
+        callComputerRef.current = true;
+        start({ invokedAt: at });
+        return;
+      }
+      callComputerRef.current = true;
+      if (call.lingering) call.resume();
+      call.setMic(true);
+    });
+  }, []);
+  // The call's state for the widget: at each change, and its levels while it runs.
+  const callLive = voiceCallRunning(voiceCall.phase);
+  useEffect(() => {
+    if (!callLive) callComputerRef.current = false;
+    if (!host.supportsComputerControl) return undefined;
+    // The computer task's status and what it is doing: the widget's legend.
+    const pending = () => voiceWorkPending({ tasks: computerTasksRef.current, generating: generatingRef.current, updating: updatingWidgetRef.current, callWork: callWorkRef.current });
+    const report = () => host.computerControl.reportCallState(callSnapshot(
+      voiceCallRef.current, callHandsFreeRef.current,
+      lookingRef.current ? lookingTask(lookingRef.current) : null,
+      agentLabelRef.current, callDetailRef.current, pending(),
+    ));
+    report();
+    if (!callLive) {
+      // With no call, only whether voice work is pending (it arms Esc twice): sent when it changes.
+      let was = pending();
+      const watch = setInterval(() => { const now = pending(); if (now !== was) { was = now; report(); } }, 500);
+      return () => clearInterval(watch);
+    }
+    const timer = setInterval(report, 100);
+    return () => clearInterval(timer);
+  }, [callLive, voiceCall.phase, voiceCall.micOn, voiceCall.agentSpeaking, voiceCall.working, voiceCall.notice, voiceCall.captions]);
+
+  // The voice call's button: a click starts a voice call; while one runs it
+  // shows that, and the call's card ends it. On a desktop it takes Send's
+  // place in an empty composer (ENG-5106); on a phone it sits in the top bar.
   let voiceCallShortcut = null;
   if (!voiceOffered && voiceCall.phase === 'idle') {
     voiceCallShortcut = null;
@@ -5466,13 +6719,20 @@ function AppCore() {
       label: callBackPending ? tApp('voiceCall.callBackPending', { agent: agentLabel }) : tApp('voiceCall.call', { agent: agentLabel }),
       onClick: () => { if (voiceCall.phase === 'ended') voiceCall.dismiss(); startVoiceCall(); },
     };
-  } else if (voiceAvailable) {
+  } else if (voiceOn) {
     voiceCallShortcut = {
       label: tApp('voiceCall.anotherCall'),
       disabled: true,
     };
   }
   // Where live voice isn't served (or not yet known), no call button shows.
+  const composerVoiceCall = isMobile ? null : voiceCallShortcut;
+  // For the artifact viewer, which covers the floating card: the same button,
+  // and the card to show inside it while a call is up.
+  // What Anton is doing for the call, on its card (ENG-5766).
+  const voiceActivity = voiceCallRunning(voiceCall.phase) ? callActivity({ works: callWorkRef.current.all(), tasks }) : null;
+  const voiceCallCard = voiceCall.phase !== 'idle' && !computerWidgetShown ? <VoiceCallWindow docked call={voiceCall} agentLabel={agentLabel} activity={voiceActivity} detail={callDetail} detailRead={callDetailRead} feed={callFeed} /> : null;
+  const voiceCallCtx = { shortcut: voiceCallShortcut, card: voiceCallCard };
   const offTaskShortcuts = (
     // The browser's button only while the shared browser is on (Settings, beta) and offered.
     <TopShortcuts onShowBrowser={browserSwitchShown ? () => setOffTaskBrowserOpen(true) : null} />
@@ -5480,23 +6740,33 @@ function AppCore() {
   // Where the call's card goes: in the sidebar above its footer while the
   // sidebar is docked open, floating in that corner otherwise.
   const dockVoiceCall = !isMobile && !sidebarPopout && !sidebarCollapsedEffective;
-  // On a phone, in a task, the card sits at the top of the chat, above the
-  // browser (ChatView's phone dock).
+  // One voice surface at a time: while the floating widget is up it is the
+  // call's card, and the window shows none of its own (ENG-5748).
+  const voiceCardHere = !computerWidgetShown;
+  // Folded to its icon rail, the sidebar holds the call's button above the
+  // account avatar (ENG-4923), and the card floats just past the rail.
+  const railVoiceCall = !isMobile && !sidebarPopout && sidebarCollapsedEffective;
+  // On a phone, in a task, the card is Home's, pinned under the top bar
+  // (ENG-6038); ChatView's phone dock holds it so it hides while the browser
+  // is expanded.
   const callInTaskOnPhone = isMobile && route === 'task' && Boolean(currentTask) && !showConversationError && !showConversationLoading;
 
-  const drainNextQueuedMessage = (preferredTaskId, skipTaskIds = []) => {
-    // Slot re-reserved (a new turn already started) — that turn's own
-    // onDone/onError will drain next. Prevents launching two parallel turns.
-    if (activeStreamCtrlRef.current || activeStreamingTaskIdRef.current) return;
+  const drainNextQueuedMessage = (preferredTaskId) => {
     /*
+     * Turns in different conversations run side by side (ENG-4635): another
+     * conversation streaming doesn't hold this one's queue. This used to
+     * return whenever any conversation held the shared slot, so a task whose
+     * turn had ended kept its queued message until every other task finished.
+     *
      * A conversation with a live stream is still running its own turn, which a
      * follow-up would replace (registerStream aborts it). Its own terminal drops
-     * the record before it drains, so its follow-up goes out then. One being
-     * stopped or having a turn deleted is skipped too: Stop drops what was
-     * queued before the click, and Stop or the delete drains the rest itself.
+     * the record before it drains, so its follow-up goes out then. One a send is
+     * still setting up a turn in is skipped the same way: that turn drains it.
+     * One being stopped or having a turn deleted is skipped too: Stop drops what
+     * was queued before the click, and Stop or the delete drains the rest itself.
      */
-    const skipped = new Set(Object.keys(messageQueueRef.current).filter(hasLiveTurnHere));
-    for (const skipTaskId of skipTaskIds) skipped.add(skipTaskId);
+    const skipped = new Set(Object.keys(messageQueueRef.current)
+      .filter((cid) => hasLiveTurnHere(cid) || settingUpRef.current.has(cid)));
     const taskId = selectNextQueuedTask(
       messageQueueRef.current,
       new Set(tasksRef.current.map((t) => t.id)),
@@ -5518,12 +6788,19 @@ function AppCore() {
     // unhandled rejection AND silently lose the message + its file. Put it back
     // on the queue instead — it stays visible as "queued" rather than
     // vanishing, and handleSendInTask surfaces why it failed.
+    // null, not left out, for a message sent with no doc: it must not take
+    // the view as it is now.
+    const docChoices = { output: next.output, docContext: next.docContext ?? null };
     Promise.resolve().then(() => handleSendInTask(next.text, next.attachments || [], {
       targetTask,
       disabledConnections: next.disabledConnections,
-      drainSkipped: skipped,
-    })).catch(() => {
-      enqueueMessage(taskId, next.text, next.attachments || [], next.disabledConnections || []);
+      ...docChoices,
+      ...(next.origin === 'voice' ? { origin: 'voice' } : {}),
+    })).then((sent) => {
+      // Nothing ran: whatever follows this item to its turn's end (queueWatch) stops waiting.
+      if (sent === false) reportTurnEnd([taskId], { error: 'not sent' });
+    }).catch(() => {
+      enqueueMessage(taskId, next.text, next.attachments || [], next.disabledConnections || [], docChoices);
     });
   };
   // Keep the mount-frozen reconnect closure pointed at the current drain (and
@@ -5537,6 +6814,8 @@ function AppCore() {
   // back to be sent. The resolution is carried between the two here so the send
   // can't pick a different chat than the repair is bound to.
   const artifactRepairTargetRef = useRef(null);
+  // Every chat's transcript by id, for the viewer on the Artifacts page.
+  const artifactTranscripts = useMemo(() => transcriptLookup(tasks), [tasks]);
 
   const resolveArtifactRepairConversation = useCallback(async (artifact) => {
     let fetched = null;
@@ -5560,18 +6839,49 @@ function AppCore() {
     return target.id;
   }, []);
 
-  const addressArtifactWithAgent = async ({ artifact, prompt, conversationId }) => {
-    const project = projects.find((item) =>
-      String(item.id || '') === String(artifact?.projectId || ''))
-      || projects.find((item) => item.name === artifact?.projectName)
-      || null;
-    const target = artifactRepairTargetRef.current;
+  const projectOfArtifact = (artifact) => projects.find((item) =>
+    String(item.id || '') === String(artifact?.projectId || ''))
+    || projects.find((item) => item.name === artifact?.projectName)
+    || null;
+  // Whether `id` already names a chat here. One is never handed to
+  // handleSendFromHome, which would build a second, empty task under that
+  // chat's key: its history gone from view, a new session streamed into it.
+  const namesChat = (id, artifact) => !!id
+    && (tasksRef.current.some((t) => String(t.id || '') === id) || id === originConversationId(artifact));
+
+  // `attachments`: pending image attachments (lib/imageAttachments) that ride
+  // with the prompt, uploaded on send as the composer's are (ENG-4410).
+  // `inBackground`: the viewer stays open and follows the turn itself (its
+  // chat bar mirrors the reply, ENG-4560), so the chat is loaded and the turn
+  // sent without showing it. Otherwise (a live app's launch) the chat opens.
+  const addressArtifactWithAgent = async ({ artifact, prompt, conversationId, attachments = [], inBackground = false }) => {
+    const project = projectOfArtifact(artifact);
+    const id = String(conversationId || '');
+    let target = artifactRepairTargetRef.current;
     artifactRepairTargetRef.current = null;
+    // An existing chat the resolution held here is not for (another one
+    // landed in between): resolve it again rather than start a new chat
+    // under its id.
+    if (target?.id !== id && namesChat(id, artifact)) {
+      await resolveArtifactRepairConversation(artifact);
+      target = artifactRepairTargetRef.current;
+      artifactRepairTargetRef.current = null;
+    }
     // Only resume a chat the repair was actually minted against; anything else
-    // (no origin, unreachable chat, a stale resolution) starts a new one.
-    if (!target || !conversationId || target.id !== String(conversationId)) {
+    // (no origin, unreachable chat, a stale resolution) starts a new one, under
+    // the id the viewer minted for it when that one is new.
+    if (!target || !id || target.id !== id) {
       // A new chat owes nothing to the composer of the chat that was open last.
-      return sendFromApp(prompt, { project, conversationId, disabledConnections: [], attachments: [] });
+      // Export's copy request is titled by its short line, as its turn shows it.
+      const deckCopy = parseDeckCopyPrompt(prompt);
+      return sendFromApp(prompt, {
+        project,
+        conversationId: namesChat(id, artifact) ? null : id || null,
+        disabledConnections: [],
+        attachments,
+        background: inBackground,
+        title: deckCopy ? i18n.t(deckCopyLineKey(deckCopy.format), { ns: 'chat' }) : undefined,
+      });
     }
     const targetTask = tasksRef.current.find((t) => String(t.id || '') === target.id) || target.task;
     // Every refusal is settled while the viewer is still open to report it:
@@ -5599,17 +6909,108 @@ function AppCore() {
     // when the turn ends, or below when no turn starts.
     markOptimisticConversation(target.id);
     // A failed load still sends: the repair is already bound to this chat.
-    if (loaded?.status === 'ok') {
-      openConversation(target.id, { task: loaded.task, id: target.id, knownIds: loaded.knownIds });
+    if (inBackground) {
+      // Loaded all the same, so the chat holds its history when it is opened
+      // mid-turn (the flag above keeps the loader from doing it then).
+      if (loaded?.status === 'ok') {
+        hydrateConversation(target.id, { task: loaded.task, id: target.id, knownIds: loaded.knownIds }, { visit: false });
+      }
+    } else {
+      if (loaded?.status === 'ok') {
+        openConversation(target.id, { task: loaded.task, id: target.id, knownIds: loaded.knownIds });
+      }
+      selectTask(target.id);
     }
-    selectTask(target.id);
     let started = false;
     try {
       // Queued when the chat is busy, including a turn waiting on the agent's
       // question: the repair prompt is not the user's answer to it.
-      started = await handleSendInTask(prompt, [], { targetTask, skipPendingAnswer: true });
+      started = await handleSendInTask(prompt, attachments, { targetTask, skipPendingAnswer: true, holdsOptimistic: true });
     } finally {
       if (!started) clearOptimisticConversation(target.id);
+    }
+    return started;
+  };
+
+  // ── "Edit with agent" on a doc opened from the library ─────────────────
+  // Sent as the doc beside its chat would send it: a message in the chat the
+  // doc came from (queued there if a turn runs), with the same docRequest,
+  // the doc docked beside it, and none of the composer's staged files. A doc
+  // with no chat to go back to (made before provenance, its chat deleted,
+  // moved to another project or unreadable now) starts a new chat, the doc
+  // docked beside that.
+  // `inBackground`: the doc's preview stays open and follows the turn itself
+  // (its ask bar mirrors the reply), so the chat is neither shown nor given
+  // the doc. `onChat(id, messages, message)` hears the chat, its messages so
+  // far and the text about to go out, before it does. `conversationId`: the
+  // chat an earlier ask from the same preview went to, which a doc with no
+  // chat of its own joins again rather than starting one per ask.
+  // { taskId, placeholderId?, artifact, tabId?, view? }: a doc or an artifact to
+  // open beside that chat once it shows.
+  const [toDock, setToDock] = useState(null);
+  const editDocWithAgent = async ({
+    artifact, message, docRequest, attachments = [], onTurnEnd, inBackground = false, onChat, conversationId = null,
+  }) => {
+    const target = await resolveRepairConversation({
+      artifact,
+      tasks: tasksRef.current,
+      fetchConversation: fetchSessionResult,
+    });
+    const earlier = String(conversationId || '');
+    const chatId = target.id
+      || (earlier && tasksRef.current.some((t) => String(t.id || '') === earlier) ? earlier : '');
+    // A listed chat this window has not read is read now: the turn about to
+    // start keeps the route loader off it, so it would show without its history.
+    let chat = chatId ? (tasksRef.current.find((t) => String(t.id || '') === chatId) || target.task) : null;
+    if (chat && (chat.messagesStatus === 'loading' || chat.messagesStatus === 'unavailable')) {
+      const read = await fetchSessionResult(chatId);
+      chat = read.status === 'ok' ? { ...chat, ...read.task } : null;
+    }
+    if (!chat) {
+      // A real id from the start, so the doc docked beside the new chat stays
+      // there (a tmp- id changes, and the column follows the chat's id). With
+      // no provider set up the send stops at a placeholder chat that says so;
+      // the doc goes beside that one.
+      const id = allocateConversationId();
+      const placeholderId = `tmp-${Date.now()}`;
+      if (!inBackground) setToDock({ taskId: id, placeholderId, artifact });
+      onChat?.(id, [], message);
+      return sendUntilTurnEnd({
+        taskId: id, onTurnEnd, queueWatch: callQueueWatchRef.current,
+        send: () => sendFromApp(message, {
+          project: projectOfArtifact(artifact), conversationId: id, placeholderId, docRequest, attachments,
+          background: inBackground,
+        }),
+      });
+    }
+    const loaded = chat;
+    // The record as listed needs no write: one in a running turn would lose
+    // the stream's updates made since it was read.
+    if (!tasksRef.current.includes(loaded)) {
+      setTasks((prev) => (prev.some((t) => String(t.id || '') === chatId)
+        ? prev.map((t) => (String(t.id || '') === chatId ? loaded : t))
+        : [loaded, ...prev]));
+    }
+    // The `/c/:id` loader must not re-hydrate over the transcript we hold
+    // while the turn is in flight; the flag drops when the turn completes, or
+    // below when no turn starts.
+    markOptimisticConversation(chatId);
+    if (!inBackground) {
+      setToDock({ taskId: chatId, artifact });
+      selectTask(chatId);
+    }
+    onChat?.(chatId, loaded.messages || [], message);
+    let started = false;
+    try {
+      // The chat's own connections: the composer's are still those of the
+      // chat it last showed, until this one renders. Queued behind a turn
+      // waiting on the agent's question, never taken as the answer to it.
+      started = await handleSendInTask(message, attachments, {
+        targetTask: loaded, docRequest, disabledConnections: loaded.disabledConnections ?? [], skipPendingAnswer: true,
+        holdsOptimistic: true, onTurnEnd,
+      });
+    } finally {
+      if (!started) clearOptimisticConversation(chatId);
     }
     return started;
   };
@@ -5655,6 +7056,7 @@ function AppCore() {
       if (activeStreamingTaskIdRef.current === previousId) {
         activeStreamingTaskIdRef.current = sid;
       }
+      if (settingUpRef.current.delete(previousId)) settingUpRef.current.add(sid);
       rekeyStream(previousId, sid);
       setActiveTaskId((curr) => (curr === previousId ? sid : curr));
       migrateQueuedMessages([previousId, id], sid);
@@ -5678,6 +7080,9 @@ function AppCore() {
           steps: streamState.steps,
           currentThought: streamState.currentThought,
           firstTake: visibleFirstTake(streamState.firstTake),
+          webSources: streamState.webSources,
+          webSearching: streamState.webSearching,
+          stepSources: streamState.stepSources,
           startedAt: streamState.startedAt,
           streamStatus: streamState.status,
           harness: streamState.harness,
@@ -5685,8 +7090,7 @@ function AppCore() {
       }));
     };
 
-    activeStreamingTaskIdRef.current = id;
-    activeStreamProducedRef.current = false; // fresh stream: no events yet
+    reserveStreamSlot(id);
     const streamFlush = frameScheduler(() => flushSync(flushStreaming));
     // Same superseded guard the other three stream sites carry, in the same
     // order: read → release → (`cancelled` bail, where the transport
@@ -5781,6 +7185,7 @@ function AppCore() {
         if (superseded) return;
         if (sid) adoptServerId(sid);
         if (activeStreamCtrlRef.current === vaultCtrl) activeStreamCtrlRef.current = null;
+        markTurnEnded(resolvedId || id);
         releaseSlotClaim(resolvedId, id);
         releaseLiveSteps([resolvedId, id]);
         // Turn done → conversation persisted; drop the optimistic flag.
@@ -5806,7 +7211,7 @@ function AppCore() {
           // finished message instead of vanishing with the live row (ENG-3554).
           const leavingTake = t.messages.find((m) => m.role === '_streaming')?.firstTake?.text || '';
           const msgs = markActivityDone(removeThinkingPlaceholder(stripStreaming(t.messages)));
-          return finalContent
+          return finalContent || keepsTurnWithoutText(finalIncompleteReason, finalSteps)
             ? { ...t, status: 'idle', messages: [...msgs, {
                 role: 'assistant',
                 content: finalContent,
@@ -5819,6 +7224,9 @@ function AppCore() {
                 endedAt: finalEndedAt,
                 harness: finalHarness,
                 ...(finalFigureSources ? { figureSources: finalFigureSources } : {}),
+                ...(streamState.servedModels ? { servedModels: streamState.servedModels } : {}),
+                ...(streamState.webSources ? { webSources: streamState.webSources } : {}),
+                ...(streamState.stepSources ? { stepSources: streamState.stepSources } : {}),
                 ...(finalAssistantMessageId ? { id: finalAssistantMessageId } : {}),
                 ...(finalIncompleteReason ? { incompleteReason: finalIncompleteReason } : {}),
               }] }
@@ -5833,7 +7241,7 @@ function AppCore() {
         fetchDatasources()
           .then((data) => setConnectors(Array.isArray(data?.connections) ? data.connections : []))
           .catch(() => {});
-        reloadArtifacts();
+        reloadArtifactsAfterTurn();
         // This turn held the shared stream slot; drain anything queued
         // against any task while it ran (ENG-1378).
         drainNextQueuedMessage(resolvedId);
@@ -5852,6 +7260,7 @@ function AppCore() {
         releaseStream(resolvedId || id, vaultCtrl);
         if (superseded) return;
         if (activeStreamCtrlRef.current === vaultCtrl) activeStreamCtrlRef.current = null;
+        markTurnEnded(resolvedId || id);
         releaseSlotClaim(resolvedId, id);
         releaseLiveSteps([resolvedId, id]);
         // Only a completed response clears the form's spinner, so a failed
@@ -5888,7 +7297,7 @@ function AppCore() {
     setSettings((prev) => ({ ...prev, [key]: value }));
   };
 
-  const handleCreateProject = async ({ name, _alreadyCreated, _inline }) => {
+  const handleCreateProject = async ({ name, _alreadyCreated, _inline, from }) => {
     // The new-project modal does the create + anton.md write +
     // file uploads in one atomic flow; when it calls back here it
     // sets `_alreadyCreated` so we skip the duplicate POST and just
@@ -5896,6 +7305,8 @@ function AppCore() {
     const project = _alreadyCreated
       ? { name }
       : await createProject(name);
+    // A create the new-project dialog made was counted there, with its files.
+    if (!_alreadyCreated) trackProjectCreated({ from: from || (_inline ? 'composer' : 'projects_page') });
     const latest = await fetchProjects();
     let selected = project;
     if (Array.isArray(latest)) {
@@ -5947,14 +7358,16 @@ function AppCore() {
   // Two-step delete: open the confirm modal, run the actual delete
   // when the user confirms. Replaces the native window.confirm so the
   // dialog matches the rest of the UX.
-  const handleDeleteTask = (taskId) => {
-    // eslint-disable-next-line no-console
-    diagnostic("renderer.cowork.App", "INFO", "handledeletetask_open_confirm_for", '[handleDeleteTask] open confirm for', taskId);
-    setPendingDeleteTaskId(taskId);
+  // Takes one id or a list of them (a list's selection); either way the
+  // person confirms once.
+  const handleDeleteTask = (taskIdOrIds) => {
+    const ids = (Array.isArray(taskIdOrIds) ? taskIdOrIds : [taskIdOrIds]).filter((id) => id != null);
+    if (!ids.length) return;
+    diagnostic("renderer.cowork.App", "INFO", "handledeletetask_open_confirm_for", '[handleDeleteTask] open confirm for', ids.join(','));
+    setPendingDeleteTaskIds(ids);
   };
   const performDeleteTask = async (taskId) => {
     if (!taskId) return;
-    // eslint-disable-next-line no-console
     diagnostic("renderer.cowork.App", "INFO", "performdeletetask_confirmed", '[performDeleteTask] confirmed', taskId);
     const task = tasks.find((t) => t.id === taskId);
     // Fire-and-forget: stop the PTY (if still running) and remove its git
@@ -5968,6 +7381,7 @@ function AppCore() {
     setTasks((prev) => prev.filter((t) => t.id !== taskId));
     // Its unsent reply draft has nowhere to go back to.
     clearDraft(taskId);
+    clearDraftAttachments(taskId);
     // Optimistically remove from pins so the sidebar clears immediately.
     setPins((prev) => prev.filter((p) => p.item_id !== taskId));
     if (activeTaskId === taskId) {
@@ -5982,24 +7396,23 @@ function AppCore() {
     // Skip the server call for tasks that never got persisted (still
     // wearing a tmp- id from before the first stream chunk arrived).
     if (typeof taskId === 'string' && taskId.startsWith('tmp-')) {
-      // eslint-disable-next-line no-console
       diagnostic("renderer.cowork.App", "INFO", "performdeletetask_tempid_local_only_delete", '[performDeleteTask] tempId — local-only delete');
       addons.forgetConversation(taskId);
+      dropQueueOf(taskId);
       return;
     }
     try {
       await deleteConversation(taskId);
-      // eslint-disable-next-line no-console
       diagnostic("renderer.cowork.App", "INFO", "performdeletetask_server_delete_ok", '[performDeleteTask] server delete ok');
       // No message it was sent mid-task can come back now (ENG-4208). Only once
       // the delete has happened: a refused one puts the chat back as it was.
       addons.forgetConversation(taskId);
+      dropQueueOf(taskId);
       // Unpin only once the delete has really happened. Run in parallel, a
       // refused delete still committed the unpin server-side, and the
       // restored row came back silently unpinned across reloads.
       await unpinTask(taskId).catch(() => {}); // unpin is a no-op if not pinned
     } catch (e) {
-      // eslint-disable-next-line no-console
       diagnostic("renderer.cowork.App", "ERROR", "performdeletetask_server_delete_failed", '[performDeleteTask] server delete failed', e);
       /*
         The chat is still on the server, so put the row back rather than leave
@@ -6091,7 +7504,6 @@ function AppCore() {
       // into `messages: []`, blanking the transcript and reading as a re-sync.
       const res = await fetchSessionResult(taskId);
       if (res?.status !== 'ok' || !Array.isArray(res.task?.messages)) {
-        // eslint-disable-next-line no-console
         diagnostic("renderer.cowork.App", "ERROR", "resyncconversationafterdelete_no_transcript_returned", '[resyncConversationAfterDelete] no transcript returned', res?.status);
         return null;
       }
@@ -6116,7 +7528,6 @@ function AppCore() {
       }));
       return { committed, pageIds: fresh.messages.map((m) => m?.id).filter(Boolean) };
     } catch (e) {
-      // eslint-disable-next-line no-console
       diagnostic("renderer.cowork.App", "ERROR", "resyncconversationafterdelete_refetch_failed", '[resyncConversationAfterDelete] refetch failed', e);
       return null;
     }
@@ -6391,7 +7802,7 @@ function AppCore() {
        */
       const deletingTask = snapshot;
       const running = liveStreamsRef.current.has(taskId)
-        || activeStreamingTaskIdRef.current === taskId
+        || settingUpHere(taskId)
         || inFlightSetRef.current.has(taskId)
         || (deletingTask?.messages || []).some((m) => m.role === '_streaming');
       let stoppedStream = false;
@@ -6415,7 +7826,6 @@ function AppCore() {
             serverAnchorId = resolveTurnAnchor(res.task.messages, messageId);
           }
         } catch (e) {
-          // eslint-disable-next-line no-console -- the delete goes ahead with the local anchor
           diagnostic("renderer.cowork.App", "ERROR", "performdeleteturn_anchor_re_read_failed", '[performDeleteTurn] anchor re-read failed', e);
         }
       }
@@ -6424,7 +7834,6 @@ function AppCore() {
       try {
         result = await deleteConversationTurn(taskId, serverAnchorId);
       } catch (e) {
-        // eslint-disable-next-line no-console
         diagnostic("renderer.cowork.App", "ERROR", "performdeleteturn_server_delete_failed", '[performDeleteTurn] server delete failed', e);
         failure = e;
       }
@@ -6497,34 +7906,49 @@ function AppCore() {
     }
   };
 
+  // "Use as default for new tasks" (ENG-5823): the server swaps the default
+  // and answers the project; the list refetches so every surface (the
+  // Default tag, voice, Home) reads the new one. A refusal says the server's
+  // reason.
+  const handleMakeDefaultProject = async (project) => {
+    if (!project?.id) return;
+    try {
+      await setDefaultProject(project.id);
+      toastManager.add({ type: 'success', title: tApp('projects.defaultSet', { name: projectLabel(project) }) });
+      window.dispatchEvent(new CustomEvent('anton:projects-changed'));
+    } catch (err) {
+      toastManager.add({ type: 'danger', title: tApp('projects.defaultFailed'), description: err?.message || undefined });
+    }
+  };
+
   const handleDeleteProject = (project) => {
     if (!project?.name) return;
     if (!canUseSharedResource(project, 'canDelete')) return;
     // Re-confirming a delete that is already on the wire would fire a duplicate
     // DELETE; the project shows its waiting state until the server answers.
     if (deletingProjectKeys.includes(project.id || project.name)) return;
+    setDeleteOthersWork(OTHERS_WORK.RETURN);
     setPendingDeleteProject(project);
   };
-  const performDeleteProject = async (project) => {
+  const performDeleteProject = async (project, options = {}) => {
     if (!project?.name) return;
     const deletingKey = project.id || project.name;
     setDeletingProjectKeys((prev) => (
       prev.includes(deletingKey) ? prev : [...prev, deletingKey]
     ));
     try {
-      await runDeleteProject(project);
+      await runDeleteProject(project, options);
     } finally {
       setDeletingProjectKeys((prev) => prev.filter((key) => key !== deletingKey));
     }
   };
-  const runDeleteProject = async (project) => {
+  const runDeleteProject = async (project, options = {}) => {
     // Authorization is server-owned. Do not remove the project, its tasks, or
     // their drafts until DELETE succeeds: a member's 403 must leave the UI in
     // the exact pre-confirmation state instead of briefly looking successful.
     try {
-      await deleteProject(project);
+      await deleteProject(project, options);
     } catch (e) {
-      // eslint-disable-next-line no-console
       diagnostic("renderer.cowork.App", "ERROR", "performdeleteproject_failed", '[performDeleteProject] failed', e);
       toastManager.add({
         type: 'danger',
@@ -6549,7 +7973,8 @@ function AppCore() {
     // The project's own composer draft, plus every draft belonging to a
     // conversation the server is about to cascade-delete.
     clearDraft(`project:${project.id || project.name}`);
-    doomedTaskIds.forEach((id) => clearDraft(id));
+    clearDraftAttachments(`project:${project.id || project.name}`);
+    doomedTaskIds.forEach((id) => { clearDraft(id); clearDraftAttachments(id); });
     doomedTaskIds.forEach((id) => addons.forgetConversation(id));
     // The server confirmed deletion, so it is now safe to update local state.
     setProjects((prev) => prev.filter((p) => p.name !== project.name));
@@ -6586,30 +8011,45 @@ function AppCore() {
 
   // Opening the picker just stashes the task; the modal collects the
   // destination + "move everything" choice and calls handleConfirmMove.
-  const handleOpenMoveModal = (task) => {
-    if (task?.id) setMoveModalTask(task);
+  // Takes one task or a list of them (a list's selection).
+  const handleOpenMoveModal = (taskOrTasks) => {
+    const list = (Array.isArray(taskOrTasks) ? taskOrTasks : [taskOrTasks]).filter((task) => task?.id);
+    if (list.length) setMoveModalTasks(list);
   };
 
   const handleConfirmMove = async (destName, options = {}) => {
-    const task = moveModalTask;
     try {
-      await moveTask(task, destName, options);
-    } catch (e) {
-      // eslint-disable-next-line no-console
-      diagnostic("renderer.cowork.App", "ERROR", "move_task_failed", '[move task] failed', e);
+      await moveTasks(moveModalTasks, destName, options);
     } finally {
-      setMoveModalTask(null);
+      setMoveModalTasks([]);
     }
     await refreshAfterMove();
   };
 
-  // Throws when the move fails; the caller refreshes either way.
+  // A new project is created once, by the first move; the rest move into it.
+  // One task failing doesn't stop the others.
+  const moveTasks = async (list, destName, { isNew = false, moveEverything = true } = {}) => {
+    let target = destName;
+    let create = isNew;
+    for (const task of list) {
+      try {
+        target = (await moveTask(task, target, { isNew: create, moveEverything })) || target;
+        create = false;
+      } catch (e) {
+        diagnostic("renderer.cowork.App", "ERROR", "move_task_failed", '[move task] failed', e);
+      }
+    }
+  };
+
+  // Throws when the move fails; the caller refreshes either way. Resolves the
+  // project it moved into, which a new project may have renamed.
   const moveTask = async (task, destName, { isNew = false, moveEverything = true } = {}) => {
-    if (!task || !destName) return;
+    if (!task || !destName) return null;
     let targetName = destName;
     let targetPath = task.projectPath;
     if (isNew) {
       const created = await createProject(destName);
+      trackProjectCreated({ from: 'move' });
       targetName = created?.name || destName;
       targetPath = created?.path || targetPath;
       const freshProjects = await fetchProjects();
@@ -6624,6 +8064,7 @@ function AppCore() {
         : t
     ));
     await moveTaskToProject(task.id, targetName, moveEverything);
+    return targetName;
   };
 
   // Server is canonical — refresh tasks + projects after a move.
@@ -6684,7 +8125,7 @@ function AppCore() {
       try {
         list = await refreshSchedules();
         const known = new Set(tasksRef.current.map((t) => t.id));
-        const hasNewRun = list.some((s) => s.lastResultConversationId && !known.has(s.lastResultConversationId));
+        const hasNewRun = list?.some((s) => s.lastResultConversationId && !known.has(s.lastResultConversationId));
         if (hasNewRun) await syncNewConversations();
       } catch { /* retried below */ }
       if (cancelled) return;
@@ -6696,7 +8137,7 @@ function AppCore() {
   // A desktop notification when the server pauses a schedule after repeated
   // failures, where the OS allows one; clicking it opens that schedule. Until
   // the user opens it, the Scheduled Tasks page also says so.
-  const { unseen: unseenAutoPauses, markReviewed: markAutoPauseReviewed } = useAutoPauseNotifications(
+  const { markReviewed: markAutoPauseReviewed } = useAutoPauseNotifications(
     scheduled,
     (id) => {
       setWorkspaceMode('cowork');
@@ -6705,22 +8146,70 @@ function AppCore() {
     },
   );
 
-  // The same for a run that fails, or succeeds if the user asked to hear
-  // about those: a notification where the OS allows one, a toast otherwise.
-  // Clicking opens the task's page, which says why and offers the run.
+  const openScheduleRun = (sessionId, from = 'schedule_run') => {
+    if (!sessionId) return;
+    if (!(route === 'task' && activeTaskId === sessionId)) trackTaskOpened(from);
+    // Scheduled runs create real conversations on the
+    // server, but they may not be in our local recents list
+    // yet (e.g. the run fired while we were on another
+    // device or before this session's last fetch). Refresh
+    // tasks in parallel so currentTask resolves once the
+    // server response lands, and route immediately so the
+    // user sees the navigation happen.
+    fetchSessions().then((data) => {
+      if (Array.isArray(data)) {
+        setTasks((prev) =>
+          mergeTasksFromServer(data, prev)
+            .filter((t) => !deletedTaskIdsRef.current.has(t.id))
+        );
+      }
+    }).catch(() => {});
+    setActiveTaskId(sessionId);
+    setRoute('task');
+  };
+
+  // Which run endings post a notice: account settings, edited from the
+  // Scheduled Tasks page.
   const {
     prefs: scheduleNotifyPrefs,
     setPrefs: setScheduleNotifyPrefs,
     canEdit: canEditScheduleNotifyPrefs,
-  } = useScheduleRunNotifications(scheduled, {
-    settings,
-    settingsLoaded,
-    saveSettings,
-    onOpen: (schedule) => {
+  } = useScheduleRunNotifications({ settings, settingsLoaded, saveSettings });
+
+  // The sidebar bell: the account's notices, polled about once a minute and
+  // on every navigation. A notice that has just arrived also raises a
+  // notification where the OS allows one, a toast otherwise. A scheduled-run
+  // notice opens its run, or the schedule if no conversation was created.
+  const notices = useNotices({
+    routeKey: `${effectiveWorkspaceMode}:${route}:${activeTaskId || ''}:${selectedScheduleId || ''}`,
+    onOpen: (notice, options) => {
+      // "View runs" on a folded problem row: the schedule's page, with its run history.
+      const runsOf = options?.view === 'schedule' ? notice?.target?.scheduleId : null;
+      if (runsOf) {
+        setWorkspaceMode('cowork');
+        setSelectedScheduleId(runsOf);
+        setRoute('schedule-detail');
+        return;
+      }
+      const destination = notice?.fallback?.destination;
+      const supported = typeof destination?.id === 'string'
+        && (destination.kind === 'schedule' || destination.kind === 'conversation');
+      const { conversationId, scheduleId } = supported
+        ? {
+          conversationId: destination.kind === 'conversation' ? destination.id : null,
+          scheduleId: destination.kind === 'schedule' ? destination.id : null,
+        }
+        : notice?.target || {};
+      if (!conversationId && !scheduleId) return;
       setWorkspaceMode('cowork');
-      setSelectedScheduleId(schedule.id);
+      if (conversationId) {
+        openScheduleRun(conversationId, 'notification');
+        return;
+      }
+      setSelectedScheduleId(scheduleId);
       setRoute('schedule-detail');
     },
+    resolveSchedules: refreshSchedules,
     toast: (notice) => toastManager.add(notice),
     closeToast: (id) => toastManager.close(id),
   });
@@ -6744,6 +8233,34 @@ function AppCore() {
     host.setScheduleKeepAwake(keepAwake);
   }, [keepAwake, scheduled]);
   useEffect(() => () => { host.setScheduleKeepAwake(false); }, []);
+  // The new-schedule form opened from a finished answer's next steps, over
+  // the chat: what the form starts with and its projectPath, or null when closed.
+  const [scheduleDraft, setScheduleDraft] = useState(null);
+  const openScheduleFromChat = ({ projectId, answerKey, ...form }) => {
+    const project = projectId ? runnableProjects.find((p) => p.id === projectId) : null;
+    setScheduleDraft({ ...form, projectPath: project?.path || '', answerKey });
+  };
+  const scheduleFromAnswer = useScheduleFromAnswer({
+    create: (payload) => handleCreateSchedule(payload, 'answer'),
+    runNow: (id) => handleRunScheduleNow(id, { trial: true }),
+    onSaved: (payload) => {
+      toastManager.add({ type: 'success', title: i18n.t('chatView.nextSteps.scheduled', { ns: 'chat', title: payload.title }) });
+    },
+    onRunFailed: (payload, err) => {
+      toastManager.add({
+        type: 'danger',
+        title: i18n.t('scheduledView.trialRunFailed', {
+          ns: 'projects',
+          title: payload.title,
+          reason: err?.message || i18n.t('scheduledView.trialRunFallback', { ns: 'projects' }),
+        }),
+      });
+    },
+  });
+  const handleScheduleFromChat = (payload, _id, options) => (
+    scheduleFromAnswer.submit(payload, scheduleDraft?.answerKey, options)
+  );
+
   const handleRunScheduleNow = async (id, options) => {
     const result = await runScheduleNow(id, options);
     // The server creates the conversation eagerly and returns its id.
@@ -6769,8 +8286,10 @@ function AppCore() {
   const attachWhenRunStarts = async (cid) => {
     for (const delay of RUN_START_PROBE_DELAYS_MS) {
       await new Promise((resolve) => { setTimeout(resolve, delay); });
-      if (!inFlightSetRef.current.has(cid)) return;
-      const outcome = runStartProbeOutcome(await fetchInFlightStatus(cid));
+      if (unmountedRef.current || !inFlightSetRef.current.has(cid)) return;
+      const status = await fetchInFlightStatus(cid);
+      if (unmountedRef.current) return;
+      const outcome = runStartProbeOutcome(status);
       if (outcome === 'ended') {
         runsAwaitingStartRef.current.delete(cid);
         refreshInFlightSet();
@@ -6787,16 +8306,31 @@ function AppCore() {
     }
   };
 
+  // Cmd+K: the server's Cowork results, then the Code tasks it doesn't know.
+  const searchEverything = useCallback(async (query) => {
+    const data = await searchCowork(query);
+    if (!codeModeEnabled || host.isWeb) return data;
+    const hits = codeTaskHits(codingSessions, query, {
+      untitled: tApp('sidebarSessions.untitled', { ns: 'code' }),
+      archivedLabel: tApp('sidebarSessions.archived', { ns: 'code' }),
+    });
+    return { ...data, results: [...(data?.results || []), ...hits] };
+  }, [codeModeEnabled, codingSessions]);
   const handleSearchSelect = (result) => {
+    if (result.type === 'code-task') {
+      changeWorkspace('code');
+      selectCodingSession(result.id);
+      return;
+    }
     setWorkspaceMode('cowork');
     if (result.type === 'task' || (result.type === 'pin' && result.route === 'task')) {
-      selectTask(result.id);
+      selectTask(result.id, 'search');
     } else if (result.type === 'project') {
       const project = projects.find((p) => p.id === result.id || p.name === result.id || p.path === result.id);
       if (project) setSelectedProject(project);
       setRoute('projects');
     } else if (result.type === 'attachment' && result.sessionId) {
-      selectTask(result.sessionId);
+      selectTask(result.sessionId, 'search');
     } else if (result.type === 'schedule') {
       setRoute('scheduled');
     } else {
@@ -6804,8 +8338,7 @@ function AppCore() {
     }
   };
 
-  const { showDots, accentVariant } = settings;
-  const accentCss = ACCENT_VARS[accentVariant] || {};
+  const { showDots } = settings;
   // appStyle + mainBg deliberately transparent so the gravity-field
   // canvas painted behind the React root is the visible background.
   // Individual views can supply their own surface (HomeView is fully
@@ -6815,18 +8348,19 @@ function AppCore() {
 
   const mainBg = 'transparent';
 
-  // One shell-owned top inset the content header uses to clear the macOS
-  // traffic lights and the floating open-sidebar button when neither is
-  // covered by a docked sidebar: the tablet band (640–900, sidebar is an
-  // off-canvas popout) and a collapsed sidebar on the chat route. Reserving
-  // the space on TOP (not the left) keeps every header's title/crumb aligned
-  // with the body beneath it and uses the full width, instead of shoving the
-  // header right into a lopsided gutter. Both the lights and the hamburger
-  // sit within the top ~44px, so 52 clears them on either platform (web has
-  // no lights but still floats the hamburger). Exposed as `--titlebar-safe-top`
-  // on <main> and consumed by PageHeader / view headers.
-  const contentChromeExposed = sidebarPopout || sidebarCollapsedEffective;
-  const titlebarSafeTop = contentChromeExposed ? 52 : 0;
+  // Where the sidebar's head row starts. macOS Electron draws the traffic
+  // lights inside the window (hiddenInset), so it starts past them;
+  // Windows/Linux keep the native frame above the window and web has no
+  // controls.
+  const titlebarLightsInset = !host.isWeb && host.isMac() ? 86 : 18;
+  // The brand row heading the sidebar.
+  const sidebarBrand = {
+    ...navBrand(look.navTitle, look.logo),
+    // The org's logo is a wordmark: a wider box than a logo from Settings.
+    logoWide: look.logoSource === 'org',
+    // The org chose logo only: no name, not even the product's.
+    titleHidden: look.navTitleHidden,
+  };
 
   // Model Router isn't a real catalog model — Composer.jsx injects its own
   // pinned row directly, so it must not also get merged in here or it'd
@@ -6839,15 +8373,22 @@ function AppCore() {
   // the phone breakpoint. Kept here (not in AppShell) because every handler
   // closes over App's navigation state.
   const mobileShellProps = {
+    // Opening the menu refreshes its chats in the background (ENG-5491).
+    onPeekTasks: refreshTaskList,
+    renderHomeProjectPicker: route === 'home' && !firstRun ? (closeDrawer) => (
+      <ProjectPicker projects={runnableProjects} project={runnableSelectedProject}
+        onChange={(project) => { setSelectedProject(project); closeDrawer(); }}
+        onCreateProject={(args) => handleCreateProject({ ...args, _inline: true })} />
+    ) : null,
     route,
     currentTask,
-    selectedProject,
+    selectedProject: route === 'home' ? runnableSelectedProject : selectedProject,
     tasks,
     projects,
     scheduled,
     artifacts,
     onNavigate: navigate,
-    onSelectTask: selectTask,
+    onSelectTask: (id) => selectTask(id, 'sidebar'),
     onSelectProject: (p) => {
       // Drawer → project tap with tasks: show the project's task list
       // (ProjectsView in detail mode). MobileShell only dispatches here when
@@ -6881,24 +8422,9 @@ function AppCore() {
     navLogo: look.logo,
     navLogoWide: look.logoSource === 'org',
     navTitleHidden: look.navTitleHidden,
-    // Mobile has no room for the desktop floating-toggle-row (bottom-right,
-    // over the FAB) — the theme toggle moves into the top bar, opposite the
-    // hamburger, and the coding-mode toggle is dropped entirely rather than
-    // hunting for a second spot.
-    theme,
-    showThemeToggle: appearanceSettings.showThemeToggle !== false
-      && ['menu', 'theme'].includes(displayToggleMode(appearanceSettings, look.lockedByOrg)),
-    /* Opens Display settings only when the corner button would; otherwise it
-       flips the theme. */
-    onToggleTheme: () => {
-      if (displayToggleMode(appearanceSettings, look.lockedByOrg) === 'menu') {
-        setThemeModalOpen(true);
-      } else {
-        setTheme((t) => (t === 'dark' ? 'light' : 'dark'));
-      }
-    },
     // On a phone the voice button sits in the top bar, beside the browser's.
     callShortcut: voiceCallShortcut,
+    callPays: walletCanPay(hubUsage),
     accountUser: codeAccountUser,
     onShowBrowser: browserSwitchShown ? () => {
       if (route === 'task') setTaskBrowserSignal((n) => n + 1);
@@ -6906,8 +8432,61 @@ function AppCore() {
     } : null,
   };
 
-  // Desktop corner button. Each Appearance switch gates only its own control
-  // (ENG-3201): both on opens Display settings, one on flips just that one.
+  // The Cowork | Compare | Code switch, in the sidebar's top row. On the web,
+  // Code only offers the desktop app.
+  const codeSwitchable = !host.isWeb && codeModeEnabled;
+  const codeOffered = !codeSwitchable && desktopOfferAvailable();
+  const switchToMode = (next) => {
+    if (next === 'code') {
+      if (codeOffered) { setCodeOfferOpen(true); return; }
+      changeWorkspace('code');
+      openNewCodingTask();
+      return;
+    }
+    changeWorkspace('cowork');
+    // Compare is New task with two models, not a page of its own: the words
+    // in the box stay, and only the model pickers change.
+    setHomeCompare(next === 'compare');
+    navigate('home');
+  };
+  // New task in Compare starts a comparison and opens it, its local files
+  // going to both sides (Drive and Notion picks stay with New task).
+  const startComparisonFromHome = async ({ text, sides }) => {
+    try {
+      const files = composerAttachments.filter((a) => a.pendingFile).map((a) => a.pendingFile);
+      const opened = await startComparison({
+        text, files, sides,
+        projectId: canRunProject(selectedProject) ? selectedProject?.id ?? null : null,
+      });
+      // The files went to both sides; Drive and Notion picks stay for New task.
+      setComposerAttachments((prev) => prev.filter((a) => !a.pendingFile));
+      // The next New task is a plain one again.
+      setHomeCompare(false);
+      setCompareOpen(opened);
+      navigate('compare');
+      return true;
+    } catch (err) {
+      toastManagerRef.current?.add({ type: 'danger', title: err?.message || tApp('compare.startFailed', { ns: 'artifacts' }) });
+      return false;
+    }
+  };
+  // The switch's value: Compare is New task with two models, or a comparison.
+  const workspaceSwitchValue = effectiveWorkspaceMode === 'code'
+    ? 'code'
+    : route === 'compare' || (route === 'home' && homeCompare) ? 'compare' : 'cowork';
+  const showWorkspaceSwitch = !isMobile && (codeSwitchable || codeOffered || showCompare);
+  // From the sidebar's switch, Cowork and Code keep you where you were in
+  // each; Compare, and leaving it, go through New task.
+  const changeWorkspaceFromSwitch = (next) => {
+    if (next === 'compare' || workspaceSwitchValue === 'compare' || (next === 'code' && codeOffered)) {
+      switchToMode(next);
+      return;
+    }
+    changeWorkspace(next);
+  };
+
+  // Desktop sidebar-footer button. Each Appearance switch gates only its own
+  // control: both on opens Display settings, one on flips just that one.
   const displayToggle = (() => {
     switch (displayToggleMode(appearanceSettings, look.lockedByOrg)) {
       case 'menu':
@@ -6939,15 +8518,12 @@ function AppCore() {
   // `route`-keyed view switch plus the router's <Outlet/>; handed to the router
   // via context.
   const shell = (
-    <div style={{
-      ...appStyle, ...accentCss,
-      display: 'flex', gap: 9, padding: 9,
+    <DockedPanelsProvider register={dockedPanels.register}>
+    <AppHeaderProvider>
+    <div data-sidebar-rail={railVoiceCall ? (!host.isWeb && host.isMac() ? 'lights' : '') : undefined} style={{
+      ...appStyle,
+      display: 'flex',
       position: 'relative',
-      // Make the whole window draggable. Buttons/inputs/textareas stay
-      // clickable via the global `no-drag` rule in globals.css. Scrollable
-      // surfaces, <main>, the composer, etc. opt out below so they don't
-      // intercept drag on their own surface.
-      WebkitAppRegion: 'drag',
     }}>
       {/*
         Sidebar — a docked flex item across the whole desktop + tablet range
@@ -6966,36 +8542,12 @@ function AppCore() {
             position: 'fixed', inset: 0, zIndex: 100,
             background: 'rgba(0,0,0,0.35)',
             backdropFilter: 'blur(2px)',
-            // Only opt out of the window drag region while the scrim is
-            // actually up — it's a full-viewport `inset: 0` box, so leaving
-            // it permanently `no-drag` (as when this only fired for the
-            // rare narrow band) killed dragging the whole window the
-            // moment Coding Mode made this common, even while invisible:
-            // Electron computes the drag region from app-region CSS, not
-            // from opacity/pointer-events. Closed, it just inherits the
-            // ancestor `drag` region again.
-            WebkitAppRegion: navPopoutOpen ? 'no-drag' : 'drag',
+            WebkitAppRegion: overlayAppRegion(navPopoutOpen),
             opacity: navPopoutOpen ? 1 : 0,
             pointerEvents: navPopoutOpen ? 'auto' : 'none',
             transition: 'opacity var(--dur-layout) var(--ease-out)',
           }}
         />
-      )}
-
-      {/* This corner control stays about appearance only. Code is reached
-          through the workspace switch, and turned off in Settings. */}
-      {!isMobile && displayToggle && (
-        <div className={`floating-toggle-row [-webkit-app-region:no-drag]${isNarrow ? ' floating-toggle-row--top-right' : ''}`}>
-          <Tooltip content={displayToggle.label}>
-            <button
-              onClick={displayToggle.onClick}
-              aria-label={displayToggle.label}
-              className="floating-toggle"
-            >
-              {displayToggle.icon}
-            </button>
-          </Tooltip>
-        </div>
       )}
 
       {!isMobile && (
@@ -7004,20 +8556,24 @@ function AppCore() {
           // Popout: off-canvas fixed drawer, slid in on navPopoutOpen. Same
           // timing as the scrim above. Docked (display:contents)
           // otherwise — a wide desktop viewport with Coding Mode off.
-          position: 'fixed', top: 9, bottom: 9, left: 9, zIndex: 101,
-          transform: navPopoutOpen ? 'translateX(0)' : 'translateX(calc(-100% - 18px))',
+          position: 'fixed', top: 0, bottom: 0, left: 0, zIndex: 101,
+          transform: navPopoutOpen ? 'translateX(0)' : 'translateX(-100%)',
           transition: 'transform var(--dur-layout) var(--ease-out)',
           willChange: 'transform',
           WebkitAppRegion: 'no-drag',
         } : { display: 'contents' }}
       >
         <Sidebar
+          firstRun={firstRun}
           tasks={tasks}
+          notices={notices}
           showCompare={showCompare}
           tasksStatus={tasksStatus}
           onRetryTasks={refreshData}
           pins={pins}
           inFlightIds={inFlightSet}
+          finishedMarks={sidebarFinished}
+          onPeekTasks={refreshTaskList}
           scheduledCount={scheduled.length}
           projectsCount={projects.length}
           artifactsCount={artifacts.length}
@@ -7026,7 +8582,11 @@ function AppCore() {
             ? null
             : (route === 'task' ? null : (route === 'schedule-detail' ? 'scheduled' : route))}
           activeWorkspace={effectiveWorkspaceMode}
-          showWorkspaceSwitch={codeModeEnabled}
+          workspaceSwitchValue={workspaceSwitchValue}
+          showWorkspaceSwitch={showWorkspaceSwitch}
+          codeOffersDesktop={codeOffered}
+          showCodeInSwitch={codeSwitchable || codeOffered}
+          onWorkspaceChange={changeWorkspaceFromSwitch}
           activeCodeRoute={effectiveWorkspaceMode === 'code'
             ? codeManagementRoute
             : null}
@@ -7043,8 +8603,7 @@ function AppCore() {
           agentLabel={agentLabel}
           isSsoConnected={ssoConnected}
           onNavigate={navigate}
-          onWorkspaceChange={changeWorkspace}
-          onSelectTask={selectTask}
+          onSelectTask={(id) => selectTask(id, 'sidebar')}
           onNewTask={newTask}
           onSelectCodingSession={selectCodingSession}
           onSetCodingSessionPinned={setCodingSessionPinned}
@@ -7057,10 +8616,15 @@ function AppCore() {
           onOpenCodingConnectors={openCodingConnectors}
           onOpenCodingSkills={openCodingSkills}
           onOpenSearch={() => setSearchOpen(true)}
+          onOpenDisplaySettings={() => setThemeModalOpen(true)}
           collapsed={sidebarCollapsedEffective}
+          popout={sidebarPopout}
+          lightsInset={titlebarLightsInset}
+          brand={sidebarBrand}
+          displayToggle={displayToggle}
           onToggleCollapsed={sidebarPopout
             ? () => setNavPopoutOpen(false)
-            : (sidebarCanCollapse ? () => setSidebarCollapsed((c) => !c) : undefined)}
+            : (sidebarCanCollapse ? toggleSidebarCollapsed : undefined)}
           onPinTask={handlePinTask}
           onUnpinTask={handleUnpinTask}
           onRenameTask={handleRenameTask}
@@ -7076,19 +8640,11 @@ function AppCore() {
           serverBusy={serverBusy}
           serverBusyKind={serverBusyKind}
           showCounters={appearanceSettings.showCounters === true}
-          navTitle={look.navTitle}
-          navLogo={look.logo}
-          navLogoWide={look.logoSource === 'org'}
-          navTitleHidden={look.navTitleHidden}
+          navRailIcon={look.railIcon}
           updateBanner={updateBanner}
           onUpdateAction={handleUpdateAction}
           onDismissUpdate={dismissShellUpdate}
-          callCard={dockVoiceCall ? (
-            <>
-              <VoiceCallWindow docked call={voiceCall} agentLabel={agentLabel} />
-              <VoiceLauncher docked call={voiceCallShortcut} />
-            </>
-          ) : null}
+          callCard={dockVoiceCall && voiceCardHere ? <VoiceCallWindow docked call={voiceCall} agentLabel={agentLabel} activity={voiceActivity} detail={callDetail} detailRead={callDetailRead} feed={callFeed} /> : null}
           onStartChat={(text) => {
             // Popout sidebar (narrow desktop, or Coding Mode) is an overlay
             // drawer. Close it like navigate/onOpenSchedule do, so the new
@@ -7100,7 +8656,13 @@ function AppCore() {
           // showing. newTask also closes the popout drawer.
           onOpenExamples={() => {
             newTask();
-            setExamplesRequest(Date.now());
+            if (gallery.available) gallery.show('checklist');
+            else setExamplesRequest(Date.now());
+          }}
+          // Home's drafted files stay: they are the material that mode asks for.
+          onOpenOwnWork={() => {
+            newTask();
+            setOwnWorkRequest(Date.now());
           }}
           // Hold the tip while the popout drawer is shut: Sidebar sees
           // collapsed={false} there, but the whole wrapper is translated
@@ -7108,7 +8670,7 @@ function AppCore() {
           // survives — it opens when the drawer does.
           artifactTipOpen={artifactTipOpen && !(sidebarPopout && !navPopoutOpen)}
           onArtifactTipDismiss={handleArtifactTipDismiss}
-          onShowServerHelp={() => openSettings('backend')}
+          onShowServerHelp={() => openSettings('backend', 'server_help')}
           onToggleServer={async () => {
             if (serverBusy) return;
             // Decide intent from main's actual state, not renderer state.
@@ -7143,31 +8705,47 @@ function AppCore() {
       </div>
       )}
 
+      {/* The content column: its titlebar row (the view's header) over the
+          routed view. */}
+      <div style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+      {!isMobile && (
+        <AppTitlebar
+          onOpenDrawer={sidebarPopout ? () => setNavPopoutOpen(true) : null}
+          openDrawerLabel={tShell('appShell.openSidebar')}
+          shortcut={shortcutLabel('B')}
+        />
+      )}
       <AppShell
         isMobile={isMobile}
         mainBg={mainBg}
-        titlebarSafeTop={titlebarSafeTop}
-        showFloatingHamburger={sidebarPopout ? !navPopoutOpen : sidebarCollapsedEffective}
-        onOpenSidebar={sidebarPopout ? () => setNavPopoutOpen(true) : () => setSidebarCollapsed(false)}
         mobileShellProps={mobileShellProps}
       >
         {/* Sync the active Cowork route to the address bar even while its
             workspace panel is temporarily hidden behind Code Mode. */}
         <Outlet />
+        <AppHeaderScope active={effectiveWorkspaceMode === 'cowork'}>
         <div
           className="workspace-mode-panel"
           hidden={effectiveWorkspaceMode !== 'cowork'}
           aria-hidden={effectiveWorkspaceMode !== 'cowork'}
         >
-        {route === 'home' && besideOffTask(
+        {route === 'home' && isMobile && galleryColumn && (
+          <div className="fixed inset-0 z-40 flex flex-col justify-end bg-[rgba(4,8,16,0.6)]">
+            <div className="h-[92%] rounded-t-2xl overflow-hidden border-t border-line">{galleryColumn}</div>
+          </div>
+        )}
+        {route === 'home' && besideOffTask(besideGallery(
           <HomeView
+            firstRun={firstRun}
+            onComposeTask={offerMobileTaskNotifications}
             greeting={look.greeting}
             showDots={showDots}
             activeTasks={activeTasks}
-            onSelectTask={selectTask}
-            onClearActive={clearActive}
+            finishedTasks={homeFinished}
+            onSelectTask={(id) => selectTask(id, 'home')}
+            onClearActive={clearHomeTasks}
             onSend={sendFromHomeComposer}
-            project={canRunProject(selectedProject) ? selectedProject : null}
+            project={runnableSelectedProject}
             onProjectChange={setSelectedProject}
             model={selectedModel}
             onModelChange={setSelectedModel}
@@ -7187,27 +8765,42 @@ function AppCore() {
             disabledConnections={composerDisabledConnections}
             onUpdateConnectorMute={handleComposerConnectorMute}
             onStartVoiceCall={startVoiceCall}
+            composerVoiceCall={composerVoiceCall}
+            dictationAvailable={dictationAvailable}
             topShortcuts={offTaskShortcuts}
             browserSwitch={composerBrowserSwitch}
             onCreateProject={(args) => handleCreateProject({ ...args, _inline: true })}
             configReady={health.config_ready ?? settings.configReady}
             configError={health.config_error ?? settings.configError}
-            onOpenSettings={openSettings}
+            onOpenSettings={(section) => openSettings(section)}
             modelLabels={settings.modelLabels}
             codingModelDefault={settings.codingModel}
             harnessClaudeCodeEnabled={settings.harnessClaudeCodeEnabled ?? true}
             serverOnline={serverOnline}
             agentLabel={agentLabel}
-            onShowServerHelp={() => openSettings('backend')}
+            onShowServerHelp={() => openSettings('backend', 'server_help')}
             skipIntro={bootIntroDone}
             prefill={composerPrefill}
-            onPrefill={(text, select) => setComposerPrefill({ text, bump: Date.now(), select })}
+            onPrefill={composerPrefillHandler(setComposerPrefill)}
             onPrefillConsumed={() => setComposerPrefill(null)}
             examplesRequest={examplesRequest}
             onExamplesRequestConsumed={() => setExamplesRequest(0)}
+            ownWorkRequest={ownWorkRequest}
+            onOwnWorkRequestConsumed={() => setOwnWorkRequest(0)}
+            galleryPick={gallery.pick}
+            onGalleryPickConsumed={gallery.clearPick}
+            onGalleryPickHeld={gallery.holdPick}
+            active={effectiveWorkspaceMode === 'cowork'}
+            onOpenGallery={gallery.available && !galleryShown ? () => gallery.show('button') : null}
+            {...homeGalleryProps(gallery)}
+            galleryOffered={gallery.offered}
+            compare={homeCompare && showCompare ? { onStart: startComparisonFromHome } : null}
+            useCaseClearRequest={useCaseClearRequest}
+            useCaseLeaveRequest={useCaseLeaveRequest}
+            onHoldUseCaseStart={gallery.showFor}
             codingModeEnabled={false}
           />
-        )}
+        ))}
 
         {route === 'task' && showConversationError && <ConversationUnavailable />}
 
@@ -7219,17 +8812,27 @@ function AppCore() {
             health={health}
             onSend={handleSendInTask}
             onSwitchToAirAndResend={airAvailableForSwitch ? handleSwitchToAirAndResend : undefined}
-            onOpenSettings={openSettings}
+            onScheduleFromChat={openScheduleFromChat}
+            schedules={scheduled}
+            onConnectEmail={({ isCurrent } = {}) => connectEmail({
+              isCurrent,
+              fetchConnections: () => fetchDatasources().then((data) => (Array.isArray(data?.connections) ? data.connections : null)),
+              setConnections: setConnectors,
+              openConnect: ({ isCurrent: stillHere } = {}) => handleConnectorPicked({ id: 'gmail', label: 'Gmail' }, { returnToChat: true, isCurrent: stillHere }),
+            })}
+            onOpenSettings={(section) => openSettings(section)}
             modelLabels={settings.modelLabels}
             codingModelDefault={settings.codingModel}
             harnessClaudeCodeEnabled={settings.harnessClaudeCodeEnabled ?? true}
             browserOn={taskBrowserOn({ switchShown: browserSwitchShown, taskBrowserOff: currentTask?.browserOff })}
             showFigureSources={appearanceSettings.showFigureSources !== false}
             queuedMessages={messageQueue[currentTask?.id] || []}
-            onRemoveFromQueue={(itemId) => removeFromQueue(currentTask?.id, itemId)}
+            onRemoveFromQueue={(itemId) => removeQueuedItem(currentTask?.id, itemId)}
             onAddQueuedToTask={(itemId) => addons.handleAddQueuedToTask(currentTask?.id, itemId)}
             onMoveAddonToQueue={(addonId, text, decidedBy) => addons.handleMoveAddonToQueue(currentTask?.id, addonId, text, decidedBy)}
             onResendQueued={(itemId) => addons.handleResendQueued(currentTask?.id, itemId)}
+            dockItem={toDock && [toDock.taskId, toDock.placeholderId].includes(currentTask.id) ? toDock : null}
+            onItemDocked={() => setToDock(null)}
             onBack={() => {
               // Returning home = "new task in this project". Pre-select
               // the task's project so the home composer is ready to go.
@@ -7270,11 +8873,13 @@ function AppCore() {
             onRemoveAttachment={handleRemoveAttachment}
             onUpdateConnectorMute={(connector, useInChat) => handleTaskConnectorMute(currentTask?.id, connector, useInChat)}
             onStartVoiceCall={startVoiceCall}
+            composerVoiceCall={composerVoiceCall}
+            dictationAvailable={dictationAvailable}
             browserRequest={browserRequest}
             projectTasks={projectTasksForBrowsers}
             onOpenTaskBrowser={(id, sessionId) => { selectTask(id); setBrowserRequest({ taskId: id, sessionId, at: Date.now() }); }}
             openBrowserSignal={taskBrowserSignal}
-            phoneCallCard={callInTaskOnPhone ? <VoiceCallWindow docked call={voiceCall} agentLabel={agentLabel} /> : null}
+            phoneCallCard={callInTaskOnPhone && voiceCardHere ? <VoiceCallWindow call={voiceCall} agentLabel={agentLabel} activity={voiceActivity} detail={callDetail} detailRead={callDetailRead} feed={callFeed} /> : null}
             phoneCall={callInTaskOnPhone ? voiceCall : null}
             browserSwitch={browserSwitchShown && currentTask
               ? { on: !currentTask.browserOff, onChange: (on) => handleTaskBrowserSwitch(currentTask.id, on), agentLabel }
@@ -7291,6 +8896,7 @@ function AppCore() {
             onStop={() => handleStopStream({ taskId: currentTask?.id })}
             onSubmitDataVaultForm={handleSubmitDataVaultForm}
             onNavigateToConnectors={() => navigate('customize')}
+            onManageConnectionTools={openConnectionSettings}
             onConnectCustomConnector={(connector) => { void handleConnectorPicked(connector); }}
             onDismissConnectForm={handleConnectFormDismiss}
             onCancelModify={handleCancelModify}
@@ -7311,19 +8917,13 @@ function AppCore() {
             inFlightSet={inFlightSet}
             composerRedirects={composerRedirects}
             onComposerRedirectConsumed={(taskId, attachments) => {
-              // The drained files are staged here, at consumption time, and never
-              // at drain time: `composerAttachments` is app-wide, so staging a
-              // background task's files early would show them as chips on
-              // whatever conversation is open and send them there. The consumer
-              // hands them back because it is the one that knows the redirect was
-              // for the task on screen.
+              // Drained files are staged with the text, under the redirect's own task.
               const back = Array.isArray(attachments) ? attachments : [];
-              if (back.length > 0) {
-                setComposerAttachments((prev) => {
-                  const have = new Set(prev.map((a) => a.id));
-                  const fresh = back.filter((a) => a && !have.has(a.id));
-                  return fresh.length > 0 ? [...prev, ...fresh] : prev;
-                });
+              if (taskId && back.length > 0) {
+                const prev = getDraftAttachments(taskId);
+                const have = new Set(prev.map((a) => a.id));
+                const fresh = back.filter((a) => a && !have.has(a.id));
+                if (fresh.length > 0) setDraftAttachments(taskId, [...prev, ...fresh]);
               }
               setComposerRedirects((prev) => {
                 if (!taskId || !prev[taskId]) return prev;
@@ -7389,10 +8989,11 @@ function AppCore() {
               return sendFromHomeComposer(text, meta);
             }}
             codingModeEnabled={false}
-            onSelectTask={selectTask}
+            onSelectTask={(id) => selectTask(id, 'project')}
             onDeleteTask={handleDeleteTask}
             onMoveTaskToProject={handleOpenMoveModal}
             onDeleteProject={handleDeleteProject}
+            onMakeDefaultProject={handleMakeDefaultProject}
             deletingProjectKeys={deletingProjectKeys}
             attachments={composerAttachments}
             connectors={composerConnectors}
@@ -7411,6 +9012,8 @@ function AppCore() {
             disabledConnections={composerDisabledConnections}
             onUpdateConnectorMute={handleComposerConnectorMute}
             onStartVoiceCall={startVoiceCall}
+            composerVoiceCall={composerVoiceCall}
+            dictationAvailable={dictationAvailable}
             topShortcuts={offTaskShortcuts}
             browserSwitch={composerBrowserSwitch}
             onOpenSchedule={(task) => {
@@ -7420,7 +9023,7 @@ function AppCore() {
               setRoute('schedule-detail');
             }}
             agentLabel={agentLabel}
-            onOpenSettings={openSettings}
+            onOpenSettings={(section) => openSettings(section)}
             modelLabels={settings.modelLabels}
             codingModelDefault={settings.codingModel}
             harnessClaudeCodeEnabled={settings.harnessClaudeCodeEnabled ?? true}
@@ -7433,9 +9036,10 @@ function AppCore() {
             projects={runnableProjects}
             models={modelOptions}
             modelMeta={modelMeta}
+            connectors={composerConnectors}
             selectedProject={runnableSelectedProject}
             selectedModel={selectedModel}
-            onCreate={handleCreateSchedule}
+            onCreate={(payload) => handleCreateSchedule(payload, 'scheduled_page')}
             onUpdate={handleUpdateSchedule}
             onDelete={handleDeleteSchedule}
             onPause={handlePauseSchedule}
@@ -7450,12 +9054,26 @@ function AppCore() {
               if (p) setSelectedProject(p);
               setRoute('projects');
             }}
-            unseenAutoPauses={unseenAutoPauses}
+            onOpenRunSession={(sessionId) => openScheduleRun(sessionId)}
             notifyPrefs={canEditScheduleNotifyPrefs ? scheduleNotifyPrefs : undefined}
             onNotifyPrefsChange={setScheduleNotifyPrefs}
             agentLabel={agentLabel}
           />
         )}
+
+        <ScheduleTaskModal
+          open={!!scheduleDraft}
+          onClose={() => setScheduleDraft(null)}
+          onSubmit={handleScheduleFromChat}
+          busy={scheduleFromAnswer.busy}
+          initial={scheduleDraft}
+          projects={runnableProjects}
+          models={modelOptions}
+          modelMeta={modelMeta}
+          defaultProjectPath={scheduleDraft?.projectPath || ''}
+          connectors={composerConnectors}
+          agentLabel={agentLabel}
+        />
 
         {route === 'schedule-detail' && (
           <ScheduleDetailView
@@ -7463,6 +9081,7 @@ function AppCore() {
             projects={runnableProjects}
             models={modelOptions}
             modelMeta={modelMeta}
+            connectors={composerConnectors}
             agentLabel={agentLabel}
             onBack={() => { setSelectedScheduleId(null); setRoute('scheduled'); }}
             onUpdate={handleUpdateSchedule}
@@ -7476,33 +9095,34 @@ function AppCore() {
             onRunNow={handleRunScheduleNow}
             onReviewedAutoPause={markAutoPauseReviewed}
             onStopRun={handleStopScheduleRun}
-            onOpenSettings={openSettings}
-            onOpenRunSession={(sessionId) => {
-              if (!sessionId) return;
-              // Scheduled runs create real conversations on the
-              // server, but they may not be in our local recents list
-              // yet (e.g. the run fired while we were on another
-              // device or before this session's last fetch). Refresh
-              // tasks in parallel so currentTask resolves once the
-              // server response lands, and route immediately so the
-              // user sees the navigation happen.
-              fetchSessions().then((data) => {
-                if (Array.isArray(data)) {
-                  setTasks((prev) =>
-                    mergeTasksFromServer(data, prev)
-                      .filter((t) => !deletedTaskIdsRef.current.has(t.id))
-                  );
-                }
-              }).catch(() => {});
-              setActiveTaskId(sessionId);
-              setRoute('task');
-            }}
+            onOpenSettings={(section) => openSettings(section)}
+            onOpenRunSession={(sessionId) => openScheduleRun(sessionId)}
           />
         )}
 
         {route === 'artifacts' && (
-          <ArtifactsView
+          // The viewer hands a message to an artifact's chat without leaving
+          // this page, and follows the reply from that chat's task (ENG-4560).
+          <ConversationTranscriptsContext.Provider value={artifactTranscripts}>
+          <RoutedArtifactsView
             artifacts={artifacts}
+            // No artifacts yet: the gallery's examples under the empty card,
+            // each opening on Home in the gallery (ENG-4923).
+            starters={gallery.available ? (
+              <GalleryStarters
+                manifest={gallery.manifest}
+                onOpen={(entry) => {
+                  gallery.setPlace({ query: '', category: ALL_CATEGORIES, openId: entry.id });
+                  navigate('home');
+                  gallery.show('artifacts_empty');
+                }}
+                onOpenAll={() => {
+                  gallery.setPlace({ query: '', category: ALL_CATEGORIES, openId: null });
+                  navigate('home');
+                  gallery.show('artifacts_empty');
+                }}
+              />
+            ) : null}
             onArtifactChanged={handleArtifactChanged}
             onRefreshArtifacts={reloadArtifacts}
             loading={!artifactsLoaded}
@@ -7510,6 +9130,8 @@ function AppCore() {
             agentLabel={agentLabel}
             onAddressWithAgent={addressArtifactWithAgent}
             resolveRepairConversation={resolveArtifactRepairConversation}
+            onEditDocWithAgent={editDocWithAgent}
+            onOpenConversation={(id) => selectTask(id, 'artifact')}
             onOpenProject={(p) => {
               // Pin the project so ProjectsView opens directly in detail
               // (its `selectedProject` effect mirrors that into local
@@ -7518,6 +9140,7 @@ function AppCore() {
               setRoute('projects');
             }}
           />
+          </ConversationTranscriptsContext.Provider>
         )}
 
         {route === 'tasks' && (
@@ -7525,7 +9148,7 @@ function AppCore() {
             tasks={tasks}
             projects={runnableProjects}
             schedules={scheduled}
-            onOpenTask={(id) => selectTask(id)}
+            onOpenTask={(id) => selectTask(id, 'tasks_page')}
             onOpenProject={(p) => {
               if (p) setSelectedProject(p);
               setRoute('projects');
@@ -7547,10 +9170,14 @@ function AppCore() {
               handleConnectorPicked({ id: connection.engine, label: connection.engine }, { editingConnection: connection })}
             onConnectionsSynced={(next) =>
               setConnectors(Array.isArray(next) ? next : [])}
-            onOpenSettings={openSettings}
+            onOpenSettings={(section) => openSettings(section)}
             onConnectNew={handleStartConnectChat}
-            onReconnect={(spec, opts) => handleConnectorPicked(spec, opts)}
+            onReconnect={(spec, opts) => { connectKnownRef.current = null; handleConnectorPicked(spec, opts); }}
+            highlight={connectorsHighlight}
+            onHighlightDone={clearConnectorsHighlight}
             agentLabel={agentLabel}
+            openConnection={connectionToOpen}
+            onConnectionOpened={() => setConnectionToOpen(null)}
           />
         )}
 
@@ -7574,27 +9201,26 @@ function AppCore() {
             projects={runnableProjects}
             agentLabel={agentLabel}
             onOpenTask={(id) => { if (id) selectTask(id); }}
-            onOpenSettings={openSettings}
+            onOpenSettings={(section) => openSettings(section)}
+            open={compareOpen}
+            onOpenTaken={() => setCompareOpen(null)}
+            onNewComparison={() => switchToMode('compare')}
           />
         )}
-        {['memory', 'publish'].includes(route) && (
-          <UtilitiesView
-            projects={runnableProjects}
-            kind={route}
-            project={canRunProject(selectedProject) ? selectedProject : null}
-            onRefreshArtifacts={reloadArtifacts}
-            agentLabel={agentLabel}
-          />
-        )}
+        {route === 'memory' && <MemoriesView projects={runnableProjects} />}
+        {route === 'publish' && <UtilitiesView onRefreshArtifacts={reloadArtifacts} />}
         </div>
+        </AppHeaderScope>
 
         {codeModeEnabled && codeWorkspaceMounted && (
+          <AppHeaderScope active={effectiveWorkspaceMode === 'code'}>
           <div
             className="workspace-mode-panel"
             hidden={effectiveWorkspaceMode !== 'code'}
             aria-hidden={effectiveWorkspaceMode !== 'code'}
           >
             <CodeView
+              onDraftModelChange={setCodeDraftModel}
               active={effectiveWorkspaceMode === 'code'}
               account={codeAccountUser}
               sessions={codingSessions}
@@ -7607,7 +9233,9 @@ function AppCore() {
               skillsOpen={codeSkillsOpen}
               defaultEngineId={settings.codingAgentEngine || DEFAULT_CODING_AGENT_ENGINE}
               defaultModel={settings.codingAgentModel || DEFAULT_CODING_AGENT_MODEL}
-              models={mindsModels}
+              onOpenUsage={() => openSettings('usage', 'usage')}
+              models={codeModels}
+              modelLabels={settings.modelLabels}
               modelMeta={modelMeta}
               skillScopeKey={codeSkillScopeKey}
               connections={connectors}
@@ -7624,6 +9252,7 @@ function AppCore() {
               taskActions={codeTaskActions}
             />
           </div>
+          </AppHeaderScope>
         )}
 
         {/* Settings modal — rendered over whatever route is active */}
@@ -7644,6 +9273,7 @@ function AppCore() {
               mobile
               onClose={() => setSettingsOpen(false)}
               settings={settings} setSetting={setSetting} onSave={saveSettings}
+              openedFrom={settingsOpenedFrom}
               onAppearancePreview={previewAppearance}
               theme={theme} onThemeChange={setTheme}
               skin={skin} onSkinChange={setSkin}
@@ -7666,12 +9296,8 @@ function AppCore() {
               isSsoConnected={ssoConnected}
               ssoError={ssoError}
               onSsoSignIn={!ssoConnected && host.isElectron ? async () => { setSettingsOpen(false); await handleSsoSignIn(); } : undefined}
-              shellUpdate={shellUpdate}
-              onDownloadShellUpdate={handleDownloadShellUpdate}
-              shellAutoUpdate={shellAutoUpdate}
-              onDownloadShellAutoUpdate={handleShellAutoUpdateDownload}
-              onInstallShellAutoUpdate={handleShellAutoUpdateInstall}
-              onRetryShellAutoUpdate={handleShellAutoUpdateRetry}
+              updateState={updateState}
+              onUpdateAction={handleUpdateAction}
             />
           </Modal>
         ) : (
@@ -7681,7 +9307,7 @@ function AppCore() {
               title={tSettings('nav.title')}
               onClose={() => setSettingsOpen(false)}
               right={(
-                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                <div className="inline-flex items-center gap-2">
                   {/* Language from any section, not only Appearance (ENG-4149). */}
                   <LanguageHeaderSelect />
                   {!ssoConnected && host.isElectron && (
@@ -7689,16 +9315,7 @@ function AppCore() {
                   <button
                     type="button"
                     onClick={async () => { setSettingsOpen(false); await handleSsoSignIn(); }}
-                    style={{
-                      display: 'inline-flex', alignItems: 'center', gap: 6,
-                      padding: '5px 11px', borderRadius: 7,
-                      border: '1px solid var(--border-subtle)',
-                      background: 'transparent',
-                      color: 'var(--ink-3)',
-                      fontFamily: 'var(--font-body)', fontSize: 12.5,
-                      cursor: 'pointer', flexShrink: 0,
-                      transition: 'background var(--dur-hover) ease, color var(--dur-hover) ease, border-color var(--dur-hover) ease',
-                    }}
+                    className="inline-flex items-center gap-1.5 py-1 px-3 shrink-0" style={{ borderRadius: 7, border: '1px solid var(--line)', background: 'transparent', color: 'var(--ink-3)', fontFamily: 'var(--font-body)', fontSize: 12.5, cursor: 'pointer', transition: 'background var(--dur-hover) ease, color var(--dur-hover) ease, border-color var(--dur-hover) ease' }}
                     onMouseOver={(e) => { e.currentTarget.style.background = 'var(--surface-2)'; e.currentTarget.style.color = 'var(--ink)'; }}
                     onMouseOut={(e) => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--ink-3)'; }}
                   >{tSettings('header.signIn')}</button>
@@ -7710,6 +9327,7 @@ function AppCore() {
             <ModalBody padding="0" style={{ overflowY: 'hidden', display: 'flex', flexDirection: 'column' }}>
               <SettingsView
                 settings={settings} setSetting={setSetting} onSave={saveSettings}
+                openedFrom={settingsOpenedFrom}
                 onAppearancePreview={previewAppearance}
                 theme={theme} onThemeChange={setTheme}
                 skin={skin} onSkinChange={setSkin}
@@ -7732,12 +9350,8 @@ function AppCore() {
                 isSsoConnected={ssoConnected}
                 ssoError={ssoError}
                 onSsoSignIn={!ssoConnected && host.isElectron ? async () => { setSettingsOpen(false); await handleSsoSignIn(); } : undefined}
-                shellUpdate={shellUpdate}
-                onDownloadShellUpdate={handleDownloadShellUpdate}
-                shellAutoUpdate={shellAutoUpdate}
-                onDownloadShellAutoUpdate={handleShellAutoUpdateDownload}
-                onInstallShellAutoUpdate={handleShellAutoUpdateInstall}
-                onRetryShellAutoUpdate={handleShellAutoUpdateRetry}
+                updateState={updateState}
+                onUpdateAction={handleUpdateAction}
               />
             </ModalBody>
           </Modal>
@@ -7745,18 +9359,20 @@ function AppCore() {
 
         {/* Legacy 'connect' kind removed — Connect Apps and Data is now
             the canonical surface for connector management (route
-            'customize'). UtilitiesView only carries memory / skills /
-            publish now. */}
+            'customize'). */}
       </AppShell>
+      </div>
       <SearchModal
         open={searchOpen}
         onClose={() => setSearchOpen(false)}
-        onSearch={searchCowork}
+        onSearch={searchEverything}
         onSelect={handleSearchSelect}
         recents={searchOpen ? searchRecents(tasks, projects) : undefined}
       />
 
       {sharePointModals}
+
+      <TeamsBotModal open={teamsBotOpen} onClose={() => setTeamsBotOpen(false)} />
 
       <SharePointSetupModal
         open={sharePointSetupOpen}
@@ -7769,9 +9385,19 @@ function AppCore() {
         }}
       />
 
+      <CustomMcpConnectModal
+        open={customMcpOpen}
+        onClose={() => setCustomMcpOpen(false)}
+        onConnected={() => {
+          fetchDatasources()
+            .then((data) => setConnectors(Array.isArray(data?.connections) ? data.connections : []))
+            .catch(() => setConnectors([]));
+        }}
+      />
+
       <ConnectorPicker
         open={connectorPickerOpen}
-        onClose={() => setConnectorPickerOpen(false)}
+        onClose={() => { connectKnownRef.current = null; setConnectorPickerOpen(false); }}
         onPick={handleConnectorPicked}
         // Cloud: the directory also lists connectors only the desktop app can
         // run. Picking one closes the directory and offers the download rather
@@ -7784,12 +9410,24 @@ function AppCore() {
             connect: (connector) => { void handleConnectorPicked(connector); },
             build: (name) => sendFromApp(buildCustomConnectorRequest(name)),
           }));
+          setComingSoonConnectorId(c?.id || null);
           setComingSoonFeature(label);
+        }}
+        onAddMcpUrl={() => {
+          setConnectorPickerOpen(false);
+          setCustomMcpOpen(true);
         }}
         onBuildCustom={(query) => {
           setConnectorPickerOpen(false);
           sendFromApp(buildCustomConnectorRequest(query));
         }}
+      />
+
+      {/* Code from the mode switch on the web: Code runs in the desktop app. */}
+      <DesktopOfferModal
+        feature={codeOfferOpen ? 'code_mode' : null}
+        entry="mode_switch"
+        onClose={() => setCodeOfferOpen(false)}
       />
 
       <ThemeModal
@@ -7805,7 +9443,8 @@ function AppCore() {
       <ComingSoonModal
         feature={comingSoonFeature}
         offer={comingSoonOffer}
-        onClose={() => { setComingSoonFeature(null); setComingSoonOffer(null); }}
+        connectorId={comingSoonConnectorId}
+        onClose={() => { setComingSoonFeature(null); setComingSoonOffer(null); setComingSoonConnectorId(null); }}
       />
 
       {!host.isWeb && (
@@ -7821,21 +9460,20 @@ function AppCore() {
       />
       )}
 
-      {!dockVoiceCall && !callInTaskOnPhone && <VoiceCallWindow call={voiceCall} agentLabel={agentLabel} />}
-      {/* The call starts from a round button where its card shows (on a phone, the top bar's). */}
-      {!dockVoiceCall && !isMobile && <VoiceLauncher call={voiceCallShortcut} />}
+      {/* ENG-5836: with no call up, what the voice side did lately (and what Anton told the person) stays in sight. */}
+      {voiceCall.phase === 'idle' && voiceFeed.recent.length > 0 && (
+        <div className="voice-call-slot voice-call-slot--feed"><VoiceFeed standalone cards={voiceFeed.recent} agentLabel={agentLabel} /></div>
+      )}
+      {!dockVoiceCall && !callInTaskOnPhone && voiceCardHere && <VoiceCallWindow call={voiceCall} agentLabel={agentLabel} activity={voiceActivity} detail={callDetail} detailRead={callDetailRead} feed={callFeed} />}
       {/* Narrow, or off Home and Projects: the browser floats over the page. */}
       {offTaskPane && !dockOffTask && offTaskPane}
 
       <ConfirmModal
         open={pendingDisconnect != null}
-        title={pendingDisconnect?.name
-          ? tApp('disconnect.title', { name: pendingDisconnect.name })
-          : tApp('disconnect.titleFallback')}
-        message={tApp('disconnect.message', { engine: pendingDisconnect?.engine || '' })}
-        confirmLabel={tApp('disconnect.confirm')}
+        {...(pendingDisconnect && disconnectPrompt(
+          connectors.find((c) => c.engine === pendingDisconnect.engine && c.name === pendingDisconnect.name) || pendingDisconnect,
+        ))}
         busyLabel={tApp('disconnect.busy')}
-        destructive
         busy={disconnectBusy}
         error={disconnectError}
         onClose={() => { setPendingDisconnect(null); setDisconnectError(''); }}
@@ -7843,17 +9481,18 @@ function AppCore() {
       />
 
       <ConfirmModal
-        open={pendingDeleteTaskId != null}
-        title={tApp('deleteTask.title')}
-        message={tApp('deleteTask.message')}
+        open={pendingDeleteTaskIds.length > 0}
+        title={pendingDeleteTaskIds.length > 1 ? tApp('deleteTasks.title', { count: pendingDeleteTaskIds.length }) : tApp('deleteTask.title')}
+        message={pendingDeleteTaskIds.length > 1 ? tApp('deleteTasks.message') : tApp('deleteTask.message')}
         confirmLabel={tApp('common.delete')}
-        cancelLabel={tApp('common.keep')}
         destructive
-        onClose={() => setPendingDeleteTaskId(null)}
+        onClose={() => setPendingDeleteTaskIds([])}
         onConfirm={async () => {
-          const id = pendingDeleteTaskId;
-          setPendingDeleteTaskId(null);
-          await performDeleteTask(id);
+          const ids = pendingDeleteTaskIds;
+          setPendingDeleteTaskIds([]);
+          // Each delete keeps its own recovery: a refused one puts its row
+          // back and says so, without holding up the others.
+          await Promise.allSettled(ids.map((id) => performDeleteTask(id)));
         }}
       />
 
@@ -7862,7 +9501,6 @@ function AppCore() {
         title={tApp('deleteTurn.title')}
         message={tApp('deleteTurn.message', { agent: agentLabel })}
         confirmLabel={tApp('common.delete')}
-        cancelLabel={tApp('common.keep')}
         destructive
         onClose={() => setPendingDeleteTurn(null)}
         onConfirm={async () => {
@@ -7879,24 +9517,34 @@ function AppCore() {
         message={
           pendingDeleteProject?.capabilities?.directoryIsExternal
             ? tApp('deleteProject.messageExternal', { path: pendingDeleteProject?.path || '' })
-            : tApp('deleteProject.message')
+            : deleteImpactMembers.length > 0
+              ? tApp('deleteProject.messageShared')
+              : tApp('deleteProject.message')
         }
+        // Other members' work in it is given back to them unless the owner
+        // chooses to delete it too (ENG-4943).
+        note={pendingDeleteProject ? (
+          <ProjectDeleteImpactNote
+            members={deleteImpactMembers}
+            choice={deleteOthersWork}
+            onChoiceChange={setDeleteOthersWork}
+          />
+        ) : null}
         confirmLabel={tApp('deleteProject.confirm')}
-        cancelLabel={tApp('common.keep')}
         destructive
         onClose={() => setPendingDeleteProject(null)}
         onConfirm={async () => {
           const p = pendingDeleteProject;
           setPendingDeleteProject(null);
-          await performDeleteProject(p);
+          await performDeleteProject(p, { othersWork: deleteOthersWork });
         }}
       />
 
       <MoveToProjectModal
-        open={!!moveModalTask}
-        task={moveModalTask}
+        open={moveModalTasks.length > 0}
+        tasks={moveModalTasks}
         projects={runnableProjects}
-        onClose={() => setMoveModalTask(null)}
+        onClose={() => setMoveModalTasks([])}
         onConfirm={handleConfirmMove}
       />
 
@@ -7907,7 +9555,6 @@ function AppCore() {
         title={tApp('drive.connectTitle')}
         message={tApp('drive.connectMessage')}
         confirmLabel={tApp('common.connect')}
-        cancelLabel={tApp('common.cancel')}
         onConfirm={confirmDriveConnect}
         onClose={cancelDriveConnect}
       />
@@ -7927,26 +9574,17 @@ function AppCore() {
           onClose={cancelDriveAccountChoice}
         />
         <ModalBody>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <div className="flex flex-col gap-1.5">
             {(driveAccountChoice?.connections || []).map((c) => (
               <button
                 key={c.name}
                 type="button"
                 onClick={() => resolveDriveAccountChoice(c)}
-                style={{
-                  display: 'flex', alignItems: 'center', gap: 10,
-                  padding: '10px 12px', borderRadius: 8,
-                  border: '1px solid var(--border-subtle)',
-                  background: 'var(--surface)',
-                  color: 'var(--ink)',
-                  fontFamily: 'var(--font-body)', fontSize: 13.5,
-                  cursor: 'pointer', textAlign: 'left',
-                  transition: 'background var(--dur-hover) ease',
-                }}
+                className="flex items-center gap-2.5 py-2.5 px-3" style={{ borderRadius: 8, border: '1px solid var(--line)', background: 'var(--surface)', color: 'var(--ink)', fontFamily: 'var(--font-body)', fontSize: 13.5, cursor: 'pointer', textAlign: 'left', transition: 'background var(--dur-hover) ease' }}
                 onMouseOver={(e) => { e.currentTarget.style.background = 'var(--surface-2)'; }}
                 onMouseOut={(e) => { e.currentTarget.style.background = 'var(--surface)'; }}
               >
-                <span style={{ color: 'var(--ink-3)', display: 'inline-flex', flexShrink: 0 }}>{Ico.googleDrive(16)}</span>
+                <span className="text-ink-3 shrink-0" style={{ display: 'inline-flex' }}>{Ico.googleDrive(16)}</span>
                 <span>{c.display_name || c.name}</span>
               </button>
             ))}
@@ -7960,7 +9598,6 @@ function AppCore() {
         title={tApp('notion.connectTitle')}
         message={tApp('notion.connectMessage')}
         confirmLabel={tApp('common.connect')}
-        cancelLabel={tApp('common.cancel')}
         onConfirm={confirmNotionConnect}
         onClose={cancelNotionConnect}
       />
@@ -7971,38 +9608,22 @@ function AppCore() {
         onConfirm={resolveNotionPicker}
       />
 
-      {/* OTA update overlay — shown during auto-update download/reload */}
+      {/* OTA update curtain, up while an update downloads and the UI reloads. */}
       {updateCurtainUp && (
-        <div style={{
-          position: 'fixed', inset: 0, zIndex: 9999,
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          flexDirection: 'column', gap: 16,
-          background: 'rgba(10, 10, 15, 0.85)',
-          backdropFilter: 'blur(8px)',
-          WebkitBackdropFilter: 'blur(8px)',
-        }}>
-          <div style={{
-            width: 40, height: 40,
-            border: '3px solid rgba(93,146,135,0.3)',
-            borderTopColor: 'var(--sage-500, #5D9287)',
-            borderRadius: '50%',
-            animation: 'spin 800ms linear infinite',
-          }} />
-          <div style={{
-            fontSize: 14, fontWeight: 500,
-            color: 'var(--text-strong, #e0e0e0)',
-            fontFamily: 'var(--font-sans)',
-          }}>
-            {updateStatus.phase === 'downloading'
-              ? (updateStatus.version
-                  ? tApp('update.updatingTo', { version: updateStatus.version })
-                  : tApp('update.updating'))
-              : tApp('update.almostThere')}
-          </div>
-          <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
-        </div>
+        <Takeover
+          mode="cover"
+          titleSize="sm"
+          title={updateState.applying === 'downloading'
+            ? (updateState.version
+                ? tApp('update.updatingTo', { version: updateState.version })
+                : tApp('update.updating'))
+            : tApp('update.almostThere')}
+          progress={{ kind: 'indeterminate' }}
+        />
       )}
     </div>
+    </AppHeaderProvider>
+    </DockedPanelsProvider>
   );
 
   // Hand the shell + nav state + URL→state handlers to the router; CoworkLayout
@@ -8026,9 +9647,15 @@ function AppCore() {
     <HubUsageContext.Provider value={hubUsageCtx}>
       <ModelPickerContext.Provider value={modelPickerCtx}>
         <LiveAppAvailabilityWatcher accountScope={codeSkillScopeKey} />
-        <CoworkProvider value={coworkValue}>
-          <CoworkRouterProvider router={routerRef.current} />
-        </CoworkProvider>
+        <OriginChatContext.Provider value={originChat}>
+          <OrgBrandingNameContext.Provider value={savedOrgBranding?.orgName ?? null}>
+            <VoiceCallContext.Provider value={voiceCallCtx}>
+              <CoworkProvider value={coworkValue}>
+                <CoworkRouterProvider router={routerRef.current} />
+              </CoworkProvider>
+            </VoiceCallContext.Provider>
+          </OrgBrandingNameContext.Provider>
+        </OriginChatContext.Provider>
       </ModelPickerContext.Provider>
     </HubUsageContext.Provider>
   );

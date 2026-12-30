@@ -45,9 +45,18 @@ export interface MarkdownContentProps {
   figureSources?: MarkdownFigure[] | null;
   onOpenFigureStep?: ((stepId: string) => void) | null;
   onViewFigureFile?: ((source: MarkdownFigureSource) => void) | null;
+  /* An answer's web sources (lib/webSources): each [n] naming one is a citation chip. */
+  webSources?: import('../../lib/webSources').WebSource[] | null;
   /* Loads an image from the document's own folder; null when its `src` may not load. */
   loadImage?: ((src: string) => Promise<Blob> | null) | null;
 }
 
 export const MarkdownContent: ComponentType<MarkdownContentProps>;
 export const MarkdownPlainText: ComponentType<{ children?: ReactNode }>;
+
+/**
+ * Rewrites `\(…\)`, `\[…\]` and pandoc-guarded `$…$` math into the `$$…$$`
+ * form the renderer parses. Anything that is not a non-empty string comes
+ * back unchanged.
+ */
+export function _normalizeMathDelimiters<T>(text: T): T;

@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { host } from '../../platform/host';
 import { resetDeviceIdentity } from '../lib/analytics';
+import { resetDocThemes } from '../lib/docThemesCache';
 import { PLATFORM_UI } from '../../lib/deployment';
 import { productName } from '../../lib/deploymentBrand';
 import { STOCK_SHORT_NAME } from '../../../shared/product-name';
@@ -104,8 +105,8 @@ async function runLogout() {
     try {
       await host.logout();
     } catch {
-      // Desktop clears credentials before its reload. Web can reject before
-      // ending the session when preview revocation fails, so it needs retry.
+      // Desktop clears credentials before its reload. Web rejects only when
+      // Keycloak's logout itself fails, so it needs retry.
       ok = false;
     } finally {
       // Whatever happened, the dialog stops being the app's only exit. There
@@ -120,6 +121,8 @@ async function runLogout() {
     // a rejected attempt (which would otherwise re-rotate on every retry).
     if (ok) {
       resetDeviceIdentity();
+      // The next account must not see this one's saved doc themes before the reload.
+      resetDocThemes();
     }
     // Exactly ONE navigation must happen, and on SUCCESS the platform drives
     // it: Electron main calls webContents.reload(), web's keycloak.logout()

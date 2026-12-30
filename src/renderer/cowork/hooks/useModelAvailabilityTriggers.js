@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useInsertionEffect } from 'react';
 import { modelAccessSignature } from '../lib/usageWarnings';
 import {
   creditsFlowState, endCreditsFlow, followUpDelay, isCreditsFlowArmed, noteCreditsFlowAway,
@@ -6,7 +6,12 @@ import {
 } from '../lib/creditsFlow';
 
 // Reasons a top-up can lift; a missing reason is read as one (older sidecars send none).
-const CREDIT_REASONS = new Set([undefined, null, 'wallet_empty', 'included_allowance_exhausted']);
+// A plan upgrade lifts the two plan locks (ENG-4186) as funds do, so they
+// re-check availability the same way.
+const CREDIT_REASONS = new Set([
+  undefined, null, 'wallet_empty', 'included_allowance_exhausted',
+  'model_not_in_tier', 'window_allowance_exhausted',
+]);
 // Unarmed focus fallback for builds without hub usage; usage's own focus refresh covers the rest.
 export const UNARMED_FOCUS_EVERY_MS = 5 * 60_000;
 
@@ -26,7 +31,9 @@ export function useModelAvailabilityTriggers({
   const creditLocked = hasCreditLock(modelEnabled, modelDisabledReasons, mindsIds);
   const lastUnarmedFocus = useRef(-Infinity);
   const narrowRef = useRef(canNarrowRefresh);
-  narrowRef.current = canNarrowRefresh;
+  useInsertionEffect(() => {
+    narrowRef.current = canNarrowRefresh;
+  });
 
   useEffect(() => {
     if (!creditLocked) {

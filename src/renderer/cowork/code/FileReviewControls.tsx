@@ -27,7 +27,11 @@ export function FileReviewControls({
   const { t } = useTranslation('code');
   const [commenting, setCommenting] = useState(false);
   const [note, setNote] = useState('');
-  const [discardOpen, setDiscardOpen] = useState(false);
+  // Only expire the pending confirmation. Keep any unsent review note.
+  const [discardVersion, setDiscardVersion] = useState<string | null>(null);
+  const version = file.review_version || file.patch;
+  const discardOpen = discardVersion !== null && discardVersion === version;
+  if (discardVersion !== null && !discardOpen) setDiscardVersion(null);
   const [localBusy, setLocalBusy] = useState(false);
   const canMutate = file.staged || file.unstaged;
 
@@ -59,7 +63,7 @@ export function FileReviewControls({
             {Ico.code(12)} {t('fileReview.askCodex')}
           </Button>
           {canMutate && (
-            <Button icon size="xs" variant="danger" aria-label={t('fileReview.discardAriaLabel', { path: file.path })} disabled={busy || localBusy} onClick={() => setDiscardOpen(true)}>
+            <Button icon size="xs" variant="danger" aria-label={t('fileReview.discardAriaLabel', { path: file.path })} disabled={busy || localBusy} onClick={() => setDiscardVersion(version)}>
               {Ico.trash(12)}
             </Button>
           )}
@@ -95,10 +99,10 @@ export function FileReviewControls({
         confirmLabel={t('fileReview.discardConfirm.confirm')}
         destructive
         busy={localBusy}
-        onClose={() => setDiscardOpen(false)}
+        onClose={() => setDiscardVersion(null)}
         onConfirm={() => void run(async () => {
           await onAction('discard');
-          setDiscardOpen(false);
+          setDiscardVersion(null);
         })}
       />
     </div>

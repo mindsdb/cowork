@@ -23,11 +23,11 @@ export function httpsGet(
   url: string,
   timeoutMs = 10000,
   absoluteTimeoutMs = timeoutMs,
-): Promise<{ statusCode: number; headers: Record<string, any>; body: Buffer }> {
+): Promise<{ statusCode: number; headers: http.IncomingHttpHeaders; body: Buffer }> {
   return new Promise((resolve, reject) => {
     let settled = false;
     let activeReq: http.ClientRequest | null = null;
-    const succeed = (v: { statusCode: number; headers: Record<string, any>; body: Buffer }) => {
+    const succeed = (v: { statusCode: number; headers: http.IncomingHttpHeaders; body: Buffer }) => {
       if (settled) return;
       settled = true;
       clearTimeout(deadline);
@@ -58,23 +58,29 @@ export function httpsGet(
         }
         const mod = isHttp ? http : https;
         const req = mod.get(reqUrl, { headers: { 'User-Agent': 'antontron-updater' } }, (res) => {
-          // Follow redirects (GitHub releases use 302)
+          // Follow redirects (GitHub releases use 302). The redirect's own
+          // request is finished with: drain and destroy it, or its inactivity
+          // timer fires mid-download and fails the request that replaced it.
           if ((res.statusCode === 301 || res.statusCode === 302) && res.headers.location) {
+            res.resume();
             doGet(res.headers.location, redirects + 1);
+            req.destroy();
             return;
           }
           const chunks: Buffer[] = [];
           res.on('data', (chunk) => chunks.push(chunk));
           res.on('end', () => succeed({
             statusCode: res.statusCode ?? 0,
-            headers: res.headers as Record<string, any>,
+            headers: res.headers,
             body: Buffer.concat(chunks),
           }));
           res.on('error', fail);
         });
         activeReq = req;
-        req.on('error', fail);
-        req.setTimeout(timeoutMs, () => fail(new Error('Request timed out')));
+        // A superseded request's errors and timeout no longer speak for the fetch.
+        const current = () => activeReq === req;
+        req.on('error', (err) => { if (current()) fail(err); });
+        req.setTimeout(timeoutMs, () => { if (current()) fail(new Error('Request timed out')); });
       } catch (err) {
         fail(err as Error);
       }

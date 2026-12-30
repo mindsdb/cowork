@@ -1,8 +1,7 @@
-import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ContextCard } from './ContextCard';
-import { fetchAuthenticatedResponse, openAuthenticatedResource } from '../../lib/authenticatedResource';
 
 // "Add files from SharePoint" in the project rail, and the rail refreshing
 // after a SharePoint import into its project from anywhere (the composer too).

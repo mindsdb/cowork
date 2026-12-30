@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { ThinkingBlock } from './ThinkingBlock';
+import { applySessionMessages } from '../../lib/conversationHistory';
 
 describe('ThinkingBlock', () => {
   it('shows a live thought before the first tool step arrives', () => {
@@ -151,6 +152,27 @@ describe('ThinkingBlock — folding (ENG-3554)', () => {
 });
 
 describe('ThinkingBlock — finished duration', () => {
+  it('keeps a stopped scratchpad’s recorded execution time after reload', () => {
+    const [message] = applySessionMessages('stopped-turn', [{
+      role: 'assistant', id: 'stopped', content: '',
+      events: [
+        { type: 'response.created', at_ms: 1000 },
+        { type: 'response.in_progress', thought_role: 'thought.scratchpad.start', at_ms: 1000, tool_use_id: 'sleep' },
+        { type: 'response.in_progress', thought_role: 'thought.scratchpad.end', at_ms: 31000, tool_use_id: 'sleep', content: JSON.stringify({ name: 'sleep', code: 'sleep(60)' }) },
+      ],
+    }], { skipLocalSidecar: true });
+
+    // Stop leaves no terminal event. Execution began 30 seconds after
+    // the step started, so that recorded work must survive reconciliation.
+    expect(message.steps[0]).toMatchObject({
+      status: 'completed', executionStartedAt: 31000, completedAt: 31000,
+    });
+    render(<ThinkingBlock steps={message.steps} startedAt={message.startedAt} endedAt={message.endedAt} isActive={false} />);
+    expect(screen.getByRole('button')).toHaveTextContent('Worked for 30s');
+    fireEvent.click(screen.getByRole('button'));
+    expect(screen.getByTestId('step-duration')).toHaveTextContent('30s');
+  });
+
   const tool = { id: 's1', label: 'Running code', badge: 'Script', icon: 'code', status: 'completed', _isScratchpad: true, startedAt: 1000, completedAt: 73000 };
 
   it('counts up to the end of the turn, past its last step', () => {
@@ -163,5 +185,31 @@ describe('ThinkingBlock — finished duration', () => {
   it('ends at the last step when the turn has no end time', () => {
     render(<ThinkingBlock steps={[tool]} isActive={false} startedAt={1000} />);
     expect(screen.getByRole('button')).toHaveTextContent('Worked for 1m 12s');
+  });
+});
+
+describe('ThinkingBlock object and plain rows', () => {
+  const skill = { id: 'skill-digest', label: 'Weekly metrics digest', badge: 'Skill', status: 'completed', startedAt: 1000, completedAt: 1000 };
+  const artifact = { id: 'artifact-dash', label: 'Signups dashboard', badge: 'Artifact', status: 'completed', startedAt: 9000, completedAt: 9000 };
+  const cell = { id: 'step-1', label: 'Load signups.csv', status: 'completed', startedAt: 1000, completedAt: 5000, _isScratchpad: true };
+  const memory = { id: 'step-2', label: 'Saving to memory: Prefers weekly buckets', badge: 'Memory', status: 'completed', startedAt: 5000, completedAt: 6000 };
+
+  // A skill-draft turn's only step is the skill, and the card under the answer
+  // already shows it: the fold above the answer held nothing else.
+  it('renders nothing for a finished block of object rows only', () => {
+    const { container } = render(<ThinkingBlock steps={[skill]} startedAt={1000} />);
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it('hands object and scratchpad rows to onActivateStep, and leaves memory rows inert', () => {
+    const onActivateStep = vi.fn();
+    render(<ThinkingBlock steps={[cell, memory, artifact]} startedAt={1000} onActivateStep={onActivateStep} />);
+    fireEvent.click(screen.getByRole('button'));
+
+    fireEvent.click(screen.getByText('Signups dashboard'));
+    fireEvent.click(screen.getByText('Load signups.csv'));
+    fireEvent.click(screen.getByText('Saving to memory: Prefers weekly buckets'));
+
+    expect(onActivateStep.mock.calls.map(([step]) => step.id)).toEqual(['artifact-dash', 'step-1']);
   });
 });

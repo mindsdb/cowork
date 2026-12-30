@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import Ico from '../components/Icons';
 import { ConfirmModal } from '../components/ConfirmModal';
@@ -51,12 +51,14 @@ export function SourceUpdateSection({
     [activeUrl, contexts],
   );
 
-  useEffect(() => {
+  const [shownContextKey, setShownContextKey] = useState(contextKey);
+  if (shownContextKey !== contextKey) {
+    setShownContextKey(contextKey);
     setActiveUrl('');
     setText('');
     setAction('result');
     setCompletionContext(null);
-  }, [contextKey]);
+  }
 
   if (!contexts.length) return null;
 

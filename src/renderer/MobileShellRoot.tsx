@@ -3,8 +3,10 @@
 // A browser logs in on load by redirecting to Keycloak (web-main.tsx). The app
 // can't: that would open the system browser sheet the moment it starts. So it
 // initializes Keycloak without `onLoad`, and until the user is signed in shows
-// a sign-in screen whose buttons open the sheet (lib/mobileAuth.ts). A shell
-// older than MIN_SHELL_VERSION gets an update screen and nothing else.
+// a sign-in screen whose buttons open the sheet (lib/mobileAuth.ts). A session
+// saved by an earlier launch is restored first, so a returning user goes
+// straight in (lib/mobileSession.ts). A shell older than MIN_SHELL_VERSION
+// gets an update screen and nothing else.
 
 import { useEffect, useState, type ReactNode } from 'react';
 import { ReactKeycloakProvider, useKeycloak } from '@react-keycloak/web';
@@ -17,8 +19,23 @@ import { MIN_SHELL_VERSION, shellNeedsUpdate, type MobileShell } from './lib/mob
 import { WelcomeLoading } from './WelcomeLoading';
 import { mobilePush, mobilePushSignedIn } from './lib/mobilePush';
 import { MobilePushPrompt } from './MobilePushPrompt';
+import type { RestoreResult } from './lib/mobileSession';
 
 const SIGN_IN_FAILED = 'We could not sign you in. Please try again.';
+// Only a UI hint survives Android terminating the WebView during browser sign-in.
+const ANDROID_SIGN_IN_PENDING = 'cowork.androidSignInPending';
+const INTERRUPTED_SIGN_IN = 'Sign-in was interrupted. Tap Sign in with MindsHub to continue.';
+
+function markAndroidSignIn(pending: boolean) {
+  try {
+    if (pending) localStorage.setItem(ANDROID_SIGN_IN_PENDING, '1');
+    else localStorage.removeItem(ANDROID_SIGN_IN_PENDING);
+  } catch {
+    // Authentication still works when browser storage is unavailable.
+  }
+}
+
+export const MOBILE_AUTH_STARTUP_TIMEOUT_MS = 15_000;
 
 interface SignInClient {
   login(): Promise<void>;
@@ -26,9 +43,21 @@ interface SignInClient {
 }
 
 /** The app's sign-in screen: one button for sign-in, one link for sign-up. */
-export function ShellSignIn({ auth, failed = false }: { auth: SignInClient; failed?: boolean }) {
+export function ShellSignIn({ auth, failed = false, android = false }: { auth: SignInClient; failed?: boolean; android?: boolean }) {
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(failed ? 'Sign-in did not finish. Please try again.' : null);
+  const [error, setError] = useState<string | null>(() => {
+    if (failed) return 'Sign-in did not finish. Please try again.';
+    if (!android) return null;
+    try {
+      return localStorage.getItem(ANDROID_SIGN_IN_PENDING) ? INTERRUPTED_SIGN_IN : null;
+    } catch {
+      return null;
+    }
+  });
+
+  useEffect(() => {
+    if (error === INTERRUPTED_SIGN_IN) markAndroidSignIn(false);
+  }, [error]);
 
   // After a failed init the Keycloak client may be unusable (no endpoints
   // loaded), so "Try again" starts the page over; the callback is already
@@ -41,12 +70,14 @@ export function ShellSignIn({ auth, failed = false }: { auth: SignInClient; fail
     }
     setBusy(true);
     setError(null);
+    if (android) markAndroidSignIn(true);
     try {
       // Resolves without signing in when the user closes the sheet: stay here.
       await auth[action]();
     } catch {
       setError(SIGN_IN_FAILED);
     } finally {
+      if (android) markAndroidSignIn(false);
       setBusy(false);
     }
   };
@@ -95,15 +126,18 @@ export function ShellUpdateRequired({ platform }: { platform: MobileShell['platf
   );
 }
 
-function SignedInGate({ children }: { children: ReactNode }) {
+function SignedInGate({ children, android }: { children: ReactNode; android: boolean }) {
   const { keycloak } = useKeycloak();
   const signedInAs = keycloak.authenticated ? keycloak.subject ?? null : null;
   // Push (lib/mobilePush.ts): register this phone for the signed-in user if
   // notifications are allowed; otherwise the soft prompt offers them later.
   useEffect(() => {
-    if (signedInAs) mobilePushSignedIn(signedInAs);
-  }, [signedInAs]);
-  if (!keycloak.authenticated) return <ShellSignIn auth={keycloak} />;
+    if (signedInAs) {
+      if (android) markAndroidSignIn(false);
+      mobilePushSignedIn(signedInAs);
+    }
+  }, [android, signedInAs]);
+  if (!keycloak.authenticated) return <ShellSignIn auth={keycloak} android={android} />;
   return (
     <>
       {children}
@@ -112,35 +146,78 @@ function SignedInGate({ children }: { children: ReactNode }) {
   );
 }
 
+type KeycloakTokens = { token?: string; refreshToken?: string; idToken?: string };
+
+/** Keeps the signed-in session across launches (lib/mobileSession.ts). */
+export interface MobileShellSession {
+  restore(): Promise<RestoreResult>;
+  save(tokens: KeycloakTokens): Promise<void>;
+  forget(): Promise<void>;
+}
+
 export interface MobileShellRootProps {
   shell: MobileShell;
   authClient: Keycloak;
   initOptions: Record<string, unknown>;
-  onTokens?: (tokens: { token?: string }) => void;
+  onTokens?: (tokens: KeycloakTokens) => void;
+  session?: MobileShellSession | null;
   children: ReactNode;
 }
 
-export function MobileShellRoot({ shell, authClient, initOptions, onTokens, children }: MobileShellRootProps) {
+export function MobileShellRoot({ shell, authClient, initOptions, onTokens, session, children }: MobileShellRootProps) {
   // The provider never leaves its loading view when init() rejects (a failed
   // code exchange, Keycloak unreachable), so catch that here.
   const [initFailed, setInitFailed] = useState(false);
+  const [initialized, setInitialized] = useState(false);
+  const needsUpdate = shellNeedsUpdate(shell.version, MIN_SHELL_VERSION);
+  const [restored, setRestored] = useState<RestoreResult | null>(session ? null : { kind: 'none' });
 
-  if (shellNeedsUpdate(shell.version, MIN_SHELL_VERSION)) {
+  // Bound the whole startup, including native storage and Keycloak's own
+  // forced refresh after receiving restored tokens. That second request has
+  // no AbortSignal, so the restore fetch's timeout cannot protect this view.
+  // Keep the saved session for a reload; a late init cannot leave the retry
+  // screen because initFailed remains set for this page's lifetime.
+  useEffect(() => {
+    if (needsUpdate || initialized || initFailed) return undefined;
+    const timer = window.setTimeout(() => setInitFailed(true), MOBILE_AUTH_STARTUP_TIMEOUT_MS);
+    return () => window.clearTimeout(timer);
+  }, [needsUpdate, initialized, initFailed]);
+
+  useEffect(() => {
+    if (!session || needsUpdate) return undefined;
+    let current = true;
+    session.restore()
+      .catch((): RestoreResult => ({ kind: 'none' }))
+      .then((result) => { if (current) setRestored(result); });
+    return () => { current = false; };
+  }, [session, needsUpdate]);
+
+  if (needsUpdate) {
     return <ShellUpdateRequired platform={shell.platform} />;
   }
-  if (initFailed) return <ShellSignIn auth={authClient} failed />;
+  // Keycloak unreachable with a session saved: offer a retry, which reloads
+  // and restores again, rather than signing the user out.
+  if (initFailed || restored?.kind === 'unavailable') return <ShellSignIn auth={authClient} failed />;
+  if (!restored) return <WelcomeLoading phase="signingIn" />;
 
+  const tokens = restored.kind === 'restored' ? restored.session : null;
   return (
     <ReactKeycloakProvider
       authClient={authClient}
-      initOptions={initOptions}
-      LoadingComponent={<WelcomeLoading />}
-      onTokens={onTokens}
+      initOptions={tokens ? { ...initOptions, ...tokens } : initOptions}
+      LoadingComponent={<WelcomeLoading phase="signingIn" />}
+      onTokens={(next) => {
+        onTokens?.(next);
+        if (next.refreshToken) void session?.save(next);
+      }}
       onEvent={(event) => {
+        if (event === 'onReady') setInitialized(true);
         if (event === 'onInitError') setInitFailed(true);
+        // Signed out, or Keycloak ended the session: nothing to restore.
+        if (event === 'onAuthLogout') void session?.forget().catch(() => setInitFailed(true));
       }}
     >
-      <SignedInGate>{children}</SignedInGate>
+      <SignedInGate android={shell.platform === 'android'}>{children}</SignedInGate>
     </ReactKeycloakProvider>
   );
 }

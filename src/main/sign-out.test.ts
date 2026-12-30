@@ -33,6 +33,7 @@ function makeDeps(overrides: Partial<SignOutDeps> = {}): SignOutDeps {
     getRevokeToken: vi.fn(async () => 'access-token'),
     getRefreshToken: vi.fn(() => 'refresh-token'),
     revokeDeviceKeyAndEndSession: vi.fn(async () => {}),
+    holdKeycloakLogout: vi.fn(async () => {}),
     cancelScheduledRefresh: vi.fn(),
     cancelCurrentOAuth: vi.fn(),
     clearTokens: vi.fn(),
@@ -184,6 +185,34 @@ describe('performSignOutCleanup', () => {
     // getRevokeToken can rotate the persisted refresh token, so reading it
     // earlier would hand end-session a superseded one.
     expect(order).toEqual(['revoke-token', 'refresh-token']);
+  });
+
+  it('has the sidecar revoke its turn keys with the live token before the session ends', async () => {
+    const order: string[] = [];
+    const deps = makeDeps({
+      getRevokeToken: vi.fn(async () => 'access-token'),
+      forgetMindsCredential: vi.fn(async () => { order.push('forget'); }),
+      revokeDeviceKeyAndEndSession: vi.fn(async () => { order.push('end-session'); }),
+    });
+
+    await performSignOutCleanup(deps);
+
+    expect(deps.forgetMindsCredential).toHaveBeenCalledWith('access-token');
+    expect(order).toEqual(['forget', 'end-session']);
+  });
+
+  it('holds the refresh token for its sign-out before the local tokens are cleared', async () => {
+    const order: string[] = [];
+    const deps = makeDeps({
+      holdKeycloakLogout: vi.fn(async () => { await Promise.resolve(); order.push('hold'); }),
+      revokeDeviceKeyAndEndSession: vi.fn(async () => { order.push('end-session'); }),
+      clearTokens: vi.fn(() => { order.push('clear'); }),
+    });
+
+    await performSignOutCleanup(deps);
+
+    expect(deps.holdKeycloakLogout).toHaveBeenCalledWith('refresh-token');
+    expect(order).toEqual(['hold', 'end-session', 'clear']);
   });
 
   it('does not wait on the detached Keycloak revoke', async () => {

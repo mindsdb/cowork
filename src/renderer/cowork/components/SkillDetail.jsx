@@ -1,9 +1,7 @@
 // `<SkillDetail>`: one skill, opened from a row on the Skills page, laid out
-// like a document: the name as the title with the description under it and
-// the actions at the right; one quiet line of properties (Project, Shared
-// with, Always on, Owner, Updated), small muted labels before their values,
-// wrapping on narrow widths; then the instructions as markdown at a readable
-// width, the way chat renders it, with no card around them.
+// like every detail page: the name as the title with the description under it
+// and the actions at the right; one quiet line of facts (Project, Shared with,
+// Always on, Owner, Updated); then the instructions in a <PromptBlock>.
 //
 // The audience is said once, in the properties line: "Everyone at ‹org›",
 // "Only me", or for a list a compact "Platform, Ana López +2" that
@@ -15,11 +13,12 @@
 
 import { Popover } from '@base-ui/react/popover';
 import Ico from './Icons';
-import { Badge, Button, Tooltip } from './ui';
-import { MarkdownContent } from './markdown/MarkdownContent';
+import { Button, Tooltip } from './ui';
+import { Fact, Facts, PageHeader, StatusDot } from './collection';
+import PromptBlock from './PromptBlock';
 import { AudienceList, personNotLoaded, useRecipientItems } from './RecipientRows';
 import { projectLabelByName } from '../lib/projectLabel';
-import { relativeAge } from '../lib/formatTime';
+import { localDate, relativeAge } from '../lib/formatTime';
 import {
   alwaysOnBadge,
   alwaysOnBadgeHint,
@@ -40,16 +39,6 @@ import { formatList, useTranslation } from '../../lib/i18n';
 const NO_IDS = [];
 // How many names the compact audience spells out before "+N".
 const NAMES_SHOWN = 2;
-
-/* One property: a small muted label and its value, kept together on a line. */
-function Property({ label, children, testId }) {
-  return (
-    <div className="flex min-w-0 max-w-full items-baseline gap-2" data-testid={testId}>
-      {label && <dt className="shrink-0 font-body text-[12px] leading-[20px] text-ink-4">{label}</dt>}
-      <dd className="m-0 flex min-w-0 items-center font-body text-[13px] leading-[20px] text-ink-2">{children}</dd>
-    </div>
-  );
-}
 
 /* Who owns an org skill: "You" for the caller's own (the server names only
    their address), else the owner named from their id. */
@@ -100,7 +89,7 @@ function AudienceValue({ skill, orgName, teamsState: teamsProp }) {
     <Popover.Root>
       <Popover.Trigger
         aria-label={t('skillDetail.audienceAriaLabel', { names: compact })}
-        className="inline-flex min-w-0 max-w-full cursor-pointer items-center gap-1 rounded-[6px] border-0 bg-transparent p-0 font-body text-[13px] leading-[20px] text-ink-2 hover:text-ink hover:underline hover:decoration-line hover:underline-offset-[3px] focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"
+        className="inline-flex min-w-0 max-w-full cursor-pointer items-center gap-1 rounded-md border-0 bg-transparent p-0 font-body text-13 leading-[20px] text-ink-2 hover:text-ink hover:underline hover:decoration-line hover:underline-offset-[3px] focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"
         data-testid="skill-audience-summary"
       >
         <span className="truncate">{compact}</span>
@@ -110,7 +99,7 @@ function AudienceValue({ skill, orgName, teamsState: teamsProp }) {
         <Popover.Positioner side="bottom" align="start" sideOffset={6} style={{ zIndex: 90 }}>
           <Popover.Popup
             aria-label={sharedWithLabel}
-            className="flex max-h-[min(360px,70vh)] flex-col overflow-hidden rounded-[12px] bg-surface font-body outline-none"
+            className="flex max-h-[min(360px,70vh)] flex-col overflow-hidden rounded-xl bg-surface font-body outline-none"
             style={{ width: 'min(320px, 92vw)', boxShadow: 'var(--sh-popup)' }}
           >
             <div className="section-label px-4 pt-3 pb-1">{sharedWithLabel}</div>
@@ -133,16 +122,6 @@ function AudienceValue({ skill, orgName, teamsState: teamsProp }) {
   );
 }
 
-function formatDate(iso) {
-  const ms = Date.parse(iso || '');
-  if (!Number.isFinite(ms)) return null;
-  try {
-    return new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
-  } catch {
-    return null;
-  }
-}
-
 /**
  * @param {{
  *   skill: object,
@@ -156,12 +135,13 @@ function formatDate(iso) {
  *   notes?: import('react').ReactNode,
  *   sharingControl?: import('react').ReactNode,
  *   canEdit?: boolean,
+ *   onBack?: () => void,
  *   onEdit?: () => void,
  * }} props
  */
 export default function SkillDetail({
   skill, projects = [], capabilities = null, orgName = null, teamsState = null, enabled = true, disabledForEveryone = false,
-  actions = null, notes = null, sharingControl = null, canEdit = false, onEdit,
+  actions = null, notes = null, sharingControl = null, canEdit = false, onBack, onEdit,
 }) {
   const { t } = useTranslation('library');
   const sharedWithLabel = t('recipients.sharedWith');
@@ -171,105 +151,85 @@ export default function SkillDetail({
   const orgSharingOn = isOrgSharingOn(capabilities);
   const alwaysOn = orgSharingOn && isSkillAlwaysOn(skill);
   const age = relativeAge(skill.updatedAt);
-  const updated = formatDate(skill.updatedAt);
+  const updated = localDate(skill.updatedAt, { dateStyle: 'medium', timeStyle: 'short' });
   const showAudience = orgSharingOn && !skill.isBuiltin;
   // Without sharing in MindsHub mode a skill is shared with everyone or
   // nobody; one that offers no control (someone else's) still says so.
   const sharedWithEveryone = !orgSharingOn && !sharingControl && isSharedSkill(skill);
   const showOwner = orgSharingOn && !skill.isBuiltin && (skillOwnerEmail(skill) || skill.owner?.id);
-  const instructions = (skill.declarative || '').trim();
 
   return (
-    <article aria-labelledby="skill-detail-title" className="flex w-full min-w-0 flex-col px-8 pb-12 pt-2">
-      {/* ── Header ── */}
-      <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3" data-testid="skill-detail-header">
-        <div className="flex min-w-0 flex-[1_1_20rem] flex-col gap-1.5">
-          <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
-            <h1 id="skill-detail-title" className="s-h1 m-0 min-w-0 break-words">{skill.label}</h1>
-            {/* Off for everyone, by an editor, is said to every viewer; else
-                the caller's own off. */}
-            {disabledForEveryone
-              ? <Badge variant="muted" size="md">{t('skillDetail.disabledForEveryone')}</Badge>
-              : !enabled && <Badge variant="muted" size="md">{t('skillDetail.disabled')}</Badge>}
+    <>
+      <PageHeader
+        crumbs={[{ label: t('skills.title'), onClick: onBack }]}
+        title={skill.label}
+        subtitle={(
+          <div className="flex flex-col gap-2">
+            {skill.description && <p className="m-0 select-text">{skill.description}</p>}
+            <Facts label={t('skillDetail.details')} testId="skill-properties">
+              {/* Off for everyone, by an editor, is said to every viewer; else
+                  the caller's own off. */}
+              {(disabledForEveryone || !enabled) && (
+                <Fact><StatusDot>{t(disabledForEveryone ? 'skillDetail.disabledForEveryone' : 'skillDetail.disabled')}</StatusDot></Fact>
+              )}
+              <Fact label={t('skillDetail.project')} testId="skill-meta-project">
+                <span className="truncate select-text">{project}</span>
+              </Fact>
+              {showAudience && (
+                <Fact label={sharedWithLabel} testId="skill-meta-audience">
+                  <AudienceValue skill={skill} orgName={orgName} teamsState={teamsState} />
+                </Fact>
+              )}
+              {sharingControl && (
+                <Fact label={sharedWithLabel} testId="skill-meta-sharing">{sharingControl}</Fact>
+              )}
+              {sharedWithEveryone && (
+                <Fact label={sharedWithLabel} testId="skill-meta-sharing">{t('skillDetail.everyone')}</Fact>
+              )}
+              {alwaysOn && (
+                <Fact testId="skill-meta-always-on">
+                  <Tooltip content={alwaysOnBadgeHint()}>
+                    <span tabIndex={0} className="inline-flex items-center gap-1.5 rounded text-accent focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2">
+                      <span aria-hidden="true" className="inline-block h-[6px] w-[6px] rounded-full bg-accent" />
+                      {alwaysOnBadge()}
+                    </span>
+                  </Tooltip>
+                </Fact>
+              )}
+              {skill.isBuiltin && <Fact testId="skill-meta-builtin">{t('skillDetail.builtIn')}</Fact>}
+              {showOwner && (
+                <Fact label={t('skillDetail.owner')} testId="skill-meta-owner"><OwnerValue skill={skill} /></Fact>
+              )}
+              {age && (
+                <Fact label={t('skillDetail.updated')} testId="skill-meta-updated">
+                  <span title={updated || undefined}>{age}</span>
+                </Fact>
+              )}
+            </Facts>
           </div>
-          {skill.description && (
-            <p className="m-0 max-w-[72ch] text-[14px] leading-[1.55] text-ink-3 select-text">
-              {skill.description}
-            </p>
+        )}
+        actions={actions && (
+          <div role="group" aria-label={t('skillDetail.actions')} className="flex flex-wrap items-center gap-2">{actions}</div>
+        )}
+      />
+      <div className="flex flex-col gap-6 max-sm:gap-4">
+        {notes}
+        <PromptBlock
+          title={t('skillDetail.instructions')}
+          text={skill.declarative}
+          empty={(
+            <div className="flex flex-col items-start gap-3" data-testid="skill-instructions-empty">
+              <p className="m-0 text-base text-ink-3">{t('skillDetail.noInstructions')}</p>
+              {canEdit && onEdit && (
+                <Button size="sm" onClick={onEdit}>
+                  {Ico.edit(14)}
+                  {t('skillDetail.addInstructions')}
+                </Button>
+              )}
+            </div>
           )}
-        </div>
-        {actions && (
-          <div role="group" aria-label={t('skillDetail.actions')} className="flex shrink-0 flex-wrap items-center gap-2 pt-1" data-testid="skill-detail-actions">
-            {actions}
-          </div>
-        )}
-      </header>
-
-      {/* ── Properties ── */}
-      <dl aria-label={t('skillDetail.details')} className="m-0 mt-4 flex min-w-0 flex-wrap items-center gap-x-7 gap-y-2" data-testid="skill-properties">
-        <Property label={t('skillDetail.project')} testId="skill-meta-project">
-          <span className="truncate select-text">{project}</span>
-        </Property>
-        {showAudience && (
-          <Property label={sharedWithLabel} testId="skill-meta-audience">
-            <AudienceValue skill={skill} orgName={orgName} teamsState={teamsState} />
-          </Property>
-        )}
-        {sharingControl && (
-          <Property label={sharedWithLabel} testId="skill-meta-sharing">{sharingControl}</Property>
-        )}
-        {sharedWithEveryone && (
-          <Property label={sharedWithLabel} testId="skill-meta-sharing">{t('skillDetail.everyone')}</Property>
-        )}
-        {alwaysOn && (
-          <Property testId="skill-meta-always-on">
-            <Tooltip content={alwaysOnBadgeHint()}>
-              <span tabIndex={0} className="inline-flex items-center gap-1.5 rounded-[4px] text-accent focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2">
-                <span aria-hidden="true" className="inline-block h-[6px] w-[6px] rounded-full bg-accent" />
-                {alwaysOnBadge()}
-              </span>
-            </Tooltip>
-          </Property>
-        )}
-        {skill.isBuiltin && <Property testId="skill-meta-builtin">{t('skillDetail.builtIn')}</Property>}
-        {showOwner && (
-          <Property label={t('skillDetail.owner')} testId="skill-meta-owner"><OwnerValue skill={skill} /></Property>
-        )}
-        {age && (
-          <Property label={t('skillDetail.updated')} testId="skill-meta-updated">
-            <span title={updated || undefined}>{age}</span>
-          </Property>
-        )}
-      </dl>
-
-      {notes && <div className="mt-3 empty:hidden">{notes}</div>}
-
-      {/* ── Instructions ── */}
-      <section
-        aria-labelledby="skill-instructions-title"
-        className="mt-7 flex flex-col gap-3 border-t border-b-0 border-x-0 border-solid border-line pt-6"
-      >
-        <h2 id="skill-instructions-title" className="m-0 font-body text-base font-semibold leading-[1.3] text-ink">{t('skillDetail.instructions')}</h2>
-        {instructions ? (
-          <div className="max-w-[760px] select-text" data-testid="skill-instructions">
-            <MarkdownContent
-              text={skill.declarative || ''}
-              id={`skill-${skill.label}`}
-              complete
-            />
-          </div>
-        ) : (
-          <div className="flex max-w-[760px] flex-col items-start gap-3 py-2" data-testid="skill-instructions-empty">
-            <p className="m-0 text-[13.5px] text-ink-3">{t('skillDetail.noInstructions')}</p>
-            {canEdit && onEdit && (
-              <Button variant="default" size="sm" onClick={onEdit}>
-                {Ico.edit(14)}
-                {t('skillDetail.addInstructions')}
-              </Button>
-            )}
-          </div>
-        )}
-      </section>
-    </article>
+        />
+      </div>
+    </>
   );
 }

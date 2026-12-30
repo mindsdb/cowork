@@ -1,16 +1,23 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import Ico from '../Icons';
+import Button, { type ButtonProps } from '../ui/Button';
 import Tooltip from '../ui/Tooltip';
 import { copyText } from '../../lib/clipboard';
 import { useTranslation } from '../../../lib/i18n';
 
-const ICON_SZ = 16;
+const ICON_SZ = 14;
+
+/** One action in the row: the design system's quiet icon button. */
+export function TurnActionButton(props: Omit<ButtonProps, 'variant' | 'size' | 'icon'>) {
+  return <Button {...props} icon size="xs" variant="subtle" />;
+}
 
 /**
  * The action row under a chat turn, shared by Cowork chat and Code Mode:
  * Edit (user turns), Copy, and Delete. Edit and Delete appear only when their
- * handler is given; Copy only when there is text to copy.
+ * handler is given; Copy only when there is text to copy. `children` are extra
+ * actions for the same row, so they hide and reveal with the rest.
  *
  * Hidden at rest and revealed on hover of the parent `.user-turn` /
  * `.answer-turn`; `isLast` keeps the most recent exchange's row visible.
@@ -23,6 +30,7 @@ export function TurnActions({
   onDelete,
   isLast = false,
   align = 'left',
+  children,
 }: {
   text?: string;
   copyLabel?: string;
@@ -30,6 +38,7 @@ export function TurnActions({
   onDelete?: (() => void) | null;
   isLast?: boolean;
   align?: 'left' | 'right';
+  children?: ReactNode;
 }) {
   const { t } = useTranslation('chat');
   const copyLabel = copyLabelProp ?? t('turnActions.copy');
@@ -40,10 +49,12 @@ export function TurnActions({
   // A streamed update, a different turn, or a newer click invalidates the
   // result of a copy still in flight.
   const attempt = useRef(0);
-  useEffect(() => {
+  const [shownText, setShownText] = useState(text);
+  if (shownText !== text) {
+    setShownText(text);
     setStatus('idle');
-    return () => { attempt.current += 1; };
-  }, [text]);
+  }
+  useEffect(() => () => { attempt.current += 1; }, [text]);
   useEffect(() => {
     if (status !== 'copied') return undefined;
     const timer = window.setTimeout(() => setStatus('idle'), 1600);
@@ -64,31 +75,30 @@ export function TurnActions({
     <div className={`turn-actions${isLast ? ' is-last' : ''} ${align === 'right' ? 'justify-end' : 'justify-start'}`}>
       {onEdit && (
         <Tooltip content={t('turnActions.editTooltip')}>
-          <button type="button" className="turn-action-btn" onClick={onEdit} aria-label={t('turnActions.editAriaLabel')}>
+          <TurnActionButton onClick={onEdit} aria-label={t('turnActions.editAriaLabel')}>
             {Ico.edit(ICON_SZ)}
-          </button>
+          </TurnActionButton>
         </Tooltip>
       )}
       {canCopy && (
         <Tooltip content={copied ? t('turnActions.copied') : copyLabel}>
-          <button
-            type="button"
-            className={`turn-action-btn${copied ? ' is-done' : ''}`}
+          <TurnActionButton
             aria-label={copyLabel}
             disabled={status === 'copying'}
             onClick={() => void onCopy()}
           >
             {copied ? Ico.check(ICON_SZ) : Ico.copy(ICON_SZ)}
-          </button>
+          </TurnActionButton>
         </Tooltip>
       )}
       {onDelete && (
         <Tooltip content={t('turnActions.delete')}>
-          <button type="button" className="turn-action-btn turn-action-btn--danger" aria-label={t('turnActions.delete')} onClick={onDelete}>
+          <TurnActionButton aria-label={t('turnActions.delete')} onClick={onDelete}>
             {Ico.trash(ICON_SZ)}
-          </button>
+          </TurnActionButton>
         </Tooltip>
       )}
+      {children}
       {canCopy && announced && (
         <span role="status" className={status === 'failed' ? 'turn-actions__error' : 'sr-only'}>
           {copied ? t('turnActions.copied') : status === 'failed' ? t('turnActions.copyFailed') : ''}

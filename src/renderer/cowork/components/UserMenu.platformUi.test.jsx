@@ -21,7 +21,7 @@ it('keeps identity, Settings and Logout even when an organization claim is prese
   /></ToastProvider>);
   fireEvent.click(screen.getByRole('button', { name: /Alice/ }));
   expect(screen.getByText('alice@example.test')).toBeInTheDocument();
-  expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Settings', 'Logout']);
+  expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Settings', 'LanguageMatch system (English)', 'Logout']);
   expect(screen.queryByText('Private company')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('menuitem', { name: 'Settings' }));
   expect(settings).toHaveBeenCalledOnce();

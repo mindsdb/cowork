@@ -4,11 +4,23 @@ import { artifactIdentity } from './artifactIdentity';
 import { browserStep, withBrowserStep } from './browserSession';
 import { BROWSER_ACTION_BADGE, BROWSER_TOOL, browserActionLabel, browserActionStep } from './browserSteps';
 import { parseFigureSources } from './figureSources';
+import { parseServedModels } from './servedModels';
+import { addStepSources, isStepSourcesEvent, parseStepSources, parseWebSources } from './webSources';
 import { GENERATE_IMAGE_TOOL, generatedImagesFromEvent } from './generatedImage';
 import i18n from '../../lib/i18n';
 
 /* User-facing copy, translated when the event is reduced (never at import). */
 const tr = (key, vars) => i18n.t(`messages.responseStream.${key}`, { ns: 'projects', ...vars });
+
+/* The turn-failure codes that count as a paywall impression (token_cap_hit);
+   see the `response.failed` branch for why each is in or out. */
+const TOKEN_CAP_CODES = new Set([
+  'token_limit',
+  'included_allowance_exhausted',
+  'model_access_denied',
+  'window_allowance_exhausted',
+  'model_not_in_tier',
+]);
 
 // Anton /v1/responses → ThinkingStep adapter.
 //
@@ -39,6 +51,11 @@ const tr = (key, vars) => i18n.t(`messages.responseStream.${key}`, { ns: 'projec
 //                                 carries an `artifact` payload → one card
 //   response.figure_sources     — where each figure in the final answer came
 //                                 from; sent once, before response.completed
+//   response.web_sources        — the web search the answer rests on (query,
+//                                 timing, route, numbered sources the answer
+//                                 cites as [n]); sent once, before the answer.
+//                                 With origin "agent_step": the sources one of
+//                                 the agent's steps found, added to the turn
 //   thought.tool_call.result    — (under response.in_progress) a tool's own
 //                                 result, today only generate_image's: the
 //                                 image it wrote → one inline `Image` step
@@ -80,9 +97,16 @@ export function visibleFirstTake(firstTake) {
  * arrives, so the finished time runs at least that long: ending at the
  * server's stamp alone would come out shorter by however late the event
  * arrived, and the time would visibly drop as the turn finished.
+ *
+ * An event much later than its stamp means the stream dropped, as when a
+ * server restart cut a run, and reached this screen only on reconnecting.
+ * The local clock then measured the outage, so the server's stamp wins.
  */
+const LATE_END_MS = 10_000;
+
 export function liveTurnEndedAt(endedAt, now = Date.now()) {
-  return Math.max(endedAt ?? 0, now);
+  if (endedAt == null) return now;
+  return now - endedAt > LATE_END_MS ? endedAt : Math.max(endedAt, now);
 }
 
 export function initialStreamState() {
@@ -150,6 +174,25 @@ export function initialStreamState() {
      *  offsets index `answerText`. Null when the turn sent none: an answer
      *  with no figure, or a server that predates the event. */
     figureSources: null,
+    /** Which model answered a reply on a router, off `response.served_models`
+     *  (lib/servedModels). Null when the turn sent none. */
+    servedModels: null,
+    /** The web search the turn's answer rests on, off `response.web_sources`
+     *  (lib/webSources): `{ query, searchMs, route, sources }`. The answer
+     *  cites a source as [n]; which ones it has cited is read from the answer
+     *  text (citedSourceNumbers). Null when the turn sent none: no search, or
+     *  a server that predates the event. */
+    webSources: null,
+    /** The server is still searching the web for this turn: its searching
+     *  step (`thought.progress`, phase `web_search`), `{ query, startedAt }`.
+     *  The evidence panel shows it as its searching line. Cleared when the
+     *  sources arrive, when the answer starts without them, or at the end. */
+    webSearching: null,
+    /** The sources the agent's steps found, off `response.web_sources`
+     *  updates with `origin: "agent_step"` (lib/webSources StepSources):
+     *  numbered turn-wide, each listed under the step that found it. Null
+     *  when no step searched. */
+    stepSources: null,
     /** The answer the server saved, off `response.completed`: every round's
      *  text, narration before a tool call included, where `bodyText` keeps
      *  only what came after the last tool call plus any restored answer.
@@ -208,8 +251,31 @@ function closeOpenInspectableSteps(steps, completedAt) {
   return closeOpenSteps(
     steps,
     completedAt,
-    (step) => step._isScratchpad || step._isToolCall || step.badge === 'ToolProgress' || step.badge === BROWSER_ACTION_BADGE,
+    (step) => step._isScratchpad || step._isToolCall || step.badge === 'ToolProgress' || step.badge === BROWSER_ACTION_BADGE || step.badge === 'Memory',
   );
+}
+
+/** First line of `text`, cut to 70 characters, for a step label. */
+function labelPreview(text) {
+  const first = String(text || '').trim().split('\n')[0];
+  return first.length > 70 ? first.slice(0, 67) + '…' : first;
+}
+
+/** Row label for a memory tool call (memorize, recall, recall_skill). `args`
+ *  is the tool's input, null until thought.*.end delivers it. */
+function memoryStepLabel(toolName, args) {
+  if (toolName === 'recall_skill') {
+    const label = labelPreview(args?.label);
+    return label ? tr('memory.loadingSkill', { label }) : tr('memory.loadingASkill');
+  }
+  if (toolName.includes('recall')) {
+    const query = labelPreview(args?.query);
+    return query ? tr('memory.searchingFor', { query }) : tr('memory.searching');
+  }
+  const entries = Array.isArray(args?.entries) ? args.entries : [];
+  if (entries.length > 1) return tr('memory.savingNotes', { count: entries.length });
+  const text = labelPreview(entries[0]?.text);
+  return text ? tr('memory.savingText', { text }) : tr('memory.saving');
 }
 
 /** Close open ToolProgress rows — only the given tool's when `toolUseId`
@@ -399,6 +465,8 @@ function promoteToAnswer(state) {
     ...state,
     bodyIsAnswer: true,
     steps: withoutLiveNote(state.steps),
+    // An answer that starts without sources has no search left to show.
+    webSearching: null,
     firstTake: CLEARED_TAKE,
     takeBeforeAnswer: shown ? state.firstTake : null,
   };
@@ -585,10 +653,28 @@ export function reduceStream(state, event, now = Date.now, { replay = false } = 
       currentThought: null,
       firstTake: CLEARED_TAKE,
       assistantMessageId: event.assistant_message_id ?? state.assistantMessageId,
+      webSearching: null,
       incompleteReason: event.response?.status === 'incomplete'
         ? (event.response.incomplete_details?.reason || null)
         : null,
       answerText: completedAnswerText(event) ?? state.answerText,
+    };
+  }
+
+  if (type === 'response.cancelled') {
+    // Someone pressed Stop. The live stream ends this way, and the server saves
+    // the same event with the turn, so a reload reads it as stopped too and
+    // ends its time at the Stop (ENG-4345). What it wrote so far is its answer.
+    state = promoteToAnswer(state);
+    return {
+      ...state,
+      steps: closeOpenInspectableSteps(state.steps, eventTs),
+      status: 'done',
+      endedAt: eventTs,
+      currentThought: null,
+      firstTake: CLEARED_TAKE,
+      webSearching: null,
+      incompleteReason: 'user_stopped',
     };
   }
 
@@ -620,13 +706,19 @@ export function reduceStream(state, event, now = Date.now, { replay = false } = 
     // counting it would inflate the signal with users who already pay.
     // `free_serving_paused`: a fleet-wide pause of free Air, not this user's cap.
     // `model_restricted`: an org admin's model rule, which credits do not lift.
-    // `budget_exceeded`: the org's spent budget, which credits do not lift either.
+    // `budget_exceeded`: a spent budget, which credits do not lift either.
+    //
+    // ENG-4186 adds the two paid-plan stops, each a paywall impression too:
+    //   window_allowance_exhausted    a Plus or Pro window is used up and the
+    //                                 wallet cannot carry the task past it
+    //   model_not_in_tier             the plan does not cover the model and
+    //                                 the wallet cannot pay for it
     //
     // One event carrying `reason` rather than three events, so the impression
     // stays a single series and keeps this once-per-receipt guarantee.
     // A failed turn keeps the text it got as its (partial) answer.
     state = promoteToAnswer(state);
-    if (!replay && (event.code === 'token_limit' || event.code === 'included_allowance_exhausted' || event.code === 'model_access_denied')) {
+    if (!replay && TOKEN_CAP_CODES.has(event.code)) {
       try { _trackTokenCapHit(event.code); }
       catch { /* analytics must never break streaming */ }
     }
@@ -639,6 +731,7 @@ export function reduceStream(state, event, now = Date.now, { replay = false } = 
       // Stable wire code (e.g. 'token_limit') so the renderer can show a
       // richer affordance — the out-of-credits card — instead of plain text.
       errorCode: event.code || null,
+      webSearching: null,
       currentThought: null,
       firstTake: CLEARED_TAKE,
       // Present only when a partial assistant row was persisted before the
@@ -751,7 +844,8 @@ export function reduceStream(state, event, now = Date.now, { replay = false } = 
       id: `artifact-${art.slug || state.steps.length + 1}`,
       label: art.title || art.slug || tr('artifact'),
       badge: 'Artifact',
-      icon: 'sparkle',
+      // The artifact card's own glyph, so the row and the card match.
+      icon: 'doc',
       status: 'completed',
       startedAt: eventTs,
       completedAt: eventTs,
@@ -973,6 +1067,35 @@ export function reduceStream(state, event, now = Date.now, { replay = false } = 
     return figureSources ? { ...state, figureSources } : state;
   }
 
+  /* Which model answered, for a router reply's label (ENG-5543). */
+  if (type === 'response.served_models') {
+    const servedModels = parseServedModels(event);
+    return servedModels ? { ...state, servedModels } : state;
+  }
+
+  /* The web search the answer rests on (ENG-6076), shown as evidence above
+     it. Sent once the turn is routed; a later one (the direct answer handed
+     the turn to the agent) replaces it. Replayed from the saved events. */
+  if (type === 'response.web_sources' && isStepSourcesEvent(event)) {
+    const update = parseStepSources(event);
+    if (!update) return state;
+    // A null tool_use_id belongs to the latest running step.
+    let key = update.toolUseId ? `tool:${update.toolUseId}` : null;
+    if (!key) {
+      const running = [...state.steps].reverse().find((step) => step.status === 'in_progress') || state.steps.at(-1);
+      key = running ? `step:${running.id}` : 'turn';
+    }
+    return { ...state, stepSources: addStepSources(state.stepSources, update, key) };
+  }
+  if (type === 'response.web_sources') {
+    const parsed = parseWebSources(event);
+    if (!parsed) return state;
+    // A resend (the icons arrived, or the route changed) replaces the sources
+    // but keeps the turn's key, so the panel keeps what the person chose.
+    const webSources = { ...parsed, turnKey: state.webSources?.turnKey ?? {} };
+    return { ...state, webSources, webSearching: null };
+  }
+
   // ── thought.* sub-events live under response.in_progress ──────────
   if (type !== 'response.in_progress') return state;
 
@@ -996,7 +1119,9 @@ export function reduceStream(state, event, now = Date.now, { replay = false } = 
         status: 'completed',
         startedAt: eventTs,
         completedAt: eventTs,
-        data: { markdown },
+        // The tool that wrote it: generate_artifact's is the build plan,
+        // which the chat shows as a card that folds once the answer is done.
+        data: { markdown, toolName: typeof event.tool_name === 'string' ? event.tool_name : '' },
       }],
     };
   }
@@ -1038,6 +1163,81 @@ export function reduceStream(state, event, now = Date.now, { replay = false } = 
       });
     }
     return { ...state, steps };
+  }
+
+  // ── Memory tools and context compaction ──────────────────────────
+  // memorize, recall and recall_skill get their own start/end roles from the
+  // server (stream_formatter.py) and finish with a scratchpad.result carrying
+  // their tool_use_id. Each call is one plain row: nothing to inspect, so it
+  // never joins ScratchpadModal's tabs.
+  if (role === 'thought.memorize.start' || role === 'thought.recall.start') {
+    const toolUseId = event.tool_use_id || null;
+    if (toolUseId && state.steps.some((s) => s.badge === 'Memory' && s._toolUseId === toolUseId)) return state;
+    const toolName = event.content || (role === 'thought.memorize.start' ? 'memorize' : 'recall');
+    const step = {
+      id: `step-${state.steps.length + 1}`,
+      label: memoryStepLabel(toolName, null),
+      badge: 'Memory',
+      icon: toolName === 'recall_skill' ? 'cube' : 'memory',
+      status: 'in_progress',
+      startedAt: eventTs,
+      completedAt: null,
+      data: { tool_name: toolName },
+      output: null,
+      result: null,
+      _isScratchpad: false,
+      _isToolCall: false,
+      _scratchpadTabId: null,
+      _toolUseId: toolUseId,
+    };
+    return { ...state, steps: [...state.steps, step] };
+  }
+
+  if (role === 'thought.memorize.end' || role === 'thought.recall.end') {
+    const toolUseId = event.tool_use_id || null;
+    const idx = state.steps.findIndex((s) => s.badge === 'Memory' && s._toolUseId === toolUseId);
+    if (idx === -1) return state;
+    const args = safeJsonParse(event.content);
+    if (!args || typeof args !== 'object') return state;
+    const steps = state.steps.slice();
+    const prev = steps[idx];
+    steps[idx] = { ...prev, label: memoryStepLabel(prev.data?.tool_name || '', args), data: { ...prev.data, args } };
+    return { ...state, steps };
+  }
+
+  if (role === 'thought.scratchpad.result' && event.tool_use_id) {
+    const idx = state.steps.findIndex((s) => s.badge === 'Memory' && s._toolUseId === event.tool_use_id);
+    if (idx !== -1) {
+      const steps = state.steps.slice();
+      steps[idx] = {
+        ...steps[idx],
+        status: 'completed',
+        cellStatus: deriveCellStatus(event.cell_status, safeJsonParse(event.content)),
+        completedAt: eventTs,
+      };
+      return { ...state, steps };
+    }
+  }
+
+  // anton summarized or cut older history to fit the context window. One
+  // finished row, so a turn that suddenly forgets earlier detail says why.
+  if (role === 'thought.context_compacted') {
+    const step = {
+      id: `step-${state.steps.length + 1}`,
+      label: labelPreview(event.content) || tr('contextCompacted'),
+      badge: 'Compaction',
+      icon: 'compact',
+      status: 'completed',
+      startedAt: eventTs,
+      completedAt: eventTs,
+      data: null,
+      output: null,
+      result: null,
+      _isScratchpad: false,
+      _isToolCall: false,
+      _scratchpadTabId: null,
+    };
+    return { ...state, steps: [...state.steps, step] };
   }
 
   // New scratchpad cell starts. We push a placeholder step now so the
@@ -1322,6 +1522,15 @@ export function reduceStream(state, event, now = Date.now, { replay = false } = 
         }
         return { ...state, steps };
       }
+    }
+
+    /* The server is searching the web before the answer (ENG-6076): the
+       evidence panel's searching line, until the sources arrive. Not a step:
+       the panel stands for the search. */
+    if (phase === 'web_search') {
+      if (state.webSources || state.bodyIsAnswer || state.status === 'done' || state.status === 'error') return state;
+      const query = typeof event.query === 'string' ? event.query.trim() : '';
+      return { ...state, webSearching: { query, startedAt: state.webSearching?.startedAt ?? eventTs } };
     }
 
     // anton is deliberately idle, waiting out a velocity rate-limit before

@@ -3,11 +3,11 @@
 // edit / delete mutations.
 //
 // Lifted out of CommentsPanel so a single instance can back BOTH the sidebar
-// list and the on-artifact marker layer bridge (ArtifactCommentLayer) — one
+// list and the pins the comment layer draws (useArtifactCommentLayer) — one
 // stream, one source of truth. Talks only to cowork-server, which attaches the
 // user's MindsHub creds and proxies to the inference backend.
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useInsertionEffect } from 'react';
 import {
   addCommentReply,
   createCommentThread,
@@ -25,6 +25,28 @@ import i18n from '../../../../lib/i18n';
 
 const failed = (action) => i18n.t(`comments.errors.${action}`, { ns: 'artifacts' });
 
+// A dropped connection reads "Failed to fetch" / "Load failed" / "NetworkError…"
+// depending on the browser; none of that is worth showing. Those, and errors
+// with no message, read as the action that failed.
+function isNetworkError(e) {
+  return e instanceof TypeError || /failed to fetch|load failed|networkerror|network request failed/i.test(String(e?.message || ''));
+}
+const reasonFor = (e, action) => (!e?.message || isNetworkError(e) ? failed(action) : e.message);
+
+// The comments service's refusal of a write from someone who may only read
+// the artifact (ENG-5283): their role changed to viewer since the list loaded.
+export const COMMENT_NOT_ALLOWED_CODE = 'comment_not_allowed';
+const commentRefused = (e) => e?.status === 403 && e?.code === COMMENT_NOT_ALLOWED_CODE;
+
+// A warning is a moment's notice, not a state: it fades (CommentsPanel) and
+// clears after this long. Loading keeps retrying underneath, and a success
+// clears it at once.
+export const COMMENTS_ERROR_MS = 6000;
+// Marking read is housekeeping: it retries quietly a few times, then waits
+// for the next open of the inbox.
+const MARK_READ_RETRIES = 3;
+const MARK_READ_RETRY_MS = 4000;
+
 export function useArtifactComments(userDir, reportId, { enabled = true, onUnread } = {}) {
   const [threads, setThreads] = useState([]);
   const [error, setError] = useState('');
@@ -35,13 +57,28 @@ export function useArtifactComments(userDir, reportId, { enabled = true, onUnrea
   const [capabilities, setCapabilities] = useState(null);
   const [unreadCount, setUnreadCount] = useState(0);
   const viewerRef = useRef(null);
-  viewerRef.current = viewer;
+  useInsertionEffect(() => {
+    viewerRef.current = viewer;
+  });
   const onUnreadRef = useRef(onUnread);
-  onUnreadRef.current = onUnread;
+  useInsertionEffect(() => {
+    onUnreadRef.current = onUnread;
+  });
   const unreadRequestRef = useRef(0);
 
   const apply = useCallback((event) => {
     setThreads((prev) => upsertThread(prev, event));
+  }, []);
+
+  // A write that failed: a refusal to comment at all turns the comments
+  // read-only, as a list answering `canComment: false` would (the panel then
+  // says why); anything else is a passing warning.
+  const failWrite = useCallback((e, action) => {
+    if (commentRefused(e)) {
+      setCapabilities((prev) => ({ ...(prev || {}), canComment: false }));
+      return;
+    }
+    setError(reasonFor(e, action));
   }, []);
 
   // Initial load, then subscribe from the max updated_at (closes the gap).
@@ -109,6 +146,7 @@ export function useArtifactComments(userDir, reportId, { enabled = true, onUnrea
           if (cancelled) return;
           const loaded = (data && data.threads) || [];
           setThreads(loaded);
+          setError('');
           if (data && data.viewer) setViewer(data.viewer);
           if (data && data.capabilities) setCapabilities(data.capabilities);
           setUnreadCount(Number(data?.unreadCount || 0));
@@ -119,7 +157,7 @@ export function useArtifactComments(userDir, reportId, { enabled = true, onUnrea
           // Terminal auth failure (session expired) — stop for good instead of
           // hammering the server (req() sets e.status from the HTTP code).
           if (e && (e.status === 401 || e.status === 403)) { setExpired(true); return; }
-          setError(e.message || failed('load'));
+          setError(reasonFor(e, 'load'));
           // Keep trying so a transient list failure doesn't kill realtime.
           const delay = Math.min(30000, 1000 * 2 ** attempts);
           attempts += 1;
@@ -147,20 +185,22 @@ export function useArtifactComments(userDir, reportId, { enabled = true, onUnrea
       apply({ ...created, type: created.type || 'thread.created' });
       return true;
     } catch (e) {
-      setError(e.message || failed('post'));
+      failWrite(e, 'post');
       return false;
     }
-  }, [userDir, reportId, apply]);
+  }, [userDir, reportId, apply, failWrite]);
 
   const reply = useCallback(async (id, text) => {
-    if (!text || !text.trim()) return;
+    if (!text || !text.trim()) return false;
     try {
       const updated = await addCommentReply(userDir, reportId, id, text.trim());
       apply({ ...updated, type: 'thread.updated' });
+      return true;
     } catch (e) {
-      setError(e.message || failed('reply'));
+      failWrite(e, 'reply');
+      return false;
     }
-  }, [userDir, reportId, apply]);
+  }, [userDir, reportId, apply, failWrite]);
 
   const setStatus = useCallback(async (id, status) => {
     try {
@@ -168,7 +208,7 @@ export function useArtifactComments(userDir, reportId, { enabled = true, onUnrea
       apply({ ...updated, type: 'thread.updated' });
       return true;
     } catch (e) {
-      setError(e.message || failed('update'));
+      setError(reasonFor(e, 'update'));
       return false;
     }
   }, [userDir, reportId, apply]);
@@ -179,18 +219,18 @@ export function useArtifactComments(userDir, reportId, { enabled = true, onUnrea
       const updated = await editCommentThread(userDir, reportId, id, text.trim());
       apply({ ...updated, type: 'thread.updated' });
     } catch (e) {
-      setError(e.message || failed('edit'));
+      failWrite(e, 'edit');
     }
-  }, [userDir, reportId, apply]);
+  }, [userDir, reportId, apply, failWrite]);
 
   const deleteThread = useCallback(async (id) => {
     try {
       await deleteCommentThread(userDir, reportId, id);
       apply({ type: 'thread.deleted', id });
     } catch (e) {
-      setError(e.message || failed('delete'));
+      failWrite(e, 'delete');
     }
-  }, [userDir, reportId, apply]);
+  }, [userDir, reportId, apply, failWrite]);
 
   const editReply = useCallback(async (id, replyId, text) => {
     if (!text || !text.trim()) return;
@@ -198,28 +238,48 @@ export function useArtifactComments(userDir, reportId, { enabled = true, onUnrea
       const updated = await editCommentReply(userDir, reportId, id, replyId, text.trim());
       apply({ ...updated, type: 'thread.updated' });
     } catch (e) {
-      setError(e.message || failed('edit'));
+      failWrite(e, 'edit');
     }
-  }, [userDir, reportId, apply]);
+  }, [userDir, reportId, apply, failWrite]);
 
   const deleteReply = useCallback(async (id, replyId) => {
     try {
       const updated = await deleteCommentReply(userDir, reportId, id, replyId);
       apply({ ...updated, type: 'thread.updated' });
     } catch (e) {
-      setError(e.message || failed('delete'));
+      failWrite(e, 'delete');
     }
-  }, [userDir, reportId, apply]);
+  }, [userDir, reportId, apply, failWrite]);
 
-  const markRead = useCallback(async () => {
-    try {
-      await markCommentsRead(userDir, reportId);
-      unreadRequestRef.current += 1;
-      setUnreadCount(0);
-    } catch (e) {
-      setError(e.message || failed('markRead'));
-    }
+  const markReadRetryRef = useRef({ timer: null, attempts: 0 });
+  const markRead = useCallback(() => {
+    const attempt = async () => {
+      const retry = markReadRetryRef.current;
+      clearTimeout(retry.timer);
+      try {
+        await markCommentsRead(userDir, reportId);
+        retry.attempts = 0;
+        unreadRequestRef.current += 1;
+        setUnreadCount(0);
+      } catch (e) {
+        if (e && (e.status === 401 || e.status === 403)) { setExpired(true); return; }
+        if (retry.attempts < MARK_READ_RETRIES) {
+          retry.attempts += 1;
+          retry.timer = setTimeout(() => { attempt(); }, MARK_READ_RETRY_MS * retry.attempts);
+        } else {
+          retry.attempts = 0;
+        }
+      }
+    };
+    return attempt();
   }, [userDir, reportId]);
+  useEffect(() => () => clearTimeout(markReadRetryRef.current.timer), [userDir, reportId]);
+
+  useEffect(() => {
+    if (!error) return undefined;
+    const timer = setTimeout(() => setError(''), COMMENTS_ERROR_MS);
+    return () => clearTimeout(timer);
+  }, [error]);
 
   return {
     threads, error, expired, viewer, capabilities, unreadCount, markRead,
@@ -227,5 +287,3 @@ export function useArtifactComments(userDir, reportId, { enabled = true, onUnrea
     editThread, deleteThread, editReply, deleteReply,
   };
 }
-
-export default useArtifactComments;

@@ -6,6 +6,7 @@
  */
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
+import { confirmDialog } from '../../../../tests/helpers/confirmDialog';
 
 vi.mock('../api', () => ({
   revealArtifact: vi.fn(),
@@ -93,6 +94,7 @@ describe('the Artifacts page when Cowork leaves a shared link live', () => {
     api.unpublishArtifact.mockResolvedValueOnce(LEFT_LIVE);
     render(<ArtifactsView artifacts={[shared]} />);
     choose('Delete');
+    await confirmDialog();
     await vi.waitFor(() => expect(api.deleteArtifact).toHaveBeenCalled());
     await vi.waitFor(() => expect(toastAdd).toHaveBeenCalledWith(toastWith(LIVE_LINK)));
     expect(toastAdd).not.toHaveBeenCalledWith(toastWith('Deleted.'));

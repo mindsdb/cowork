@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 
 import { codingApi, type WorkspaceUsagePage } from './api';
 import i18n from '../../lib/i18n';
+import { formatBytes } from '../lib/formatBytes';
 
 // While the server is measuring, ask again every 2 seconds for the first
 // minute, then back off to every 30 seconds. A large workspace can take longer
@@ -27,19 +28,6 @@ export interface TaskDiskUsage {
   recoveryBytes: number;
   totalBytes: number;
   measuring: boolean;
-}
-
-/** A compact size, e.g. "740 MB" or "1.2 GB". */
-export function formatBytes(bytes: number): string {
-  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-  let value = bytes;
-  let unit = 0;
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024;
-    unit += 1;
-  }
-  const digits = unit === 0 || value >= 10 ? 0 : 1;
-  return `${value.toFixed(digits)} ${units[unit]}`;
 }
 
 export function taskDiskUsage(page: WorkspaceUsagePage | null, sessionId: string): TaskDiskUsage | null {
@@ -95,11 +83,13 @@ export function diskUsageRows(usage: TaskDiskUsage | null): DiskUsageRow[] {
  */
 export function useWorkspaceUsage(taskId: string | null, workspacePath = ''): WorkspaceUsagePage | null {
   const [page, setPage] = useState<WorkspaceUsagePage | null>(null);
+  const [seen, setSeen] = useState({ taskId, workspacePath });
+  if (seen.taskId !== taskId || seen.workspacePath !== workspacePath) {
+    setSeen({ taskId, workspacePath });
+    if (!taskId) setPage(null);
+  }
   useEffect(() => {
-    if (!taskId) {
-      setPage(null);
-      return undefined;
-    }
+    if (!taskId) return undefined;
     let current = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let polls = 0;
@@ -123,5 +113,5 @@ export function useWorkspaceUsage(taskId: string | null, workspacePath = ''): Wo
       if (timer) clearTimeout(timer);
     };
   }, [taskId, workspacePath]);
-  return page;
+  return taskId ? page : null;
 }

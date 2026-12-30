@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -7,6 +7,7 @@ import * as path from 'path';
 // switch. The cases that matter are: a real switch purges, a same-account boot
 // does not, and unrelated keys are never touched.
 import {
+  clearAccountScopedStateForSignOut,
   legacyVerdictForSession,
   purgeOrganizationScopedState,
   purgeStaleAccountState,
@@ -26,6 +27,7 @@ const ACCOUNT_KEYS = {
   'anton.composerDrafts:organization:abc': '{"v":1}',
   'anton.settingsCache:organization:abc': '{"v":1}',
   'anton:pinned-projects': '["p1"]',
+  'cowork:home-task-seen:v1': '{"baseline":"2026-12-01T00:00:00Z","seen":{}}',
   'mindshub-code:last-project': 'proj-9',
   'mindshub-code:last-folder': '/Users/me/app',
   'mindshub-code-terminal:session-1': 'term-a',
@@ -402,7 +404,7 @@ describe('shouldReloadForAccountChange', () => {
     // The document passes through null between them, and the caller tracks the
     // last account RENDERED for, not the last value seen, so the pair is not
     // two non-changes.
-    let lastRendered: string | null = 'acct-a';
+    const lastRendered: string | null = 'acct-a';
     expect(shouldReloadForAccountChange(lastRendered, null)).toBe(false);
     expect(shouldReloadForAccountChange(lastRendered, 'acct-b')).toBe(true);
   });
@@ -438,5 +440,73 @@ describe('shouldReloadForAccountChange', () => {
     // The ordinary boot: storage already names this account, so the purge
     // removes nothing and there is nothing on screen that belongs elsewhere.
     expect(shouldReloadForAccountChange(null, 'acct-a', false)).toBe(false);
+  });
+});
+
+describe('clearAccountScopedStateForSignOut', () => {
+  beforeEach(() => {
+    sessionStorage.clear();
+  });
+
+  it('removes account data at once, without waiting for another account', () => {
+    purgeStaleAccountState(ACCOUNT_A, 'keep');
+    purgeOrganizationScopedState('org-a');
+    seed();
+    sessionStorage.setItem('cowork.artifactAudiences.v1', '{"a1":{"names":["Ada"]}}');
+
+    expect(clearAccountScopedStateForSignOut()).toBeGreaterThan(0);
+
+    for (const key of Object.keys(ACCOUNT_KEYS)) {
+      expect(localStorage.getItem(key)).toBeNull();
+    }
+    expect(localStorage.getItem('anton.lastAccount')).toBeNull();
+    expect(localStorage.getItem('anton.lastOrganization')).toBeNull();
+    expect(sessionStorage.getItem('cowork.artifactAudiences.v1')).toBeNull();
+  });
+
+  it('leaves unrelated keys alone', () => {
+    seed();
+    clearAccountScopedStateForSignOut();
+    for (const [key, value] of Object.entries(UNRELATED_KEYS)) {
+      expect(localStorage.getItem(key)).toBe(value);
+    }
+  });
+
+  describe('when browser storage is unavailable', () => {
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it('removes nothing and does not throw when storage is missing', () => {
+      vi.stubGlobal('localStorage', undefined);
+      vi.stubGlobal('sessionStorage', undefined);
+      expect(clearAccountScopedStateForSignOut()).toBe(0);
+    });
+
+    it('removes nothing and does not throw when reading storage throws', () => {
+      const names = ['localStorage', 'sessionStorage'] as const;
+      const originals = names.map((name) => Object.getOwnPropertyDescriptor(globalThis, name));
+      for (const name of names) {
+        Object.defineProperty(globalThis, name, { configurable: true, get: () => { throw new Error('denied'); } });
+      }
+      try {
+        expect(clearAccountScopedStateForSignOut()).toBe(0);
+      } finally {
+        names.forEach((name, i) => {
+          const original = originals[i];
+          if (original) Object.defineProperty(globalThis, name, original);
+          else delete (globalThis as Record<string, unknown>)[name];
+        });
+      }
+    });
+  });
+
+  it('lets the same account sign back in to an empty cache', () => {
+    purgeStaleAccountState(ACCOUNT_A, 'keep');
+    seed();
+    clearAccountScopedStateForSignOut();
+
+    expect(purgeStaleAccountState(ACCOUNT_A, 'keep')).toBe(false);
+    expect(localStorage.getItem('anton.lastAccount')).toBe(ACCOUNT_A);
   });
 });

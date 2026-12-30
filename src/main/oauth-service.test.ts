@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
+import * as crypto from 'crypto';
 import * as http from 'http';
 // Renamed to avoid colliding with the `net` import from 'electron' below —
 // this one is the real loopback TCP socket used for the idle-connection
@@ -11,7 +12,14 @@ vi.mock('electron', () => ({
 }));
 
 import { shell, net } from 'electron';
-import { oauthConnect, cancelCurrentOAuth } from './oauth-service';
+import {
+  authorizeInBrowser,
+  oauthConnect,
+  cancelCurrentOAuth,
+  relayRedirectUri,
+  CUSTOM_MCP_REDIRECT_PORT,
+  CUSTOM_MCP_REDIRECT_URI,
+} from './oauth-service';
 
 const OPTS = {
   authUrl: 'https://kc.example/realms/x/auth',
@@ -129,6 +137,39 @@ describe('oauthConnect', () => {
     await flow;
   });
 
+  it('sends an HTTPS relay as the redirect URI and still takes the code on the loopback port', async () => {
+    const relay = 'https://auth.staging.mindshub.ai/v1/oauth/slack/desktop-callback';
+    const nextAuthUrl = captureAuthUrl();
+    const fetchMock = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ access_token: 'at' }) }));
+    net.fetch = fetchMock as unknown as typeof net.fetch;
+
+    const flow = oauthConnect({ ...OPTS, redirectPort: 47291, redirectHost: 'localhost', redirectUri: relay });
+    const authUrl = await nextAuthUrl();
+    expect(authUrl.searchParams.get('redirect_uri')).toBe(relay);
+
+    // What the relay does: send the browser on to the loopback port with Slack's query.
+    const page = await new Promise<number>((done, fail) => {
+      const qs = new URLSearchParams({ code: 'c', state: authUrl.searchParams.get('state') as string });
+      http.get(`http://127.0.0.1:47291/callback?${qs}`, (res) => { res.resume(); done(res.statusCode || 0); }).on('error', fail);
+    });
+    expect(page).toBe(200);
+
+    await expect(flow).resolves.toMatchObject({ ok: true, access_token: 'at' });
+    const [, exchangeInit] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(new URLSearchParams(String(exchangeInit.body)).get('redirect_uri')).toBe(relay);
+  });
+
+  it.each([
+    [{ redirectUri: 'http://auth.example/v1/oauth/slack/desktop-callback', redirectPort: 47291 }, 'OAuth relay redirect URI must use https.'],
+    [{ redirectUri: 'not a url', redirectPort: 47291 }, 'OAuth relay redirect URI must use https.'],
+    [{ redirectUri: 'https://auth.example/v1/oauth/slack/desktop-callback' }, 'OAuth relay redirect URI needs a fixed redirect port.'],
+  ])('refuses a relay redirect URI it cannot use: %j', async (relayOpts, reason) => {
+    (shell.openExternal as ReturnType<typeof vi.fn>).mockClear();
+    await expect(oauthConnect({ ...OPTS, ...relayOpts })).resolves.toEqual({ ok: false, reason });
+    await expect(authorizeInBrowser({ ...OPTS, ...relayOpts })).resolves.toEqual({ ok: false, reason });
+    expect(shell.openExternal).not.toHaveBeenCalled();
+  });
+
   it('uses 127.0.0.1 by default', async () => {
     const nextAuthUrl = captureAuthUrl();
     net.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ access_token: 'at' }) })) as unknown as typeof net.fetch;
@@ -204,6 +245,54 @@ describe('oauthConnect', () => {
     const result = await flow;
     expect(result.ok).toBe(false);
     expect(result.reason).toMatch(/access token/i);
+  });
+
+  it('fails the connect with Slack\'s error when the exchange answers 200 with ok: false', async () => {
+    const nextAuthUrl = captureAuthUrl();
+    net.fetch = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ ok: false, error: 'invalid_code' }),
+    })) as unknown as typeof net.fetch;
+
+    const flow = oauthConnect(OPTS);
+    const authUrl = await nextAuthUrl();
+    await hitCallback(authUrl, { code: 'c', state: authUrl.searchParams.get('state') as string });
+
+    expect(await flow).toEqual({ ok: false, reason: 'Token exchange failed: invalid_code' });
+  });
+
+  it.each([
+    [
+      'error_description when present',
+      {
+        error: 'incorrect_client_credentials',
+        error_description: 'The client_id and/or client_secret passed are incorrect.',
+        error_uri: 'https://docs.github.com/apps/managing-oauth-apps/troubleshooting-oauth-app-access-token-request-errors/#incorrect-client-credentials',
+      },
+      'Token exchange failed: The client_id and/or client_secret passed are incorrect.',
+    ],
+    ['the error code otherwise', { error: 'bad_verification_code' }, 'Token exchange failed: bad_verification_code'],
+  ])('fails the connect with the provider\'s %s when the exchange answers 200 with an OAuth error', async (_label, body, reason) => {
+    const nextAuthUrl = captureAuthUrl();
+    net.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => body })) as unknown as typeof net.fetch;
+
+    const flow = oauthConnect(OPTS);
+    const authUrl = await nextAuthUrl();
+    await hitCallback(authUrl, { code: 'c', state: authUrl.searchParams.get('state') as string });
+
+    expect(await flow).toEqual({ ok: false, reason });
+  });
+
+  it('joins scopes with the caller\'s separator', async () => {
+    const nextAuthUrl = captureAuthUrl();
+    net.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ access_token: 'at' }) })) as unknown as typeof net.fetch;
+
+    const flow = oauthConnect({ ...OPTS, scopes: ['channels:read', 'chat:write'], scopeSeparator: ',' });
+    const authUrl = await nextAuthUrl();
+    expect(authUrl.searchParams.get('scope')).toBe('channels:read,chat:write');
+    await hitCallback(authUrl, { code: 'c', state: authUrl.searchParams.get('state') as string });
+    await flow;
   });
 
   it('honors a caller-supplied callback timeout (ENG-917 signup window)', async () => {
@@ -431,4 +520,138 @@ describe('oauthConnect', () => {
     cancelCurrentOAuth();
     await expect(second).resolves.toMatchObject({ ok: false, reason: 'cancelled' });
   });
+});
+
+describe('authorizeInBrowser', () => {
+  const BROWSER_OPTS = {
+    authUrl: 'https://auth.example.com/authorize',
+    clientId: 'client-1',
+    scopes: [],
+    extraAuthParams: { resource: 'https://mcp.example.com/mcp' },
+  };
+
+  it('returns the code, the PKCE verifier and the redirect URI, and exchanges nothing', async () => {
+    const nextAuthUrl = captureAuthUrl();
+    const fetchMock = vi.fn();
+    net.fetch = fetchMock as unknown as typeof net.fetch;
+
+    const flow = authorizeInBrowser(BROWSER_OPTS);
+    const authUrl = await nextAuthUrl();
+    expect(authUrl.searchParams.get('resource')).toBe('https://mcp.example.com/mcp');
+    expect(authUrl.searchParams.has('scope')).toBe(false);
+    await hitCallback(authUrl, { code: 'the-code', state: authUrl.searchParams.get('state') as string });
+
+    const result = await flow;
+    expect(result).toMatchObject({ ok: true, code: 'the-code', redirectUri: authUrl.searchParams.get('redirect_uri') });
+    if (!result.ok) throw new Error('expected ok');
+    const challenge = crypto.createHash('sha256').update(result.codeVerifier).digest('base64url');
+    expect(authUrl.searchParams.get('code_challenge')).toBe(challenge);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('keeps waiting through a callback with the wrong state', async () => {
+    const nextAuthUrl = captureAuthUrl();
+    const flow = authorizeInBrowser(BROWSER_OPTS);
+    const authUrl = await nextAuthUrl();
+
+    const stray = await hitCallback(authUrl, { code: 'forged', state: 'not-the-state' });
+    expect(stray.status).toBe(400);
+    await hitCallback(authUrl, { code: 'real', state: authUrl.searchParams.get('state') as string });
+    await expect(flow).resolves.toMatchObject({ ok: true, code: 'real' });
+  });
+
+  it('times out when no callback arrives', async () => {
+    captureAuthUrl();
+    const result = await authorizeInBrowser({ ...BROWSER_OPTS, callbackTimeoutMs: 50 });
+    expect(result).toMatchObject({ ok: false });
+    expect(result.ok ? '' : result.reason).toMatch(/timed out/);
+  });
+
+  it('is cancelled by cancelCurrentOAuth', async () => {
+    const nextAuthUrl = captureAuthUrl();
+    const flow = authorizeInBrowser(BROWSER_OPTS);
+    await nextAuthUrl();
+    cancelCurrentOAuth();
+    await expect(flow).resolves.toMatchObject({ ok: false, reason: 'cancelled' });
+  });
+
+  it.each(['http://auth.example.com/authorize', 'file:///etc/passwd', 'not a url'])(
+    'refuses to open %s',
+    async (authUrl) => {
+      (shell.openExternal as ReturnType<typeof vi.fn>).mockClear();
+      expect(await authorizeInBrowser({ ...BROWSER_OPTS, authUrl })).toEqual({
+        ok: false,
+        reason: 'OAuth authorize URL must use https.',
+      });
+      expect(shell.openExternal).not.toHaveBeenCalled();
+    },
+  );
+
+  it("adds its parameters to the endpoint's own query", async () => {
+    const nextAuthUrl = captureAuthUrl();
+    const flow = authorizeInBrowser({ ...BROWSER_OPTS, authUrl: 'https://auth.example.com/authorize?tenant=a' });
+    const authUrl = await nextAuthUrl();
+    expect(authUrl.origin + authUrl.pathname).toBe('https://auth.example.com/authorize');
+    expect(authUrl.searchParams.get('tenant')).toBe('a');
+    expect(authUrl.searchParams.get('response_type')).toBe('code');
+    expect(authUrl.searchParams.get('client_id')).toBe('client-1');
+    cancelCurrentOAuth();
+    await flow;
+  });
+
+  it.each(['https://auth.example.com/authorize#frag', 'https://auth.example.com/authorize#'])(
+    'refuses the authorize endpoint %s, naming the fragment',
+    async (authUrl) => {
+      (shell.openExternal as ReturnType<typeof vi.fn>).mockClear();
+      expect(await authorizeInBrowser({ ...BROWSER_OPTS, authUrl })).toEqual({
+        ok: false,
+        reason: 'OAuth authorize URL must not have a fragment.',
+      });
+      expect(await oauthConnect({ ...OPTS, authUrl })).toEqual({
+        ok: false,
+        reason: 'OAuth authorize URL must not have a fragment.',
+      });
+      expect(shell.openExternal).not.toHaveBeenCalled();
+    },
+  );
+
+  it("replaces an OAuth parameter the endpoint's query already names, instead of repeating it", async () => {
+    const nextAuthUrl = captureAuthUrl();
+    const flow = authorizeInBrowser({ ...BROWSER_OPTS, authUrl: 'https://auth.example.com/authorize?response_type=token&tenant=a' });
+    const authUrl = await nextAuthUrl();
+    expect(authUrl.searchParams.getAll('response_type')).toEqual(['code']);
+    expect(authUrl.searchParams.get('tenant')).toBe('a');
+    cancelCurrentOAuth();
+    await flow;
+  });
+
+  it('binds the custom MCP port on 127.0.0.1 when asked', async () => {
+    const nextAuthUrl = captureAuthUrl();
+    const flow = authorizeInBrowser({ ...BROWSER_OPTS, redirectPort: CUSTOM_MCP_REDIRECT_PORT });
+    const authUrl = await nextAuthUrl();
+    expect(authUrl.searchParams.get('redirect_uri')).toBe(CUSTOM_MCP_REDIRECT_URI);
+    await hitCallback(authUrl, { code: 'c', state: authUrl.searchParams.get('state') as string });
+    await expect(flow).resolves.toMatchObject({ ok: true, redirectUri: CUSTOM_MCP_REDIRECT_URI });
+  });
+});
+
+describe('relayRedirectUri', () => {
+  it("puts the spec's relay page on this environment's auth host", () => {
+    expect(relayRedirectUri('https://auth.staging.mindshub.ai', '/v1/oauth/slack/desktop-callback'))
+      .toBe('https://auth.staging.mindshub.ai/v1/oauth/slack/desktop-callback');
+    expect(relayRedirectUri('https://auth.mindshub.ai', '/v1/oauth/slack/desktop-callback'))
+      .toBe('https://auth.mindshub.ai/v1/oauth/slack/desktop-callback');
+  });
+
+  it('gives nothing when the spec names no relay', () => {
+    expect(relayRedirectUri('https://auth.mindshub.ai', undefined)).toBeUndefined();
+    expect(relayRedirectUri('https://auth.mindshub.ai', null)).toBeUndefined();
+  });
+
+  it.each(['//evil.example/v1/oauth/slack/desktop-callback', 'https://evil.example/cb', '/v1/oauth/slack/callback', 42])(
+    'refuses a path that is not an auth relay page: %s',
+    (path) => {
+      expect(relayRedirectUri('https://auth.mindshub.ai', path)).toBeNull();
+    },
+  );
 });

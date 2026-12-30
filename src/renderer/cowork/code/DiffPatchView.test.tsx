@@ -22,6 +22,73 @@ describe('DiffPatchView', () => {
     expect(lines[7]).toMatchObject({ kind: 'addition', oldLine: null, newLine: 6 });
   });
 
+  it('keeps changed lines that start with "--" or "++" as changes', () => {
+    const patch = [
+      'diff --git a/query.sql b/query.sql',
+      '--- a/query.sql',
+      '+++ b/query.sql',
+      '@@ -1,3 +1,3 @@',
+      '--- old comment',
+      '+++i;',
+      ' select 1;',
+      '-x',
+      'diff --git a/next.sql b/next.sql',
+      '--- a/next.sql',
+      '+++ b/next.sql',
+      '@@ -7 +7 @@',
+      '-a',
+      '+b',
+      '\\ No newline at end of file',
+    ].join('\n');
+
+    expect(parseDiffPatch(patch).map(({ kind, oldLine, newLine }) => [kind, oldLine, newLine])).toEqual([
+      ['header', null, null],
+      ['header', null, null],
+      ['header', null, null],
+      ['header', null, null],
+      ['deletion', 1, null],
+      ['addition', null, 1],
+      ['context', 2, 2],
+      ['deletion', 3, null],
+      ['header', null, null],
+      ['header', null, null],
+      ['header', null, null],
+      ['header', null, null],
+      ['deletion', 7, null],
+      ['addition', null, 7],
+      ['header', null, null],
+    ]);
+  });
+
+  it('recognizes unprefixed file headers only after the hunk is complete', () => {
+    const patch = [
+      '@@ -1 +1 @@',
+      '--- comment',
+      '+++ comment',
+      '\\ No newline at end of file',
+      '--- next.txt',
+      '+++ next.txt',
+      '@@ -7 +8 @@',
+      '-before',
+      '+after',
+    ].join('\n');
+    const lines = parseDiffPatch(patch);
+
+    expect(lines.map(({ kind }) => kind)).toEqual([
+      'header', 'deletion', 'addition', 'header', 'header', 'header', 'header', 'deletion', 'addition',
+    ]);
+    expect(lines[7].oldLine).toBe(7);
+    expect(lines[8].newLine).toBe(8);
+  });
+
+  it('keeps a hunk open past counts a hand-made patch got wrong', () => {
+    const lines = parseDiffPatch('@@ -10,1 +10,2 @@\n context\n+first\n+second\n--- a/next.ts');
+
+    expect(lines.map(({ kind, newLine }) => [kind, newLine])).toEqual([
+      ['header', null], ['context', 10], ['addition', 11], ['addition', 12], ['header', null],
+    ]);
+  });
+
   it('selects a line range from the line-number gutter', () => {
     const onSelectionChange = vi.fn();
     render(<DiffPatchView patch={PATCH} onSelectionChange={onSelectionChange} />);

@@ -33,13 +33,14 @@ export interface SignOutDeps {
   getRevokeToken: () => Promise<string | null>;
   getRefreshToken: () => string | null;
   revokeDeviceKeyAndEndSession: (accessToken: string | null, refreshToken: string | null) => Promise<void>;
+  holdKeycloakLogout: (refreshToken: string | null) => Promise<void>;
   cancelScheduledRefresh: () => void;
   cancelCurrentOAuth: () => void;
   clearTokens: () => void;
   // The MindsHub credential and the gate that holds turns while it moves.
   settleMindsResumeCredentialGate: (ready: boolean) => void;
   resetMindsResumeCredentialGate: () => void;
-  forgetMindsCredential: () => Promise<void>;
+  forgetMindsCredential: (revokeToken: string | null) => Promise<void>;
   // The sidecar's own credential rows.
   isServerRunning: () => boolean;
   isServerStarting: () => boolean;
@@ -132,7 +133,6 @@ export async function performSignOutCleanup(deps: SignOutDeps): Promise<void> {
   // (see its NOTE), and reading earlier would hand end-session a
   // superseded token.
   const logoutRefreshToken = deps.getRefreshToken();
-  void deps.revokeDeviceKeyAndEndSession(revokeAccessToken, logoutRefreshToken);
   // Fence again after the bounded lookup. If its Keycloak request outlives the
   // timeout, this new cancellation epoch prevents the late response from
   // writing tokens after the local session is cleared below.
@@ -141,19 +141,28 @@ export async function performSignOutCleanup(deps: SignOutDeps): Promise<void> {
   // until a new selected credential is explicitly handed over.
   deps.settleMindsResumeCredentialGate(false);
   // Take every MindsHub credential away first and await it, unlike the
-  // detached revoke above. This is the step that actually stops this
+  // detached revoke below. This is the step that actually stops this
   // install's turns, and the renderer treats the IPC resolving as "signed
   // out" — so a fire-and-forget push could lose the race and leave the
-  // sidecar running on a live token after the UI said otherwise.
+  // sidecar running on a live token after the UI said otherwise. It also
+  // runs before that chain ends the session: the sidecar revokes its turn
+  // keys with this token, which auth refuses once the session is gone.
   // Best-effort like every other step below it. keychain-fallback's write is
   // unguarded, so on a machine with no OS secure store this can throw — and an
   // unguarded throw here would skip the token clear, the DB clear, the .env
   // scrub and the renderer reload, wedging the confirm modal on "Signing out…".
   try {
-    await deps.forgetMindsCredential();
+    await deps.forgetMindsCredential(revokeAccessToken);
   } catch (err) {
     diagnostic("main.sign-out", "WARNING", "logout_could_not_clear_the_mindshub_credential", '[logout] could not clear the MindsHub credential:', err);
   }
+  // Hold the refresh token in the keychain before clearTokens() deletes the
+  // only copy: the detached chain below can take seconds on a slow network,
+  // and an exit or crash in that window would otherwise lose the revocation.
+  // The chain removes it once Keycloak confirms. Never throws.
+  await deps.holdKeycloakLogout(logoutRefreshToken);
+  // ENG-498: the detached chain from above, started once the sidecar has let go.
+  void deps.revokeDeviceKeyAndEndSession(revokeAccessToken, logoutRefreshToken);
   // Tear down any sign-in still waiting on its browser tab. Without
   // this, the loopback server stays armed for up to 3 minutes and
   // completing that stale tab silently signs the user back in after
@@ -249,7 +258,8 @@ export async function performSignOutCleanup(deps: SignOutDeps): Promise<void> {
   // Force-reload the renderer from main. The renderer's own
   // `window.location.reload()` was unreliable here (page stayed on
   // the stuck confirm modal); driving the reload from the main
-  // process via webContents.reload() always navigates and reboots
+  // process, which loads the page again after the folder check
+  // (loadMainRenderer in app.ts), always navigates and reboots
   // App.tsx's init() → checkConfigured() → onboarding redirect.
   //
   // Defer to the next tick so this handler's promise resolves and the

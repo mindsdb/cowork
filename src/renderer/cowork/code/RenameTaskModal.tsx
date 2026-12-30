@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import Button from '../components/ui/Button';
 import { Field } from '../components/ui/Field';
 import { Input } from '../components/ui/Input';
@@ -22,12 +22,14 @@ export function RenameTaskModal({
   const { t } = useTranslation('code');
   const [value, setValue] = useState(title);
   const [error, setError] = useState('');
-  useEffect(() => {
+  const [shown, setShown] = useState({ open, title });
+  if (shown.open !== open || shown.title !== title) {
+    setShown({ open, title });
     if (open) {
       setValue(title);
       setError('');
     }
-  }, [open, title]);
+  }
   const submit = async () => {
     const normalized = value.trim();
     if (!normalized) return;

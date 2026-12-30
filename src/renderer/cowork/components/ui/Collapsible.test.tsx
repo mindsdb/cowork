@@ -1,3 +1,4 @@
+import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { Collapsible } from './Collapsible';
@@ -164,4 +165,56 @@ describe('Collapsible', () => {
     );
     expect(screen.getByRole('button', { name: 'Checks' }).querySelectorAll('span')).toHaveLength(1);
   });
+
+  it('with fill, takes the rest of its flex column open or closed, and keeps no measured height', () => {
+    const { container } = render(
+      <Collapsible title="Recent" fill defaultOpen>
+        <p>panel body</p>
+      </Collapsible>,
+    );
+    const root = container.firstElementChild as HTMLElement;
+    expect(root.className).toContain('flex-1');
+    const panel = screen.getByText('panel body').parentElement?.parentElement as HTMLElement;
+    expect(panel.className).toContain('flex-1');
+    expect(panel.className).not.toContain('collapsible-panel-height');
+    fireEvent.click(screen.getByRole('button', { name: /recent/i }));
+    expect(root.className).toContain('flex-1');
+  });
+
+  it('puts an aside beside the title, outside the toggle, and the row still toggles', () => {
+    const onAside = vi.fn();
+    render(
+      <Collapsible title="Recent" defaultOpen aside={<button type="button" onClick={onAside}>View all</button>}>
+        <p>panel body</p>
+      </Collapsible>,
+    );
+    const trigger = screen.getByRole('button', { name: 'Recent' });
+    const aside = screen.getByRole('button', { name: 'View all' });
+    expect(trigger.contains(aside)).toBe(false);
+    fireEvent.click(aside);
+    expect(onAside).toHaveBeenCalled();
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(trigger);
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByText('panel body')).toBeNull();
+  });
+
+  it('keeps the body mounted while closed when asked, so it reopens without remounting', () => {
+    let mounts = 0;
+    function Body() {
+      const [id] = React.useState(() => ++mounts);
+      return <p>body {id}</p>;
+    }
+    render(
+      <Collapsible title="Files" defaultOpen keepMounted>
+        <Body />
+      </Collapsible>,
+    );
+    const trigger = screen.getByRole('button', { name: /files/i });
+    fireEvent.click(trigger);
+    fireEvent.click(trigger);
+    expect(screen.getByText('body 1')).toBeTruthy();
+    expect(mounts).toBe(1);
+  });
 });
+

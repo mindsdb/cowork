@@ -1,9 +1,14 @@
 {
+  "workspaceCleanup": {
+    "failed": "Não foi possível remover alguns arquivos de tarefas excluídas. Tente a limpeza novamente para liberar espaço em disco.",
+    "retry": "Tentar limpeza novamente",
+    "retrying": "Tentando limpar novamente…",
+    "retryFailed": "Não foi possível tentar a limpeza novamente. Tente de novo."
+  },
   "reviewPanel": {
     "ariaLabel": "Revisar alterações",
     "closeAriaLabel": "Fechar painel de revisão",
     "resizeAriaLabel": "Redimensionar painel de revisão",
-    "eyebrow": "Resultado da tarefa",
     "title": "Revisar alterações",
     "tabsAriaLabel": "Seções de revisão",
     "tabs": {
@@ -22,7 +27,6 @@
       "description": "As alterações nos arquivos vão aparecer aqui enquanto o agente trabalha."
     },
     "deliver": {
-      "heading": "Entregar esta tarefa",
       "project": "Projeto",
       "branch": "Branch",
       "openOriginalFolder": "Abrir pasta original",
@@ -55,7 +59,6 @@
       "title": "Aplicar localmente",
       "tooltip": "Copiar as alterações revisadas de volta para as pastas originais",
       "applied": "Aplicado",
-      "appliedNotice": "Estas alterações revisadas foram aplicadas às pastas de origem.",
       "nothingToApply": "Esta tarefa já trabalha na pasta selecionada, então não há nada para aplicar."
     },
     "git": {
@@ -116,7 +119,6 @@
     "ariaLabel": "Arquivos da tarefa",
     "closeAriaLabel": "Fechar painel de arquivos",
     "resizeAriaLabel": "Redimensionar painel de arquivos",
-    "eyebrow": "Contexto da tarefa",
     "title": "Arquivos",
     "folderMenuAriaLabel": "Pasta do projeto",
     "resourceAriaLabel": "Recurso: {name}",
@@ -152,7 +154,6 @@
   "previewPanel": {
     "ariaLabel": "Pré-visualização ao vivo",
     "closeAriaLabel": "Fechar pré-visualização",
-    "eyebrow": "Ação do projeto",
     "title": "Pré-visualização",
     "reloadAriaLabel": "Recarregar pré-visualização",
     "openInBrowserAriaLabel": "Abrir pré-visualização no navegador",
@@ -515,15 +516,13 @@
     "network": {
       "title": "Acesso à rede",
       "includedWithFullAccess": "Incluído no acesso total.",
-      "description": "Permita que os comandos acessem serviços externos."
+      "description": "Permitir que os comandos acessem qualquer site sem perguntar."
     },
     "webSearch": {
-      "title": "Pesquisa na web",
-      "description": "Deixe o agente de código pesquisar na web quando for útil."
+      "title": "Pesquisa na web"
     },
     "folders": {
       "title": "Pastas adicionais",
-      "description": "Deixe esta tarefa trabalhar em pastas locais relacionadas.",
       "add": "Adicionar pasta",
       "removeAriaLabel": "Remover a pasta adicional {path}"
     },
@@ -666,7 +665,6 @@
       "edit": "Editar",
       "delete": "Excluir",
       "projectCount": "{count, plural, one {# projeto} other {# projetos}}",
-      "available": "Disponível",
       "disabled": "Desativada",
       "sourceFilter": "Fonte",
       "itemCount": "{count, plural, one {# item} other {# itens}}",
@@ -674,9 +672,7 @@
       "sourceDetails": "Detalhes da fonte",
       "sourceUnavailable": "Fonte indisponível — abra para ver os detalhes.",
       "noItemsMatch": "Nenhum item corresponde a esta busca.",
-      "noSharedItems": "Nenhum item compartilhado encontrado.",
-      "personalDescription": "Habilidades pessoais disponíveis no modo Code",
-      "builtInDescription": "Habilidades de engenharia mantidas pela MindsHub"
+      "noSharedItems": "Nenhum item compartilhado encontrado."
     },
     "errors": {
       "updateProjects": "Não foi possível atualizar as habilidades do projeto.",
@@ -766,11 +762,6 @@
       "included": "{count} incluídas",
       "none": "Nenhuma habilidade do Code disponível"
     },
-    "footer": {
-      "selected": "{count} selecionadas para este projeto",
-      "maintained": "{count, plural, one {# habilidade mantida incluída automaticamente} other {# habilidades mantidas incluídas automaticamente}}",
-      "default": "Escolha as orientações que toda tarefa deve receber"
-    },
     "loadingEngineering": "Carregando habilidades de engenharia…",
     "search": "Buscar habilidades do Code",
     "loading": "Carregando habilidades…",
@@ -783,10 +774,6 @@
     "title": "Conectores",
     "subtitle": "Conecte suas ferramentas de desenvolvimento uma vez e adicione-as a qualquer projeto do Code.",
     "ariaLabel": "Conectores do Code",
-    "providers": {
-      "github": "Comece a partir de issues, crie pull requests em rascunho e acompanhe revisões e checks.",
-      "linear": "Comece a partir de issues do Linear e publique o progresso nelas."
-    },
     "usage": {
       "none": "Não usado por nenhum projeto",
       "used": "Usado em {count, plural, one {# projeto} other {# projetos}}"
@@ -809,8 +796,7 @@
       "reconnect": "{count, plural, one {# conta · reconectar} other {# contas · reconectar}}",
       "connectedCount": "{count} conectadas",
       "notConnected": "Não conectado",
-      "reconnectNeeded": "Reconexão necessária",
-      "connected": "Conectado"
+      "reconnectNeeded": "Reconexão necessária"
     },
     "connecting": "Conectando…",
     "addAccount": "Adicionar conta",
@@ -861,9 +847,6 @@
     "sort": "Ordenar",
     "priority": "Prioridade",
     "lastUpdated": "Última atualização",
-    "searchPlaceholder": "Encontrar uma tarefa",
-    "searchAriaLabel": "Encontrar uma tarefa de código",
-    "noMatch": "Nenhuma tarefa de código corresponde à sua busca.",
     "empty": "Inicie uma tarefa de código para manter aqui a conversa e as alterações dela.",
     "pinned": "Fixadas",
     "archived": "Arquivadas"
@@ -889,7 +872,6 @@
       "status": "Status"
     },
     "allTasks": "Todas as tarefas",
-    "projectSubtitle": "Tarefas de código deste projeto.",
     "projectActions": "Ações de {name}",
     "newTask": "Nova tarefa",
     "search": "Buscar tarefas",
@@ -961,6 +943,15 @@
       "needsYou": "{count, plural, one {# tarefa precisa de você →} other {# tarefas precisam de você →}}",
       "on": "Notificações ativadas",
       "off": "Avisar quando estiver ausente"
+    },
+    "bell": {
+      "needsYou": "{count, plural, one {# tarefa precisa de você} other {# tarefas precisam de você}}",
+      "triggerNeedsYou": "Código: {count, plural, one {# tarefa precisa de você} other {# tarefas precisam de você}}",
+      "menuLabel": "Atenção do Código",
+      "trigger": "Notificações do Código",
+      "none": "Nenhuma tarefa do Código precisa de você",
+      "untitled": "Tarefa sem título",
+      "onHint": "Ativado"
     }
   },
   "catalog": {
@@ -1018,11 +1009,13 @@
       "noComputer": "Nenhum computador pode executar esta tarefa.",
       "noAgent": "Nenhum agente de código está disponível.",
       "modelRestricted": "Um administrador restringiu este modelo. Escolha outro modelo.",
+      "zdrRestricted": "A retenção zero de dados está ativada e este modelo não é compatível com ZDR. Escolha outro modelo.",
       "addCredits": "Adicione créditos ou escolha um modelo disponível.",
+      "addCreditsMember": "Peça a um administrador da sua organização para adicionar fundos ou escolha um modelo disponível.",
       "noModels": "Nenhum modelo de código está disponível.",
       "chooseModel": "Escolha um modelo para continuar.",
       "chooseFolder": "Escolha uma pasta para continuar.",
-      "budgetReached": "O orçamento da sua organização acabou. Escolha um modelo disponível ou peça a um proprietário ou administrador para aumentá-lo."
+      "budgetReached": "Um orçamento que cobre este modelo acabou. Escolha um modelo disponível ou peça a um administrador para aumentá-lo."
     }
   },
   "executionTarget": {
@@ -1110,7 +1103,6 @@
     "branchExists": "Esse branch já existe. Escolha um novo nome para o branch da tarefa.",
     "remoteCheckFailed": "Não foi possível verificar os branches remotos.",
     "retryApply": "{message} Aplique novamente para tentar de novo.",
-    "newTask": "Nova tarefa",
     "title": "Repositórios e pastas",
     "remoteNotice": "Escolha este computador para definir branches de tarefa e incluir alterações locais. A seleção de recursos funciona em qualquer computador.",
     "branchLabel": "Novo branch para esta tarefa",
@@ -1134,7 +1126,6 @@
     "refresh": "Atualizar",
     "localChanges": "Alterações locais",
     "committedTitle": "Iniciar do código commitado",
-    "committedHint": "Deixe as alterações locais neste computador.",
     "includeTitle": "Incluir minhas alterações locais",
     "includeHint": "Copie-as para esta tarefa. Mantenha os originais.",
     "count": "{repositories, plural, one {# repositório} other {# repositórios}} · {folders, plural, one {# pasta} other {# pastas}}",
@@ -1142,9 +1133,6 @@
     "apply": "Aplicar à tarefa"
   },
   "workItemPicker": {
-    "justNow": "Agora mesmo",
-    "hours": "{count} h",
-    "days": "{count} d",
     "ariaLabel": "Iniciar a partir de trabalho existente",
     "title": "Iniciar a partir de trabalho",
     "searchSubtitle": "Busque issues e pull requests",
@@ -1186,7 +1174,10 @@
       "tool": "usou {count, plural, one {# ferramenta} other {# ferramentas}}",
       "plan": "atualizou o plano",
       "compact": "compactou o contexto",
-      "retry": "{count, plural, one {tentou de novo uma vez} other {tentou de novo # vezes}}"
+      "retry": "{count, plural, one {tentou de novo uma vez} other {tentou de novo # vezes}}",
+      "error": "{count, plural, one {encontrou um erro} other {encontrou # erros}}",
+      "web": "{count, plural, one {pesquisou na web} other {pesquisou na web # vezes}}",
+      "denied": "{count, plural, one {# ação negada} other {# ações negadas}}"
     },
     "askedForApproval": "Pediu aprovação",
     "thoughtItThrough": "Pensou no assunto",
@@ -1207,7 +1198,9 @@
       "listing": "Listando arquivos",
       "running": "Executando {command}",
       "reconnecting": "Reconectando…",
-      "thinking": "Pensando…"
+      "thinking": "Pensando…",
+      "searchingWebFor": "Pesquisando {query} na web",
+      "searchingWeb": "Pesquisando na web"
     },
     "step": {
       "edited": "Editou",
@@ -1231,7 +1224,17 @@
       "filesWord": "arquivos",
       "ran": "Executou",
       "created": "Criou",
-      "deleted": "Excluiu"
+      "deleted": "Excluiu",
+      "somethingWentWrong": "Algo deu errado",
+      "searchedWebFor": "Pesquisou na web",
+      "searchedWeb": "Pesquisou na web",
+      "searchedPageFor": "Pesquisou em {page}",
+      "searchedThePageFor": "Pesquisou na página",
+      "opened": "Abriu",
+      "aPage": "uma página",
+      "denied": "Negado:",
+      "deniedChange": "Alteração negada:",
+      "failedChange": "Não foi possível alterar"
     }
   },
   "presentation": {
@@ -1252,12 +1255,6 @@
       "reviewPlan": "Revisar plano",
       "planning": "Planejando"
     },
-    "relative": {
-      "now": "agora",
-      "minutes": "{count} min",
-      "hours": "{count} h",
-      "days": "{count} d"
-    },
     "replaces": "substitui {skills}"
   },
   "reasoning": {
@@ -1277,7 +1274,6 @@
     "defaultEffort": "Esforço padrão"
   },
   "timeline": {
-    "failed": "Falhou",
     "exitCode": "Código de saída {code}",
     "failedCount": "{count, plural, one {# falhou} other {# falharam}}",
     "workedFor": "Trabalhou por {duration}",
@@ -1295,7 +1291,6 @@
       "preparing": "O agente está preparando um plano…"
     },
     "childWork": {
-      "ariaLabel": "Trabalho paralelo do Codex",
       "label": "Trabalho paralelo",
       "worker": "Processo do Codex",
       "working": "Trabalhando",
@@ -1308,6 +1303,7 @@
     "record": {
       "approvalDenied": "Aprovação negada",
       "approvalResolved": "Aprovação resolvida",
+      "folderBusy": "Outra tarefa está trabalhando nesta pasta, então esta trabalha em uma worktree.",
       "followUpDelivered": "Mensagem de acompanhamento entregue",
       "requestRejected": "Solicitação rejeitada",
       "taskStatus": "Status da tarefa"
@@ -1364,6 +1360,7 @@
     },
     "inputAriaLabel": "Instrução de acompanhamento",
     "whenBuilding": "Ao construir:",
+    "pendingPermission": "Turno atual: {current} · Próximo turno: {next}",
     "permissionsLocked": "As permissões podem ser alteradas quando o turno atual terminar",
     "stopAriaLabel": "Parar o agente de código",
     "stop": "Parar",
@@ -1380,20 +1377,16 @@
     "queued": "{count, plural, =0 {Na fila} one {Na fila · # arquivo} other {Na fila · # arquivos}}",
     "steerAriaLabel": "Redirecionar com a instrução na fila {position}",
     "steer": "Redirecionar",
+    "sendAriaLabel": "Enviar a primeira instrução da fila",
+    "send": "Enviar",
     "removeAriaLabel": "Remover a instrução na fila {position}"
   },
-  "slashMenu": {
-    "ariaLabel": "Comandos de código",
-    "label": "Comandos"
-  },
   "mentionMenu": {
-    "ariaLabel": "Arquivos da tarefa",
-    "label": "Arquivos e pastas desta tarefa"
+    "ariaLabel": "Arquivos da tarefa"
   },
   "composerAddMenu": {
     "ariaLabel": "Adicionar",
     "triggerAriaLabel": "Adicionar ao prompt",
-    "heading": "Adicionar",
     "planMode": "Modo plano",
     "planUnavailable": "Disponível quando o turno atual terminar",
     "files": "Arquivos e pastas",
@@ -1413,13 +1406,17 @@
     "moreOptions": "Mais opções",
     "dismiss": "Dispensar",
     "viewBudgets": "Ver orçamentos",
-    "allowWrites": "Permitir edições"
+    "allowWrites": "Permitir edições",
+    "upgrade": "{tier, select, plus {Assinar Plus} pro {Mudar para Pro} other {Fazer upgrade}}",
+    "viewUsage": "Ver uso",
+    "turnOnBalanceUse": "Ativar uso do saldo"
   },
   "composerNotices": {
     "thisModel": "Este modelo",
     "insufficientCredits": {
       "title": "{model} precisa de créditos",
-      "body": "Adicione créditos ou escolha outro modelo e continue nesta tarefa."
+      "body": "Adicione créditos ou escolha outro modelo e continue nesta tarefa.",
+      "bodyMember": "Peça a um administrador da sua organização para adicionar fundos ou escolha outro modelo e continue nesta tarefa."
     },
     "authFailed": {
       "title": "Seu login não corresponde a este servidor",
@@ -1429,17 +1426,48 @@
       "title": "{model} não está disponível",
       "body": "Escolha outro modelo e continue nesta tarefa."
     },
+    "zdrRestricted": {
+      "title": "{model} não está disponível com a retenção zero de dados",
+      "body": "A retenção zero de dados está ativada na sua organização, então este modelo não está disponível. Escolha outro modelo e continue nesta tarefa."
+    },
     "rateLimited": {
       "title": "O MindsHub está recebendo solicitações rápido demais",
       "body": "Este turno parou. Aguarde um momento e continue nesta tarefa."
     },
     "allowanceExhausted": {
-      "title": "Seu saldo incluído acabou",
-      "body": "Adicione créditos para continuar agora ou aguarde a renovação do saldo e continue nesta tarefa."
+      "title": "Sua cota incluída acabou",
+      "body": "Adicione créditos para continuar agora ou aguarde a renovação da cota e continue nesta tarefa.",
+      "bodyMember": "Peça a um administrador da sua organização para adicionar fundos ou aguarde a renovação da cota e continue nesta tarefa."
+    },
+    "windowExhausted": {
+      "title": "Você usou seu limite {window, select, 7d {semanal} 5h {da sessão} other {do plano}}",
+      "body": "Adicione créditos para continuar agora ou aguarde até haver mais disponível e continue nesta tarefa.",
+      "bodyUntil": "Adicione créditos para continuar agora ou aguarde até {time} e continue nesta tarefa.",
+      "bodyMember": "Peça a um administrador da sua organização para adicionar fundos ou aguarde até haver mais disponível e continue nesta tarefa.",
+      "bodyUntilMember": "Peça a um administrador da sua organização para adicionar fundos ou aguarde até {time} e continue nesta tarefa."
+    },
+    "windowBalanceOff": {
+      "title": "Você usou seu limite {window, select, 7d {semanal} 5h {da sessão} other {do plano}}",
+      "body": "Pausado até haver mais disponível. Para continuar agora, ative o uso do saldo em Cobrança para pagar a preços de API.",
+      "bodyMember": "Pausado até haver mais disponível. Peça a um proprietário da sua organização para ativar o uso do saldo.",
+      "bodyUntil": "Pausado até {time}. Para continuar agora, ative o uso do saldo em Cobrança para pagar a preços de API.",
+      "bodyUntilMember": "Pausado até {time}. Peça a um proprietário da sua organização para ativar o uso do saldo.",
+      "bodyFunds": "Pausado até haver mais disponível. Para continuar agora, ative o uso do saldo e adicione fundos em Cobrança para pagar a preços de API.",
+      "bodyFundsMember": "Pausado até haver mais disponível. Peça a um proprietário da sua organização para ativar o uso do saldo e adicionar fundos.",
+      "bodyUntilFunds": "Pausado até {time}. Para continuar agora, ative o uso do saldo e adicione fundos em Cobrança para pagar a preços de API.",
+      "bodyUntilFundsMember": "Pausado até {time}. Peça a um proprietário da sua organização para ativar o uso do saldo e adicionar fundos."
+    },
+    "notInTierBalanceOff": {
+      "title": "{model} não está no seu plano",
+      "body": "Faça upgrade ou ative o uso do saldo em Cobrança para usá-lo a preços de API.",
+      "bodyMember": "Peça a um proprietário da sua organização para ativar o uso do saldo.",
+      "bodyFunds": "Faça upgrade, ou ative o uso do saldo e adicione fundos em Cobrança para usá-lo a preços de API.",
+      "bodyFundsMember": "Peça a um proprietário da sua organização para ativar o uso do saldo e adicionar fundos."
     },
     "freeAirPaused": {
-      "title": "O MindsHub Air gratuito está pausado",
-      "body": "Ele volta quando o orçamento diário for reiniciado. Adicione créditos ou escolha outro modelo para continuar agora."
+      "title": "Os modelos gratuitos estão pausados",
+      "body": "Eles voltam quando o orçamento diário for reiniciado. Adicione créditos ou escolha outro modelo para continuar agora.",
+      "bodyMember": "Eles voltam quando o orçamento diário for reiniciado. Peça a um administrador da sua organização para adicionar fundos ou escolha outro modelo para continuar agora."
     },
     "notStarted": {
       "title": "A tarefa não foi iniciada",
@@ -1465,8 +1493,8 @@
       "body": "{reason}, então ainda usa disco."
     },
     "budgetExceeded": {
-      "title": "O orçamento da sua organização acabou",
-      "body": "Um proprietário ou administrador pode aumentá-lo em Orçamentos, ou você pode escolher um modelo disponível para continuar nesta tarefa."
+      "title": "{scope, select, org {{period, select, day {O orçamento diário da sua organização acabou} month {O orçamento mensal da sua organização acabou} year {O orçamento anual da sua organização acabou} other {O orçamento da sua organização acabou}}} workspace {{period, select, day {O orçamento diário deste espaço de trabalho acabou} month {O orçamento mensal deste espaço de trabalho acabou} year {O orçamento anual deste espaço de trabalho acabou} other {O orçamento deste espaço de trabalho acabou}}} api_key {{period, select, day {O orçamento diário desta chave de API acabou} month {O orçamento mensal desta chave de API acabou} year {O orçamento anual desta chave de API acabou} other {O orçamento desta chave de API acabou}}} team {{period, select, day {O orçamento diário da sua equipe acabou} month {O orçamento mensal da sua equipe acabou} year {O orçamento anual da sua equipe acabou} other {O orçamento da sua equipe acabou}}} member {{period, select, day {Seu orçamento diário acabou} month {Seu orçamento mensal acabou} year {Seu orçamento anual acabou} other {Seu orçamento acabou}}} other {{period, select, day {Um orçamento diário acabou} month {Um orçamento mensal acabou} year {Um orçamento anual acabou} other {Um orçamento acabou}}}}",
+      "body": "{hasModel, select, true {{scope, select, org {{model} não pode ser executado até que um proprietário ou administrador aumente o orçamento em Orçamentos. Escolha outro modelo para continuar nesta tarefa.} other {{model} não pode ser executado até que um administrador aumente o orçamento em Orçamentos. Escolha outro modelo para continuar nesta tarefa.}}} other {{scope, select, org {Um proprietário ou administrador pode aumentá-lo em Orçamentos, ou você pode escolher um modelo disponível para continuar nesta tarefa.} other {Um administrador pode aumentá-lo em Orçamentos, ou você pode escolher um modelo disponível para continuar nesta tarefa.}}}}"
     },
     "writesHeld": {
       "body": "Esta pasta não tem histórico do Git para revisar ou desfazer alterações, então o agente pergunta antes de cada edição."
@@ -1488,10 +1516,7 @@
     "openIsolatedCopy": "Abrir cópia isolada",
     "forkTask": "Bifurcar tarefa",
     "taskSettings": "Configurações da tarefa",
-    "detailsMenuAriaLabel": "Cópia de trabalho e detalhes da tarefa",
-    "showDetailsAriaLabel": "Mostrar detalhes da tarefa para {label}",
     "details": {
-      "title": "Configuração da tarefa",
       "files": "Arquivos",
       "branch": "Branch",
       "computer": "Computador",
@@ -1513,8 +1538,11 @@
     "files": "Arquivos",
     "terminal": "Terminal",
     "reviewChanges": "Revisar alterações",
-    "review": "Revisar",
     "taskActionsAriaLabel": "Ações da tarefa de código",
+    "allTasksIn": "Todas as tarefas de {name}",
+    "allTasks": "Todas as tarefas",
+    "detailsMenuShortAriaLabel": "Detalhes da tarefa",
+    "showDetailsShortAriaLabel": "Mostrar detalhes da tarefa",
     "localFolder": "{count, plural, one {Local · sua pasta} other {Local · suas # pastas}}",
     "openYourFolder": "Abrir sua pasta"
   },
@@ -1596,15 +1624,48 @@
       "elevated": {
         "label": "Acesso elevado",
         "question": "Aprovar a ação elevada?"
+      },
+      "site": {
+        "label": "Site",
+        "question": "Conectar a este site?"
       }
     },
     "deny": "Negar",
     "alwaysAllow": "Sempre permitir",
-    "alwaysAllowTooltip": "Permitir isto agora e comandos semelhantes pelo resto desta tarefa",
+    "alwaysAllowTooltip": "Permitir isto agora e os comandos indicados abaixo pelo resto desta tarefa",
+    "site": {
+      "allowForTask": "Permitir nesta tarefa",
+      "allowForTaskTooltip": "Permitir este site pelo resto desta tarefa",
+      "note": "Os comandos podem enviar dados a este site, inclusive arquivos que conseguem ler. Permitir uma vez vale até o fim deste turno."
+    },
     "label": "Aprovação necessária",
     "kind": "Aprovação",
     "allowOnce": "Permitir uma vez",
-    "fallbackQuestion": "O agente precisa de aprovação"
+    "fallbackQuestion": "O agente precisa de aprovação",
+    "alwaysAllowKeeps": "Pelo resto desta tarefa, “Sempre permitir” permite todo comando que começa com:",
+    "confirm": "Clique de novo para permitir",
+    "warnings": {
+      "any_code": "Isso permite que o agente execute qualquer código, não só este comando.",
+      "editable_scripts": "Isso executa scripts que o agente pode editar, então ele pode executar qualquer código por meio deles."
+    },
+    "grant": {
+      "files": "Permitir grava estes arquivos:",
+      "change": {
+        "add": "Criar",
+        "update": "Editar",
+        "delete": "Excluir"
+      },
+      "writeRoot": "O Codex também pede para gravar em qualquer lugar desta pasta pelo resto da tarefa:",
+      "command": "Este comando solicita as seguintes permissões:",
+      "paths": "Permitir dá ao agente este acesso durante este turno:",
+      "access": {
+        "read": "Leitura",
+        "write": "Gravação",
+        "deny": "Sem acesso"
+      },
+      "network": "Acesso à rede",
+      "other": "Também concede isto, como o Codex enviou:"
+    }
   },
   "promptReferences": {
     "desktopOnly": "Anexos de arquivos locais estão disponíveis no app para desktop.",
@@ -1626,8 +1687,32 @@
       "label": "Padrão",
       "title": "Deixe o {product} escolher de acordo com a pasta e o computador de cada tarefa."
     },
+    "initializeAndStart": "Inicializar o Git e iniciar a tarefa",
     "initializeGit": "Inicializar Git",
     "initializeFailed": "Não foi possível inicializar o Git. Tente novamente.",
-    "unavailable": "Nenhum modo de espaço de trabalho está disponível para esta pasta."
+    "unavailable": "Nenhum modo de espaço de trabalho está disponível para esta pasta.",
+    "reason": {
+      "notARepository": "Esta pasta não é um repositório Git. Inicialize o Git para usar uma Worktree.",
+      "notARepositoryInFolder": "{folder} não é um repositório Git. Inicialize o Git para usar uma Worktree.",
+      "noCommits": "Este repositório ainda não tem commits. Faça um primeiro commit para usar uma Worktree.",
+      "noCommitsInFolder": "{folder} ainda não tem commits. Faça um primeiro commit para usar uma Worktree.",
+      "noLocalCheckout": "{folder} não tem uma cópia local neste computador para trabalhar. Escolha Worktree.",
+      "inPlaceUnsupportedPlatform": "Trabalhar na pasta original ainda não está disponível nesta plataforma. Escolha Worktree.",
+      "inPlaceOtherComputer": "Tarefas em outro computador são executadas em uma worktree isolada. Escolha Worktree.",
+      "sharedRepository": "Duas pastas do projeto estão no mesmo repositório, então não podem trabalhar as duas diretamente na pasta. Escolha Worktree.",
+      "gitUnavailable": "As tarefas de código no Windows exigem Git. Instale o Git para Windows e verifique novamente. Se você escolheu um local de instalação personalizado, adicione o Git ao PATH e reinicie o app.",
+      "windowsSandboxSetup": "O Code precisa da aprovação de um administrador, uma única vez, para configurar o sandbox no Windows."
+    },
+    "setupLocal": "Configurar Local",
+    "setupNotice": "Trabalhe nesta pasta sem Git. O Windows pode solicitar aprovação de administrador.",
+    "setupDetail": "A cada turno, o sandbox offline acessa temporariamente os atributos das pastas superiores.",
+    "setupRequired": "Configure Local para trabalhar nesta pasta.",
+    "setupFailed": "Falha ao configurar o sandbox do Windows. Confira o aviso do Windows e tente novamente.",
+    "gitOptional": "Para usar Worktrees, instale o Git.",
+    "sandboxOnly": "Escolha um nível de permissão com sandbox para o modo Local.",
+    "installGitWindows": "Instalar Git para Windows",
+    "checkAgain": "Verificar novamente",
+    "checkFailed": "Não foi possível verificar se o Git está disponível. Tente novamente.",
+    "setupSandbox": "Configurar sandbox"
   }
 }

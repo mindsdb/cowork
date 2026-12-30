@@ -3,7 +3,7 @@
 // folder that was collapsed, or for a library no longer shown, is dropped:
 // every request carries a token that collapsing or switching library voids.
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useInsertionEffect } from 'react';
 import { listSharePointChildren } from '../../api';
 import i18n from '../../../lib/i18n';
 
@@ -26,7 +26,9 @@ export function useSharePointTree({ connection, site, driveId }) {
   const nextToken = useRef(0);
   const libraryKey = connection && site && driveId ? `${connection}\n${site}\n${driveId}` : null;
   const libraryRef = useRef(libraryKey);
-  libraryRef.current = libraryKey;
+  useInsertionEffect(() => {
+    libraryRef.current = libraryKey;
+  });
 
   const patch = useCallback((id, change) => {
     setNodes((prev) => ({ ...prev, [id]: { ...EMPTY_NODE, ...prev[id], ...change } }));

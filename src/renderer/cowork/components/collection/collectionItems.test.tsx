@@ -28,6 +28,30 @@ describe.each([
     }
   });
 
+  it('puts the select checkbox in place of the leading icon', () => {
+    const { rerender } = render(<Item leading={<span>logo</span>} title="Gmail" />);
+    expect(screen.getByText('logo')).toBeInTheDocument();
+    rerender(<Item leading={<span>logo</span>} title="Gmail" select={{ checked: false, onChange: () => {}, label: 'Select Gmail' }} />);
+    expect(screen.getByRole('checkbox', { name: 'Select Gmail' })).toBeInTheDocument();
+    expect(screen.queryByText('logo')).not.toBeInTheDocument();
+  });
+
+  it('shows a state in place of the leading icon, named for screen readers, and yields to select', () => {
+    const state = { tone: 'warning', label: 'Reconnect needed' } as const;
+    const { rerender } = render(<Item leading={<span>logo</span>} title="Gmail" state={state} />);
+    expect(screen.getByRole('img', { name: 'Reconnect needed' })).toBeInTheDocument();
+    expect(screen.queryByText('logo')).not.toBeInTheDocument();
+    rerender(<Item leading={<span>logo</span>} title="Gmail" state={state} select={{ checked: false, onChange: () => {}, label: 'Select Gmail' }} />);
+    expect(screen.getByRole('checkbox', { name: 'Select Gmail' })).toBeInTheDocument();
+    expect(screen.queryByRole('img', { name: 'Reconnect needed' })).not.toBeInTheDocument();
+  });
+
+  it('renders context and time', () => {
+    render(<Item title="Weekly report" context="Q4 board pack" time="2h ago" />);
+    expect(screen.getByText('Q4 board pack')).toBeInTheDocument();
+    expect(screen.getByText('2h ago')).toBeInTheDocument();
+  });
+
   it('opens from a real button named by the title, or by activateLabel', async () => {
     const user = userEvent.setup();
     const onActivate = vi.fn();
@@ -130,6 +154,25 @@ describe('ListGroup', () => {
     expect(row).toHaveClass('px-4', 'py-2.5');
     expect(row).not.toHaveClass('min-h-[60px]');
     expect(screen.getByText('Waiting for GitHub…')).toHaveClass('px-4', 'py-2.5');
+  });
+
+  // Rows share their parent's columns, so context and time line up down the list.
+  it('puts context and time in their own grid columns, and drops context when the list is narrow', () => {
+    render(
+      <ListGroup>
+        <ListItem title="Weekly report" context="Q4 board pack" time="2h ago" actions={<button type="button">Run</button>} />
+      </ListGroup>,
+    );
+    const row = screen.getByText('Weekly report').closest('.group\\/item');
+    expect(row).toHaveClass('grid-cols-subgrid');
+    expect(screen.getByText('Q4 board pack')).toHaveClass('col-start-3', '[@container(max-width:560px)]:hidden');
+    expect(screen.getByText('2h ago')).toHaveClass('col-start-4');
+    expect(screen.getByRole('button', { name: 'Run' }).parentElement).toHaveClass('col-start-5');
+  });
+
+  it('renders no lead cell when a row has no icon, state or select', () => {
+    render(<ListGroup><ListItem title="octocat" /></ListGroup>);
+    expect(document.querySelector('.col-start-1')).toBeNull();
   });
 
   it('renders no header without header slots', () => {

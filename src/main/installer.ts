@@ -8,10 +8,10 @@ import { sendEvent } from './analytics';
 import { getChannel, getInstallSpec, getMinServerVersion } from './server-source';
 import { installerStepPlan, meetsMinVersion } from './update-logic';
 import { forgetServerCapability, withServerMaintenance } from './server-process';
+import { devServerDir } from './dev-server-dir';
 import { lockedServerInstallArgs } from './server-release-install';
 import {
   PYTHON_RANGE,
-  getLocalBin,
   getEnvPath,
   coworkServerBinCandidates,
   findOnPath,
@@ -20,7 +20,7 @@ import {
   writeUvOverrides,
 } from './uv-paths';
 
-interface InstallStep {
+export interface InstallStep {
   id: string;
   label: string;
   status: 'pending' | 'running' | 'done' | 'error' | 'skipped' | 'warning';
@@ -224,9 +224,7 @@ export async function inspectCoworkServerInstall(): Promise<ServerInstallCheck> 
   // Dev mode: if the sibling cowork-server source directory exists,
   // treat it as installed — server-process.ts will run it via `uv run`.
   if (!app.isPackaged) {
-    const devDir = process.env.COWORK_SERVER_DIR
-      ? path.resolve(process.env.COWORK_SERVER_DIR)
-      : path.join(__dirname, '..', '..', '..', '..', 'cowork-server');
+    const devDir = devServerDir(path.join(__dirname, '..', '..', '..', '..'), process.env, fileExists);
     if (fileExists(path.join(devDir, 'pyproject.toml'))) return { installed: true, binary: null };
   }
   // Same candidate list server-process.getCoworkServerBin() starts from (the
@@ -575,8 +573,8 @@ export async function runInstaller(win: BrowserWindow, opts?: InstallerOptions):
         sendLog(win, 'You can retry by re-launching the app.\n');
         setStep('server', 'warning');
       }
-    } catch (err: any) {
-      sendLog(win, `WARNING: server start threw: ${err.message}\n`);
+    } catch (err) {
+      sendLog(win, `WARNING: server start threw: ${(err as Error).message}\n`);
       setStep('server', 'warning');
     }
 
@@ -585,9 +583,9 @@ export async function runInstaller(win: BrowserWindow, opts?: InstallerOptions):
       win.webContents.send(IPC.INSTALL_DONE);
     }
     return true;
-  } catch (err: any) {
-    sendLog(win, `\nUnexpected error: ${err.message}\n`);
-    sendInstallError(win, err.message);
+  } catch (err) {
+    sendLog(win, `\nUnexpected error: ${(err as Error).message}\n`);
+    sendInstallError(win, (err as Error).message);
     return false;
   }
 }

@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  decisionModelsOf,
   resolveRoleModel,
   resolveModelPickerValue,
   buildModelOptions,
@@ -7,6 +8,7 @@ import {
   committedSettingsPatch,
   effectiveRoleModel,
   effectiveRoleProvider,
+  routerPlanningModel,
   recommendedModelOptions,
   mergeRecommendedModels,
   clampBudgetValue,
@@ -21,12 +23,16 @@ import {
   modelLabel,
   transformSettingsRows,
   routerRoleSubtitle,
+  jevOffForZdr,
+  zdrUnknown,
   resolveImageModel,
   IMAGE_MODEL_FALLBACK,
   showJevSwitch,
   showRouterRoleRow,
+  jevClassifySwitch,
   SETTINGS_KEY_MAP,
 } from './settingsTransform';
+import { modelRouterDetail } from './modelPickerOptions';
 
 describe('favicon settings translation', () => {
   it('round-trips the image, commits it, and writes an empty removal', () => {
@@ -47,6 +53,8 @@ describe('shared browser settings', () => {
 
   it('round-trips Only show the browser when needed as a server setting', () => {
     expect(transformSettingsRows([{ key: 'browser_only_when_needed', value: 'false' }]).browserOnlyWhenNeeded).toBe(false);
+    expect(transformSettingsRows([{ key: 'learn_from_sites', value: 'false' }]).learnFromSites).toBe(false);
+    expect(diffSettingsForWrite({ learnFromSites: false }, { learnFromSites: true })).toEqual({ learn_from_sites: 'false' });
     expect(diffSettingsForWrite({ browserOnlyWhenNeeded: false }, { browserOnlyWhenNeeded: true }))
       .toEqual({ browser_only_when_needed: 'false' });
   });
@@ -678,6 +686,46 @@ describe('mergeRecommendedModels', () => {
       });
       expect(merged.modelEnabled).toEqual(withReasons.modelEnabled);
       expect(merged.modelDisabledReasons).toEqual({ sonnet: 'model_restricted' });
+    });
+  });
+
+  /* cowork-server marks the MindsHub list `stored` when the listing failed
+     and it served the ids its last good listing stored. App retries while the
+     marker reads stored, so the marker has to follow the list it describes. */
+  describe('mindsCatalog moves with the MindsHub list', () => {
+    const STORED = { recommendedModels: { 'minds-cloud': ['sonnet', 'mindshub_air'] }, mindsCatalog: 'stored' };
+    const heldStored = { ...held, mindsCatalog: 'stored' };
+
+    it('takes "stored" from a response that served the stored list', () => {
+      const merged = mergeRecommendedModels(held, STORED);
+      expect(merged.mindsCatalog).toBe('stored');
+      expect(merged.recommendedModels['minds-cloud']).toEqual(['sonnet', 'mindshub_air']);
+    });
+
+    it('clears "stored" when a live list arrives, so the retries stop', () => {
+      const merged = mergeRecommendedModels(heldStored, {
+        recommendedModels: { 'minds-cloud': ['mindshub_air', 'sonnet'] },
+        mindsCatalog: 'live',
+      });
+      expect(merged.mindsCatalog).toBe('live');
+    });
+
+    it('reads a list from a server that sends no marker as live', () => {
+      const merged = mergeRecommendedModels(heldStored, { recommendedModels: { 'minds-cloud': ['sonnet'] } });
+      expect(merged.mindsCatalog).toBe('live');
+    });
+
+    it('keeps the held marker when the response carries no MindsHub list, since the held list stays', () => {
+      const empty = { recommendedModels: { 'minds-cloud': [], anthropic: ['claude-opus-5'] } };
+      expect(mergeRecommendedModels(heldStored, empty).mindsCatalog).toBe('stored');
+      expect(mergeRecommendedModels(heldStored, empty).recommendedModels['minds-cloud']).toEqual(held.recommendedModels['minds-cloud']);
+      expect(mergeRecommendedModels({ ...held, mindsCatalog: 'live' }, empty).mindsCatalog).toBe('live');
+      expect(mergeRecommendedModels({}, empty).mindsCatalog).toBe('live');
+    });
+
+    it('reads an unknown marker as live', () => {
+      const merged = mergeRecommendedModels({}, { recommendedModels: { 'minds-cloud': ['sonnet'] }, mindsCatalog: 'cached' });
+      expect(merged.mindsCatalog).toBe('live');
     });
   });
 });
@@ -1451,5 +1499,148 @@ describe('jev routing settings', () => {
     [null, 'minds-cloud', false], // older server: nothing to save
   ])('shows the Jev switch for routing %j with coding on %s: %s', (routing, coding, shown) => {
     expect(showJevSwitch(routing, coding)).toBe(shown);
+  });
+});
+
+describe('jevOffForZdr', () => {
+  it.each([
+    [{ mode: 'jev', zdr: true }, true],
+    [{ mode: 'jev', zdr: false }, false],
+    [{ mode: 'jev' }, false],
+    [null, false],
+    ['jev', false],
+  ])('reads %j as %s', (routing, off) => {
+    expect(jevOffForZdr(routing)).toBe(off);
+  });
+});
+
+describe('zdrUnknown', () => {
+  it.each([
+    [{ zdr: true, zdrState: 'unknown' }, true],
+    [{ zdr: true, zdrState: 'on' }, false],
+    [{ zdr: true }, false],
+    [{ zdr: false, zdrState: 'unknown' }, false],
+    [null, false],
+  ])('reads %j as %s', (routing, unknown) => {
+    expect(zdrUnknown(routing)).toBe(unknown);
+  });
+});
+
+describe('jev classification setting', () => {
+  it('reads and writes the switch under the server key', () => {
+    expect(transformSettingsRows([{ key: 'jev_classify_enabled', value: 'False' }]))
+      .toMatchObject({ jevClassifyEnabled: false });
+    expect(diffSettingsForWrite({ jevClassifyEnabled: false }, { jevClassifyEnabled: true }))
+      .toEqual({ jev_classify_enabled: 'false' });
+  });
+
+  it.each([
+    [{ jevClassifyEnabled: true }, 'minds-cloud', { shown: true, available: true, checked: true }],
+    [{ jevClassifyEnabled: false }, 'minds-cloud', { shown: true, available: true, checked: false }],
+    // Elsewhere the agent has no classify(): off and locked, whatever is stored.
+    [{ jevClassifyEnabled: true }, 'anthropic', { shown: true, available: false, checked: false }],
+    [{ jevClassifyEnabled: true }, 'openai-compatible', { shown: true, available: false, checked: false }],
+    // A server without the setting: nothing to save.
+    [{}, 'minds-cloud', { shown: false, available: true, checked: true }],
+  ])('for settings %j with coding on %s: %j', (settings, coding, state) => {
+    expect(jevClassifySwitch(settings, coding)).toEqual({ ...state, zdr: false });
+  });
+
+  it('shows off and locked under zero data retention, whatever is stored', () => {
+    expect(jevClassifySwitch({ jevClassifyEnabled: true }, 'minds-cloud', true))
+      .toEqual({ shown: true, available: false, zdr: true, checked: false });
+  });
+});
+
+
+describe('routerPlanningModel', () => {
+  const pair = { 'minds-cloud': ['mindshub_air', 'kimi', 'kimi'], anthropic: ['claude-sonnet-5', 'claude-haiku-5', ''] };
+
+  it('is the stored planning pick when there is one', () => {
+    expect(routerPlanningModel({ planningModel: 'gpt-6-astra', recommendedPair: pair })).toBe('gpt-6-astra');
+  });
+
+  it("falls back to the model the server starts the planning role on when nothing is stored", () => {
+    expect(routerPlanningModel({ planningModel: null, recommendedPair: pair })).toBe('mindshub_air');
+    expect(routerPlanningModel({ planningProvider: 'anthropic', recommendedPair: pair })).toBe('claude-sonnet-5');
+  });
+
+  it('is empty before the server has said', () => {
+    expect(routerPlanningModel({})).toBe('');
+  });
+
+  it('feeds the Model Router line from the settings an account without a stored pick has', () => {
+    const settings = transformSettingsRows([
+      { key: 'planning_model', value: null, is_set: false, is_sensitive: false },
+    ]);
+    settings.recommendedPair = pair;
+    const models = [{ id: 'mindshub_air', name: 'MindsHub Air' }, { id: 'kimi', name: 'Kimi' }];
+    expect(modelRouterDetail(models, {
+      planningModel: routerPlanningModel(settings),
+      planningProvider: effectiveRoleProvider(settings, 'planning'),
+      modelEnabled: { mindshub_air: true, kimi: true },
+    })).toBe('MindsHub Air');
+  });
+
+  it("shows the start model's own default effort, not the saved one, when nothing is stored", () => {
+    const settings = transformSettingsRows([
+      { key: 'planning_model', value: null, is_set: false, is_sensitive: false },
+      { key: 'planning_reasoning_effort', value: 'low', is_set: true, is_sensitive: false },
+    ]);
+    settings.recommendedPair = { 'minds-cloud': ['kimi', 'kimi', 'kimi'] };
+    const meta = (s) => ({
+      planningModel: routerPlanningModel(s),
+      planningProvider: effectiveRoleProvider(s, 'planning'),
+      planningModelStored: !!effectiveRoleModel(s, 'planning'),
+      planningReasoningEffort: s.planningReasoningEffort,
+      modelEnabled: { kimi: true },
+      modelEfforts: { kimi: { efforts: ['low', 'medium', 'high'], default: 'high' } },
+    });
+    const models = [{ id: 'kimi', name: 'Kimi' }];
+    expect(modelRouterDetail(models, meta(settings))).toBe('Kimi · High');
+    expect(modelRouterDetail(models, meta({ ...settings, planningModel: 'kimi' }))).toBe('Kimi · Low');
+  });
+});
+
+describe('router models in Settings (MindsHub auto)', () => {
+  it('buildModelOptions lists auto first with the MindsHub mark and a description', () => {
+    const options = buildModelOptions(
+      'sonnet', ['sonnet', 'auto'], false, false, {}, { auto: 'Auto' },
+      { modelProviders: { auto: 'mindshub', sonnet: 'anthropic' }, routerModels: ['auto'] },
+    );
+    expect(options.map((o) => o.value)).toEqual(['auto', 'sonnet']);
+    expect(options[0]).toMatchObject({
+      label: 'Auto', maker: 'mindshub', description: 'Picks the best model for each task',
+    });
+    expect(options[1]).not.toHaveProperty('description');
+  });
+
+  it('mergeRecommendedModels takes routerModels with the MindsHub list, and keeps it otherwise', () => {
+    const live = mergeRecommendedModels({}, {
+      recommendedModels: { 'minds-cloud': ['auto', 'sonnet'] },
+      routerModels: ['auto', 7, ''],
+    });
+    expect(live.routerModels).toEqual(['auto']);
+    // A failed MindsHub read keeps what we hold.
+    expect(mergeRecommendedModels({ routerModels: ['auto'] }, { recommendedModels: {} }).routerModels).toEqual(['auto']);
+    // An older server sends none.
+    expect(mergeRecommendedModels({}, { recommendedModels: { 'minds-cloud': ['sonnet'] } }).routerModels).toEqual([]);
+  });
+});
+
+describe('decision models (ENG-5770)', () => {
+  it('reads model ids, once each, and nothing else', () => {
+    expect(decisionModelsOf(['jev-1.13.0', 'jev', 'jev', '', 4, null, { id: 'x' }])).toEqual(['jev-1.13.0', 'jev']);
+    expect(decisionModelsOf(undefined)).toEqual([]);
+    expect(decisionModelsOf({ jev: 1 })).toEqual([]);
+  });
+
+  it("takes the answer's list and default, empty without a MindsHub key, and keeps ours from an older server", () => {
+    const held = { decisionModels: ['jev'], decisionModelDefault: 'jev' };
+    expect(mergeRecommendedModels(held, { decisionModels: ['jev-1.13.0', 'jev'], decisionModelDefault: 'jev' }))
+      .toMatchObject({ decisionModels: ['jev-1.13.0', 'jev'], decisionModelDefault: 'jev' });
+    // No MindsHub key: an empty list, and no default.
+    expect(mergeRecommendedModels(held, { decisionModels: [] })).toMatchObject({ decisionModels: [], decisionModelDefault: '' });
+    expect(mergeRecommendedModels(held, { recommendedModels: {} })).toMatchObject(held);
   });
 });

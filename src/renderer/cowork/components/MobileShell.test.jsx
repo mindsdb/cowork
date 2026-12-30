@@ -1,12 +1,21 @@
-import { describe, it, expect, vi } from 'vitest';
-import { act, render, screen } from '@testing-library/react';
+import { afterEach, describe, it, expect, vi } from 'vitest';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 
 import MobileShell from './MobileShell';
+import { HubUsageContext } from '../lib/hubUsageContext';
+import { rememberLastOrg } from '../lib/orgLanding';
+import { useMindsOrgs } from '../hooks/useMindsOrgs';
 
-// The mobile chrome has no room for the desktop floating-toggle-row
-// (bottom-right, over the FAB) — the theme toggle moves into the top bar,
-// opposite the hamburger, and the coding-mode toggle is dropped entirely
-// rather than given a second spot.
+vi.mock('../lib/orgLanding', () => ({ rememberLastOrg: vi.fn() }));
+
+afterEach(() => {
+  useMindsOrgs.mockReset();
+  rememberLastOrg.mockClear();
+});
+
+vi.mock('../hooks/useMindsOrgs', () => ({
+  useMindsOrgs: vi.fn(() => ({ orgs: [] })),
+}));
 
 const baseProps = {
   route: 'home',
@@ -16,27 +25,9 @@ const baseProps = {
   artifacts: [],
 };
 
-describe('MobileShell — top-bar theme toggle', () => {
-  it('renders a theme toggle opposite the hamburger by default', () => {
+describe('MobileShell — header actions', () => {
+  it('leaves theme switching to Settings', () => {
     render(<MobileShell {...baseProps}>content</MobileShell>);
-    expect(screen.getByRole('button', { name: /open menu/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /switch to light mode/i })).toBeInTheDocument();
-  });
-
-  it('shows the light-mode icon label when theme is light', () => {
-    render(<MobileShell {...baseProps} theme="light">content</MobileShell>);
-    expect(screen.getByRole('button', { name: /switch to dark mode/i })).toBeInTheDocument();
-  });
-
-  it('calls onToggleTheme when tapped', () => {
-    const onToggleTheme = vi.fn();
-    render(<MobileShell {...baseProps} theme="dark" onToggleTheme={onToggleTheme}>content</MobileShell>);
-    screen.getByRole('button', { name: /switch to light mode/i }).click();
-    expect(onToggleTheme).toHaveBeenCalledTimes(1);
-  });
-
-  it('falls back to a plain spacer (no toggle) when showThemeToggle is false', () => {
-    render(<MobileShell {...baseProps} showThemeToggle={false}>content</MobileShell>);
     expect(screen.queryByRole('button', { name: /switch to (light|dark) mode/i })).toBeNull();
   });
 
@@ -47,12 +38,12 @@ describe('MobileShell — top-bar theme toggle', () => {
 });
 
 describe('MobileShell — call button and recent chats', () => {
-  it('puts the browser and call buttons left of the theme toggle', () => {
+  it('puts the call button at the trailing edge after the browser', () => {
     const onClick = vi.fn();
     const onShowBrowser = vi.fn();
     render(<MobileShell {...baseProps} onShowBrowser={onShowBrowser} callShortcut={{ label: 'Call Anton', onClick }}>content</MobileShell>);
     const order = [...document.querySelectorAll('.mshell__top button')].map((b) => b.getAttribute('aria-label'));
-    expect(order.slice(-3)).toEqual(['Show browser', 'Call Anton', 'Switch to light mode']);
+    expect(order.slice(-2)).toEqual(['Show browser', 'Call Anton']);
     screen.getByRole('button', { name: 'Call Anton' }).click();
     screen.getByRole('button', { name: 'Show browser' }).click();
     expect(onClick).toHaveBeenCalledTimes(1);
@@ -71,6 +62,17 @@ describe('MobileShell — call button and recent chats', () => {
   });
 });
 
+describe('MobileShell — artifact navigation', () => {
+  it.each([{ artifacts: [] }, { artifacts: [{ id: 'one' }] }])('opens the library directly with $artifacts', ({ artifacts }) => {
+    const onNavigate = vi.fn();
+    render(<MobileShell {...baseProps} artifacts={artifacts} onNavigate={onNavigate}>content</MobileShell>);
+    fireEvent.click(screen.getByRole('button', { name: /open menu/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^artifacts/i }));
+    expect(onNavigate).toHaveBeenCalledWith('artifacts');
+    expect(screen.getByRole('button', { name: /open menu/i })).toHaveAttribute('aria-expanded', 'false');
+  });
+});
+
 describe('MobileShell — account footer', () => {
   it('shows who is signed in and asks before logging out', async () => {
     render(<MobileShell {...baseProps} accountUser={{ email: 'jorge@mindsdb.com' }}>content</MobileShell>);
@@ -80,8 +82,72 @@ describe('MobileShell — account footer', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 
+  it('shows what is left of the plan above the account, and Manage opens Settings → Usage', async () => {
+    const onNavigate = vi.fn();
+    const usage = {
+      reachable: true,
+      balance: { usd: 4, canConsume: true, alert: '' },
+      autoTopUp: { enabled: false, status: 'ok' },
+      plan: { tier: 'plus', status: 'active', windows: [{ window: '5h', percentUsed: 30, resetsAt: null }, { window: '7d', percentUsed: 10, resetsAt: null }] },
+    };
+    render(
+      <HubUsageContext.Provider value={{ usage, providerType: 'minds-cloud' }}>
+        <MobileShell {...baseProps} onNavigate={onNavigate} accountUser={{ email: 'jorge@mindsdb.com' }}>content</MobileShell>
+      </HubUsageContext.Provider>,
+    );
+    await act(async () => { screen.getByRole('button', { name: /open menu/i }).click(); });
+    await act(async () => { screen.getByRole('button', { name: /Usage: Session limit · 70% left/ }).click(); });
+    await act(async () => { screen.getByRole('button', { name: 'Manage' }).click(); });
+    expect(onNavigate).toHaveBeenCalledWith('settings:usage');
+  });
+
+  it('lets a member select another organization and reports a refused switch', async () => {
+    const orgs = [{ id: 'one', name: 'First team' }, { id: 'two', name: 'Second team' }];
+    const switchOrg = vi.fn().mockResolvedValue({ ok: false, error: 'Switch refused' });
+    useMindsOrgs.mockReturnValue({ orgs, activeOrg: orgs[0], switchOrg });
+    render(<MobileShell {...baseProps} accountUser={{ sub: 'member' }}>content</MobileShell>);
+    fireEvent.click(screen.getByRole('button', { name: /open menu/i }));
+    const picker = screen.getByRole('combobox', { name: /organization/i });
+    expect(picker).toHaveValue('one');
+    fireEvent.change(picker, { target: { value: 'two' } });
+    expect(await screen.findByRole('alert')).toHaveTextContent('Switch refused');
+    expect(switchOrg).toHaveBeenCalledWith('two');
+    expect(picker).toHaveValue('one');
+  });
+
+  it('remembers the selected organization after the switch succeeds', async () => {
+    const orgs = [{ id: 'one', name: 'First team' }, { id: 'two', name: 'Second team' }];
+    const switchOrg = vi.fn().mockResolvedValue({ ok: true });
+    useMindsOrgs.mockReturnValue({ orgs, activeOrg: orgs[0], switchOrg });
+    render(<MobileShell {...baseProps} accountUser={{ sub: 'member' }}>content</MobileShell>);
+    fireEvent.click(screen.getByRole('button', { name: /open menu/i }));
+    await act(async () => {
+      fireEvent.change(screen.getByRole('combobox', { name: /organization/i }), { target: { value: 'two' } });
+    });
+    expect(rememberLastOrg).toHaveBeenCalledWith('member', 'two');
+  });
+
   it('has no footer when nobody is signed in', () => {
     render(<MobileShell {...baseProps}>content</MobileShell>);
     expect(screen.queryByRole('button', { name: 'Log out' })).toBeNull();
   });
+});
+
+it('opens the schedules page from an empty mobile drawer', async () => {
+  const onNavigate = vi.fn();
+  render(<MobileShell {...baseProps} onNavigate={onNavigate}>content</MobileShell>);
+  await act(async () => { screen.getByRole('button', { name: /open menu/i }).click(); });
+  await act(async () => { screen.getByRole('button', { name: 'Scheduled Tasks' }).click(); });
+  expect(screen.getByText('No scheduled tasks.')).toBeInTheDocument();
+  await act(async () => { screen.getByRole('button', { name: 'All scheduled tasks' }).click(); });
+  expect(onNavigate).toHaveBeenCalledWith('scheduled');
+});
+
+// ENG-5491: opening the menu refreshes its chats in the background.
+it('asks for a fresh task list each time the menu opens', async () => {
+  const onPeekTasks = vi.fn();
+  render(<MobileShell {...baseProps} onPeekTasks={onPeekTasks}>content</MobileShell>);
+  expect(onPeekTasks).not.toHaveBeenCalled();
+  await act(async () => { screen.getByRole('button', { name: /open menu/i }).click(); });
+  expect(onPeekTasks).toHaveBeenCalledTimes(1);
 });

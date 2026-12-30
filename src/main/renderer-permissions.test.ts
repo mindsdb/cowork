@@ -47,6 +47,17 @@ describe('main renderer permissions', () => {
       expect(callback).toHaveBeenCalledWith(false);
     }
   });
+  it('lets the "Talk to your Mac" widget\'s own page use the microphone, and no other window', () => {
+    const session = { setPermissionCheckHandler: vi.fn(), setPermissionRequestHandler: vi.fn() };
+    const renderer = { session, isDestroyed: () => false, getURL: () => 'file:///app/index.html' } as unknown as WebContents;
+    const widget = { isDestroyed: () => false, getURL: () => 'file:///app/computer-widget.html' } as unknown as WebContents;
+    const stranger = { isDestroyed: () => false, getURL: () => 'file:///app/other.html' } as unknown as WebContents;
+    registerRendererPermissions(renderer, () => [widget, null]);
+    const check = session.setPermissionCheckHandler.mock.calls[0][0];
+    expect(check(widget, 'media', '', { isMainFrame: true, requestingUrl: 'file:///app/computer-widget.html' })).toBe(true);
+    expect(check(widget, 'media', '', { isMainFrame: true, requestingUrl: 'https://example.com/' })).toBe(false);
+    expect(check(stranger, 'media', '', { isMainFrame: true, requestingUrl: 'file:///app/other.html' })).toBe(false);
+  });
   it.each(['clipboard-sanitized-write', 'clipboard-read', 'fullscreen', 'pointerLock', 'openExternal', 'idle-detection', 'storage-access', 'geolocation'])(
     'preserves the existing check/request policy for %s', permission => {
       const { renderer, check, request } = setup();

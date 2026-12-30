@@ -4,7 +4,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import Ico from '../Icons';
-import { TASK_MODES, FEATURED_EXAMPLES_MODE, composeModeMessage, resemblesSample } from './taskModes';
+import { TASK_MODES, FEATURED_EXAMPLES_MODE, findArrival, composeModeMessage, modeMessage, resemblesSample } from './taskModes';
 import { sampleId } from '../../lib/consoleHandoff';
 import { HABIT_TRACKER_PROMPT } from '../onboarding/steps';
 import enChat from '../../../../shared/i18n/locales/en/chat.json';
@@ -12,9 +12,9 @@ import TaskModePills from './TaskModePills';
 import TaskModeSamples from './TaskModeSamples';
 
 describe('TASK_MODES data', () => {
-  it('ships exactly the 7 agreed modes', () => {
+  it('ships exactly the 9 agreed modes', () => {
     expect(TASK_MODES.map((m) => m.id)).toEqual([
-      'slides', 'website', 'apps', 'spreadsheet', 'visualization', 'wide-research', 'games',
+      'slides', 'reports', 'email', 'website', 'apps', 'spreadsheet', 'visualization', 'wide-research', 'games',
     ]);
   });
 
@@ -41,6 +41,32 @@ describe('TASK_MODES data', () => {
       }
       expect(typeof Ico[m.icon]).toBe('function');
     }
+  });
+
+  it('every arrival opens one of its own mode\'s examples, with a heading every language can translate', () => {
+    const reports = TASK_MODES.find((m) => m.id === 'reports');
+    expect(Object.keys(reports.arrivals).sort()).toEqual(['analyze', 'automate', 'dashboard']);
+    for (const m of TASK_MODES) {
+      for (const [id, arrival] of Object.entries(m.arrivals ?? {})) {
+        expect(m.samples).toContain(arrival.sample);
+        expect(enChat.taskModes[m.id].arrivals[id].heading).toBe(arrival.heading);
+      }
+    }
+    expect(findArrival('reports', 'automate').sample.label).toBe('A report that updates itself');
+    for (const start of [null, 'make', 'toString']) expect(findArrival('reports', start)).toBeNull();
+    expect(findArrival('slides', 'make')).toBeNull();
+  });
+
+  it('opens each email link on an example that needs no file or connection, and works on nothing real', () => {
+    const email = TASK_MODES.find((m) => m.id === 'email');
+    expect(Object.keys(email.arrivals).sort()).toEqual(['follow-ups', 'marketing', 'prospecting']);
+    for (const { sample } of Object.values(email.arrivals)) {
+      expect(sample.ownData).toBe(false);
+      expect(sample.next).toBeTruthy();
+      expect(sample.prompt).toMatch(/made-up/);
+      expect(sample.prompt).toMatch(/Don't send anything\.$/);
+    }
+    expect(email.arrivals.prospecting.sample.publicData).toBe(true);
   });
 
   // A console link names a sample by an id derived from its label, so two
@@ -90,10 +116,8 @@ describe('TASK_MODES data', () => {
     const middle = sample.prompt.replace(/\b\w{4,}\b/, 'changed');
     expect(middle).not.toBe(sample.prompt);
     expect(composeModeMessage(mode, middle, sample)).toBe(middle);
-    // Without the pick, or for another mode's example, the instruction is still added.
+    // Without the pick, the instruction is still added.
     expect(composeModeMessage(mode, middle)).toBe(`${middle}\n\n${mode.instruction}`);
-    const other = TASK_MODES.find((m) => m !== mode && m.samples.some((x) => x.plain)).samples.find((x) => x.plain);
-    expect(composeModeMessage(mode, middle, other)).toBe(`${middle}\n\n${mode.instruction}`);
   });
 
   it('stops treating a picked plain example as one once the text is something else', () => {
@@ -102,7 +126,55 @@ describe('TASK_MODES data', () => {
     expect(resemblesSample(sample, sample.prompt.replace(/\b\w{4,}\b/, 'changed'))).toBe(true);
     expect(resemblesSample(sample, 'AI in 2026')).toBe(false);
     expect(resemblesSample(sample, '')).toBe(false);
-    expect(composeModeMessage(mode, 'AI in 2026', sample)).toBe(`AI in 2026\n\n${mode.instruction}`);
+  });
+
+  it('adds no instruction when a placed example is replaced by the person\'s own request', () => {
+    // Every example of every mode, plain or not: what was sent is the person's
+    // request, not the example's, so the mode's line would describe a request
+    // they did not make. A mode's `rule` is a limit that fits any request, so
+    // it alone stays.
+    for (const mode of TASK_MODES.filter((m) => m.instruction)) {
+      const text = mode.rule ? `plan a birthday party\n\n${mode.rule}` : 'plan a birthday party';
+      for (const sample of mode.samples) {
+        expect(modeMessage(mode, 'plan a birthday party', sample)).toEqual({ text, modeLine: 'replaced_example' });
+      }
+    }
+  });
+
+  it('adds the instruction to a placed example only while the example is all still there', () => {
+    const viz = TASK_MODES.find((m) => m.id === 'visualization');
+    const heatmap = viz.samples.find((s) => s.label === 'Show weekly sales activity via heatmap');
+    const slides = TASK_MODES.find((m) => m.id === 'slides');
+    const weekly = slides.samples.find((s) => s.label === 'Automate weekly team status reporting');
+    const replaced = (mode, sample, text) => expect(modeMessage(mode, text, sample))
+      .toEqual({ text, modeLine: 'replaced_example' });
+
+    // Different requests that keep most of the example's words, even its opening.
+    replaced(viz, heatmap, 'Write an email about weekly sales activity across regions and product categories, '
+      + 'and highlight the peaks and the weak spots. Do not create a chart.');
+    replaced(slides, weekly, 'Create a weekly email for my team covering milestones, completed tasks, blockers, '
+      + 'and upcoming priorities. Keep it short. No slides.');
+    // Any edit inside the example sends it as the person's own request, without the line.
+    replaced(slides, weekly, weekly.prompt.replace('presentation template with slides', 'email'));
+    replaced(viz, heatmap, heatmap.prompt.replace('regions', 'the EMEA regions'));
+    replaced(slides, weekly, '');
+
+    // Text added before or after the example keeps the line.
+    const after = `${weekly.prompt} Ten slides.`;
+    expect(modeMessage(slides, after, weekly)).toEqual({ text: `${after}\n\n${slides.instruction}`, modeLine: 'appended' });
+    const before = `For the EMEA team: ${weekly.prompt}`;
+    expect(modeMessage(slides, before, weekly)).toEqual({ text: `${before}\n\n${slides.instruction}`, modeLine: 'appended' });
+  });
+
+  it('still adds the instruction to an edited ordinary example, and says what it did', () => {
+    const slides = TASK_MODES.find((m) => m.id === 'slides');
+    const ordinary = slides.samples.find((s) => !s.plain);
+    const edited = `${ordinary.prompt} Ten slides.`;
+    expect(modeMessage(slides, edited, ordinary)).toEqual({ text: `${edited}\n\n${slides.instruction}`, modeLine: 'appended' });
+    expect(modeMessage(slides, ordinary.prompt, ordinary)).toEqual({ text: ordinary.prompt, modeLine: 'example' });
+    expect(modeMessage(slides, 'my own deck')).toEqual({ text: `my own deck\n\n${slides.instruction}`, modeLine: 'appended' });
+    expect(modeMessage(null, 'hello')).toEqual({ text: 'hello', modeLine: null });
+    expect(modeMessage(FEATURED_EXAMPLES_MODE, 'hello')).toEqual({ text: 'hello', modeLine: null });
   });
 
   it('composeModeMessage APPENDS the instruction (titles derive from the message head)', () => {
@@ -139,7 +211,38 @@ describe('TASK_MODES data', () => {
       'Pull key terms out of a contract',
       'Coach me on a deal from a call transcript',
       'Turn meeting notes into action items',
+      'Make a study guide from course material',
     ].sort());
+  });
+
+  describe('Email asks before sending anything the person asked for', () => {
+    const email = TASK_MODES.find((m) => m.id === 'email');
+    const ask = 'Before sending any email, show it to me and ask me first.';
+
+    it('adds it after the instruction to a request typed in Email', () => {
+      expect(email.rule).toBe(ask);
+      const typed = 'Thank the three clients I met this week and send it to them.';
+      expect(modeMessage(email, typed)).toEqual({ text: `${typed}\n\nWrite the emails. ${ask}`, modeLine: 'appended' });
+    });
+
+    it('keeps it when a placed example was rewritten into their own request, where the instruction is left off', () => {
+      const leads = email.samples[0];
+      const rewritten = 'Email my five newest leads and send each one a hello.';
+      expect(modeMessage(email, rewritten, leads)).toEqual({ text: `${rewritten}\n\n${ask}`, modeLine: 'replaced_example' });
+    });
+
+    it('leaves an example sent as written alone, which already says not to send', () => {
+      email.samples.forEach((sample) => {
+        expect(modeMessage(email, sample.prompt, sample)).toEqual({ text: sample.prompt, modeLine: 'example' });
+      });
+      email.samples.slice(0, 3).forEach((sample) => expect(sample.prompt).toMatch(/Don't send anything\.$/));
+    });
+
+    it('is Email\'s alone', () => {
+      expect(TASK_MODES.filter((m) => m.rule).map((m) => m.id)).toEqual(['email']);
+      const slides = TASK_MODES.find((m) => m.id === 'slides');
+      expect(composeModeMessage(slides, 'my own deck')).toBe(`my own deck\n\n${slides.instruction}`);
+    });
   });
 
   it('composeModeMessage skips the instruction for an untouched sample prompt (no doubled signal)', () => {

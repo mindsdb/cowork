@@ -1,18 +1,23 @@
 // react-markdown `code` slot replacement. Adapted from mdb-ai/MarkdownCode.
-// Three behaviours:
-//   - ```chartjs <full Chart.js config> → render the chart inline
+// Behaviours:
+//   - ```chartjs <full Chart.js config> → render the chart inline (parsed
+//                                        as JSON and capped, never eval'd)
+//   - ```mermaid <diagram source>       → render the diagram inline
 //   - ```chart  <intent JSON>          → not supported yet (no compile
 //                                        endpoint in our backend),
 //                                        shows error placeholder.
+//   - ```data-vault-form / -patch      → connection form card, opening the form
+//                                        modal (assistant turns only)
 //   - everything else                  → plain <code> with our token style
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChartLoadingState, ChartErrorState } from './ChartStates';
+import { ChartBlock, ChartLoadingState, ChartErrorState } from './ChartStates';
 import { MessageChart } from './MessageChart';
-import { parseChartIntent } from './utils';
+import { MessageMermaid } from './MessageMermaid';
+import { parseChartConfig, parseChartIntent, validateMermaidSource } from './utils';
 import { highlightCode } from './hljs';
 import Ico from '../Icons';
-import { Alert } from '../ui';
+import ChatCardShell, { cardActions } from '../ChatCardShell';
 import { patchForm, setForm, getForm } from '../datavault/formStore';
 import { parseFormSpec } from '../datavault/parseFormSpec';
 import i18n, { useTranslation } from '../../../lib/i18n';
@@ -59,12 +64,67 @@ function CodeBlockPre({ overflowCue, source, children }) {
   );
 }
 
+/* The ordinary fenced block — Claude-style card with a language header, a
+   Copy button (handled by a delegated listener in MarkdownContent), and a
+   syntax-highlighted body. Also what a chart or diagram block shows under
+   "Show source". */
+function CodeBlockCard({ highlighted, raw, overflowCue = false }) {
+  const { t } = useTranslation('chat');
+  // No-language fences render via the plaintext fallback; suppress the
+  // label so the header reads as a bare Copy affordance instead of a
+  // noisy "plaintext" tag. The accessible Copy label is generalised
+  // for the same reason.
+  const isPlaintext = highlighted.language === 'plaintext';
+  return (
+    <div className="anton-code-block" data-language={highlighted.language}>
+      <div className="anton-code-block-header">
+        <span className="anton-code-block-lang">{isPlaintext ? '' : highlighted.language}</span>
+        <button
+          type="button"
+          className="anton-code-block-copy"
+          data-copy-code=""
+          aria-label={isPlaintext ? t('markdown.copyCode') : t('markdown.copyLanguageCode', { language: highlighted.language })}
+        >
+          <span className="anton-code-block-copy-icon anton-code-block-copy-icon--idle" aria-hidden="true">
+            {Ico.copy(12)}
+          </span>
+          <span className="anton-code-block-copy-icon anton-code-block-copy-icon--done" aria-hidden="true">
+            {Ico.check(12)}
+          </span>
+          {/* aria-live="polite" so screen readers announce the Copy →
+              Copied → Copy transition without interrupting whatever
+              they were reading. The delegated click listener in
+              MarkdownContent mutates this span's textContent, which
+              is what the live region picks up. */}
+          <span className="anton-code-block-copy-label" aria-live="polite">{t('markdown.copy')}</span>
+        </button>
+      </div>
+      <CodeBlockPre overflowCue={overflowCue} source={raw}>
+        <code
+          className={`hljs language-${highlighted.language}`}
+          data-source={raw}
+          dangerouslySetInnerHTML={{ __html: highlighted.html }}
+        />
+      </CodeBlockPre>
+    </div>
+  );
+}
+
+/* A chart/diagram fence's source as the ordinary code block, highlighted
+   only once someone asks to see it. */
+function FenceSource({ text, lang }) {
+  const raw = text.replace(/\n$/, '');
+  const highlighted = useMemo(() => highlightCode(raw, lang), [raw, lang]);
+  return <CodeBlockCard highlighted={highlighted} raw={raw} />;
+}
+
+const FORM_CARD = 'my-2';
+
 export function MarkdownCode(props) {
   const { t } = useTranslation('chat');
   const lang = props?.className?.replace('language-', '') || '';
   const text = String(props?.children ?? '');
   const isBlock = props?.block === true;
-  const id = props?.id;
   const complete = props?.complete !== false; // assume complete unless told otherwise
   const conversationId = props?.conversationId || null;
   // Capability flags. Assistant turns leave these defaulted to true so
@@ -82,8 +142,7 @@ export function MarkdownCode(props) {
   // streams mount with complete=false and flip to true when the chunk
   // finishes. We skip form-store side-effects for historical replays
   // so navigating back to a chat doesn't re-trigger success modals.
-  const wasCompleteOnMount = useRef(complete);
-  const isHistorical = wasCompleteOnMount.current;
+  const [isHistorical] = useState(complete);
 
   // ── ALL HOOKS FIRST ───────────────────────────────────────────────
   // Critical: every useMemo/useEffect must run on every render of
@@ -114,6 +173,16 @@ export function MarkdownCode(props) {
     return null;
   }, [enableCharts, lang, text]);
 
+  // ```chartjs / ```mermaid bodies are parsed and capped only once the
+  // fence is complete: a half-streamed body is never valid and is shown
+  // as the loading state instead.
+  const drawable = useMemo(() => {
+    if (!enableCharts || !complete) return null;
+    if (lang === 'chartjs') return parseChartConfig(text);
+    if (lang === 'mermaid') return validateMermaidSource(text);
+    return null;
+  }, [enableCharts, complete, lang, text]);
+
   // Highlighted output for ordinary fenced blocks. We skip the special
   // langs (chartjs/chart/data-vault-form*) so we don't pay the hljs
   // cost on blocks that have their own renderer. Computed unconditionally
@@ -123,7 +192,7 @@ export function MarkdownCode(props) {
   // special langs flow through here so they render as plain highlighted
   // code blocks (and `lang` is preserved as a header label).
   const highlighted = useMemo(() => {
-    const isChartLang = lang === 'chart' || lang === 'chartjs';
+    const isChartLang = lang === 'chart' || lang === 'chartjs' || lang === 'mermaid';
     const isSpecial = isFormLang || (enableCharts && isChartLang);
 
     if (isSpecial) return null;
@@ -160,7 +229,7 @@ export function MarkdownCode(props) {
     }
     if (parseError) {
       // Push a synthetic "parse error" spec into the form store so
-      // the side panel surfaces a retry affordance instead of just
+      // the form surfaces a retry affordance instead of just
       // a dead inline error. The user clicks "Ask Anton to retry"
       // → DataVaultFormPanel dispatches a recovery message.
       setForm(conversationId, {
@@ -194,73 +263,39 @@ export function MarkdownCode(props) {
     // render NOTHING in chat. Full `data-vault-form` blocks (initial
     // form appearance) still get a one-time pointer card.
     if (isPatch) return null;
+    // The pointer, its streaming placeholder and its parse error are one
+    // ChatCardShell card, the same frame as the other cards in the turn.
     if (!complete) {
-      return (
-        <div style={{
-          margin: '8px 0',
-          padding: '10px 12px',
-          borderRadius: 8,
-          background: 'var(--surface-2)',
-          border: '1px dashed var(--line-2)',
-          color: 'var(--ink-4)',
-          fontFamily: 'var(--font-body)', fontSize: 12.5,
-          display: 'inline-flex', alignItems: 'center', gap: 8,
-        }}>
-          <span style={{ display: 'inline-flex', color: 'var(--accent)' }}>{Ico.database(14)}</span>
-          {t('markdown.form.preparing')}
-        </div>
-      );
+      return <ChatCardShell tone="connection" title={t('markdown.form.preparing')} className={FORM_CARD} />;
     }
     if (!formSpec) {
       return (
-        <Alert variant="danger" title={t('markdown.form.specDidNotParse')} className="my-2">
-          {parseError && (
-            <span style={{ display: 'block', fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--ink-3)', marginTop: 4 }}>
-              {parseError}
-            </span>
-          )}
-          <span style={{ display: 'block', fontSize: 11.5, color: 'var(--ink-3)', marginTop: 4 }}>
-            {t('markdown.form.useSidePanel')}
-          </span>
-        </Alert>
+        <ChatCardShell tone="connection" state="failed" title={t('markdown.form.parseErrorTitle')} className={FORM_CARD}>
+          {parseError && <span className="mb-1 block font-mono text-xs text-ink-3">{parseError}</span>}
+          {t('markdown.form.askToResend')}
+        </ChatCardShell>
       );
     }
-    // The card is clickable: clicking re-opens the side panel when it's
-    // been closed (mirrors ConnectIntroBubble for the picker path). No-op
-    // when a form is already active for this conversation — the panel is
-    // showing, and re-publishing the original spec would clobber any
-    // in-progress input. Gated at click time via getForm() so we don't
-    // need to subscribe to the store from inside the markdown renderer.
-    const reopenPanel = () => {
+    // "Open form" re-opens the form when it has been closed (mirrors
+    // ConnectIntroBubble for the picker path). No-op when a form is already
+    // active for this conversation: the form is showing, and re-publishing the
+    // original spec would clobber any in-progress input. Gated at click time
+    // via getForm() so we don't need to subscribe to the store from inside the
+    // markdown renderer.
+    const reopenForm = () => {
       if (!conversationId || !formSpec) return;
       if (getForm(conversationId)) return; // already open
       setForm(conversationId, formSpec);
     };
     return (
-      <div
-        role="button"
-        tabIndex={0}
-        onClick={reopenPanel}
-        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); reopenPanel(); } }}
-        title={t('markdown.form.openInSidePanel')}
-        style={{
-          margin: '8px 0',
-          padding: '10px 12px',
-          borderRadius: 8,
-          background: 'color-mix(in srgb, var(--accent) 8%, var(--surface))',
-          border: '1px solid color-mix(in srgb, var(--accent) 30%, transparent)',
-          color: 'var(--ink-2)',
-          fontFamily: 'var(--font-body)', fontSize: 12.5,
-          display: 'inline-flex', alignItems: 'center', gap: 8,
-          cursor: 'pointer',
-        }}
+      <ChatCardShell
+        tone="connection"
+        title={formSpec.title || t('chatView.transcript.connect')}
+        actions={cardActions([{ label: t('markdown.form.open'), onClick: reopenForm }])}
+        className={FORM_CARD}
       >
-        <span style={{ display: 'inline-flex', color: 'var(--accent)' }}>{Ico.database(14)}</span>
-        <span>
-          <strong style={{ color: 'var(--ink)' }}>{formSpec.title || t('markdown.form.form')}</strong>
-          {t('markdown.form.fillItOut')}
-        </span>
-      </div>
+        {formSpec.subtitle || t('markdown.form.enterDetails')}
+      </ChatCardShell>
     );
   }
 
@@ -279,8 +314,25 @@ export function MarkdownCode(props) {
   }
 
   // Legacy / direct chartjs format — full Chart.js config in the block.
-  if (enableCharts && lang === 'chartjs') {
-    return complete ? <MessageChart id={id || 'chart'} text={text} /> : <ChartLoadingState />;
+  // Both draw in the same block frame: actions in the code-block header,
+  // the loading state (at the chart's height) while the fence streams, the
+  // error state when it doesn't parse or is over a cap, and the fence's
+  // source on demand.
+  if (enableCharts && (lang === 'chartjs' || lang === 'mermaid')) {
+    let body;
+    if (!complete || !drawable) body = <ChartLoadingState />;
+    else if (drawable.error) body = <ChartErrorState error={drawable.error} />;
+    else if (lang === 'chartjs') body = <MessageChart config={drawable.config} />;
+    else body = <MessageMermaid source={drawable.source} />;
+    return (
+      <ChartBlock
+        kind={lang}
+        label={lang === 'chartjs' ? t('markdown.chart.chartLabel') : t('markdown.chart.diagramLabel')}
+        source={<FenceSource text={text} lang={lang === 'chartjs' ? 'json' : 'plaintext'} />}
+      >
+        {body}
+      </ChartBlock>
+    );
   }
 
   // Ordinary fenced block — Claude-style card with a language header,
@@ -288,45 +340,7 @@ export function MarkdownCode(props) {
   // and a syntax-highlighted body. MarkdownContent strips the outer
   // <pre> for fenced children so the <div> wrapper stays valid HTML.
   if ((lang || isBlock) && highlighted) {
-    const raw = text.replace(/\n$/, '');
-    // No-language fences render via the plaintext fallback; suppress the
-    // label so the header reads as a bare Copy affordance instead of a
-    // noisy "plaintext" tag. The accessible Copy label is generalised
-    // for the same reason.
-    const isPlaintext = highlighted.language === 'plaintext';
-    return (
-      <div className="anton-code-block" data-language={highlighted.language}>
-        <div className="anton-code-block-header">
-          <span className="anton-code-block-lang">{isPlaintext ? '' : highlighted.language}</span>
-          <button
-            type="button"
-            className="anton-code-block-copy"
-            data-copy-code=""
-            aria-label={isPlaintext ? t('markdown.copyCode') : t('markdown.copyLanguageCode', { language: highlighted.language })}
-          >
-            <span className="anton-code-block-copy-icon anton-code-block-copy-icon--idle" aria-hidden="true">
-              {Ico.copy(12)}
-            </span>
-            <span className="anton-code-block-copy-icon anton-code-block-copy-icon--done" aria-hidden="true">
-              {Ico.check(12)}
-            </span>
-            {/* aria-live="polite" so screen readers announce the Copy →
-                Copied → Copy transition without interrupting whatever
-                they were reading. The delegated click listener in
-                MarkdownContent mutates this span's textContent, which
-                is what the live region picks up. */}
-            <span className="anton-code-block-copy-label" aria-live="polite">{t('markdown.copy')}</span>
-          </button>
-        </div>
-        <CodeBlockPre overflowCue={overflowCue} source={raw}>
-          <code
-            className={`hljs language-${highlighted.language}`}
-            data-source={raw}
-            dangerouslySetInnerHTML={{ __html: highlighted.html }}
-          />
-        </CodeBlockPre>
-      </div>
-    );
+    return <CodeBlockCard highlighted={highlighted} raw={text.replace(/\n$/, '')} overflowCue={overflowCue} />;
   }
 
   // Inline code (single backticks) — kept visually distinct from fenced

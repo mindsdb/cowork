@@ -22,6 +22,7 @@ public class MainActivity extends BridgeActivity {
         // bridge is created in super.onCreate.
         registerPlugin(MindsHubAuthPlugin.class);
         registerPlugin(MindsHubPushPlugin.class);
+        registerPlugin(MindsHubKeepAwakePlugin.class);
         super.onCreate(savedInstanceState);
         createPushChannel();
     }

@@ -122,7 +122,14 @@ export function useSkillLibrary(projectId?: string | null, { enabled = true }: {
     useCallback((listener: () => void) => subscribe(key, listener), [key]),
     () => readSkillLibrary(scopeKey, projectId),
   );
-  const [status, setStatus] = useState({ key: '', loading: false, error: '' });
+  const [status, setStatus] = useState(() => (
+    enabled ? { key, loading: page == null, error: '' } : { key: '', loading: false, error: '' }
+  ));
+  const [started, setStarted] = useState({ enabled, key });
+  if (started.enabled !== enabled || started.key !== key) {
+    setStarted({ enabled, key });
+    if (enabled) setStatus({ key, loading: page == null, error: '' });
+  }
   // Responses carry the key they were requested under, so a late result for
   // a previous identity or project can never update the current one.
   const settle = useCallback((next: { key: string; loading: boolean; error: string }) => {
@@ -131,7 +138,6 @@ export function useSkillLibrary(projectId?: string | null, { enabled = true }: {
 
   useEffect(() => {
     if (!enabled) return;
-    setStatus({ key, loading: readSkillLibrary(scopeKey, projectId) == null, error: '' });
     loadSkillLibrary(scopeKey, projectId)
       .then(() => settle({ key, loading: false, error: '' }))
       .catch((reason) => settle({ key, loading: false, error: loadErrorMessage(reason) }));

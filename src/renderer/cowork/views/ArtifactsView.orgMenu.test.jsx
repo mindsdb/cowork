@@ -13,8 +13,15 @@
 
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
+import { confirmDialog } from '../../../../tests/helpers/confirmDialog';
 import userEvent from '@testing-library/user-event';
 
+// Sharing off and already known, so the page doesn't hold its skeleton
+// waiting for it (ENG-4585); these tests aren't about sections.
+vi.mock('../hooks/useOrgSharing', async (importOriginal) => ({
+  ...(await importOriginal()),
+  useSharingCapabilities: () => ({ status: 'ready', capabilities: null, retry: () => {} }),
+}));
 vi.mock('../api', () => ({
   revealArtifact: vi.fn(),
   publishArtifact: vi.fn(),
@@ -233,19 +240,36 @@ describe.each([
   });
 
   it('opens the shared page instead for a draft the viewer cannot render', () => {
+    // A file with no preview, published: its shared page is the one destination.
+    render(<ArtifactsView artifacts={[{
+      ...cloudDraft,
+      id: '44444444444444448444444444444444',
+      title: 'Data bundle',
+      type: 'file',
+      ext: '.zip',
+      path: '/proj/.anton/artifacts/bundle/data.zip',
+      draftUrl: '/api/v1/artifacts/drafts/project/id/data.zip',
+      publishedUrl: 'https://view.mindshub.ai/r/abc',
+    }]} />);
+    fireEvent.click(screen.getByText('Data bundle'));
+    expect(screen.queryByTestId('artifact-viewer')).toBeNull();
+    expect(host.openExternal).toHaveBeenCalledWith('https://view.mindshub.ai/r/abc');
+  });
+
+  it('previews a published full-stack app, which the viewer frames at its address (ENG-4687)', () => {
     render(<ArtifactsView artifacts={[{
       ...fullstackDraft,
       publishedUrl: 'https://view.mindshub.ai/r/abc',
     }]} />);
     fireEvent.click(screen.getByText('Ops Console'));
-    expect(screen.queryByTestId('artifact-viewer')).toBeNull();
-    expect(host.openExternal).toHaveBeenCalledWith('https://view.mindshub.ai/r/abc');
+    expect(screen.getByTestId('artifact-viewer')).toBeInTheDocument();
+    expect(host.openExternal).not.toHaveBeenCalled();
   });
 
   it('does not offer delete to a reviewer', () => {
     render(<ArtifactsView artifacts={[{
       ...cloudDraft,
-      capabilities: { role: 'reviewer', canEdit: false },
+      capabilities: { role: 'commenter', canEdit: false },
     }]} />);
     openKebab();
     expect(screen.queryByText(/Delete/)).toBeNull();
@@ -512,6 +536,7 @@ describe('deleting a published artifact', () => {
     openKebab();
 
     fireEvent.click(screen.getByText(/Delete/));
+    await confirmDialog();
 
     expect(api.unpublishArtifact).not.toHaveBeenCalled();
     await vi.waitFor(() => expect(api.deleteArtifact).toHaveBeenCalled());
@@ -524,6 +549,7 @@ describe('deleting a published artifact', () => {
     openKebab();
 
     fireEvent.click(screen.getByText(/Delete/));
+    await confirmDialog();
 
     await vi.waitFor(() => expect(api.unpublishArtifact).toHaveBeenCalled());
   });
@@ -541,7 +567,7 @@ describe('delete gives feedback while it runs', () => {
     return { promise, resolve };
   };
 
-  it('marks the card Deleting… and disables the menu item', async () => {
+  it('closes the confirm at once and marks the card Deleting… until the delete ends', async () => {
     const gate = deferred();
     api.deleteArtifact.mockReturnValueOnce(gate.promise);
     toastAdd.mockClear();
@@ -551,8 +577,10 @@ describe('delete gives feedback while it runs', () => {
     openKebab();
 
     fireEvent.click(screen.getByText('Delete'));
+    await confirmDialog();
 
-    await screen.findByText('Deleting…');          // the menu item
+    // The page stays usable while the delete runs; the card says so.
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(screen.getAllByText('Deleting…').length).toBeGreaterThan(0);
 
     gate.resolve();
@@ -570,6 +598,7 @@ describe('delete gives feedback while it runs', () => {
     openKebab();
 
     fireEvent.click(screen.getByText('Delete'));
+    await confirmDialog();
 
     // The row survives a failure, and must not be left stuck in Deleting….
     await vi.waitFor(() => expect(screen.queryByText('Deleting…')).toBeNull());

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useInsertionEffect } from 'react';
 import {
   codingApi,
   type ProjectActionRunResponse,
@@ -22,18 +22,24 @@ export function useProjectActions(sessionId: string | null | undefined, active =
   const [busy, setBusy] = useState(false);
   const activeSession = useRef(sessionId);
   const actionRequest = useRef(0);
-  activeSession.current = sessionId;
+  useInsertionEffect(() => {
+    activeSession.current = sessionId;
+  });
 
-  useEffect(() => {
-    actionRequest.current += 1;
+  const [shownSessionId, setShownSessionId] = useState(sessionId);
+  if (shownSessionId !== sessionId) {
+    setShownSessionId(sessionId);
     setBusy(false);
-    let active = true;
     if (!sessionId) {
       setActions([]);
       setPreviewUrl(null);
       setPreviewPending(false);
-      return undefined;
     }
+  }
+  useEffect(() => {
+    actionRequest.current += 1;
+    let active = true;
+    if (!sessionId) return undefined;
     codingApi.projectActions(sessionId).then((page) => {
       if (!active) return;
       setActions(page.items);

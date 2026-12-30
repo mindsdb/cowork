@@ -14,7 +14,7 @@ Every translation follows this page. When a term here appears in English, use ex
 
 ## Never translate
 
-Anton · MindsHub · Cowork · a deployment's brand name · model and provider names (Claude, GPT, Gemini, Jev) · file formats (PNG, SVG, PDF, KB, MB) · `8-Bit` · keyboard keys.
+Anton · MindsHub · Cowork · a deployment's brand name · model and provider names (Claude, GPT, Gemini, Jev) · the plan names **Plus** and **Pro** ("Plus plan" translates *plan*, never *Plus*) · file formats (PNG, SVG, PDF, KB, MB) · `8-Bit` · keyboard keys.
 
 ## Terms
 
@@ -52,7 +52,19 @@ Anton · MindsHub · Cowork · a deployment's brand name · model and provider n
 | Backend | Backend | Backend | Technical term, kept |
 | Step (of a task) | Paso | Etapa | |
 | Figure (a number in an answer) | Cifra | Número | |
+| Evidence (web sources behind an answer) / cited | Evidencia / citada | Evidências / citada | |
 | Match system | Igual que el sistema | Igual ao sistema | |
+| Doc (a Cowork doc) | Documento | Documento | |
+| Tab / Block (in a doc) | Pestaña / Bloque | Guia / Bloco | |
+| Callout (block) | Destacado | Destaque | |
+| To-do (block) | Pendiente | Afazer | Not *Tarea* / *Tarefa*: that is Task |
+| Version history | Historial de versiones | Histórico de versões | |
+| Plan (Free / Plus / Pro) | Plan | Plano | Subscription tier (ENG-4186). FR *forfait*, DE *Plan*, IT *piano*, JA プラン, KO 플랜, ZH 套餐 |
+| Plan allowance (what a plan includes, in general) | Cupo (del plan) | Cota (do plano) | Only for a plan's allowance as a whole ("Your plan's allowance still covers MindsHub Air", "a larger allowance"). Name a single window Session limit or Weekly limit, never "5-hour allowance". Same word as the free allowance in each locale; JA uses 利用枠 here (無料枠 stays for the free one) |
+| Session limit / Weekly limit (a plan's 5-hour and 7-day windows, everywhere: bar, panel, Settings and warnings) | Límite de sesión / Límite semanal | Limite da sessão / Limite semanal | Never name the 5-hour window by its length in a label: "5-hour limit · 99% left" reads as time left. FR *Limite de session*, DE *Sitzungslimit*, IT *Limite di sessione*, JA セッションの上限, KO 세션 한도, ZH 短时限额 (not 会话, which already means the sign-in session and a conversation). Don't call them an allowance: "allowance" is the free allowance only. The generic one is "plan limit" (ES *límite del plan*, DE *Planlimit*, JA プランの上限, ZH 套餐限额) |
+| Wallet (pay-as-you-go funds) | Saldo | Saldo | Always the locale's word for *balance*, never a separate "wallet" term |
+| API rates | Tarifas de API | Preços de API | FR *tarifs API*, DE *API-Preise*, IT *tariffe API*, JA API料金, KO API 요금, ZH API 价格 |
+| Free models (the ones the free allowance covers) | Modelos gratuitos | Modelos gratuitos | FR *modèles gratuits*, DE *kostenlose Modelle*, IT *modelli gratuiti*, JA 無料モデル, KO 무료 모델, ZH 免费模型 |
 
 ## Japanese (`ja`)
 
@@ -75,6 +87,7 @@ Anton · MindsHub · Cowork · a deployment's brand name · model and provider n
 | English | Japanese |
 |---|---|
 | Settings | 設定 |
+| Evidence (web sources behind an answer) / cited | 根拠 / 引用 |
 | Appearance | 外観 |
 | Language | 言語 |
 | Match system | システムに合わせる |
@@ -118,6 +131,8 @@ Anton · MindsHub · Cowork · a deployment's brand name · model and provider n
 | Preview | プレビュー |
 | Compare | 比較 |
 | Update / Restart | アップデート / 再起動 |
+| Doc / Tab / Block (docs) | ドキュメント / タブ / ブロック |
+| Callout / To-do / Version history | コールアウト / ToDo / バージョン履歴 |
 
 ## German (`de`)
 
@@ -139,6 +154,7 @@ Anton · MindsHub · Cowork · a deployment's brand name · model and provider n
 | English | German |
 |---|---|
 | Settings | Einstellungen |
+| Evidence (web sources behind an answer) / cited | Belege / zitiert |
 | Appearance / Theme / Light / Dark | Darstellung / Design / Hell / Dunkel |
 | Language / Match system | Sprache / Wie im System |
 | Default / Custom | Standard / Benutzerdefiniert |
@@ -160,6 +176,8 @@ Anton · MindsHub · Cowork · a deployment's brand name · model and provider n
 | Repository / Folder / Branch / Pull request | Repository / Ordner / Branch / Pull-Request |
 | Code Mode / Preview / Compare | Code-Modus / Vorschau / Vergleichen |
 | Update / Restart | Update / Neu starten |
+| Doc / Tab / Block (docs) | Dokument / Tab / Block |
+| Callout / To-do / Version history | Hinweisbox / To-do / Versionsverlauf |
 
 ## French (`fr`)
 
@@ -180,6 +198,7 @@ Anton · MindsHub · Cowork · a deployment's brand name · model and provider n
 | English | French |
 |---|---|
 | Settings | Paramètres |
+| Evidence (web sources behind an answer) / cited | Preuves / citée |
 | Appearance / Theme / Light / Dark | Apparence / Thème / Clair / Sombre |
 | Language / Match system | Langue / Comme le système |
 | Default / Custom | Par défaut / Personnalisé |
@@ -201,6 +220,8 @@ Anton · MindsHub · Cowork · a deployment's brand name · model and provider n
 | Repository / Folder / Branch / Pull request | Dépôt / Dossier / Branche / Pull request |
 | Code Mode / Preview / Compare | Mode code / Aperçu / Comparer |
 | Update / Restart | Mise à jour / Redémarrer |
+| Doc / Tab / Block (docs) | Document / Onglet / Bloc |
+| Callout / To-do / Version history | Encadré / Élément à faire / Historique des versions |
 
 ## Korean (`ko`)
 
@@ -221,6 +242,7 @@ Anton · MindsHub · Cowork · a deployment's brand name · model and provider n
 | English | Korean |
 |---|---|
 | Settings | 설정 |
+| Evidence (web sources behind an answer) / cited | 근거 / 인용됨 |
 | Appearance / Theme / Light / Dark | 모양 / 테마 / 라이트 / 다크 |
 | Language / Match system | 언어 / 시스템 설정 따르기 |
 | Default / Custom | 기본값 / 사용자 지정 |
@@ -242,6 +264,8 @@ Anton · MindsHub · Cowork · a deployment's brand name · model and provider n
 | Repository / Folder / Branch / Pull request | 저장소 / 폴더 / 브랜치 / 풀 리퀘스트 |
 | Code Mode / Preview / Compare | 코드 모드 / 미리 보기 / 비교 |
 | Update / Restart | 업데이트 / 다시 시작 |
+| Doc / Tab / Block (docs) | 문서 / 탭 / 블록 |
+| Callout / To-do / Version history | 콜아웃 / 할 일 / 버전 기록 |
 
 ## Italian (`it`)
 
@@ -262,6 +286,7 @@ Anton · MindsHub · Cowork · a deployment's brand name · model and provider n
 | English | Italian |
 |---|---|
 | Settings | Impostazioni |
+| Evidence (web sources behind an answer) / cited | Prove / citata |
 | Appearance / Theme / Light / Dark | Aspetto / Tema / Chiaro / Scuro |
 | Language / Match system | Lingua / Come il sistema |
 | Default / Custom | Predefinito / Personalizzato |
@@ -283,6 +308,8 @@ Anton · MindsHub · Cowork · a deployment's brand name · model and provider n
 | Repository / Folder / Branch / Pull request | Repository / Cartella / Branch / Pull request |
 | Code Mode / Preview / Compare | Modalità codice / Anteprima / Confronta |
 | Update / Restart | Aggiornamento / Riavvia |
+| Doc / Tab / Block (docs) | Documento / Scheda / Blocco |
+| Callout / To-do / Version history | Riquadro / Elemento da fare / Cronologia versioni |
 
 ## Simplified Chinese (`zh-CN`)
 
@@ -303,6 +330,7 @@ Anton · MindsHub · Cowork · a deployment's brand name · model and provider n
 | English | Simplified Chinese |
 |---|---|
 | Settings | 设置 |
+| Evidence (web sources behind an answer) / cited | 依据 / 已引用 |
 | Appearance / Theme / Light / Dark | 外观 / 主题 / 浅色 / 深色 |
 | Language / Match system | 语言 / 跟随系统 |
 | Default / Custom | 默认 / 自定义 |
@@ -324,3 +352,5 @@ Anton · MindsHub · Cowork · a deployment's brand name · model and provider n
 | Repository / Folder / Branch / Pull request | 仓库 / 文件夹 / 分支 / 拉取请求 |
 | Code Mode / Preview / Compare | 代码模式 / 预览 / 对比 |
 | Update / Restart | 更新 / 重启 |
+| Doc / Tab / Block (docs) | 文档 / 标签页 / 块 |
+| Callout / To-do / Version history | 标注 / 待办事项 / 版本历史 |

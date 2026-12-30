@@ -22,7 +22,9 @@ interface FakeTab extends TabView {
   currentUrl: string;
   read: Mock<TabView['read']>;
   act: Mock<TabView['act']>;
+  settleAfterStep: Mock<TabView['settleAfterStep']>;
   screenshot: Mock<TabView['screenshot']>;
+  inspect: Mock<TabView['inspect']>;
 }
 
 function harness(options: { maxLive?: number } = {}) {
@@ -50,7 +52,9 @@ function harness(options: { maxLive?: number } = {}) {
           tab.actions.push(request);
           if (request.step.action === 'wait') await new Promise<void>((resolve) => { release = resolve; });
         }),
+        settleAfterStep: vi.fn<TabView['settleAfterStep']>(async () => {}),
         screenshot: vi.fn<TabView['screenshot']>(async () => ({ jpeg: Buffer.from('x'), width: 10, height: 10 })),
+        inspect: vi.fn<TabView['inspect']>(async () => ({ url: tab.currentUrl, html: '<p>hi</p>', elements: [], truncated: false })),
         load: vi.fn(async (u: string) => { tab.currentUrl = u; }),
         back: vi.fn(async () => {}),
         forward: vi.fn(async () => {}),
@@ -142,6 +146,7 @@ describe('control', () => {
       () => sessions.page('t-a', 100),
       () => sessions.action('t-a', step({ action: 'click', element: 1 })),
       () => sessions.screenshot('t-a', true, 70),
+      () => sessions.inspect('t-a', { target: { element: 1 }, coords: 'page' }),
       () => sessions.tabs('t-a'),
       () => sessions.newTab('t-a', null),
     ]) {
@@ -149,6 +154,19 @@ describe('control', () => {
     }
     expect(tabs[0].actions).toEqual([]);
     expect(sessions.info('t-a').control.holder).toBe('human');
+  });
+
+  it('inspects in the active tab, after the step queued before it', async () => {
+    const { sessions, tabs, release } = harness();
+    sessions.open('t-a', null);
+    const running = sessions.action('t-a', step({ action: 'wait', ms: 1000 }));
+    const inspected = sessions.inspect('t-a', { target: { x: 10, y: 20 }, coords: 'screenshot' });
+    await vi.waitFor(() => expect(tabs[0].actions).toHaveLength(1));
+    expect(tabs[0].inspect).not.toHaveBeenCalled();
+    release();
+    await running;
+    await expect(inspected).resolves.toEqual({ url: 'about:blank', html: '<p>hi</p>', elements: [], truncated: false });
+    expect(tabs[0].inspect).toHaveBeenCalledWith({ target: { x: 10, y: 20 }, coords: 'screenshot' });
   });
 
   it('cuts off a running step when the person takes over: it answers without the page, and no queued step runs after it', async () => {
@@ -164,6 +182,15 @@ describe('control', () => {
     expect(tabs[0].read).not.toHaveBeenCalled();
     await expect(queued).rejects.toMatchObject({ code: 'human_in_control' });
     expect(tabs[0].actions).toHaveLength(1);
+  });
+
+  it('answers a select that left a slider beside the value asked with the stop on its other side', async () => {
+    const { sessions, tabs } = harness();
+    sessions.open('t-a', 'https://a.test/');
+    tabs[0].act.mockImplementationOnce(async () => ({ value: 12, text: 'Fri 10:21 AM' }));
+    await expect(sessions.action('t-a', step({ action: 'select', element: 9, value: '9:00' }))).resolves.toEqual({
+      ok: true, url: 'https://a.test/', other_stop: { value: 12, text: 'Fri 10:21 AM' },
+    });
   });
 
   it("drops a step's page when the person takes over during its page read", async () => {
@@ -597,6 +624,54 @@ describe('the pane', () => {
     expect(tabs[0].hooks.popupAllowed()).toBe(true);
     clicking.resolve();
     await click;
+  });
+
+  it('waits for the page to react after a click, type, press or select only', async () => {
+    const { sessions, tabs } = harness();
+    sessions.open('t-a', null);
+    for (const body of [
+      { action: 'click', element: 1 },
+      { action: 'type', element: 1, text: 'x' },
+      { action: 'press', key: 'Enter' },
+      { action: 'select', element: 1, value: 'a' },
+    ]) await sessions.action('t-a', step(body));
+    expect(tabs[0].settleAfterStep).toHaveBeenCalledTimes(4);
+    for (const body of [
+      { action: 'scroll', direction: 'down' },
+      { action: 'hover', element: 1 },
+      { action: 'navigate', url: 'https://a.test/' },
+      { action: 'back' },
+      { action: 'reload' },
+    ]) await sessions.action('t-a', step(body));
+    expect(tabs[0].settleAfterStep).toHaveBeenCalledTimes(4);
+  });
+
+  it('refuses a popup the page opens during the wait after a step once the input window has passed: the step no longer counts as running', async () => {
+    const { sessions, tabs, advance } = harness();
+    sessions.open('t-a', null);
+    const waiting = deferred();
+    tabs[0].settleAfterStep.mockImplementationOnce(() => waiting.promise);
+    const click = sessions.action('t-a', step({ action: 'click', element: 1 }));
+    await vi.waitFor(() => expect(tabs[0].settleAfterStep).toHaveBeenCalled());
+    expect(tabs[0].hooks.popupAllowed()).toBe(true);
+    advance(1001);
+    expect(tabs[0].hooks.popupAllowed()).toBe(false);
+    waiting.resolve();
+    await click;
+  });
+
+  it('answers 200 without the page when the person takes over during the wait after a step', async () => {
+    const { sessions, tabs } = harness();
+    sessions.open('t-a', 'https://a.test/');
+    const waiting = deferred();
+    tabs[0].settleAfterStep.mockImplementationOnce(() => waiting.promise);
+    const answer = sessions.action('t-a', step({ action: 'click', element: 1, include_page: true }));
+    await vi.waitFor(() => expect(tabs[0].settleAfterStep).toHaveBeenCalled());
+    sessions.takeOver('t-a');
+    expect(tabs[0].aborts).toBe(1);
+    waiting.resolve();
+    await expect(answer).resolves.toEqual({ ok: true, url: 'https://a.test/' });
+    expect(tabs[0].read).not.toHaveBeenCalled();
   });
 
   it('hands a sign-in prompt to the person and passes only their answer on', () => {

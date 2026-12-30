@@ -9,9 +9,13 @@ import {
   artifactRef,
   canUseArtifactWorkspace,
   createDraftLink,
+  deleteArtifactStats,
+  loadArtifactAudience,
   loadArtifactDraftText,
   loadArtifactDraftDocument,
   loadArtifactStats,
+  loadArtifactStatsViewer,
+  renameArtifact,
   requestArtifactExport,
   setArtifactAccess,
   setArtifactTracking,
@@ -271,6 +275,14 @@ describe('createDraftLink', () => {
     );
   });
 
+  it('names the revision the link is for', async () => {
+    authFetch.mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({}) });
+
+    await createDraftLink('p', 'a', { revision: 'r1' });
+
+    expect(authFetch.mock.calls.at(-1)[1]).toMatchObject({ method: 'POST', body: '{"revision":"r1"}' });
+  });
+
   it('carries the server status and detail on failure', async () => {
     authFetch.mockResolvedValueOnce({
       ok: false,
@@ -286,6 +298,29 @@ describe('createDraftLink', () => {
 
   it('refuses to call without a full identity', async () => {
     await expect(createDraftLink('', 'x')).rejects.toThrow('Artifact has no full identity');
+  });
+});
+
+// The read-only audience (ENG-4455): any previewer may ask it, and it is a
+// GET of its own, never the owner-only `/access`.
+describe('loadArtifactAudience', () => {
+  afterEach(() => { authFetch.mockReset(); });
+
+  it('reads the audience route for the artifact', async () => {
+    const answer = { accessMode: 'restricted', ownerOnly: false, orgAllowed: false, allowedTeamIds: [], allowedUserIds: ['u1'], accessEmails: [], names: true };
+    authFetch.mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve(answer) });
+
+    await expect(loadArtifactAudience({ id: '7db94eb8f0a54c7e9c1d2b3a4f5e6d70', projectId: 'proj 1' })).resolves.toEqual(answer);
+
+    expect(authFetch).toHaveBeenLastCalledWith(
+      '/api/v1/artifacts/workspace/proj%201/7db94eb8f0a54c7e9c1d2b3a4f5e6d70/audience',
+      { headers: { 'Content-Type': 'application/json' } },
+    );
+  });
+
+  it('refuses to call without a full identity', async () => {
+    await expect(loadArtifactAudience({ id: 'x' })).rejects.toThrow('Artifact has no full identity');
+    expect(authFetch).not.toHaveBeenCalled();
   });
 });
 
@@ -382,6 +417,54 @@ describe('artifact stats routes', () => {
   it('refuses an artifact with no full identity', async () => {
     await expect(loadArtifactStats({ id: '7db94eb8' })).rejects.toThrow('Artifact has no full identity');
     await expect(setArtifactTracking({}, true)).rejects.toThrow('Artifact has no full identity');
+    await expect(loadArtifactStatsViewer({}, 'v_1')).rejects.toThrow('Artifact has no full identity');
+    await expect(deleteArtifactStats({})).rejects.toThrow('Artifact has no full identity');
+  });
+
+  // ENG-4455: the email gate travels with the analytics switch, or alone.
+  it.each([
+    [{ tracking: true, require_email: true }, { enabled: true, require_email: true }],
+    [{ require_email: false }, { require_email: false }],
+  ])('saves analytics settings %j as %j', async (settings, body) => {
+    authFetch.mockResolvedValueOnce(ok({ tracking: true, require_email: false }));
+
+    await setArtifactTracking(ARTIFACT, settings);
+
+    const [url, options] = authFetch.mock.calls.at(-1);
+    expect(url).toBe(`${BASE_PATH}/stats/tracking`);
+    expect(JSON.parse(options.body)).toEqual(body);
+  });
+
+  it('keeps the credits refusal code when turning analytics on', async () => {
+    authFetch.mockResolvedValueOnce({
+      ok: false,
+      status: 402,
+      json: async () => ({ detail: { code: 'credits_required', message: 'Add credits to collect viewer analytics.' } }),
+    });
+
+    const err = await setArtifactTracking(ARTIFACT, true).catch((e) => e);
+
+    expect(err.status).toBe(402);
+    expect(err.code).toBe('credits_required');
+  });
+
+  it('reads one viewer from the viewers route, its id escaped', async () => {
+    authFetch.mockResolvedValueOnce(ok({ viewer: { id: 'v/1' }, visits: [] }));
+
+    const detail = await loadArtifactStatsViewer(ARTIFACT, 'v/1');
+
+    expect(authFetch.mock.calls.at(-1)[0]).toBe(`${BASE_PATH}/stats/viewers/v%2F1`);
+    expect(detail.visits).toEqual([]);
+  });
+
+  it('deletes analytics with a DELETE on the stats route', async () => {
+    authFetch.mockResolvedValueOnce({ ok: true, status: 204 });
+
+    await expect(deleteArtifactStats(ARTIFACT)).resolves.toEqual({ ok: true });
+
+    const [url, options] = authFetch.mock.calls.at(-1);
+    expect(url).toBe(`${BASE_PATH}/stats`);
+    expect(options.method).toBe('DELETE');
   });
 });
 
@@ -525,5 +608,25 @@ describe('undoQuickEdit', () => {
       status: 409, detail: { reason: 'files_changed', paths: ['app.js'] },
     });
     expect(JSON.parse(authFetch.mock.calls[0][1].body)).toEqual({ expectedRevisionId: null });
+  });
+});
+
+describe('renameArtifact', () => {
+  afterEach(() => { authFetch.mockReset(); });
+
+  it('renames through PATCH on the workspace route', async () => {
+    authFetch.mockResolvedValueOnce(new Response(JSON.stringify({ name: 'New', linkTitle: 'updated' }), { status: 200 }));
+    const result = await renameArtifact({ id: 'aaaaaaaaaaaa4aaa8aaaaaaaaaaaaaaa', projectId: 'p1' }, 'New');
+    expect(result).toEqual({ name: 'New', linkTitle: 'updated' });
+    const [url, init] = authFetch.mock.calls.at(-1);
+    expect(url).toMatch(/\/artifacts\/workspace\/p1\/aaaaaaaaaaaa4aaa8aaaaaaaaaaaaaaa$/);
+    expect(init.method).toBe('PATCH');
+    expect(JSON.parse(init.body)).toEqual({ name: 'New' });
+  });
+
+  it('turns a 422 detail into the error text', async () => {
+    authFetch.mockResolvedValueOnce(new Response(JSON.stringify({ detail: "The name can't be empty." }), { status: 422 }));
+    await expect(renameArtifact({ id: 'aaaaaaaaaaaa4aaa8aaaaaaaaaaaaaaa', projectId: 'p1' }, ' '))
+      .rejects.toThrow("The name can't be empty.");
   });
 });

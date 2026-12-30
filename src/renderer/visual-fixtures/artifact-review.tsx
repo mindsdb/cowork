@@ -58,9 +58,12 @@ const HTML_SLIDES = `<!doctype html>
 const SEARCH_PARAMS = new URLSearchParams(window.location.search);
 const IS_HTML_SLIDES = SEARCH_PARAMS.get('artifact') === 'slides';
 // `?owner=unknown` is what the server sends for an artifact nobody is recorded
-// as owning (ENG-2961): role 'reviewer' plus ownerUnknown (ENG-2979 tag).
+// as owning (ENG-2961): role 'commenter' plus ownerUnknown (ENG-2979 tag).
 const IS_OWNER_UNKNOWN = SEARCH_PARAMS.get('owner') === 'unknown';
-const IS_REVIEWER = SEARCH_PARAMS.get('role') === 'reviewer' || IS_OWNER_UNKNOWN;
+// `?role=commenter`: someone the owner shared it with (ENG-5283). `reviewer`,
+// the role's name before then, still opens the same view.
+const IS_COMMENTER_ROLE = ['commenter', 'reviewer'].includes(SEARCH_PARAMS.get('role') || '');
+const IS_COMMENTER = IS_COMMENTER_ROLE || IS_OWNER_UNKNOWN;
 const OWNER_UNKNOWN_CAPABILITIES = IS_OWNER_UNKNOWN ? { ownerUnknown: true } : {};
 const IS_DESKTOP = SEARCH_PARAMS.get('deployment') === 'desktop';
 // `?comments=down`: the owner's comments-access answers 503, as a review
@@ -68,7 +71,7 @@ const IS_DESKTOP = SEARCH_PARAMS.get('deployment') === 'desktop';
 const IS_COMMENTS_DOWN = SEARCH_PARAMS.get('comments') === 'down';
 // `?quickEdit=1`: the server offers quick edits (ENG-4227), and the bar's
 // request streams a direct edit that lands as a new revision.
-const QUICK_EDIT_CAPABILITIES = SEARCH_PARAMS.get('quickEdit') === '1' && !(SEARCH_PARAMS.get('role') === 'reviewer' || SEARCH_PARAMS.get('owner') === 'unknown')
+const QUICK_EDIT_CAPABILITIES = SEARCH_PARAMS.get('quickEdit') === '1' && !IS_COMMENTER
   ? { canQuickEdit: true, quickEditDirect: SEARCH_PARAMS.get('direct') !== 'off' }
   : {};
 const PROJECT_REF = IS_DESKTOP ? 'local' : '11111111-1111-1111-1111-111111111111';
@@ -171,12 +174,12 @@ window.fetch = async (input, init) => {
       enabled: true,
       artifactKey: ARTIFACT_KEY,
       capabilities: {
-        role: IS_REVIEWER ? 'reviewer' : 'owner',
+        role: IS_COMMENTER ? 'commenter' : 'owner',
         canPreview: true,
         canComment: true,
-        canEdit: !IS_REVIEWER,
-        canAddressWithAgent: !IS_REVIEWER,
-        canResolveComments: !IS_REVIEWER,
+        canEdit: !IS_COMMENTER,
+        canAddressWithAgent: !IS_COMMENTER,
+        canResolveComments: !IS_COMMENTER,
         ...OWNER_UNKNOWN_CAPABILITIES,
         ...QUICK_EDIT_CAPABILITIES,
       },
@@ -311,12 +314,12 @@ window.fetch = async (input, init) => {
       contentType: IS_HTML_SLIDES ? 'html' : 'md',
       revision: currentRevision,
       capabilities: {
-        role: IS_REVIEWER ? 'reviewer' : 'owner',
+        role: IS_COMMENTER ? 'commenter' : 'owner',
         canPreview: true,
         canComment: true,
-        canEdit: !IS_REVIEWER,
-        canAddressWithAgent: !IS_REVIEWER,
-        canResolveComments: !IS_REVIEWER,
+        canEdit: !IS_COMMENTER,
+        canAddressWithAgent: !IS_COMMENTER,
+        canResolveComments: !IS_COMMENTER,
         ...OWNER_UNKNOWN_CAPABILITIES,
         ...QUICK_EDIT_CAPABILITIES,
       },
@@ -342,12 +345,12 @@ window.fetch = async (input, init) => {
       viewer: {
         user_id: 'fixture-user',
         email: 'ian@example.com',
-        role: IS_REVIEWER ? 'reviewer' : 'owner',
+        role: IS_COMMENTER ? 'commenter' : 'owner',
       },
       capabilities: {
         canComment: true,
-        canResolve: !IS_REVIEWER,
-        canAddressWithAgent: !IS_REVIEWER,
+        canResolve: !IS_COMMENTER,
+        canAddressWithAgent: !IS_COMMENTER,
       },
       unreadCount: commentStatus === 'open' ? 1 : 0,
     }), { status: 200, headers: { 'Content-Type': 'application/json' } });

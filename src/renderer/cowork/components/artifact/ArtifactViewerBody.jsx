@@ -9,13 +9,17 @@ import { useDraftImageLoader } from './draftImages';
 import { StatsPanel } from './stats/StatsPanel';
 import { ArtifactComparison } from './workspace/ArtifactComparison';
 import { ArtifactSourceEditor } from './workspace/ArtifactSourceEditor';
+import { LiveEditPanel } from './workspace/LiveEditPanel';
 import { TextSelectionComment } from './workspace/TextSelectionComment';
 import { LiveAppPreview } from './LiveAppPreview';
 import { liveAppPreviewOrigin } from '../../lib/liveAppPreview';
 import { launchLiveAppLabel } from '../../lib/liveAppState';
 import { DocumentPreview } from '../../preview/DocumentPreview';
 import { csvPreviewNotice } from './artifactPreviewUtils';
+import { ViewerSidePanel } from './ViewerSidePanel';
 import { useTranslation } from '../../../lib/i18n';
+import { PublishedPreviewNotice, PublishedSessionEnded } from './PublishedPreviewNotice';
+import { PUBLISHED_FRAME_ALLOW, PUBLISHED_FRAME_SANDBOX } from './htmlPreviewSource';
 
 const FONT_BODY = "'Inter', system-ui, sans-serif";
 const FONT_DISPLAY = "var(--font-display, 'Inter', sans-serif)";
@@ -24,13 +28,10 @@ const FONT_MONO = "var(--font-mono)";
 // Full-bleed "Preview" placeholder shown over the preview region until the
 // iframe has actually painted (or while a text preview is fetching), so the
 // user never sees a flash of empty grey.
-function PreviewPlaceholder() {
+export function PreviewPlaceholder() {
   const { t } = useTranslation('artifacts');
   return (
-    <div aria-hidden="true" style={{
-      position: 'absolute', inset: 0, display: 'grid', placeItems: 'center',
-      background: 'var(--surface-2)', overflow: 'hidden',
-    }}>
+    <div aria-hidden="true" className="absolute inset-0 grid bg-surface-2 overflow-hidden" style={{ placeItems: 'center' }}>
       <span style={{
         fontFamily: FONT_DISPLAY, fontWeight: 600,
         fontSize: 'clamp(40px, 9vw, 84px)', color: 'var(--ink)', opacity: 0.06,
@@ -55,12 +56,12 @@ function LiveAppPanel({ notice, state, reloadKey, onOpen, onLaunch }) {
   if (!notice) return <PreviewPlaceholder />;
   const address = notice.address ? new URL(notice.address) : null;
   return (
-    <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', padding: 28 }}>
+    <div className="absolute inset-0 grid" style={{ placeItems: 'center', padding: 28 }}>
       <div style={{
         display: 'grid', justifyItems: 'center', gap: 12, maxWidth: 460,
         textAlign: 'center', fontFamily: FONT_BODY,
       }}>
-        <div style={{ color: 'var(--ink-2)', fontSize: 13 }}>{notice.text}</div>
+        <div className="text-ink-2 text-13">{notice.text}</div>
         {address && (
           <Button onClick={onOpen} title={address.href}>
             {Ico.arrowUpRight(14)}
@@ -80,19 +81,25 @@ function LiveAppPanel({ notice, state, reloadKey, onOpen, onLaunch }) {
 
 export function ArtifactViewerBody({
   workspace,
-  // The viewer's Live edit layer (ENG-4227): `{ source }`, the code editor in
-  // the preview's place. Without it the body follows `workspace.mode`.
+  // The viewer's Live edit layer (ENG-4227): `{ source, onExitSource,
+  // editActions }`, the editor in the preview's place, its panel's close and
+  // its Save / Discard. Without it the body follows `workspace.mode`.
   layers = null,
+  // The side panel's element id, for the rail's tabs to point at.
+  sidePanelId,
   preview,
   review,
   stats = null,
   agentReview,
+  // The publish review's actions (ArtifactComparison `publishReview`).
+  publishReview = null,
 }) {
   const { t } = useTranslation('artifacts');
   const {
     draftUrl: draftPreviewUrl,
     contentVersion,
     document: documentPreview,
+    revisionDocument,
     error: err,
     setError: setErr,
     isText,
@@ -112,11 +119,21 @@ export function ArtifactViewerBody({
     url: previewUrl,
     doc: previewDoc = '',
     kind: previewKind,
+    // The app's theme for a page that follows it (ArtifactViewer): a see-through frame in that color scheme.
+    frameTheme = null,
+    frameName,
     iframeRef,
+    view: previewView = null,
+    onEditorView = null,
+    fitStyle = null,
     title,
     iframeReady,
     setIframeReady,
     onReload,
+    // A published app's preview: why it has none, and whether its token is
+    // past the viewer's deadline (only ever set for a published frame).
+    publishedFailure = null,
+    sessionEnded = false,
     reloadPhase = 'idle',
   } = preview;
   const {
@@ -124,9 +141,6 @@ export function ArtifactViewerBody({
     open: commentsOpen,
     enabled: commentsEnabled,
     inboxOpen,
-    setInboxOpen,
-    markersShown,
-    setMarkersShown,
     onToggle: toggleComments,
     userDir: commentUserDir,
     reportId: commentReportId,
@@ -137,6 +151,9 @@ export function ArtifactViewerBody({
     setTextSelection,
   } = review;
   const { busy: repairBusy, setBusy: setRepairBusy } = agentReview;
+  // A viewer of a shared artifact reads its comments and leaves none
+  // (ENG-5283). A missing key is an older server, which decides per write.
+  const canComment = comments?.capabilities?.canComment !== false;
   const sourcePath = workspace.source?.path || '';
   const htmlSource = !!workspace.source && (
     workspace.source.contentType === 'html'
@@ -144,8 +161,14 @@ export function ArtifactViewerBody({
     || /\.html?$/i.test(sourcePath)
   );
   const editorKey = htmlSource ? `${workspace.source.artifactId || ''}:${sourcePath}` : '';
-  const showEditor = (layers ? layers.source : workspace.mode === 'edit') && !!workspace.source;
+  const showEditor = (layers ? layers.source : workspace.mode === 'edit') && !!workspace.source && !workspace.source.binary;
   const [retainedEditorKey, setRetainedEditorKey] = useState('');
+  // The one side panel (ViewerSidePanel) holds whichever of Live edit, the
+  // comments inbox and Stats is open; the viewer keeps them exclusive.
+  const inboxShown = !!(commentsOpen && inboxOpen && commentsEnabled && commentUserDir && commentReportId);
+  const sideMode = showEditor ? 'source' : inboxShown ? 'comments' : stats?.open ? 'stats' : null;
+  // The Live edit panel's slot, where the editor renders its controls.
+  const [liveEditSlot, setLiveEditSlot] = useState(null);
   // Rejecting restores the pre-agent content over head. Once the artifact has
   // moved on, that also discards the work written since, so the server refuses
   // until the user has been told exactly that and said yes.
@@ -159,12 +182,9 @@ export function ArtifactViewerBody({
   // Once the preview has painted, prepare the HTML editor during idle time.
   // The first Edit click is then a surface swap, not a second parse/download;
   // after visiting Edit we keep both iframes alive for instant mode changes.
+  if (editorKey && retainedEditorKey !== editorKey && showEditor) setRetainedEditorKey(editorKey);
   useEffect(() => {
-    if (!editorKey || retainedEditorKey === editorKey) return undefined;
-    if (showEditor) {
-      setRetainedEditorKey(editorKey);
-      return undefined;
-    }
+    if (!editorKey || retainedEditorKey === editorKey || showEditor) return undefined;
     if (!iframeReady) return undefined;
     const prepare = () => setRetainedEditorKey(editorKey);
     if (typeof window.requestIdleCallback === 'function') {
@@ -175,7 +195,7 @@ export function ArtifactViewerBody({
     return () => window.clearTimeout(handle);
   }, [editorKey, iframeReady, retainedEditorKey, showEditor]);
 
-  const sourceEditor = workspace.source ? (
+  const sourceEditor = workspace.source && !workspace.source.binary ? (
     <ArtifactSourceEditor
       source={workspace.source}
       value={workspace.draft}
@@ -183,13 +203,22 @@ export function ArtifactViewerBody({
       onSave={(content) => workspace.save('Edited artifact', content)}
       draftUrl={draftPreviewUrl}
       loadImage={loadDraftImage}
+      active={showEditor}
+      previewView={previewView}
+      onViewChange={onEditorView}
+      editActions={layers?.editActions || null}
+      controlsTarget={liveEditSlot}
     />
   ) : null;
 
   const previewContent = err ? (
-    <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', padding: 28 }}>
-      <div style={{ color: 'var(--danger)', fontSize: 13, textAlign: 'center', maxWidth: 460, fontFamily: FONT_BODY }}>{err}</div>
-    </div>
+    publishedFailure ? (
+      <PublishedPreviewNotice message={err} reason={publishedFailure.reason} url={publishedFailure.url} onReload={onReload} />
+    ) : (
+      <div className="absolute inset-0 grid" style={{ placeItems: 'center', padding: 28 }}>
+        <div style={{ color: 'var(--danger)', fontSize: 13, textAlign: 'center', maxWidth: 460, fontFamily: FONT_BODY }}>{err}</div>
+      </div>
+    )
   ) : liveApp ? (
     <LiveAppPanel {...liveApp} />
   ) : documentPreview ? (
@@ -201,10 +230,7 @@ export function ArtifactViewerBody({
       <div
         ref={textContentRef}
         onMouseUp={captureTextSelection}
-        style={{
-          maxWidth: 920, margin: '0 auto', padding: '24px 28px',
-          background: 'var(--surface)', minHeight: '100%',
-        }}
+        className="bg-surface min-h-full" style={{ maxWidth: 920, margin: '0 auto', padding: '24px 28px' }}
       >
         {textExt === '.md' ? (
           <MarkdownContent text={textPreview.content} id={artifact.path} loadImage={loadDraftImage} />
@@ -237,15 +263,15 @@ export function ArtifactViewerBody({
     )
   ) : isImage ? (
     imageFailed ? (
-      <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', padding: 28 }}>
+      <div className="absolute inset-0 grid" style={{ placeItems: 'center', padding: 28 }}>
         <div style={{ color: 'var(--ink-3)', fontSize: 13, fontFamily: FONT_BODY }}>{t('body.imageFailed')}</div>
       </div>
     ) : imageSrc ? (
-      <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
+      <div className="absolute inset-0 flex items-center justify-center p-6">
         <img
           src={imageSrc}
           alt={title || t('body.artifactPreview')}
-          style={{ maxWidth: '100%', maxHeight: '100%', width: 'auto', height: 'auto', objectFit: 'contain' }}
+          className="max-w-full w-auto h-auto object-contain" style={{ maxHeight: '100%' }}
         />
       </div>
     ) : (
@@ -255,7 +281,9 @@ export function ArtifactViewerBody({
     <>
       {(previewUrl || previewDoc) && (
         <iframe
+          key={frameName}
           ref={iframeRef}
+          name={frameName}
           title={title || t('body.artifactPreview')}
           // The comment-layer activation flag (when applicable) is already
           // baked into previewUrl/previewDoc at mount time, so neither prop
@@ -263,15 +291,29 @@ export function ArtifactViewerBody({
           src={previewUrl || undefined}
           srcDoc={previewDoc || undefined}
           onLoad={() => { setIframeReady(true); layer.onIframeLoad(); }}
-          sandbox={previewKind === 'proxy'
-            ? 'allow-scripts allow-same-origin allow-popups allow-forms allow-modals'
-            : 'allow-scripts allow-popups allow-forms allow-modals'}
+          // A local proxy and a published app are origins of their own, so
+          // allow-same-origin keeps theirs, never Cowork's. A published app
+          // gets what the published page's frame has.
+          sandbox={previewKind === 'published'
+            ? PUBLISHED_FRAME_SANDBOX
+            : previewKind === 'proxy'
+              ? 'allow-scripts allow-same-origin allow-popups allow-forms allow-modals'
+              : 'allow-scripts allow-popups allow-forms allow-modals'}
+          allow={previewKind === 'published' ? PUBLISHED_FRAME_ALLOW : undefined}
+          // Past the deadline the app's frame takes no input at all: the
+          // overlay stops the pointer, inert stops keys and Tab.
+          inert={sessionEnded}
           style={{
-            width: '100%', height: '100%', border: 0, background: '#fff',
+            width: '100%', height: '100%', border: 0,
+            ...(frameTheme ? { background: 'transparent', colorScheme: frameTheme } : { background: '#fff' }),
             opacity: iframeReady ? 1 : 0, transition: 'opacity var(--dur-layout) ease',
+            // A page cut off with nothing to scroll: as tall as it asks,
+            // scaled to fit (usePreviewFit).
+            ...fitStyle,
           }}
         />
       )}
+      {sessionEnded && <PublishedSessionEnded onReload={onReload} frameRef={iframeRef} />}
       {/* Under the reload cover the page reloads unseen: no placeholder
           flashes in between, the cover itself is the wait. */}
       {(loading || !(previewUrl || previewDoc) || !iframeReady) && reloadPhase === 'idle' && <PreviewPlaceholder />}
@@ -289,8 +331,10 @@ export function ArtifactViewerBody({
   return (
     <>
       {/* Text renders inline; other artifacts use a sandboxed iframe. */}
-      <div className={`artifact-viewer-body${commentsOpen && inboxOpen ? ' has-comments-inbox' : ''}`}>
-        <div className="artifact-review-stage">
+      <div className="artifact-viewer-body">
+        {/* With Comments' pill the page ends above a margin, and the pill
+            sits on the edge between them, as Live edit's does. */}
+        <div className={`artifact-review-stage${commentsOpen && commentsEnabled ? ' has-mode-pill' : ''}`}>
           <div className="artifact-viewer-canvas" style={{ overflow: isText ? 'auto' : 'hidden' }}>
             {/* A framed preview sits in its surface from the first render. The
                 workspace source loads separately and, on a slow connection,
@@ -308,21 +352,20 @@ export function ArtifactViewerBody({
               </>
             ) : showEditor ? sourceEditor : previewContent}
           </div>
-          {/* The compact toolbar is for placing and revealing comments. The
-              inbox replaces it while open so controls never overlap. */}
-          {commentsOpen && commentsEnabled && !inboxOpen && (
+          {/* The compact toolbar is for placing and revealing comments. It
+              shows with the inbox, and closing either turns Comments off.
+              Not over a published app: its frame holds only the app's own
+              code, with no comment layer to place a pin, so Comment would do
+              nothing; its comments are left in the inbox's composer. Nor for
+              a viewer, who reads comments but places none (ENG-5283). */}
+          {commentsOpen && commentsEnabled && previewKind !== 'published' && canComment && (
             <CommentsToolbar
               mode={layer.mode}
-              onToggleMode={layer.toggleMode}
-              inboxOpen={inboxOpen}
-              onToggleInbox={() => setInboxOpen((v) => !v)}
-              markersShown={markersShown}
-              onToggleMarkers={() => setMarkersShown((v) => !v)}
-              onClose={toggleComments}
+              onChangeMode={(on) => layer.setPlacing?.(on)}
             />
           )}
           {/* Stats replaces the comments chrome, so no composer opens beside it. */}
-          {textSelection && commentsOpen && !stats?.open && (
+          {textSelection && commentsOpen && !stats?.open && canComment && (
             <TextSelectionComment
               selection={textSelection}
               onCancel={() => setTextSelection(null)}
@@ -330,51 +373,76 @@ export function ArtifactViewerBody({
             />
           )}
         </div>
-        {/* Review is a docked workspace on desktop and a full panel on compact screens. */}
-        {commentsOpen && inboxOpen && commentsEnabled && commentUserDir && commentReportId && (
-          <CommentsPanel
-            threads={comments.threads}
-            anchorStates={layer.anchorStates}
-            error={comments.error}
-            expired={comments.expired}
-            viewer={comments.viewer}
-            capabilities={comments.capabilities}
-            onStatus={review.onStatus || comments.setStatus}
-            agentBusy={repairBusy}
-            agentWorkingThreadId={workspace.repair?.status === 'queued'
-              ? workspace.repair.commentThreadId
-              : null}
-            onAddressWithAgent={workspace.capabilities?.canAddressWithAgent !== false
-              ? addressCommentWithAgent
-              : undefined}
-            onDeleteThread={comments.deleteThread}
-            onCreate={createArtifactComment}
-            onHoverThread={layer.hlOn}
-            onLeaveThread={layer.hlOff}
-            onFocusThread={layer.focus}
-            onClose={() => setInboxOpen(false)}
-          />
-        )}
-        {stats?.open && (
-          <StatsPanel
-            data={stats.controller?.data ?? null}
-            loading={!!stats.controller?.loading}
-            error={stats.controller?.error ?? null}
-            trackingBusy={!!stats.controller?.trackingBusy}
-            accessMode={stats.accessMode}
-            accessLoaded={!!stats.accessLoaded}
-            onToggleTracking={stats.controller?.setTracking}
-            onRetry={stats.controller?.reload}
-            onClose={stats.onClose}
-          />
-        )}
+        {/* Docked beside the stage on desktop, over it on compact screens. */}
+        <ViewerSidePanel
+          id={sidePanelId}
+          mode={sideMode}
+          label={sideMode ? t(`layers.${sideMode}`) : undefined}
+        >
+          {(mode) => (mode === 'source' ? (
+            <LiveEditPanel slotRef={setLiveEditSlot} onClose={layers?.onExitSource || null} />
+          ) : mode === 'comments' ? (
+            <CommentsPanel
+              threads={comments.threads}
+              anchorStates={layer.anchorStates}
+              error={comments.error}
+              expired={comments.expired}
+              viewer={comments.viewer}
+              capabilities={comments.capabilities}
+              onStatus={review.onStatus || comments.setStatus}
+              agentBusy={repairBusy}
+              agentWorkingThreadId={review.agentRunningThreadId
+                || (workspace.repair?.status === 'queued' ? workspace.repair.commentThreadId : null)}
+              agentQueuedThreadIds={review.agentQueuedThreadIds}
+              onAddressWithAgent={workspace.capabilities?.canAddressWithAgent !== false
+                ? addressCommentWithAgent
+                : undefined}
+              onDeleteThread={comments.deleteThread}
+              onEditThread={comments.editThread}
+              onCreate={review.onCreateFromPanel || createArtifactComment}
+              onReply={review.onReply}
+              onEditReply={comments.editReply}
+              onDeleteReply={comments.deleteReply}
+              anchor={review.draftAnchor}
+              pickIgnored={review.pickIgnored}
+              onClearAnchor={review.clearDraftAnchor}
+              onDraftChange={review.onDraftChange}
+              expandedId={review.setExpandedCommentId ? review.expandedCommentId ?? null : undefined}
+              onExpandedChange={review.setExpandedCommentId}
+              loadImage={review.loadCommentImage}
+              onHoverThread={layer.hlOn}
+              onLeaveThread={layer.hlOff}
+              onFocusThread={layer.focus}
+              onClose={toggleComments}
+            />
+          ) : (
+            <StatsPanel
+              data={stats?.controller?.data ?? null}
+              loading={!!stats?.controller?.loading}
+              error={stats?.controller?.error ?? null}
+              trackingBusy={!!stats?.controller?.trackingBusy}
+              deleting={!!stats?.controller?.deleting}
+              viewer={stats?.controller?.viewer ?? null}
+              accessMode={stats?.accessMode}
+              accessLoaded={!!stats?.accessLoaded}
+              onToggleTracking={stats?.controller?.setTracking}
+              onOpenViewer={stats?.controller?.openViewer}
+              onCloseViewer={stats?.controller?.closeViewer}
+              onDeleteAnalytics={stats?.controller?.deleteAnalytics}
+              onRetry={stats?.controller?.reload}
+              onClose={stats?.onClose}
+            />
+          ))}
+        </ViewerSidePanel>
         <ArtifactComparison
           comparison={workspace.comparison}
           busy={repairBusy || workspace.status === 'saving'}
           contentType={workspace.source?.contentType}
           baseUrl={draftPreviewUrl}
+          documentFor={revisionDocument}
           onClose={() => workspace.setComparison(null)}
           onRestore={workspace.restoreRevision}
+          publishReview={publishReview}
           onReject={async () => {
             setRepairBusy(true);
             try {

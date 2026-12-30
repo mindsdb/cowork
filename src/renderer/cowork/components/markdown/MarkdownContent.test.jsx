@@ -256,7 +256,7 @@ describe('isArtifactLocalPath — dead-by-construction pod shapes (ENG-2421)', (
 });
 
 describe('MarkdownContent artifact-local-path backstop (end-to-end)', () => {
-  const PANEL_HINT = 'Live Artifacts panel';
+  const PANEL_HINT = 'Artifacts panel';
 
   it('renders a POSIX artifact path as inert text pointing at the panel, not a link', () => {
     const path = '/Users/me/.cowork/projects/general/.anton/artifacts/x/Scorecard.xlsx';
@@ -736,7 +736,7 @@ describe('MarkdownContent softBreaks', () => {
 });
 
 describe('MarkdownContent neutralizeLoopback', () => {
-  const PANEL_HINT = 'Live Artifacts panel';
+  const PANEL_HINT = 'Artifacts panel';
   const LOOPBACK = '[Open the preview](http://localhost:3000/)';
 
   it('neutralises a loopback link on web without the assistant-only rewrites', () => {

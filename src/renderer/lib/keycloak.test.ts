@@ -13,9 +13,11 @@ const instance = vi.hoisted(() => ({
   onAuthError: undefined as undefined | (() => void),
   login: vi.fn(),
   logout: vi.fn(async () => {}),
-  updateToken: vi.fn(async (_minValidity?: number) => false),
-  isTokenExpired: vi.fn((_minValidity?: number) => false),
+  updateToken: vi.fn<(minValidity?: number) => Promise<boolean>>(async () => false),
+  isTokenExpired: vi.fn<(minValidity?: number) => boolean>(() => false),
   clearToken: vi.fn(),
+  createLoginUrl: vi.fn(async (options?: { redirectUri?: string }) =>
+    `https://auth.example/auth?redirect_uri=${encodeURIComponent(options?.redirectUri ?? '')}&state=s-42`),
 }));
 vi.mock('keycloak-js', () => ({ default: vi.fn(function () { return instance; }) }));
 
@@ -24,6 +26,9 @@ const previews = vi.hoisted(() => ({
   closeLiveAppPreviewsForSignOut: vi.fn(async () => {}),
 }));
 vi.mock('../cowork/lib/liveAppPreview', () => previews);
+
+const viewSession = vi.hoisted(() => ({ endViewSession: vi.fn(async () => {}) }));
+vi.mock('./viewSession', () => viewSession);
 
 import { MINDS_KEYCLOAK_URL } from './mindsUrls';
 import {
@@ -111,6 +116,7 @@ function signedIn(options: {
 beforeEach(() => {
   previews.closeLiveAppPreviews.mockReset().mockResolvedValue(undefined);
   previews.closeLiveAppPreviewsForSignOut.mockReset().mockResolvedValue(undefined);
+  viewSession.endViewSession.mockReset().mockResolvedValue(undefined);
   __resetOrganizationTransitionForTests();
   lockHeld = false;
   locks.request.mockClear();
@@ -146,8 +152,25 @@ describe('keycloak logout()', () => {
     await logout();
     expect(instance.logout).toHaveBeenCalledTimes(1);
     expect(instance.logout).toHaveBeenCalledWith(
-      expect.objectContaining({ redirectUri: expect.any(String) }),
+      expect.objectContaining({ redirectUri: `${window.location.origin}/` }),
     );
+  });
+});
+
+describe('keycloak sign-in after an auth error', () => {
+  afterEach(() => {
+    window.history.replaceState(null, '', '/');
+    window.localStorage.clear();
+  });
+
+  it('signs in through the site root and holds the open page for the return', async () => {
+    window.history.replaceState(null, '', '/c/42');
+    instance.onAuthError?.();
+    expect(instance.login).toHaveBeenCalledWith({ redirectUri: `${window.location.origin}/` });
+    // keycloak-js's login builds its URL here, which picks the state.
+    await instance.createLoginUrl({ redirectUri: `${window.location.origin}/` });
+    expect(JSON.parse(window.localStorage.getItem('anton.signInReturn.s-42') ?? 'null'))
+      .toMatchObject({ path: '/c/42' });
   });
 });
 
@@ -161,6 +184,70 @@ it('closes app previews before ending the account session', async () => {
   await pending;
   expect(instance.logout).toHaveBeenCalledOnce();
   expect(previews.closeLiveAppPreviews).not.toHaveBeenCalled();
+});
+
+it('clears the view session before ending the account session', async () => {
+  keycloak.authenticated = true;
+  let release: () => void = () => {};
+  viewSession.endViewSession.mockReturnValueOnce(new Promise<void>(resolve => { release = resolve; }));
+  const pending = logout();
+  await vi.waitFor(() => expect(viewSession.endViewSession).toHaveBeenCalledOnce());
+  expect(instance.logout).not.toHaveBeenCalled();
+  release();
+  await pending;
+  expect(instance.logout).toHaveBeenCalledOnce();
+});
+
+it('ends the view session while the previews close, not after', async () => {
+  keycloak.authenticated = true;
+  let releasePreviews: () => void = () => {};
+  previews.closeLiveAppPreviewsForSignOut.mockReturnValueOnce(new Promise<void>(resolve => { releasePreviews = resolve; }));
+  const pending = logout();
+  await vi.waitFor(() => expect(viewSession.endViewSession).toHaveBeenCalledOnce());
+  expect(instance.logout).not.toHaveBeenCalled();
+  releasePreviews();
+  await pending;
+  expect(instance.logout).toHaveBeenCalledOnce();
+});
+
+it('ends the account session even when closing the previews throws', async () => {
+  keycloak.authenticated = true;
+  previews.closeLiveAppPreviewsForSignOut.mockRejectedValueOnce(new Error('preview close failed'));
+  await logout();
+  expect(viewSession.endViewSession).toHaveBeenCalledOnce();
+  expect(instance.logout).toHaveBeenCalledOnce();
+});
+
+it('clears cached conversations and drafts before the Keycloak redirect', async () => {
+  keycloak.authenticated = true;
+  localStorage.setItem('anton:conv-turns:conv-1', '{"m1":{"steps":[{"output":"secret"}]}}');
+  localStorage.setItem('anton.composerDrafts', '{"v":1}');
+  localStorage.setItem('anton.theme', 'dark');
+  let leftAtRedirect: (string | null)[] = [];
+  instance.logout.mockImplementationOnce(async () => {
+    leftAtRedirect = [localStorage.getItem('anton:conv-turns:conv-1'), localStorage.getItem('anton.composerDrafts')];
+  });
+
+  await logout();
+
+  expect(instance.logout).toHaveBeenCalledOnce();
+  expect(leftAtRedirect).toEqual([null, null]);
+  expect(localStorage.getItem('anton.theme')).toBe('dark');
+  localStorage.clear();
+});
+
+it('keeps cached data when there is no account session to end', async () => {
+  keycloak.authenticated = false;
+  localStorage.setItem('anton:conv-turns:conv-1', '{}');
+  await logout();
+  expect(localStorage.getItem('anton:conv-turns:conv-1')).toBe('{}');
+  localStorage.clear();
+});
+
+it('does not touch the view session when there is no account session', async () => {
+  keycloak.authenticated = false;
+  await logout();
+  expect(viewSession.endViewSession).not.toHaveBeenCalled();
 });
 
 describe('getAccessToken()', () => {
@@ -338,10 +425,7 @@ describe('listWebOrganizations()', () => {
     })],
   ])('hides organizations behind %s', async (_description, capabilityRequest) => {
     signedIn();
-    const organizationRequest = vi.fn(async (
-      _input: RequestInfo | URL,
-      _init?: RequestInit,
-    ) => jsonResponse(200, []));
+    const organizationRequest = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>(async () => jsonResponse(200, []));
     vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL, init?: RequestInit) => (
       input === capabilityUrl
         ? capabilityRequest()
@@ -358,10 +442,7 @@ describe('listWebOrganizations()', () => {
   it('bounds a capability request that never settles', async () => {
     vi.useFakeTimers();
     signedIn();
-    const organizationRequest = vi.fn(async (
-      _input: RequestInfo | URL,
-      _init?: RequestInit,
-    ) => jsonResponse(200, []));
+    const organizationRequest = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>(async () => jsonResponse(200, []));
     vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
       if (input !== capabilityUrl) return organizationRequest(input, init);
       return new Promise<Response>((_resolve, reject) => {
@@ -572,10 +653,7 @@ describe('switchWebOrganization()', () => {
     })],
   ])('does not send the switch PUT behind %s', async (_description, capabilityRequest) => {
     signedIn();
-    const switchRequest = vi.fn(async (
-      _input: RequestInfo | URL,
-      _init?: RequestInit,
-    ) => jsonResponse(204));
+    const switchRequest = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>(async () => jsonResponse(204));
     vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL, init?: RequestInit) => (
       input === capabilityUrl
         ? capabilityRequest()
@@ -594,10 +672,7 @@ describe('switchWebOrganization()', () => {
 
   it('honors a mandatory reload response from the capability boundary', async () => {
     signedIn();
-    const switchRequest = vi.fn(async (
-      _input: RequestInfo | URL,
-      _init?: RequestInit,
-    ) => jsonResponse(204));
+    const switchRequest = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>(async () => jsonResponse(204));
     vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
       if (input !== capabilityUrl) return switchRequest(input, init);
       return Promise.resolve(new Response(null, {

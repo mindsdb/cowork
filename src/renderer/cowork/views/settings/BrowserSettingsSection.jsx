@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Info } from 'lucide-react';
 import { Section, SettingsGroup } from './settingsLayout';
-import { asksToApprove, showsOnlyWhenNeeded } from '../../lib/browserPrefs';
+import { asksToApprove, learnsFromSites, showsOnlyWhenNeeded } from '../../lib/browserPrefs';
 import { Switch } from '../../components/ui/Switch';
 import { Tooltip } from '../../components/ui/Tooltip';
 import Button from '../../components/ui/Button';
 import Badge from '../../components/ui/Badge';
 import { Field, Input } from '../../components/ui';
 import { signOutOfBrowserSites, testDecisionModel } from '../../api';
+import { trackSettingsChanged } from '../../lib/analytics';
 import { hasDecisionsModel, readBrowseStatus } from '../../lib/browseStatus';
 import { llmViaMindsHub } from '../../lib/voice/voicePrefs';
 import { host, onInAppBrowserRegistered } from '../../../platform/host';
@@ -59,7 +60,7 @@ import i18n, { useTranslation } from '../../../lib/i18n';
    needs no browser server, not to keep its pages from MindsHub. On the
    desktop it also says that the agent's code runs as the person.
 
-   Every desktop also gets a switch for the agent's anonymous usage events, in
+   Every desktop also gets a switch for the agent's usage events, in
    its own group whatever the browser's status, since it covers all of the
    agent's events, not only the browser's.
 
@@ -116,6 +117,10 @@ export function onlyWhenNeededHelp(agentLabel) {
   return i18n.t('settingsTools:browser.onlyWhenNeededHelp', { agent: agentLabel });
 }
 
+export function learnFromSitesHelp(agentLabel) {
+  return i18n.t('settingsTools:browser.learnFromSitesHelp', { agent: agentLabel });
+}
+
 export default function BrowserSettingsSection({ settings, setSetting, agentLabel = 'Anton', signedInToMindsHub = false }) {
   const { t } = useTranslation('settingsTools');
   // The last BrowseStatus answer (api.js), or null before the first one.
@@ -138,21 +143,20 @@ export default function BrowserSettingsSection({ settings, setSetting, agentLabe
   // Whether the newest status read is still out.
   const reading = useRef(false);
 
-  const loadStatus = useCallback(async () => {
+  const loadStatus = useCallback(() => {
     lastRead.current += 1;
     const read = lastRead.current;
     reading.current = true;
-    try {
-      const answer = await readBrowseStatus();
+    return readBrowseStatus().then((answer) => {
       if (read !== lastRead.current) return;
       setStatus(answer);
       setReadFailed(false);
-    } catch {
+    }, () => {
       // A failed read keeps the last answer, if there was one.
       if (read === lastRead.current) setReadFailed(true);
-    } finally {
+    }).finally(() => {
       if (read === lastRead.current) reading.current = false;
-    }
+    });
   }, []);
 
   useEffect(() => {
@@ -218,7 +222,8 @@ export default function BrowserSettingsSection({ settings, setSetting, agentLabe
 
   const saveUsageEvents = async (on) => {
     setUsageEvents(on);
-    if (!(await host.setUsageEventsPref(on).catch(() => false))) setUsageEvents(!on);
+    if (await host.setUsageEventsPref(on).catch(() => false)) trackSettingsChanged('agent', ['usageEvents']);
+    else setUsageEvents(!on);
   };
 
   const signOutRow = (
@@ -263,7 +268,7 @@ export default function BrowserSettingsSection({ settings, setSetting, agentLabe
 
   const testDecisions = async () => {
     setDecisionTest({ busy: true, passed: false, note: '' });
-    let answer = null;
+    let answer;
     try {
       // '***' is the stored key, which the server sends only to the stored endpoint.
       answer = await testDecisionModel({ url: decisionUrl, apiKey: decisionKey, model: (settings.decisionModel ?? '').trim() });
@@ -393,6 +398,17 @@ export default function BrowserSettingsSection({ settings, setSetting, agentLabe
                 </span>
               </Tooltip>
             </Section>
+            {/* The person's setting (learn_from_sites), on unless turned off.
+                Only the desktop's own browser keeps lessons. */}
+            {inApp && (
+              <Section title={t('browser.learnFromSitesTitle')} subtitle={learnFromSitesHelp(agentLabel)}>
+                <Switch
+                  checked={learnsFromSites(settings)}
+                  onCheckedChange={(on) => setSetting('learnFromSites', on)}
+                  aria-label={t('browser.learnFromSitesTitle')}
+                />
+              </Section>
+            )}
             {signOutRow}
           </>
         )}

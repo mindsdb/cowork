@@ -7,7 +7,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { vi } from 'vitest';
-import type { PageSnapshot, StepRequest } from '../src/shared/browser-contract';
+import type { InspectAnswer, PageSnapshot, StepRequest } from '../src/shared/browser-contract';
 import { BrowserSessions, type TabFactory, type TabHooks, type TabView } from '../src/main/browser-sessions';
 import { BrowserStore } from '../src/main/browser-store';
 
@@ -47,7 +47,16 @@ export function fakeFactory(): TabFactory & { tabs: FakeTab[] } {
         act: vi.fn(async (request: StepRequest) => {
           tab.actions.push(request);
         }),
-        screenshot: vi.fn(async () => ({ jpeg: Buffer.from([0xff, 0xd8, 0xff, 0xd9]), width: 1024, height: 640 })),
+        settleAfterStep: vi.fn(async () => {}),
+        screenshot: vi.fn(async (_annotate: boolean, _quality: number, element?: number) => (
+          { jpeg: Buffer.from([0xff, 0xd8, 0xff, 0xd9]), width: 1024, height: 640, ...(element === undefined ? {} : { element }) }
+        )),
+        inspect: vi.fn(async (): Promise<InspectAnswer> => ({
+          url: current,
+          html: '<form><input n="1" type="search" aria-label="Search"></form>',
+          elements: [FAKE_PAGE.elements[0]],
+          truncated: false,
+        })),
         load: vi.fn(async (next: string) => {
           current = next;
         }),

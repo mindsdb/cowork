@@ -20,7 +20,7 @@ import { useTranslation } from '../../../lib/i18n';
 const COLLAPSE_KEY = 'anton.onboarding.sidebarCollapsed';
 const STEPS_ID = 'onboarding-sidebar-steps';
 
-export default function OnboardingChecklist({ onStartChat, onOpenExamples }) {
+export default function OnboardingChecklist({ onStartChat, onOpenExamples, onOpenOwnWork }) {
   const { steps, isComplete, completedCount, total, allDone, dismissed, dismiss } = useOnboarding();
   const toastManager = useToastManager();
   const { t } = useTranslation('setup');
@@ -42,12 +42,18 @@ export default function OnboardingChecklist({ onStartChat, onOpenExamples }) {
   // card by then, so the still-unticked step is signal enough. A throw is
   // the silent case, so that one gets a toast.
   const start = async (step) => {
-    if (isComplete(step.id) || startingSteps.current.has(step.id)) return;
+    // One start at a time: a second row clicked while one is still starting
+    // would open a second chat the person never reads.
+    if (isComplete(step.id) || startingSteps.current.size > 0) return;
     trackOnboardingRowClicked(step.id);
     // The examples live on Home. Nothing is sent here, so the step is not
     // completed by the click: Home completes it when an example goes out.
     if (step.opensExamples) {
       onOpenExamples?.();
+      return;
+    }
+    if (step.opensOwnWork) {
+      onOpenOwnWork?.();
       return;
     }
     startingSteps.current.add(step.id);
@@ -65,20 +71,20 @@ export default function OnboardingChecklist({ onStartChat, onOpenExamples }) {
   const header = (
     <button
       type="button"
-      className="onboarding-collapse-toggle flex items-baseline gap-2 w-full font-[inherit] text-left border-0 cursor-pointer rounded-[var(--r-sm)] py-1 px-[6px]"
+      className="onboarding-collapse-toggle flex items-baseline gap-2 w-full font-[inherit] text-left border-0 cursor-pointer rounded-[var(--r-sm)] py-1 px-1.5"
       onClick={() => setCollapsed((c) => !c)}
       aria-expanded={!collapsed}
       aria-controls={STEPS_ID}
     >
-      <span className="flex-1 text-[13px] font-[650] text-strong">
+      <span className="flex-1 text-13 font-[650] text-strong">
         {t('checklist.title')}
       </span>
-      <span className="text-[11.5px] font-medium text-[var(--frost-600)] tabular-nums">
+      <span className="text-sm font-medium text-[var(--ink-3)] tabular-nums">
         {completedCount}/{total}
       </span>
       <span
         aria-hidden
-        className="inline-flex shrink-0 self-center text-[var(--frost-600)] [transition:transform_var(--dur-layout)_ease]"
+        className="inline-flex shrink-0 self-center text-[var(--ink-3)] [transition:transform_var(--dur-layout)_ease]"
         style={{ transform: collapsed ? 'rotate(0deg)' : 'rotate(180deg)' }}
       >
         {Ico.chevDown(14)}
@@ -91,7 +97,7 @@ export default function OnboardingChecklist({ onStartChat, onOpenExamples }) {
   const closeBtn = (
     <button
       type="button"
-      className="onboarding-collapse-toggle inline-flex shrink-0 self-center border-0 cursor-pointer rounded-[var(--r-sm)] p-1 text-[var(--frost-600)]"
+      className="onboarding-collapse-toggle inline-flex shrink-0 self-center border-0 cursor-pointer rounded-[var(--r-sm)] p-1 text-[var(--ink-3)]"
       aria-label={t('checklist.closeAriaLabel')}
       title={t('checklist.close')}
       onClick={dismiss}
@@ -106,10 +112,10 @@ export default function OnboardingChecklist({ onStartChat, onOpenExamples }) {
   const progress = (
     <div
       aria-hidden
-      className="h-1 rounded-[2px] mt-[6px] mx-[6px] mb-2 bg-[color-mix(in_srgb,var(--ink)_8%,transparent)] overflow-hidden"
+      className="h-1 rounded-sm mt-1.5 mx-1.5 mb-2 bg-[color-mix(in_srgb,var(--ink)_8%,transparent)] overflow-hidden"
     >
       <div
-        className="h-full rounded-[2px] bg-accent [transition:width_var(--dur-layout)_var(--ease-out)]"
+        className="h-full rounded-sm bg-accent [transition:width_var(--dur-layout)_var(--ease-out)]"
         style={{ width: `${(completedCount / total) * 100}%` }}
       />
     </div>
@@ -119,7 +125,7 @@ export default function OnboardingChecklist({ onStartChat, onOpenExamples }) {
     <OnboardingComplete onDismiss={dismiss} />
   ) : (
     <>
-      <div className="flex items-center gap-[2px]">
+      <div className="flex items-center gap-0.5">
         {header}
         {closeBtn}
       </div>
@@ -134,8 +140,10 @@ export default function OnboardingChecklist({ onStartChat, onOpenExamples }) {
         }}
       >
         {/* `inert` when collapsed keeps the hidden steps out of tab order
-            and the accessibility tree — height/opacity alone don't. */}
-        <div className="overflow-hidden min-h-0" inert={collapsed || undefined}>
+            and the accessibility tree — height/opacity alone don't.
+            No `min-h-0`: `overflow-hidden` already lets the row reach 0, and
+            with both, Safari keeps the height from the narrow sidebar. */}
+        <div className="overflow-hidden" inert={collapsed || undefined}>
           {progress}
           <div className="flex flex-col">
             {steps.map((step) => (
@@ -148,7 +156,7 @@ export default function OnboardingChecklist({ onStartChat, onOpenExamples }) {
   );
 
   return (
-    <div className="shrink-0 mt-1 mx-[10px] mb-2 [animation:fadein-up_var(--dur-layout)_ease-out_both]">
+    <div className="shrink-0 mt-1 mx-2.5 mb-2 [animation:fadein-up_var(--dur-layout)_ease-out_both]">
       <div className="onboarding-card p-3">{body}</div>
     </div>
   );

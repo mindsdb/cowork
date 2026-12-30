@@ -18,6 +18,8 @@ export function WorkingFolderBox({
   defaultOpen = true,
   conversationId = null,
   onAddressWithAgent,
+  onOpenDoc,
+  onShowArtifact,
 }) {
   const { t } = useTranslation('shell');
   const liveApps = useLiveApps();
@@ -39,6 +41,8 @@ export function WorkingFolderBox({
           isStreaming={isStreaming}
           conversationId={conversationId}
           onAddressWithAgent={onAddressWithAgent}
+          onOpenDoc={onOpenDoc}
+          onShowArtifact={onShowArtifact}
           onProjectResolved={setResolvedProjectId}
           receivedCopy={receivedCopy}
           onReceivedCopyShown={() => setReceivedCopy(null)}

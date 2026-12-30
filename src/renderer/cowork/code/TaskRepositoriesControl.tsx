@@ -9,7 +9,7 @@ import {
   type TaskRepositorySetup,
 } from './repositorySetupModels';
 import { TaskRepositoryDrawer } from './TaskRepositoryDrawer';
-import { useTranslation } from '../../lib/i18n';
+import i18n, { useTranslation } from '../../lib/i18n';
 
 export function TaskRepositoriesControl({
   projectId,
@@ -21,6 +21,7 @@ export function TaskRepositoriesControl({
   resourceStates = [],
   computers = [],
   onApply,
+  onRefresh,
 }: {
   projectId: string;
   resources: ProjectResource[];
@@ -29,6 +30,8 @@ export function TaskRepositoriesControl({
   local: boolean;
   disabled?: boolean;
   onApply: (ids: string[], setup: TaskRepositorySetup | undefined) => void;
+  // Refresh re-reads the checkouts here; the owner re-checks what it knows of them.
+  onRefresh?: () => void;
   resourceStates?: ProjectResourceState[];
   computers?: CodeComputer[];
 }) {
@@ -40,11 +43,14 @@ export function TaskRepositoriesControl({
   const [revision, setRevision] = useState(0);
   const [leftOffset, setLeftOffset] = useState(0);
   const anchor = useRef<HTMLDivElement>(null);
+  const [seen, setSeen] = useState({ projectId, open, local, revision });
+  if (seen.projectId !== projectId || seen.open !== open || seen.local !== local || seen.revision !== revision) {
+    setSeen({ projectId, open, local, revision });
+    if (open && local) { setLoading(true); setError(''); }
+  }
   useEffect(() => {
     if (!open || !local) return;
     let active = true;
-    setLoading(true);
-    setError('');
     codingApi
       .repositoryStatus(projectId)
       .then((page) => {
@@ -53,7 +59,7 @@ export function TaskRepositoriesControl({
       .catch((reason) => {
         if (active)
           setError(
-            reason instanceof Error ? reason.message : t('taskRepositories.checkFailed'),
+            reason instanceof Error ? reason.message : i18n.t('taskRepositories.checkFailed', { ns: 'code' }),
           );
       })
       .finally(() => {
@@ -101,7 +107,10 @@ export function TaskRepositoriesControl({
           error={error}
           local={local}
           leftOffset={leftOffset}
-          onRefresh={() => setRevision((value) => value + 1)}
+          onRefresh={() => {
+            setRevision((value) => value + 1);
+            onRefresh?.();
+          }}
           onClose={() => setOpen(false)}
           onApply={(ids, value) => {
             onApply(ids, local ? value : undefined);

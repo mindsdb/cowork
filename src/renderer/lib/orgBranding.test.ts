@@ -11,6 +11,7 @@ import {
   hasOrgBranding,
   orgStyle,
   parseOrgAppearance,
+  parseStyleCatalog,
   parseOrgBranding,
   resolveLook,
   trustedBrandImageUrl,
@@ -104,7 +105,7 @@ describe('parseOrgBranding', () => {
       logoUrl: LOGO,
       logoDarkUrl: LOGO_DARK,
       canEdit: true,
-      appearance: { ...ORG_LOOK, sidebarTitle: 'Acme Desk', skin: 'custom', membersCanChoose: false, guidelines: 'Use the logo on white.' },
+      appearance: { ...ORG_LOOK, sidebarTitle: 'Acme Desk', skin: 'custom', membersCanChoose: false, guidelines: 'Use the logo on white.', houseStyle: 'swiss', allowedStyles: ['swiss', 'editorial'] },
     }, AUTH);
     expect(parsed).toEqual({
       enabled: true,
@@ -119,6 +120,7 @@ describe('parseOrgBranding', () => {
         sidebarTitle: 'Acme Desk',
         accent: '#112233', backgroundLight: '#f0f0f0', backgroundDark: '#f0f0f0', font: 'mono', radius: 12, skin: 'custom',
         defaultTheme: 'light', greeting: 'Welcome to Acme', membersCanChoose: false, guidelines: 'Use the logo on white.',
+        houseStyle: 'swiss', allowedStyles: ['swiss', 'editorial'],
       },
     });
   });
@@ -152,6 +154,7 @@ describe('parseOrgBranding', () => {
       sidebar_title: null,
       accent: '#112233', background_light: '#f0f0f0', background_dark: '#f0f0f0', font: 'mono', radius: 12, skin: null,
       default_theme: 'light', greeting: 'Welcome to Acme', members_can_choose: false, guidelines: null,
+      house_style: null, allowed_styles: [],
     });
   });
 
@@ -161,6 +164,42 @@ describe('parseOrgBranding', () => {
     expect(hasOrgBranding(org({}, { iconUrl: null, logoUrl: null }))).toBe(false);
     expect(hasOrgBranding(org())).toBe(true);
     expect(hasOrgBranding(org({ greeting: 'Hi' }, { iconUrl: null, logoUrl: null }))).toBe(true);
+  });
+});
+
+describe('style fields', () => {
+  it('reads the house style and allowed styles, dropping malformed slugs and repeats', () => {
+    const a = parseOrgAppearance({ houseStyle: 'swiss', allowedStyles: ['swiss', 'Bad Slug', 'swiss', 7, 'teal-desktop'] });
+    expect(a.houseStyle).toBe('swiss');
+    expect(a.allowedStyles).toEqual(['swiss', 'teal-desktop']);
+    expect(parseOrgAppearance({ houseStyle: '-x', allowedStyles: 'swiss' })).toMatchObject({ houseStyle: null, allowedStyles: [] });
+    expect(parseOrgAppearance({ houseStyle: 'a'.repeat(65) }).houseStyle).toBeNull();
+    expect(parseOrgAppearance({})).toMatchObject({ houseStyle: null, allowedStyles: [] });
+  });
+
+  it('keeps a long allowed list whole: the server checks its length', () => {
+    const slugs = Array.from({ length: 300 }, (_, i) => `style-${i}`);
+    expect(parseOrgAppearance({ allowedStyles: slugs }).allowedStyles).toEqual(slugs);
+  });
+});
+
+describe('parseStyleCatalog', () => {
+  it('keeps well-formed entries in order, once each', () => {
+    expect(parseStyleCatalog([
+      { slug: 'swiss', name: 'Swiss', family: 'Modernist', tier: 'auto', page_kinds: ['deck', 3], one_line: ' Grid. ' },
+      { slug: 'swiss', name: 'Again' },
+      { slug: 'Bad', name: 'Bad' },
+      'swiss',
+      { slug: 'her', tier: 'asked' },
+    ])).toEqual([
+      { slug: 'swiss', name: 'Swiss', family: 'Modernist', oneLine: 'Grid.' },
+      { slug: 'her', name: 'her', family: '', oneLine: '' },
+    ]);
+  });
+
+  it('reads anything but a list as no catalog', () => {
+    expect(parseStyleCatalog(null)).toEqual([]);
+    expect(parseStyleCatalog({ detail: 'Not Found' })).toEqual([]);
   });
 });
 
@@ -274,6 +313,21 @@ describe('resolveLook — the order', () => {
       favicon: { href: ICON, source: 'org' },
     });
     expect(Object.values(look.lockedByOrg).every((v) => v === false)).toBe(true);
+  });
+
+  // The collapsed sidebar is a square: it takes the icon of whoever set the
+  // logo, not the wide logo itself.
+  it("tops the collapsed sidebar with the org's icon, not its logo", () => {
+    expect(resolve(org(ORG_LOOK), member()).railIcon).toBe(ICON);
+    // No icon set: the rail falls back to the logo.
+    expect(resolve(org(ORG_LOOK, { iconUrl: null }), member()).railIcon).toBeNull();
+    // The member's own logo is theirs to show as is.
+    expect(resolve(org(ORG_LOOK), member({ navLogo: 'data:image/png;base64,bG9nbw==' })).railIcon).toBeNull();
+    // A deployment brand: its icon.
+    const deployment = { ...STOCK_DEPLOYMENT, logoUrl: '/brand/logo.png', iconUrl: '/brand/icon.png' };
+    expect(resolve(null, member(), deployment).railIcon).toBe('/brand/icon.png');
+    // Stock: nothing, the rail shows the product mark.
+    expect(resolve(null, member()).railIcon).toBeNull();
   });
 
   it('uses the dark-background logo in dark theme when the org set one', () => {

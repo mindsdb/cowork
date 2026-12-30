@@ -1,5 +1,5 @@
-// The mobile app's soft push prompt (ENG-4023). Shown once, right after the
-// user starts their first task, instead of the OS prompt at launch: the OS
+// The mobile app's soft push prompt (ENG-4023). Shown once, when the
+// user begins composing their first task, instead of the OS prompt at launch: the OS
 // asks only once, so it is worth asking when the value is obvious.
 // "Turn on" fires the OS prompt; "Not now" waits 14 days (lib/mobilePush.ts).
 
@@ -37,14 +37,14 @@ export function MobilePushPrompt({ controller }: { controller: MobilePushControl
       }}
     >
       <div>
-        <div id="mobile-push-prompt-title" style={{ fontWeight: 600, fontSize: 14 }}>
+        <div id="mobile-push-prompt-title" className="font-semibold text-base">
           Get notified when your tasks finish
         </div>
-        <div style={{ fontSize: 13, lineHeight: 1.45, color: 'var(--ink-2)', marginTop: 2 }}>
+        <div className="text-13 text-ink-2 mt-0.5" style={{ lineHeight: 1.45 }}>
           We'll also let you know when a scheduled task runs or someone shares an artifact with you.
         </div>
       </div>
-      <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+      <div className="flex gap-2 justify-end">
         <Button variant="subtle" size="sm" onClick={() => controller.dismissSoftPrompt()}>
           Not now
         </Button>
@@ -55,5 +55,3 @@ export function MobilePushPrompt({ controller }: { controller: MobilePushControl
     </Card>
   );
 }
-
-export default MobilePushPrompt;

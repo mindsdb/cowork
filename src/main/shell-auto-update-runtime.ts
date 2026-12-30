@@ -1,5 +1,5 @@
 import { diagnostic } from '../shared/diagnostics';
-import { app, type BrowserWindow } from 'electron';
+import { app, ipcMain, type BrowserWindow } from 'electron';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { IPC } from '../shared/ipc-channels';
@@ -23,6 +23,7 @@ import { decideBootShellInstall } from './update-logic';
 import { withUpdateMaintenance } from './update-maintenance';
 import { SERVER_STOP_CEILING_MS, forceReapServer, isServerRunning, startServer, stopServer, withServerMaintenance } from './server-process';
 import { countRunningTasks } from './running-tasks';
+import { holdQuitWriters, runQuitFlushes } from './quit-flush';
 import type { RestartRequestResult } from '../shared/restart-confirmation';
 
 const CHECK_INTERVAL_MS = 4 * 60 * 60 * 1000;
@@ -35,6 +36,12 @@ const EVIDENCE_FILE = 'shell-update-target.json';
  *  from a fresh download. Past this, the update is left to the banner. */
 const DEFAULT_BOOT_INSTALL_WINDOW_MS = 10_000;
 let bootInstallWindowMs = DEFAULT_BOOT_INSTALL_WINDOW_MS;
+/** How long every other launch waits to learn whether there is an update. */
+const DEFAULT_LAUNCH_CHECK_WINDOW_MS = 5_000;
+let launchCheckWindowMs = DEFAULT_LAUNCH_CHECK_WINDOW_MS;
+/** A download with no progress for this long stops holding the launch screen. */
+const DEFAULT_LAUNCH_STALL_MS = 30_000;
+let launchStallMs = DEFAULT_LAUNCH_STALL_MS;
 
 interface DownloadedTargetEvidence {
   targetVersion: string;
@@ -56,6 +63,18 @@ interface DownloadedTargetEvidence {
 type GetWindow = () => BrowserWindow | null;
 
 let controller: ShellAutoUpdater | null = null;
+const snapshotListeners = new Set<(snapshot: ShellUpdateSnapshot) => void>();
+
+/** Called at once with the current snapshot, then on every change. */
+export function onShellAutoUpdateSnapshot(listener: (snapshot: ShellUpdateSnapshot) => void): () => void {
+  snapshotListeners.add(listener);
+  listener(getShellAutoUpdateSnapshot());
+  return () => { snapshotListeners.delete(listener); };
+}
+
+function publishSnapshot(snapshot: ShellUpdateSnapshot): void {
+  snapshotListeners.forEach((listener) => listener(snapshot));
+}
 // Target of a boot auto-install that already failed. Kept until the target
 // changes or installs, and carried into every evidence write for it.
 let priorBootInstallTarget: string | null = null;
@@ -77,6 +96,11 @@ let currentSnapshot: ShellUpdateSnapshot = {
   currentVersion: 'unknown',
   disabledReason: 'not-initialized',
 };
+
+/** A target whose install already failed, by a boot install or a Restart click. */
+function attemptedTarget(): string | null {
+  return priorBootInstallTarget ?? attemptedInstall?.target ?? null;
+}
 
 function evidencePath(): string {
   return path.join(app.getPath('userData'), EVIDENCE_FILE);
@@ -172,8 +196,8 @@ function markBootInstallAttempt(snapshot: ShellUpdateSnapshot): boolean {
 
 function clearEvidence(): void {
   lastEvidenceVersion = null;
-  try { fs.unlinkSync(evidencePath()); } catch (error: any) {
-    if (error?.code !== 'ENOENT') diagnostic("main.shell-auto-update-runtime", "WARNING", "shell_updater_could_not_clear_target_evidence", '[shell-updater] could not clear target evidence:', error);
+  try { fs.unlinkSync(evidencePath()); } catch (error) {
+    if ((error as NodeJS.ErrnoException | null)?.code !== 'ENOENT') diagnostic("main.shell-auto-update-runtime", "WARNING", "shell_updater_could_not_clear_target_evidence", '[shell-updater] could not clear target evidence:', error);
   }
 }
 
@@ -215,10 +239,12 @@ export function configureShellAutoUpdate(options: {
   getWindow: GetWindow;
   getMode: () => ShellUpdateMode;
   /** Test seams. Production uses the defaults. */
-  timings?: { bootInstallWindowMs?: number; installLaunchWindowMs?: number };
+  timings?: { bootInstallWindowMs?: number; installLaunchWindowMs?: number; launchCheckWindowMs?: number; launchStallMs?: number };
 }): ShellUpdateSnapshot {
   bootInstallWindowMs = options.timings?.bootInstallWindowMs ?? DEFAULT_BOOT_INSTALL_WINDOW_MS;
-  let buildKind: string | null = null;
+  launchCheckWindowMs = options.timings?.launchCheckWindowMs ?? DEFAULT_LAUNCH_CHECK_WINDOW_MS;
+  launchStallMs = options.timings?.launchStallMs ?? DEFAULT_LAUNCH_STALL_MS;
+  let buildKind: string | null;
   try { buildKind = buildKindStrict(); } catch { buildKind = null; }
   const feed = resolveShellUpdateFeed(buildKind, process.platform);
   const mode = options.getMode();
@@ -236,6 +262,7 @@ export function configureShellAutoUpdate(options: {
           ? 'not-packaged'
           : 'unsupported-channel-or-platform',
     };
+    publishSnapshot(currentSnapshot);
     return currentSnapshot;
   }
 
@@ -251,17 +278,19 @@ export function configureShellAutoUpdate(options: {
   reportedTarget = null;
   // A target that already failed an install, by a boot install or a Restart
   // click, is not stranded: it fell back to the banner and stays there.
-  const attemptedTarget = priorBootInstallTarget ?? attemptedInstall?.target ?? null;
-  strandedTarget = reconciled.phase === 'failed' && reconciled.targetVersion !== attemptedTarget
+  const attempted = attemptedTarget();
+  strandedTarget = reconciled.phase === 'failed' && reconciled.targetVersion !== attempted
     ? reconciled.targetVersion ?? null
     : null;
   // Stranded evidence stays on disk until the boot check has answered, so a
   // crash in between does not lose the record (settleStrandedEvidence).
-  if (evidence && !strandedTarget) clearEvidence();
+  // Another channel's record is left alone: deleting it would lose that
+  // channel's pending install and its relaunch verdict.
+  if (channelEvidence && !strandedTarget) clearEvidence();
   // A failed install must be remembered even through a launch that never
   // reaches ready-to-install (offline, say), so rewrite its record now. The
   // relaunch verdict goes to the renderer this launch, so mark it reported.
-  if (channelEvidence && attemptedTarget && reconciled.phase === 'failed') {
+  if (channelEvidence && attempted && reconciled.phase === 'failed') {
     reportedTarget = channelEvidence.targetVersion;
     persistEvidence({ ...channelEvidence, relaunchReported: true });
   }
@@ -281,6 +310,7 @@ export function configureShellAutoUpdate(options: {
       currentSnapshot = snapshot;
       writeEvidence(snapshot);
       liveWindow(options.getWindow)?.webContents.send(IPC.SHELL_UPDATE_STATUS, snapshot);
+      publishSnapshot(snapshot);
     },
     onFailure(report) {
       // Full detail, stack included, to the app log ONLY — never the UI (which
@@ -309,6 +339,7 @@ export function configureShellAutoUpdate(options: {
     },
   });
   diagnostic("main.shell-auto-update-runtime", "INFO", "shell_updater_configured_feed_mode", `[shell-updater] configured ${feed.channel} feed (${feed.url}, mode: ${mode})`);
+  publishSnapshot(currentSnapshot);
   return currentSnapshot;
 }
 
@@ -363,14 +394,31 @@ async function stopServerForInstall(): Promise<void> {
  *  quitting within the launch window, the sidecar is started again and the
  *  install is re-armed, so the app the user still has open keeps its backend. */
 export async function installShellAutoUpdate(source: ShellInstallSource = 'user'): Promise<boolean> {
+  return (await queueShellInstall(source, false)) === true;
+}
+
+async function queueShellInstall(source: ShellInstallSource, checkTasks: boolean): Promise<RestartRequestResult> {
   if (!controller) return false;
   return withUpdateMaintenance(() => withServerMaintenance(async () => {
+    // Another apply may have held either queue since the first count.
+    if (checkTasks) {
+      const runningTasks = await countRunningTasks();
+      if (runningTasks === null || runningTasks > 0) return { confirm: true, runningTasks };
+    }
     const active = controller;
     if (!active?.beginInstall(source)) return false;
     const wasRunning = isServerRunning();
     let launched = false;
+    let resumeWriters: (() => void) | null = null;
     try {
       await stopServerForInstall();
+      // macOS quits inside quitAndInstall before before-quit can drain, so
+      // writes still queued for disk are flushed here. New writes stay held
+      // until the app quits or the install is abandoned.
+      resumeWriters = holdQuitWriters();
+      if (!(await runQuitFlushes())) {
+        diagnostic("main.shell-auto-update-runtime", "WARNING", "shell_updater_quit_flush_did_not_finish", '[shell-updater] pending writes did not finish before the install');
+      }
       // Resolves true only once the app has begun quitting. A normal return
       // from electron-updater's quitAndInstall() is not that: the installer
       // can fail and report it as an `error` event, and macOS can fail while
@@ -380,6 +428,7 @@ export async function installShellAutoUpdate(source: ShellInstallSource = 'user'
       active.abortInstall(error);
     }
     if (launched) return true;
+    resumeWriters?.();
     if (wasRunning) await restoreServerAfterAbortedInstall();
     return false;
   }));
@@ -405,11 +454,10 @@ export async function requestShellInstall(options: { force?: boolean } = {}): Pr
     const runningTasks = await countRunningTasks();
     if (runningTasks === null || runningTasks > 0) return { confirm: true, runningTasks };
   }
-  return installShellAutoUpdate();
+  return queueShellInstall('user', !options.force);
 }
 
 export function registerShellAutoUpdateHandlers(): void {
-  const { ipcMain } = require('electron');
   ipcMain.handle(IPC.SHELL_UPDATE_GET, () => getShellAutoUpdateSnapshot());
   ipcMain.handle(IPC.SHELL_UPDATE_CHECK, () => checkShellAutoUpdate('manual'));
   ipcMain.handle(IPC.SHELL_UPDATE_DOWNLOAD, () => downloadShellAutoUpdate());
@@ -452,22 +500,27 @@ function bootCheckAnswered(snapshot: ShellUpdateSnapshot): boolean {
   return true;
 }
 
-/** Install an update a previous launch downloaded but never installed
- *  (ENG-2764). Returns whether the install was handed to the updater. */
-async function installStrandedShellUpdate(): Promise<boolean> {
+/** Install a ready update before the app is shown: one the launch screen held
+ *  for, or one an earlier launch downloaded and never installed (ENG-2764).
+ *  Returns whether the install was handed to the updater. */
+async function installAtLaunch(launchHeld: boolean): Promise<boolean> {
   const snapshot = getShellAutoUpdateSnapshot();
   if (!decideBootShellInstall({
     phase: snapshot.phase,
     mode: snapshot.mode,
     bytesTransferred: snapshot.bytesTransferred,
+    launchHeld,
     targetVersion: snapshot.targetVersion,
-    priorAttemptTarget: priorBootInstallTarget,
+    priorAttemptTarget: attemptedTarget(),
   })) return false;
+  // A scheduled run can already be going. Leave the update to the banner, whose
+  // Restart asks first, and do not count this as an attempt.
+  if (await countRunningTasks() !== 0) return false;
   if (!markBootInstallAttempt(snapshot)) return false;
 
-  diagnostic("main.shell-auto-update-runtime", "INFO", "shell_updater_installing_downloaded_by_an_earlier_launch", `[shell-updater] installing ${snapshot.targetVersion}, downloaded by an earlier launch`);
+  diagnostic("main.shell-auto-update-runtime", "INFO", "shell_updater_installing_downloaded_by_an_earlier_launch", `[shell-updater] installing ${snapshot.targetVersion} at launch`);
   return installShellAutoUpdate('boot').catch(error => {
-    diagnostic("main.shell-auto-update-runtime", "ERROR", "shell_updater_stranded_install_failed", '[shell-updater] stranded install failed:', error);
+    diagnostic("main.shell-auto-update-runtime", "ERROR", "shell_updater_stranded_install_failed", '[shell-updater] launch install failed:', error);
     return false;
   });
 }
@@ -481,15 +534,63 @@ function settleStrandedEvidence(): void {
   clearEvidence();
 }
 
-/** Starts shell update polling. The returned promise settles once the boot
- *  check is done with the loading gate: at once when no earlier launch left an
- *  uninstalled download, otherwise when no stranded update was found or one
- *  was installed and the app is quitting. `otaBootSettled` resolves when the
- *  OTA boot apply is over: the install quits the app, so it must not start
- *  while a server or UI apply is mid-flight. */
+/** The launch screen, as the shell updater sees it. */
+export interface LaunchScreen {
+  /** Whether the renderer is held on the launch screen. False on sign-in and
+   *  setup, where a restart would interrupt the person. */
+  isWaiting: () => boolean;
+  /** Told when the launch starts and stops waiting on a download. */
+  onHold: (holding: boolean) => void;
+}
+
+let skipHold: (() => void) | null = null;
+
+/** The person chose to open the app before the download finished. It carries
+ *  on in the background and installs on quit. */
+export function skipLaunchUpdate(): void {
+  skipHold?.();
+}
+
+/** Hold the launch screen until the download is ready. Resolves false when the
+ *  person skips, the download fails, or it makes no progress for the stall
+ *  window. A slow download that keeps moving holds for as long as it needs. */
+function holdForDownload(screen: LaunchScreen): Promise<boolean> {
+  return new Promise(resolve => {
+    let stall: ReturnType<typeof setTimeout> | undefined;
+    let unsubscribe = () => {};
+    let done = false;
+    const settle = (ready: boolean) => {
+      if (done) return;
+      done = true;
+      clearTimeout(stall);
+      unsubscribe();
+      skipHold = null;
+      screen.onHold(false);
+      resolve(ready);
+    };
+    skipHold = () => settle(false);
+    screen.onHold(true);
+    unsubscribe = controller?.subscribe(({ phase }) => {
+      if (done) return;
+      if (phase !== 'available' && phase !== 'downloading') return settle(phase === 'ready-to-install');
+      clearTimeout(stall);
+      stall = setTimeout(() => settle(false), launchStallMs);
+    }) ?? unsubscribe;
+    if (done) unsubscribe();
+  });
+}
+
+/** Starts shell update polling. The returned promise settles once the shell is
+ *  done with the loading gate. With a launch screen, a download found by the
+ *  boot check holds the gate and then installs. An update an earlier launch
+ *  left uninstalled is installed either way. `atLaunch: false` only polls.
+ *  `otaBootSettled` resolves when the OTA boot apply is over: the install
+ *  quits the app, so it must not start while a server or UI apply is
+ *  mid-flight. */
 export function startShellAutoUpdatePolling(
   rendererReady: Promise<void>,
   otaBootSettled: Promise<void> = Promise.resolve(),
+  { atLaunch = true, screen }: { atLaunch?: boolean; screen?: LaunchScreen } = {},
 ): Promise<void> {
   if (!controller) return Promise.resolve();
   return rendererReady.then(async () => {
@@ -497,23 +598,37 @@ export function startShellAutoUpdatePolling(
       diagnostic("main.shell-auto-update-runtime", "ERROR", "shell_updater_boot_check_failed", '[shell-updater] boot check failed:', error);
     });
     schedulePeriodicChecks();
-    // Nothing an earlier launch left behind, so no boot install to decide.
-    if (!strandedTarget) return;
+    if (!atLaunch) return;
+    const holds = screen && getShellAutoUpdateSnapshot().mode === 'auto' ? screen : null;
+    const stranded = strandedTarget !== null;
+    if (!stranded && !holds) return;
     const startedAt = Date.now();
-    const answered = await waitForSnapshot(bootCheckAnswered, bootInstallWindowMs);
-    settleStrandedEvidence();
-    if (!answered) return;
-    // The whole hold the shell adds to the gate stays within one window: the
-    // install below gets whatever the check left of it. The install itself
-    // runs to completion in the background: it stops the sidecar, hands the
-    // update to the installer, and waits up to the launch window for the app
-    // to begin quitting, restoring the sidecar if it does not. The gate only
-    // waits for that outcome while the budget lasts, so a stranded install
-    // whose installer neither quits nor errors cannot hold the loading screen
-    // for the whole launch window.
-    const handoffBudget = Math.max(0, bootInstallWindowMs - (Date.now() - startedAt));
+    const answered = await waitForSnapshot(
+      holds ? ({ phase }) => phase !== 'checking' : bootCheckAnswered,
+      stranded ? bootInstallWindowMs : launchCheckWindowMs,
+    );
+    let ready = answered;
+    const found = getShellAutoUpdateSnapshot();
+    if (answered && holds && (found.phase === 'available' || found.phase === 'downloading')) {
+      ready = found.targetVersion !== attemptedTarget() && await holdForDownload(holds);
+    }
+    if (stranded) settleStrandedEvidence();
+    if (!ready) return;
     await otaBootSettled;
-    const install = installStrandedShellUpdate();
+    // Only an update left by an earlier launch, replayed from disk within
+    // seconds, installs without the launch screen being up.
+    const replayed = stranded && !getShellAutoUpdateSnapshot().bytesTransferred;
+    if (!replayed && !holds?.isWaiting()) return;
+    const install = installAtLaunch(holds !== null);
+    // A replayed install gets what the check left of one window: an installer
+    // that neither quits nor errors must not hold the gate for the whole
+    // launch window. After a download the gate waits for the outcome, so the
+    // app does not open only to quit.
+    if (!replayed) {
+      await install;
+      return;
+    }
+    const handoffBudget = Math.max(0, bootInstallWindowMs - (Date.now() - startedAt));
     await Promise.race([
       install,
       new Promise<void>(resolve => setTimeout(resolve, handoffBudget)),

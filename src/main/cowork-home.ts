@@ -81,6 +81,7 @@ export function readBuildConfigKind(): string | undefined {
     throw new Error(
       `[cowork-home] build-config.json is present but unreadable ` +
         `(${(err as NodeJS.ErrnoException).code ?? 'unknown'}); refusing to fall back to prod.`,
+      { cause: err },
     );
   }
   let config: { buildKind?: unknown } | null;
@@ -142,12 +143,25 @@ export function coworkHome(): string {
 }
 
 /**
+ * The Electron data folder for an unpackaged run with its own Cowork home
+ * (COWORK_DEV_HOME): `<home>/electron`, so the single-instance lock, which
+ * Electron keys on that folder, is that home's alone and a second checkout
+ * with its own home runs beside the first. Null otherwise, and when the
+ * command line already names a folder (--user-data-dir).
+ */
+export function devUserDataDir(hasUserDataSwitch: boolean): string | null {
+  if (app?.isPackaged || hasUserDataSwitch) return null;
+  if (!process.env.COWORK_DEV_HOME?.trim()) return null;
+  return path.join(coworkHome(), 'electron');
+}
+
+/**
  * The data root for the account currently signed in: `coworkHome()` itself for
  * the account that owns it, a subtree otherwise.
  *
  * `coworkHome()` stays the SHARED root and keeps everything that answers "who is
  * signed in" — the refresh token, the account record, the ownership claim, the
- * server owner token — because those cannot be per-account without a bootstrap
+ * server process record — because those cannot be per-account without a bootstrap
  * cycle. Everything an account OWNS hangs off this instead.
  */
 export function accountDataRoot(): string {

@@ -17,7 +17,7 @@ vi.mock('../../../platform/host', () => ({
   getVersionInfo: vi.fn(async () => ({ app: '', ui: null, source: 'web' })),
   isElectron: false, getAccessToken: vi.fn(async () => ''),
 }));
-vi.mock('../../lib/analytics', () => ({ resetDeviceIdentity: vi.fn(), trackBillingOpened: vi.fn() }));
+vi.mock('../../lib/analytics', () => ({ trackSettingsOpened: vi.fn(), trackSettingsSectionViewed: vi.fn(), trackSettingsChanged: vi.fn(), resetDeviceIdentity: vi.fn(), trackBillingOpened: vi.fn() }));
 
 import SettingsView, { MindsProbeNotice, UnavailableModelHint } from './SettingsView';
 import { fetchBrowseStatus } from '../../api';
@@ -43,6 +43,8 @@ function renderSettings(data = settings, onSave = vi.fn(async () => ({})), secti
 
 it('offers Agent and Appearance and rejects an old Usage deep link', () => {
   expect(navItemsForHost(true, true, true).map(({ id }) => id)).toEqual(['agent', 'appearance']);
+  // No MindsHub platform, no MindsHub account to delete, even inside the mobile app.
+  expect(navItemsForHost(true, true, true, { mobileShell: true }).map(({ id }) => id)).not.toContain('account');
   renderSettings(settings, undefined, 'usage');
   expect(screen.getByRole('heading', { name: 'Memory', exact: true })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Usage' })).not.toBeInTheDocument();
@@ -78,6 +80,31 @@ it('saves a retained setting without changing hidden providers or models', async
   fireEvent.click(screen.getByRole('button', { name: 'Save settings' }));
   await waitFor(() => expect(save).toHaveBeenCalledOnce());
   expect(save).toHaveBeenCalledWith({ actFirst: false });
+});
+
+it('offers the inline charts and widgets toggle, on by default, and saves it off (ENG-4904)', async () => {
+  const save = vi.fn(async () => ({}));
+  const { inlineVisuals: _unset, ...withoutIt } = settings;
+  renderSettings(withoutIt, save);
+  const toggle = screen.getByRole('switch', { name: 'Inline charts and widgets' });
+  expect(toggle).toBeChecked();
+  fireEvent.click(toggle);
+  fireEvent.click(screen.getByRole('button', { name: 'Save settings' }));
+  await waitFor(() => expect(save).toHaveBeenCalledOnce());
+  expect(save).toHaveBeenCalledWith({ inlineVisuals: false });
+});
+
+it('offers Suggest next steps, on by default, and saves it off (ENG-5349)', async () => {
+  const save = vi.fn(async () => ({}));
+  const withoutIt = { ...settings };
+  delete withoutIt.proactiveMode;
+  renderSettings(withoutIt, save);
+  const toggle = screen.getByRole('switch', { name: 'Suggest next steps' });
+  expect(toggle).toBeChecked();
+  fireEvent.click(toggle);
+  fireEvent.click(screen.getByRole('button', { name: 'Save settings' }));
+  await waitFor(() => expect(save).toHaveBeenCalledOnce());
+  expect(save).toHaveBeenCalledWith({ proactiveMode: false });
 });
 
 it.each(['no_credits', 'allowance_used', 'paused', 'slow_down', 'billing_unavailable'])('keeps provider refusals neutral: %s', (kind) => {

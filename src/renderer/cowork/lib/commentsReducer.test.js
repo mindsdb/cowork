@@ -9,7 +9,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   maxUpdatedAt,
-  normalizeThreadForLayer,
   upsertThread,
   viewerCanEdit,
 } from './commentsReducer';
@@ -86,55 +85,6 @@ describe('maxUpdatedAt', () => {
     expect(maxUpdatedAt(loaded)).toBe('2026-08-25T14:30:00+00:00');
     expect(maxUpdatedAt([])).toBe('');
     expect(maxUpdatedAt(undefined)).toBe('');
-  });
-});
-
-describe('normalizeThreadForLayer', () => {
-  // The injected layer renders the popover timestamp off `created_at`. Falling
-  // back to `updated_at` made it jump forward on every reply and status change.
-  it('prefers created_at and falls back to updated_at', () => {
-    const created = '2026-08-24T09:00:00+00:00';
-    const updated = '2026-08-26T18:00:00+00:00';
-    const epoch = (iso) => Math.floor(Date.parse(iso) / 1000);
-
-    expect(normalizeThreadForLayer(thread({ created_at: created, updated_at: updated })).created_at)
-      .toBe(epoch(created));
-    expect(normalizeThreadForLayer(thread({ updated_at: updated })).created_at)
-      .toBe(epoch(updated));
-  });
-
-  it('flattens replies and tolerates an author without a user_id', () => {
-    const source = thread({
-      selector: '#chart > tbody tr:nth-child(2)',
-      payload: {
-        author: { email: 'author@example.com' },
-        text: 'Please clarify the outcome.',
-        edited_at: '2026-08-26T08:00:00+00:00',
-        replies: [{
-          id: 'reply-1',
-          author: { email: 'reviewer@example.com' },
-          text: 'Done.',
-          created_at: '2026-08-26T09:00:00+00:00',
-        }],
-      },
-    });
-
-    expect(normalizeThreadForLayer(source)).toMatchObject({
-      id: 'thread-1',
-      // The layer anchors its pin off this, so it has to survive the flatten.
-      selector: '#chart > tbody tr:nth-child(2)',
-      author: 'author@example.com',
-      author_user_id: null,
-      text: 'Please clarify the outcome.',
-      edited_at: '2026-08-26T08:00:00+00:00',
-      replies: [{
-        id: 'reply-1',
-        author: 'reviewer@example.com',
-        author_user_id: null,
-        text: 'Done.',
-        created_at: Math.floor(Date.parse('2026-08-26T09:00:00+00:00') / 1000),
-      }],
-    });
   });
 });
 

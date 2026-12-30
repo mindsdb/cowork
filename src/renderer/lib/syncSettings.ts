@@ -16,7 +16,8 @@ const ENV_TO_SETTING: Record<string, string> = {
   ANTON_OPENAI_API_KEY: 'openai_api_key',
   ANTON_OPENAI_BASE_URL: 'openai_base_url',
   ANTON_MINDS_API_KEY: 'minds_api_key',
-  ANTON_MINDS_URL: 'minds_url',
+  /* Desktop main supplies the MindsHub origin at launch. Legacy lines still
+     identify the provider below, but cannot replace that origin. */
   ANTON_PLANNING_PROVIDER: 'planning_provider',
   ANTON_CODING_PROVIDER: 'coding_provider',
   // The router role (turn routing + history summarization) is a provider like

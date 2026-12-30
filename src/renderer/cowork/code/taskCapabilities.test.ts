@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 import type { CodingSession, TaskCapabilities } from './api';
 import { supportsTaskCapability } from './taskCapabilities';
 

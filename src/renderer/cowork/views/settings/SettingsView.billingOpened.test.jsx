@@ -24,15 +24,21 @@ const hostMock = vi.hoisted(() => ({
   getAccessToken: vi.fn(async () => ''),
 }));
 vi.mock('../../../platform/host', () => hostMock);
+const accountMock = vi.hoisted(() => ({ user: { orgId: 'org-1', sub: 'u1' } }));
+vi.mock('../../hooks/useAccountUser', () => ({ useAccountUser: () => accountMock.user }));
 
 const analyticsMock = vi.hoisted(() => ({
+  trackSettingsOpened: vi.fn(), trackSettingsSectionViewed: vi.fn(), trackSettingsChanged: vi.fn(),
   resetDeviceIdentity: vi.fn(),
   trackBillingOpened: vi.fn(),
 }));
 vi.mock('../../lib/analytics', () => analyticsMock);
 
 import SettingsView, { UnavailableModelHint } from './SettingsView';
-import { MINDS_BILLING_URL, MINDS_ADD_FUNDS_URL } from '../../../lib/mindsUrls';
+import { MINDS_BILLING_URL, MINDS_ADD_FUNDS_URL, MINDS_BALANCE_USE_URL, consoleUrlFor } from '../../../lib/mindsUrls';
+
+// Console links name the session's organization and account (ENG-4333).
+const forOrg = (url) => consoleUrlFor(url, { organizationId: 'org-1', subject: 'u1' });
 import { HubUsageContext } from '../../lib/hubUsageContext';
 
 const asBillingOwner = (ui) => (
@@ -101,7 +107,7 @@ describe('SettingsView — no-credits notice route (ENG-1533)', () => {
     await user.click(screen.getAllByRole('button', { name: /Top up balance/ })[0]);
 
     expect(analyticsMock.trackBillingOpened).toHaveBeenCalledWith('no_credits_notice');
-    expect(hostMock.host.openExternal).toHaveBeenCalledWith(MINDS_BILLING_URL);
+    expect(hostMock.host.openExternal).toHaveBeenCalledWith(forOrg(MINDS_BILLING_URL));
   });
 
   it('opens the add-credits dialog for a billing owner', async () => {
@@ -118,7 +124,7 @@ describe('SettingsView — no-credits notice route (ENG-1533)', () => {
     for (const button of buttons) await user.click(button);
 
     expect(hostMock.host.openExternal).toHaveBeenCalledTimes(buttons.length);
-    expect(hostMock.host.openExternal.mock.calls.every(([url]) => url === MINDS_ADD_FUNDS_URL)).toBe(true);
+    expect(hostMock.host.openExternal.mock.calls.every(([url]) => url === forOrg(MINDS_ADD_FUNDS_URL))).toBe(true);
   });
 });
 
@@ -145,7 +151,7 @@ describe('SettingsView — locked-model hint route (ENG-1533)', () => {
     await user.click(screen.getAllByRole('button', { name: 'Top up your balance' })[0]);
 
     expect(analyticsMock.trackBillingOpened).toHaveBeenCalledWith('locked_model_hint');
-    expect(hostMock.host.openExternal).toHaveBeenCalledWith(MINDS_BILLING_URL);
+    expect(hostMock.host.openExternal).toHaveBeenCalledWith(forOrg(MINDS_BILLING_URL));
   });
 
   it('opens the add-credits dialog for a billing owner', async () => {
@@ -160,7 +166,7 @@ describe('SettingsView — locked-model hint route (ENG-1533)', () => {
     for (const button of buttons) await user.click(button);
 
     expect(hostMock.host.openExternal).toHaveBeenCalledTimes(buttons.length);
-    expect(hostMock.host.openExternal.mock.calls.every(([url]) => url === MINDS_ADD_FUNDS_URL)).toBe(true);
+    expect(hostMock.host.openExternal.mock.calls.every(([url]) => url === forOrg(MINDS_ADD_FUNDS_URL))).toBe(true);
   });
 
   it('shows no hint, and records nothing, when the model is payable', async () => {
@@ -176,7 +182,7 @@ describe('SettingsView inside the mobile app', () => {
   beforeEach(() => { hostMock.host.isMobileShell = true; });
   afterEach(() => { hostMock.host.isMobileShell = false; });
 
-  it('says there are no credits without offering a top-up', async () => {
+  it('shows provider availability without exposing billing status', async () => {
     spies.testProviders.mockResolvedValue({
       providerStatus: { 'minds-cloud': 'fail' },
       providerStatusDetails: { 'minds-cloud': 'HTTP 429' },
@@ -187,12 +193,12 @@ describe('SettingsView inside the mobile app', () => {
       providerStatusDetails: { 'minds-cloud': 'HTTP 429' },
     }} />);
 
-    await waitFor(() => expect(screen.getAllByText(/No credits available/i).length).toBeGreaterThan(0));
-    expect(document.body.textContent).not.toMatch(/add funds|top up (?:your|balance)|pay as you go|start (?:for )?free|update your payment method/i);
+    await waitFor(() => expect(screen.getAllByText(/configured provider is unavailable/i).length).toBeGreaterThan(0));
+    expect(document.body.textContent).not.toMatch(/needs credits|no credits|add funds|top up (?:your|balance)|pay as you go|start (?:for )?free|update your payment method/i);
     expect(screen.queryByRole('button', { name: /Top up balance/ })).toBeNull();
   });
 
-  it('names a locked model as needing credits, with no link to top up', async () => {
+  it('names a locked model as unavailable', async () => {
     render(<Harness initialSettings={{
       ...baseSettings(),
       providerStatus: { 'minds-cloud': 'ok' },
@@ -200,8 +206,8 @@ describe('SettingsView inside the mobile app', () => {
       modelEnabled: { 'gpt-5.6-sol': false },
     }} />);
 
-    await waitFor(() => expect(screen.getAllByText(/needs credits\.$/).length).toBeGreaterThan(0));
-    expect(document.body.textContent).not.toMatch(/add funds|top up (?:your|balance)|pay as you go|start (?:for )?free|update your payment method/i);
+    await waitFor(() => expect(screen.getAllByText(/is unavailable. Choose another model/).length).toBeGreaterThan(0));
+    expect(document.body.textContent).not.toMatch(/needs credits|no credits|add funds|top up (?:your|balance)|pay as you go|start (?:for )?free|update your payment method/i);
     expect(screen.queryByRole('button', { name: 'Top up your balance' })).toBeNull();
   });
 
@@ -209,7 +215,71 @@ describe('SettingsView inside the mobile app', () => {
     render(<UnavailableModelHint label="Opus" budgetReached />);
 
     expect(screen.getByText(/Opus/)).toBeInTheDocument();
-    expect(document.body.textContent).not.toMatch(/add funds|top up (?:your|balance)|pay as you go|start (?:for )?free|update your payment method/i);
+    expect(document.body.textContent).not.toMatch(/needs credits|no credits|add funds|top up (?:your|balance)|pay as you go|start (?:for )?free|update your payment method/i);
     expect(screen.queryByRole('button')).toBeNull();
+  });
+});
+
+describe('UnavailableModelHint with balance use off (ENG-4707)', () => {
+  const RESET = new Date(Date.now() + 2 * 3600 * 1000).toISOString();
+  const withPlan = (ui, { on = false, usd = 9.8, resetsAt = RESET, owner = true } = {}) => (
+    <HubUsageContext.Provider value={{
+      usage: {
+        reachable: true,
+        isBillingOwner: owner,
+        walletCanConsume: usd > 0,
+        balance: { usd, canConsume: usd > 0 },
+        plan: { tier: 'plus', status: 'active', useBalanceBeyondPlan: on, windows: [{ window: '5h', percentUsed: 100, resetsAt }] },
+      },
+      providerType: 'minds-cloud',
+      refresh: () => {},
+    }}>{ui}</HubUsageContext.Provider>
+  );
+
+  it('says a window-paused model is paused and links to the setting, not to funds', async () => {
+    const user = userEvent.setup();
+    render(withPlan(<UnavailableModelHint label="MindsHub Air" windowLocked isBillingOwner />));
+
+    expect(screen.getByText(/MindsHub Air is paused until/)).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/needs credits|top up/i);
+    expect(screen.queryByRole('button', { name: 'Add funds' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Turn on balance use' }));
+    expect(analyticsMock.trackBillingOpened).toHaveBeenCalledWith('balance_use_off');
+    expect(hostMock.host.openExternal).toHaveBeenCalledWith(forOrg(MINDS_BALANCE_USE_URL));
+  });
+
+  it('with no time to quote, waits on the plan limit rather than a reset', () => {
+    render(withPlan(<UnavailableModelHint label="MindsHub Air" windowLocked isBillingOwner />, { resetsAt: null }));
+
+    expect(document.body.textContent).toMatch(/MindsHub Air is paused until more of your plan limit is available\. Turn on balance use to keep using it\./);
+    expect(document.body.textContent).not.toMatch(/allowance|resets/i);
+  });
+
+  it('with no time, asks someone who cannot change the plan to get an owner, once more of the plan limit is available', () => {
+    render(withPlan(<UnavailableModelHint label="MindsHub Air" windowLocked isBillingOwner={false} />, { resetsAt: null, owner: false }));
+
+    expect(document.body.textContent).toMatch(/MindsHub Air is paused until more of your plan limit is available\. Ask an owner of your organization to turn on balance use\./);
+    expect(document.body.textContent).not.toMatch(/allowance|resets/i);
+  });
+
+  it('with no time and an empty wallet, asks for funds in the same sentence', () => {
+    render(withPlan(<UnavailableModelHint label="MindsHub Air" windowLocked isBillingOwner />, { resetsAt: null, usd: 0 }));
+
+    expect(document.body.textContent).toMatch(/MindsHub Air is paused until more of your plan limit is available, and your balance is empty\. Turn on balance use and add funds to keep using it\./);
+  });
+
+  it('says a model outside the plan is not in it, and asks for funds in the same sentence when the wallet is empty', () => {
+    render(withPlan(<UnavailableModelHint label="Claude Opus" tierLocked isBillingOwner />, { usd: 0 }));
+
+    expect(document.body.textContent).toMatch(/Claude Opus isn't in your plan, and your balance is empty\. Turn on balance use and add funds to use it from your balance\./);
+    expect(screen.getByRole('button', { name: 'Turn on balance use' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'add funds' })).toBeInTheDocument();
+  });
+
+  it('keeps the top-up hint when balance use is on', () => {
+    render(withPlan(<UnavailableModelHint label="MindsHub Air" windowLocked isBillingOwner />, { on: true }));
+
+    expect(screen.getByRole('button', { name: 'Top up your balance' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Turn on balance use' })).toBeNull();
   });
 });

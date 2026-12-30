@@ -57,7 +57,7 @@ describe('coding API boundary', () => {
   });
 
   it('encodes Windows paths as query data rather than URL structure', async () => {
-    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => ({
+    const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Partial<Response>>>(async () => ({
       ok: true,
       status: 200,
       json: async () => ({ exists: true }),
@@ -172,6 +172,18 @@ describe('coding API boundary', () => {
     );
   });
 
+  it('distinguishes an explicit Send from automatic queue recovery', async () => {
+    const fetchMock = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ id: 'task-1' }) }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await codingApi.runQueued('task-1', 'queue-1', { userRequested: true });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://127.0.0.1:26866/api/v1/coding/sessions/task-1/queue/run',
+      expect.objectContaining({ method: 'POST', body: JSON.stringify({ instruction_id: 'queue-1', user_requested: true }) }),
+    );
+  });
+
   it('surfaces server detail and status without exposing an HTML error body', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => ({
       ok: false,
@@ -197,6 +209,29 @@ describe('coding API boundary', () => {
     expect(failure).toMatchObject({ status: 409, code: 'git_identity_missing' });
     expect(codingErrorCode(failure)).toBe('git_identity_missing');
     expect(codingErrorCode(new Error('plain'))).toBeUndefined();
+  });
+
+  it('words a refused workspace mode from its code and folder, keeping unknown codes as sent', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: false,
+      status: 409,
+      headers: new Headers({ 'X-MindsHub-Error-Code': 'not_a_repository', 'X-MindsHub-Error-Folder': 'Caf%C3%A9' }),
+      json: async () => ({ detail: 'Café: This folder isn\'t a Git repository. Initialize Git to use a Worktree' }),
+    })));
+    await expect(codingApi.create({ project_id: 'p1', prompt: 'Go' })).rejects.toMatchObject({
+      message: 'Café isn’t a Git repository. Initialize Git to use a Worktree.',
+      code: 'not_a_repository',
+    });
+
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: false,
+      status: 409,
+      headers: new Headers({ 'X-MindsHub-Error-Code': 'some_future_reason' }),
+      json: async () => ({ detail: 'A reason this UI predates' }),
+    })));
+    await expect(codingApi.create({ project_id: 'p1', prompt: 'Go' })).rejects.toMatchObject({
+      message: 'A reason this UI predates',
+    });
   });
 
   it('explains the generic 404 produced by an incompatible backend', async () => {

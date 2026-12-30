@@ -23,18 +23,16 @@
   },
   "attribution": {
     "createdBy": "由 {name} 创建",
-    "lastModifiedBy": "最后由 {name} 修改"
+    "lastModifiedBy": "最后由 {name} 修改",
+    "createdByYou": "由你创建",
+    "lastModifiedByYou": "最后由你修改"
   },
   "share": {
     "shared": "已分享",
     "share": "分享",
-    "whoCanUseSkill": "谁可以使用此技能",
     "changeFailed": "无法更改此技能的使用者。",
     "shareNamed": "分享 {name}",
-    "dismiss": "关闭",
-    "audienceLocked": "只有其所有者或管理员可以更改谁能使用它。",
-    "updating": "正在更新…",
-    "update": "更新"
+    "dismiss": "关闭"
   },
   "recipients": {
     "directoryFailed": {
@@ -62,9 +60,8 @@
     },
     "team": "团队",
     "teams": "团队",
-    "invite": "邀请 {email}",
     "add": "添加 {email}",
-    "outside": "（{org} 外部）",
+    "outsideAccess": "仅获得访问权限，不会加入{org}",
     "peopleIn": "{org} 的成员",
     "noOneElse": "{org} 中还没有其他成员。",
     "invitePeople": "邀请成员 ↗",
@@ -107,12 +104,14 @@
     "verifyFailed": "无法验证你是否有权替换此共享技能。请重试。",
     "sharingKept": "已覆盖保存现有技能。使用者未发生变化：请在技能页面上设置。",
     "saveFailed": "无法保存技能。",
-    "saved": "已保存",
-    "draft": "草稿 · 未保存",
-    "download": "下载技能",
+    "saved": "技能 · 已保存",
+    "draft": "技能草稿 · 未保存",
+    "download": "下载",
     "saving": "正在保存…",
     "readOnly": "只读",
-    "save": "保存技能"
+    "save": "保存技能",
+    "downloadFile": "下载 {filename}",
+    "preview": "预览技能：{name}"
   },
   "skillDetail": {
     "you": "你",
@@ -139,7 +138,6 @@
     "shareCreateFailed": "技能已创建，但无法分享：{reason}。你可以从技能菜单中分享它。",
     "editTitle": "编辑技能",
     "addTitle": "添加技能",
-    "subtitle": "为技能填写名称、描述和说明。",
     "ownSharedChangeNote": "此技能已分享，你的更改会在分享对象下次获得回答时生效。",
     "label": "名称",
     "description": "描述",
@@ -176,13 +174,11 @@
       "noPermission": "你无权启用或停用此技能。",
       "ownSharedHint": "{label}。开启或关闭会对所有分享对象生效。"
     },
-    "updatedAge": "更新于 {age}",
     "sharedBy": "由 {email} 分享",
     "sharedByPrefix": "由 {email} 分享。",
     "upload": {
       "failed": "无法上传技能。",
       "title": "上传技能文件",
-      "subtitle": "上传 .md 或 .skill 文件以导入技能。",
       "sizeKb": "{size} KB",
       "dropHint": "拖放文件或点击上传",
       "requirements": "文件要求",
@@ -222,8 +218,8 @@
       "tryInChat": "在聊天中试用",
       "edit": "编辑",
       "noEditPermission": "你无权编辑此技能。",
-      "uninstall": "卸载",
-      "noUninstallPermission": "你无权卸载此技能。"
+      "remove": "移除",
+      "noRemovePermission": "你无权移除此技能。"
     },
     "sharedAriaLabel": "已分享：{name}",
     "moreActionsFor": "{name} 的更多操作",
@@ -242,10 +238,11 @@
     },
     "remove": {
       "title": "移除技能“{name}”？",
-      "ownSharedNote": "此技能已分享，所有分享对象也将失去它。"
+      "ownSharedNote": "此技能已分享，所有分享对象也将失去它。",
+      "message": "此操作无法撤销。"
     },
     "disableEveryone": {
-      "title": "为所有分享对象关闭 {name}？",
+      "title": "为所有分享对象停用 {name}？",
       "message": "在编辑者重新开启之前，Anton 不会在任何人的任务中使用它。"
     }
   },
@@ -279,7 +276,6 @@
     "secretSaved": "•••••••• 已保存",
     "sharepoint": {
       "title": "密钥和站点",
-      "intro": "更改此连接可读取的应用密钥或站点。{product} 会在保存前向 Microsoft 验证密钥。",
       "edit": "编辑密钥和站点"
     },
     "toolAccess": {
@@ -308,30 +304,19 @@
     "disconnectFailed": "无法断开连接",
     "ok": "好"
   },
-  "utilities": {
-    "title": "实用工具"
-  },
   "memory": {
     "title": "记忆",
-    "subtitle": "智能体可在各个任务中重复使用的个人资料、规则和经验。",
     "scope": {
       "global": "全局",
       "deployment": "部署",
-      "projectMemory": "项目记忆",
-      "project": "项目 · {name}"
+      "projectMemory": "项目记忆"
     },
     "readOnly": {
       "deployment": "只读。这些规则由你的运营方为所有人设定，每个回答都会遵循。",
       "ownAuto": "仅你可见。{product} 会在你工作时自动保存此内容，因此无法编辑。你可以删除它。",
-      "ownAutoEditTitle": "{product} 会自动保存此记忆，因此无法编辑。",
       "shared": "只读。只有记忆的作者或组织管理员可以更改。"
     },
-    "noEditPermission": "你无权编辑此共享记忆。",
-    "noDeletePermission": "你无权删除此共享记忆。",
-    "noCategory": "未选择记忆类别。",
-    "pickProject": "请为此记忆选择一个项目。",
     "saved": "已保存“{name}”记忆。",
-    "saveFailed": "无法保存记忆。",
     "delete": {
       "title": "删除“{name}”记忆？",
       "message": "这将清除已保存的内容。",
@@ -347,9 +332,17 @@
       "confirm": "重置我的记忆",
       "busy": "正在重置…"
     },
-    "empty": "未找到记忆条目。",
-    "selectHint": "选择一个记忆条目以查看详情。",
-    "active": "· 生效中"
+    "emptyHelp": {
+      "title": "还没有记住任何内容",
+      "body": "在你工作时，{product} 会记下一些笔记，帮助它下次做得更好：",
+      "profile": "个人资料：你是谁，以及你喜欢怎样工作。",
+      "rules": "规则：一定要做或绝不能做的事。",
+      "lessons": "经验：以前什么有效，什么无效。",
+      "howTo": "你不需要做任何设置。想现在教它点什么，只需在任意任务中说出来，例如：“记住我们的一周从周一开始。”它会显示在这里。"
+    },
+    "searchPlaceholder": "搜索记忆",
+    "content": "记忆",
+    "nothingSaved": "尚未保存任何内容。"
   },
   "publish": {
     "title": "分享",
@@ -367,7 +360,7 @@
     "history": "分享历史"
   },
   "connectionCard": {
-    "disconnectTitle": "断开 {engine}/{name}？",
+    "disconnectTitle": "断开 {name}？",
     "disconnectShared": "此连接已分享，所有分享对象也将失去它。在你的运营方停止分享之前，新连接无法使用它的名称。",
     "customTitle": "{title}（自定义连接器）",
     "repairHint": "。由旧版本保存。请断开后重新连接。",
@@ -378,7 +371,9 @@
     "custom": "自定义",
     "legacy": "由旧版本保存。请断开后重新连接。",
     "activateLabel": "{action, select, view {查看} reconnect {重新连接} other {管理}} {title}：{subtitle}{hint}",
-    "removing": "正在移除…"
+    "removing": "正在移除…",
+    "reconnect": "重新连接",
+    "actionsLabel": "{title}：{subtitle} 的更多操作"
   },
   "datasource": {
     "failed": "操作未成功。",
@@ -417,8 +412,13 @@
     "passwordNote": "密码由服务器加密保存，之后不会再显示。查询以只读方式运行。",
     "working": "正在处理…",
     "tryAgain": "重试",
-    "removeTitle": "移除 {name}？",
-    "removeMessage": "存储的凭据将被删除，使用此连接的对话将失去访问权限。你之后可以再次添加。"
+    "removeTitle": "移除“{name}”？",
+    "removeMessage": "存储的凭据将被删除，使用此连接的对话将失去访问权限。你之后可以再次添加。",
+    "description": "描述",
+    "type": "类型",
+    "status": "状态",
+    "access": "谁可以使用",
+    "sharedReadOnly": "已与你共享。你可以在聊天和任务中使用它，但无法查看其连接详情或进行更改。"
   },
   "connectorPicker": {
     "category": {
@@ -456,6 +456,8 @@
     },
     "buildCustom": "构建自定义连接器",
     "buildCustomDescription": "连接未列出的系统。Anton 会和你一起完成设置。",
+    "addMcpUrl": "通过 URL 添加 MCP 服务器",
+    "addMcpUrlDescription": "连接远程 MCP 服务器，并选择 Anton 可以使用哪些工具。",
     "loadFailed": "无法加载连接器",
     "title": "连接器目录",
     "searchPlaceholder": "搜索连接器 — gmail、postgres、slack…",
@@ -486,7 +488,8 @@
     "cloudAvailable": "可在此使用（MindsHub Cloud）",
     "available": "可用的连接器",
     "featured": "精选",
-    "desktopOnly": "可在 Cowork 桌面应用中使用的连接器"
+    "desktopOnly": "可在 Cowork 桌面应用中使用的连接器",
+    "bot": "机器人"
   },
   "sharepoint": {
     "folderListFailed": "无法列出此文件夹的内容。",
@@ -534,13 +537,24 @@
       "done": "完成"
     }
   },
+  "teamsBot": {
+    "title": "Microsoft Teams（机器人）",
+    "about": "在 Teams 聊天和频道中向 {name} 提问。这是一个机器人，不是数据连接器：{name} 无法读取你的 Teams 消息。",
+    "notConnected": "先连接，然后在 Teams 中给 {name} 发一条消息。你的 Teams 账户会通过 Microsoft 登录名与此账户匹配，该登录名必须是你的 {name} 邮箱。",
+    "waiting": "此处已连接。在 Teams 中给 {name} 发一条消息即可完成：这会把你的 Teams 账户与此账户关联。",
+    "connected": "已连接。在 Teams 中向 {name} 提问。",
+    "connectedAs": "已以 {teamsName} 身份连接。",
+    "connect": "连接",
+    "disconnect": "断开连接",
+    "close": "关闭",
+    "unavailable": "Teams 连接暂不可用，请稍后再试。"
+  },
   "dataVault": {
     "howTo": "操作指南",
     "formCrashed": "表单面板出错：",
     "theProvider": "提供商",
     "hero": {
-      "authorize": "使用 {provider} 授权",
-      "helper": "在浏览器中打开 {provider} 授权 — 一键即可完成连接。"
+      "authorize": "使用 {provider} 授权"
     },
     "howToLink": "如何操作？",
     "pending": {
@@ -669,5 +683,111 @@
     "checkFields": "检查字段",
     "saving": "正在保存",
     "saveConnection": "保存连接"
+  },
+  "customMcp": {
+    "title": "添加 MCP 服务器",
+    "subtitle": "当服务器要求登录时，你会在它自己的登录页面上登录。",
+    "name": "名称",
+    "url": "服务器 URL",
+    "advanced": "高级",
+    "clientId": "客户端 ID",
+    "clientIdHelp": "仅适用于不会自行注册应用的服务器。",
+    "clientSecret": "客户端密钥",
+    "redirectUri": "需要在服务器上注册的重定向 URI：",
+    "connect": "连接",
+    "connecting": "正在连接…",
+    "continue": "继续",
+    "back": "返回",
+    "confirmHosts": "你的登录信息及其代码将发送到：",
+    "confirmHostsHelp": "只有在你信任这些地址时才继续。",
+    "connected": "{count, plural, =0 {已连接。服务器没有将任何工具标记为只读，因此所有工具都已关闭。} other {已连接。已开启 # 个只读工具。}}",
+    "toolsUnavailable": "已连接，但无法列出服务器的工具。在你开启之前，所有工具都保持关闭。",
+    "done": "完成",
+    "error": {
+      "invalidUrl": "此 URL 无法使用。请输入服务器的 https 地址。",
+      "notPublic": "此地址不在公共互联网上，因此 Anton 不会连接它。",
+      "unresolved": "无法解析服务器名称。请检查 URL。",
+      "proxyNetwork": "此网络只允许通过代理连接，而通过 URL 添加的 MCP 服务器无法使用代理。",
+      "needsClientId": "此服务器需要客户端 ID。请在“高级”中添加。",
+      "timeout": "服务器响应时间过长。请重试。",
+      "loginFailed": "登录未完成：{reason}",
+      "stoppedWaiting": "已停止等待登录。如果你已完成登录，服务器会显示在你的连接中。",
+      "unavailable": "目前无法使用通过 URL 添加的 MCP 服务器。请重启应用后重试。",
+      "keychain": "系统钥匙串不可用，因此无法安全地保存此连接。",
+      "serverChanged": "登录期间应用切换了账户或重新启动。请重试。",
+      "generic": "无法连接服务器：{reason}",
+      "invalidRequest": "该请求无效：{reason}",
+      "tokenRejected": "服务器不再接受此登录。请重新连接以再次登录。",
+      "unreachable": "无法访问服务器。请稍后重试。",
+      "notHandedOver": "应用尚未将设置交给此服务器。请重启应用后重试。",
+      "missing": "此连接已不存在。",
+      "unreadable": "暂时无法读取此连接的记录。请稍后重试。",
+      "notMcp": "该地址没有以 MCP 服务器的方式响应。请确认它是服务器的 MCP 地址。",
+      "port": "Anton 云端只通过标准 https 端口连接。请从 URL 中删除端口。",
+      "listingTooLarge": "此服务器的工具列表太大，无法读取。",
+      "unreadableResponse": "服务器返回了 Anton 无法读取的响应。请重试。",
+      "insecureLoginUrl": "服务器的登录页面不是 https 地址，因此未打开。",
+      "popupBlocked": "浏览器阻止了登录窗口，或窗口已被关闭。请允许此网站的弹出窗口，然后重试。",
+      "staleRevision": "工具列表已更改，已重新加载；请再次尝试开关。",
+      "refused": "此登录是在其他人的账户中完成的，因此未被使用。请重新添加服务器。",
+      "loginNotYours": "此登录链接由其他人发起，因此未被使用。只完成你自己发起的登录。",
+      "wrongOrganization": "此登录是在另一个组织中发起的。请切换回你添加服务器时所在的组织，然后重新添加。",
+      "expired": "此登录已过期或已被使用。请重新添加服务器。",
+      "moved": "服务器从另一个地址作出了响应。请检查 URL，包括它是否应以斜杠结尾。",
+      "tooManyTools": "你在所有 MCP 服务器中最多只能开启 {limit} 个工具。请先关闭一些。"
+    },
+    "detail": {
+      "server": "服务器",
+      "tools": "工具",
+      "toolsIntro": "Anton 只使用在这里开启的工具。服务器之后添加的工具在你开启之前保持关闭。",
+      "noTools": "此服务器没有列出任何工具。",
+      "toolSwitch": "允许 Anton 使用 {name}",
+      "reconnect": "重新连接",
+      "reconnected": "已重新连接。你的工具选择已保留。",
+      "disconnect": "断开连接",
+      "disconnectTitle": "断开 {name} 的连接？",
+      "disconnectMessage": "Anton 将停止使用此服务器，在服务器允许时撤销其登录，并从这台电脑上删除其设置。",
+      "disconnectMessageWeb": "Anton 将停止使用此服务器，在服务器允许时撤销其登录，并删除其设置。",
+      "stale": "无法刷新工具列表。这些是上次列出的工具，它们的开关仍然可用。",
+      "reasonReadOnlyRemoved": "已关闭：服务器不再将此工具标记为只读。",
+      "reasonSizeCeiling": "已关闭：你开启的工具已达到大小上限。",
+      "reasonDefinitionChanged": "已关闭：服务器更改了此工具的描述或输入。请查看后重新开启。",
+      "reasonCountCeiling": "已关闭：你在所有 MCP 服务器中最多只能开启 {limit} 个工具。",
+      "reasonUnusable": "Anton 无法使用此工具。"
+    },
+    "finish": {
+      "title": "MCP 服务器登录",
+      "working": "正在完成登录…",
+      "done": "已登录。你可以关闭此窗口。",
+      "close": "关闭窗口"
+    }
+  },
+  "connectorSignIn": {
+    "finish": {
+      "title": "连接器登录",
+      "working": "正在完成登录…",
+      "done": "已连接。你可以关闭此窗口。",
+      "notYours": "此登录链接由其他人发起，因此未连接任何内容。请只使用你自己在 Cowork 中发起的登录链接。",
+      "expired": "此登录链接已过期或已被使用。请在 Cowork 中重新连接。",
+      "wrongOrganization": "此登录是在另一个组织中发起的。请在 Cowork 中切换到该组织后重新连接。",
+      "failed": "无法完成登录。请在 Cowork 中重新连接。",
+      "close": "关闭窗口"
+    }
+  },
+  "datasourceShare": {
+    "share": "共享",
+    "title": "共享 {name}",
+    "whoCanUse": "谁可以使用 {name}",
+    "reviewTitle": "确认他们将看到的内容",
+    "nameLabel": "名称",
+    "descriptionLabel": "描述",
+    "descriptionPlaceholder": "包含什么内容、用途是什么",
+    "whatTheySee": "他们将看到名称、描述和数据库类型，但看不到主机、用户名或密码。",
+    "back": "返回",
+    "cancel": "取消",
+    "next": "下一步",
+    "save": "保存",
+    "stopOnly": "你已无法再共享连接，但可以停止共享此连接。停止后只有你可以使用它。",
+    "stopSharing": "停止共享"
   }
 }

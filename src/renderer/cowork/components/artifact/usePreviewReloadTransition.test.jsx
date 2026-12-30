@@ -1,14 +1,15 @@
 // The quick-edit reload cover (ENG-4227): in, reload behind it, out on the
 // new document's load or after the cap; nothing with reduced motion.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { StrictMode } from 'react';
+import { StrictMode, useEffect } from 'react';
 import { act, render } from '@testing-library/react';
 import { COVER_MS, MAX_WAIT_MS, REVEAL_MS, SETTLE_MS, usePreviewReloadTransition } from './usePreviewReloadTransition';
 
 let api;
 function Probe({ enabled = true, iframeReady }) {
-  api = usePreviewReloadTransition({ enabled, iframeReady });
-  return <div data-testid="phase">{api.phase}</div>;
+  const transition = usePreviewReloadTransition({ enabled, iframeReady });
+  useEffect(() => { api = transition; });
+  return <div data-testid="phase">{transition.phase}</div>;
 }
 const phase = (view) => view.getByTestId('phase').textContent;
 const advance = async (ms) => { await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); };
@@ -84,6 +85,44 @@ describe('usePreviewReloadTransition', () => {
     await act(async () => { await api.reload(trigger); });
     expect(trigger).toHaveBeenCalledTimes(1);
     expect(phase(view)).toBe('idle');
+  });
+
+  it('does not reload after an unmount under the cover, and tells the caller instead', async () => {
+    const trigger = vi.fn();
+    const unmounted = vi.fn();
+    const view = render(<Probe iframeReady />);
+    let done = false;
+    act(() => { api.reload(trigger, unmounted).then(() => { done = true; }); });
+    await advance(COVER_MS - 1);
+    view.unmount();
+    expect(unmounted).not.toHaveBeenCalled();
+
+    await advance(1);
+    expect(unmounted).toHaveBeenCalledTimes(1);
+    expect(done).toBe(true);
+    await advance(MAX_WAIT_MS + REVEAL_MS);
+    expect(trigger).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it.each([[false], [true]])('does not reload when asked after the unmount (reduced motion: %s)', async (reduced) => {
+    reducedMotion(reduced);
+    const trigger = vi.fn();
+    const unmounted = vi.fn();
+    render(<Probe iframeReady />).unmount();
+    await api.reload(trigger, unmounted);
+    expect(trigger).not.toHaveBeenCalled();
+    expect(unmounted).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves `unmounted` alone when the reload ran', async () => {
+    const unmounted = vi.fn();
+    const view = render(<Probe iframeReady />);
+    act(() => { void api.reload(vi.fn(), unmounted); });
+    await advance(COVER_MS);
+    view.unmount();
+    await advance(MAX_WAIT_MS + REVEAL_MS);
+    expect(unmounted).not.toHaveBeenCalled();
   });
 
   it('shows the cover under StrictMode, which mounts twice', async () => {

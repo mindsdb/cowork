@@ -1,15 +1,18 @@
 // Quick edits in the chat transcript (ENG-4227): a message sent from the
 // artifact viewer's bar shows the user's words with the artifact as a pill,
 // and the server's quick-edit group message shows as one card.
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
+// Reporting is offered only in the mobile app.
+vi.mock('../../lib/mobileShell', async (importOriginal) => ({ ...(await importOriginal()), isMobileShell: true }));
 vi.mock('../../platform/host', () => ({
   host: {
     isElectron: false,
     isWeb: true,
     isMac: () => false,
+    getPlatform: () => 'linux',
     isLocalApiOrigin: () => false,
     getApiOrigin: () => 'http://localhost:1',
     openPath: vi.fn(),
@@ -30,13 +33,24 @@ vi.mock('../lib/artifactsStore', async (importOriginal) => ({
 vi.mock('../components/artifact/ArtifactViewer', () => ({
   ArtifactViewer: ({ open, artifact }) => (open ? <div role="dialog" aria-label={`Viewer for ${artifact?.title}`} /> : null),
 }));
+vi.mock('../components/artifact/ArtifactPane', () => ({
+  ArtifactPane: ({ artifact }) => <div role="dialog" aria-label={`Viewer for ${artifact?.title}`} />,
+}));
 
+import { setOrgMode } from '../../lib/orgMode';
+import * as api from '../api';
 import ChatView from './ChatView';
+import { deckCopyPrompt } from '../lib/deckExport';
 
 const PROMPT = 'hi\n\n(About the artifact `mindshub-explainer-a8c2272e`.)';
 const taskWith = (messages) => ({ id: 'conv-qe', title: 'Chat', status: 'idle', messages });
 
 describe('ChatView quick edits', () => {
+  afterEach(() => {
+    setOrgMode(false);
+    vi.restoreAllMocks();
+  });
+
   it("shows the bar's message without its suffix, with the artifact as a pill that opens it", async () => {
     const user = userEvent.setup();
     render(<ChatView task={taskWith([
@@ -48,6 +62,68 @@ describe('ChatView quick edits', () => {
     expect(screen.queryByText(/About the artifact/)).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Open MindsHub explainer' }));
     expect(screen.getByRole('dialog', { name: 'Viewer for MindsHub explainer' })).toBeInTheDocument();
+  });
+
+  // ENG-4684: an inline artifact's Submit sends the bar's prompt plus the
+  // page's state as JSON; the turn keeps the pill and folds the JSON away.
+  it("shows an inline Submit's words and pill, with its JSON folded", async () => {
+    const user = userEvent.setup();
+    const submit = `${PROMPT}\n\n\`\`\`json\n{\n  "budget": 1200\n}\n\`\`\``;
+    render(<ChatView task={taskWith([{ id: 'u1', role: 'user', content: submit }])} />);
+
+    expect(screen.getByText('hi')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Open MindsHub explainer' })).toBeInTheDocument();
+    expect(screen.queryByText(/About the artifact/)).toBeNull();
+    expect(screen.queryByText(/"budget"/)).toBeNull();
+    await user.click(screen.getByRole('button', { name: /Submitted data/ }));
+    expect(await screen.findByText(/"budget": 1200/)).toBeInTheDocument();
+  });
+
+  // ENG-5738: a widget is a control in the conversation, so its Submit's turn
+  // shows only the words. The agent's prompt is unchanged.
+  it("shows a widget Submit's words alone: no pill and no submitted data", () => {
+    const widgetStep = {
+      id: 'artifact-style-options', badge: 'Artifact', status: 'completed',
+      data: { slug: 'style-options-72b933c5', title: 'Style options', display: 'widget', file_path: '/p/style-options-72b933c5/notes.csv', ext: '.csv' },
+    };
+    const submit = 'Use Swiss\n\n(About the artifact `style-options-72b933c5`.)\n\n```json\n{\n  "chosen": "swiss"\n}\n```';
+    render(<ChatView task={taskWith([
+      { id: 'a0', role: 'assistant', content: 'Pick a style.', steps: [widgetStep] },
+      { id: 'u1', role: 'user', content: submit },
+    ])} />);
+
+    const turn = screen.getByText('Use Swiss').closest('.user-turn');
+    expect(turn).not.toBeNull();
+    expect(within(turn).queryByText(/About the artifact/)).toBeNull();
+    expect(within(turn).queryByText(/style-options-72b933c5/)).toBeNull();
+    expect(turn.querySelector('.user-turn-artifact-ref')).toBeNull();
+    expect(within(turn).queryByRole('button', { name: /Submitted data/ })).toBeNull();
+    expect(screen.queryByTestId('user-turn-artifact-state')).toBeNull();
+  });
+
+  // Export's PowerPoint and Google Slides requests are written for the agent:
+  // the turn shows a short line with the deck as the same pill.
+  it.each([
+    ['pptx', 'Make an editable PowerPoint copy of this deck.'],
+    ['google-slides', 'Make a Google Slides copy of this deck.'],
+  ])('shows an Export %s request as a short line with the deck as a pill', async (format, line) => {
+    const user = userEvent.setup();
+    render(<ChatView task={taskWith([{ id: 'u1', role: 'user', content: deckCopyPrompt(CARD, format) }])} />);
+
+    expect(screen.getByText(line)).toBeInTheDocument();
+    expect(screen.queryByText(/font size per character/)).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Open MindsHub explainer' }));
+    expect(screen.getByRole('dialog', { name: 'Viewer for MindsHub explainer' })).toBeInTheDocument();
+  });
+
+  it("offers no Edit on Export's request, which Export asks again, but keeps it on the bar's messages", () => {
+    const label = 'Edit and resend this message';
+    const { unmount } = render(<ChatView task={taskWith([{ id: 'u1', role: 'user', content: deckCopyPrompt(CARD, 'pptx') }])} />);
+    expect(screen.getByText('Make an editable PowerPoint copy of this deck.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: label })).toBeNull();
+    unmount();
+    render(<ChatView task={taskWith([{ id: 'u1', role: 'user', content: PROMPT }])} />);
+    expect(screen.getByRole('button', { name: label })).toBeInTheDocument();
   });
 
   it('names an unknown artifact by its slug, without opening anything', () => {
@@ -153,6 +229,32 @@ describe('ChatView quick edits', () => {
     expect(cards).toHaveLength(1);
     expect(within(cards[0]).getByText('2 changes')).toBeInTheDocument();
     expect(within(cards[0]).getByRole('button', { name: 'Open MindsHub explainer' })).toBeInTheDocument();
+  });
+
+  it('reports each saved assistant reply once from a merged quick-edit card', async () => {
+    setOrgMode(true);
+    const report = vi.spyOn(api, 'reportContent').mockResolvedValue({ id: 'receipt', status: 'received' });
+    const user = userEvent.setup();
+    render(<ChatView task={taskWith([
+      { id: 'legacy-note', role: 'assistant', content: 'I edited this artifact directly from its viewer (quick edit): Legacy change.' },
+      {
+        id: 'group-reply', role: 'assistant', content: 'model-facing',
+        quickEditGroup: {
+          type: 'response.quick_edit_group', kind: 'quick_edit_group', artifactSlug: CARD.slug,
+          edits: [{ editId: 'one', summary: 'First change.' }, { editId: 'two', summary: 'Second change.' }],
+        },
+      },
+    ])} />);
+
+    const card = screen.getByRole('region', { name: 'Edited in the viewer' });
+    expect(within(card).getAllByRole('button', { name: 'Report content' })).toHaveLength(2);
+    for (const [summary, messageId] of [['Legacy change.', 'legacy-note'], ['Second change.', 'group-reply']]) {
+      const row = screen.getByText(summary).closest('li');
+      await user.click(within(row).getByRole('button', { name: 'Report content' }));
+      await user.click(await screen.findByRole('button', { name: 'Send report' }));
+      expect(report).toHaveBeenLastCalledWith('conv-qe', messageId);
+      expect(await within(row).findByText('Report received.')).toBeInTheDocument();
+    }
   });
 
   it('puts the pill inside the request bubble, under the text', () => {

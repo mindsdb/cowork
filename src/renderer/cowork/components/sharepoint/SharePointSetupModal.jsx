@@ -15,7 +15,7 @@ import {
   fetchConnector,
   fetchSavedConnection,
 } from '../../api';
-import { useTranslation } from '../../../lib/i18n';
+import i18n, { useTranslation } from '../../../lib/i18n';
 import { productName } from '../../../lib/deploymentBrand';
 
 import { SHAREPOINT_ENGINE } from '../../lib/connectorIds';
@@ -103,7 +103,7 @@ function SetupForm({ name, busy, setBusy, onCancel, onSaved }) {
         });
         setSecretSaved(fields.client_secret === CONNECTIONS_VAULT_KEEP);
       })
-      .catch((err) => { if (active) setError(err?.message || t('sharepoint.setup.loadFailed')); })
+      .catch((err) => { if (active) setError(err?.message || i18n.t('sharepoint.setup.loadFailed', { ns: 'library' })); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [editing, name]);

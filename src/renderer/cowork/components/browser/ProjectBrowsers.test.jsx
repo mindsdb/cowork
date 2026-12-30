@@ -8,9 +8,7 @@ vi.mock('../../api', () => ({
   closeTaskBrowser: vi.fn(async () => ({ ok: true })),
 }));
 
-// eslint-disable-next-line import/first
 import ProjectBrowsers from './ProjectBrowsers';
-// eslint-disable-next-line import/first
 import { closeTaskTab, fetchTaskBrowsers, switchTaskTab } from '../../api';
 
 const tasks = [{ id: 'c1', title: 'Flights' }, { id: 'c2', title: 'Hotel' }, { id: 'c3', title: 'No browser' }];

@@ -73,27 +73,27 @@ const PROBE_CASES = [
   },
   {
     id: 'probe-allowance-time',
-    label: 'included_allowance_exhausted (429): the free allowance is spent and there is no balance. Names the refill time.',
+    label: 'included_allowance_exhausted (429): the free allowance is spent and there is no balance. Names the reset time.',
     detail: 'HTTP 429',
     reason: reason('included_allowance_exhausted', REFILL),
     usage: SPENT,
   },
   {
     id: 'probe-allowance-no-time',
-    label: 'The same refusal with no usable time (none from the gate, hub usage dark): funds only, and no refill promised.',
+    label: 'The same refusal with no usable time (none from the gate, hub usage dark): funds only, and no reset promised.',
     detail: 'HTTP 429',
     reason: reason('included_allowance_exhausted'),
   },
   {
     id: 'probe-allowance-no-grant',
-    label: 'The same refusal for an org with no free grant: the console\'s no-grant sentence, and no refill time.',
+    label: 'The same refusal for an org with no free grant: the console\'s no-grant sentence, and no reset time.',
     detail: 'HTTP 429',
     reason: reason('included_allowance_exhausted', REFILL),
     usage: NO_GRANT,
   },
   {
     id: 'probe-paused-time',
-    label: 'free_air_daily_spend_fuse_exceeded (429): free MindsHub Air is paused for everyone until the next UTC midnight.',
+    label: 'free_air_daily_spend_fuse_exceeded (429): free models are paused for everyone until the next UTC midnight.',
     detail: 'HTTP 429',
     reason: reason('free_air_daily_spend_fuse_exceeded', FUSE_LIFTS),
   },
@@ -105,7 +105,7 @@ const PROBE_CASES = [
   },
   {
     id: 'probe-budget-air-room',
-    label: "budget_exceeded (402): the org's spending budget is used up and Air still has free allowance. View budgets, no funds.",
+    label: "budget_exceeded (402): a spending budget is used up and Air still has free allowance. View budgets, no funds.",
     detail: 'HTTP 402',
     reason: reason('budget_exceeded'),
     usage: ROOM,
@@ -137,21 +137,21 @@ const ROW_CASES = [
   { id: 'row-legacy-429', label: 'Providers row, no reason: every 429 reads "Rate limited".', detail: 'HTTP 429', reason: null },
   { id: 'row-allowance', label: 'Providers row, free allowance refused (spent, or no grant at all).', detail: 'HTTP 429', reason: reason('included_allowance_exhausted', REFILL) },
   { id: 'row-paused', label: 'Providers row, daily fuse.', detail: 'HTTP 429', reason: reason('free_air_daily_spend_fuse_exceeded', FUSE_LIFTS) },
-  { id: 'row-budget', label: "Providers row, org's spending budget used up.", detail: 'HTTP 402', reason: reason('budget_exceeded') },
+  { id: 'row-budget', label: "Providers row, a spending budget used up.", detail: 'HTTP 402', reason: reason('budget_exceeded') },
   { id: 'row-rate-limited', label: 'Providers row, velocity limit.', detail: 'HTTP 429', reason: reason('rate_limited') },
   { id: 'row-wallet-empty', label: 'Providers row, empty wallet.', detail: 'HTTP 402', reason: reason('wallet_empty') },
   { id: 'row-policy-unavailable', label: 'Providers row, billing outage.', detail: 'HTTP 503', reason: reason('policy_unavailable') },
 ];
 
 /* The picker catalog: one model an admin restricted, one the wallet closes,
-   one the org budget stops, and one that runs. */
-const MODEL_LIST = ['mindshub_air', 'claude-opus-4-8', 'gpt-5.6-sol', 'claude-sonnet-5'];
-const MODEL_LABELS = { mindshub_air: 'MindsHub Air', 'claude-opus-4-8': 'Claude Opus 4.8', 'gpt-5.6-sol': 'GPT-5.6 Sol', 'claude-sonnet-5': 'Claude Sonnet 5' };
-const MODEL_ENABLED = { mindshub_air: true, 'claude-opus-4-8': false, 'gpt-5.6-sol': false, 'claude-sonnet-5': false };
-const MODEL_DISABLED_REASONS = { 'claude-opus-4-8': 'model_restricted', 'gpt-5.6-sol': 'wallet_empty', 'claude-sonnet-5': 'budget_exceeded' };
+   one a spent budget stops, one ZDR blocks, and one that runs. */
+const MODEL_LIST = ['mindshub_air', 'claude-opus-4-8', 'gpt-5.6-sol', 'claude-sonnet-5', 'gemini-3-pro'];
+const MODEL_LABELS = { mindshub_air: 'MindsHub Air', 'claude-opus-4-8': 'Claude Opus 4.8', 'gpt-5.6-sol': 'GPT-5.6 Sol', 'claude-sonnet-5': 'Claude Sonnet 5', 'gemini-3-pro': 'Gemini 3 Pro' };
+const MODEL_ENABLED = { mindshub_air: true, 'claude-opus-4-8': false, 'gpt-5.6-sol': false, 'claude-sonnet-5': false, 'gemini-3-pro': false };
+const MODEL_DISABLED_REASONS = { 'claude-opus-4-8': 'model_restricted', 'gpt-5.6-sol': 'wallet_empty', 'claude-sonnet-5': 'budget_exceeded', 'gemini-3-pro': 'zdr_restricted' };
 const PICKER_OPTIONS = buildModelOptions(
   'mindshub_air', MODEL_LIST, false, false, MODEL_ENABLED, MODEL_LABELS,
-  { modelProviders: { mindshub_air: 'openai', 'claude-opus-4-8': 'anthropic', 'gpt-5.6-sol': 'openai', 'claude-sonnet-5': 'anthropic' }, modelDisabledReasons: MODEL_DISABLED_REASONS },
+  { modelProviders: { mindshub_air: 'openai', 'claude-opus-4-8': 'anthropic', 'gpt-5.6-sol': 'openai', 'claude-sonnet-5': 'anthropic', 'gemini-3-pro': 'google' }, modelDisabledReasons: MODEL_DISABLED_REASONS },
 );
 
 const noop = () => {};
@@ -161,7 +161,7 @@ function Case({ id, label, children }) {
     /* Anchored per case with a fixed id, so a screenshot run can crop to one
        state however the labels are reworded. */
     <section id={id} style={{ marginBottom: 20 }}>
-      <p style={{ font: '12px/1.4 var(--font-body, system-ui)', color: 'var(--text-faint)', margin: '0 0 6px' }}>
+      <p style={{ font: '12px/1.4 var(--font-body, system-ui)', color: 'var(--ink-4)', margin: '0 0 6px' }}>
         {label}
       </p>
       <div style={{ width: 760, maxWidth: '100%' }}>{children}</div>
@@ -179,7 +179,7 @@ function ProbeCase({ id, label, detail, reason: probeReason, usage = null }) {
           subtitle="Used for reasoning, orchestration, and responses."
           notice={notice ? <MindsProbeNotice notice={notice} usage={usage} isBillingOwner={!!usage?.isBillingOwner} /> : null}
         >
-          <div className="text-[12px] text-ink-3">(model picker)</div>
+          <div className="text-sm text-ink-3">(model picker)</div>
         </Section>
       </SettingsGroup>
     </Case>
@@ -190,8 +190,8 @@ function RowCase({ id, label, detail, reason: probeReason }) {
   return (
     <Case id={id} label={label}>
       <SettingsGroup title="LLM Providers">
-        <div className="flex items-center py-[5px] px-0 gap-2.5 justify-end">
-          <span className="text-[11.5px] text-danger">{friendlyProviderError(detail, probeReason)}</span>
+        <div className="flex items-center py-1 px-0 gap-2.5 justify-end">
+          <span className="text-sm text-danger">{friendlyProviderError(detail, probeReason)}</span>
         </div>
       </SettingsGroup>
     </Case>
@@ -213,8 +213,8 @@ createRoot(document.getElementById('root')).render(
       {/* First on the page, with room below, because the open list is a
           popover that opens under its trigger only while the trigger sits in
           the viewport. Hover the restricted row for its tooltip. */}
-      <Case id="picker-restricted-row" label="The model picker, open: the restricted row is tagged Restricted and the budget row Budget reached, neither with an Add credits button; the wallet row keeps Needs credits and its button.">
-        <div style={{ width: 320, paddingBottom: 260 }}>
+      <Case id="picker-restricted-row" label="The model picker, open: the restricted row is tagged Restricted and the budget row Budget reached and the ZDR row Zero data retention, none with an Add credits button; the wallet row keeps Needs credits and its button.">
+        <div style={{ width: 320, paddingBottom: 300 }}>
           <ModelSelect value="mindshub_air" options={PICKER_OPTIONS} open onOpenChange={noop} onValueChange={noop} />
         </div>
       </Case>
@@ -223,7 +223,10 @@ createRoot(document.getElementById('root')).render(
       <Case id="hint-restricted" label="The current model is one an admin restricted: no billing link.">
         <UnavailableModelHint label="Claude Opus 4.8" restricted />
       </Case>
-      <Case id="hint-budget-reached" label="The current model is one the org budget stops: a View budgets link, no credits.">
+      <Case id="hint-zdr-restricted" label="The current model is one ZDR blocks: the ZDR reason, not the admin one, and no billing link.">
+        <UnavailableModelHint label="Gemini 3 Pro" restricted zdr />
+      </Case>
+      <Case id="hint-budget-reached" label="The current model is one a spent budget stops: a View budgets link, no credits.">
         <UnavailableModelHint label="Claude Sonnet 5" budgetReached />
       </Case>
       <Case id="hint-needs-credits" label="The current model is one the wallet closes: unchanged.">

@@ -28,81 +28,31 @@ const spies = vi.hoisted(() => ({
 
 const streams = [];
 
-vi.mock('./api', async (importOriginal) => ({
-  ...(await importOriginal()),
-  fetchHealth: vi.fn(async () => ({ status: 'ok', config_ready: true })),
-  fetchSessions: (...args) => spies.fetchSessions(...args),
-  fetchSession: (...args) => spies.fetchSession(...args),
-  fetchSessionResult: (...args) => spies.fetchSessionResult(...args),
-  fetchOlderMessages: (...args) => spies.fetchOlderMessages(...args),
-  fetchConversationList: vi.fn(async () => []),
-  fetchProjects: vi.fn(async () => [{ name: 'general', path: '/tmp/general' }]),
-  fetchArtifacts: vi.fn(async () => []),
-  fetchSettings: vi.fn(async () => ({})),
-  fetchPins: vi.fn(async () => ({ pins: [] })),
-  fetchSchedules: vi.fn(async () => []),
-  fetchDatasources: vi.fn(async () => ({ connections: [] })),
-  fetchInFlightList: vi.fn(async () => []),
-  fetchInFlightStatus: vi.fn(async () => ({ in_flight: false })),
-  fetchRecommendedModels: vi.fn(async () => []),
-  fetchConnector: vi.fn(async () => ({})),
-  fetchSavedConnection: vi.fn(async () => ({})),
-  updateSettings: vi.fn(async () => ({})),
-  recordTaskVisit: vi.fn(async () => ({})),
-  pinTask: vi.fn(async () => ({})),
-  unpinTask: vi.fn(async () => ({})),
-  renameConversation: vi.fn(async () => ({})),
-  deleteConversation: vi.fn(async () => ({})),
-  deleteConversationTurn: (...args) => spies.deleteConversationTurn(...args),
-  moveConversation: vi.fn(async () => ({})),
-  moveTaskToProject: vi.fn(async () => ({})),
-  deleteProject: vi.fn(async () => ({})),
-  cancelResponse: vi.fn(async () => ({})),
-  streamMessage: (...args) => {
-    spies.streamMessage(...args);
-    const handle = { kind: 'reply', opts: args[args.length - 1], abort: vi.fn() };
-    streams.push(handle);
-    return handle;
-  },
-  streamDataVaultSubmission: (...args) => {
-    const handle = { kind: 'datavault', opts: args[args.length - 1], abort: vi.fn() };
-    streams.push(handle);
-    return handle;
-  },
-}));
+vi.mock('./api');
 
-// Spread the real host and override only what a mount needs — see
-// App.deleteTask.test.jsx for why spreading (not hand-listing) is what keeps
-// this file from breaking on every unrelated host addition.
-vi.mock('../platform/host', async (importOriginal) => {
-  const actual = await importOriginal();
-  return {
-    ...actual,
-    host: {
-      ...actual.host,
-      isElectron: false,
-      isMac: () => false,
-      getApiOrigin: () => 'http://localhost:1',
-      openPath: vi.fn(),
-      openExternal: vi.fn(),
-      onUpdateStatus: () => () => {},
-      onOAuthRefreshError: () => () => {},
-      onMindsHubAuthChanged: () => () => {},
-      getKeychainPref: vi.fn(async () => false),
-      serverDiagnostics: vi.fn(async () => ({})),
-      getShellUpdate: vi.fn(async () => null),
-      removeCodingTask: vi.fn(async () => ({})),
-    },
-    getAccessToken: vi.fn(async () => null),
-    getVersionInfo: vi.fn(async () => ({ app: '', ui: null, source: 'web' })),
-    isElectron: false,
-  };
-});
+vi.mock('../platform/host');
 
 import App from './App';
-import { cancelResponse } from './api';
+import { cancelResponse, fetchSessions, fetchSession, fetchSessionResult, fetchOlderMessages, deleteConversationTurn, streamMessage, streamDataVaultSubmission } from './api';
 import { setForm as setDataVaultForm, clearForm as clearDataVaultForm } from './components/datavault/formStore';
 import { __resetDraftsForTests } from './lib/draftStore';
+
+fetchSessions.mockImplementation((...args) => spies.fetchSessions(...args));
+fetchSession.mockImplementation((...args) => spies.fetchSession(...args));
+fetchSessionResult.mockImplementation((...args) => spies.fetchSessionResult(...args));
+fetchOlderMessages.mockImplementation((...args) => spies.fetchOlderMessages(...args));
+deleteConversationTurn.mockImplementation((...args) => spies.deleteConversationTurn(...args));
+streamMessage.mockImplementation((...args) => {
+  spies.streamMessage(...args);
+  const handle = { kind: 'reply', opts: args[args.length - 1], abort: vi.fn() };
+  streams.push(handle);
+  return handle;
+});
+streamDataVaultSubmission.mockImplementation((...args) => {
+  const handle = { kind: 'datavault', opts: args[args.length - 1], abort: vi.fn() };
+  streams.push(handle);
+  return handle;
+});
 
 const baseTask = (overrides = {}) => ({
   id: 'conv-a',
@@ -156,6 +106,7 @@ let alertSpy;
 const originalAlert = window.alert;
 
 afterEach(() => {
+  vi.useRealTimers();
   window.alert = originalAlert;
   // The form store is module state; an open form would leak into later tests.
   clearDataVaultForm('conv-a');
@@ -591,7 +542,9 @@ describe('deleting a turn that gets a reply while the confirm dialog is open', (
 
 describe('deleting a turn while a failed turn is still being recovered', () => {
   it('waits for the recovery, so the recovered page cannot land on top of the delete', async () => {
-    const user = userEvent.setup();
+    // Fake setTimeout that follows the wall clock, so a settle time is a clock move, not a sleep.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     spies.fetchSessionResult.mockResolvedValue({
       status: 'ok',
       task: baseTask({ messages: [
@@ -618,7 +571,7 @@ describe('deleting a turn while a failed turn is still being recovered', () => {
 
     spies.fetchSessionResult.mockResolvedValue({ status: 'ok', task: baseTask({ messages: [] }) });
     await deleteTurn(user, screen.getAllByRole('button', { name: 'Delete' })[0]);
-    await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(50); });
     expect(spies.deleteConversationTurn).not.toHaveBeenCalled();
     // In flight while it waits: dimmed, and no second delete can be started.
     expect(screen.getByText('First question').closest('[aria-busy="true"]')).not.toBeNull();
@@ -635,7 +588,7 @@ describe('deleting a turn while a failed turn is still being recovered', () => {
 
     await waitFor(() => expect(spies.deleteConversationTurn).toHaveBeenCalledWith('conv-a', 'a1'));
     await waitFor(() => expect(screen.queryByText('First question')).toBeNull());
-    await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(50); });
     expect(screen.queryByText('First question')).toBeNull();
     expect(screen.queryByText('New question')).toBeNull();
   });
@@ -1002,7 +955,9 @@ describe('a late reopen page that ends before rows the client added since', () =
   }
 
   it('keeps a turn that completed while the read was out', async () => {
-    const user = userEvent.setup();
+    // Fake setTimeout that follows the wall clock, so a settle time is a clock move, not a sleep.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     const { composer, release } = await reopenHeld(user, firstTurn);
     await user.click(composer);
     await user.keyboard('New question');
@@ -1015,7 +970,7 @@ describe('a late reopen page that ends before rows the client added since', () =
     await screen.findByText('New answer');
 
     await release(baseTask({ messages: firstTurn }));
-    await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(50); });
 
     expect(screen.getByText('New question')).toBeInTheDocument();
     expect(screen.getByText('New answer')).toBeInTheDocument();
