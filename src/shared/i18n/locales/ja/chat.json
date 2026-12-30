@@ -288,6 +288,7 @@
       }
     },
     "reconnecting": "再接続しています",
+    "gettingUpdates": "最新の状況を取得しています",
     "reconnectIn": "タスクに接続できませんでした。{seconds, plural, other {#秒後}}に再試行します。",
     "reconnectNow": "今すぐ再試行",
     "nextSteps": {

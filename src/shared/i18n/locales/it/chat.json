@@ -288,6 +288,7 @@
       }
     },
     "reconnecting": "Tentativo di riconnessione",
+    "gettingUpdates": "Recupero degli ultimi aggiornamenti",
     "reconnectIn": "Impossibile raggiungere l’attività. Nuovo tentativo tra {seconds, plural, one {# secondo} other {# secondi}}.",
     "reconnectNow": "Riprova ora",
     "nextSteps": {

@@ -12,7 +12,7 @@ import { diagnostic } from '../../../shared/diagnostics';
    from CSS vars so the panel reads correctly in both light and dark themes. */
 
 import { Fragment, memo, useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, useInsertionEffect } from 'react';
-import { retryDroppedTurnsNow } from '../lib/droppedTurn';
+import { isQuietReconnect, retryDroppedTurnsNow } from '../lib/droppedTurn';
 import { projectLabel } from '../lib/projectLabel';
 import { cn } from '../lib/cn';
 import { Collapsible as BaseCollapsible } from '@base-ui/react/collapsible';
@@ -1664,6 +1664,16 @@ function Reconnecting({ at = null }) {
   return (
     <span className="chat-reconnecting" role="status">
       {t('chatView.reconnecting')}<span className="chat-reconnecting__dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span>
+    </span>
+  );
+}
+
+/** The chat's word while it quietly reaches a turn it lost the connection to. */
+function GettingUpdates() {
+  const { t } = useTranslation('chat');
+  return (
+    <span className="chat-reconnecting is-quiet" role="status">
+      {t('chatView.gettingUpdates')}<span className="chat-reconnecting__dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span>
     </span>
   );
 }
@@ -4287,6 +4297,15 @@ export default function ChatView({
                 );
               }
               if (m.role === 'error') {
+                // A dropped connection still being recovered (ENG-6107): a
+                // calm status, not an error, until the quiet tries run out.
+                if (isQuietReconnect(m)) {
+                  return (
+                    <AnswerTurn key={messageKey(m, i)} state="done" time={formatMetaTime(m.createdAt)} showActions={false} agentLabel={agentLabel} deleting={deletingThisTurn}>
+                      <GettingUpdates />
+                    </AnswerTurn>
+                  );
+                }
                 // Out-of-credits: render an actionable card instead of a
                 // plain error. Reused for ANY turn that fails with the
                 // `token_limit` code — the first message on a fresh account
