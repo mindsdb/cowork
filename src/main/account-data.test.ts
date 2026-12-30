@@ -937,6 +937,7 @@ describe('resolving an organization store root', () => {
       'COWORK_LIBRARY_DIR',
       'COWORK_MEMORY_DIR',
       'COWORK_PROJECTS_DIR',
+      'COWORK_SITE_LESSONS_DIR',
       'COWORK_SKILLS_DIR',
       'COWORK_STREAMS_DIR',
       'COWORK_VAULT_DIR',
@@ -1144,6 +1145,7 @@ describe('organization switching, end to end', () => {
     expect(env.COWORK_MEMORY_DIR).toBe(path.join(subtree, 'memory'));
     expect(env.COWORK_VAULT_DIR).toBe(path.join(subtree, 'data-vault'));
     expect(env.COWORK_CODING_DIR).toBe(path.join(subtree, 'coding'));
+    expect(env.COWORK_SITE_LESSONS_DIR).toBe(path.join(subtree, 'site_lessons'));
     expect(env.ANTON_COWORK_STATE_DIR).toBe(subtree);  // publish history
     expect(env.ANTON_SKILLS_ROOT_DIR).toBe(path.join(subtree, 'anton', 'skills'));
   });
