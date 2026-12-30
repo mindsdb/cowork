@@ -325,7 +325,13 @@
       "planningSubtitle": "Für Schlussfolgern, Orchestrierung und Antworten.",
       "codingSubtitle": "Für die Codegenerierung im Scratchpad.",
       "image": "Bildmodell",
-      "imageSubtitle": "Zum Erzeugen und Bearbeiten von Bildern."
+      "imageSubtitle": "Zum Erzeugen und Bearbeiten von Bildern.",
+      "video": "Videomodell",
+      "videoSubtitle": "Zum Generieren von Videoclips.",
+      "music": "Musikmodell",
+      "musicSubtitle": "Wird für generierte Musik in Videos verwendet.",
+      "voiceover": "Sprecherstimme",
+      "voiceoverSubtitle": "Die Standardstimme für Sprecherstimmen in Videos."
     },
     "providerLabel": "Anbieter:",
     "modelLabel": "Modell:",
@@ -363,7 +369,32 @@
     "modelBudgetReached": "{model} kann nicht ausgeführt werden, weil ein Budget dafür aufgebraucht ist.",
     "viewBudgets": "Budgets anzeigen",
     "imageModelNeedsMindsHub": "Die Bildgenerierung läuft über MindsHub. Füge MindsHub unter LLM-Anbieter hinzu, um ein Bildmodell auszuwählen.",
-    "imageModelHint": "Wähle das Modell, mit dem Bilder erzeugt werden."
+    "imageModelHint": "Wähle das Modell, mit dem Bilder erzeugt werden.",
+    "video": {
+      "modelHint": "Wählen Sie das Modell, mit dem Videoclips generiert werden.",
+      "enabled": "Videogenerierung",
+      "reasons": {
+        "video_disabled": "Die Videogenerierung ist für Ihre Organisation deaktiviert.",
+        "not_on_mindshub": "Die Videogenerierung läuft über MindsHub. Fügen Sie MindsHub unter „LLM-Anbieter“ hinzu, um ein Videomodell auszuwählen.",
+        "no_video_model": "Noch ist kein Videomodell verfügbar. Es erscheint hier, sobald MindsHub eines anbietet.",
+        "zdr_restricted": "Die Videogenerierung ist deaktiviert: Ihre Organisation verlangt Zero Data Retention, was Videomodelle nicht bieten.",
+        "zdr_unknown": "Die Videogenerierung ist gerade nicht verfügbar: Zero Data Retention konnte nicht geprüft werden. Versuchen Sie es gleich noch einmal."
+      },
+      "costNote": "Die Generierung wird pro Sekunde Video abgerechnet und ist nicht durch Zero Data Retention abgedeckt.",
+      "tryIt": "Clip generieren"
+    },
+    "showMore": "Mehr anzeigen",
+    "showLess": "Weniger anzeigen",
+    "zdrGenerationOff": "Die Erstellung von Bildern, Videos, Musik und Sprecherstimmen ist aus, weil Ihre Organisation Zero Data Retention nutzt.",
+    "music": {
+      "enabled": "Musikerstellung",
+      "unavailable": "Generierte Musik braucht MindsHub und ist für dieses Konto nicht verfügbar.",
+      "modelHint": "Das Modell, das die Musik erzeugt"
+    },
+    "voiceover": {
+      "automatic": "Wird pro Video gewählt",
+      "change": "Ändern"
+    }
   },
   "memory": {
     "title": "Gedächtnis",
@@ -566,7 +597,13 @@
     "voiceHelp": "Wählen Sie eine aus, um sie zu hören. {agent} sagt in jeder neuen Stimme einen kurzen Satz.",
     "zdrSubtitle": "Deaktiviert, solange Zero Data Retention aktiviert ist.",
     "floatingTitle": "Widgets als schwebende Fenster anzeigen",
-    "floatingHelp": "Widgets aus einem Anruf öffnen sich in einem eigenen Fenster auf dem Schreibtisch. Aus: Sie erscheinen nur in der App."
+    "floatingHelp": "Widgets aus einem Anruf öffnen sich in einem eigenen Fenster auf dem Schreibtisch. Aus: Sie erscheinen nur in der App.",
+    "change": "Ändern",
+    "librarySubtitle": "Hören Sie eine Probe und wählen Sie die Stimme für Anrufe.",
+    "groups": {
+      "gptLive": "GPT-Live",
+      "elevenlabs": "ElevenLabs"
+    }
   },
   "zdrUnknownSubtitle": "Gerade nicht verfügbar. Versuchen Sie es gleich noch einmal."
 }

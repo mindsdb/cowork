@@ -401,6 +401,19 @@
       "handedBack": "Handed back — continued",
       "stopped": "Hand-over stopped",
       "ended": "Hand-over ended"
+    },
+    "rows": {
+      "length": "Length",
+      "look": "Look",
+      "shape": "Shape",
+      "sound": "Sound",
+      "music": "Music",
+      "voice": "Voice",
+      "pace": "Pace",
+      "language": "Language",
+      "quality": "Quality",
+      "several": "{row} (choose one or more)",
+      "more": "More options"
     }
   },
   "codingTerminal": {
@@ -962,7 +975,13 @@
     "stopListening": "Stop listening and end the call",
     "tapForUpdate": "Tap for a spoken update",
     "activityStep": "Now: {step}",
-    "activityRequest": "On it: {request}"
+    "activityRequest": "On it: {request}",
+    "relayFallback": "The ElevenLabs voice isn't responding, so this call continues in a GPT-Live voice.",
+    "librarySubtitle": "Play a sample, then pick the voice calls speak in.",
+    "groupGptLive": "GPT-Live",
+    "groupElevenLabs": "ElevenLabs",
+    "moreVoices": "More voices…",
+    "relayFallbackFunds": "Your balance is low, so this call continues in a GPT-Live voice."
   },
   "connectorDraft": {
     "notSaved": "Connector template · not saved",
@@ -1066,5 +1085,26 @@
     "allowOnce": "Allow once",
     "alwaysAllow": "Always allow",
     "back": "Back"
+  },
+  "voices": {
+    "playSample": "Play a sample of {name}",
+    "stopSample": "Stop the sample of {name}",
+    "sampleFailed": "The sample couldn't play",
+    "libraryTitle": "Voices",
+    "librarySubtitle": "Play a sample, then pick one. It becomes your default voice.",
+    "search": "Search voices",
+    "language": "Language",
+    "accent": "Accent",
+    "gender": "Gender",
+    "any": "Any",
+    "loadFailed": "The voice list couldn't load. Try again in a moment.",
+    "loading": "Loading voices",
+    "none": "No voice matches.",
+    "cancel": "Cancel",
+    "use": "Use {name}",
+    "choose": "Choose a voice",
+    "more": "More voices",
+    "answer": "Use the voice {name} ({id})",
+    "previewUnavailable": "Preview unavailable"
   }
 }
