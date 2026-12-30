@@ -28,7 +28,7 @@ import { displayToggleMode, nextToggledSkin, styleToggleLabel } from './lib/disp
 import Sidebar from './components/Sidebar';
 import ThemeModal from './components/ThemeModal';
 import AppShell from './components/AppShell';
-import { dialogOwnsFactoryKeys, factoryTerminalOwnsControl } from './factory/keys/factoryKeys';
+import { dialogOwnsFactoryKeys, factoryChordKey, factoryTerminalOwnsControl, factoryTerminalTakesShift } from './factory/keys/factoryKeys';
 import { FactoryViewContent } from './factory/workspace/FactoryViewContent';
 import { useFactoryWindow } from './factory/workspace/useFactoryWindow';
 import { usePageUpdateStart } from './factory/start/pageUpdateStart';
@@ -306,6 +306,7 @@ import { UserTerminalDock } from './terminal/UserTerminalPanel';
 import { projectOnScreen } from './terminal/projectOnScreen';
 import { TEXT_SLOT, withTextSlot } from './lib/textSlot';
 import { terminalAvailable, useTerminalPanel } from './terminal/panelState';
+import { useTerminalKeys } from './terminal/useTerminalKeys';
 
 const CodeView = lazy(() => import('./code/CodeView'));
 
@@ -2816,16 +2817,18 @@ function AppCore() {
   const toggleSidebarRef = useRef(() => {});
   const sidebarPopoutRef = useRef(sidebarPopout);
   sidebarPopoutRef.current = sidebarPopout;
+  useTerminalKeys();
   // Global keyboard shortcuts. Cmd/Ctrl+B toggles the sidebar; Cmd/Ctrl+K
-  // opens search; Cmd/Ctrl+N starts a new task.
+  // opens search; Cmd/Ctrl+N starts a new task. In a terminal off a Mac they
+  // take Shift, since plain Ctrl belongs to the process.
   useEffect(() => {
     const onKey = (e) => {
       const mod = e.metaKey || e.ctrlKey;
-      if (!mod || e.altKey || e.shiftKey) return;
+      if (!mod || e.altKey || e.shiftKey !== factoryTerminalTakesShift(e)) return;
       // A shortcut the focused control already took is not the app's: in a
       // doc, Cmd+B bolds and Cmd+K adds a link.
       if (e.defaultPrevented) return;
-      const key = e.key.toLowerCase();
+      const key = e.shiftKey ? factoryChordKey(e) : e.key.toLowerCase();
       // The Factory panel owns B and N in capture. Its terminal and dialogs
       // may deliberately leave a chord to the focused control.
       if (routeRef.current === 'factory' && (key === 'b' || key === 'n'
@@ -9925,6 +9928,7 @@ function AppCore() {
             onClose={() => setSettingsOpen(false)}
             fullBleed
             labelledBy="settings-mobile-title"
+            closesForSignInTab
           >
             <SettingsView
               mobile
@@ -9967,7 +9971,7 @@ function AppCore() {
             />
           </Modal>
         ) : (
-          <Modal open={settingsOpen} onClose={() => setSettingsOpen(false)} size="lg" height="min(820px, 88vh)" labelledBy="settings-modal-title">
+          <Modal open={settingsOpen} onClose={() => setSettingsOpen(false)} size="lg" height="min(820px, 88vh)" labelledBy="settings-modal-title" closesForSignInTab>
             <ModalHeader
               id="settings-modal-title"
               title={tSettings('nav.title')}

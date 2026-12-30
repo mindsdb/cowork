@@ -35,6 +35,7 @@ import { createContext, useContext, useEffect, useRef, useState, type CSSPropert
 import { Dialog } from '@base-ui/react/dialog';
 import Ico from '../Icons';
 import { useNativeOverlay } from '../../lib/nativeOverlay';
+import { CLOSES_FOR_SIGN_IN_TAB, useCloseForSignInTab } from '../../terminal/signInTab';
 import { useBreakpoint } from '../../hooks/useBreakpoint';
 import { useTranslation } from '../../../lib/i18n';
 
@@ -112,6 +113,8 @@ export interface ModalProps {
   initialFocus?: Dialog.Popup.Props['initialFocus'];
   /** Where focus goes when the dialog closes, as Base UI's `Dialog.Popup` takes it. */
   finalFocus?: Dialog.Popup.Props['finalFocus'];
+  /** For a dialog that can show the harness rows: it closes as a row's Sign in opens its tab in the Terminal panel, and leaves focus to that tab. */
+  closesForSignInTab?: boolean;
   children?: ReactNode;
 }
 
@@ -157,6 +160,7 @@ export function Modal({
   slotStyles,
   initialFocus, // Base UI's Dialog.Popup initialFocus: where focus goes when the dialog opens.
   finalFocus, // Base UI's Dialog.Popup finalFocus: where focus goes when the dialog closes.
+  closesForSignInTab = false,
   children,
 }: ModalProps) {
   const sz = SIZES[size] || SIZES.md;
@@ -204,6 +208,8 @@ export function Modal({
     return () => clearTimeout(timer);
   }, [open]);
 
+  const signInTabFocus = useCloseForSignInTab(open && closesForSignInTab, () => onClose?.());
+
   // The element that had focus as the dialog opened, read as it renders
   // open, before Base UI moves focus into it. It stays after a close, which
   // the return below reads.
@@ -215,7 +221,7 @@ export function Modal({
   // button the user never chose, such as Sign off, which the next Space or
   // Enter presses. Focus goes back to the element itself instead, unless it
   // moved out of the dialog meanwhile.
-  const returnFocus = finalFocus ?? (() => {
+  const returnFocus = signInTabFocus ?? finalFocus ?? (() => {
     const from = opening.from;
     if (!(from instanceof HTMLElement) || from === document.body || !from.isConnected || from.tabIndex >= 0) return true;
     queueMicrotask(() => {
@@ -264,6 +270,7 @@ export function Modal({
         >
           <Dialog.Popup
             aria-modal="true"
+            {...(closesForSignInTab && CLOSES_FOR_SIGN_IN_TAB)}
             ref={popupRef}
             initialFocus={initialFocus}
             finalFocus={returnFocus}

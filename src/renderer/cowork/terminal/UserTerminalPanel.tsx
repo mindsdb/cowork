@@ -18,6 +18,7 @@ import { dialogOwnsFactoryKeys } from '../factory/keys/factoryKeys';
 import { ResizeHandle } from '../factory/workspace/ResizeHandle';
 import { TEXT_SLOT, withTextSlot } from '../lib/textSlot';
 import { TERMINAL_HEIGHT, terminalHeight, terminalPanel, useTerminalHeight, useTerminalPanel } from './panelState';
+import { signInTabTakesFocus } from './signInTab';
 import { loadTerminalSettings, useTerminalSettings } from './terminalSettings';
 import { terminalShortcut, terminalShortcutAria } from './terminalShortcut';
 import { TerminalView, type TerminalReadyInfo, type TerminalSource } from './TerminalView';
@@ -226,42 +227,53 @@ function Dock({ available, project, projects, bridge, slot }: DockProps & { brid
     };
   }, [available, bridge, openNew]);
 
+  /* Focuses the active tab's terminal now, or once it can take focus. */
+  const focusTerminal = useCallback(() => {
+    const focus = focusRef.current;
+    wantFocus.current = focus === null;
+    focus?.();
+  }, []);
+
   /* Desktop main opened a vendor's login in a tab, or a second Sign in asks
-     for it again. The tab takes focus, except under a dialog, which keeps
-     it. */
-  const shownId = active?.id;
+     for it again. The tab takes focus, except under a dialog that stays open,
+     which keeps it. */
+  const [signInFocus, setSignInFocus] = useState(0);
   useEffect(() => {
     if (!available) return undefined;
     return bridge.onShowTab?.((id) => {
-      const takesFocus = !dialogOwnsFactoryKeys(document.activeElement);
-      const focusNow = takesFocus && id === shownId ? focusRef.current : null;
-      wantFocus.current = takesFocus && !focusNow;
-      focusNow?.();
+      wantFocus.current = false;
+      if (signInTabTakesFocus()) setSignInFocus((count) => count + 1);
       terminalPanel.reveal();
       setActiveId(id);
     });
-  }, [available, bridge, shownId]);
+  }, [available, bridge]);
+
+  /* The menu or dialog Sign in was in closes in the same commit
+     (signInTab.ts), but Base UI's popup lets go of the focus only in the one
+     after it, so a terminal that is already open takes focus on the next
+     turn. */
+  useEffect(() => {
+    if (signInFocus === 0) return undefined;
+    wantFocus.current = true;
+    const timer = setTimeout(() => { if (wantFocus.current) focusTerminal(); });
+    return () => clearTimeout(timer);
+  }, [signInFocus, focusTerminal]);
 
   /* Only a request made after the panel mounts moves focus, whatever count
      the shared state started from. */
   const focusRequestAtMount = useRef(focusRequest);
   useEffect(() => {
-    if (focusRequest === focusRequestAtMount.current) return;
-    wantFocus.current = true;
-    if (focusRef.current) {
-      wantFocus.current = false;
-      focusRef.current();
-    }
-  }, [focusRequest]);
+    if (focusRequest !== focusRequestAtMount.current) focusTerminal();
+  }, [focusRequest, focusTerminal]);
 
   /* Each failed run has no terminal to take focus, so a focus owed to it
      ends there rather than passing to the next view that mounts. That holds
      for the focus a show asks for over a failed tab too: this effect runs
-     after the one above. */
+     after the ones above. */
   const activeFailed = active?.state.kind === 'failed';
   useEffect(() => {
     if (activeFailed) wantFocus.current = false;
-  }, [activeFailed, active?.id, active?.run, focusRequest]);
+  }, [activeFailed, active?.id, active?.run, focusRequest, signInFocus]);
 
   /* Hiding the panel gives focus back to the element that had it before the
      panel showed, else to the side bar's Terminal button, when focus was in

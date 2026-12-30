@@ -115,6 +115,7 @@ export const IPC = {
   FACTORY_WORKSPACE_CLOSE_TAB: 'factory:workspace-close-tab',
   FACTORY_WORKSPACE_READ: 'factory:workspace-read',
   FACTORY_WORKSPACE_SAVE: 'factory:workspace-save',
+  FACTORY_WORKSPACE_TERMINAL_FOCUSED: 'factory:workspace-terminal-focused',
   FACTORY_TERMINAL_PAGE: 'factory:terminal-page',
   FACTORY_TERMINAL_VISIBILITY: 'factory:terminal-visibility',
   FACTORY_TERMINAL_INPUT: 'factory:terminal-input',

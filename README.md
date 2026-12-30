@@ -545,7 +545,7 @@ The tabs sit in the window's title bar row, level with the macOS window controls
 
 On macOS, ⌘1, ⌘2, and ⌘3 open Inbox, Agents, and Library. ⌘N opens New work item and ⌘B toggles the side bar. Use ⌘[ and ⌘] for the active tab's history. Use Control+Tab and Control+Shift+Tab to switch tabs, including from a terminal. On Windows and Linux, use Ctrl in place of ⌘.
 
-While a terminal has focus on Windows and Linux, plain Ctrl chords go to its shell or agent, as Control chords do on macOS. Add Shift to use Factory's chords there: Ctrl+Shift+W closes the tab and Ctrl+Shift+K opens search.
+While a terminal has focus on Windows and Linux, plain Ctrl chords go to its shell or agent, as Control chords do on macOS. Add Shift to use the window's chords there: Ctrl+Shift+K opens search and Ctrl+Shift+B toggles the side bar in Cowork, Code and Factory, and Ctrl+Shift+W closes the tab in Factory. On a keyboard without Latin letters, such as a Russian one, a chord's letter is the key at its place on a US keyboard.
 
 | In a terminal | macOS | Windows and Linux |
 |---|---|---|

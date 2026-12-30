@@ -9,12 +9,17 @@
  * as a new tab.
  */
 
-import { Menu, type BrowserWindow } from 'electron';
+import { Menu, type BrowserWindow, type Input } from 'electron';
 
 import { IPC } from '../../shared/ipc-channels';
-import type { UserTerminalChord } from '../../shared/user-terminal-chords';
+import { ctrlTerminalChord, type UserTerminalChord } from '../../shared/user-terminal-chords';
 
 export const USER_TERMINAL_MENU_ID = 'view-user-terminal';
+
+/* Which of the panel's keys a press is off a Mac, or null. */
+export function ctrlChordOf(input: Input): UserTerminalChord | null {
+  return ctrlTerminalChord({ code: input.code, ctrlKey: input.control, metaKey: input.meta, shiftKey: input.shift, altKey: input.alt });
+}
 
 let shown = false;
 

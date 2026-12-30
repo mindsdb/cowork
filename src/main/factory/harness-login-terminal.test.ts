@@ -8,16 +8,20 @@ vi.mock('child_process', () => ({ execFile: mocks.execFile, spawn: mocks.spawn }
 vi.mock('fs/promises', () => mocks);
 const panel = vi.hoisted(() => ({ runSignInTab: vi.fn(), showSignInTab: vi.fn() }));
 vi.mock('./user-terminal-wiring', () => panel);
+const app = vi.hoisted(() => ({ isPackaged: true, getAppPath: () => '/repo/cowork' }));
+vi.mock('electron', () => ({ app }));
 
 import { runHarnessLoginInTerminal, showHarnessLoginTerminal } from './harness-login-terminal';
 
 const originalPlatform = process.platform;
+const originalResources = process.resourcesPath;
 const dir = '/private/tmp/cowork-login-fixture';
 const env = { HOME: '/own', CODEX_HOME: '/custom/codex', PATH: '/vendor/bin', FIXTURE_PROVIDER_KEY: 'never persist this value' };
 
 beforeEach(() => {
   vi.resetAllMocks();
   Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true });
+  Object.defineProperty(process, 'resourcesPath', { value: '/opt/MindsHub Cowork/resources', configurable: true });
   mocks.mkdtemp.mockResolvedValue(dir);
   mocks.writeFile.mockResolvedValue(undefined);
   mocks.access.mockResolvedValue(undefined);
@@ -31,6 +35,8 @@ beforeEach(() => {
 
 afterEach(() => {
   Object.defineProperty(process, 'platform', { value: originalPlatform, configurable: true });
+  Object.defineProperty(process, 'resourcesPath', { value: originalResources, configurable: true });
+  app.isPackaged = true;
   vi.restoreAllMocks();
 });
 
@@ -88,14 +94,26 @@ it('brings Terminal forward only while a login window is up, and opens no second
   expect(mocks.execFile).toHaveBeenCalledTimes(2);
 });
 
-it.each(['linux', 'win32'])('runs the same login in the Terminal panel on %s, with the same limit, and opens no macOS Terminal', async (platform) => {
+/* What Linux adds, so the browser the login opens outlives it. */
+const OPENER = { PATH: '/opt/MindsHub Cowork/resources/linux-bin:/vendor/bin', BROWSER: 'cowork-open-browser' };
+
+it.each([['linux', OPENER], ['win32', {}]])('runs the same login in the Terminal panel on %s, with the same limit, and opens no macOS Terminal', async (platform, added) => {
   Object.defineProperty(process, 'platform', { value: platform, configurable: true });
   for (const signedIn of [true, false]) {
     panel.runSignInTab.mockResolvedValueOnce(signedIn);
     await expect(runHarnessLoginInTerminal('claudeOwn', '/vendor/bin/claude', ['auth', 'login'], env)).resolves.toBe(signedIn);
   }
-  expect(panel.runSignInTab).toHaveBeenCalledWith({ harness: 'claudeOwn', file: '/vendor/bin/claude', args: ['auth', 'login'], env, timeoutMs: 600_000 });
+  expect(panel.runSignInTab).toHaveBeenCalledWith({ harness: 'claudeOwn', file: '/vendor/bin/claude', args: ['auth', 'login'], env: { ...env, ...added }, timeoutMs: 600_000 });
   await showHarnessLoginTerminal('claudeOwn');
   expect(panel.showSignInTab).toHaveBeenCalledExactlyOnceWith('claudeOwn');
   for (const call of [mocks.execFile, mocks.spawn, mocks.mkdtemp]) expect(call).not.toHaveBeenCalled();
+});
+
+it("keeps the person's own BROWSER for the opener on Linux, and finds the opener in a development checkout", async () => {
+  Object.defineProperty(process, 'platform', { value: 'linux', configurable: true });
+  app.isPackaged = false;
+  await runHarnessLoginInTerminal('codexOwn', '/vendor/bin/codex', ['login'], { ...env, BROWSER: 'firefox %s' });
+  expect(panel.runSignInTab.mock.calls[0][0].env).toEqual({
+    ...env, PATH: '/repo/cowork/build/linux-bin:/vendor/bin', BROWSER: 'cowork-open-browser', COWORK_LOGIN_BROWSER: 'firefox %s',
+  });
 });

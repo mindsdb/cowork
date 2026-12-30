@@ -94,6 +94,7 @@ import { isDraftTodo, openingKind, type InboxAgent, type InboxEntry } from './in
 import { doneRun, stageRowView, type StageRowView, type StageStep, type StepMark } from './stageRowView';
 import { workDot, workWordKey } from './stageState';
 import { shortcut, shortcutAria } from '../../lib/shortcutLabel';
+import { CLOSES_FOR_SIGN_IN_TAB, useCloseForSignInTab } from '../../terminal/signInTab';
 import { useNow } from './useNow';
 import './work-item-stage-row.css';
 
@@ -332,6 +333,7 @@ function StagePopover({ open, onOpenChange, trigger, label, className, align = '
   sideOffset?: number;
   children: ReactNode;
 }) {
+  const finalFocus = useCloseForSignInTab(open, () => onOpenChange(false));
   return <>
     {open && <OutsidePressLayer onPress={() => onOpenChange(false)} zIndex={78} />}
     {/* The layer above takes every outside press. Base UI's own would also
@@ -345,7 +347,8 @@ function StagePopover({ open, onOpenChange, trigger, label, className, align = '
       {/* Kept mounted, so an answer typed into a card survives a close. */}
       <Popover.Portal keepMounted>
         <Popover.Positioner side="bottom" align={align} sideOffset={sideOffset} style={{ zIndex: 79 }}>
-          <Popover.Popup className={'factory-popup factory-stage-row__popup ' + className} aria-label={label}>{children}</Popover.Popup>
+          <Popover.Popup className={'factory-popup factory-stage-row__popup ' + className} aria-label={label}
+            finalFocus={finalFocus} {...CLOSES_FOR_SIGN_IN_TAB}>{children}</Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>
     </Popover.Root>

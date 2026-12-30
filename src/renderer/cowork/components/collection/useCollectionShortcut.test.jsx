@@ -80,6 +80,9 @@ describe('collection search shortcut routing', () => {
       platform.mockReturnValue(false);
       expect(fireEvent.keyDown(shell, { key: 'k', ctrlKey: true })).toBe(true);
       expect(shell).toHaveFocus();
+      expect(fireEvent.keyDown(shell, { key: 'K', code: 'KeyK', ctrlKey: true, shiftKey: true })).toBe(false);
+      expect(search).toHaveFocus();
+      search.blur();
       expect(fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true })).toBe(false);
       expect(search).toHaveFocus();
     } finally { platform.mockRestore(); }

@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TerminalChunk, TerminalPage } from '../../../shared/factory-launch';
 import type { UserTerminalBridge, UserTerminalForeground, UserTerminalList, UserTerminalSettings, UserTerminalTab } from '../../../shared/user-terminal';
@@ -65,11 +66,12 @@ vi.mock('@xterm/xterm/css/xterm.css', () => ({}));
 const settingsBridge = vi.hoisted(() => ({ current: null as unknown }));
 vi.mock('../../platform/host', () => ({
   get userTerminal() { return settingsBridge.current; },
-  host: { isMac: () => true },
+  host: { isMac: () => true, get userTerminal() { return settingsBridge.current; } },
 }));
 
 import { changeLocale } from '../../lib/i18n';
 import { host } from '../../platform/host';
+import { Modal } from '../components/ui/Modal';
 import { TERMINAL_HEIGHT, terminalHeight } from './panelState';
 import { resetTerminalPanel } from './panelStateForTests';
 import { resetTerminalSettings } from './terminalSettings';
@@ -1120,7 +1122,7 @@ describe("a vendor's sign-in tab", () => {
     await waitFor(() => expect(xterm.focus).toHaveBeenCalledTimes(3));
     // Already in front: focus alone.
     act(() => fake.showTab('s1'));
-    expect(xterm.focus).toHaveBeenCalledTimes(4);
+    await waitFor(() => expect(xterm.focus).toHaveBeenCalledTimes(4));
   });
 
   it('shows under a dialog and leaves the dialog its focus', async () => {
@@ -1133,6 +1135,33 @@ describe("a vendor's sign-in tab", () => {
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
     expect(xterm.focus).not.toHaveBeenCalled();
     expect(button).toHaveFocus();
+  });
+
+  /* Settings, a card's Details: the dialog closes, and the terminal, which
+     the dialog kept inert, takes the focus after it. */
+  it.each([['a new tab', false], ['the tab in front', true]])('closes a dialog that shows the harness rows, and gives %s the focus', async (_name, inFront) => {
+    const fake = fakeBridge(inFront ? [SIGN_IN] : [SHELL_TAB]);
+    settingsBridge.current = fake.bridge;
+    function Window() {
+      const [open, setOpen] = useState(false);
+      return <>
+        <button type="button" onClick={() => setOpen(true)}>Settings</button>
+        <Modal open={open} onClose={() => setOpen(false)} ariaLabel="Settings" closesForSignInTab><button type="button">Sign in</button></Modal>
+        <UserTerminalDock available project={PROJECT} projects={[]} bridge={fake.bridge} />
+      </>;
+    }
+    render(<Window />);
+    await waitFor(() => expect(xterm.mounted).toBe(1));
+    await userEvent.click(await screen.findByRole('button', { name: 'Settings' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Sign in' })).toHaveFocus());
+    const dialogs: number[] = [];
+    xterm.focus.mockImplementation(() => { dialogs.push(document.querySelectorAll('[aria-modal]:not([data-closed]), .user-terminal [inert]').length); });
+    if (inFront) act(() => fake.showTab('s1'));
+    else await start(fake);
+    await waitFor(() => expect(screen.queryByRole('dialog', { hidden: true })).toBeNull());
+    await waitFor(() => expect(dialogs).toEqual([0]));
+    expect(current()).toBe('Sign in to Claude');
+    expect(screen.getByRole('button', { name: 'Settings' })).not.toHaveFocus();
   });
 
   it.each([

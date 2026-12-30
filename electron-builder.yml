@@ -158,6 +158,11 @@ linux:
   extraResources:
     - from: server-credentials.json
       to: server-credentials.json
+    # What a Claude Code or Codex sign-in opens its browser with, so the browser
+    # outlives the sign-in (src/main/factory/harness-login-terminal.ts). The
+    # copy keeps the file's executable mode.
+    - from: build/linux-bin
+      to: linux-bin
 
 deb:
   packageName: mindshub-cowork

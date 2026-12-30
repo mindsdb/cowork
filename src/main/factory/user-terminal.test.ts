@@ -853,6 +853,35 @@ describe("a vendor's own login", () => {
     }
   });
 
+  it.each<[string, (kit: ReturnType<typeof setup>) => unknown]>([
+    ['the window loads a new document', ({ terminals }) => terminals.endSignIns()],
+    ['the time limit passes', () => vi.advanceTimersByTimeAsync(LOGIN.timeoutMs)],
+  ])('starts no login when %s while the home folder is checked, and a second Sign in starts one', async (_name, endIt) => {
+    vi.useFakeTimers();
+    try {
+      const kit = setup();
+      const held = heldFolderCheck(kit.deps);
+      const first = kit.terminals.signIn(LOGIN);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(held.waiting).toHaveLength(1);
+      await endIt(kit);
+      await expect(first).resolves.toBe(false);
+      held.answerAll();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(kit.hosts).toEqual([]);
+
+      const second = kit.terminals.signIn(LOGIN);
+      await vi.advanceTimersByTimeAsync(0);
+      held.answerAll();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(kit.hosts).toHaveLength(1);
+      kit.hosts[0].send({ type: 'exit', exitCode: 0 });
+      await expect(second).resolves.toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('keeps the ended tab, never restarts it, never makes it a shell and never saves it', async () => {
     const { terminals, hosts, writes, host, id, done, tab } = await signingIn();
     host.send({ type: 'exit', exitCode: 1 });

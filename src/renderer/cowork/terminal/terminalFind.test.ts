@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { IBuffer } from '@xterm/xterm';
 import { blendColor, promptJumpFrom, promptJumpTarget, promptRows, terminalFindKey, terminalFindShortcut } from './terminalFind';
 
-const key = (init: Partial<KeyboardEvent> & { key: string }) => ({ metaKey: false, ctrlKey: false, shiftKey: false, altKey: false, ...init });
+const key = (init: Partial<KeyboardEvent> & { key: string }) => ({ code: '', metaKey: false, ctrlKey: false, shiftKey: false, altKey: false, ...init });
 
 describe('terminalFindKey', () => {
   it.each([
@@ -25,6 +25,7 @@ describe('terminalFindKey', () => {
     [key({ key: 'F', ctrlKey: true, shiftKey: true }), 'find'],
     [key({ key: 'ArrowUp', ctrlKey: true, shiftKey: true }), 'previousPrompt'],
     [key({ key: 'ArrowDown', ctrlKey: true, shiftKey: true }), 'nextPrompt'],
+    [key({ key: 'А', code: 'KeyF', ctrlKey: true, shiftKey: true }), 'find'],
     [key({ key: 'f', ctrlKey: true }), null],
     [key({ key: 'ArrowUp', ctrlKey: true }), null],
     [key({ key: 'f', metaKey: true }), null],

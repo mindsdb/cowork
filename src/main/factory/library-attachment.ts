@@ -1,9 +1,12 @@
+import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
 import { lstat, open, type FileHandle } from 'node:fs/promises';
 import path from 'node:path';
 import { FACTORY_LIBRARY_PAGES_PATH } from '../../shared/factory-contract';
 import type { LibraryAttachment, LibraryFileAction, LibraryFileProblem } from '../../shared/library-attachment';
+import { sanitizedParentEnv } from '../agent-env';
+import { withoutEnvNames } from '../factory-env';
 
 interface LibraryFileHost {
   origin: string;
@@ -20,7 +23,50 @@ function matches(identity: { dev: bigint; ino: bigint }, device: string, inode: 
   return String(identity.dev) === device && String(identity.ino) === inode;
 }
 
-/** Resolve records from this launch and keep the verified file open until the OS accepts the action.
+/* Whether a Linux desktop's opener runs a file of this name instead of showing
+   it, even with no execute bit. Xfce's exo-open runs the command in a file whose
+   name ends in `.desktop`, in lower case alone. Every opener hands a `.jar`, in
+   any case, to the Java runtime where Java registers itself for the type. A
+   script, an AppImage, a plain program, and a desktop entry or a jar under
+   another name open as text or an archive, or not at all. LXDE's PCManFM asks
+   before it runs a desktop entry under another name. */
+function runsWhenOpenedOnLinux(name: string): boolean {
+  return name.endsWith('.desktop') || name.toLowerCase().endsWith('.jar');
+}
+
+/* xdg-open ends well within this when no app takes the file. On a desktop it
+   doesn't know, it runs until the viewer closes. */
+const XDG_OPEN_WAIT_MS = 3_000;
+
+const OPENER_DROPPED_ENV_NAMES: ReadonlySet<string> = new Set(['ELECTRON_RUN_AS_NODE']);
+
+/** Whether xdg-open took the file. Electron's shell.openPath starts the same
+ * program on Linux but answers before it ends, so a file with no app reads as
+ * opened. An opener still running after `waitMs` counts as opened. It leads its
+ * own session with no pipe to Cowork, so the app it opens outlives both. */
+export function openWithXdgOpen(target: string, waitMs = XDG_OPEN_WAIT_MS): Promise<boolean> {
+  return new Promise((resolve) => {
+    const opener = spawn('xdg-open', [target], {
+      cwd: path.dirname(target),
+      detached: true,
+      stdio: 'ignore',
+      // Electron sets MM_NOTTTY too: it tells a mailcap program that it has no terminal.
+      env: { ...withoutEnvNames(sanitizedParentEnv(process.env, { forClaudeCode: true }), OPENER_DROPPED_ENV_NAMES), MM_NOTTTY: '1' },
+    });
+    const timer = setTimeout(() => resolve(true), waitMs);
+    const settle = (opened: boolean) => {
+      clearTimeout(timer);
+      resolve(opened);
+    };
+    opener.once('error', () => settle(false));
+    opener.once('exit', (code) => settle(code === 0));
+    opener.unref();
+  });
+}
+
+/** Resolve records from this launch, check the recorded file and act on it.
+ * The checked file stays open until Darwin's openPath answers, or on Linux until xdg-open ends or
+ * its wait runs out. Neither system answers for Show in folder.
  * Darwin's volume file-ID path continues to name that inode if the directory entry changes.
  * Linux has no path for an inode that another process can open. The checks there run in the
  * project's folder, held open through /proc/self/fd, and the opener gets the file's own path right
@@ -74,9 +120,13 @@ export async function actOnLibraryAttachment(
           || named.ctimeNs !== stat.ctimeNs) return 'fileMissing';
       if (!host.isCurrent()) return 'actionFailed';
       const target = linux ? path.join(root, attachment.name) : path.join('/.vol', String(stat.dev), String(stat.ino));
-      if (action === 'open') return (await host.shell.openPath(target)) ? 'actionFailed' : null;
-      host.shell.showItemInFolder(target);
-      return null;
+      if (action === 'reveal') {
+        host.shell.showItemInFolder(target);
+        return null;
+      }
+      if (!linux) return (await host.shell.openPath(target)) ? 'actionFailed' : null;
+      if (runsWhenOpenedOnLinux(attachment.name)) return 'actionFailed';
+      return (await openWithXdgOpen(target)) ? null : 'actionFailed';
     } finally {
       await file.close();
     }

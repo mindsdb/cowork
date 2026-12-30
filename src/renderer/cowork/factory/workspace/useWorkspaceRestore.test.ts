@@ -1,5 +1,4 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { host as platformHost } from '../../../platform/host';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { savedWorkspace, type SavedWorkspace } from '../../../../shared/factory-workspace';
 import type { FactoryStateInclude } from '../../../../shared/factory-contract';
@@ -13,7 +12,7 @@ type Read = { scope: string; layout: SavedWorkspace | null };
 const host = vi.hoisted(() => ({
   read: vi.fn<() => Promise<Read>>(),
   save: vi.fn<(scope: string, layout: SavedWorkspace) => Promise<void>>(),
-  captureClose: vi.fn<(active: boolean, terminalFocused?: boolean) => Promise<void>>(),
+  captureClose: vi.fn<(active: boolean) => Promise<void>>(),
   onCloseTab: vi.fn<(callback: () => void) => () => void>(),
 }));
 vi.mock('../../../platform/host', async importOriginal => ({
@@ -242,36 +241,4 @@ it('subscribes to native Close only while Factory owns the window, using the cur
   rerender({ active: false, close: current });
   expect(host.captureClose.mock.calls).toEqual([[true], [false]]);
   expect(unsubscribe).toHaveBeenCalledOnce();
-});
-
-it.each([['off a Mac, leaves the close chord to a terminal while it has focus', false], ['on a Mac, keeps the close chord in a terminal', true]] as const)('%s', (_, mac) => {
-  const platform = vi.spyOn(platformHost, 'isMac').mockReturnValue(mac);
-  host.onCloseTab.mockReturnValue(() => {});
-  const field = document.createElement('input');
-  const terminal = document.createElement('div');
-  terminal.className = 'xterm';
-  const shell = document.createElement('textarea');
-  terminal.append(shell);
-  document.body.append(field, terminal);
-  const calls = () => host.captureClose.mock.calls.map(([active, terminal]) => terminal ? 'terminal' : active);
-  try {
-    shell.focus();
-    const first = renderHook(() => useNativeWorkspaceClose(true, vi.fn()));
-    expect(calls()).toEqual(mac ? [true] : ['terminal']);
-    field.focus();
-    expect(calls()).toEqual(mac ? [true] : ['terminal', true]);
-    shell.focus();
-    expect(calls()).toEqual(mac ? [true] : ['terminal', true, 'terminal']);
-    shell.blur();
-    expect(calls()).toEqual(mac ? [true] : ['terminal', true, 'terminal', true]);
-    first.unmount();
-    expect(calls().at(-1)).toBe(false);
-    const settled = calls().length;
-    field.focus();
-    expect(calls()).toHaveLength(settled);
-  } finally {
-    field.remove();
-    terminal.remove();
-    platform.mockRestore();
-  }
 });

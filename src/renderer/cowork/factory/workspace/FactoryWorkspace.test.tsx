@@ -490,12 +490,26 @@ describe('FactoryWorkspace', () => {
       expect(search).toHaveBeenCalledOnce();
       expect(shellKey).toHaveBeenCalledTimes(chords.length);
 
+      /* On a Russian keyboard, W, K and B type their own letters. */
+      fireEvent.click(screen.getByText('Open item'));
+      expect(plain('ц', 'KeyW')).toBe(true);
+      expect(shifted('Ц', 'KeyW')).toBe(false);
+      expect(screen.queryByRole('tab', { name: 'Fix login' })).toBeNull();
+      expect(shifted('Е', 'KeyT')).toBe(false);
+      expect(screen.getByRole('tab', { name: 'Fix login' })).toBeVisible();
+      expect(shifted('Л', 'KeyK')).toBe(false);
+      expect(search).toHaveBeenCalledTimes(2);
+      /* On Dvorak, the key at W's place types a comma, and B is at N's. */
+      expect(shifted('<', 'KeyW')).toBe(true);
+      expect(shifted('B', 'KeyN')).toBe(false);
+      expect(toggle).toHaveBeenCalledTimes(2);
+
       /* Copy, paste and find keep their meaning in a terminal. */
       for (const [key, code] of [['C', 'KeyC'], ['V', 'KeyV'], ['F', 'KeyF']]) expect(shifted(key, code)).toBe(true);
       /* Outside a terminal the chords take no Shift. */
       expect(fireEvent.keyDown(document.body, { key: 'B', code: 'KeyB', ctrlKey: true, shiftKey: true })).toBe(true);
       expect(fireEvent.keyDown(document.body, { key: 'b', code: 'KeyB', ctrlKey: true })).toBe(false);
-      expect(toggle).toHaveBeenCalledTimes(2);
+      expect(toggle).toHaveBeenCalledTimes(3);
     } finally { platform.mockRestore(); }
   });
 

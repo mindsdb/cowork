@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FuseV1Options } from '@electron/fuses';
@@ -205,5 +205,19 @@ describe('the computer helper', () => {
     const info = mapping(MAC.extendInfo, 'mac.extendInfo');
     expect(String(info.NSMicrophoneUsageDescription)).toMatch(/talk to your Mac/);
     expect(typeof info.NSAppleEventsUsageDescription).toBe('string');
+  });
+});
+
+/* A Linux sign-in's BROWSER names this script (harness-login-terminal.ts),
+   which the vendor's CLI runs by path, so it ships outside app.asar.
+   electron-builder keeps the source file's executable mode in the copy. */
+describe("a Linux sign-in's browser opener", () => {
+  it('ships executable in the Linux app alone', () => {
+    const entry = { from: 'build/linux-bin', to: 'linux-bin' };
+    expect(mapping(ROOT.linux, 'linux').extraResources).toContainEqual(entry);
+    for (const block of [ROOT, MAC, mapping(ROOT.win, 'win')]) expect(block.extraResources).not.toContainEqual(entry);
+    const opener = path.join(REPO, entry.from, 'cowork-open-browser');
+    expect(readFileSync(opener, 'utf8')).toMatch(/^#!\/bin\/sh\n/);
+    if (process.platform !== 'win32') expect(statSync(opener).mode & 0o111).toBe(0o111);
   });
 });

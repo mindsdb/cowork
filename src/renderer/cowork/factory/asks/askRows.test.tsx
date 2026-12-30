@@ -15,6 +15,7 @@ import { forgetStopHereFailures } from './stopHereFailures';
 import type { CloseHandoff } from '../../../../shared/factory-contract';
 import { InboxSnapshotProvider } from '../inbox/inboxSnapshot';
 import { WorkItemActionsProvider, type LifecycleActions } from '../keys/workItemActions';
+import { installShowSignInTab } from '../../terminal/showSignInTabForTests';
 
 const project = vi.hoisted(() => vi.fn(async (): Promise<{ resources: unknown[] }> => ({ resources: [] })));
 const openSettings = vi.hoisted(() => vi.fn());
@@ -961,6 +962,29 @@ describe("a sign-off's row that says what it leads to", () => {
   const NOT_CLOSED = 'Plan is signed off, but the work item didn’t close. Close it from its page.';
   beforeEach(() => { close.mockReset().mockReturnValue(true); });
   afterEach(() => { vi.restoreAllMocks(); signOffStarts.forgetSignOffStarts(); forgetStopHereFailures(); });
+
+  /* Off a Mac, a harness row's Sign in opens a tab in the Terminal panel,
+     which a dialog left open would cover and keep the focus from. */
+  it.each(['row', 'Details'])("closes Build's picks as a sign-in tab shows, from the %s, and gives no button the focus", async place => {
+    const terminal = installShowSignInTab();
+    try {
+      render(page([planSignOff()]));
+      if (place === 'Details') await openDetails();
+      const scope = place === 'Details' ? await screen.findByRole('dialog') : askRow(/Add retry to the sync job$/);
+      const pill = await within(scope).findByRole('button', { name: /’s picks: / });
+      await userEvent.click(pill);
+      await screen.findByRole('dialog', { name: 'Build’s picks' });
+      const focused = vi.fn();
+      document.addEventListener('focusin', focused);
+      terminal.show();
+      await waitFor(() => expect(screen.queryByRole('dialog', { hidden: true })).toBeNull());
+      await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)); });
+      document.removeEventListener('focusin', focused);
+      expect(focused).not.toHaveBeenCalled();
+    } finally {
+      terminal.restore();
+    }
+  });
 
   /* The board's Button row: Revise plan, Build's picks joined to Start build,
      then ⋯ with Stop here. */

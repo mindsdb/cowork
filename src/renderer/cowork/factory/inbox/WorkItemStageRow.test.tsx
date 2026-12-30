@@ -13,6 +13,7 @@ import type { WorkItemEvent } from '../../../../shared/factory-contract';
 import { agent, ask, keptAsk, minutesAgo, NOW, snapshot, workItem, workItemUuid } from './inboxFixtures';
 import { buildEntries, type InboxAgent, type InboxEntry, type InboxWorkItem } from './inboxModel';
 import type { WorkItemPart } from '../workItems';
+import { installShowSignInTab } from '../../terminal/showSignInTabForTests';
 import { currentAgent } from './workItemControlView';
 import { WorkItemStageRow, type WorkItemNotification, type WorkItemStageRowProps } from './WorkItemStageRow';
 
@@ -402,6 +403,22 @@ describe('the stage row', () => {
     expect(within(popup).getAllByRole('article')).toHaveLength(1);
     expect(region()).not.toContainElement(popup);
     expect(answerButton()).toHaveAttribute('data-popup-open');
+  });
+
+  it('closes the popover as a sign-in tab shows in the Terminal panel, and leaves focus off Answer', async () => {
+    const terminal = installShowSignInTab();
+    try {
+      show({ entry: { ...entryOf(waiting), asks: [question] }, agent: waiting, answers: cards([question]) });
+      await userEvent.click(answerButton());
+      const popup = await screen.findByRole('dialog', { name: 'What Build asks' });
+      await waitFor(() => expect(popup).toContainElement(document.activeElement as HTMLElement));
+      terminal.show();
+      await waitFor(() => expect(answers()).toBeNull());
+      await new Promise(resolve => setTimeout(resolve, 50));
+      expect(answerButton()).not.toHaveFocus();
+    } finally {
+      terminal.restore();
+    }
   });
 
   /* WI-A3-Overview: with Build's question, Build's plan, Build's permission

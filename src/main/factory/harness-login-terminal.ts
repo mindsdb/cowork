@@ -1,7 +1,8 @@
+import { app } from 'electron';
 import { execFile, spawn } from 'child_process';
 import { access, mkdtemp, rm, writeFile } from 'fs/promises';
 import { homedir } from 'os';
-import { join } from 'path';
+import { delimiter, join } from 'path';
 import { setTimeout as delay } from 'timers/promises';
 import { promisify } from 'util';
 import type { PersonalHarness } from '../../shared/factory-cli';
@@ -67,13 +68,33 @@ async function present(path: string): Promise<boolean> {
   try { await access(path); return true; } catch { return false; }
 }
 
+/* The login leads its tab's session, so on Linux the browser it opens would
+   end with it, where a Mac's browser stays. build/linux-bin's opener starts
+   the browser in a session of its own. BROWSER names the opener with no path,
+   since Codex splits BROWSER at spaces and the app's folder can hold one. Both
+   Claude Code and Codex try BROWSER before any opener they know, and the
+   opener runs the user's own BROWSER, when there is one, else the desktop's
+   browser. */
+function withLastingBrowser(env: Readonly<Record<string, string>>): Record<string, string> {
+  const folder = app.isPackaged ? join(process.resourcesPath, 'linux-bin') : join(app.getAppPath(), 'build', 'linux-bin');
+  return {
+    ...env,
+    PATH: env.PATH ? folder + delimiter + env.PATH : folder,
+    BROWSER: 'cowork-open-browser',
+    ...(env.BROWSER && { COWORK_LOGIN_BROWSER: env.BROWSER }),
+  };
+}
+
 /** Runs a vendor's login where the person can use it, and answers whether the
  * vendor's program exited 0: in macOS's Terminal on a Mac, and in a tab of
  * Cowork's own Terminal panel anywhere else. */
 export async function runHarnessLoginInTerminal(
   harness: PersonalHarness, file: string, args: readonly string[], env: Readonly<Record<string, string>>,
 ): Promise<boolean> {
-  if (process.platform !== 'darwin') return runSignInTab({ harness, file, args, env, timeoutMs: LOGIN_TIMEOUT_MS });
+  if (process.platform !== 'darwin') {
+    const tabEnv = process.platform === 'linux' ? withLastingBrowser(env) : env;
+    return runSignInTab({ harness, file, args, env: tabEnv, timeoutMs: LOGIN_TIMEOUT_MS });
+  }
   // A short socket path fits macOS's Unix socket address limit even when the
   // account's TMPDIR is long. mkdtemp creates this directory with mode 0700.
   const dir = await mkdtemp('/private/tmp/cowork-login-');

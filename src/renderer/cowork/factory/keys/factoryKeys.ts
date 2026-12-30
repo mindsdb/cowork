@@ -1,4 +1,5 @@
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { shortcutKey } from '../../../../shared/letter-key';
 import { usesMacShortcuts } from '../../lib/shortcutLabel';
 
 /** Whether `target` is in a terminal's own screen, where its keys go to the
@@ -42,9 +43,21 @@ const SHIFTED_KEYS: ReadonlyMap<string, string> = new Map([
   ['Digit1', '1'], ['Digit2', '2'], ['Digit3', '3'], ['BracketLeft', '['], ['BracketRight', ']'],
 ]);
 
-/** The key of a Factory chord, in lower case, the same with Shift as without. */
+/** The key of a Factory chord, in lower case, the same with Shift as without.
+    Off a Mac a letter reads as the app menu reads it (shortcutKey), since a
+    Cyrillic layout types its own letters with Ctrl too. An input method's
+    press, whose keyCode is 229, is no letter. */
 export function factoryChordKey(event: KeyboardEvent): string {
-  return (event.shiftKey && SHIFTED_KEYS.get(event.code)) || event.key.toLowerCase();
+  const shifted = event.shiftKey && SHIFTED_KEYS.get(event.code);
+  if (shifted) return shifted;
+  return usesMacShortcuts() || event.keyCode === 229 ? event.key.toLowerCase() : shortcutKey(event);
+}
+
+/** Whether a press is a letter chord with plain Ctrl in a terminal off a Mac,
+    which belongs to the process. The app menu closes the window on Ctrl+W,
+    quits on Ctrl+Q and reloads on Ctrl+R. */
+export function terminalOwnsLetterChord(event: KeyboardEvent): boolean {
+  return !usesMacShortcuts() && !event.altKey && factoryTerminalOwnsControl(event) && /^[a-z]$/.test(factoryChordKey(event));
 }
 
 /* The letters the Markdown editor's keymap binds with Mod for formatting:
@@ -57,7 +70,7 @@ const EDITOR_FORMAT_KEYS: ReadonlySet<string> = new Set(['b', 'i', 'e', 'k']);
     contenteditable="false", and there the Factory keeps its keys. */
 export function factoryEditorOwnsFormatKey(event: KeyboardEvent): boolean {
   if ((!event.metaKey && !event.ctrlKey) || event.altKey || event.shiftKey) return false;
-  if (!EDITOR_FORMAT_KEYS.has(event.key.toLowerCase())) return false;
+  if (!EDITOR_FORMAT_KEYS.has(factoryChordKey(event))) return false;
   const source = event.composedPath()[0] ?? event.target;
   const target = source instanceof Element ? source : document.activeElement;
   return target?.closest('.cm-content')?.getAttribute('contenteditable') === 'true';
@@ -90,11 +103,13 @@ export function isVisibleKeyTarget(element: Element): boolean {
   return true;
 }
 
-/** A nonmodal dialog owns keys only while focus is inside it. */
-export function dialogOwnsFactoryKeys(target: EventTarget | null): boolean {
-  if (target instanceof Element && target.closest(DIALOG)) return true;
-  if (document.activeElement?.closest(DIALOG)) return true;
-  return Array.from(document.querySelectorAll('[aria-modal="true"], dialog[open]')).some(element =>
+/** A nonmodal dialog owns keys only while focus is inside it. A dialog that
+    matches `except` owns none. */
+export function dialogOwnsFactoryKeys(target: EventTarget | null, except?: string): boolean {
+  const counts = (dialog: Element | null | undefined) => !!dialog && !(except && dialog.matches(except));
+  if (target instanceof Element && counts(target.closest(DIALOG))) return true;
+  if (counts(document.activeElement?.closest(DIALOG))) return true;
+  return Array.from(document.querySelectorAll('[aria-modal="true"], dialog[open]')).some(element => counts(element) &&
     (element.getAttribute('aria-modal') === 'true' || element.matches(':modal')) && isVisibleKeyTarget(element));
 }
 

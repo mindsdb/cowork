@@ -200,8 +200,9 @@ export function registerUserTerminalIpc(mainWindow: () => BrowserWindow | null):
 /* View › Terminal, hidden until the window reports that it shows the
    Terminal, with the panel's own key beside it: Cmd+J on a Mac and Ctrl+`
    elsewhere. registerAccelerator: false leaves the key unregistered only on
-   Windows and Linux. On macOS the menu's key equivalent fires for any Cmd+J
-   the page leaves unprevented, so the window's key handler
+   Windows and Linux, where the window's key handler takes it and, inside a
+   frame, desktop main (bindWorkspaceClose). On macOS the menu's key equivalent
+   fires for any Cmd+J the page leaves unprevented, so the window's key handler
    (UserTerminalPanel.tsx) prevents the Terminal's chords. */
 export function userTerminalMenuItem(mainWindow: () => BrowserWindow | null, platform: NodeJS.Platform = process.platform): MenuItemConstructorOptions {
   return {

@@ -1,12 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 import type { Terminal } from '@xterm/xterm';
 import type { TerminalChunk, TerminalPage } from '../../../shared/factory-launch';
+import { shortcutKey } from '../../../shared/letter-key';
 import { ctrlTerminalChord } from '../../../shared/user-terminal-chords';
 import { useTranslation } from '../../lib/i18n';
 import { usesMacShortcuts } from '../lib/shortcutLabel';
 import { FACTORY_TERMINAL_FONT_SIZE, FACTORY_TERMINAL_LINE_HEIGHT, loadTerminalFont, terminalFontFamily } from './terminalFont';
 import { terminalFindKey } from './terminalFind';
-import { isFactoryField } from '../factory/keys/factoryKeys';
+import { factoryChordKey, isFactoryField, terminalOwnsLetterChord } from '../factory/keys/factoryKeys';
 import { loadTerminalLinks } from './terminalLinks';
 import { TERMINAL_SCROLLBACK_LINES, terminalTheme, type TerminalForeground } from './terminalTheme';
 
@@ -60,7 +61,7 @@ export interface TerminalReadyInfo {
  * to the browser.
  */
 export function terminalKeyAction(event: TerminalKey, hasSelection: boolean, mac = usesMacShortcuts()): TerminalKeyAction {
-  const key = event.key.toLowerCase();
+  const key = mac ? event.key.toLowerCase() : shortcutKey(event);
   const command = mac ? event.metaKey : event.ctrlKey && event.shiftKey && !event.altKey && !event.metaKey;
   if (command && key === 'escape') return 'leave';
   if (command && key === 'c' && hasSelection) return 'copy';
@@ -366,6 +367,18 @@ export function TerminalView({ source, label, className, preface = null, screenR
         }
         return false;
       });
+      /* xterm sends nothing for the key after a lone AltGr or a dead key,
+         since it waits for the character the two make. A Ctrl chord makes
+         none, so the view sends its control character. A chord xterm took is
+         prevented by the time it gets here. */
+      const sendDroppedChord = (event: KeyboardEvent) => {
+        if (event.defaultPrevented || event.target !== term.textarea || !terminalOwnsLetterChord(event)
+          || actionOf(event, term.hasSelection()) !== 'terminal') return;
+        event.preventDefault();
+        term.input(String.fromCharCode(factoryChordKey(event).charCodeAt(0) - 96));
+      };
+      container.addEventListener('keydown', sendDroppedChord);
+      unsubscribe.push(() => container.removeEventListener('keydown', sendDroppedChord));
 
       let drawnSeq = 0;
       let pending: TerminalViewChunk[] | null = [];

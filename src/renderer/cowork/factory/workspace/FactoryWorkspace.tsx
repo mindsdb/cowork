@@ -169,12 +169,12 @@ export function FactoryWorkspace({ tabs, getTabEntry, renderRoute, describeRoute
     const handleKey = (event: KeyboardEvent) => {
       if ((!event.metaKey && !event.ctrlKey) || event.altKey || event.isComposing || event.defaultPrevented
         || dialogOwnsFactoryKeys(event.composedPath()[0])) return;
+      const key = factoryChordKey(event);
       const cycle = event.key === 'Tab' && event.ctrlKey && !event.metaKey;
-      const reopen = event.key.toLowerCase() === 't' && event.shiftKey &&
+      const reopen = key === 't' && event.shiftKey &&
         (usesMacShortcuts() ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey);
       /* In a terminal off a Mac, these chords take Shift, and nowhere else. */
       if (!cycle && !reopen && (event.shiftKey !== factoryTerminalTakesShift(event) || factoryTerminalOwnsControl(event) || factoryEditorOwnsFormatKey(event))) return;
-      const key = factoryChordKey(event);
       let run: (() => void) | undefined;
       if (cycle) run = () => tabs.cycle(event.shiftKey ? -1 : 1);
       else if (reopen) run = () => tabs.reopen();

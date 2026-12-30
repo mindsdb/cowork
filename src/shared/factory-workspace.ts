@@ -41,9 +41,11 @@ export interface SavedWorkspace {
 export interface FactoryWorkspaceBridge {
   read(): Promise<{ scope: string; layout: SavedWorkspace | null }>;
   save(scope: string, layout: SavedWorkspace): Promise<void>;
-  /* Whether desktop main takes the close chord, and, off a Mac, whether a
-     terminal has focus instead. */
-  captureClose(active: boolean, terminalFocused?: boolean): Promise<void>;
+  /* Whether desktop main takes the close chord for the active work item tab. */
+  captureClose(active: boolean): Promise<void>;
+  /* Whether a terminal has focus, off a Mac: desktop main leaves it the close
+     chord then, and makes Ctrl+Shift+V a full paste. */
+  terminalFocused?(focused: boolean): Promise<void>;
   /** Desktop main's close chord, Cmd+W on macOS, which closes the active work item tab. */
   onCloseTab(callback: () => void): () => void;
 }

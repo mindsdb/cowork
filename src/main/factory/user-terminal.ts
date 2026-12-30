@@ -301,8 +301,9 @@ export class UserTerminals {
     if (code !== null) return this.failStart(tab, { kind: 'failed', exitCode: code });
     const folder = await this.deps.checkFolder(tab.folder);
     /* A close, an account switch or the quit while the folder was checked
-       took the tab away. */
-    if (this.tabs.get(tab.id) !== tab || tab.run !== run) return;
+       took the tab away. The time limit or a new document in the window ends
+       a login and keeps its tab, so the tab is no longer opening. */
+    if (this.tabs.get(tab.id) !== tab || tab.run !== run || tab.state.kind !== 'opening') return;
     /* An account switch that no call has seen yet ends this account's
        shells here, before this one starts. */
     if (!this.loadedForActiveAccount()) return;

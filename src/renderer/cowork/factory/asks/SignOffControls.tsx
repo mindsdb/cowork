@@ -32,6 +32,7 @@ import { useCliVersions } from '../useCliVersions';
 import { AskRow, AskRowIcon, RowButton, useRowFit } from './AskRow';
 import { dropStopHereFailure, inStopHereScope, useStopHereFailures, type StopHereFailure, type StopHereFailureScope } from './stopHereFailures';
 import { StartPicks, type StartCatalog } from '../start/StartPicks';
+import { CLOSES_FOR_SIGN_IN_TAB, useCloseForSignInTab } from '../../terminal/signInTab';
 import type { SuggestedPick } from '../start/suggestedPick';
 import type { FactoryAsk, SignOffThen } from './types';
 
@@ -131,6 +132,7 @@ export function NextPicksPill({ agent, pick, suggestion, onPick, disabled, befor
   const { t } = useTranslation('factory');
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
+  const finalFocus = useCloseForSignInTab(open, () => setOpen(false));
   const cli = useCliVersions(open);
   const flexibleUltracode = cli?.claude.kind === 'version' && !isOlderVersion(cli.claude.version, FLEXIBLE_ULTRACODE_CLAUDE_CODE_VERSION);
   const name = agentName(t, agent);
@@ -143,7 +145,7 @@ export function NextPicksPill({ agent, pick, suggestion, onPick, disabled, befor
     </Popover.Trigger>
     <Popover.Portal>
       <Popover.Positioner anchor={control} side="bottom" align="end" sideOffset={8} collisionPadding={12} style={{ zIndex: 90 }}>
-        <Popover.Popup className="factory-ask__next-picks-popup" data-before={before ? '' : undefined}
+        <Popover.Popup className="factory-ask__next-picks-popup" data-before={before ? '' : undefined} finalFocus={finalFocus} {...CLOSES_FOR_SIGN_IN_TAB}
           aria-label={t('handoff.nextPicksTitle', { agent: name })}>
           {pick && <StartPicks layout="panel" agent={name} pick={pick} onChange={onPick} supported={factoryLaunch.supportsHostedClaude()}
             engineSupported={factoryLaunch.supportsEngine?.() === true} disabled={disabled} flexibleUltracode={flexibleUltracode}

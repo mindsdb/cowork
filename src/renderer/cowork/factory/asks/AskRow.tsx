@@ -453,7 +453,7 @@ export function AskDetails({ open, onClose, title, aside, subtitle, content, chi
     <div ref={holder} hidden className="factory-ask-details__holder" />
     {/* A modal hides the stage from assistive technology, so its Details must show the refusal locally. */}
     {createPortal(<AskCardsInFull.Provider value={null}>{children}</AskCardsInFull.Provider>, content)}
-    <Modal open={open} onClose={onClose} labelledBy={titleId} width="min(900px, 92vw)" maxHeight={DETAILS_MAX_HEIGHT}
+    <Modal open={open} onClose={onClose} labelledBy={titleId} width="min(900px, 92vw)" maxHeight={DETAILS_MAX_HEIGHT} closesForSignInTab
       initialFocus={initialFocus && (() => initialFocus() ?? true)}>
       <ModalHeader id={titleId} title={<div className="factory-ask-details__head">
         <h2 className="factory-ask-details__title">{title}</h2>{aside}

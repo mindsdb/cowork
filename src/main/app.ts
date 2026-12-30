@@ -19,7 +19,7 @@ import { markStoresForSignOut, storesToClearAtSignOut } from './pending-credenti
 import { setUpdateNotifier, recreateVenvIfUnsupportedPython, repairServerInstall } from './server-updater';
 import { recordUpdatePhase, registerUpdateJournalHandlers } from './update-journal';
 import { registerKeepAwakeHandlers } from './keep-awake';
-import { bindWorkspaceClose, registerWorkspaceIpc } from './factory/workspace';
+import { bindWorkspaceClose, registerWorkspaceIpc, type WorkspaceKeys } from './factory/workspace';
 import { registerFactoryNotifications } from './factory/notification-wiring';
 import { registerFactoryDraftIpc, registerFactoryHealthIpc, registerFactoryRecordsIpc, registerFactoryStartIpc } from './factory/ipc';
 import { pushFactoryAccountState, registerFactoryAccountIpc } from './factory/account-state';
@@ -661,7 +661,7 @@ function getIconPath(): string {
 
 let mainWindow: BrowserWindow | null = null;
 let factoryNotifier: ReturnType<typeof registerFactoryNotifications> | undefined;
-let captureWorkspaceClose: ((active: boolean, terminalFocused: boolean) => void) | null = null;
+let workspaceKeys: WorkspaceKeys | null = null;
 let activeLibraryDocument: ReturnType<typeof libraryDocumentScope> | null = null;
 // Set once the app has started to quit, so closing the window on macOS stops
 // meaning "hide it" (see window-close.ts).
@@ -887,7 +887,7 @@ function createWindow() {
   const proofWindow = mainWindow;
   const documentScope = libraryDocumentScope(proofWindow.webContents, factoryEditScope, canEditFactoryStore);
   activeLibraryDocument = documentScope;
-  captureWorkspaceClose = bindWorkspaceClose(proofWindow);
+  workspaceKeys = bindWorkspaceClose(proofWindow);
 
   // Inject the server's bearer token into the requests the app's windows make
   // to the loopback API — including browser-initiated loads (images, iframes and
@@ -2173,7 +2173,7 @@ function setupIPC() {
   registerFactoryDraftIpc(() => mainWindow);
   registerFactoryRecordsIpc(() => mainWindow);
   factoryNotifier = registerFactoryNotifications(() => mainWindow, focusMainWindow);
-  registerWorkspaceIpc(() => mainWindow, () => factoryWorkspaceAccount(mainWindow), (active, terminalFocused) => captureWorkspaceClose?.(active, terminalFocused));
+  registerWorkspaceIpc(() => mainWindow, () => factoryWorkspaceAccount(mainWindow), () => workspaceKeys);
   registerFactoryLaunchIpc(() => mainWindow);
   registerUserTerminalIpc(() => mainWindow);
   // Settings › Computer control › Ask before, kept here so a risky click is never allowed by what the window says.

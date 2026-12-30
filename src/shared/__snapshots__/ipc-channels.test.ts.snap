@@ -161,6 +161,7 @@ exports[`IPC channel contract > locks the full channel map (a rename here is a b
   "FACTORY_WORKSPACE_CLOSE_TAB": "factory:workspace-close-tab",
   "FACTORY_WORKSPACE_READ": "factory:workspace-read",
   "FACTORY_WORKSPACE_SAVE": "factory:workspace-save",
+  "FACTORY_WORKSPACE_TERMINAL_FOCUSED": "factory:workspace-terminal-focused",
   "FACTORY_WORKTREE_AUTHORITY": "factory:worktree-authority",
   "FACTORY_WORKTREE_PREVIEW": "factory:worktree-preview",
   "FACTORY_WORKTREE_REACQUIRE": "factory:worktree-reacquire",

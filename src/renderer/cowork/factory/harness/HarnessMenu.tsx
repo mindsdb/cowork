@@ -8,7 +8,7 @@ import { useHarnessAccountSignIn } from '../account/HarnessAccountSignIn';
 import { Menu, MenuPlainItem, MenuRadioGroup, MenuRadioItem } from '../../components/ui/Menu';
 import { Tooltip } from '../../components/ui/Tooltip';
 import { cn } from '../../lib/cn';
-import { dialogOwnsFactoryKeys } from '../keys/factoryKeys';
+import { useCloseForSignInTab } from '../../terminal/signInTab';
 import { useCliVersions } from '../useCliVersions';
 import { harnessOptions, type HarnessAvailability, type HarnessPath } from './harnessOptions';
 import './harness-menu.css';
@@ -271,24 +271,11 @@ export function HarnessMenu<Path extends HarnessPath>({ availability, agent, val
     button.focus({ preventScroll: true });
   }, [focusOnMount]);
   const [open, setOpen] = useState(false);
-  const [focusToTerminal, setFocusToTerminal] = useState(false);
   const changeOpen = (next: boolean) => {
     setOpen(next);
-    if (next) setFocusToTerminal(false);
     onOpenChange?.(next);
   };
-  /* Off a Mac, Sign in runs in a tab of the Terminal panel. The menu closes
-     as the panel shows that tab, and leaves focus to the tab's terminal,
-     which takes it unless a dialog holds it. */
-  const closeForTerminal = useRef(changeOpen);
-  useEffect(() => { closeForTerminal.current = changeOpen; });
-  useEffect(() => {
-    if (!open) return undefined;
-    return host.userTerminal?.onShowTab?.(() => {
-      setFocusToTerminal(!dialogOwnsFactoryKeys(document.activeElement));
-      closeForTerminal.current(false);
-    });
-  }, [open]);
+  const finalFocus = useCloseForSignInTab(open, () => changeOpen(false));
   const heading = useId();
   const options = harnessOptions(availability);
   const selected = options.find(row => row.path === value);
@@ -302,7 +289,7 @@ export function HarnessMenu<Path extends HarnessPath>({ availability, agent, val
       </>}
       <ChevronDown size={12} aria-hidden />
     </button>}
-    openTriggerFill={inComposer} open={open} onOpenChange={changeOpen} finalFocus={focusToTerminal ? false : undefined} aria-labelledby={heading}
+    openTriggerFill={inComposer} open={open} onOpenChange={changeOpen} finalFocus={finalFocus} aria-labelledby={heading}
     anchor={frame} align="start" sideOffset={8} width={rowLabel ? undefined : 'anchor'}
     collisionPadding={0} collisionAvoidance={{ side: 'flip', align: 'shift' }}
     popupClassName={cn(POPUP_CLASSES, rowLabel && 'min-w-0 work-picks-harness-menu')}>
