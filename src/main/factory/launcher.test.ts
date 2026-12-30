@@ -3081,6 +3081,43 @@ describe('a launch under disableSideloadFlags', () => {
   });
 });
 
+describe("a sub-session's launch", () => {
+  const PARENT_CONVERSATION = '5d2c1b0a-9f8e-4d7c-8b6a-5f4e3d2c1b0a';
+  const facts = { parent_session_id: 'p1', fork_of: PARENT_CONVERSATION, fork_config_dir: null, parent_folders: ['/Users/me/wt/parent'], may_write: true } as const;
+  const sub = { flow_agent: 'sub_session', name: 'sub-12', start_line: 'Check the tests.', permission_mode: 'acceptEdits', sub_session: facts } as const;
+
+  it("copies the parent's conversation under its own id, in a folder prepared on its ask, with the parent's folder refused", async () => {
+    const h = harness({ answer: sub });
+    expect((await createFactoryLauncher(h.deps).launch('ask_sub', undefined, { expectedOpenedSeq: 7 })).ok).toBe(true);
+    expect(h.deps.prepareWorktrees).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      flowAgent: 'sub_session', opening: { ask_id: 'ask_sub', opened_seq: 7, expected_holder_session_id: null },
+    }));
+    const { args } = h.hosts[0].started[0];
+    expect(flagValue(args, '--resume')).toBe(PARENT_CONVERSATION);
+    expect(args[args.indexOf('--resume') + 2]).toBe('--fork-session');
+    const own = flagValue(args, '--session-id');
+    expect(own).not.toBe(PARENT_CONVERSATION);
+    expect(vi.mocked(h.client.putHostedTab).mock.calls[0][1].harness_session_id).toBe(own);
+    expect(flagValue(args, '--permission-mode')).toBe('acceptEdits');
+    expect(h.deps.branch.create).not.toHaveBeenCalled();
+  });
+
+  it("runs in the config folder the parent's process recorded", async () => {
+    const h = harness({ answer: { ...sub, sub_session: { ...facts, fork_config_dir: '/Users/me/.claude-work' } } });
+    expect((await createFactoryLauncher(h.deps).launch('ask_sub', undefined, { expectedOpenedSeq: 7 })).ok).toBe(true);
+    expect(h.hosts[0].started[0].env.CLAUDE_CONFIG_DIR).toBe('/Users/me/.claude-work');
+  });
+
+  it('starts a new conversation without one to copy, and never without the opening that fixed its commit', async () => {
+    const fresh = harness({ answer: { ...sub, sub_session: { ...facts, fork_of: null } } });
+    expect((await createFactoryLauncher(fresh.deps).launch('ask_sub', undefined, { expectedOpenedSeq: 7 })).ok).toBe(true);
+    expect(fresh.hosts[0].started[0].args).not.toContain('--resume');
+    const unopened = harness({ answer: sub });
+    expect((await createFactoryLauncher(unopened.deps).launch('ask_sub')).ok).toBe(false);
+    expect(unopened.deps.prepareWorktrees).not.toHaveBeenCalled();
+  });
+});
+
 describe("the coordinator's launch", () => {
   const coordinator = { flow_agent: 'coordinator', work_item_id: null, name: 'coord-auth', start_line: 'You coordinate auth.' } as const;
 

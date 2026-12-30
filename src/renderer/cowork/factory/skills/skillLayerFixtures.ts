@@ -18,6 +18,7 @@ export const KIND_SKILLS: Readonly<Record<WorkKind, string>> = {
 export const AGENT_SKILLS: Readonly<Record<FlowAgent, string>> = {
   start_work: 'start-work', build: 'kickoff-ticket', review: 'review-own-pr', debug: 'find-and-fix',
   answer: 'answer-question', pr_review: 'pr-review', coordinator: 'coordinator',
+  sub_session: 'look-into',
 };
 
 /* Every Factory skill's slug: FACTORY_SKILL_SLUGS in cowork-server's

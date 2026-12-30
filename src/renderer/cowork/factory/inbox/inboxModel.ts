@@ -23,6 +23,7 @@ import {
   WORK_ITEM_CHANGE_OUTCOMES, WORK_ITEM_CHANGE_REFUSALS, WORK_KINDS, type AgentLatestPage, type AnsweredPick, type FlowAgent,
   type ClaudeTrustWaitFolder, type CloseHandoff, type DeniedDraftPr, type FactoryStateInclude, type InboxNewLineCode, type InboxNewLineParams, type PlanRestart, type ProposalLaunchMode, type SessionState, type StartSignOff,
   type WorkItemSuggestion, type WorkKind,
+  type SubSessionLink,
 } from '../../../../shared/factory-contract';
 import type { StartAgainRow } from '../../../../shared/factory-launch';
 import type { StartLineHeads } from '../../../../shared/factory-start-line';
@@ -165,6 +166,11 @@ export interface InboxAgent {
   name: string;
   harness: AgentHarness | null;
   flow_agent: string;
+  /* The agent a sub-session was started from, and its place under it
+     (SessionRow.sub_session). Absent for every other agent. */
+  sub_session?: SubSessionLink;
+  /* Absent until the sub-session reported or was asked to. */
+  sub_session_report?: SubSessionReport;
   stage_steps?: readonly StageStepDefinition[];
   /* The ids of the declared stops the user approved in this session and in
      the attempts it continues (SnapshotSessionRow.approved_stops). Absent
@@ -791,6 +797,8 @@ function agent(value: unknown): InboxAgent {
       return { id: text(step.id), label: step.label === null ? null : text(step.label), kind: oneOf(['work', 'stop'] as const, step.kind) };
     }) }),
     ...(row.approved_stops != null && { approved_stops: texts(row.approved_stops) }),
+    ...(row.sub_session != null && { sub_session: subSessionLink(row.sub_session) }),
+    ...(row.sub_session_report != null && { sub_session_report: subSessionReport(row.sub_session_report) }),
     flow_agent: typeof row.flow_agent === 'string' ? row.flow_agent : '',
     pick: pick && { ...pick, launch_mode: known(PROPOSAL_LAUNCH_MODES, optionalText(pick.launch_mode)) } as AgentPick,
     runs_on: row.runs_on ? record(row.runs_on) as AgentPick : null,
@@ -823,6 +831,35 @@ function agent(value: unknown): InboxAgent {
     part_label: optionalText(row.part_label),
     pending_wakeups: optionalNumber(row.pending_wakeups, 0),
     text_on_its_way: row.text_on_its_way === true,
+  };
+}
+
+/* Mirrors SubSessionReport in cowork-server's cowork/factory/session_state.py. */
+export interface SubSessionReport {
+  /* The latest press of Report to {agent}; null when it only reported by itself. */
+  asked_at: string | null;
+  /* The parent's Messages, or, once the parent ended, the sub-session's own
+     section of the findings page. */
+  to: 'parent' | 'findings';
+  /* When its latest report arrived. A press clears it. */
+  arrived_at: string | null;
+}
+
+function subSessionReport(value: unknown): SubSessionReport {
+  const row = record(value);
+  return { asked_at: optionalStamp(row.asked_at), to: oneOf(['parent', 'findings'] as const, row.to), arrived_at: optionalStamp(row.arrived_at) };
+}
+
+/* The agents a sub-session's tree starts under. */
+export const SUB_SESSION_ROOTS = FLOW_AGENTS.filter((agent): agent is SubSessionLink['root_agent'] => agent !== 'coordinator' && agent !== 'sub_session');
+
+function subSessionLink(value: unknown): SubSessionLink {
+  const row = record(value);
+  const numbers = list(row.numbers).map(count);
+  if (numbers.length === 0 || numbers.includes(0)) throw new MalformedBody();
+  return {
+    parent_session_id: text(row.parent_session_id), root_agent: oneOf(SUB_SESSION_ROOTS, row.root_agent), numbers,
+    fork_of: optionalText(row.fork_of), may_write: boolean(row.may_write),
   };
 }
 

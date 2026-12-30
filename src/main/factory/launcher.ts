@@ -25,7 +25,7 @@ import {
   type TrayRetryNote,
 } from '../../shared/factory-contract';
 import { makesBranch, type BranchCheckAnswer, type BranchTarget } from '../../shared/factory-branch';
-import { codexFolderSetting, codexRecommendation, effectiveClaudeMode, type CodexSetting, type PermissionAgent } from '../../shared/factory-permission';
+import { codexFolderSetting, codexRecommendation, effectiveClaudeMode, permissionAgent, type CodexSetting, type PermissionAgent } from '../../shared/factory-permission';
 import type {
   CodexCheckout, EndAgentResult, HeldBranch, HeldSetup, HostedAgentInfo, LaunchOptions, LaunchRefusal, LaunchResult,
   LibraryFolderOverlap, MindsHubNotice, RestoreStopNotice, ResumeFailure, ResumeResult, SetupAction, StartAgainIntent, StartAgainRow, StoppedLaunch,
@@ -994,6 +994,8 @@ interface SessionFilesRequest {
   readonly autoMemoryDirectory: string | null;
   /* The folders the agent reads and never writes, as the answer names them. */
   readonly readFolders: readonly string[];
+  /* SessionSettingsInput.refusedFolders. */
+  readonly refusedFolders: readonly string[];
   readonly pluginSkills: readonly PluginSkill[];
   /* The answer's ask_first. */
   readonly askFirst: boolean;
@@ -1820,6 +1822,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     return {
       name: answer.name,
       harnessSessionId,
+      forkOf: answer.sub_session?.fork_of,
       sessionFolder: folder,
       model: answer.model,
       effort: answer.effort,
@@ -2082,6 +2085,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       askFirst: request.askFirst,
       editRules: await launchEditRules({ approvedWorktrees: request.approvedWorktrees, autoMode: request.autoModeFolders }),
       readFolders: request.readFolders,
+      refusedFolders: request.refusedFolders,
     });
     return {
       telemetry,
@@ -2528,6 +2532,11 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
      runs unfrozen, after the user gave it the folder back. */
   async function prepare(request: PrepareRequest, askId: string, openedSeq: number | undefined, target: WorktreeTarget | undefined,
     resuming: boolean) {
+    if (request.flowAgent === 'sub_session') {
+      /* The start fixed the commit its folder takes, on the ask that names it. */
+      if (!openedSeq) throw new LaunchStepFailed('worktree_failed');
+      return deps.prepareWorktrees({ ...request, opening: { ask_id: askId, opened_seq: openedSeq, expected_holder_session_id: null } });
+    }
     if (!writesCode(request.flowAgent)) return deps.prepareWorktrees(request);
     if (!openedSeq || !request.workItemId
       || (target && (target.workItemId !== request.workItemId || target.flowAgent !== request.flowAgent))) {
@@ -2551,7 +2560,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
 
   async function launchAfterYes(
     scope: string, askId: string, key: string, answer: GoCheckAnswer, preflight: LaunchPreflight,
-    env: Readonly<Record<string, string>>, effectiveEffort: string | null, telemetryChoice: TelemetryChoice, openedSeq: number | undefined,
+    shellEnv: Readonly<Record<string, string>>, effectiveEffort: string | null, telemetryChoice: TelemetryChoice, openedSeq: number | undefined,
     branched: BranchTarget | undefined, target: WorktreeTarget | undefined, codex: CodexStart | undefined, acknowledged: readonly LaunchCheck[],
     confirmationCurrent: () => boolean,
   ): Promise<LaunchResult> {
@@ -2559,6 +2568,10 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     const epoch = inferenceEpoch;
     const accountHome = deps.accountHome();
     const launch = preflight.launch;
+    /* A sub-session copies its parent's conversation from the Claude Code
+       config folder the parent's process recorded, so it runs in that one. */
+    const forkConfigDir = answer.launch_mode === 'own_login' ? answer.sub_session?.fork_config_dir ?? null : null;
+    const env = forkConfigDir === null ? shellEnv : withClaudeConfigDir(shellEnv, forkConfigDir, homedir());
     const abort = new AbortController();
     let registration: Registration | undefined;
     let mayHaveTokens = false;
@@ -2708,7 +2721,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
                _record_click and handoff_answers.py's _routed_proposal), so a
                Codex tab's ask-first agent is its flow agent, at the go as at
                every relaunch. */
-            askFirstAgent: answer.ask_first ? flowAgent : null, planApproved: false,
+            askFirstAgent: answer.ask_first ? permissionAgent(answer) : null, planApproved: false,
             args: codexGoArgs(answer), extraFolders, visible: true, announce: true, assertActive,
             forked: (host) => { pendingHost = host; },
             written: (path) => { writtenFolder = path; },
@@ -2797,6 +2810,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
           startMode: permissionMode, ultracode: args.ultracode, memoryMd: projectSkillsOff ? answer.memory_without_plugin ?? answer.memory_md : answer.memory_md,
           autoMemoryDirectory: answer.auto_memory_directory,
           readFolders: answer.read_folders,
+          refusedFolders: answer.sub_session?.parent_folders ?? [],
           pluginSkills,
           askFirst: answer.ask_first === true,
           /* The plan approval allows edits only in the worktrees the tab
@@ -3535,7 +3549,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
              Always choose a sandbox or profile on resume. Otherwise Codex
              can restore a writable folder the Project no longer lists.
              Only a verified current plan can start a writer approved. */
-          askFirstAgent: answer.flow_agent,
+          askFirstAgent: permissionAgent(answer),
           planApproved: answer.plan_approved && (intent === 'restore' || intent === 'resume'),
           args: startLine !== null
             ? codexGoArgs({ model: answer.model, effort: answer.effort, start_line: startLine })
@@ -3630,6 +3644,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         startMode: permissionMode, ultracode: built.ultracode, memoryMd: projectSkillsOff ? answer.memory_without_plugin ?? answer.memory_md : answer.memory_md,
         autoMemoryDirectory: answer.auto_memory_directory,
         readFolders: answer.read_folders,
+        refusedFolders: answer.sub_session?.parent_folders ?? [],
         pluginSkills,
         askFirst: answer.ask_first,
         /* Start again relaunches the same launch, so the approval that gave

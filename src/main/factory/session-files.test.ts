@@ -134,7 +134,7 @@ describe('writeSessionFolder', () => {
         telemetry: { choice: 'cowork', sidecarPort: 47_831, token: tokens.telemetry },
         ultracodeInSettings: false,
         autoMemoryDirectory: null, askFirst: false, editRules: NO_EDIT_RULES,
-        readFolders: [],
+        readFolders: [], refusedFolders: [],
       }),
       mcpConfig: buildMcpConfig(home, folder),
       pluginManifest: buildPluginManifest(),
@@ -325,7 +325,7 @@ describe('rewriteSessionFolder', () => {
         telemetry: { choice: 'cowork', sidecarPort: port, token: tokens.telemetry },
         ultracodeInSettings: false,
         autoMemoryDirectory: null, askFirst: false, editRules: NO_EDIT_RULES,
-        readFolders: [],
+        readFolders: [], refusedFolders: [],
       }),
       mcpConfig: buildMcpConfig(home, folder),
       pluginManifest: buildPluginManifest(),
@@ -518,7 +518,7 @@ describe('rewriteSessionFolder', () => {
         accountHome: home, sessionFolder: paths().folder, claudeVersion: '2.1.335', sendGateHolds: true, configFolders: { tab: '/Users/tester/.claude', personal: '/Users/tester/.claude' }, asks: { rules: buildAskRules([]), readGate: null },
         telemetry: { choice: 'cowork', sidecarPort: 51_002, token: tokens.telemetry }, ultracodeInSettings: args.ultracode === 'settings',
         autoMemoryDirectory: null, askFirst: false, editRules: NO_EDIT_RULES,
-        readFolders: [],
+        readFolders: [], refusedFolders: [],
       });
       expect(await rewriteSessionFolder(paths(), contents(tokens, 51_002, { settings }))).toEqual({ ok: true });
       expect(JSON.parse(await readFile(paths().settings, 'utf8')).ultracode === true).toBe(carried);

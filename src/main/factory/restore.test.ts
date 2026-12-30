@@ -206,6 +206,12 @@ describe('a claude the last run left behind', () => {
     expect(namesConversation('node server.js', BUILD_CONVERSATION)).toBe(false);
   });
 
+  it("isn't the sub-session's that only copies its conversation", () => {
+    const fork = `claude --name sub --resume ${BUILD_CONVERSATION} --fork-session --session-id ${FIRST_CONVERSATION} --settings /x`;
+    expect(namesConversation(fork, BUILD_CONVERSATION)).toBe(false);
+    expect(namesConversation(fork, FIRST_CONVERSATION)).toBe(true);
+  });
+
   it('gets SIGHUP before the relaunch, so two processes never share one conversation', async () => {
     const order: string[] = [];
     let alive = true;

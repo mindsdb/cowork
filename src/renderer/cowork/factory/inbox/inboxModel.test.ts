@@ -622,6 +622,21 @@ describe('the snapshot', () => {
     expect(() => read(null, 7)).toThrow(MalformedBody);
   });
 
+  it('reads where a sub-session came from and what it reported, and neither on any other agent', () => {
+    const read = (fields: Record<string, unknown>) => parseInboxSnapshot({
+      epoch: 1, as_of_seq: 3, sessions: [{ ...agent('s1', null), ...fields }],
+    }).sessions[0];
+    const link = { parent_session_id: 'b1', root_agent: 'build', numbers: [1, 2], fork_of: null, may_write: true };
+    const sent = { asked_at: '2026-12-29T19:00:00Z', to: 'findings', arrived_at: null };
+    expect(read({ sub_session: link, sub_session_report: { ...sent, mail_id: null } })).toMatchObject({ sub_session: link, sub_session_report: sent });
+    expect(read({})).not.toHaveProperty('sub_session');
+    expect(read({})).not.toHaveProperty('sub_session_report');
+    for (const wrong of [{ numbers: [] }, { numbers: [0] }, { root_agent: 'sub_session' }, { may_write: null }]) {
+      expect(() => read({ sub_session: { ...link, ...wrong } })).toThrow(MalformedBody);
+    }
+    expect(() => read({ sub_session_report: { ...sent, to: 'nobody' } })).toThrow(MalformedBody);
+  });
+
   it('reads the stops approved in the attempts an agent continues, and none where the sidecar sends none', () => {
     const read = (stops: unknown) => parseInboxSnapshot({ epoch: 1, as_of_seq: 3, sessions: [
       { ...agent('s1', null), approved_stops: stops },

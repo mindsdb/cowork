@@ -62,6 +62,7 @@ import {
   type KeptOnQuit,
   type RestorableTab,
   type SessionCloseEnd,
+  type SubSessionLaunch,
   type SessionEndRequest,
   type WorktreeResource,
 } from '../../shared/factory-contract';
@@ -394,6 +395,21 @@ function agentWorkItem(agent: FlowAgent, value: unknown): AgentWorkItem | null {
   return typeof value === 'string' ? { flow_agent: agent, work_item_id: value } : null;
 }
 
+/* A sub-session's launch facts, which come exactly with a sub-session's
+   answer. null refuses the whole answer, and undefined is another agent's. */
+function parseSubSession(agent: FlowAgent, value: unknown): SubSessionLaunch | undefined | null {
+  if (agent !== 'sub_session') return value === undefined ? undefined : null;
+  if (!isRecord(value) || typeof value.parent_session_id !== 'string' || value.parent_session_id === '') return null;
+  const { fork_of: forkOf, fork_config_dir: configDir, parent_folders: folders } = value;
+  if (forkOf !== null && !isSessionId(forkOf)) return null;
+  if (configDir !== null && (typeof configDir !== 'string' || !sidecarTakesConfigDir(configDir))) return null;
+  if (!Array.isArray(folders) || !folders.every(isAbsolutePath) || typeof value.may_write !== 'boolean') return null;
+  return {
+    parent_session_id: value.parent_session_id, fork_of: forkOf, fork_config_dir: configDir, parent_folders: [...folders],
+    may_write: value.may_write,
+  };
+}
+
 /* The yes, only when every field has the contract's type and it names the
    session the request named; anything else reads as no answer. */
 export function parseGoCheckAnswer(body: unknown, sessionId: string, harness: StartHarness = 'claude_code'): GoCheckAnswer | null {
@@ -407,6 +423,8 @@ export function parseGoCheckAnswer(body: unknown, sessionId: string, harness: St
   if (!workItem) return null;
   /* The coordinator runs in a hosted tab alone, so a Codex engine start always has a work item. */
   if (isServiceHarness(harness) && workItem.work_item_id === null) return null;
+  const subSession = parseSubSession(b.flow_agent, b.sub_session);
+  if (subSession === null) return null;
   const launchMode = b.launch_mode === undefined && harness === 'claude_code' ? 'own_login' : b.launch_mode;
   if (launchMode !== null && launchMode !== 'own_login' && launchMode !== 'mindshub') return null;
   if (b.harness !== harness || (harness === 'claude_code') !== (launchMode !== null)) return null;
@@ -445,6 +463,7 @@ export function parseGoCheckAnswer(body: unknown, sessionId: string, harness: St
     harness,
     launch_mode: launchMode,
     ...(typeof b.project_id === 'string' && { project_id: b.project_id }),
+    ...(subSession && { sub_session: subSession }),
     model: b.model,
     effort: b.effort,
     ultracode: b.ultracode,
@@ -602,6 +621,8 @@ export function parseRelaunchAnswer(body: unknown, sessionId: string): RelaunchA
   if (typeof b.name !== 'string' || b.name === '' || b.name.includes('\0') || !isOneOf(FLOW_AGENTS, b.flow_agent)) return null;
   const workItem = agentWorkItem(b.flow_agent, b.work_item_id);
   if (!workItem) return null;
+  const subSession = parseSubSession(b.flow_agent, b.sub_session);
+  if (subSession === null) return null;
   if (!isAbsolutePath(b.cwd) || !stringOrNull(b.worktree)) return null;
   if (!Array.isArray(b.extra_dirs) || !b.extra_dirs.every(isAbsolutePath)) return null;
   if (!stringOrNull(b.model) || typeof b.conversation_empty !== 'boolean') return null;
@@ -624,7 +645,8 @@ export function parseRelaunchAnswer(body: unknown, sessionId: string): RelaunchA
   const pickHint = b.pick_hint ?? null;
   if (typeof trustStep !== 'boolean' || typeof askFirst !== 'boolean' || typeof planApproved !== 'boolean' || !stringOrNull(pickHint)) return null;
   const fields = {
-    session_id: sessionId, launch_seq: b.launch_seq, name: b.name, ...workItem, cwd: b.cwd, worktree: b.worktree,
+    session_id: sessionId, launch_seq: b.launch_seq, name: b.name, ...workItem, ...(subSession && { sub_session: subSession }),
+    cwd: b.cwd, worktree: b.worktree,
     extra_dirs: [...b.extra_dirs], extra_folders: extraFolders, claude_trust: claudeTrust, library_folders: libraryFolders, read_folders: readFolders, model: b.model,
     conversation_empty: b.conversation_empty,
     memory_md: b.memory_md, auto_memory_directory: b.auto_memory_directory, plugin_skills: pluginSkills,

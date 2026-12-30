@@ -214,6 +214,21 @@ import {
   type GoCheckPick,
   EVENT_SOURCES,
   CODE_FIRST_FLOW_AGENTS,
+  DETACHED_FLOW_AGENTS,
+  FACTORY_SUB_SESSIONS_PATH,
+  PARENT_FOLDERS,
+  SESSION_SUB_SESSION_PATH,
+  SESSION_SUB_SESSION_REPORT_PATH,
+  SIDECAR_LINE_BOXES,
+  SUB_SESSION_MAX_DEPTH,
+  SUB_SESSION_PASSAGE_MAX_CHARS,
+  SUB_SESSION_PASSAGE_SOURCES,
+  SUB_SESSION_REFUSALS,
+  type SubSessionLaunch,
+  type SubSessionLink,
+  type SubSessionOpening,
+  type SubSessionStartReceipt,
+  type SubSessionStartRequest,
   ENGINE_PERMISSION_MODES,
   FLOW_AGENTS,
   NO_CODE_FLOW_AGENTS,
@@ -392,6 +407,7 @@ import { sourceTranslator } from './i18n/translate';
 import {
   AGENT_GROUPS, AGENT_HARNESSES, BLOCKING_ASK_KINDS, LINE_CODES, TERMINAL_PROMPTS, TOOLS_CAUSES, WATCH_CAUSES, WATCH_CODES, parseInboxSnapshot, parseLinearWrite,
   parseStartedRows, stoppedStartAgain, WRAP_UP_CAUSES, type InboxAgent, type InboxWorkItem, type LineArgs, type SessionCost, type TodayTotals,
+  SUB_SESSION_ROOTS, type SubSessionReport,
 } from '../renderer/cowork/factory/inbox/inboxModel';
 import { agent, ask, DRAFT_PR, DRAFT_PR_GRANT, snapshot, workItem } from '../renderer/cowork/factory/inbox/inboxFixtures';
 import { newLineText } from '../renderer/cowork/factory/inbox/inboxLabels';
@@ -702,11 +718,15 @@ describe('the factory contract with the sidecar', () => {
 
   /* Checked by `npm run typecheck:test`; the assertions do nothing at run time. */
   it("pins the flow agents as cowork/factory/work_item_contracts.py's FlowAgent names them", () => {
-    expectTypeOf<FlowAgent>().toEqualTypeOf<'start_work' | 'build' | 'review' | 'debug' | 'answer' | 'pr_review' | 'coordinator'>();
+    expectTypeOf<FlowAgent>().toEqualTypeOf<'start_work' | 'build' | 'review' | 'debug' | 'answer' | 'pr_review' | 'coordinator' | 'sub_session'>();
   });
 
   it("pins the agents that write no code as cowork/factory/work_item_contracts.py's NO_CODE_AGENTS names them", () => {
     expectTypeOf<NoCodeFlowAgent>().toEqualTypeOf<'start_work' | 'answer' | 'pr_review' | 'coordinator'>();
+  });
+
+  it("pins the agents that never hold the branch's folder as cowork/factory/work_item_contracts.py's DETACHED_AGENTS names them", () => {
+    expect([...DETACHED_FLOW_AGENTS].sort()).toEqual(['answer', 'coordinator', 'pr_review', 'start_work', 'sub_session']);
   });
 
   /* The coordinator works for its whole Cowork project, so the go check's yes
@@ -834,10 +854,10 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
   it.skipIf(!sidecar)('matches the paired sidecar’s agent sets', () => {
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json',
-      'from cowork.factory.work_item_contracts import CODE_FIRST_AGENTS, NO_CODE_AGENTS',
-      'print(json.dumps([sorted(CODE_FIRST_AGENTS), sorted(NO_CODE_AGENTS)]))',
+      'from cowork.factory.work_item_contracts import CODE_FIRST_AGENTS, DETACHED_AGENTS, NO_CODE_AGENTS',
+      'print(json.dumps([sorted(CODE_FIRST_AGENTS), sorted(NO_CODE_AGENTS), sorted(DETACHED_AGENTS)]))',
     ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
-    expect(JSON.parse(output)).toEqual([[...CODE_FIRST_FLOW_AGENTS].sort(), [...NO_CODE_FLOW_AGENTS].sort()]);
+    expect(JSON.parse(output)).toEqual([CODE_FIRST_FLOW_AGENTS, NO_CODE_FLOW_AGENTS, DETACHED_FLOW_AGENTS].map(agents => [...agents].sort()));
   }, 30_000);
 
   /* The Inbox's New line codes, params and snapshot entry, and its three
@@ -1739,7 +1759,7 @@ describe('the factory launch contract with the sidecar', () => {
       '    model = ClaudeRelaunchAnswer if body["harness"] == "claude_code" else CodexRelaunchAnswer',
       '    parsed = relaunch.validate_python(body)',
       '    assert type(parsed) is model, (body["harness"], type(parsed).__name__)',
-      '    left_out = {"held_plan_go", "permission_pick_holds", "start_line_without_plugin", "worktree_resources"}',
+      '    left_out = {"held_plan_go", "permission_pick_holds", "start_line_without_plugin", "sub_session", "worktree_resources"}',
       '    assert set(body) - left_out == set(model.model_fields) - left_out, (model.__name__, tuple(body), tuple(model.model_fields))',
       '    dumps.append(relaunch.dump_python(parsed, mode="json"))',
       'def values(annotation):',
@@ -3156,7 +3176,8 @@ describe('the factory launch contract with the sidecar', () => {
       '                    (contract.GoCheckAnswer, go), (PrepareRequest, retry)]:',
       '    model.model_validate(body)',
       '    if model is not PrepareRequest:',
-      '        assert set(body) == set(model.model_fields), (model.__name__, body, tuple(model.model_fields))',
+      '        left_out = {"sub_session"} if model is contract.GoCheckAnswer else set()',
+      '        assert set(body) | left_out == set(model.model_fields), (model.__name__, body, tuple(model.model_fields))',
       'for model, body in [(contract.GoCheckAnswer, {**go, "work_item_id": "00000013-0000-4000-8000-000000000013"}), (contract.GoCheckAnswer, {**go, "flow_agent": "start_work"}),',
       '                    (PrepareRequest, {**prepare, "work_item_id": "00000013-0000-4000-8000-000000000013"}), (PrepareRequest, {**prepare, "flow_agent": "start_work"})]:',
       '    try:',
@@ -3776,7 +3797,7 @@ describe('the factory launch contract with the sidecar', () => {
 
   it('pins the --permission-mode values a go can pick', () => {
     expect(PERMISSION_MODE_FLAGS).toEqual(['default', 'acceptEdits', 'plan', 'auto', 'dontAsk', 'bypassPermissions']);
-    expect(FLOW_AGENTS).toEqual(['start_work', 'build', 'review', 'debug', 'answer', 'pr_review', 'coordinator']);
+    expect(FLOW_AGENTS).toEqual(['start_work', 'build', 'review', 'debug', 'answer', 'pr_review', 'coordinator', 'sub_session']);
     expect(NO_CODE_FLOW_AGENTS).toEqual(['start_work', 'answer', 'pr_review', 'coordinator']);
     expect(TELEMETRY_CHOICES).toEqual(['cowork', 'user_exporter']);
     expect(PLUGIN_SKILL_NAME_PATTERN.source).toBe('^[a-z0-9][a-z0-9-]{0,63}$');
@@ -4655,7 +4676,7 @@ describe('the send record contract with the sidecar', () => {
     expect(TRAY_RELEASE_ATTEMPT_ID_PATTERN.source).toBe('^ra_[0-9a-f]{32}$');
     expect(SEND_BOXES).toEqual([
       'chat_view', 'dock', 'mail_delivery', 'sign_off_delivery', 'plan_delivery', 'coordinator_prepare', 'coordinator_suggest',
-      'kept_ask',
+      'kept_ask', 'sub_session_report',
     ]);
     expect(SEND_RECORD_WRITE_STATES).toEqual(['queued', 'written', 'tab_gone', 'removed']);
     expect(SEND_RECORD_STATES).toEqual([
@@ -4780,6 +4801,7 @@ describe('the send record contract with the sidecar', () => {
       { ...queuedWrite, box: 'kept_ask', text: null, kept: { decision: 'ask_again' } },
       { ...writtenWrite, box: 'kept_ask', kept: { decision: 'ask_again' } },
       { ...queuedWrite, box: 'kept_ask', ask_id: 'kept-1', text: null },
+      { ...queuedWrite, box: 'sub_session_report' },
     ];
     /* A write typed into a running turn, and the fixed lines' own writes,
        which the sidecar must take. */
@@ -4800,6 +4822,8 @@ describe('the send record contract with the sidecar', () => {
       { ...queuedWrite, box: 'kept_ask', ask_id: 'kept-1', text: null, kept: { decision: 'answer', answers: [{ index: 0, values: ['Postgres'] }] } },
       { ...writtenWrite, box: 'kept_ask' },
       { ...removedWrite, box: 'kept_ask', reason: 'not_delivered' },
+      { ...queuedWrite, box: 'sub_session_report', text: null },
+      { ...writtenWrite, box: 'sub_session_report' },
     ] satisfies SendRecordWrite[];
     const source = [
       'import json, sys',
@@ -5201,13 +5225,59 @@ const SESSION_COST_FIELDS = [
 const TODAY_TOTALS_FIELDS = ['since', 'usd_priced', 'unpriced_requests', 'working_seconds', 'agents_without_cost'] as const satisfies readonly (keyof TodayTotals)[];
 const CLOSE_CHECK_FIELDS = [
   'session_id', 'name', 'open_asks', 'running_turn', 'background_tasks', 'recurring_crons', 'pending_wakeups',
-  'closes_question',
+  'closes_question', 'uncommitted_files', 'uncommitted_count',
 ] as const satisfies readonly (keyof CloseCheck)[];
 const CLOSE_CHECK_ASK_FIELDS = ['ask_id', 'kind', 'summary', 'draft_pr', 'linear_kind', 'question_texts'] as const satisfies readonly (keyof CloseCheckAsk)[];
 const AGENTS_PREFERENCES_FIELDS = ['work_item_id', 'harness', 'show_cost'] as const satisfies readonly (keyof AgentsPreferences)[];
 const SESSION_END_REQUEST_FIELDS = ['ask_ids', 'close'] as const satisfies readonly (keyof SessionEndRequest)[];
 const SESSION_CLOSE_END_FIELDS = ['work_item_id', 'launch_seq'] as const satisfies readonly (keyof SessionCloseEnd)[];
 const LATEST_PAGE_FIELDS = ['page_id', 'title'] as const satisfies readonly (keyof AgentLatestPage)[];
+
+/* cowork-server's cowork/factory/sub_sessions.py, sub_session_reports.py,
+   session_state.py, contract.py and worktrees.py hold a sub-session's start,
+   its launch facts and its report under the same names. */
+describe('the sub-session contract with the sidecar', () => {
+  const sidecar = process.env.FACTORY_SIDECAR_CHECKOUT;
+  it.skipIf(!sidecar)('matches the paired sidecar’s routes, choices and bodies', () => {
+    const opening = {
+      root_agent: 'build', numbers: [1, 2], forks: true, parent_conversation_empty: false, may_write: true, folder: 'worktrees',
+      harness: 'claude_code', launch_mode: 'own_login', model: 'claude-opus-5-5', effort: 'high', ultracode: false,
+    } satisfies SubSessionOpening;
+    const start = {
+      request_id: '8e705e74-90bd-4736-aaf6-785421a2f263', parent_session_id: 'b1', passage: { text: 'It fails on empty input.', source: 'chat' },
+      note: 'Why?', model: 'claude-opus-5-5', effort: 'high', ultracode: false, forks: true, may_write: true, memory_level: 'normal',
+    } satisfies SubSessionStartRequest;
+    const bare = { ...start, passage: null, note: null, model: null, effort: null, memory_level: null } satisfies SubSessionStartRequest;
+    const receipt = { proposal_ask_id: 'ask-1', opened_seq: 7, work_item_id: 'w1' } satisfies SubSessionStartReceipt;
+    const link = { parent_session_id: 'b1', root_agent: 'build', numbers: [1, 2], fork_of: null, may_write: true } satisfies SubSessionLink;
+    const launch = {
+      parent_session_id: 'b1', fork_of: '1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f', fork_config_dir: '/Users/me/.claude', parent_folders: ['/w/b1'], may_write: true,
+    } satisfies SubSessionLaunch;
+    const report = { asked_at: '2026-12-29T19:00:00Z', to: 'findings', arrived_at: null } satisfies SubSessionReport;
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from typing import get_args',
+      'from cowork.factory import contract, sub_sessions as subs',
+      'from cowork.factory.send_record_contracts import SIDECAR_LINE_BOXES',
+      'from cowork.factory.session_state import SubSessionReport',
+      'from cowork.factory.work_item_contracts import STAGE_AGENTS, SUB_SESSION_MAX_DEPTH, SubSessionLink',
+      'from cowork.factory.worktrees import ParentFolders',
+      'opening, start, bare, receipt, link, launch, report = json.load(sys.stdin)',
+      'for model, body, own in [(subs.SubSessionOpening, opening, set()), (subs.SubSessionStartRequest, start, set()), (subs.SubSessionStartRequest, bare, set()),',
+      '                         (subs.SubSessionStartReceipt, receipt, set()), (SubSessionLink, link, set()), (contract.SubSessionLaunch, launch, set()),',
+      '                         (SubSessionReport, report, {"mail_id"})]:',
+      '    model.model_validate(body)',
+      '    assert set(body) | own == set(model.model_fields), (model.__name__, tuple(body), tuple(model.model_fields))',
+      'print(json.dumps([[contract.FACTORY_SUB_SESSIONS_PATH, contract.SESSION_SUB_SESSION_PATH, contract.SESSION_SUB_SESSION_REPORT_PATH],',
+      '                  subs.PASSAGE_MAX_CHARS, list(get_args(subs.PassageSource)), list(get_args(subs.SubSessionRefusal)), list(get_args(ParentFolders)),',
+      '                  list(SIDECAR_LINE_BOXES), sorted(STAGE_AGENTS), SUB_SESSION_MAX_DEPTH]))',
+    ].join('\n')], { input: JSON.stringify([opening, start, bare, receipt, link, launch, report]), encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual([
+      [FACTORY_SUB_SESSIONS_PATH, SESSION_SUB_SESSION_PATH, SESSION_SUB_SESSION_REPORT_PATH], SUB_SESSION_PASSAGE_MAX_CHARS,
+      [...SUB_SESSION_PASSAGE_SOURCES], [...SUB_SESSION_REFUSALS], [...PARENT_FOLDERS], [...SIDECAR_LINE_BOXES], [...SUB_SESSION_ROOTS].sort(), SUB_SESSION_MAX_DEPTH,
+    ]);
+  }, 30_000);
+});
 
 /* The Agents list reads these sidecar models and paths, which
    cowork-server holds in cowork/factory/schemas.py (SessionCost,

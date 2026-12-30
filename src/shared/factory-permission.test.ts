@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FLOW_AGENTS } from './factory-contract';
 import {
+  permissionAgent,
   claudeDefaultMode,
   claudeLacksAutoMode,
   claudeStartsInAutoMode,
@@ -220,6 +221,13 @@ describe('codexLaunchAsks', () => {
 });
 
 describe('the recommendation', () => {
+  it("starts a sub-session that may change files as Build's part, and one that may not read-only", () => {
+    const launch = { parent_session_id: 'p1', fork_of: null, fork_config_dir: null, parent_folders: [] };
+    expect(permissionAgent({ flow_agent: 'sub_session', sub_session: { ...launch, may_write: true } })).toBe('build_part');
+    expect(permissionAgent({ flow_agent: 'sub_session', sub_session: { ...launch, may_write: false } })).toBe('sub_session');
+    expect(permissionAgent({ flow_agent: 'build' })).toBe('build');
+  });
+
   it('names a Codex recommendation for every flow agent and for Build’s parts', () => {
     for (const agent of AGENTS) expect(codexRecommendation(agent, codex())?.harness).toBe('codex_tab');
   });
