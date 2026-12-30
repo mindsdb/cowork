@@ -153,7 +153,7 @@ export interface AskButtonsProps {
      `describedBy` names a line in Details. */
   describedBy?: string;
   /* An answer ahead of the others, which goes in the ⋯ menu where the row
-     has no room for its words, as a hand-off's Revise does. */
+     has no room for its words, as a hand-off's Send back does. */
   folding?: FoldingAnswer | null;
   /* Answers of the row's own, such as Answer, each a child of its own. */
   children?: ReactNode;
@@ -171,7 +171,7 @@ export interface FoldingAnswer {
   item: MoreMenuItem;
 }
 
-/* The least room a folding answer keeps in the row, about "Revi…". */
+/* The least room a folding answer keeps in the row, about "Send…". */
 const FOLDING_ROOM = 48;
 
 const pixels = (length: string) => parseFloat(length) || 0;
@@ -192,7 +192,7 @@ function foldingRoom(row: Element, host: Element): number {
   const own = getComputedStyle(row);
   const around = getComputedStyle(host);
   const inside = host.clientWidth - pixels(around.paddingLeft) - pixels(around.paddingRight) - pixels(own.paddingLeft) - pixels(own.paddingRight);
-  const others = [...row.children].filter(child => child.matches('.btn:not(.factory-ask__revise), .factory-ask__way-forward'));
+  const others = [...row.children].filter(child => child.matches('.btn:not(.factory-ask__send-back), .factory-ask__way-forward'));
   return others.reduce((room, button) => room - leastWidth(button) - pixels(own.columnGap), inside);
 }
 
@@ -358,7 +358,7 @@ export interface AskDetailsProps {
   children: ReactNode;
   /* Where the focus goes as the popup opens, such as the card's Sign off
      when a row's Review and sign off opens it, or the note box when a row's
-     Revise opens it. Without one, Modal's own first focus. */
+     Send back opens it. Without one, Modal's own first focus. */
   initialFocus?: () => HTMLElement | null;
 }
 

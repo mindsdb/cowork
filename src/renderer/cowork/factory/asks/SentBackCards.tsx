@@ -57,7 +57,7 @@ export function SentBackCards({ ask, agent, onEditNote }: {
     {note !== null && <div className="factory-ask__sent-back-note">
       <span className="factory-ask__sent-back-label">{t('handoff.sentBack.noteTitle')}</span>
       <p>{note}</p>
-      {at && <span className="factory-ask__sent-back-time">{t('handoff.sentBack.revised.' + agent, { time: clockTime(at, currentLocale()) })}</span>}
+      {at && <span className="factory-ask__sent-back-time">{t('handoff.sentBack.sent', { agent: name, time: clockTime(at, currentLocale()) })}</span>}
     </div>}
     {stopped && <FolderRefusedCard ask={ask} name={name} onEditNote={note !== null ? onEditNote : null} />}
   </div>;

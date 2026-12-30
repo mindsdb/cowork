@@ -54,8 +54,8 @@ const findings: Partial<Answer> = {
 const closeHandoff = { session_id: 'build-12', sign_off_seq: 39, next_agent: 'review' as const, handoff_seq: 40 };
 /* A sign-off's Stop here, whose own confirm already asked to close the work item. */
 const confirmedAsk = { ask_id: 'sign-off-12', session_ids: ['build-12'] };
-/* The same Stop here after a Revise build, which left Build's earlier attempt open. */
-const confirmedAfterRevise = { ask_id: 'sign-off-12', session_ids: ['build-12', 'build-12-first'] };
+/* The same Stop here after a Send back to Build, which left Build's earlier attempt open. */
+const confirmedAfterSendBack = { ask_id: 'sign-off-12', session_ids: ['build-12', 'build-12-first'] };
 
 /* What each Stop here's close answered: whether its close began. */
 const began: (boolean | undefined)[] = [];
@@ -63,7 +63,7 @@ function Single() {
   const actions = useWorkItemActions();
   return <><button onClick={() => actions.close?.([ids[0]], closeHandoff)}>Finish hand-off</button>
     <button onClick={() => { began.push(actions.close?.([ids[0]], undefined, confirmedAsk)); }}>Stop here</button>
-    <button onClick={() => actions.close?.([ids[0]], undefined, confirmedAfterRevise)}>Stop here after a Revise</button>
+    <button onClick={() => actions.close?.([ids[0]], undefined, confirmedAfterSendBack)}>Stop here after a Send back</button>
     <button onClick={() => actions.drop?.([ids[0]])}>Drop first</button><button onClick={() => actions.reopen?.(ids[0])}>Reopen item</button></>;
 }
 /* The host over `entries`, whose snapshot is `inboxSnapshot`, else one
@@ -756,7 +756,7 @@ it("passes over the signed-off stage's earlier attempt too, and stops both", asy
   reply({ needs_confirm: true, confirmation_token: 'checked-1', open_asks: [signOffAsk], running_agents: [earlier, signingAgent], results: [items[0]] });
   reply({ closed: true, results: [items[0]], running_agents: [earlier, signingAgent] });
   mount();
-  fireEvent.click(screen.getByRole('button', { name: 'Stop here after a Revise' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Stop here after a Send back' }));
   await waitFor(() => expect(factoryLaunch.stop).toHaveBeenCalledTimes(2));
   expect(vi.mocked(factoryLaunch.stop).mock.calls.map(([session]) => session).sort()).toEqual(['build-12', 'build-12-first']);
   expect(screen.queryByRole('dialog')).toBeNull();

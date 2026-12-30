@@ -1261,15 +1261,16 @@ it('sends the user’s note only from sign-off and shows no Start on a final sum
   expect(screen.getByRole('button', { name: 'Sign off' })).toBeEnabled();
   await userEvent.click(screen.getByRole('button', { name: 'Send back' }));
   expect(screen.getByRole('textbox', { name: 'Note for the next run' })).toHaveFocus();
-  expect(screen.getByRole('button', { name: 'Send back' })).toBeDisabled();
+  expect(screen.queryByRole('button', { name: 'Send back' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Run again' })).toBeDisabled();
   const note = screen.getByRole('textbox', { name: 'Note for the next run' });
   fireEvent.change(note, { target: { value: '😀'.repeat(4_001) } });
   expect(screen.getByRole('alert')).toHaveTextContent('4,000');
-  expect(screen.getByRole('button', { name: 'Send back' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Run again' })).toBeDisabled();
   fireEvent.change(note, { target: { value: '😀'.repeat(4_000) } });
-  expect(screen.getByRole('button', { name: 'Send back' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: 'Run again' })).toBeEnabled();
   fireEvent.change(note, { target: { value: 'Fix the parser test.' } });
-  await userEvent.click(screen.getByRole('button', { name: 'Send back' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Run again' }));
   expect(onAnswer).toHaveBeenCalledExactlyOnceWith('first', { decision: 'send_back', opened_seq: 16, note: 'Fix the parser test.' });
   view.rerender(list([{ ...signoff, kind: 'next_agent', opened_seq: 17, summary: 'Answer written.',
     handoff: { kind: 'final', flow_agent: 'answer', report_written: true } }]));
@@ -1290,7 +1291,7 @@ it('lets Plan send the draft back with a note and keeps PR review at Sign off', 
   expect(screen.getByRole('button', { name: 'Sign off' })).toBeEnabled();
   await userEvent.click(screen.getByRole('button', { name: 'Send back' }));
   await userEvent.type(screen.getByRole('textbox', { name: 'Note for the next run' }), 'Name the audience.');
-  await userEvent.click(screen.getByRole('button', { name: 'Send back' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Run again' }));
   expect(onAnswer).toHaveBeenCalledExactlyOnceWith('first', { decision: 'send_back', opened_seq: 16, note: 'Name the audience.' });
   view.rerender(list([{ ...draft, handoff: { kind: 'sign_off', flow_agent: 'pr_review', report_written: true } }]));
   expect(screen.getByRole('button', { name: 'Sign off' })).toBeEnabled();
@@ -2681,25 +2682,32 @@ describe('a sign-off that says what it leads to', () => {
     expect(primary).toHaveClass('primary');
   });
 
-  it.each<[FlowAgent, string, string]>([
-    ['start_work', 'Revise plan', 'Plan'], ['build', 'Revise build', 'Build'], ['debug', 'Revise debug', 'Debug'], ['review', 'Revise review', 'Review'],
-  ])('names Send back for the stage it runs again (%s) and its four-line note box for it', async (sendBackTo, label, agent) => {
-    render(page([signOff('build', { next_agent: 'review', send_back_to: sendBackTo })]));
+  it.each<[FlowAgent, FlowAgent, string, string]>([
+    ['start_work', 'start_work', 'Plan', 'Plan starts a new run and revises this draft with your note.'],
+    ['build', 'build', 'Build', 'Build starts a new run on this branch. It keeps the commits and plans again before it codes.'],
+    ['debug', 'debug', 'Debug', 'Debug starts a new run on this branch. It keeps the commits and plans again before it codes.'],
+    ['review', 'build', 'Build', 'Build starts a new run on this branch. It keeps the commits and plans again before it codes. Review runs again after you sign off Build.'],
+  ])("names %s's Send back, its note box and the button that sends it for the stage it runs again (%s), and says what the run keeps", async (flowAgent, sendBackTo, agent, keeps) => {
+    render(page([signOff(flowAgent, { next_agent: null, goes_on: 'own_work', send_back_to: sendBackTo })]));
     expect(screen.queryByRole('button', { name: 'Send back' })).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: label }));
-    const note = screen.getByRole('textbox', { name: `Note for ${agent}` });
+    const opener = screen.getByRole('button', { name: `Send back to ${agent}` });
+    expect(opener).toHaveAttribute('title', keeps);
+    await userEvent.click(opener);
+    const note = screen.getByRole('textbox', { name: `Note for ${agent}’s new run` });
     expect(note).toHaveFocus();
+    expect(note).toHaveAccessibleDescription(keeps);
+    expect(screen.queryByRole('button', { name: /^Send back/ })).toBeNull();
     expect(note).toHaveAttribute('placeholder', `What should ${agent} change?`);
     expect(note).toHaveAttribute('rows', '4');
     await userEvent.type(note, 'Name the audience.');
-    await userEvent.click(screen.getByRole('button', { name: label }));
+    await userEvent.click(screen.getByRole('button', { name: `Run ${agent} again` }));
     expect(onAnswer).toHaveBeenCalledExactlyOnceWith('first', { decision: 'send_back', opened_seq: 16, note: 'Name the audience.' });
   });
 
   it('offers no Send back where `then` names no stage to run again', () => {
     render(page([signOff('build', { next_agent: 'review', send_back_to: null })]));
     expect(screen.getByRole('button', { name: 'Start review' })).toBeEnabled();
-    expect(screen.queryByRole('button', { name: /^(Send back|Revise)/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^(Send back|Run .* again)/ })).toBeNull();
   });
 
   it.each<[WorkKind, FlowAgent, string, string]>([
@@ -2812,12 +2820,12 @@ describe('a sign-off that says what it leads to', () => {
   });
 
   /* The board's Button row, on the card. */
-  it('draws Revise plan, the picks joined to Start build and ⋯ on the card, and Open draft PR alone where no next agent starts', async () => {
+  it('draws Send back to Plan, the picks joined to Start build and ⋯ on the card, and Open draft PR alone where no next agent starts', async () => {
     const view = render(page([signOff('start_work')]));
     await waitFor(() => expect(pill()).toHaveTextContent('Claude · Opus 5.5 · High'));
     const card = document.querySelector<HTMLElement>('.code-decision-tray__actions')!;
     expect(within(card).getAllByRole('button').map(button => button.textContent))
-      .toEqual(['Revise plan', 'Claude · Opus 5.5 · High', 'Start build⌘↵', '']);
+      .toEqual(['Send back to Plan', 'Claude · Opus 5.5 · High', 'Start build⌘↵', '']);
     expect(card.querySelector('.factory-ask__way-forward')).toContainElement(screen.getByRole('button', { name: 'Start build' }));
     view.rerender(page([signOff('build', { next_agent: null, goes_on: 'draft_pr', send_back_to: 'build' })]));
     expect(screen.queryByRole('button', { name: /’s picks/ })).toBeNull();
@@ -2825,7 +2833,7 @@ describe('a sign-off that says what it leads to', () => {
     const primary = screen.getByRole('button', { name: 'Open draft PR' });
     expect(primary).toHaveClass('primary');
     expect(primary.parentElement).toHaveClass('factory-ask__buttons');
-    expect(within(card).getAllByRole('button').map(button => button.textContent)).toEqual(['Revise build', 'Open draft PR⌘↵', '']);
+    expect(within(card).getAllByRole('button').map(button => button.textContent)).toEqual(['Send back to Build', 'Open draft PR⌘↵', '']);
   });
 
   it("offers no Stop here after Review, nor while the work item's kind is unknown", () => {
@@ -3056,17 +3064,17 @@ describe('a sign-off that says what it leads to', () => {
     expect(second).toHaveTextContent('Claude · Opus 5.5 · Low');
   });
 
-  it('keeps Revise plan off while its note is empty, and sends a Revise that records no start', async () => {
+  it('keeps Run Plan again off while its note is empty, and sends a Send back that records no start', async () => {
     const request = vi.spyOn(signOffStarts, 'requestSignOffStart');
     render(page([signOff('start_work')]));
-    await userEvent.click(screen.getByRole('button', { name: 'Revise plan' }));
-    const note = screen.getByRole('textbox', { name: 'Note for Plan' });
-    expect(screen.getByRole('button', { name: 'Revise plan' })).toBeDisabled();
+    await userEvent.click(screen.getByRole('button', { name: 'Send back to Plan' }));
+    const note = screen.getByRole('textbox', { name: 'Note for Plan’s new run' });
+    expect(screen.getByRole('button', { name: 'Run Plan again' })).toBeDisabled();
     await userEvent.type(note, '   ');
-    expect(screen.getByRole('button', { name: 'Revise plan' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Run Plan again' })).toBeDisabled();
     await userEvent.clear(note);
     await userEvent.type(note, 'Name the audience.');
-    await userEvent.click(screen.getByRole('button', { name: 'Revise plan' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Run Plan again' }));
     expect(onAnswer).toHaveBeenCalledExactlyOnceWith('first', { decision: 'send_back', opened_seq: 16, note: 'Name the audience.' });
     expect(request).not.toHaveBeenCalled();
   });
