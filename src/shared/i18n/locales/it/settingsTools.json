@@ -214,5 +214,26 @@
     "notSaved": "Impossibile salvare il modello decisionale ({error}). Riprova.",
     "showMore": "Mostra di più",
     "showLess": "Mostra meno"
+  },
+  "webSearch": {
+    "title": "Ricerca web",
+    "providerTitle": "Fornitore di ricerca",
+    "subtitle": "Dove vengono eseguite le ricerche web di {agent}.",
+    "provider": "Fornitore",
+    "url": "URL dell’endpoint",
+    "key": "Chiave API",
+    "keySaved": "Salvata. Digita per sostituirla.",
+    "test": "Prova",
+    "testing": "Prova in corso…",
+    "passed": "La ricerca funziona ({ms} ms).",
+    "failed": "Ricerca non riuscita: {error}",
+    "providers": {
+      "mindshub": "MindsHub (Exa) — inclusa",
+      "none": "Nessuna — niente ricerca anticipata; solo la ricerca del modello",
+      "exa": "Exa",
+      "exa-compatible": "Compatibile con Exa (URL personalizzato)",
+      "brave": "Brave"
+    },
+    "explainer": "La ricerca anticipata mostra le fonti e risponde alle domande web semplici in pochi secondi."
   }
 }

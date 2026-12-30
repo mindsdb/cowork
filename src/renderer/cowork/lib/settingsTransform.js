@@ -106,6 +106,11 @@ export const SETTINGS_KEY_MAP = {
   decision_model_url: 'decisionModelUrl',
   decision_model_api_key: 'decisionModelApiKey',
   decision_model: 'decisionModel',
+  // The search provider the agent uses off MindsHub (ENG-6076): none, exa or
+  // brave; an Exa-compatible endpoint's URL; its key, a secret ('***' when set).
+  web_search_provider: 'webSearchProvider',
+  web_search_base_url: 'webSearchBaseUrl',
+  web_search_api_key: 'webSearchApiKey',
   limits_enabled: 'limitsEnabled',
   max_tool_rounds: 'maxToolRounds',
   max_continuations: 'maxContinuations',
