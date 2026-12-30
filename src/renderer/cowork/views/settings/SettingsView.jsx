@@ -38,6 +38,7 @@ import CodingAgentSettingsSection from './CodingAgentSettingsSection';
 import OrgBrandingFields from './OrgBrandingFields';
 import BrowserSettingsSection from './BrowserSettingsSection';
 import DecisionModelSettingsGroup from './DecisionModelSettingsGroup';
+import WebSearchSettingsGroup from './WebSearchSettingsGroup';
 import VoiceSettingsSection from './VoiceSettingsSection';
 import ComputerSettingsSection, { ComputerHelperNotBuilt } from './ComputerSettingsSection';
 import { llmViaMindsHub } from '../../lib/voice/voicePrefs';
@@ -2194,6 +2195,21 @@ export default function SettingsView({
             </div>
           )}
         </div>
+
+        {/* Where the agent searches the web off MindsHub; on MindsHub it is
+            included. Only on a server that has the settings (it lists
+            web_search_provider, 'none' by default). */}
+        {settings.webSearchProvider !== undefined && (
+          <OrgReadOnly locked={orgReadOnly} note={false}>
+            <WebSearchSettingsGroup
+              settings={settings}
+              setSetting={setSetting}
+              agentLabel={agentLabel || 'Anton'}
+              mindsConnected={mindsConnected}
+              readOnly={orgReadOnly}
+            />
+          </OrgReadOnly>
+        )}
 
         <SettingsGroup title={t('memory.title')}>
           <Section title={t('memory.mode.title')} subtitle={t('memory.mode.subtitle', { agent: agentLabel || 'Anton' })}>

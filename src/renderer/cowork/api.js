@@ -2358,6 +2358,19 @@ export async function testDecisionModel({ url, apiKey, model } = {}) {
   });
 }
 
+/** Runs one search through the web search provider in the fields (ENG-6076),
+    or the stored one where they are unchanged: a key of '***' is the stored
+    key, which the server sends only to the stored provider and endpoint.
+    Answers `{ ok, error, ms }`. */
+export async function testWebSearch({ provider, baseUrl, apiKey } = {}) {
+  return req('/settings/test-web-search', {
+    method: 'POST',
+    // baseUrl '' asks for the provider's own endpoint; null (left out) for the stored one.
+    body: JSON.stringify({ provider: provider || null, baseUrl: typeof baseUrl === 'string' ? baseUrl : null, apiKey: apiKey || null }),
+    timeoutMs: 20_000,
+  });
+}
+
 /** Saves the decisions model every decision uses (ENG-5770): one of the
     recommended-models answer's `decisionModels`. */
 export async function saveDecisionModel(id) {

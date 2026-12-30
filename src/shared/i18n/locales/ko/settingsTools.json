@@ -214,5 +214,26 @@
     "notSaved": "결정 모델을 저장하지 못했습니다({error}). 다시 시도하세요.",
     "showMore": "더 보기",
     "showLess": "간략히 보기"
+  },
+  "webSearch": {
+    "title": "웹 검색",
+    "providerTitle": "검색 공급자",
+    "subtitle": "{agent}이(가) 필요할 때 웹을 검색하는 곳입니다. 직접 받은 키를 사용합니다.",
+    "provider": "공급자",
+    "url": "엔드포인트 URL",
+    "key": "API 키",
+    "keySaved": "저장되었습니다. 입력하면 바뀝니다.",
+    "test": "테스트",
+    "testing": "테스트 중…",
+    "passed": "검색이 작동합니다({ms}ms).",
+    "failed": "검색하지 못했습니다: {error}",
+    "includedWithMindsHub": "웹 검색은 MindsHub에 포함되어 있습니다.",
+    "noneHint": "공급자를 추가하기 전까지 {agent}은(는) 웹을 검색할 수 없습니다.",
+    "providers": {
+      "none": "없음",
+      "exa": "Exa",
+      "exa-compatible": "Exa 호환(사용자 지정 URL)",
+      "brave": "Brave"
+    }
   }
 }

@@ -214,5 +214,26 @@
     "notSaved": "无法保存决策模型（{error}）。请重试。",
     "showMore": "显示更多",
     "showLess": "收起"
+  },
+  "webSearch": {
+    "title": "网络搜索",
+    "providerTitle": "搜索提供商",
+    "subtitle": "{agent} 需要时在这里搜索网络。使用你自己的密钥。",
+    "provider": "提供商",
+    "url": "端点 URL",
+    "key": "API 密钥",
+    "keySaved": "已保存。输入新密钥即可替换。",
+    "test": "测试",
+    "testing": "正在测试…",
+    "passed": "搜索正常（{ms} 毫秒）。",
+    "failed": "搜索失败：{error}",
+    "includedWithMindsHub": "MindsHub 已包含网络搜索。",
+    "noneHint": "添加提供商之前，{agent} 无法搜索网络。",
+    "providers": {
+      "none": "无",
+      "exa": "Exa",
+      "exa-compatible": "兼容 Exa（自定义 URL）",
+      "brave": "Brave"
+    }
   }
 }

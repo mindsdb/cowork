@@ -214,5 +214,26 @@
     "notSaved": "判断モデルを保存できませんでした（{error}）。もう一度お試しください。",
     "showMore": "さらに表示",
     "showLess": "表示を減らす"
+  },
+  "webSearch": {
+    "title": "ウェブ検索",
+    "providerTitle": "検索プロバイダー",
+    "subtitle": "{agent} が必要なときにウェブを検索する先です。ご自身のキーを使います。",
+    "provider": "プロバイダー",
+    "url": "エンドポイント URL",
+    "key": "API キー",
+    "keySaved": "保存済みです。入力すると置き換わります。",
+    "test": "テスト",
+    "testing": "テスト中…",
+    "passed": "検索は正常です（{ms} ミリ秒）。",
+    "failed": "検索に失敗しました：{error}",
+    "includedWithMindsHub": "ウェブ検索は MindsHub に含まれています。",
+    "noneHint": "プロバイダーを追加するまで、{agent} はウェブを検索できません。",
+    "providers": {
+      "none": "なし",
+      "exa": "Exa",
+      "exa-compatible": "Exa 互換（カスタム URL）",
+      "brave": "Brave"
+    }
   }
 }

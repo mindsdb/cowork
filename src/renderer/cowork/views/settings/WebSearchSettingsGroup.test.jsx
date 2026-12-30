@@ -1,0 +1,138 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
+
+vi.mock('../../api', () => ({ testWebSearch: vi.fn() }));
+
+import { testWebSearch } from '../../api';
+import WebSearchSettingsGroup, { webSearchChoice } from './WebSearchSettingsGroup';
+import { SETTINGS_KEY_MAP } from '../../lib/settingsTransform';
+
+/* The Settings form's draft: what the group sets, it reads back. Not on
+   MindsHub unless a test says so. */
+function Form({ initial, onSet = () => {}, mindsConnected = false }) {
+  const [settings, setSettings] = useState({ planningProvider: 'anthropic', webSearchProvider: 'none', ...initial });
+  const setSetting = (key, value) => {
+    onSet(key, value);
+    setSettings((prev) => ({ ...prev, [key]: value }));
+  };
+  return <WebSearchSettingsGroup settings={settings} setSetting={setSetting} agentLabel="Cowork" mindsConnected={mindsConnected} />;
+}
+
+describe('webSearchChoice', () => {
+  it("reads the server's settings as the picker's choice", () => {
+    expect(webSearchChoice({})).toBe('none');
+    expect(webSearchChoice({ webSearchProvider: 'none' })).toBe('none');
+    expect(webSearchChoice({ webSearchProvider: 'exa' })).toBe('exa');
+    expect(webSearchChoice({ webSearchProvider: 'exa', webSearchBaseUrl: 'https://s.example' })).toBe('exa-compatible');
+    expect(webSearchChoice({ webSearchProvider: 'brave' })).toBe('brave');
+  });
+
+  it("maps cowork-server's setting names", () => {
+    expect(SETTINGS_KEY_MAP).toMatchObject({
+      web_search_provider: 'webSearchProvider',
+      web_search_base_url: 'webSearchBaseUrl',
+      web_search_api_key: 'webSearchApiKey',
+    });
+  });
+});
+
+describe('WebSearchSettingsGroup', () => {
+  beforeEach(() => { testWebSearch.mockReset(); });
+
+  it('shows nothing on a server that predates the settings', () => {
+    const { container } = render(<Form initial={{ webSearchProvider: undefined }} />);
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it("without MindsHub or a provider, says in this group alone that the agent can't search yet", () => {
+    render(<Form initial={{}} />);
+    expect(screen.getByText('Web search')).toBeInTheDocument();
+    expect(screen.getByTestId('web-search-none')).toHaveTextContent("Cowork can't search the web until you add a provider.");
+    expect(screen.queryByLabelText('API key')).not.toBeInTheDocument();
+    expect(screen.queryByText('Web search is included with MindsHub.')).not.toBeInTheDocument();
+  });
+
+  it('on MindsHub says web search is included, folded, with the fields still underneath', async () => {
+    const user = userEvent.setup();
+    render(<Form initial={{ planningProvider: 'minds-cloud' }} mindsConnected />);
+    const heading = screen.getByRole('button', { name: /Web search/ });
+    expect(heading).toHaveAttribute('aria-expanded', 'false');
+    await user.click(heading);
+    expect(screen.getByTestId('web-search-included')).toHaveTextContent('Web search is included with MindsHub.');
+    expect(screen.queryByTestId('web-search-none')).not.toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Provider' })).toBeInTheDocument();
+  });
+
+  it('picks Exa-compatible as exa with a URL field, and drops the URL for plain Exa or Brave', async () => {
+    const user = userEvent.setup();
+    const onSet = vi.fn();
+    render(<Form initial={{}} onSet={onSet} />);
+    await user.click(screen.getByRole('combobox', { name: 'Provider' }));
+    await user.click(await screen.findByRole('option', { name: 'Exa-compatible (custom URL)' }));
+    expect(onSet).toHaveBeenCalledWith('webSearchProvider', 'exa');
+    fireEvent.change(screen.getByLabelText('Endpoint URL'), { target: { value: 'https://s.example' } });
+    expect(onSet).toHaveBeenCalledWith('webSearchBaseUrl', 'https://s.example');
+    await user.click(screen.getByRole('combobox', { name: 'Provider' }));
+    await user.click(await screen.findByRole('option', { name: 'Exa' }));
+    expect(onSet).toHaveBeenLastCalledWith('webSearchBaseUrl', '');
+    expect(screen.queryByLabelText('Endpoint URL')).not.toBeInTheDocument();
+  });
+
+  it('shows a saved key as saved, and the URL field only for an Exa-compatible endpoint', () => {
+    const { unmount } = render(<Form initial={{ webSearchProvider: 'exa', webSearchBaseUrl: 'https://s.example', webSearchApiKey: '***' }} />);
+    expect(screen.getByLabelText('Endpoint URL')).toHaveValue('https://s.example');
+    expect(screen.getByLabelText('API key')).toHaveValue('');
+    expect(screen.getByLabelText('API key')).toHaveAttribute('placeholder', 'Saved. Type to replace.');
+    unmount();
+    render(<Form initial={{ webSearchProvider: 'brave', webSearchApiKey: '***' }} />);
+    expect(screen.queryByLabelText('Endpoint URL')).not.toBeInTheDocument();
+  });
+
+  it('switching from Exa-compatible to Brave clears the URL', async () => {
+    const user = userEvent.setup();
+    const onSet = vi.fn();
+    render(<Form initial={{ webSearchProvider: 'exa', webSearchBaseUrl: 'https://s.example' }} onSet={onSet} />);
+    await user.click(screen.getByRole('combobox', { name: 'Provider' }));
+    await user.click(await screen.findByRole('option', { name: 'Brave' }));
+    expect(onSet).toHaveBeenCalledWith('webSearchProvider', 'brave');
+    expect(onSet).toHaveBeenCalledWith('webSearchBaseUrl', '');
+  });
+
+  it('tests the provider in the fields and says how it went', async () => {
+    testWebSearch.mockResolvedValueOnce({ ok: true, error: null, ms: 240 });
+    render(<Form initial={{ webSearchProvider: 'exa', webSearchApiKey: '***' }} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Test' }));
+    await waitFor(() => expect(screen.getByTestId('web-search-test-result')).toHaveTextContent('Search works (240 ms).'));
+    expect(testWebSearch).toHaveBeenCalledWith({ provider: 'exa', baseUrl: '', apiKey: '***' });
+  });
+
+  it('says why a test failed, and clears the line on the next edit', async () => {
+    testWebSearch.mockResolvedValueOnce({ ok: false, error: 'The search provider refused the API key.', ms: 120 });
+    render(<Form initial={{ webSearchProvider: 'brave', webSearchApiKey: 'bad' }} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Test' }));
+    await waitFor(() => expect(screen.getByTestId('web-search-test-result')).toHaveTextContent('Search failed: The search provider refused the API key.'));
+    expect(screen.getByTestId('web-search-test-result').className).toContain('text-danger');
+    fireEvent.change(screen.getByLabelText('API key'), { target: { value: 'good' } });
+    expect(screen.queryByTestId('web-search-test-result')).not.toBeInTheDocument();
+  });
+
+  it('a 400 from the server (no key for a changed provider) reads as a failed test', async () => {
+    testWebSearch.mockRejectedValueOnce(new Error('Enter the API key for this search provider.'));
+    render(<Form initial={{ webSearchProvider: 'brave', webSearchApiKey: '***' }} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Test' }));
+    await waitFor(() => expect(screen.getByTestId('web-search-test-result')).toHaveTextContent('Search failed: Enter the API key for this search provider.'));
+  });
+
+  it("can't test without a key, or an Exa-compatible endpoint without its URL", () => {
+    const { unmount } = render(<Form initial={{ webSearchProvider: 'brave' }} />);
+    expect(screen.getByRole('button', { name: 'Test' })).toBeDisabled();
+    unmount();
+    render(<Form initial={{ webSearchProvider: 'exa', webSearchBaseUrl: 'https://s.example', webSearchApiKey: 'k' }} />);
+    expect(screen.getByRole('button', { name: 'Test' })).not.toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Endpoint URL'), { target: { value: '' } });
+    // The field stays (Exa-compatible was the saved choice), and so does the need for a URL.
+    expect(screen.getByRole('button', { name: 'Test' })).toBeDisabled();
+  });
+});

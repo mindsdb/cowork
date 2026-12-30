@@ -214,5 +214,26 @@
     "notSaved": "Das Entscheidungsmodell konnte nicht gespeichert werden ({error}). Versuche es noch einmal.",
     "showMore": "Mehr anzeigen",
     "showLess": "Weniger anzeigen"
+  },
+  "webSearch": {
+    "title": "Websuche",
+    "providerTitle": "Suchanbieter",
+    "subtitle": "Wo {agent} bei Bedarf im Web sucht. Mit Ihrem eigenen Schlüssel.",
+    "provider": "Anbieter",
+    "url": "Endpunkt-URL",
+    "key": "API-Schlüssel",
+    "keySaved": "Gespeichert. Zum Ersetzen tippen.",
+    "test": "Testen",
+    "testing": "Wird getestet…",
+    "passed": "Suche funktioniert ({ms} ms).",
+    "failed": "Suche fehlgeschlagen: {error}",
+    "includedWithMindsHub": "Die Websuche ist in MindsHub enthalten.",
+    "noneHint": "{agent} kann erst im Web suchen, wenn Sie einen Anbieter hinzufügen.",
+    "providers": {
+      "none": "Keiner",
+      "exa": "Exa",
+      "exa-compatible": "Exa-kompatibel (eigene URL)",
+      "brave": "Brave"
+    }
   }
 }

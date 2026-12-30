@@ -214,5 +214,26 @@
     "notSaved": "Impossible d'enregistrer le modèle de décision ({error}). Réessayez.",
     "showMore": "Afficher plus",
     "showLess": "Afficher moins"
+  },
+  "webSearch": {
+    "title": "Recherche web",
+    "providerTitle": "Fournisseur de recherche",
+    "subtitle": "Où {agent} cherche sur le web quand il en a besoin. Avec votre propre clé.",
+    "provider": "Fournisseur",
+    "url": "URL du point de terminaison",
+    "key": "Clé d’API",
+    "keySaved": "Enregistrée. Saisissez-en une autre pour la remplacer.",
+    "test": "Tester",
+    "testing": "Test en cours…",
+    "passed": "La recherche fonctionne ({ms} ms).",
+    "failed": "La recherche a échoué : {error}",
+    "includedWithMindsHub": "La recherche web est incluse avec MindsHub.",
+    "noneHint": "{agent} ne peut pas chercher sur le web tant que vous n’avez pas ajouté de fournisseur.",
+    "providers": {
+      "none": "Aucun",
+      "exa": "Exa",
+      "exa-compatible": "Compatible Exa (URL personnalisée)",
+      "brave": "Brave"
+    }
   }
 }
