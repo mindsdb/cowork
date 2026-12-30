@@ -1,9 +1,10 @@
 // Blocks the person asked the agent to edit ("Edit with agent"): read-only,
 // with a spinner, until the agent's write lands on them or the request's turn
 // is over. Kept per doc outside any pane, so the lock taken in the library's
-// preview shows on the same doc docked beside its chat. Client-only: a reload
-// or another window sees no lock; the server's stale guard (if_rev) still
-// keeps the agent's write and the person's apart.
+// preview shows on the same doc docked beside its chat. In a doc edited
+// together the others see it too, and theirs are here (coedit/docSession); it
+// goes with the tab that took it. The server's stale guard (if_rev) still
+// keeps the agent's write and a person's apart.
 import { useSyncExternalStore } from 'react';
 
 type Lock = { blockIds: Set<string>; at: number };
@@ -23,13 +24,26 @@ export const LOCK_MAX_MS = 31 * 60_000;
 const locks = new Map<string, Lock[]>(); // artifactId -> [{ blockIds: Set, at }]
 const snapshots = new Map<string, Set<string>>(); // artifactId -> Set of locked ids, one object per change
 const listeners = new Set<() => void>();
+const elsewhere = new Map<string, string[]>();
 
 function changed(artifactId: string) {
   const held = (locks.get(artifactId) || []).filter((l) => l.blockIds.size);
   if (held.length) locks.set(artifactId, held);
   else locks.delete(artifactId);
-  snapshots.set(artifactId, held.length ? new Set(held.flatMap((l) => [...l.blockIds])) : NONE);
+  const ids = [...ownLocked(artifactId), ...(elsewhere.get(artifactId) || [])];
+  snapshots.set(artifactId, ids.length ? new Set(ids) : NONE);
   listeners.forEach((fn) => fn());
+}
+
+/** The blocks this tab's requests hold. */
+export const ownLocked = (artifactId: string) => [...new Set((locks.get(artifactId) || []).flatMap((l) => [...l.blockIds]))];
+
+/** The blocks others' requests hold, all of them. */
+export function setLockedElsewhere(artifactId: string, blockIds: string[]) {
+  if (String(blockIds) === String(elsewhere.get(artifactId) || [])) return;
+  if (blockIds.length) elsewhere.set(artifactId, blockIds);
+  else elsewhere.delete(artifactId);
+  changed(artifactId);
 }
 
 /** Lock `blockIds` of the doc; returns the release, safe to call more than once. */
@@ -100,12 +114,12 @@ export function touchesLocked(ops: Op[], locked: ReadonlySet<string>) {
   return locked.size > 0 && opsBlockIds(ops).some((id) => locked.has(id));
 }
 
-function subscribe(fn: () => void) {
+export function subscribeLocks(fn: () => void) {
   listeners.add(fn);
   return () => listeners.delete(fn);
 }
 
 /** The doc's locked block ids, re-rendering as they change. */
 export function useLockedBlocks(artifactId: string) {
-  return useSyncExternalStore(subscribe, () => lockedBlocks(artifactId));
+  return useSyncExternalStore(subscribeLocks, () => lockedBlocks(artifactId));
 }

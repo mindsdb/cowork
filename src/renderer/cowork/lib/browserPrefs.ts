@@ -28,6 +28,7 @@ import { useSyncExternalStore } from 'react';
 type Settings = {
   browserApproveSteps?: boolean;
   browserOnlyWhenNeeded?: boolean;
+  learnFromSites?: boolean;
   browserApproveStepsOffAt?: unknown;
 } | null | undefined;
 type Prefs = { askToApprove: boolean; onlyWhenNeeded: boolean; approvalsOffAtMs: number | null };
@@ -50,6 +51,11 @@ export function asksToApprove(settings: Settings) {
 /** Whether `settings` show the browser only when the person is needed. */
 export function showsOnlyWhenNeeded(settings: Settings) {
   return settings?.browserOnlyWhenNeeded !== false;
+}
+
+/** Whether `settings` let the agent keep and read per-site lessons (`learn_from_sites`): on unless turned off. */
+export function learnsFromSites(settings: Settings) {
+  return settings?.learnFromSites !== false;
 }
 
 /**

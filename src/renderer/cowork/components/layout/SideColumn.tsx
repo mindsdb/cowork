@@ -6,6 +6,7 @@ import { createPortal } from 'react-dom';
 import { useReportDockedPanel } from '../../lib/dockedPanels';
 import { SHARE_MAX, SHARE_MIN, docShare, docShareAt, docShareForKey } from '../doc/docLayout';
 import type { useSideColumnLayout } from './useSideColumnLayout';
+import './side-column.css';
 
 type AreaRef = React.RefObject<HTMLElement | null>;
 type Layout = ReturnType<typeof useSideColumnLayout>;
@@ -17,7 +18,7 @@ const pct = (share: number) => Math.round(share * 100);
  * (released, cancelled, or the capture lost) all arrive here, and nothing
  * outlives the column.
  */
-function Resizer({ areaRef, label, share, resizing, onResizing, onShare }: {
+export function Resizer({ areaRef, label, share, resizing, onResizing, onShare }: {
   areaRef: AreaRef;
   label: string;
   share: number | null;

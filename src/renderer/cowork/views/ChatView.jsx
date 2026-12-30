@@ -12,7 +12,7 @@ import { diagnostic } from '../../../shared/diagnostics';
    from CSS vars so the panel reads correctly in both light and dark themes. */
 
 import { memo, useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, useInsertionEffect } from 'react';
-import { retryDroppedTurnsNow } from '../lib/droppedTurn';
+import { isQuietReconnect, retryDroppedTurnsNow } from '../lib/droppedTurn';
 import { projectLabel } from '../lib/projectLabel';
 import { cn } from '../lib/cn';
 import { Collapsible as BaseCollapsible } from '@base-ui/react/collapsible';
@@ -42,6 +42,9 @@ import { USER_TEXT_TOOL } from '../lib/userText';
 import { ThinkingBlock } from '../components/thinking/ThinkingBlock';
 import { WorkingIndicator } from '../components/thinking/WorkingIndicator';
 import { FirstTake } from '../components/thinking/FirstTake';
+import { TurnEvidence } from '../components/thinking/EvidencePanel';
+import { SourcesFooter, TurnSourcesProvider } from '../components/thinking/TurnSources';
+import { citesInline } from '../lib/webSources';
 import { stepDisplayLabel } from '../lib/responseStreamAdapter';
 import { OrbitProvider } from '../lib/orbitRegistry';
 import { ChatTranscriptContext, useTaskTranscript } from '../lib/chatTranscriptContext';
@@ -60,7 +63,9 @@ import DocCard from '../components/doc/DocCard';
 import DocColumn from '../components/doc/DocColumn';
 import { isDocArtifact } from '../components/doc/docArtifact';
 import { useDockedPanelOpen } from '../lib/dockedPanels';
-import { docGridColumns } from '../components/doc/docLayout';
+import { browserGridColumns, docGridColumns } from '../components/doc/docLayout';
+import { Resizer } from '../components/layout/SideColumn';
+import { useBrowserPaneShare } from '../lib/browserPaneWidth';
 import { useDocBesideChat } from '../components/doc/useDocBesideChat';
 import { useSideColumnLayout } from '../components/layout/useSideColumnLayout';
 import SkillCard, { SkillModal } from '../components/SkillCard';
@@ -81,7 +86,7 @@ import { canPreviewDocument } from '../preview/kinds';
 import { downloadArtifactFile } from '../lib/artifactDownload';
 import { openAuthenticatedResource } from '../lib/authenticatedResource';
 import { latestSkillCardIndexByKey } from '../lib/skillCards';
-import { browserSessionIdIn, conversationUsedBrowser, desktopTaskSession, latestBrowserSessionIdIn } from '../lib/browserSession';
+import { BROWSER_BADGE, browserSessionIdIn, conversationUsedBrowser, desktopTaskSession, latestBrowserSessionIdIn } from '../lib/browserSession';
 import { BrowserPanel } from '../components/browser/BrowserPanel';
 import BlankBrowserPanel from '../components/browser/BlankBrowserPanel';
 import ProjectBrowsers from '../components/browser/ProjectBrowsers';
@@ -552,6 +557,9 @@ export function TextBlock({
   projectName = null,
   // Settings > Appearance "Show where figures came from"; off renders no marks.
   showFigureSources = true,
+  /* The turn's web search (lib/webSources): on a grounded direct answer, its
+     [n] citations become chips. An agent's answer keeps [n] as written. */
+  webSources = null,
 }) {
   const figures = useMemo(() => {
     if (!showFigureSources) return null;
@@ -602,6 +610,7 @@ export function TextBlock({
       figureSources={figures}
       onOpenFigureStep={openStep}
       onViewFigureFile={viewFile}
+      webSources={citesInline(webSources) ? webSources.sources : null}
     />
   );
 }
@@ -1660,6 +1669,16 @@ function Reconnecting({ at = null }) {
   return (
     <span className="chat-reconnecting" role="status">
       {t('chatView.reconnecting')}<span className="chat-reconnecting__dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span>
+    </span>
+  );
+}
+
+/** The chat's word while it quietly reaches a turn it lost the connection to. */
+function GettingUpdates() {
+  const { t } = useTranslation('chat');
+  return (
+    <span className="chat-reconnecting is-quiet" role="status">
+      {t('chatView.gettingUpdates')}<span className="chat-reconnecting__dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span>
     </span>
   );
 }
@@ -2951,6 +2970,7 @@ export default function ChatView({
   const sideOpen = !!(docSide.doc || artifactSide.item);
   const sideInGrid = sideOpen && !isNarrow;
   const sideLayout = useSideColumnLayout({ taskId: task?.id, renamedFrom: task?.renamedFrom, occupied: sideOpen });
+  const browserPane = useBrowserPaneShare();
   // Every doc and artifact open goes through these, so the shown artifact's
   // unsaved-text guard runs first, and the doc closes only once it lets go.
   // A floating rail closes too: it would cover what it put in the column.
@@ -3225,6 +3245,23 @@ export default function ChatView({
     appliedBrowserRequestRef.current = browserRequest.at;
     takeColumnRef.current.showRequestedBrowser(browserRequest.sessionId);
   }, [browserRequest, task.id]);
+  /* The agent's show (a bump of the live Browser step's showSeq) opens the
+     pane once, whatever Only show the browser when I'm needed says. Keyed by
+     the turn, so a later turn's show opens it again and a past turn never does. */
+  const liveShow = (streamingMsg?.steps || []).findLast((s) => s.badge === BROWSER_BADGE && s.data?.showSeq > 0);
+  const liveShowSessionId = liveShow?.data.sessionId || null;
+  const liveShowKey = liveShow ? `${task.id}:${streamingMsg.startedAt ?? ''}:${liveShowSessionId}:${liveShow.data.showSeq}` : null;
+  // Every applied key, since ChatView stays mounted across tasks.
+  const appliedShowKeysRef = useRef(new Set());
+  // The live turn applied a show: on a phone the pane stays expanded when it ends.
+  const turnShowedBrowserRef = useRef(false);
+  useEffect(() => {
+    if (!liveShowKey || appliedShowKeysRef.current.has(liveShowKey)) return;
+    appliedShowKeysRef.current.add(liveShowKey);
+    turnShowedBrowserRef.current = true;
+    takeColumnRef.current.showRequestedBrowser(liveShowSessionId);
+    setBrowserMinimized(false);
+  }, [liveShowKey, liveShowSessionId]);
   /* Show browser on the web shows the pane at once: the start page while the
      task's browser opens (`openingBrowser`), then that browser, on the blank
      tab it opened (`blankOpenedId`). */
@@ -3269,7 +3306,10 @@ export default function ChatView({
      the answer shows. */
   const wasStreamingRef = useRef(false);
   useEffect(() => {
-    if (wasStreamingRef.current && !isStreaming && isMobile && browserOpen) setBrowserMinimized(true);
+    if (wasStreamingRef.current && !isStreaming) {
+      if (isMobile && browserOpen && !turnShowedBrowserRef.current) setBrowserMinimized(true);
+      turnShowedBrowserRef.current = false;
+    }
     wasStreamingRef.current = isStreaming;
   }, [isStreaming, isMobile, browserOpen]);
   const browserDock = isMobile && !pane
@@ -3472,6 +3512,19 @@ export default function ChatView({
   };
   const stick = useStickToBottom(scrollRef);
   const { scrollToBottom, follow: followEnd, anchorLastTurn } = stick;
+  // The chat area, declared before the browser pane, whose divider measures it.
+  const chatRef = useRef(null);
+  const browserInGrid = browserPaneOpen && !paneFloats;
+  const browserResizer = browserInGrid && !browserDock ? (
+    <Resizer
+      areaRef={chatRef}
+      label={tc('browser.resize')}
+      share={browserPane.share}
+      resizing={browserPane.resizing}
+      onResizing={browserPane.setResizing}
+      onShare={browserPane.setShare}
+    />
+  ) : null;
   const browserNode = (
     <>
       {(browserOpen || openingBrowserOpen) && (
@@ -3489,6 +3542,7 @@ export default function ChatView({
           onDraft={(text) => setComposerPrefill((prev) => ({ text, bump: (prev?.bump || 0) + 1, append: true }))}
           onOpenUrl={openUrlInTask}
           footer={browserPaneOverlay ? <BrowserWaitFooter {...browserWaitFooter} onGo={() => { closeBrowserPanel(); scrollToBottom(); }} /> : null}
+          resizer={browserResizer}
         />
       )}
       {blankBrowserOpen && (
@@ -3501,6 +3555,7 @@ export default function ChatView({
           onClose={closeBlankBrowser}
           dock={browserDock}
           footer={browserPaneOverlay ? <BrowserWaitFooter {...browserWaitFooter} onGo={() => { closeBlankBrowser(); scrollToBottom(); }} /> : null}
+          resizer={browserResizer}
         />
       )}
     </>
@@ -3763,7 +3818,6 @@ export default function ChatView({
   // column so the floating orb is naturally clipped to that area
   // (can't leak into the rail visually when a slot is near the right
   // edge). chatRef stays as the panel-level ancestor.
-  const chatRef = useRef(null);
   useEffect(() => {
     const el = chatRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return undefined;
@@ -3880,9 +3934,11 @@ export default function ChatView({
       // row past the container — the scroll bar never appears. 1fr forces
       // the row to fill the container height so the inner overflowY can
       // create a real scroll context.
-      className={`flex-1 min-h-0 grid grid-rows-[1fr] ${sideLayout.resizing ? '' : 'transition-[grid-template-columns] duration-layout ease-out'} bg-transparent font-body text-ink-2 relative overflow-hidden ${browserPaneOpen && !paneFloats ? 'grid-cols-[minmax(0,1fr)_minmax(440px,50%)]' : effectiveRailOpen ? 'grid-cols-[minmax(0,1fr)_320px]' : 'grid-cols-[minmax(0,1fr)_0px]'}`}
-      // A doc or an artifact beside the chat takes the right column (the rail steps aside).
-      style={sideInGrid ? { gridTemplateColumns: docGridColumns(sideLayout.share, sideLayout.expanded) } : undefined}
+      className={`flex-1 min-h-0 grid grid-rows-[1fr] ${sideLayout.resizing || browserPane.resizing ? '' : 'transition-[grid-template-columns] duration-layout ease-out'} bg-transparent font-body text-ink-2 relative overflow-hidden ${effectiveRailOpen ? 'grid-cols-[minmax(0,1fr)_320px]' : 'grid-cols-[minmax(0,1fr)_0px]'}`}
+      // A doc, an artifact or the browser beside the chat takes the right column (the rail steps aside).
+      style={sideInGrid
+        ? { gridTemplateColumns: docGridColumns(sideLayout.share, sideLayout.expanded) }
+        : browserInGrid ? { gridTemplateColumns: browserGridColumns(browserPane.share) } : undefined}
     >
       <OrbitProvider
         canvasRef={convRef}
@@ -4271,6 +4327,15 @@ export default function ChatView({
                 );
               }
               if (m.role === 'error') {
+                // A dropped connection still being recovered (ENG-6107): a
+                // calm status, not an error, until the quiet tries run out.
+                if (isQuietReconnect(m)) {
+                  return (
+                    <AnswerTurn key={messageKey(m, i)} state="done" time={formatMetaTime(m.createdAt)} showActions={false} agentLabel={agentLabel} deleting={deletingThisTurn}>
+                      <GettingUpdates />
+                    </AnswerTurn>
+                  );
+                }
                 // Out-of-credits: render an actionable card instead of a
                 // plain error. Reused for ANY turn that fails with the
                 // `token_limit` code — the first message on a fresh account
@@ -4841,7 +4906,11 @@ export default function ChatView({
                   {/* Above the text: a question is asked, then answered, then
                       (at most) the turn's closing text streams — so every
                       card and block precedes the text that came after. */}
+                  {m.webSources && (
+                    <TurnEvidence webSources={m.webSources} content={m.content} justFinished={justFinished(m)} />
+                  )}
                   {justFinished(m) && m._leavingTake && <FirstTake take={null} leavingText={m._leavingTake} />}
+                  <TurnSourcesProvider webSources={m.webSources} stepSources={m.stepSources}>
                   <TurnSegments
                     steps={m.steps}
                     startedAt={m.startedAt}
@@ -4872,6 +4941,7 @@ export default function ChatView({
                     collapseOnMount={justFinished(m)}
                     imageSource={generatedImageSource}
                   />
+                  </TurnSourcesProvider>
                   <TextBlock
                     text={m.content}
                     id={m.id || `msg-${i}`}
@@ -4884,7 +4954,11 @@ export default function ChatView({
                     projectId={project?.id ?? null}
                     projectName={project?.name ?? null}
                     showFigureSources={showFigureSources}
+                    webSources={m.webSources}
                   />
+                  {(m.webSources || m.stepSources) && (
+                    <SourcesFooter webSources={m.webSources} stepSources={m.stepSources} content={m.content} />
+                  )}
                   {m.artifact && (
                     <ArtifactCard
                       artifact={normalizeArtifactRecord(m.artifact, artifactProjectPath)}
@@ -5001,7 +5075,18 @@ export default function ChatView({
                     With questions, the header is in the live segment (TurnSegments). */}
                 {/* The instant first take; the adapter drops it once Anton
                     writes, asks the user, or the turn ends. */}
+                {/* The web search the answer rests on: up before the first
+                    word of the answer, folded once it is done (ENG-6076). */}
+                {(streamingMsg.webSources || streamingMsg.webSearching) && (
+                  <TurnEvidence
+                    webSources={streamingMsg.webSources}
+                    searching={streamingMsg.webSearching}
+                    content={streamingMsg.content}
+                    live
+                  />
+                )}
                 <FirstTake take={streamingMsg.firstTake} />
+                <TurnSourcesProvider webSources={streamingMsg.webSources} stepSources={streamingMsg.stepSources} live>
                 <TurnSegments
                   steps={streamingMsg.steps}
                   startedAt={streamingMsg.startedAt}
@@ -5021,9 +5106,10 @@ export default function ChatView({
                     slotId: 'header:streaming',
                   }}
                 />
+                </TurnSourcesProvider>
                 {streamingMsg.content && (
                   <div className="relative">
-                    <TextBlock text={streamingMsg.content} id="streaming" complete={false} conversationId={task.id} />
+                    <TextBlock text={streamingMsg.content} id="streaming" complete={false} conversationId={task.id} webSources={streamingMsg.webSources} />
                     <StreamCursor />
                   </div>
                 )}
