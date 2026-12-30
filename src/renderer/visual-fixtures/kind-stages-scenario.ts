@@ -37,10 +37,11 @@ export function factorySteps(agent: FlowAgent, kind: WorkKind): KindStageStep[] 
   return stepsFor(agent, kind).map(id => ({ id, label: null, kind: STOPS.has(id) ? 'stop' : 'work' }));
 }
 
-/* A new step goes beside one of Factory's own, before Plan's ticket, and
-   never ahead of Build's plan. */
-function slotsOf(agent: FlowAgent, steps: readonly KindStageStep[], factory: ReadonlySet<string>): number[] {
-  return steps.flatMap((step, index) => (factory.has(step.id) && step.id !== 'create_ticket' && !(agent === 'build' && step.id === 'plan') ? [index] : []));
+/* The sidecar's places for a new step (step_slots in stage_steps.py): ahead of
+   any step, one of the user's own too, but never past the sign-off or ahead of
+   Build's plan. */
+function slotsOf(agent: FlowAgent, steps: readonly KindStageStep[]): number[] {
+  return steps.flatMap((step, index) => (step.id !== 'create_ticket' && !(agent === 'build' && step.id === 'plan') ? [index] : []));
 }
 
 export interface KindStagesScenario {
@@ -70,7 +71,7 @@ export function kindStagesScenario(scene: KindScene = 'mine'): KindStagesScenari
     const editable = ownText && !managed ? factory.filter(step => step.kind === 'work').map(step => step.id) : [];
     return {
       flow_agent: flowAgent, skill, factory_skill: AGENT_SKILLS[flowAgent], steps,
-      slots: steps_lock ? [] : slotsOf(flowAgent, steps, new Set(factory.map(step => step.id))),
+      slots: steps_lock ? [] : slotsOf(flowAgent, steps),
       rename_steps: editable, remove_steps: editable.filter(id => !KEPT.has(id)),
       steps_from_kind: mine?.steps !== undefined || (managed && flowAgent === 'start_work'), steps_are_mine: !managed && mine?.steps !== undefined,
       steps_below: scene === 'layers' && flowAgent === 'start_work' ? 'team' : 'stage_skill', shared_kinds: 0,

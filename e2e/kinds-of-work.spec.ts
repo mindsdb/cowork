@@ -48,7 +48,7 @@ for (const width of WIDTHS) {
     await expect(pane).not.toContainText(/design_spec|ticket_draft|\(stop\)|Ask for reviews/);
     expect(await overflows(pane)).toEqual([]);
     await shot(page, `kinds-of-work-debug-${width}`);
-    await plan.getByRole('button', { name: /Design spec/ }).first().click();
+    await plan.getByRole('button', { name: /^Edit .*Design spec/ }).first().click();
     await expect(pane.getByRole('textbox')).toHaveValue('Design spec');
     expect(await overflows(pane)).toEqual([]);
     await shot(page, `kinds-of-work-step-${width}`);
