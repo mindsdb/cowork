@@ -788,11 +788,11 @@ export default function DocPane({
           {writeError.lostText && <q className="doc-banner__lost" title={writeError.lostText}>{writeError.lostText}</q>}
           <span className="doc-banner__spacer" />
           {writeError.lostText && (
-            <button type="button" className="doc-addbtn" onClick={async () => { if (await copyText(writeError.lostText)) clearWriteError(); }}>
+            <Button variant="subtle" size="sm" className="doc-banner__action" onClick={async () => { if (await copyText(writeError.lostText)) clearWriteError(); }}>
               {t('notice.copyLost')}
-            </button>
+            </Button>
           )}
-          {!offline && <button type="button" className="doc-addbtn" onClick={clearWriteError}>{t('pane.dismiss')}</button>}
+          {!offline && <Button variant="subtle" size="sm" className="doc-banner__action" onClick={clearWriteError}>{t('pane.dismiss')}</Button>}
         </div>
       )}
 

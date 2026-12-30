@@ -2,6 +2,7 @@ import { useState } from 'react';
 
 import Ico from './Icons';
 import ProviderIcon from './ProviderIcon';
+import Button from './ui/Button';
 import { Tooltip } from './ui/Tooltip';
 import { useTranslation } from '../../lib/i18n';
 
@@ -51,9 +52,9 @@ export function SidebarBrand({
         {bell}
         {onOpenSearch && (
           <Tooltip content={searchShortcut ? `${t('search.ariaLabel')}  (${searchShortcut})` : t('search.ariaLabel')}>
-            <button type="button" className="icon-btn" onClick={onOpenSearch} aria-label={t('search.ariaLabel')}>
+            <Button variant="subtle" size="sm" icon onClick={onOpenSearch} aria-label={t('search.ariaLabel')}>
               {Ico.search(16)}
-            </button>
+            </Button>
           </Tooltip>
         )}
       </div>

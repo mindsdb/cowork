@@ -810,14 +810,14 @@ export default function Sidebar({
       <div className="app-sidebar__head" style={{ paddingLeft: lightsInset }}>
         {canToggle && (
           <Tooltip content={popout ? toggleLabel : `${toggleLabel}  (${shortcut('B')})`}>
-            <button
-              type="button"
-              className="icon-btn"
+            <Button
+              variant="subtle"
+              icon
               onClick={onToggleCollapsed}
               aria-label={toggleLabel}
             >
               {Ico.sidebarCollapseLeft(16)}
-            </button>
+            </Button>
           </Tooltip>
         )}
         {/* The mobile app has its own tabs, and no Code. */}
@@ -863,8 +863,8 @@ export default function Sidebar({
               emphasis, and the shortcut waits in the tooltip rather than
               sitting on the row as a badge. */}
           <Tooltip content={shortcut('N')}>
-            <button
-              type="button"
+            <Button
+              variant="menu-item"
               className="nav-item anton-sidebar__new-task"
               onClick={codeRoute ? onNewCodingTask : onNewTask}
             >
@@ -872,7 +872,7 @@ export default function Sidebar({
               <span className="nav-row__label flex-1 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">
                 {codeRoute ? t('sidebar.newCodeTask') : t('sidebar.newTask')}
               </span>
-            </button>
+            </Button>
           </Tooltip>
         </div>
 
@@ -1210,10 +1210,10 @@ export default function Sidebar({
           {showsStatusPill && (
             <div className="anton-sidebar__footer-row">
               <Tooltip content={t('sidebar.status.details')}>
-                <button
-                  type="button"
+                <Button
+                  variant="menu-item"
                   className={
-                    'backend-status-control is-clickable flex-1 [-webkit-app-region:no-drag]' +
+                    'backend-status-control flex-1 [-webkit-app-region:no-drag]' +
                     (serverBusy ? ' is-busy' : '')
                   }
                   onClick={onShowServerHelp}
@@ -1233,7 +1233,7 @@ export default function Sidebar({
                       <span className="status-text__faded">{t('sidebar.status.offline')}</span>
                     )}
                   </span>
-                </button>
+                </Button>
               </Tooltip>
               {!accountUser && (
                 <Tooltip content={t('sidebar.settings')}>
@@ -1261,7 +1261,8 @@ export default function Sidebar({
                   buttonRef={workspaceReturnFocusRef}
                 />
               ) : (
-                <button
+                <Button
+                  variant="menu-item"
                   ref={workspaceReturnFocusRef}
                   className={'anton-sidebar__footer-settings flex-1 min-w-0 [-webkit-app-region:no-drag]' + (settingsActive ? ' is-on' : '')}
                   onClick={() => onNavigate('settings')}
@@ -1269,7 +1270,7 @@ export default function Sidebar({
                 >
                   <span className="inline-flex shrink-0">{Ico.settings(14)}</span>
                   <span>{t('sidebar.settings')}</span>
-                </button>
+                </Button>
               )}
               {displayButton}
             </div>

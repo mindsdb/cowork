@@ -58,7 +58,7 @@
 /* Archived: last in the list and greyed, back to full strength under the pointer. */
 .code-sidebar-session-row.is-archived:not(:hover, :focus-within, .is-selected) { opacity: 0.55; }
 .code-sidebar-sessions__divider { height: 1px; margin: 6px 8px; background: var(--line); }
-.code-sidebar-session {
+.menu-item.code-sidebar-session {
   width: 100%;
   /* Matches Cowork's .app-sidebar .recent-item: 30px rows, 10px inset. */
   min-height: 30px;
@@ -256,7 +256,7 @@
 .code-plan__dot { width: var(--space-4); height: var(--space-4); border: 1px solid var(--line-2); border-radius: 50%; display: inline-flex; flex: none; align-items: center; justify-content: center; color: var(--ok); font-size: var(--text-2xs); }
 .code-plan__dot.is-inProgress,
 .code-plan__dot.is-in_progress { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-bg); }
-.code-activity-group { margin: var(--space-3-5) 0; }
+.code-activity-group { margin: var(--space-3) 0; }
 .code-activity-group__line { max-width: 100%; display: flex; align-items: center; gap: var(--space-1-5); font-size: var(--text-base); }
 .code-activity-group__copy { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-4); }
 button:hover > * > .code-activity-group__copy,
@@ -578,7 +578,7 @@ button:hover > * > .code-activity-group__copy,
 .code-handoff-summary__row strong { color: var(--ink-2); font-size: var(--text-xs); }
 .code-handoff-summary__row code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); font-size: var(--text-2xs); }
 .code-git-open-actions { display: flex; align-items: center; gap: var(--space-1); flex-wrap: wrap; }
-.code-handoff-primary { margin-top: 3px; padding: 13px; display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-3-5); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--bg); }
+.code-handoff-primary { margin-top: 3px; padding: 13px; display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-3); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--bg); }
 .code-field-label { margin-bottom: var(--space-1-5); color: var(--ink-2); font-size: var(--text-sm); font-weight: 620; }
 .code-handoff-primary p { max-width: 310px; margin: var(--space-1) 0 0; color: var(--ink-4); font-size: var(--text-xs); line-height: 1.45; }
 .code-handoff-secondary { padding: var(--space-0-5) var(--space-0-5) var(--space-2); display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); border-bottom: 1px solid var(--line); }

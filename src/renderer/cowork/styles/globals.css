@@ -559,7 +559,7 @@ input, textarea { font-family: inherit; }
   padding-bottom: 60px;
 }
 @media (max-width: 639.98px) {
-  .page { padding-inline: var(--space-3-5); padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
+  .page { padding-inline: var(--space-3); padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
 }
 /* A breadcrumb with no titlebar to sit in takes the page's gutter, less the
    crumb's own 6px. */
@@ -574,7 +574,6 @@ input, textarea { font-family: inherit; }
 }
 /* The drawer's open button, in the band's quieter ink and 32px target. */
 .app-titlebar__lead { flex: none; display: flex; align-items: center; padding-left: 12px; }
-.app-titlebar__lead > .icon-btn { width: 32px; height: 32px; border-radius: var(--r-8); color: var(--ink-3); }
 /* The sidebar's share of the window's top band: window controls, its toggle,
    then the workspace switch at its end. It is the switch's container, so the
    labels hide when the sidebar is too narrow. */
@@ -592,7 +591,6 @@ input, textarea { font-family: inherit; }
   box-sizing: border-box;
   -webkit-app-region: drag;
 }
-.app-sidebar__head > .icon-btn { width: 32px; height: 32px; border-radius: var(--r-8); color: var(--ink-3); }
 .app-sidebar__head .workspace-mode-switcher { margin-left: auto; padding: 0; }
 .app-sidebar__head .workspace-mode-switch { width: auto; --toggle-track-bg: transparent; --toggle-track-border: 0; }
 /* Icons alone, so no separators between them either; the selected mode keeps
@@ -709,10 +707,6 @@ input, textarea { font-family: inherit; }
   padding: 0 10px 0 26px;
 }
 .app-brand__mark { color: var(--accent); }
-.app-brand .icon-btn { width: 28px; height: 28px; border-radius: var(--r-8); }
-/* Bell and search in the same quiet ink as the head row's controls. */
-.app-brand .icon-btn { color: var(--ink-3); }
-.app-brand .icon-btn:hover { color: var(--ink); }
 .app-brand__attention { display: flex; flex: none; }
 .app-brand__attention:empty { display: none; }
 .app-brand .anton-sidebar__logo {
@@ -1378,6 +1372,22 @@ button.meta-pill:active { background: var(--ghost-press); }
   border: 0; background: transparent; width: 100%; text-align: left;
 }
 .menu-item:hover { background: var(--stone-100); color: var(--ink); }
+.menu-item[aria-pressed="true"] { background: var(--surface-2); color: var(--ink); }
+.menu-item[aria-selected="true"] { background: var(--surface-2); }
+.menu-item.project-create { color: var(--accent-2); }
+.menu-item.effort-option { width: calc(100% - 2 * var(--space-1)); margin-inline: var(--space-1); gap: var(--space-1-5); }
+.menu-item.activity-toggle[aria-expanded="true"], .menu-item.settings-nav-item[aria-current="page"] { background: var(--surface-2); }
+.menu-item.settings-nav-item { gap: var(--space-2); color: var(--ink-3); }
+.menu-item.settings-nav-item:hover { color: var(--ink); }
+.menu-item.settings-nav-item[aria-current="page"] { color: var(--ink); font-weight: 600; }
+.menu-item.settings-nav-item[aria-disabled="true"] { pointer-events: none; opacity: 0.35; cursor: default; }
+.menu-item.gallery-entry { gap: var(--space-3); padding: var(--space-2); font: inherit; }
+.menu-item.gallery-entry:hover, .menu-item.gallery-entry.is-highlighted { background: var(--surface-raised); }
+/* Disabled answers keep their selected styling without a live hover. */
+.menu-item.question-option { gap: var(--space-3); padding-inline: var(--space-3); font-size: var(--text-sm); color: var(--ink); }
+.menu-item.question-option:disabled { cursor: default; background: transparent; }
+.menu-item.question-option:enabled:hover { background: var(--surface-3); }
+.menu-item.question-option[aria-pressed="true"] { background: var(--accent-bg); }
 .menu-item.checked { color: var(--accent-2); font-weight: 500; }
 
 /* ─── Task row ───────────────────────────────────────────────────────────── */
@@ -2486,7 +2496,7 @@ body .first-artifact-tip .btn:focus-visible { box-shadow: 0 0 0 2px var(--surfac
 /* Code's attention bell, while the sidebar is the rail: a rail-sized icon. */
 .sidebar-rail__attention { display: flex; flex-shrink: 0; }
 .sidebar-rail__attention:empty { display: none; }
-.app-sidebar .sidebar-rail__attention .icon-btn { width: 36px; height: 36px; color: var(--ink-2); }
+.app-sidebar .sidebar-rail__attention .btn.icon { width: 36px; height: 36px; color: var(--ink-2); }
 .app-sidebar .sidebar-rail__btn:hover {
   background: color-mix(in srgb, var(--ink) 4%, transparent);
   color: var(--ink);

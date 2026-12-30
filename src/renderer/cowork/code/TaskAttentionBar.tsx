@@ -104,10 +104,10 @@ export function TaskAttentionBar({ sessions, selectedId, active, scopeKey, onSel
     side="bottom"
     align="end"
     width={260}
-    trigger={<button type="button" className="app-attention-bell icon-btn" aria-label={attention.length ? t('taskAttention.bell.triggerNeedsYou', { count: attention.length }) : t('taskAttention.bell.trigger')}>
+    trigger={<Button variant="subtle" size="sm" icon className="app-attention-bell" aria-label={attention.length ? t('taskAttention.bell.triggerNeedsYou', { count: attention.length }) : t('taskAttention.bell.trigger')}>
       {Ico.bell(16)}
       {attention.length > 0 && <span className="app-attention-bell__badge" aria-hidden="true">{attention.length}</span>}
-    </button>}
+    </Button>}
     items={[
       attention.length
         ? { heading: <span className="app-attention-bell__heading">{needsLabel}</span> }

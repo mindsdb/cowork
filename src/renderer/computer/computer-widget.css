@@ -145,9 +145,9 @@ body[data-skin="8bit"] .cw-preview-label { border-radius: 0; border: 2px solid v
 .btn.icon.cw-ctl--task { color: var(--cw-ink); }
 /* No task: Stop's place is kept, unseen, so the bubble keeps its size. */
 .cw-ctl.is-reserved { visibility: hidden; }
-.cw-ctl--end:hover { color: var(--danger, #d64545); }
+.btn.icon.cw-ctl--end:hover { color: var(--danger, #d64545); }
 .cw-ctl:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-body[data-skin="8bit"] .cw-ctl { border-radius: 0; }
+body[data-skin="8bit"] .btn.icon.cw-ctl { border-radius: 0; }
 
 /* Connecting: the bubble opens from the orb and the rings grow outward,
    until the microphone is live ("Listening"). */

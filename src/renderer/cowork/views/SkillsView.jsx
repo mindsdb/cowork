@@ -248,8 +248,9 @@ function BuiltinSection({ count, open, onToggle, children }) {
   return (
     <section aria-label={t('skillDetail.builtIn')} className="grid min-w-0 grid-cols-1 gap-2">
       <h2 className="m-0 flex min-h-8 items-center">
-        <button
-          type="button"
+        <Button
+          variant="disclosure"
+          size="lg"
           aria-expanded={open}
           aria-controls={open ? listId : undefined}
           onClick={onToggle} className="min-w-0"
@@ -263,7 +264,7 @@ function BuiltinSection({ count, open, onToggle, children }) {
             aria-hidden="true"
             className={`inline-flex text-ink-4 transition-transform duration-hover ${open ? 'rotate-180' : ''}`}
           >{Ico.chevDown(12)}</span>
-        </button>
+        </Button>
       </h2>
       {open && <ListGroup id={listId}>{children}</ListGroup>}
     </section>
