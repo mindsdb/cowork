@@ -623,6 +623,7 @@
       "agentEnded": "에이전트 종료됨",
       "agentInterrupted": "에이전트 중단됨",
       "agentRelaunched": "에이전트 다시 시작됨",
+      "agentStopped": "에이전트 중지됨",
       "agentFailed": "에이전트 실패",
       "holdLost": "에이전트가 더 이상 기다리지 않습니다",
       "pageSuperseded": "이 페이지에 새 버전이 있습니다",
@@ -1212,6 +1213,12 @@
     },
     "messages": "메시지",
     "terminalUnavailable": "이 에이전트의 터미널을 사용할 수 없습니다.",
+    "terminalRestarted": "Cowork를 다시 시작하면 {agent}의 터미널 출력은 유지되지 않습니다.",
+    "terminalNotHere": "이 컴퓨터에는 {agent}의 터미널 출력이 없습니다.",
+    "terminalSavedChat": "저장된 대화를 읽으려면 채팅을 여세요.",
+    "terminalResume": "‘재개’를 선택하면 새 터미널에서 에이전트가 다시 시작됩니다.",
+    "terminalStarting": "{agent} 시작 중…",
+    "terminalOpenChat": "채팅 열기",
     "openFailed": "이 에이전트를 열 수 없습니다.",
     "backgroundOff": "Cowork 탭에서는 백그라운드 세션이 꺼져 있으며, /fork는 하위 에이전트를 시작합니다.",
     "messagesUnchecked": "다른 에이전트의 메시지는 여기에서 확인 없이 도착합니다.",
@@ -1324,6 +1331,16 @@
         "replyCut": "이 답변의 처음 8,192자를 표시합니다. 나머지는 터미널에 있습니다. 터미널에서 Ctrl+O를 누르세요.",
         "answerLength": "Cowork는 답변의 길이만 보관합니다. 답변은 터미널에 있습니다.",
         "commandNotStored": "Cowork는 이 명령과 출력을 저장하지 않았습니다. 둘 다 터미널에 있습니다."
+      },
+      "emptySaved": "저장된 프롬프트가 없습니다.",
+      "unsavedReply": "이 답변은 저장되지 않았습니다.",
+      "savedNotes": {
+        "outputCut": "이 출력의 처음 8KiB를 가린 상태로 표시합니다.",
+        "inputCut": "이 입력의 시작 부분을 표시합니다.",
+        "promptCut": "이 프롬프트의 처음 8,192자를 표시합니다.",
+        "replyCut": "이 답변의 처음 8,192자를 표시합니다.",
+        "answerLength": "Cowork는 답변의 길이만 보관합니다.",
+        "commandNotStored": "Cowork는 이 명령과 출력을 저장하지 않았습니다."
       },
       "codexNotes": {
         "outputCut": "이 출력의 처음 8KiB를 가린 상태로 표시합니다. 전체 출력은 터미널에 있습니다.",

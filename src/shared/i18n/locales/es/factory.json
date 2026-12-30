@@ -568,6 +568,7 @@
       "agentEnded": "El agente ha finalizado",
       "agentInterrupted": "Se interrumpió el agente",
       "agentRelaunched": "Se reinició el agente",
+      "agentStopped": "Se detuvo el agente",
       "agentFailed": "El agente falló",
       "holdLost": "El agente ha dejado de esperar",
       "pageSuperseded": "Hay una versión más reciente de la página",
@@ -1157,6 +1158,12 @@
     },
     "messages": "Mensajes",
     "terminalUnavailable": "El Terminal de este agente no está disponible.",
+    "terminalRestarted": "Cowork no conserva la salida del Terminal de {agent} entre reinicios.",
+    "terminalNotHere": "La salida del Terminal de {agent} no está en este equipo.",
+    "terminalSavedChat": "Abre el chat para leer la conversación guardada.",
+    "terminalResume": "Al elegir «Reanudar», el agente vuelve a iniciarse en un nuevo Terminal.",
+    "terminalStarting": "Iniciando {agent}…",
+    "terminalOpenChat": "Abrir el chat",
     "openFailed": "No se pudo abrir este agente.",
     "backgroundOff": "Las sesiones en segundo plano están desactivadas en las pestañas de Cowork, y /fork inicia un subagente.",
     "messagesUnchecked": "Los mensajes de tus otros agentes llegan aquí sin revisar.",
@@ -1269,6 +1276,16 @@
         "replyCut": "Se muestran los primeros 8192 caracteres de esta respuesta. El resto está en el terminal: pulsa Ctrl+O allí.",
         "answerLength": "Cowork solo guarda la longitud de la respuesta. La respuesta está en el terminal.",
         "commandNotStored": "Cowork no guardó este comando ni su salida. Están en el terminal."
+      },
+      "emptySaved": "No se guardó ningún mensaje de entrada.",
+      "unsavedReply": "Esta respuesta no se guardó.",
+      "savedNotes": {
+        "outputCut": "Se muestran los primeros 8 KiB de esta salida, con datos ocultos.",
+        "inputCut": "Se muestra el inicio de esta entrada.",
+        "promptCut": "Se muestran los primeros 8192 caracteres de este prompt.",
+        "replyCut": "Se muestran los primeros 8192 caracteres de esta respuesta.",
+        "answerLength": "Cowork solo guarda la longitud de la respuesta.",
+        "commandNotStored": "Cowork no guardó este comando ni su salida."
       },
       "codexNotes": {
         "outputCut": "Se muestran los primeros 8 KiB de esta salida, con datos ocultos. La salida completa está en el terminal.",

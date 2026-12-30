@@ -831,7 +831,9 @@
     },
     "notes_answered": "{agent} hat auf Ihre Notizen geantwortet",
     "reminder_due": "Ihre Erinnerung ist fällig",
+    "stopped_by": "{agent} wurde von {person} gestoppt",
     "unnamed": {
+      "stoppedBy": "{agent} wurde von einem Teammitglied gestoppt",
       "permission": "{agent} bittet um eine Berechtigung",
       "reachesPeople": "{agent} möchte andere Personen kontaktieren",
       "findings": "Neuer Befund",

@@ -30,6 +30,7 @@ export function ChatScroller({
   scrollProps,
   overlay,
   minimap = true,
+  end,
   children,
 }: {
   stick: StickToBottom;
@@ -39,6 +40,10 @@ export function ChatScroller({
   overlay?: ReactNode;
   /** Off where the transcript is too narrow to spare the edge (a comparison pane). */
   minimap?: boolean;
+  /** Follows the transcript and scrolls with it, such as the slot for the
+   *  cards that wait on the user. A transcript shorter than its box keeps it
+   *  at the box's foot, over the composer. */
+  end?: ReactNode;
   children: ReactNode;
 }) {
   const { t } = useTranslation('chat');
@@ -50,10 +55,13 @@ export function ChatScroller({
   const [layoutVersion, setLayoutVersion] = useState(0);
   const versionFrame = useRef(0);
   // Content that grows in place (a streamed answer, an opened tray) keeps a
-  // pinned reader at the end without the transcript re-rendering.
+  // pinned reader at the end without the transcript re-rendering. So does a
+  // box that shrinks as the composer or a notice beside it grows, which fires
+  // no scroll.
   useEffect(() => {
     const content = contentRef.current;
-    if (!content || typeof ResizeObserver === 'undefined') return undefined;
+    const box = scrollRef.current;
+    if (!content || !box || typeof ResizeObserver === 'undefined') return undefined;
     const bump = () => {
       cancelAnimationFrame(versionFrame.current);
       versionFrame.current = requestAnimationFrame(() => setLayoutVersion((v) => v + 1));
@@ -64,10 +72,11 @@ export function ChatScroller({
       bump();
     });
     resize.observe(content, { box: 'border-box' });
+    resize.observe(box);
     const mutation = new MutationObserver(bump);
     mutation.observe(content, { childList: true, subtree: true });
     return () => { resize.disconnect(); mutation.disconnect(); cancelAnimationFrame(versionFrame.current); };
-  }, [isStuck, scrollToBottom, updateReserve]);
+  }, [isStuck, scrollRef, scrollToBottom, updateReserve]);
   // Stop following while the reader selects text in the transcript.
   useEffect(() => {
     const onSelection = () => {
@@ -102,8 +111,8 @@ export function ChatScroller({
         }}
         className={`chat-scroller__box flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden ${className}`}
       >
-        <div ref={contentRef} className={`chat-scroller__content ${contentClassName}`}>
-          {children}
+        <div ref={contentRef} className={`chat-scroller__content ${end ? 'has-end' : ''} ${contentClassName}`}>
+          {end ? <><div>{children}</div>{end}</> : children}
           {/* Room below a just-sent message, so it can rest at the top while
               the answer streams in (useStickToBottom.anchorLastTurn). */}
           <div ref={reserveRef} className="chat-scroller__reserve" aria-hidden="true" />

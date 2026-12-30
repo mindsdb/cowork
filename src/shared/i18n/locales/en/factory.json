@@ -568,6 +568,7 @@
       "agentEnded": "Agent ended",
       "agentInterrupted": "Agent interrupted",
       "agentRelaunched": "Agent relaunched",
+      "agentStopped": "Agent stopped",
       "agentFailed": "Agent failed",
       "holdLost": "The agent stopped waiting",
       "pageSuperseded": "A newer version of the page is available",
@@ -1157,6 +1158,12 @@
     },
     "messages": "Messages",
     "terminalUnavailable": "This agent’s Terminal is unavailable.",
+    "terminalRestarted": "Cowork doesn’t keep {agent}’s Terminal output across restarts.",
+    "terminalNotHere": "{agent}’s Terminal output isn’t on this computer.",
+    "terminalSavedChat": "Open Chat to read the saved conversation.",
+    "terminalResume": "Resume starts it again in a new Terminal.",
+    "terminalStarting": "Starting {agent}…",
+    "terminalOpenChat": "Open Chat",
     "openFailed": "Couldn’t open this agent.",
     "backgroundOff": "Background sessions are off in Cowork tabs, and /fork starts a subagent.",
     "messagesUnchecked": "Messages from your other agents arrive unchecked here.",
@@ -1269,6 +1276,16 @@
         "replyCut": "Showing the first 8,192 characters of this reply. The rest is in the Terminal: press Ctrl+O there.",
         "answerLength": "Cowork keeps only the answer’s length. The answer is in the Terminal.",
         "commandNotStored": "Cowork didn’t store this command or its output. They’re in the Terminal."
+      },
+      "emptySaved": "No prompts were saved.",
+      "unsavedReply": "This reply wasn’t saved.",
+      "savedNotes": {
+        "outputCut": "Showing the first 8 KiB of this output, redacted.",
+        "inputCut": "Showing the start of this input.",
+        "promptCut": "Showing the first 8,192 characters of this prompt.",
+        "replyCut": "Showing the first 8,192 characters of this reply.",
+        "answerLength": "Cowork keeps only the answer’s length.",
+        "commandNotStored": "Cowork didn’t store this command or its output."
       },
       "codexNotes": {
         "outputCut": "Showing the first 8 KiB of this output, redacted. The full output is in the Terminal.",

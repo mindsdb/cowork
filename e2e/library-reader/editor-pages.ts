@@ -42,6 +42,11 @@ declare global {
     agentSaves(body?: string, summary?: string): void;
     /* The same, for an edit made outside Cowork. */
     outsideEdit(body?: string): void;
+    /* Leave and reopen the page with the same stored versions and files. */
+    closePage(): void;
+    openPage(readOnly?: boolean): void;
+    /* A new read finds the file writable while its last version is open. */
+    makeWritable(): void;
     /* Every save the window posted, in order, as the save route read it. */
     posts: PageSave[];
     failNextSave(failure: SaveFailureMode): void;
@@ -86,6 +91,7 @@ export type EditorHooks = Pick<
 export type ListListener = (summary: PageSummary, written: WrittenVersion | null) => void;
 
 export interface EditorFixture {
+  setReadOnly: (value: boolean) => void;
   summary: PageSummary;
   /* The route's answer, or null for a request to another page. */
   answer: (url: URL, init?: RequestInit) => Promise<Response> | null;
@@ -282,7 +288,7 @@ function previewPage(): FixturePage {
 function caretBoardPage(): FixturePage {
   return {
     summary: {
-      ...LISTED, page_id: 'page-sync-retries', kind: 'findings', title: CARET_BOARD_TITLE, path: 'findings/sync-retries.md',
+      ...LISTED, read_at: new Date().toISOString(), page_id: 'page-sync-retries', kind: 'findings', title: CARET_BOARD_TITLE, path: 'findings/sync-retries.md',
       writer_session_id: 'build-12a', writer_flow_agent: 'build', work_item_id: null, work_item_title: null,
     },
     versions: [{ actor: BUILD, minutesAgo: HOUR, body: CARET_BOARD_BODY }],
@@ -364,6 +370,8 @@ export function editorFixture(params: URLSearchParams): EditorFixture | null {
   const build = PAGES.get(name);
   if (!build) throw new Error(`No editor page named ${name}`);
   const page = build();
+  let readOnly = params.has('readonly');
+  if (params.has('links')) page.versions[page.versions.length - 1].body += '\n[Other finding](library:page-findings)\n';
   const proofMissing = params.get('proof') === 'missing';
   const now = Date.now();
   const versions: StoredVersion[] = [];
@@ -473,7 +481,7 @@ export function editorFixture(params: URLSearchParams): EditorFixture | null {
     const method = init?.method ?? 'GET';
     if (path === base && method === 'GET') {
       return Response.json({
-        ...summaryNow(), version: head().version, body_markdown: head().body_markdown, file_state: 'ok',
+        ...summaryNow(), version: head().version, body_markdown: head().body_markdown, file_state: readOnly ? 'unreadable' : 'ok',
       });
     }
     if (path === base + '/versions' && method === 'POST') return save(init);
@@ -498,6 +506,7 @@ export function editorFixture(params: URLSearchParams): EditorFixture | null {
 
   return {
     summary: summaryNow(),
+    setReadOnly(value) { readOnly = value; },
     answer(url, init) {
       const path = url.pathname.slice(url.pathname.indexOf(base));
       if (path.startsWith(base + '/files/')) {

@@ -57,6 +57,8 @@ const theme = /*@__PURE__*/ EditorView.theme({
   /* Marks that stay in view, such as a setext heading's underline, in the
      editor's mark color. */
   '&.cm-live-preview .cm-lp-mark': { color: MARK, fontWeight: '400' },
+  '&.cm-live-preview .cm-lp-link': { color: 'var(--accent)', cursor: 'pointer', textUnderlineOffset: '2px' },
+  '&.cm-live-preview .cm-lp-link:is(:hover, :focus-visible)': { textDecoration: 'underline' },
   '&.cm-live-preview .cm-lp-strike': { textDecoration: 'line-through' },
   /* Inline code as the reader's .anton-inline-code chip: coral mono text
      on a faint ink chip. The line height of 1 keeps a line that holds a chip

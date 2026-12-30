@@ -831,7 +831,9 @@
     },
     "notes_answered": "{agent} respondeu às suas notas",
     "reminder_due": "Chegou a hora do seu lembrete",
+    "stopped_by": "{agent} foi parado por {person}",
     "unnamed": {
+      "stoppedBy": "{agent} foi parado por alguém da sua equipe",
       "permission": "{agent} pede permissão",
       "reachesPeople": "{agent} pede para contatar outras pessoas",
       "findings": "Nova descoberta",

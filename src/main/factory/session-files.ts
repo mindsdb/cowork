@@ -34,6 +34,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { constants as fsConstants, type Stats } from 'node:fs';
 import { chmod, lstat, mkdir, open, rename, rm } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, normalize } from 'node:path';
+import { performance } from 'node:perf_hooks';
 import {
   COWORK_MCP_SERVER,
   COWORK_TOOL_TIMEOUT_ENV,
@@ -242,6 +243,22 @@ function errorCode(error: unknown): string {
 
 function isPrivateDirectory(stat: Stats): boolean {
   return stat.isDirectory() && stat.uid === process.getuid?.() && (stat.mode & 0o777) === FOLDER_MODE;
+}
+
+/* Both harnesses replace settings.json for each launch. Inspect its metadata
+   only. A folder alone can survive a failure before the CLI starts. */
+export async function settingsPredateStart(accountHome: string, sessionId: string, startedAt = performance.timeOrigin): Promise<boolean> {
+  try {
+    const folder = sessionFolderPath(accountHome, sessionId);
+    const parent = await lstat(dirname(folder));
+    if (!parent.isDirectory() || parent.uid !== process.getuid?.() || (parent.mode & 0o022) !== 0) return false;
+    if (!isPrivateDirectory(await lstat(folder))) return false;
+    const file = await lstat(sessionFilePaths(folder).settings);
+    return file.isFile() && file.uid === process.getuid?.() && (file.mode & 0o777) === FILE_MODE
+      && file.ctimeMs > 0 && file.ctimeMs < startedAt;
+  } catch {
+    return false;
+  }
 }
 
 /* A directory made with `mode`, then chmod'ed and checked, since the umask

@@ -14,18 +14,11 @@
 import type { Element, ElementContent, Root, RootContent } from 'hast';
 import { decodeString } from 'micromark-util-decode-string';
 import rehypeKatex from 'rehype-katex';
-import rehypeSanitize from 'rehype-sanitize';
-import remarkGfm from 'remark-gfm';
-import remarkMath from 'remark-math';
-import remarkParse from 'remark-parse';
-import remarkRehype from 'remark-rehype';
-import { unified } from 'unified';
 import { VFile } from 'vfile';
 
 import { splitFileText } from '../../components/markdown/markdownEditorText';
-import {
-  KATEX_OPTIONS, normalizeMathDelimiters, parseProjectFileHref, readerPlugins, remarkHtmlComments, sanitizeSchema,
-} from '../../components/markdown/readerPipeline';
+import { readerProcessor } from '../../components/markdown/pagePassages';
+import { KATEX_OPTIONS, normalizeMathDelimiters, parseProjectFileHref } from '../../components/markdown/readerPipeline';
 // @ts-expect-error utils.js has no declaration file.
 import { validateMermaidSource } from '../../components/markdown/utils';
 import { BLOCK_TAGS, RenderedTextWriter, type RenderedText, type TextRange } from './anchorResolver';
@@ -395,14 +388,7 @@ export function readRenderedSource(body: string, { attachmentName }: RenderedSou
   const toDocument = documentOffsets(text, separator);
   const found: (SourceRange | null)[] = [];
   const formulas: FormulaPlaces = new WeakMap();
-  const processor = unified()
-    .use(remarkParse)
-    .use(remarkGfm)
-    .use(remarkMath, { singleDollarTextMath: false })
-    .use(remarkHtmlComments)
-    .use(remarkRehype, { allowDangerousHtml: true })
-    .use(rehypeSanitize, sanitizeSchema)
-    .use(readerPlugins())
+  const processor = readerProcessor()
     .use(() => notesFormulas(found))
     .use(rehypeKatex, KATEX_OPTIONS)
     .use(() => placesFormulas(found, formulas));

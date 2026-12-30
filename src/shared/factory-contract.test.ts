@@ -814,7 +814,7 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
     expect(ENGINE_WITHDRAWALS).toEqual([
       'Agent withdrew the request', 'Approval could not start', 'Agent withdrew the question', 'Agent interrupted',
       'Cowork restarted', 'Hold lost', 'Agent ended', 'Agent relaunched', 'Agent failed', 'Superseded by a newer request',
-      'Request canceled', 'Denied by another hook',
+      'Request canceled', 'Denied by another hook', 'Agent stopped',
     ]);
   });
 
@@ -850,11 +850,11 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
   it.skipIf(!sidecar)("matches the paired sidecar's Inbox New lines, reads, in-view report and reminders", () => {
     const params = {
       agent: 'build', other_agent: 'review', target: 'npm test', repo: 'mindsdb/cowork', summary: 's', number: 812, checks: ['unit'], part: 'B', count: 2,
-      folder: '/Users/me/code/cowork/docs', inside: 'cowork', step: 'Design',
+      folder: '/Users/me/code/cowork/docs', inside: 'cowork', step: 'Design', stopped_by: 'u2',
     } satisfies InboxNewLineParams;
     const paramKeys = Object.keys({
       agent: true, other_agent: true, target: true, repo: true, summary: true, number: true, checks: true, part: true, count: true,
-      folder: true, inside: true, step: true,
+      folder: true, inside: true, step: true, stopped_by: true,
     } satisfies Record<keyof InboxNewLineParams, true>);
     const unreadKeys = Object.keys({
       entry_key: true, last_read_seq: true, unread_reason: true, unread_params: true, marked_seq: true,
@@ -4085,7 +4085,8 @@ describe('the factory launch contract with the sidecar', () => {
       'assert set(sign_off) == set(StartSignOff.model_fields), (sorted(sign_off), sorted(StartSignOff.model_fields))',
       'for item in items:',
       '    SnapshotWorkItem.model_validate(item)',
-      '    assert set(item) == set(SnapshotWorkItem.model_fields), (sorted(item), sorted(SnapshotWorkItem.model_fields))',
+      '    # The window asks for its own records alone, and prompt_hidden marks another person\'s.',
+      '    assert set(item) | {"prompt_hidden"} == set(SnapshotWorkItem.model_fields), (sorted(item), sorted(SnapshotWorkItem.model_fields))',
       'print(json.dumps([SnapshotWorkItem.model_validate(item).model_dump(mode="json") for item in items]))',
     ].join('\n')], { input: JSON.stringify([windowSnapshotWorkItem, unsuggested]), encoding: 'utf8', timeout: 25_000 });
     const served = parseInboxSnapshot({ epoch: 1, as_of_seq: windowSnapshotWorkItem.changed_seq, work_items: JSON.parse(output) });
@@ -5888,7 +5889,7 @@ describe("the work item page's reads and its next-agent route", () => {
   it('names the fields of the events page and of the next-agent request and answers', () => {
     expectTypeOf<keyof WorkItemEventsPage>().toEqualTypeOf<'items' | 'as_of_seq' | 'epoch' | 'more'>();
     expectTypeOf<keyof WorkItemEvent>().toEqualTypeOf<
-      'seq' | 'kind' | 'at' | 'session_id' | 'work_item_id' | 'harness' | 'source' | 'data'>();
+      'seq' | 'kind' | 'at' | 'session_id' | 'work_item_id' | 'harness' | 'source' | 'user_id' | 'data'>();
     expectTypeOf<keyof NextAgentRequest>().toEqualTypeOf<'flow_agent' | 'denied_draft_pr'>();
     expectTypeOf<keyof NextAgentReceipt>().toEqualTypeOf<'ask_id'>();
     expectTypeOf<keyof NextAgentRefusal>().toEqualTypeOf<'error' | 'ask_id'>();
@@ -5931,7 +5932,7 @@ describe("the work item page's reads and its next-agent route", () => {
       'print(json.dumps({"body": frame_body(row=row).model_dump(mode="json"), "left_out": list(WORK_ITEM_EVENTS_LEFT_OUT)}))',
     ].join('\n')], { encoding: 'utf8' });
     const { body, left_out: leftOut } = JSON.parse(output) as { body: Record<string, unknown>; left_out: string[] };
-    const fields: readonly (keyof WorkItemEvent)[] = ['seq', 'kind', 'at', 'session_id', 'work_item_id', 'harness', 'source', 'data'];
+    const fields: readonly (keyof WorkItemEvent)[] = ['seq', 'kind', 'at', 'session_id', 'work_item_id', 'harness', 'source', 'user_id', 'data'];
     expect(fields.filter(field => !(field in body))).toEqual([]);
     expect(body).toMatchObject({
       seq: 7, kind: 'stopped', at: '2026-12-13T10:00:00Z', session_id: 'build-1', work_item_id: '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f',

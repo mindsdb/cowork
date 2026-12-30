@@ -103,6 +103,7 @@ export function factoryLaunchBridge(ipc: Pick<IpcRenderer, 'invoke' | 'on' | 're
     endAgent: (sessionId, askIds) => ipc.invoke(IPC.FACTORY_END_AGENT, sessionId, askIds),
     setVisible: (sessionId, visible) => ipc.invoke(IPC.FACTORY_TERMINAL_VISIBILITY, sessionId, visible),
     agents: () => ipc.invoke(IPC.FACTORY_AGENTS),
+    agentStatus: (sessionId, launchSeq) => ipc.invoke(IPC.FACTORY_AGENT_STATUS, sessionId, launchSeq),
     stopNow: (sessionId, force = false, interruptPending = false, ...confirmation) =>
       ipc.invoke(IPC.FACTORY_STOP_NOW, sessionId, force, interruptPending, ...confirmation),
     stopAllNow: () => ipc.invoke(IPC.FACTORY_STOP_ALL_NOW),
@@ -114,6 +115,7 @@ export function factoryLaunchBridge(ipc: Pick<IpcRenderer, 'invoke' | 'on' | 're
     onData: (callback) => subscribe<[string, TerminalChunk]>(IPC.FACTORY_TERMINAL_DATA, callback),
     onExit: (callback) => subscribe<[string, number | null, boolean?]>(IPC.FACTORY_TERMINAL_EXIT, callback),
     onOpened: (callback) => subscribe<[HostedAgentInfo]>(IPC.FACTORY_AGENT_OPENED, callback),
+    onAgentStatusChanged: (callback) => subscribe<[string]>(IPC.FACTORY_AGENT_STATUS_CHANGED, callback),
     previewStoppedAgent: sessionId => ipc.invoke(IPC.FACTORY_RESUME_PREVIEW, sessionId),
     coordinatorLifecycle: action => ipc.invoke(IPC.FACTORY_COORDINATOR_LIFECYCLE, action),
     promptStoppedCoordinator: (sessionId, revision, prompt) => ipc.invoke(IPC.FACTORY_COORDINATOR_PROMPT, sessionId, revision, prompt),

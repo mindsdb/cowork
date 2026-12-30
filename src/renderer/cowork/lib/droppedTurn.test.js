@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
   isDroppedStream, withoutDroppedRows, droppedError, stopReconnecting, historyEndsTurn,
-  reconnectDelayMs, retryAt, waitToRetry, retryDroppedTurnsNow,
+  reconnectDelayMs, retryAt, waitToRetry, retryDroppedTurnsNow, isQuietReconnect, droppedTurnTakenOver,
+  QUIET_RECONNECT_TRIES,
 } from './droppedTurn';
 
 describe('droppedTurn', () => {
@@ -82,6 +83,31 @@ describe('trying again after a drop', () => {
   it('stamps when the next try starts on the drop\'s error only', () => {
     const rows = [{ role: 'error', _dropped: true, _reconnecting: true }, { role: 'error' }];
     expect(retryAt(rows, 123)).toEqual([{ role: 'error', _dropped: true, _reconnecting: true, _retryAt: 123 }, { role: 'error' }]);
+  });
+
+  it('counts the missed tries, and stays quiet until five have missed (ENG-6107)', () => {
+    const [row] = retryAt([{ role: 'error', _dropped: true, _reconnecting: true }], 9, 4);
+    expect(row).toMatchObject({ _retryAt: 9, _tries: 4 });
+    expect(isQuietReconnect(row)).toBe(true);
+    expect(QUIET_RECONNECT_TRIES).toBe(5);
+    expect(isQuietReconnect({ ...row, _tries: 5 })).toBe(false);
+    expect(isQuietReconnect({ ...row, _reconnecting: false })).toBe(false);
+    expect(isQuietReconnect({ role: 'error', _reconnecting: true })).toBe(false);
+  });
+
+  it('knows when a newer question took the conversation over', () => {
+    const error = { role: 'error', _dropped: true };
+    expect(droppedTurnTakenOver([{ role: 'user' }, error], error)).toBe(false);
+    expect(droppedTurnTakenOver([{ role: 'user' }, error, { role: 'user' }], error)).toBe(true);
+  });
+
+  it.each(['focus', 'pageshow', 'online'])('tries at once when the window gets %s', async (name) => {
+    vi.useFakeTimers();
+    let done = false;
+    waitToRetry(30000).then(() => { done = true; });
+    window.dispatchEvent(new Event(name));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(done).toBe(true);
   });
 
   it('tries on time, at once on Try now, and not while the app is in the background', async () => {
