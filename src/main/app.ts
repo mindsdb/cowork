@@ -50,7 +50,7 @@ import { initUpdater, registerUpdateHandlers, feedServerUpdateStatus, stopUpdate
 import { awaitBootSettled, startUpdatesAfterBoot } from './boot-gate';
 import { runBootAuth } from './boot-auth';
 import { decideConfigured, probeServerReadiness, type ConfiguredAnswer, type ServerAnswer, type ServerReadiness } from './boot-configured';
-import { installQuitSignalHandlers, quitSignalled } from './quit-signals';
+import { installQuitSignalHandlers, keepAppThroughSessionEnd, quitSignalled } from './quit-signals';
 import { awaitUpdateMaintenanceIdle } from './update-maintenance';
 import { oauthConnect, cancelCurrentOAuth, relayRedirectUri } from './oauth-service';
 import { filterExtraFields } from './oauth-extra-fields';
@@ -2958,3 +2958,4 @@ app.on('before-quit', (event) => {
 // Termination signals (Ctrl-C under `npm run dev`) go through the same drain,
 // once. The helper waits for the app to be ready; see quit-signals.ts for why.
 void installQuitSignalHandlers(app);
+keepAppThroughSessionEnd(app);
