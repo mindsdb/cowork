@@ -121,6 +121,22 @@ export const SHARED_PART_EXCEPTIONS = [
     files: [`${COWORK}/components/artifact/comments/CommentsPanel.jsx`],
   },
   {
+    copy: '@base-ui/react/toggle',
+    reason: "A video's segment controls have their own look: the quick edit bar's scope and the clip dialog's source and mode.",
+    files: [
+      `${COWORK}/components/artifact/quickEdit/QuickEditBar.jsx`,
+      `${COWORK}/components/artifact/video/ClipDialog.jsx`,
+    ],
+  },
+  {
+    copy: '@base-ui/react/toggle-group',
+    reason: "A video's segment controls have their own look: the quick edit bar's scope and the clip dialog's source and mode.",
+    files: [
+      `${COWORK}/components/artifact/quickEdit/QuickEditBar.jsx`,
+      `${COWORK}/components/artifact/video/ClipDialog.jsx`,
+    ],
+  },
+  {
     copy: '@base-ui/react/toolbar',
     reason: "The artifact viewer's floating mode switch; components/ui has no Toolbar.",
     files: [`${COWORK}/components/artifact/ModeSwitch.jsx`],
