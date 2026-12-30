@@ -147,7 +147,7 @@ function useEditWait(pageId: string) {
   return { begin, take };
 }
 
-/* The Library and the work-item description can both show the same note.
+/* The Library and a work item's page can both show the same User story.
    Both claim its one edit and wait for an earlier closing save before
    choosing the version to open. With `opensInPlace`, the page opens its
    edit by itself (see the effect at the end). */
@@ -267,7 +267,7 @@ export type OpenLibraryTab = (page: LibraryTabTarget, detail?: PageDetail) => vo
 type WorkItemDescriptionProps = DescriptionProps & (
   | {
     inPlace?: false;
-    /* Draws the Description inside a card of the host's. The card's head
+    /* Draws the User story inside a card of the host's. The card's head
        shows `editLink`, which opens and closes the same edit as the
        caption's link. */
     frame?: (parts: DescriptionFrame) => ReactNode;
@@ -306,15 +306,15 @@ interface DescriptionProps {
   versionsRequest?: number;
 }
 
-/* What a host's card around the Description draws: the head line's Edit or
-   Done link, the Description itself, and whether it is in Edit. */
+/* What a host's card around the User story draws: the head line's Edit or
+   Done link, the User story itself, and whether it is in Edit. */
 export interface DescriptionFrame {
   editLink: ReactNode;
   body: ReactNode;
   editing: boolean;
 }
 
-/* How long after the last change an in-place Description saves itself.
+/* How long after the last change an in-place User story saves itself.
    Nothing on it saves by hand, no Done and no switch back to Read, so the
    pause that ends a line saves it, and the Library and the agents read the
    line a moment after the user stops typing, not two minutes later. */
@@ -337,7 +337,7 @@ function Description({
   const labeledBody = useMemo(() => pageBody === undefined || !blockLabels ? null : labelBlocks(pageBody, blockLabels), [pageBody, blockLabels]);
   const lineLabels = useMemo(() => pageBody === undefined || !blockLabels ? null : blockLabelLines(pageBody, blockLabels), [pageBody, blockLabels]);
   /* The note's images, read as the Library reader reads a page's, so an
-     image pasted or dropped into the description shows. */
+     image pasted or dropped into the User story shows. */
   const pageImages = usePageImages(pageId, page?.path, pageBody ?? '', page?.version);
   const box = useRef<HTMLElement>(null);
   const headingId = useId();
@@ -391,7 +391,7 @@ function Description({
   /* The link whose Done closed the edit, which takes focus back in Read:
      the caption's or the card head's. */
   const returnFocus = useRef<'caption' | 'head' | null>(null);
-  /* An in-place Description opens its editor by itself, a restored draft's
+  /* An in-place User story opens its editor by itself, a restored draft's
      too, so it never takes focus from the terminal beside it. */
   const focusOnOpen = useRef(navigationActive && !inPlace);
   useLayoutEffect(() => { focusOnOpen.current = navigationActive && !inPlace; }, [navigationActive, inPlace]);
@@ -407,7 +407,7 @@ function Description({
     setDiff(null);
     setEditing({ page: current, focus, claim });
   }
-  /* An in-place Description opens its edit only while it shows, and leaves
+  /* An in-place User story opens its edit only while it shows, and leaves
      it to the views that show meanwhile. It opens nothing after a failed
      read until a read answers: an opening behind this window's own save
      reads the page again, and a read that keeps failing would read again
@@ -437,7 +437,7 @@ function Description({
     const head = Math.max(page?.version ?? 0, edit?.baseVersion ?? 0);
     /* A filled editor needs every box from here to it to be a flex column
        that takes the height left, as the Library page's own editor does. Its
-       box keeps 8rem, so a short Description's editor in a page that is one
+       box keeps 8rem, so a short User story's editor in a page that is one
        column, where the card is as tall as its contents, is still a box to
        write in. */
     const fills = fill && edit !== null;
@@ -1185,7 +1185,7 @@ function MarkdownPage({
      closing save, and the page goes back to the reader even when that save
      failed, since the other edit restores the draft it kept. Focus stays
      with the other edit. A Library page's editor draws the page in its live
-     preview; a work item's description keeps showing its Markdown. */
+     preview; a work item's User story keeps showing its Markdown. */
   return editing
     ? <PageEditSession page={editing.page} headVersion={headVersion} agent={agent || null}
       writerSessionId={summary.writer_session_id} connected={connected} visible={visible} focusOnOpen={editing.focus}

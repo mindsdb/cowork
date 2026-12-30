@@ -1,1 +1,1 @@
-A Reaches other people ask with `linear_write` shows the ticket draft, parts under their parent, or changes to a linked issue. A window approval for a ticket sends its displayed title and description.
+A Reaches other people ask with `linear_write` shows the ticket draft, parts under their parent, or changes to a linked issue. A ticket's description follows the work item's User story while its card is open, and `linear_write.story_version` names the version it shows. A window approval for a ticket sends its displayed title and description with that `story_version`.

@@ -1390,7 +1390,7 @@ describe('the page’s writer', () => {
     expect(trayCard()).not.toHaveTextContent('build-1');
   });
 
-  it.each(['note', 'findings'] as const)('turns Send and Cmd+Enter off for a user-added %s page with no writer, and says why', async kind => {
+  it.each(['user_story', 'findings'] as const)('turns Send and Cmd+Enter off for a user-added %s page with no writer, and says why', async kind => {
     const summary = { ...SUMMARY, kind, writer_session_id: null, writer_flow_agent: null };
     sidecar({ pages: { pg: detail(summary) }, notes: [RUNS], writer: null });
     const view = await show({ summary });

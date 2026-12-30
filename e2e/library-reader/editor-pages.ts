@@ -155,7 +155,7 @@ function notePage(): FixturePage {
   const first = markdown('The upload test fails about one run in ten on the CI runner.', 'Source: https://example.test/issues/12');
   return {
     summary: {
-      ...LISTED, page_id: 'page-note', kind: 'note', title: 'Retry the flaky upload test', path: 'notes/wi-12.md',
+      ...LISTED, page_id: 'page-note', kind: 'user_story', title: 'Retry the flaky upload test', path: 'notes/wi-12.md',
       writer_session_id: null, writer_flow_agent: null,
       work_item_id: 'wi-12', work_item_title: 'Retry the flaky upload test',
     },

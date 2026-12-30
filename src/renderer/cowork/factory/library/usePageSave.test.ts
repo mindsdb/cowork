@@ -268,6 +268,7 @@ it.each([
   ['a 409 for a read-only file', () => Response.json({ detail: { error: 'page_file_read_only' } }, { status: 409 }), 'page_file_read_only'],
   ['a 409 for a file that isn\'t text', () => Response.json({ detail: { error: 'page_file_not_text' } }, { status: 409 }), 'page_file_not_text'],
   ['a 409 for a file that became a link', () => Response.json({ detail: { error: 'page_file_link' } }, { status: 409 }), 'page_file_link'],
+  ['a 409 for a User story whose signed plan the draft lacks', () => Response.json({ detail: { error: 'user_story_signed', signed_version: 6 } }, { status: 409 }), 'user_story_signed'],
   ['a 507 for a full disk', () => Response.json({ detail: { error: 'disk_full' } }, { status: 507 }), 'disk_full'],
   ['a 503 while another process holds the store', () => Response.json({ detail: { error: 'store_busy' } }, { status: 503, headers: { 'Retry-After': '1' } }), 'store_busy'],
   ['a 404', () => Response.json({ detail: 'Not Found' }, { status: 404 }), 'not_found'],
@@ -433,6 +434,20 @@ it('moves the draft and the next save onto the version a merge rebased it on', a
   expect(readPageDraft(PAGE)).toMatchObject({ baseVersion: 7, text: 'Merged text' });
   await act(() => result.current.save());
   expect(posts()).toEqual([{ base_version: 7, body_markdown: 'Merged text' }]);
+});
+
+it('drops the refusal of a draft without the signed plan once a merge takes that version in, and saves on it', async () => {
+  answers = [Response.json({ detail: { error: 'user_story_signed', signed_version: 6 } }, { status: 409 }), created(7)];
+  const { result } = render();
+  edit(result, 'Draft');
+  await act(() => result.current.save());
+  expect(result.current.state).toEqual({ kind: 'failed', reason: 'user_story_signed' });
+  edit(result, 'Signed plan and draft');
+  act(() => result.current.rebase(6));
+  expect(result.current.state).toEqual({ kind: 'unsaved' });
+  await act(() => result.current.save());
+  expect(posts()).toEqual([{ base_version: 5, body_markdown: 'Draft' }, { base_version: 6, body_markdown: 'Signed plan and draft' }]);
+  expect(result.current.state).toEqual({ kind: 'saved', version: 7 });
 });
 
 it('keeps a draft in storage at every step of a merge that moves it onto a new version, and each disk write sees one', async () => {

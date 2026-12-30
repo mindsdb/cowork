@@ -7,6 +7,7 @@ import { authFetch } from '../../api';
    that load out of each test's wait for the editor. */
 import '../../components/markdown/MarkdownEditor';
 import { LibraryPage, WorkItemDescription, type DescriptionFrame } from './LibraryPage';
+import { saveOpenPageEdit } from './PageEditor';
 import { clearPageDraft, flushPageDrafts, readPageDraft } from './pageDraft';
 import type { PageActor, PageFileState, PageSave, PageSummary, PageVersion } from './pages';
 import { emptyTrayAnswer } from './trayFixtures';
@@ -29,7 +30,7 @@ const DRAFT_IDLE_MS = 120_000;
 const PAGE_IDS = [
   'in-place-saves', 'in-place-off', 'in-place-read-only', 'in-place-focus', 'in-place-follows', 'in-place-typed',
   'in-place-save-500', 'in-place-save-409', 'in-place-follow-read-fails', 'in-place-follow-typed', 'in-place-other-base',
-  'in-place-read-fails', 'in-place-switch-first', 'in-place-switch-second', 'in-place-library', 'in-place-versions',
+  'in-place-signed', 'in-place-read-fails', 'in-place-switch-first', 'in-place-switch-second', 'in-place-library', 'in-place-versions',
 ];
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
@@ -47,7 +48,7 @@ afterEach(async () => {
 
 function noteOf(pageId: string): PageSummary {
   return {
-    page_id: pageId, project_id: 'auth', project_name: 'Auth', kind: 'note', title: 'Fix login',
+    page_id: pageId, project_id: 'auth', project_name: 'Auth', kind: 'user_story', title: 'Fix login',
     path: `note/2026-12-06-fix-login-${pageId}.md`, work_item_id: '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f',
     work_item_title: 'Fix login', writer_session_id: null, writer_flow_agent: null, read_at: null, asked: null,
     head_version: 1, updated_at: CREATED, trashed_at: null, file_missing: false,
@@ -318,6 +319,30 @@ it.each([
   expect(readPageDraft(pageId)).toMatchObject({ baseVersion: 1, text: 'First line.\nA typed line.' });
   /* The line sits under the editor, so it never moves the line the user types in. */
   expect(view.dom.compareDocumentPosition(failure) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+it('keeps the text a signed plan’s refusal left unsaved, shows Merge at once with no Retry, and saves the merged text', async () => {
+  const state = sidecar(noteOf('in-place-signed'), ['First line.\n\nLast line.\n']);
+  render(<WorkItemDescription notesPageId="in-place-signed" onOpenPage={vi.fn()} inPlace />);
+  const view = await openEditor();
+  /* The user signed the plan off elsewhere while this text was unsaved. */
+  state.write('The signed plan.\n\nLast line.\n');
+  state.answers.save = () => json({ detail: { error: 'user_story_signed', signed_version: 2 } }, 409);
+  append(view, 'A typed line.\n');
+  let saved: boolean | null = null;
+  await act(async () => { saved = await saveOpenPageEdit('in-place-signed'); });
+  expect(saved).toBe(false);
+  expect(await screen.findByText('Not saved: this text doesn’t have the plan you signed off; merge the newer version to save it')).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  expect(view.state.doc.toString()).toBe('First line.\n\nLast line.\nA typed line.\n');
+  expect(readPageDraft('in-place-signed')).toMatchObject({ baseVersion: 1, text: 'First line.\n\nLast line.\nA typed line.\n' });
+  state.answers.save = undefined;
+  await userEvent.click(await screen.findByRole('button', { name: 'Merge' }));
+  await waitFor(() => expect(view.state.doc.toString()).toBe('The signed plan.\n\nLast line.\nA typed line.\n'));
+  expect(screen.queryByText(/^Not saved: this text/)).toBeNull();
+  await act(async () => { saved = await saveOpenPageEdit('in-place-signed'); });
+  expect(saved).toBe(true);
+  expect(state.saves).toEqual([{ base_version: 2, body_markdown: 'The signed plan.\n\nLast line.\nA typed line.\n' }]);
 });
 
 it('shows the newer line when a follow can’t read the newer version', async () => {

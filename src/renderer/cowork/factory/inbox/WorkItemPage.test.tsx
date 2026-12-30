@@ -313,12 +313,12 @@ describe("the work item page in Linear's layout", () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     page();
     const overview = screen.getByRole('tabpanel');
-    expect(within(overview).getByText('No description yet.')).toHaveClass('factory-wi-empty');
-    expect(within(overview).queryByRole('group', { name: 'Description' })).toBeNull();
+    expect(within(overview).getByText('No User story yet.')).toHaveClass('factory-wi-empty');
+    expect(within(overview).queryByRole('group', { name: 'User story' })).toBeNull();
     await user.click(screen.getByRole('tab', { name: 'Details' }));
-    const card = within(screen.getByRole('tabpanel')).getByRole('group', { name: 'Description' });
-    expect(within(card).getByText('No description yet.')).toHaveClass('factory-wi-empty');
-    expect(within(card).getAllByRole('button')).toEqual([within(card).getByRole('button', { name: 'Description' })]);
+    const card = within(screen.getByRole('tabpanel')).getByRole('group', { name: 'User story' });
+    expect(within(card).getByText('No User story yet.')).toHaveClass('factory-wi-empty');
+    expect(within(card).getAllByRole('button')).toEqual([within(card).getByRole('button', { name: 'User story' })]);
     expect(WorkItemDescription).not.toHaveBeenCalled();
   });
 
@@ -461,7 +461,7 @@ describe("the work item page in Linear's layout", () => {
     expect(screen.getByRole('status')).toHaveTextContent('Showing the last snapshot');
     const view = screen.getByRole('tabpanel');
     const alerts = (root: HTMLElement) => within(root).getAllByRole('alert').map(alert => alert.textContent);
-    expect(alerts(view)).toEqual(['Couldn’t load the description’s history.Retry', 'Couldn’t load this work item’s activity.Retry']);
+    expect(alerts(view)).toEqual(['Couldn’t load the User story’s history.Retry', 'Couldn’t load this work item’s activity.Retry']);
     /* The findings' line sits over the Findings card alone, on every view. */
     expect(alerts(screen.getByRole('complementary'))).toEqual(['Couldn’t load this work item’s findings.Retry']);
     await user.click(within(view).getAllByRole('button', { name: 'Retry' })[0]);
@@ -579,7 +579,7 @@ describe("the work item page in Linear's layout", () => {
     expect(texts()[0]).toBe('Build asks you to approve its plan');
     expect(texts().at(-1)).toBe('You created the work item');
     expect(Array.from(within(view).getByRole('group', { name: 'Show' }).querySelectorAll('button'), chip => chip.textContent))
-      .toEqual(['All', 'Asks', 'Agents', 'Findings', 'Description', 'Comments']);
+      .toEqual(['All', 'Asks', 'Agents', 'Findings', 'User story', 'Comments']);
     await user.click(within(view).getByRole('button', { name: 'Findings' }));
     expect(within(view).getByRole('button', { name: 'Findings' })).toHaveAttribute('aria-pressed', 'true');
     expect(texts()).toEqual(['Build wrote Where the sync job retries']);
@@ -777,7 +777,7 @@ describe("the work item page in Linear's layout", () => {
       const head = stored[stored.length - 1];
       const answer = number ? stored[Number(number) - 1]
         : list ? versionListOf(stored.map(({ body_markdown: _body, ...listed }) => listed).reverse())
-        : { ...finding, page_id: 'note', kind: 'note', title: 'Add retry to the sync job', head_version: head.version, version: head.version,
+        : { ...finding, page_id: 'note', kind: 'user_story', title: 'Add retry to the sync job', head_version: head.version, version: head.version,
           body_markdown: head.body_markdown, file_state: 'ok' };
       return new Response(JSON.stringify(answer));
     });
@@ -853,7 +853,7 @@ describe("the work item page in Linear's layout", () => {
       libraryReads.push(number ? 'version ' + number : list ? 'versions' : 'page');
       const { body_markdown: body, ...listed } = stored;
       const answer = number ? stored : list ? versionListOf([listed])
-        : { ...finding, page_id: 'note', kind: 'note', title: 'Add retry to the sync job', head_version: 1, version: 1, body_markdown: body, file_state: 'ok' };
+        : { ...finding, page_id: 'note', kind: 'user_story', title: 'Add retry to the sync job', head_version: 1, version: 1, body_markdown: body, file_state: 'ok' };
       return new Response(JSON.stringify(answer));
     });
     return libraryReads;
@@ -1216,7 +1216,7 @@ describe("the work item page's Description", () => {
 
   /* The note's page and save routes; a save becomes the head version. */
   function sidecar(body: string) {
-    const page: PageSummary = { page_id: NOTE, project_id: 'p1', project_name: 'general', kind: 'note', title: 'Add retry to the sync job',
+    const page: PageSummary = { page_id: NOTE, project_id: 'p1', project_name: 'general', kind: 'user_story', title: 'Add retry to the sync job',
       path: 'note/add-retry.md', writer_session_id: null, writer_flow_agent: null, work_item_id: ID, work_item_title: null,
       head_version: 1, updated_at: '2026-12-04T11:00:00Z', read_at: null, asked: null, trashed_at: null, file_missing: false };
     const bodies = [body];
@@ -1254,7 +1254,7 @@ describe("the work item page's Description", () => {
     await user.click(screen.getByRole('tab', { name: 'Details' }));
     const details = screen.getByRole('tabpanel');
     expect(await within(details).findByText('Retry a slow call.')).toBeVisible();
-    const card = within(details).getByRole('group', { name: 'Description' });
+    const card = within(details).getByRole('group', { name: 'User story' });
     const frame = card.closest('.factory-wi-description') as HTMLElement;
     expect(frame).toHaveAttribute('data-editing', 'false');
     const head = card.querySelector('.factory-panel-card__head') as HTMLElement;
@@ -1282,8 +1282,8 @@ describe("the work item page's Description", () => {
     await user.click(screen.getByRole('tab', { name: 'Details' }));
     const details = screen.getByRole('tabpanel');
     expect(await within(details).findByText('Retry a slow call.')).toBeVisible();
-    const card = within(details).getByRole('group', { name: 'Description' });
-    const fold = within(card).getByRole('button', { name: 'Description' });
+    const card = within(details).getByRole('group', { name: 'User story' });
+    const fold = within(card).getByRole('button', { name: 'User story' });
     await user.click(fold);
     expect(fold).toHaveAttribute('aria-expanded', 'false');
     await user.click(within(card).getByRole('button', { name: 'Edit' }));

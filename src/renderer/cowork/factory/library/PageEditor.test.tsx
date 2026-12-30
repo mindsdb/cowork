@@ -50,7 +50,7 @@ const YOU: PageActor = { kind: 'user', id: 'owner' };
 
 /* A work item's note page, which most tests open in the editor. */
 const note: PageSummary = {
-  page_id: 'note-1', project_id: 'auth', project_name: 'Auth', kind: 'note', title: 'Fix login',
+  page_id: 'note-1', project_id: 'auth', project_name: 'Auth', kind: 'user_story', title: 'Fix login',
   path: 'note/2026-12-06-fix-login-note-1.md', work_item_id: '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f', work_item_title: 'Fix login',
   writer_session_id: null, writer_flow_agent: null, read_at: null, asked: null, head_version: 5,
   updated_at: CREATED, trashed_at: null, file_missing: false,
@@ -1344,7 +1344,7 @@ it('leaves selections in the reader, opens with the footer keyboard control, and
   await user.click(screen.getByRole('button', { name: 'Done' }));
   expect(await screen.findByText('Select this sentence. Pending line. Last line.')).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'click to edit' })).toHaveFocus();
-  expect(screen.getByRole('heading', { name: 'Description' })).toHaveClass('sr-only');
+  expect(screen.getByRole('heading', { name: 'User story' })).toHaveClass('sr-only');
 });
 
 it('opens a note page, names the agent\'s new version by its label, and Merge keeps both texts on the new base', async () => {
@@ -2682,16 +2682,16 @@ it("saves a description open in Edit for a to-do's Start once a dropped image on
   dropImage(view, 'First sentence.'.length, pngFile('shot.png'));
   await waitFor(() => expect(posted).toHaveLength(1));
 
-  let saved = false;
-  act(() => { void saveOpenPageEdit(describedStart.page_id).then(() => { saved = true; }); });
+  let saved: boolean | null = null;
+  act(() => { void saveOpenPageEdit(describedStart.page_id).then(landed => { saved = landed; }); });
   await settle();
   expect(state.saves).toEqual([]);
-  expect(saved).toBe(false);
+  expect(saved).toBeNull();
   await upload.release();
   await waitFor(() => expect(saved).toBe(true));
   expect(state.saves).toEqual([{ base_version: 1, body_markdown: `First sentence.![shot](${IMAGE_LINK})` }]);
-  /* A page with no edit open saves nothing. */
-  await saveOpenPageEdit('no-open-edit');
+  /* A page with no edit open saves nothing, and leaves nothing unsaved. */
+  expect(await saveOpenPageEdit('no-open-edit')).toBe(true);
   expect(state.saves).toHaveLength(1);
 });
 

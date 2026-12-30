@@ -2,16 +2,16 @@
  * The two reads a work item's page makes beyond the Inbox's snapshot: the
  * Library pages on the work item, which nest under their writers, and the
  * description's versions that agents saved, with each block each added, for
- * Activity and the description's labels. The page list reads again when the
+ * Activity and the User story's labels. The page list reads again when the
  * Inbox reports a Library file change that may touch it (workItemPagesRead)
- * and when a version names a page it shows, and the description's versions
+ * and when a version names a page it shows, and the User story's versions
  * when the Inbox reports one that may touch them (workItemFileRead), so a
- * finding an agent saves, or a note it appends to the description, shows
+ * finding an agent saves, or a note it appends to the User story, shows
  * with no reload.
  * A saved version never changes, so the page compares each version with the
  * one before it once, keeps the blocks it found, and then reads only the
  * version list and the versions saved since. It keeps the blocks of the
- * versions the description shows and one body, so an open page holds no
+ * versions the User story shows and one body, so an open page holds no
  * more as agents keep appending. A failed read keeps the last answer it had,
  * says it failed only when it has none, and reads again on `retry`.
  */
@@ -32,7 +32,7 @@ function useRetry(): [number, () => void] {
 }
 
 /* How many of the newest versions agents saved the page reads, each once.
-   An older agent version keeps no label in the description and no row in
+   An older agent version keeps no label in the User story and no row in
    Activity, and the Versions panel still names its writer. */
 export const DESCRIPTION_VERSIONS = 50;
 
@@ -69,10 +69,10 @@ export function useWorkItemPages(projectId: string, workItemId: string, fileRead
   return { value: current ? read.pages : [], failed: current && read.failed && read.pages.length === 0, retry };
 }
 
-/* The key of a version in what a description read keeps. */
+/* The key of a version in what a User story read keeps. */
 const versionKey = (pageId: string, version: number) => pageId + '\n' + version;
 
-/* What the description reads keep between reads, by page and version: the
+/* What the User story reads keep between reads, by page and version: the
    blocks each version an agent saved added (addedBlocks), and the body of
    the newest version read, the one the next append adds to. */
 export interface DescriptionCache {

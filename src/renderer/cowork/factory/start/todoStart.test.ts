@@ -61,7 +61,7 @@ const sent = () => vi.mocked(createStartWorkItem).mock.calls.map(([request]) => 
 beforeEach(() => {
   vi.resetAllMocks();
   calls = [];
-  vi.mocked(saveOpenPageEdit).mockResolvedValue(undefined);
+  vi.mocked(saveOpenPageEdit).mockResolvedValue(true);
   vi.mocked(markWorkItemRead).mockResolvedValue();
   vi.mocked(patchWorkItem).mockImplementation(async () => { calls.push('patch'); return undefined as never; });
   vi.mocked(createStartWorkItem).mockImplementation(async request => {
@@ -154,14 +154,14 @@ describe('startTodo', () => {
   });
 
   it('saves a Description open in Edit on the note, with the images on their way into it, before it reads the note', async () => {
-    const saved = deferred<void>();
+    const saved = deferred<boolean>();
     vi.mocked(saveOpenPageEdit).mockReturnValue(saved.promise);
     const linked = 'Fix the flaky login test\n\n![trace](../images/0123456789abcdef0123456789abcdef.png)';
     vi.mocked(readPage).mockResolvedValue(notePage(linked, 3));
     const started = startTodo(start(noted));
     expect(saveOpenPageEdit).toHaveBeenCalledExactlyOnceWith(noted.notes_page_id);
     expect(readPage).not.toHaveBeenCalled();
-    saved.resolve();
+    saved.resolve(true);
     await started;
     expect(sent()).toEqual([expect.objectContaining({ text: linked, note_base_version: 3 })]);
   });

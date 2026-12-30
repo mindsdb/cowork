@@ -10,12 +10,14 @@ import { LibraryHttpError, savePageVersion, type PageSave, type PageWriteResult 
    save may have landed anyway. `too_large` is a body over
    LIBRARY_MAX_BODY_BYTES, refused before it was sent or by the sidecar.
    `store_busy` is any 503 from the sidecar: another process holds the
-   Library's store, or the sidecar itself is busy. The others are the
-   sidecar's own refusals; `unknown` is any other failure. */
+   Library's store, or the sidecar itself is busy. `user_story_signed` is a
+   User story's save from a version older than the plan the user signed off
+   last, which the text never held. The others are the sidecar's own
+   refusals; `unknown` is any other failure. */
 export type SaveFailure =
   | 'unreachable' | 'timeout' | 'too_large' | 'window_proof_required' | 'page_file_read_only' | 'disk_full'
   | 'store_busy' | 'page_file_not_text' | 'page_file_unreadable' | 'page_file_too_large' | 'page_file_link'
-  | 'not_found' | 'invalid' | 'outdated' | 'unknown';
+  | 'user_story_signed' | 'not_found' | 'invalid' | 'outdated' | 'unknown';
 
 /* What the page bar says about the draft. `clean`: nothing changed since
    the editor opened. `saving`: a save of the text on screen is on its way. */
@@ -115,7 +117,7 @@ export const DRAFT_IDLE_MS = 120_000;
 /* The sidecar's refusals that the page bar names as they are. */
 const SIDECAR_REASONS = [
   'too_large', 'window_proof_required', 'page_file_read_only', 'disk_full', 'store_busy', 'page_file_not_text',
-  'page_file_unreadable', 'page_file_too_large', 'page_file_link',
+  'page_file_unreadable', 'page_file_too_large', 'page_file_link', 'user_story_signed',
 ] as const satisfies readonly SaveFailure[];
 
 /* The SaveFailure a failed save names: a sidecar refusal by its reason, then
@@ -371,6 +373,8 @@ class PageSaver {
   /* A save of this window's that already moved the base past `baseVersion`
      keeps its version as the base: the draft holds that save's text, so a
      merge that loaded an older version while it landed builds on it too.
+     A draft on the signed plan's version, or a later one, holds what
+     `user_story_signed` asked for, so that failure ends here.
      The draft that moves holds the editor's text now, which the caller sets
      to the merged text before it rebases. The text of the last noteChange()
      lacks the new version's lines, and a crash before the next write would
@@ -379,6 +383,7 @@ class PageSaver {
     if (file) this.settings = { ...this.settings, separator: file.separator, bom: file.bom };
     if (baseVersion < this.base && this.own.has(this.base)) return;
     this.base = baseVersion;
+    if (this.failure === 'user_story_signed') this.failure = null;
     this.baseBody = body === undefined ? null : { version: baseVersion, body };
     this.text = this.settings.getText();
     if (this.revision !== this.savedRevision) this.moveDraft();

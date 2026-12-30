@@ -8,10 +8,10 @@ const expectedTabs = {
   answer: 'answers', explainer: 'answers', how_to: 'answers',
   readme: 'projectNotes', context: 'projectNotes', state: 'projectNotes', log: 'projectNotes',
   learned: 'projectNotes', bill_of_materials: 'projectNotes',
-  source: 'sources', image: 'images', note: undefined, resume: undefined,
+  source: 'sources', image: 'images', user_story: undefined, resume: undefined,
 } satisfies Record<PageKind, keyof typeof libraryKinds | undefined>;
 
-it('puts each Library kind in its designated tab and hides work-item and resume notes', () => {
+it('puts each Library kind in its designated tab and hides the User story and the resume card', () => {
   for (const kind of Object.keys(expectedTabs) as PageKind[]) {
     expect(pageGroup(kind)).toBe(expectedTabs[kind]);
   }
@@ -27,7 +27,7 @@ it.skipIf(!sidecar)('matches the paired sidecar’s page kinds, Library tabs and
     '"tabs": LibraryPreferences.model_json_schema()["properties"]["kind_tab"]["enum"], ' +
     '"preferences": LibraryPreferences().model_dump()}))',
   ], { encoding: 'utf8', timeout: 25_000 });
-  const listedAndHidden = [...Object.values(libraryKinds).flat(), 'note', 'resume'];
+  const listedAndHidden = [...Object.values(libraryKinds).flat(), 'user_story', 'resume'];
   const contract = JSON.parse(schema);
   expect(listedAndHidden.sort()).toEqual(contract.kinds.sort());
   expect(['all', ...groups].sort()).toEqual(contract.tabs.sort());

@@ -1,11 +1,11 @@
 /*
  * What a work item's page shows, worked out from the Inbox's entry, the
- * snapshot's costs, the Library's pages on the work item, the description's
+ * snapshot's costs, the Library's pages on the work item, the User story's
  * versions and the work item's history (useWorkItemHistory), with no
  * drawing: the agents grouped by state with each one's state words, the
  * Findings card's pages,
  * the Stages card's rows, the Time and cost card's sums and shares, the
- * Activity timeline with its filters, and the labels over the description's
+ * Activity timeline with its filters, and the labels over the User story's
  * blocks that agents added. WorkItemPage draws it.
  */
 import {
@@ -102,7 +102,7 @@ export interface AgentGroupView {
   rows: AgentRowView[];
 }
 
-/* The work item's findings: its Library pages but its own description,
+/* The work item's findings: its Library pages but its own User story,
    newest first. */
 export function workItemFindings(entry: Pick<InboxEntry, 'item'>, pages: readonly PageSummary[]): PageSummary[] {
   const { item } = entry;
@@ -346,7 +346,7 @@ export type EntryAgent = Pick<InboxAgent, 'name' | 'flow_agent'>;
 export type LaunchedPick = Pick<InboxAgent, 'harness' | 'pick'>;
 
 /* The page a comment's send was made from, as its heading names it: a page
-   the work item lists, by its title; the work item's description; or a
+   the work item lists, by its title; the work item's User story; or a
    page the work item no longer lists, such as one in the Trash or one
    moved to another work item. */
 export type CommentPage = { on: 'page'; title: string } | { on: 'description' } | { on: 'other' };
@@ -380,7 +380,7 @@ export function inFilter(entry: ActivityEntry, filter: ActivityFilter): boolean 
   return filter === 'all' || FILTER_OF[entry.type] === filter;
 }
 
-/* A description version an agent saved, with each block it added
+/* A User story version an agent saved, with each block it added
    (addedBlocks). */
 export interface DescriptionChange {
   version: PageVersion;
@@ -437,7 +437,7 @@ function windowStops(events: readonly WorkItemEvent[]): Set<string> {
   return new Set(events.flatMap(event => (event.kind === 'stop.requested' && event.source === 'window' ? stopAttempt(event) ?? [] : [])));
 }
 
-/* The page a comment names: the work item's description, else the page the
+/* The page a comment names: the work item's User story, else the page the
    work item lists, among `pages`, the work item's pages but its
    description (workItemFindings). */
 function commentPage(item: Pick<WorkItem, 'notes_page_id'>, pages: readonly PageSummary[], pageId: string): CommentPage {
@@ -538,7 +538,7 @@ export function pageAgent(page: Pick<PageSummary, 'writer_session_id' | 'writer_
 }
 
 /* The Activity timeline, newest first: the open asks, the agents' launches,
-   Stops and ends, the comments, a to-do's included, each finding, each description version an
+   Stops and ends, the comments, a to-do's included, each finding, each User story version an
    agent saved, and the work item's creation, by `creator` when an agent
    captured it. An open ended card stays out, since its agent's end entry
    already says the agent ended without a hand-off. Before the history has
@@ -645,7 +645,7 @@ function outsideFences(lines: readonly string[]): boolean[] {
 }
 
 /* For each line, how many lines above it read the same, trimmed, so a label
-   finds its own copy of a line the description holds more than once. */
+   finds its own copy of a line the User story holds more than once. */
 function occurrences(lines: readonly string[]): number[] {
   const counts = new Map<string, number>();
   return lines.map(line => {
@@ -806,7 +806,7 @@ function labelsByLine(body: string, labels: readonly BlockLabel[]): (BlockLabel 
   return lines.map((line, index) => (line.trim() ? pending.get(spotKey(line.trim(), seen[index])) : undefined));
 }
 
-/* The description's Markdown with each label, in bold, at its spot: at the
+/* The User story's Markdown with each label, in bold, at its spot: at the
    start of its line after the line's quote, list and task marks, in a table
    row's first cell, or on the blank line above its line, so the reader
    draws "Build, 12 min ago:" before the words. A label goes only where its
@@ -833,7 +833,7 @@ export function labelBlocks(body: string, labels: readonly BlockLabel[]): string
   return labeled.join('\n');
 }
 
-/* The labels that go outside the description's Markdown ('block'), each by
+/* The labels that go outside the User story's Markdown ('block'), each by
    the number of its line in `body`, counted from 1 as the reader's
    `data-line` counts, for the reader to draw before the block that starts
    on that line (MarkdownContent's lineLabels). labelBlocks moves no line, so

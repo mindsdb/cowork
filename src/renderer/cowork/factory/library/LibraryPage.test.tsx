@@ -340,7 +340,7 @@ it('reads the page again when its file holds a version restore back, and then ho
 
 it('shows a work item note\'s missing-file line with Restore file alone, and puts focus on Description after it', async () => {
   const user = userEvent.setup();
-  const note: PageSummary = { ...summary, page_id: 'note-1', kind: 'note', title: 'Fix login' };
+  const note: PageSummary = { ...summary, page_id: 'note-1', kind: 'user_story', title: 'Fix login' };
   const state = sidecar(note, 'missing');
   render(<WorkItemDescription notesPageId="note-1" />);
   expect(await screen.findByText('Fix login: its file is missing on disk.')).toBeInTheDocument();
@@ -348,13 +348,13 @@ it('shows a work item note\'s missing-file line with Restore file alone, and put
   expect(screen.queryByRole('button', { name: 'Remove from the Library' })).toBeNull();
   await user.click(screen.getByRole('button', { name: 'Restore file' }));
   await waitFor(() => expect(screen.queryByText('Fix login: its file is missing on disk.')).toBeNull());
-  expect(screen.getByRole('region', { name: 'Description' })).toHaveFocus();
+  expect(screen.getByRole('region', { name: 'User story' })).toHaveFocus();
   expect(state.fileRequests).toEqual([{ confirmed: false }]);
 });
 
 it('shows a work item note\'s read-only line and asks before Restore file writes over it', async () => {
   const user = userEvent.setup();
-  const note: PageSummary = { ...summary, page_id: 'note-1', kind: 'note', title: 'Fix login' };
+  const note: PageSummary = { ...summary, page_id: 'note-1', kind: 'user_story', title: 'Fix login' };
   const state = sidecar(note, 'not_text');
   render(<WorkItemDescription notesPageId="note-1" />);
   expect(await screen.findByText(NOT_TEXT)).toBeInTheDocument();
@@ -448,7 +448,7 @@ const folderSource = (page_id: string, title: string, path: string): PageSummary
    in the project's list. */
 it('opens a note link to a file from the project\'s own Library folder by its path in the project\'s list', async () => {
   const open = vi.fn();
-  const note = { ...summary, kind: 'note', version: 1, path: 'note/2026-12-04-auth-p1.md',
+  const note = { ...summary, kind: 'user_story', version: 1, path: 'note/2026-12-04-auth-p1.md',
     body_markdown: '[Session store](../design/Session%20store.md#L2) [Gone](../design/gone.md)' } as const;
   const folderPage = folderSource('pg_folder', 'Session store', 'design/Session store.md');
   const target = { ...folderPage, version: 1, body_markdown: 'Store.' };
@@ -483,7 +483,7 @@ it('opens a note link to a file from the project\'s own Library folder whose nam
   const original = { ...summary, page_id: id, path: `findings/2026-01-01-trace-${id}.md`, version: 1, body_markdown: 'Original.' };
   const folderPage = folderSource('pg_folder', 'Trace', `archive/2026-01-01-trace-${id}.md`);
   const target = { ...folderPage, version: 1, body_markdown: 'Archived.' };
-  const note = { ...summary, kind: 'note', version: 1, path: 'note/2026-12-04-auth-p1.md',
+  const note = { ...summary, kind: 'user_story', version: 1, path: 'note/2026-12-04-auth-p1.md',
     body_markdown: `[Trace](../${folderPage.path})` } as const;
   vi.mocked(authFetch).mockImplementation(async url => {
     const { pathname } = new URL(url);
@@ -503,7 +503,7 @@ it('opens a note link to a file from the project\'s own Library folder whose nam
    opens either spelling, so the note's link opens the page. */
 it('opens a note link typed in NFC to a file from the project\'s own Library folder whose name is in NFD', async () => {
   const open = vi.fn();
-  const note = { ...summary, kind: 'note', version: 1, path: 'note/2026-12-04-auth-p1.md',
+  const note = { ...summary, kind: 'user_story', version: 1, path: 'note/2026-12-04-auth-p1.md',
     body_markdown: '[Résumé](../reports/R%C3%A9sum%C3%A9.md)' } as const;
   const folderPage = folderSource('pg_folder', 'Résumé', 'reports/Résumé.md');
   const target = { ...folderPage, version: 1, body_markdown: 'Résumé.' };
@@ -525,7 +525,7 @@ it('opens a note link typed in NFC to a file from the project\'s own Library fol
    (samePagePath). */
 it('opens a note link to a file from the project\'s own Library folder whose path differs only in case', async () => {
   const open = vi.fn();
-  const note = { ...summary, kind: 'note', version: 1, path: 'note/2026-12-04-auth-p1.md',
+  const note = { ...summary, kind: 'user_story', version: 1, path: 'note/2026-12-04-auth-p1.md',
     body_markdown: '[Runbook](../reports/runbook.md)' } as const;
   const folderPage = folderSource('pg_folder', 'Runbook', 'Reports/Runbook.md');
   const target = { ...folderPage, version: 1, body_markdown: 'Runbook.' };
@@ -545,7 +545,7 @@ it('opens a note link to a file from the project\'s own Library folder whose pat
    can't say which one it means, so it opens neither. */
 it('shows Page not found for a note link whose path two listed files match only in case', async () => {
   const open = vi.fn();
-  const note = { ...summary, kind: 'note', version: 1, path: 'note/2026-12-04-auth-p1.md',
+  const note = { ...summary, kind: 'user_story', version: 1, path: 'note/2026-12-04-auth-p1.md',
     body_markdown: '[Runbook](../reports/runbook.md)' } as const;
   const pages = [
     folderSource('pg_title', 'Title case', 'Reports/Runbook.md'), folderSource('pg_upper', 'Upper case', 'REPORTS/RUNBOOK.md'),
@@ -976,7 +976,7 @@ it('opens an old version from the Activity view with Open version', async () => 
 });
 
 it('draws no kind chip for a page whose kind is in no Library group', () => {
-  const note: PageSummary = { ...summary, page_id: 'note-2', kind: 'note', title: 'Clock test' };
+  const note: PageSummary = { ...summary, page_id: 'note-2', kind: 'user_story', title: 'Clock test' };
   sidecar(note, 'ok');
   const opened = { ...note, file_state: 'ok' as const, version: note.head_version, body_markdown: 'Text.' };
   const { container } = render(<LibraryPage {...pageProps} summary={note} opened={opened} />);

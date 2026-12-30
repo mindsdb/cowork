@@ -20,6 +20,9 @@ import { InboxSnapshotProvider } from '../inbox/inboxSnapshot';
 import { DRAFT_PR, draftPrAsk, snapshot, workItem } from '../inbox/inboxFixtures';
 import { WorkItemActionsProvider, type LifecycleActions } from '../keys/workItemActions';
 import type { SuggestedPick } from '../start/suggestedPick';
+import { hasOpenPageEdit, saveOpenPageEdit } from '../library/PageEditor';
+
+vi.mock('../library/PageEditor', () => ({ hasOpenPageEdit: vi.fn(() => false), saveOpenPageEdit: vi.fn() }));
 
 const base: FactoryAsk = {
   ask_id: 'first', kind: 'permission', project_id: 'demo', session_id: 'start-12', agent_name: 'Start work',
@@ -2777,6 +2780,77 @@ describe('a sign-off that says what it leads to', () => {
     expect(stop).toHaveTextContent('Stop hereNo report written');
   });
 
+  /* The user edited the User story while Plan worked, so the signed plan replaces that edit as the page's text. */
+  it("says on the card and in Stop here's confirm that the plan replaces the user's edit, and nothing of it otherwise", async () => {
+    const REPLACES = 'You edited the User story while Plan worked. Your version stays in Versions.';
+    const view = render(page([signOff('start_work', { replaces_edit: 4 })]));
+    expect(screen.getByRole('note')).toHaveTextContent(REPLACES);
+    expect(screen.getByRole('button', { name: 'Start build' })).toBeEnabled();
+    await pickMore('Stop here');
+    expect(within(screen.getByRole('dialog', { name: 'Stop here?' })).getByText(REPLACES)).toBeVisible();
+    view.unmount();
+    render(page([signOff('start_work')]));
+    expect(screen.queryByText(REPLACES)).toBeNull();
+    await pickMore('Stop here');
+    expect(within(screen.getByRole('dialog', { name: 'Stop here?' })).queryByText(REPLACES)).toBeNull();
+  });
+
+  describe('with an edit of the User story open in the window', () => {
+    const UNSAVED = 'Your edit of the User story isn’t saved, so Cowork sent nothing. Open the User story to see why, then try again.';
+    const NOTED = { id: '12', work_kind: 'small_fix', notes_page_id: 'story-12' } as const;
+    const noted = (asks: FactoryAsk[], close: LifecycleActions['close'] = vi.fn(() => true)) =>
+      <InboxSnapshotProvider value={snapshot({ work_items: [workItem(12, NOTED)] })}>
+        <WorkItemActionsProvider value={{ close }}>{asksOf(asks)}</WorkItemActionsProvider>
+      </InboxSnapshotProvider>;
+    beforeEach(() => { vi.mocked(hasOpenPageEdit).mockReturnValue(true); vi.mocked(saveOpenPageEdit).mockResolvedValue(true); });
+    afterEach(() => { vi.mocked(hasOpenPageEdit).mockReset().mockReturnValue(false); vi.mocked(saveOpenPageEdit).mockReset(); });
+
+    it.each([['Sign off', 'sign_off'], ['Stop here', 'stop_here']] as const)('saves it before %s goes', async (_label, decision) => {
+      let saved!: (landed: boolean) => void;
+      vi.mocked(saveOpenPageEdit).mockReturnValue(new Promise(resolve => { saved = resolve; }));
+      render(noted([signOff('start_work')]));
+      if (decision === 'sign_off') await userEvent.click(screen.getByRole('button', { name: 'Start build' }));
+      else await stopHere();
+      expect(saveOpenPageEdit).toHaveBeenCalledExactlyOnceWith('story-12');
+      expect(onAnswer).not.toHaveBeenCalled();
+      /* The buttons wait with it, so a second click sends nothing. */
+      expect(screen.getByRole('button', { name: 'Start build' })).toBeDisabled();
+      await act(async () => saved(true));
+      await waitFor(() => expect(onAnswer).toHaveBeenCalledExactlyOnceWith('first', { decision, opened_seq: 16 }));
+    });
+
+    it.each([['Sign off', 'sign_off'], ['Stop here', 'stop_here']] as const)(
+      'sends no %s, closes nothing and starts no agent while the edit can’t save, and saves it and sends the next click', async (_label, decision) => {
+        const request = vi.spyOn(signOffStarts, 'requestSignOffStart');
+        const drop = vi.spyOn(signOffStarts, 'dropSignOffStart');
+        const close = vi.fn<LifecycleActions['close']>(() => true);
+        vi.mocked(saveOpenPageEdit).mockResolvedValueOnce(false);
+        render(noted([signOff('start_work')], close));
+        if (decision === 'sign_off') await userEvent.click(screen.getByRole('button', { name: 'Start build' }));
+        else await stopHere();
+        expect(await screen.findByRole('alert')).toHaveTextContent(UNSAVED);
+        expect(onAnswer).not.toHaveBeenCalled();
+        expect(close).not.toHaveBeenCalled();
+        /* The start the click recorded goes with the Sign off that never went. */
+        expect(drop.mock.calls).toEqual(request.mock.calls.map(([start]) => [start.ask_id]));
+        if (decision === 'sign_off') await userEvent.click(screen.getByRole('button', { name: 'Start build' }));
+        else await stopHere();
+        await waitFor(() => expect(onAnswer).toHaveBeenCalledExactlyOnceWith('first', { decision, opened_seq: 16 }));
+        expect(saveOpenPageEdit).toHaveBeenCalledTimes(2);
+        expect(screen.queryByRole('alert')).toBeNull();
+        expect(request).toHaveBeenCalledTimes(decision === 'sign_off' ? 2 : 0);
+        expect(drop).toHaveBeenCalledTimes(decision === 'sign_off' ? 1 : 0);
+        if (decision === 'stop_here') await waitFor(() => expect(close).toHaveBeenCalledOnce());
+      });
+
+    it("leaves the edit alone for another agent's Sign off, which changes no User story", async () => {
+      render(noted([signOff('build', { next_agent: 'review', send_back_to: 'build' })]));
+      await userEvent.click(screen.getByRole('button', { name: 'Start review' }));
+      expect(onAnswer).toHaveBeenCalledOnce();
+      expect(saveOpenPageEdit).not.toHaveBeenCalled();
+    });
+  });
+
   /* The board's Button row, on the card. */
   it('draws Revise plan, the picks joined to Start build and ⋯ on the card, and Open draft PR alone where no next agent starts', async () => {
     const view = render(page([signOff('start_work')]));
@@ -2843,6 +2917,14 @@ describe('a sign-off that says what it leads to', () => {
       expect(parsed({ next_pick: unreadable })).toEqual({ next_agent: 'build', goes_on: null, send_back_to: 'start_work', next_pick: null, next_start_line_heads: null });
     }
     expect(parsed({ next_agent: null, goes_on: 'draft_pr', next_pick: { harness: 'claude_code', ultracode: false } })?.next_pick).toBeNull();
+  });
+
+  it('reads the version a signed plan replaces, and one that is no version as none', () => {
+    const parsed = (fields: Record<string, unknown>) => parseInboxSnapshot({ epoch: 1, as_of_seq: 3, open_asks: [{ ...signOff('start_work'),
+      handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: true,
+        then: { next_agent: 'build', goes_on: null, send_back_to: 'start_work', ...fields } } }] }).open_asks[0].handoff?.then;
+    expect(parsed({ replaces_edit: 4 })?.replaces_edit).toBe(4);
+    for (const none of [undefined, null, 0, 1.5, '4']) expect(parsed({ replaces_edit: none })).not.toHaveProperty('replaces_edit');
   });
 
   it("reads a sign-off's kept suggestion, and an unreadable one as none", () => {

@@ -16,7 +16,7 @@ export const libraryKinds = {
 } as const;
 
 export type LibraryGroup = keyof typeof libraryKinds;
-export type PageKind = (typeof libraryKinds)[LibraryGroup][number] | 'note' | 'resume';
+export type PageKind = (typeof libraryKinds)[LibraryGroup][number] | 'user_story' | 'resume';
 
 /* The kinds a listing gives the files it finds in a project's own Library
    folder: a Markdown file's and an image file's. Mirrors LISTED_FILE_KINDS in
@@ -39,7 +39,7 @@ export function pageGroup(kind: string): LibraryGroup | undefined {
 
 /* The kinds a person can archive, as the sidecar's `DELETABLE_KINDS`
    lists them (cowork-server, cowork/factory/library_contracts.py). Every
-   other kind (a work item's note, the project's README, Context, State and Log
+   other kind (a work item's User story, the project's README, Context, State and Log
    pages, and a resume card) stays in the Library. */
 export const DELETABLE_KINDS = [...ANALYSIS_KINDS, 'answer', 'source', 'image'] as const satisfies readonly PageKind[];
 
@@ -466,7 +466,7 @@ async function readPageList(projectId: string, params: URLSearchParams, signal: 
 }
 
 /* One work item's listed pages, as a work item's page nests them under
-   their writers. The list leaves the work item's description out, because
+   their writers. The list leaves the work item's User story out, because
    a note page belongs to no Library group (pageGroup). */
 export async function listWorkItemPages(projectId: string, workItemId: string, signal: AbortSignal): Promise<PageSummary[]> {
   const params = new URLSearchParams({ project_id: projectId, work_item_id: workItemId });

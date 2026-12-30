@@ -1,6 +1,6 @@
 /*
  * How every surface takes an image the user pastes or drops: a Library
- * page's editor, a work item's description, the Start box, an agent's
+ * page's editor, a work item's User story, the Start box, an agent's
  * terminal and its Chat tab. Each reads the event's files here, refuses an
  * image over LIBRARY_MAX_FILE_BYTES before it sends anything, stores the
  * rest under `images/` in the project's Library folder, and shows the words
@@ -309,7 +309,7 @@ export function imageWords(): ImageWords {
 export type ImageEditor = 'page' | 'note';
 
 /* An editor's words for one paste or drop: a paste into a Library page
-   keeps the page's words, and a drop, or anything a description takes,
+   keeps the page's words, and a drop, or anything a User story takes,
    says the image "can be added". */
 export function editorImagePhrases(editor: ImageEditor, action: ImageAction): ImagePhrases {
   return editor === 'page' && action === 'paste' ? pastedImagePhrases() : imageWords();

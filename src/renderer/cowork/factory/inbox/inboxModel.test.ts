@@ -691,7 +691,7 @@ describe('the snapshot', () => {
     const suggestion = {
       work_kind: 'small_fix', model: null, depth: 'lean', reason: 'One flaky test.', coordinator_name: 'coord-auth', stored_at: '2026-12-15T14:00:00Z',
     };
-    const NO_PICK = { repositories: null, repositories_from: null };
+    const NO_PICK = { repositories: null, repositories_from: null, notes: null };
     const items = [workItem(1, { suggestion: suggestion as never }), workItem(2, { item_type: 'todo', suggestion: { ...suggestion, depth: 'thorough' } as never }),
       workItem(3, { suggestion: null })];
     expect(parseInboxSnapshot({ epoch: 1, as_of_seq: 3, work_items: items }).work_items.map(item => item.suggestion))
@@ -810,7 +810,8 @@ describe('the snapshot', () => {
     const [status, , relation] = update.changes;
 
     it.each([
-      ticket, { ...ticket, team_name: 'Engineering', published: { title: 'Fix the login test', description: 'CI fails.' } },
+      ticket, { ...ticket, story_version: 3 },
+      { ...ticket, team_name: 'Engineering', published: { title: 'Fix the login test', description: 'CI fails.' } },
       parts, { ...parts, team_name: 'Engineering' }, update, { ...update, team_name: 'Engineering' },
     ])('reads the whole change it approves (%j)', write => {
       expect(parseLinearWrite(write)).toEqual(write);
@@ -818,9 +819,10 @@ describe('the snapshot', () => {
       expect(parseInboxSnapshot({ ...fourGroups(), open_asks: [open] }).open_asks[0].linear_write).toEqual(write);
     });
 
-    it("leaves out the team's name and the approved text that the sidecar leaves out", () => {
-      for (const write of [ticket, { ...ticket, team_name: null, published: null }]) {
+    it("leaves out the team's name, the User story's version and the approved text that the sidecar leaves out", () => {
+      for (const write of [ticket, { ...ticket, team_name: null, story_version: null, published: null }]) {
         const read = parseLinearWrite(write);
+        expect(read).not.toHaveProperty('story_version');
         expect(read).not.toHaveProperty('team_name');
         expect(read).not.toHaveProperty('published');
       }
@@ -830,7 +832,7 @@ describe('the snapshot', () => {
     /* The card would offer a write it can't show. */
     it.each([
       { ...ticket, kind: 'comment' }, { ...ticket, team: '' }, { ...ticket, team_name: 7 }, { ...ticket, title: '' }, { ...ticket, description: null },
-      { ...ticket, priority: 5 }, { ...ticket, published: 'CI fails.' }, { ...ticket, published: { title: 'Fix the login test' } },
+      { ...ticket, priority: 5 }, { ...ticket, story_version: '3' }, { ...ticket, published: 'CI fails.' }, { ...ticket, published: { title: 'Fix the login test' } },
       { ...parts, priority: undefined }, { ...parts, parent: undefined }, { ...parts, parts: [] }, { ...parts, parts: [{ ...parts.parts[0], label: '' }] },
       { ...update, issue: null }, { ...update, changes: [] }, { ...update, changes: [{ ...status, label: 'assignee' }] },
       { ...update, changes: [{ ...status, after: undefined }] },
@@ -840,6 +842,13 @@ describe('the snapshot', () => {
     ])('rejects a write out of shape (%j)', write => {
       expect(() => parseLinearWrite(write)).toThrow(MalformedBody);
     });
+  });
+
+  it("reads the version of the User story that holds the signed plan, and none before a sign-off or from an older sidecar", () => {
+    const read = (signed: unknown) => parseInboxSnapshot({ ...fourGroups(), work_items: [{ ...workItem(1), signed_story_version: signed }] })
+      .work_items[0].signed_story_version;
+    expect([read(3), read(null), read(undefined)]).toEqual([3, null, undefined]);
+    for (const value of ['3', 1.5, -1]) expect(() => read(value), String(value)).toThrow(MalformedBody);
   });
 
   it("reads whether a work item's Linear ticket can still be created, and rejects a work item that doesn't say", () => {

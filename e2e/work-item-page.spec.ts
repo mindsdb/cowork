@@ -15,7 +15,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
  * The findings scene, at 4:41:30 PM on Tue 1 Dec 2026: the cards in columns
  * of at least 360px under Overview's document, the agents' rows, one column
  * under 900px of page in the page's own order, what waits on you once
- * nothing waits, and the Details tab's Description in Read and Edit.
+ * nothing waits, and the Details tab's User story in Read and Edit.
  * Each clock is in the page's time zone (the config's).
  */
 
@@ -56,7 +56,7 @@ async function open(page: Page, width: number, height: number) {
   await page.evaluate(() => document.fonts.ready);
 }
 
-/* The findings scene on its Details tab, whose Description is a card. */
+/* The findings scene on its Details tab, whose User story is a card. */
 async function openDetails(page: Page, width: number, height: number) {
   await open(page, width, height);
   await page.getByRole('tab', { name: 'Details', exact: true }).click();
@@ -99,7 +99,7 @@ async function fixedBoxes(page: Page) {
   };
 }
 
-/* The Description's caption, "Shared · Edit · History", under its text or
+/* The User story's caption, "Shared · Edit · History", under its text or
    its editor, and the section above it. */
 async function captionGap(page: Page): Promise<number> {
   const description = page.locator('.factory-wi-description');
@@ -821,7 +821,7 @@ test('keeps each PR link with its state and CI in Properties, even in a narrow c
   expect(rows[2].y).toBeGreaterThanOrEqual(rows[1].y + rows[1].height);
 });
 
-test('puts the caption 10px under the Details tab\'s Description in Read and in Edit', async ({ page }) => {
+test('puts the caption 10px under the Details tab\'s User story in Read and in Edit', async ({ page }) => {
   await openDetails(page, 1440, 1610);
   expect(await captionGap(page)).toBeCloseTo(10, 0);
   const head = page.locator('.factory-wi-description .factory-panel-card__head');
@@ -830,14 +830,14 @@ test('puts the caption 10px under the Details tab\'s Description in Read and in 
   expect(await captionGap(page)).toBeCloseTo(10, 0);
 });
 
-test('folds the Details tab\'s Description to its head during Edit, and unfolds it to fill the half again', async ({ page }) => {
+test('folds the Details tab\'s User story to its head during Edit, and unfolds it to fill the half again', async ({ page }) => {
   await openDetails(page, 1440, 1610);
   const description = page.locator('.factory-wi-description');
   const head = description.locator('.factory-panel-card__head');
   await head.getByRole('button', { name: 'Edit' }).click();
   const editor = page.getByRole('textbox', { name: 'Markdown' });
   await expect(editor).toBeVisible();
-  const fold = description.getByRole('button', { name: 'Description', exact: true });
+  const fold = description.getByRole('button', { name: 'User story', exact: true });
   await fold.click();
   await expect(fold).toHaveAttribute('aria-expanded', 'false');
   await expect(editor).toBeHidden();
@@ -873,7 +873,7 @@ test('draws one column under 900px of page, in the order the page holds its part
   expect((await box(page.locator(PARTS[2]))).x).toBeCloseTo(body.x, 0);
 });
 
-test("keeps the Description's editor at least 8rem tall in one column, with one line in it", async ({ page }) => {
+test("keeps the User story's editor at least 8rem tall in one column, with one line in it", async ({ page }) => {
   await openDetails(page, 1000, 2400);
   await page.locator('.factory-wi-description .factory-panel-card__head').getByRole('button', { name: 'Edit' }).click();
   const editor = page.getByRole('textbox', { name: 'Markdown' });

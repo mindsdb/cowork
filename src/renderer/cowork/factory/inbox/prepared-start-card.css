@@ -29,6 +29,23 @@
   color: var(--ink-2);
   overflow-wrap: anywhere;
 }
+/* The coordinator's notes, folded under the reason: a 26px toggle, and a box
+   one step under the card's surface that holds the notes and whose they are. */
+.factory-wi-prepared__coordinator { margin-top: 4px; }
+.factory-wi-prepared__coordinator-text {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: 12.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.factory-wi-prepared__coordinator-text > p { margin: 0; color: var(--ink-3); font-size: 12px; line-height: 1.45; }
 /* The rows share one 88px label column, each label on its row's first line. */
 .factory-wi-prepared__rows {
   display: grid;

@@ -41,7 +41,7 @@ afterEach(async () => {
 
 function noteOf(pageId: string): PageSummary {
   return {
-    page_id: pageId, project_id: 'auth', project_name: 'Auth', kind: 'note', title: 'Fix login',
+    page_id: pageId, project_id: 'auth', project_name: 'Auth', kind: 'user_story', title: 'Fix login',
     path: `note/2026-12-06-fix-login-${pageId}.md`, work_item_id: '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f',
     work_item_title: 'Fix login', writer_session_id: null, writer_flow_agent: null, read_at: null, asked: null,
     head_version: 1, updated_at: CREATED, trashed_at: null, file_missing: false,

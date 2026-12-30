@@ -5,8 +5,9 @@ import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 import { ask, minutesAgo, snapshot, workItem } from '../inbox/inboxFixtures';
 import { askRow, checksTab, closeDetails, namedBy, openDetails, openMore, pickMore } from './askRowsTesting';
 import { isRowKey } from './AskRow';
+import { FactoryAskCard } from './FactoryAskCard';
 import { FactoryAskCards, type FactoryAskCardsProps } from './FactoryAskCards';
-import { askProjectionKey, type FactoryAsk, type NextStagePick } from './types';
+import { askProjectionKey, type FactoryAsk, type NextStagePick, type SignOffThen } from './types';
 import { AskAnswerRefused } from './useFactoryAsks';
 import { forgetSpawnChecks } from '../start/spawnChecks';
 import * as signOffStarts from './signOffStarts';
@@ -14,6 +15,7 @@ import { forgetStopHereFailures } from './stopHereFailures';
 import type { CloseHandoff } from '../../../../shared/factory-contract';
 import { InboxSnapshotProvider } from '../inbox/inboxSnapshot';
 import { WorkItemActionsProvider, type LifecycleActions } from '../keys/workItemActions';
+import { hasOpenPageEdit, saveOpenPageEdit } from '../library/PageEditor';
 
 const project = vi.hoisted(() => vi.fn(async (): Promise<{ resources: unknown[] }> => ({ resources: [] })));
 const openSettings = vi.hoisted(() => vi.fn());
@@ -30,6 +32,8 @@ const host = vi.hoisted(() => ({
   onOpened: vi.fn<(show: (agent: { sessionId: string }) => void) => () => void>(() => () => {}),
 }));
 vi.mock('../../../platform/host', async actual => ({ ...await actual<typeof import('../../../platform/host')>(), factoryLaunch: host }));
+
+vi.mock('../library/PageEditor', () => ({ hasOpenPageEdit: vi.fn(() => false), saveOpenPageEdit: vi.fn() }));
 
 beforeEach(() => {
   project.mockReset().mockResolvedValue({ resources: [] });
@@ -187,13 +191,13 @@ describe('open asks as rows', () => {
     expect(onAnswer).not.toHaveBeenCalled();
   });
 
-  /* The sidecar refuses Plan's Sign off while the work item's description
+  /* The sidecar refuses Plan's Sign off while the work item's User story
      can't take the draft. A resend gets the same refusal until the user
-     fixes the description, so the row offers Details, whose Sign off stays
+     fixes the page, so the row offers Details, whose Sign off stays
      on for the try after the fix. */
   it.each([
-    ['page_file_link', 'The work item’s description file is a link, so Sign off can’t add the draft to it. Replace the link with the file, then sign off again.'],
-    ['invalid_argument', 'The work item’s description would be over 2 MB with the draft added, so Sign off can’t add the draft to it. Shorten the description and sign off again, or send the draft back for a shorter one.'],
+    ['page_file_link', 'The User story’s file is a link, so Cowork can’t save this text to it. Replace the link with the file, then try again.'],
+    ['invalid_argument', 'With this text, the User story would be over 2 MB, so Cowork can’t save it. Shorten the text, or send the plan back for a shorter one, then try again.'],
   ])("shows Plan's refused Sign off (%s) as an error with Details and no Retry, and signs off again from Details", async (reason, message) => {
     const onAnswer = vi.fn<FactoryAskCardsProps['onAnswer']>(async () => {})
       .mockRejectedValueOnce(new AskAnswerRefused(409, null, null, reason));
@@ -937,11 +941,11 @@ describe("a row's chord", () => {
 describe("a sign-off's row that says what it leads to", () => {
   /* The pick the sidecar says Build's ask would propose. */
   const NEXT_PICK: NextStagePick = { harness: 'claude_code', launch_mode: 'own_login', model: 'claude-opus-5-5', effort: 'high', ultracode: false };
-  const planSignOff = () => ask('plan', {
+  const planSignOff = (then: Partial<SignOffThen> = {}) => ask('plan', {
     kind: 'sign_off', session_id: 'start-1', work_item_id: 'wi_1', opened_seq: 16, agent_name: 'Start work',
     summary: '# Add retry to the sync job\n\nThe sync job fails on the first `503`.',
     handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: false,
-      then: { next_agent: 'build', goes_on: null, send_back_to: 'start_work', next_pick: NEXT_PICK } },
+      then: { next_agent: 'build', goes_on: null, send_back_to: 'start_work', next_pick: NEXT_PICK, ...then } },
   });
   const close = vi.fn<LifecycleActions['close']>();
   /* The rows as the work item's page lists them, with its Stop here
@@ -992,6 +996,34 @@ describe("a sign-off's row that says what it leads to", () => {
       next_agent: 'build', pick: NEXT_PICK });
     expect(onAnswer).toHaveBeenCalledExactlyOnceWith('plan', { decision: 'sign_off', opened_seq: 16 });
     expect(request.mock.invocationCallOrder[0]).toBeLessThan(onAnswer.mock.invocationCallOrder[0]);
+  });
+
+  it("says under the row, in its Details and on the stage line that the plan replaces the user's edit", async () => {
+    const REPLACES = 'You edited the User story while Plan worked. Your version stays in Versions.';
+    const replacing = planSignOff({ replaces_edit: 4 });
+    const view = render(page([replacing]));
+    expect(within(askRow(/Add retry to the sync job$/)).getByRole('note')).toHaveTextContent(REPLACES);
+    await pickMore('Details', askRow(/Add retry to the sync job$/));
+    expect(within(await screen.findByRole('dialog')).getByRole('note')).toHaveTextContent(REPLACES);
+    view.unmount();
+    render(<FactoryAskCard ask={replacing} layout="line" onAnswer={vi.fn()} onOpenTerminal={vi.fn()} />);
+    expect(screen.getByRole('note')).toHaveTextContent(REPLACES);
+  });
+
+  it("sends nothing while the user's open edit of the User story can't save, and Retry saves it, then signs off", async () => {
+    vi.mocked(hasOpenPageEdit).mockReturnValue(true);
+    vi.mocked(saveOpenPageEdit).mockResolvedValueOnce(false).mockResolvedValue(true);
+    const onAnswer = vi.fn<FactoryAskCardsProps['onAnswer']>(async () => {});
+    render(<InboxSnapshotProvider value={snapshot({ work_items: [workItem(1, { id: 'wi_1', work_kind: 'small_fix', notes_page_id: 'story-1' })] })}>
+      <FactoryAskCards layout="rows" asks={[planSignOff()]} onAnswer={onAnswer} onOpenTerminal={vi.fn()} />
+    </InboxSnapshotProvider>);
+    await userEvent.click(within(askRow(/Add retry to the sync job$/)).getByRole('button', { name: 'Start build' }));
+    const error = await screen.findByRole('group', { name: /^Error Your edit of the User story isn’t saved, so Cowork sent nothing\./ });
+    expect(onAnswer).not.toHaveBeenCalled();
+    await userEvent.click(within(error).getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(onAnswer).toHaveBeenCalledExactlyOnceWith('plan', { decision: 'sign_off', opened_seq: 16 }));
+    expect(vi.mocked(saveOpenPageEdit).mock.calls).toEqual([['story-1'], ['story-1']]);
+    vi.mocked(hasOpenPageEdit).mockReturnValue(false);
   });
 
   /* WI-Pick-A-Revise: Revise opens its note in a popover under it, not

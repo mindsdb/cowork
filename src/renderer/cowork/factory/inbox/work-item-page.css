@@ -319,7 +319,7 @@
   display: none;
 }
 
-/* In Edit the Description card fills the half, down to its bottom, and the
+/* In Edit the User story card fills the half, down to its bottom, and the
    Library's editor fills the card (WorkItemDescription's `fill`). In Read
    the card is as tall as its text, and the half scrolls. */
 .factory-wi-description {
@@ -1120,7 +1120,7 @@
   list-style: none;
 }
 /* An entry is a grid, in the card as in the view: the icon, then the
-   words, with what an entry shows under its words (a description note's
+   words, with what an entry shows under its words (a User story note's
    quote, a comment's thread, the asks' cards) on its own row under them. */
 .factory-wi-event {
   display: grid;

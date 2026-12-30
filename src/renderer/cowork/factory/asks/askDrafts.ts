@@ -13,12 +13,15 @@
  * close while the user still writes, as when the agent's tool call runs out
  * of time, and the agent then asks again under a new opening. Linear can
  * still refuse a create the sidecar accepted, and a card that changed under
- * the user (linear_changed) asks for Not now and a new card. A Plan that runs
- * again proposes the draft the user signed from a session of its own. So the
- * draft belongs to its work item, which has one ticket, and the words the
- * agent proposed (ticketKey), and the next card that proposes the same words
- * opens on it, whichever session asks. It lives until the user goes back to
- * the agent's draft, and otherwise until the window closes or reloads.
+ * the user (linear_changed) can ask for Not now and a new card. A Plan that
+ * runs again proposes its ticket from a session of its own. So the draft
+ * belongs to its work item, which has one ticket, and the title the agent
+ * proposed (ticketKey), and the next card with that title opens on it,
+ * whichever session asks. The card's description follows the User story while
+ * the card is open, and the draft holds on to the text it started from, so a
+ * change under the user's words shows on the card (ticketEditOn). The draft
+ * lives until the user goes back to the User story's text, and otherwise
+ * until the window closes or reloads.
  */
 import { useCallback, useSyncExternalStore } from 'react';
 import type { PlanRows } from './planRestart';
@@ -32,7 +35,27 @@ class DraftStore<T> {
   constructor(readonly outlivesCards = false) {}
 }
 
-const ticketDrafts = new DraftStore<LinearTicketDraft>(true);
+/** The user's text for a Linear ticket, and the User story's text on the card
+ * that the edit started from. */
+export interface TicketEdit extends LinearTicketDraft {
+  from: string;
+}
+
+/** A ticket's edit as a card draws it. `behind` says that the User story
+ * changed since the edit started, and that the edited text lacks the change. */
+export interface TicketEditShown extends LinearTicketDraft {
+  behind: boolean;
+}
+
+/** `edit` on a card whose description now reads `story`. A description the
+ * user hasn't changed follows the card's, and one that holds the card's text
+ * already has every change. The user's own words stay as they are. */
+export function ticketEditOn(edit: TicketEdit, story: string): TicketEditShown {
+  const own = edit.description !== edit.from && edit.description !== story;
+  return { title: edit.title, description: own ? edit.description : story, behind: own && edit.from !== story };
+}
+
+const ticketDrafts = new DraftStore<TicketEdit>(true);
 const keptReplies = new DraftStore<QuestionReply[]>(true);
 const notes = new DraftStore<string>();
 const planRows = new DraftStore<PlanRows>();
@@ -42,12 +65,13 @@ function draftKey(ask: Pick<FactoryAsk, 'project_id' | 'storeEpoch' | 'ask_id' |
 }
 
 /* What a ticket's draft belongs to, through every opening of the same
-   proposal. The priority stays out, since the sidecar changes it on an open
-   card when the work item's changes, and so does the session, since a Plan
-   that runs again proposes the same words. */
+   proposal. The priority and the description stay out, since the sidecar
+   changes them on an open card when the work item and its User story change,
+   and so does the session, since a Plan that runs again proposes the same
+   ticket. */
 function ticketKey(ask: FactoryAsk): string {
   const ticket = ask.linear_write?.kind === 'ticket' ? ask.linear_write : null;
-  return JSON.stringify([ask.project_id, ask.storeEpoch ?? null, ask.work_item_id, ticket?.title, ticket?.description]);
+  return JSON.stringify([ask.project_id, ask.storeEpoch ?? null, ask.work_item_id, ticket?.title]);
 }
 
 /* The draft under `key` in `store`, undefined until a copy sets one, and the
@@ -75,8 +99,9 @@ function useDraft<T>(store: DraftStore<T>, key: string): readonly [T | undefined
 }
 
 /** The user's text for a Linear ticket, undefined while the card shows the
- * agent's, and the setter every copy of the card shares. Undefined drops it. */
-export function useLinearTicketDraft(ask: FactoryAsk): readonly [LinearTicketDraft | undefined, (draft: LinearTicketDraft | undefined) => void] {
+ * agent's title and the User story's text, and the setter every copy of the
+ * card shares. Undefined drops it. */
+export function useLinearTicketDraft(ask: FactoryAsk): readonly [TicketEdit | undefined, (edit: TicketEdit | undefined) => void] {
   return useDraft(ticketDrafts, ticketKey(ask));
 }
 

@@ -27,7 +27,7 @@
  * frame (WorkItemControls), or a muted line.
  *
  * - Overview: the session window on the left and the work item's document on
- *   the right, each scrolling on its own. The document is the Description
+ *   the right, each scrolling on its own. The document is the User story
  *   bare, as Linear draws a description, which takes typing in place, or a
  *   muted line when the work item has none. Under the document's end the
  *   right side goes on with what needs you (the account line, the
@@ -39,7 +39,7 @@
  *   survives a switch.
  * - Terminal and Chat: the session window alone, across the page, as the
  *   terminal or as the chat.
- * - Details: two halves, the Description card with its Edit or Done
+ * - Details: two halves, the User story card with its Edit or Done
  *   link on the left, whose editor fills the half, and the right side's cards
  *   on the right. The card is a second Description of the same note, drawn
  *   only while Details shows. The Library keeps the two to one edit, as it
@@ -54,7 +54,7 @@
  * - Messages: the current agent's messages (AgentMessages) on the left, or a
  *   muted line with no agent, and the right side's cards on the right.
  *
- * The Details tab's Description labels each block an agent added with that
+ * The Details tab's User story labels each block an agent added with that
  * agent and its age. The Overview's document is its open editor, which
  * labels no block, as the boards draw it. An agent's row opens its own page or Terminal, an earlier session's
  * included, on every tab that shows the agents. P and D open Priority and
@@ -341,7 +341,7 @@ function WorkItemAnswers({ entry, windowAsks, epoch, fileRead, visible, models, 
     models={catalog} modelMeta={modelMeta} onOpenPage={onOpenPage} />;
 }
 
-/* The description card's labels: "Build, 12 min ago:" at the spot of each
+/* The User story card's labels: "Build, 12 min ago:" at the spot of each
    block an agent's version added (addedBlocks), by that version's agent and
    its age, which reads in minutes, hours or days. It keeps the clock here,
    so the page doesn't render again each time the labels' ages move. */
@@ -363,7 +363,7 @@ function LabeledDescription({ changes, agents, ...props }: Parameters<typeof Wor
   return <WorkItemDescription {...props} blockLabels={blockLabels} />;
 }
 
-/* The Description's card. The page holds its fold, so an edit that starts
+/* The User story's card. The page holds its fold, so an edit that starts
    while the card is folded, from the head's Edit, unfolds it and the editor
    shows. */
 function DescriptionCard({ editLink, body, editing }: DescriptionFrame) {
@@ -392,7 +392,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   }, [visible, tab, routeTab]);
   /* The Chat tab's transcript end, where the stage row's asked card sits. */
   const [chatEnd, setChatEnd] = useState<HTMLDivElement | null>(null);
-  /* The More menu's Versions of the page, for the Details tab's Description:
+  /* The More menu's Versions of the page, for the Details tab's User story:
      it counts up on each ask and drops to 0 once Details hides, so the next
      visit to Details opens no panel by itself. */
   const [versionsRequest, setVersionsRequest] = useState(0);
@@ -418,8 +418,8 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   };
   usePageAction('priority', item.id, navigationActive, () => edit('priority'));
   usePageAction('due', item.id, navigationActive, () => edit('due'));
-  /* The page list, the description and its versions read again for a change to any Library file, or a version saved for this work item.
-     The description and its versions also read again for a version saved to its note, which the page list leaves out, and the page list for a
+  /* The page list, the User story and its versions read again for a change to any Library file, or a version saved for this work item.
+     The User story and its versions also read again for a version saved to its note, which the page list leaves out, and the page list for a
      version saved to a page it shows. */
   /* A kept page that another view hides reads nothing until it shows again. */
   const fileRead = useHeldWhileHidden(workItemFileRead(load, item.id, item.notes_page_id));
@@ -494,7 +494,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   const signOffLine = lineFor('signOff', agent?.session_id);
   const signOffNotice = signOffLine && <NoticeLine text={signOffLine.text}
     retry={signOffLine.retry && signOffBy ? () => calls.signOff(signOffBy) : undefined} />;
-  /* Versions of the page shows the Details tab with the Description's
+  /* Versions of the page shows the Details tab with the User story's
      Versions panel open. */
   const openVersions = () => {
     setTab('details');
@@ -548,7 +548,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
     [t('fields.openAsks'), entry.asks.length > 0 && String(entry.asks.length)],
     [t('fields.combinedFrom'), item.combined_from.length > 0 && <Lines items={item.combined_from.map(id => titleOf(id) ?? shortWorkItemId(id))} />],
   ];
-  /* The Description's own props, which both of its tabs share. */
+  /* The User story's own props, which both of its tabs share. */
   const descriptionProps = item.notes_page_id ? {
     notesPageId: item.notes_page_id, fileRead, onOpenPage, navigationActive, visible, connected, changes: description.value, agents: entry.agents,
     agentsEdit: !todo,

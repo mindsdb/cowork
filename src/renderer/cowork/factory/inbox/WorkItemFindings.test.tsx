@@ -8,6 +8,7 @@ import { readVersion, savePageVersion, type PageSummary, type PageVersionDetail 
 import { readFindingsSync, retryFindingsSync } from '../workItems';
 import { agent, minutesAgo, NOW, workItemUuid } from './inboxFixtures';
 import { dateTitle, stepTimeLabel } from './inboxLabels';
+import { changeLocale } from '../../../lib/i18n';
 import { WorkItemFindings } from './WorkItemFindings';
 
 beforeEach(() => {
@@ -104,6 +105,29 @@ it.each(['\r\n', '\r', '\n'])('counts stage decisions and dated hand-offs in doc
   expect(open).toHaveBeenLastCalledWith(shared, lines.lastIndexOf('## Change log') + 1);
   expect(screen.getAllByRole('button', { name: /Decisions|Change log/ })).toHaveLength(2);
   expect(screen.getByRole('button', { name: 'Build’s findings 1' })).toBeVisible();
+});
+
+it("links each stage's own section and the change log in the page's order, by the stage's name in the user's language", async () => {
+  const open = vi.fn();
+  const lines = [
+    '# Findings · Retry the sync job', '',
+    '## Plan', '', 'The retry loop never backs off.', '', '### Decisions', '', '- Keep retries.', '',
+    '## Build', '', 'The fixture shares one port.', '',
+    '## Review', '', 'Nothing to change.', '',
+    '## Session 4', '', 'Another run.', '',
+    '## Needs your word', '', '- Drop the old flag?', '',
+    '## Earlier findings', '', '### Build', '', '- An older one.', '',
+    '## Change log', '', '**2026-12-01 09:52** · Plan: handed off to Build.',
+  ];
+  vi.mocked(readVersion).mockResolvedValue({ ...reviewVersion, body_markdown: lines.join('\n') });
+  render(<WorkItemFindings page={shared} workItemId={ID} agents={[review]} onOpenFinding={open} />);
+  await screen.findByRole('button', { name: 'Plan’s findings' });
+  const links = () => [...document.querySelectorAll('.factory-wi-findings__sections button')].map(button => button.textContent);
+  expect(links()).toEqual(['Plan’s findings', 'Build’s findings', 'Review’s findings', 'Change log 1']);
+  await userEvent.click(screen.getByRole('button', { name: 'Review’s findings' }));
+  expect(open).toHaveBeenLastCalledWith(shared, lines.indexOf('## Review') + 1);
+  await act(() => changeLocale('es'));
+  try { expect(links()[0]).toBe('Hallazgos de Planificación'); } finally { await act(() => changeLocale('en')); }
 });
 
 it('shows the actual destination and sync state for a linked document', async () => {

@@ -8,6 +8,7 @@ import { FactoryAskCards } from './FactoryAskCards';
 import { ask } from '../inbox/inboxFixtures';
 import { parseLinearWrite } from '../inbox/inboxModel';
 import type { AnswerAsk } from '../start/ProposalStart';
+import { ticketEditOn } from './askDrafts';
 import { type LinearWrite, type FactoryAsk } from './types';
 import { AskAnswerRefused } from './useFactoryAsks';
 import { openMore, pickMore } from './askRowsTesting';
@@ -219,12 +220,12 @@ describe("a Linear card's keys and buttons", () => {
     expect(edit).toHaveTextContent('Edit the draftAnswer Build’s earlier ask first.');
   });
 
-  it("goes back to the agent's draft, and sends it as the agent wrote it", async () => {
+  it("goes back to the agent's title and the User story's text, and sends them as the card shows them", async () => {
     const answer = vi.fn();
     render(list(ticket, answer));
     await pickMore('Edit the draft');
     setField('Title', 'My title');
-    await pickMore('Use the agent’s draft');
+    await pickMore('Use the User story’s text');
     expect(screen.queryByRole('textbox')).toBeNull();
     expect(screen.getByText(ticket.title)).toBeVisible();
     expect(screen.getByRole('button', { name: 'More actions' })).toHaveFocus();
@@ -326,7 +327,8 @@ describe("a ticket's edited text", () => {
 
   it.each([
     [422, 'linear_text_refused', /Shorten it, or take out anything that looks like a password or a key/],
-    [409, 'linear_changed', /This card is out of date\. Choose Not now, then ask the agent to show it again\./],
+    [409, 'linear_changed', /This card was out of date, so no ticket was created\. If the User story changed, the card now shows its new text/],
+    [409, 'page_file_link', /The User story’s file is a link, so Cowork can’t save this text to it\./],
   ] as const)('stays in the form after a %i %s, whose message says what to do', async (status, reason, words) => {
     render(list(ticket, async () => { throw new AskAnswerRefused(status, null, null, reason); }, { work_item_id: reason }));
     await pickMore('Edit the draft');
@@ -335,6 +337,90 @@ describe("a ticket's edited text", () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(words);
     expect(screen.getByRole('textbox', { name: 'Description' })).toHaveValue('Rotate the old token first.');
     expect(screen.getByRole('button', CREATE)).toBeEnabled();
+  });
+});
+
+/* The card's description is the User story's text, which moves while the
+   card is open: a save on the page changes the card's text and version. */
+describe("a ticket's card whose User story changes", () => {
+  const story = (description: string, version: number): LinearWrite => ({ ...ticket, description, story_version: version });
+  const BEHIND = 'The User story changed while you edited, and your text doesn’t have that change. Choose the text for the ticket.';
+  const SAVES = 'An edit here saves to the User story.';
+
+  it('shows the new text and names its version in the answer while the user has edited nothing', async () => {
+    const answer = vi.fn();
+    const { rerender } = render(list(story('First text.', 3), answer, { work_item_id: 'follows' }));
+    rerender(list(story('Second text.', 4), answer, { work_item_id: 'follows' }));
+    expect(screen.getByText('Second text.')).toBeVisible();
+    expect(screen.queryByRole('alert')).toBeNull();
+    /* Nothing is edited, so no line speaks of an edit. */
+    expect(screen.queryByText(SAVES)).toBeNull();
+    await userEvent.click(screen.getByRole('button', CREATE));
+    expect(answer).toHaveBeenCalledExactlyOnceWith('write', { decision: 'allow_once', title: ticket.title, description: 'Second text.', story_version: 4 });
+  });
+
+  it('says that an edit saves to the User story, and takes its new text into an open form whose description is untouched', async () => {
+    const answer = vi.fn();
+    const { rerender } = render(list(story('First text.', 3), answer, { work_item_id: 'untouched' }));
+    await pickMore('Edit the draft');
+    expect(screen.getByText(SAVES)).toBeVisible();
+    setField('Title', 'My title');
+    rerender(list(story('Second text.', 4), answer, { work_item_id: 'untouched' }));
+    expect(screen.getByRole('textbox', { name: 'Title' })).toHaveValue('My title');
+    expect(screen.getByRole('textbox', { name: 'Description' })).toHaveValue('Second text.');
+    expect(screen.queryByRole('alert')).toBeNull();
+    await userEvent.click(screen.getByRole('button', CREATE));
+    expect(answer).toHaveBeenCalledExactlyOnceWith('write', { decision: 'allow_once', title: 'My title', description: 'Second text.', story_version: 4 });
+  });
+
+  it("keeps the user's own text, says the User story changed, and holds Create until they keep that text", async () => {
+    const answer = vi.fn();
+    const { rerender } = render(list(story('First text.', 3), answer, { work_item_id: 'keeps' }));
+    await pickMore('Edit the draft');
+    setField('Description', 'My text.');
+    expect(screen.queryByRole('alert')).toBeNull();
+    rerender(list(story('Second text.', 4), answer, { work_item_id: 'keeps' }));
+    expect(screen.getByRole('textbox', { name: 'Description' })).toHaveValue('My text.');
+    expect(screen.getByRole('alert')).toHaveTextContent(BEHIND);
+    expect(screen.getByRole('button', CREATE)).toBeDisabled();
+    /* More typing is no choice between the two texts. */
+    setField('Description', 'My longer text.');
+    expect(screen.getByRole('alert')).toHaveTextContent(BEHIND);
+    await userEvent.click(screen.getByRole('button', { name: 'Keep my text' }));
+    expect(screen.queryByRole('alert')).toBeNull();
+    await userEvent.click(screen.getByRole('button', CREATE));
+    expect(answer).toHaveBeenCalledExactlyOnceWith('write', { decision: 'allow_once', title: ticket.title, description: 'My longer text.', story_version: 4 });
+  });
+
+  it("takes the User story's text over the user's on their click, and says so again for the next change", async () => {
+    const answer = vi.fn();
+    const { rerender } = render(list(story('First text.', 3), answer, { work_item_id: 'takes' }));
+    await pickMore('Edit the draft');
+    setField('Description', 'My text.');
+    rerender(list(story('Second text.', 4), answer, { work_item_id: 'takes' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Keep my text' }));
+    rerender(list(story('Third text.', 5), answer, { work_item_id: 'takes' }));
+    expect(screen.getByRole('alert')).toHaveTextContent(BEHIND);
+    await userEvent.click(screen.getByRole('button', { name: 'Use the User story’s text' }));
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.getByText('Third text.')).toBeVisible();
+    await userEvent.click(screen.getByRole('button', CREATE));
+    expect(answer).toHaveBeenCalledExactlyOnceWith('write', { decision: 'allow_once', title: ticket.title, description: 'Third text.', story_version: 5 });
+  });
+
+  it('holds Create while the description is blank, which the sidecar takes for no ticket', async () => {
+    render(list(story('First text.', 3), vi.fn(), { work_item_id: 'blank' }));
+    await pickMore('Edit the draft');
+    setField('Description', '  ');
+    expect(screen.getByRole('button', CREATE)).toBeDisabled();
+  });
+
+  it.each([
+    ['an untouched description', { description: 'First text.' }, { description: 'Second text.', behind: false }],
+    ['the text the page now holds', { description: 'Second text.' }, { description: 'Second text.', behind: false }],
+    ["the user's own text", { description: 'My text.' }, { description: 'My text.', behind: true }],
+  ])('draws %s over a changed User story', (_label, edit, shown) => {
+    expect(ticketEditOn({ title: 'My title', from: 'First text.', ...edit }, 'Second text.')).toEqual({ title: 'My title', ...shown });
   });
 });
 

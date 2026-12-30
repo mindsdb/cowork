@@ -271,7 +271,7 @@
   font-size: 12.5px;
 }
 
-/* A work item's Description shown in place (WorkItemDescription's
+/* A work item's User story shown in place (WorkItemDescription's
    `inPlace`) draws its editor bare, as the Overview board draws the
    document: no box, no surface of its own and no format toolbar, with the
    text on the column's left edge. Cmd-B and the editor's other shortcuts

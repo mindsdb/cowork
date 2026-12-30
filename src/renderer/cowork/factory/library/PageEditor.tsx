@@ -130,7 +130,7 @@ export interface PageEditSessionProps {
   /* Whether an image pasted or dropped into the editor goes to the page's
      project Library folder, with its link in the text, and which words it
      shows (editorImagePhrases): `page` for a Library page's editor, whose
-     paste keeps the page's words, and `note` for a work item's description,
+     paste keeps the page's words, and `note` for a work item's User story,
      which says the image "can be added". Without it, the editor takes no
      image. Read when the session mounts. */
   takesImages?: ImageEditor;
@@ -167,8 +167,9 @@ interface OpenEdit {
      it in the window. */
   finish: (handOverRestored: boolean) => void;
   /* Saves the draft once the images on their way into it have their links
-     in its text, as the session's own Save does. */
-  save: () => Promise<void>;
+     in its text, as the session's own Save does, and answers whether the page
+     now holds what the editor shows. */
+  save: () => Promise<boolean>;
   /* Stores the draft for something about to quote the page, and answers the
      page's newest stored text. */
   store: () => Promise<StoredEdit>;
@@ -241,11 +242,12 @@ export function finishPageEdit(pageId: string): void {
  * Saves the page's open edit session, if there is one, once each image
  * pasted or dropped into it has its link in the draft, so a read of the page
  * that follows holds what the editor shows. A to-do's Start reads its note
- * after this. A save that fails leaves the draft in the editor, which says
- * so, and the read that follows gets the page as it was stored.
+ * after this, and Plan's Sign off waits for its User story's. A save that
+ * fails leaves the draft in the editor, which says so, and answers false. The
+ * read that follows then gets the page as it was stored.
  */
-export async function saveOpenPageEdit(pageId: string): Promise<void> {
-  await openEdits.get(pageId)?.save();
+export async function saveOpenPageEdit(pageId: string): Promise<boolean> {
+  return await openEdits.get(pageId)?.save() ?? true;
 }
 
 /* Whether an edit of the page is open in the window. */
@@ -362,11 +364,12 @@ const CONTROL_CHARACTER_NAMES: Readonly<Record<SpecialCharacterName, string>> = 
 };
 
 /* The failed saves no later attempt of the same text can land: the page is
-   gone or archived, or the Library refused the text itself. Retry shows
-   for every other failure, which a later attempt can get past: the sidecar
-   answers again, the disk frees up, the window gets its proof back, the
-   Library updates, or the user trims the text. */
-const RETRY_CANNOT_LAND: ReadonlySet<SaveFailure> = new Set<SaveFailure>(['not_found', 'invalid']);
+   gone or archived, the Library refused the text itself, or the text lacks
+   the signed plan (`user_story_signed`), which Merge on the newer version's
+   line brings in. Retry shows for every other failure, which a later attempt
+   can get past: the sidecar answers again, the disk frees up, the window gets
+   its proof back, the Library updates, or the user trims the text. */
+const RETRY_CANNOT_LAND: ReadonlySet<SaveFailure> = new Set<SaveFailure>(['not_found', 'invalid', 'user_story_signed']);
 
 function draftFile(draft: PageDraft): EditorText {
   return { text: draft.text, separator: draft.separator, bom: draft.bom };
@@ -634,7 +637,8 @@ export function PageEditSession({
   }, [noteChange, draft]);
   const { keep: keepRestored, hold: holdRestored } = useUntouchedDraft(
     opening.kind === 'open' && opening.restoredAt !== null, handOver);
-  const { newer, versions } = useNewerVersion({ pageId: opened.page_id, baseVersion, ownVersions, headVersion, connected });
+  const { newer, versions } = useNewerVersion({ pageId: opened.page_id, baseVersion, ownVersions, headVersion, connected,
+    refused: state.kind === 'failed' && state.reason === 'user_story_signed' });
   /* The paste reads its words in the language of the moment. A link that
      lands after the page closed goes into the text the closing save waits to
      send. Merge and Discard wait for the pastes, so no editor of a session
@@ -684,7 +688,7 @@ export function PageEditSession({
         else holdRestored(false);
         void close().then(outcome => finished.current(outcome));
       },
-      save: async () => { await latestSave.current?.(); },
+      save: async () => (await latestSave.current?.())?.state.kind !== 'failed',
       store: async () => ({
         ...await latestStore.current?.() ?? { save: 'failed', stored: null }, attachmentName: attachmentNameOf(opened),
       }),

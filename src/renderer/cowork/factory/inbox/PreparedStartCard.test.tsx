@@ -249,6 +249,30 @@ describe('Plan’s card on a prepared work item', () => {
     expect(effort()).toHaveTextContent(/^Medium$/);
   });
 
+  it("folds the coordinator's notes for Plan under its reason, and says whose reading they are once open", async () => {
+    show('small_fix', suggestion({ notes: '- The test waits on a **fixed port**.\n- Ask about the timeout.' }));
+    const fold = within(card()).getByRole('button', { name: 'The coordinator’s notes' });
+    expect(fold).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText('Ask about the timeout.')).toBeNull();
+    await userEvent.click(fold);
+    expect(fold).toHaveAttribute('aria-expanded', 'true');
+    expect(within(card()).getByText('fixed port').closest('li')).toHaveTextContent('The test waits on a fixed port.');
+    expect(within(card()).getByText('Ask about the timeout.')).toBeVisible();
+    expect(within(card()).getByText('This is the coordinator’s reading, not your words.')).toBeVisible();
+    expect(within(card()).getByText('One flaky test.')).toBeVisible();
+  });
+
+  it("offers no notes where the coordinator left none, or on another agent's card, whose start line quotes none", () => {
+    const view = show('small_fix', suggestion({ notes: null }));
+    expect(screen.queryByRole('button', { name: 'The coordinator’s notes' })).toBeNull();
+    view.unmount();
+    const pr = firstStart('pr_review');
+    show('pr_review', suggestion({ work_kind: 'pr_review', notes: 'Read the tests first.' }),
+      [{ ...pr, proposal: { ...pr.proposal!, flow_agent: 'pr_review' } }]);
+    expect(screen.getByRole('region', { name: 'PR review' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'The coordinator’s notes' })).toBeNull();
+  });
+
   it('marks only the model when the suggestion names only a model', async () => {
     show('small_fix', suggestion({ work_kind: null, model: 'claude-opus-5-5', depth: null }));
     await waitFor(() => expect(model()).toHaveTextContent(/^Opus 5\.5Suggested$/));

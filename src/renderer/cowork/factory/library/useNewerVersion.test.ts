@@ -112,6 +112,16 @@ it('lists at once when the page\'s head moves', async () => {
   expect(result.current.newer).toEqual(version(6));
 });
 
+it("lists at once when the sidecar refuses a save for a newer version's text", async () => {
+  const { result, rerender } = watch();
+  await wait();
+  versions = [version(6, 'user'), version(5, 'user')];
+  rerender({ pageId: PAGE, baseVersion: 5, ownVersions: new Set(), headVersion: 5, connected: true, refused: true });
+  await wait();
+  expect(listings()).toBe(2);
+  expect(result.current.newer).toEqual(version(6, 'user'));
+});
+
 it('lists when the window gains focus', async () => {
   const { result } = watch();
   await wait();

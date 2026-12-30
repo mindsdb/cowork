@@ -12,6 +12,10 @@ export interface UseNewerVersionOptions {
   headVersion: number;
   /* False while the sidecar is unreachable. Nothing lists until it is back. */
   connected: boolean;
+  /* The sidecar refused the draft's save, since a newer version holds text the
+     draft lacks. It lists at once, so the line that offers Show diff and Merge
+     shows beside the refusal. */
+  refused?: boolean;
   /* How often to list while the window is visible. */
   intervalMs?: number;
 }
@@ -57,13 +61,14 @@ function newestOther(versions: readonly PageVersion[], baseVersion: number, ownV
  * right after this edit's own save, when that save was based on a version
  * older than the answer. Listing the versions also runs the sidecar's
  * outside-change check, which keeps an outside edit as its own version before
- * it answers. The hook lists when it mounts, when the head moves, when the
- * window gains focus or shows again, and every `intervalMs` while the window
- * is visible. It lists nothing while disconnected. Each list aborts the one
- * before it, and a failed list keeps the last answer.
+ * it answers. The hook lists when it mounts, when the head moves, when a save
+ * is refused for a newer version (`refused`), when the window gains focus or
+ * shows again, and every `intervalMs` while the window is visible. It lists
+ * nothing while disconnected. Each list aborts the one before it, and a failed
+ * list keeps the last answer.
  */
 export function useNewerVersion({
-  pageId, baseVersion, ownVersions, headVersion, connected, intervalMs = INTERVAL_MS,
+  pageId, baseVersion, ownVersions, headVersion, connected, refused = false, intervalMs = INTERVAL_MS,
 }: UseNewerVersionOptions): NewerVersions {
   const [listing, setListing] = useState<Listing>({ pageId, versions: null });
   if (listing.pageId !== pageId) setListing({ pageId, versions: null });
@@ -95,7 +100,7 @@ export function useNewerVersion({
       window.removeEventListener('focus', list);
       request?.abort();
     };
-  }, [pageId, headVersion, connected, intervalMs]);
+  }, [pageId, headVersion, connected, refused, intervalMs]);
   const versions = listing.pageId === pageId && listing.versions ? listing.versions : NO_VERSIONS;
   return { newer: newestOther(versions, baseVersion, ownVersions), versions };
 }

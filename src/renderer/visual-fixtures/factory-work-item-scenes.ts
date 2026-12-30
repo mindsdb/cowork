@@ -59,7 +59,7 @@ export interface Scene {
   /* The tray sends made from the work item's pages. */
   sends: TraySendRow[];
   pages: PageDetail[];
-  /* The description's versions, newest first, and each one's body. */
+  /* The User story's versions, newest first, and each one's body. */
   versions: PageVersion[];
   versionBody: (version: number, pageId?: string) => string;
   findingsSync?: FindingsSyncState;
@@ -118,7 +118,7 @@ function at(day: number, hours: number, minutes: number): string {
 const tue = (hours: number, minutes: number) => at(0, hours, minutes);
 const mon = (hours: number, minutes: number) => at(-1, hours, minutes);
 /* Within 4:38 PM the boards order three things: Review's PR #812 findings
-   page at 4:38:00, its note to the Description 10 seconds later, then the
+   page at 4:38:00, its note to the User story 10 seconds later, then the
    backoff agent's start 10 seconds after that, so Activity lists the start
    above the note. The capture's clock is 4:41:30, so all three read
    "3 min ago" and the sign-off ask of 4:39 reads "2 min ago", as the boards
@@ -212,7 +212,7 @@ function cost(sessionId: string, usd: number, minutes: number) {
     cost_unavailable: false };
 }
 
-/* The pages the sync job lists, and its description with Build's note. */
+/* The pages the sync job lists, and its User story with Build's note. */
 const DESCRIPTION = 'The sync job gives up after one timeout, so a slow API call leaves the nightly import half done. '
   + 'Add a retry with backoff: three tries, and log each one with its wait.';
 const BUILD_NOTE = 'The API client already has a timeout setting, so the retry wraps the call and keeps that timeout.';
@@ -230,7 +230,7 @@ function pagesWith(note: boolean): PageDetail[] {
     page('gives-up', 'The sync job gives up after one timeout', '## What I found\n\nThe sync job stops after its first timeout.', 'findings', {
       writer_name: 'Plan', writer_flow_agent: 'start_work', writer_session_id: 'retry-start', updated_at: mon(9, 47),
     }),
-    page('note', 'Add retry to the sync job', note ? DESCRIPTION + '\n\n- ' + BUILD_NOTE : DESCRIPTION, 'note', {
+    page('note', 'Add retry to the sync job', note ? DESCRIPTION + '\n\n- ' + BUILD_NOTE : DESCRIPTION, 'user_story', {
       writer_name: null, writer_flow_agent: null, writer_session_id: null, version: note ? 2 : 1, head_version: note ? 2 : 1,
       updated_at: note ? tue(10, 50) : mon(8, 38),
     }),
@@ -673,7 +673,7 @@ flowchart LR
 - [ ] Regression test: a retry after a partial write leaves one row per record ID.
 - [ ] Negative: a 400 is not retried.`;
 const REVIEW_NOTE = 'The backoff had no upper wait, and a 400 was retried. Both fixes are on PR #812.';
-/* The Description's Markdown at a version: the ticket, then the notes Build
+/* The User story's Markdown at a version: the ticket, then the notes Build
    and Review added after it. */
 const ticketBody = (version: number) => [TICKET, ...(version >= 2 ? [BUILD_NOTE] : []), ...(version >= 3 ? [REVIEW_NOTE] : [])].join('\n\n');
 
@@ -749,7 +749,7 @@ function findingsScene(): Scene {
       finding('limits', 'Retry limits: three tries stay under the API’s rate limit', 'Ask about retry limits', null, 'answer', tue(16, 0)),
       finding('calls-api', 'Where the sync job calls the API', 'Build', 'build', 'build', tue(14, 15)),
       finding('gives-up', 'The sync job gives up after one timeout', 'Plan', 'start_work', 'retry-start', tue(9, 50)),
-      page('note', 'Add retry to the sync job', ticketBody(3), 'note', {
+      page('note', 'Add retry to the sync job', ticketBody(3), 'user_story', {
         writer_name: null, writer_flow_agent: null, writer_session_id: null, version: 3, head_version: 3, updated_at: reviewNoteAt,
       }),
     ],
@@ -1333,7 +1333,7 @@ function flakyScene(name: FlakySceneName): Scene {
       findingOf('reads-cookie', 'Where the login test reads the session cookie', 'Build', 'build', flakyBuild.session_id, tue(10, 31)),
       findingOf(FINDING_ID, 'Login flake: the cookie parser throws on an empty Set-Cookie header', 'Plan', 'start_work', flakyPlan.session_id,
         tue(10, 8)),
-      page(FLAKY_NOTE_ID, flaky.title, FLAKY_NOTE, 'note', { work_item_id: flaky.id, work_item_title: flaky.title, writer_name: null,
+      page(FLAKY_NOTE_ID, flaky.title, FLAKY_NOTE, 'user_story', { work_item_id: flaky.id, work_item_title: flaky.title, writer_name: null,
         writer_flow_agent: null, writer_session_id: null, updated_at: tue(10, 44) }),
     ],
     versions: [{ ...userVersion, page_id: FLAKY_NOTE_ID, created_at: mon(16, 20) }],
