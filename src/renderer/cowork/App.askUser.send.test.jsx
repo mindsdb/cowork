@@ -833,7 +833,7 @@ describe('interrupted stream recovery', () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it.each(['pending question', 'unavailable transcript', 'older completed turn', 'missing turn identity'])(
-    'preserves partial text and an error after real EOF with %s history', async (historyKind) => {
+    'keeps the partial text and quietly gets the latest updates after a real EOF with %s history', async (historyKind) => {
       const user = userEvent.setup();
       const composer = await openTask(user);
       spies.useActualStreams = true;
@@ -864,7 +864,10 @@ describe('interrupted stream recovery', () => {
 
       await send(user, composer, 'do something');
 
-      expect(await screen.findByText(/interrupted before it finished/i)).toBeInTheDocument();
+      // A dropped connection, not a failed turn (ENG-6107): a calm status
+      // while the app reaches the turn again, not the error.
+      expect(await screen.findByText(/Getting the latest updates/)).toBeInTheDocument();
+      expect(screen.queryByText(/interrupted before it finished/i)).toBeNull();
       expect(screen.getByText('Partial answer survives')).toBeInTheDocument();
       expect(screen.getByText('do something')).toBeInTheDocument();
       expect(spies.fetchSession).toHaveBeenCalledWith('conv-a', { timeoutMs: 10_000 });
@@ -1292,6 +1295,59 @@ describe('interrupted stream recovery', () => {
     expect(await screen.findByText('The provider rejected the request.')).toBeInTheDocument();
     expect(screen.getAllByText('The provider rejected the request.')).toHaveLength(1);
     expect(screen.queryByRole('button', { name: 'Stop generation' })).not.toBeInTheDocument();
+  });
+});
+
+describe('coming back to a turn the page left behind (ENG-6107)', () => {
+  const PENDING = { messages: [{ id: 'user-current', role: 'user', content: 'do something' }] };
+  const drop = async (event, { history = PENDING, inFlight = false } = {}) => {
+    const user = fakeClock();
+    const composer = await openTask(user);
+    spies.fetchSession.mockResolvedValue(PENDING);
+    await send(user, composer, 'do something');
+    spies.fetchSession.mockResolvedValue(history);
+    if (inFlight) spies.fetchInFlightStatus.mockResolvedValue({ in_flight: true });
+    const handle = await waitForStream();
+    await emit({ type: 'response.created', conversation_id: 'conv-a', user_message_id: 'user-current' });
+    await emit({ type: 'response.output_text.delta', delta: 'Halfway there' });
+    await act(async () => { handle.opts.onError('The connection was lost.', { user_message_id: 'user-current', ...event }); });
+    return handle;
+  };
+
+  it('reattaches at once to a turn still running, with no error', async () => {
+    const tails = streams.filter((s) => s.kind === 'tail').length;
+    await drop({ code: 'stream_error', woke: true }, { inFlight: true });
+    // At once, not after the first two-second wait, and never as an error.
+    await settle(100);
+    await waitFor(() => expect(streams.filter((s) => s.kind === 'tail').length).toBeGreaterThan(tails));
+    expect(screen.queryByText('The connection was lost.')).toBeNull();
+  });
+
+  it('shows a turn that finished meanwhile as finished, and reloads its artifacts', async () => {
+    spies.fetchInFlightStatus.mockResolvedValue({ in_flight: false });
+    const artifactLoads = spies.fetchArtifactsStrict.mock.calls.length;
+    await drop({ code: 'stream_error', woke: true }, { history: { messages: [
+      { id: 'user-current', role: 'user', content: 'do something' },
+      { id: 'assistant-current', role: 'assistant', content: 'All done', _turnComplete: true },
+    ] } });
+    await settle(100);
+    expect(await screen.findByText('All done')).toBeInTheDocument();
+    expect(screen.queryByText(/Getting the latest updates/)).toBeNull();
+    expect(screen.queryByText('The connection was lost.')).toBeNull();
+    await waitFor(() => expect(spies.fetchArtifactsStrict.mock.calls.length).toBeGreaterThan(artifactLoads));
+  });
+
+  it('shows the error, with Try now, only after five tries have missed', async () => {
+    spies.fetchInFlightStatus.mockRejectedValue(new Error('offline'));
+    await drop({ code: 'stream_error' });
+    expect(await screen.findByText(/Getting the latest updates/)).toBeInTheDocument();
+    // 2 + 4 + 8 + 15 s: four tries missed, still quiet.
+    await settle(2000 + 4000 + 8000 + 15000 + 500);
+    expect(screen.getByText(/Getting the latest updates/)).toBeInTheDocument();
+    await settle(30000);
+    expect(await screen.findByText('The connection was lost.')).toBeInTheDocument();
+    expect(screen.queryByText(/Getting the latest updates/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Try now' })).toBeInTheDocument();
   });
 });
 

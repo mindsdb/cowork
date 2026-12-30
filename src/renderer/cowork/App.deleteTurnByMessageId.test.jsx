@@ -946,6 +946,7 @@ describe('a late reopen page that ends before rows the client added since', () =
       : Promise.resolve({ status: 'ok', task: baseTask({ id, title: 'Beta task' }) })));
     await user.click(screen.getByText('Beta task'));
     await user.click(screen.getByText('Alpha task'));
+    await waitFor(() => expect(release).toBeTypeOf('function'));
     const composer = await waitFor(() => {
       const ta = document.querySelector('textarea');
       if (!ta) throw new Error('composer not mounted');

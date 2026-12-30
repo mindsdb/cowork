@@ -34,6 +34,9 @@ interface Reply {
 
 const FIXTURE = fs.readFileSync(path.resolve('e2e/helpers/in-app-browser-fixture.html'));
 const SESSION = 't-e2e0123456789abcdef0123';
+/* Select-all and the app menu's Close and Reload take Command on macOS and
+   Control elsewhere. */
+const MENU_MODIFIER = process.platform === 'darwin' ? 'Meta' : 'Control';
 
 let server: http.Server;
 let origin: string;
@@ -197,8 +200,9 @@ test('clicks and double-clicks with trusted events', async () => {
 test('types key by key into a field, and refuses the password field', async () => {
   const name = await element('Name');
   expect((await act({ action: 'type', element: name, text: 'Ada' })).status).toBe(200);
-  // Shift is held for the capital, as a person types it.
-  await expect.poll(() => log.filter((e) => e.type === 'keydown' && e.target === 'name').map((e) => e.key)).toEqual(['Shift', 'A', 'd', 'a']);
+  // Select-all comes first, so the text replaces what the field held. Shift is
+  // held for the capital, as a person types it.
+  await expect.poll(() => log.filter((e) => e.type === 'keydown' && e.target === 'name').map((e) => e.key)).toEqual([MENU_MODIFIER, 'a', 'Shift', 'A', 'd', 'a']);
   expect(log.filter((e) => e.target === 'name').every((e) => e.isTrusted)).toBe(true);
   const snapshot = await page();
   expect(snapshot.elements.find((e: { name: string }) => e.name === 'Name').value).toBe('Ada');
@@ -230,9 +234,6 @@ test('turns shared workers off, since their WebSockets skip the request listener
   await openAt('/features');
   await expect.poll(async () => (await page()).text).toContain('SharedWorker: undefined');
 });
-
-/* The app menu's Close and Reload take Command on macOS and Control elsewhere. */
-const MENU_MODIFIER = process.platform === 'darwin' ? 'Meta' : 'Control';
 
 test("keeps the agent's close and reload chords in the page, away from the pane's claims and the app menu", async () => {
   await openAt('/form');

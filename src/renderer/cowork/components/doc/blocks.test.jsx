@@ -4,6 +4,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { CodeBlock, DocImageLoader, ImageBlock, MetricsBlock } from './blocks';
 import { PendingEdits } from './useSaveIndicator';
+import { TogetherContext } from './coedit/TogetherContext';
 import { DOC_CODE_MAX_CHARS } from '../markdown/hljs';
 
 // What the picture is drawn from; drawing it is DiagramView's own test.
@@ -321,5 +322,31 @@ describe('CodeBlock as a diagram', () => {
     render(<CodeBlock block={diagram()} editable={false} onOps={() => {}} />);
     to('Code');
     expect(source()).toHaveAttribute('readonly');
+  });
+});
+
+describe('CodeBlock in a doc edited together', () => {
+  const show = (block, onOps) => <TogetherContext.Provider value={/** @type {any} */ ({})}><CodeBlock block={block} editable onOps={onOps} /></TogetherContext.Provider>;
+  const box = () => screen.getByRole('textbox', { name: 'Code' });
+
+  it('says which code its edit was made from', () => {
+    const onOps = vi.fn();
+    const { rerender } = render(show(code(), onOps));
+    box().focus();
+    fireEvent.change(box(), { target: { value: 'let a = 12;' } });
+    rerender(show(code({ code: '// note\nlet a = 1;' }), onOps));
+    fireEvent.blur(box());
+    expect(onOps).toHaveBeenCalledWith([{ op: 'update', id: 'b_c', set: { code: 'let a = 12;' }, was: { code: 'let a = 1;' } }]);
+  });
+
+  it('left with nothing typed, it shows what others wrote and sends nothing', () => {
+    const onOps = vi.fn();
+    const { rerender } = render(show(code(), onOps));
+    box().focus();
+    rerender(show(code({ code: 'let b = 2;' }), onOps));
+    expect(box()).toHaveValue('let a = 1;');
+    fireEvent.blur(box());
+    expect(box()).toHaveValue('let b = 2;');
+    expect(onOps).not.toHaveBeenCalled();
   });
 });
