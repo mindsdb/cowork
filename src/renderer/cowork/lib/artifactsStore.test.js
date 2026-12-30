@@ -25,7 +25,9 @@ import {
   revalidate,
   scopeKeyOf,
   setArtifactsScope,
+  useArtifactLiveness,
 } from './artifactsStore';
+import { renderHook } from '@testing-library/react';
 
 const serverCard = (o = {}) => ({
   id: '7db94eb8',
@@ -247,16 +249,73 @@ describe('born', () => {
     expect(artifactDeletedNow(chatCard())).toBe(false);
   });
 
-  it('expires once a load started after it completes', async () => {
+  it('expires once the list has been read again at every re-check and still lacks it', async () => {
     // Otherwise born would permanently mask an out-of-app deletion (§8.7),
     // which is the very symptom this ticket is about.
-    vi.mocked(fetchArtifactsStrict).mockResolvedValue([]);
-    setArtifactsScope(SCOPE);
-    await revalidate();
-    noteArtifactCreated(chatCard());
-    await revalidate();
+    vi.useFakeTimers();
+    try {
+      vi.mocked(fetchArtifactsStrict).mockResolvedValue([]);
+      setArtifactsScope(SCOPE);
+      await revalidate();
+      noteArtifactCreated(chatCard());
+      await revalidate();
+      // The turn-end load missed it: covered while the list is read again.
+      expect(artifactDeletedNow(chatCard())).toBe(false);
+      const calls = vi.mocked(fetchArtifactsStrict).mock.calls.length;
+      for (const wait of [2000, 5000, 10000]) {
+        await vi.advanceTimersByTimeAsync(wait);
+        expect(artifactDeletedNow(chatCard())).toBe(false);
+      }
+      await vi.advanceTimersByTimeAsync(20000);
+      expect(vi.mocked(fetchArtifactsStrict).mock.calls.length).toBe(calls + 4);
+      expect(artifactDeletedNow(chatCard())).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 
-    expect(artifactDeletedNow(chatCard())).toBe(true);
+  it('stays alive when a re-check finds an artifact the server listed late', async () => {
+    // The server moves a turn's artifact into the project just after the turn
+    // ends, so the turn-end load can miss it (ENG-6072).
+    vi.useFakeTimers();
+    try {
+      vi.mocked(fetchArtifactsStrict).mockResolvedValue([]);
+      setArtifactsScope(SCOPE);
+      await revalidate();
+      noteArtifactCreated(chatCard());
+      await revalidate();
+      expect(artifactDeletedNow(chatCard())).toBe(false);
+      vi.mocked(fetchArtifactsStrict).mockResolvedValue([serverCard()]);
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(artifactDeletedNow(chatCard())).toBe(false);
+      // Confirmed: no more re-checks.
+      const calls = vi.mocked(fetchArtifactsStrict).mock.calls.length;
+      await vi.advanceTimersByTimeAsync(60000);
+      expect(vi.mocked(fetchArtifactsStrict).mock.calls.length).toBe(calls);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('reads the list again when the window comes back, at most every few seconds', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.mocked(fetchArtifactsStrict).mockResolvedValue([]);
+      setArtifactsScope(SCOPE);
+      const { unmount } = renderHook(() => useArtifactLiveness(chatCard()));
+      await vi.advanceTimersByTimeAsync(0);
+      const calls = vi.mocked(fetchArtifactsStrict).mock.calls.length;
+      window.dispatchEvent(new Event('focus'));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(vi.mocked(fetchArtifactsStrict).mock.calls.length).toBe(calls);
+      await vi.advanceTimersByTimeAsync(3000);
+      document.dispatchEvent(new Event('visibilitychange'));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(vi.mocked(fetchArtifactsStrict).mock.calls.length).toBe(calls + 1);
+      unmount();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('does not expire an entry added while a load was already in flight', async () => {

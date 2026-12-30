@@ -20,6 +20,14 @@
 //                existed is authoritative about it either way, and a born entry
 //                that outlived that would permanently mask a deletion made
 //                outside the app.
+//   _unconfirmed born cards a successful load did NOT list. The server can move
+//                a turn's artifact into the project just after the turn ends,
+//                so the turn-end load may miss it: those cards keep their cover
+//                while the list is read again at RECHECK_DELAYS_MS, and read as
+//                deleted only if the last of those reads still lacks them.
+//
+// The list is also read again when the window comes back (focus, or the page
+// turning visible), throttled, so a card never waits for a reload to catch up.
 
 import { useSyncExternalStore } from 'react';
 
@@ -55,6 +63,19 @@ let _bornPending = null;
 // `_born` ∪ `_bornPending`, precomputed so the hook's getSnapshot allocates
 // nothing (it runs on every render of every card).
 let _bornEffective = _born;
+// The cards behind `_born` and `_bornPending`, so a load can tell which of
+// them it failed to list.
+let _bornCards = [];
+let _bornPendingCards = [];
+// Born cards the last successful load lacked, and the re-check they wait for.
+const RECHECK_DELAYS_MS = [2000, 5000, 10000, 20000];
+let _unconfirmed = [];
+let _recheckStep = 0;
+let _recheckTimer = null;
+// A window coming back reads the list again, at most this often.
+const FOCUS_RELOAD_MIN_MS = 3000;
+let _lastLoadAt = 0;
+let _windowListening = false;
 let _inFlight = null;
 // Bumped by every load and every scope change, so a resolved-but-superseded
 // request cannot write a stale index.
@@ -68,7 +89,60 @@ const _changeListeners = new Set();
 const _renamedAtGen = new Map();
 
 function _recomputeBorn() {
-  _bornEffective = _bornPending ? mergeArtifactIndex(_born, _bornPending) : _born;
+  const born = _bornPending ? mergeArtifactIndex(_born, _bornPending) : _born;
+  _bornEffective = _unconfirmed.length ? mergeArtifactIndex(born, buildArtifactIndex(_unconfirmed)) : born;
+}
+
+function _stopRechecks() {
+  if (_recheckTimer) clearTimeout(_recheckTimer);
+  _recheckTimer = null;
+  _recheckStep = 0;
+}
+
+// After a successful load: the announced cards it listed are confirmed; the
+// rest stay covered until the last scheduled re-check has also missed them.
+function _settleAnnounced(announcedNow) {
+  const missing = [];
+  for (const card of [..._unconfirmed, ...announcedNow]) {
+    if (!card || matchesIndex(card, _index)) continue;
+    // One entry per artifact: the stream announces a card on every event.
+    if (missing.some((kept) => matchesIndex(card, buildArtifactIndex([kept])))) continue;
+    missing.push(card);
+  }
+  const fresh = announcedNow.some((card) => missing.includes(card));
+  if (!missing.length) {
+    _unconfirmed = [];
+    _stopRechecks();
+    return;
+  }
+  if (fresh) _stopRechecks();
+  if (_recheckStep >= RECHECK_DELAYS_MS.length) {
+    // Read again at every delay and still not listed: it is gone.
+    _unconfirmed = [];
+    _stopRechecks();
+    return;
+  }
+  _unconfirmed = missing;
+  if (!_recheckTimer) {
+    _recheckTimer = setTimeout(() => {
+      _recheckTimer = null;
+      _recheckStep += 1;
+      _load({ fresh: true }).catch(() => {});
+    }, RECHECK_DELAYS_MS[_recheckStep]);
+  }
+}
+
+function _onWindowBack() {
+  if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+  if (_subscribers.size === 0 || Date.now() - _lastLoadAt < FOCUS_RELOAD_MIN_MS) return;
+  _load().catch(() => {});
+}
+
+function _listenToWindow() {
+  if (_windowListening || typeof window === 'undefined') return;
+  _windowListening = true;
+  window.addEventListener('focus', _onWindowBack);
+  document.addEventListener('visibilitychange', _onWindowBack);
 }
 
 function _setCards(cards) {
@@ -109,7 +183,9 @@ async function _load({ fresh = false } = {}) {
   // succeeds. Anything born while it runs lands in the fresh `_born` and
   // survives, because this load's snapshot cannot contain it.
   _bornPending = _bornPending ? mergeArtifactIndex(_bornPending, _born) : _born;
+  _bornPendingCards = [..._bornPendingCards, ..._bornCards];
   _born = emptyArtifactIndex();
+  _bornCards = [];
   _recomputeBorn();
   _inFlight = (async () => {
     try {
@@ -131,13 +207,19 @@ async function _load({ fresh = false } = {}) {
         const before = previous.get(c?.id);
         if (c?.id && before !== undefined && c.title && before !== c.title) _notifyRenamed(c.id, c.title);
       }
+      _lastLoadAt = Date.now();
+      const announced = _bornPendingCards;
       _bornPending = null;
+      _bornPendingCards = [];
+      _settleAnnounced(announced);
     } catch {
       if (gen !== _loadGen) return;
       // Fail open. Keep whatever index we had (null on a first failure) and give
       // the born entries their cover back — this load established nothing.
       _born = mergeArtifactIndex(_born, _bornPending);
+      _bornCards = [..._bornPendingCards, ..._bornCards];
       _bornPending = null;
+      _bornPendingCards = [];
     } finally {
       if (gen === _loadGen) {
         _inFlight = null;
@@ -165,7 +247,12 @@ export function setArtifactsScope(scope) {
   _loadGen += 1;
   _inFlight = null;
   _born = mergeArtifactIndex(_born, _bornPending);
+  _bornCards = [..._bornPendingCards, ..._bornCards, ..._unconfirmed];
   _bornPending = null;
+  _bornPendingCards = [];
+  _born = mergeArtifactIndex(_born, buildArtifactIndex(_unconfirmed));
+  _unconfirmed = [];
+  _stopRechecks();
   _index = null;
   _setCards([]);
   _recomputeBorn();
@@ -195,6 +282,7 @@ export function noteArtifactCreated(card) {
   // per token.
   if (!card || matchesIndex(card, _bornEffective)) return;
   _born = mergeArtifactIndex(_born, buildArtifactIndex([card]));
+  _bornCards = [..._bornCards, card];
   _recomputeBorn();
   _emit();
 }
@@ -281,6 +369,7 @@ export function artifactDeletedNow(card, { live = false } = {}) {
 
 function _subscribe(notify) {
   _subscribers.add(notify);
+  _listenToWindow();
   // Lazy first load, deferred out of the current render cycle — calling _load()
   // synchronously inside useSyncExternalStore's subscribe can emit before the
   // tree finishes mounting (same reason skillsStore._subscribe defers).
@@ -348,6 +437,11 @@ export function __resetForTests() {
   _tombstones = emptyArtifactIndex();
   _born = emptyArtifactIndex();
   _bornPending = null;
+  _bornCards = [];
+  _bornPendingCards = [];
+  _unconfirmed = [];
+  _stopRechecks();
+  _lastLoadAt = 0;
   _inFlight = null;
   _loadGen += 1;
   _recomputeBorn();
