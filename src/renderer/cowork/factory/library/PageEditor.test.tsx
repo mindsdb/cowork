@@ -601,6 +601,19 @@ it('shows Saving… from the first change through the idle save, then Saved afte
   expect(state.saves).toHaveLength(1);
 });
 
+it('off a Mac, saves and shows the Markdown from the controls around the editor on a Russian keyboard', async () => {
+  const mac = vi.spyOn(host, 'isMac').mockReturnValue(false);
+  try {
+    const state = sidecar(findings, [PAGE_1]);
+    render(<LibraryPage {...pageProps} summary={findings} />);
+    append(await openEditor(), 'Mine.\n');
+    fireEvent.keyDown(document.body, { key: 'Ь', code: 'KeyM', keyCode: 77, ctrlKey: true, shiftKey: true });
+    expect(markdownToggle()).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.keyDown(markdownToggle(), { key: 'ы', code: 'KeyS', keyCode: 83, ctrlKey: true });
+    await waitFor(() => expect(state.saves).toEqual([{ base_version: 1, body_markdown: PAGE_1 + 'Mine.\n' }]));
+  } finally { mac.mockRestore(); }
+});
+
 it('keeps the failure and Retry visible until the retry succeeds', async () => {
   const user = userEvent.setup();
   const state = sidecar(retrySaved, [PAGE_1]);

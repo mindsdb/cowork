@@ -319,7 +319,8 @@ export function ProjectSettingsModal({
   useEffect(() => {
     if (!open) {
       if (suspended) {
-        resumeWithoutReset.current = true;
+        // A form that is hidden before it first showed has no draft yet, so it still fills as it opens.
+        resumeWithoutReset.current = initializedProjectId.current !== undefined;
         scrollBack.current = bodyScroll.current;
         return;
       }
@@ -534,6 +535,7 @@ export function ProjectSettingsModal({
       maxHeight="min(720px, 88vh)"
       labelledBy="code-project-settings-title"
       dismissible={!busy && !skillsSaving && !cloning}
+      waitsForSignInTab
     >
       <ModalHeader
         id="code-project-settings-title"

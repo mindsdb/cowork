@@ -4,7 +4,7 @@ import { shortWorkItemId } from '../../../../shared/factory-worktree';
 import { selectedAmong, toggleId } from '../../components/collection/useSelection';
 import { Checkbox } from '../../components/ui/Checkbox';
 import { holdsCommand, usesMacShortcuts } from '../../lib/shortcutLabel';
-import { acceptsFactoryShortcut } from '../keys/factoryKeys';
+import { acceptsFactoryShortcut, factoryChordKey } from '../keys/factoryKeys';
 import { useWorkItemActions, type BlockableAction } from '../keys/workItemActions';
 import { canMoveWorkItem, canRemindWorkItem, type InboxEntry } from './inboxModel';
 
@@ -173,8 +173,8 @@ export function useWorkItemListKeys(entries: readonly InboxEntry[], open: (id: s
 
   function onKeyDown(event: KeyboardEvent<HTMLElement>) {
     const target = event.target;
-    const key = event.key.toLowerCase();
     const command = holdsCommand(event);
+    const key = command ? factoryChordKey(event.nativeEvent) : event.key.toLowerCase();
     const plainMove = !event.shiftKey && !command && (key === 'j' || key === 'k');
     /* Of Cmd and Ctrl, the one that is not the platform's shortcut key takes nothing here. */
     if (!(target instanceof Element) || !event.currentTarget.contains(target) || event.altKey || (usesMacShortcuts() ? event.ctrlKey : event.metaKey) ||

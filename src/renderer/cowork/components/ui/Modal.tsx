@@ -115,6 +115,8 @@ export interface ModalProps {
   finalFocus?: Dialog.Popup.Props['finalFocus'];
   /** For a dialog that can show the harness rows: it closes as a row's Sign in opens its tab in the Terminal panel, and leaves focus to that tab. */
   closesForSignInTab?: boolean;
+  /** For a dialog whose owner hides it, with its draft, while a sign-in tab needs the Terminal (useWaitForSignInTab): it leaves focus to that tab too. */
+  waitsForSignInTab?: boolean;
   children?: ReactNode;
 }
 
@@ -161,6 +163,7 @@ export function Modal({
   initialFocus, // Base UI's Dialog.Popup initialFocus: where focus goes when the dialog opens.
   finalFocus, // Base UI's Dialog.Popup finalFocus: where focus goes when the dialog closes.
   closesForSignInTab = false,
+  waitsForSignInTab = false,
   children,
 }: ModalProps) {
   const sz = SIZES[size] || SIZES.md;
@@ -208,7 +211,8 @@ export function Modal({
     return () => clearTimeout(timer);
   }, [open]);
 
-  const signInTabFocus = useCloseForSignInTab(open && closesForSignInTab, () => onClose?.());
+  const leavesForSignInTab = closesForSignInTab || waitsForSignInTab;
+  const signInTabFocus = useCloseForSignInTab(open && leavesForSignInTab, () => { if (closesForSignInTab) onClose?.(); });
 
   // The element that had focus as the dialog opened, read as it renders
   // open, before Base UI moves focus into it. It stays after a close, which
@@ -270,7 +274,7 @@ export function Modal({
         >
           <Dialog.Popup
             aria-modal="true"
-            {...(closesForSignInTab && CLOSES_FOR_SIGN_IN_TAB)}
+            {...(leavesForSignInTab && CLOSES_FOR_SIGN_IN_TAB)}
             ref={popupRef}
             initialFocus={initialFocus}
             finalFocus={returnFocus}

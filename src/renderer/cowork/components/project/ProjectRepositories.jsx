@@ -44,8 +44,10 @@ function unparsedCommand(resources, drafts) {
    card's place and calls back once it closes, so the card reads the project
    again; without it, the card's own dialog edits the repositories. It is
    given only while Factory runs the project's agents, so it also turns on
-   the Claude Code trust question and each repository's trust line. */
-export default function ProjectRepositories({ project, connections, onNavigateToConnectors, onOpenProjectKinds, onOpenProjectSettings, allowRepositoryImport = false, suspended = false }) {
+   the Claude Code trust question and each repository's trust line.
+   endSignInWait is set while a sign-in tab keeps the dialogs here away
+   (useWaitForSignInTab), and a click that asks for one calls it. */
+export default function ProjectRepositories({ project, connections, onNavigateToConnectors, onOpenProjectKinds, onOpenProjectSettings, allowRepositoryImport = false, suspended = false, endSignInWait = null }) {
   const { t } = useTranslation('code');
   const { t: tFactory } = useTranslation('factory');
   const [resourceProject, setResourceProject] = useState(null);
@@ -217,12 +219,15 @@ export default function ProjectRepositories({ project, connections, onNavigateTo
               {trustRow && <ClaudeTrustLine row={trustRow} rows={trustRows} place="card"
                 onTrust={(row) => trust.save([trustAnswer(row)])}
                 onTrusted={() => repositoryNames.current.get(resource.id)?.focus()}
-                onAnswer={() => setAnswering(true)} />}
+                onAnswer={() => { endSignInWait?.(); setAnswering(true); }} />}
             </li>;
           })}
         </ul>}
         {loadError && <Alert variant="danger">{loadError}</Alert>}
         {resources && <Button size="sm" variant="subtle" disabled={connectionsSaving || resourcesRevision !== revision} onClick={() => {
+          endSignInWait?.();
+          /* The dialog that waited comes back with its edits. */
+          if (endSignInWait && (editing || factorySettingsOpen)) return;
           if (!onOpenProjectSettings) return startDraft(resourceProject);
           setFactorySettingsOpen(true);
           onOpenProjectSettings(() => { setFactorySettingsOpen(false); setRevision((value) => value + 1); });
@@ -231,7 +236,7 @@ export default function ProjectRepositories({ project, connections, onNavigateTo
           setLoadError(''); setRevision((value) => value + 1);
         }}>{t('repositoryPicker.tryAgain')}</Button>}
       </div>
-      {draft && !suspended && <Modal open onClose={close} labelledBy="project-repositories-title" size="md" dismissible={!saving && !cloning}>
+      {draft && !suspended && <Modal open onClose={close} labelledBy="project-repositories-title" size="md" dismissible={!saving && !cloning} waitsForSignInTab>
         <ModalHeader id="project-repositories-title" title={t('projectSettings.title')} onClose={close} />
         <ModalBody>
           <ProjectLocationRow projectId={project.id} project={project} />

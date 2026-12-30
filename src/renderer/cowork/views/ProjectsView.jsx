@@ -627,6 +627,7 @@ function ProjectDetail({
             <ProjectRepositories key={JSON.stringify([projectMerge.accountScope, project.id])} project={project} connections={projectMerge.connections}
               allowRepositoryImport={projectMerge.factoryAvailable && canRunProject(project) && !!projectMerge.accountScope && projectMerge.accountScope !== 'signed-out'}
               onOpenProjectKinds={canRunProject(project) ? projectMerge.onOpenProjectKinds : undefined} suspended={projectMerge.projectSettingsSuspended}
+              endSignInWait={projectMerge.endSignInWait}
               /* With Factory on, Project settings is Factory's whole dialog, Skills and Team sources included. */
               onOpenProjectSettings={projectMerge.factoryAvailable && canRunProject(project) && openFactoryProjectSettings
                 ? (onClose) => openFactoryProjectSettings(project.id, { workspace: 'cowork', onClose }) : undefined}

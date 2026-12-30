@@ -38,7 +38,8 @@ export function terminalOwnsCtrlKeys(focused: EventTarget | null): boolean {
   return !usesMacShortcuts() && isTerminalTarget(focused);
 }
 
-/* The Factory's keys that type another character with Shift, by their place. */
+/* The Factory's keys that type another character with Shift, by their place,
+   unless a layout has a Latin letter there, as bepo has W and Z at the brackets. */
 const SHIFTED_KEYS: ReadonlyMap<string, string> = new Map([
   ['Digit1', '1'], ['Digit2', '2'], ['Digit3', '3'], ['BracketLeft', '['], ['BracketRight', ']'],
 ]);
@@ -48,16 +49,19 @@ const SHIFTED_KEYS: ReadonlyMap<string, string> = new Map([
     Cyrillic layout types its own letters with Ctrl too. An input method's
     press, whose keyCode is 229, is no letter. */
 export function factoryChordKey(event: KeyboardEvent): string {
-  const shifted = event.shiftKey && SHIFTED_KEYS.get(event.code);
+  const shifted = event.shiftKey && !/^[a-z]$/i.test(event.key) && SHIFTED_KEYS.get(event.code);
   if (shifted) return shifted;
   return usesMacShortcuts() || event.keyCode === 229 ? event.key.toLowerCase() : shortcutKey(event);
 }
 
 /** Whether a press is a letter chord with plain Ctrl in a terminal off a Mac,
     which belongs to the process. The app menu closes the window on Ctrl+W,
-    quits on Ctrl+Q and reloads on Ctrl+R. */
+    quits on Ctrl+Q and reloads on Ctrl+R. It reads the letter from the
+    keyCode, as xterm and the menu do, so a mark at a letter's place, such as
+    Dvorak's semicolon, is none, and a character AltGr types is none. */
 export function terminalOwnsLetterChord(event: KeyboardEvent): boolean {
-  return !usesMacShortcuts() && !event.altKey && factoryTerminalOwnsControl(event) && /^[a-z]$/.test(factoryChordKey(event));
+  return !usesMacShortcuts() && !event.altKey && !event.getModifierState('AltGraph') && factoryTerminalOwnsControl(event)
+    && event.keyCode >= 65 && event.keyCode <= 90;
 }
 
 /* The letters the Markdown editor's keymap binds with Mod for formatting:
@@ -103,10 +107,10 @@ export function isVisibleKeyTarget(element: Element): boolean {
   return true;
 }
 
-/** A nonmodal dialog owns keys only while focus is inside it. A dialog that
-    matches `except` owns none. */
-export function dialogOwnsFactoryKeys(target: EventTarget | null, except?: string): boolean {
-  const counts = (dialog: Element | null | undefined) => !!dialog && !(except && dialog.matches(except));
+/** A nonmodal dialog owns keys only while focus is inside it. A dialog with
+    the attribute `exceptWith` owns none. */
+export function dialogOwnsFactoryKeys(target: EventTarget | null, exceptWith?: string): boolean {
+  const counts = (dialog: Element | null | undefined) => !!dialog && !(exceptWith && dialog.hasAttribute(exceptWith));
   if (target instanceof Element && counts(target.closest(DIALOG))) return true;
   if (counts(document.activeElement?.closest(DIALOG))) return true;
   return Array.from(document.querySelectorAll('[aria-modal="true"], dialog[open]')).some(element => counts(element) &&

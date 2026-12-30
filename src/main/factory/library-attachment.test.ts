@@ -90,6 +90,44 @@ describe.skipIf(process.platform === 'win32')('the Linux opener', () => {
   });
 });
 
+/* A ZIP with one empty entry. Each extra field is its ID and its data. */
+function zipWith(name: string, extraFields: [id: number, data: Buffer][] = []): Buffer {
+  const extra = Buffer.concat(extraFields.map(([id, data]) => {
+    const head = Buffer.alloc(4);
+    head.writeUInt16LE(id, 0);
+    head.writeUInt16LE(data.length, 2);
+    return Buffer.concat([head, data]);
+  }));
+  const local = Buffer.alloc(30);
+  local.write('PK\x03\x04', 'latin1');
+  local.writeUInt16LE(20, 4);
+  local.writeUInt16LE(name.length, 26);
+  local.writeUInt16LE(extra.length, 28);
+  const central = Buffer.alloc(46);
+  central.write('PK\x01\x02', 'latin1');
+  local.copy(central, 6, 4, 30);
+  const entry = Buffer.concat([local, Buffer.from(name), extra]);
+  const directory = Buffer.concat([central, Buffer.from(name), extra]);
+  const end = Buffer.alloc(22);
+  end.write('PK\x05\x06', 'latin1');
+  end.writeUInt16LE(1, 8);
+  end.writeUInt16LE(1, 10);
+  end.writeUInt32LE(directory.length, 12);
+  end.writeUInt32LE(entry.length, 16);
+  return Buffer.concat([entry, directory, end]);
+}
+const JAR_MARK: [number, Buffer] = [0xcafe, Buffer.alloc(0)];
+const UNIX_TIMES: [number, Buffer] = [0x5455, Buffer.alloc(9)];
+
+/* A file with the MZ mark whose header says `mark` stands at `offset`. */
+function dosFile(offset: number, mark: string): Buffer {
+  const bytes = Buffer.alloc(offset + 256);
+  bytes.write('MZ', 'latin1');
+  bytes.writeUInt32LE(offset, 60);
+  bytes.write(mark, offset, 'latin1');
+  return bytes;
+}
+
 describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')('native Library attachments', () => {
   const linux = process.platform === 'linux';
   let scratch: string;
@@ -198,6 +236,37 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')('
     await rename(path.join(root, name), path.join(root, given));
     const entry = await stat(path.join(root, given), { bigint: true });
     attachment = { ...attachment, name: given, inode: String(entry.ino) };
+    expect(await run()).toBe(linux && refused ? 'actionFailed' : null);
+    expect(await opened()).toHaveLength(linux && refused ? 0 : 1);
+    expect(await run('reveal')).toBeNull();
+    expect(host.shell.showItemInFolder).toHaveBeenCalledOnce();
+  });
+
+  it.each<[string, string, Buffer, boolean]>([
+    ['a jar as the jar tool writes it', 'report.pdf', zipWith('META-INF/', [JAR_MARK]), true],
+    ['a jar with no manifest', 'notes', zipWith('demo/App.class', [JAR_MARK]), true],
+    ['a jar Maven or Gradle writes', 'data.zip', zipWith('META-INF/'), true],
+    ['a jar that starts at its manifest', 'data.zip', zipWith('META-INF/MANIFEST.MF', [UNIX_TIMES]), true],
+    ['a Windows program', 'report.pdf', dosFile(128, 'PE\0\0'), true],
+    ['a Windows program with a far header', 'notes', dosFile(200_000, 'PE\0\0'), true],
+    ['a Word file', 'report.docx', zipWith('[Content_Types].xml'), false],
+    ['a Word file a Java tool packed', 'report.docx', zipWith('[Content_Types].xml', [JAR_MARK]), false],
+    ['an Excel file a Java tool packed', 'sheet.xlsx', zipWith('xl/workbook.xml', [JAR_MARK]), false],
+    ['an Excel file', 'sheet.xlsx', zipWith('xl/_rels/workbook.xml.rels'), false],
+    ['an OpenDocument file', 'report.odt', zipWith('mimetype'), false],
+    ['an e-book', 'book.epub', zipWith('mimetype'), false],
+    ['an e-book packed with its container file first', 'book.epub', zipWith('META-INF/container.xml'), false],
+    ['a plain ZIP', 'data.zip', zipWith('notes.md', [UNIX_TIMES]), false],
+    ['a ZIP with the jar mark in a later field', 'data.zip', zipWith('notes.md', [UNIX_TIMES, JAR_MARK]), false],
+    ['a file cut inside a ZIP header', 'data.zip', zipWith('META-INF/').subarray(0, 28), false],
+    ['text that starts with MZ', 'notes.txt', Buffer.from('MZ is a mark, and this text is longer than the header of a program. '.repeat(2)), false],
+    ['a DOS program', 'old.exe', dosFile(128, 'NE'), false],
+    ['a script', 'setup.sh', Buffer.from('#!/bin/sh\nexec java -jar tool.jar\n'), false],
+  ])('on Linux, Open reads the content of %s named %s, and Show in folder works', async (_what, given, content, refused) => {
+    const file = path.join(root, given);
+    await rename(path.join(root, name), file);
+    await writeFile(file, content);
+    attachment = { ...attachment, name: given, sha256: createHash('sha256').update(content).digest('hex') };
     expect(await run()).toBe(linux && refused ? 'actionFailed' : null);
     expect(await opened()).toHaveLength(linux && refused ? 0 : 1);
     expect(await run('reveal')).toBeNull();

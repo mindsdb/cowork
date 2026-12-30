@@ -7,7 +7,7 @@ import { useTranslation } from '../../lib/i18n';
 import { usesMacShortcuts } from '../lib/shortcutLabel';
 import { FACTORY_TERMINAL_FONT_SIZE, FACTORY_TERMINAL_LINE_HEIGHT, loadTerminalFont, terminalFontFamily } from './terminalFont';
 import { terminalFindKey } from './terminalFind';
-import { factoryChordKey, isFactoryField, terminalOwnsLetterChord } from '../factory/keys/factoryKeys';
+import { isFactoryField, terminalOwnsLetterChord } from '../factory/keys/factoryKeys';
 import { loadTerminalLinks } from './terminalLinks';
 import { TERMINAL_SCROLLBACK_LINES, terminalTheme, type TerminalForeground } from './terminalTheme';
 
@@ -369,16 +369,28 @@ export function TerminalView({ source, label, className, preface = null, screenR
       });
       /* xterm sends nothing for the key after a lone AltGr or a dead key,
          since it waits for the character the two make. A Ctrl chord makes
-         none, so the view sends its control character. A chord xterm took is
-         prevented by the time it gets here. */
+         none, so the view sends the control character xterm makes from its
+         keyCode. A chord xterm took is prevented by the time it gets here, and
+         a chord that is itself a dead key makes no control character. */
       const sendDroppedChord = (event: KeyboardEvent) => {
-        if (event.defaultPrevented || event.target !== term.textarea || !terminalOwnsLetterChord(event)
+        if (event.defaultPrevented || event.key === 'Dead' || event.target !== term.textarea || !terminalOwnsLetterChord(event)
           || actionOf(event, term.hasSelection()) !== 'terminal') return;
         event.preventDefault();
-        term.input(String.fromCharCode(factoryChordKey(event).charCodeAt(0) - 96));
+        term.input(String.fromCharCode(event.keyCode - 64));
       };
       container.addEventListener('keydown', sendDroppedChord);
       unsubscribe.push(() => container.removeEventListener('keydown', sendDroppedChord));
+      /* A key pressed in the list xterm draws for a screen reader never
+         reaches xterm's key handler, so off a Mac the view copies there
+         itself. xterm makes text selected in the list its own selection. */
+      const copyFromList = (event: KeyboardEvent) => {
+        if (usesMacShortcuts() || event.defaultPrevented || event.target === term.textarea
+          || actionOf(event, term.hasSelection()) !== 'copy') return;
+        event.preventDefault();
+        void navigator.clipboard.writeText(term.getSelection());
+      };
+      container.addEventListener('keydown', copyFromList);
+      unsubscribe.push(() => container.removeEventListener('keydown', copyFromList));
 
       let drawnSeq = 0;
       let pending: TerminalViewChunk[] | null = [];

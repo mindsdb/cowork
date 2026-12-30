@@ -26,6 +26,7 @@ import { LibraryReader } from '../library/LibraryReader';
 import { offsetsToRange } from '../library/traySelection';
 import { FactoryWorkspace } from '../workspace/FactoryWorkspace';
 import { useWorkspaceTabs } from '../workspace/useWorkspaceTabs';
+import { factoryChordKey } from './factoryKeys';
 import { FactoryKeysHost } from './FactoryKeysHost';
 import { FactoryKeysSheet } from './FactoryKeysSheet';
 import { WorkItemActionsProvider } from './workItemActions';
@@ -41,14 +42,18 @@ afterEach(() => {
 const PLACES: Readonly<Record<string, string>> = { '[': 'BracketLeft', ']': 'BracketRight', '`': 'Backquote', '1': 'Digit1', '2': 'Digit2', '3': 'Digit3' };
 const NAMES: Readonly<Record<string, string>> = { '↵': 'Enter', esc: 'Escape' };
 
+/* What a Russian keyboard types at each letter's place. */
+const RUSSIAN: ReadonlyMap<string, string> = new Map(Array.from('QWERTYUIOPASDFGHJKLZXCVBNM', (letter, at) => [letter, 'ЙЦУКЕНГШЩЗФЫВАПРОЛДЯЧСМИТЬ'[at]]));
+
 /* The presses a row's caps stand for: each key that isn't Ctrl or Shift, held
-   with those that are. */
-function presses(caps: readonly string[]): KeyboardEventInit[] {
+   with those that are. A layout names what it types at a letter's place. */
+function presses(caps: readonly string[], layout?: ReadonlyMap<string, string>): KeyboardEventInit[] {
   const held = { ctrlKey: caps.includes('Ctrl'), shiftKey: caps.includes('Shift') };
-  return caps.filter(cap => cap !== 'Ctrl' && cap !== 'Shift').map(cap => ({
-    key: NAMES[cap] ?? (/^[A-Z]$/.test(cap) && !held.shiftKey ? cap.toLowerCase() : cap),
-    code: PLACES[cap] ?? (/^[A-Z]$/.test(cap) ? `Key${cap}` : ''), ...held,
-  }));
+  return caps.filter(cap => cap !== 'Ctrl' && cap !== 'Shift').map(cap => {
+    const letter = /^[A-Z]$/.test(cap);
+    const typed = layout?.get(cap) ?? cap;
+    return { key: NAMES[cap] ?? (letter && !held.shiftKey ? typed.toLowerCase() : typed), code: PLACES[cap] ?? (letter ? `Key${cap}` : ''), ...held };
+  });
 }
 
 /* Each row of the sheet by its group and label, with its key caps. */
@@ -132,7 +137,7 @@ const ROWS: Readonly<Record<string, (press: KeyboardEventInit) => boolean>> = {
   /* Desktop main takes Ctrl+W (workspace.test.ts) and asks for the close. */
   'Tabs: Close the tab': press => {
     onWorkspace();
-    expect(press).toMatchObject({ key: 'w', ctrlKey: true, shiftKey: false });
+    expect(press).toMatchObject({ code: 'KeyW', ctrlKey: true, shiftKey: false });
     return bridge.onCloseTab.mock.calls.length > 0;
   },
   /* The browser moves focus itself. */
@@ -143,20 +148,37 @@ const ROWS: Readonly<Record<string, (press: KeyboardEventInit) => boolean>> = {
   'History and the Terminal: Leave the terminal': press => terminalKeyAction(pressOf(press), false) === 'leave',
 };
 
+/* The keys of the rows that nothing takes. */
+function deadKeys(rows: ReadonlyMap<string, string[]>, layout?: ReadonlyMap<string, string>): string[] {
+  const dead: string[] = [];
+  for (const [row, caps] of rows) {
+    const handled = ROWS[row] ?? GROUPS[row.slice(0, row.indexOf(':'))];
+    expect(handled, row).toBeDefined();
+    for (const press of presses(caps, layout)) {
+      if (!handled(press)) dead.push(`${row} (${caps.join('+')}) ${press.key}`);
+      cleanup();
+    }
+  }
+  return dead;
+}
+
 describe('the Keys sheet off a Mac', () => {
   it('lists no key that does nothing', () => {
-    const dead: string[] = [];
     const rows = sheetRows();
-    for (const [row, caps] of rows) {
-      const handled = ROWS[row] ?? GROUPS[row.slice(0, row.indexOf(':'))];
-      expect(handled, row).toBeDefined();
-      for (const press of presses(caps)) {
-        if (!handled(press)) dead.push(`${row} (${caps.join('+')}) ${press.key}`);
-        cleanup();
-      }
-    }
-    expect(dead).toEqual([]);
+    expect(deadKeys(rows)).toEqual([]);
     expect(rows.size).toBe(41);
     for (const row of Object.keys(ROWS)) expect([...rows.keys()]).toContain(row);
   });
+
+  it('lists no Ctrl key that does nothing on a Russian keyboard', () => {
+    const rows = new Map([...sheetRows()].filter(([, caps]) => caps.includes('Ctrl')));
+    expect(rows.size).toBe(20);
+    expect(deadKeys(rows, RUSSIAN)).toEqual([]);
+  });
+});
+
+it.each([
+  ['W', 'BracketRight', 'w'], ['Z', 'BracketLeft', 'z'], ['}', 'BracketRight', ']'], ['Ъ', 'BracketRight', ']'], ['!', 'Digit1', '1'],
+])('reads Ctrl+Shift with %s at %s as %s, so a Latin letter at a bracket keeps its own chord', (key, code, chord) => {
+  expect(factoryChordKey(new KeyboardEvent('keydown', { key, code, ctrlKey: true, shiftKey: true }))).toBe(chord);
 });

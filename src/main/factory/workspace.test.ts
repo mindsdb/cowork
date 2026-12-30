@@ -170,13 +170,14 @@ it('reads W and V off a Mac by the letter, or by its place on a layout without L
   const { webContents, keys, press } = boundWindow('linux');
   keys.captureClose(true);
   /* W on Russian, Hebrew and Dvorak keyboards; the key at its place on
-     Dvorak and AZERTY types a comma and a Z. */
-  for (const [key, code, taken] of [['ц', 'KeyW', true], ["'", 'KeyW', true], ['w', 'Comma', true], [',', 'KeyW', false], ['z', 'KeyW', false]] as const) {
+     Dvorak, right-handed Dvorak and AZERTY types a comma, a 6 and a Z. */
+  for (const [key, code, taken] of [['ц', 'KeyW', true], ["'", 'KeyW', true], ['w', 'Comma', true], [',', 'KeyW', false], ['6', 'KeyW', false], ['z', 'KeyW', false]] as const) {
     expect(press({ key, code, control: true }), key).toBe(taken);
   }
   keys.terminalFocused(true);
   expect(press({ key: 'М', code: 'KeyV', control: true, shift: true })).toBe(true);
-  expect(press({ key: 'K', code: 'KeyV', control: true, shift: true })).toBe(false);
+  /* On bepo, Shift types a colon at V's place. */
+  for (const key of ['K', ':']) expect(press({ key, code: 'KeyV', control: true, shift: true }), key).toBe(false);
   expect(webContents.paste).toHaveBeenCalledOnce();
 });
 

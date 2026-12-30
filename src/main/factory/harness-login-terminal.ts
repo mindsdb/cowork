@@ -1,11 +1,13 @@
 import { app } from 'electron';
 import { execFile, spawn } from 'child_process';
+import { existsSync } from 'fs';
 import { access, mkdtemp, rm, writeFile } from 'fs/promises';
 import { homedir } from 'os';
 import { delimiter, join } from 'path';
 import { setTimeout as delay } from 'timers/promises';
 import { promisify } from 'util';
 import type { PersonalHarness } from '../../shared/factory-cli';
+import { repositoryRoot } from '../repository-root';
 import { runSignInTab, showSignInTab } from './user-terminal-wiring';
 
 const run = promisify(execFile);
@@ -76,7 +78,7 @@ async function present(path: string): Promise<boolean> {
    opener runs the user's own BROWSER, when there is one, else the desktop's
    browser. */
 function withLastingBrowser(env: Readonly<Record<string, string>>): Record<string, string> {
-  const folder = app.isPackaged ? join(process.resourcesPath, 'linux-bin') : join(app.getAppPath(), 'build', 'linux-bin');
+  const folder = app.isPackaged ? join(process.resourcesPath, 'linux-bin') : join(repositoryRoot(app.getAppPath(), existsSync), 'build', 'linux-bin');
   return {
     ...env,
     PATH: env.PATH ? folder + delimiter + env.PATH : folder,

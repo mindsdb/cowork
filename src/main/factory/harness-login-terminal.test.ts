@@ -1,4 +1,6 @@
 import { EventEmitter } from 'events';
+import { existsSync } from 'fs';
+import path from 'path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -8,13 +10,14 @@ vi.mock('child_process', () => ({ execFile: mocks.execFile, spawn: mocks.spawn }
 vi.mock('fs/promises', () => mocks);
 const panel = vi.hoisted(() => ({ runSignInTab: vi.fn(), showSignInTab: vi.fn() }));
 vi.mock('./user-terminal-wiring', () => panel);
-const app = vi.hoisted(() => ({ isPackaged: true, getAppPath: () => '/repo/cowork' }));
+const app = vi.hoisted(() => ({ isPackaged: true, getAppPath: vi.fn<() => string>() }));
 vi.mock('electron', () => ({ app }));
 
 import { runHarnessLoginInTerminal, showHarnessLoginTerminal } from './harness-login-terminal';
 
 const originalPlatform = process.platform;
 const originalResources = process.resourcesPath;
+const REPO = path.join(__dirname, '..', '..', '..');
 const dir = '/private/tmp/cowork-login-fixture';
 const env = { HOME: '/own', CODEX_HOME: '/custom/codex', PATH: '/vendor/bin', FIXTURE_PROVIDER_KEY: 'never persist this value' };
 
@@ -112,8 +115,12 @@ it.each([['linux', OPENER], ['win32', {}]])('runs the same login in the Terminal
 it("keeps the person's own BROWSER for the opener on Linux, and finds the opener in a development checkout", async () => {
   Object.defineProperty(process, 'platform', { value: 'linux', configurable: true });
   app.isPackaged = false;
+  // `electron dist/main/main/index.js`, as make dev and npm start run it, makes the app's path that script's folder.
+  app.getAppPath.mockReturnValue(path.join(REPO, 'dist', 'main', 'main'));
   await runHarnessLoginInTerminal('codexOwn', '/vendor/bin/codex', ['login'], { ...env, BROWSER: 'firefox %s' });
+  const folder = path.join(REPO, 'build', 'linux-bin');
+  expect(existsSync(path.join(folder, 'cowork-open-browser'))).toBe(true);
   expect(panel.runSignInTab.mock.calls[0][0].env).toEqual({
-    ...env, PATH: '/repo/cowork/build/linux-bin:/vendor/bin', BROWSER: 'cowork-open-browser', COWORK_LOGIN_BROWSER: 'firefox %s',
+    ...env, PATH: folder + ':/vendor/bin', BROWSER: 'cowork-open-browser', COWORK_LOGIN_BROWSER: 'firefox %s',
   });
 });

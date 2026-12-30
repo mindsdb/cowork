@@ -57,7 +57,7 @@ import { agentNameOf } from '../agents/agentNames';
 import { useInboxSnapshot } from '../inbox/inboxSnapshot';
 import { updatePageItems } from './updatePageAction';
 import { blockLabelLines, labelBlocks, type BlockLabel } from '../inbox/workItemView';
-import { acceptsFactoryShortcut, dialogOwnsFactoryKeys, remindOnZ } from '../keys/factoryKeys';
+import { acceptsFactoryShortcut, dialogOwnsFactoryKeys, factoryChordKey, remindOnZ } from '../keys/factoryKeys';
 import { shiftShortcut, shiftShortcutAria, usesMacShortcuts } from '../../lib/shortcutLabel';
 import { useElementWidthOf } from '../../hooks/useElementWidth';
 import { focusLibraryHeading } from './focusLibraryHeading';
@@ -227,7 +227,7 @@ function useEditOpening(
    same shortcut on the surrounding controls, including the Versions panel. */
 function saveEditShortcut(event: KeyboardEvent, edit: PageEditView) {
   const modifier = usesMacShortcuts() ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
-  if (event.defaultPrevented || event.key.toLowerCase() !== 's' || !modifier || event.altKey || event.shiftKey) return;
+  if (event.defaultPrevented || factoryChordKey(event.nativeEvent) !== 's' || !modifier || event.altKey || event.shiftKey) return;
   const target = event.nativeEvent.composedPath()[0] ?? event.target;
   if (dialogOwnsFactoryKeys(target) || (target instanceof Element && target.closest('[role="menu"]'))) return;
   event.preventDefault();
@@ -917,7 +917,7 @@ function MarkdownPage({
         return;
       }
       const modifier = usesMacShortcuts() ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
-      if (!canToggle || !markdownButton.current || markdownButton.current.disabled || !modifier || !event.shiftKey || event.altKey || event.key.toLowerCase() !== 'm'
+      if (!canToggle || !markdownButton.current || markdownButton.current.disabled || !modifier || !event.shiftKey || event.altKey || factoryChordKey(event) !== 'm'
         || event.defaultPrevented || event.repeat || event.isComposing || event.keyCode === 229 || dialogOwnsFactoryKeys(target)) return;
       const editor = target instanceof Element && article.current?.contains(target) && target.closest('.cm-content');
       if (!editor && (!acceptsFactoryShortcut(event) || !article.current?.querySelector('.cm-content'))) return;

@@ -27,11 +27,45 @@ function matches(identity: { dev: bigint; ino: bigint }, device: string, inode: 
    it, even with no execute bit. Xfce's exo-open runs the command in a file whose
    name ends in `.desktop`, in lower case alone. Every opener hands a `.jar`, in
    any case, to the Java runtime where Java registers itself for the type. A
-   script, an AppImage, a plain program, and a desktop entry or a jar under
-   another name open as text or an archive, or not at all. LXDE's PCManFM asks
-   before it runs a desktop entry under another name. */
+   script, an AppImage, a plain Linux program and a desktop entry under another
+   name open as text, or not at all. LXDE's PCManFM asks before it runs a
+   desktop entry under another name. A jar or a Windows program can run under
+   any name, so holdsProgramLinuxOpens reads the content for those. */
 function runsWhenOpenedOnLinux(name: string): boolean {
   return name.endsWith('.desktop') || name.toLowerCase().endsWith('.jar');
+}
+
+async function bytesAt(file: FileHandle, position: number, length: number): Promise<Buffer> {
+  const { buffer, bytesRead } = await file.read(Buffer.alloc(length), 0, length, position);
+  return buffer.subarray(0, bytesRead);
+}
+
+/* A DOS header is this long. No complete ZIP with an entry is shorter. */
+const PROGRAM_HEADER_BYTES = 64;
+
+/* Whether a Linux opener can run this file for its content, whatever its name.
+   On a desktop xdg-open doesn't know, such as sway, i3 or Hyprland, the type can
+   come from the `file` command. It calls a ZIP a Java archive when the first
+   entry is the META-INF/ folder or its manifest, or when that entry's extra data
+   starts with 0xCAFE, the mark the jar tool writes. It names a Word or Excel
+   file by its first entry before it reads that mark, so one that a Java tool
+   packed opens. An older Android package that starts at its manifest is refused
+   too, though `file` tells most of them apart. Where Wine is installed, an opener
+   that goes by content hands it a Windows program: a file that starts with MZ
+   and has a PE header where the four bytes at 60 say. */
+async function holdsProgramLinuxOpens(file: FileHandle): Promise<boolean> {
+  const start = await bytesAt(file, 0, PROGRAM_HEADER_BYTES);
+  if (start.length < PROGRAM_HEADER_BYTES) return false;
+  if (start.toString('latin1', 0, 2) === 'MZ') {
+    return (await bytesAt(file, start.readUInt32LE(60), 4)).toString('latin1') === 'PE\0\0';
+  }
+  if (start.toString('latin1', 0, 4) !== 'PK\x03\x04') return false;
+  const nameLength = start.readUInt16LE(26);
+  const entry = await bytesAt(file, 30, nameLength + 2);
+  const name = entry.toString('latin1', 0, nameLength);
+  if (['META-INF/', 'META-INF/MANIFEST.MF'].includes(name)) return true;
+  if (name === '[Content_Types].xml' || name.startsWith('word/') || name.startsWith('xl/')) return false;
+  return entry.length === nameLength + 2 && entry.readUInt16LE(nameLength) === 0xcafe;
 }
 
 /* xdg-open ends well within this when no app takes the file. On a desktop it
@@ -115,6 +149,7 @@ export async function actOnLibraryAttachment(
       const hash = createHash('sha256');
       for await (const bytes of file.createReadStream({ autoClose: false })) hash.update(bytes);
       if (hash.digest('hex') !== attachment.sha256) return 'fileMissing';
+      const runs = linux && (runsWhenOpenedOnLinux(attachment.name) || await holdsProgramLinuxOpens(file));
       const [named, parent] = await Promise.all([lstat(inside, { bigint: true }), lstat(root, { bigint: true })]);
       if (!matches(parent, attachment.directory_device, attachment.directory_inode) || !matches(named, attachment.device, attachment.inode)
           || named.ctimeNs !== stat.ctimeNs) return 'fileMissing';
@@ -125,7 +160,7 @@ export async function actOnLibraryAttachment(
         return null;
       }
       if (!linux) return (await host.shell.openPath(target)) ? 'actionFailed' : null;
-      if (runsWhenOpenedOnLinux(attachment.name)) return 'actionFailed';
+      if (runs) return 'actionFailed';
       return (await openWithXdgOpen(target)) ? null : 'actionFailed';
     } finally {
       await file.close();

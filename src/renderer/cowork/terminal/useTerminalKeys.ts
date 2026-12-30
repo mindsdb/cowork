@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { factoryWorkspace } from '../../platform/host';
-import { terminalOwnsCtrlKeys, terminalOwnsLetterChord } from '../factory/keys/factoryKeys';
+import { factoryChordKey, terminalOwnsCtrlKeys, terminalOwnsLetterChord } from '../factory/keys/factoryKeys';
 import { usesMacShortcuts } from '../lib/shortcutLabel';
 
 /*
@@ -14,7 +14,8 @@ import { usesMacShortcuts } from '../lib/shortcutLabel';
  * window. xterm cancels most chords itself, but not one pressed right after a
  * lone AltGr or a dead key, nor one pressed while focus is in the list it
  * draws for a screen reader. The window cancels every letter chord a terminal
- * owns, once the terminal has seen it. Zoom keeps its keys, as on a Mac.
+ * owns, once the terminal has seen it. Zoom keeps its keys, as on a Mac, and
+ * so does the browser's copy of text selected in the list, on Ctrl+C.
  */
 export function useTerminalKeys() {
   useEffect(() => {
@@ -28,7 +29,10 @@ export function useTerminalKeys() {
     };
     const followFocus = (event: FocusEvent) => follow(event.type === 'focusout' ? event.relatedTarget : event.target);
     const keepFromMenu = (event: KeyboardEvent) => {
-      if (terminalOwnsLetterChord(event)) event.preventDefault();
+      if (!terminalOwnsLetterChord(event)) return;
+      const inList = event.target instanceof Element && event.target.closest('.xterm-accessibility') !== null;
+      if (inList && factoryChordKey(event) === 'c') return;
+      event.preventDefault();
     };
     follow(document.activeElement);
     document.addEventListener('focusin', followFocus);

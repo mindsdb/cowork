@@ -303,6 +303,7 @@ import { operatorCallRow, sendDevText } from './lib/voice/devText';
 import { SharedArtifactPreview } from './components/artifact/SharedArtifactPreview';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { UserTerminalDock } from './terminal/UserTerminalPanel';
+import { useWaitForSignInTab } from './terminal/signInTab';
 import { projectOnScreen } from './terminal/projectOnScreen';
 import { TEXT_SLOT, withTextSlot } from './lib/textSlot';
 import { terminalAvailable, useTerminalPanel } from './terminal/panelState';
@@ -1383,6 +1384,10 @@ function AppCore() {
   const [ownWorkRequest, setOwnWorkRequest] = useState(0);
   const [searchOpen, setSearchOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // Set while a sign-in tab needs the Terminal, which keeps an open Project
+  // settings away from it.
+  const endSignInWait = useWaitForSignInTab(settingsOpen);
+  const projectSettingsCovered = settingsOpen || endSignInWait !== null;
   // null = no section selected: the mobile master-detail shows its section
   // list; desktop (no list) falls back to 'agent' where it's read.
   const [settingsSection, setSettingsSection] = useState(null);
@@ -4847,8 +4852,9 @@ function AppCore() {
   const projectMergeContext = useMemo(() => ({
     enabled: unifiedProjects, connections: connectors, accountScope: codeSkillScopeKey, factoryAvailable,
     onOpenProjectKinds: factoryAvailable ? openProjectKinds : undefined,
-    projectSettingsSuspended: settingsOpen || effectiveWorkspaceMode !== 'cowork',
-  }), [unifiedProjects, connectors, codeSkillScopeKey, factoryAvailable, openProjectKinds, settingsOpen, effectiveWorkspaceMode]);
+    projectSettingsSuspended: projectSettingsCovered || effectiveWorkspaceMode !== 'cowork',
+    endSignInWait,
+  }), [unifiedProjects, connectors, codeSkillScopeKey, factoryAvailable, openProjectKinds, projectSettingsCovered, endSignInWait, effectiveWorkspaceMode]);
   const changeSettingsSection = (section) => {
     setKindsEntry(null);
     setSettingsSection(section);
@@ -9851,6 +9857,7 @@ function AppCore() {
               onDraftModelChange={setCodeDraftModel}
               active={effectiveWorkspaceMode === 'code'}
               settingsOpen={settingsOpen}
+              endSignInWait={endSignInWait}
               account={codeAccountUser}
               sessions={codingSessions}
               selectedId={activeCodingSessionId}
@@ -10353,7 +10360,8 @@ function AppCore() {
               <UnifiedProjectsContext.Provider value={projectMergeContext}>
                 <CoworkProvider value={coworkValue}>
                   <FactoryProjectSettingsProvider
-                    suspended={settingsOpen}
+                    suspended={projectSettingsCovered}
+                    endSignInWait={endSignInWait}
                     workspace={effectiveWorkspaceMode}
                     connections={connectors}
                     defaultEngineId={settings.codingAgentEngine || DEFAULT_CODING_AGENT_ENGINE}

@@ -168,7 +168,7 @@ export interface FactorySkillDialogProps extends Omit<FactorySkillViewProps, 'ti
 export function FactorySkillDialog({ onClose, ...view }: FactorySkillDialogProps) {
   const titleId = useId();
   return (
-    <Modal open onClose={onClose} size="lg" labelledBy={titleId}>
+    <Modal open onClose={onClose} size="lg" labelledBy={titleId} waitsForSignInTab>
       <ModalHeader onClose={onClose} />
       <ModalBody padding="0" background="var(--bg)">
         <FactorySkillView {...view} titleId={titleId} />

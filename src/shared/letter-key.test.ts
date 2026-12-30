@@ -19,13 +19,28 @@ describe('shortcutKey', () => {
     for (const letter of LETTERS) {
       for (const key of [letter, letter.toUpperCase()]) expect(shortcutKey({ key, code: code(letter) }), letter).toBe(letter);
     }
-    /* A comma at W's place on Dvorak closes nothing. */
-    for (const key of [',', '<']) expect(shortcutKey({ key, code: code(',') })).toBe(key);
+  });
+
+  /* What each layout types at a letter's place, alone and with Shift. */
+  it.each([
+    ['Dvorak', { KeyQ: `'"`, KeyW: ',<', KeyE: '.>', KeyZ: ';:' }],
+    ['left-handed Dvorak', { KeyQ: ';:', KeyO: '.>', KeyP: '6^', KeyA: '-_' }],
+    ['right-handed Dvorak', { KeyQ: '5%', KeyW: '6^', KeyR: '.>', KeyV: ',<' }],
+    ['Colemak', { KeyP: ';:' }],
+    ['Colemak-DH', { KeyY: '[{', KeyH: ']}', KeyN: '/?', KeyB: '\\|' }],
+    ['bepo', { KeyV: '.:', KeyN: `'?`, KeyG: ',;', KeyY: '!' }],
+    ['AZERTY', { KeyM: ',?' }],
+    ['German with AltGr', { KeyQ: '@' }],
+  ])('reads no mark %s types as a letter', (_, places) => {
+    for (const [code, marks] of Object.entries(places)) {
+      for (const key of marks) expect(shortcutKey({ key, code }), `${key} at ${code}`).toBe(key);
+    }
   });
 
   it.each([
     ['Russian', 'ц', 'KeyW', 'w'], ['Russian with Shift', 'С', 'KeyC', 'c'], ['Greek', 'ς', 'KeyW', 'w'], ['Hebrew', "'", 'KeyW', 'w'],
-    ['Arabic with Shift', '}', 'KeyC', 'c'], ['Thai', 'ื', 'KeyN', 'n'],
+    ['Arabic', 'ص', 'KeyW', 'w'], ['Arabic with Shift', '}', 'KeyC', 'c'], ['Arabic with Shift', '{', 'KeyV', 'v'], ['Arabic with Shift', '[', 'KeyF', 'f'],
+    ['Persian with Shift', '[', 'KeyP', 'p'], ['Thai', 'ื', 'KeyN', 'n'],
   ])('reads a letter by its place on a %s keyboard', (_, key, code, letter) => {
     expect(shortcutKey({ key, code })).toBe(letter);
     expect(isLetterKey({ key, code }, letter)).toBe(true);

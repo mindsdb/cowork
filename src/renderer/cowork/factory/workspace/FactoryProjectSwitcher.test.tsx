@@ -1,6 +1,8 @@
-import { render, screen } from '@testing-library/react';
+import { useState } from 'react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { Modal } from '../../components/ui/Modal';
 import { FactoryProjectSwitcher, type FactoryProjectSwitcherProps } from './FactoryProjectSwitcher';
 
 const openSettingsOf = vi.hoisted(() => ({ current: null as null | ((projectId: string) => void) }));
@@ -58,6 +60,33 @@ describe("the side bar's project switcher", () => {
     expect(screen.queryByRole('menuitem', { name: 'Settings' })).toBeNull();
     await user.click(screen.getByRole('menuitem', { name: 'Project settings' }));
     expect(openProjectSettings).toHaveBeenCalledExactlyOnceWith('p1');
+  });
+
+  it('leaves the focus in Project settings that open before the menu has closed, and takes it back from the menu otherwise', async () => {
+    /* As in a browser, the popup closes a frame after the pick (setup-renderer.ts turns that wait off). */
+    const flags = globalThis as { BASE_UI_ANIMATIONS_DISABLED?: boolean };
+    flags.BASE_UI_ANIMATIONS_DISABLED = false;
+    onTestFinished(() => { flags.BASE_UI_ANIMATIONS_DISABLED = true; });
+    const user = userEvent.setup();
+    const takeFocus = (field: HTMLInputElement | null) => field?.focus();
+    function Window() {
+      const [open, setOpen] = useState(false);
+      openSettingsOf.current = () => setOpen(true);
+      return <>
+        <FactoryProjectSwitcher projects={PROJECTS} projectId="p1" needs={new Map()} onPick={vi.fn()} />
+        <Modal open={open} onClose={() => setOpen(false)} ariaLabel="Project settings"><input aria-label="Project name" ref={takeFocus} /></Modal>
+      </>;
+    }
+    render(<Window />);
+    const trigger = screen.getByRole('button', { name: /^Project: general/ });
+    await user.click(trigger);
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(trigger).toHaveFocus());
+    await user.click(trigger);
+    await user.click(screen.getByRole('menuitem', { name: 'Project settings' }));
+    await waitFor(() => expect(screen.queryByRole('menu', { hidden: true })).toBeNull());
+    await user.keyboard('auth');
+    expect(screen.getByRole('textbox', { name: 'Project name' })).toHaveValue('auth');
   });
 
   it('leaves Project settings out where no settings provider is mounted, and while no project is open', async () => {

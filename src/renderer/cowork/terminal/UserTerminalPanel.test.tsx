@@ -75,6 +75,7 @@ import { Modal } from '../components/ui/Modal';
 import { TERMINAL_HEIGHT, terminalHeight } from './panelState';
 import { resetTerminalPanel } from './panelStateForTests';
 import { resetTerminalSettings } from './terminalSettings';
+import { useWaitForSignInTab } from './signInTab';
 import { terminalChord, UserTerminalDock } from './UserTerminalPanel';
 import { UserTerminalToggle } from './UserTerminalToggle';
 
@@ -1162,6 +1163,31 @@ describe("a vendor's sign-in tab", () => {
     await waitFor(() => expect(dialogs).toEqual([0]));
     expect(current()).toBe('Sign in to Claude');
     expect(screen.getByRole('button', { name: 'Settings' })).not.toHaveFocus();
+  });
+
+  /* Project settings, still open as the tab shows: its owner hides it and keeps its draft. */
+  it('gives the terminal the focus of a dialog that waits for the tab, and closes nothing', async () => {
+    const fake = fakeBridge([SHELL_TAB]);
+    settingsBridge.current = fake.bridge;
+    const onClose = vi.fn();
+    function Window() {
+      const [asked, setAsked] = useState(false);
+      const waits = useWaitForSignInTab(false) !== null;
+      return <>
+        <button type="button" onClick={() => setAsked(true)}>Project settings</button>
+        <Modal open={asked && !waits} onClose={onClose} ariaLabel="Project settings" waitsForSignInTab><input aria-label="Project name" /></Modal>
+        <UserTerminalDock available project={PROJECT} projects={[]} bridge={fake.bridge} />
+      </>;
+    }
+    render(<Window />);
+    await waitFor(() => expect(xterm.mounted).toBe(1));
+    await userEvent.click(await screen.findByRole('button', { name: 'Project settings' }));
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Project name' })).toHaveFocus());
+    await start(fake);
+    await waitFor(() => expect(screen.queryByRole('dialog', { hidden: true })).toBeNull());
+    await waitFor(() => expect(xterm.focus).toHaveBeenCalled());
+    expect(screen.getByRole('button', { name: 'Project settings' })).not.toHaveFocus();
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it.each([

@@ -82,6 +82,7 @@ import {
   FactoryProjectSettingsProvider,
   useOpenFactoryProjectSettings,
   useOpenFactorySkill,
+  useOpenFactorySkillsLibrary,
   type FactoryProjectSettingsSources,
 } from './FactoryProjectSettings';
 
@@ -292,6 +293,97 @@ describe('FactoryProjectSettingsProvider', { timeout: 20_000 }, () => {
     expect(await within(returned).findByText('0 kinds differ from your own.')).toBeVisible();
     expect(within(returned).getByRole('textbox', { name: 'Project name' })).toHaveValue('unsaved');
     expect(codingApi.updateProject).not.toHaveBeenCalled();
+  });
+
+  /* Settings closes for a sign-in tab, whose terminal takes a typed code. */
+  it('keeps Project settings away while a sign-in tab needs the Terminal, and any opener brings its edits back', async () => {
+    const user = userEvent.setup({ delay: null });
+    const endSignInWait = vi.fn();
+    const beta = { opened: vi.fn(), closed: vi.fn() };
+    function BetaButton() {
+      const open = useOpenFactoryProjectSettings();
+      return <button type="button" onClick={() => { beta.opened(); open('beta-id', { onClose: beta.closed }); }}>Beta settings</button>;
+    }
+    const view = (suspended: boolean, wait: (() => void) | null = null) => (
+      <FactoryProjectSettingsProvider {...sources} suspended={suspended} endSignInWait={wait}><StubFactoryView /><BetaButton /></FactoryProjectSettingsProvider>
+    );
+    const { rerender } = render(view(false));
+    await user.click(screen.getByRole('button', { name: 'Project settings' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveAttribute('data-closes-for-sign-in-tab');
+    const name = within(dialog).getByRole('textbox', { name: 'Project name' });
+    await user.clear(name);
+    await user.type(name, 'unsaved');
+    rerender(view(true));
+    rerender(view(true, endSignInWait));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    for (const opener of ['Project settings', 'Beta settings']) {
+      await user.click(screen.getByRole('button', { name: opener }));
+      expect(endSignInWait).toHaveBeenCalledOnce();
+      endSignInWait.mockClear();
+      rerender(view(false));
+      expect(within(await screen.findByRole('dialog')).getByRole('textbox', { name: 'Project name' })).toHaveValue('unsaved');
+      rerender(view(true, endSignInWait));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    }
+    expect(beta.opened).toHaveBeenCalledOnce();
+    expect(beta.closed).toHaveBeenCalledOnce();
+  });
+
+  /* The person changes workspace while the first settings wait, or once their wait has ended out of sight. */
+  it.each([
+    ['cowork', 'factory', 'while its sign-in tab waits', true],
+    ['factory', 'cowork', 'while its sign-in tab waits', true],
+    ['cowork', 'factory', 'after its wait ended', false],
+    ['factory', 'cowork', 'after its wait ended', false],
+  ] as const)('keeps the unsaved edits of %s settings when %s opens another project %s', async (first, second, _when, waits) => {
+    const user = userEvent.setup({ delay: null });
+    const beta: CodeProject = { ...stored, id: 'beta-id', name: 'beta' };
+    codingApi.projects.mockImplementation(async () => ({ items: [stored, beta], unified_projects: true }));
+    const closed = { alpha: vi.fn(), beta: vi.fn() };
+    function Openers() {
+      const open = useOpenFactoryProjectSettings();
+      const openSkill = useOpenFactorySkill();
+      const openLibrary = useOpenFactorySkillsLibrary();
+      return <>
+        <button type="button" onClick={() => open('alpha-id', { workspace: first, onClose: closed.alpha })}>Alpha settings</button>
+        <button type="button" onClick={() => open('beta-id', { workspace: second, onClose: closed.beta })}>Beta settings</button>
+        <button type="button" onClick={() => open('beta-id', { workspace: first })}>Beta settings there</button>
+        <button type="button" onClick={() => openSkill('kickoff-ticket', { projectId: 'beta-id', workspace: first })}>Beta skill there</button>
+        <button type="button" onClick={openLibrary}>Skills library</button>
+      </>;
+    }
+    const view = (workspace: string, wait: (() => void) | null = null) => (
+      <FactoryProjectSettingsProvider {...sources} workspace={workspace} suspended={wait !== null} endSignInWait={wait}><Openers /></FactoryProjectSettingsProvider>
+    );
+    const press = (name: string) => user.click(screen.getByRole('button', { name }));
+    const { rerender } = render(view(first));
+    await press('Alpha settings');
+    const field = within(await screen.findByRole('dialog')).getByRole('textbox', { name: 'Project name' });
+    await user.clear(field);
+    await user.type(field, 'unsaved');
+    rerender(view(first, vi.fn()));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    rerender(view(second, waits ? vi.fn() : null));
+    await press('Beta settings');
+    rerender(view(second));
+    const other = await screen.findByRole('dialog');
+    expect(within(other).getByRole('textbox', { name: 'Project name' })).toHaveValue('beta');
+    await user.click(within(other).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(closed.beta).toHaveBeenCalledOnce());
+    /* Openers here that lead to the first workspace keep its settings too. */
+    await press('Beta settings there');
+    await press('Beta skill there');
+    await press('Skills library');
+    expect(closed.alpha).not.toHaveBeenCalled();
+
+    rerender(view(first));
+    const back = await screen.findByRole('dialog');
+    expect(within(back).getByRole('textbox', { name: 'Project name' })).toHaveValue('unsaved');
+    await user.click(within(back).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(closed.alpha).toHaveBeenCalledOnce());
+    expect(closed.beta).toHaveBeenCalledOnce();
   });
 
   it('closes the previous account’s project and ignores its pending count after an account switch', async () => {

@@ -11,9 +11,24 @@ vi.mock('./code/codeModeAccess', async (importOriginal) => ({
 }));
 vi.mock('./code/CodeView', () => ({ default: () => null }));
 vi.mock('./code/useCodeModeLifecycle', () => ({ useCodeModeLifecycle: () => {} }));
+/* What App tells the Project settings that Settings can cover. */
+vi.mock('./factory/projectSettings/FactoryProjectSettings', async (importOriginal) => ({
+  ...(await importOriginal()),
+  FactoryProjectSettingsProvider: ({ children, suspended, endSignInWait }) => {
+    const { projectSettingsSuspended } = useContext(UnifiedProjectsContext);
+    return <>
+      <output>Project settings {suspended || projectSettingsSuspended ? 'away' : 'back'}</output>
+      <button onClick={() => endSignInWait?.()}>Ask for Project settings</button>
+      {children}
+    </>;
+  },
+}));
 vi.mock('./views/settings/SettingsView', () => ({ default: () => <button>Sign in to Claude</button> }));
 
+import { useContext } from 'react';
 import App from './App';
+import { UnifiedProjectsContext } from './code/UnifiedProjectsContext';
+import { resetTerminalPanel } from './terminal/panelStateForTests';
 import { host } from '../platform/host';
 import { fetchSettings } from './api';
 import { installShowSignInTab } from './terminal/showSignInTabForTests';
@@ -43,4 +58,27 @@ it.each([['the Settings modal', 1280], ["a narrow window's Settings page", 500]]
   await waitFor(() => expect(screen.queryByRole('button', { name: 'Sign in to Claude', hidden: true })).toBeNull());
   await new Promise((resolve) => setTimeout(resolve, 50));
   expect(focused).not.toHaveBeenCalled();
+});
+
+it.each([['hidden', false], ['already open', true]])('keeps Project settings under Settings away from the sign-in tab of a Terminal panel that is %s', async (_name, shown) => {
+  host.isWeb = false;
+  fetchSettings.mockResolvedValue({});
+  resetTerminalPanel({ shown });
+  terminal = installShowSignInTab();
+  const user = userEvent.setup();
+  render(<App />);
+  await screen.findByRole('button', { name: 'Display settings' });
+  const signIn = async () => {
+    await user.click(await screen.findByRole('button', { name: /^(Open )?Settings$/ }));
+    await screen.findByRole('button', { name: 'Sign in to Claude' });
+    terminal.show();
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Sign in to Claude', hidden: true })).toBeNull());
+    expect(screen.getByText('Project settings away')).toBeInTheDocument();
+  };
+  await signIn();
+  terminal.change({ kind: 'exited', exitCode: 0 });
+  expect(screen.getByText('Project settings back')).toBeInTheDocument();
+  await signIn();
+  await user.click(screen.getByRole('button', { name: 'Ask for Project settings' }));
+  expect(screen.getByText('Project settings back')).toBeInTheDocument();
 });

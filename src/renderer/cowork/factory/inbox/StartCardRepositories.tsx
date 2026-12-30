@@ -38,6 +38,7 @@ import { hasRemoteIdentity } from '../../../../shared/factory-worktree';
 import { useTranslation } from '../../../lib/i18n';
 import type { RepositoryResource } from '../../code/api';
 import Button from '../../components/ui/Button';
+import { focusAfterPopup } from '../../components/ui/focusAfterPopup';
 import { Icon } from '../../components/ui/Icon';
 import { repositoryName } from '../asks/repositoryName';
 import type { FactoryAsk } from '../asks/types';
@@ -390,7 +391,7 @@ export function StartCardRepositories({ projectId, edits, suggested, fixed = fal
       <Popover.Portal>
         <Popover.Positioner anchor={field} side="bottom" align="start" sideOffset={6} style={{ zIndex: 90 }}>
           <Popover.Popup className="factory-popup factory-filter-popup factory-wi-repos__menu" aria-label={t('workItemPage.startCard.repositories.others')}
-            onKeyDown={moveFocus} initialFocus={search} finalFocus={addButton}>
+            onKeyDown={moveFocus} initialFocus={search} finalFocus={() => focusAfterPopup(addButton.current)}>
             {listed !== null && <RepositoryList options={listed} checked={ids} search={search} disabled={disabled}
               onToggle={toggle} onAddRepository={addRepository} />}
           </Popover.Popup>

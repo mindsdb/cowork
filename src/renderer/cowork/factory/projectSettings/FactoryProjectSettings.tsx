@@ -80,15 +80,17 @@ interface FactoryProjectSettingsOpeners {
   openSkillsLibrary: () => void;
 }
 
-/* One project's open settings: where they show, the repository whose
-   account picker opens in view, and who to tell when they close. */
+/* One project's open settings: the repository whose account picker opens in
+   view, and who to tell when they close. */
 interface OpenSettings {
   projectId: string;
-  workspace: ProjectSettingsWorkspace;
   repositoryId: string | null;
   section: 'skills' | null;
   onClose?: () => void;
 }
+
+const WORKSPACES: readonly ProjectSettingsWorkspace[] = ['cowork', 'factory'];
+const NO_SETTINGS: Record<ProjectSettingsWorkspace, OpenSettings | null> = { cowork: null, factory: null };
 
 const OpenProjectSettingsContext = createContext<FactoryProjectSettingsOpeners | null>(null);
 
@@ -100,34 +102,37 @@ interface OpenSkill {
   workspace: ProjectSettingsWorkspace;
 }
 
-/* Holds which project Factory's views have open and draws its Project
+/* Holds which project each workspace has open and draws its Project
    settings, and the read-only view of a skill picked there or in Settings'
    Kinds of work. App mounts one at its root, so a Factory view opens either
    with one call and mounts none of its own. Nothing loads until a view asks.
    The skill view takes the place of Project settings while it shows: that
    project's settings stay mounted but suspended, as for Code mode's
    Connectors detour, so the "Project settings" link brings them back with
-   any unsaved edits. Settings shown in Factory that close with a repository
-   or extra folder they didn't list when they opened ask the Project's
-   Claude Code trust question (ClaudeTrustAfterSettings). Settings shown in
-   Cowork leave it to the Projects page's Repositories card, which asks once
-   the settings it opened close. */
+   any unsaved edits. Settings opened in one workspace leave the other's as
+   they are, unsaved edits included. Settings shown in Factory that close
+   with a repository or extra folder they didn't list when they opened ask
+   the Project's Claude Code trust question (ClaudeTrustAfterSettings).
+   Settings shown in Cowork leave it to the Projects page's Repositories
+   card, which asks once the settings it opened close. */
 export function FactoryProjectSettingsProvider({
   children,
   suspended = false,
+  endSignInWait = null,
   workspace,
   ...sources
 }: FactoryProjectSettingsSources & {
   children: ReactNode;
-  /* True while Settings covers the window. */
+  /* True while Settings covers the window, or a sign-in tab needs the Terminal. */
   suspended?: boolean;
+  /* Set in the second case (useWaitForSignInTab), and an opener calls it. */
+  endSignInWait?: (() => void) | null;
   /* The workspace on screen. Project settings shows only in the workspace
      that opened it, and the skill view only in Factory. Not given, as in a
      visual fixture, both show wherever they are. */
   workspace?: string;
 }) {
-  const [opened, setOpened] = useState<OpenSettings | null>(null);
-  const projectId = opened?.projectId ?? null;
+  const [opened, setOpened] = useState(NO_SETTINGS);
   const [skill, setSkill] = useState<OpenSkill | null>(null);
   /* The Project whose settings closed in Factory, while its trust question
      decides whether to open. */
@@ -136,7 +141,7 @@ export function FactoryProjectSettingsProvider({
   const [dialogScope, setDialogScope] = useState(sources.skillScopeKey);
   if (dialogScope !== sources.skillScopeKey) {
     setDialogScope(sources.skillScopeKey);
-    setOpened(null);
+    setOpened(NO_SETTINGS);
     setSkill(null);
     setTrustAsk(null);
   }
@@ -145,71 +150,87 @@ export function FactoryProjectSettingsProvider({
   useEffect(() => { showFactory.current = sources.onShowFactory; });
   const libraryOpener = useRef(sources.onOpenSkills);
   useEffect(() => { libraryOpener.current = sources.onOpenSkills; });
+  /* Ends a wait for a sign-in tab, and answers whether the workspace holds
+     another project's settings out of sight. An opener then does nothing
+     more: those settings come back with their edits instead. */
+  const bringBack = useRef<(where: ProjectSettingsWorkspace, projectId: string | null) => boolean>(() => false);
   const openers = useMemo<FactoryProjectSettingsOpeners>(() => ({
     openBackendSettings: sources.onOpenBackendSettings,
     openProjectKinds: sources.onOpenProjectKinds,
     openProjectSettings: (id, options = {}) => {
+      const where = options.workspace ?? 'factory';
       if (options.showFactory) showFactory.current?.();
+      if (bringBack.current(where, id)) {
+        options.onClose?.();
+        return;
+      }
       setSkill(null);
-      setOpened({
+      setOpened((open) => ({ ...open, [where]: {
         projectId: id,
-        workspace: options.workspace ?? 'factory',
         repositoryId: options.repositoryId ?? null,
         section: options.section ?? null,
         onClose: options.onClose,
-      });
+      } }));
     },
     openSkillsLibrary: () => {
+      if (bringBack.current('factory', null)) return;
       setSkill(null);
-      setOpened(null);
+      setOpened((open) => ({ ...open, factory: null }));
       libraryOpener.current();
     },
     openSkill: (label, { projectId: id, workspace: where = 'factory' }) => {
       if (where === 'factory') showFactory.current?.();
-      /* Only that project's settings, open in the same workspace, stay
-         behind it; any other closes. */
-      setOpened((open) => (open?.projectId === id && open.workspace === where ? open : null));
+      if (bringBack.current(where, id)) return;
+      /* In its workspace, only that project's settings stay behind it; any other closes. */
+      setOpened((open) => (open[where]?.projectId === id ? open : { ...open, [where]: null }));
       setSkill({ label, projectId: id, workspace: where });
     },
   }), [sources.onOpenBackendSettings, sources.onOpenProjectKinds]);
   /* Settings that close, or that another opening or an account change
      replaces, tell their opener once. The effect compares with the settings it
      saw last, so a repeated run calls nothing twice. */
-  const shownSettings = useRef<OpenSettings | null>(null);
+  const shownSettings = useRef(opened);
   useEffect(() => {
     const before = shownSettings.current;
     shownSettings.current = opened;
-    if (before !== null && before !== opened) before.onClose?.();
+    for (const where of WORKSPACES) if (before[where] !== opened[where]) before[where]?.onClose?.();
   }, [opened]);
-  const closeSettings = () => setOpened(null);
-  const closeAll = () => {
+  const closeSettings = (where: ProjectSettingsWorkspace) => setOpened((open) => ({ ...open, [where]: null }));
+  const onScreen = (where: ProjectSettingsWorkspace) => workspace === undefined || workspace === where;
+  const skillAway = skill !== null && !onScreen(skill.workspace);
+  const closeSkill = () => {
     setSkill(null);
-    closeSettings();
+    if (skill) closeSettings(skill.workspace);
   };
-  const settingsAway = workspace !== undefined && opened !== null && opened.workspace !== workspace;
-  const skillAway = workspace !== undefined && skill !== null && skill.workspace !== workspace;
-  const skillProjectId = skill?.projectId ?? null;
   /* Whether Project settings or the skill view shows in this workspace. */
-  const dialogShows = (projectId !== null && !settingsAway) || (skill !== null && !skillAway);
+  const dialogShows = WORKSPACES.some((where) => opened[where] !== null && onScreen(where)) || (skill !== null && !skillAway);
+  useEffect(() => {
+    bringBack.current = (where, projectId) => {
+      endSignInWait?.();
+      const held = opened[where];
+      return held !== null && held.projectId !== projectId && (endSignInWait !== null || !onScreen(where));
+    };
+  });
   return (
     <OpenProjectSettingsContext.Provider value={openers}>
       {children}
-      {projectId && (
-        <FactoryProjectSettingsDialog key={projectId} projectId={projectId} repositoryId={opened?.repositoryId ?? null}
-          skillsInView={opened?.section === 'skills'}
-          suspended={suspended || settingsAway || skill !== null}
-          onClose={closeSettings}
+      {WORKSPACES.map((where) => {
+        const settings = opened[where];
+        return settings && <FactoryProjectSettingsDialog key={`${where} ${settings.projectId}`} projectId={settings.projectId}
+          repositoryId={settings.repositoryId} skillsInView={settings.section === 'skills'}
+          suspended={suspended || !onScreen(where) || skill?.workspace === where}
+          onClose={() => closeSettings(where)}
           onClosed={(ask) => {
             /* Settings reopened on the same Project before its question
                decided keep the folders it had when the first ones opened, so
                a folder added there still counts as added. */
-            if (opened?.workspace === 'factory') {
+            if (where === 'factory') {
               setTrustAsk((pending) => (pending?.projectId === ask.projectId ? { ...ask, before: pending.before } : ask));
             }
-            closeSettings();
+            closeSettings(where);
           }}
-          onOpenSkill={(slug, id) => openers.openSkill(slug, { projectId: id, workspace: opened?.workspace })} {...sources} />
-      )}
+          onOpenSkill={(slug, id) => openers.openSkill(slug, { projectId: id, workspace: where })} {...sources} />;
+      })}
       {/* In Factory, where the settings closed, and only while no settings or
           skill view shows, as the Repositories card asks only once its
           settings close. Away or behind those, it waits and reads again once
@@ -223,14 +244,14 @@ export function FactoryProjectSettingsProvider({
           <FactorySkillDialog
             key={skill.label}
             label={skill.label}
-            projectId={skillProjectId}
-            onClose={closeAll}
+            projectId={skill.projectId}
+            onClose={closeSkill}
             /* Back to the Project settings the skill was opened from. Opened
                from elsewhere, as from Kinds of work, the view has no back
                link, since openSkill closed any other project's settings. */
-            onBack={projectId !== null && projectId === skillProjectId ? () => setSkill(null) : undefined}
+            onBack={skill.projectId !== null && opened[skill.workspace]?.projectId === skill.projectId ? () => setSkill(null) : undefined}
             onEditInSkillsLibrary={(label: string, options?: SkillsLibraryRequestOptions) => {
-              closeAll();
+              closeSkill();
               sources.onOpenSkills(label, options);
             }}
           />

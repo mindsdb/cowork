@@ -231,6 +231,24 @@ describe('ProjectRepositories', { timeout: 20_000 }, () => {
     await waitFor(() => expect(stored[0].default_branch).toBe('staging'));
   });
 
+  it('keeps an unsaved branch while a sign-in tab holds the dialog away, and Project settings brings it back', async () => {
+    const user = userEvent.setup({ delay: null });
+    stored = [repository('api')];
+    const endSignInWait = vi.fn();
+    const pane = wait => <ProjectRepositories project={project} connections={[]} suspended={wait !== null} endSignInWait={wait} />;
+    const { rerender } = render(pane(null));
+    const dialog = await openDialog(user);
+    expect(dialog).toHaveAttribute('data-closes-for-sign-in-tab');
+    await setBranch(user, dialog, 'api', 'staging');
+    rerender(pane(endSignInWait));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Project settings' }));
+    expect(endSignInWait).toHaveBeenCalledOnce();
+    rerender(pane(null));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(stored[0].default_branch).toBe('staging'));
+  });
+
   it.each([{ kind: 'missing' }, olderSidecar('1')])('hides the Connections card without its sidecar API: %j', async (version) => {
     vi.mocked(fetchFactoryVersion).mockResolvedValueOnce(version);
     const { unmount } = render(<ProjectRepositories project={project} connections={[]} />);

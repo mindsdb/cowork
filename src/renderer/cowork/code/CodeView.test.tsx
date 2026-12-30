@@ -1458,4 +1458,16 @@ describe('CodeView connector return flow', () => {
       expect(screen.getByText('Project settings modal')).toBeInTheDocument();
     });
   });
+
+  it('keeps the project editor away while a sign-in tab needs the Terminal, and an edit click brings it back', async () => {
+    const { rerender, props } = renderCode({ projectsOpen: true });
+    fireEvent.click(screen.getByText('Edit project stub'));
+    rerender(<CodeView {...props} settingsOpen />);
+    const endSignInWait = vi.fn(() => rerender(<CodeView {...props} />));
+    rerender(<CodeView {...props} endSignInWait={endSignInWait} />);
+    expect(screen.getByText('Project settings modal (suspended)')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Edit project stub'));
+    expect(endSignInWait).toHaveBeenCalledOnce();
+    expect(screen.getByText('Project settings modal')).toBeInTheDocument();
+  });
 });
