@@ -679,6 +679,22 @@ test.describe('a Mermaid diagram', () => {
     await setDocTheme(page, null);
     await expect.poll(source).not.toContain('rgb(30, 31, 34)');
   });
+
+  test("a mind map's labels are in the middle of their shapes", async ({ page }) => {
+    await page.goto('/?doc=mindmap');
+    await expect(picture(page, 'mindmap')).toBeVisible();
+    const offsets = await picture(page, 'mindmap').evaluate((el: HTMLImageElement) => {
+      const holder = document.body.appendChild(document.createElement('div'));
+      holder.innerHTML = decodeURIComponent(el.src.slice(el.src.indexOf(',') + 1));
+      const middle = (part: Element) => { const box = part.getBoundingClientRect(); return box.x + box.width / 2; };
+      return Object.fromEntries([...holder.querySelectorAll('.mindmap-node')].map((node) => {
+        const label = node.querySelector('text')!;
+        return [label.textContent!.trim(), Math.abs(middle(label) - middle(node.querySelector('.label-container, .node-bkg')!))];
+      }));
+    });
+    expect(Object.keys(offsets).sort()).toEqual(['Hexagon', 'Plain', 'Product launch', 'Rounded', 'Square']);
+    for (const [name, offset] of Object.entries(offsets)) expect(offset, name).toBeLessThan(2);
+  });
 });
 
 test.describe('the colours of a Mermaid diagram', () => {
