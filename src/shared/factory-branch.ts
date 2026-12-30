@@ -139,6 +139,23 @@ export interface BranchFailure {
 /* At least one failure, in the work item's order. */
 export type BranchFailures = readonly [BranchFailure, ...BranchFailure[]];
 
+/* The failures that a `git_failed` refusal names, or null when it names none or
+   holds anything else. A sidecar or a desktop main from before the list stops at
+   the first repository that failed and names that one in the refusal itself. */
+export function branchFailures(refusal: Readonly<Record<string, unknown>>): BranchFailures | null {
+  const named = refusal.failures === undefined ? [refusal] : refusal.failures;
+  if (!Array.isArray(named)) return null;
+  const failures: BranchFailure[] = [];
+  for (const entry of named as unknown[]) {
+    if (!isRecord(entry)) return null;
+    const { resource_id, repo, git } = entry;
+    if (typeof resource_id !== 'string' || typeof repo !== 'string' || typeof git !== 'string') return null;
+    failures.push({ resource_id, repo, git });
+  }
+  const [first, ...rest] = failures;
+  return first ? [first, ...rest] : null;
+}
+
 /* Why the branch route made no branch. The BranchBlockedError codes, the
    NoRepositoryReason codes and invalid_branch_name keep Start off until the
    name, the Project or the checkout changes. git_failed and unavailable leave Start on, since Start

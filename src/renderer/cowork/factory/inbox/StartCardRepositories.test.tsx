@@ -13,6 +13,8 @@ vi.mock('../../code/api', () => ({
 const openSettings = vi.hoisted(() => vi.fn());
 vi.mock('../projectSettings/FactoryProjectSettings', () => ({ useOpenFactoryProjectSettings: () => openSettings }));
 vi.mock('../workItems', async actual => ({ ...await actual<typeof import('../workItems')>(), patchWorkItem: vi.fn() }));
+const branchRunServed = vi.hoisted(() => vi.fn(() => true));
+vi.mock('../start/branchRun', async actual => ({ ...await actual<typeof import('../start/branchRun')>(), useBranchRunServed: branchRunServed }));
 
 import type { RepositoryResource } from '../../code/api';
 import Modal from '../../components/ui/Modal';
@@ -69,6 +71,7 @@ beforeEach(() => {
   forgetProjectRepositoriesForTests();
   fetchProject.mockReset().mockResolvedValue({ resources: PROJECT });
   vi.mocked(patchWorkItem).mockReset().mockResolvedValue({} as never);
+  branchRunServed.mockReturnValue(true);
   openSettings.mockReset();
 });
 
@@ -221,6 +224,17 @@ describe('the Start card’s Repositories row', () => {
       await userEvent.click(within(row()).getByRole('button', { name: 'Remove anton' }));
       expect(chips()).toEqual(['cowork-server']);
       expect(row().contains(document.activeElement)).toBe(true);
+    });
+
+    it('offers no Remove after a branch exists on a sidecar that refuses it', async () => {
+      branchRunServed.mockReturnValue(false);
+      const view = render(<Row repositories={[made(PICKED[0]), PICKED[1]]} needsBranch />);
+      await waitFor(() => expect(fetchProject).toHaveBeenCalled());
+      expect(chips()).toEqual(['cowork-server', 'cowork']);
+      expect(removes()).toEqual([]);
+      view.unmount();
+      render(<Row repositories={PICKED} needsBranch />);
+      await waitFor(() => expect(removes()).toEqual(['Remove cowork-server', 'Remove cowork']));
     });
 
     /* cowork-server compares the saved list with the work item's once a branch

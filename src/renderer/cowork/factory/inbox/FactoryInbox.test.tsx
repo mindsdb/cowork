@@ -839,7 +839,8 @@ describe('the side bar', () => {
     const build = ask('next', { kind: 'next_agent', work_item_id: workItemUuid(1), session_id: 'plan-1', opened_seq: 40, summary: 'Plan is done.',
       handoff: { kind: 'next', flow_agent: 'start_work', report_written: true },
       proposal: { flow_agent: 'build', harness: 'claude_code', ...pick, start_line: 'Build it.', proposed_by_session_id: null, proposed_by_name: null } });
-    state = snapshot({ work_items: [workItem(1, { id: workItemUuid(1), title: 'Login flake' })], open_asks: [build] });
+    state = snapshot({ work_items: [workItem(1, { id: workItemUuid(1), title: 'Login flake' })], open_asks: [build],
+      unread: [{ entry_key: workItemUuid(1), last_read_seq: 2, marked_seq: 40, unread_reason: 'ask.next_agent', unread_params: { agent: 'start_work', other_agent: 'build' } }] });
     let openAskCount: number | undefined;
     function Counted() {
       const inbox = useFactoryInbox({ enabled: true, storeKey: 'account-1', onOpen: () => {} });
@@ -849,11 +850,12 @@ describe('the side bar', () => {
     render(<Counted />);
     await openStream();
     await waitFor(() => expect(openAskCount).toBe(1));
-    expect(rowTitles('Needs you')).toHaveLength(1);
+    expect(rowTitles('Needs you')).toEqual([expect.stringContaining('Plan is done. Build is next.')]);
     let run: StartRun | null = null;
     act(() => { run = beginStart({ ask_id: 'next', opened_seq: 40, store_epoch: undefined, work_item_id: workItemUuid(1), agent: 'build', pick, own_pick: false }); });
     expect(openAskCount).toBe(0);
-    expect(rowTitles('In progress')).toEqual([expect.stringContaining('Login flake')]);
+    /* The start is later than the change that made the row New, so the row says how the start stands. */
+    expect(rowTitles('In progress')).toEqual([expect.stringMatching(/^Login flake(?!.*is next)/)]);
     act(() => run!.held({ by: 'read_failed' }));
     expect(openAskCount).toBe(1);
     expect(rowTitles('Needs you')).toEqual([expect.stringContaining('Build didn’t start')]);

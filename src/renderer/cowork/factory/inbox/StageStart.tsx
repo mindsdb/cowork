@@ -49,8 +49,10 @@ export interface StageRowStart {
  * last start until then. `agent` is the work item's current one.
  */
 export function useStageStart({ item, start: current, asks }: InboxEntry, starting: FlowAgent | null, agent: InboxAgent | undefined): StageRowStart {
-  const [last, setLast] = useState<HandoffStart | null>(null);
-  if (current && current !== last) setLast(current);
+  /* The work item's last start here, and its current agent as that start began. */
+  const [begun, setBegun] = useState<{ start: HandoffStart; session: string | undefined } | null>(null);
+  if (current && current !== begun?.start) setBegun({ start: current, session: begun?.start.id === current.id ? begun.session : agent?.session_id });
+  const last = begun?.start ?? null;
   const start = current ?? (starting !== null && last?.end === null && last.agent === starting ? last : null);
   const running = start !== null && start.end === null && makesBranch(start.agent, item.work_kind) ? start : null;
   /* The count holds as the start began. The work item records the branches
@@ -63,7 +65,8 @@ export function useStageStart({ item, start: current, asks }: InboxEntry, starti
   /* A sidecar that can't say how far it got leaves no line that never moves. */
   const served = useBranchRunServed();
   const progress = read ?? (running && served ? progressBeforeRun(item.repositories ?? []) : null);
-  const joined = !start && last?.end === null && last.agent === agent?.flow_agent && !asks.some(ask => last.answers.includes(ask.ask_id)) ? last : null;
+  /* An agent that runs again starts on its own stage, so only another session has joined. */
+  const joined = !start && last?.end === null && last.agent === agent?.flow_agent && begun?.session !== agent.session_id && !asks.some(ask => last.answers.includes(ask.ask_id)) ? last : null;
   return { shown: start && { start, progress, branches }, joined };
 }
 

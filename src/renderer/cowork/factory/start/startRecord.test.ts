@@ -7,7 +7,7 @@ import type { FactoryAsk } from '../asks/types';
 import { ask } from '../inbox/inboxFixtures';
 import { readInTime, START_READS_DEADLINE_MS } from './readInTime';
 import {
-  beginStart, beginUnattendedStart, endStart, followStarts, forgetStartElsewhere, forgetStartRecords, holdUnattendedStart, keepStartElsewhere, keptStartPick, 
+  beginStart, beginUnattendedStart, endStart, followStarts, forgetStartElsewhere, forgetStartRecords, holdUnattendedStart, keepStartElsewhere, keptStartPick,
   restoreRefusedStart, startRecordOf, startRuns, startSends, useKeptStartPick, useStartRecord, type StartOf, type StartRun,
 } from './startRecord';
 
@@ -296,14 +296,30 @@ describe("the person's pick when the work item's repositories change", () => {
     expect(keptStartPick(reopened())).toBe(PICK);
   });
 
-  it('leaves nothing of a start that runs on the pick the ask proposed', () => {
+  it('says why a start on the pick the ask proposed started nothing, and keeps no pick of it', () => {
     const run = begin({ own_pick: false });
     followStarts([reopened()]);
     /* The new opening's card still shows that a start runs. */
     expect(stateOf(reopened())?.kind).toBe('running');
     run.ended({ ok: false, refusal: REFUSAL });
-    expect(startRecordOf(reopened())).toBeNull();
+    expect(stateOf(reopened())).toEqual({ kind: 'held', held: { by: 'reopened' } });
+    expect(keptStartPick(reopened())).toBeNull();
     expect(stateOf()).toBeNull();
+    /* The next change of the repositories leaves it as true as it was. */
+    const again = reopened('repositories_changed', { opened_seq: 14 });
+    followStarts([again]);
+    expect(stateOf(again)).toEqual({ kind: 'held', held: { by: 'reopened' } });
+  });
+
+  it.each([
+    ['Auto starts', { auto: { decision: 'start' } }],
+    ['a Send back starts again', { handoff: { kind: 'next', flow_agent: 'review', report_written: true, sent_back: 'starts' } }],
+  ] as const)('leaves nothing on a new opening that %s with no click', (_whose, fields) => {
+    const ask = reopened('repositories_changed', fields as unknown as Partial<FactoryAsk>);
+    const run = begin({ own_pick: false });
+    followStarts([ask]);
+    run.ended({ ok: false, refusal: REFUSAL });
+    expect(startRecordOf(ask)).toBeNull();
   });
 });
 

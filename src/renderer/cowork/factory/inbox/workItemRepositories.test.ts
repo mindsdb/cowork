@@ -28,9 +28,16 @@ it.each([
   ['a repository the work item lacks', work([repository('r1', 'main'), repository('r2', 'main')]), 'r9'],
   ['any while the repositories are unread', work(null), 'r1'],
 ])('keeps %s', async (_case, item, id) => {
-  expect(canTakeOffRepository(item, id)).toBe(false);
+  expect(canTakeOffRepository(item, id, true)).toBe(false);
   await takeOffRepository(item, id);
   expect(patchWorkItem).not.toHaveBeenCalled();
+});
+
+it('offers a removal after a branch exists only where the sidecar takes it', () => {
+  const branched = work([repository('r1', 'main', true), repository('r2', 'main')]);
+  expect([canTakeOffRepository(branched, 'r2', true), canTakeOffRepository(branched, 'r2', false)]).toEqual([true, false]);
+  const unbranched = work([repository('r1', 'main'), repository('r2', 'main')]);
+  expect([canTakeOffRepository(unbranched, 'r2', true), canTakeOffRepository(unbranched, 'r2', false)]).toEqual([true, true]);
 });
 
 it('passes on why the save was refused', async () => {

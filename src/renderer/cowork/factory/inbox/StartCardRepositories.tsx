@@ -51,6 +51,7 @@ import { repositoryName } from '../asks/repositoryName';
 import type { FactoryAsk } from '../asks/types';
 import { moveFocus, PressOutside } from '../parts/FilterMenu';
 import { useOpenFactoryProjectSettings } from '../projectSettings/FactoryProjectSettings';
+import { useBranchRunServed } from '../start/branchRun';
 import { StartRequestError } from '../start/startRequest';
 import { patchWorkItem, type WorkItemPatch } from '../workItems';
 import type { InboxWorkItem } from './inboxModel';
@@ -350,6 +351,7 @@ export function useStartCardRepositories({ item, ask, agent, fixed = false, need
   });
   useEffect(() => () => leave(), []);
 
+  const branchRunServed = useBranchRunServed();
   const none = item !== null && !unread && chosen.length === 0;
   function removable(repositories: readonly ChosenRepository[]): ReadonlySet<string> {
     const ids = repositories.map(repository => repository.resource_id);
@@ -357,7 +359,7 @@ export function useStartCardRepositories({ item, ask, agent, fixed = false, need
     if (!needsBranch) return new Set(ids);
     const holder = { work_kind: null, repositories: ids.map(id => ({ resource_id: id,
       branch_created_at: held?.find(repository => repository.resource_id === id)?.branch_created_at ?? null })) };
-    return new Set(ids.filter(id => canTakeOffRepository(holder, id)));
+    return new Set(ids.filter(id => canTakeOffRepository(holder, id, branchRunServed)));
   }
   return {
     project, readProjectAgain, chosen, asked: ask?.proposal?.repositories && kept(ask.proposal.repositories), error, change, draft, save, settled, holding, unread,

@@ -196,6 +196,24 @@ describe('while the next agent starts', () => {
     expect(row()).toBeVisible();
   });
 
+  it('shows the start that waits again once an agent that runs again got none, and hides it as a new one joins', () => {
+    const builder = (id: string, state: 'stopped' | 'working') => agent(id, ID, { flow_agent: 'build', name: 'Build', group: state, state, line_code: state });
+    const answered: FactoryAsk = { ...next, state: 'answered', decision: 'start' };
+    const saved = { record: { work_item_id: ID, ask_id: 'next', opened_seq: 12, original_opening: false, state: 'approved', work_kind: 'feature', flow_agent: 'build',
+      start_line: 'Build it.', pick: PICK, session_id: null }, held: null, refresh: vi.fn() } as NonNullable<FactoryAskCardsProps['recoveries']>[number];
+    const view = render(<Page asks={[answered]} recoveries={[saved]} current={builder('build-1', 'stopped')} />);
+    const row = () => view.container.querySelector('.factory-ask-row');
+    const refused = begin();
+    expect(row()).not.toBeVisible();
+    act(() => { refused.ended({ ok: false, refusal: { code: 'worktree_busy' } } as LaunchResult); });
+    expect(row()).toBeVisible();
+    act(() => forgetStartRecords());
+    const started = begin();
+    act(() => started.ended({ ok: true } as LaunchResult));
+    view.rerender(<Page asks={[answered]} recoveries={[saved]} current={builder('build-2', 'working')} />);
+    expect(row()).not.toBeVisible();
+  });
+
   it('keeps the focus on the row as the button that had it leaves', () => {
     render(<Page asks={[signOff]} />);
     region().getByRole('button', { name: /^Start build/i }).focus();

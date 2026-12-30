@@ -96,8 +96,10 @@ function Row({ entry, now, selection, tabOpen, onOpenItem, onMenu, menuOpen, key
   /* The row's own page shows: it is the current page. One of its agents or pages shows: it is the current work item. */
   const current = selection ? (selection.agentId || selection.pageId ? 'true' : 'page') : undefined;
   const dot = ROW_DOTS[entry.standing];
-  /* A New row's line says what changed, in place of its bar and step. */
-  const newLine = useNewLineText(entry);
+  /* A New row's line says what changed, in place of its bar and step. A start of its next agent is later than that
+     change, so the row says how the start stands. */
+  const changed = useNewLineText(entry);
+  const newLine = entry.start ? null : changed;
   return <li data-work-item-id={id} data-needs-you-item={entry.standing === 'needs_you' ? id : undefined}
     tabIndex={keys ? -1 : undefined} onClickCapture={keys ? event => keys.onRowClick(event, id) : undefined}
     className="flex flex-col rounded-sm focus:outline-2 focus:outline-solid focus:outline-accent">

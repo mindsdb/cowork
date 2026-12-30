@@ -157,7 +157,8 @@ describe('making the branch', () => {
     ['a 503 with one failure it can’t read', answered(503, { error: 'git_failed', failures: [GIT_FAILURES[0], { ...GIT_FAILURES[1], git: null }] }), { error: 'unavailable' }],
     ['a 503 with a failure that is no object', answered(503, { error: 'git_failed', failures: [GIT_FAILURES[0], 'fatal: not found'] }), { error: 'unavailable' }],
     ['a 503 with a failure that names no repository', answered(503, { error: 'git_failed', failures: [{ ...GIT_FAILURES[0], repo: null }] }), { error: 'unavailable' }],
-    ['a 503 of an older sidecar, with one failure outside a list', answered(503, { error: 'git_failed', ...GIT_FAILURES[0] }), { error: 'unavailable' }],
+    ['Git’s failure as an older sidecar names it, with no list', answered(503, { error: 'git_failed', ...GIT_FAILURES[0] }), { error: 'git_failed', failures: [GIT_FAILURES[0]] }],
+    ['an older sidecar’s failure that names no repository', answered(503, { error: 'git_failed', ...GIT_FAILURES[0], repo: null }), { error: 'unavailable' }],
     ['a 200 it can’t read', answered(200, { branch: 7, repositories: [] }), { error: 'unavailable' }],
     ['a broken connection', { kind: 'broken', error: new Error('socket hang up') } as const, { error: 'unavailable' }],
   ])('refuses on %s', async (_case, answer, refusal) => {

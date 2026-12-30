@@ -35,9 +35,11 @@ interface RepositoryHolder {
 /* Whether the person can take the repository off. One that has the work item's
    branch stays, the last one stays, and Fix my PR works in its PR's repository
    alone, as cowork-server's `_patch` in cowork/factory/work_items.py refuses
-   the rest. */
-export function canTakeOffRepository({ work_kind, repositories }: RepositoryHolder, resourceId: string): boolean {
+   the rest. A sidecar without WORK_ITEM_BRANCH_RUN_MARKER, which `branchRunServed`
+   says it has, refuses every removal once one repository has the branch. */
+export function canTakeOffRepository({ work_kind, repositories }: RepositoryHolder, resourceId: string, branchRunServed: boolean): boolean {
   return work_kind !== 'pr_fix' && repositories !== null && repositories.length > 1
+    && (branchRunServed || repositories.every(repository => repository.branch_created_at === null))
     && repositories.some(repository => repository.resource_id === resourceId && repository.branch_created_at === null);
 }
 
@@ -107,7 +109,7 @@ export function withoutLeaving<Item extends Pick<InboxWorkItem, 'id' | 'reposito
    prepares the folders, and does nothing for a repository that can't leave. */
 export async function takeOffRepository(item: Pick<InboxWorkItem, 'id' | 'work_kind' | 'repositories'>, resourceId: string,
   click?: RemovalClick): Promise<void> {
-  if (!item.repositories || !canTakeOffRepository(withoutLeaving(item), resourceId)) return;
+  if (!item.repositories || !canTakeOffRepository(withoutLeaving(item), resourceId, true)) return;
   const leaving = leavingRepositories(item);
   const before = (leaving.length > 0 && saves.get(item.id)) || Promise.resolve(item.repositories);
   const saved = before.then(async held => {

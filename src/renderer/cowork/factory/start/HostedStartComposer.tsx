@@ -391,6 +391,17 @@ export function useHostedStart({ projectId, flowAgent, workKind = null, reposito
     setError('');
     setNotCloned([]);
   }
+  /* What this card's last Start ended on is over once any start of the ask
+     begins, on another card too. The ask's record then says how that one ends. */
+  const [wasStarting, setWasStarting] = useState(starting);
+  if (starting !== wasStarting) {
+    setWasStarting(starting);
+    if (starting) {
+      setRefusal(null);
+      setError('');
+      setNotCloned([]);
+    }
+  }
   const error = ownError || (busy || launchRefusal ? '' : heldError ?? '');
   /* Anton's refusal of a go is no refusal of another harness: a pick off
      Anton hides it, and Start sends that pick. */

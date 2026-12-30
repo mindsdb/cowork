@@ -37,6 +37,7 @@ vi.mock('../../code/api', async importActual => ({
 }));
 vi.mock('../projectSettings/FactoryProjectSettings', () => ({ useOpenFactoryProjectSettings: () => vi.fn() }));
 vi.mock('../workItems', async actual => ({ ...await actual<typeof import('../workItems')>(), patchWorkItem: vi.fn() }));
+vi.mock('./branchRun', async actual => ({ ...await actual<typeof import('./branchRun')>(), useBranchRunServed: () => true }));
 
 const ITEM = workItem(12);
 const NAMES: Record<string, string> = { r1: 'auth', r2: 'cowork', r3: 'docs' };

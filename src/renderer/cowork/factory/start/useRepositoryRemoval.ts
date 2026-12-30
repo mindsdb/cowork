@@ -5,6 +5,7 @@ import { useInboxSnapshot } from '../inbox/inboxSnapshot';
 import {
   canTakeOffRepository, forgetLeftRepositories, leavingRepositories, repositoriesRefusal, takeOffRepository, useRepositoryRemovals, withoutLeaving,
 } from '../inbox/workItemRepositories';
+import { useBranchRunServed } from './branchRun';
 import { useStartRecord } from './startRecord';
 
 export interface RepositoryRemoval {
@@ -38,6 +39,7 @@ export function useRepositoryRemoval(ask: FactoryAsk | null | undefined, card: (
   const { refused } = useRepositoryRemovals(ask?.work_item_id);
   const copy = useId();
   const end = useStartRecord(ask ?? null)?.state ?? null;
+  const branchRunServed = useBranchRunServed();
   const item = useInboxSnapshot()?.work_items.find(row => row.id === ask?.work_item_id);
   useEffect(() => { if (item) forgetLeftRepositories(item); }, [item]);
   const proposal = ask?.proposal;
@@ -46,7 +48,7 @@ export function useRepositoryRemoval(ask: FactoryAsk | null | undefined, card: (
   const agent = factory('writers.' + proposal.flow_agent, { ns: 'factoryLibrary' });
   const leaving = leavingRepositories(holder);
   return {
-    offers: resourceId => leaving.includes(resourceId) || canTakeOffRepository(withoutLeaving(holder), resourceId),
+    offers: resourceId => leaving.includes(resourceId) || canTakeOffRepository(withoutLeaving(holder), resourceId, branchRunServed),
     leaving, saysError: refused?.copy === copy,
     error: refused && refused.end === end ? repositoriesRefusal(refused.cause, agent, t) : null,
     offReason: end?.kind === 'running' ? factory('agentStart.offWhile', { agent }) : undefined,

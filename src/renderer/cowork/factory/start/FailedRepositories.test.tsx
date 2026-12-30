@@ -11,6 +11,8 @@ import { FailedRepositories } from './FailedRepositories';
 import { beginStart, forgetStartRecords } from './startRecord';
 import { useRepositoryRemoval } from './useRepositoryRemoval';
 
+const branchRunServed = vi.hoisted(() => vi.fn(() => true));
+vi.mock('./branchRun', async importActual => ({ ...await importActual<typeof import('./branchRun')>(), useBranchRunServed: branchRunServed }));
 vi.mock('../workItems', async importActual => ({
   ...await importActual<typeof import('../workItems')>(), patchWorkItem: vi.fn(),
 }));
@@ -35,6 +37,7 @@ const remove = (name: string) => screen.queryByRole('button', { name: `Remove ${
 
 beforeEach(() => {
   vi.mocked(patchWorkItem).mockReset().mockResolvedValue({} as never);
+  branchRunServed.mockReturnValue(true);
   forgetStartRecords();
   forgetRepositoryRemovals();
 });
@@ -145,6 +148,15 @@ it('offers no Remove until the store sends the work item’s repositories, which
   unmount();
   show(next(rows), [{ ...rows[0], branch_created_at: '2026-12-01T10:00:00Z' }, rows[1], rows[2]]);
   expect(remove('server')).toBeNull();
+  expect(remove('docs')).toBeVisible();
+});
+
+it('offers no Remove after a branch exists on a sidecar that refuses it', () => {
+  branchRunServed.mockReturnValue(false);
+  const { unmount } = show(next(rows), [{ ...rows[0], branch_created_at: '2026-12-01T10:00:00Z' }, rows[1], rows[2]]);
+  expect(remove('docs')).toBeNull();
+  unmount();
+  show(next(rows), rows);
   expect(remove('docs')).toBeVisible();
 });
 

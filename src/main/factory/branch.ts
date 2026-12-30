@@ -31,13 +31,12 @@ import {
   BRANCH_CREATE_STATES,
   BRANCH_NAME_MAX_CHARS,
   BRANCH_PATH,
+  branchFailures,
   isBranchBlockedError,
   isNoRepositoryReason,
   type BranchCheck,
   type BranchCheckAnswer,
   type BranchCreateAnswer,
-  type BranchFailure,
-  type BranchFailures,
   type BranchRefusal,
   type BranchRepository,
   type BranchRepositoryState,
@@ -175,21 +174,6 @@ export function parseBranchResult(body: unknown): BranchResult | null {
   return { branch, repositories };
 }
 
-/* Git's failures, one for each repository it failed in, or null when the list
-   is empty or holds anything else. */
-function parseFailures(value: unknown): BranchFailures | null {
-  if (!Array.isArray(value)) return null;
-  const failures: BranchFailure[] = [];
-  for (const entry of value as unknown[]) {
-    if (!isRecord(entry)) return null;
-    const { resource_id, repo, git } = entry;
-    if (typeof resource_id !== 'string' || typeof repo !== 'string' || typeof git !== 'string') return null;
-    failures.push({ resource_id, repo, git });
-  }
-  const [first, ...rest] = failures;
-  return first ? [first, ...rest] : null;
-}
-
 /* The refusal a failed create answer names, or null for any other answer. */
 export function parseBranchRefusal(status: number, body: unknown): BranchRefusal | null {
   if (!isRecord(body)) return null;
@@ -208,7 +192,7 @@ export function parseBranchRefusal(status: number, body: unknown): BranchRefusal
     return { error: CODEX_START_LINE_SHELL };
   }
   if (status === 503 && body.error === 'git_failed') {
-    const failures = parseFailures(body.failures);
+    const failures = branchFailures(body);
     return failures && { error: 'git_failed', failures };
   }
   return null;

@@ -222,6 +222,19 @@ describe('Remove from this work item', () => {
     expect(remove(own, 'server')).toBeNull();
   });
 
+  it("drops what a card's own Start ended on as another start of the ask begins", async () => {
+    const own = copy({ card: true, onAnswer: vi.fn(async (): Promise<LaunchResult> => ({ ok: false, refusal: { code: 'launch_failed', reason: 'config_unreadable' } })) });
+    const other = copy({ card: true });
+    const start = await own.findByRole('button', { name: /^Start/ });
+    await waitFor(() => expect(start).toBeEnabled());
+    fireEvent.click(start);
+    await waitFor(() => expect(own.getByRole('alert')).toHaveTextContent('permission settings'));
+    const run = begin();
+    for (const card of [own, other]) expect(card.queryByRole('alert')).toBeNull();
+    act(() => { run.asks(); run.ended({ ok: false, refusal: { code: 'worktree_busy' } } as LaunchResult); });
+    for (const card of [own, other]) await waitFor(() => expect(card.getByRole('alert')).toHaveTextContent('Another agent is working in this branch’s folder'));
+  });
+
   it.each([
     [new WorkItemRequestError(409, 'repositories_fixed', null, '409'), /can’t change|already/i],
     [new TypeError('Failed to fetch'), /couldn’t|try again/i],
