@@ -543,8 +543,13 @@ test.describe('a chart\'s data', () => {
   });
 });
 
+const picture = (page: Page, id: string) => block(page, id).getByRole('img', { name: 'Diagram' });
+type Themes = { setDocTheme: (theme: Record<string, unknown> | null) => void };
+const setDocTheme = (page: Page, theme: Record<string, unknown> | null) => page.evaluate(
+  (t) => (window as unknown as Themes).setDocTheme(t), theme,
+);
+
 test.describe('a Mermaid diagram', () => {
-  const picture = (page: Page, id: string) => block(page, id).getByRole('img', { name: 'Diagram' });
   const open = async (page: Page, theme = 'light') => {
     await page.goto(`/?doc=diagrams&theme=${theme}`);
     await expect(picture(page, 'er')).toBeVisible();
@@ -661,11 +666,6 @@ test.describe('a Mermaid diagram', () => {
     await page.screenshot({ path: test.info().outputPath('dark.png'), fullPage: true });
   });
 
-  type Themes = { setDocTheme: (theme: Record<string, unknown> | null) => void };
-  const setDocTheme = (page: Page, theme: Record<string, unknown> | null) => page.evaluate(
-    (t) => (window as unknown as Themes).setDocTheme(t), theme,
-  );
-
   test('a theme given to the doc redraws its diagrams in the theme\'s colours', async ({ page }) => {
     await open(page);
     const source = async () => decodeURIComponent((await picture(page, 'flow').getAttribute('src'))!);
@@ -678,6 +678,69 @@ test.describe('a Mermaid diagram', () => {
     await page.screenshot({ path: test.info().outputPath('doc-theme.png'), fullPage: true });
     await setDocTheme(page, null);
     await expect.poll(source).not.toContain('rgb(30, 31, 34)');
+  });
+
+  test("a mind map's labels are in the middle of their shapes", async ({ page }) => {
+    await page.goto('/?doc=mindmap');
+    await expect(picture(page, 'mindmap')).toBeVisible();
+    const offsets = await picture(page, 'mindmap').evaluate((el: HTMLImageElement) => {
+      const holder = document.body.appendChild(document.createElement('div'));
+      holder.innerHTML = decodeURIComponent(el.src.slice(el.src.indexOf(',') + 1));
+      const middle = (part: Element) => { const box = part.getBoundingClientRect(); return box.x + box.width / 2; };
+      return Object.fromEntries([...holder.querySelectorAll('.mindmap-node')].map((node) => {
+        const label = node.querySelector('text')!;
+        return [label.textContent!.trim(), Math.abs(middle(label) - middle(node.querySelector('.label-container, .node-bkg')!))];
+      }));
+    });
+    expect(Object.keys(offsets).sort()).toEqual(['Hexagon', 'Plain', 'Product launch', 'Rounded', 'Square']);
+    for (const [name, offset] of Object.entries(offsets)) expect(offset, name).toBeLessThan(2);
+  });
+});
+
+test.describe('the colours of a Mermaid diagram', () => {
+  // The names' tones: __fixtures__/docs-diagram/contract.json.
+  const GREEN = { light: ['#e1f3e6', '#1c6236'], dark: ['#173826', '#9fdcb2'] };
+  const svg = async (page: Page, id: string) => (
+    decodeURIComponent((await picture(page, id).getAttribute('src'))!).toLowerCase());
+  const open = async (page: Page, theme = 'light') => {
+    await page.goto(`/?doc=colors&theme=${theme}`);
+    // The doc's last diagram: once it shows, all have been drawn.
+    await expect(picture(page, 'runaway')).toBeVisible();
+  };
+
+  for (const theme of ['light', 'dark'] as const) {
+    test(`a colour name and a pie's slices show in ${theme}`, async ({ page }) => {
+      await open(page, theme);
+      for (const color of GREEN[theme]) expect(await svg(page, 'named')).toContain(color);
+      const slices = [...(await svg(page, 'pie')).matchAll(/<path[^>]*?fill="([^"]+)"[^>]*?class="piecircle"/g)].map((m) => m[1]);
+      expect(new Set(slices).size).toBe(3);
+      await page.screenshot({ path: test.info().outputPath(`colors-${theme}.png`), fullPage: true });
+    });
+  }
+
+  test('a colour name follows the doc\'s theme', async ({ page }) => {
+    await open(page);
+    await setDocTheme(page,
+      { name: 'Custom', font: 'inter', text: '#e6e6e6', background: '#1e1f22', pageWidth: 760, tabs: 'left' });
+    await expect.poll(() => svg(page, 'named')).toContain(GREEN.dark[0]);
+  });
+
+  test('colours in the source win', async ({ page }) => {
+    await open(page);
+    for (const color of ['#2f6bff', '#ff8a3d', '#20a67a']) expect(await svg(page, 'pie_own')).toContain(color);
+    const own = await svg(page, 'own_class');
+    expect(own).toContain('#2f6bff');
+    expect(own).toContain('#ff8a3d');
+    expect(own).not.toContain(GREEN.light[0]);
+  });
+
+  test('an address among the colours is never asked for, and a runaway source draws at once', async ({ page }) => {
+    const outside: string[] = [];
+    await page.route('https://outside.test/**', (route) => { outside.push(route.request().url()); return route.abort(); });
+    await open(page);
+    await expect(picture(page, 'address')).toBeVisible();
+    expect(outside).toEqual([]);
+    expect((await svg(page, 'runaway')).length).toBeLessThan(100_000);
   });
 });
 

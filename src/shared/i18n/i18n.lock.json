@@ -36991,6 +36991,40 @@
       "text": "a0b5931bbec1"
     }
   },
+  "chat:browser.closeTab": {
+    "de": {
+      "from": "d126b585ed91",
+      "text": "f0e4f90cb5ce"
+    },
+    "es": {
+      "from": "d126b585ed91",
+      "text": "bece11260188"
+    },
+    "fr": {
+      "from": "d126b585ed91",
+      "text": "f645f5bf08fa"
+    },
+    "it": {
+      "from": "d126b585ed91",
+      "text": "fd62bdf584d9"
+    },
+    "ja": {
+      "from": "d126b585ed91",
+      "text": "4eb44d4d038d"
+    },
+    "ko": {
+      "from": "d126b585ed91",
+      "text": "1036656f1ff0"
+    },
+    "pt-BR": {
+      "from": "d126b585ed91",
+      "text": "18412dd678ba"
+    },
+    "zh-CN": {
+      "from": "d126b585ed91",
+      "text": "637bbe998c4e"
+    }
+  },
   "chat:browser.closedDescription": {
     "de": {
       "from": "0746edb84eba",
@@ -38079,6 +38113,40 @@
       "text": "99166e0d68f7"
     }
   },
+  "chat:browser.projectBrowsers.closeTab": {
+    "de": {
+      "from": "ed149aa12836",
+      "text": "f7e195a9c763"
+    },
+    "es": {
+      "from": "ed149aa12836",
+      "text": "2af98d807e4e"
+    },
+    "fr": {
+      "from": "ed149aa12836",
+      "text": "ca2ccfb15363"
+    },
+    "it": {
+      "from": "ed149aa12836",
+      "text": "d3dff42c90c2"
+    },
+    "ja": {
+      "from": "ed149aa12836",
+      "text": "5eb9984352a8"
+    },
+    "ko": {
+      "from": "ed149aa12836",
+      "text": "95fd5da515ec"
+    },
+    "pt-BR": {
+      "from": "ed149aa12836",
+      "text": "10a08c004eab"
+    },
+    "zh-CN": {
+      "from": "ed149aa12836",
+      "text": "726d5e53ed8c"
+    }
+  },
   "chat:browser.projectBrowsers.failed": {
     "de": {
       "from": "7c507542b569",
@@ -38621,6 +38689,40 @@
     "zh-CN": {
       "from": "437d0d63bfbd",
       "text": "7a28463e60b2"
+    }
+  },
+  "chat:browser.resize": {
+    "de": {
+      "from": "3b913a9e43b1",
+      "text": "2c75eede3cb4"
+    },
+    "es": {
+      "from": "3b913a9e43b1",
+      "text": "d7b3f1f0a539"
+    },
+    "fr": {
+      "from": "3b913a9e43b1",
+      "text": "98a953b08073"
+    },
+    "it": {
+      "from": "3b913a9e43b1",
+      "text": "10bd9da035ab"
+    },
+    "ja": {
+      "from": "3b913a9e43b1",
+      "text": "ee68f483a0d8"
+    },
+    "ko": {
+      "from": "3b913a9e43b1",
+      "text": "4d1a917794a7"
+    },
+    "pt-BR": {
+      "from": "3b913a9e43b1",
+      "text": "6933edf60c7d"
+    },
+    "zh-CN": {
+      "from": "3b913a9e43b1",
+      "text": "d6cf23e799b0"
     }
   },
   "chat:browser.shared": {
@@ -196483,6 +196585,74 @@
     "zh-CN": {
       "from": "343e570fc1c6",
       "text": "ccb958b76449"
+    }
+  },
+  "settingsTools:browser.learnFromSitesHelp": {
+    "de": {
+      "from": "f7bb673e077f",
+      "text": "575ebaac12fb"
+    },
+    "es": {
+      "from": "f7bb673e077f",
+      "text": "6c39430208b9"
+    },
+    "fr": {
+      "from": "f7bb673e077f",
+      "text": "727fc7185049"
+    },
+    "it": {
+      "from": "f7bb673e077f",
+      "text": "ca857580fae3"
+    },
+    "ja": {
+      "from": "f7bb673e077f",
+      "text": "eb296ec0099d"
+    },
+    "ko": {
+      "from": "f7bb673e077f",
+      "text": "a227945c593a"
+    },
+    "pt-BR": {
+      "from": "f7bb673e077f",
+      "text": "a9534e473696"
+    },
+    "zh-CN": {
+      "from": "f7bb673e077f",
+      "text": "eee7209e875e"
+    }
+  },
+  "settingsTools:browser.learnFromSitesTitle": {
+    "de": {
+      "from": "a80abf5f40f7",
+      "text": "32ee941c7a36"
+    },
+    "es": {
+      "from": "a80abf5f40f7",
+      "text": "c7b32bf8a5b7"
+    },
+    "fr": {
+      "from": "a80abf5f40f7",
+      "text": "d58e7ccd7d19"
+    },
+    "it": {
+      "from": "a80abf5f40f7",
+      "text": "59289a0c1525"
+    },
+    "ja": {
+      "from": "a80abf5f40f7",
+      "text": "96146a72c443"
+    },
+    "ko": {
+      "from": "a80abf5f40f7",
+      "text": "280e587a7777"
+    },
+    "pt-BR": {
+      "from": "a80abf5f40f7",
+      "text": "18fd08279b27"
+    },
+    "zh-CN": {
+      "from": "a80abf5f40f7",
+      "text": "9d89369e1f8f"
     }
   },
   "settingsTools:browser.notEntitled": {

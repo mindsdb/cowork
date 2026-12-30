@@ -583,21 +583,25 @@ export class BrowserSessions {
     });
   }
 
-  /** Closing the last tab leaves a blank one. */
   closeTab(id: string, tabId: string): Promise<void> {
     const session = this.ensure(id);
     return this.enqueue(session, async () => {
       const entry = session.tabs.find((t) => t.id === tabId);
       if (!entry) throw new BridgeError('tab_not_found', `no tab ${tabId}`);
-      session.tabs = session.tabs.filter((t) => t !== entry);
-      entry.view.close();
-      if (!session.tabs.length) this.addTab(session, null);
-      if (session.activeTabId === tabId || !session.tabs.some((t) => t.id === session.activeTabId)) {
-        this.activate(session, session.tabs[session.tabs.length - 1].id);
-      } else {
-        this.emitState(session);
-      }
+      this.dropTab(session, entry);
     });
+  }
+
+  /* Closing the last tab leaves a blank one. Closing the active tab activates the last in the list. */
+  private dropTab(session: TaskSession, entry: TabEntry): void {
+    session.tabs = session.tabs.filter((t) => t !== entry);
+    entry.view.close();
+    if (!session.tabs.length) this.addTab(session, null);
+    if (session.activeTabId === entry.id || !session.tabs.some((t) => t.id === session.activeTabId)) {
+      this.activate(session, session.tabs[session.tabs.length - 1].id);
+    } else {
+      this.emitState(session);
+    }
   }
 
   /** The sites on record, with whether this profile still holds a cookie for each. */
@@ -728,6 +732,21 @@ export class BrowserSessions {
   personActivateTab(id: string, tabId: string): void {
     const session = this.person(id);
     if (session && session.tabs.some((t) => t.id === tabId)) this.activate(session, tabId);
+  }
+
+  /** The person closes a tab whoever holds the browser. It waits for a running
+      agent step, and does nothing while a site's sign-in prompt is open. */
+  personCloseTab(id: string, tabId: string): Promise<void> {
+    const session = this.person(id);
+    if (!session) return Promise.resolve();
+    session.lastPersonInputAt = this.now();
+    const next = session.queue.then(async () => {
+      if (!this.sessions.has(session.id) || session.login) return;
+      const entry = session.tabs.find((t) => t.id === tabId);
+      if (entry) this.dropTab(session, entry);
+    });
+    session.queue = next.catch(() => undefined);
+    return next;
   }
 
   /** Take over: the person holds the browser until they click Done. */

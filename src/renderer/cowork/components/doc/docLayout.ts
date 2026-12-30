@@ -21,6 +21,15 @@ export function docGridColumns(share: Share, expanded = false) {
   return `minmax(min(320px, 40%), 1fr) minmax(min(400px, 60%), ${pct}%)`;
 }
 
+/** The browser pane's share before the person first drags it. */
+export const BROWSER_SHARE_DEFAULT = 0.5;
+
+/** The chat area's grid columns with the browser pane at `share`. Its floor is wider than a doc's. */
+export function browserGridColumns(share: number) {
+  const pct = Math.round(clamp(share) * 1000) / 10;
+  return `minmax(min(320px, 40%), 1fr) minmax(min(440px, 60%), ${pct}%)`;
+}
+
 /** The doc's share as laid out: `share`, or the default until it is resized. */
 export function docShare(share?: Share) {
   return clamp(share ?? SHARE_DEFAULT);

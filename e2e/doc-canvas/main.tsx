@@ -115,7 +115,36 @@ const diagrams = {
     ],
   }],
 };
-const docs: Record<string, typeof initial | typeof charts | typeof diagrams> = { charts, diagrams };
+// ?doc=colors: diagrams with colours of their own. `named` is the first diagram
+// drawn on the page: Mermaid knows no diagram types before that.
+const pie = 'pie showData\n  "Tea" : 40\n  "Coffee" : 35\n  "Water" : 25';
+const withVariables = (variables: string, code: string) => `---\nconfig:\n  themeVariables:\n    ${variables}\n---\n${code}`;
+const colors = {
+  ...initial,
+  tabs: [{
+    id: 't_1', title: 'Plan', blocks: [
+      diagram('named', 'flowchart LR\n  A[Paid]:::green --> B[Ship]'),
+      diagram('pie', pie),
+      diagram('pie_own', withVariables('pie1: "#2F6BFF"\n    pie2: "#FF8A3D"\n    pie3: "#20A67A"', pie)),
+      diagram('own_class', 'flowchart LR\n  A:::green --> B:::red\n  classDef green fill:#2F6BFF\n  style B fill:#FF8A3D'),
+      diagram('address', withVariables('xyChart:\n      backgroundColor: "url(https://outside.test/variable)"', 'xychart-beta\n  x-axis [a]\n  bar [3]')),
+      diagram('runaway', withVariables('THEME_COLOR_LIMIT: 1000000', 'gitGraph\n  commit')),
+    ],
+  }],
+};
+// ?doc=mindmap: a node of each common shape.
+const mindmap = {
+  ...initial,
+  tabs: [{
+    id: 't_1', title: 'Plan', blocks: [
+      diagram('mindmap', 'mindmap\n  root((Product launch))\n    [Square]\n    (Rounded)\n    {{Hexagon}}\n    Plain'),
+    ],
+  }],
+};
+
+const docs: Record<string, typeof initial | typeof charts | typeof diagrams | typeof colors | typeof mindmap> = {
+  charts, diagrams, colors, mindmap,
+};
 const query = new URLSearchParams(window.location.search);
 const start = docs[query.get('doc') ?? ''] ?? initial;
 if (query.get('theme') === 'dark') document.body.setAttribute('data-theme', 'dark');
