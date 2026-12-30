@@ -72,13 +72,14 @@ function failedRead(last: CardRead | null, projectId: string, change: number): C
   return { projectId, change, list: last?.projectId === projectId && last.change === change ? last.list : null, failed: true };
 }
 
-/* `held` is the id of each repository the card can show. */
-export function useProjectRepositories(projectId: string, held: readonly string[]): ProjectRepositories {
+/* `held` is the id of each repository the card can show. A null Project reads
+   nothing, for a card that shows no row. */
+export function useProjectRepositories(projectId: string | null, held: readonly string[]): ProjectRepositories {
   const [change, setChange] = useState(0);
   const [focus, setFocus] = useState(0);
   const [read, setRead] = useState<CardRead | null>(null);
   const own = read?.projectId === projectId && read.change === change ? read : null;
-  const repositories = own?.list?.repositories ?? lists.get(projectId)?.repositories;
+  const repositories = own?.list?.repositories ?? (projectId === null ? undefined : lists.get(projectId)?.repositories);
   const missing = repositories ? held.filter(id => !repositories.some(resource => resource.id === id)) : [];
   const missingKey = JSON.stringify(missing);
 
@@ -95,6 +96,7 @@ export function useProjectRepositories(projectId: string, held: readonly string[
 
   const heldNow = useEffectEvent(() => held);
   useEffect(() => {
+    if (projectId === null) return;
     let active = true;
     const asked = heldNow();
     readProjectRepositories(projectId).then(
@@ -105,6 +107,7 @@ export function useProjectRepositories(projectId: string, held: readonly string[
   }, [projectId, change, focus, missingKey]);
 
   async function readAgain() {
+    if (projectId === null) return [];
     try {
       const answer = await readProjectRepositories(projectId);
       setRead({ projectId, change, list: { repositories: answer, held }, failed: false });

@@ -86,6 +86,23 @@ describe('useTaskExecutionTarget', () => {
     }] });
   });
 
+  it('never checks the previous resource selection against a new project', async () => {
+    projectComputers.mockResolvedValue({ items: [localComputer] });
+    const { result, rerender } = renderHook((value: CodeProject) => useTaskExecutionTarget(value, 'codex'),
+      { initialProps: project });
+    await act(async () => {});
+    projectComputers.mockClear();
+    const next = { ...project, id: 'project-2', resources: [{ ...project.resources[0], id: 'repo-2' }] };
+    rerender(next);
+    expect(result.current.executionLoading).toBe(true);
+    expect(result.current.computerId).toBe('');
+    await act(async () => {});
+    expect(projectComputers).toHaveBeenCalledTimes(1);
+    expect(projectComputers).toHaveBeenCalledWith('project-2', undefined, 'codex');
+    expect(result.current.resourceIds).toEqual(['repo-2']);
+    expect(result.current.computerId).toBe('local');
+  });
+
   it('automatically rechecks a capacity-blocked task until a computer is available', async () => {
     vi.useFakeTimers();
     try {

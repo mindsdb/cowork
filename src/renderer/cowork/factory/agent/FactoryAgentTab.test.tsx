@@ -5,7 +5,7 @@ import { WorkspaceViewShownContext } from '../workspace/workspaceViewContext';
 import userEvent from '@testing-library/user-event';
 import type { ComponentProps } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { EndAgentResult, EngineAgentInfo, HostedAgentInfo, ResumeResult, StartAgainRow, TerminalChunk } from '../../../../shared/factory-launch';
+import type { EndAgentResult, EngineAgentInfo, HostedAgentInfo, HostedAgentStatus, ResumeResult, StartAgainRow, TerminalChunk } from '../../../../shared/factory-launch';
 import type { QueuedText, ReturnedText, SendQueueActionOutcome, SendQueueSnapshot, SendTypeOutcome } from '../../../../shared/factory-send-queue';
 import type { ClaudeTrustWaitFolder, FactoryStateInclude, SessionContinue, WorkItemEvent } from '../../../../shared/factory-contract';
 import type { WorktreeAuthority, WorktreeCall } from '../../../../shared/factory-worktree';
@@ -32,6 +32,8 @@ vi.mock('../projectSettings/FactoryProjectSettings', async actual => ({
 
 const launch = vi.hoisted(() => ({
   agents: vi.fn(async () => [] as HostedAgentInfo[]),
+  status: undefined as ((sessionId: string, launchSeq?: number | null) => Promise<HostedAgentStatus>) | undefined,
+  statusChanged: new Set<(sessionId: string) => void>(),
   setVisible: vi.fn(async () => {}),
   endAgent: vi.fn<(sessionId: string, askIds: readonly string[] | null) => Promise<EndAgentResult>>(async () => ({ ok: true })),
   resumeAgent: vi.fn<(sessionId: string) => Promise<ResumeResult>>(async () => ({ ok: true })),
@@ -55,7 +57,15 @@ vi.mock('../../../platform/host', async actual => ({
   deliverFactorySignOff: launch.deliverSignOff,
   factoryLaunch: {
     agents: launch.agents,
+    get agentStatus() { return launch.status; },
+    onAgentStatusChanged: (listener: (sessionId: string) => void) => {
+      launch.statusChanged.add(listener);
+      return () => { launch.statusChanged.delete(listener); };
+    },
     supportsEngine: () => true,
+    /* What a next agent's Start card reads: nothing holds it. */
+    preflight: async () => [], readPermission: async () => null, readMemory: async () => null, heldSetup: async () => null,
+    checkBranch: async () => ({ ok: false, error: 'unavailable' }), previewWorktree: async () => ({ kind: 'unreachable' }),
     supportsHostedClaude: () => true,
     setVisible: launch.setVisible,
     endAgent: launch.endAgent,
@@ -103,8 +113,9 @@ vi.mock('./EngineAgentChat', () => ({
    note's Open Terminal link and its footer, the composer, which stands in as
    its own props. */
 vi.mock('./HostedAgentChat', () => ({
-  HostedAgentChat: ({ sessionId, harness, agentName, watchLevel, watchCause, terminalPrompt, trustWait, recordsDeleted, store, active, onOpenTerminal, footer, draftSlot }: HostedAgentChatProps) =>
+  HostedAgentChat: ({ sessionId, harness, agentName, watchLevel, watchCause, terminalPrompt, trustWait, recordsDeleted, store, active, onOpenTerminal, footer, draftSlot, terminalMissing }: HostedAgentChatProps) =>
     <div data-testid="hosted-chat" data-session={sessionId} data-harness={harness} data-agent={agentName} data-watch={String(watchLevel)}
+      data-terminal-missing={String(terminalMissing)}
       data-watch-cause={String(watchCause)} data-trust-wait={trustWait ? `${trustWait.projectId}:${trustWait.folder.target}` : 'null'}
       data-records-deleted={String(recordsDeleted)} data-store={store ? `${store.epoch}:${store.as_of_seq}` : 'null'} data-active={String(active)}>
       {terminalPrompt !== null && <p>{terminalPrompt}</p>}
@@ -229,6 +240,8 @@ beforeEach(() => {
   launch.agents.mockReset();
   launch.agents.mockResolvedValue([AGENT]);
   terminal.mounts = 0;
+  launch.status = undefined;
+  launch.statusChanged.clear();
   launch.opened.clear();
   launch.exited.clear();
   launch.data.clear();
@@ -1382,6 +1395,25 @@ describe('a restored agent tab', () => {
     expect(launch.data.size).toBe(0);
   });
 
+  it('hears a silent retry after a failed restore leaves the same page without a tab', async () => {
+    const relaunched = async () => {
+      await act(async () => { for (const listener of [...launch.relaunched]) listener(AGENT.sessionId); });
+    };
+    launch.agents.mockResolvedValue([]);
+    const view = render(<FactoryAgentTab {...props} section="terminal" />);
+    expect(await screen.findByText('This agent’s Terminal is unavailable.')).toBeVisible();
+    await relaunched();
+    expect(launch.agents).toHaveBeenCalledTimes(2);
+    expect(launch.data.size).toBe(0);
+    expect(screen.queryByTestId('terminal')).toBeNull();
+
+    launch.agents.mockResolvedValue([{ ...AGENT, launchSeq: 3 }]);
+    await relaunched();
+    expect(screen.getByTestId('terminal')).toHaveTextContent(AGENT.sessionId);
+    view.unmount();
+    expect(launch.relaunched.size).toBe(0);
+  });
+
   it('replaces an exited launch the tab still shows with the restored one', async () => {
     const stopped = { ...AGENT, launchSeq: 1, running: false, exitCode: 129 };
     launch.agents.mockResolvedValue([stopped]);
@@ -2057,6 +2089,357 @@ describe("the Terminal's lines", () => {
   });
 });
 
+describe("a hosted agent's Terminal after a restart or a new launch", () => {
+  const absent = { hosted: null, starting: false, restarted: false };
+  const ended = { group: 'ended', state: 'done', launch_seq: 5 } as const;
+  const stopped = { group: 'stopped', state: 'stopped', action_code: 'resume', launch_seq: 6 } as const;
+  const inbox = (fields: Partial<InboxAgent>) => inboxWith(snapshot({ work_items: [item], sessions: [{ ...agentRow, ...fields }] }));
+  const terminalTab = () => screen.getByRole('tab', { name: 'Terminal' });
+  const openChat = () => screen.getByRole('button', { name: 'Open Chat' });
+  const chatActive = () => expect(screen.getByTestId('hosted-chat')).toHaveAttribute('data-active', 'true');
+  const statusChanged = async (id = AGENT.sessionId) => {
+    await act(async () => { for (const listener of launch.statusChanged) listener(id); });
+  };
+
+  it.each(['claude_code', 'codex_tab'] as const)('opens Chat once per %s Terminal visit and leaves a later click on Terminal', async harness => {
+    launch.status = vi.fn(async () => ({ ...absent, restarted: true }));
+    const visit = { ...props, inbox: inbox({ ...ended, harness }), section: 'terminal', navigation: {} } as const;
+    const view = render(<FactoryAgentTab {...visit} />);
+    await waitFor(chatActive);
+    expect(launch.status).toHaveBeenCalledWith(AGENT.sessionId, ended.launch_seq);
+    expect(launch.agents).not.toHaveBeenCalled();
+    await userEvent.click(terminalTab());
+    expect(await screen.findByText('Cowork doesn’t keep Build’s Terminal output across restarts.')).toBeVisible();
+    expect(screen.getByText('Open Chat to read the saved conversation.')).toBeVisible();
+    expect(screen.queryByText('Resume starts it again in a new Terminal.')).toBeNull();
+    await statusChanged();
+    expect(terminalTab()).toHaveAttribute('aria-selected', 'true');
+    await userEvent.click(openChat());
+    chatActive();
+    await userEvent.click(terminalTab());
+    view.rerender(<FactoryAgentTab {...visit} navigation={{}} />);
+    await waitFor(chatActive);
+    expect(launch.resumeAgent).not.toHaveBeenCalled();
+  });
+
+  it('opens the same Chat after End during a Codex trust step that displaced a restore', async () => {
+    launch.status = async () => absent;
+    const source = inbox({ ...ended, harness: 'codex_tab', trust_step: true, owes_start_line: false });
+    render(<FactoryAgentTab {...props} inbox={source} section="terminal" />);
+    await waitFor(chatActive);
+    expect(screen.getByTestId('hosted-chat').dataset).toMatchObject({ session: AGENT.sessionId, terminalMissing: 'true' });
+    await userEvent.click(terminalTab());
+    expect(openChat()).toBeVisible();
+    expect(screen.queryByText(/Terminal is unavailable/)).toBeNull();
+    expect(screen.queryByRole('button', { name: /Start|Resume/ })).toBeNull();
+    await userEvent.click(openChat());
+    chatActive();
+  });
+
+  it('keeps Resume but opens Chat for a retained process that exited silently', async () => {
+    const hosted = { ...AGENT, launchSeq: 6, running: false, resumable: true, exitCode: 1 };
+    launch.status = async () => ({ ...absent, hosted, hasOutput: false });
+    render(<FactoryAgentTab {...props} inbox={inbox({ ...stopped, state: 'failed' })} section="terminal" />);
+    await waitFor(chatActive);
+    expect(screen.getByRole('button', { name: 'Resume' })).toBeVisible();
+    await userEvent.click(terminalTab());
+    expect(openChat()).toBeVisible();
+    expect(screen.queryByTestId('terminal')).toBeNull();
+    expect(screen.getByText('Resume starts it again in a new Terminal.')).toBeVisible();
+  });
+
+  it.each([true, false])('shows a pending Resume alongside retained output until it settles (success %s)', async success => {
+    const previous = { ...AGENT, launchSeq: 6, running: false, exitCode: 0 };
+    launch.status = async () => ({ ...absent, hosted: previous, starting: true });
+    render(<FactoryAgentTab {...props} inbox={inbox(stopped)} section="terminal" />);
+    expect(await screen.findByText('Starting Build…')).toBeVisible();
+    expect(screen.getByTestId('terminal')).toBeVisible();
+    launch.status = async () => ({ ...absent, hosted: success ? { ...AGENT, launchSeq: 7 } : previous });
+    await statusChanged();
+    expect(screen.queryByText('Starting Build…')).toBeNull();
+    expect(screen.getByTestId('terminal')).toBeVisible();
+  });
+
+  it('uses a starting row only on an older bridge until it opens a tab', async () => {
+    launch.agents.mockResolvedValue([]);
+    const visit = { ...props, inbox: inbox({ state: 'starting', group: 'working' }), section: 'terminal' } as const;
+    const view = render(<FactoryAgentTab {...visit} />);
+    expect(await screen.findByText('Starting Build…')).toBeVisible();
+    act(() => { for (const opened of launch.opened) opened(AGENT); });
+    expect(screen.getByTestId('terminal')).toBeVisible();
+    expect(screen.queryByText('Starting Build…')).toBeNull();
+    view.unmount();
+    launch.status = async () => absent;
+    render(<FactoryAgentTab {...visit} />);
+    expect(await screen.findByText('This agent’s Terminal is unavailable.')).toBeVisible();
+  });
+
+  it.each([true, false])('rechecks a manual Terminal on a new plain visit (live %s)', async live => {
+    launch.status = async () => ({ ...absent, hosted: live ? AGENT : null });
+    const visit = { ...props, inbox: inbox(live ? { state: 'working', group: 'working' } : ended), navigation: {} };
+    const view = render(<FactoryAgentTab {...visit} />);
+    await userEvent.click(terminalTab());
+    view.rerender(<FactoryAgentTab {...visit} active={false} />);
+    view.rerender(<FactoryAgentTab {...visit} />);
+    await act(async () => {});
+    expect(terminalTab()).toHaveAttribute('aria-selected', 'true');
+    view.rerender(<FactoryAgentTab {...visit} navigation={{}} />);
+    await act(async () => {});
+    if (live) {
+      expect(screen.getByTestId('terminal')).toBeVisible();
+      view.rerender(<FactoryAgentTab {...visit} section="chat" navigation={{}} />);
+    }
+    chatActive();
+  });
+
+  it('uses the neutral reason from an older shell, with one Resume and no relaunch from Open Chat', async () => {
+    launch.agents.mockResolvedValue([]);
+    render(<FactoryAgentTab {...props} inbox={inbox(stopped)} section="terminal" />);
+    await waitFor(chatActive);
+    await userEvent.click(terminalTab());
+    expect(await screen.findByText('Build’s Terminal output isn’t on this computer.')).toBeVisible();
+    expect(screen.getByText('Resume starts it again in a new Terminal.')).toBeVisible();
+    expect(screen.getAllByRole('button', { name: /^Resume/ })).toEqual([screen.getByRole('button', { name: 'Resume Build' })]);
+    await userEvent.click(openChat());
+    chatActive();
+    expect(launch.resumeAgent).not.toHaveBeenCalled();
+  });
+
+  function stoppedWithAsk(fields: Partial<InboxAgent> = {}) {
+    const row: InboxAgent = { ...agentRow, ...stopped, group: 'needs_you', line_code: 'stopped_wrote_note', ...fields };
+    const asks = [keptAsk('open', {}, { session_id: row.session_id, work_item_id: item.id })];
+    return { ...inboxWith(snapshot({ work_items: [item], sessions: [row], open_asks: asks })), asks };
+  }
+
+  it('opens Chat and keeps the question and Resume when an open ask puts a stopped agent in Needs you', async () => {
+    launch.status = async () => absent;
+    const waiting = stoppedWithAsk();
+    render(<FactoryAgentTab {...props} inbox={waiting} section="terminal" />);
+    await waitFor(chatActive);
+    expect(screen.getByRole('group', { name: /Cut-off request Which database/ })).toBeVisible();
+    await userEvent.click(terminalTab());
+    expect(screen.getByText('Resume starts it again in a new Terminal.')).toBeVisible();
+    expect(screen.getAllByRole('button', { name: /^Resume/ })).toEqual([screen.getByRole('button', { name: 'Resume Build' })]);
+    await userEvent.click(openChat());
+    chatActive();
+    expect(waiting.answer).not.toHaveBeenCalled();
+    expect(launch.resumeAgent).not.toHaveBeenCalled();
+  });
+
+  it('keeps Terminal for a Codex trust step when the stopped agent has an open ask', async () => {
+    launch.status = async () => absent;
+    render(<FactoryAgentTab {...props} inbox={stoppedWithAsk({ harness: 'codex_tab', trust_step: true })} section="terminal" />);
+    await act(async () => {});
+    expect(terminalTab()).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByRole('button', { name: 'Open Chat' })).toBeNull();
+    expect(screen.queryByText('Resume starts it again in a new Terminal.')).toBeNull();
+  });
+
+  it('opens Chat for an interrupted agent with an open ask', async () => {
+    launch.status = async () => absent;
+    render(<FactoryAgentTab {...props} inbox={stoppedWithAsk({ state: 'interrupted' })} section="terminal" />);
+    await waitFor(chatActive);
+  });
+
+  it('clears the last launch’s restart reason while the new launch is still being checked', async () => {
+    launch.status = async () => ({ ...absent, restarted: true });
+    const view = render(<FactoryAgentTab {...props} inbox={inbox(ended)} />);
+    await userEvent.click(terminalTab());
+    const reason = 'Cowork doesn’t keep Build’s Terminal output across restarts.';
+    expect(await screen.findByText(reason)).toBeVisible();
+    const pending = deferred<HostedAgentStatus>();
+    launch.status = () => pending.promise;
+    view.rerender(<FactoryAgentTab {...props} inbox={inbox(stopped)} />);
+    expect(screen.queryByText(reason)).toBeNull();
+    await act(async () => { pending.resolve(absent); });
+    expect(screen.getByText('Build’s Terminal output isn’t on this computer.')).toBeVisible();
+  });
+
+  it('honors pressing the already selected Terminal while the registry is still loading', async () => {
+    const pending = deferred<HostedAgentStatus>();
+    launch.status = () => pending.promise;
+    render(<FactoryAgentTab {...props} section="terminal" inbox={inbox(ended)} />);
+    await userEvent.click(terminalTab());
+    await act(async () => { pending.resolve(absent); });
+    expect(openChat()).toBeVisible();
+  });
+
+  it('keeps Start new agent when the transcript is gone and makes no promise about Resume', async () => {
+    launch.status = async () => absent;
+    render(<FactoryAgentTab {...props} inbox={inbox({ ...stopped, line_code: 'transcript_missing' })} section="terminal" />);
+    await waitFor(chatActive);
+    await userEvent.click(terminalTab());
+    expect(openChat()).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Start new agent' })).toBeVisible();
+    expect(screen.queryByText('Resume starts it again in a new Terminal.')).toBeNull();
+  });
+
+  it.each(['messages', 'history'] as const)('leaves a direct %s visit there', async section => {
+    launch.status = async () => absent;
+    for (const source of [inbox(ended), stoppedWithAsk()]) {
+      const view = render(<FactoryAgentTab {...props} inbox={source} section={section} />);
+      await act(async () => {});
+      expect(screen.getByRole('tab', { name: new RegExp(section, 'i') })).toHaveAttribute('aria-selected', 'true');
+      view.unmount();
+    }
+  });
+
+  it('leaves deleted records alone', async () => {
+    launch.status = async () => absent;
+    render(<FactoryAgentTab {...props} inbox={inbox({ ...ended, records_deleted: true })} section="terminal" />);
+    expect(await screen.findByText('This agent’s Terminal is unavailable.')).toBeVisible();
+    expect(terminalTab()).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByRole('button', { name: 'Open Chat' })).toBeNull();
+  });
+
+  it('reads again for the launch the row names after the registry answers first', async () => {
+    launch.status = vi.fn(async (_id: string, seq?: number | null) => ({ ...absent, restarted: seq === ended.launch_seq }));
+    const view = render(<FactoryAgentTab {...props} inbox={inboxWith(null)} section="terminal" />);
+    await act(async () => {});
+    expect(launch.status).toHaveBeenCalledWith(AGENT.sessionId, undefined);
+    view.rerender(<FactoryAgentTab {...props} inbox={inbox(ended)} section="terminal" />);
+    await waitFor(chatActive);
+    await userEvent.click(terminalTab());
+    expect(await screen.findByText('Cowork doesn’t keep Build’s Terminal output across restarts.')).toBeVisible();
+  });
+
+  it('waits for the named launch before acting on an earlier absence', async () => {
+    const pending = deferred<HostedAgentStatus>();
+    launch.status = (_id, seq) => seq ? pending.promise : Promise.resolve(absent);
+    const view = render(<FactoryAgentTab {...props} inbox={inboxWith(null)} section="terminal" />);
+    await act(async () => {});
+    view.rerender(<FactoryAgentTab {...props} inbox={inbox(ended)} section="terminal" />);
+    await act(async () => { pending.resolve({ ...absent, hosted: AGENT }); });
+    expect(terminalTab()).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByTestId('terminal')).toBeVisible();
+  });
+
+  it('keeps a manual Terminal selection made before the registry answered', async () => {
+    const pending = deferred<HostedAgentStatus>();
+    launch.status = () => pending.promise;
+    render(<FactoryAgentTab {...props} inbox={inbox(ended)} section="terminal" />);
+    await userEvent.click(screen.getByRole('tab', { name: 'Chat' }));
+    await userEvent.click(terminalTab());
+    await act(async () => { pending.resolve(absent); });
+    expect(openChat()).toBeVisible();
+    expect(terminalTab()).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('keeps a retained exit on Terminal through eviction and checks for a restored tab on the next visit', async () => {
+    let status: HostedAgentStatus = { ...absent, hosted: { ...AGENT, running: false, exitCode: 0 } };
+    launch.status = async () => status;
+    const visit = { ...props, inbox: inbox(ended), section: 'terminal', navigation: {} } as const;
+    const view = render(<FactoryAgentTab {...visit} />);
+    expect(await screen.findByTestId('terminal')).toBeVisible();
+    status = absent;
+    await statusChanged();
+    expect(openChat()).toBeVisible();
+    status = { ...absent, hosted: AGENT };
+    view.rerender(<FactoryAgentTab {...visit} navigation={{}} />);
+    expect(await screen.findByTestId('terminal')).toBeVisible();
+    expect(terminalTab()).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('shows the pending launch until main opens it and ignores an older response', async () => {
+    const pending = deferred<HostedAgentStatus>();
+    launch.status = vi.fn(async () => ({ ...absent, starting: true }));
+    const view = render(<FactoryAgentTab {...props} section="terminal" />);
+    expect(await screen.findByText('Starting Build…')).toBeVisible();
+    await statusChanged(OTHER.sessionId);
+    expect(launch.status).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('This agent’s Terminal is unavailable.')).toBeNull();
+    launch.status = () => pending.promise;
+    await statusChanged();
+    expect(screen.getByText('Starting Build…')).toBeVisible();
+    act(() => { for (const opened of launch.opened) opened(AGENT); });
+    await act(async () => { pending.resolve(absent); });
+    expect(screen.getByTestId('terminal')).toBeVisible();
+    expect(screen.queryByText('Starting Build…')).toBeNull();
+    view.unmount();
+    expect(launch.statusChanged.size).toBe(0);
+  });
+
+  it('shows Start again when a pending Codex launch fails and keeps Terminal on retry', async () => {
+    const setup = inbox({ ...stopped, harness: 'codex_tab', owes_start_line: true, state: 'failed' });
+    launch.status = async () => ({ ...absent, starting: true });
+    render(<FactoryAgentTab {...props} inbox={setup} section="terminal" />);
+    expect(await screen.findByText('Starting Build…')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
+    launch.status = async () => absent;
+    await statusChanged();
+    await userEvent.click(screen.getByRole('button', { name: 'Start' }));
+    expect(launch.startAgain).toHaveBeenCalledExactlyOnceWith(AGENT.sessionId, { launchSeq: 6, intent: 'start_again' });
+    launch.status = async () => ({ ...absent, hosted: { ...AGENT, harness: 'codex_tab', launchSeq: 7 } });
+    await statusChanged();
+    expect(screen.getByTestId('terminal')).toBeVisible();
+  });
+
+  it('waits for the row while main is starting and reports a missing session only after cancellation', async () => {
+    launch.status = async () => ({ ...absent, starting: true });
+    const onOutcome = vi.fn();
+    render(<FactoryAgentTab {...props} inbox={inboxWith(snapshot())} section="terminal" onOutcome={onOutcome} />);
+    await act(async () => {});
+    expect(onOutcome).not.toHaveBeenCalled();
+    launch.status = async () => absent;
+    await statusChanged();
+    expect(onOutcome).toHaveBeenCalledWith('missing', undefined);
+    expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t open this agent.');
+  });
+
+  it('discards restart evidence from an older launch of the same agent', async () => {
+    const prior = deferred<HostedAgentStatus>();
+    launch.status = (_id, seq) => seq === ended.launch_seq ? prior.promise : Promise.resolve(absent);
+    const view = render(<FactoryAgentTab {...props} section="terminal" inbox={inbox(ended)} />);
+    view.rerender(<FactoryAgentTab {...props} section="terminal" inbox={inbox(stopped)} />);
+    await waitFor(chatActive);
+    await userEvent.click(terminalTab());
+    const neutral = 'Build’s Terminal output isn’t on this computer.';
+    expect(screen.getByText(neutral)).toBeVisible();
+    await act(async () => { prior.resolve({ ...absent, restarted: true }); });
+    expect(screen.getByText(neutral)).toBeVisible();
+  });
+
+  it('ignores a stale absence after a new receipt arrives', async () => {
+    const first = deferred<HostedAgentStatus>();
+    launch.status = () => first.promise;
+    const visit = { ...props, inbox: inbox(stopped), section: 'terminal' } as const;
+    const view = render(<FactoryAgentTab {...visit} />);
+    const receipt = { ...AGENT, launchSeq: 7 };
+    launch.status = async () => ({ ...absent, hosted: receipt });
+    view.rerender(<FactoryAgentTab {...visit} receipt={receipt} />);
+    await act(async () => {});
+    expect(screen.getByTestId('terminal')).toBeVisible();
+    await act(async () => { first.resolve(absent); });
+    expect(screen.getByTestId('terminal')).toBeVisible();
+  });
+
+  it('waits until a hidden coordinator is shown before choosing Chat once for its Terminal visit', async () => {
+    launch.status = async () => absent;
+    const onOpenChat = vi.fn();
+    const visit = { ...props, terminalAlone: true, onOpenChat, section: 'terminal', inbox: inbox({ ...ended, flow_agent: 'coordinator' }) } as const;
+    const view = render(<FactoryAgentTab {...visit} active={false} />);
+    await act(async () => {});
+    expect(onOpenChat).not.toHaveBeenCalled();
+    view.rerender(<FactoryAgentTab {...visit} />);
+    await waitFor(() => expect(onOpenChat).toHaveBeenCalledOnce());
+    view.rerender(<FactoryAgentTab {...visit} active={false} />);
+    view.rerender(<FactoryAgentTab {...visit} />);
+    await act(async () => {});
+    expect(onOpenChat).toHaveBeenCalledOnce();
+  });
+
+  it('asks the coordinator to open its own Chat on entry and on Open Chat', async () => {
+    launch.status = async () => absent;
+    const onOpenChat = vi.fn();
+    render(<FactoryAgentTab {...props} terminalAlone onOpenChat={onOpenChat} section="terminal"
+      inbox={inbox({ ...ended, flow_agent: 'coordinator' })} />);
+    await waitFor(() => expect(onOpenChat).toHaveBeenCalledOnce());
+    await userEvent.click(openChat());
+    expect(onOpenChat).toHaveBeenCalledTimes(2);
+    expect(screen.queryByTestId('hosted-chat')).toBeNull();
+  });
+});
+
 describe("a Codex tab's trust step that stopped before Cowork restarted", () => {
   /* This run holds no tab of the agent, so the Terminal reads its row. */
   const stopped = { harness: 'codex_tab', trust_step: true, owes_start_line: true, state: 'stopped', group: 'stopped', launch_seq: 41 } as const;
@@ -2132,10 +2515,17 @@ describe("a Codex tab's trust step that stopped before Cowork restarted", () => 
     expect(screen.getByRole('button', { name: 'Start' })).toBeEnabled();
   });
 
+  it.each(['stopped', 'failed'] as const)('opens Chat for an ordinary %s row without setup', async state => {
+    await shown({ ...inPlace, state, trust_step: false });
+    expect(screen.getByRole('tab', { name: 'Chat' })).toHaveAttribute('aria-selected', 'true');
+    await userEvent.click(screen.getByRole('tab', { name: 'Terminal' }));
+    expect(screen.getByRole('button', { name: 'Open Chat' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
+    expect(band()).toBeNull();
+  });
+
   it.each([
     ['a trust step row that owes no start line and offers no Resume', { ...stopped, owes_start_line: false }],
-    ['an ordinary Stopped row with no trust step', { ...inPlace, trust_step: false }],
-    ['an ordinary Failed row with no trust step', { ...inPlace, trust_step: false, state: 'failed' }],
     ['a Failed trust step row that owes no start line', { ...inPlace, state: 'failed' }],
     ['a trust step row still waiting on the trust step', { ...inPlace, state: 'waiting_on_trust', group: 'needs_you' }],
     ['an in-place trust step row with no launch', { ...inPlace, launch_seq: null }],
@@ -2773,4 +3163,31 @@ it("asks the store for the dropped items only while the state lacks its agent's 
   followPart.mockClear();
   render(<FactoryAgentTab {...props} inbox={{ ...loaded, load: { ...loaded.load, followPart } }} receipt={AGENT} />);
   expect(followPart).not.toHaveBeenCalled();
+});
+
+/* A next agent's Start card shows its work item's repositories, which a lean
+   read leaves out, and keeps Start off until they read. */
+it("asks the store for the work items' repositories while the page shows a start that needs a branch", () => {
+  const followed = (kind: 'next_agent' | 'question') => {
+    const followPart = vi.fn<(part: FactoryStateInclude) => () => void>(() => () => {});
+    const start = ask('next', { kind, session_id: AGENT.sessionId, work_item_id: item.id, opened_seq: 12,
+      handoff: { kind: 'next', flow_agent: 'start_work', report_written: true },
+      proposal: { flow_agent: 'build', harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false, start_line: 'Build it.',
+        proposed_by_session_id: null, proposed_by_name: null } });
+    render(<FactoryAgentTab {...props} inbox={{ ...loaded, asks: [start], load: { ...loaded.load, followPart } }} receipt={AGENT} />).unmount();
+    return followPart.mock.calls.map(([part]) => part);
+  };
+  expect(followed('next_agent')).toEqual(['repositories']);
+  expect(followed('question')).toEqual([]);
+});
+
+/* A lean read leaves the repositories out too, and the checks a sign-off
+   shows of the next agent's start read them first. */
+it.each([['build', true], [null, false]] as const)("asks the store for the repositories only while the agent's sign-off starts the next agent: %s", (nextAgent, asked) => {
+  const followPart = vi.fn<(part: FactoryStateInclude) => () => void>(() => () => {});
+  const signOff = ask('sign-off', { kind: 'sign_off', session_id: AGENT.sessionId, work_item_id: AGENT.workItemId, project_id: item.project_id, opened_seq: 7,
+    handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: true,
+      then: { next_agent: nextAgent, goes_on: nextAgent ? null : 'linear_ticket', next_pick: null, send_back_to: 'start_work' } } });
+  render(<FactoryAgentTab {...props} inbox={{ ...loaded, asks: [signOff], load: { ...loaded.load, followPart } }} receipt={AGENT} />);
+  expect(followPart.mock.calls.some(([part]) => part === 'repositories')).toBe(asked);
 });

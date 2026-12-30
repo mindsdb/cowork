@@ -140,12 +140,14 @@ export function CoordinatorPage({ route, projectId, projectName, inbox, active, 
   const { t: agents } = useTranslation('factoryAgents');
   const { t: inboxT } = useTranslation('factoryInbox');
   const now = useNow();
-  const [picked, setPicked] = useState<Section>(route.section ?? 'chat');
+  /* Until the first local choice, a Terminal link can still land on Chat
+     when the agent's registry read finds no output. */
+  const [picked, setPicked] = useState<Section | null>(null);
   const keyboard = useTerminalKeyboard();
   const [seen, setSeen] = useState(route);
   if (seen !== route) {
     setSeen(route);
-    if (route.section) setPicked(route.section);
+    setPicked(route.section ? null : picked ?? seen.section ?? 'chat');
   }
   /* An open for a request: the Inbox's, which picks Chat, or a
      notification's that picks no other section. */
@@ -158,9 +160,12 @@ export function CoordinatorPage({ route, projectId, projectName, inbox, active, 
   const coordinator = owner ? rows.find(row => row.session_id === owner.session_id && row.project_id === projectId)
     : view.load.status === 'loaded' ? coordinatorOf(rows.filter(row => row.group === 'ended'), projectId) : undefined;
   const hasTerminal = coordinator?.harness === 'claude_code' || coordinator?.harness === 'codex_tab';
+  /* Chat shares the Terminal's registry answer until this coordinator is replaced. */
+  const [missingSession, setMissingSession] = useState<string | null>(null);
   /* The project has no coordinator, and none that ended left a Terminal. */
   const terminalWaits = view.load.status === 'loaded' && !owner && !hasTerminal;
-  const section: Section = (picked === 'terminal' && !hasTerminal && !terminalWaits) || (picked === 'messages' && !coordinator) ? 'chat' : picked;
+  const requested = picked ?? route.section ?? 'chat';
+  const section: Section = (requested === 'terminal' && !hasTerminal && !terminalWaits) || (requested === 'messages' && !coordinator) ? 'chat' : requested;
   const project = projectName ?? projectId;
   /* A change card waits on the user without blocking the coordinator, so the
      sidecar's state for it reads on; the header reads Needs you meanwhile,
@@ -206,15 +211,17 @@ export function CoordinatorPage({ route, projectId, projectName, inbox, active, 
           <Info aria-hidden="true" size={15} />
         </Button>}>
           <ViewPill value="chat">{t('agent.chat')}</ViewPill>
-          {(hasTerminal || terminalWaits) && <ViewPill value="terminal" onPress={() => keyboard.press()}>{t('agent.terminal')}</ViewPill>}
+          {(hasTerminal || terminalWaits) && <ViewPill value="terminal" onPress={() => { setPicked('terminal'); keyboard.press(); }}>{t('agent.terminal')}</ViewPill>}
           {coordinator && <ViewPill value="messages" count={coordinator.unread_mail || undefined}>{t('agent.messages')}</ViewPill>}
         </PillsRow>
         <TabPanel bare value="chat" keepMounted className="factory-coordinator-page__panel">
           <CoordinatorChat key={JSON.stringify([chat.storeKey, projectId])} view={view} windowAsks={inbox.windowAsks} projectId={projectId}
+            endedSession={owner ? undefined : coordinator} terminalMissing={missingSession === coordinator?.session_id}
             projectName={project} {...chat} active={active && section === 'chat'} openedFor={openedFor} />
         </TabPanel>
         {hasTerminal && coordinator && <TabPanel bare value="terminal" keepMounted className="factory-coordinator-page__panel">
-          <FactoryAgentTab terminalAlone keyboard={keyboard} sessionId={coordinator.session_id} section="terminal" navigation={route}
+          <FactoryAgentTab terminalAlone keyboard={keyboard} sessionId={coordinator.session_id} section={picked === null ? route.section : undefined} navigation={route}
+            onOpenChat={() => setPicked('chat')} onTerminalMissingChange={setMissingSession}
             notification={route.notification} active={active && section === 'terminal'} focused={focused && section === 'terminal'}
             inbox={inbox} models={chat.models} modelMeta={chat.modelMeta} onOpenPage={chat.onOpenPage} onBack={onBack} onOutcome={onOutcome} />
         </TabPanel>}

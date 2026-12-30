@@ -1074,7 +1074,11 @@
     "ariaLabel": "{name}の開始元",
     "placeholder": "デフォルトブランチ",
     "searchPlaceholder": "ブランチを検索…",
-    "menuLabel": "開始元"
+    "menuLabel": "開始元",
+    "loading": "ブランチを読み込み中…",
+    "loadFailedReason": "ブランチを読み込めませんでした: {reason}",
+    "onRemote": "{remote}上",
+    "useName": "「{name}」を使用"
   },
   "repositoryPicker": {
     "resultsAriaLabel": "GitHubリポジトリ",

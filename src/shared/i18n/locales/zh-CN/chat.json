@@ -288,6 +288,7 @@
       }
     },
     "reconnecting": "正在尝试重新连接",
+    "gettingUpdates": "正在获取最新进展",
     "reconnectIn": "无法连接到任务。{seconds, plural, other {# 秒后}}重试。",
     "reconnectNow": "立即重试",
     "nextSteps": {
@@ -494,7 +495,8 @@
     "artifactBadge": "产物",
     "skillBadge": "技能",
     "stepFailed": "失败",
-    "stepRecovered": "以错误结束"
+    "stepRecovered": "以错误结束",
+    "sourcesCount": "{count, plural, other {# 个来源}}"
   },
   "phaseProgress": {
     "thinking": {
@@ -572,6 +574,28 @@
     "openStep": "打开步骤",
     "ariaLabel": "{figure}，{state}",
     "popoverTitle": "{figure} 的来源"
+  },
+  "evidence": {
+    "title": "依据 · {count, plural, other {# 个来源}}",
+    "foundSoFar": "目前找到的内容",
+    "cited": "已引用",
+    "show": "显示依据",
+    "hide": "隐藏依据",
+    "quote": "“{quote}”",
+    "open": "打开 ↗",
+    "citationLabel": "来源 {n}：{site}",
+    "searching": "正在搜索网络…",
+    "searchingFor": "正在网络上搜索“{query}”…",
+    "more": "+{count} 个"
+  },
+  "sources": {
+    "summary": "来源 · 已引用 {cited} 个 · 另有 {more} 个",
+    "summaryCited": "来源 · 已引用 {cited} 个",
+    "summaryNone": "来源 · {count, plural, other {# 个}}",
+    "alsoConsulted": "其他参考来源",
+    "show": "显示来源",
+    "hide": "隐藏来源",
+    "stepMore": "+{count}"
   },
   "markdown": {
     "artifactLocalLinkTitle": "此文件位于“产物”面板中，请在那里打开或下载",
@@ -829,6 +853,7 @@
   },
   "browser": {
     "close": "关闭浏览器",
+    "resize": "调整浏览器大小",
     "shared": "浏览器模式",
     "title": "浏览器",
     "unreachable": "无法访问浏览器",
@@ -877,6 +902,7 @@
     "done": "完成",
     "takeOver": "接管",
     "newTab": "新标签页",
+    "closeTab": "关闭 {tab}",
     "closedTitle": "此任务的浏览器已关闭",
     "closedDescription": "{agent} 需要时会重新打开它。",
     "squeezed": "放大窗口以查看页面",
@@ -925,6 +951,7 @@
       "thisTask": "此任务",
       "held": "此浏览器由你控制：交还后会显示其标签页。",
       "showing": "显示中",
+      "closeTab": "关闭一个标签页（保存以便稍后使用）",
       "closeOthers": "{count, plural, other {关闭其他 # 个标签页（保存以便稍后使用）}}",
       "noneMine": "此任务没有打开的浏览器。",
       "reopen": "重新打开 {tab}",

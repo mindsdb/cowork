@@ -139,8 +139,10 @@ const SUMMARY: PageSummary = {
   updated_at: '2026-12-05T22:00:00Z', trashed_at: null, file_missing: false,
 };
 
+// These tests make real DOM ranges in the read-only reader. The live
+// editor's CodeMirror selections are exercised in library-selection.
 function detail(summary: PageSummary = SUMMARY, version = summary.head_version, body = BODY): PageDetail {
-  return { ...summary, head_version: version, version, body_markdown: body, file_state: 'ok' };
+  return { ...summary, head_version: version, version, body_markdown: body, file_state: 'unreadable' };
 }
 
 function anchor(quote: string, blockLine: number, more: Partial<TrayAnchor> = {}): TrayAnchor {
@@ -664,10 +666,10 @@ describe('the Comments and notes card', () => {
     expect(trayCounts()).toEqual({ notes: 0, sent: 1 });
   });
 
-  it('stays while the page shows in Edit, with the notes and the other cards', async () => {
+  it('stays while the page shows Markdown, with the notes and the other cards', async () => {
     sidecar({ notes: [RUNS] });
-    await show();
-    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    await show({ opened: { ...detail(), file_state: 'ok' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'View Markdown' }));
     await settle();
     const panel = screen.getByRole('complementary', { name: 'Details' });
     expect(within(within(panel).getByRole('group', { name: 'Comments and notes' })).getByText('1 note on this page')).toBeInTheDocument();

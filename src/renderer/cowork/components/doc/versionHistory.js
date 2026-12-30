@@ -69,7 +69,16 @@ export function whatChanged(entry, now) {
 }
 
 /** A kept version's entry in the history list.
- * @typedef {{ rev: number, at: string, by?: string, summary?: string, restoredFrom?: { at?: string } }} DocVersion */
+ * @typedef {{ rev: number, at: string, by?: string, summary?: string, restoredFrom?: { at?: string },
+ *   people?: { id: string, own: boolean }[], agent?: boolean }} DocVersion */
+
+/** Who wrote a version: "You, Ann Lee, Agent". `names` has what the others are called, by id; '' while one is being asked. */
+export function whoWrote(entry, names = new Map()) {
+  const by = entry.by === 'agent' || entry.by === 'user' ? tr(`versions.who.${entry.by}`) : '';
+  if (entry.by !== 'user' || !entry.people?.length) return by;
+  const who = entry.people.map((p) => (p.own ? tr('versions.who.user') : names.get(p.id) ?? ''));
+  return [...who, entry.agent ? tr('versions.who.agent') : ''].filter(Boolean).join(', ');
+}
 
 /** The kept versions (newest first) under their day: [{ day, versions }]. */
 export function groupByDay(versions, now) {

@@ -95,6 +95,7 @@ export function factoryLaunchBridge(ipc: Pick<IpcRenderer, 'invoke' | 'on' | 're
     checkExtraFolders: (folders) => ipc.invoke(IPC.FACTORY_EXTRA_FOLDERS_CHECK, folders),
     readClaudeTrust: (folders) => ipc.invoke(IPC.FACTORY_CLAUDE_TRUST_READ, folders),
     heldSetup: (askId) => ipc.invoke(IPC.FACTORY_HELD_SETUP, askId),
+    runningStarts: () => ipc.invoke(IPC.FACTORY_RUNNING_STARTS),
     checkBranch: (target) => ipc.invoke(IPC.FACTORY_BRANCH_CHECK, target),
     previewWorktree: (opening) => ipc.invoke(IPC.FACTORY_WORKTREE_PREVIEW, opening),
     worktreeAuthority: (id) => ipc.invoke(IPC.FACTORY_WORKTREE_AUTHORITY, id),
@@ -103,6 +104,7 @@ export function factoryLaunchBridge(ipc: Pick<IpcRenderer, 'invoke' | 'on' | 're
     endAgent: (sessionId, askIds) => ipc.invoke(IPC.FACTORY_END_AGENT, sessionId, askIds),
     setVisible: (sessionId, visible) => ipc.invoke(IPC.FACTORY_TERMINAL_VISIBILITY, sessionId, visible),
     agents: () => ipc.invoke(IPC.FACTORY_AGENTS),
+    agentStatus: (sessionId, launchSeq) => ipc.invoke(IPC.FACTORY_AGENT_STATUS, sessionId, launchSeq),
     stopNow: (sessionId, force = false, interruptPending = false, ...confirmation) =>
       ipc.invoke(IPC.FACTORY_STOP_NOW, sessionId, force, interruptPending, ...confirmation),
     stopAllNow: () => ipc.invoke(IPC.FACTORY_STOP_ALL_NOW),
@@ -114,6 +116,7 @@ export function factoryLaunchBridge(ipc: Pick<IpcRenderer, 'invoke' | 'on' | 're
     onData: (callback) => subscribe<[string, TerminalChunk]>(IPC.FACTORY_TERMINAL_DATA, callback),
     onExit: (callback) => subscribe<[string, number | null, boolean?]>(IPC.FACTORY_TERMINAL_EXIT, callback),
     onOpened: (callback) => subscribe<[HostedAgentInfo]>(IPC.FACTORY_AGENT_OPENED, callback),
+    onAgentStatusChanged: (callback) => subscribe<[string]>(IPC.FACTORY_AGENT_STATUS_CHANGED, callback),
     previewStoppedAgent: sessionId => ipc.invoke(IPC.FACTORY_RESUME_PREVIEW, sessionId),
     coordinatorLifecycle: action => ipc.invoke(IPC.FACTORY_COORDINATOR_LIFECYCLE, action),
     promptStoppedCoordinator: (sessionId, revision, prompt) => ipc.invoke(IPC.FACTORY_COORDINATOR_PROMPT, sessionId, revision, prompt),

@@ -135,7 +135,8 @@ test('a narrow flowchart keeps its own width and a wide sequence shrinks with th
   const flow = figures.nth(0).locator('img');
   const sequenceImage = figures.nth(1).locator('img');
   const tall = await imageSize(flow);
-  expect(tall.nativeWidth).toBeLessThan(150);
+  /* Narrow next to the reader, whatever width the Mermaid version draws it. */
+  expect(tall.nativeWidth).toBeLessThan(tall.available / 3);
   expect(tall.nativeHeight).toBeGreaterThan(700);
   expect(Math.abs(tall.width - tall.nativeWidth)).toBeLessThanOrEqual(1);
   expect(Math.abs(tall.height - tall.nativeHeight)).toBeLessThanOrEqual(1);
@@ -264,9 +265,13 @@ for (const opener of ['Zoom diagram', 'a click on the diagram'] as const) {
     const inline = await imageSize(diagram);
     const zoom = page.getByRole('button', { name: 'Zoom diagram' });
     const top = () => page.locator('.library-reader').evaluate(element => element.scrollTop);
+    /* The read-only file notice can push the opener below the fold.
+       Measure from the place where the user can click it. */
+    const target = opener === 'Zoom diagram' ? zoom : diagram;
+    await target.scrollIntoViewIfNeeded();
+    await afterLayout(page);
     const before = await top();
-    if (opener === 'Zoom diagram') await zoom.click();
-    else await diagram.click();
+    await target.click();
     const dialog = page.getByRole('dialog');
     await expect(dialog).toBeVisible();
     const zoomed = dialog.locator('img');

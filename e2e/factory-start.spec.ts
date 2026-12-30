@@ -229,7 +229,9 @@ test('More opens a compact list of the remaining kinds and keeps its pick on the
   await expect(rows.getByRole('option')).toHaveCount(7);
   const dependency = page.getByRole('option', { name: /^Dependency update/ });
   await expect(dependency).toContainText('Plan \u2192 Build \u2192 Review');
-  expect(Math.round((await box(dependency)).height)).toBe(32);
+  /* Read it once the popup has finished scaling in: a read during the tail of
+     the scale can come out a pixel short. */
+  await expect.poll(async () => Math.round((await box(dependency)).height)).toBe(32);
   expect(await cuts(list)).toEqual([]);
 
   await page.keyboard.press('Home');

@@ -288,6 +288,7 @@
       }
     },
     "reconnecting": "Intentando reconectar",
+    "gettingUpdates": "Obteniendo las últimas novedades",
     "reconnectIn": "No se pudo conectar con la tarea. Reintentando en {seconds, plural, one {# segundo} other {# segundos}}.",
     "reconnectNow": "Reintentar ahora",
     "nextSteps": {
@@ -494,7 +495,8 @@
     "artifactBadge": "artefacto",
     "skillBadge": "habilidad",
     "stepFailed": "Falló",
-    "stepRecovered": "Terminó con un error"
+    "stepRecovered": "Terminó con un error",
+    "sourcesCount": "{count, plural, one {# fuente} other {# fuentes}}"
   },
   "phaseProgress": {
     "thinking": {
@@ -572,6 +574,28 @@
     "openStep": "Abrir paso",
     "ariaLabel": "{figure}, {state}",
     "popoverTitle": "De dónde salió {figure}"
+  },
+  "evidence": {
+    "title": "Evidencia · {count, plural, one {# fuente} other {# fuentes}}",
+    "foundSoFar": "Encontrado hasta ahora",
+    "cited": "citada",
+    "show": "Mostrar evidencia",
+    "hide": "Ocultar evidencia",
+    "quote": "“{quote}”",
+    "open": "Abrir ↗",
+    "citationLabel": "Fuente {n}: {site}",
+    "searching": "Buscando en la web…",
+    "searchingFor": "Buscando en la web “{query}”…",
+    "more": "+{count} más"
+  },
+  "sources": {
+    "summary": "Fuentes · {cited} citadas · {more} más",
+    "summaryCited": "Fuentes · {cited} citadas",
+    "summaryNone": "Fuentes · {count, plural, one {# fuente} other {# fuentes}}",
+    "alsoConsulted": "También consultadas",
+    "show": "Mostrar fuentes",
+    "hide": "Ocultar fuentes",
+    "stepMore": "+{count}"
   },
   "markdown": {
     "artifactLocalLinkTitle": "Este archivo está en el panel de artefactos; ábrelo o descárgalo desde ahí",
@@ -829,6 +853,7 @@
   },
   "browser": {
     "close": "Cerrar navegador",
+    "resize": "Cambiar el tamaño del navegador",
     "shared": "Modo navegador",
     "title": "Navegador",
     "unreachable": "No se puede acceder al navegador",
@@ -877,6 +902,7 @@
     "done": "Listo",
     "takeOver": "Tomar el control",
     "newTab": "Pestaña nueva",
+    "closeTab": "Cerrar {tab}",
     "closedTitle": "El navegador de esta tarea está cerrado",
     "closedDescription": "{agent} lo vuelve a abrir cuando lo necesita.",
     "squeezed": "Agranda la ventana para ver la página",
@@ -925,6 +951,7 @@
       "thisTask": "Esta tarea",
       "held": "Tienes este navegador: sus pestañas aparecen cuando lo devuelvas.",
       "showing": "Visible",
+      "closeTab": "Cerrar una pestaña (guardada para después)",
       "closeOthers": "{count, plural, one {Cerrar la otra pestaña (guardada para después)} other {Cerrar las otras # pestañas (guardadas para después)}}",
       "noneMine": "No hay ningún navegador abierto para esta tarea.",
       "reopen": "Reabrir {tab}",

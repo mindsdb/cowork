@@ -39,32 +39,44 @@ export function useTaskExecutionTarget(selectedProject: CodeProject | null, engi
     () => selectedProject ? projectResources(selectedProject) : [],
     [selectedProject],
   );
-  const defaultResourceIdsJson = JSON.stringify(resources.map((resource) => resource.id));
-  const [resourceIds, setResourceIds] = useState<string[]>([]);
+  const defaults = resources.map((resource) => resource.id);
+  const source = JSON.stringify([selectedProject?.id, defaults]);
+  const [previousSource, setPreviousSource] = useState(source);
+  const [resourceIds, setResourceIds] = useState(defaults);
   const [resourceStates, setResourceStates] = useState<ProjectResourceState[]>([]);
   const [computers, setComputers] = useState<CodeComputer[]>([]);
   const [allComputers, setAllComputers] = useState<CodeComputer[]>([]);
   const [computerId, setComputerId] = useState('');
-  const [loading, setLoading] = useState(false);
+
   const [issue, setIssue] = useState<ExecutionIssue>(null);
   const [refreshRevision, setRefreshRevision] = useState(0);
 
-  useEffect(() => {
-    setResourceIds(JSON.parse(defaultResourceIdsJson) as string[]);
+  // Never ask about the previous project's resource IDs on a project switch.
+  if (source !== previousSource) {
+    setPreviousSource(source);
+    setResourceIds(defaults);
     setResourceStates([]);
     setComputers([]);
     setAllComputers([]);
     setComputerId('');
     setIssue(null);
-  }, [defaultResourceIdsJson, selectedProject?.id]);
+  }
+
+  // Even a retry with the same inputs stays pending until its own answer arrives.
+  const request = useMemo(
+    () => ({ selectedProject, resourceIds, engineId, refreshRevision, resources }),
+    [selectedProject, resourceIds, engineId, refreshRevision, resources],
+  );
+  const [settled, setSettled] = useState<typeof request | null>(null);
+  const loading = (!selectedProject || resourceIds.length > 0) && settled !== request;
 
   useEffect(() => {
+    const { selectedProject, resourceIds, engineId, resources } = request;
     let active = true;
     if (!selectedProject) {
-      setLoading(true);
-      setIssue(null);
       codingApi.computers().then((page) => {
         if (!active) return;
+        setIssue(null);
         setComputers(page.items);
         setAllComputers(page.items);
         const local = page.items.find((computer) => computer.is_local || computer.id === 'local') || page.items[0];
@@ -72,19 +84,16 @@ export function useTaskExecutionTarget(selectedProject: CodeProject | null, engi
       }).catch((reason) => {
         if (active) setIssue(errorIssue(reason, 'executionTarget.findFailed'));
       }).finally(() => {
-        if (active) setLoading(false);
+        if (active) setSettled(request);
       });
       return () => { active = false; };
     }
     if (!resourceIds.length) {
-      setLoading(false);
       return () => { active = false; };
     }
 
     const allSelected = resourceIds.length === resources.length
       && resources.every((resource) => resourceIds.includes(resource.id));
-    setLoading(true);
-    setIssue(null);
     Promise.all([
       codingApi.projectResources(selectedProject.id),
       codingApi.projectComputers(selectedProject.id, allSelected ? undefined : resourceIds, engineId),
@@ -97,7 +106,8 @@ export function useTaskExecutionTarget(selectedProject: CodeProject | null, engi
       setComputerId((current) => computerPage.items.some((computer) => computer.id === current)
         ? current
         : computerPage.items[0]?.id || '');
-      if (!computerPage.items.length) {
+      if (computerPage.items.length) setIssue(null);
+      else {
         const selectedStates = resourcePage.items.filter((item) => resourceIds.includes(item.resource.id));
         const offline = selectedStates.find((item) => item.availability.status === 'offline');
         setIssue(offline ? { kind: 'offline', name: offline.resource.name } : { kind: 'capacity' });
@@ -105,10 +115,10 @@ export function useTaskExecutionTarget(selectedProject: CodeProject | null, engi
     }).catch((reason) => {
       if (active) setIssue(errorIssue(reason, 'executionTarget.checkFailed'));
     }).finally(() => {
-      if (active) setLoading(false);
+      if (active) setSettled(request);
     });
     return () => { active = false; };
-  }, [engineId, refreshRevision, resourceIds, resources, selectedProject]);
+  }, [request]);
 
   useEffect(() => {
     const waitingForCapacity = !!selectedProject
@@ -149,7 +159,7 @@ export function useTaskExecutionTarget(selectedProject: CodeProject | null, engi
     computerId,
     setComputerId,
     executionLoading: loading,
-    executionIssue: issueText(issue),
+    executionIssue: loading ? '' : issueText(issue),
     refreshComputers: () => setRefreshRevision((current) => current + 1),
   };
 }

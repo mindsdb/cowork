@@ -480,6 +480,7 @@
     },
     "browserSteps": {
       "open": "Abrindo {site}",
+      "show": "Mostrando o navegador",
       "read": "Lendo a página",
       "look": "Olhando a página",
       "act": "Trabalhando na página",
@@ -942,6 +943,13 @@
       "location_agent_config": "O Cowork não pode usar {folder} como pasta de trabalho deste projeto. A pasta é, contém ou está dentro de uma pasta com as configurações ou as chaves dos seus agentes, como ~/.ssh ou ~/.claude, e os agentes de um projeto editam os arquivos da pasta de trabalho dele sem perguntar. Escolha outra pasta.",
       "location_cowork_data": "O Cowork não pode usar {folder} como pasta de trabalho deste projeto. A pasta é, contém ou está dentro de uma pasta onde o Cowork guarda os próprios dados e chaves, como ~/.anton. Escolha outra pasta.",
       "location_project_folder": "O Cowork não pode usar {folder} como pasta de trabalho deste projeto. A pasta é, contém ou está dentro da pasta ou de uma pasta extra de outro projeto, e os agentes dos dois projetos editariam os mesmos arquivos. Escolha outra pasta."
+    },
+    "audience": {
+      "org": "Todos em {org} poderão editar este projeto. Você pode mudar isso em Compartilhar.",
+      "organization": "Toda a organização poderá editar este projeto. Você pode mudar isso em Compartilhar.",
+      "roleWithheld": "Só você poderá abrir este projeto, porque sua função não pode compartilhar com toda a organização.",
+      "unreachable": "Só você poderá abrir este projeto até compartilhá-lo, porque o Cowork não conseguiu acessar o MindsHub.",
+      "notShared": "\"{name}\" foi criado, mas só você pode abri-lo. Use Compartilhar para dar acesso a outras pessoas."
     },
     "clear": "Limpar",
     "filesLabel": "Arquivos",

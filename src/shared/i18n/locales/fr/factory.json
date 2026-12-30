@@ -568,6 +568,7 @@
       "agentEnded": "L’agent a terminé",
       "agentInterrupted": "L’agent a été interrompu",
       "agentRelaunched": "L’agent a été relancé",
+      "agentStopped": "L’agent a été arrêté",
       "agentFailed": "Échec de l’agent",
       "holdLost": "L’agent n’attend plus",
       "pageSuperseded": "Une version plus récente de la page est disponible",
@@ -1157,6 +1158,12 @@
     },
     "messages": "Messages",
     "terminalUnavailable": "Le Terminal de cet agent est indisponible.",
+    "terminalRestarted": "Cowork ne conserve pas la sortie du Terminal de {agent} après un redémarrage.",
+    "terminalNotHere": "La sortie du Terminal de {agent} ne se trouve pas sur cet ordinateur.",
+    "terminalSavedChat": "Ouvrez la discussion pour lire la conversation enregistrée.",
+    "terminalResume": "« Reprendre » relance l’agent dans un nouveau Terminal.",
+    "terminalStarting": "Démarrage de {agent}…",
+    "terminalOpenChat": "Ouvrir la discussion",
     "openFailed": "Impossible d’ouvrir cet agent.",
     "backgroundOff": "Les sessions en arrière-plan sont désactivées dans les onglets Cowork, et /fork lance un sous-agent.",
     "messagesUnchecked": "Les messages de vos autres agents arrivent ici sans vérification.",
@@ -1269,6 +1276,16 @@
         "replyCut": "Affichage des 8 192 premiers caractères de cette réponse. La suite est dans le terminal : appuyez sur Ctrl+O là-bas.",
         "answerLength": "Cowork ne garde que la longueur de la réponse. La réponse est dans le terminal.",
         "commandNotStored": "Cowork n’a pas enregistré cette commande ni sa sortie. Elles sont dans le terminal."
+      },
+      "emptySaved": "Aucun prompt n’a été enregistré.",
+      "unsavedReply": "Cette réponse n’a pas été enregistrée.",
+      "savedNotes": {
+        "outputCut": "Affichage des 8 premiers Kio de cette sortie, caviardés.",
+        "inputCut": "Affichage du début de cette entrée.",
+        "promptCut": "Affichage des 8 192 premiers caractères de ce prompt.",
+        "replyCut": "Affichage des 8 192 premiers caractères de cette réponse.",
+        "answerLength": "Cowork ne garde que la longueur de la réponse.",
+        "commandNotStored": "Cowork n’a pas enregistré cette commande ni sa sortie."
       },
       "codexNotes": {
         "outputCut": "Affichage des 8 premiers Kio de cette sortie, caviardés. La sortie complète est dans le terminal.",
@@ -1902,15 +1919,55 @@
     "checkedOut": "Basculez d’abord {repo} sur une autre branche que {branch} : Corriger ma PR travaille sur cette branche dans son propre dossier.",
     "diverged": "Votre {branch} a des commits que la PR n’a pas. Poussez-les ou supprimez-les d’abord.",
     "invalid": "Git ne peut pas utiliser ce nom de branche. Modifiez-le pour activer Démarrer.",
-    "gitFailed": "Cowork n’a pas pu créer la branche dans {repo}. Corrigez ce que Git signale, puis cliquez à nouveau sur Démarrer.",
-    "gitFailedAnywhere": "Cowork n’a pas pu créer la branche. Corrigez ce que Git signale, puis cliquez à nouveau sur Démarrer.",
-    "unanswered": "Cowork n’a pas pu créer la branche. Cliquez à nouveau sur Démarrer.",
+    "unanswered": "Cowork n’a pas pu créer la branche. Cliquez sur Réessayer.",
     "uncheckable": "Cowork n’a pas pu vérifier le nom. Démarrer le vérifie à nouveau.",
     "noRepository": {
       "title": "Ajoutez un dépôt à ce projet",
       "body": "{agent} écrit du code, et ce projet n’a aucun dépôt. Démarrer reste désactivé tant qu’il n’en a pas.",
       "noRemoteBody": "{agent} écrit du code, et les dossiers de ce projet n’ont aucun distant. Démarrer reste désactivé tant que le projet n’a pas de dépôt avec un distant.",
       "settings": "Paramètres du projet"
+    }
+  },
+  "agentStart": {
+    "offWhile": "Indisponible pendant le démarrage de « {agent} ».",
+    "repositories": "Démarrage de « {agent} » dans chaque dépôt",
+    "checking": "{count, plural, one {Vérification de # dépôt} other {Vérification de # dépôts}}",
+    "fetching": "{count, plural, one {Récupération de # dépôt} other {Récupération de # dépôts}}",
+    "making": "{count, plural, one {Création de la branche dans # dépôt} other {Création de la branche dans # dépôts}}",
+    "phase": {
+      "waiting": "En attente",
+      "checking": "Vérification du dépôt distant",
+      "fetching": "Récupération de {branch}",
+      "fetchingBase": "Récupération de la branche de base",
+      "making": "Création de la branche",
+      "done": "Terminé",
+      "failed": "Échec"
+    },
+    "meter": "{repo} : {phase}",
+    "failed": {
+      "lineOne": "Cowork n’a pas pu créer la branche dans {repo}.",
+      "line": "{count, plural, one {Cowork n’a pas pu créer la branche dans # dépôt.} other {Cowork n’a pas pu créer la branche dans # dépôts.}}",
+      "titleOne": "Cowork n’a pas pu créer la branche dans {repo}",
+      "title": "{count, plural, one {Cowork n’a pas pu créer la branche dans # dépôt} other {Cowork n’a pas pu créer la branche dans # dépôts}}",
+      "group": "Échec dans {repo}",
+      "remove": "Retirer de cet élément de travail",
+      "removeNamed": "Retirer {repo} de cet élément de travail",
+      "fix": "« {agent} » n’a pas démarré. Corrigez ce que Git signale, puis cliquez sur Réessayer.",
+      "fixOrRemove": "{count, plural, one {« {agent} » n’a pas démarré. Corrigez ce que Git signale, ou retirez le dépôt en échec, puis cliquez sur Réessayer.} other {« {agent} » n’a pas démarré. Corrigez ce que Git signale, ou retirez les dépôts en échec, puis cliquez sur Réessayer.}}"
+    },
+    "held": {
+      "shell": "Cette version de Cowork ne peut pas démarrer « {agent} » dans cet environnement.",
+      "skillsRefused": "Une compétence utilisée par « {agent} » empêche son démarrage. Ouvrez Détails pour la corriger.",
+      "skillsWarned": "Une compétence utilisée par « {agent} » comporte un avertissement. Ouvrez Détails pour le consulter.",
+      "readFailed": "Cowork n’a pas pu lire ce dont « {agent} » a besoin pour démarrer. Réessayez.",
+      "reopened": "Les dépôts de cet élément de travail ont changé. Cliquez sur Démarrer pour lancer « {agent} » avec eux.",
+      "removed": "Les dépôts de cet élément de travail ont changé. Cliquez sur Réessayer pour lancer « {agent} » avec eux.",
+      "notOnThem": "Les dépôts de cet élément de travail ont changé. « {agent} » n’a pas encore démarré avec eux."
+    },
+    "blocked": {
+      "taken": "{repo} a déjà une branche qui occupe ce nom. Modifiez le nom dans Détails.",
+      "checkedOut": "{repo} est sur la branche de la PR. Basculez-le d’abord sur une autre branche.",
+      "diverged": "Votre branche dans {repo} a des commits que la PR n’a pas. Poussez-les ou supprimez-les d’abord."
     }
   },
   "records": {

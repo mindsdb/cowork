@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FLOW_AGENTS, WORK_KINDS } from './factory-contract';
-import { branchRefusalHoldsStart, makesBranch, type BranchRefusal } from './factory-branch';
+import { BRANCH_PHASES, branchRefusalHoldsStart, makesBranch, NO_REPOSITORY_REASONS, parseBranchRunAnswer, type BranchRefusal } from './factory-branch';
 
 describe('makesBranch', () => {
   it.each(WORK_KINDS)('takes a branch for Build and Debug on %s', kind => {
@@ -26,8 +26,32 @@ describe('branchRefusalHoldsStart', () => {
     expect(branchRefusalHoldsStart({ error, repositories: [] })).toBe(true);
   });
 
-  it.each([{ error: 'git_failed', resource_id: null, repo: null, git: 'x' }, { error: 'unavailable' }] as BranchRefusal[])(
+  it.each(NO_REPOSITORY_REASONS)('holds Start on %s', error => {
+    expect(branchRefusalHoldsStart({ error })).toBe(true);
+  });
+
+  it.each([{ error: 'git_failed', failures: [{ resource_id: 'res_1', repo: 'alpha-api', git: 'x' }] }, { error: 'unavailable' }] as BranchRefusal[])(
     'leaves Start on for %j', refusal => {
       expect(branchRefusalHoldsStart(refusal)).toBe(false);
     });
+});
+
+describe('parseBranchRunAnswer', () => {
+  const run = { id: 3, ask_id: 'ask-1', running: false, repositories: BRANCH_PHASES.map((phase, index) => (
+    { resource_id: `res_${index}`, repo: 'alpha-api', phase })) };
+
+  it('reads a run with every phase, and a work item with no run', () => {
+    expect(parseBranchRunAnswer({ run })).toEqual({ run });
+    expect(parseBranchRunAnswer({ run: null })).toEqual({ run: null });
+  });
+
+  it.each([
+    null, [], {}, { run: 'none' }, { run: [] }, { run: { ...run, id: '3' } }, { run: { ...run, id: 3.5 } }, { run: { ...run, ask_id: null } },
+    { run: { ...run, running: 'true' } }, { run: { ...run, repositories: {} } }, { run: { ...run, repositories: [null] } },
+    { run: { ...run, repositories: [{ resource_id: 'res_1', repo: 'alpha-api', phase: 'cloning' }] } },
+    { run: { ...run, repositories: [{ resource_id: 'res_1', repo: null, phase: 'done' }] } },
+    { run: { ...run, repositories: [{ resource_id: 1, repo: 'alpha-api', phase: 'done' }] } },
+  ])('reads %j as no answer', value => {
+    expect(parseBranchRunAnswer(value)).toBeNull();
+  });
 });

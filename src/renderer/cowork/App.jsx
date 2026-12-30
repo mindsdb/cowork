@@ -18,7 +18,7 @@ import { resolveConversationLoadState } from './lib/conversationLoadingGate';
 import { mergeMessagePage, reconcilePaginationState, knownRowIds } from './lib/mergeMessagePage';
 import {
   isDroppedStream, withoutDroppedRows, droppedError, stopReconnecting, historyEndsTurn,
-  waitToRetry, reconnectDelayMs, retryAt,
+  waitToRetry, reconnectDelayMs, retryAt, droppedTurnTakenOver,
 } from './lib/droppedTurn';
 import { stampUserMessageId, withTurnQuestion } from './lib/stampUserMessageId';
 import { displayToggleMode, nextToggledSkin, styleToggleLabel } from './lib/displayToggle';
@@ -262,6 +262,9 @@ import VoiceCallWindow from './components/VoiceCallWindow';
 import TopShortcuts from './components/TopShortcuts';
 import BlankBrowserPanel from './components/browser/BlankBrowserPanel';
 import { BrowserPanel } from './components/browser/BrowserPanel';
+import { browserGridColumns } from './components/doc/docLayout';
+import { Resizer } from './components/layout/SideColumn';
+import { useBrowserPaneShare } from './lib/browserPaneWidth';
 import { useVoiceCall, voiceCallRunning } from './lib/voice/useVoiceCall';
 import { callSnapshot, lookingTask } from './lib/voice/callSnapshot';
 import { APPS_FRESH_MS, createScreenContext, describeWork, lookedAt, ownWindowSensitive, splitAnswer, turnScreenDebug, withCowork } from './lib/voice/screenContext';
@@ -871,6 +874,9 @@ function AppCore() {
   // Inference. Its requests go to Anton in the task callTaskIdRef names, and
   // callContextRef (set below) says what that task is about.
   const callTaskIdRef = useRef(null);
+  // The page beside the browser opened from Home or Projects, and that pane's width.
+  const offTaskAreaRef = useRef(null);
+  const offTaskBrowserPane = useBrowserPaneShare();
   // When the call that runs started (ms): the feed and the planner's context are that call's.
   const callStartRef = useRef(0);
   const callActionsRef = useRef(null);
@@ -2566,8 +2572,10 @@ function AppCore() {
     if (isAntonConfigError(message, event)) {
       fetchHealth().then((h) => setHealth(h));
     }
-    if (dropped && reportsFailure) void recoverDroppedTurnRef.current?.(cid);
-  }, [markTurnEnded, releaseLiveSteps, releaseSlotClaim]);
+    // A turn that finished while the page was away: its artifacts too.
+    if (recovered && reportsFailure) reloadArtifactsAfterTurn();
+    if (dropped && reportsFailure) void recoverDroppedTurnRef.current?.(cid, { immediate: event?.woke === true });
+  }, [markTurnEnded, releaseLiveSteps, releaseSlotClaim, reloadArtifactsAfterTurn]);
 
   // Per-task streaming state is derived inside ChatView (it has the
   // task object via props). Don't compute it here — `activeTaskId` is
@@ -2687,7 +2695,7 @@ function AppCore() {
       clearTimeout(recheck);
     };
   }, [refreshMindsModels, readVoiceStatus, endCallForZdr, noteZdrRead]);
-  const { isMobile, isNarrow } = useBreakpoint();
+  const { isMobile, isNarrow, paneFloats } = useBreakpoint();
   const windowWidth = useWindowWidth();
 
   // iOS/Android auto-zoom workaround: toggle the viewport meta tag around
@@ -3580,6 +3588,9 @@ function AppCore() {
           steps: streamState.steps,
           currentThought: streamState.currentThought,
           firstTake: visibleFirstTake(streamState.firstTake),
+          webSources: streamState.webSources,
+          webSearching: streamState.webSearching,
+          stepSources: streamState.stepSources,
           startedAt: streamState.startedAt,
           streamStatus: streamState.status,
           harness: streamState.harness,
@@ -3668,6 +3679,8 @@ function AppCore() {
                 harness: finalHarness,
                 ...(finalFigureSources ? { figureSources: finalFigureSources } : {}),
                 ...(streamState.servedModels ? { servedModels: streamState.servedModels } : {}),
+                ...(streamState.webSources ? { webSources: streamState.webSources } : {}),
+                ...(streamState.stepSources ? { stepSources: streamState.stepSources } : {}),
                 ...(finalAssistantMessageId ? { id: finalAssistantMessageId } : {}),
                 ...(finalIncompleteReason ? { incompleteReason: finalIncompleteReason } : {}),
               }] }
@@ -3719,13 +3732,16 @@ function AppCore() {
    * until it is back, then take the error away. A turn still running is
    * reattached (its stream replays from the start); one that finished
    * meanwhile has its answer, or its saved failure, loaded in place of the
-   * error: what opening the app again would show. It keeps trying while the
-   * error is on screen, a few seconds apart and then every half minute, with
-   * the error counting down to the next try, and tries at once when the app
-   * comes back (a phone unlocked). The error stays, without the countdown,
+   * error: what opening the app again would show. The first tries are quiet
+   * (ENG-6107): the chat says it is getting the latest updates, and only once
+   * QUIET_RECONNECT_TRIES have missed does the error show, counting down to
+   * the next try. It keeps trying, a few seconds apart and then every half
+   * minute, tries at once when the app comes back (a phone unlocked, the
+   * window focused) and, for a page that came back to a dead connection
+   * (`immediate`), right away. The error stays, without the countdown,
    * once the turn is gone without an ending or another turn takes over.
    */
-  const recoverDroppedTurn = useCallback(async (cid) => {
+  const recoverDroppedTurn = useCallback(async (cid, { immediate = false } = {}) => {
     if (!cid || droppedRecoveryRef.current.has(cid)) return;
     droppedRecoveryRef.current.add(cid);
     // Gone once the App unmounts, which ends the loop at its next check.
@@ -3733,18 +3749,28 @@ function AppCore() {
     const settle = (update) => setTasks((prev) => prev.map((t) => (
       t.id === cid && droppedError(t) ? update(t) : t
     )));
+    // Another path reattached to the turn while this one waited (opening
+    // the task, the in-flight poll): it is reached, so the drop's rows go,
+    // unless a newer question took the conversation over.
+    const reachedElsewhere = () => {
+      if (!liveStreamsRef.current.has(cid)) return;
+      settle((t) => (droppedTurnTakenOver(t.messages, droppedError(t))
+        ? t
+        : { ...t, messages: withoutDroppedRows(t.messages, droppedError(t)) }));
+    };
     try {
       for (let attempt = 0; ; attempt += 1) {
-        const delay = reconnectDelayMs(attempt);
-        settle((t) => ({ ...t, messages: retryAt(t.messages, Date.now() + delay) }));
+        // A page that came back to a dead connection tries at once.
+        const delay = immediate && attempt === 0 ? 0 : reconnectDelayMs(attempt);
+        settle((t) => ({ ...t, messages: retryAt(t.messages, Date.now() + delay, attempt) }));
         await waitToRetry(delay);
-        if (!droppedError(current()) || hasLiveTurnHere(cid)) return;
+        if (!droppedError(current()) || hasLiveTurnHere(cid)) return reachedElsewhere();
         settle((t) => ({ ...t, messages: retryAt(t.messages, null) }));
         let status;
         try {
           status = await fetchInFlightStatus(cid, { strict: true, timeoutMs: SHORT_REQUEST_TIMEOUT_MS });
         } catch { continue; } // Still offline.
-        if (!droppedError(current()) || hasLiveTurnHere(cid)) return;
+        if (!droppedError(current()) || hasLiveTurnHere(cid)) return reachedElsewhere();
         if (status?.in_flight) {
           if (await reconnectInFlight(cid).catch(() => false)) {
             settle((t) => ({ ...t, messages: withoutDroppedRows(t.messages, droppedError(t)) }));
@@ -3756,7 +3782,7 @@ function AppCore() {
         try {
           loaded = await loadSessionMessagesWithRetry(cid, { timeoutMs: SHORT_REQUEST_TIMEOUT_MS, unmountedRef });
         } catch { continue; }
-        if (!droppedError(current()) || hasLiveTurnHere(cid)) return;
+        if (!droppedError(current()) || hasLiveTurnHere(cid)) return reachedElsewhere();
         if (!loaded) continue;
         const knownIds = knownIdsOf(cid);
         settle((t) => {
@@ -3770,13 +3796,15 @@ function AppCore() {
             ...reconcilePaginationState(t, loaded),
           };
         });
+        // The turn finished while the connection was down: its artifacts too.
+        reloadArtifactsAfterTurn();
         return;
       }
     } finally {
       droppedRecoveryRef.current.delete(cid);
       settle((t) => ({ ...t, messages: stopReconnecting(t.messages) }));
     }
-  }, [hasLiveTurnHere, reconnectInFlight]);
+  }, [hasLiveTurnHere, reconnectInFlight, reloadArtifactsAfterTurn]);
   recoverDroppedTurnRef.current = recoverDroppedTurn;
 
   // Navigation intent only: flipping route + activeTaskId drives the URL to
@@ -5544,6 +5572,9 @@ function AppCore() {
           steps: streamState.steps,
           currentThought: streamState.currentThought,
           firstTake: visibleFirstTake(streamState.firstTake),
+          webSources: streamState.webSources,
+          webSearching: streamState.webSearching,
+          stepSources: streamState.stepSources,
           startedAt: streamState.startedAt,
           streamStatus: streamState.status,
           harness: streamState.harness,
@@ -5702,6 +5733,8 @@ function AppCore() {
                 harness: finalHarness,
                 ...(finalFigureSources ? { figureSources: finalFigureSources } : {}),
                 ...(streamState.servedModels ? { servedModels: streamState.servedModels } : {}),
+                ...(streamState.webSources ? { webSources: streamState.webSources } : {}),
+                ...(streamState.stepSources ? { stepSources: streamState.stepSources } : {}),
                 ...(finalAssistantMessageId ? { id: finalAssistantMessageId } : {}),
                 ...(finalIncompleteReason ? { incompleteReason: finalIncompleteReason } : {}),
               }] }
@@ -6155,6 +6188,9 @@ function AppCore() {
           steps: streamState.steps,
           currentThought: streamState.currentThought,
           firstTake: visibleFirstTake(streamState.firstTake),
+          webSources: streamState.webSources,
+          webSearching: streamState.webSearching,
+          stepSources: streamState.stepSources,
           startedAt: streamState.startedAt,
           streamStatus: streamState.status,
           harness: streamState.harness,
@@ -6262,6 +6298,8 @@ function AppCore() {
                 harness: finalHarness,
                 ...(finalFigureSources ? { figureSources: finalFigureSources } : {}),
                 ...(streamState.servedModels ? { servedModels: streamState.servedModels } : {}),
+                ...(streamState.webSources ? { webSources: streamState.webSources } : {}),
+                ...(streamState.stepSources ? { stepSources: streamState.stepSources } : {}),
                 ...(finalAssistantMessageId ? { id: finalAssistantMessageId } : {}),
                 ...(finalIncompleteReason ? { incompleteReason: finalIncompleteReason } : {}),
               }] }
@@ -6891,6 +6929,17 @@ function AppCore() {
   const offTaskPaneFloats = (host.isWeb && isNarrow) || isMobile || !(route === 'home' || route === 'projects') || (route === 'home' && gallery.open);
   const offTaskPaneProps = {
     floating: offTaskPaneFloats,
+    // The frame floats below paneFloats' width too, where a divider has no edge to move.
+    resizer: offTaskPaneFloats || paneFloats ? null : (
+      <Resizer
+        areaRef={offTaskAreaRef}
+        label={i18n.t('browser.resize', { ns: 'chat' })}
+        share={offTaskBrowserPane.share}
+        resizing={offTaskBrowserPane.resizing}
+        onResizing={offTaskBrowserPane.setResizing}
+        onShare={offTaskBrowserPane.setShare}
+      />
+    ),
     taskKey: route,
     agentLabel,
     onClose: closeOffTaskBrowser,
@@ -6914,7 +6963,11 @@ function AppCore() {
   // The same elements with the pane or without, so the page (and what is
   // typed in its composer) stays as it is when the pane opens beside it.
   const besideOffTask = (view) => (
-    <div className={`flex-1 min-h-0 ${dockOffTask ? 'grid grid-cols-[minmax(0,1fr)_minmax(440px,50%)]' : 'flex flex-col'}`}>
+    <div
+      ref={offTaskAreaRef}
+      className={`flex-1 min-h-0 ${dockOffTask ? 'grid' : 'flex flex-col'}`}
+      style={dockOffTask ? { gridTemplateColumns: browserGridColumns(offTaskBrowserPane.share) } : undefined}
+    >
       <div className="min-w-0 min-h-0 flex-1 flex flex-col">{view}</div>
       {dockOffTask && offTaskPane}
     </div>
@@ -7497,6 +7550,9 @@ function AppCore() {
           steps: streamState.steps,
           currentThought: streamState.currentThought,
           firstTake: visibleFirstTake(streamState.firstTake),
+          webSources: streamState.webSources,
+          webSearching: streamState.webSearching,
+          stepSources: streamState.stepSources,
           startedAt: streamState.startedAt,
           streamStatus: streamState.status,
           harness: streamState.harness,
@@ -7639,6 +7695,8 @@ function AppCore() {
                 harness: finalHarness,
                 ...(finalFigureSources ? { figureSources: finalFigureSources } : {}),
                 ...(streamState.servedModels ? { servedModels: streamState.servedModels } : {}),
+                ...(streamState.webSources ? { webSources: streamState.webSources } : {}),
+                ...(streamState.stepSources ? { stepSources: streamState.stepSources } : {}),
                 ...(finalAssistantMessageId ? { id: finalAssistantMessageId } : {}),
                 ...(finalIncompleteReason ? { incompleteReason: finalIncompleteReason } : {}),
               }] }
@@ -9050,6 +9108,7 @@ function AppCore() {
         currentProjectId={factoryWindowProjectId}
         onPickProject={pickFactoryProjectCard}
         onCreateProject={createFactoryProject}
+        forOrganization
         onDeleteProject={handleDeleteProject}
         onMakeDefaultProject={handleMakeDefaultProject}
         deletingProjectKeys={deletingProjectKeys}

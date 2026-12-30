@@ -288,6 +288,7 @@
       }
     },
     "reconnecting": "Tentative de reconnexion",
+    "gettingUpdates": "Récupération des dernières mises à jour",
     "reconnectIn": "Impossible de joindre la tâche. Nouvel essai dans {seconds, plural, one {# seconde} other {# secondes}}.",
     "reconnectNow": "Réessayer",
     "nextSteps": {
@@ -494,7 +495,8 @@
     "artifactBadge": "artefact",
     "skillBadge": "compétence",
     "stepFailed": "Échec",
-    "stepRecovered": "Terminé par une erreur"
+    "stepRecovered": "Terminé par une erreur",
+    "sourcesCount": "{count, plural, one {# source} other {# sources}}"
   },
   "phaseProgress": {
     "thinking": {
@@ -572,6 +574,28 @@
     "openStep": "Ouvrir l’étape",
     "ariaLabel": "{figure}, {state}",
     "popoverTitle": "Provenance de {figure}"
+  },
+  "evidence": {
+    "title": "Preuves · {count, plural, one {# source} other {# sources}}",
+    "foundSoFar": "Trouvé jusqu’ici",
+    "cited": "citée",
+    "show": "Afficher les preuves",
+    "hide": "Masquer les preuves",
+    "quote": "« {quote} »",
+    "open": "Ouvrir ↗",
+    "citationLabel": "Source {n} : {site}",
+    "searching": "Recherche sur le web…",
+    "searchingFor": "Recherche sur le web de « {query} »…",
+    "more": "+{count} de plus"
+  },
+  "sources": {
+    "summary": "Sources · {cited} citées · {more} de plus",
+    "summaryCited": "Sources · {cited} citées",
+    "summaryNone": "Sources · {count, plural, one {# source} other {# sources}}",
+    "alsoConsulted": "Également consultées",
+    "show": "Afficher les sources",
+    "hide": "Masquer les sources",
+    "stepMore": "+{count}"
   },
   "markdown": {
     "artifactLocalLinkTitle": "Ce fichier se trouve dans le panneau Artefacts : ouvrez-le ou téléchargez-le depuis ce panneau",
@@ -829,6 +853,7 @@
   },
   "browser": {
     "close": "Fermer le navigateur",
+    "resize": "Redimensionner le navigateur",
     "shared": "Mode navigateur",
     "title": "Navigateur",
     "unreachable": "Le navigateur est injoignable",
@@ -877,6 +902,7 @@
     "done": "Terminé",
     "takeOver": "Prendre la main",
     "newTab": "Nouvel onglet",
+    "closeTab": "Fermer {tab}",
     "closedTitle": "Le navigateur de cette tâche est fermé",
     "closedDescription": "{agent} le rouvrira quand il en aura besoin.",
     "squeezed": "Agrandissez la fenêtre pour voir la page",
@@ -925,6 +951,7 @@
       "thisTask": "Cette tâche",
       "held": "Vous avez ce navigateur : ses onglets s’affichent quand vous le rendez.",
       "showing": "Affiché",
+      "closeTab": "Fermer un onglet (enregistré pour plus tard)",
       "closeOthers": "{count, plural, one {Fermer l’autre onglet (enregistré pour plus tard)} other {Fermer les # autres onglets (enregistrés pour plus tard)}}",
       "noneMine": "Aucun navigateur ouvert pour cette tâche.",
       "reopen": "Rouvrir {tab}",

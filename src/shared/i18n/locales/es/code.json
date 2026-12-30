@@ -1074,7 +1074,11 @@
     "ariaLabel": "Iniciar {name} desde",
     "placeholder": "Rama predeterminada",
     "searchPlaceholder": "Buscar una rama…",
-    "menuLabel": "Iniciar desde"
+    "menuLabel": "Iniciar desde",
+    "loading": "Cargando ramas…",
+    "loadFailedReason": "No se pudieron cargar las ramas: {reason}",
+    "onRemote": "en {remote}",
+    "useName": "Usar «{name}»"
   },
   "repositoryPicker": {
     "resultsAriaLabel": "Repositorios de GitHub",

@@ -23,6 +23,7 @@ import { factoryCountsOf, waitingCoordinatorProject } from '../workspace/counts'
 import agentWords from '../../../../shared/i18n/locales/en/factoryAgents.json';
 import { usesMacShortcuts } from '../../lib/shortcutLabel';
 import { resetDismissedEnvLines } from './EnvNotice';
+import { beginStart, forgetStartRecords, type StartRun } from '../start/startRecord';
 import { FactoryInboxMain, InboxReconnectingLine, InboxSidebarSection, useFactoryInbox, useIgnoredEnvLines, WorkItemOpenerProvider } from './FactoryInbox';
 import { agent, ask, fourGroups, keptAsk, minutesAgo, NOW, snapshot, trustAndPermission, workItem, workItemUuid } from './inboxFixtures';
 import { buildEntries, type InboxAgent, type InboxSnapshot } from './inboxModel';
@@ -68,6 +69,7 @@ beforeEach(() => {
   Stream.instances = [];
   vi.stubGlobal('EventSource', Stream);
   resetDismissedEnvLines();
+  forgetStartRecords();
   state = fourGroups();
   stateStatus = 200;
   envAnswer = () => json({ events: [] });
@@ -340,7 +342,33 @@ describe('the side bar', () => {
       expect(main).not.toHaveTextContent('build-8cb51212');
     });
 
-    it('shows its failure only once its ask closes, since the row lists an open ask', async () => {
+    /* The card's Repositories row and its Remove read them, and a read of the state leaves them out. */
+    it.each([
+      ['a kept Start of Build', 'build', true, true], ['a kept Start of an agent that makes no branch', 'answer', true, false], ['no kept Start', 'build', false, false],
+    ] as const)('asks for the repositories on the list only where its card needs them: %s', async (_case, flow_agent, auto, asks) => {
+      state.open_asks = [{ ...offer, proposal: { ...offer.proposal!, flow_agent }, ...(!auto && { auto: undefined }) }];
+      const prior = vi.mocked(authFetch).getMockImplementation()!;
+      vi.mocked(authFetch).mockImplementation(async (url, init) => {
+        if (url.endsWith('/factory/asks/offer/answer') && init?.method === 'POST') return json({ detail: 'failed' }, 500);
+        if (String(url).includes('/launch-opening?ask_id=offer')) return json({ detail: 'failed' }, 503);
+        return prior(url, init);
+      });
+      vi.spyOn(factoryLaunch, 'supportsHostedClaude').mockReturnValue(true);
+      vi.spyOn(factoryLaunch, 'preflight').mockResolvedValue([]);
+      vi.spyOn(factoryLaunch, 'previewWorktree').mockResolvedValue({ kind: 'ok', value: { held_by: null, holder_session_id: null, holder_busy: false,
+        holder_background: false, holder_state_since: null, uncommitted: [], ports: {} } });
+      const reads = () => vi.mocked(authFetch).mock.calls.filter(([url]) => /include=[^&]*repositories/.test(String(url))).length;
+      render(<Window storeKey="test" />);
+      await openStream();
+      const main = within(screen.getByRole('main'));
+      expect(await main.findByRole('button', { name: 'A asks' })).toBeVisible();
+      if (auto) expect(await main.findByRole('article')).toBeVisible();
+      else expect(main.queryByRole('article')).toBeNull();
+      if (asks) await waitFor(() => expect(reads()).toBeGreaterThan(0));
+      else expect(reads()).toBe(0);
+    });
+
+    it('shows its failure once, on the open ask’s own card, and the saved go’s once the ask closes', async () => {
       state.open_asks = [offer];
       const posted = vi.fn();
       const prior = vi.mocked(authFetch).getMockImplementation()!;
@@ -362,8 +390,8 @@ describe('the side bar', () => {
       await act(async () => { await new Promise(resolve => { setTimeout(resolve, 100); }); });
       const main = within(screen.getByRole('main'));
       expect(main.getByRole('button', { name: 'A asks' })).toBeVisible();
-      expect(main.queryByRole('article')).toBeNull();
-      expect(main.queryByText(ANSWER_FAILED)).toBeNull();
+      expect(main.getAllByRole('article')).toHaveLength(1);
+      expect(main.getByText(ANSWER_FAILED)).toBeVisible();
       await frame({ ...state, open_asks: [], as_of_seq: state.as_of_seq + 1 }, 'ask.answered', { ask_id: 'offer', opened_seq: 39, decision: 'start' });
       expect(await main.findByText('Checkout needs attention.')).toBeVisible();
       expect(main.getByRole('button', { name: 'Retry' })).toBeVisible();
@@ -804,6 +832,51 @@ describe('the side bar', () => {
     render(<Counted />);
     await openStream();
     await waitFor(() => expect(openAskCount).toBe(1));
+  });
+
+  it('moves a work item to In progress while its next agent starts, out of the open-ask count, and names the start that failed', async () => {
+    const pick = { launch_mode: 'own_login', model: null, effort: null, ultracode: false } as const;
+    const build = ask('next', { kind: 'next_agent', work_item_id: workItemUuid(1), session_id: 'plan-1', opened_seq: 40, summary: 'Plan is done.',
+      handoff: { kind: 'next', flow_agent: 'start_work', report_written: true },
+      proposal: { flow_agent: 'build', harness: 'claude_code', ...pick, start_line: 'Build it.', proposed_by_session_id: null, proposed_by_name: null } });
+    state = snapshot({ work_items: [workItem(1, { id: workItemUuid(1), title: 'Login flake' })], open_asks: [build],
+      unread: [{ entry_key: workItemUuid(1), last_read_seq: 2, marked_seq: 40, unread_reason: 'ask.next_agent', unread_params: { agent: 'start_work', other_agent: 'build' } }] });
+    let openAskCount: number | undefined;
+    function Counted() {
+      const inbox = useFactoryInbox({ enabled: true, storeKey: 'account-1', onOpen: () => {} });
+      useEffect(() => { openAskCount = inbox.openAskCount; });
+      return <InboxSidebarSection inbox={inbox} active visible envLines={[]} />;
+    }
+    render(<Counted />);
+    await openStream();
+    await waitFor(() => expect(openAskCount).toBe(1));
+    expect(rowTitles('Needs you')).toEqual([expect.stringContaining('Plan is done. Build is next.')]);
+    let run: StartRun | null = null;
+    act(() => { run = beginStart({ ask_id: 'next', opened_seq: 40, store_epoch: undefined, work_item_id: workItemUuid(1), agent: 'build', pick, own_pick: false }); });
+    expect(openAskCount).toBe(0);
+    /* The start is later than the change that made the row New, so the row says how the start stands. */
+    expect(rowTitles('In progress')).toEqual([expect.stringMatching(/^Login flake(?!.*is next)/)]);
+    act(() => run!.held({ by: 'read_failed' }));
+    expect(openAskCount).toBe(1);
+    expect(rowTitles('Needs you')).toEqual([expect.stringContaining('Build didn’t start')]);
+  });
+
+  it('names and counts only the asks that still wait while the next agent of their work item starts', async () => {
+    const pick = { launch_mode: 'own_login', model: null, effort: null, ultracode: false } as const;
+    const build = ask('next', { kind: 'next_agent', work_item_id: workItemUuid(1), session_id: 'plan-1', opened_seq: 40, summary: 'Plan is done.', opened_at: minutesAgo(9),
+      handoff: { kind: 'next', flow_agent: 'start_work', report_written: true },
+      proposal: { flow_agent: 'build', harness: 'claude_code', ...pick, start_line: 'Build it.', proposed_by_session_id: null, proposed_by_name: null } });
+    const question = ask('q1', { kind: 'question', work_item_id: workItemUuid(1), session_id: 'plan-1', opened_seq: 41, summary: 'Which export comes first?', opened_at: minutesAgo(1) });
+    state = snapshot({ work_items: [workItem(1, { id: workItemUuid(1), title: 'Login flake' })], open_asks: [build, question] });
+    render(<Window />);
+    await openStream();
+    const line = () => within(group('Needs you')).getByRole('button', { name: /Login flake/ });
+    const listed = () => within(screen.getByTestId('factory-work-items')).getByRole('button', { name: 'Login flake' }).closest<HTMLElement>('[data-work-item-id]')!;
+    await waitFor(() => expect(listed()).toHaveTextContent('2 asks'));
+    expect(line()).not.toHaveTextContent('Which export comes first?');
+    act(() => { beginStart({ ask_id: 'next', opened_seq: 40, store_epoch: undefined, work_item_id: workItemUuid(1), agent: 'build', pick, own_pick: false }); });
+    expect(listed()).toHaveTextContent('1 ask');
+    expect(line()).toHaveTextContent('Which export comes first?');
   });
 
   it("lists an Anton coordinator's question as a row that opens its Chat, and counts it as open", async () => {

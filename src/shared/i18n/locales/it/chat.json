@@ -288,6 +288,7 @@
       }
     },
     "reconnecting": "Tentativo di riconnessione",
+    "gettingUpdates": "Recupero degli ultimi aggiornamenti",
     "reconnectIn": "Impossibile raggiungere l’attività. Nuovo tentativo tra {seconds, plural, one {# secondo} other {# secondi}}.",
     "reconnectNow": "Riprova ora",
     "nextSteps": {
@@ -494,7 +495,8 @@
     "artifactBadge": "artefatto",
     "skillBadge": "competenza",
     "stepFailed": "Non riuscito",
-    "stepRecovered": "Terminato con un errore"
+    "stepRecovered": "Terminato con un errore",
+    "sourcesCount": "{count, plural, one {# fonte} other {# fonti}}"
   },
   "phaseProgress": {
     "thinking": {
@@ -572,6 +574,28 @@
     "openStep": "Apri passaggio",
     "ariaLabel": "{figure}, {state}",
     "popoverTitle": "Da dove viene {figure}"
+  },
+  "evidence": {
+    "title": "Prove · {count, plural, one {# fonte} other {# fonti}}",
+    "foundSoFar": "Trovato finora",
+    "cited": "citata",
+    "show": "Mostra prove",
+    "hide": "Nascondi prove",
+    "quote": "«{quote}»",
+    "open": "Apri ↗",
+    "citationLabel": "Fonte {n}: {site}",
+    "searching": "Ricerca sul web…",
+    "searchingFor": "Ricerca sul web di «{query}»…",
+    "more": "+{count} altre"
+  },
+  "sources": {
+    "summary": "Fonti · {cited} citate · altre {more}",
+    "summaryCited": "Fonti · {cited} citate",
+    "summaryNone": "Fonti · {count, plural, one {# fonte} other {# fonti}}",
+    "alsoConsulted": "Consultate anche",
+    "show": "Mostra fonti",
+    "hide": "Nascondi fonti",
+    "stepMore": "+{count}"
   },
   "markdown": {
     "artifactLocalLinkTitle": "Questo file si trova nel pannello Artefatti: aprilo o scaricalo da lì",
@@ -829,6 +853,7 @@
   },
   "browser": {
     "close": "Chiudi browser",
+    "resize": "Ridimensiona il browser",
     "shared": "Modalità browser",
     "title": "Browser",
     "unreachable": "Il browser non è raggiungibile",
@@ -877,6 +902,7 @@
     "done": "Fine",
     "takeOver": "Prendi il controllo",
     "newTab": "Nuova scheda",
+    "closeTab": "Chiudi {tab}",
     "closedTitle": "Il browser di questa attività è chiuso",
     "closedDescription": "{agent} lo riaprirà quando ne avrà bisogno.",
     "squeezed": "Allarga la finestra per vedere la pagina",
@@ -925,6 +951,7 @@
       "thisTask": "Questa attività",
       "held": "Hai tu questo browser: le sue schede compaiono quando lo restituisci.",
       "showing": "Visibile",
+      "closeTab": "Chiudi una scheda (salvata per dopo)",
       "closeOthers": "{count, plural, one {Chiudi l’altra scheda (salvata per dopo)} other {Chiudi le altre # schede (salvate per dopo)}}",
       "noneMine": "Nessun browser aperto per questa attività.",
       "reopen": "Riapri {tab}",
