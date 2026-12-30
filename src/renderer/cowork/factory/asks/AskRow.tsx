@@ -17,7 +17,8 @@ import Button from '../../components/ui/Button';
 import { MoreMenu, type MoreMenuItem } from '../../components/ui/MoreMenu';
 import { Modal, ModalHeader } from '../../components/ui/Modal';
 import { Tooltip } from '../../components/ui/Tooltip';
-import { macShortcut, shortcut, shortcutAria, usesMacShortcuts } from '../../lib/shortcutLabel';
+import { readAsOnMac, useKeysGiveWay } from '../../components/ui/useKeysGiveWay';
+import { shortcut, shortcutAria, usesMacShortcuts } from '../../lib/shortcutLabel';
 import { cn } from '../../lib/cn';
 import type { StartState } from '../start/HostedStartComposer';
 import { AskCardsInFull } from './askCardsInFull';
@@ -175,29 +176,14 @@ export interface FoldingAnswer {
 /* The least room a folding answer keeps in the row, about "Revi…". */
 const FOLDING_ROOM = 48;
 
-/* The width of a primary's "⌘↵" in the app's font at 11px (ask-cards.css). */
-const MAC_KEYS_WIDTH = 21.84;
-
 const pixels = (length: string) => parseFloat(length) || 0;
-
-/* What a button's width would gain with a Mac's "⌘↵" in place of its own
-   key hint, shown or left out (useKeysGiveWay). Off a Mac "Ctrl+↵" is wider,
-   and a row folds at the same width on every platform. */
-function macKeysGain(button: Element): number {
-  const keys = button.querySelector('kbd');
-  if (!keys || usesMacShortcuts()) return 0;
-  const { width } = keys.getBoundingClientRect();
-  if (width > 0) return MAC_KEYS_WIDTH - width;
-  /* A hint left out also takes away the space between it and the words. */
-  return MAC_KEYS_WIDTH + pixels(getComputedStyle(keys).marginLeft) + pixels(getComputedStyle(keys.parentElement!).columnGap);
-}
 
 /* The least width a button of the row takes beside a folding answer: its own,
    but for the picks pill joined to a primary, which shortens to its floor
    (ask-cards.css). A folded row's pill goes under that floor, so this reads
    the floor and not the pill, and the row doesn't fold and unfold in turns. */
 function leastWidth(button: Element): number {
-  const width = button.getBoundingClientRect().width + macKeysGain(button);
+  const width = button.getBoundingClientRect().width;
   const picks = button.querySelector('.factory-ask__next-picks');
   return picks ? width - picks.getBoundingClientRect().width + pixels(getComputedStyle(button).getPropertyValue('--factory-ask-picks-floor')) : width;
 }
@@ -218,58 +204,6 @@ function rowHost(row: HTMLElement | null): Element | null {
   return row?.closest('.factory-stage-row__line') ?? row?.parentElement ?? null;
 }
 
-const cutsWords = (words: Element) => words.scrollWidth > words.clientWidth;
-
-/* How the line around the row lays out: its height, and which of its own
-   words it cuts. */
-function lineLayout(line: Element): string {
-  const words = line.querySelectorAll('.factory-ask-row__text, .factory-ask-row__description, .factory-ask-row__note');
-  return [line.clientHeight, ...[...words].map(cutsWords)].join();
-}
-
-/* Whether the row's key hints take room that its words need: a button cuts
-   its words, or the line around the row, or the row itself where it has none,
-   wraps or cuts words that a Mac's shorter "⌘↵" would leave as they are. */
-function keysCrowd(row: HTMLElement): boolean {
-  if ([...row.querySelectorAll('.btn .truncate, .factory-ask__next-picks-text')].some(cutsWords)) return true;
-  const line = row.closest('.factory-ask-row, .factory-stage-row__line') ?? row;
-  const own = lineLayout(line);
-  const hints = [...row.querySelectorAll('kbd')].flatMap(keys => keys.firstChild instanceof Text ? [keys.firstChild] : []);
-  const words = hints.map(hint => hint.data);
-  for (const hint of hints) hint.data = macShortcut('↵');
-  const onMac = lineLayout(line);
-  hints.forEach((hint, index) => { hint.data = words[index]; });
-  return own !== onMac;
-}
-
-/** Whether a row with a primary leaves out its key hints, which it does off a
- * Mac while "Ctrl+↵" crowds its words. The chord still works, and
- * aria-keyshortcuts still names it. */
-export function useKeysGiveWay(row: HTMLElement | null): boolean {
-  const [out, setOut] = useState(false);
-  /* It measures again after every render, since a render can change the
-     row's buttons or their words. */
-  useLayoutEffect(() => {
-    const host = rowHost(row);
-    if (!row || !host || usesMacShortcuts()) return;
-    /* Reads the row with its hints, then puts back the attribute React drew. */
-    const measure = () => {
-      const drawn = row.hasAttribute('data-keys-out');
-      row.removeAttribute('data-keys-out');
-      const crowded = keysCrowd(row);
-      row.toggleAttribute('data-keys-out', drawn);
-      setOut(crowded);
-    };
-    measure();
-    if (typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(host);
-    for (const button of row.querySelectorAll('button')) observer.observe(button);
-    return () => observer.disconnect();
-  });
-  return out;
-}
-
 /** How a row of buttons fits its width: whether it is too narrow for its
  * folding answer, and whether it leaves out its key hints. The ref goes on the
  * row. */
@@ -280,8 +214,11 @@ export function useRowFit(offered: boolean): { row: (row: HTMLElement | null) =>
   useLayoutEffect(() => {
     const host = rowHost(row);
     if (!offered || !row || !host) return;
-    /* No layout to measure reads as 0, which is unknown, not narrow. */
-    const measure = () => setFolds(host.clientWidth > 0 && foldingRoom(row, host) < FOLDING_ROOM);
+    /* It reads the row as a Mac draws it, so the row folds at one width on
+       every computer, and a key hint that comes or goes never folds it. The
+       hint then gives way in the row as folded. No layout to measure reads as
+       0, which is unknown, not narrow. */
+    const measure = () => setFolds(readAsOnMac(row, () => host.clientWidth > 0 && foldingRoom(row, host) < FOLDING_ROOM));
     measure();
     if (typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(measure);

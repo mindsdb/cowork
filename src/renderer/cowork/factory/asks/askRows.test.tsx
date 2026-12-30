@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { CHORD_PLATFORMS, runOn, type ChordPlatform } from '../../../../../tests/helpers/chordPlatforms';
+import { CHORD_PLATFORMS, runOn } from '../../../../../tests/helpers/chordPlatforms';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
@@ -1033,22 +1033,21 @@ describe("a sign-off's row that says what it leads to", () => {
      buttons take 248px of `line` once the picks pill gives all of its room. */
   describe('in a row too narrow for Revise plan', () => {
     const [MAC, LINUX] = CHORD_PLATFORMS;
-    /* Start build's key hint, and with it the control it joins, is wider off a Mac. */
-    const WIDTHS: Record<string, [string, number][]> = {
-      [MAC.name]: [['.factory-ask__next-picks', 200], ['.factory-ask__way-forward', 420], ['.btn.icon', 28], ['kbd', 21.84]],
-      [LINUX.name]: [['.factory-ask__next-picks', 200], ['.factory-ask__way-forward', 440], ['.btn.icon', 28], ['kbd', 41.84]],
+    /* The control that Start build joins is as wide as the key hint it shows makes it. */
+    const forwardWidth = (forward: Element) => {
+      if (forward.closest('[data-keys-out]')) return 394;
+      return forward.querySelector('kbd')?.textContent === MAC.hint ? 420 : 440;
     };
     let line = 0;
-    let widths = WIDTHS[LINUX.name];
     /* The words of the row that its width cuts. */
     let cut: string | null = null;
-    const on = (platform: ChordPlatform) => { runOn(platform); widths = WIDTHS[platform.name]; };
     beforeEach(() => {
       cut = null;
-      widths = WIDTHS[LINUX.name];
       vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => line);
       vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-        return new DOMRect(0, 0, widths.find(([part]) => this.matches(part))?.[1] ?? 0, 28);
+        const width = this.matches('.factory-ask__way-forward') ? forwardWidth(this)
+          : this.matches('.factory-ask__next-picks') ? 200 : this.matches('.btn.icon') ? 28 : 0;
+        return new DOMRect(0, 0, width, 28);
       });
       vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
         return cut !== null && this.matches(cut) ? line + 1 : line;
@@ -1056,7 +1055,7 @@ describe("a sign-off's row that says what it leads to", () => {
     });
 
     it.each(CHORD_PLATFORMS)('keeps Revise plan in the row where it has room, at the same width on $name', async platform => {
-      on(platform);
+      runOn(platform);
       line = 296;
       render(page([planSignOff()]));
       const row = askRow(/Add retry to the sync job$/);
@@ -1066,7 +1065,7 @@ describe("a sign-off's row that says what it leads to", () => {
     });
 
     it.each(CHORD_PLATFORMS)('leaves out the key hint only off a Mac, and only while the row cuts a word, on $name', async platform => {
-      on(platform);
+      runOn(platform);
       line = 400;
       const view = render(page([planSignOff()]));
       const buttons = () => askRow(/Add retry to the sync job$/).querySelector('.factory-ask__buttons');
@@ -1083,7 +1082,7 @@ describe("a sign-off's row that says what it leads to", () => {
     });
 
     it.each(CHORD_PLATFORMS)('leaves out the key hint only off a Mac where the hint wraps the line around it, on $name', async platform => {
-      on(platform);
+      runOn(platform);
       line = 400;
       /* The line is one row high with a Mac's hint, and two with a wider one. */
       vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) {
@@ -1100,7 +1099,7 @@ describe("a sign-off's row that says what it leads to", () => {
     });
 
     it.each(CHORD_PLATFORMS)('puts Revise plan first in ⋯ on $name, where it opens Details on its note, and there too', async platform => {
-      on(platform);
+      runOn(platform);
       line = 290;
       const onAnswer = vi.fn<FactoryAskCardsProps['onAnswer']>(async () => {});
       render(page([planSignOff()], onAnswer));

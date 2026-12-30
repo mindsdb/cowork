@@ -823,9 +823,6 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
 /* The primary's chord hint, "⌘↵", in the button's own font at 11px, 500
    and 85%, as the hand-off board draws it, not the kbd's monospace. */
 .factory-ask__buttons .btn.primary > kbd { font: inherit; font-size: 11px; font-weight: 500; opacity: 0.85; }
-/* Off a Mac, a row with no room for "Ctrl+↵" beside its whole words leaves
-   the hint out before it cuts or wraps any of them (useKeysGiveWay). */
-.factory-ask__buttons[data-keys-out] .btn kbd { display: none; }
 /* Over the Details row's bordered pill (start-box.css). */
 .factory-ask__way-forward > button.meta-pill.factory-ask__next-picks {
   /* Room for about "Clau…": the pill cuts its words, never itself, and

@@ -381,6 +381,22 @@ test("the coordinator's picks have no border at rest, and the open harness pick 
   expect(await opened(harness)).toEqual(effortOpen);
 });
 
+/* Widths where a Mac's "⌘↵" leaves Dismiss whole and "Ctrl+↵" beside Apply selected would cut it. */
+for (const [name, userAgent, hint] of [['a Mac', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', '⌘↵'], ['Linux', 'Mozilla/5.0 (X11; Linux x86_64)', 'Ctrl+↵']] as const) {
+  test(`the change card in a narrow panel keeps Dismiss whole on ${name}`, async ({ browser, baseURL }) => {
+    const page = await browser.newPage({ userAgent, baseURL });
+    for (const width of [300, 303, 306, 440]) {
+      await page.goto(`/coordinator-panel-fixture.html?style=normal&width=${width}&case=change`);
+      const card = page.locator('.factory-change-card');
+      await expect(card.locator('kbd')).toHaveText(hint);
+      const words = card.getByRole('button', { name: 'Dismiss' }).locator('span');
+      await expect.poll(async () => words.evaluate(element => element.scrollWidth <= element.clientWidth), `${width}px`).toBe(true);
+    }
+    await expect(page.locator('.factory-change-card kbd')).toBeVisible();
+    await page.close();
+  });
+}
+
 test("a coordinator's message shows Copy on hover in Cowork's own row, with nothing in the chat moving", async ({ page }) => {
   await page.goto('/coordinator-panel-fixture.html?style=normal&width=720&case=change');
   const replies = page.locator('.factory-coordinator-reply');

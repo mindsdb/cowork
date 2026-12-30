@@ -9,7 +9,7 @@ import {
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 import { validHandoffStartLine } from '../../../../shared/factory-start-line';
 import { hasRemoteIdentity } from '../../../../shared/factory-worktree';
-import { answerChord, useKeysGiveWay } from '../asks/AskRow';
+import { answerChord } from '../asks/AskRow';
 import type { AskAgentFolder, SelectedRepository } from '../asks/types';
 import {
   refreshHostedChecks, setHostedChecks, shownStartChecks, startCheckContext, useHostedPreflight, type ShownChecks, type StartRepositories,
@@ -19,6 +19,7 @@ import { codingApi, projectResources, type RepositoryResource } from '../../code
 import { ComposerFrame } from '../../components/chat/ComposerFrame';
 import Button from '../../components/ui/Button';
 import { MoreMenu } from '../../components/ui/MoreMenu';
+import { useKeysGiveWay } from '../../components/ui/useKeysGiveWay';
 import { shortcut, shortcutAria, usesMacShortcuts } from '../../lib/shortcutLabel';
 import { launchGate, LaunchChecks, LaunchRefusalNote, RefusalCard, RefusalRegistryContext, refusalFailsStart, type LaunchGate, type RefusalAction, type RefusalRegistry } from '../launch/LaunchChecks';
 import { useOpenFactoryProjectSettings } from '../projectSettings/FactoryProjectSettings';

@@ -57,7 +57,7 @@
 
 /* Apply selected's ⌘↵, as C-Change-Ended draws it: 6px from the label,
    of which the button's own gap gives 5px. */
-.factory-change-card__keys { margin-inline-start: 1px; font-size: 11px; opacity: .75; }
+.factory-change-card__keys { margin-inline-start: 1px; font: inherit; font-size: 11px; opacity: .75; }
 
 /* In the light theme the muted ink falls below 4.5:1 on the card's amber
    tint, so the second lines and an unticked row take the body ink there. */
