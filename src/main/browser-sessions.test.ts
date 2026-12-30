@@ -660,6 +660,20 @@ describe('the pane', () => {
     expect(sessions.stateOf('t-a')!.tabs.find((t) => t.active)!.id).toBe('t1');
   });
 
+  it('shows the tab the popup came from again when the person closes the popup in the pane', async () => {
+    const { sessions, tabs, factory } = harness();
+    sessions.open('t-a', 'https://booking.test/');
+    sessions.show('t-a', BOUNDS);
+    await sessions.newTab('t-a', 'https://other.test/');
+    await sessions.activateTab('t-a', 't1');
+    tabs[0].hooks.personInput();
+    const popup = factory.create(tabs[0].hooks, null) as FakeTab;
+    tabs[0].hooks.adopt(popup);
+    await sessions.personCloseTab('t-a', 't3');
+    expect(popup.closed).toBe(true);
+    expect(sessions.stateOf('t-a')!.tabs.map((t) => [t.id, t.active])).toEqual([['t1', true], ['t2', false]]);
+  });
+
   it('leaves a blank tab when the only tab\'s page closed itself', () => {
     const { sessions, tabs } = harness();
     sessions.open('t-a', 'https://a.test/');

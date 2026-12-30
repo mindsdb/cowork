@@ -338,14 +338,7 @@ export class BrowserSessions {
       pageClosed: (view) => {
         const entry = session.tabs.find((t) => t.view === view);
         if (!this.sessions.has(session.id) || !entry) return;
-        session.tabs = session.tabs.filter((t) => t !== entry);
-        if (!session.tabs.length) this.addTab(session, null);
-        if (session.activeTabId === entry.id) {
-          const back = session.tabs.find((t) => t.id === entry.returnTo) ?? session.tabs[session.tabs.length - 1];
-          this.activate(session, back.id);
-        } else {
-          this.emitState(session);
-        }
+        this.dropTab(session, entry);
       },
       login: (request) => {
         session.login?.respond(null);
@@ -619,13 +612,15 @@ export class BrowserSessions {
     });
   }
 
-  /* Closing the last tab leaves a blank one. Closing the active tab activates the last in the list. */
+  /* Closing the last tab leaves a blank one. Closing the active tab activates
+     the tab a popup came from, else the last in the list. */
   private dropTab(session: TaskSession, entry: TabEntry): void {
     session.tabs = session.tabs.filter((t) => t !== entry);
     entry.view.close();
     if (!session.tabs.length) this.addTab(session, null);
     if (session.activeTabId === entry.id || !session.tabs.some((t) => t.id === session.activeTabId)) {
-      this.activate(session, session.tabs[session.tabs.length - 1].id);
+      const back = session.tabs.find((t) => t.id === entry.returnTo) ?? session.tabs[session.tabs.length - 1];
+      this.activate(session, back.id);
     } else {
       this.emitState(session);
     }
