@@ -125,7 +125,7 @@ export function linesOf(node) {
 }
 
 /** The offset in linesOf(`el`) of a point in it. */
-function offsetOf(el, node, offset) {
+export function offsetOf(el, node, offset) {
   const before = document.createRange();
   before.selectNodeContents(el);
   before.setEnd(node, offset);
@@ -133,7 +133,7 @@ function offsetOf(el, node, offset) {
 }
 
 /** The node and offset in `el` at the offset `at` of linesOf(`el`). */
-function pointAt(el, at) {
+export function pointAt(el, at) {
   const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
   let left = at;
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {

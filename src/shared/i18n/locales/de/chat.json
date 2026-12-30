@@ -853,6 +853,7 @@
   },
   "browser": {
     "close": "Browser schließen",
+    "resize": "Browsergröße ändern",
     "shared": "Browsermodus",
     "title": "Browser",
     "unreachable": "Der Browser ist nicht erreichbar",
@@ -901,6 +902,7 @@
     "done": "Fertig",
     "takeOver": "Übernehmen",
     "newTab": "Neuer Tab",
+    "closeTab": "{tab} schließen",
     "closedTitle": "Der Browser dieser Aufgabe ist geschlossen",
     "closedDescription": "{agent} öffnet ihn wieder, wenn er benötigt wird.",
     "squeezed": "Vergrößern Sie das Fenster, um die Seite zu sehen",
@@ -949,6 +951,7 @@
       "thisTask": "Diese Aufgabe",
       "held": "Sie haben diesen Browser: Seine Tabs erscheinen, wenn Sie ihn zurückgeben.",
       "showing": "Angezeigt",
+      "closeTab": "Einen Tab schließen (für später gespeichert)",
       "closeOthers": "{count, plural, one {Den anderen Tab schließen (für später gespeichert)} other {Die anderen # Tabs schließen (für später gespeichert)}}",
       "noneMine": "Für diese Aufgabe ist kein Browser geöffnet.",
       "reopen": "{tab} erneut öffnen",

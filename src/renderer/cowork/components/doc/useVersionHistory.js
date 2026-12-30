@@ -9,6 +9,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchDocHistory, fetchDocVersion, restoreDocVersion } from './docApi';
 import { stepFrom } from './versionHistory';
+import { useKnownPeople } from '../../hooks/useOrgSharing';
+import { unknownPerson } from '../../lib/orgSharing';
 import { sharedTranslator } from '../../../lib/i18n';
 
 const tr = sharedTranslator('docs');
@@ -129,8 +131,13 @@ export function useVersionHistory({ projectRef, artifactId, onError }) {
     return () => clearTimeout(t);
   }, [restored, undoBusy]);
 
+  const others = [list?.current, ...versions].flatMap((v) => v?.people || []).filter((p) => !p.own).map((p) => p.id);
+  const { people } = useKnownPeople([...new Set(others)]);
+  const names = new Map(people.map((p) => [p.id, p.pending ? '' : p.name || p.email || unknownPerson()]));
+
   return {
     list,
+    names,
     load,
     preview,
     open,

@@ -45,7 +45,8 @@ const TOKEN_CAP_CODES = new Set([
 //                                 it, `.cleared` takes it off screen. Never
 //                                 persisted, so only a live turn has one.
 //   response.browser_session_opened — the agent opened the person's
-//                                 browser; carries `session_id` only → one
+//                                 browser; carries `session_id` and, when the
+//                                 agent asks to open the pane, `show` → one
 //                                 Browser step per session
 //   response.artifact_created   — an artifact this turn produced (any type);
 //                                 carries an `artifact` payload → one card
