@@ -65,6 +65,13 @@ export function videoSidecarUrl(url) {
 
 const MAX_LINES = 400;
 const MAX_LINE_CHARS = 1000;
+// A sound stem's file: a plain audio file name beside the video (mp3, wav or
+// m4a, the types the server streams), never a path, a URL or a dot name.
+const STEM_FILE = /^(?!\.)[^\\/:]{1,200}\.(?:mp3|wav|m4a)$/i;
+export const stemFileName = (value) => {
+  const name = text(value, 300);
+  return STEM_FILE.test(name) && !name.includes('..') && !/\p{Cc}/u.test(name) ? name : '';
+};
 const volumeOf = (value) => (Number.isFinite(Number(value)) ? Math.min(1, Math.max(0, Number(value))) : 1);
 
 /**
@@ -78,7 +85,7 @@ export function normalizeVideoAudio(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return empty;
   const track = (value) => {
     if (!value || typeof value !== 'object') return null;
-    const file = plainName(value.file);
+    const file = stemFileName(value.file);
     if (!file) return null;
     return { file, on: value.on !== false, volume: volumeOf(value.volume) };
   };

@@ -18,6 +18,7 @@ import { useCallback, useEffect, useInsertionEffect, useMemo, useRef, useState }
 import { host } from '../../../../platform/host';
 import { artifactServeUrl } from '../../../api';
 import { fetchAuthenticatedBlob } from '../../../lib/authenticatedResource';
+import { isAudioBlob, ownApiUrl } from '../../../lib/audioPreview';
 import { useBlobImage } from '../../../hooks/useBlobImage';
 import { threadText } from '../../../lib/commentsReducer';
 import { parseCommentText } from '../../../lib/commentImages';
@@ -54,6 +55,44 @@ export function videoFileUrl(artifact, { orgMode = false } = {}) {
 // A link is asked for again this long before it expires.
 const LINK_EARLY_MS = 60 * 1000;
 const NO_LINK = { url: '', href: '', expiresAt: 0, state: '' };
+
+/**
+ * Where a sound stem plays from (ENG-6108): always a blob read from our own
+ * API (`ownApiUrl`), on the desktop and the web alike, so the player is only
+ * ever handed a `blob:` URL made here. `{ src, failed, refresh }` as
+ * useVideoSrc; `refresh` reads it again once after a playback error.
+ */
+export function useStemSrc(url) {
+  const own = ownApiUrl(url);
+  const [state, setState] = useState({ for: '', src: '', failed: false });
+  const [round, setRound] = useState(0);
+  const retried = useRef('');
+  useEffect(() => {
+    if (!own) return undefined;
+    let objectUrl = '';
+    let live = true;
+    fetchAuthenticatedBlob(own)
+      .then((blob) => {
+        if (!live) return;
+        if (!isAudioBlob(blob)) { setState({ for: own, src: '', failed: true }); return; }
+        objectUrl = URL.createObjectURL(blob);
+        setState({ for: own, src: objectUrl, failed: false });
+      })
+      .catch(() => { if (live) setState({ for: own, src: '', failed: true }); });
+    return () => {
+      live = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [own, round]);
+  const refresh = useCallback(() => {
+    if (!own || retried.current === own) return false;
+    retried.current = own;
+    setRound((n) => n + 1);
+    return true;
+  }, [own]);
+  const current = own && state.for === own ? state : { src: '', failed: false };
+  return { src: current.src, failed: current.failed, refresh };
+}
 
 /**
  * What a <video> (or its poster) plays for the file at `url`: the URL itself
@@ -240,9 +279,9 @@ export function useVideoReview(artifact, { enabled, orgMode = false, draftLinks 
   // other than the main file has stems only if its own sidecar lists them.
   const audio = (onMain ? main?.audio : own?.audio) || null;
   const stemUrl = (stem) => (enabled && stem?.file ? withArtifactVersion(siblingFileUrl(baseUrl, stem.file), contentVersion) : '');
-  const musicStem = useVideoSrc(stemUrl(audio?.music), mintLink);
-  const voiceStem = useVideoSrc(stemUrl(audio?.voice), mintLink);
-  const sfxStem = useVideoSrc(stemUrl(audio?.sfx), mintLink);
+  const musicStem = useStemSrc(stemUrl(audio?.music));
+  const voiceStem = useStemSrc(stemUrl(audio?.voice));
+  const sfxStem = useStemSrc(stemUrl(audio?.sfx));
 
   const onTimeChange = useCallback((value) => {
     timeRef.current = value;

@@ -48,10 +48,18 @@ export function ownApiUrl(url) {
   }
 }
 
+/** Whether `blob` is audio by its type (an untyped one is let through: the player decides). */
+export function isAudioBlob(blob) {
+  const type = String(blob?.type || '').toLowerCase();
+  return !type || type.startsWith('audio/');
+}
+
 async function _blobUrl(url) {
   const cached = _blobs.get(url);
   if (cached) return cached;
   const blob = await fetchAuthenticatedBlob(url);
+  // Audio only: anything else the server sent is never handed to the player.
+  if (!isAudioBlob(blob)) throw new Error('not audio');
   const objectUrl = URL.createObjectURL(blob);
   _blobs.set(url, objectUrl);
   if (_blobs.size > MAX_CACHED) {

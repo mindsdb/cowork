@@ -50,7 +50,7 @@ class FakeAudioContext {
 }
 
 const track = { enabled: true, stop: vi.fn() };
-const RELAY = { url: 'wss://relay.example/v1/audio/speech/stream', voice: 'v-rachel', voiceName: 'Rachel', model: 'flash' };
+const RELAY = { url: '/api/v1/voice/relay', voice: 'v-rachel', voiceName: 'Rachel', model: 'flash' };
 
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -89,7 +89,7 @@ describe('a call spoken by an ElevenLabs voice', () => {
   it('asks for the voice, and sends what GPT-Live writes to the relay', async () => {
     await liveCall();
     expect(startVoiceSession).toHaveBeenCalledWith('offer-sdp', 'cedar', undefined, { 'X-Hub': 'Bearer t' }, { elevenlabsVoice: 'v-rachel' });
-    expect(socket.url).toBe(RELAY.url);
+    expect(socket.url).toBe('ws://127.0.0.1:26866/api/v1/voice/relay');
     expect(socket.sent[0]).toEqual({ type: 'start', voice: 'v-rachel', model: 'flash', output_format: 'pcm_24000' });
     act(() => peer.channel.emit({ type: 'session.output_text.delta', delta: 'Hi there.' }));
     expect(socket.sent.at(-1)).toMatchObject({ type: 'text', text: 'Hi there.' });

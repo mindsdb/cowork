@@ -2,8 +2,12 @@
 // replies as text; this sends that text to the speech relay cowork-server
 // names in the session's `relay` and plays the audio that comes back.
 //
+// The relay is cowork-server's own (`relay.url`, a path on our API such as
+// /api/v1/voice/relay), which holds the credential and passes the stream to
+// inference; this client connects to nothing else.
+//
 // The relay, as this client speaks to it (one WebSocket per call):
-//   → {type: 'start', voice, model, output_format: 'pcm_24000', token?}   once, on open
+//   → {type: 'start', voice, model, output_format: 'pcm_24000'}   once, on open
 //   → {type: 'text', utterance, text}     each piece of a reply, as GPT-Live writes it
 //   → {type: 'flush', utterance}          the reply is complete: speak what is left
 //   → {type: 'cancel', utterance}         the person spoke over it: drop the rest
@@ -33,21 +37,32 @@ const FIRST_AUDIO_MS = 4_000;
 const LEAD_S = 0.02;
 
 /**
- * The relay's WebSocket URL: a path on our own API (cowork-server's relay),
- * or an absolute ws(s) URL as given; '' for anything else.
+ * The relay's WebSocket URL: a path under /api/v1/ on our own API origin,
+ * as ws(s); '' for anything else (another host, a scheme, a climbing path).
  */
 export function relaySocketUrl(url) {
-  if (typeof url !== 'string' || !url) return '';
-  if (/^wss?:\/\//i.test(url)) return url;
-  if (url.startsWith('/api/')) {
-    const origin = host.getApiOrigin();
-    return origin.replace(/^http/i, 'ws') + url;
+  if (typeof url !== 'string' || !url.startsWith('/api/v1/') || url.length > 300) return '';
+  try {
+    const api = new URL(host.getApiOrigin());
+    const target = new URL(url, api);
+    if (target.origin !== api.origin || !target.pathname.startsWith('/api/v1/')) return '';
+    target.protocol = api.protocol === 'https:' ? 'wss:' : 'ws:';
+    return target.href;
+  } catch {
+    return '';
   }
-  return '';
 }
+
+// The most one audio message may carry (base64), and how much text one alignment may name.
+const MAX_AUDIO_B64 = 1_500_000;
+const MAX_ALIGNED_CHARS = 2_000;
+const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
 
 /** PCM16 little-endian, base64, as samples in -1…1. */
 export function decodePcm16(base64) {
+  if (typeof base64 !== 'string' || base64.length > MAX_AUDIO_B64 || base64.length % 4 !== 0 || !BASE64.test(base64)) {
+    return new Float32Array(0);
+  }
   let bytes;
   try {
     const raw = atob(base64 || '');
@@ -174,7 +189,7 @@ export function createPcmPlayer(context, { onSpoken = () => {}, onPlaying = () =
 
 /**
  * The relay for one call. `relay` is the session answer's `{url, voice,
- * model, token?}`; `context` the call's AudioContext.
+ * model}`; `context` the call's AudioContext.
  */
 export function createSpeechRelay({
   relay, context, onSpoken = () => {}, onPlaying = () => {}, onFail = () => {}, log = () => {},
@@ -214,8 +229,9 @@ export function createSpeechRelay({
   const textFor = (id, alignment) => {
     const all = sent.get(id) || '';
     const from = claimed.get(id) || 0;
-    if (Array.isArray(alignment?.chars)) {
-      const said = alignment.chars.join('');
+    const chars = Array.isArray(alignment?.chars) ? alignment.chars.slice(0, MAX_ALIGNED_CHARS) : null;
+    if (chars && chars.every((c) => typeof c === 'string')) {
+      const said = chars.join('').slice(0, MAX_ALIGNED_CHARS);
       claimed.set(id, Math.min(all.length, from + said.length));
       return said;
     }
@@ -244,19 +260,20 @@ export function createSpeechRelay({
         voice: relay.voice,
         ...(relay.model ? { model: relay.model } : {}),
         output_format: OUTPUT_FORMAT,
-        ...(relay.token ? { token: relay.token } : {}),
       }));
       outbox.splice(0).forEach(send);
     });
     socket.addEventListener('message', ({ data }) => {
-      if (failed || closed || typeof data !== 'string') return;
+      if (failed || closed || typeof data !== 'string' || data.length > MAX_AUDIO_B64 + 4_096) return;
       let message;
       try { message = JSON.parse(data); } catch { return; }
-      const id = message?.utterance;
-      if (message?.type === 'error') { fail(message.code || 'relay_error'); return; }
-      if (id == null || cancelled.has(id)) return;
+      if (!message || typeof message !== 'object' || typeof message.type !== 'string') return;
+      if (message.type === 'error') { fail(typeof message.code === 'string' ? message.code : 'relay_error'); return; }
+      const id = message.utterance;
+      if ((typeof id !== 'string' && typeof id !== 'number') || cancelled.has(id)) return;
       if (message.type === 'audio') {
         clearTimeout(audioTimer);
+        if (typeof message.audio !== 'string') return;
         player.push(decodePcm16(message.audio), textFor(id, message.alignment));
       } else if (message.type === 'done') {
         clearTimeout(audioTimer);

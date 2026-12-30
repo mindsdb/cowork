@@ -33,6 +33,12 @@ describe('audio previews (ENG-6108)', () => {
     expect(fetchAuthenticatedBlob).not.toHaveBeenCalled();
   });
 
+  it('never hands the player a clip that is not audio', async () => {
+    fetchAuthenticatedBlob.mockResolvedValueOnce(new Blob(['<p>x</p>'], { type: 'text/html' }));
+    expect(await togglePreview('h', '/api/v1/audio/voices/h/sample')).toBe(false);
+    expect(played).toHaveLength(0);
+  });
+
   it('plays one at a time, reads each clip once, and stops on a second press', async () => {
     expect(await togglePreview('a', '/api/v1/audio/voices/a/preview')).toBe(true);
     expect(await togglePreview('b', '/api/v1/audio/voices/b/preview')).toBe(true);

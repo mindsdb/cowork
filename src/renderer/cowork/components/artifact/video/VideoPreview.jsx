@@ -29,6 +29,9 @@ const STEM_DRIFT_SECONDS = 0.08;
 const JUMP_SECONDS = 10;
 const DEFAULT_FPS = 30;
 
+/** Whether `src` is a blob URL this page made (a stem's audio, read from our own API). */
+const isBlobUrl = (src) => typeof src === 'string' && src.startsWith('blob:');
+
 /** Puts each stem in step with the video: its time (on a seek, or once it drifts), rate, and play or pause. */
 export function syncStemsTo(video, stems, action) {
   if (!video) return;
@@ -126,7 +129,8 @@ export function VideoPreview({
     setMix(savedMix(audio));
     setStemReady({});
   }
-  const stemTracks = SOUND_TRACKS.filter((name) => audio?.[name] && sound?.stems?.[name]?.src);
+  // A stem plays only from a blob read here from our own API (useStemSrc): never a URL from the sidecar.
+  const stemTracks = SOUND_TRACKS.filter((name) => audio?.[name] && isBlobUrl(sound?.stems?.[name]?.src));
   const stemsLive = stemTracks.length > 0 && stemTracks.every((name) => stemReady[name] === true);
   const stemsLiveRef = useRef(false);
   // One Audio per stem, made outside the page (it is never shown): silent and
@@ -141,6 +145,7 @@ export function VideoPreview({
     const made = {};
     for (let i = 0; i + 1 < lines.length; i += 2) {
       const [name, src] = [lines[i], lines[i + 1]];
+      if (!isBlobUrl(src)) continue;
       const stem = new Audio();
       stem.preload = 'auto';
       stem.addEventListener('canplay', () => setStemReady((prev) => (prev[name] === true ? prev : { ...prev, [name]: true })));

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { mixChanges, savedMix, soundRequest } from './videoSound';
-import { normalizeVideoAudio } from './videoSidecar';
+import { normalizeVideoAudio, stemFileName } from './videoSidecar';
 import { anchorForRequest, timeScopeLine } from './videoTime';
 
 const audio = normalizeVideoAudio({
@@ -19,6 +19,11 @@ describe('a sidecar\'s sound tracks (ENG-6108)', () => {
     expect(audio.voice.lines.map((l) => l.text)).toEqual(['Hi.', 'Meet Acme.']);
     expect(audio.sfx).toBeNull();
     expect(normalizeVideoAudio(null)).toEqual({ music: null, voice: null, sfx: null });
+    // A stem is a plain audio file beside the video: no path, scheme, dot name or other type.
+    for (const file of ['../music.mp3', 'a/b.mp3', 'https://x.example/m.mp3', 'javascript:x.mp3', '.mp3', '..mp3', 'music.html', 'mu..sic.mp3']) {
+      expect(stemFileName(file)).toBe('');
+    }
+    expect(stemFileName('Music 1.M4A')).toBe('Music 1.M4A');
   });
 
   it('says only what a lane changed against the sidecar', () => {

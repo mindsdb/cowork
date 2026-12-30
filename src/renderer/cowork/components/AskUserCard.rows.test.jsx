@@ -156,3 +156,27 @@ describe('the voice card', () => {
     expect(screen.queryByRole('button', { name: /More voices/ })).toBeNull();
   });
 });
+
+// Anton's option cap is 20 (the full promo intake is 16–18): every option shows, in rows or in the list.
+describe('a long card', () => {
+  const values = [
+    'length:15', 'length:30', 'length:60', 'look:brand', 'look:bold', 'look:minimal',
+    'shape:16:9', 'shape:9:16', 'shape:1:1', 'sound:music', 'sound:voice', 'sound:none',
+    'music:generated', 'music:simple', 'more:pace:calm', 'more:pace:fast', 'more:quality:draft', 'more:quality:final',
+  ];
+
+  it('draws an 18-option intake as rows, all of them once More options is open', async () => {
+    const user = userEvent.setup();
+    renderCard(promo({ options: values.map((value) => ({ value, label: value.split(':').slice(-1)[0] })) }));
+    expect(screen.getAllByRole('group').filter((g) => g.getAttribute('aria-label'))).toHaveLength(5);
+    await user.click(screen.getByRole('button', { name: /More options/ }));
+    expect(screen.getAllByRole('group').filter((g) => g.getAttribute('aria-label'))).toHaveLength(7);
+    expect(screen.getByRole('button', { name: 'final' })).toBeInTheDocument();
+  });
+
+  it('lists 20 plain options, every one of them', () => {
+    renderCard(promo({ select: 'many', options: Array.from({ length: 20 }, (_, i) => ({ value: `opt ${i}`, label: `Option ${i}` })) }));
+    expect(screen.getByRole('button', { name: 'Option 0' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Option 19' })).toBeInTheDocument();
+  });
+});

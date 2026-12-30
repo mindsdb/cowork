@@ -32,16 +32,22 @@ beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 describe('relay URLs and audio', () => {
-  it('reaches our own API or a ws(s) URL, nothing else', () => {
-    expect(relaySocketUrl('/api/v1/voice/speech')).toBe('ws://127.0.0.1:26866/api/v1/voice/speech');
-    expect(relaySocketUrl('wss://relay.example/v1/audio/speech/stream')).toBe('wss://relay.example/v1/audio/speech/stream');
-    expect(relaySocketUrl('https://relay.example/x')).toBe('');
+  it("reaches only cowork-server's relay on our own API", () => {
+    expect(relaySocketUrl('/api/v1/voice/relay')).toBe('ws://127.0.0.1:26866/api/v1/voice/relay');
+    expect(relaySocketUrl('wss://relay.example/v1/audio/speech/stream')).toBe('');
+    expect(relaySocketUrl('//relay.example/api/v1/x')).toBe('');
+    expect(relaySocketUrl('/api/v1/../../x')).toBe('');
+    expect(relaySocketUrl('/other')).toBe('');
     expect(relaySocketUrl(null)).toBe('');
   });
 
   it('decodes PCM16 little-endian', () => {
     expect(Array.from(decodePcm16(btoa('\x00\x40\x00\xc0')))).toEqual([0.5, -0.5]);
     expect(decodePcm16('!!!')).toHaveLength(0);
+    // Not base64, cut short, or too long: nothing to play.
+    expect(decodePcm16('AAA')).toHaveLength(0);
+    expect(decodePcm16('A'.repeat(1_500_004))).toHaveLength(0);
+    expect(decodePcm16(42)).toHaveLength(0);
   });
 });
 
@@ -71,7 +77,7 @@ describe('the jitter buffer', () => {
 });
 
 describe('the relay', () => {
-  const relay = { url: 'wss://relay.example/v1/audio/speech/stream', voice: 'v1', model: 'flash' };
+  const relay = { url: '/api/v1/voice/relay', voice: 'v1', model: 'flash' };
   const make = (over = {}) => {
     const ctx = new FakeContext();
     const handlers = { onSpoken: vi.fn(), onFail: vi.fn(), onPlaying: vi.fn() };
@@ -144,10 +150,22 @@ describe('the relay', () => {
   it('fails without connecting for a URL it may not reach', async () => {
     const onFail = vi.fn();
     FakeSocket.last = null;
-    createSpeechRelay({ relay: { url: 'https://relay.example' }, context: new FakeContext(), WebSocketImpl: FakeSocket, onFail });
+    createSpeechRelay({ relay: { url: 'wss://relay.example/v1/audio/speech/stream' }, context: new FakeContext(), WebSocketImpl: FakeSocket, onFail });
     await Promise.resolve();
     expect(onFail).toHaveBeenCalledWith('no_url');
     expect(FakeSocket.last).toBeNull();
+  });
+
+  it('ignores messages it cannot read: not JSON, no type, a bad id, audio that is not a string', () => {
+    const { r, ctx, socket, onFail } = make();
+    socket.emit('open');
+    r.text('resp1', 'Hi');
+    for (const data of ['not json', 'null', '{"utterance":"resp1"}', '{"type":"audio","utterance":{},"audio":""}', '{"type":"audio","utterance":"resp1","audio":7}']) {
+      socket.emit('message', { data });
+    }
+    socket.emit('message', { data: new ArrayBuffer(8) });
+    expect(ctx.started).toHaveLength(0);
+    expect(onFail).not.toHaveBeenCalled();
   });
 
   it('closes quietly when the call ends', () => {

@@ -17,6 +17,13 @@ vi.mock('../../../lib/videoSidecar', async (importOriginal) => {
   };
 });
 
+vi.mock('../../../lib/authenticatedResource', () => ({
+  fetchAuthenticatedBlob: vi.fn(async (url) => new Blob([url], { type: url.endsWith('.json') ? 'application/json' : 'audio/mpeg' })),
+}));
+globalThis.URL.createObjectURL = vi.fn(() => 'blob:stem');
+globalThis.URL.revokeObjectURL = vi.fn();
+
+import { fetchAuthenticatedBlob } from '../../../lib/authenticatedResource';
 import { useVideoReview } from './useVideoReview';
 
 const artifact = { serveUrl: '/api/v1/artifacts/p/promo/promo.mp4', path: 'promo/promo.mp4' };
@@ -25,7 +32,9 @@ describe('a scope on a sound track', () => {
   it('names the track in every choice and in the anchor it sends', async () => {
     const { result } = renderHook(() => useVideoReview(artifact, { enabled: true }));
     await waitFor(() => expect(result.current.audio?.music).toBeTruthy());
-    expect(result.current.stems.music.src).toBe('http://127.0.0.1:26866/api/v1/artifacts/p/promo/music.mp3');
+    // A stem is a blob read from our own API, never the sidecar's file name as a URL.
+    await waitFor(() => expect(result.current.stems.music.src).toBe('blob:stem'));
+    expect(fetchAuthenticatedBlob).toHaveBeenCalledWith('http://127.0.0.1:26866/api/v1/artifacts/p/promo/music.mp3');
     act(() => { result.current.onDurationChange(30); });
     expect(result.current.resolveScope()).toBeNull();
 

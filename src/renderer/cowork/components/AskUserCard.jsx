@@ -487,7 +487,9 @@ function RowForm({ rows, picks, onPick, disabled, moreOpen, onMore, promptId }) 
   const shown = rows.filter((row) => moreOpen || !row.secondary);
   const hidden = rows.length - shown.length;
   return (
-    <div className="ask-user-rows" role="group" aria-labelledby={promptId}>
+    // The pane's own width decides the layout (a narrow side pane as a phone), not the window's.
+    <div className="ask-user-rows-pane" role="group" aria-labelledby={promptId}>
+    <div className="ask-user-rows">
       {shown.map((row) => {
         const label = KNOWN_ROWS.has(row.name)
           ? t(`askUser.rows.${row.name}`)
@@ -538,6 +540,7 @@ function RowForm({ rows, picks, onPick, disabled, moreOpen, onMore, promptId }) 
           </button>
         </div>
       ) : null}
+    </div>
     </div>
   );
 }
