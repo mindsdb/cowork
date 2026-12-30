@@ -1,0 +1,283 @@
+/* The video preview (ENG-6072): the picture over the controls, filling the
+   preview's canvas. Laid out by its own width (a container), so it reads the
+   same in the modal, in the chat's column and on a phone. */
+.video-preview {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  container-type: inline-size;
+  container-name: video-preview;
+}
+.video-preview-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  background: #000;
+}
+.video-preview-video {
+  max-width: 100%;
+  max-height: 100%;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+.video-preview-surface {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+.video-preview-surface:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.video-preview-bigplay {
+  width: 64px;
+  height: 64px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.55);
+}
+.video-preview-message {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #d4d4d8;
+  font-size: 13px;
+  padding: 24px;
+  text-align: center;
+}
+
+.video-preview-controls {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 12px 8px;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink-2);
+}
+.video-preview-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.video-preview-spacer { flex: 1; }
+.video-preview-btn {
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  color: var(--ink-2);
+  cursor: pointer;
+  flex: 0 0 auto;
+}
+.video-preview-btn:hover:not(:disabled) { background: var(--surface-2); color: var(--ink); }
+.video-preview-btn:disabled { opacity: 0.45; cursor: default; }
+.video-preview-time {
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  color: var(--ink-3);
+  padding: 0 6px;
+  white-space: nowrap;
+}
+.video-preview-volume { display: inline-flex; align-items: center; }
+.video-preview-volume-slider { width: 72px; accent-color: var(--accent); }
+.video-preview-selection {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 2px 2px 8px;
+  border-radius: 999px;
+  background: var(--accent-soft, var(--surface-2));
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.video-preview-comment {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.video-preview-comment:hover:not(:disabled) { background: var(--surface-2); }
+.video-preview-comment:disabled { opacity: 0.45; cursor: default; }
+.video-preview-select {
+  height: 28px;
+  max-width: 180px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  padding: 0 6px;
+}
+.video-preview :is(button, select, input, [role="slider"]):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* The timeline: markers, the track, the scenes. */
+.video-timeline { display: flex; flex-direction: column; gap: 2px; }
+.video-timeline-markers { position: relative; height: 12px; margin: 0 6px; }
+.video-timeline-marker {
+  position: absolute;
+  top: 0;
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
+  padding: 0;
+  border: 2px solid var(--surface);
+  border-radius: 999px;
+  background: var(--accent);
+  cursor: pointer;
+}
+.video-timeline-marker.is-range { margin-left: -1px; height: 8px; top: 2px; border-width: 1px; }
+.video-timeline-marker.is-resolved { opacity: 0.4; }
+.video-timeline-track {
+  position: relative;
+  height: 20px;
+  margin: 0 6px;
+  cursor: pointer;
+  touch-action: none;
+  border-radius: 4px;
+}
+.video-timeline-rail {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 8px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--surface-3, var(--line));
+  overflow: hidden;
+}
+.video-timeline-progress { position: absolute; left: 0; top: 0; bottom: 0; background: var(--ink-3); }
+.video-timeline-selection { position: absolute; top: 0; bottom: 0; background: var(--accent); opacity: 0.7; }
+.video-timeline-cut { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--surface); }
+.video-timeline-playhead {
+  position: absolute;
+  top: 4px;
+  width: 12px;
+  height: 12px;
+  margin-left: -6px;
+  border-radius: 999px;
+  background: var(--ink);
+  box-shadow: 0 0 0 2px var(--surface);
+  pointer-events: none;
+}
+.video-timeline-scenes { position: relative; height: 16px; margin: 0 6px; }
+.video-timeline-scene {
+  position: absolute;
+  top: 0;
+  height: 16px;
+  padding: 0 4px;
+  border: 0;
+  border-left: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink-4);
+  font: inherit;
+  font-size: 11px;
+  line-height: 16px;
+  text-align: left;
+  overflow: hidden;
+  cursor: pointer;
+}
+.video-timeline-scene:first-child { border-left: 0; }
+.video-timeline-scene:hover, .video-timeline-scene.is-current { color: var(--ink-2); background: var(--surface-2); }
+.video-timeline-scene-label { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Full screen: the picture takes the screen, the controls stay under it. */
+.video-preview.is-fullscreen { position: fixed; }
+
+/* Narrow (a phone, a slim column): the volume slider goes (the button stays),
+   the controls get finger-sized, and the scene names give way to their marks. */
+@container video-preview (max-width: 480px) {
+  .video-preview-volume-slider { display: none; }
+  .video-preview-btn { width: 40px; height: 40px; }
+  .video-preview-comment, .video-preview-select { height: 36px; }
+  .video-timeline-track { height: 28px; }
+  .video-timeline-rail { top: 12px; }
+  .video-timeline-playhead { top: 8px; }
+  .video-timeline-marker { width: 14px; height: 14px; margin-left: -7px; }
+  .video-timeline-markers { height: 16px; }
+  .video-timeline-scene-label { display: none; }
+}
+@media (pointer: coarse) {
+  .video-preview-btn { width: 40px; height: 40px; }
+  .video-timeline-track { height: 28px; }
+  .video-timeline-rail { top: 12px; }
+  .video-timeline-playhead { top: 8px; }
+}
+
+/* The generate-clip dialog (ENG-6075). */
+.clip-dialog-segments { display: flex; gap: 2px; padding: 2px; border-radius: 8px; background: var(--surface-2); justify-self: start; max-width: 100%; overflow-x: auto; }
+.clip-dialog-segment { flex: none; height: 28px; padding: 0 12px; border: 0; border-radius: 6px; background: transparent; color: var(--ink-3); font: inherit; font-size: 13px; cursor: pointer; white-space: nowrap; }
+.clip-dialog-segment[data-pressed] { background: var(--surface); color: var(--ink); box-shadow: var(--toggle-selected-shadow); }
+.clip-dialog-segment:focus-visible, .clip-dialog-clip:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+.clip-dialog-refs { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.clip-dialog-ref { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 4px 6px; border-radius: 6px; background: var(--surface-2); font-size: 13px; }
+.clip-dialog-ref code { font-family: var(--font-mono); font-size: 12px; color: var(--ink-2); }
+.clip-dialog-params { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.clip-dialog-status { min-height: 20px; font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.clip-dialog-player { width: 100%; max-height: 50vh; background: #000; border-radius: 8px; }
+.clip-dialog-clips { border: 0; margin: 0; padding: 0; display: grid; gap: 4px; max-height: 40vh; overflow-y: auto; }
+.clip-dialog-clip { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 6px 8px; border-radius: 6px; cursor: pointer; font-size: 13px; }
+.clip-dialog-clip:hover { background: var(--surface-2); }
+@media (max-width: 480px) {
+  .clip-dialog-params { grid-template-columns: 1fr; }
+  .clip-dialog-segment { height: 36px; }
+}
+
+/* Sound lanes (ENG-6108): thin, quiet rows under the timeline, one per track. */
+.sound-lanes { display: flex; flex-direction: column; gap: 2px; margin: 2px 6px 0; }
+.sound-lane { display: grid; grid-template-columns: 84px minmax(0, 1fr) auto auto; align-items: center; gap: 8px; min-height: 22px; }
+.sound-lane-name { display: inline-flex; align-items: center; gap: 5px; min-width: 0; padding: 1px 6px; border: 0; border-radius: 5px; background: transparent; color: var(--ink-3); font: inherit; font-size: 11px; text-align: left; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sound-lane-name:hover { color: var(--ink); background: var(--surface-3); }
+.sound-lane-name[aria-pressed="true"] { color: var(--accent); background: var(--accent-bg); }
+.sound-lane-icon { display: inline-flex; width: 12px; justify-content: center; }
+.sound-lane-bar { position: relative; height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--line) 50%, transparent); overflow: hidden; }
+.sound-lane-fill { position: absolute; inset: 2px 0; border-radius: 3px; background: color-mix(in srgb, var(--accent) 35%, transparent); }
+.sound-lane-line { position: absolute; top: 0; bottom: 0; padding: 0; border: 0; border-radius: 3px; background: color-mix(in srgb, var(--accent) 55%, transparent); cursor: pointer; }
+.sound-lane-line:hover, .sound-lane-line:focus-visible { background: var(--accent); }
+.sound-lane.is-off .sound-lane-bar { opacity: 0.35; }
+.sound-lane.is-off .sound-lane-name { text-decoration: line-through; text-decoration-color: var(--ink-4); }
+.sound-lanes-foot { display: flex; align-items: center; gap: 6px; min-height: 22px; }
+.video-preview-sound-note { margin: 2px 6px 0; font-size: 11.5px; color: var(--ink-4); }
+.sound-add { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border: 1px dashed var(--line); border-radius: 999px; background: transparent; color: var(--ink-3); font: inherit; font-size: 11px; cursor: pointer; }
+.sound-add:hover { color: var(--ink); border-color: var(--line-2); }
+.sound-apply { padding: 2px 10px; border: 0; border-radius: 999px; background: var(--accent-solid); color: var(--accent-solid-ink); font: inherit; font-size: 11.5px; font-weight: 600; cursor: pointer; }
+.sound-lane-edit { display: grid; gap: 6px; margin-top: 4px; padding: 8px; border-radius: 8px; background: var(--surface-2); }
+.sound-lane-edit-label { font-size: 11.5px; color: var(--ink-3); }
+.sound-lane-edit-actions { display: flex; justify-content: flex-end; gap: 6px; }
+@media (max-width: 640px) {
+  .sound-lane { grid-template-columns: 64px minmax(0, 1fr) auto auto; gap: 6px; }
+}
+@media (pointer: coarse) {
+  .sound-lane { min-height: 36px; }
+  .sound-lane-bar { height: 14px; }
+}

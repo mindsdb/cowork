@@ -23,6 +23,14 @@
 //   once and starts again in the new voice, which says a short line; a switch
 //   while one is still starting drops that one. `preview` is the same with no
 //   microphone, and hangs up after its line.
+// - An ElevenLabs voice (ENG-6109): the session writes instead of speaking,
+//   and its text goes to the speech relay the server names (speechRelay.js),
+//   whose audio plays through the call's AudioContext and feeds the agent's
+//   meter. The person speaking cancels the reply there at once; the captions
+//   follow the audio. A session that still speaks (`textOnly: false`) is
+//   muted while the relay speaks. If the relay fails, that session is heard
+//   again; a text-only one starts again in GPT-Live's own voice. Either way
+//   with a quiet line (`relayNote`); the next call tries again.
 // - `signOff` (the card's Mute) has Anton say a short goodbye, then folds the
 //   card away (`closing`) and hangs up.
 // - A call that goes quiet (nobody speaks and Anton has no work running) for
@@ -65,6 +73,8 @@ import { personWords } from './planLoop';
 import { claimsScreenAction } from './operator';
 import { asksWhatWasDone, contradictsDone } from './intent';
 import { host } from '../../../platform/host';
+import { createSpeechRelay } from './speechRelay';
+import { activeElevenLabsVoice } from './voicePrefs';
 
 const CHANNEL = 'oai-events';
 const CAPTION_CHARS = 180;
@@ -319,6 +329,8 @@ const OPENINGS = {
   fresh: 'Say a short hi, a casual variation of "hi" in a few words, and nothing else. Then wait for the user.',
   switch: 'The user just switched you to a new voice. Say one short, playful line in it, like "How\'s this voice?", and nothing else.',
   preview: 'The user is trying out your voice. Say one short, friendly line so they can hear it, like "Hi, this is how I sound", and nothing else.',
+  // The ElevenLabs voice stopped working mid-call (ENG-6109): the call goes on in GPT-Live's own voice.
+  fallback: 'Your voice just changed because of a connection problem. Say one short line that you are still here, like "Sorry, still here.", and nothing else.',
   // Anton stopped to ask the person something (a browser hand-over, a step
   // to approve, a question): the call back says what he needs, never that
   // the work is done. The card's text in it is data from Anton and websites.
@@ -469,6 +481,11 @@ export function injectionToRetry(injected, error = {}) {
  * computer did on earlier calls, or '': known from the start, and never
  * silencing the greeting (the task's context does).
  */
+
+// The ElevenLabs relay speaks for a session that still has its own voice (`textOnly: false`): that voice stays muted.
+function relayVoices(owner) {
+  return Boolean(owner?.relayMutesOwn && owner.relay && owner.relay.failed === false);
+}
 export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, update, onUtterance, onPartial = null, onSpeechStart, onTiming, onSpeechLog, onSaid = null, keepListening, waitingOnYes = null, screenWork = null }) {
   // idle | starting | live | ending | ended
   const [phase, setPhase] = useState('idle');
@@ -481,6 +498,8 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
   const [micOn, setMicOn] = useState(true);
   const [closing, setClosing] = useState(false);
   const [voice, setVoice] = useState(null);
+  // A quiet line on the card when an ElevenLabs voice gave way to GPT-Live's for this call (ENG-6109).
+  const [relayNote, setRelayNote] = useState('');
   const [previewing, setPreviewing] = useState(false);
   // Faded out, still listening for a moment before it hangs up.
   const [lingering, setLingering] = useState(false);
@@ -617,6 +636,7 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
   const analyzeTimer = useRef(null);
   // The latest of the callbacks declared further down, for the ones above them.
   const startRef = useRef(null);
+  const relayFailedRef = useRef(null);
   const endRef = useRef(null);
   const afterLineRef = useRef(null);
   const foldAndEndRef = useRef(null);
@@ -654,6 +674,7 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
     if (!current) return;
     current.arbiter?.stop();
     current.transcript?.stop();
+    current.relay?.close();
     stopTracks(current);
     if (current.connecting) {
       // The server is making its session: the start that asked for it closes
@@ -680,12 +701,14 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
     const rid = a.responseId?.() ?? null;
     if (owner.heldReply && owner.heldReply !== rid) {
       owner.heldReply = null;
-      owner.audio.muted = Boolean(owner.bargeMuted);
-      a.agentMuted(owner.audio.muted);
+      owner.audio.muted = Boolean(owner.bargeMuted) || relayVoices(owner);
+      owner.relay?.setMuted(Boolean(owner.bargeMuted));
+      a.agentMuted(Boolean(owner.bargeMuted));
     }
     if (!owner.heldReply && rid && a.ownReply?.() && waitingOnYesRef.current?.()) {
       owner.heldReply = rid;
       owner.audio.muted = true;
+      owner.relay?.setMuted(true);
       a.agentMuted(true);
       onSpeechLogRef.current?.({ event: 'reply_held', response: rid });
     }
@@ -701,9 +724,11 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
     const barge = owner.barge?.sample(agent > AGENT_AUDIBLE, user);
     if (barge && owner.audio) {
       owner.bargeMuted = barge === 'mute';
-      owner.audio.muted = owner.bargeMuted || Boolean(owner.heldReply);
+      const unheard = owner.bargeMuted || Boolean(owner.heldReply);
+      owner.audio.muted = unheard || relayVoices(owner);
+      owner.relay?.setMuted(unheard);
       // What plays muted is not heard: not in the call's history, not a reason to drop a line.
-      owner.arbiter.agentMuted(owner.audio.muted);
+      owner.arbiter.agentMuted(unheard);
       owner.transcript?.mark?.(barge === 'mute' ? 'barge_mute' : 'barge_unmute');
     }
     holdOwnReply(owner);
@@ -1068,6 +1093,8 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
         wake();
         // The person speaks: GPT-Live cuts its own speech; what waits, waits for them.
         call.current?.arbiter?.personSpeech();
+        // An ElevenLabs voice stops at once too, in the relay and here (GPT-Live stops writing on its own).
+        call.current?.relay?.cancel();
         call.current?.barge?.heard();
         call.current?.transcript?.person();
         agentLine.current = '';
@@ -1107,9 +1134,18 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
         setCaptions((c) => ({ ...c, user: tail(c.last === 'user' ? c.user + delta : delta.trimStart()), last: 'user' }));
         break;
       }
+      case 'response.output_text.delta':
+      case 'session.output_text.delta':
+        // A session that writes instead of speaking (ENG-6109): its text is what the relay says.
+        // OpenAI's Realtime name and GPT-Live's own spelling, both taken: GPT-Live's isn't settled.
+        if (!call.current?.relay) break;
+        // falls through
       case 'session.output_transcript.delta': {
         wake();
         const delta = String(event.delta || '');
+        // Spoken by the relay: the text goes there, and the caption follows the audio (onSpoken).
+        const relay = call.current?.relay?.failed === false ? call.current.relay : null;
+        if (relay) relay.text(call.current?.arbiter?.responseId?.() ?? 'reply', delta);
         agentLine.current = (agentLine.current + delta).slice(-400);
         // Where each of GPT-Live's replies starts, for which of the person's words a delegation carries.
         if (Date.now() - lastAgentDelta.current > REPLY_GAP_MS) agentStarts.current = [...agentStarts.current, Date.now()].slice(-20);
@@ -1128,7 +1164,7 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
           const said = heard.current.utterance;
           if (isGoodbye(said, keepListeningRef.current)) void goodbyeRef.current?.(call.current, { now: isStopListening(said, keepListeningRef.current) });
         }
-        setCaptions((c) => ({ ...c, agent: tail(c.last === 'agent' ? c.agent + delta : delta.trimStart()), last: 'agent' }));
+        if (!relay) setCaptions((c) => ({ ...c, agent: tail(c.last === 'agent' ? c.agent + delta : delta.trimStart()), last: 'agent' }));
         setAgentSpeaking(true);
         spoke.current = Date.now();
         lastActive.current = spoke.current;
@@ -1202,7 +1238,7 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
     foldAndEndRef.current = foldAndEnd;
   });
 
-  const start = useCallback(async ({ voice: asked = null, kind = 'call', say = '', asks = false, invokedAt = null } = {}) => {
+  const start = useCallback(async ({ voice: asked = null, kind = 'call', say = '', asks = false, invokedAt = null, elevenlabs = true } = {}) => {
     if (call.current) return;
     // A new call learns its language afresh (a callBack or a voice switch keeps the call's).
     if (kind === 'call') callLanguage.reset();
@@ -1219,6 +1255,7 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
     agentLine.current = '';
     setPhase('starting');
     setNotice('');
+    if (kind !== 'fallback') setRelayNote('');
     setNeedsCredits(false);
     setClosing(false);
     setVoice(asked);
@@ -1244,7 +1281,7 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
       mine.arbiter = createSpeechArbiter({
         log: (e) => {
           onSpeechLogRef.current?.(e);
-          if (e?.event === 'response_done') { mine.transcript?.end(e.id); afterResponseRef.current?.(mine, e); }
+          if (e?.event === 'response_done') { mine.transcript?.end(e.id); mine.relay?.flush(e.id); afterResponseRef.current?.(mine, e); }
           // A line of ours given up on, or dropped: GPT-Live may still voice it late, in place of an answer.
           if ((e?.event === 'speech_unsaid' || e?.event === 'speech_drop') && e.said) mine.unvoiced = [...(mine.unvoiced || []).filter((u) => Date.now() - u.at < UNVOICED_MS), { said: String(e.said), at: Date.now() }].slice(-6);
         },
@@ -1275,7 +1312,9 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
         const voice = new MediaStream([e.track]);
         audio.srcObject = voice;
         audio.play().catch(() => {});
-        meters.current = { ...meters.current, agent: meter(voice) };
+        mine.ownMeter = meter(voice);
+        // While the relay speaks, its audio is what the call hears and measures.
+        meters.current = { ...meters.current, agent: mine.relay?.failed === false ? mine.relay.analyser : mine.ownMeter };
       });
       // The microphone opens while the session is made, not before it: the
       // offer carries an audio sender, and the track joins it when it's ready.
@@ -1349,9 +1388,14 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
       if (call.current !== mine) return; // hung up, or switched, while it started
       timing.offer = Date.now();
       mine.connecting = true;
+      // An ElevenLabs voice picked and listed speaks the call, unless it already failed this call.
+      const eleven = elevenlabs ? activeElevenLabsVoice() : null;
       let created;
       try {
-        created = await startVoiceSession(peer.localDescription.sdp, asked, undefined, await headers);
+        const sessionHeaders = await headers;
+        created = eleven
+          ? await startVoiceSession(peer.localDescription.sdp, asked, undefined, sessionHeaders, { elevenlabsVoice: eleven.id })
+          : await startVoiceSession(peer.localDescription.sdp, asked, undefined, sessionHeaders);
       } finally {
         mine.connecting = false;
       }
@@ -1361,6 +1405,27 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
         return;
       }
       await peer.setRemoteDescription({ type: 'answer', sdp: created.transport.sdp });
+      // Only when the session writes text: the server sends `relay` then and never otherwise.
+      if (eleven && created?.relay?.url) {
+        mine.relay = createSpeechRelay({
+          relay: created.relay,
+          context: listening,
+          log: (e) => onSpeechLogRef.current?.(e),
+          onSpoken: (text) => {
+            if (call.current !== mine) return;
+            setCaptions((c) => ({ ...c, agent: tail(c.last === 'agent' ? c.agent + text : text.trimStart()), last: 'agent' }));
+          },
+          onPlaying: (on) => {
+            if (call.current !== mine) return;
+            if (on) { spoke.current = Date.now(); lastActive.current = spoke.current; }
+          },
+          onFail: (_reason, status) => relayFailedRef.current?.(mine, status),
+        });
+        // A session that still speaks (`textOnly: false`, an older inference): its own voice is muted while the relay speaks.
+        mine.relayMutesOwn = created.relay.textOnly === false;
+        if (mine.relayMutesOwn) mine.audio.muted = true;
+        meters.current = { ...meters.current, agent: mine.relay.analyser };
+      }
       // The microphone, usually open by now; without it the call can't go on.
       if (!(await attach())) return;
     } catch (err) {
@@ -1462,14 +1527,31 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
 
   // Hangs up at once and starts again in `voice`, which says a short line
   // (`kind` 'switch' on a call, 'preview' with no call).
-  const restart = useCallback((asked, kind) => {
+  const restart = useCallback((asked, kind, options = {}) => {
     if (call.current) {
       send({ type: 'session.close' });
       cleanup('restart');
     }
     setPhase('idle');
-    void startRef.current?.({ voice: asked, kind });
+    void startRef.current?.({ voice: asked, kind, ...options });
   }, [cleanup, send]);
+  // The ElevenLabs relay failed (ENG-6109): this call goes on in GPT-Live's own
+  // voice, with a quiet line saying so; the next call tries the relay again.
+  const relayFailed = useCallback((owner, status = null) => {
+    if (!owner || call.current !== owner || owner.ending) return;
+    // 402 from the relay: the balance is low.
+    setRelayNote(tr(status === 402 ? 'relayFallbackFunds' : 'relayFallback'));
+    // A session that speaks on its own goes on as it is: its voice is heard again.
+    if (owner.relayMutesOwn) {
+      owner.audio.muted = Boolean(owner.bargeMuted || owner.heldReply);
+      meters.current = { ...meters.current, agent: owner.ownMeter ?? null };
+      return;
+    }
+    restart(owner.voice, opening.current === 'preview' ? 'preview' : 'fallback', { elevenlabs: false });
+  }, [restart]);
+  useInsertionEffect(() => {
+    relayFailedRef.current = relayFailed;
+  });
   const switchVoice = useCallback((asked) => restart(asked, opening.current === 'preview' || !call.current ? 'preview' : 'switch'), [restart]);
   const preview = useCallback((asked) => restart(asked, 'preview'), [restart]);
 
@@ -1658,7 +1740,7 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
   }, [cleanup, send]);
 
   return {
-    phase, notice, needsCredits, captions, agentSpeaking, working, micOn, meters, closing, voice, previewing,
+    phase, notice, relayNote, needsCredits, captions, agentSpeaking, working, micOn, meters, closing, voice, previewing,
     lingering, analyzing, start, end, cutOff, hangUp, hangUpAfterAnswer, toggleMic, setMic, announce, switchVoice, preview, signOff, callBack, isOn, armAway, resume, giveUpdate,
     tell, personSpeaking, answered,
     // When the voice last spoke (its audio's text), for a line that waits until it has been said.

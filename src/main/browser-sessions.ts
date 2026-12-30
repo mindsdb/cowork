@@ -10,8 +10,9 @@
  * never attached during the person's turn. A step that ends during the
  * person's turn answers without the page, and a page read or screenshot that
  * control changed under answers 409. The API only hands the browser to the
- * person; only the person hands it back, with Done in the pane (over IPC from
- * the app's main frame), which records holder agent by person.
+ * person; the person hands it back, with Done in the pane (over IPC from the
+ * app's main frame), or a hand-over watch does it for them
+ * (browser-handover-watch.ts). Both record holder agent by person.
  *
  * At most MAX_LIVE_SESSIONS tasks stay live: opening another closes the least
  * recently used one, and the person's own use counts as use. A task idle for
@@ -44,7 +45,7 @@ import {
   type WaitFor,
 } from '../shared/browser-contract';
 import { diagnostic } from '../shared/diagnostics';
-import { type HandOverWatch, WATCH_TICK_MS, watchTick } from './browser-handover-watch';
+import { type HandOverWatch, promisesHandBack, WATCH_TICK_MS, watchesUntouched, watchTick } from './browser-handover-watch';
 import { refusedDestination } from './browser-profile';
 import type { Screenshot } from './browser-screenshot';
 
@@ -183,6 +184,9 @@ interface TaskSession {
   lastUsed: number;
   lastAgentStepAt: number;
   lastPersonInputAt: number;
+  /** The person's last act: input, a pane navigation, a tab switch or close.
+      It ends a hand-over watch for a page that changes untouched. */
+  lastPersonActedAt: number;
   login: LoginRequest | null;
   downloads: BrowserDownload[];
   /** A hand-over that comes back by itself once the person did what it waits for. */
@@ -276,6 +280,7 @@ export class BrowserSessions {
       lastUsed: now,
       lastAgentStepAt: 0,
       lastPersonInputAt: 0,
+      lastPersonActedAt: 0,
       login: null,
       downloads: [],
       watch: null,
@@ -305,6 +310,7 @@ export class BrowserSessions {
       changed: () => this.emitState(session),
       personInput: () => {
         session.lastPersonInputAt = this.now();
+        session.lastPersonActedAt = session.lastPersonInputAt;
         session.lastUsed = session.lastPersonInputAt;
       },
       popupAllowed: () => {
@@ -525,7 +531,7 @@ export class BrowserSessions {
   control(id: string, request: ControlRequest): ControlAnswer {
     const session = this.ensure(id);
     const control = this.setControl(session, request.holder, request.reason, 'agent', request.waitFor);
-    const watching = session.watch !== null;
+    const watching = promisesHandBack(session.watch);
     if (session.watch) void this.readWatched(session);
     return { ...control, watching };
   }
@@ -543,8 +549,16 @@ export class BrowserSessions {
       return;
     }
     if (session.watch !== watch || session.control.seq !== watch.seq || !this.sessions.has(session.id)) return;
-    if (watchTick(watch, page, { now: this.now(), lastPersonInputAt: session.lastPersonInputAt })) {
-      this.setControl(session, 'agent', '', 'person');
+    const verdict = watchTick(watch, page, {
+      now: this.now(), lastPersonInputAt: session.lastPersonInputAt, lastPersonActedAt: session.lastPersonActedAt,
+    });
+    if (verdict === 'hand_back') {
+      const untouched = watchesUntouched(watch.waitFor);
+      this.setControl(session, 'agent', '', 'person', undefined, untouched);
+    } else if (verdict === 'stop') {
+      session.watch = null;
+      this.syncWatchClock();
+      this.emitState(session);
     }
   }
 
@@ -565,8 +579,10 @@ export class BrowserSessions {
 
   /* Control changes before any tab is told, so a tab that fails to stop its
      step or watch its secret fields never leaves the browser with the agent. */
-  private setControl(session: TaskSession, holder: Control['holder'], reason: string, by: Control['by'], waitFor?: WaitFor): Control {
-    session.control = { holder, reason, since: this.now(), seq: session.control.seq + 1, by };
+  private setControl(
+    session: TaskSession, holder: Control['holder'], reason: string, by: Control['by'], waitFor?: WaitFor, untouched = false,
+  ): Control {
+    session.control = { holder, reason, since: this.now(), seq: session.control.seq + 1, by, ...(untouched ? { untouched: true } : {}) };
     // Any change of hands ends a watch; only an agent's hand-over that waits for something starts one.
     session.watch = holder === 'human' && waitFor
       ? { waitFor, seq: session.control.seq, handedAt: this.now(), before: null, lastKey: null }
@@ -745,6 +761,7 @@ export class BrowserSessions {
     const session = this.person(id);
     if (!session) return;
     session.lastPersonInputAt = this.now();
+    session.lastPersonActedAt = session.lastPersonInputAt;
     const view = this.active(session).view;
     await (where === 'back' ? view.back() : where === 'forward' ? view.forward() : view.reload());
   }
@@ -764,12 +781,17 @@ export class BrowserSessions {
     if (url === null) return;
     existing.lastUsed = this.now();
     existing.lastPersonInputAt = this.now();
+    existing.lastPersonActedAt = existing.lastPersonInputAt;
     await this.active(existing).view.load(url);
   }
 
   personActivateTab(id: string, tabId: string): void {
     const session = this.person(id);
-    if (session && session.tabs.some((t) => t.id === tabId)) this.activate(session, tabId);
+    if (!session || !session.tabs.some((t) => t.id === tabId)) return;
+    // Acting, so an untouched watch never takes the browser mid sign-in. Not
+    // input: the popup clock stays the page's own.
+    session.lastPersonActedAt = this.now();
+    this.activate(session, tabId);
   }
 
   /** The person closes a tab whoever holds the browser. It waits for a running
@@ -778,6 +800,7 @@ export class BrowserSessions {
     const session = this.person(id);
     if (!session) return Promise.resolve();
     session.lastPersonInputAt = this.now();
+    session.lastPersonActedAt = session.lastPersonInputAt;
     const next = session.queue.then(async () => {
       if (!this.sessions.has(session.id) || session.login) return;
       const entry = session.tabs.find((t) => t.id === tabId);
@@ -830,7 +853,7 @@ export class BrowserSessions {
       canGoForward: view.canGoForward(),
       tabs: session.tabs.map((t) => this.tabOf(t, session)),
       control: { ...session.control },
-      watching: session.watch !== null,
+      watching: promisesHandBack(session.watch),
       login: session.login ? { host: session.login.host } : null,
       downloads: [...session.downloads],
     };

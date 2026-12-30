@@ -103,6 +103,7 @@ export const EXCEPTIONS = [
   { name: 'work-picks-copy-badge', files: [`${COWORK}/factory/workPicks/work-picks.css`], reason: "A copy of Badge: a skill copy's state." },
   { name: 'memory-line__tag', files: [`${COWORK}/views/memory-lines.css`], reason: 'A copy of Badge: "Saved automatically" on a memory line.' },
   { name: 'quick-edit-card-tag', files: [GLOBALS], reason: 'A copy of Badge: "Undone" on a quick edit in the chat.' },
+  { name: 'artifact-quick-edit-scope-tag', files: [ARTIFACTS], reason: 'A copy of Badge: the part of a video a quick edit is about ("0:12–0:15"), beside its message.' },
   { name: 'factory-ask__auto-tag', files: [ASK_CARDS], reason: 'A copy of Badge: "Waits on you" on an ask card.' },
   { name: 'factory-answer__chip', files: [ASK_CARDS], reason: "A copy of Badge: the answer an ask got, in the answer's tone." },
   // Controls and labels the shared parts don't draw.
@@ -150,9 +151,9 @@ export const EXCEPTIONS = [
   ...restyles(TRAY, "A sent thread's buttons wrap in the page's narrow margin.", '.library-send-thread .btn'),
   // A Button an approved design draws its own way.
   ...restyles(STAGE_ROW, "The stage row's Answer is filled while its popover is open.", 'body .factory-stage-row .btn.factory-stage-row__answer[data-popup-open]'),
-  ...restyles(ASK_CARDS, "A hand-off's Revise is quiet text in the body's ink.",
-    '.factory-ask__buttons > .btn.subtle.factory-ask__revise',
-    '.factory-ask__buttons > .btn.subtle.factory-ask__revise:is(:hover, [aria-expanded="true"])'),
+  ...restyles(ASK_CARDS, "A hand-off's Send back is quiet text in the body's ink.",
+    '.factory-ask__buttons > .btn.subtle.factory-ask__send-back',
+    '.factory-ask__buttons > .btn.subtle.factory-ask__send-back:is(:hover, [aria-expanded="true"])'),
   ...restyles(ASK_CARDS, "A hand-off's way forward joins the pill before it, so it has no corners on that side.",
     '.factory-ask__way-forward > .btn.primary',
     '.factory-ask__way-forward > .factory-ask__next-picks ~ .btn.primary',
