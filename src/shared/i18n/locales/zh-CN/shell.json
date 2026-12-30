@@ -1,5 +1,7 @@
 {
   "common": {
+    "renderFailed": "出了点问题。",
+    "reloadApp": "重新加载应用",
     "cancel": "取消",
     "delete": "删除",
     "remove": "移除",

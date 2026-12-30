@@ -1,5 +1,7 @@
 {
   "common": {
+    "renderFailed": "문제가 발생했습니다.",
+    "reloadApp": "앱 새로고침",
     "cancel": "취소",
     "delete": "삭제",
     "remove": "제거",
