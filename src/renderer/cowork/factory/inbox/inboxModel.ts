@@ -854,7 +854,7 @@ function newLineParams(value: unknown): InboxNewLineParams {
   const other = flowAgent(row.other_agent);
   if (named) params.agent = named;
   if (other) params.other_agent = other;
-  for (const key of ['target', 'repo', 'summary', 'part', 'step', 'folder', 'inside'] as const) {
+  for (const key of ['target', 'repo', 'summary', 'part', 'step', 'folder', 'inside', 'stopped_by'] as const) {
     const words = optionalText(row[key]);
     if (words !== null) params[key] = words;
   }

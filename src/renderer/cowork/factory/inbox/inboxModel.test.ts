@@ -455,6 +455,7 @@ describe('New and reminded entries', () => {
         unread_params: { agent: 'build', target: 'docs', folder: '/Users/me/code/cowork/docs', inside: 'mindsdb/cowork' } },
       { entry_key: workItemUuid(5), last_read_seq: 0, marked_seq: 9, unread_reason: 'ask.skill_stop', unread_params: { agent: 'build', step: 'Design' } },
       { entry_key: workItemUuid(6), last_read_seq: 0, marked_seq: 9, unread_reason: 'ask.skill_stop', unread_params: { agent: 'build', step: null } },
+      { entry_key: workItemUuid(7), last_read_seq: 0, marked_seq: 9, unread_reason: 'stopped_by', unread_params: { agent: 'build', stopped_by: 'u2' } },
     ] });
     expect(parsed.unread).toEqual([
       { entry_key: workItemUuid(1), last_read_seq: 2, marked_seq: 7, unread_reason: 'ask.permission.command',
@@ -466,6 +467,7 @@ describe('New and reminded entries', () => {
         unread_params: { agent: 'build', target: 'docs', folder: '/Users/me/code/cowork/docs', inside: 'mindsdb/cowork' } },
       { entry_key: workItemUuid(5), last_read_seq: 0, marked_seq: 9, unread_reason: 'ask.skill_stop', unread_params: { agent: 'build', step: 'Design' } },
       { entry_key: workItemUuid(6), last_read_seq: 0, marked_seq: 9, unread_reason: 'ask.skill_stop', unread_params: { agent: 'build' } },
+      { entry_key: workItemUuid(7), last_read_seq: 0, marked_seq: 9, unread_reason: 'stopped_by', unread_params: { agent: 'build', stopped_by: 'u2' } },
     ]);
     expect(parseInboxSnapshot({ epoch: 1, as_of_seq: 9 }).unread).toEqual([]);
     expect(() => parseInboxSnapshot({ epoch: 1, as_of_seq: 9, unread: [{ entry_key: workItemUuid(1), last_read_seq: -1, marked_seq: 2 }] }))

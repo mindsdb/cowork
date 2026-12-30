@@ -833,7 +833,9 @@
     },
     "notes_answered": "{agent} a répondu à vos notes",
     "reminder_due": "Votre rappel est arrivé à échéance",
+    "stopped_by": "{agent} a été arrêté par {person}",
     "unnamed": {
+      "stoppedBy": "{agent} a été arrêté par un membre de votre équipe",
       "permission": "{agent} demande une autorisation",
       "reachesPeople": "{agent} demande à contacter d’autres personnes",
       "findings": "Nouveau constat",

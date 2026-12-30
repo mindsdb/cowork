@@ -1074,7 +1074,11 @@
     "ariaLabel": "Start {name} from",
     "placeholder": "Default branch",
     "searchPlaceholder": "Find a branch…",
-    "menuLabel": "Start from"
+    "menuLabel": "Start from",
+    "loading": "Loading branches…",
+    "loadFailedReason": "Could not load branches: {reason}",
+    "onRemote": "on {remote}",
+    "useName": "Use ‘{name}’"
   },
   "repositoryPicker": {
     "resultsAriaLabel": "GitHub repositories",

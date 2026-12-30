@@ -556,7 +556,7 @@ export const AUTO_DECLINED = 'auto_declined';
 export const ENGINE_WITHDRAWALS = [
   'Agent withdrew the request', 'Approval could not start', 'Agent withdrew the question', 'Agent interrupted',
   'Cowork restarted', 'Hold lost', 'Agent ended', 'Agent relaunched', 'Agent failed', 'Superseded by a newer request',
-  'Request canceled', 'Denied by another hook',
+  'Request canceled', 'Denied by another hook', 'Agent stopped',
 ] as const;
 export type EngineWithdrawal = (typeof ENGINE_WITHDRAWALS)[number];
 
@@ -4193,6 +4193,8 @@ export interface WorkItemEvent {
   readonly work_item_id: string | null;
   readonly harness: string | null;
   readonly source: string;
+  /* The person whose agent or window the event came from. */
+  readonly user_id?: string;
   readonly data: Readonly<Record<string, unknown>>;
 }
 
@@ -4305,7 +4307,7 @@ export const INBOX_NEW_LINE_CODES = [
   'trust_pending', 'setup_pending', 'waiting', 'report.findings', 'report.plan', 'report.answer',
   'pr.opened', 'pr.merged', 'pr.closed', 'ci.failing', 'ci.passing_again', 'part.done', 'part.failed',
   'failed', 'interrupted', 'resume_needed', 'mail.stopped', 'mail.loop_stopped', 'mail.permission_class',
-  'notes_answered', 'reminder_due',
+  'notes_answered', 'reminder_due', 'stopped_by',
 ] as const;
 export type InboxNewLineCode = (typeof INBOX_NEW_LINE_CODES)[number];
 
@@ -4337,6 +4339,9 @@ export interface InboxNewLineParams {
      ClaudeTrustWaitFolder.inside_name, which is the Project's repository
      whose folder it is, or the checkout's last part. */
   readonly inside?: string;
+  /* With stopped_by: the user id of the person who stopped the agent, who
+     isn't its author. */
+  readonly stopped_by?: string;
 }
 
 /* One New Inbox entry, as the snapshot's `unread` lists it. Mirrored as

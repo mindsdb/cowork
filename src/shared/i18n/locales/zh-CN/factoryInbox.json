@@ -833,7 +833,9 @@
     },
     "notes_answered": "{agent} 回复了你的笔记",
     "reminder_due": "你的提醒时间到了",
+    "stopped_by": "{person} 停止了 {agent}",
     "unnamed": {
+      "stoppedBy": "一位团队成员停止了 {agent}",
       "permission": "{agent} 请求权限",
       "reachesPeople": "{agent} 请求联系其他人",
       "findings": "新发现",

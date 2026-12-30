@@ -575,6 +575,7 @@
       "agentEnded": "El agente ha finalizado",
       "agentInterrupted": "Se interrumpió el agente",
       "agentRelaunched": "Se reinició el agente",
+      "agentStopped": "Se detuvo el agente",
       "agentFailed": "El agente falló",
       "holdLost": "El agente ha dejado de esperar",
       "pageSuperseded": "Hay una versión más reciente de la página",

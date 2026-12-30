@@ -943,6 +943,13 @@
       "location_cowork_data": "Cowork no puede usar {folder} como carpeta de trabajo de este proyecto. Es, contiene o está dentro de una carpeta donde Cowork guarda sus propios datos y claves, como ~/.anton. Elige otra carpeta.",
       "location_project_folder": "Cowork no puede usar {folder} como carpeta de trabajo de este proyecto. Es, contiene o está dentro de la carpeta o de una carpeta adicional de otro proyecto, y los agentes de los dos proyectos editarían los mismos archivos. Elige otra carpeta."
     },
+    "audience": {
+      "org": "Todos en {org} podrán editar este proyecto. Puedes cambiarlo con Compartir.",
+      "organization": "Toda la organización podrá editar este proyecto. Puedes cambiarlo con Compartir.",
+      "roleWithheld": "Solo tú podrás abrir este proyecto, porque tu rol no puede compartir con toda la organización.",
+      "unreachable": "Solo tú podrás abrir este proyecto hasta que lo compartas, porque Cowork no pudo conectar con MindsHub.",
+      "notShared": "Se creó \"{name}\", pero solo tú puedes abrirlo. Usa Compartir para dar acceso a otras personas."
+    },
     "clear": "Borrar",
     "filesLabel": "Archivos",
     "optional": "(opcional)",

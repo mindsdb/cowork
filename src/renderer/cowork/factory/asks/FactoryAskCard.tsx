@@ -204,6 +204,7 @@ const withdrawalLabels = new Map([
   ['Conversation ended', 'conversationEnded'],
   ['Agent interrupted', 'agentInterrupted'],
   ['Agent relaunched', 'agentRelaunched'],
+  ['Agent stopped', 'agentStopped'],
   ['Agent failed', 'agentFailed'],
   ['Hold lost', 'holdLost'],
   ['Answer source unconfirmed', 'answerUnconfirmed'],

@@ -575,6 +575,7 @@
       "agentEnded": "智能体已结束运行",
       "agentInterrupted": "智能体的运行已中断",
       "agentRelaunched": "智能体已重新启动",
+      "agentStopped": "智能体已停止",
       "agentFailed": "智能体运行失败",
       "holdLost": "智能体已停止等待",
       "pageSuperseded": "此页面有较新的版本",

@@ -833,7 +833,9 @@
     },
     "notes_answered": "{agent} answered your notes",
     "reminder_due": "Your reminder came due",
+    "stopped_by": "{agent} was stopped by {person}",
     "unnamed": {
+      "stoppedBy": "{agent} was stopped by a teammate",
       "permission": "{agent} asks for permission",
       "reachesPeople": "{agent} asks to reach other people",
       "findings": "New finding",

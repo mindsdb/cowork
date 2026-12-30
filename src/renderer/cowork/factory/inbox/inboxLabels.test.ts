@@ -276,6 +276,12 @@ describe('newLineText', () => {
     expect(newLineText(inbox, line)).toBe(words);
   });
 
+  it('names who stopped an agent once MindsHub gives the name', () => {
+    const line = { code: 'stopped_by', params: { agent: 'build', stopped_by: 'u2' } } as const;
+    expect(newLineText(inbox, line)).toBe('Build was stopped by a teammate');
+    expect(newLineText(inbox, line, 'Cam Ortiz')).toBe('Build was stopped by Cam Ortiz');
+  });
+
   it("lists the failing checks in the language's own way", async () => {
     await changeLocale('ja');
     try {

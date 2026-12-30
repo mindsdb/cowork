@@ -575,6 +575,7 @@
       "agentEnded": "Agent ended",
       "agentInterrupted": "Agent interrupted",
       "agentRelaunched": "Agent relaunched",
+      "agentStopped": "Agent stopped",
       "agentFailed": "Agent failed",
       "holdLost": "The agent stopped waiting",
       "pageSuperseded": "A newer version of the page is available",

@@ -833,7 +833,9 @@
     },
     "notes_answered": "{agent}이(가) 메모에 답했습니다",
     "reminder_due": "알림 시간이 되었습니다",
+    "stopped_by": "{person}님이 {agent}을(를) 중지했습니다",
     "unnamed": {
+      "stoppedBy": "팀원이 {agent}을(를) 중지했습니다",
       "permission": "{agent}이(가) 권한을 요청합니다",
       "reachesPeople": "{agent}이(가) 다른 사람에게 연락하도록 요청합니다",
       "findings": "새 발견",
