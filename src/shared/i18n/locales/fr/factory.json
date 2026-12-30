@@ -276,7 +276,7 @@
       "updatePageNotInText": "L’adresse de la page n’est plus dans le texte, donc l’agent démarrerait sans elle. Rajoutez-la, puis cliquez sur Créer.",
       "notADraftTodo": "Cet élément à faire a déjà démarré ou est fermé.",
       "todoGone": "Cet élément à faire n’existe plus.",
-      "modeChanged": "Le mode du projet a changé après que cette zone l’a affiché, donc rien n’a été créé. Vérifiez le mode, puis cliquez sur Créer."
+      "modeChanged": "Le mode a changé après que cette zone l’a affiché, donc rien n’a été créé. Vérifiez le mode, puis cliquez sur Créer."
     },
     "prFixRefusals": {
       "pr_link_missing": "Collez un lien vers votre PR pour utiliser Corriger ma PR.",
@@ -310,7 +310,7 @@
       "foot": "Votre choix est conservé pour ce projet, sauf si les Paramètres démarrent les nouveaux éléments de travail en Automatique.",
       "notes": {
         "manual": "A besoin de vous à chaque demande.",
-        "auto": "Le mode auto de Claude Code décide des demandes qu’il peut. Linear, GitHub et push ont toujours besoin de vous."
+        "auto": "Le mode auto de Claude Code décide des demandes qu’il peut. Les écritures dans Linear et GitHub, ainsi que les push, ont toujours besoin de vous."
       }
     },
     "cloneBodyNamed": "{agent} travaille dans une copie locale, et ce Mac n’en a pas encore pour : {repositories}. Démarrer reste désactivé tant qu’elle manque."
@@ -1825,7 +1825,7 @@
     "start": "Démarrer le coordinateur",
     "signedOut": "Connectez-vous à Cowork pour démarrer un coordinateur.",
     "cardTitle": "Démarrer un coordinateur pour {project} ?",
-    "cardBody": "Il suit les éléments de travail de ce projet, répond à vos questions et propose des changements. Il ne change rien sans votre approbation.",
+    "cardBody": "Il suit les éléments de travail de ce projet, répond à vos questions et propose des changements pour ces éléments. Chaque proposition attend votre approbation.",
     "startFailed": "Impossible de démarrer le coordinateur. Réessayez.",
     "checkRepositories": "Vérifiez les paramètres des dépôts du projet, puis réessayez.",
     "placeholder": "Demandez au coordinateur",
@@ -2102,7 +2102,7 @@
     "untrustedSystem": "Codex ne prend plus en charge {setting}, que définit {file}, et ne démarre pas avec. Définissez {key} dans {userFile}, qui a priorité sur ce fichier.",
     "untrustedManaged": "Codex ne prend plus en charge {setting}, que définit {file}, et ne démarre pas avec. Seul un administrateur peut modifier ce fichier.",
     "askInInboxClaude": "{agent} démarre dans le mode par défaut de Claude Code, donc ses demandes d’autorisation arrivent dans la boîte de réception.",
-    "autoModeClaude": "{agent} démarre dans le mode auto de Claude Code, qui décide des demandes qu’il peut. Linear, GitHub et push demandent toujours dans la boîte de réception.",
+    "autoModeClaude": "{agent} démarre dans le mode auto de Claude Code, qui décide des demandes qu’il peut. Les écritures dans Linear et GitHub, ainsi que les push, demandent toujours dans la boîte de réception.",
     "codexAsks": "{agent} demande avant d’exécuter quoi que ce soit hors de son bac à sable, sauf ce que vos propres règles Codex autorisent. Ses demandes arrivent dans la boîte de réception.",
     "codexAuto": "{agent} démarre comme en mode Manuel : il demande avant d’exécuter quoi que ce soit hors de son bac à sable, sauf ce que vos propres règles Codex autorisent. Ses demandes arrivent dans la boîte de réception.",
     "codexManagedNever": "{agent} s’exécute sans les demandes de Codex, donc la boîte de réception n’en reçoit aucune de sa part. Un administrateur définit {setting}.",

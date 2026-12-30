@@ -378,7 +378,8 @@ describe.skipIf(process.platform === 'win32')('worktreeEditRules', () => {
 /* Folders and the path their ask rules name in auto mode: the folder itself
    when an allow rule could name it, else the nearest folder above it that
    one could, with `**` for the names below it, so an ask never covers less
-   than its folder. */
+   than its folder. cowork-server's tests/factory/test_worktree_edit_rules.py
+   holds the same table for auto_mode_edit_asks(). */
 const ASK_VECTORS: readonly (readonly [string, string])[] = [
   ['/vectors/wt/cowork', '//vectors/wt/cowork'],
   ['/vectors/wt/a b', '//vectors/wt/a b'],

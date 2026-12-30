@@ -692,7 +692,7 @@ const permissionRow = (text: string) => (_: string, node: Element | null) => nod
 /* A Claude Code agent's line on a Manual work item, and on an Auto one. */
 const claudeLine = (agent: string) => `${agent} starts in Claude Code’s default mode, so its permission asks come to the Inbox.`;
 const claudeAutoLine = (agent: string) =>
-  `${agent} starts in Claude Code’s auto mode, which decides the asks it can. Linear, GitHub and push still ask in the Inbox.`;
+  `${agent} starts in Claude Code’s auto mode, which decides the asks it can. Writes to Linear and GitHub, and pushes, still ask in the Inbox.`;
 /* A Codex agent's line on a Manual work item, and on an Auto one: a Codex
    tab's, then the engine's. */
 const codexLine = (agent: string) => `${agent} asks before it runs anything outside its sandbox, except what your own Codex rules allow. Its asks come to the Inbox.`;
@@ -1823,8 +1823,8 @@ const ASK_FIRST_STARTS_WORDS = [
    Codex agent's line, either Mode's words; and "for this agent only." under
    the base's Codex tab and engine pick. */
 const ASK_FIRST_DETAIL = new RegExp([
-  /for this agent only\./, /so its permission asks come to the Inbox\./, /Linear, GitHub and push still ask in the Inbox\./,
-  /[Ii]ts asks come to the Inbox\./, /starts as in Manual/,
+  /for this agent only\./, /so its permission asks come to the Inbox\./,
+  /Writes to Linear and GitHub, and pushes, still ask in the Inbox\./, /[Ii]ts asks come to the Inbox\./, /starts as in Manual/,
 ].map(words => words.source).join('|'));
 
 function startsShown(): AskFirstStarts {

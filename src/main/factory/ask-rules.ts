@@ -17,15 +17,17 @@
  *   read turns hooks off. Where anything Cowork reads says that hooks may be
  *   off (launchHooksMayBeOff() in permission-keys.ts), and for an agent that
  *   starts in bypassPermissions, a wildcard asks before every tool of those
- *   servers instead, reads included, since the gate is a hook.
+ *   servers instead, reads included, since the gate is a hook. A claude.ai
+ *   connector named for neither service gets rules only for the writes in
+ *   ANY_CONNECTOR_WRITE_TOOLS.
  * - `git push`.
  * - gh's writes, while gh's reads keep running. Whole groups ask
  *   (GH_ASK_GROUPS), and in the groups agents read, only the write
  *   subcommands do (GH_WRITE_COMMANDS). The lists follow gh 2.108.0's
  *   `gh help reference`, aliases included; ask-rules.test.ts checks them
  *   against that text. cowork-server mirrors `git push` and both lists in
- *   cowork/factory/contract.py, so its permission card offers no "Allow and
- *   remember" on a command these rules ask before.
+ *   cowork/factory/contract.py, so its permission card offers no "Don't
+ *   ask again" on a command these rules ask before.
  *
  * gh also takes a flag before the group or between the group and its
  * subcommand, as in `gh -R owner/repo pr merge` or `gh pr --repo=o/r merge`,
@@ -40,8 +42,8 @@
  *
  * Bash rules match the command text, so `/usr/bin/gh pr merge`,
  * `sh -c 'gh pr merge'`, a user's own gh alias or an installed gh extension
- * other than `gh stack` aren't matched (the same page, "What a
- * Bash rule doesn't match").
+ * other than `gh stack` aren't matched (the same page, "What a Bash rule
+ * doesn't match").
  */
 
 import { isOlderVersion } from '../../shared/factory-cli';
@@ -62,16 +64,34 @@ export const CLAUDE_AI_CONNECTOR_SERVERS: readonly string[] = ['claude_ai_Linear
    server part of an ask rule, whose `*` also matches nothing, and as the read
    gate's regular expression, which stops at the `__` before the tool's name.
    Rules match upper and lower case apart, so each pattern leaves out the
-   letters people write either way. A name in capitals alone, such as
-   `LINEAR`, is the gate's only. */
-export const CLAUDE_AI_CONNECTOR_PATTERNS: readonly string[] = ['claude_ai_*inear*', 'claude_ai_*itHub*', 'claude_ai_*ithub*'];
-const CLAUDE_AI_CONNECTOR_NAME = 'claude_ai_(?:(?!__)[A-Za-z0-9_-])*(?:[Ll][Ii][Nn][Ee][Aa][Rr]|[Gg][Ii][Tt][Hh][Uu][Bb])(?:(?!__)[A-Za-z0-9_-])*';
+   letters people write either way. Under a name in some other mix of
+   capitals, such as `LiNear`, only the gate and ANY_CONNECTOR_WRITE_RULES
+   ask. The gate's `linear` matches only where no `b` on its own follows,
+   since LinearB is another product. A rule can't say that, so the rules
+   match LinearB's tools too. */
+export const CLAUDE_AI_CONNECTOR_PATTERNS: readonly string[] = [
+  'claude_ai_*inear*', 'claude_ai_*INEAR*', 'claude_ai_*itHub*', 'claude_ai_*ithub*', 'claude_ai_*ITHUB*',
+];
+const CLAUDE_AI_CONNECTOR_NAME = 'claude_ai_(?:(?!__)[A-Za-z0-9_-])*(?:[Ll][Ii][Nn][Ee][Aa][Rr](?![Bb](?![A-Za-z]))|[Gg][Ii][Tt][Hh][Uu][Bb])(?:(?!__)[A-Za-z0-9_-])*';
 
 /* Every tool of those connectors. The exact names stay beside the patterns:
-   an older Claude Code gets these rules too, and a `*` inside a server's name
-   was only seen to work on 2.1.358. */
+   a Claude Code older than 2.1.295 gets these rules too, and a `*` inside a
+   server's name was tried only on 2.1.295, 2.1.310, 2.1.337, 2.1.353 and
+   2.1.358, where it works. */
 export const CLAUDE_AI_CONNECTOR_RULES: readonly string[] = [...CLAUDE_AI_CONNECTOR_SERVERS, ...CLAUDE_AI_CONNECTOR_PATTERNS]
   .map((server) => `mcp__${server}__*`);
+
+/* The writes that ask on every claude.ai connector, since a user can name
+   one to Linear or GitHub anything, such as `Tickets`. Each is named as
+   Linear's or GitHub's server names it. A connector with neither
+   service's name in it is covered for these writes only: no rule and no gate
+   asks before its other tools. */
+export const ANY_CONNECTOR_WRITE_TOOLS: readonly string[] = [
+  'CreateIssue', 'UpdateIssue', 'BulkUpdateIssue', 'PostComment', 'save_issue', 'save_comment',
+  'issue_write', 'push_files', 'create_or_update_file', 'merge_pull_request', 'create_pull_request', 'pull_request_review_write',
+  'add_issue_comment',
+];
+export const ANY_CONNECTOR_WRITE_RULES: readonly string[] = ANY_CONNECTOR_WRITE_TOOLS.map((tool) => `mcp__claude_ai_*__${tool}`);
 
 /* The read tools of Linear's MCP server, which claude.ai's Linear connector
    serves too, under both sets of names it has used: the snake_case ones of 17
@@ -229,7 +249,11 @@ export const GH_ASK_GROUPS: readonly string[] = [
 /* The write subcommands of the gh groups agents read, aliases included,
    each as the words after `gh`. `gh stack` is GitHub's own extension for
    stacked pull requests (github/gh-stack 0.3.0), whose other commands change
-   only this machine. */
+   only this machine. So does `gh stack alias`, but it asks, since it
+   installs a `gs` command that forwards to `gh stack`, which no rule sees.
+   `gh event listen` isn't here: it also makes a subscription, but the user's
+   own, which reaches nobody else and ends after 24 hours, so an agent that
+   waits on a pull request doesn't ask. */
 export const GH_WRITE_COMMANDS: readonly (readonly string[])[] = [
   ['pr', 'close'], ['pr', 'comment'], ['pr', 'create'], ['pr', 'new'], ['pr', 'edit'], ['pr', 'lock'],
   ['pr', 'merge'], ['pr', 'ready'], ['pr', 'reopen'], ['pr', 'revert'], ['pr', 'review'], ['pr', 'unlock'],
@@ -243,6 +267,7 @@ export const GH_WRITE_COMMANDS: readonly (readonly string[])[] = [
   ['run', 'cancel'], ['run', 'delete'], ['run', 'rerun'],
   ['event', 'subscription', 'create'], ['event', 'subscription', 'delete'],
   ['stack', 'submit'], ['stack', 'push'], ['stack', 'sync'], ['stack', 'merge'], ['stack', 'link'], ['stack', 'unstack'], ['stack', 'delete'],
+  ['stack', 'alias'],
 ];
 
 /* A server's name as Claude Code writes it in tool names, which holds only
@@ -277,46 +302,60 @@ function toolServers(linearOrGitHubToolServers: readonly string[]): string[] {
 }
 
 /* The ask list where the read gate doesn't go in (readGateApplies()): every
-   tool of the user's Linear or GitHub MCP servers and of claude.ai's
-   connectors asks, reads included. */
+   tool of the user's Linear or GitHub MCP servers and of claude.ai's Linear
+   and GitHub connectors asks, reads included, and so does each of
+   ANY_CONNECTOR_WRITE_TOOLS on every other connector. */
 export function buildAskRules(linearOrGitHubToolServers: readonly string[]): string[] {
   const servers = toolServers(linearOrGitHubToolServers).map((server) => `mcp__${server}__*`);
-  const rules = [...COWORK_WRITE_TOOL_RULES, ...CLAUDE_AI_CONNECTOR_RULES, ...servers, ...commandRules('git', ['push']), ...ghAskRules()];
+  const rules = [
+    ...COWORK_WRITE_TOOL_RULES, ...CLAUDE_AI_CONNECTOR_RULES, ...ANY_CONNECTOR_WRITE_RULES, ...servers,
+    ...commandRules('git', ['push']), ...ghAskRules(),
+  ];
   return [...new Set(rules)];
 }
 
-/* The first words a write may start with that neither server's newest list
-   uses. */
+/* The first words a write may start with that no write in Linear's 29 Dec
+   2026 list does. Some of GitHub's writes start with one, such as Hide, Push
+   and Star. */
 const OTHER_WRITE_VERBS: readonly string[] = [
-  'Approve', 'Archive', 'Assign', 'Attach', 'Cancel', 'Close', 'Convert', 'Copy', 'Disable', 'Dismiss', 'Duplicate', 'Fork', 'Hide',
-  'Import', 'Invite', 'Link', 'Lock', 'Mark', 'Move', 'Publish', 'Push', 'Rename', 'Reopen', 'Replace', 'Request', 'Revoke', 'Send',
-  'Start', 'Subscribe', 'Sync', 'Transfer', 'Trigger', 'Unarchive', 'Unassign', 'Unlink', 'Unlock', 'Unpin', 'Unshare',
-  'Unsubscribe', 'Upload', 'Write',
+  'Approve', 'Archive', 'Assign', 'Attach', 'Cancel', 'Close', 'Comment', 'Contact', 'Convert', 'Copy', 'Disable', 'Dismiss',
+  'Duplicate', 'Fork', 'Hide', 'Import', 'Invite', 'Link', 'Lock', 'Manage', 'Mark', 'Move', 'Publish', 'Push', 'Rename', 'Reopen',
+  'Replace', 'Report', 'Reprioritize', 'Request', 'Revert', 'Revoke', 'Send', 'Star', 'Start', 'Subscribe', 'Sync', 'Transfer',
+  'Trigger', 'Unarchive', 'Unassign', 'Unhide', 'Unlink', 'Unlock', 'Unpin', 'Unresolve', 'Unshare', 'Unstar', 'Unsubscribe',
+  'Upload', 'Write',
 ];
 const WRITE_VERBS: readonly string[] = [...LINEAR_WRITE_VERBS, ...OTHER_WRITE_VERBS];
 
 /* The tools the write rules name on each server: every tool that starts with
-   a write verb, in either way of naming (`CreateIssue`, `create_issue`), and
-   each known write that starts with none. So a write a server adds or renames
-   asks by a rule too, not by the read gate alone. No known read matches one. */
+   a write verb, in either way of naming (`CreateIssue`, `create_issue`),
+   every tool that ends in `_write`, as many of GitHub's do, and each known
+   write that does neither. So a write a server adds or renames asks by a
+   rule too, not by the read gate alone, when it starts with one of these
+   verbs or ends in `_write`. No known read matches one. */
 export const SERVER_WRITE_PATTERNS: readonly string[] = [
   ...WRITE_VERBS.flatMap((verb) => [`${verb}*`, `${verb.toLowerCase()}_*`]),
-  ...LINEAR_GITHUB_WRITE_TOOLS.filter((tool) => !WRITE_VERBS.some((verb) => tool.startsWith(`${verb.toLowerCase()}_`))),
+  '*_write',
+  ...LINEAR_GITHUB_WRITE_TOOLS.filter((tool) => !tool.endsWith('_write')
+    && !WRITE_VERBS.some((verb) => tool.startsWith(`${verb.toLowerCase()}_`))),
 ];
 
-/* A rule for each of SERVER_WRITE_PATTERNS, on claude.ai's connectors and on
-   these servers. */
+/* A rule for each of SERVER_WRITE_PATTERNS, on claude.ai's Linear and GitHub
+   connectors and on these servers. */
 export function serverWriteRules(linearOrGitHubToolServers: readonly string[]): string[] {
   const servers = [...CLAUDE_AI_CONNECTOR_PATTERNS, ...toolServers(linearOrGitHubToolServers)];
   return servers.flatMap((server) => SERVER_WRITE_PATTERNS.map((tool) => `mcp__${server}__${tool}`));
 }
 
 /* The ask list beside the read gate: Cowork's writes, each known write of
-   the Linear and GitHub servers and connectors, `git push` and gh's writes.
-   Each holds in every mode, and the server rules hold where a managed
-   policy keeps the gate from running. */
+   the Linear and GitHub servers and connectors, ANY_CONNECTOR_WRITE_TOOLS on
+   every other connector, `git push` and gh's writes. Each holds in every
+   mode, and the server and connector rules hold where a managed policy keeps
+   the gate from running. */
 export function writeAskRules(linearOrGitHubToolServers: readonly string[]): string[] {
-  const rules = [...COWORK_WRITE_TOOL_RULES, ...serverWriteRules(linearOrGitHubToolServers), ...commandRules('git', ['push']), ...ghAskRules()];
+  const rules = [
+    ...COWORK_WRITE_TOOL_RULES, ...serverWriteRules(linearOrGitHubToolServers), ...ANY_CONNECTOR_WRITE_RULES,
+    ...commandRules('git', ['push']), ...ghAskRules(),
+  ];
   return [...new Set(rules)];
 }
 
@@ -373,18 +412,20 @@ export function readGateApplies(start: ClaudeStart): boolean {
 export interface ClaudeAsks {
   /* settings.json's permissions.ask. */
   readonly rules: readonly string[];
-  /* The read gate's PreToolUse entry, present exactly when `rules` leaves
-     out the Linear and GitHub servers' rules. */
+  /* The read gate's PreToolUse entry, present exactly when `rules` holds the
+     Linear and GitHub servers' write rules in place of a rule for every tool
+     of theirs. */
   readonly readGate: HookMatcher | null;
 }
 
 /* The asks for an agent whose user configured these Linear or GitHub
    servers. Where readGateApplies(), a rule for each known write and the read
-   gate, so a read the user allowed with "don't ask again" runs in every
-   mode, and auto mode decides the reads after a switch to it too, since a
-   running agent keeps its start's asks. Otherwise each of their tools asks,
-   as buildAskRules() says. The gate's ask held under every mode on Claude
-   Code 2.1.358, bypassPermissions included. */
+   gate. So a read the user allowed with "don't ask again" runs in every mode
+   but plan, where Claude Code asks before a tool its server doesn't mark
+   read-only, as Linear's doesn't. Auto mode decides the reads after a switch
+   to it too, since a running agent keeps its start's asks. Otherwise each of
+   their tools asks, as buildAskRules() says. The gate's ask held under every
+   mode on Claude Code 2.1.358, bypassPermissions included. */
 export function claudeAsks(linearOrGitHubToolServers: readonly string[], start: ClaudeStart): ClaudeAsks {
   if (!readGateApplies(start)) return { rules: buildAskRules(linearOrGitHubToolServers), readGate: null };
   return { rules: writeAskRules(linearOrGitHubToolServers), readGate: readGate(linearOrGitHubToolServers) };

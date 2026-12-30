@@ -985,7 +985,8 @@ interface SessionFilesRequest {
   readonly harnessVersion: string | null;
   /* The mode the agent starts in, the go's or the relaunch's, else the
      user's defaultMode, or null for Claude Code's built-in mode
-     (startingMode()). Its Linear and GitHub asks follow it. */
+     (startingMode()). Of the modes, only bypassPermissions changes the
+     agent's Linear and GitHub asks. */
   readonly startMode: string | null;
   readonly ultracode: UltracodeCarrier;
   readonly memoryMd: string;

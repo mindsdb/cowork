@@ -4,8 +4,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const api = vi.hoisted(() => ({ authFetch: vi.fn() }));
 vi.mock('../../api', () => ({ BASE: 'http://127.0.0.1:26866/api/v1', authFetch: api.authFetch }));
 
-import type { FactoryWorkSettings } from '../../../../shared/factory-contract';
+import { FACTORY_START_PREFILL_PATH, type FactoryWorkSettings } from '../../../../shared/factory-contract';
 import { MalformedBody } from '../health/parseHelpers';
+import { useStartPrefill } from '../start/useStartPrefill';
 import { FactoryWorkPane } from './FactoryWorkPane';
 import { parseWorkSettings } from './workSettings';
 
@@ -217,8 +218,9 @@ describe('Settings › Factory › Work › How work runs', () => {
       + 'Plan’s draft, for what reaches other people, for an ask its rules don’t cover, and for a failure. Auto starts and answers only on '
       + 'MindsHub: it starts no agent on your own Claude or ChatGPT sign-in, and it answers nothing such an agent asks. On any sign-in, each '
       + 'Claude Code agent of an Auto work item starts in Claude Code’s auto mode, which decides the asks it can. With Auto here, every new '
-      + 'work item and coordinator starts in Auto, whatever its kind of work says, and picking Manual for one work item counts for that one '
-      + 'only. Writes to Linear and GitHub, and pushes, still need you.')).toBeInTheDocument();
+      + 'work item starts in Auto, whatever its kind of work says, and each project’s Claude Code coordinator starts in Claude Code’s auto '
+      + 'mode. A coordinator’s questions and plans still need you. Picking Manual for one work item counts for that one only. Writes to '
+      + 'Linear and GitHub, and pushes, still need you.')).toBeInTheDocument();
   });
 
   it('keeps the cards in order, each on Cowork’s own settings card and row', async () => {
@@ -263,6 +265,36 @@ describe('Settings › Factory › Work › How work runs', () => {
     fireEvent.click(mode('Auto'));
     await waitFor(() => expect(puts).toEqual([{ suggest_picks: false, new_work_item_mode: 'auto' }]));
     await waitFor(() => expect(mode('Auto')).toHaveAttribute('aria-pressed', 'true'));
+  });
+
+  /* The probe stands in for an open Start box, whose Mode pill shows the mode
+     its read answers. A save whose answer is lost may have stored its
+     settings, so the box reads again after that one too. */
+  it.each([
+    { name: 'stored its settings', status: 200 },
+    { name: 'stored them and lost its answer', status: 503 },
+  ])('makes an open Start box read its mode again once a save $name', async ({ status }) => {
+    let stored: FactoryWorkSettings = { suggest_picks: true, new_work_item_mode: 'manual' };
+    settings(json(stored), body => {
+      stored = body;
+      return json(body, status);
+    });
+    const others = api.authFetch.getMockImplementation()!;
+    api.authFetch.mockImplementation(async (url: string, init?: RequestInit) => url.includes(FACTORY_START_PREFILL_PATH)
+      ? json({ prefill_source: 'harness_default', prefill: {
+        harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false, mode: stored.new_work_item_mode } })
+      : others(url, init));
+    function StartBox() {
+      const { opening } = useStartPrefill('p1', null, 'claude_code', { followsModePicks: true });
+      return <output aria-label="Start box">{opening?.prefill.mode ?? 'unread'}</output>;
+    }
+    render(<><FactoryWorkPane /><StartBox /></>);
+    const box = () => screen.getByRole('status', { name: 'Start box' });
+    await waitFor(() => expect(box()).toHaveTextContent(/^manual$/));
+    await suggest();
+    fireEvent.click(mode('Auto'));
+    await waitFor(() => expect(box()).toHaveTextContent(/^auto$/));
+    await waitFor(() => expect(mode('Auto')).toBeEnabled());
   });
 
   it('puts the mode back and says so on its row when a save fails', async () => {

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { CLAUDE_AI_CONNECTOR_RULES, ghAskRules, readGate, serverWriteRules } from './ask-rules';
+import { ANY_CONNECTOR_WRITE_RULES, CLAUDE_AI_CONNECTOR_RULES, ghAskRules, readGate, serverWriteRules } from './ask-rules';
 import {
   OTHER_TOOLS_MATCHER, PLAN_STOP_HOOK_TIMEOUT_SECONDS, PLAN_STOP_MATCHER, SEND_GATE_HOOK_TIMEOUT_SECONDS, SEND_GATE_MATCHER, sendGateCommand,
   type SessionSettings,
@@ -46,8 +46,9 @@ function isClaudeSettings(settings: CapturedFolderWrite['settings']): settings i
    runs the same command with its long timeout. The recorded agents start in
    auto mode and configure no Linear or GitHub server, so the read gate for
    claude.ai's connectors follows the tool gate, `disableAllHooks: false`
-   follows the hooks, and a rule for each known write of the connectors
-   takes the place of their wildcards. The send gate comes after the read
+   follows the hooks, and a rule for each known write of the connectors,
+   then one for each write that asks on every connector, take the place of
+   their wildcards. The send gate comes after the read
    gate, with `isolatePeerMachines: true` after disableAllHooks. */
 function withCurrentSettings(writes: readonly CapturedFolderWrite[]): CapturedFolderWrite[] {
   return writes.map((write) => {
@@ -65,7 +66,7 @@ function withCurrentSettings(writes: readonly CapturedFolderWrite[]): CapturedFo
     /* The gh rules, the list's last, follow today's gh lists. */
     const ask = settings.permissions.ask.filter(rule => !rule.startsWith('Bash(gh ')).flatMap(rule => rule === 'mcp__cowork__linear_issue_create'
       ? [rule, 'mcp__cowork__linear_issue_update'] : [rule]).flatMap(rule => rule === CLAUDE_AI_CONNECTOR_RULES[0]
-      ? serverWriteRules([]) : CLAUDE_AI_CONNECTOR_RULES.includes(rule) ? [] : [rule]).concat(ghAskRules());
+      ? [...serverWriteRules([]), ...ANY_CONNECTOR_WRITE_RULES] : CLAUDE_AI_CONNECTOR_RULES.includes(rule) ? [] : [rule]).concat(ghAskRules());
     const { hooks, permissions, ...rest }: Omit<SessionSettings, 'isolatePeerMachines'> = settings;
     return { ...write, settings: { hooks: { ...hooks,
       PreToolUse: [...hooks.PreToolUse!, readGate([]), sendGate],

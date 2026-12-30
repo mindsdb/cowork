@@ -411,15 +411,17 @@ function StartDraftForm({
   /* The read runs after an edit of the picks too, for the mode the project's
      next work item starts in: the edited picks stay, and the Mode pill
      follows a kind picked after them. It runs again after a Mode pick in any
-     Start box of the project (noteModePick). Signed out, the read would be
-     refused for the reason the sign-in line gives, so it waits for the
+     Start box of the project (noteModePick), and after a save of "Mode for
+     new work items" in Settings (noteModeSetting). Signed out, the read would
+     be refused for the reason the sign-in line gives, so it waits for the
      sign-in. */
   const resolution = useStartPrefill(!draft.request && !signedOut ? project?.id ?? null : null, shownKind, harness,
     { serviceOnly: engine && !claude, followsModePicks: true });
   const draftOpening = manualOpening ?? resolution.opening;
   /* The mode the Mode pill shows: the one a sent request names, or else the
-     user's pick, else the mode the read answers: the project's last pick,
-     else the kind's mode, else the mode for new work items. */
+     user's pick, else the mode the read answers: Auto while the mode for new
+     work items is Auto, else the project's last pick, else the kind's mode,
+     else Manual. */
   const sentMode = draft.request && (draft.request.mode ?? draft.request.shown_mode);
   const shownMode: WorkItemMode = sentMode ?? draft.mode ?? (resolution.opening ?? draftOpening)?.prefill.mode ?? 'manual';
   /* Edited picks keep the opening they were made on, whose mode can be
@@ -649,8 +651,9 @@ function StartDraftForm({
       } else setError(cause instanceof StartRequestError ? cause.message : t('startBox.createFailed'));
     } finally {
       creating.current = false;
-      /* The project's next work item starts in a sent pick, so every Start
-         box of the project reads its opening again. */
+      /* While the mode for new work items is Manual, the project keeps a sent
+         pick and its next work item starts in it, so every Start box of the
+         project reads its opening again. */
       if (request.mode) noteModePick(request.project_id);
       if (!signal.aborted) setBusy(false);
     }

@@ -56,14 +56,15 @@
  * Still unread: what a program runs for itself (a script file, a script a
  * shell reads from a pipe, `make`, an interpreter's code, `find -exec`, a
  * wrapper COMMAND_WRAPPER_FORMS doesn't list, a git or gh alias from a
- * config file, a gh extension other than `gh stack`), the words xargs reads from its input, a
- * command held whole in a variable (`$CMD`) or set in zsh's `functions` or
- * `aliases` table by an array (`functions+=( ... )`), code a shell runs from
- * a string the check doesn't read as a command (zsh's `e` and `+` glob
- * qualifiers, a prompt such as PS4 with tracing on), a program held in a
- * variable whose name doesn't spell git or gh (`$X push`), a glob or brace
- * in a program's name, and what an agent types into a running shell with
- * Codex's write_stdin tool, which fires no PreToolUse hook.
+ * config file, a gh extension other than `gh stack`), the words xargs reads
+ * from its input, a command held whole in a variable (`$CMD`) or set in
+ * zsh's `functions` or `aliases` table by an array (`functions+=( ... )`),
+ * code a shell runs from a string the check doesn't read as a command (zsh's
+ * `e` and `+` glob qualifiers, a prompt such as PS4 with tracing on), a
+ * program held in a variable whose name doesn't spell git or gh (`$X push`),
+ * a glob or brace in a program's name, and what an agent types into a
+ * running shell with Codex's write_stdin tool, which fires no PreToolUse
+ * hook.
  *
  * The check rests on what Codex 0.175.0 does, which `the shell check, as
  * Codex runs it` in codex-shell-check.live.test.ts runs against the installed

@@ -5173,8 +5173,9 @@ export interface FactoryStartRequest {
   readonly note_base_version?: number;
   /** The mode the Mode pill picked. Sent only when the person picked one:
    *  the work item starts in it, and the project keeps it for its next work
-   *  items. Without it, the work item starts in the project's last pick, else
-   *  its kind's mode, else the person's mode for new work items. The route
+   *  items only while the person's mode for new work items is Manual. Without
+   *  it, the work item starts in Auto while that setting is Auto, else in the
+   *  project's last pick, else in its kind's mode, else in Manual. The route
    *  takes the window proof, so only the window can start a work item in
    *  Auto. */
   readonly mode?: WorkItemMode;

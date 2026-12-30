@@ -64,7 +64,7 @@ afterEach(() => {
 });
 
 const MANUAL_NOTE = 'Needs you at every ask.';
-const AUTO_NOTE = 'Claude Code’s auto mode decides the asks it can. Linear, GitHub and push still need you.';
+const AUTO_NOTE = 'Claude Code’s auto mode decides the asks it can. Writes to Linear and GitHub, and pushes, still need you.';
 const FOOT = 'Your pick stays for this project, unless Settings starts new work items in Auto.';
 const pill = () => screen.getByRole('combobox', { name: 'Mode for this work item' });
 

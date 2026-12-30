@@ -4,13 +4,19 @@ import type { ResolvedStartPrefill } from './firstStart';
 import { readStartPrefill } from './startRequest';
 import { useFactoryAccessReturns } from '../account/useFactoryAccount';
 
-/* How many times each project's mode may have changed in this window: a
-   Start that sent a Mode pick, or one the sidecar refused because the
-   project's mode changed since its Start box read it. A pick changes the mode
-   the project's next work item starts in (cowork-server's project_modes), and
-   a Start box stays mounted while its panel is hidden, so every Start box of
-   the project reads its opening again. */
+/* How many times the mode a project's next work item starts in may have
+   changed in this window. `modePicks` counts per project: a Start that sent
+   a Mode pick, or one the sidecar refused because the mode changed since its
+   Start box read it. `modeSettingSaves` counts for every project: a save of
+   "Mode for new work items" in Settings. That work item starts in Auto while
+   the setting is Auto, else in the project's last pick, else in its kind's
+   mode, else in Manual (starting_mode in cowork-server's
+   cowork/factory/kind_of_work.py), and the project keeps a pick only while
+   the setting is Manual (start_work_item in its cowork/factory/start_box.py).
+   A Start box stays mounted while its panel is hidden, so every Start box a
+   change reaches reads its opening again. */
 const modePicks = new Map<string, number>();
+let modeSettingSaves = 0;
 const modePickListeners = new Set<() => void>();
 
 /* Called when a Start that sent a Mode pick ends, refused or not: a reply
@@ -19,6 +25,14 @@ const modePickListeners = new Set<() => void>();
    mode changed. */
 export function noteModePick(projectId: string) {
   modePicks.set(projectId, (modePicks.get(projectId) ?? 0) + 1);
+  for (const listener of modePickListeners) listener();
+}
+
+/* Called when a save of the work settings ends (saveWorkSettings), refused or
+   not: a save that failed may have stored its settings, and another read
+   costs nothing. The setting counts for every project. */
+export function noteModeSetting() {
+  modeSettingSaves += 1;
   for (const listener of modePickListeners) listener();
 }
 
@@ -35,9 +49,10 @@ export interface StartPrefillOptions {
   /** A read with no harness asks again for Codex when the saved pick is not
    *  a service harness. */
   readonly serviceOnly?: boolean;
-  /** The read runs again after each noteModePick for the project. A Start
-   *  box's Mode pill shows the mode its read answers, so a Start box follows
-   *  them; a card that reads only the picks doesn't, so it keeps its picks. */
+  /** The read runs again after each noteModePick for the project and after
+   *  each noteModeSetting. A Start box's Mode pill and the coordinator's
+   *  start card show the mode their read answers, so those reads follow them;
+   *  a read for the picks alone doesn't, so its card keeps its picks. */
   readonly followsModePicks?: boolean;
 }
 
@@ -46,8 +61,9 @@ export interface StartPrefillOptions {
 export function useStartPrefill(projectId: string | null, kind: WorkKind | null, harness: StartHarness | undefined,
   { serviceOnly = false, followsModePicks = false }: StartPrefillOptions = {}) {
   const [attempt, setAttempt] = useState(0);
+  /* Both counts only grow, so their sum changes when either does. */
   const picks = useSyncExternalStore(followsModePicks ? subscribeModePicks : subscribeNothing,
-    useCallback(() => (followsModePicks && projectId ? modePicks.get(projectId) ?? 0 : 0), [followsModePicks, projectId]));
+    useCallback(() => (followsModePicks && projectId ? (modePicks.get(projectId) ?? 0) + modeSettingSaves : 0), [followsModePicks, projectId]));
   const query = useMemo(() => ({ projectId, kind, harness, attempt, serviceOnly, picks }), [projectId, kind, harness, attempt, serviceOnly, picks]);
   const [result, setResult] = useState<{
     query: typeof query; opening: ResolvedStartPrefill | null;

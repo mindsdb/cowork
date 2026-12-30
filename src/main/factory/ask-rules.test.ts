@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  ANY_CONNECTOR_WRITE_RULES,
+  ANY_CONNECTOR_WRITE_TOOLS,
   CLAUDE_AI_CONNECTOR_PATTERNS,
   CLAUDE_AI_CONNECTOR_RULES,
   CLAUDE_AI_CONNECTOR_SERVERS,
@@ -65,11 +67,9 @@ function ghReference(): GhCommand[] {
 const REFERENCE = ghReference();
 const PATHS = REFERENCE.flatMap((command) => [command.path, ...command.aliases]);
 
-/* The gh commands that only read GitHub or change only this machine, which
-   run with no ask. `gh event listen` also makes a subscription, the user's
-   own, which reaches nobody else and ends after 24 hours, so an agent that
-   waits on a pull request doesn't ask. Every other path in the reference
-   asks. */
+/* The gh commands that only read GitHub or change only this machine, and
+   `gh event listen`, whose reason is over GH_WRITE_COMMANDS. They run with
+   no ask. Every other path in the reference asks. */
 const EXPECTED_READS = [
   'attestation', 'at', 'attestation download', 'attestation trusted-root', 'attestation verify',
   'browse',
@@ -162,8 +162,8 @@ describe('the gh ask rules against gh 2.108.0', () => {
     }
   });
 
-  it('asks for the stack extension\'s writes, and for none of its local commands', () => {
-    for (const path of ['stack submit', 'stack push', 'stack sync', 'stack merge', 'stack link', 'stack unstack', 'stack delete']) {
+  it('asks for the stack extension\'s writes and its alias, and for none of its other local commands', () => {
+    for (const path of ['stack submit', 'stack push', 'stack sync', 'stack merge', 'stack link', 'stack unstack', 'stack delete', 'stack alias']) {
       for (const command of forms(path)) expect({ command, asks: asks(command) }).toEqual({ command, asks: true });
     }
     for (const command of ['view', 'init', 'add branch', 'checkout 12', 'rebase', 'up', 'down']) {
@@ -222,9 +222,10 @@ describe('buildAskRules', () => {
 
   it('starts with the fixed entries and then each Linear or GitHub server, sorted and once', () => {
     const rules = buildAskRules(['linear', 'github-enterprise', 'linear', 'plugin_tools_linear']);
-    expect(rules.slice(0, 12)).toEqual([
+    expect(rules.slice(0, 27)).toEqual([
       ...COWORK_WRITE_TOOL_RULES,
       ...CLAUDE_AI_CONNECTOR_RULES,
+      ...ANY_CONNECTOR_WRITE_RULES,
       'mcp__github-enterprise__*',
       'mcp__linear__*',
       'mcp__plugin_tools_linear__*',
@@ -237,8 +238,23 @@ describe('buildAskRules', () => {
       'mcp__claude_ai_Linear__*',
       'mcp__claude_ai_GitHub__*',
       'mcp__claude_ai_*inear*__*',
+      'mcp__claude_ai_*INEAR*__*',
       'mcp__claude_ai_*itHub*__*',
       'mcp__claude_ai_*ithub*__*',
+      'mcp__claude_ai_*ITHUB*__*',
+      'mcp__claude_ai_*__CreateIssue',
+      'mcp__claude_ai_*__UpdateIssue',
+      'mcp__claude_ai_*__BulkUpdateIssue',
+      'mcp__claude_ai_*__PostComment',
+      'mcp__claude_ai_*__save_issue',
+      'mcp__claude_ai_*__save_comment',
+      'mcp__claude_ai_*__issue_write',
+      'mcp__claude_ai_*__push_files',
+      'mcp__claude_ai_*__create_or_update_file',
+      'mcp__claude_ai_*__merge_pull_request',
+      'mcp__claude_ai_*__create_pull_request',
+      'mcp__claude_ai_*__pull_request_review_write',
+      'mcp__claude_ai_*__add_issue_comment',
       'mcp__github-enterprise__*',
       'mcp__linear__*',
       'mcp__plugin_tools_linear__*',
@@ -257,7 +273,7 @@ describe('buildAskRules', () => {
 });
 
 describe('the paired sidecar', () => {
-  /* The sidecar offers no "Allow and remember" on a command these rules ask
+  /* The sidecar offers no "Don't ask again" on a command these rules ask
      before, since an ask rule wins over the remembered allow. */
   it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)('keeps the same commands that ask', () => {
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
@@ -283,7 +299,9 @@ function recorded<T>(file: string): RecordedTools<T> {
 const GITHUB = recorded<{ readonly name: string; readonly readOnly: boolean }>('github-mcp-server-v2.3.0-tools.json').tools;
 /* Linear's tools as it named them on 17 Dec 2026 and on 29 Dec 2026. The first
    list came with no read-only mark, so its reads are its get_, list_ and
-   search_ tools, extract_images and whoami. The second marks each tool. */
+   search_ tools, extract_images and whoami. The second is sorted by hand
+   into reads and writes, from the names and Linear's own descriptions, and a
+   tool whose effect was unsure is a write. */
 const LINEAR_SNAKE = recorded<string>('linear-mcp-tools-2026-12-17.json').tools
   .map((name) => ({ name, readOnly: /^(get|list|search)_/.test(name) || name === 'extract_images' || name === 'whoami' }));
 const LINEAR_PASCAL = recorded<{ readonly name: string; readonly readOnly: boolean }>('linear-mcp-tools-2026-12-29.json').tools;
@@ -292,10 +310,12 @@ const namesOf = (tools: readonly { readonly name: string; readonly readOnly: boo
 const LINEAR_READS = [...namesOf(LINEAR_SNAKE, true), ...namesOf(LINEAR_PASCAL, true)];
 const WRITES = [...new Set([...namesOf(GITHUB, false), ...namesOf(LINEAR_SNAKE, false), ...namesOf(LINEAR_PASCAL, false)])];
 
-/* Whether Claude Code applies an MCP ask rule to a tool: a `*` matches any
-   text, or none, and upper and lower case differ (probed on 2.1.358). */
-function mcpRuleMatches(rule: string, tool: string): boolean {
-  return new RegExp(`^${rule.split('*').map(escapeRegExp).join('.*')}$`).test(tool);
+/* Each MCP ask rule as a regular expression for the tools Claude Code applies
+   it to: a `*` matches any text, or none, and upper and lower case differ
+   (probed on 2.1.358). A test compiles its rules once, before its loops,
+   since it tries them on thousands of tools. */
+function mcpRulePatterns(rules: readonly string[]): RegExp[] {
+  return rules.map((rule) => new RegExp(`^${rule.split('*').map(escapeRegExp).join('.*')}$`));
 }
 
 /* Whether Claude Code runs the read gate for a tool, which tests a matcher
@@ -309,9 +329,15 @@ const SERVERS = ['github', 'linear', 'plugin_tools_linear'];
 /* claude.ai's connectors, under their own names and under a user's. */
 const CONNECTORS = [
   ...CLAUDE_AI_CONNECTOR_SERVERS, 'claude_ai_My_Linear_work', 'claude_ai_GitHub_2', 'claude_ai_linear', 'claude_ai_Github', 'claude_ai_my_github',
+  'claude_ai_LINEAR', 'claude_ai_GITHUB',
 ];
 const START = { mode: 'default', claudeVersion: '2.1.358', hooksMayBeOff: false } as const;
 const GATED_MODES = [null, 'default', 'plan', 'acceptEdits', 'auto', 'dontAsk'] as const;
+/* The starts whose read gate doesn't go in. */
+const UNGATED_STARTS = [
+  { ...START, mode: 'bypassPermissions' }, { ...START, claudeVersion: '2.1.294' }, { ...START, claudeVersion: null },
+  { ...START, mode: 'auto', hooksMayBeOff: true },
+] as const;
 
 describe('the read lists against the recorded servers', () => {
   it('reads every recorded server as a case of both kinds', () => {
@@ -377,6 +403,17 @@ describe('the read gate', () => {
     }
   });
 
+  /* LinearB is another product. A `b` that starts a longer word or stands
+     apart is part of a name the user gave Linear's connector. */
+  it("leaves LinearB's connector alone, and no Linear connector whose name goes on with a b", () => {
+    for (const server of ['claude_ai_LinearB', 'claude_ai_linearb', 'claude_ai_LINEARB', 'claude_ai_LinearB_metrics']) {
+      for (const tool of ['list_metrics', 'GetMetrics', 'CreateReport']) expect(gated(SERVERS, `mcp__${server}__${tool}`), `${server} ${tool}`).toBe(false);
+    }
+    for (const server of ['claude_ai_Linear', 'claude_ai_Linear_B', 'claude_ai_LinearBackup', 'claude_ai_LINEARBOARD', 'claude_ai_LinearB_and_Linear']) {
+      for (const tool of ['save_issue', 'CreateIssue', 'GetMetrics']) expect(gated(SERVERS, `mcp__${server}__${tool}`), `${server} ${tool}`).toBe(true);
+    }
+  });
+
   it("always covers claude.ai's connectors, and each server once", () => {
     expect(gated([], 'mcp__claude_ai_Linear__save_issue')).toBe(true);
     expect(gated([], 'mcp__linear__save_issue')).toBe(false);
@@ -419,35 +456,70 @@ describe('the asks by start mode', () => {
   /* The gate is a hook, so a managed policy Cowork can't read, which turns
      hooks off, would leave the writes to auto mode without these rules. */
   it('asks before each recorded write by a rule too, on every Linear or GitHub server and connector', () => {
-    const { rules } = claudeAsks(SERVERS, START);
+    const patterns = mcpRulePatterns(claudeAsks(SERVERS, START).rules);
     for (const server of [...SERVERS, ...CONNECTORS]) {
       for (const write of WRITES) {
         const tool = `mcp__${server}__${write}`;
-        expect(rules.some((rule) => mcpRuleMatches(rule, tool)), tool).toBe(true);
+        expect(patterns.some((pattern) => pattern.test(tool)), tool).toBe(true);
       }
     }
   });
 
   /* No list names these, so where hooks silently don't run, only the verbs
-     hold them. */
+     and the `_write` ending hold them. */
   it('asks by a rule before a write no list names, in either way of naming', () => {
-    const { rules } = claudeAsks(SERVERS, START);
-    for (const tool of ['ArchiveIssue', 'archive_issue', 'CreateWidget', 'create_widget', 'CloseIssue', 'move_issue', 'SendMessage', 'UnarchiveIssue']) {
+    const patterns = mcpRulePatterns(claudeAsks(SERVERS, START).rules);
+    for (const tool of [
+      'ArchiveIssue', 'archive_issue', 'CreateWidget', 'create_widget', 'CloseIssue', 'move_issue', 'SendMessage', 'UnarchiveIssue',
+      'discussion_write', 'milestone_write', 'CommentOnIssue', 'comment_on_issue', 'ContactSupport', 'contact_support',
+      'ManageWebhook', 'manage_webhook', 'ReportContent', 'report_content', 'ReprioritizeIssue', 'reprioritize_issue',
+      'RevertPullRequest', 'revert_pull_request', 'StarProject', 'star_project', 'UnhideComment', 'unhide_comment',
+      'UnresolveComment', 'unresolve_comment', 'UnstarProject', 'unstar_project',
+    ]) {
+      expect(WRITES, tool).not.toContain(tool);
       for (const server of [...SERVERS, ...CONNECTORS]) {
-        expect(rules.some((rule) => mcpRuleMatches(rule, `mcp__${server}__${tool}`)), `${server} ${tool}`).toBe(true);
+        expect(patterns.some((pattern) => pattern.test(`mcp__${server}__${tool}`)), `${server} ${tool}`).toBe(true);
       }
     }
   });
 
   it('names no recorded read in a rule, so an allow the user saved for one works', () => {
-    const { rules } = claudeAsks(SERVERS, START);
-    const mcpRules = rules.filter((rule) => rule.startsWith('mcp__'));
+    const patterns = mcpRulePatterns(claudeAsks(SERVERS, START).rules.filter((rule) => rule.startsWith('mcp__')));
     for (const server of [...SERVERS, ...CONNECTORS]) {
       for (const read of LINEAR_GITHUB_READ_TOOLS) {
         const tool = `mcp__${server}__${read}`;
-        expect(mcpRules.filter((rule) => mcpRuleMatches(rule, tool)), tool).toEqual([]);
+        expect(patterns.filter((pattern) => pattern.test(tool)), tool).toEqual([]);
       }
     }
+  });
+
+  it('writes a rule for one name alone only where no verb and no _write ending covers it', () => {
+    expect(SERVER_WRITE_PATTERNS.filter((pattern) => !pattern.includes('*'))).toEqual(['actions_run_trigger']);
+  });
+
+  /* A user can name a claude.ai connector to either service anything, and
+     neither the gate nor another rule covers a name that says neither. */
+  it("asks by a rule before each of Linear's and GitHub's own writes on a connector named for neither, in every start, and before nothing else there", () => {
+    expect(ANY_CONNECTOR_WRITE_TOOLS).toHaveLength(13);
+    for (const write of ANY_CONNECTOR_WRITE_TOOLS) {
+      expect(WRITES, write).toContain(write);
+      expect(LINEAR_GITHUB_READ_TOOLS, write).not.toContain(write);
+    }
+    const others = [...LINEAR_GITHUB_READ_TOOLS, ...WRITES.filter((write) => !ANY_CONNECTOR_WRITE_TOOLS.includes(write)), 'create_page'];
+    /* The starts give two rule lists, one with the gate and one without, so
+       each list is tried once. */
+    const lists = new Map([...GATED_MODES.map((mode) => ({ ...START, mode })), ...UNGATED_STARTS].map((start) => {
+      const { rules, readGate: gate } = claudeAsks(SERVERS, start);
+      return [rules.join('\n'), { rules, gated: gate !== null }] as const;
+    }));
+    expect([...lists.values()].map((list) => list.gated)).toEqual([true, false]);
+    for (const list of lists.values()) {
+      const patterns = mcpRulePatterns(list.rules.filter((rule) => rule.startsWith('mcp__')));
+      const asked = (tool: string) => patterns.some((pattern) => pattern.test(`mcp__claude_ai_Tickets__${tool}`));
+      expect(ANY_CONNECTOR_WRITE_TOOLS.filter((write) => !asked(write)), `gated: ${list.gated}`).toEqual([]);
+      expect(others.filter(asked), `gated: ${list.gated}`).toEqual([]);
+    }
+    for (const tool of [...ANY_CONNECTOR_WRITE_TOOLS, ...others]) expect(gated(SERVERS, `mcp__claude_ai_Tickets__${tool}`), tool).toBe(false);
   });
 
   it("swaps only the Linear and GitHub servers' wildcards for their write rules, and adds the gate", () => {
@@ -460,15 +532,13 @@ describe('the asks by start mode', () => {
   });
 
   it('keeps every Linear and GitHub tool asking where the gate does not go in', () => {
-    for (const start of [
-      { ...START, mode: 'bypassPermissions' }, { ...START, claudeVersion: '2.1.294' }, { ...START, claudeVersion: null },
-      { ...START, mode: 'auto', hooksMayBeOff: true },
-    ]) {
+    for (const start of UNGATED_STARTS) {
       const { rules, readGate: gate } = claudeAsks(SERVERS, start);
       expect({ rules, gate }, JSON.stringify(start)).toEqual({ rules: buildAskRules(SERVERS), gate: null });
+      const patterns = mcpRulePatterns(rules);
       for (const server of [...SERVERS, ...CONNECTORS]) {
         for (const tool of [...WRITES, ...LINEAR_GITHUB_READ_TOOLS]) {
-          expect(rules.some((rule) => mcpRuleMatches(rule, `mcp__${server}__${tool}`)), `${server} ${tool}`).toBe(true);
+          expect(patterns.some((pattern) => pattern.test(`mcp__${server}__${tool}`)), `${server} ${tool}`).toBe(true);
         }
       }
     }

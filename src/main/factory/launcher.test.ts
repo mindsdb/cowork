@@ -2474,6 +2474,23 @@ describe('a launch on a yes', () => {
       const manualInPlace = await relaunchedSettings({ permission_pick: 'default', ask_first: true, worktree: null, cwd: PROJECT_FOLDER, extra_dirs: [] });
       expect(edits(manualInPlace.settings)).toEqual(NONE);
     });
+
+    it("asks before every edit of a coordinator in auto mode in the project's own folders, at its go and on a restore", async () => {
+      const coordinator = { flow_agent: 'coordinator', work_item_id: null, name: 'coord-alpha' } as const;
+      const inPlace = { allow: [], ask: [`Edit(/${PROJECT_FOLDER}/**)`, `Edit(/${LISTED_FOLDER}/**)`] };
+      const h = harness({
+        answer: { ...coordinator, start_line: 'You coordinate alpha.', mode: 'auto', permission_mode: 'auto' }, prepared: IN_PROJECT_FOLDERS,
+      });
+      expect((await createFactoryLauncher(h.deps).launch('ask_coord')).ok).toBe(true);
+      expect(flagValue(h.hosts[0].started[0].args, '--permission-mode')).toBe('auto');
+      expect(vi.mocked(h.client.putHostedTab).mock.calls[0][1].worktree).toBeNull();
+      expect(edits(vi.mocked(h.deps.writeFolder).mock.calls[0][1].settings as SessionSettings)).toEqual(inPlace);
+      const restored = await relaunchedSettings({
+        ...coordinator, permission_pick: 'auto', permission_mode: 'auto', worktree: null, cwd: PROJECT_FOLDER, extra_dirs: [LISTED_FOLDER],
+      });
+      expect(flagValue(restored.args, '--permission-mode')).toBe('auto');
+      expect(edits(restored.settings)).toEqual(inPlace);
+    });
   });
 
   it('names the memory folder in settings.json only when one is in effect', async () => {
