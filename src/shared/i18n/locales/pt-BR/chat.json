@@ -841,6 +841,7 @@
   },
   "browser": {
     "close": "Fechar navegador",
+    "resize": "Redimensionar o navegador",
     "shared": "Modo navegador",
     "title": "Navegador",
     "unreachable": "Não é possível acessar o navegador",
@@ -889,6 +890,7 @@
     "done": "Concluído",
     "takeOver": "Assumir o controle",
     "newTab": "Nova aba",
+    "closeTab": "Fechar {tab}",
     "closedTitle": "O navegador desta tarefa está fechado",
     "closedDescription": "{agent} o abre de novo quando precisar.",
     "squeezed": "Aumente a janela para ver a página",
@@ -937,6 +939,7 @@
       "thisTask": "Esta tarefa",
       "held": "Você está com este navegador: as abas aparecem quando você devolvê-lo.",
       "showing": "Exibindo",
+      "closeTab": "Fechar uma aba (salva para depois)",
       "closeOthers": "{count, plural, one {Fechar a outra aba (salva para depois)} other {Fechar as outras # abas (salvas para depois)}}",
       "noneMine": "Nenhum navegador aberto para esta tarefa.",
       "reopen": "Reabrir {tab}",

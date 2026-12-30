@@ -26,9 +26,11 @@ export function roleLabel(kind, role) {
   return tr(`roles.${ROLE_KEYS[kind]?.[role] || role}`);
 }
 
-/** The roles `kind` offers, as Select options. */
-export function roleOptions(kind) {
-  return (SHARE_ROLES[kind] || []).map((role) => ({ value: role, label: roleLabel(kind, role) }));
+/** The roles `kind` offers, as Select options; `editor` only with `editorOffered`, or to someone who has it. */
+export function roleOptions(kind, { editorOffered = true, role: held = null } = {}) {
+  return (SHARE_ROLES[kind] || [])
+    .filter((role) => role !== SHARE_ROLE.EDITOR || editorOffered || held === role)
+    .map((role) => ({ value: role, label: roleLabel(kind, role) }));
 }
 
 /** A general access choice: its icon, title and, for Restricted and a link, what it means. */

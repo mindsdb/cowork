@@ -841,6 +841,7 @@
   },
   "browser": {
     "close": "Close browser",
+    "resize": "Resize the browser",
     "shared": "Browser mode",
     "title": "Browser",
     "unreachable": "The browser isn't reachable",
@@ -889,6 +890,7 @@
     "done": "Done",
     "takeOver": "Take over",
     "newTab": "New tab",
+    "closeTab": "Close {tab}",
     "closedTitle": "This task's browser is closed",
     "closedDescription": "{agent} opens it again when it needs it.",
     "squeezed": "Make the window bigger to see the page",
@@ -937,6 +939,7 @@
       "thisTask": "This task",
       "held": "You have this browser: its tabs show when you hand it back.",
       "showing": "Showing",
+      "closeTab": "Close a tab (saved for later)",
       "closeOthers": "{count, plural, one {Close the other tab (saved for later)} other {Close the other # tabs (saved for later)}}",
       "noneMine": "No browser open for this task.",
       "reopen": "Reopen {tab}",

@@ -4,11 +4,13 @@ const tr = (key, vars) => i18n.t(`messages.browserSession.${key}`, { ns: 'projec
 /* The shared browser: the agent opened the person's browser, and on the web
    the chat shows its live viewer beside the conversation.
 
-   The server sends `response.browser_session_opened {session_id}`. It becomes
-   a `Browser` step on the turn, so it persists and replays with the
-   conversation like an artifact card. The step keeps the session id alone:
-   the web pane mints its own viewer link through POST /browse/embed each time
-   it shows the viewer, because the browser router honors a link once. */
+   The server sends `response.browser_session_opened {session_id, show?}`. It
+   becomes a `Browser` step on the turn, so it persists and replays with the
+   conversation like an artifact card. `show: true` is the agent asking the
+   app to open the pane, and the step counts those in `showSeq`. The step
+   keeps no viewer link: the web pane mints its own through POST /browse/embed
+   each time it shows the viewer, because the browser router honors a link
+   once. */
 
 export const BROWSER_BADGE = 'Browser';
 
@@ -76,7 +78,7 @@ export function browserStep(event, eventTs) {
     status: 'completed',
     startedAt: eventTs,
     completedAt: eventTs,
-    data: { sessionId },
+    data: event.show === true ? { sessionId, showSeq: 1 } : { sessionId },
     output: null,
     result: null,
     _isScratchpad: false,
@@ -85,10 +87,12 @@ export function browserStep(event, eventTs) {
 }
 
 /* One step per session per turn: a second event for the same session (the
-   tool opening it again) adds nothing. */
+   tool opening it again) adds nothing, and a show bumps the step's showSeq. */
 export function withBrowserStep(steps, step) {
-  const known = steps.some((s) => s.badge === BROWSER_BADGE && s.data?.sessionId === step.data.sessionId);
-  return known ? steps : [...steps, step];
+  const index = steps.findIndex((s) => s.badge === BROWSER_BADGE && s.data?.sessionId === step.data.sessionId);
+  if (index < 0) return [...steps, step];
+  if (!step.data.showSeq) return steps;
+  return steps.map((s, i) => (i === index ? { ...s, data: { ...s.data, showSeq: (s.data.showSeq || 0) + 1 } } : s));
 }
 
 // The session id of the newest Browser step in one turn's steps, or null.
