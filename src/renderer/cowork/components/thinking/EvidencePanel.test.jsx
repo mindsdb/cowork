@@ -6,7 +6,7 @@ vi.mock('../../../platform/host', () => ({
 }));
 
 import {
-  EVIDENCE_FOLD_DELAY_MS, EvidencePanel, IconStack,
+  EVIDENCE_FOLD_DELAY_MS, EvidencePanel, IconStack, SourceAnchor,
 } from './EvidencePanel';
 import { GENTLE_FOLD_MS } from '../../hooks/useFold';
 import { parseWebSources } from '../../lib/webSources';
@@ -178,5 +178,27 @@ describe('searching', () => {
   it('says only that it is searching when the step names no query', () => {
     render(<EvidencePanel webSources={null} searching={{ query: '' }} />);
     expect(screen.getByTestId('evidence-searching').textContent).toBe('Searching the web…');
+  });
+});
+
+describe('SourceAnchor', () => {
+  it('links a safe address, opening it through the host after onBeforeOpen', () => {
+    const order = [];
+    host.openExternal.mockImplementation(async () => { order.push('open'); });
+    render(<SourceAnchor url="https://a.example/p" onBeforeOpen={() => order.push('close')} data-testid="anchor">Open</SourceAnchor>);
+    const a = screen.getByTestId('anchor');
+    expect(a.tagName).toBe('A');
+    expect(a.getAttribute('href')).toBe('https://a.example/p');
+    expect(a.getAttribute('target')).toBe('_blank');
+    expect(a.getAttribute('rel')).toBe('noopener noreferrer');
+    fireEvent.click(a);
+    expect(order).toEqual(['close', 'open']);
+  });
+
+  it('renders anything else as plain text', () => {
+    render(<SourceAnchor url="javascript:alert(1)" data-testid="anchor">Open</SourceAnchor>);
+    const el = screen.getByTestId('anchor');
+    expect(el.tagName).toBe('SPAN');
+    expect(el.hasAttribute('href')).toBe(false);
   });
 });

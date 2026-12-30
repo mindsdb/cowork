@@ -28,7 +28,7 @@ import { GENTLE_FOLD_MS, prefersReducedMotion, useFold } from '../../hooks/useFo
 import clsx from 'clsx';
 import { Collapsible } from '../ui';
 import Ico from '../Icons';
-import { openMarkdownHref } from '../markdown/markdownLinks';
+import { isSafeExternalHref, openMarkdownHref } from '../markdown/markdownLinks';
 import { citedSourceNumbers } from '../../lib/webSources';
 import { localDate } from '../../lib/formatTime';
 import { useTranslation } from '../../../lib/i18n';
@@ -182,19 +182,31 @@ function useAnchoredFold(rootRef, open) {
   }, [rootRef, open]);
 }
 
-/** A link to a source's page: http(s) only (lib/webSources keeps no other),
- *  opened in a new tab through the host's opener, as an answer's own links
- *  are (markdownLinks). Shared by the cards, the footer and the chips. */
-export function sourceLinkProps(url) {
-  return {
-    href: url,
-    target: '_blank',
-    rel: 'noopener noreferrer',
-    onClick: (e) => {
-      e.preventDefault();
-      openMarkdownHref(url);
-    },
-  };
+/**
+ * A link to a source's page, as FigureMark's SourceLink does it: only a safe
+ * scheme (isSafeExternalHref; lib/webSources already keeps http(s) alone)
+ * becomes a link, opened in a new tab through the host's opener
+ * (markdownLinks); anything else renders as plain text. `onBeforeOpen` runs
+ * first (the citation popover closes). Shared by the cards, the step cards,
+ * the footer rows and the chips.
+ */
+export function SourceAnchor({ url, onBeforeOpen = null, children, ...rest }) {
+  if (!isSafeExternalHref(url)) return <span {...rest}>{children}</span>;
+  return (
+    <a
+      {...rest}
+      href={url}
+      target="_blank"
+      rel="noopener noreferrer"
+      onClick={(e) => {
+        e.preventDefault();
+        onBeforeOpen?.();
+        openMarkdownHref(url);
+      }}
+    >
+      {children}
+    </a>
+  );
 }
 
 /** The site's icon (the data:image URI the server sent with the source), or
@@ -255,8 +267,8 @@ function EvidenceCard({ source, cited, index, animate, folded = false }) {
   const date = sourceDate(source.publishedDate);
   const body = source.quote || source.title;
   return (
-    <a
-      {...sourceLinkProps(source.url)}
+    <SourceAnchor
+      url={source.url}
       data-testid="evidence-card"
       data-source-n={source.n}
       data-cited={cited ? '' : undefined}
@@ -291,7 +303,7 @@ function EvidenceCard({ source, cited, index, animate, folded = false }) {
           {source.quote ? t('evidence.quote', { quote: source.quote }) : body}
         </span>
       )}
-    </a>
+    </SourceAnchor>
   );
 }
 

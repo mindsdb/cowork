@@ -14,7 +14,7 @@
 import { createContext, memo, useContext, useMemo, useState } from 'react';
 import clsx from 'clsx';
 import { Collapsible } from '../ui';
-import { IconStack, SourceFavicon, sourceLinkProps } from './EvidencePanel';
+import { IconStack, SourceAnchor, SourceFavicon } from './EvidencePanel';
 import { allTurnSources, citedTurnSources, citesWithChips, sourcesForStep } from '../../lib/webSources';
 import { useTranslation } from '../../../lib/i18n';
 
@@ -73,8 +73,8 @@ export function useTurnSources() {
 function StepSourceCard({ source, animate, index }) {
   const { t } = useTranslation('chat');
   return (
-    <a
-      {...sourceLinkProps(source.url)}
+    <SourceAnchor
+      url={source.url}
       data-testid="step-source-card"
       className={clsx(
         'flex min-w-0 max-w-full flex-col gap-0.5 rounded-md border border-solid border-line px-2 py-1.5 text-left no-underline sm:max-w-[260px]',
@@ -93,7 +93,7 @@ function StepSourceCard({ source, animate, index }) {
           {source.quote ? t('evidence.quote', { quote: source.quote }) : source.title}
         </span>
       )}
-    </a>
+    </SourceAnchor>
   );
 }
 
@@ -136,8 +136,8 @@ export function StepSourceCards({ step, last = false }) {
 function CitedRow({ source, number }) {
   return (
     <li>
-      <a
-        {...sourceLinkProps(source.url)}
+      <SourceAnchor
+        url={source.url}
         data-testid="footer-cited"
         data-source-n={source.n}
         className="flex min-w-0 gap-2 rounded-md px-1 py-1 text-left no-underline hover:bg-surface-2/60 focus-visible:outline-2 focus-visible:outline-accent"
@@ -151,7 +151,7 @@ function CitedRow({ source, number }) {
           </span>
           {source.quote && <span className="truncate text-xs text-ink-3">{source.quote}</span>}
         </span>
-      </a>
+      </SourceAnchor>
     </li>
   );
 }
@@ -160,8 +160,8 @@ function CitedRow({ source, number }) {
 function ConsultedRow({ source }) {
   return (
     <li>
-      <a
-        {...sourceLinkProps(source.url)}
+      <SourceAnchor
+        url={source.url}
         data-testid="footer-consulted"
         data-source-n={source.n}
         className="flex min-w-0 items-center gap-1.5 rounded-md px-1 py-0.5 text-left text-sm no-underline hover:bg-surface-2/60 focus-visible:outline-2 focus-visible:outline-accent"
@@ -169,7 +169,7 @@ function ConsultedRow({ source }) {
         <SourceFavicon icon={source.icon} />
         <span className="flex-none text-ink-3">{source.site}</span>
         {source.title && <span className="min-w-0 truncate text-ink-2">{source.title}</span>}
-      </a>
+      </SourceAnchor>
     </li>
   );
 }
