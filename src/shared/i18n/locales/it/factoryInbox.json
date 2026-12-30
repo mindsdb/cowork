@@ -831,7 +831,9 @@
     },
     "notes_answered": "{agent} ha risposto alle tue note",
     "reminder_due": "È scaduto il tuo promemoria",
+    "stopped_by": "{agent} è stato fermato da {person}",
     "unnamed": {
+      "stoppedBy": "{agent} è stato fermato da un membro del tuo team",
       "permission": "{agent} chiede un’autorizzazione",
       "reachesPeople": "{agent} chiede di contattare altre persone",
       "findings": "Nuova scoperta",

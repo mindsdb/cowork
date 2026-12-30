@@ -633,6 +633,7 @@
       "agentEnded": "エージェントが終了しました",
       "agentInterrupted": "エージェントが中断されました",
       "agentRelaunched": "エージェントが再起動されました",
+      "agentStopped": "エージェントが停止されました",
       "agentFailed": "エージェントが失敗しました",
       "holdLost": "エージェントは回答を待っていません",
       "pageSuperseded": "このページの新しいバージョンがあります",

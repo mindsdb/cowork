@@ -567,6 +567,18 @@ describe('the Activity timeline', () => {
       .toEqual([['stop:3', true]]);
   });
 
+  it('marks a Stop in org mode as the user\'s only when they asked for it', () => {
+    const mine = [launching(1, 'build', 30, 'Build'), stopRequested(2, 'build', 26, 'a1'), stopped(3, 'build', 25, 'window', 'a1')]
+      .map(row => ({ ...row, user_id: 'ana' }));
+    const stop = mine[2];
+    const byCam = [...mine.slice(0, 2).map(row => ({ ...row, source: 'sidecar' })), { ...stop, source: 'sidecar', data: { ...stop.data, stopped_by: 'cam' } }];
+    const byYou = (events: WorkItemEvent[], reader: string | null) =>
+      activityEntries(entryOf([], []), [], [], undefined, { events, sends: [], comments: [] }, reader)
+        .flatMap(row => (row.type === 'stop' ? [row.byYou] : []));
+    expect([byYou(mine, 'ana'), byYou(mine, 'cam'), byYou(mine, '')]).toEqual([[true], [false], [false]]);
+    expect([byYou(byCam, 'ana'), byYou(byCam, 'cam')]).toEqual([[false], [true]]);
+  });
+
   it('says whether the agent wrote its note before it stopped', () => {
     const wrote = stopped(2, 'build', 20, 'sidecar', 'a1');
     const events = [{ ...wrote, data: { ...wrote.data, wrote_note: true } }, stopped(3, 'build', 10),

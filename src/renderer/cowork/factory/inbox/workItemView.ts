@@ -355,8 +355,9 @@ export type ActivityEntry =
   | { type: 'ask'; key: string; at: string; ask: FactoryAsk; agent: InboxAgent | undefined }
   | { type: 'launch'; key: string; at: string; agent: EntryAgent; launched: LaunchedPick }
   | { type: 'finish'; key: string; at: string; agent: EntryAgent | undefined }
-  /* A pause or a Stop. `byYou`: the window asked for it, as its
-     `stop.requested` event's source says. The `stopped` event's own source says only when the Stop
+  /* A pause or a Stop. `byYou`: the reader asked for it. A Stop by anyone
+     but the agent's author names them in `stopped_by`; the author's own comes
+     from the window, as its `stop.requested` event's source says. The `stopped` event's own source says only when the Stop
      took: `sidecar` for a Stop the sidecar held until the turn ended (a
      pause's wrap-up, or a Stop held while the agent waited on an ask or a
      usage limit), whoever asked for it. `wroteNote`: the agent wrote its
@@ -455,7 +456,7 @@ function commentPage(item: Pick<WorkItem, 'notes_page_id'>, pages: readonly Page
    it was a to-do. An entry names the agent's row when the snapshot lists
    the session, else the name and flow agent its launch recorded. */
 export function historyEntries(history: ActivityHistory, agents: ReadonlyMap<string, InboxAgent>,
-  pageOf: (pageId: string) => CommentPage): ActivityEntry[] {
+  pageOf: (pageId: string) => CommentPage, reader: string | null): ActivityEntry[] {
   const launches = new Map<string, EntryAgent>();
   for (const event of history.events) {
     const name = stringField(event.data, 'name');
@@ -494,8 +495,10 @@ export function historyEntries(history: ActivityHistory, agents: ReadonlyMap<str
       } });
     } else if (event.kind === 'stopped') {
       const attempt = stopAttempt(event);
+      const stopper = stringField(event.data, 'stopped_by');
+      const asked = attempt !== null && askedStops.has(attempt);
       entries.push({ type: 'stop', key: 'stop:' + event.seq, at: event.at, agent: agentOf(session),
-        byYou: attempt !== null && askedStops.has(attempt), wroteNote: event.data.wrote_note === true });
+        byYou: stopper === null ? asked && (reader === null || event.user_id === reader) : stopper === reader, wroteNote: event.data.wrote_note === true });
     } else if (ended) {
       if (!ends.has(ended)) ends.set(ended, entries.push({ type: 'finish', key: 'end:' + event.seq, at: event.at, agent: agentOf(ended) }) - 1);
     } else if (unhanded) {
@@ -545,11 +548,14 @@ export function pageAgent(page: Pick<PageSummary, 'writer_session_id' | 'writer_
    an agent's launch or end, its latest launch and a Done agent's finish come
    from the snapshot, and so does the end without a hand-off of an agent
    whose ended card is open, whatever its state, at the card's opening.
-   Entries at the same time keep that order. */
+   Entries at the same time keep that order. `reader` is the signed-in
+   person's user id in org mode, where a teammate can read the work item, and
+   null on the desktop, whose events are all its one person's. */
 export function activityEntries(entry: Pick<InboxEntry, 'item' | 'agents' | 'asks'>, findings: readonly PageSummary[],
-  description: readonly DescriptionChange[], creator?: InboxAgent, history: ActivityHistory = NO_HISTORY): ActivityEntry[] {
+  description: readonly DescriptionChange[], creator?: InboxAgent, history: ActivityHistory = NO_HISTORY,
+  reader: string | null = null): ActivityEntry[] {
   const agents = new Map(entry.agents.map(agent => [agent.session_id, agent]));
-  const past = historyEntries(history, agents, pageId => commentPage(entry.item, findings, pageId));
+  const past = historyEntries(history, agents, pageId => commentPage(entry.item, findings, pageId), reader);
   const launched = new Set(history.events.flatMap(event => (event.kind === 'session.launching' && event.session_id ? [event.session_id] : [])));
   const ended = new Set(history.events.flatMap(event => endedSession(event) ?? []));
   /* The open ended card of each session that has one. The sidecar opens it
