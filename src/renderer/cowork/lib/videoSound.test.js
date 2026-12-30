@@ -7,17 +7,24 @@ const audio = normalizeVideoAudio({
   music: { file: 'music.mp3', source: 'generated', prompt: 'upbeat', on: true, volume: 0.8 },
   voiceover: {
     file: 'voice.mp3', voice: { id: 'v1', name: 'Rachel' }, on: true, volume: 1, speed: 1,
-    lines: [{ start: 12, end: 15, text: 'Meet Acme.' }, { start: 2, end: 4, text: 'Hi.' }, { start: 5, end: 5, text: 'bad' }],
+    lines: [{ start: 12, end: 15, text: 'Meet Acme.' }, { start: 2, end: 4, text: 'Hi.' }, { start: 6, end: 5, text: 'bad' }, { start: 5, end: 5, text: 'Go.' }],
   },
   sfx: { file: '../escape.mp3' },
 });
+const noFiles = normalizeVideoAudio({ music: { source: 'generated', volume: 0.5 }, voiceover: { file: '', lines: [] }, sfx: {} });
 
 describe('a sidecar\'s sound tracks (ENG-6108)', () => {
   it('reads each stem, its mix and its lines, and drops a stem outside the folder', () => {
     expect(audio.music).toEqual({ file: 'music.mp3', on: true, volume: 0.8, source: 'generated', prompt: 'upbeat' });
     expect(audio.voice.voice).toEqual({ id: 'v1', name: 'Rachel' });
-    expect(audio.voice.lines.map((l) => l.text)).toEqual(['Hi.', 'Meet Acme.']);
+    // One ending before it starts goes; one said in an instant takes 0.1 s.
+    expect(audio.voice.lines.map((l) => l.text)).toEqual(['Hi.', 'Go.', 'Meet Acme.']);
+    expect(audio.voice.lines[1]).toMatchObject({ start: 5, end: 5.1 });
     expect(audio.sfx).toBeNull();
+    // A track with no file is no track, whatever else it says.
+    expect(noFiles).toEqual({ music: null, voice: null, sfx: null });
+    expect(normalizeVideoAudio({ music: { file: 'm.mp3', volume: 7 } }).music.volume).toBe(1);
+    expect(normalizeVideoAudio({ music: { file: 'm.mp3', volume: -1 } }).music.volume).toBe(0);
     expect(normalizeVideoAudio(null)).toEqual({ music: null, voice: null, sfx: null });
     // A stem is a plain audio file beside the video: no path, scheme, dot name or other type.
     for (const file of ['../music.mp3', 'a/b.mp3', 'https://x.example/m.mp3', 'javascript:x.mp3', '.mp3', '..mp3', 'music.html', 'mu..sic.mp3']) {
@@ -57,6 +64,9 @@ describe('the lanes\' change requests', () => {
     expect(request.options.anchor).toEqual({ kind: 'time', start: 12, end: 15, track: 'voice' });
     expect(request.options.scopeLine).toBe('Voice-over, 0:12–0:15 (scene: Features)');
     expect(soundRequest('line', { start: 1, end: 2, text: '  ' })).toBeNull();
+    // A line said in an instant still names 0.1 s.
+    expect(soundRequest('line', { start: 5, end: 5, text: 'Go.' }).options.anchor).toEqual({ kind: 'time', start: 5, end: 5.1, track: 'voice' });
+    expect(soundRequest('line', { start: 5.04, end: 5.06, text: 'Go.' }).options.anchor).toMatchObject({ start: 5, end: 5.1 });
   });
 
   it('names the new voice by name and id, and adds a missing track', () => {

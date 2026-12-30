@@ -65,6 +65,8 @@ export function videoSidecarUrl(url) {
 
 const MAX_LINES = 400;
 const MAX_LINE_CHARS = 1000;
+// The shortest span a voice-over line takes, in seconds: the precision a request names a time to.
+export const MIN_LINE_S = 0.1;
 // A sound stem's file: a plain audio file name beside the video (mp3, wav or
 // m4a, the types the server streams), never a path, a URL or a dot name.
 const STEM_FILE = /^(?!\.)[^\\/:]{1,200}\.(?:mp3|wav|m4a)$/i;
@@ -105,8 +107,9 @@ export function normalizeVideoAudio(raw) {
       .map((line) => {
         const start = seconds(line?.start);
         const end = seconds(line?.end);
-        if (start === null || end === null || end <= start) return null;
-        return { start, end, text: text(line.text, MAX_LINE_CHARS) };
+        if (start === null || end === null || end < start) return null;
+        // A line said in an instant (start == end) still takes MIN_LINE_S, so it can be shown and asked about.
+        return { start, end: Math.max(end, start + MIN_LINE_S), text: text(line.text, MAX_LINE_CHARS) };
       })
       .filter(Boolean)
       .sort((a, b) => a.start - b.start);

@@ -27,8 +27,10 @@
 //   and its text goes to the speech relay the server names (speechRelay.js),
 //   whose audio plays through the call's AudioContext and feeds the agent's
 //   meter. The person speaking cancels the reply there at once; the captions
-//   follow the audio. If the relay fails, the call starts again in GPT-Live's
-//   own voice with a quiet line (`relayNote`); the next call tries again.
+//   follow the audio. A session that still speaks (`textOnly: false`) is
+//   muted while the relay speaks. If the relay fails, that session is heard
+//   again; a text-only one starts again in GPT-Live's own voice. Either way
+//   with a quiet line (`relayNote`); the next call tries again.
 // - `signOff` (the card's Mute) has Anton say a short goodbye, then folds the
 //   card away (`closing`) and hangs up.
 // - A call that goes quiet (nobody speaks and Anton has no work running) for
@@ -479,6 +481,11 @@ export function injectionToRetry(injected, error = {}) {
  * computer did on earlier calls, or '': known from the start, and never
  * silencing the greeting (the task's context does).
  */
+
+// The ElevenLabs relay speaks for a session that still has its own voice (`textOnly: false`): that voice stays muted.
+function relayVoices(owner) {
+  return Boolean(owner?.relayMutesOwn && owner.relay && owner.relay.failed === false);
+}
 export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, update, onUtterance, onPartial = null, onSpeechStart, onTiming, onSpeechLog, onSaid = null, keepListening, waitingOnYes = null, screenWork = null }) {
   // idle | starting | live | ending | ended
   const [phase, setPhase] = useState('idle');
@@ -694,9 +701,9 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
     const rid = a.responseId?.() ?? null;
     if (owner.heldReply && owner.heldReply !== rid) {
       owner.heldReply = null;
-      owner.audio.muted = Boolean(owner.bargeMuted);
-      owner.relay?.setMuted(owner.audio.muted);
-      a.agentMuted(owner.audio.muted);
+      owner.audio.muted = Boolean(owner.bargeMuted) || relayVoices(owner);
+      owner.relay?.setMuted(Boolean(owner.bargeMuted));
+      a.agentMuted(Boolean(owner.bargeMuted));
     }
     if (!owner.heldReply && rid && a.ownReply?.() && waitingOnYesRef.current?.()) {
       owner.heldReply = rid;
@@ -717,10 +724,11 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
     const barge = owner.barge?.sample(agent > AGENT_AUDIBLE, user);
     if (barge && owner.audio) {
       owner.bargeMuted = barge === 'mute';
-      owner.audio.muted = owner.bargeMuted || Boolean(owner.heldReply);
-      owner.relay?.setMuted(owner.audio.muted);
+      const unheard = owner.bargeMuted || Boolean(owner.heldReply);
+      owner.audio.muted = unheard || relayVoices(owner);
+      owner.relay?.setMuted(unheard);
       // What plays muted is not heard: not in the call's history, not a reason to drop a line.
-      owner.arbiter.agentMuted(owner.audio.muted);
+      owner.arbiter.agentMuted(unheard);
       owner.transcript?.mark?.(barge === 'mute' ? 'barge_mute' : 'barge_unmute');
     }
     holdOwnReply(owner);
@@ -1304,7 +1312,9 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
         const voice = new MediaStream([e.track]);
         audio.srcObject = voice;
         audio.play().catch(() => {});
-        meters.current = { ...meters.current, agent: meter(voice) };
+        mine.ownMeter = meter(voice);
+        // While the relay speaks, its audio is what the call hears and measures.
+        meters.current = { ...meters.current, agent: mine.relay?.failed === false ? mine.relay.analyser : mine.ownMeter };
       });
       // The microphone opens while the session is made, not before it: the
       // offer carries an audio sender, and the track joins it when it's ready.
@@ -1411,6 +1421,9 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
           },
           onFail: (_reason, status) => relayFailedRef.current?.(mine, status),
         });
+        // A session that still speaks (`textOnly: false`, an older inference): its own voice is muted while the relay speaks.
+        mine.relayMutesOwn = created.relay.textOnly === false;
+        if (mine.relayMutesOwn) mine.audio.muted = true;
         meters.current = { ...meters.current, agent: mine.relay.analyser };
       }
       // The microphone, usually open by now; without it the call can't go on.
@@ -1528,6 +1541,12 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
     if (!owner || call.current !== owner || owner.ending) return;
     // 402 from the relay: the balance is low.
     setRelayNote(tr(status === 402 ? 'relayFallbackFunds' : 'relayFallback'));
+    // A session that speaks on its own goes on as it is: its voice is heard again.
+    if (owner.relayMutesOwn) {
+      owner.audio.muted = Boolean(owner.bargeMuted || owner.heldReply);
+      meters.current = { ...meters.current, agent: owner.ownMeter ?? null };
+      return;
+    }
     restart(owner.voice, opening.current === 'preview' ? 'preview' : 'fallback', { elevenlabs: false });
   }, [restart]);
   useInsertionEffect(() => {

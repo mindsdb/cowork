@@ -47,9 +47,9 @@ describe('the row form (ENG-6108)', () => {
 });
 
 describe('the voice card', () => {
-  it('reads voices from voice:<id> values, with their sample', () => {
+  it('reads voices from voice:<id> values (anything else on an option is ignored)', () => {
     expect(voiceCard({ options: [{ value: 'voice:a', label: 'Ada', detail: 'warm', preview: 'v/a.mp3' }] }))
-      .toEqual([{ id: 'a', value: 'voice:a', label: 'Ada', detail: 'warm', preview: 'v/a.mp3' }]);
+      .toEqual([{ id: 'a', value: 'voice:a', label: 'Ada', detail: 'warm' }]);
     expect(voiceCard({ options: [{ value: 'voice:a' }, { value: 'other' }] })).toBeNull();
     expect(voiceCard({ options: [] })).toBeNull();
   });

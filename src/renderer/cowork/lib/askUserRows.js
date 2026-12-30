@@ -10,8 +10,8 @@
 // "More options". The answer is the picked values, as the agent wrote them.
 //
 // The voice card: every value is `voice:<id>`. It draws each voice with a ▶
-// that plays the option's `preview` (a file in the conversation's project,
-// when the server passes one), and the first voice starts picked.
+// that plays the server's sample of that voice (when it has one), and the
+// first voice starts picked.
 
 const ROW_VALUE = /^(more:)?([a-z][a-z0-9_-]{0,31}):(.+)$/;
 const VOICE_VALUE = /^voice:(.+)$/;
@@ -86,7 +86,7 @@ export function orderedPicks(card, picked) {
 }
 
 /**
- * The voices of a voice card, `{ id, value, label, detail, preview }` each,
+ * The voices of a voice card, `{ id, value, label, detail }` each,
  * or null when it is not one (an option that isn't `voice:<id>`).
  */
 export function voiceCard(card) {
@@ -101,7 +101,6 @@ export function voiceCard(card) {
       value: option.value,
       label: option.label || match[1],
       detail: option.detail || '',
-      preview: typeof option.preview === 'string' ? option.preview : '',
     });
   }
   return voices;

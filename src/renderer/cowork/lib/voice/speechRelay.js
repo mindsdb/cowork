@@ -4,9 +4,15 @@
 //
 // The relay is cowork-server's own (`relay.url`, a path on our API such as
 // /api/v1/voice/relay), which holds the credential and passes the stream to
-// inference; this client connects to nothing else.
+// inference; this client connects to nothing else. Each connection needs a
+// single-use ticket: POST `relay.ticketUrl` {voice} (window-proof, like the
+// other realtime tickets), then open `url?ticket=…`. The ticket is never logged.
 //
-// The relay, as this client speaks to it (one WebSocket per call):
+// Inference closes a stream after 60 s with no frame from us (an
+// `idle_timeout` error, then close 1000). That is no failure: the relay
+// reconnects with a fresh ticket when the next reply starts, silently.
+//
+// The relay, as this client speaks to it (one WebSocket at a time):
 //   → {type: 'start', voice, model, output_format: 'pcm_24000'}   once, on open
 //   → {type: 'text', utterance, text}     each piece of a reply, as GPT-Live writes it
 //   → {type: 'flush', utterance}          the reply is complete: speak what is left,
@@ -15,8 +21,8 @@
 //   ← {type: 'audio', utterance, audio, alignment?}   base64 PCM16 LE, 24 kHz mono;
 //                                         alignment {chars: []} is what that audio says
 //   ← {type: 'done', utterance}           every piece of a flushed reply has been sent
-//   ← {type: 'error', code?, message?, utterance?}   with an utterance, about that
-//                                         one only (`utterance_flushed`); without, the call
+//   ← {type: 'error', code?, message?, utterance?}   with an utterance, or one of
+//                                         UTTERANCE_ERRORS, about one reply only; else the call
 //   ✕ close code 4000 + an HTTP status (4401, 4402, 4403, 4429): refused
 //
 // Every reply gets an utterance id of its own (u1, u2, …), made here: a flushed
@@ -27,16 +33,21 @@
 // end), and an underrun rebuilds it. Captions follow the audio: each piece of
 // text is shown when the audio that says it starts to play.
 //
-// Anything that goes wrong (no connection, an error, no audio for a reply)
-// calls `onFail` once; the call then goes on in GPT-Live's own voice.
+// Anything else that goes wrong (no ticket, no connection, an error, no audio
+// for a reply) calls `onFail` once; the call then goes on in GPT-Live's own voice.
 
 import { host } from '../../../platform/host';
+import { authFetch } from '../../api';
 
 export const SAMPLE_RATE = 24_000;
 export const OUTPUT_FORMAT = 'pcm_24000';
 const JITTER_MS = 120;
 const START_WAIT_MS = 250;
 const CONNECT_MS = 4_000;
+// Errors about one reply, which inference sends without naming it (yet): that reply is dropped, the call goes on.
+const UTTERANCE_ERRORS = new Set(['unknown_utterance', 'utterance_flushed', 'utterance_closing', 'too_many_utterances']);
+// What inference ends an idle stream with: reconnect later, silently.
+const IDLE_ERROR = 'idle_timeout';
 // Text sent and no audio back for this long: the relay is not speaking.
 const FIRST_AUDIO_MS = 4_000;
 // How far ahead of the clock a piece is scheduled, so it never starts late.
@@ -193,17 +204,39 @@ export function createPcmPlayer(context, { onSpoken = () => {}, onPlaying = () =
   };
 }
 
+/** A single-use relay ticket from `ticketUrl` (our API) for `voice`: the ticket, or throws with the HTTP status. */
+export async function mintRelayTicket(ticketUrl, voice) {
+  const path = relaySocketUrl(ticketUrl) ? ticketUrl : '';
+  if (!path) throw Object.assign(new Error('no ticket url'), { status: null });
+  const response = await authFetch(`${host.getApiOrigin()}${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ voice }),
+  });
+  if (!response.ok) throw Object.assign(new Error('ticket refused'), { status: response.status });
+  const body = await response.json().catch(() => null);
+  const ticket = typeof body?.ticket === 'string' ? body.ticket : '';
+  if (!ticket || ticket.length > 2_000) throw Object.assign(new Error('no ticket'), { status: null });
+  return ticket;
+}
+
 /**
- * The relay for one call. `relay` is the session answer's `{url, voice,
- * model}`; `context` the call's AudioContext.
+ * The relay for one call. `relay` is the session answer's `{url, ticketUrl,
+ * voice, model}`; `context` the call's AudioContext. It connects at once, and
+ * again (a fresh ticket) for the next reply after an idle close.
  */
 export function createSpeechRelay({
   relay, context, onSpoken = () => {}, onPlaying = () => {}, onFail = () => {}, log = () => {},
   WebSocketImpl = typeof WebSocket === 'function' ? WebSocket : null,
+  mintTicket = mintRelayTicket,
 }) {
   const player = createPcmPlayer(context, { onSpoken, onPlaying });
   const url = relaySocketUrl(relay?.url);
   let socket = null;
+  // Whether a connection is being made (a ticket asked for, or a socket opening).
+  let connecting = false;
+  // The stream ended idle: the next reply reconnects.
+  let idle = false;
   let open = false;
   let failed = false;
   let closed = false;
@@ -232,7 +265,13 @@ export function createSpeechRelay({
   };
   const send = (message) => {
     if (failed || closed) return;
-    if (!open) { outbox.push(message); return; }
+    if (!open) {
+      // Only a reply's text opens a connection; a flush or cancel with none open has nothing to reach.
+      if (message.type !== 'text' && !connecting) return;
+      outbox.push(message);
+      if (!connecting) void connect();
+      return;
+    }
     try { socket.send(JSON.stringify(message)); } catch { fail('send'); }
   };
   // The text a piece of audio says: its alignment, else all that was sent and not yet claimed.
@@ -255,23 +294,89 @@ export function createSpeechRelay({
     return all.slice(from);
   };
 
-  if (!url || !WebSocketImpl || !context) {
-    // Nothing to connect to: failed from the start, told once the caller holds the relay.
-    queueMicrotask(() => fail(url ? 'unsupported' : 'no_url'));
-  } else {
-    try {
-      socket = new WebSocketImpl(url);
-    } catch {
-      queueMicrotask(() => fail('connect'));
+  // The stream closed idle: nothing of it is in flight; the next message reconnects.
+  const quietClose = () => {
+    socket = null;
+    open = false;
+    connecting = false;
+    idle = false;
+    // Nothing of the old stream comes back: its replies are done with.
+    current = null;
+    sent.clear();
+    claimed.clear();
+    clearTimeout(connectTimer);
+    clearTimeout(audioTimer);
+    audioTimer = null;
+    log({ event: 'relay_idle' });
+  };
+  const onMessage = (data) => {
+    if (failed || closed || typeof data !== 'string' || data.length > MAX_AUDIO_B64 + 4_096) return;
+    let message;
+    try { message = JSON.parse(data); } catch { return; }
+    if (!message || typeof message !== 'object' || typeof message.type !== 'string') return;
+    const id = message.utterance;
+    if (message.type === 'error') {
+      const code = typeof message.code === 'string' ? message.code : '';
+      if (code === IDLE_ERROR) { idle = true; return; }
+      // About one reply only: that reply is dropped, the call goes on.
+      if (typeof id === 'string' && id) { dropUtterance(id); return; }
+      if (UTTERANCE_ERRORS.has(code)) {
+        if (current) { cancelledKeys.add(current.key); dropUtterance(current.uid); }
+        return;
+      }
+      fail(code || 'relay_error');
+      return;
     }
-  }
-  if (socket) {
+    if (typeof id !== 'string' || cancelled.has(id) || !sent.has(id)) return;
+    if (message.type === 'audio') {
+      clearTimeout(audioTimer);
+      audioTimer = null;
+      if (typeof message.audio !== 'string') return;
+      player.push(decodePcm16(message.audio), textFor(id, message.alignment));
+    } else if (message.type === 'done') {
+      clearTimeout(audioTimer);
+      audioTimer = null;
+      const rest = textFor(id, null);
+      if (rest) player.push(new Float32Array(0), rest);
+      player.end();
+      // Done: nothing of it is left to cancel.
+      sent.delete(id);
+      claimed.delete(id);
+      if (current?.uid === id) current = null;
+    }
+  };
+  async function connect() {
+    if (failed || closed || connecting || socket) return;
+    if (!url || !WebSocketImpl || !context) {
+      fail(url ? 'unsupported' : 'no_url');
+      return;
+    }
+    connecting = true;
+    let ticket;
+    try {
+      ticket = await mintTicket(relay.ticketUrl, relay.voice);
+    } catch (err) {
+      connecting = false;
+      fail('ticket', Number.isInteger(err?.status) ? err.status : null);
+      return;
+    }
+    if (failed || closed) return;
+    let opened;
+    try {
+      opened = new WebSocketImpl(`${url}?ticket=${encodeURIComponent(ticket)}`);
+    } catch {
+      connecting = false;
+      fail('connect');
+      return;
+    }
+    socket = opened;
     connectTimer = setTimeout(() => fail('connect_timeout'), CONNECT_MS);
-    socket.addEventListener('open', () => {
-      if (failed || closed) return;
+    opened.addEventListener('open', () => {
+      if (failed || closed || socket !== opened) return;
       clearTimeout(connectTimer);
+      connecting = false;
       open = true;
-      socket.send(JSON.stringify({
+      opened.send(JSON.stringify({
         type: 'start',
         voice: relay.voice,
         ...(relay.model ? { model: relay.model } : {}),
@@ -279,42 +384,20 @@ export function createSpeechRelay({
       }));
       outbox.splice(0).forEach(send);
     });
-    socket.addEventListener('message', ({ data }) => {
-      if (failed || closed || typeof data !== 'string' || data.length > MAX_AUDIO_B64 + 4_096) return;
-      let message;
-      try { message = JSON.parse(data); } catch { return; }
-      if (!message || typeof message !== 'object' || typeof message.type !== 'string') return;
-      const id = message.utterance;
-      const known = typeof id === 'string' && sent.has(id);
-      if (message.type === 'error') {
-        // About one utterance only (`utterance_flushed`, one cancelled meanwhile): that reply is dropped, the call goes on.
-        if (typeof id === 'string' && id) { dropUtterance(id); return; }
-        fail(typeof message.code === 'string' ? message.code : 'relay_error');
-        return;
-      }
-      if (typeof id !== 'string' || cancelled.has(id) || !known) return;
-      if (message.type === 'audio') {
-        clearTimeout(audioTimer);
-        if (typeof message.audio !== 'string') return;
-        player.push(decodePcm16(message.audio), textFor(id, message.alignment));
-      } else if (message.type === 'done') {
-        clearTimeout(audioTimer);
-        const rest = textFor(id, null);
-        if (rest) player.push(new Float32Array(0), rest);
-        player.end();
-        sent.delete(id);
-        claimed.delete(id);
-      }
-    });
-    socket.addEventListener('error', () => fail('socket_error'));
+    opened.addEventListener('message', ({ data }) => { if (socket === opened) onMessage(data); });
+    opened.addEventListener('error', () => { if (socket === opened && !idle) fail('socket_error'); });
     // 4000 + an HTTP status: the relay refused (4401 sign-in, 4402 funds, 4403 not allowed, 4429 busy).
-    socket.addEventListener('close', (event) => {
-      if (closed) return;
+    // A clean close, or one after `idle_timeout`, is the stream going idle: reconnect later.
+    opened.addEventListener('close', (event) => {
+      if (closed || socket !== opened) return;
       const code = Number(event?.code);
+      if (idle || code === 1000) { quietClose(); return; }
       const status = code >= 4000 && code < 5000 ? code - 4000 : null;
       fail(status ? `refused_${status}` : 'closed', status);
     });
   }
+  // Connected at once, so the first reply doesn't wait; told of a failure once the caller holds the relay.
+  queueMicrotask(() => { void connect(); });
 
   return {
     analyser: player.analyser,
@@ -346,11 +429,12 @@ export function createSpeechRelay({
     cancel() {
       clearTimeout(audioTimer);
       audioTimer = null;
-      if (current && !current.flushed) send({ type: 'cancel', utterance: current.uid });
       if (current) cancelledKeys.add(current.key);
-      // A flushed reply still playing stops here too; the relay drops what it has left of it.
-      sent.forEach((_, uid) => { if (uid !== current?.uid) send({ type: 'cancel', utterance: uid }); cancelled.add(uid); });
-      if (current) cancelled.add(current.uid);
+      // Every utterance the relay may still speak: the open one, and any flushed whose done hasn't come.
+      // One whose done came is complete there (`sent` no longer holds it): nothing to cancel.
+      const live = new Set(sent.keys());
+      if (current && !current.flushed) live.add(current.uid);
+      live.forEach((uid) => { send({ type: 'cancel', utterance: uid }); cancelled.add(uid); });
       current = null;
       sent.clear();
       claimed.clear();

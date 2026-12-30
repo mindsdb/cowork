@@ -5,6 +5,7 @@
 // Pure, so the wording and the anchors are tested directly.
 
 import i18n from '../../lib/i18n';
+import { MIN_LINE_S } from './videoSidecar';
 import { formatTimeRange, timeScopeLine } from './videoTime';
 
 const tr = (key, vars) => i18n.t(`video.sound.${key}`, { ns: 'artifacts', ...vars });
@@ -110,7 +111,10 @@ export function soundRequest(kind, data = {}, { scenes = [] } = {}) {
     case 'line': {
       const text = String(data.text || '').trim();
       if (!text || !Number.isFinite(data.start) || !Number.isFinite(data.end)) return null;
-      const anchor = { kind: 'time', start: Math.round(data.start * 10) / 10, end: Math.round(data.end * 10) / 10, track: 'voice' };
+      const start = Math.round(data.start * 10) / 10;
+      // A line said in an instant still names a span: MIN_LINE_S at least.
+      const end = Math.max(Math.round(data.end * 10) / 10, Math.round((start + MIN_LINE_S) * 10) / 10);
+      const anchor = { kind: 'time', start, end, track: 'voice' };
       return { message: tr('request.line', { text }), options: trackScope(anchor, scenes) };
     }
     case 'add':
