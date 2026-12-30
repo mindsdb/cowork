@@ -128,14 +128,7 @@
     "sentBack": {
       "group": "Your note and why {agent} didn’t start",
       "noteTitle": "Your note for the next run",
-      "revised": {
-        "start_work": "You revised the plan at the hand-off · {time}",
-        "build": "You revised the build at the hand-off · {time}",
-        "review": "You revised the review at the hand-off · {time}",
-        "debug": "You revised the debug run at the hand-off · {time}",
-        "answer": "You revised the answer at the hand-off · {time}",
-        "pr_review": "You revised the PR review at the hand-off · {time}"
-      },
+      "sent": "You sent {agent} back · {time}",
       "refusedTitle": "{agent}’s new run didn’t start",
       "extraFolder": "One of the project’s extra folders is missing, moved or can’t be read: {folder}. Start {agent} again once the folder is back.",
       "extraFolderUnnamed": "One of the project’s extra folders is missing, moved or can’t be read. Start {agent} again once the folder is back.",
@@ -152,6 +145,18 @@
     "notNow": "Not now",
     "signOff": "Sign off",
     "sendBack": "Send back",
+    "sendBackTo": {
+      "open": "Send back to {agent}",
+      "note": "Note for {agent}’s new run",
+      "placeholder": "What should {agent} change?",
+      "send": "Run {agent} again",
+      "keepsDraft": "{agent} starts a new run and revises this draft with your note.",
+      "keepsCommits": "{agent} starts a new run on this branch. It keeps the commits and plans again before it codes.",
+      "keepsCommitsThen": "{agent} starts a new run on this branch. It keeps the commits and plans again before it codes. {next} runs again after you sign off {agent}.",
+      "draft": "{agent}’s draft",
+      "report": "{agent}’s report",
+      "openReport": "Open report"
+    },
     "signOffTo": {
       "start": {
         "start_work": "Start plan",
@@ -167,16 +172,6 @@
       "postReview": "Post review"
     },
     "signOffStarts": "Sign off {agent} and start {next}",
-    "revise": {
-      "start_work": "Revise plan",
-      "build": "Revise build",
-      "review": "Revise review",
-      "debug": "Revise debug",
-      "answer": "Revise answer",
-      "pr_review": "Revise PR review"
-    },
-    "reviseNote": "Note for {agent}",
-    "revisePlaceholder": "What should {agent} change?",
     "nextPicks": "{agent}’s picks: {picks}",
     "nextPicksTitle": "{agent}’s picks",
     "stopHere": {

@@ -128,14 +128,7 @@
     "sentBack": {
       "group": "Tu nota y por qué {agent} no se inició",
       "noteTitle": "Tu nota para la próxima ejecución",
-      "revised": {
-        "start_work": "Revisaste el plan en el traspaso · {time}",
-        "build": "Revisaste la compilación en el traspaso · {time}",
-        "review": "Revisaste la revisión en el traspaso · {time}",
-        "debug": "Revisaste la depuración en el traspaso · {time}",
-        "answer": "Revisaste la respuesta en el traspaso · {time}",
-        "pr_review": "Revisaste la revisión del PR en el traspaso · {time}"
-      },
+      "sent": "Devolviste el trabajo a {agent} · {time}",
       "refusedTitle": "La nueva ejecución de {agent} no se inició",
       "extraFolder": "Falta una de las carpetas adicionales del proyecto, se movió o no se puede leer: {folder}. Vuelve a iniciar {agent} cuando la carpeta esté de nuevo disponible.",
       "extraFolderUnnamed": "Falta una de las carpetas adicionales del proyecto, se movió o no se puede leer. Vuelve a iniciar {agent} cuando la carpeta esté de nuevo disponible.",
@@ -152,6 +145,18 @@
     "notNow": "Ahora no",
     "signOff": "Dar el visto bueno",
     "sendBack": "Devolver",
+    "sendBackTo": {
+      "open": "Devolver a {agent}",
+      "note": "Nota para la nueva ejecución de {agent}",
+      "placeholder": "¿Qué debe cambiar {agent}?",
+      "send": "Volver a ejecutar {agent}",
+      "keepsDraft": "{agent} inicia una nueva ejecución y corrige este borrador con tu nota.",
+      "keepsCommits": "{agent} inicia una nueva ejecución en esta rama. Conserva los commits y vuelve a planificar antes de escribir código.",
+      "keepsCommitsThen": "{agent} inicia una nueva ejecución en esta rama. Conserva los commits y vuelve a planificar antes de escribir código. {next} se ejecuta de nuevo después de que des el visto bueno a {agent}.",
+      "draft": "Borrador de {agent}",
+      "report": "Informe de {agent}",
+      "openReport": "Abrir informe"
+    },
     "signOffTo": {
       "start": {
         "start_work": "Iniciar planificación",
@@ -167,16 +172,6 @@
       "postReview": "Publicar revisión"
     },
     "signOffStarts": "Dar el visto bueno a {agent} e iniciar {next}",
-    "revise": {
-      "start_work": "Corregir planificación",
-      "build": "Corregir implementación",
-      "review": "Corregir revisión",
-      "debug": "Corregir depuración",
-      "answer": "Corregir respuesta",
-      "pr_review": "Corregir revisión de PR"
-    },
-    "reviseNote": "Nota para {agent}",
-    "revisePlaceholder": "¿Qué debe cambiar {agent}?",
     "nextPicks": "Selección de {agent}: {picks}",
     "nextPicksTitle": "Selección de {agent}",
     "stopHere": {

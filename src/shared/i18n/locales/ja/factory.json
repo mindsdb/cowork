@@ -192,14 +192,7 @@
     "sentBack": {
       "group": "メモと {agent} が開始しなかった理由",
       "noteTitle": "次回の実行へのメモ",
-      "revised": {
-        "start_work": "引き継ぎで計画を修正しました · {time}",
-        "build": "引き継ぎでビルドを修正しました · {time}",
-        "review": "引き継ぎでレビューを修正しました · {time}",
-        "debug": "引き継ぎでデバッグを修正しました · {time}",
-        "answer": "引き継ぎで回答を修正しました · {time}",
-        "pr_review": "引き継ぎで PR レビューを修正しました · {time}"
-      },
+      "sent": "{agent}に差し戻しました · {time}",
       "refusedTitle": "{agent} の新しい実行は開始しませんでした",
       "extraFolder": "プロジェクトの追加フォルダーの 1 つが見つからないか、移動されたか、読み取れません: {folder}。フォルダーが戻ったら、{agent} をもう一度開始してください。",
       "extraFolderUnnamed": "プロジェクトの追加フォルダーの 1 つが見つからないか、移動されたか、読み取れません。フォルダーが戻ったら、{agent} をもう一度開始してください。",
@@ -216,6 +209,18 @@
     "notNow": "今はしない",
     "signOff": "最終承認する",
     "sendBack": "差し戻す",
+    "sendBackTo": {
+      "open": "{agent}に差し戻す",
+      "note": "{agent}の新しい実行へのメモ",
+      "placeholder": "{agent}に何を変更してほしいですか？",
+      "send": "{agent}を再実行",
+      "keepsDraft": "{agent}が新しい実行を開始し、メモに沿ってこの下書きを修正します。",
+      "keepsCommits": "{agent}がこのブランチで新しい実行を開始します。コミットは残り、コードを書く前にもう一度プランを立てます。",
+      "keepsCommitsThen": "{agent}がこのブランチで新しい実行を開始します。コミットは残り、コードを書く前にもう一度プランを立てます。{agent}を最終承認すると、{next}がもう一度実行されます。",
+      "draft": "{agent}の下書き",
+      "report": "{agent}のレポート",
+      "openReport": "レポートを開く"
+    },
     "signOffTo": {
       "start": {
         "start_work": "計画を開始",
@@ -231,16 +236,6 @@
       "postReview": "レビューを投稿"
     },
     "signOffStarts": "{agent}を最終承認して{next}を開始",
-    "revise": {
-      "start_work": "計画をやり直す",
-      "build": "実装をやり直す",
-      "review": "レビューをやり直す",
-      "debug": "デバッグをやり直す",
-      "answer": "回答をやり直す",
-      "pr_review": "PRレビューをやり直す"
-    },
-    "reviseNote": "{agent}へのメモ",
-    "revisePlaceholder": "{agent}に何を変更してほしいですか？",
     "nextPicks": "{agent}の設定: {picks}",
     "nextPicksTitle": "{agent}の設定",
     "stopHere": {

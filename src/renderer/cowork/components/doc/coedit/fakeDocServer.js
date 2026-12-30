@@ -10,6 +10,8 @@ const refusal = (code, status = 409) => Object.assign(new Error(code), { status,
 export function createBackend(doc, { delay = () => 20 } = {}) {
   const server = createServer(doc);
   const editors = new Set();
+  const people = new Map(); // by the editor who shows them
+  const tellPeople = () => editors.forEach((e) => e.hearPeople());
   const backend = {
     server,
     coedit: true,
@@ -38,6 +40,7 @@ export function createBackend(doc, { delay = () => 20 } = {}) {
     const statuses = new Set();
     let onEvent = null;
     let last = 0;
+    let sentAt = 0;
     const deliver = (message) => {
       // In order, as one socket does.
       const at = Math.max(last, Date.now() + delay());
@@ -55,6 +58,8 @@ export function createBackend(doc, { delay = () => 20 } = {}) {
       'doc.open': ({ clientId, rev, token }) => {
         if (!token && !subscription) return deliver({ type: 'doc.closed', doc: 'a', reason: 'token' });
         subscription = { clientId, rev: server.rev() };
+        if (!people.has(editor)) people.set(editor, { id: clientId, userId: clientId, cursor: null, locked: [] });
+        setTimeout(tellPeople);
         return deliver({
           type: 'doc.opened', doc: 'a', clientId, canEdit: true, expiresIn: 300,
           lastSeq: server.applied.get(clientId) ?? null, batches: since(rev, clientId),
@@ -66,7 +71,9 @@ export function createBackend(doc, { delay = () => 20 } = {}) {
         if (code) deliver({ type: 'doc.refused', doc: 'a', seq: edit.seq, code });
         else editors.forEach((e) => e.news());
       },
-      'doc.close': () => { subscription = null; },
+      'doc.cursor': ({ cursor }) => { if (people.has(editor)) { people.get(editor).cursor = cursor; tellPeople(); } },
+      'doc.lock': ({ blocks }) => { if (people.has(editor)) { people.get(editor).locked = blocks; tellPeople(); } },
+      'doc.close': () => { subscription = null; people.delete(editor); tellPeople(); },
     };
     const connection = {
       sent: [],
@@ -79,7 +86,8 @@ export function createBackend(doc, { delay = () => 20 } = {}) {
         const message = JSON.parse(data);
         connection.sent.push(message);
         const { current } = editor;
-        setTimeout(() => { if (current === editor.current) heard[message.type](message); }, delay());
+        sentAt = Math.max(sentAt, Date.now() + delay());
+        setTimeout(() => { if (current === editor.current) heard[message.type](message); }, sentAt - Date.now());
         return true;
       },
     };
@@ -119,6 +127,12 @@ export function createBackend(doc, { delay = () => 20 } = {}) {
         tell();
         if (onEvent && !editor.mute) setTimeout(() => onEvent?.({ type: 'doc.updated' }), delay());
       },
+      hearPeople: () => {
+        if (!subscription) return;
+        const others = [...people].filter(([e]) => e !== editor).map(([, p]) => ({ ...p }));
+        if (others.length || editor.knew) deliver({ type: 'doc.presence', doc: 'a', people: others });
+        editor.knew = others.length > 0;
+      },
       close: (reason) => { subscription = null; deliver({ type: 'doc.closed', doc: 'a', reason }); },
       say: (message) => deliver({ doc: 'a', ...message }),
       /** The connection comes and goes: what was on its way is lost. */
@@ -126,6 +140,8 @@ export function createBackend(doc, { delay = () => 20 } = {}) {
         if (status === next) return;
         status = next;
         subscription = null;
+        people.delete(editor);
+        tellPeople();
         editor.current += 1;
         statuses.forEach((l) => l(next));
       },

@@ -128,14 +128,7 @@
     "sentBack": {
       "group": "Sua nota e por que {agent} não iniciou",
       "noteTitle": "Sua nota para a próxima execução",
-      "revised": {
-        "start_work": "Você revisou o plano na passagem · {time}",
-        "build": "Você revisou o build na passagem · {time}",
-        "review": "Você revisou a revisão na passagem · {time}",
-        "debug": "Você revisou a depuração na passagem · {time}",
-        "answer": "Você revisou a resposta na passagem · {time}",
-        "pr_review": "Você revisou a revisão do PR na passagem · {time}"
-      },
+      "sent": "Você devolveu o trabalho para {agent} · {time}",
       "refusedTitle": "A nova execução de {agent} não iniciou",
       "extraFolder": "Uma das pastas extras do projeto está ausente, foi movida ou não pode ser lida: {folder}. Inicie {agent} de novo quando a pasta voltar.",
       "extraFolderUnnamed": "Uma das pastas extras do projeto está ausente, foi movida ou não pode ser lida. Inicie {agent} de novo quando a pasta voltar.",
@@ -152,6 +145,18 @@
     "notNow": "Agora não",
     "signOff": "Validar",
     "sendBack": "Devolver",
+    "sendBackTo": {
+      "open": "Devolver para {agent}",
+      "note": "Nota para a nova execução de {agent}",
+      "placeholder": "O que {agent} deve mudar?",
+      "send": "Executar {agent} novamente",
+      "keepsDraft": "{agent} inicia uma nova execução e revisa este rascunho com a sua nota.",
+      "keepsCommits": "{agent} inicia uma nova execução nesta branch. Mantém os commits e planeja de novo antes de escrever código.",
+      "keepsCommitsThen": "{agent} inicia uma nova execução nesta branch. Mantém os commits e planeja de novo antes de escrever código. {next} é executada de novo depois que você validar {agent}.",
+      "draft": "Rascunho de {agent}",
+      "report": "Relatório de {agent}",
+      "openReport": "Abrir relatório"
+    },
     "signOffTo": {
       "start": {
         "start_work": "Iniciar planejamento",
@@ -167,16 +172,6 @@
       "postReview": "Publicar revisão"
     },
     "signOffStarts": "Validar {agent} e iniciar {next}",
-    "revise": {
-      "start_work": "Refazer planejamento",
-      "build": "Refazer implementação",
-      "review": "Refazer revisão",
-      "debug": "Refazer depuração",
-      "answer": "Refazer resposta",
-      "pr_review": "Refazer revisão de PR"
-    },
-    "reviseNote": "Nota para {agent}",
-    "revisePlaceholder": "O que {agent} deve mudar?",
     "nextPicks": "Escolhas de {agent}: {picks}",
     "nextPicksTitle": "Escolhas de {agent}",
     "stopHere": {

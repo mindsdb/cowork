@@ -1786,16 +1786,16 @@ describe('the hand-off from the click through the sender', () => {
     }
   });
 
-  /* Done-when 3: Revise build sends Build back with the note, and nothing
+  /* Done-when 3: Send back to Build sends Build back with the note, and nothing
      starts Review, even should Review's ask open. */
-  it('sends Build back with Revise build, records no start, and starts no Review', async () => {
+  it('sends Build back with Send back to Build, records no start, and starts no Review', async () => {
     const request = vi.spyOn(await import('./signOffStarts'), 'requestSignOffStart');
     const start = vi.fn<AnswerPath>(async () => undefined);
     const after = vi.fn(() => [review]);
     render(<Window first={buildSignOff} after={after} start={start} />);
-    await userEvent.click(screen.getByRole('button', { name: 'Revise build' }));
-    await userEvent.type(screen.getByRole('textbox', { name: 'Note for Build' }), 'Cover the empty export.');
-    await userEvent.click(screen.getByRole('button', { name: 'Revise build' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Send back to Build' }));
+    await userEvent.type(screen.getByRole('textbox', { name: 'Note for Build’s new run' }), 'Cover the empty export.');
+    await userEvent.click(screen.getByRole('button', { name: 'Run Build again' }));
     expect(after).toHaveBeenCalledExactlyOnceWith({ decision: 'send_back', opened_seq: 21, note: 'Cover the empty export.' });
     expect(request).not.toHaveBeenCalled();
     await settle();
