@@ -10,8 +10,9 @@
  * never attached during the person's turn. A step that ends during the
  * person's turn answers without the page, and a page read or screenshot that
  * control changed under answers 409. The API only hands the browser to the
- * person; only the person hands it back, with Done in the pane (over IPC from
- * the app's main frame), which records holder agent by person.
+ * person; the person hands it back, with Done in the pane (over IPC from the
+ * app's main frame), or a hand-over watch does it for them
+ * (browser-handover-watch.ts). Both record holder agent by person.
  *
  * At most MAX_LIVE_SESSIONS tasks stay live: opening another closes the least
  * recently used one, and the person's own use counts as use. A task idle for
