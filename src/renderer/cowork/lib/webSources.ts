@@ -213,28 +213,38 @@ function linkedUrls(answer: string): string[] {
   return out;
 }
 
+/** Whether the turn cites with [n] chips (a grounded direct answer), so a
+ *  source is known by its n. An agent turn has no chips. */
+export function citesWithChips(webSources: WebSources | null | undefined, stepSources: StepSources | null | undefined): boolean {
+  return !stepSources && citesInline(webSources);
+}
+
 /**
  * The source numbers the answer cited. A grounded direct answer cites with
- * [n] chips. An agent turn cites a source when a step's update said its text
- * cited the URL, or the final answer links to the page or its site.
+ * [n] chips (in order of n). An agent turn cites a source when a step's
+ * update said its text cited the URL, or the final answer links to the page
+ * or its site; the set is in order of first citation (the updates' citations
+ * as they came, then the answer's links as it reads).
  */
 export function citedTurnSources(
   answer: string | null | undefined,
   webSources: WebSources | null | undefined,
   stepSources: StepSources | null | undefined,
 ): Set<number> {
-  if (!stepSources && citesInline(webSources)) return new Set(citedSourceNumbers(answer, webSources));
+  if (citesWithChips(webSources, stepSources)) return new Set(citedSourceNumbers(answer, webSources));
   const sources = allTurnSources(webSources, stepSources);
   const keys = (list: string[]) => list.map(urlKey).filter((k): k is { full: string; host: string } => k !== null);
   // The model's own citations name pages; a link in the answer may name the site.
   const named = keys(stepSources?.citedUrls || []);
   const linked = keys(linkedUrls(answer || ''));
-  const fulls = new Set([...named, ...linked].map((k) => k.full));
-  const hosts = new Set(linked.map((k) => k.host));
+  const keyed = sources.map((src) => ({ n: src.n, key: urlKey(src.url) }));
   const cited = new Set<number>();
-  for (const src of sources) {
-    const key = urlKey(src.url);
-    if (key && (fulls.has(key.full) || hosts.has(key.host))) cited.add(src.n);
+  for (const { full } of named) {
+    for (const src of keyed) if (src.key?.full === full) cited.add(src.n);
+  }
+  for (const { full, host } of linked) {
+    for (const src of keyed) if (src.key?.full === full) cited.add(src.n);
+    for (const src of keyed) if (src.key?.host === host) cited.add(src.n);
   }
   return cited;
 }

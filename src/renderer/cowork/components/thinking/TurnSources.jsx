@@ -16,7 +16,7 @@ import clsx from 'clsx';
 import { Collapsible } from '../ui';
 import { IconStack, SourceFavicon, readEvidenceOpen, writeEvidenceOpen } from './EvidencePanel';
 import { openMarkdownHref } from '../markdown/markdownLinks';
-import { allTurnSources, citedTurnSources, sourcesForStep } from '../../lib/webSources';
+import { allTurnSources, citedTurnSources, citesWithChips, sourcesForStep } from '../../lib/webSources';
 import { useTranslation } from '../../../lib/i18n';
 
 /** @typedef {import('../../lib/webSources').WebSource} WebSource */
@@ -124,7 +124,7 @@ export function StepSourceCards({ step, last = false }) {
 }
 
 /** One cited source in the opened footer: its number, icon, site, title and a line of its quote. */
-function CitedRow({ source }) {
+function CitedRow({ source, number }) {
   return (
     <li>
       <a
@@ -132,7 +132,7 @@ function CitedRow({ source }) {
         data-testid="footer-cited"
         className="flex min-w-0 gap-2 rounded-md px-1 py-1 text-left no-underline hover:bg-surface-2/60 focus-visible:outline-2 focus-visible:outline-accent"
       >
-        <span className="w-5 flex-none text-right text-xs tabular-nums leading-5 text-ink-4">{source.n}</span>
+        <span className="w-5 flex-none text-right text-xs tabular-nums leading-5 text-ink-4">{number}</span>
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="flex min-w-0 items-center gap-1.5 text-sm">
             <SourceFavicon icon={source.icon} />
@@ -175,7 +175,14 @@ export const SourcesFooter = memo(function SourcesFooter({ webSources = null, st
   const sources = useMemo(() => allTurnSources(webSources, stepSources), [webSources, stepSources]);
   const cited = useMemo(() => citedTurnSources(content, webSources, stepSources), [content, webSources, stepSources]);
   if (sources.length === 0) return null;
-  const citedSources = sources.filter((src) => cited.has(src.n));
+  // A direct answer's list keeps each source's n, the number on its [n]
+  // chips. An agent's answer has no chips: its list counts 1, 2, … in the
+  // order the sources were first cited.
+  const chips = citesWithChips(webSources, stepSources);
+  const byN = new Map(sources.map((src) => [src.n, src]));
+  const citedSources = chips
+    ? sources.filter((src) => cited.has(src.n))
+    : [...cited].map((n) => byN.get(n)).filter(Boolean);
   const consulted = sources.filter((src) => !cited.has(src.n));
   const summary = citedSources.length === 0
     ? t('sources.summaryNone', { count: sources.length })
@@ -206,7 +213,7 @@ export const SourcesFooter = memo(function SourcesFooter({ webSources = null, st
         <div className="flex flex-col gap-2 pb-1">
           {citedSources.length > 0 && (
             <ol className="m-0 list-none p-0">
-              {citedSources.map((src) => <CitedRow key={src.n} source={src} />)}
+              {citedSources.map((src, i) => <CitedRow key={src.n} source={src} number={chips ? src.n : i + 1} />)}
             </ol>
           )}
           {consulted.length > 0 && (

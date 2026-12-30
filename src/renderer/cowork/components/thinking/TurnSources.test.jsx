@@ -46,7 +46,30 @@ describe('SourcesFooter', () => {
     // nasa.gov (cited_urls) and loc.gov (a link to the same site).
     expect(footerLine().textContent).toContain('Sources · 2 cited · 2 more');
     fireEvent.click(footerLine());
-    expect(screen.getAllByTestId('footer-cited').map((r) => r.textContent.match(/^\d+/)[0])).toEqual(['1', '4']);
+    // Numbered 1, 2 in the order first cited (nasa.gov in an update, then the
+    // answer's link), not by the turn-wide n.
+    expect(screen.getAllByTestId('footer-cited').map((r) => r.textContent.match(/^\d+/)[0])).toEqual(['1', '2']);
+    expect(screen.getAllByTestId('footer-cited').map((r) => r.textContent)).toEqual([
+      expect.stringContaining('nasa.gov'), expect.stringContaining('loc.gov'),
+    ]);
+  });
+
+  it("numbers an agent turn's cited sources by first citation, gaps in the turn-wide n closed", () => {
+    localStorage.setItem(EVIDENCE_OPEN_KEY, '1');
+    const later = steps([
+      [{ tool_use_id: 't1', sources: [src(3, 'nasa.gov'), src(9, 'loc.gov')], cited_urls: ['https://loc.gov/page-9'] }, 'tool:t1'],
+    ]);
+    render(<SourcesFooter stepSources={later} content="See https://nasa.gov/page-3." />);
+    expect(screen.getAllByTestId('footer-cited').map((r) => [r.textContent.match(/^\d+/)[0], r.textContent.includes('loc.gov')])).toEqual([
+      ['1', true], ['2', false],
+    ]);
+  });
+
+  it("keeps a direct answer's turn-wide n, to match its chips", () => {
+    localStorage.setItem(EVIDENCE_OPEN_KEY, '1');
+    const direct = parseWebSources({ route: 'direct', sources: [src(1, 'a.example'), src(2, 'b.example'), src(3, 'c.example')] });
+    render(<SourcesFooter webSources={direct} content="Per [3] and [1]." />);
+    expect(screen.getAllByTestId('footer-cited').map((r) => r.textContent.match(/^\d+/)[0])).toEqual(['1', '3']);
   });
 
   it('ignores [n] in an agent answer', () => {
