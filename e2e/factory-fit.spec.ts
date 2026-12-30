@@ -484,8 +484,8 @@ for (const { width, button } of [{ width: 1376, button: '1238 84 28' }, { width:
   }
 }
 
-/* Just above each width at which the list drops a part. */
-for (const width of [970, 690]) for (const language of ['en', 'de', 'fr', 'it', 'ja']) {
+/* Just above each width at which the list drops a part or narrows its names. */
+for (const width of [1011, 970, 721, 690]) for (const language of ['en', 'de', 'fr', 'it', 'ja']) {
   test(`the Agents list leaves its line and its attempts link room in a ${width}px pane with Show cost on, in ${language}`, async ({ page }) => {
     await page.addInitScript(lang => localStorage.setItem('cowork.language', lang), language);
     await open(page, 'agents&cost=1', width);

@@ -330,3 +330,20 @@
   .factory-agents .factory-row__detail { padding-left: 112px; }
   .factory-agents__nested { --nest-step: 4px; --nest-left: 6px; }
 }
+/* Just above each narrower layout, the cost column would leave the line too
+   little room beside the full name column, so the name column gives some up. */
+@container (960px < width <= 1010px) {
+  .factory-agents:has(.factory-agents__cost) .factory-row__line {
+    grid-template-columns:
+      [name] 120px [state] minmax(170px, max-content) [line] minmax(0, 1fr) [harness] auto var(--cost) [act] 84px [menu] 26px;
+  }
+  .factory-agents:has(.factory-agents__cost) .factory-row__detail { padding-left: 172px; }
+  .factory-agents:has(.factory-agents__cost) .factory-agents__nested { --nest-step: 10px; }
+}
+@container (680px < width <= 720px) {
+  .factory-agents:has(.factory-agents__cost) .factory-row__line {
+    grid-template-columns: [name] 96px [state] minmax(158px, max-content) [line] minmax(0, 1fr) var(--cost) [act] 84px [menu] 26px;
+  }
+  .factory-agents:has(.factory-agents__cost) .factory-row__detail { padding-left: 148px; }
+  .factory-agents:has(.factory-agents__cost) .factory-agents__nested { --nest-step: 6px; }
+}
