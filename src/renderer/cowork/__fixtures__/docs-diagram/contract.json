@@ -1,14 +1,29 @@
 {
-  "mermaid_version": "11.17.2",
+  "mermaid_version": "12.4.1",
   "config": {
     "startOnLoad": false,
     "securityLevel": "strict",
     "theme": "base",
     "fontFamily": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, Helvetica, Arial, sans-serif",
     "htmlLabels": false,
+    "layout": "dagre",
+    "look": "classic",
     "flowchart": {
-      "htmlLabels": false
+      "htmlLabels": false,
+      "minNodeWidth": 0,
+      "wrappingWidth": 200
     },
+    "state": {
+      "minNodeWidth": 0,
+      "wrappingWidth": 200
+    },
+    "mindmap": {
+      "layout": "cose-bilkent"
+    },
+    "swimlane": {
+      "layout": "swimlane"
+    },
+    "themeCSS": ".mindmap-node line{stroke-width:0}",
     "gantt": {
       "useWidth": 648,
       "axisFormat": "%m-%d"
@@ -169,13 +184,10 @@
     }
   },
   "classdef_types": [
-    "flowchart",
     "flowchart-v2",
     "flowchart-elk",
     "swimlane",
-    "state",
     "stateDiagram",
-    "class",
     "classDiagram",
     "er",
     "requirement",

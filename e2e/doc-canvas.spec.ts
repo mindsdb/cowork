@@ -681,6 +681,27 @@ test.describe('a Mermaid diagram', () => {
   });
 });
 
+for (const theme of ['light', 'dark']) {
+  test(`a mind map's labels are in the middle of their shapes in ${theme}`, async ({ page }) => {
+    await page.goto(`/?doc=mindmap&theme=${theme}`);
+    await expect(picture(page, 'mindmap')).toBeVisible();
+    const nodes = await picture(page, 'mindmap').evaluate((el: HTMLImageElement) => {
+      const holder = document.body.appendChild(document.createElement('div'));
+      holder.innerHTML = decodeURIComponent(el.src.slice(el.src.indexOf(',') + 1));
+      const middle = (part: Element) => { const box = part.getBoundingClientRect(); return box.x + box.width / 2; };
+      const all = [...holder.querySelectorAll('.mindmap-node')].map((node) => {
+        const label = node.querySelector('text')!;
+        return { name: label.textContent!.trim(), off: Math.abs(middle(label) - middle(node.querySelector('.label-container, .node-bkg')!)) };
+      });
+      holder.remove();
+      return all;
+    });
+    expect(nodes.map((node) => node.name).sort()).toEqual(['Hexagon', 'Plain', 'Product launch', 'Rounded', 'Square']);
+    for (const { name, off } of nodes) expect(off, name).toBeLessThan(2);
+    await page.screenshot({ path: test.info().outputPath(`mindmap-${theme}.png`), fullPage: true });
+  });
+}
+
 test.describe('the colours of a Mermaid diagram', () => {
   // The names' tones: __fixtures__/docs-diagram/contract.json.
   const GREEN = { light: ['#e1f3e6', '#1c6236'], dark: ['#173826', '#9fdcb2'] };
