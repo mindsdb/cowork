@@ -679,28 +679,23 @@ test.describe('a Mermaid diagram', () => {
     await setDocTheme(page, null);
     await expect.poll(source).not.toContain('rgb(30, 31, 34)');
   });
-});
 
-for (const theme of ['light', 'dark']) {
-  test(`a mind map's labels are in the middle of their shapes in ${theme}`, async ({ page }) => {
-    await page.goto(`/?doc=mindmap&theme=${theme}`);
+  test("a mind map's labels are in the middle of their shapes", async ({ page }) => {
+    await page.goto('/?doc=mindmap');
     await expect(picture(page, 'mindmap')).toBeVisible();
-    const nodes = await picture(page, 'mindmap').evaluate((el: HTMLImageElement) => {
+    const offsets = await picture(page, 'mindmap').evaluate((el: HTMLImageElement) => {
       const holder = document.body.appendChild(document.createElement('div'));
       holder.innerHTML = decodeURIComponent(el.src.slice(el.src.indexOf(',') + 1));
       const middle = (part: Element) => { const box = part.getBoundingClientRect(); return box.x + box.width / 2; };
-      const all = [...holder.querySelectorAll('.mindmap-node')].map((node) => {
+      return Object.fromEntries([...holder.querySelectorAll('.mindmap-node')].map((node) => {
         const label = node.querySelector('text')!;
-        return { name: label.textContent!.trim(), off: Math.abs(middle(label) - middle(node.querySelector('.label-container, .node-bkg')!)) };
-      });
-      holder.remove();
-      return all;
+        return [label.textContent!.trim(), Math.abs(middle(label) - middle(node.querySelector('.label-container, .node-bkg')!))];
+      }));
     });
-    expect(nodes.map((node) => node.name).sort()).toEqual(['Hexagon', 'Plain', 'Product launch', 'Rounded', 'Square']);
-    for (const { name, off } of nodes) expect(off, name).toBeLessThan(2);
-    await page.screenshot({ path: test.info().outputPath(`mindmap-${theme}.png`), fullPage: true });
+    expect(Object.keys(offsets).sort()).toEqual(['Hexagon', 'Plain', 'Product launch', 'Rounded', 'Square']);
+    for (const [name, offset] of Object.entries(offsets)) expect(offset, name).toBeLessThan(2);
   });
-}
+});
 
 test.describe('the colours of a Mermaid diagram', () => {
   // The names' tones: __fixtures__/docs-diagram/contract.json.

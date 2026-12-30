@@ -118,7 +118,7 @@ const colors = {
     ],
   }],
 };
-// ?doc=mindmap: every shape a mind map's node can be a box of.
+// ?doc=mindmap: a node of each common shape.
 const mindmap = {
   ...initial,
   tabs: [{

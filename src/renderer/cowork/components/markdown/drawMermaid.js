@@ -12,17 +12,15 @@ import { MERMAID_LIMITS, mermaidThemeVariables, svgDataUrl } from './utils';
 // it loops up to while drawing, which would freeze the window.
 const SECURE = ['secure', 'securityLevel', 'startOnLoad', 'maxTextSize', 'suppressErrorRendering', 'maxEdges', 'THEME_COLOR_LIMIT'];
 
-// Mermaid 12 changed its defaults: these keep a diagram's shape as its author saw it.
+// Mermaid 12 changed its defaults. The look, layouts and widths here are the
+// earlier ones, so a diagram keeps the shape its author saw.
 const SHAPE = {
-  layout: 'dagre',
   look: 'classic',
-  flowchart: { htmlLabels: false, minNodeWidth: 0, wrappingWidth: 200 },
-  state: { minNodeWidth: 0, wrappingWidth: 200 },
-  // These two would take the general `layout` instead of their own.
-  mindmap: { layout: 'cose-bilkent' },
-  swimlane: { layout: 'swimlane' },
-  // The classic look draws a line under a mind map's plain nodes.
-  themeCSS: '.mindmap-node line{stroke-width:0}',
+  flowchart: { htmlLabels: false, layout: 'dagre', minNodeWidth: 0, wrappingWidth: 200 },
+  state: { layout: 'dagre', minNodeWidth: 0, wrappingWidth: 200 },
+  class: { layout: 'dagre' },
+  er: { layout: 'dagre' },
+  requirement: { layout: 'dagre' },
 };
 
 // A doc's page draws with the same settings (cowork-server,

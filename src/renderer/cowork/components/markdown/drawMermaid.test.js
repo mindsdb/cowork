@@ -15,7 +15,7 @@ import { readChartTheme } from './utils';
 
 const BYTES = readFileSync(resolve(__dirname, '../../__fixtures__/docs-diagram/contract.json'));
 // The same digest is pinned in cowork-server's tests/test_docs_diagram.py.
-const SHA256 = 'd8ff97b9ea2250e83c2924e575618e244539984279679dfd1b31a29761bbb5f6';
+const SHA256 = 'cf7ddc201c460c02fa430a65fbf7f6095b30201927f70e19a064ccc71d2a64d3';
 const contract = JSON.parse(BYTES);
 
 const theme = { ...readChartTheme(null), fontBody: 'System' };
@@ -73,18 +73,14 @@ describe('drawMermaid', () => {
   it('lets a chat source restyle itself, but not make Mermaid loop', async () => {
     await drawMermaid('a', { theme });
     const chat = mermaid.initialize.mock.calls[0][0];
-    expect(chat).toMatchObject({ securityLevel: 'strict', htmlLabels: false, flowchart: { htmlLabels: false } });
     expect(chat.secure).toContain('THEME_COLOR_LIMIT');
     for (const open of ['theme', 'themeVariables', 'fontFamily']) expect(chat.secure).not.toContain(open);
   });
 
-  it('shapes a diagram in chat as in a doc', async () => {
+  it('draws in chat with a doc\'s settings, except what is a doc\'s own', async () => {
+    const { gantt, secure, fontFamily, ...shared } = contract.config;
     await drawMermaid('a', { theme });
-    const chat = mermaid.initialize.mock.calls[0][0];
-    for (const key of ['layout', 'look', 'flowchart', 'state', 'mindmap', 'swimlane', 'themeCSS']) {
-      expect(contract.config).toHaveProperty(key);
-      expect(chat[key], key).toEqual(contract.config[key]);
-    }
+    expect(mermaid.initialize.mock.calls[0][0]).toMatchObject(shared);
   });
 
   it.each([

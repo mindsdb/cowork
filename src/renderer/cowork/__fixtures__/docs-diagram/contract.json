@@ -6,24 +6,27 @@
     "theme": "base",
     "fontFamily": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, Helvetica, Arial, sans-serif",
     "htmlLabels": false,
-    "layout": "dagre",
     "look": "classic",
     "flowchart": {
       "htmlLabels": false,
+      "layout": "dagre",
       "minNodeWidth": 0,
       "wrappingWidth": 200
     },
     "state": {
+      "layout": "dagre",
       "minNodeWidth": 0,
       "wrappingWidth": 200
     },
-    "mindmap": {
-      "layout": "cose-bilkent"
+    "class": {
+      "layout": "dagre"
     },
-    "swimlane": {
-      "layout": "swimlane"
+    "er": {
+      "layout": "dagre"
     },
-    "themeCSS": ".mindmap-node line{stroke-width:0}",
+    "requirement": {
+      "layout": "dagre"
+    },
     "gantt": {
       "useWidth": 648,
       "axisFormat": "%m-%d"
@@ -56,6 +59,7 @@
     "textColor": "--ink-2",
     "mainBkg": "--surface",
     "nodeBorder": "--accent",
+    "useGradient": "true",
     "clusterBkg": "--surface-2",
     "clusterBorder": "--line",
     "edgeLabelBackground": "--surface-2",
