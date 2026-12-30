@@ -16,6 +16,7 @@ import {
   type EditorText, type LineSeparator,
 } from '../../components/markdown/markdownEditorText';
 import { dateTitle, dayLabel } from '../inbox/inboxLabels';
+import { useInboxSnapshot } from '../inbox/inboxSnapshot';
 import { useNow } from '../inbox/useNow';
 import { DraftDiff } from './DraftDiff';
 import { EditNotice } from './EditNotice';
@@ -377,6 +378,13 @@ function restoredOpening(draft: PageDraft, docKey: number): Opening {
   return { kind: 'open', docKey, file: draftFile(draft), restoredAt: draft.savedAt };
 }
 
+/* The version of a User story that holds the plan the user signed off last,
+   as the Inbox's snapshot names it. Undefined for any other page, before a
+   sign-off, and while the Inbox hasn't loaded. */
+function useSignedVersion(pageId: string): number | undefined {
+  return useInboxSnapshot()?.work_items.find(item => item.notes_page_id === pageId)?.signed_story_version ?? undefined;
+}
+
 /* A draft that holds the stored body of the version it started from holds no
    change. */
 function holdsNoChange(draft: PageDraft, stored: StoredBody): boolean {
@@ -670,10 +678,15 @@ export function PageEditSession({
   }, [noteChange, draft]);
   const { keep: keepRestored, hold: holdRestored } = useUntouchedDraft(
     opening.kind === 'open' && opening.restoredAt !== null, handOver);
-  const lacksSignedPlan = state.kind === 'failed' && state.reason === 'user_story_signed';
+  const planRefused = state.kind === 'failed' && state.reason === 'user_story_signed';
   const { newer: listed, versions, reload } = useNewerVersion({
-    pageId: opened.page_id, baseVersion, ownVersions, headVersion, connected, history, refused: lacksSignedPlan,
+    pageId: opened.page_id, baseVersion, ownVersions, headVersion, connected, history, refused: planRefused,
   });
+  /* The sidecar takes no save of a draft from before the signed plan. A
+     Library page holds its automatic saves behind the plan's version, so
+     there the draft's base says it, with no save refused. */
+  const signedVersion = useSignedVersion(opened.page_id);
+  const lacksSignedPlan = planRefused || (signedVersion !== undefined && baseVersion < signedVersion);
   const currentHead = Math.max(opened.version, headVersion, listed?.version ?? 0,
     libraryPage && latest?.page_id === opened.page_id ? latest.version : 0);
   useLayoutEffect(() => { knownHead.current = Math.max(knownHead.current, currentHead); }, [currentHead]);
@@ -936,7 +949,7 @@ export function PageEditSession({
 
   /* Discard opens a new document, so a paste on its way lands first, and
      goes with the draft. A restored draft goes for the page as the session
-     found it. A draft the signed plan's refusal keeps from saving, which
+     found it. A draft from before the signed plan, which can't save and which
      Merge couldn't join to the newer version, goes for that version, so the
      next edit builds on it and saves. */
   function discard(stored: Pick<PageDetail, 'version' | 'body_markdown'>) {

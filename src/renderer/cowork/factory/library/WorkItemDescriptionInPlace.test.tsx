@@ -7,6 +7,8 @@ import { authFetch } from '../../api';
 /* The session loads the editor as its own chunk. Loading it here first keeps
    that load out of each test's wait for the editor. */
 import '../../components/markdown/MarkdownEditor';
+import { snapshot, workItem } from '../inbox/inboxFixtures';
+import { InboxSnapshotProvider } from '../inbox/inboxSnapshot';
 import { LibraryPage, WorkItemDescription, type DescriptionFrame } from './LibraryPage';
 import { saveOpenPageEdit } from './PageEditor';
 import { clearPageDraft, flushPageDrafts, readPageDraft } from './pageDraft';
@@ -32,8 +34,8 @@ const PAGE_IDS = [
   'in-place-saves', 'in-place-off', 'in-place-read-only', 'in-place-focus', 'in-place-follows', 'in-place-typed',
   'in-place-save-500', 'in-place-save-409', 'in-place-follow-read-fails', 'in-place-follow-typed', 'in-place-other-base',
   'in-place-signed', 'in-place-signed-newest', 'in-place-signed-kept', 'in-place-signed-merges', 'in-place-signed-library',
-  'in-place-signed-edit', 'in-place-clash', 'in-place-read-fails', 'in-place-switch-first', 'in-place-switch-second',
-  'in-place-library', 'in-place-versions',
+  'in-place-signed-edit', 'in-place-signed-unsaved', 'in-place-signed-library-unsaved', 'in-place-clash', 'in-place-read-fails',
+  'in-place-switch-first', 'in-place-switch-second', 'in-place-library', 'in-place-versions',
 ];
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
@@ -337,11 +339,13 @@ interface SignedPlanCase {
   page?: ReactNode;
   /* The button that opens the editor, on a page that doesn't open it by itself. */
   edit?: string;
+  /* Whether the pause in typing never ends, so the editor saves nothing by itself. */
+  holdsPause?: boolean;
 }
 
 /* Types on the request, then signs the plan off elsewhere. Answers the
    editor and the base of each save the sidecar refused. */
-async function typeOverSignedPlan(pageId: string, { plan = PLAN, page, edit }: SignedPlanCase = {}) {
+async function typeOverSignedPlan(pageId: string, { plan = PLAN, page, edit, holdsPause = false }: SignedPlanCase = {}) {
   const state = sidecar(noteOf(pageId), [REQUEST]);
   render(page ?? <WorkItemDescription notesPageId={pageId} onOpenPage={vi.fn()} inPlace />);
   if (edit) await userEvent.click(await screen.findByRole('button', { name: edit }));
@@ -353,9 +357,17 @@ async function typeOverSignedPlan(pageId: string, { plan = PLAN, page, edit }: S
     refused.push(base_version);
     return json({ detail: { error: 'user_story_signed', signed_version: 2 } }, 409);
   };
+  if (holdsPause) vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   append(editor, 'Only for signed-in users.\n');
+  vi.useRealTimers();
   return { state, view: editor, refused };
 }
+
+/* `page` in a window whose Inbox names `version` as the note's signed one. */
+const signedAt = (version: number, pageId: string, page: ReactNode) =>
+  <InboxSnapshotProvider value={snapshot({ work_items: [workItem(1, { notes_page_id: pageId, signed_story_version: version })] })}>
+    {page}
+  </InboxSnapshotProvider>;
 
 /* Saves the open edit as Plan's Sign off does. */
 async function saveEdit(pageId: string): Promise<boolean> {
@@ -418,6 +430,28 @@ it('leads the Library’s page of the User story the same way', async () => {
   expect(refused).toEqual([1]);
 });
 
+it.each([
+  ['in place', 'in-place-signed-unsaved',
+    (pageId: string) => <WorkItemDescription notesPageId={pageId} onOpenPage={vi.fn()} inPlace />],
+  ['on the Library’s page', 'in-place-signed-library-unsaved',
+    (pageId: string) => <LibraryPage {...libraryProps} summary={noteOf(pageId)} />],
+])('offers Discard for the signed plan %s when Merge comes before any save', async (_where, pageId, page) => {
+  const user = userEvent.setup();
+  const focus = vi.spyOn(EditorView.prototype, 'focus').mockImplementation(() => {});
+  onTestFinished(() => focus.mockRestore());
+  const { state, refused } = await typeOverSignedPlan(pageId, { page: signedAt(2, pageId, page(pageId)), holdsPause: true });
+  act(() => { window.dispatchEvent(new Event('focus')); });
+  await user.click(await screen.findByRole('button', { name: 'Merge' }));
+  const clash = within(await screen.findByRole('alert'));
+  expect(clash.getAllByRole('button').map(button => button.textContent)).toEqual(['Back to the draft', 'Discard']);
+  await user.click(clash.getByRole('button', { name: 'Discard' }));
+  await waitFor(() => expect(editorText()).toBe(PLAN));
+  expect(readPageDraft(pageId)).toBeNull();
+  await typeAndPause(await openEditor(), '\nMine.\n');
+  await waitFor(() => expect(state.saves).toEqual([{ base_version: 2, body_markdown: PLAN + '\nMine.\n' }]));
+  expect(refused).toEqual([]);
+});
+
 it('opens the version Merge stopped on where the editor follows no newer version', async () => {
   const user = userEvent.setup();
   const pageId = 'in-place-signed-edit';
@@ -457,14 +491,14 @@ it('keeps the draft and its base on Back to the draft, so no later save replaces
   expect(readPageDraft(pageId)).toMatchObject({ baseVersion: 1 });
 });
 
-it('offers no Discard on a clash whose draft no signed plan refused', async () => {
+it('offers no Discard on a clash whose draft builds on the signed plan', async () => {
   const pageId = 'in-place-clash';
   const state = sidecar(noteOf(pageId), ['First line.']);
-  const { rerender } = render(<WorkItemDescription notesPageId={pageId} onOpenPage={vi.fn()} inPlace />);
+  const { rerender } = render(signedAt(1, pageId, <WorkItemDescription notesPageId={pageId} onOpenPage={vi.fn()} inPlace />));
   const view = await openEditor();
   act(() => view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: 'My line.' }, userEvent: 'input.type' }));
   state.write('The agent’s line.');
-  rerender(<WorkItemDescription notesPageId={pageId} onOpenPage={vi.fn()} inPlace fileRead={1} />);
+  rerender(signedAt(1, pageId, <WorkItemDescription notesPageId={pageId} onOpenPage={vi.fn()} inPlace fileRead={1} />));
   await userEvent.click(await screen.findByRole('button', { name: 'Merge' }));
   expect(await screen.findByRole('button', { name: 'Back to the draft' })).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Discard' })).toBeNull();
