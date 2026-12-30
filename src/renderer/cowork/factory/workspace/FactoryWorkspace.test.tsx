@@ -449,6 +449,68 @@ describe('FactoryWorkspace', () => {
     } finally { platform.mockRestore(); }
   });
 
+  it('off a Mac, leaves plain Ctrl chords to a terminal and takes them there with Shift', () => {
+    const platform = vi.spyOn(host, 'isMac').mockReturnValue(false);
+    try {
+      const toggle = vi.fn();
+      const search = vi.fn();
+      render(<ToastProvider><Workspace onToggleSidebar={toggle} onOpenSearch={search} />
+        <div className="xterm"><textarea aria-label="Agent shell" /></div></ToastProvider>);
+      fireEvent.click(screen.getByText('Open item'));
+      fireEvent.click(screen.getByText('Open plan'));
+      const shell = screen.getByRole('textbox', { name: 'Agent shell' });
+      const shellKey = vi.fn();
+      shell.addEventListener('keydown', shellKey);
+      /* A chord as a US keyboard types it, where Shift turns 1 into ! and [ into {. */
+      const plain = (key: string, code: string) => fireEvent.keyDown(shell, { key, code, ctrlKey: true });
+      const shifted = (key: string, code: string) => fireEvent.keyDown(shell, { key, code, ctrlKey: true, shiftKey: true });
+      const chords = [['k', 'KeyK'], ['b', 'KeyB'], ['n', 'KeyN'], ['w', 'KeyW'], ['1', 'Digit1'], ['2', 'Digit2'], ['3', 'Digit3'],
+        ['[', 'BracketLeft'], [']', 'BracketRight']] as const;
+      for (const [key, code] of chords) expect(plain(key, code)).toBe(true);
+      expect(shellKey).toHaveBeenCalledTimes(chords.length);
+      expect(view('Plan')).toBeVisible();
+      expect(toggle).not.toHaveBeenCalled();
+      expect(search).not.toHaveBeenCalled();
+
+      expect(shifted('{', 'BracketLeft')).toBe(false);
+      expect(view('Fix login')).toBeVisible();
+      expect(shifted('}', 'BracketRight')).toBe(false);
+      expect(view('Plan')).toBeVisible();
+      expect(shifted('W', 'KeyW')).toBe(false);
+      expect(screen.queryByRole('tab', { name: 'Fix login' })).toBeNull();
+      expect(shifted('T', 'KeyT')).toBe(false);
+      expect(view('Plan')).toBeVisible();
+      for (const [key, code, name] of [['!', 'Digit1', 'Inbox'], ['@', 'Digit2', 'Agents'], ['#', 'Digit3', 'Library'], ['N', 'KeyN', 'New work item']]) {
+        expect(shifted(key, code)).toBe(false);
+        expect(breadcrumbs()[0]).toHaveTextContent(name);
+      }
+      expect(shifted('B', 'KeyB')).toBe(false);
+      expect(toggle).toHaveBeenCalledOnce();
+      expect(shifted('K', 'KeyK')).toBe(false);
+      expect(search).toHaveBeenCalledOnce();
+      expect(shellKey).toHaveBeenCalledTimes(chords.length);
+
+      /* Copy, paste and find keep their meaning in a terminal. */
+      for (const [key, code] of [['C', 'KeyC'], ['V', 'KeyV'], ['F', 'KeyF']]) expect(shifted(key, code)).toBe(true);
+      /* Outside a terminal the chords take no Shift. */
+      expect(fireEvent.keyDown(document.body, { key: 'B', code: 'KeyB', ctrlKey: true, shiftKey: true })).toBe(true);
+      expect(fireEvent.keyDown(document.body, { key: 'b', code: 'KeyB', ctrlKey: true })).toBe(false);
+      expect(toggle).toHaveBeenCalledTimes(2);
+    } finally { platform.mockRestore(); }
+  });
+
+  it('on a Mac, takes no Ctrl+Shift or Cmd+Shift chord from a terminal but the reopen key', () => {
+    const platform = vi.spyOn(host, 'isMac').mockReturnValue(true);
+    try {
+      render(<><Workspace /><div className="xterm"><textarea aria-label="Agent shell" /></div></>);
+      const shell = screen.getByRole('textbox', { name: 'Agent shell' });
+      for (const [key, code] of [['K', 'KeyK'], ['W', 'KeyW'], ['N', 'KeyN'], ['!', 'Digit1'], ['{', 'BracketLeft']]) {
+        expect(fireEvent.keyDown(shell, { key, code, ctrlKey: true, shiftKey: true })).toBe(true);
+        expect(fireEvent.keyDown(shell, { key, code, metaKey: true, shiftKey: true })).toBe(true);
+      }
+    } finally { platform.mockRestore(); }
+  });
+
   it.each([['Command on macOS', true], ['Control off macOS', false]] as const)(
     'leaves B and K with %s to an editable Markdown editor, and keeps them on the body and in a read-only one', (_, mac) => {
       const platform = vi.spyOn(host, 'isMac').mockReturnValue(mac);

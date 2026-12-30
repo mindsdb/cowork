@@ -4,6 +4,8 @@ import { homedir } from 'os';
 import { join } from 'path';
 import { setTimeout as delay } from 'timers/promises';
 import { promisify } from 'util';
+import type { PersonalHarness } from '../../shared/factory-cli';
+import { runSignInTab, showSignInTab } from './user-terminal-wiring';
 
 const run = promisify(execFile);
 const OPEN_TIMEOUT_MS = 15_000;
@@ -54,8 +56,10 @@ function openTerminal(...documents: string[]): Promise<unknown> {
 let openLogins = 0;
 
 /** Brings Terminal to the front while a login's window is up. Before that,
- * Terminal is still on its way, and opening it here would add a window. */
-export async function showHarnessLoginTerminal(): Promise<void> {
+ * Terminal is still on its way, and opening it here would add a window. Off a
+ * Mac, shows the harness's login tab in the Terminal panel. */
+export async function showHarnessLoginTerminal(harness: PersonalHarness): Promise<void> {
+  if (process.platform !== 'darwin') return showSignInTab(harness);
   if (openLogins > 0) await openTerminal();
 }
 
@@ -63,8 +67,13 @@ async function present(path: string): Promise<boolean> {
   try { await access(path); return true; } catch { return false; }
 }
 
-export async function runHarnessLoginInTerminal(file: string, args: readonly string[], env: Readonly<Record<string, string>>): Promise<boolean> {
-  if (process.platform !== 'darwin') return false;
+/** Runs a vendor's login where the person can use it, and answers whether the
+ * vendor's program exited 0: in macOS's Terminal on a Mac, and in a tab of
+ * Cowork's own Terminal panel anywhere else. */
+export async function runHarnessLoginInTerminal(
+  harness: PersonalHarness, file: string, args: readonly string[], env: Readonly<Record<string, string>>,
+): Promise<boolean> {
+  if (process.platform !== 'darwin') return runSignInTab({ harness, file, args, env, timeoutMs: LOGIN_TIMEOUT_MS });
   // A short socket path fits macOS's Unix socket address limit even when the
   // account's TMPDIR is long. mkdtemp creates this directory with mode 0700.
   const dir = await mkdtemp('/private/tmp/cowork-login-');

@@ -98,6 +98,7 @@
     "forward": "Suivant",
     "toggleTerminal": "Afficher ou masquer le terminal",
     "newTerminal": "Nouvel onglet de terminal",
+    "copyTerminal": "Copier depuis le terminal",
     "leaveTerminal": "Quitter le terminal",
     "click": "clic",
     "tabs": "Onglets",

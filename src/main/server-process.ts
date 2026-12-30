@@ -1836,7 +1836,7 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
        the server proves the app secret, and are published just before the
        start reports ready. */
     const launch = newServerCredentials();
-    const secrets = process.platform === 'darwin' ? takeConnectorSecrets(env) : {};
+    const secrets = process.platform === 'darwin' || process.platform === 'linux' ? takeConnectorSecrets(env) : {};
     const sendsConnectorSecrets = Object.keys(secrets).length > 0;
     const handoff: LaunchHandoff = {
       appSecret: newAppSecret(), ...launch, mindsApiOrigin: MINDS_API_HOST,

@@ -97,5 +97,11 @@ describe('userTerminalBridge', () => {
     expect(onToggle).toHaveBeenCalledTimes(1);
     stopNewTab();
     expect(ipc.listeners.get(IPC.USER_TERMINAL_NEW_TAB)?.size).toBe(0);
+    const onShowTab = vi.fn();
+    const stopShowTab = bridge.onShowTab?.(onShowTab);
+    for (const listener of ipc.listeners.get(IPC.USER_TERMINAL_SHOW_TAB) ?? []) listener(event, 't3');
+    expect(onShowTab.mock.calls).toEqual([['t3']]);
+    stopShowTab?.();
+    expect(ipc.listeners.get(IPC.USER_TERMINAL_SHOW_TAB)?.size).toBe(0);
   });
 });

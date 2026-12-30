@@ -1,18 +1,18 @@
 /*
- * The Terminal's window chords, Cmd+J and Cmd+T, pressed while the in-app
- * browser has focus. The browser is a WebContents of its own, so the main
+ * The Terminal's window chords (user-terminal-chords.ts), Cmd+J and Cmd+T on a
+ * Mac and Ctrl+` and Ctrl+Shift+` elsewhere, pressed while the in-app browser
+ * has focus. The browser is a WebContents of its own, so the main
  * window's key handler never sees its keys. The browser's before-input-event
  * (browser-view.ts) hands the chord here, and while the window shows the
  * Terminal, main sends it to the main window's top frame on the channel the
- * window already listens on: Cmd+J as View › Terminal's toggle, Cmd+T as a new
- * tab.
+ * window already listens on: the first as View › Terminal's toggle, the second
+ * as a new tab.
  */
 
 import { Menu, type BrowserWindow } from 'electron';
 
 import { IPC } from '../../shared/ipc-channels';
-
-export type UserTerminalChord = 'toggle' | 'new';
+import type { UserTerminalChord } from '../../shared/user-terminal-chords';
 
 export const USER_TERMINAL_MENU_ID = 'view-user-terminal';
 
@@ -21,6 +21,10 @@ let shown = false;
 /* The window reports whether it shows the Terminal (user-terminal-wiring.ts). */
 export function setUserTerminalAvailable(available: boolean): void {
   shown = available;
+}
+
+export function userTerminalAvailable(): boolean {
+  return shown;
 }
 
 /* A new document in the main window hasn't reported yet, so the browser

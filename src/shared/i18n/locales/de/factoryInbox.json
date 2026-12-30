@@ -98,6 +98,7 @@
     "forward": "Vorwärts",
     "toggleTerminal": "Terminal ein- oder ausblenden",
     "newTerminal": "Neuer Terminal-Tab",
+    "copyTerminal": "Aus dem Terminal kopieren",
     "leaveTerminal": "Terminal verlassen",
     "click": "Klick",
     "tabs": "Tabs",

@@ -20,7 +20,7 @@ export function useCollectionShortcut(searchRef: RefObject<HTMLInputElement | nu
       const input = searchRef?.current;
       // Both workspaces can stay mounted while App hides the inactive one.
       if (!input || input.closest('[hidden], [inert]')) return;
-      // On a Mac, Control+K in a terminal belongs to the shell, which cuts the line.
+      // Control+K in a terminal belongs to the shell, which cuts the line.
       if (factoryTerminalOwnsControl(e)) return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && !e.shiftKey && !e.altKey) {
         e.preventDefault();

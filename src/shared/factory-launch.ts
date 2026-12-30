@@ -902,6 +902,6 @@ export type LibraryFolderConfigRefusal = Extract<LibraryFolderRefusal, 'library_
 
 export interface FactoryMemoryReading {
   readonly level: MemoryLevel;
-  /** The amount of swap in use with the unit sysctl reported, such as 512.00M. */
+  /** The amount of swap in use with its unit, such as 512.00M. */
   readonly swap: string;
 }

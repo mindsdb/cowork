@@ -181,6 +181,8 @@ async function renderSplit(terminal: TerminalSource) {
 }
 
 beforeEach(() => {
+  /* The keys below are a Mac's, unless a test says otherwise. */
+  vi.spyOn(host, 'isMac').mockReturnValue(true);
   xterm.written = [];
   xterm.drawn = [];
   xterm.strings.promptLabel = '';
@@ -228,6 +230,30 @@ describe('terminalKeyAction, both ways', () => {
     ['Enter', { key: 'Enter' }],
   ] as const)('%s stays in the terminal', (_name, init) => {
     expect(terminalKeyAction(key(init), false)).toBe('terminal');
+  });
+
+  it.each([
+    ['Ctrl+Shift+C copies a selection', { key: 'C', ctrlKey: true, shiftKey: true }, true, 'copy'],
+    ['Ctrl+Shift+C with nothing selected', { key: 'C', ctrlKey: true, shiftKey: true }, false, 'terminal'],
+    ['Ctrl+C interrupts even with a selection', { key: 'c', ctrlKey: true }, true, 'terminal'],
+    ['Ctrl+Shift+Esc leaves', { key: 'Escape', ctrlKey: true, shiftKey: true }, false, 'leave'],
+    ['Esc reaches the shell', { key: 'Escape' }, false, 'terminal'],
+    ['Ctrl+Esc reaches the shell', { key: 'Escape', ctrlKey: true }, false, 'terminal'],
+    ['Ctrl+Alt+Shift+C, which AltGr types', { key: 'C', ctrlKey: true, altKey: true, shiftKey: true }, true, 'terminal'],
+    ['Ctrl+` hides the panel', { key: '`', code: 'Backquote', ctrlKey: true }, false, 'window'],
+    ['Ctrl+Shift+` opens a tab', { key: '~', code: 'Backquote', ctrlKey: true, shiftKey: true }, false, 'window'],
+    ['a backtick', { key: '`', code: 'Backquote' }, false, 'terminal'],
+    ['Ctrl+W deletes a word', { key: 'w', ctrlKey: true }, false, 'terminal'],
+    ['Ctrl+J is a line break', { key: 'j', ctrlKey: true }, false, 'terminal'],
+    ['Ctrl+T reaches the shell', { key: 't', ctrlKey: true }, false, 'terminal'],
+  ] as const)('off a Mac: %s', (_name, init, selection, expected) => {
+    expect(terminalKeyAction(key(init), selection, false)).toBe(expected);
+  });
+
+  it('keeps the Ctrl keys of other computers for the process on a Mac', () => {
+    expect(terminalKeyAction(key({ key: 'C', ctrlKey: true, shiftKey: true }), true, true)).toBe('terminal');
+    expect(terminalKeyAction(key({ key: 'Escape', ctrlKey: true, shiftKey: true }), false, true)).toBe('terminal');
+    expect(terminalKeyAction(key({ key: '`', code: 'Backquote', ctrlKey: true }), false, true)).toBe('terminal');
   });
 });
 
@@ -288,6 +314,29 @@ describe('TerminalView', () => {
     /* The mock passes a key the handler lets through to the process. */
     press(view, { key: 'Escape' });
     expect(terminal.write).toHaveBeenCalledWith('\x1b');
+  });
+
+  it('off a Mac, copies a selection on Ctrl+Shift+C and returns focus on Ctrl+Shift+Esc, with no keystroke to the process', async () => {
+    vi.mocked(host.isMac).mockReturnValue(false);
+    const writeText = vi.fn(async () => {});
+    const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    try {
+      const terminal = source(page([], 0));
+      const view = render(<div><button type="button">Work items</button><TerminalView source={terminal} label="zsh" className="screen" /></div>);
+      await waitFor(() => expect(xterm.onData).not.toBeNull());
+      const before = view.getByRole('button', { name: 'Work items' });
+      focusInto(view, before);
+      xterm.selection = 'npm test';
+      press(view, { key: 'C', ctrlKey: true, shiftKey: true });
+      expect(writeText).toHaveBeenCalledExactlyOnceWith('npm test');
+      expect(press(view, { key: 'Escape', ctrlKey: true, shiftKey: true }).defaultPrevented).toBe(true);
+      expect(document.activeElement).toBe(before);
+      expect(terminal.write).not.toHaveBeenCalled();
+    } finally {
+      if (clipboard) Object.defineProperty(navigator, 'clipboard', clipboard);
+      else Reflect.deleteProperty(navigator, 'clipboard');
+    }
   });
 
   it('keeps Cmd+Esc from window Escape handlers and lets other Cmd chords reach them', async () => {

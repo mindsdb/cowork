@@ -77,6 +77,18 @@ You need an Apple silicon Mac with the Xcode Command Line Tools, or a 64-bit Lin
 
 3. If you installed a Cowork app recently, open it once before the first factory run. A freshly installed app leaves its connector credentials in a staged file until its first start, and `make dev` refuses to start while that file exists.
 
+4. On Ubuntu 24.04 or later, let this checkout's Electron use its sandbox. Ubuntu blocks the user namespaces that Chromium's sandbox needs for any program without an AppArmor profile, so the window never opens and Electron stops with an error about the SUID sandbox helper. The `.deb` installs a profile for the installed app alone ([build/deb-scripts/postinst.sh](build/deb-scripts/postinst.sh)), so a development Electron needs its own. Run this once per checkout, from the checkout, after `npm ci` or a first `make dev` has installed Electron:
+
+   ```sh
+   electron="$(realpath node_modules/electron/dist/electron)"
+   name="cowork-dev-electron-$(printf %s "$electron" | sha256sum | cut -c1-8)"
+   printf '%s\n' 'abi <abi/4.0>,' 'include <tunables/global>' \
+     "profile $name \"$electron\" flags=(unconfined) { userns, }" | sudo tee "/etc/apparmor.d/$name"
+   sudo apparmor_parser --replace "/etc/apparmor.d/$name"
+   ```
+
+   The profile allows only the user namespace and confines nothing else, as the installed app's does. It stays after a restart and after an Electron update, since it names the path. When you delete the checkout, run `sudo apparmor_parser --remove` on the same file and then delete it. Ubuntu 22.04 needs no profile. Never start Electron with `--no-sandbox` instead: that turns off the sandbox around every page the app shows.
+
 ## Start it
 
 ```sh

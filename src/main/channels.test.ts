@@ -195,6 +195,7 @@ describe('channel-identity — linux builder args', () => {
       '-c.appId=com.mindshub.cowork.preview',
       '-c.productName=MindsHub Cowork (Preview)',
       '-c.linux.icon=icon-preview.png',
+      '-c.extraMetadata.desktopName=mindshub-cowork-preview.desktop',
       '-c.linux.executableName=mindshub-cowork-preview',
       '-c.deb.packageName=mindshub-cowork-preview',
     ]);
@@ -204,6 +205,22 @@ describe('channel-identity — linux builder args', () => {
     expect(linuxBuilderArgs('prod')).toEqual([]);
     expect(linuxBuilderArgs('dev')).toEqual([]);
     expect(linuxBuilderArgs('')).toEqual([]);
+  });
+
+  // electron-builder names the .desktop file after linux.executableName, and
+  // Electron takes the app's desktop name from the packaged package.json. A
+  // dock ties the window and its badge to the file only when the two agree.
+  it("gives every packaged kind the desktop name of the .desktop file it installs", () => {
+    const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..');
+    const yml = readFileSync(path.join(root, 'electron-builder.yml'), 'utf8');
+    const { desktopName } = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')) as { desktopName: string };
+    const prodExecutable = /^linux:$[^]*?^ {2}executableName: (\S+)$/m.exec(yml)?.[1];
+    expect(desktopName).toBe(`${prodExecutable}.desktop`);
+    for (const kind of ['preview', 'stable'] as const) {
+      const args = linuxBuilderArgs(kind);
+      const executable = args.find((arg) => arg.startsWith('-c.linux.executableName='))!.split('=')[1];
+      expect(args).toContain(`-c.extraMetadata.desktopName=${executable}.desktop`);
+    }
   });
 });
 

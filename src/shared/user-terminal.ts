@@ -3,9 +3,11 @@
  * pty host of its own (src/main/factory/user-terminal.ts), and the window
  * reads and drives the tabs over IPC through this bridge. The start call takes
  * a folder and nothing else, so no caller can name a command, a shell or an
- * environment variable.
+ * environment variable. Off a Mac, desktop main also opens a tab here for a
+ * vendor's own login, and the window learns only which tab to show.
  */
 
+import type { PersonalHarness } from './factory-cli';
 import type { TerminalChunk, TerminalPage } from './factory-launch';
 
 /* The longest name a rename keeps. */
@@ -40,6 +42,9 @@ export interface UserTerminalTab {
   /* The tab came back from the last launch, so its view says earlier output
      isn't kept. */
   readonly restored: boolean;
+  /* Set on a tab that runs a vendor's own login instead of a shell. The tab
+     names itself for it, and it never restarts and isn't saved. */
+  readonly signIn?: PersonalHarness;
   readonly state: UserTerminalState;
 }
 
@@ -107,11 +112,14 @@ export interface UserTerminalBridge {
   /* Each returns its unsubscribe. */
   onData(callback: (id: string, run: number, chunk: TerminalChunk) => void): () => void;
   onChanged(callback: (list: UserTerminalList) => void): () => void;
-  /* View › Terminal was picked, or Cmd+J was pressed in the in-app browser. */
+  /* View › Terminal was picked, or its key was pressed in the in-app browser. */
   onToggle(callback: () => void): () => void;
-  /* Cmd+T was pressed in the in-app browser, whose keys the window's own key
+  /* The new tab key was pressed in the in-app browser, whose keys the window's own key
      handler never sees. */
   onNewTab(callback: () => void): () => void;
+  /* Desktop main opened a tab, or asks for it again, so the panel shows it.
+     Absent on an older preload. */
+  onShowTab?(callback: (id: string) => void): () => void;
   /* Gives the main window's page the keyboard, which the in-app browser's
      page can hold while the window's own elements look focused. Called
      before the panel focuses a terminal for a chord the browser forwarded or

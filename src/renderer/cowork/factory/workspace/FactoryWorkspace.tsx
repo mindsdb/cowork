@@ -10,7 +10,7 @@ import Button from '../../components/ui/Button';
 import Menu, { type MenuItem } from '../../components/ui/Menu';
 import Kbd from '../../components/ui/Kbd';
 import { useToastManager } from '../../components/ui/Toast';
-import { dialogOwnsFactoryKeys, factoryEditorOwnsFormatKey, factoryTerminalOwnsControl } from '../keys/factoryKeys';
+import { dialogOwnsFactoryKeys, factoryChordKey, factoryEditorOwnsFormatKey, factoryTerminalOwnsControl, factoryTerminalTakesShift } from '../keys/factoryKeys';
 import { Icon } from '../../components/ui/Icon';
 import { shortcut, usesMacShortcuts } from '../../lib/shortcutLabel';
 import { onClosingSaveFailure, type ClosingSaveFailure } from '../library/closingSaveFailures';
@@ -172,14 +172,16 @@ export function FactoryWorkspace({ tabs, getTabEntry, renderRoute, describeRoute
       const cycle = event.key === 'Tab' && event.ctrlKey && !event.metaKey;
       const reopen = event.key.toLowerCase() === 't' && event.shiftKey &&
         (usesMacShortcuts() ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey);
-      if (!cycle && !reopen && (event.shiftKey || factoryTerminalOwnsControl(event) || factoryEditorOwnsFormatKey(event))) return;
+      /* In a terminal off a Mac, these chords take Shift, and nowhere else. */
+      if (!cycle && !reopen && (event.shiftKey !== factoryTerminalTakesShift(event) || factoryTerminalOwnsControl(event) || factoryEditorOwnsFormatKey(event))) return;
+      const key = factoryChordKey(event);
       let run: (() => void) | undefined;
       if (cycle) run = () => tabs.cycle(event.shiftKey ? -1 : 1);
       else if (reopen) run = () => tabs.reopen();
-      else switch (event.key.toLowerCase()) {
+      else switch (key) {
         case '1': case '2': case '3': {
           const lists: FactoryPage[] = ['inbox', 'agents', 'library'];
-          const kind = lists[Number(event.key) - 1];
+          const kind = lists[Number(key) - 1];
           run = () => onOpenList ? onOpenList(kind) : tabs.open({ kind });
           break;
         }

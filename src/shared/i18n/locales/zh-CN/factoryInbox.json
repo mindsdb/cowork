@@ -98,6 +98,7 @@
     "forward": "前进",
     "toggleTerminal": "显示或隐藏终端",
     "newTerminal": "新建终端标签页",
+    "copyTerminal": "从终端复制",
     "leaveTerminal": "将焦点移出终端",
     "click": "点按",
     "tabs": "标签页",

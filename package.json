@@ -1,6 +1,7 @@
 {
   "name": "anton",
   "productName": "MindsHub Cowork",
+  "desktopName": "mindshub-cowork.desktop",
   "version": "2.0.7",
   "minServerVersion": "0.26.12.25.1",
   "description": "MindsHub Cowork — autonomous AI coworker",

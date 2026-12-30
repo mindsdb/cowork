@@ -101,8 +101,9 @@ describe('the saved workspace', () => {
       expect(() => ipc(IPC.FACTORY_WORKSPACE_CAPTURE_CLOSE, frame, true)).toThrow('refused');
     }
     expect(captureClose).not.toHaveBeenCalled();
-    ipc(IPC.FACTORY_WORKSPACE_CAPTURE_CLOSE, mainFrame, true);
-    expect(captureClose).toHaveBeenCalledWith(true);
+    for (const invalid of [[1, false], [true]]) expect(() => ipc(IPC.FACTORY_WORKSPACE_CAPTURE_CLOSE, mainFrame, ...invalid)).toThrow('Invalid');
+    ipc(IPC.FACTORY_WORKSPACE_CAPTURE_CLOSE, mainFrame, true, false);
+    expect(captureClose).toHaveBeenCalledExactlyOnceWith(true, false);
   });
 });
 
@@ -115,7 +116,7 @@ it('claims native Cmd+W once per press while Factory is active and releases it o
     return event.preventDefault.mock.calls.length;
   }
   expect(key()).toBe(0);
-  setActive(true);
+  setActive(true, false);
   expect(key()).toBe(1);
   for (const free of [{ key: 'n' }, { meta: false }, { shift: true }, { alt: true }, { control: true }, { isComposing: true }]) {
     expect(key(free)).toBe(0);
@@ -123,9 +124,45 @@ it('claims native Cmd+W once per press while Factory is active and releases it o
   expect(key({ isAutoRepeat: true })).toBe(1);
   expect(key({ type: 'keyUp' })).toBe(1);
   expect(webContents.send.mock.calls).toEqual([[IPC.FACTORY_WORKSPACE_CLOSE_TAB]]);
-  setActive(false);
+  setActive(false, false);
   expect(key()).toBe(0);
-  setActive(true);
+  setActive(true, false);
   webContents.emit('did-navigate');
   expect(key()).toBe(0);
+});
+
+it.each(['linux', 'win32'] as const)('claims Ctrl+W on %s until the window turns it off for a focused terminal, and never Ctrl+Shift+W', platform => {
+  const webContents = Object.assign(new EventEmitter(), { send: vi.fn() });
+  const setActive = bindWorkspaceClose({ webContents } as unknown as BrowserWindow, platform);
+  const key = (overrides: object = {}) => {
+    const event = { preventDefault: vi.fn() };
+    webContents.emit('before-input-event', event, { type: 'keyDown', key: 'w', control: true, ...overrides });
+    return event.preventDefault.mock.calls.length;
+  };
+  setActive(true, false);
+  expect(key()).toBe(1);
+  expect(key({ shift: true })).toBe(0);
+  setActive(false, true);
+  expect(key()).toBe(0);
+  setActive(true, false);
+  expect(key()).toBe(1);
+  expect(webContents.send).toHaveBeenCalledTimes(2);
+});
+
+it('makes Ctrl+Shift+V a full paste off a Mac while a terminal has focus, and leaves it alone elsewhere', () => {
+  const pastes = (platform: NodeJS.Platform, terminalFocused: boolean, overrides: object = {}) => {
+    const webContents = Object.assign(new EventEmitter(), { send: vi.fn(), paste: vi.fn() });
+    bindWorkspaceClose({ webContents } as unknown as BrowserWindow, platform)(!terminalFocused, terminalFocused);
+    const event = { preventDefault: vi.fn() };
+    webContents.emit('before-input-event', event, { type: 'keyDown', key: 'V', control: true, shift: true, ...overrides });
+    expect(event.preventDefault).toHaveBeenCalledTimes(webContents.paste.mock.calls.length);
+    return webContents.paste.mock.calls.length;
+  };
+  expect(pastes('linux', true)).toBe(1);
+  expect(pastes('win32', true)).toBe(1);
+  expect(pastes('darwin', true)).toBe(0);
+  expect(pastes('linux', false)).toBe(0);
+  for (const free of [{ shift: false }, { alt: true }, { meta: true }, { key: 'C' }, { type: 'keyUp' }, { isComposing: true }]) {
+    expect(pastes('linux', true, free)).toBe(0);
+  }
 });

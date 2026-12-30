@@ -98,6 +98,7 @@
     "forward": "Adelante",
     "toggleTerminal": "Mostrar u ocultar la terminal",
     "newTerminal": "Nueva pestaña de terminal",
+    "copyTerminal": "Copiar de la terminal",
     "leaveTerminal": "Salir de la terminal",
     "click": "clic",
     "tabs": "Pestañas",

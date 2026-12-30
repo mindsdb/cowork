@@ -473,15 +473,30 @@ describe('ElectronTab', () => {
     });
   });
 
-  it.each(['win32', 'linux'] as const)('leaves Cmd+J and Cmd+T to the page on %s, where there is no Terminal', (platform) => {
+  it.each(['win32', 'linux'] as const)("sends the person's Ctrl+` and Ctrl+Shift+` to the window's Terminal on %s while the window shows it, and leaves J and T to the page", (platform) => {
     onPlatform(platform, () => {
       const { contents, window } = setup();
-      setUserTerminalAvailable(true);
-      try {
+      const press = (key: Record<string, unknown>) => {
         const event = { preventDefault: vi.fn() };
-        contents.listeners['before-input-event'][0](event, { type: 'keyDown', key: 't', code: 'KeyT', meta: true, control: false, shift: false, alt: false });
-        expect(event.preventDefault).not.toHaveBeenCalled();
-        expect(window.webContents.send).not.toHaveBeenCalled();
+        contents.listeners['before-input-event'][0](event, {
+          type: 'keyDown', key: '`', code: 'Backquote', meta: false, control: true, shift: false, alt: false, isAutoRepeat: false, isComposing: false, ...key,
+        });
+        return event.preventDefault.mock.calls.length;
+      };
+      try {
+        // Hidden Terminal: the page keeps both chords.
+        expect(press({})).toBe(0);
+        expect(press({ key: '~', shift: true })).toBe(0);
+        setUserTerminalAvailable(true);
+        expect(press({})).toBe(1);
+        expect(press({ key: '~', shift: true })).toBe(1);
+        expect(press({ isAutoRepeat: true })).toBe(1);
+        expect(window.webContents.send.mock.calls).toEqual([[IPC.USER_TERMINAL_TOGGLE], [IPC.USER_TERMINAL_NEW_TAB]]);
+        for (const free of [
+          { control: false }, { alt: true }, { isComposing: true }, { type: 'keyUp' }, { key: 'j', code: 'KeyJ' }, { key: 't', code: 'KeyT' },
+          { key: 't', code: 'KeyT', control: false, meta: true },
+        ]) expect(press(free)).toBe(0);
+        expect(window.webContents.send).toHaveBeenCalledTimes(2);
       } finally {
         setUserTerminalAvailable(false);
       }

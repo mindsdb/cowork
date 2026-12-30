@@ -99,8 +99,13 @@ export function registerFactoryNotifications(
     isFocused: () => window()?.isFocused() ?? false,
     asksEnabled: () => settings.current().asks,
     badgeEnabled: () => activeTarget() !== null && settings.current().badge,
-    /* `app.dock` is there only on macOS, the one platform Factory runs on. */
-    setBadge: (waiting) => { if (factoryRunEnabled()) app.dock?.setBadge(waiting ? '•' : ''); },
+    /* A Mac's Dock draws a dot. A Linux dock draws only a count, on the icon of
+       the .desktop file that package.json's desktopName names, so it shows 1. */
+    setBadge: (waiting) => {
+      if (!factoryRunEnabled()) return;
+      if (process.platform === 'linux') app.setBadgeCount(waiting ? 1 : 0);
+      else app.dock?.setBadge(waiting ? '•' : '');
+    },
     translate: (key, vars) => translate(key, vars),
     onFailed: () => { unavailableStore = activeTarget()?.storeKey; changed(); },
     onAvailable: () => { unavailableStore = undefined; systemDenied = false; changed(); },

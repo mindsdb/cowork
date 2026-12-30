@@ -98,6 +98,7 @@
     "forward": "進む",
     "toggleTerminal": "ターミナルの表示を切り替える",
     "newTerminal": "新しいターミナルタブ",
+    "copyTerminal": "ターミナルからコピー",
     "leaveTerminal": "ターミナルからフォーカスを移す",
     "click": "クリック",
     "tabs": "タブ",

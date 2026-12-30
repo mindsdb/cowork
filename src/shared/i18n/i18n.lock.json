@@ -203795,6 +203795,40 @@
       "text": "83deaec053e9"
     }
   },
+  "factoryInbox:keys.copyTerminal": {
+    "de": {
+      "from": "e9afc156ccfe",
+      "text": "79f38788aa8b"
+    },
+    "es": {
+      "from": "e9afc156ccfe",
+      "text": "32af2d30f152"
+    },
+    "fr": {
+      "from": "e9afc156ccfe",
+      "text": "0ab9ac845e20"
+    },
+    "it": {
+      "from": "e9afc156ccfe",
+      "text": "e58459f057b5"
+    },
+    "ja": {
+      "from": "e9afc156ccfe",
+      "text": "1a8b5c9469a7"
+    },
+    "ko": {
+      "from": "e9afc156ccfe",
+      "text": "79017b77cb30"
+    },
+    "pt-BR": {
+      "from": "e9afc156ccfe",
+      "text": "4376e5aeb214"
+    },
+    "zh-CN": {
+      "from": "e9afc156ccfe",
+      "text": "d86700728072"
+    }
+  },
   "factoryInbox:keys.destinations": {
     "de": {
       "from": "1db19bdeb407",

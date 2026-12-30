@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
-import { lstat, open } from 'node:fs/promises';
+import { lstat, open, type FileHandle } from 'node:fs/promises';
 import path from 'node:path';
 import { FACTORY_LIBRARY_PAGES_PATH } from '../../shared/factory-contract';
 import type { LibraryAttachment, LibraryFileAction, LibraryFileProblem } from '../../shared/library-attachment';
@@ -21,7 +21,10 @@ function matches(identity: { dev: bigint; ino: bigint }, device: string, inode: 
 }
 
 /** Resolve records from this launch and keep the verified file open until the OS accepts the action.
- * Darwin's volume file-ID path continues to name that inode if the directory entry changes. */
+ * Darwin's volume file-ID path continues to name that inode if the directory entry changes.
+ * Linux has no path for an inode that another process can open. The checks there run in the
+ * project's folder, held open through /proc/self/fd, and the opener gets the file's own path right
+ * after the last check. A rename between that check and the opener's lookup can still redirect it. */
 export async function actOnLibraryAttachment(
   host: LibraryFileHost, pageId: string, action: LibraryFileAction,
 ): Promise<LibraryFileProblem | null> {
@@ -49,13 +52,15 @@ export async function actOnLibraryAttachment(
     return 'projectsLoadFailed';
   }
 
-  // A path-based native launch can be redirected between the last check and the
-  // OS lookup. Factory m0 runs on macOS, where file-ID paths close that gap.
-  if (process.platform !== 'darwin') return 'actionFailed';
+  const linux = process.platform === 'linux';
+  if (process.platform !== 'darwin' && !linux) return 'actionFailed';
+  let folder: FileHandle | undefined;
   try {
-    const dir = await lstat(root, { bigint: true });
+    if (linux) folder = await open(root, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
+    const dir = await (folder ? folder.stat({ bigint: true }) : lstat(root, { bigint: true }));
     if (!dir.isDirectory() || !matches(dir, attachment.directory_device, attachment.directory_inode)) return 'fileMissing';
-    const inside = path.join('/.vol', String(dir.dev), String(dir.ino), attachment.name);
+    const inside = folder ? path.join('/proc/self/fd', String(folder.fd), attachment.name)
+      : path.join('/.vol', String(dir.dev), String(dir.ino), attachment.name);
     // O_NONBLOCK lets us refuse a changed nonregular entry without waiting on its producer.
     const file = await open(inside, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
     try {
@@ -68,7 +73,7 @@ export async function actOnLibraryAttachment(
       if (!matches(parent, attachment.directory_device, attachment.directory_inode) || !matches(named, attachment.device, attachment.inode)
           || named.ctimeNs !== stat.ctimeNs) return 'fileMissing';
       if (!host.isCurrent()) return 'actionFailed';
-      const target = path.join('/.vol', String(stat.dev), String(stat.ino));
+      const target = linux ? path.join(root, attachment.name) : path.join('/.vol', String(stat.dev), String(stat.ino));
       if (action === 'open') return (await host.shell.openPath(target)) ? 'actionFailed' : null;
       host.shell.showItemInFolder(target);
       return null;
@@ -77,5 +82,7 @@ export async function actOnLibraryAttachment(
     }
   } catch (error) {
     return missing(error) ? 'fileMissing' : 'actionFailed';
+  } finally {
+    await folder?.close();
   }
 }

@@ -188,8 +188,8 @@ export const IPC = {
   FACTORY_EXTRA_FOLDERS_RETRY: 'factory:extra-folders-retry',
 
   /* The user's own terminal tabs (src/main/factory/user-terminal-wiring.ts).
-     Data, changed, toggle and new-tab are pushed main → renderer; the rest
-     are the window's calls. */
+     Data, changed, toggle, new-tab and show-tab are pushed main → renderer;
+     the rest are the window's calls. */
   USER_TERMINAL_LIST: 'user-terminal:list',
   USER_TERMINAL_RESTORED_COUNT: 'user-terminal:restored-count',
   USER_TERMINAL_OPEN: 'user-terminal:open',
@@ -209,6 +209,7 @@ export const IPC = {
   USER_TERMINAL_CHANGED: 'user-terminal:changed',
   USER_TERMINAL_TOGGLE: 'user-terminal:toggle',
   USER_TERMINAL_NEW_TAB: 'user-terminal:new-tab',
+  USER_TERMINAL_SHOW_TAB: 'user-terminal:show-tab',
 
   // UI and server update outcomes main journals on disk, because the window
   // reloads mid-apply and a renderer-side capture would be lost with it. The

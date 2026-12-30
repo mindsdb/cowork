@@ -37,5 +37,6 @@ export function userTerminalBridge(
     onChanged: (callback) => subscribe<[UserTerminalList]>(IPC.USER_TERMINAL_CHANGED, callback),
     onToggle: (callback) => subscribe<[]>(IPC.USER_TERMINAL_TOGGLE, callback),
     onNewTab: (callback) => subscribe<[]>(IPC.USER_TERMINAL_NEW_TAB, callback),
+    onShowTab: (callback) => subscribe<[string]>(IPC.USER_TERMINAL_SHOW_TAB, callback),
   };
 }

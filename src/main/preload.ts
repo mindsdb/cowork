@@ -283,7 +283,7 @@ contextBridge.exposeInMainWorld('antontron', {
 
   // Open a local file/folder in the OS default handler.
   openPath:     (p: string) => ipcRenderer.invoke('shell:open-path', p),
-  supportsLibraryAttachmentActions: process.platform === 'darwin',
+  supportsLibraryAttachmentActions: process.platform === 'darwin' || process.platform === 'linux',
   actOnLibraryAttachment: (id: string, action: string) => ipcRenderer.invoke(IPC.FACTORY_LIBRARY_FILE_ACTION, id, action),
   flushLibraryDrafts: () => ipcRenderer.invoke(IPC.FACTORY_LIBRARY_DRAFTS_FLUSH),
   showItemInFolder: (p: string) => ipcRenderer.invoke(IPC.SHOW_ITEM_IN_FOLDER, p),

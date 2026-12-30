@@ -98,6 +98,7 @@
     "forward": "앞으로",
     "toggleTerminal": "터미널 표시 또는 숨기기",
     "newTerminal": "새 터미널 탭",
+    "copyTerminal": "터미널에서 복사",
     "leaveTerminal": "터미널에서 포커스 이동",
     "click": "클릭",
     "tabs": "탭",

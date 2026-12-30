@@ -98,6 +98,7 @@
     "forward": "Avançar",
     "toggleTerminal": "Mostrar ou ocultar o terminal",
     "newTerminal": "Nova aba do terminal",
+    "copyTerminal": "Copiar do terminal",
     "leaveTerminal": "Sair do terminal",
     "click": "clique",
     "tabs": "Abas",

@@ -69,6 +69,7 @@ vi.mock('../../platform/host', () => ({
 }));
 
 import { changeLocale } from '../../lib/i18n';
+import { host } from '../../platform/host';
 import { TERMINAL_HEIGHT, terminalHeight } from './panelState';
 import { resetTerminalPanel } from './panelStateForTests';
 import { resetTerminalSettings } from './terminalSettings';
@@ -99,6 +100,7 @@ function fakeBridge(tabs: UserTerminalTab[]) {
   const changed = new Set<(list: UserTerminalList) => void>();
   const toggles = new Set<() => void>();
   const newTabs = new Set<() => void>();
+  const shows = new Set<(id: string) => void>();
   const data = new Set<(id: string, run: number, chunk: TerminalChunk) => void>();
   const push = (next: UserTerminalList) => {
     list = next;
@@ -133,6 +135,7 @@ function fakeBridge(tabs: UserTerminalTab[]) {
     onChanged: (callback: (next: UserTerminalList) => void) => { changed.add(callback); return () => { changed.delete(callback); }; },
     onToggle: (callback: () => void) => { toggles.add(callback); return () => { toggles.delete(callback); }; },
     onNewTab: (callback: () => void) => { newTabs.add(callback); return () => { newTabs.delete(callback); }; },
+    onShowTab: (callback: (id: string) => void) => { shows.add(callback); return () => { shows.delete(callback); }; },
     focusWindow: vi.fn(),
   } satisfies UserTerminalBridge;
   return {
@@ -141,6 +144,8 @@ function fakeBridge(tabs: UserTerminalTab[]) {
     emit: (id: string, run: number, chunk: TerminalChunk) => { for (const listener of data) listener(id, run, chunk); },
     toggle: () => { for (const listener of toggles) listener(); },
     newTab: () => { for (const listener of newTabs) listener(); },
+    /* Desktop main's word to show a tab. */
+    showTab: (id: string) => { for (const listener of shows) listener(id); },
   };
 }
 
@@ -208,7 +213,7 @@ function focusInModal(): HTMLButtonElement {
 describe('terminalChord', () => {
   it('takes Cmd+J and Cmd+T alone, and nothing else', () => {
     const chord = (init: Partial<KeyboardEvent>) => terminalChord({
-      key: 'j', metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, defaultPrevented: false, ...init,
+      key: 'j', code: '', metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, defaultPrevented: false, ...init,
     });
     expect(chord({ metaKey: true })).toBe('toggle');
     expect(chord({ key: 'T', metaKey: true })).toBe('new');
@@ -218,6 +223,24 @@ describe('terminalChord', () => {
     expect(chord({ ctrlKey: true })).toBeNull();
     expect(chord({ metaKey: true, defaultPrevented: true })).toBeNull();
     expect(chord({ key: 'k', metaKey: true })).toBeNull();
+  });
+
+  it('takes Ctrl+` and Ctrl+Shift+` alone off a Mac, by the key\'s place, and leaves Ctrl+J and Ctrl+T to the shell', () => {
+    const chord = (init: Partial<KeyboardEvent>, mac = false) => terminalChord({
+      key: '`', code: 'Backquote', metaKey: false, ctrlKey: true, altKey: false, shiftKey: false, defaultPrevented: false, ...init,
+    }, mac);
+    expect(chord({})).toBe('toggle');
+    expect(chord({ key: '~', shiftKey: true })).toBe('new');
+    expect(chord({ key: '^' })).toBe('toggle');
+    expect(chord({ ctrlKey: false })).toBeNull();
+    expect(chord({ altKey: true })).toBeNull();
+    expect(chord({ metaKey: true })).toBeNull();
+    expect(chord({ defaultPrevented: true })).toBeNull();
+    for (const [key, code] of [['j', 'KeyJ'], ['t', 'KeyT']]) {
+      expect(chord({ key, code })).toBeNull();
+      expect(chord({ key, code, ctrlKey: false, metaKey: true })).toBeNull();
+    }
+    expect(chord({}, true)).toBeNull();
   });
 });
 
@@ -695,6 +718,28 @@ describe('UserTerminalDock', () => {
     expect(bridge.focusWindow).toHaveBeenCalledOnce();
   });
 
+  it('off a Mac, shows and hides on Ctrl+`, opens a tab on Ctrl+Shift+`, and names both keys on its buttons', async () => {
+    const mac = vi.spyOn(host, 'isMac').mockReturnValue(false);
+    try {
+      const { bridge } = renderDock([tab({ id: 't1' })]);
+      await tabButtons();
+      expect(screen.getByRole('button', { name: 'New terminal (Ctrl+Shift+`)' })).toHaveAttribute('aria-keyshortcuts', 'Control+Shift+`');
+      expect(screen.getByRole('button', { name: /^Hide/ })).toHaveTextContent('Ctrl+`');
+      expect(screen.getByRole('button', { name: /^Hide/ })).toHaveAttribute('aria-keyshortcuts', 'Control+`');
+      for (const [key, code] of [['j', 'KeyJ'], ['t', 'KeyT']]) {
+        expect(fireEvent.keyDown(window, { key, code, ctrlKey: true })).toBe(true);
+      }
+      expect(fireEvent.keyDown(window, { key: '`', code: 'Backquote', ctrlKey: true })).toBe(false);
+      expect(screen.queryByRole('region', { name: 'Terminal' })).toBeNull();
+      expect(bridge.open).not.toHaveBeenCalled();
+      expect(fireEvent.keyDown(window, { key: '~', code: 'Backquote', ctrlKey: true, shiftKey: true })).toBe(false);
+      expect(screen.getByRole('region', { name: 'Terminal' })).toBeInTheDocument();
+      await waitFor(() => expect(bridge.open).toHaveBeenCalledExactlyOnceWith(`${HOME}/Projects/cowork`));
+    } finally {
+      mac.mockRestore();
+    }
+  });
+
   it("shows the panel and opens a tab when desktop main forwards the in-app browser's Cmd+T, with the keyboard back in the window first", async () => {
     startHidden();
     const { bridge, newTab } = renderDock([tab({ id: 't1' })]);
@@ -1036,5 +1081,72 @@ describe('UserTerminalDock', () => {
     await act(async () => answer.resolve({ tabs: [tab({ id: 't1' })], home: HOME }));
     await waitFor(() => expect(bridge.settings).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(xterm.options.screenReaderMode).toBe(true));
+  });
+});
+
+describe("a vendor's sign-in tab", () => {
+  const SHELL_TAB = tab({ id: 't1' });
+  const SIGN_IN = tab({ id: 's1', folder: HOME, shell: '/usr/bin/claude', signIn: 'claudeOwn' });
+  const current = () => document.querySelector('.user-terminal__tab.is-active .user-terminal__tab-label')?.textContent;
+  /* Desktop main's two pushes for a new login: the list, then the tab to show. */
+  const start = (fake: Fake) => act(async () => {
+    fake.push({ tabs: [SHELL_TAB, SIGN_IN], home: HOME });
+    fake.showTab('s1');
+  });
+
+  it('opens the hidden panel on the tab, named for the harness, and gives its terminal focus', async () => {
+    startHidden();
+    const fake = renderDock([SHELL_TAB]);
+    expect(screen.queryByRole('region', { name: 'Terminal' })).toBeNull();
+    await start(fake);
+    await waitFor(() => expect(current()).toBe('Sign in to Claude'));
+    expect((await tabButtons()).map((button) => button.textContent)).toEqual(['zsh · cowork', 'Sign in to Claude']);
+    await waitFor(() => expect(xterm.focus).toHaveBeenCalled());
+    expect(fake.bridge.open).not.toHaveBeenCalled();
+    act(() => fake.push({ tabs: [SHELL_TAB, { ...SIGN_IN, signIn: 'codexOwn' }], home: HOME }));
+    expect(current()).toBe('Sign in to Codex');
+  });
+
+  it('comes forward from another tab, focused, when main asks again', async () => {
+    const fake = renderDock([SHELL_TAB]);
+    await waitFor(() => expect(xterm.mounted).toBe(1));
+    await start(fake);
+    await waitFor(() => expect(xterm.focus).toHaveBeenCalledTimes(1));
+    await userEvent.click((await tabButtons())[0]);
+    expect(current()).toBe('zsh · cowork');
+    await waitFor(() => expect(xterm.focus).toHaveBeenCalledTimes(2));
+    act(() => fake.showTab('s1'));
+    expect(current()).toBe('Sign in to Claude');
+    await waitFor(() => expect(xterm.focus).toHaveBeenCalledTimes(3));
+    // Already in front: focus alone.
+    act(() => fake.showTab('s1'));
+    expect(xterm.focus).toHaveBeenCalledTimes(4);
+  });
+
+  it('shows under a dialog and leaves the dialog its focus', async () => {
+    startHidden();
+    const fake = renderDock([SHELL_TAB]);
+    const button = focusInModal();
+    await start(fake);
+    await waitFor(() => expect(current()).toBe('Sign in to Claude'));
+    await waitFor(() => expect(xterm.mounted).toBe(1));
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+    expect(xterm.focus).not.toHaveBeenCalled();
+    expect(button).toHaveFocus();
+  });
+
+  it.each([
+    ['ended', { kind: 'exited', exitCode: 0 }, 'Process exited (code 0)'],
+    ['never started', { kind: 'failed', exitCode: 127 }, '/usr/bin/claude exited with code 127.'],
+  ] as const)('offers no new run once the login %s, unlike a shell', async (_name, state, words) => {
+    renderDock([{ ...SIGN_IN, state }]);
+    expect(await screen.findByText(words)).toBeVisible();
+    expect(screen.queryByRole('button', { name: /^(Restart|Retry)$/ })).toBeNull();
+  });
+
+  it('works with a preload that has no show event', async () => {
+    const fake = fakeBridge([SHELL_TAB]);
+    mountDock({ ...fake, bridge: { ...fake.bridge, onShowTab: undefined } as unknown as Fake['bridge'] });
+    expect(await tabButtons()).toHaveLength(1);
   });
 });

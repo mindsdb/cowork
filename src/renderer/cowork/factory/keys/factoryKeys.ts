@@ -1,17 +1,50 @@
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { usesMacShortcuts } from '../../lib/shortcutLabel';
 
-/** On a Mac, Control chords belong to a surface that runs a line editor of
-    its own, and only Command chords reach the Factory's shortcuts. A terminal
-    is one such surface: Ctrl-B and Ctrl-N move in the shell's line editor.
+/** Whether `target` is in a terminal's own screen, where its keys go to the
+    process. The Terminal panel's header and an agent's find bar are outside. */
+function isTerminalTarget(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest('.xterm, .factory-agent__terminal') !== null;
+}
+
+/** Whether a press is a Control chord in a terminal off a Mac. Plain Control
+    chords belong to the process there, as Control does on a Mac, and the
+    Factory's own chords take Shift too: Ctrl+Shift+W closes the tab. */
+export function factoryTerminalTakesShift(event: KeyboardEvent): boolean {
+  if (!event.ctrlKey || event.metaKey || usesMacShortcuts()) return false;
+  const source = event.composedPath()[0] ?? event.target;
+  return isTerminalTarget(source instanceof Element ? source : document.activeElement);
+}
+
+/** Control chords belong to a surface that runs a line editor of its own. A
+    terminal is one such surface: Ctrl-B and Ctrl-N move in the shell's line
+    editor. On a Mac, where only Command chords reach the Factory's shortcuts,
     CodeMirror's content (.cm-content), as in the Library's Markdown editor,
-    counts as a terminal here too, since its standard keymap binds the same
-    chords to emacs motions, such as Ctrl-N for the next line. */
+    counts as a terminal too, since its standard keymap binds the same
+    chords to emacs motions, such as Ctrl-N for the next line. Off a Mac it
+    binds none of them, so they reach the Factory from there. */
 export function factoryTerminalOwnsControl(event: KeyboardEvent): boolean {
-  if (!event.ctrlKey || event.metaKey || !usesMacShortcuts()) return false;
+  if (!event.ctrlKey || event.metaKey) return false;
+  if (!usesMacShortcuts()) return !event.shiftKey && factoryTerminalTakesShift(event);
   const source = event.composedPath()[0] ?? event.target;
   const target = source instanceof Element ? source : document.activeElement;
   return !!target?.closest('.xterm, .factory-agent__terminal, .factory-workspace__terminal, .cm-content');
+}
+
+/** Whether `focused` is in a terminal that owns plain Ctrl chords, Ctrl+W among
+    them: off a Mac alone, since a Mac closes the tab with Command+W. */
+export function terminalOwnsCtrlKeys(focused: EventTarget | null): boolean {
+  return !usesMacShortcuts() && isTerminalTarget(focused);
+}
+
+/* The Factory's keys that type another character with Shift, by their place. */
+const SHIFTED_KEYS: ReadonlyMap<string, string> = new Map([
+  ['Digit1', '1'], ['Digit2', '2'], ['Digit3', '3'], ['BracketLeft', '['], ['BracketRight', ']'],
+]);
+
+/** The key of a Factory chord, in lower case, the same with Shift as without. */
+export function factoryChordKey(event: KeyboardEvent): string {
+  return (event.shiftKey && SHIFTED_KEYS.get(event.code)) || event.key.toLowerCase();
 }
 
 /* The letters the Markdown editor's keymap binds with Mod for formatting:

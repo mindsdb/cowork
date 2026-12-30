@@ -31,7 +31,7 @@ export function factoryWorkspaceBridge(ipc: Pick<IpcRenderer, 'invoke' | 'on' | 
   return {
     read: () => ipc.invoke(IPC.FACTORY_WORKSPACE_READ),
     save: (scope, layout) => ipc.invoke(IPC.FACTORY_WORKSPACE_SAVE, scope, layout),
-    captureClose: active => ipc.invoke(IPC.FACTORY_WORKSPACE_CAPTURE_CLOSE, active),
+    captureClose: (active, terminalFocused = false) => ipc.invoke(IPC.FACTORY_WORKSPACE_CAPTURE_CLOSE, active, terminalFocused),
     onCloseTab(callback) {
       const listener = () => callback();
       ipc.on(IPC.FACTORY_WORKSPACE_CLOSE_TAB, listener);

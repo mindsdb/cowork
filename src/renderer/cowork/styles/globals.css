@@ -828,16 +828,31 @@ a[href],
   scrollbar-width: thin;
   scrollbar-color: color-mix(in srgb, var(--ink) 18%, transparent) transparent;
 }
-.scroll-clean::-webkit-scrollbar { width: 8px; height: 8px; }
-.scroll-clean::-webkit-scrollbar-thumb {
+/* Off a Mac (main.tsx marks the page), every scroll area takes this style. No
+   overlay bar hides there, and either standard property above makes Chromium
+   draw its own wider bar with arrow buttons in place of the ::-webkit-scrollbar
+   rules, so both go back to auto. `body *` outranks only styles.css's `*`, so
+   an area that hides or styles its own bar keeps it. */
+html[data-thin-scrollbars] .scroll-clean,
+:where(html[data-thin-scrollbars]) body * {
+  scrollbar-width: auto;
+  scrollbar-color: auto;
+}
+.scroll-clean::-webkit-scrollbar,
+:where(html[data-thin-scrollbars]) body *::-webkit-scrollbar { width: 8px; height: 8px; }
+.scroll-clean::-webkit-scrollbar-thumb,
+:where(html[data-thin-scrollbars]) body *::-webkit-scrollbar-thumb {
   background: color-mix(in srgb, var(--ink) 16%, transparent);
   border-radius: var(--r-sm);
 }
-.scroll-clean::-webkit-scrollbar-thumb:hover {
+.scroll-clean::-webkit-scrollbar-thumb:hover,
+:where(html[data-thin-scrollbars]) body *::-webkit-scrollbar-thumb:hover {
   background: color-mix(in srgb, var(--ink) 30%, transparent);
 }
-.scroll-clean::-webkit-scrollbar-track { background: transparent; }
-.scroll-clean::-webkit-scrollbar-corner { background: transparent; }
+.scroll-clean::-webkit-scrollbar-track,
+:where(html[data-thin-scrollbars]) body *::-webkit-scrollbar-track { background: transparent; }
+.scroll-clean::-webkit-scrollbar-corner,
+:where(html[data-thin-scrollbars]) body *::-webkit-scrollbar-corner { background: transparent; }
 /* A thinner thumb for short popup lists: 4px wide, 2px in from the edge. */
 .scroll-clean.scroll-thin::-webkit-scrollbar-thumb {
   border: 2px solid transparent;

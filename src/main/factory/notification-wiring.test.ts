@@ -13,6 +13,7 @@ const test = vi.hoisted(() => ({
   appEvents: new Map<string, (...args: unknown[]) => unknown>(),
   permissionRestored: vi.fn(),
   setBadge: vi.fn(),
+  setBadgeCount: vi.fn(),
   openExternal: vi.fn(),
   factoryRun: true,
   dropDone: vi.fn(),
@@ -26,7 +27,7 @@ const test = vi.hoisted(() => ({
 }));
 vi.mock('electron', () => ({
   app: {
-    getLocale: () => 'en', dock: { setBadge: test.setBadge },
+    getLocale: () => 'en', get dock() { return process.platform === 'darwin' ? { setBadge: test.setBadge } : undefined; }, setBadgeCount: test.setBadgeCount,
     on: (name: string, fn: (...args: unknown[]) => unknown) => test.appEvents.set(name, fn),
   },
   shell: { openExternal: test.openExternal }, Notification: vi.fn(),
@@ -65,6 +66,7 @@ beforeEach(() => {
   test.appEvents.clear();
   test.permissionRestored.mockClear();
   test.setBadge.mockClear();
+  test.setBadgeCount.mockClear();
   test.factoryRun = true;
   test.dropDone.mockClear();
   test.workItemClosed.mockClear();
@@ -77,6 +79,7 @@ afterEach(() => { vi.restoreAllMocks(); });
 const unknown = async () => 'unknown' as const;
 
 it('draws a dot with no number on the Dock while something waits, clears it after, and leaves the Dock alone outside a Factory run', () => {
+  vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin');
   registerFactoryNotifications(() => null, vi.fn(), unknown);
   test.options!.setBadge(true);
   expect(test.setBadge).toHaveBeenLastCalledWith('•');
@@ -85,6 +88,19 @@ it('draws a dot with no number on the Dock while something waits, clears it afte
   test.factoryRun = false;
   test.options!.setBadge(true);
   expect(test.setBadge).toHaveBeenCalledTimes(2);
+  expect(test.setBadgeCount).not.toHaveBeenCalled();
+});
+
+it('counts 1 on a Linux dock while something waits, clears it after, and leaves the dock alone outside a Factory run', () => {
+  vi.spyOn(process, 'platform', 'get').mockReturnValue('linux');
+  registerFactoryNotifications(() => null, vi.fn(), unknown);
+  test.options!.setBadge(true);
+  expect(test.setBadgeCount).toHaveBeenLastCalledWith(1);
+  test.options!.setBadge(false);
+  expect(test.setBadgeCount).toHaveBeenLastCalledWith(0);
+  test.factoryRun = false;
+  test.options!.setBadge(true);
+  expect(test.setBadgeCount).toHaveBeenCalledTimes(2);
 });
 
 it.each([

@@ -239,6 +239,7 @@ exports[`IPC channel contract > locks the full channel map (a rename here is a b
   "USER_TERMINAL_RESTORED_COUNT": "user-terminal:restored-count",
   "USER_TERMINAL_SETTINGS_GET": "user-terminal:settings-get",
   "USER_TERMINAL_SETTINGS_SET": "user-terminal:settings-set",
+  "USER_TERMINAL_SHOW_TAB": "user-terminal:show-tab",
   "USER_TERMINAL_TOGGLE": "user-terminal:toggle",
   "VOICE_WIDGET_ASK": "voice:widget-ask",
   "VOICE_WIDGET_FILL": "voice:widget-fill",

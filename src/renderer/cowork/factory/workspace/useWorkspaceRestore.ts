@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { factoryWorkspace } from '../../../platform/host';
 import { savedWorkspace, type WorkspaceMode } from '../../../../shared/factory-workspace';
-import { dialogOwnsFactoryKeys } from '../keys/factoryKeys';
+import { dialogOwnsFactoryKeys, terminalOwnsCtrlKeys } from '../keys/factoryKeys';
 import { initialWorkspace, restoredLayout, type WorkspaceLayout } from './workspaceModel';
 
 interface RestoreOptions {
@@ -92,7 +92,7 @@ export function useWorkspaceRestore({ enabled, scopeKey, layout, persistable = l
   };
 }
 
-/** Takes desktop main's close chord, which closes the active work-item tab, while Factory shows. Other workspaces, settings and windows keep the native menu accelerator. */
+/** Takes desktop main's close chord, which closes the active work-item tab, while Factory shows. Other workspaces, settings and windows keep the native menu accelerator. Off a Mac, a focused terminal gets Ctrl+W, so main takes the chord only while focus is elsewhere, and is told that a terminal has focus. */
 export function useNativeWorkspaceClose(active: boolean, closeActiveTab: () => void) {
   const close = useRef(closeActiveTab);
   useLayoutEffect(() => { close.current = closeActiveTab; }, [closeActiveTab]);
@@ -102,8 +102,20 @@ export function useNativeWorkspaceClose(active: boolean, closeActiveTab: () => v
     const unsubscribe = bridge.onCloseTab(() => {
       if (!dialogOwnsFactoryKeys(document.activeElement)) close.current();
     });
-    void bridge.captureClose(true).catch(() => {});
+    let inTerminal: boolean | null = null;
+    const follow = (focused: EventTarget | null) => {
+      const next = terminalOwnsCtrlKeys(focused);
+      if (next === inTerminal) return;
+      inTerminal = next;
+      void (next ? bridge.captureClose(false, true) : bridge.captureClose(true)).catch(() => {});
+    };
+    follow(document.activeElement);
+    const followFocus = (event: FocusEvent) => follow(event.type === 'focusout' ? event.relatedTarget : event.target);
+    document.addEventListener('focusin', followFocus);
+    document.addEventListener('focusout', followFocus);
     return () => {
+      document.removeEventListener('focusin', followFocus);
+      document.removeEventListener('focusout', followFocus);
       unsubscribe();
       void bridge.captureClose(false).catch(() => {});
     };

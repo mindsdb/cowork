@@ -61,7 +61,7 @@ describe('collection search shortcut routing', () => {
     expect(cowork).toHaveFocus();
   });
 
-  it('leaves macOS Control+K to a terminal below the page while Command+K still claims search', () => {
+  it('leaves Control+K to a terminal below the page on every platform, while Command+K on a Mac still claims search', () => {
     const platform = vi.spyOn(host, 'isMac').mockReturnValue(true);
     try {
       render(<><Collection /><div className="xterm"><textarea aria-label="Shell" /></div></>);
@@ -78,7 +78,9 @@ describe('collection search shortcut routing', () => {
       expect(search).toHaveFocus();
       shell.focus();
       platform.mockReturnValue(false);
-      expect(fireEvent.keyDown(shell, { key: 'k', ctrlKey: true })).toBe(false);
+      expect(fireEvent.keyDown(shell, { key: 'k', ctrlKey: true })).toBe(true);
+      expect(shell).toHaveFocus();
+      expect(fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true })).toBe(false);
       expect(search).toHaveFocus();
     } finally { platform.mockRestore(); }
   });

@@ -6,6 +6,12 @@ import { CODEX_SHELL_HOOK_ARG, SEND_GATE_HOOK_ARG, runHookCommand, sendGateFolde
 import { factoryRunEnabled } from './run-mode';
 import { isSessionFolder } from './hook-relay';
 
+/* A hook's userData folder on Linux. Nothing can be created under /dev/null,
+   so Chromium keeps the hook's profile in memory and leaves no folder behind.
+   A temporary folder doesn't work there: Chromium still writes to it while and
+   after the hook removes it, and Electron's own SIGTERM exit removes nothing. */
+const LINUX_HOOK_PROFILE = '/dev/null/cowork-factory-hook';
+
 export function validHookCommand(args: readonly string[], home: string): boolean {
   const [harness, folder] = args;
   if (harness === CODEX_SHELL_HOOK_ARG) return args.length === 1;
@@ -35,9 +41,9 @@ export async function runPackagedHook(args: readonly string[]): Promise<void> {
     // A long-lived permission request can overlap the desktop and other hooks,
     // so on macOS, the only system with this call, it takes no place in the Dock.
     if (process.platform === 'darwin') app.setActivationPolicy('prohibited');
-    profile = mkdtempSync(join(app.getPath('temp'), 'cowork-factory-hook-'));
-    app.setPath('userData', profile);
-    app.setPath('sessionData', profile);
+    if (process.platform !== 'linux') profile = mkdtempSync(join(app.getPath('temp'), 'cowork-factory-hook-'));
+    app.setPath('userData', profile ?? LINUX_HOOK_PROFILE);
+    app.setPath('sessionData', profile ?? LINUX_HOOK_PROFILE);
     process.once('SIGTERM', finish);
     process.once('SIGHUP', finish);
     const answer = await runHookCommand(args);

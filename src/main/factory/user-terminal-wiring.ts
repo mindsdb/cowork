@@ -11,6 +11,8 @@
  * nothing. The start call takes exactly one
  * argument, a folder: a call that adds a command, a shell or an environment
  * starts nothing. No other IPC, sidecar route or tool reaches a tab's input.
+ * runSignInTab() is desktop main's own call, for a vendor's login off a Mac:
+ * the window gets the event that names the tab to show, and nothing more.
  */
 
 import { randomUUID } from 'node:crypto';
@@ -20,13 +22,15 @@ import { homedir } from 'node:os';
 import { dialog, ipcMain, Menu, type BrowserWindow, type IpcMainInvokeEvent, type MenuItemConstructorOptions } from 'electron';
 
 import { diagnostic } from '../../shared/diagnostics';
+import type { PersonalHarness } from '../../shared/factory-cli';
 import { IPC } from '../../shared/ipc-channels';
 import type { PtyHostForeground, UserTerminalForeground } from '../../shared/user-terminal';
+import { userTerminalKey } from '../../shared/user-terminal-chords';
 import { accountDataRoot } from '../cowork-home';
 import { forkPtyChild } from './launch-wiring';
 import { fromMainWindowTopFrame } from './sender-frame';
-import { parseEtcShells, UserTerminals, type FolderCheck, type ShellHost, type UserTerminalEvent } from './user-terminal';
-import { setUserTerminalAvailable, USER_TERMINAL_MENU_ID } from './user-terminal-keys';
+import { parseEtcShells, UserTerminals, type FolderCheck, type HarnessLogin, type ShellHost, type UserTerminalEvent } from './user-terminal';
+import { setUserTerminalAvailable, userTerminalAvailable, USER_TERMINAL_MENU_ID } from './user-terminal-keys';
 import { readSavedUserTerminals, writeSavedUserTerminals } from './user-terminal-store';
 
 const FOREGROUND_TIMEOUT_MS = 2_000;
@@ -106,6 +110,7 @@ function emitTo(mainWindow: () => BrowserWindow | null): (event: UserTerminalEve
     if (!window || window.isDestroyed()) return;
     try {
       if (event.type === 'data') window.webContents.send(IPC.USER_TERMINAL_DATA, event.id, event.run, event.chunk);
+      else if (event.type === 'show') window.webContents.send(IPC.USER_TERMINAL_SHOW_TAB, event.id);
       else window.webContents.send(IPC.USER_TERMINAL_CHANGED, event.list);
     } catch (error) {
       diagnostic('main.factory.user_terminal', 'WARNING', 'user_terminal_emit_failed', error);
@@ -193,15 +198,16 @@ export function registerUserTerminalIpc(mainWindow: () => BrowserWindow | null):
 }
 
 /* View › Terminal, hidden until the window reports that it shows the
-   Terminal. registerAccelerator: false leaves the key unregistered only on
+   Terminal, with the panel's own key beside it: Cmd+J on a Mac and Ctrl+`
+   elsewhere. registerAccelerator: false leaves the key unregistered only on
    Windows and Linux. On macOS the menu's key equivalent fires for any Cmd+J
    the page leaves unprevented, so the window's key handler
    (UserTerminalPanel.tsx) prevents the Terminal's chords. */
-export function userTerminalMenuItem(mainWindow: () => BrowserWindow | null): MenuItemConstructorOptions {
+export function userTerminalMenuItem(mainWindow: () => BrowserWindow | null, platform: NodeJS.Platform = process.platform): MenuItemConstructorOptions {
   return {
     id: USER_TERMINAL_MENU_ID,
     label: 'Terminal',
-    accelerator: 'CmdOrCtrl+J',
+    accelerator: `CmdOrCtrl+${userTerminalKey('toggle', platform === 'darwin').key}`,
     registerAccelerator: false,
     visible: false,
     click: () => {
@@ -211,10 +217,24 @@ export function userTerminalMenuItem(mainWindow: () => BrowserWindow | null): Me
   };
 }
 
-/* Ends the old account's shells after an account switch, which loads the
-   main window's document again. */
+/* Runs a vendor's own login in a tab of the Terminal panel, and answers
+   whether it signed in. False, with nothing started, while the window doesn't
+   show the Terminal. */
+export async function runSignInTab(login: HarnessLogin): Promise<boolean> {
+  return terminals && userTerminalAvailable() ? terminals.signIn(login) : false;
+}
+
+/* Brings the harness's running login forward in the Terminal panel. */
+export function showSignInTab(harness: PersonalHarness): void {
+  terminals?.showSignIn(harness);
+}
+
+/* Runs when the main window loads a document again. Ends the old account's
+   shells after an account switch, and any login that still runs, since the
+   click that waits for its answer went with the old document. */
 export function endOtherAccountUserTerminals(): void {
   terminals?.endIfAccountChanged();
+  terminals?.endSignIns();
 }
 
 /* Ends every shell. The saved tab list stays for the next launch. At quit,

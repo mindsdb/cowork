@@ -49,7 +49,7 @@ Choose **Images** for PNG, JPEG, GIF, and WebP files. The list shows their names
 
 On a Factory work item, click the title or press F2 to rename it. Enter saves and Esc cancels. A rename always wins over a title that comes from a ticket, an issue or a pull request. Press P to change priority or D to change the due date. Click the description or its edit control to edit the Library note in place. Done saves and returns to reading. Versions opens its versions, including edits made outside Cowork.
 
-To add a screenshot, paste it or drop it into New work item, a work item's description, a Library page, an agent's **Terminal** or its **Chat**. Cowork saves it in the project's Library `images/` folder, which every agent of the project can read. New work item, the description and a page get a Markdown link to the image, and the agent's start line names the image's path. On a Claude Code or Codex agent, **Terminal** and **Chat** put the image's path in the agent's input as a paste, and the agent attaches it as an image. On macOS, ⌘V pastes an image; on Windows and Linux, drop it instead. Images up to 10 MB, as PNG, JPEG, GIF or WebP, can be added. **Terminal** adds nothing while the agent isn't at its prompt, such as during a permission prompt, and says so.
+To add a screenshot, paste it or drop it into New work item, a work item's description, a Library page, an agent's **Terminal** or its **Chat**. Cowork saves it in the project's Library `images/` folder, which every agent of the project can read. New work item, the description and a page get a Markdown link to the image, and the agent's start line names the image's path. On a Claude Code or Codex agent, **Terminal** and **Chat** put the image's path in the agent's input as a paste, and the agent attaches it as an image. Paste an image with ⌘V on macOS. On Windows and Linux, use Ctrl+V, or Ctrl+Shift+V or Shift+Insert in **Terminal**, where Ctrl+V goes to the agent. Images up to 10 MB, as PNG, JPEG, GIF or WebP, can be added. **Terminal** adds nothing while the agent isn't at its prompt, such as during a permission prompt, and says so.
 
 A click on a link in a terminal opens it in your default browser. This works in an agent's **Terminal**, your own terminal, and a Code or Claude Code task's terminal. It covers a URL in the output and a link that a program prints as a terminal hyperlink (OSC 8), such as the links in Claude Code's answers. Only `http` and `https` links open, so a `file:` link or a link to another app opens nothing. The renderer checks the scheme, and desktop main checks it again before `shell.openExternal` (`src/renderer/cowork/terminal/terminalLinks.ts`).
 
@@ -534,6 +534,18 @@ For Codex · MindsHub, New work item, the first agent's card, the next-agent car
 The tabs sit in the window's title bar row, level with the macOS window controls. Drag the empty part of that row to move the window. Drag a work-item tab to reorder it. When the tabs reach their minimum width, open **N more** to select one that does not fit. Click × or press ⌘W to close a work-item tab. Its agents keep running. **Undo** in the toast or ⌘⇧T reopens the tab with its history. The fixed first tab always stays open. On relaunch, Factory restores the order, selection, and histories of open tabs for the active account and organization. A deleted work item stays closed. The first launch after upgrading from the old workspace layout starts fresh.
 
 On macOS, ⌘1, ⌘2, and ⌘3 open Inbox, Agents, and Library. ⌘N opens New work item and ⌘B toggles the side bar. Use ⌘[ and ⌘] for the active tab's history. Use Control+Tab and Control+Shift+Tab to switch tabs, including from a terminal. On Windows and Linux, use Ctrl in place of ⌘.
+
+While a terminal has focus on Windows and Linux, plain Ctrl chords go to its shell or agent, as Control chords do on macOS. Add Shift to use Factory's chords there: Ctrl+Shift+W closes the tab and Ctrl+Shift+K opens search.
+
+| In a terminal | macOS | Windows and Linux |
+|---|---|---|
+| Show or hide the Terminal panel | ⌘J | Ctrl+` |
+| New Terminal tab | ⌘T | Ctrl+Shift+` |
+| Copy the selection | ⌘C | Ctrl+Shift+C |
+| Paste | ⌘V | Ctrl+Shift+V |
+| Leave the terminal | ⌘Esc | Ctrl+Shift+Esc |
+
+The two Terminal panel keys also work outside a terminal and in the in-app browser. `src/shared/user-terminal-chords.ts` holds them for the window, the in-app browser and the app menu.
 
 In a trusted Factory Codex tab, Codex reads the session’s Cowork memory alongside your own developer instructions at startup and after compaction. The session uses the global profile and rules, then the owning project’s rules and lessons, even when the agent works in a separate worktree. Only the `SessionStart` hook returns this text. Cowork accepts hook responses up to 4 MiB, including JSON framing. An oversized response leaves that hook silent.
 

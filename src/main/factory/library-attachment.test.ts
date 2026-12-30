@@ -1,12 +1,37 @@
 import { createHash } from 'node:crypto';
-import { mkdtemp, mkdir, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
+import { copyFile, mkdtemp, mkdir, rename, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LibraryAttachment } from '../../shared/library-attachment';
 import { actOnLibraryAttachment } from './library-attachment';
 
-describe.skipIf(process.platform !== 'darwin')('native Library attachments on macOS', () => {
+/* The hash starts once the file is open and its identity checked. */
+const reading = vi.hoisted(() => ({ start: vi.fn() }));
+vi.mock('node:crypto', async (original) => {
+  const crypto = await original<typeof import('node:crypto')>();
+  return { ...crypto, createHash: (algorithm: string) => { reading.start(); return crypto.createHash(algorithm); } };
+});
+const exposed = vi.hoisted(() => ({ bridge: null as { supportsLibraryAttachmentActions: boolean } | null }));
+vi.mock('electron', () => ({
+  contextBridge: { exposeInMainWorld: (_name: string, bridge: { supportsLibraryAttachmentActions: boolean }) => { exposed.bridge = bridge; } },
+  ipcRenderer: { invoke: vi.fn(), on: vi.fn(), removeListener: vi.fn(), send: vi.fn() },
+  webUtils: { getPathForFile: vi.fn() },
+}));
+
+it.each([['darwin', true], ['linux', true], ['win32', false]] as const)('on %s, the window shows the file actions: %s', async (platform, shown) => {
+  const real = vi.spyOn(process, 'platform', 'get').mockReturnValue(platform);
+  try {
+    vi.resetModules();
+    await import('../preload');
+    expect(exposed.bridge?.supportsLibraryAttachmentActions).toBe(shown);
+  } finally {
+    real.mockRestore();
+  }
+});
+
+describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')('native Library attachments', () => {
   let scratch: string;
   let root: string;
   let attachment: LibraryAttachment;
@@ -28,6 +53,7 @@ describe.skipIf(process.platform !== 'darwin')('native Library attachments on ma
     const fileStat = await stat(file, { bigint: true });
     attachment = { name, device: String(fileStat.dev), inode: String(fileStat.ino),
       directory_device: String(dirStat.dev), directory_inode: String(dirStat.ino), sha256: createHash('sha256').update(bytes).digest('hex') };
+    reading.start.mockClear();
     vi.stubGlobal('fetch', vi.fn(async (url: string) => Response.json(url.endsWith('/projects/')
       ? [{ id: 'alpha', path: root }] : { page_id: 'pg_file', project_id: 'alpha', kind: 'source', attachment })));
   });
@@ -42,9 +68,10 @@ describe.skipIf(process.platform !== 'darwin')('native Library attachments on ma
     root = path.join(scratch, 'renamed');
     await rename(old, root);
     expect(await run('reveal')).toBeNull();
-    const target = host.shell.openPath.mock.calls[0][0];
+    const target = process.platform === 'linux' ? path.join(root, name) : host.shell.openPath.mock.calls[0][0];
     expect((await stat(target, { bigint: true })).ino.toString()).toBe(attachment.inode);
     expect(host.shell.showItemInFolder).toHaveBeenCalledWith(target);
+    if (process.platform === 'linux') expect(host.shell.openPath).toHaveBeenCalledWith(path.join(old, name));
   });
 
   it('refuses changed bytes, a replacement directory entry and an absent attachment', async () => {
@@ -56,6 +83,36 @@ describe.skipIf(process.platform !== 'darwin')('native Library attachments on ma
     expect(await run()).toBe('fileMissing');
     await rm(file, { recursive: true });
     expect(await run()).toBe('fileMissing');
+    expect(host.shell.openPath).not.toHaveBeenCalled();
+  });
+
+  it('refuses a replaced project folder, a link to it and a link in the place of the attachment', async () => {
+    const file = path.join(root, name);
+    const real = path.join(scratch, 'real');
+    await rename(root, real);
+    await mkdir(root);
+    await copyFile(path.join(real, name), file);
+    expect(await run()).toBe('fileMissing');
+    await rm(root, { recursive: true });
+    await symlink(real, root);
+    expect(await run()).toBe('fileMissing');
+    await rm(root);
+    await rename(real, root);
+    expect(await run()).toBeNull();
+    await rename(file, path.join(scratch, name));
+    await symlink(path.join(scratch, name), file);
+    expect(await run('reveal')).toBe('fileMissing');
+    expect(host.shell.openPath).toHaveBeenCalledOnce();
+    expect(host.shell.showItemInFolder).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['the attachment', () => { const file = path.join(root, name); renameSync(file, file + '.old'); writeFileSync(file, bytes); }],
+    ['the project folder', () => { renameSync(root, root + '.old'); mkdirSync(root); writeFileSync(path.join(root, name), bytes); }],
+  ])('refuses when another file takes the place of %s while the bytes are read', async (_name, swap) => {
+    reading.start.mockImplementationOnce(swap);
+    expect(await run()).toBe('fileMissing');
+    expect(reading.start).toHaveBeenCalledOnce();
     expect(host.shell.openPath).not.toHaveBeenCalled();
   });
 

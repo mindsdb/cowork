@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown, Plus, X } from 'lucide-react';
+import type { PersonalHarness } from '../../../shared/factory-cli';
+import type { Translate } from '../../../shared/i18n/translate';
 import type { UserTerminalBridge, UserTerminalForeground, UserTerminalTab } from '../../../shared/user-terminal';
 import { USER_TERMINAL_NAME_MAX_CHARS } from '../../../shared/user-terminal';
+import { ctrlTerminalChord, type UserTerminalChord } from '../../../shared/user-terminal-chords';
 import { useTranslation } from '../../lib/i18n';
 import { userTerminal } from '../../platform/host';
 import { ConfirmModal } from '../components/ConfirmModal';
@@ -10,12 +13,13 @@ import Button from '../components/ui/Button';
 import Menu from '../components/ui/Menu';
 import Tooltip from '../components/ui/Tooltip';
 import { Icon } from '../components/ui/Icon';
-import { shortcut } from '../lib/shortcutLabel';
+import { usesMacShortcuts } from '../lib/shortcutLabel';
 import { dialogOwnsFactoryKeys } from '../factory/keys/factoryKeys';
 import { ResizeHandle } from '../factory/workspace/ResizeHandle';
 import { TEXT_SLOT, withTextSlot } from '../lib/textSlot';
 import { TERMINAL_HEIGHT, terminalHeight, terminalPanel, useTerminalHeight, useTerminalPanel } from './panelState';
 import { loadTerminalSettings, useTerminalSettings } from './terminalSettings';
+import { terminalShortcut, terminalShortcutAria } from './terminalShortcut';
 import { TerminalView, type TerminalReadyInfo, type TerminalSource } from './TerminalView';
 import { useTerminalList } from './useTerminalList';
 import { displayFolder, folderChoices, tabLabel, type FolderChoice, type ProjectFolder } from './userTerminalLabels';
@@ -48,18 +52,28 @@ interface DockProps {
   readonly slot?: HTMLElement | null;
 }
 
-type ChordEvent = Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey' | 'defaultPrevented'>;
+type ChordEvent = Pick<KeyboardEvent, 'key' | 'code' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey' | 'defaultPrevented'>;
 
-/* Whether a key event is the Terminal's own chord: Cmd+J or Cmd+T alone. A
-   held key's repeats match too, so the key handler can keep them from the
-   app menu before it drops them. */
-export function terminalChord(event: ChordEvent): 'toggle' | 'new' | null {
+/* Whether a key event is the Terminal's own chord: Cmd+J or Cmd+T alone on a
+   Mac, Ctrl+` or Ctrl+Shift+` elsewhere. A held key's repeats match too, so
+   the key handler can keep them from the app menu before it drops them. */
+export function terminalChord(event: ChordEvent, mac = usesMacShortcuts()): UserTerminalChord | null {
   if (event.defaultPrevented) return null;
+  if (!mac) return ctrlTerminalChord(event);
   if (!event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return null;
   const key = event.key.toLowerCase();
   if (key === 'j') return 'toggle';
   if (key === 't') return 'new';
   return null;
+}
+
+const SIGN_IN_HARNESS = { claudeOwn: 'harnessMenu.claude', codexOwn: 'harnessMenu.codex' } as const satisfies Record<PersonalHarness, string>;
+
+/* A tab's name as the panel shows it: "Sign in to Claude" on a tab that runs
+   a vendor's own login, unless the user renamed it. */
+function tabName(tab: UserTerminalTab, home: string, t: Translate): string {
+  if (tab.signIn && !tab.name) return t('harnessMenu.signInTo', { harness: t(SIGN_IN_HARNESS[tab.signIn]) });
+  return tabLabel(tab, home);
 }
 
 /* The tab strip's button for a tab, found by its id. */
@@ -172,16 +186,16 @@ function Dock({ available, project, projects, bridge, slot }: DockProps & { brid
 
   useEffect(() => {
     if (!available) return undefined;
-    /* View › Terminal, or Cmd+J pressed while the in-app browser has focus.
+    /* View › Terminal, or its key pressed while the in-app browser has focus.
        The browser's page can hold the keyboard, so the window's page takes it
        before a shown panel focuses its terminal. Under a dialog, both this
-       and Cmd+T below do nothing. */
+       and the new tab key below do nothing. */
     const stopToggle = bridge.onToggle(() => {
       if (dialogOwnsFactoryKeys(document.activeElement)) return;
       if (!terminalPanel.get().shown) bridge.focusWindow();
       terminalPanel.toggle();
     });
-    /* Cmd+T pressed while the in-app browser has focus. */
+    /* The new tab key pressed while the in-app browser has focus. */
     const stopNewTab = bridge.onNewTab(() => {
       if (dialogOwnsFactoryKeys(document.activeElement)) return;
       bridge.focusWindow();
@@ -211,6 +225,22 @@ function Dock({ available, project, projects, bridge, slot }: DockProps & { brid
       window.removeEventListener('keydown', onKey);
     };
   }, [available, bridge, openNew]);
+
+  /* Desktop main opened a vendor's login in a tab, or a second Sign in asks
+     for it again. The tab takes focus, except under a dialog, which keeps
+     it. */
+  const shownId = active?.id;
+  useEffect(() => {
+    if (!available) return undefined;
+    return bridge.onShowTab?.((id) => {
+      const takesFocus = !dialogOwnsFactoryKeys(document.activeElement);
+      const focusNow = takesFocus && id === shownId ? focusRef.current : null;
+      wantFocus.current = takesFocus && !focusNow;
+      focusNow?.();
+      terminalPanel.reveal();
+      setActiveId(id);
+    });
+  }, [available, bridge, shownId]);
 
   /* Only a request made after the panel mounts moves focus, whatever count
      the shared state started from. */
@@ -386,7 +416,7 @@ function Dock({ available, project, projects, bridge, slot }: DockProps & { brid
       </div>
       <ConfirmModal
         open={closeCheck !== null}
-        title={closeCheck ? t('userTerminal.closeTitle', { label: tabLabel(closeCheck.tab, home) }) : ''}
+        title={closeCheck ? t('userTerminal.closeTitle', { label: tabName(closeCheck.tab, home, t) }) : ''}
         message={closeCheck === null ? '' : closeCheck.program === null
           ? t('userTerminal.closeUnknown')
           : withTextSlot(t('userTerminal.closeMessage', { program: TEXT_SLOT }), <code className="user-terminal__program">{closeCheck.program}</code>)}
@@ -439,7 +469,7 @@ interface HeaderProps {
    aria-current, each with its close button beside it. */
 function Header({ tabs, active, home, choices, onSelect, onOpen, onNew, onChoose, onClose, onRename, onRenameStart }: HeaderProps) {
   const { t } = useTranslation('factory');
-  const newLabel = t('userTerminal.newKey', { shortcut: shortcut('T') });
+  const newLabel = t('userTerminal.newKey', { shortcut: terminalShortcut('new') });
   const [renaming, setRenaming] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const cancelled = useRef(false);
@@ -493,7 +523,7 @@ function Header({ tabs, active, home, choices, onSelect, onOpen, onNew, onChoose
   const begin = (tab: UserTerminalTab) => {
     onRenameStart();
     cancelled.current = false;
-    setDraft(tabLabel(tab, home));
+    setDraft(tabName(tab, home, t));
     setRenaming(tab.id);
   };
   const end = (tab: UserTerminalTab) => {
@@ -503,7 +533,7 @@ function Header({ tabs, active, home, choices, onSelect, onOpen, onNew, onChoose
   const commit = (tab: UserTerminalTab) => {
     end(tab);
     const name = draft.trim();
-    if (name !== tabLabel(tab, home)) onRename(tab, name || null);
+    if (name !== tabName(tab, home, t)) onRename(tab, name || null);
   };
 
   return (
@@ -511,7 +541,7 @@ function Header({ tabs, active, home, choices, onSelect, onOpen, onNew, onChoose
       <span className="user-terminal__title">{t('userTerminal.title')}</span>
       <div ref={stripRef} className={`user-terminal__tabs${cut.start ? ' is-cut-start' : ''}${cut.end ? ' is-cut-end' : ''}`} role="list" aria-label={t('userTerminal.tabs')}>
         {tabs.map((tab) => {
-          const label = tabLabel(tab, home);
+          const label = tabName(tab, home, t);
           const current = tab.id === active?.id;
           const ended = tab.state.kind === 'exited' || tab.state.kind === 'failed' ? tab.state : null;
           return (
@@ -569,7 +599,8 @@ function Header({ tabs, active, home, choices, onSelect, onOpen, onNew, onChoose
         })}
       </div>
       <Tooltip content={newLabel}>
-        <button type="button" className="user-terminal__icon-btn user-terminal__new" aria-label={newLabel} onClick={onNew}>
+        <button type="button" className="user-terminal__icon-btn user-terminal__new" aria-label={newLabel}
+          aria-keyshortcuts={terminalShortcutAria('new')} onClick={onNew}>
           <Icon of={Plus} size={12} />
         </button>
       </Tooltip>
@@ -595,8 +626,9 @@ function Header({ tabs, active, home, choices, onSelect, onOpen, onNew, onChoose
           { key: 'choose', label: t('userTerminal.chooseFolder'), onClick: onChoose },
         ]}
       />
-      <button type="button" className="user-terminal__hide" onClick={() => terminalPanel.hide()}>
-        {t('userTerminal.hide')}<kbd>{shortcut('J')}</kbd>
+      <button type="button" className="user-terminal__hide" aria-keyshortcuts={terminalShortcutAria('toggle')}
+        onClick={() => terminalPanel.hide()}>
+        {t('userTerminal.hide')}<kbd>{terminalShortcut('toggle')}</kbd>
       </button>
     </header>
   );
@@ -658,7 +690,7 @@ function TabScreen({ bridge, tab, home, screenReaderMode, focusRef, returnFocusR
       <div className="user-terminal__state" role="alert">
         <span className="user-terminal__error">{t('userTerminal.openFailed')}</span>
         <span className="user-terminal__detail">{detail}</span>
-        <Button size="sm" onClick={onRestart}>{t('userTerminal.retry')}</Button>
+        {!tab.signIn && <Button size="sm" onClick={onRestart}>{t('userTerminal.retry')}</Button>}
       </div>
     );
   }
@@ -677,7 +709,7 @@ function TabScreen({ bridge, tab, home, screenReaderMode, focusRef, returnFocusR
       <TerminalView
         source={source}
         className={`user-terminal__screen${opening ? ' is-opening' : ''}`}
-        label={tabLabel(tab, home)}
+        label={tabName(tab, home, t)}
         preface={preface}
         screenReaderMode={screenReaderMode}
         focusOnReady={false}
@@ -698,7 +730,7 @@ function TabScreen({ bridge, tab, home, screenReaderMode, focusRef, returnFocusR
               ? t('userTerminal.processExitedSignal', { signal: tab.state.signal })
               : tab.state.exitCode === null ? t('userTerminal.processExitedNoCode') : t('userTerminal.processExited', { code: tab.state.exitCode })}
           </span>
-          <Button size="sm" onClick={onRestart}>{t('userTerminal.restart')}</Button>
+          {!tab.signIn && <Button size="sm" onClick={onRestart}>{t('userTerminal.restart')}</Button>}
         </div>
       )}
     </>

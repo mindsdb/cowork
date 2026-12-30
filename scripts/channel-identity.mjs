@@ -51,6 +51,10 @@ export function channelIdentity(kindRaw) {
  * All three names matter: /opt/<dir> comes from productName, while the
  * /usr/bin symlink, .desktop file, icon and AppArmor profile all come from
  * executableName. Sharing any of them is a dpkg file conflict, not a merge.
+ *
+ * desktopName tells the running app its .desktop file, which electron-builder
+ * names after executableName. Docks match the window and its badge by it.
+ * package.json holds prod's.
  */
 export function linuxBuilderArgs(kindRaw) {
   const id = channelIdentity(kindRaw);
@@ -59,6 +63,7 @@ export function linuxBuilderArgs(kindRaw) {
     `-c.appId=${id.appId}`,
     `-c.productName=${id.productName}`,
     `-c.linux.icon=${id.linuxIcon}`,
+    `-c.extraMetadata.desktopName=${id.linuxName}.desktop`,
     `-c.linux.executableName=${id.linuxName}`,
     `-c.deb.packageName=${id.linuxName}`,
   ];

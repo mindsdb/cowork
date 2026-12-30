@@ -7,9 +7,9 @@ import { describe, expect, it } from 'vitest';
    code gets it from shortcutLabel.ts, so no text it draws holds ⌘ itself. */
 
 const COWORK = join(process.cwd(), 'src', 'renderer', 'cowork');
-/* The keys sheet draws its own key caps, and the terminal's find keys pick
-   between ⌘ and Ctrl+Shift themselves, since Ctrl alone belongs to the shell. */
-const OWN_GLYPHS = [join('factory', 'keys', 'FactoryKeysSheet.tsx'), join('terminal', 'terminalFind.ts')];
+/* The terminal's find keys pick between ⌘ and Ctrl+Shift themselves, since
+   Ctrl alone belongs to the shell. */
+const OWN_GLYPHS = [join('terminal', 'terminalFind.ts')];
 
 const sources = ['factory', 'terminal'].flatMap(folder => readdirSync(join(COWORK, folder), { recursive: true, encoding: 'utf8' })
   .map(file => join(folder, file)))
@@ -31,7 +31,7 @@ function commandGlyphs(source: string): string[] {
 describe('key hints in Factory and its Terminal', () => {
   it('has sources to check', () => expect(sources.length).toBeGreaterThan(300));
 
-  it('hard-code no Command glyph outside the keys sheet', () => {
+  it('hard-code no Command glyph', () => {
     const found = sources.flatMap(file => commandGlyphs(readFileSync(join(COWORK, file), 'utf8')).map(text => file + ': ' + text));
     expect(found).toEqual([]);
   });

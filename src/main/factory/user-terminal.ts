@@ -29,11 +29,17 @@
  * again, or at the first call or shell start that reaches one, which is
  * refused. Quitting ends every shell, and the calls that start one refuse
  * from then on.
+ *
+ * One kind of tab runs no shell: signIn() runs a vendor's own login, with the
+ * file, arguments and environment desktop main gives it. No window call
+ * reaches it. The tab keeps the login's last words, never restarts and is
+ * never saved.
  */
 
 import path from 'node:path';
 
 import { diagnostic } from '../../shared/diagnostics';
+import type { PersonalHarness } from '../../shared/factory-cli';
 import type { TerminalChunk, TerminalPage } from '../../shared/factory-launch';
 import type {
   PtyHostForeground, UserTerminalForeground, UserTerminalList, UserTerminalSettings, UserTerminalSettingsChange, UserTerminalState,
@@ -47,6 +53,8 @@ import { userShell } from './user-shell';
 import { userTerminalName, type SavedUserTerminal, type SavedUserTerminals } from './user-terminal-store';
 
 const FALLBACK_LANG = 'en_US.UTF-8';
+/* A minimal Linux may lack en_US.UTF-8, while its C library brings C.UTF-8. */
+const LINUX_FALLBACK_LANG = 'C.UTF-8';
 const DEFAULT_SIZE = { cols: 80, rows: 24 } as const;
 const MAX_DIMENSION = 1000;
 const LOGGER = 'main.factory.user_terminal';
@@ -68,7 +76,18 @@ export interface ShellHost {
 
 export type UserTerminalEvent =
   | { readonly type: 'data'; readonly id: string; readonly run: number; readonly chunk: TerminalChunk }
-  | { readonly type: 'changed'; readonly list: UserTerminalList };
+  | { readonly type: 'changed'; readonly list: UserTerminalList }
+  | { readonly type: 'show'; readonly id: string };
+
+/* A vendor's own login, as personal-harness-sign-in.ts computes it. */
+export interface HarnessLogin {
+  readonly harness: PersonalHarness;
+  readonly file: string;
+  readonly args: readonly string[];
+  readonly env: Readonly<Record<string, string>>;
+  /* The login ends once it has run this long. */
+  readonly timeoutMs: number;
+}
 
 /* What a folder's stat found: a folder; 'missing' for no such path or a path
    that isn't a folder; 'unreadable' when the stat couldn't tell, as on
@@ -105,13 +124,13 @@ export function parseEtcShells(text: string): string[] {
 }
 
 /* The environment a tab's shell starts from. */
-export function userTerminalEnv(parent: NodeJS.ProcessEnv): Record<string, string> {
+export function userTerminalEnv(parent: NodeJS.ProcessEnv, platform: NodeJS.Platform = process.platform): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [name, value] of Object.entries(sanitizedParentEnv(shellLaunchEnv(parent)))) {
     if (value !== undefined) env[name] = value;
   }
   env.COLORTERM = 'truecolor';
-  if (!env.LANG) env.LANG = FALLBACK_LANG;
+  if (!env.LANG) env.LANG = platform === 'linux' ? LINUX_FALLBACK_LANG : FALLBACK_LANG;
   return env;
 }
 
@@ -148,8 +167,17 @@ function hostErrorEvent(where: string): string {
 
 type FailedState = Extract<UserTerminalState, { kind: 'failed' }>;
 
+/* A sign-in tab's login. `settle` answers signIn(), and only its first call
+   counts. */
+interface SignIn {
+  readonly login: HarnessLogin;
+  settle(signedIn: boolean): void;
+}
+
 interface Tab {
   readonly id: string;
+  /* Null on a tab that runs a shell. */
+  readonly signIn: SignIn | null;
   readonly folder: string;
   shell: string;
   name: string | null;
@@ -224,9 +252,9 @@ export class UserTerminals {
     return false;
   }
 
-  private newTab(entry: SavedUserTerminal, restored: boolean): Tab {
+  private newTab(entry: SavedUserTerminal, restored: boolean, signIn: SignIn | null = null): Tab {
     return {
-      id: entry.id, folder: entry.folder, shell: entry.shell, name: entry.name, restored,
+      id: entry.id, signIn, folder: entry.folder, shell: entry.shell, name: entry.name, restored,
       run: 0, state: { kind: 'opening' }, buffer: new TerminalBuffer(), host: null,
     };
   }
@@ -237,8 +265,9 @@ export class UserTerminals {
   }
 
   /* Detaches the tab's host before stopping it, so the host's last messages
-     read as stale. */
+     read as stale. A login that hasn't answered by then didn't sign in. */
   private releaseHost(tab: Tab): void {
+    tab.signIn?.settle(false);
     const host = tab.host;
     tab.host = null;
     host?.stop();
@@ -249,12 +278,21 @@ export class UserTerminals {
     return shell === userShell(this.deps.parentEnv()) || this.deps.listedShells().includes(shell);
   }
 
+  /* What the tab's pty runs. */
+  private program(tab: Tab): Pick<PtyStartRequest, 'cliPath' | 'args' | 'env'> {
+    if (tab.signIn) {
+      const { file, args, env } = tab.signIn.login;
+      return { cliPath: file, args, env };
+    }
+    return { cliPath: tab.shell, args: ['-l'], env: userTerminalEnv(this.deps.parentEnv()) };
+  }
+
   /* Starts the tab's next run. The run fails with no shell when the shell
      can't run, when the folder is gone, as after a worktree's removal or a
      drive's eject since the list loaded, when the folder can't be read, or
      when the host can't fork. */
   private async start(tab: Tab): Promise<void> {
-    if (!this.shellAllowed(tab.shell)) tab.shell = this.shellForNewTab();
+    if (!tab.signIn && !this.shellAllowed(tab.shell)) tab.shell = this.shellForNewTab();
     tab.run += 1;
     tab.buffer = new TerminalBuffer();
     tab.state = { kind: 'opening' };
@@ -311,33 +349,37 @@ export class UserTerminals {
       diagnostic(LOGGER, 'WARNING', 'user_terminal_host_gone');
       this.end(tab, null);
     });
-    host.start({
-      cliPath: tab.shell, args: ['-l'], cwd: tab.folder,
-      env: userTerminalEnv(this.deps.parentEnv()), cols: this.size.cols, rows: this.size.rows,
-    });
+    host.start({ ...this.program(tab), cwd: tab.folder, cols: this.size.cols, rows: this.size.rows });
   }
 
   /* Ends a run that started no shell, and tells the window, which may have
      drawn the run as opening while the folder was checked. */
   private failStart(tab: Tab, state: FailedState): void {
+    tab.signIn?.settle(false);
     tab.state = state;
     tab.buffer.finish(state.exitCode);
     this.changed();
   }
 
-  /* A shell that ended before it printed anything failed to start. `signal`
-     is set when a signal ended the shell. */
+  /* A shell that ended before it printed anything failed to start, and so did
+     a login, unless it signed in. `signal` is set when a signal ended the
+     program, and the exit code then reads 0, so it is no sign-in. */
   private end(tab: Tab, exitCode: number | null, signal?: number): void {
     if (tab.state.kind === 'exited' || tab.state.kind === 'failed') return;
+    const signedIn = tab.signIn !== null && exitCode === 0 && signal === undefined;
+    tab.signIn?.settle(signedIn);
     const ending = signal === undefined ? { exitCode } : { exitCode, signal };
-    tab.state = tab.state.kind === 'running' ? { kind: 'exited', ...ending } : { kind: 'failed', ...ending };
+    tab.state = tab.state.kind === 'running' || signedIn ? { kind: 'exited', ...ending } : { kind: 'failed', ...ending };
     tab.buffer.finish(exitCode);
     this.releaseHost(tab);
     this.changed();
   }
 
   private snapshot(tab: Tab): UserTerminalTab {
-    return { id: tab.id, run: tab.run, folder: tab.folder, shell: tab.shell, name: tab.name, restored: tab.restored, state: tab.state };
+    return {
+      id: tab.id, run: tab.run, folder: tab.folder, shell: tab.shell, name: tab.name, restored: tab.restored, state: tab.state,
+      ...(tab.signIn && { signIn: tab.signIn.login.harness }),
+    };
   }
 
   private listNow(): UserTerminalList {
@@ -355,7 +397,7 @@ export class UserTerminals {
     try {
       this.deps.write(this.root, {
         tabs: [
-          ...[...this.tabs.values()].map(({ id, folder, shell, name }) => ({ id, folder, shell, name })),
+          ...[...this.tabs.values()].filter((tab) => !tab.signIn).map(({ id, folder, shell, name }) => ({ id, folder, shell, name })),
           ...this.absent,
         ],
         ...this.settingsSaved,
@@ -413,12 +455,52 @@ export class UserTerminals {
     return this.snapshot(tab);
   }
 
-  /* Starts a fresh shell in a tab whose shell ended. */
+  /* Opens a tab in the home folder that runs a vendor's own login, and shows
+     it. Answers true only when the login exits 0, and false when it ends any
+     other way: another exit, a close, the time limit, a new document in the
+     window, an account switch or the quit. */
+  async signIn(login: HarnessLogin): Promise<boolean> {
+    if (this.stopped) return false;
+    await this.load();
+    if (this.stopped) return false;
+    return new Promise<boolean>((resolve, reject) => {
+      const timer = setTimeout(() => this.end(tab, null), login.timeoutMs);
+      const settle = (signedIn: boolean) => {
+        clearTimeout(timer);
+        resolve(signedIn);
+      };
+      const tab = this.newTab({ id: this.deps.newId(), folder: this.deps.home(), shell: login.file, name: null }, false, { login, settle });
+      this.tabs.set(tab.id, tab);
+      this.start(tab).catch(reject);
+      this.changed();
+      this.deps.emit({ type: 'show', id: tab.id });
+    });
+  }
+
+  /* Shows the tab of the harness's login while it runs. */
+  showSignIn(harness: PersonalHarness): void {
+    if (!this.loadedForActiveAccount()) return;
+    const tab = this.runningSignIns().find((each) => each.signIn?.login.harness === harness);
+    if (tab) this.deps.emit({ type: 'show', id: tab.id });
+  }
+
+  /* Ends each login that still runs and keeps its tab, as when the window
+     whose click waits for it loads a new document. */
+  endSignIns(): void {
+    for (const tab of this.runningSignIns()) this.end(tab, null);
+  }
+
+  private runningSignIns(): Tab[] {
+    return [...this.tabs.values()].filter((tab) => tab.signIn && (tab.state.kind === 'opening' || tab.state.kind === 'running'));
+  }
+
+  /* Starts a fresh shell in a tab whose shell ended. A login never runs
+     again in its tab. */
   async restart(id: unknown): Promise<UserTerminalTab | null> {
     if (this.stopped) return null;
     await this.load();
     const tab = this.tab(id);
-    if (!tab || (tab.state.kind !== 'exited' && tab.state.kind !== 'failed')) return null;
+    if (!tab || tab.signIn || (tab.state.kind !== 'exited' && tab.state.kind !== 'failed')) return null;
     tab.restored = false;
     await this.start(tab);
     if (this.tabs.get(tab.id) !== tab) return null;
@@ -451,7 +533,8 @@ export class UserTerminals {
   /* What the tab's shell runs in the foreground. A tab with no running shell
      is idle. A 'leader' answer is idle when its name is the tab's shell or a
      shell /etc/shells lists, as a profile's `exec fish` is, and any other
-     leader, such as `exec ssh bastion`, runs a program. */
+     leader, such as `exec ssh bastion`, runs a program. A login leads its own
+     tab and is always a program, even one a shell script starts. */
   async foreground(id: unknown): Promise<UserTerminalForeground> {
     if (!this.loadedForActiveAccount()) return IDLE;
     const tab = this.tab(id);
@@ -460,7 +543,7 @@ export class UserTerminals {
     if (answer.kind !== 'leader') return answer;
     const name = path.basename(answer.name);
     const shells = [tab.shell, ...this.deps.listedShells()].map((shell) => path.basename(shell));
-    return shells.includes(name) ? IDLE : { kind: 'program', name: answer.command || answer.name };
+    return !tab.signIn && shells.includes(name) ? IDLE : { kind: 'program', name: answer.command || answer.name };
   }
 
   /* How many tabs run a job now, for the relaunch confirm: a live run whose

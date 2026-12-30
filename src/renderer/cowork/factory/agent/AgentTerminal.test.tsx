@@ -140,19 +140,22 @@ vi.mock('../library/imageIntake', async (importOriginal) => ({
   ...await importOriginal<typeof import('../library/imageIntake')>(),
   storeProjectImage: store,
 }));
-vi.mock('../../../platform/host', async (importOriginal) => ({
-  ...await importOriginal<typeof import('../../../platform/host')>(),
-  isMac: () => platform.mac,
-  factoryLaunch: {
-    page: launch.page,
-    write: launch.write,
-    resize: launch.resize,
-    onData: (listener: (sessionId: string, chunk: TerminalChunk) => void) => {
-      launch.dataListeners.add(listener);
-      return () => { launch.dataListeners.delete(listener); };
+vi.mock('../../../platform/host', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../platform/host')>();
+  return {
+    ...actual,
+    host: { ...actual.host, isMac: () => platform.mac },
+    factoryLaunch: {
+      page: launch.page,
+      write: launch.write,
+      resize: launch.resize,
+      onData: (listener: (sessionId: string, chunk: TerminalChunk) => void) => {
+        launch.dataListeners.add(listener);
+        return () => { launch.dataListeners.delete(listener); };
+      },
     },
-  },
-}));
+  };
+});
 
 import { usesMacShortcuts } from '../../lib/shortcutLabel';
 import { AgentTerminal } from './AgentTerminal';
@@ -605,7 +608,8 @@ describe("an image pasted or dropped into an agent's Terminal", () => {
 
   const written = () => launch.write.mock.calls.map(([, data]) => data as string);
 
-  it("stops xterm's paste of an image on macOS, saves it, and types its quoted path in a bracketed paste, with no Enter", async () => {
+  it.each([['macOS', true], ['Linux and Windows', false]] as const)("stops xterm's paste of an image on %s, saves it, and types its quoted path in a bracketed paste, with no Enter", async (_, mac) => {
+    platform.mac = mac;
     xterm.bracketed = true;
     const answer = heldStore();
     const terminal = await open();
@@ -639,19 +643,11 @@ describe("an image pasted or dropped into an agent's Terminal", () => {
     expect(store).not.toHaveBeenCalled();
   });
 
-  /* Windows and Linux keep their paste as it is, and take images by drop only. */
-  it('leaves a paste of an image to xterm off macOS', async () => {
-    platform.mac = false;
-    xterm.bracketed = true;
-    const terminal = await open();
-    expect(await terminal.paste([image()])).toBe(false);
-    expect(terminal.xtermPaste).toHaveBeenCalledTimes(1);
-    expect(store).not.toHaveBeenCalled();
-  });
-
   it('keeps Ctrl+V for the program, and Cmd+V for the window’s paste', () => {
-    expect(terminalKeyAction({ key: 'v', metaKey: false }, false)).toBe('terminal');
-    expect(terminalKeyAction({ key: 'v', metaKey: true }, false)).toBe('window');
+    const press = (init: KeyboardEventInit) => new KeyboardEvent('keydown', { key: 'v', code: 'KeyV', ...init });
+    expect(terminalKeyAction(press({ ctrlKey: true }), false, true)).toBe('terminal');
+    expect(terminalKeyAction(press({ metaKey: true }), false, true)).toBe('window');
+    expect(terminalKeyAction(press({ ctrlKey: true }), false, false)).toBe('terminal');
   });
 
   /* A shell, a startup screen or a permission prompt has bracketed paste

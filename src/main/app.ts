@@ -131,7 +131,7 @@ import { shellAutoUpdateEnabledFor } from './shell-auto-update-rollout';
 import { getShellAutoUpdateSnapshot, onShellAutoUpdateSnapshot, skipLaunchUpdate } from './shell-auto-update-runtime';
 import { getServerAuthToken, getWindowProof, authHeader, envForRenderer } from './server-auth';
 import { getAppDisplayVersion } from './server-source';
-import { unifiedVersion, SKEW_WARN_DAYS } from '../shared/version';
+import { aboutMenuItem } from './about-panel';
 import { detectClaudeCode } from './coding-mode';
 import { nativeFolderPicker } from './native-folder-picker';
 import { isDevServerNavigation, isSelfReload, normalizeExternalBrowserUrl } from './external-url';
@@ -661,7 +661,7 @@ function getIconPath(): string {
 
 let mainWindow: BrowserWindow | null = null;
 let factoryNotifier: ReturnType<typeof registerFactoryNotifications> | undefined;
-let captureWorkspaceClose: ((active: boolean) => void) | null = null;
+let captureWorkspaceClose: ((active: boolean, terminalFocused: boolean) => void) | null = null;
 let activeLibraryDocument: ReturnType<typeof libraryDocumentScope> | null = null;
 // Set once the app has started to quit, so closing the window on macOS stops
 // meaning "hide it" (see window-close.ts).
@@ -2173,7 +2173,7 @@ function setupIPC() {
   registerFactoryDraftIpc(() => mainWindow);
   registerFactoryRecordsIpc(() => mainWindow);
   factoryNotifier = registerFactoryNotifications(() => mainWindow, focusMainWindow);
-  registerWorkspaceIpc(() => mainWindow, () => factoryWorkspaceAccount(mainWindow), active => captureWorkspaceClose?.(active));
+  registerWorkspaceIpc(() => mainWindow, () => factoryWorkspaceAccount(mainWindow), (active, terminalFocused) => captureWorkspaceClose?.(active, terminalFocused));
   registerFactoryLaunchIpc(() => mainWindow);
   registerUserTerminalIpc(() => mainWindow);
   // Settings › Computer control › Ask before, kept here so a risky click is never allowed by what the window says.
@@ -2541,8 +2541,14 @@ app.whenReady().then(async () => {
       ? 'Show Logs in Explorer'
       : 'Show Logs in File Manager';
 
+  const aboutItem = aboutMenuItem(async () => ({
+    shell: getAppDisplayVersion(),
+    uiOta: getCachedVersion(),
+    ...await fetchServerVersions().catch(() => ({ server: null, anton: null })),
+  }), getIconPath());
+
   /* Built on every platform so Windows/Linux users also get the Help
-     menu (Documentation + log access). The macOS-only app-name submenu
+     menu (Documentation + log access + About). The macOS-only app-name submenu
      leads the bar on Mac; elsewhere a minimal File menu carries Quit,
      which the app menu would otherwise have owned. */
   const template: Electron.MenuItemConstructorOptions[] = [
@@ -2550,40 +2556,7 @@ app.whenReady().then(async () => {
       ? [{
           label: app.name,
           submenu: [
-            {
-              label: 'About MindsHub Cowork',
-              click: async () => {
-                // Unified headline = release week of the newest hot-updated
-                // component (UI + server + agent); the App shell is shown
-                // separately since it updates via a different channel.
-                // Per-component versions go in credits as a lightweight
-                // diagnostics readout. Mirrors the Settings → Updates panel
-                // (ENG-213).
-                const shell = getAppDisplayVersion();
-                const uiOta = getCachedVersion(); // the OTA bundle the window loaded, or null when bundled
-                const uiEffective = uiOta || shell;
-                const { server, anton } = await fetchServerVersions().catch(() => ({ server: null, anton: null }));
-                const unified = unifiedVersion([uiEffective, server, anton]);
-
-                const lines = [
-                  `App shell ${shell}`,
-                  `UI ${uiOta ? `${uiOta} (OTA)` : `${shell} (bundled)`}`,
-                ];
-                if (server) lines.push(`Server ${server}`);
-                if (anton) lines.push(`Agent ${anton}`);
-                if (unified && unified.skewDays >= SKEW_WARN_DAYS) {
-                  lines.push(`⚠ components out of sync (${unified.skewDays} days apart)`);
-                }
-
-                app.setAboutPanelOptions({
-                  applicationName: 'MindsHub Cowork',
-                  applicationVersion: unified ? unified.label : shell,
-                  copyright: 'By MindsDB',
-                  credits: `Autonomous AI Coworker\nhttps://mindsdb.com\n\n${lines.join('\n')}`,
-                });
-                app.showAboutPanel();
-              },
-            },
+            aboutItem,
             { type: 'separator' },
             { role: 'services' },
             { type: 'separator' },
@@ -2639,6 +2612,7 @@ app.whenReady().then(async () => {
             }
           },
         },
+        ...(isMac ? [] : [{ type: 'separator' } as const, aboutItem]),
       ],
     },
   ];

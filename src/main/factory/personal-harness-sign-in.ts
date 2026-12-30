@@ -105,16 +105,17 @@ async function signIn(harness: PersonalHarness): Promise<boolean> {
   // Codex can clear an existing login before it opens its browser.
   if (state !== 'signed_out') return state === 'signed_in';
   const args = harness === 'claudeOwn' ? ['auth', 'login'] : ['login'];
-  return runHarnessLoginInTerminal(cli.file, args, cli.env);
+  return runHarnessLoginInTerminal(harness, cli.file, args, cli.env);
 }
 
 /* Several windows may open the menu. Keep one attempt per CLI until the
    interactive vendor process finishes (including cancellation or failure).
-   Its window can sit behind others, so a repeat click brings it forward. */
+   Its window or tab can sit behind others, so a repeat click brings it
+   forward. */
 export function openPersonalHarnessSignIn(harness: PersonalHarness): Promise<boolean> {
   const pending = signingIn.get(harness);
   if (pending) {
-    void showHarnessLoginTerminal().catch(() => { /* The pending login goes on without the nudge. */ });
+    void showHarnessLoginTerminal(harness).catch(() => { /* The pending login goes on without the nudge. */ });
     return pending;
   }
   const attempt = signIn(harness).catch(() => false).finally(() => signingIn.delete(harness));
