@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 import { ask, minutesAgo, snapshot, workItem } from '../inbox/inboxFixtures';
-import { clockTime } from '../inbox/inboxLabels';
+import { stepTimeLabel } from '../inbox/inboxLabels';
 import { askRow, checksTab, closeDetails, namedBy, openDetails, openMore, pickMore } from './askRowsTesting';
 import { isRowKey } from './AskRow';
 import { FactoryAskCards, type FactoryAskCardsProps } from './FactoryAskCards';
@@ -1130,13 +1130,18 @@ describe("a sign-off's row that says what it leads to", () => {
   it("shows what goes back over the note, under the signed-off agent's name and the time it came, and says what the run keeps", async () => {
     const signOff = buildSignOff();
     const popover = await sendBackPopover(signOff);
-    expect(popover.querySelector('.factory-ask__send-back-head')).toHaveTextContent(`Build’s report · ${clockTime(signOff.opened_at, 'en')}`);
+    expect(popover.querySelector('.factory-ask__send-back-head')).toHaveTextContent(`Build’s report · ${stepTimeLabel(signOff.opened_at, Date.now(), 'en')}`);
     const report = popover.querySelector<HTMLElement>('.factory-ask__send-back-report')!;
     expect(within(report).getByText('The retry wraps the sync call.')).toBeVisible();
     expect(within(report).getAllByRole('listitem').map(item => item.textContent)).toEqual(['Three tries', 'One new test']);
     const note = within(popover).getByRole('textbox', { name: 'Note for Build’s new run' });
     expect(report.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(note).toHaveAccessibleDescription('Build starts a new run on this branch. It keeps the commits and plans again before it codes.');
+  });
+
+  it('gives the day of a report that has waited since yesterday', async () => {
+    const popover = await sendBackPopover(buildSignOff({ opened_at: new Date(Date.now() - 24 * 60 * 60_000).toISOString() }));
+    expect(popover.querySelector('.factory-ask__send-back-head')).toHaveTextContent(/^Build’s report · [A-Z][a-z]{2}, [A-Z][a-z]{2} \d+/);
   });
 
   it("heads Review's report with Review, and names the note and the line for Build, which runs again", async () => {

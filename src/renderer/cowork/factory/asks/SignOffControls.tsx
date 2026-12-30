@@ -25,9 +25,10 @@ import { Modal, ModalBody, ModalFooter, ModalHeader } from '../../components/ui/
 import { OutsidePressLayer } from '../../components/ui/OutsidePressLayer';
 import { flowFor } from '../flow';
 import { harnessFamilyEntry } from '../harness/harnessOptions';
-import { pickParts, type Translate } from '../inbox/inboxLabels';
+import { pickParts, stepTimeLabel, type Translate } from '../inbox/inboxLabels';
 import type { InboxSnapshot } from '../inbox/inboxModel';
 import { useInboxSnapshot } from '../inbox/inboxSnapshot';
+import { useNow } from '../inbox/useNow';
 import type { ConfirmedAsk } from '../keys/workItemActions';
 import { useCliVersions } from '../useCliVersions';
 import { AskRow, AskRowIcon, FoldedAnswer, RowButton, useFolds } from './AskRow';
@@ -203,7 +204,8 @@ export interface HandOff {
  * way to all of it. */
 export interface SendBackReport {
   heading: string;
-  time: string;
+  /* When it came, an ISO time. */
+  at: string;
   text: string;
   onOpen: () => void;
 }
@@ -281,16 +283,25 @@ export function HandOffActions({ handOff, describedBy, className, overflow = [] 
 function SendBackPopover({ note, describedBy }: { note: SendBackNote; describedBy?: string }) {
   const { t } = useTranslation('factory');
   const [open, setOpen] = useState(false);
+  const now = useNow(60_000);
+  const opener = useRef<HTMLButtonElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const fieldId = useId();
   const keepsId = useId();
   const limitId = useId();
   const { words, report } = note;
   const sendOff = !note.canAnswer || !note.note.trim() || note.tooLong;
+  /* The focus goes back to Send back before the report opens. A page then takes it from there, since the page hides
+     this view (FactoryWorkspace), and Details gives it back there on close. */
+  const openReport = () => {
+    opener.current?.focus({ preventScroll: true });
+    setOpen(false);
+    report?.onOpen();
+  };
   return <>
     {open && <OutsidePressLayer onPress={() => setOpen(false)} zIndex={89} />}
     <Popover.Root open={open} onOpenChange={setOpen}>
-      <Popover.Trigger render={<Button size="sm" variant="subtle" toggle className="factory-ask__send-back" disabled={!note.canAnswer}
+      <Popover.Trigger ref={opener} render={<Button size="sm" variant="subtle" toggle className="factory-ask__send-back" disabled={!note.canAnswer}
         title={words.keeps} aria-describedby={describedBy}><span className="truncate">{words.open}</span></Button>} />
       <Popover.Portal>
         {/* A pane with no room for the left edges to meet moves the popover just far enough to fit. A short window
@@ -300,8 +311,8 @@ function SendBackPopover({ note, describedBy }: { note: SendBackNote; describedB
             onKeyDown={event => { if (event.key === 'Enter') event.stopPropagation(); }}>
             {report && <>
               <div className="factory-ask__send-back-head">
-                <h3><b>{report.heading}</b> · {report.time}</h3>
-                <Button variant="link" onClick={() => { setOpen(false); report.onOpen(); }}>{t('handoff.sendBackTo.openReport')}</Button>
+                <h3><b>{report.heading}</b> · {stepTimeLabel(report.at, now, currentLocale())}</h3>
+                <Button variant="link" onClick={openReport}>{t('handoff.sendBackTo.openReport')}</Button>
               </div>
               <ScrollBox label={report.heading} text={report.text} className="factory-ask__summary factory-ask__send-back-report"
                 frameClassName="factory-ask__summary-frame factory-ask__send-back-frame">

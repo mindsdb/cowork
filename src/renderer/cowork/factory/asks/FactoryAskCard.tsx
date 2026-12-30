@@ -60,7 +60,7 @@ import { openFactoryAgentPage } from '../agent/agentPage';
 import { agentTitle } from '../agents/agentsLabels';
 import { closedAt } from './useAnswerHistory';
 import { useFactoryMemorySample } from '../useFactoryMemorySample';
-import { answerTimeLabel, clockTime, dateTitle, dayLabel, pickParts, type Translate } from '../inbox/inboxLabels';
+import { answerTimeLabel, dateTitle, dayLabel, pickParts, type Translate } from '../inbox/inboxLabels';
 import { useNow } from '../inbox/useNow';
 import type { AnsweredPick, FlowAgent, WorkKind } from '../../../../shared/factory-contract';
 import { writesCode } from '../../../../shared/factory-worktree';
@@ -1149,7 +1149,7 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
   const sendBackReport: SendBackReport | null = sendBackTo && handoff && ask.summary.trim() ? {
     heading: t(handoff.flow_agent === 'start_work' ? 'handoff.sendBackTo.draft' : 'handoff.sendBackTo.report',
       { agent: t('writers.' + handoff.flow_agent, { ns: 'factoryLibrary' }) }),
-    time: clockTime(ask.opened_at, currentLocale()),
+    at: ask.opened_at,
     text: ask.summary,
     onOpen: () => {
       if (reportPageId && onOpenPage) {
