@@ -571,7 +571,6 @@
     },
     "deniedDraft": {
       "title": "PR brouillon refusée. Aucune modification n’a été envoyée.",
-      "revise": "Renvoyer avec une note",
       "review": "Vérifier sans PR",
       "local": "Les modifications locales seront vérifiées sans PR.",
       "changed": "La demande de PR brouillon a changé. Consultez la dernière demande."

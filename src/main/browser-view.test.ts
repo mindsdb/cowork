@@ -423,6 +423,16 @@ describe('ElectronTab', () => {
     expect(callback).toHaveBeenCalledWith();
   });
 
+  it('counts a mouse press as the person acting, never a move or a wheel', () => {
+    const { contents, hooks } = setup();
+    const mouse = contents.listeners['before-mouse-event'][0];
+    mouse({}, { type: 'mouseMove', x: 1, y: 1 });
+    mouse({}, { type: 'mouseWheel', x: 1, y: 1 });
+    expect(hooks.personInput).not.toHaveBeenCalled();
+    mouse({}, { type: 'mouseDown', x: 1, y: 1 });
+    expect(hooks.personInput).toHaveBeenCalledTimes(1);
+  });
+
   it.each([['win32', true], ['linux', true], ['darwin', false]] as const)("keeps the person's Control+W in the pane on %s: %s", (platform, kept) => {
     onPlatform(platform, () => {
       const { contents, hooks } = setup();

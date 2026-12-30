@@ -131,14 +131,7 @@
     "sentBack": {
       "group": "你的备注以及 {agent} 未启动的原因",
       "noteTitle": "给下一次运行的备注",
-      "revised": {
-        "start_work": "你在交接时修改了计划 · {time}",
-        "build": "你在交接时修改了构建 · {time}",
-        "review": "你在交接时修改了审查 · {time}",
-        "debug": "你在交接时修改了调试 · {time}",
-        "answer": "你在交接时修改了回答 · {time}",
-        "pr_review": "你在交接时修改了 PR 审查 · {time}"
-      },
+      "sent": "你已退回给{agent} · {time}",
       "refusedTitle": "{agent} 的新一次运行未能启动",
       "extraFolder": "项目的某个额外文件夹缺失、已移动或无法读取：{folder}。文件夹恢复后，请再次启动 {agent}。",
       "extraFolderUnnamed": "项目的某个额外文件夹缺失、已移动或无法读取。文件夹恢复后，请再次启动 {agent}。",
@@ -155,6 +148,18 @@
     "notNow": "暂不启动",
     "signOff": "签核",
     "sendBack": "退回",
+    "sendBackTo": {
+      "open": "退回给{agent}",
+      "note": "给{agent}新一次运行的备注",
+      "placeholder": "{agent}应修改什么？",
+      "send": "重新运行{agent}",
+      "keepsDraft": "{agent}会开始新一次运行，并按你的备注修改这份草稿。",
+      "keepsCommits": "{agent}会在此分支上开始新一次运行。它会保留提交，并在写代码前重新规划。",
+      "keepsCommitsThen": "{agent}会在此分支上开始新一次运行。它会保留提交，并在写代码前重新规划。你签核{agent}后，{next}会再次运行。",
+      "draft": "{agent}的草稿",
+      "report": "{agent}的报告",
+      "openReport": "打开报告"
+    },
     "signOffTo": {
       "start": {
         "start_work": "开始规划",
@@ -170,16 +175,6 @@
       "postReview": "发布审查"
     },
     "signOffStarts": "签核{agent}并开始{next}",
-    "revise": {
-      "start_work": "修改规划",
-      "build": "修改构建",
-      "review": "修改审查",
-      "debug": "修改调试",
-      "answer": "修改回答",
-      "pr_review": "修改 PR 审查"
-    },
-    "reviseNote": "给{agent}的备注",
-    "revisePlaceholder": "{agent}应修改什么？",
     "nextPicks": "{agent}的选项：{picks}",
     "nextPicksTitle": "{agent}的选项",
     "stopHere": {

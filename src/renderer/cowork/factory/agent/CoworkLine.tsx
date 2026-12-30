@@ -14,7 +14,7 @@ const LINE_KEYS: Readonly<Record<CoworkLineKind, string>> = {
 };
 
 /* A turn the user's own prompt didn't open, as every agent's chat draws it:
-   what opened it, with `text` under it, such as a Revise note. */
+   what opened it, with `text` under it, such as a Send back's note. */
 export function CoworkLine({ line, agentName, text, seq, children }: {
   line: CoworkLineKind;
   agentName: string;

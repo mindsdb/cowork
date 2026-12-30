@@ -5,6 +5,7 @@ vi.mock('../../platform/host', () => ({
   host: {
     isElectron: false,
     isMac: () => false,
+    hasWindowButtonOverlay: () => false,
     getApiOrigin: () => 'http://localhost:1',
     openPath: vi.fn(),
     openExternal: vi.fn(),

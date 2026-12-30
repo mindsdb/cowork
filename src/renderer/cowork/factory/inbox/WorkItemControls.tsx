@@ -24,6 +24,7 @@ import { Textarea } from '../../components/ui/Input';
 import Menu, { type MenuItem } from '../../components/ui/Menu';
 import { agentTitle } from '../agents/agentsLabels';
 import { focusAsk, focusAskOnceMounted } from '../asks/focusAsk';
+import { sendBackWords } from '../asks/SignOffControls';
 import { useOpenFactoryProjectSettings } from '../projectSettings/FactoryProjectSettings';
 import { CheckRow } from '../start/PermissionLine';
 import type { WorkItemRepository } from '../workItems';
@@ -378,17 +379,19 @@ function DeniedDraftCard({ writer, live, busy, notice, onStart }: StartActions &
   const [note, setNote] = useState<string | null>(null);
   const [dismissed, setDismissed] = useState<ControlNotice | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
-  const revise = useRef<HTMLButtonElement>(null);
+  const opener = useRef<HTMLButtonElement>(null);
   const restore = useRef(false);
   const labelId = useId();
   const limitId = useId();
+  const keepsId = useId();
+  const words = sendBackWords(t, writer, writer);
   const editing = note !== null;
   const tooLong = editing && note.length > PLAN_NOTE_MAX_CHARS && Array.from(note).length > PLAN_NOTE_MAX_CHARS;
   const disabled = !live || busy;
   const sendOff = disabled || (editing && (!note.trim() || tooLong));
   useLayoutEffect(() => {
     if (editing) field.current?.focus();
-    else if (restore.current) revise.current?.focus();
+    else if (restore.current) opener.current?.focus();
     restore.current = false;
   }, [editing]);
   function cancel() {
@@ -405,10 +408,10 @@ function DeniedDraftCard({ writer, live, busy, notice, onStart }: StartActions &
       <div className="factory-ask-row">
         {editing ? <>
           <label id={labelId} className="factory-wi-start__head" htmlFor={labelId + '-note'}>
-            {t('handoff.revisePlaceholder', { ns: 'factory', agent: flowAgentTitle(t, writer) })}
+            {words.placeholder}
           </label>
           <Textarea ref={field} id={labelId + '-note'} value={note} rows={1} readOnly={busy}
-            onChange={setNote} aria-invalid={tooLong} aria-describedby={tooLong ? limitId : undefined}
+            onChange={setNote} aria-invalid={tooLong} aria-describedby={tooLong ? `${limitId} ${keepsId}` : keepsId}
             onKeyDown={event => {
               if (event.nativeEvent.isComposing || event.repeat || busy) return;
               if (event.key === 'Escape') {
@@ -421,18 +424,19 @@ function DeniedDraftCard({ writer, live, busy, notice, onStart }: StartActions &
                 send();
               }
             }} />
-          {tooLong && <p role="alert" id={limitId} className="factory-ask__revise-limit">{t('handoff.noteLimit', { ns: 'factory' })}</p>}
+          {tooLong && <p role="alert" id={limitId} className="factory-ask__send-back-limit">{t('handoff.noteLimit', { ns: 'factory' })}</p>}
+          <p id={keepsId} className="factory-ask__send-back-keeps">{words.keeps}</p>
         </> : <span id={labelId} className="factory-wi-start__head">{t('workItemPage.deniedDraft.title')}</span>}
         <div className="factory-wi-denied__actions">
           {editing
             ? <Button size="sm" disabled={busy} onClick={cancel}>{t('lifecycle.cancel')}</Button>
-            : <Button size="sm" ref={revise} disabled={disabled} onClick={() => {
+            : <Button size="sm" ref={opener} disabled={disabled} title={words.keeps} onClick={() => {
               setDismissed(notice);
               setNote('');
-            }}>{t('workItemPage.deniedDraft.revise')}</Button>}
+            }}>{words.open}</Button>}
           <Button size="sm" variant="primary" disabled={sendOff} onClick={send}
             title={editing ? undefined : t('workItemPage.deniedDraft.local')}>
-            {editing ? t('handoff.sendBack', { ns: 'factory' }) : t('workItemPage.deniedDraft.review')}
+            {editing ? words.send : t('workItemPage.deniedDraft.review')}
           </Button>
         </div>
       </div>
