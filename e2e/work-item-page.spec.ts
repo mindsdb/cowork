@@ -547,6 +547,8 @@ test("opens Send back to Plan's note under Plan's draft in a 460px popover, and 
   await expect(note).toHaveCSS('padding', '7px 10px');
   await expect(note).toHaveCSS('font-size', '13px');
   await expect(note).toHaveCSS('resize', 'none');
+  /* Focused, it takes the accent border of Cowork's own fields. */
+  await expect(note).toHaveCSS('border-top-color', 'rgb(90, 203, 218)');
   const label = popover.getByText('Note for Plan’s new run', { exact: true });
   await expect(label).toHaveCSS('font-size', '11.5px');
   await expect(label).toHaveCSS('font-weight', '600');

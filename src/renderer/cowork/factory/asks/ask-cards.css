@@ -969,7 +969,8 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
    12.5px, 600 in --ink with the time in --ink-3 and Open report at the right,
    then its text at 13px in the note's box, six lines tall before it scrolls.
    The note keeps its label in 11.5px 600 --ink-3 and its four lines, 110px
-   tall with no grip, 7px 10px in, on the page's fill and a --line-2 border.
+   tall with no grip, 7px 10px in, on the page's fill and a --line-2 border
+   that takes the accent while it has focus.
    The line that says what the new run keeps is 12px --ink-3, and the primary
    sits at the right. The box is Factory's popover (.factory-popup), and it
    scrolls where the window has no room for it. */
@@ -1021,6 +1022,7 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
   line-height: 1.5;
   resize: none;
 }
+.factory-ask__send-back-popup .factory-ask__send-back-input:focus { border-color: var(--accent); }
 .factory-ask__send-back-popup .factory-ask__send-back-input::placeholder { color: var(--ink-3); }
 .factory-ask__send-back-limit { margin: 0; color: var(--danger-text); font-size: 12px; }
 .factory-ask__send-back-keeps { margin: 0; color: var(--ink-3); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
