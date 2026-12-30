@@ -130,7 +130,12 @@ export interface SceneOptions {
   findingsState?: FindingsSyncState['state'];
   /* Seven repositories on wi-start-build, one with a name of 60 characters. */
   manyRepositories?: boolean;
+  /* Plan's harness on a scene of its sign-off, in place of Claude Code.
+     Neither has a Terminal, and an engine agent's Chat draws the hand-off too. */
+  planOn?: PlanHarness;
 }
+export const PLAN_HARNESSES = ['codex_engine', 'anton'] as const;
+export type PlanHarness = (typeof PLAN_HARNESSES)[number];
 
 /* A wall-clock time in the page's own time zone: `day` 0 is Tue 1 Dec 2026,
    -1 the Monday before it. */
@@ -1304,8 +1309,8 @@ function flakyScene(name: FlakySceneName, options: SceneOptions = {}): Scene {
     case 'wi-no-terminal-next-long':
     case 'wi-anton':
     case 'wi-anton-build': {
-      const anton = name === 'wi-anton' || name === 'wi-anton-build';
-      const engine = name === 'wi-no-terminal-handoff' || name === 'wi-no-terminal-handoff-long' || name === 'wi-no-terminal-next-long';
+      const anton = name === 'wi-anton' || name === 'wi-anton-build' || options.planOn === 'anton';
+      const engine = options.planOn === 'codex_engine' || name === 'wi-no-terminal-handoff' || name === 'wi-no-terminal-handoff-long' || name === 'wi-no-terminal-next-long';
       const planWaits = { ...flakyPlan, ...(engine && { harness: 'codex_engine' as const, pick: { model: 'gpt-6.1-sol', effort: 'high' } }),
         ...(anton && { harness: 'anton' as const, pick: { model: 'claude-opus-5-5', effort: 'high' } }), group: 'needs_you' as const, state: 'needs_you' as const, line_code: 'needs_you' as const,
         state_since: tue(11, 0), last_signal_at: tue(11, 0) };

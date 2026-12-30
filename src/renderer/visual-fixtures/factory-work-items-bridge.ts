@@ -23,13 +23,15 @@ import type { LaunchCheck } from '../../shared/factory-launch-checks';
 import type { FactorySendQueueBridge, SendQueueSnapshot } from '../../shared/factory-send-queue';
 import { startLaunch } from './factory-build-start';
 import { startBranchCheck } from './factory-start-repositories';
-import { isScene, sceneOf, type SceneTerminal } from './factory-work-item-scenes';
+import { isOneOf } from '../../shared/factory-contract';
+import { isScene, PLAN_HARNESSES, sceneOf, type SceneTerminal } from './factory-work-item-scenes';
 
 const params = new URLSearchParams(window.location.search);
 const sceneName = params.get('scene');
 /* `folder=taken`: another agent took the branch's folder, so a writer's page offers Resume. */
 const folderTaken = params.get('folder') === 'taken';
-const scene = isScene(sceneName) ? sceneOf(sceneName) : null;
+const planOn = params.get('plan');
+const scene = isScene(sceneName) ? sceneOf(sceneName, isOneOf(PLAN_HARNESSES, planOn) ? { planOn } : {}) : null;
 const terminal = scene?.terminal ?? null;
 /* The next-agent fixture's checked launcher: hosted Claude Code is on and
    the worktree is free. */

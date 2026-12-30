@@ -82,21 +82,17 @@ const css = (locator: Locator, names: string[]) => locator.evaluate((element, wa
 
 test('reads as a start in progress in the click’s own frame, before the sign-off is answered', async ({ page }) => {
   await open(page);
-  const session = page.locator('.factory-wi-session');
-  const top = (await box(session)).y;
   const painted = await stage(page).getByRole('button', { name: /^Start build/ }).evaluate((button: HTMLButtonElement) => {
     button.click();
-    return new Promise(resolve => { requestAnimationFrame(() => resolve(document.querySelector('.factory-stage-row__words')?.textContent)); });
+    const words = (selector: string) => [...document.querySelectorAll(selector)].map(element => element.textContent);
+    return new Promise(resolve => { requestAnimationFrame(() => resolve([words('.factory-stage-row__words'), words('.factory-stage-start__name')])); });
   });
-  expect(painted).toBe('Build·Working·Checking 3 repositories');
+  expect(painted).toEqual([['Build·Working·Checking 3 repositories'], ['cowork-server', 'cowork', 'docs']]);
   expect((await counts(page)).launches).toBe(0);
   await expect(stage(page).getByRole('button')).toHaveCount(1);
   await expect(page.locator('.factory-wi-title__state')).toHaveText('Working');
   await expect(page.getByRole('list', { name: 'In progress' }).getByRole('button', { name: /Fix the flaky login test/ })).toBeVisible();
   await expect(page.locator('.factory-ask-rows')).toBeHidden();
-  /* The row takes no more room than the sign-off's, so the page under it stays. */
-  await expect(lines(page)).toHaveCount(0);
-  expect(Math.abs((await box(session)).y - top)).toBeLessThan(3);
   await shoot(page, 'start-checking');
 });
 
@@ -269,3 +265,47 @@ test('keeps every name, button and word in its own line at the narrowest window'
   await block.scrollIntoViewIfNeeded();
   await shoot(page, 'start-failed-narrow');
 });
+
+/* An agent of a harness without a terminal draws the hand-off's card at the
+   end of its Chat too, and the start swaps that card for taller ones. */
+test("keeps an agent's Chat at its end while the start's cards change over", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await page.clock.setFixedTime(TIME);
+  await page.goto('/?scene=wi-start-build&plan=codex_engine&checks=two');
+  await page.getByRole('tab', { name: 'Chat', exact: true }).click();
+  const chat = page.locator('.factory-wi-session__chat');
+  const left = () => chat.locator('.chat-scroller__box').evaluate(node => Math.round(node.scrollHeight - node.scrollTop - node.clientHeight));
+  const start = chat.getByRole('button', { name: /^Start anyway/ });
+  await expect(start).toBeInViewport({ ratio: 1 });
+  await expect.poll(left).toBe(0);
+  await start.press('Enter');
+  await page.evaluate(() => { window.fixtureStart.run(['making', 'making', 'waiting']); window.fixtureStart.answer(); });
+  await expect(chat.getByRole('button', { name: /^Preparing/ })).toBeVisible();
+  /* The sign-off's button had the focus and left with its card. */
+  await expect(chat.locator('article[data-factory-ask]').filter({ has: page.getByRole('button', { name: /^Preparing/ }) })).toBeFocused();
+  await expect(lines(page)).toContainText('cowork-server');
+  await expect.poll(left).toBe(0);
+  await page.evaluate(end => window.fixtureStart.end(end), TWO_FAILED);
+  await expect(chat.getByRole('button', { name: 'Remove docs from this work item' })).toBeVisible();
+  await expect.poll(left).toBe(0);
+  await shoot(page, 'start-chat-failed');
+});
+
+for (const [width, height] of [[1440, 700], [900, 600]] as const) {
+  test(`keeps the question for a repository in view in an agent's Chat at ${width} by ${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.clock.setFixedTime(TIME);
+    await page.goto('/?scene=wi-start-no-repository&plan=codex_engine');
+    await page.getByRole('tab', { name: 'Chat', exact: true }).click();
+    const chat = page.locator('.factory-wi-session__chat');
+    await chat.getByRole('button', { name: /^Start build/ }).click();
+    const add = chat.getByRole('button', { name: 'Add', exact: true });
+    await expect(add).toBeFocused();
+    /* The card's checks arrive after the focus and make it taller. */
+    await page.waitForTimeout(600);
+    const view = await box(chat.locator('.chat-scroller__box'));
+    const { y, height: tall } = await box(add);
+    expect(y).toBeGreaterThanOrEqual(view.y);
+    expect(y + tall).toBeLessThanOrEqual(view.y + view.height);
+  });
+}
