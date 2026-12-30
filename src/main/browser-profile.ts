@@ -15,8 +15,8 @@
  *
  * Each view runs sandboxed with context isolation and web security on, no
  * Node, no preload and no DevTools (DevTools would also detach the agent's
- * debugger), and with Blink's AutomationControlled, SharedWorker and WebAuth
- * features off. Every permission and device request is denied. Top-level navigation is
+ * debugger), and with Blink's AutomationControlled and SharedWorker features
+ * off. Every permission and device request is denied. Top-level navigation is
  * http and https only; the LAN stays reachable, which is a main reason to
  * browse from the person's own machine. The request listener cancels a page's
  * requests to the local server's port or the bridge's port, apart from the
@@ -79,11 +79,8 @@ export function browserViewPreferences(session: Session): WebPreferences {
     webviewTag: false,
     devTools: false,
     /* A shared worker's WebSockets have no frame, so they would skip the
-       profile's request listener; most sites check for SharedWorker first.
-       Electron answers no passkey request here and shows no prompt. Without
-       WebAuth there is no PublicKeyCredential, so a site that checks for it
-       offers another way in; a direct request still waits. */
-    disableBlinkFeatures: 'AutomationControlled,SharedWorker,WebAuth',
+       profile's request listener; most sites check for SharedWorker first. */
+    disableBlinkFeatures: 'AutomationControlled,SharedWorker',
     // The agent works in tabs the pane doesn't show.
     backgroundThrottling: false,
     // A page that opens dialogs in a loop gets Chromium's "stop this page" choice.

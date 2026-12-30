@@ -65,7 +65,7 @@ async function startFixtureServer(): Promise<void> {
     }
     if (url.pathname === '/features') {
       return void res.writeHead(200, { 'content-type': 'text/html' })
-        .end('<title>Features</title><p id="o"></p><script>document.getElementById("o").textContent = "SharedWorker: " + typeof SharedWorker + ", PublicKeyCredential: " + typeof PublicKeyCredential</script>');
+        .end('<title>Features</title><p id="o"></p><script>document.getElementById("o").textContent = "SharedWorker: " + typeof SharedWorker</script>');
     }
     if (url.pathname === '/autopop') {
       return void res.writeHead(200, { 'content-type': 'text/html' })
@@ -233,11 +233,6 @@ test('scrolls an element into view before clicking it', async () => {
 test('turns shared workers off, since their WebSockets skip the request listener', async () => {
   await openAt('/features');
   await expect.poll(async () => (await page()).text).toContain('SharedWorker: undefined');
-});
-
-test('turns passkeys off, since Electron shows no passkey prompt', async () => {
-  await openAt('/features');
-  await expect.poll(async () => (await page()).text).toContain('PublicKeyCredential: undefined');
 });
 
 test("keeps the agent's close and reload chords in the page, away from the pane's claims and the app menu", async () => {
