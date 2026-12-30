@@ -116,6 +116,83 @@ export function placeCaret(el, where = 'end') {
   }
 }
 
+const COMMANDS = { bold: 'bold', italic: 'italic', strike: 'strikeThrough' };
+
+/** The text of `node`, each line break one character: the end of a line and the start of the next are two places. */
+export function linesOf(node) {
+  if (node.nodeType === Node.TEXT_NODE) return node.nodeValue;
+  return node.nodeName === 'BR' ? '\n' : [...node.childNodes].map(linesOf).join('');
+}
+
+/** The offset in linesOf(`el`) of a point in it. */
+function offsetOf(el, node, offset) {
+  const before = document.createRange();
+  before.selectNodeContents(el);
+  before.setEnd(node, offset);
+  return linesOf(before.cloneContents()).length;
+}
+
+/** The node and offset in `el` at the offset `at` of linesOf(`el`). */
+function pointAt(el, at) {
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+  let left = at;
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (node.nodeName === 'BR') {
+      if (!left) return [node.parentNode, [...node.parentNode.childNodes].indexOf(node)];
+      left -= 1;
+    } else if (node.nodeType === Node.TEXT_NODE) {
+      const { length } = node.nodeValue;
+      if (length && left <= length) return [node, left];
+      left -= length;
+    }
+  }
+  return [el, el.childNodes.length];
+}
+
+const held = new Set();
+
+/** Have keepSelection move `range` too, for as long as something else has the selection; answers how to stop. */
+export function holdRange(range) {
+  held.add(range);
+  return () => { held.delete(range); };
+}
+
+/** Whether keys go to the page `el` is in. The selection says nothing of it: it stays there when a button is clicked. */
+export function hasFocus(el) {
+  const active = document.activeElement;
+  return !!active && active !== document.body && active.contains(el);
+}
+
+/**
+ * Run `write`, which replaces what `el` holds, and put each end of the selection
+ * that was in it at `moved(offset, after)`, offsets being linesOf's. `after`: words put
+ * in exactly there stay before it, as at the start of selected words. The scroll stays
+ * as it is, and so does the focus: setting the selection would take it, so it is only
+ * set where the focus already is.
+ */
+export function keepSelection(el, write, moved) {
+  const sel = window.getSelection();
+  const range = sel?.rangeCount ? sel.getRangeAt(0) : null;
+  const ends = !range ? [] : [[sel.anchorNode, sel.anchorOffset], [sel.focusNode, sel.focusOffset]].map(([node, offset]) => {
+    if (!el.contains(node)) return { point: [node, offset] };
+    return { at: offsetOf(el, node, offset), after: !range.collapsed && node === range.startContainer && offset === range.startOffset };
+  });
+  const inside = ends.some((end) => 'at' in end) && hasFocus(el);
+  // Bold turned on or off for the next letter goes when the text is replaced.
+  const styles = inside && range.collapsed ? Object.values(COMMANDS).map((name) => [name, document.queryCommandState?.(name)]) : [];
+  const others = [...held].filter((r) => el.contains(r.startContainer) && el.contains(r.endContainer))
+    .map((r) => [r, offsetOf(el, r.startContainer, r.startOffset), offsetOf(el, r.endContainer, r.endOffset)]);
+  write();
+  for (const [r, from, to] of others) {
+    r.setStart(...pointAt(el, moved(from, true)));
+    r.setEnd(...pointAt(el, moved(to, false)));
+  }
+  if (!inside) return;
+  const [[anchor, from], [focus, to]] = ends.map((end) => end.point ?? pointAt(el, moved(end.at, end.after)));
+  sel.setBaseAndExtent(anchor, from, focus, to);
+  for (const [name, on] of styles) if (document.queryCommandState?.(name) !== on) document.execCommand(name);
+}
+
 /** Wrap the current selection (inside `el`) in an inline element. */
 export function wrapSelection(el, tag, attrs = {}) {
   const hit = selectionIn(el);
@@ -134,8 +211,6 @@ export function wrapSelection(el, tag, attrs = {}) {
     return false;
   }
 }
-
-const COMMANDS = { bold: 'bold', italic: 'italic', strike: 'strikeThrough' };
 
 /** Bold, italic, strike or code on the selection inside `el`, as an edit the editable commits. */
 export function applyInlineFormat(kind, el) {

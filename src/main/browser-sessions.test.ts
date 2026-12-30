@@ -24,6 +24,7 @@ interface FakeTab extends TabView {
   act: Mock<TabView['act']>;
   settleAfterStep: Mock<TabView['settleAfterStep']>;
   screenshot: Mock<TabView['screenshot']>;
+  inspect: Mock<TabView['inspect']>;
 }
 
 function harness(options: { maxLive?: number } = {}) {
@@ -53,6 +54,7 @@ function harness(options: { maxLive?: number } = {}) {
         }),
         settleAfterStep: vi.fn<TabView['settleAfterStep']>(async () => {}),
         screenshot: vi.fn<TabView['screenshot']>(async () => ({ jpeg: Buffer.from('x'), width: 10, height: 10 })),
+        inspect: vi.fn<TabView['inspect']>(async () => ({ url: tab.currentUrl, html: '<p>hi</p>', elements: [], truncated: false })),
         load: vi.fn(async (u: string) => { tab.currentUrl = u; }),
         back: vi.fn(async () => {}),
         forward: vi.fn(async () => {}),
@@ -144,6 +146,7 @@ describe('control', () => {
       () => sessions.page('t-a', 100),
       () => sessions.action('t-a', step({ action: 'click', element: 1 })),
       () => sessions.screenshot('t-a', true, 70),
+      () => sessions.inspect('t-a', { target: { element: 1 }, coords: 'page' }),
       () => sessions.tabs('t-a'),
       () => sessions.newTab('t-a', null),
     ]) {
@@ -151,6 +154,19 @@ describe('control', () => {
     }
     expect(tabs[0].actions).toEqual([]);
     expect(sessions.info('t-a').control.holder).toBe('human');
+  });
+
+  it('inspects in the active tab, after the step queued before it', async () => {
+    const { sessions, tabs, release } = harness();
+    sessions.open('t-a', null);
+    const running = sessions.action('t-a', step({ action: 'wait', ms: 1000 }));
+    const inspected = sessions.inspect('t-a', { target: { x: 10, y: 20 }, coords: 'screenshot' });
+    await vi.waitFor(() => expect(tabs[0].actions).toHaveLength(1));
+    expect(tabs[0].inspect).not.toHaveBeenCalled();
+    release();
+    await running;
+    await expect(inspected).resolves.toEqual({ url: 'about:blank', html: '<p>hi</p>', elements: [], truncated: false });
+    expect(tabs[0].inspect).toHaveBeenCalledWith({ target: { x: 10, y: 20 }, coords: 'screenshot' });
   });
 
   it('cuts off a running step when the person takes over: it answers without the page, and no queued step runs after it', async () => {
