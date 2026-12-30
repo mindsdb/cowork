@@ -148851,6 +148851,40 @@
       "text": "52bc94cf1e11"
     }
   },
+  "projects:messages.browserSteps.show": {
+    "de": {
+      "from": "71b25d70ebdd",
+      "text": "f2d200f339c6"
+    },
+    "es": {
+      "from": "71b25d70ebdd",
+      "text": "a4077e9b42b9"
+    },
+    "fr": {
+      "from": "71b25d70ebdd",
+      "text": "f385f1ce8355"
+    },
+    "it": {
+      "from": "71b25d70ebdd",
+      "text": "29a9dfda93f3"
+    },
+    "ja": {
+      "from": "71b25d70ebdd",
+      "text": "c9478bfd6593"
+    },
+    "ko": {
+      "from": "71b25d70ebdd",
+      "text": "f654cf63ab6f"
+    },
+    "pt-BR": {
+      "from": "71b25d70ebdd",
+      "text": "8c860dfb8b8a"
+    },
+    "zh-CN": {
+      "from": "71b25d70ebdd",
+      "text": "850089d4217d"
+    }
+  },
   "projects:messages.cloudConnector.editTitle": {
     "de": {
       "from": "2313fe21ea84",

@@ -124,6 +124,8 @@ export interface TabHooks {
   personInput(): void;
   popupAllowed(): boolean;
   adopt(tab: TabView): void;
+  /** The tab's page is gone without the session closing it: a sign-in popup that closed itself. */
+  pageClosed(tab: TabView): void;
   login(request: LoginRequest): void;
   download(download: BrowserDownload): void;
   /** Whether the person took the browser themselves (Take over), not one the
@@ -165,6 +167,8 @@ function every(tick: () => void, ms: number): () => void {
 interface TabEntry {
   id: string;
   view: TabView;
+  /** For a popup that came to the front: the tab shown before it, shown again when it closes itself. */
+  returnTo?: string;
 }
 
 interface TaskSession {
@@ -315,10 +319,26 @@ export class BrowserSessions {
         }
         const entry = this.addTab(session, null, view);
         /* While the agent holds the browser a popup opens in the background,
-           so a page can't swap the tab the person is looking at. */
-        if (session.control.holder === 'human') this.activate(session, entry.id);
-        else entry.view.park(this.bounds ?? DEFAULT_BOUNDS);
+           so a page can't swap the tab the person is looking at, unless it
+           follows the person's own input outside an agent step: they may
+           click and type without Take over. */
+        const personOpened = !session.stepRunning
+          && session.lastPersonInputAt > session.lastAgentStepAt
+          && this.now() - session.lastPersonInputAt <= POPUP_INPUT_WINDOW_MS;
+        if (session.control.holder === 'human' || personOpened) {
+          entry.returnTo = session.activeTabId;
+          this.activate(session, entry.id);
+        } else {
+          entry.view.park(this.bounds ?? DEFAULT_BOUNDS);
+        }
         this.emitState(session);
+      },
+      /* Not queued as closeTab is: until the dead tab leaves the list, every
+         state read of it throws. */
+      pageClosed: (view) => {
+        const entry = session.tabs.find((t) => t.view === view);
+        if (!this.sessions.has(session.id) || !entry) return;
+        this.dropTab(session, entry);
       },
       login: (request) => {
         session.login?.respond(null);
@@ -433,7 +453,16 @@ export class BrowserSessions {
      person may have typed or browsed while it ran. */
   private async agentRead<T>(session: TaskSession, read: () => Promise<T>): Promise<T> {
     const seq = session.control.seq;
-    const result = await read();
+    const tab = this.active(session);
+    let result: T;
+    try {
+      result = await read();
+    } catch (error) {
+      if (session.tabs.includes(tab)) throw error;
+      const closed = new BridgeError('tab_not_found', 'The tab closed itself during the read, as a sign-in popup does once it is done. Another tab of the task is active now.');
+      closed.cause = error;
+      throw closed;
+    }
     if (session.control.seq !== seq) throw new BridgeError('human_in_control', 'The browser passed to the person during the read.');
     return result;
   }
@@ -462,11 +491,18 @@ export class BrowserSessions {
       const current = this.active(session);
       const answer: ActionAnswer = { ok: true, url: current.view.url(), ...(otherStop ? { other_stop: otherStop } : {}) };
       /* The step ran, so it answers 200 even when the browser passed to the
-         person during it or during its read, but without the page. anton then
-         asks for the page, and that call gets 409 while the person holds it. */
+         person during it or during its read, or the tab closed itself during
+         the read, but without the page. anton then asks for the page, and that
+         call gets 409 while the person holds it. */
       if (request.includePage && session.control.holder !== 'human') {
         const seq = session.control.seq;
-        const page = await current.view.read(3000);
+        let page: PageSnapshot;
+        try {
+          page = await current.view.read(3000);
+        } catch (error) {
+          if (session.tabs.includes(current)) throw error;
+          return { ...answer, url: this.active(session).view.url() };
+        }
         if (session.control.seq === seq) answer.page = page;
       }
       return answer;
@@ -600,13 +636,15 @@ export class BrowserSessions {
     });
   }
 
-  /* Closing the last tab leaves a blank one. Closing the active tab activates the last in the list. */
+  /* Closing the last tab leaves a blank one. Closing the active tab activates
+     the tab a popup came from, else the last in the list. */
   private dropTab(session: TaskSession, entry: TabEntry): void {
     session.tabs = session.tabs.filter((t) => t !== entry);
     entry.view.close();
     if (!session.tabs.length) this.addTab(session, null);
     if (session.activeTabId === entry.id || !session.tabs.some((t) => t.id === session.activeTabId)) {
-      this.activate(session, session.tabs[session.tabs.length - 1].id);
+      const back = session.tabs.find((t) => t.id === entry.returnTo) ?? session.tabs[session.tabs.length - 1];
+      this.activate(session, back.id);
     } else {
       this.emitState(session);
     }
