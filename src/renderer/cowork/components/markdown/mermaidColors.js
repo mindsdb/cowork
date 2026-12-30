@@ -8,8 +8,8 @@ import { MERMAID_LIMITS } from './utils';
 
 /** Mermaid's ids of the diagrams whose `classDef` takes a fill. */
 export const CLASSDEF_TYPES = [
-  'flowchart', 'flowchart-v2', 'flowchart-elk', 'swimlane', 'state', 'stateDiagram', 'class',
-  'classDiagram', 'er', 'requirement', 'block', 'treemap',
+  'flowchart-v2', 'flowchart-elk', 'swimlane', 'stateDiagram', 'classDiagram', 'er', 'requirement',
+  'block', 'treemap',
 ];
 
 const numbered = (count, name, value, from = 0) => (

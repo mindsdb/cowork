@@ -124,7 +124,19 @@ const colors = {
     ],
   }],
 };
-const docs: Record<string, typeof initial | typeof charts | typeof diagrams | typeof colors> = { charts, diagrams, colors };
+// ?doc=mindmap: a node of each common shape.
+const mindmap = {
+  ...initial,
+  tabs: [{
+    id: 't_1', title: 'Plan', blocks: [
+      diagram('mindmap', 'mindmap\n  root((Product launch))\n    [Square]\n    (Rounded)\n    {{Hexagon}}\n    Plain'),
+    ],
+  }],
+};
+
+const docs: Record<string, typeof initial | typeof charts | typeof diagrams | typeof colors | typeof mindmap> = {
+  charts, diagrams, colors, mindmap,
+};
 const query = new URLSearchParams(window.location.search);
 const start = docs[query.get('doc') ?? ''] ?? initial;
 if (query.get('theme') === 'dark') document.body.setAttribute('data-theme', 'dark');
