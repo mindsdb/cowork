@@ -328,6 +328,11 @@ export interface InboxWorkItem extends Omit<WorkItem, 'repositories'> {
      or null: none stored, "Suggest each agent's picks" off, or a sidecar
      that predates the field. */
   suggestion?: WorkItemSuggestion | null;
+  /* What the project's coordinator noted for Plan, in Markdown: an agent's
+     reading of the work, never the user's words. Plan's start line quotes
+     them, so they come whatever "Suggest each agent's picks" says. Null where
+     it noted nothing, and absent on a sidecar that predates the field. */
+  coordinator_notes?: string | null;
   /* The version of the User story that holds the plan the user signed off
      last; null before a sign-off, and absent on a sidecar that predates the
      field. */
@@ -648,6 +653,7 @@ function workItem(value: unknown): InboxWorkItem {
     handoff_under_way: row.handoff_under_way === undefined ? false : boolean(row.handoff_under_way),
     done_stage_session: optionalText(row.done_stage_session),
     ...(row.suggestion !== undefined && { suggestion: readSuggestion(row.suggestion) }),
+    ...(row.coordinator_notes !== undefined && { coordinator_notes: optionalText(row.coordinator_notes) }),
     ...(row.signed_story_version != null && { signed_story_version: count(row.signed_story_version) }),
   };
 }

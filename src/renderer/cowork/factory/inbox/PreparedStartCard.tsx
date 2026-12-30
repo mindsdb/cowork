@@ -192,7 +192,7 @@ function CoordinatorNotes({ notes }: { notes: string }) {
 
 /* What the card reads of its work item or to-do. */
 export type StartCardItem = Pick<InboxWorkItem,
-  'id' | 'project_id' | 'title' | 'notes_page_id' | 'mode' | 'work_kind' | 'suggestion' | 'repositories'>;
+  'id' | 'project_id' | 'title' | 'notes_page_id' | 'mode' | 'work_kind' | 'suggestion' | 'coordinator_notes' | 'repositories'>;
 
 export function PreparedStartCard({ ask, item, source, workItemMode, live, revealed = false, onAwaitReopen, onAnswer, onOutcome, models, modelMeta }: StartCatalog & {
   /* Null on a to-do, whose Start opens it. */
@@ -465,7 +465,7 @@ export function PreparedStartCard({ ask, item, source, workItemMode, live, revea
     <div>
       <h3 className="factory-wi-prepared__name">{agent}</h3>
       <p className="factory-wi-prepared__reason">{suggestion?.reason || t('workItemPage.startCard.does.' + flowAgent)}</p>
-      {flowAgent === 'start_work' && suggestion?.notes && <CoordinatorNotes notes={suggestion.notes} />}
+      {flowAgent === 'start_work' && item.coordinator_notes && <CoordinatorNotes notes={item.coordinator_notes} />}
     </div>
     <div className="factory-wi-prepared__rows">
       <span className="factory-wi-prepared__label" aria-hidden>{t('workItemPage.startCard.kind')}</span>

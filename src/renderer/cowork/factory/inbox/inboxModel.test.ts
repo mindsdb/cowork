@@ -691,7 +691,7 @@ describe('the snapshot', () => {
     const suggestion = {
       work_kind: 'small_fix', model: null, depth: 'lean', reason: 'One flaky test.', coordinator_name: 'coord-auth', stored_at: '2026-12-15T14:00:00Z',
     };
-    const NO_PICK = { repositories: null, repositories_from: null, notes: null };
+    const NO_PICK = { repositories: null, repositories_from: null };
     const items = [workItem(1, { suggestion: suggestion as never }), workItem(2, { item_type: 'todo', suggestion: { ...suggestion, depth: 'thorough' } as never }),
       workItem(3, { suggestion: null })];
     expect(parseInboxSnapshot({ epoch: 1, as_of_seq: 3, work_items: items }).work_items.map(item => item.suggestion))
@@ -842,6 +842,14 @@ describe('the snapshot', () => {
     ])('rejects a write out of shape (%j)', write => {
       expect(() => parseLinearWrite(write)).toThrow(MalformedBody);
     });
+  });
+
+  it("reads the coordinator's notes for Plan as it wrote them, also with no suggestion, and none from an older sidecar", () => {
+    const read = (notes: unknown) => parseInboxSnapshot({ ...fourGroups(), work_items: [{ ...workItem(1), suggestion: null, coordinator_notes: notes }] })
+      .work_items[0].coordinator_notes;
+    const notes = '- The test waits on a fixed port.\n- Ask about the timeout.';
+    expect([read(notes), read(null), read(undefined)]).toEqual([notes, null, undefined]);
+    for (const value of [3, [notes]]) expect(() => read(value), String(value)).toThrow(MalformedBody);
   });
 
   it("reads the version of the User story that holds the signed plan, and none before a sign-off or from an older sidecar", () => {

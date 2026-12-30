@@ -45,7 +45,6 @@ export function parseSuggestion(value: unknown): WorkItemSuggestion | null {
     stored_at: row.stored_at as string,
     repositories: row.repositories == null ? null : textList(row.repositories),
     repositories_from: row.repositories_from == null ? null : oneOf(REPOSITORIES_FROM, row.repositories_from),
-    notes: row.notes == null ? null : text(row.notes),
   };
 }
 

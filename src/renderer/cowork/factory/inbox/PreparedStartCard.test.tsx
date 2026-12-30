@@ -100,9 +100,10 @@ function firstStart(kind: WorkKind | null, fields: Partial<FactoryAsk> = {}): Fa
 }
 
 const answer = vi.fn();
-function show(kind: WorkKind | null, held: WorkItemSuggestion | null, asks = [firstStart(kind)], modelMeta?: StartCatalog['modelMeta']) {
+function show(kind: WorkKind | null, held: WorkItemSuggestion | null, asks = [firstStart(kind)], modelMeta?: StartCatalog['modelMeta'],
+  notes: string | null = null) {
   return render(<WorkItemStartAsks asks={asks} answer={answer} storeKey="store-a" workItemId={WORK_ITEM} projectId="p1" models={MODELS} modelMeta={modelMeta}
-    workItem={{ ...ITEM, repositories: REPOSITORIES, work_kind: kind, suggestion: held }} live />);
+    workItem={{ ...ITEM, repositories: REPOSITORIES, work_kind: kind, suggestion: held, coordinator_notes: notes }} live />);
 }
 const card = () => screen.getByRole('region', { name: 'Plan' });
 const startButton = () => within(card()).getByRole('button', { name: /^Start( anyway)?$/ });
@@ -250,7 +251,7 @@ describe('Plan’s card on a prepared work item', () => {
   });
 
   it("folds the coordinator's notes for Plan under its reason, and says whose reading they are once open", async () => {
-    show('small_fix', suggestion({ notes: '- The test waits on a **fixed port**.\n- Ask about the timeout.' }));
+    show('small_fix', suggestion(), undefined, undefined, '- The test waits on a **fixed port**.\n- Ask about the timeout.');
     const fold = within(card()).getByRole('button', { name: 'The coordinator’s notes' });
     expect(fold).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByText('Ask about the timeout.')).toBeNull();
@@ -262,13 +263,19 @@ describe('Plan’s card on a prepared work item', () => {
     expect(within(card()).getByText('One flaky test.')).toBeVisible();
   });
 
+  it('shows the notes where the work item carries no suggestion, as with "Suggest each agent’s picks" off', () => {
+    show('small_fix', null, undefined, undefined, 'Ask about the timeout.');
+    expect(within(card()).getByRole('button', { name: 'The coordinator’s notes' })).toBeVisible();
+    expect(line()).toBeNull();
+  });
+
   it("offers no notes where the coordinator left none, or on another agent's card, whose start line quotes none", () => {
-    const view = show('small_fix', suggestion({ notes: null }));
+    const view = show('small_fix', suggestion());
     expect(screen.queryByRole('button', { name: 'The coordinator’s notes' })).toBeNull();
     view.unmount();
     const pr = firstStart('pr_review');
-    show('pr_review', suggestion({ work_kind: 'pr_review', notes: 'Read the tests first.' }),
-      [{ ...pr, proposal: { ...pr.proposal!, flow_agent: 'pr_review' } }]);
+    show('pr_review', suggestion({ work_kind: 'pr_review' }), [{ ...pr, proposal: { ...pr.proposal!, flow_agent: 'pr_review' } }],
+      undefined, 'Read the tests first.');
     expect(screen.getByRole('region', { name: 'PR review' })).toBeVisible();
     expect(screen.queryByRole('button', { name: 'The coordinator’s notes' })).toBeNull();
   });

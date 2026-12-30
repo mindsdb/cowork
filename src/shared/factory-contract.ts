@@ -5453,10 +5453,6 @@ export interface WorkItemSuggestion {
   readonly repositories?: readonly string[] | null;
   /* What the pick came from, for the Start card's count line; null with no pick. */
   readonly repositories_from?: RepositoriesFrom | null;
-  /* What the coordinator noted for Plan, in Markdown: an agent's reading of
-     the work, never the user's words. Plan's start line quotes them. Null
-     where it noted nothing. */
-  readonly notes?: string | null;
 }
 
 /* Mirrored in cowork-server's cowork/factory/work_item_contracts.py as
