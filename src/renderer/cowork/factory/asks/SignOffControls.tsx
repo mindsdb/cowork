@@ -269,7 +269,8 @@ function RevisePopover({ label, note, describedBy }: { label: string; note: Revi
 }
 
 /** The line under Plan's sign-off, and in Stop here's confirm, while the
- * signed plan would replace an edit of the User story made since Plan started
+ * signed plan would replace a version of the User story that the user, the
+ * coordinator or an edit of the file made since Plan started
  * (`then.replaces_edit`). */
 export function ReplacesEditLine() {
   const { t } = useTranslation('factory');
@@ -277,8 +278,8 @@ export function ReplacesEditLine() {
 }
 
 /** Stop here's confirm, in the Close dialog's look (WorkItemCloseDialog):
- * the stages it skips, that the work item closes, the edit the plan replaces
- * where there is one, then Keep working and Stop here. Only Stop here calls
+ * the stages it skips, that the work item closes, the version the plan
+ * replaces where there is one, then Keep working and Stop here. Only Stop here calls
  * `onConfirm`. */
 export function StopHereDialog({ flowAgent, skips, replacesEdit, onConfirm, onCancel }: {
   flowAgent: FlowAgent;

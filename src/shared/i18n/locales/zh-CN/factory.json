@@ -167,7 +167,7 @@
       "postReview": "发布审查"
     },
     "signOffStarts": "签核{agent}并开始{next}",
-    "replacesEdit": "你在“{agent}”工作期间编辑了用户故事。你的版本会保留在“版本”中。",
+    "replacesEdit": "用户故事在“{agent}”工作期间发生了更改。该版本会保留在“版本”中。",
     "storyUnsaved": "你对用户故事的编辑尚未保存，因此 Cowork 未发送任何内容。请打开用户故事查看原因，然后重试。",
     "revise": {
       "start_work": "修改规划",

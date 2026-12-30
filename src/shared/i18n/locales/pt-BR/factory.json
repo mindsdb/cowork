@@ -167,7 +167,7 @@
       "postReview": "Publicar revisão"
     },
     "signOffStarts": "Validar {agent} e iniciar {next}",
-    "replacesEdit": "Você editou a história de usuário enquanto {agent} trabalhava. Sua versão continua em Versões.",
+    "replacesEdit": "A história de usuário mudou enquanto {agent} trabalhava. Essa versão continua em Versões.",
     "storyUnsaved": "Sua edição da história de usuário não está salva, então o Cowork não enviou nada. Abra a história de usuário para ver o motivo e tente novamente.",
     "revise": {
       "start_work": "Refazer planejamento",

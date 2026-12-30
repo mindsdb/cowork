@@ -320,8 +320,8 @@ function answerFailure(ask: FactoryAsk, body: AskAnswer, cause: unknown, coordin
 
 /* The sidecar refused a sign-off's answer with `ask_reopened`: what its
    answers lead to changed after it opened, as when the person changed the
-   work item's kind or edited its User story, so the sidecar opened it again
-   with the new `then` and a new opening (cowork-server's
+   work item's kind or its User story got a new version. The sidecar opened
+   it again with the new `then` and a new opening (cowork-server's
    cowork/factory/handoff_answers.py). The person's click did nothing, and
    the reopened ask redraws the buttons. */
 function signOffReopened(ask: FactoryAsk, cause: unknown): boolean {
@@ -1638,7 +1638,8 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
   /* A Revise's note box names the stage it runs again: "Note for Plan", "What should Plan change?". */
   const revise = sendsBack && signOffThen?.send_back_to ? reviseNote(t, signOffThen.send_back_to) : null;
   /* Under the sign-off's buttons on the card, its row, the stage line and
-     Details, while the signed plan would replace an edit of the User story. */
+     Details, while the signed plan would replace a version of the User story
+     made since Plan started. */
   const replacesEdit = handOffShown && signOffThen?.replaces_edit !== undefined ? <ReplacesEditLine /> : null;
   const ticketBehind = ticket && editedTicket?.behind ? <TicketBehindNotice disabled={!canAnswer}
     onKeep={() => setTicketEdit({ title: editedTicket.title, description: editedTicket.description, from: storyText })}

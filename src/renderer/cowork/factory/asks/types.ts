@@ -340,10 +340,10 @@ export interface SignOffThen {
    * alone; missing from an older sidecar, and null when this build can't
    * read it. */
   next_start_line_heads?: StartLineHeads | null;
-  /** The version of the User story with the newest edit made since Plan
-   * started, which Plan's signed plan replaces as the page's text and which
-   * stays in its Versions. Absent when there is none, and on every other
-   * sign-off. */
+  /** The newest version of the User story that anyone saved since Plan
+   * started and since the last signed version. Plan's signed plan replaces it
+   * as the page's text, and it stays in the page's Versions. Absent when there
+   * is none, and on every other sign-off. */
   replaces_edit?: number;
 }
 

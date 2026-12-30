@@ -998,8 +998,8 @@ describe("a sign-off's row that says what it leads to", () => {
     expect(request.mock.invocationCallOrder[0]).toBeLessThan(onAnswer.mock.invocationCallOrder[0]);
   });
 
-  it("says under the row, in its Details and on the stage line that the plan replaces the user's edit", async () => {
-    const REPLACES = 'You edited the User story while Plan worked. Your version stays in Versions.';
+  it("says under the row, in its Details and on the stage line that the User story changed while Plan worked", async () => {
+    const REPLACES = 'The User story changed while Plan worked. That version stays in Versions.';
     const replacing = planSignOff({ replaces_edit: 4 });
     const view = render(page([replacing]));
     expect(within(askRow(/Add retry to the sync job$/)).getByRole('note')).toHaveTextContent(REPLACES);

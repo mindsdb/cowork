@@ -147595,36 +147595,36 @@
   },
   "factory:handoff.replacesEdit": {
     "de": {
-      "from": "acb999308467",
-      "text": "5d8beead61c0"
+      "from": "5104d0664b51",
+      "text": "09044e6ce29d"
     },
     "es": {
-      "from": "acb999308467",
-      "text": "99425845fa30"
+      "from": "5104d0664b51",
+      "text": "9fe43fc17c68"
     },
     "fr": {
-      "from": "acb999308467",
-      "text": "3bc65f3d300a"
+      "from": "5104d0664b51",
+      "text": "98f0bf8422bc"
     },
     "it": {
-      "from": "acb999308467",
-      "text": "bdadfad927d2"
+      "from": "5104d0664b51",
+      "text": "5c650e9b0d7a"
     },
     "ja": {
-      "from": "acb999308467",
-      "text": "58c2eee2f93c"
+      "from": "5104d0664b51",
+      "text": "c47b42a08019"
     },
     "ko": {
-      "from": "acb999308467",
-      "text": "2d467b5bce1a"
+      "from": "5104d0664b51",
+      "text": "8bbb9585ba9f"
     },
     "pt-BR": {
-      "from": "acb999308467",
-      "text": "29a5622d6cb8"
+      "from": "5104d0664b51",
+      "text": "bc9c554cb4ed"
     },
     "zh-CN": {
-      "from": "acb999308467",
-      "text": "192a454c5e09"
+      "from": "5104d0664b51",
+      "text": "1d33f0545021"
     }
   },
   "factory:handoff.rerun": {

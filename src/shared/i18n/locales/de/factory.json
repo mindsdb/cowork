@@ -167,7 +167,7 @@
       "postReview": "Prüfung veröffentlichen"
     },
     "signOffStarts": "„{agent}“ freigeben und „{next}“ starten",
-    "replacesEdit": "Sie haben die User Story bearbeitet, während „{agent}“ gearbeitet hat. Ihre Version bleibt unter „Versionen“ erhalten.",
+    "replacesEdit": "Die User Story hat sich geändert, während „{agent}“ gearbeitet hat. Diese Version bleibt unter „Versionen“ erhalten.",
     "storyUnsaved": "Ihre Änderung an der User Story ist nicht gespeichert, deshalb hat Cowork nichts gesendet. Öffnen Sie die User Story, um den Grund zu sehen, und versuchen Sie es dann erneut.",
     "revise": {
       "start_work": "„Planung“ überarbeiten",

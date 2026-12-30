@@ -167,7 +167,7 @@
       "postReview": "Post review"
     },
     "signOffStarts": "Sign off {agent} and start {next}",
-    "replacesEdit": "You edited the User story while {agent} worked. Your version stays in Versions.",
+    "replacesEdit": "The User story changed while {agent} worked. That version stays in Versions.",
     "storyUnsaved": "Your edit of the User story isn’t saved, so Cowork sent nothing. Open the User story to see why, then try again.",
     "revise": {
       "start_work": "Revise plan",

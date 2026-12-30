@@ -2780,9 +2780,9 @@ describe('a sign-off that says what it leads to', () => {
     expect(stop).toHaveTextContent('Stop hereNo report written');
   });
 
-  /* The user edited the User story while Plan worked, so the signed plan replaces that edit as the page's text. */
-  it("says on the card and in Stop here's confirm that the plan replaces the user's edit, and nothing of it otherwise", async () => {
-    const REPLACES = 'You edited the User story while Plan worked. Your version stays in Versions.';
+  /* The User story got a version while Plan worked, so the signed plan replaces it as the page's text. */
+  it("says on the card and in Stop here's confirm that the User story changed while Plan worked, and nothing of it otherwise", async () => {
+    const REPLACES = 'The User story changed while Plan worked. That version stays in Versions.';
     const view = render(page([signOff('start_work', { replaces_edit: 4 })]));
     expect(screen.getByRole('note')).toHaveTextContent(REPLACES);
     expect(screen.getByRole('button', { name: 'Start build' })).toBeEnabled();

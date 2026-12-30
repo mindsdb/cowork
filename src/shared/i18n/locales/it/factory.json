@@ -167,7 +167,7 @@
       "postReview": "Pubblica la revisione"
     },
     "signOffStarts": "Dai il benestare a {agent} e avvia {next}",
-    "replacesEdit": "Hai modificato la user story mentre {agent} lavorava. La tua versione resta in Versioni.",
+    "replacesEdit": "La user story è cambiata mentre {agent} lavorava. Quella versione resta in Versioni.",
     "storyUnsaved": "La tua modifica alla user story non è salvata, quindi Cowork non ha inviato nulla. Apri la user story per vedere il motivo, poi riprova.",
     "revise": {
       "start_work": "Rivedi pianificazione",
