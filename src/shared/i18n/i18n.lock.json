@@ -322557,6 +322557,74 @@
       "text": "ccb958b76449"
     }
   },
+  "settingsTools:browser.learnFromSitesHelp": {
+    "de": {
+      "from": "f7bb673e077f",
+      "text": "575ebaac12fb"
+    },
+    "es": {
+      "from": "f7bb673e077f",
+      "text": "6c39430208b9"
+    },
+    "fr": {
+      "from": "f7bb673e077f",
+      "text": "727fc7185049"
+    },
+    "it": {
+      "from": "f7bb673e077f",
+      "text": "ca857580fae3"
+    },
+    "ja": {
+      "from": "f7bb673e077f",
+      "text": "eb296ec0099d"
+    },
+    "ko": {
+      "from": "f7bb673e077f",
+      "text": "a227945c593a"
+    },
+    "pt-BR": {
+      "from": "f7bb673e077f",
+      "text": "a9534e473696"
+    },
+    "zh-CN": {
+      "from": "f7bb673e077f",
+      "text": "eee7209e875e"
+    }
+  },
+  "settingsTools:browser.learnFromSitesTitle": {
+    "de": {
+      "from": "a80abf5f40f7",
+      "text": "32ee941c7a36"
+    },
+    "es": {
+      "from": "a80abf5f40f7",
+      "text": "c7b32bf8a5b7"
+    },
+    "fr": {
+      "from": "a80abf5f40f7",
+      "text": "d58e7ccd7d19"
+    },
+    "it": {
+      "from": "a80abf5f40f7",
+      "text": "59289a0c1525"
+    },
+    "ja": {
+      "from": "a80abf5f40f7",
+      "text": "96146a72c443"
+    },
+    "ko": {
+      "from": "a80abf5f40f7",
+      "text": "280e587a7777"
+    },
+    "pt-BR": {
+      "from": "a80abf5f40f7",
+      "text": "18fd08279b27"
+    },
+    "zh-CN": {
+      "from": "a80abf5f40f7",
+      "text": "9d89369e1f8f"
+    }
+  },
   "settingsTools:browser.notEntitled": {
     "de": {
       "from": "15cab5fbd6d4",
