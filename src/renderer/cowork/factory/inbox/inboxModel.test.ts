@@ -455,6 +455,7 @@ describe('New and reminded entries', () => {
         unread_params: { agent: 'build', target: 'docs', folder: '/Users/me/code/cowork/docs', inside: 'mindsdb/cowork' } },
       { entry_key: workItemUuid(5), last_read_seq: 0, marked_seq: 9, unread_reason: 'ask.skill_stop', unread_params: { agent: 'build', step: 'Design' } },
       { entry_key: workItemUuid(6), last_read_seq: 0, marked_seq: 9, unread_reason: 'ask.skill_stop', unread_params: { agent: 'build', step: null } },
+      { entry_key: workItemUuid(7), last_read_seq: 0, marked_seq: 9, unread_reason: 'stopped_by', unread_params: { agent: 'build', stopped_by: 'u2' } },
     ] });
     expect(parsed.unread).toEqual([
       { entry_key: workItemUuid(1), last_read_seq: 2, marked_seq: 7, unread_reason: 'ask.permission.command',
@@ -466,6 +467,7 @@ describe('New and reminded entries', () => {
         unread_params: { agent: 'build', target: 'docs', folder: '/Users/me/code/cowork/docs', inside: 'mindsdb/cowork' } },
       { entry_key: workItemUuid(5), last_read_seq: 0, marked_seq: 9, unread_reason: 'ask.skill_stop', unread_params: { agent: 'build', step: 'Design' } },
       { entry_key: workItemUuid(6), last_read_seq: 0, marked_seq: 9, unread_reason: 'ask.skill_stop', unread_params: { agent: 'build' } },
+      { entry_key: workItemUuid(7), last_read_seq: 0, marked_seq: 9, unread_reason: 'stopped_by', unread_params: { agent: 'build', stopped_by: 'u2' } },
     ]);
     expect(parseInboxSnapshot({ epoch: 1, as_of_seq: 9 }).unread).toEqual([]);
     expect(() => parseInboxSnapshot({ epoch: 1, as_of_seq: 9, unread: [{ entry_key: workItemUuid(1), last_read_seq: -1, marked_seq: 2 }] }))
@@ -1317,6 +1319,18 @@ describe("the asks an agent's page shows above its Terminal", () => {
     ], { ...scope, agent: codexAgent, showsPrompts: true, hostedClaude: false });
     expect(prompts.map(row => row.ask_id)).toEqual(['held', 'tab-only', 'plan-mode']);
     expect(cards.map(row => row.ask_id)).toEqual(['held', 'tab-only', 'plan-mode', 'sign-off']);
+  });
+
+  /* The window can draw the close and the reopen of such an ask one at a time. */
+  it("keeps the next agent's hand-off between the close and the reopen that a change of repositories makes, and no longer", () => {
+    const next = own('next', { kind: 'next_agent', handoff: { ...handoff, kind: 'next' }, opened_seq: 12 });
+    const closed = { ...next, state: 'withdrawn' as const, withdrawal_reason: 'repositories_changed' };
+    const reopened = { ...next, opened_seq: 13 };
+    const shown = (...rows: Parameters<typeof agentPageAsks>[0]) => agentPageAsks(rows, scope).cards;
+    expect(shown(closed)).toEqual([closed]);
+    expect(shown(closed, reopened)).toEqual([reopened]);
+    expect(shown(closed, { ...reopened, state: 'answered' })).toEqual([]);
+    expect(shown({ ...closed, withdrawal_reason: 'work_item_closed' })).toEqual([]);
   });
 
   it('keeps only open sign-offs of this agent, work item and project, even without a hand-off', () => {

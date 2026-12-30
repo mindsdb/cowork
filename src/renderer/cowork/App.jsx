@@ -9087,6 +9087,7 @@ function AppCore() {
         currentProjectId={factoryWindowProjectId}
         onPickProject={pickFactoryProjectCard}
         onCreateProject={createFactoryProject}
+        forOrganization
         onDeleteProject={handleDeleteProject}
         onMakeDefaultProject={handleMakeDefaultProject}
         deletingProjectKeys={deletingProjectKeys}

@@ -1,4 +1,5 @@
-import type { FactoryLaunchBridge } from '../../shared/factory-launch';
+import { branchFailures } from '../../shared/factory-branch';
+import type { FactoryLaunchBridge, HeldBranch } from '../../shared/factory-launch';
 import type { LaunchCheck } from '../../shared/factory-launch-checks';
 import { WORKTREE_UNREACHABLE } from '../../shared/factory-worktree';
 
@@ -80,6 +81,32 @@ export function factoryLaunchHost(bridge: FactoryLaunchBridge | undefined): Fact
     supportsHostedClaude: supportsStart ? bridge.supportsHostedClaude : NO_FACTORY_LAUNCH.supportsHostedClaude,
     checkBranch: checksBranch ? bridge.checkBranch : NO_FACTORY_LAUNCH.checkBranch,
     supportsEngine: supportsStart ? bridge.supportsEngine : undefined,
+  };
+}
+
+type HeldAnswer = Awaited<ReturnType<FactoryLaunchBridge['heldSetup']>>;
+
+/* Git's failure as this page reads it, a list of the repositories it failed in. */
+function listsFailures(held: HeldBranch): HeldBranch {
+  if (held.refusal.error !== 'git_failed') return held;
+  const failures = branchFailures({ ...held.refusal });
+  return { ...held, refusal: failures ? { error: 'git_failed', failures } : { error: 'unavailable' } };
+}
+
+/* The launcher with every Git failure listed. An update can replace the page
+   and leave desktop main running, and a main from before the list names one
+   repository, both in a launch's answer and in a refusal it still holds. */
+export function launchesWithFailuresListed(launcher: FactoryLaunchBridge): FactoryLaunchBridge {
+  return {
+    ...launcher,
+    launch: async (askId, setupAction, options) => {
+      const result = await launcher.launch(askId, setupAction, options);
+      return result.ok || result.refusal.code !== 'branch_refused' ? result : { ok: false, refusal: listsFailures(result.refusal) };
+    },
+    heldSetup: async (askId): Promise<HeldAnswer> => {
+      const held = await launcher.heldSetup(askId);
+      return held?.code === 'branch_refused' ? listsFailures(held) : held;
+    },
   };
 }
 

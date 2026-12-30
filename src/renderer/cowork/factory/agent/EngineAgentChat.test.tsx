@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -12,6 +12,7 @@ import type { FactoryInbox } from '../inbox/useFactoryInbox';
 import { EngineAgentChat, EngineAgentRecordsDeleted } from './EngineAgentChat';
 import type { EngineAgentInfo } from '../../../../shared/factory-launch';
 import { writesCode, type WorktreeAuthority } from '../../../../shared/factory-worktree';
+import { beginStart, forgetStartRecords, type StartRun } from '../start/startRecord';
 import { useWorktreeAuthority } from '../start/WorktreeCheck';
 
 vi.mock('../../code/useCodingSession', async original => ({
@@ -57,7 +58,7 @@ beforeEach(() => {
   vi.spyOn(codingApi, 'turn').mockResolvedValue(session);
   vi.spyOn(codingApi, 'steer').mockResolvedValue(session);
 });
-afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); resetComposerDrafts(); resetTrayReopenDrafts(); });
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); resetComposerDrafts(); resetTrayReopenDrafts(); forgetStartRecords(); });
 
 const START = 'Start work on work item 00000012 (feature). Read it with work_item_get.';
 function message(seq: number, text: string): CodingEvent {
@@ -546,6 +547,44 @@ it('answers the hand-off from the Factory chat without sending a turn into the s
   await userEvent.click(screen.getByRole('button', { name: 'Sign off' }));
   expect(answer).toHaveBeenCalledExactlyOnceWith('gate', { decision: 'sign_off', opened_seq: 16 });
   expect(codingApi.turn).not.toHaveBeenCalled();
+});
+
+it("keeps the next agent's card between the close and the reopen that a change of repositories makes", () => {
+  const next = ask('next', { session_id: agent.sessionId, work_item_id: agent.workItemId, kind: 'next_agent', opened_seq: 12, summary: 'Plan is done.',
+    handoff: { kind: 'next', flow_agent: 'start_work', report_written: true },
+    proposal: { flow_agent: 'answer', harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false, start_line: 'Answer it.',
+      proposed_by_session_id: null, proposed_by_name: null } });
+  const closed = (reason: string) => ({ ...next, state: 'withdrawn' as const, withdrawal_reason: reason });
+  show({ project_id: 'p1' }, agent, { asks: [closed('repositories_changed')], latest: [], answer: vi.fn() });
+  expect(document.querySelector('[data-factory-ask="next"]')).not.toBeNull();
+  cleanup();
+  show({ project_id: 'p1' }, agent, { asks: [closed('work_item_closed')], latest: [], answer: vi.fn() });
+  expect(document.querySelector('[data-factory-ask="next"]')).toBeNull();
+});
+
+it("keeps the sign-off first and the next agent's card in its place while that agent's start runs, ends and opens again", () => {
+  const own = { session_id: agent.sessionId, work_item_id: agent.workItemId };
+  const proposal = { flow_agent: 'answer' as const, harness: 'claude_code' as const, launch_mode: 'own_login' as const, model: null, effort: null,
+    ultracode: false, start_line: 'Answer it.', proposed_by_session_id: null, proposed_by_name: null };
+  const next = ask('next', { ...own, kind: 'next_agent', opened_seq: 12, summary: 'Plan is done.',
+    handoff: { kind: 'next', flow_agent: 'start_work', report_written: true }, proposal });
+  const others = [keptAsk('kept', {}, { ...own, harness: 'codex_engine', opened_seq: 15 }), ask('sign-off', { ...own, kind: 'sign_off', source: 'sidecar',
+    opened_seq: 20, handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: true } })];
+  const chat = (shown: typeof next) => <Chat agent={agent} modelMeta={modelMeta} inbox={{ asks: [shown, ...others], answer: vi.fn(), latest: [] }} />;
+  const order = () => [...document.querySelectorAll('article[data-factory-ask]')].map(card => card.getAttribute('data-factory-ask'));
+  const view = show({ project_id: 'p1' }, agent, { asks: [next, ...others], answer: vi.fn(), latest: [] });
+  const inPlace = ['sign-off', 'next', 'kept'];
+  expect(order()).toEqual(inPlace);
+  let run: StartRun | null = null;
+  act(() => { run = beginStart({ ask_id: 'next', opened_seq: 12, store_epoch: next.storeEpoch, work_item_id: agent.workItemId, agent: 'answer',
+    pick: proposal, own_pick: false }); });
+  expect(order()).toEqual(inPlace);
+  act(() => { run!.held({ by: 'read_failed' }); });
+  expect(order()).toEqual(inPlace);
+  view.rerender(chat({ ...next, state: 'withdrawn', withdrawal_reason: 'repositories_changed' }));
+  expect(order()).toEqual(inPlace);
+  view.rerender(chat({ ...next, opened_seq: 30, launch_failure_reason: 'repositories_changed' }));
+  expect(order()).toEqual(['sign-off', 'kept', 'next']);
 });
 
 it('approves its Codex · MindsHub plan from its own Chat, which offers no Open the agent', async () => {

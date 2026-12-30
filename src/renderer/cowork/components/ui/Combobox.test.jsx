@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import { Combobox } from './Combobox';
 import { useNativeOverlayOpen } from '../../lib/nativeOverlay';
 
@@ -51,6 +52,42 @@ describe('Combobox', () => {
 
     expect(onValueChange).not.toHaveBeenCalled();
     expect(screen.getByRole('combobox', { name: 'Effort' })).toHaveTextContent('high');
+  });
+
+  it('offers the typed text as the last row and picks it with the keyboard', async () => {
+    const user = userEvent.setup();
+    const onValueChange = vi.fn();
+    function Typed() {
+      const [query, setQuery] = useState('');
+      return (
+        <Harness
+          value="low" items={FIVE} onValueChange={onValueChange} onQueryChange={setQuery}
+          typedItem={query ? { value: query, label: 'As typed' } : null}
+        />
+      );
+    }
+    const options = () => screen.getAllByRole('option').map((option) => option.textContent);
+    render(<Typed />);
+
+    await user.click(screen.getByRole('combobox', { name: 'Effort' }));
+    expect(options()).toEqual(['low', 'medium', 'high', 'xhigh', 'max']);
+    await user.keyboard('high');
+    expect(options()).toEqual(['high', 'xhigh', 'As typed']);
+    await user.keyboard('est');
+    expect(options()).toEqual(['As typed']);
+    await user.keyboard('{Enter}');
+    expect(onValueChange).toHaveBeenCalledExactlyOnceWith('highest');
+
+    // The next open starts with no typed text.
+    await user.click(screen.getByRole('combobox', { name: 'Effort' }));
+    expect(options()).toEqual(['low', 'medium', 'high', 'xhigh', 'max']);
+  });
+
+  it('selects a row with an empty value', async () => {
+    const user = userEvent.setup();
+    render(<Harness value="" items={[{ value: '', label: 'Default' }, ...THREE]} />);
+    await user.click(screen.getByRole('combobox', { name: 'Effort' }));
+    expect(screen.getByRole('option', { name: 'Default' })).toHaveAttribute('aria-selected', 'true');
   });
 
   it('keeps showing a value that is no longer in the list', () => {

@@ -32,6 +32,17 @@
   gap: 8px;
 }
 
+/* A check that has nothing to say yet stays a live region, and takes no row
+   of the Details, whose gap would show. */
+.factory-ask-details__panel > .factory-launch-checks:empty {
+  position: absolute;
+}
+
+/* In an ask's Details it reads as quietly as the lines about the start under it. */
+.factory-ask-details__panel .factory-launch-checks__passed {
+  color: var(--ink-3);
+}
+
 .factory-launch-checks__mark {
   flex: none;
   align-self: center;

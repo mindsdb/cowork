@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { useState } from 'react';
 import { act, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -12,8 +13,12 @@ vi.mock('../../code/api', () => ({
 const openSettings = vi.hoisted(() => vi.fn());
 vi.mock('../projectSettings/FactoryProjectSettings', () => ({ useOpenFactoryProjectSettings: () => openSettings }));
 vi.mock('../workItems', async actual => ({ ...await actual<typeof import('../workItems')>(), patchWorkItem: vi.fn() }));
+const branchRunServed = vi.hoisted(() => vi.fn(() => true));
+vi.mock('../start/branchRun', async actual => ({ ...await actual<typeof import('../start/branchRun')>(), useBranchRunServed: branchRunServed }));
 
 import type { RepositoryResource } from '../../code/api';
+import Modal from '../../components/ui/Modal';
+import { blurButtonsAfterMouseClick } from '../../lib/clickFocus';
 import type { FactoryAsk } from '../asks/types';
 import { patchWorkItem, type WorkItemRepository } from '../workItems';
 import { ask } from './inboxFixtures';
@@ -38,9 +43,17 @@ const held = (repo: string, resourceId: string, baseBranch = 'main'): WorkItemRe
 const PICKED = [held('mindsdb/cowork-server', 'res-1', 'staging'), held('mindsdb/cowork', 'res-2')];
 const START: FactoryAsk = ask('start-1', { kind: 'next_agent', work_item_id: WORK_ITEM, opened_seq: 12, handoff: null });
 
-function Row({ repositories, suggested = [], fixed }: { repositories: WorkItemRepository[]; suggested?: readonly string[]; fixed?: boolean }) {
-  const edits = useStartCardRepositories({ item: { id: WORK_ITEM, project_id: 'p1', repositories }, ask: START, agent: 'Plan', fixed, onAwaitReopen: () => {} });
-  return <StartCardRepositories projectId="p1" edits={edits} suggested={suggested} fixed={fixed} disabled={false} />;
+/* `saved`: the ask opened again on `repositories`, as a save makes it. */
+function Row({ repositories, suggested = [], fixed, needsBranch, saved = false }: {
+  repositories: WorkItemRepository[]; suggested?: readonly string[]; fixed?: boolean; needsBranch?: boolean; saved?: boolean;
+}) {
+  const [asked] = useState(() => new Map<string, FactoryAsk>());
+  const key = JSON.stringify(repositories);
+  if (saved && !asked.has(key)) asked.set(key, { ...START, opened_seq: 13 + asked.size, launch_failure_reason: 'repositories_changed',
+    proposal: { flow_agent: 'start_work', model: null, effort: null, ultracode: false, harness: 'claude_code', launch_mode: 'own_login', start_line: '',
+      proposed_by_session_id: null, proposed_by_name: null, repositories } });
+  const edits = useStartCardRepositories({ item: { id: WORK_ITEM, project_id: 'p1', repositories }, ask: saved ? asked.get(key)! : START, agent: 'Plan', fixed, needsBranch });
+  return <StartCardRepositories projectId="p1" edits={edits} suggested={suggested} disabled={false} />;
 }
 
 const row = () => screen.getByRole('group', { name: 'Repositories' });
@@ -58,6 +71,7 @@ beforeEach(() => {
   forgetProjectRepositoriesForTests();
   fetchProject.mockReset().mockResolvedValue({ resources: PROJECT });
   vi.mocked(patchWorkItem).mockReset().mockResolvedValue({} as never);
+  branchRunServed.mockReturnValue(true);
   openSettings.mockReset();
 });
 
@@ -128,21 +142,111 @@ describe('the Start card’s Repositories row', () => {
     expect(within(list()).getByText('No matches')).toBeInTheDocument();
   });
 
-  it('adds a chip at once on a check, keeps the list open, and removes it on an uncheck', async () => {
+  /* Each save opens the ask again, and Auto can start its agent at each. */
+  it('adds a chip at once on a check, removes it on an uncheck, and saves the picks together as the list closes', async () => {
     render(<Row repositories={PICKED} />);
     await openList();
-    await userEvent.click(within(list()).getByRole('checkbox', { name: 'mindshub_frontend' }));
-    expect(chips()).toEqual(['cowork-server', 'cowork', 'mindshub_frontend']);
-    await waitFor(() => expect(patchWorkItem).toHaveBeenLastCalledWith(WORK_ITEM, { repositories: [
-      { resource_id: 'res-1', base_branch: 'staging' }, { resource_id: 'res-2', base_branch: 'main' }, { resource_id: 'res-3', base_branch: null },
-    ] }));
-    expect(within(list()).getByRole('checkbox', { name: 'mindshub_frontend' })).toHaveAttribute('aria-checked', 'true');
-    await userEvent.click(within(list()).getByRole('checkbox', { name: 'mindshub_frontend' }));
-    expect(chips()).toEqual(['cowork-server', 'cowork']);
-    await waitFor(() => expect(patchWorkItem).toHaveBeenLastCalledWith(WORK_ITEM, { repositories: [
+    for (const name of ['mindshub_frontend', 'mindsdb', 'anton']) await userEvent.click(within(list()).getByRole('checkbox', { name }));
+    expect(chips()).toEqual(['cowork-server', 'cowork', 'mindshub_frontend', 'mindsdb', 'anton']);
+    expect(within(list()).getByRole('checkbox', { name: 'mindsdb' })).toHaveAttribute('aria-checked', 'true');
+    await userEvent.click(within(list()).getByRole('checkbox', { name: 'mindsdb' }));
+    expect(chips()).toEqual(['cowork-server', 'cowork', 'mindshub_frontend', 'anton']);
+    expect(patchWorkItem).not.toHaveBeenCalled();
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(patchWorkItem).toHaveBeenCalledExactlyOnceWith(WORK_ITEM, { repositories: [
       { resource_id: 'res-1', base_branch: 'staging' }, { resource_id: 'res-2', base_branch: 'main' },
+      { resource_id: 'res-3', base_branch: null }, { resource_id: 'res-7', base_branch: null },
     ] }));
-    expect(list()).toBeInTheDocument();
+  });
+
+  it('saves nothing for a check the user takes back, and saves the picks of a card that leaves with its list open', async () => {
+    const view = render(<Row repositories={PICKED} />);
+    await openList();
+    await userEvent.click(within(list()).getByRole('checkbox', { name: 'anton' }));
+    await userEvent.click(within(list()).getByRole('checkbox', { name: 'anton' }));
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(patchWorkItem).not.toHaveBeenCalled();
+    await openList();
+    await userEvent.click(within(list()).getByRole('checkbox', { name: 'anton' }));
+    view.unmount();
+    await waitFor(() => expect(patchWorkItem).toHaveBeenCalledOnce());
+  });
+
+  /* Another copy of the card, or another window, saved after this one. */
+  it('follows the work item again once its own change landed', async () => {
+    const view = render(<Row repositories={PICKED} />);
+    await waitFor(() => expect(countLine()).not.toBeNull());
+    await userEvent.click(within(row()).getByRole('button', { name: 'Remove cowork' }));
+    expect(chips()).toEqual(['cowork-server']);
+    view.rerender(<Row repositories={PICKED} />);
+    expect(chips()).toEqual(['cowork-server']);
+    view.rerender(<Row repositories={[PICKED[0]]} saved />);
+    expect(chips()).toEqual(['cowork-server']);
+    view.rerender(<Row repositories={[...PICKED, held('mindsdb/anton', 'res-7')]} saved />);
+    expect(chips()).toEqual(['cowork-server', 'cowork', 'anton']);
+  });
+
+  it('follows the work item back to the repositories it had before the change', async () => {
+    const view = render(<Row repositories={PICKED} />);
+    await waitFor(() => expect(countLine()).not.toBeNull());
+    await userEvent.click(within(row()).getByRole('button', { name: 'Remove cowork' }));
+    view.rerender(<Row repositories={[PICKED[0]]} saved />);
+    await waitFor(() => expect(chips()).toEqual(['cowork-server']));
+    view.rerender(<Row repositories={PICKED} saved />);
+    expect(chips()).toEqual(['cowork-server', 'cowork']);
+  });
+
+  describe('on an agent that needs a branch', () => {
+    const made = (repository: WorkItemRepository) => ({ ...repository, branch_created_at: '2026-12-01T16:00:00Z' });
+    const removes = () => within(row()).queryAllByRole('button', { name: /^Remove / }).map(button => button.getAttribute('aria-label'));
+
+    it('keeps the last repository, with + Add beside it', async () => {
+      render(<Row repositories={PICKED} needsBranch />);
+      await waitFor(() => expect(removes()).toEqual(['Remove cowork-server', 'Remove cowork']));
+      await userEvent.click(within(row()).getByRole('button', { name: 'Remove cowork' }));
+      expect(chips()).toEqual(['cowork-server']);
+      expect(removes()).toEqual([]);
+      expect(within(row()).getByRole('button', { name: 'Add' })).toHaveFocus();
+    });
+
+    it('offers no + Add once a repository has its branch, and takes off the ones with none, each with its base branch', async () => {
+      const repositories = [made(PICKED[0]), PICKED[1], held('mindsdb/anton', 'res-7', 'dev')];
+      render(<Row repositories={repositories} needsBranch />);
+      await waitFor(() => expect(removes()).toEqual(['Remove cowork', 'Remove anton']));
+      expect(within(row()).queryByRole('button', { name: 'Add' })).toBeNull();
+      expect(countLine()).toBeNull();
+      await userEvent.click(within(row()).getByRole('button', { name: 'Remove cowork' }));
+      await waitFor(() => expect(patchWorkItem).toHaveBeenCalledExactlyOnceWith(WORK_ITEM, { repositories: [
+        { resource_id: 'res-1', base_branch: 'staging' }, { resource_id: 'res-7', base_branch: 'dev' },
+      ] }));
+      expect(within(row()).getByRole('button', { name: 'Remove anton' })).toHaveFocus();
+      await userEvent.click(within(row()).getByRole('button', { name: 'Remove anton' }));
+      expect(chips()).toEqual(['cowork-server']);
+      expect(row().contains(document.activeElement)).toBe(true);
+    });
+
+    it('offers no Remove after a branch exists on a sidecar that refuses it', async () => {
+      branchRunServed.mockReturnValue(false);
+      const view = render(<Row repositories={[made(PICKED[0]), PICKED[1]]} needsBranch />);
+      await waitFor(() => expect(fetchProject).toHaveBeenCalled());
+      expect(chips()).toEqual(['cowork-server', 'cowork']);
+      expect(removes()).toEqual([]);
+      view.unmount();
+      render(<Row repositories={PICKED} needsBranch />);
+      await waitFor(() => expect(removes()).toEqual(['Remove cowork-server', 'Remove cowork']));
+    });
+
+    /* cowork-server compares the saved list with the work item's once a branch
+       exists, so a repository missing from the save counts as a removal. */
+    it('keeps a repository the project no longer holds once a branch exists', async () => {
+      render(<Row repositories={[made(PICKED[0]), PICKED[1], held('mindsdb/gone', 'res-gone')]} needsBranch />);
+      await waitFor(() => expect(fetchProject).toHaveBeenCalled());
+      await userEvent.click(await screen.findByRole('button', { name: 'Remove cowork' }));
+      await waitFor(() => expect(patchWorkItem).toHaveBeenCalledExactlyOnceWith(WORK_ITEM, { repositories: [
+        { resource_id: 'res-1', base_branch: 'staging' }, { resource_id: 'res-gone', base_branch: 'main' },
+      ] }));
+    });
   });
 
   /* D-NextFirst-v2: the board's 300px box (.factory-popup), whose 13px
@@ -200,6 +304,24 @@ describe('the Start card’s Repositories row', () => {
     await userEvent.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(within(row()).getByRole('button', { name: 'Add' })).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('closes the list alone on Escape after a click on a row, inside the card’s Details', async () => {
+    const stop = blurButtonsAfterMouseClick();
+    const onClose = vi.fn();
+    try {
+      render(<Modal open onClose={onClose} labelledBy="start-title"><h2 id="start-title">Start Build?</h2><Row repositories={PICKED} /></Modal>);
+      await openList();
+      const option = within(list()).getAllByRole('checkbox')[0];
+      await userEvent.click(option);
+      await act(async () => { await new Promise(resolve => { requestAnimationFrame(resolve); }); });
+      expect(option).toHaveFocus();
+      await userEvent.keyboard('{Escape}');
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'The project’s other repositories' })).toBeNull());
+      expect(onClose).not.toHaveBeenCalled();
+    } finally {
+      stop();
+    }
   });
 
   it('closes the list on a press outside it', async () => {

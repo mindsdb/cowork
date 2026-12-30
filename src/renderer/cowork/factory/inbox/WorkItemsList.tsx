@@ -35,7 +35,7 @@ import {
 } from '../parts';
 import { CalendarGlyph } from '../parts/glyphs';
 import type { RequestRows } from './CoordinatorRequests';
-import { everyAsk, WORK_ITEMS_TABS, type EntryStanding, type InboxEntry, type InboxWorkItem, type WorkItemsTab } from './inboxModel';
+import { everyAsk, WORK_ITEMS_TABS, waitingAsks, type EntryStanding, type InboxEntry, type InboxWorkItem, type WorkItemsTab } from './inboxModel';
 import { calendarDate, closedLabel, dateTitle, dayLabel, dueDayLabel, duration, priorityLabel, reviewCountLabel, type Translate } from './inboxLabels';
 import { LIST_STALE, staleLine } from './InboxLoadState';
 import { StaleBar } from '../StaleBar';
@@ -133,8 +133,8 @@ function Row({ entry, now, onOpen, keys, selecting, showReopen }: {
   const closed = closedLabel(t, entry);
   const selected = keys.isSelected(item.id);
   const newLine = useNewLineText(entry);
+  const asks = waitingAsks({ asks: everyAsk(entry), start: entry.start }).length;
   const review = reviewCountLabel(t, entry);
-  const asks = everyAsk(entry).length;
   /* A dropped or combined work item stopped short of its flow, so its row draws no step chip. A to-do, which has
      no asks or PRs, draws To-do there. A work item the coordinator added draws the Coordinator chip after it. */
   const progress = entry.standing === 'todos' ? <Chip>{t('state.todo')}</Chip>

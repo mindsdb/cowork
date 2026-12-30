@@ -32,6 +32,7 @@ vi.mock('../projectSettings/FactoryProjectSettings', () => ({
 }));
 
 import { ProposalStart } from './ProposalStart';
+import { forgetStartRecords } from './startRecord';
 import { InboxSnapshotProvider } from '../inbox/inboxSnapshot';
 import { snapshot, workItem } from '../inbox/inboxFixtures';
 
@@ -62,7 +63,8 @@ function renderAsk(fixture = ask(), onAnswer = vi.fn(async (): Promise<void | La
   return onAnswer;
 }
 
-const start = () => screen.getByRole('button', { name: 'Start' });
+/* Reads Retry once Git failed. */
+const start = () => screen.getByRole('button', { name: /^(Start|Retry)$/ });
 /* What a Start click with no warnings carries: the project its checks ran with. */
 /* The project and agent the checks ran with; each test's own agent. */
 const shown = { checkContext: { projectId: 'project-1', flowAgent: expect.any(String) } };
@@ -73,6 +75,7 @@ const NO_HOLDER: WorktreePreview = {
 };
 
 beforeEach(() => {
+  forgetStartRecords();
   host.previewWorktree.mockReset().mockResolvedValue({ kind: 'ok', value: NO_HOLDER });
   host.checkBranch.mockReset().mockResolvedValue(checked());
   host.preflight.mockClear();
@@ -356,6 +359,26 @@ describe('a Project with no repository', () => {
     await waitFor(() => expect(start()).toBeDisabled());
   });
 
+  it('asks for a repository when the work item names none, from the check and from a Start, and never says the project needs one', async () => {
+    const pick = 'Select a repository for this work item first.';
+    host.checkBranch.mockResolvedValue(checked({ refusal: 'no_repository_selected', startable: false, repositories: [] }));
+    renderAsk();
+    expect(await screen.findByText(pick)).toBeInTheDocument();
+    expect(screen.queryByText('Add a repository to this project')).toBeNull();
+    expect(start()).toBeDisabled();
+    cleanup();
+    host.checkBranch.mockResolvedValue(checked());
+    renderAsk(ask(), vi.fn(async (): Promise<LaunchResult> => {
+      host.checkBranch.mockImplementation(() => new Promise(() => {}));
+      return { ok: false, refusal: { code: 'branch_refused', refusal: { error: 'no_repository_selected' } } };
+    }));
+    await waitFor(() => expect(start()).toBeEnabled());
+    fireEvent.click(start());
+    expect(await screen.findByText(pick)).toBeInTheDocument();
+    expect(screen.queryByText('Add a repository to this project')).toBeNull();
+    await waitFor(() => expect(start()).toBeDisabled());
+  });
+
   it.each([
     ['the window gets focus', 'focus'],
     ['a Project changes', 'anton:projects-changed'],
@@ -430,7 +453,7 @@ describe('Start on a Build ask', () => {
   it('shows the branch a refused Start made in some repositories as the work item’s own, read only', async () => {
     const onAnswer = vi.fn(async (): Promise<LaunchResult> => {
       host.checkBranch.mockResolvedValue(checked({ own: true, repositories: [{ ...FREE, state: 'own' }] }));
-      return { ok: false, refusal: { code: 'branch_refused', refusal: { error: 'git_failed', resource_id: 'res_2', repo: 'alpha-web', git: 'fatal: cannot lock ref' } } };
+      return { ok: false, refusal: { code: 'branch_refused', refusal: { error: 'git_failed', failures: [{ resource_id: 'res_2', repo: 'alpha-web', git: 'fatal: cannot lock ref' }] } } };
     });
     renderAsk(ask(), onAnswer);
     await waitFor(() => expect(start()).toBeEnabled());
@@ -448,14 +471,41 @@ describe('Start on a Build ask', () => {
   it('shows Git’s words when Start couldn’t make the branch, and leaves Start on to try again', async () => {
     const git = 'fatal: couldn’t find remote ref staging';
     const onAnswer = vi.fn(async (): Promise<LaunchResult> => ({
-      ok: false, refusal: { code: 'branch_refused', refusal: { error: 'git_failed', resource_id: 'res_1', repo: 'alpha-api', git } },
+      ok: false, refusal: { code: 'branch_refused', refusal: { error: 'git_failed', failures: [{ resource_id: 'res_1', repo: 'alpha-api', git }] } },
     }));
-    renderAsk(ask(), onAnswer);
+    const first = ask();
+    const repositories = ['alpha-api', 'alpha-web'].map((repo, index) => ({ resource_id: `res_${index + 1}`, repo, base_branch: 'main', branch_created_at: null, tier_key: null }));
+    renderAsk({ ...first, proposal: { ...first.proposal!, repositories } }, onAnswer);
     await waitFor(() => expect(start()).toBeEnabled());
     fireEvent.click(start());
-    const alert = (await screen.findByText('Cowork couldn’t make the branch in alpha-api. Fix what Git says, then click Start to try again.')).closest('[role="alert"]');
-    expect(alert).toHaveTextContent(git);
+    const alert = (await screen.findByText('Cowork couldn’t make the branch in alpha-api')).closest<HTMLElement>('[role="alert"]')!;
+    /* A first agent's card holds the repositories in its own row, so it offers no removal here. */
+    expect(alert).toHaveTextContent('Build didn’t start. Fix what Git says, then click Retry.');
+    expect(within(alert).getByRole('group', { name: 'alpha-api failed' })).toHaveTextContent(git);
+    expect(within(alert).queryByRole('button')).toBeNull();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Retry' })).toBeEnabled());
+  });
+
+  it('says once that a repository can’t be reached, in Git’s words of the failed start', async () => {
+    renderAsk(ask(), vi.fn(async (): Promise<LaunchResult> => {
+      host.checkBranch.mockResolvedValue(checked({ repositories: [FREE, UNREACHABLE] }));
+      return { ok: false, refusal: { code: 'branch_refused', refusal: { error: 'git_failed', failures: [{ resource_id: 'res_2', repo: 'alpha-web', git: 'fatal: no route' }] } } };
+    }));
     await waitFor(() => expect(start()).toBeEnabled());
+    fireEvent.click(start());
+    await screen.findByText('fatal: no route');
+    await waitFor(() => expect(start()).toBeEnabled());
+    expect(screen.queryByText(UNREACHABLE.git!)).toBeNull();
+  });
+
+  it('names every repository Git failed in, in the work item’s order', async () => {
+    renderAsk(ask(), vi.fn(async (): Promise<LaunchResult> => ({ ok: false, refusal: { code: 'branch_refused', refusal: { error: 'git_failed', failures: [
+      { resource_id: 'res_1', repo: 'alpha-api', git: 'fatal: first' }, { resource_id: 'res_2', repo: 'alpha-web', git: 'fatal: second' },
+    ] } } })));
+    await waitFor(() => expect(start()).toBeEnabled());
+    fireEvent.click(start());
+    expect(await screen.findByText('Cowork couldn’t make the branch in 2 repositories')).toBeInTheDocument();
+    expect(screen.getAllByRole('group', { name: / failed$/ }).map(group => group.textContent)).toEqual(['alpha-apiFailedfatal: first', 'alpha-webFailedfatal: second']);
   });
 
   it('keeps the hand-off and its edits available after Git refuses the first Start', async () => {
@@ -463,7 +513,7 @@ describe('Start on a Build ask', () => {
     fixture.handoff = { kind: 'next', flow_agent: 'start_work', report_written: true };
     fixture.proposal = { ...fixture.proposal!, start_line: 'Build the first version' };
     const onAnswer = vi.fn(async (): Promise<LaunchResult> => ({
-      ok: false, refusal: { code: 'branch_refused', refusal: { error: 'git_failed', resource_id: 'res_1', repo: 'alpha-api', git: 'fetch failed' } },
+      ok: false, refusal: { code: 'branch_refused', refusal: { error: 'git_failed', failures: [{ resource_id: 'res_1', repo: 'alpha-api', git: 'fetch failed' }] } },
     }));
     renderAsk(fixture, onAnswer);
     await screen.findByDisplayValue(NAME);
@@ -483,7 +533,7 @@ describe('Start on a Build ask', () => {
 
   it('tries the held go again on a second Start after Git failed, with the same name', async () => {
     const onAnswer = vi.fn(async (): Promise<LaunchResult> => ({
-      ok: false, refusal: { code: 'branch_refused', refusal: { error: 'git_failed', resource_id: 'res_1', repo: 'alpha-api', git: 'fatal: unable to access' } },
+      ok: false, refusal: { code: 'branch_refused', refusal: { error: 'git_failed', failures: [{ resource_id: 'res_1', repo: 'alpha-api', git: 'fatal: unable to access' }] } },
     }));
     host.launch.mockResolvedValue({ ok: true, agent: { workItemId: '00000012-0000-4000-8000-000000000012', sessionId: 's1' } as unknown as HostedAgentInfo });
     renderAsk(ask(), onAnswer);
@@ -522,7 +572,7 @@ describe('Start on a Build ask', () => {
 
   it('drops the last Start’s Git failure when a new Start begins', async () => {
     const onAnswer = vi.fn(async (): Promise<LaunchResult> => ({
-      ok: false, refusal: { code: 'branch_refused', refusal: { error: 'git_failed', resource_id: 'res_1', repo: 'alpha-api', git: 'fatal: unable to access' } },
+      ok: false, refusal: { code: 'branch_refused', refusal: { error: 'git_failed', failures: [{ resource_id: 'res_1', repo: 'alpha-api', git: 'fatal: unable to access' }] } },
     }));
     host.launch.mockResolvedValue({ ok: false, refusal: { code: 'go_refused', go: 'go_changed' } });
     renderAsk(ask(), onAnswer);
@@ -559,11 +609,11 @@ describe('a Build card after its answer', () => {
   });
 
   it('shows the branch refusal desktop main still holds when the card remounts, and offers Start again', async () => {
-    host.heldSetup.mockResolvedValue({ code: 'branch_refused', refusal: { error: 'git_failed', resource_id: 'res_1', repo: 'alpha-api', git: 'fatal: unable to access' } });
+    host.heldSetup.mockResolvedValue({ code: 'branch_refused', refusal: { error: 'git_failed', failures: [{ resource_id: 'res_1', repo: 'alpha-api', git: 'fatal: unable to access' }] } });
     host.launch.mockResolvedValue({ ok: true, agent: { workItemId: '00000012-0000-4000-8000-000000000012', sessionId: 's1' } as unknown as HostedAgentInfo });
     const onAnswer = vi.fn();
     render(<ProposalStart ask={ask('build', 'answered')} proposal={ask().proposal!} startable projectId="project-1" ready onAnswer={onAnswer} />);
-    expect(await screen.findByText('Cowork couldn’t make the branch in alpha-api. Fix what Git says, then click Start to try again.')).toBeInTheDocument();
+    expect(await screen.findByText('Cowork couldn’t make the branch in alpha-api')).toBeInTheDocument();
     await waitFor(() => expect(start()).toBeEnabled());
     fireEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());

@@ -85,6 +85,7 @@ import { copyText } from '../../lib/clipboard';
 import { cn } from '../../lib/cn';
 import { accountInitials } from '../../lib/accountUser';
 import { useAccountUser } from '../../hooks/useAccountUser';
+import { useOrgMode } from '../../../lib/orgMode';
 import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
 import { usePageAction, useWorkItemActions } from '../keys/workItemActions';
 import { AnswerHistoryList } from '../asks/AnswerHistory';
@@ -99,6 +100,7 @@ import {
 } from './inboxModel';
 import { dueDayLabel, duration, priorityLabel, remindedWhen, retainedLabel } from './inboxLabels';
 import { PriorityMark } from './PriorityMark';
+import { workDot, workWordKey } from './stageState';
 import { REMIND_ANCHOR_ATTRIBUTE } from './WorkItemRemindHost';
 import { workItemFileRead, workItemPagesRead, type InboxLoad } from './useFactoryInbox';
 import { WorkItemAgents, type OpenAgent } from './WorkItemAgents';
@@ -440,10 +442,12 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   const cost = useMemo(() => costSummary(entry, costs), [entry, costs]);
   const creator = useMemo(() => creatorAgent(item, snapshot?.sessions ?? []), [item, snapshot?.sessions]);
   const findingsPage = findings.find(page => page.page_id === item.findings_page_id);
-  const activity = useMemo(() => activityEntries(entry, findings, description.value, creator, { events, sends, comments }),
-    [entry, findings, description.value, creator, events, sends, comments]);
-  /* A comment's mark is the signed-in user's initials. */
   const account = useAccountUser();
+  /* Until the account loads, no Stop in org mode reads as the user's. */
+  const reader = useOrgMode() ? account?.sub ?? '' : null;
+  const activity = useMemo(() => activityEntries(entry, findings, description.value, creator, { events, sends, comments }, reader),
+    [entry, findings, description.value, creator, events, sends, comments, reader]);
+  /* A comment's mark is the signed-in user's initials. */
   const userInitials = account ? accountInitials(account) : '';
   /* The controls (WorkItemControls): Start, sign-off by hand and a Draft's
      Start wait on the stream, and none shows on a closed work item. */
@@ -533,11 +537,17 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   const ticket = ticketSource(item)?.ref;
   /* A Draft to-do waits on its Start, though the lists keep it under To-dos. */
   const standing: EntryStanding = isDraftTodo(item) ? 'needs_you' : entry.standing;
+  /* While an agent starts, the title's state reads as the stage row does,
+     unless something else in the work item waits on the person. */
+  const startRuns = starting !== null || entry.start?.end === null;
+  const starts = entry.standing !== 'needs_you' && startRuns;
   const meta = <>
     {ticket && <span className="factory-wi-title__meta">{ticket}</span>}
-    <span className="factory-wi-title__state" data-standing={standing}>
+    {starts ? <span className="factory-wi-title__state" data-standing="working">
+      <StateDot state={workDot('working')} />{t(workWordKey('working'))}
+    </span> : <span className="factory-wi-title__state" data-standing={standing}>
       <StateDot state={STANDING_DOTS[standing]} />{retainedLabel(t, entry) ?? t(standingWordsKey(standing))}
-    </span>
+    </span>}
   </>;
   const openAsks = everyAsk(entry).length;
   const details: [string, ReactNode][] = [
@@ -559,7 +569,9 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   } : null;
   const noDescription = <p className="factory-wi-empty">{t('workItemPage.description.none')}</p>;
   const startKey = start ? startSubject(start) : undefined;
-  const startNode = start && <StartCard key={startKey} view={start} live={live}
+  /* The ask a Start answers leaves the page before the history tells of its
+     go, so a start that runs holds this card itself. */
+  const startNode = start && !startRuns && <StartCard key={startKey} view={start} live={live}
     busy={calls.busy === 'start' || calls.draftChoice?.subject === startKey}
     notice={lineFor('start', startKey)} onStart={note => calls.startNext(start, note)} />;
   const reviewingLocally = entry.asks.some(ask => ask.state === 'open' && ask.ask_id === calls.draftChoice?.reviewAskId);

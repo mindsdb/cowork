@@ -8,6 +8,7 @@ import type { FlowAgent } from '../../../../shared/factory-contract';
 import { newestAgentOfStep } from '../../../../shared/factory-worktree';
 import { declaredLabel, shownStep } from '../agentSteps';
 import { flowFor } from '../flow';
+import type { HandoffStart } from '../start/handoffStart';
 import type { InboxEntry, InboxWorkItem } from './inboxModel';
 import { stageState, stepAnswered, type StageState } from './stageState';
 
@@ -66,9 +67,19 @@ export function progressAgent(item: Pick<InboxWorkItem, 'item_type' | 'state' | 
   return item.flow_step;
 }
 
+/* The line while a start of the next agent runs, or once it ended without
+   the agent. The sidecar moves the work item to that agent's stage only with
+   its go, so until then the start says which stage is next and how it
+   stands. */
+function startLine(entry: Pick<InboxEntry, 'item' | 'agents' | 'asks'>, { agent, end }: HandoffStart): ProgressLine {
+  const line = progressOf({ ...entry, item: { ...entry.item, flow_step: agent, agent_step: null, done_stage_session: null } });
+  return { ...line, segments: line.segments.map(segment => (segment.agent === agent ? { agent, state: end ? 'needs_you' : 'working' } : segment)) };
+}
+
 /** `asks` are the work item's open blocking asks; `agents` every agent on
- * it, in the order they joined. */
-export function progressOf(entry: Pick<InboxEntry, 'item' | 'agents' | 'asks'>): ProgressLine {
+ * it, in the order they joined; `start` the start of its next agent. */
+export function progressOf(entry: Pick<InboxEntry, 'item' | 'agents' | 'asks'>, start?: HandoffStart): ProgressLine {
+  if (start) return startLine(entry, start);
   const { item } = entry;
   const agent = progressAgent(item);
   const step = stepAnswered(entry) ? null : shownStep(agent, item.work_kind, item.agent_step);

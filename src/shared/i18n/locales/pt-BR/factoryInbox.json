@@ -647,7 +647,11 @@
         "fixed": "{agent} já está preparando as pastas destes repositórios, então eles não podem mudar agora.",
         "failed": "O Cowork não conseguiu salvar os repositórios. Tente novamente.",
         "noReopen": "O cartão não foi reaberto com os novos repositórios, então nada foi iniciado. Tente novamente.",
-        "addToProject": "Adicionar repositório…"
+        "addToProject": "Adicionar repositório…",
+        "question": "De quais repositórios {agent} precisa?",
+        "startOff": "Primeiro selecione um repositório para este item de trabalho. Iniciar fica desativado até você fazer isso.",
+        "signedOffNoBranch": "{agent} está validado, e o Cowork não criou nenhuma branch.",
+        "saving": "Salvando…"
       },
       "does": {
         "start_work": "Planejamento lê o item de trabalho e redige um plano para a sua validação.",
@@ -833,7 +837,9 @@
     },
     "notes_answered": "{agent} respondeu às suas notas",
     "reminder_due": "Chegou a hora do seu lembrete",
+    "stopped_by": "{agent} foi parado por {person}",
     "unnamed": {
+      "stoppedBy": "{agent} foi parado por alguém da sua equipe",
       "permission": "{agent} pede permissão",
       "reachesPeople": "{agent} pede para contatar outras pessoas",
       "findings": "Nova descoberta",

@@ -15,6 +15,7 @@ import {
   type NextStagePick, type SentBack, type SignOffThen,
   type LinearChange, type LinearTicketDraft, type LinearWrite, type PermissionGrant, type WorkItemChange, type WorkItemPriority,
 } from '../asks/types';
+import { reopensOnRepositories } from '../asks/cardOpenings';
 import { NO_RULE_ITEMS, addRuleItems, ruleItemTotal, type RuleItemCounts } from '../asks/ruleItemCounts';
 import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
 import {
@@ -31,6 +32,7 @@ import { isCoordinatorRequest, isRemindedLater } from '../../../../shared/factor
 import { workItemAgents } from '../../../../shared/factory-worktree';
 import { diagnostic } from '../../../../shared/diagnostics';
 import type { WorkItem, WorkItemRepository } from '../workItems';
+import { NO_HANDOFF_STARTS, type HandoffStart, type HandoffStarts } from '../start/handoffStart';
 import { progressOf, type ProgressLine } from './progress';
 import { parseSuggestion } from '../start/coordinatorSuggestion';
 import type { SuggestedPick } from '../start/suggestedPick';
@@ -447,6 +449,10 @@ export interface InboxEntry {
   prompt: InboxAgent | null;
   /* The bar and the label's agent, step and parts count. */
   progress: ProgressLine;
+  /* The start of its next agent that runs in this window, or that ended
+     without the agent, which the standing and the progress already count.
+     The item and the asks stay as the snapshot has them. */
+  start?: HandoffStart;
   /* Set while the entry is New: something changed since the user last
      opened it (the snapshot's `unread`). */
   newLine: NewLine | null;
@@ -902,7 +908,7 @@ function newLineParams(value: unknown): InboxNewLineParams {
   const other = flowAgent(row.other_agent);
   if (named) params.agent = named;
   if (other) params.other_agent = other;
-  for (const key of ['target', 'repo', 'summary', 'part', 'step', 'folder', 'inside'] as const) {
+  for (const key of ['target', 'repo', 'summary', 'part', 'step', 'folder', 'inside', 'stopped_by'] as const) {
     const words = optionalText(row[key]);
     if (words !== null) params[key] = words;
   }
@@ -1651,6 +1657,9 @@ export function agentPageAsks(asks: readonly FactoryAsk[], scope: AgentPageScope
   const own = asks.filter(ask => {
     if (ask.project_id !== projectId || ask.work_item_id !== workItemId || ask.session_id !== sessionId) return false;
     if (isPageQuestion(ask)) return true;
+    /* A hand-off that a change of the work item's repositories closed opens
+       again at once, and its card stays between the two. */
+    if (reopensOnRepositories(ask, asks)) return Boolean(ask.handoff);
     /* The Sign-off step can focus a hook's open sign-off even when it
        has a summary and no hand-off controls. */
     return ask.state === 'open' && (ask.kind === 'sign_off' || ask.kind === 'skill_stop' || ask.handoff || (hostedClaude && isAgentQuestion(ask))
@@ -1695,8 +1704,9 @@ export function outsideEditBelongsTo(change: OpenMemoryChange, item: Pick<InboxW
 /* `stopping` names the launches (stopKey) whose Stop the window has asked
    for at a Close or Drop (useFactoryInbox): none of them keeps its work item
    under In progress, so the item moves on the click, as it will once they
-   end. */
-export function buildEntries(snapshot: InboxSnapshot, now = Date.now(), stopping: ReadonlySet<string> = NO_SESSIONS): InboxEntry[] {
+   end. `starts` are this window's starts of next agents. */
+export function buildEntries(snapshot: InboxSnapshot, now = Date.now(), stopping: ReadonlySet<string> = NO_SESSIONS,
+  starts: HandoffStarts = NO_HANDOFF_STARTS): InboxEntry[] {
   const newLines = new Map(snapshot.unread.map(row => [row.entry_key, { code: row.unread_reason, params: row.unread_params }]));
   const agentsById = new Map(snapshot.sessions.map(a => [a.session_id, a]));
   const agentsByItem = new Map<string, InboxAgent[]>();
@@ -1730,28 +1740,45 @@ export function buildEntries(snapshot: InboxSnapshot, now = Date.now(), stopping
       .map((agent): EntrySession => ({ agent, asks: open.filter(ask => ask.session_id === agent.session_id) }));
     const ofSessions = new Set(sessions.flatMap(session => session.asks));
     const asks = open.filter(ask => !ofSessions.has(ask));
+    const start = isOpenWorkItem(item) ? starts.get(item.id) : undefined;
+    const answered = answeredByStart(start, asks);
+    const openAsks = asks.filter(ask => !answered.includes(ask));
     /* An agent in the needs-you group is busy (agentBusy); a stopped one never waits. */
-    const waiting = agents.filter(a => a.group === 'needs_you' && a.flow_agent !== 'sub_session');
+    const waiting = agents.filter(a => a.group === 'needs_you' && a.flow_agent !== 'sub_session' && !answered.some(ask => ask.session_id === a.session_id));
     const retained = retainedAgents({ item, agents }).filter(agent => !stopping.has(stopKey(agent.session_id, agent.launch_seq)));
     const standing = retained.length
-      ? 'in_progress' : workItemStanding(item, asks.length > 0 || waiting.length > 0, agents.some(agentBusy) || item.handoff_under_way);
+      ? 'in_progress' : workItemStanding(item, openAsks.length > 0 || waiting.length > 0,
+        agents.some(agentBusy) || item.handoff_under_way || start?.end === null);
     /* An agent with an open ask here waits through that ask, so only the
        other agents' waits compete with the oldest ask. */
-    const asking = new Set(asks.map(open => open.session_id));
-    const wait = standing === 'needs_you' ? firstWait(asks, waiting.filter(a => !asking.has(a.session_id))) : null;
+    const asking = new Set(openAsks.map(open => open.session_id));
+    const wait = standing === 'needs_you' ? firstWait(openAsks, waiting.filter(a => !asking.has(a.session_id))) : null;
     /* The line names a prompt only while no ask's heading takes its place,
        and only one the Agents list words: an agent that waits on another work
        item's ask names nothing here. */
-    const prompt = standing === 'needs_you' && asks.length === 0
+    const prompt = standing === 'needs_you' && openAsks.length === 0
       ? longestWaiting(waiting.filter(a => a.line_code !== null && TERMINAL_PROMPTS.has(a.line_code))) ?? null : null;
     return {
-      item, standing, asks, agents, sessions, retained, since: sinceOf(standing, item, agents, wait), wait, prompt,
+      item, standing, asks, agents, sessions, retained, since: standing === 'in_progress' && start?.end === null ? start.since : sinceOf(standing, item, agents, wait), wait, prompt,
       hasOutsideEdit: outsideEdits.some(change => outsideEditBelongsTo(change, item)) && SIDE_BAR_GROUPS.includes(standing as SideBarGroup),
-      progress: progressOf({ item, asks, agents }), reviewCounts: ruleCounts.get(item.id) ?? NO_RULE_ITEMS,
+      progress: progressOf({ item, asks: openAsks, agents }, start), reviewCounts: ruleCounts.get(item.id) ?? NO_RULE_ITEMS,
       newLine: newLines.get(item.id) ?? null,
       remindedUntil: isRemindedLater(item, now) ? item.snoozed_until : null,
+      ...(start && { start }),
     };
   });
+}
+
+/* The asks that the click behind a running start answers, which wait on
+   nobody while it runs. */
+function answeredByStart(start: HandoffStart | undefined, asks: readonly FactoryAsk[]): readonly FactoryAsk[] {
+  return start?.end === null ? asks.filter(open => start.answers.includes(open.ask_id)) : [];
+}
+
+/** The entry's open blocking asks that wait on the person. */
+export function waitingAsks({ asks, start }: Pick<InboxEntry, 'asks' | 'start'>): readonly FactoryAsk[] {
+  const answered = answeredByStart(start, asks);
+  return asks.filter(open => !answered.includes(open));
 }
 
 /* Urgent (1), High, Medium, Low, then No priority (0). */

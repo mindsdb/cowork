@@ -7,6 +7,7 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 import type { ClaudePermissionReading, CodexPermissionReading, PermissionReading } from '../../../../shared/factory-permission';
 import type { FactoryVersionResult } from '../factoryVersion';
 import { ask, snapshot, workItem } from '../inbox/inboxFixtures';
@@ -24,6 +25,7 @@ const host = vi.hoisted(() => ({
   } })),
   checkBranch: vi.fn(async () => ({ ok: true, check: { name: 'fix/flaky-login-test', own: false, refusal: null, repositories: [] } })),
   supportsHostedClaude: () => true, supportsEngine: () => true, readMemory: async () => null,
+  preflight: vi.fn<(harness?: string) => Promise<readonly LaunchCheck[]>>(async () => []), projectChecks: async () => [],
   readPermission: vi.fn<(target: { harness: string; workingFolder: string | null; baseRef: string | null }) => Promise<PermissionReading | null>>(async () => null),
   heldSetup: vi.fn(async () => null), agents: async () => [], onOpened: () => () => {},
 }));

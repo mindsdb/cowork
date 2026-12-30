@@ -69,6 +69,7 @@ import { draftHolds, FAILURE_LINES, REFUSAL_LINES, sendFootText, type SendFootLi
 import { SendQueueList } from '../queue/SendQueueList';
 import { SendRecordList } from '../queue/SendRecordList';
 import { returnedTo, useSendQueueStore } from '../queue/sendQueueStore';
+import { showsStartRepositories } from '../start/HandoffRepositories';
 import { HostedStartNotes, useHostedStart } from '../start/HostedStartComposer';
 import './coordinator-panel.css';
 import { launchHarness, menuPick, samePick, validPick } from '../start/firstStart';
@@ -537,9 +538,14 @@ export function CoordinatorChat({ view, windowAsks, storeKey, projectId, project
   const ruleAsks = asks.filter(ask => ask.kind === 'rule_proposal' && (ask.state === 'open' || ask.undoAvailable)
     && ask.project_id === projectId && ask.storeEpoch === snapshot?.epoch && ask.session_id !== null
     && (ask.session_id === sessionId || writerSession(snapshot, ask.session_id)?.flow_agent === 'coordinator'));
+  /* The hand-offs that the coordinator's proposals start through. */
+  const handoffs = asks.filter(ask => ask.kind === 'next_agent' && ask.handoff?.kind === 'next' && ask.project_id === projectId
+    && ask.storeEpoch === snapshot?.epoch);
   /* A fact names its repository by as much of its key as tells it from the
-     other repositories of the project's work items. */
-  useFollowPart(windowAsks.followPart, 'repositories', ruleAsks.length > 0);
+     other repositories of the project's work items. A proposal's Start shows
+     its work item's, and a sign-off that starts the next agent checks them
+     first. */
+  useFollowPart(windowAsks.followPart, 'repositories', ruleAsks.length > 0 || showsStartRepositories(chatAsks));
   const repositoryKeys = ruleAsks.length === 0 ? [] : [...new Set((snapshot?.work_items ?? []).filter(item => item.project_id === projectId)
     .flatMap(item => (item.repositories ?? []).flatMap(row => row.tier_key ? [row.tier_key] : [])))];
   /* One card per ask: the answered copy from the snapshot's recent cards,
@@ -592,7 +598,7 @@ export function CoordinatorChat({ view, windowAsks, storeKey, projectId, project
           names it by its kind, with a coordinator's lines. The panel is the
           Chat pill of the coordinator's own page, so its cards offer no
           Open the agent. */}
-      {chatAsks.length > 0 && <FactoryAskCards asks={chatAsks} inAgentView onAnswer={answer} onOpenTerminal={openFactoryAgentTerminal}
+      {chatAsks.length > 0 && <FactoryAskCards asks={chatAsks} handoffs={handoffs} inAgentView onAnswer={answer} onOpenTerminal={openFactoryAgentTerminal}
         onOpenPage={onOpenPage} agentRow={() => ({ name: session?.name ?? agent, flow_agent: 'coordinator' })} />}
       {ruleAsks.map(ask => <RuleCard key={JSON.stringify([ask.storeEpoch, askProjectionKey(ask)])} ask={ask} onAnswer={answer}
         onUndo={undoRuleSave} onOpenMemories={onOpenMemories} agentName={agent} agentEnded={hasEnded(ask.session_id)}

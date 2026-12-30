@@ -9,7 +9,13 @@ import { RefusalCard } from '../launch/LaunchChecks';
  * where the user adds one. It reads the Project settings opener, which
  * App's FactoryProjectSettingsProvider supplies.
  */
-export function NoRepositoryNotice({ agent, projectId, reason }: { agent: string; projectId: string; reason: NoRepositoryReason }) {
+export function NoRepositoryNotice({ agent, projectId, reason }: {
+  agent: string;
+  projectId: string;
+  /* A work item that names none of the Project's repositories needs no
+     change in the Project. */
+  reason: Exclude<NoRepositoryReason, 'no_repository_selected'>;
+}) {
   const { t } = useTranslation('factory');
   const openProjectSettings = useOpenFactoryProjectSettings();
   return <RefusalCard title={t('branch.noRepository.title')}
