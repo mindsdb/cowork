@@ -709,7 +709,7 @@ describe('the pane', () => {
       throw new TypeError("Cannot read properties of undefined (reading 'getURL')");
     });
     const answer = await sessions.action('t-a', step({ action: 'click', element: 1, include_page: true }));
-    expect(answer).toMatchObject({ ok: true, url: 'https://accounts.test/' });
+    expect(answer).toMatchObject({ ok: true, url: 'https://booking.test/' });
     expect(answer).not.toHaveProperty('page');
   });
 

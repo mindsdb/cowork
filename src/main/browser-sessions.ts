@@ -501,7 +501,7 @@ export class BrowserSessions {
           page = await current.view.read(3000);
         } catch (error) {
           if (session.tabs.includes(current)) throw error;
-          return answer;
+          return { ...answer, url: this.active(session).view.url() };
         }
         if (session.control.seq === seq) answer.page = page;
       }
