@@ -104,7 +104,10 @@
     "composer": {
       "placeholder": "Ajouter un commentaire…",
       "ariaLabel": "Ajouter un commentaire",
-      "send": "Envoyer"
+      "send": "Envoyer",
+      "anchoredTo": "Sur : {label}",
+      "clearAnchor": "Commenter tout l’artefact",
+      "pickIgnored": "Envoyez ou effacez d’abord votre commentaire, puis choisissez un élément."
     },
     "panel": {
       "title": "Commentaires",
@@ -124,6 +127,8 @@
       "reportIssue": "Signaler un problème…",
       "deleteTitle": "Supprimer ce fil de commentaires ?",
       "deleteMessage": "Tout le fil de commentaires sera définitivement supprimé.",
+      "deleteReplyTitle": "Supprimer cette réponse ?",
+      "deleteReplyMessage": "La réponse sera définitivement supprimée.",
       "viewOnly": "Vous pouvez lire ces commentaires, mais pas en ajouter."
     },
     "card": {
@@ -417,6 +422,8 @@
     "fitDesktop": "Adapter le bureau à l’écran",
     "desktop": "Bureau en taille réelle",
     "tools": "Outils de l’artefact",
+    "expandColumn": "Agrandir",
+    "showChat": "Afficher la discussion",
     "showInFinder": "Afficher dans le Finder",
     "downloadPageOnly": "Télécharger la page seule",
     "showInFolder": "Afficher dans le dossier",
@@ -513,8 +520,6 @@
     "discardTitle": "Abandonner cette suggestion ?",
     "discardMessage": "La modification de l’agent reste dans l’historique de cet artefact, mais la suggestion est fermée et ne sera pas appliquée.",
     "discardFailed": "Impossible d’abandonner cette suggestion.",
-    "deleteTitle": "Supprimer l’artefact ?",
-    "deleteMessage": "« {title} » sera définitivement supprimé. Cette action est irréversible.",
     "changedElsewhere": "Cet artefact a changé. Recharger",
     "changePublished": "Publié",
     "frontendBeforePublish": "La page affiche les données avec lesquelles elle a été créée. Les données en direct arrivent une fois l’app publiée, dans quelques minutes.",
@@ -615,7 +620,6 @@
     "allModels": "Tous les modèles",
     "newComparison": "Nouvelle comparaison",
     "historyTitle": "Comparaisons",
-    "historySubtitle": "Consultez vos comparaisons de modèles passées.",
     "search": "Rechercher des prompts et des modèles",
     "modelFilter": "Modèle",
     "openComparison": "Ouvrir la comparaison : {title}",
@@ -960,6 +964,7 @@
     "linkSettings": "Lien",
     "requirePassword": "Exiger un mot de passe",
     "publishAsWebsite": "Publier comme site web",
+    "editorsNote": "Les éditeurs peuvent modifier ce document s’ils voient aussi son projet. Si vous le partagez par lien, ils ne pourront plus le modifier.",
     "orgSkillRoleHint": "Tout le monde peut l’utiliser. Modifier une compétence partagée avec tout le monde nécessite l’autorisation de votre organisation de modifier ses compétences.",
     "roles": {
       "owner": "Propriétaire",
@@ -987,5 +992,8 @@
     "linkSettingsHint": "Mot de passe et autres paramètres du lien",
     "moreSettings": "Plus de paramètres",
     "advancedSettings": "Paramètres avancés"
+  },
+  "column": {
+    "resize": "Redimensionner l’artefact"
   }
 }

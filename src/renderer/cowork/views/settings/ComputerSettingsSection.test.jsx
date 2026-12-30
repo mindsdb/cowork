@@ -13,7 +13,11 @@ vi.mock('../../../platform/host', () => ({
     computerOs: vi.fn(() => 'darwin'),
     computerCapabilities: () => ['open_app', 'show_cowork'],
     // Main keeps the Ask before switches: it answers its own (the defaults here) and takes each change.
-    computerNav: vi.fn(async (op, args) => (op === 'ask_before' ? { ask: { delete: true, buy: false, send: false } } : { ask: args?.ask })),
+    computerSetting: vi.fn(async (op, args) => {
+      if (op === 'ask_before') return { ask: { delete: true, buy: false, send: true } };
+      if (op === 'set_ask_before') return { ask: args?.ask };
+      return { on: op.startsWith('set_') ? args?.on === true : false };
+    }),
     computerControl: {
       getStatus: vi.fn(async () => desktop),
       onStatus: vi.fn(() => () => {}),
@@ -27,6 +31,7 @@ vi.mock('../../api', () => ({ fetchComputerStatus: vi.fn() }));
 
 import ComputerSettingsSection, { ComputerHelperNotBuilt, PermissionState, RECHECK_MS, RECHECK_TRIES, allReady } from './ComputerSettingsSection';
 import { getAskBefore, resetAskBeforeForTests } from '../../lib/voice/computerAskPrefs';
+import { resetComputerSwitchesForTests } from '../../lib/voice/computerSwitches';
 import { host } from '../../../platform/host';
 import { fetchComputerStatus } from '../../api';
 
@@ -36,6 +41,9 @@ beforeEach(() => {
   vi.mocked(host.computerControl.requestPermission).mockClear();
   window.localStorage.removeItem('cowork.computerAskBefore');
   resetAskBeforeForTests();
+  window.localStorage.removeItem('cowork.computerShowOrb');
+  window.localStorage.removeItem('cowork.computerAskAntonScreen');
+  resetComputerSwitchesForTests();
 });
 
 const onSettings = { computerControlEnabled: true, planningProvider: 'minds_cloud' };
@@ -51,22 +59,66 @@ describe('Settings > Computer control', () => {
     expect(setSetting).toHaveBeenCalledWith('computerControlEnabled', true);
   });
 
-  it('asks before deleting by default only, and each switch saves at once, to main and on this device', async () => {
+  it('asks before deleting and sending by default, and each switch saves at once, to main and on this device', async () => {
     render(<ComputerSettingsSection settings={onSettings} setSetting={vi.fn()} providerName="MindsHub" agentLabel="Anton" />);
     expect(screen.getByText('Ask before')).toBeInTheDocument();
     expect(screen.getByText(/Anton clicks and types without asking/)).toBeInTheDocument();
     const del = screen.getByRole('switch', { name: 'Deleting something' });
     const buy = screen.getByRole('switch', { name: 'Buying or paying' });
     const send = screen.getByRole('switch', { name: 'Sending, posting or calling' });
-    expect([del, buy, send].map((s) => s.getAttribute('aria-checked'))).toEqual(['true', 'false', 'false']);
+    expect([del, buy, send].map((s) => s.getAttribute('aria-checked'))).toEqual(['true', 'false', 'true']);
     await userEvent.click(buy);
     await userEvent.click(send);
     await userEvent.click(del);
-    expect(getAskBefore()).toEqual({ delete: false, buy: true, send: true });
-    expect(JSON.parse(window.localStorage.getItem('cowork.computerAskBefore'))).toEqual({ delete: false, buy: true, send: true });
-    expect(host.computerNav).toHaveBeenLastCalledWith('set_ask_before', { ask: { delete: false, buy: true, send: true } });
+    expect(getAskBefore()).toEqual({ delete: false, buy: true, send: false });
+    expect(JSON.parse(window.localStorage.getItem('cowork.computerAskBefore'))).toEqual({ delete: false, buy: true, send: false });
+    expect(host.computerSetting).toHaveBeenLastCalledWith('set_ask_before', { ask: { delete: false, buy: true, send: false } });
     expect(del).toHaveAttribute('aria-checked', 'false');
     expect(buy).toHaveAttribute('aria-checked', 'true');
+  });
+
+  // Main not answering yet (or Computer control's status not known): this device's copy shows, a change sends only the
+  // switch changed (an old send:false here never overwrites main's), and main is asked again until it answers.
+  it('before main answers, a change sends only that switch; main is read again once it answers', async () => {
+    window.localStorage.setItem('cowork.computerAskBefore', JSON.stringify({ delete: true, buy: false, send: false }));
+    let fail = () => {};
+    vi.mocked(host.computerSetting).mockImplementationOnce(() => new Promise((_ok, no) => { fail = () => no(new Error('not yet')); }));
+    render(<ComputerSettingsSection settings={onSettings} setSetting={vi.fn()} providerName="MindsHub" agentLabel="Anton" />);
+    const buy = screen.getByRole('switch', { name: 'Buying or paying' });
+    await userEvent.click(buy);
+    expect(host.computerSetting).toHaveBeenLastCalledWith('set_ask_before', { ask: { buy: true } });
+    // That read fails; the next one reaches main, whose switches win.
+    await act(async () => { fail(); await Promise.resolve(); });
+    await act(async () => { getAskBefore(); await Promise.resolve(); });
+    await vi.waitFor(() => expect(getAskBefore()).toEqual({ delete: true, buy: false, send: true }));
+  });
+
+  // The action orb: off by default (the owner: "hide the cursor/orb"); the switch turns it on, saved to main at once.
+  it('hides the orb while acting by default; turning it on saves at once, to main and on this device', async () => {
+    render(<ComputerSettingsSection settings={onSettings} setSetting={vi.fn()} providerName="MindsHub" agentLabel="Anton" />);
+    const orb = screen.getByRole('switch', { name: 'Show the orb while acting' });
+    expect(orb).toHaveAttribute('aria-checked', 'false');
+    expect(screen.getByText(/While Anton uses your computer by voice, a small orb flies/)).toBeInTheDocument();
+    await userEvent.click(orb);
+    expect(orb).toHaveAttribute('aria-checked', 'true');
+    expect(host.computerSetting).toHaveBeenLastCalledWith('set_show_orb', { on: true });
+    expect(window.localStorage.getItem('cowork.computerShowOrb')).toBe('on');
+    await userEvent.click(orb);
+    expect(host.computerSetting).toHaveBeenLastCalledWith('set_show_orb', { on: false });
+    expect(window.localStorage.getItem('cowork.computerShowOrb')).toBe('off');
+  });
+
+  // The owner's decision: Anton's desktop work takes the screen once the person is quiet, without asking, unless this is on.
+  it('"Ask before Anton uses the screen" is off by default; turning it on saves at once, to main and on this device', async () => {
+    render(<ComputerSettingsSection settings={onSettings} setSetting={vi.fn()} providerName="MindsHub" agentLabel="Anton" />);
+    const ask = screen.getByRole('switch', { name: 'Ask before Anton uses the screen' });
+    expect(ask).toHaveAttribute('aria-checked', 'false');
+    await userEvent.click(ask);
+    expect(ask).toHaveAttribute('aria-checked', 'true');
+    expect(host.computerSetting).toHaveBeenLastCalledWith('set_ask_anton_screen', { on: true });
+    expect(window.localStorage.getItem('cowork.computerAskAntonScreen')).toBe('on');
+    await userEvent.click(ask);
+    expect(host.computerSetting).toHaveBeenLastCalledWith('set_ask_anton_screen', { on: false });
   });
 
   it('hides "Ask before" while computer control is off', () => {
@@ -225,14 +277,14 @@ describe('Settings > Computer control', () => {
     render(<ComputerSettingsSection settings={onSettings} setSetting={vi.fn()} providerName="Anthropic" />);
     expect(screen.getByText('What is sent and to whom')).toBeInTheDocument();
     expect(screen.getByText('Screen and accessibility text go to your model provider (Anthropic).')).toBeInTheDocument();
-    expect(await screen.findByText("Safety checks use MindsHub's Jev. By default only deleting something asks you first; choose more under Ask before.")).toBeInTheDocument();
+    expect(await screen.findByText("Safety checks use MindsHub's Jev. By default deleting something and sending, posting or calling ask you first; change this under Ask before.")).toBeInTheDocument();
     expect(screen.getByText(/password fields blacked out/)).toBeInTheDocument();
   });
 
   it('says no model checks, and that deleting alone asks by default, when there is no decision model', async () => {
     vi.mocked(fetchComputerStatus).mockResolvedValue({ decisions_model: null, voice_available: false, voice_reason: 'provider_unsupported' });
     render(<ComputerSettingsSection settings={{ ...onSettings, planningProvider: 'anthropic' }} setSetting={vi.fn()} providerName="Anthropic" />);
-    expect(await screen.findByText('Safety checks use no model. By default only deleting something asks you first; choose more under Ask before.')).toBeInTheDocument();
+    expect(await screen.findByText('Safety checks use no model. By default deleting something and sending, posting or calling ask you first; change this under Ask before.')).toBeInTheDocument();
     expect(screen.getByText('Voice needs MindsHub as your model provider; you can still type.')).toBeInTheDocument();
   });
 

@@ -104,7 +104,10 @@
     "composer": {
       "placeholder": "Adicione um comentário…",
       "ariaLabel": "Adicionar um comentário",
-      "send": "Enviar"
+      "send": "Enviar",
+      "anchoredTo": "Em: {label}",
+      "clearAnchor": "Comentar o artefato inteiro",
+      "pickIgnored": "Primeiro envie ou apague seu comentário e depois escolha um elemento."
     },
     "panel": {
       "title": "Comentários",
@@ -124,6 +127,8 @@
       "reportIssue": "Relate um problema…",
       "deleteTitle": "Excluir este tópico de comentários?",
       "deleteMessage": "Todo o tópico de comentários será excluído permanentemente.",
+      "deleteReplyTitle": "Excluir esta resposta?",
+      "deleteReplyMessage": "A resposta será excluída permanentemente.",
       "viewOnly": "Você pode ler estes comentários, mas não adicionar nenhum."
     },
     "card": {
@@ -417,6 +422,8 @@
     "fitDesktop": "Ajustar desktop à tela",
     "desktop": "Desktop em tamanho real",
     "tools": "Ferramentas do artefato",
+    "expandColumn": "Expandir",
+    "showChat": "Mostrar o chat",
     "showInFinder": "Mostrar no Finder",
     "downloadPageOnly": "Baixar só a página",
     "showInFolder": "Mostrar na pasta",
@@ -513,8 +520,6 @@
     "discardTitle": "Descartar esta sugestão?",
     "discardMessage": "A alteração do agente fica no histórico do artefato, mas a sugestão é fechada e não será aplicada.",
     "discardFailed": "Não foi possível descartar essa sugestão.",
-    "deleteTitle": "Excluir artefato?",
-    "deleteMessage": "\"{title}\" será excluído permanentemente. Não é possível desfazer.",
     "changedElsewhere": "Este artefato mudou. Recarregar",
     "changePublished": "Publicado",
     "frontendBeforePublish": "Mostrando a página com os dados com que foi criada. Os dados ao vivo começam quando o app for publicado, em alguns minutos.",
@@ -615,7 +620,6 @@
     "allModels": "Todos os modelos",
     "newComparison": "Nova comparação",
     "historyTitle": "Comparações",
-    "historySubtitle": "Veja suas comparações de modelos anteriores.",
     "search": "Buscar instruções e modelos",
     "modelFilter": "Modelo",
     "openComparison": "Abrir comparação: {title}",
@@ -960,6 +964,7 @@
     "linkSettings": "Link",
     "requirePassword": "Exigir uma senha",
     "publishAsWebsite": "Publicar como site",
+    "editorsNote": "Os editores podem alterar este documento se também puderem ver o projeto. Se você o compartilhar com um link, eles não poderão mais editá-lo.",
     "orgSkillRoleHint": "Todos podem usá-la. Alterar uma skill compartilhada com todos exige a permissão da sua organização para editar as skills dela.",
     "roles": {
       "owner": "Proprietário",
@@ -987,5 +992,8 @@
     "linkSettingsHint": "Senha e outras configurações do link",
     "moreSettings": "Mais configurações",
     "advancedSettings": "Configurações avançadas"
+  },
+  "column": {
+    "resize": "Redimensionar o artefato"
   }
 }

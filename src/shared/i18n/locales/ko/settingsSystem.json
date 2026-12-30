@@ -6,7 +6,6 @@
     },
     "currentVersion": {
       "title": "현재 버전",
-      "subtitle": "현재 실행 중인 버전입니다. 서버 및 UI 업데이트는 실행 시 자동으로 적용되며, 내부 구성 요소는 세부 정보에서 확인할 수 있습니다.",
       "releaseWeek": "릴리스 주간 {range}",
       "outOfSyncHint": "내부 구성 요소 간 차이가 {days}일입니다. 일부 구성 요소가 뒤처져 있습니다. 세부 정보를 확인하세요.",
       "outOfSync": "⚠ 동기화 안 됨",
@@ -142,7 +141,6 @@
       "error": "로그인을 완료하지 못했습니다: {error}",
       "button": "MindsHub 로그인 / 가입"
     },
-    "cancel": "취소",
     "signingOut": "로그아웃하는 중…",
     "signOut": "로그아웃",
     "delete": {

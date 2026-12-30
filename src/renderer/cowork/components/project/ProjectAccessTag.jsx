@@ -75,7 +75,7 @@ export function ProjectOwnerTag({ ownerName }) {
     known (the org's General has no owner), and who can see it. */
 export function ProjectSharedTags({ project, ownerName = null, orgName = null, teams = [] }) {
   return (
-    <span className="inline-flex items-center gap-[10px] flex-wrap">
+    <span className="inline-flex items-center gap-2.5 flex-wrap">
       <ProjectOwnerTag ownerName={ownerName} />
       <ProjectAccessTag project={project} orgName={orgName} teams={teams} />
     </span>

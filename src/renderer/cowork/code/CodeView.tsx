@@ -65,7 +65,6 @@ export default function CodeView({
   sessions,
   selectedId,
   newTask,
-  modeSwitch = null,
   projectsOpen = false,
   tasksOpen = false,
   tasksProjectId = null,
@@ -97,8 +96,6 @@ export default function CodeView({
   sessions: CodingSession[];
   selectedId: string | null;
   newTask: boolean;
-  /** Handed to the new-task panel (ENG-4923). */
-  modeSwitch?: React.ReactNode;
   projectsOpen?: boolean;
   tasksOpen?: boolean;
   tasksProjectId?: string | null;
@@ -245,17 +242,16 @@ export default function CodeView({
   }, [catalog.engines, engineId, canSlashCommands, canFork, canControls, canTerminal, canExtensions]);
   const project = useProjectActions(session?.id, active);
 
-  const [seenView, setSeenView] = useState({ selectedId, connectorsOpen });
-  if (seenView.selectedId !== selectedId || seenView.connectorsOpen !== connectorsOpen) {
-    setSeenView({ selectedId, connectorsOpen });
+  const [seenView, setSeenView] = useState({ selectedId, connectorsOpen, newTask, projectsOpen, tasksOpen, skillsOpen });
+  if (seenView.selectedId !== selectedId || seenView.connectorsOpen !== connectorsOpen
+      || seenView.newTask !== newTask || seenView.projectsOpen !== projectsOpen
+      || seenView.tasksOpen !== tasksOpen || seenView.skillsOpen !== skillsOpen) {
+    setSeenView({ selectedId, connectorsOpen, newTask, projectsOpen, tasksOpen, skillsOpen });
     // The setup belongs to the task whose commit stopped; switching tasks drops it.
     if (seenView.selectedId !== selectedId) setGitIdentitySetup((current) => (current && current.sessionId === selectedId ? current : null));
     // Leaving Connectors by any other route (the sidebar, opening a task) ends
     // the hand-back, so a later standalone visit adds nothing to that project.
     if (seenView.connectorsOpen !== connectorsOpen && !connectorsOpen) setConnectorReturn(null);
-  }
-
-  useEffect(() => {
     setReviewOpen(codeFixtureReviewOpen());
     setFilesOpen(false);
     setPreviewOpen(false);
@@ -270,8 +266,11 @@ export default function CodeView({
     setRecoveryComputerId('');
     setRecoveryError('');
     setReferenceRequest(null);
-    return () => { recoveryRequest.current++; };
-  }, [newTask, projectsOpen, tasksOpen, connectorsOpen, skillsOpen, selectedId, setActionError]);
+  }
+
+  // Invalidate pending recovery work on navigation and unmount.
+  useEffect(() => () => { recoveryRequest.current++; },
+    [newTask, projectsOpen, tasksOpen, connectorsOpen, skillsOpen, selectedId]);
 
   // Keep the editor across explicit Connectors round trips, including a new
   // project with no ID. Other navigation still closes it. This runs during
@@ -455,6 +454,7 @@ export default function CodeView({
             onRunProjectAction={(action) => void startProjectAction(action)}
             diskUsage={taskDiskUsage(workspaceUsage, taskBarSession.id)}
             onOpenControls={() => setControlsOpen(true)}
+            onOpenProjectTasks={() => onOpenTasks(taskBarSession.project_id || null)}
             onFork={() => void forkTask()}
           />
         )}
@@ -529,7 +529,6 @@ export default function CodeView({
           <div className="code-loading"><Spinner className="text-lg" /> {t('codeView.loadingTasks')}</div>
         ) : newTask || !selectedId || draftSuspended ? (
           <NewTaskPanel
-            modeSwitch={modeSwitch}
             suspended={draftSuspended}
             busy={busy}
             error={actionError || taskList.error}
@@ -837,6 +836,7 @@ export default function CodeView({
           <RuntimeControlsModal
             open={controlsOpen}
             sessionId={session.id}
+            windowsLocal={session.windows_local_identity != null}
             value={{
               model: session.model,
               permission_mode: session.next_permission_mode || session.permission_mode,

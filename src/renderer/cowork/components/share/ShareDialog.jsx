@@ -199,7 +199,7 @@ export function ShareDialog({
             <div className={`fold fold--gentle -mt-3${advancedFold.folded ? ' is-folded' : ''}`}>
               <div className="fold__inner">
                 <section className="mt-3 flex min-w-0 flex-col gap-3 border-0 border-t border-solid border-line pt-3" aria-label={t('shareDialog.advancedSettings')} data-testid="share-advanced">
-                  <h3 className="m-0 px-2 font-body text-[12px] font-medium text-ink-3">{t('shareDialog.advancedSettings')}</h3>
+                  <h3 className="m-0 px-2 font-body text-sm font-medium text-ink-3">{t('shareDialog.advancedSettings')}</h3>
                   {settings}
                 </section>
               </div>

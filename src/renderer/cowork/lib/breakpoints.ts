@@ -16,8 +16,7 @@
 export const PHONE_MAX = 640;
 export const TABLET_MAX = 900;
 
-/* The shared browser's pane takes a grid column beside the chat from this
-   width up, and floats over it below. components/browser/browser-panel.css
-   switches at BROWSER_PANE_INLINE_MIN_CSS. */
+/* Right-hand panels (components/SidePanel.tsx: the shared browser, Code's
+   panels) take a column beside the content from this width up, and float
+   over it below, through useBreakpoint's paneFloats. */
 export const BROWSER_PANE_INLINE_MIN = 1160;
-export const BROWSER_PANE_INLINE_MIN_CSS = BROWSER_PANE_INLINE_MIN - 0.02; // 1159.98

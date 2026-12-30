@@ -33,6 +33,9 @@ vi.mock('../lib/artifactsStore', async (importOriginal) => ({
 vi.mock('../components/artifact/ArtifactViewer', () => ({
   ArtifactViewer: ({ open, artifact }) => (open ? <div role="dialog" aria-label={`Viewer for ${artifact?.title}`} /> : null),
 }));
+vi.mock('../components/artifact/ArtifactPane', () => ({
+  ArtifactPane: ({ artifact }) => <div role="dialog" aria-label={`Viewer for ${artifact?.title}`} />,
+}));
 
 import { setOrgMode } from '../../lib/orgMode';
 import * as api from '../api';

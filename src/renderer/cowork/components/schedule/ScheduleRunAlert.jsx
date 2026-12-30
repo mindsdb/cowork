@@ -71,7 +71,7 @@ export function runAlert(task) {
     };
   }
   if (lastEnding === 'waiting') {
-    return { kind: 'waiting', variant: 'warning', title: msg('waitingTitle'), note: msg('waitingNote') };
+    return { kind: 'waiting', variant: 'warning', title: msg('waitingTitle') };
   }
   if (lastEnding === 'approval') {
     // The reason says to open the run and run it again to approve there.

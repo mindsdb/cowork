@@ -35,13 +35,11 @@ export function WorkingIndicator({ slotId, label }: { slotId?: string | null; la
       ) : (
         <span
           aria-hidden
-          className="pulse-dot inline-flex flex-none rounded-full"
-          style={{ width: 6, height: 6, background: 'var(--accent)', margin: 8 }}
+          className="pulse-dot inline-flex flex-none rounded-full bg-accent m-2"
+          style={{ width: 6, height: 6 }}
         />
       )}
-      {/* Same size as the answer body (14.5px) so the status reads as
-          part of the message, not as fine print. */}
-      <span className="thinking-shimmer min-w-0 truncate text-[14.5px]">{label}</span>
+      <span className="thinking-shimmer min-w-0 truncate text-base">{label}</span>
     </span>
   );
 }

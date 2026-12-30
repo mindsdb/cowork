@@ -104,7 +104,10 @@
     "composer": {
       "placeholder": "Aggiungi un commento…",
       "ariaLabel": "Aggiungi un commento",
-      "send": "Invia"
+      "send": "Invia",
+      "anchoredTo": "Su: {label}",
+      "clearAnchor": "Commenta l’intero artefatto",
+      "pickIgnored": "Prima invia o cancella il commento, poi scegli un elemento."
     },
     "panel": {
       "title": "Commenti",
@@ -124,6 +127,8 @@
       "reportIssue": "Segnala un problema…",
       "deleteTitle": "Eliminare questa discussione?",
       "deleteMessage": "L’intera discussione verrà eliminata definitivamente.",
+      "deleteReplyTitle": "Eliminare questa risposta?",
+      "deleteReplyMessage": "La risposta verrà eliminata definitivamente.",
       "viewOnly": "Puoi leggere questi commenti, ma non aggiungerne."
     },
     "card": {
@@ -417,6 +422,8 @@
     "fitDesktop": "Adatta desktop allo schermo",
     "desktop": "Desktop a dimensioni reali",
     "tools": "Strumenti artefatto",
+    "expandColumn": "Espandi",
+    "showChat": "Mostra la chat",
     "showInFinder": "Mostra nel Finder",
     "downloadPageOnly": "Scarica solo la pagina",
     "showInFolder": "Mostra nella cartella",
@@ -513,8 +520,6 @@
     "discardTitle": "Scartare questo suggerimento?",
     "discardMessage": "La modifica dell’agente resta nella cronologia di questo artefatto, ma il suggerimento viene chiuso e non verrà applicato.",
     "discardFailed": "Impossibile scartare quel suggerimento.",
-    "deleteTitle": "Eliminare l’artefatto?",
-    "deleteMessage": "«{title}» verrà eliminato definitivamente. L’operazione non può essere annullata.",
     "changedElsewhere": "Questo artefatto è cambiato. Ricarica",
     "changePublished": "Pubblicato",
     "frontendBeforePublish": "La pagina mostra i dati con cui è stata creata. I dati in tempo reale arrivano quando l’app viene pubblicata, tra pochi minuti.",
@@ -615,7 +620,6 @@
     "allModels": "Tutti i modelli",
     "newComparison": "Nuovo confronto",
     "historyTitle": "Confronti",
-    "historySubtitle": "Visualizza i tuoi confronti tra modelli precedenti.",
     "search": "Cerca prompt e modelli",
     "modelFilter": "Modello",
     "openComparison": "Apri confronto: {title}",
@@ -960,6 +964,7 @@
     "linkSettings": "Link",
     "requirePassword": "Richiedi una password",
     "publishAsWebsite": "Pubblica come sito web",
+    "editorsNote": "Gli editor possono modificare questo documento se vedono anche il suo progetto. Se lo condividi con un link, non potranno più modificarlo.",
     "orgSkillRoleHint": "Tutti possono usarla. Per modificare una skill condivisa con tutti serve il permesso della tua organizzazione di modificarne le skill.",
     "roles": {
       "owner": "Proprietario",
@@ -987,5 +992,8 @@
     "linkSettingsHint": "Password e altre impostazioni del link",
     "moreSettings": "Altre impostazioni",
     "advancedSettings": "Impostazioni avanzate"
+  },
+  "column": {
+    "resize": "Ridimensiona l’artefatto"
   }
 }

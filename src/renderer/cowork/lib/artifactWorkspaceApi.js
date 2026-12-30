@@ -208,11 +208,11 @@ export async function requestArtifactExport(draftUrl, format) {
  * The link expires in 30 minutes, so the viewer asks for a new one on every
  * open, reload and "open in a browser tab" and never stores it.
  */
-export function createDraftLink(projectRef, artifactId) {
+export function createDraftLink(projectRef, artifactId, { revision } = {}) {
   if (!projectRef || !artifactId) return Promise.reject(new Error('Artifact has no full identity'));
   return request(
     `/artifacts/drafts/${encodeURIComponent(projectRef)}/${encodeURIComponent(artifactId)}/link`,
-    { method: 'POST', body: '{}' },
+    { method: 'POST', body: revision ? JSON.stringify({ revision }) : '{}' },
   );
 }
 

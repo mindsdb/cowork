@@ -55,16 +55,20 @@ export function TaskList({
 
   return (
     <div>
-      {mobile ? rows.length > 0 && (
+      {bulk.selection.active ? (
+        // Selecting, the bar takes the toolbar's row.
+        <SelectionBar selection={bulk.selection} actions={bulk.actions} className="mb-3" />
+      ) : mobile ? rows.length > 0 && (
         <FilterRow mobile
           search={<SearchInput value={search} onChange={setSearch} placeholder={ts('mobile.searchChats')} shortcut={null} />}
           sort={<SortPill value={sort} onChange={setSort} options={SORT_OPTIONS.map((o) => ({ ...o, label: ts(o.label) }))} />}
           right={bulk.enabled && <SelectToggle selection={bulk.selection} />}
         />
-      ) : <div className="flex flex-wrap items-center gap-2.5 mb-3 pl-1">
+      ) : (
+      <div className="flex flex-wrap items-center gap-2.5 mb-3">
         <span className="flex items-baseline gap-2">
           <span className="s-h3">{t('taskList.title')}</span>
-          <span className="font-body text-[13px] text-ink-4">
+          <span className="font-body text-sm text-ink-4">
             {filtered ? ts('tasks.countFiltered', { shown: visible.length, total: rows.length }) : rows.length}
           </span>
         </span>
@@ -82,9 +86,7 @@ export function TaskList({
             {bulk.enabled && <SelectToggle selection={bulk.selection} />}
           </>
         )}
-      </div>}
-      {bulk.selection.active && (
-        <SelectionBar selection={bulk.selection} actions={bulk.actions} className="mb-3" />
+      </div>
       )}
       <CollectionState
         total={rows.length}

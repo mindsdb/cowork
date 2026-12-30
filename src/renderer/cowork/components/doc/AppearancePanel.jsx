@@ -239,7 +239,7 @@ function AppearancePanel({ theme, disabled = false, onApply, onPreview, autoColo
       <ConfirmModal open={confirming} destructive onClose={() => setConfirming(false)} onConfirm={remove}
         title={t('appearance.deleteTitle', { name: selected ? tileName(selected) : '' })}
         message={t('appearance.deleteLead')}
-        cancelLabel={t('appearance.cancel')} confirmLabel={t('appearance.deleteConfirm')} />
+        confirmLabel={t('appearance.deleteConfirm')} />
     </section>
   );
 }

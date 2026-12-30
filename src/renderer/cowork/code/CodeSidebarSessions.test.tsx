@@ -63,12 +63,12 @@ describe('CodeSidebarSessions', () => {
     expect(onSelect).toHaveBeenCalledWith('newer-complete');
   });
 
-  it('keeps archived tasks discoverable without mixing them into active work', () => {
-    render(
+  it('keeps archived tasks last and greyed, without a section of their own', () => {
+    const { container } = render(
       <CodeSidebarSessions
         sessions={[
+          { ...session('old', 'completed', '2026-08-22T09:00:00Z'), archived: true },
           session('active', 'completed', '2026-08-21T09:00:00Z'),
-          { ...session('old', 'completed', '2026-08-20T09:00:00Z'), archived: true },
         ]}
         selectedId={null}
         onSelect={vi.fn()}
@@ -77,27 +77,12 @@ describe('CodeSidebarSessions', () => {
       />,
     );
 
-    const archivedToggle = screen.getByRole('button', { name: /Archived/ });
-    expect(archivedToggle).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByRole('button', { name: /Task old, Completed/ })).toBeNull();
-
-    fireEvent.click(archivedToggle);
-    expect(archivedToggle).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByRole('button', { name: /Task old, Completed/ })).toBeInTheDocument();
-  });
-
-  it('opens the archived group when the selected task is archived', () => {
-    const sessions = [
-      session('active', 'completed', '2026-08-21T09:00:00Z'),
-      { ...session('old', 'completed', '2026-08-20T09:00:00Z'), archived: true },
-    ];
-    const props = { sessions, onSelect: vi.fn(), onSetPinned: vi.fn().mockResolvedValue(undefined), ...rowActions() };
-    const view = render(<CodeSidebarSessions {...props} selectedId={null} />);
-    expect(screen.getByRole('button', { name: /Archived/ })).toHaveAttribute('aria-expanded', 'false');
-
-    view.rerender(<CodeSidebarSessions {...props} selectedId="old" />);
-    expect(screen.getByRole('button', { name: /Archived/ })).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByRole('button', { name: /Task old, Completed/ })).toBeInTheDocument();
+    const active = screen.getByRole('button', { name: /Task active, Completed/ });
+    const old = screen.getByRole('button', { name: /Task old, Archived/ });
+    expect(active.compareDocumentPosition(old) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(old.closest('.code-sidebar-session-row')).toHaveClass('is-archived');
+    expect(old).toHaveTextContent('Archived');
+    expect(container.querySelector('.code-sidebar-archived, section[aria-label="Archived"]')).toBeNull();
   });
 
   it('orders actionable work first in one list and spells out remote status', () => {
@@ -122,23 +107,6 @@ describe('CodeSidebarSessions', () => {
     expect(running.compareDocumentPosition(done) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.queryByRole('region')).not.toBeInTheDocument();
     expect(screen.getByText('Computer offline')).toBeInTheDocument();
-  });
-
-  it('offers search when the task list becomes long', () => {
-    render(
-      <CodeSidebarSessions
-        sessions={Array.from({ length: 5 }, (_, index) => session(`task-${index}`, 'completed', `2026-08-21T0${index}:00:00Z`))}
-        selectedId={null}
-        onSelect={vi.fn()}
-        onSetPinned={vi.fn().mockResolvedValue(undefined)}
-        {...rowActions()}
-      />,
-    );
-
-    const search = screen.getByRole('searchbox', { name: 'Find a coding task' });
-    fireEvent.change(search, { target: { value: 'task-3' } });
-    expect(screen.getByRole('button', { name: /Task task-3, Completed/ })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Task task-2, Completed/ })).not.toBeInTheDocument();
   });
 
   it('pins a task immediately and moves it out of the main list', async () => {
@@ -370,15 +338,12 @@ describe('CodeSidebarSessions', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
-  it('archives and restores a task from its row menu', async () => {
+  it('archives a task from its row menu', async () => {
     const actions = rowActions();
     render(
       <CodeSidebarSessions
-        sessions={[
-          session('done', 'completed', '2026-08-21T08:00:00Z'),
-          { ...session('old', 'completed', '2026-08-20T08:00:00Z'), archived: true },
-        ]}
-        selectedId="old"
+        sessions={[session('done', 'completed', '2026-08-21T08:00:00Z')]}
+        selectedId={null}
         onSelect={vi.fn()}
         onSetPinned={vi.fn().mockResolvedValue(undefined)}
         {...actions}
@@ -389,10 +354,6 @@ describe('CodeSidebarSessions', () => {
     await user.click(screen.getByRole('button', { name: 'Actions for Task done' }));
     await user.click(screen.getByRole('menuitem', { name: 'Archive' }));
     expect(actions.onSetArchived).toHaveBeenCalledWith('done', true);
-
-    await user.click(screen.getByRole('button', { name: 'Actions for Task old' }));
-    await user.click(screen.getByRole('menuitem', { name: 'Restore' }));
-    expect(actions.onSetArchived).toHaveBeenCalledWith('old', false);
   });
 
   it('deletes a task only after confirmation', async () => {

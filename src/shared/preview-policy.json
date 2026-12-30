@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "static": { "script_hosts": ["cdn.jsdelivr.net"], "connect_hosts": ["cdn.jsdelivr.net"] },
+  "live_app": {
+    "script_hosts": ["cdn.jsdelivr.net"],
+    "style_hosts": ["cdn.jsdelivr.net"],
+    "connect_hosts": ["cdn.jsdelivr.net"]
+  }
+}

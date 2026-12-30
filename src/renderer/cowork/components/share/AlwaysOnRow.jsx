@@ -10,7 +10,7 @@ import { alwaysOnHelp, alwaysOnLabel } from '../../lib/orgSharing';
 export function AlwaysOnRow({ checked, onCheckedChange, lockReason }) {
   const control = (
     <div className="flex items-center justify-between gap-3">
-      <span className="font-body text-[13px] font-semibold text-ink">{alwaysOnLabel()}</span>
+      <span className="font-body text-13 font-semibold text-ink">{alwaysOnLabel()}</span>
       <Switch
         size="sm"
         checked={checked}
@@ -21,7 +21,7 @@ export function AlwaysOnRow({ checked, onCheckedChange, lockReason }) {
     </div>
   );
   return (
-    <div className="flex flex-col gap-1 rounded-card border border-solid border-line bg-surface-2 py-[10px] px-3">
+    <div className="flex flex-col gap-1 rounded-card border border-solid border-line bg-surface-2 py-2.5 px-3">
       {lockReason ? (
         // A disabled switch fires no hover of its own, so the hint hangs off
         // a wrapper.
@@ -29,7 +29,7 @@ export function AlwaysOnRow({ checked, onCheckedChange, lockReason }) {
           <div data-testid="always-on-locked">{control}</div>
         </Tooltip>
       ) : control}
-      <span className="font-body text-[11.5px] text-ink-3">{alwaysOnHelp(checked)}</span>
+      <span className="font-body text-sm text-ink-3">{alwaysOnHelp(checked)}</span>
     </div>
   );
 }

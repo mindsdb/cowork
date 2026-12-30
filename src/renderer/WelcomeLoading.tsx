@@ -6,7 +6,7 @@ import Takeover from './cowork/components/ui/Takeover';
 import { productName } from './lib/deploymentBrand';
 import { useTranslation } from './lib/i18n';
 import { STOCK_PRODUCT_NAME } from '../shared/product-name';
-import { deriveBootStatus, type BootPhase } from '../shared/boot-status';
+import { deriveBootStatus, launchDownloadPercent, type BootPhase } from '../shared/boot-status';
 import type { UpdateCoordinatorState } from '../shared/update-coordinator';
 import { launchShowDelay } from './lib/bootWelcome';
 import { useOrgSwitch } from './lib/orgSwitch';
@@ -32,10 +32,12 @@ export function applyArcadePreset(skin: string): void {
  *  launch that ends an organization switch keeps the switch screen instead,
  *  at once, as the veil already shows it. The web entry's sign-in gates pass
  *  no phase, so it defaults to theirs. */
-export function WelcomeLoading({ phase = 'signingIn', update, leaving }: {
+export function WelcomeLoading({ phase = 'signingIn', update, leaving, onSkipUpdate }: {
   phase?: BootPhase;
-  update?: Pick<UpdateCoordinatorState, 'applying'> | null;
+  update?: Pick<UpdateCoordinatorState, 'applying' | 'launchHold' | 'shell'> | null;
   leaving?: boolean;
+  /** Opens the app while an app update downloads. */
+  onSkipUpdate?: () => void;
 }) {
   const { t } = useTranslation('app');
   // Past the delay, a remount (App's screen after the sign-in gate's) shows at
@@ -44,12 +46,14 @@ export function WelcomeLoading({ phase = 'signingIn', update, leaving }: {
   const state = leaving ? 'leaving' : delay ? 'entering' : undefined;
   const switching = useOrgSwitch();
   if (switching) return <OrgSwitchTakeover mode="replace" />;
+  const percent = launchDownloadPercent(update);
   return (
     <div className="launch" data-state={state} style={state === 'entering' ? { animationDelay: `${delay}ms` } : undefined}>
       <Takeover
         title={productName(STOCK_PRODUCT_NAME)}
         status={deriveBootStatus(update, phase, t)}
-        progress={{ kind: 'indeterminate' }}
+        progress={percent === null ? { kind: 'indeterminate' } : { kind: 'percent', value: percent }}
+        actions={update?.launchHold && !update.applying && onSkipUpdate ? { secondary: { label: t('bootStatus.skipUpdate'), onClick: onSkipUpdate } } : undefined}
       />
     </div>
   );

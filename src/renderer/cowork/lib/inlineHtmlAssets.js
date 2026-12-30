@@ -166,8 +166,9 @@ export function restoreInlinedRefs(html, originals) {
  *   chatWorkspaces?: boolean,
  *   originals?: Map<string, string>,
  * }} [options]
- *   `baseUrl` is the file's absolute URL, to base anything left un-inlined on
- *   its folder; `signal` stops reads that haven't started;
+ *   `baseUrl` is the file's absolute URL or its folder's (ending in `/`), to
+ *   base anything left un-inlined on that folder; `signal` stops reads that
+ *   haven't started;
  *   `chatWorkspaces: false` drops a project's `conversations/<id>/` rule,
  *   which means nothing in an artifact's folder; `originals` is filled with
  *   tagged data: URL → the text that puts back the ref it replaced
@@ -495,6 +496,9 @@ async function servesRevisionFiles(rootUrl, filePath, signal) {
  * show (ENG-5509). A file missing from the revision is never filled in from
  * today's draft. Every path is checked by inlineHtmlAssets before it is
  * asked for.
+ *
+ * `baseUrl`: what to base the page on instead of its place under `rootUrl`.
+ * It is already a folder URL; '' puts no `<base>` in at all.
  * @param {string} html the file's markup
  * @param {{
  *   rootUrl: string,
@@ -503,16 +507,19 @@ async function servesRevisionFiles(rootUrl, filePath, signal) {
  *   signal?: AbortSignal,
  *   chatWorkspaces?: boolean,
  *   originals?: Map<string, string>,
+ *   baseUrl?: string,
  * }} options
  */
-export async function inlineHtmlFromApi(html, { rootUrl, fallbackRootUrl, filePath, signal, chatWorkspaces, originals }) {
+export async function inlineHtmlFromApi(html, {
+  rootUrl, fallbackRootUrl, filePath, signal, chatWorkspaces, originals, baseUrl,
+}) {
   const root = fallbackRootUrl && !(await servesRevisionFiles(rootUrl, filePath, signal))
     ? fallbackRootUrl
     : rootUrl;
   const urlFor = (path) => root + encodedPath(path);
   const fetchFile = (path, readSignal) => fetchAuthenticatedResponse(urlFor(path), { signal: readSignal });
   return inlineHtmlAssets(html, filePath, fetchFile, {
-    baseUrl: urlFor(filePath),
+    baseUrl: typeof baseUrl === 'string' ? baseUrl : urlFor(filePath),
     signal,
     chatWorkspaces,
     originals,

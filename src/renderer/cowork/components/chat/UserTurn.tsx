@@ -1,6 +1,7 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 
 import { MarkdownContent } from '../markdown/MarkdownContent';
+import { useClamp } from '../../hooks/useClamp';
 import { trimCopiedSelection } from '../../lib/clipboard';
 import { useTranslation } from '../../../lib/i18n';
 
@@ -39,24 +40,8 @@ export function UserTurn({
   turnId?: string;
 }) {
   const { t } = useTranslation('chat');
-  const contentRef = useRef<HTMLDivElement>(null);
-  const [collapsed, setCollapsed] = useState(true);
-  const [overflowing, setOverflowing] = useState(false);
   const custom = children != null;
-  useLayoutEffect(() => {
-    const el = contentRef.current;
-    if (!el) return undefined;
-    // scrollHeight reports full content height even while max-height clamps
-    // the box, so overflow is measurable without expanding first. Re-runs on
-    // width changes (sidebar toggle, window resize) via the ResizeObserver.
-    const measure = () => setOverflowing(el.scrollHeight > USER_CLAMP_MAX_PX + 8);
-    measure();
-    if (typeof ResizeObserver === 'undefined') return undefined;
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [content, custom]);
-  const clamped = collapsed && overflowing;
+  const { ref, clampProps, collapsed, overflowing, toggle } = useClamp(custom ? null : USER_CLAMP_MAX_PX, content);
   return (
     <div
       className={`user-turn${deleting ? ' opacity-60 [transition:opacity_var(--dur-hover)_ease]' : ''} ${className}`}
@@ -67,11 +52,7 @@ export function UserTurn({
       <div className="user-turn-inner">
         <div className="user-turn-bubble">
           {custom ? children : (
-            <div
-              ref={contentRef}
-              className={clamped ? 'user-turn-clamp user-turn-clamp--faded' : undefined}
-              style={clamped ? { maxHeight: USER_CLAMP_MAX_PX } : undefined}
-            >
+            <div ref={ref} {...clampProps}>
               {/* The same markdown pipeline as answers, so fences, emphasis and
                   lists typed in the composer render. Forms and charts are off:
                   a special fence typed by the user must not trigger renderers
@@ -84,9 +65,9 @@ export function UserTurn({
           {!custom && overflowing && (
             <button
               type="button"
-              className="user-turn-more"
+              className="text-clamp-more"
               aria-expanded={!collapsed}
-              onClick={() => setCollapsed((c) => !c)}
+              onClick={toggle}
             >
               {collapsed ? t('userTurn.showMore') : t('userTurn.showLess')}
             </button>

@@ -11,7 +11,7 @@ import Ico from '../components/Icons';
 import { TaskRow, ScheduleGroupRow, chatTaskMenu, chatTaskRow, groupScheduleRuns, latestRun, orderTaskRows, ts } from '../components/task';
 import { useTaskBulk } from '../components/task/useTaskBulk';
 import {
-  PageHeader,
+  Page, PageHeader,
   FilterRow,
   SearchInput,
   SortPill,
@@ -167,8 +167,8 @@ export default function TasksView({
   }];
 
   return (
-    <div className="scroll-clean flex-1 overflow-y-auto flex flex-col">
-      {!mobile && <PageHeader title={t('mobile.tasks')} subtitle={t('tasks.subtitle')} />}
+    <Page>
+      {!mobile && <PageHeader title={t('mobile.tasks')} />}
 
 
       {tasks.length > 0 && (
@@ -184,6 +184,7 @@ export default function TasksView({
           filter={<FilterMenu filters={filters} />}
           chips={<FilterChips filters={filters} onClear={() => setProjectFilter('all')} />}
           right={bulk.enabled ? <SelectToggle selection={bulk.selection} /> : undefined}
+          selecting={bulk.selection.active ? <SelectionBar selection={bulk.selection} actions={bulk.actions} /> : undefined}
           sort={<SortPill value={sort} onChange={setSort} options={SORT_OPTIONS.map((o) => ({ ...o, label: t(o.label) }))} />}
           counts={
             <>
@@ -193,10 +194,6 @@ export default function TasksView({
             </>
           }
         />
-      )}
-
-      {bulk.selection.active && (
-        <SelectionBar selection={bulk.selection} actions={bulk.actions} className="mx-8 max-sm:mx-3.5 mb-3" />
       )}
 
       <CollectionState
@@ -212,11 +209,10 @@ export default function TasksView({
           icon: Ico.chats(20),
           title: t('sidebar.noTasks'),
           description: t('tasks.emptyDescription'),
-          className: 'mx-8 max-sm:mx-3.5 mb-8',
         }}
       >
         {groups.map(({ key, rows }) => (
-          <ListGroup key={key} className="mx-8 max-sm:mx-3.5 mb-8 max-sm:mb-4"
+          <ListGroup key={key} className="mb-8 max-sm:mb-4"
             title={key ? <h2>{t('mobile.' + key)}</h2> : undefined}>
             {rows.map((row) => {
               if (row.kind === 'task') {
@@ -245,6 +241,6 @@ export default function TasksView({
           </ListGroup>
         ))}
       </CollectionState>
-    </div>
+    </Page>
   );
 }

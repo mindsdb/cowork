@@ -1,3 +1,4 @@
+import { sharedResourceAttribution } from '../lib/sharedResourceAccess';
 // Projects page.
 //
 // Header (title + subtitle + accent "+ New project") • Filter row
@@ -10,20 +11,23 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { projectEditableName, projectLabel, projectMatches } from '../lib/projectLabel';
 import Ico from '../components/Icons';
 import { ChatHeaderPlacement } from '../components/MobileChatHeader';
+import { AppHeader } from '../components/appHeader';
 import Composer from '../components/Composer';
-import { WorkingFolderBox, ContextBox, ScheduledBox } from '../components/rail';
+import { useDockedPanelOpen } from '../lib/dockedPanels';
+import { WorkingFolderBox, ContextBox, ScheduledBox, RailPanel, RailToggle } from '../components/rail';
 import { TaskList } from '../components/task';
 import { ProjectCard, ProjectRow } from '../components/project/ProjectCard';
 import NewProjectModal from '../components/project/NewProjectModal';
 import SharedProjectFiles from '../components/project/SharedProjectFiles';
 import {
-  PageHeader,
+  Page, PageHeader,
   FilterRow,
   SearchInput,
   SortPill,
   ViewToggle,
   CollectionState,
   CardGrid,
+  GroupHeader,
   ListGroup,
   useCollectionShortcut,
   useCollectionView,
@@ -32,7 +36,7 @@ import {
   renameProject,
   revealProjectInFinder,
 } from '../api';
-import { Button, Menu, Tooltip } from '../components/ui';
+import { Button, Menu } from '../components/ui';
 import { Crumb, CrumbSep, CrumbCurrent } from '../components/ui/Crumb';
 import { useRevealOnHover } from '../hooks/useRevealOnHover';
 import { host } from '../../platform/host';
@@ -148,8 +152,6 @@ function NewProjectButton({ onClick }) {
 
 // Page padding of the card grid and the row group, shared with their
 // loading skeletons so loading does not shift the layout.
-const GRID_CLASS = 'px-8 max-sm:px-3.5 pb-[60px]';
-const LIST_CLASS = 'mx-8 max-sm:mx-3.5 mb-[60px]';
 
 // Sort options for the projects collection. Kept here (and not in
 // the kit) because the choices are page-specific. Labels translate at render.
@@ -339,7 +341,7 @@ function ProjectDetail({
   // Schedules name their project only by id.
   const projectSchedules = (scheduled || []).filter((s) => project.id && s.projectId === project.id);
 
-  const [railOpen, setRailOpen] = useState(true);
+  const [railOpen, toggleRail] = useDockedPanelOpen();
   const [shareOpen, setShareOpen] = useState(false);
   // The Share dialog belongs to the project it was opened on.
   const [shareProjectId, setShareProjectId] = useState(project.id);
@@ -442,7 +444,8 @@ function ProjectDetail({
         voiceCall={composerVoiceCall}
         dictationAvailable={dictationAvailable}
         browserSwitch={browserSwitch}
-        hideMeta={showMobileContext && !project.attribution}
+        metaHideProject
+        hideMeta={!access && !sharedResourceAttribution(project)}
         metaReadOnly
         modelReadOnly={false}
         codingModeEnabled={codingModeEnabled}
@@ -463,7 +466,7 @@ function ProjectDetail({
           <SharedResourceAttribution
             resource={project}
             viewerEmail={accountUser?.email}
-            leadingSeparator
+            leadingSeparator={!!access}
             className="items-center"
           />
         )}
@@ -476,11 +479,11 @@ function ProjectDetail({
 
   return (
     <div className={`project-detail-root flex-1 min-h-0 grid grid-rows-[1fr] bg-transparent font-body text-ink-2 relative overflow-hidden [transition:grid-template-columns_var(--dur-layout)_var(--ease-out)] ${railOpen ? 'grid-cols-[minmax(0,1fr)_320px]' : 'grid-cols-[minmax(0,1fr)_0px]'}`}>
-      <div className="relative overflow-hidden grid grid-rows-[auto_1fr] min-w-0 min-h-0 max-sm:flex max-sm:flex-col">
-        {/* Header — Projects › [project] crumb. Top padding honours the
-            shell's --titlebar-safe-top so the crumb drops below the traffic
-            lights when the sidebar isn't docked (0 → normal 14px), staying
-            left-aligned with the detail below. */}
+      <div className="relative overflow-hidden grid grid-rows-[auto_1fr] min-w-0 min-h-0">
+        {/* Header — Projects › [project] crumb, rendered into the app
+            titlebar row, with the panel toggle on the right (same spot as
+            in a chat task). */}
+        {showMobileContext ? (
         <ChatHeaderPlacement>
           <div className={`project-detail-heading flex items-center justify-between pt-[max(14px,var(--titlebar-safe-top,0px))] pb-[14px] ${!showMobileContext && !railOpen ? 'pr-3.5' : 'pr-7'} pl-7 max-sm:px-3.5 border-b border-t-0 border-x-0 border-solid border-line bg-transparent shrink-0 min-w-0 overflow-hidden`}>
             <div className="flex items-center gap-2 min-w-0 flex-[1_1_0] overflow-hidden">
@@ -549,30 +552,92 @@ function ProjectDetail({
                 )}
               </div>
             </div>
-            {/* The row's end: Share, then, with the side panel closed, the
-                browser and call icons and the Expand button. With the panel open
-                they sit in its top row instead, so Share is always just left of
-                the panel's toggle. */}
-            {(showMobileContext || !railOpen) && (
-              <div className="flex items-center gap-2 shrink-0 ml-3 [-webkit-app-region:no-drag]">
-                {shareControl}
-                {!showMobileContext && topShortcuts}
-                {!showMobileContext && (
-                  <Tooltip content={t('projectsView.expandPanel')}>
-                    <button
-                      type="button"
-                      onClick={() => setRailOpen(true)}
-                      aria-label={t('projectsView.expandPanel')}
-                      className="project-detail-rail-toggle w-7 h-7 rounded-md inline-grid place-items-center cursor-pointer bg-transparent hover:bg-surface-2 border-0 text-ink-3 hover:text-ink [-webkit-app-region:no-drag]"
-                    >
-                      {Ico.panelExpandLeft(16)}
-                    </button>
-                  </Tooltip>
-                )}
-              </div>
-            )}
+            {shareControl}
           </div>
         </ChatHeaderPlacement>
+        ) : (
+        <AppHeader>
+          <div className="flex items-center gap-2 min-w-0 flex-[1_1_0] overflow-hidden">
+            <Crumb label={t('projectsView.title')} onClick={onShowAll} title={t('projectsView.allProjects')} />
+            <CrumbSep />
+            {/* no-drag: the header sits in the titlebar's drag region, where
+                Electron swallows the hover that reveals the kebab. */}
+            <div
+              {...hoverProps}
+              className="flex items-center gap-1 min-w-0 flex-[1_1_0] [-webkit-app-region:no-drag]"
+            >
+              {editing ? (
+                <input
+                  ref={renameInputRef}
+                  type="text"
+                  defaultValue={projectEditableName(project)}
+                  onMouseDown={(e) => e.stopPropagation()}
+                  onClick={(e) => e.stopPropagation()}
+                  onKeyDown={(e) => {
+                    e.stopPropagation();
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      submitRename();
+                    } else if (e.key === 'Escape') {
+                      e.preventDefault();
+                      onRenameCancel?.();
+                    }
+                  }}
+                  onBlur={submitRename}
+                  spellCheck={false}
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  className="flex-[1_1_0] min-w-0 font-sans font-medium text-base tracking-normal text-ink-2 bg-surface-2 border border-solid border-accent rounded-[5px] py-0.5 px-1.5 outline-none"
+                />
+              ) : (
+                <CrumbCurrent
+                  label={projectLabel(project)}
+                  className="flex-[0_1_auto]"
+                />
+              )}
+              {accessTag}
+              {deleting && (
+                <span
+                  aria-live="polite"
+                  className="text-xs text-ink-4 shrink-0"
+                >
+                  {t('projectsView.deleting')}
+                </span>
+              )}
+              {!editing && !isReserved && !deleting && (
+                <button
+                  ref={kebabRef}
+                  type="button"
+                  aria-label={t('projectsView.projectMenu')}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    const rect = kebabRef.current?.getBoundingClientRect();
+                    setMenuRect(rect || null);
+                  }}
+                  onFocus={() => setActionFocused(true)}
+                  onBlur={() => setActionFocused(false)}
+                  className={`project-action-trigger w-[22px] h-[22px] rounded-[5px] bg-transparent hover:bg-surface-2 border-0 text-ink-3 hover:text-ink inline-grid place-items-center shrink-0 cursor-pointer [-webkit-app-region:no-drag] [transition:opacity_var(--dur-hover)_ease,color_var(--dur-hover)_ease,background_var(--dur-hover)_ease] ${showKebab ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'}`}
+                >
+                  {Ico.moreVert(14)}
+                </button>
+              )}
+            </div>
+          </div>
+          {/* The row's end: Share, the browser icon, then the panel toggle,
+              which keeps its spot whether the panel is open or not. */}
+          <div className="flex items-center gap-2 shrink-0 ml-3">
+            {shareControl}
+            {!showMobileContext && topShortcuts}
+            {!showMobileContext && (
+              <RailToggle
+                open={railOpen}
+                onToggle={toggleRail}
+                className="project-detail-rail-toggle"
+              />
+            )}
+          </div>
+        </AppHeader>
+        )}
 
         <ProjectMenu
           open={!!menuRect}
@@ -589,7 +654,7 @@ function ProjectDetail({
           onDelete={() => onDelete?.(project)}
         />
 
-        <div data-scroll="true" className="min-h-0 overflow-y-auto overflow-x-hidden pt-8 px-7 max-sm:px-3.5 max-sm:pt-3 max-sm:flex-1 max-sm:pb-4 pb-[60px] bg-transparent [-webkit-app-region:no-drag]">
+        <div data-scroll="true" className="titlebar-fade titlebar-fade--page row-start-2 min-h-0 overflow-y-auto overflow-x-hidden px-8 max-sm:px-3.5 max-sm:pt-3 max-sm:flex-1 max-sm:pb-4 pb-[60px] bg-transparent [-webkit-app-region:no-drag]">
           {/* Composer caps itself at --composer-max-width (640px by default);
               widen it to match the task list below. */}
           <div className="max-w-[720px] mx-auto flex flex-col gap-7 max-sm:gap-4 [--composer-max-width:720px]">
@@ -606,7 +671,7 @@ function ProjectDetail({
             {showMobileContext && (
               <div className="project-detail-mobile-context">
                 <ContextBox
-                  defaultOpen={false}
+                  collapsible
                   project={project}
                   onAddGoogleDriveFiles={onAddGoogleDriveProjectFiles}
                   onAddSharePointFiles={onAddSharePointFiles}
@@ -634,23 +699,7 @@ function ProjectDetail({
       </div>
 
       {!showMobileContext && (
-        <aside className={`project-detail-rail bg-transparent pt-[14px] px-[14px] pb-[22px] flex flex-col gap-[10px] overflow-x-hidden overflow-y-auto min-w-0 [-webkit-app-region:no-drag] [transition:opacity_var(--dur-layout)_ease] ${railOpen ? 'visible opacity-100' : 'invisible opacity-0'}`}>
-          <div className="project-detail-rail-toggle-row flex items-center justify-end gap-2 shrink-0">
-            {/* Here only while the panel shows: closed, it stays mounted but
-                hidden, and Share moves to the header's end. */}
-            {railOpen && shareControl}
-            {topShortcuts}
-            <Tooltip content={t('projectsView.collapsePanel')}>
-              <button
-                type="button"
-                onClick={() => setRailOpen(false)}
-                aria-label={t('projectsView.collapsePanel')}
-                className="project-detail-rail-toggle cursor-pointer bg-transparent hover:bg-surface-2 border-0 w-[26px] h-[26px] rounded-md inline-grid place-items-center text-ink-3 hover:text-ink [-webkit-app-region:no-drag]"
-              >
-                {Ico.panelCollapseRight(16)}
-              </button>
-            </Tooltip>
-          </div>
+        <RailPanel floating={false} open={railOpen} className={`project-detail-rail [transition:opacity_var(--dur-layout)_ease] ${railOpen ? 'visible opacity-100' : 'invisible opacity-0'}`}>
           <WorkingFolderBox project={project} />
           <ContextBox
             projects={projects}
@@ -664,7 +713,7 @@ function ProjectDetail({
             onRemoveNotionPage={onRemoveNotionProjectPage}
           />
           <ScheduledBox items={projectSchedules} onSelect={onOpenSchedule} />
-        </aside>
+        </RailPanel>
       )}
     </div>
   );
@@ -952,15 +1001,15 @@ export default function ProjectsView({
         : <ProjectSharedTags project={p} ownerName={ownerNameOf(p)} orgName={orgName} teams={teams} />,
   });
   const sections = sharingOn ? groupProjectsBySection(visibleProjects) : null;
-  const renderGrid = (list, className) => (
-    <CardGrid className={className}>
+  const renderGrid = (list) => (
+    <CardGrid>
       {list.map((p) => (
         <ProjectCard key={p.id || p.name || p.path} {...itemProps(p)} isSelected={selectedProject?.id === p.id} />
       ))}
     </CardGrid>
   );
-  const renderList = (list, className, groupProps = {}) => (
-    <ListGroup className={className} {...groupProps}>
+  const renderList = (list, groupProps = {}) => (
+    <ListGroup {...groupProps}>
       {list.map((p) => (
         <ProjectRow key={p.id || p.name || p.path} {...itemProps(p)} />
       ))}
@@ -1040,7 +1089,7 @@ export default function ProjectsView({
     // Background intentionally omitted so the gravity-field canvas
     // painted behind the React root shows through. Earlier this was
     // `background: 'var(--bg)'`, which masked the field on this view.
-    <div className="scroll-clean flex-1 overflow-y-auto flex flex-col">
+    <Page>
       {!isMobile && (
         <PageHeader
           title={t('projectsView.title')}
@@ -1089,44 +1138,42 @@ export default function ProjectsView({
         onClear={() => setSearch('')}
         // The skeleton takes the loaded layout's own wrapper classes.
         skeleton={effectiveView === 'grid' ? 'cards' : 'group'}
-        skeletonClassName={effectiveView === 'grid' ? GRID_CLASS : LIST_CLASS}
         empty={{
           icon: Ico.folder(20),
           title: t('projectsView.empty.title'),
           description: t('projectsView.empty.description'),
           // proj-new-action: hidden on phones, where the FAB is the create entry.
           action: { label: t('projectsView.empty.action'), onClick: handleNewProject, className: 'proj-new-action' },
-          className: 'mx-8 max-sm:mx-3.5 mb-8',
         }}
       >
         {sections ? (
           // "Yours" and "Shared by others", as the Artifacts page (ENG-4943).
           effectiveView === 'grid' ? (
-            <div className={`${GRID_CLASS} flex flex-col gap-6`}>
+            <div className="flex flex-col gap-6">
               {sections.map((section) => (
-                <section key={section.id} aria-label={section.title} className="flex flex-col gap-3">
-                  <div className="flex items-center gap-2 font-body text-[13px] font-semibold text-ink">
-                    <SharingSectionTitle section={section} className="m-0 text-[13px] font-semibold" />
-                    <span className="font-normal text-ink-4" data-testid="section-count">{section.projects.length}</span>
-                  </div>
-                  {renderGrid(section.projects, '')}
+                <section key={section.id} aria-label={section.title} className="flex flex-col gap-2">
+                  <GroupHeader
+                    title={<SharingSectionTitle section={section} />}
+                    description={<span data-testid="section-count">{section.projects.length}</span>}
+                  />
+                  {renderGrid(section.projects)}
                 </section>
               ))}
             </div>
           ) : (
-            <div className={`${LIST_CLASS} flex flex-col gap-6`}>
+            <div className="flex flex-col gap-6">
               {sections.map((section) => (
                 <div key={section.id}>
-                  {renderList(section.projects, '', {
+                  {renderList(section.projects, {
                     'aria-label': section.title,
-                    title: <SharingSectionTitle section={section} className="m-0 text-[13px] font-semibold" />,
+                    title: <SharingSectionTitle section={section} />,
                     description: <span data-testid="section-count">{section.projects.length}</span>,
                   })}
                 </div>
               ))}
             </div>
           )
-        ) : effectiveView === 'grid' ? renderGrid(visibleProjects, GRID_CLASS) : renderList(visibleProjects, LIST_CLASS)}
+        ) : effectiveView === 'grid' ? renderGrid(visibleProjects) : renderList(visibleProjects)}
       </CollectionState>
 
       <ProjectMenu
@@ -1161,6 +1208,6 @@ export default function ProjectsView({
           onCreateProject?.({ name: result?.name, _alreadyCreated: true });
         }}
       />
-    </div>
+    </Page>
   );
 }

@@ -23,9 +23,17 @@ export function waitForTurnEnd(taskId) {
   return { promise, cancel: () => waiters.delete(waiter) };
 }
 
+const listeners = new Set();
+/** Every turn's end, in any task: `listener(ids, {content, error})`. Returns the unsubscribe. */
+export function onAnyTurnEnd(listener) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
 /** Called by the send paths' onDone and onError with each id the task had. */
 export function reportTurnEnd(ids, { content = '', error = null, finalId = null } = {}) {
   const named = new Set((ids || []).filter(Boolean));
+  for (const listener of [...listeners]) { try { listener([...named], { content, error }); } catch { /* a listener never stops the others */ } }
   for (const waiter of [...waiters]) {
     if (!named.has(waiter.taskId)) continue;
     waiters.delete(waiter);

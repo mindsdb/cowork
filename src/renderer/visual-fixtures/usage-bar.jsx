@@ -126,7 +126,7 @@ function Case({ label, usage: view, opts, owner = true }) {
     // a page too tall to read at review size. Off the label, because several
     // cases render the same `kind`.
     <section id={slug(label)} style={{ marginBottom: 28 }}>
-      <p style={{ font: '12px/1.4 var(--font-body, system-ui)', color: 'var(--text-faint)', margin: '0 0 6px' }}>
+      <p style={{ font: '12px/1.4 var(--font-body, system-ui)', color: 'var(--ink-4)', margin: '0 0 6px' }}>
         {label}{warning ? '' : ' — nothing to show'}
       </p>
       <div style={{ width: 640, maxWidth: '100%' }}>

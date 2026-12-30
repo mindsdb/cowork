@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -117,20 +117,29 @@ describe('SharePointImportModal', () => {
   });
 
   it('stops new picks at 100', async () => {
-    const many = Array.from({ length: 101 }, (_, n) => file(`01f${n}`, `f${n}.txt`));
-    mocks.listSharePointChildren.mockResolvedValue({ items: many, cursor: null });
+    // Collapse each batch after picking it so each click only re-renders a small tree.
+    const folders = Array.from({ length: 10 }, (_, n) => folder(`batch${n}`, `Batch ${n}`));
+    mocks.listSharePointChildren.mockImplementation(async (_name, { itemId }) => ({
+      items: itemId === 'root'
+        ? [...folders, file('extra', 'extra.txt')]
+        : Array.from({ length: 10 }, (_, n) => file(`${itemId}-${n}`, `f${n}.txt`)),
+      cursor: null,
+    }));
     renderModal();
 
-    await within(tree()).findByText('f100.txt');
-    // Each pick re-renders the 101-row tree: about 4 s locally and 17 s on CI
-    // under coverage, hence the test's own timeout below.
-    const boxes = Array.from({ length: 100 }, (_, n) => screen.getByRole('checkbox', { name: `Pick f${n}.txt` }));
-    act(() => {
+    const files = within(tree());
+    await files.findByText('extra.txt');
+    for (const { name } of folders) {
+      fireEvent.click(files.getByRole('button', { name: `Expand ${name}` }));
+      await files.findByText('f9.txt');
+      const boxes = files.getAllByRole('checkbox', { name: /^Pick f\d\.txt$/ });
+      expect(boxes).toHaveLength(10);
       for (const box of boxes) fireEvent.click(box);
-    });
+      fireEvent.click(files.getByRole('button', { name: `Collapse ${name}` }));
+    }
 
     expect(screen.getByText(/100 of 100 picked/)).toBeInTheDocument();
-    expect(screen.getByRole('checkbox', { name: 'Pick f100.txt' })).toHaveAttribute('data-disabled');
+    expect(screen.getByRole('checkbox', { name: 'Pick extra.txt' })).toHaveAttribute('data-disabled');
   }, 30_000);
 
   it('imports the picks in one request, shows the result and announces the new files', async () => {

@@ -67,6 +67,13 @@ export interface HelperAnyWindow {
   on_screen: boolean;
   /** Its desktop's number; null when minimised or unknown. */
   desktop: number | null;
+  /** Its bounds in global points (the helper sends them since v1.8); absent from older helpers. */
+  x?: number;
+  y?: number;
+  width?: number;
+  height?: number;
+  /** Its app is hidden (cmd+H); absent from older helpers. */
+  hidden?: boolean;
 }
 
 export interface HelperWindows {
@@ -76,7 +83,8 @@ export interface HelperWindows {
   /** v1.7: every regular app that runs, front first, then those on screen, then the rest (other Spaces, full screen). A helper before it: absent. */
   running?: HelperRunningApp[];
   /** v1.8: the desktops and the one the person is on; null without them (a PC, or no Space calls). */
-  desktops?: { current: number | null; list: HelperDesktop[] } | null;
+  // switch_on_activate, keys: how a go-to can reach another desktop (helper, ENG-5836).
+  desktops?: { current: number | null; list: HelperDesktop[]; switch_on_activate?: boolean; keys?: { arrows?: boolean; desktop_n?: number[] } } | null;
   /** v1.8: every normal window of every app, on any desktop, front to back. */
   everywhere?: HelperAnyWindow[];
 }
@@ -153,8 +161,12 @@ const OTHER_DESKTOP = /\b(?:other|another|second|next|previous|different)\s+(?:d
  * name only part of ("fixture list" is "Fixture list", not "Fixture list 2"), and a one-letter word
  * counts ("harness-b"). Null when the app has no window anywhere.
  */
-export function pickWindow(windows: HelperAnyWindow[], { words = '', recent = '', recentDesktop = null as number | null, current = null as number | null, desktop = null as number | null } = {}): HelperAnyWindow | null {
-  const mine = windows.filter((w) => !w.own);
+export function pickWindow(windows: HelperAnyWindow[], { words = '', recent = '', recentDesktop = null as number | null, current = null as number | null, desktop = null as number | null, displays = [] as DisplayBounds[] } = {}): HelperAnyWindow | null {
+  const ours = windows.filter((w) => !w.own);
+  // A real window only (the owner's 04:35 call: Chrome's untitled helper window was picked three times, 5 s each, and
+  // never came to the front): a title and a window's size, when the app has one such; else what there is.
+  const standard = ours.filter((w) => isStandardWindow(w, displays));
+  const mine = standard.length ? standard : ours;
   if (!mine.length) return null;
   const said = new Set(String(words).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w && !NOT_TITLE_WORDS.has(w)));
   const elsewhere = OTHER_DESKTOP.test(words);
@@ -170,6 +182,17 @@ export function pickWindow(windows: HelperAnyWindow[], { words = '', recent = ''
     return points;
   };
   return mine.map((w, i) => ({ w, i, s: score(w) })).sort((a, b) => b.s - a.s || a.i - b.i)[0].w;
+}
+
+/** A window a person uses: a size a window has (bounds unknown count as one: an older helper), and a title, unless it
+    is on screen now (the window the person sees, an app's untitled front window); an untitled window elsewhere is an
+    app's own helper window. "On screen" is on a display, when the displays are known: an untitled window parked off
+    every display (the owner-calls Chrome case) is a helper window too. */
+export const WINDOW_MIN = { width: 200, height: 120 };
+export function isStandardWindow(w: HelperAnyWindow, displays: DisplayBounds[] = []): boolean {
+  if (!String(w.title ?? '').trim() && (!w.on_screen || offDisplays(w, displays))) return false;
+  if (typeof w.width === 'number' && typeof w.height === 'number') return w.width >= WINDOW_MIN.width && w.height >= WINDOW_MIN.height;
+  return true;
 }
 
 /** The names of the apps that run, this app never: the front one, those with a window on screen, then the rest. */
@@ -225,6 +248,15 @@ const GRID = 12;
 const inside = (x: number, y: number, r: { x: number; y: number; width: number; height: number }) =>
   x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height;
 
+/** A window with bounds less than half of which is on the displays (with displays known): parked off screen, as
+    macOS leaves a window moved off every display with an edge still showing. */
+export function offDisplays(w: { x?: number; y?: number; width?: number; height?: number }, displays: DisplayBounds[]): boolean {
+  if (!displays.length || typeof w.x !== 'number' || typeof w.y !== 'number' || typeof w.width !== 'number' || typeof w.height !== 'number' || w.width <= 0 || w.height <= 0) return false;
+  const { x, y, width, height } = w;
+  const shown = displays.reduce((sum, d) => sum + Math.max(0, Math.min(x + width, d.x + d.width) - Math.max(x, d.x)) * Math.max(0, Math.min(y + height, d.y + d.height) - Math.max(y, d.y)), 0);
+  return shown < (width * height) / 2;
+}
+
 /** The display a window is on: the one holding its centre (the nearest one's id otherwise, or null). */
 export function displayOf(w: { x: number; y: number; width: number; height: number }, displays: DisplayBounds[]): number | null {
   const cx = w.x + w.width / 2;
@@ -255,11 +287,31 @@ export function visibleFractions(windows: HelperWindow[], displays: DisplayBound
   });
 }
 
+/**
+ * Which window is in front: the topmost one a person uses. A tiny window (a status bubble, a hover card's sliver) is
+ * passed over, and so is an untitled one when its app has a titled window of a window's size under it (pass 13: the
+ * browser's untitled bubble on top made the front window "", so its place, its window ref and its steps were wrong).
+ * An app whose only window is untitled keeps it; with no window a person uses, the topmost. -1 with no windows.
+ */
+export function frontWindowIndex(windows: HelperWindow[]): number {
+  if (!windows.length) return -1;
+  const sized = (w: HelperWindow) => !(typeof w.width === 'number' && typeof w.height === 'number') || (w.width >= WINDOW_MIN.width && w.height >= WINDOW_MIN.height);
+  const titled = (w: HelperWindow) => Boolean(String(w.title ?? '').trim());
+  const i = windows.findIndex((w, k) => sized(w) && (titled(w) || !windows.slice(k + 1).some((u) => u.pid === w.pid && sized(u) && titled(u))));
+  return i >= 0 ? i : 0;
+}
+
+/** The front window's id: the on-screen window that is the front one (its app and title), else the topmost on screen. */
+export function frontWindowId(everywhere: HelperAnyWindow[], front: { app: string; title: string } | null | undefined): number | null {
+  const mine = everywhere.filter((w) => w.on_screen && !w.own);
+  return (front ? mine.find((w) => w.app === front.app && w.title === front.title) : undefined)?.id ?? mine[0]?.id ?? null;
+}
+
 /** The screen as the person sees it: the frontmost window, the other visible ones, and the displays, active first. */
 export function screenLayout(read: HelperWindows, displays: DisplayBounds[], fractions = visibleFractions(read.windows || [], displays)): ScreenLayout {
   const windows = read.windows || [];
-  // The topmost normal window is the one in front; with none, the active app.
-  const frontIndex = windows.length ? 0 : -1;
+  // The topmost window a person uses is the one in front; with none, the active app.
+  const frontIndex = frontWindowIndex(windows);
   const frontWindow = frontIndex >= 0 ? windows[frontIndex] : null;
   const front = frontWindow
     ? { app: frontWindow.app, title: frontWindow.title || '', own: frontWindow.own, display: displayOf(frontWindow, displays) }

@@ -11,7 +11,7 @@ import { axeViolations } from './helpers/axe';
 // is where the first line ends: at the column's right edge, within one word.
 
 const PAGES = [
-  { view: 'scheduled', title: 'Scheduled Tasks', action: 'Schedule task' },
+  { view: 'action', title: 'Reports', action: 'New report' },
   { view: 'artifacts', title: 'Artifacts', action: null },
 ] as const;
 

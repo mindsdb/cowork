@@ -60,6 +60,19 @@ describe('useOriginChatAction', () => {
     act(() => result.current.onSelect());
     expect(close).toHaveBeenCalledTimes(1);
     expect(chats.open).toHaveBeenCalledWith(ORIGIN);
+    expect(chats.open.mock.calls[0]).toHaveLength(1);
+    expect(close.mock.invocationCallOrder[0]).toBeLessThan(chats.open.mock.invocationCallOrder[0]);
+  });
+
+  it('closes the preview, then docks the origin chat beside it, on click', async () => {
+    const chats = host();
+    const card = artifact();
+    const { result, close } = setup({ chats, artifact: card, dock: () => ({ view: { scroll: 40 } }) });
+    await waitFor(() => expect(result.current.disabled).toBe(false));
+
+    act(() => result.current.onSelect());
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(chats.open).toHaveBeenCalledWith(ORIGIN, { dock: { artifact: card, view: { scroll: 40 } } });
     expect(close.mock.invocationCallOrder[0]).toBeLessThan(chats.open.mock.invocationCallOrder[0]);
   });
 

@@ -11,6 +11,9 @@
     "save": "Salva",
     "cancel": "Annulla",
     "revoke": "Revoca",
+    "revokeTitle": "Revocare «{name}»?",
+    "revokeMessage": "Questo computer non potrà più eseguire attività di codice. Per usarlo di nuovo, collegalo con un nuovo codice.",
+    "revoking": "Revoca in corso…",
     "thisComputer": "Questo computer",
     "online": "Online",
     "offline": "Offline",
@@ -77,6 +80,8 @@
     "onlyWhenNeededTitle": "Mostra il browser solo quando c'è bisogno di me",
     "onlyWhenNeededHelp": "Disattivalo per vedere sempre il browser e guardare {agent} navigare. Divertente per alcuni, noioso per altri.",
     "onlyWhenNeededLearn": "Informazioni sul mostrare il browser solo quando serve",
+    "learnFromSitesTitle": "Impara dai siti",
+    "learnFromSitesHelp": "{agent} tiene brevi note su come funziona ogni sito e le rilegge alla visita successiva, per sprecare meno passaggi. Le note restano su questo computer. Dopo un'attività nel browser, un modello le scrive a partire dai passaggi eseguiti, senza il testo della pagina.",
     "decisionsAskAdmin": "Chiedi al tuo amministratore di configurare un modello di decisione per usare il browser.",
     "decisionsSetUp": "Per scegliere i suoi passi rapidamente, {agent} ha bisogno di un modello di decisione. Aggiungi il suo endpoint e la chiave API, poi provalo.",
     "decisionsRemoved": "Disattivato: non c'è più un modello di decisione.",
@@ -96,7 +101,6 @@
     "unavailable": "Non disponibile",
     "codeModeTitle": "Modalità codice",
     "enableCodeMode": "Attiva Modalità codice",
-    "enabledSubtitle": "Code è disponibile su questo computer.",
     "disabledSubtitle": "Crea, testa e rivedi il codice con un agente su questo computer.",
     "groupTitle": "Agente di codice",
     "agentTitle": "Agente",
@@ -212,5 +216,26 @@
     "notSaved": "Impossibile salvare il modello decisionale ({error}). Riprova.",
     "showMore": "Mostra di più",
     "showLess": "Mostra meno"
+  },
+  "webSearch": {
+    "title": "Ricerca web",
+    "providerTitle": "Fornitore di ricerca",
+    "subtitle": "Dove vengono eseguite le ricerche web di {agent}.",
+    "provider": "Fornitore",
+    "url": "URL dell’endpoint",
+    "key": "Chiave API",
+    "keySaved": "Salvata. Digita per sostituirla.",
+    "test": "Prova",
+    "testing": "Prova in corso…",
+    "passed": "La ricerca funziona ({ms} ms).",
+    "failed": "Ricerca non riuscita: {error}",
+    "providers": {
+      "mindshub": "MindsHub (Exa) — inclusa",
+      "none": "Nessuna — niente ricerca anticipata; solo la ricerca del modello",
+      "exa": "Exa",
+      "exa-compatible": "Compatibile con Exa (URL personalizzato)",
+      "brave": "Brave"
+    },
+    "explainer": "La ricerca anticipata mostra le fonti e risponde alle domande web semplici in pochi secondi."
   }
 }

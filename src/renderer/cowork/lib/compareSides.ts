@@ -6,6 +6,7 @@ import { offeredModels, type ModelPickerSource } from './modelPickerOptions';
 import { offersBilling } from './billingLinks';
 import { budgetScopeOf } from './budgetScope';
 import i18n from '../../lib/i18n';
+import { formatDuration } from './duration';
 import type { ComparisonCostProps } from './analytics';
 
 /* User-facing copy, translated when it is read (never at import). */
@@ -277,16 +278,6 @@ export function titleFromPrompt(text: string | null | undefined, max = 80): stri
   const line = String(text || '').trim().split('\n')[0].trim();
   if (line.length <= max) return line;
   return `${line.slice(0, max - 1).trimEnd()}…`;
-}
-
-/** "12s", "3m 04s", "1h 02m" -- a duration short enough for a pane header. */
-export function formatDuration(ms: number | null | undefined): string {
-  if (ms === null || ms === undefined || !Number.isFinite(ms) || ms < 0) return '—';
-  const seconds = Math.round(ms / 1000);
-  if (seconds < 60) return `${seconds}s`;
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes}m ${String(seconds % 60).padStart(2, '0')}s`;
-  return `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}m`;
 }
 
 /**

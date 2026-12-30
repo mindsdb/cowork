@@ -17,7 +17,7 @@ import { useEffect, useState } from 'react';
 import Ico from '../../components/Icons';
 import { ToggleGroup } from '../../components/ui/ToggleGroup';
 import { Switch } from '../../components/ui/Switch';
-import { Badge, Button, Checkbox, Combobox, Input, Textarea } from '../../components/ui';
+import { Badge, Button, Checkbox, Combobox, Input, Textarea, Tooltip } from '../../components/ui';
 import { Section, SettingsGroup } from './settingsLayout';
 import { fetchStyles, updateOrgAppearance } from '../../api';
 import { trackSettingsChanged } from '../../lib/analytics';
@@ -41,9 +41,9 @@ import {
 } from '../../../lib/orgBranding';
 
 const COLOR_SWATCH_INPUT =
-  'w-[64px] h-[32px] p-0.5 border border-solid border-line-2 rounded-md bg-surface cursor-pointer disabled:cursor-not-allowed';
+  'w-[64px] h-[32px] p-0.5 border border-solid border-line rounded-md bg-surface cursor-pointer disabled:cursor-not-allowed';
 const IMAGE_PREVIEW =
-  'h-8 max-w-[160px] object-contain rounded-md border border-solid border-line-2 bg-surface p-1';
+  'h-8 max-w-[160px] object-contain rounded-md border border-solid border-line bg-surface p-1';
 const NOT_SET = 'none';
 // For saveErrorMessage, which runs outside a component.
 const tr = sharedTranslator('settings');
@@ -344,13 +344,13 @@ export default function OrgBrandingFields({ branding, onSaved, onDraftChange }) 
                 aria-label={t('branding.sidebarTitle.customAriaLabel')}
               />
               {(titleError || titleBlank) && (
-                <div id="org-sidebar-title-error" role="alert" className="text-[12px] text-danger">
+                <div id="org-sidebar-title-error" role="alert" className="text-sm text-danger">
                   {titleError || t('branding.sidebarTitle.required')}
                 </div>
               )}
             </>
           )}
-          <div className="text-[12px] text-ink-3" data-testid="sidebar-title-preview">
+          <div className="text-sm text-ink-3" data-testid="sidebar-title-preview">
             {t('branding.sidebarTitle.preview')} <span className="font-semibold text-ink-2">{shownTitle}</span>
           </div>
         </div>
@@ -362,7 +362,7 @@ export default function OrgBrandingFields({ branding, onSaved, onDraftChange }) 
       >
         <div className="flex flex-wrap items-center gap-3">
           {branding.iconUrl && (
-            <img src={branding.iconUrl} alt={t('branding.logo.iconAlt')} className="w-8 h-8 object-contain rounded-md border border-solid border-line-2 bg-surface" />
+            <img src={branding.iconUrl} alt={t('branding.logo.iconAlt')} className="w-8 h-8 object-contain rounded-md border border-solid border-line bg-surface" />
           )}
           {branding.logoUrl && <img src={branding.logoUrl} alt={t('branding.logo.logoAlt')} className={IMAGE_PREVIEW} />}
           {branding.logoDarkUrl && (
@@ -371,9 +371,11 @@ export default function OrgBrandingFields({ branding, onSaved, onDraftChange }) 
           {!branding.iconUrl && !branding.logoUrl && !branding.logoDarkUrl && (
             <span className="text-sm text-ink-3">{t('branding.logo.noneSet')}</span>
           )}
-          <Button variant="subtle" className="whitespace-nowrap" onClick={() => openExternal(consoleLink)} title={t('branding.logo.opensInBrowser')}>
-            {t('branding.logo.editInConsole')} {Ico.arrowUpRight(12)}
-          </Button>
+          <Tooltip content={t('branding.logo.opensInBrowser')}>
+            <Button variant="subtle" className="whitespace-nowrap" onClick={() => openExternal(consoleLink)}>
+              {t('branding.logo.editInConsole')} {Ico.arrowUpRight(12)}
+            </Button>
+          </Tooltip>
         </div>
       </Section>
 
@@ -545,7 +547,7 @@ export default function OrgBrandingFields({ branding, onSaved, onDraftChange }) 
           placeholder={canEdit ? t('branding.guidelines.placeholder') : t('branding.logo.noneSet')}
         />
         {canEdit && (
-          <div className="text-[11.5px] text-ink-4 mt-1">
+          <div className="text-sm text-ink-4 mt-1">
             {(draft.guidelines ?? '').length} / {GUIDELINES_MAX_LENGTH}
           </div>
         )}
@@ -556,11 +558,11 @@ export default function OrgBrandingFields({ branding, onSaved, onDraftChange }) 
       {canEdit && (
         changed ? (
           <div
-            className="sticky bottom-0 flex items-center gap-3 py-3 px-3 my-2 rounded-lg border border-solid border-line-2 bg-surface-2"
+            className="sticky bottom-0 flex items-center gap-3 py-3 px-3 my-2 rounded-lg border border-solid border-line bg-surface-2"
             role="region"
             aria-label={t('branding.footer.ariaLabel')}
           >
-            <div role="status" aria-live="polite" className="flex-1 text-[13px] font-medium text-ink-2">
+            <div role="status" aria-live="polite" className="flex-1 text-13 font-medium text-ink-2">
               {status.state === 'error' ? <span className="text-danger">{status.message}</span>
                 : status.state === 'saving' ? t('branding.footer.saving')
                   : t('branding.footer.unsaved')}
@@ -570,7 +572,7 @@ export default function OrgBrandingFields({ branding, onSaved, onDraftChange }) 
           </div>
         ) : (
           <div className="flex items-center gap-3 py-3">
-            <div role="status" aria-live="polite" className="flex-1 text-[13px] font-medium text-ink-3">
+            <div role="status" aria-live="polite" className="flex-1 text-13 font-medium text-ink-3">
               {status.state === 'saved' ? t('branding.footer.saved') : t('branding.footer.clean')}
             </div>
             <Button variant="primary" disabled>{t('branding.footer.save')}</Button>

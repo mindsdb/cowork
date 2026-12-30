@@ -171,14 +171,14 @@ export default function CustomMcpDetailSection({ connection, onDisconnect, confi
   return (
     <>
       <div className="section-label mb-2">{t('customMcp.detail.server')}</div>
-      <div className="mb-5 flex flex-col gap-1 rounded-lg border border-solid border-line py-3 px-[14px]">
+      <div className="mb-5 flex flex-col gap-1 rounded-lg border border-solid border-line py-3 px-3.5">
         <div className="text-sm font-medium text-ink">{summary?.label || connection.user_label || connection.name}</div>
-        {serverUrl && <div className="break-all text-[12px] text-ink-3">{serverUrl}</div>}
+        {serverUrl && <div className="break-all text-sm text-ink-3">{serverUrl}</div>}
       </div>
 
       <div className="section-label mb-2">{t('customMcp.detail.tools')}</div>
-      <div className="mb-5 flex flex-col gap-2.5 rounded-lg border border-solid border-line py-3 px-[14px]">
-        <div className="text-[12px] leading-normal text-ink-3">{t('customMcp.detail.toolsIntro')}</div>
+      <div className="mb-5 flex flex-col gap-2.5 rounded-lg border border-solid border-line py-3 px-3.5">
+        <div className="text-sm leading-normal text-ink-3">{t('customMcp.detail.toolsIntro')}</div>
         {tools === null && <Spinner className="text-ink-3" />}
         {toolsError && <Alert variant="warning">{toolsError}</Alert>}
         {staleCode && (
@@ -188,17 +188,17 @@ export default function CustomMcpDetailSection({ connection, onDisconnect, confi
           </Alert>
         )}
         {tools?.length === 0 && !toolsError && (
-          <div className="text-[12px] italic text-ink-4">{t('customMcp.detail.noTools')}</div>
+          <div className="text-sm italic text-ink-4">{t('customMcp.detail.noTools')}</div>
         )}
         {tools?.map((tool) => (
           <div key={tool.name} className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <div className="flex items-center gap-2 text-[13px] text-ink">
+              <div className="flex items-center gap-2 text-13 text-ink">
                 <span className="break-all">{tool.name}</span>
                 {tool.readOnly && <Badge>{t('skillCard.readOnly')}</Badge>}
               </div>
-              {tool.description && <div className="text-[12px] text-ink-3">{tool.description}</div>}
-              {toolNote(t, tool) && <div className="text-[12px] text-ink-2">{toolNote(t, tool)}</div>}
+              {tool.description && <div className="text-sm text-ink-3">{tool.description}</div>}
+              {toolNote(t, tool) && <div className="text-sm text-ink-2">{toolNote(t, tool)}</div>}
             </div>
             <Switch
               size="sm"
@@ -209,17 +209,17 @@ export default function CustomMcpDetailSection({ connection, onDisconnect, confi
             />
           </div>
         ))}
-        {switchError && <div className="text-[12px] text-danger">{switchError}</div>}
+        {switchError && <div className="text-sm text-danger">{switchError}</div>}
       </div>
 
       <div className="mb-5 flex flex-col gap-2.5">
         {loginHosts && (
-          <div className="flex flex-col gap-2 rounded-lg border border-solid border-line py-3 px-[14px]" role="group" aria-label={t('customMcp.confirmHosts')}>
+          <div className="flex flex-col gap-2 rounded-lg border border-solid border-line py-3 px-3.5" role="group" aria-label={t('customMcp.confirmHosts')}>
             <p className="m-0 text-sm text-ink">{t('customMcp.confirmHosts')}</p>
             <ul className="m-0 list-disc pl-5 text-sm font-medium text-ink">
               {loginHosts.map((loginHost) => <li key={loginHost}>{loginHost}</li>)}
             </ul>
-            <p className="m-0 text-[12px] text-ink-2">{t('customMcp.confirmHostsHelp')}</p>
+            <p className="m-0 text-sm text-ink-2">{t('customMcp.confirmHostsHelp')}</p>
           </div>
         )}
         {reconnect.status === 'error' && <Alert variant="danger">{reconnect.message}</Alert>}

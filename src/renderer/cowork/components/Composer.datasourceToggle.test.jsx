@@ -95,11 +95,4 @@ describe('the connector toggles', () => {
     expect(await screen.findByRole('switch', { name: /Analytics/i })).toHaveAttribute('aria-checked', 'false');
     expect(screen.getByRole('switch', { name: /Gmail/ })).toHaveAttribute('aria-checked', 'true');
   });
-
-  it('says when a change takes effect', async () => {
-    renderComposer();
-    await openTheConnectorsMenu();
-
-    expect(await screen.findByText(/applies from your next message/i)).toBeInTheDocument();
-  });
 });

@@ -248,7 +248,6 @@ describe('GalleryColumn example', () => {
     await user.click(rows()[1]);
     expect(screen.getByText('The brief is done.')).toBeInTheDocument();
     expect(screen.getByText(/Built with MindsHub Air · About 3 minutes/)).toBeInTheDocument();
-    expect(screen.getByText('Runs it now on sample data, as a new task.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Try this example' }));
     expect(onStart).toHaveBeenCalledWith(expect.objectContaining({ id: 'research-a-prospect-and-draft-outreach' }), true);
   });
@@ -260,14 +259,14 @@ describe('GalleryColumn example', () => {
     }, `${CONSOLE}/gallery-examples/manifest.json`);
     const { user } = setup({ manifest: rates });
     await user.click(screen.getByRole('button', { name: /Make a report that updates itself/ }));
-    expect(screen.getByText('Runs it now on public data, as a new task.')).toBeInTheDocument();
+    await user.hover(screen.getByRole('button', { name: 'Try this example' }));
+    expect(await screen.findByText('Runs it now on public data, as a new task.')).toBeInTheDocument();
   });
 
   it('only fills the box for an example that can take the person\'s file', async () => {
     const { user, onStart } = setup();
     await user.click(rows()[2]);
     expect(screen.queryByRole('button', { name: 'Try this example' })).not.toBeInTheDocument();
-    expect(screen.getByText('Puts the message in the box. Nothing runs until you press Send.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Start from this example' }));
     expect(onStart).toHaveBeenCalledWith(expect.objectContaining({ id: 'turn-a-bank-statement-into-a-spreadsheet' }), false);
   });
@@ -297,7 +296,6 @@ describe('GalleryColumn example', () => {
     const { user, onStart } = setup(props);
     await user.click(rows()[1]);
     expect(screen.queryByRole('button', { name: 'Try this example' })).not.toBeInTheDocument();
-    expect(screen.getByText('Puts the message in the box. Nothing runs until you press Send.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Start from this example' }));
     expect(onStart).toHaveBeenCalledWith(expect.objectContaining({ id: 'research-a-prospect-and-draft-outreach' }), false);
   });
