@@ -128,14 +128,7 @@
     "sentBack": {
       "group": "La tua nota e perché {agent} non si è avviato",
       "noteTitle": "La tua nota per la prossima esecuzione",
-      "revised": {
-        "start_work": "Hai rivisto il piano al passaggio · {time}",
-        "build": "Hai rivisto la build al passaggio · {time}",
-        "review": "Hai rivisto la revisione al passaggio · {time}",
-        "debug": "Hai rivisto il debug al passaggio · {time}",
-        "answer": "Hai rivisto la risposta al passaggio · {time}",
-        "pr_review": "Hai rivisto la revisione della PR al passaggio · {time}"
-      },
+      "sent": "Hai rimandato indietro il lavoro a {agent} · {time}",
       "refusedTitle": "La nuova esecuzione di {agent} non è partita",
       "extraFolder": "Una delle cartelle aggiuntive del progetto manca, è stata spostata o non è leggibile: {folder}. Riavvia {agent} quando la cartella sarà di nuovo disponibile.",
       "extraFolderUnnamed": "Una delle cartelle aggiuntive del progetto manca, è stata spostata o non è leggibile. Riavvia {agent} quando la cartella sarà di nuovo disponibile.",
@@ -152,6 +145,18 @@
     "notNow": "Non ora",
     "signOff": "Dai il benestare",
     "sendBack": "Rimanda indietro",
+    "sendBackTo": {
+      "open": "Rimanda a {agent}",
+      "note": "Nota per la nuova esecuzione di {agent}",
+      "placeholder": "Cosa deve cambiare {agent}?",
+      "send": "Esegui di nuovo {agent}",
+      "keepsDraft": "{agent} avvia una nuova esecuzione e rivede questa bozza con la tua nota.",
+      "keepsCommits": "{agent} avvia una nuova esecuzione su questo branch. Mantiene i commit e pianifica di nuovo prima di scrivere codice.",
+      "keepsCommitsThen": "{agent} avvia una nuova esecuzione su questo branch. Mantiene i commit e pianifica di nuovo prima di scrivere codice. {next} viene eseguita di nuovo dopo il tuo benestare a {agent}.",
+      "draft": "Bozza di {agent}",
+      "report": "Rapporto di {agent}",
+      "openReport": "Apri rapporto"
+    },
     "signOffTo": {
       "start": {
         "start_work": "Avvia pianificazione",
@@ -167,16 +172,6 @@
       "postReview": "Pubblica la revisione"
     },
     "signOffStarts": "Dai il benestare a {agent} e avvia {next}",
-    "revise": {
-      "start_work": "Rivedi pianificazione",
-      "build": "Rivedi implementazione",
-      "review": "Rivedi revisione",
-      "debug": "Rivedi debug",
-      "answer": "Rivedi risposta",
-      "pr_review": "Rivedi revisione PR"
-    },
-    "reviseNote": "Nota per {agent}",
-    "revisePlaceholder": "Cosa deve cambiare {agent}?",
     "nextPicks": "Scelte per {agent}: {picks}",
     "nextPicksTitle": "Scelte per {agent}",
     "stopHere": {

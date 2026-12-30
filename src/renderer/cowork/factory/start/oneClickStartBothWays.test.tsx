@@ -357,11 +357,11 @@ async function take(step: Step): Promise<void> {
     }
     case 'ask opens': return act(async () => opensNext());
     case 'send back': {
-      await press(find(/^Revise/));
+      await press(find(/^Send back/));
       const note = screen.getAllByRole('dialog').flatMap(dialog => within(dialog).queryAllByRole('textbox'))[0];
       fireEvent.change(note, { target: { value: 'Try again.' } });
       await pass(10);
-      fireEvent.click(find(/^Revise/)!);
+      fireEvent.click(find(/^Run .* again/)!);
       return;
     }
     case 'pick': return act(async () => chooseNextPick(state.open_asks[0], step.pick));

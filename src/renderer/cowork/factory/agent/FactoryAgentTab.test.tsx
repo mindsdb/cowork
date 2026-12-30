@@ -3019,7 +3019,7 @@ describe("an agent's sign-off on its page", () => {
     const dialog = await screen.findByRole('dialog');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Send back' }));
     await userEvent.type(within(dialog).getByRole('textbox', { name: 'Note for the next run' }), 'Pin the link to the commit.');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Send back' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Run again' }));
     expect(view.answer).toHaveBeenCalledExactlyOnceWith('gate', { decision: 'send_back', opened_seq: 6, note: 'Pin the link to the commit.' });
   });
 

@@ -60,7 +60,7 @@ import { WorkItemActionsProvider } from '../cowork/factory/keys/workItemActions'
    as the rows of the agent page and the work item page, in full in the
    coordinator panel, short and long, at the narrowest width, for Review,
    after a restart and with input that didn't type, and Plan's sign-off row
-   with Revise plan, its picks pill joined to Start build, and Stop here in
+   with Send back to Plan, its picks pill joined to Start build, and Stop here in
    its ⋯ menu at the narrowest width, ?case=plan-picks the
    plan ask's Effort and Ultracode rows in R7-PlanAsk's four cases
    (the second case after Use the suggestion), ?case=chat the agent's
@@ -571,7 +571,7 @@ const noop = () => {};
 const closeNothing = () => false;
 const answerNothing = async () => {};
 /* Plan's sign-off in a work item that runs Build and Review, in the hand-off
-   board's order: Revise plan, then Build's picks joined to Start build ⌘↵,
+   board's order: Send back to Plan, then Build's picks joined to Start build ⌘↵,
    then ⋯ with Stop here. Build's sign-off before its draft PR opens no next
    agent, so its Open draft PR has no picks. */
 /* Build's effort: Xhigh in D-NextMore-Line-eng5314-r2's state (&before=layers), else High. */

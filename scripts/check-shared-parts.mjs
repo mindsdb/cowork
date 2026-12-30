@@ -151,9 +151,9 @@ export const EXCEPTIONS = [
   ...restyles(TRAY, "A sent thread's buttons wrap in the page's narrow margin.", '.library-send-thread .btn'),
   // A Button an approved design draws its own way.
   ...restyles(STAGE_ROW, "The stage row's Answer is filled while its popover is open.", 'body .factory-stage-row .btn.factory-stage-row__answer[data-popup-open]'),
-  ...restyles(ASK_CARDS, "A hand-off's Revise is quiet text in the body's ink.",
-    '.factory-ask__buttons > .btn.subtle.factory-ask__revise',
-    '.factory-ask__buttons > .btn.subtle.factory-ask__revise:is(:hover, [aria-expanded="true"])'),
+  ...restyles(ASK_CARDS, "A hand-off's Send back is quiet text in the body's ink.",
+    '.factory-ask__buttons > .btn.subtle.factory-ask__send-back',
+    '.factory-ask__buttons > .btn.subtle.factory-ask__send-back:is(:hover, [aria-expanded="true"])'),
   ...restyles(ASK_CARDS, "A hand-off's way forward joins the pill before it, so it has no corners on that side.",
     '.factory-ask__way-forward > .btn.primary',
     '.factory-ask__way-forward > .factory-ask__next-picks ~ .btn.primary',
