@@ -959,6 +959,41 @@ html[data-thin-scrollbars] .scroll-clean,
 .chat-reconnecting { margin-left: var(--space-2-5); color: var(--ink-3); white-space: nowrap; }
 .chat-reconnecting.is-countdown { display: block; margin: var(--space-1) 0 0; white-space: normal; }
 .chat-reconnecting.is-quiet { display: block; margin: 0; white-space: normal; }
+
+/* An ask_user card's row form (ENG-6108): each row's name, then its choices;
+   the name sits above them in a narrow pane or on a phone (the pane's width,
+   a container query, not the window's). */
+.ask-user-rows-pane { container-type: inline-size; }
+.ask-user-rows { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: center; gap: var(--space-2) var(--space-3); }
+.ask-user-row { display: contents; }
+.ask-user-row-name { font-size: 12px; color: var(--ink-3); }
+.ask-user-rows > .flex { grid-column: 1 / -1; }
+@container (max-width: 440px) {
+  .ask-user-rows { grid-template-columns: minmax(0, 1fr); row-gap: var(--space-1); }
+  .ask-user-row-name { margin-top: var(--space-1); }
+}
+.ask-user-more { border: 0; background: transparent; padding: var(--space-1) var(--space-2); border-radius: 6px; font: inherit; font-size: 12px; color: var(--ink-3); cursor: pointer; }
+.ask-user-more:hover:enabled { color: var(--ink); background: var(--surface-3); }
+.ask-user-more:disabled { cursor: default; opacity: 0.6; }
+
+/* Voices (ENG-6108): a ▶ for the sample, the name and what it sounds like, the choice. */
+.voice-choices { display: flex; flex-direction: column; gap: 2px; }
+.voice-choice { display: flex; align-items: center; gap: var(--space-2); }
+.voice-choice-radio { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-3); padding: var(--space-1-5, 6px) var(--space-2); border-radius: 8px; cursor: pointer; }
+.voice-choice-radio:hover { background: var(--surface-3); }
+.voice-choice-radio[data-checked] { background: color-mix(in srgb, var(--accent) 10%, transparent); box-shadow: inset 0 0 0 1px var(--accent); }
+.voice-choice-unavailable { flex-basis: 100%; font-size: 11.5px; color: var(--ink-4); }
+.voice-choice-text { display: flex; min-width: 0; flex: 1; align-items: baseline; gap: var(--space-2); flex-wrap: wrap; }
+.voice-choice-name { font-size: 13.5px; color: var(--ink); }
+.voice-choice-traits { font-size: 12px; color: var(--ink-4); }
+.voice-preview-btn { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 28px; height: 28px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--ink-2); cursor: pointer; }
+.voice-preview-btn.is-sm { width: 22px; height: 22px; }
+.voice-preview-btn:hover { color: var(--ink); border-color: var(--line-2); }
+.voice-preview-btn[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
+.voice-preview-btn[data-status="failed"] { color: var(--ink-4); }
+@media (pointer: coarse) { .voice-preview-btn { width: 36px; height: 36px; } }
+.voice-library-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.voice-library-search { flex: 1 1 200px; min-width: 0; }
 .chat-reconnecting__dots span { animation: typing 1.2s infinite both; }
 .chat-reconnecting__dots span:nth-child(2) { animation-delay: 0.2s; }
 .chat-reconnecting__dots span:nth-child(3) { animation-delay: 0.4s; }

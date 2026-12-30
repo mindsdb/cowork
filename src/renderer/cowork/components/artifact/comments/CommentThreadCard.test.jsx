@@ -440,3 +440,19 @@ describe('CommentThreadCard replies', () => {
     expect(onRequestDelete).toHaveBeenCalledWith({ threadId: 'thread-1', replyId: 'r-mine' });
   });
 });
+
+describe('CommentThreadCard on a video (ENG-6072)', () => {
+  it('shows when a time comment is, in place of "pinned"', () => {
+    render(
+      <CommentThreadCard
+        thread={{ ...THREAD, selector: JSON.stringify({ kind: 'time', start: 12, end: 15 }) }}
+        viewer={{ user_id: 'owner', role: 'owner' }}
+        onStatus={vi.fn()}
+      />,
+    );
+    const chip = screen.getByTestId('comment-time');
+    expect(chip).toHaveTextContent('0:12–0:15');
+    expect(chip).toHaveTextContent('from 0:12 to 0:15');
+    expect(screen.queryByText('pinned')).not.toBeInTheDocument();
+  });
+});

@@ -908,11 +908,11 @@ describe('the stage row', () => {
     });
     const end = () => region().querySelector<HTMLElement>('.factory-stage-row__line .factory-stage-row__end')!;
 
-    it('ends the line with Revise build, the picks and Start review, with no Details, and draws no row for it', async () => {
+    it('ends the line with Send back to Build, the picks and Start review, with no Details, and draws no row for it', async () => {
       line([signOff(true)]);
       await waitFor(() => expect(end()).not.toBeEmptyDOMElement());
       expect(within(end()).getAllByRole('button').map(button => button.textContent))
-        .toEqual(['Revise build', 'Claude · Opus 5.5 · High', 'Start reviewCtrl+↵']);
+        .toEqual(['Send back to Build', 'Claude · Opus 5.5 · High', 'Start reviewCtrl+↵']);
       expect(within(end()).getByRole('button', { name: 'Start review' })).toHaveClass('primary');
       expect(within(end()).getByRole('group', { name: 'Sign-off Build is done: the fix and its test.' })).toHaveAttribute('data-factory-ask', 's1');
       expect(stepsOf('Build').map(step => step.textContent)).toEqual(['2 steps', 'Sign-off']);
@@ -976,25 +976,25 @@ describe('the stage row', () => {
       expect(focusAsk).not.toHaveBeenCalled();
     });
 
-    it("opens Revise build's note under it from the line, and sends Build back with the note", async () => {
+    it("opens Send back to Build's note under it from the line, and sends Build back with the note", async () => {
       const onAnswer = vi.fn<FactoryAskCardsProps['onAnswer']>(async () => {});
       line([signOff(true)], onAnswer);
       await waitFor(() => expect(end()).not.toBeEmptyDOMElement());
-      await userEvent.click(within(end()).getByRole('button', { name: 'Revise build' }));
-      const popover = await screen.findByRole('dialog', { name: 'Note for Build' });
-      const note = within(popover).getByRole('textbox', { name: 'Note for Build' });
+      await userEvent.click(within(end()).getByRole('button', { name: 'Send back to Build' }));
+      const popover = await screen.findByRole('dialog', { name: 'Note for Build’s new run' });
+      const note = within(popover).getByRole('textbox', { name: 'Note for Build’s new run' });
       await waitFor(() => expect(note).toHaveFocus());
       expect(note).toHaveAttribute('placeholder', 'What should Build change?');
-      const send = within(popover).getByRole('button', { name: 'Revise build' });
+      const send = within(popover).getByRole('button', { name: 'Run Build again' });
       expect(send).toBeDisabled();
       expect(within(end()).getByRole('button', { name: 'Start review' })).toHaveClass('primary');
       await userEvent.type(note, 'Cover the empty export.');
       await userEvent.keyboard('{Escape}');
-      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Note for Build' })).toBeNull());
-      await userEvent.click(within(end()).getByRole('button', { name: 'Revise build' }));
-      const kept = await screen.findByRole('textbox', { name: 'Note for Build' });
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Note for Build’s new run' })).toBeNull());
+      await userEvent.click(within(end()).getByRole('button', { name: 'Send back to Build' }));
+      const kept = await screen.findByRole('textbox', { name: 'Note for Build’s new run' });
       expect(kept).toHaveValue('Cover the empty export.');
-      await userEvent.click(within(screen.getByRole('dialog', { name: 'Note for Build' })).getByRole('button', { name: 'Revise build' }));
+      await userEvent.click(within(screen.getByRole('dialog', { name: 'Note for Build’s new run' })).getByRole('button', { name: 'Run Build again' }));
       expect(onAnswer).toHaveBeenCalledExactlyOnceWith('s1', { decision: 'send_back', opened_seq: 7, note: 'Cover the empty export.' });
     });
   });

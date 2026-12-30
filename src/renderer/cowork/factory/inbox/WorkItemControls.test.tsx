@@ -149,27 +149,29 @@ function page(scene: Scene = {}) {
 const overview = () => screen.getByRole('region', { name: 'What needs you' });
 
 describe('the choice after a denied draft PR', () => {
+  const KEEPS = 'Build starts a new run on this branch. It keeps the commits and plans again before it codes.';
   const opening = { ask_id: 'draft-2', opened_seq: 27 };
   const denied = { ...opening, session_id: 'build' };
   const scene: Scene = { item: { prs: [PR], denied_draft_pr: denied }, events: SIGN_OFF };
   const review = () => within(overview()).getByRole('button', { name: 'Review without a PR' });
-  const revise = () => within(overview()).getByRole('button', { name: 'Send back with a note' });
-  const send = () => within(overview()).getByRole('button', { name: 'Send back' });
+  const sendBack = () => within(overview()).getByRole('button', { name: 'Send back to Build' });
+  const send = () => within(overview()).getByRole('button', { name: 'Run Build again' });
 
   it('waits for a live stream, then opens and focuses the Review ask without starting Review', async () => {
     const user = userEvent.setup();
     const { again } = page({ ...scene, live: false });
     expect(overview()).toHaveTextContent('Draft PR denied. Nothing was pushed.');
     expect(review()).toBeDisabled();
-    expect(revise()).toBeDisabled();
+    expect(sendBack()).toBeDisabled();
     again(scene);
     expect(review()).toHaveAttribute('title', 'Review will check the local changes without a PR.');
+    expect(sendBack()).toHaveAttribute('title', KEEPS);
     expect(screen.queryByRole('button', { name: 'Start Review' })).toBeNull();
     serve('POST', '/next-agent', 201, { ask_id: 'local-review' });
     await user.click(review());
     expect(posts('/next-agent')).toEqual([{ flow_agent: 'review', denied_draft_pr: opening }]);
     expect(review()).toBeDisabled();
-    expect(revise()).toBeDisabled();
+    expect(sendBack()).toBeDisabled();
     const next = handoffAsk('local-review', 'next_agent', 'next', { summary: 'Start Review?' });
     again({ ...scene, openAsks: [next] });
     await waitFor(() => expect(screen.getByRole('group', { name: 'Start Review?' })).toHaveFocus());
@@ -183,15 +185,17 @@ describe('the choice after a denied draft PR', () => {
   it('focuses the note, validates it in code points, and sends it only to the writer', async () => {
     const user = userEvent.setup();
     page(scene);
-    await user.click(revise());
+    await user.click(sendBack());
     const note = screen.getByRole('textbox', { name: 'What should Build change?' });
     expect(note).toHaveFocus();
+    expect(note).toHaveAccessibleDescription(KEEPS);
+    expect(screen.queryByRole('button', { name: 'Send back to Build' })).toBeNull();
     await user.type(note, '  ');
     expect(send()).toBeDisabled();
     await user.clear(note);
     await user.paste('🙂'.repeat(4001));
     expect(send()).toBeDisabled();
-    expect(note).toHaveAccessibleDescription('Use 4,000 characters or fewer.');
+    expect(note).toHaveAccessibleDescription('Use 4,000 characters or fewer. ' + KEEPS);
     await user.clear(note);
     await user.paste('🙂'.repeat(4000));
     expect(send()).toBeEnabled();
@@ -202,14 +206,26 @@ describe('the choice after a denied draft PR', () => {
     expect(posts('/next-agent')).toEqual([{ flow_agent: 'build', denied_draft_pr: { ...opening, note: 'Fix both failing tests.' } }]);
   });
 
+  it('names Debug, which wrote the denied draft, and sends its note to Debug', async () => {
+    const user = userEvent.setup();
+    page({ ...scene, item: { ...scene.item, work_kind: 'debug', flow_step: 'debug' }, sessions: [startWork, { ...idleBuild, flow_agent: 'debug' }] });
+    const opener = within(overview()).getByRole('button', { name: 'Send back to Debug' });
+    expect(opener).toHaveAttribute('title', 'Debug starts a new run on this branch. It keeps the commits and plans again before it codes.');
+    await user.click(opener);
+    await user.type(screen.getByRole('textbox', { name: 'What should Debug change?' }), 'Fix the failing test.');
+    serve('POST', '/next-agent', 201, { ask_id: 'redo' });
+    await user.click(within(overview()).getByRole('button', { name: 'Run Debug again' }));
+    expect(posts('/next-agent')).toEqual([{ flow_agent: 'debug', denied_draft_pr: { ...opening, note: 'Fix the failing test.' } }]);
+  });
+
   it('cancels without sending and discards the previous note and refusal on a new opening', async () => {
     const user = userEvent.setup();
     const { again } = page(scene);
-    await user.click(revise());
+    await user.click(sendBack());
     await user.keyboard('Old note{Escape}');
-    expect(revise()).toHaveFocus();
+    expect(sendBack()).toHaveFocus();
     expect(posts('/next-agent')).toEqual([]);
-    await user.click(revise());
+    await user.click(sendBack());
     const note = screen.getByRole('textbox', { name: 'What should Build change?' });
     expect(note).toHaveValue('');
     await user.type(note, 'Recheck this change.');
@@ -218,10 +234,10 @@ describe('the choice after a denied draft PR', () => {
     expect(await within(overview()).findByRole('alert')).toHaveTextContent('This draft PR request changed.');
     again({ events: SIGN_OFF, item: { denied_draft_pr: { ...denied, opened_seq: 57 } } });
     expect(within(overview()).queryByRole('alert')).toBeNull();
-    await user.click(revise());
+    await user.click(sendBack());
     expect(screen.getByRole('textbox', { name: 'What should Build change?' })).toHaveValue('');
     await user.click(within(overview()).getByRole('button', { name: 'Cancel' }));
-    expect(revise()).toHaveFocus();
+    expect(sendBack()).toHaveFocus();
     expect(posts('/next-agent')).toHaveLength(1);
   });
 });

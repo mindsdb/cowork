@@ -1,4 +1,4 @@
-import { act, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { StrictMode, useState, type ReactNode } from 'react';
 import { Lightbulb } from 'lucide-react';
@@ -11,6 +11,7 @@ import { ToastProvider } from '../../components/ui/Toast';
 import { FactoryAskCards } from '../asks/FactoryAskCards';
 import { agent, ask, snapshot, workItem } from '../inbox/inboxFixtures';
 import { buildEntries, type InboxEntry } from '../inbox/inboxModel';
+import { InboxSnapshotProvider } from '../inbox/inboxSnapshot';
 import { FactoryKeysHost } from '../keys/FactoryKeysHost';
 import { reportClosingSaveFailure } from '../library/closingSaveFailures';
 import { setViewEditSave } from '../library/pageEditSaves';
@@ -676,6 +677,29 @@ describe('FactoryWorkspace', () => {
     fireEvent.click(screen.getByText('Open agents'));
     expect(breadcrumbs()[0]).toHaveTextContent('Agents');
     none();
+  });
+
+  it("moves focus to the page that a Send back's Open report opens, from the popover over the view it hides", async () => {
+    const signOff = ask('build', { kind: 'sign_off', session_id: 'build-1', work_item_id: '12', opened_seq: 21, agent_name: 'Build', summary: 'The retry wraps the sync call.',
+      handoff: { kind: 'sign_off', flow_agent: 'build', report_written: true, then: { next_agent: 'review', goes_on: null, send_back_to: 'build', next_pick: null } } });
+    function App() {
+      const tabs = useWorkspaceTabs('account');
+      return <>
+        <button onClick={() => tabs.open({ kind: 'workItem', id: '12', title: 'Fix login' })}>Open item</button>
+        <FactoryWorkspace tabs={tabs} keysActive describeRoute={describeRoute} renderRoute={(route, ctx) => route.kind === 'workItem'
+          ? <InboxSnapshotProvider value={snapshot({ work_items: [workItem(1, { id: '12', findings_page_id: 'f' })] })}>
+            <FactoryAskCards layout="rows" asks={[signOff]} onAnswer={vi.fn(async () => {})} onOpenTerminal={vi.fn()} onOpenPage={target => ctx.open({ ...target, kind: 'page' })} />
+          </InboxSnapshotProvider> : <p>{route.kind === 'page' ? 'The findings page' : route.kind}</p>} />
+      </>;
+    }
+    render(<App />);
+    await userEvent.click(screen.getByText('Open item'));
+    await userEvent.click(await screen.findByRole('button', { name: 'Send back to Build' }));
+    await userEvent.click(within(await screen.findByRole('dialog', { name: /^Note for / })).getByRole('button', { name: 'Open report' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const page = screen.getByText('The findings page').closest<HTMLElement>('.factory-workspace__panel')!;
+    expect(page).toBeVisible();
+    await waitFor(() => expect(page).toHaveFocus());
   });
 
   it('moves focus to the view the pane shows when a step hides the view that held it', () => {
