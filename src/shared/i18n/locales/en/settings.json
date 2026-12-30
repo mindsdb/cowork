@@ -606,7 +606,13 @@
     "voiceHelp": "Pick one to hear it. {agent} says a short line in each new voice.",
     "zdrSubtitle": "Off while zero data retention is on.",
     "floatingTitle": "Show widgets as floating windows",
-    "floatingHelp": "Widgets from a call open in their own window on the desktop. Off shows them in the app only."
+    "floatingHelp": "Widgets from a call open in their own window on the desktop. Off shows them in the app only.",
+    "change": "Change",
+    "librarySubtitle": "Play a sample, then pick the voice calls speak in.",
+    "groups": {
+      "gptLive": "GPT-Live",
+      "elevenlabs": "ElevenLabs"
+    }
   },
   "zdrUnknownSubtitle": "Unavailable right now. Try again in a moment."
 }

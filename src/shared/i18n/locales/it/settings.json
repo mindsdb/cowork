@@ -606,7 +606,13 @@
     "voiceHelp": "Scegline una per ascoltarla. {agent} dice una breve frase con ogni nuova voce.",
     "zdrSubtitle": "Disattivato finché la conservazione zero dei dati è attiva.",
     "floatingTitle": "Mostra i widget come finestre mobili",
-    "floatingHelp": "I widget di una chiamata si aprono in una finestra propria sulla scrivania. Disattivato, compaiono solo nell’app."
+    "floatingHelp": "I widget di una chiamata si aprono in una finestra propria sulla scrivania. Disattivato, compaiono solo nell’app.",
+    "change": "Cambia",
+    "librarySubtitle": "Ascolta un campione, poi scegli la voce delle chiamate.",
+    "groups": {
+      "gptLive": "GPT-Live",
+      "elevenlabs": "ElevenLabs"
+    }
   },
   "zdrUnknownSubtitle": "Non disponibile al momento. Riprova tra poco."
 }

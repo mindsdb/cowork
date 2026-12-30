@@ -3,7 +3,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import VoiceSettingsSection from './VoiceSettingsSection';
 import { trackSettingsChanged } from '../../lib/analytics';
-import { VOICES, getVoicePrefs, resetVoicePrefsForTests } from '../../lib/voice/voicePrefs';
+import { VOICES, getVoicePrefs, resetVoicePrefsForTests, setElevenLabsVoices, setVoicePrefs } from '../../lib/voice/voicePrefs';
 
 vi.mock('../../lib/analytics', () => ({ trackSettingsChanged: vi.fn() }));
 
@@ -71,5 +71,41 @@ describe('Settings > Voice, floating widgets (ENG-5836)', () => {
   it('not offered on the web (no desktop windows)', () => {
     render(<VoiceSettingsSection agentLabel="Anton" />);
     expect(screen.queryByRole('switch', { name: 'Show widgets as floating windows' })).not.toBeInTheDocument();
+  });
+});
+
+// ENG-6109: with ElevenLabs voices listed, the voice is picked in two groups.
+describe('Settings > Voice with ElevenLabs voices', () => {
+  const listed = [
+    { id: 'v-rachel', name: 'Rachel', previewUrl: 'http://127.0.0.1:26866/api/v1/audio/voices/v-rachel/sample' },
+    { id: 'v-adam', name: 'Adam', previewUrl: '' },
+  ];
+
+  it('keeps the plain GPT-Live picker while none are listed', () => {
+    setElevenLabsVoices([]);
+    render(<VoiceSettingsSection agentLabel="Anton" />);
+    expect(screen.queryByTestId('call-voice-picker')).toBeNull();
+    expect(screen.getByRole('combobox', { name: 'Voice' })).toBeInTheDocument();
+  });
+
+  it('moves to ElevenLabs on the remembered voice, with its sample, and back to GPT-Live', async () => {
+    const user = userEvent.setup();
+    setElevenLabsVoices(listed, { id: 'v-adam', name: 'Adam' });
+    render(<VoiceSettingsSection agentLabel="Anton" />);
+    await user.click(screen.getByRole('button', { name: 'ElevenLabs' }));
+    expect(getVoicePrefs().elevenlabs).toEqual({ id: 'v-adam', name: 'Adam' });
+    expect(screen.getByText('Adam')).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'Voice' })).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'GPT-Live' }));
+    expect(getVoicePrefs().elevenlabs).toBeNull();
+    expect(screen.getByRole('combobox', { name: 'Voice' })).toBeInTheDocument();
+  });
+
+  it('offers the sample of a voice that has one', async () => {
+    setElevenLabsVoices(listed);
+    setVoicePrefs({ elevenlabs: { id: 'v-rachel', name: 'Rachel' } });
+    render(<VoiceSettingsSection agentLabel="Anton" />);
+    expect(screen.getByRole('button', { name: 'Play a sample of Rachel' })).toBeInTheDocument();
   });
 });

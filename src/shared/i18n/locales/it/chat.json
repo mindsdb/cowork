@@ -969,7 +969,12 @@
     "stopListening": "Smetti di ascoltare e chiudi la chiamata",
     "tapForUpdate": "Tocca per un aggiornamento a voce",
     "activityStep": "Ora: {step}",
-    "activityRequest": "Ci sto lavorando: {request}"
+    "activityRequest": "Ci sto lavorando: {request}",
+    "relayFallback": "La voce ElevenLabs non risponde, quindi la chiamata continua con una voce GPT-Live.",
+    "librarySubtitle": "Ascolta un campione, poi scegli la voce delle chiamate.",
+    "groupGptLive": "GPT-Live",
+    "groupElevenLabs": "ElevenLabs",
+    "moreVoices": "Altre voci…"
   },
   "connectorDraft": {
     "notSaved": "Modello di connettore · non salvato",

@@ -969,7 +969,12 @@
     "stopListening": "Stop listening and end the call",
     "tapForUpdate": "Tap for a spoken update",
     "activityStep": "Now: {step}",
-    "activityRequest": "On it: {request}"
+    "activityRequest": "On it: {request}",
+    "relayFallback": "The ElevenLabs voice isn't responding, so this call continues in a GPT-Live voice.",
+    "librarySubtitle": "Play a sample, then pick the voice calls speak in.",
+    "groupGptLive": "GPT-Live",
+    "groupElevenLabs": "ElevenLabs",
+    "moreVoices": "More voices…"
   },
   "connectorDraft": {
     "notSaved": "Connector template · not saved",

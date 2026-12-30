@@ -67999,6 +67999,108 @@
       "text": "65aa77414199"
     }
   },
+  "chat:voiceCall.groupElevenLabs": {
+    "de": {
+      "from": "91268016fe67",
+      "text": "91268016fe67"
+    },
+    "es": {
+      "from": "91268016fe67",
+      "text": "91268016fe67"
+    },
+    "fr": {
+      "from": "91268016fe67",
+      "text": "91268016fe67"
+    },
+    "it": {
+      "from": "91268016fe67",
+      "text": "91268016fe67"
+    },
+    "ja": {
+      "from": "91268016fe67",
+      "text": "91268016fe67"
+    },
+    "ko": {
+      "from": "91268016fe67",
+      "text": "91268016fe67"
+    },
+    "pt-BR": {
+      "from": "91268016fe67",
+      "text": "91268016fe67"
+    },
+    "zh-CN": {
+      "from": "91268016fe67",
+      "text": "91268016fe67"
+    }
+  },
+  "chat:voiceCall.groupGptLive": {
+    "de": {
+      "from": "9cf752d5d194",
+      "text": "9cf752d5d194"
+    },
+    "es": {
+      "from": "9cf752d5d194",
+      "text": "9cf752d5d194"
+    },
+    "fr": {
+      "from": "9cf752d5d194",
+      "text": "9cf752d5d194"
+    },
+    "it": {
+      "from": "9cf752d5d194",
+      "text": "9cf752d5d194"
+    },
+    "ja": {
+      "from": "9cf752d5d194",
+      "text": "9cf752d5d194"
+    },
+    "ko": {
+      "from": "9cf752d5d194",
+      "text": "9cf752d5d194"
+    },
+    "pt-BR": {
+      "from": "9cf752d5d194",
+      "text": "9cf752d5d194"
+    },
+    "zh-CN": {
+      "from": "9cf752d5d194",
+      "text": "9cf752d5d194"
+    }
+  },
+  "chat:voiceCall.librarySubtitle": {
+    "de": {
+      "from": "bb2f29549731",
+      "text": "f205a7aa8089"
+    },
+    "es": {
+      "from": "bb2f29549731",
+      "text": "559bb6797bc7"
+    },
+    "fr": {
+      "from": "bb2f29549731",
+      "text": "54eea295711b"
+    },
+    "it": {
+      "from": "bb2f29549731",
+      "text": "80007c5aae99"
+    },
+    "ja": {
+      "from": "bb2f29549731",
+      "text": "022ce28487da"
+    },
+    "ko": {
+      "from": "bb2f29549731",
+      "text": "5ab535fb27a8"
+    },
+    "pt-BR": {
+      "from": "bb2f29549731",
+      "text": "686e2838eb30"
+    },
+    "zh-CN": {
+      "from": "bb2f29549731",
+      "text": "f73603444bcc"
+    }
+  },
   "chat:voiceCall.listening": {
     "de": {
       "from": "49c4605816cf",
@@ -68031,6 +68133,40 @@
     "zh-CN": {
       "from": "49c4605816cf",
       "text": "e439dda33dba"
+    }
+  },
+  "chat:voiceCall.moreVoices": {
+    "de": {
+      "from": "32e32e87e464",
+      "text": "fefcaa87b94f"
+    },
+    "es": {
+      "from": "32e32e87e464",
+      "text": "c734f415f04d"
+    },
+    "fr": {
+      "from": "32e32e87e464",
+      "text": "d14329b9494e"
+    },
+    "it": {
+      "from": "32e32e87e464",
+      "text": "92d04c90e63d"
+    },
+    "ja": {
+      "from": "32e32e87e464",
+      "text": "2b7de008cbd7"
+    },
+    "ko": {
+      "from": "32e32e87e464",
+      "text": "354e3f779003"
+    },
+    "pt-BR": {
+      "from": "32e32e87e464",
+      "text": "ab3709d09539"
+    },
+    "zh-CN": {
+      "from": "32e32e87e464",
+      "text": "cf8b2a21bbca"
     }
   },
   "chat:voiceCall.mute": {
@@ -68269,6 +68405,40 @@
     "zh-CN": {
       "from": "a2d012a594e5",
       "text": "b1f065fa9f19"
+    }
+  },
+  "chat:voiceCall.relayFallback": {
+    "de": {
+      "from": "a6b0cd1db944",
+      "text": "b28c957f3046"
+    },
+    "es": {
+      "from": "a6b0cd1db944",
+      "text": "ba1e77b1a871"
+    },
+    "fr": {
+      "from": "a6b0cd1db944",
+      "text": "e6614e60527b"
+    },
+    "it": {
+      "from": "a6b0cd1db944",
+      "text": "21089663b4fd"
+    },
+    "ja": {
+      "from": "a6b0cd1db944",
+      "text": "7d11556b019e"
+    },
+    "ko": {
+      "from": "a6b0cd1db944",
+      "text": "087dae2e42ac"
+    },
+    "pt-BR": {
+      "from": "a6b0cd1db944",
+      "text": "2801374e89c7"
+    },
+    "zh-CN": {
+      "from": "a6b0cd1db944",
+      "text": "4e233b963415"
     }
   },
   "chat:voiceCall.stop": {
@@ -195873,6 +196043,40 @@
       "text": "772b4e691c5a"
     }
   },
+  "settings:voice.change": {
+    "de": {
+      "from": "c0bf75bd78bf",
+      "text": "ea5e3417aabc"
+    },
+    "es": {
+      "from": "c0bf75bd78bf",
+      "text": "b32216792412"
+    },
+    "fr": {
+      "from": "c0bf75bd78bf",
+      "text": "7a35caf2252f"
+    },
+    "it": {
+      "from": "c0bf75bd78bf",
+      "text": "9f59c5cf885f"
+    },
+    "ja": {
+      "from": "c0bf75bd78bf",
+      "text": "856252cfcbd3"
+    },
+    "ko": {
+      "from": "c0bf75bd78bf",
+      "text": "16f64fe47b16"
+    },
+    "pt-BR": {
+      "from": "c0bf75bd78bf",
+      "text": "a5575a1a9fa7"
+    },
+    "zh-CN": {
+      "from": "c0bf75bd78bf",
+      "text": "6b01fce4dbea"
+    }
+  },
   "settings:voice.floatingHelp": {
     "de": {
       "from": "955bf2831ddd",
@@ -195939,6 +196143,108 @@
     "zh-CN": {
       "from": "bde3f8d37bb7",
       "text": "4b3f4b1bd5b1"
+    }
+  },
+  "settings:voice.groups.elevenlabs": {
+    "de": {
+      "from": "91268016fe67",
+      "text": "91268016fe67"
+    },
+    "es": {
+      "from": "91268016fe67",
+      "text": "91268016fe67"
+    },
+    "fr": {
+      "from": "91268016fe67",
+      "text": "91268016fe67"
+    },
+    "it": {
+      "from": "91268016fe67",
+      "text": "91268016fe67"
+    },
+    "ja": {
+      "from": "91268016fe67",
+      "text": "91268016fe67"
+    },
+    "ko": {
+      "from": "91268016fe67",
+      "text": "91268016fe67"
+    },
+    "pt-BR": {
+      "from": "91268016fe67",
+      "text": "91268016fe67"
+    },
+    "zh-CN": {
+      "from": "91268016fe67",
+      "text": "91268016fe67"
+    }
+  },
+  "settings:voice.groups.gptLive": {
+    "de": {
+      "from": "9cf752d5d194",
+      "text": "9cf752d5d194"
+    },
+    "es": {
+      "from": "9cf752d5d194",
+      "text": "9cf752d5d194"
+    },
+    "fr": {
+      "from": "9cf752d5d194",
+      "text": "9cf752d5d194"
+    },
+    "it": {
+      "from": "9cf752d5d194",
+      "text": "9cf752d5d194"
+    },
+    "ja": {
+      "from": "9cf752d5d194",
+      "text": "9cf752d5d194"
+    },
+    "ko": {
+      "from": "9cf752d5d194",
+      "text": "9cf752d5d194"
+    },
+    "pt-BR": {
+      "from": "9cf752d5d194",
+      "text": "9cf752d5d194"
+    },
+    "zh-CN": {
+      "from": "9cf752d5d194",
+      "text": "9cf752d5d194"
+    }
+  },
+  "settings:voice.librarySubtitle": {
+    "de": {
+      "from": "bb2f29549731",
+      "text": "f205a7aa8089"
+    },
+    "es": {
+      "from": "bb2f29549731",
+      "text": "559bb6797bc7"
+    },
+    "fr": {
+      "from": "bb2f29549731",
+      "text": "54eea295711b"
+    },
+    "it": {
+      "from": "bb2f29549731",
+      "text": "80007c5aae99"
+    },
+    "ja": {
+      "from": "bb2f29549731",
+      "text": "022ce28487da"
+    },
+    "ko": {
+      "from": "bb2f29549731",
+      "text": "5ab535fb27a8"
+    },
+    "pt-BR": {
+      "from": "bb2f29549731",
+      "text": "686e2838eb30"
+    },
+    "zh-CN": {
+      "from": "bb2f29549731",
+      "text": "f73603444bcc"
     }
   },
   "settings:voice.title": {

@@ -606,7 +606,13 @@
     "voiceHelp": "Escolha uma para ouvi-la. {agent} diz uma frase curta em cada voz nova.",
     "zdrSubtitle": "Desativado enquanto a retenção zero de dados estiver ativada.",
     "floatingTitle": "Mostrar widgets como janelas flutuantes",
-    "floatingHelp": "Os widgets de uma chamada abrem em uma janela própria na área de trabalho. Desativado, eles aparecem só no app."
+    "floatingHelp": "Os widgets de uma chamada abrem em uma janela própria na área de trabalho. Desativado, eles aparecem só no app.",
+    "change": "Trocar",
+    "librarySubtitle": "Ouça uma amostra e escolha a voz das chamadas.",
+    "groups": {
+      "gptLive": "GPT-Live",
+      "elevenlabs": "ElevenLabs"
+    }
   },
   "zdrUnknownSubtitle": "Indisponível no momento. Tente novamente em instantes."
 }

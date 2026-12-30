@@ -969,7 +969,12 @@
     "stopListening": "聞き取りを止めて通話を終了",
     "tapForUpdate": "タップすると進み具合を音声で伝えます",
     "activityStep": "現在: {step}",
-    "activityRequest": "対応中: {request}"
+    "activityRequest": "対応中: {request}",
+    "relayFallback": "ElevenLabs の音声が応答しないため、この通話は GPT-Live の音声で続けます。",
+    "librarySubtitle": "サンプルを聞いて、通話で使う音声を選んでください。",
+    "groupGptLive": "GPT-Live",
+    "groupElevenLabs": "ElevenLabs",
+    "moreVoices": "その他の音声…"
   },
   "connectorDraft": {
     "notSaved": "コネクタのテンプレート · 未保存",

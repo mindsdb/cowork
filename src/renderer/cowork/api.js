@@ -3675,7 +3675,13 @@ export async function fetchVoiceStatus() {
     const headers = await hubHeaders();
     if (!headers[HUB_CREDENTIAL_HEADER]) return { available: false, failed: true };
     const status = await req('/voice/status', { timeoutMs: 15_000, headers });
-    return { available: !!status?.available };
+    // ElevenLabs voices (ENG-6109), listed only while MindsHub audio is available.
+    const elevenlabs = Array.isArray(status?.elevenlabsVoices) ? status.elevenlabsVoices : [];
+    return {
+      available: !!status?.available,
+      elevenlabsVoices: elevenlabs.slice(0, 500),
+      elevenlabsDefaultVoice: status?.elevenlabsDefaultVoice || null,
+    };
   } catch {
     return { available: false, failed: true };
   }
@@ -3696,7 +3702,10 @@ function localTimeZone() {
 /** The headers a voice session goes with, fetched ahead so a call's start doesn't wait on them. */
 export const voiceSessionHeaders = () => hubHeaders();
 
-export async function startVoiceSession(sdp, voice, mode, headers = null) {
+/* `elevenlabsVoice` (ENG-6109, calls only): GPT-Live writes and that voice
+   speaks; the answer's `relay` says where to send the text, and without it the
+   call speaks in GPT-Live's `voice`. */
+export async function startVoiceSession(sdp, voice, mode, headers = null, { elevenlabsVoice = null } = {}) {
   return zdrNoted(req('/voice/session', {
     method: 'POST',
     timeoutMs: 40_000,
@@ -3707,6 +3716,7 @@ export async function startVoiceSession(sdp, voice, mode, headers = null) {
       ...(voice ? { voice } : {}),
       ...(localTimeZone() ? { timezone: localTimeZone() } : {}),
       ...(mode && mode !== 'call' ? { mode } : {}),
+      ...(elevenlabsVoice && (!mode || mode === 'call') ? { elevenlabsVoice } : {}),
     }),
   }));
 }

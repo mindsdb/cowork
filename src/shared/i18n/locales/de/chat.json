@@ -969,7 +969,12 @@
     "stopListening": "Zuhören beenden und Anruf beenden",
     "tapForUpdate": "Tippen für ein gesprochenes Update",
     "activityStep": "Jetzt: {step}",
-    "activityRequest": "In Arbeit: {request}"
+    "activityRequest": "In Arbeit: {request}",
+    "relayFallback": "Die ElevenLabs-Stimme reagiert nicht, daher läuft dieser Anruf mit einer GPT-Live-Stimme weiter.",
+    "librarySubtitle": "Hören Sie eine Probe und wählen Sie die Stimme für Anrufe.",
+    "groupGptLive": "GPT-Live",
+    "groupElevenLabs": "ElevenLabs",
+    "moreVoices": "Weitere Stimmen…"
   },
   "connectorDraft": {
     "notSaved": "Connector-Vorlage · nicht gespeichert",

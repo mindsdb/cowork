@@ -1,0 +1,317 @@
+// A call spoken by ElevenLabs (ENG-6109): GPT-Live listens and writes its
+// replies as text; this sends that text to the speech relay cowork-server
+// names in the session's `relay` and plays the audio that comes back.
+//
+// The relay, as this client speaks to it (one WebSocket per call):
+//   → {type: 'start', voice, model, output_format: 'pcm_24000', token?}   once, on open
+//   → {type: 'text', utterance, text}     each piece of a reply, as GPT-Live writes it
+//   → {type: 'flush', utterance}          the reply is complete: speak what is left
+//   → {type: 'cancel', utterance}         the person spoke over it: drop the rest
+//   ← {type: 'audio', utterance, audio, alignment?}   base64 PCM16 LE, 24 kHz mono;
+//                                         alignment {chars: []} is what that audio says
+//   ← {type: 'done', utterance}           every piece of that reply has been sent
+//   ← {type: 'error', code?, message?}    the relay gives up on the call
+//
+// The audio goes through a small jitter buffer: an utterance starts once
+// JITTER_MS of it is held (or START_WAIT_MS after its first piece, or at its
+// end), and an underrun rebuilds it. Captions follow the audio: each piece of
+// text is shown when the audio that says it starts to play.
+//
+// Anything that goes wrong (no connection, an error, no audio for a reply)
+// calls `onFail` once; the call then goes on in GPT-Live's own voice.
+
+import { host } from '../../../platform/host';
+
+export const SAMPLE_RATE = 24_000;
+export const OUTPUT_FORMAT = 'pcm_24000';
+const JITTER_MS = 120;
+const START_WAIT_MS = 250;
+const CONNECT_MS = 4_000;
+// Text sent and no audio back for this long: the relay is not speaking.
+const FIRST_AUDIO_MS = 4_000;
+// How far ahead of the clock a piece is scheduled, so it never starts late.
+const LEAD_S = 0.02;
+
+/**
+ * The relay's WebSocket URL: a path on our own API (cowork-server's relay),
+ * or an absolute ws(s) URL as given; '' for anything else.
+ */
+export function relaySocketUrl(url) {
+  if (typeof url !== 'string' || !url) return '';
+  if (/^wss?:\/\//i.test(url)) return url;
+  if (url.startsWith('/api/')) {
+    const origin = host.getApiOrigin();
+    return origin.replace(/^http/i, 'ws') + url;
+  }
+  return '';
+}
+
+/** PCM16 little-endian, base64, as samples in -1…1. */
+export function decodePcm16(base64) {
+  let bytes;
+  try {
+    const raw = atob(base64 || '');
+    bytes = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i += 1) bytes[i] = raw.charCodeAt(i);
+  } catch {
+    return new Float32Array(0);
+  }
+  const view = new DataView(bytes.buffer);
+  const samples = new Float32Array(Math.floor(bytes.length / 2));
+  for (let i = 0; i < samples.length; i += 1) samples[i] = view.getInt16(i * 2, true) / 32768;
+  return samples;
+}
+
+/**
+ * Plays pieces of audio one after the other on `context`, through a jitter
+ * buffer. `onSpoken(text)` when a piece's text starts to be heard,
+ * `onPlaying(bool)` as sound starts and stops.
+ */
+export function createPcmPlayer(context, { onSpoken = () => {}, onPlaying = () => {}, jitterMs = JITTER_MS, startWaitMs = START_WAIT_MS } = {}) {
+  const gain = context.createGain();
+  const analyser = context.createAnalyser();
+  analyser.fftSize = 256;
+  analyser.smoothingTimeConstant = 0.78;
+  gain.connect(analyser);
+  analyser.connect(context.destination);
+
+  let held = [];
+  let heldMs = 0;
+  let started = false;
+  let ending = false;
+  let nextAt = 0;
+  let waitTimer = null;
+  const sources = new Set();
+  const timers = new Set();
+
+  const later = (fn, ms) => {
+    const id = setTimeout(() => { timers.delete(id); fn(); }, Math.max(0, ms));
+    timers.add(id);
+  };
+  const quietIfDone = () => {
+    if (sources.size === 0 && held.length === 0) {
+      started = false;
+      onPlaying(false);
+    }
+  };
+  const schedule = ({ samples, text }) => {
+    const now = context.currentTime;
+    if (nextAt < now + LEAD_S) nextAt = now + LEAD_S;
+    if (samples.length) {
+      const buffer = context.createBuffer(1, samples.length, SAMPLE_RATE);
+      buffer.getChannelData(0).set(samples);
+      const source = context.createBufferSource();
+      source.buffer = buffer;
+      source.connect(gain);
+      source.onended = () => { sources.delete(source); quietIfDone(); };
+      sources.add(source);
+      source.start(nextAt);
+    }
+    if (text) later(() => onSpoken(text), (nextAt - now) * 1000);
+    nextAt += samples.length / SAMPLE_RATE;
+  };
+  const begin = () => {
+    clearTimeout(waitTimer);
+    waitTimer = null;
+    if (!held.length) return;
+    started = true;
+    onPlaying(true);
+    const pieces = held;
+    held = [];
+    heldMs = 0;
+    pieces.forEach(schedule);
+    if (!sources.size) quietIfDone();
+  };
+
+  return {
+    analyser,
+    /** One piece of an utterance's audio, and the text it says. */
+    push(samples, text = '') {
+      // Behind the clock: the buffer ran dry, so it builds up again first.
+      if (started && nextAt < context.currentTime) started = false;
+      if (started) { schedule({ samples, text }); return; }
+      held.push({ samples, text });
+      heldMs += (samples.length / SAMPLE_RATE) * 1000;
+      if (heldMs >= jitterMs || ending) begin();
+      else if (!waitTimer) waitTimer = setTimeout(begin, startWaitMs);
+    },
+    /** The utterance has no more audio: play what is held now. */
+    end() {
+      ending = true;
+      begin();
+      ending = false;
+    },
+    /** Stops at once and forgets everything held or scheduled. */
+    cancel() {
+      clearTimeout(waitTimer);
+      waitTimer = null;
+      timers.forEach(clearTimeout);
+      timers.clear();
+      held = [];
+      heldMs = 0;
+      for (const source of sources) {
+        source.onended = null;
+        try { source.stop(); } catch { /* not started */ }
+        try { source.disconnect(); } catch { /* gone */ }
+      }
+      sources.clear();
+      nextAt = 0;
+      if (started) onPlaying(false);
+      started = false;
+    },
+    setMuted(muted) {
+      gain.gain.value = muted ? 0 : 1;
+    },
+    get playing() {
+      return sources.size > 0;
+    },
+    close() {
+      this.cancel();
+      try { gain.disconnect(); analyser.disconnect(); } catch { /* gone */ }
+    },
+  };
+}
+
+/**
+ * The relay for one call. `relay` is the session answer's `{url, voice,
+ * model, token?}`; `context` the call's AudioContext.
+ */
+export function createSpeechRelay({
+  relay, context, onSpoken = () => {}, onPlaying = () => {}, onFail = () => {}, log = () => {},
+  WebSocketImpl = typeof WebSocket === 'function' ? WebSocket : null,
+}) {
+  const player = createPcmPlayer(context, { onSpoken, onPlaying });
+  const url = relaySocketUrl(relay?.url);
+  let socket = null;
+  let open = false;
+  let failed = false;
+  let closed = false;
+  let current = null;
+  const outbox = [];
+  const cancelled = new Set();
+  // Each utterance's text sent, and how much of it a piece of audio has claimed (captions).
+  const sent = new Map();
+  const claimed = new Map();
+  let connectTimer = null;
+  let audioTimer = null;
+
+  const fail = (reason) => {
+    if (failed || closed) return;
+    failed = true;
+    clearTimeout(connectTimer);
+    clearTimeout(audioTimer);
+    log({ event: 'relay_failed', reason: String(reason).slice(0, 60) });
+    player.cancel();
+    try { socket?.close(); } catch { /* closed */ }
+    onFail(reason);
+  };
+  const send = (message) => {
+    if (failed || closed) return;
+    if (!open) { outbox.push(message); return; }
+    try { socket.send(JSON.stringify(message)); } catch { fail('send'); }
+  };
+  // The text a piece of audio says: its alignment, else all that was sent and not yet claimed.
+  const textFor = (id, alignment) => {
+    const all = sent.get(id) || '';
+    const from = claimed.get(id) || 0;
+    if (Array.isArray(alignment?.chars)) {
+      const said = alignment.chars.join('');
+      claimed.set(id, Math.min(all.length, from + said.length));
+      return said;
+    }
+    claimed.set(id, all.length);
+    return all.slice(from);
+  };
+
+  if (!url || !WebSocketImpl || !context) {
+    // Nothing to connect to: failed from the start, told once the caller holds the relay.
+    queueMicrotask(() => fail(url ? 'unsupported' : 'no_url'));
+  } else {
+    try {
+      socket = new WebSocketImpl(url);
+    } catch {
+      queueMicrotask(() => fail('connect'));
+    }
+  }
+  if (socket) {
+    connectTimer = setTimeout(() => fail('connect_timeout'), CONNECT_MS);
+    socket.addEventListener('open', () => {
+      if (failed || closed) return;
+      clearTimeout(connectTimer);
+      open = true;
+      socket.send(JSON.stringify({
+        type: 'start',
+        voice: relay.voice,
+        ...(relay.model ? { model: relay.model } : {}),
+        output_format: OUTPUT_FORMAT,
+        ...(relay.token ? { token: relay.token } : {}),
+      }));
+      outbox.splice(0).forEach(send);
+    });
+    socket.addEventListener('message', ({ data }) => {
+      if (failed || closed || typeof data !== 'string') return;
+      let message;
+      try { message = JSON.parse(data); } catch { return; }
+      const id = message?.utterance;
+      if (message?.type === 'error') { fail(message.code || 'relay_error'); return; }
+      if (id == null || cancelled.has(id)) return;
+      if (message.type === 'audio') {
+        clearTimeout(audioTimer);
+        player.push(decodePcm16(message.audio), textFor(id, message.alignment));
+      } else if (message.type === 'done') {
+        clearTimeout(audioTimer);
+        const rest = textFor(id, null);
+        if (rest) player.push(new Float32Array(0), rest);
+        player.end();
+        sent.delete(id);
+        claimed.delete(id);
+      }
+    });
+    socket.addEventListener('error', () => fail('socket_error'));
+    socket.addEventListener('close', () => { if (!closed) fail('closed'); });
+  }
+
+  return {
+    analyser: player.analyser,
+    get failed() { return failed; },
+    get playing() { return player.playing; },
+    /** A piece of reply `id`'s text. False when the relay can't take it. */
+    text(id, delta) {
+      if (failed || closed || !delta || cancelled.has(id)) return !failed && !closed;
+      if (current !== null && current !== id) send({ type: 'flush', utterance: current });
+      current = id;
+      sent.set(id, `${sent.get(id) || ''}${delta}`);
+      send({ type: 'text', utterance: id, text: delta });
+      if (!audioTimer) audioTimer = setTimeout(() => { audioTimer = null; fail('no_audio'); }, FIRST_AUDIO_MS);
+      return true;
+    },
+    /** Reply `id` is complete. */
+    flush(id) {
+      if (id == null || cancelled.has(id) || !sent.has(id)) return;
+      send({ type: 'flush', utterance: id });
+      if (current === id) current = null;
+    },
+    /** The person spoke over it: the reply stops now, here and in the relay. */
+    cancel() {
+      clearTimeout(audioTimer);
+      audioTimer = null;
+      if (current !== null) {
+        cancelled.add(current);
+        send({ type: 'cancel', utterance: current });
+        current = null;
+      }
+      sent.forEach((_, id) => cancelled.add(id));
+      sent.clear();
+      claimed.clear();
+      player.cancel();
+    },
+    setMuted(muted) { player.setMuted(muted); },
+    close() {
+      closed = true;
+      clearTimeout(connectTimer);
+      clearTimeout(audioTimer);
+      player.close();
+      try { socket?.close(); } catch { /* closed */ }
+    },
+  };
+}

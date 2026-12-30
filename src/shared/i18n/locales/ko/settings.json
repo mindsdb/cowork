@@ -606,7 +606,13 @@
     "voiceHelp": "선택하면 들어 볼 수 있습니다. 새 음성마다 {agent}이(가) 짧은 문장을 말합니다.",
     "zdrSubtitle": "데이터 무보존이 켜져 있는 동안에는 꺼져 있습니다.",
     "floatingTitle": "위젯을 떠 있는 창으로 표시",
-    "floatingHelp": "통화의 위젯이 데스크톱에서 별도 창으로 열립니다. 끄면 앱 안에서만 표시됩니다."
+    "floatingHelp": "통화의 위젯이 데스크톱에서 별도 창으로 열립니다. 끄면 앱 안에서만 표시됩니다.",
+    "change": "변경",
+    "librarySubtitle": "샘플을 듣고 통화에서 쓸 음성을 고르세요.",
+    "groups": {
+      "gptLive": "GPT-Live",
+      "elevenlabs": "ElevenLabs"
+    }
   },
   "zdrUnknownSubtitle": "지금은 사용할 수 없습니다. 잠시 후 다시 시도해 주세요."
 }

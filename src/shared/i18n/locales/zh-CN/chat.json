@@ -969,7 +969,12 @@
     "stopListening": "停止聆听并结束通话",
     "tapForUpdate": "点按即可语音了解进展",
     "activityStep": "正在：{step}",
-    "activityRequest": "处理中：{request}"
+    "activityRequest": "处理中：{request}",
+    "relayFallback": "ElevenLabs 配音无响应，本次通话改用 GPT-Live 配音继续。",
+    "librarySubtitle": "先试听，再选择通话使用的配音。",
+    "groupGptLive": "GPT-Live",
+    "groupElevenLabs": "ElevenLabs",
+    "moreVoices": "更多配音…"
   },
   "connectorDraft": {
     "notSaved": "连接器模板 · 未保存",

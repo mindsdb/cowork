@@ -55,8 +55,9 @@ const ANY = '';
 /**
  * The full voice list in a dialog. `onPick(voice)` gets the chosen voice;
  * `selectedId` starts picked. The list loads when the dialog opens.
+ * `subtitle` says what the pick is for (a voice-over default unless given).
  */
-export function VoiceLibraryDialog({ open, onClose, onPick, selectedId = '', busy = false }) {
+export function VoiceLibraryDialog({ open, onClose, onPick, selectedId = '', busy = false, subtitle = '' }) {
   const { t } = useTranslation('chat');
   const titleId = useId();
   const [voices, setVoices] = useState(null);
@@ -96,7 +97,7 @@ export function VoiceLibraryDialog({ open, onClose, onPick, selectedId = '', bus
 
   return (
     <Modal open={open} onClose={onClose} size="md" labelledBy={titleId} dismissible={!busy}>
-      <ModalHeader id={titleId} title={t('voices.libraryTitle')} subtitle={t('voices.librarySubtitle')} onClose={onClose} />
+      <ModalHeader id={titleId} title={t('voices.libraryTitle')} subtitle={subtitle || t('voices.librarySubtitle')} onClose={onClose} />
       <ModalToolbar>
         <div className="voice-library-filters">
           <Input

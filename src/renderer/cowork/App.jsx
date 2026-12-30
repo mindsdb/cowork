@@ -254,14 +254,14 @@ import { handBackBrowser } from './lib/browserHandBack';
 import {
   carriedPageFor, desktopTaskSession, latestBrowserSessionIdIn, offTaskBrowserId, pageOriginForContext,
 } from './lib/browserSession';
-import { VOICES, getVoicePrefs, llmViaMindsHub, setVoicePrefs, subscribeVoicePrefs, useVoicePrefs, voiceLabel } from './lib/voice/voicePrefs';
+import { VOICES, activeElevenLabsVoice, getVoicePrefs, llmViaMindsHub, setElevenLabsVoices, setVoicePrefs, subscribeVoicePrefs, useVoicePrefs, voiceLabel } from './lib/voice/voicePrefs';
 import { warmBrowserForSession } from './lib/browserWarmUp';
 import { readBrowseStatus } from './lib/browseStatus';
 import {
   approveCardsForPerson, browserApprovalIds, declineBrowserApproval, isAutoApprovedCard,
 } from './lib/browserApproval';
 import { forgetLegacyBrowserPrefs, setBrowserSettingSaver, syncBrowserPrefs } from './lib/browserPrefs';
-import { setVoiceoverSaver } from './lib/voiceLibrary';
+import { normalizeVoice, setVoiceoverSaver } from './lib/voiceLibrary';
 import { onAnyTurnEnd, reportTurnEnd, TURN_STOPPED, waitForTurnEnd } from './lib/voice/turnEnds';
 import { stopEverything, voiceWorkPending } from './lib/voice/stopKeys';
 import { operatorCallRow, sendDevText } from './lib/voice/devText';
@@ -855,7 +855,10 @@ function AppCore() {
     const seq = reads.seq;
     fetchVoiceStatus().then((status) => {
       if (seq !== reads.seq) return;
-      if (!status.failed) setVoiceAvailable(status.available);
+      if (!status.failed) {
+        setVoiceAvailable(status.available);
+        setElevenLabsVoices((status.elevenlabsVoices || []).map(normalizeVoice).filter(Boolean), status.elevenlabsDefaultVoice || null);
+      }
       if (status.available) return;
       if (attempt + 1 < VOICE_STATUS_TRIES) {
         reads.timer = setTimeout(() => readVoiceStatus(attempt + 1), VOICE_STATUS_RETRY_MS * (attempt + 1));
@@ -6299,8 +6302,9 @@ function AppCore() {
     // to it, a moment later so this answer gets back first.
     change_voice: ({ voice }) => {
       if (!VOICES.some((v) => v.value === voice)) return `There is no voice called ${voice}.`;
-      if (getVoicePrefs().voice === voice) return `Already speaking as ${voiceLabel(voice)}.`;
-      setTimeout(() => setVoicePrefs({ voice }), 300);
+      if (getVoicePrefs().voice === voice && !activeElevenLabsVoice()) return `Already speaking as ${voiceLabel(voice)}.`;
+      // One of GPT-Live's voices: an ElevenLabs voice picked before gives way to it.
+      setTimeout(() => setVoicePrefs({ voice, elevenlabs: null }), 300);
       return `Switching to ${voiceLabel(voice)}; the call reconnects in that voice.`;
     },
     // The person's own computer (ENG-5766): offered only to the desktop app on
