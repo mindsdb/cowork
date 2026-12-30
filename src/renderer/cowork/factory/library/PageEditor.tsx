@@ -44,7 +44,7 @@ import { threeWayMerge, type MergeClash } from './threeWayMerge';
 import { useNewerVersion } from './useNewerVersion';
 import { usePageImages } from './usePageImages';
 import {
-  DRAFT_IDLE_MS, usePageSave, type SaveFailure, type SaveOutcome, type SaveState, type StoredBody,
+  DRAFT_IDLE_MS, settledPageSaves, usePageSave, type SaveFailure, type SaveOutcome, type SaveState, type StoredBody,
 } from './usePageSave';
 import type { VersionList } from './useVersionList';
 import { VersionDiff } from './VersionDiff';
@@ -169,9 +169,8 @@ interface OpenEdit {
      draft in the closing save. Library pages keep these drafts local. */
   finish: (handOverRestored: boolean) => void;
   /* Saves the draft once the images on their way into it have their links
-     in its text, as the session's own Save does, and answers whether the page
-     now holds what the editor shows. */
-  save: () => Promise<boolean>;
+     in its text, as the session's own Save does. */
+  save: () => Promise<void>;
   /* Stores the draft for something about to quote the page, and answers the
      page's newest stored text. */
   store: () => Promise<StoredEdit>;
@@ -236,16 +235,27 @@ export function finishPageEdit(pageId: string): void {
   finishOpenEdit(pageId, true);
 }
 
+export interface SaveOpenPageEditOptions {
+  /* Whether the save may replace a newer version that the draft waits
+     beside, unmerged. Without it, such a draft stays unsaved. */
+  overNewer?: boolean;
+}
+
 /*
  * Saves the page's open edit session, if there is one, once each image
- * pasted or dropped into it has its link in the draft, so a read of the page
- * that follows holds what the editor shows. A to-do's Start reads its note
- * after this, and Plan's Sign off waits for its User story's. A save that
- * fails leaves the draft in the editor, which says so, and answers false. The
- * read that follows then gets the page as it was stored.
+ * pasted or dropped into it has its link in the draft, and waits for the save
+ * of an edit that just closed, so a read of the page that follows holds what
+ * the user typed. A to-do's Start reads its note after this, and Plan's Sign
+ * off and a ticket's Create wait for their User story's. It answers false
+ * while the window still holds a draft of the page: a save failed, a newer
+ * version waits for its merge, or an edit that is opening still checks the
+ * draft it found. The read that follows then gets the page as it was stored.
  */
-export async function saveOpenPageEdit(pageId: string): Promise<boolean> {
-  return await openEdits.get(pageId)?.save() ?? true;
+export async function saveOpenPageEdit(pageId: string, { overNewer = true }: SaveOpenPageEditOptions = {}): Promise<boolean> {
+  const open = openEdits.get(pageId);
+  if (open) await (overNewer ? open.save() : open.store());
+  await settledPageSaves(pageId);
+  return readPageDraft(pageId) === null;
 }
 
 /* Whether an edit of the page is open in the window. */
@@ -735,10 +745,7 @@ export function PageEditSession({
         else holdRestored(false);
         void close().then(outcome => finished.current(outcome));
       },
-      save: async () => {
-        const left = (await latestSave.current?.())?.state.kind;
-        return left === 'saved' || left === 'clean';
-      },
+      save: async () => { await latestSave.current?.(); },
       store: async () => ({
         ...await latestStore.current?.() ?? { save: 'failed', stored: null }, attachmentName: attachmentNameOf(opened),
       }),

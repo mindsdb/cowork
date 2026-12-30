@@ -7,10 +7,11 @@ import { authFetch } from '../../api';
 /* The session loads the editor as its own chunk. Loading it here first keeps
    that load out of each test's wait for the editor. */
 import '../../components/markdown/MarkdownEditor';
-import { snapshot, workItem } from '../inbox/inboxFixtures';
+import { FactoryAskCards } from '../asks/FactoryAskCards';
+import { ask, snapshot, workItem } from '../inbox/inboxFixtures';
 import { InboxSnapshotProvider } from '../inbox/inboxSnapshot';
 import { LibraryPage, WorkItemDescription, type DescriptionFrame } from './LibraryPage';
-import { saveOpenPageEdit } from './PageEditor';
+import { hasOpenPageEdit, saveOpenPageEdit } from './PageEditor';
 import { clearPageDraft, flushPageDrafts, readPageDraft } from './pageDraft';
 import type { PageActor, PageFileState, PageSave, PageSummary, PageVersion } from './pages';
 import { emptyTrayAnswer } from './trayFixtures';
@@ -34,7 +35,8 @@ const PAGE_IDS = [
   'in-place-saves', 'in-place-off', 'in-place-read-only', 'in-place-focus', 'in-place-follows', 'in-place-typed',
   'in-place-save-500', 'in-place-save-409', 'in-place-follow-read-fails', 'in-place-follow-typed', 'in-place-other-base',
   'in-place-signed', 'in-place-signed-newest', 'in-place-signed-kept', 'in-place-signed-merges', 'in-place-signed-library',
-  'in-place-signed-edit', 'in-place-signed-unsaved', 'in-place-signed-library-unsaved', 'in-place-clash', 'in-place-read-fails',
+  'in-place-signed-edit', 'in-place-signed-unsaved', 'in-place-signed-library-unsaved', 'in-place-clash', 'in-place-checking',
+  'in-place-closed-lands', 'in-place-closed-fails', 'in-place-ticket-newer', 'in-place-ticket-closed', 'in-place-read-fails',
   'in-place-switch-first', 'in-place-switch-second', 'in-place-library', 'in-place-versions',
 ];
 
@@ -129,6 +131,7 @@ function sidecar(page: PageSummary, bodies: string[], fileState: PageFileState =
     return answers.page ? answers.page(reads.page, answer) : answer();
   });
   return {
+    head,
     saves,
     reads,
     answers,
@@ -514,6 +517,112 @@ it('saves a draft that joins the signed plan with no clash once Merge brings the
   expect(screen.queryByText(LACKS_PLAN)).toBeNull();
   expect(await saveEdit(pageId)).toBe(true);
   expect(state.saves).toEqual([{ base_version: 2, body_markdown: merged }]);
+});
+
+/* Leaves the note with a draft that its editor's closing save couldn't land. */
+async function leaveUnsaved(pageId: string, text: string) {
+  const state = sidecar(noteOf(pageId), [PLAN]);
+  const { unmount } = render(<WorkItemDescription notesPageId={pageId} onOpenPage={vi.fn()} inPlace />);
+  const view = await openEditor();
+  state.answers.save = () => json({ detail: { error: 'page_file_read_only' } }, 409);
+  append(view, text);
+  unmount();
+  return state;
+}
+
+it('answers that the page lacks a draft until its opening has checked it, then saves it', async () => {
+  const pageId = 'in-place-checking';
+  const state = await leaveUnsaved(pageId, 'Mine.\n');
+  await settledPageSaves(pageId);
+  state.answers.save = undefined;
+  state.write(PLAN + 'The agent’s line.\n');
+  let release = () => {};
+  state.answers.version = (version, answer) => (version === 1
+    ? new Promise(resolve => { release = () => resolve(answer()); }) : answer());
+  render(<WorkItemDescription notesPageId={pageId} onOpenPage={vi.fn()} inPlace />);
+  await waitFor(() => expect(state.reads.versions).toEqual([1]));
+  expect(hasOpenPageEdit(pageId)).toBe(true);
+  expect(await saveEdit(pageId)).toBe(false);
+  expect(state.saves).toEqual([]);
+  await act(async () => release());
+  await openEditor();
+  expect(await saveEdit(pageId)).toBe(true);
+  expect(state.saves).toEqual([{ base_version: 1, body_markdown: PLAN + 'Mine.\n' }]);
+});
+
+it.each([['lands', true], ['fails', false]])('waits for the save of an edit that just closed, and answers that the page has it when it %s', async (how, lands) => {
+  const pageId = 'in-place-closed-' + how;
+  const state = sidecar(noteOf(pageId), [PLAN]);
+  const { unmount } = render(<WorkItemDescription notesPageId={pageId} onOpenPage={vi.fn()} inPlace />);
+  append(await openEditor(), 'Mine.\n');
+  let answer = () => {};
+  const held = new Promise<void>(resolve => { answer = resolve; });
+  const answered = vi.mocked(authFetch).getMockImplementation()!;
+  vi.mocked(authFetch).mockImplementation(async (url, options) => {
+    if (options?.method === 'POST') await held;
+    return answered(url, options);
+  });
+  if (!lands) state.answers.save = () => json({ detail: { error: 'page_file_read_only' } }, 409);
+  unmount();
+  expect(hasOpenPageEdit(pageId)).toBe(false);
+  let saved: boolean | null = null;
+  void saveOpenPageEdit(pageId).then(landed => { saved = landed; });
+  await settle();
+  expect(saved).toBeNull();
+  answer();
+  await waitFor(() => expect(saved).toBe(lands));
+  expect(readPageDraft(pageId)?.text ?? null).toBe(lands ? null : PLAN + 'Mine.\n');
+  /* A draft no edit holds stays unsaved until its page opens it again. */
+  expect(await saveOpenPageEdit(pageId)).toBe(lands);
+});
+
+/* Plan's ticket, whose Create lands only on the page's newest version. */
+function ticketDesk(pageId: string, state: ReturnType<typeof sidecar>, page: ReactNode) {
+  const story = state.head();
+  const ticket = ask('ticket-' + pageId, {
+    kind: 'reaches_people', source: 'mcp', work_item_id: workItem(1).id, answerable_in: ['inbox'],
+    linear_write: { kind: 'ticket', team: 'ENG', priority: 1, title: 'Fix the clock', description: story.body, story_version: story.version },
+  });
+  return <InboxSnapshotProvider value={snapshot({ work_items: [workItem(1, { notes_page_id: pageId })] })}>
+    {page}
+    <FactoryAskCards asks={[ticket]} onAnswer={answerTicket} onOpenTerminal={() => {}} />
+  </InboxSnapshotProvider>;
+}
+const answerTicket = vi.fn(async () => {});
+const createTicket = () => userEvent.click(screen.getByRole('button', { name: 'Create the ticket' }));
+const UNSAVED = /^Your edit of the User story isn’t saved, so Cowork sent nothing\./;
+
+it('creates no ticket from a draft beside an unmerged newer version, and saves it for the ticket once merged', async () => {
+  const pageId = 'in-place-ticket-newer';
+  const focus = vi.spyOn(EditorView.prototype, 'focus').mockImplementation(() => {});
+  onTestFinished(() => focus.mockRestore());
+  const state = sidecar(noteOf(pageId), [PLAN]);
+  const desk = (read: number) => ticketDesk(pageId, state, <LibraryPage {...libraryProps} summary={noteOf(pageId)} refreshRead={read} />);
+  const { rerender } = render(desk(0));
+  append(await openEditor(), 'Mine.\n');
+  const newer = PLAN.replace('The login clock reads', 'The login clock shows');
+  state.write(newer);
+  rerender(desk(1));
+  const merge = await screen.findByRole('button', { name: 'Merge' });
+  await createTicket();
+  expect(await screen.findByText(UNSAVED)).toBeVisible();
+  expect(answerTicket).not.toHaveBeenCalled();
+  expect(state.saves).toEqual([]);
+  await userEvent.click(merge);
+  await waitFor(() => expect(editorText()).toBe(newer + 'Mine.\n'));
+  await createTicket();
+  await waitFor(() => expect(answerTicket).toHaveBeenCalledOnce());
+  expect(state.saves).toEqual([{ base_version: 2, body_markdown: newer + 'Mine.\n' }]);
+});
+
+it('creates no ticket while the edit that just closed can’t save', async () => {
+  const pageId = 'in-place-ticket-closed';
+  const state = await leaveUnsaved(pageId, 'Mine.\n');
+  render(ticketDesk(pageId, state, null));
+  await createTicket();
+  expect(await screen.findByText(UNSAVED)).toBeVisible();
+  expect(answerTicket).not.toHaveBeenCalled();
+  expect(readPageDraft(pageId)).toMatchObject({ baseVersion: 1, text: PLAN + 'Mine.\n' });
 });
 
 it('shows the newer line when a follow can’t read the newer version', async () => {

@@ -32,7 +32,7 @@ import { DraftPrFailureText, DraftPrLines } from './DraftPrLines';
 import { PermissionChoices, PermissionRequest } from './PermissionChoices';
 import { AutoTag, autoTagKind, TaggedLine } from './AutoTag';
 import type { OpenLibraryTab } from '../library/LibraryPage';
-import { hasOpenPageEdit, saveOpenPageEdit } from '../library/PageEditor';
+import { saveOpenPageEdit } from '../library/PageEditor';
 import { formatMegabytes } from '../library/sourcePages';
 import { AnswerNotSent, AskAnswerRefused, findingsWriteRefused, startDraftRefusal } from './useFactoryAsks';
 import { QuestionHunks } from './QuestionHunks';
@@ -262,8 +262,8 @@ const withdrawalLabels = new Map([
    code's name (START_DRAFT_SIGN_OFF_REFUSALS). So does each code with which
    the sidecar refuses a Linear card's approval (LINEAR_ANSWER_REFUSALS), and
    a ticket's card has its own words for `linear_changed`, since it follows
-   the User story and can go again. `storyUnsaved` sent nothing: an edit of
-   the User story open in the window didn't save first (send). */
+   the User story and can go again. `storyUnsaved` sent nothing: the window
+   holds an edit of the User story that didn't save first (send). */
 const failureMessages = {
   notSent: 'asks.answerFailed',
   itemStarted: 'asks.notNowItemStarted',
@@ -328,15 +328,14 @@ function signOffReopened(ask: FactoryAsk, cause: unknown): boolean {
   return ask.handoff?.kind === 'sign_off' && cause instanceof AskAnswerRefused && cause.status === 409 && cause.bodyReason === 'ask_reopened';
 }
 
-/* The User story, while an edit of it is open in the window and the answer
-   needs that page saved: Plan's Sign off or Stop here, whose signed plan
-   becomes its text, and a ticket's Create, whose card shows its text. */
-function openStoryEdit(ask: FactoryAsk, { body, intent }: SentAnswer, inbox: InboxSnapshot | null): string | null {
+/* The User story, where the answer needs the user's edits of it saved first:
+   Plan's Sign off or Stop here, whose signed plan becomes its text, and a
+   ticket's Create, whose card shows its text. */
+function storyToSave(ask: FactoryAsk, { body, intent }: SentAnswer, inbox: InboxSnapshot | null): string | null {
   const signsOffPlan = intent !== 'send' && ask.handoff?.flow_agent === 'start_work';
   const createsTicket = ask.linear_write?.kind === 'ticket' && 'decision' in body && body.decision === 'allow_once';
   if (!signsOffPlan && !createsTicket) return null;
-  const page = inbox?.work_items.find(item => item.id === ask.work_item_id)?.notes_page_id;
-  return page && hasOpenPageEdit(page) ? page : null;
+  return inbox?.work_items.find(item => item.id === ask.work_item_id)?.notes_page_id ?? null;
 }
 
 /* An answer the card sent, and what sent it, which Retry does again
@@ -908,13 +907,15 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
      what Retry does with the same answer: send it again, sign off again with
      the next agent's start, or stop here again with the close. Each answer
      replaces the Stop here failure an earlier try of the ask left. Plan's
-     Sign off or Stop here first saves an open edit of the User story. The
-     sidecar then keeps the edit as a version, and opens the sign-off again
-     with the line that says the plan replaces it (ReplacesEditLine). A
-     ticket's Create saves the edit too. A save that lands moves the page past
-     the `story_version` the click names, so the sidecar answers
-     `linear_changed`, and the card shows the new text and waits for another
-     click. An edit that can't save sends nothing. */
+     Sign off or Stop here first saves an open edit of the User story, and
+     waits for the save of one that just closed. The sidecar then keeps the
+     edit as a version, and opens the sign-off again with the line that says
+     the plan replaces it (ReplacesEditLine). A ticket's Create saves the edit
+     too. A save that lands moves the page past the `story_version` the click
+     names, so the sidecar answers `linear_changed`, and the card shows the new
+     text and waits for another click. An edit that can't save sends nothing.
+     Neither does a Create while the edit waits beside a newer version: its
+     save would leave that version's lines out of the ticket. */
   async function send(body: AskAnswer, intent: SentAnswer['intent'] = 'send'): Promise<boolean> {
     if (!sendable()) return false;
     const answer: SentAnswer = { body, intent };
@@ -924,8 +925,8 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
     setFailure(null);
     dropStopHereFailure(ask.ask_id);
     try {
-      const story = openStoryEdit(ask, answer, inboxSnapshot);
-      if (story && !await saveOpenPageEdit(story)) {
+      const story = storyToSave(ask, answer, inboxSnapshot);
+      if (story && !await saveOpenPageEdit(story, { overNewer: !ask.linear_write })) {
         setFailure('storyUnsaved');
         keepAnswerFocus();
         return false;

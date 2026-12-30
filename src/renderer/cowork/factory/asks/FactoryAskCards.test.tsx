@@ -20,9 +20,9 @@ import { InboxSnapshotProvider } from '../inbox/inboxSnapshot';
 import { DRAFT_PR, draftPrAsk, snapshot, workItem } from '../inbox/inboxFixtures';
 import { WorkItemActionsProvider, type LifecycleActions } from '../keys/workItemActions';
 import type { SuggestedPick } from '../start/suggestedPick';
-import { hasOpenPageEdit, saveOpenPageEdit } from '../library/PageEditor';
+import { saveOpenPageEdit } from '../library/PageEditor';
 
-vi.mock('../library/PageEditor', () => ({ hasOpenPageEdit: vi.fn(() => false), saveOpenPageEdit: vi.fn() }));
+vi.mock('../library/PageEditor', () => ({ saveOpenPageEdit: vi.fn(async () => true) }));
 
 const base: FactoryAsk = {
   ask_id: 'first', kind: 'permission', project_id: 'demo', session_id: 'start-12', agent_name: 'Start work',
@@ -2795,15 +2795,14 @@ describe('a sign-off that says what it leads to', () => {
     expect(within(screen.getByRole('dialog', { name: 'Stop here?' })).queryByText(REPLACES)).toBeNull();
   });
 
-  describe('with an edit of the User story open in the window', () => {
+  describe('with an edit of the User story in the window', () => {
     const UNSAVED = 'Your edit of the User story isn’t saved, so Cowork sent nothing. Open the User story to see why, then try again.';
     const NOTED = { id: '12', work_kind: 'small_fix', notes_page_id: 'story-12' } as const;
     const noted = (asks: FactoryAsk[], close: LifecycleActions['close'] = vi.fn(() => true)) =>
       <InboxSnapshotProvider value={snapshot({ work_items: [workItem(12, NOTED)] })}>
         <WorkItemActionsProvider value={{ close }}>{asksOf(asks)}</WorkItemActionsProvider>
       </InboxSnapshotProvider>;
-    beforeEach(() => { vi.mocked(hasOpenPageEdit).mockReturnValue(true); vi.mocked(saveOpenPageEdit).mockResolvedValue(true); });
-    afterEach(() => { vi.mocked(hasOpenPageEdit).mockReset().mockReturnValue(false); vi.mocked(saveOpenPageEdit).mockReset(); });
+    afterEach(() => { vi.mocked(saveOpenPageEdit).mockReset(); });
 
     it.each([['Sign off', 'sign_off'], ['Stop here', 'stop_here']] as const)('saves it before %s goes', async (_label, decision) => {
       let saved!: (landed: boolean) => void;
@@ -2811,7 +2810,8 @@ describe('a sign-off that says what it leads to', () => {
       render(noted([signOff('start_work')]));
       if (decision === 'sign_off') await userEvent.click(screen.getByRole('button', { name: 'Start build' }));
       else await stopHere();
-      expect(saveOpenPageEdit).toHaveBeenCalledExactlyOnceWith('story-12');
+      /* The signed plan replaces the page's text, so the edit may replace a newer version on its way to Versions. */
+      expect(saveOpenPageEdit).toHaveBeenCalledExactlyOnceWith('story-12', { overNewer: true });
       expect(onAnswer).not.toHaveBeenCalled();
       /* The buttons wait with it, so a second click sends nothing. */
       expect(screen.getByRole('button', { name: 'Start build' })).toBeDisabled();
@@ -2856,7 +2856,8 @@ describe('a sign-off that says what it leads to', () => {
       onAnswer.mockRejectedValueOnce(new AskAnswerRefused(409, null, null, 'linear_changed'));
       const view = render(noted([ticketAsk('Keep retries bounded.', 2)]));
       await create();
-      expect(saveOpenPageEdit).toHaveBeenCalledExactlyOnceWith('story-12');
+      /* The ticket takes the page's text, so an edit beside a newer version waits for its merge. */
+      expect(saveOpenPageEdit).toHaveBeenCalledExactlyOnceWith('story-12', { overNewer: false });
       expect(onAnswer).not.toHaveBeenCalled();
       expect(screen.getByRole('button', { name: 'Create the ticket' })).toBeDisabled();
       await act(async () => saved(true));

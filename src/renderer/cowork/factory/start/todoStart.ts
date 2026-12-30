@@ -63,8 +63,9 @@ export interface TodoStarted {
 
 /* The to-do's note page, or null when the sidecar couldn't read it or no
    longer has it. A Description open in Edit on the note saves first, once
-   each image pasted or dropped into it has its link in the draft, so the
-   work item takes the note the user sees. */
+   each image pasted or dropped into it has its link in the draft, and the
+   save of one that just closed ends first, so the work item takes the note
+   the user sees. */
 async function readTodoNote(pageId: string, projectId: string, signal: AbortSignal): Promise<TodoNote | null> {
   await saveOpenPageEdit(pageId);
   try {

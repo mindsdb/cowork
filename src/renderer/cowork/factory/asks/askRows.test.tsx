@@ -15,7 +15,7 @@ import { forgetStopHereFailures } from './stopHereFailures';
 import type { CloseHandoff } from '../../../../shared/factory-contract';
 import { InboxSnapshotProvider } from '../inbox/inboxSnapshot';
 import { WorkItemActionsProvider, type LifecycleActions } from '../keys/workItemActions';
-import { hasOpenPageEdit, saveOpenPageEdit } from '../library/PageEditor';
+import { saveOpenPageEdit } from '../library/PageEditor';
 
 const project = vi.hoisted(() => vi.fn(async (): Promise<{ resources: unknown[] }> => ({ resources: [] })));
 const openSettings = vi.hoisted(() => vi.fn());
@@ -33,7 +33,7 @@ const host = vi.hoisted(() => ({
 }));
 vi.mock('../../../platform/host', async actual => ({ ...await actual<typeof import('../../../platform/host')>(), factoryLaunch: host }));
 
-vi.mock('../library/PageEditor', () => ({ hasOpenPageEdit: vi.fn(() => false), saveOpenPageEdit: vi.fn() }));
+vi.mock('../library/PageEditor', () => ({ saveOpenPageEdit: vi.fn(async () => true) }));
 
 beforeEach(() => {
   project.mockReset().mockResolvedValue({ resources: [] });
@@ -1010,9 +1010,8 @@ describe("a sign-off's row that says what it leads to", () => {
     expect(screen.getByRole('note')).toHaveTextContent(REPLACES);
   });
 
-  it("sends nothing while the user's open edit of the User story can't save, and Retry saves it, then signs off", async () => {
-    vi.mocked(hasOpenPageEdit).mockReturnValue(true);
-    vi.mocked(saveOpenPageEdit).mockResolvedValueOnce(false).mockResolvedValue(true);
+  it("sends nothing while the user's edit of the User story can't save, and Retry saves it, then signs off", async () => {
+    vi.mocked(saveOpenPageEdit).mockResolvedValueOnce(false);
     const onAnswer = vi.fn<FactoryAskCardsProps['onAnswer']>(async () => {});
     render(<InboxSnapshotProvider value={snapshot({ work_items: [workItem(1, { id: 'wi_1', work_kind: 'small_fix', notes_page_id: 'story-1' })] })}>
       <FactoryAskCards layout="rows" asks={[planSignOff()]} onAnswer={onAnswer} onOpenTerminal={vi.fn()} />
@@ -1022,8 +1021,7 @@ describe("a sign-off's row that says what it leads to", () => {
     expect(onAnswer).not.toHaveBeenCalled();
     await userEvent.click(within(error).getByRole('button', { name: 'Retry' }));
     await waitFor(() => expect(onAnswer).toHaveBeenCalledExactlyOnceWith('plan', { decision: 'sign_off', opened_seq: 16 }));
-    expect(vi.mocked(saveOpenPageEdit).mock.calls).toEqual([['story-1'], ['story-1']]);
-    vi.mocked(hasOpenPageEdit).mockReturnValue(false);
+    expect(vi.mocked(saveOpenPageEdit).mock.calls).toEqual([['story-1', { overNewer: true }], ['story-1', { overNewer: true }]]);
   });
 
   /* WI-Pick-A-Revise: Revise opens its note in a popover under it, not
