@@ -447,6 +447,12 @@ export interface RecommendedModels {
   routerModels?: string[];
   /** The catalog's `default_for: ["image"]` model, when it declares one. */
   imageModelDefault?: string;
+  /** Video models the person's providers serve (ENG-6075), never in a chat bucket. */
+  videoModels?: string[];
+  /** The catalog's default video model, when it declares one. */
+  videoModelDefault?: string;
+  /** Whether video can be generated now, and why not (ENG-6075). */
+  video?: { available: boolean; reason: string | null; message?: string; model: string | null; profile?: Record<string, unknown> };
   [key: string]: unknown;
 }
 

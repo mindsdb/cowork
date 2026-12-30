@@ -57,23 +57,31 @@ describe('withDraftLinkFrameSources', () => {
     expect(directive(page, 'child-src')).toEqual(directive(page, 'frame-src'));
   });
 
+  it('appends exactly the draft hosts to media-src', () => {
+    expect(directive(page, 'media-src')).toEqual([...directive(webPage, 'media-src'), ...DRAFT_LINK_ORIGINS]);
+  });
+
   it('leaves every other directive as it was', () => {
-    const others = (html: string) => directives(html).filter(([name]) => !FRAME_DIRECTIVES.includes(name));
+    const widened = [...FRAME_DIRECTIVES, 'media-src'];
+    const others = (html: string) => directives(html).filter(([name]) => !widened.includes(name));
     expect(others(page)).toEqual(others(webPage));
     expect(directive(page, 'script-src')).toEqual(directive(webPage, 'script-src'));
   });
 
-  it('changes nothing in the page but the two appended source lists', () => {
+  it('changes nothing in the page but the three appended source lists', () => {
     const appended = ` ${ARTIFACT_HOST_FRAME_SOURCES.join(' ')}`;
+    const media = ` ${DRAFT_LINK_ORIGINS.join(' ')}`;
     expect(page.split(appended)).toHaveLength(3);
-    expect(page.split(appended).join('')).toBe(webPage);
+    expect(page.split(appended).join('').split(media)).toHaveLength(2);
+    expect(page.split(appended).join('').split(media).join('')).toBe(webPage);
   });
 
   it('keeps the whitespace around each directive it widens', () => {
-    const html = `<meta http-equiv="Content-Security-Policy" content="default-src 'self'; frame-src 'self' ; child-src 'self'" />`;
+    const html = `<meta http-equiv="Content-Security-Policy" content="default-src 'self'; frame-src 'self' ; child-src 'self'; media-src 'self' " />`;
     const hosts = ARTIFACT_HOST_FRAME_SOURCES.join(' ');
+    const drafts = DRAFT_LINK_ORIGINS.join(' ');
     expect(withDraftLinkFrameSources(html)).toBe(
-      `<meta http-equiv="Content-Security-Policy" content="default-src 'self'; frame-src 'self' ${hosts} ; child-src 'self' ${hosts}" />`,
+      `<meta http-equiv="Content-Security-Policy" content="default-src 'self'; frame-src 'self' ${hosts} ; child-src 'self' ${hosts}; media-src 'self' ${drafts} " />`,
     );
   });
 
@@ -83,7 +91,7 @@ describe('withDraftLinkFrameSources', () => {
   });
 
   it('refuses a page with a second CSP meta tag', () => {
-    const second = `<meta http-equiv="Content-Security-Policy" content="frame-src 'self'; child-src 'self'" />`;
+    const second = `<meta http-equiv="Content-Security-Policy" content="frame-src 'self'; child-src 'self'; media-src 'self'" />`;
     expect(() => withDraftLinkFrameSources(webPage.replace('<title>', `${second}\n    <title>`))).toThrow('meta tag');
   });
 
@@ -92,12 +100,12 @@ describe('withDraftLinkFrameSources', () => {
     expect(() => withDraftLinkFrameSources(html)).toThrow('meta tag');
   });
 
-  it.each(FRAME_DIRECTIVES)('refuses a policy without %s', (name) => {
+  it.each([...FRAME_DIRECTIVES, 'media-src'])('refuses a policy without %s', (name) => {
     const html = withPolicy((parts) => parts.filter((part) => part.trim().split(/\s+/)[0] !== name));
     expect(() => withDraftLinkFrameSources(html)).toThrow(`exactly one ${name} directive`);
   });
 
-  it.each(FRAME_DIRECTIVES)('refuses a policy with %s twice', (name) => {
+  it.each([...FRAME_DIRECTIVES, 'media-src'])('refuses a policy with %s twice', (name) => {
     const html = withPolicy((parts) => [...parts, ` ${name} 'self'`]);
     expect(() => withDraftLinkFrameSources(html)).toThrow(`exactly one ${name} directive`);
   });

@@ -3,7 +3,9 @@ import Menu from './ui/Menu';
 import { Tooltip } from './ui';
 import VoiceWaves from './VoiceWaves';
 import VoiceFeed from './VoiceFeed';
-import { VOICES, setVoicePrefs, useVoicePrefs, voiceLabel } from '../lib/voice/voicePrefs';
+import { useState } from 'react';
+import { VOICES, activeElevenLabsVoice, callVoiceLabel, setVoicePrefs, useElevenLabsVoices, useVoicePrefs } from '../lib/voice/voicePrefs';
+import { VoiceLibraryDialog } from './VoicePicker';
 import './voice-call.css';
 import { FADE_MS, fadeStyle, readingMs, useFade } from '../lib/voice/useFade';
 import { useTranslation } from '../../lib/i18n';
@@ -46,6 +48,9 @@ export default function VoiceCallWindow({ call, agentLabel = 'Anton', docked = f
   const detailMs = detailRead ? FADE_MS.read : readingMs(detail);
   const detailShows = useFade(phase === 'live' ? detail : '', detailMs);
   const prefs = useVoicePrefs();
+  // ENG-6109: ElevenLabs voices, while MindsHub audio is available; the library holds the rest.
+  const eleven = useElevenLabsVoices();
+  const [library, setLibrary] = useState(false);
   const { t } = useTranslation('chat');
   const usageContext = useHubUsageContext();
   const consoleLink = useConsoleLink();
@@ -57,7 +62,7 @@ export default function VoiceCallWindow({ call, agentLabel = 'Anton', docked = f
   if (live) status = working ? t('voiceCall.working') : (micOn ? t('voiceCall.listening') : t('voiceCall.talkSoon'));
   // A call-back before Anton speaks: the microphone is off until he does.
   if (call.analyzing) status = t('voiceCall.analyzing');
-  if (call.previewing && (live || phase === 'starting')) status = t('voiceCall.trying', { voice: voiceLabel(prefs.voice) });
+  if (call.previewing && (live || phase === 'starting')) status = t('voiceCall.trying', { voice: callVoiceLabel(prefs) });
   // A member can't add funds: the refusal names the missing credits, and the
   // line under it asks an admin to add them.
   const asksAdmin = asksAdminForFunds(usageContext?.usage);
@@ -143,21 +148,11 @@ export default function VoiceCallWindow({ call, agentLabel = 'Anton', docked = f
                   ariaLabel={t('voiceCall.voice')}
                   tooltip={t('voiceCall.changeVoice')}
                   trigger={(
-                    <button type="button" className="voice-call__voice" aria-label={t('voiceCall.voiceAriaLabel', { voice: voiceLabel(prefs.voice) })}>
+                    <button type="button" className="voice-call__voice" aria-label={t('voiceCall.voiceAriaLabel', { voice: callVoiceLabel(prefs) })}>
                       {Ico.chevDown(12)}
                     </button>
                   )}
-                  items={[
-                    { heading: t('voiceCall.voice') },
-                    ...VOICES.map((v) => ({
-                      key: v.value,
-                      label: v.label,
-                      hint: v.accent,
-                      icon: v.value === prefs.voice ? Ico.check(12) : <span style={{ width: 12 }} />,
-                      aria: { role: 'menuitemradio', 'aria-checked': v.value === prefs.voice },
-                      onClick: () => setVoicePrefs({ voice: v.value }),
-                    })),
-                  ]}
+                  items={callVoiceItems({ prefs, eleven, t, onMore: () => setLibrary(true) })}
                 />
               )}
             </div>
@@ -175,6 +170,8 @@ export default function VoiceCallWindow({ call, agentLabel = 'Anton', docked = f
             ) : (
               <div className="voice-call__status">{statusLine}</div>
             )}
+            {/* ENG-6109: the ElevenLabs voice gave way to GPT-Live's for this call. */}
+            {live && call.relayNote ? <div className="voice-call__detail" role="status">{call.relayNote}</div> : null}
             {live && detailShows && <div key={detail} className="voice-call__detail fades-out" style={fadeStyle(detailMs)} aria-live="polite">{detail}</div>}
             {/* ENG-5836: the call's goals and how each went (main's feed, on the desktop). */}
             {live && feed?.length ? <VoiceFeed cards={feed} agentLabel={agentLabel} /> : null}
@@ -227,6 +224,58 @@ export default function VoiceCallWindow({ call, agentLabel = 'Anton', docked = f
           {stopButton('voice-listening__stop')}
         </div>
       )}
+      <VoiceLibraryDialog
+        open={library}
+        onClose={() => setLibrary(false)}
+        selectedId={activeElevenLabsVoice(prefs)?.id || ''}
+        subtitle={t('voiceCall.librarySubtitle')}
+        onPick={(voice) => { setLibrary(false); setVoicePrefs({ elevenlabs: { id: voice.id, name: voice.name } }); }}
+      />
     </div>
   );
+}
+
+// How many ElevenLabs voices the menu lists before "More voices…".
+const MENU_ELEVEN = 6;
+
+/** The card's voice menu: GPT-Live's voices, then (ENG-6109) ElevenLabs voices and the library. */
+export function callVoiceItems({ prefs, eleven, t, onMore }) {
+  const active = activeElevenLabsVoice(prefs);
+  const mark = (on) => (on ? Ico.check(12) : <span style={{ width: 12 }} />);
+  const gpt = VOICES.map((v) => {
+    const on = !active && v.value === prefs.voice;
+    return {
+      key: v.value,
+      label: v.label,
+      hint: v.accent,
+      icon: mark(on),
+      aria: { role: 'menuitemradio', 'aria-checked': on },
+      onClick: () => setVoicePrefs({ voice: v.value, elevenlabs: null }),
+    };
+  });
+  if (!eleven?.voices?.length) return [{ heading: t('voiceCall.voice') }, ...gpt];
+  // The one picked and the remembered voice-over voice first, then the list.
+  const firstIds = [active?.id, eleven.remembered?.id].filter(Boolean);
+  const ordered = [
+    ...firstIds.map((id) => eleven.voices.find((v) => v.id === id)).filter(Boolean),
+    ...eleven.voices.filter((v) => !firstIds.includes(v.id)),
+  ].filter((v, i, all) => all.findIndex((o) => o.id === v.id) === i).slice(0, MENU_ELEVEN);
+  return [
+    { heading: t('voiceCall.groupGptLive') },
+    ...gpt,
+    { divider: true },
+    { heading: t('voiceCall.groupElevenLabs') },
+    ...ordered.map((v) => {
+      const on = active?.id === v.id;
+      return {
+        key: `el:${v.id}`,
+        label: v.name,
+        hint: [v.accent, v.gender].filter(Boolean).join(' · ') || undefined,
+        icon: mark(on),
+        aria: { role: 'menuitemradio', 'aria-checked': on },
+        onClick: () => setVoicePrefs({ elevenlabs: { id: v.id, name: v.name } }),
+      };
+    }),
+    { key: 'el:more', label: t('voiceCall.moreVoices'), icon: <span style={{ width: 12 }} />, onClick: onMore },
+  ];
 }

@@ -111,6 +111,9 @@ const MODEL_ENV_TO_SETTING: Record<string, string> = {
   // and not onboarding's either (see modelLinesFrom): the Settings pick is
   // what writes it.
   ANTON_IMAGE_MODEL: 'image_model',
+  // The model video generation runs on (ENG-6075), picked in Settings the
+  // same way: never the bulk re-sync, never onboarding's lines.
+  ANTON_VIDEO_MODEL: 'video_model',
 };
 
 // Own-key check — NOT `key in MODEL_ENV_TO_SETTING` / bracket access, which also

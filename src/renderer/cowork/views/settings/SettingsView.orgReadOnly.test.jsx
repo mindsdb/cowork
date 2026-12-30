@@ -24,6 +24,15 @@ import SettingsView from './SettingsView';
 import { transformSettingsRows, mergeRecommendedModels } from '../../lib/settingsTransform';
 import { setOrgMode } from '../../../lib/orgMode';
 
+// The image, video, music, voice-over and decision models sit under Show more (ENG-6108).
+function renderOpen(ui) {
+  const view = render(ui);
+  const more = screen.queryByRole('button', { name: 'Show more' });
+  if (more) fireEvent.click(more);
+  return view;
+}
+
+
 const row = (key, value) => ({ key, value, is_set: true, is_sensitive: false });
 const settingsWith = (extra) => ({
   ...transformSettingsRows([row('model_mode', 'default'), row('limits_enabled', 'true'), row('max_tool_rounds', '100'), row('max_continuations', '5')]),
@@ -35,7 +44,7 @@ const settingsWith = (extra) => ({
 });
 
 function renderSettings(settings) {
-  return render(
+  return renderOpen(
     <SettingsView
       settings={settings}
       setSetting={vi.fn()}
