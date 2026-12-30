@@ -268,7 +268,7 @@ export function clampBudgets<T extends CoworkSettings | null | undefined>(settin
 /** The API key setting a provider card type syncs to; null for unknown types. */
 export function providerTypeToKeyField(type: string | null | undefined): string | null;
 
-export interface VideoProfile {
+export interface ClipOptions {
   duration: number;
   ratio: string;
   resolution: string;
@@ -283,14 +283,12 @@ export const VIDEO_DURATION_MAX: number;
 export const VIDEO_RATIOS: string[];
 export const VIDEO_RESOLUTIONS: string[];
 export const VIDEO_MODERATION: string[];
-export const VIDEO_PROFILE_DEFAULTS: Readonly<VideoProfile>;
-export function normalizeVideoProfile(raw: unknown): VideoProfile;
-export function videoProfileOf(settings: Record<string, unknown> | null | undefined): VideoProfile;
+export const CLIP_DEFAULTS: Readonly<ClipOptions>;
+export function clipOptions(raw: unknown): ClipOptions;
 export interface VideoAvailability {
   available: boolean;
   reason: string | null;
   message?: string;
   model: string | null;
-  profile?: Partial<VideoProfile>;
   choices?: unknown;
 }

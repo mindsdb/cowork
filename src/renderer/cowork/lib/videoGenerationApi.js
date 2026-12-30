@@ -3,7 +3,7 @@
 // A clip takes one to four minutes: creating one answers at once with the
 // inference job, and the app polls it until it is done.
 //
-//   GET  /api/v1/videos/availability   { available, reason, message?, model, profile, choices }
+//   GET  /api/v1/videos/availability   { available, reason, message?, model, choices }
 //   POST /api/v1/videos/               { prompt, model?, duration?, ratio?, resolution?,
 //                                        moderation?, previousVideo?, references } → job
 //                                      previousVideo: an inference id, or an artifact,

@@ -2617,7 +2617,6 @@ export function ArtifactPane({
         <ClipDialog
           open={!!clipRange}
           onClose={() => setClipRange(null)}
-          profile={modelPicker?.video?.profile ?? null}
           canGenerate={!!modelPicker?.video?.available}
           orgMode={orgMode}
           projectId={artifact?.projectId || ''}

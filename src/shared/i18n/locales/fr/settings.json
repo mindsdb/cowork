@@ -380,15 +380,6 @@
         "zdr_restricted": "La génération vidéo est désactivée : votre organisation exige la conservation zéro des données, que les modèles vidéo ne garantissent pas.",
         "zdr_unknown": "La génération vidéo est indisponible pour le moment : la conservation zéro des données n’a pas pu être vérifiée. Réessayez dans un instant."
       },
-      "duration": "Durée par défaut (secondes)",
-      "ratio": "Format par défaut",
-      "resolution": "Résolution",
-      "moderation": "Modération",
-      "moderationLevels": {
-        "auto": "Automatique",
-        "low": "Faible"
-      },
-      "durationHint": "Un clip dure de {min} à {max} secondes.",
       "costNote": "La génération est facturée à la seconde de vidéo et n’est pas couverte par la conservation zéro des données.",
       "tryIt": "Générer un clip"
     },

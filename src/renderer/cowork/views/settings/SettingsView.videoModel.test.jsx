@@ -1,7 +1,7 @@
 /* The Video model row (ENG-6075): the model video clips run on, from the
    providers' video models only, and the profile a new clip starts from. */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { setOrgMode } from '../../../lib/orgMode';
@@ -100,7 +100,7 @@ beforeEach(() => {
   setOrgMode(false);
 });
 
-describe('SettingsView: Video model and profile (ENG-6075)', () => {
+describe('SettingsView: Video model (ENG-6075)', () => {
   it('lists only the video models the providers offer, and the catalog default', async () => {
     const user = userEvent.setup();
     renderOpen(<Harness initialSettings={settingsWith()} onSave={onSave} />);
@@ -112,17 +112,13 @@ describe('SettingsView: Video model and profile (ENG-6075)', () => {
     expect(names.some((n) => /Claude/.test(n))).toBe(false);
   });
 
-  it('starts from the defaults, says it is billed per second, and saves a changed profile', async () => {
-    const user = userEvent.setup();
+  it('says it is billed per second, and holds no per-clip defaults', () => {
     renderOpen(<Harness initialSettings={settingsWith()} onSave={onSave} />);
-    const duration = screen.getByRole('spinbutton', { name: 'Default duration (seconds)' });
-    expect(duration).toHaveValue(10);
-    expect(duration).toHaveAttribute('min', '4');
-    expect(duration).toHaveAttribute('max', '30');
     expect(screen.getAllByText(/billed per second/).length).toBeGreaterThan(0);
-    fireEvent.change(duration, { target: { value: '12' } });
-    await user.click(screen.getByRole('button', { name: /^Save/ }));
-    expect(onSave.mock.calls[0][0]).toMatchObject({ videoDuration: 12 });
+    // A clip's duration, ratio, resolution and moderation are chosen in its dialog, not here.
+    const row = screen.getByTestId('video-model-settings');
+    expect(within(row).queryByRole('spinbutton')).toBeNull();
+    expect(within(row).queryByText(/Default duration|Default ratio|Resolution|Moderation/)).toBeNull();
   });
 
   it('explains each reason the server gives for no video', () => {

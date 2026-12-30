@@ -40,7 +40,7 @@ import BrowserSettingsSection from './BrowserSettingsSection';
 import DecisionModelSettingsGroup from './DecisionModelSettingsGroup';
 import WebSearchSettingsGroup, { webSearchSettingsShown } from './WebSearchSettingsGroup';
 import VoiceSettingsSection from './VoiceSettingsSection';
-import VideoProfileSettings from './VideoProfileSettings';
+import VideoModelSettings from './VideoModelSettings';
 import AudioSettings from './AudioSettings';
 import Collapsible from '../../components/ui/Collapsible';
 import ComputerSettingsSection, { ComputerHelperNotBuilt } from './ComputerSettingsSection';
@@ -2196,10 +2196,10 @@ export default function SettingsView({
                       <p className="m-0 px-1 pb-2 text-sm text-ink-3" role="note">{t('agent.zdrGenerationOff')}</p>
                     ) : (<>
                     {ImageModelRow()}
-                    {/* The model video generation runs on, and a new clip's
-                        defaults (ENG-6075). Personal, as the image model is:
-                        an org member sets their own. */}
-                    <VideoProfileSettings
+                    {/* The model video generation runs on (ENG-6075).
+                        Personal, as the image model is: an org member sets
+                        their own. */}
+                    <VideoModelSettings
                       settings={settings}
                       setSetting={setSetting}
                       orgMode={orgMode}

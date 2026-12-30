@@ -6,7 +6,8 @@
 // `@Audio1`), the references (uploaded files, artifacts and Anton's outputs,
 // and from the video previewed its frame on screen or selected range on the
 // desktop, the whole video elsewhere), the mode, and the duration, ratio and
-// moderation, which start from the Settings profile. A clip takes one to four
+// moderation, chosen for this clip: 10 s, the video previewed's ratio (else
+// 16:9) and auto moderation to start with. A clip takes one to four
 // minutes; the dialog says "Generating…" and how long it has been, then plays
 // the clip, which the person keeps as an artifact of the project.
 //
@@ -31,7 +32,7 @@ import { fetchArtifacts } from '../../../api';
 import { useTranslation } from '../../../../lib/i18n';
 import { isVideoArtifact } from '../../../lib/artifactKinds';
 import {
-  normalizeVideoProfile, VIDEO_DURATION_MAX, VIDEO_DURATION_MIN, VIDEO_MODERATION, VIDEO_RATIOS,
+  clipOptions, VIDEO_DURATION_MAX, VIDEO_DURATION_MIN, VIDEO_MODERATION, VIDEO_RATIOS,
 } from '../../../lib/settingsTransform';
 import {
   artifactSource, CLIP_MODES, clipContentUrl, clipMediaLink, clipRequestBody, MAX_REFERENCE_TOTAL_BYTES,
@@ -84,8 +85,6 @@ function ClipPlayer({ url, label, mintLink = null }) {
 export function ClipDialog({
   open,
   onClose,
-  // The Settings profile: the duration, ratio and moderation a clip starts from.
-  profile = null,
   // A multi-tenant server, which cuts no frames or ranges: the whole video goes instead.
   orgMode = false,
   // The project whose artifacts can be references and clips to insert, and
@@ -110,7 +109,8 @@ export function ClipDialog({
   const fileId = useId();
   const statusId = useId();
   const fileRef = useRef(null);
-  const defaults = normalizeVideoProfile(profile);
+  // Chosen per clip: the video previewed's ratio when it is one the API takes.
+  const defaults = clipOptions({ ratio: source?.sidecar?.aspect });
   const [pickedTab, setTab] = useState(null);
   // Without a video model, inserting starts on the clips the project has.
   const tab = !insert ? 'generate' : (pickedTab || (canGenerate ? 'generate' : 'existing'));
@@ -475,7 +475,7 @@ export function ClipDialog({
                     value={String(duration)}
                     disabled={busy}
                     onChange={(text) => setDuration(Number(text))}
-                    onBlur={() => setDuration(normalizeVideoProfile({ duration }).duration)}
+                    onBlur={() => setDuration(clipOptions({ duration }).duration)}
                   />
                 </label>
                 <div className="grid gap-1">

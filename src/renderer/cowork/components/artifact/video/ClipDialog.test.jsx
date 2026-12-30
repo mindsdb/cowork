@@ -1,5 +1,5 @@
 // The generate-clip dialog (ENG-6075): the prompt and its reference tags,
-// the frame or range of the video previewed, the profile's defaults, an
+// the frame or range of the video previewed, its own per-clip defaults, an
 // honest "Generating…" with the time spent, then the clip; and inserting a
 // clip into the video previewed.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -45,9 +45,13 @@ afterEach(() => vi.useRealTimers());
 const promptBox = () => screen.getByRole('textbox', { name: 'Prompt' });
 
 describe('ClipDialog', () => {
-  it('starts from the profile and hints at the reference tags', () => {
-    render(<ClipDialog open profile={{ duration: 8, ratio: '9:16', moderation: 'low' }} />);
-    expect(screen.getByRole('spinbutton', { name: 'Duration (seconds)' })).toHaveValue(8);
+  it('starts each clip at 10 s and 16:9, or the video previewed\'s ratio, and hints at the reference tags', () => {
+    const { unmount } = render(<ClipDialog open />);
+    expect(screen.getByRole('spinbutton', { name: 'Duration (seconds)' })).toHaveValue(10);
+    expect(screen.getByRole('combobox', { name: 'Ratio' })).toHaveTextContent('16:9');
+    unmount();
+    render(<ClipDialog open source={{ ...SOURCE, sidecar: { aspect: '9:16' } }} />);
+    expect(screen.getByRole('combobox', { name: 'Ratio' })).toHaveTextContent('9:16');
     expect(screen.getByText(/@Image1 or @Video1/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'New clip' })).toHaveAttribute('aria-pressed', 'true');
   });
@@ -153,7 +157,8 @@ describe('ClipDialog', () => {
     readClip.mockResolvedValueOnce({ id: 'vid_1', status: 'in_progress' })
       .mockResolvedValueOnce({ id: 'vid_1', status: 'completed' });
     saveClipArtifact.mockResolvedValue({ artifactId: CLIP, slug: 'city', path: 'clip.mp4', projectId: 'p1' });
-    render(<ClipDialog open source={SOURCE} projectId="p1" profile={{ duration: 6 }} />);
+    render(<ClipDialog open source={SOURCE} projectId="p1" />);
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Duration (seconds)' }), { target: { value: '6' } });
     fireEvent.change(promptBox(), { target: { value: 'A slow pan' } });
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Generate' })); });

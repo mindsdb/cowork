@@ -380,15 +380,6 @@
         "zdr_restricted": "A geração de vídeo está desativada: sua organização exige retenção zero de dados, que os modelos de vídeo não oferecem.",
         "zdr_unknown": "A geração de vídeo está indisponível agora: não foi possível verificar a retenção zero de dados. Tente novamente em breve."
       },
-      "duration": "Duração padrão (segundos)",
-      "ratio": "Proporção padrão",
-      "resolution": "Resolução",
-      "moderation": "Moderação",
-      "moderationLevels": {
-        "auto": "Automática",
-        "low": "Baixa"
-      },
-      "durationHint": "Um clipe dura de {min} a {max} segundos.",
       "costNote": "A geração é cobrada por segundo de vídeo e não é coberta pela retenção zero de dados.",
       "tryIt": "Gerar um clipe"
     },

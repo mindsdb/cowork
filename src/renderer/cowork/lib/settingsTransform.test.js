@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  resolveVideoModel, normalizeVideoProfile, videoProfileOf, VIDEO_PROFILE_DEFAULTS, VIDEO_DURATION_MAX, VIDEO_DURATION_MIN, VIDEO_RATIOS,
+  resolveVideoModel, clipOptions, CLIP_DEFAULTS, VIDEO_DURATION_MAX, VIDEO_DURATION_MIN, VIDEO_RATIOS,
   decisionModelsOf,
   resolveRoleModel,
   resolveModelPickerValue,
@@ -1646,25 +1646,23 @@ describe('decision models (ENG-5770)', () => {
   });
 });
 
-describe('video model and profile (ENG-6075)', () => {
+describe('video model and clip options (ENG-6075)', () => {
   const MUSE = 'aurora-video-1';
   const REEL = 'reel-video-1';
 
-  it("maps the server's video settings keys, and reads the profile from them", () => {
+  it("maps the server's video settings keys; a clip's duration and ratio are no setting", () => {
     expect(diffSettingsForWrite({ videoModel: MUSE }, { videoModel: REEL })).toEqual({ video_model: MUSE });
-    expect(diffSettingsForWrite({ videoDuration: 12, videoRatio: '9:16' }, { videoDuration: 10, videoRatio: '16:9' }))
-      .toEqual({ video_duration: '12', video_ratio: '9:16' });
     expect(diffSettingsForWrite({ videoGenerationEnabled: false }, { videoGenerationEnabled: true }))
       .toEqual({ video_generation_enabled: 'false' });
     const rows = transformSettingsRows([
+      { key: 'video_generation_enabled', value: 'False', is_set: true },
+      // An older server's per-clip defaults are not read.
       { key: 'video_duration', value: '12', is_set: true },
       { key: 'video_ratio', value: '9:16', is_set: true },
-      { key: 'video_moderation', value: 'low', is_set: true },
-      { key: 'video_generation_enabled', value: 'False', is_set: true },
     ]);
-    expect(videoProfileOf(rows)).toEqual({ duration: 12, ratio: '9:16', resolution: '720p', moderation: 'low' });
     expect(rows.videoGenerationEnabled).toBe(false);
-    expect(videoProfileOf({})).toEqual(VIDEO_PROFILE_DEFAULTS);
+    expect(rows).not.toHaveProperty('videoDuration');
+    expect(rows).not.toHaveProperty('videoRatio');
   });
 
   it("keeps the server's video availability answer", () => {
@@ -1704,11 +1702,12 @@ describe('video model and profile (ENG-6075)', () => {
     expect(resolveVideoModel(undefined, {})).toBe('');
   });
 
-  it('normalizes the profile into the limits', () => {
-    expect(normalizeVideoProfile(null)).toEqual(VIDEO_PROFILE_DEFAULTS);
-    expect(normalizeVideoProfile({ duration: 99, ratio: '2:1', resolution: '4k', moderation: 'off' }))
-      .toEqual({ ...VIDEO_PROFILE_DEFAULTS, duration: VIDEO_DURATION_MAX });
-    expect(normalizeVideoProfile({ duration: 1.4, ratio: '21:9', moderation: 'low' }))
+  it("normalizes a clip's options into the limits", () => {
+    expect(clipOptions(null)).toEqual(CLIP_DEFAULTS);
+    expect(CLIP_DEFAULTS).toMatchObject({ duration: 10, ratio: '16:9' });
+    expect(clipOptions({ duration: 99, ratio: '2:1', resolution: '4k', moderation: 'off' }))
+      .toEqual({ ...CLIP_DEFAULTS, duration: VIDEO_DURATION_MAX });
+    expect(clipOptions({ duration: 1.4, ratio: '21:9', moderation: 'low' }))
       .toEqual({ duration: VIDEO_DURATION_MIN, ratio: '21:9', resolution: '720p', moderation: 'low' });
     expect(VIDEO_RATIOS).toEqual(['16:9', '9:16', '4:3', '3:4', '1:1', '21:9']);
   });

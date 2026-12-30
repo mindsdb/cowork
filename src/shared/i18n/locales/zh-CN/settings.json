@@ -380,15 +380,6 @@
         "zdr_restricted": "视频生成已关闭：你所在组织要求零数据保留，而视频模型无法满足此要求。",
         "zdr_unknown": "视频生成暂不可用：无法检查零数据保留设置。请稍后再试。"
       },
-      "duration": "默认时长（秒）",
-      "ratio": "默认宽高比",
-      "resolution": "分辨率",
-      "moderation": "内容审核",
-      "moderationLevels": {
-        "auto": "自动",
-        "low": "低"
-      },
-      "durationHint": "片段时长为 {min} 到 {max} 秒。",
       "costNote": "生成按视频秒数计费，且不受零数据保留保护。",
       "tryIt": "生成片段"
     },

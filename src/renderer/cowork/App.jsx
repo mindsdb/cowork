@@ -193,7 +193,7 @@ import { originConversationId } from './lib/artifactIdentity';
 import { isOrphanUser } from './lib/turnVisibility';
 import { isArtifactTipDismissed, dismissArtifactTip, dismissIfUntouched } from './components/onboarding/onboardingStore';
 import { recommendedModelOptions, providerValueToType,
-         mergeRecommendedModels, routerPlanningModel, effectiveRoleModel, effectiveRoleProvider, jevOffForZdr, videoProfileOf } from './lib/settingsTransform';
+         mergeRecommendedModels, routerPlanningModel, effectiveRoleModel, effectiveRoleProvider, jevOffForZdr } from './lib/settingsTransform';
 import { trackDataSourceConnected, trackAgentSessionStarted, trackNewTaskMessageSent, sendWithStartVia, trackAppInstalled, trackFirstQuery, trackFirstResponse, classifyFirstResponse, trackTurnFailed, trackCodeViewOpened, trackViewOpened, trackProjectCreated, trackTaskOpened } from './lib/analytics';
 import { addonEligibility } from './lib/addons';
 import { useAddons } from './hooks/useAddons';
@@ -4508,16 +4508,9 @@ function AppCore() {
   // bar (ENG-4227), the same ones the composer gets.
   // Generating a video clip from the viewer (ENG-6075): whether video can be
   // made now (the server's answer: the org's switch, a video model, zero data
-  // retention), and the profile a clip starts from.
+  // retention). A clip's duration and ratio are chosen in its dialog.
   const videoAvailable = settings.videoAvailability?.available === true;
-  const { videoDuration, videoRatio, videoResolution, videoModeration } = settings;
-  const videoGeneration = useMemo(
-    () => ({
-      available: videoAvailable,
-      profile: videoProfileOf({ videoDuration, videoRatio, videoResolution, videoModeration }),
-    }),
-    [videoAvailable, videoDuration, videoRatio, videoResolution, videoModeration],
-  );
+  const videoGeneration = useMemo(() => ({ available: videoAvailable }), [videoAvailable]);
   const modelPickerCtx = useMemo(() => ({ models, modelMeta, video: videoGeneration }), [models, modelMeta, videoGeneration]);
   // `model` and `coveredByTier` are the pick the current view sends with, so
   // the rail's usage gauge can say when the balance, not the allowance, pays.

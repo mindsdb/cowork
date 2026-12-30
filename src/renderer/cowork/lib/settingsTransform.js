@@ -51,14 +51,10 @@ export const SETTINGS_KEY_MAP = {
   // The model Anton's generate_image tool runs on (ENG-4024). Image models are
   // served by MindsHub alone, so the role has no provider of its own.
   image_model: 'imageModel',
-  // The model video generation runs on, and a clip's defaults (ENG-6075):
-  // served by MindsHub, like the image model. `video_generation_enabled` is
-  // the organization's switch.
+  // The model video generation runs on (ENG-6075): served by MindsHub, like
+  // the image model. `video_generation_enabled` is the organization's switch.
+  // A clip's duration and ratio are chosen per clip, never saved here.
   video_model: 'videoModel',
-  video_duration: 'videoDuration',
-  video_ratio: 'videoRatio',
-  video_resolution: 'videoResolution',
-  video_moderation: 'videoModeration',
   video_generation_enabled: 'videoGenerationEnabled',
   // Generated music and the default voice-over voice (ENG-6108), on MindsHub's
   // audio models: `music_generation_enabled` is the organization's switch.
@@ -695,27 +691,26 @@ export const VIDEO_DURATION_MAX = 30;
 export const VIDEO_RATIOS = ['16:9', '9:16', '4:3', '3:4', '1:1', '21:9'];
 export const VIDEO_RESOLUTIONS = ['720p'];
 export const VIDEO_MODERATION = ['auto', 'low'];
-export const VIDEO_PROFILE_DEFAULTS = Object.freeze({ duration: 10, ratio: '16:9', resolution: '720p', moderation: 'auto' });
+export const CLIP_DEFAULTS = Object.freeze({ duration: 10, ratio: '16:9', resolution: '720p', moderation: 'auto' });
 
 /**
- * A clip's defaults (`video_duration`, `video_ratio`, `video_resolution`,
- * `video_moderation`, or the availability answer's `profile`), every field
- * valid: a missing or unknown value takes its default, and the duration is a
- * whole number of seconds within the limits.
+ * A clip's options, every field valid: a missing or unknown value takes its
+ * default (CLIP_DEFAULTS), and the duration is a whole number of seconds
+ * within the limits. They are chosen per clip, in the Generate clip dialog.
  *
  * @param {unknown} raw
  * @returns {{ duration: number, ratio: string, resolution: string, moderation: string }}
  */
-export function normalizeVideoProfile(raw) {
+export function clipOptions(raw) {
   const value = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
   const duration = Math.round(Number(value.duration));
   return {
     duration: Number.isFinite(duration)
       ? Math.min(VIDEO_DURATION_MAX, Math.max(VIDEO_DURATION_MIN, duration))
-      : VIDEO_PROFILE_DEFAULTS.duration,
-    ratio: VIDEO_RATIOS.includes(value.ratio) ? value.ratio : VIDEO_PROFILE_DEFAULTS.ratio,
-    resolution: VIDEO_RESOLUTIONS.includes(value.resolution) ? value.resolution : VIDEO_PROFILE_DEFAULTS.resolution,
-    moderation: VIDEO_MODERATION.includes(value.moderation) ? value.moderation : VIDEO_PROFILE_DEFAULTS.moderation,
+      : CLIP_DEFAULTS.duration,
+    ratio: VIDEO_RATIOS.includes(value.ratio) ? value.ratio : CLIP_DEFAULTS.ratio,
+    resolution: VIDEO_RESOLUTIONS.includes(value.resolution) ? value.resolution : CLIP_DEFAULTS.resolution,
+    moderation: VIDEO_MODERATION.includes(value.moderation) ? value.moderation : CLIP_DEFAULTS.moderation,
   };
 }
 
@@ -1296,14 +1291,4 @@ export function providerTypeToKeyField(type) {
   if (type === 'gemini') return 'geminiApiKey';
   if (type === 'openai-compatible') return 'openaiCompatibleApiKey';
   return null;
-}
-
-/** The video profile the settings hold, from their four fields. */
-export function videoProfileOf(settings) {
-  return normalizeVideoProfile({
-    duration: settings?.videoDuration,
-    ratio: settings?.videoRatio,
-    resolution: settings?.videoResolution,
-    moderation: settings?.videoModeration,
-  });
 }

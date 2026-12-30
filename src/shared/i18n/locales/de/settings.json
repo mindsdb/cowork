@@ -380,15 +380,6 @@
         "zdr_restricted": "Die Videogenerierung ist deaktiviert: Ihre Organisation verlangt Zero Data Retention, was Videomodelle nicht bieten.",
         "zdr_unknown": "Die Videogenerierung ist gerade nicht verfügbar: Zero Data Retention konnte nicht geprüft werden. Versuchen Sie es gleich noch einmal."
       },
-      "duration": "Standarddauer (Sekunden)",
-      "ratio": "Standard-Seitenverhältnis",
-      "resolution": "Auflösung",
-      "moderation": "Moderation",
-      "moderationLevels": {
-        "auto": "Automatisch",
-        "low": "Niedrig"
-      },
-      "durationHint": "Ein Clip dauert {min} bis {max} Sekunden.",
       "costNote": "Die Generierung wird pro Sekunde Video abgerechnet und ist nicht durch Zero Data Retention abgedeckt.",
       "tryIt": "Clip generieren"
     },

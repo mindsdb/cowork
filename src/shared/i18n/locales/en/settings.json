@@ -380,15 +380,6 @@
         "zdr_restricted": "Video generation is off: your organization requires zero data retention, which video models don't offer.",
         "zdr_unknown": "Video generation is unavailable right now: zero data retention could not be checked. Try again shortly."
       },
-      "duration": "Default duration (seconds)",
-      "ratio": "Default ratio",
-      "resolution": "Resolution",
-      "moderation": "Moderation",
-      "moderationLevels": {
-        "auto": "Auto",
-        "low": "Low"
-      },
-      "durationHint": "A clip runs {min} to {max} seconds.",
       "costNote": "Generation is billed per second of video and isn't covered by zero data retention.",
       "tryIt": "Generate a clip"
     },
