@@ -119,6 +119,17 @@ export function ClipDialog({
   const [duration, setDuration] = useState(defaults.duration);
   const [ratio, setRatio] = useState(defaults.ratio);
   const [moderation, setModeration] = useState(defaults.moderation);
+  // The dialog stays mounted while closed (with no source): each opening starts
+  // its clip from the video previewed then.
+  const [openSeen, setOpenSeen] = useState(open);
+  if (openSeen !== open) {
+    setOpenSeen(open);
+    if (open) {
+      setDuration(defaults.duration);
+      setRatio(defaults.ratio);
+      setModeration(defaults.moderation);
+    }
+  }
   const [references, setReferences] = useState([]);
   const [uploading, setUploading] = useState(0);
   const [formError, setFormError] = useState('');

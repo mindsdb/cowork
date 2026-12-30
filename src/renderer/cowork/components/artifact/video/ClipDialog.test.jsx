@@ -56,6 +56,16 @@ describe('ClipDialog', () => {
     expect(screen.getByRole('button', { name: 'New clip' })).toHaveAttribute('aria-pressed', 'true');
   });
 
+  it('takes the ratio of the video previewed each time it opens, though it stays mounted while closed', () => {
+    const { rerender } = render(<ClipDialog open={false} source={null} />);
+    rerender(<ClipDialog open source={{ ...SOURCE, sidecar: { aspect: '9:16' } }} />);
+    expect(screen.getByRole('combobox', { name: 'Ratio' })).toHaveTextContent('9:16');
+    expect(screen.getByRole('spinbutton', { name: 'Duration (seconds)' })).toHaveValue(10);
+    rerender(<ClipDialog open={false} source={null} />);
+    rerender(<ClipDialog open source={{ ...SOURCE, sidecar: { aspect: '1:1' } }} />);
+    expect(screen.getByRole('combobox', { name: 'Ratio' })).toHaveTextContent('1:1');
+  });
+
   it('adds the frame on screen as @Image1 and an upload as @Video1', async () => {
     uploadClipReference.mockResolvedValue({ id: 'f1', filename: 'b-roll.mp4' });
     const { container } = render(<ClipDialog open source={SOURCE} />);
