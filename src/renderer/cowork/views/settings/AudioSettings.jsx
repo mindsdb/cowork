@@ -1,16 +1,13 @@
 // Music and voice-over in Settings → Agent (ENG-6108), under "Show more" with
 // the image and video models: the switch for generated audio, the model
-// music runs on (MindsHub's audio models, never a compiled default),
+// music runs on (MindsHub's music models, never a compiled default),
 // and the default voice-over voice, with its ▶ and the voice library to
 // change it.
 //
 // The server says whether generated audio can be made (`settings.audioAvailability`,
 // the recommended-models answer's `audio`). Without that answer (an older
-// server) and no audio model listed, both rows stay hidden.
-//
-// `audioModels` holds every audio role's models; the music picker leaves out
-// the ones the server says speak voice-overs or make sound effects
-// (`audio.models`), so it never offers a model that can't make music.
+// server) and no music model listed, both rows stay hidden. The picker lists
+// the answer's `musicModels`: only the audio models that make music.
 
 import { useEffect, useState } from 'react';
 import ModelSelect from '../../components/ModelSelect.jsx';
@@ -27,10 +24,8 @@ const fieldLabel = (text) => <span className="text-xs font-bold text-ink trackin
 export default function AudioSettings({ settings, setSetting, orgReadOnly = false, onOpenChange, loading = false, lockedHint = null }) {
   const { t } = useTranslation('settings');
   const availability = settings.audioAvailability || null;
-  const others = new Set([availability?.models?.voiceover, availability?.models?.sound_effects].filter(Boolean));
-  const allModels = Array.isArray(settings.audioModels) ? settings.audioModels : [];
-  const models = allModels.filter((id) => !others.has(id) || id === availability?.models?.music);
-  if (!availability && allModels.length === 0) return null;
+  const models = Array.isArray(settings.musicModels) ? settings.musicModels : [];
+  if (!availability && models.length === 0) return null;
   const available = availability ? availability.available !== false : true;
 
   const enabled = settings.musicGenerationEnabled !== false;

@@ -1718,10 +1718,12 @@ describe('generated audio settings (ENG-6108)', () => {
     const merged = mergeRecommendedModels({}, {
       recommendedModels: { 'minds-cloud': ['mindshub_air', 'tts_flash'] },
       audioModels: ['music_v2', 'tts_flash'],
+      musicModels: ['music_v2'],
       musicModelDefault: 'music_v2',
       audio,
     });
     expect(merged.audioModels).toEqual(['music_v2', 'tts_flash']);
+    expect(merged.musicModels).toEqual(['music_v2']);
     expect(merged.musicModelDefault).toBe('music_v2');
     expect(merged.audioAvailability).toEqual(audio);
     expect(merged.recommendedModels['minds-cloud']).toEqual(['mindshub_air']);
@@ -1739,5 +1741,12 @@ describe('generated audio settings (ENG-6108)', () => {
     expect(settings.voiceoverVoiceName).toBe('Rachel');
     expect(settings.musicModel).toBeUndefined();
     expect(transformSettingsRows([]).audioModels).toEqual([]);
+    expect(transformSettingsRows([]).musicModels).toEqual([]);
+  });
+
+  it('keeps the held music list when MindsHub could not be read, drops it when read empty', () => {
+    const held = { musicModels: ['music_v2'] };
+    expect(mergeRecommendedModels(held, { recommendedModels: { 'minds-cloud': [] }, musicModels: [] }).musicModels).toEqual(['music_v2']);
+    expect(mergeRecommendedModels(held, { recommendedModels: { 'minds-cloud': ['mindshub_air'] }, musicModels: [] }).musicModels).toEqual([]);
   });
 });

@@ -107,6 +107,7 @@ beforeEach(() => {
 
 const audioRec = {
   audioModels: ['music_v2_5', 'tts_flash'],
+  musicModels: ['music_v2_5'],
   musicModelDefault: 'music_v2_5',
   audio: { available: true, reason: null, models: { music: 'music_v2_5', voiceover: 'tts_flash' }, voice: null },
   modelLabels: { music_v2_5: 'Eleven Music 2.5', tts_flash: 'Eleven Flash' },
@@ -139,7 +140,7 @@ describe('SettingsView: Show more (ENG-6108)', () => {
     expect(await within(row).findByText('Adam')).toBeInTheDocument();
   });
 
-  it('offers only music models in the music picker', async () => {
+  it("offers only the answer's music models in the music picker", async () => {
     const user = userEvent.setup();
     render(<Harness initialSettings={settingsWith({}, audioRec)} onSave={onSave} />);
     await user.click(screen.getByRole('button', { name: 'Show more' }));

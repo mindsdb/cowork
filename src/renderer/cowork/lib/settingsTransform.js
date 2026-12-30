@@ -252,6 +252,7 @@ export const STATIC_SETTINGS = {
   videoModelDefault: '',
   // Music models (ENG-6108), kept out of every chat list like the video ones.
   audioModels: [],
+  musicModels: [],
   musicModelDefault: '',
   // Whether video can be generated now and why not (the answer's `video`:
   // `{available, reason, message, model, profile, choices}`), null until read.
@@ -437,6 +438,14 @@ export function mergeRecommendedModels(prev, rec, { keepOrder = false } = {}) {
   const audioModels = liveAudioModels.length
     ? (keepOrder ? keepListOrder(base.audioModels, liveAudioModels) : liveAudioModels)
     : (audioListLive ? [] : (Array.isArray(base.audioModels) ? base.audioModels : []));
+  // The audio models that make music (ENG-6108), the music picker's list, the same way.
+  const liveMusicModels = Array.isArray(rec.musicModels)
+    ? rec.musicModels.filter((id) => typeof id === 'string' && id)
+    : [];
+  const musicListLive = liveMusicModels.length > 0 || (mindsHubRead && Array.isArray(rec.musicModels));
+  const musicModels = liveMusicModels.length
+    ? (keepOrder ? keepListOrder(base.musicModels, liveMusicModels) : liveMusicModels)
+    : (musicListLive ? [] : (Array.isArray(base.musicModels) ? base.musicModels : []));
   const imageModels = liveImageModels.length
     ? (keepOrder ? keepListOrder(base.imageModels, liveImageModels) : liveImageModels)
     : (imageListLive ? [] : (Array.isArray(base.imageModels) ? base.imageModels : []));
@@ -468,6 +477,7 @@ export function mergeRecommendedModels(prev, rec, { keepOrder = false } = {}) {
       || (videoListLive ? '' : base.videoModelDefault) || '',
     videoAvailability: rec.video && typeof rec.video === 'object' ? rec.video : (base.videoAvailability ?? null),
     audioModels,
+    musicModels,
     musicModelDefault: (typeof rec.musicModelDefault === 'string' && rec.musicModelDefault)
       || (audioListLive ? '' : base.musicModelDefault) || '',
     audioAvailability: rec.audio && typeof rec.audio === 'object' ? rec.audio : (base.audioAvailability ?? null),
