@@ -76,7 +76,8 @@ import { versionListOf } from '../cowork/factory/library/versionListFixtures';
    there, with no Terminal. A
    version the page saves of a note lands in `window.fixtureSaves`, in the
    order it came, and the note reads as that version from then on. ?tray=note
-   and ?tray=thread put a note, or an answered send, in its Description's tray. */
+   and ?tray=thread put a note, or an answered send, in its Description's tray.
+   ?file=unreadable makes every page's file one Cowork can't read. */
 
 const params = new URLSearchParams(window.location.search);
 const sceneName = params.get('scene');
@@ -135,7 +136,8 @@ const fixtureSaves: FixtureSave[] = [];
 Object.assign(window, { fixtureSaves });
 /* A saved version of a note, which the page and its versions read from then on. */
 function savedPage(pageId: string) {
-  const page = scene.pages.find(candidate => candidate.page_id === pageId);
+  const found = scene.pages.find(candidate => candidate.page_id === pageId);
+  const page = found && params.get('file') === 'unreadable' ? { ...found, file_state: 'unreadable' as const } : found;
   const saves = fixtureSaves.filter(save => save.page_id === pageId);
   const last = saves.at(-1);
   if (!page || !last) return page;

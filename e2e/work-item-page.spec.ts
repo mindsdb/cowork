@@ -1064,6 +1064,29 @@ test("keeps a line's address chip inside the side column", async ({ page }) => {
   expect((await box(chip)).x + (await box(chip)).width).toBeLessThanOrEqual(x + width);
 });
 
+test("keeps a line's address chip inside the side column while Cowork can't read the file", async ({ page }) => {
+  await openScene(page, 'wi-asks&file=unreadable', 1200, 700);
+  const text = page.locator('.factory-wi__doc .library-in-place > .markdown-content');
+  await text.locator('p').first().hover();
+  const chip = text.locator('[data-copy-line]').first();
+  await expect(chip).toHaveCSS('opacity', '1');
+  await expect(page.locator('.factory-wi__doc .cm-content')).toHaveCount(0);
+  const [side, label] = [await box(page.locator('.factory-wi__side')), await box(chip)];
+  expect(label.x + label.width).toBeLessThanOrEqual(side.x + side.width);
+});
+
+test("keeps the toolbar on one row in the Details tab's card at 1440px", async ({ page }) => {
+  await openDetails(page, 1440, 900);
+  await descriptionCard(page).locator('.cm-line').first().dblclick({ position: { x: 20, y: 8 } });
+  const toolbar = descriptionCard(page).locator('.library-tray-toolbar');
+  await expect(toolbar).toBeVisible();
+  const tops = await toolbar.getByRole('button').evaluateAll(nodes => nodes.map(node => {
+    const { top, height } = node.getBoundingClientRect();
+    return Math.round(top + height / 2);
+  }));
+  expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(1);
+});
+
 test('draws Comments and notes under the document only while it holds something', async ({ page }) => {
   await openNarrow(page);
   const tray = page.getByRole('group', { name: /^Comments and notes/ });

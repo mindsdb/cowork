@@ -282,14 +282,21 @@
 .factory-panel-card .library-in-place .cm-editor.cm-live-preview .cm-content {
   padding-inline-end: 16px;
 }
+/* The reader, which shows a file Cowork can't write, spells a long line's
+   number out, as in L999. */
+.library-in-place > .markdown-content { padding-inline-end: 14px; }
+.factory-panel-card .library-in-place > .markdown-content { padding-inline-end: 24px; }
 .library-in-place .cm-editor.cm-live-preview .cm-scroller {
   overflow: visible;
   container: library-in-place / inline-size;
 }
-/* A narrow column has no room for the toolbar's key hints. Its buttons still
-   name their keys to a screen reader. */
+/* A narrow column has no room for the toolbar's key hints, and its buttons
+   stand closer, so they keep one row in a card of a 1,440px window. Its
+   buttons still name their keys to a screen reader. */
 @container library-in-place (width < 600px) {
+  .library-tray-toolbar { gap: 0; }
   .library-tray-toolbar kbd { display: none; }
+  .library-tray-toolbar .btn:not(.icon) { padding-inline: 6px; }
 }
 /* The threads follow the text, across the column. */
 .library-in-place .library-thread-margin {
