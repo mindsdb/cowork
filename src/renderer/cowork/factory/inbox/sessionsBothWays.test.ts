@@ -23,7 +23,7 @@ import { stageRowView } from './stageRowView';
 import { stageState } from './stageState';
 import { currentAgent, signOffAgent, startCard } from './workItemControlView';
 
-const BASE = 'd9b1333a7';
+const BASE = 'd6d39383b';
 const ID = workItemUuid(12);
 const FIXTURES = join(import.meta.dirname, 'fixtures');
 
