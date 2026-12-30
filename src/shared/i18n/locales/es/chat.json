@@ -560,7 +560,8 @@
     "citationLabel": "Fuente {n}: {site}",
     "searching": "Buscando en la web…",
     "searchingFor": "Buscando en la web “{query}”…",
-    "more": "+{count} más"
+    "more": "+{count} más",
+    "flagged": "Oculta al agente"
   },
   "sources": {
     "summary": "Fuentes · {cited} citadas · {more} más",

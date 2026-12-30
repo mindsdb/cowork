@@ -560,7 +560,8 @@
     "citationLabel": "Quelle {n}: {site}",
     "searching": "Websuche läuft…",
     "searchingFor": "Suche im Web nach „{query}“…",
-    "more": "+{count} weitere"
+    "more": "+{count} weitere",
+    "flagged": "Dem Agenten verborgen"
   },
   "sources": {
     "summary": "Quellen · {cited} zitiert · {more} weitere",

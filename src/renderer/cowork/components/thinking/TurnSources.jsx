@@ -14,8 +14,7 @@
 import { createContext, memo, useContext, useMemo, useState } from 'react';
 import clsx from 'clsx';
 import { Collapsible } from '../ui';
-import { IconStack, SourceFavicon, readEvidenceOpen, writeEvidenceOpen } from './EvidencePanel';
-import { openMarkdownHref } from '../markdown/markdownLinks';
+import { FlaggedNote, IconStack, SourceFavicon, readEvidenceOpen, sourceLinkProps, writeEvidenceOpen } from './EvidencePanel';
 import { allTurnSources, citedTurnSources, citesWithChips, sourcesForStep } from '../../lib/webSources';
 import { useTranslation } from '../../../lib/i18n';
 
@@ -47,19 +46,6 @@ export function useTurnSources() {
   return useContext(TurnSourcesContext);
 }
 
-/** What a link to a source does: open the page in a new tab, through the host. */
-function sourceLinkProps(url) {
-  return {
-    href: url,
-    target: '_blank',
-    rel: 'noopener noreferrer',
-    onClick: (e) => {
-      e.preventDefault();
-      openMarkdownHref(url);
-    },
-  };
-}
-
 /** @param {{ source: WebSource, animate: boolean, index: number }} props */
 function StepSourceCard({ source, animate, index }) {
   const { t } = useTranslation('chat');
@@ -67,10 +53,12 @@ function StepSourceCard({ source, animate, index }) {
     <a
       {...sourceLinkProps(source.url)}
       data-testid="step-source-card"
+      data-flagged={source.flagged ? '' : undefined}
       className={clsx(
         'flex min-w-0 max-w-full flex-col gap-0.5 rounded-md border border-solid border-line px-2 py-1.5 text-left no-underline sm:max-w-[260px]',
         'bg-[color-mix(in_srgb,var(--ink)_2.5%,var(--surface))] hover:border-[var(--line-2)]',
         'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
+        source.flagged && 'opacity-55',
         animate && 'opacity-0 [animation:fadein-up_var(--dur-layout)_var(--ease-out)_var(--stagger)_both]',
       )}
       style={animate ? { '--stagger': `calc(${index * 2} * var(--dur-stagger))` } : undefined}
@@ -78,6 +66,7 @@ function StepSourceCard({ source, animate, index }) {
       <span className="flex min-w-0 items-center gap-1.5 text-xs text-ink-3">
         <SourceFavicon icon={source.icon} size={12} />
         <span className="min-w-0 truncate">{source.site}</span>
+        {source.flagged && <FlaggedNote />}
       </span>
       {(source.quote || source.title) && (
         <span className="line-clamp-2 text-xs leading-snug text-ink-2">
@@ -153,11 +142,16 @@ function ConsultedRow({ source }) {
       <a
         {...sourceLinkProps(source.url)}
         data-testid="footer-consulted"
-        className="flex min-w-0 items-center gap-1.5 rounded-md px-1 py-0.5 text-left text-sm no-underline hover:bg-surface-2/60 focus-visible:outline-2 focus-visible:outline-accent"
+        data-flagged={source.flagged ? '' : undefined}
+        className={clsx(
+          'flex min-w-0 items-center gap-1.5 rounded-md px-1 py-0.5 text-left text-sm no-underline hover:bg-surface-2/60 focus-visible:outline-2 focus-visible:outline-accent',
+          source.flagged && 'opacity-55',
+        )}
       >
         <SourceFavicon icon={source.icon} />
         <span className="flex-none text-ink-3">{source.site}</span>
         {source.title && <span className="min-w-0 truncate text-ink-2">{source.title}</span>}
+        {source.flagged && <FlaggedNote />}
       </a>
     </li>
   );

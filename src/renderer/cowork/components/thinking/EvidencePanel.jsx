@@ -111,6 +111,27 @@ function useAnchoredFold(rootRef, open) {
   }, [rootRef, open]);
 }
 
+/** A link to a source's page: http(s) only (lib/webSources keeps no other),
+ *  opened in a new tab through the host's opener, as an answer's own links
+ *  are (markdownLinks). Shared by the cards, the footer and the chips. */
+export function sourceLinkProps(url) {
+  return {
+    href: url,
+    target: '_blank',
+    rel: 'noopener noreferrer',
+    onClick: (e) => {
+      e.preventDefault();
+      openMarkdownHref(url);
+    },
+  };
+}
+
+/** The small note on a source the server held back from the agent. */
+export function FlaggedNote() {
+  const { t } = useTranslation('chat');
+  return <span className="flex-none text-2xs uppercase tracking-wider text-ink-4" data-testid="source-flagged">{t('evidence.flagged')}</span>;
+}
+
 /** The site's icon (the data:image URI the server sent with the source), or
  *  the globe when there is none, it fails to decode, or it decodes empty: never
  *  an empty box. */
@@ -170,15 +191,10 @@ function EvidenceCard({ source, cited, index, animate, folded = false }) {
   const body = source.quote || source.title;
   return (
     <a
-      href={source.url}
-      target="_blank"
-      rel="noopener noreferrer"
+      {...sourceLinkProps(source.url)}
       data-testid="evidence-card"
       data-cited={cited ? '' : undefined}
-      onClick={(e) => {
-        e.preventDefault();
-        openMarkdownHref(source.url);
-      }}
+      data-flagged={source.flagged ? '' : undefined}
       className={clsx(
         'group/card flex min-w-0 flex-col gap-1 rounded-lg border border-solid px-3 py-2 text-left no-underline',
         'bg-[color-mix(in_srgb,var(--ink)_2.5%,var(--surface))]',
@@ -188,6 +204,7 @@ function EvidenceCard({ source, cited, index, animate, folded = false }) {
         // Past the first two on a wide screen, until "+N more"; a phone's
         // swipe row always has every card.
         folded && 'sm:hidden',
+        source.flagged && 'opacity-55',
         cited ? 'border-[color-mix(in_srgb,var(--accent)_35%,var(--line))]' : 'border-line',
         animate && 'opacity-0 [animation:fadein-up_var(--dur-layout)_var(--ease-out)_var(--stagger)_both]',
       )}
@@ -198,6 +215,7 @@ function EvidenceCard({ source, cited, index, animate, folded = false }) {
         <SourceFavicon icon={source.icon} />
         <span className="min-w-0 truncate text-ink-2" title={source.site}>{source.site}</span>
         {date && <span className="flex-none text-ink-4">· {date}</span>}
+        {source.flagged && <span className="ml-auto"><FlaggedNote /></span>}
         {cited && (
           <span className="ml-auto inline-flex flex-none items-center gap-1 text-accent" data-testid="evidence-cited">
             <span aria-hidden="true" className="inline-block h-1.5 w-1.5 rounded-full bg-accent" />

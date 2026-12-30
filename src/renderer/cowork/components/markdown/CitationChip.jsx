@@ -12,8 +12,8 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Popover } from '@base-ui/react/popover';
 import { OutsidePressLayer } from '../ui';
 import { tokenDelay } from '../ui/Tooltip';
-import { SourceFavicon } from '../thinking/EvidencePanel';
-import { isSafeExternalHref, openMarkdownHref } from './markdownLinks';
+import { SourceFavicon, sourceLinkProps } from '../thinking/EvidencePanel';
+import { isSafeExternalHref } from './markdownLinks';
 import { useTranslation } from '../../../lib/i18n';
 
 /* How long the popover stays after the pointer leaves the chip, so the
@@ -49,6 +49,7 @@ export function CitationChip({ source }) {
     later(HOVER_CLOSE_GRACE_MS, null);
   };
   const canOpen = isSafeExternalHref(source.url);
+  const link = sourceLinkProps(source.url);
 
   return (
     <>
@@ -104,15 +105,12 @@ export function CitationChip({ source }) {
                 )}
                 {canOpen && (
                   <a
-                    href={source.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
+                    href={link.href}
+                    target={link.target}
+                    rel={link.rel}
+                    // The popover goes first, so the page opens over nothing.
+                    onClick={(e) => { close(); link.onClick(e); }}
                     className="self-end rounded-sm text-13 text-accent underline-offset-2 hover:underline focus-visible:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      close();
-                      openMarkdownHref(source.url);
-                    }}
                   >
                     {t('evidence.open')}
                     <span className="sr-only">{t('figure.opensInNewWindow')}</span>

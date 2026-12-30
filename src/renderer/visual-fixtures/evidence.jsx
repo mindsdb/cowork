@@ -25,20 +25,12 @@ import { answerBody, initialStreamState, reduceStream, visibleFirstTake } from '
 
    Add ?footer=open to start the footer open (the choice kept on this device).
 
-   Add ?theme=dark for the dark pass, and ?csp=app for the app's image policy
-   (data: URIs only), which the icons below pass. Each source's icon is the
-   data:image URI the server sends: [2] carries one that does not decode and
-   [5] none, so both show the globe. */
+   Add ?theme=dark for the dark pass. Each source's icon is the data:image URI
+   the server sends (the app's CSP loads data: images): [2] carries one that
+   does not decode and [5] none, so both show the globe. */
 
 const params = new URLSearchParams(window.location.search);
 const CASE = params.get('case') || 'live';
-
-if (params.get('csp') === 'app') {
-  const meta = document.createElement('meta');
-  meta.httpEquiv = 'Content-Security-Policy';
-  meta.content = "img-src 'self' data: blob:";
-  document.head.prepend(meta);
-}
 
 try {
   if (params.get('footer') === 'open') localStorage.setItem('cowork.evidence.open', '1');

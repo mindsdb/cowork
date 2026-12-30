@@ -560,7 +560,8 @@
     "citationLabel": "Source {n}: {site}",
     "searching": "Searching the web…",
     "searchingFor": "Searching the web for “{query}”…",
-    "more": "+{count} more"
+    "more": "+{count} more",
+    "flagged": "Hidden from the agent"
   },
   "sources": {
     "summary": "Sources · {cited} cited · {more} more",

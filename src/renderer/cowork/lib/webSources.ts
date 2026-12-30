@@ -25,6 +25,9 @@ export type WebSource = {
   publishedDate: string | null;
   /** The site's icon as a data:image URI, or null: the card shows a globe. */
   icon: string | null;
+  /** The server held this source back from the agent (Jev flagged it as a
+   *  possible prompt injection): shown dimmed, never counted as cited. */
+  flagged: boolean;
 };
 
 export type WebSources = {
@@ -105,6 +108,7 @@ function readSources(sources: unknown): WebSource[] {
       quote: plainText(s.quote),
       publishedDate: text(s.published_date) || null,
       icon: iconOf(s.icon),
+      flagged: s.flagged === true,
     });
   }
   return parsed.sort((a, b) => a.n - b.n);
@@ -137,7 +141,8 @@ export const CITATION_PATTERN = /\[(\d{1,3})\]/g;
  *  with no source is not a citation, and an agent turn cites none. */
 export function citedSourceNumbers(answer: string | null | undefined, webSources: WebSources | null | undefined): number[] {
   if (!answer || !citesInline(webSources)) return [];
-  const known = new Set(webSources.sources.map((s) => s.n));
+  // A source held back from the agent is never a citation, even if a [n] names it.
+  const known = new Set(webSources.sources.filter((s) => !s.flagged).map((s) => s.n));
   const cited = new Set<number>();
   for (const m of answer.matchAll(CITATION_PATTERN)) {
     const n = Number(m[1]);
@@ -261,7 +266,7 @@ export function citedTurnSources(
   // The model's own citations name pages; a link in the answer may name the site.
   const named = keys(stepSources?.citedUrls || []);
   const linked = keys(linkedUrls(answer || ''));
-  const keyed = sources.map((src) => ({ n: src.n, key: urlKey(src.url) }));
+  const keyed = sources.filter((src) => !src.flagged).map((src) => ({ n: src.n, key: urlKey(src.url) }));
   const cited = new Set<number>();
   for (const { full } of named) {
     for (const src of keyed) if (src.key?.full === full) cited.add(src.n);

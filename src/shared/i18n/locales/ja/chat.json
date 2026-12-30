@@ -560,7 +560,8 @@
     "citationLabel": "ソース {n}：{site}",
     "searching": "ウェブを検索中…",
     "searchingFor": "「{query}」をウェブで検索中…",
-    "more": "+{count}件"
+    "more": "+{count}件",
+    "flagged": "エージェントには非表示"
   },
   "sources": {
     "summary": "ソース · {cited}件を引用 · ほか{more}件",

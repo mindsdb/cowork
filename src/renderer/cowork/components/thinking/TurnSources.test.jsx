@@ -108,6 +108,19 @@ describe('SourcesFooter', () => {
   });
 });
 
+describe('flagged sources', () => {
+  it('show dimmed, marked hidden from the agent, and never cited', () => {
+    localStorage.setItem(EVIDENCE_OPEN_KEY, '1');
+    const direct = parseWebSources({ route: 'direct', sources: [src(1, 'a.example'), src(2, 'b.example', { flagged: true })] });
+    render(<SourcesFooter webSources={direct} content="Per [1] and [2]." />);
+    expect(footerLine().textContent).toContain('Sources · 1 cited · 1 more');
+    const row = screen.getByTestId('footer-consulted');
+    expect(row).toHaveAttribute('data-flagged');
+    expect(row.className).toContain('opacity-55');
+    expect(row.textContent).toContain('Hidden from the agent');
+  });
+});
+
 describe('the steps list', () => {
   const step = (id, toolUseId, status = 'completed') => ({
     id, label: `Step ${id}`, badge: 'Script', icon: 'code', status, startedAt: 1000, completedAt: status === 'completed' ? 42_000 : null,

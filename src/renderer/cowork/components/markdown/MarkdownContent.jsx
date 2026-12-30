@@ -784,7 +784,9 @@ export const MarkdownContent = memo(function MarkdownContent({
   const markFigures = hasFigureMarks(figureSources);
   /* The source numbers as a string, so equal sources handed over as new
      objects don't rebuild the plugins (and re-parse the answer). */
-  const citeKey = Array.isArray(webSources) ? webSources.map((s) => s.n).join(',') : '';
+  // A source held back from the agent (flagged) gets no chip: the answer
+  // was never given it to cite.
+  const citeKey = Array.isArray(webSources) ? webSources.filter((s) => !s.flagged).map((s) => s.n).join(',') : '';
   const citedSources = citeKey ? webSources : null;
   const figureContext = useMemo(() => /** @type {FigureSourcesContextValue} */ ({
     figures: markFigures ? figureSources : null,

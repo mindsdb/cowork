@@ -90,6 +90,14 @@ describe('EvidencePanel', () => {
     expect(screen.queryByTestId('evidence-more')).toBeNull();
   });
 
+  it('dims a source held back from the agent and says so', () => {
+    render(<EvidencePanel webSources={{ ...WEB, sources: WEB.sources.map((s) => (s.n === 3 ? { ...s, flagged: true } : s)) }} />);
+    expect(cards()[2]).toHaveAttribute('data-flagged');
+    expect(cards()[2].className).toContain('opacity-55');
+    expect(within(cards()[2]).getByTestId('source-flagged').textContent).toBe('Hidden from the agent');
+    expect(cards()[0]).not.toHaveAttribute('data-flagged');
+  });
+
   it('has no "+N more" with two cards or fewer', () => {
     render(<EvidencePanel webSources={{ ...WEB, sources: WEB.sources.slice(0, 2) }} />);
     expect(screen.queryByTestId('evidence-more')).toBeNull();
