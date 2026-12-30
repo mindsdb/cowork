@@ -138,7 +138,7 @@ export const SHARED_PART_EXCEPTIONS = [
   {
     copy: '@base-ui/react/toolbar',
     reason: "The artifact viewer's floating mode switch; components/ui has no Toolbar.",
-    files: [`${COWORK}/components/artifact/ModeSwitch.jsx`],
+    files: [`${COWORK}/components/artifact/ModeSwitch.tsx`],
   },
   {
     copy: '@base-ui/react/collapsible',

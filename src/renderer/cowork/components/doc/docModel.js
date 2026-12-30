@@ -8,6 +8,8 @@
 // `inlineToHtml` / `htmlToInline` translate it for contentEditable.
 
 import { currentLocale, sharedTranslator } from '../../../lib/i18n';
+import { isTextBlock, LIST_TYPES, newId } from './blockIdentity';
+export { isTextBlock, isListBlock, LIST_TYPES, TEXT_TYPES, newId } from './blockIdentity';
 import { validateTheme } from './docTheme';
 
 const tr = sharedTranslator('docs');
@@ -20,26 +22,6 @@ const tr = sharedTranslator('docs');
  * @typedef {{ title: string, rev: number, updated_at?: string, tabs: DocTab[] }} Doc
  * @typedef {{ op: string, [field: string]: any }} DocOp
  */
-
-export const TEXT_TYPES = ['paragraph', 'heading', 'bullet', 'numbered', 'task', 'quote', 'callout'];
-export const LIST_TYPES = ['bullet', 'numbered', 'task'];
-
-const ALPHABET = 'abcdefghijklmnopqrstuvwxyz0123456789';
-
-/** A fresh id in the server's shape (`b_` + 8 chars), so the server keeps it. */
-export function newId(prefix = 'b_') {
-  let id = '';
-  // Six random bits per draw, kept only below 36, so every character is equally likely.
-  while (id.length < 8) {
-    for (const b of crypto.getRandomValues(new Uint8Array(16))) {
-      if ((b & 63) < ALPHABET.length) id += ALPHABET[b & 63];
-    }
-  }
-  return prefix + id.slice(0, 8);
-}
-
-export const isTextBlock = (b) => !!b && TEXT_TYPES.includes(b.type);
-export const isListBlock = (b) => !!b && LIST_TYPES.includes(b.type);
 
 // ─── Inline Markdown ⇄ HTML ─────────────────────────────────────────────
 

@@ -1,8 +1,6 @@
-// Types for the plain-JS helpers the pane uses. connectionIdentity.js ships no
-// .d.ts, and the factory's files stay in this folder, so the type sits here.
+// Types for the helpers the pane uses, narrowed to what the pane passes.
 import { projectLabel as untypedProjectLabel } from '../../lib/projectLabel';
 import type { ConnectorConnection } from '../../api';
-// @ts-expect-error connectionIdentity.js ships no declaration file.
 import { listedConnectionIdentity as listIdentity } from '../../lib/connectionIdentity';
 
 /** The same account label and disambiguation used in Connect Apps and Data. */
