@@ -5,14 +5,23 @@
 // "Edit with agent" locks the blocks asked about, as DocPane does (agentLocks),
 // keeping each request on window.docAsks; window.agentWrite(id, text) stands in
 // for the agent's write landing on a block; window.setDocTheme(theme) gives the
-// page a theme, as DocPane draws it.
+// page a theme, as DocPane draws it. ?together: the doc is edited as one open in
+// several places, and window.othersEdit(ops, steps) is someone else's edit;
+// window.othersHere(people) says who else is there, window.othersLock(ids) which
+// blocks their agents have in hand, and window.docCarets keeps where they are
+// told this page's caret is.
 import React, { useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import DocCanvas from '../../src/renderer/cowork/components/doc/DocCanvas';
 import { DocThemeContext } from '../../src/renderer/cowork/components/doc/DiagramView';
 import { themedProps } from '../../src/renderer/cowork/components/doc/docThemeStyle';
 import { applyLocal, settleOps } from '../../src/renderer/cowork/components/doc/docModel';
-import { lockBlocks, releaseWritten, useLockedBlocks } from '../../src/renderer/cowork/components/doc/agentLocks';
+import { lockBlocks, releaseWritten, setLockedElsewhere, useLockedBlocks } from '../../src/renderer/cowork/components/doc/agentLocks';
+import { TogetherContext } from '../../src/renderer/cowork/components/doc/coedit/TogetherContext';
+import { createPresence } from '../../src/renderer/cowork/components/doc/coedit/presence';
+import { asEdits } from '../../src/renderer/cowork/components/doc/coedit/editorOps';
+import { applyOps } from '../../src/renderer/cowork/components/doc/coedit/lateOps';
 import { copyRich } from '../../src/renderer/cowork/lib/clipboard';
 import '../../src/renderer/lib/i18n';
 import '../../src/renderer/cowork/styles/tailwind.css';
@@ -27,11 +36,16 @@ declare global {
     docAsks: { blockIds: string[]; request: string }[];
     agentWrite: (id: string, text: string) => void;
     setDocTheme: (theme: Record<string, unknown> | null) => void;
+    othersEdit: (ops: unknown[], steps: unknown[]) => void;
+    othersHere: (people: unknown[]) => void;
+    othersLock: (ids: string[]) => void;
+    docCarets: unknown[];
   }
 }
 window.docOps = [];
 window.docCopies = [];
 window.docAsks = [];
+window.docCarets = [];
 
 type Sent = { type: string; text?: string };
 /** The server's clipboard route, roughly: each block's text, or its type for one without. Kept once written. */
@@ -101,10 +115,70 @@ const diagrams = {
     ],
   }],
 };
-const docs: Record<string, typeof initial | typeof charts | typeof diagrams> = { charts, diagrams };
+// ?doc=colors: diagrams with colours of their own. `named` is the first diagram
+// drawn on the page: Mermaid knows no diagram types before that.
+const pie = 'pie showData\n  "Tea" : 40\n  "Coffee" : 35\n  "Water" : 25';
+const withVariables = (variables: string, code: string) => `---\nconfig:\n  themeVariables:\n    ${variables}\n---\n${code}`;
+const colors = {
+  ...initial,
+  tabs: [{
+    id: 't_1', title: 'Plan', blocks: [
+      diagram('named', 'flowchart LR\n  A[Paid]:::green --> B[Ship]'),
+      diagram('pie', pie),
+      diagram('pie_own', withVariables('pie1: "#2F6BFF"\n    pie2: "#FF8A3D"\n    pie3: "#20A67A"', pie)),
+      diagram('own_class', 'flowchart LR\n  A:::green --> B:::red\n  classDef green fill:#2F6BFF\n  style B fill:#FF8A3D'),
+      diagram('address', withVariables('xyChart:\n      backgroundColor: "url(https://outside.test/variable)"', 'xychart-beta\n  x-axis [a]\n  bar [3]')),
+      diagram('runaway', withVariables('THEME_COLOR_LIMIT: 1000000', 'gitGraph\n  commit')),
+    ],
+  }],
+};
+// ?doc=mindmap: a node of each common shape.
+const mindmap = {
+  ...initial,
+  tabs: [{
+    id: 't_1', title: 'Plan', blocks: [
+      diagram('mindmap', 'mindmap\n  root((Product launch))\n    [Square]\n    (Rounded)\n    {{Hexagon}}\n    Plain'),
+    ],
+  }],
+};
+
+const docs: Record<string, typeof initial | typeof charts | typeof diagrams | typeof colors | typeof mindmap> = {
+  charts, diagrams, colors, mindmap,
+};
 const query = new URLSearchParams(window.location.search);
 const start = docs[query.get('doc') ?? ''] ?? initial;
 if (query.get('theme') === 'dark') document.body.setAttribute('data-theme', 'dark');
+
+// What docSession does for the fields, without a server.
+type Field = { commit?: () => void; settle?: () => void; moved?: (change: unknown) => void; closing?: (ids: string[]) => void };
+const fields = new Set<Field>();
+let composing = false;
+// The doc as saved: here each edit is, at once.
+const saved = { rev: 1, doc: start };
+const presence = createPresence({
+  doc: () => saved.doc,
+  rev: () => saved.rev,
+  send: (_type: string, { cursor }: { cursor: unknown }) => { window.docCarets.push(cursor); return true; },
+});
+const save = (doc: typeof start) => {
+  saved.rev += 1;
+  saved.doc = doc;
+  presence.settled();
+};
+const shared = !query.has('together') ? null : {
+  add: (field: Field) => { fields.add(field); return () => { fields.delete(field); }; },
+  composing: () => composing,
+  setComposing: (on: boolean) => {
+    composing = on;
+    if (!on) fields.forEach((f) => f.settle?.());
+  },
+  together: () => true,
+  waiting: () => false,
+  presence,
+  commit: () => {},
+  moved: () => {},
+  closing: () => {},
+};
 
 function Live() {
   const [doc, setDoc] = useState(start);
@@ -113,11 +187,12 @@ function Live() {
   // The newest copy, as useDoc holds it ahead of the render.
   const now = useRef(doc);
   const apply = (asked: unknown[], opts: unknown) => {
-    const ops = settleOps(now.current, asked, opts);
+    const ops = shared ? asEdits(now.current, asked, opts) : settleOps(now.current, asked, opts);
     if (!ops.length) return Promise.resolve(null);
     window.docOps.push(ops);
-    now.current = applyLocal(now.current, ops, opts) || now.current;
+    now.current = (shared ? applyOps : applyLocal)(now.current, ops, opts) || now.current;
     setDoc(now.current);
+    save(now.current);
     return Promise.resolve(null);
   };
   const askAgent = (ask: { blockIds: string[]; request: string }) => {
@@ -126,6 +201,20 @@ function Live() {
   };
   useEffect(() => {
     window.setDocTheme = setTheme;
+    window.othersHere = presence.hear;
+    window.othersLock = (ids) => {
+      fields.forEach((f) => f.commit?.());
+      fields.forEach((f) => f.closing?.(ids));
+      setLockedElsewhere(initial.id, ids);
+    };
+    window.othersEdit = (ops, steps) => {
+      fields.forEach((f) => f.commit?.());
+      const before = now.current;
+      now.current = applyOps(before, ops, { tab: 't_1' });
+      fields.forEach((f) => f.moved?.({ before, after: now.current, steps: { t_1: steps } }));
+      flushSync(() => setDoc(now.current));
+      save(now.current);
+    };
     window.agentWrite = (id, text) => {
       now.current = applyLocal(now.current, [{ op: 'update', id, set: { text } }], { tab: 't_1' }) || now.current;
       setDoc(now.current);
@@ -136,10 +225,12 @@ function Live() {
     <div className="doc-root" style={{ height: '100vh', display: 'flex' }}>
       <div className="doc-themed" {...themedProps(theme)}>
         <div className="doc-scroll">
+          <TogetherContext.Provider value={shared}>
           <DocThemeContext.Provider value={JSON.stringify(theme)}>
             <DocCanvas doc={doc} tab={doc.tabs[0]} editable apply={apply} onCopyBlocks={copyBlocks} onAskAgent={askAgent}
               locked={locked} />
           </DocThemeContext.Provider>
+          </TogetherContext.Provider>
         </div>
       </div>
     </div>

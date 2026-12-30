@@ -959,6 +959,7 @@
     "linkSettings": "链接",
     "requirePassword": "需要密码",
     "publishAsWebsite": "发布为网站",
+    "editorsNote": "编辑者如果也能看到所属项目，就可以修改此文档。如果您通过链接分享，他们将无法再编辑。",
     "orgSkillRoleHint": "所有人都可以使用。更改与所有人分享的技能，需要你的组织授予编辑其技能的权限。",
     "roles": {
       "owner": "所有者",

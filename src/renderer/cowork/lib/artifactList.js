@@ -1,6 +1,7 @@
 // App's system-wide artifact list: the pure updates applied to it and the
 // loader that refreshes it from the server.
 
+import { isSameArtifact } from '../components/artifact/artifactSameness';
 import { belongsToProject } from './artifactProject';
 
 // Returns the same list when nothing is dropped, so React can skip the update.
@@ -23,6 +24,24 @@ export function withArtifactChange(list, updated) {
   const next = list.slice();
   next[i] = { ...next[i], ...updated };
   return next;
+}
+
+/** The fields a publish or access change writes onto a card. Lists that hold
+ *  their own rows merge these only: a chat card can name another file than the
+ *  listed card (a fullstack entry under static/) or carry a legacy short id. */
+export const ARTIFACT_PUBLISH_FIELDS = [
+  'publishedUrl', 'accessMode', 'accessProtected', 'accessEmails', 'orgAllowed', 'ownerOnly',
+  'allowedTeamIds', 'allowedUserIds', 'roles', 'artifactKey', 'reportId', 'modified', 'mtime',
+];
+
+/** ``list`` with a noteArtifactChanged change's publish fields merged into its
+ *  artifact's cards; the same list when it holds none. */
+export function withArtifactPublishChange(list, change) {
+  if (!list.some((a) => isSameArtifact(a, change))) return list;
+  const fields = Object.fromEntries(
+    ARTIFACT_PUBLISH_FIELDS.filter((key) => key in change).map((key) => [key, change[key]]),
+  );
+  return list.map((a) => (isSameArtifact(a, change) ? { ...a, ...fields } : a));
 }
 
 /** ``list`` with the artifact ``id`` titled ``title``; the same list when nothing changes. */

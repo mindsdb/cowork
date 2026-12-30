@@ -444,7 +444,7 @@ jobs:
             --case 'picks made in the card and the viewer hold, and the state settles (echo)'
         env:
           COWORK_SERVER_SOURCE: ${{ github.workspace }}/.ci-server
-          PLAYWRIGHT_JUNIT_OUTPUT_NAME: browser-fixtures.xml
+          PLAYWRIGHT_JUNIT_OUTPUT_FILE: ${{ github.workspace }}/browser-fixtures.xml
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

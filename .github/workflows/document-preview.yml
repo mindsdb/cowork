@@ -134,7 +134,7 @@ jobs:
       - name: Native document preview sandbox
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         env:
-          PLAYWRIGHT_JUNIT_OUTPUT_NAME: macos-sandbox.xml
+          PLAYWRIGHT_JUNIT_OUTPUT_FILE: ${{ github.workspace }}/macos-sandbox.xml
         run: |
           npx playwright test --config e2e/config/playwright.document-preview.config.ts --project electron --grep 'runs the frame in an OS-sandboxed process on macOS' --reporter=list,github,junit
           python3 scripts/check-native-results.py macos-sandbox.xml --case 'runs the frame in an OS-sandboxed process on macOS'

@@ -114,6 +114,9 @@ export type PageWorldRequest =
   | { kind: 'select'; id: number; values: string[] }
   /* The control a click at this point of the viewport lands on. */
   | { kind: 'atPoint'; x: number; y: number }
+  /* A cleaned HTML fragment around element `id` or a viewport point, at most
+     `maxChars` long and `maxLevels` parents up (InspectResult). */
+  | { kind: 'inspect'; target: { id: number } | { x: number; y: number }; maxChars: number; maxLevels: number }
   | { kind: 'watch' }
   /* Resolves once the page's nodes and text stop changing (QuietResult).
      `again`: the page went quiet once already in this wait, so the minimum
@@ -169,6 +172,10 @@ export type LocateResult =
     disabled: boolean;
     tag: string;
     viewport: { width: number; height: number };
+    /** A block in view cuts it off with its own edge (a strip of months, a
+        filter list), so the page scrolls it in. Absent when the block is out
+        of view or only the page's edge cuts it. */
+    cutByBlock?: true;
   };
 
 export type SelectResult =
@@ -180,6 +187,13 @@ export type SelectResult =
     element id. Null when the point is on none of those (plain content, a text
     field, a check box, a slider) or on a frame, whose inside isn't readable. */
 export type PointControl = { id: number; role: string; name: string } | null;
+
+/** `inspect`'s fragment: every numbered node carries `n`, and `elements`
+    holds its page list element, and only those. `not_found`: the element is
+    gone; `nothing`: no element at the point. */
+export type InspectResult =
+  | { ok: true; url: string; html: string; elements: PageElement[]; truncated: boolean }
+  | { ok: false; reason: 'not_found' | 'nothing' };
 
 /** A text field focused for typing. `selected`: its text is selected, so a
     Backspace clears it. `inEditor`: it sits inside a larger editable area, so a
@@ -206,9 +220,9 @@ export type TypingTarget =
 
 /** A slider's place on its own scale and what the site says it shows.
     `paired`: another handle of the same slider sits beside it (a range),
-    and `partner` is where that one is. */
+    `partner` is where that one is and `end` which end of the range this one sets. */
 export type SliderReading =
-  | { ok: true; now: number; min: number; max: number; text: string; paired?: true; partner?: number }
+  | { ok: true; now: number; min: number; max: number; text: string; paired?: true; partner?: number; end?: 'min' | 'max' }
   | { ok: false; reason: 'not_found' | 'not_slider' | 'no_scale' | 'disabled' };
 
 /** Where slider `id`'s handle is and the track it moves along, in viewport
@@ -370,6 +384,30 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     clipOf.set(el, clip);
     return clip;
   };
+  /* Whether the nearest ancestor whose own box doesn't hold the centre of
+     `box` on an axis it clips, along the chain clipFor follows, is in view. */
+  const cutByBlock = (el: Element, box: Box): boolean => {
+    const cx = box.x + box.width / 2;
+    const cy = box.y + box.height / 2;
+    for (let child = el; ;) {
+      const style = win.getComputedStyle(child);
+      if (style.position === 'fixed') return false;
+      let parent = parentOf(child);
+      if (style.position === 'absolute') {
+        while (parent && !holdsAbsoluteIn(parent)) parent = parentOf(parent);
+      }
+      if (!parent) return false;
+      const cut = cutAxes(parent);
+      const own = boxOf(parent);
+      const pastX = cut.x && (cx < own.x || cx > own.x + own.width);
+      const pastY = cut.y && (cy < own.y || cy > own.y + own.height);
+      if (pastX || pastY) {
+        const visible = overlapOf(own, clipFor(parent));
+        return visible.width >= 1 && visible.height >= 1;
+      }
+      child = parent;
+    }
+  };
   /* Cut off whole by an ancestor's edge: the person sees none of it. */
   const clippedAway = (el: Element, box: Box): boolean => {
     const part = overlapOf(box, clipFor(el));
@@ -453,41 +491,117 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
   const hiddenPart = (el: Element): boolean =>
     el.hasAttribute('hidden') || el.getAttribute('aria-hidden') === 'true' || win.getComputedStyle(el).display === 'none';
 
-  /* A label's words, with pictures by alt and no style sheets, hidden parts or its control below it;
-     the label itself is read even hidden, as aria-labelledby targets often are. */
+  /* Labels' words, with pictures by alt and no style sheets or the control below them. Hidden
+     parts stay, since the hold reads this name for a "Delete". They go past the shown words'
+     120 characters instead of taking room from them, so neither cuts the other's "Delete" off.
+     A label itself counts as shown, as aria-labelledby targets are often hidden. */
   const LABEL_TEXT_CHARS = 500;
-  const labelText = (label: Element, control: Element): string => {
-    let text = '';
-    const walk = (node: Node, top: boolean) => {
-      if ((node === control && !top) || text.length > LABEL_TEXT_CHARS) return;
+  const HIDDEN_NAME_CHARS = 40;
+  const labelsText = (labels: Element[], control: Element): string => {
+    let shown = '';
+    let hidden = '';
+    const add = (words: string, inHidden: boolean) => {
+      if (inHidden && hidden.length <= LABEL_TEXT_CHARS) hidden += words;
+      if (!inHidden && shown.length <= LABEL_TEXT_CHARS) shown += words;
+    };
+    const walk = (node: Node, top: boolean, inHidden: boolean) => {
+      if ((node === control && !top) || (shown.length > LABEL_TEXT_CHARS && hidden.length > LABEL_TEXT_CHARS)) return;
       if (node.nodeType === 3) {
-        text += node.textContent || '';
+        add(node.textContent || '', inHidden);
         return;
       }
       if (node.nodeType !== 1) return;
       const el = node as Element;
-      if (NO_TEXT_TAGS.has(tagOf(el)) || (!top && hiddenPart(el))) return;
-      if (tagOf(el) === 'img') text += ` ${el.getAttribute('alt') || ''} `;
-      el.childNodes.forEach((child) => walk(child, false));
+      if (NO_TEXT_TAGS.has(tagOf(el))) return;
+      const below = inHidden || (!top && hiddenPart(el));
+      if (tagOf(el) === 'img') add(` ${el.getAttribute('alt') || ''} `, below);
+      el.childNodes.forEach((child) => walk(child, false, below));
     };
-    walk(label, true);
-    return text;
+    for (const label of labels) {
+      walk(label, true, false);
+      add(' ', false);
+      add(' ', true);
+    }
+    return `${clean(shown, 120)} ${clean(hidden, HIDDEN_NAME_CHARS)}`.trim();
+  };
+
+  /* A multi-value field (several airports in "From") shows its picks as list
+     items beside its input: in the nearest of its parents, up to CHIP_DEPTH
+     up, that holds a pick and no other text field. A pick is a shown list
+     item whose one control is an icon button, its remove; a list item with a
+     checkbox, a link or a worded button is a list of something else. */
+  const CHIP_DEPTH = 3;
+  const MAX_CHIPS = 5;
+  const CHIP_CHARS = 80;
+  const textField = (el: Element): boolean =>
+    tagOf(el) === 'textarea' || (tagOf(el) === 'input' && !NOT_TEXT_INPUTS.has(inputType(el)));
+  const textFieldsIn = (el: Element): Element[] => Array.from(el.querySelectorAll('input, textarea')).filter(textField);
+  const isPick = (item: Element): boolean => {
+    if (hiddenPart(item)) return false;
+    const controls = Array.from(item.querySelectorAll('*')).filter((el) => roleOf(el) !== '');
+    if (controls.length !== 1 || !['button', 'clickable'].includes(roleOf(controls[0]))) return false;
+    return !/[\p{L}\p{N}]/u.test(textOf(controls[0]));
+  };
+  const picksIn = (box: Element): Element[] => Array.from(box.querySelectorAll('[role="listitem"]')).filter(isPick);
+  const chipsBoxOf = (field: Element): Element | null => {
+    let around = field.parentElement;
+    for (let depth = 0; around && depth < CHIP_DEPTH; depth += 1, around = around.parentElement) {
+      if (textFieldsIn(around).length > 1) return null;
+      if (picksIn(around).length) return around;
+    }
+    return null;
+  };
+  /* A pick's words, without its remove control or parts hidden inside it. */
+  const chipText = (item: Element): string => {
+    let text = '';
+    const walk = (node: Node) => {
+      if (node.nodeType === 3) text += ` ${node.textContent || ''}`;
+      if (node.nodeType !== 1 || roleOf(node as Element) !== '' || hiddenPart(node as Element)) return;
+      node.childNodes.forEach(walk);
+    };
+    item.childNodes.forEach(walk);
+    return clean(text, CHIP_CHARS);
+  };
+  const chipsOf = (field: Element): string[] => {
+    const box = chipsBoxOf(field);
+    if (!box) return [];
+    return picksIn(box)
+      .filter((item) => !item.contains(field))
+      .map(chipText)
+      .filter(Boolean)
+      .slice(0, MAX_CHIPS);
+  };
+  /* The pick a remove button belongs to, so two "Remove value" buttons differ. */
+  const chipOfButton = (button: Element): string => {
+    const item = button.closest('[role="listitem"]');
+    if (!item || !isPick(item)) return '';
+    let around = item.parentElement;
+    for (let depth = 0; around && depth <= CHIP_DEPTH; depth += 1, around = around.parentElement) {
+      const fields = textFieldsIn(around);
+      if (fields.length > 1) return '';
+      if (fields.length === 1) return chipsBoxOf(fields[0])?.contains(item) ? chipText(item) : '';
+    }
+    return '';
   };
 
   const nameOf = (el: Element, role: string): string => {
+    const own = ownNameOf(el, role);
+    const chip = role === 'button' ? chipOfButton(el) : '';
+    return chip && !own.includes(chip) ? clean(`${own}: ${chip}`, 120) : own;
+  };
+
+  const ownNameOf = (el: Element, role: string): string => {
     const aria = clean(el.getAttribute('aria-label'), 120);
     if (aria) return aria;
     const labelledBy = el.getAttribute('aria-labelledby');
     if (labelledBy) {
-      const text = clean(labelledBy.split(/\s+/).map((id) => {
-        const target = doc.getElementById(id);
-        return target ? labelText(target, el) : '';
-      }).join(' '), 120);
+      const targets = labelledBy.split(/\s+/).map((id) => doc.getElementById(id)).filter((target) => target !== null);
+      const text = labelsText(targets, el);
       if (text) return text;
     }
     const labels = (el as HTMLInputElement).labels;
     if (labels && labels.length) {
-      const text = clean(Array.from(labels).map((label) => labelText(label, el)).join(' '), 120);
+      const text = labelsText(Array.from(labels), el);
       if (text) return text;
     }
     const tag = tagOf(el);
@@ -569,10 +683,15 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       }
     }
     if (!other) return label;
+    const end = rangeEnd(el, other, scale);
+    return label ? `${label} (${end})` : end;
+  };
+
+  /* Which end of a range handle `el` sets, beside its other handle: by value, or by order when both are equal. */
+  const rangeEnd = (el: Element, other: Element, scale: { now: number }): 'min' | 'max' => {
     const its = sliderOf(other);
     const after = (other.compareDocumentPosition(el) & 4) !== 0;
-    const end = (its && its.now !== scale.now ? scale.now > its.now : after) ? 'max' : 'min';
-    return label ? `${label} (${end})` : end;
+    return (its && its.now !== scale.now ? scale.now > its.now : after) ? 'max' : 'min';
   };
 
   /* The track a slider's handle moves along: the nearest of its parents that
@@ -604,6 +723,8 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     } else if (tag === 'textarea' || (tag === 'input' && role !== 'button' && role !== 'checkbox' && role !== 'radio')) {
       const value = (el as HTMLInputElement).value;
       if (value) entry.value = value.slice(0, MAX_VALUE_CHARS);
+      const chosen = textField(el) ? chipsOf(el) : [];
+      if (chosen.length) entry.chosen = chosen;
     } else if (editable(el)) {
       const value = clean(el.textContent, MAX_VALUE_CHARS);
       if (value) entry.value = value;
@@ -668,6 +789,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
   /* How big the spot a click aims at is, around the point where the hit test
      found the element. */
   const HIT_SPOT_PX = 8;
+  const TRAILING_ARROWS = /[\s▾▼▿▽⌄˅⌵↓⏷⯆]+$/u;
   /* A spot around the point where the hit test finds `el` in the viewport, at
      the centre of a part or at two more points along it; null when another
      element covers every part. A hit in one of its labels is a hit, since
@@ -680,9 +802,15 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     const parts = partsInView(el, box);
     if (typeof doc.elementFromPoint !== 'function' || win.getComputedStyle(el).pointerEvents === 'none') return parts[0] ?? box;
     const enclosing = el.parentElement?.closest('label') ?? null;
-    const chosen = tagOf(el) === 'select' ? clean((el as HTMLSelectElement).selectedOptions[0]?.text, 120) : '';
+    const chosen = tagOf(el) === 'select' ? clean((el as HTMLSelectElement).selectedOptions[0]?.text, 500) : '';
+    // A face ends with the chosen option as a word of its own, an arrow after it aside: "Qty: 1 ▾", not "Only 1 left".
+    const showsChosen = (text: string): boolean => {
+      const want = chosen.replace(TRAILING_ARROWS, '');
+      const shown = text.replace(TRAILING_ARROWS, '');
+      return want !== '' && shown.endsWith(want) && !/[\p{L}\p{N}]$/u.test(shown.slice(0, -want.length));
+    };
     const isFace = (at: Element): boolean => at.parentElement === el.parentElement && at.getAttribute('aria-hidden') === 'true'
-      && clean(at.textContent, 500).includes(chosen);
+      && showsChosen(clean(at.textContent, 500));
     const isOwn = (at: Node): boolean => at === el || at === enclosing
       || (at.nodeType === 1 && tagOf(at as Element) === 'label' && (at as HTMLLabelElement).control === el)
       || (chosen !== '' && at.nodeType === 1 && isFace(at as Element));
@@ -1279,6 +1407,249 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     };
   };
 
+  /* Blocks the page reacts to that no tag or role names (a result card, a
+     date cell with a price), found by the hand cursor it shows over them.
+     The contract fixtures' README lists the seven conditions; `listed` is the
+     role pass's shown elements. The pass looks at most MAX_POINTER_SCANNED
+     elements, since it reads each one's style. */
+  const MAX_POINTER_SCANNED = 20_000;
+  const TICKED_CONTROLS = 'input[type="checkbox"],input[type="radio"],[role="checkbox"],[role="radio"],[role="switch"]';
+  type Listed = { els: Set<Element>; boxes: Array<{ el: Element; box: Box }>; links: Element[] };
+  const listedFrom = (found: Array<{ el: Element; role: string; box: Box }>): Listed => ({
+    els: new Set(found.map((f) => f.el)),
+    boxes: found.map(({ el, box }) => ({ el, box })),
+    links: found.filter((f) => f.role === 'link').map((f) => f.el),
+  });
+  const cursorOf = new Map<Element, string>();
+  const pointer = (el: Element | null): boolean => {
+    if (!el) return false;
+    let cursor = cursorOf.get(el);
+    if (cursor === undefined) {
+      cursor = win.getComputedStyle(el).cursor;
+      cursorOf.set(el, cursor);
+    }
+    return cursor === 'pointer';
+  };
+  /* The parent a person sees: the slot a node is drawn in, else its parent or shadow host. */
+  const drawnParent = (el: Element): Element | null => el.assignedSlot ?? parentOf(el);
+  const underListed = new Map<Element, boolean>();
+  const aroundIsListed = (el: Element, listed: Listed): boolean => {
+    const up = drawnParent(el);
+    if (!up) return false;
+    let known = underListed.get(up);
+    if (known === undefined) {
+      known = listed.els.has(up) || aroundIsListed(up, listed);
+      underListed.set(up, known);
+    }
+    return known;
+  };
+  const centreHitsListed = (box: Box, listed: Listed): boolean => {
+    const hit = deepAt(box.x + box.width / 2, box.y + box.height / 2);
+    for (let at: Node | null = hit; at; at = (at as Element).assignedSlot ?? parentAcross(at)) {
+      if (listed.els.has(at as Element)) return true;
+    }
+    return false;
+  };
+  const holdsNode = (el: Element, node: Element): boolean => {
+    for (let at: Element | null = node; at; at = parentOf(at)) if (at === el) return true;
+    return false;
+  };
+  const isPointerBlock = (el: Element, box: Box, listed: Listed): boolean => {
+    if (roleOf(el) || listed.els.has(el) || !pointer(el) || pointer(drawnParent(el))) return false;
+    if (!shown(el, box) || aroundIsListed(el, listed)) return false;
+    if (tagOf(el) === 'label' || el.parentElement?.closest('label') || el.querySelector(TICKED_CONTROLS)) return false;
+    if (listed.links.some((link) => holdsNode(el, link))) return false;
+    let inside = 0;
+    for (const { el: other, box: its } of listed.boxes) {
+      if (!holdsNode(el, other)) continue;
+      const part = overlapOf(box, its);
+      inside += Math.max(part.width, 0) * Math.max(part.height, 0);
+    }
+    if (inside >= (box.width * box.height) / 2) return false;
+    if (inView(box) && !clippedAway(el, box)) return !centreHitsListed(box, listed);
+    const cx = box.x + box.width / 2;
+    const cy = box.y + box.height / 2;
+    return !listed.boxes.some(({ el: other, box: its }) => !holdsNode(el, other)
+      && cx >= its.x && cx <= its.x + its.width && cy >= its.y && cy <= its.y + its.height);
+  };
+  const pointerBlocks = (scanned: Element[], listed: Listed): Array<{ el: Element; box: Box; order: number }> => {
+    const blocks: Array<{ el: Element; box: Box; order: number }> = [];
+    scanned.slice(0, MAX_POINTER_SCANNED).forEach((el, index) => {
+      const box = boxOf(el);
+      if (isPointerBlock(el, box, listed)) blocks.push({ el, box, order: index + 1 });
+    });
+    return blocks;
+  };
+
+  /* The fragment `inspect` answers, by an allow list: the contract
+     fixtures' README has the rules. A node shows by the page list's rule
+     (the box that draws it). One hidden by style, hidden, aria-hidden or
+     inert drops with all inside it; one with no box of its own (display:
+     contents, a zero-height wrapper) leaves out only its own tag, since the
+     page list judges what is inside it on its own. */
+  const FRAGMENT_TEXT_CHARS = 80;
+  const FRAGMENT_ATTR_CHARS = 120;
+  const FRAGMENT_KEPT_ATTRS = new Set(['role', 'type', 'min', 'max', 'step', 'name']);
+  /* Inputs whose value is no text a person typed: a file's path, a button's label. */
+  const NO_FRAGMENT_VALUE = new Set(['checkbox', 'radio', 'file', 'button', 'submit', 'reset', 'image']);
+  const VOID_TAGS = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
+  const escapeHtml = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const pathOnly = (href: string): string | null => {
+    try {
+      const url = new URL(href, doc.baseURI);
+      return url.protocol === 'http:' || url.protocol === 'https:' ? url.pathname : null;
+    } catch {
+      return null;
+    }
+  };
+  const fragmentShows = (el: Element): boolean => {
+    const drawn = drawnBy(el);
+    return shown(drawn, boxOf(drawn));
+  };
+  const fragmentDrops = (el: Element): boolean => {
+    const drawn = drawnBy(el);
+    if (drawn !== el) return !shown(drawn, boxOf(drawn));
+    if (hiddenPart(el) || el.hasAttribute('inert')) return true;
+    return Number(win.getComputedStyle(el).opacity || '1') <= 0 && !(tagOf(el) === 'input' && inputType(el) === 'range');
+  };
+  /* A box of no height or width that cuts what overflows it, as a collapsed panel does, hides all inside it. */
+  const collapses = (el: Element): boolean => {
+    if (win.getComputedStyle(el).display === 'contents') return false;
+    const box = boxOf(el);
+    const cuts = cutAxes(el);
+    return (box.height <= 0 && cuts.y) || (box.width <= 0 && cuts.x);
+  };
+  type Fragment = { html: string; cut: boolean; numbered: Array<{ el: Element; role: string }> };
+  const inspectFragment = (target: Element, numberOf: (el: Element) => string, maxChars: number, maxLevels: number) => {
+    const attrsOf = (el: Element, role: string): string => {
+      const parts: string[] = [];
+      if (role) parts.push(`n="${idOf(el)}"`);
+      for (const { name, value } of Array.from(el.attributes)) {
+        if (FRAGMENT_KEPT_ATTRS.has(name) || name.startsWith('aria-') || (name === 'alt' && tagOf(el) === 'img')) {
+          parts.push(`${name}="${escapeHtml(clean(value, FRAGMENT_ATTR_CHARS))}"`);
+        }
+      }
+      if (tagOf(el) === 'a' && el.hasAttribute('href')) {
+        const path = pathOnly(el.getAttribute('href') || '');
+        if (path !== null) parts.push(`href="${escapeHtml(path)}"`);
+      }
+      const field = tagOf(el) === 'textarea' || (tagOf(el) === 'input' && !NO_FRAGMENT_VALUE.has(inputType(el)));
+      if (field && !isSecret(el)) {
+        const value = (el as HTMLInputElement).value;
+        if (value) parts.push(`value="${escapeHtml(value.slice(0, MAX_VALUE_CHARS))}"`);
+      }
+      return parts.length ? ` ${parts.join(' ')}` : '';
+    };
+    /* What a slot draws: the nodes slotted into it, else its own fallback. */
+    const slotted = (slot: HTMLSlotElement): Node[] => {
+      const assigned = Array.from(slot.assignedNodes({ flatten: true }));
+      return assigned.length ? assigned : Array.from(slot.childNodes).flatMap((node) => (
+        node.nodeType === 1 && tagOf(node as Element) === 'slot' ? slotted(node as HTMLSlotElement) : [node]));
+    };
+    const childrenOf = (el: Element): Node[] => {
+      const from = el.shadowRoot ? Array.from(el.shadowRoot.childNodes) : Array.from(el.childNodes);
+      return from.flatMap((node) => (node.nodeType === 1 && tagOf(node as Element) === 'slot' ? slotted(node as HTMLSlotElement) : [node]));
+    };
+    const write = (node: Node, budget: number): Fragment => {
+      if (node.nodeType === 3) {
+        // Under a visibility:hidden node only a child that shows again is written.
+        const holder = node.parentElement;
+        if (holder && win.getComputedStyle(holder).visibility === 'hidden') return { html: '', cut: false, numbered: [] };
+        const text = clean(node.textContent, FRAGMENT_TEXT_CHARS);
+        const html = text ? escapeHtml(text) : '';
+        return html.length <= budget ? { html, cut: false, numbered: [] } : { html: '', cut: true, numbered: [] };
+      }
+      if (node.nodeType !== 1) return { html: '', cut: false, numbered: [] };
+      const el = node as Element;
+      const tag = tagOf(el);
+      if (NO_TEXT_TAGS.has(tag) || (tag === 'input' && inputType(el) === 'hidden') || fragmentDrops(el)) {
+        return { html: '', cut: false, numbered: [] };
+      }
+      if (!fragmentShows(el)) return collapses(el) ? { html: '', cut: false, numbered: [] } : writeChildren(el, budget);
+      const role = numberOf(el);
+      const open = `<${tag}${attrsOf(el, role)}>`;
+      const close = VOID_TAGS.has(tag) ? '' : `</${tag}>`;
+      if (open.length + close.length > budget) return { html: '', cut: true, numbered: [] };
+      const inside = tag !== 'svg' && tag !== 'textarea' && !VOID_TAGS.has(tag) ? writeChildren(el, budget - open.length - close.length) : { html: '', cut: false, numbered: [] };
+      return { html: open + inside.html + close, cut: inside.cut, numbered: [...(role ? [{ el, role }] : []), ...inside.numbered] };
+    };
+    const writeChildren = (el: Element, budget: number): Fragment => {
+      const numbered: Fragment['numbered'] = [];
+      let html = '';
+      for (const child of childrenOf(el)) {
+        const part = write(child, budget - html.length);
+        html += part.html;
+        numbered.push(...part.numbered);
+        if (part.cut) return { html, cut: true, numbered };
+      }
+      return { html, cut: false, numbered };
+    };
+    let kept = write(target, maxChars);
+    for (let level = 0, at: Element | null = target; !kept.cut && level < maxLevels; level += 1) {
+      at = parentOf(at);
+      if (!at || at === doc.body || at === doc.documentElement) break;
+      const wider = write(at, maxChars);
+      if (wider.cut || !wider.html) break;
+      kept = wider;
+    }
+    return kept;
+  };
+  const isPage = (el: Element | null): boolean => !el || el === doc.body || el === doc.documentElement;
+  /* By point: a node the page list hides (an aria-hidden icon) stands for the
+     shown node around it, and a node inside a link, a button, a menu item, a
+     tab or an option starts from it, so a link larger than the fragment still
+     carries its number. Any other listed parent (a scrolling list with a
+     tabindex) is no single target. */
+  const ONE_TARGET_ROLES = new Set(['link', 'button', 'menuitem', 'tab', 'option']);
+  const pointRoot = (hit: Element, listRole: (el: Element) => string): Element | null => {
+    let pick: Element | null = hit;
+    for (let at: Element | null = hit; !isPage(at); at = parentOf(at as Element)) {
+      if (fragmentDrops(at as Element)) pick = parentOf(at as Element);
+    }
+    while (!isPage(pick) && !fragmentShows(pick as Element)) pick = parentOf(pick as Element);
+    if (isPage(pick)) return null;
+    for (let at: Element | null = pick; !isPage(at); at = drawnParent(at as Element)) {
+      if (ONE_TARGET_ROLES.has(listRole(at as Element))) return at;
+    }
+    return pick;
+  };
+  const inspect = (target: { id: number } | { x: number; y: number }, maxChars: number, maxLevels: number): InspectResult => {
+    /* The page's background is nothing to inspect, and an element no longer
+       shown is gone from what the agent can act on. */
+    const hit = 'id' in target ? null : deepAt(target.x, target.y);
+    const byId = 'id' in target ? world.ids.get(target.id) : undefined;
+    if ('id' in target && (!byId || !byId.isConnected || !fragmentShows(byId) || fragmentDrops(byId))) return { ok: false, reason: 'not_found' };
+    if (!('id' in target) && (!hit || isPage(hit))) return { ok: false, reason: 'nothing' };
+    const found: Array<{ el: Element; role: string; box: Box }> = [];
+    const body = doc.body || doc.documentElement;
+    for (const el of body ? elementsIn(body) : []) {
+      const role = roleOf(el);
+      if (!role) continue;
+      const box = boxOf(drawnBy(el));
+      if (shown(drawnBy(el), box)) found.push({ el, role, box });
+    }
+    const listed = listedFrom(found);
+    const roleOfListed = new Map(found.map((f) => [f.el, f.role]));
+    const listRole = (el: Element): string => roleOfListed.get(el)
+      ?? (isPointerBlock(el, boxOf(el), listed) ? 'clickable' : '');
+    const root = byId ?? pointRoot(hit as Element, listRole);
+    if (!root) return { ok: false, reason: 'nothing' };
+    /* The root always carries a number: by element the target keeps its own,
+       and by point a root nothing lists is numbered as clickable. */
+    const numberOf = (el: Element): string => listRole(el) || (el === root ? 'clickable' : '');
+    const fragment = inspectFragment(root, numberOf, maxChars, maxLevels);
+    const elements = fragment.numbered.map(({ el, role }) => {
+      const drawn = drawnBy(el);
+      const box = boxOf(drawn);
+      const seen = inView(box) && !clippedAway(drawn, box) && !covered(drawn, box);
+      const entry = describe(el, idOf(el), role, !seen) as unknown as PageElement;
+      if (seen) entry.box = { x: Math.round(box.x), y: Math.round(box.y), width: Math.round(box.width), height: Math.round(box.height) };
+      else entry.y = Math.round(box.y);
+      return entry;
+    });
+    return { ok: true, url: String(doc.location?.href || ''), html: fragment.html, elements, truncated: fragment.cut };
+  };
+
   const snapshot = (maxText: number, maxElements: number) => {
     /* An on-screen element the page dropped since the last read keeps its
        number for a new node drawn in its place, as a person sees the same
@@ -1332,8 +1703,9 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     const headings: Array<{ el: Element; order: number }> = [];
     const frames: DomFrame[] = [];
     const root = doc.body || doc.documentElement;
+    const scanned = root ? elementsIn(root) : [];
     let order = 0;
-    for (const el of root ? elementsIn(root) : []) {
+    for (const el of scanned) {
       order += 1;
       if (isHeading(el)) headings.push({ el, order });
       const role = roleOf(el);
@@ -1351,10 +1723,29 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       (seen ? onScreen : offScreen).push({ el, role, box, order, seen });
     }
     /* Off the screen, the nearest first; below before above at a tie. */
-    offScreen.sort((a, b) => distance(a.box) - distance(b.box) || Number(a.box.y < 0) - Number(b.box.y < 0) || a.order - b.order);
+    const nearer = (a: Found, b: Found) => distance(a.box) - distance(b.box) || Number(a.box.y < 0) - Number(b.box.y < 0) || a.order - b.order;
+    offScreen.sort(nearer);
     const byDistance = onScreen.concat(offScreen);
     const picked = byDistance.slice(0, maxElements);
     picked.push(...byDistance.slice(maxElements).filter((found) => CONTROL_ROLES.has(found.role)).slice(0, MAX_EXTRA_CONTROLS));
+    const cut = picked.length < byDistance.length;
+    /* Hand cursor blocks take only the places the role pass left, so no
+       element it lists drops out; the list stays on screen first. */
+    let blocksLeft = 0;
+    if (picked.length < maxElements) {
+      const blocks: Found[] = pointerBlocks(scanned, listedFrom(byDistance)).map(({ el, box, order: at }) => {
+        const seen = inView(box) && !clippedAway(el, box) && !covered(el, box);
+        return { el, role: 'clickable', box, order: at, seen };
+      });
+      const ranked = [...blocks.filter((b) => b.seen), ...blocks.filter((b) => !b.seen).sort(nearer)];
+      const added = ranked.slice(0, maxElements - picked.length);
+      blocksLeft = ranked.length - added.length;
+      if (added.length) {
+        const all = picked.concat(added);
+        const onTop = all.filter((f) => f.seen).sort((a, b) => a.order - b.order);
+        picked.splice(0, picked.length, ...onTop, ...all.filter((f) => !f.seen).sort(nearer));
+      }
+    }
     const elements: Record<string, unknown>[] = [];
     const dialog = pageDialog();
     const boxes: ElementBox[] = [];
@@ -1412,7 +1803,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       elements,
       text: fullText.slice(0, maxText),
       // The element list was cut; the text is cut at maxText without a flag.
-      truncated: picked.length < byDistance.length,
+      truncated: cut || blocksLeft > 0,
       frames,
       boxes,
       grids,
@@ -1592,10 +1983,12 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       const el = world.ids.get(request.id);
       if (!el || !el.isConnected) return { found: false };
       const drawn = drawnBy(el);
-      if (request.reveal) drawn.scrollIntoView({ block: 'center', inline: 'center' });
+      // Instant, so a page's smooth scroll-behavior doesn't leave the box moving.
+      if (request.reveal) drawn.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
       const box = boxOf(drawn);
       const isShown = shown(drawn, box);
       const part = isShown && inView(box) ? hitPart(drawn, box) : undefined;
+      const blocked = isShown && cutByBlock(drawn, box);
       return {
         found: true,
         box,
@@ -1608,10 +2001,13 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
         disabled: isDisabled(el),
         tag: tagOf(el),
         viewport,
+        ...(blocked ? { cutByBlock: true as const } : {}),
       };
     }
     case 'viewport':
       return viewport;
+    case 'inspect':
+      return inspect(request.target, request.maxChars, request.maxLevels);
     case 'focusedSecret':
       return { secret: focusOnSecret() };
     case 'typingFocus': {
@@ -1642,7 +2038,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       if (isDisabled(el)) return { ok: false, reason: 'disabled' };
       const other = secondHandle(el, slider);
       const its = other ? sliderOf(other) : null;
-      return other && its ? { ok: true, ...slider, paired: true, partner: its.now } : { ok: true, ...slider };
+      return other && its ? { ok: true, ...slider, paired: true, partner: its.now, end: rangeEnd(el, other, slider) } : { ok: true, ...slider };
     }
     case 'sliderTrack': {
       const el = world.ids.get(request.id);

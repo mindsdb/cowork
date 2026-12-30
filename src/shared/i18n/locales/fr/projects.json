@@ -480,6 +480,7 @@
     },
     "browserSteps": {
       "open": "Ouverture de {site}",
+      "show": "Affichage du navigateur",
       "read": "Lecture de la page",
       "look": "Examen de la page",
       "act": "Travail sur la page",
