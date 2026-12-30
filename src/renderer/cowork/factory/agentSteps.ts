@@ -18,7 +18,8 @@ export const AGENT_STEPS: Readonly<Record<string, readonly string[]>> = {
    item creates no ticket, and Review on a Debug item verifies the fix first. */
 export function stepsFor(agent: string, kind?: WorkKind | null, declared?: readonly StageStepDefinition[] | null): readonly string[] {
   if (declared?.length) {
-    const steps = declared.map(step => step.id);
+    // A Review launched before its last step went still holds it, and shownStep reads it as Sign-off.
+    const steps = declared.map(step => step.id).filter(step => step !== 'ask_for_reviews');
     // Plan may pick General at sign-off, after its sequence was pinned.
     return agent === 'start_work' && kind === 'general' ? steps.filter(step => step !== 'create_ticket') : steps;
   }

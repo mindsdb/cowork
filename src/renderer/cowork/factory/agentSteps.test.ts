@@ -78,5 +78,7 @@ describe('a stored step that no agent has now', () => {
 
   it("shows Review's old last step as its Sign-off, where Review ends now", () => {
     expect(shownStep('review', 'feature', 'ask_for_reviews')).toBe('sign_off');
+    const pinned = [['fix_plan', 'stop'], ['push_fixes', 'work'], ['sign_off', 'stop'], ['ask_for_reviews', 'stop']] as const;
+    expect(stepsFor('review', 'feature', pinned.map(([id, kind]) => ({ id, label: null, kind })))).toEqual(['fix_plan', 'push_fixes', 'sign_off']);
   });
 });
