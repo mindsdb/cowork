@@ -24,6 +24,7 @@ interface FakeTab extends TabView {
   act: Mock<TabView['act']>;
   settleAfterStep: Mock<TabView['settleAfterStep']>;
   screenshot: Mock<TabView['screenshot']>;
+  inspect: Mock<TabView['inspect']>;
 }
 
 function harness(options: { maxLive?: number } = {}) {
@@ -53,6 +54,7 @@ function harness(options: { maxLive?: number } = {}) {
         }),
         settleAfterStep: vi.fn<TabView['settleAfterStep']>(async () => {}),
         screenshot: vi.fn<TabView['screenshot']>(async () => ({ jpeg: Buffer.from('x'), width: 10, height: 10 })),
+        inspect: vi.fn<TabView['inspect']>(async () => ({ url: tab.currentUrl, html: '<p>hi</p>', elements: [], truncated: false })),
         load: vi.fn(async (u: string) => { tab.currentUrl = u; }),
         back: vi.fn(async () => {}),
         forward: vi.fn(async () => {}),
@@ -144,6 +146,7 @@ describe('control', () => {
       () => sessions.page('t-a', 100),
       () => sessions.action('t-a', step({ action: 'click', element: 1 })),
       () => sessions.screenshot('t-a', true, 70),
+      () => sessions.inspect('t-a', { target: { element: 1 }, coords: 'page' }),
       () => sessions.tabs('t-a'),
       () => sessions.newTab('t-a', null),
     ]) {
@@ -151,6 +154,19 @@ describe('control', () => {
     }
     expect(tabs[0].actions).toEqual([]);
     expect(sessions.info('t-a').control.holder).toBe('human');
+  });
+
+  it('inspects in the active tab, after the step queued before it', async () => {
+    const { sessions, tabs, release } = harness();
+    sessions.open('t-a', null);
+    const running = sessions.action('t-a', step({ action: 'wait', ms: 1000 }));
+    const inspected = sessions.inspect('t-a', { target: { x: 10, y: 20 }, coords: 'screenshot' });
+    await vi.waitFor(() => expect(tabs[0].actions).toHaveLength(1));
+    expect(tabs[0].inspect).not.toHaveBeenCalled();
+    release();
+    await running;
+    await expect(inspected).resolves.toEqual({ url: 'about:blank', html: '<p>hi</p>', elements: [], truncated: false });
+    expect(tabs[0].inspect).toHaveBeenCalledWith({ target: { x: 10, y: 20 }, coords: 'screenshot' });
   });
 
   it('cuts off a running step when the person takes over: it answers without the page, and no queued step runs after it', async () => {
@@ -465,6 +481,7 @@ describe('live tasks', () => {
     ['input in the page', () => {}, (_s, tabs) => tabs[0].hooks.personInput()],
     ['back', () => {}, (s) => s.personNavigate('t-a', 'back')],
     ['a tab switch', () => {}, (s) => s.personActivateTab('t-a', 't1')],
+    ['a tab close', () => {}, (s) => s.personCloseTab('t-a', 't1')],
     ['Take over', () => {}, (s) => s.takeOver('t-a')],
     ['Done', (s) => s.takeOver('t-a'), (s) => s.handBack('t-a')],
     ['an answer to a sign-in prompt', (_s, tabs) => tabs[0].hooks.login({ host: 'intranet.test', respond: vi.fn() }), (s) => s.answerLogin('t-a', null)],
@@ -765,6 +782,78 @@ describe('the pane', () => {
     sessions.takeOver('t-none');
     sessions.handBack('t-none');
     await sessions.personNavigate('t-none', 'back');
+    await sessions.personCloseTab('t-none', 't1');
     expect(sessions.liveIds()).toEqual([]);
+  });
+});
+
+describe("the person's tab close", () => {
+  async function threeTabs() {
+    const h = harness();
+    h.sessions.open('t-a', 'https://a.test/');
+    await h.sessions.newTab('t-a', 'https://b.test/');
+    await h.sessions.newTab('t-a', 'https://c.test/');
+    await h.sessions.activateTab('t-a', 't2');
+    return h;
+  }
+
+  it('closes a side tab and keeps the active one', async () => {
+    const { sessions, tabs, states } = await threeTabs();
+    await sessions.personCloseTab('t-a', 't1');
+    expect(tabs[0].closed).toBe(true);
+    expect(states.at(-1)!.tabs.map((t) => [t.id, t.active])).toEqual([['t2', true], ['t3', false]]);
+  });
+
+  it('closes the active tab and activates the last in the list', async () => {
+    const { sessions, tabs, states } = await threeTabs();
+    await sessions.personCloseTab('t-a', 't2');
+    expect(tabs[1].closed).toBe(true);
+    expect(states.at(-1)!.tabs.map((t) => [t.id, t.active])).toEqual([['t1', false], ['t3', true]]);
+  });
+
+  it('leaves a blank tab when the last one closes', async () => {
+    const { sessions, tabs } = harness();
+    sessions.open('t-a', 'https://a.test/');
+    await sessions.personCloseTab('t-a', 't1');
+    expect(tabs[0].closed).toBe(true);
+    expect(sessions.stateOf('t-a')!.tabs).toEqual([{ id: 't2', url: 'about:blank', title: 'Title', active: true }]);
+  });
+
+  it('closes a tab while the person holds the browser', async () => {
+    const { sessions, tabs } = await threeTabs();
+    sessions.takeOver('t-a');
+    await sessions.personCloseTab('t-a', 't3');
+    expect(tabs[2].closed).toBe(true);
+    expect(sessions.info('t-a').control.holder).toBe('human');
+  });
+
+  it("waits for the agent's running step, then closes its tab", async () => {
+    const { sessions, tabs, release } = harness();
+    sessions.open('t-a', null);
+    const running = sessions.action('t-a', step({ action: 'wait', ms: 1000 }));
+    await vi.waitFor(() => expect(tabs[0].actions).toHaveLength(1));
+    const closing = sessions.personCloseTab('t-a', 't1');
+    await Promise.resolve();
+    expect(tabs[0].closed).toBe(false);
+    release();
+    await running;
+    await closing;
+    expect(tabs[0].closed).toBe(true);
+    expect(sessions.stateOf('t-a')!.tabs.map((t) => t.id)).toEqual(['t2']);
+  });
+
+  it('ignores an unknown tab', async () => {
+    const { sessions, tabs } = harness();
+    sessions.open('t-a', null);
+    await sessions.personCloseTab('t-a', 't9');
+    expect(tabs[0].closed).toBe(false);
+  });
+
+  it("closes nothing while a site's sign-in prompt is open", async () => {
+    const { sessions, tabs } = await threeTabs();
+    tabs[1].hooks.login({ host: 'intranet.test', respond: vi.fn() });
+    await sessions.personCloseTab('t-a', 't1');
+    expect(tabs[0].closed).toBe(false);
+    expect(sessions.stateOf('t-a')!.tabs).toHaveLength(3);
   });
 });

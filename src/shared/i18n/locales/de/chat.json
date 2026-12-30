@@ -288,6 +288,7 @@
       }
     },
     "reconnecting": "Verbindung wird wiederhergestellt",
+    "gettingUpdates": "Neueste Aktualisierungen werden geladen",
     "reconnectIn": "Die Aufgabe ist nicht erreichbar. Neuer Versuch in {seconds, plural, one {# Sekunde} other {# Sekunden}}.",
     "reconnectNow": "Jetzt versuchen",
     "nextSteps": {
@@ -469,7 +470,8 @@
     "artifactBadge": "Artefakt",
     "skillBadge": "Skill",
     "stepFailed": "Fehlgeschlagen",
-    "stepRecovered": "Mit einem Fehler beendet"
+    "stepRecovered": "Mit einem Fehler beendet",
+    "sourcesCount": "{count, plural, one {# Quelle} other {# Quellen}}"
   },
   "phaseProgress": {
     "thinking": {
@@ -547,6 +549,28 @@
     "openStep": "Schritt öffnen",
     "ariaLabel": "{figure}, {state}",
     "popoverTitle": "Herkunft von {figure}"
+  },
+  "evidence": {
+    "title": "Belege · {count, plural, one {# Quelle} other {# Quellen}}",
+    "foundSoFar": "Bisher gefunden",
+    "cited": "zitiert",
+    "show": "Belege anzeigen",
+    "hide": "Belege ausblenden",
+    "quote": "„{quote}“",
+    "open": "Öffnen ↗",
+    "citationLabel": "Quelle {n}: {site}",
+    "searching": "Websuche läuft…",
+    "searchingFor": "Suche im Web nach „{query}“…",
+    "more": "+{count} weitere"
+  },
+  "sources": {
+    "summary": "Quellen · {cited} zitiert · {more} weitere",
+    "summaryCited": "Quellen · {cited} zitiert",
+    "summaryNone": "Quellen · {count, plural, one {# Quelle} other {# Quellen}}",
+    "alsoConsulted": "Ebenfalls herangezogen",
+    "show": "Quellen anzeigen",
+    "hide": "Quellen ausblenden",
+    "stepMore": "+{count}"
   },
   "markdown": {
     "artifactLocalLinkTitle": "Diese Datei befindet sich im Bereich „Artefakte“ – öffnen oder laden Sie sie dort herunter",
@@ -804,6 +828,7 @@
   },
   "browser": {
     "close": "Browser schließen",
+    "resize": "Browsergröße ändern",
     "shared": "Browsermodus",
     "title": "Browser",
     "unreachable": "Der Browser ist nicht erreichbar",
@@ -852,6 +877,7 @@
     "done": "Fertig",
     "takeOver": "Übernehmen",
     "newTab": "Neuer Tab",
+    "closeTab": "{tab} schließen",
     "closedTitle": "Der Browser dieser Aufgabe ist geschlossen",
     "closedDescription": "{agent} öffnet ihn wieder, wenn er benötigt wird.",
     "squeezed": "Vergrößern Sie das Fenster, um die Seite zu sehen",
@@ -900,6 +926,7 @@
       "thisTask": "Diese Aufgabe",
       "held": "Sie haben diesen Browser: Seine Tabs erscheinen, wenn Sie ihn zurückgeben.",
       "showing": "Angezeigt",
+      "closeTab": "Einen Tab schließen (für später gespeichert)",
       "closeOthers": "{count, plural, one {Den anderen Tab schließen (für später gespeichert)} other {Die anderen # Tabs schließen (für später gespeichert)}}",
       "noneMine": "Für diese Aufgabe ist kein Browser geöffnet.",
       "reopen": "{tab} erneut öffnen",

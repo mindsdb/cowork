@@ -19,11 +19,12 @@
 // and auto-collapses when the turn finishes — the finished header is a
 // calm one-liner the user can reopen on demand.
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { Collapsible } from '../ui';
 import { ThinkingStep } from './ThinkingStep';
 import { WorkingIndicator } from './WorkingIndicator';
+import { StepSourceCards, useTurnSources } from './TurnSources';
 import { truncateLabel } from '../../lib/responseStreamAdapter';
 import { isActivatableStep, isObjectStep } from '../../lib/stepTargets';
 import { formatDuration, useElapsed } from '../../lib/duration';
@@ -51,6 +52,9 @@ export function ThinkingBlock({
   collapseOnMount = false,
 }) {
   const { t } = useTranslation('chat');
+  // The web sources the turn's steps found (ENG-6076): cards under each step
+  // that searched, and the count on the finished line.
+  const { total: sourceCount } = useTurnSources();
   const hasSteps = steps.length > 0;
   // ToolProgress rows count: the block that appears below an answered
   // question may hold nothing but a tool's step lines (ENG-2981).
@@ -136,7 +140,12 @@ export function ThinkingBlock({
               )
           }
         />
-      ) : finalDuration ? t('thinking.workedFor', { duration: finalDuration }) : t('thinking.thoughtProcess')}
+      ) : (
+        <>
+          {finalDuration ? t('thinking.workedFor', { duration: finalDuration }) : t('thinking.thoughtProcess')}
+          {sourceCount > 0 && <span data-testid="thinking-source-count"> · {t('thinking.sourcesCount', { count: sourceCount })}</span>}
+        </>
+      )}
       meta={timedOutCount > 0 ? (
         <span
           className="rounded-md border border-line bg-surface-2 px-1.5 py-px text-2xs uppercase tracking-wider text-danger"
@@ -146,15 +155,20 @@ export function ThinkingBlock({
         </span>
       ) : null}
     >
-      {steps.map((step, index) => (
-        <ThinkingStep
-          key={step.id}
-          step={step}
-          isFirst={index === 0}
-          isLast={!currentThought?.text && index === steps.length - 1}
-          onActivate={isActivatableStep(step) ? onActivateStep : undefined}
-        />
-      ))}
+      {steps.map((step, index) => {
+        const isLast = !currentThought?.text && index === steps.length - 1;
+        return (
+          <Fragment key={step.id}>
+            <ThinkingStep
+              step={step}
+              isFirst={index === 0}
+              isLast={isLast}
+              onActivate={isActivatableStep(step) ? onActivateStep : undefined}
+            />
+            <StepSourceCards step={step} last={isLast} />
+          </Fragment>
+        );
+      })}
       {/* Live train-of-thought — the model's inner dialogue, NOT a
           persisted step. Rail-aligned under the steps so it fits the
           timeline, but deliberately styled distinct from a step row:

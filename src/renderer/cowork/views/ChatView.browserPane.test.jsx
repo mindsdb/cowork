@@ -76,6 +76,7 @@ import ChatView, { BROWSER_DONE_MESSAGE } from './ChatView';
 import { browserStep } from '../lib/browserSession';
 import { NOWHERE } from '../components/browser/LocalBrowserStage';
 import { resetBrowserPrefsForTests, syncBrowserPrefs } from '../lib/browserPrefs';
+import { resetBrowserPaneShareForTests } from '../lib/browserPaneWidth';
 import { BROWSER_ACTION_BADGE } from '../lib/browserSteps';
 import { handBackBrowser, handedBack, resetHandBack } from '../lib/browserHandBack';
 
@@ -124,6 +125,13 @@ async function clickBrowserStep() {
   await act(async () => { fireEvent.click(screen.getAllByText('Opened the browser')[0]); });
 }
 
+/* The chat grid's columns while the browser pane takes one, or null. */
+const BROWSER_COLUMNS = 'minmax(min(320px, 40%), 1fr) minmax(min(440px, 60%), 50%)';
+function browserColumns(container) {
+  const grid = [...container.querySelectorAll('div')].find((el) => el.style.gridTemplateColumns.includes('440px'));
+  return grid ? grid.style.gridTemplateColumns : null;
+}
+
 function setWidth(px) {
   window.happyDOM.setViewport({ width: px });
   act(() => { window.dispatchEvent(new Event('resize')); });
@@ -165,6 +173,8 @@ describe('ChatView shared browser pane', () => {
     setWidth(1400);
     // These show the browser whenever the agent browses: Only show the browser when I'm needed off.
     syncBrowserPrefs({ browserOnlyWhenNeeded: false });
+    window.localStorage.removeItem('anton.browserPane.share');
+    resetBrowserPaneShareForTests();
   });
   afterEach(() => {
     window.happyDOM.settings.disableIframePageLoading = iframeLoading;
@@ -172,6 +182,22 @@ describe('ChatView shared browser pane', () => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
     resetBrowserPrefsForTests();
+  });
+
+  it('keeps a phone browser minimized through updates and expands a new session', async () => {
+    setWidth(390);
+    const onSend = vi.fn();
+    const chat = (session) => (
+      <ChatView task={task('mobile', [pastTurn[0], liveTurn(session)])} onSend={onSend} browserOn />
+    );
+    const { rerender } = render(chat('t-abc'));
+    await act(async () => {});
+    await act(async () => { fireEvent.click(pane().querySelector('.browser-panel__dock-min')); });
+    rerender(chat('t-abc'));
+    expect(pane().classList.contains('is-collapsed')).toBe(true);
+    rerender(chat('t-next'));
+    await act(async () => {});
+    expect(pane().classList.contains('is-collapsed')).toBe(false);
   });
 
   it('never opens for a past Browser step while the browser is off, and mints nothing', async () => {
@@ -715,7 +741,8 @@ describe('ChatView shared browser pane', () => {
     );
     await act(async () => {});
     expect(pane()).not.toBeNull();
-    expect(container.innerHTML).not.toContain('minmax(440px,50%)');
+    expect(browserColumns(container)).toBeNull();
+    expect(screen.queryByRole('separator', { name: 'Resize the browser' })).toBeNull();
     expect(container.querySelector('.chat-rail-aside')).not.toHaveClass('hidden');
   });
 
@@ -725,10 +752,43 @@ describe('ChatView shared browser pane', () => {
       <ChatView task={task('w-2', [{ id: 'u1', role: 'user', content: 'Go' }, liveTurn()])} onSend={vi.fn()} browserOn />,
     );
     await act(async () => {});
-    expect(container.innerHTML).toContain('minmax(440px,50%)');
+    expect(browserColumns(container)).toBe(BROWSER_COLUMNS);
     expect(container.querySelector('.chat-rail-aside')).toHaveClass('hidden');
     // The docked rail can't show there, so nothing offers to expand it.
     expect(screen.queryByRole('button', { name: 'Expand panel' })).toBeNull();
+  });
+
+  it('resizes the docked pane from its divider, with one width kept for every task', async () => {
+    setWidth(1160);
+    const { container, unmount } = render(
+      <ChatView task={task('w-4', [{ id: 'u1', role: 'user', content: 'Go' }, liveTurn()])} onSend={vi.fn()} browserOn />,
+    );
+    await act(async () => {});
+    const divider = within(pane()).getByRole('separator', { name: 'Resize the browser' });
+    fireEvent.keyDown(divider, { key: 'ArrowLeft' });
+    expect(browserColumns(container)).toContain('52%');
+    unmount();
+    const next = render(
+      <ChatView task={task('w-5', [{ id: 'u1', role: 'user', content: 'Go' }, liveTurn()])} onSend={vi.fn()} browserOn />,
+    );
+    await act(async () => {});
+    expect(browserColumns(next.container)).toContain('52%');
+  });
+
+  it('parks the native view while the person drags the divider, and places it again on release', async () => {
+    shell.isWeb = false;
+    shell.inApp = true;
+    stageHasArea();
+    observeWidth(885);
+    setWidth(1200);
+    render(<ChatView task={task('w-6', [{ id: 'u1', role: 'user', content: 'Go' }, liveTurn()])} onSend={vi.fn()} browserOn />);
+    await act(async () => {});
+    const divider = within(pane()).getByRole('separator', { name: 'Resize the browser' });
+    await act(async () => { fireEvent.pointerDown(divider, { pointerId: 1, clientX: 600 }); });
+    expect(shell.bounds).toEqual([NOWHERE]);
+    expect(shell.hides).toBe(0);
+    await act(async () => { fireEvent.pointerUp(divider, { pointerId: 1 }); });
+    expect(shell.bounds.at(-1)).toEqual({ x: 600, y: 56, width: 600, height: 700 });
   });
 
   it('opens the floating rail over the inline desktop pane at 1200 px, with the native view parked out of its way', async () => {
@@ -741,7 +801,7 @@ describe('ChatView shared browser pane', () => {
       <ChatView task={task('w-3', [{ id: 'u1', role: 'user', content: 'Go' }, liveTurn()])} onSend={vi.fn()} browserOn />,
     );
     await act(async () => {});
-    expect(container.innerHTML).toContain('minmax(440px,50%)');
+    expect(browserColumns(container)).toBe(BROWSER_COLUMNS);
     expect(shell.shown).toEqual(['t-abc']);
     const rail = container.querySelector('.chat-rail-aside');
     expect(rail).not.toHaveClass('hidden');

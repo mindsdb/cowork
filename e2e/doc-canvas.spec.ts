@@ -543,8 +543,13 @@ test.describe('a chart\'s data', () => {
   });
 });
 
+const picture = (page: Page, id: string) => block(page, id).getByRole('img', { name: 'Diagram' });
+type Themes = { setDocTheme: (theme: Record<string, unknown> | null) => void };
+const setDocTheme = (page: Page, theme: Record<string, unknown> | null) => page.evaluate(
+  (t) => (window as unknown as Themes).setDocTheme(t), theme,
+);
+
 test.describe('a Mermaid diagram', () => {
-  const picture = (page: Page, id: string) => block(page, id).getByRole('img', { name: 'Diagram' });
   const open = async (page: Page, theme = 'light') => {
     await page.goto(`/?doc=diagrams&theme=${theme}`);
     await expect(picture(page, 'er')).toBeVisible();
@@ -661,11 +666,6 @@ test.describe('a Mermaid diagram', () => {
     await page.screenshot({ path: test.info().outputPath('dark.png'), fullPage: true });
   });
 
-  type Themes = { setDocTheme: (theme: Record<string, unknown> | null) => void };
-  const setDocTheme = (page: Page, theme: Record<string, unknown> | null) => page.evaluate(
-    (t) => (window as unknown as Themes).setDocTheme(t), theme,
-  );
-
   test('a theme given to the doc redraws its diagrams in the theme\'s colours', async ({ page }) => {
     await open(page);
     const source = async () => decodeURIComponent((await picture(page, 'flow').getAttribute('src'))!);
@@ -678,5 +678,182 @@ test.describe('a Mermaid diagram', () => {
     await page.screenshot({ path: test.info().outputPath('doc-theme.png'), fullPage: true });
     await setDocTheme(page, null);
     await expect.poll(source).not.toContain('rgb(30, 31, 34)');
+  });
+
+  test("a mind map's labels are in the middle of their shapes", async ({ page }) => {
+    await page.goto('/?doc=mindmap');
+    await expect(picture(page, 'mindmap')).toBeVisible();
+    const offsets = await picture(page, 'mindmap').evaluate((el: HTMLImageElement) => {
+      const holder = document.body.appendChild(document.createElement('div'));
+      holder.innerHTML = decodeURIComponent(el.src.slice(el.src.indexOf(',') + 1));
+      const middle = (part: Element) => { const box = part.getBoundingClientRect(); return box.x + box.width / 2; };
+      return Object.fromEntries([...holder.querySelectorAll('.mindmap-node')].map((node) => {
+        const label = node.querySelector('text')!;
+        return [label.textContent!.trim(), Math.abs(middle(label) - middle(node.querySelector('.label-container, .node-bkg')!))];
+      }));
+    });
+    expect(Object.keys(offsets).sort()).toEqual(['Hexagon', 'Plain', 'Product launch', 'Rounded', 'Square']);
+    for (const [name, offset] of Object.entries(offsets)) expect(offset, name).toBeLessThan(2);
+  });
+});
+
+test.describe('the colours of a Mermaid diagram', () => {
+  // The names' tones: __fixtures__/docs-diagram/contract.json.
+  const GREEN = { light: ['#e1f3e6', '#1c6236'], dark: ['#173826', '#9fdcb2'] };
+  const svg = async (page: Page, id: string) => (
+    decodeURIComponent((await picture(page, id).getAttribute('src'))!).toLowerCase());
+  const open = async (page: Page, theme = 'light') => {
+    await page.goto(`/?doc=colors&theme=${theme}`);
+    // The doc's last diagram: once it shows, all have been drawn.
+    await expect(picture(page, 'runaway')).toBeVisible();
+  };
+
+  for (const theme of ['light', 'dark'] as const) {
+    test(`a colour name and a pie's slices show in ${theme}`, async ({ page }) => {
+      await open(page, theme);
+      for (const color of GREEN[theme]) expect(await svg(page, 'named')).toContain(color);
+      const slices = [...(await svg(page, 'pie')).matchAll(/<path[^>]*?fill="([^"]+)"[^>]*?class="piecircle"/g)].map((m) => m[1]);
+      expect(new Set(slices).size).toBe(3);
+      await page.screenshot({ path: test.info().outputPath(`colors-${theme}.png`), fullPage: true });
+    });
+  }
+
+  test('a colour name follows the doc\'s theme', async ({ page }) => {
+    await open(page);
+    await setDocTheme(page,
+      { name: 'Custom', font: 'inter', text: '#e6e6e6', background: '#1e1f22', pageWidth: 760, tabs: 'left' });
+    await expect.poll(() => svg(page, 'named')).toContain(GREEN.dark[0]);
+  });
+
+  test('colours in the source win', async ({ page }) => {
+    await open(page);
+    for (const color of ['#2f6bff', '#ff8a3d', '#20a67a']) expect(await svg(page, 'pie_own')).toContain(color);
+    const own = await svg(page, 'own_class');
+    expect(own).toContain('#2f6bff');
+    expect(own).toContain('#ff8a3d');
+    expect(own).not.toContain(GREEN.light[0]);
+  });
+
+  test('an address among the colours is never asked for, and a runaway source draws at once', async ({ page }) => {
+    const outside: string[] = [];
+    await page.route('https://outside.test/**', (route) => { outside.push(route.request().url()); return route.abort(); });
+    await open(page);
+    await expect(picture(page, 'address')).toBeVisible();
+    expect(outside).toEqual([]);
+    expect((await svg(page, 'runaway')).length).toBeLessThan(100_000);
+  });
+});
+
+test.describe('a doc edited together', () => {
+  type Edit = [ops: Record<string, unknown>[], steps?: Record<string, unknown>[]];
+  const others = (page: Page, ...edit: Edit) => page.evaluate(([ops, steps]) => {
+    (window as unknown as { othersEdit: (o: unknown[], s: unknown[]) => void }).othersEdit(ops, steps ?? []);
+  }, edit as [unknown[], unknown[]?]);
+  const typed = (id: string, edit: unknown[]) => ({ op: 'text', id, field: 'text', edit });
+
+  test.beforeEach(async ({ page }) => {
+    await page.goto('/?together');
+    await expect(leaf(page, 'b_1')).toHaveText('Alpha beta gamma delta');
+  });
+
+  test('typing goes on in the same place while others write around it', async ({ page }) => {
+    await leaf(page, 'b_1').click();
+    await page.keyboard.press('Home');
+    for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowRight');
+    for (const [i, key] of [...'one two three'].entries()) {
+      await page.keyboard.type(key);
+      if (i % 3 === 0) await others(page, [typed('b_1', ['x'])]);
+    }
+    await expect(leaf(page, 'b_1')).toHaveText(/^x{5}Alpha one two threebeta gamma delta$/);
+  });
+
+  test('others\' edits leave the focus on a button', async ({ page }) => {
+    await leaf(page, 'b_1').click();
+    await page.evaluate(() => {
+      const button = document.createElement('button');
+      document.body.append(button);
+      button.focus();
+    });
+    const focused = () => page.evaluate(() => document.activeElement?.tagName);
+    const split = { id: 'b_new', type: 'paragraph' };
+    await others(page, [typed('b_1', ['x'])]);
+    await expect(leaf(page, 'b_1')).toHaveText(/^xAlpha/);
+    expect(await focused()).toBe('BUTTON');
+    await others(page, [{ op: 'split', id: 'b_1', at: 1, block: split }], [{ split: 'b_1', at: 1, block: split }]);
+    await expect(leaf(page, 'b_new')).toHaveText(/^Alpha/);
+    expect(await focused()).toBe('BUTTON');
+  });
+
+  test('a line begun with Shift+Enter stays while others write above it', async ({ page }) => {
+    const shown = () => leaf(page, 'b_1').evaluate((el) => (el as HTMLElement).innerText);
+    await leaf(page, 'b_1').click();
+    await page.keyboard.press('End');
+    await page.keyboard.press('Shift+Enter');
+    await others(page, [typed('b_1', ['x'])]);
+    await page.keyboard.type('two');
+    expect(await shown()).toMatch(/^xAlpha beta gamma delta\ntwo\n?$/);
+    await page.keyboard.press('Home');
+    await others(page, [typed('b_1', ['x'])]);
+    await page.keyboard.type('and ');
+    expect(await shown()).toMatch(/^xxAlpha beta gamma delta\nand two\n?$/);
+  });
+
+  test('bold turned off stays off when others write before the next letter', async ({ page }) => {
+    await leaf(page, 'b_1').click();
+    await page.keyboard.press('End');
+    await page.keyboard.press('ControlOrMeta+b');
+    await page.keyboard.type('bold');
+    await others(page, [typed('b_1', ['x'])]);
+    await page.keyboard.type('er');
+    await page.keyboard.press('ControlOrMeta+b');
+    await others(page, [typed('b_1', ['x'])]);
+    await page.keyboard.type(' plain');
+    expect(await leaf(page, 'b_1').evaluate((el) => [...el.querySelectorAll('b, strong')].map((b) => b.textContent))).toEqual(['bolder']);
+    await expect(leaf(page, 'b_1')).toHaveText('xxAlpha beta gamma deltabolder plain');
+  });
+
+  test('a link goes on its words though others write while its address is typed', async ({ page }) => {
+    await leaf(page, 'b_1').dblclick({ position: { x: 5, y: 10 } });
+    await page.locator('.doc-float').getByRole('button', { name: /link/i }).click();
+    await page.keyboard.type('example.com');
+    await others(page, [typed('b_1', ['So '])]);
+    await page.keyboard.press('Enter');
+    await expect(leaf(page, 'b_1').getByRole('link')).toHaveText(/^Alpha ?$/);
+    await expect(leaf(page, 'b_1')).toHaveText('So Alpha beta gamma delta');
+  });
+
+  test('a selection keeps its words while others write before them', async ({ page }) => {
+    await leaf(page, 'b_1').dblclick({ position: { x: 5, y: 10 } });
+    expect(await page.evaluate(() => window.getSelection()!.toString().trim())).toBe('Alpha');
+    await others(page, [typed('b_1', ['So '])]);
+    expect(await page.evaluate(() => window.getSelection()!.toString().trim())).toBe('Alpha');
+    await others(page, [typed('b_3', ['Not here '])]);
+    expect(await page.evaluate(() => window.getSelection()!.toString().trim())).toBe('Alpha');
+  });
+
+  test('the caret goes with its words into the block others split off, and typing follows', async ({ page }) => {
+    await leaf(page, 'b_1').click();
+    await page.keyboard.press('End');
+    const split = { id: 'b_new', type: 'paragraph' };
+    await others(page, [{ op: 'split', id: 'b_1', at: 11, block: split }], [{ split: 'b_1', at: 11, block: split }]);
+    await page.keyboard.type('!');
+    await expect(leaf(page, 'b_1')).toHaveText('Alpha beta');
+    await expect(leaf(page, 'b_new')).toHaveText('gamma delta!');
+    await others(page, [{ op: 'merge', from: 'b_new', to: 'b_1', at: 11, len: 12 }], [{ merge: 'b_new', to: 'b_1', at: 11, len: 12, tail: 0 }]);
+    await page.keyboard.type('?');
+    await expect(leaf(page, 'b_1')).toHaveText('Alpha beta gamma delta!?');
+  });
+
+  test('text an input method is composing is left alone until it is done', async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', 'composing needs the DevTools protocol');
+    await leaf(page, 'b_1').click();
+    await page.keyboard.press('End');
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Input.imeSetComposition', { text: 'に', selectionStart: 1, selectionEnd: 1 });
+    await others(page, [typed('b_1', ['So '])]);
+    await expect(leaf(page, 'b_1')).toHaveText('Alpha beta gamma deltaに');
+    await cdp.send('Input.imeSetComposition', { text: 'にほ', selectionStart: 2, selectionEnd: 2 });
+    await cdp.send('Input.insertText', { text: '日本' });
+    await expect(leaf(page, 'b_1')).toHaveText('So Alpha beta gamma delta日本');
   });
 });
