@@ -463,6 +463,7 @@ describe('the pane IPC', () => {
     [IPC.BROWSER_NAVIGATE, ['t-a', 'back']],
     [IPC.BROWSER_OPEN, ['t-a', 'https://example.com']],
     [IPC.BROWSER_ACTIVATE_TAB, ['t-a', 't1']],
+    [IPC.BROWSER_CLOSE_TAB, ['t-a', 't1']],
     [IPC.BROWSER_TAKE_OVER, ['t-a']],
     [IPC.BROWSER_HAND_BACK, ['t-a']],
     [IPC.BROWSER_ANSWER_LOGIN, ['t-a', null]],
@@ -510,6 +511,16 @@ describe('the pane IPC', () => {
     const states = (fake.window.webContents.send as ReturnType<typeof vi.fn>).mock.calls.filter(([c]) => c === IPC.BROWSER_STATE).map(([, s]) => s);
     expect(states.at(-1).control).toMatchObject({ holder: 'agent', by: 'person', seq: 2 });
     expect(() => handlers[IPC.BROWSER_TAKE_OVER](self, '../etc')).toThrow('bad session id');
+  });
+
+  it('refuses to close a tab with a bad tab id', () => {
+    const fake = fakeWindow();
+    host.attachWindow(fake.window);
+    const handlers = ipc();
+    const self = { senderFrame: fake.mainFrame };
+    expect(() => handlers[IPC.BROWSER_CLOSE_TAB](self, 't-a', '../x')).toThrow('bad tab id');
+    expect(() => handlers[IPC.BROWSER_CLOSE_TAB](self, 't-a', 1)).toThrow('bad tab id');
+    expect(() => handlers[IPC.BROWSER_CLOSE_TAB](self, '../etc', 't1')).toThrow('bad session id');
   });
 
   it('places the stage in the window\'s pixels, scaled by its zoom', async () => {

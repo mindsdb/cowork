@@ -17,7 +17,8 @@ import { useTranslation } from '../../../lib/i18n';
    the screen (browser-panel.css) with no header of its own: the page's own
    address row, and a Minimize button floating at its right end.
 
-   `below` sits above the stage; `footer` sits below it. */
+   `below` sits above the stage; `footer` sits below it. `resizer` is the
+   divider on the pane's left edge; the caller passes it only when docked. */
 
 const NO_CLOSE = () => {};
 
@@ -27,6 +28,7 @@ const NO_CLOSE = () => {};
  *   actions?: import('react').ReactNode,
  *   below?: import('react').ReactNode,
  *   footer?: import('react').ReactNode,
+ *   resizer?: import('react').ReactNode,
  *   stageRef?: import('react').Ref<HTMLDivElement>,
  *   onClose: () => void,
  *   floating?: boolean,
@@ -35,7 +37,7 @@ const NO_CLOSE = () => {};
  *   children?: import('react').ReactNode,
  * }} props
  */
-export function BrowserFrame({ hint = null, actions = null, below = null, footer = null, stageRef, onClose, floating = false, extraActions = null, dock = null, children }) {
+export function BrowserFrame({ hint = null, actions = null, below = null, footer = null, resizer = null, stageRef, onClose, floating = false, extraActions = null, dock = null, children }) {
   const close = dock ? (dock.collapsed ? NO_CLOSE : dock.onToggle) : onClose;
   const { t } = useTranslation('chat');
   useEffect(() => {
@@ -53,13 +55,14 @@ export function BrowserFrame({ hint = null, actions = null, below = null, footer
     <SidePanel
       floating={dock ? false : floating || undefined}
       floatWidth={900}
-      // Docked it takes a 440px-minimum track (ChatView's grid).
+      // Docked it takes a track of at least min(440px, 60%) (browserGridColumns).
       dockWidth={440}
       onDismiss={dock ? undefined : onClose}
       dismissLabel={t('browser.close')}
       className={`browser-panel${dock ? ' is-docked' : ''}${collapsed ? ' is-collapsed' : ''}`}
       aria-label={t('browser.shared')}
     >
+        {resizer}
         {dock && !collapsed && (
           <button type="button" className="browser-panel__dock-min" aria-label={t('browser.minimize')} onClick={dock.onToggle}>
             <span className="browser-panel__minus" aria-hidden="true" />

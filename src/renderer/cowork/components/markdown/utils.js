@@ -375,6 +375,9 @@ export function mermaidThemeVariables(theme) {
     textColor: theme.ink2,
     mainBkg: theme.surface,
     nodeBorder: theme.accent,
+    // Mermaid turns this off once `nodeBorder` is set, and a mind map's plain nodes
+    // then get a line under them.
+    useGradient: 'true',
     clusterBkg: theme.surface2,
     clusterBorder: theme.line,
     edgeLabelBackground: theme.surface2,

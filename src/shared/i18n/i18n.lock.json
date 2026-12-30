@@ -29545,6 +29545,40 @@
       "text": "8e86f9b1d54f"
     }
   },
+  "artifacts:shareDialog.editorsNote": {
+    "de": {
+      "from": "7375e0038a81",
+      "text": "86191db81986"
+    },
+    "es": {
+      "from": "7375e0038a81",
+      "text": "b42eb5cda27b"
+    },
+    "fr": {
+      "from": "7375e0038a81",
+      "text": "914023adac43"
+    },
+    "it": {
+      "from": "7375e0038a81",
+      "text": "e4c517b23380"
+    },
+    "ja": {
+      "from": "7375e0038a81",
+      "text": "462701b280fa"
+    },
+    "ko": {
+      "from": "7375e0038a81",
+      "text": "7ff833b934cc"
+    },
+    "pt-BR": {
+      "from": "7375e0038a81",
+      "text": "4a6c60cdfa52"
+    },
+    "zh-CN": {
+      "from": "7375e0038a81",
+      "text": "3a20e7023a97"
+    }
+  },
   "artifacts:shareDialog.general.link": {
     "de": {
       "from": "5b7f701785be",
@@ -38215,6 +38249,40 @@
       "text": "a0b5931bbec1"
     }
   },
+  "chat:browser.closeTab": {
+    "de": {
+      "from": "d126b585ed91",
+      "text": "f0e4f90cb5ce"
+    },
+    "es": {
+      "from": "d126b585ed91",
+      "text": "bece11260188"
+    },
+    "fr": {
+      "from": "d126b585ed91",
+      "text": "f645f5bf08fa"
+    },
+    "it": {
+      "from": "d126b585ed91",
+      "text": "fd62bdf584d9"
+    },
+    "ja": {
+      "from": "d126b585ed91",
+      "text": "4eb44d4d038d"
+    },
+    "ko": {
+      "from": "d126b585ed91",
+      "text": "1036656f1ff0"
+    },
+    "pt-BR": {
+      "from": "d126b585ed91",
+      "text": "18412dd678ba"
+    },
+    "zh-CN": {
+      "from": "d126b585ed91",
+      "text": "637bbe998c4e"
+    }
+  },
   "chat:browser.closedDescription": {
     "de": {
       "from": "0746edb84eba",
@@ -39303,6 +39371,40 @@
       "text": "99166e0d68f7"
     }
   },
+  "chat:browser.projectBrowsers.closeTab": {
+    "de": {
+      "from": "ed149aa12836",
+      "text": "f7e195a9c763"
+    },
+    "es": {
+      "from": "ed149aa12836",
+      "text": "2af98d807e4e"
+    },
+    "fr": {
+      "from": "ed149aa12836",
+      "text": "ca2ccfb15363"
+    },
+    "it": {
+      "from": "ed149aa12836",
+      "text": "d3dff42c90c2"
+    },
+    "ja": {
+      "from": "ed149aa12836",
+      "text": "5eb9984352a8"
+    },
+    "ko": {
+      "from": "ed149aa12836",
+      "text": "95fd5da515ec"
+    },
+    "pt-BR": {
+      "from": "ed149aa12836",
+      "text": "10a08c004eab"
+    },
+    "zh-CN": {
+      "from": "ed149aa12836",
+      "text": "726d5e53ed8c"
+    }
+  },
   "chat:browser.projectBrowsers.failed": {
     "de": {
       "from": "7c507542b569",
@@ -39845,6 +39947,40 @@
     "zh-CN": {
       "from": "437d0d63bfbd",
       "text": "7a28463e60b2"
+    }
+  },
+  "chat:browser.resize": {
+    "de": {
+      "from": "3b913a9e43b1",
+      "text": "2c75eede3cb4"
+    },
+    "es": {
+      "from": "3b913a9e43b1",
+      "text": "d7b3f1f0a539"
+    },
+    "fr": {
+      "from": "3b913a9e43b1",
+      "text": "98a953b08073"
+    },
+    "it": {
+      "from": "3b913a9e43b1",
+      "text": "10bd9da035ab"
+    },
+    "ja": {
+      "from": "3b913a9e43b1",
+      "text": "ee68f483a0d8"
+    },
+    "ko": {
+      "from": "3b913a9e43b1",
+      "text": "4d1a917794a7"
+    },
+    "pt-BR": {
+      "from": "3b913a9e43b1",
+      "text": "6933edf60c7d"
+    },
+    "zh-CN": {
+      "from": "3b913a9e43b1",
+      "text": "d6cf23e799b0"
     }
   },
   "chat:browser.shared": {
@@ -275159,6 +275295,40 @@
     "zh-CN": {
       "from": "130a3c3a6d5e",
       "text": "52bc94cf1e11"
+    }
+  },
+  "projects:messages.browserSteps.show": {
+    "de": {
+      "from": "71b25d70ebdd",
+      "text": "f2d200f339c6"
+    },
+    "es": {
+      "from": "71b25d70ebdd",
+      "text": "a4077e9b42b9"
+    },
+    "fr": {
+      "from": "71b25d70ebdd",
+      "text": "f385f1ce8355"
+    },
+    "it": {
+      "from": "71b25d70ebdd",
+      "text": "29a9dfda93f3"
+    },
+    "ja": {
+      "from": "71b25d70ebdd",
+      "text": "c9478bfd6593"
+    },
+    "ko": {
+      "from": "71b25d70ebdd",
+      "text": "f654cf63ab6f"
+    },
+    "pt-BR": {
+      "from": "71b25d70ebdd",
+      "text": "8c860dfb8b8a"
+    },
+    "zh-CN": {
+      "from": "71b25d70ebdd",
+      "text": "850089d4217d"
     }
   },
   "projects:messages.cloudConnector.editTitle": {
