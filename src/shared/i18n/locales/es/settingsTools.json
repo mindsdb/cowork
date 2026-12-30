@@ -214,5 +214,26 @@
     "notSaved": "No se pudo guardar el modelo de decisión ({error}). Inténtalo de nuevo.",
     "showMore": "Mostrar más",
     "showLess": "Mostrar menos"
+  },
+  "webSearch": {
+    "title": "Búsqueda web",
+    "providerTitle": "Proveedor de búsqueda",
+    "subtitle": "Dónde se hacen las búsquedas web de {agent}.",
+    "provider": "Proveedor",
+    "url": "URL del endpoint",
+    "key": "Clave de API",
+    "keySaved": "Guardada. Escribe para reemplazarla.",
+    "test": "Probar",
+    "testing": "Probando…",
+    "passed": "La búsqueda funciona ({ms} ms).",
+    "failed": "La búsqueda falló: {error}",
+    "providers": {
+      "mindshub": "MindsHub (Exa): incluida",
+      "none": "Ninguna: sin búsqueda anticipada; solo la búsqueda del modelo",
+      "exa": "Exa",
+      "exa-compatible": "Compatible con Exa (URL propia)",
+      "brave": "Brave"
+    },
+    "explainer": "La búsqueda anticipada muestra fuentes y responde preguntas web sencillas en segundos."
   }
 }

@@ -528,6 +528,13 @@ export function testDecisionModel(target?: {
   apiKey?: string | null;
   model?: string | null;
 }): Promise<{ ok: boolean; error: string | null; ms?: number }>;
+/** Runs one search through the web search provider given, or the stored one where left out
+ *  (a key of '***' is the stored one; a baseUrl of '' is the provider's own endpoint). */
+export function testWebSearch(target?: {
+  provider?: 'mindshub' | 'exa' | 'brave' | null;
+  baseUrl?: string | null;
+  apiKey?: string | null;
+}): Promise<{ ok: boolean; error: string | null; ms?: number }>;
 /** '' on the web and on any failure. */
 export function revealSettingKey(name: string): Promise<string>;
 /** '' on the web and on most failures; rejects with a 409 refusal when signed in with no key yet. */
@@ -1016,9 +1023,6 @@ export function voiceSessionHeaders(): Promise<Record<string, string>>;
 export function startVoiceSession(sdp: string, voice?: string | null, mode?: string | null, headers?: Record<string, string> | null): Promise<any>;
 /** One step of the call's operator: resolves to the model's next turn (`{ content, tool_calls }`). */
 export function voiceOperate(messages: unknown[], snapshot: unknown, widgets?: unknown, taskState?: unknown): Promise<any>;
-export interface DecideCall { id: string; name: string; arguments: Record<string, any>; p: number }
-export function decide(args: { tools: unknown[]; state: unknown; images?: string[]; model?: string; threshold?: number; purpose?: string; signal?: AbortSignal }): Promise<{ tool_calls: DecideCall[]; ms?: number; model?: string; fast_path?: boolean }>;
-export function toolCallsOf(answer: unknown): DecideCall[];
 export function operatorRound(headers: { get(name: string): string | null } | null | undefined): { route: string; model: string; ms: number | null } | null;
 
 /** Web only. Resolves `{ session_id }`. */
@@ -1237,18 +1241,11 @@ export function reportArtifactContent(projectId: string, artifactId: string): Pr
 export function saveDecisionModel(id: string): Promise<any>;
 /** GET /computer/status: Computer control's switch and voice; null when it can't be read. */
 export function fetchComputerStatus(options?: { timeoutMs?: number }): Promise<Record<string, any> | null>;
-/** POST /voice/consult: a plan or help for a stuck computer task; `unavailable` on an older server. */
-export function voiceConsult(body: Record<string, unknown>): Promise<Record<string, any>>;
-/** POST /voice/consult/outcome: whether a consult's advice worked. */
-export function voiceConsultOutcome(id: string, worked: boolean): Promise<void>;
 /** Voice computer control v2 (ENG-5836): POST /voice/v2/{job}; {unavailable: true} when the server can't serve it. */
 export const VOICE_V2_JOBS: readonly string[];
 export function voiceV2(job: string, body?: Record<string, unknown>): Promise<Record<string, any>>;
-export function voiceStep(body: { say: string; context: Record<string, unknown> }): Promise<Record<string, any>>;
-/** ENG-5836 step-loop.1: the goal, the screen and the steps so far in; one next step out ({unavailable: true} on any failure). */
+/** ENG-5836 computer-api.1: the goal, the map and the steps so far in; one tool call out ({unavailable: true} on any
+ * failure, with `missing` when the server has no /voice/next). */
 export function voiceNext(body: Record<string, unknown>): Promise<Record<string, any>>;
 /** ENG-5836: tells the server a new stop epoch for Anton's desktop work (its runs end); true when it took it. */
 export function voiceAntonEpoch(body?: Record<string, unknown>): Promise<boolean>;
-export function voiceExtract(body: { goal: string; read: { app: string; lines: string[] }; recent?: string[] }): Promise<{ found: Record<string, string>; missing: string[]; note: string }>;
-export const EXTRACT_LIMITS: { goal: number; app: number; lines: number; line: number; recent: number; said: number };
-export function extractBody(body: { goal: string; read: { app: string; lines: string[] }; recent?: string[] }): { goal: string; read: { app: string; lines: string[] }; recent: string[] };

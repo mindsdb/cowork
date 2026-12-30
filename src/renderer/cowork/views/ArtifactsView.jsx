@@ -84,6 +84,7 @@ import {
   HoverMenu,
   ViewToggle,
   CollectionState,
+  GroupHeader,
   ListGroup,
   ListItem,
   ItemActions,
@@ -1343,11 +1344,11 @@ export default function ArtifactsView({
           sections ? (
             <div className="flex flex-col gap-6">
               {sections.map((section) => (
-                <section key={section.id} aria-label={section.title} className="flex flex-col gap-3">
-                  <div className="flex items-center gap-2 font-body text-13 font-semibold text-ink">
-                    <SharingSectionTitle section={section} />
-                    <span className="font-normal text-ink-4" data-testid="section-count">{section.artifacts.length}</span>
-                  </div>
+                <section key={section.id} aria-label={section.title} className="flex flex-col gap-2">
+                  <GroupHeader
+                    title={<SharingSectionTitle section={section} />}
+                    description={<span data-testid="section-count">{section.artifacts.length}</span>}
+                  />
                   <div className="artifacts-grid">
                     {section.artifacts.map((a) => renderCard(a))}
                   </div>

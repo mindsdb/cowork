@@ -214,5 +214,26 @@
     "notSaved": "Das Entscheidungsmodell konnte nicht gespeichert werden ({error}). Versuche es noch einmal.",
     "showMore": "Mehr anzeigen",
     "showLess": "Weniger anzeigen"
+  },
+  "webSearch": {
+    "title": "Websuche",
+    "providerTitle": "Suchanbieter",
+    "subtitle": "Wo die Websuchen von {agent} laufen.",
+    "provider": "Anbieter",
+    "url": "Endpunkt-URL",
+    "key": "API-Schlüssel",
+    "keySaved": "Gespeichert. Zum Ersetzen tippen.",
+    "test": "Testen",
+    "testing": "Wird getestet…",
+    "passed": "Suche funktioniert ({ms} ms).",
+    "failed": "Suche fehlgeschlagen: {error}",
+    "providers": {
+      "mindshub": "MindsHub (Exa) – inklusive",
+      "none": "Keine – keine Vorab-Suche; nur die Suche des Modells",
+      "exa": "Exa",
+      "exa-compatible": "Exa-kompatibel (eigene URL)",
+      "brave": "Brave"
+    },
+    "explainer": "Die Vorab-Suche zeigt Quellen und beantwortet einfache Webfragen in Sekunden."
   }
 }

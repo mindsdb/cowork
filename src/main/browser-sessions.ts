@@ -30,11 +30,14 @@ import {
   type Control,
   type ControlAnswer,
   type ControlRequest,
+  type InspectAnswer,
+  type InspectRequest,
   type PageSnapshot,
   type PaneDrawAnswer,
   type PaneShowAnswer,
   type SessionInfo,
   type Site,
+  type SliderStop,
   type StepAction,
   type StepRequest,
   type Tab,
@@ -85,12 +88,15 @@ export interface TabView {
   canGoBack(): boolean;
   canGoForward(): boolean;
   read(maxText: number): Promise<PageSnapshot>;
-  act(request: StepRequest): Promise<void>;
+  /** Runs a step; a select that left a slider beside the value asked returns the stop on its other side. */
+  act(request: StepRequest): Promise<SliderStop | void>;
   /** Waits for the page to react to the step `act` just ran. Never throws;
       abortInput ends it. */
   settleAfterStep(): Promise<void>;
   /** With `element`, a close-up of that element. */
   screenshot(annotate: boolean, quality: number, element?: number): Promise<Screenshot>;
+  /** The cleaned HTML fragment around one element or point. */
+  inspect(request: InspectRequest): Promise<InspectAnswer>;
   load(url: string): Promise<void>;
   back(): Promise<void>;
   forward(): Promise<void>;
@@ -442,8 +448,9 @@ export class BrowserSessions {
     return this.enqueue(session, async () => {
       const tab = this.active(session);
       session.stepRunning = INPUT_STEPS.has(request.step.action);
+      let otherStop: SliderStop | void;
       try {
-        await tab.view.act(request);
+        otherStop = await tab.view.act(request);
       } finally {
         session.stepRunning = false;
         session.lastAgentStepAt = this.now();
@@ -453,7 +460,7 @@ export class BrowserSessions {
       if (SETTLE_STEPS.has(request.step.action) && session.control.holder !== 'human') await tab.view.settleAfterStep();
       this.emitState(session);
       const current = this.active(session);
-      const answer: ActionAnswer = { ok: true, url: current.view.url() };
+      const answer: ActionAnswer = { ok: true, url: current.view.url(), ...(otherStop ? { other_stop: otherStop } : {}) };
       /* The step ran, so it answers 200 even when the browser passed to the
          person during it or during its read, but without the page. anton then
          asks for the page, and that call gets 409 while the person holds it. */
@@ -469,6 +476,11 @@ export class BrowserSessions {
   screenshot(id: string, annotate: boolean, quality: number, element?: number): Promise<Screenshot> {
     const session = this.ensure(id);
     return this.enqueue(session, () => this.agentRead(session, () => this.active(session).view.screenshot(annotate, quality, element)));
+  }
+
+  inspect(id: string, request: InspectRequest): Promise<InspectAnswer> {
+    const session = this.ensure(id);
+    return this.enqueue(session, () => this.agentRead(session, () => this.active(session).view.inspect(request)));
   }
 
   /** POST /sessions/{id}/control: the agent hands the browser to the person,

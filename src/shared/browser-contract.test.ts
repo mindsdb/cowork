@@ -7,10 +7,13 @@ import {
   type BridgeErrorCode,
   bridgeUrl,
   electronHostsInAppBrowser,
+  FRAGMENT_CHARS,
+  FRAGMENT_LEVELS,
   MAX_CONTROL_REASON,
   MAX_SAVED_TABS_PER_PROJECT,
   MIN_IN_APP_BROWSER_ELECTRON_MAJOR,
   parseControlRequest,
+  parseInspectRequest,
   parseNewTab,
   parseNoteSite,
   parseOpenSession,
@@ -43,6 +46,7 @@ function fixtures(): Array<[string, string, FixtureExample]> {
 const REQUEST_GUARDS: Record<string, (body: unknown) => Parsed<unknown>> = {
   'POST /sessions': parseOpenSession,
   'POST /sessions/{id}/action': parseStepRequest,
+  'POST /sessions/{id}/inspect': parseInspectRequest,
   'POST /sessions/{id}/control': parseControlRequest,
   'POST /sessions/{id}/tabs': parseNewTab,
   'POST /sessions/{id}/sites': parseNoteSite,
@@ -64,13 +68,18 @@ describe('the browser contract fixtures', () => {
   it('are all here', () => {
     expect(readdirSync(FIXTURES).filter((name) => name.endsWith('.json')).sort()).toEqual([
       'action.json', 'browser_config.json', 'commit_steps.json', 'control.json', 'error.json',
-      'page.json', 'saved_tabs.json', 'session_event.json', 'sessions.json', 'sites.json', 'tabs.json',
+      'inspect.json', 'page.json', 'saved_tabs.json', 'session_event.json', 'sessions.json', 'sites.json', 'tabs.json',
     ]);
   });
 
   it("caps a project's saved tabs at the contract's number", () => {
     const savedTabs = JSON.parse(readFileSync(path.join(FIXTURES, 'saved_tabs.json'), 'utf-8')) as FixtureFile;
     expect(savedTabs.limits?.saved_tabs_per_project).toBe(MAX_SAVED_TABS_PER_PROJECT);
+  });
+
+  it("holds an inspect fragment to the contract's size", () => {
+    const inspect = JSON.parse(readFileSync(path.join(FIXTURES, 'inspect.json'), 'utf-8')) as FixtureFile;
+    expect(inspect.limits).toEqual({ fragment_chars: FRAGMENT_CHARS, fragment_levels: FRAGMENT_LEVELS });
   });
 
   it.each(all.filter(([, , e]) => e.kind === 'request'))('%s "%s": the request guard agrees', (_file, _name, example) => {
@@ -95,7 +104,7 @@ describe('the browser contract fixtures', () => {
   it.each(all.filter(([file, , e]) => e.kind === 'response' && file !== 'error.json'))(
     '%s "%s": the answer fits its shape',
     (_file, _name, example) => {
-      const check = RESPONSE_SHAPES[example.where];
+      const check = (example.status ?? 200) >= 400 ? errorShape : RESPONSE_SHAPES[example.where];
       expect(check, `no shape for ${example.where}`).toBeDefined();
       expect(problems(check, example.body)).toEqual([]);
     },
@@ -180,6 +189,28 @@ describe('step requests', () => {
     const parsed = parseStepRequest({ action });
     expect(parsed).toMatchObject({ ok: false });
     expect(parsed.ok ? '' : parsed.message).toContain('of type object');
+  });
+});
+
+describe('inspect requests', () => {
+  it('reads one target', () => {
+    expect(parseInspectRequest({ element: 57 })).toEqual({ ok: true, value: { target: { element: 57 }, coords: 'page' } });
+    expect(parseInspectRequest({ x: 412, y: 230, coords: 'screenshot' })).toEqual({
+      ok: true, value: { target: { x: 412, y: 230 }, coords: 'screenshot' },
+    });
+  });
+
+  it.each([
+    [{}, 'no target'],
+    [{ element: 57, x: 1, y: 2 }, 'both targets'],
+    [{ element: 0 }, 'id 0'],
+    [{ element: '57' }, 'a string id'],
+    [{ x: 1 }, 'half a point'],
+    [{ x: -1, y: 2 }, 'a negative point'],
+    [{ element: 1, coords: 'window' }, 'unknown coords'],
+    [null, 'no body'],
+  ] as Array<[unknown, string]>)('refuses %j (%s)', (body) => {
+    expect(parseInspectRequest(body).ok).toBe(false);
   });
 });
 

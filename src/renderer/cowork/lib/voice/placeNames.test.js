@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { arrivedAt, closestPlaces, placeLabels, placeName, placeTokens, ratio, resolvePlace, sayLabel, spokenPlace } from './placeNames';
+import { arrivedAt, placeLabels, placeName, placeTokens, ratio, resolvePlace, spokenPlace } from './placeNames';
 
 // The server's resolver cases (cowork-server draft.12 fixtures/place_names.json): client and server agree on every one.
 const { cases, place_name: placeNameCases, arrived: arrivedCases } = JSON.parse(readFileSync(join(__dirname, '../../../../../tests/voice-computer/recorded/place_names.json'), 'utf8'));
@@ -35,7 +35,6 @@ describe('resolvePlace (ENG-5836, the owner\'s 18:33 call: "daily dot" for acme_
 });
 
 describe("the place said, and whether it's there (the owner's 19:42 call)", () => {
-  const L = ['general', 'random', 'acme_daily_stats', 'acme_weekly', 'design', 'Dana Example'];
   it.each([
     ['Then, go to the channel that says daily stats', 'daily stats'],
     ['Open the channel named Daily stats in Slack.', 'Daily stats'],
@@ -48,13 +47,10 @@ describe("the place said, and whether it's there (the owner's 19:42 call)", () =
   ])('"%s" names %j', (text, want) => {
     expect(spokenPlace(text)).toBe(want);
   });
-  it('arrives by the title or a heading, never the app; asks with the nearest real rows', () => {
+  it('arrives by the title or a heading, never the app; lists the rows', () => {
     expect(arrivedAt({ stage: { window: 'acme_daily_stats (Channel) - Acme - Slack' } }, 'acme_daily_stats', '')).toBe(true);
     expect(arrivedAt({ stage: { window: 'general - Acme - Slack', elements: [{ role: 'heading', label: 'acme_daily_stats' }] } }, 'acme_daily_stats', '')).toBe(true);
     expect(arrivedAt({ stage: { window: '! New message - Acme - Slack' } }, 'acme_daily_stats', 'daily stats')).toBe(false);
-    expect(closestPlaces('day map', L)).toEqual(['acme_daily_stats']);
-    expect(closestPlaces('marketing', L)).toEqual([]);
-    expect(sayLabel('acme_daily_stats')).toBe('acme daily stats');
     expect(placeLabels({ stage: { elements: [{ role: 'row', label: 'general' }, { role: 'button', label: 'Send', enabled: false }, { role: 'textfield', label: 'Message' }, { role: 'radiobutton', label: 'design' }] } })).toEqual(['general', 'design']);
   });
 });

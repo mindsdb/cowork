@@ -11,8 +11,8 @@ import { diagnostic } from '../../../shared/diagnostics';
    plus _streaming) and our real Composer + project/model state. Tokens come
    from CSS vars so the panel reads correctly in both light and dark themes. */
 
-import { memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, useInsertionEffect } from 'react';
-import { retryDroppedTurnsNow } from '../lib/droppedTurn';
+import { memo, useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, useInsertionEffect } from 'react';
+import { isQuietReconnect, retryDroppedTurnsNow } from '../lib/droppedTurn';
 import { projectLabel } from '../lib/projectLabel';
 import { cn } from '../lib/cn';
 import { Collapsible as BaseCollapsible } from '@base-ui/react/collapsible';
@@ -37,9 +37,14 @@ import CodingTerminal from '../components/CodingTerminal';
 import { ActionBar, Alert, Badge, Card, Collapsible, Tooltip } from '../components/ui';
 import { Modal, ModalBody } from '../components/ui/Modal';
 import { MarkdownContent } from '../components/markdown/MarkdownContent';
+import { UserTextCard } from '../components/UserTextCard';
+import { USER_TEXT_TOOL } from '../lib/userText';
 import { ThinkingBlock } from '../components/thinking/ThinkingBlock';
 import { WorkingIndicator } from '../components/thinking/WorkingIndicator';
 import { FirstTake } from '../components/thinking/FirstTake';
+import { TurnEvidence } from '../components/thinking/EvidencePanel';
+import { SourcesFooter, TurnSourcesProvider } from '../components/thinking/TurnSources';
+import { citesInline } from '../lib/webSources';
 import { stepDisplayLabel } from '../lib/responseStreamAdapter';
 import { OrbitProvider } from '../lib/orbitRegistry';
 import { ChatTranscriptContext, useTaskTranscript } from '../lib/chatTranscriptContext';
@@ -550,6 +555,9 @@ export function TextBlock({
   projectName = null,
   // Settings > Appearance "Show where figures came from"; off renders no marks.
   showFigureSources = true,
+  /* The turn's web search (lib/webSources): on a grounded direct answer, its
+     [n] citations become chips. An agent's answer keeps [n] as written. */
+  webSources = null,
 }) {
   const figures = useMemo(() => {
     if (!showFigureSources) return null;
@@ -600,6 +608,7 @@ export function TextBlock({
       figureSources={figures}
       onOpenFigureStep={openStep}
       onViewFigureFile={viewFile}
+      webSources={citesInline(webSources) ? webSources.sources : null}
     />
   );
 }
@@ -798,6 +807,9 @@ function PlanCard({ markdown, id, conversationId, finished }) {
 const ToolMessage = memo(function ToolMessage({ markdown, id, conversationId, toolName = '', finished = false }) {
   if (toolName === PLAN_TOOL) {
     return <PlanCard markdown={markdown} id={id} conversationId={conversationId} finished={finished} />;
+  }
+  if (toolName === USER_TEXT_TOOL) {
+    return <UserTextCard message={markdown} id={id} conversationId={conversationId} />;
   }
   return (
     <MarkdownContent
@@ -1655,6 +1667,16 @@ function Reconnecting({ at = null }) {
   return (
     <span className="chat-reconnecting" role="status">
       {t('chatView.reconnecting')}<span className="chat-reconnecting__dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span>
+    </span>
+  );
+}
+
+/** The chat's word while it quietly reaches a turn it lost the connection to. */
+function GettingUpdates() {
+  const { t } = useTranslation('chat');
+  return (
+    <span className="chat-reconnecting is-quiet" role="status">
+      {t('chatView.gettingUpdates')}<span className="chat-reconnecting__dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span>
     </span>
   );
 }
@@ -2772,7 +2794,7 @@ export default function ChatView({
   // project's browsers, and how to go to another task's browser.
   projectTasks = null,
   onOpenTaskBrowser = null,
-  // On a phone: the voice call's card, shown at the top of the chat.
+  // On a phone: the voice call's card, pinned under the top bar as on Home (hidden while the browser is expanded).
   phoneCallCard = null,
   // On a phone: the voice call itself (useVoiceCall's), for the speaking orb
   // shown in place of the card while the browser is expanded.
@@ -3162,6 +3184,14 @@ export default function ChatView({
      sign-in, a CAPTCHA or another hand-over), keyed by that card so each
      new one opens it again. The browser button opens it at any time. */
   const { onlyWhenNeeded } = useBrowserPrefs();
+  // A manual collapse lasts until another task or a new auto-shown session.
+  const [browserMinimized, setBrowserMinimized] = useState(false);
+  const autoSession = onlyWhenNeeded ? null : liveBrowserId;
+  const [dockSource, setDockSource] = useState({ taskId: task.id, autoSession });
+  if (dockSource.taskId !== task.id || dockSource.autoSession !== autoSession) {
+    if (dockSource.taskId !== task.id || autoSession) setBrowserMinimized(false);
+    setDockSource({ taskId: task.id, autoSession });
+  }
   const personsTurnId = (streamingMsg?.steps || []).find(isPersonsBrowserTurn)?.data?.question_id || null;
   const personsTurnBrowserId = personsTurnId ? handOverBrowserId : null;
   useEffect(() => {
@@ -3254,9 +3284,6 @@ export default function ChatView({
      the screen) and minimizes to its header instead of closing. It expands
      when Anton starts using the browser, and minimizes when the turn ends so
      the answer shows. */
-  const [browserMinimized, setBrowserMinimized] = useState(false);
-  useEffect(() => { setBrowserMinimized(false); }, [task.id]);
-  useEffect(() => { if (liveBrowserId && !onlyWhenNeeded) setBrowserMinimized(false); }, [liveBrowserId, onlyWhenNeeded]);
   const wasStreamingRef = useRef(false);
   useEffect(() => {
     if (wasStreamingRef.current && !isStreaming && isMobile && browserOpen) setBrowserMinimized(true);
@@ -3410,10 +3437,6 @@ export default function ChatView({
     setOpeningBrowser(false);
     return sessionId;
   };
-  useEffect(() => {
-    if (openBrowserSignal) openBrowserFromShortcut();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [openBrowserSignal]);
   // On the web, the project's browsers beside the pane's X.
   const projectBrowsers = host.isWeb && browserOn && projectTasks ? (
     <ProjectBrowsers
@@ -3447,6 +3470,10 @@ export default function ChatView({
     openUrlInTask(null).then((id) => { if (!id) fallBack(); }, fallBack);
   };
   const openBrowserFromShortcut = () => takeColumnForBrowser(showTaskBrowser);
+  const openSignaledBrowser = useEffectEvent(openBrowserFromShortcut);
+  useEffect(() => {
+    if (openBrowserSignal) openSignaledBrowser();
+  }, [openBrowserSignal]);
   const closeBrowserPanel = () => {
     // A closed pane shows this browser no more: a hand-back waiting for its viewer ends.
     dropHandBack(shownBrowserId);
@@ -3460,6 +3487,8 @@ export default function ChatView({
     message: browserWaitMessage,
     goLabel: browserWaitIsHandOver ? null : tc('browser.overlayGoToQuestion'),
   };
+  const stick = useStickToBottom(scrollRef);
+  const { scrollToBottom, follow: followEnd, anchorLastTurn } = stick;
   const browserNode = (
     <>
       {(browserOpen || openingBrowserOpen) && (
@@ -3684,8 +3713,6 @@ export default function ChatView({
     ? (artifact, { state, message }) => onSend(inlineSubmitChatPrompt(artifact, message, state), [])
     : null;
 
-  const stick = useStickToBottom(scrollRef);
-  const { scrollToBottom, follow: followEnd, anchorLastTurn } = stick;
   const dockRef = useDockInset();
   const scrollAnchorRef = useRef(null);
   useLayoutEffect(() => {
@@ -4261,6 +4288,15 @@ export default function ChatView({
                 );
               }
               if (m.role === 'error') {
+                // A dropped connection still being recovered (ENG-6107): a
+                // calm status, not an error, until the quiet tries run out.
+                if (isQuietReconnect(m)) {
+                  return (
+                    <AnswerTurn key={messageKey(m, i)} state="done" time={formatMetaTime(m.createdAt)} showActions={false} agentLabel={agentLabel} deleting={deletingThisTurn}>
+                      <GettingUpdates />
+                    </AnswerTurn>
+                  );
+                }
                 // Out-of-credits: render an actionable card instead of a
                 // plain error. Reused for ANY turn that fails with the
                 // `token_limit` code — the first message on a fresh account
@@ -4831,7 +4867,11 @@ export default function ChatView({
                   {/* Above the text: a question is asked, then answered, then
                       (at most) the turn's closing text streams — so every
                       card and block precedes the text that came after. */}
+                  {m.webSources && (
+                    <TurnEvidence webSources={m.webSources} content={m.content} justFinished={justFinished(m)} />
+                  )}
                   {justFinished(m) && m._leavingTake && <FirstTake take={null} leavingText={m._leavingTake} />}
+                  <TurnSourcesProvider webSources={m.webSources} stepSources={m.stepSources}>
                   <TurnSegments
                     steps={m.steps}
                     startedAt={m.startedAt}
@@ -4862,6 +4902,7 @@ export default function ChatView({
                     collapseOnMount={justFinished(m)}
                     imageSource={generatedImageSource}
                   />
+                  </TurnSourcesProvider>
                   <TextBlock
                     text={m.content}
                     id={m.id || `msg-${i}`}
@@ -4874,7 +4915,11 @@ export default function ChatView({
                     projectId={project?.id ?? null}
                     projectName={project?.name ?? null}
                     showFigureSources={showFigureSources}
+                    webSources={m.webSources}
                   />
+                  {(m.webSources || m.stepSources) && (
+                    <SourcesFooter webSources={m.webSources} stepSources={m.stepSources} content={m.content} />
+                  )}
                   {m.artifact && (
                     <ArtifactCard
                       artifact={normalizeArtifactRecord(m.artifact, artifactProjectPath)}
@@ -4991,7 +5036,18 @@ export default function ChatView({
                     With questions, the header is in the live segment (TurnSegments). */}
                 {/* The instant first take; the adapter drops it once Anton
                     writes, asks the user, or the turn ends. */}
+                {/* The web search the answer rests on: up before the first
+                    word of the answer, folded once it is done (ENG-6076). */}
+                {(streamingMsg.webSources || streamingMsg.webSearching) && (
+                  <TurnEvidence
+                    webSources={streamingMsg.webSources}
+                    searching={streamingMsg.webSearching}
+                    content={streamingMsg.content}
+                    live
+                  />
+                )}
                 <FirstTake take={streamingMsg.firstTake} />
+                <TurnSourcesProvider webSources={streamingMsg.webSources} stepSources={streamingMsg.stepSources} live>
                 <TurnSegments
                   steps={streamingMsg.steps}
                   startedAt={streamingMsg.startedAt}
@@ -5011,9 +5067,10 @@ export default function ChatView({
                     slotId: 'header:streaming',
                   }}
                 />
+                </TurnSourcesProvider>
                 {streamingMsg.content && (
                   <div className="relative">
-                    <TextBlock text={streamingMsg.content} id="streaming" complete={false} conversationId={task.id} />
+                    <TextBlock text={streamingMsg.content} id="streaming" complete={false} conversationId={task.id} webSources={streamingMsg.webSources} />
                     <StreamCursor />
                   </div>
                 )}
