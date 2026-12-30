@@ -328,10 +328,13 @@ function signOffReopened(ask: FactoryAsk, cause: unknown): boolean {
   return ask.handoff?.kind === 'sign_off' && cause instanceof AskAnswerRefused && cause.status === 409 && cause.bodyReason === 'ask_reopened';
 }
 
-/* The User story, while an edit of it is open in the window and `ask` is
-   Plan's sign-off, whose signed plan becomes that page's text. */
-function openStoryEdit(ask: FactoryAsk, inbox: InboxSnapshot | null): string | null {
-  if (ask.handoff?.flow_agent !== 'start_work') return null;
+/* The User story, while an edit of it is open in the window and the answer
+   needs that page saved: Plan's Sign off or Stop here, whose signed plan
+   becomes its text, and a ticket's Create, whose card shows its text. */
+function openStoryEdit(ask: FactoryAsk, { body, intent }: SentAnswer, inbox: InboxSnapshot | null): string | null {
+  const signsOffPlan = intent !== 'send' && ask.handoff?.flow_agent === 'start_work';
+  const createsTicket = ask.linear_write?.kind === 'ticket' && 'decision' in body && body.decision === 'allow_once';
+  if (!signsOffPlan && !createsTicket) return null;
   const page = inbox?.work_items.find(item => item.id === ask.work_item_id)?.notes_page_id;
   return page && hasOpenPageEdit(page) ? page : null;
 }
@@ -892,25 +895,39 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
     return canAnswer && !sending.current && (engine || !ask.expires_at || Date.parse(ask.expires_at) > Date.now());
   }
 
+  /* A failed answer leaves the user where they typed it. The button that
+     sent it was off meanwhile, which drops its focus, so a Linear card takes
+     the focus itself, and its chord sends again. */
+  function keepAnswerFocus() {
+    if (document.activeElement && document.activeElement !== document.body) return;
+    if (isPageQuestion(ask)) pageInput.current?.focus();
+    else if (linear) cardElement.current?.focus();
+  }
+
   /* Sends the answer, and answers whether the sidecar took it. `intent` is
      what Retry does with the same answer: send it again, sign off again with
      the next agent's start, or stop here again with the close. Each answer
-     replaces the Stop here failure an earlier try of the ask left. A Sign off
-     or Stop here first saves an open edit of the User story. The sidecar
-     then keeps the edit as a version, and opens the sign-off again with the
-     line that says the plan replaces it (ReplacesEditLine). An edit that
-     can't save sends nothing. */
+     replaces the Stop here failure an earlier try of the ask left. Plan's
+     Sign off or Stop here first saves an open edit of the User story. The
+     sidecar then keeps the edit as a version, and opens the sign-off again
+     with the line that says the plan replaces it (ReplacesEditLine). A
+     ticket's Create saves the edit too. A save that lands moves the page past
+     the `story_version` the click names, so the sidecar answers
+     `linear_changed`, and the card shows the new text and waits for another
+     click. An edit that can't save sends nothing. */
   async function send(body: AskAnswer, intent: SentAnswer['intent'] = 'send'): Promise<boolean> {
     if (!sendable()) return false;
+    const answer: SentAnswer = { body, intent };
     sending.current = true;
-    lastAnswer.current = { body, intent };
+    lastAnswer.current = answer;
     setBusy(true);
     setFailure(null);
     dropStopHereFailure(ask.ask_id);
     try {
-      const story = intent === 'send' ? null : openStoryEdit(ask, inboxSnapshot);
+      const story = openStoryEdit(ask, answer, inboxSnapshot);
       if (story && !await saveOpenPageEdit(story)) {
         setFailure('storyUnsaved');
+        keepAnswerFocus();
         return false;
       }
       await onAnswer(ask.ask_id, body);
@@ -932,13 +949,7 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
            sign-off open. A refusal, or an answer the window never sent,
            left the sign-off open. */
         if (intent === 'stop_here' && !(cause instanceof AskAnswerRefused) && !(cause instanceof AnswerNotSent)) keepStopHereFailure('answer');
-        /* A failed answer leaves the user where they typed it. The button
-           that sent it was off meanwhile, which drops its focus, so a Linear
-           card takes the focus itself, and its chord sends again. */
-        if (!document.activeElement || document.activeElement === document.body) {
-          if (isPageQuestion(ask)) pageInput.current?.focus();
-          else if (linear) cardElement.current?.focus();
-        }
+        keepAnswerFocus();
       }
       return false;
     }

@@ -2843,6 +2843,59 @@ describe('a sign-off that says what it leads to', () => {
         if (decision === 'stop_here') await waitFor(() => expect(close).toHaveBeenCalledOnce());
       });
 
+    /* The ticket's card shows the story as it was before the open edit saves. */
+    const ticketAsk = (description: string, version: number): FactoryAsk => ({ ...base, kind: 'reaches_people', source: 'mcp', grant: null,
+      answerable_in: ['inbox'],
+      linear_write: { kind: 'ticket', team: 'ENG', priority: 1, title: 'Retry the sync', description, story_version: version } });
+    const create = () => userEvent.click(screen.getByRole('button', { name: 'Create the ticket' }));
+
+    it('saves it before Create the ticket goes, and waits for a second click on the text the save made', async () => {
+      let saved!: (landed: boolean) => void;
+      vi.mocked(saveOpenPageEdit).mockReturnValueOnce(new Promise(resolve => { saved = resolve; }));
+      /* The save moved the page past the version the click named. */
+      onAnswer.mockRejectedValueOnce(new AskAnswerRefused(409, null, null, 'linear_changed'));
+      const view = render(noted([ticketAsk('Keep retries bounded.', 2)]));
+      await create();
+      expect(saveOpenPageEdit).toHaveBeenCalledExactlyOnceWith('story-12');
+      expect(onAnswer).not.toHaveBeenCalled();
+      expect(screen.getByRole('button', { name: 'Create the ticket' })).toBeDisabled();
+      await act(async () => saved(true));
+      const answer = { decision: 'allow_once', title: 'Retry the sync' };
+      expect(onAnswer).toHaveBeenCalledExactlyOnceWith('first', { ...answer, description: 'Keep retries bounded.', story_version: 2 });
+      expect(await screen.findByRole('alert')).toHaveTextContent(/^This card was out of date, so no ticket was created\./);
+      view.rerender(noted([ticketAsk('Keep retries bounded. Log each retry.', 3)]));
+      expect(screen.getByText('Keep retries bounded. Log each retry.')).toBeVisible();
+      expect(onAnswer).toHaveBeenCalledOnce();
+      await create();
+      await waitFor(() => expect(onAnswer).toHaveBeenLastCalledWith('first',
+        { ...answer, description: 'Keep retries bounded. Log each retry.', story_version: 3 }));
+      expect(onAnswer).toHaveBeenCalledTimes(2);
+    });
+
+    it('creates no ticket while the edit can’t save, keeps the keyboard on the card, and saves it and creates on the next click', async () => {
+      /* A browser drops the focus of a button it disables. happy-dom keeps it, so the save drops it here. */
+      vi.mocked(saveOpenPageEdit).mockImplementationOnce(async () => {
+        (document.activeElement as HTMLElement).blur();
+        return false;
+      });
+      render(noted([ticketAsk('Keep retries bounded.', 2)]));
+      await create();
+      expect(await screen.findByRole('alert')).toHaveTextContent(UNSAVED);
+      expect(onAnswer).not.toHaveBeenCalled();
+      expect(screen.getByRole('article')).toHaveFocus();
+      await create();
+      await waitFor(() => expect(onAnswer).toHaveBeenCalledOnce());
+      expect(saveOpenPageEdit).toHaveBeenCalledTimes(2);
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('saves nothing for Not now on the ticket', async () => {
+      render(noted([ticketAsk('Keep retries bounded.', 2)]));
+      await userEvent.click(screen.getByRole('button', { name: 'Not now' }));
+      expect(onAnswer).toHaveBeenCalledExactlyOnceWith('first', { decision: 'deny' });
+      expect(saveOpenPageEdit).not.toHaveBeenCalled();
+    });
+
     it("leaves the edit alone for another agent's Sign off, which changes no User story", async () => {
       render(noted([signOff('build', { next_agent: 'review', send_back_to: 'build' })]));
       await userEvent.click(screen.getByRole('button', { name: 'Start review' }));
