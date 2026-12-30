@@ -443,7 +443,7 @@
       "titleLimit": "标题请输入不超过 {limit, number} 个字符。",
       "description": "描述",
       "descriptionLimit": "描述请输入不超过 {limit, number} 个字符。",
-      "savesToStory": "在此处所做的编辑会保存到用户故事。",
+      "savesToStory": "对描述所做的编辑会保存到用户故事。",
       "status": "状态",
       "relation": "关联",
       "relations": {

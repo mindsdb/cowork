@@ -443,7 +443,7 @@
       "titleLimit": "Usa {limit, number} caracteres como máximo en el título.",
       "description": "Descripción",
       "descriptionLimit": "Usa {limit, number} caracteres como máximo en la descripción.",
-      "savesToStory": "Lo que edites aquí se guarda en la historia de usuario.",
+      "savesToStory": "Lo que edites en la descripción se guarda en la historia de usuario.",
       "status": "Estado",
       "relation": "Relación",
       "relations": {

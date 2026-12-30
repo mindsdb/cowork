@@ -332,6 +332,7 @@
       "external": "Se detuvo la fusión: las mismas líneas cambiaron en tu borrador y en una edición fuera de Cowork. Cada conflicto está marcado.",
       "user": "Se detuvo la fusión: las mismas líneas cambiaron en tu borrador y en otra versión que guardaste. Cada conflicto está marcado.",
       "back": "Volver al borrador",
+      "copyFirst": "Copia antes lo que quieras conservar: «Descartar» elimina tu borrador y abre la versión más reciente.",
       "yourDraft": "Tu borrador",
       "mark": "Conflicto:"
     }

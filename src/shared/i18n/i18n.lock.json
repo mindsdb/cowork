@@ -135049,36 +135049,36 @@
   },
   "factory:asks.linear.savesToStory": {
     "de": {
-      "from": "fbd5fe903eec",
-      "text": "de8fbaef9789"
+      "from": "a5d657b07c74",
+      "text": "9f87ddebe96e"
     },
     "es": {
-      "from": "fbd5fe903eec",
-      "text": "097e50749d4e"
+      "from": "a5d657b07c74",
+      "text": "e13cc826dd76"
     },
     "fr": {
-      "from": "fbd5fe903eec",
-      "text": "156213c480d5"
+      "from": "a5d657b07c74",
+      "text": "0342f3dd8e5e"
     },
     "it": {
-      "from": "fbd5fe903eec",
-      "text": "bffd3a6980d4"
+      "from": "a5d657b07c74",
+      "text": "963625722d7e"
     },
     "ja": {
-      "from": "fbd5fe903eec",
-      "text": "4d06861ff69e"
+      "from": "a5d657b07c74",
+      "text": "e02d0167ce3b"
     },
     "ko": {
-      "from": "fbd5fe903eec",
-      "text": "f75a516ead84"
+      "from": "a5d657b07c74",
+      "text": "c70f84946b62"
     },
     "pt-BR": {
-      "from": "fbd5fe903eec",
-      "text": "1d9086d3beaf"
+      "from": "a5d657b07c74",
+      "text": "440fa078a532"
     },
     "zh-CN": {
-      "from": "fbd5fe903eec",
-      "text": "79c95d3a69cb"
+      "from": "a5d657b07c74",
+      "text": "a39ce3590483"
     }
   },
   "factory:asks.linear.status": {
@@ -226641,6 +226641,40 @@
     "zh-CN": {
       "from": "df3aef903081",
       "text": "dc8db8dd4f07"
+    }
+  },
+  "factoryLibrary:edit.clash.copyFirst": {
+    "de": {
+      "from": "3a6dfd244e80",
+      "text": "6518f5a9245a"
+    },
+    "es": {
+      "from": "3a6dfd244e80",
+      "text": "7136f495a20e"
+    },
+    "fr": {
+      "from": "3a6dfd244e80",
+      "text": "17a3a683bf93"
+    },
+    "it": {
+      "from": "3a6dfd244e80",
+      "text": "37d0482672f2"
+    },
+    "ja": {
+      "from": "3a6dfd244e80",
+      "text": "6a65d31219be"
+    },
+    "ko": {
+      "from": "3a6dfd244e80",
+      "text": "c6ed75cd4aea"
+    },
+    "pt-BR": {
+      "from": "3a6dfd244e80",
+      "text": "ea93504b72ed"
+    },
+    "zh-CN": {
+      "from": "3a6dfd244e80",
+      "text": "ca7b30bbfc21"
     }
   },
   "factoryLibrary:edit.clash.external": {

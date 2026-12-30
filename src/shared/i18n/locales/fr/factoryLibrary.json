@@ -332,6 +332,7 @@
       "external": "Fusion interrompue : vous et une modification en dehors de Cowork avez modifié les mêmes lignes. Chaque conflit est signalé.",
       "user": "Fusion interrompue : votre brouillon et une autre version que vous avez enregistrée ont modifié les mêmes lignes. Chaque conflit est signalé.",
       "back": "Retour au brouillon",
+      "copyFirst": "Copiez d’abord ce que vous voulez garder : « Abandonner » supprime votre brouillon et ouvre la version la plus récente.",
       "yourDraft": "Votre brouillon",
       "mark": "Conflit :"
     }

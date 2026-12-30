@@ -670,9 +670,9 @@ export function PageEditSession({
   }, [noteChange, draft]);
   const { keep: keepRestored, hold: holdRestored } = useUntouchedDraft(
     opening.kind === 'open' && opening.restoredAt !== null, handOver);
+  const lacksSignedPlan = state.kind === 'failed' && state.reason === 'user_story_signed';
   const { newer: listed, versions, reload } = useNewerVersion({
-    pageId: opened.page_id, baseVersion, ownVersions, headVersion, connected, history,
-    refused: state.kind === 'failed' && state.reason === 'user_story_signed',
+    pageId: opened.page_id, baseVersion, ownVersions, headVersion, connected, history, refused: lacksSignedPlan,
   });
   const currentHead = Math.max(opened.version, headVersion, listed?.version ?? 0,
     libraryPage && latest?.page_id === opened.page_id ? latest.version : 0);
@@ -754,10 +754,10 @@ export function PageEditSession({
     setOpening(current => ({ kind: 'open', docKey: current.docKey + 1, file: next, restoredAt: null }));
   }, [rebase, noteChange, holdRestored]);
 
-  /* Drops the page's draft and opens the page's text on the page's version. */
-  const openOnPage = useCallback(() => {
+  /* Drops the page's draft and opens a stored version of the page. */
+  const openStored = useCallback((stored: Pick<PageDetail, 'version' | 'body_markdown'>) => {
     clearPageDraft(opened.page_id);
-    openVersion(opened.version, opened.body_markdown);
+    openVersion(stored.version, stored.body_markdown);
   }, [opened, openVersion]);
 
   /* A draft on another version opens once that version's body says whether
@@ -776,7 +776,7 @@ export function PageEditSession({
       if (controller.signal.aborted) return;
       const stored = { version: version.version, body: version.body_markdown };
       baseBody.current = stored;
-      if (holdsNoChange(checking, stored)) openOnPage();
+      if (holdsNoChange(checking, stored)) openStored(opened);
       else {
         /* The saver learns its base's stored body, so a draft typed back to
            it saves nothing. */
@@ -787,7 +787,7 @@ export function PageEditSession({
       if (!controller.signal.aborted) restore();
     });
     return () => controller.abort();
-  }, [checking, opened, openOnPage, holdRestored, rebase]);
+  }, [checking, opened, openStored, holdRestored, rebase]);
 
   /* A save reports its own failure in the save state, so the calls below
      that a timer makes don't wait for it. A restored draft's two minutes run
@@ -935,12 +935,15 @@ export function PageEditSession({
   }
 
   /* Discard opens a new document, so a paste on its way lands first, and
-     goes with the draft. */
-  function discard() {
+     goes with the draft. A restored draft goes for the page as the session
+     found it. A draft the signed plan's refusal keeps from saving, which
+     Merge couldn't join to the newer version, goes for that version, so the
+     next edit builds on it and saves. */
+  function discard(stored: Pick<PageDetail, 'version' | 'body_markdown'>) {
     void afterPastes(() => {
       if (!mounted.current) return;
       onBodyShown?.();
-      openOnPage();
+      openStored(stored);
       showEditor();
     });
   }
@@ -1187,7 +1190,7 @@ export function PageEditSession({
   if (isOpen && opening.restoredAt !== null) {
     const restoredAt = new Date(opening.restoredAt).toISOString();
     notices.push({ key: 'restored', line: <EditNotice tone="neutral"
-      actions={<Button size="sm" onClick={discard}>{t('edit.discard')}</Button>}>
+      actions={<Button size="sm" onClick={() => discard(opened)}>{t('edit.discard')}</Button>}>
       <span title={dateTitle(restoredAt, currentLocale())}>
         {t('edit.restored', { time: dayLabel(restoredAt, now, currentLocale()) })}
       </span>
@@ -1254,7 +1257,8 @@ export function PageEditSession({
       {body.kind === 'diff' && <VersionDiff pageId={opened.page_id} before={body.before} after={body.after}
         agent={agent} writerSessionId={writerSessionId} editBase={baseVersion} />}
       {body.kind === 'clash' && <DraftDiff draft={body.draft} theirs={body.theirs} agent={agent} writerSessionId={writerSessionId}
-        clashes={body.clashes} onClose={showEditor} backRef={backButton} />}
+        clashes={body.clashes} onClose={showEditor} onDiscard={lacksSignedPlan ? () => discard(body.theirs) : undefined}
+        backRef={backButton} />}
     </div>}
   </>;
 

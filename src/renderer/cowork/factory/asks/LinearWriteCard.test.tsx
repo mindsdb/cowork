@@ -345,7 +345,7 @@ describe("a ticket's edited text", () => {
 describe("a ticket's card whose User story changes", () => {
   const story = (description: string, version: number): LinearWrite => ({ ...ticket, description, story_version: version });
   const BEHIND = 'The User story changed while you edited, and your text doesn’t have that change. Choose the text for the ticket.';
-  const SAVES = 'An edit here saves to the User story.';
+  const SAVES = 'An edit of the description saves to the User story.';
 
   it('shows the new text and names its version in the answer while the user has edited nothing', async () => {
     const answer = vi.fn();

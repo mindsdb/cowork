@@ -332,6 +332,7 @@
       "external": "Unione interrotta: tu e una modifica al di fuori di Cowork avete modificato le stesse righe. Ogni conflitto è segnato.",
       "user": "Unione interrotta: la tua bozza e un altro tuo salvataggio hanno modificato le stesse righe. Ogni conflitto è segnato.",
       "back": "Torna alla bozza",
+      "copyFirst": "Copia prima ciò che vuoi tenere: «Scarta» elimina la tua bozza e apre la versione più recente.",
       "yourDraft": "La tua bozza",
       "mark": "Conflitto:"
     }

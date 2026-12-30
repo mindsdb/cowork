@@ -332,6 +332,7 @@
       "external": "Zusammenführen angehalten: Sie und eine Bearbeitung außerhalb von Cowork haben dieselben Zeilen geändert. Jeder Konflikt ist markiert.",
       "user": "Zusammenführen angehalten: Ihr Entwurf und eine andere Speicherung von Ihnen haben dieselben Zeilen geändert. Jeder Konflikt ist markiert.",
       "back": "Zurück zum Entwurf",
+      "copyFirst": "Kopieren Sie zuerst, was Sie behalten möchten: „Verwerfen“ löscht Ihren Entwurf und öffnet die neueste Version.",
       "yourDraft": "Ihr Entwurf",
       "mark": "Konflikt:"
     }

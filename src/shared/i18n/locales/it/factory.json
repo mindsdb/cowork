@@ -443,7 +443,7 @@
       "titleLimit": "Usa al massimo {limit, number} caratteri nel titolo.",
       "description": "Descrizione",
       "descriptionLimit": "Usa al massimo {limit, number} caratteri nella descrizione.",
-      "savesToStory": "Una modifica fatta qui viene salvata nella user story.",
+      "savesToStory": "Una modifica alla descrizione viene salvata nella user story.",
       "status": "Stato",
       "relation": "Relazione",
       "relations": {

@@ -332,6 +332,7 @@
       "external": "Merge stopped: you and an edit outside Cowork changed the same lines. Each clash is marked.",
       "user": "Merge stopped: you and another save of yours changed the same lines. Each clash is marked.",
       "back": "Back to the draft",
+      "copyFirst": "Copy what you want to keep first: Discard drops your draft and opens the newest version.",
       "yourDraft": "Your draft",
       "mark": "Clash:"
     }

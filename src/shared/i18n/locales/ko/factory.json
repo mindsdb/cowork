@@ -507,7 +507,7 @@
       "titleLimit": "제목은 {limit, number}자 이내로 입력하세요.",
       "description": "설명",
       "descriptionLimit": "설명은 {limit, number}자 이내로 입력하세요.",
-      "savesToStory": "여기에서 편집한 내용은 사용자 스토리에 저장됩니다.",
+      "savesToStory": "설명에서 편집한 내용은 사용자 스토리에 저장됩니다.",
       "status": "상태",
       "relation": "관계",
       "relations": {

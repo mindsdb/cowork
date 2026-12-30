@@ -507,7 +507,7 @@
       "titleLimit": "タイトルは {limit, number} 文字以内で入力してください。",
       "description": "説明",
       "descriptionLimit": "説明は {limit, number} 文字以内で入力してください。",
-      "savesToStory": "ここでの編集はユーザーストーリーに保存されます。",
+      "savesToStory": "説明の編集はユーザーストーリーに保存されます。",
       "status": "ステータス",
       "relation": "関連付け",
       "relations": {

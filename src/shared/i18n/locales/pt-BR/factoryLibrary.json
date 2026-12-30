@@ -332,6 +332,7 @@
       "external": "A mesclagem parou: você e uma edição fora do Cowork alteraram as mesmas linhas. Cada conflito está marcado.",
       "user": "A mesclagem parou: seu rascunho e outro salvamento seu alteraram as mesmas linhas. Cada conflito está marcado.",
       "back": "Voltar ao rascunho",
+      "copyFirst": "Copie antes o que você quer manter: “Descartar” remove seu rascunho e abre a versão mais recente.",
       "yourDraft": "Seu rascunho",
       "mark": "Conflito:"
     }

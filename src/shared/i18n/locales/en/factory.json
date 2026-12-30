@@ -443,7 +443,7 @@
       "titleLimit": "Use {limit, number} characters or fewer in the title.",
       "description": "Description",
       "descriptionLimit": "Use {limit, number} characters or fewer in the description.",
-      "savesToStory": "An edit here saves to the User story.",
+      "savesToStory": "An edit of the description saves to the User story.",
       "status": "Status",
       "relation": "Relation",
       "relations": {
