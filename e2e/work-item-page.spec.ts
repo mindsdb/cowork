@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { buttonRow } from './helpers/button-row';
 
 /*
  * The work item page's layout, measured in a real browser on the boards'
@@ -573,6 +574,97 @@ for (const width of [1000, 760]) {
   });
 }
 
+/* A sign-off whose next agent's start meets a warning: one 12.5px line in
+   the warning's own color under the buttons, its fix a link 8px after its
+   words, ending where the ⋯ ends, and the button starts that agent past it. */
+test("shows what holds the next agent's start on a line under the hand-off's buttons, which then read Start anyway", async ({ page }) => {
+  await openScene(page, 'wi-handoff-warning');
+  const stage = page.getByRole('region', { name: 'Stage', exact: true });
+  const start = stage.getByRole('button', { name: /^Start anyway/ });
+  await expect(start).toBeVisible();
+  await expect(stage.getByRole('button', { name: /^Start build/ })).toHaveCount(0);
+  /* A person who tabs to the button hears the warning it goes past. */
+  await expect(start).toHaveAccessibleDescription(/This project’s skills are off\. Build starts with Claude Code’s own skills only\./);
+  const line = stage.locator('.factory-ask__next-checks:visible').getByRole('listitem');
+  await expect(line).toHaveText('This project’s skills are off. Build starts with Claude Code’s own skills only.Project settings');
+  await expect(line).toHaveCSS('font-size', '12.5px');
+  await expect(line).toHaveCSS('line-height', '18.75px');
+  await expect(line).toHaveCSS('color', 'rgb(253, 230, 138)');
+  const link = line.getByRole('button', { name: 'Project settings' });
+  await expect(link).toHaveCSS('font-size', '12.5px');
+  await expect(link).toHaveCSS('color', 'rgb(90, 203, 218)');
+  await expect(link).toHaveCSS('text-decoration-line', 'none');
+  const words = await line.evaluate(node => {
+    const range = document.createRange();
+    range.selectNodeContents(node.firstChild!);
+    return range.getBoundingClientRect().right;
+  });
+  const [row, more, linked, text] = [await box(stage), await box(stage.getByRole('button', { name: 'More actions' })), await box(link), await box(line)];
+  expect(linked.x - words).toBeCloseTo(8, 0);
+  expect(linked.x + linked.width).toBeCloseTo(more.x + more.width, 0);
+  /* 10px over the line's box, and 10px and the row's rule under it. */
+  expect(text.y - (more.y + more.height)).toBeCloseTo(10, 0);
+  expect(row.y + row.height - (text.y + text.height)).toBeCloseTo(11, 0);
+  /* The stage line above it keeps its own height, with every button on it. */
+  expect((await box(stage.locator('.factory-stage-row__line'))).height).toBe(48);
+  /* The start's own checks, so they never also show in the picks menu. */
+  await stage.getByRole('button', { name: /’s picks: / }).click();
+  const picks = page.getByRole('dialog', { name: 'Build’s picks' });
+  await expect(picks.getByRole('group', { name: 'Before Build starts' })).toBeVisible();
+  await expect(picks).not.toContainText('skills are off');
+});
+
+test("follows the picks: a harness with no warning takes the line away and gives the button its own words back", async ({ page }) => {
+  await openScene(page, 'wi-handoff-warning');
+  const stage = page.getByRole('region', { name: 'Stage', exact: true });
+  await expect(stage.getByRole('button', { name: /^Start anyway/ })).toBeVisible();
+  await stage.getByRole('button', { name: /’s picks: / }).click();
+  await page.getByRole('radio', { name: /^Codex · your/ }).click();
+  await expect(stage.getByRole('button', { name: /^Start build/ })).toBeVisible();
+  const row = await box(stage);
+  expect(row.height).toBeLessThanOrEqual((await box(stage.locator('.factory-stage-row__line'))).height + 1);
+});
+
+test("shows the warning in the sign-off's Details and on its agent's page too", async ({ page }) => {
+  await openScene(page, 'wi-handoff-warning');
+  await page.getByRole('button', { name: /^Sign-off needs you/ }).click();
+  const details = page.getByRole('dialog', { name: 'Plan · Sign-off' });
+  await expect(details.getByRole('button', { name: /^Start anyway/ })).toBeVisible();
+  await expect(details.getByText('This project’s skills are off.')).toBeVisible();
+  await page.goto('/?scene=wi-handoff-warning&view=agent');
+  const card = page.locator('.factory-ask');
+  /* A new page load, so it gets openScene's time for one. */
+  await expect(card.getByRole('button', { name: /^Start anyway/ })).toBeVisible({ timeout: 20_000 });
+  await expect(card.getByText('This project’s skills are off.')).toBeVisible();
+});
+
+/* The lines wrap inside the pane, down to the window's narrowest width, with
+   a repository's name of 60 characters in one, and the buttons keep one row. */
+for (const width of [1000, 760, 720]) for (const checks of ['two', 'refused'] as const) {
+  test(`wraps the lines under the hand-off's one row of buttons in a ${width}px window: ${checks}`, async ({ page }) => {
+    await openScene(page, 'wi-handoff-warning&checks=' + checks, width, 900);
+    const stage = page.getByRole('region', { name: 'Stage', exact: true });
+    if (checks === 'refused') {
+      await stage.getByRole('button', { name: /’s picks: / }).click();
+      await page.getByRole('radio', { name: /^Codex · your/ }).click();
+      await page.keyboard.press('Escape');
+    }
+    const lines = stage.locator('.factory-ask__next-checks:visible');
+    await expect(lines).toContainText(checks === 'two' ? 'CLAUDE_CODE_EFFORT_LEVEL' : 'northwind-customer-billing-reconciliation-and-reporting-jobs');
+    /* A refusal turns nothing off here: signing off starts nothing by itself. */
+    const primary = stage.getByRole('button', { name: checks === 'two' ? /^Start anyway/ : /^Start build/ });
+    await expect(primary).toBeEnabled();
+    const controls = stage.locator('.factory-ask-line__controls');
+    const { lines: rows, heights, inside, wrapped } = await buttonRow(controls.getByRole('button'), stage);
+    expect({ rows, heights, inside, wrapped }).toEqual({ rows: 1, heights: [28], inside: true, wrapped: [] });
+    const [row, under, last] = [await box(stage), await box(lines), await box(controls)];
+    expect(under.y).toBeGreaterThanOrEqual(last.y + last.height);
+    expect(under.x).toBeGreaterThanOrEqual(row.x);
+    expect(under.x + under.width).toBeLessThanOrEqual(row.x + row.width);
+    expect(await lines.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+  });
+}
+
 /* WI-A5-HandOff-Long: Build's sign-off leads to Review. Build's done steps
    fold into one chip with the last one's time, which opens their list with
    each step's time. At the board's 1440 px the line holds the steps and the
@@ -982,4 +1074,92 @@ test("draws a disabled head action as the shared disabled link, and a ticked box
   expect(await tick.evaluate(node => getComputedStyle(node).maskImage)).toContain('url(');
   /* The check's layer cut out of the full box's layer. */
   await expect(tick).toHaveCSS('mask-composite', 'exclude, exclude');
+});
+
+/* The Start card of Build's hand-off, on the tab that holds the start's checks. */
+async function openStartCard(page: Page, scene: string, width?: number) {
+  await openScene(page, scene, width);
+  await page.locator('[data-factory-ask="next-build"]').getByRole('button', { name: /^Details/ }).click();
+  const card = page.getByRole('dialog', { name: 'Start Build?' });
+  await card.getByRole('tab', { name: 'Before Build starts', exact: true }).click();
+  await expect(card.getByRole('group', { name: 'Repositories', exact: true })).toBeVisible();
+  return card;
+}
+/* What the page sent of the work item's repositories, in order. */
+const savedRepositories = (page: Page) => page.evaluate(() => (window as unknown as {
+  fixtureRequests: { method: string; body: { repositories?: { resource_id: string }[] } }[];
+}).fixtureRequests.filter(row => row.method === 'PATCH').map(row => row.body.repositories?.map(repository => repository.resource_id)));
+
+test("shows the work item's repositories first on a later agent's Start card, in one column with their count", async ({ page }) => {
+  const card = await openStartCard(page, 'wi-start-repositories');
+  const row = card.locator('.factory-wi-repos-row');
+  const chips = row.getByRole('listitem');
+  await expect(chips).toHaveText(['cowork-server', 'cowork', 'docs']);
+  const [label, first, add, count] = [await box(row.locator('.factory-wi-repos-row__label')), await box(chips.first()),
+    await box(row.getByRole('button', { name: 'Add', exact: true })), await box(row.getByText('3 of 17', { exact: true }))];
+  expect(label.width).toBe(88);
+  expect(first.x - label.x).toBe(98);
+  for (const part of [label, first, add]) expect([part.y, part.height]).toEqual([label.y, 28]);
+  expect(count.x).toBe(first.x);
+  expect(count.y - (first.y + first.height)).toBeCloseTo(4, 0);
+  await expect(chips.first()).toHaveCSS('border-top-color', 'rgb(42, 57, 87)');
+  await expect(chips.first()).toHaveCSS('border-radius', '8px');
+  await expect(chips.first()).toHaveCSS('font-size', '12.5px');
+  await expect(chips.first()).toHaveCSS('font-weight', '500');
+  const [passed, permission] = [card.getByText('Build gets its own branch and its own copy of the code to work in.'),
+    card.getByText('Build starts in Claude Code’s default mode, so its permission asks come to the Inbox.')];
+  for (const line of [passed, permission]) await expect(line).toHaveCSS('color', 'rgb(138, 151, 174)');
+  /* The panel's 10px runs between every two rows, with none for a check that has nothing to say. */
+  const [line, start] = [await box(permission), await box(card.getByRole('textbox', { name: 'Start line' }))];
+  expect(start.y - (line.y + line.height)).toBeCloseTo(10, 0);
+});
+
+test('opens the Start card on its repositories after a sign-off whose work item has none, and saves the picks once', async ({ page }) => {
+  await openScene(page, 'wi-start-no-repository');
+  await page.getByRole('region', { name: 'Stage', exact: true }).getByRole('button', { name: /^Start build/ }).click();
+  const card = page.getByRole('dialog', { name: 'Start Build?' });
+  await expect(card.getByText('Plan is signed off, and Cowork made no branch.')).toBeVisible();
+  const row = card.locator('.factory-wi-repos-row');
+  const question = row.getByText('Which repositories does Build need?');
+  await expect(question).toHaveCSS('font-size', '13px');
+  await expect(question).toHaveCSS('color', 'rgb(242, 246, 255)');
+  await expect(row.getByText('0 of 17', { exact: true })).toBeVisible();
+  const reason = row.getByText('Select a repository for this work item first. Start stays off until you do.');
+  await expect(reason).toHaveCSS('font-size', '12.5px');
+  await expect(reason).toHaveCSS('color', 'rgb(138, 151, 174)');
+  await expect(card.getByRole('tab', { name: 'Before Build starts', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(card.getByRole('textbox', { name: 'Branch' })).toHaveCount(0);
+  await expect(card.getByRole('button', { name: /^Start/ })).toBeDisabled();
+  const add = row.getByRole('button', { name: 'Add', exact: true });
+  await expect(add).toBeFocused();
+  await add.click();
+  for (const name of ['cowork', 'docs']) await page.getByRole('checkbox', { name, exact: true }).click();
+  expect(await savedRepositories(page)).toEqual([]);
+  await page.keyboard.press('Escape');
+  await expect(card.getByRole('textbox', { name: 'Branch' })).toHaveValue('fix/flaky-login-test');
+  await expect(row.getByRole('listitem')).toHaveText(['cowork', 'docs']);
+  await expect(card.getByRole('button', { name: /^Start/ })).toBeEnabled();
+  expect(await savedRepositories(page)).toEqual([['res-cowork', 'res-docs']]);
+  /* A closed card stays closed: the click opened it once. */
+  await card.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(card).toBeHidden();
+  await page.waitForTimeout(500);
+  await expect(card).toBeHidden();
+});
+
+/* 720px is the window's own minimum. */
+test('keeps a 60-character repository name inside its chip, with its buttons in the row, in the narrowest window', async ({ page }) => {
+  const card = await openStartCard(page, 'wi-start-long-repository', 720);
+  const row = card.locator('.factory-wi-repos-row');
+  const whole = await box(row);
+  const chip = row.getByRole('listitem').first();
+  const name = chip.locator('.factory-wi-repos__name');
+  expect(await name.evaluate(node => node.scrollWidth > node.clientWidth && getComputedStyle(node).textOverflow)).toBe('ellipsis');
+  const [chipBox, remove] = [await box(chip), await box(chip.getByRole('button'))];
+  expect(remove.x + remove.width).toBeLessThanOrEqual(chipBox.x + chipBox.width);
+  for (const button of await row.getByRole('button').all()) {
+    const { x, y, width, height } = await box(button);
+    expect(x + width).toBeLessThanOrEqual(whole.x + whole.width);
+    expect(y + height / 2).toBeCloseTo(chipBox.y + chipBox.height / 2, 0);
+  }
 });

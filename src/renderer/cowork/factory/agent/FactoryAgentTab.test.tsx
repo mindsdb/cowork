@@ -63,6 +63,9 @@ vi.mock('../../../platform/host', async actual => ({
       return () => { launch.statusChanged.delete(listener); };
     },
     supportsEngine: () => true,
+    /* What a next agent's Start card reads: nothing holds it. */
+    preflight: async () => [], readPermission: async () => null, readMemory: async () => null, heldSetup: async () => null,
+    checkBranch: async () => ({ ok: false, error: 'unavailable' }), previewWorktree: async () => ({ kind: 'unreachable' }),
     supportsHostedClaude: () => true,
     setVisible: launch.setVisible,
     endAgent: launch.endAgent,
@@ -3160,4 +3163,31 @@ it("asks the store for the dropped items only while the state lacks its agent's 
   followPart.mockClear();
   render(<FactoryAgentTab {...props} inbox={{ ...loaded, load: { ...loaded.load, followPart } }} receipt={AGENT} />);
   expect(followPart).not.toHaveBeenCalled();
+});
+
+/* A next agent's Start card shows its work item's repositories, which a lean
+   read leaves out, and keeps Start off until they read. */
+it("asks the store for the work items' repositories while the page shows a start that needs a branch", () => {
+  const followed = (kind: 'next_agent' | 'question') => {
+    const followPart = vi.fn<(part: FactoryStateInclude) => () => void>(() => () => {});
+    const start = ask('next', { kind, session_id: AGENT.sessionId, work_item_id: item.id, opened_seq: 12,
+      handoff: { kind: 'next', flow_agent: 'start_work', report_written: true },
+      proposal: { flow_agent: 'build', harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false, start_line: 'Build it.',
+        proposed_by_session_id: null, proposed_by_name: null } });
+    render(<FactoryAgentTab {...props} inbox={{ ...loaded, asks: [start], load: { ...loaded.load, followPart } }} receipt={AGENT} />).unmount();
+    return followPart.mock.calls.map(([part]) => part);
+  };
+  expect(followed('next_agent')).toEqual(['repositories']);
+  expect(followed('question')).toEqual([]);
+});
+
+/* A lean read leaves the repositories out too, and the checks a sign-off
+   shows of the next agent's start read them first. */
+it.each([['build', true], [null, false]] as const)("asks the store for the repositories only while the agent's sign-off starts the next agent: %s", (nextAgent, asked) => {
+  const followPart = vi.fn<(part: FactoryStateInclude) => () => void>(() => () => {});
+  const signOff = ask('sign-off', { kind: 'sign_off', session_id: AGENT.sessionId, work_item_id: AGENT.workItemId, project_id: item.project_id, opened_seq: 7,
+    handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: true,
+      then: { next_agent: nextAgent, goes_on: nextAgent ? null : 'linear_ticket', next_pick: null, send_back_to: 'start_work' } } });
+  render(<FactoryAgentTab {...props} inbox={{ ...loaded, asks: [signOff], load: { ...loaded.load, followPart } }} receipt={AGENT} />);
+  expect(followPart.mock.calls.some(([part]) => part === 'repositories')).toBe(asked);
 });

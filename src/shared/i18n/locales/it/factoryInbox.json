@@ -645,7 +645,11 @@
         "fixed": "{agent} sta già preparando le cartelle di questi repository, quindi ora non possono cambiare.",
         "failed": "Cowork non è riuscito a salvare i repository. Riprova.",
         "noReopen": "La scheda non si è riaperta con i nuovi repository, quindi non è stato avviato nulla. Riprova.",
-        "addToProject": "Aggiungi repository…"
+        "addToProject": "Aggiungi repository…",
+        "question": "Quali repository servono a {agent}?",
+        "startOff": "Seleziona prima un repository per questo elemento di lavoro. Avvia resta disattivato finché non lo fai.",
+        "signedOffNoBranch": "{agent} ha il tuo benestare e Cowork non ha creato alcun branch.",
+        "saving": "Salvataggio…"
       },
       "does": {
         "start_work": "Pianificazione legge l’elemento di lavoro e prepara un piano per il tuo benestare.",

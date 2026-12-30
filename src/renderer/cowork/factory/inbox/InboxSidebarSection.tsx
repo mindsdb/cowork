@@ -21,8 +21,9 @@ import Button from '../../components/ui/Button';
 import Ico from '../../components/Icons';
 import { askAgentRow, askCardHeading, nodeText } from '../asks/askHeading';
 import { stateLine } from '../agents/agentsLabels';
+import { startFailed } from '../start/handoffStart';
 import { EnvNotice, type IgnoredEnvLine } from './EnvNotice';
-import { canMoveWorkItem, isDraftTodo, openingKind, sideBarGroups, SIDE_BAR_GROUPS, type EntryStanding, type InboxEntry, type SideBarGroup } from './inboxModel';
+import { canMoveWorkItem, isDraftTodo, openingKind, sideBarGroups, SIDE_BAR_GROUPS, waitingAsks, type EntryStanding, type InboxEntry, type SideBarGroup } from './inboxModel';
 import { sideBarTimePart, type Translate } from './inboxLabels';
 import { InboxLoadLine } from './InboxLoadState';
 import { useFactorySignedOut } from '../account/useFactoryAccount';
@@ -45,7 +46,8 @@ const GROUP_KEYS: Record<SideBarGroup, string> = {
   needs_you: 'groups.needsYou', in_progress: 'groups.inProgress', idle: 'groups.idle', todos: 'groups.todos',
 };
 
-/* The line under a Needs you row's title: the first heading of its oldest
+/* The line under a Needs you row's title: "Build didn't start" where its
+   oldest ask's last start failed, else the first heading of its oldest
    ask's card (askCardHeading), read with the asking agent's row at its step
    on this work item, so Review's fix plan reads as one, else the Agents
    list's line for the prompt its longest-waiting agent at one answers in its
@@ -55,8 +57,12 @@ const GROUP_KEYS: Record<SideBarGroup, string> = {
    gets none here, and Row says "Waiting in its terminal". A row in any other
    group has none of them, so it gets none either. */
 function waitLine(entry: InboxEntry, now: number, factory: Translate, agents: Translate, inbox: Translate): ReactNode {
-  const ask = entry.asks.at(0);
+  const ask = waitingAsks(entry).at(0);
   if (ask) {
+    const { start } = entry;
+    if (start?.end && startFailed(start.end) && start.ask_id === ask.ask_id) {
+      return factory('launch.refusals.title', { agent: factory('writers.' + start.agent, { ns: 'factoryLibrary' }) });
+    }
     const agent = entry.agents.find(a => a.session_id === ask.session_id);
     return askCardHeading(ask, agent && askAgentRow(agent, entry), factory);
   }
@@ -90,8 +96,10 @@ function Row({ entry, now, selection, tabOpen, onOpenItem, onMenu, menuOpen, key
   /* The row's own page shows: it is the current page. One of its agents or pages shows: it is the current work item. */
   const current = selection ? (selection.agentId || selection.pageId ? 'true' : 'page') : undefined;
   const dot = ROW_DOTS[entry.standing];
-  /* A New row's line says what changed, in place of its bar and step. */
-  const newLine = useNewLineText(entry);
+  /* A New row's line says what changed, in place of its bar and step. A start of its next agent is later than that
+     change, so the row says how the start stands. */
+  const changed = useNewLineText(entry);
+  const newLine = entry.start ? null : changed;
   return <li data-work-item-id={id} data-needs-you-item={entry.standing === 'needs_you' ? id : undefined}
     tabIndex={keys ? -1 : undefined} onClickCapture={keys ? event => keys.onRowClick(event, id) : undefined}
     className="flex flex-col rounded-sm focus:outline-2 focus:outline-solid focus:outline-accent">

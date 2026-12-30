@@ -17,6 +17,7 @@ import type { ShownChecks } from '../start/useHostedPreflight';
 import { agent, draftPrAsk, KEPT_QUESTION, snapshot as inboxSnapshot, workItem, workItemUuid } from '../inbox/inboxFixtures';
 import { showStartedRows } from '../start/startedRows';
 import { RepositoryNotCloned } from '../start/startRequest';
+import { beginStart, forgetStartRecords, startRecordOf } from '../start/startRecord';
 import { createSendQueueStore, returnedTo, SendQueueStoreProvider, type SendQueueStore } from '../queue/sendQueueStore';
 import type {
   FactorySendQueueBridge, ReturnedText, SendQueueSnapshot, SendTypeOutcome,
@@ -79,7 +80,7 @@ async function openStream(index = 0) {
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
 beforeEach(() => { Stream.instances = []; vi.stubGlobal('EventSource', Stream); resetUntypedNotesForTests(); });
-afterEach(() => { vi.resetAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
+afterEach(() => { vi.resetAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); forgetStartRecords(); });
 
 it('follows the epoch-qualified cursor and projection changes in a standalone view without a store key', async () => {
   let current = snapshot([open]);
@@ -1474,6 +1475,107 @@ it('says an answer it sent nowhere was not sent: before the first read, while re
   act(() => Stream.instances[0].onerror?.());
   await expect(view.result.current.answer('ask/2', { decision: 'allow_once' })).rejects.toBeInstanceOf(AnswerNotSent);
   expect(posts).toBe(1);
+});
+
+/* The coordinator's panel holds its own useFactoryAsks beside the window's
+   (CoordinatorPanel), so the one start of a hand-off is the window's, not one
+   view's. */
+describe("a hand-off's one start, across the views that can answer it", () => {
+  const row: FactoryAsk = { ...open, kind: 'next_agent', opened_seq: 12, handoff: { kind: 'next', flow_agent: 'start_work', report_written: true },
+    proposal: { flow_agent: 'build', work_kind: 'feature', harness: 'claude_code', launch_mode: null, model: null, effort: null, ultracode: false,
+      start_line: 'Build the export.', proposed_by_session_id: null, proposed_by_name: null } };
+  const pick = { model: null, effort: null, ultracode: false };
+  const start = () => ({ decision: 'start' as const, opened_seq: 12, pick, memory_level: null });
+  const branch = { flowAgent: 'build' as const, workItemId: row.work_item_id!, name: null };
+  const own = { ask_id: row.ask_id, opened_seq: 12, store_epoch: snapshot([]).epoch, work_item_id: row.work_item_id, agent: 'build' as const, pick, own_pick: false };
+  const started = { ok: true, agent: { sessionId: 's9' } };
+  const refused = { ok: false, refusal: { code: 'branch_refused', refusal: { error: 'no_repository_selected' } } };
+  const posted = () => vi.mocked(authFetch).mock.calls.filter(([, options]) => options?.method === 'POST');
+
+  async function views() {
+    const window = renderHook(() => useFactoryAsks('store'));
+    const panel = renderHook(() => useFactoryAsks('store'));
+    /* Both views read the window's one stream. */
+    await openStream();
+    return { window: window.result.current.answer, panel: panel.result.current.answer };
+  }
+
+  it("launches once for a Start from a card and one from the coordinator panel's copy", async () => {
+    vi.mocked(authFetch).mockImplementation(async () => json(snapshot([row])));
+    let finish!: (result: unknown) => void;
+    hostedLaunch.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    const { window, panel } = await views();
+    let first!: Promise<unknown>;
+    act(() => { first = window(row.ask_id, start(), shown, branch); });
+    expect(startRecordOf(row)).toMatchObject({ ...own, state: { kind: 'running', stage: 'asked' } });
+    await expect(panel(row.ask_id, start(), shown, branch)).rejects.toBeInstanceOf(AnswerNotSent);
+    await act(async () => { finish(refused); await first; });
+    expect(hostedLaunch).toHaveBeenCalledOnce();
+    expect(startRecordOf(row)?.state).toEqual({ kind: 'refused', refusal: refused.refusal });
+    /* The first start ended, so the panel's Start goes, and its success clears the record. */
+    hostedLaunch.mockResolvedValueOnce(started);
+    await act(async () => { await panel(row.ask_id, start(), shown, branch); });
+    expect(hostedLaunch).toHaveBeenCalledTimes(2);
+    expect(startRecordOf(row)).toBeNull();
+  });
+
+  it('sends the one answer the running start names, and leaves its end to the start', async () => {
+    vi.mocked(authFetch).mockImplementation(async () => json(snapshot([row])));
+    hostedLaunch.mockResolvedValue(refused);
+    const { window, panel } = await views();
+    const run = beginStart(own)!;
+    const body = start();
+    await expect(window(row.ask_id, body, shown, branch)).rejects.toBeInstanceOf(AnswerNotSent);
+    run.asks(body);
+    await expect(panel(row.ask_id, start(), shown, branch)).rejects.toBeInstanceOf(AnswerNotSent);
+    await act(async () => { await window(row.ask_id, body, shown, branch); });
+    expect(hostedLaunch).toHaveBeenCalledOnce();
+    expect(startRecordOf(row)?.state.kind).toBe('running');
+  });
+
+  it("keeps the record through the launch that follows a posted answer", async () => {
+    vi.mocked(authFetch).mockImplementation(async (_url, options) => options?.method === 'POST'
+      ? json({ ask_id: row.ask_id, state: 'answered' }) : json(snapshot([row])));
+    let finish!: (result: unknown) => void;
+    hostedLaunch.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    const { window, panel } = await views();
+    let first!: Promise<unknown>;
+    act(() => { first = window(row.ask_id, start(), shown); });
+    await waitFor(() => expect(hostedLaunch).toHaveBeenCalledOnce());
+    expect(posted()).toHaveLength(1);
+    expect(startRecordOf(row)?.state).toMatchObject({ kind: 'running', stage: 'asked' });
+    await expect(panel(row.ask_id, start(), shown)).rejects.toBeInstanceOf(AnswerNotSent);
+    await act(async () => { finish(started); await first; });
+    expect(posted()).toHaveLength(1);
+    expect(startRecordOf(row)).toBeNull();
+  });
+
+  it('names a start the sidecar refused, with the pick where it differs from the one the ask proposes', async () => {
+    vi.mocked(authFetch).mockImplementation(async (_url, options) => options?.method === 'POST'
+      ? json({ reason: 'repository_not_cloned', repositories: ['web'] }, 422) : json(snapshot([row])));
+    const { window } = await views();
+    const chosen = { ...pick, model: 'claude-opus-5-5' };
+    await act(async () => { await expect(window(row.ask_id, { ...start(), pick: chosen }, shown)).rejects.toBeInstanceOf(RepositoryNotCloned); });
+    expect(startRecordOf(row)).toMatchObject({ pick: chosen, own_pick: true, state: { kind: 'held', held: { by: 'repositories', status: 'remote' } } });
+  });
+
+  /* The answer path throws this one refusal, so its card says the worktree is unavailable. */
+  it("keeps the launch's refusal of an agent whose worktree Code can't make", async () => {
+    vi.mocked(authFetch).mockImplementation(async () => json(snapshot([row])));
+    const refusal = { code: 'launch_failed', reason: 'agent_writes_code' };
+    hostedLaunch.mockResolvedValue({ ok: false, refusal });
+    const { window } = await views();
+    await act(async () => { await expect(window(row.ask_id, start(), shown, branch)).rejects.toThrow('The worktree for this agent is unavailable'); });
+    expect(startRecordOf(row)?.state).toEqual({ kind: 'refused', refusal });
+  });
+
+  it("records no first agent's Start, which has its own box", async () => {
+    vi.mocked(authFetch).mockImplementation(async (_url, options) => options?.method === 'POST'
+      ? json({ reason: 'repository_not_cloned', repositories: ['web'] }, 422) : json(snapshot([{ ...row, handoff: undefined }])));
+    const { window } = await views();
+    await act(async () => { await expect(window(row.ask_id, start(), shown)).rejects.toBeInstanceOf(RepositoryNotCloned); });
+    expect(startRecordOf(row)).toBeNull();
+  });
 });
 
 it('leaves an already claimed native session preparing after its answer response is lost', async () => {
