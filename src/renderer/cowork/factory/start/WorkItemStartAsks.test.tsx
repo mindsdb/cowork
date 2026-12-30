@@ -18,9 +18,11 @@ import { parseInboxSnapshot, terminalPrompts } from '../inbox/inboxModel';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 import type { ClaudePermissionReading, CodexPermissionReading } from '../../../../shared/factory-permission';
 import type { WorktreeCall, WorktreePreview } from '../../../../shared/factory-worktree';
+import { StageStartContext } from '../asks/stageStart';
 import type { FactoryAsk } from '../asks/types';
 import { PanelLookProvider } from '../workspace/panelVisible';
 import { forgetSettingsCauses } from './PermissionLine';
+import type { HandoffStart } from './handoffStart';
 import type { AnswerAsk } from './ProposalStart';
 import { forgetStartRecords } from './startRecord';
 import { WorkItemStartAsks } from './WorkItemStartAsks';
@@ -213,6 +215,27 @@ it("keeps a saved Start off until the store has read the work item's repositorie
   expect(start()).toBeDisabled();
   page.rerender(<WorkItemStartAsks asks={[]} answer={vi.fn()} {...props} repositories={read} />);
   await waitFor(() => expect(start()).toBeEnabled());
+});
+
+/* Its go closes the ask before the launch answers, so the page reads a saved
+   Start for an agent that the stage row says is starting. */
+it('draws no saved Start for the start that the stage row shows, until that one ended', async () => {
+  vi.mocked(readLaunchOpening).mockResolvedValue({
+    ask_id: 'next', work_item_id: '00000001-0000-4000-8000-000000000001', opened_seq: 8, original_opening: false, state: 'approved', flow_agent: 'build', work_kind: 'feature',
+    pick: { model: 'opus', effort: 'high', ultracode: false }, start_line: 'Build it.', session_id: null,
+  });
+  const start: HandoffStart = { id: 'start:next', agent: 'build', harness: 'claude_code', ask_id: 'next', answers: ['next'], since: minutesAgo(1), asked: true, end: null };
+  const page = (stage: HandoffStart | null) => <StageStartContext.Provider value={stage}>
+    <WorkItemStartAsks asks={[]} answer={vi.fn()} storeKey="owner" projectId="p1" workItemId="00000001-0000-4000-8000-000000000001" repositories={[]} />
+  </StageStartContext.Provider>;
+  const view = render(page(start));
+  await waitFor(() => expect(readLaunchOpening).toHaveBeenCalled());
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)); });
+  expect(screen.queryByRole('button', { name: /^Start/ })).toBeNull();
+  view.rerender(page({ ...start, answers: ['another'] }));
+  expect(await screen.findByRole('button', { name: /^Start/ })).toBeVisible();
+  view.rerender(page(null));
+  expect(screen.getByRole('button', { name: /^Start/ })).toBeVisible();
 });
 
 it("puts a saved Start whose setup failed first, above the page's open asks", async () => {

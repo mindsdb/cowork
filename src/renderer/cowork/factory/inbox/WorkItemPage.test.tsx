@@ -200,6 +200,18 @@ it('says so when copying the ID fails, and copies it on the next click', async (
   await waitFor(() => expect(within(details).getByRole('status')).toHaveTextContent('Copied'));
 });
 
+/* The ask leaves the page before the history says that Build's go came. */
+it('offers no second Start of the next agent while one runs', () => {
+  const data = snapshot({ work_items: [workItem(12, { id: ID, flow_step: 'start_work', work_kind: 'feature', session_ids: ['plan'] })],
+    sessions: [agent('plan', ID, { flow_agent: 'start_work', state: 'done', group: 'ended', action_code: null })] });
+  const start: HandoffStart = { id: 's', agent: 'build', harness: 'claude_code', ask_id: 'next', answers: ['next'], since: '2026-12-04T12:00:00Z', asked: true, end: null };
+  const shown = (running?: HandoffStart) => <WorkItemPage entry={{ ...buildEntries(data)[0], start: running }} titleOf={() => undefined} models={undefined} />;
+  const view = render(shown());
+  expect(screen.getByRole('button', { name: 'Start Build' })).toBeVisible();
+  view.rerender(shown(start));
+  expect(screen.queryByRole('button', { name: 'Start Build' })).toBeNull();
+});
+
 it("reads Working beside the title, as the stage row does, while the next agent starts, and the work item's standing otherwise", () => {
   const shown = (start: HandoffStart) => <WorkItemPage entry={{ ...entry(), start }} titleOf={() => undefined} models={undefined} />;
   const start: HandoffStart = { id: 's', agent: 'build', harness: 'claude_code', ask_id: 'next', answers: ['next'], since: '2026-12-04T12:00:00Z', asked: true, end: null };

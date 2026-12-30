@@ -536,7 +536,8 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   const standing: EntryStanding = isDraftTodo(item) ? 'needs_you' : entry.standing;
   /* While an agent starts, the title's state reads as the stage row does,
      unless something else in the work item waits on the person. */
-  const starts = entry.standing !== 'needs_you' && (starting !== null || entry.start?.end === null);
+  const startRuns = starting !== null || entry.start?.end === null;
+  const starts = entry.standing !== 'needs_you' && startRuns;
   const meta = <>
     {ticket && <span className="factory-wi-title__meta">{ticket}</span>}
     {starts ? <span className="factory-wi-title__state" data-standing="working">
@@ -564,7 +565,9 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   } : null;
   const noDescription = <p className="factory-wi-empty">{t('workItemPage.description.none')}</p>;
   const startKey = start ? startSubject(start) : undefined;
-  const startNode = start && <StartCard key={startKey} view={start} live={live}
+  /* The ask a Start answers leaves the page before the history tells of its
+     go, so a start that runs holds this card itself. */
+  const startNode = start && !startRuns && <StartCard key={startKey} view={start} live={live}
     busy={calls.busy === 'start' || calls.draftChoice?.subject === startKey}
     notice={lineFor('start', startKey)} onStart={note => calls.startNext(start, note)} />;
   const reviewingLocally = entry.asks.some(ask => ask.state === 'open' && ask.ask_id === calls.draftChoice?.reviewAskId);

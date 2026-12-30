@@ -11,6 +11,6 @@ import type { FactoryAsk } from './types';
 export const StageStartContext = createContext<HandoffStart | null>(null);
 
 /** Whether the start that `stage` shows runs and answers `ask`. */
-export function answeredOnStage(stage: HandoffStart | null, ask: FactoryAsk): boolean {
+export function answeredOnStage(stage: HandoffStart | null, ask: Pick<FactoryAsk, 'ask_id'>): boolean {
   return stage !== null && stage.end === null && stage.answers.includes(ask.ask_id);
 }
