@@ -230,13 +230,32 @@ describe('useArtifactWorkspace collaboration transport', () => {
 
     await waitFor(() => expect(result.current.status).toBe('ready'));
     expect(api.enableDraftComments).not.toHaveBeenCalled();
-    // The GET having succeeded IS the grant: nothing left to provision.
+    // The GET says they may comment: nothing left to provision.
     expect(result.current.commentsReady).toBe(true);
     expect(result.current.source).toBeNull();
     expect(result.current.capabilities.canEdit).toBe(false);
     // Comments still anchor to a revision the reviewer never sees the bytes of.
     expect(result.current.currentRevision).toEqual({ id: 'rev-7' });
     expect(result.current.error).toBe('');
+  });
+
+  // A public artifact opens for everyone, and has no sharing rule to comment under.
+  it('leaves comments off, without an error, for a reviewer who may not comment', async () => {
+    platform.isWeb = true;
+    api.loadArtifactReview.mockResolvedValue({
+      capabilities: { ...reviewerCapabilities, canComment: false },
+      currentRevision: { id: 'rev-7' },
+    });
+    api.loadArtifactSource.mockRejectedValue(
+      httpError(403, 'Only the artifact owner can change this draft'),
+    );
+
+    const { result } = renderHook(() => useArtifactWorkspace(artifact, { open: true }));
+
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+    expect(result.current.commentsReady).toBe(false);
+    expect(result.current.error).toBe('');
+    expect(api.enableDraftComments).not.toHaveBeenCalled();
   });
 
   it('provisions on the owner\'s mount only, and once', async () => {
