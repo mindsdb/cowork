@@ -422,6 +422,19 @@
       "handedBack": "返却済み — 再開しました",
       "stopped": "引き継ぎを停止しました",
       "ended": "引き継ぎが終了しました"
+    },
+    "rows": {
+      "length": "長さ",
+      "look": "見た目",
+      "shape": "形",
+      "sound": "サウンド",
+      "music": "音楽",
+      "voice": "音声",
+      "pace": "テンポ",
+      "language": "言語",
+      "quality": "品質",
+      "several": "{row}（1つ以上選択）",
+      "more": "その他のオプション"
     }
   },
   "codingTerminal": {
@@ -983,7 +996,13 @@
     "stopListening": "聞き取りを止めて通話を終了",
     "tapForUpdate": "タップすると進み具合を音声で伝えます",
     "activityStep": "現在: {step}",
-    "activityRequest": "対応中: {request}"
+    "activityRequest": "対応中: {request}",
+    "relayFallback": "ElevenLabs の音声が応答しないため、この通話は GPT-Live の音声で続けます。",
+    "librarySubtitle": "サンプルを聞いて、通話で使う音声を選んでください。",
+    "groupGptLive": "GPT-Live",
+    "groupElevenLabs": "ElevenLabs",
+    "moreVoices": "その他の音声…",
+    "relayFallbackFunds": "残高が少ないため、この通話は GPT-Live の音声で続けます。"
   },
   "connectorDraft": {
     "notSaved": "コネクタのテンプレート · 未保存",
@@ -1082,5 +1101,26 @@
     "tierAct": "画面で操作",
     "tierThink": "画面から回答",
     "tierAgent": "{agent} が担当"
+  },
+  "voices": {
+    "playSample": "{name} のサンプルを再生",
+    "stopSample": "{name} のサンプルを停止",
+    "sampleFailed": "サンプルを再生できませんでした",
+    "libraryTitle": "音声",
+    "librarySubtitle": "サンプルを聞いて選んでください。選んだ音声が既定になります。",
+    "search": "音声を検索",
+    "language": "言語",
+    "accent": "アクセント",
+    "gender": "性別",
+    "any": "すべて",
+    "loadFailed": "音声の一覧を読み込めませんでした。少し待ってからもう一度お試しください。",
+    "loading": "音声を読み込んでいます",
+    "none": "一致する音声がありません。",
+    "cancel": "キャンセル",
+    "use": "{name} を使う",
+    "choose": "音声を選択",
+    "more": "その他の音声",
+    "answer": "音声 {name}（{id}）を使う",
+    "previewUnavailable": "プレビューを利用できません"
   }
 }

@@ -62,6 +62,16 @@ describe('useDocComments', () => {
     expect(enableDraftComments).not.toHaveBeenCalled();
   });
 
+  it('has no comments for a reviewer the doc is not shared with', async () => {
+    host.isWeb = true;
+    const review = Promise.resolve({ capabilities: { canEdit: false, canComment: false } });
+    vi.mocked(loadArtifactReview).mockReturnValue(review);
+    const { result } = open();
+    await act(async () => { await review; });
+    expect(result.current.enabled).toBe(false);
+    expect(enableDraftComments).not.toHaveBeenCalled();
+  });
+
   it('waits for a new grant on switch and skips provisioning an abandoned doc', async () => {
     host.isWeb = true;
     let finish;

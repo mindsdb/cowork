@@ -186,24 +186,38 @@ export function useQuickEdit(artifact, {
   // `images`: pending image attachments (lib/imageAttachments). They go to
   // the editor's model with the request, and to the chat on a hand-off.
   // `threadId`: the comment this message addresses, for the inbox's state.
+  // `anchor`: the part of a video the request is about (ENG-6072), sent with
+  // the request as it is; the server puts its own scope line ("At 0:12–0:15
+  // (scene: Features)") at the head of what Anton reads, and sends that text
+  // back as `done.scope.message` for the chat. `scopeLine` is the same line,
+  // said here, for a message that goes to the chat without the server (no
+  // decisions model, images, an older server). `scopeLabel` ("0:12–0:15")
+  // shows beside the message in the thread. None of them for a request about
+  // the whole artifact.
   const run = useCallback(async (text, {
     forceRoute = null, expectedRevisionId = null, images = [], threadId = null, context = null,
+    anchor = null, scopeLine = '', scopeLabel = '',
   } = {}) => {
     const message = (text || '').trim();
     if (!message || controllerRef.current) return false;
+    // What the chat reads when the server did not scope the message itself.
+    const scoped = scopeLine ? `${scopeLine}\n${message}` : message;
     // A save just made before sending names its revision: the workspace
     // reload that will report it has not landed yet.
     if (expectedRevisionId) headRef.current = expectedRevisionId;
     const history = messagesRef.current
       .filter((m) => m.role === 'user' || (m.role === 'assistant' && m.summary))
-      .map((m) => ({ role: m.role, text: m.role === 'user' ? m.text : m.summary }))
+      .map((m) => ({ role: m.role, text: m.role === 'user' ? m.sent || m.text : m.summary }))
       .slice(-MAX_HISTORY);
     const userId = newId();
     const replyId = newId();
     setMessages((prev) => [
       ...prev,
-      { id: userId, role: 'user', text: message, images, threadId },
-      { id: replyId, role: 'assistant', request: message, images, threadId, state: 'running', route: null, stage: null, summary: '' },
+      { id: userId, role: 'user', text: message, sent: scoped, scopeLabel, images, threadId },
+      {
+        id: replyId, role: 'assistant', request: message, anchor, scopeLine, scopeLabel, images, threadId,
+        state: 'running', route: null, stage: null, summary: '',
+      },
     ]);
     const controller = new AbortController();
     controllerRef.current = controller;
@@ -216,8 +230,10 @@ export function useQuickEdit(artifact, {
     let writes = 0;
     let lastCheck = null;
 
-    const handOff = async (summary) => {
-      const chatPrompt = quickEditChatPrompt(artifact, message);
+    // `serverScoped`: the server's own scoped text (`done.scope.message`).
+    const handOff = async (summary, serverScoped = '') => {
+      const chatText = typeof serverScoped === 'string' && serverScoped.trim() ? serverScoped : scoped;
+      const chatPrompt = quickEditChatPrompt(artifact, chatText);
       let chatBefore;
       try { chatBefore = depsRef.current.countInChat?.(chatPrompt) || 0; } catch { chatBefore = 0; }
       patchReply(replyId, { state: 'handing-off', summary, chatPrompt, chatBefore });
@@ -230,7 +246,7 @@ export function useQuickEdit(artifact, {
             chatBefore: Number(count) || 0,
             ...(prompt ? { chatPrompt: prompt } : {}),
           }),
-          message,
+          message: chatText,
           context,
         });
       } catch {
@@ -243,6 +259,7 @@ export function useQuickEdit(artifact, {
 
     const settle = async (done) => {
       const summary = typeof done.summary === 'string' ? done.summary : '';
+      const serverScoped = done.scope?.message || '';
       switch (done.status) {
         case 'applied':
           if (done.revisionId) headRef.current = done.revisionId;
@@ -272,16 +289,16 @@ export function useQuickEdit(artifact, {
           // Never a dead end: what the quick editor gave up on, the agent does.
           // A forced agent route never answers `failed`, so this cannot loop.
           if (forceRoute === 'agent') patchReply(replyId, { state: 'failed', summary });
-          else await handOff('');
+          else await handOff('', serverScoped);
           break;
         case 'reply':
           // An answer with no text is no answer: the chat takes the message.
           if (summary.trim()) patchReply(replyId, { state: 'replied', summary });
-          else await handOff('');
+          else await handOff('', serverScoped);
           break;
         case 'agent':
         case 'escalate':
-          await handOff(summary);
+          await handOff(summary, serverScoped);
           break;
         default:
           patchReply(replyId, { state: 'error', error: summary || tr('errors.failed') });
@@ -321,6 +338,7 @@ export function useQuickEdit(artifact, {
       const body = {
         message,
         ...(encoded.length ? { images: encoded } : {}),
+        ...(anchor ? { anchor } : {}),
         history,
         conversationId,
         forceRoute,
@@ -417,6 +435,9 @@ export function useQuickEdit(artifact, {
       images: options?.images || [],
       threadId: options?.threadId || null,
       context: options?.context || null,
+      anchor: options?.anchor || null,
+      scopeLine: options?.scopeLine || '',
+      scopeLabel: options?.scopeLabel || '',
     };
     if (controllerRef.current || queueRef.current.length) {
       const entry = { id: newId(), text: message, ...runOptions };
@@ -439,7 +460,10 @@ export function useQuickEdit(artifact, {
     const [next, ...rest] = queue;
     queueRef.current = rest;
     setQueue(rest);
-    void run(next.text, { images: next.images, threadId: next.threadId, context: next.context });
+    void run(next.text, {
+      images: next.images, threadId: next.threadId, context: next.context,
+      anchor: next.anchor, scopeLine: next.scopeLine, scopeLabel: next.scopeLabel,
+    });
   }, [queue, run, running]);
 
   // "Ask the agent instead" after a failed edit: the same message, routed to
@@ -448,7 +472,10 @@ export function useQuickEdit(artifact, {
     const reply = messagesRef.current.find((m) => m.id === replyId);
     if (!reply?.request) return Promise.resolve(false);
     // Still the comment's message: the chat's answer can resolve it.
-    return run(reply.request, { forceRoute: 'agent', images: reply.images || [], threadId: reply.threadId || null });
+    return run(reply.request, {
+      forceRoute: 'agent', images: reply.images || [], threadId: reply.threadId || null,
+      anchor: reply.anchor || null, scopeLine: reply.scopeLine || '', scopeLabel: reply.scopeLabel || '',
+    });
   }, [run]);
 
   // Undo puts back every file the edit changed and removes those it created

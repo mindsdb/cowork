@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { canPreviewDocument, documentPreviewKinds, documentPreviewType } from './kinds';
+import { canPreviewDocument, canPreviewVideo, documentPreviewKinds, documentPreviewType } from './kinds';
 
 const TYPES = ['xlsx', 'docx', 'pptx', 'pdf'];
 const EVERY_RENDERER = TYPES.map((type) => `./renderers/${type}/render.ts`);
@@ -109,5 +109,18 @@ describe('the module gates', () => {
   it('never map a file outside the four types', () => {
     expect(documentPreviewType(card('archive.zip'))).toBeNull();
     expect(canPreviewDocument(card('archive.zip'), PREVIEW_HOST)).toBe(false);
+  });
+});
+
+describe('canPreviewVideo (ENG-6072)', () => {
+  const video = (extra) => ({ path: '/p/promo.mp4', draftUrl: '/api/v1/artifacts/drafts/local/a/promo.mp4', ...extra });
+  it('opens a video with a source in the viewer, from every click surface', () => {
+    expect(canPreviewVideo(video())).toBe(true);
+    expect(canPreviewVideo(video({ draftUrl: '', serveUrl: '/api/v1/artifacts/serve/p/promo.mp4' }))).toBe(true);
+    expect(canPreviewDocument(video(), { supportsDocumentPreview: false })).toBe(true);
+  });
+  it('needs a source and a video file', () => {
+    expect(canPreviewVideo(video({ draftUrl: '' }))).toBe(false);
+    expect(canPreviewVideo(video({ path: '/p/notes.txt' }))).toBe(false);
   });
 });

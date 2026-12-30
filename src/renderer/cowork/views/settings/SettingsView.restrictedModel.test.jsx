@@ -4,7 +4,7 @@
    reason relayed in `modelDisabledReasons`, the restricted model says an admin
    restricted it and offers no billing route. */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { render, screen, waitFor, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 
@@ -35,6 +35,15 @@ vi.mock('../ChannelsView', () => ({ default: () => <div data-testid="channels-st
 
 import SettingsView from './SettingsView';
 import { MINDS_BUDGETS_URL } from '../../../lib/mindsUrls';
+
+// The image, video, music, voice-over and decision models sit under Show more (ENG-6108).
+function renderOpen(ui) {
+  const view = render(ui);
+  const more = screen.queryByRole('button', { name: 'Show more' });
+  if (more) fireEvent.click(more);
+  return view;
+}
+
 
 function Harness({ initialSettings }) {
   const [settings, setSettings] = useState(initialSettings);
@@ -78,7 +87,7 @@ beforeEach(() => {
 
 describe('SettingsView: a model an admin restricted', () => {
   it('names the admin restriction under the current model, with no billing link', async () => {
-    render(<Harness initialSettings={settingsWith({
+    renderOpen(<Harness initialSettings={settingsWith({
       modelEnabled: { 'gpt-5.6-sol': false },
       modelDisabledReasons: { 'gpt-5.6-sol': 'model_restricted' },
     })} />);
@@ -93,7 +102,7 @@ describe('SettingsView: a model an admin restricted', () => {
   it('links a current model a spent budget stops to Budgets, never to credits', async () => {
     const user = userEvent.setup();
     hostMock.host.openExternal.mockClear();
-    render(<Harness initialSettings={settingsWith({
+    renderOpen(<Harness initialSettings={settingsWith({
       modelEnabled: { 'gpt-5.6-sol': false },
       modelDisabledReasons: { 'gpt-5.6-sol': 'budget_exceeded' },
     })} />);
@@ -111,7 +120,7 @@ describe('SettingsView: a model an admin restricted', () => {
   });
 
   it('keeps the credits hint for a current model the wallet closes', async () => {
-    render(<Harness initialSettings={settingsWith({
+    renderOpen(<Harness initialSettings={settingsWith({
       modelEnabled: { 'gpt-5.6-sol': false },
       modelDisabledReasons: { 'gpt-5.6-sol': 'wallet_empty' },
     })} />);
@@ -122,7 +131,7 @@ describe('SettingsView: a model an admin restricted', () => {
 
   it('tags a restricted row in the picker without an Add credits button', async () => {
     const user = userEvent.setup();
-    render(<Harness initialSettings={settingsWith({
+    renderOpen(<Harness initialSettings={settingsWith({
       modelEnabled: { 'gpt-5.6-sol': true, opus: false },
       modelDisabledReasons: { opus: 'model_restricted' },
     })} />);
@@ -138,7 +147,7 @@ describe('SettingsView: a model an admin restricted', () => {
 
 describe('SettingsView: a model zero data retention blocks', () => {
   it('names ZDR under the current model, with no billing link or admin wording', async () => {
-    render(<Harness initialSettings={settingsWith({
+    renderOpen(<Harness initialSettings={settingsWith({
       modelEnabled: { 'gpt-5.6-sol': false },
       modelDisabledReasons: { 'gpt-5.6-sol': 'zdr_restricted' },
     })} />);
@@ -154,7 +163,7 @@ describe('SettingsView: a model zero data retention blocks', () => {
   });
 
   it('names ZDR, not an admin, under a blocked image model', async () => {
-    render(<Harness initialSettings={settingsWith({
+    renderOpen(<Harness initialSettings={settingsWith({
       modelLabels: { 'gpt-5.6-sol': 'GPT-5.6 Sol', 'gpt-image-flare': 'Image Flare' },
       imageModels: ['gpt-image-flare'],
       imageModel: 'gpt-image-flare',
@@ -172,7 +181,7 @@ describe('SettingsView: a model zero data retention blocks', () => {
 
   it('tags a ZDR-blocked row in the picker without an Add credits button', async () => {
     const user = userEvent.setup();
-    render(<Harness initialSettings={settingsWith({
+    renderOpen(<Harness initialSettings={settingsWith({
       modelEnabled: { 'gpt-5.6-sol': true, opus: false },
       modelDisabledReasons: { opus: 'zdr_restricted' },
     })} />);
