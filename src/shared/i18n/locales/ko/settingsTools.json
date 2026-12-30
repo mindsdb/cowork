@@ -11,6 +11,9 @@
     "save": "저장",
     "cancel": "취소",
     "revoke": "연결 해제",
+    "revokeTitle": "‘{name}’의 연결을 해제할까요?",
+    "revokeMessage": "이 컴퓨터에서 더 이상 코딩 작업을 실행할 수 없습니다. 다시 사용하려면 새 코드로 연결하세요.",
+    "revoking": "연결 해제 중…",
     "thisComputer": "이 컴퓨터",
     "online": "온라인",
     "offline": "오프라인",
@@ -77,6 +80,8 @@
     "onlyWhenNeededTitle": "내가 필요할 때만 브라우저 표시",
     "onlyWhenNeededHelp": "끄면 브라우저가 항상 표시되어 {agent}이(가) 탐색하는 모습을 볼 수 있습니다. 누군가에게는 재미있고, 누군가에게는 지루합니다.",
     "onlyWhenNeededLearn": "필요할 때만 브라우저를 표시하는 설정 정보",
+    "learnFromSitesTitle": "사이트에서 학습",
+    "learnFromSitesHelp": "{agent}이(가) 각 사이트의 작동 방식을 짧은 메모로 남기고 다음 방문 때 읽어 불필요한 단계를 줄입니다. 메모는 이 컴퓨터에 저장됩니다. 브라우저 작업이 끝나면 모델이 페이지 본문 없이, 수행한 단계를 바탕으로 메모를 작성합니다.",
     "decisionsAskAdmin": "브라우저를 사용하려면 관리자에게 결정 모델 설정을 요청하세요.",
     "decisionsSetUp": "{agent}이(가) 단계를 빠르게 고르려면 결정 모델이 필요합니다. 엔드포인트와 API 키를 입력한 뒤 테스트하세요.",
     "decisionsRemoved": "꺼짐: 결정 모델이 더 이상 없습니다.",
@@ -96,7 +101,6 @@
     "unavailable": "사용할 수 없음",
     "codeModeTitle": "코드 모드",
     "enableCodeMode": "코드 모드 사용",
-    "enabledSubtitle": "이 컴퓨터에서 코드 모드를 사용할 수 있습니다.",
     "disabledSubtitle": "이 컴퓨터에서 에이전트와 함께 코드를 빌드, 테스트, 검토합니다.",
     "groupTitle": "코딩 에이전트",
     "agentTitle": "에이전트",
@@ -209,7 +213,29 @@
     "jev": "Jev",
     "modelLabel": "모델:",
     "subtitle": "에이전트에서 라우팅하고 동작을 결정하는 데 사용됩니다.",
+    "notSaved": "결정 모델을 저장하지 못했습니다({error}). 다시 시도하세요.",
     "showMore": "더 보기",
     "showLess": "간략히 보기"
+  },
+  "webSearch": {
+    "title": "웹 검색",
+    "providerTitle": "검색 공급자",
+    "subtitle": "{agent}의 웹 검색이 실행되는 곳입니다.",
+    "provider": "공급자",
+    "url": "엔드포인트 URL",
+    "key": "API 키",
+    "keySaved": "저장되었습니다. 입력하면 바뀝니다.",
+    "test": "테스트",
+    "testing": "테스트 중…",
+    "passed": "검색이 작동합니다({ms}ms).",
+    "failed": "검색하지 못했습니다: {error}",
+    "providers": {
+      "mindshub": "MindsHub(Exa) — 포함됨",
+      "none": "없음 — 사전 검색 없이 모델 자체 검색만 사용",
+      "exa": "Exa",
+      "exa-compatible": "Exa 호환(사용자 지정 URL)",
+      "brave": "Brave"
+    },
+    "explainer": "사전 검색은 출처를 보여 주고 간단한 웹 질문에 몇 초 만에 답합니다."
   }
 }

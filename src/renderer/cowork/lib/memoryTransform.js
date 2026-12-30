@@ -22,6 +22,10 @@ export function scopeToLabel(scope) {
   return SCOPE_LABELS[scopeToApi(scope)] || 'Global';
 }
 
+// Who you are, then what to do, then what was learned; anything else after.
+const CATEGORY_ORDER = ['profile', 'rules', 'lessons'];
+const categoryRank = (category) => (CATEGORY_ORDER.indexOf(category) + 1) || CATEGORY_ORDER.length + 1;
+
 const SECTION_ORDER = { Global: 0, Deployment: 1, Project: 2 };
 
 export function groupMemoryItems(items, projects) {
@@ -73,10 +77,26 @@ export function groupMemoryItems(items, projects) {
   ));
 
   for (const section of sections) {
-    section.files.sort((a, b) => String(a.category).localeCompare(String(b.category)));
+    section.files.sort((a, b) => (
+      (categoryRank(a.category) - categoryRank(b.category))
+      || String(a.category).localeCompare(String(b.category))
+    ));
   }
 
   return { sections };
+}
+
+/** A memory's text on one line, for a list row: no headings, bullets,
+ *  emphasis or the agent's own HTML comments. */
+export function memorySummary(content) {
+  return String(content || '')
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/^\s*#{1,6}\s.*$/gm, '')
+    .replace(/^\s*(?:[-*+>]|\d+\.)\s+/gm, '')
+    .replace(/\*\*|__|`/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 300);
 }
 
 /** How many slots hold something learned; the deployment's rules are not. */

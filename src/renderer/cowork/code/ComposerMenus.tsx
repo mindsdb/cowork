@@ -10,6 +10,7 @@ export function PromptQueue({
   active,
   busy,
   onSteer,
+  onSend,
   onRemove,
   more = 0,
   onShowMore = () => {},
@@ -18,6 +19,8 @@ export function PromptQueue({
   active: boolean;
   busy: boolean;
   onSteer: (instructionId: string) => Promise<void>;
+  /** Given while the task is idle, to start the first queued instruction. */
+  onSend?: (instructionId: string) => Promise<void>;
   onRemove: (instructionId: string) => Promise<void>;
   /** Notices waiting behind the queue, which holds the composer lip's place. */
   more?: number;
@@ -42,6 +45,17 @@ export function PromptQueue({
                 onClick={() => void onSteer(instruction.id)}
               >
                 {Ico.arrowUpLeft(12)} {t('promptQueue.steer')}
+              </Button>
+            )}
+            {onSend && index === 0 && (
+              <Button
+                variant="subtle"
+                size="xs"
+                disabled={busy}
+                aria-label={t('promptQueue.sendAriaLabel')}
+                onClick={() => void onSend(instruction.id)}
+              >
+                {Ico.send(12)} {t('promptQueue.send')}
               </Button>
             )}
             <Button
@@ -76,7 +90,6 @@ export function MentionMenu({
   if (items.length === 0) return null;
   return (
     <div className="code-slash-menu code-mention-menu" role="listbox" aria-label={t('mentionMenu.ariaLabel')}>
-      <div className="code-slash-menu__label section-label">{t('mentionMenu.label')}</div>
       {items.slice(0, 8).map((reference, index) => (
         <button
           key={reference.path}

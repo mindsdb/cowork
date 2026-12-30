@@ -332,7 +332,7 @@ try {
   await page.reload({ timeout: 30_000 });
   const documentId = await bounded(page.evaluate(() => window.__setupSmoke?.snapshot().documentId), 10_000, 'Observer startup timed out.');
   if (!documentId) throw new Error('Setup observer did not load.');
-  await page.getByText('LOADING WORLD', { exact: true }).waitFor({ timeout: 30_000 });
+  await page.getByRole('heading', { name: /^Setting up / }).waitFor({ timeout: 30_000 });
   const deadline = Date.now() + 15 * 60_000;
   while (true) {
     if (page.isClosed()) throw new Error('App window closed during setup.');
@@ -347,9 +347,9 @@ try {
     if (Date.now() > deadline) throw new Error(`${failureStep(setup)}: setup timed out after 15 minutes.`);
     await delay(500);
   }
-  // Capture the terminal screen before its automatic transition to the workspace.
+  // Capture the terminal screen. A finished setup hands straight on to the
+  // workspace, so after.png may already show it.
   if (setup.error || setup.cancelled) await page.getByRole('alert').waitFor({ timeout: 10_000 });
-  else if (setup.done) await page.getByText('SETUP COMPLETE!', { exact: true }).waitFor({ timeout: 2_000 });
   await page.screenshot({ path: join(output, 'after.png'), timeout: 10_000 });
   terminalScreenshot = true;
   if (setup.startCalls !== 1) throw new Error('Expected the setup screen to start installation exactly once.');

@@ -69,14 +69,14 @@ export function FilterMenu({ filters }: { filters: Filter[] }) {
           type="button"
           aria-label={active ? t('collection.filter.activeAriaLabel', { count: active }) : t('collection.filter.label')}
           className={cn(
-            'inline-flex h-[34px] cursor-pointer items-center gap-1.5 rounded-[7px] border-0 px-[11px] font-body text-[12.5px] text-ink-2',
+            'inline-flex h-[34px] cursor-pointer items-center gap-1.5 rounded-[7px] border-0 px-3 font-body text-sm text-ink-2',
             'bg-surface-2 hover:bg-surface-3 focus-visible:[box-shadow:var(--ring)] focus-visible:outline-none',
           )}
         >
           <Icon of={ListFilter} size={14} className="text-ink-3" />
           {t('collection.filter.label')}
           {active > 0 && (
-            <span className="min-w-[17px] rounded-full bg-[var(--accent-bg)] px-[5px] text-center text-[10.5px] font-semibold leading-[17px] text-accent">
+            <span className="min-w-[17px] rounded-full bg-[var(--accent-bg)] px-1 text-center text-xs font-semibold leading-[17px] text-accent">
               {active}
             </span>
           )}
@@ -94,7 +94,7 @@ export function FilterChips({ filters, onClear }: { filters: Filter[]; onClear: 
   return (
     <div className="flex flex-wrap items-center gap-1.5" aria-label={t('collection.filter.activeFilters')} role="group">
       {active.map((f) => (
-        <span key={f.id} className="inline-flex h-[26px] max-w-full items-center overflow-hidden rounded-[6px] border border-solid border-line-2 bg-surface font-body text-xs text-ink-2">
+        <span key={f.id} className="inline-flex h-[26px] max-w-full items-center overflow-hidden rounded-md border border-solid border-line bg-surface font-body text-xs text-ink-2">
           {!f.toggle && <span className="px-2 text-ink-4">{f.label}</span>}
           <span className={cn('min-w-0 truncate px-2', !f.toggle && 'border-y-0 border-r-0 border-l border-solid border-line')}>{valueLabel(f)}</span>
           <button

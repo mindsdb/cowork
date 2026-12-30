@@ -1,12 +1,12 @@
 // Shared chrome + primitives for the arcade onboarding screens.
 
-import { useEffect, useRef, useState, type ReactNode, type CSSProperties, useInsertionEffect } from 'react';
+import { useEffect, useState, type ReactNode, type CSSProperties } from 'react';
 import './arcade.css';
 
 /**
  * Tracks the user's `prefers-reduced-motion` setting, live. The CSS
  * animations already gate on the media query; this is the JS-side
- * equivalent so timers/intervals (typewriter, marquee) can render their
+ * equivalent so timers/intervals (the marquee) can render their
  * final state immediately instead of animating.
  */
 export function usePrefersReducedMotion(): boolean {
@@ -50,86 +50,6 @@ export function ArcadeShell({
         <span className="arc-hud-copy">{hudRight}</span>
       </div>
       <div className="arc-stage arc-scroll-fade">{children}</div>
-    </div>
-  );
-}
-
-/** Step-wise typewriter; fires onDone after the last character. */
-export function Typewriter({
-  text,
-  speed = 38,
-  showCaret = true,
-  onDone,
-  style,
-}: {
-  text: string;
-  speed?: number;
-  showCaret?: boolean;
-  onDone?: () => void;
-  style?: CSSProperties;
-}) {
-  const [count, setCount] = useState(0);
-  const reducedMotion = usePrefersReducedMotion();
-  // onDone in a ref so a new inline closure each render doesn't restart
-  // the typing interval; `done` latches so it fires exactly once.
-  const onDoneRef = useRef(onDone);
-  useInsertionEffect(() => {
-    onDoneRef.current = onDone;
-  });
-  const doneRef = useRef(false);
-
-  useEffect(() => {
-    doneRef.current = false;
-    if (reducedMotion) {
-      // Skip the per-character crawl entirely: show the full string and
-      // signal completion on the next tick.
-      setCount(text.length);
-      return;
-    }
-    setCount(0);
-    const id = setInterval(() => {
-      setCount((c) => {
-        if (c >= text.length) { clearInterval(id); return c; }
-        return c + 1;
-      });
-    }, speed);
-    return () => clearInterval(id);
-  }, [text, speed, reducedMotion]);
-
-  useEffect(() => {
-    if (count >= text.length && !doneRef.current) {
-      doneRef.current = true;
-      const t = setTimeout(() => onDoneRef.current?.(), reducedMotion ? 0 : 350);
-      return () => clearTimeout(t);
-    }
-  }, [count, text, reducedMotion]);
-
-  return (
-    <span style={style}>
-      {text.slice(0, count)}
-      {showCaret && <span className="arc-caret" aria-hidden />}
-    </span>
-  );
-}
-
-/** Chunky segmented progress bar. value: 0..1 */
-export function PixelProgress({
-  value,
-  cells = 24,
-  style,
-}: {
-  value: number;
-  cells?: number;
-  style?: CSSProperties;
-}) {
-  const lit = Math.round(Math.max(0, Math.min(1, value)) * cells);
-  return (
-    <div className="arc-bar" style={style} role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(value * 100)}>
-      {Array.from({ length: cells }, (_, i) => {
-        // gradient feel: first 2/3 cyan, then warm, last few hot
-        const tone = i >= cells - 4 ? 'hot' : i >= cells - 10 ? 'warm' : '';
-        return <div key={i} className={`arc-bar-cell ${i < lit ? `on ${tone}` : ''}`} />;
-      })}
     </div>
   );
 }

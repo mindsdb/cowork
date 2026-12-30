@@ -38,7 +38,7 @@ import {
   offersViewerAnalytics,
   orgShareLockReason,
 } from '../../lib/orgSharing';
-import { LOAD_STATUS } from '../../lib/sharingContract';
+import { LOAD_STATUS, SHARE_ROLE } from '../../lib/sharingContract';
 import { GENERAL_ACCESS, artifactAccessPayload, shareStateFromArtifact } from '../../lib/shareState';
 import { useArtifactWebsites } from '../../../lib/artifactWebsites';
 import { useTranslation } from '../../../lib/i18n';
@@ -51,12 +51,12 @@ const focusOnMount = (el) => { el?.focus(); };
 /* One setting in the dialog's settings view. */
 function SettingRow({ label, hint, checked, disabled, onChange, children }) {
   return (
-    <div className="flex flex-col gap-[2px]">
+    <div className="flex flex-col gap-0.5">
       <div className="flex items-center justify-between gap-3">
         <span className="font-body text-sm text-ink">{label}</span>
         <Switch size="sm" aria-label={label} checked={checked} disabled={disabled} onCheckedChange={onChange} />
       </div>
-      {hint && <span className="font-body text-xs leading-[1.4] text-ink-3">{hint}</span>}
+      {hint && <span className="font-body text-xs leading-snug text-ink-3">{hint}</span>}
       {children}
     </div>
   );
@@ -65,7 +65,7 @@ function SettingRow({ label, hint, checked, disabled, onChange, children }) {
 function SettingsSection({ title, children }) {
   return (
     <section aria-label={title} className="flex flex-col gap-2 border-b border-t-0 border-x-0 border-solid border-line pb-3 last:border-b-0 last:pb-0">
-      <h3 className="m-0 font-body text-[12px] font-semibold text-ink-3">{title}</h3>
+      <h3 className="m-0 font-body text-sm font-semibold text-ink-3">{title}</h3>
       {children}
     </section>
   );
@@ -264,6 +264,9 @@ export function ArtifactShareDialog({ pub, title, followsEdits = false, headerAc
         <RetryAlert variant="warning" message={mindsHubUnreachablePermissions()} onRetry={sharing.retry} />
       )}
       <DatasourceApprovalNotice pending={pub.pendingDatasources} />
+      {rolesOn && Object.values(value?.roles || {}).includes(SHARE_ROLE.EDITOR) && (
+        <Alert variant="info">{t('shareDialog.editorsNote')}</Alert>
+      )}
       {(pub.notice || pub.linkOwnerRecorded === false) && (
         <Alert variant="warning">{pub.notice || unrecordedLinkWarning()}</Alert>
       )}
@@ -301,6 +304,7 @@ export function ArtifactShareDialog({ pub, title, followsEdits = false, headerAc
       )}
       fields={{
         rolesOn,
+        editorOffered: !!pub.editorOffered,
         owner: { you: true },
         orgName,
         teamsState: sharing?.teams || null,

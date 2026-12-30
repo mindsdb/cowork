@@ -9,14 +9,14 @@ import { diagnostic } from '../shared/diagnostics';
 
 import { app, BrowserWindow, ipcMain } from 'electron';
 import { IPC } from '../shared/ipc-channels';
-import { checkForUIUpdate, applyUIUpdate, getRendererPath, resolveRendererLoad, hasInternet, rollbackUI, isServingOta, verifyServedUiCompat, fetchManifest, getCachedVersion, activatedUiVersion, lastUiApplyAttempt } from './ui-updater';
+import { checkForUIUpdate, applyUIUpdate, getRendererPath, resolveBundledRendererLoad, resolveRendererLoad, hasInternet, rollbackUI, isServingOta, verifyServedUiCompat, fetchManifest, getCachedVersion, activatedUiVersion, lastUiApplyAttempt } from './ui-updater';
 import type { UpdateCheckResult } from './ui-updater';
-import { checkForServerUpdate, maybeUpdateServer, type ServerUpdateCheckResult } from './server-updater';
+import { checkForServerUpdate, maybeUpdateServer, type BeforeServerStop, type ServerUpdateCheckResult } from './server-updater';
 import { isServerRunning } from './server-process';
 import { countRunningTasks } from './running-tasks';
-import { decideUpdateApply, summarizeUpdateCheck, shellUpdateIsNewer, shellDownloadUrl, shellAutoUpdateIsActive, shellManualNoticeIsFallback } from './update-logic';
+import { decideUpdateApply, summarizeUpdateCheck, shellUpdateIsNewer, shellDownloadUrl, shellAutoUpdateIsActive, shellManualNoticeIsFallback, shellUpdaterNeverStarted } from './update-logic';
 import type { UpdateCheckSummary } from '../shared/update-types';
-import type { RestartRequestResult } from '../shared/restart-confirmation';
+import type { RestartConfirmation, RestartRequestResult } from '../shared/restart-confirmation';
 import {
   applyInFlight as applyStatusInFlight,
   applyProgressSettles,
@@ -103,9 +103,10 @@ function serverUpdatePending(result: ServerUpdateCheckResult | undefined): boole
 // `ok` says whether the server is in a good state to proceed with a UI update:
 // true if it was updated cleanly or was already current, false if an update was
 // attempted and failed (in which case it has rolled back to the old server).
-async function applyServerUpdate(trigger: UpdateJournalTrigger): Promise<{ ok: boolean; landed?: { version?: string } }> {
+async function applyServerUpdate(trigger: UpdateJournalTrigger, beforeStop?: BeforeServerStop): Promise<{ ok: boolean; confirmation?: RestartConfirmation; landed?: { version?: string } }> {
   const startedAt = Date.now();
-  const result = await maybeUpdateServer();
+  const result = await maybeUpdateServer(beforeStop);
+  if (result.confirmation) return { ok: false, confirmation: result.confirmation };
   const record = serverOutcomeRecord(result, trigger, Date.now() - startedAt);
   if (record) recordUpdatePhase(record);
   if (result.updated) {
@@ -166,7 +167,7 @@ function applyBusy(): boolean {
   return applyRun.running || applyRun.queued > 0 || applyRun.navigation !== null;
 }
 
-interface ApplyRequestTicket { entered: boolean }
+interface ApplyRequestTicket { entered: boolean; beforeStop?: BeforeServerStop }
 
 function leaveQueue(ticket: ApplyRequestTicket): void {
   if (ticket.entered) return;
@@ -321,8 +322,10 @@ async function reloadWithUiHealthCheck(getWindow: GetWindow, target: string | nu
   if (!win2) return outcome;
   sendApply(getWindow, { phase: 'rolled-back', version });
   settleWhenNavigated(win2);
-  // Best-effort: the fallback (previous cache / bundled) should always load.
-  await loadAndVerify(win2, getRendererPath());
+  // A failed removal may have left the broken slot in place, even if
+  // writing its rejection marker also failed. Bypass the cache entirely.
+  const fallback = outcome === 'rollback-failed' ? resolveBundledRendererLoad().path : getRendererPath();
+  await loadAndVerify(win2, fallback);
   return outcome;
 }
 
@@ -354,7 +357,8 @@ async function applyUpdatesUnlocked(
   applyServer: boolean,
   applyUi: boolean,
   trigger: UpdateJournalTrigger,
-): Promise<ApplyRunResult> {
+  beforeStop?: BeforeServerStop,
+): Promise<ApplyRunResult | RestartConfirmation> {
   const offeredUi = updateCoordinator.getInput().otaOffer?.ui;
   // Surface progress before the multi-second, server-down reinstall so the UI
   // shows "Updating…" instead of a bare config-not-ready state (ENG-749).
@@ -363,7 +367,8 @@ async function applyUpdatesUnlocked(
     const version = input.otaApply?.version ?? otaOfferVersion(input.otaOffer);
     sendApply(getWindow, { phase: 'downloading', ...(version ? { version } : {}) });
   }
-  const serverResult = applyServer ? await applyServerUpdate(trigger) : { ok: true };
+  const serverResult = applyServer ? await applyServerUpdate(trigger, beforeStop) : { ok: true };
+  if (serverResult.confirmation) return serverResult.confirmation;
   const serverOk = serverResult.ok;
   const outcome: OtaApplyOutcome = {};
   if (serverResult.landed) outcome.server = { landed: true, version: serverResult.landed.version };
@@ -431,7 +436,7 @@ function applyUpdates(
   applyUi: boolean,
   trigger: UpdateJournalTrigger,
   ticket?: ApplyRequestTicket,
-): Promise<ApplyRunResult> {
+): Promise<ApplyRunResult | RestartConfirmation> {
   return withUpdateMaintenance(async () => {
     applyRun.navigation?.cancel();
     if (ticket && !ticket.entered) {
@@ -444,7 +449,7 @@ function applyUpdates(
     }
     applyRun.running = true;
     try {
-      return await applyUpdatesUnlocked(getWindow, applyServer, applyUi, trigger);
+      return await applyUpdatesUnlocked(getWindow, applyServer, applyUi, trigger, ticket?.beforeStop);
     } finally {
       applyRun.running = false;
       // Not only after a reload: an apply with no window would otherwise hold
@@ -470,6 +475,14 @@ export async function checkForUpdates(): Promise<UpdateCheckSummary> {
   // On stable the legacy prod-only checkForShellUpdate() always reports nothing,
   // so the auto-updater is the only signal that a shell update is in flight.
   const shellAutoActive = !!shellAuto && shellAutoUpdateIsActive(shellAuto.phase);
+  // A packaged stable or prod build whose shell updater never started has no
+  // answer about the shell, and the legacy check above only covers prod: say
+  // the check failed rather than "up to date".
+  let buildKind: string | null;
+  try { buildKind = buildKindStrict(); } catch { buildKind = null; }
+  const shellUnanswered = !shell.available && shellUpdaterNeverStarted(
+    app.isPackaged, buildKind, (shellAuto ?? getShellAutoUpdateSnapshot()).disabledReason,
+  );
   // A pending stream repair is boot-only; the manual check must not offer it.
   const surfaceServer = server.updateAvailable && !server.repair;
   const summary = summarizeUpdateCheck({
@@ -479,7 +492,7 @@ export async function checkForUpdates(): Promise<UpdateCheckSummary> {
       ? { updateAvailable: true, version: shell.latestVersion, downloadUrl: shell.downloadUrl ?? undefined }
       : shellAutoActive
         ? { updateAvailable: true, version: shellAuto?.targetVersion }
-        : { updateAvailable: false },
+        : { updateAvailable: false, error: shellUnanswered },
   });
   recordCheck(windowRef, {
     ui: { updateAvailable: ui.updateAvailable, newVersion: ui.newVersion, error: ui.error },
@@ -538,6 +551,11 @@ export function registerUpdateHandlers(getWindow: GetWindow) {
   registerShellAutoUpdateHandlers();
 }
 
+async function confirmRunningTasks(): Promise<RestartConfirmation | null> {
+  const runningTasks = await countRunningTasks();
+  return runningTasks === 0 ? null : { confirm: true, runningTasks };
+}
+
 /** The renderer's apply request (ENG-3291). Exported for its test; the
  *  UI_UPDATE_APPLY handler is a one-line delegate. */
 export async function handleApplyRequest(
@@ -552,20 +570,22 @@ export async function handleApplyRequest(
   // re-check below: that check can take ten seconds, and the dialog must
   // open within three.
   const asked = !options?.force;
-  let confirmed = false;
+  let counted = false;
   if (asked && isServerRunning() && serverUpdatePending(lastServerCheck?.result)) {
-    const runningTasks = await countRunningTasks();
-    if (runningTasks === null || runningTasks > 0) return { confirm: true, runningTasks };
-    confirmed = true;
+    const confirmation = await confirmRunningTasks();
+    if (confirmation) return confirmation;
+    counted = true;
   }
   // Announce progress before the re-check, which can take ten seconds. The
   // request is queued from here, so no other apply's settle can clear it.
   const version = otaOfferVersion(updateCoordinator.getInput().otaOffer);
   sendApply(getWindow, { phase: 'downloading', ...(version ? { version } : {}) });
   applyRun.queued += 1;
-  const ticket: ApplyRequestTicket = { entered: false };
+  // The early count keeps the prompt responsive. Only explicit consent
+  // survives queueing and the installer's own remote version lookup.
+  const ticket: ApplyRequestTicket = { entered: false, beforeStop: asked ? confirmRunningTasks : undefined };
   try {
-    return await runApplyRequest(getWindow, options, { asked, confirmed, version, ticket });
+    return await runApplyRequest(getWindow, options, { asked, counted, version, ticket });
   } finally {
     leaveQueue(ticket);
     settleApplyProgress('request-end');
@@ -575,9 +595,9 @@ export async function handleApplyRequest(
 async function runApplyRequest(
   getWindow: GetWindow,
   options: { force?: boolean } | undefined,
-  ctx: { asked: boolean; confirmed: boolean; version: string | undefined; ticket: ApplyRequestTicket },
+  ctx: { asked: boolean; counted: boolean; version: string | undefined; ticket: ApplyRequestTicket },
 ): Promise<RestartRequestResult> {
-  const { asked, confirmed, version, ticket } = ctx;
+  const { asked, counted, version, ticket } = ctx;
   // A manual apply re-checks the server so it can't drift from the UI,
   // unless a check fresh enough preceded this call (the one the dialog
   // interrupted). A pending stream repair is excluded: it applies at boot,
@@ -592,12 +612,13 @@ async function runApplyRequest(
     server: { updateAvailable: applyServer, latestVersion: server.latestVersion, component: server.component, error: server.error },
   });
   // A server update the re-check found was never offered, so it still asks.
-  if (applyServer && asked && !confirmed && isServerRunning()) {
-    const runningTasks = await countRunningTasks();
-    if (runningTasks === null || runningTasks > 0) return { confirm: true, runningTasks };
+  if (applyServer && asked && !counted && isServerRunning()) {
+    const confirmation = await confirmRunningTasks();
+    if (confirmation) return confirmation;
   }
   try {
     const result = await applyUpdates(getWindow, applyServer, true, 'manual', ticket);
+    if (typeof result === 'object') return result;
     return result === 'applied' ? true : result === 'stale' ? 'stale' : false;
   } catch (error) {
     // Name the failure so the banner offers Try again instead of going silent.
@@ -761,7 +782,8 @@ export async function runUpdatePoll(deps: UpdatePollDeps, autoApply: boolean): P
 
 // Start update polling: a boot check (may auto-apply in auto mode) plus a
 // periodic re-check every 4h (banner only, never auto-applies). Gated by the
-// caller to packaged, non-DEV builds.
+// caller to packaged, non-DEV builds. `atLaunch: false` is a start after setup,
+// with the person already in the app: it offers updates and applies none.
 export function initUpdater(
   getWindow: GetWindow,
   rendererReady: Promise<void>,
@@ -770,6 +792,7 @@ export function initUpdater(
   // Called once the boot poll settles; the renderer's loading gate awaits it so
   // it never routes into the app mid-update (ENG-749). Idempotent.
   onBootPollComplete: () => void = () => {},
+  { atLaunch = true, launchWaiting = () => false }: { atLaunch?: boolean; launchWaiting?: () => boolean } = {},
 ) {
   windowRef = getWindow;
   configureShellAutoUpdate({
@@ -778,13 +801,16 @@ export function initUpdater(
     getMode,
   });
   onShellAutoUpdateSnapshot((snapshot) => updateCoordinator.feed({ shell: snapshot }));
-  // The loading gate also waits on the shell boot check, so a stranded update
-  // installs before the app is shown (ENG-2764). That install quits the app,
+  // The loading gate also waits on the shell boot check, so a shell update
+  // installs before the app is shown. That install quits the app,
   // so it waits for the OTA boot apply below to settle first: a shell swap
   // landing on a half-written server reinstall is worse than a later install.
   let otaBootDone!: () => void;
   const otaBootSettled = new Promise<void>(resolve => { otaBootDone = resolve; });
-  const shellBootSettled = startShellAutoUpdatePolling(rendererReady, otaBootSettled);
+  const shellBootSettled = startShellAutoUpdatePolling(rendererReady, otaBootSettled, {
+    atLaunch,
+    screen: { isWaiting: launchWaiting, onHold: (launchHold) => updateCoordinator.feed({ launchHold }) },
+  });
 
   const deps: UpdatePollDeps = {
     hasInternet,
@@ -803,13 +829,13 @@ export function initUpdater(
   rendererReady.then(async () => {
     try {
       diagnostic("main.updater", "INFO", "updater_boot_check_mode", `[updater] boot check (mode: ${getMode()})...`);
-      await poll(true).catch(err => diagnostic("main.updater", "ERROR", "updater_boot_check_failed", '[updater] boot check failed:', err));
+      await poll(atLaunch).catch(err => diagnostic("main.updater", "ERROR", "updater_boot_check_failed", '[updater] boot check failed:', err));
 
       // The boot poll has now brought the server current (server-first). Re-verify
       // a constrained OTA cache that booted bundled (fail-closed) and, if it's now
       // compatible, swap it in through the health-checked reload so a corrupt or
       // hanging bundle still self-heals.
-      await settleConstrainedCache(getWindow).catch(err => diagnostic("main.updater", "ERROR", "updater_compat_settle_failed", '[updater] compat settle failed:', err));
+      if (atLaunch) await settleConstrainedCache(getWindow).catch(err => diagnostic("main.updater", "ERROR", "updater_compat_settle_failed", '[updater] compat settle failed:', err));
     } finally {
       otaBootDone();
       await shellBootSettled.catch(err => diagnostic("main.updater", "ERROR", "updater_shell_boot_check_failed", '[updater] shell boot check failed:', err));

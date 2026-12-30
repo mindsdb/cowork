@@ -8,6 +8,7 @@ import {
   resumeSchedule,
 } from '../api';
 import { trackScheduleCreated } from '../lib/analytics';
+import { forgetSchedule } from '../lib/scheduledAnswers';
 
 // Scheduled-task data and its CRUD lifecycle: the schedule list, a refresh
 // that writes it, and the create/update/delete/pause/resume handlers (each refreshes so the list
@@ -27,16 +28,21 @@ export function useSchedules() {
   const [scheduled, setScheduled] = useState([]);
 
   const lastListRef = useRef([]);
+  const latestRead = useRef(0);
 
   const refreshSchedules = useCallback(async () => {
+    const request = ++latestRead.current;
     const data = await fetchSchedules();
+    // A mutation starts its own refresh. Older polls must not overwrite
+    // its result or feed stale runs back to the polling loop.
+    if (request !== latestRead.current) return null;
     if (!data) {
       // A failed read keeps what was last known, so a run in flight still
       // holds the machine awake. A new list (same items) says it again: the
       // shell lets a hold lapse when it stops hearing it.
       const kept = [...lastListRef.current];
       setScheduled(kept);
-      return kept;
+      return null; // Retry at the minimum delay even with an empty cache.
     }
     const list = data.schedules || [];
     lastListRef.current = list;
@@ -60,6 +66,7 @@ export function useSchedules() {
 
   const handleDeleteSchedule = async (id) => {
     await deleteSchedule(id);
+    forgetSchedule(id);
     await refreshSchedules();
   };
 

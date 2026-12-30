@@ -111,7 +111,7 @@ Legend: ✅ assessed (moves proposed) · 🟡 partial · ⬜ not started
 | Forms & controls | ⬜ | — | — | Input, Checkbox, Switch, ToggleGroup, selects — one family? |
 | Feedback | ⬜ | — | — | Toast, Tooltip, Spinner, status pills, banners, errors |
 | Empty & loading states | ⬜ | — | — | zero-data + skeletons; where "considered" shows |
-| Iconography | ⬜ | — | — | weight/size/consistency (Icons.jsx) |
+| Iconography | ⬜ | — | — | weight/size/consistency (Icons.tsx) |
 | Data viz | ⬜ | — | — | charts in messages (MessageChart) |
 | Motion | ⬜ | — | — | transition/easing consistency; boot choreography |
 | Density & information hierarchy | ⬜ | — | — | channels tables, tasks, settings |

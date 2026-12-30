@@ -122,7 +122,9 @@ describe('ArtifactViewer Open chat', () => {
     fireEvent.click(openChat());
 
     expect(onClose).toHaveBeenCalledTimes(1);
-    expect(chats.open).toHaveBeenCalledWith(ORIGIN);
+    expect(chats.open).toHaveBeenCalledWith(ORIGIN, { dock: expect.objectContaining({ artifact: CARD }) });
+    // The place in the preview goes along, so the column opens on it.
+    expect(chats.open.mock.calls[0][1].dock).toHaveProperty('view');
   });
 
   it('is absent inside the chat the artifact was made in', async () => {
@@ -137,7 +139,7 @@ describe('ArtifactViewer Open chat', () => {
     await waitFor(() => expect(openChat()).not.toHaveAttribute('aria-disabled'));
     fireEvent.click(openChat());
     expect(onClose).toHaveBeenCalledTimes(1);
-    expect(chats.open).toHaveBeenCalledWith(ORIGIN);
+    expect(chats.open).toHaveBeenCalledWith(ORIGIN, { dock: expect.objectContaining({ artifact: CARD }) });
   });
 
   it('asks before dropping unsaved edits, and opens the chat only once the person leaves', async () => {
@@ -153,6 +155,22 @@ describe('ArtifactViewer Open chat', () => {
     fireEvent.click(openChat());
     fireEvent.click(screen.getByRole('button', { name: 'Leave' }));
     expect(onClose).toHaveBeenCalledTimes(1);
-    expect(chats.open).toHaveBeenCalledWith(ORIGIN);
+    expect(chats.open).toHaveBeenCalledWith(ORIGIN, { dock: expect.objectContaining({ artifact: CARD }) });
+  });
+
+  it('opens the chat alone on a narrow window, where the column would cover it', async () => {
+    const width = window.innerWidth;
+    window.innerWidth = 375;
+    window.dispatchEvent(new Event('resize'));
+    try {
+      const { chats } = renderViewer();
+      await waitFor(() => expect(openChat()).not.toHaveAttribute('aria-disabled'));
+      fireEvent.click(openChat());
+      expect(chats.open).toHaveBeenCalledWith(ORIGIN);
+      expect(chats.open.mock.calls[0]).toHaveLength(1);
+    } finally {
+      window.innerWidth = width;
+      window.dispatchEvent(new Event('resize'));
+    }
   });
 });

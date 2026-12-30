@@ -47,7 +47,7 @@ vi.mock('./components/artifact/ArtifactViewer', async (importOriginal) => ({
 
 import App from './App';
 import { fetchSharedArtifactPreview, fetchProjects, fetchArtifacts, fetchArtifactsStrict, deleteArtifact, deleteProject, fetchSettings } from './api';
-import { __resetForTests, deleteArtifactAndSync, noteArtifactRenamed } from './lib/artifactsStore';
+import { __resetForTests, deleteArtifactAndSync, noteArtifactChanged, noteArtifactRenamed } from './lib/artifactsStore';
 import { FIRST_TASK_KEY } from './lib/firstRun';
 
 fetchSharedArtifactPreview.mockImplementation((...args) => spies.fetchSharedArtifactPreview(...args));
@@ -132,6 +132,22 @@ describe('Live Artifacts sidebar count', () => {
     act(() => noteArtifactRenamed(gamma.id, 'Hiring plan'));
     expect(await screen.findByText('Hiring plan')).toBeInTheDocument();
     expect(screen.queryByText('Plan')).toBeNull();
+  });
+
+  it('sorts an artifact first in the library when a change reported by the store makes it the newest', async () => {
+    const user = userEvent.setup();
+    spies.fetchArtifactsStrict.mockResolvedValue([
+      { ...alpha, title: 'Alpha report', mtime: 200 },
+      { ...beta, title: 'Beta report', mtime: 100 },
+    ]);
+    render(<App />);
+    await expectCount(2);
+    await user.click(screen.getByRole('button', { name: 'Artifacts' }));
+    const titles = () => screen.getAllByText(/^(Alpha|Beta) report$/).map((el) => el.textContent);
+    await waitFor(() => expect(titles()).toEqual(['Alpha report', 'Beta report']));
+
+    act(() => noteArtifactChanged({ ...beta, mtime: 300 }));
+    await waitFor(() => expect(titles()).toEqual(['Beta report', 'Alpha report']));
   });
 
   it('drops a deleted project\'s artifacts', async () => {

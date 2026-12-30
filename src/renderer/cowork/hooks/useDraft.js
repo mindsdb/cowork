@@ -5,7 +5,7 @@ import { getDraft, setDraft } from '../lib/draftStore';
  * Composer text that survives unmount. Drop-in for `useState('')`.
  *
  * `key` names the surface the text belongs to (`new`, a conversation id, …);
- * see `lib/draftStore.js`. The store is read, never subscribed to — the
+ * see `lib/draftStore.ts`. The store is read, never subscribed to — the
  * composer already re-renders per keystroke from its own state, and a
  * subscription would add a second render for no visible gain.
  *

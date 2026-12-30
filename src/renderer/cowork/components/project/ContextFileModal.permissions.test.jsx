@@ -82,7 +82,7 @@ describe('ContextFileModal shared-resource permissions', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     expect(api.deleteProjectFile).not.toHaveBeenCalled();
-    const dialog = await screen.findByRole('dialog', { name: 'Delete .anton/anton.md?' });
+    const dialog = await screen.findByRole('dialog', { name: 'Delete ".anton/anton.md"?' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
 
     await waitFor(() => {

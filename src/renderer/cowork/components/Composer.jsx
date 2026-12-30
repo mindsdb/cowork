@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useInsertionEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useEffectEvent, useInsertionEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { projectLabel } from '../lib/projectLabel';
 import Ico from './Icons';
 import { ComposerFrame } from './chat/ComposerFrame';
@@ -18,7 +18,7 @@ import {
 import { buildModelPickerOptions, modelRouterStatus, offeredModels, splitRouterOptions } from '../lib/modelPickerOptions';
 import { MODEL_REFRESH_TTL_MS } from '../lib/modelRefresh';
 import ModelSelect, { routerDetailFields } from './ModelSelect.jsx';
-import Select from './ui/Select.jsx';
+import Select from './ui/Select';
 import {
   MODEL_DEFAULT_VALUE, effortLevelsFor, effortOptions, operatorEffortOptions, resolveEffort,
 } from '../code/reasoning';
@@ -35,7 +35,7 @@ import { modelPickerMode, operatorEffortLevels } from '../../lib/modelPicker';
 import UsageBar from './UsageBar';
 import { HubUsageContext } from '../lib/hubUsageContext';
 import { deriveComposerWarning } from '../lib/usageWarnings';
-import { connectionMuteKey } from '../lib/connectionMutes';
+import { matchesConnectionEntry, normalizeComposerDisabledConnections } from '../lib/connectionMutes';
 import { listedConnectionIdentity } from '../lib/connectionIdentity';
 import { ConnectionLabel } from './connector/ConnectionCard';
 import { useTranslation } from '../../lib/i18n';
@@ -73,7 +73,7 @@ function TaskModeChip({ mode, onClear }) {
   return (
     <button
       type="button"
-      className="group inline-flex h-7 cursor-pointer items-center gap-[6px] rounded-full px-[11px] border border-solid border-[color-mix(in_srgb,var(--accent)_28%,transparent)] bg-[var(--primary-50)] text-[var(--primary-700)] [font-family:inherit] text-[13px] font-medium dark:border-[color-mix(in_srgb,var(--accent)_40%,transparent)] dark:text-accent [transition:background_var(--dur-hover)_ease,border-color_var(--dur-hover)_ease,transform_var(--dur-hover)_var(--ease-out)] animate-chip-in active:scale-[0.96] motion-reduce:active:transform-none [@media(hover:hover)_and_(pointer:fine)]:hover:bg-[color-mix(in_srgb,var(--accent)_16%,var(--surface-0))] [@media(hover:hover)_and_(pointer:fine)]:hover:border-[color-mix(in_srgb,var(--accent)_45%,transparent)]"
+      className="group inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full px-3 border border-solid border-[color-mix(in_srgb,var(--accent)_28%,transparent)] bg-accent-bg text-accent-2 [font-family:inherit] text-13 font-medium dark:border-[color-mix(in_srgb,var(--accent)_40%,transparent)] dark:text-accent [transition:background_var(--dur-hover)_ease,border-color_var(--dur-hover)_ease,transform_var(--dur-hover)_var(--ease-out)] animate-chip-in active:scale-[0.96] motion-reduce:active:transform-none [@media(hover:hover)_and_(pointer:fine)]:hover:bg-[color-mix(in_srgb,var(--accent)_16%,var(--surface))] [@media(hover:hover)_and_(pointer:fine)]:hover:border-[color-mix(in_srgb,var(--accent)_45%,transparent)]"
       aria-label={t('composer.removeMode', { mode: mode.chipNoun || mode.chipLabel })}
       onClick={onClear}
     >
@@ -116,7 +116,7 @@ function ModelsPendingPill({ unavailable, onRetry, onFocusLost }) {
         aria-busy={unavailable ? undefined : 'true'}
         onClick={() => onRetry?.()}
       >
-        <span className="flex items-center gap-[8px] min-w-0">
+        <span className="flex items-center gap-2 min-w-0">
           <ProviderIcon maker="mindshub" className="text-ink-2" />
           <span className="truncate">{t(unavailable ? 'composer.model.unavailable' : 'composer.model.loading')}</span>
         </span>
@@ -127,8 +127,6 @@ function ModelsPendingPill({ unavailable, onRetry, onFocusLost }) {
 }
 
 export default function Composer({
-  // Drawn at the end of the row under the box, opposite the project picker.
-  metaEnd = null,
   onSend,
   project,
   onProjectChange,
@@ -206,6 +204,12 @@ export default function Composer({
   // Quiet text beside the fixed project pill, such as the project page's
   // "· Created by you · <date>". Only the read-only pill takes it.
   metaTrailing = null,
+  // Who can see the project, beside its name in the read-only chip
+  // (ENG-5823): the host's compact ProjectAccessTag, so it matches the header.
+  metaProjectTag = null,
+  // The read-only row without the project's own pill, for a page that is
+  // already the project: only its access tag and trailing text show.
+  metaHideProject = false,
   // When true, the send button is replaced with a stop button that
   // calls onStop (cancel the in-flight stream + scratchpad).
   streaming = false,
@@ -531,24 +535,20 @@ export default function Composer({
      pending pill lands on the picker that replaces it (ModelSelect and
      Combobox spread their other props, `ref` included, onto the trigger),
      not on the page body. */
+  const [wasPending, setWasPending] = useState(modelsPending);
   const [modelsAnnouncement, setModelsAnnouncement] = useState('');
-  const modelsWerePendingRef = useRef(false);
+  if (modelsPending !== wasPending) {
+    setWasPending(modelsPending);
+    setModelsAnnouncement(!modelsPending && models?.length ? t('composer.model.loaded') : '');
+  }
   const modelsPillHadFocusRef = useRef(false);
   const modelPickerRef = useRef(null);
   const onModelsPillFocusLost = useCallback(() => { modelsPillHadFocusRef.current = true; }, []);
   useEffect(() => {
-    const arrived = modelsWerePendingRef.current && !modelsPending && (models?.length || 0) > 0;
-    modelsWerePendingRef.current = modelsPending;
-    if (modelsPending) {
-      setModelsAnnouncement('');
-      return;
-    }
-    if (arrived) {
-      setModelsAnnouncement(t('composer.model.loaded'));
-      if (modelsPillHadFocusRef.current) modelPickerRef.current?.focus();
-    }
+    if (modelsPending) return;
+    if (modelsPillHadFocusRef.current && models?.length) modelPickerRef.current?.focus();
     modelsPillHadFocusRef.current = false;
-  }, [modelsPending, models, t]);
+  }, [modelsPending, models]);
 
   // With platform UI off, the operator's picker (lib/modelPicker) shows only
   // the models the operator offers. With none offered it shows nothing at
@@ -657,6 +657,20 @@ export default function Composer({
   // the shell (which sizes to the textarea) with no height bookkeeping here.
   useFitTextarea(taRef, value);
 
+  // Refresh the caret-position ref + derived inFence flag on selection
+  // events. Cheap: an int write to a ref plus a setState that no-ops
+  // unless the boolean actually changes. Memoized on `parsedFences` so
+  // every invocation closes over the latest cached parse result without
+  // forcing a re-parse of `value`.
+  const syncCaret = useCallback(() => {
+    const ta = taRef.current;
+    if (!ta) return;
+    const pos = ta.selectionStart;
+    caretPosRef.current = pos;
+    const next = fenceCtxAtParsed(parsedFences.fences, pos) !== null;
+    setInFence((prev) => (prev === next ? prev : next));
+  }, [parsedFences]);
+
   // After every commit: apply any pending caret position from the
   // setValue fallback path, then re-derive `inFence` from the current
   // textarea state. Runs before paint (useLayoutEffect) so the visual
@@ -676,10 +690,7 @@ export default function Composer({
       }
       pendingCaretRef.current = null;
     }
-    const pos = ta.selectionStart;
-    caretPosRef.current = pos;
-    const next = fenceCtxAtParsed(parsedFences.fences, pos) !== null;
-    setInFence((prev) => (prev === next ? prev : next));
+    syncCaret();
     // Re-sync overlay scroll after any value change so the freshly
     // re-laid-out overlay matches the textarea's current scrollTop.
     if (overlayRef.current) {
@@ -687,20 +698,6 @@ export default function Composer({
       overlayRef.current.scrollLeft = ta.scrollLeft;
     }
   });
-
-  // Refresh the caret-position ref + derived inFence flag on selection
-  // events. Cheap: an int write to a ref plus a setState that no-ops
-  // unless the boolean actually changes. Memoized on `parsedFences` so
-  // every invocation closes over the latest cached parse result without
-  // forcing a re-parse of `value`.
-  const syncCaret = useCallback(() => {
-    const ta = taRef.current;
-    if (!ta) return;
-    const pos = ta.selectionStart;
-    caretPosRef.current = pos;
-    const next = fenceCtxAtParsed(parsedFences.fences, pos) !== null;
-    setInFence((prev) => (prev === next ? prev : next));
-  }, [parsedFences]);
 
   // Mirror the textarea's scroll position onto the overlay so long
   // content stays char-for-char aligned through wheel/keyboard scroll.
@@ -845,7 +842,12 @@ export default function Composer({
   }, [focusRequest]);
 
   const pendingSendRef = useRef(null);
-  const [sendTick, setSendTick] = useState(0);
+  const bump = prefill?.bump;
+  const [lastBump, setLastBump] = useState(bump);
+  if (lastBump !== bump) {
+    setLastBump(bump);
+    if (bump) setError('');
+  }
   // Edit-and-resend: when ChatView bumps `prefill`, drop the supplied
   // text into the composer and focus the textarea so the user can
   // immediately tweak + send. Guarded on `bump > 0` so the initial
@@ -860,11 +862,12 @@ export default function Composer({
   // messages were queued): that text is handed BACK to the user, so it joins
   // the current draft instead of destroying it. Edit-and-resend and the home
   // chips leave `append` unset and keep the replace semantics.
-  useEffect(() => {
+  // A bump is a command. Read the current draft and send handler without
+  // replaying the command when the parent recreates the prefill object.
+  const applyPrefill = useEffectEvent(() => {
     if (!prefill || !prefill.bump) return;
     const incoming = prefill.text || '';
     const ta = taRef.current;
-    setError('');
     if (prefill.append) {
       // The updater form rather than this effect's `value` closure (deps are
       // only `prefill?.bump`, so it can be a render behind) or `ta.value`:
@@ -897,21 +900,20 @@ export default function Composer({
     }
     // `prefill.send` sends the text as if Send were pressed, once it is the
     // composer's value and onSend is this render's, so the model and the
-    // caller's state ride along as on any send. The tick re-renders even when
-    // the text was already there.
+    // caller's state ride along as on any send. The bump triggers the send
+    // effect even when the text was already there.
     if (prefill.send && text.trim()) {
       pendingSendRef.current = text;
-      setSendTick((n) => n + 1);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [prefill?.bump]);
+  });
+  useEffect(() => { applyPrefill(); }, [bump]);
   // handleSend is declared further down; the ref holds this render's.
   const handleSendRef = useRef(null);
   useEffect(() => {
     if (pendingSendRef.current === null || value !== pendingSendRef.current) return;
     pendingSendRef.current = null;
     handleSendRef.current();
-  }, [value, sendTick]);
+  }, [value, bump]);
 
   // Close the open meta-pill menu on any press that isn't on the menu
   // popup itself or a trigger pill. The previous version only closed on
@@ -1058,8 +1060,7 @@ export default function Composer({
   };
 
   function isConnectionDisabled(connector) {
-    const k = connectionMuteKey(connector.engine, connector.name);
-    return (disabledConnections || []).some((d) => connectionMuteKey(d.engine, d.name) === k);
+    return normalizeComposerDisabledConnections(disabledConnections).some((d) => matchesConnectionEntry(d, connector));
   }
 
   const canMuteConnectors = typeof onUpdateConnectorMute === 'function';
@@ -1233,7 +1234,7 @@ export default function Composer({
                       {item.label}
                     </span>
                     {item.hint && (
-                      <span className="text-ink-3 text-[11.5px] truncate max-w-[46%]">
+                      <span className="text-ink-3 text-sm truncate max-w-[46%]">
                         {item.hint}
                       </span>
                     )}
@@ -1458,15 +1459,16 @@ export default function Composer({
               </button>
               </Tooltip>
               {docOutput && (
-                <button
-                  type="button"
-                  className="ml-1 inline-flex items-center gap-1 h-6 px-2 rounded-md border border-solid border-line bg-accent-bg text-accent-2 text-xs font-medium cursor-pointer"
-                  aria-label={t('composer.docOutput.remove')}
-                  title={t('composer.docOutput.title')}
-                  onClick={() => setDocOutput(false)}
-                >
-                  {Ico.doc(12)} {t('composer.docOutput.chip')} {Ico.close(12)}
-                </button>
+                <Tooltip content={t('composer.docOutput.title')}>
+                  <button
+                    type="button"
+                    className="ml-1 inline-flex items-center gap-1 h-6 px-2 rounded-md border border-solid border-line bg-accent-bg text-accent-2 text-xs font-medium cursor-pointer"
+                    aria-label={t('composer.docOutput.remove')}
+                    onClick={() => setDocOutput(false)}
+                  >
+                    {Ico.doc(12)} {t('composer.docOutput.chip')} {Ico.close(12)}
+                  </button>
+                </Tooltip>
               )}
               {openMenu === 'attach' && (
                 <div
@@ -1528,11 +1530,7 @@ export default function Composer({
                   )}
                   {browserSwitch && (
                     <div
-                      className="menu-item flex-nowrap"
-                      style={{
-                        // cascade-forced: legacy .menu-item sets cursor:pointer.
-                        cursor: 'default',
-                      }}
+                      className="menu-item flex-nowrap cursor-default"
                       title={t('composer.menu.browserTitle', { agent: browserSwitch.agentLabel })}
                       onMouseDown={(e) => e.stopPropagation()}
                     >
@@ -1585,13 +1583,8 @@ export default function Composer({
                         className="menu-connectors-accordion__scroll"
                         inert={!connectorsOpen || undefined}
                       >
-                        {connectors.length > 0 && (
-                          <div className="pt-1.5 px-[14px] pb-1 text-[11px] text-ink-4 leading-[1.5]">
-                            {t('composer.menu.connectorsHint')}
-                          </div>
-                        )}
                         {connectors.length === 0 ? (
-                          <div className="py-2 px-[14px] text-sm text-ink-3">
+                          <div className="py-2 px-3.5 text-sm text-ink-3">
                             {noConnectorsBefore}
                             {onNavigateToConnectors ? (
                               <button
@@ -1609,21 +1602,12 @@ export default function Composer({
                         ) : (
                           connectors.map((c) => {
                             const muted = isConnectionDisabled(c);
-                            const { title, subtitle } = listedConnectionIdentity(c, connectors);
+                            const { title, subtitle } = listedConnectionIdentity(c, connectors, t('composer.menu.sharedWithYou'));
                             const named = subtitle ? `${title} · ${subtitle}` : title;
                             return (
                               <div
-                                key={`${c.engine}:${c.name}`}
-                                className="menu-item flex-nowrap"
-                                style={{
-                                  // cascade-forced: legacy .menu-item sets
-                                  // padding:8px 10px + cursor:pointer; same-
-                                  // property Tailwind utilities would lose
-                                  // to it (loads after Tailwind).
-                                  paddingLeft: 12,
-                                  paddingRight: 12,
-                                  cursor: 'default',
-                                }}
+                                key={c.datasourceId != null ? `datasource:${c.datasourceId}` : `${c.engine}:${c.name}`}
+                                className="menu-item flex-nowrap pl-3 pr-3 cursor-default"
                                 onMouseDown={(e) => e.stopPropagation()}
                               >
                                 <span className="flex-[1_1_120px] min-w-0">
@@ -1653,7 +1637,7 @@ export default function Composer({
                     </div>
                   </div>
                   {error && (
-                    <div className="py-[6px] px-[14px] text-[12px] text-[var(--danger-600,_#b3261e)]">{error}</div>
+                    <div className="py-1.5 px-3.5 text-sm text-[var(--danger-600,_#b3261e)]">{error}</div>
                   )}
                 </div>
               )}
@@ -1704,7 +1688,7 @@ export default function Composer({
                       only the trailing glyph differs (gear, not a caret),
                       so this reads as "the model pill" that happens to open
                       Settings, not as an unrelated control. */}
-                  <span className="flex items-center gap-[8px] min-w-0">
+                  <span className="flex items-center gap-2 min-w-0">
                     <ProviderIcon maker="other" className="text-ink-2" />
                     <span className="truncate">{modelRouterLabel()}</span>
                   </span>
@@ -1882,10 +1866,13 @@ export default function Composer({
           {metaReadOnly ? (
             <>
               <span className="flex min-w-0 flex-wrap items-center gap-x-1">
-                <span className="meta-pill" title={t('composer.project.fixed')}>
-                  {Ico.folder(14)}
-                  <span>{project ? projectLabel(project) : t('composer.project.none')}</span>
-                </span>
+                {metaHideProject ? metaProjectTag : (
+                  <span className="meta-pill" title={t('composer.project.fixed')}>
+                    {Ico.folder(14)}
+                    <span>{project ? projectLabel(project) : t('composer.project.none')}</span>
+                    {metaProjectTag}
+                  </span>
+                )}
                 {metaTrailing}
               </span>
             </>
@@ -1933,7 +1920,6 @@ export default function Composer({
           )}
           {/* Opposite the project picker: Home's Cowork | Compare | Code
               switch while the sidebar is folded (ENG-4923). */}
-          {metaEnd && <span className="ml-auto inline-flex">{metaEnd}</span>}
         </div>
       )}
 

@@ -104,7 +104,10 @@
     "composer": {
       "placeholder": "Aggiungi un commento…",
       "ariaLabel": "Aggiungi un commento",
-      "send": "Invia"
+      "send": "Invia",
+      "anchoredTo": "Su: {label}",
+      "clearAnchor": "Commenta l’intero artefatto",
+      "pickIgnored": "Prima invia o cancella il commento, poi scegli un elemento."
     },
     "panel": {
       "title": "Commenti",
@@ -124,6 +127,8 @@
       "reportIssue": "Segnala un problema…",
       "deleteTitle": "Eliminare questa discussione?",
       "deleteMessage": "L’intera discussione verrà eliminata definitivamente.",
+      "deleteReplyTitle": "Eliminare questa risposta?",
+      "deleteReplyMessage": "La risposta verrà eliminata definitivamente.",
       "viewOnly": "Puoi leggere questi commenti, ma non aggiungerne."
     },
     "card": {
@@ -412,6 +417,8 @@
     "csvShownOfTotal": "Vengono mostrate le prime {count, number} righe su {total, number}."
   },
   "header": {
+    "expandColumn": "Espandi",
+    "showChat": "Mostra la chat",
     "showInFinder": "Mostra nel Finder",
     "downloadPageOnly": "Scarica solo la pagina",
     "showInFolder": "Mostra nella cartella",
@@ -508,8 +515,6 @@
     "discardTitle": "Scartare questo suggerimento?",
     "discardMessage": "La modifica dell’agente resta nella cronologia di questo artefatto, ma il suggerimento viene chiuso e non verrà applicato.",
     "discardFailed": "Impossibile scartare quel suggerimento.",
-    "deleteTitle": "Eliminare l’artefatto?",
-    "deleteMessage": "«{title}» verrà eliminato definitivamente. L’operazione non può essere annullata.",
     "changedElsewhere": "Questo artefatto è cambiato. Ricarica",
     "changePublished": "Pubblicato",
     "frontendBeforePublish": "La pagina mostra i dati con cui è stata creata. I dati in tempo reale arrivano quando l’app viene pubblicata, tra pochi minuti.",
@@ -546,7 +551,7 @@
     "deleteFailed": "Eliminazione non riuscita: {message}",
     "title": "Artefatti",
     "subtitle": "Documenti, dashboard e codice prodotti da {agent}. Per ottenere un link web per una pagina o un documento, aprilo e scegli Condividi.",
-    "duplicated": "Duplicato nel tuo progetto «General».",
+    "duplicated": "Duplicato in {name}.",
     "search": "Cerca artefatti",
     "emptyTitle": "Ancora nessun artefatto",
     "emptyBody": "Quando {agent} crea documenti, dashboard o output di codice, li troverai qui.",
@@ -610,7 +615,6 @@
     "allModels": "Tutti i modelli",
     "newComparison": "Nuovo confronto",
     "historyTitle": "Confronti",
-    "historySubtitle": "Visualizza i tuoi confronti tra modelli precedenti.",
     "search": "Cerca prompt e modelli",
     "modelFilter": "Modello",
     "openComparison": "Apri confronto: {title}",
@@ -955,6 +959,7 @@
     "linkSettings": "Link",
     "requirePassword": "Richiedi una password",
     "publishAsWebsite": "Pubblica come sito web",
+    "editorsNote": "Gli editor possono modificare questo documento se vedono anche il suo progetto. Se lo condividi con un link, non potranno più modificarlo.",
     "orgSkillRoleHint": "Tutti possono usarla. Per modificare una skill condivisa con tutti serve il permesso della tua organizzazione di modificarne le skill.",
     "roles": {
       "owner": "Proprietario",
@@ -973,7 +978,8 @@
       "restrictedInfo": {
         "artifact": "Solo tu e le persone qui sopra potete aprirlo.",
         "project": "Solo tu e le persone qui sopra potete aprire questo progetto.",
-        "skill": "Solo tu e le persone qui sopra potete usare questa skill."
+        "skill": "Solo tu e le persone qui sopra potete usare questa skill.",
+        "datasource": "Solo tu e le persone qui sopra potete usare questa connessione."
       },
       "linkInfo": "Chiunque su internet abbia il link può vederlo, senza accedere.",
       "linkInfoShared": "Chiunque abbia il link può vederlo."
@@ -981,5 +987,8 @@
     "linkSettingsHint": "Password e altre impostazioni del link",
     "moreSettings": "Altre impostazioni",
     "advancedSettings": "Impostazioni avanzate"
+  },
+  "column": {
+    "resize": "Ridimensiona l’artefatto"
   }
 }

@@ -13,6 +13,7 @@ import { host } from '../../platform/host';
 import { backendFailureCopy, exitCodeLabel } from '../../../shared/server-status';
 import { scrubLog } from '../lib/diagnostics';
 import { sharedTranslator, useTranslation } from '../../lib/i18n';
+import { localDate } from '../lib/formatTime';
 
 export default function ServerOfflineHelpModal({
   open,
@@ -63,9 +64,7 @@ export default function ServerOfflineHelpModal({
   const log = useMemo(() => scrubLog(diag?.recentLog).trim(), [diag?.recentLog]);
   const port = diag?.port;
   const errorKind = diag?.lastErrorKind ?? null;
-  const startedAt = diag?.lastStartAt
-    ? new Date(diag.lastStartAt).toLocaleTimeString()
-    : null;
+  const startedAt = localDate(diag?.lastStartAt, { timeStyle: 'medium' });
   // "never started" is wrong for a backend that was still importing when we
   // stopped waiting for it (the most common failure on a slow machine's first
   // launch), and equally wrong for one the user deliberately stopped — a
@@ -209,9 +208,9 @@ export default function ServerOfflineHelpModal({
   // failure kind, so the panel never asks for a log in the state
   // where no log can exist.
   const failureExplanation = state === 'offline' && offlineKind === 'failed' && (
-    <div className="text-[12px] text-ink-3 leading-[1.5]">
+    <div className="text-sm text-ink-3 leading-normal">
       <div className="text-ink-2 font-semibold mb-1">{failureCopy.headline}</div>
-      <ul className="m-0 pl-[18px] flex flex-col gap-[3px]">
+      <ul className="m-0 pl-5 flex flex-col gap-[3px]">
         {failureCopy.hints.map((hint) => <li key={hint}>{hint}</li>)}
       </ul>
     </div>
@@ -265,22 +264,22 @@ export default function ServerOfflineHelpModal({
               backend isn't running, otherwise it's irrelevant noise.
               The grid auto-fits whichever tiles are present. */}
           <div
-            className="grid gap-[10px] text-xs tabular-nums"
+            className="grid gap-2.5 text-xs tabular-nums"
             style={{ gridTemplateColumns: `repeat(${state === 'offline' ? 3 : 2}, minmax(0, 1fr))` }}
           >
-            <div className="py-2 px-[10px] rounded-[7px] bg-surface-2 border border-solid border-line">
+            <div className="py-2 px-2.5 rounded-[7px] bg-surface-2 border border-solid border-line">
               <div className="section-label">{t('serverHelp.port')}</div>
-              <div className="text-ink mt-[2px]">{port ?? '—'}</div>
+              <div className="text-ink mt-0.5">{port ?? '—'}</div>
             </div>
             {state === 'offline' && (
-              <div className="py-2 px-[10px] rounded-[7px] bg-surface-2 border border-solid border-line">
+              <div className="py-2 px-2.5 rounded-[7px] bg-surface-2 border border-solid border-line">
                 <div className="section-label">{t('serverHelp.exitCode')}</div>
-                <div className="text-ink mt-[2px]">{exitLabel}</div>
+                <div className="text-ink mt-0.5">{exitLabel}</div>
               </div>
             )}
-            <div className="py-2 px-[10px] rounded-[7px] bg-surface-2 border border-solid border-line">
+            <div className="py-2 px-2.5 rounded-[7px] bg-surface-2 border border-solid border-line">
               <div className="section-label">{t('serverHelp.lastAttempt')}</div>
-              <div className="text-ink mt-[2px]">{startedAt ?? '—'}</div>
+              <div className="text-ink mt-0.5">{startedAt ?? '—'}</div>
             </div>
           </div>
 
@@ -291,7 +290,7 @@ export default function ServerOfflineHelpModal({
           {state === 'offline' && offlineKind === 'failed' && (error ? (
             <Alert variant="danger" className="font-[family-name:var(--font-mono)] break-words">{error}</Alert>
           ) : (
-            <div className="py-[10px] px-3 rounded-card-row bg-surface-2 border border-solid border-line text-ink-3 text-[13px] leading-[1.5]">
+            <div className="py-2.5 px-3 rounded-card-row bg-surface-2 border border-solid border-line text-ink-3 text-13 leading-normal">
               {t('serverHelp.noError')}
             </div>
           ))}
@@ -301,8 +300,8 @@ export default function ServerOfflineHelpModal({
 
           {/* Recent log */}
           <div>
-            <div className="section-label mb-[6px]">{t('serverHelp.recentLog')}</div>
-            <pre className="m-0 py-[10px] px-3 bg-surface-2 border border-solid border-line rounded-card-row font-[family-name:var(--font-mono)] text-[11.5px] leading-[1.55] text-ink-2 max-h-[280px] overflow-auto whitespace-pre-wrap break-words select-text">{log || t('serverHelp.noLog')}</pre>
+            <div className="section-label mb-1.5">{t('serverHelp.recentLog')}</div>
+            <pre className="m-0 py-2.5 px-3 bg-surface-2 border border-solid border-line rounded-card-row font-[family-name:var(--font-mono)] text-sm leading-[1.55] text-ink-2 max-h-[280px] overflow-auto whitespace-pre-wrap break-words select-text">{log || t('serverHelp.noLog')}</pre>
           </div>
 
           {!dataStorePanel && failureExplanation}

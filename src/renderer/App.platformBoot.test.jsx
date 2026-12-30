@@ -32,11 +32,7 @@ vi.mock('./lib/docsEnabled', async (importOriginal) => ({
   setDocsEnabled: mocks.setDocsEnabled,
 }));
 vi.mock('./lib/keycloak', () => ({ keycloak: { authenticated: true } }));
-vi.mock('./lib/bootWelcome', () => ({
-  hasBootedBefore: () => true,
-  rememberBooted: () => {},
-  welcomeFloorMs: () => 0,
-}));
+vi.mock('./lib/bootWelcome', () => ({ FADE_MS: 0, launchHold: () => ({ holdMs: 0, fade: false }) }));
 vi.mock('./lib/syncSettings', () => ({ syncSettingsToDb: vi.fn(), syncModelsToDbWithRetry: vi.fn() }));
 vi.mock('./cowork/lib/analytics', () => ({
   trackBootScreenResolved: vi.fn(),

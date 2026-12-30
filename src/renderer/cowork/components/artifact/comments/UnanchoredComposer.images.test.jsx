@@ -47,3 +47,24 @@ describe('UnanchoredComposer images', () => {
     expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
   });
 });
+
+describe('UnanchoredComposer anchor', () => {
+  it('posts with the selector it is given', async () => {
+    const onCreate = vi.fn(async () => true);
+    render(<UnanchoredComposer onCreate={onCreate} selector="#total" />);
+    const box = screen.getByRole('textbox');
+    fireEvent.change(box, { target: { value: 'Too high' } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    await vi.waitFor(() => expect(onCreate).toHaveBeenCalledWith(
+      expect.objectContaining({ selector: '#total', text: 'Too high' }),
+    ));
+  });
+
+  it('reports whether it holds a draft', () => {
+    const onDraftChange = vi.fn();
+    render(<UnanchoredComposer onCreate={vi.fn()} onDraftChange={onDraftChange} />);
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'a' } });
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '' } });
+    expect(onDraftChange.mock.calls.map(([v]) => v)).toEqual([false, true, false]);
+  });
+});

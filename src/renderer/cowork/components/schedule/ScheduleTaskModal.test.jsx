@@ -279,6 +279,20 @@ describe('ScheduleTaskModal — connections', () => {
     expect(screen.getByText('1 of 2 connections')).toBeInTheDocument();
   });
 
+  it('tells your own database from a shared one with the same name', async () => {
+    const own = { engine: 'postgres', name: 'Sales', datasourceId: 80 };
+    const shared = { engine: 'postgres', name: 'Sales', datasourceId: 69, sharedWithYou: true };
+    const warn = vi.spyOn(console, 'error').mockImplementation(() => {});
+    renderModal({ connectors: [own, shared] });
+    await openList();
+
+    const [ownBox, sharedBox] = screen.getAllByRole('checkbox', { name: /Sales/ });
+    expect(ownBox).not.toHaveAccessibleName(/Shared with you/);
+    expect(sharedBox).toHaveAccessibleName(/Shared with you/);
+    expect(warn.mock.calls.some(([message]) => String(message).includes('same key'))).toBe(false);
+    warn.mockRestore();
+  });
+
   it('uses the singular when the only connection is disabled', async () => {
     renderModal({ connectors: [CONNECTORS[0]] });
     await openList();

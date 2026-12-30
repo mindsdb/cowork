@@ -6,6 +6,9 @@ export const stream = { handlers: null };
 export const fetchDoc = vi.fn();
 export const postDocOps = vi.fn();
 export const followDoc = vi.fn();
+export const joinDoc = vi.fn();
+export const fetchDocState = vi.fn();
+export const fetchDocChanges = vi.fn();
 export const followConversationDocs = vi.fn(() => () => {});
 export const downloadDocExport = vi.fn();
 export const fetchDocMarkdown = vi.fn();
@@ -19,12 +22,13 @@ export const createDocTheme = vi.fn();
 export const updateDocTheme = vi.fn();
 export const deleteDocTheme = vi.fn();
 
-/** Forget every call and answer; the stream goes back to recording its handlers, and no theme is saved. */
+/** Forget every call and answer; the stream goes back to recording its handlers, no theme is saved and the doc is edited alone. */
 export function resetDocApi() {
   for (const fn of [fetchDoc, postDocOps, followDoc, downloadDocExport, fetchDocMarkdown, fetchDocClipboard,
     fetchDocHistory, fetchDocVersion, restoreDocVersion, uploadDocImage, fetchDocThemes, createDocTheme,
-    updateDocTheme, deleteDocTheme]) fn.mockReset();
+    updateDocTheme, deleteDocTheme, joinDoc, fetchDocState, fetchDocChanges]) fn.mockReset();
   stream.handlers = null;
   followDoc.mockImplementation((_p, _a, handlers) => { stream.handlers = handlers; return () => {}; });
   fetchDocThemes.mockResolvedValue([]);
+  joinDoc.mockResolvedValue({ coedit: false });
 }

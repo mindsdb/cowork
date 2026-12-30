@@ -55,13 +55,38 @@ beforeEach(() => {
 });
 
 describe('ProjectAccessTag', () => {
-  it('uses the artifact tags', () => {
-    const { rerender } = render(<ProjectAccessTag project={project()} orgName="Acme" />);
+  /* ENG-5823: Only you, Everyone at ‹org›, or Shared with how many teams and
+     people (the org's default team counts as everyone, never as a team). */
+  it('reads Only you, Everyone at the org, or Shared with a count', () => {
+    teams.state = { status: 'ready', reachable: true, teams: [{ id: 't-all', display_name: 'All members', is_default: true }] };
+    const { rerender } = render(<ProjectAccessTag project={project()} orgName="Acme" teams={teams.state.teams} />);
     expect(screen.getByTestId('project-access-tag')).toHaveTextContent('Only you');
-    rerender(<ProjectAccessTag project={project({ mode: 'specific', allowed_user_ids: ['u-bo'] })} orgName="Acme" />);
-    expect(screen.getByTestId('project-access-tag')).toHaveTextContent('Restricted');
-    rerender(<ProjectAccessTag project={project({ mode: 'org', org_allowed: true })} orgName="Acme" />);
+    rerender(<ProjectAccessTag project={project({ mode: 'specific', allowed_user_ids: ['u-bo', 'u-ana'], allowed_team_ids: ['t-sales'] })} orgName="Acme" teams={teams.state.teams} />);
+    expect(screen.getByTestId('project-access-tag')).toHaveTextContent('Shared · 3');
+    rerender(<ProjectAccessTag project={project({ mode: 'org', org_allowed: true })} orgName="Acme" teams={teams.state.teams} />);
     expect(screen.getByTestId('project-access-tag')).toHaveTextContent('Everyone at Acme');
+    rerender(<ProjectAccessTag project={project({ mode: 'org', org_allowed: true })} teams={teams.state.teams} />);
+    expect(screen.getByTestId('project-access-tag')).toHaveTextContent('Everyone in the organization');
+    // Shared with the default team: everyone.
+    rerender(<ProjectAccessTag project={project({ allowed_team_ids: ['t-all'] })} orgName="Acme" teams={teams.state.teams} />);
+    expect(screen.getByTestId('project-access-tag')).toHaveTextContent('Everyone at Acme');
+    // Someone it was shared with isn't sent the lists: no count.
+    rerender(<ProjectAccessTag project={project({ is_owner: false, mode: 'specific' })} orgName="Acme" />);
+    expect(screen.getByTestId('project-access-tag')).toHaveTextContent(/^Shared$/);
+  });
+
+  it('is a button when it opens something', () => {
+    const onClick = vi.fn();
+    render(<ProjectAccessTag project={project()} orgName="Acme" onClick={onClick} />);
+    const tag = screen.getByTestId('project-access-tag');
+    expect(tag.tagName).toBe('BUTTON');
+    fireEvent.click(tag);
+    expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders nothing without access (desktop)', () => {
+    const { container } = render(<ProjectAccessTag project={{ name: 'roadmap' }} />);
+    expect(container).toBeEmptyDOMElement();
   });
 
   it('names who a restricted project is shared with on hover', async () => {

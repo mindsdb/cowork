@@ -45,7 +45,7 @@ export const GENERAL_KEY = 'general';
 
 const NONE = Object.freeze([]);
 const ROW_LIST = 'm-0 flex min-w-0 list-none flex-col p-0';
-const ICON_BUTTON = 'inline-grid shrink-0 place-items-center w-[28px] h-[28px] rounded-[6px] bg-transparent border-0 cursor-pointer text-ink-4 hover:bg-surface-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2';
+const ICON_BUTTON = 'inline-grid shrink-0 place-items-center w-[28px] h-[28px] rounded-md bg-transparent border-0 cursor-pointer text-ink-4 hover:bg-surface-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2';
 
 /* What a row says while its save runs, or after it failed. */
 function RowStatus({ rowKey, status }) {
@@ -78,10 +78,10 @@ function RowError({ rowKey, status }) {
 }
 
 /* A row's role: a picker, or its name where it can't change. */
-function RoleControl({ kind, role, name, editable, onChange, disabled }) {
+function RoleControl({ kind, role, name, editable, onChange, disabled, editorOffered }) {
   const { t } = useTranslation('artifacts');
   if (!editable) {
-    return <span className="shrink-0 font-body text-[12.5px] text-ink-3" data-testid="share-role">{roleLabel(kind, role)}</span>;
+    return <span className="shrink-0 font-body text-sm text-ink-3" data-testid="share-role">{roleLabel(kind, role)}</span>;
   }
   return (
     <Select
@@ -89,7 +89,7 @@ function RoleControl({ kind, role, name, editable, onChange, disabled }) {
       size="sm"
       value={role}
       onValueChange={onChange}
-      options={roleOptions(kind)}
+      options={roleOptions(kind, { editorOffered, role })}
       ariaLabel={t('shareDialog.roleFor', { name })}
       disabled={disabled}
       className="shrink-0"
@@ -99,7 +99,7 @@ function RoleControl({ kind, role, name, editable, onChange, disabled }) {
 
 /* A row's trash. With `lockReason` it can't remove (the save would be
    refused) and says why on hover and focus: aria-disabled rather than
-   disabled, so the hint still reaches it, as ProjectNotShareable does. */
+   disabled, so the hint still reaches it. */
 function RemoveButton({ name, onClick, disabled, lockReason = null }) {
   const { t } = useTranslation('library');
   return (
@@ -135,7 +135,7 @@ function OwnerRow({ owner, kind, accountUser }) {
   return (
     <RecipientRow
       item={item}
-      trailing={<span className="shrink-0 font-body text-[12.5px] text-ink-3" data-testid="share-role">{roleLabel(kind, SHARE_ROLE.OWNER)}</span>}
+      trailing={<span className="shrink-0 font-body text-sm text-ink-3" data-testid="share-role">{roleLabel(kind, SHARE_ROLE.OWNER)}</span>}
     />
   );
 }
@@ -143,7 +143,7 @@ function OwnerRow({ owner, kind, accountUser }) {
 /* The general access row: who beyond the people listed, with the role
    everyone gets, and Copy link beside it. */
 function GeneralAccessRow({
-  kind, state, readOnly, rolesOn, orgName, options, orgLockReason, restrictedLock, orgRoleFixed, onChange, status,
+  kind, state, readOnly, rolesOn, editorOffered, orgName, options, orgLockReason, restrictedLock, orgRoleFixed, onChange, status,
 }) {
   const { t } = useTranslation('artifacts');
   const label = generalAccessLabel(state.general, { kind, orgName });
@@ -167,7 +167,7 @@ function GeneralAccessRow({
   if (state.general === GENERAL_ACCESS.ORG && rolesOn) {
     role = orgRoleFixed ? (
       <span className="flex items-center gap-1">
-        <span className="font-body text-[12.5px] text-ink-3" data-testid="share-org-role">{orgRoleFixed.label}</span>
+        <span className="font-body text-sm text-ink-3" data-testid="share-org-role">{orgRoleFixed.label}</span>
         <Tooltip content={orgRoleFixed.hint}>
           <button type="button" aria-label={orgRoleFixed.hint} className={ICON_BUTTON}>{Ico.info(12)}</button>
         </Tooltip>
@@ -177,6 +177,7 @@ function GeneralAccessRow({
         kind={kind}
         role={orgRole}
         name={label.title}
+        editorOffered={editorOffered}
         editable={!readOnly}
         disabled={busy}
         onChange={(next) => onChange(withRole(state, ORG_PRINCIPAL, next), GENERAL_KEY)}
@@ -189,11 +190,11 @@ function GeneralAccessRow({
   // right of the row.
   return (
     <div className="flex min-w-0 flex-col" data-testid="share-general-access">
-      <div className="flex min-w-0 items-center gap-2.5 py-[6px] px-2">
+      <div className="flex min-w-0 items-center gap-2.5 py-1.5 px-2">
         <span aria-hidden="true" className="inline-grid shrink-0 place-items-center w-[28px] h-[28px] rounded-full border border-solid border-line bg-surface-2 text-ink-3">{label.icon(14)}</span>
         <div className="flex min-w-0 flex-1 flex-col items-start">
           {readOnly ? (
-            <span className="truncate font-body text-[13px] font-medium text-ink">{label.title}</span>
+            <span className="truncate font-body text-13 font-medium text-ink">{label.title}</span>
           ) : (
             <Select
               variant="quiet"
@@ -205,7 +206,7 @@ function GeneralAccessRow({
               disabled={busy || state.website}
             />
           )}
-          {label.info && <span className="font-body text-[12px] leading-[16px] text-ink-3" data-testid="share-general-info">{label.info}</span>}
+          {label.info && <span className="font-body text-sm leading-[16px] text-ink-3" data-testid="share-general-info">{label.info}</span>}
         </div>
         <span className="flex shrink-0 items-center gap-1">
           <RowStatus rowKey={GENERAL_KEY} status={status} />
@@ -224,6 +225,7 @@ function GeneralAccessRow({
  *   onChange: (next: object, key: string) => void,
  *   readOnly?: boolean,
  *   rolesOn?: boolean,
+ *   editorOffered?: boolean,
  *   owner?: { userId?: string | null, name?: string | null, you?: boolean } | null,
  *   yourRole?: string | null,
  *   orgName?: string | null,
@@ -240,7 +242,7 @@ function GeneralAccessRow({
  * }} props
  */
 export function ShareFields({
-  kind, value, onChange, readOnly = false, rolesOn = false, owner = null, yourRole = null,
+  kind, value, onChange, readOnly = false, rolesOn = false, editorOffered = true, owner = null, yourRole = null,
   orgName = null, teamsState = null, emailsOnly = false, allowExternal = false,
   generalOptions, orgLockReason = null, restrictedLockReason = null, orgRoleFixed = null, listWithheld = false, status = null,
   addLabel,
@@ -291,6 +293,7 @@ export function ShareFields({
                     kind={kind}
                     role={role}
                     name={item.primary}
+                    editorOffered={editorOffered && item.kind !== 'outside'}
                     editable={!readOnly}
                     disabled={busy}
                     onChange={(next) => onChange(withRole(state, key, next), key)}
@@ -326,33 +329,34 @@ export function ShareFields({
         </div>
       )}
       <section aria-label={t('shareDialog.peopleWithAccess')} className="flex min-w-0 flex-col">
-        <h3 className="m-0 mb-1 px-2 font-body text-[12px] font-semibold text-ink-3">{t('shareDialog.peopleWithAccess')}</h3>
+        <h3 className="m-0 mb-1 px-2 font-body text-sm font-semibold text-ink-3">{t('shareDialog.peopleWithAccess')}</h3>
         <ul className={ROW_LIST} data-testid="share-people">
           {owner && <OwnerRow owner={owner} kind={kind} accountUser={accountUser} />}
           {yourRole && !owner?.you && (
             <RecipientRow
               item={{ key: 'you', kind: 'person', primary: t('shareDialog.you', { name: accountUser?.name || accountUser?.email || unknownPerson() }), secondary: null, person: accountUser || {} }}
-              trailing={rolesOn ? <span className="shrink-0 font-body text-[12.5px] text-ink-3" data-testid="share-your-role">{roleLabel(kind, yourRole)}</span> : null}
+              trailing={rolesOn ? <span className="shrink-0 font-body text-sm text-ink-3" data-testid="share-your-role">{roleLabel(kind, yourRole)}</span> : null}
             />
           )}
           {rows}
         </ul>
         {listWithheld && (
-          <p className="m-0 mt-1 px-2 font-body text-[12px] text-ink-3" role="note">{t('publish.sharedWith.listWithheld')}</p>
+          <p className="m-0 mt-1 px-2 font-body text-sm text-ink-3" role="note">{t('publish.sharedWith.listWithheld')}</p>
         )}
         {link && !readOnly && (
-          <p className="m-0 mt-1 px-2 font-body text-[12px] text-ink-3" role="note">
+          <p className="m-0 mt-1 px-2 font-body text-sm text-ink-3" role="note">
             {t('shareDialog.linkPeopleNote', { org: orgNameOrGeneric(orgName) })}
           </p>
         )}
       </section>
       <div className="border-t border-b-0 border-x-0 border-solid border-line pt-3">
-        <h3 className="m-0 mb-1 px-2 font-body text-[12px] font-semibold text-ink-3">{t('shareDialog.generalAccess')}</h3>
+        <h3 className="m-0 mb-1 px-2 font-body text-sm font-semibold text-ink-3">{t('shareDialog.generalAccess')}</h3>
         <GeneralAccessRow
           kind={kind}
           state={state}
           readOnly={readOnly}
           rolesOn={rolesOn}
+          editorOffered={editorOffered}
           orgName={orgName}
           options={generalOptions}
           orgLockReason={orgLockReason}

@@ -104,7 +104,10 @@
     "composer": {
       "placeholder": "添加评论…",
       "ariaLabel": "添加评论",
-      "send": "发送"
+      "send": "发送",
+      "anchoredTo": "针对：{label}",
+      "clearAnchor": "评论整个产物",
+      "pickIgnored": "请先发送或清空评论，再选择元素。"
     },
     "panel": {
       "title": "评论",
@@ -124,6 +127,8 @@
       "reportIssue": "报告问题…",
       "deleteTitle": "删除此评论串？",
       "deleteMessage": "整个评论串将被永久删除。",
+      "deleteReplyTitle": "删除此回复？",
+      "deleteReplyMessage": "此回复将被永久删除。",
       "viewOnly": "你可以阅读这些评论，但不能添加。"
     },
     "card": {
@@ -412,6 +417,8 @@
     "csvShownOfTotal": "显示前 {count, number} 行，共 {total, number} 行。"
   },
   "header": {
+    "expandColumn": "展开",
+    "showChat": "显示对话",
     "showInFinder": "在 Finder 中显示",
     "downloadPageOnly": "仅下载页面",
     "showInFolder": "在文件夹中显示",
@@ -508,8 +515,6 @@
     "discardTitle": "放弃此建议？",
     "discardMessage": "智能体的更改会保留在此产物的历史记录中，但该建议将被关闭，不会被应用。",
     "discardFailed": "无法放弃该建议。",
-    "deleteTitle": "删除产物？",
-    "deleteMessage": "“{title}”将被永久删除。此操作无法撤销。",
     "changedElsewhere": "此产物已更改。重新加载",
     "changePublished": "已发布",
     "frontendBeforePublish": "正在用创建时的数据显示页面。应用发布后（几分钟内）开始显示实时数据。",
@@ -546,7 +551,7 @@
     "deleteFailed": "删除失败：{message}",
     "title": "产物",
     "subtitle": "{agent} 生成的文档、仪表板和代码。要获取页面或文档的网页链接，请打开它并选择“分享”。",
-    "duplicated": "已复制到你的“General”项目。",
+    "duplicated": "已复制到“{name}”。",
     "search": "搜索产物",
     "emptyTitle": "暂无产物",
     "emptyBody": "{agent} 创建的文档、仪表板或代码输出会显示在这里。",
@@ -610,7 +615,6 @@
     "allModels": "所有模型",
     "newComparison": "新建对比",
     "historyTitle": "对比",
-    "historySubtitle": "查看你过去的模型对比。",
     "search": "搜索提示词和模型",
     "modelFilter": "模型",
     "openComparison": "打开对比：{title}",
@@ -955,6 +959,7 @@
     "linkSettings": "链接",
     "requirePassword": "需要密码",
     "publishAsWebsite": "发布为网站",
+    "editorsNote": "编辑者如果也能看到所属项目，就可以修改此文档。如果您通过链接分享，他们将无法再编辑。",
     "orgSkillRoleHint": "所有人都可以使用。更改与所有人分享的技能，需要你的组织授予编辑其技能的权限。",
     "roles": {
       "owner": "所有者",
@@ -973,7 +978,8 @@
       "restrictedInfo": {
         "artifact": "只有你和上方的人可以打开。",
         "project": "只有你和上方的人可以打开此项目。",
-        "skill": "只有你和上方的人可以使用此技能。"
+        "skill": "只有你和上方的人可以使用此技能。",
+        "datasource": "只有你和上方的人可以使用此连接。"
       },
       "linkInfo": "互联网上任何拿到链接的人都能查看，无需登录。",
       "linkInfoShared": "任何拿到链接的人都能查看。"
@@ -981,5 +987,8 @@
     "linkSettingsHint": "密码和其他链接设置",
     "moreSettings": "更多设置",
     "advancedSettings": "高级设置"
+  },
+  "column": {
+    "resize": "调整产物大小"
   }
 }

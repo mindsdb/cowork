@@ -112,7 +112,7 @@ export function BrowserPanel(props) {
  */
 function WebBrowserStage({
   sessionId, agentLabel = 'Anton', onClose, floating = false, extraActions = null, dock = null, onControl = null,
-  taskKey = '', onSend, onOpenUrl, startBlank = false, onPageUrl = null, onDraft = null, retrySignal = 0, footer = null,
+  taskKey = '', onSend, onOpenUrl, startBlank = false, onPageUrl = null, onDraft = null, retrySignal = 0, footer = null, resizer = null,
 }) {
   const { t } = useTranslation('chat');
   const onControlRef = useRef(onControl);
@@ -364,7 +364,6 @@ function WebBrowserStage({
 
   return (
     <BrowserFrame
-      hint={t('browser.hint', { agent: agentLabel })}
       below={<BrowserNote agentLabel={agentLabel}>{webPaneNote(agentLabel)}</BrowserNote>}
       actions={<Button icon size="sm" variant="subtle" aria-label={t('browser.reload')} onClick={retry}>{Ico.reload(14)}</Button>}
       onClose={onClose}
@@ -372,6 +371,7 @@ function WebBrowserStage({
       extraActions={extraActions}
       dock={dock}
       footer={footer}
+      resizer={resizer}
     >
       {viewUrl && !error && (
         <iframe

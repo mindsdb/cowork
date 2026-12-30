@@ -5,8 +5,11 @@ import { describe, expect, it } from 'vitest';
 import {
   AUDIENCE_CHOICE,
   SHARED_KIND,
+  canMakeDefaultProject,
   canRemoveFromProject,
   canShareWithOrg,
+  moveRevealsTo,
+  projectAccessSummary,
   groupProjectsBySection,
   isProjectSharingOn,
   orgShareLockReason,
@@ -136,5 +139,59 @@ describe('display_label', () => {
     expect(projectEditableName(own)).toBe('Scratch');
     expect(projectLabel({ name: 'general', display_label: 'general' })).toBe('general');
     expect(projectLabel({ name: 'x', display_name: 'X' })).toBe('X');
+  });
+});
+
+/* ENG-5823: the tag beside a project's name, who may make it the default,
+   and whether a move shows a task to more people. */
+describe('projectAccessSummary', () => {
+  const teams = [{ id: 't-all', display_name: 'All members', is_default: true }];
+  it('reads Only you, Everyone at the org, or Shared with a count', () => {
+    expect(projectAccessSummary(project('p'))).toEqual({ choice: AUDIENCE_CHOICE.PRIVATE, count: 0, label: 'Only you' });
+    expect(projectAccessSummary(project('p', { mode: 'org', org_allowed: true }), { orgName: 'Acme' }).label).toBe('Everyone at Acme');
+    expect(projectAccessSummary(project('p', { mode: 'org', org_allowed: true })).label).toBe('Everyone in the organization');
+    expect(projectAccessSummary(project('p', { mode: 'specific', allowed_team_ids: ['t1', 't-all'], allowed_user_ids: ['u2'] }), { teams }))
+      .toEqual({ choice: AUDIENCE_CHOICE.ORG, count: 0, label: 'Everyone in the organization' });
+    expect(projectAccessSummary(project('p', { mode: 'specific', allowed_team_ids: ['t1'], allowed_user_ids: ['u2', 'u3'] }), { teams }))
+      .toEqual({ choice: AUDIENCE_CHOICE.SPECIFIC, count: 3, label: 'Shared · 3' });
+    expect(projectAccessSummary(project('p', { mode: 'specific', is_owner: false })).label).toBe('Shared');
+    expect(projectAccessSummary({ name: 'desktop' })).toBeNull();
+  });
+});
+
+describe('canMakeDefaultProject', () => {
+  const can = { capabilities: { canSetDefault: true } };
+  it("offers it only when the server's canSetDefault says so, never on the default", () => {
+    expect(canMakeDefaultProject(project('research', {}, can))).toBe(true);
+    // The built-in project can be the default again once another one is.
+    expect(canMakeDefaultProject(project('_general-1', {}, { is_default: false, is_personal: true, ...can }))).toBe(true);
+    // True on the current default too: the menu still leaves it out.
+    expect(canMakeDefaultProject(project('own', {}, { is_default: true, ...can }))).toBe(false);
+    expect(canMakeDefaultProject(project('research', {}, { capabilities: { canSetDefault: false } }))).toBe(false);
+    expect(canMakeDefaultProject(project('general', { mode: 'org', org_allowed: true, is_owner: false }, can))).toBe(false);
+    expect(canMakeDefaultProject(project('p', {}, { shared: true, ...can }))).toBe(false);
+    expect(canMakeDefaultProject(null)).toBe(false);
+  });
+
+  /* An older server sends no canSetDefault and answers the route with 404:
+     a private project the caller owns is not enough there. */
+  it('offers nothing without canSetDefault', () => {
+    expect(canMakeDefaultProject(project('research'))).toBe(false);
+    expect(canMakeDefaultProject({ name: 'desktop' })).toBe(false);
+  });
+});
+
+describe('moveRevealsTo', () => {
+  const mine = project('mine');
+  const org = project('org', { mode: 'org', org_allowed: true });
+  const team = project('team', { mode: 'specific', allowed_user_ids: ['u2'] });
+  it('says who will see a task moved from a private project to a shared one', () => {
+    expect(moveRevealsTo(mine, org, { orgName: 'Acme' })).toMatchObject({ choice: AUDIENCE_CHOICE.ORG, label: 'Everyone at Acme' });
+    expect(moveRevealsTo(mine, team)).toMatchObject({ choice: AUDIENCE_CHOICE.SPECIFIC, count: 1 });
+  });
+  it('says nothing when nobody new will see it', () => {
+    expect(moveRevealsTo(org, team)).toBeNull();
+    expect(moveRevealsTo(mine, project('other'))).toBeNull();
+    expect(moveRevealsTo({ name: 'desktop' }, { name: 'other' })).toBeNull();
   });
 });

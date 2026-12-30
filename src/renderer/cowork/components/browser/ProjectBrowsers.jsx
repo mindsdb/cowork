@@ -75,6 +75,20 @@ export default function ProjectBrowsers({ taskId, tasks, onReopen, onOpenTaskBro
         onClick: tab.active ? undefined : act(() => switchTaskTab(taskId, tab.id)),
       });
     });
+    // The cloud browser refuses a close while the person holds it.
+    if ((mine?.tabs || []).length > 1) {
+      items.push({
+        id: 'close-one',
+        icon: Ico.close?.(14),
+        label: t('browser.projectBrowsers.closeTab'),
+        disabled: mine.holder === 'human',
+        submenu: mine.tabs.map((tab) => ({
+          id: `close-${tab.id}`,
+          label: tabLabel(tab),
+          onClick: act(() => closeTaskTab(taskId, tab.id)),
+        })),
+      });
+    }
     const side = (mine?.tabs || []).filter((tab) => !tab.active);
     if (side.length) {
       items.push({

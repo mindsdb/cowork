@@ -1,12 +1,16 @@
 {
   "cardShell": {
     "notice": "Aviso",
-    "question": "Pergunta"
+    "question": "Pergunta",
+    "answered": "Respondida",
+    "declined": "Recusada",
+    "noLongerActive": "Não está mais ativa",
+    "connection": "Conexão"
   },
   "chatView": {
     "connectIntro": {
       "clickToReopen": "Clique para reabrir o formulário",
-      "fillOutForm": "Preencha o formulário no painel lateral",
+      "fillOutForm": "Preencha o formulário para conectar",
       "cancel": "Cancelar",
       "disconnect": "Desconectar"
     },
@@ -85,7 +89,9 @@
       "openLinkTooltip": "Abrir o link do artefato em uma nova aba",
       "updatedSeeBelow": "Isto foi atualizado. Veja a versão mais recente abaixo.",
       "previewThisVersion": "Visualizar esta versão",
-      "hideVersionPreview": "Ocultar esta versão"
+      "hideVersionPreview": "Ocultar esta versão",
+      "showing": "Aberto",
+      "kindOpen": "{kind} · aberto ao lado do chat"
     },
     "kinds": {
       "provider": "Provedor",
@@ -97,7 +103,8 @@
       "attachment": "Anexo",
       "conversation": "Conversa",
       "agent": "Agente",
-      "server": "Servidor"
+      "server": "Servidor",
+      "error": "Erro"
     },
     "cards": {
       "taskStopped": "Tarefa interrompida",
@@ -210,8 +217,6 @@
       "title": "{who} está com um problema temporário"
     },
     "header": {
-      "expandPanel": "Expandir painel",
-      "collapsePanel": "Recolher painel",
       "apps": "Apps",
       "connectAppsAndData": "Conectar apps e dados",
       "projects": "Projetos",
@@ -259,7 +264,8 @@
       "stalledTitle": "A resposta travou",
       "stalledBody": "O {product} deixou de receber notícias do agente. A resposta ainda pode estar em andamento. Espere terminar antes de enviar novamente.",
       "serverBusyTitle": "O servidor está ocupado",
-      "coworkUnavailableTitle": "O servidor não está respondendo"
+      "coworkUnavailableTitle": "O servidor não está respondendo",
+      "genericTitle": "Algo deu errado"
     },
     "addon": {
       "sending": "Enviando…",
@@ -282,6 +288,7 @@
       }
     },
     "reconnecting": "Tentando reconectar",
+    "gettingUpdates": "Buscando as atualizações mais recentes",
     "reconnectIn": "Não foi possível acessar a tarefa. Tentando de novo em {seconds, plural, one {# segundo} other {# segundos}}.",
     "reconnectNow": "Tentar agora",
     "nextSteps": {
@@ -291,7 +298,15 @@
       "makePage": "Transformar em uma página",
       "schedule": "Executar isso de forma agendada",
       "scheduled": "“{title}” agendada",
-      "scheduledDone": "Agendado ✓"
+      "scheduledDone": "Agendado ✓",
+      "keepUpdated": "Manter atualizado toda segunda-feira",
+      "anotherTopic": "Fazer um sobre outro assunto",
+      "forWhatISell": "Faça isso para o que eu vendo",
+      "forMyProduct": "Escreva uma para o meu produto",
+      "withMyEmail": "Faça isso com o meu e-mail",
+      "saveDrafts": "Salve estes como rascunhos no meu e-mail",
+      "newLeads": "Adicione novos a cada dia útil",
+      "followUpsWeekdays": "Verificar toda manhã de dia útil"
     }
   },
   "composer": {
@@ -350,11 +365,11 @@
       "browserOff": "Desativar o navegador nesta tarefa",
       "browserOn": "Ativar o navegador nesta tarefa",
       "connectors": "Conectores",
-      "connectorsHint": "Desativar um vale a partir da sua próxima mensagem neste chat.",
       "noConnectors": "Ainda não há conectores. Adicione um em {link}.",
       "connectAppsAndData": "Conectar apps e dados",
       "enableConnector": "Ativar {name} neste chat",
-      "disableConnector": "Desativar {name} neste chat"
+      "disableConnector": "Desativar {name} neste chat",
+      "sharedWithYou": "Compartilhado com você"
     },
     "stop": "Parar geração",
     "send": "Enviar",
@@ -450,9 +465,13 @@
     "timedOutTitle": "{count, plural, one {# célula excedeu o tempo; o agente tentou de novo com etapas menores. Expanda para ver qual.} other {# células excederam o tempo; o agente tentou de novo com etapas menores. Expanda para ver quais.}}",
     "timedOutBadge": "{count} com tempo esgotado",
     "cellTimedOutTitle": "Esta célula foi interrompida: excedeu o tempo ou parou de responder. A próxima célula deve ser menor, ou divida o trabalho em várias células.",
-    "cellTimedOut": "tempo esgotado",
+    "cellTimedOut": "Tempo esgotado",
     "cellErrorTitle": "Esta célula terminou com um erro.",
-    "artifactBadge": "artefato"
+    "artifactBadge": "artefato",
+    "skillBadge": "habilidade",
+    "stepFailed": "Falhou",
+    "stepRecovered": "Terminou com um erro",
+    "sourcesCount": "{count, plural, one {# fonte} other {# fontes}}"
   },
   "phaseProgress": {
     "thinking": {
@@ -490,14 +509,17 @@
     "duration": "duração:",
     "arguments": "Argumentos",
     "code": "Código",
-    "args": "Args",
     "packages": "pacotes:",
     "output": "Saída",
     "stderr": "Stderr",
-    "hideArgs": "Ocultar args",
-    "showArgs": "Mostrar args",
-    "hideCode": "Ocultar código",
-    "showCode": "Mostrar código"
+    "showMore": "Mostrar mais",
+    "showLess": "Mostrar menos",
+    "copyCode": "Copiar código",
+    "copyArguments": "Copiar argumentos",
+    "copyOutput": "Copiar saída",
+    "copyStderr": "Copiar stderr",
+    "copied": "Copiado",
+    "copyFailed": "Não foi possível copiar"
   },
   "figure": {
     "kinds": {
@@ -528,6 +550,28 @@
     "ariaLabel": "{figure}, {state}",
     "popoverTitle": "De onde veio {figure}"
   },
+  "evidence": {
+    "title": "Evidências · {count, plural, one {# fonte} other {# fontes}}",
+    "foundSoFar": "Encontrado até agora",
+    "cited": "citada",
+    "show": "Mostrar evidências",
+    "hide": "Ocultar evidências",
+    "quote": "“{quote}”",
+    "open": "Abrir ↗",
+    "citationLabel": "Fonte {n}: {site}",
+    "searching": "Pesquisando na web…",
+    "searchingFor": "Pesquisando na web por “{query}”…",
+    "more": "+{count} a mais"
+  },
+  "sources": {
+    "summary": "Fontes · {cited} citadas · mais {more}",
+    "summaryCited": "Fontes · {cited} citadas",
+    "summaryNone": "Fontes · {count, plural, one {# fonte} other {# fontes}}",
+    "alsoConsulted": "Também consultadas",
+    "show": "Mostrar fontes",
+    "hide": "Ocultar fontes",
+    "stepMore": "+{count}"
+  },
   "markdown": {
     "artifactLocalLinkTitle": "Este arquivo está no painel de artefatos; abra ou baixe por lá",
     "linkBlocked": "Link bloqueado: esquema de URL não compatível",
@@ -543,11 +587,9 @@
       "askRetry": "Pedir ao agente para tentar de novo",
       "dismiss": "Dispensar",
       "preparing": "Preparando formulário…",
-      "specDidNotParse": "Não foi possível ler a especificação do formulário.",
-      "useSidePanel": "Use o painel lateral para pedir ao agente que tente de novo.",
-      "openInSidePanel": "Abrir no painel lateral",
-      "form": "Formulário",
-      "fillItOut": " — preencha no painel lateral →"
+      "askToResend": "Peça ao agente para enviar o formulário de novo.",
+      "open": "Abrir formulário",
+      "enterDetails": "Insira os dados de conexão no formulário."
     },
     "chart": {
       "invalidSpec": "Especificação de gráfico inválida",
@@ -608,6 +650,54 @@
           "placeholder": "Cole seu documento aqui ou anexe-o, e diga para quem é a apresentação",
           "attachTitle": "Anexe seu documento",
           "attachHint": "Word, PDF ou texto, ou cole na caixa"
+        }
+      }
+    },
+    "reports": {
+      "pillLabel": "Relatórios",
+      "chipLabel": "Relatórios",
+      "placeholder": "Sobre o que você quer um relatório?",
+      "summary": "Respostas, relatórios e painéis que você pode compartilhar por link e manter atualizados.",
+      "samples": {
+        "0": "Um relatório que se atualiza sozinho",
+        "1": "Descobrir por que as vendas caíram",
+        "2": "Acompanhar KPIs mensais por departamento",
+        "3": "Comparar as vendas deste mês com as do mês passado",
+        "4": "Criar um painel de marketing com filtros"
+      },
+      "arrivals": {
+        "automate": {
+          "heading": "Veja um relatório que se atualiza sozinho"
+        },
+        "analyze": {
+          "heading": "Veja o que seus dados podem revelar"
+        },
+        "dashboard": {
+          "heading": "Veja um painel criado em um minuto"
+        }
+      }
+    },
+    "email": {
+      "pillLabel": "E-mail",
+      "chipLabel": "E-mail",
+      "placeholder": "Para quem você está escrevendo, e por quê?",
+      "summary": "Campanhas, primeiros e-mails e follow-ups, prontos para você enviar.",
+      "samples": {
+        "0": "Encontre novos leads e escreva o primeiro e-mail",
+        "1": "Escreva o lançamento de um produto em quatro e-mails",
+        "2": "Encontre os e-mails que ninguém respondeu",
+        "3": "Pesquisar um prospect e redigir o primeiro contato",
+        "4": "Montar uma lista priorizada de leads"
+      },
+      "arrivals": {
+        "prospecting": {
+          "heading": "Veja seus próximos clientes encontrados para você"
+        },
+        "marketing": {
+          "heading": "Veja uma campanha de e-mail inteira escrita para você"
+        },
+        "follow-ups": {
+          "heading": "Veja quais e-mails precisam de follow-up"
         }
       }
     },
@@ -738,6 +828,7 @@
   },
   "browser": {
     "close": "Fechar navegador",
+    "resize": "Redimensionar o navegador",
     "shared": "Modo navegador",
     "title": "Navegador",
     "unreachable": "Não é possível acessar o navegador",
@@ -751,7 +842,6 @@
     "webPaneNote": "O que este painel mostra e o que você digita aqui, incluindo senhas, passa pela Cloudflare e pelo serviço de navegador da MindsDB no caminho de ida e volta do site. As leituras de página e capturas de tela de {agent} vão para o provedor do modelo que atende o seu turno.",
     "unexpectedAddress": "O navegador retornou um endereço inesperado.",
     "couldNotOpen": "Não foi possível abrir o navegador.",
-    "hint": "Você e {agent} compartilham isto. Clique nele para assumir o controle.",
     "reload": "Recarregar a visualização do navegador",
     "tryAgain": "Tentar novamente",
     "slowTitle": "Seu navegador está demorando mais que o normal",
@@ -787,6 +877,7 @@
     "done": "Concluído",
     "takeOver": "Assumir o controle",
     "newTab": "Nova aba",
+    "closeTab": "Fechar {tab}",
     "closedTitle": "O navegador desta tarefa está fechado",
     "closedDescription": "{agent} o abre de novo quando precisar.",
     "squeezed": "Aumente a janela para ver a página",
@@ -835,6 +926,7 @@
       "thisTask": "Esta tarefa",
       "held": "Você está com este navegador: as abas aparecem quando você devolvê-lo.",
       "showing": "Exibindo",
+      "closeTab": "Fechar uma aba (salva para depois)",
       "closeOthers": "{count, plural, one {Fechar a outra aba (salva para depois)} other {Fechar as outras # abas (salvas para depois)}}",
       "noneMine": "Nenhum navegador aberto para esta tarefa.",
       "reopen": "Reabrir {tab}",
@@ -886,7 +978,12 @@
     "needsCredits": "Você precisa adicionar créditos à sua conta para usar o modo de voz.",
     "needsCreditsMobile": "O modo de voz precisa de créditos na sua conta.",
     "addCredits": "Adicionar créditos",
-    "askAdmin": "Peça a um administrador da sua organização para adicionar fundos."
+    "askAdmin": "Peça a um administrador da sua organização para adicionar fundos.",
+    "stop": "Parar",
+    "stopListening": "Parar de ouvir e encerrar a chamada",
+    "tapForUpdate": "Toque para ouvir como está indo",
+    "activityStep": "Agora: {step}",
+    "activityRequest": "Trabalhando em: {request}"
   },
   "connectorDraft": {
     "notSaved": "Modelo de conector · não salvo",
@@ -972,6 +1069,18 @@
     "sent": "Denúncia recebida.",
     "failed": "Não foi possível enviar a denúncia. Tente novamente.",
     "rateLimited": "Você atingiu o limite diário de denúncias. Tente novamente mais tarde.",
-    "retryAt": "Você atingiu o limite diário de denúncias. Tente novamente em {when, date, short} às {when, time, short}."
+    "retryAt": "Você atingiu o limite diário de denúncias. Tente novamente em {when, date, short} às {when, time, short}.",
+    "confirmTitle": "Denunciar este conteúdo?"
+  },
+  "voiceFeed": {
+    "title": "Atividade de voz",
+    "working": "Em andamento",
+    "done": "Feito",
+    "failed": "Não funcionou",
+    "asked": "Aguardando você",
+    "fromAnton": "De {agent}",
+    "tierAct": "Na tela",
+    "tierThink": "Pela tela",
+    "tierAgent": "Com {agent}"
   }
 }

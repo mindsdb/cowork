@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { docGridColumns, docShare, docShareAt, docShareForKey } from './docLayout';
+import { BROWSER_SHARE_DEFAULT, browserGridColumns, docGridColumns, docShare, docShareAt, docShareForKey } from './docLayout';
 
 describe('the doc column', () => {
   it('is a share of the chat area, so a window resize cannot push it off screen', () => {
@@ -30,5 +30,14 @@ describe('the doc column', () => {
     expect(docShareForKey(0.5, 'Home')).toBeCloseTo(0.32);
     expect(docShareForKey(0.5, 'End')).toBeCloseTo(0.78);
     expect(docShareForKey(0.5, 'Enter')).toBeNull();
+  });
+});
+
+describe('the browser column', () => {
+  it('is a share of the chat area with a wider floor than a doc, within the same bounds', () => {
+    expect(browserGridColumns(BROWSER_SHARE_DEFAULT)).toBe('minmax(min(320px, 40%), 1fr) minmax(min(440px, 60%), 50%)');
+    expect(browserGridColumns(0.625)).toContain('62.5%');
+    expect(browserGridColumns(0.99)).toContain('78%');
+    expect(browserGridColumns(0.1)).toContain('32%');
   });
 });

@@ -6,7 +6,6 @@
     },
     "currentVersion": {
       "title": "Aktuelle Version",
-      "subtitle": "Die derzeit laufende Version. Server- und Oberflächen-Updates werden beim Start automatisch übernommen; die zugrunde liegenden Komponenten finden Sie in den Details.",
       "releaseWeek": "Release-Woche {range}",
       "outOfSyncHint": "Die zugrunde liegenden Komponenten liegen {days} Tage auseinander – eine Komponente ist im Rückstand. Siehe Details.",
       "outOfSync": "⚠ nicht synchron",
@@ -142,7 +141,6 @@
       "error": "Die Anmeldung wurde nicht abgeschlossen: {error}",
       "button": "Bei MindsHub anmelden oder registrieren"
     },
-    "cancel": "Abbrechen",
     "signingOut": "Wird abgemeldet…",
     "signOut": "Abmelden",
     "delete": {

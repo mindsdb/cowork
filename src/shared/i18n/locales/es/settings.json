@@ -315,6 +315,8 @@
     "closePicker": "Cerrar el selector de proveedores"
   },
   "agent": {
+    "runningInstead": "Se usa {model} en su lugar hasta que este modelo esté disponible.",
+    "orgAdminOnly": "Solo los administradores de la organización pueden cambiar esto.",
     "modelRouter": "Enrutador de modelos",
     "roles": {
       "planning": "Modelo de planificación",
@@ -562,7 +564,9 @@
     "agentHelp": "Habla con {agent} desde el botón de llamada. Desactivado oculta los botones de llamada y termina la llamada en curso.",
     "voiceTitle": "Voz",
     "voiceHelp": "Elige una para escucharla. {agent} dice una frase corta con cada voz nueva.",
-    "zdrSubtitle": "Desactivado mientras la retención cero de datos esté activada."
+    "zdrSubtitle": "Desactivado mientras la retención cero de datos esté activada.",
+    "floatingTitle": "Mostrar widgets como ventanas flotantes",
+    "floatingHelp": "Los widgets de una llamada se abren en su propia ventana en el escritorio. Desactivado, solo se muestran en la app."
   },
   "zdrUnknownSubtitle": "No disponible en este momento. Vuelve a intentarlo en un momento."
 }

@@ -1,34 +1,35 @@
 {
   "install": {
-    "title": "CARREGANDO MUNDO",
-    "subtitle": "instalando o motor",
-    "spriteTitle": "Instalando",
-    "preparing": "Preparando a instalação…",
+    "title": "Configurando o {product}",
+    "estimate": "Isso costuma levar alguns minutos.",
     "steps": {
-      "xcode": "Ferramentas de linha de comando do Xcode",
-      "git": "Verificar / instalar git",
-      "uv": "Instalar uv (gerenciador de pacotes Python)",
-      "coworkServer": "Instalar cowork-server",
-      "verify": "Verificar a instalação",
-      "server": "Iniciar o servidor"
+      "xcode": "Ferramentas de desenvolvedor",
+      "git": "Git",
+      "uv": "Ambiente Python",
+      "coworkServer": "Motor do Cowork",
+      "verify": "Verificando se tudo funciona",
+      "server": "Iniciando o Cowork"
     },
+    "stepState": {
+      "done": "Concluído",
+      "current": "Instalando…",
+      "failed": "Falhou"
+    },
+    "stepOf": "Etapa {current} de {total}",
+    "stoppedAt": "Parou na etapa {current} de {total}",
     "failedAt": "Falhou em:",
-    "tryAgain": "TENTAR DE NOVO",
-    "consoleIdle": "> sequência de inicialização iniciada…",
-    "cancel": "CANCELAR INSTALAÇÃO",
-    "cancelling": "CANCELANDO…",
+    "tryAgain": "Tentar de novo",
+    "cancel": "Cancelar",
+    "cancelling": "Cancelando…",
     "cancelled": "Instalação cancelada.",
     "cancellingLog": "Cancelando a instalação...",
-    "doneSpriteTitle": "Instalação concluída",
-    "done": "INSTALAÇÃO CONCLUÍDA!",
-    "launching": "Abrindo seu espaço de trabalho…"
+    "launching": "Abrindo seu espaço de trabalho…",
+    "waitingForOutput": "Aguardando a saída…"
   },
   "legal": {
     "terms": "Termos de Serviço",
     "privacy": "Política de Privacidade",
-    "termsHeading": "TERMOS DE SERVIÇO",
-    "privacyHeading": "POLÍTICA DE PRIVACIDADE",
-    "back": "← VOLTAR"
+    "back": "Voltar"
   },
   "onboarding": {
     "errors": {
@@ -46,11 +47,9 @@
       "mindsSetupFailedRetry": "Não foi possível configurar o MindsHub. Tente novamente."
     },
     "welcome": {
-      "title": "Boas-vindas",
-      "subtitle": "preparando tudo"
+      "title": "Boas-vindas"
     },
     "ready": {
-      "subtitle": "tudo pronto",
       "body": "Seu espaço de trabalho está pronto. Dê uma tarefa ao agente. Ele faz o trabalho e entrega os resultados.",
       "desktop": "O Cowork também roda no seu computador.",
       "getDesktop": "Baixar o app para desktop"
@@ -60,32 +59,30 @@
     "agreeAnd": "e a",
     "pickOrg": {
       "title": "Escolha uma organização",
-      "subtitle": "quem paga pelo seu uso",
-      "body": "Você faz parte de mais de uma organização. Escolha em qual este computador vai trabalhar: os créditos dela pagam pelo seu uso, e os administradores dela podem ver e revogar o acesso deste computador. Você pode mudar isso depois no menu da conta."
+      "subtitle": "Escolha a organização em que este computador trabalha.",
+      "note": "Os créditos dela pagam pelo seu uso, e os administradores dela podem ver e revogar o acesso deste computador. Você pode mudar isso depois no menu da conta."
     },
     "success": {
-      "title": "Tudo pronto",
-      "subtitle": "você entrou",
       "heading": "Tudo pronto!",
       "workingIn": "Trabalhando em",
       "readyToGo": "Pronto para começar"
     },
     "validating": {
-      "spriteTitle": "Validando",
-      "label": "TESTANDO CONEXÃO…"
+      "label": "Testando conexão…"
     },
     "signupWait": {
-      "spriteTitle": "Aguardando o cadastro",
-      "heading": "CONCLUA O CADASTRO NO SEU NAVEGADOR",
-      "body": "Crie sua conta e abra o e-mail de verificação que vamos enviar: ao clicar no link, você entra aqui automaticamente.",
+      "heading": "Conclua o cadastro no seu navegador",
+      "body": "Crie sua conta e abra o e-mail de verificação.",
+      "openAgain": "Abrir novamente",
       "cancel": "Cancelar"
     },
     "byok": {
       "title": "Use sua própria chave",
-      "subtitle": "adicione um provedor de LLM para continuar",
-      "skippedIntro": "Escolha o provedor de LLM que você quer usar. Você pode conectar o MindsHub depois em Configurações → Provedores (necessário para compartilhar na web).",
-      "noCreditsIntro": "Sua conta do MindsHub ainda não tem créditos de LLM. Recarregue para usar os modelos gerenciados, ou conecte seu próprio provedor abaixo.",
-      "back": "← voltar às opções de conta",
+      "subtitle": "Use o Cowork com seu próprio provedor de modelos.",
+      "skippedNote": "Você pode conectar uma conta MindsHub depois em Configurações → Provedores. Ela é necessária para compartilhar na web.",
+      "noCreditsSubtitle": "Sua conta MindsHub ainda não tem créditos de LLM.",
+      "noCreditsNote": "Recarregue para usar modelos gerenciados ou conecte seu próprio provedor abaixo.",
+      "back": "Voltar às opções de conta",
       "selectProvider": "Escolha um provedor",
       "custom": "Personalizado",
       "baseUrl": "URL base",
@@ -104,9 +101,8 @@
       "connect": "Conectar"
     },
     "minds": {
-      "title": "Vamos começar",
-      "subtitle": "crie uma conta grátis ou entre para continuar",
-      "managedBy": "GERENCIADO PELA MINDSDB",
+      "title": "Crie sua conta gratuita",
+      "managedBy": "Uma conta MindsHub, gerenciada pela MindsDB.",
       "benefits": {
         "routing": "Roteamento inteligente de modelos",
         "connectors": "Conectores de dados seguros",
@@ -114,22 +110,28 @@
       },
       "oneMoment": "Um momento…",
       "createAccount": "Criar uma conta grátis",
-      "signIn": "Entrar",
+      "haveAccount": "Já tenho uma conta",
       "apiKeyLabel": "Chave de API do MindsHub",
       "connecting": "Conectando…",
       "connect": "Conectar",
       "noAccount": "Não tem conta?",
       "createOne": "Crie uma grátis →",
-      "verifyBefore": "Já verificou seu e-mail? Quase lá: clique em",
+      "verifyBefore": "Já verificou seu e-mail? Escolha",
       "verifyAfter": "para concluir. Não precisa se cadastrar de novo.",
-      "continueWithout": "Continuar sem conta →"
+      "useOwnKey": "Usar sua própria chave de API",
+      "or": "ou"
     }
   },
   "startFailure": {
     "title": "O backend não iniciou",
-    "subtitle": "Configurações não salvas",
-    "intro": "Não foi possível salvar suas configurações porque o backend neste computador não iniciou.",
-    "log": "Log recente",
+    "intro": "Não foi possível salvar suas configurações porque o backend local parou.",
+    "exited": "Encerrado durante a inicialização",
+    "notStarted": "Não iniciou",
+    "code": "Código {code}",
+    "after": "após {seconds} s",
+    "sendLog": "Se continuar falhando, envie este log para o suporte.",
+    "copyLog": "Copiar log",
+    "copied": "Copiado",
     "start": "Iniciar backend",
     "starting": "Iniciando…",
     "back": "Voltar para o login"

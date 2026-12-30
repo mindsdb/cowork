@@ -1,7 +1,7 @@
 // Shared dropdown menu for collection cards (projects, artifacts, …).
 //
 // This is now a thin wrapper over the shared <Menu> primitive
-// (ui/Menu.jsx, Base UI). It keeps the controlled `open` + `anchorRect`
+// (ui/Menu.tsx, Base UI). It keeps the controlled `open` + `anchorRect`
 // API the collection views already use, so call sites are unchanged.
 //
 // Why a shared component (still true):

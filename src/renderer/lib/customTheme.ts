@@ -238,7 +238,7 @@ function accentTokens(accentHex: string, surfaces: RGB[], theme: ThemeName): Rec
  * surface, line and ink token comes from that theme's base (themeBase), with
  * ink in the theme's polarity and checked for contrast against every
  * surface; without one, only the accent changes and the stock surfaces stay.
- * The legacy aliases (--surface-0, --text-strong, --stone-*, --frost-*, …)
+ * The legacy aliases (--text-default, --stone-*, …)
  * are var() references in globals.css and follow these.
  */
 export function deriveCustomColors(t: CustomTheme, theme: ThemeName): Record<string, string> {

@@ -10,10 +10,10 @@
 // adapter online — channels without setup must have their webhook URL
 // registered on the platform side (we surface the path for that).
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Ico from '../components/Icons';
 import { iconSize } from '../components/ui/Icon';
-import { Badge, Button, Field, Tooltip } from '../components/ui';
+import { Badge, Button, Field, Input, Tooltip } from '../components/ui';
 import ChannelBindings from './ChannelBindings';
 import { useTranslation } from '../../lib/i18n';
 import { publicAsset } from '../../lib/publicAsset';
@@ -137,15 +137,15 @@ function ChannelCard({ plugin, status, onChanged }) {
   // A failure keeps the last good answer, so only the flag marks it stale.
   const configPending = !config && !configUnreadable;
 
-  async function loadConfig() {
-    try {
-      setConfig(await fetchChannelConfig(plugin.channel_type));
+  const channelType = plugin.channel_type;
+  const loadConfig = useCallback(() => fetchChannelConfig(channelType).then(
+    (answer) => {
+      setConfig(answer);
       setConfigUnreadable(false);
-    } catch {
-      setConfigUnreadable(true);
-    }
-  }
-  useEffect(() => { loadConfig(); }, [plugin.channel_type]);
+    },
+    () => setConfigUnreadable(true),
+  ), [channelType]);
+  useEffect(() => { void loadConfig(); }, [loadConfig]);
 
   function setField(name, value) {
     setDraft((d) => ({ ...d, [name]: value }));
@@ -286,12 +286,11 @@ function ChannelCard({ plugin, status, onChanged }) {
               // wider) and vanished on the first keystroke.
               help={f.description || undefined}
             >
-              <input
+              <Input
                 type={f.secret ? 'password' : 'text'}
-                className="channels-input"
                 value={draft[f.name] ?? (f.secret ? '' : (stored ?? ''))}
                 placeholder={f.secret && isSet ? t('channels.secretPlaceholder') : undefined}
-                onChange={(e) => setField(f.name, e.target.value)}
+                onChange={(v) => setField(f.name, v)}
                 autoComplete="off"
                 spellCheck={false}
               />
@@ -349,13 +348,13 @@ export default function ChannelsView() {
   // Bumped by Refresh so the Routes panel refetches its bindings.
   const [refreshCount, setRefreshCount] = useState(0);
 
-  async function refresh() {
-    const [pl, st] = await Promise.all([fetchChannelPlugins(), fetchChannelStatus()]);
-    setPlugins(pl);
-    setStatusByType(Object.fromEntries((st.channels || []).map((c) => [c.channel_type, c])));
-    setLoading(false);
-  }
-  useEffect(() => { refresh(); }, []);
+  const refresh = useCallback(() => Promise.all([fetchChannelPlugins(), fetchChannelStatus()])
+    .then(([pl, st]) => {
+      setPlugins(pl);
+      setStatusByType(Object.fromEntries((st.channels || []).map((c) => [c.channel_type, c])));
+      setLoading(false);
+    }), []);
+  useEffect(() => { void refresh(); }, [refresh]);
 
   function refreshAll() {
     setRefreshCount((n) => n + 1);

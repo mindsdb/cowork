@@ -1,28 +1,62 @@
-// Who can see a project, on its card, row and picker entry in MindsHub mode
-// (ENG-4943): the caller's own project carries the tag an artifact does
-// (Only you, Restricted, Everyone at ‹org›); someone else's names who shared
-// it, with the same tag (ENG-5106). All render nothing without the project's
+// Who can see a project, on its header, card, row, picker entry and the
+// Move to project list in MindsHub mode (ENG-4943, ENG-5823): "Only you"
+// (a lock), "Everyone at ‹org›", or "Shared · N"; someone else's project also
+// names who shared it (ENG-5106). All render nothing without the project's
 // `access`.
 
 import { AccessTag } from '../AccessTag';
+import { Badge, Tooltip } from '../ui';
 import { ArtifactAuthorshipBadge } from '../artifacts/ArtifactAuthorshipBadge';
-import { projectAudienceChoice, readProjectAccess, SHARED_KIND } from '../../lib/orgSharing';
+import { projectAccessSummary, readProjectAccess, SHARED_KIND } from '../../lib/orgSharing';
 import { useTranslation } from '../../../lib/i18n';
 
 /** The access tag on a project (AccessTag). Only the owner's access lists
-    the teams and people a restricted one reaches. */
-export function ProjectAccessTag({ project, orgName = null, teams = [] }) {
-  const choice = projectAudienceChoice(project, { teams });
+    the teams and people a shared one reaches. `onClick` makes it a button
+    (the header's opens Share); `hint` replaces its hover; `compact` draws
+    the icon alone (the composer's project chip). */
+export function ProjectAccessTag({
+  project, orgName = null, teams = [], onClick = null, hint = null, size = 'sm', testId = 'project-access-tag',
+  hintOpen, onHintOpenChange, compact = false,
+}) {
+  const summary = projectAccessSummary(project, { teams, orgName });
+  if (!summary) return null;
   const access = readProjectAccess(project);
   return (
     <AccessTag
-      choice={choice}
+      choice={summary.choice}
+      label={summary.label}
       teamIds={access?.allowedTeamIds || []}
       userIds={access?.allowedUserIds || []}
       orgName={orgName}
       kind={SHARED_KIND.PROJECT}
-      testId="project-access-tag"
+      testId={testId}
+      hint={hint}
+      onClick={onClick}
+      size={size}
+      hintOpen={hintOpen}
+      onHintOpenChange={onHintOpenChange}
+      compact={compact}
     />
+  );
+}
+
+/** Whether a project wears "Default": the caller's default, in MindsHub mode. */
+export function showsDefaultBadge(project) {
+  return Boolean(project?.is_default) && readProjectAccess(project) !== null;
+}
+
+/** "Default" on the caller's default project (ENG-5823): new tasks with no
+    project start there. MindsHub mode only (the project carries `access`):
+    desktop's one General is everyone's default and shows nothing, as before. */
+export function DefaultProjectBadge({ project }) {
+  const { t } = useTranslation('projects');
+  if (!showsDefaultBadge(project)) return null;
+  return (
+    <Tooltip content={t('projectsView.defaultBadgeHint')}>
+      <span className="relative z-10 inline-flex">
+        <Badge variant="accent" size="sm" data-testid="project-default-badge">{t('projectsView.defaultBadge')}</Badge>
+      </span>
+    </Tooltip>
   );
 }
 
@@ -41,7 +75,7 @@ export function ProjectOwnerTag({ ownerName }) {
     known (the org's General has no owner), and who can see it. */
 export function ProjectSharedTags({ project, ownerName = null, orgName = null, teams = [] }) {
   return (
-    <span className="inline-flex items-center gap-[10px] flex-wrap">
+    <span className="inline-flex items-center gap-2.5 flex-wrap">
       <ProjectOwnerTag ownerName={ownerName} />
       <ProjectAccessTag project={project} orgName={orgName} teams={teams} />
     </span>

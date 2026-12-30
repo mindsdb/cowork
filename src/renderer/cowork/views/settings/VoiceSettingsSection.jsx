@@ -16,7 +16,8 @@ export function voiceAgentHelp(agentLabel) {
 
 /* Under zero data retention (`zdr`) voice calls don't run: the switch shows off and locked.
    `zdrUnknown`: ZDR couldn't be read, so the line doesn't name it. */
-export default function VoiceSettingsSection({ agentLabel = 'Anton', zdr = false, zdrUnknown = false }) {
+/* `floating`: the desktop app, where a call's widgets can open in windows of their own. */
+export default function VoiceSettingsSection({ agentLabel = 'Anton', zdr = false, zdrUnknown = false, floating = false }) {
   const prefs = useVoicePrefs();
   const { t } = useTranslation('settings');
   return (
@@ -45,6 +46,18 @@ export default function VoiceSettingsSection({ agentLabel = 'Anton', zdr = false
             size="sm"
             minWidth={160}
             menuMinWidth={220}
+          />
+        </Section>
+      )}
+      {!zdr && prefs.enabled && floating && (
+        <Section title={t('voice.floatingTitle')} subtitle={t('voice.floatingHelp')}>
+          <Switch
+            checked={prefs.floatingWidgets}
+            onCheckedChange={(on) => {
+              setVoicePrefs({ floatingWidgets: on });
+              trackSettingsChanged('agent', ['floatingWidgets']);
+            }}
+            aria-label={t('voice.floatingTitle')}
           />
         </Section>
       )}

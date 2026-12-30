@@ -117,16 +117,56 @@ describe('EventTimeline', () => {
   });
 
   it('collapses repeated connection failures and renders one terminal outcome', () => {
-    const events = [1, 2, 3, 4, 5].map((seq) => event(seq, 'error', `Attempt ${seq} failed`));
+    const events = [1, 2, 3, 4, 5].map((seq) => event(seq, 'error', `Reconnecting... ${seq}/5`));
 
     render(<EventTimeline {...timelineProps(events)} session={{ ...session('failed'), last_error: 'Connection unavailable' }} />);
 
     expect(screen.getByText('Retried 5 times')).toBeInTheDocument();
     expect(screen.getAllByText('Failed')).toHaveLength(1);
     expect(screen.getByText('Connection unavailable')).toBeInTheDocument();
-    expect(screen.queryByText('Attempt 1 failed')).toBeNull();
+    expect(screen.queryByText('Reconnecting... 1/5')).toBeNull();
     fireEvent.click(screen.getByText('Retried 5 times'));
-    expect(screen.getAllByText('after the connection dropped')).toHaveLength(5);
+    expect(screen.getByText('after the connection dropped (1/5)')).toBeInTheDocument();
+    expect(screen.getAllByText(/^after the connection dropped/)).toHaveLength(5);
+  });
+
+  it('marks a lone error as failed without opening an empty detail', () => {
+    const message = 'The coding agent reported an error.';
+    const events = [{ ...event(1, 'error', message), title: 'Agent error' }];
+    render(<EventTimeline {...timelineProps(events)} session={session('running')} />);
+
+    const count = screen.getByText('1 failed');
+    expect(count.parentElement).toHaveTextContent(message);
+    expect(count.closest('button')).toBeNull();
+  });
+
+  it('shows an error that ended work as a failed step with its message', () => {
+    const events = [
+      { ...event(1, 'command', ''), item_id: 'c1', data: { command: 'git fetch' } },
+      { ...event(2, 'error', 'Codex did not accept the instruction (busy). Send it again.'), title: 'Follow-up not delivered' },
+      event(3, 'error', 'Reconnecting... 1/2'),
+    ];
+    const { container } = render(<EventTimeline {...timelineProps(events)} session={session('completed')} />);
+
+    const group = container.querySelector('.code-activity-group.is-failed');
+    expect(group).not.toBeNull();
+    expect(group).not.toHaveAttribute('data-open');
+    expect(screen.getByText('Ran 1 command, retried once, and hit an error')).toBeInTheDocument();
+    expect(screen.getByText('1 failed')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Ran 1 command, retried once, and hit an error'));
+    expect(screen.getByText('after the connection dropped (1/2)')).toBeInTheDocument();
+    const row = screen.getByRole('button', { name: /Follow-up not delivered/ });
+    expect(row.closest('.code-step')).toHaveClass('is-failed');
+    expect(screen.queryByText(/did not accept the instruction/)).toBeNull();
+    fireEvent.click(row);
+    expect(screen.getByText('Codex did not accept the instruction (busy). Send it again.')).toBeInTheDocument();
+  });
+
+  it('does not say reconnecting after an error that ended work', () => {
+    const events = [event(1, 'user_message', 'Go'), { ...event(2, 'error', 'Codex did not accept the instruction.'), title: 'Follow-up not delivered' }];
+    render(<EventTimeline {...timelineProps(events)} session={session('running')} />);
+
+    expect(screen.getByRole('status')).not.toHaveTextContent(/Reconnecting/);
   });
 
   it('folds a recovered retry into the work around it', () => {
@@ -140,7 +180,7 @@ describe('EventTimeline', () => {
     expect(container.querySelectorAll('.code-activity-group')).toHaveLength(1);
     expect(screen.getByText('Ran 2 commands and retried once')).toBeInTheDocument();
     expect(container.querySelector('.code-activity-group.is-failed')).toBeNull();
-    expect(container.querySelector('.code-activity-group[open]')).toBeNull();
+    expect(container.querySelector('.code-activity-group[data-open]')).toBeNull();
   });
 
   it('says a new task is preparing its workspace before the agent starts', () => {
@@ -170,7 +210,7 @@ describe('EventTimeline', () => {
       />,
     );
 
-    expect(container.querySelector('.code-task-outcome')).toBeNull();
+    expect(container.querySelector('.chat-card-shell')).toBeNull();
     expect(screen.queryByText('Task paused')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Reopen task' })).toBeNull();
     expect(screen.queryByText('Computer disconnected')).toBeNull();
@@ -199,7 +239,7 @@ describe('EventTimeline', () => {
 
   it('leaves account and model limits to the composer lip instead of a transcript card', () => {
     const { container } = render(<EventTimeline {...failedTask('insufficient_credits', 'server returned 402')} />);
-    expect(container.querySelector('.code-task-outcome')).toBeNull();
+    expect(container.querySelector('.chat-card-shell')).toBeNull();
     expect(screen.queryByText(/needs credits/)).toBeNull();
   });
 
@@ -382,7 +422,7 @@ describe('EventTimeline', () => {
     const { container } = render(<EventTimeline {...timelineProps([failed])} session={session('completed')} />);
 
     expect(screen.getByText('1 failed')).toBeInTheDocument();
-    expect(container.querySelector('.code-activity-group.is-failed')).not.toHaveAttribute('open');
+    expect(container.querySelector('.code-activity-group.is-failed')).not.toHaveAttribute('data-open');
     expect(screen.queryByText('Exit code 1')).toBeNull();
 
     fireEvent.click(screen.getByText('1 failed'));
@@ -416,9 +456,26 @@ describe('EventTimeline', () => {
 
     // A lone step opens straight onto its detail.
     fireEvent.click(screen.getByText(headline('Created notes.md')));
-    expect(screen.queryByRole('button', { name: /Created notes\.md/ })).toBeNull();
+    expect(screen.getAllByRole('button', { name: /Created notes\.md/ })).toHaveLength(1);
     expect(screen.getByText('/work/shop/notes.md')).toBeInTheDocument();
     expect(screen.getByRole('table', { name: 'File diff' })).toHaveTextContent('+second');
+  });
+
+  it('shows a denied change without line counts', () => {
+    const change = (seq: number, id: string, name: string, status: string) => ({
+      ...event(seq, 'file_change', ''),
+      item_id: id,
+      data: { status, changes: [{ path: `/out/${name}`, kind: { type: 'add' }, diff: 'hi\n' }] },
+    });
+    const events = [change(1, 'f1', 'denied.txt', 'declined'), change(2, 'f2', 'made.txt', 'completed')];
+    const { container } = render(<EventTimeline {...timelineProps(events)} session={session('completed')} />);
+
+    fireEvent.click(screen.getByText('Edited 1 file and had 1 action denied'));
+    const [denied, made] = container.querySelectorAll('.code-step');
+    expect(denied).toHaveTextContent('Denied change to denied.txt');
+    expect(denied).not.toHaveTextContent('+1');
+    expect(made).toHaveTextContent('Created made.txt');
+    expect(made).toHaveTextContent('+1');
   });
 
   it('names context compaction in the headline without splitting the work', () => {
@@ -447,8 +504,43 @@ describe('EventTimeline', () => {
     const tool = { ...event(1, 'tool', ''), item_id: 't1', data: { type: 'mcpToolCall', server: 'linear', tool: 'get_issue' } };
     const { container } = render(<EventTimeline {...timelineProps([tool])} session={session('completed')} />);
 
-    expect(container.querySelector('.code-activity-group summary')).toBeNull();
+    expect(container.querySelector('.code-activity-group button')).toBeNull();
     expect(container.querySelector('.code-activity-group__line')).toHaveTextContent('Called linear · get_issue');
+  });
+
+  it('matches the primary patch and keeps same-named files in other workspaces', () => {
+    const first = { workspace_index: 0, relative_path: 'notes.txt', path: 'repo (1)/notes.txt', additions: 1 };
+    const second = { ...first, workspace_index: 1, path: 'repo (2)/notes.txt', additions: 2 };
+    const events = [
+      event(1, 'user_message', 'Write both notes'),
+      event(2, 'diff', 'diff --git a/notes.txt b/notes.txt\n@@ -0,0 +1 @@\n+one'),
+      event(3, 'agent_message', 'Done'),
+      { ...event(4, 'diff', ''), data: { untracked_files: [first, second, second] } },
+    ];
+    render(<EventTimeline {...timelineProps(events)} session={session('completed')} />);
+    expect(screen.getByText('Edited 2 files')).toBeInTheDocument();
+    expect(screen.getByText(first.path)).toBeInTheDocument();
+    expect(screen.getByText(second.path)).toBeInTheDocument();
+  });
+
+  it('counts new files once and keeps them with the turn that created them', () => {
+    const events = [
+      event(1, 'user_message', 'Fix add'),
+      event(2, 'diff', 'diff --git a/math.mjs b/math.mjs\n@@ -1 +1 @@\n-old\n+new'),
+      event(3, 'agent_message', 'Fixed'),
+      { ...event(4, 'diff', ''), data: { untracked_files: [
+        { path: 'math.mjs', additions: 1 }, { path: 'local-only.txt', additions: 1 },
+      ] } },
+      event(5, 'user_message', 'Add notes'),
+      event(6, 'agent_message', 'Added notes'),
+      { ...event(7, 'diff', ''), data: { untracked_files: [{ path: 'notes.txt', additions: 2 }] } },
+    ];
+    render(<EventTimeline {...timelineProps(events)} session={session('completed')} />);
+    expect(screen.getByText('Edited 2 files')).toBeInTheDocument();
+    expect(screen.getByText('Edited 1 file')).toBeInTheDocument();
+    for (const name of ['math.mjs', 'local-only.txt', 'notes.txt']) {
+      expect(screen.getAllByText(name)).toHaveLength(1);
+    }
   });
 
   it('folds a finished turn under how long it worked, and lists the files it changed', () => {
@@ -510,7 +602,7 @@ describe('EventTimeline', () => {
       { ...event(4, 'agent_message', 'Fixed a.ts.'), item_id: 'answer', timestamp: '2026-08-21T09:01:00Z' },
     ];
     const view = render(<EventTimeline {...timelineProps(events.slice(0, 3))} session={session('running')} />);
-    expect(view.container.querySelector('.code-activity-group.is-failed')).not.toHaveAttribute('open');
+    expect(view.container.querySelector('.code-activity-group.is-failed')).not.toHaveAttribute('data-open');
     expect(screen.getByText('1 failed')).toBeInTheDocument();
     expect(screen.queryByText('Exit code 1')).toBeNull();
 
@@ -518,12 +610,12 @@ describe('EventTimeline', () => {
     fireEvent.click(screen.getByText('Worked for 1m 0s'));
     const group = view.container.querySelector('.code-activity-group.is-failed');
     expect(group).not.toBeNull();
-    expect(group).not.toHaveAttribute('open');
+    expect(group).not.toHaveAttribute('data-open');
     expect(screen.getByText('1 failed')).toBeInTheDocument();
     expect(screen.queryByText('Exit code 1')).toBeNull();
 
     fireEvent.click(screen.getByText('1 failed'));
-    expect(group).toHaveAttribute('open');
+    expect(group).toHaveAttribute('data-open');
     const step = screen.getByRole('button', { name: /npm test/ });
     expect(step).toHaveAttribute('aria-expanded', 'false');
     fireEvent.click(step);
@@ -603,7 +695,7 @@ describe('EventTimeline', () => {
 
     expect(screen.getByRole('status')).toHaveTextContent('Running npm test');
     expect(screen.queryByText('The coding agent is working…')).toBeNull();
-    expect(screen.queryByText('npm test', { selector: '.code-step__target' })).toBeNull();
+    expect(screen.queryByText('npm test', { selector: '.step-row__target' })).toBeNull();
   });
 
   it('shows parallel Codex work as one compact, live status card', () => {

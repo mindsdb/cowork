@@ -9,7 +9,6 @@ describe('ComposerAddMenu', () => {
     render(<ComposerAddMenu disabled={false} onAttach={onAttach} onPlanChange={onPlanChange} />);
     await user.click(screen.getByRole('button', { name: 'Add to prompt' }));
     expect(await screen.findByRole('menu')).toBeInTheDocument();
-    expect(screen.getByText('Add')).toBeInTheDocument();
     expect(screen.getAllByRole('menuitem')).toHaveLength(2);
     await user.click(screen.getByRole('menuitem', { name: 'Plan mode' }));
     expect(onPlanChange).toHaveBeenCalledExactlyOnceWith(true);

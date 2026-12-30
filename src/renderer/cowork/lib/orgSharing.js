@@ -13,7 +13,7 @@
 import {
   isGeneratedPersonalOrgName, isIdOrganizationName, organizationLabel, orgDisplayName, personalOrgName,
 } from '../../../shared/minds-orgs';
-import { canUseSharedResource } from './sharedResourceAccess';
+import { canUseSharedResource, isReservedProjectName } from './sharedResourceAccess';
 import { isSharedArtifactRole } from './artifactAuthorship';
 import {
   MINDSHUB_ERROR_CODE,
@@ -170,7 +170,7 @@ export function mindsHubRetryHelps(failure) {
 }
 
 /** What sharing with everyone at the org needs, per kind of thing shared. */
-export const SHARED_KIND = Object.freeze({ SKILL: 'skill', ARTIFACT: 'artifact', PROJECT: 'project' });
+export const SHARED_KIND = Object.freeze({ SKILL: 'skill', ARTIFACT: 'artifact', PROJECT: 'project', DATASOURCE: 'datasource' });
 
 /* A project shares with everyone under the same permission an artifact does
    (ENG-4943: cowork-server refuses it with the same code). */
@@ -178,8 +178,11 @@ const sharesLikeArtifact = (kind) => kind === SHARED_KIND.ARTIFACT || kind === S
 
 /** Whether the caller may share `kind` with everyone at the org:
     `canShareSkillsOrg` for a skill, `canShareArtifactsOrg` for an artifact
-    or a project. */
+    or a project, always for a database connection. */
 export function canShareWithOrg(capabilities, kind) {
+  // Auth answers whether the caller may share a database connection at all,
+  // with no separate rule for everyone; the Share button shows only then.
+  if (kind === SHARED_KIND.DATASOURCE) return true;
   return sharesLikeArtifact(kind)
     ? capabilities?.canShareArtifactsOrg === true
     : capabilities?.canShareSkillsOrg === true;
@@ -215,8 +218,9 @@ export const offersViewerAnalytics = (mode) => mode !== AUDIENCE_CHOICE.PRIVATE 
 
 /** The private choice's title, on every surface. */
 export const onlyMeTitle = () => tr('onlyMeTitle');
-/** Its second line, for a skill and for an artifact. */
-export const onlyMeDesc = (kind) => tr(kind === SHARED_KIND.SKILL ? 'onlyMeDesc.skill' : 'onlyMeDesc.artifact');
+/** Its second line: something used rather than opened (a skill, a
+    database connection) reads "Nobody else can use it". */
+export const onlyMeDesc = (kind) => tr(kind === SHARED_KIND.SKILL || kind === SHARED_KIND.DATASOURCE ? 'onlyMeDesc.skill' : 'onlyMeDesc.artifact');
 
 /* A skill shared with teams or with everyone is recalled when it's relevant
    to a task. Someone allowed to may make it "always on": part of every task
@@ -546,12 +550,33 @@ export function groupArtifactsBySection(artifacts) {
 /* "Yours" then "Shared by others", each holding the items `sectionOf` puts
    there under `key`, in the order given; empty ones left out. Artifacts and
    projects (ENG-4943) group the same way. */
-function groupBySection(items, sectionOf, key) {
+function groupBySection(items, sectionOf, key, titles = ARTIFACT_SECTION_TITLES) {
   const buckets = { mine: [], shared_with_me: [] };
   for (const item of items || []) buckets[sectionOf(item)].push(item);
   return ARTIFACT_SECTIONS
-    .map((id) => ({ id, title: ARTIFACT_SECTION_TITLES[id](), [key]: buckets[id] }))
+    .map((id) => ({ id, title: titles[id](), [key]: buckets[id] }))
     .filter((group) => group[key].length > 0);
+}
+
+/* A connection is used rather than owned by its recipients, so its second
+   section is "Shared with you". */
+const CONNECTION_SECTION_TITLES = {
+  mine: () => tr('sections.mine'),
+  shared_with_me: () => tr('sections.sharedWithYou'),
+};
+
+/**
+ * Connections in "Yours" then "Shared with you", under `connections`, empty
+ * sections left out. `section` is each row's own: a database connection
+ * shared with the caller says `shared_with_me`; every other row is theirs.
+ */
+export function groupConnectionsBySection(connections) {
+  return groupBySection(
+    connections,
+    (connection) => (connection?.section === 'shared_with_me' ? 'shared_with_me' : 'mine'),
+    'connections',
+    CONNECTION_SECTION_TITLES,
+  );
 }
 
 /* ── Projects (ENG-4943) ───────────────────────────────────────────────
@@ -656,6 +681,54 @@ export function projectShareState(project, { teams = [], orgName = null } = {}) 
     people: access.allowedUserIds.length,
   });
   return { shared: true, kind: 'specific', hint: phrase ? tr('share.with', { phrase }) : tr('share.shared') };
+}
+
+/**
+ * Who can see a project, as its access tag reads it (ENG-5823):
+ * `{ choice, count, label }`, where `label` is "Only you", "Everyone at
+ * ‹org›", or "Shared · N" for specific teams and people (N counts them, the
+ * org's default team left out). Someone the project was shared with isn't
+ * sent its lists, so theirs reads "Shared". Null without the project's
+ * `access` (desktop, an older server).
+ */
+export function projectAccessSummary(project, { teams = [], orgName = null } = {}) {
+  const choice = projectAudienceChoice(project, { teams });
+  if (!choice) return null;
+  if (choice === AUDIENCE_CHOICE.PRIVATE) return { choice, count: 0, label: i18n.t('status.badge.onlyYou', { ns: 'artifacts' }) };
+  if (choice === AUDIENCE_CHOICE.ORG) return { choice, count: 0, label: everyoneAtLabel(orgName) };
+  const access = readProjectAccess(project);
+  const count = withoutDefaultTeam(access.allowedTeamIds, teams).length + access.allowedUserIds.length;
+  return { choice, count, label: count ? tr('accessTag.sharedCount', { count }) : tr('share.shared') };
+}
+
+/** Why the caller's default project can't be shared, said when its tag is
+    clicked: it stays private until another project is the default. */
+export const defaultStaysPrivate = () => tr('accessTag.defaultStaysPrivate');
+/** Why the caller's built-in project ("My workspace") can't be shared. */
+export const builtinStaysPrivate = () => tr('accessTag.builtinStaysPrivate');
+
+/**
+ * Whether "Use as default for new tasks" is offered on `project` (ENG-5823):
+ * only when the server says so (`capabilities.canSetDefault`: the caller owns
+ * it, only they can see it, and it isn't the org's General), and not on the
+ * one that already is. An older server sends no `canSetDefault` and has no
+ * route to set one (404), so nothing is offered there.
+ */
+export function canMakeDefaultProject(project) {
+  if (!project || project.is_default || project.shared || isReservedProjectName(project.name)) return false;
+  return project.capabilities?.canSetDefault === true;
+}
+
+/**
+ * Whether moving a task from `from` to `to` lets more people see it: a task
+ * in a project only its owner sees, going to one shared with others. Returns
+ * the target's access summary then (who will see it), else null.
+ */
+export function moveRevealsTo(from, to, { teams = [], orgName = null } = {}) {
+  const target = projectAccessSummary(to, { teams, orgName });
+  if (!target || target.choice === AUDIENCE_CHOICE.PRIVATE) return null;
+  const source = projectAudienceChoice(from, { teams });
+  return source === AUDIENCE_CHOICE.PRIVATE ? target : null;
 }
 
 /**
