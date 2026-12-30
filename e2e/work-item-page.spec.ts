@@ -536,6 +536,8 @@ test("opens Send back to Plan's note under Plan's draft in a 460px popover, and 
   await expect(draft).toHaveCSS('padding', '8px 10px');
   await expect(draft.locator('p').first()).toHaveCSS('margin-top', '4px');
   await expect(draft.locator('li').nth(1)).toHaveCSS('margin-top', '0px');
+  /* --ink, as Details draws the same draft's code. */
+  await expect(draft.locator('code').first()).toHaveCSS('color', 'rgb(242, 246, 255)');
   expect((await box(popover.locator('.factory-ask__send-back-frame'))).height).toBeLessThanOrEqual(135);
   expect(await draft.evaluate(node => node.scrollHeight > node.clientHeight)).toBe(true);
   const note = popover.getByRole('textbox', { name: 'Note for Plan’s new run' });

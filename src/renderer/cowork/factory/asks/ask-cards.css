@@ -1279,7 +1279,8 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
 .factory-ask-details__text p { margin: 0 0 6px; }
 .factory-ask-details__text :is(ol, ul) { margin: 0 0 6px; padding-left: 22px; }
 .factory-ask-details__text li { margin: 0 0 3px; }
-.factory-ask-details__text :not(pre) > code {
+/* Send back's popover draws the same text, so its code reads the same. */
+:is(.factory-ask-details__text, .factory-ask__send-back-report) :not(pre) > code {
   padding: 0 4px;
   border-radius: 4px;
   background: var(--surface-3);
