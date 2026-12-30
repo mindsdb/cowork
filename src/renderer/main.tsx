@@ -1,4 +1,4 @@
-import { StrictMode } from 'react';
+import { AppRoot } from './AppRoot';
 import { createRoot } from 'react-dom/client';
 import App from './App';
 // NOTE: the `import App` above pulls in the app's CSS first (App.tsx →
@@ -100,9 +100,9 @@ if (typeof window !== 'undefined' && !window.antontron) {
   // Portuguese user never sees an English flash. Bounded and never rejects.
   void whenI18nReady().then(() => {
     createRoot(document.getElementById('root')!).render(
-      <StrictMode>
+      <AppRoot>
         <App />
-      </StrictMode>
+      </AppRoot>
     );
   });
 }

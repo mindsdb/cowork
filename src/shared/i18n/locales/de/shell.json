@@ -1,5 +1,7 @@
 {
   "common": {
+    "renderFailed": "Etwas ist schiefgelaufen.",
+    "reloadApp": "App neu laden",
     "cancel": "Abbrechen",
     "delete": "Löschen",
     "remove": "Entfernen",

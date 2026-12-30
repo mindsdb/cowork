@@ -25,7 +25,8 @@
 //   - First-paint theme bootstrap (avoids palette flash).
 //   - Tailwind + cowork tokens loaded in the same order.
 
-import { StrictMode, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
+import { AppRoot } from './AppRoot';
 import { createRoot } from 'react-dom/client';
 import { ReactKeycloakProvider } from '@react-keycloak/web';
 // Order matters: globals/skin/styles first, Tailwind utilities LAST so
@@ -160,7 +161,7 @@ const root = document.getElementById('root')!;
 // Load the user's language before the first paint (bounded, never rejects).
 void whenI18nReady().then(() => {
   createRoot(root).render(
-    <StrictMode>
+    <AppRoot>
       {legacyTenant || codeFixture ? (
         page
       ) : mobileShell ? (
@@ -185,6 +186,6 @@ void whenI18nReady().then(() => {
           {signingUp ? <SignUpGate>{page}</SignUpGate> : page}
         </ReactKeycloakProvider>
       )}
-    </StrictMode>
+    </AppRoot>
   );
 });
