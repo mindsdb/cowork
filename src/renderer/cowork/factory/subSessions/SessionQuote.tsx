@@ -11,7 +11,7 @@ export function SessionQuote({ text }: { text: string }) {
   const { t } = useTranslation('chat');
   const { ref, clampProps, collapsed, overflowing, toggle } = useClamp(QUOTE_MAX_PX, text);
   return <blockquote className="factory-session-quote">
-    <div ref={ref} {...clampProps}><p>{text}</p></div>
+    <div ref={ref} {...clampProps}>{text}</div>
     {overflowing && <button type="button" className="text-clamp-more" aria-expanded={!collapsed} onClick={toggle}>
       {t(collapsed ? 'userTurn.showMore' : 'userTurn.showLess')}</button>}
   </blockquote>;

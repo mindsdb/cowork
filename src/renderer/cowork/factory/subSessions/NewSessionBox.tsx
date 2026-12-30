@@ -15,7 +15,6 @@ import { useTranslation } from '../../../lib/i18n';
 import { factoryLaunch } from '../../../platform/host';
 import Button from '../../components/ui/Button';
 import { Textarea } from '../../components/ui/Input';
-import Kbd from '../../components/ui/Kbd';
 import { OutsidePressLayer } from '../../components/ui/OutsidePressLayer';
 import Spinner from '../../components/ui/Spinner';
 import { useToastManager } from '../../components/ui/Toast';
@@ -203,7 +202,7 @@ function NewSessionBox({ parent, request, draft, onDraft, onClose, onStarted, mo
               : opening && !busy && <div className="factory-new-session__notes"><HostedStartNotes start={start} agent={title} handoffAgent={title} /></div>}
             <div className="factory-new-session__foot">
               {busy && opening?.folder === 'worktrees' && <span role="status" className="factory-new-session__making"><Spinner />{t('session.start.copying')}</span>}
-              <Button size="sm" variant="primary" disabled={!start.canStart} onClick={submit}>{label}{!busy && <Kbd aria-hidden="true">⌘↵</Kbd>}</Button>
+              <Button size="sm" variant="primary" disabled={!start.canStart} onClick={submit}>{label}{!busy && <kbd aria-hidden="true">⌘↵</kbd>}</Button>
             </div>
           </Popover.Popup>
         </Popover.Positioner>
