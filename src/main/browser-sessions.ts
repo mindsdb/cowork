@@ -44,7 +44,7 @@ import {
   type WaitFor,
 } from '../shared/browser-contract';
 import { diagnostic } from '../shared/diagnostics';
-import { type HandOverWatch, WATCH_TICK_MS, watchTick } from './browser-handover-watch';
+import { type HandOverWatch, promisesHandBack, WATCH_TICK_MS, watchesUntouched, watchTick } from './browser-handover-watch';
 import { refusedDestination } from './browser-profile';
 import type { Screenshot } from './browser-screenshot';
 
@@ -525,7 +525,7 @@ export class BrowserSessions {
   control(id: string, request: ControlRequest): ControlAnswer {
     const session = this.ensure(id);
     const control = this.setControl(session, request.holder, request.reason, 'agent', request.waitFor);
-    const watching = session.watch !== null;
+    const watching = promisesHandBack(session.watch);
     if (session.watch) void this.readWatched(session);
     return { ...control, watching };
   }
@@ -545,7 +545,7 @@ export class BrowserSessions {
     if (session.watch !== watch || session.control.seq !== watch.seq || !this.sessions.has(session.id)) return;
     const verdict = watchTick(watch, page, { now: this.now(), lastPersonInputAt: session.lastPersonInputAt });
     if (verdict === 'hand_back') {
-      const untouched = 'page' in watch.waitFor && watch.waitFor.page === 'changes_untouched';
+      const untouched = watchesUntouched(watch.waitFor);
       this.setControl(session, 'agent', '', 'person', undefined, untouched);
     } else if (verdict === 'stop') {
       session.watch = null;
@@ -842,7 +842,7 @@ export class BrowserSessions {
       canGoForward: view.canGoForward(),
       tabs: session.tabs.map((t) => this.tabOf(t, session)),
       control: { ...session.control },
-      watching: session.watch !== null,
+      watching: promisesHandBack(session.watch),
       login: session.login ? { host: session.login.host } : null,
       downloads: [...session.downloads],
     };

@@ -138,7 +138,11 @@ describe('a hand-over that comes back by itself', () => {
 
   it('a page that changes while the person does nothing hands back, marked untouched', async () => {
     const w = watched();
-    w.sessions.control('t-a', { holder: 'human', reason: 'Sign in', waitFor: { page: 'changes_untouched' } });
+    const handed = w.sessions.control('t-a', { holder: 'human', reason: 'Sign in', waitFor: { page: 'changes_untouched' } });
+    // Watched, yet never promised: the person's first act leaves it to Done, so the pane and the card both say Done.
+    expect(handed.watching).toBe(false);
+    expect(w.sessions.stateOf('t-a')?.watching).toBe(false);
+    expect(w.ticks).toHaveLength(1);
     await w.sessions.tickWatches();
     // A mouse move or a wheel never reaches personInput, so it holds nothing off.
     w.set(page([{ id: 1, role: 'textbox', name: 'Email' }], 'https://united.test/signin'));

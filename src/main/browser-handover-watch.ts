@@ -81,11 +81,23 @@ export interface HandOverWatch {
 /** Hand back now, keep watching, or end the watch and leave the hand-over to Done. */
 export type WatchVerdict = 'hand_back' | 'wait' | 'stop';
 
+/** Whether the watch is for a page that changes while the person does nothing. */
+export function watchesUntouched(waitFor: WaitFor): boolean {
+  return 'page' in waitFor && waitFor.page === 'changes_untouched';
+}
+
+/** Whether the person is told the browser comes back by itself once they did
+    what the hand-over asks. An untouched watch never is: it ends at their
+    first act, and only Done hands back from then on. */
+export function promisesHandBack(watch: HandOverWatch | null): boolean {
+  return watch !== null && !watchesUntouched(watch.waitFor);
+}
+
 /**
  * One tick's verdict. Updates the watch's baseline and last key.
  */
 export function watchTick(watch: HandOverWatch, page: PageSnapshot, { now, lastPersonInputAt }: { now: number; lastPersonInputAt: number }): WatchVerdict {
-  const untouched = 'page' in watch.waitFor && watch.waitFor.page === 'changes_untouched';
+  const untouched = watchesUntouched(watch.waitFor);
   const acted = lastPersonInputAt > watch.handedAt;
   if (untouched && acted) return 'stop';
   const key = pageKey(page);
