@@ -7,12 +7,13 @@ import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from '@testing-library/react';
 
-const platform = vi.hoisted(() => ({ isElectron: false, isMac: false }));
+const platform = vi.hoisted(() => ({ isElectron: false, isMac: false, isLinux: false }));
 vi.mock('../../../platform/host', () => ({
   host: {
     isWeb: true,
     get isElectron() { return platform.isElectron; },
     isMac: () => platform.isMac,
+    hasWindowButtonOverlay: () => platform.isLinux,
     getApiOrigin: () => 'https://cowork.example',
   },
 }));
@@ -76,7 +77,7 @@ describe('the action line', () => {
   });
 });
 
-describe('the header under a Mac window\'s buttons', () => {
+describe('the header under the window\'s buttons', () => {
   const corner = (layout) => {
     render(<ArtifactViewerHeader {...props()} layout={layout} />);
     return document.querySelector('.artifact-viewer-topbar').getAttribute('data-corner');
@@ -89,6 +90,14 @@ describe('the header under a Mac window\'s buttons', () => {
       expect(corner(full)).toBe('window');
       expect(css).toMatch(/\.artifact-viewer-topbar\[data-corner='window'\] \{[^}]*padding-left: 103px/);
     } finally { Object.assign(platform, { isElectron: false, isMac: false }); }
+  });
+
+  it('clears the desktop\'s own buttons at either end when the viewer fills the window on Linux', () => {
+    Object.assign(platform, { isElectron: true, isLinux: true });
+    try {
+      expect(corner(full)).toBe('window-buttons');
+      expect(css).toMatch(/\[data-corner='window-buttons'\] \{[^}]*--window-controls-start[^}]*--window-controls-end/);
+    } finally { Object.assign(platform, { isElectron: false, isLinux: false }); }
   });
 
   it('keeps its own padding at the modal\'s size, on Windows and on the web', () => {

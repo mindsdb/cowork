@@ -1,3 +1,6 @@
+import { useLayoutEffect, useRef } from 'react';
+
+import { reportTitleRow } from '../lib/titleRow';
 import Ico from './Icons';
 import { Tooltip } from './ui';
 import { useAppHeaderSlots } from './appHeader';
@@ -11,8 +14,16 @@ import { useAppHeaderSlots } from './appHeader';
 // rule for buttons.
 export default function AppTitlebar({ onOpenDrawer = null, openDrawerLabel = '', shortcut = '' }) {
   const { setHeader } = useAppHeaderSlots();
+  const row = useRef(null);
+  // Factory's row is shorter, and the window buttons drawn over it on Linux follow.
+  useLayoutEffect(() => {
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(reportTitleRow);
+    observer.observe(row.current);
+    return () => observer.disconnect();
+  }, []);
   return (
-    <div className={`app-titlebar${onOpenDrawer ? ' has-drawer' : ''}`} data-testid="app-titlebar">
+    <div ref={row} className={`app-titlebar${onOpenDrawer ? ' has-drawer' : ''}`} data-testid="app-titlebar">
       {onOpenDrawer && (
         <div className="app-titlebar__lead">
           <Tooltip content={shortcut ? `${openDrawerLabel}  (${shortcut})` : openDrawerLabel}>

@@ -20,7 +20,14 @@
    the shell's open-sidebar icon sits beside them (x 103; the buttons end near
    x 80), and its bare stretches drag the window. */
 .doc-root[data-corner='window'] > .doc-header { height: 62px; padding-left: 103px; -webkit-app-region: drag; }
-.doc-root[data-corner='window'] > .doc-header :is(button, a, input) { -webkit-app-region: no-drag; }
+/* Linux draws the desktop's own buttons over it instead, at either end. */
+.doc-root[data-corner='window-buttons'] > .doc-header {
+  height: 62px;
+  padding-left: calc(var(--space-4) + var(--window-controls-start));
+  padding-right: calc(var(--space-2-5) + var(--window-controls-end));
+  -webkit-app-region: drag;
+}
+.doc-root:is([data-corner='window'], [data-corner='window-buttons']) > .doc-header :is(button, a, input) { -webkit-app-region: no-drag; }
 /* Expanded to the main column's edge. The window's corner belongs to the sidebar or the titlebar row above, so the
    header keeps its own inset. */
 .doc-root[data-corner='main'] > .doc-header { padding-left: 16px; }

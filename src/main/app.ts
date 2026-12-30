@@ -173,6 +173,7 @@ import { spawn as spawnProcess } from 'child_process';
 import { markDownloaded } from './download-quarantine';
 import { secondLaunchHandler, whyLockRefused } from './single-instance';
 import { watchAllContents, watchMainLag } from './app-health';
+import { fitWindowButtons, windowFrame } from './title-bar';
 
 /* One Cowork per build kind. A second launch hands over to the first window and
    exits before it is ready, so it never starts a server of its own or stops the
@@ -859,15 +860,7 @@ function createWindow() {
     minWidth: 720,
     minHeight: 440,
     icon,
-    titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
-    // Embed the macOS traffic lights in the renderer's titlebar row
-    // (--titlebar-h, 64px). Coordinates are window-relative and set the
-    // buttons' frame, which sits taller than the 12px lights: y:24 puts their
-    // centre on the row's centre line (32px), level with the sidebar's toggle
-    // and switch. x:26 is the sidebar's content line, so the lights head its
-    // column. The sidebar's head row starts past them (titlebarLightsInset in
-    // App.jsx).
-    trafficLightPosition: process.platform === 'darwin' ? { x: 26, y: 24 } : undefined,
+    ...windowFrame(),
     backgroundColor: '#0a0a0f',
     show: false,
     webPreferences: mainWindowWebPreferences(getServerPort(), computerControlArgument(computerControl.supported(), DEV_HELPER_OS, computerOs?.os ?? null)),
@@ -2105,8 +2098,12 @@ function setupIPC() {
   });
 
   const hostedClaude = anthropicTerminalClient(runningServerPort, authHeader, () => desktopIdentityFromToken(getAccessToken()));
-  const isTerminalWindow = (event: Electron.IpcMainInvokeEvent) =>
+  const isTerminalWindow = (event: Pick<Electron.IpcMainInvokeEvent, 'senderFrame'>) =>
     !!mainWindow && !mainWindow.isDestroyed() && !!event.senderFrame && event.senderFrame === mainWindow.webContents.mainFrame;
+
+  ipcMain.on(IPC.APP_TITLE_ROW, (event, row: unknown) => {
+    if (mainWindow && isTerminalWindow(event)) fitWindowButtons(mainWindow, row);
+  });
 
   ipcMain.handle(IPC.CODING_TERMINAL_MODE, (event, taskId: string) => isTerminalWindow(event) ? getCodingTerminalMode(taskId) : null);
   ipcMain.handle(IPC.CODING_TERMINAL_START, (event, taskId: string, opts: CodingTerminalOptions, cols: number, rows: number) => {
@@ -2582,6 +2579,15 @@ app.whenReady().then(async () => {
         { role: 'zoomIn' },
         { role: 'zoomOut' },
         { role: 'resetZoom' },
+        /* Linux's window has no menu bar, so F10 opens the menu, as it opens a
+           menu bar there, and Ctrl+= zooms in without Shift. A terminal that
+           has the focus keeps F10. */
+        ...(process.platform === 'linux' ? [
+          { label: 'Open Menu', accelerator: 'F10', visible: false, click: () => {
+            if (mainWindow) Menu.getApplicationMenu()?.popup({ window: mainWindow, x: 0, y: 0 });
+          } },
+          { role: 'zoomIn', accelerator: 'CmdOrCtrl+=', visible: false },
+        ] satisfies Electron.MenuItemConstructorOptions[] : []),
       ],
     },
     { role: 'windowMenu' },

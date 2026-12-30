@@ -66,6 +66,14 @@ const SIZES = {
   lg: { width: 'min(1080px, 94vw)', maxHeight: 'min(820px, 88vh)' },
 };
 
+// How tall a dialog can be and stay clear of the window buttons that Linux
+// draws over the page's top end. Elsewhere the variable is 0 (globals.css) and
+// no dialog is this tall. A dialog at the left or the top doesn't reach them.
+const CLEAR_OF_WINDOW_BUTTONS: Partial<Record<NonNullable<ModalProps['placement']>, string>> = {
+  center: 'calc(100dvh - 2 * var(--window-controls-height, 0px))',
+  right: 'calc(100dvh - 16px - var(--window-controls-height, 0px))',
+};
+
 // Z-index layer map. Codified so adding a new modal doesn't mean
 // guessing — pick `default` for content, `system` only when the
 // modal must overlay the title bar / legal viewer / onboarding.
@@ -172,6 +180,9 @@ export function Modal({
   // the box the keyboard leaves and clears the status bar and home indicator.
   // Small modals (confirmations) stay cards.
   const { isMobile } = useBreakpoint();
+  const cap = CLEAR_OF_WINDOW_BUTTONS[placement];
+  const tallest = maxHeight || sz.maxHeight;
+  const cappedMaxHeight = cap ? `min(${typeof tallest === 'number' ? `${tallest}px` : tallest}, ${cap})` : tallest;
   const sheet = fullBleed || (isMobile && size !== 'sm' && placement === 'center');
   const backdropCloses = dismissible && closeOnBackdrop;
   const escCloses = dismissible && closeOnEsc;
@@ -262,11 +273,11 @@ export function Modal({
           onMouseDown={(event) => { if (event.detail >= 2 && event.target === event.currentTarget) event.preventDefault(); }}
           style={{
             position: 'fixed', inset: 0, zIndex: z,
-            display: 'flex', alignItems: placement === 'top' || sheet ? 'flex-start' : placement === 'bottom' ? 'flex-end' : 'center',
+            display: 'flex', alignItems: placement === 'top' || sheet ? 'flex-start' : placement === 'bottom' || placement === 'right' ? 'flex-end' : 'center',
             justifyContent: placement === 'left' ? 'flex-start' : placement === 'right' ? 'flex-end' : 'center',
             // `top`: command-palette anchoring, so the box grows downward as results arrive.
             ...(placement === 'top' ? { paddingTop: 'min(14vh, 120px)' } : {}),
-            ...(placement === 'right' ? { paddingRight: 8 } : {}),
+            ...(placement === 'right' ? { paddingRight: 8, paddingBottom: 8 } : {}),
             ...slotStyles?.viewport,
             ...(placement === 'left' ? {
               paddingLeft: `max(8px, min(${leftOffset}px, calc(100vw - ${typeof width === 'number' ? `${width}px` : width || sz.width} - 8px)))`,
@@ -294,7 +305,7 @@ export function Modal({
                   }
                 : {
                     width: width || sz.width,
-                    ...(height ? { height } : { maxHeight: maxHeight || sz.maxHeight }),
+                    ...(height ? { height, maxHeight: cap } : { maxHeight: cappedMaxHeight }),
                     background: 'var(--surface)',
                     border: '1px solid var(--line)',
                     borderRadius: placement === 'bottom' ? '18px 18px 0 0' : 14,

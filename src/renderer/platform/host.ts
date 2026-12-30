@@ -27,6 +27,7 @@ import type { CoordinatorLineBox, PlanLineKind } from '../../shared/factory-send
 import type { KeptLine } from '../../shared/factory-contract';
 import { isFactoryAccountState, type FactoryAccountState } from '../../shared/factory-account';
 import type { UserTerminalBridge } from '../../shared/user-terminal';
+import type { TitleRow } from '../../shared/title-row';
 import type { CodeFolderPickOptions, CodeFolderPickResult } from '../../shared/code-folder-pick';
 import type {
   ServerControlResult, ServerCrash, ServerDiagnostics, ServerStartOptions, ServerState,
@@ -277,6 +278,17 @@ export function getPlatform(): PlatformId {
 
 export function isMac(): boolean {
   return getPlatform() === 'darwin';
+}
+
+/** Whether the desktop's own window buttons are drawn over the page, as they
+    are on Linux. A Mac's traffic lights have their own fixed room. */
+export function hasWindowButtonOverlay(): boolean {
+  return isElectron && typeof bridge.reportTitleRow === 'function';
+}
+
+/** The title row on screen now, which the window buttons drawn over it fit. */
+export function reportTitleRow(row: TitleRow): void {
+  if (hasWindowButtonOverlay()) bridge.reportTitleRow(row);
 }
 
 /** A Mac whose shell says it runs on an Intel processor. A shell that
@@ -3100,6 +3112,8 @@ export const host = {
   getPlatform,
   isMac,
   isIntelMac,
+  hasWindowButtonOverlay,
+  reportTitleRow,
   getApiOrigin,
   isLocalApiOrigin,
   accountOwnershipPending,

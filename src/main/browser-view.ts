@@ -261,6 +261,7 @@ export class ElectronTab implements TabView {
     contents.on('dom-ready', () => {
       this.documentState.ready = true;
       this.watchSecrets();
+      this.keepClicks();
       this.stepWatch?.navigationEnded();
     });
     contents.on('did-stop-loading', () => this.stepWatch?.navigationEnded());
@@ -445,6 +446,16 @@ export class ElectronTab implements TabView {
     };
     watch().catch((error: unknown) => {
       diagnostic('main.browser-view', 'INFO', 'browser_view_secret_watch_did_not_start', error);
+    });
+  }
+
+  /* On Linux, a site's own drag region outlives its page in a window with no
+     native title bar, and then no view of the window gets clicks
+     (electron/electron#54743), so a site declares none. */
+  private keepClicks(): void {
+    if (process.platform !== 'linux') return;
+    this.contents.insertCSS('* { -webkit-app-region: no-drag !important; }', { cssOrigin: 'user' }).catch((error: unknown) => {
+      diagnostic('main.browser-view', 'INFO', 'browser_view_drag_region_not_cleared', error);
     });
   }
 

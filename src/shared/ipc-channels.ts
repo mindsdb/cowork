@@ -358,6 +358,8 @@ export const IPC = {
   // MacWebContentsOcclusion disabled, so on macOS `document.visibilityState`
   // never reports a hidden or minimized window; polling gates combine both.
   APP_WINDOW_VISIBILITY: 'app:window-visibility',
+  // Renderer → main, Linux only: the title row on screen, which the window's buttons fit (title-bar.ts).
+  APP_TITLE_ROW: 'app:title-row',
 
   // First-class Code workspace (independent from the parked Coding Mode MVP).
   CODE_PICK_FOLDER: 'code:pick-folder',

@@ -76,6 +76,12 @@
      controls aligned to the sidebar's right edge land on the pixel grid and
      their 1px icon strokes stay crisp. */
   --titlebar-h:   64px;
+  /* The room that the desktop's own window buttons take over the page's top
+     row, where the window draws them there (Linux, src/main/title-bar.ts).
+     All 0 everywhere else, and in full screen, which hides the buttons. */
+  --window-controls-start:  env(titlebar-area-x, 0px);
+  --window-controls-end:    calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw));
+  --window-controls-height: env(titlebar-area-height, 0px);
   --sidebar-w:    clamp(268px, 24vw, 344px);
 
   /* Stone */
@@ -545,6 +551,8 @@ input, textarea { font-family: inherit; }
   flex: none;
   display: flex;
   align-items: stretch;
+  box-sizing: border-box;
+  padding-right: var(--window-controls-end);
   -webkit-app-region: drag;
   position: relative;
   z-index: 2;
@@ -597,6 +605,7 @@ input, textarea { font-family: inherit; }
 .app-sidebar__head {
   height: var(--titlebar-h);
   margin-bottom: -5px;
+  margin-left: var(--window-controls-start);
   flex: none;
   display: flex;
   align-items: center;
@@ -2173,7 +2182,8 @@ body.custom-bg-active .app-sidebar::before {
    behind it just muddied the wash-on-wash. The 3% cyan --sidebar-bg
    tint keeps the panel in the family. (The 8-bit skin draws its own
    fainter halo — self-contained in skin-8bit.css.) */
-.app-sidebar { position: relative; }
+/* Collapsed to the rail, it is still as wide as window buttons on its side. */
+.app-sidebar { position: relative; min-width: var(--window-controls-start); }
 .app-sidebar > * { position: relative; z-index: 1; }
 
 /* Onboarding "Get to know Cowork" card.
@@ -2352,7 +2362,8 @@ body .first-artifact-tip .btn:focus-visible { box-shadow: 0 0 0 2px var(--surfac
   gap: var(--space-0-5);
   height: 100%;
   min-height: 0;
-  padding: var(--space-2-5) 0 var(--space-3);
+  /* Below window buttons on its side, as the traffic lights' strip is. */
+  padding: calc(var(--space-2-5) + min(40px, var(--window-controls-start))) 0 var(--space-3);
   overflow-x: hidden;
   overflow-y: auto;
   scrollbar-width: none;

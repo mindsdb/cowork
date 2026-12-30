@@ -51,6 +51,7 @@ const electron = vi.hoisted(() => {
     isLoading() { return this.loading; }
     stop = vi.fn(() => { this.loading = false; });
     isDestroyed() { return this.destroyed; }
+    insertCSS = vi.fn<(css: string, options?: { cssOrigin?: string }) => Promise<string>>(async () => 'css-key');
     close() { this.destroyed = true; }
     reload = vi.fn();
     reloadIgnoringCache = vi.fn();
@@ -213,6 +214,17 @@ describe('ElectronTab', () => {
     const page = await tab.read(100);
     expect(page.challenges).toEqual([{ host: 'challenges.cloudflare.com', kind: 'cloudflare' }]);
     expect(frame.executeJavaScript).not.toHaveBeenCalled();
+  });
+
+  it.each([['linux', 1], ['darwin', 0], ['win32', 0]] as const)('on %s, clears each document\'s own drag region %i time(s) as it loads', (platform, times) => {
+    const real = process.platform;
+    Object.defineProperty(process, 'platform', { value: platform });
+    try {
+      const { contents } = setup();
+      contents.listeners['dom-ready'][0]();
+      expect(contents.insertCSS).toHaveBeenCalledTimes(times);
+      if (times) expect(contents.insertCSS).toHaveBeenCalledWith(expect.stringContaining('no-drag !important'), { cssOrigin: 'user' });
+    } finally { Object.defineProperty(process, 'platform', { value: real }); }
   });
 
   it('starts the secret-field watch as each document loads, and when asked', () => {

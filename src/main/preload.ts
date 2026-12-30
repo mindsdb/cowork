@@ -6,6 +6,7 @@ import type { ServerStartOptions, ServerState } from '../shared/server-status';
 import type { CodeFolderPickOptions } from '../shared/code-folder-pick';
 import type { TaskWork } from './coding-workspace';
 import type { DockOp } from '../shared/widget-dock';
+import type { TitleRow } from '../shared/title-row';
 import type { CallAction, CallState, MainCallAction, ComputerControlBridge, ComputerStatus, PillRect, TalkEdge, WidgetEvent } from '../shared/computer-contract';
 import { electronHostsInAppBrowser, type BrowserLoginAnswer, type BrowserViewState, type InAppBrowserBridge, type StageBounds } from '../shared/browser-contract';
 import { factoryWorkspaceBridge, factoryNotificationBridge, factoryHealthBridge, factoryLaunchBridge, factoryRecordsBridge, factoryStartBridge, factoryTrayBridge, factorySendQueueBridge, factoryChatDraftsBridge } from './factory/preload-bridge';
@@ -464,6 +465,9 @@ contextBridge.exposeInMainWorld('antontron', {
 
   // App
   getPlatform: () => process.platform,
+  /* Only where main draws the window's buttons over the page (title-bar.ts), so
+     the page knows them by this call. */
+  reportTitleRow: process.platform === 'linux' ? (row: TitleRow) => ipcRenderer.send(IPC.APP_TITLE_ROW, row) : undefined,
   getArch: () => process.arch,
   getUIVersion: () => ipcRenderer.invoke(IPC.APP_UI_VERSION),
   openExternal: (url: string) => ipcRenderer.invoke(IPC.OPEN_EXTERNAL, url),

@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { loadSkin, persistSkin, SKIN_LOCKED, DEFAULT_SKIN, DEPLOYMENT_LOOK, SKINS } from '../../lib/skins';
 import { loadCustomTheme, persistCustomTheme, applyCustomTheme } from '../../lib/customTheme';
 import { resolveLook } from '../../lib/orgBranding';
+import { reportTitleRow } from '../lib/titleRow';
 
 // Set once the member picks a style or theme themselves, so the org's default
 // look stops applying to them. Without these, the stored value
@@ -94,6 +95,7 @@ export function useThemeSkin({ orgBranding = null, settings = null, hostedMindsH
     document.body.classList.remove('gf-theme-dark', 'gf-theme-light');
     document.body.classList.add(shown === 'light' ? 'gf-theme-light' : 'gf-theme-dark');
     document.body.dataset.theme = shown;
+    reportTitleRow();
     // Tell the gravity field to swap palettes live.
     if (window.gravityField && typeof window.gravityField.setTheme === 'function') {
       window.gravityField.setTheme(shown);

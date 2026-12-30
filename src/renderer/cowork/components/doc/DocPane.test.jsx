@@ -560,11 +560,21 @@ describe('the header in a corner something is drawn over', () => {
   it('needs no room where nothing is drawn over the window', () => {
     expect(headerCorner({ fillsWindow: true })).toBeUndefined(); // the web
     const wasElectron = host.isElectron;
-    host.isElectron = true; // Windows and Linux draw their title bar above the page
+    host.isElectron = true; // Windows draws its title bar above the page
     const isMac = vi.spyOn(host, 'isMac').mockReturnValue(false);
     try {
       expect(headerCorner({ fillsWindow: true })).toBeUndefined();
     } finally { host.isElectron = wasElectron; isMac.mockRestore(); }
+  });
+
+  it('leaves room for the desktop\'s own buttons when it fills the window on Linux', () => {
+    const wasElectron = host.isElectron;
+    host.isElectron = true;
+    const overlay = vi.spyOn(host, 'hasWindowButtonOverlay').mockReturnValue(true);
+    try {
+      expect(headerCorner({ fillsWindow: true })).toBe('window-buttons');
+      expect(headerCorner({ expanded: true })).toBe('main');
+    } finally { host.isElectron = wasElectron; overlay.mockRestore(); }
   });
 
   it('leaves room beside the open-sidebar button when expanded', () => {

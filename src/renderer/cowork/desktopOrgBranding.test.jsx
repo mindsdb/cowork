@@ -19,7 +19,7 @@ vi.mock('./api', () => ({
   updateOrgAppearance: (...a) => api.updateOrgAppearance(...a),
 }));
 vi.mock('../platform/host', () => ({
-  host: { isWeb: false, isElectron: true, isMac: () => true, openExternal: vi.fn(), getKeychainPref: vi.fn(async () => false) },
+  host: { isWeb: false, isElectron: true, isMac: () => true, hasWindowButtonOverlay: () => false, openExternal: vi.fn(), getKeychainPref: vi.fn(async () => false) },
   isElectron: true,
   openExternal: vi.fn(),
   getVersionInfo: vi.fn(async () => ({ app: '', ui: null, source: 'electron' })),
