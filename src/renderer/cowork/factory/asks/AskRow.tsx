@@ -267,8 +267,8 @@ export function isRowStartKey(event: KeyboardEvent<HTMLElement>): boolean {
 
 /** Clicks the Start of the composer kept in a row's Details, so its checks,
  * picks and in-flight guard decide the Start, as ⌘↵ on the card does. While a
- * skill warning waits for the person's confirmation, it opens the checks with
- * `onReview` instead, since the row shows no warning. */
+ * warning waits for the person's confirmation, it opens the checks with
+ * `onReview` instead, since the row lists none. */
 export function startFromRow({ state, content, onReview }: { state: StartState | null; content: HTMLElement; onReview: () => void }) {
   if (state?.canStart && state.confirms) onReview();
   else content.querySelector<HTMLButtonElement>('button[data-factory-start]')?.click();

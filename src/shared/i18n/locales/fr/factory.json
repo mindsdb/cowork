@@ -1965,6 +1965,11 @@
       "removed": "Les dépôts de cet élément de travail ont changé. Cliquez sur Réessayer pour lancer « {agent} » avec eux.",
       "notOnThem": "Les dépôts de cet élément de travail ont changé. « {agent} » n’a pas encore démarré avec eux."
     },
+    "waiting": {
+      "folder": "Un autre agent travaille dans le dossier de cette branche. « {agent} » démarre dès qu’il est inactif.",
+      "read": "Cowork n’a pas pu lire ce dont « {agent} » a besoin pour démarrer. Il réessaie de lui-même.",
+      "notSent": "« {agent} » n’a pas encore démarré. Cowork réessaie de lui-même."
+    },
     "blocked": {
       "taken": "{repo} a déjà une branche qui occupe ce nom. Modifiez le nom dans Détails.",
       "checkedOut": "{repo} est sur la branche de la PR. Basculez-le d’abord sur une autre branche.",

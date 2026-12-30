@@ -139399,6 +139399,108 @@
       "text": "cd8d2652abbe"
     }
   },
+  "factory:agentStart.waiting.folder": {
+    "de": {
+      "from": "1ca34afd5e3d",
+      "text": "e2a56911565d"
+    },
+    "es": {
+      "from": "1ca34afd5e3d",
+      "text": "56634988f015"
+    },
+    "fr": {
+      "from": "1ca34afd5e3d",
+      "text": "3a9163cebc9f"
+    },
+    "it": {
+      "from": "1ca34afd5e3d",
+      "text": "c2555c691395"
+    },
+    "ja": {
+      "from": "1ca34afd5e3d",
+      "text": "1490bc0483f1"
+    },
+    "ko": {
+      "from": "1ca34afd5e3d",
+      "text": "4a1e61eb0d83"
+    },
+    "pt-BR": {
+      "from": "1ca34afd5e3d",
+      "text": "f8e11c60fea3"
+    },
+    "zh-CN": {
+      "from": "1ca34afd5e3d",
+      "text": "2dde71850046"
+    }
+  },
+  "factory:agentStart.waiting.notSent": {
+    "de": {
+      "from": "4dd353684b96",
+      "text": "ad1b0ed44950"
+    },
+    "es": {
+      "from": "4dd353684b96",
+      "text": "3a8dc6285afa"
+    },
+    "fr": {
+      "from": "4dd353684b96",
+      "text": "43355acfa3c8"
+    },
+    "it": {
+      "from": "4dd353684b96",
+      "text": "5118ecc51732"
+    },
+    "ja": {
+      "from": "4dd353684b96",
+      "text": "db132ae23215"
+    },
+    "ko": {
+      "from": "4dd353684b96",
+      "text": "b1b25194a74c"
+    },
+    "pt-BR": {
+      "from": "4dd353684b96",
+      "text": "10296c0bf439"
+    },
+    "zh-CN": {
+      "from": "4dd353684b96",
+      "text": "3a6ba5f4aa3c"
+    }
+  },
+  "factory:agentStart.waiting.read": {
+    "de": {
+      "from": "18662c4b4487",
+      "text": "63eb21a56662"
+    },
+    "es": {
+      "from": "18662c4b4487",
+      "text": "0f4004aa3c22"
+    },
+    "fr": {
+      "from": "18662c4b4487",
+      "text": "0a35fccba724"
+    },
+    "it": {
+      "from": "18662c4b4487",
+      "text": "b5e52bf88df2"
+    },
+    "ja": {
+      "from": "18662c4b4487",
+      "text": "eecde9ebbdbe"
+    },
+    "ko": {
+      "from": "18662c4b4487",
+      "text": "8fb286603996"
+    },
+    "pt-BR": {
+      "from": "18662c4b4487",
+      "text": "a3b74eb9261c"
+    },
+    "zh-CN": {
+      "from": "18662c4b4487",
+      "text": "23ba9ba82b23"
+    }
+  },
   "factory:asks.agentKind": {
     "de": {
       "from": "e43c8f1fa546",

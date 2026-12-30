@@ -2,7 +2,7 @@ import { isAntonReopenReason, isOneOf, type FlowAgent, type StartHarness } from 
 import type { LaunchRefusal } from '../../../../shared/factory-launch';
 import type { SignOffStart } from '../asks/signOffStarts';
 import { ASK_REOPEN_REASONS, type AskReopenReason, type FactoryAsk } from '../asks/types';
-import { runsElsewhere, startRecordOf, type HeldBy, type StartRecord, type StartRecordState } from './startRecord';
+import { startGoesOn, startRecordOf, type HeldBy, type StartRecord, type StartRecordState } from './startRecord';
 
 /*
  * The start of each work item's next agent, as every list and page of the
@@ -14,10 +14,11 @@ import { runsElsewhere, startRecordOf, type HeldBy, type StartRecord, type Start
  */
 
 /* Why a start ended without its agent: what its record keeps, or the reason
-   the sidecar opened its ask again for. */
+   the sidecar opened its ask again for. `again` where the window's sender
+   starts the agent once what held it clears. */
 export type StartEnd =
   | { readonly kind: 'refused'; readonly refusal: LaunchRefusal | { readonly code: 'launch_failed'; readonly reason: AskReopenReason } }
-  | { readonly kind: 'held'; readonly held: HeldBy };
+  | { readonly kind: 'held'; readonly held: HeldBy; readonly again?: true };
 
 export interface HandoffStart {
   /* Names this start apart from the work item's other ones. */
@@ -44,7 +45,7 @@ export const NO_HANDOFF_STARTS: HandoffStarts = new Map();
 /* An agent that started while Cowork still saves its tab, and a start that
    desktop main runs since before this window loaded: the start goes on. */
 function endOf(state: StartRecordState): StartEnd | null {
-  return state.kind === 'running' || runsElsewhere({ state }) || (state.kind === 'refused' && state.refusal.code === 'row_pending') ? null : state;
+  return state.kind === 'running' || (state.kind === 'refused' && startGoesOn(state.refusal)) ? null : state;
 }
 
 /** The open ask of a hand-off's next agent. A Send back's redo is one too. */
@@ -72,11 +73,17 @@ export function needsRepositories(end: StartEnd): boolean {
     : end.refusal.code === 'branch_refused' && end.refusal.refusal.error === 'no_repository_selected';
 }
 
+/** Whether the window's sender starts the agent by itself once what held it
+ * clears, so nothing failed and nobody has to act. */
+export function startWaits(end: StartEnd): boolean {
+  return end.kind === 'held' && end.again === true;
+}
+
 /** Whether the start failed. One that needs a repository first, or whose work
  * item's repositories changed since, waits for the person, as an ask that was
  * never started does. */
 export function startFailed(end: StartEnd): boolean {
-  return !needsRepositories(end) && !(end.kind === 'held' && (end.held.by === 'reopened' || end.held.by === 'removed'));
+  return !startWaits(end) && !needsRepositories(end) && !(end.kind === 'held' && (end.held.by === 'reopened' || end.held.by === 'removed'));
 }
 
 function fromSignOff(start: SignOffStart, opened: FactoryAsk | undefined): HandoffStart {
@@ -90,9 +97,10 @@ function fromSignOff(start: SignOffStart, opened: FactoryAsk | undefined): Hando
 
 function fromRecord({ ask_id, agent, pick, state }: StartRecord): HandoffStart {
   const running = state.kind === 'running' ? state : null;
+  const since = state.kind === 'held' ? undefined : state.since;
   return {
     id: `start:${ask_id}:${running?.since ?? ''}`, agent, harness: pick.harness, ask_id, answers: [ask_id],
-    since: new Date(running?.since ?? Date.now()).toISOString(), asked: running?.stage !== 'checking', end: null,
+    since: new Date(since ?? Date.now()).toISOString(), asked: running?.stage !== 'checking', end: null,
   };
 }
 

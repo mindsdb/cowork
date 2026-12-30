@@ -1965,6 +1965,11 @@
       "removed": "Die Repositorys dieses Arbeitselements haben sich geändert. Klicken Sie auf „Erneut versuchen“, um „{agent}“ damit zu starten.",
       "notOnThem": "Die Repositorys dieses Arbeitselements haben sich geändert. „{agent}“ wurde damit noch nicht gestartet."
     },
+    "waiting": {
+      "folder": "Ein anderer Agent arbeitet im Ordner dieses Branches. „{agent}“ startet, sobald er inaktiv ist.",
+      "read": "Cowork konnte nicht lesen, was „{agent}“ zum Starten braucht. Cowork versucht es von selbst erneut.",
+      "notSent": "„{agent}“ wurde noch nicht gestartet. Cowork versucht es von selbst erneut."
+    },
     "blocked": {
       "taken": "In {repo} belegt schon ein Branch diesen Namen. Ändern Sie den Namen unter „Details“.",
       "checkedOut": "In {repo} ist der Branch des PR ausgecheckt. Wechseln Sie dort zuerst zu einem anderen Branch.",

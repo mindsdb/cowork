@@ -67,6 +67,14 @@ describe('the start of a work item’s next agent', () => {
     expect(waitingAsks(row)).toHaveLength(1);
   });
 
+  it('waits on nobody while the sender tries again', () => {
+    const record = recorded(run => run.held({ by: 'gate', hold: 'holder_busy' }, true));
+    const row = entry([next()], [record]);
+    expect(row.start?.end).toMatchObject({ kind: 'held', again: true });
+    expect(startFailed(row.start!.end!)).toBe(false);
+    expect(row.progress.segments.find(({ agent: name }) => name === 'build')?.state).toBe('not_started');
+  });
+
   it('goes on while Cowork saves the tab of an agent that started', () => {
     const record = recorded(run => run.ended({ ok: false, refusal: { code: 'row_pending', sessionId: 's1' } }));
     expect(entry([next()], [record])).toMatchObject({ standing: 'in_progress', start: { end: null } });

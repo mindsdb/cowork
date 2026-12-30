@@ -68,7 +68,7 @@ import { forgetSpawnChecks } from './spawnChecks';
 
 /* The names of the two columns. */
 const HEAD = '208d2d0de';
-const BASE = '739fd1942';
+const BASE = '354e77b43';
 const CAPTURE = process.env.ONE_CLICK_START_CAPTURE;
 const fixture = (name: string) => join(__dirname, 'fixtures', `one-click-start-both-ways-${name}.json`);
 
@@ -413,8 +413,9 @@ function shows(): string {
   const line = screen.queryByRole('region', { name: 'Stage' })?.querySelector('.factory-stage-row__words');
   const rowsOf = (askId: string) => [...document.querySelectorAll(`[data-factory-ask="${askId}"]`)].filter(row => row.closest('[role="dialog"]') === null);
   const rows = state.open_asks.some(open => open.ask_id === nextId) ? rowsOf(nextId) : rowsOf(signOffId);
-  /* A card that opened by itself asks which repositories the agent needs. */
-  const said = screen.queryAllByRole('dialog').flatMap(dialog => [...within(dialog).queryAllByRole('alert'), ...within(dialog).queryAllByText(/^Which repositories/)]);
+  /* A card that opened by itself asks which repositories the agent needs, and one a row's Start opened lists the warnings it stopped at. */
+  const said = screen.queryAllByRole('dialog').flatMap(dialog => [...within(dialog).queryAllByRole('alert'), ...within(dialog).queryAllByText(/^Which repositories/),
+    ...dialog.querySelectorAll('.factory-launch-checks__check:is([data-level="warning"], [data-confirm])')]);
   return [...(line ? [line] : []), ...rows, ...said].map(element => wordsOf(element)).filter(Boolean).join(' | ');
 }
 const takesOff = () => (runs() ? [] : [...new Set(boxes().flatMap(box => within(box).queryAllByRole('button', { name: /^Remove \S+/ }))
@@ -575,8 +576,8 @@ describe('the one-click start, both ways', () => {
     });
 
     it('counts what each build does', () => {
-      expect(counts(base)).toEqual({ caught: '59 of 66', says: '1 of 64', held: '23 of 54', clicks: 29, neverStart: 2, byHand: 50 });
-      expect(counts(head)).toEqual({ caught: '66 of 66', says: '64 of 64', held: '0 of 54', clicks: 0, neverStart: 0, byHand: 82 });
+      expect(counts(base)).toEqual({ caught: '68 of 70', says: '65 of 68', held: '0 of 56', clicks: 0, neverStart: 0, byHand: 84 });
+      expect(counts(head)).toEqual({ caught: '70 of 70', says: '68 of 68', held: '0 of 56', clicks: 0, neverStart: 0, byHand: 90 });
     });
   });
 

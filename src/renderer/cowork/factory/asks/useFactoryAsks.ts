@@ -7,11 +7,12 @@ import {
 import type { WorktreeTarget } from '../../../../shared/factory-worktree';
 import type { BranchTarget } from '../../../../shared/factory-branch';
 import type { CodexCheckout } from '../../../../shared/factory-launch';
+import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 import { sharedTranslator } from '../../../lib/i18n';
 import { parseRefusalBody, readRefusalObject } from '../../lib/httpRefusal';
 import { MindsHubCostRecordsPending, RepositoryNotCloned, StartRequestError, StartSignInRequired, startRefusal } from '../start/startRequest';
 import { isOwnPick, launchHarness, menuPick, readFirstStart, readLaunchOpening, samePick } from '../start/firstStart';
-import { beginStart, endStart, startRuns, startSends, type HeldBy, type StartRun } from '../start/startRecord';
+import { beginStart, endStart, startRuns, startSends, type AnswerRefusedWhy, type HeldBy, type StartRun } from '../start/startRecord';
 import type { ShownChecks } from '../start/useHostedPreflight';
 import { deliverFactoryPlanLine, deliverFactorySignOff, factoryLaunch } from '../../../platform/host';
 import { diagnostic } from '../../../../shared/diagnostics';
@@ -165,7 +166,18 @@ export function networkFailure(cause: unknown): boolean {
 /* What a hand-off's start record says when its answer threw `cause`. */
 export function heldAnswer(cause: unknown): HeldBy {
   if (answerNotSent(cause) || networkFailure(cause)) return { by: 'not_sent' };
-  return cause instanceof RepositoryNotCloned ? { by: 'repositories', status: 'remote' } : { by: 'answer_refused' };
+  if (cause instanceof RepositoryNotCloned) return { by: 'repositories', status: 'remote' };
+  const why = answerRefusedWhy(cause);
+  return { by: 'answer_refused', ...(why && { why }) };
+}
+
+/* Why the sidecar refused a Start's answer, where the person can act on it. */
+function answerRefusedWhy(cause: unknown): AnswerRefusedWhy | null {
+  if (cause instanceof StartSignInRequired) return 'sign_in';
+  if (cause instanceof MindsHubCostRecordsPending) return 'cost_records';
+  if (cause instanceof StartGoChanged) return 'go_changed';
+  if (cause instanceof StartWorktreeUnavailable) return 'worktree';
+  return cause instanceof StartLineRefused ? 'start_line' : null;
 }
 
 /* The sidecar refused a Start's answer with a 409, so it recorded no go for
@@ -193,17 +205,32 @@ export class StartGoChanged extends StartRequestError {
   }
 }
 
+/* The sidecar, or the launch, can't give the Start's agent a code worktree. */
+export class StartWorktreeUnavailable extends StartRequestError {
+  constructor() {
+    super(sharedTranslator('factory')('handoff.worktreeUnavailable'));
+  }
+}
+
+/* The sidecar refused a Codex tab's Start whose start line Codex would run as
+   a shell command (CODEX_START_LINE_SHELL). */
+export class StartLineRefused extends StartRequestError {
+  constructor() {
+    super(sharedTranslator('factory')('handoff.invalidStartLine'));
+  }
+}
+
 /** Posts an answer and returns the sidecar's receipt. A refused rule answer
     throws an Error whose message is the body's reason or detail. A refused
     change card answer throws AskAnswerRefused, whose `bodyReason` is
     CARD_CHANGED when the card gained a row after the window drew it. A Start that
     the sidecar refuses with a 409 because it can't give the agent a code
-    worktree throws a StartRequestError in the card's words, and one whose go
+    worktree throws StartWorktreeUnavailable, and one whose go
     no longer holds throws StartGoChanged. Any other 409 to a Start throws
     StartAnswerRefused with the body's reason. A Start whose work item holds a
     repository with no checkout on this computer throws RepositoryNotCloned,
     which names each one. A Codex tab's Start whose start line Codex would run
-    as a shell command throws a StartRequestError asking for an edit. Every
+    as a shell command throws StartLineRefused, which asks for an edit. Every
     other refusal throws AskAnswerRefused. */
 export async function postFactoryAnswer(askId: string, answer: FactoryAnswerBody, signal: AbortSignal): Promise<AnswerReceipt> {
   const response = await authFetch(BASE + askRoute(askId, 'answer'), {
@@ -226,7 +253,7 @@ export async function postFactoryAnswer(askId: string, answer: FactoryAnswerBody
       const { code, message, body } = parseRefusalBody(text);
       const reason = code ?? (body && typeof body === 'object' && 'reason' in body ? body.reason : message);
       if (reason === 'mindshub_cost_records_pending') throw new MindsHubCostRecordsPending();
-      if (reason === 'code_worktree_unavailable') throw new StartRequestError(sharedTranslator('factory')('handoff.worktreeUnavailable'));
+      if (reason === 'code_worktree_unavailable') throw new StartWorktreeUnavailable();
       if (reason === 'go_changed') throw new StartGoChanged();
       const bodyReason = body && typeof body === 'object' && 'reason' in body && typeof body.reason === 'string' ? body.reason : null;
       throw new StartAnswerRefused(response.status, bodyReason);
@@ -235,7 +262,7 @@ export async function postFactoryAnswer(askId: string, answer: FactoryAnswerBody
     /* The card refuses such a line first (isRefusedCodexStartLine), so this
        is the sidecar's own check of the same rule, before the go is spent. */
     if ('pick' in answer && response.status === 422 && body?.detail === CODEX_START_LINE_SHELL) {
-      throw new StartRequestError(sharedTranslator('factory')('handoff.invalidStartLine'));
+      throw new StartLineRefused();
     }
     if ('pick' in answer && response.status === 422 && body?.reason === REPOSITORY_NOT_CLONED) {
       throw new RepositoryNotCloned(Array.isArray(body.repositories) ? body.repositories.filter(name => typeof name === 'string') : []);
@@ -265,10 +292,10 @@ export interface AnswerOptions {
 /* Records the Start `body` of the hand-off `ask`, for one whose caller
    recorded none, or answers null for an ask that is no hand-off. The answer
    path's own rows name no store, so it names `storeEpoch`. */
-function recordHandoffStart(ask: FactoryAsk, body: LaunchAnswer, storeEpoch: number | undefined): StartRun | null {
+function recordHandoffStart(ask: FactoryAsk, body: LaunchAnswer, storeEpoch: number | undefined, accepted: readonly LaunchCheck[]): StartRun | null {
   if (ask.handoff?.kind !== 'next' || !ask.proposal) return null;
   const run = beginStart({ ask_id: ask.ask_id, opened_seq: body.opened_seq, store_epoch: storeEpoch, work_item_id: ask.work_item_id,
-    agent: ask.proposal.flow_agent, pick: menuPick(body.pick), own_pick: isOwnPick(body.pick, ask.proposal) });
+    agent: ask.proposal.flow_agent, pick: menuPick(body.pick), own_pick: isOwnPick(body.pick, ask.proposal), accepted });
   run?.asks(body);
   return run;
 }
@@ -1208,7 +1235,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
         if (!launched.ok && launched.refusal.code === 'launch_failed' && launched.refusal.reason === 'agent_writes_code') {
           /* The start record keeps the launch's refusal, which this error drops. */
           endStart(askId, body, launched);
-          throw new StartRequestError(sharedTranslator('factory')('handoff.worktreeUnavailable'));
+          throw new StartWorktreeUnavailable();
         }
         return launched;
       }
@@ -1307,11 +1334,11 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
      from another view's own useFactoryAsks, such as the coordinator's panel. A
      Start that no record began gets one here. */
   const answer = useCallback(async (...sent: Parameters<typeof sendAnswer>): ReturnType<typeof sendAnswer> => {
-    const [askId, body] = sent;
+    const [askId, body, shownChecks] = sent;
     if (!('pick' in body) || startSends(askId, body)) return sendAnswer(...sent);
     if (startRuns(askId)) throw new AnswerNotSent('Launch already in progress');
     const opening = openById.current(askId);
-    const run = opening ? recordHandoffStart(opening, body, answerEpoch.current) : null;
+    const run = opening ? recordHandoffStart(opening, body, answerEpoch.current, shownChecks?.acknowledgedWarnings ?? []) : null;
     try {
       const result = await sendAnswer(...sent);
       run?.ended(result);

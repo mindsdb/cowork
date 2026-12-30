@@ -51,6 +51,11 @@
  * change, keeps its Start off until they end. The foot also says where the
  * to-do came from (`source`).
  *
+ * A Start of an agent that makes a branch, as Fix my PR's first Review does,
+ * keeps a start record while it runs (beginFirstStart), so the page's stage row
+ * and the lists show how far the branch got, as for a hand-off's agent. The
+ * card itself says how it ended.
+ *
  * ⌘↵ presses Start while the focus is inside the card. A Create leaves the
  * focus on the card itself, and a key held since then starts nothing.
  */
@@ -84,6 +89,7 @@ import type { AnswerAsk } from '../start/ProposalStart';
 import { DEFAULT_START_PICK, startEffortLevels, StartPicks, SuggestedTag, useOpeningPick, type StartCatalog } from '../start/StartPicks';
 import type { ShownChecks } from '../start/useHostedPreflight';
 import { branchRefusalRetries } from '../start/startEndWords';
+import { beginFirstStart, type StartRun } from '../start/startRecord';
 import { useBranchLine } from '../start/useBranchLine';
 import { startTodo, useTodoStartPhase } from '../start/todoStart';
 import { useStartPrefill } from '../start/useStartPrefill';
@@ -209,6 +215,7 @@ export function PreparedStartCard({ ask, item, source, workItemMode, live, revea
   const suggestion = item.suggestion ?? null;
   const [own, setOwn] = useState<CardPicks>(() => startBoxPicks(ask));
   const held = useRef<HeldGo | null>(null);
+  const run = useRef<StartRun | null>(null);
   /* A change of harness waits for Codex's models, and Start waits for it. */
   const [switching, setSwitching] = useState(false);
   /* A kind picked in the Start box stays; with none, the suggested kind takes its place until the user picks one here. */
@@ -274,6 +281,11 @@ export function PreparedStartCard({ ask, item, source, workItemMode, live, revea
     agentFolder: ask?.agent_folder ?? null, pick: goPick ?? DEFAULT_START_PICK, modelMeta, ready: live && goPick !== null,
     startOff: settingsStop || switching || starting || branch.startOff || repositories.unread || repositories.blocksStart,
     failureMessage: t('workItemPage.startCard.failed', { agent }), onStart: go,
+    onBegin: ask && hasOpeningSequence(ask.opened_seq) && branch.active ? (chosen, accepted) => {
+      run.current = beginFirstStart({ ask_id: ask.ask_id, opened_seq: ask.opened_seq!, store_epoch: ask.storeEpoch, work_item_id: item.id, agent: flowAgent,
+        pick: menuPick(chosen), own_pick: false, accepted });
+      return run.current;
+    } : undefined,
   });
   const shownPick = goPick && start.shownPick;
   const suggested = suggestion && rowPick && shownPick ? suggestionHolds(shownPick, rowPick, suggestion, levelsFor) : null;
@@ -310,6 +322,7 @@ export function PreparedStartCard({ ask, item, source, workItemMode, live, revea
       ? [branch.target, undefined, codexCheckouts] : branch.target ? [branch.target] : [];
     const send = (target: FactoryAsk) => {
       const body: LaunchAnswer = { decision: 'start', opened_seq: target.opened_seq!, pick: chosen, memory_level: memory };
+      run.current?.asks(body);
       return onAnswer(target.ask_id, body, shownChecks, ...trailing);
     };
     branch.clearRefusal();

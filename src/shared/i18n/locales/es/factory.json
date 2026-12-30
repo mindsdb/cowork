@@ -1965,6 +1965,11 @@
       "removed": "Los repositorios de este elemento de trabajo cambiaron. Haz clic en Reintentar para iniciar {agent} con ellos.",
       "notOnThem": "Los repositorios de este elemento de trabajo cambiaron. {agent} aún no se ha iniciado con ellos."
     },
+    "waiting": {
+      "folder": "Otro agente está trabajando en la carpeta de esta rama. {agent} se inicia cuando esté inactivo.",
+      "read": "Cowork no pudo leer lo que {agent} necesita para iniciarse. Lo intenta de nuevo por sí solo.",
+      "notSent": "{agent} aún no se ha iniciado. Cowork lo intenta de nuevo por sí solo."
+    },
     "blocked": {
       "taken": "{repo} ya tiene una rama que ocupa este nombre. Cambia el nombre en Detalles.",
       "checkedOut": "{repo} tiene activa la rama del PR. Primero cámbialo a otra rama.",

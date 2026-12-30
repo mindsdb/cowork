@@ -27,11 +27,27 @@ describe('the words of a start that ended without its agent', () => {
     [{ by: 'read_failed' }, 'Cowork couldn’t read what Build needs to start. Try again.'],
     [{ by: 'not_sent' }, 'Couldn’t start this agent. Try again.'],
     [{ by: 'answer_refused' }, 'Couldn’t start this agent. Try again.'],
+    [{ by: 'answer_refused', why: 'sign_in' }, 'Sign in'],
+    [{ by: 'answer_refused', why: 'cost_records' }, 'couldn’t record the model and cost'],
+    [{ by: 'answer_refused', why: 'go_changed' }, 'changed'],
+    [{ by: 'answer_refused', why: 'worktree' }, 'worktree'],
+    [{ by: 'answer_refused', why: 'start_line' }, 'start line'],
     [{ by: 'reopened' }, 'This work item’s repositories changed. Click Start to start Build on them.'],
     [{ by: 'removed' }, 'This work item’s repositories changed. Click Retry to start Build on them.'],
     [{ by: 'repositories', status: 'unselected' }, 'Select a repository for this work item first.'],
   ])('says why it held on %j', (by, words) => {
     expect(line(held(by))).toContain(words);
+  });
+
+  it.each<[HeldBy, string]>([
+    [{ by: 'gate', hold: 'holder_busy' }, 'Another agent is working in this branch’s folder. Build starts when it’s idle.'],
+    [{ by: 'gate', hold: 'folder_unread' }, 'Cowork couldn’t read what Build needs to start. It tries again by itself.'],
+    [{ by: 'read_failed' }, 'Cowork couldn’t read what Build needs to start. It tries again by itself.'],
+    [{ by: 'not_sent' }, 'Build hasn’t started yet. Cowork tries again by itself.'],
+  ])('asks nothing of the person on %j while the sender tries again', (by, words) => {
+    const waiting: StartEnd = { kind: 'held', held: by, again: true };
+    expect(line(waiting)).toBe(words);
+    expect(endAsksForStart(waiting)).toBe(true);
   });
 
   /* One refusal of each code. The record's type holds every code, so a new one fails the type check here. */
