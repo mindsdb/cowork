@@ -3251,12 +3251,13 @@ export default function ChatView({
   const liveShow = (streamingMsg?.steps || []).findLast((s) => s.badge === BROWSER_BADGE && s.data?.showSeq > 0);
   const liveShowSessionId = liveShow?.data.sessionId || null;
   const liveShowKey = liveShow ? `${task.id}:${streamingMsg.startedAt ?? ''}:${liveShowSessionId}:${liveShow.data.showSeq}` : null;
-  const appliedShowKeyRef = useRef(null);
+  // Every applied key, since ChatView stays mounted across tasks.
+  const appliedShowKeysRef = useRef(new Set());
   // The live turn applied a show: on a phone the pane stays expanded when it ends.
   const turnShowedBrowserRef = useRef(false);
   useEffect(() => {
-    if (!liveShowKey || appliedShowKeyRef.current === liveShowKey) return;
-    appliedShowKeyRef.current = liveShowKey;
+    if (!liveShowKey || appliedShowKeysRef.current.has(liveShowKey)) return;
+    appliedShowKeysRef.current.add(liveShowKey);
     turnShowedBrowserRef.current = true;
     takeColumnRef.current.showRequestedBrowser(liveShowSessionId);
     setBrowserMinimized(false);

@@ -872,6 +872,18 @@ describe("ChatView shared browser pane, shown only when the person is needed (th
     expect(pane()).not.toBeNull();
   });
 
+  it("doesn't open again for a show already applied when the person comes back to its task", async () => {
+    const { rerender } = render(<ChatView task={task('s-a', [asked, shown(1)])} onSend={vi.fn()} browserOn />);
+    await act(async () => {});
+    fireEvent.click(within(pane()).getByRole('button', { name: 'Close browser' }));
+    rerender(<ChatView task={task('s-b', [asked, shown(1)])} onSend={vi.fn()} browserOn />);
+    await act(async () => {});
+    expect(pane()).not.toBeNull();
+    rerender(<ChatView task={task('s-a', [asked, shown(1)])} onSend={vi.fn()} browserOn />);
+    await act(async () => {});
+    expect(pane()).toBeNull();
+  });
+
   it("keeps a phone pane the agent showed expanded when the turn ends", async () => {
     setWidth(390);
     const { rerender } = render(<ChatView task={task('s-2', [asked, shown(1)])} onSend={vi.fn()} browserOn />);
