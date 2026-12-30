@@ -29,8 +29,8 @@ vi.mock('../ChannelsView', () => ({ default: () => <div data-testid="channels-st
 vi.mock('../../lib/voiceLibrary', async (importOriginal) => ({
   ...(await importOriginal()),
   fetchVoices: vi.fn(async () => [
-    { id: 'v-r', name: 'Rachel', description: 'warm', language: 'en', accent: '', gender: 'female', age: '', previewUrl: '/api/v1/audio/voices/v-r/preview' },
-    { id: 'v-a', name: 'Adam', description: 'calm', language: 'en', accent: '', gender: 'male', age: '', previewUrl: '' },
+    { id: 'v-r', name: 'Rachel', description: 'warm', language: 'en', accent: '', gender: 'female', age: '', hasSample: true },
+    { id: 'v-a', name: 'Adam', description: 'calm', language: 'en', accent: '', gender: 'male', age: '', hasSample: false },
   ]),
 }));
 

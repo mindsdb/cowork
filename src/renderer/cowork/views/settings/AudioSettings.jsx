@@ -108,7 +108,7 @@ function DefaultVoiceRow({ value, name, onChange }) {
   return (
     <Section title={t('agent.roles.voiceover')} subtitle={t('agent.roles.voiceoverSubtitle')}>
       <div className="flex items-center gap-2" data-testid="voiceover-settings">
-        {voice && <VoicePreviewButton previewKey={`settings:${voice.id}`} url={voice.previewUrl} name={voice.name} />}
+        {voice && <VoicePreviewButton previewKey={`settings:${voice.id}`} voiceId={voice.hasSample ? voice.id : ''} name={voice.name} />}
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="text-sm text-ink">{voice?.name || (value && name) || t('agent.voiceover.automatic')}</span>
           {voice && voiceTraits(voice) ? <span className="text-xs text-ink-4">{voiceTraits(voice)}</span> : null}

@@ -27,11 +27,11 @@ export function traitLabel(value) {
   return value.charAt(0).toUpperCase() + value.slice(1);
 }
 
-/** ▶ / ■ for a voice's sample. Draws nothing without a URL to play. */
-export function VoicePreviewButton({ previewKey, url, name, size = 'md' }) {
+/** ▶ / ■ for voice `voiceId`'s sample. Draws nothing without a voice that has one. */
+export function VoicePreviewButton({ previewKey, voiceId, name, size = 'md' }) {
   const { t } = useTranslation('chat');
   const status = usePreviewStatus(previewKey);
-  if (!url) return null;
+  if (!voiceId) return null;
   const busy = status === 'playing' || status === 'loading';
   const label = busy ? t('voices.stopSample', { name }) : t('voices.playSample', { name });
   return (
@@ -42,7 +42,7 @@ export function VoicePreviewButton({ previewKey, url, name, size = 'md' }) {
         aria-label={label}
         aria-pressed={busy}
         data-status={status}
-        onClick={() => { void togglePreview(previewKey, url); }}
+        onClick={() => { void togglePreview(previewKey, voiceId); }}
       >
         {status === 'loading' ? <Spinner intervalMs={90} /> : status === 'playing' ? Ico.stop(12) : Ico.play(12)}
       </button>
@@ -149,14 +149,15 @@ export function VoiceLibraryDialog({ open, onClose, onPick, selectedId = '', bus
 
 /**
  * Voices as one choice: each a row with its ▶, its name and what it sounds
- * like. `voices`: `{ id, name, traits?, description?, previewUrl? }`.
+ * like. `voices`: `{ id, name, traits?, description?, hasSample?, sample? }`:
+ * `sample` is the voice id to play when `id` is a choice's value instead.
  */
 export function VoiceChoices({ voices, value, onValueChange, label, disabled = false, keyPrefix = 'voice' }) {
   return (
     <RadioGroup value={value} onValueChange={onValueChange} aria-label={label} disabled={disabled} className="voice-choices">
       {voices.map((voice) => (
         <div key={voice.id} className="voice-choice">
-          <VoicePreviewButton previewKey={`${keyPrefix}:${voice.id}`} url={voice.previewUrl} name={voice.name} />
+          <VoicePreviewButton previewKey={`${keyPrefix}:${voice.id}`} voiceId={voice.sample ?? (voice.hasSample ? voice.id : '')} name={voice.name} />
           <Radio value={voice.id} indicator="end" className="voice-choice-radio" disabled={disabled}>
             <span className="voice-choice-text">
               <span className="voice-choice-name">{voice.name}</span>

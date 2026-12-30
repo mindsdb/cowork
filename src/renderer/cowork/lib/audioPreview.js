@@ -9,7 +9,8 @@
 
 import { useSyncExternalStore } from 'react';
 import { fetchAuthenticatedBlob } from './authenticatedResource';
-import { host } from '../../platform/host';
+import { BASE } from '../api';
+import { voiceSampleUrl } from './voiceLibrary';
 
 // Clips kept as blob URLs; the oldest goes past this.
 const MAX_CACHED = 24;
@@ -30,22 +31,28 @@ function _subscribe(notify) {
   return () => _subscribers.delete(notify);
 }
 
+// An API path this module will read: /api/v1/ and then only these characters,
+// with no "." or ".." segment.
+const API_PATH = /^\/api\/v1\/[A-Za-z0-9._~%/-]+$/;
+// The one query parameter a stem's URL carries (withArtifactVersion's `v`).
+const VERSION = /^[A-Za-z0-9._-]{1,64}$/;
+
 /**
- * `url` when it names a file on our own API (`/api/v1/…` on the API's
- * origin), else ''. A preview never plays from anywhere else, whatever a
- * card or a list says.
+ * A file on our own API, rebuilt from parts: `url` is our API's address (BASE)
+ * or a path starting /api/v1/; the path must match API_PATH and the query
+ * keeps only a well-formed `v`. '' for anything else (another host, a scheme,
+ * a climbing path). The origin is always the API's own (BASE), never one read
+ * from `url` or the page's location.
  */
 export function ownApiUrl(url) {
-  if (typeof url !== 'string' || !url) return '';
-  try {
-    const api = new URL(host.getApiOrigin(), window.location.href);
-    const target = new URL(url, api);
-    if (target.origin !== api.origin) return '';
-    if (target.pathname !== '/api/v1' && !target.pathname.startsWith('/api/v1/')) return '';
-    return target.href;
-  } catch {
-    return '';
-  }
+  if (typeof url !== 'string' || !url || url.length > 2000) return '';
+  const origin = BASE.slice(0, -'/api/v1'.length);
+  const rest = url.startsWith(`${origin}/`) ? url.slice(origin.length) : url;
+  const [pathPart, queryPart = ''] = rest.split('#')[0].split('?');
+  if (!API_PATH.test(pathPart) || pathPart.split('/').some((seg) => seg === '.' || seg === '..')) return '';
+  const version = new URLSearchParams(queryPart).get('v');
+  const query = version && VERSION.test(version) ? `?${new URLSearchParams({ v: version })}` : '';
+  return `${BASE}${pathPart.slice('/api/v1'.length)}${query}`;
 }
 
 /** Whether `blob` is audio by its type (an untyped one is let through: the player decides). */
@@ -81,17 +88,18 @@ export function stopPreview() {
 }
 
 /**
- * Plays the clip at `url` (our API only) as preview `key`, stopping any
- * other; a second press on the playing key stops it. Resolves false when it
- * can't play (not our API, a failed read, the browser refused).
+ * Plays voice `voiceId`'s sample (its URL built from the id alone) as
+ * preview `key`, stopping any other; a second press on the playing key stops
+ * it. Resolves false when it can't play (not a voice id, a failed read, the
+ * browser refused).
  */
-export async function togglePreview(key, url) {
+export async function togglePreview(key, voiceId) {
   if (_state.key === key && _state.status !== 'idle') {
     stopPreview();
     return true;
   }
   stopPreview();
-  const safe = ownApiUrl(url);
+  const safe = voiceSampleUrl(voiceId);
   if (!safe) return false;
   const attempt = _attempt;
   _set({ key, status: 'loading' });

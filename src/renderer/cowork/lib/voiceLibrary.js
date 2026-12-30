@@ -8,8 +8,8 @@
 //   GET /api/v1/audio/voices/{id}/sample the voice's free sample clip, fetched by
 //                                         the server from the provider's bucket
 //
-// The app plays only our own API (lib/audioPreview ownApiUrl), so a sample is
-// always the server's copy, never the provider's URL.
+// A sample's URL is built here from the voice id alone (voiceSampleUrl),
+// never taken from a list or a card, so it is always the server's copy.
 //
 // The default voice is the person's `voiceover_voice_id` and
 // `voiceover_voice_name` settings. The ask_user voice card and the library
@@ -37,12 +37,17 @@ export function normalizeVoice(raw) {
     accent: text(labels.accent || raw.accent, 40).toLowerCase(),
     gender: text(labels.gender || raw.gender, 20).toLowerCase(),
     age: text(labels.age || raw.age, 20).toLowerCase(),
-    previewUrl: raw.hasSample === true ? voiceSampleUrl(id) : '',
+    hasSample: raw.hasSample === true && VOICE_ID.test(id),
   };
 }
 
-/** Where the server serves a voice's free sample clip. */
-export const voiceSampleUrl = (id) => `${BASE}/audio/voices/${encodeURIComponent(id)}/sample`;
+/** A voice id as the server spells one (ElevenLabs' ids). */
+export const VOICE_ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+/** Where the server serves voice `id`'s free sample clip; '' for anything that isn't a voice id. */
+export const voiceSampleUrl = (id) => (typeof id === 'string' && VOICE_ID.test(id)
+  ? `${BASE}/audio/voices/${encodeURIComponent(id)}/sample`
+  : '');
 
 let _voices = null;
 

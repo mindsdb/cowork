@@ -77,8 +77,8 @@ describe('Settings > Voice, floating widgets (ENG-5836)', () => {
 // ENG-6109: with ElevenLabs voices listed, the voice is picked in two groups.
 describe('Settings > Voice with ElevenLabs voices', () => {
   const listed = [
-    { id: 'v-rachel', name: 'Rachel', previewUrl: 'http://127.0.0.1:26866/api/v1/audio/voices/v-rachel/sample' },
-    { id: 'v-adam', name: 'Adam', previewUrl: '' },
+    { id: 'v-rachel', name: 'Rachel', hasSample: true },
+    { id: 'v-adam', name: 'Adam', hasSample: false },
   ];
 
   it('keeps the plain GPT-Live picker while none are listed', () => {

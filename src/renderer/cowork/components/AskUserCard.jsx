@@ -91,7 +91,7 @@ export default function AskUserCard({ step, conversationId, onAnswered, onAnswer
     fetchVoices({ signal: controller.signal })
       .then((list) => {
         if (controller.signal.aborted) return;
-        setSamples(Object.fromEntries(list.filter((v) => ids.has(v.id) && v.previewUrl).map((v) => [v.id, v.previewUrl])));
+        setSamples(Object.fromEntries(list.filter((v) => ids.has(v.id) && v.hasSample).map((v) => [v.id, true])));
       })
       .catch(() => {});
     return () => controller.abort();
@@ -377,7 +377,7 @@ export default function AskUserCard({ step, conversationId, onAnswered, onAnswer
               id: v.value,
               name: v.label,
               traits: v.detail,
-              previewUrl: samples[v.id] || '',
+              sample: samples[v.id] ? v.id : '',
             }))}
             value={settled ? (answer?.values?.[0] || '') : voicePick}
             onValueChange={setVoicePick}

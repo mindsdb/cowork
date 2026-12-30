@@ -5,8 +5,8 @@ import AskUserCard from './AskUserCard';
 import { __resetVoiceLibraryForTests, setVoiceoverSaver } from '../lib/voiceLibrary';
 
 const fetchVoices = vi.fn(async () => [
-  { id: 'v-rachel', name: 'Rachel', previewUrl: 'http://127.0.0.1:26866/api/v1/audio/voices/v-rachel/sample' },
-  { id: 'v-adam', name: 'Adam', previewUrl: '' },
+  { id: 'v-rachel', name: 'Rachel', hasSample: true },
+  { id: 'v-adam', name: 'Adam', hasSample: false },
 ]);
 vi.mock('../lib/voiceLibrary', async (importOriginal) => ({
   ...(await importOriginal()),

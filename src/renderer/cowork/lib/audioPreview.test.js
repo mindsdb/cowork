@@ -25,28 +25,41 @@ afterEach(() => {
 });
 
 describe('audio previews (ENG-6108)', () => {
-  it('plays only from our own API', async () => {
-    expect(ownApiUrl('/api/v1/audio/voices/r/preview')).toBe('http://127.0.0.1:26866/api/v1/audio/voices/r/preview');
-    expect(ownApiUrl('https://cdn.example/r.mp3')).toBe('');
+  it('rebuilds a file on our own API from its parts, and refuses anything else', () => {
+    const api = 'http://127.0.0.1:26866/api/v1';
+    expect(ownApiUrl(`${api}/artifacts/p/promo/music.mp3?v=3&x=1`)).toBe(`${api}/artifacts/p/promo/music.mp3?v=3`);
+    expect(ownApiUrl('/api/v1/artifacts/p/promo/music.mp3')).toBe(`${api}/artifacts/p/promo/music.mp3`);
+    expect(ownApiUrl('https://cdn.example/api/v1/r.mp3')).toBe('');
     expect(ownApiUrl('http://127.0.0.1:26866/other/r.mp3')).toBe('');
+    expect(ownApiUrl('/api/v1/../../etc/passwd')).toBe('');
+    expect(ownApiUrl('/api/v1/a/./b.mp3')).toBe('');
+    expect(ownApiUrl('/api/v1/a b.mp3')).toBe('');
+    expect(ownApiUrl('//evil.example/api/v1/x')).toBe('');
+    expect(ownApiUrl(`${api}/x.mp3?v=<script>`)).toBe(`${api}/x.mp3`);
+  });
+
+  it('plays only a voice id\'s sample, built from the id', async () => {
     expect(await togglePreview('x', 'https://cdn.example/r.mp3')).toBe(false);
+    expect(await togglePreview('x', '../r')).toBe(false);
     expect(fetchAuthenticatedBlob).not.toHaveBeenCalled();
+    expect(await togglePreview('a', 'v-a')).toBe(true);
+    expect(fetchAuthenticatedBlob).toHaveBeenCalledWith('http://127.0.0.1:26866/api/v1/audio/voices/v-a/sample');
   });
 
   it('never hands the player a clip that is not audio', async () => {
     fetchAuthenticatedBlob.mockResolvedValueOnce(new Blob(['<p>x</p>'], { type: 'text/html' }));
-    expect(await togglePreview('h', '/api/v1/audio/voices/h/sample')).toBe(false);
+    expect(await togglePreview('h', 'v-h')).toBe(false);
     expect(played).toHaveLength(0);
   });
 
   it('plays one at a time, reads each clip once, and stops on a second press', async () => {
-    expect(await togglePreview('a', '/api/v1/audio/voices/a/preview')).toBe(true);
-    expect(await togglePreview('b', '/api/v1/audio/voices/b/preview')).toBe(true);
-    expect(await togglePreview('a', '/api/v1/audio/voices/a/preview')).toBe(true);
+    expect(await togglePreview('a', 'v-a')).toBe(true);
+    expect(await togglePreview('b', 'v-b')).toBe(true);
+    expect(await togglePreview('a', 'v-a')).toBe(true);
     expect(fetchAuthenticatedBlob).toHaveBeenCalledTimes(2);
     expect(played).toHaveLength(3);
     // The same key again stops it.
-    expect(await togglePreview('a', '/api/v1/audio/voices/a/preview')).toBe(true);
+    expect(await togglePreview('a', 'v-a')).toBe(true);
     expect(played).toHaveLength(3);
   });
 });

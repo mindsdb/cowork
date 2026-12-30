@@ -102,7 +102,7 @@ function CallVoicePicker({ prefs }) {
       />
       {active ? (
         <div className="flex items-center gap-2">
-          <VoicePreviewButton previewKey={`call:${shown.id}`} url={shown.previewUrl} name={shown.name} size="sm" />
+          <VoicePreviewButton previewKey={`call:${shown.id}`} voiceId={shown.hasSample ? shown.id : ''} name={shown.name} size="sm" />
           <span className="text-sm text-ink">{shown.name}</span>
           <Button size="sm" variant="subtle" onClick={() => setLibrary(true)}>{t('voice.change')}</Button>
         </div>

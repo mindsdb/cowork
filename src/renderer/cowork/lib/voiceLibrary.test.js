@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
   __resetVoiceLibraryForTests, fetchVoices, filterVoices, normalizeVoice,
-  saveDefaultVoice, setVoiceoverSaver, voiceFilterChoices, voiceTraits,
+  saveDefaultVoice, setVoiceoverSaver, voiceFilterChoices, voiceSampleUrl, voiceTraits,
 } from './voiceLibrary';
 
 afterEach(() => {
@@ -18,8 +18,13 @@ const voices = [
 describe('voices (ENG-6108)', () => {
   it('reads the catalog shape, and drops an entry with no id', () => {
     expect(voices[0]).toMatchObject({ id: 'r', name: 'Rachel', language: 'en', accent: 'american', gender: 'female', description: 'warm', });
-    expect(voices[0].previewUrl).toMatch(/\/api\/v1\/audio\/voices\/r\/sample$/);
-    expect(voices[1].previewUrl).toBe('');
+    expect(voices[0].hasSample).toBe(true);
+    expect(voices[1].hasSample).toBe(false);
+    // A sample's URL is built from a voice id alone; anything else gets none.
+    expect(voiceSampleUrl('r')).toMatch(/\/api\/v1\/audio\/voices\/r\/sample$/);
+    expect(voiceSampleUrl('../x')).toBe('');
+    expect(voiceSampleUrl('a/b')).toBe('');
+    expect(voiceSampleUrl(null)).toBe('');
     expect(normalizeVoice({ name: 'nobody' })).toBeNull();
     expect(voiceTraits(voices[0])).toBe('warm · american · female');
   });
