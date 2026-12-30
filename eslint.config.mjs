@@ -83,6 +83,7 @@ export const SHARED_PART_EXCEPTIONS = [
       `${COWORK}/components/SkillDetail.jsx`,
       `${COWORK}/components/artifact/ArtifactAddressPill.jsx`,
       `${COWORK}/components/artifact/PreviewErrorsButton.jsx`,
+      `${COWORK}/components/markdown/CitationChip.jsx`,
       `${COWORK}/components/markdown/FigureMark.jsx`,
       `${COWORK}/components/onboarding/FirstArtifactTip.tsx`,
       `${COWORK}/components/usage/UsageGauge.jsx`,
