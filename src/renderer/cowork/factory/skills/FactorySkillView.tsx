@@ -158,6 +158,7 @@ export function FactorySkillView({ label, projectId = null, onBack, onEditInSkil
 }
 
 export interface FactorySkillDialogProps extends Omit<FactorySkillViewProps, 'titleId'> {
+  open: boolean;
   onClose: () => void;
 }
 
@@ -165,10 +166,10 @@ export interface FactorySkillDialogProps extends Omit<FactorySkillViewProps, 'ti
    Kinds of work: a reader-sized dialog that takes the place of Project
    settings while it shows, as the provider in FactoryProjectSettings
    arranges. */
-export function FactorySkillDialog({ onClose, ...view }: FactorySkillDialogProps) {
+export function FactorySkillDialog({ open, onClose, ...view }: FactorySkillDialogProps) {
   const titleId = useId();
   return (
-    <Modal open onClose={onClose} size="lg" labelledBy={titleId} waitsForSignInTab>
+    <Modal open={open} onClose={onClose} size="lg" labelledBy={titleId} waitsForSignInTab>
       <ModalHeader onClose={onClose} />
       <ModalBody padding="0" background="var(--bg)">
         <FactorySkillView {...view} titleId={titleId} />

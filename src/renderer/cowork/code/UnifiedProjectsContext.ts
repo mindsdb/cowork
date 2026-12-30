@@ -11,8 +11,6 @@ export const UnifiedProjectsContext = createContext<{
   factoryAvailable?: boolean;
   onOpenProjectKinds?: (projectId: string) => void;
   projectSettingsSuspended?: boolean;
-  /* Set while Project settings waits behind a sign-in tab (useWaitForSignInTab); a click that asks for them calls it. */
-  endSignInWait?: (() => void) | null;
 }>({
   enabled: false,
   connections: [],

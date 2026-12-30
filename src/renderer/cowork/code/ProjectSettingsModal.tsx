@@ -319,8 +319,7 @@ export function ProjectSettingsModal({
   useEffect(() => {
     if (!open) {
       if (suspended) {
-        // A form that is hidden before it first showed has no draft yet, so it still fills as it opens.
-        resumeWithoutReset.current = initializedProjectId.current !== undefined;
+        resumeWithoutReset.current = true;
         scrollBack.current = bodyScroll.current;
         return;
       }

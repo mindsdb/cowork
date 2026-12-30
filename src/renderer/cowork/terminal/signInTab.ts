@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useEffectEvent, useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import type { UserTerminalTab } from '../../../shared/user-terminal';
 import { host } from '../../platform/host';
 import { dialogOwnsFactoryKeys } from '../factory/keys/factoryKeys';
@@ -41,34 +41,76 @@ function signedIn({ state }: UserTerminalTab): boolean {
   return state.kind === 'exited' && state.exitCode === 0 && state.signal === undefined;
 }
 
-/** Keeps Project settings, with its unsaved edits, from covering a sign-in
- * tab: it doesn't come back as Settings closes for the tab, and goes away when
- * Settings closed before the tab showed. A wait starts as each tab shows, with
- * or without something to keep away, and a later tab takes it over. It ends
- * once that login signs in, its tab closes, the Terminal panel hides or
- * Settings opens again. A login that fails keeps its tab in view, so the
- * person can read why. Answers null with no wait, and otherwise the call that
- * ends it at once, for a click that asks for a dialog. */
-export function useWaitForSignInTab(settingsOpen: boolean): (() => void) | null {
+/* The dialogs that are open in the workspace on screen and keep their draft
+   while a sign-in tab needs the Terminal. */
+let held = 0;
+
+/** Counts a dialog that useWaitForSignInTab hides, for as long as it is open. */
+export function useHeldForSignInTab(open: boolean): void {
+  useEffect(() => {
+    if (!open) return undefined;
+    held += 1;
+    return () => { held -= 1; };
+  }, [open]);
+}
+
+/* Whether a press or a focus is in the Terminal panel, on the handle that
+   resizes it, or in a menu or dialog drawn over the window, such as the
+   panel's own. */
+function isInTerminal(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest('.user-terminal, .factory-workspace__terminal-divider, [data-base-ui-portal]') !== null;
+}
+
+const PRESSES = ['pointerdown', 'mousedown', 'click', 'contextmenu'] as const;
+
+/** Whether Project settings, with its unsaved edits, waits out of sight while
+ * a sign-in tab needs the Terminal. The wait ends once that login signs in,
+ * its tab closes, the Terminal panel hides, Settings opens, or the person
+ * leaves the panel, as the window under macOS's Terminal comes back on a
+ * click. A login that fails keeps its tab in view, so the person can read why.
+ * With a dialog waiting, the click that leaves only brings it back, as a click
+ * behind an open dialog reaches nothing. */
+export function useWaitForSignInTab(settingsOpen: boolean): boolean {
   const [tabId, setTabId] = useState<string | null>(null);
   const [settingsWereOpen, setSettingsWereOpen] = useState(settingsOpen);
   if (settingsWereOpen !== settingsOpen) {
     setSettingsWereOpen(settingsOpen);
     if (settingsOpen) setTabId(null);
   }
+  useEffect(() => host.userTerminal?.onShowTab?.(setTabId), []);
   useEffect(() => {
-    const bridge = host.userTerminal;
-    if (!bridge?.onShowTab) return undefined;
-    const stops = [
-      bridge.onShowTab(setTabId),
-      bridge.onChanged(({ tabs }) => setTabId((current) => {
-        const tab = tabs.find(({ id }) => id === current);
-        return tab && !signedIn(tab) ? current : null;
-      })),
-      terminalPanel.subscribe(() => { if (!terminalPanel.get().shown) setTabId(null); }),
-    ];
-    return () => { for (const stop of stops) stop(); };
-  }, []);
-  const endWait = useCallback(() => setTabId(null), []);
-  return tabId === null ? null : endWait;
+    if (tabId === null) return undefined;
+    const end = () => setTabId(null);
+    const onPress = (event: Event) => {
+      if (isInTerminal(event.target)) return;
+      if (held > 0) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        /* The dialog returns only as the press ends, so none of it lands there. */
+        if (event.type !== 'click') return;
+      }
+      end();
+    };
+    /* The tab's terminal takes the focus after the tab shows, so a focus
+       elsewhere before that is no one leaving it. */
+    let entered = isInTerminal(document.activeElement);
+    const onFocus = (event: FocusEvent) => {
+      if (isInTerminal(event.target)) entered = true;
+      else if (entered) end();
+    };
+    for (const press of PRESSES) window.addEventListener(press, onPress, true);
+    window.addEventListener('focusin', onFocus, true);
+    const stopChanged = host.userTerminal?.onChanged(({ tabs }) => {
+      const tab = tabs.find(({ id }) => id === tabId);
+      if (!tab || signedIn(tab)) end();
+    });
+    const stopPanel = terminalPanel.subscribe(() => { if (!terminalPanel.get().shown) end(); });
+    return () => {
+      for (const press of PRESSES) window.removeEventListener(press, onPress, true);
+      window.removeEventListener('focusin', onFocus, true);
+      stopChanged?.();
+      stopPanel();
+    };
+  }, [tabId]);
+  return tabId !== null;
 }

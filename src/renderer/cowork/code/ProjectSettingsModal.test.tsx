@@ -1042,20 +1042,6 @@ describe('ProjectSettingsModal', () => {
     await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ default_workspace_mode: 'worktree' })));
   });
 
-  it('fills its form when it was hidden before it first showed, and hides again with the edits', async () => {
-    const user = userEvent.setup();
-    const props = { project, connections: [], busy: false, onClose: vi.fn(), onSave: vi.fn() };
-    const { rerender } = render(<ProjectSettingsModal {...props} open={false} suspended />);
-    rerender(<ProjectSettingsModal {...props} open />);
-    const name = screen.getByRole('textbox', { name: 'Project name' });
-    expect(name).toHaveValue(project.name);
-    await user.type(name, ' draft');
-    rerender(<ProjectSettingsModal {...props} open={false} suspended />);
-    rerender(<ProjectSettingsModal {...props} open={false} suspended busy />);
-    rerender(<ProjectSettingsModal {...props} open />);
-    expect(screen.getByRole('textbox', { name: 'Project name' })).toHaveValue(`${project.name} draft`);
-  });
-
   it('preserves unsaved settings while the user connects a developer account', async () => {
     const user = userEvent.setup();
     const props = {

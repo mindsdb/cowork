@@ -1172,7 +1172,7 @@ describe("a vendor's sign-in tab", () => {
     const onClose = vi.fn();
     function Window() {
       const [asked, setAsked] = useState(false);
-      const waits = useWaitForSignInTab(false) !== null;
+      const waits = useWaitForSignInTab(false);
       return <>
         <button type="button" onClick={() => setAsked(true)}>Project settings</button>
         <Modal open={asked && !waits} onClose={onClose} ariaLabel="Project settings" waitsForSignInTab><input aria-label="Project name" /></Modal>

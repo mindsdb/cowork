@@ -1384,10 +1384,9 @@ function AppCore() {
   const [ownWorkRequest, setOwnWorkRequest] = useState(0);
   const [searchOpen, setSearchOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  // Set while a sign-in tab needs the Terminal, which keeps an open Project
-  // settings away from it.
-  const endSignInWait = useWaitForSignInTab(settingsOpen);
-  const projectSettingsCovered = settingsOpen || endSignInWait !== null;
+  // Project settings stays out of sight under Settings, and while a sign-in tab needs the Terminal.
+  const signInTabWaits = useWaitForSignInTab(settingsOpen);
+  const projectSettingsCovered = settingsOpen || signInTabWaits;
   // null = no section selected: the mobile master-detail shows its section
   // list; desktop (no list) falls back to 'agent' where it's read.
   const [settingsSection, setSettingsSection] = useState(null);
@@ -4853,8 +4852,7 @@ function AppCore() {
     enabled: unifiedProjects, connections: connectors, accountScope: codeSkillScopeKey, factoryAvailable,
     onOpenProjectKinds: factoryAvailable ? openProjectKinds : undefined,
     projectSettingsSuspended: projectSettingsCovered || effectiveWorkspaceMode !== 'cowork',
-    endSignInWait,
-  }), [unifiedProjects, connectors, codeSkillScopeKey, factoryAvailable, openProjectKinds, projectSettingsCovered, endSignInWait, effectiveWorkspaceMode]);
+  }), [unifiedProjects, connectors, codeSkillScopeKey, factoryAvailable, openProjectKinds, projectSettingsCovered, effectiveWorkspaceMode]);
   const changeSettingsSection = (section) => {
     setKindsEntry(null);
     setSettingsSection(section);
@@ -9856,8 +9854,7 @@ function AppCore() {
             <CodeView
               onDraftModelChange={setCodeDraftModel}
               active={effectiveWorkspaceMode === 'code'}
-              settingsOpen={settingsOpen}
-              endSignInWait={endSignInWait}
+              settingsOpen={projectSettingsCovered}
               account={codeAccountUser}
               sessions={codingSessions}
               selectedId={activeCodingSessionId}
@@ -10361,7 +10358,6 @@ function AppCore() {
                 <CoworkProvider value={coworkValue}>
                   <FactoryProjectSettingsProvider
                     suspended={projectSettingsCovered}
-                    endSignInWait={endSignInWait}
                     workspace={effectiveWorkspaceMode}
                     connections={connectors}
                     defaultEngineId={settings.codingAgentEngine || DEFAULT_CODING_AGENT_ENGINE}

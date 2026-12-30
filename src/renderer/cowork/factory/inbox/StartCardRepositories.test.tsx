@@ -1,9 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { useState } from 'react';
 import { act, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 /* The Project's repositories, which the row names and offers. */
 const fetchProject = vi.hoisted(() => vi.fn());
@@ -15,7 +14,6 @@ vi.mock('../projectSettings/FactoryProjectSettings', () => ({ useOpenFactoryProj
 vi.mock('../workItems', async actual => ({ ...await actual<typeof import('../workItems')>(), patchWorkItem: vi.fn() }));
 
 import type { RepositoryResource } from '../../code/api';
-import { Modal } from '../../components/ui/Modal';
 import type { FactoryAsk } from '../asks/types';
 import { patchWorkItem, type WorkItemRepository } from '../workItems';
 import { ask } from './inboxFixtures';
@@ -301,27 +299,6 @@ describe('the Start card’s Repositories row', () => {
     expect(await screen.findByRole('dialog', { name: 'The project’s other repositories' })).toBeVisible();
     expect(options()).toHaveLength(5);
     expect(chips()).toEqual(['cowork-server', 'cowork']);
-  });
-
-  it('leaves the focus in Project settings that open before the list has closed', async () => {
-    /* As in a browser, the popup closes a frame after the pick (setup-renderer.ts turns that wait off). */
-    const flags = globalThis as { BASE_UI_ANIMATIONS_DISABLED?: boolean };
-    flags.BASE_UI_ANIMATIONS_DISABLED = false;
-    onTestFinished(() => { flags.BASE_UI_ANIMATIONS_DISABLED = true; });
-    const takeFocus = (field: HTMLInputElement | null) => field?.focus();
-    function Window() {
-      const [open, setOpen] = useState(false);
-      openSettings.mockImplementation(() => setOpen(true));
-      return <>
-        <Row repositories={PICKED} />
-        <Modal open={open} onClose={() => setOpen(false)} ariaLabel="Project settings"><input aria-label="Project name" ref={takeFocus} /></Modal>
-      </>;
-    }
-    render(<Window />);
-    await userEvent.click(within(await openList()).getByRole('button', { name: 'Add repository…' }));
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'The project’s other repositories', hidden: true })).toBeNull());
-    await userEvent.keyboard('auth');
-    expect(screen.getByRole('textbox', { name: 'Project name' })).toHaveValue('auth');
   });
 
   describe('once Project settings, opened from the list, closes', () => {

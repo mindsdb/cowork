@@ -56,6 +56,7 @@ import { USAGE_ACTIONS, balanceKnownEmpty, deriveComposerWarning, usageActionUrl
 import { useHubUsageContext } from '../lib/hubUsageContext';
 import { asksAdminForFunds, asksOwnerForPlan } from '../lib/billingLinks';
 import { useUpgradeOffer } from '../hooks/useUpgradeOffer';
+import { useHeldForSignInTab } from '../terminal/signInTab';
 import { openCodeExternalUrl } from './shellLinks';
 import { useTranslation } from '../../lib/i18n';
 import './code.css';
@@ -73,7 +74,6 @@ export default function CodeView({
   connectorsOpen = false,
   skillsOpen = false,
   settingsOpen = false,
-  endSignInWait = null,
   defaultEngineId,
   defaultModel,
   onDraftModelChange,
@@ -106,9 +106,8 @@ export default function CodeView({
   tasksProjectId?: string | null;
   connectorsOpen?: boolean;
   skillsOpen?: boolean;
+  /** Settings covers the window, or a sign-in tab needs the Terminal. */
   settingsOpen?: boolean;
-  /** Set while a sign-in tab keeps the project editor away (useWaitForSignInTab). */
-  endSignInWait?: (() => void) | null;
   defaultEngineId: string;
   defaultModel: string;
   onDraftModelChange?: (model: string | null) => void;
@@ -290,18 +289,13 @@ export default function CodeView({
   const [resumeProjectEditor, setResumeProjectEditor] = useState<{ id: string | null } | null>(null);
   const [connectorWrite, setConnectorWrite] = useState<{ projectId: string; from: string; to: string }>();
   const editorRoute = [skillScopeKey, newTask, projectsOpen, tasksOpen, tasksProjectId, connectorsOpen, skillsOpen, selectedId].join('|');
-  const editorSuspended = connectorsOpen || skillsOpen || settingsOpen || endSignInWait !== null || !active;
+  const editorSuspended = connectorsOpen || skillsOpen || settingsOpen || !active;
+  useHeldForSignInTab(projectEditor !== null && active && !connectorsOpen && !skillsOpen);
   const [projectEditorRoute, setProjectEditorRoute] = useState(editorRoute);
   if (projectEditorRoute !== editorRoute) {
     setProjectEditorRoute(editorRoute);
     setProjectEditor(resumeProjectEditor);
     setResumeProjectEditor(null);
-  }
-
-  /* An editor that waits behind a sign-in tab comes back with its edits first. */
-  function openProjectEditor(id: string | null) {
-    endSignInWait?.();
-    if (!endSignInWait || !projectEditor) setProjectEditor({ id });
   }
 
   function openConnectorsFromProjectEditor() {
@@ -547,8 +541,8 @@ export default function CodeView({
             loading={projects.loading}
             error={projects.error}
             onOpen={onOpenTasks}
-            onCreate={() => openProjectEditor(null)}
-            onEdit={openProjectEditor}
+            onCreate={() => setProjectEditor({ id: null })}
+            onEdit={(id) => setProjectEditor({ id })}
             onDelete={setDeletingProjectId}
           />
         ) : tasksOpen ? (
@@ -568,7 +562,7 @@ export default function CodeView({
               projects.setSelectedId(id);
               onSelectionChange(null, true);
             }}
-            onEditProject={openProjectEditor}
+            onEditProject={(id) => setProjectEditor({ id })}
             onDeleteProject={setDeletingProjectId}
             onBack={onOpenProjects}
             onRetry={() => { void taskList.retry(); void projects.load(); }}
@@ -596,12 +590,12 @@ export default function CodeView({
             connections={connections}
             onProjectChange={projects.setSelectedId}
             onProjectConnectionsChange={projects.load}
-            onOpenProjectSettings={() => openProjectEditor(projects.selectedId)}
+            onOpenProjectSettings={() => setProjectEditor({ id: projects.selectedId })}
             onOpenConnectors={() => {
               setConnectorReturn({ projectId: projects.selectedId, destination: 'task' });
               onOpenConnectors();
             }}
-            onCreateProject={() => openProjectEditor(null)}
+            onCreateProject={() => setProjectEditor({ id: null })}
           />
         ) : restoring && !session ? (
           <div className="code-loading"><Spinner className="text-lg" /> {t('codeView.restoringTask')}</div>
@@ -835,7 +829,7 @@ export default function CodeView({
                   confirmed: true,
                 }), true, true);
               }}
-              onOpenProjectSettings={() => openProjectEditor(session.project_id || null)}
+              onOpenProjectSettings={() => setProjectEditor({ id: session.project_id || null })}
               onAgentAction={(prompt) => runAction(() => codingApi.turn(session.id, prompt), true, true)}
               onPullRequestAction={(item, action, threadId) => runAction(() => codingApi.pullRequestAction(session.id, {
                 action,

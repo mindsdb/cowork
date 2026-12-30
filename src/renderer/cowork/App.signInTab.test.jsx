@@ -14,11 +14,11 @@ vi.mock('./code/useCodeModeLifecycle', () => ({ useCodeModeLifecycle: () => {} }
 /* What App tells the Project settings that Settings can cover. */
 vi.mock('./factory/projectSettings/FactoryProjectSettings', async (importOriginal) => ({
   ...(await importOriginal()),
-  FactoryProjectSettingsProvider: ({ children, suspended, endSignInWait }) => {
+  FactoryProjectSettingsProvider: ({ children, suspended }) => {
     const { projectSettingsSuspended } = useContext(UnifiedProjectsContext);
     return <>
       <output>Project settings {suspended || projectSettingsSuspended ? 'away' : 'back'}</output>
-      <button onClick={() => endSignInWait?.()}>Ask for Project settings</button>
+      <button>Outside the Terminal</button>
       {children}
     </>;
   },
@@ -79,6 +79,6 @@ it.each([['hidden', false], ['already open', true]])('keeps Project settings und
   terminal.change({ kind: 'exited', exitCode: 0 });
   expect(screen.getByText('Project settings back')).toBeInTheDocument();
   await signIn();
-  await user.click(screen.getByRole('button', { name: 'Ask for Project settings' }));
+  await user.click(screen.getByRole('button', { name: 'Outside the Terminal' }));
   expect(screen.getByText('Project settings back')).toBeInTheDocument();
 });

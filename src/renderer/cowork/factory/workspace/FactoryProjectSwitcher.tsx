@@ -12,7 +12,6 @@ import { useRef } from 'react';
 import { Check, ChevronDown, FolderCog } from 'lucide-react';
 
 import { useTranslation } from '../../../lib/i18n';
-import { focusAfterPopup } from '../../components/ui/focusAfterPopup';
 import { Icon } from '../../components/ui/Icon';
 import Menu, { type MenuItem } from '../../components/ui/Menu';
 import { useOpenFactoryProjectSettingsIfMounted } from '../projectSettings/FactoryProjectSettings';
@@ -87,7 +86,6 @@ export function FactoryProjectSwitcher({ projects, projectId, needs, onPick, onS
     </button>
   );
   return (
-    <Menu trigger={trigger} items={items} side="top" align="start" width="anchor" ariaLabel={t('projectSwitcher.label')}
-      finalFocus={() => focusAfterPopup(triggerRef.current)} />
+    <Menu trigger={trigger} items={items} side="top" align="start" width="anchor" ariaLabel={t('projectSwitcher.label')} finalFocus={triggerRef} />
   );
 }
