@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { CHORD_PLATFORMS, runOn } from '../../../../../tests/helpers/chordPlatforms';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -139,7 +140,7 @@ describe('Factory work item list shortcuts', () => {
     const close = vi.fn(), drop = vi.fn();
     render(list(inbox(fourGroups()), { close, drop }));
     row('B runs').focus();
-    press('a', { metaKey: true });
+    press('a', { ctrlKey: true });
     const bar = within(screen.getByRole('group', { name: '4 selected' }));
     expect(bar.getByRole('button', { name: /^Close/ })).toBeDisabled();
     expect(bar.getByRole('button', { name: /^Close/ })).toHaveAttribute('title', 'Close is unavailable for D to-do.');
@@ -157,7 +158,7 @@ describe('Factory work item list shortcuts', () => {
     const close = vi.fn(), drop = vi.fn();
     render(list(inbox(data), { close, drop }));
     row('B runs').focus();
-    press('a', { metaKey: true });
+    press('a', { ctrlKey: true });
     const bar = within(screen.getByRole('group', { name: '4 selected' }));
     expect(bar.getByRole('button', { name: /^Close/ })).toBeEnabled();
     expect(bar.getByRole('button', { name: /^Drop/ })).toBeEnabled();
@@ -180,7 +181,7 @@ describe('Factory work item list shortcuts', () => {
     expect(bar.queryByRole('button', { name: /^Close/ })).toBeNull();
     press('e');
     expect(close).toHaveBeenCalledExactlyOnceWith([workItemUuid(4), workItemUuid(5)]);
-    press('a', { metaKey: true });
+    press('a', { ctrlKey: true });
     const all = within(screen.getByRole('group', { name: '5 selected' }));
     expect(all.getByRole('button', { name: 'Close' })).toHaveTextContent('Close (E)');
     expect(all.queryByRole('button', { name: 'Mark done' })).toBeNull();
@@ -196,7 +197,7 @@ describe('Factory work item list shortcuts', () => {
     row('E done').focus();
     press('z');
     expect(remind).not.toHaveBeenCalled();
-    press('a', { metaKey: true });
+    press('a', { ctrlKey: true });
     const bar = within(screen.getByRole('group', { name: '5 selected' }));
     expect(bar.getByRole('button', { name: /Remind me later/ })).toBeDisabled();
     expect(bar.getByRole('button', { name: /Remind me later/ })).toHaveAttribute('title', 'Remind me later is unavailable for E done.');
@@ -232,7 +233,7 @@ describe('Factory work item list shortcuts', () => {
     const drop = vi.fn();
     render(list(model, { drop }));
     row('B runs').focus();
-    press('a', { metaKey: true });
+    press('a', { ctrlKey: true });
     const selectAll = screen.getByRole('checkbox', { name: '4 of 4 selected' });
     selectAll.focus();
     press('x');
@@ -250,7 +251,7 @@ describe('Factory work item list shortcuts', () => {
     render(<><InboxSidebarSection inbox={model} active envLines={[]} /><button>Elsewhere</button>{list(model)}</>);
     const sidebar = screen.getByTestId('factory-inbox-groups');
     const main = screen.getByTestId('factory-work-items');
-    fireEvent.click(within(main).getByRole('button', { name: 'B runs' }), { metaKey: true });
+    fireEvent.click(within(main).getByRole('button', { name: 'B runs' }), { ctrlKey: true });
     expect(within(main).getByRole('group', { name: '1 selected' })).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'Elsewhere' }));
     await userEvent.click(row(/B runs/, sidebar));
@@ -269,14 +270,14 @@ describe('Factory work item list shortcuts', () => {
     expect(within(sidebar).queryAllByRole('checkbox')).toHaveLength(0);
     expect(within(sidebar).queryByText(/of \d+ selected/)).toBeNull();
     fireEvent.click(row(/A asks/, sidebar));
-    fireEvent.click(screen.getByRole('button', { name: /B runs/ }), { metaKey: true });
+    fireEvent.click(screen.getByRole('button', { name: /B runs/ }), { ctrlKey: true });
     fireEvent.click(screen.getByRole('button', { name: /D to-do/ }), { shiftKey: true });
     expect(model.showItem).toHaveBeenNthCalledWith(1, workItemUuid(2));
     expect(model.showItem).toHaveBeenLastCalledWith(workItemUuid(4));
     row(/A asks/, sidebar).focus();
     expect(fireEvent.keyDown(document.activeElement!, { key: 'J', shiftKey: true })).toBe(true);
     expect(row(/A asks/, sidebar)).toHaveFocus();
-    expect(fireEvent.keyDown(document.activeElement!, { key: 'a', metaKey: true })).toBe(false);
+    expect(fireEvent.keyDown(document.activeElement!, { key: 'a', ctrlKey: true })).toBe(false);
     expect(within(sidebar).queryByRole('group', { name: /selected/ })).toBeNull();
     expect(within(sidebar).queryAllByRole('checkbox')).toHaveLength(0);
     press('j');
@@ -302,12 +303,12 @@ describe('Factory work item list shortcuts', () => {
     expect(drop).toHaveBeenCalledExactlyOnceWith([workItemUuid(1), workItemUuid(2), workItemUuid(3)]);
     press('Escape');
     expect(screen.queryByRole('group', { name: '3 selected' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'B runs' }), { metaKey: true });
+    fireEvent.click(screen.getByRole('button', { name: 'B runs' }), { ctrlKey: true });
     fireEvent.click(screen.getByRole('button', { name: 'D to-do' }), { shiftKey: true });
     press('x');
     expect(drop).toHaveBeenLastCalledWith([workItemUuid(2), workItemUuid(3), workItemUuid(4)]);
-    press('a', { metaKey: true });
-    press('a', { metaKey: true });
+    press('a', { ctrlKey: true });
+    press('a', { ctrlKey: true });
     press('x');
     expect(drop).toHaveBeenLastCalledWith([workItemUuid(1), workItemUuid(2), workItemUuid(3), workItemUuid(4)]);
     expect(model.showItem).not.toHaveBeenCalled();
@@ -318,7 +319,7 @@ describe('Factory work item list shortcuts', () => {
     const drop = vi.fn();
     const { rerender } = render(list(initial, { drop }));
     row('B runs').focus();
-    press('a', { metaKey: true });
+    press('a', { ctrlKey: true });
     const data = fourGroups();
     data.work_items = data.work_items.filter(item => item.id !== workItemUuid(2));
     rerender(list(inbox(data), { drop }));
@@ -333,7 +334,7 @@ describe('Factory work item list shortcuts', () => {
     vi.mocked(patchWorkItem).mockRejectedValueOnce(new Error('offline'));
     const user = userEvent.setup();
     const { rerender } = render(list(inbox()));
-    fireEvent.click(screen.getByRole('button', { name: 'B runs' }), { metaKey: true });
+    fireEvent.click(screen.getByRole('button', { name: 'B runs' }), { ctrlKey: true });
     await user.click(screen.getByRole('button', { name: 'Priority' }));
     await user.click(await screen.findByRole('menuitem', { name: 'High' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t update B runs.');
@@ -363,7 +364,7 @@ describe('Factory work item list shortcuts', () => {
     expect(actions.remind).toHaveBeenCalledExactlyOnceWith([workItemUuid(2)]);
     expect(actions.search).toHaveBeenCalledOnce();
     for (const key of ['b', 'k', 'n']) {
-      expect(fireEvent.keyDown(document.activeElement!, { key, metaKey: true })).toBe(true);
+      expect(fireEvent.keyDown(document.activeElement!, { key, ctrlKey: true })).toBe(true);
     }
     expect(row('B runs')).toHaveFocus();
   });
@@ -390,7 +391,7 @@ describe('Factory work item list shortcuts', () => {
       expect(fireEvent.keyDown(document.activeElement!, { key })).toBe(true);
       expect(row('B runs')).toHaveFocus();
     }
-    press('a', { metaKey: true });
+    press('a', { ctrlKey: true });
     const bar = screen.getByRole('group', { name: '4 selected' });
     expect(within(bar).queryByRole('button', { name: /^(Combine|Remind me later|Close|Drop)/ })).toBeNull();
   });
@@ -410,7 +411,7 @@ describe('Factory work item list shortcuts', () => {
       </>;
     }
     render(<DropFixture />);
-    fireEvent.click(screen.getByRole('button', { name: 'A asks' }), { metaKey: true });
+    fireEvent.click(screen.getByRole('button', { name: 'A asks' }), { ctrlKey: true });
     for (const title of ['B runs', 'C stopped']) await userEvent.click(within(row(title)).getByRole('checkbox'));
     press('x');
     expect(called).toHaveBeenCalledExactlyOnceWith([workItemUuid(1), workItemUuid(2), workItemUuid(3)]);
@@ -423,7 +424,7 @@ describe('Factory work item list shortcuts', () => {
   it('allows forward and backward tabbing between select-all and the first row', async () => {
     const user = userEvent.setup();
     render(list(inbox()));
-    fireEvent.click(screen.getByRole('button', { name: 'B runs' }), { metaKey: true });
+    fireEvent.click(screen.getByRole('button', { name: 'B runs' }), { ctrlKey: true });
     const selected = screen.getByRole('checkbox', { name: '1 of 4 selected' });
     const first = within(row('A asks')).getByRole('checkbox');
     const needsYou = screen.getByRole('button', { name: /^Needs you/ });
@@ -440,7 +441,7 @@ describe('Factory work item list shortcuts', () => {
   it('keeps separately checked rows when Shift+J extends the selection', async () => {
     const drop = vi.fn();
     render(list(inbox(), { drop }));
-    fireEvent.click(screen.getByRole('button', { name: 'A asks' }), { metaKey: true });
+    fireEvent.click(screen.getByRole('button', { name: 'A asks' }), { ctrlKey: true });
     await userEvent.click(within(row('C stopped')).getByRole('checkbox'));
     press('J', { shiftKey: true });
     press('x');
@@ -462,7 +463,7 @@ describe('Factory work item list shortcuts', () => {
     const drop = vi.fn();
     render(list(inbox(), { drop }));
     document.querySelector<HTMLElement>('[data-work-item-list-focus]')!.focus();
-    press('a', { metaKey: true });
+    press('a', { ctrlKey: true });
     expect(screen.getByRole('checkbox', { name: '4 of 4 selected' })).toBeChecked();
     screen.getByRole('button', { name: 'Priority' }).focus();
     press('Escape');
@@ -541,7 +542,7 @@ describe('Factory work item list shortcuts', () => {
   });
 
   it.each([
-    ['⌘-click', () => fireEvent.click(screen.getByRole('button', { name: 'B runs' }), { metaKey: true }), 1],
+    ['Ctrl-click', () => fireEvent.click(screen.getByRole('button', { name: 'B runs' }), { ctrlKey: true }), 1],
     ['Shift-click', () => {
       row('A asks').focus();
       const end = screen.getByRole('button', { name: 'C stopped' });
@@ -552,9 +553,9 @@ describe('Factory work item list shortcuts', () => {
       row('A asks').focus();
       press('J', { shiftKey: true });
     }, 2],
-    ['⌘A', () => {
+    ['Ctrl+A', () => {
       row('A asks').focus();
-      press('a', { metaKey: true });
+      press('a', { ctrlKey: true });
     }, 4],
   ])('shows the checkboxes and the selection line after %s, and hides them on Escape', (_name, select, count) => {
     render(list(inbox()));
@@ -566,9 +567,28 @@ describe('Factory work item list shortcuts', () => {
     expect(screen.queryByText(/of 4 selected/)).toBeNull();
   });
 
+  it.each(CHORD_PLATFORMS)('selects a row on a click, and every row on A, with the shortcut key of $name alone', platform => {
+    runOn(platform);
+    render(list(inbox()));
+    const bRuns = screen.getByRole('button', { name: 'B runs' });
+    fireEvent.click(bRuns, platform.otherChord);
+    row('A asks').focus();
+    press('a', platform.otherChord);
+    expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
+    fireEvent.click(bRuns, platform.chord);
+    expect(screen.getByRole('checkbox', { name: '1 of 4 selected' })).toBeVisible();
+    press('a', platform.chord);
+    expect(screen.getByRole('checkbox', { name: '4 of 4 selected' })).toBeVisible();
+    /* J with a shortcut key held moves nowhere. */
+    row('A asks').focus();
+    press('j', platform.chord);
+    press('j', platform.otherChord);
+    expect(row('A asks')).toHaveFocus();
+  });
+
   it('hides the checkboxes again when Clear the selection is clicked', async () => {
     render(list(inbox()));
-    fireEvent.click(screen.getByRole('button', { name: 'B runs' }), { metaKey: true });
+    fireEvent.click(screen.getByRole('button', { name: 'B runs' }), { ctrlKey: true });
     await userEvent.click(screen.getByRole('button', { name: 'Clear the selection' }));
     expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
     expect(screen.queryByRole('group', { name: '1 selected' })).toBeNull();
@@ -581,7 +601,7 @@ describe('Factory work item list shortcuts', () => {
     expect(row('C stopped')).toHaveFocus();
     expect(within(row('C stopped')).getByRole('checkbox')).toBeChecked();
     press('Escape');
-    fireEvent.click(screen.getByRole('button', { name: 'B runs' }), { metaKey: true });
+    fireEvent.click(screen.getByRole('button', { name: 'B runs' }), { ctrlKey: true });
     expect(row('B runs')).toHaveFocus();
     const box = within(row('B runs')).getByRole('checkbox');
     await userEvent.click(box);

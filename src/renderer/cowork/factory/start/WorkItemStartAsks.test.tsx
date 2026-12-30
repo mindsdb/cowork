@@ -1,4 +1,5 @@
 import type { HostedAgentInfo, LaunchResult } from '../../../../shared/factory-launch';
+import { CHORD_PLATFORMS, runOn } from '../../../../../tests/helpers/chordPlatforms';
 import userEvent from '@testing-library/user-event';
 import { readFirstStart, readLaunchOpening, type ResolvedStartPrefill } from './firstStart';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -368,7 +369,8 @@ it('delivers a late process confirmation after the proposal disappears during la
   expect(onStarted).toHaveBeenCalledExactlyOnceWith('00000001-0000-4000-8000-000000000001',confirmed);
 });
 
-it('keeps bare Enter inert and routes Cmd+Enter on a focused proposal through its ready Start control', async () => {
+it.each(CHORD_PLATFORMS)('keeps bare Enter inert and routes $hint on $name on a focused proposal through its ready Start control', async platform => {
+  runOn(platform);
   const proposal = { flow_agent: 'start_work', harness: 'claude_code', launch_mode: 'own_login', model: 'opus', effort: 'high', ultracode: false,
     start_line: 'Start the work.', proposed_by_session_id: null, proposed_by_name: null } as const;
   const row = ask('start-12', { kind: 'next_agent', work_item_id: '00000012-0000-4000-8000-000000000012', opened_seq: 42, proposal });
@@ -377,12 +379,14 @@ it('keeps bare Enter inert and routes Cmd+Enter on a focused proposal through it
   render(<WorkItemStartAsks workItemMode="manual" asks={[row]} answer={answer} storeKey="owner" workItemId="00000012-0000-4000-8000-000000000012" projectId="p1" onStarted={onStarted} />);
   const card = askRow(/^Next agent /);
   card.focus();
-  fireEvent.keyDown(card, { key: 'Enter', metaKey: true });
+  fireEvent.keyDown(card, { key: 'Enter', ...platform.chord });
   expect(answer).not.toHaveBeenCalled();
   await waitFor(() => expect(screen.getByRole('button', { name: 'Start' })).toBeEnabled());
+  expect(screen.getByRole('button', { name: 'Start' })).toHaveAttribute('aria-keyshortcuts', platform.aria);
   fireEvent.keyDown(card, { key: 'Enter' });
+  fireEvent.keyDown(card, { key: 'Enter', ...platform.otherChord });
   expect(answer).not.toHaveBeenCalled();
-  await act(async () => { fireEvent.keyDown(card, { key: 'Enter', metaKey: true }); });
+  await act(async () => { fireEvent.keyDown(card, { key: 'Enter', ...platform.chord }); });
   expect(answer).toHaveBeenCalledExactlyOnceWith('start-12', { decision: 'start', opened_seq: 42,
     pick: { model: 'opus', effort: 'high', ultracode: false }, memory_level: null }, shown, undefined);
   expect(onStarted).toHaveBeenCalledExactlyOnceWith('00000012-0000-4000-8000-000000000012', { workItemId: '00000012-0000-4000-8000-000000000012', sessionId: 's12' });
@@ -1148,7 +1152,7 @@ it('sends no ask_first once a new proposal for the same ask moves the card from 
 
 /* A settings file the card reads as unknown stops the launch only after the
    branch, the go and the worktree exist, so Start stays off before any of
-   them: a click and ⌘↵ send no answer and launch nothing. */
+   them: a click and the chord send no answer and launch nothing. */
 const unknownUser = permissionRow('Permissions: unknown, since ~/.claude/settings.json isn’t valid JSON. Claude Code skips that file, so the agent can’t start until you fix it.');
 const configRefusal = "Next agent didn't start: Cowork couldn't read the agent's permission settings.";
 
@@ -1156,7 +1160,7 @@ async function expectNoStart(card: HTMLElement, answer: ReturnType<typeof vi.fn>
   const start = within(card).getByRole('button', { name: /^Start$/ });
   expect(start).toBeDisabled();
   await userEvent.click(start);
-  await act(async () => { fireEvent.keyDown(start, { key: 'Enter', metaKey: true }); });
+  await act(async () => { fireEvent.keyDown(start, { key: 'Enter', ctrlKey: true }); });
   expect(answer).not.toHaveBeenCalled();
   expect(host.launch).not.toHaveBeenCalled();
   expect(within(card).queryByText(/didn't start/)).toBeNull();

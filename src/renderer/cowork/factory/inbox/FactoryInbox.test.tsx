@@ -39,6 +39,11 @@ import { versionListOf } from '../library/versionListFixtures';
 /* The work item page's account line reads the Project's connections (useAccountLine); here the read waits. */
 vi.mock('../../api', () => ({ authFetch: vi.fn(), submitAnswer: vi.fn(), fetchFactoryProjectConnections: vi.fn(() => new Promise(() => {})),
   BASE: 'http://localhost/api/v1' }));
+const shell = vi.hoisted(() => ({ platform: 'web' as 'darwin' | 'win32' | 'linux' | 'web' }));
+vi.mock('../../../platform/host', async importActual => ({
+  ...await importActual<typeof import('../../../platform/host')>(),
+  getPlatform: () => shell.platform, isMac: () => shell.platform === 'darwin',
+}));
 vi.mock('../projectSettings/FactoryProjectSettings', () => ({ useOpenFactoryProjectSettings: () => vi.fn() }));
 vi.mock('../agent/AgentTerminal', () => ({
   AgentTerminal: ({ sessionId }: { sessionId: string }) => <div data-testid="terminal">{sessionId}</div>,
@@ -70,6 +75,7 @@ beforeEach(() => {
   resetDismissedEnvLines();
   state = fourGroups();
   stateStatus = 200;
+  shell.platform = 'web';
   envAnswer = () => json({ events: [] });
   vi.mocked(authFetch).mockImplementation(async (url: RequestInfo | URL) => {
     const path = String(url);
@@ -1048,6 +1054,14 @@ describe('the side bar', () => {
     expect(screen.queryByText(/Your computer shows no notifications/)).toBeNull();
   });
 
+  it.each([['darwin', 'Open System Settings › Notifications'], ['win32', 'Open notification settings'], ['linux', null]] as const)(
+    'names the notification settings that %s opens, and offers none where there is no address for them', (platform, action) => {
+      shell.platform = platform;
+      render(<Window notificationsUnavailable />);
+      const notice = screen.getByText('Your computer shows no notifications from Cowork, so asks reach you only here.').closest<HTMLElement>('[role=status]')!;
+      expect(within(notice).queryAllByRole('button').map(button => button.textContent)).toEqual(action ? [action] : []);
+    });
+
   it('releases held rows and unfolds Needs you on a grouped notification click', async () => {
     render(<Window target={{ kind: 'inbox', needsYou: true }} />);
     await openStream();
@@ -1395,7 +1409,7 @@ describe('the side bar', () => {
     await openStream();
     const main = within(screen.getByTestId('factory-work-items'));
     fireEvent.pointerEnter(screen.getByTestId('factory-work-items'));
-    fireEvent.click(main.getByRole('button', { name: 'B runs' }), { metaKey: true });
+    fireEvent.click(main.getByRole('button', { name: 'B runs' }), { ctrlKey: true });
     const oldBox = main.getByRole('checkbox', { name: 'Select B runs' });
     expect(oldBox).toBeChecked();
     expect(main.getByRole('button', { name: 'Due' })).toBeVisible();
@@ -1414,7 +1428,7 @@ describe('the side bar', () => {
     expect(main.queryByRole('button', { name: 'Due' })).toBeNull();
     /* The restore cleared the selection, so the checkboxes went with it. */
     expect(main.queryAllByRole('checkbox')).toHaveLength(0);
-    fireEvent.click(main.getByRole('button', { name: 'Restored item' }), { metaKey: true });
+    fireEvent.click(main.getByRole('button', { name: 'Restored item' }), { ctrlKey: true });
     expect(main.getByRole('checkbox', { name: 'Select Restored item' })).toBeChecked();
     expect(main.getByRole('button', { name: 'Due' })).toBeVisible();
     expect(rowTitles('Needs you')).toEqual([expect.stringContaining('A asks')]);

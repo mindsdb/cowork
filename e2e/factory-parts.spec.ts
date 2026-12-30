@@ -772,7 +772,10 @@ test.describe("a Claude Code agent's own plan and question", () => {
       await expect(buttons.getByRole('button')).toHaveCount(2);
       await expect.poll(async () => await buttonRow(buttons.getByRole('button'), buttons)).toMatchObject({ lines: 1, heights: [28], inside: true });
       const approval = buttons.locator('.btn.primary');
-      await expect(approval.locator('kbd')).toBeInViewport({ ratio: 1 });
+      /* The key hint is whole, or off a Mac left out where it would cut the words. */
+      const keys = approval.locator('kbd');
+      if (await keys.textContent() === '⌘↵' || await buttons.getAttribute('data-keys-out') === null) await expect(keys).toBeInViewport({ ratio: 1 });
+      else await expect(keys).toBeHidden();
       const words = approval.locator('span');
       await expect(words).toHaveCSS('text-overflow', 'ellipsis');
       if (lang === 'en') expect(await words.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
@@ -800,6 +803,40 @@ test.describe("a Claude Code agent's own plan and question", () => {
       if (inRow) return;
       await items.first().click();
       await expect(page.getByRole('dialog').getByRole('textbox')).toBeFocused();
+    });
+  }
+
+  /* "Ctrl+↵" is wider than a Mac's "⌘↵", so off a Mac the row leaves its hint
+     out where it would cut a word, and folds Revise at a Mac's width. */
+  for (const lang of ['en', 'it'] as const) {
+    test(`the hand-off row shows the same buttons and whole words on Linux as on a Mac, at every width, in ${lang}`, async ({ browser, baseURL }) => {
+      const open = async (userAgent: string) => {
+        const page = await browser.newPage({ userAgent, baseURL });
+        await openAgent(page, `?case=plan-cards&lng=${lang}`);
+        await expect(page.locator('html')).toHaveAttribute('lang', lang);
+        await page.evaluate(() => document.fonts.ready);
+        return page.locator('[data-state="18 · The hand-off row"]');
+      };
+      /* The row's own buttons, not those that its closed Details keeps. */
+      const buttons = (frame: Locator) => frame.locator('.factory-ask__buttons.factory-ask-row__controls');
+      const [mac, linux] = [await open('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)'), await open('Mozilla/5.0 (X11; Linux x86_64)')];
+      const resize = (frame: Locator, width: number) => frame.evaluate((element: HTMLElement, value) => { element.style.width = value + 'px'; }, width);
+      const drawn = (frame: Locator) => buttons(frame).evaluate(row => ({
+        labels: [...row.querySelectorAll('button')].map(button => button.querySelector('span')?.textContent),
+        cut: [...row.querySelectorAll('.truncate, .factory-ask__next-picks-text')].filter(words => words.scrollWidth > words.clientWidth).map(words => words.textContent),
+      }));
+      await expect(buttons(mac).locator('kbd')).toHaveText('⌘↵');
+      await expect(buttons(linux).locator('kbd')).toHaveText('Ctrl+↵');
+      for (let width = 290; width <= 640; width += 7) {
+        await resize(mac, width);
+        await resize(linux, width);
+        await expect.poll(async () => {
+          const [onMac, onLinux] = [await drawn(mac), await drawn(linux)];
+          return { labels: JSON.stringify(onMac.labels) === JSON.stringify(onLinux.labels), cutMore: onLinux.cut.filter(words => !onMac.cut.includes(words)) };
+        }, `${width}px`).toEqual({ labels: true, cutMore: [] });
+      }
+      await mac.page().close();
+      await linux.page().close();
     });
   }
 

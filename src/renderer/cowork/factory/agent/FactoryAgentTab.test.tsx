@@ -2561,7 +2561,7 @@ describe("an agent's sign-off on its page", () => {
     await waitFor(() => expect(row).toHaveFocus());
     expect(view.answer).not.toHaveBeenCalled();
     const primary = within(row).getByRole('button', { name: label });
-    expect(primary).toHaveAttribute('aria-keyshortcuts', 'Meta+Enter');
+    expect(primary).toHaveAttribute('aria-keyshortcuts', 'Control+Enter');
     await userEvent.click(primary);
     expect(view.answer).toHaveBeenCalledExactlyOnceWith('gate', { decision: 'sign_off', opened_seq: 6 });
   });

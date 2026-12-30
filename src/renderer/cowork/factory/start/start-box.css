@@ -123,6 +123,12 @@
   min-width: 0;
 }
 
+/* Off a Mac, a row with no room for Start's "Ctrl+↵" leaves the hint out
+   before Start or any words wrap for it (useKeysGiveWay). */
+:is(.factory-start__foot, .factory-start__picks, .factory-ask-details__actions, .factory-wi-prepared__foot)[data-keys-out] .btn kbd {
+  display: none;
+}
+
 /* The Details foot keeps its 8 px between pills, as WI-HandOff-FixRow draws it. */
 .factory-ask-details__actions .factory-start__agent-picks {
   gap: 8px;

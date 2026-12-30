@@ -66,8 +66,8 @@ import { factoryLaunch } from '../../../platform/host';
 import { useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
 import Select from '../../components/ui/Select';
-import { shortcut } from '../../lib/shortcutLabel';
-import { isRowStartKey } from '../asks/AskRow';
+import { shortcut, shortcutAria } from '../../lib/shortcutLabel';
+import { isRowStartKey, useKeysGiveWay } from '../asks/AskRow';
 import { AutoTag, autoTagKind } from '../asks/AutoTag';
 import { askIdentity } from '../asks/focusAsk';
 import type { FactoryAsk } from '../asks/types';
@@ -213,6 +213,8 @@ export function PreparedStartCard({ ask, item, source, workItemMode, live, revea
   const held = useRef<HeldGo | null>(null);
   /* A change of harness waits for Codex's models, and Start waits for it. */
   const [switching, setSwitching] = useState(false);
+  const [foot, setFoot] = useState<HTMLElement | null>(null);
+  const keysOut = useKeysGiveWay(foot);
   /* A kind picked in the Start box stays; with none, the suggested kind takes its place until the user picks one here. */
   const kind = own.kind !== undefined ? own.kind : openingKind(item);
   const suggestedKind = item.work_kind === null && own.kind === undefined ? kind : null;
@@ -491,13 +493,13 @@ export function PreparedStartCard({ ask, item, source, workItemMode, live, revea
         model={goPick?.model} />}
       <HostedStartNotes start={start} agent={agent} />
     </div>
-    <div className="factory-wi-prepared__foot">
+    <div ref={setFoot} className="factory-wi-prepared__foot" data-keys-out={keysOut ? '' : undefined}>
       <div className="factory-wi-prepared__line">
         {suggests && <span>{factory('handoff.suggests', { agent: writer('writers.coordinator') })}</span>}
         {source}
       </div>
       {tag && <AutoTag kind={tag} />}
-      <Button size="sm" variant="primary" disabled={!start.canStart} aria-busy={busy || undefined} aria-keyshortcuts="Meta+Enter"
+      <Button size="sm" variant="primary" disabled={!start.canStart} aria-busy={busy || undefined} aria-keyshortcuts={shortcutAria('Enter')}
         onClick={() => { void start.submit(); }}>
         {start.gate === 'warned' ? factory('launch.startAnyway') : factory('startBox.start')}<kbd aria-hidden="true" className="ml-1.5 text-xs opacity-75">{shortcut('↵')}</kbd>
       </Button>

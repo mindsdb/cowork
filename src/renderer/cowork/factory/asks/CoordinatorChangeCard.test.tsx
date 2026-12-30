@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { CHORD_PLATFORMS, runOn } from '../../../../../tests/helpers/chordPlatforms';
 import { join } from 'node:path';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -93,7 +94,7 @@ describe('before Apply', () => {
     expect(raiseBox()).toHaveAccessibleDescription('It moves to the top of In progress.');
     expect(combineBox()).toHaveAccessibleDescription('Its notes, agents and PRs move over.');
     expect(screen.queryByText('The coordinator ended. You can still apply these changes.')).toBeNull();
-    expect(apply()).toHaveAttribute('aria-keyshortcuts', 'Meta+Enter');
+    expect(apply()).toHaveAttribute('aria-keyshortcuts', 'Control+Enter');
     expect(apply()).toHaveTextContent('Apply selectedCtrl+↵');
     await userEvent.click(apply());
     expect(onAnswer).toHaveBeenCalledExactlyOnceWith('change/1', { items: [{ index: 0, apply: true }, { index: 1, apply: false }] });
@@ -104,7 +105,7 @@ describe('before Apply', () => {
     expect(raiseBox()).not.toBeChecked();
     expect(combineBox()).not.toBeChecked();
     expect(apply()).toBeDisabled();
-    fireEvent.keyDown(raiseBox(), { key: 'Enter', metaKey: true });
+    fireEvent.keyDown(raiseBox(), { key: 'Enter', ctrlKey: true });
     expect(onAnswer).not.toHaveBeenCalled();
     await userEvent.click(combineBox());
     expect(apply()).toBeEnabled();
@@ -112,12 +113,15 @@ describe('before Apply', () => {
     expect(onAnswer).toHaveBeenCalledExactlyOnceWith('change/1', { items: [{ index: 0, apply: false }, { index: 1, apply: true }] });
   });
 
-  it('applies the ticked rows on ⌘↵, and not on Ctrl+Enter or a held key', async () => {
+  it.each(CHORD_PLATFORMS)('applies the ticked rows on $hint on $name, and not on the other key’s Enter or a held key', async platform => {
+    runOn(platform);
     const { onAnswer } = renderCard(card([raise, combine]));
-    fireEvent.keyDown(combineBox(), { key: 'Enter', ctrlKey: true });
-    fireEvent.keyDown(combineBox(), { key: 'Enter', metaKey: true, repeat: true });
+    expect(apply()).toHaveTextContent('Apply selected' + platform.hint);
+    expect(apply()).toHaveAttribute('aria-keyshortcuts', platform.aria);
+    fireEvent.keyDown(combineBox(), { key: 'Enter', ...platform.otherChord });
+    fireEvent.keyDown(combineBox(), { key: 'Enter', ...platform.chord, repeat: true });
     expect(onAnswer).not.toHaveBeenCalled();
-    fireEvent.keyDown(combineBox(), { key: 'Enter', metaKey: true });
+    fireEvent.keyDown(combineBox(), { key: 'Enter', ...platform.chord });
     await waitFor(() => expect(onAnswer).toHaveBeenCalledExactlyOnceWith('change/1',
       { items: [{ index: 0, apply: true }, { index: 1, apply: false }] }));
   });

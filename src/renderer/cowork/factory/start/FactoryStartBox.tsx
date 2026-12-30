@@ -16,8 +16,8 @@ import Ico from '../../components/Icons';
 import Button from '../../components/ui/Button';
 import Select from '../../components/ui/Select';
 import { Tooltip } from '../../components/ui/Tooltip';
-import { shortcut } from '../../lib/shortcutLabel';
-import { isRowStartKey } from '../asks/AskRow';
+import { shortcut, shortcutAria } from '../../lib/shortcutLabel';
+import { isRowStartKey, useKeysGiveWay } from '../asks/AskRow';
 import { focusAskOnceMounted, focusOpenAsk } from '../asks/focusAsk';
 import { prepareWithCoordinator } from '../coordinator/askCoordinator';
 import { flowFor } from '../flow';
@@ -335,6 +335,8 @@ function StartDraftForm({
   const [error, setError] = useState('');
   /* A change of harness waits for Codex's models, and Create waits for it. */
   const [switching, setSwitching] = useState(false);
+  const [foot, setFoot] = useState<HTMLElement | null>(null);
+  const keysOut = useKeysGiveWay(foot);
   const description = useRef<HTMLTextAreaElement>(null);
   const offReasonId = useId();
   /* Images the user pastes or drops into the text go to the box's project,
@@ -701,7 +703,7 @@ function StartDraftForm({
   </div>;
   /* With a tooltip, a turned-off Create stays focusable and hoverable
      (aria-disabled), so the keyboard and the pointer both open it. */
-  const createButton = <Button type="button" className="factory-start__go" data-factory-create="" aria-keyshortcuts="Meta+Enter" variant="primary" size="sm"
+  const createButton = <Button type="button" className="factory-start__go" data-factory-create="" aria-keyshortcuts={shortcutAria('Enter')} variant="primary" size="sm"
     disabled={!canCreate} aria-busy={busy || undefined} focusableWhenDisabled={Boolean(offReason)} aria-describedby={offReason ? tipId : undefined}
     onClick={() => { void create(); }}>
     {t('startBox.create')}<kbd aria-hidden="true" className="ml-1 text-xs opacity-75">{shortcut('↵')}</kbd>
@@ -777,7 +779,7 @@ function StartDraftForm({
             <ModePill mode={shownMode} onChange={mode => { if (!current.current.request) save({ ...current.current, mode }); }} />
           </fieldset>
         </div>
-        <div className="factory-start__foot">
+        <div ref={setFoot} className="factory-start__foot" data-keys-out={keysOut ? '' : undefined}>
           {pickSource ? <Tooltip content={pickSource}>{picks}</Tooltip> : picks}
           {pickSource && <span id={sourceId} hidden>{pickSource}</span>}
           {/* The tooltip opens above Create, flush with its right edge, as the board draws it. */}

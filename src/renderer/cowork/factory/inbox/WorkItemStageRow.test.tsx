@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { CHORD_PLATFORMS, runOn } from '../../../../../tests/helpers/chordPlatforms';
 import userEvent from '@testing-library/user-event';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -815,8 +816,9 @@ describe('the stage row', () => {
     });
   });
 
-  /* WI-A2-Stopped: a stopped stage's Resume is the primary with its ⌘↵ hint. */
-  it('draws Resume as the primary with ⌘↵, and ⌘↵ in the row presses it', async () => {
+  /* WI-A2-Stopped: a stopped stage's Resume is the primary with its chord's hint. */
+  it.each(CHORD_PLATFORMS)('draws Resume as the primary with $hint on $name, and that chord alone in the row presses it', async platform => {
+    runOn(platform);
     const exited = agent('build', ID, { group: 'idle', state: 'idle', line_code: null });
     const tab = { sessionId: 'build', running: false, exitCode: 137, resumable: true } as HostedAgentInfo;
     vi.spyOn(factoryLaunch, 'agents').mockResolvedValue([tab]);
@@ -824,9 +826,11 @@ describe('the stage row', () => {
     show({ entry: entryOf(exited), agent: exited });
     const resume = await screen.findByRole('button', { name: 'Resume' });
     expect(resume).toHaveClass('primary');
-    expect(resume).toHaveTextContent('ResumeCtrl+↵');
-    expect(resume).toHaveAttribute('aria-keyshortcuts', 'Meta+Enter');
-    fireEvent.keyDown(stepsOf('Build')[0], { key: 'Enter', metaKey: true });
+    expect(resume).toHaveTextContent('Resume' + platform.hint);
+    expect(resume).toHaveAttribute('aria-keyshortcuts', platform.aria);
+    fireEvent.keyDown(stepsOf('Build')[0], { key: 'Enter', ...platform.otherChord });
+    expect(resumeAgent).not.toHaveBeenCalled();
+    fireEvent.keyDown(stepsOf('Build')[0], { key: 'Enter', ...platform.chord });
     await vi.waitFor(() => expect(resumeAgent).toHaveBeenCalledExactlyOnceWith('build'));
   });
 
@@ -837,7 +841,7 @@ describe('the stage row', () => {
     const ended = ask('e1', { kind: 'next_agent', session_id: 'review', work_item_id: ID, opened_seq: 9, agent_name: 'Review', summary: '',
       handoff: { kind: 'ended', flow_agent: 'review', report_written: false } });
 
-    it('reads Stopped with why, marks its step stopped, and offers Run again ⌘↵ once, at the line\'s end', async () => {
+    it('reads Stopped with why, marks its step stopped, and offers Run again with its chord once, at the line\'s end', async () => {
       const onAnswer = vi.fn<FactoryAskCardsProps['onAnswer']>(async () => {});
       show({ entry: { ...entryOf(review, { flow_step: 'review', agent_step: 'fix_plan' }), asks: [ended] }, agent: review,
         answers: cards([ended], onAnswer) });
@@ -848,7 +852,7 @@ describe('the stage row', () => {
       expect(rerun).toHaveClass('primary');
       expect(rerun).toHaveTextContent('Run againCtrl+↵');
       expect(screen.getAllByRole('button', { name: /^Run again/ })).toHaveLength(1);
-      fireEvent.keyDown(stepsOf('Review')[0], { key: 'Enter', metaKey: true });
+      fireEvent.keyDown(stepsOf('Review')[0], { key: 'Enter', ctrlKey: true });
       await vi.waitFor(() => expect(onAnswer).toHaveBeenCalledTimes(1));
       expect(onAnswer).toHaveBeenCalledWith('e1', expect.objectContaining({ decision: 'rerun', opened_seq: 9 }));
     });

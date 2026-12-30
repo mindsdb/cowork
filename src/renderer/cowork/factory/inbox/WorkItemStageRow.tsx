@@ -92,7 +92,7 @@ import { dateTitle, partsCountWords, stepTimeLabel, stepWords } from './inboxLab
 import { isDraftTodo, openingKind, type InboxAgent, type InboxEntry } from './inboxModel';
 import { doneRun, stageRowView, type StageRowView, type StageStep, type StepMark } from './stageRowView';
 import { workDot, workWordKey } from './stageState';
-import { shortcutHint } from '../../components/ui/ActionBar';
+import { shortcut, shortcutAria } from '../../lib/shortcutLabel';
 import { useNow } from './useNow';
 import './work-item-stage-row.css';
 
@@ -272,7 +272,7 @@ export function WorkItemStageRow({ entry, agent, starting = null, events, window
      row key). */
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (!view || !KEYED_MODES.has(view.mode) || !isRowStartKey(event)) return;
-    const action = row.current?.querySelector<HTMLButtonElement>(`.factory-stage-row__actions button[aria-keyshortcuts="${STAGE_KEY}"]:not(:disabled)`);
+    const action = row.current?.querySelector<HTMLButtonElement>(`.factory-stage-row__actions button[aria-keyshortcuts="${shortcutAria('Enter')}"]:not(:disabled)`);
     if (!action) return;
     event.preventDefault();
     action.click();
@@ -388,9 +388,7 @@ function StopAction({ agent, name, live }: { agent: InboxAgent; name: string; li
   </>;
 }
 
-/* The key a stopped or ended stage's action takes (onKeyDown), as a row's
-   primary does (RowButton). */
-const STAGE_KEY = 'Meta+Enter';
+/* The stages whose one action takes the platform's chord on Enter (onKeyDown). */
 const KEYED_MODES: ReadonlySet<StageRowView['mode']> = new Set(['stopped', 'resting', 'ended']);
 
 /* Resume, as the agent's page offers it. A row the note Resume covers
@@ -405,16 +403,16 @@ function ResumeAction({ agent, name, live }: { agent: InboxAgent; name: string; 
   const { hosted } = useHostedAgent(hostedHarness ? agent.session_id : null, true);
   const mindsHubAccess = useMindsHubAccess(agent.project_id).get(agent.session_id);
   const resume = useRelaunch(agent.session_id, hosted?.launchSeq, 'resumeAgent');
-  const hint = <kbd aria-hidden="true" className="factory-stage-row__kbd">{shortcutHint(STAGE_KEY)}</kbd>;
+  const hint = <kbd aria-hidden="true" className="factory-stage-row__kbd">{shortcut('↵')}</kbd>;
   const label = <>{t('agent.resume')}{hint}</>;
   if (offersNoteResume(agent)) {
     if (!live) return <Button size="sm" variant="primary" disabled>{label}</Button>;
-    return <NoteResumeButton agent={agent} name={name} variant="primary" hint={hint} keyShortcuts={STAGE_KEY} />;
+    return <NoteResumeButton agent={agent} name={name} variant="primary" hint={hint} keyShortcuts={shortcutAria('Enter')} />;
   }
   if (!agentExit(hosted, agent, Boolean(mindsHubAccess)).resumable) return null;
   return <>
     {resume.failed && <span className="factory-stage-row__failed" role="alert">{resumeFailedLine(resume, t)}</span>}
-    <Button size="sm" variant="primary" aria-keyshortcuts={STAGE_KEY} disabled={!live || resume.pending}
+    <Button size="sm" variant="primary" aria-keyshortcuts={shortcutAria('Enter')} disabled={!live || resume.pending}
       onClick={() => void resume.relaunch()}>{label}</Button>
   </>;
 }

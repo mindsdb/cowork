@@ -160,9 +160,9 @@ it.each([
   { name: 'engine and personal Claude shipped', availability: { ...allPaths, paths: ['claudeOwn', 'codexMindsHub'] },
     labels: ['Claude', 'Codex'] },
   { name: 'terminal tabs unsupported', availability: { ...allPaths, terminalTabs: false },
-    labels: ['Codex', 'Anton'] },
+    labels: ['Codex · MindsHub', 'Anton'] },
 ] satisfies { name: string; availability: HarnessAvailability; labels: string[] }[])(
-  'uses the plain name for each remaining single path with $name', async ({ availability, labels }) => {
+  'names a row by its family alone where the build has one path in it, with $name', async ({ availability, labels }) => {
     renderMenu(availability);
     const rows = within(await openMenu()).getAllByRole('menuitemradio');
     expect(rows).toHaveLength(labels.length);
