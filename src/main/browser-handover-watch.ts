@@ -79,9 +79,10 @@ export interface HandOverWatch {
 }
 
 /* A cut element list keeps what is on screen first, so the person's scroll
-   alone changes it: on such a page only another address counts. */
+   alone changes it: between two cut reads only another address counts. A
+   splash that loads into a long page goes from whole to cut, and counts. */
 function changedUntouched(before: PageSnapshot, now: PageSnapshot): boolean {
-  if (before.truncated || now.truncated) return before.url !== now.url;
+  if (before.truncated && now.truncated) return before.url !== now.url;
   return pageChanged(before, now);
 }
 

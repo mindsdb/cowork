@@ -184,6 +184,19 @@ describe('a hand-over that comes back by itself', () => {
     expect(w.sessions.info('t-a').control).toMatchObject({ holder: 'agent', untouched: true });
   });
 
+  it('a splash that loads into a page with a cut element list at the same address hands back', async () => {
+    const w = watched();
+    w.set(page([], 'https://app.test/inbox'));
+    w.sessions.control('t-a', { holder: 'human', reason: 'Sign in', waitFor: { page: 'changes_untouched' } });
+    await w.sessions.tickWatches();
+    w.set({ ...page(Array.from({ length: 300 }, (_, i) => ({ id: i, role: 'link', name: `Mail ${i}` })), 'https://app.test/inbox'), truncated: true });
+    for (let i = 0; i < 2; i += 1) {
+      w.advance(WATCH_TICK_MS);
+      await w.sessions.tickWatches();
+    }
+    expect(w.sessions.info('t-a').control).toMatchObject({ holder: 'agent', untouched: true });
+  });
+
   it.each([
     ['a key or a mouse press', (w: ReturnType<typeof watched>) => w.input()],
     ['a tab switch', (w: ReturnType<typeof watched>) => w.sessions.personActivateTab('t-a', 't1')],
