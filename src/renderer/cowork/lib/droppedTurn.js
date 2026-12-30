@@ -18,6 +18,14 @@ const RECONNECT_DELAYS_MS = [2000, 4000, 8000, 15000, 30000];
 // updates; then the error card, with its countdown and "Try now".
 export const QUIET_RECONNECT_TRIES = 5;
 
+// Tries that may find the turn not running with no ending saved yet before
+// the app stops trying (ENG-6107): the stream can end a moment before the
+// answer is saved, a remote turn's pod can still be flushing, and the server
+// can briefly report a live turn as not running. Ten tries is about four
+// minutes of RECONNECT_DELAYS_MS; a turn still without an ending after that
+// is gone, and the error stays, without the countdown.
+export const UNFINISHED_TURN_TRIES = 10;
+
 /** Whether this row is a drop still being recovered quietly: the calm status, not the error. */
 export function isQuietReconnect(m) {
   return !!m?._dropped && m.role === 'error' && !!m._reconnecting && (m._tries ?? 0) < QUIET_RECONNECT_TRIES;
