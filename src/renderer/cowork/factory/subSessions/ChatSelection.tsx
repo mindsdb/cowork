@@ -124,7 +124,7 @@ export function ChatSelection({ sessionId, agentName, active, children }: {
   }
   return <div ref={root} className="contents" {...{ [CHAT_SESSION_ATTRIBUTE]: sessionId, [CHAT_AGENT_ATTRIBUTE]: agentName }} onContextMenu={openMenu}>
     {children}
-    {offered && session && selected && !menu && <SelectionBar range={selected.range} session={session} onNewSession={() => start(selected)} 
+    {offered && session && selected && !menu && <SelectionBar range={selected.range} session={session} onNewSession={() => start(selected)}
       onTodo={() => openCapture(captureSelection() ?? undefined)} />}
     {menu && item && <Menu open anchor={menu.at} align="start" onClose={() => setMenu(null)} finalFocus={false} items={[
       menuItem(item),
