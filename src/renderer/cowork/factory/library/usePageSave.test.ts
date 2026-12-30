@@ -1036,6 +1036,35 @@ it('names the version a lost save replaced once the page shows that it landed', 
   expect(result.current.baseVersion).toBe(7);
 });
 
+it('takes a lost save as landed by the text it sent, and keeps what the user typed since as the draft', async () => {
+  answers = [new DOMException('The operation timed out.', 'TimeoutError'), created(7)];
+  const { result } = render();
+  expect(result.current.takeLost(6, 'Draft')).toBe(false);
+  edit(result, 'Draft');
+  await act(() => result.current.save());
+  edit(result, 'Draft, longer');
+  act(() => { expect(result.current.takeLost(6, 'Someone else’s text')).toBe(false); });
+  expect(result.current.state.kind).toBe('failed');
+  act(() => { expect(result.current.takeLost(6, 'Draft')).toBe(true); });
+  expect(result.current.state).toEqual({ kind: 'unsaved' });
+  expect(result.current.baseVersion).toBe(6);
+  expect(readPageDraft(PAGE)).toMatchObject({ baseVersion: 6, text: 'Draft, longer' });
+  await act(() => result.current.save());
+  expect(posts().slice(1)).toEqual([{ base_version: 6, body_markdown: 'Draft, longer' }]);
+});
+
+it('says nothing of a lost answer once a later change of the same text counts as saved', async () => {
+  answers = ['hold'];
+  const { result } = render();
+  edit(result, 'Draft');
+  act(() => { void result.current.save(); });
+  edit(result, 'Draft!');
+  edit(result, 'Draft');
+  act(() => result.current.takeLanded(6, 'Draft'));
+  await act(async () => { held[0](new TypeError('Failed to fetch')); });
+  expect(result.current.state).toEqual({ kind: 'saved', version: 6 });
+});
+
 it('settles a page once the save its closed editor sent ends, with the newest version the window saved', async () => {
   answers = ['hold'];
   const pageId = 'pg_settled';

@@ -668,7 +668,7 @@ export function PageEditSession({
      first. The idle and closing saves check both, even after a paste. */
   const knownHead = useRef(headVersion);
   const {
-    state, baseVersion, ownVersions, race, noteChange, save: saveDraft, retry, rebase, clearRace, takeLanded, close,
+    state, baseVersion, ownVersions, race, noteChange, save: saveDraft, retry, rebase, clearRace, takeLanded, takeLost, close,
     saveIfCurrent, suspendAutoSave, draftFailure, stored, storedNow,
   } = usePageSave({
     pageId: opened.page_id,
@@ -941,6 +941,12 @@ export function PageEditSession({
   const read = useMemo(() => latest && latest.page_id === opened.page_id && latest.version > 0
     ? { version: latest.version, body: latest.body_markdown } : null, [latest, opened]);
   const newest = newerBody(stored, read);
+  /* A newer version that holds the text of a save with no answer is that
+     save, and leaves nothing to merge. A Library page held the text typed
+     since behind that version, so it saves now. */
+  useEffect(() => {
+    if (state.kind === 'failed' && read && read.version > baseVersion && takeLost(read.version, read.body)) void retry();
+  }, [state.kind, read, baseVersion, takeLost, retry]);
   const restored = opening.kind === 'open' && opening.restoredAt !== null;
   /* EditorTray places selections in its own layout effect, before the
      parent publishes this read to actions waiting for an upload. */

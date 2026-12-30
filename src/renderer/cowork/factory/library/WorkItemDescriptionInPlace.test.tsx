@@ -645,21 +645,18 @@ function loseAnswers(state: ReturnType<typeof sidecar>) {
   };
 }
 
-it.each([
-  ['in place', 'in-place-lost',
-    (pageId: string, read: number) => <WorkItemDescription notesPageId={pageId} onOpenPage={vi.fn()} inPlace fileRead={read} />],
-  ['on the Library’s page', 'in-place-lost-library',
-    (pageId: string, read: number) => <LibraryPage {...libraryProps} summary={noteOf(pageId)} refreshRead={read} />],
-])('creates the ticket for an edit %s whose save landed and lost its answer, once the window read the page again', async (_where, pageId, page) => {
+it('creates the ticket for an edit in place whose save landed and lost its answer, once the window read the page again', async () => {
+  const pageId = 'in-place-lost';
   const focus = vi.spyOn(EditorView.prototype, 'focus').mockImplementation(() => {});
   onTestFinished(() => focus.mockRestore());
   const state = sidecar(noteOf(pageId), [PLAN]);
-  const { rerender } = render(ticketDesk(pageId, state, page(pageId, 0)));
+  const page = (read: number) => <WorkItemDescription notesPageId={pageId} onOpenPage={vi.fn()} inPlace fileRead={read} />;
+  const { rerender } = render(ticketDesk(pageId, state, page(0)));
   loseAnswers(state);
   const view = await openEditor();
   await typeAndPause(view, 'Mine.\n');
   await waitFor(() => expect(state.head()).toMatchObject({ version: 2, body: PLAN + 'Mine.\n' }));
-  rerender(ticketDesk(pageId, state, page(pageId, 1)));
+  rerender(ticketDesk(pageId, state, page(1)));
   expect(await screen.findByRole('button', { name: 'Merge' })).toBeVisible();
   expect(readPageDraft(pageId)).toMatchObject({ baseVersion: 1, text: PLAN + 'Mine.\n' });
 
@@ -672,6 +669,26 @@ it.each([
   state.answers.save = undefined;
   await typeAndPause(view, 'More.\n');
   await waitFor(() => expect(state.saves).toEqual([{ base_version: 2, body_markdown: PLAN + 'Mine.\nMore.\n' }]));
+});
+
+it('saves what the user types on in the same line after a save on the Library’s page lost its answer', async () => {
+  const pageId = 'in-place-lost-typed-on';
+  const focus = vi.spyOn(EditorView.prototype, 'focus').mockImplementation(() => {});
+  onTestFinished(() => focus.mockRestore());
+  const state = sidecar(noteOf(pageId), [PLAN]);
+  const desk = (read: number) => ticketDesk(pageId, state, <LibraryPage {...libraryProps} summary={noteOf(pageId)} refreshRead={read} />);
+  const { rerender } = render(desk(0));
+  loseAnswers(state);
+  const view = await openEditor();
+  await typeAndPause(view, 'Mine.');
+  await waitFor(() => expect(state.head()).toMatchObject({ version: 2, body: PLAN + 'Mine.' }));
+  state.answers.save = undefined;
+  append(view, ' More.');
+  rerender(desk(1));
+  await waitFor(() => expect(state.saves).toEqual([{ base_version: 2, body_markdown: PLAN + 'Mine. More.' }]));
+  expect(screen.queryByRole('button', { name: 'Merge' })).toBeNull();
+  await createTicket();
+  await waitFor(() => expect(answerAsk).toHaveBeenCalledOnce());
 });
 
 /* Leaves the note with a draft whose closing save landed and lost its answer. */

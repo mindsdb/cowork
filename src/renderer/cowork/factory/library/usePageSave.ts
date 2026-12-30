@@ -108,6 +108,10 @@ export interface UsePageSave {
   /* Takes the page's `version`, which holds the draft's text as `body`, as the
      save of the draft, as when a save landed and its answer was lost. */
   takeLanded(version: number, body: string): void;
+  /* The same for a save that got no answer, when the page's `version` holds
+     the text it sent. Text typed since stays the draft, on that version.
+     Answers whether it took the save. */
+  takeLost(version: number, body: string): boolean;
   /* The stored body of `baseVersion`, when the window holds it: the text the
      tray quotes. The snapshot's own, so a render that reads both agrees. */
   stored: StoredBody | null;
@@ -472,12 +476,23 @@ class PageSaver {
      `concurrent_with` said when that one is newer than the draft's base. */
   takeLanded = (version: number, body: string): void => {
     this.stopIdle();
+    this.landed(version, body, this.revision);
+  };
+
+  takeLost = (version: number, body: string): boolean => {
+    const lost = this.unconfirmed;
+    if (!lost || this.posting !== null || lost.save.body_markdown !== body) return false;
+    this.landed(version, body, lost.revision);
+    return true;
+  };
+
+  private landed(version: number, body: string, revision: number): void {
     this.unconfirmed = null;
     this.failure = null;
     const replaced = version - 1;
-    this.saved({ version, concurrent_with: replaced > this.base ? replaced : null }, this.revision, body);
+    this.saved({ version, concurrent_with: replaced > this.base ? replaced : null }, revision, body);
     this.emit();
-  };
+  }
 
   private saveRun(): Promise<void> {
     if (this.queued) return this.queued;
@@ -542,7 +557,7 @@ class PageSaver {
     } catch (error) {
       /* The page may have shown that this save landed (takeLanded), or a
          Library merge may have superseded it, before it failed. */
-      if (this.savedRevision === revision || (this.settings.getHeadVersion && base < this.base)) return;
+      if (this.savedRevision >= revision || (this.settings.getHeadVersion && base < this.base)) return;
       this.failure = saveFailure(error);
       if (mayHaveSaved(error)) this.unconfirmed = { save, revision };
       else this.refused = revision;
@@ -715,6 +730,7 @@ export function usePageSave({
     rebase: saver.rebase,
     clearRace: saver.clearRace,
     takeLanded: saver.takeLanded,
+    takeLost: saver.takeLost,
     storedNow: saver.storedNow,
     close: saver.close,
     suspendAutoSave: saver.suspendAutoSave,
