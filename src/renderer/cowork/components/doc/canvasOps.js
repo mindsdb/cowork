@@ -151,8 +151,12 @@ export function insertAboveOps(b, type) {
   return { ops, write: { id: b.id, text: '' }, focus: { id: b.id, where: 'start' } };
 }
 
-/** Enter with the block's inline Markdown split at the caret into `before` and `after`. */
-export function enterOps(b, { before, after }) {
+/**
+ * Enter with the block's inline Markdown split at the caret into `before` and `after`.
+ * `together`, here and below: the doc is edited together, so a split or a join is
+ * one op of its own that keeps what others typed in the text (coedit/editorOps).
+ */
+export function enterOps(b, { before, after }, { together = false } = {}) {
   const list = isListBlock(b);
   if (list && !before && !after) {
     // Enter on an empty item steps out a level, then out of the list.
@@ -167,8 +171,9 @@ export function enterOps(b, { before, after }) {
     return { ops: [{ op: 'insert', position: { before: b.id }, blocks: [nb] }], focus: { id: b.id, where: 'start' } };
   }
   const nb = makeBlock(nextType, { ...extra, text: after });
+  const { text: _text, ...block } = nb;
   return {
-    ops: [
+    ops: together ? [{ op: 'split', id: b.id, before, after, block }] : [
       { op: 'update', id: b.id, set: { text: before } },
       { op: 'insert', position: { after: b.id }, blocks: [nb] },
     ],
@@ -177,8 +182,15 @@ export function enterOps(b, { before, after }) {
   };
 }
 
+/** `from`, whose text is `text`, joined to `to`, whose text then reads `merged`. */
+function joinOps(to, from, text, merged, together) {
+  // A title has no place in the block it would join: the block goes, and its title with it.
+  if (!together || from.title) return [{ op: 'update', id: to.id, set: { text: merged } }, { op: 'delete', target: [from.id] }];
+  return [{ op: 'update', id: from.id, set: { text } }, { op: 'merge', from: from.id, to: to.id }];
+}
+
 /** Backspace at the start of `blocks[i]`, whose text is `text`; null leaves it to the browser. */
-export function backspaceOps(blocks, i, text) {
+export function backspaceOps(blocks, i, text, { together = false } = {}) {
   const b = blocks[i];
   if (b.type !== 'paragraph') {
     // Unwrap first: out one list level, else back to a paragraph.
@@ -190,7 +202,7 @@ export function backspaceOps(blocks, i, text) {
   if (isTextBlock(prev)) {
     const merged = (prev.text || '') + text;
     return {
-      ops: [{ op: 'update', id: prev.id, set: { text: merged } }, { op: 'delete', target: [b.id] }],
+      ops: joinOps(prev, b, text, merged, together),
       write: { id: prev.id, text: merged },
       focus: { id: prev.id, where: inlineToPlain(prev.text).length },
     };
@@ -202,13 +214,15 @@ export function backspaceOps(blocks, i, text) {
 }
 
 /** Delete at the end of `blocks[i]`, whose text is `text`: pull the next text block up into it. */
-export function deleteOps(blocks, i, text) {
+export function deleteOps(blocks, i, text, { together = false } = {}) {
   const b = blocks[i];
   const next = blocks[i + 1];
   if (!next || !isTextBlock(next)) return null;
   const merged = text + (next.text || '');
   return {
-    ops: [{ op: 'update', id: b.id, set: { text: merged } }, { op: 'delete', target: [next.id] }],
+    ops: together && !next.title
+      ? [{ op: 'update', id: b.id, set: { text } }, ...joinOps(b, next, next.text || '', merged, true)]
+      : joinOps(b, next, '', merged, false),
     write: { id: b.id, text: merged },
     focus: { id: b.id, where: inlineToPlain(text).length },
   };

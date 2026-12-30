@@ -119,6 +119,9 @@ export default defineConfig({
         'src/main/browser-profile.ts': { statements: 91, branches: 88 },
         'src/main/browser-host.ts': { statements: 89, branches: 78 },
         'src/main/browser-sessions.ts': { statements: 94, branches: 84 },
+        /* Whether a page settled after a step. A request left counted looks like
+           a slow page, so the branch table proves each request still ends. */
+        'src/main/browser-requests.ts': { statements: 98, branches: 88 },
         /* The web commit hold's card and the web pane's viewer link. A card
            answered without the browser's approval, or a frame for another
            session's viewer, looks like a working page. */

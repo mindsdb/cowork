@@ -69,8 +69,10 @@ vi.mock('../../lib/artifactCheck', async (importOriginal) => ({
   ...(await importOriginal()),
   answerArtifactCheck,
 }));
+const noteArtifactChanged = vi.hoisted(() => vi.fn());
 vi.mock('../../lib/artifactsStore', () => ({
   deleteArtifactAndSync: vi.fn(),
+  noteArtifactChanged,
   noteArtifactRenamed: vi.fn(),
   onArtifactRenamed: () => () => {},
 }));
@@ -148,6 +150,7 @@ import { ArtifactPane } from './ArtifactPane';
 import { ArtifactViewer } from './ArtifactViewer';
 import { useDeckCopies } from './export/useDeckCopies';
 import { viewerSession } from './viewerSession';
+import { COVER_MS } from './usePreviewReloadTransition';
 import { clearInlineStateCache, useInlineArtifactState } from './useInlineArtifactState';
 import { ChatTranscriptContext, ConversationTranscriptsContext, transcriptLookup } from '../../lib/chatTranscriptContext';
 import { ModelPickerContext } from '../../lib/modelPickerContext';
@@ -1417,6 +1420,52 @@ describe('ArtifactViewer quick edit bar', () => {
       await waitFor(() => expect(loads()).toBe(before + 1), { timeout: 2000 });
     });
 
+    // The host opens the viewer from the artifact it holds and writes every
+    // onChange back into it, as ChatView does.
+    it('tells the lists, not the host, of an edit whose viewer closed under the cover', async () => {
+      const onChange = vi.fn();
+      function Host() {
+        const [shown, setShown] = useState(artifact);
+        return (
+          <>
+            <button type="button" onClick={() => setShown(null)}>Leave</button>
+            <ArtifactViewer
+              open={!!shown}
+              artifact={shown}
+              onClose={() => setShown(null)}
+              onChange={(updated) => { onChange(updated); setShown(updated); }}
+              conversationId="conv-1"
+            />
+          </>
+        );
+      }
+      noteArtifactChanged.mockClear();
+      workspaceApi.streamQuickEdit.mockImplementation(plays(applied));
+      render(<Host />);
+      await screen.findByTitle('Launch brief');
+      const before = loads();
+      const startedAt = Date.now() / 1000;
+
+      ask('Make the title blue');
+      await screen.findByTestId('preview-reload-cover');
+      const listen = vi.spyOn(document, 'addEventListener');
+      try {
+        fireEvent.click(screen.getByRole('button', { name: 'Leave' }));
+        await waitFor(() => expect(noteArtifactChanged).toHaveBeenCalledTimes(1));
+        await act(async () => { await new Promise((resolve) => { setTimeout(resolve, COVER_MS); }); });
+
+        const [changed] = noteArtifactChanged.mock.calls[0];
+        expect(changed).toMatchObject({ id: artifact.id, path: artifact.path });
+        expect(changed.mtime).toBeGreaterThanOrEqual(startedAt);
+        expect(onChange).not.toHaveBeenCalled();
+        expect(screen.queryByTestId('modal')).toBeNull();
+        expect(loads()).toBe(before);
+        expect(listen.mock.calls.filter(([type]) => type === 'focusout')).toEqual([]);
+      } finally {
+        listen.mockRestore();
+      }
+    });
+
     it('reloads without a cover under reduced motion', async () => {
       const original = window.matchMedia;
       window.matchMedia = vi.fn((query) => ({ matches: query.includes('reduce'), media: query, addEventListener() {}, removeEventListener() {} }));
@@ -1456,7 +1505,8 @@ describe('ArtifactViewer quick edit bar', () => {
       const frame = document.querySelector('iframe[title="Launch brief"]');
       const post = vi.spyOn(frame.contentWindow, 'postMessage').mockImplementation(() => {});
       fromPreview({ type: 'document-start' });
-      return post.mock.calls.map(([message]) => message).filter((m) => m?.source === 'anton-preview-parent');
+      // The theme goes to an agent-made page too (usePreviewTheme), whenever it may have changed: not a restore.
+      return post.mock.calls.map(([message]) => message).filter((m) => m?.source === 'anton-preview-parent' && m.type !== 'theme');
     };
     // The frame is in the DOM before the effects of the render that put it
     // there have run, and the viewer starts listening to it in one of them.

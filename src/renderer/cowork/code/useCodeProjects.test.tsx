@@ -36,6 +36,17 @@ describe('useCodeProjects', () => {
     listProjects.mockResolvedValue({ items: [project] });
   });
 
+  it('keeps the new session projects when the previous request finishes last', async () => {
+    let finish!: (page: { items: typeof project[] }) => void;
+    listProjects.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    const { result, rerender } = renderHook((id: string) => useCodeProjects(id), { initialProps: 'previous' });
+    rerender(project.id);
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    await act(async () => { finish({ items: [{ ...project, id: 'previous' }] }); });
+    expect(result.current.selectedId).toBe(project.id);
+    expect(result.current.projects).toEqual([project]);
+  });
+
   it('selects the first project for an existing user without a saved choice', async () => {
     const { result } = renderHook(() => useCodeProjects());
 

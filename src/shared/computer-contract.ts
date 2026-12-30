@@ -12,6 +12,8 @@
  * library); each returns a tagged result.
  */
 
+import type { DockItem, DockOp } from './widget-dock';
+import type { AimStage } from './voice-aim';
 import { scrubTerminalLine } from './secret-scrub';
 
 /** GET /healthz's `version`, and the registration's. Bumped with any shape change, in every repo. */
@@ -259,7 +261,9 @@ export type ComputerCommand =
   | { op: 'open'; target: string }
   | { op: 'el_press'; n: number }
   | { op: 'el_focus'; n: number }
-  | { op: 'el_type'; n: number; text: string };
+  | { op: 'el_type'; n: number; text: string }
+  // A field's value set by Accessibility alone (contract v1.11, the background lane): no focus, pointer or keys.
+  | { op: 'el_set'; n: number; text: string };
 
 const MODIFIER_ALIASES: Record<string, string> = {
   command: 'cmd', meta: 'cmd', super: 'cmd', '⌘': 'cmd',
@@ -346,6 +350,10 @@ export function parseCommand(raw: unknown): Parsed<ComputerCommand> {
     case 'el_type':
       if (!isInt(raw.n) || (raw.n as number) < 1) return refuse('el_type needs n');
       return text(MAX_TYPE_TEXT) ? ok({ op: 'el_type', n: raw.n as number, text: raw.text as string }) : refuse(`el_type needs text of at most ${MAX_TYPE_TEXT} characters`);
+    // The helper has run el_set since contract v1.11; main refused it here, so a value set by Accessibility never ran.
+    case 'el_set':
+      if (!isInt(raw.n) || (raw.n as number) < 1) return refuse('el_set needs n');
+      return text(MAX_TYPE_TEXT) ? ok({ op: 'el_set', n: raw.n as number, text: raw.text as string }) : refuse(`el_set needs text of at most ${MAX_TYPE_TEXT} characters`);
     default:
       return refuse(`unknown op ${String(raw.op)}`);
   }
@@ -613,6 +621,15 @@ export type WidgetEvent =
   | { kind: 'state'; state: WidgetState; label: string }
   | { kind: 'preview'; x: number; y: number; label: string }
   | { kind: 'cancel_preview' }
+  /** The action orb (voice-aim.ts): to (x, y) over `ms`, showing `stage`; with no point, `stage` where it is. */
+  | { kind: 'aim'; stage: AimStage; label: string; ms: number; x?: number; y?: number; dir?: 'up' | 'down' | 'left' | 'right'; from?: { x: number; y: number } }
+  /** The voice steps ended: how, then the action orb goes home (at once on a stop). */
+  | { kind: 'aim_end'; how: 'done' | 'stuck' | 'stopped' | 'ask' }
+  /** The minimized widgets (widget-dock.ts), for the orb's pip and its hover list. */
+  | { kind: 'dock'; items: DockItem[] }
+  /** A widget was just minimized from (x, y) (widget pixels): its dot flies into the orb. */
+  | { kind: 'dock_in'; id: number; x: number; y: number }
+  | { kind: 'dock_out'; id: number; x: number; y: number }
   | { kind: 'answer'; text: string }
   | { kind: 'confirm'; confirm: WidgetConfirm }
   | { kind: 'confirm_closed'; id: string }
@@ -654,6 +671,9 @@ export interface CallState {
   agentName: string;
   /** The whole of a long answer that was said in short: shown in the widget's answer card. */
   detail: string;
+  /** Voice work still pending with or without a call (a plan or step running, Anton's desktop `do`, a widget voice is
+   * changing or making): Esc twice stops it all while this, or a live call, holds. */
+  pending: boolean;
 }
 
 export const CALL_TASK_STATUSES = ['running', 'waiting_confirm', 'waiting_help', 'blocked', 'done', 'failed', 'stopped'] as const;
@@ -689,6 +709,9 @@ function parseCallTask(value: unknown): CallTask | null {
 
 /** What the widget asks of the call: start it hands-free, end it, mute or unmute it (mic_off, mic_on), stop its computer task and keep it (stop_task); talk_down and talk_up, from older widgets, hold the microphone open. */
 export type CallAction = 'talk_down' | 'talk_up' | 'hands_free' | 'end' | 'stop_task' | 'mic_on' | 'mic_off';
+/** What main asks of the app's window besides the widget's actions: Esc twice stops everything voice runs and ends
+ * the call (stop_all); an Esc that may be the first of a pair, for the call's log (stop_key). Never from the widget. */
+export type MainCallAction = CallAction | 'stop_all' | 'stop_key';
 
 export function parseCallAction(value: unknown): CallAction | null {
   return value === 'talk_down' || value === 'talk_up' || value === 'hands_free' || value === 'end' || value === 'stop_task' || value === 'mic_on' || value === 'mic_off' ? value : null;
@@ -717,6 +740,7 @@ export function parseCallState(value: unknown): CallState | null {
     task: parseCallTask(v.task),
     agentName: text(v.agentName, 40),
     detail: typeof v.detail === 'string' ? v.detail.slice(0, 2000) : '',
+    pending: v.pending === true,
   };
 }
 
@@ -822,7 +846,7 @@ export interface ComputerControlBridge {
   setVoiceAvailable?(available: boolean): void;
   /** The app's window hears the widget's call actions. */
   /** `at`: when main handed the action on (epoch ms; absent from an older shell). */
-  onCallControl(cb: (action: CallAction, at?: number) => void): () => void;
+  onCallControl(cb: (action: MainCallAction, at?: number) => void): () => void;
   /** The app's window reports its call's state, for the widget. */
   reportCallState(state: CallState): void;
   /** ENG-5836: Anton's desktop tool asks the app's window's voice call (tell, do, cancel); `answer` sends
@@ -834,4 +858,7 @@ export interface ComputerControlBridge {
   setTrayLabels(labels: Record<string, string>): void;
   /** Right-click on the orb: main shows its menu at this point (widget CSS pixels). */
   orbMenu(x: number, y: number): void;
+  /** The dock: a minimized widget's spot to fly back to (widget pixels; 'restore'), shown ('show'), or closed.
+      Absent from an older shell. */
+  dock?(id: number, op: DockOp): Promise<{ ok: boolean; at?: { x: number; y: number } }>;
 }

@@ -111,6 +111,18 @@ describe('browserStep', () => {
     expect(steps).toEqual([first]);
     expect(withBrowserStep(steps, browserStep({ session_id: 't-def' }, 3)).map((s) => s.data.sessionId)).toEqual(['t-abc', 't-def']);
   });
+
+  it("counts the agent's shows on the session's one step", () => {
+    expect(browserStep({ session_id: 't-abc', show: true }, 1).data).toEqual({ sessionId: 't-abc', showSeq: 1 });
+    expect(browserStep({ session_id: 't-abc', show: 'yes' }, 1).data).toEqual({ sessionId: 't-abc' });
+    const opened = withBrowserStep([], browserStep({ session_id: 't-abc' }, 1));
+    const shown = withBrowserStep(opened, browserStep({ session_id: 't-abc', show: true }, 2));
+    const again = withBrowserStep(shown, browserStep({ session_id: 't-abc', show: true }, 3));
+    expect(again).toHaveLength(1);
+    expect(shown[0].data.showSeq).toBe(1);
+    expect(again[0].data.showSeq).toBe(2);
+    expect(withBrowserStep(again, browserStep({ session_id: 't-abc' }, 4))).toBe(again);
+  });
 });
 
 describe('browserSessionIdIn and conversationUsedBrowser', () => {

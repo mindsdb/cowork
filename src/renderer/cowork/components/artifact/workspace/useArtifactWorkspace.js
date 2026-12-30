@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { host } from '../../../../platform/host';
 import i18n from '../../../../lib/i18n';
 import { productName } from '../../../../lib/deploymentBrand';
-import { draftCommentsNeedProvision } from '../../../lib/draftComments';
+import { draftCommentsNeedProvision, reviewerMayComment } from '../../../lib/draftComments';
 import {
   cancelAgentRepair,
   canUseArtifactWorkspace,
@@ -214,10 +214,9 @@ export function useArtifactWorkspace(artifact, { open, onChange, previewOnly = f
           else setError(accessError.message);
         }
       } else {
-        // The GET having succeeded IS the grant — the owner minted the auth
-        // rule when they turned draft review on, so the comments API already
-        // authorizes this reviewer and there is nothing to provision.
-        setCommentsReady(true);
+        // A reviewer provisions nothing, and may see an artifact they can't
+        // comment on (a public one), where the comments API would refuse them.
+        setCommentsReady(reviewerMayComment(review));
       }
     } else {
       // Desktop uses the local atomic comment journal keyed by the same stable

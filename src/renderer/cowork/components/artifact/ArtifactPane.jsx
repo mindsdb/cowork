@@ -41,7 +41,7 @@ import {
   loadArtifactRevisions,
   renameArtifact,
 } from '../../lib/artifactWorkspaceApi';
-import { noteArtifactRenamed, onArtifactRenamed } from '../../lib/artifactsStore';
+import { noteArtifactChanged, noteArtifactRenamed, onArtifactRenamed } from '../../lib/artifactsStore';
 import { threadImageFiles } from '../../lib/commentImages';
 import { isOpenThread } from '../../lib/commentsReducer';
 import { commentFixMessage } from '../../lib/commentFixRequest';
@@ -78,7 +78,8 @@ import { useArtifactWorkspace } from './workspace/useArtifactWorkspace';
 import { ArtifactViewerHeader } from './ArtifactViewerHeader';
 import { ArtifactViewerBody } from './ArtifactViewerBody';
 import { usePreviewDiagnostics } from './usePreviewDiagnostics';
-import { normalizePreviewView, usePreviewView } from './usePreviewView';
+import { normalizePreviewView, usePreviewTheme, usePreviewView } from './usePreviewView';
+import { useBodyTheme } from '../../hooks/useBodyTheme';
 import { useInlineArtifactState } from './useInlineArtifactState';
 import { usePreviewFit } from './usePreviewFit';
 import { loadHtmlPreview, usesDraftLink, withdrawDraftLinks } from './htmlPreviewSource';
@@ -531,6 +532,11 @@ export function ArtifactPane({
   // gate and reset as the diagnostics above, for the same reasons.
   // A reload the viewer makes after a change keeps the place
   // (`keepPlace`, below): the preview goes back to the same slide.
+  // A page the agent made follows the app's theme, as in the chat: told it, on a see-through frame (the frame's own
+  // color-scheme keeps a page that sets none on its usual white). Never a live app's or a published one's.
+  const frameTheme = useBodyTheme();
+  const themedPreview = shimmedPreview && previewKind === 'static';
+  usePreviewTheme(iframeRef, { enabled: themedPreview, theme: frameTheme, resetKey: `${previewFrameName}|${previewUrl || previewDoc}` });
   const previewView = usePreviewView(iframeRef, {
     enabled: shimmedPreview,
     resetKey: previewUrl || previewDoc,
@@ -1333,6 +1339,16 @@ export function ArtifactPane({
     hold: previewView.whenRestored,
   });
   const reloadCovered = previewReload.reload;
+  // The saved content changed: the preview reloads and the host hears of it, in
+  // one render, behind the cover. If the pane unmounts before that, only the
+  // lists hear of it: the host's onChange would reopen the viewer (reportChange).
+  const reloadChanged = (card) => {
+    const changed = () => ({ ...card, mtime: Date.now() / 1000 });
+    void reloadCovered(() => {
+      reloadKeepingPlace();
+      reportChange(changed());
+    }, () => noteArtifactChanged(changed()));
+  };
   const reloadPreviewSmoothly = useCallback(() => {
     void reloadCovered(reloadKeepingPlace);
   }, [reloadKeepingPlace, reloadCovered]);
@@ -1427,10 +1443,7 @@ export function ArtifactPane({
           setChangedElsewhere(true);
           return;
         }
-        void previewReload.reload(() => {
-          reloadKeepingPlace();
-          reportChange({ ...card, mtime: Date.now() / 1000 });
-        });
+        reloadChanged(card);
         try { await ws.load(); } catch { /* the preview shows the change either way */ }
         const { pub: publication, reviewsPublish: reviews } = latestRef.current;
         if (handedOff && reviews && startHead) {
@@ -1444,10 +1457,7 @@ export function ArtifactPane({
   }, [chatLive]);
   const reloadChangedElsewhere = () => {
     setChangedElsewhere(false);
-    void previewReload.reload(() => {
-      reloadKeepingPlace();
-      reportChange({ ...artifact, mtime: Date.now() / 1000 });
-    });
+    reloadChanged(artifact);
     void workspace.load().catch(() => {});
   };
   // The bar's model and effort, picked with the composer's own picker and
@@ -1532,13 +1542,8 @@ export function ArtifactPane({
       // The edit's own preview check already reloaded the preview after its
       // last write: a second reload would only flash the same page.
       if (!previewFresh) {
-        // As after a Source save: the host hears of the new content and the
-        // preview reloads, in one render, behind the reload cover. Not
-        // awaited: the bar is free again while the cover fades.
-        void previewReload.reload(() => {
-          reloadKeepingPlace();
-          reportChange({ ...artifact, mtime: Date.now() / 1000 });
-        });
+        // Not awaited: the bar is free again while the cover fades.
+        reloadChanged(artifact);
       }
       await loading;
       if (!reviewsPublish) return;
@@ -2166,6 +2171,7 @@ export function ArtifactPane({
     url: previewUrl,
     doc: previewDoc,
     kind: previewKind,
+    frameTheme: themedPreview ? frameTheme : null,
     frameName: previewFrameName,
     // Only while the error on screen is still the one the load failed with.
     publishedFailure: publishedFailure && err === publishedFailure.message
