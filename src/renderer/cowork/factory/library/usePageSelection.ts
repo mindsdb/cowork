@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
+import { holdsCommand } from '../../lib/shortcutLabel';
 import { selectedAmong, toggleId } from '../../components/collection/useSelection';
 
 export function usePageSelection(ids: string[], epoch: number | undefined) {
@@ -30,7 +31,7 @@ export function usePageSelection(ids: string[], epoch: number | undefined) {
     if (previous?.dataset.pageId && event.currentTarget.contains(previous)) anchor.current = previous.dataset.pageId;
   }
   function click(event: MouseEvent<HTMLElement>, id: string) {
-    if (!event.shiftKey && !event.metaKey) {
+    if (!event.shiftKey && !holdsCommand(event)) {
       anchor.current = id;
       return;
     }

@@ -1,9 +1,10 @@
 import { START_HARNESSES, WORK_KINDS, type FactoryStartReceipt, type StartHarness, type UnlinkedTicket, type WorkItemMode } from '../../../../shared/factory-contract';
+import { CHORD_PLATFORMS, runOn } from '../../../../../tests/helpers/chordPlatforms';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { writeFileSync } from 'node:fs';
 import { useState } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { pickFactoryProject, readFactoryProject } from '../factoryProject';
 import { expectTurnedOff, expectTurnedOn } from '../../../../../tests/helpers/turnedOff';
 import { fakeFactoryAccount } from '../../../../../tests/helpers/factoryAccount';
@@ -454,7 +455,7 @@ describe('Factory Start', () => {
     expect(description()).toHaveValue(title);
     await waitFor(() => expectTurnedOn(create()));
     expect(createStartWorkItem).not.toHaveBeenCalled();
-    fireEvent.keyDown(description(), { key: 'Enter', metaKey: true });
+    fireEvent.keyDown(description(), { key: 'Enter', ctrlKey: true });
     await waitFor(() => expect(onOpenItem).toHaveBeenCalledWith(WORK_ITEM_ID));
     expect(createStartWorkItem).toHaveBeenCalledExactlyOnceWith({
       request_id: expect.any(String), project_id: alpha.id, text: title, work_kind: 'small_fix',
@@ -1020,8 +1021,8 @@ it.each([true, false])('creates on the Codex engine without a personal CLI (term
   await choose('Feature');
   await user.click(screen.getByRole('button', { name: supported ? 'Agents Claude · your sign-in' : 'Agents Codex · MindsHub' }));
   const menu = await screen.findByRole('menu', { name: 'Who runs Plan' });
-  /* Without terminal tabs the engine is the one Codex path, so its row says Codex alone. */
-  const codex = within(menu).getByRole('menuitemradio', { name: supported ? 'Codex · MindsHub' : 'Codex' });
+  /* Its row says how it is paid for, also where it is the one Codex path shown. */
+  const codex = within(menu).getByRole('menuitemradio', { name: 'Codex · MindsHub' });
   const rows = within(menu).getAllByRole('menuitemradio');
   expect(rows).toEqual(supported ? [within(menu).getByRole('menuitemradio', { name: 'Claude · your sign-in' }), within(menu).getByRole('menuitemradio', { name: 'Claude · MindsHub' }), codex,
     within(menu).getByRole('menuitemradio', { name: 'Codex · your sign-in' }), within(menu).getByRole('menuitemradio', { name: 'Anton' })]
@@ -1858,16 +1859,16 @@ describe('ticket ids Create can’t link', () => {
   it.each([
     { name: 'the text', control: () => description() },
     { name: 'Create', control: () => create() },
-  ])('gives $name its focus back, so ⌘↵ twice creates with no pointer', async ({ control }) => {
+  ])('gives $name its focus back, so its chord twice creates with no pointer', async ({ control }) => {
     refuseOnce(missing);
     render(<FactoryStartBox {...props} />);
     await fill(TEXT);
     act(() => control().focus());
-    fireEvent.keyDown(document.activeElement!, { key: 'Enter', metaKey: true });
+    fireEvent.keyDown(document.activeElement!, { key: 'Enter', ctrlKey: true });
     await waitFor(() => expect(block()).not.toBeNull());
     await waitFor(() => expect(control()).toHaveFocus());
     await waitFor(() => expectTurnedOn(create()));
-    fireEvent.keyDown(document.activeElement!, { key: 'Enter', metaKey: true });
+    fireEvent.keyDown(document.activeElement!, { key: 'Enter', ctrlKey: true });
     await waitFor(() => expect(createStartWorkItem).toHaveBeenCalledTimes(2));
     expect(sent(1)).toMatchObject({ shown_ticket_refs: ['ENG-99999'] });
   });
@@ -1878,7 +1879,7 @@ describe('ticket ids Create can’t link', () => {
     render(<><FactoryStartBox {...props} /><button type="button">Elsewhere</button></>);
     await fill(TEXT);
     description().focus();
-    fireEvent.keyDown(description(), { key: 'Enter', metaKey: true });
+    fireEvent.keyDown(description(), { key: 'Enter', ctrlKey: true });
     const elsewhere = screen.getByRole('button', { name: 'Elsewhere' });
     act(() => elsewhere.focus());
     await act(async () => refuse());
@@ -2193,7 +2194,7 @@ describe('Create', () => {
     render(<FactoryStartBox {...props} />);
     expect(screen.getByRole('heading', { level: 1, name: 'New work item' })).toBeVisible();
     expect(create()).toHaveTextContent(/^CreateCtrl\+↵$/);
-    expect(create()).toHaveAttribute('aria-keyshortcuts', 'Meta+Enter');
+    expect(create()).toHaveAttribute('aria-keyshortcuts', 'Control+Enter');
     expect(screen.queryByRole('button', { name: /^Start/ })).toBeNull();
   });
 
@@ -2329,27 +2330,47 @@ describe('Create', () => {
     await waitFor(() => expect(createStartWorkItem).toHaveBeenCalledExactlyOnceWith(request, expect.any(AbortSignal), 'alpha'));
   });
 
-  it('gives the first agent’s card the focus, and not its Start, and a held ⌘↵ presses nothing there', async () => {
+  it('gives the first agent’s card the focus, and not its Start, and a held chord presses nothing there', async () => {
     const onOpenItem = vi.fn();
     render(<Window onOpenItem={onOpenItem} />);
     await fill('Fix the flaky login test');
     description().focus();
-    fireEvent.keyDown(description(), { key: 'Enter', metaKey: true });
+    fireEvent.keyDown(description(), { key: 'Enter', ctrlKey: true });
     await waitFor(() => expect(onOpenItem).toHaveBeenCalledOnce());
     /* The key is still down as the page mounts. */
-    fireEvent.keyDown(document.activeElement!, { key: 'Enter', metaKey: true, repeat: true });
+    fireEvent.keyDown(document.activeElement!, { key: 'Enter', ctrlKey: true, repeat: true });
     fireEvent.click(screen.getByRole('button', { name: 'Read the ask' }));
     const plan = screen.getByRole('region', { name: 'Plan' });
     await waitFor(() => expect(plan).toHaveFocus());
     expect(createStartWorkItem).toHaveBeenCalledOnce();
   });
 
-  it('counts a held ⌘↵ once and creates from any control in the box', async () => {
+  it.each(CHORD_PLATFORMS)('leaves out its key hint only off a Mac, and only while the hint wraps the foot, on $name', platform => {
+    runOn(platform);
+    let narrow = true;
+    const height = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return narrow && this.querySelector('.factory-start__go kbd')?.textContent === 'Ctrl+↵' ? 85 : 49;
+    });
+    onTestFinished(() => { height.mockRestore(); });
+    const view = render(<FactoryStartBox {...props} />);
+    const foot = view.container.querySelector('.factory-start__foot');
+    expect(foot?.hasAttribute('data-keys-out')).toBe(platform.name === 'Linux');
+    expect(create()).toHaveAttribute('aria-keyshortcuts', platform.aria);
+    narrow = false;
+    view.rerender(<FactoryStartBox {...props} />);
+    expect(foot).not.toHaveAttribute('data-keys-out');
+  });
+
+  it.each(CHORD_PLATFORMS)('counts a held $hint once on $name, and creates from any control in the box', async platform => {
+    runOn(platform);
     render(<FactoryStartBox {...props} />);
     await fill('Fix the flaky login test');
-    fireEvent.keyDown(kindPill(), { key: 'Enter', metaKey: true, repeat: true });
+    expect(create()).toHaveTextContent('Create' + platform.hint);
+    expect(create()).toHaveAttribute('aria-keyshortcuts', platform.aria);
+    fireEvent.keyDown(kindPill(), { key: 'Enter', ...platform.chord, repeat: true });
+    fireEvent.keyDown(kindPill(), { key: 'Enter', ...platform.otherChord });
     expect(createStartWorkItem).not.toHaveBeenCalled();
-    fireEvent.keyDown(kindPill(), { key: 'Enter', metaKey: true });
+    fireEvent.keyDown(kindPill(), { key: 'Enter', ...platform.chord });
     await waitFor(() => expect(createStartWorkItem).toHaveBeenCalledOnce());
   });
 });

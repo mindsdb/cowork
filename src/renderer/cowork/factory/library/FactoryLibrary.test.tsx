@@ -1,4 +1,5 @@
 import { act, fireEvent, render as renderBare, screen, waitFor, within } from '@testing-library/react';
+import { CHORD_PLATFORMS, runOn } from '../../../../../tests/helpers/chordPlatforms';
 import { useState, type ReactElement } from 'react';
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import userEvent from '@testing-library/user-event';
@@ -2629,7 +2630,7 @@ it('applies one action to the displayed range, skips protected pages in Archive,
   const first = await screen.findByRole('button', { name: summary.title });
   const last = screen.getByRole('button', { name: 'Last' });
   const selectRange = () => {
-    fireEvent.click(first, { metaKey: true });
+    fireEvent.click(first, { ctrlKey: true });
     fireEvent.click(last, { shiftKey: true });
     return within(screen.getByRole('toolbar', { name: '3 selected' }));
   };
@@ -3408,7 +3409,7 @@ it('counts, switches pills and selects a range across rows two long groups haven
      The second work item's 1,120 rows are 56 px each, as a folder page's
      path is a second line, so the list ends 68,720 px down: its group draws
      the eleven rows that meet the view and 8 above them. */
-  fireEvent.click(screen.getByRole('button', { name: 'Finding 0' }), { metaKey: true });
+  fireEvent.click(screen.getByRole('button', { name: 'Finding 0' }), { ctrlKey: true });
   expect(pageRow('f0')).toHaveFocus();
   layout.scrollTo(150 * ROW_PX + 1120 * TWO_LINE_PX - 600);
   expect(layout.drawn()).toEqual(['f0', 'f1', ...Array.from({ length: 19 }, (_, n) => 's' + (n + 1101))]);
@@ -3548,7 +3549,7 @@ it("leaves a folded group's rows out of a Shift-click range, and drops a selecte
   expect(bars().map(bar => bar.textContent)).toEqual(['Fix login 1', 'Sync 1', 'Other 1']);
   await user.click(screen.getByRole('button', { name: 'Sync 1' }));
   expect(screen.queryByRole('button', { name: 'Sync notes' })).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'Login notes' }), { metaKey: true });
+  fireEvent.click(screen.getByRole('button', { name: 'Login notes' }), { ctrlKey: true });
   fireEvent.click(screen.getByRole('button', { name: 'Other notes' }), { shiftKey: true });
   expect(screen.getByRole('toolbar', { name: '2 selected' })).toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: 'Other 1' }));
@@ -3768,13 +3769,26 @@ it('opens Review and upload from the badge of a page that changed after its appr
   expect(onOpenPage).not.toHaveBeenCalled();
 });
 
-it('opens the page from a badge with nothing to do, and selects the row on a click with ⌘ or Shift', async () => {
+it.each(CHORD_PLATFORMS)('selects a page on a click with the shortcut key of $name alone', async platform => {
+  runOn(platform);
+  fixture([summary]);
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  const page = await screen.findByRole('button', { name: summary.title });
+  fireEvent.click(page, platform.chord);
+  expect(screen.getByRole('toolbar', { name: '1 selected' })).toBeInTheDocument();
+  fireEvent.click(page, platform.chord);
+  expect(screen.queryByRole('toolbar', { name: '1 selected' })).toBeNull();
+  fireEvent.click(page, platform.otherChord);
+  expect(screen.queryByRole('toolbar', { name: '1 selected' })).toBeNull();
+});
+
+it('opens the page from a badge with nothing to do, and selects the row on a click with Ctrl or Shift', async () => {
   fixture([{ ...summary, linear_sync: synced }, { ...summary, page_id: 'p2', title: 'Retry policy', linear_sync: imageFailed }]);
   const onOpenPage = vi.fn();
   await renderLive({ onOpenPage });
   fireEvent.click(badge('p1')!);
   expect(onOpenPage).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 'p1', title: summary.title }));
-  fireEvent.click(retryButton('Retry policy'), { metaKey: true });
+  fireEvent.click(retryButton('Retry policy'), { ctrlKey: true });
   expect(screen.getByRole('toolbar', { name: '1 selected' })).toBeInTheDocument();
   expect(rowById('p2')).toHaveAttribute('data-selected');
   fireEvent.click(badge('p1')!, { shiftKey: true });
@@ -4143,7 +4157,7 @@ it('selects a folder page with the other rows, and never a folder', async () => 
   render(<FactoryLibrary projects={[project]} serverOnline />);
   await openFolder('design');
   await waitFor(() => expect(pageRow('d2')).not.toBeNull());
-  fireEvent.click(screen.getByRole('button', { name: summary.title }), { metaKey: true });
+  fireEvent.click(screen.getByRole('button', { name: summary.title }), { ctrlKey: true });
   fireEvent.click(screen.getByRole('button', { name: 'Top note' }), { shiftKey: true });
   // The range runs from the work item's row to the folder's own file, past the folder rows and the open folder's files.
   expect(screen.getByRole('toolbar', { name: '4 selected' })).toBeInTheDocument();

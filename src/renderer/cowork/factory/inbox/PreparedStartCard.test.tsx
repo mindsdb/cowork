@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { CHORD_PLATFORMS, runOn } from '../../../../../tests/helpers/chordPlatforms';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { firstAgentFor, WORK_KINDS, type FactorySkillPreview, type StartOwnPicks, type WorkItemMode, type WorkItemSuggestion, type WorkKind } from '../../../../shared/factory-contract';
 import type { LaunchResult } from '../../../../shared/factory-launch';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
@@ -867,25 +868,40 @@ describe('the first agent’s card', () => {
       expect.anything(), { workItemId: WORK_ITEM, flowAgent: 'review', workKind: 'pr_fix', name: 'flaky-login' }));
   });
 
-  it('starts on ⌘↵ only while the focus is inside the card, and not for a key held since Create', async () => {
+  it.each(CHORD_PLATFORMS)('leaves out the key hint only off a Mac where the hint wraps the foot, on $name', async platform => {
+    runOn(platform);
+    const height = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.querySelector('.btn.primary kbd')?.textContent === 'Ctrl+↵' ? 64 : 47;
+    });
+    onTestFinished(() => { height.mockRestore(); });
     show('small_fix', null);
     await waitFor(() => expect(startButton()).toBeEnabled());
-    fireEvent.keyDown(document.body, { key: 'Enter', metaKey: true });
+    expect(startButton().closest('.factory-wi-prepared__foot')?.hasAttribute('data-keys-out')).toBe(platform.name === 'Linux');
+  });
+
+  it.each(CHORD_PLATFORMS)('starts on $hint on $name only while the focus is inside the card, and not for a key held since Create', async platform => {
+    runOn(platform);
+    show('small_fix', null);
+    await waitFor(() => expect(startButton()).toBeEnabled());
+    expect(startButton()).toHaveTextContent('Start' + platform.hint);
+    expect(startButton()).toHaveAttribute('aria-keyshortcuts', platform.aria);
+    fireEvent.keyDown(document.body, { key: 'Enter', ...platform.chord });
     act(() => card().focus());
     expect(card()).toHaveFocus();
-    fireEvent.keyDown(card(), { key: 'Enter', metaKey: true, repeat: true });
+    fireEvent.keyDown(card(), { key: 'Enter', ...platform.chord, repeat: true });
+    fireEvent.keyDown(card(), { key: 'Enter', ...platform.otherChord });
     fireEvent.keyDown(card(), { key: 'Enter' });
     await act(async () => {});
     expect(answer).not.toHaveBeenCalled();
-    fireEvent.keyDown(card(), { key: 'Enter', metaKey: true });
+    fireEvent.keyDown(card(), { key: 'Enter', ...platform.chord });
     await waitFor(() => expect(answer).toHaveBeenCalledOnce());
   });
 
-  it('starts nothing on ⌘↵ in a menu the card opened outside itself', async () => {
+  it('starts nothing on Ctrl+Enter in a menu the card opened outside itself', async () => {
     show('small_fix', null);
     await waitFor(() => expect(startButton()).toBeEnabled());
     await userEvent.click(within(card()).getByRole('button', { name: 'Add' }));
-    fireEvent.keyDown(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Add repository…' }), { key: 'Enter', metaKey: true });
+    fireEvent.keyDown(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Add repository…' }), { key: 'Enter', ctrlKey: true });
     await act(async () => {});
     expect(answer).not.toHaveBeenCalled();
   });
@@ -1121,7 +1137,7 @@ describe('the Repositories row on Plan’s card', () => {
     });
   });
 
-  it('starts on ⌘↵ after a chip is removed from the keyboard', async () => {
+  it('starts on Ctrl+Enter after a chip is removed from the keyboard', async () => {
     const view = render(page([opening(['r1', 'r2'])], TWO));
     await waitFor(() => expect(startButton()).toBeEnabled());
     act(() => within(card()).getByRole('button', { name: 'Remove cowork' }).focus());
@@ -1130,7 +1146,7 @@ describe('the Repositories row on Plan’s card', () => {
     expect(within(card()).getByRole('button', { name: 'Remove auth' })).toHaveFocus();
     view.rerender(page([reopenedWith(['r1'])], REPOSITORIES));
     await waitFor(() => expect(startButton()).toBeEnabled());
-    await userEvent.keyboard('{Meta>}{Enter}{/Meta}');
+    await userEvent.keyboard('{Control>}{Enter}{/Control}');
     await waitFor(() => expect(answer).toHaveBeenCalledExactlyOnceWith('start-1', expect.objectContaining({ opened_seq: 13 }), checked));
   });
 
@@ -1532,7 +1548,7 @@ describe('the first agent’s card on a to-do', () => {
     await userEvent.click(await within(card()).findByRole('button', { name: 'Remove auth' }));
     await waitFor(() => expect(startButton()).toBeDisabled());
     expect(within(card()).getByRole('note')).toHaveTextContent('Select a repository for this work item first.');
-    fireEvent.keyDown(card(), { key: 'Enter', metaKey: true });
+    fireEvent.keyDown(card(), { key: 'Enter', ctrlKey: true });
     await act(async () => {});
     expect(creates).toEqual([]);
     held = ['r2'];

@@ -112,6 +112,14 @@ it.each([
   expect(test.openExternal).toHaveBeenLastCalledWith(url);
 });
 
+it('opens no address on Linux, whose desktops share none for these settings', () => {
+  vi.spyOn(process, 'platform', 'get').mockReturnValue('linux');
+  test.openExternal.mockClear();
+  registerFactoryNotifications(() => null, vi.fn(), unknown);
+  expect(() => test.handlers.get(IPC.FACTORY_NOTIFIER_SYSTEM_SETTINGS)!({})).toThrow('refused');
+  expect(test.openExternal).not.toHaveBeenCalled();
+});
+
 it('drops a queued click and the failed-alert status on an account switch before the restart hook runs', () => {
   const focus = vi.fn();
   registerFactoryNotifications(() => null, focus, unknown);

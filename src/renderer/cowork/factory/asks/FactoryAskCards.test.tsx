@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CHORD_PLATFORMS, runOn } from '../../../../../tests/helpers/chordPlatforms';
 import { FactoryAskCards } from './FactoryAskCards';
 import { StageAnswerContext } from './stageAnswer';
 import { AnswerHistoryList } from './AnswerHistory';
@@ -175,7 +176,18 @@ describe('Factory ask cards', () => {
     const reopen = screen.getByRole('button', { name: 'Start work · Add retry to sync job', expanded: false });
     expect(reopen).toHaveFocus();
     await userEvent.click(reopen);
-    await act(() => fireEvent.keyDown(screen.getByRole('region'), { key: 'Enter', metaKey: true }));
+    await act(() => fireEvent.keyDown(screen.getByRole('region'), { key: 'Enter', ctrlKey: true }));
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith('first', { decision: 'allow_once' });
+  });
+
+  it.each(CHORD_PLATFORMS)('allows once on $hint on $name, and not on Enter with the other key', async platform => {
+    runOn(platform);
+    render(list([base]));
+    const card = screen.getByRole('region', { name: 'Start work · Permission' });
+    expect(within(card).getByRole('button', { name: 'Allow once' })).toHaveAttribute('aria-keyshortcuts', platform.aria);
+    fireEvent.keyDown(card, { key: 'Enter', ...platform.otherChord });
+    expect(onAnswer).not.toHaveBeenCalled();
+    await act(() => fireEvent.keyDown(card, { key: 'Enter', ...platform.chord }));
     expect(onAnswer).toHaveBeenCalledExactlyOnceWith('first', { decision: 'allow_once' });
   });
 
@@ -708,7 +720,7 @@ describe('shared ask outcomes and controls', () => {
     act(() => vi.advanceTimersByTime(1000));
     expect(screen.getByText(/· Time is up$/)).toBeVisible();
     expect(screen.getByRole('button', { name: 'Allow once' })).toBeDisabled();
-    fireEvent.keyDown(screen.getByRole('region'), { key: 'Enter', metaKey: true });
+    fireEvent.keyDown(screen.getByRole('region'), { key: 'Enter', ctrlKey: true });
     expect(onAnswer).not.toHaveBeenCalled();
     view.rerender(list([{ ...ask, expires_at: null, state: 'expired' }]));
     expect(screen.getByText(/· Expired$/)).toBeVisible();
@@ -1673,7 +1685,7 @@ it('offers Run again and a separate Start confirmation after an agent exits', as
   expect(onAnswer).toHaveBeenCalledWith('first', { decision: 'rerun', opened_seq: 20, memory_level: null });
   const article = screen.getByRole('article');
   article.focus();
-  await act(async () => { fireEvent.keyDown(article, { key: 'Enter', metaKey: true }); });
+  await act(async () => { fireEvent.keyDown(article, { key: 'Enter', ctrlKey: true }); });
   expect(onAnswer).toHaveBeenLastCalledWith('first', { decision: 'start', opened_seq: 20, memory_level: null });
   view.rerender(list([{ ...ended, proposal: null, handoff: { ...ended.handoff!, flow_agent: 'answer' } }]));
   expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
@@ -2640,10 +2652,10 @@ describe('a sign-off that says what it leads to', () => {
     ["Review's own work", 'review', { next_agent: null, goes_on: 'own_work' }, 'Ask for reviews'],
     ["PR review's own work", 'pr_review', { next_agent: null, goes_on: 'own_work', send_back_to: null }, 'Post review'],
     ["another agent's own work", 'build', { next_agent: null, goes_on: 'own_work' }, 'Sign off'],
-  ])('names its primary for %s, with ⌘↵', (_label, flowAgent, fields, label) => {
+  ])('names its primary for %s, with its chord', (_label, flowAgent, fields, label) => {
     render(page([signOff(flowAgent, fields)]));
     const primary = screen.getByRole('button', { name: label });
-    expect(primary).toHaveAttribute('aria-keyshortcuts', 'Meta+Enter');
+    expect(primary).toHaveAttribute('aria-keyshortcuts', 'Control+Enter');
     expect(primary).toHaveClass('primary');
   });
 

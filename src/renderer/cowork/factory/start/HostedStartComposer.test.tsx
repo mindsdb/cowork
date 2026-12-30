@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
+import { CHORD_PLATFORMS, runOn } from '../../../../../tests/helpers/chordPlatforms';
 import { resolve } from 'node:path';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { CodexCheckout, HostedAgentInfo, LaunchResult } from '../../../../shared/factory-launch';
 import type { LaunchCheck, LaunchCheckContext } from '../../../../shared/factory-launch-checks';
 import { validHandoffStartLine } from '../../../../shared/factory-start-line';
@@ -670,6 +671,32 @@ it('keeps Start off on a Codex tab hand-off whose start line begins with !', asy
     handoff={{ flowAgent: 'answer', canDefer: true, startLine: '!important: run the tests before you push' }} onStart={vi.fn()} />);
   expect(await screen.findByRole('alert')).toHaveTextContent('Edit the start line');
   expect(screen.getByRole('button', { name: 'Start' })).toBeDisabled();
+});
+
+it.each(CHORD_PLATFORMS)('starts on $hint on $name, and not on Enter with the other key', async platform => {
+  runOn(platform);
+  const onStart = vi.fn(async () => ({ ok: true, agent } as LaunchResult));
+  render(<HostedStartComposer {...props} onStart={onStart} />);
+  const button = screen.getByRole('button', { name: 'Start' });
+  await waitFor(() => expect(button).toBeEnabled());
+  expect(button).toHaveTextContent('Start' + platform.hint);
+  expect(button).toHaveAttribute('aria-keyshortcuts', platform.aria);
+  fireEvent.keyDown(button, { key: 'Enter', ...platform.otherChord });
+  await act(async () => {});
+  expect(onStart).not.toHaveBeenCalled();
+  fireEvent.keyDown(button, { key: 'Enter', ...platform.chord });
+  await waitFor(() => expect(onStart).toHaveBeenCalledOnce());
+});
+
+it.each(CHORD_PLATFORMS)('leaves out the key hint only off a Mac where the hint wraps the picks’ row, on $name', async platform => {
+  runOn(platform);
+  const height = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) {
+    return this.querySelector('.factory-start__go kbd')?.textContent === 'Ctrl+↵' ? 64 : 28;
+  });
+  onTestFinished(() => { height.mockRestore(); });
+  const { container } = render(<HostedStartComposer {...props} onStart={vi.fn()} />);
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Start' })).toBeEnabled());
+  expect(container.querySelector('.factory-start__picks')?.hasAttribute('data-keys-out')).toBe(platform.name === 'Linux');
 });
 
 describe('Refused cards under the Start box', () => {

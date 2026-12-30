@@ -29,7 +29,7 @@ import type { InboxSnapshot } from '../inbox/inboxModel';
 import { useInboxSnapshot } from '../inbox/inboxSnapshot';
 import type { ConfirmedAsk } from '../keys/workItemActions';
 import { useCliVersions } from '../useCliVersions';
-import { AskRow, AskRowIcon, RowButton, useFolds } from './AskRow';
+import { AskRow, AskRowIcon, RowButton, useRowFit } from './AskRow';
 import { dropStopHereFailure, inStopHereScope, useStopHereFailures, type StopHereFailure, type StopHereFailureScope } from './stopHereFailures';
 import { StartPicks, type StartCatalog } from '../start/StartPicks';
 import type { SuggestedPick } from '../start/suggestedPick';
@@ -219,12 +219,12 @@ export function HandOffForward({ handOff, describedBy }: HandOffButtonProps) {
  * stage line draw the same two answers in AskButtons. They keep one line:
  * the pill's words shorten with an ellipsis down to its minimum, then
  * Revise's, and the primary is never cut (ask-cards.css). Where that leaves
- * Revise no room for its words, it goes in the ⋯ menu (useFolds). */
+ * Revise no room for its words, it goes in the ⋯ menu (useRowFit). */
 export function HandOffActions({ handOff, className, overflow = [] }: { handOff: HandOff | null; className?: string; overflow?: MoreMenuItems }) {
   const revise = handOff?.revise ?? null;
-  const [row, folds] = useFolds(revise !== null);
+  const { row, folds, keysOut } = useRowFit(revise !== null);
   if (!handOff) return null;
-  return <div ref={row} data-folded={folds || undefined} className={cn('factory-ask__buttons', className)}>
+  return <div ref={row} data-folded={folds || undefined} data-keys-out={keysOut ? '' : undefined} className={cn('factory-ask__buttons', className)}>
     {!folds && <HandOffRevise handOff={handOff} />}
     <HandOffForward handOff={handOff} />
     <MoreMenu side="top" items={[folds && revise, overflow]} />

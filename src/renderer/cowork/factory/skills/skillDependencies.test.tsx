@@ -151,7 +151,7 @@ const HELD_LINE = /build-lite has a step declaration that Factory can’t read/;
 
 it.each([
   ['its Start', async (row: HTMLElement) => { await userEvent.click(within(row).getByRole('button', { name: /^Start/ })); }],
-  ['⌘↵', async (row: HTMLElement) => { within(row).getByRole('button', { name: /^Start/ }).focus(); await userEvent.keyboard('{Meta>}{Enter}{/Meta}'); }],
+  ['Ctrl+Enter', async (row: HTMLElement) => { within(row).getByRole('button', { name: /^Start/ }).focus(); await userEvent.keyboard('{Control>}{Enter}{/Control}'); }],
 ])('opens the warning from an ask’s row on %s, and starts only on Start anyway', async (_case, press) => {
   const { row, onAnswer } = await heldRow();
   await press(row);
@@ -164,7 +164,7 @@ it.each([
 
 it.each([
   ['Start', async (start: HTMLElement) => { await userEvent.click(start); }],
-  ['⌘↵', async (start: HTMLElement) => { start.focus(); await userEvent.keyboard('{Meta>}{Enter}{/Meta}'); }],
+  ['Ctrl+Enter', async (start: HTMLElement) => { start.focus(); await userEvent.keyboard('{Control>}{Enter}{/Control}'); }],
 ])('opens the warning’s tab on %s while Details shows the hand-off, and starts only on Start anyway', async (_case, press) => {
   const { row, onAnswer } = await heldRow();
   await userEvent.click(within(row).getByText('Details'));
@@ -308,7 +308,7 @@ it.each(['claude_code', 'codex_tab', 'codex_engine', 'anton'] as const)(
     const confirm = await screen.findByRole('button', { name: 'Start anyway' });
     expect(screen.getByText(/far is more than four steps away/)).toBeVisible();
     expect(onStart).toHaveBeenCalledTimes(1);
-    fireEvent.keyDown(confirm, { key: 'Enter', metaKey: true });
+    fireEvent.keyDown(confirm, { key: 'Enter', ctrlKey: true });
     await waitFor(() => expect(onStart).toHaveBeenCalledTimes(2));
     expect(onStart).toHaveBeenLastCalledWith(expect.anything(), null, expect.any(AbortSignal), undefined,
       expect.objectContaining({ skillWarningRevision: revision }));

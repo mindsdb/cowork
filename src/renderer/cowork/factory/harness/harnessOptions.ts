@@ -68,10 +68,11 @@ export function harnessOptions<Path extends HarnessPath>({ paths: built, termina
   });
   return visible.map(path => {
     const family = families[path];
-    const dual = visible.some(other => other !== path && families[other] === family);
+    const dual = built.some(other => other !== path && families[other] === family);
     return {
       path,
-      /** A row drops the suffix when its family shows one path; a closed pick always names the path. */
+      /** A row drops the suffix when the build has one path in its family. Where terminal tabs don't run, a row keeps
+       * it, since the refusal of a terminal pick names the row in full. A closed pick always names the path. */
       label: 'harnessMenu.' + (dual ? path : family),
       triggerLabel: 'harnessMenu.' + path,
       payer: 'harnessMenu.' + path + 'Payer',

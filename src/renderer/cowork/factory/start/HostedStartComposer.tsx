@@ -9,6 +9,7 @@ import {
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 import { isLongStartLine, validHandoffStartLine } from '../../../../shared/factory-start-line';
 import { hasRemoteIdentity } from '../../../../shared/factory-worktree';
+import { answerChord, useKeysGiveWay } from '../asks/AskRow';
 import type { AskAgentFolder, SelectedRepository } from '../asks/types';
 import {
   refreshHostedChecks, setHostedChecks, shownStartChecks, startCheckContext, useHostedPreflight, type ShownChecks, type StartRepositories,
@@ -18,7 +19,7 @@ import { codingApi, projectResources, type RepositoryResource } from '../../code
 import { ComposerFrame } from '../../components/chat/ComposerFrame';
 import Button from '../../components/ui/Button';
 import { MoreMenu } from '../../components/ui/MoreMenu';
-import { shortcut } from '../../lib/shortcutLabel';
+import { shortcut, shortcutAria, usesMacShortcuts } from '../../lib/shortcutLabel';
 import { launchGate, LaunchChecks, LaunchRefusalNote, RefusalCard, RefusalRegistryContext, refusalFailsStart, type LaunchGate, type RefusalAction, type RefusalRegistry } from '../launch/LaunchChecks';
 import { useOpenFactoryProjectSettings } from '../projectSettings/FactoryProjectSettings';
 import { useFactoryMemorySample } from '../useFactoryMemorySample';
@@ -601,6 +602,8 @@ export function HostedStartComposer({ projectId, repositories, agentFolder = nul
   const { t } = useTranslation('factory');
   /* A change of harness waits for Codex's models, and Start waits for it. */
   const [switching, setSwitching] = useState(false);
+  const [picksRow, setPicksRow] = useState<HTMLElement | null>(null);
+  const keysOut = useKeysGiveWay(picksRow) ? '' : undefined;
   const start = useHostedStart({
     projectId, flowAgent, workKind, repositories, agentFolder, pick, modelMeta, approvedPick, ready, startOff: startOff || switching, startable, startLine: handoff?.startLine ?? startLine, failureMessage, heldRefusal,
     onReread, settingsFixed, onPendingConfirmed, onStart,
@@ -612,7 +615,7 @@ export function HostedStartComposer({ projectId, repositories, agentFolder = nul
   const showWarning = confirms && details && !details.showChecks ? details.onShowChecks : undefined;
   const pressStart = showWarning ?? (() => { void submit(); });
   const startButton = (
-    <Button type="button" className="factory-start__go" data-factory-start="" aria-keyshortcuts="Meta+Enter" variant="primary" size="sm" disabled={!canStart || refusal?.code === 'setup_failed'}
+    <Button type="button" className="factory-start__go" data-factory-start="" aria-keyshortcuts={shortcutAria('Enter')} variant="primary" size="sm" disabled={!canStart || refusal?.code === 'setup_failed'}
       onClick={pressStart}>
       {busy ? t('startBox.preparing') : gate === 'warned' && !showWarning ? t('launch.startAnyway') : t('startBox.start')}
       <kbd aria-hidden="true" className="ml-1 text-xs opacity-75">{shortcut('↵')}</kbd>
@@ -629,7 +632,7 @@ export function HostedStartComposer({ projectId, repositories, agentFolder = nul
   }, [startNow, confirms, busy, refused, failed, antonRefusal]);
   // ⌘↵ from any control in the card starts the work; the card only catches the key as it bubbles.
   const startKey = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === 'Enter' && event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey
+    if (event.key === 'Enter' && answerChord(event, usesMacShortcuts()) && !event.altKey && !event.shiftKey
       && !event.nativeEvent.isComposing && !event.defaultPrevented) {
       event.preventDefault(); event.stopPropagation(); pressStart();
     }
@@ -654,7 +657,7 @@ export function HostedStartComposer({ projectId, repositories, agentFolder = nul
         {summary}
         {startNotes}
       </div>
-      <div className="factory-ask-details__actions">
+      <div ref={setPicksRow} className="factory-ask-details__actions" data-keys-out={keysOut}>
         <div className="factory-start__agent-picks factory-start__pick-group">
           {handoff && <span className="factory-start__runs-on">{t('handoff.runsOn', { agent })}</span>}
           {startPicks}
@@ -675,7 +678,7 @@ export function HostedStartComposer({ projectId, repositories, agentFolder = nul
       {/* A card's picks keep one row with Start at its right end. A hand-off's picks start the row and
           wrap in a narrow card, as the boards draw them. Any other card's picks sit at the right, and
           move to a line of their own in a frame narrower than the board's row. */}
-      <div className={handoff ? 'factory-start__picks factory-start__picks--wrap' : 'factory-start__picks'}>
+      <div ref={setPicksRow} className={handoff ? 'factory-start__picks factory-start__picks--wrap' : 'factory-start__picks'} data-keys-out={keysOut}>
         {!handoff && <span className="factory-start__spacer" aria-hidden="true" />}
         <div className="factory-start__agent-picks factory-start__pick-group">
           {handoff && <span className="factory-start__runs-on">{t('handoff.runsOn', { agent })}</span>}
