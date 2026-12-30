@@ -14,14 +14,17 @@ export class RefusedDraftLink extends Error {
 // `createDraftLink`: an https URL on one of DRAFT_LINK_ORIGINS whose path
 // starts at /_t/, rebuilt from that origin so nothing else in the server's
 // string reaches a frame or a tab. Anything else is refused.
-export function draftLinkUrl(link: { url?: unknown } | null) {
+//
+// `prefix` is /_v/ for a generated clip's media link (POST
+// /videos/{id}/media-link), which the same hosts serve.
+export function draftLinkUrl(link: { url?: unknown } | null, prefix = '/_t/') {
   const raw = typeof link?.url === 'string' ? link.url : '';
   let parsed = null;
   try { parsed = new URL(raw); } catch { parsed = null; }
   const origin = parsed?.protocol === 'https:'
     ? DRAFT_LINK_ORIGINS.find((allowed) => allowed === parsed.origin)
     : undefined;
-  if (!parsed || !origin || !parsed.pathname.startsWith('/_t/')) throw new RefusedDraftLink();
+  if (!parsed || !origin || !parsed.pathname.startsWith(prefix)) throw new RefusedDraftLink();
   return `${origin}${parsed.pathname}${parsed.search}`;
 }
 

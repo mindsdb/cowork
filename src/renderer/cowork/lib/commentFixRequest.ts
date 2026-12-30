@@ -7,18 +7,24 @@
 import { parseCommentText } from './commentImages';
 import { type CommentThread, threadReplies, threadText } from './commentsReducer';
 import { pageBlockId } from '../components/doc/docComments';
+import { parseTimeAnchor, timeScopeLine } from './videoTime';
 import i18n from '../../lib/i18n';
 
 export const MAX_REQUEST_CHARS = 4000;
 
-const tr = (key: string, vars?: { quote: string } | { selector: string }) => i18n.t(`quickEdit.comment.${key}`, { ns: 'artifacts', ...vars });
+type VideoScenes = Parameters<typeof timeScopeLine>[1];
+const tr = (key: string, vars?: { quote: string } | { selector: string } | { scope: string }) => i18n.t(`quickEdit.comment.${key}`, { ns: 'artifacts', ...vars });
 
 // The selector is a CSS path for a comment on an element, a JSON anchor (a
 // text range, a doc's blocks) for one on a place, quoting the words picked
 // there, or empty for one on the whole artifact. On a doc, a path made on the
-// shared page names a block, which the agent gets by id with the request.
-function anchorLine(selector: string | null | undefined, doc: boolean) {
+// shared page names a block, which the agent gets by id with the request. On
+// a video, a time anchor names the moment or range and the scenes it falls in
+// ("At 0:12–0:15 (scene: Features)", ENG-6072).
+export function anchorLine(selector: string | null | undefined, doc = false, scenes: VideoScenes = []) {
   if (!selector) return tr('onArtifact');
+  const time = parseTimeAnchor(selector);
+  if (time) return tr('onTime', { scope: timeScopeLine(time, scenes) });
   try {
     const anchor: unknown = JSON.parse(selector);
     if (anchor && typeof anchor === 'object') {
@@ -31,9 +37,16 @@ function anchorLine(selector: string | null | undefined, doc: boolean) {
   return tr('onElement', { selector: String(selector).slice(0, 300) });
 }
 
-/** The bar message for `thread`; `doc` for a comment on a doc. */
-export function commentFixMessage(thread: CommentThread | null, { doc = false } = {}) {
-  const lines = [anchorLine(thread?.selector, doc)];
+/**
+ * The bar message for `thread`; `doc` for a comment on a doc, `scenes` (from
+ * a video's sidecar) for a time comment on a video. `scopedElsewhere`: the
+ * time goes with the request as its anchor, and the server puts the scope
+ * line ("At 0:12–0:15 (scene: Features)") at the head itself, so the message
+ * doesn't say it twice.
+ */
+export function commentFixMessage(thread: CommentThread | null, { doc = false, scenes = [], scopedElsewhere = false }: { doc?: boolean; scenes?: VideoScenes; scopedElsewhere?: boolean } = {}) {
+  const timed = scopedElsewhere && !!parseTimeAnchor(thread?.selector);
+  const lines = [timed ? tr('onScope') : anchorLine(thread?.selector, doc, scenes)];
   const entries = [threadText(thread), ...threadReplies(thread).map((reply) => reply?.text)];
   for (const text of entries) {
     const body = parseCommentText(text || '').body.trim();
