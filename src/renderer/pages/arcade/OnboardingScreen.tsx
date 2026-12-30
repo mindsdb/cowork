@@ -193,7 +193,7 @@ export default function OnboardingScreen({
   const [provider, setProvider] = useState<Provider>('minds');
   const [byokProvider, setByokProvider] = useState<ByokProvider>('anthropic');
   // Seeded once the backend's recommended-model lists load (see effect below).
-  const [selectedModel, setSelectedModel] = useState('');
+  const [modelChoice, setSelectedModel] = useState('');
   const [customModel, setCustomModel] = useState('');
   const [apiKey, setApiKey] = useState('');
   const [llmApiKey, setLlmApiKey] = useState('');
@@ -304,15 +304,9 @@ export default function OnboardingScreen({
   // the custom field rather than a stale id).
   const firstModelId = (list: ProviderModel[]) => list[0]?.id ?? CUSTOM_MODEL;
 
-  // Seed the model field once lists load (or after a provider switch left it
-  // blank). Skips when the user has already picked something, including
-  // Custom… — so we never clobber a manual choice.
-  useEffect(() => {
-    if (selectedModel) return;
-    if (byokProvider === 'openai-compatible') return;
-    if (models.length) setSelectedModel(firstModelId(models));
-  }, [models, byokProvider, selectedModel]);
-
+  // Recommendations can arrive after mount. A manual choice (including
+  // Custom) always takes precedence over the provider default.
+  const selectedModel = modelChoice || (models.length ? firstModelId(models) : '');
   const resolvedModel = selectedModel === CUSTOM_MODEL ? customModel.trim() : selectedModel;
 
   const canConnect =

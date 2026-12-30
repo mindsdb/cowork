@@ -237,10 +237,10 @@
     "unchangedLines": "{count, plural, one {# unchanged line} other {# unchanged lines}}"
   },
   "edit": {
-    "view": "View",
-    "read": "Read",
-    "edit": "Edit",
-    "save": "Save",
+    "quietSaved": "Saved",
+    "quietSaving": "Saving…",
+    "waitForMerge": "Not saved: a newer version is available",
+    "viewMarkdown": "View Markdown",
     "loadingEditor": "Loading the editor…",
     "editorLabel": "Markdown",
     "hint": "Editing “{title}”. Press Esc, then Tab, to leave the editor.",

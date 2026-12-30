@@ -73,6 +73,13 @@ describe('customTheme — light/dark background split', () => {
       expect(applied.toLowerCase()).not.toBe('#334455');
     });
 
+    it('names the same fill in --page-bg, and clears it with the background', () => {
+      applyCustomTheme({ ...DEFAULT_CUSTOM_THEME, bgDark: '#334455' }, 'dark');
+      expect(document.body.style.getPropertyValue('--page-bg')).toBe(document.body.style.getPropertyValue('background'));
+      applyCustomTheme(null, 'dark');
+      expect(document.body.style.getPropertyValue('--page-bg')).toBe('');
+    });
+
     it('clears the inline background when no custom bg is set', () => {
       applyCustomTheme({ ...DEFAULT_CUSTOM_THEME, bgDark: '#334455' }, 'light');
       expect(document.body.style.getPropertyValue('background')).not.toBe('');

@@ -21,7 +21,7 @@
 // filing cards under Yours and moving them a moment later (ENG-4585). A read
 // that fails isn't asked again while the page stays open, so it settles.
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { loadArtifactAudience } from '../lib/artifactWorkspaceApi';
 import { readArtifactAudience } from '../lib/sharingContract';
 
@@ -84,22 +84,21 @@ export function resetArtifactAudiences() {
  * @param {{ enabled?: boolean }} [options]
  */
 export function useArtifactAudiencesState(list, { enabled = true } = {}) {
-  const [version, setVersion] = useState(0);
   // Reads that failed while this page is open: asked again on the next visit,
   // not in a loop now.
-  const failedRef = useRef(new Set());
+  const [failed, setFailed] = useState(() => new Set());
   if (enabled) restore();
   const wanted = useMemo(
     () => (enabled
-      ? (list || []).filter((a) => needsAudience(a) && !memory.has(keyOf(a)) && !failedRef.current.has(keyOf(a)))
+      ? (list || []).filter((a) => needsAudience(a) && !memory.has(keyOf(a)) && !failed.has(keyOf(a)))
       : []),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [enabled, list, version],
+    [enabled, list, failed],
   );
 
   useEffect(() => {
     if (!wanted.length) return undefined;
     let live = true;
+    const failures = new Set(failed);
     const queue = [...wanted];
     const work = async () => {
       while (live && queue.length) {
@@ -111,16 +110,17 @@ export function useArtifactAudiencesState(list, { enabled = true } = {}) {
           memory.set(key, fields || { unknown: true });
         } catch {
           // Not remembered: read again next time the list is shown.
-          failedRef.current.add(key);
+          failures.add(key);
         }
       }
     };
     Promise.all(Array.from({ length: Math.min(CONCURRENCY, queue.length) }, work)).then(() => {
       persist();
-      if (live) setVersion((v) => v + 1);
+      // Publish one snapshot after the whole batch, including successful reads.
+      if (live) setFailed(failures);
     });
     return () => { live = false; };
-  }, [wanted]);
+  }, [wanted, failed]);
 
   const filled = useMemo(() => {
     if (!enabled) return list;
@@ -132,6 +132,6 @@ export function useArtifactAudiencesState(list, { enabled = true } = {}) {
       return fields && !fields.unknown ? { ...artifact, ...fields, audienceRead: true } : artifact;
     });
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled, list, version]);
+  }, [enabled, list, failed]);
   return { list: filled, settled: wanted.length === 0 };
 }

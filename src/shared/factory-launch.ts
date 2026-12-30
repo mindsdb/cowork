@@ -260,6 +260,16 @@ export type FactoryAgentInfo = HostedAgentInfo | ServiceAgentInfo<'codex_engine'
 
 export type EngineAgentInfo = ServiceAgentInfo<'codex_engine'>;
 
+/* Starting includes queued restores and the time before the sidecar confirms the hosted row.
+   Restarted requires evidence that this launch ran here before this process. */
+export interface HostedAgentStatus {
+  readonly hosted: HostedAgentInfo | null;
+  /* False only for an exited tab with no replay. Older shells omit it. */
+  readonly hasOutput?: boolean;
+  readonly starting: boolean;
+  readonly restarted: boolean;
+}
+
 export interface ServiceAgentInfo<Harness extends ServiceHarness> {
   readonly harness: Harness;
   readonly sessionId: string;
@@ -729,6 +739,7 @@ export interface FactoryLaunchBridge {
   setVisible(sessionId: string, visible: boolean): Promise<void>;
   /* Running agents and retained finished terminals in the current store. */
   agents(): Promise<readonly HostedAgentInfo[]>;
+  agentStatus?(sessionId: string, launchSeq?: number | null): Promise<HostedAgentStatus>;
   /** Interrupt an agent. A launch sequence binds the request to the launch the user confirmed. */
   stopNow(sessionId: string, force?: boolean, interruptPending?: boolean, launchSeq?: number, closeWorkItemId?: string, closeOperationId?: string): Promise<boolean>;
   stopAllNow(): Promise<boolean>;
@@ -747,6 +758,9 @@ export interface FactoryLaunchBridge {
   onExit(callback: (sessionId: string, exitCode: number | null, resumable?: boolean) => void): () => void;
   /* A go launched an agent: the window opens its page. */
   onOpened(callback: (agent: HostedAgentInfo) => void): () => void;
+  /* A hosted launch began or ended without publishing a tab, or a retained
+     tab was evicted. A confirmed tab still sends onOpened or onRelaunched. */
+  onAgentStatusChanged?(callback: (sessionId: string) => void): () => void;
   /* The members below are absent on an older shell, so the window calls
      them with `?.`. */
   coordinatorLifecycle?(action: CoordinatorLifecycleAction): Promise<boolean>;

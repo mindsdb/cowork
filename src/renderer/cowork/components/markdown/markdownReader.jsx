@@ -15,8 +15,9 @@ import { namesMarkdownFile, namesPageFile } from '../../factory/library/relative
 import { passageComponents } from './ReaderPassages';
 import { isLibraryHref, parseLibraryHref, parseRelativeLibraryHref } from './libraryAddresses';
 import { isSafeExternalHref } from './markdownLinks';
-import { LINE_TAGS, parseProjectFileHref } from './readerPipeline';
+import { isProjectFileHref, LINE_TAGS, parseProjectFileHref } from './readerPipeline';
 import { validateMermaidSource } from './utils';
+export { openMarkdownHref } from './markdownLinks';
 export { isProjectFileHref, parseProjectFileHref, readerPlugins } from './readerPipeline';
 export { isLibraryHref, libraryMarkdownAddress, parseLibraryHref, parseRelativeLibraryHref } from './libraryAddresses';
 
@@ -53,17 +54,26 @@ function holdsImage(node) {
   return Boolean(node?.children?.some((child) => child.tagName === 'img' || holdsImage(child)));
 }
 
+/* Shared with live preview. Only the page resolver can open a relative
+   address. isSafeExternalHref alone also accepts relative paths. */
+export function readerLinkKind(href, pageId, holdsImage = false) {
+  if (isLibraryHref(href) || (href && !/^(?:[a-z][\w+.-]*:|\/\/)/i.test(href))) {
+    const relative = parseRelativeLibraryHref(href);
+    const namesPage = holdsImage ? namesMarkdownFile : namesPageFile;
+    return parseLibraryHref(href, pageId) || (relative && namesPage(relative.path)) ? 'library' : null;
+  }
+  return isSafeExternalHref(href) ? 'external' : null;
+}
+
 /* A `library:` link is a button, so nothing can navigate the window to the
    scheme or hand it to the OS. So is a relative link to a Markdown file or an
    image, which may be a page's file. With no handler, or for any other relative
    file, it is inert text, as an unsupported link is in chat, and an image in it
    keeps its zoom. So does an image linked to an image file, as a page links a
    screenshot to its full size. */
-function LibraryLink({ href, pageId, holdsImage, children }) {
+function LibraryLink({ href, children }) {
   const onLibraryLink = useContext(LibraryLinkContext);
-  const relative = parseRelativeLibraryHref(href);
-  const namesPage = holdsImage ? namesMarkdownFile : namesPageFile;
-  if (!onLibraryLink || !(parseLibraryHref(href, pageId) || (relative && namesPage(relative.path)))) {
+  if (!onLibraryLink) {
     return <InertLink>{children}</InertLink>;
   }
   return (
@@ -119,11 +129,11 @@ export function readerComponents(components, pageId) {
       if (props['data-footnote-ref'] !== undefined || props['data-footnote-backref'] !== undefined) {
         return <InertLink>{props.children}</InertLink>;
       }
-      if (isLibraryHref(props.href) || (props.href && !/^(?:[a-z][\w+.-]*:|\/\/)/i.test(props.href))) {
-        return <LibraryLink href={props.href} pageId={pageId} holdsImage={holdsImage(props.node)}>{props.children}</LibraryLink>;
-      }
-      const link = components.a(props);
-      return isSafeExternalHref(props.href) ? <InsideLinkContext.Provider value>{link}</InsideLinkContext.Provider> : link;
+      const kind = readerLinkKind(props.href, pageId, holdsImage(props.node));
+      if (kind === 'library') return <LibraryLink href={props.href}>{props.children}</LibraryLink>;
+      if (kind === 'external') return <InsideLinkContext.Provider value>{components.a(props)}</InsideLinkContext.Provider>;
+      if (isProjectFileHref(props.href) || props.href?.startsWith('engram:')) return components.a(props);
+      return <InertLink>{props.children}</InertLink>;
     },
     img: ({ src, alt, title, 'data-standalone': standalone }) => (
       <LibraryImage src={src} alt={alt} title={title} standalone={Boolean(standalone)} />

@@ -1163,6 +1163,12 @@
     },
     "messages": "Nachrichten",
     "terminalUnavailable": "Das Terminal dieses Agenten ist nicht verfügbar.",
+    "terminalRestarted": "Cowork behält die Terminalausgabe von {agent} bei einem Neustart nicht bei.",
+    "terminalNotHere": "Die Terminalausgabe von {agent} ist auf diesem Computer nicht verfügbar.",
+    "terminalSavedChat": "Öffnen Sie den Chat, um die gespeicherte Unterhaltung zu lesen.",
+    "terminalResume": "Mit „Fortsetzen“ starten Sie den Agenten in einem neuen Terminal erneut.",
+    "terminalStarting": "{agent} wird gestartet…",
+    "terminalOpenChat": "Chat öffnen",
     "openFailed": "Dieser Agent konnte nicht geöffnet werden.",
     "backgroundOff": "Hintergrundsitzungen sind in Cowork-Tabs aus, und /fork startet einen Subagenten.",
     "messagesUnchecked": "Nachrichten Ihrer anderen Agenten kommen hier ungeprüft an.",
@@ -1275,6 +1281,16 @@
         "replyCut": "Angezeigt werden die ersten 8.192 Zeichen dieser Antwort. Der Rest steht im Terminal: Drücken Sie dort Strg+O.",
         "answerLength": "Cowork speichert nur die Länge der Antwort. Die Antwort steht im Terminal.",
         "commandNotStored": "Cowork hat diesen Befehl und seine Ausgabe nicht gespeichert. Beides steht im Terminal."
+      },
+      "emptySaved": "Es wurden keine Eingaben gespeichert.",
+      "unsavedReply": "Diese Antwort wurde nicht gespeichert.",
+      "savedNotes": {
+        "outputCut": "Angezeigt werden die ersten 8 KiB dieser Ausgabe, geschwärzt.",
+        "inputCut": "Angezeigt wird der Anfang dieser Eingabe.",
+        "promptCut": "Angezeigt werden die ersten 8.192 Zeichen dieses Prompts.",
+        "replyCut": "Angezeigt werden die ersten 8.192 Zeichen dieser Antwort.",
+        "answerLength": "Cowork speichert nur die Länge der Antwort.",
+        "commandNotStored": "Cowork hat diesen Befehl und seine Ausgabe nicht gespeichert."
       },
       "codexNotes": {
         "outputCut": "Angezeigt werden die ersten 8 KiB dieser Ausgabe, geschwärzt. Die vollständige Ausgabe steht im Terminal.",

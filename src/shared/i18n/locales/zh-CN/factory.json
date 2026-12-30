@@ -1163,6 +1163,12 @@
     },
     "messages": "消息",
     "terminalUnavailable": "此智能体的终端不可用。",
+    "terminalRestarted": "Cowork 重启后不会保留 {agent} 的终端输出。",
+    "terminalNotHere": "这台计算机上没有 {agent} 的终端输出。",
+    "terminalSavedChat": "打开聊天即可阅读已保存的对话。",
+    "terminalResume": "选择“恢复”会在新终端中重新启动该智能体。",
+    "terminalStarting": "正在启动 {agent}…",
+    "terminalOpenChat": "打开聊天",
     "openFailed": "无法打开此智能体。",
     "backgroundOff": "Cowork 标签页中的后台会话已关闭，/fork 会启动一个子智能体。",
     "messagesUnchecked": "来自其他智能体的消息在这里未经检查。",
@@ -1275,6 +1281,16 @@
         "replyCut": "显示此回复的前 8,192 个字符。其余内容在终端中：在终端中按 Ctrl+O。",
         "answerLength": "Cowork 只保存回答的长度。回答在终端中。",
         "commandNotStored": "Cowork 没有保存此命令及其输出。它们在终端中。"
+      },
+      "emptySaved": "没有保存的提示词。",
+      "unsavedReply": "此回复未保存。",
+      "savedNotes": {
+        "outputCut": "显示此输出的前 8 KiB，已脱敏。",
+        "inputCut": "显示此输入的开头。",
+        "promptCut": "显示此提示词的前 8,192 个字符。",
+        "replyCut": "显示此回复的前 8,192 个字符。",
+        "answerLength": "Cowork 只保存回答的长度。",
+        "commandNotStored": "Cowork 没有保存此命令及其输出。"
       },
       "codexNotes": {
         "outputCut": "显示此输出的前 8 KiB，已脱敏。完整输出在终端中。",

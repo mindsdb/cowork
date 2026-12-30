@@ -28,6 +28,8 @@ import type { StopHereFailureScope } from './stopHereFailures';
 export interface FactoryAskCardsProps extends Pick<AskCardProps, 'onAnswer' | 'onOpenTerminal' | 'onStarted' | 'onOutcome' | 'announce' | 'models' | 'modelMeta' | 'onOpenPage' | 'inAgentView' | 'terminalBelow'> {
   asks: FactoryAsk[];
   retainStarts?: boolean;
+  /** An open sign-off comes before the other open asks. */
+  signOffFirst?: boolean;
   /** The draft cards' place inside the visible hosted Chat. A Plan whose
    * flow includes Create the ticket submits its ticket draft as its summary. */
   transcript?: { end: HTMLElement | null; ticketStep: boolean };
@@ -238,7 +240,7 @@ function StageCard({ ask, slot, children }: { ask: FactoryAsk; slot: HTMLElement
 }
 
 /** The Inbox, work-item page, and agent tab render the same Ask projection. */
-export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workItemTitle, workItemMode, onAnswer, onOpenAgent, inAgentView, onOpenTerminal, onOpenPage, onStarted, onOutcome, announce, models, modelMeta, recoveries, retainStarts, autoStarts, onOpenWorkItem, terminalBelow,
+export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workItemTitle, workItemMode, onAnswer, onOpenAgent, inAgentView, onOpenTerminal, onOpenPage, onStarted, onOutcome, announce, models, modelMeta, recoveries, retainStarts, signOffFirst, autoStarts, onOpenWorkItem, terminalBelow,
   layout = 'cards', extraRows = [], foldRepeated = true, stopHereFailures, transcript }: FactoryAskCardsProps) {
   const { t } = useTranslation('factory');
   const rows = layout === 'rows';
@@ -311,6 +313,7 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
     if ((a.state === 'open') !== (b.state === 'open')) return a.state === 'open' ? -1 : 1;
     /* A notification's ask comes first among the open ones. */
     if (a !== b && (a === revealedAsk || b === revealedAsk)) return a === revealedAsk ? -1 : 1;
+    if (signOffFirst && (a.kind === 'sign_off') !== (b.kind === 'sign_off')) return a.kind === 'sign_off' ? -1 : 1;
     return openingOrder(a, b);
   });
   const representatives = new Map<string, FactoryAsk>();

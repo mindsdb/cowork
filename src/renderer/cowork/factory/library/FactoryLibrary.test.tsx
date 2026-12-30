@@ -1,6 +1,7 @@
 import { act, fireEvent, render as renderBare, screen, waitFor, within } from '@testing-library/react';
 import { CHORD_PLATFORMS, runOn } from '../../../../../tests/helpers/chordPlatforms';
 import { useState, type ReactElement } from 'react';
+import { EditorView } from '@codemirror/view';
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import userEvent from '@testing-library/user-event';
 import { ToastProvider } from '../../components/ui/Toast';
@@ -59,7 +60,7 @@ const summary: PageSummary = {
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
 /* The open page's status line, in its main column apart from the right panel's tray. */
-const pageStatus = () => within(screen.getByRole('article')).getByRole('status');
+const pageStatus = () => within(screen.getByRole('article')).getAllByRole('status')[0];
 
 /* The open page's writer and work item, as its Properties card lists them. */
 function writtenBy() {
@@ -232,15 +233,15 @@ it('groups every visible kind, omits descriptions, and opens the current report 
   expect(screen.getByText('No pages in Plans.')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Show all pages' }));
   fireEvent.click(screen.getByRole('button', { name: 'The retry race' }));
-  expect(screen.getByRole('heading', { name: summary.title })).toHaveFocus();
+  expect(screen.getByRole('heading', { name: summary.title })).not.toHaveFocus();
   expect(writtenBy()).toBe('Written by Plan on Fix login');
   const imageAlt = await screen.findByRole('img', { name: 'trace' });
   expect(await screen.findByText('(image not found)')).toBeInTheDocument();
-  expect(imageAlt.closest('p')).toHaveTextContent('A trace and local(image not found).');
+  expect(imageAlt.closest('.cm-line')).toHaveTextContent('A trace and local(image not found).');
   expect(screen.getByRole('img', { name: 'local' })).toBeInTheDocument();
   // The https image sends nothing; the page's own file goes to the sidecar's route.
   expect(state.pageFiles).toEqual([summary.page_id + '/' + summary.path.replace(/[^/]+$/, '') + 'local.png']);
-  expect(view.container.querySelector('img, iframe, form, canvas')).toBeNull();
+  expect(view.container.querySelector('img:not(.cm-widgetBuffer), iframe, form, canvas')).toBeNull();
   expect(screen.getByText('{"type":"pie"}')).toBeInTheDocument();
   expect(screen.getByText('{"title":"Interactive"}')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Library' }));
@@ -406,7 +407,8 @@ it.each(['Library', 'page view'])('refreshes an outside edit and a link change f
   state.pages = [{ ...summary, head_version: 3, file_link: true }];
   notify();
   const warning = "This file is a link, so Cowork doesn't read it.";
-  expect(await screen.findByText(warning)).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByText(warning)).toBeInTheDocument());
+  expect(screen.queryByRole('textbox', { name: 'Markdown' })).toBeNull();
   expect(screen.getByText(state.markdown)).toBeInTheDocument();
   state.fileStates.delete('p1');
   state.pages = [{ ...summary, head_version: 3, file_link: false }];
@@ -435,7 +437,8 @@ it.each(['Library', 'page view'])('rechecks the open file in the %s when a watch
   /* A state-only change just before the stream opens has no event to replay. */
   state.fileStates.set(summary.page_id, 'not_text');
   act(() => Stream.instances[0].onopen?.());
-  expect(await screen.findByText('This file isn’t valid UTF-8 text.')).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByText('This file isn’t valid UTF-8 text.')).toBeInTheDocument());
+  expect(screen.queryByRole('textbox', { name: 'Markdown' })).toBeNull();
   expect(screen.getByText('Initial body')).toBeInTheDocument();
   state.fileStates.delete(summary.page_id);
   notify();
@@ -748,7 +751,7 @@ it('stays on a linked page when the open page gets a new version, and shows it w
   state.bodies.set('p2', 'Body of the other report. Back to [the retry race](library:p1).');
   render(<FactoryLibrary projects={[project]} serverOnline />);
   fireEvent.click(await screen.findByRole('button', { name: 'The retry race' }));
-  fireEvent.click(await screen.findByRole('button', { name: 'the other report' }));
+  fireEvent.click(await screen.findByRole('link', { name: 'the other report' }));
   expect(await screen.findByRole('heading', { name: 'The other report' })).toBeInTheDocument();
   expect(writtenBy()).toBe('Written by Review on Fix login');
   const beforeSave = listReads();
@@ -764,7 +767,7 @@ it('stays on a linked page when the open page gets a new version, and shows it w
   await frames();
   expect(pageStatus()).toBeEmptyDOMElement();
 
-  fireEvent.click(screen.getByRole('button', { name: 'the retry race' }));
+  fireEvent.click(screen.getByRole('link', { name: 'the retry race' }));
   expect(await screen.findByText('The retry race, version 2.')).toBeInTheDocument();
   expect(screen.getByRole('heading', { name: 'The retry race' })).toBeInTheDocument();
   await waitFor(() => expect(pageStatus()).toHaveTextContent('Plan saved version 2'));
@@ -777,7 +780,7 @@ it('keeps the header on the page the reader shows when the open page saves the s
   state.bodies.set('p2', 'Body of the other report.');
   const view = render(<FactoryLibrary projects={[project]} serverOnline />);
   fireEvent.click(await screen.findByRole('button', { name: 'The retry race' }));
-  fireEvent.click(await screen.findByRole('button', { name: 'the other report' }));
+  fireEvent.click(await screen.findByRole('link', { name: 'the other report' }));
   await screen.findByRole('heading', { name: 'The other report' });
   const beforeSave = listReads();
   state.pages = [{ ...summary, head_version: 2 }, other];
@@ -787,7 +790,7 @@ it('keeps the header on the page the reader shows when the open page saves the s
   await settle();
   await frames();
   const header = screen.getByRole('heading', { level: 1 }).textContent;
-  const reader = view.container.querySelector('.library-reader [data-line="1"]')?.textContent;
+  const reader = view.container.querySelector('.cm-content .cm-line')?.textContent;
   const status = pageStatus().textContent;
   expect(`HEADER=${header} | READER=${reader} | STATUS=${status}`)
     .toBe('HEADER=The other report | READER=Body of the other report. | STATUS=');
@@ -799,9 +802,9 @@ it('says a linked page is missing when its read answers 404, and that it could n
   state.pageErrors.p500 = 500;
   render(<FactoryLibrary projects={[project]} serverOnline />);
   fireEvent.click(await screen.findByRole('button', { name: 'The retry race' }));
-  fireEvent.click(await screen.findByRole('button', { name: 'the missing report' }));
+  fireEvent.click(await screen.findByRole('link', { name: 'the missing report' }));
   await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Page not found'));
-  fireEvent.click(screen.getByRole('button', { name: 'the failing report' }));
+  fireEvent.click(screen.getByRole('link', { name: 'the failing report' }));
   await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent("Couldn't open this page"));
   expect(screen.getByRole('alert')).not.toHaveTextContent('Page not found');
 });
@@ -924,15 +927,14 @@ it('opens the viewed version once, keeps the reader open in unread only, and mar
   const start = performance.now();
   fireEvent.click(open);
   await screen.findByText('You asked: Why does the login test flake?');
-  const markUnread = screen.getByRole('button', { name: 'Mark unread' });
-  await waitFor(() => expect(markUnread).toBeEnabled());
+  const markUnread = await pageUnreadAction();
   expect(performance.now() - start).toBeLessThan(2000);
   expect(markRequests().map(([url, opts]) => [url.split('/').at(-1), opts?.body])).toEqual([['read', '{"version":1}']]);
   fireEvent.click(markUnread);
   await waitFor(() => expect(state.pages[0].read_at).toBeNull());
   openList();
   fireEvent.click(await screen.findByRole('button', { name: summary.title }));
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Mark unread' })).toBeEnabled());
+  await waitFor(() => expect(state.pages[0].read_at).not.toBeNull());
   openList();
   expect(await screen.findByText('No pages are unread.')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Show all pages' }));
@@ -950,7 +952,7 @@ it('leaves a new agent version unread when the open reader refreshes, then retri
   expect(state.pages[0].read_at).toBeNull();
   state.markStatus = 204;
   fireEvent.click(screen.getByRole('button', { name: 'Retry · ' + summary.title }));
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Mark unread' })).toBeEnabled());
+  await waitFor(() => expect(state.pages[0].read_at).not.toBeNull());
   state.pages = [{ ...summary, head_version: 2, read_at: null }];
   state.markdown = 'Fresh from the writer';
   const start = performance.now();
@@ -1139,7 +1141,7 @@ it('honors Mark unread when the user chooses it before the report body arrives',
   });
   render(<FactoryLibrary projects={[project]} serverOnline />);
   fireEvent.click(await screen.findByRole('button', { name: summary.title }));
-  fireEvent.click(screen.getByRole('button', { name: 'Mark unread' }));
+  fireEvent.click(await pageUnreadAction());
   await waitFor(() => expect(state.pages[0].read_at).toBeNull());
   await act(async () => hold.resolve());
   await screen.findByText('Initial body');
@@ -1241,6 +1243,13 @@ it('leaves slash alone when the workspace has no search', async () => {
   expect(fireEvent.keyDown(row, { key: '/' })).toBe(true);
 });
 
+async function pageUnreadAction() {
+  fireEvent.click(await screen.findByRole('button', { name: 'More actions' }));
+  const action = await screen.findByRole('menuitem', { name: 'Mark unread' });
+  await waitFor(() => expect(action).not.toHaveAttribute('aria-disabled', 'true'));
+  return action;
+}
+
 async function markUnreadFromMenu(title: string) {
   const user = userEvent.setup();
   await user.click(await screen.findByRole('button', { name: 'Page actions · ' + title }));
@@ -1332,12 +1341,12 @@ it.each(TEXT_KINDS)(
     state.bodies.set(linked.page_id, '## Cause\n\nLinked passage');
     render(<FactoryLibrary projects={[project]} serverOnline />);
     fireEvent.click(await screen.findByRole('button', { name: summary.title }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Follow the link' }));
-    expect(await screen.findByRole('heading', { name: linked.title })).toHaveFocus();
+    fireEvent.click(await screen.findByRole('link', { name: 'Follow the link' }));
+    expect(await screen.findByRole('heading', { name: linked.title })).not.toHaveFocus();
     expect(screen.getByText('Linked passage')).toBeInTheDocument();
     await waitFor(() => expect(state.pages.find(page => page.page_id === linked.page_id)?.read_at).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: /Back/ }));
-    expect(await screen.findByRole('button', { name: 'Follow the link' })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'Follow the link' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Library' }));
     expect(screen.getByRole('button', { name: summary.title })).toHaveFocus();
   },
@@ -1359,7 +1368,7 @@ it('opens a relative link\'s doc- fragment in a workspace tab at the heading wit
       fallbackHeading={target?.fallbackHeading} onOpenPage={next => { opened.push(next); setTarget(next); }} />;
   }
   render(<Workspace />);
-  fireEvent.click(await screen.findByRole('button', { name: 'Follow tools' }));
+  fireEvent.click(await screen.findByRole('link', { name: 'Follow tools' }));
   expect(await screen.findByText('Tool passage')).toBeInTheDocument();
   expect(opened).toEqual([expect.objectContaining({ id: linked.page_id, heading: 'doc-doc-tools', fallbackHeading: 'doc-tools' })]);
   expect(screen.queryByText('Section not found')).toBeNull();
@@ -1375,7 +1384,7 @@ it.each(['wrong project', 'wrong directory', 'wrong file', 'missing'])('keeps a 
   state.bodies.set(summary.page_id, '[Missing link](' + address + ')');
   render(<FactoryLibrary projects={[project]} serverOnline />);
   fireEvent.click(await screen.findByRole('button', { name: summary.title }));
-  fireEvent.click(await screen.findByRole('button', { name: 'Missing link' }));
+  fireEvent.click(await screen.findByRole('link', { name: 'Missing link' }));
   expect(await screen.findByRole('alert')).toHaveTextContent(address);
   expect(screen.getByRole('heading', { name: summary.title })).toBeInTheDocument();
   expect(state.pages.find(page => page.page_id === linked.page_id)?.read_at).toBeFalsy();
@@ -1398,14 +1407,14 @@ it('opens a relative link between files from the project\'s own Library folder b
   state.bodies.set(reminded.page_id, 'Later passage');
   render(<FactoryLibrary projects={[project]} serverOnline />);
   fireEvent.click(await screen.findByRole('button', { name: from.title }));
-  fireEvent.click(await screen.findByRole('button', { name: 'Store' }));
-  expect(await screen.findByRole('heading', { name: to.title })).toHaveFocus();
+  fireEvent.click(await screen.findByRole('link', { name: 'Store' }));
+  expect(await screen.findByRole('heading', { name: to.title })).not.toHaveFocus();
   expect(screen.getByText('Store passage')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: /Back/ }));
-  fireEvent.click(await screen.findByRole('button', { name: 'Later' }));
+  fireEvent.click(await screen.findByRole('link', { name: 'Later' }));
   expect(await screen.findByText('Later passage')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: /Back/ }));
-  fireEvent.click(await screen.findByRole('button', { name: 'Gone' }));
+  fireEvent.click(await screen.findByRole('link', { name: 'Gone' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('gone.md');
   expect(screen.getByRole('heading', { name: from.title })).toBeInTheDocument();
 });
@@ -1421,7 +1430,7 @@ it('opens a relative link typed in NFC to a file from the project\'s own Library
   state.bodies.set(to.page_id, 'Review passage');
   render(<FactoryLibrary projects={[project]} serverOnline />);
   fireEvent.click(await screen.findByRole('button', { name: from.title }));
-  fireEvent.click(await screen.findByRole('button', { name: 'Review' }));
+  fireEvent.click(await screen.findByRole('link', { name: 'Review' }));
   expect(await screen.findByText('Review passage')).toBeInTheDocument();
   expect(screen.queryByRole('alert')).toBeNull();
 });
@@ -1438,7 +1447,7 @@ it('opens a relative link to a file from the project\'s own Library folder whose
   state.bodies.set(to.page_id, 'Runbook passage');
   render(<FactoryLibrary projects={[project]} serverOnline />);
   fireEvent.click(await screen.findByRole('button', { name: from.title }));
-  fireEvent.click(await screen.findByRole('button', { name: 'Open runbook' }));
+  fireEvent.click(await screen.findByRole('link', { name: 'Open runbook' }));
   expect(await screen.findByText('Runbook passage')).toBeInTheDocument();
   expect(screen.queryByRole('alert')).toBeNull();
   // Only the sidecar knows whether the link names a different file on this volume.
@@ -1462,7 +1471,7 @@ it('keeps a relative link whose path two listed files match only in case on the 
   state.bodies.set(upperCase.page_id, 'Upper case passage');
   render(<FactoryLibrary projects={[project]} serverOnline />);
   fireEvent.click(await screen.findByRole('button', { name: from.title }));
-  fireEvent.click(await screen.findByRole('button', { name: 'Open store' }));
+  fireEvent.click(await screen.findByRole('link', { name: 'Open store' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('../../design/store.md');
   expect(screen.getByRole('heading', { name: from.title })).toBeInTheDocument();
   expect(screen.queryByText(/Title case passage|Upper case passage/)).toBeNull();
@@ -1486,10 +1495,10 @@ it('opens a relative link to a file from the project\'s own Library folder whose
   state.bodies.set(copied.page_id, 'Copied passage');
   render(<FactoryLibrary projects={[project]} serverOnline />);
   fireEvent.click(await screen.findByRole('button', { name: index.title }));
-  fireEvent.click(await screen.findByRole('button', { name: 'Moved' }));
+  fireEvent.click(await screen.findByRole('link', { name: 'Moved' }));
   expect(await screen.findByText('Moved passage')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: /Back/ }));
-  fireEvent.click(await screen.findByRole('button', { name: 'Copied' }));
+  fireEvent.click(await screen.findByRole('link', { name: 'Copied' }));
   expect(await screen.findByText('Copied passage')).toBeInTheDocument();
   expect(screen.queryByRole('alert')).toBeNull();
 });
@@ -1504,20 +1513,19 @@ it('opens an owned page by id across projects and resolves its relative links wi
 
   render(<FactoryLibrary projects={[project]} serverOnline />);
   fireEvent.click(await screen.findByRole('button', { name: summary.title }));
-  fireEvent.click(await screen.findByRole('button', { name: 'Open the other project' }));
-  expect(await screen.findByRole('heading', { name: remote.title })).toHaveFocus();
-  const markUnread = screen.getByRole('button', { name: 'Mark unread' });
-  await waitFor(() => expect(markUnread).toBeEnabled());
+  fireEvent.click(await screen.findByRole('link', { name: 'Open the other project' }));
+  expect(await screen.findByRole('heading', { name: remote.title })).not.toHaveFocus();
+  const markUnread = await pageUnreadAction();
   state.markStatus = 403;
   fireEvent.click(markUnread);
   const retry = await screen.findByRole('button', { name: 'Retry · ' + remote.title });
   state.markStatus = 204;
   fireEvent.click(retry);
   await waitFor(() => expect(state.pages.find(row => row.page_id === remote.page_id)?.read_at).toBeNull());
-  fireEvent.click(screen.getByRole('button', { name: 'Missing here' }));
+  fireEvent.click(screen.getByRole('link', { name: 'Missing here' }));
   expect(await screen.findByText('../' + localSource.path)).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: 'The plan' }));
-  expect(await screen.findByRole('heading', { name: remotePlan.title })).toHaveFocus();
+  fireEvent.click(screen.getByRole('link', { name: 'The plan' }));
+  expect(await screen.findByRole('heading', { name: remotePlan.title })).not.toHaveFocus();
   expect(state.pages.find(row => row.page_id === localSource.page_id)?.read_at).toBeNull();
 });
 
@@ -1531,7 +1539,7 @@ it('shows the displayed project’s watcher status across links, stops and recon
   state.pageStops.set(remote.page_id, { ...stop, largest_folder: 'plan' });
   const view = render(<FactoryLibrary {...props} />);
   fireEvent.click(await screen.findByRole('button', { name: summary.title }));
-  fireEvent.click(await screen.findByRole('button', { name: 'Other project' }));
+  fireEvent.click(await screen.findByRole('link', { name: 'Other project' }));
   expect(await screen.findByText(/^The folder plan\/ holds/)).toBeInTheDocument();
   expect(screen.queryByText(/^The folder findings\/ holds/)).toBeNull();
 
@@ -1557,7 +1565,7 @@ it('shows a save to a linked page from another project while its heading is open
   state.bodies.set(remote.page_id, '## Evidence\n\nFirst observation.');
   render(<FactoryLibrary projects={[project]} serverOnline />);
   fireEvent.click(await screen.findByRole('button', { name: summary.title }));
-  fireEvent.click(await screen.findByRole('button', { name: 'Follow the finding' }));
+  fireEvent.click(await screen.findByRole('link', { name: 'Follow the finding' }));
   expect(await screen.findByText('First observation.')).toBeInTheDocument();
   await frames();
   expect(pageStatus()).toBeEmptyDOMElement();
@@ -1578,7 +1586,7 @@ it('copies the displayed linked page from its actions and returns focus to that 
   state.bodies.set(summary.page_id, '[To plan](library:' + linked.page_id + ')');
   render(<FactoryLibrary projects={[project]} serverOnline />);
   await user.click(await screen.findByRole('button', { name: summary.title }));
-  await user.click(await screen.findByRole('button', { name: 'To plan' }));
+  await user.click(await screen.findByRole('link', { name: 'To plan' }));
   await user.click(screen.getByRole('button', { name: 'More actions' }));
   await user.click(await screen.findByRole('menuitem', { name: 'Copy address' }));
   expect(await navigator.clipboard.readText()).toBe('[Linked plan](library:' + linked.page_id + ')');
@@ -1590,6 +1598,8 @@ it('reopens a heading and a line from the Markdown copied into another Library p
   const user = userEvent.setup();
   const plan = linkedPage('plan');
   const state = fixture([summary, plan]);
+  // Copy from the read-only reader, then follow the links in live preview.
+  state.fileStates.set(plan.page_id, 'unreadable');
   state.bodies.set(plan.page_id, '## Fix\n\nRelease the lock.');
   const view = render(<FactoryLibrary projects={[project]} serverOnline />);
   await user.click(await screen.findByRole('button', { name: plan.title }));
@@ -1601,13 +1611,87 @@ it('reopens a heading and a line from the Markdown copied into another Library p
 
   await user.click(screen.getByRole('button', { name: 'Library' }));
   await user.click(await screen.findByRole('button', { name: summary.title }));
-  await user.click(await screen.findByRole('button', { name: 'Fix' }));
+  await user.click(await screen.findByRole('link', { name: 'Fix' }));
   const contents = within(await screen.findByRole('navigation', { name: 'On this page' }));
   expect(contents.getByRole('button', { name: 'Fix' })).toHaveAttribute('aria-current', 'location');
   await user.click(screen.getByRole('button', { name: /Back/ }));
-  await user.click(await screen.findByRole('button', { name: 'Release the lock.' }));
+  await user.click(await screen.findByRole('link', { name: 'Release the lock.' }));
   expect(await screen.findByRole('heading', { name: plan.title })).toBeInTheDocument();
   expect(view.container.querySelector('.library-reader-flash')).toHaveAttribute('data-line', '3');
+});
+
+it('round-trips a deep heading and a paragraph address between two writable pages', async () => {
+  const user = userEvent.setup();
+  const plan = linkedPage('plan');
+  const state = fixture([summary, plan]);
+  const text = 'Intro.\n\n#### Details\n\n## Details\n\nRelease the lock.';
+  state.bodies.set(plan.page_id, text);
+  const view = render(<FactoryLibrary projects={[project]} serverOnline />);
+  await user.click(await screen.findByRole('button', { name: plan.title }));
+  const copyHeading = await screen.findByRole('button', { name: 'Copy address to Details, line 3' });
+  const editor = EditorView.findFromDOM(view.container.querySelector<HTMLElement>('.cm-editor')!)!;
+  const selection = editor.state.selection;
+  await user.click(copyHeading);
+  const heading = await navigator.clipboard.readText();
+  expect(heading).toBe('[Details](library:' + plan.page_id + '#doc-details)');
+  await user.click(screen.getByRole('button', { name: 'Copy address to line 7' }));
+  const line = await navigator.clipboard.readText();
+  expect(line).toBe('[Release the lock.](library:' + plan.page_id + '#L7)');
+  expect(editor.state.selection.eq(selection)).toBe(true);
+  expect(editor.state.sliceDoc()).toBe(text);
+  state.bodies.set(summary.page_id, heading + '\n\n' + line);
+
+  await user.click(screen.getByRole('button', { name: 'Library' }));
+  await user.click(await screen.findByRole('button', { name: summary.title }));
+  const scroll = vi.spyOn(EditorView, 'scrollIntoView');
+  onTestFinished(() => { scroll.mockRestore(); });
+  await user.click(await screen.findByRole('link', { name: 'Details' }));
+  await waitFor(() => expect(scroll).toHaveBeenCalledWith(text.indexOf('####'), { y: 'start' }));
+  const outline = await screen.findByRole('navigation', { name: 'On this page' });
+  expect(within(outline).getAllByRole('button', { name: 'Details' })).toHaveLength(1);
+  await user.click(screen.getByRole('button', { name: /Back/ }));
+  await user.click(await screen.findByRole('link', { name: 'Release the lock.' }));
+  await waitFor(() => expect(scroll).toHaveBeenCalledWith(text.indexOf('Release'), { y: 'start' }));
+  expect(vi.mocked(authFetch).mock.calls.some(([, options]) =>
+    options?.method === 'POST' && String(options.body).includes('body_markdown'))).toBe(false);
+});
+
+it.each([false, true])('reopens the table and section links copied from embedded blocks with definitions = %s', async definitions => {
+  const user = userEvent.setup();
+  const plan = linkedPage('plan');
+  const state = fixture([summary, plan]);
+  const link = definitions ? '[Docs][docs]' : '[Docs](#fix)';
+  const text = [
+    '### Fix', '', '| Source |', '| --- |', '| ' + link + ' |', '',
+    '## Needs your word', '', '### Fix', '', '- [q1] Read ' + link + '?', '', '## After',
+    ...(definitions ? ['', '[docs]: #fix'] : []),
+  ].join('\n');
+  state.bodies.set(plan.page_id, text);
+  const { container } = render(<FactoryLibrary projects={[project]} serverOnline />);
+  await user.click(await screen.findByRole('button', { name: plan.title }));
+  const targets = [
+    ['Copy address to line 3', 'L3', '| Source'],
+    ['Copy address to Fix, line 9', 'doc-fix-1', '### Fix\n\n-'],
+    ['Copy address to line 11', 'L11', '- [q1]'],
+  ];
+  const copied: string[] = [];
+  for (const [name] of targets) {
+    await user.click(await screen.findByRole('button', { name }));
+    copied.push(await navigator.clipboard.readText());
+  }
+  state.bodies.set(summary.page_id, copied.join('\n\n'));
+  await user.click(screen.getByRole('button', { name: 'Library' }));
+  await user.click(await screen.findByRole('button', { name: summary.title }));
+  const scroll = vi.spyOn(EditorView, 'scrollIntoView');
+  onTestFinished(() => { scroll.mockRestore(); });
+  for (const [, fragment, marker] of targets) {
+    const selector = '[data-lp-href="library:' + plan.page_id + '#' + fragment + '"]';
+    await waitFor(() => expect(container.querySelector(selector)).toBeInTheDocument());
+    scroll.mockClear();
+    fireEvent.click(container.querySelector(selector)!);
+    await waitFor(() => expect(scroll).toHaveBeenCalledWith(text.indexOf(marker), { y: 'start' }));
+    await user.click(screen.getByRole('button', { name: /Back/ }));
+  }
 });
 
 it('restores the position of each visit when Back reloads a page visited twice', async () => {
@@ -1616,28 +1700,31 @@ it('restores the position of each visit when Back reloads a page visited twice',
   state.bodies.set(summary.page_id, '## Findings\n\n[Follow plan](library:' + plan.page_id + '#doc-plan)');
   state.bodies.set(plan.page_id, '## Plan\n\n[Follow findings](library:' + summary.page_id + ')');
   const view = render(<FactoryLibrary projects={[project]} serverOnline />);
-  const pane = () => view.container.querySelector<HTMLElement>('.library-reader')!;
+  const pane = () => view.container.querySelector<HTMLElement>('.cm-scroller')!;
   async function click(name: string | RegExp) {
-    fireEvent.click(await screen.findByRole('button', { name }));
+    fireEvent.click(await screen.findByRole(String(name).startsWith('Follow') ? 'link' : 'button', { name }));
   }
 
   await click(summary.title);
-  await screen.findByRole('button', { name: 'Follow plan' });
+  await screen.findByRole('link', { name: 'Follow plan' });
   pane().scrollTop = 420;
+  fireEvent.scroll(pane());
   await click('Follow plan');
-  await screen.findByRole('button', { name: 'Follow findings' });
+  await screen.findByRole('link', { name: 'Follow findings' });
   pane().scrollTop = 280;
+  fireEvent.scroll(pane());
   await click('Follow findings');
-  await screen.findByRole('button', { name: 'Follow plan' });
+  await screen.findByRole('link', { name: 'Follow plan' });
   expect(pane().scrollTop).toBe(0);
   pane().scrollTop = 160;
+  fireEvent.scroll(pane());
   await click('Follow plan');
-  await screen.findByRole('button', { name: 'Follow findings' });
+  await screen.findByRole('link', { name: 'Follow findings' });
 
   for (const [link, top] of [['Follow plan', 160], ['Follow findings', 280], ['Follow plan', 420]] as const) {
     await click(/Back/);
-    await screen.findByRole('button', { name: link });
-    expect(pane().scrollTop).toBe(top);
+    await screen.findByRole('link', { name: link });
+    await waitFor(() => expect(pane().scrollTop).toBe(top));
   }
 });
 
@@ -1657,7 +1744,7 @@ it('drops a pending linked page read when the user goes back to the Library', as
   });
   render(<FactoryLibrary projects={[project]} serverOnline />);
   fireEvent.click(await screen.findByRole('button', { name: summary.title }));
-  fireEvent.click(await screen.findByRole('button', { name: 'To plan' }));
+  fireEvent.click(await screen.findByRole('link', { name: 'To plan' }));
   fireEvent.click(screen.getByRole('button', { name: 'Library' }));
   expect(signal?.aborted).toBe(true);
   await act(async () => hold.resolve());
@@ -2368,7 +2455,7 @@ it('opens a page from the list when its file now holds what Cowork can\'t keep, 
   state.fileStates.set('p1', 'not_text');
   state.pages = state.pages.map(row => ({ ...row, file_missing: false }));
   await user.click(screen.getByRole('button', { name: 'Restore file · The retry race' }));
-  expect(await screen.findByRole('heading', { level: 1, name: summary.title })).toHaveFocus();
+  expect(await screen.findByRole('heading', { level: 1, name: summary.title })).not.toHaveFocus();
   expect(await screen.findByText('This file isn’t valid UTF-8 text.')).toBeInTheDocument();
   expect(screen.queryByRole('alert')).toBeNull();
   expect(fileRestores()).toEqual([{ confirmed: false }]);
@@ -2739,7 +2826,7 @@ it.each(['selection', 'linked reader'])('chooses a new deadline and request ID f
     await user.click(within(screen.getByRole('toolbar')).getByRole('button', { name: 'Remind me later' }));
   } else {
     await user.click(await screen.findByRole('button', { name: summary.title }));
-    await user.click(await screen.findByRole('button', { name: 'Remote finding' }));
+    await user.click(await screen.findByRole('link', { name: 'Remote finding' }));
     const heading = await screen.findByRole('heading', { name: remote.title });
     fireEvent.keyDown(heading, { key: 'z' });
   }
@@ -2929,9 +3016,9 @@ it('returns a cross-project page reminder to its owning workspace list with its 
       : <FactoryLibrary projects={[project, other]} initialProjectId={projectId} requests={props.requests} serverOnline />;
   }
   render(<Workspace />);
-  await user.click(await screen.findByRole('button', { name: 'Remote finding' }));
+  await user.click(await screen.findByRole('link', { name: 'Remote finding' }));
   const heading = await screen.findByRole('heading', { name: remote.title });
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Mark unread' })).toBeEnabled());
+  await waitFor(() => expect(state.pages.find(row => row.page_id === remote.page_id)?.read_at).toBeTruthy());
   fireEvent.keyDown(heading, { key: 'z' });
   await user.click(await screen.findByRole('menuitem', { name: /Tomorrow/ }));
   await user.click(await screen.findByRole('button', { name: 'Retry' }));
@@ -2970,8 +3057,7 @@ it.each(['reactivated', 'opened again'])('marks a page read again when it is %s 
   const props = workspacePageProps();
   const visit = {};
   const view = render(<FactoryLibraryTab {...props} navigation={visit} />);
-  const unread = await screen.findByRole('button', { name: 'Mark unread' });
-  await waitFor(() => expect(unread).toBeEnabled());
+  const unread = await pageUnreadAction();
   fireEvent.click(unread);
   await waitFor(() => expect(state.pages[0].read_at).toBeNull());
   if (transition === 'reactivated') {
@@ -3062,13 +3148,13 @@ it('reuses a link’s resolved body in its epoch and restores the scroll for its
   await waitFor(() => expect(Stream.instances).toHaveLength(1));
   const reads = () => vi.mocked(authFetch).mock.calls.filter(([url]) => url.endsWith('/p1'));
   expect(reads()).toHaveLength(0);
-  const reader = view.container.querySelector<HTMLElement>('.library-reader')!;
+  const reader = view.container.querySelector<HTMLElement>('.cm-scroller')!;
   reader.scrollTop = 420;
   fireEvent.scroll(reader);
   view.unmount();
   const back = render(<FactoryLibraryTab {...props} navigation={visit} epoch={state.epoch} />);
   await screen.findByText(state.markdown);
-  expect(back.container.querySelector('.library-reader')!.scrollTop).toBe(420);
+  await waitFor(() => expect(back.container.querySelector('.cm-scroller')!.scrollTop).toBe(420));
   expect(reads()).toHaveLength(1);
 });
 
@@ -3943,7 +4029,7 @@ it('opens a linked page whose first read the sidecar refuses in its own tab, nam
   state.firstReadRefusals.set('p2', 'page_file_not_text');
   const props = workspacePageProps();
   render(<FactoryLibraryTab {...props} />);
-  const link = await screen.findByRole('button', { name: 'the notes' });
+  const link = await screen.findByRole('link', { name: 'the notes' });
   /* The project's list, which names the unread page, has loaded. */
   await waitFor(() => expect(listReads()).toBeGreaterThan(0));
   await settle();
@@ -3961,7 +4047,7 @@ it('opens the page a relative link leads to in its own tab when the sidecar refu
   state.firstReadRefusals.set('p2', 'page_file_not_text');
   const props = workspacePageProps();
   render(<FactoryLibraryTab {...props} />);
-  const link = await screen.findByRole('button', { name: 'the notes' });
+  const link = await screen.findByRole('link', { name: 'the notes' });
   await waitFor(() => expect(listReads()).toBeGreaterThan(0));
   await settle();
   fireEvent.click(link);
@@ -4108,7 +4194,7 @@ it('keeps a folder page open across a list read, opened from its folder or by a 
 
   openList();
   fireEvent.click(await screen.findByRole('button', { name: 'Top note' }));
-  fireEvent.click(await screen.findByRole('button', { name: 'design one' }));
+  fireEvent.click(await screen.findByRole('link', { name: 'design one' }));
   expect(await screen.findByText('Design passage')).toBeInTheDocument();
   const before = listReads();
   act(() => Stream.instances[0].event('auth', 9));
@@ -4619,7 +4705,7 @@ it('opens a relative link to an image the Library lists on the image\'s own page
   state.bodies.set('top', 'See [the screenshot](shots/login.PNG).');
   render(<FactoryLibrary projects={[project]} serverOnline />);
   fireEvent.click(await screen.findByRole('button', { name: 'Top note' }));
-  fireEvent.click(await screen.findByRole('button', { name: 'the screenshot' }));
+  fireEvent.click(await screen.findByRole('link', { name: 'the screenshot' }));
   expect(await screen.findByRole('heading', { level: 1, name: 'login.PNG' })).toBeInTheDocument();
   expect(pageReads('other')).toHaveLength(0);
   expect(screen.getByText('Kind: Image')).toBeInTheDocument();

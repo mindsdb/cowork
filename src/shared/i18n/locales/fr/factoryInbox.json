@@ -43,6 +43,12 @@
     "dropHelp": "L’élément de travail est abandonné. Vous pouvez annuler cet abandon.",
     "closeWaits": "La fermeture attend que Cowork se reconnecte.",
     "dropWaits": "L’abandon attend que Cowork se reconnecte.",
+    "missing": {
+      "lead": "{count, plural, one {Le projet a été supprimé et Cowork ne peut ni trouver ni vérifier cette copie locale du dépôt. Il ne peut donc pas lister le travail non enregistré qu’elle contient. Cowork n’y supprime rien.} other {Le projet a été supprimé et Cowork ne peut ni trouver ni vérifier ces copies locales des dépôts. Il ne peut donc pas lister le travail non enregistré qu’elles contiennent. Cowork n’y supprime rien.}}",
+      "path": "Dernier chemin connu : {path}",
+      "noPath": "Cowork n’a pas enregistré son chemin.",
+      "folder": "Dossier de l’arbre de travail conservé sur le disque : {folder}"
+    },
     "branches": {
       "title": "{count, plural, one {Conserver la branche non poussée ?} other {Conserver les branches non poussées ?}}",
       "closeLead": "{count, plural, one {Ces commits ne se trouvent que sur cet ordinateur. La fermeture conserve la branche et supprime son arbre de travail.} other {Ces commits ne se trouvent que sur cet ordinateur. La fermeture conserve les branches et supprime leurs arbres de travail.}}",
