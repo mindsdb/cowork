@@ -130,7 +130,7 @@ export function BlankStartOver({ taskKey = '', agentLabel = 'Anton', onSend, onO
  *   footer?: import('react').ReactNode }} props
  */
 export default function BlankBrowserPanel({
-  taskKey = '', agentLabel = 'Anton', browserOn = true, onSend, onOpenUrl, onClose, floating = false, extraActions = null, dock = null, footer = null,
+  taskKey = '', agentLabel = 'Anton', browserOn = true, onSend, onOpenUrl, onClose, floating = false, extraActions = null, dock = null, footer = null, resizer = null,
 }) {
   const { t } = useTranslation('chat');
   const [address, setAddress] = useState('');
@@ -159,7 +159,7 @@ export default function BlankBrowserPanel({
   );
 
   return (
-    <BrowserFrame hint={busy || t('browser.blank.nothingOpen')} below={addressBar} onClose={onClose} floating={floating} extraActions={extraActions} dock={dock} footer={footer}>
+    <BrowserFrame hint={busy || t('browser.blank.nothingOpen')} below={addressBar} onClose={onClose} floating={floating} extraActions={extraActions} dock={dock} footer={footer} resizer={resizer}>
       <BlankStart taskKey={taskKey} agentLabel={agentLabel} browserOn={browserOn} state={state} />
     </BrowserFrame>
   );

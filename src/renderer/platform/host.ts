@@ -189,6 +189,7 @@ const NO_BROWSER: InAppBrowserBridge = {
   forward: async () => {},
   reload: async () => {},
   activateTab: async () => {},
+  closeTab: async () => {},
   takeOver: async () => {},
   handBack: async () => {},
   answerLogin: async () => {},

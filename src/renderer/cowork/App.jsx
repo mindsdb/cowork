@@ -262,6 +262,9 @@ import VoiceCallWindow from './components/VoiceCallWindow';
 import TopShortcuts from './components/TopShortcuts';
 import BlankBrowserPanel from './components/browser/BlankBrowserPanel';
 import { BrowserPanel } from './components/browser/BrowserPanel';
+import { browserGridColumns } from './components/doc/docLayout';
+import { Resizer } from './components/layout/SideColumn';
+import { useBrowserPaneShare } from './lib/browserPaneWidth';
 import { useVoiceCall, voiceCallRunning } from './lib/voice/useVoiceCall';
 import { callSnapshot, lookingTask } from './lib/voice/callSnapshot';
 import { APPS_FRESH_MS, createScreenContext, describeWork, lookedAt, ownWindowSensitive, splitAnswer, turnScreenDebug, withCowork } from './lib/voice/screenContext';
@@ -871,6 +874,9 @@ function AppCore() {
   // Inference. Its requests go to Anton in the task callTaskIdRef names, and
   // callContextRef (set below) says what that task is about.
   const callTaskIdRef = useRef(null);
+  // The page beside the browser opened from Home or Projects, and that pane's width.
+  const offTaskAreaRef = useRef(null);
+  const offTaskBrowserPane = useBrowserPaneShare();
   // When the call that runs started (ms): the feed and the planner's context are that call's.
   const callStartRef = useRef(0);
   const callActionsRef = useRef(null);
@@ -2689,7 +2695,7 @@ function AppCore() {
       clearTimeout(recheck);
     };
   }, [refreshMindsModels, readVoiceStatus, endCallForZdr, noteZdrRead]);
-  const { isMobile, isNarrow } = useBreakpoint();
+  const { isMobile, isNarrow, paneFloats } = useBreakpoint();
   const windowWidth = useWindowWidth();
 
   // iOS/Android auto-zoom workaround: toggle the viewport meta tag around
@@ -6923,6 +6929,17 @@ function AppCore() {
   const offTaskPaneFloats = (host.isWeb && isNarrow) || isMobile || !(route === 'home' || route === 'projects') || (route === 'home' && gallery.open);
   const offTaskPaneProps = {
     floating: offTaskPaneFloats,
+    // The frame floats below paneFloats' width too, where a divider has no edge to move.
+    resizer: offTaskPaneFloats || paneFloats ? null : (
+      <Resizer
+        areaRef={offTaskAreaRef}
+        label={i18n.t('browser.resize', { ns: 'chat' })}
+        share={offTaskBrowserPane.share}
+        resizing={offTaskBrowserPane.resizing}
+        onResizing={offTaskBrowserPane.setResizing}
+        onShare={offTaskBrowserPane.setShare}
+      />
+    ),
     taskKey: route,
     agentLabel,
     onClose: closeOffTaskBrowser,
@@ -6946,7 +6963,11 @@ function AppCore() {
   // The same elements with the pane or without, so the page (and what is
   // typed in its composer) stays as it is when the pane opens beside it.
   const besideOffTask = (view) => (
-    <div className={`flex-1 min-h-0 ${dockOffTask ? 'grid grid-cols-[minmax(0,1fr)_minmax(440px,50%)]' : 'flex flex-col'}`}>
+    <div
+      ref={offTaskAreaRef}
+      className={`flex-1 min-h-0 ${dockOffTask ? 'grid' : 'flex flex-col'}`}
+      style={dockOffTask ? { gridTemplateColumns: browserGridColumns(offTaskBrowserPane.share) } : undefined}
+    >
       <div className="min-w-0 min-h-0 flex-1 flex flex-col">{view}</div>
       {dockOffTask && offTaskPane}
     </div>

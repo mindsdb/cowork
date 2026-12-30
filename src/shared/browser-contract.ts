@@ -769,6 +769,8 @@ export interface InAppBrowserBridge {
   forward(sessionId: string): Promise<void>;
   reload(sessionId: string): Promise<void>;
   activateTab(sessionId: string, tabId: string): Promise<void>;
+  /** The person closes a tab, whoever holds the browser. The last tab leaves a blank one. */
+  closeTab(sessionId: string, tabId: string): Promise<void>;
   takeOver(sessionId: string): Promise<void>;
   handBack(sessionId: string): Promise<void>;
   /** null cancels the sign-in prompt. */
