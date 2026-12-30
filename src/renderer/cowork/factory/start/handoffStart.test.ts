@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { LaunchRefusal } from '../../../../shared/factory-launch';
 import { NO_SIGN_OFF_CHECKS, type SignOffStart } from '../asks/signOffStarts';
 import type { FactoryAsk } from '../asks/types';
 import { agent, ask, minutesAgo, NOW, snapshot, workItem, workItemUuid } from '../inbox/inboxFixtures';
@@ -115,5 +116,16 @@ describe('why the last start ended', () => {
     expect(startEndOf(next({ launch_failure_reason: 'repositories_changed' }), null)).toBeNull();
     expect(startEndOf(next({ launch_failure_reason: 'spawn_failed', handoff: undefined }), null)).toBeNull();
     expect(startEndOf(next({ launch_failure_reason: 'spawn_failed', state: 'answered' }), null)).toBeNull();
+  });
+
+  it('is what refused the go of an answered ask, and nothing from before that go', () => {
+    const answered = next({ state: 'answered' });
+    const record = (refusal: LaunchRefusal, saved_go?: true): StartRecord => ({ ...START, ...(saved_go && { saved_go }), state: { kind: 'refused', refusal } });
+    const go: LaunchRefusal = { code: 'go_refused', go: 'mcp_shim_unavailable' };
+    const git: LaunchRefusal = { code: 'branch_refused', refusal: { error: 'unavailable' } };
+    expect(startEndOf(answered, record(go))).toEqual({ kind: 'refused', refusal: go });
+    expect(startEndOf(answered, record(git))).toBeNull();
+    expect(startEndOf(answered, record(git, true))).toEqual({ kind: 'refused', refusal: git });
+    expect(startEndOf(next({ state: 'withdrawn' }), record(go))).toBeNull();
   });
 });

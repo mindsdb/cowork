@@ -290,12 +290,15 @@ describe('when a record leaves', () => {
     expect(stateOf()).not.toBeNull();
   });
 
-  it('keeps a start that runs while its ask is answered, and no refusal it ends on after', () => {
-    const run = begin();
-    followStarts([next({ state: 'answered' })]);
-    expect(stateOf()?.kind).toBe('running');
-    run.ended({ ok: false, refusal: { code: 'setup_failed', output: '', timedOut: false } });
-    expect(stateOf()).toBeNull();
+  it('keeps a start that runs while its ask is answered, and no refusal from before the go it ends on after', () => {
+    const answers = [REFUSAL, { code: 'checks', checks: [] }, { code: 'start_answer_refused', reason: 'ask_changed' }, { code: 'launch_running' }] as const;
+    for (const refusal of answers) {
+      const run = begin();
+      followStarts([next({ state: 'answered' })]);
+      expect(stateOf()?.kind).toBe('running');
+      run.ended({ ok: false, refusal });
+      expect(stateOf()).toBeNull();
+    }
   });
 
   it.each(['work_kind_changed', 'spawn_failed', null] as const)('leaves for a newer opening with the reason %s, with the pick', (reason) => {
@@ -310,6 +313,53 @@ describe('when a record leaves', () => {
     begin().ended({ ok: false, refusal: REFUSAL });
     expect(startRecordOf(next({ opened_seq: 13 }))).toBeNull();
     expect(startRecordOf(next({ opened_seq: 11 }))).toBeNull();
+  });
+});
+
+/* The sidecar records the go, which answers the ask, before the launch asks it. */
+describe('a launch that refused the go its own start recorded', () => {
+  const GO: LaunchRefusal = { code: 'go_refused', go: 'mcp_shim_unavailable' };
+  const answered = next({ state: 'answered' });
+
+  it.each([
+    ['before', (run: StartRun) => { followStarts([answered]); run.ended({ ok: false, refusal: GO }); }],
+    ['after', (run: StartRun) => { run.ended({ ok: false, refusal: GO }); followStarts([answered]); }],
+  ] as const)('stays with the answered ask, whose answer the window heard %s the refusal', (_order, end) => {
+    end(begin());
+    expect(stateOf(answered)).toEqual({ kind: 'refused', refusal: GO });
+    followStarts([]);
+    followStarts([answered]);
+    expect(stateOf(answered)).toEqual({ kind: 'refused', refusal: GO });
+  });
+
+  it('stays for whatever refused a saved go, which has its ask answered from the start', () => {
+    const run = begin({ saved_go: true });
+    followStarts([answered]);
+    run.ended({ ok: false, refusal: REFUSAL });
+    followStarts([answered]);
+    expect(stateOf(answered)).toEqual({ kind: 'refused', refusal: REFUSAL });
+  });
+
+  it('leaves for the next start, a newer opening, an ask that was taken back and another store', () => {
+    const refused = (later: () => void) => {
+      begin().ended({ ok: false, refusal: GO });
+      followStarts([answered]);
+      later();
+      return stateOf(answered);
+    };
+    expect(refused(() => begin({ saved_go: true }).ended(STARTED))).toBeNull();
+    expect(refused(() => followStarts([answered, reopened('spawn_failed')]))).toBeNull();
+    expect(refused(() => followStarts([next({ state: 'withdrawn' })]))).toBeNull();
+    begin({ store_epoch: 1 }).ended({ ok: false, refusal: GO });
+    followStarts([next({ state: 'answered', storeEpoch: 2 })]);
+    expect(stateOf(answered)).toBeNull();
+  });
+
+  it("stays for a first agent's too, whose card leaves with its ask", () => {
+    const run = beginFirstStart(START)!;
+    followStarts([answered]);
+    run.ended({ ok: false, refusal: GO });
+    expect(stateOf(answered)).toEqual({ kind: 'refused', refusal: GO });
   });
 });
 

@@ -2,7 +2,7 @@ import { isAntonReopenReason, isOneOf, type FlowAgent, type StartHarness } from 
 import type { LaunchRefusal } from '../../../../shared/factory-launch';
 import type { SignOffStart } from '../asks/signOffStarts';
 import { ASK_REOPEN_REASONS, type AskReopenReason, type FactoryAsk } from '../asks/types';
-import { startGoesOn, startRecordOf, type HeldBy, type StartRecord, type StartRecordState } from './startRecord';
+import { leavesGo, startGoesOn, startRecordOf, type HeldBy, type StartRecord, type StartRecordState } from './startRecord';
 
 /*
  * The start of each work item's next agent, as every list and page of the
@@ -56,13 +56,20 @@ export function isHandoffStartAsk(ask: FactoryAsk): boolean {
 /** Why the last start of the open hand-off ask `ask` ended without its agent,
  * or null while one runs and where none ended so. `record` is the ask's own
  * (startRecordOf). An ask opened again for the person's own edit of its card
- * failed at nothing. */
+ * failed at nothing. An answered one says why its saved go has no agent. */
 export function startEndOf(ask: FactoryAsk, record: StartRecord | null): StartEnd | null {
+  if (ask.state === 'answered') return savedGoEnd(record);
   if (!isHandoffStartAsk(ask)) return null;
   if (record) return endOf(record.state);
   const reason = ask.launch_failure_reason;
   if (isAntonReopenReason(reason)) return { kind: 'refused', refusal: { code: 'go_refused', go: reason } };
   return isOneOf(ASK_REOPEN_REASONS, reason) ? { kind: 'refused', refusal: { code: 'launch_failed', reason } } : null;
+}
+
+/** Why the launch of a go the sidecar still holds started no agent, or null
+ * where none was refused. */
+export function savedGoEnd(record: StartRecord | null): StartEnd | null {
+  return record && leavesGo(record) ? endOf(record.state) : null;
 }
 
 /** Whether the start made no branch because the work item names none of its

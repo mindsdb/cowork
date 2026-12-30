@@ -52,7 +52,7 @@ export interface World {
   /* Who holds the branch's folder. */
   readonly folder: 'free' | 'idle agent' | 'busy agent' | 'unreadable';
   readonly settings: 'read' | 'unreadable';
-  /* How long the launch takes in ms, and what else ends it. */
+  /* How long the launch takes in ms, and what else ends it. A `go_refused` leaves the go saved and the ask answered. */
   readonly launchTakes: number;
   readonly launchEnds: LaunchRefusal | 'offline' | null;
   /* Whether the sidecar takes the sign-off, and a save of the work item's repositories. */
@@ -132,6 +132,7 @@ export const WHY = {
   namesNew: { change: 'more_clicks', why: 'The same, and the window names the warning that is new. The base names the one the person had read.' },
   saysRetry: { change: 'says_why', why: 'The button of a redo whose start failed says Retry, as the words over it do. The base says to start the agent again.' },
   waitsOnYou: { change: 'says_why', why: 'Auto makes no other try, so the tag says that the ask needs the person. The base says that Auto answers it.' },
+  keepsReason: { change: 'says_why', why: 'The go answered the ask, whose row comes back with the reason and Retry. The base’s row comes back as a Start that nobody clicked yet.' },
   startsLater: { change: 'says_why', why: 'Auto starts the agent once the folder is free, and the window says so. The base says that the start failed and asks the person for it.' },
 } as const satisfies Record<string, { readonly change: Change; readonly why: string }>;
 
@@ -327,6 +328,8 @@ const LAUNCHES: readonly Cell[] = [
     world: { launchEnds: { code: 'launch_failed', reason: 'worktree_failed' } }, fix: { launchEnds: null } }),
   holds('Cowork’s service gives the go no answer', /service didn't answer/, { sends: 1, world: { launchEnds: { code: 'go_unanswered' } },
     fix: { launchEnds: null } }),
+  holds('a go that the sidecar recorded and then refused', /Cowork couldn't install its MCP helper/, { sends: 1,
+    world: { launchEnds: { code: 'go_refused', go: 'mcp_shim_unavailable' } }, fix: { launchEnds: null }, changed: 'keepsReason' }),
   holds('a start that never reaches Cowork’s service', /Couldn’t start this agent. Try again/, { sends: 3, world: { launchEnds: 'offline' }, act: [SIGN_OFF, wait(10_000)],
     fix: { launchEnds: null } }),
   free('a start that reaches Cowork’s service at the second try', { sends: 2, world: { launchEnds: 'offline' },

@@ -1920,7 +1920,7 @@
     "checkedOut": "Primero saca {repo} de {branch}: Corregir mi PR trabaja en esa rama en su propia carpeta.",
     "diverged": "Tu {branch} tiene commits que el PR no tiene. Haz push de ellos o elimínalos primero.",
     "invalid": "Git no puede usar esto como nombre de rama. Cámbialo para activar Iniciar.",
-    "unanswered": "Cowork no pudo crear la rama. Haz clic en Reintentar.",
+    "unanswered": "Cowork no pudo crear la rama. Vuelve a intentarlo.",
     "uncheckable": "Cowork no pudo comprobar el nombre. Iniciar lo comprueba de nuevo.",
     "noRepository": {
       "title": "Añade un repositorio a este proyecto",
@@ -1953,8 +1953,8 @@
       "group": "Error en {repo}",
       "remove": "Quitar de este elemento de trabajo",
       "removeNamed": "Quitar {repo} de este elemento de trabajo",
-      "fix": "{agent} no se inició. Corrige lo que indica Git y haz clic en Reintentar.",
-      "fixOrRemove": "{count, plural, one {{agent} no se inició. Corrige lo que indica Git, o quita el repositorio que falló, y haz clic en Reintentar.} other {{agent} no se inició. Corrige lo que indica Git, o quita los repositorios que fallaron, y haz clic en Reintentar.}}"
+      "fix": "{agent} no se inició. Corrige lo que indica Git y vuelve a intentarlo.",
+      "fixOrRemove": "{count, plural, one {{agent} no se inició. Corrige lo que indica Git, o quita el repositorio que falló, y vuelve a intentarlo.} other {{agent} no se inició. Corrige lo que indica Git, o quita los repositorios que fallaron, y vuelve a intentarlo.}}"
     },
     "held": {
       "shell": "Esta versión de Cowork no puede iniciar {agent} en este entorno.",

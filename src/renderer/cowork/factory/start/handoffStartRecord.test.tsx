@@ -543,7 +543,7 @@ describe("a saved go's Start", () => {
   const record = { work_item_id: WORK_ITEM, ask_id: 'next', opened_seq: 12, original_opening: false, state: 'approved', work_kind: 'feature',
     flow_agent: 'build', start_line: 'Build the export.', pick: PROPOSED, session_id: null } as const;
 
-  it("records the launch while it runs, and keeps its own branch refusal once the closed ask's record left", async () => {
+  it('records the launch while it runs, and shows its branch refusal once, on a card that mounts later too', async () => {
     vi.mocked(readLaunchOpening).mockResolvedValue(record);
     let finish!: (result: LaunchResult) => void;
     host.launch.mockReturnValue(new Promise(resolve => { finish = resolve; }));
@@ -556,9 +556,12 @@ describe("a saved go's Start", () => {
     expect(startRecordOf(answered)?.state).toMatchObject({ kind: 'running', stage: 'asked' });
     await act(async () => finish(REFUSED));
     act(() => { followStarts([next()]); followStarts([answered]); });
-    expect(startRecordOf(answered)).toBeNull();
-    expect(card.getByText(gitFailed)).toBeVisible();
+    expect(startRecordOf(answered)?.state.kind).toBe('refused');
+    expect(card.getAllByText(gitFailed)).toHaveLength(1);
     expect(host.heldSetup).not.toHaveBeenCalled();
+    const later = copy(answered, undefined, startBox(answered, vi.fn<OnAnswer>(), { recovery: { record, held: null, refresh: vi.fn() } }));
+    expect(later.card.getAllByText(gitFailed)).toHaveLength(1);
+    await waitFor(() => expect(later.start()).toBeEnabled());
   });
 
   it("turns Start back on when the go's record never reads", async () => {

@@ -1920,7 +1920,7 @@
     "checkedOut": "Prima sposta {repo} su un branch diverso da {branch}: Correggi la mia PR lavora su quel branch in una cartella propria.",
     "diverged": "Il tuo {branch} ha commit che la PR non ha. Fai push o rimuovili prima.",
     "invalid": "Git non può usare questo come nome di branch. Modificalo per attivare Avvia.",
-    "unanswered": "Cowork non è riuscito a creare il branch. Fai clic su Riprova.",
+    "unanswered": "Cowork non è riuscito a creare il branch. Riprova.",
     "uncheckable": "Cowork non è riuscito a controllare il nome. Avvia lo controlla di nuovo.",
     "noRepository": {
       "title": "Aggiungi un repository a questo progetto",
@@ -1953,8 +1953,8 @@
       "group": "Errore in {repo}",
       "remove": "Rimuovi da questo elemento di lavoro",
       "removeNamed": "Rimuovi {repo} da questo elemento di lavoro",
-      "fix": "{agent} non è partito. Correggi ciò che segnala Git, poi fai clic su Riprova.",
-      "fixOrRemove": "{count, plural, one {{agent} non è partito. Correggi ciò che segnala Git, o rimuovi il repository con l’errore, poi fai clic su Riprova.} other {{agent} non è partito. Correggi ciò che segnala Git, o rimuovi i repository con l’errore, poi fai clic su Riprova.}}"
+      "fix": "{agent} non è partito. Correggi ciò che segnala Git, poi riprova.",
+      "fixOrRemove": "{count, plural, one {{agent} non è partito. Correggi ciò che segnala Git, o rimuovi il repository con l’errore, poi riprova.} other {{agent} non è partito. Correggi ciò che segnala Git, o rimuovi i repository con l’errore, poi riprova.}}"
     },
     "held": {
       "shell": "Questa versione di Cowork non può avviare {agent} in questo ambiente.",

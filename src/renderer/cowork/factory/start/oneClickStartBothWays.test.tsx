@@ -24,7 +24,7 @@ import { join } from 'node:path';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { isNoRepositoryReason, makesBranch } from '../../../../shared/factory-branch';
-import type { FactoryStartPick } from '../../../../shared/factory-contract';
+import type { FactoryLaunchOpening, FactoryStartPick } from '../../../../shared/factory-contract';
 import type { LaunchOptions, LaunchResult } from '../../../../shared/factory-launch';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 
@@ -119,6 +119,8 @@ let sent: string[];
 /* Desktop main's own memory, which a reload of the window leaves. */
 let running: Set<string>;
 let refused: Map<string, Awaited<ReturnType<typeof host.heldSetup>>>;
+/* The go the sidecar recorded for a click whose launch it then refused. */
+let savedGo: FactoryLaunchOpening | null;
 
 const after = (ms: number) => new Promise<void>(resolve => { if (Number.isFinite(ms)) setTimeout(resolve, ms); });
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
@@ -185,6 +187,7 @@ async function sidecar(url: string, init: RequestInit = {}): Promise<Response> {
     return json({ roots: [], skills: [], warnings, warning_revision: revision, refusal });
   }
   if (pathname.endsWith('/branch-run')) return json({ run: null });
+  if (pathname.endsWith('/launch-opening') && savedGo) return json(savedGo);
   const answered = /\/factory\/asks\/([^/]+)\/answer$/.exec(pathname)?.[1];
   if (answered && init.method === 'POST') {
     const body = JSON.parse(String(init.body)) as GoMarks & { decision: string; opened_seq: number; pick: FactoryStartPick };
@@ -249,6 +252,11 @@ async function launch(askId: string, _setup: unknown, options: LaunchOptions): P
     if (machine.launchEnds) {
       /* The go was recorded, so the sidecar opens the ask again with the reason. */
       if (machine.launchEnds.code === 'launch_failed') opensNext({ launch_failure_reason: machine.launchEnds.reason });
+      else if (machine.launchEnds.code === 'go_refused' && typeof click === 'object') {
+        savedGo = { work_item_id: item, ask_id: askId, opened_seq: click.opened_seq, original_opening: false, state: 'approved', pick: click.pick, session_id: null,
+          work_kind: cell.item.kind, flow_agent: cell.item.next, start_line: 'Go on.' };
+        moved('ask.answered', { open_asks: [] }, { ask_id: askId, opened_seq: click.opened_seq, decision: 'start' });
+      }
       return { ok: false, refusal: machine.launchEnds };
     }
     const { next } = cell.item;
@@ -412,7 +420,7 @@ function shows(): string {
   if (runs()) return '';
   const line = screen.queryByRole('region', { name: 'Stage' })?.querySelector('.factory-stage-row__words');
   const rowsOf = (askId: string) => [...document.querySelectorAll(`[data-factory-ask="${askId}"]`)].filter(row => row.closest('[role="dialog"]') === null);
-  const rows = state.open_asks.some(open => open.ask_id === nextId) ? rowsOf(nextId) : rowsOf(signOffId);
+  const rows = savedGo || state.open_asks.some(open => open.ask_id === nextId) ? rowsOf(nextId) : rowsOf(signOffId);
   /* A card that opened by itself asks which repositories the agent needs, and one a row's Start opened lists the warnings it stopped at. */
   const said = screen.queryAllByRole('dialog').flatMap(dialog => [...within(dialog).queryAllByRole('alert'), ...within(dialog).queryAllByText(/^Which repositories/),
     ...dialog.querySelectorAll('.factory-launch-checks__check:is([data-level="warning"], [data-confirm])')]);
@@ -452,6 +460,7 @@ beforeEach(() => {
   sent = [];
   running = new Set();
   refused = new Map();
+  savedGo = null;
   const checks = (read: () => readonly LaunchCheck[]) => async () => {
     await after(machine.checksTake);
     if (machine.checksFail) throw new Error('no answer');

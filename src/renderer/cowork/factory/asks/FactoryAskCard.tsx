@@ -2013,11 +2013,12 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
        person's review has only Details, which opens on it, and so does
        Anton's refusal, which stands. A refusal that turns Start off by
        itself, as MindsHub's does, has its own Retry there, and so has a
-       check that didn't read. */
+       check that didn't read. An answered ask whose saved go this list didn't
+       read has no Start to press. */
     const endedBy = endedStart?.kind === 'held' ? endedStart.held.by : null;
     const endStands = endedBy === 'checks' || endedBy === 'skills' || antonEnd !== null;
     const retryInDetails = (startOff && endedStart?.kind === 'refused' && startState.failed && startState.refused === 1)
-      || (endedStart !== null && startState !== null && startState.unread);
+      || (endedStart !== null && startState !== null && startState.unread) || (ask.state === 'answered' && !recovery);
     const startLabel = startEnd && !endAsksForStart(startEnd) ? t('asks.rows.retry') : handoff?.sent_back ? t('handoff.startAgain', { agent: startedAgent }) : undefined;
     const retryStart = endedStart === null || endStands ? null
       : retryInDetails ? <Button size="sm" onClick={openDetails}>{t('asks.rows.retry')}</Button>

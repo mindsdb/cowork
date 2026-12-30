@@ -898,7 +898,7 @@ describe('the first agent’s card', () => {
     const start = within(region).getByRole('button', { name: /^Start/ });
     await waitFor(() => expect(start).toBeEnabled());
     await userEvent.click(start);
-    expect(await within(region).findByText('Review didn’t start. Fix what Git says, then click Retry.')).toBeVisible();
+    expect(await within(region).findByText('Review didn’t start. Fix what Git says, then try again.')).toBeVisible();
     await waitFor(() => expect(within(region).getByRole('button', { name: /^Retry/ })).toBeEnabled());
   });
 

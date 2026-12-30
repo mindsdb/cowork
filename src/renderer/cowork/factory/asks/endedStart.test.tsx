@@ -134,7 +134,7 @@ describe('a start that Git failed', () => {
     expect(blocks(copy())).toHaveLength(2);
     const card = await openDetails();
     expect(card.getByText('Cowork couldn’t make the branch in 2 repositories')).toBeVisible();
-    expect(card.getByText('Build didn’t start. Fix what Git says, or remove the repositories that failed, then click Retry.')).toBeVisible();
+    expect(card.getByText('Build didn’t start. Fix what Git says, or remove the repositories that failed, then try again.')).toBeVisible();
     expect(blocks(card)).toHaveLength(2);
     await waitFor(() => expect(card.getByRole('button', { name: 'Retry' })).toBeEnabled());
   });
@@ -324,7 +324,7 @@ describe('any other end', () => {
     const card = copy({ card: true });
     expect(await card.findByRole('button', { name: /^Start anyway/ })).toBeEnabled();
     refuse(gitFailed(), false, [SEEN]);
-    expect(card.getByText(/then click Retry/)).toBeVisible();
+    expect(card.getByText(/then try again/)).toBeVisible();
     await waitFor(() => expect(card.getByRole('button', { name: /^Retry/ })).toBeEnabled());
     expect(card.queryByRole('button', { name: /^Start anyway/ })).toBeNull();
   });
@@ -334,7 +334,7 @@ describe('any other end', () => {
     const copies = [copy(), copy({ card: true })];
     refuse({ code: 'branch_refused', refusal: { error: 'unavailable' } }, false, [SEEN]);
     for (const shown of copies) {
-      expect(shown.getAllByText(/Click Retry to try again/)[0]).toBeVisible();
+      expect(shown.getAllByText(/Try again/)[0]).toBeVisible();
       await waitFor(() => expect(shown.getAllByRole('button', { name: /^Retry/ })[0]).toBeEnabled());
       expect(shown.queryByRole('button', { name: /^Start anyway/ })).toBeNull();
     }

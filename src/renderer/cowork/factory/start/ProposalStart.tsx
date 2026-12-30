@@ -35,7 +35,7 @@ import { dropSpawnChecks, keepSpawnChecks, useAntonRefusal, useSpawnChecks } fro
 import { startHold } from './startGate';
 import { readInTime } from './readInTime';
 import {
-  beginFirstStart, beginStart, restoreRefusedStart, useKeptStartPick, useStartRecord, type StartOf, type StartRun,
+  beginFirstStart, beginStart, leavesGo, restoreRefusedStart, useKeptStartPick, useStartRecord, type StartOf, type StartRun,
 } from './startRecord';
 import { skillLines } from '../skills/skillLayerLabels';
 import { useSkillDependenciesSupported } from '../skills/skillDependencies';
@@ -260,13 +260,12 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
     }, () => undefined);
     return () => { live = false; };
   }, [startable, askId, answered, handoffGo, takesBranch]);
-  /* The open hand-off's branch refusal, which every copy of its card shows on
-     its branch line, one that mounts after the start ended included. A saved
-     go's card shows its own launch's: its ask closed, which ends the record. */
-  const recordedRefusal = !approved && startRecord?.state.kind === 'refused' && startRecord.state.refusal.code === 'branch_refused'
-    ? startRecord.state.refusal.refusal : null;
-  /* Every other end of that start shows here too, on each copy of the card. */
-  const ended = !approved && startRecord && startRecord.state.kind !== 'running' ? startRecord.state : null;
+  /* What the hand-off's last start ended on, which every copy of its card
+     shows, one that mounts after it included. A saved go's card shows only
+     what its launch refused that go on. */
+  const ended = startRecord && startRecord.state.kind !== 'running' && (!approved || leavesGo(startRecord)) ? startRecord.state : null;
+  /* A branch refusal shows on the card's branch line. */
+  const recordedRefusal = ended?.kind === 'refused' && ended.refusal.code === 'branch_refused' ? ended.refusal.refusal : null;
   const endedRefusal = ended?.kind === 'refused' && ended.refusal.code !== 'branch_refused' && ended.refusal.code !== 'row_pending' ? ended.refusal : null;
   const endedHeld = ended?.kind === 'held' ? ended.held : null;
   const endedLine = endedHeld && startEndLine({ kind: 'held', held: endedHeld }, agent, startRecord?.pick.harness, t);
@@ -286,7 +285,7 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
   const recordedStart = ({ storeEpoch, ...of }: NonNullable<typeof handoffOpening>, onPick: FactoryStartPick, ownPick: boolean,
     accepted: readonly LaunchCheck[]): StartOf => ({
     ...of, store_epoch: storeEpoch, work_item_id: approved?.work_item_id ?? ask?.work_item_id ?? null, agent: proposal.flow_agent, pick: menuPick(onPick),
-    own_pick: ownPick, accepted });
+    own_pick: ownPick, accepted, ...(approved && { saved_go: true }) });
   const restoreRefusal = useEffectEvent((refusal: HeldBranch) => {
     const handedOff = routed ? route : ask;
     if (handedOff) restoreRefusedStart(handedOff, refusal);

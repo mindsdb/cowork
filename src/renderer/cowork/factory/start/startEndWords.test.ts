@@ -87,7 +87,7 @@ describe('the words of a start that ended without its agent', () => {
     [{ error: 'repository_missing', repositories: [repo('missing', 'app')] }, 'app is no longer in this project'],
     [{ error: 'git_failed', failures: [{ resource_id: 'r1', repo: 'mindsdb/docs', git: 'fatal' }] }, 'Cowork couldn’t make the branch in docs.'],
     [{ error: 'git_failed', failures: [{ resource_id: 'r1', repo: 'docs', git: 'a' }, { resource_id: 'r2', repo: 'app', git: 'b' }] }, 'Cowork couldn’t make the branch in 2 repositories.'],
-    [{ error: 'unavailable' }, 'Cowork couldn’t make the branch. Click Retry to try again.'],
+    [{ error: 'unavailable' }, 'Cowork couldn’t make the branch. Try again.'],
     [{ error: 'invalid_branch_name' }, 'Git can’t use this as a branch name.'],
     [{ error: 'no_repository' }, 'Add a repository to this project'],
     [{ error: 'no_repository_selected' }, 'Select a repository'],
