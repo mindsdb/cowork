@@ -288,6 +288,7 @@
       }
     },
     "reconnecting": "다시 연결하는 중",
+    "gettingUpdates": "최신 업데이트를 가져오는 중",
     "reconnectIn": "작업에 연결할 수 없습니다. {seconds, plural, other {#초 후}}에 다시 시도합니다.",
     "reconnectNow": "지금 시도",
     "nextSteps": {
@@ -469,7 +470,8 @@
     "artifactBadge": "아티팩트",
     "skillBadge": "스킬",
     "stepFailed": "실패",
-    "stepRecovered": "오류로 종료됨"
+    "stepRecovered": "오류로 종료됨",
+    "sourcesCount": "{count, plural, other {출처 #개}}"
   },
   "phaseProgress": {
     "thinking": {
@@ -547,6 +549,28 @@
     "openStep": "단계 열기",
     "ariaLabel": "{figure}, {state}",
     "popoverTitle": "{figure}의 출처"
+  },
+  "evidence": {
+    "title": "근거 · {count, plural, other {출처 #개}}",
+    "foundSoFar": "지금까지 찾은 내용",
+    "cited": "인용됨",
+    "show": "근거 표시",
+    "hide": "근거 숨기기",
+    "quote": "“{quote}”",
+    "open": "열기 ↗",
+    "citationLabel": "출처 {n}: {site}",
+    "searching": "웹 검색 중…",
+    "searchingFor": "웹에서 “{query}” 검색 중…",
+    "more": "+{count}개 더"
+  },
+  "sources": {
+    "summary": "출처 · {cited}개 인용 · 외 {more}개",
+    "summaryCited": "출처 · {cited}개 인용",
+    "summaryNone": "출처 · {count, plural, other {#개}}",
+    "alsoConsulted": "함께 참고한 출처",
+    "show": "출처 표시",
+    "hide": "출처 숨기기",
+    "stepMore": "+{count}"
   },
   "markdown": {
     "artifactLocalLinkTitle": "이 파일은 아티팩트 패널에 있습니다. 해당 패널에서 열거나 다운로드하세요",

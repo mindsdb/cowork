@@ -13,32 +13,29 @@ import { host } from '../../../platform/host';
 
 /** Whether the doc's comments can be reached: useArtifactWorkspace's commentsReady, without its error states. */
 function useCommentsReady(artifact, enabled) {
-  const [ready, setReady] = useState(false);
+  const [granted, setGranted] = useState(null);
+  // Never subscribe to a new document with the previous document's grant.
+  if (granted && (!enabled || granted !== artifact)) setGranted(null);
   useEffect(() => {
-    setReady(false);
-    if (!enabled) return undefined;
-    if (!host.isWeb) {
-      setReady(true);
-      return undefined;
-    }
+    if (!enabled || !host.isWeb) return undefined;
     let live = true;
     (async () => {
       try {
         const review = await loadArtifactReview(artifact);
+        if (!live) return;
         if (!draftCommentsNeedProvision(review)) {
-          if (live) setReady(true);
+          setGranted(artifact);
           return;
         }
         const access = await enableDraftComments(artifact);
-        if (live) setReady(!!access?.enabled);
+        if (live && access?.enabled) setGranted(artifact);
       } catch {
         // No grant, comments down, or a model comparison: the doc has no comments.
-        if (live) setReady(false);
       }
     })();
     return () => { live = false; };
   }, [artifact, enabled]);
-  return ready;
+  return enabled && (!host.isWeb || granted === artifact);
 }
 
 /**
