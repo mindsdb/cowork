@@ -695,6 +695,18 @@ describe('the desktop browser pane', () => {
       expect(bar()).toHaveValue('https://shop.example.test/checkout');
     });
 
+    it('follows the page while it has focus and nothing is typed, and Enter then opens nothing', async () => {
+      const onOpenUrl = vi.fn(async () => {});
+      render(<BrowserPanel sessionId="t-abc" onClose={vi.fn()} onOpenUrl={onOpenUrl} onSend={vi.fn()} />);
+      emit(state({ url: 'https://a.test/x' }));
+      act(() => bar().focus());
+      emit(state({ url: 'https://b.test/y' }));
+      expect(bar()).toHaveValue('https://b.test/y');
+      fireEvent.submit(bar().closest('form'));
+      await flush();
+      expect(onOpenUrl).not.toHaveBeenCalled();
+    });
+
     it('shows the place without query or fragment until it has focus, then the whole address', async () => {
       render(<BrowserPanel sessionId="t-abc" onClose={vi.fn()} onOpenUrl={vi.fn()} onSend={vi.fn()} />);
       emit(state({ url: 'https://mail.example.test/inbox?session=s3cret#top' }));

@@ -117,12 +117,14 @@ function placeOf(url) {
 }
 
 /* The always-visible address bar. Focused, it shows the whole address and
-   keeps what the person types while pages change. Enter opens an address in
-   the current tab, and any other text asks the agent to search. */
+   follows the page until the person edits it, then keeps what they type.
+   Enter opens an address in the current tab, and any other text asks the
+   agent to search. */
 function AddressBar({ url, loading, onSend, onOpenUrl }) {
   const { t } = useTranslation('chat');
-  // What the person is typing, or null while the bar shows the page's place.
+  // What the person typed, or null until they edit: the bar then shows the page.
   const [draft, setDraft] = useState(/** @type {string | null} */ (null));
+  const [focused, setFocused] = useState(false);
   const [failed, setFailed] = useState(false);
   const editable = Boolean(onSend || onOpenUrl);
   /* Focus selects the whole address, as browsers do. The select waits for the
@@ -131,10 +133,10 @@ function AddressBar({ url, loading, onSend, onOpenUrl }) {
   const selectOnRender = useRef(false);
   const focusingClick = useRef(false);
   useLayoutEffect(() => {
-    if (!selectOnRender.current || draft === null) return;
+    if (!selectOnRender.current || !focused) return;
     selectOnRender.current = false;
     inputRef.current?.select();
-  }, [draft]);
+  }, [focused]);
   const submit = (event) => {
     event.preventDefault();
     const text = (draft ?? '').trim();
@@ -162,7 +164,7 @@ function AddressBar({ url, loading, onSend, onOpenUrl }) {
         className="browser-panel__address-input"
         placeholder={t('browser.askOrTypeUrl')}
         aria-label={t('browser.blank.address')}
-        value={draft ?? placeOf(url)}
+        value={draft ?? (focused ? url : placeOf(url))}
         readOnly={!editable}
         // A click back into the window focuses the bar too, though it stayed the active element.
         onMouseDown={(event) => { focusingClick.current = editable && (!document.hasFocus() || document.activeElement !== event.currentTarget); }}
@@ -171,8 +173,8 @@ function AddressBar({ url, loading, onSend, onOpenUrl }) {
           focusingClick.current = false;
           event.preventDefault();
         }}
-        onFocus={editable ? () => { selectOnRender.current = true; setDraft(url); } : undefined}
-        onBlur={() => { setDraft(null); setFailed(false); focusingClick.current = false; }}
+        onFocus={editable ? () => { selectOnRender.current = true; setFocused(true); } : undefined}
+        onBlur={() => { setFocused(false); setDraft(null); setFailed(false); focusingClick.current = false; }}
         onChange={(event) => { setDraft(event.target.value); setFailed(false); }}
         onKeyDown={(event) => { if (event.key === 'Escape') setDraft(url); }}
         spellCheck={false}
