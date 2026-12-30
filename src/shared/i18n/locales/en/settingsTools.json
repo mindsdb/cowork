@@ -214,5 +214,26 @@
     "notSaved": "Couldn't save the decision model ({error}). Try again.",
     "showMore": "Show more",
     "showLess": "Show less"
+  },
+  "webSearch": {
+    "title": "Web search",
+    "providerTitle": "Search provider",
+    "subtitle": "Where {agent}'s web searches run.",
+    "provider": "Provider",
+    "url": "Endpoint URL",
+    "key": "API key",
+    "keySaved": "Saved. Type to replace.",
+    "test": "Test",
+    "testing": "Testing…",
+    "passed": "Search works ({ms} ms).",
+    "failed": "Search failed: {error}",
+    "providers": {
+      "mindshub": "MindsHub (Exa) — included",
+      "none": "None — no early search; the model's own search only",
+      "exa": "Exa",
+      "exa-compatible": "Exa-compatible (custom URL)",
+      "brave": "Brave"
+    },
+    "explainer": "The early search shows sources and answers simple web questions in seconds."
   }
 }

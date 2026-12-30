@@ -594,6 +594,13 @@ export function testDecisionModel(target?: {
   apiKey?: string | null;
   model?: string | null;
 }): Promise<{ ok: boolean; error: string | null; ms?: number }>;
+/** Runs one search through the web search provider given, or the stored one where left out
+ *  (a key of '***' is the stored one; a baseUrl of '' is the provider's own endpoint). */
+export function testWebSearch(target?: {
+  provider?: 'mindshub' | 'exa' | 'brave' | null;
+  baseUrl?: string | null;
+  apiKey?: string | null;
+}): Promise<{ ok: boolean; error: string | null; ms?: number }>;
 /** '' on the web and on any failure. */
 export function revealSettingKey(name: string): Promise<string>;
 /** '' on the web and on most failures; rejects with a 409 refusal when signed in with no key yet. */

@@ -214,5 +214,26 @@
     "notSaved": "Impossible d'enregistrer le modèle de décision ({error}). Réessayez.",
     "showMore": "Afficher plus",
     "showLess": "Afficher moins"
+  },
+  "webSearch": {
+    "title": "Recherche web",
+    "providerTitle": "Fournisseur de recherche",
+    "subtitle": "Où s’effectuent les recherches web de {agent}.",
+    "provider": "Fournisseur",
+    "url": "URL du point de terminaison",
+    "key": "Clé d’API",
+    "keySaved": "Enregistrée. Saisissez-en une autre pour la remplacer.",
+    "test": "Tester",
+    "testing": "Test en cours…",
+    "passed": "La recherche fonctionne ({ms} ms).",
+    "failed": "La recherche a échoué : {error}",
+    "providers": {
+      "mindshub": "MindsHub (Exa) — incluse",
+      "none": "Aucune — pas de recherche anticipée ; seule la recherche du modèle",
+      "exa": "Exa",
+      "exa-compatible": "Compatible Exa (URL personnalisée)",
+      "brave": "Brave"
+    },
+    "explainer": "La recherche anticipée affiche les sources et répond aux questions web simples en quelques secondes."
   }
 }
