@@ -998,7 +998,8 @@
     "librarySubtitle": "Hören Sie eine Probe und wählen Sie die Stimme für Anrufe.",
     "groupGptLive": "GPT-Live",
     "groupElevenLabs": "ElevenLabs",
-    "moreVoices": "Weitere Stimmen…"
+    "moreVoices": "Weitere Stimmen…",
+    "relayFallbackFunds": "Ihr Guthaben ist niedrig, daher läuft dieser Anruf mit einer GPT-Live-Stimme weiter."
   },
   "connectorDraft": {
     "notSaved": "Connector-Vorlage · nicht gespeichert",

@@ -998,7 +998,8 @@
     "librarySubtitle": "Play a sample, then pick the voice calls speak in.",
     "groupGptLive": "GPT-Live",
     "groupElevenLabs": "ElevenLabs",
-    "moreVoices": "More voices…"
+    "moreVoices": "More voices…",
+    "relayFallbackFunds": "Your balance is low, so this call continues in a GPT-Live voice."
   },
   "connectorDraft": {
     "notSaved": "Connector template · not saved",

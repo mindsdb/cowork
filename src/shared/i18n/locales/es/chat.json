@@ -998,7 +998,8 @@
     "librarySubtitle": "Escucha una muestra y elige la voz de tus llamadas.",
     "groupGptLive": "GPT-Live",
     "groupElevenLabs": "ElevenLabs",
-    "moreVoices": "Más voces…"
+    "moreVoices": "Más voces…",
+    "relayFallbackFunds": "Tu saldo es bajo, así que esta llamada sigue con una voz de GPT-Live."
   },
   "connectorDraft": {
     "notSaved": "Plantilla de conector · sin guardar",

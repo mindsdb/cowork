@@ -998,7 +998,8 @@
     "librarySubtitle": "サンプルを聞いて、通話で使う音声を選んでください。",
     "groupGptLive": "GPT-Live",
     "groupElevenLabs": "ElevenLabs",
-    "moreVoices": "その他の音声…"
+    "moreVoices": "その他の音声…",
+    "relayFallbackFunds": "残高が少ないため、この通話は GPT-Live の音声で続けます。"
   },
   "connectorDraft": {
     "notSaved": "コネクタのテンプレート · 未保存",

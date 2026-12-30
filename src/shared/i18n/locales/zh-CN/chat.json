@@ -998,7 +998,8 @@
     "librarySubtitle": "先试听，再选择通话使用的配音。",
     "groupGptLive": "GPT-Live",
     "groupElevenLabs": "ElevenLabs",
-    "moreVoices": "更多配音…"
+    "moreVoices": "更多配音…",
+    "relayFallbackFunds": "余额不足，本次通话改用 GPT-Live 配音继续。"
   },
   "connectorDraft": {
     "notSaved": "连接器模板 · 未保存",

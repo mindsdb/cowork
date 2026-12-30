@@ -998,7 +998,8 @@
     "librarySubtitle": "샘플을 듣고 통화에서 쓸 음성을 고르세요.",
     "groupGptLive": "GPT-Live",
     "groupElevenLabs": "ElevenLabs",
-    "moreVoices": "음성 더 보기…"
+    "moreVoices": "음성 더 보기…",
+    "relayFallbackFunds": "잔액이 부족해 이 통화는 GPT-Live 음성으로 계속됩니다."
   },
   "connectorDraft": {
     "notSaved": "커넥터 템플릿 · 저장되지 않음",

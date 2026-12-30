@@ -85,17 +85,38 @@ describe('the relay', () => {
     return { r, ctx, socket: FakeSocket.last, ...handlers };
   };
 
-  it('starts the voice, sends the text as it comes and flushes a finished reply', () => {
+  const audioMsg = (utterance, ms = 200, extra = {}) => ({ data: JSON.stringify({ type: 'audio', utterance, audio: pcm(ms), ...extra }) });
+
+  it('starts the voice, sends each reply as an utterance of its own and flushes it when complete', () => {
     const { r, socket } = make();
     r.text('resp1', 'Hello ');
     socket.emit('open');
     r.text('resp1', 'there.');
     r.flush('resp1');
+    // A new reply, and more text for the flushed one: each a new utterance (a flushed one takes no more).
+    r.text('resp2', 'Next.');
+    r.flush('resp2');
+    r.text('resp2', ' More.');
     expect(socket.sent).toEqual([
       { type: 'start', voice: 'v1', model: 'flash', output_format: 'pcm_24000' },
-      { type: 'text', utterance: 'resp1', text: 'Hello ' },
-      { type: 'text', utterance: 'resp1', text: 'there.' },
-      { type: 'flush', utterance: 'resp1' },
+      { type: 'text', utterance: 'u1', text: 'Hello ' },
+      { type: 'text', utterance: 'u1', text: 'there.' },
+      { type: 'flush', utterance: 'u1' },
+      { type: 'text', utterance: 'u2', text: 'Next.' },
+      { type: 'flush', utterance: 'u2' },
+      { type: 'text', utterance: 'u3', text: ' More.' },
+    ]);
+  });
+
+  it('flushes a reply left open when the next one starts', () => {
+    const { r, socket } = make();
+    socket.emit('open');
+    r.text('a', 'One');
+    r.text('b', 'Two');
+    expect(socket.sent.slice(1)).toEqual([
+      { type: 'text', utterance: 'u1', text: 'One' },
+      { type: 'flush', utterance: 'u1' },
+      { type: 'text', utterance: 'u2', text: 'Two' },
     ]);
   });
 
@@ -103,48 +124,73 @@ describe('the relay', () => {
     const { r, ctx, socket, onSpoken } = make();
     socket.emit('open');
     r.text('resp1', 'Hi there.');
-    socket.emit('message', { data: JSON.stringify({ type: 'audio', utterance: 'resp1', audio: pcm(200), alignment: { chars: ['H', 'i', ' '] } }) });
+    r.flush('resp1');
+    socket.emit('message', audioMsg('u1', 200, { alignment: { chars: ['H', 'i', ' '] } }));
     expect(ctx.started).toHaveLength(1);
     vi.advanceTimersByTime(50);
     expect(onSpoken).toHaveBeenLastCalledWith('Hi ');
-    socket.emit('message', { data: JSON.stringify({ type: 'done', utterance: 'resp1' }) });
+    socket.emit('message', { data: JSON.stringify({ type: 'done', utterance: 'u1' }) });
     vi.advanceTimersByTime(500);
     expect(onSpoken).toHaveBeenLastCalledWith('there.');
   });
 
-  it('cancels a reply at once on barge-in, here and in the relay, and drops its late audio', () => {
+  it('cancels at once on barge-in, waits for no done, and drops late audio and text of that reply', () => {
     const { r, ctx, socket } = make();
     socket.emit('open');
     r.text('resp1', 'A long answer');
-    socket.emit('message', { data: JSON.stringify({ type: 'audio', utterance: 'resp1', audio: pcm(200) }) });
+    socket.emit('message', audioMsg('u1'));
     r.cancel();
-    expect(socket.sent.at(-1)).toEqual({ type: 'cancel', utterance: 'resp1' });
-    expect(ctx.started.every((s) => s.stopped)).toBe(true);
-    socket.emit('message', { data: JSON.stringify({ type: 'audio', utterance: 'resp1', audio: pcm(200) }) });
+    expect(socket.sent.at(-1)).toEqual({ type: 'cancel', utterance: 'u1' });
+    expect(ctx.started.every((src) => src.stopped)).toBe(true);
+    socket.emit('message', audioMsg('u1'));
     expect(ctx.started).toHaveLength(1);
-    // Later text of the cancelled reply isn't sent either.
     r.text('resp1', ' that goes on');
     expect(socket.sent.at(-1).type).toBe('cancel');
+    // The next reply plays as soon as it comes.
+    r.text('resp2', 'Okay.');
+    socket.emit('message', audioMsg('u2'));
+    expect(ctx.started).toHaveLength(2);
   });
 
-  it('fails once on a relay error, a dropped socket, no connection, or no audio', () => {
+  it('drops only the reply an utterance error names; an error with none ends the relay', () => {
+    const m = make();
+    m.socket.emit('open');
+    m.r.text('resp1', 'Hi');
+    m.socket.emit('message', { data: JSON.stringify({ type: 'error', code: 'utterance_flushed', utterance: 'u1' }) });
+    expect(m.onFail).not.toHaveBeenCalled();
+    m.socket.emit('message', audioMsg('u1'));
+    expect(m.ctx.started).toHaveLength(0);
+    m.socket.emit('message', { data: JSON.stringify({ type: 'error', code: 'relay_down' }) });
+    expect(m.onFail).toHaveBeenCalledWith('relay_down', null);
+  });
+
+  it('reads a refusal from the close code (4000 + the HTTP status)', () => {
+    const m = make();
+    m.socket.emit('open');
+    m.socket.emit('close', { code: 4402 });
+    expect(m.onFail).toHaveBeenCalledWith('refused_402', 402);
+    const n = make();
+    n.socket.emit('close', { code: 1006 });
+    expect(n.onFail).toHaveBeenCalledWith('closed', null);
+  });
+
+  it('fails once on a dropped socket, no connection, or no audio', () => {
     let m = make();
     m.socket.emit('open');
-    m.socket.emit('message', { data: JSON.stringify({ type: 'error', code: 'zdr_restricted' }) });
-    m.socket.emit('close');
+    m.socket.emit('close', {});
+    m.socket.emit('error');
     expect(m.onFail).toHaveBeenCalledTimes(1);
-    expect(m.onFail).toHaveBeenCalledWith('zdr_restricted');
     expect(m.r.failed).toBe(true);
 
     m = make();
     vi.advanceTimersByTime(5000);
-    expect(m.onFail).toHaveBeenCalledWith('connect_timeout');
+    expect(m.onFail).toHaveBeenCalledWith('connect_timeout', null);
 
     m = make();
     m.socket.emit('open');
     m.r.text('resp1', 'Hello');
     vi.advanceTimersByTime(4100);
-    expect(m.onFail).toHaveBeenCalledWith('no_audio');
+    expect(m.onFail).toHaveBeenCalledWith('no_audio', null);
   });
 
   it('fails without connecting for a URL it may not reach', async () => {
@@ -152,7 +198,7 @@ describe('the relay', () => {
     FakeSocket.last = null;
     createSpeechRelay({ relay: { url: 'wss://relay.example/v1/audio/speech/stream' }, context: new FakeContext(), WebSocketImpl: FakeSocket, onFail });
     await Promise.resolve();
-    expect(onFail).toHaveBeenCalledWith('no_url');
+    expect(onFail).toHaveBeenCalledWith('no_url', null);
     expect(FakeSocket.last).toBeNull();
   });
 
@@ -160,7 +206,7 @@ describe('the relay', () => {
     const { r, ctx, socket, onFail } = make();
     socket.emit('open');
     r.text('resp1', 'Hi');
-    for (const data of ['not json', 'null', '{"utterance":"resp1"}', '{"type":"audio","utterance":{},"audio":""}', '{"type":"audio","utterance":"resp1","audio":7}']) {
+    for (const data of ['not json', 'null', '{"utterance":"u1"}', '{"type":"audio","utterance":{},"audio":""}', '{"type":"audio","utterance":"u1","audio":7}', '{"type":"audio","utterance":"u9","audio":""}']) {
       socket.emit('message', { data });
     }
     socket.emit('message', { data: new ArrayBuffer(8) });

@@ -1126,8 +1126,10 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
         setCaptions((c) => ({ ...c, user: tail(c.last === 'user' ? c.user + delta : delta.trimStart()), last: 'user' }));
         break;
       }
+      case 'response.output_text.delta':
       case 'session.output_text.delta':
         // A session that writes instead of speaking (ENG-6109): its text is what the relay says.
+        // OpenAI's Realtime name and GPT-Live's own spelling, both taken: GPT-Live's isn't settled.
         if (!call.current?.relay) break;
         // falls through
       case 'session.output_transcript.delta': {
@@ -1407,7 +1409,7 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
             if (call.current !== mine) return;
             if (on) { spoke.current = Date.now(); lastActive.current = spoke.current; }
           },
-          onFail: () => relayFailedRef.current?.(mine),
+          onFail: (_reason, status) => relayFailedRef.current?.(mine, status),
         });
         meters.current = { ...meters.current, agent: mine.relay.analyser };
       }
@@ -1522,9 +1524,10 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
   }, [cleanup, send]);
   // The ElevenLabs relay failed (ENG-6109): this call goes on in GPT-Live's own
   // voice, with a quiet line saying so; the next call tries the relay again.
-  const relayFailed = useCallback((owner) => {
+  const relayFailed = useCallback((owner, status = null) => {
     if (!owner || call.current !== owner || owner.ending) return;
-    setRelayNote(tr('relayFallback'));
+    // 402 from the relay: the balance is low.
+    setRelayNote(tr(status === 402 ? 'relayFallbackFunds' : 'relayFallback'));
     restart(owner.voice, opening.current === 'preview' ? 'preview' : 'fallback', { elevenlabs: false });
   }, [restart]);
   useInsertionEffect(() => {

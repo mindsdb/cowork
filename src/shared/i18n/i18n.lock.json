@@ -69121,6 +69121,40 @@
       "text": "4e233b963415"
     }
   },
+  "chat:voiceCall.relayFallbackFunds": {
+    "de": {
+      "from": "17f356cd7eb9",
+      "text": "3ab787c69dfd"
+    },
+    "es": {
+      "from": "17f356cd7eb9",
+      "text": "2d3f480053f2"
+    },
+    "fr": {
+      "from": "17f356cd7eb9",
+      "text": "77a55676a7d5"
+    },
+    "it": {
+      "from": "17f356cd7eb9",
+      "text": "bd2277dbf8a1"
+    },
+    "ja": {
+      "from": "17f356cd7eb9",
+      "text": "73d6be4f66f2"
+    },
+    "ko": {
+      "from": "17f356cd7eb9",
+      "text": "990644d59851"
+    },
+    "pt-BR": {
+      "from": "17f356cd7eb9",
+      "text": "ee86a18577da"
+    },
+    "zh-CN": {
+      "from": "17f356cd7eb9",
+      "text": "1e0b72dffa76"
+    }
+  },
   "chat:voiceCall.stop": {
     "de": {
       "from": "cae7d57bc067",

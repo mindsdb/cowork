@@ -91,8 +91,11 @@ describe('a call spoken by an ElevenLabs voice', () => {
     expect(startVoiceSession).toHaveBeenCalledWith('offer-sdp', 'cedar', undefined, { 'X-Hub': 'Bearer t' }, { elevenlabsVoice: 'v-rachel' });
     expect(socket.url).toBe('ws://127.0.0.1:26866/api/v1/voice/relay');
     expect(socket.sent[0]).toEqual({ type: 'start', voice: 'v-rachel', model: 'flash', output_format: 'pcm_24000' });
-    act(() => peer.channel.emit({ type: 'session.output_text.delta', delta: 'Hi there.' }));
+    act(() => peer.channel.emit({ type: 'response.output_text.delta', delta: 'Hi there.' }));
     expect(socket.sent.at(-1)).toMatchObject({ type: 'text', text: 'Hi there.' });
+    // GPT-Live's own spelling is taken too.
+    act(() => peer.channel.emit({ type: 'session.output_text.delta', delta: ' Again.' }));
+    expect(socket.sent.at(-1)).toMatchObject({ type: 'text', text: ' Again.' });
   });
 
   it('cancels the reply in the relay as soon as the person speaks', async () => {
@@ -109,6 +112,12 @@ describe('a call spoken by an ElevenLabs voice', () => {
     expect(first.closed).toBe(true);
     expect(startVoiceSession).toHaveBeenLastCalledWith('offer-sdp', 'cedar', undefined, { 'X-Hub': 'Bearer t' });
     expect(result.current.relayNote).toMatch(/continues in a GPT-Live voice/);
+  });
+
+  it('says the balance is low when the relay refuses for funds (4402)', async () => {
+    const { result } = await liveCall();
+    await act(async () => { socket.emit('close', { code: 4402 }); await vi.advanceTimersByTimeAsync(0); });
+    expect(result.current.relayNote).toMatch(/balance is low/);
   });
 
   it('speaks in GPT-Live\'s voice when the server sends no relay', async () => {
