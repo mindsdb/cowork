@@ -19,6 +19,7 @@ exports[`IPC channel contract > locks the full channel map (a rename here is a b
   "BROWSER_ANSWER_DOWNLOAD": "browser:answer-download",
   "BROWSER_ANSWER_LOGIN": "browser:answer-login",
   "BROWSER_CLEAR_DATA": "browser:clear-data",
+  "BROWSER_CLOSE_TAB": "browser:close-tab",
   "BROWSER_HAND_BACK": "browser:hand-back",
   "BROWSER_HIDE": "browser:hide",
   "BROWSER_NAVIGATE": "browser:navigate",
