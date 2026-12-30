@@ -107,6 +107,9 @@ export interface Control {
   since: number;
   seq: number;
   by: ControlBy;
+  /** Only on the hand-back a `changes_untouched` watch made: the page changed
+      while the person never acted. Any later change drops it. */
+  untouched?: true;
 }
 
 /** POST /sessions/{id}/control's answer: the control record, and whether
@@ -580,15 +583,17 @@ export type ControlRequest = { holder: 'human'; reason: string; waitFor?: WaitFo
 
 /** What a hand-over waits for, so the browser comes back by itself once the
     person did it: a checkbox, radio or switch checked, a field filled (its
-    value never read out), or the page changed. */
+    value never read out), or the page changed. `changes_untouched` comes back
+    only while the person has not acted since the hand-over; once they do,
+    only Done ends it. */
 export type WaitFor =
   | { element: number; state: 'checked' | 'filled' }
-  | { page: 'changes' };
+  | { page: 'changes' | 'changes_untouched' };
 
 export function parseWaitFor(value: unknown): WaitFor | null {
   if (!isRecord(value)) return null;
   const keys = Object.keys(value).sort().join(',');
-  if (keys === 'page') return value.page === 'changes' ? { page: 'changes' } : null;
+  if (keys === 'page') return value.page === 'changes' || value.page === 'changes_untouched' ? { page: value.page } : null;
   if (keys !== 'element,state') return null;
   const { element, state } = value;
   if (typeof element !== 'number' || !Number.isInteger(element) || element < 0) return null;
@@ -606,7 +611,7 @@ export function parseControlRequest(body: unknown): Parsed<ControlRequest> & { p
   }
   if (body.wait_for === undefined || body.wait_for === null) return ok({ holder: 'human', reason });
   const waitFor = parseWaitFor(body.wait_for);
-  if (!waitFor) return refuse('wait_for must be {"element": <id>, "state": "checked" | "filled"} or {"page": "changes"}');
+  if (!waitFor) return refuse('wait_for must be {"element": <id>, "state": "checked" | "filled"} or {"page": "changes" | "changes_untouched"}');
   return ok({ holder: 'human', reason, waitFor });
 }
 
