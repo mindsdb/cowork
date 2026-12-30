@@ -26,6 +26,13 @@
 //                while the list is read again at RECHECK_DELAYS_MS, and read as
 //                deleted only if the last of those reads still lacks them.
 //
+// An index speaks only for the cards it was asked for after the page first
+// showed them. A card that first appears later (a turn that finished while
+// the page was away, replayed from history, or one another tab made) was
+// made after that request, so the list it is missing from cannot call it
+// deleted: the card is asked about once more, with a load that starts after
+// it appeared (_seenAtLoad, _loadsStarted, _indexLoad).
+//
 // The list is also read again when the window comes back (focus, or the page
 // turning visible), throttled, so a card never waits for a reload to catch up.
 
@@ -33,6 +40,7 @@ import { useSyncExternalStore } from 'react';
 
 import { deleteArtifact, fetchArtifactsStrict } from '../api';
 import {
+  artifactKeys,
   buildArtifactIndex,
   emptyArtifactIndex,
   isArtifactDeleted,
@@ -77,6 +85,12 @@ const FOCUS_RELOAD_MIN_MS = 3000;
 let _lastLoadAt = 0;
 let _windowListening = false;
 let _inFlight = null;
+// Loads started so far, the one behind `_index`, and how many had started
+// when each card (by its first key) was first asked about.
+let _loadsStarted = 0;
+let _indexLoad = 0;
+const _seenAtLoad = new Map();
+let _askQueued = false;
 // Bumped by every load and every scope change, so a resolved-but-superseded
 // request cannot write a stale index.
 let _loadGen = 0;
@@ -178,6 +192,8 @@ async function _load({ fresh = false } = {}) {
   if (_inFlight && !fresh) return _inFlight;
   const gen = _loadGen + 1;
   _loadGen = gen;
+  _loadsStarted += 1;
+  const loadNumber = _loadsStarted;
   const scopeAtStart = _scope;
   // Whatever is born so far will be covered by this load's result — IF it
   // succeeds. Anything born while it runs lands in the fresh `_born` and
@@ -195,6 +211,7 @@ async function _load({ fresh = false } = {}) {
       });
       if (gen !== _loadGen) return;
       _index = buildArtifactIndex(cards);
+      _indexLoad = loadNumber;
       const previous = new Map(_cards.map((c) => [c?.id, c?.title]));
       const merged = cards.map((c) => {
         const stale = c?.id && (_renamedAtGen.get(c.id) ?? -1) >= gen;
@@ -356,15 +373,44 @@ export function onArtifactChanged(listener) {
   return () => _changeListeners.delete(listener);
 }
 
+function _firstKey(card) {
+  const keys = artifactKeys(card);
+  return keys.id || keys.path || keys.projectSlug;
+}
+
+// How many loads had started when this card was first asked about.
+function _seenAt(card) {
+  const key = _firstKey(card);
+  if (!key) return 0;
+  if (!_seenAtLoad.has(key)) _seenAtLoad.set(key, _loadsStarted);
+  return _seenAtLoad.get(key);
+}
+
+// Ask the list about a card it was not asked about yet. Once per card: when a
+// load started after it appeared failed, the card stays as it is (fail open).
+function _askAbout(seenAt) {
+  if (_loadsStarted > seenAt || _askQueued) return;
+  _askQueued = true;
+  queueMicrotask(() => {
+    _askQueued = false;
+    _load({ fresh: true }).catch(() => {});
+  });
+}
+
 /** The decision, outside React. */
 export function artifactDeletedNow(card, { live = false } = {}) {
-  return isArtifactDeleted(card, {
+  const seenAt = _seenAt(card);
+  const deleted = isArtifactDeleted(card, {
     index: _index,
     tombstones: _tombstones,
     born: _bornEffective,
     scope: _scope,
     live,
   });
+  if (!deleted || _indexLoad > seenAt || matchesIndex(card, _tombstones)) return deleted;
+  // The list predates the card: it cannot know about it yet.
+  _askAbout(seenAt);
+  return false;
 }
 
 function _subscribe(notify) {
@@ -442,6 +488,10 @@ export function __resetForTests() {
   _unconfirmed = [];
   _stopRechecks();
   _lastLoadAt = 0;
+  _loadsStarted = 0;
+  _indexLoad = 0;
+  _seenAtLoad.clear();
+  _askQueued = false;
   _inFlight = null;
   _loadGen += 1;
   _recomputeBorn();

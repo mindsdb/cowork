@@ -75,6 +75,7 @@ describe('loading the index', () => {
   it('reports a card the loaded list omits', async () => {
     vi.mocked(fetchArtifactsStrict).mockResolvedValue([]);
     setArtifactsScope(SCOPE);
+    artifactDeletedNow(chatCard());
     await revalidate();
 
     expect(artifactDeletedNow(chatCard())).toBe(true);
@@ -110,6 +111,7 @@ describe('loading the index', () => {
   it('keeps a previously loaded index when a later load fails', async () => {
     vi.mocked(fetchArtifactsStrict).mockResolvedValue([]);
     setArtifactsScope(SCOPE);
+    artifactDeletedNow(chatCard());
     await revalidate();
     vi.mocked(fetchArtifactsStrict).mockRejectedValue(new Error('offline'));
     await revalidate();
@@ -134,6 +136,7 @@ describe('scope', () => {
   it('drops the index on a scope change', async () => {
     vi.mocked(fetchArtifactsStrict).mockResolvedValue([]);
     setArtifactsScope(SCOPE);
+    artifactDeletedNow(chatCard());
     await revalidate();
     expect(artifactDeletedNow(chatCard())).toBe(true);
 
@@ -147,6 +150,7 @@ describe('scope', () => {
     // by-reference comparison would reload forever.
     vi.mocked(fetchArtifactsStrict).mockResolvedValue([]);
     setArtifactsScope({ ...SCOPE });
+    artifactDeletedNow(chatCard());
     await revalidate();
     setArtifactsScope({ ...SCOPE });
     setArtifactsScope({ ...SCOPE });
@@ -241,6 +245,7 @@ describe('born', () => {
   it('shields an artifact created after the index was loaded', async () => {
     vi.mocked(fetchArtifactsStrict).mockResolvedValue([]);
     setArtifactsScope(SCOPE);
+    artifactDeletedNow(chatCard()); // on screen before the list was asked for
     await revalidate();
     expect(artifactDeletedNow(chatCard())).toBe(true);
 
@@ -357,10 +362,56 @@ describe('born', () => {
   });
 });
 
+describe('a card the list was not asked about yet', () => {
+  it('is not called deleted by a list fetched before it appeared, and is asked about once', async () => {
+    // A turn that finished while the page was away (or in another tab) is
+    // replayed from history: its artifact card first shows after the list was
+    // read, and no artifact_created ever reached this page to cover it.
+    vi.mocked(fetchArtifactsStrict).mockResolvedValueOnce([]);
+    setArtifactsScope(SCOPE);
+    await revalidate();
+    expect(fetchArtifactsStrict).toHaveBeenCalledTimes(1);
+
+    vi.mocked(fetchArtifactsStrict).mockResolvedValue([serverCard()]);
+    expect(artifactDeletedNow(chatCard())).toBe(false);
+    expect(artifactDeletedNow(chatCard())).toBe(false);
+    await vi.waitFor(() => expect(fetchArtifactsStrict).toHaveBeenCalledTimes(2));
+    await revalidate();
+    expect(artifactDeletedNow(chatCard())).toBe(false);
+  });
+
+  it('reads as deleted once a list asked for after it appeared lacks it', async () => {
+    vi.mocked(fetchArtifactsStrict).mockResolvedValue([]);
+    setArtifactsScope(SCOPE);
+    await revalidate();
+    expect(artifactDeletedNow(chatCard())).toBe(false);
+    await vi.waitFor(() => expect(fetchArtifactsStrict).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(artifactDeletedNow(chatCard())).toBe(true));
+    // Asked once: no load per render.
+    artifactDeletedNow(chatCard());
+    await Promise.resolve();
+    expect(fetchArtifactsStrict).toHaveBeenCalledTimes(2);
+  });
+
+  it('stays as it is when that load fails, without asking again', async () => {
+    vi.mocked(fetchArtifactsStrict).mockResolvedValueOnce([]);
+    setArtifactsScope(SCOPE);
+    await revalidate();
+    vi.mocked(fetchArtifactsStrict).mockRejectedValue(new Error('offline'));
+    expect(artifactDeletedNow(chatCard())).toBe(false);
+    await vi.waitFor(() => expect(fetchArtifactsStrict).toHaveBeenCalledTimes(2));
+    await Promise.resolve();
+    expect(artifactDeletedNow(chatCard())).toBe(false);
+    await Promise.resolve();
+    expect(fetchArtifactsStrict).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('noteArtifactsFromSteps', () => {
   it('takes the data of Artifact steps and ignores the rest', async () => {
     vi.mocked(fetchArtifactsStrict).mockResolvedValue([]);
     setArtifactsScope(SCOPE);
+    artifactDeletedNow(chatCard({ id: 'nope', slug: '', canonicalPath: '' }));
     await revalidate();
 
     noteArtifactsFromSteps([
