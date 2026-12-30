@@ -262,6 +262,8 @@ function dedupe(key, factory, { forceFresh = false } = {}) {
  *   signing in again fixes it.
  * @property {string} [provider_label] The model provider's display name.
  * @property {string} [model] The model the failed turn asked for.
+ * @property {boolean} [woke] The reader ended itself because the page came
+ *   back to a connection silent for too long (watchForWake): recover at once.
  */
 
 /**
@@ -410,6 +412,8 @@ function _hydrateAssistantEvents(messages) {
         : {}),
       ...(state.figureSources ? { figureSources: state.figureSources } : {}),
       ...(state.servedModels ? { servedModels: state.servedModels } : {}),
+      ...(state.webSources ? { webSources: state.webSources } : {}),
+      ...(state.stepSources ? { stepSources: state.stepSources } : {}),
       ...completeFlag,
       ...(state.incompleteReason ? { incompleteReason: state.incompleteReason } : {}),
       // The answer the live turn showed, not the saved text that joins every
@@ -802,7 +806,56 @@ export function allocateConversationId() {
 // a dead connection open) aborts rather than hangs forever. Shared with
 // tailInFlight; timed against producer frames, not raw keepalive bytes.
 const STREAM_IDLE_TIMEOUT_MS = 300_000;
+// Features this client renders, sent on every /responses request so the
+// server can tailor the stream (ENG-6076). `web_sources`: the evidence panel
+// for response.web_sources and the answer's [n] citations.
+const CLIENT_FEATURES = Object.freeze(['web_sources']);
 const STALLED_STREAM_MESSAGE = 'The connection stalled. The answer may still be running. Wait for it to finish before sending again.';
+
+// A stream the page left behind (ENG-6107). A phone that left the app, or a
+// tab in the background, can lose the connection without an error, and the
+// reader would then wait out the whole idle window with the turn frozen on
+// screen. When the page comes back after being hidden a while, is restored
+// from the back-forward cache, or the network comes back, a reader that has
+// heard nothing for WAKE_STALE_MS ends as a dropped connection, which the app
+// recovers at once and quietly (reattach, or load the finished turn).
+const WAKE_STALE_MS = 15_000;
+const WAKE_HIDDEN_MS = 10_000;
+const WOKE_STALE_MESSAGE = 'The connection was lost while the app was in the background.';
+
+function watchForWake(onStale) {
+  const noop = { frame() {}, stop() {} };
+  if (typeof window === 'undefined' || typeof document === 'undefined') return noop;
+  let lastFrameAt = Date.now();
+  let hiddenAt = document.visibilityState === 'hidden' ? Date.now() : 0;
+  const check = (cameBack) => {
+    if (cameBack && Date.now() - lastFrameAt >= WAKE_STALE_MS) onStale();
+  };
+  const onBack = () => {
+    if (document.visibilityState === 'hidden') {
+      if (!hiddenAt) hiddenAt = Date.now();
+      return;
+    }
+    const away = hiddenAt ? Date.now() - hiddenAt : 0;
+    hiddenAt = 0;
+    check(away >= WAKE_HIDDEN_MS);
+  };
+  const onOnline = () => check(true);
+  const onPageShow = (event) => check(!!event?.persisted);
+  document.addEventListener('visibilitychange', onBack);
+  window.addEventListener('focus', onBack);
+  window.addEventListener('online', onOnline);
+  window.addEventListener('pageshow', onPageShow);
+  return {
+    frame() { lastFrameAt = Date.now(); },
+    stop() {
+      document.removeEventListener('visibilitychange', onBack);
+      window.removeEventListener('focus', onBack);
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('pageshow', onPageShow);
+    },
+  };
+}
 
 // Server-side ask_user deadline, for a frame that doesn't state its own.
 const ASK_USER_DEFAULT_TIMEOUT_S = 300;
@@ -869,9 +922,12 @@ function _streamResponse(text, { conversationId, projectName, projectId, model, 
   // proxy connection had none before this.
   let idleTimer = null;
   let idledOut = false;
+  let wokeStale = false;
+  const wake = watchForWake(() => { wokeStale = true; ctrl.abort(); });
   const bumpIdle = (ms = idleTimeoutMs) => {
     if (idleTimer) clearTimeout(idleTimer);
     idleTimer = setTimeout(() => { idledOut = true; ctrl.abort(); }, ms);
+    wake.frame();
   };
   // MODEL_ROUTER_ID never leaves the renderer — it's how the
   // composer represents "let this account's Settings decide"
@@ -937,6 +993,11 @@ function _streamResponse(text, { conversationId, projectName, projectId, model, 
           // A request a voice call handed to Anton (ENG-5766): the server keeps
           // it on the user message, and the chat doesn't show it as typed.
           ...(origin === 'voice' ? { origin } : {}),
+          // What this client can show beyond the answer text (ENG-6076):
+          // web_sources is the evidence panel and its [n] citations. A server
+          // only cites sources inline and sends response.web_sources to a
+          // client that says so; an older server ignores the field.
+          client_features: CLIENT_FEATURES,
         }),
         signal: ctrl.signal,
       });
@@ -1042,12 +1103,15 @@ function _streamResponse(text, { conversationId, projectName, projectId, model, 
            so it cannot safely cancel the turn this reader remembers. The
            server's idle watchdog ends a producer that stays stuck. */
         reportError(STALLED_STREAM_MESSAGE, { code: 'stalled' });
+      } else if (wokeStale) {
+        reportError(WOKE_STALE_MESSAGE, { code: 'stream_error', woke: true });
       } else if (err.name !== 'AbortError') {
         // Distinct code from tailInFlight's reconnect_error: this is a dropped
         // connection on the initial send, not a reconnect attempt.
         reportError(err.message, { code: 'stream_error' });
       }
     } finally {
+      wake.stop();
       if (idleTimer) clearTimeout(idleTimer);
     }
   })();
@@ -1117,9 +1181,12 @@ export function tailInFlight(conversationId, {
   // finished tail leaves no dangling timer.
   let idleTimer = null;
   let idledOut = false;
+  let wokeStale = false;
+  const wake = watchForWake(() => { wokeStale = true; ctrl.abort(); });
   const bumpIdle = (ms = idleTimeoutMs) => {
     if (idleTimer) clearTimeout(idleTimer);
     idleTimer = setTimeout(() => { idledOut = true; ctrl.abort(); }, ms);
+    wake.frame();
   };
   (async () => {
     try {
@@ -1218,10 +1285,13 @@ export function tailInFlight(conversationId, {
            a cancel would stop it for everyone. The server's idle watchdog
            ends a turn that stays stuck. */
         reportError(STALLED_STREAM_MESSAGE, { code: 'stalled' });
+      } else if (wokeStale) {
+        reportError(WOKE_STALE_MESSAGE, { code: 'reconnect_error', woke: true });
       } else if (err.name !== 'AbortError') {
         reportError(err.message, { code: 'reconnect_error' });
       }
     } finally {
+      wake.stop();
       if (idleTimer) clearTimeout(idleTimer);
     }
   })();
@@ -2343,6 +2413,19 @@ export async function testDecisionModel({ url, apiKey, model } = {}) {
   return req('/settings/test-decision-model', {
     method: 'POST',
     body: JSON.stringify({ url: url || null, apiKey: apiKey || null, model: model || null }),
+    timeoutMs: 20_000,
+  });
+}
+
+/** Runs one search through the web search provider in the fields (ENG-6076),
+    or the stored one where they are unchanged: a key of '***' is the stored
+    key, which the server sends only to the stored provider and endpoint.
+    Answers `{ ok, error, ms }`. */
+export async function testWebSearch({ provider, baseUrl, apiKey } = {}) {
+  return req('/settings/test-web-search', {
+    method: 'POST',
+    // baseUrl '' asks for the provider's own endpoint; null (left out) for the stored one.
+    body: JSON.stringify({ provider: provider || null, baseUrl: typeof baseUrl === 'string' ? baseUrl : null, apiKey: apiKey || null }),
     timeoutMs: 20_000,
   });
 }

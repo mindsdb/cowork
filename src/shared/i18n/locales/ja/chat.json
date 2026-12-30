@@ -288,6 +288,7 @@
       }
     },
     "reconnecting": "再接続しています",
+    "gettingUpdates": "最新の状況を取得しています",
     "reconnectIn": "タスクに接続できませんでした。{seconds, plural, other {#秒後}}に再試行します。",
     "reconnectNow": "今すぐ再試行",
     "nextSteps": {
@@ -482,7 +483,8 @@
     "artifactBadge": "アーティファクト",
     "skillBadge": "スキル",
     "stepFailed": "失敗",
-    "stepRecovered": "エラーで終了"
+    "stepRecovered": "エラーで終了",
+    "sourcesCount": "{count, plural, other {#件のソース}}"
   },
   "phaseProgress": {
     "thinking": {
@@ -560,6 +562,28 @@
     "openStep": "ステップを開く",
     "ariaLabel": "{figure}、{state}",
     "popoverTitle": "{figure}の出典"
+  },
+  "evidence": {
+    "title": "根拠 · {count, plural, other {#件のソース}}",
+    "foundSoFar": "これまでの検索結果",
+    "cited": "引用",
+    "show": "根拠を表示",
+    "hide": "根拠を非表示",
+    "quote": "「{quote}」",
+    "open": "開く ↗",
+    "citationLabel": "ソース {n}：{site}",
+    "searching": "ウェブを検索中…",
+    "searchingFor": "「{query}」をウェブで検索中…",
+    "more": "+{count}件"
+  },
+  "sources": {
+    "summary": "ソース · {cited}件を引用 · ほか{more}件",
+    "summaryCited": "ソース · {cited}件を引用",
+    "summaryNone": "ソース · {count, plural, other {#件}}",
+    "alsoConsulted": "その他の参照先",
+    "show": "ソースを表示",
+    "hide": "ソースを非表示",
+    "stepMore": "+{count}"
   },
   "markdown": {
     "artifactLocalLinkTitle": "このファイルはアーティファクトのパネルにあります。そこから開くかダウンロードしてください",

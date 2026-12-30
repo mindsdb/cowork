@@ -45,6 +45,7 @@ import {
   SortPill,
   CollectionState,
   CardGrid,
+  GroupHeader,
   ListGroup,
   ViewToggle,
   useCollectionShortcut,
@@ -951,11 +952,11 @@ export default function CustomizeView({
           sections ? (
             <div className="flex flex-col gap-6">
               {sections.map((section) => (
-                <section key={section.id} aria-label={section.title} className="flex flex-col gap-3">
-                  <div className="flex items-center gap-2 font-body text-13 font-semibold text-ink">
-                    <SharingSectionTitle section={section} />
-                    <span className="font-normal text-ink-4" data-testid="section-count">{section.connections.length}</span>
-                  </div>
+                <section key={section.id} aria-label={section.title} className="flex flex-col gap-2">
+                  <GroupHeader
+                    title={<SharingSectionTitle section={section} />}
+                    description={<span data-testid="section-count">{section.connections.length}</span>}
+                  />
                   <CardGrid>{section.connections.map(renderCard)}</CardGrid>
                 </section>
               ))}

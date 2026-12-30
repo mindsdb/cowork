@@ -38,6 +38,7 @@ import CodingAgentSettingsSection from './CodingAgentSettingsSection';
 import OrgBrandingFields from './OrgBrandingFields';
 import BrowserSettingsSection from './BrowserSettingsSection';
 import DecisionModelSettingsGroup from './DecisionModelSettingsGroup';
+import WebSearchSettingsGroup, { webSearchSettingsShown } from './WebSearchSettingsGroup';
 import VoiceSettingsSection from './VoiceSettingsSection';
 import VideoProfileSettings from './VideoProfileSettings';
 import AudioSettings from './AudioSettings';
@@ -979,6 +980,8 @@ export default function SettingsView({
   const asksAdmin = asksAdminForFunds(hubUsage);
   const [saved, setSaved] = useState(false);
   const [saveError, setSaveError] = useState(null);
+  // A save the server refused over the web search URL: shown under the field (WebSearchSettingsGroup).
+  const [webSearchUrlError, setWebSearchUrlError] = useState(null);
   const [validation, setValidation] = useState(null);
   const [testing, setTesting] = useState(false);
   const [tested, setTested] = useState(false);
@@ -1418,6 +1421,7 @@ export default function SettingsView({
     setTesting(true);
     resetTested();
     setSaveError(null);
+    setWebSearchUrlError(null);
     let result;
     try {
       result = await onSave(patch);
@@ -1431,6 +1435,12 @@ export default function SettingsView({
       }
     } catch (err) {
       setSaveError(err.message || t('footer.errors.saveFailed'));
+      // The server refuses a web search URL it can't use (not a web address,
+      // or an agent too old for a custom endpoint) with a 400 naming it.
+      const sentUrl = typeof patch.webSearchBaseUrl === 'string' ? patch.webSearchBaseUrl.trim() : '';
+      if (err?.status === 400 && sentUrl && /web search/i.test(err?.message || '')) {
+        setWebSearchUrlError({ url: sentUrl, message: err.message });
+      }
       setSaved(false);
       setTesting(false);
       return;
@@ -2267,6 +2277,22 @@ export default function SettingsView({
             </div>
           )}
         </div>
+
+        {/* Where the agent searches the web off MindsHub; on MindsHub it is
+            included. Only on a server that has the settings and can apply
+            them (webSearchSettingsShown). */}
+        {webSearchSettingsShown(settings) && (
+          <OrgReadOnly locked={orgReadOnly} note={false}>
+            <WebSearchSettingsGroup
+              settings={settings}
+              setSetting={setSetting}
+              agentLabel={agentLabel || 'Anton'}
+              mindsConnected={mindsConnected}
+              readOnly={orgReadOnly}
+              urlError={webSearchUrlError}
+            />
+          </OrgReadOnly>
+        )}
 
         <SettingsGroup title={t('memory.title')}>
           <Section title={t('memory.mode.title')} subtitle={t('memory.mode.subtitle', { agent: agentLabel || 'Anton' })}>

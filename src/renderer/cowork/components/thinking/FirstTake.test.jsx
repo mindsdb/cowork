@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, afterEach } from 'vitest';
-import { act, render, screen } from '@testing-library/react';
-import { FirstTake } from './FirstTake';
+import { act, render, renderHook, screen } from '@testing-library/react';
+import { FirstTake, useTypedText } from './FirstTake';
 
 afterEach(() => vi.useRealTimers());
 
@@ -10,6 +10,20 @@ function advance(ms) {
 }
 
 describe('FirstTake', () => {
+  it('keeps revealed text when reduced motion turns off mid-stream', () => {
+    vi.useFakeTimers();
+    const { result, rerender } = renderHook(
+      ({ text, reduced }) => useTypedText(text, { reduced }),
+      { initialProps: { text: 'Start', reduced: false } },
+    );
+    rerender({ text: 'Start here', reduced: true });
+    expect(result.current).toBe('Start here');
+    rerender({ text: 'Start here now', reduced: false });
+    expect(result.current).toBe('Start here');
+    advance(1000);
+    expect(result.current).toBe('Start here now');
+  });
+
   it('types the take out, first words at once and all of it soon after', () => {
     vi.useFakeTimers();
     const text = "I'll pull last quarter's revenue by region and chart it.";

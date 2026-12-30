@@ -1,12 +1,12 @@
 // The bar over selected words: inline formatting, a link, "Copy as Markdown",
 // "Comment" and "Edit with agent".
 // It formats the selection it was raised for (`toolbar.editable`, `toolbar.range`).
-import { useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import { Bold, ClipboardCopy, Code, Italic, Link, MessageSquarePlus, Sparkles, Strikethrough } from 'lucide-react';
 import { Icon } from '../ui/Icon';
 import { Tooltip } from '../ui';
 import FloatPanel from './FloatPanel';
-import { applyInlineFormat, focusField, wrapSelection } from './caret';
+import { applyInlineFormat, focusField, holdRange, wrapSelection } from './caret';
 import { useTranslation } from '../../../lib/i18n';
 
 const FORMATS = [
@@ -20,8 +20,10 @@ export default function FloatingToolbar({ toolbar, canFormat, canAsk, onLinkMode
   const { t } = useTranslation('docs');
   const { t: tArtifacts } = useTranslation('artifacts');
   const [href, setHref] = useState('');
+  const { editable: el, range, mode } = toolbar;
+  // The words stay marked for the link, whatever others write around them.
+  useLayoutEffect(() => (mode === 'link' && range ? holdRange(range) : undefined), [mode, range]);
   if (!canFormat && !canAsk && !onComment && !onCopy) return null;
-  const { editable: el, range } = toolbar;
   const link = (value) => {
     if (el && range) {
       // The link box has the focus now: give the words their selection back first.
@@ -35,7 +37,7 @@ export default function FloatingToolbar({ toolbar, canFormat, canAsk, onLinkMode
     onClose();
   };
   const place = { rect: toolbar.rect, side: 'above', align: 'center', gap: 8, className: 'doc-float' };
-  if (toolbar.mode === 'link') {
+  if (mode === 'link') {
     return (
       <FloatPanel {...place} role="dialog" aria-label={t('format.addLink')}>
         <input className="doc-float__input" autoFocus aria-label={t('format.linkAddress')} placeholder={t('format.linkPlaceholder')} value={href}

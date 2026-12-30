@@ -32,6 +32,23 @@ export interface ListGroupProps extends Omit<ComponentPropsWithoutRef<'section'>
   actions?: ReactNode;
 }
 
+/** The header over a group. A card grid uses it directly, so a heading keeps
+ *  its size and place when the page switches between cards and rows. */
+export function GroupHeader({ title, description, meta, actions }: Pick<ListGroupProps, 'title' | 'description' | 'meta' | 'actions'>) {
+  return (
+    <header className="flex min-h-8 items-center gap-3">
+      <div className="flex min-w-0 flex-1 items-baseline gap-2">
+        {/* The kit sets the title's size and weight; a caller's heading
+            element keeps its semantics and inherits the look. */}
+        <span className="min-w-0 truncate font-body text-base font-semibold text-ink [&>*]:m-0 [&>*]:text-[length:inherit] [&>*]:[font-weight:inherit]">{title}</span>
+        {description && <span className="truncate text-13 text-ink-4">{description}</span>}
+      </div>
+      {meta && <span className="shrink-0 text-13 text-ink-4">{meta}</span>}
+      {actions}
+    </header>
+  );
+}
+
 export function ListGroup({
   title, description, meta, actions, children, className, ...rest
 }: ListGroupProps) {
@@ -41,16 +58,7 @@ export function ListGroup({
   return (
     <section className={cn('grid min-w-0 grid-cols-1 gap-2', className)} {...rest}>
       {hasHeader && (
-        <header className="flex min-h-8 items-center gap-3">
-          <div className="flex min-w-0 flex-1 items-baseline gap-2">
-            {/* The kit sets the title's size and weight; a caller's heading
-                element keeps its semantics and inherits the look. */}
-            <span className="min-w-0 truncate font-body text-base font-semibold text-ink [&>*]:m-0 [&>*]:text-[length:inherit] [&>*]:font-[inherit]">{title}</span>
-            {description && <span className="truncate text-13 text-ink-4">{description}</span>}
-          </div>
-          {meta && <span className="shrink-0 text-13 text-ink-4">{meta}</span>}
-          {actions}
-        </header>
+        <GroupHeader title={title} description={description} meta={meta} actions={actions} />
       )}
       {/* Preflight is off, so each hairline sets its own style and zeroes
           the other sides; end rows take the container's radius. */}

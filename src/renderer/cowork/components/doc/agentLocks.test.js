@@ -91,3 +91,11 @@ describe('agentLocks', () => {
     expect(result.current.size).toBe(0);
   });
 });
+
+it('a lock covers typing, splitting and joining in a doc edited together', () => {
+  const ops = [
+    { op: 'text', id: 'a', field: 'text', edit: ['x'] }, { op: 'split', id: 'b', at: 0, block: { id: 'n' } }, { op: 'merge', from: 'd', to: 'c' },
+  ];
+  expect(opsBlockIds(ops)).toEqual(['a', 'b', 'd', 'c']);
+  expect(touchesLocked([ops[2]], new Set(['c']))).toBe(true);
+});
