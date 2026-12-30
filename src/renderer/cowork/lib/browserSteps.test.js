@@ -10,7 +10,7 @@ describe('a browser call’s label', () => {
     expect(browserActionLabel({ action: 'act', step: { action: 'navigate', url: 'https://example.org/a' } })).toBe('Opening example.org');
     expect(browserActionLabel({ action: 'act', step: { action: 'type', element: 4, text: 'hunter2' } })).toBe('Working on the page');
     expect(browserActionLabel({ action: 'show' })).toBe('Showing the browser');
-    expect(browserActionLabel({ action: 'show', url: 'https://ya.ru/' })).toBe('Opening ya.ru');
+    expect(browserActionLabel({ action: 'show', url: 'https://www.bbc.com/news' })).toBe('Opening bbc.com');
     expect(browserActionLabel({ action: 'page' })).toBe('Reading the page');
     expect(browserActionLabel({ action: 'screenshot' })).toBe('Looking at the page');
     expect(browserActionLabel({ action: 'hand_to_user', reason: 'Sign in' })).toBe('Waiting for you in the browser');
