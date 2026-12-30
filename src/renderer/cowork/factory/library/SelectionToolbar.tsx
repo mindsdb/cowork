@@ -20,6 +20,7 @@ import Menu from '../../components/ui/Menu';
 import { MoreMenu } from '../../components/ui/MoreMenu';
 import { Tooltip } from '../../components/ui/Tooltip';
 import { shiftShortcut, shiftShortcutAria, usesMacShortcuts } from '../../lib/shortcutLabel';
+import { visibleBand } from '../../lib/visibleBand';
 
 /* The letters the selection's actions take with Cmd and Shift, or Ctrl and
    Shift off macOS. */
@@ -79,14 +80,31 @@ const GAP = 6;
    side fits in the view, and inside the view's edge when neither does, as
    beside a selection longer than the view. */
 export function placeAtSelection(at: SelectionBox, size: { width: number; height: number },
-  view: { top: number; height: number; width: number }): { top: number; left: number } {
-  const under = at.bottom + GAP;
-  const over = at.top - GAP - size.height;
+  view: { top: number; height: number; width: number }, gap = GAP): { top: number; left: number } {
+  const under = at.bottom + gap;
+  const over = at.top - gap - size.height;
   const lowest = view.height === 0 ? Infinity : view.top + view.height - size.height;
   return {
     top: under <= lowest ? Math.max(under, view.top) : over >= view.top ? over : Math.max(view.top, lowest - GAP),
     left: Math.max(0, view.width === 0 ? at.left : Math.min(at.left, view.width - size.width - GAP)),
   };
+}
+
+/* The part of the container that shows, in the coordinates it scrolls. A
+   height of 0 says the container isn't laid out, or nothing clips it. */
+function viewOf(container: HTMLElement | null): { top: number; height: number; width: number } {
+  if (!container) return { top: 0, height: 0, width: 0 };
+  const { top, bottom } = visibleBand(container);
+  if (!Number.isFinite(bottom)) return { top: 0, height: 0, width: container.clientWidth };
+  return { top: top - container.getBoundingClientRect().top + container.scrollTop, height: bottom - top, width: container.clientWidth };
+}
+
+/* Puts a box, the toolbar or the note box, at the selection in the part of
+   the container that shows. */
+export function placeBox(box: HTMLElement, at: SelectionBox, container: HTMLElement | null, gap?: number): void {
+  const place = placeAtSelection(at, { width: box.offsetWidth, height: box.offsetHeight }, viewOf(container), gap);
+  box.style.top = `${place.top}px`;
+  box.style.left = `${place.left}px`;
 }
 
 function buttonsOf(toolbar: HTMLElement | null): HTMLButtonElement[] {
@@ -105,11 +123,7 @@ export function SelectionToolbar({
   useLayoutEffect(() => {
     const box = toolbar.current;
     if (!box) return;
-    const place = placeAtSelection(at, { width: box.offsetWidth, height: box.offsetHeight }, {
-      top: container?.scrollTop ?? 0, height: container?.clientHeight ?? 0, width: container?.clientWidth ?? 0,
-    });
-    box.style.top = `${place.top}px`;
-    box.style.left = `${place.left}px`;
+    placeBox(box, at, container);
     const buttons = buttonsOf(box);
     const current = Math.min(stop, buttons.length - 1);
     buttons.forEach((button, index) => { button.tabIndex = index === current ? 0 : -1; });

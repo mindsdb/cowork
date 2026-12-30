@@ -16,7 +16,7 @@ import { buttonRow } from './helpers/button-row';
  * The findings scene, at 4:41:30 PM on Tue 1 Dec 2026: the cards in columns
  * of at least 360px under Overview's document, the agents' rows, one column
  * under 900px of page in the page's own order, what waits on you once
- * nothing waits, and the Details tab's Description in Read and Edit.
+ * nothing waits, and the Details tab's Description card.
  * Each clock is in the page's time zone (the config's).
  */
 
@@ -61,7 +61,11 @@ async function open(page: Page, width: number, height: number) {
 async function openDetails(page: Page, width: number, height: number) {
   await open(page, width, height);
   await page.getByRole('tab', { name: 'Details', exact: true }).click();
-  await expect(page.locator('.factory-wi-description').getByRole('heading', { name: 'Story' })).toBeVisible();
+  await expect(descriptionCard(page).locator('.cm-content')).toContainText('Story');
+}
+
+function descriptionCard(page: Page) {
+  return page.getByRole('tabpanel').getByRole('group', { name: 'Description', exact: true });
 }
 
 /* A wi- scene on Overview, once its terminal draws, or its chat for a stage
@@ -98,16 +102,6 @@ async function fixedBoxes(page: Page) {
     stage: await box(page.getByRole('region', { name: 'Stage', exact: true })),
     info: await box(page.locator('.factory-wi-session > .factory-agent__line')),
   };
-}
-
-/* The Description's caption, "Shared · Edit · History", under its text or
-   its editor, and the section above it. */
-async function captionGap(page: Page): Promise<number> {
-  const description = page.locator('.factory-wi-description');
-  const section = await box(description.locator('section[tabindex="-1"]'));
-  const caption = await box(description.locator('.factory-panel-card__body')
-    .getByRole('button', { name: /^(click to edit|Done)$/ }).locator('..'));
-  return caption.y - (section.y + section.height);
 }
 
 /* The color a theme token resolves to on this page. */
@@ -995,37 +989,103 @@ test('keeps each PR link with its state and CI in Properties, even in a narrow c
   expect(rows[2].y).toBeGreaterThanOrEqual(rows[1].y + rows[1].height);
 });
 
-test('puts the caption 10px under the Details tab\'s Description in Read and in Edit', async ({ page }) => {
+test("edits the Details tab's Description in its card with no Edit or Done, and folds it to its head", async ({ page }) => {
   await openDetails(page, 1440, 1610);
-  expect(await captionGap(page)).toBeCloseTo(10, 0);
-  const head = page.locator('.factory-wi-description .factory-panel-card__head');
-  await head.getByRole('button', { name: 'Edit' }).click();
-  await expect(page.getByRole('textbox', { name: 'Markdown' })).toBeVisible();
-  expect(await captionGap(page)).toBeCloseTo(10, 0);
-});
-
-test('folds the Details tab\'s Description to its head during Edit, and unfolds it to fill the half again', async ({ page }) => {
-  await openDetails(page, 1440, 1610);
-  const description = page.locator('.factory-wi-description');
-  const head = description.locator('.factory-panel-card__head');
-  await head.getByRole('button', { name: 'Edit' }).click();
-  const editor = page.getByRole('textbox', { name: 'Markdown' });
-  await expect(editor).toBeVisible();
-  const fold = description.getByRole('button', { name: 'Description', exact: true });
+  const card = descriptionCard(page);
+  await expect(card.getByRole('button', { name: /^(Edit|Done|click to edit)$/ })).toHaveCount(0);
+  await expect(card.getByRole('button', { name: 'Versions', exact: true })).toBeVisible();
+  const editor = card.getByRole('textbox', { name: 'Markdown' });
+  await expect(editor).not.toBeFocused();
+  await editor.click();
+  await expect(editor).toBeFocused();
+  const fold = card.getByRole('button', { name: 'Description', exact: true });
   await fold.click();
   await expect(fold).toHaveAttribute('aria-expanded', 'false');
   await expect(editor).toBeHidden();
-  /* The folded card is its head and the card's own padding and border. */
-  const inset = await description.locator(':scope > .factory-panel-card').evaluate(node => {
-    const style = getComputedStyle(node);
-    return [style.paddingTop, style.paddingBottom, style.borderTopWidth, style.borderBottomWidth]
-      .reduce((sum, value) => sum + parseFloat(value), 0);
-  });
-  expect((await box(description)).height).toBeCloseTo((await box(head)).height + inset, 0);
   await fold.click();
   await expect(editor).toBeVisible();
-  const main = await box(page.locator('.factory-wi__main:not([hidden])'));
-  expect((await box(description)).height).toBeGreaterThan(main.height / 2);
+});
+
+/* 1,200 by 700 is about the narrowest page of two columns: its side is
+   455px wide. */
+async function openNarrow(page: Page, scene = 'wi-asks') {
+  await openScene(page, scene, 1200, 700);
+  await expect(page.locator('.factory-wi__body')).toHaveCSS('flex-direction', 'row');
+  await expect(page.locator('.factory-wi__doc .cm-content')).toBeVisible();
+  return page.locator('.factory-wi__side');
+}
+
+function within(inner: { x: number; y: number; width: number; height: number }, outer: { x: number; y: number; width: number; height: number }) {
+  return inner.x >= outer.x && inner.x + inner.width <= outer.x + outer.width
+    && inner.y >= outer.y && inner.y + inner.height <= outer.y + outer.height;
+}
+
+test('keeps the toolbar and the note box at a selection whole inside the narrowest side column', async ({ page }) => {
+  const side = await openNarrow(page);
+  const toolbar = page.locator('.library-tray-toolbar');
+  /* The first line, with no room above it. */
+  await page.locator('.factory-wi__doc .cm-line').first().dblclick({ position: { x: 20, y: 8 } });
+  await expect(toolbar).toBeVisible();
+  await expect(toolbar.locator('kbd').first()).toBeHidden();
+  expect(within(await box(toolbar), await box(side))).toBe(true);
+  /* A line at the side's bottom edge, with no room under it. */
+  await page.keyboard.press('Escape');
+  const last = page.locator('.factory-wi__doc .cm-line', { hasText: 'ran the login test 50 times' });
+  await last.evaluate(node => node.scrollIntoView({ block: 'end' }));
+  await last.dblclick({ position: { x: 35, y: 8 } });
+  await expect(toolbar).toBeVisible();
+  expect(within(await box(toolbar), await box(side))).toBe(true);
+  await toolbar.getByRole('button', { name: /^Note/ }).click();
+  const add = page.getByRole('button', { name: 'Add note' });
+  await expect(add).toBeVisible();
+  expect(within(await box(add), await box(side))).toBe(true);
+});
+
+test("closes the block menu once its line scrolls out of the side column", async ({ page }) => {
+  await openNarrow(page);
+  await page.locator('.factory-wi__doc .cm-content').click();
+  await page.keyboard.press('ControlOrMeta+End');
+  await page.keyboard.type('\n\n/');
+  const menu = page.getByRole('listbox');
+  await expect(menu).toBeVisible();
+  const view = page.viewportSize()!;
+  expect(within(await box(menu), { x: 0, y: 0, ...view })).toBe(true);
+  await page.mouse.move(view.width - 50, view.height - 100);
+  await page.mouse.wheel(0, -900);
+  await expect(menu).toHaveCount(0);
+});
+
+test("keeps a line's address chip inside the side column", async ({ page }) => {
+  const side = await openNarrow(page);
+  await page.locator('.factory-wi__doc .cm-line').first().hover();
+  const chip = page.locator('.factory-wi__doc [data-copy-line="1"]');
+  await expect(chip).toBeVisible();
+  const { x, width } = await box(side);
+  expect((await box(chip)).x + (await box(chip)).width).toBeLessThanOrEqual(x + width);
+});
+
+test('draws Comments and notes under the document only while it holds something', async ({ page }) => {
+  await openNarrow(page);
+  const tray = page.getByRole('group', { name: /^Comments and notes/ });
+  await expect(tray).toHaveCount(0);
+  await page.locator('.factory-wi__doc .cm-line').first().dblclick({ position: { x: 20, y: 8 } });
+  await page.locator('.library-tray-toolbar').getByRole('button', { name: /^Note/ }).click();
+  await page.keyboard.type('Which run?');
+  await page.getByRole('button', { name: 'Add note' }).click();
+  await expect(tray).toContainText('Which run?');
+  const text = await box(page.locator('.factory-wi__doc .cm-content'));
+  expect((await box(tray)).y).toBeGreaterThanOrEqual(text.y + text.height);
+});
+
+test('stacks an answered thread between the document and the tray, across the column', async ({ page }) => {
+  await openNarrow(page, 'wi-asks&tray=thread');
+  const thread = page.locator('.factory-wi__doc .library-thread-margin');
+  await expect(thread).toContainText('The 2:14 AM run.');
+  const text = await box(page.locator('.factory-wi__doc .cm-content'));
+  const placed = await box(thread);
+  expect(placed.y).toBeGreaterThanOrEqual(text.y + text.height);
+  expect(placed.x).toBeCloseTo(text.x, 0);
+  expect((await box(page.getByRole('group', { name: /^Comments and notes/ }))).y).toBeGreaterThanOrEqual(placed.y + placed.height);
 });
 
 test('draws one column under 900px of page, in the order the page holds its parts', async ({ page }) => {
@@ -1045,35 +1105,6 @@ test('draws one column under 900px of page, in the order the page holds its part
   expect((await box(page.locator('.factory-wi__doc > *').first())).x).toBeCloseTo(body.x + 22, 0);
   for (const part of [PARTS[3], PARTS[4]]) expect((await box(page.locator(part))).x).toBeCloseTo(body.x + 12, 0);
   expect((await box(page.locator(PARTS[2]))).x).toBeCloseTo(body.x, 0);
-});
-
-test("keeps the Description's editor at least 8rem tall in one column, with one line in it", async ({ page }) => {
-  await openDetails(page, 1000, 2400);
-  await page.locator('.factory-wi-description .factory-panel-card__head').getByRole('button', { name: 'Edit' }).click();
-  const editor = page.getByRole('textbox', { name: 'Markdown' });
-  await expect(editor).toBeVisible();
-  /* The ticket's text is far taller than 8rem, and one line is not. */
-  await editor.click();
-  await page.keyboard.press('ControlOrMeta+a');
-  await page.keyboard.type('One line.');
-  await expect(editor).toHaveText('One line.');
-  const frame = await box(page.locator('.factory-wi-description .min-h-32'));
-  expect(frame.height).toBeGreaterThanOrEqual(128);
-});
-
-test("draws a disabled head action as the shared disabled link, and a ticked box in the solid accent with its check cut out", async ({ page }) => {
-  await openDetails(page, 1440, 1610);
-  const edit = page.locator('.factory-wi-description .factory-panel-card__head').getByRole('button', { name: 'Edit' });
-  await edit.evaluate(node => { (node as HTMLButtonElement).disabled = true; });
-  await expect(edit).toHaveCSS('color', await tokenColor(page, '--accent'));
-  await expect(edit).toHaveCSS('opacity', '0.55');
-  await expect(edit).toHaveCSS('cursor', 'not-allowed');
-  const tick = page.locator('.factory-wi-description .task-list-item input[type="checkbox"]').first();
-  await tick.evaluate(node => { (node as HTMLInputElement).checked = true; });
-  await expect(tick).toHaveCSS('background-color', await tokenColor(page, '--accent-solid'));
-  expect(await tick.evaluate(node => getComputedStyle(node).maskImage)).toContain('url(');
-  /* The check's layer cut out of the full box's layer. */
-  await expect(tick).toHaveCSS('mask-composite', 'exclude, exclude');
 });
 
 /* The Start card of Build's hand-off, on the tab that holds the start's checks. */

@@ -28,7 +28,8 @@
  *
  * - Overview: the session window on the left and the work item's document on
  *   the right, each scrolling on its own. The document is the Description
- *   bare, as Linear draws a description, which takes typing in place, or a
+ *   bare, as Linear draws a description, which takes typing in place, with
+ *   its Comments and notes card under it while that holds something, or a
  *   muted line when the work item has none. Under the document's end the
  *   right side goes on with what needs you (the account line, the
  *   sign-off's line, the Start card once an agent ran, the Close card, the
@@ -39,8 +40,8 @@
  *   survives a switch.
  * - Terminal and Chat: the session window alone, across the page, as the
  *   terminal or as the chat.
- * - Details: two halves, the Description card with its Edit or Done
- *   link on the left, whose editor fills the half, and the right side's cards
+ * - Details: two halves, the Description card on the left, which takes
+ *   typing in place too and holds Versions, and the right side's cards
  *   on the right. The card is a second Description of the same note, drawn
  *   only while Details shows. The Library keeps the two to one edit, as it
  *   does for two panes of one page: an edit that opens in one finishes the
@@ -54,9 +55,7 @@
  * - Messages: the current agent's messages (AgentMessages) on the left, or a
  *   muted line with no agent, and the right side's cards on the right.
  *
- * The Details tab's Description labels each block an agent added with that
- * agent and its age. The Overview's document is its open editor, which
- * labels no block, as the boards draw it. An agent's row opens its own page or Terminal, an earlier session's
+ * An agent's row opens its own page or Terminal, an earlier session's
  * included, on every tab that shows the agents. P and D open Priority and
  * Due, unfolding the Properties card first, and leave Terminal and Chat for
  * Overview, where the cards show. A page under 900px wide is one column: the
@@ -92,13 +91,13 @@ import { AnswerHistoryList } from '../asks/AnswerHistory';
 import { useAnswerHistory } from '../asks/useAnswerHistory';
 import type { FactoryAsk } from '../asks/types';
 import { useWorkItemFrameCounts } from '../asks/workItemChanges';
-import { WorkItemDescription, type DescriptionFrame, type OpenLibraryTab } from '../library/LibraryPage';
+import { WorkItemDescription, type OpenLibraryTab } from '../library/LibraryPage';
 import { Chip, PanelCard, PillsRow, standingWordsKey, StateDot, ViewPill, WorkKindChip, type DotState } from '../parts';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import {
   askWorkItemId, canMoveWorkItem, canRemindWorkItem, isDraftTodo, isOpenWorkItem, type EntryStanding, type InboxAgent, type InboxEntry, type InboxWorkItem,
 } from './inboxModel';
-import { dueDayLabel, duration, priorityLabel, remindedWhen, retainedLabel } from './inboxLabels';
+import { dueDayLabel, priorityLabel, remindedWhen, retainedLabel } from './inboxLabels';
 import { PriorityMark } from './PriorityMark';
 import { workDot, workWordKey } from './stageState';
 import { REMIND_ANCHOR_ATTRIBUTE } from './WorkItemRemindHost';
@@ -130,8 +129,7 @@ import { useWorkItemHistory } from './useWorkItemHistory';
 import { awaitsNextAgent, closeCard, currentAgent, showsDraftFrame, signOffAgent, startCard, waitsForTicket } from './workItemControlView';
 import { WorkItemPlanLine } from './WorkItemPlanLine';
 import {
-  activityEntries, agentGroups, costSummary, creatorAgent, stageCardRows, ticketSource, versionAgent, workItemFindings, type ActivityFilter,
-  type BlockLabel, type DescriptionChange,
+  activityEntries, agentGroups, costSummary, creatorAgent, stageCardRows, ticketSource, workItemFindings, type ActivityFilter,
 } from './workItemView';
 import { SafeCodeExternalLink } from '../../code/SafeCodeExternalLink';
 import './work-item-page.css';
@@ -344,44 +342,6 @@ function WorkItemAnswers({ entry, windowAsks, epoch, fileRead, visible, models, 
     models={catalog} modelMeta={modelMeta} onOpenPage={onOpenPage} />;
 }
 
-/* The description card's labels: "Build, 12 min ago:" at the spot of each
-   block an agent's version added (addedBlocks), by that version's agent and
-   its age, which reads in minutes, hours or days. It keeps the clock here,
-   so the page doesn't render again each time the labels' ages move. */
-function LabeledDescription({ changes, agents, ...props }: Parameters<typeof WorkItemDescription>[0] & {
-  changes: readonly DescriptionChange[]; agents: readonly InboxAgent[];
-}) {
-  const { t } = useTranslation('factoryInbox');
-  const now = useNow();
-  const blockLabels = useMemo(() => {
-    const byId = new Map(agents.map(agent => [agent.session_id, agent]));
-    return changes.flatMap(({ version, blocks }): BlockLabel[] => {
-      const label = t('workItemPage.description.addedBy', {
-        agent: agentName(t, versionAgent(version, byId), version.actor_name ?? version.actor.name),
-        time: t('workItemPage.activity.ago', { time: duration(t, version.created_at, now) }),
-      });
-      return blocks.map(({ spot }) => ({ ...spot, label }));
-    });
-  }, [changes, agents, t, now]);
-  return <WorkItemDescription {...props} blockLabels={blockLabels} />;
-}
-
-/* The Description's card. The page holds its fold, so an edit that starts
-   while the card is folded, from the head's Edit, unfolds it and the editor
-   shows. */
-function DescriptionCard({ editLink, body, editing }: DescriptionFrame) {
-  const { t } = useTranslation('factoryInbox');
-  const [open, setOpen] = useState(true);
-  const [wasEditing, setWasEditing] = useState(editing);
-  if (editing !== wasEditing) {
-    setWasEditing(editing);
-    if (editing) setOpen(true);
-  }
-  return <div className="factory-wi-description" data-editing={editing}>
-    <PanelCard title={t('workItemPage.cards.description')} action={editLink} open={open} onOpenChange={setOpen}>{body}</PanelCard>
-  </div>;
-}
-
 function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onOpenAgent, navigationActive, visible = true, connected,
   models, asks, notice, children, modelMeta, inbox, notification, routeTab = 'overview', onTabChange }: WorkItemPageProps & { entry: InboxEntry }) {
   const { t } = useTranslation('factoryInbox');
@@ -563,8 +523,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   ];
   /* The Description's own props, which both of its tabs share. */
   const descriptionProps = item.notes_page_id ? {
-    notesPageId: item.notes_page_id, fileRead, onOpenPage, navigationActive, visible, connected, changes: description.value, agents: entry.agents,
-    agentsEdit: !todo,
+    notesPageId: item.notes_page_id, fileRead, onOpenPage, navigationActive, visible, connected, trayChanged: change.sends,
   } : null;
   const noDescription = <p className="factory-wi-empty">{t('workItemPage.description.none')}</p>;
   const startKey = start ? startSubject(start) : undefined;
@@ -618,11 +577,12 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
             </div>
             <div className="factory-wi__main">
               <TabPanel bare value="details" className="factory-wi__panel select-text">
-                {descriptionProps
-                  ? <LabeledDescription {...descriptionProps} fill versionsRequest={versionsRequest} frame={parts => <DescriptionCard {...parts} />} />
-                  : <div className="factory-wi-description">
-                    <PanelCard title={t('workItemPage.cards.description')}>{noDescription}</PanelCard>
-                  </div>}
+                <PanelCard title={t('workItemPage.cards.description')}>
+                  {descriptionProps
+                    ? <WorkItemDescription {...descriptionProps} visible={visible && tab === 'details'} caption={todo ? 'yours' : 'shared'}
+                      versionsRequest={versionsRequest} />
+                    : noDescription}
+                </PanelCard>
               </TabPanel>
               <TabPanel bare value="activity" className="factory-wi__panel select-text">
                 <WorkItemAnswers key={JSON.stringify([item.project_id, item.id, snapshot?.epoch])} entry={entry}
@@ -648,7 +608,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
             {/* The document stays mounted on every tab, so an edit in it
                 survives a switch. */}
             <TabPanel bare value="overview" keepMounted className="factory-wi__doc select-text">
-              {descriptionProps ? <LabeledDescription {...descriptionProps} inPlace /> : noDescription}
+              {descriptionProps ? <WorkItemDescription {...descriptionProps} visible={visible && tab === 'overview'} /> : noDescription}
             </TabPanel>
             <div className="factory-wi__rest">
               <section className="factory-wi__waits select-text" aria-label={t('workItemPage.waits')}>

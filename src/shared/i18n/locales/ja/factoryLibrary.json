@@ -436,9 +436,6 @@
   "descriptionEdit": {
     "shared": "あなたとエージェントが随時更新します",
     "yours": "あなたが随時更新します",
-    "edit": "クリックして編集",
-    "headEdit": "編集",
-    "done": "完了",
     "versions": "バージョン"
   },
   "traySent": {

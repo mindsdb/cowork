@@ -560,7 +560,6 @@
       }
     },
     "description": {
-      "addedBy": "{agent}, {time}:",
       "none": "아직 설명이 없습니다."
     },
     "controls": {

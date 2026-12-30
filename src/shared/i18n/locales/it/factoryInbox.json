@@ -560,7 +560,6 @@
       }
     },
     "description": {
-      "addedBy": "{agent}, {time}:",
       "none": "Ancora nessuna descrizione."
     },
     "controls": {

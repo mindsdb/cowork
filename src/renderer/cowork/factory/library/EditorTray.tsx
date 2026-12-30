@@ -26,8 +26,13 @@ export function EditorTray({ surface, tray, stored, storedNow, onStore }: Editor
   const { overlay, threads } = usePageTray({
     tray, pageId: tray.pageId, version: stored?.version, text: stored?.body ?? '', ready: stored !== null, surface, actions: surface.actions,
   });
-  /* The text makes room for the margin while it holds a thread. */
-  const hasThreads = threads !== null;
-  useLayoutEffect(() => surface.showMargin(hasThreads), [surface, hasThreads]);
-  return createPortal(<>{overlay}{threads}</>, surface.overlay);
+  /* The text makes room for the margin while it holds a thread. Stacked
+     threads follow the text, where the page renders this. */
+  const stacked = tray.stacksThreads === true;
+  const hasMargin = threads !== null && !stacked;
+  useLayoutEffect(() => surface.showMargin(hasMargin), [surface, hasMargin]);
+  return <>
+    {createPortal(<>{overlay}{!stacked && threads}</>, surface.overlay)}
+    {stacked && threads}
+  </>;
 }
