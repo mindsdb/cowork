@@ -86,7 +86,7 @@ import { canPreviewDocument } from '../preview/kinds';
 import { downloadArtifactFile } from '../lib/artifactDownload';
 import { openAuthenticatedResource } from '../lib/authenticatedResource';
 import { latestSkillCardIndexByKey } from '../lib/skillCards';
-import { browserSessionIdIn, conversationUsedBrowser, desktopTaskSession, latestBrowserSessionIdIn } from '../lib/browserSession';
+import { BROWSER_BADGE, browserSessionIdIn, conversationUsedBrowser, desktopTaskSession, latestBrowserSessionIdIn } from '../lib/browserSession';
 import { BrowserPanel } from '../components/browser/BrowserPanel';
 import BlankBrowserPanel from '../components/browser/BlankBrowserPanel';
 import ProjectBrowsers from '../components/browser/ProjectBrowsers';
@@ -3245,6 +3245,22 @@ export default function ChatView({
     appliedBrowserRequestRef.current = browserRequest.at;
     takeColumnRef.current.showRequestedBrowser(browserRequest.sessionId);
   }, [browserRequest, task.id]);
+  /* The agent's show (a bump of the live Browser step's showSeq) opens the
+     pane once, whatever Only show the browser when I'm needed says. Keyed by
+     the turn, so a later turn's show opens it again and a past turn never does. */
+  const liveShow = (streamingMsg?.steps || []).findLast((s) => s.badge === BROWSER_BADGE && s.data?.showSeq > 0);
+  const liveShowSessionId = liveShow?.data.sessionId || null;
+  const liveShowKey = liveShow ? `${task.id}:${streamingMsg.startedAt ?? ''}:${liveShowSessionId}:${liveShow.data.showSeq}` : null;
+  const appliedShowKeyRef = useRef(null);
+  // The live turn applied a show: on a phone the pane stays expanded when it ends.
+  const turnShowedBrowserRef = useRef(false);
+  useEffect(() => {
+    if (!liveShowKey || appliedShowKeyRef.current === liveShowKey) return;
+    appliedShowKeyRef.current = liveShowKey;
+    turnShowedBrowserRef.current = true;
+    takeColumnRef.current.showRequestedBrowser(liveShowSessionId);
+    setBrowserMinimized(false);
+  }, [liveShowKey, liveShowSessionId]);
   /* Show browser on the web shows the pane at once: the start page while the
      task's browser opens (`openingBrowser`), then that browser, on the blank
      tab it opened (`blankOpenedId`). */
@@ -3289,7 +3305,10 @@ export default function ChatView({
      the answer shows. */
   const wasStreamingRef = useRef(false);
   useEffect(() => {
-    if (wasStreamingRef.current && !isStreaming && isMobile && browserOpen) setBrowserMinimized(true);
+    if (wasStreamingRef.current && !isStreaming) {
+      if (isMobile && browserOpen && !turnShowedBrowserRef.current) setBrowserMinimized(true);
+      turnShowedBrowserRef.current = false;
+    }
     wasStreamingRef.current = isStreaming;
   }, [isStreaming, isMobile, browserOpen]);
   const browserDock = isMobile && !pane

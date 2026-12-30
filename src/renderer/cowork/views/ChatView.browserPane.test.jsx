@@ -848,6 +848,40 @@ describe("ChatView shared browser pane, shown only when the person is needed (th
   const POSITION = card('browser:approve:t-abc:pa-2', [{ value: 'approve', label: 'Approve', detail: 'Allow clicks by position on this page' }]);
   const live = (...extra) => ({ ...liveTurn(), steps: [step(), ...extra] });
 
+  const shown = (seq, startedAt = 10) => ({ ...liveTurn(), startedAt, steps: [{ ...step(), data: { sessionId: 't-abc', showSeq: seq } }] });
+
+  it("opens once for the agent's show in the live turn, and again for a show in a later turn", async () => {
+    const { rerender } = render(<ChatView task={task('s-1', [asked, live()])} onSend={vi.fn()} browserOn />);
+    await act(async () => {});
+    expect(pane()).toBeNull();
+    rerender(<ChatView task={task('s-1', [asked, shown(1)])} onSend={vi.fn()} browserOn />);
+    await act(async () => {});
+    expect(pane()).not.toBeNull();
+    fireEvent.click(within(pane()).getByRole('button', { name: 'Close browser' }));
+    rerender(<ChatView task={task('s-1', [asked, { ...shown(1), content: 'Asked the app' }])} onSend={vi.fn()} browserOn />);
+    await act(async () => {});
+    expect(pane()).toBeNull();
+
+    const finished = [asked, { id: 'a1', role: 'assistant', content: 'Done.', steps: shown(1).steps }];
+    rerender(<ChatView task={task('s-1', finished)} onSend={vi.fn()} browserOn />);
+    await act(async () => {});
+    expect(pane()).toBeNull();
+
+    rerender(<ChatView task={task('s-1', [...finished, { id: 'u2', role: 'user', content: 'Show it again' }, shown(1, 20)])} onSend={vi.fn()} browserOn />);
+    await act(async () => {});
+    expect(pane()).not.toBeNull();
+  });
+
+  it("keeps a phone pane the agent showed expanded when the turn ends", async () => {
+    setWidth(390);
+    const { rerender } = render(<ChatView task={task('s-2', [asked, shown(1)])} onSend={vi.fn()} browserOn />);
+    await act(async () => {});
+    expect(pane().classList.contains('is-collapsed')).toBe(false);
+    rerender(<ChatView task={task('s-2', [asked, { id: 'a1', role: 'assistant', content: 'Done.', steps: shown(1).steps }])} onSend={vi.fn()} browserOn />);
+    await act(async () => {});
+    expect(pane().classList.contains('is-collapsed')).toBe(false);
+  });
+
   it('stays closed while the agent browses', async () => {
     render(<ChatView task={task('n-1', [asked, live()])} onSend={vi.fn()} browserOn />);
     await act(async () => {});
