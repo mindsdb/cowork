@@ -633,7 +633,8 @@ test("shows the warning in the sign-off's Details and on its agent's page too", 
   await expect(details.getByText('This project’s skills are off.')).toBeVisible();
   await page.goto('/?scene=wi-handoff-warning&view=agent');
   const card = page.locator('.factory-ask');
-  await expect(card.getByRole('button', { name: /^Start anyway/ })).toBeVisible();
+  /* A new page load, so it gets openScene's time for one. */
+  await expect(card.getByRole('button', { name: /^Start anyway/ })).toBeVisible({ timeout: 20_000 });
   await expect(card.getByText('This project’s skills are off.')).toBeVisible();
 });
 

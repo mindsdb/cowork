@@ -543,7 +543,9 @@ describe('the one-click start, both ways', () => {
     machine = { ...WORLD, ...cell.world };
     live[id] = await run(cell);
     if (columns) expect(live[id]).toEqual(columns.head.cells[id]);
-  });
+    /* A cell renders the page through minutes of faked time, and one that runs
+       out of real time leaves its page in the cells after it. */
+  }, 60_000);
 
   describe.runIf(columns)('the head against the base', () => {
     const { head, base } = columns ?? { head: { commit: '', cells: {} }, base: { commit: '', cells: {} } };
