@@ -171,6 +171,7 @@ describe('ArtifactViewerBody agent repair decisions', () => {
   const setup = (decideRepair) => {
     const tree = renderBody('preview');
     const workspace = tree.props.workspace;
+    workspace.comparison = { kind: 'repair' };
     workspace.decideRepair = decideRepair;
     workspace.repair = { id: 'repair-1', commentThreadId: 'thread-1' };
     workspace.currentRevision = { id: 'rev-9' };

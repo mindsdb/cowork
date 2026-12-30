@@ -1,4 +1,5 @@
 import { Suspense, lazy, useEffect, useState } from 'react';
+import { ErrorBoundary } from '../../../ErrorBoundary';
 import Ico from '../Icons';
 import { Button, Spinner } from '../ui';
 import { host } from '../../../platform/host';
@@ -25,6 +26,22 @@ const ArtifactComparison = lazy(() => import('./workspace/ArtifactComparison')
   .then((m) => ({ default: m.ArtifactComparison })));
 const ArtifactSourceEditor = lazy(() => import('./workspace/ArtifactSourceEditor')
   .then((m) => ({ default: m.ArtifactSourceEditor })));
+
+function ArtifactBoundary({ children, onClose }) {
+  const { t } = useTranslation('artifacts');
+  const fallback = (
+    <div role="alert" className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-surface p-4 text-center">
+      {onClose ? t('body.comparisonFailed') : t('body.editorFailed')}
+      <Button onClick={() => window.location.reload()}>{t('body.reloadApp')}</Button>
+      {onClose && <Button onClick={onClose}>{t('comparison.close')}</Button>}
+    </div>
+  );
+  return (
+    <ErrorBoundary scope={onClose ? 'renderer.artifact.comparison' : 'renderer.artifact.editor'} fallback={fallback}>
+      <Suspense fallback={null}>{children}</Suspense>
+    </ErrorBoundary>
+  );
+}
 
 const FONT_BODY = "'Inter', system-ui, sans-serif";
 const FONT_DISPLAY = "var(--font-display, 'Inter', sans-serif)";
@@ -201,7 +218,7 @@ export function ArtifactViewerBody({
   }, [editorKey, iframeReady, retainedEditorKey, showEditor]);
 
   const sourceEditor = workspace.source && !workspace.source.binary ? (
-    <Suspense fallback={null}>
+    <ArtifactBoundary>
       <ArtifactSourceEditor
         source={workspace.source}
         value={workspace.draft}
@@ -215,7 +232,7 @@ export function ArtifactViewerBody({
         editActions={layers?.editActions || null}
         controlsTarget={liveEditSlot}
       />
-    </Suspense>
+    </ArtifactBoundary>
   ) : null;
 
   const previewContent = err ? (
@@ -441,58 +458,60 @@ export function ArtifactViewerBody({
             />
           ))}
         </ViewerSidePanel>
-        <Suspense fallback={null}>
-          <ArtifactComparison
-            comparison={workspace.comparison}
-            busy={repairBusy || workspace.status === 'saving'}
-            contentType={workspace.source?.contentType}
-            baseUrl={draftPreviewUrl}
-            documentFor={revisionDocument}
-            onClose={() => workspace.setComparison(null)}
-            onRestore={workspace.restoreRevision}
-            publishReview={publishReview}
-            onReject={async () => {
-              setRepairBusy(true);
-              try {
-                // No confirmed head on the first attempt: a superseded repair is
-                // refused here rather than quietly reverting the later work.
-                await workspace.decideRepair('rejected');
-              } catch (decisionError) {
-                if (decisionError?.status === 409) {
-                  setConfirmRejectHead(workspace.currentRevision?.id || null);
-                } else {
-                  setErr(decisionError?.message || t('body.rejectFailed'));
+        {workspace.comparison && (
+          <ArtifactBoundary onClose={() => workspace.setComparison(null)}>
+            <ArtifactComparison
+              comparison={workspace.comparison}
+              busy={repairBusy || workspace.status === 'saving'}
+              contentType={workspace.source?.contentType}
+              baseUrl={draftPreviewUrl}
+              documentFor={revisionDocument}
+              onClose={() => workspace.setComparison(null)}
+              onRestore={workspace.restoreRevision}
+              publishReview={publishReview}
+              onReject={async () => {
+                setRepairBusy(true);
+                try {
+                  // No confirmed head on the first attempt: a superseded repair is
+                  // refused here rather than quietly reverting the later work.
+                  await workspace.decideRepair('rejected');
+                } catch (decisionError) {
+                  if (decisionError?.status === 409) {
+                    setConfirmRejectHead(workspace.currentRevision?.id || null);
+                  } else {
+                    setErr(decisionError?.message || t('body.rejectFailed'));
+                  }
+                } finally {
+                  setRepairBusy(false);
                 }
-              } finally {
-                setRepairBusy(false);
-              }
-            }}
-            onAccept={async () => {
-              const threadId = workspace.repair?.commentThreadId;
-              setRepairBusy(true);
-              try {
-                // Only resolve the comment once the decision actually landed;
-                // an ignored call used to look identical to a successful one.
-                const outcome = await workspace.decideRepair('accepted');
-                // The hook owns the message for this case; repeating it here put
-                // the same sentence in two banners at once.
-                if (!outcome?.decided) return;
-                const resolved = threadId
-                  ? await comments.setStatus(threadId, 'resolved')
-                  : true;
-                if (!resolved) {
-                  setErr(t('body.resolveFailed'));
+              }}
+              onAccept={async () => {
+                const threadId = workspace.repair?.commentThreadId;
+                setRepairBusy(true);
+                try {
+                  // Only resolve the comment once the decision actually landed;
+                  // an ignored call used to look identical to a successful one.
+                  const outcome = await workspace.decideRepair('accepted');
+                  // The hook owns the message for this case; repeating it here put
+                  // the same sentence in two banners at once.
+                  if (!outcome?.decided) return;
+                  const resolved = threadId
+                    ? await comments.setStatus(threadId, 'resolved')
+                    : true;
+                  if (!resolved) {
+                    setErr(t('body.resolveFailed'));
+                  }
+                  await workspace.load();
+                  onReload();
+                } catch (decisionError) {
+                  setErr(decisionError?.message || t('body.acceptFailed'));
+                } finally {
+                  setRepairBusy(false);
                 }
-                await workspace.load();
-                onReload();
-              } catch (decisionError) {
-                setErr(decisionError?.message || t('body.acceptFailed'));
-              } finally {
-                setRepairBusy(false);
-              }
-            }}
-          />
-        </Suspense>
+              }}
+            />
+          </ArtifactBoundary>
+        )}
         <ConfirmModal
           open={confirmRejectHead !== null}
           title={t('body.restoreTitle')}

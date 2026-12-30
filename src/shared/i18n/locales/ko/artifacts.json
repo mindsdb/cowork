@@ -444,6 +444,9 @@
     "artifactName": "아티팩트 이름"
   },
   "body": {
+    "editorFailed": "편집기를 열 수 없습니다.",
+    "comparisonFailed": "비교 화면을 열 수 없습니다.",
+    "reloadApp": "새로고침하여 다시 시도",
     "previewWatermark": "미리 보기",
     "downloadFull": "전체 파일 다운로드",
     "openFullInOs": "OS에서 전체 파일 열기",

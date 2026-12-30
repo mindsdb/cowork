@@ -444,6 +444,9 @@
     "artifactName": "Artifact name"
   },
   "body": {
+    "editorFailed": "Couldn’t open the editor.",
+    "comparisonFailed": "Couldn’t open the comparison.",
+    "reloadApp": "Reload to try again",
     "previewWatermark": "Preview",
     "downloadFull": "Download full file",
     "openFullInOs": "Open full file in OS",
