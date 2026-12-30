@@ -67,7 +67,7 @@ import { CELLS, WHY, WORLD, type Cell, type Change, type Step, type World } from
 import { forgetSpawnChecks } from './spawnChecks';
 
 /* The names of the two columns. */
-const HEAD = '208d2d0de';
+const HEAD = '9e651d9da';
 const BASE = '354e77b43';
 const CAPTURE = process.env.ONE_CLICK_START_CAPTURE;
 const fixture = (name: string) => join(__dirname, 'fixtures', `one-click-start-both-ways-${name}.json`);
