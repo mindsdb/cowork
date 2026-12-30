@@ -398,6 +398,7 @@ export const IPC = {
   BROWSER_NAVIGATE: 'browser:navigate',
   BROWSER_OPEN: 'browser:open',
   BROWSER_ACTIVATE_TAB: 'browser:activate-tab',
+  BROWSER_CLOSE_TAB: 'browser:close-tab',
   BROWSER_TAKE_OVER: 'browser:take-over',
   BROWSER_HAND_BACK: 'browser:hand-back',
   BROWSER_ANSWER_LOGIN: 'browser:answer-login',

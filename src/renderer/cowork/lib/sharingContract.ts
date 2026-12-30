@@ -72,9 +72,10 @@ export const SHARE_ROLE = Object.freeze({
   OWNER: 'owner',
 });
 
-/** The roles a share of each kind may give, narrowest first. */
+/** The roles a share of each kind may give, narrowest first. An artifact's `editor` is a doc's
+    alone, offered where cowork-server says so (`editorOffered`). */
 export const SHARE_ROLES: Readonly<Record<SharedKindName, readonly ShareRole[]>> = Object.freeze({
-  artifact: Object.freeze([SHARE_ROLE.VIEWER, SHARE_ROLE.COMMENTER]),
+  artifact: Object.freeze([SHARE_ROLE.VIEWER, SHARE_ROLE.COMMENTER, SHARE_ROLE.EDITOR]),
   project: Object.freeze([SHARE_ROLE.VIEWER, SHARE_ROLE.EDITOR]),
   skill: Object.freeze([SHARE_ROLE.VIEWER, SHARE_ROLE.EDITOR]),
 });

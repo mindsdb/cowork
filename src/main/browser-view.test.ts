@@ -120,6 +120,7 @@ function setup(popupAllowed = false) {
     personInput: vi.fn(),
     popupAllowed: vi.fn(() => popupAllowed),
     adopt: vi.fn(),
+    pageClosed: vi.fn(),
     login: vi.fn(),
     download: vi.fn(),
     personHolds: vi.fn(() => false),
@@ -157,6 +158,23 @@ describe('ElectronTab', () => {
     expect(contents.loadURL).toHaveBeenCalledWith('https://a.test/');
     expect(ctx.register).toHaveBeenCalledWith(contents, expect.anything());
     expect(Object.keys(contents.listeners)).toEqual(expect.arrayContaining(['will-navigate', 'will-redirect', 'login', 'before-input-event']));
+  });
+
+  it('tells the session when the page closes itself, and not when the tab closes it', () => {
+    const selfClosed = setup();
+    selfClosed.view.webContents = undefined as unknown as Contents;
+    selfClosed.contents.listeners.destroyed[0]();
+    // Compared by reference: printing a tab would call its inspect() with no request.
+    const closedTabs = vi.mocked(selfClosed.hooks.pageClosed).mock.calls.map(([tab]) => tab === selfClosed.tab);
+    expect(closedTabs).toEqual([true]);
+    expect(selfClosed.window.contentView.removeChildView).toHaveBeenCalledWith(selfClosed.view);
+    selfClosed.tab.close();
+    expect(selfClosed.window.contentView.removeChildView).toHaveBeenCalledTimes(1);
+
+    const closedByTab = setup();
+    closedByTab.tab.close();
+    closedByTab.contents.listeners.destroyed[0]();
+    expect(closedByTab.hooks.pageClosed).not.toHaveBeenCalled();
   });
 
   it('refuses a popup without recent input, and makes a tab of one that follows input', () => {
@@ -269,6 +287,19 @@ describe('ElectronTab', () => {
       const running = tab.act(stepOf({ action: 'wait', ms: 30_000 }));
       tab.abortInput();
       await expect(running).rejects.toMatchObject({ code: 'human_in_control' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('ends a step whose page closes itself without saying the person took over', async () => {
+    const { tab, contents, view } = setup();
+    vi.useFakeTimers();
+    try {
+      const running = tab.act(stepOf({ action: 'wait', ms: 30_000 }));
+      view.webContents = undefined as unknown as Contents;
+      contents.listeners.destroyed[0]();
+      await expect(running).rejects.toMatchObject({ code: 'tab_not_found' });
     } finally {
       vi.useRealTimers();
     }
