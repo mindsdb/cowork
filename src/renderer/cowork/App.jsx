@@ -18,7 +18,7 @@ import { resolveConversationLoadState } from './lib/conversationLoadingGate';
 import { mergeMessagePage, reconcilePaginationState, knownRowIds } from './lib/mergeMessagePage';
 import {
   isDroppedStream, withoutDroppedRows, droppedError, stopReconnecting, historyEndsTurn,
-  waitToRetry, reconnectDelayMs, retryAt,
+  waitToRetry, reconnectDelayMs, retryAt, droppedTurnTakenOver,
 } from './lib/droppedTurn';
 import { stampUserMessageId, withTurnQuestion } from './lib/stampUserMessageId';
 import { displayToggleMode, nextToggledSkin, styleToggleLabel } from './lib/displayToggle';
@@ -2489,8 +2489,10 @@ function AppCore() {
     if (isAntonConfigError(message, event)) {
       fetchHealth().then((h) => setHealth(h));
     }
-    if (dropped && reportsFailure) void recoverDroppedTurnRef.current?.(cid);
-  }, [markTurnEnded, releaseLiveSteps, releaseSlotClaim]);
+    // A turn that finished while the page was away: its artifacts too.
+    if (recovered && reportsFailure) reloadArtifactsAfterTurn();
+    if (dropped && reportsFailure) void recoverDroppedTurnRef.current?.(cid, { immediate: event?.woke === true });
+  }, [markTurnEnded, releaseLiveSteps, releaseSlotClaim, reloadArtifactsAfterTurn]);
 
   // Per-task streaming state is derived inside ChatView (it has the
   // task object via props). Don't compute it here — `activeTaskId` is
@@ -3587,13 +3589,16 @@ function AppCore() {
    * until it is back, then take the error away. A turn still running is
    * reattached (its stream replays from the start); one that finished
    * meanwhile has its answer, or its saved failure, loaded in place of the
-   * error: what opening the app again would show. It keeps trying while the
-   * error is on screen, a few seconds apart and then every half minute, with
-   * the error counting down to the next try, and tries at once when the app
-   * comes back (a phone unlocked). The error stays, without the countdown,
+   * error: what opening the app again would show. The first tries are quiet
+   * (ENG-6107): the chat says it is getting the latest updates, and only once
+   * QUIET_RECONNECT_TRIES have missed does the error show, counting down to
+   * the next try. It keeps trying, a few seconds apart and then every half
+   * minute, tries at once when the app comes back (a phone unlocked, the
+   * window focused) and, for a page that came back to a dead connection
+   * (`immediate`), right away. The error stays, without the countdown,
    * once the turn is gone without an ending or another turn takes over.
    */
-  const recoverDroppedTurn = useCallback(async (cid) => {
+  const recoverDroppedTurn = useCallback(async (cid, { immediate = false } = {}) => {
     if (!cid || droppedRecoveryRef.current.has(cid)) return;
     droppedRecoveryRef.current.add(cid);
     // Gone once the App unmounts, which ends the loop at its next check.
@@ -3601,18 +3606,28 @@ function AppCore() {
     const settle = (update) => setTasks((prev) => prev.map((t) => (
       t.id === cid && droppedError(t) ? update(t) : t
     )));
+    // Another path reattached to the turn while this one waited (opening
+    // the task, the in-flight poll): it is reached, so the drop's rows go,
+    // unless a newer question took the conversation over.
+    const reachedElsewhere = () => {
+      if (!liveStreamsRef.current.has(cid)) return;
+      settle((t) => (droppedTurnTakenOver(t.messages, droppedError(t))
+        ? t
+        : { ...t, messages: withoutDroppedRows(t.messages, droppedError(t)) }));
+    };
     try {
       for (let attempt = 0; ; attempt += 1) {
-        const delay = reconnectDelayMs(attempt);
-        settle((t) => ({ ...t, messages: retryAt(t.messages, Date.now() + delay) }));
+        // A page that came back to a dead connection tries at once.
+        const delay = immediate && attempt === 0 ? 0 : reconnectDelayMs(attempt);
+        settle((t) => ({ ...t, messages: retryAt(t.messages, Date.now() + delay, attempt) }));
         await waitToRetry(delay);
-        if (!droppedError(current()) || hasLiveTurnHere(cid)) return;
+        if (!droppedError(current()) || hasLiveTurnHere(cid)) return reachedElsewhere();
         settle((t) => ({ ...t, messages: retryAt(t.messages, null) }));
         let status;
         try {
           status = await fetchInFlightStatus(cid, { strict: true, timeoutMs: SHORT_REQUEST_TIMEOUT_MS });
         } catch { continue; } // Still offline.
-        if (!droppedError(current()) || hasLiveTurnHere(cid)) return;
+        if (!droppedError(current()) || hasLiveTurnHere(cid)) return reachedElsewhere();
         if (status?.in_flight) {
           if (await reconnectInFlight(cid).catch(() => false)) {
             settle((t) => ({ ...t, messages: withoutDroppedRows(t.messages, droppedError(t)) }));
@@ -3624,7 +3639,7 @@ function AppCore() {
         try {
           loaded = await loadSessionMessagesWithRetry(cid, { timeoutMs: SHORT_REQUEST_TIMEOUT_MS, unmountedRef });
         } catch { continue; }
-        if (!droppedError(current()) || hasLiveTurnHere(cid)) return;
+        if (!droppedError(current()) || hasLiveTurnHere(cid)) return reachedElsewhere();
         if (!loaded) continue;
         const knownIds = knownIdsOf(cid);
         settle((t) => {
@@ -3638,13 +3653,15 @@ function AppCore() {
             ...reconcilePaginationState(t, loaded),
           };
         });
+        // The turn finished while the connection was down: its artifacts too.
+        reloadArtifactsAfterTurn();
         return;
       }
     } finally {
       droppedRecoveryRef.current.delete(cid);
       settle((t) => ({ ...t, messages: stopReconnecting(t.messages) }));
     }
-  }, [hasLiveTurnHere, reconnectInFlight]);
+  }, [hasLiveTurnHere, reconnectInFlight, reloadArtifactsAfterTurn]);
   recoverDroppedTurnRef.current = recoverDroppedTurn;
 
   // Navigation intent only: flipping route + activeTaskId drives the URL to

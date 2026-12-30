@@ -288,6 +288,7 @@
       }
     },
     "reconnecting": "다시 연결하는 중",
+    "gettingUpdates": "최신 업데이트를 가져오는 중",
     "reconnectIn": "작업에 연결할 수 없습니다. {seconds, plural, other {#초 후}}에 다시 시도합니다.",
     "reconnectNow": "지금 시도",
     "nextSteps": {

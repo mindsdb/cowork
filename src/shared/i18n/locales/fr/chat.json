@@ -288,6 +288,7 @@
       }
     },
     "reconnecting": "Tentative de reconnexion",
+    "gettingUpdates": "Récupération des dernières mises à jour",
     "reconnectIn": "Impossible de joindre la tâche. Nouvel essai dans {seconds, plural, one {# seconde} other {# secondes}}.",
     "reconnectNow": "Réessayer",
     "nextSteps": {
