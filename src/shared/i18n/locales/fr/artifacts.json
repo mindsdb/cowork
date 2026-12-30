@@ -1174,7 +1174,8 @@
       "add": {
         "music": "Musique",
         "voice": "Voix off"
-      }
+      },
+      "stemsUnavailable": "Une piste sonore n'a pas pu être chargée : l'aperçu lit le mixage de la vidéo. Les modifications appliquées le remixent quand même."
     }
   }
 }

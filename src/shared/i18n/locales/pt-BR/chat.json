@@ -1117,6 +1117,7 @@
     "use": "Usar {name}",
     "choose": "Escolha uma voz",
     "more": "Mais vozes",
-    "answer": "Use a voz {name} ({id})"
+    "answer": "Use a voz {name} ({id})",
+    "previewUnavailable": "Prévia indisponível"
   }
 }

@@ -114,7 +114,12 @@ export function normalizeVideoAudio(raw) {
       .filter(Boolean)
       .sort((a, b) => a.start - b.start);
   }
-  return { music, voice, sfx: track(raw.sfx) };
+  const sfx = track(raw.sfx);
+  const audio = { music, voice, sfx };
+  // A track the sidecar lists that couldn't be read (no file, a path, another type): the stems can't stand in for the video's mix.
+  const listed = [['music', raw.music], ['voice', raw.voiceover], ['sfx', raw.sfx]];
+  if (listed.some(([name, value]) => value && typeof value === 'object' && !audio[name])) audio.incomplete = true;
+  return audio;
 }
 
 /**

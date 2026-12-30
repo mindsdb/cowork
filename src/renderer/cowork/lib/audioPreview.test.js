@@ -46,6 +46,21 @@ describe('audio previews (ENG-6108)', () => {
     expect(fetchAuthenticatedBlob).toHaveBeenCalledWith('http://127.0.0.1:26866/api/v1/audio/voices/v-a/sample');
   });
 
+  it('remembers a preview that failed until it plays, and tries it again on the next press', async () => {
+    const { playPreview, usePreviewFailed } = await import('./audioPreview');
+    const { renderHook } = await import('@testing-library/react');
+    const failed = renderHook(() => usePreviewFailed('a'));
+    fetchAuthenticatedBlob.mockRejectedValueOnce(Object.assign(new Error('Forbidden'), { status: 403 }));
+    expect(await togglePreview('a', 'v-a')).toBe(false);
+    expect(failed.result.current).toBe(true);
+    expect(await playPreview('a', 'v-a')).toBe(true);
+    expect(failed.result.current).toBe(false);
+    // Playing already: a pick leaves it playing.
+    const calls = fetchAuthenticatedBlob.mock.calls.length;
+    expect(await playPreview('a', 'v-a')).toBe(true);
+    expect(fetchAuthenticatedBlob.mock.calls.length).toBe(calls);
+  });
+
   it('never hands the player a clip that is not audio', async () => {
     fetchAuthenticatedBlob.mockResolvedValueOnce(new Blob(['<p>x</p>'], { type: 'text/html' }));
     expect(await togglePreview('h', 'v-h')).toBe(false);

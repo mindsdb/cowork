@@ -3,6 +3,14 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import AskUserCard from './AskUserCard';
 import { __resetVoiceLibraryForTests, setVoiceoverSaver } from '../lib/voiceLibrary';
+import { __resetAudioPreviewForTests } from '../lib/audioPreview';
+
+// A voice's sample, read through the authenticated API: audio, or a refusal (403 audio off, 401 a key that can't read voices).
+const fetchAuthenticatedBlob = vi.fn(async () => new Blob(['ID3'], { type: 'audio/mpeg' }));
+vi.mock('../lib/authenticatedResource', async (importOriginal) => ({
+  ...(await importOriginal()),
+  fetchAuthenticatedBlob: (...args) => fetchAuthenticatedBlob(...args),
+}));
 
 const fetchVoices = vi.fn(async () => [
   { id: 'v-rachel', name: 'Rachel', hasSample: true },
@@ -52,8 +60,20 @@ const renderCard = (step, props = {}) => render(
   <AskUserCard step={step} conversationId="conv-1" onAnswered={vi.fn()} {...props} />,
 );
 
-beforeEach(() => submitAnswer.mockClear());
-afterEach(() => __resetVoiceLibraryForTests());
+beforeEach(() => {
+  submitAnswer.mockClear();
+  fetchAuthenticatedBlob.mockClear();
+  fetchAuthenticatedBlob.mockImplementation(async () => new Blob(['ID3'], { type: 'audio/mpeg' }));
+  vi.spyOn(window.HTMLMediaElement.prototype, 'play').mockResolvedValue();
+  vi.spyOn(window.HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+  globalThis.URL.createObjectURL ||= () => 'blob:x';
+  vi.spyOn(globalThis.URL, 'createObjectURL').mockReturnValue('blob:http://127.0.0.1/sample');
+});
+afterEach(() => {
+  __resetVoiceLibraryForTests();
+  __resetAudioPreviewForTests();
+  vi.restoreAllMocks();
+});
 
 describe('the row form', () => {
   it('draws a row per name, each starting on its first option, and sends every pick', async () => {
@@ -127,25 +147,78 @@ const voiceStep = (over = {}) => ({
 });
 
 describe('the voice card', () => {
-  it('starts on the first voice, sends the pick and saves it as the default', async () => {
+  const sampleOf = (id) => expect.stringMatching(new RegExp(`/audio/voices/${id}/sample$`));
+
+  it('plays and picks a voice on a tap without answering; only "Use <name>" sends it, and saves it as the default', async () => {
     const user = userEvent.setup();
     const saver = vi.fn(async () => {});
     setVoiceoverSaver(saver);
     renderCard(voiceStep());
     const radios = within(screen.getByRole('radiogroup', { name: 'Which voice?' })).getAllByRole('radio');
-    expect(radios[0]).toHaveAttribute('aria-checked', 'true');
+    // Nothing picked yet, so nothing to confirm.
+    expect(radios.every((r) => r.getAttribute('aria-checked') === 'false')).toBe(true);
+    expect(screen.queryByRole('button', { name: /^Use / })).toBeNull();
 
     await user.click(screen.getByRole('radio', { name: /Adam/ }));
-    await user.click(screen.getByRole('button', { name: 'Use Adam' }));
+    expect(fetchAuthenticatedBlob).toHaveBeenCalledWith(sampleOf('v-adam'));
+    expect(screen.getByRole('radio', { name: /Adam/ })).toHaveAttribute('aria-checked', 'true');
+    expect(submitAnswer).not.toHaveBeenCalled();
 
-    expect(submitAnswer).toHaveBeenCalledWith('conv-1', 'ask:3', { values: ['voice:v-adam'] });
-    expect(saver).toHaveBeenCalledWith({ voiceoverVoiceId: 'v-adam', voiceoverVoiceName: 'Adam' });
+    // Another tap tries another voice; still no answer.
+    await user.click(screen.getByRole('radio', { name: /Rachel/ }));
+    expect(fetchAuthenticatedBlob).toHaveBeenLastCalledWith(sampleOf('v-rachel'));
+    expect(submitAnswer).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'Use Rachel' }));
+    expect(submitAnswer).toHaveBeenCalledWith('conv-1', 'ask:3', { values: ['voice:v-rachel'] });
+    expect(saver).toHaveBeenCalledWith({ voiceoverVoiceId: 'v-rachel', voiceoverVoiceName: 'Rachel' });
   });
 
-  it("plays the server's sample of a voice the list has one for, and offers none for the rest", async () => {
+  it('shows a ▶ on every voice row, whatever the voice list says', () => {
+    fetchVoices.mockRejectedValueOnce(new Error('503'));
     renderCard(voiceStep());
-    expect(await screen.findByRole('button', { name: 'Play a sample of Rachel' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Play a sample of Adam' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Play a sample of Rachel' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Play a sample of Adam' })).toBeInTheDocument();
+  });
+
+  it('▶ plays without picking or answering', async () => {
+    const user = userEvent.setup();
+    renderCard(voiceStep());
+    await user.click(screen.getByRole('button', { name: 'Play a sample of Adam' }));
+    expect(fetchAuthenticatedBlob).toHaveBeenCalledWith(sampleOf('v-adam'));
+    expect(submitAnswer).not.toHaveBeenCalled();
+  });
+
+  it('keyboard: arrows move between voices, Space plays, Enter confirms', async () => {
+    const user = userEvent.setup();
+    renderCard(voiceStep());
+    await user.click(screen.getByRole('radio', { name: /Rachel/ }));
+    fetchAuthenticatedBlob.mockClear();
+    await user.keyboard('{ArrowDown}');
+    expect(screen.getByRole('radio', { name: /Adam/ })).toHaveFocus();
+    // Moving plays nothing; Space plays the voice in focus.
+    expect(fetchAuthenticatedBlob).not.toHaveBeenCalled();
+    await user.keyboard(' ');
+    expect(fetchAuthenticatedBlob).toHaveBeenCalledWith(sampleOf('v-adam'));
+    expect(submitAnswer).not.toHaveBeenCalled();
+    await user.keyboard('{Enter}');
+    expect(submitAnswer).toHaveBeenCalledWith('conv-1', 'ask:3', { values: ['voice:v-adam'] });
+  });
+
+  it.each([
+    ['audio unavailable (403)', () => Object.assign(new Error('Forbidden'), { status: 403 })],
+    ['a key that cannot read voices (401)', () => Object.assign(new Error('Unauthorized'), { status: 401 })],
+    ['a network error', () => new TypeError('Failed to fetch')],
+  ])('says "Preview unavailable" on the row when the sample fails (%s), and still lets them choose', async (_name, error) => {
+    const user = userEvent.setup();
+    fetchAuthenticatedBlob.mockImplementation(async () => { throw error(); });
+    renderCard(voiceStep());
+    await user.click(screen.getByRole('radio', { name: /Adam/ }));
+    const adam = screen.getByRole('radio', { name: /Adam/ });
+    expect(await within(adam).findByText('Preview unavailable')).toBeInTheDocument();
+    expect(within(screen.getByRole('radio', { name: /Rachel/ })).queryByText('Preview unavailable')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Use Adam' }));
+    expect(submitAnswer).toHaveBeenCalledWith('conv-1', 'ask:3', { values: ['voice:v-adam'] });
   });
 
   it('offers More voices only when a voice off the card can answer it', () => {

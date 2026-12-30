@@ -20,7 +20,7 @@ import { formatTimeRange, formatVideoTime } from '../../../lib/videoTime';
 import { VideoTimeline } from './VideoTimeline';
 import { SoundLanes } from './SoundLanes';
 import { usePlayheadAcrossLinks } from './useVideoReview';
-import { savedMix, SOUND_TRACKS } from '../../../lib/videoSound';
+import { mixChanges, savedMix, SOUND_TRACKS } from '../../../lib/videoSound';
 import './videoPreview.css';
 
 const STEP_SECONDS = 5;
@@ -32,8 +32,12 @@ const DEFAULT_FPS = 30;
 /** Whether `src` is a blob URL this page made (a stem's audio, read from our own API). */
 const isBlobUrl = (src) => typeof src === 'string' && src.startsWith('blob:');
 
-/** Puts each stem in step with the video: its time (on a seek, or once it drifts), rate, and play or pause. */
-export function syncStemsTo(video, stems, action) {
+/**
+ * Puts each stem in step with the video: its time (on a seek, or once it
+ * drifts), rate, and play or pause. `onRefused(name)`: a stem the browser
+ * wouldn't play.
+ */
+export function syncStemsTo(video, stems, action, onRefused = () => {}) {
   if (!video) return;
   for (const name of SOUND_TRACKS) {
     const stem = stems[name];
@@ -44,7 +48,7 @@ export function syncStemsTo(video, stems, action) {
     stem.playbackRate = video.playbackRate;
     if (action === 'play' && stem.paused) {
       const started = stem.play?.();
-      if (started && typeof started.catch === 'function') started.catch(() => {});
+      if (started && typeof started.catch === 'function') started.catch(() => onRefused(name));
     }
     if (action === 'pause') stem.pause?.();
   }
@@ -115,10 +119,12 @@ export function VideoPreview({
   // The start a range is being marked from with I, until O ends it.
   const [markIn, setMarkIn] = useState(null);
 
-  /* The stems (ENG-6108). Once every stem the video has can play, they play
-     beside the picture and the video's own mix is silenced: a lane's switch
-     then mutes its track at once. The player's volume and mute act on the
-     stems then. Until they can (or if one fails), the video plays its mix. */
+  /* The stems (ENG-6108). The video plays its own mix. Once every track the
+     sidecar lists has a stem that can play, the lanes' switches work, and
+     only while a lane is changed (muted, or at another volume) do the stems
+     play beside the picture, the video's mix silenced and the player's volume
+     acting on them. A stem that can't be read or played puts the video's mix
+     back, with a quiet line: never a mix missing a track. */
   const audio = sound?.audio || null;
   const stemRefs = useRef({});
   const [stemReady, setStemReady] = useState({});
@@ -130,8 +136,14 @@ export function VideoPreview({
     setStemReady({});
   }
   // A stem plays only from a blob read here from our own API (useStemSrc): never a URL from the sidecar.
-  const stemTracks = SOUND_TRACKS.filter((name) => audio?.[name] && isBlobUrl(sound?.stems?.[name]?.src));
-  const stemsLive = stemTracks.length > 0 && stemTracks.every((name) => stemReady[name] === true);
+  const neededTracks = SOUND_TRACKS.filter((name) => audio?.[name]);
+  const stemTracks = neededTracks.filter((name) => isBlobUrl(sound?.stems?.[name]?.src));
+  const stemsFailed = neededTracks.length > 0 && (Boolean(audio?.incomplete)
+    || neededTracks.some((name) => sound?.stems?.[name]?.failed || stemReady[name] === false));
+  const stemsReady = neededTracks.length > 0 && !stemsFailed
+    && stemTracks.length === neededTracks.length && neededTracks.every((name) => stemReady[name] === true);
+  const stemsLive = stemsReady && mixChanges(audio, mix).length > 0;
+
   const stemsLiveRef = useRef(false);
   // One Audio per stem, made outside the page (it is never shown): silent and
   // paused until every stem can play.
@@ -166,8 +178,9 @@ export function VideoPreview({
       setStemReady({});
     };
   }, [stemSources]);
+  // A stem the browser won't play (its play() refused): the video's own mix comes back.
   const syncStems = (action) => {
-    if (stemsLiveRef.current) syncStemsTo(videoRef.current, stemRefs.current, action);
+    if (stemsLiveRef.current) syncStemsTo(videoRef.current, stemRefs.current, action, (name) => setStemReady((prev) => ({ ...prev, [name]: false })));
   };
   // Live stems: the video falls silent, and the player's volume moves to the stems.
   useEffect(() => {
@@ -179,7 +192,7 @@ export function VideoPreview({
     const before = { muted: video.muted };
     video.muted = true;
     syncStemsTo(video, stems, 'seek');
-    if (!video.paused) syncStemsTo(video, stems, 'play');
+    if (!video.paused) syncStemsTo(video, stems, 'play', (name) => setStemReady((prev) => ({ ...prev, [name]: false })));
     return () => {
       video.muted = before.muted;
       for (const name of SOUND_TRACKS) stems[name]?.pause?.();
@@ -474,7 +487,7 @@ export function VideoPreview({
             mix={mix}
             onMix={(name, patch) => setMix((prev) => ({ ...prev, [name]: { ...prev[name], ...patch } }))}
             duration={shownDuration}
-            live={stemsLive}
+            live={stemsReady}
             track={sound.track}
             onTrack={sound.onTrack}
             onRequest={sound.onRequest}
@@ -482,6 +495,9 @@ export function VideoPreview({
             onSeek={seek}
           />
         )}
+        {sound && stemsFailed ? (
+          <p className="video-preview-sound-note" role="status">{t('video.sound.stemsUnavailable')}</p>
+        ) : null}
         <div className="video-preview-row">
           <Tooltip content={playing ? t('video.pause') : t('video.play')}>
             <button

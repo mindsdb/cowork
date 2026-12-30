@@ -1174,7 +1174,8 @@
       "add": {
         "music": "Música",
         "voice": "Locución"
-      }
+      },
+      "stemsUnavailable": "Una pista de sonido no se cargó, así que la vista previa reproduce la mezcla del propio vídeo. Los cambios que apliques la siguen remezclando."
     }
   }
 }

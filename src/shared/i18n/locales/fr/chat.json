@@ -1117,6 +1117,7 @@
     "use": "Utiliser {name}",
     "choose": "Choisir une voix",
     "more": "Plus de voix",
-    "answer": "Utilise la voix {name} ({id})"
+    "answer": "Utilise la voix {name} ({id})",
+    "previewUnavailable": "Aperçu indisponible"
   }
 }

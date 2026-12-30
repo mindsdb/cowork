@@ -1174,7 +1174,8 @@
       "add": {
         "music": "Music",
         "voice": "Voice-over"
-      }
+      },
+      "stemsUnavailable": "A sound track didn't load, so the preview plays the video's own mix. Changes you apply still remix it."
     }
   }
 }

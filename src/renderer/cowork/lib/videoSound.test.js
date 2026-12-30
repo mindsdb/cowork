@@ -21,8 +21,11 @@ describe('a sidecar\'s sound tracks (ENG-6108)', () => {
     expect(audio.voice.lines.map((l) => l.text)).toEqual(['Hi.', 'Go.', 'Meet Acme.']);
     expect(audio.voice.lines[1]).toMatchObject({ start: 5, end: 5.1 });
     expect(audio.sfx).toBeNull();
+    // A track listed but unreadable leaves the stems incomplete: the preview keeps the video's own mix.
+    expect(audio.incomplete).toBe(true);
+    expect(normalizeVideoAudio({ music: { file: 'm.mp3' } }).incomplete).toBeUndefined();
     // A track with no file is no track, whatever else it says.
-    expect(noFiles).toEqual({ music: null, voice: null, sfx: null });
+    expect(noFiles).toEqual({ music: null, voice: null, sfx: null, incomplete: true });
     expect(normalizeVideoAudio({ music: { file: 'm.mp3', volume: 7 } }).music.volume).toBe(1);
     expect(normalizeVideoAudio({ music: { file: 'm.mp3', volume: -1 } }).music.volume).toBe(0);
     expect(normalizeVideoAudio(null)).toEqual({ music: null, voice: null, sfx: null });

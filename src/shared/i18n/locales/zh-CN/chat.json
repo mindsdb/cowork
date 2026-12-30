@@ -1117,6 +1117,7 @@
     "use": "使用 {name}",
     "choose": "选择配音",
     "more": "更多配音",
-    "answer": "使用配音 {name}（{id}）"
+    "answer": "使用配音 {name}（{id}）",
+    "previewUnavailable": "无法预览"
   }
 }

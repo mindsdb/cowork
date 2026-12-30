@@ -1174,7 +1174,8 @@
       "add": {
         "music": "Música",
         "voice": "Narração"
-      }
+      },
+      "stemsUnavailable": "Uma faixa de som não carregou, então a prévia toca a mixagem do próprio vídeo. As mudanças que você aplicar ainda a remixam."
     }
   }
 }

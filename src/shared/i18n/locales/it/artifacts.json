@@ -1174,7 +1174,8 @@
       "add": {
         "music": "Musica",
         "voice": "Voce fuori campo"
-      }
+      },
+      "stemsUnavailable": "Una traccia audio non si è caricata, quindi l'anteprima riproduce il mix del video. Le modifiche che applichi lo rimixano comunque."
     }
   }
 }

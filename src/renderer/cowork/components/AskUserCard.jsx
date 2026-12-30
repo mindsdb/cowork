@@ -26,7 +26,8 @@ import Kbd from './ui/Kbd';
 import { ToggleGroup } from './ui/ToggleGroup';
 import { VoiceChoices, VoiceLibraryDialog } from './VoicePicker';
 import { initialRowPicks, KNOWN_ROWS, orderedPicks, pickInRow, rowForm, voiceCard } from '../lib/askUserRows';
-import { fetchVoices, saveDefaultVoice } from '../lib/voiceLibrary';
+import { saveDefaultVoice } from '../lib/voiceLibrary';
+import { stopPreview } from '../lib/audioPreview';
 import { useTranslation } from '../../lib/i18n';
 
 // An option button. Hover is `enabled:` only and the cursor resets when
@@ -80,22 +81,8 @@ export default function AskUserCard({ step, conversationId, onAnswered, onAnswer
   const voices = useMemo(() => (rows ? null : voiceCard(q)), [q, rows]);
   const [rowPicks, setRowPicks] = useState(() => initialRowPicks(rows));
   const [moreRows, setMoreRows] = useState(false);
-  const [voicePick, setVoicePick] = useState(() => voices?.[0]?.value || '');
-  // Each card voice's ▶ plays the server's copy of its free sample, when the voice list has one.
-  const [samples, setSamples] = useState({});
-  const voiceIds = voices ? voices.map((v) => v.id).join('\n') : '';
-  useEffect(() => {
-    if (!voiceIds) return undefined;
-    const controller = new AbortController();
-    const ids = new Set(voiceIds.split('\n'));
-    fetchVoices({ signal: controller.signal })
-      .then((list) => {
-        if (controller.signal.aborted) return;
-        setSamples(Object.fromEntries(list.filter((v) => ids.has(v.id) && v.hasSample).map((v) => [v.id, true])));
-      })
-      .catch(() => {});
-    return () => controller.abort();
-  }, [voiceIds]);
+  // Nothing starts picked: tapping a voice plays it and picks it, and only "Use <name>" answers.
+  const [voicePick, setVoicePick] = useState('');
   const [library, setLibrary] = useState(false);
   const [gone, setGone] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -282,17 +269,19 @@ export default function AskUserCard({ step, conversationId, onAnswered, onAnswer
   const pickedVoice = voices?.find((v) => v.value === voicePick) || null;
   // A voice picked is also the person's default from now on.
   const sendVoice = (voice, payload) => {
+    stopPreview();
     void saveDefaultVoice({ id: voice.id, name: voice.name ?? voice.label });
     void send(payload);
   };
   const primaryAction = rows
     ? { label: t('askUser.send'), onClick: () => send({ values: orderedPicks(q, rowPicks) }), disabled: rowPicks.length === 0 || busy }
     : voices
-      ? {
-        label: pickedVoice ? t('voices.use', { name: pickedVoice.label }) : t('voices.choose'),
-        onClick: () => { if (pickedVoice) sendVoice(pickedVoice, { values: [pickedVoice.value] }); },
-        disabled: !pickedVoice || busy,
-      }
+      // Shown once a voice is picked: a pick alone never answers.
+      ? (pickedVoice ? {
+        label: t('voices.use', { name: pickedVoice.label }),
+        onClick: () => sendVoice(pickedVoice, { values: [pickedVoice.value] }),
+        disabled: busy,
+      } : null)
       : isMany
         ? { label: t('askUser.send'), onClick: () => send({ values: picked }), disabled: picked.length === 0 || busy }
         : null;
@@ -377,10 +366,16 @@ export default function AskUserCard({ step, conversationId, onAnswered, onAnswer
               id: v.value,
               name: v.label,
               traits: v.detail,
-              sample: samples[v.id] ? v.id : '',
+              // Every row has its ▶; a voice with no sample says so when tried.
+              sample: v.id,
             }))}
             value={settled ? (answer?.values?.[0] || '') : voicePick}
             onValueChange={setVoicePick}
+            previewOnPick
+            onConfirm={(value) => {
+              const voice = voices.find((v) => v.value === value);
+              if (voice && !busy && !settled) sendVoice(voice, { values: [voice.value] });
+            }}
             label={prompt.trim() || t('voices.libraryTitle')}
             disabled={settled || busy}
             keyPrefix={`card:${q.question_id || ''}`}

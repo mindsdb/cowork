@@ -11,7 +11,7 @@ import Ico from './Icons';
 import { Input, Select, Spinner, Tooltip, RadioGroup, Radio } from './ui';
 import Button from './ui/Button';
 import { Modal, ModalBody, ModalFooter, ModalHeader, ModalToolbar } from './ui/Modal';
-import { stopPreview, togglePreview, usePreviewStatus } from '../lib/audioPreview';
+import { playPreview, stopPreview, togglePreview, usePreviewFailed, usePreviewStatus } from '../lib/audioPreview';
 import { fetchVoices, filterVoices, voiceFilterChoices, voiceTraits } from '../lib/voiceLibrary';
 import { currentLocale, useTranslation } from '../../lib/i18n';
 
@@ -151,23 +151,59 @@ export function VoiceLibraryDialog({ open, onClose, onPick, selectedId = '', bus
  * Voices as one choice: each a row with its ▶, its name and what it sounds
  * like. `voices`: `{ id, name, traits?, description?, hasSample?, sample? }`:
  * `sample` is the voice id to play when `id` is a choice's value instead.
+ *
+ * With `previewOnPick` (the ask_user voice card), tapping a row also plays
+ * its sample, Space plays the focused one, and Enter calls `onConfirm(id)`:
+ * a pick never answers on its own. A row whose sample failed says so, and
+ * stays a choice.
  */
-export function VoiceChoices({ voices, value, onValueChange, label, disabled = false, keyPrefix = 'voice' }) {
+export function VoiceChoices({
+  voices, value, onValueChange, label, disabled = false, keyPrefix = 'voice', previewOnPick = false, onConfirm,
+}) {
   return (
     <RadioGroup value={value} onValueChange={onValueChange} aria-label={label} disabled={disabled} className="voice-choices">
       {voices.map((voice) => (
-        <div key={voice.id} className="voice-choice">
-          <VoicePreviewButton previewKey={`${keyPrefix}:${voice.id}`} voiceId={voice.sample ?? (voice.hasSample ? voice.id : '')} name={voice.name} />
-          <Radio value={voice.id} indicator="end" className="voice-choice-radio" disabled={disabled}>
-            <span className="voice-choice-text">
-              <span className="voice-choice-name">{voice.name}</span>
-              {(voice.traits ?? voiceTraits(voice)) ? (
-                <span className="voice-choice-traits">{voice.traits ?? voiceTraits(voice)}</span>
-              ) : null}
-            </span>
-          </Radio>
-        </div>
+        <VoiceChoice
+          key={voice.id}
+          voice={voice}
+          previewKey={`${keyPrefix}:${voice.id}`}
+          disabled={disabled}
+          previewOnPick={previewOnPick}
+          onConfirm={onConfirm}
+        />
       ))}
     </RadioGroup>
+  );
+}
+
+function VoiceChoice({ voice, previewKey, disabled, previewOnPick, onConfirm }) {
+  const { t } = useTranslation('chat');
+  const failed = usePreviewFailed(previewKey);
+  const sample = voice.sample ?? (voice.hasSample ? voice.id : '');
+  const traits = voice.traits ?? voiceTraits(voice);
+  const play = () => { if (sample) void playPreview(previewKey, sample); };
+  return (
+    <div className="voice-choice">
+      <VoicePreviewButton previewKey={previewKey} voiceId={sample} name={voice.name} />
+      <Radio
+        value={voice.id}
+        indicator="end"
+        className="voice-choice-radio"
+        disabled={disabled}
+        {...(previewOnPick ? {
+          onClick: (e) => { if (e.detail > 0) play(); },
+          onKeyDown: (e) => {
+            if (e.key === ' ') play();
+            else if (e.key === 'Enter' && !e.repeat) { e.preventDefault(); onConfirm?.(voice.id); }
+          },
+        } : {})}
+      >
+        <span className="voice-choice-text">
+          <span className="voice-choice-name">{voice.name}</span>
+          {traits ? <span className="voice-choice-traits">{traits}</span> : null}
+          {failed ? <span className="voice-choice-unavailable">{t('voices.previewUnavailable')}</span> : null}
+        </span>
+      </Radio>
+    </div>
   );
 }

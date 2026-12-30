@@ -1174,7 +1174,8 @@
       "add": {
         "music": "Musik",
         "voice": "Sprecherstimme"
-      }
+      },
+      "stemsUnavailable": "Eine Tonspur wurde nicht geladen, daher spielt die Vorschau den eigenen Mix des Videos. Angewendete Änderungen mischen ihn trotzdem neu."
     }
   }
 }

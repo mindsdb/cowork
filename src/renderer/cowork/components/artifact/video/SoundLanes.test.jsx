@@ -114,7 +114,7 @@ describe('VideoPreview with stems', () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  it('silences the video once every stem can play, and mutes a lane at once', async () => {
+  it('plays the video\'s mix until a lane changes, then the stems, with that lane muted at once', async () => {
     const user = userEvent.setup();
     const sound = {
       audio,
@@ -127,8 +127,9 @@ describe('VideoPreview with stems', () => {
     expect(made.map((a) => a.src)).toEqual(['blob:music', 'blob:voice']);
     expect(video.muted).toBe(false);
     act(() => { made.forEach((a) => a.listeners.canplay()); });
-    expect(video.muted).toBe(true);
+    expect(video.muted).toBe(false);
     await user.click(screen.getByRole('switch', { name: 'Voice in the preview' }));
+    expect(video.muted).toBe(true);
     expect(made[1].muted).toBe(true);
     expect(made[0].muted).toBe(false);
   });

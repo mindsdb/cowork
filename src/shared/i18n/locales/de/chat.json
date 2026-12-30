@@ -1117,6 +1117,7 @@
     "use": "{name} verwenden",
     "choose": "Stimme wählen",
     "more": "Weitere Stimmen",
-    "answer": "Verwende die Stimme {name} ({id})"
+    "answer": "Verwende die Stimme {name} ({id})",
+    "previewUnavailable": "Hörprobe nicht verfügbar"
   }
 }

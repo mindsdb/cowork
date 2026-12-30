@@ -20,6 +20,8 @@ const _subscribers = new Set();
 let _audio = null;
 let _state = { key: '', status: 'idle' };
 let _attempt = 0;
+// Previews that failed to play, until one plays: their rows say so.
+let _failed = new Set();
 
 function _set(next) {
   _state = next;
@@ -55,10 +57,13 @@ export function ownApiUrl(url) {
   return `${BASE}${pathPart.slice('/api/v1'.length)}${query}`;
 }
 
-/** Whether `blob` is audio by its type (an untyped one is let through: the player decides). */
+// Types a server gives a file it can't name (an .m4a or .wav it has no type for): the player decides.
+const UNNAMED_TYPES = new Set(['', 'application/octet-stream', 'binary/octet-stream']);
+
+/** Whether `blob` is audio by its type (an untyped or octet-stream one is let through: the player decides). */
 export function isAudioBlob(blob) {
-  const type = String(blob?.type || '').toLowerCase();
-  return !type || type.startsWith('audio/');
+  const type = String(blob?.type || '').toLowerCase().split(';')[0].trim();
+  return UNNAMED_TYPES.has(type) || type.startsWith('audio/');
 }
 
 async function _blobUrl(url) {
@@ -94,13 +99,18 @@ export function stopPreview() {
  * browser refused).
  */
 export async function togglePreview(key, voiceId) {
-  if (_state.key === key && _state.status !== 'idle') {
+  // A press on the one playing (or loading) stops it; one that failed tries again.
+  if (_state.key === key && (_state.status === 'playing' || _state.status === 'loading')) {
     stopPreview();
     return true;
   }
   stopPreview();
   const safe = voiceSampleUrl(voiceId);
-  if (!safe) return false;
+  if (!safe) {
+    _failed = new Set(_failed).add(key);
+    _set({ key, status: 'failed' });
+    return false;
+  }
   const attempt = _attempt;
   _set({ key, status: 'loading' });
   try {
@@ -113,12 +123,27 @@ export async function togglePreview(key, voiceId) {
     _audio.src = src;
     await _audio.play();
     if (attempt !== _attempt) return false;
+    if (_failed.delete(key)) _failed = new Set(_failed);
     _set({ key, status: 'playing' });
     return true;
   } catch {
-    if (attempt === _attempt) _set({ key, status: 'failed' });
+    if (attempt === _attempt) {
+      _failed = new Set(_failed).add(key);
+      _set({ key, status: 'failed' });
+    }
     return false;
   }
+}
+
+/** Plays preview `key` (voice `voiceId`), or leaves it playing when it already is: never stops it. */
+export function playPreview(key, voiceId) {
+  if (_state.key === key && (_state.status === 'playing' || _state.status === 'loading')) return Promise.resolve(true);
+  return togglePreview(key, voiceId);
+}
+
+/** Whether preview `key` failed the last time it was tried (until it plays). */
+export function usePreviewFailed(key) {
+  return useSyncExternalStore(_subscribe, () => _failed.has(key), () => false);
 }
 
 /** 'idle' | 'loading' | 'playing' | 'failed' for preview `key`. */
@@ -136,5 +161,6 @@ export function __resetAudioPreviewForTests() {
   _blobs.clear();
   _audio = null;
   _attempt = 0;
+  _failed = new Set();
   _state = { key: '', status: 'idle' };
 }

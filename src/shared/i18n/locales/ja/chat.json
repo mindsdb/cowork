@@ -1117,6 +1117,7 @@
     "use": "{name} を使う",
     "choose": "音声を選択",
     "more": "その他の音声",
-    "answer": "音声 {name}（{id}）を使う"
+    "answer": "音声 {name}（{id}）を使う",
+    "previewUnavailable": "プレビューを利用できません"
   }
 }

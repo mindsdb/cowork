@@ -37161,6 +37161,40 @@
       "text": "2bd85a5a68a9"
     }
   },
+  "artifacts:video.sound.stemsUnavailable": {
+    "de": {
+      "from": "f63aefa96ff3",
+      "text": "918f4b2251a8"
+    },
+    "es": {
+      "from": "f63aefa96ff3",
+      "text": "95cdd03e390c"
+    },
+    "fr": {
+      "from": "f63aefa96ff3",
+      "text": "8a9e0efedfbe"
+    },
+    "it": {
+      "from": "f63aefa96ff3",
+      "text": "b5f9ac81247b"
+    },
+    "ja": {
+      "from": "f63aefa96ff3",
+      "text": "9c536ea680a2"
+    },
+    "ko": {
+      "from": "f63aefa96ff3",
+      "text": "a51622c30343"
+    },
+    "pt-BR": {
+      "from": "f63aefa96ff3",
+      "text": "d5d7e3c3faa6"
+    },
+    "zh-CN": {
+      "from": "f63aefa96ff3",
+      "text": "ec90c100a5a8"
+    }
+  },
   "artifacts:video.sound.trackLong.music": {
     "de": {
       "from": "6eb00b4b2614",
@@ -70207,6 +70241,40 @@
     "zh-CN": {
       "from": "d8ffb35c5832",
       "text": "820b6240a419"
+    }
+  },
+  "chat:voices.previewUnavailable": {
+    "de": {
+      "from": "b99fa6c06150",
+      "text": "2f1697cce7d3"
+    },
+    "es": {
+      "from": "b99fa6c06150",
+      "text": "e4d067a40cb7"
+    },
+    "fr": {
+      "from": "b99fa6c06150",
+      "text": "2fe074657351"
+    },
+    "it": {
+      "from": "b99fa6c06150",
+      "text": "1d24f1640f57"
+    },
+    "ja": {
+      "from": "b99fa6c06150",
+      "text": "afbf3a70b37f"
+    },
+    "ko": {
+      "from": "b99fa6c06150",
+      "text": "ed0a1b786cf8"
+    },
+    "pt-BR": {
+      "from": "b99fa6c06150",
+      "text": "03d8e08e0311"
+    },
+    "zh-CN": {
+      "from": "b99fa6c06150",
+      "text": "b825ccc758e9"
     }
   },
   "chat:voices.sampleFailed": {

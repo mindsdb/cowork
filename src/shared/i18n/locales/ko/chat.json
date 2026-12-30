@@ -1117,6 +1117,7 @@
     "use": "{name} 사용",
     "choose": "음성 선택",
     "more": "음성 더 보기",
-    "answer": "음성 {name}({id}) 사용"
+    "answer": "음성 {name}({id}) 사용",
+    "previewUnavailable": "미리 듣기를 사용할 수 없음"
   }
 }
