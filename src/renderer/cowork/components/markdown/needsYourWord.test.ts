@@ -119,6 +119,54 @@ describe('readNeedsYourWord', () => {
     expect(performance.now() - started).toBeLessThan(1_000);
   });
 
+  const itemTexts = (page: string) => itemLines(page).map(line => page.split('\n')[line - 1]);
+
+  it.each([
+    ['a bullet', '- ```sh\n  {}\n  ```'],
+    ['tildes', '* ~~~\n  {}\n\n  {}\n  ~~~~'],
+    ['a number', '1. ```\n   {}\n   ```'],
+    ['a long number', '10) ```\n    {}\n    ```'],
+    ['a nested item', '- One\n  - ```\n    {}\n    ```'],
+    ['a nested item’s later line', '- One\n  - Two\n\n    ```\n    {}\n    ```'],
+    ['two marks', '- - ```\n    {}\n    ```'],
+    ['a tab', '-\t```\n\t{}\n\t```'],
+    ['a tab before the fence', '- Ran:\n\t```sh\n  {}\n\t```'],
+    ['a longer fence', '- ````\n  ```\n  {}\n  ````'],
+    ['a fence that never closes', '- ```sh\n  {}'],
+    ['a fence the next item ends', '- ```sh\n  {}\n- Passed'],
+  ])('ends a fence right after a list mark with its item, and hides nothing below it: %s', (_name, example) => {
+    const code = example.replaceAll('{}', '# A comment');
+    const page = ['## Build', '', code, '', '## Needs your word', '', '- [q1] Before?', code, '- [q2] After?', '',
+      '```', '- [q8] In a block of its own?', '```', '', '## Change log', ''].join('\n');
+    expect(itemTexts(page)).toEqual(['- [q1] Before?', '- [q2] After?']);
+    const lines = page.split('\n');
+    expect(readNeedsYourWord(page)).toMatchObject({ heading: lines.indexOf('## Needs your word') + 1, end: lines.indexOf('## Change log') + 1 });
+  });
+
+  it.each([
+    ['its first line', '- [q1] Before?', '  '],
+    ['a nested item', '- [q1] Before?\n  - One', '    '],
+    ['a nested number', '- [q1] Before?\n\n  Text.\n  1. One', '     '],
+  ])('ends a fence left open below %s with that item', (_name, item, indent) => {
+    const page = ['## Needs your word', '', item, '', `${indent}\`\`\`sh`, `${indent}pytest`, '', '- [q2] After?', '',
+      '```', '- [q8] In a block of its own?', '```'].join('\n');
+    expect(itemTexts(page)).toEqual(['- [q1] Before?', '- [q2] After?']);
+  });
+
+  it('keeps a fence whose line is indented four or more past its item’s text as text', () => {
+    expect(itemLines('- One\n\n      ```\n\n## Needs your word\n\n- [q1] One?')).toEqual([7]);
+    expect(itemLines('-     ```\n\n## Needs your word\n\n- [q1] One?')).toEqual([5]);
+  });
+
+  it('reads a two-megabyte page of lists in linear time', () => {
+    for (const line of ['- '.repeat(1_000) + '\n', '- '.repeat(1_000_000), '- [q1] One?\n  - ```sh\n    x\n', '\t- a\n', '1. ```\n']) {
+      const page = line.repeat(Math.floor(2 * 1024 * 1024 / line.length)) + '\n\n## Needs your word\n\n- [q1] Below?';
+      const started = performance.now();
+      expect(itemTexts(page)).toEqual(['- [q1] Below?']);
+      expect(performance.now() - started).toBeLessThan(1_000);
+    }
+  });
+
   it('numbers lines split at CRLF, a lone CR or LF, as the reader numbers them', () => {
     const page = '## Needs your word\r- [q1] One.\r\n- [q2] Two.\n- [q3] Three.\r\r- [q4] Five.';
     expect(itemLines(page)).toEqual([2, 3, 4, 6]);

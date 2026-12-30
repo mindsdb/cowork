@@ -24,6 +24,9 @@ const ITEM_KEY = /^\[q[1-9][0-9]*\] /;
 /* An item's key as a link's text, when the page defines `[qN]` as a link reference. */
 const KEY_TEXT = /^q[1-9][0-9]*$/;
 const LEVEL_1_OR_2_HEADING = /^ {0,3}#{1,2}(?:[ \t]|$)/;
+/* A list mark, with the spaces between it and its item's text, read from the
+   column `lastIndex` names. */
+const LIST_MARK = / {0,3}(?:[-*+]|[0-9]{1,9}[.)])(?: {1,4}(?=[^ ])| (?= )| ?$)/y;
 const COMMENT_OPEN = '<!--';
 const COMMENT_CLOSE = '-->';
 /* Lines end at CRLF, a lone CR or LF, as micromark and CodeMirror count them. */
@@ -41,6 +44,12 @@ export interface NeedsYourWordSection {
   items: Set<number>;
   /* The items that wait on the user: no answer line under them before the next item. */
   open: Set<number>;
+}
+
+/* The line with each tab written as the spaces it takes, up to the next column
+   that is a multiple of four. */
+function expandTabs(line: string): string {
+  return line.split('\t').reduce((text, part) => text + ' '.repeat(4 - text.length % 4) + part);
 }
 
 /* How many spaces start the line. Each check below walks the line once, so a
@@ -99,44 +108,78 @@ function opensComment(line: string): number {
   return indent <= 3 && line.startsWith(COMMENT_OPEN, indent) ? indent + COMMENT_OPEN.length : -1;
 }
 
+/* What is open where a read of the page has come to, line by line. */
+interface Place {
+  /* The column where the text of each open list item starts, the outermost
+     item first. */
+  items: readonly number[];
+  /* What closes the open block: the fence's marker, `-->`, or null when no
+     block is open. */
+  marker: string | null;
+}
+
+/* The place below a line, and whether a code fence or a comment holds the line. */
+interface ReadLine {
+  place: Place;
+  hidden: boolean;
+}
+
+/* Reads one line that stands at `place`, as the sidecar's `_read_line` does.
+   As in Markdown, a fence can open right after a list mark, and one that
+   opens in a list item ends with the item, at the first line indented less
+   than the item's text. */
+function readLine(line: string, place: Place): ReadLine {
+  if (place.marker === COMMENT_CLOSE) {
+    return { place: line.includes(COMMENT_CLOSE) ? { items: place.items, marker: null } : place, hidden: true };
+  }
+  if (!line.trim()) return { place, hidden: place.marker !== null };
+  const text = expandTabs(line);
+  const indent = leadingSpaces(text);
+  let { items, marker } = place;
+  if (items.length > 0 && items[items.length - 1] > indent) {
+    items = items.filter(column => column <= indent);
+    marker = null;
+  }
+  let column = items.length > 0 ? items[items.length - 1] : 0;
+  if (marker !== null) return { place: { items, marker: closesFence(text.slice(column), marker) ? null : marker }, hidden: true };
+  const marks: number[] = [];
+  LIST_MARK.lastIndex = column;
+  while (LIST_MARK.test(text)) {
+    column = LIST_MARK.lastIndex;
+    marks.push(column);
+  }
+  if (marks.length > 0) items = [...items, ...marks];
+  const fence = opensFence(text.slice(column));
+  if (fence !== null) return { place: { items, marker: fence }, hidden: true };
+  const commentFrom = opensComment(line);
+  if (commentFrom < 0) return { place: { items, marker: null }, hidden: false };
+  /* A comment that closes on its own line hides only that line. */
+  return { place: { items, marker: line.includes(COMMENT_CLOSE, commentFrom) ? null : COMMENT_CLOSE }, hidden: true };
+}
+
 /**
  * The page's first "Needs your word" section, or null when it has none. The
  * section starts at a line that is exactly its heading, outside fenced code
  * and HTML comments, and ends at the next level-1 or level-2 ATX heading.
- * Lines inside fenced code or an HTML comment never count. An HTML comment
- * opens at a line that starts with `<!--` after up to three spaces, outside a
- * fence, and runs to the first `-->` after that `<!--`, or to the page's end.
- * One pass over the lines, so a large page with many unclosed fences or long
- * lines reads in linear time.
+ * Lines inside fenced code or an HTML comment never count. A fence in a list
+ * item ends with the item, and any other fence that never closes runs to the
+ * page's end. An HTML comment opens at a line that starts with `<!--` after up
+ * to three spaces, outside a fence, and runs to the first `-->` after that
+ * `<!--`, or to the page's end. One pass over the lines, so a large page with
+ * many unclosed fences or long lines reads in linear time.
  */
 export function readNeedsYourWord(markdown: string): NeedsYourWordSection | null {
   let section: NeedsYourWordSection | null = null;
-  let fence: string | null = null;
-  let comment = false;
+  let place: Place = { items: [], marker: null };
   const keys = new Set<string>();
   /* The open item an answer line below it would close. */
   let current: number | null = null;
   const lines = markdown.split(LINE_BREAK);
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index];
-    if (fence !== null) {
-      if (closesFence(line, fence)) fence = null;
-      continue;
-    }
-    if (comment) {
-      if (line.includes(COMMENT_CLOSE)) comment = false;
-      continue;
-    }
-    const commentFrom = opensComment(line);
-    if (commentFrom >= 0) {
-      comment = line.indexOf(COMMENT_CLOSE, commentFrom) < 0;
-      continue;
-    }
-    const marker = opensFence(line);
-    if (marker) {
-      fence = marker;
-      continue;
-    }
+    const read = readLine(line, place);
+    place = read.place;
+    if (read.hidden) continue;
     if (section) {
       if (LEVEL_1_OR_2_HEADING.test(line)) {
         section.end = index + 1;
