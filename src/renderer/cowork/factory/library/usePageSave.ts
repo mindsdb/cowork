@@ -105,6 +105,9 @@ export interface UsePageSave {
      so a noteChange() right after already writes them. */
   rebase(baseVersion: number, body?: string, file?: DraftFile): void;
   clearRace(): void;
+  /* Takes the page's `version`, which holds the draft's text as `body`, as the
+     save of the draft, as when a save landed and its answer was lost. */
+  takeLanded(version: number, body: string): void;
   /* The stored body of `baseVersion`, when the window holds it: the text the
      tray quotes. The snapshot's own, so a render that reads both agrees. */
   stored: StoredBody | null;
@@ -228,6 +231,11 @@ const closingSaves = new Set<ClosingSave>();
 
 /* The newest version this window saved of each page. */
 const landedVersions = new Map<string, number>();
+
+/* Records a version that holds a save of this window's. */
+export function recordLandedSave(pageId: string, version: number): void {
+  landedVersions.set(pageId, Math.max(landedVersions.get(pageId) ?? version, version));
+}
 
 /*
  * Waits for the saves the page's closed editors sent, and answers the newest
@@ -455,6 +463,19 @@ class PageSaver {
     this.emit();
   };
 
+  /* Nothing is left to send or to confirm. A post still on its way ends as
+     its answer comes, and a failure of it says nothing about the draft. The
+     version it replaced is the one before it, as the lost answer's
+     `concurrent_with` said when that one is newer than the draft's base. */
+  takeLanded = (version: number, body: string): void => {
+    this.stopIdle();
+    this.unconfirmed = null;
+    this.failure = null;
+    const replaced = version - 1;
+    this.saved({ version, concurrent_with: replaced > this.base ? replaced : null }, this.revision, body);
+    this.emit();
+  };
+
   private saveRun(): Promise<void> {
     if (this.queued) return this.queued;
     if (this.running) {
@@ -516,8 +537,9 @@ class PageSaver {
     try {
       this.saved(await savePageVersion(this.pageId, save), revision, body);
     } catch (error) {
-      /* A Library merge may have superseded this request before it failed. */
-      if (this.settings.getHeadVersion && base < this.base) return;
+      /* The page may have shown that this save landed (takeLanded), or a
+         Library merge may have superseded it, before it failed. */
+      if (this.savedRevision === revision || (this.settings.getHeadVersion && base < this.base)) return;
       this.failure = saveFailure(error);
       if (mayHaveSaved(error)) this.unconfirmed = { save, revision };
       else this.refused = revision;
@@ -569,7 +591,7 @@ class PageSaver {
     this.own = new Set([...this.own, version]);
     if (concurrent_with !== null && !this.own.has(concurrent_with)) this.race = { first: concurrent_with, second: version };
     this.savedVersion = version;
-    landedVersions.set(this.pageId, Math.max(landedVersions.get(this.pageId) ?? version, version));
+    recordLandedSave(this.pageId, version);
     this.successor()?.adopt(version);
     this.keep(revision);
   }
@@ -689,6 +711,7 @@ export function usePageSave({
     retry: saver.retry,
     rebase: saver.rebase,
     clearRace: saver.clearRace,
+    takeLanded: saver.takeLanded,
     storedNow: saver.storedNow,
     close: saver.close,
     suspendAutoSave: saver.suspendAutoSave,

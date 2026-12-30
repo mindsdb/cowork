@@ -984,6 +984,45 @@ it('posts nothing as the editor closes on text the sidecar just refused, and pos
   ]);
 });
 
+it('counts a save the page showed as landed as saved, whatever its answer says later, and builds the next one on it', async () => {
+  answers = ['hold', created(7)];
+  const { result } = render();
+  edit(result, 'Draft');
+  act(() => { void result.current.save(); });
+  act(() => result.current.takeLanded(6, 'Draft'));
+  expect(readPageDraft(PAGE)).toBeNull();
+  await act(async () => { held[0](new TypeError('Failed to fetch')); });
+  await wait(IDLE_MS);
+  expect(result.current.state).toEqual({ kind: 'saved', version: 6 });
+  edit(result, 'Draft, longer');
+  await act(() => result.current.save());
+  expect(posts()).toEqual([{ base_version: 5, body_markdown: 'Draft' }, { base_version: 6, body_markdown: 'Draft, longer' }]);
+});
+
+it('sends a lost save no second time once the page shows that it landed', async () => {
+  answers = [new DOMException('The operation timed out.', 'TimeoutError'), created(7)];
+  const { result } = render();
+  edit(result, 'Draft');
+  await act(() => result.current.save());
+  act(() => result.current.takeLanded(6, 'Draft'));
+  expect(result.current.state).toEqual({ kind: 'saved', version: 6 });
+  expect(result.current.race).toBeNull();
+  edit(result, 'Draft, longer');
+  await act(() => result.current.save());
+  expect(posts().slice(1)).toEqual([{ base_version: 6, body_markdown: 'Draft, longer' }]);
+});
+
+it('names the version a lost save replaced once the page shows that it landed', async () => {
+  answers = [new DOMException('The operation timed out.', 'TimeoutError')];
+  const { result } = render();
+  edit(result, 'Draft');
+  await act(() => result.current.save());
+  /* Build saved version 6 before the save landed as version 7. */
+  act(() => result.current.takeLanded(7, 'Draft'));
+  expect(result.current.race).toEqual({ first: 6, second: 7 });
+  expect(result.current.baseVersion).toBe(7);
+});
+
 it('settles a page once the save its closed editor sent ends, with the newest version the window saved', async () => {
   answers = ['hold'];
   const pageId = 'pg_settled';

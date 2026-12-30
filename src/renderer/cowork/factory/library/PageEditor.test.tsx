@@ -127,6 +127,7 @@ const pastedThenReadOnly = shownTwice('p60');
 const pastedThenArchived = shownTwice('p61');
 const pastedThenSent = shownTwice('p62');
 const archivedRecovery = shownTwice('p63');
+const pastedThenLanded = shownTwice('p66');
 const pastedThenDiscarded = shownTwice('p37');
 /* The same for an image dropped on the editor. */
 const droppedThenSaved = shownTwice('p43');
@@ -2789,6 +2790,32 @@ it.each([
   await settledPageSaves(summary.page_id);
   expect(state.saves).toEqual([]);
   expect(readPageDraft(summary.page_id)?.text).toContain('![trace](' + IMAGE_LINK + ')');
+});
+
+it('counts a draft as unsaved while its image is on its way, though the page holds the text typed so far', async () => {
+  const summary = pastedThenLanded;
+  const state = sidecar(summary, [PAGE_1]);
+  const upload = hold();
+  const posted = storesImages(IMAGE_LINK, upload.wait);
+  const show = (head: number) => <LibraryPage {...pageProps} summary={{ ...summary, head_version: head }} />;
+  const page = render(show(1));
+  const view = await openEditor();
+  append(view, 'Mine.\n');
+  agentSaves(state, PAGE_1 + 'Mine.\n', { actor: YOU, base: 1 });
+  pasteImage(view.contentDOM, pngFile('trace.png'));
+  await waitFor(() => expect(posted).toHaveLength(1));
+  page.rerender(show(2));
+  await screen.findByRole('button', { name: 'Merge' });
+
+  let saved: boolean | null = null;
+  await act(async () => { saved = await saveOpenPageEdit(summary.page_id, { overNewer: false }); });
+  expect(saved).toBe(false);
+  expect(readPageDraft(summary.page_id)).toMatchObject({ baseVersion: 1, text: PAGE_1 + 'Mine.\n' });
+  await upload.release();
+  await waitFor(() => expect(readPageDraft(summary.page_id)?.text).toContain('![trace](' + IMAGE_LINK + ')'));
+  await act(async () => { saved = await saveOpenPageEdit(summary.page_id, { overNewer: false }); });
+  expect(saved).toBe(false);
+  expect(state.saves).toEqual([]);
 });
 
 it.each(['before', 'after'])('restores a delayed paste when a read-only file becomes writable %s upload finishes', async when => {

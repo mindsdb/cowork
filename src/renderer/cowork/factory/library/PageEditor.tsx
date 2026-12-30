@@ -35,7 +35,7 @@ import { setViewEditSave } from './pageEditSaves';
 import { editorImagePhrases, uploadPastedImage, type ImageEditor } from './imageIntake';
 import { pageImagePaste, PendingPastes } from './pageImagePaste';
 import { LibraryImageContext } from './pageImages';
-import { attachmentNameOf, pageGroup, readVersion, type PageDetail, type PageVersion, type PageVersionDetail } from './pages';
+import { attachmentNameOf, pageGroup, readPage, readVersion, type PageDetail, type PageVersion, type PageVersionDetail } from './pages';
 import { formatMegabytes } from './sourcePages';
 import type { StatusLine } from './StatusRegion';
 import type { ReaderTray } from './trayReader';
@@ -44,7 +44,7 @@ import { threeWayMerge, type MergeClash } from './threeWayMerge';
 import { useNewerVersion } from './useNewerVersion';
 import { usePageImages } from './usePageImages';
 import {
-  DRAFT_IDLE_MS, settledPageSaves, usePageSave, type SaveFailure, type SaveOutcome, type SaveState, type StoredBody,
+  DRAFT_IDLE_MS, recordLandedSave, settledPageSaves, usePageSave, type SaveFailure, type SaveOutcome, type SaveState, type StoredBody,
 } from './usePageSave';
 import type { VersionList } from './useVersionList';
 import { VersionDiff } from './VersionDiff';
@@ -174,6 +174,10 @@ interface OpenEdit {
   /* Stores the draft for something about to quote the page, and answers the
      page's newest stored text. */
   store: () => Promise<StoredEdit>;
+  /* Takes `page`, whose newest version holds the draft's text, as the draft's
+     save. Answers false where the draft may still differ: its opening is
+     still checking it, or an image is on its way into it. */
+  takeLanded: (page: PageDetail) => boolean;
 }
 
 /* What an edit's store() left: the page's newest stored text, or why the
@@ -247,15 +251,35 @@ export interface SaveOpenPageEditOptions {
  * of an edit that just closed, so a read of the page that follows holds what
  * the user typed. A to-do's Start reads its note after this, and Plan's Sign
  * off and a ticket's Create wait for their User story's. It answers false
- * while the window still holds a draft of the page: a save failed, a newer
- * version waits for its merge, or an edit that is opening still checks the
- * draft it found. The read that follows then gets the page as it was stored.
+ * while the window still holds a draft that the page's newest version lacks: a
+ * save failed, a newer version waits for its merge, or an edit that is opening
+ * still checks the draft it found. The read that follows then gets the page as
+ * it was stored.
  */
 export async function saveOpenPageEdit(pageId: string, { overNewer = true }: SaveOpenPageEditOptions = {}): Promise<boolean> {
   const open = openEdits.get(pageId);
   if (open) await (overNewer ? open.save() : open.store());
   await settledPageSaves(pageId);
-  return readPageDraft(pageId) === null;
+  if (readPageDraft(pageId) === null) return true;
+  /* An open edit's own save or store compared its draft with the page. */
+  return !openEdits.has(pageId) && await endLandedDraft(pageId);
+}
+
+/*
+ * Reads the page once, and ends the window's draft of it when the page's
+ * newest version holds the draft's text, as when a save landed and its answer
+ * was lost. Answers whether the window holds no draft of the page any more.
+ */
+async function endLandedDraft(pageId: string): Promise<boolean> {
+  const page = await readPage(pageId, new AbortController().signal).catch(() => null);
+  const draft = readPageDraft(pageId);
+  if (draft === null) return true;
+  if (page === null || !holdsPageText(draft, page)) return false;
+  const edit = openEdits.get(pageId);
+  if (edit) return edit.takeLanded(page);
+  clearPageDraft(pageId);
+  recordLandedSave(pageId, page.version);
+  return true;
 }
 
 /* Whether an edit of the page is open in the window. */
@@ -644,7 +668,7 @@ export function PageEditSession({
      first. The idle and closing saves check both, even after a paste. */
   const knownHead = useRef(headVersion);
   const {
-    state, baseVersion, ownVersions, race, noteChange, save: saveDraft, retry, rebase, clearRace, close,
+    state, baseVersion, ownVersions, race, noteChange, save: saveDraft, retry, rebase, clearRace, takeLanded, close,
     saveIfCurrent, suspendAutoSave, draftFailure, stored, storedNow,
   } = usePageSave({
     pageId: opened.page_id,
@@ -738,6 +762,7 @@ export function PageEditSession({
   /* The session's save, which saveOpenPageEdit() runs. */
   const latestSave = useRef<(() => Promise<SaveOutcome>) | null>(null);
   const latestStore = useRef<() => Promise<StoredEdit>>(null);
+  const latestTakeLanded = useRef<(page: PageDetail) => boolean>(null);
   useEffect(() => {
     const edit: OpenEdit = {
       finish: handOverRestored => {
@@ -745,10 +770,14 @@ export function PageEditSession({
         else holdRestored(false);
         void close().then(outcome => finished.current(outcome));
       },
-      save: async () => { await latestSave.current?.(); },
+      save: async () => {
+        const left = await latestSave.current?.();
+        if (left?.state.kind === 'failed') await endLandedDraft(opened.page_id);
+      },
       store: async () => ({
         ...await latestStore.current?.() ?? { save: 'failed', stored: null }, attachmentName: attachmentNameOf(opened),
       }),
+      takeLanded: landed => latestTakeLanded.current?.(landed) ?? false,
     };
     finishOpenEdit(opened.page_id, false);
     openEdits.set(opened.page_id, edit);
@@ -918,23 +947,35 @@ export function PageEditSession({
   const newestNow = useCallback(() => newerBody(storedNow(), read), [storedNow, read]);
   const latestBody = useRef(newestNow);
   useLayoutEffect(() => { latestBody.current = newestNow; }, [newestNow]);
+  useLayoutEffect(() => {
+    latestTakeLanded.current = landed => {
+      if (opening.kind === 'checking' || pastes.pending()) return false;
+      holdRestored(false);
+      setOpening(withoutNotice);
+      baseBody.current = { version: landed.version, body: landed.body_markdown };
+      takeLanded(landed.version, landed.body_markdown);
+      return true;
+    };
+  }, [opening.kind, pastes, holdRestored, takeLanded]);
   /* A draft someone else's version waits beside stays as it is: a save from
-     the older version would leave that version's lines out of the page. */
+     the older version would leave that version's lines out of the page. A
+     version that holds the draft's own text is its save, though. */
   const store = useCallback(async (): Promise<StoredEdit> => {
     const dirty = opening.kind === 'checking' || restored || pastes.pending() || (state.kind !== 'clean' && state.kind !== 'saved');
     if (!dirty) return { save: 'saved', stored: newestNow() };
-    if (newer !== null || headVersion > baseVersion && !ownVersions.has(headVersion)) return { save: 'newer', stored: newestNow() };
-    const result = await afterPastes(() => {
+    const waits = newer !== null || headVersion > baseVersion && !ownVersions.has(headVersion);
+    const result = waits ? null : await afterPastes(() => {
       /* The upload may have outlasted a new page read or version list.
          Check again before handing any recovered text to the saver. */
       if (knownHead.current > (storedNow()?.version ?? baseVersion)) return null;
       keepRestored();
       return libraryPage ? saveIfCurrent() : saveDraft();
     });
-    if (!result) return { save: 'newer', stored: latestBody.current() };
-    return { save: result.state.kind === 'failed' ? 'failed' : 'saved', stored: latestBody.current() };
+    const left: DraftSave = !result ? 'newer' : result.state.kind === 'failed' ? 'failed' : 'saved';
+    const save = left !== 'saved' && await endLandedDraft(opened.page_id) ? 'saved' : left;
+    return { save, stored: latestBody.current() };
   }, [opening.kind, restored, pastes, state.kind, newestNow, newer, headVersion, baseVersion, ownVersions,
-    afterPastes, storedNow, keepRestored, libraryPage, saveIfCurrent, saveDraft]);
+    afterPastes, storedNow, keepRestored, libraryPage, saveIfCurrent, saveDraft, opened]);
   useLayoutEffect(() => { latestStore.current = store; }, [store]);
 
   const saveBeforeArchive = () => afterPastes(saveIfCurrent);
