@@ -828,6 +828,7 @@
   },
   "browser": {
     "close": "Cerrar navegador",
+    "resize": "Cambiar el tamaño del navegador",
     "shared": "Modo navegador",
     "title": "Navegador",
     "unreachable": "No se puede acceder al navegador",
@@ -876,6 +877,7 @@
     "done": "Listo",
     "takeOver": "Tomar el control",
     "newTab": "Pestaña nueva",
+    "closeTab": "Cerrar {tab}",
     "closedTitle": "El navegador de esta tarea está cerrado",
     "closedDescription": "{agent} lo vuelve a abrir cuando lo necesita.",
     "squeezed": "Agranda la ventana para ver la página",
@@ -924,6 +926,7 @@
       "thisTask": "Esta tarea",
       "held": "Tienes este navegador: sus pestañas aparecen cuando lo devuelvas.",
       "showing": "Visible",
+      "closeTab": "Cerrar una pestaña (guardada para después)",
       "closeOthers": "{count, plural, one {Cerrar la otra pestaña (guardada para después)} other {Cerrar las otras # pestañas (guardadas para después)}}",
       "noneMine": "No hay ningún navegador abierto para esta tarea.",
       "reopen": "Reabrir {tab}",
