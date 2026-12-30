@@ -4,12 +4,13 @@ const tr = (key, vars) => i18n.t(`messages.browserSession.${key}`, { ns: 'projec
 /* The shared browser: the agent opened the person's browser, and on the web
    the chat shows its live viewer beside the conversation.
 
-   The server sends `response.browser_session_opened {session_id}`. It becomes
-   a `Browser` step on the turn, so it persists and replays with the
-   conversation like an artifact card. `show: true` on the event is the agent
-   asking the app to open the pane: the step counts those in `showSeq`. The step keeps the session id alone:
-   the web pane mints its own viewer link through POST /browse/embed each time
-   it shows the viewer, because the browser router honors a link once. */
+   The server sends `response.browser_session_opened {session_id, show?}`. It
+   becomes a `Browser` step on the turn, so it persists and replays with the
+   conversation like an artifact card. `show: true` is the agent asking the
+   app to open the pane, and the step counts those in `showSeq`. The step
+   keeps no viewer link: the web pane mints its own through POST /browse/embed
+   each time it shows the viewer, because the browser router honors a link
+   once. */
 
 export const BROWSER_BADGE = 'Browser';
 
