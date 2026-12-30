@@ -8,6 +8,7 @@ import { once } from 'node:events';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { basename, join, resolve } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { installHookShim, installCodexShellHelper, installSendGateHelper, packagedRelayClient } from '../dist/main/main/factory/hook-shim.js';
 import { startHookRelay } from '../dist/main/main/factory/hook-relay.js';
 import { LINUX_HOOK_SWITCHES } from '../dist/main/shared/factory-launch-checks.js';
@@ -35,6 +36,8 @@ const permission = { hookSpecificOutput: { hookEventName: 'PermissionRequest', d
 const context = { hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: 'preview hook fixture' } };
 const sendRefused = 'The preview fixture refuses this session.';
 const observed = [];
+// How long the stand-in may take to read the last hooks once they have ended.
+const LATE_HOOKS_MS = 5_000;
 const sendQuestions = [];
 const server = createServer(async (request, response) => {
   const sendGate = request.url === '/api/v1/factory/hooks/send-gate';
@@ -119,7 +122,18 @@ try {
     report(inTurn, 'in turn');
     // As when many agents work at once, on a computer with few cores.
     report(await Promise.all(Array.from({ length: 20 }, timed)), 'at once');
-    assert.equal(observed.length, expected.length, form + ': hooks that reached the sidecar');
+    await allObserved(form);
+  }
+
+  // A progress hook gives up 2.5 s after its process starts and exits 0
+  // (cowork-hook.ts's OBSERVATION_DEADLINE_MS). On a busy computer its request
+  // may still wait for the stand-in then, which reads it a moment later. A hook
+  // that took the whole 2.5 s to start sent nothing, so it never arrives.
+  async function allObserved(form) {
+    const end = performance.now() + LATE_HOOKS_MS;
+    while (observed.length < expected.length && performance.now() < end) await sleep(50);
+    assert.equal(observed.length, expected.length,
+      `${form}: ${observed.length} of ${expected.length} hooks reached the sidecar, ${LATE_HOOKS_MS / 1000} s after the last one ended. A hook that takes 2.5 s to start sends nothing.`);
   }
 
   async function checkRelay() {

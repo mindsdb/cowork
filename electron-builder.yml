@@ -142,7 +142,10 @@ nsis:
   perMachine: false
 
 linux:
-  icon: icon.png
+  # .icns, not the PNG: electron-builder installs a PNG at its own 1024px size
+  # alone, which the hicolor icon theme has no folder for, so docks show a
+  # generic icon. From an .icns it writes 16, 24, 32, 48, 64, 128, 256 and 512.
+  icon: icon.icns
   category: Development
   maintainer: MindsDB <hello@mindsdb.com>
   # Avoid the legacy package.json name ("anton") leaking into the package
