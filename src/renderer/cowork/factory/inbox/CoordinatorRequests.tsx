@@ -89,7 +89,8 @@ function answersOff(ask: FactoryAsk, epoch: number): FactoryAsk {
  * request stands. When `listed` is a held snapshot, a request whose
  * projection closed, or whose fields that decide its row differ from the
  * held ones, or that `latest` no longer reads as a coordinator's request,
- * keeps its place with its answers off; with `restored`, the held snapshot
+ * keeps its place with its answers off, and a closed Replace or Restart
+ * draws the window's last copy of it; with `restored`, the held snapshot
  * is a restored store's, which the user never read, and every request's
  * answers are off.
  */
@@ -106,7 +107,14 @@ export function coordinatorRequests(listed: InboxSnapshot | null, latest: InboxS
       && row.storeEpoch === listed.epoch);
     const current = Boolean(live) && !restored
       && (!held || (requestRevision(live!) === requestRevision(ask) && requestStanding(live!, latest?.sessions ?? []) === standing));
-    return { ask: current ? live! : answersOff(live ?? ask, listed.epoch), current, standing };
+    /* A Replace or a Restart that closed while the list holds draws the
+       window's last copy of it, whose line says how the user's answer went on:
+       the held copy predates that answer and would offer Replace again. Any
+       other closed request keeps the held copy, whose buttons keep their place. */
+    const newest = live ?? (isOneOf(COORDINATOR_LIFECYCLE_KINDS, ask.kind)
+      ? asks.find(row => row.ask_id === ask.ask_id && askProjectionKey(row) === key && row.storeEpoch === listed.epoch)
+      : undefined);
+    return { ask: current ? live! : answersOff(newest ?? ask, listed.epoch), current, standing };
   });
 }
 

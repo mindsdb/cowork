@@ -3432,6 +3432,26 @@ describe("the coordinators' requests", () => {
     expect(within(requestRow(/^Couldn’t start the new coordinator/)).getByRole('button', { name: 'Retry' })).toBeEnabled();
   });
 
+  it('draws a Replace that closed while the list holds from its last copy, so the row never offers Replace again', async () => {
+    const offer = ask('replace', { kind: 'coordinator_replace', session_id: 'coord-1', opened_seq: 40, opened_at: minutesAgo(5), proposal: REPLACE });
+    state = snapshot({ sessions: [coordinator('coord-1')], open_asks: [offer] });
+    render(<Window />);
+    await openStream();
+    await findRequestRow(/^Replace the coordinator\?/);
+    /* The pointer stays on the row the user clicked Replace in. */
+    fireEvent.pointerEnter(screen.getByTestId('factory-work-items'));
+    await frame({ ...state, as_of_seq: 41, open_asks: [{ ...offer, sent_at: minutesAgo(0), coordinator_writing: true }] }, 'ask.updated');
+    await findRequestRow(/^Writing its note/);
+    /* The new coordinator started, which closes the Replace. */
+    await frame({ ...state, as_of_seq: 42, open_asks: [] }, 'ask.answered', { ask_id: 'replace', opened_seq: 40, decision: 'start' });
+    expect(await screen.findByRole('button', { name: '1 update · show it' })).toBeVisible();
+    const row = requestRow(/^Writing its note/);
+    expect(within(row).queryByRole('button', { name: 'Replace' })).toBeNull();
+    expect(requestTexts().filter(text => text?.startsWith('Replace the coordinator?'))).toEqual([]);
+    leaveList();
+    await waitFor(() => expect(requestRows()).toEqual([]));
+  });
+
   it("keeps a row whose answer failed in its place, so the next request's Allow once never moves under the pointer", async () => {
     state = snapshot({ sessions: [coordinator('coord-1')], open_asks: [
       permission('perm-a', 'touch a.txt', { opened_seq: 40, opened_at: minutesAgo(5) }),
