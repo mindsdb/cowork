@@ -634,6 +634,19 @@ it('drops the refusal of a draft without the signed plan once a merge takes that
   expect(result.current.state).toEqual({ kind: 'saved', version: 7 });
 });
 
+it('stops naming its last save once the page moves on to a version another writer saved', async () => {
+  answers = [created(6), created(9)];
+  const { result } = render();
+  edit(result, 'Mine');
+  await act(() => result.current.save());
+  expect(result.current.state).toEqual({ kind: 'saved', version: 6 });
+  act(() => result.current.rebase(8, 'The plan'));
+  expect(result.current.state).toEqual({ kind: 'clean' });
+  edit(result, 'The plan, and mine');
+  await act(() => result.current.save());
+  expect(result.current.state).toEqual({ kind: 'saved', version: 9 });
+});
+
 it('keeps a draft in storage at every step of a merge that moves it onto a new version, and each disk write sees one', async () => {
   const merged = 'Ten minutes of typing, merged with Build';
   /* The page's stored draft keys, and the text of the draft on the new

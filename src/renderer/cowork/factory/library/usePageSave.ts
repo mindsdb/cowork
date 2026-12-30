@@ -441,7 +441,9 @@ class PageSaver {
      The draft that moves holds the editor's text now, which the caller sets
      to the merged text before it rebases. The text of the last noteChange()
      lacks the new version's lines, and a crash before the next write would
-     restore it as a draft on that version. */
+     restore it as a draft on that version.
+     The page then shows a version this window didn't save, so the line that
+     names its last save goes. */
   rebase = (baseVersion: number, body?: string, file?: DraftFile): void => {
     if (file) this.settings = { ...this.settings, separator: file.separator, bom: file.bom };
     if (baseVersion < this.base && this.own.has(this.base)) return;
@@ -451,6 +453,7 @@ class PageSaver {
       this.unconfirmed = null;
     }
     this.base = baseVersion;
+    if (this.savedVersion !== null && this.savedVersion < baseVersion) this.savedVersion = null;
     if (this.failure === 'user_story_signed') this.failure = null;
     this.baseBody = body === undefined ? null : { version: baseVersion, body };
     this.text = this.settings.getText();
