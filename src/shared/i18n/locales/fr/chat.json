@@ -828,6 +828,7 @@
   },
   "browser": {
     "close": "Fermer le navigateur",
+    "resize": "Redimensionner le navigateur",
     "shared": "Mode navigateur",
     "title": "Navigateur",
     "unreachable": "Le navigateur est injoignable",
@@ -876,6 +877,7 @@
     "done": "Terminé",
     "takeOver": "Prendre la main",
     "newTab": "Nouvel onglet",
+    "closeTab": "Fermer {tab}",
     "closedTitle": "Le navigateur de cette tâche est fermé",
     "closedDescription": "{agent} le rouvrira quand il en aura besoin.",
     "squeezed": "Agrandissez la fenêtre pour voir la page",
@@ -924,6 +926,7 @@
       "thisTask": "Cette tâche",
       "held": "Vous avez ce navigateur : ses onglets s’affichent quand vous le rendez.",
       "showing": "Affiché",
+      "closeTab": "Fermer un onglet (enregistré pour plus tard)",
       "closeOthers": "{count, plural, one {Fermer l’autre onglet (enregistré pour plus tard)} other {Fermer les # autres onglets (enregistrés pour plus tard)}}",
       "noneMine": "Aucun navigateur ouvert pour cette tâche.",
       "reopen": "Rouvrir {tab}",

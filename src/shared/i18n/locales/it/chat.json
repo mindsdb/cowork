@@ -828,6 +828,7 @@
   },
   "browser": {
     "close": "Chiudi browser",
+    "resize": "Ridimensiona il browser",
     "shared": "Modalità browser",
     "title": "Browser",
     "unreachable": "Il browser non è raggiungibile",
@@ -876,6 +877,7 @@
     "done": "Fine",
     "takeOver": "Prendi il controllo",
     "newTab": "Nuova scheda",
+    "closeTab": "Chiudi {tab}",
     "closedTitle": "Il browser di questa attività è chiuso",
     "closedDescription": "{agent} lo riaprirà quando ne avrà bisogno.",
     "squeezed": "Allarga la finestra per vedere la pagina",
@@ -924,6 +926,7 @@
       "thisTask": "Questa attività",
       "held": "Hai tu questo browser: le sue schede compaiono quando lo restituisci.",
       "showing": "Visibile",
+      "closeTab": "Chiudi una scheda (salvata per dopo)",
       "closeOthers": "{count, plural, one {Chiudi l’altra scheda (salvata per dopo)} other {Chiudi le altre # schede (salvate per dopo)}}",
       "noneMine": "Nessun browser aperto per questa attività.",
       "reopen": "Riapri {tab}",
