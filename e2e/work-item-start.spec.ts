@@ -148,7 +148,7 @@ test('shows every failed repository with Git’s words, on the row and on the ca
   await row(page).getByRole('button', { name: /^Details/ }).click();
   const card = page.getByRole('dialog', { name: /^Start Build/ });
   await expect(card.getByRole('tab', { name: /^Before Build starts/ })).toHaveAttribute('aria-selected', 'true');
-  await expect(card.getByText('Build didn’t start. Fix what Git says, or remove the repositories that failed, then click Retry.')).toBeVisible();
+  await expect(card.getByText('Build didn’t start. Fix what Git says, or remove the repositories that failed, then try again.')).toBeVisible();
   await expect(card.getByRole('group', { name: / failed$/ })).toHaveCount(2);
   /* The check can't reach the two that failed either, and the card says that once. */
   await expect(card.getByText(/couldn’t reach/)).toHaveCount(0);

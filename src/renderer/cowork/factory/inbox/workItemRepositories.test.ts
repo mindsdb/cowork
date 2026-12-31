@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { patchWorkItem, type WorkItemRepository } from '../workItems';
-import { canTakeOffRepository, forgetRepositoryRemovals, takeOffRepository } from './workItemRepositories';
+import { canTakeOffRepository, forgetRepositoryRemovals, forgetSettledRepositories, repositoriesSaving, saveRepositories, takeOffRepository } from './workItemRepositories';
 
 vi.mock('../workItems', async actual => ({ ...await actual<typeof import('../workItems')>(), patchWorkItem: vi.fn() }));
 
@@ -38,6 +38,33 @@ it('offers a removal after a branch exists only where the sidecar takes it', () 
   expect([canTakeOffRepository(branched, 'r2', true), canTakeOffRepository(branched, 'r2', false)]).toEqual([true, false]);
   const unbranched = work([repository('r1', 'main'), repository('r2', 'main')]);
   expect([canTakeOffRepository(unbranched, 'r2', true), canTakeOffRepository(unbranched, 'r2', false)]).toEqual([true, true]);
+});
+
+/* Each save names the whole list, so the later one starts from the earlier one's. */
+it('takes a repository off the list that the row still saves, and adds none back', async () => {
+  let finish!: () => void;
+  vi.mocked(patchWorkItem).mockReturnValueOnce(new Promise(resolve => { finish = () => resolve({} as never); }));
+  const item = work([repository('r1', 'main'), repository('r2', 'main'), repository('r3', 'main')]);
+  const saved = saveRepositories('wi-1', [{ resource_id: 'r1', base_branch: 'main' }, { resource_id: 'r2', base_branch: 'main' }]);
+  expect(repositoriesSaving(item)).toBe(true);
+  const removed = takeOffRepository(item, 'r1');
+  await Promise.resolve();
+  expect(patchWorkItem).toHaveBeenCalledOnce();
+  finish();
+  await Promise.all([saved, removed]);
+  expect(vi.mocked(patchWorkItem).mock.calls[1]).toEqual(['wi-1', { repositories: [{ resource_id: 'r2', base_branch: 'main' }] }]);
+});
+
+it('counts the row’s list as on its way until the snapshot holds it, and no longer once it is refused', async () => {
+  const [one, two] = [repository('r1', 'main'), repository('r2', 'main')];
+  await saveRepositories('wi-1', [{ resource_id: 'r1', base_branch: 'main' }]);
+  expect(repositoriesSaving(work([one, two]))).toBe(true);
+  expect(repositoriesSaving(work([one]))).toBe(false);
+  forgetSettledRepositories(work([one]));
+  expect(repositoriesSaving(work([one, two]))).toBe(false);
+  vi.mocked(patchWorkItem).mockRejectedValueOnce(new Error('repositories_fixed'));
+  await expect(saveRepositories('wi-1', [{ resource_id: 'r2', base_branch: 'main' }])).rejects.toThrow('repositories_fixed');
+  expect(repositoriesSaving(work([one, two]))).toBe(false);
 });
 
 it('passes on why the save was refused', async () => {

@@ -480,7 +480,7 @@ describe('Start on a Build ask', () => {
     fireEvent.click(start());
     const alert = (await screen.findByText('Cowork couldn’t make the branch in alpha-api')).closest<HTMLElement>('[role="alert"]')!;
     /* A first agent's card holds the repositories in its own row, so it offers no removal here. */
-    expect(alert).toHaveTextContent('Build didn’t start. Fix what Git says, then click Retry.');
+    expect(alert).toHaveTextContent('Build didn’t start. Fix what Git says, then try again.');
     expect(within(alert).getByRole('group', { name: 'alpha-api failed' })).toHaveTextContent(git);
     expect(within(alert).queryByRole('button')).toBeNull();
     await waitFor(() => expect(screen.getByRole('button', { name: 'Retry' })).toBeEnabled());

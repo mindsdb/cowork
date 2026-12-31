@@ -1915,7 +1915,7 @@
     "checkedOut": "Primeiro tire {repo} de {branch}: Corrigir meu PR trabalha nessa branch em uma pasta própria.",
     "diverged": "Sua {branch} tem commits que o PR não tem. Faça push deles ou remova-os primeiro.",
     "invalid": "O Git não pode usar isto como nome de branch. Edite-o para ativar Iniciar.",
-    "unanswered": "O Cowork não conseguiu criar a branch. Clique em Tentar de novo.",
+    "unanswered": "O Cowork não conseguiu criar a branch. Tente novamente.",
     "uncheckable": "O Cowork não conseguiu verificar o nome. Iniciar verifica de novo.",
     "noRepository": {
       "title": "Adicione um repositório a este projeto",
@@ -1948,8 +1948,8 @@
       "group": "Falha em {repo}",
       "remove": "Remover deste item de trabalho",
       "removeNamed": "Remover {repo} deste item de trabalho",
-      "fix": "{agent} não iniciou. Corrija o que o Git informa e clique em Tentar de novo.",
-      "fixOrRemove": "{count, plural, one {{agent} não iniciou. Corrija o que o Git informa, ou remova o repositório que falhou, e clique em Tentar de novo.} other {{agent} não iniciou. Corrija o que o Git informa, ou remova os repositórios que falharam, e clique em Tentar de novo.}}"
+      "fix": "{agent} não iniciou. Corrija o que o Git informa e tente novamente.",
+      "fixOrRemove": "{count, plural, one {{agent} não iniciou. Corrija o que o Git informa, ou remova o repositório que falhou, e tente novamente.} other {{agent} não iniciou. Corrija o que o Git informa, ou remova os repositórios que falharam, e tente novamente.}}"
     },
     "held": {
       "shell": "Esta versão do Cowork não consegue iniciar {agent} neste ambiente.",
@@ -1959,6 +1959,11 @@
       "reopened": "Os repositórios deste item de trabalho mudaram. Clique em Iniciar para iniciar {agent} com eles.",
       "removed": "Os repositórios deste item de trabalho mudaram. Clique em Tentar de novo para iniciar {agent} com eles.",
       "notOnThem": "Os repositórios deste item de trabalho mudaram. {agent} ainda não foi iniciado com eles."
+    },
+    "waiting": {
+      "folder": "Outro agente está trabalhando na pasta deste branch. {agent} inicia quando ele estiver ocioso.",
+      "read": "O Cowork não conseguiu ler o que {agent} precisa para iniciar. Ele tenta novamente sozinho.",
+      "notSent": "{agent} ainda não foi iniciado. O Cowork tenta novamente sozinho."
     },
     "blocked": {
       "taken": "{repo} já tem uma branch que ocupa este nome. Edite o nome em Detalhes.",
