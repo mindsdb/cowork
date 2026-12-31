@@ -171,7 +171,7 @@
       "postReview": "Publier la revue"
     },
     "signOffStarts": "Valider « {agent} » et lancer « {next} »",
-    "replacesEdit": "La user story a changé pendant que « {agent} » travaillait. Cette version reste dans « Versions ».",
+    "replacesEdit": "La user story a changé pendant que « {agent} » travaillait. Si vous validez, le plan la remplace, et cette version reste dans « Versions ».",
     "storyUnsaved": "Votre modification de la user story n’est pas enregistrée : Cowork n’a donc rien envoyé. Ouvrez la user story pour en voir la raison, puis réessayez.",
     "nextPicks": "Choix pour « {agent} » : {picks}",
     "nextPicksTitle": "Choix pour « {agent} »",
@@ -438,6 +438,8 @@
       "description": "Description",
       "descriptionLimit": "Utilisez au maximum {limit, number} caractères dans la description.",
       "savesToStory": "Une modification de la description est enregistrée dans la user story.",
+      "replacesStory": "Une modification de la description remplace toute la user story.",
+      "storyEmpty": "La user story est vide. Ajoutez son texte ici ou sur la page de l’élément de travail.",
       "status": "Statut",
       "relation": "Relation",
       "relations": {

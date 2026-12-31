@@ -841,7 +841,7 @@ describe('the snapshot', () => {
     const [status, , relation] = update.changes;
 
     it.each([
-      ticket, { ...ticket, story_version: 3 },
+      ticket, { ...ticket, story_version: 3 }, { ...ticket, story_version: 3, replaces_story: true },
       { ...ticket, team_name: 'Engineering', published: { title: 'Fix the login test', description: 'CI fails.' } },
       parts, { ...parts, team_name: 'Engineering' }, update, { ...update, team_name: 'Engineering' },
     ])('reads the whole change it approves (%j)', write => {
@@ -863,7 +863,7 @@ describe('the snapshot', () => {
     /* The card would offer a write it can't show. */
     it.each([
       { ...ticket, kind: 'comment' }, { ...ticket, team: '' }, { ...ticket, team_name: 7 }, { ...ticket, title: '' }, { ...ticket, description: null },
-      { ...ticket, priority: 5 }, { ...ticket, story_version: '3' }, { ...ticket, published: 'CI fails.' }, { ...ticket, published: { title: 'Fix the login test' } },
+      { ...ticket, priority: 5 }, { ...ticket, story_version: '3' }, { ...ticket, replaces_story: 'true' }, { ...ticket, published: 'CI fails.' }, { ...ticket, published: { title: 'Fix the login test' } },
       { ...parts, priority: undefined }, { ...parts, parent: undefined }, { ...parts, parts: [] }, { ...parts, parts: [{ ...parts.parts[0], label: '' }] },
       { ...update, issue: null }, { ...update, changes: [] }, { ...update, changes: [{ ...status, label: 'assignee' }] },
       { ...update, changes: [{ ...status, after: undefined }] },

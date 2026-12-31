@@ -734,7 +734,7 @@ it('stores the time a change hands over, such as an untouched restored draft\'s,
   expect(readPageDraft(PAGE)).toMatchObject({ text: 'Restored, then typed', savedAt: Date.now(), listedIn: 'auth' });
 });
 
-it('keeps the Description’s merge base when Retry finds that a lost save landed on an older version', async () => {
+it('keeps the User story’s merge base when Retry finds that a lost save landed on an older version', async () => {
   /* The lost save made version 6, and Build saved version 7 on top of it. */
   answers = [new DOMException('The operation timed out.', 'TimeoutError'), created(6), created(8)];
   const { result } = render();
@@ -1010,6 +1010,72 @@ it('counts a save the page showed as landed as saved, whatever its answer says l
   edit(result, 'Draft, longer');
   await act(() => result.current.save());
   expect(posts()).toEqual([{ base_version: 5, body_markdown: 'Draft' }, { base_version: 6, body_markdown: 'Draft, longer' }]);
+});
+
+it('keeps the draft saved when the answer of a save the page showed as landed comes late, and builds the next one on it', async () => {
+  answers = ['hold', created(7)];
+  const { result } = render();
+  edit(result, 'Draft');
+  let saving!: Promise<SaveOutcome>;
+  act(() => { saving = result.current.save(); });
+  /* The text comes back to what the save carries, as a later change. */
+  edit(result, 'Draft!');
+  edit(result, 'Draft');
+  act(() => result.current.takeLanded(6, 'Draft'));
+  expect(result.current.state).toEqual({ kind: 'saved', version: 6 });
+  await act(async () => {
+    held[0](created(6));
+    await saving;
+  });
+  expect(result.current.state).toEqual({ kind: 'saved', version: 6 });
+  expect(readPageDraft(PAGE)).toBeNull();
+  await wait(IDLE_MS);
+  edit(result, 'Draft, longer');
+  await act(() => result.current.save());
+  expect(posts()).toEqual([{ base_version: 5, body_markdown: 'Draft' }, { base_version: 6, body_markdown: 'Draft, longer' }]);
+});
+
+it('saves the text again when an older change of it lands late, over the version that held it', async () => {
+  answers = ['hold', created(8)];
+  const { result } = render();
+  edit(result, 'Draft');
+  let saving!: Promise<SaveOutcome>;
+  act(() => { saving = result.current.save(); });
+  /* The user takes the change back, and the page shows the same text from another writer. */
+  edit(result, 'Saved');
+  act(() => result.current.takeLanded(6, 'Saved'));
+  expect(result.current.state).toEqual({ kind: 'saved', version: 6 });
+  await act(async () => {
+    held[0](created(7, 6));
+    await saving;
+  });
+  expect(result.current.state).toEqual({ kind: 'unsaved' });
+  expect(readPageDraft(PAGE)).toMatchObject({ baseVersion: 7, text: 'Saved' });
+  await act(() => result.current.save());
+  expect(posts()[1]).toEqual({ base_version: 7, body_markdown: 'Saved' });
+  expect(result.current.state).toEqual({ kind: 'saved', version: 8 });
+});
+
+it('brings back neither the race nor the last save of a landed save when its answer comes after the page moved on', async () => {
+  answers = ['hold'];
+  const { result } = render();
+  edit(result, 'Draft');
+  let saving!: Promise<SaveOutcome>;
+  act(() => { saving = result.current.save(); });
+  /* Build saved version 6 before the save landed as version 7. */
+  act(() => result.current.takeLanded(7, 'Draft'));
+  expect(result.current.race).toEqual({ first: 6, second: 7 });
+  act(() => result.current.clearRace());
+  /* The page then takes in version 8, which Build saved. */
+  text = 'Build';
+  act(() => result.current.rebase(8, 'Build'));
+  await act(async () => {
+    held[0](created(7, 6));
+    await saving;
+  });
+  expect(result.current.race).toBeNull();
+  expect(result.current.state).toEqual({ kind: 'clean' });
+  expect(result.current.baseVersion).toBe(8);
 });
 
 it('sends a lost save no second time once the page shows that it landed', async () => {

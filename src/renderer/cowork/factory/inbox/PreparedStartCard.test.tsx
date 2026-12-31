@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -208,6 +210,13 @@ describe('Plan’s card on a prepared work item', () => {
     expect(model()).toHaveTextContent(/^Sonnet 5\.5$/);
     expect(card().querySelectorAll('.factory-start__suggested')).toHaveLength(0);
     expect(line()).toBeNull();
+  });
+
+  it('keeps the line, the tag and Start on one center line in the foot', () => {
+    const css = readFileSync(join(__dirname, 'prepared-start-card.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const rule = (selector: string) => new RegExp(`(?:^|\\n)\\.${selector} \\{([^}]*)\\}`).exec(css)?.[1] ?? '';
+    expect(rule('factory-wi-prepared__foot')).toMatch(/align-items:\s*center;/);
+    expect(rule('factory-wi-prepared__line')).not.toMatch(/align-self/);
   });
 
   /* The sidecar gives a first start no answer for Auto, so in an Auto work

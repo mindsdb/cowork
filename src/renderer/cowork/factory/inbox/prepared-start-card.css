@@ -96,9 +96,10 @@
   color: var(--ink-3);
   font-size: 12.5px;
 }
+/* The line, the tag and Start share one center line, as the board draws them. */
 .factory-wi-prepared__foot {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   gap: 12px;
   padding-top: 12px;
   border-top: 1px solid var(--line);

@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -9,7 +10,7 @@ import { readFindingsSync, retryFindingsSync } from '../workItems';
 import { agent, minutesAgo, NOW, workItemUuid } from './inboxFixtures';
 import { dateTitle, stepTimeLabel } from './inboxLabels';
 import { changeLocale } from '../../../lib/i18n';
-import { WorkItemFindings } from './WorkItemFindings';
+import { STAGE_HEADINGS, WorkItemFindings } from './WorkItemFindings';
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -107,14 +108,19 @@ it.each(['\r\n', '\r', '\n'])('counts stage decisions and dated hand-offs in doc
   expect(screen.getByRole('button', { name: 'Build’s findings 1' })).toBeVisible();
 });
 
-it("links each stage's own section and the change log in the page's order, by the stage's name in the user's language", async () => {
+/* The card's links to the page's sections, in the card's order. */
+const links = () => [...document.querySelectorAll('.factory-wi-findings__sections button')].map(button => button.textContent);
+
+it("links each stage's and session's own section and the change log in the page's order, by its name in the user's language", async () => {
   const open = vi.fn();
   const lines = [
     '# Findings · Retry the sync job', '',
     '## Plan', '', 'The retry loop never backs off.', '', '### Decisions', '', '- Keep retries.', '',
     '## Build', '', 'The fixture shares one port.', '',
+    '## Session 1', '', 'The port is free.', '',
+    '## Session 12', '', 'Another run.', '',
     '## Review', '', 'Nothing to change.', '',
-    '## Session 4', '', 'Another run.', '',
+    '## Session notes', '', 'No session wrote this.', '',
     '## Needs your word', '', '- Drop the old flag?', '',
     '## Earlier findings', '', '### Build', '', '- An older one.', '',
     '## Change log', '', '**2026-12-01 09:52** · Plan: handed off to Build.',
@@ -122,13 +128,43 @@ it("links each stage's own section and the change log in the page's order, by th
   vi.mocked(readVersion).mockResolvedValue({ ...reviewVersion, body_markdown: lines.join('\n') });
   render(<WorkItemFindings page={shared} workItemId={ID} agents={[review]} onOpenFinding={open} />);
   await screen.findByRole('button', { name: 'Plan’s findings' });
-  const links = () => [...document.querySelectorAll('.factory-wi-findings__sections button')].map(button => button.textContent);
-  expect(links()).toEqual(['Plan’s findings', 'Build’s findings', 'Review’s findings', 'Change log 1']);
-  await userEvent.click(screen.getByRole('button', { name: 'Review’s findings' }));
-  expect(open).toHaveBeenLastCalledWith(shared, lines.indexOf('## Review') + 1);
+  expect(links()).toEqual(['Plan’s findings', 'Build’s findings', 'Session 1’s findings', 'Session 12’s findings', 'Review’s findings', 'Change log 1']);
+  for (const name of ['Review', 'Session 1', 'Session 12']) {
+    await userEvent.click(screen.getByRole('button', { name: `${name}’s findings` }));
+    expect(open).toHaveBeenLastCalledWith(shared, lines.indexOf(`## ${name}`) + 1);
+  }
   await act(() => changeLocale('es'));
-  try { expect(links()[0]).toBe('Hallazgos de Planificación'); } finally { await act(() => changeLocale('en')); }
+  try {
+    expect([links()[0], links()[2]]).toEqual(['Hallazgos de Planificación', 'Hallazgos de Sesión 1']);
+  } finally { await act(() => changeLocale('en')); }
 });
+
+it("links a stage's own section alone on an older page that also holds the stage under Findings", async () => {
+  const open = vi.fn();
+  const lines = [
+    '# Findings · Retry the sync job', '',
+    '## Findings', '', '### Build', '', '#### An older finding', '', '### Session 1', '', '### Review', '', '#### A finding', '',
+    '## Build', '', 'The fixture shares one port.', '',
+    '## Session 1', '', 'The port is free.', '',
+    '## Change log',
+  ];
+  vi.mocked(readVersion).mockResolvedValue({ ...reviewVersion, body_markdown: lines.join('\n') });
+  render(<WorkItemFindings page={shared} workItemId={ID} agents={[review]} onOpenFinding={open} />);
+  await userEvent.click(await screen.findByRole('button', { name: 'Build’s findings' }));
+  expect(open).toHaveBeenLastCalledWith(shared, lines.indexOf('## Build') + 1);
+  expect(links()).toEqual(['Review’s findings 1', 'Build’s findings', 'Session 1’s findings', 'Change log']);
+});
+
+// The paired contract test supplies the sidecar that writes these headings:
+// FACTORY_SIDECAR_CHECKOUT names a cowork-server checkout.
+const sidecar = process.env.FACTORY_SIDECAR_CHECKOUT;
+it.skipIf(!sidecar)("names each stage as the paired sidecar heads its section, leaving out the agents that run no stage", () => {
+  const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c',
+    'import json; from cowork.factory.work_item_contracts import FLOW_AGENT_LABELS, STAGE_AGENTS; ' +
+    'print(json.dumps({FLOW_AGENT_LABELS[agent]: agent for agent in STAGE_AGENTS}))',
+  ], { encoding: 'utf8', timeout: 25_000 });
+  expect(Object.fromEntries(STAGE_HEADINGS)).toEqual(JSON.parse(output));
+}, 30_000);
 
 it('shows the actual destination and sync state for a linked document', async () => {
   vi.mocked(readFindingsSync).mockResolvedValue({

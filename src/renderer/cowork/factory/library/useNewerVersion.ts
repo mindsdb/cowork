@@ -58,18 +58,18 @@ function newestOther(versions: readonly PageVersion[], baseVersion: number, ownV
 /*
  * Finds a version someone else saved while the user edits: the page's agent
  * or another agent, an edit outside Cowork, or a version by the user that
- * this edit didn't save. Cowork runs one window, so such a user version comes
- * from one of three places: a Restore in this window, in the edit's own
- * Versions panel or in a pane that shows the page in Read; an Inbox answer to
- * one of the page's questions; or the answer that the sidecar writes back
- * right after this edit's own save, when that save was based on a version
- * older than the answer. Listing the versions also runs the sidecar's
- * outside-change check, which keeps an outside edit as its own version before
- * it answers. The hook lists when it mounts, when the head moves, when a save
- * is refused for a newer version (`refused`), when the window gains focus or
- * shows again, and every `intervalMs` while the window is visible. It lists
- * nothing while disconnected. Each list aborts the one before it, and a failed
- * list keeps the last answer.
+ * this edit didn't save. Such a user version comes from an action outside this
+ * edit, such as a Restore of an older version, an Inbox answer to one of the
+ * page's questions, or an edit of the User story's text on its Linear ticket's
+ * card. The sidecar may write an answer back only after this edit's own save,
+ * when that save was based on a version older than the answer. Listing the
+ * versions also runs the sidecar's outside-change check, which keeps an
+ * outside edit as its own version before it answers. The hook lists when it
+ * mounts, when the head moves, when a save is refused for a newer version
+ * (`refused`), when the window gains focus or shows again, and every
+ * `intervalMs` while the window is visible. It lists nothing while
+ * disconnected. Each list aborts the one before it, and a failed list keeps
+ * the last answer.
  */
 export function useNewerVersion({
   pageId, baseVersion, ownVersions, headVersion, connected, refused = false, intervalMs = INTERVAL_MS, history,

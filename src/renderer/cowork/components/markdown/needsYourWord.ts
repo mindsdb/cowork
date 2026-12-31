@@ -68,7 +68,8 @@ function contentEnd(line: string): number {
 }
 
 /* Whether the text holds anything but spaces and tabs, as the sidecar's
-   `strip(" \t")` reads an item's text. */
+   `strip(" \t")` reads a line and an item's text. A line that holds nothing
+   else is blank in Markdown, and any other whitespace is text. */
 function hasText(text: string): boolean {
   for (let index = 0; index < text.length; index += 1) {
     const code = text.charCodeAt(index);
@@ -132,7 +133,7 @@ function readLine(line: string, place: Place): ReadLine {
   if (place.marker === COMMENT_CLOSE) {
     return { place: line.includes(COMMENT_CLOSE) ? { items: place.items, marker: null } : place, hidden: true };
   }
-  if (!line.trim()) return { place, hidden: place.marker !== null };
+  if (!hasText(line)) return { place, hidden: place.marker !== null };
   const text = expandTabs(line);
   const indent = leadingSpaces(text);
   let { items, marker } = place;

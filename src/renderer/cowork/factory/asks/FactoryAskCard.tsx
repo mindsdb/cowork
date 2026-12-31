@@ -55,7 +55,7 @@ import { PlanBox, PlanLineWait, planFirstLine, PlanPickRows, planRestartLine, Un
 import { ScrollBox } from './ScrollBox';
 import { AskText, LegendText, OptionText, optionNaming } from './AskText';
 import { KeptAskCard } from './KeptAskCard';
-import { ticketEditOn, useAskDraft, useLinearTicketDraft, usePlanRowsDraft } from './askDrafts';
+import { dropOlderTicketDrafts, ticketEditOn, useAskDraft, useLinearTicketDraft, usePlanRowsDraft } from './askDrafts';
 import { openingPlanRows, planRestart } from './planRestart';
 import { openFactoryAgentPage } from '../agent/agentPage';
 import { agentTitle } from '../agents/agentsLabels';
@@ -883,6 +883,11 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
      the user's choice where the User story changed under their text. */
   const ticketHeld = ticket !== null && (!ticket.title.trim() || !ticket.description.trim() || titleTooLong || descriptionTooLong
     || Boolean(editedTicket?.behind));
+  /* The User story holds no text, and the user has typed none on the card, so
+     Create waits. The card says so while it takes an answer: an edit on it or
+     on the work item's page turns Create on. */
+  const storyEmpty = status === 'open' && ticket !== null && !storyText.trim() && !ticket.description.trim();
+  const storyEmptyId = radioGroupId + '-story-empty';
   /* A draft PR ask's push and PR, which its card shows in full (DraftPrLines). */
   const draftPr = isDraftPrAsk(ask) ? ask.draft_pr : null;
   /* A running agent's ask to add one of the Project's repositories to its
@@ -1290,12 +1295,13 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
     const describedBy = queued ? queuedLineId : undefined;
     actions.primary = {
       label: <><span className="min-w-0 truncate">{t('asks.linear.action.' + linear.kind)}</span><kbd aria-hidden="true" className="factory-ask__key">{shortcutHint(answerShortcut)}</kbd></>,
-      shortcut: answerShortcut, disabled: !canAnswer || ticketHeld, describedBy,
+      shortcut: answerShortcut, disabled: !canAnswer || ticketHeld, describedBy: describedBy ?? (storyEmpty ? storyEmptyId : undefined),
       onClick: () => void send(linear.kind === 'ticket' && ticket ? { decision: 'allow_once', title: ticket.title, description: ticket.description,
-        ...(linear.story_version !== undefined && { story_version: linear.story_version }) } : { decision: 'allow_once' }),
+        ...(linear.story_version !== undefined && { story_version: linear.story_version }) } : { decision: 'allow_once' })
+        .then(taken => { if (taken && linear.kind === 'ticket') dropOlderTicketDrafts(ask); }),
     };
     actions.secondary = { label: t('asks.notNow'), outlined: true, disabled: !canAnswer, describedBy, onClick: () => void send({ decision: 'deny' }) };
-    /* One item in the ⋯ menu opens the edit and goes back to the agent's
+    /* One item in the ⋯ menu opens the edit and goes back to the card's
        title and the User story's text. The edit's fields are the card's, so a
        row's opens Details. */
     if (ticket) {
@@ -1746,7 +1752,10 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
                 titleTooLong={titleTooLong} descriptionTooLong={descriptionTooLong} />
               : <LinearWritePreview write={linear} label={linearHeading} workItem={workItem} />)}
             {ticketBehind}
-            {editedTicket && <p className="factory-ask__quiet">{t('asks.linear.savesToStory')}</p>}
+            {storyEmpty && <p id={storyEmptyId} className="factory-ask__quiet">{t('asks.linear.storyEmpty')}</p>}
+            {/* A card can show the signed plan while the User story holds other text around it, which an edit then replaces. */}
+            {editedTicket && <p className="factory-ask__quiet">{t(linear?.kind === 'ticket' && linear.replaces_story
+              ? 'asks.linear.replacesStory' : 'asks.linear.savesToStory')}</p>}
             {open && linear?.kind === 'ticket' && <p className="factory-ask__quiet">{t('asks.linear.waits')}</p>}
             {draftPr && <DraftPrLines draft={draftPr} open={open} />}
             {repositoryReason && <p className="factory-ask__quiet">{repositoryReason}</p>}

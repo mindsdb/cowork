@@ -48,7 +48,7 @@ const BUILD: PageActor = { kind: 'session', id: 'build-12a' };
 const START: PageActor = { kind: 'session', id: 'start-12' };
 const YOU: PageActor = { kind: 'user', id: 'owner' };
 
-/* A work item's note page, which most tests open in the editor. */
+/* A work item's User story, which most tests open in the editor. */
 const note: PageSummary = {
   page_id: 'note-1', project_id: 'auth', project_name: 'Auth', kind: 'user_story', title: 'Fix login',
   path: 'note/2026-12-06-fix-login-note-1.md', work_item_id: '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f', work_item_title: 'Fix login',
@@ -1354,7 +1354,7 @@ it('keeps an outside version and a typed description when the work item rereads 
   expect(within(outside).getByText('Your editor · changed outside Cowork', { exact: true })).toBeVisible();
 });
 
-it('opens a note page, names the agent\'s new version by its label, and Merge keeps both texts on the new base', async () => {
+it('opens a User story, names the agent\'s new version by its label, and Merge keeps both texts on the new base', async () => {
   const user = userEvent.setup();
   const state = sidecar(note, ['One.\n', 'Two.\n', 'Three.\n', 'Four.\n', NOTE_5]);
   /* The work item's note as the Library lists it: no writer, so a version

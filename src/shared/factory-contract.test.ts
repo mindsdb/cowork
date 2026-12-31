@@ -6104,8 +6104,9 @@ describe("the work item page's reads and its next-agent route", () => {
 
   /* A Linear card approves exactly what it shows, so the window reads back
      every value of each card the sidecar builds: with and without the team's
-     name and the approved text, which the sidecar leaves out when it has
-     none, and with each kind of change. */
+     name, the approved text and the mark that an edit replaces the User
+     story, which the sidecar leaves out when it has none, and with each kind
+     of change. */
   it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("reads every Linear write preview from the paired sidecar", () => {
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
       'import json',
@@ -6119,6 +6120,7 @@ describe("the work item page's reads and its next-agent route", () => {
       '           LinearRelationChange(action="remove", type="related", left="SYS-12", right="SYS-14")]',
       'cards = [card for team in (dict(team="SYS"), dict(team="SYS", team_name="Systems")) for card in (',
       '    LinearTicketCard(**team, priority=1, **draft),',
+      '    LinearTicketCard(**team, priority=1, **draft, story_version=3, replaces_story=True),',
       '    LinearTicketCard(**team, priority=1, **draft, published=LinearDraft(title="Fix the sync job", description="")),',
       '    LinearPartsCard(**team, priority=1, parent="SYS-12", parts=parts),',
       '    LinearUpdateCard(**team, issue="SYS-12", changes=changes))]',
@@ -6126,10 +6128,10 @@ describe("the work item page's reads and its next-agent route", () => {
     ].join('\n')], { encoding: 'utf8' });
     const cards = JSON.parse(output) as Record<string, unknown>[];
     expect(cards.map(parseLinearWrite)).toEqual(cards);
-    expect(cards.map(card => [card.kind, 'team_name' in card, 'published' in card])).toEqual([
-      ['ticket', false, false], ['ticket', false, true], ['sub_issues', false, false], ['update', false, false],
-      ['ticket', true, false], ['ticket', true, true], ['sub_issues', true, false], ['update', true, false],
-    ]);
+    expect(cards.map(card => [card.kind, 'team_name' in card, 'published' in card, card.replaces_story])).toEqual([false, true].flatMap(named => [
+      ['ticket', named, false, undefined], ['ticket', named, false, true], ['ticket', named, true, undefined],
+      ['sub_issues', named, false, undefined], ['update', named, false, undefined],
+    ]));
   }, 30_000);
 
   /* A kind or a label one side adds fails the whole Inbox read, a limit that

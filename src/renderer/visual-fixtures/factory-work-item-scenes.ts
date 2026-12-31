@@ -239,7 +239,8 @@ function cost(sessionId: string, usd: number, minutes: number) {
     cost_unavailable: false };
 }
 
-/* The pages the sync job lists, and its User story with Build's note. */
+/* The pages the sync job lists, and its User story with the State that
+   Build wrote. */
 const DESCRIPTION = 'The sync job gives up after one timeout, so a slow API call leaves the nightly import half done. '
   + 'Add a retry with backoff: three tries, and log each one with its wait.';
 const BUILD_NOTE = 'The API client already has a timeout setting, so the retry wraps the call and keeps that timeout.';
@@ -257,7 +258,7 @@ function pagesWith(note: boolean): PageDetail[] {
     page('gives-up', 'The sync job gives up after one timeout', '## What I found\n\nThe sync job stops after its first timeout.', 'findings', {
       writer_name: 'Plan', writer_flow_agent: 'start_work', writer_session_id: 'retry-start', updated_at: mon(9, 47),
     }),
-    page('note', 'Add retry to the sync job', note ? DESCRIPTION + '\n\n- ' + BUILD_NOTE : DESCRIPTION, 'user_story', {
+    page('note', 'Add retry to the sync job', versionBody(note ? 2 : 1), 'user_story', {
       writer_name: null, writer_flow_agent: null, writer_session_id: null, version: note ? 2 : 1, head_version: note ? 2 : 1,
       updated_at: note ? tue(10, 50) : mon(8, 38),
     }),
@@ -271,7 +272,7 @@ const buildVersion: PageVersion = {
   page_id: 'note', version: 2, sha256: 'b', base_version: 1, actor: { kind: 'session', id: 'build' }, actor_name: 'Build',
   summary: null, restored_from: null, created_at: tue(10, 50),
 };
-const versionBody = (version: number) => (version === 2 ? DESCRIPTION + '\n\n- ' + BUILD_NOTE : DESCRIPTION);
+const versionBody = (version: number) => (version === 2 ? DESCRIPTION + '\n\n## State\n\n' + BUILD_NOTE : DESCRIPTION);
 
 /* Your comment on Plan's finding, with its passage, your note and
    Plan's reply. */
@@ -700,15 +701,15 @@ flowchart LR
 - [ ] Regression test: a retry after a partial write leaves one row per record ID.
 - [ ] Negative: a 400 is not retried.`;
 const REVIEW_NOTE = 'The backoff had no upper wait, and a 400 was retried. Both fixes are on PR #812.';
-/* The User story's Markdown at a version: the ticket, then the notes Build
-   and Review added after it. */
-const ticketBody = (version: number) => [TICKET, ...(version >= 2 ? [BUILD_NOTE] : []), ...(version >= 3 ? [REVIEW_NOTE] : [])].join('\n\n');
+/* The User story's Markdown at a version: the ticket, then the State that
+   Build wrote and Review replaced. */
+const ticketBody = (version: number) => (version === 1 ? TICKET : TICKET + '\n\n## State\n\n' + (version === 2 ? BUILD_NOTE : REVIEW_NOTE));
 
 /* WI-Linear-a6-Findings, -Edit, -Wide and -Narrow (round G) at 4:41 PM:
    Plan ran this morning, you signed Build off at 2:16 PM, Review pushed two
    fixes to PR #812 and has waited on your sign-off since 4:39 PM, an Anton
    agent asks about the backoff cap, and another idles. Four findings notes,
-   newest first, and the ticket with Build's and Review's notes. */
+   newest first, and the ticket with Review's State. */
 function findingsScene(): Scene {
   const rest = others(tue(16, 7));
   const pr = { repo: 'mindsdb/cowork', number: 812, branch: 'feat/add-retry-sync-job', session_id: 'build', linked_by: 'branch' as const,

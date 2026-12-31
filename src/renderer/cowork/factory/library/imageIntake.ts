@@ -119,7 +119,7 @@ export type ImageRefusal =
 export type PageImageUploadResult = { ok: true; link: string } | ImageRefusal;
 
 /* What a surface with no page made of one image: stored, with `link` as a
-   work item's note page writes it and `absolutePath` its file on this
+   work item's User story writes it and `absolutePath` its file on this
    computer, or refused. */
 export type ProjectImageResult = { ok: true; link: string; absolutePath: string } | ImageRefusal;
 

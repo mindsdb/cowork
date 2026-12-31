@@ -120,10 +120,10 @@ describe('open asks as rows', () => {
     handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: false },
   });
 
-  /* Sign off adds Plan's whole draft to the work item's description, and a
+  /* Sign off makes Plan's whole draft the User story, and a
      row shows only the draft's one line. So the row's primary, Review and
      sign off, opens Details on the draft with Sign off focused, and only
-     Sign off there sends. Build's sign-off adds nothing to the description,
+     Sign off there sends. Build's sign-off leaves the User story as it is,
      and its row keeps Sign off. */
   it("opens Plan's draft from the row's Review and sign off with Sign off focused, and signs off only from Details", async () => {
     const build = ask('build', { kind: 'sign_off', session_id: 'build-1', work_item_id: 'wi_1', opened_seq: 17, agent_name: 'Build',
@@ -1005,7 +1005,7 @@ describe("a sign-off's row that says what it leads to", () => {
   });
 
   it("says under the row, in its Details and on the stage line that the User story changed while Plan worked", async () => {
-    const REPLACES = 'The User story changed while Plan worked. That version stays in Versions.';
+    const REPLACES = 'The User story changed while Plan worked. Signing off replaces it with the plan, and that version stays in Versions.';
     const replacing = planSignOff({ replaces_edit: 4 });
     const view = render(page([replacing]));
     expect(within(askRow(/Add retry to the sync job$/)).getByRole('note')).toHaveTextContent(REPLACES);

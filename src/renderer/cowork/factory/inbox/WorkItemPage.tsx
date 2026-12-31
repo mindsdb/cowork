@@ -42,7 +42,7 @@
  *   terminal or as the chat.
  * - Details: two halves, the User story card on the left, which takes
  *   typing in place too and holds Versions, and the right side's cards
- *   on the right. The card is a second Description of the same note, drawn
+ *   on the right. The card is a second editor of the same User story, drawn
  *   only while Details shows. The Library keeps the two to one edit, as it
  *   does for two panes of one page: an edit that opens in one finishes the
  *   other's (PageEditor's finishPageEdit).

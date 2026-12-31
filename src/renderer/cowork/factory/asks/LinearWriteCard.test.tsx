@@ -220,7 +220,7 @@ describe("a Linear card's keys and buttons", () => {
     expect(edit).toHaveTextContent('Edit the draftAnswer Build’s earlier ask first.');
   });
 
-  it("goes back to the agent's title and the User story's text, and sends them as the card shows them", async () => {
+  it("goes back to the card's title and the User story's text, and sends them as the card shows them", async () => {
     const answer = vi.fn();
     render(list(ticket, answer));
     await pickMore('Edit the draft');
@@ -307,6 +307,24 @@ describe("a ticket's edited text", () => {
     expect(screen.getByRole('textbox', { name: 'Title' })).toHaveValue('My title');
   });
 
+  it('opens the next card with the title the user turned back to, not with their older edit', async () => {
+    const answer = vi.fn(async () => {});
+    /* After each Create that Linear failed, the sidecar's next card has the title that Create sent. */
+    const opening = (title: string, openedSeq: number) =>
+      list({ ...ticket, title }, answer, { work_item_id: 'turned-back', opened_seq: openedSeq });
+    const { rerender } = render(opening(ticket.title, 41));
+    for (const [title, shownNext, openedSeq] of [['My title', 'My title', 44], [ticket.title, ticket.title, 47]] as const) {
+      if (!screen.queryByRole('textbox', { name: 'Title' })) await pickMore('Edit the draft');
+      setField('Title', title);
+      await userEvent.click(screen.getByRole('button', CREATE));
+      rerender(opening(shownNext, openedSeq));
+    }
+    expect(answer).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ title: ticket.title }));
+    expect(screen.queryByRole('textbox', { name: 'Title' })).toBeNull();
+    expect(screen.getByText(ticket.title)).toBeVisible();
+    expect(screen.queryByText('My title')).toBeNull();
+  });
+
   it.each([
     ['Title', 255, 'Use 255 characters or fewer in the title.'],
     ['Description', 65_536, 'Use 65,536 characters or fewer in the description.'],
@@ -346,6 +364,8 @@ describe("a ticket's card whose User story changes", () => {
   const story = (description: string, version: number): LinearWrite => ({ ...ticket, description, story_version: version });
   const BEHIND = 'The User story changed while you edited, and your text doesn’t have that change. Choose the text for the ticket.';
   const SAVES = 'An edit of the description saves to the User story.';
+  const REPLACES = 'An edit of the description replaces the whole User story.';
+  const EMPTY = 'The User story is empty. Add its text here or on the work item’s page.';
 
   it('shows the new text and names its version in the answer while the user has edited nothing', async () => {
     const answer = vi.fn();
@@ -364,6 +384,7 @@ describe("a ticket's card whose User story changes", () => {
     const { rerender } = render(list(story('First text.', 3), answer, { work_item_id: 'untouched' }));
     await pickMore('Edit the draft');
     expect(screen.getByText(SAVES)).toBeVisible();
+    expect(screen.queryByText(REPLACES)).toBeNull();
     setField('Title', 'My title');
     rerender(list(story('Second text.', 4), answer, { work_item_id: 'untouched' }));
     expect(screen.getByRole('textbox', { name: 'Title' })).toHaveValue('My title');
@@ -371,6 +392,14 @@ describe("a ticket's card whose User story changes", () => {
     expect(screen.queryByRole('alert')).toBeNull();
     await userEvent.click(screen.getByRole('button', CREATE));
     expect(answer).toHaveBeenCalledExactlyOnceWith('write', { decision: 'allow_once', title: 'My title', description: 'Second text.', story_version: 4 });
+  });
+
+  it('says that an edit replaces the whole User story as soon as the edit opens, where the card shows the signed plan alone', async () => {
+    render(list({ ...ticket, description: 'The signed plan.', story_version: 3, replaces_story: true }, vi.fn(), { work_item_id: 'replaces' }));
+    expect(screen.queryByText(REPLACES)).toBeNull();
+    await pickMore('Edit the draft');
+    expect(screen.getByText(REPLACES)).toBeVisible();
+    expect(screen.queryByText(SAVES)).toBeNull();
   });
 
   it("keeps the user's own text, says the User story changed, and holds Create until they keep that text", async () => {
@@ -413,6 +442,34 @@ describe("a ticket's card whose User story changes", () => {
     await pickMore('Edit the draft');
     setField('Description', '  ');
     expect(screen.getByRole('button', CREATE)).toBeDisabled();
+    /* The User story holds text, so the card doesn't call it empty. */
+    expect(screen.queryByText(EMPTY)).toBeNull();
+  });
+
+  it('says that the User story is empty while that holds Create, and creates the ticket from the text typed on the card', async () => {
+    const answer = vi.fn();
+    const { rerender } = render(list(story('First text.', 3), answer, { work_item_id: 'emptied' }));
+    expect(screen.queryByText(EMPTY)).toBeNull();
+    rerender(list(story('', 4), answer, { work_item_id: 'emptied' }));
+    expect(screen.getByText(EMPTY)).toBeVisible();
+    expect(screen.getByRole('button', CREATE)).toBeDisabled();
+    expect(screen.getByRole('button', CREATE)).toHaveAccessibleDescription(EMPTY);
+    await pickMore('Edit the draft');
+    expect(screen.getByText(EMPTY)).toBeVisible();
+    setField('Description', 'My text.');
+    expect(screen.queryByText(EMPTY)).toBeNull();
+    /* The User story is still empty once the user clears their own text. */
+    setField('Description', '');
+    expect(screen.getByText(EMPTY)).toBeVisible();
+    setField('Description', 'My text.');
+    await userEvent.click(screen.getByRole('button', CREATE));
+    expect(answer).toHaveBeenCalledExactlyOnceWith('write', { decision: 'allow_once', title: ticket.title, description: 'My text.', story_version: 4 });
+  });
+
+  it('asks for no text on a card with an empty User story that takes no answer', () => {
+    render(list(story('', 3), vi.fn(), { work_item_id: 'empty-tab', answerable_in: ['tab'] }));
+    expect(screen.queryByRole('button', CREATE)).toBeNull();
+    expect(screen.queryByText(EMPTY)).toBeNull();
   });
 
   it.each([

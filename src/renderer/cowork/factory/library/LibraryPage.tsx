@@ -323,7 +323,7 @@ export function WorkItemDescription(props: WorkItemDescriptionProps) {
   </section>;
 }
 
-/* The Description is the Library page's editor, tray, file warnings and
+/* The User story is the Library page's editor, tray, file warnings and
    Versions panel in the work item's column. */
 function Description({
   notesPageId: pageId, onOpenPage, navigationActive = true, visible = true, connected = true, trayChanged = 0, caption,

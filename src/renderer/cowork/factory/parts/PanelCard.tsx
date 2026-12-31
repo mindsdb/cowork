@@ -28,7 +28,7 @@ export function PanelCard({ title, count, countLabel, action, open: held, onOpen
   const open = held ?? own;
   const setOpen = onOpenChange ?? setOwn;
   const id = useId();
-  /* A group, not a region: the panel is the landmark, and the Description
+  /* A group, not a region: the panel is the landmark, and the User story
      card's text is its own region. */
   return <section role="group" className="factory-panel-card" aria-labelledby={id + 'title'}>
     <div className="factory-panel-card__head">

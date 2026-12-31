@@ -766,14 +766,18 @@ interface LinearTeam { team: string; team_name?: string }
 
 /** The whole change a Linear ask approves, as `linear_write` carries it.
  * Mirrored in cowork-server's cowork/factory/linear_contracts.py as
- * LinearCard. A ticket's `title` is the agent's, and its `description` is
+ * LinearCard. A ticket's `title` is the agent's, or the one the user approved for the
+ * same request when Linear then failed, and its `description` is
  * the User story's text at `story_version`, which follows the page while the
  * card is open. The answer names that version; a card an earlier sidecar
- * opened has none. `published` is the text the user approved with their
+ * opened has none. `replaces_story` is true where the card shows the signed
+ * plan while the User story holds other text too, so an edit of the
+ * description replaces the whole User story; the sidecar leaves it out
+ * otherwise. `published` is the text the user approved with their
  * edits, which only an approved card carries. `priority` is the work item's
  * when the card opened, which the ticket and each sub-issue get. */
 export type LinearWrite = LinearTeam & (
-  | ({ kind: 'ticket'; priority: WorkItemPriority; story_version?: number; published?: LinearTicketDraft } & LinearTicketDraft)
+  | ({ kind: 'ticket'; priority: WorkItemPriority; story_version?: number; replaces_story?: boolean; published?: LinearTicketDraft } & LinearTicketDraft)
   | { kind: 'sub_issues'; priority: WorkItemPriority; parent: string; parts: LinearPartDraft[] }
   | { kind: 'update'; issue: string; changes: LinearChange[] }
 );

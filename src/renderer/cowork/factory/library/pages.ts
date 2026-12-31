@@ -467,7 +467,7 @@ async function readPageList(projectId: string, params: URLSearchParams, signal: 
 
 /* One work item's listed pages, as a work item's page nests them under
    their writers. The list leaves the work item's User story out, because
-   a note page belongs to no Library group (pageGroup). */
+   it belongs to no Library group (pageGroup). */
 export async function listWorkItemPages(projectId: string, workItemId: string, signal: AbortSignal): Promise<PageSummary[]> {
   const params = new URLSearchParams({ project_id: projectId, work_item_id: workItemId });
   return (await readPageList(projectId, params, signal)).pages.filter(page => page.work_item_id === workItemId);
@@ -780,7 +780,7 @@ export interface PastedImage {
 }
 
 /* An image stored where no page exists yet, as the sidecar's `ProjectImage`
-   holds it: a pasted image's fields, with `link` as a work item's note page
+   holds it: a pasted image's fields, with `link` as a work item's User story
    under `note/` writes it, `../images/<name>`, and the image file's absolute
    path on this computer, for a surface that hands the image to an agent by
    its path. */

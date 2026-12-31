@@ -117,22 +117,22 @@ export interface PageEditSessionProps extends Pick<MarkdownEditorProps,
   agent: string | null;
   writerSessionId: string | null;
   connected: boolean;
-  /* A Description's restored draft starts its idle timer when visible.
+  /* A User story's restored draft starts its idle timer when visible.
      A Library page keeps the draft until the user edits, saves or discards it. */
   visible?: boolean;
-  /* Whether the editor takes focus as it opens: when the user pressed Edit,
-     or the page's pane has the user's focus. */
+  /* Whether the editor takes focus as it opens. A Library page and a User
+     story open with false, so a click in the text places the caret. */
   focusOnOpen?: boolean;
   /* How long after the last change the draft saves itself, as usePageSave's
      `idleMs`. Without it, the draft waits DRAFT_IDLE_MS. */
   idleMs?: number;
-  /* A clean Library page follows the newest stored text, even a version
-     with no parent. A dirty draft keeps its text and gets the newer-version
-     notice. */
+  /* A clean Library page or User story follows the newest stored text, even
+     a version with no parent. A dirty draft keeps its text and gets the
+     newer-version notice. */
   followsNewer?: boolean;
   /* A restored draft the user hasn't touched saves by itself, after
-     DRAFT_IDLE_MS on screen or as the page closes, as a work item's
-     Description does. Without it, a Library page keeps that draft local. */
+     DRAFT_IDLE_MS on screen or as the page closes, as a work item's User
+     story does. Without it, a Library page keeps that draft local. */
   savesRestoredDraft?: boolean;
   /* The line at the top of the view when the editor opens. */
   initialLine?: number;
@@ -169,7 +169,7 @@ export interface PageEditSessionProps extends Pick<MarkdownEditorProps,
 
 /* An edit session that holds its page's one editor in the window. */
 interface OpenEdit {
-  /* `handOverRestored` lets a Description include an untouched recovered
+  /* `handOverRestored` lets a User story include an untouched recovered
      draft in the closing save. Library pages keep these drafts local. */
   finish: (handOverRestored: boolean) => void;
   /* Saves the draft once the images on their way into it have their links
@@ -194,8 +194,8 @@ export interface StoredEdit {
 }
 
 /* The open edit session of each page. The window can mount one page in more
-   than one view, and each of them could open the page in Edit, with an
-   editor writing the one draft the window keeps of the page. */
+   than one view, and each of them could open an editor, which would write
+   the one draft the window keeps of the page. */
 const openEdits = new Map<string, OpenEdit>();
 
 /* The pages an edit is about to open on, each with the claim of the wait that
@@ -523,10 +523,11 @@ function withCurrent(outline: DocumentOutline, current: number | null): Document
  * The outline of the editor's document. A new document starts over from its
  * own text, at the line it opens at. Each change of the text reads the
  * headings again, and the reading band the editor reports picks the current
- * heading by Read's rule (currentHeading). A heading the outline revealed
- * stays current until the band moves from where the reveal left it, as Read
- * keeps a heading it jumped to current: a page's last sections can't scroll
- * up to the editor's top, so the band alone would name an earlier heading.
+ * heading by the reader's rule (currentHeading). A heading the outline
+ * revealed stays current until the band moves from where the reveal left it,
+ * as the reader keeps a heading it jumped to current: a page's last sections
+ * can't scroll up to the editor's top, so the band alone would name an
+ * earlier heading.
  * A change that moves no heading, and a band that keeps the current heading,
  * leave the state as it was, so typing in a paragraph or scrolling inside a
  * section draws nothing new. `options` say how the editor draws the text,
@@ -597,14 +598,16 @@ function useHeadingTarget(target: PageEditSessionProps['navigationTarget'], text
  * One edit of one page. It opens the page's draft when the window holds one,
  * else the page's text, saves the draft as usePageSave does, and offers the
  * newer versions others save meanwhile, with Show diff and Merge. It hands
- * the page the parts of its Edit layout: the bar's save text, the lines over
- * the body, the body and the lines after it.
+ * the page the parts of its layout: the save text, the lines over the body,
+ * the body and the lines after it.
  *
  * A restored draft the user hasn't touched isn't in the saver yet, so
  * Discard can drop it with no save: the saver has no way to drop a change it
  * was given, and React's development remount closes the saver once at mount,
- * which would save it. On an always-editable page, only a change or an
- * explicit save hands it over. Reading and leaving the page keep it local.
+ * which would save it. On a Library page, only a change or an explicit save
+ * hands it over, and reading and leaving the page keep it local. A User
+ * story also hands it over after DRAFT_IDLE_MS on screen and as it closes
+ * (`savesRestoredDraft`).
  */
 export function PageEditSession({
   page, headVersion, history, agent, writerSessionId, connected, visible = true, focusOnOpen = true, idleMs, followsNewer = false,
@@ -617,6 +620,8 @@ export function PageEditSession({
   const [opened] = useState(page);
   /* The editor reads livePreview when it opens, so the session reads it once too. */
   const [livePreview] = useState(livePreviewAsked);
+  /* True for a Library page and for a User story in its work item, whose
+     editor works as a Library page's does. */
   const libraryPage = livePreview && followsNewer;
   /* Reading and leaving a Library page keep an untouched restored draft local. */
   const keepsRestoredLocal = libraryPage && !savesRestoredDraft;
@@ -722,9 +727,10 @@ export function PageEditSession({
   const { newer: listed, versions, reload } = useNewerVersion({
     pageId: opened.page_id, baseVersion, ownVersions, headVersion, connected, history, refused: planRefused,
   });
-  /* The sidecar takes no save of a draft from before the signed plan. A
-     Library page holds its automatic saves behind the plan's version, so
-     there the draft's base says it, with no save refused. */
+  /* The sidecar takes no save of a draft from before the signed plan. The
+     User story's editor, in its work item and in the Library, holds its
+     automatic saves behind the plan's version, so the draft's base says it
+     with no save refused. */
   const signedVersion = useSignedVersion(opened.page_id);
   const lacksSignedPlan = planRefused || (signedVersion !== undefined && baseVersion < signedVersion);
   const currentHead = Math.max(opened.version, headVersion, listed?.version ?? 0,
@@ -858,7 +864,7 @@ export function PageEditSession({
     return () => clearTimeout(timer);
   }, [libraryPage, keepsRestoredLocal, restoredShown, visible, keepRestored, saveDraft, saveIfCurrent]);
 
-  /* Leaving a Description saves its untouched restored draft too. The
+  /* Leaving a User story saves its untouched restored draft too. The
      saver's own close covers every changed draft. The check waits one
      task: React's development remount unmounts and mounts again at once, and
      that must save nothing. Once the editor is gone, nothing on the page can

@@ -72,7 +72,7 @@ export interface UsePageSaveOptions {
   getHeadVersion?: () => number;
   /* The project whose Library list names the page, which each stored draft
      records for pruneDrafts(). Absent for a page that list never names, such
-     as a work item's note. */
+     as a work item's User story. */
   listedIn?: string;
 }
 
@@ -268,7 +268,7 @@ export function holdPageSaves(pageId: string, done: Promise<unknown>): void {
  * it the version the save made.
  *
  * `revision` counts the changes noted so far, and `savedRevision` is the
- * change the last landed save carried. The draft is unsaved while they
+ * newest change a landed save carried. The draft is unsaved while they
  * differ, so a save that lands after the text moved leaves it unsaved.
  */
 class PageSaver {
@@ -607,16 +607,24 @@ class PageSaver {
 
   /* A save of `revision` landed as `version`, holding `body`. The base only
      moves forward: a save that lands after rebase() named a newer version
-     keeps that one. A head the save replaced that this window saved itself
-     is no race. */
+     keeps that one, and the page doesn't name the save as its last. A head
+     the save replaced that this window saved itself is no race. When the page
+     showed that the save landed before its answer came (takeLanded), the
+     answer doesn't name the race again. */
   private saved(
     { version, concurrent_with }: Pick<PageWriteResult, 'version' | 'concurrent_with'>, revision: number, body: string,
   ): void {
+    const counted = this.own.has(version);
+    /* An older change that lands late as the newest version replaced the text
+       that counted as saved, so that text needs a save again. */
+    if (version > this.base && body !== this.body()) this.savedRevision = Math.min(this.savedRevision, revision);
     this.base = Math.max(this.base, version);
-    if (this.base === version) this.baseBody = { version, body };
+    if (this.base === version) {
+      this.baseBody = { version, body };
+      this.savedVersion = version;
+    }
     this.own = new Set([...this.own, version]);
-    if (concurrent_with !== null && !this.own.has(concurrent_with)) this.race = { first: concurrent_with, second: version };
-    this.savedVersion = version;
+    if (!counted && concurrent_with !== null && !this.own.has(concurrent_with)) this.race = { first: concurrent_with, second: version };
     recordLandedSave(this.pageId, version);
     this.successor()?.adopt(version);
     this.keep(revision);
@@ -631,11 +639,12 @@ class PageSaver {
   /* The text of `revision` needs no more saving. The draft goes, or keeps
      only the text typed since, stored at once on the base the save moved it
      to; when another editor of the page opened since, the draft is that
-     editor's. */
+     editor's. A late answer for an older change leaves a newer one that
+     already counts as saved. */
   private keep(revision: number): void {
-    this.savedRevision = revision;
+    this.savedRevision = Math.max(this.savedRevision, revision);
     if (this.successor()) return;
-    if (this.revision !== revision) {
+    if (this.revision !== this.savedRevision) {
       this.moveDraft();
       return;
     }
@@ -708,10 +717,11 @@ class PageSaver {
  * Saves a Library page's draft as the user's version: on demand, after
  * `idleMs` without a change, and when the editor closes. The idle save runs
  * while the page's tab is hidden too, since a hidden tab keeps its editor
- * mounted. A Library page holds automatic writes behind a newer version. One save runs
- * at a time. A failed save keeps the draft. Unless a Library merge replaced
- * the draft, a post that got no answer is sent again with its id, which the
- * sidecar answers with the version that post made if it landed after all.
+ * mounted. A Library page and a User story hold automatic writes behind a
+ * newer version. One save runs at a time. A failed save keeps the draft.
+ * Unless a Library merge replaced the draft, a post that got no answer is
+ * sent again with its id, which the sidecar answers with the version that
+ * post made if it landed after all.
  */
 export function usePageSave({
   pageId, baseVersion, baseBody = null, separator, bom, getText, afterEdits = runNow, idleMs = DRAFT_IDLE_MS, getHeadVersion, listedIn,

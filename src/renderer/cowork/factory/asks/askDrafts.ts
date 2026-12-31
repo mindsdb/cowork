@@ -15,13 +15,14 @@
  * still refuse a create the sidecar accepted, and a card that changed under
  * the user (linear_changed) can ask for Not now and a new card. A Plan that
  * runs again proposes its ticket from a session of its own. So the draft
- * belongs to its work item, which has one ticket, and the title the agent
- * proposed (ticketKey), and the next card with that title opens on it,
- * whichever session asks. The card's description follows the User story while
+ * belongs to its work item, which has one ticket, and its card's title
+ * (ticketKey), and the next card with that title opens on it, whichever
+ * session asks. The card's description follows the User story while
  * the card is open, and the draft holds on to the text it started from, so a
  * change under the user's words shows on the card (ticketEditOn). The draft
- * lives until the user goes back to the User story's text, and otherwise
- * until the window closes or reloads.
+ * lives until the user goes back to the User story's text or the sidecar
+ * takes Create on a card with another title (dropOlderTicketDrafts), and
+ * otherwise until the window closes or reloads.
  */
 import { useCallback, useSyncExternalStore } from 'react';
 import type { PlanRows } from './planRestart';
@@ -71,7 +72,21 @@ function draftKey(ask: Pick<FactoryAsk, 'project_id' | 'storeEpoch' | 'ask_id' |
    ticket. */
 function ticketKey(ask: FactoryAsk): string {
   const ticket = ask.linear_write?.kind === 'ticket' ? ask.linear_write : null;
-  return JSON.stringify([ask.project_id, ask.storeEpoch ?? null, ask.work_item_id, ticket?.title]);
+  return ticketOwner(ask) + JSON.stringify(ticket?.title ?? null);
+}
+
+/* The work item whose ticket a draft is for, which starts the draft's key. */
+function ticketOwner(ask: FactoryAsk): string {
+  return JSON.stringify([ask.project_id, ask.storeEpoch ?? null, ask.work_item_id]);
+}
+
+/** Drops the work item's other ticket drafts once the sidecar takes Create. If
+ * Linear then fails, the next card opens with the title of that Create, which
+ * can be the title that an older draft is kept under. */
+export function dropOlderTicketDrafts(ask: FactoryAsk): void {
+  for (const key of [...ticketDrafts.values.keys()]) {
+    if (key.startsWith(ticketOwner(ask)) && key !== ticketKey(ask)) ticketDrafts.values.delete(key);
+  }
 }
 
 /* The draft under `key` in `store`, undefined until a copy sets one, and the
@@ -98,8 +113,8 @@ function useDraft<T>(store: DraftStore<T>, key: string): readonly [T | undefined
   return [value, setValue];
 }
 
-/** The user's text for a Linear ticket, undefined while the card shows the
- * agent's title and the User story's text, and the setter every copy of the
+/** The user's text for a Linear ticket, undefined while the card shows its
+ * own title and the User story's text, and the setter every copy of the
  * card shares. Undefined drops it. */
 export function useLinearTicketDraft(ask: FactoryAsk): readonly [TicketEdit | undefined, (edit: TicketEdit | undefined) => void] {
   return useDraft(ticketDrafts, ticketKey(ask));

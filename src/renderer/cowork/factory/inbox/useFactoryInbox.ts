@@ -89,7 +89,7 @@ export function workItemPagesRead(load: Pick<InboxLoad, 'fileRead' | 'libraryWri
 /* The count a work item's page, a to-do's included, reads its User story
    and the User story's versions again on: the page list's count
    (workItemPagesRead), moved also with each read after a `report.written`
-   event that named the note page `notesPageId` (`libraryWrites`), such as
+   event that named that page, `notesPageId` (`libraryWrites`), such as
    an agent's append to the User story, and with no other. Undefined when
    the load counts no reads, as a fixture's doesn't. */
 export function workItemFileRead(load: Pick<InboxLoad, 'fileRead' | 'libraryWrites'> | undefined, workItemId: string,

@@ -171,7 +171,7 @@
       "postReview": "Publicar revisão"
     },
     "signOffStarts": "Validar {agent} e iniciar {next}",
-    "replacesEdit": "A história de usuário mudou enquanto {agent} trabalhava. Essa versão continua em Versões.",
+    "replacesEdit": "A história de usuário mudou enquanto {agent} trabalhava. Ao validar, você a substitui pelo plano, e essa versão continua em Versões.",
     "storyUnsaved": "Sua edição da história de usuário não está salva, então o Cowork não enviou nada. Abra a história de usuário para ver o motivo e tente novamente.",
     "nextPicks": "Escolhas de {agent}: {picks}",
     "nextPicksTitle": "Escolhas de {agent}",
@@ -438,6 +438,8 @@
       "description": "Descrição",
       "descriptionLimit": "Use no máximo {limit, number} caracteres na descrição.",
       "savesToStory": "O que você editar na descrição é salvo na história de usuário.",
+      "replacesStory": "O que você editar na descrição substitui toda a história de usuário.",
+      "storyEmpty": "A história de usuário está vazia. Adicione o texto aqui ou na página do item de trabalho.",
       "status": "Status",
       "relation": "Relação",
       "relations": {

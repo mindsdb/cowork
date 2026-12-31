@@ -1081,6 +1081,7 @@ export function parseLinearWrite(value: unknown): LinearWrite | undefined {
     case 'ticket':
       return { ...team, kind, priority: priority(row.priority), ...linearTicketDraft(row),
         ...(row.story_version != null && { story_version: count(row.story_version) }),
+        ...(row.replaces_story != null && { replaces_story: boolean(row.replaces_story) }),
         ...(row.published != null && { published: linearTicketDraft(row.published) }) };
     case 'sub_issues':
       return { ...team, kind, priority: priority(row.priority), parent: text(row.parent),

@@ -226,7 +226,7 @@
       "postReview": "レビューを投稿"
     },
     "signOffStarts": "{agent}を最終承認して{next}を開始",
-    "replacesEdit": "「{agent}」の作業中にユーザーストーリーが変更されました。そのバージョンは「バージョン」に残ります。",
+    "replacesEdit": "「{agent}」の作業中にユーザーストーリーが変更されました。最終承認するとプランの内容に置き換えられますが、そのバージョンは「バージョン」に残ります。",
     "storyUnsaved": "ユーザーストーリーの編集が保存されていないため、Coworkは何も送信しませんでした。ユーザーストーリーを開いて理由を確認してから、もう一度お試しください。",
     "nextPicks": "{agent}の設定: {picks}",
     "nextPicksTitle": "{agent}の設定",
@@ -493,6 +493,8 @@
       "description": "説明",
       "descriptionLimit": "説明は {limit, number} 文字以内で入力してください。",
       "savesToStory": "説明の編集はユーザーストーリーに保存されます。",
+      "replacesStory": "説明を編集すると、ユーザーストーリー全体が置き換えられます。",
+      "storyEmpty": "ユーザーストーリーは空です。ここか作業項目のページでテキストを追加してください。",
       "status": "ステータス",
       "relation": "関連付け",
       "relations": {

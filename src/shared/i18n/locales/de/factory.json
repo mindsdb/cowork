@@ -171,7 +171,7 @@
       "postReview": "Prüfung veröffentlichen"
     },
     "signOffStarts": "„{agent}“ freigeben und „{next}“ starten",
-    "replacesEdit": "Die User Story hat sich geändert, während „{agent}“ gearbeitet hat. Diese Version bleibt unter „Versionen“ erhalten.",
+    "replacesEdit": "Die User Story hat sich geändert, während „{agent}“ gearbeitet hat. Mit der Freigabe wird sie durch den Plan ersetzt, und diese Version bleibt unter „Versionen“ erhalten.",
     "storyUnsaved": "Ihre Änderung an der User Story ist nicht gespeichert, deshalb hat Cowork nichts gesendet. Öffnen Sie die User Story, um den Grund zu sehen, und versuchen Sie es dann erneut.",
     "nextPicks": "Auswahl für „{agent}“: {picks}",
     "nextPicksTitle": "Auswahl für „{agent}“",
@@ -438,6 +438,8 @@
       "description": "Beschreibung",
       "descriptionLimit": "Verwenden Sie höchstens {limit, number} Zeichen in der Beschreibung.",
       "savesToStory": "Eine Änderung an der Beschreibung wird in der User Story gespeichert.",
+      "replacesStory": "Eine Änderung an der Beschreibung ersetzt die gesamte User Story.",
+      "storyEmpty": "Die User Story ist leer. Fügen Sie ihren Text hier oder auf der Seite des Arbeitselements hinzu.",
       "status": "Status",
       "relation": "Beziehung",
       "relations": {

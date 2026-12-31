@@ -718,7 +718,7 @@ describe("the stream's state a work item's page follows", () => {
     expect(changes.of(item)).toEqual({ events: 1, sends: 0, chat: 0, comments: 0 });
   });
 
-  /* The coordinator works on no work item. Its append to one's description
+  /* The coordinator works on no work item. Its append to one's User story
      names that work item and the coordinator's own session, and only a
      launch joins a session to a work item. */
   it("counts a coordinator's append for its work item and none of the coordinator's later frames, while a launch still joins its session", async () => {
@@ -841,7 +841,7 @@ it('reads the Inbox again for an answered tray send', async () => {
   expect(fetch).toHaveBeenCalledTimes(reads + 1);
 });
 
-/* An agent's append to a work item's description comes as `report.written`
+/* An agent's append to a work item's User story comes as `report.written`
    with no state change, so the snapshot read the frame brings counts the
    frame's page, and its work item unless the page is a note
    (`libraryWrites`), which that work item's page reads its files again on.
@@ -2716,11 +2716,11 @@ describe('a Sign off whose agent goes on after it', () => {
     expect(signOffLine).not.toHaveBeenCalled();
   });
 
-  /* Only Plan's Sign off refused because the description can't take
+  /* Only Plan's Sign off refused because the User story can't take
      the draft is sure to have written nothing, and tries no line (a refused
      Sign off of Plan's draft, below). Plan's Sign off with a lost
      receipt or a second click's ask_closed may have committed, and another
-     agent's Sign off writes no description, so each still tries the line. */
+     agent's Sign off writes no User story, so each still tries the line. */
   const startWork: FactoryAsk = {
     ...signOff, agent_name: 'Start work', handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: false },
   };
