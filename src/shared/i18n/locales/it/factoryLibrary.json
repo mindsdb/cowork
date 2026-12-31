@@ -335,6 +335,34 @@
       "mark": "Conflitto:"
     }
   },
+  "join": {
+    "saved": {
+      "session": "{writer} ha salvato la versione {version} mentre scrivevi.",
+      "external": "Una modifica al di fuori di Cowork ha salvato la versione {version} mentre scrivevi.",
+      "externalSuspected": "Una modifica al di fuori di Cowork, forse fatta da {writer}, ha salvato la versione {version} mentre scrivevi.",
+      "user": "Hai salvato la versione {version} in un’altra finestra mentre scrivevi."
+    },
+    "line": "{saved} {clash}",
+    "clash": {
+      "sections": "{count, plural, one {La sua modifica a {sections} è stata unita, e la sua modifica a questo paragrafo è in conflitto con la tua.} other {Le sue modifiche a {sections} sono state unite, e la sua modifica a questo paragrafo è in conflitto con la tua.}}",
+      "some": "Le sue altre modifiche sono state unite, e la sua modifica a questo paragrafo è in conflitto con la tua.",
+      "none": "La sua modifica a questo paragrafo è in conflitto con la tua."
+    },
+    "yours": "Il tuo testo · non salvato",
+    "showDiff": "Mostra le differenze",
+    "keep": "Mantieni il tuo",
+    "use": {
+      "session": "Usa quella di {writer}",
+      "external": "Usa la modifica esterna",
+      "user": "Usa la versione {version}"
+    },
+    "removed": {
+      "session": "{writer} ha rimosso questo testo",
+      "external": "La modifica esterna ha rimosso questo testo",
+      "user": "La versione {version} ha rimosso questo testo",
+      "you": "Hai rimosso questo testo"
+    }
+  },
   "imagePage": {
     "changed": "Modificato: {date}",
     "tooLarge": "Questa immagine supera {limit} MB, quindi Cowork non può mostrarla.",

@@ -335,6 +335,34 @@
       "mark": "Conflicto:"
     }
   },
+  "join": {
+    "saved": {
+      "session": "{writer} guardó la versión {version} mientras escribías.",
+      "external": "Una edición fuera de Cowork guardó la versión {version} mientras escribías.",
+      "externalSuspected": "Una edición fuera de Cowork, posiblemente hecha por {writer}, guardó la versión {version} mientras escribías.",
+      "user": "Guardaste la versión {version} en otra ventana mientras escribías."
+    },
+    "line": "{saved} {clash}",
+    "clash": {
+      "sections": "{count, plural, one {Su cambio en {sections} ya está fusionado, y su cambio en este párrafo entra en conflicto con el tuyo.} other {Sus cambios en {sections} ya están fusionados, y su cambio en este párrafo entra en conflicto con el tuyo.}}",
+      "some": "Sus otros cambios ya están fusionados, y su cambio en este párrafo entra en conflicto con el tuyo.",
+      "none": "Su cambio en este párrafo entra en conflicto con el tuyo."
+    },
+    "yours": "Tu texto · sin guardar",
+    "showDiff": "Ver las diferencias",
+    "keep": "Conservar el tuyo",
+    "use": {
+      "session": "Usar la de {writer}",
+      "external": "Usar la edición externa",
+      "user": "Usar la versión {version}"
+    },
+    "removed": {
+      "session": "{writer} eliminó esto",
+      "external": "La edición externa eliminó esto",
+      "user": "La versión {version} eliminó esto",
+      "you": "Eliminaste esto"
+    }
+  },
   "imagePage": {
     "changed": "Modificado: {date}",
     "tooLarge": "Esta imagen supera los {limit} MB, así que Cowork no puede mostrarla.",

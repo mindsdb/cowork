@@ -335,6 +335,34 @@
       "mark": "冲突："
     }
   },
+  "join": {
+    "saved": {
+      "session": "你输入期间，{writer} 保存了版本 {version}。",
+      "external": "你输入期间，Cowork 外部的编辑保存了版本 {version}。",
+      "externalSuspected": "你输入期间，Cowork 外部的编辑保存了版本 {version}，可能由 {writer} 修改。",
+      "user": "你输入期间，在另一个窗口中保存了版本 {version}。"
+    },
+    "line": "{saved}{clash}",
+    "clash": {
+      "sections": "{count, plural, other {它对 {sections} 的更改已合并，但它对本段的更改与你的更改冲突。}}",
+      "some": "它的其他更改已合并，但它对本段的更改与你的更改冲突。",
+      "none": "它对本段的更改与你的更改冲突。"
+    },
+    "yours": "你的文本 · 未保存",
+    "showDiff": "查看差异",
+    "keep": "保留你的文本",
+    "use": {
+      "session": "使用 {writer} 的版本",
+      "external": "使用外部编辑",
+      "user": "使用版本 {version}"
+    },
+    "removed": {
+      "session": "{writer} 删除了这段内容",
+      "external": "外部编辑删除了这段内容",
+      "user": "版本 {version} 删除了这段内容",
+      "you": "你删除了这段内容"
+    }
+  },
   "imagePage": {
     "changed": "更改时间：{date}",
     "tooLarge": "此图片超过 {limit} MB，因此 Cowork 无法显示它。",

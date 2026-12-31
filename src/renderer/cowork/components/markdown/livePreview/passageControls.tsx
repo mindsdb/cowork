@@ -5,6 +5,7 @@ import { Decoration, EditorView, ViewPlugin, WidgetType } from '@codemirror/view
 import { PassageControl } from '../ReaderPassages';
 import { liveBlocks } from './blocks';
 import { caretDecorations } from './caretSpan';
+import { NO_PASSAGE } from './sourceRanges';
 import { passageAt } from './widgets';
 import { previewLinks, widgetHost, type WidgetHostStore } from './widgetHost';
 
@@ -77,18 +78,21 @@ const buttons = /*@__PURE__*/ caretDecorations((state, ranges) => {
 
 /* The visible passages share one Tab stop. React mounts their buttons
    after CodeMirror places a widget. If the viewport drops the current
-   button, make the first remaining one reachable. */
+   button, or its line stops showing one, make the first remaining one
+   reachable. */
 const copyButton = '[data-passage-controls] > button';
 const passageKeys = /*@__PURE__*/ ViewPlugin.define(view => {
   const root = view.contentDOM;
   let stop: HTMLButtonElement | null = null;
+  const isHidden = (button: HTMLButtonElement) => button.closest(`.${NO_PASSAGE}`) !== null;
+  const shownButtons = () => Array.from(root.querySelectorAll<HTMLButtonElement>(copyButton)).filter(button => !isHidden(button));
   function choose(next: HTMLButtonElement | null) {
     if (stop) stop.tabIndex = -1;
     stop = next;
     if (stop) stop.tabIndex = 0;
   }
   function ensureStop() {
-    if (!stop || !root.contains(stop)) choose(root.querySelector<HTMLButtonElement>(copyButton));
+    if (!stop || !root.contains(stop) || isHidden(stop)) choose(shownButtons()[0] ?? null);
   }
   const observer = new MutationObserver(ensureStop);
   observer.observe(root, { childList: true, subtree: true });
@@ -105,7 +109,7 @@ const passageKeys = /*@__PURE__*/ ViewPlugin.define(view => {
       view.focus();
       return;
     }
-    const list = Array.from(root.querySelectorAll<HTMLButtonElement>(copyButton));
+    const list = shownButtons();
     const index = list.indexOf(stop);
     const next = { ArrowUp: index - 1, ArrowDown: index + 1, Home: 0, End: list.length - 1 }[event.key];
     if (next === undefined) return;
@@ -132,6 +136,7 @@ const theme = /*@__PURE__*/ EditorView.theme({
   /* CodeMirror reads the outer span's rect for the caret at end of line.
      Only its child belongs in the gutter. */
   '.cm-lp-block > .cm-lp-passage': { display: 'contents' },
+  [`.${NO_PASSAGE} .cm-lp-passage`]: { display: 'none' },
   '.cm-lp-passage > [data-passage-controls]': {
     position: 'absolute', insetInlineStart: '100%', top: '0', width: '28px', justifyContent: 'center',
     lineHeight: '22px', textIndent: '0', whiteSpace: 'nowrap',

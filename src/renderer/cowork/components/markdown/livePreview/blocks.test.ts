@@ -2,7 +2,7 @@ import { createElement } from 'react';
 import { render } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { ensureSyntaxTree, language, syntaxTree, type Language } from '@codemirror/language';
-import { EditorState, type Extension } from '@codemirror/state';
+import { EditorState, StateEffect, type Extension } from '@codemirror/state';
 import { Decoration, EditorView } from '@codemirror/view';
 
 import MarkdownEditor from '../MarkdownEditor';
@@ -10,6 +10,7 @@ import { MarkdownContent } from '../MarkdownContent';
 import { findBlocks, liveBlocks, needsWordSection, type LiveBlock } from './blocks';
 import { caretRules } from './caretRules';
 import { userCaret } from './caretSpan';
+import { drawnBlocks, sourceRanges } from './sourceRanges';
 import { BlockWidget, type BlockContent } from './widgets';
 import { createWidgetHost, widgetHost } from './widgetHost';
 
@@ -293,6 +294,31 @@ describe('liveBlocks', () => {
     const inside = stateOf(PAGE).update({ selection: { anchor: TABLE.from }, userEvent: 'select.pointer' }).state;
     const after = inside.update({ selection: { anchor: IMAGE.to + 1 }, userEvent: 'select.pointer' }).state;
     expect(drawn(after).map(block => block.kind)).toContain('table');
+  });
+
+  it('shows a block as source while another extension needs its text, and draws it again after', () => {
+    const state = stateOf(PAGE);
+    const needs = (from: number, to: number) => state.update({ effects: StateEffect.appendConfig.of(sourceRanges.of([{ from, to }])) }).state;
+    const inside = needs(TABLE.from + 3, TABLE.from + 5);
+    expect(drawn(inside).map(block => block.kind)).toEqual(['properties', 'mermaid', 'mermaid', 'image', 'needsWord']);
+    expect(drawn(inside.update({ effects: StateEffect.reconfigure.of(extensions()) }).state).map(block => block.kind)).toContain('table');
+    expect(drawn(needs(TABLE.to, TABLE.to + 1)).map(block => block.kind)).not.toContain('table');
+    expect(drawn(needs(TABLE.from - 1, TABLE.from)).map(block => block.kind)).not.toContain('table');
+    expect(drawn(needs(TABLE.to + 1, TABLE.to + 2)).map(block => block.kind)).toContain('table');
+  });
+
+  it('shows a block as source for a place between its lines, and not for one at its ends', () => {
+    const at = (pos: number) => (
+      drawn(stateOf(PAGE).update({ effects: StateEffect.appendConfig.of(sourceRanges.of([{ from: pos, to: pos }])) }).state).map(block => block.kind));
+    expect(at(TABLE.from + 3)).not.toContain('table');
+    expect(at(TABLE.from)).toContain('table');
+    expect(at(TABLE.to)).toContain('table');
+  });
+
+  it('tells the other extensions which blocks it draws, and null where no preview draws', () => {
+    const state = stateOf(PAGE);
+    expect(state.facet(drawnBlocks)).toBe(state.field(liveBlocks));
+    expect(EditorState.create({ doc: PAGE }).facet(drawnBlocks)).toBeNull();
   });
 });
 

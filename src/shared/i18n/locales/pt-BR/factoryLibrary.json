@@ -335,6 +335,34 @@
       "mark": "Conflito:"
     }
   },
+  "join": {
+    "saved": {
+      "session": "{writer} salvou a versão {version} enquanto você digitava.",
+      "external": "Uma edição fora do Cowork salvou a versão {version} enquanto você digitava.",
+      "externalSuspected": "Uma edição fora do Cowork, possivelmente feita por {writer}, salvou a versão {version} enquanto você digitava.",
+      "user": "Você salvou a versão {version} em outra janela enquanto digitava."
+    },
+    "line": "{saved} {clash}",
+    "clash": {
+      "sections": "{count, plural, one {A alteração em {sections} foi mesclada, e a alteração neste parágrafo conflita com a sua.} other {As alterações em {sections} foram mescladas, e a alteração neste parágrafo conflita com a sua.}}",
+      "some": "As outras alterações foram mescladas, e a alteração neste parágrafo conflita com a sua.",
+      "none": "A alteração neste parágrafo conflita com a sua."
+    },
+    "yours": "Seu texto · não salvo",
+    "showDiff": "Mostrar as diferenças",
+    "keep": "Manter o seu",
+    "use": {
+      "session": "Usar a de {writer}",
+      "external": "Usar a edição externa",
+      "user": "Usar a versão {version}"
+    },
+    "removed": {
+      "session": "{writer} removeu isto",
+      "external": "A edição externa removeu isto",
+      "user": "A versão {version} removeu isto",
+      "you": "Você removeu isto"
+    }
+  },
   "imagePage": {
     "changed": "Alterado: {date}",
     "tooLarge": "Esta imagem tem mais de {limit} MB, então o Cowork não consegue mostrá-la.",

@@ -335,6 +335,34 @@
       "mark": "競合："
     }
   },
+  "join": {
+    "saved": {
+      "session": "入力中に{writer}がバージョン{version}を保存しました。",
+      "external": "入力中に、Coworkの外部での編集がバージョン{version}を保存しました。",
+      "externalSuspected": "入力中に、Coworkの外部での編集（{writer} が変更した可能性があります）がバージョン{version}を保存しました。",
+      "user": "入力中に、別のウィンドウでバージョン{version}を保存しました。"
+    },
+    "line": "{saved}{clash}",
+    "clash": {
+      "sections": "{count, plural, other {{sections}への変更はマージされましたが、この段落への変更はあなたの変更と競合しています。}}",
+      "some": "その他の変更はマージされましたが、この段落への変更はあなたの変更と競合しています。",
+      "none": "この段落への変更はあなたの変更と競合しています。"
+    },
+    "yours": "あなたのテキスト · 未保存",
+    "showDiff": "差分を表示",
+    "keep": "自分の内容を残す",
+    "use": {
+      "session": "{writer}の内容を使う",
+      "external": "外部での編集を使う",
+      "user": "バージョン{version}を使う"
+    },
+    "removed": {
+      "session": "{writer}がこれを削除しました",
+      "external": "外部での編集がこれを削除しました",
+      "user": "バージョン{version}がこれを削除しました",
+      "you": "あなたがこれを削除しました"
+    }
+  },
   "imagePage": {
     "changed": "変更: {date}",
     "tooLarge": "この画像は{limit} MBを超えているため、Coworkは表示できません。",

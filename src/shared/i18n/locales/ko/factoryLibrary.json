@@ -335,6 +335,34 @@
       "mark": "충돌:"
     }
   },
+  "join": {
+    "saved": {
+      "session": "입력하는 동안 {writer}에서 버전 {version}을(를) 저장했습니다.",
+      "external": "입력하는 동안 Cowork 외부 편집으로 버전 {version}이(가) 저장되었습니다.",
+      "externalSuspected": "입력하는 동안 Cowork 외부 편집({writer} 에이전트가 변경했을 수 있음)으로 버전 {version}이(가) 저장되었습니다.",
+      "user": "입력하는 동안 다른 창에서 버전 {version}을(를) 저장했습니다."
+    },
+    "line": "{saved} {clash}",
+    "clash": {
+      "sections": "{count, plural, other {{sections}의 변경 사항은 병합되었고, 이 단락의 변경 사항은 내 변경 사항과 충돌합니다.}}",
+      "some": "다른 변경 사항은 병합되었고, 이 단락의 변경 사항은 내 변경 사항과 충돌합니다.",
+      "none": "이 단락의 변경 사항은 내 변경 사항과 충돌합니다."
+    },
+    "yours": "내 텍스트 · 저장되지 않음",
+    "showDiff": "차이 보기",
+    "keep": "내 내용 유지",
+    "use": {
+      "session": "{writer}의 내용 사용",
+      "external": "외부 편집 사용",
+      "user": "버전 {version} 사용"
+    },
+    "removed": {
+      "session": "{writer}에서 이 내용을 삭제했습니다",
+      "external": "외부 편집으로 이 내용이 삭제되었습니다",
+      "user": "버전 {version}에서 이 내용을 삭제했습니다",
+      "you": "내가 이 내용을 삭제했습니다"
+    }
+  },
   "imagePage": {
     "changed": "변경: {date}",
     "tooLarge": "이 이미지는 {limit}MB를 초과하여 Cowork가 표시할 수 없습니다.",

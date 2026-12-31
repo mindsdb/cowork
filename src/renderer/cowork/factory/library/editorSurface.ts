@@ -12,6 +12,7 @@ import { EditorView, keymap, ViewPlugin, type ViewUpdate } from '@codemirror/vie
 import {
   FORMAT_COMMANDS, holdsFormat, setTextStyle, textStyle, type MarkdownFormat, type TextStyle,
 } from '../../components/markdown/markdownCommands';
+import { drawnBlocks } from '../../components/markdown/livePreview/sourceRanges';
 import { readRenderedSegments, type TextRange } from './anchorResolver';
 import { holdPageEditFocus } from './pageEditFocus';
 import { documentText, readRenderedSource, renderedToSource, sourceToRendered, type RenderedSource, type SourceRange } from './renderedSource';
@@ -53,16 +54,12 @@ function replacesAll(update: ViewUpdate): boolean {
   return all;
 }
 
-/* The block a widget draws in place of its source, or null. */
+/* The block live preview draws in place of its source, or null. Another
+   extension's widget, such as a pasted image's or a clash's, stands beside
+   the text and draws none of it. */
 function drawnBlock(view: EditorView, at: number): SourceRange | null {
   let found: SourceRange | null = null;
-  for (const given of view.state.facet(EditorView.decorations)) {
-    const decorations = typeof given === 'function' ? given(view) : given;
-    decorations.between(at, at, (from, to, { spec }) => {
-      const drawn = spec as { block?: boolean; widget?: unknown };
-      if (drawn.block && drawn.widget && from <= at && at <= to) found = { from, to };
-    });
-  }
+  view.state.facet(drawnBlocks)?.between(at, at, (from, to) => { found = { from, to }; });
   return found;
 }
 

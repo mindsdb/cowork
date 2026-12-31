@@ -335,6 +335,34 @@
       "mark": "Clash:"
     }
   },
+  "join": {
+    "saved": {
+      "session": "{writer} saved version {version} while you were typing.",
+      "external": "An edit outside Cowork saved version {version} while you were typing.",
+      "externalSuspected": "An edit outside Cowork, possibly by {writer}, saved version {version} while you were typing.",
+      "user": "You saved version {version} in another window while you were typing."
+    },
+    "line": "{saved} {clash}",
+    "clash": {
+      "sections": "{count, plural, one {Its change to {sections} is merged in, and its change to this paragraph clashes with yours.} other {Its changes to {sections} are merged in, and its change to this paragraph clashes with yours.}}",
+      "some": "Its other changes are merged in, and its change to this paragraph clashes with yours.",
+      "none": "Its change to this paragraph clashes with yours."
+    },
+    "yours": "Your text · not saved",
+    "showDiff": "Show diff",
+    "keep": "Keep yours",
+    "use": {
+      "session": "Use {writer}’s",
+      "external": "Use the outside edit",
+      "user": "Use version {version}"
+    },
+    "removed": {
+      "session": "{writer} removed this",
+      "external": "The outside edit removed this",
+      "user": "Version {version} removed this",
+      "you": "You removed this"
+    }
+  },
   "imagePage": {
     "changed": "Changed {date}",
     "tooLarge": "This image is over {limit} MB, so Cowork can’t show it.",

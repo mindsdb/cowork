@@ -1,0 +1,194 @@
+/* Clashes in the open text (clashView.tsx): for each, the amber line with its
+   buttons over two columns. `.library-clash` wraps the user's own editor
+   lines, the clashes' widgets, which stand before those lines, and the line
+   under them in one grid. Everything in it names its own row, from top to
+   bottom in the order of the document:
+
+     the amber line
+     the other side's column, where only one column fits
+     the heading over the user's lines
+     the user's lines, one row each, with what other extensions draw under them
+
+   Side by side, the other side's column runs beside the heading and the lines.
+   In one column it stays over the user's lines, as in the document: CodeMirror
+   would count a column under them toward the text's next line, and the text
+   would jump when the clash scrolls away.
+
+   Where the other side's column is the taller one, the user's last line takes
+   the rest of the height: its row is the only one that can grow past its
+   content. */
+.library-clash-editor { container: library-clash / inline-size; }
+
+.library-clash {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: minmax(min-content, 0);
+}
+.library-clash > * { grid-column: 1 / -1; grid-row: var(--library-clash-row); }
+
+/* The widgets sit in the editor's text, whose wrapping they don't share. */
+.library-clash-part { display: flow-root; white-space: normal; word-break: normal; overflow-wrap: anywhere; cursor: default; }
+/* The room a blank line leaves around a clash, where there is none. */
+.library-clash-part--close,
+.cm-editor .library-clash__below.cm-line { padding-top: 12px; }
+/* A widget holds nothing until React renders into it. One that scrolls back
+   into view keeps the room it last took, so the text doesn't move twice. */
+.library-clash-part:not(.library-clash-part--box):empty::before { content: ''; display: block; height: var(--library-clash-room, 0); }
+
+.library-clash-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--warning) 35%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--warning) 6%, transparent);
+  color: var(--warning-text);
+  font-family: var(--font-body);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.library-clash-line > span:first-child { flex: 1 1 100%; }
+.library-clash-line__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-inline-start: auto; }
+
+/* The two columns' box, from the other side's column to the end of the
+   user's. The surface lies under the editor's selection, so a selection in
+   the user's column shows, and the border lies over the cells. */
+.library-clash-part--box { display: contents; }
+.library-clash-part--box::before,
+.library-clash-part--box::after {
+  content: '';
+  position: relative;
+  z-index: 1;
+  grid-column: 1 / -1;
+  grid-row: calc(var(--library-clash-row) + 1) / var(--library-clash-end);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  pointer-events: none;
+}
+.library-clash-part--box::before { z-index: -2; background: var(--surface); }
+
+.library-clash__head {
+  box-sizing: border-box;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--ink-3);
+  font-family: var(--font-body);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+/* This one lies under the box's border, not inside it. */
+.library-clash-part--head > .library-clash__head { padding: 7px 12px 6px 13px; }
+
+/* The user's lines keep the look live preview gives them, in the amber cell.
+   The cell's inset is their own padding, over the bar at the cell's edge. */
+.cm-editor .library-clash > .library-clash__yours.cm-line {
+  position: relative;
+  box-sizing: border-box;
+  margin-inline-start: 1px;
+  padding-inline: 12px;
+  border: 0;
+  border-radius: 0;
+  background: linear-gradient(var(--warning), var(--warning)) 0 0 / 2px 100% no-repeat,
+    color-mix(in srgb, var(--warning) 10%, transparent);
+  color: var(--warning-text);
+}
+.cm-editor .library-clash > .library-clash__yours.cm-lp-li { padding-inline-start: 34px; }
+.cm-editor .library-clash > .library-clash__yours.cm-lp-quote {
+  padding-inline-start: 26px;
+  background: linear-gradient(var(--warning), var(--warning)) 0 0 / 2px 100% no-repeat,
+    linear-gradient(var(--line), var(--line)) 12px 0 / 2px 100% no-repeat,
+    color-mix(in srgb, var(--warning) 10%, transparent);
+}
+.cm-editor .library-clash > .library-clash__yours-first.cm-line { padding-top: 8px; }
+.cm-editor .library-clash > .library-clash__yours-last.cm-line { padding-bottom: 11px; border-radius: 0 0 9px 9px; }
+
+/* What another extension draws under one of those lines, such as a pasted
+   image's block, stands in the same column. It has no margin over or under
+   it, since CodeMirror would not count one. */
+.library-clash > .library-clash__under-yours { margin-inline: 12px; }
+.cm-editor .library-clash > .library-clash__yours-last.cm-line:has(+ .library-clash__under-yours) { border-radius: 0; }
+
+.library-clash__word { border-radius: 2px; background: color-mix(in srgb, var(--warning) 22%, transparent); }
+::highlight(library-clash-word) { background-color: color-mix(in srgb, var(--warning) 22%, transparent); }
+
+/* The other side's column. It hides the editor's selection, whose rows run
+   over the whole width. */
+.library-clash__theirs {
+  box-sizing: border-box;
+  min-width: 0;
+  margin: 1px 1px 0;
+  overflow: hidden;
+  border-bottom: 1px solid var(--line);
+  border-radius: 9px 9px 0 0;
+  background: var(--surface);
+}
+.library-clash__text {
+  padding: 8px 12px 10px 10px;
+  border-inline-start: 2px solid var(--warning);
+  background: color-mix(in srgb, var(--warning) 10%, transparent);
+  color: var(--warning-text);
+}
+/* The reader's own ink stays on headings, bold text and code, as live
+   preview keeps it on the user's side. */
+.library-clash__text .markdown-content,
+.library-clash__text .markdown-content :is(p, ul, ol, li, blockquote) { color: inherit; }
+.library-clash__text .markdown-content > :first-child { margin-top: 0; }
+.library-clash__text .markdown-content > :last-child { margin-bottom: 0; }
+.library-clash__source { white-space: pre-wrap; }
+.cm-live-preview .library-clash__source { font-family: var(--font-mono); font-size: var(--text-sm); line-height: 1.55; }
+.library-clash__removed { font-style: italic; }
+
+/* The columns of a paragraph the user deleted, which are all one widget. */
+.library-clash-removed {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.library-clash-removed .library-clash__theirs { order: -1; margin: 0; }
+
+@container library-clash (min-width: 481px) {
+  .library-clash {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .library-clash > :is(.library-clash-part--head, .library-clash__yours, .library-clash__under-yours) { grid-column: 1; }
+  .library-clash-part--head > .library-clash__head { border-top-left-radius: 10px; }
+  /* CodeMirror adds up the heights of what stands in the clash. The column
+     stands beside the lines, so its widget has no box of its own to count. */
+  .library-clash-part--theirs { display: contents; }
+  .library-clash__theirs,
+  .library-clash-part--theirs:empty::before {
+    grid-column: 2;
+    grid-row: var(--library-clash-row) / var(--library-clash-end);
+    margin: 1px 1px 1px 0;
+  }
+  .library-clash__theirs {
+    border-bottom: 0;
+    border-inline-start: 1px solid var(--line);
+    border-radius: 0 9px 9px 0;
+  }
+  .library-clash-removed { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .library-clash-removed .library-clash__theirs { order: 0; grid-area: auto; }
+
+  /* The user's last line fills its column, so a press under the text puts
+     the caret in it, and the editor draws the clash for as long as any of a
+     one-line paragraph's clash shows. The amber ends with the text: what is
+     left of the line is covered in the surface. */
+  .cm-editor .library-clash > .library-clash__yours-last.cm-line { overflow: clip; border-bottom-right-radius: 0; }
+  .library-clash > .library-clash__yours-last::after {
+    content: '';
+    display: block;
+    position: absolute;
+    inset-inline: 0;
+    height: 100000px;
+    margin-top: 10px;
+    background: var(--surface);
+  }
+}
