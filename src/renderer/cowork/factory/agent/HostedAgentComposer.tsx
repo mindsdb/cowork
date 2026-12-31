@@ -9,13 +9,11 @@
  * comes back from the queue, as by Remove, a restart or the agent's end,
  * goes back into the box with a line that says why.
  *
- * The picks show the agent's harness as its own pill, then its model and
- * effort, with Ultracode in the effort menu for Claude Code. A pick saves to
- * the sidecar, and the agent takes it when its process next starts
- * (useRunningPicks.ts).
- * A Codex tab keeps its picks, and so does the coordinator while it runs, as
- * its panel's do. Ultracode needs an effort to ride on, so the composer
- * never saves it with Default effort, and asks for an effort instead.
+ * A Claude Code agent's picks are the control its info line shows too
+ * (AgentPicks), over the picks the page passes (useRunningPicks), and the
+ * line under the box says where they stand (PicksNote). A work item's page
+ * keeps its line over the Chat as well, so its box shows no second control.
+ * A Codex tab keeps the picks it started on, which show locked.
  *
  * An image pasted or dropped into the box goes into the project's Library,
  * and its quoted path into the text (chatImages.ts), which the queue types
@@ -27,7 +25,6 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import type { HostedHarness } from '../../../../shared/factory-contract';
-import type { HostedAgentInfo } from '../../../../shared/factory-launch';
 import type { SendTypeOutcome } from '../../../../shared/factory-send-queue';
 import { useTranslation } from '../../../lib/i18n';
 import Composer from '../../components/Composer';
@@ -36,31 +33,33 @@ import { draftHolds, FAILURE_LINES, REFUSAL_LINES, sendFootText, type SendFootLi
 import { SendQueueList } from '../queue/SendQueueList';
 import { returnedTo, useSendQueueStore } from '../queue/sendQueueStore';
 import { StartPicks, type StartCatalog } from '../start/StartPicks';
+import { AgentPicks } from './AgentPicks';
 import { useChatImages } from './chatImages';
 import { chatDraftStore, useChatDraft } from './chatDrafts';
-import { claudePath, PICKS_FAILURE_LINES, useRunningPicks } from './useRunningPicks';
+import { PicksNote } from './PicksNote';
+import type { RunningPicks } from './useRunningPicks';
 
 export interface HostedAgentComposerProps extends StartCatalog {
   sessionId: string;
   harness: HostedHarness;
   /* The agent's title, as its page names it: "Build". */
   agentName: string;
-  /* The agent runs or can resume: it takes sends and picks, and desktop
-     main keeps its unsent text. */
+  /* The agent runs or can resume: it takes sends, and desktop main keeps
+     its unsent text. */
   live: boolean;
-  /* The coordinator while it runs: its picks stay as they are. */
-  picksHeld: boolean;
-  /* The agent's Inbox row, whose pick shows once it loads. */
+  /* The page's one useRunningPicks, which its info line shows too. */
+  picks: RunningPicks;
+  /* The page keeps the info line and its control over this Chat. */
+  picksOnLine?: boolean;
+  /* The agent's Inbox row, whose queue shows under the box. */
   row: InboxAgent | null | undefined;
-  /* The agent's tab in this run, whose go's pick shows until the row loads. */
-  hosted: HostedAgentInfo | null;
   /* The project whose Library stores a pasted or dropped image, or null
      while the page doesn't know it, when the box takes no image. */
   projectId: string | null;
 }
 
 export function HostedAgentComposer({
-  sessionId, harness, agentName, live, picksHeld, row, hosted, projectId, models, modelMeta,
+  sessionId, harness, agentName, live, picks, picksOnLine = false, row, projectId, models, modelMeta,
 }: HostedAgentComposerProps) {
   const { t } = useTranslation('factory');
   const draft = useChatDraft(sessionId, live);
@@ -139,19 +138,13 @@ export function HostedAgentComposer({
     }
   }
 
-  const picks = useRunningPicks({ sessionId, harness, row, hosted });
-  const { pick } = picks;
-  /* A Codex tab keeps its own picks. The sidecar's picks_locked answer
-     doesn't turn the picks off: it also covers a launch whose process hasn't
-     registered yet, which a later try gets past. */
-  const picksOff = !live || harness === 'codex_tab' || picksHeld || picks.saving;
-
-  /* Why a running agent's picks are off: a Codex tab keeps its own, and the
-     coordinator keeps its own while it runs. Neither saves, so the line
-     never meets a save's. */
-  const lockedKey = !live ? null : harness === 'codex_tab' ? 'picksLocked' : picksHeld ? 'picksHeld' : null;
-  const failureKey = picks.failure && PICKS_FAILURE_LINES[picks.failure];
-  const picksKey = lockedKey ?? failureKey ?? (picks.runsOn ? 'nextTurn' : picks.savedForResume ? 'nextResume' : null);
+  /* The composer draws its own model picker for no `modelControl`, so a page
+     that shows the control on its line passes an empty one. */
+  let modelControl = <></>;
+  if (harness === 'codex_tab') modelControl = <span className="flex min-w-0 items-center justify-end gap-1">
+    <StartPicks inComposer harnessLocked agent={agentName} pick={picks.pick} onChange={() => {}} supported flexibleUltracode={false} disabled models={models} modelMeta={modelMeta} />
+  </span>;
+  else if (!picksOnLine) modelControl = <AgentPicks place="composer" agentName={agentName} picks={picks} models={models} modelMeta={modelMeta} />;
 
   return <footer className="factory-hosted-chat__composer chat-column"
     onPasteCapture={images.onPasteCapture} onDragOverCapture={images.onDragOverCapture} onDropCapture={images.onDropCapture}>
@@ -159,10 +152,7 @@ export function HostedAgentComposer({
       canSend={text => live && !images.saving && Boolean(text.trim())} onSend={send} disabled={loading}
       prefill={prefill?.generation === draft.generation ? prefill : null} hideMeta hideUsage
       draftKey={sessionId} draftStore={chatDraftStore}
-      modelControl={<span className="flex min-w-0 items-center justify-end gap-1">
-        <StartPicks inComposer harnessLocked pathUnknown={harness === 'claude_code' && claudePath(harness, row, hosted) === null} agent={agentName} pick={pick} onChange={next => { void picks.change(next); }} supported
-          flexibleUltracode={picks.flexibleUltracode} disabled={picksOff} models={models} modelMeta={modelMeta} />
-      </span>} />
+      modelControl={modelControl} />
     <SendQueueList sessionId={sessionId} session={row} className="factory-send-queue--chat" />
     <p role="status" className={'factory-hosted-chat__foot' + (!images.line ? '' : images.line.kind === 'refused' ? ' text-warning-text' : ' text-ink-3')}>
       {images.line?.text}
@@ -171,9 +161,9 @@ export function HostedAgentComposer({
     <p role="status" className={'factory-hosted-chat__foot ' + (footLine?.kind === 'typed' ? 'text-ink-3' : 'text-warning-text')}>
       {footLine && sendFootText(t, footLine, agentName)}
     </p>
-    <p role="status" className={'factory-hosted-chat__foot ' + (lockedKey || !failureKey ? 'text-ink-3' : 'text-warning-text')}>
-      {picksKey && t('agent.chatView.composer.' + picksKey, { agent: agentName })}
-    </p>
+    {harness === 'codex_tab' ? <p role="status" className="factory-hosted-chat__foot text-ink-3">
+      {live && t('agent.chatView.composer.picksLocked', { agent: agentName })}
+    </p> : <PicksNote agentName={agentName} note={picks.note} />}
     {draft.status === 'unread' && <p role="status" className="factory-hosted-chat__foot text-warning-text">
       {t('agent.chatView.composer.draftUnread', { agent: agentName })}
     </p>}

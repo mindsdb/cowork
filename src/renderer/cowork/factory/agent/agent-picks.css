@@ -1,0 +1,191 @@
+/* A running agent's harness, model and effort as one control, on its info
+   line and in its Chat's composer, with the small menus they open and the
+   note under each place. A pill is Cowork's own .meta-pill. */
+.factory-agent-picks {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+/* The harness label shortens first, and a pill only once the label is gone. */
+.factory-agent-picks__lead {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.factory-agent-picks__harness {
+  flex: 0 1000 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.factory-agent-picks .factory-agent-picks__trigger {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.factory-agent-picks__trigger > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.factory-agent-picks__trigger > svg {
+  flex: none;
+}
+
+.factory-agent-picks__trigger > svg:last-child {
+  color: var(--ink-3);
+}
+
+.factory-agent-picks button.meta-pill.factory-agent-picks__trigger[data-popup-open] {
+  background: var(--surface-3);
+  color: var(--ink);
+}
+
+.factory-agent-picks__trigger[data-popup-open] > svg:last-child {
+  color: var(--ink);
+}
+
+/* On the info line the pills take the line's type, and the margin gives the
+   line back the height they add. */
+.factory-agent-picks.is-line {
+  margin: -2px 0;
+}
+
+.factory-agent-picks.is-line .factory-agent-picks__harness {
+  margin-right: 2px;
+}
+
+.factory-agent-picks.is-line .factory-agent-picks__trigger {
+  gap: 5px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+/* In a narrow message box the effort takes a second line, beside Send. */
+.factory-agent-picks.is-composer {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.factory-agent-picks.is-composer .factory-agent-picks__harness {
+  padding: 0 6px;
+  color: var(--ink-2);
+  font-size: var(--text-13);
+}
+
+.factory-agent-picks__note {
+  flex: none;
+  margin: 0;
+  color: var(--ink-3);
+  font: 400 12px/1.5 var(--font-sans);
+}
+
+.factory-agent-picks__note.is-failed {
+  color: var(--warning-text);
+}
+
+.factory-agent-picks__menu {
+  display: flex;
+  box-sizing: border-box;
+  flex-direction: column;
+  gap: 6px;
+  width: 300px;
+  max-width: calc(100vw - 24px);
+  padding: 10px 12px 8px;
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+  background: var(--surface-raised);
+  box-shadow: var(--sh-popup);
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.factory-agent-picks__menu.is-wide {
+  width: 396px;
+}
+
+.factory-agent-picks__title {
+  margin-top: 2px;
+  color: var(--ink-3);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.factory-agent-picks__choices {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* A save is on its way, and the menu takes no other pick until it ends. */
+.factory-agent-picks__choices[aria-busy="true"] {
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.factory-agent-picks__models {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 -6px;
+}
+
+.factory-agent-picks__model {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.factory-agent-picks__model:hover,
+.factory-agent-picks__model[data-checked] {
+  background: var(--ghost-hover);
+}
+
+.factory-agent-picks__rereads,
+.factory-agent-picks__failure {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
+.factory-agent-picks__failure {
+  color: var(--warning-text);
+}
+
+.factory-agent-picks__ultracode {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 28px;
+  padding: 0 2px;
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+
+.factory-agent-picks__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  box-sizing: border-box;
+  min-height: 33px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  color: var(--ink-3);
+  font-size: 12px;
+}

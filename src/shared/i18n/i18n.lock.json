@@ -133551,40 +133551,6 @@
       "text": "bfc7869a066d"
     }
   },
-  "factory:agent.chatView.composer.nextTurn": {
-    "de": {
-      "from": "522b32bba232",
-      "text": "85dc5f53941b"
-    },
-    "es": {
-      "from": "522b32bba232",
-      "text": "ad6ebad9fd8b"
-    },
-    "fr": {
-      "from": "522b32bba232",
-      "text": "0db3b5c83a54"
-    },
-    "it": {
-      "from": "522b32bba232",
-      "text": "2a4e27a32e18"
-    },
-    "ja": {
-      "from": "522b32bba232",
-      "text": "f9a4ad7fa745"
-    },
-    "ko": {
-      "from": "522b32bba232",
-      "text": "0c55a8b32ece"
-    },
-    "pt-BR": {
-      "from": "522b32bba232",
-      "text": "f1542a172aea"
-    },
-    "zh-CN": {
-      "from": "522b32bba232",
-      "text": "7dedb9030c88"
-    }
-  },
   "factory:agent.chatView.composer.picksEffortRequired": {
     "de": {
       "from": "a262302903dd",

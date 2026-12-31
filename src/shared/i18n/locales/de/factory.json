@@ -1291,7 +1291,6 @@
       "composer": {
         "placeholder": "Nachricht an {agent}",
         "nextResume": "{agent} übernimmt dies beim nächsten Fortsetzen.",
-        "nextTurn": "{agent} übernimmt dies ab dem nächsten Zug.",
         "picksFailed": "Die Auswahl für {agent} konnte nicht gespeichert werden. Versuchen Sie es erneut.",
         "picksLocked": "Cowork kann Modell und Aufwand von {agent} nicht ändern.",
         "picksHeld": "{agent} behält Modell und Aufwand bei, solange es läuft.",

@@ -1291,7 +1291,6 @@
       "composer": {
         "placeholder": "Message à {agent}",
         "nextResume": "{agent} appliquera ceci à sa prochaine reprise.",
-        "nextTurn": "{agent} appliquera ceci dès son prochain tour.",
         "picksFailed": "Impossible d’enregistrer les choix de {agent}. Réessayez.",
         "picksLocked": "Cowork ne peut pas modifier le modèle ni l’effort de {agent}.",
         "picksHeld": "{agent} garde son modèle et son effort tant qu’il s’exécute.",

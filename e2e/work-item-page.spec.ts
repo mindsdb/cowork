@@ -25,6 +25,8 @@ const BOARD_TIME = new Date('2026-12-01T16:41:30-05:00');
    LibraryPage.tsx's IN_PLACE_IDLE_MS. */
 const IN_PLACE_IDLE_MS = 1_500;
 const WI_TIME = new Date('2026-12-01T11:02:00-05:00');
+/* The session window's info line, as tall as a line of its text. */
+const INFO_LINE_HEIGHT = 18;
 
 /* The parts of the page, in the order a narrow page draws them: the session
    window, then the side with the document, the agents, the cards and Details. */
@@ -193,6 +195,65 @@ test('draws Terminal and Chat in one window box, and only what the box shows cha
   await expect(page.locator('.factory-wi-session__terminal .xterm-rows')).toContainText('●');
   await expect(page.locator('.factory-wi-session__terminal .xterm[data-stamp="before-chat"]')).toHaveCount(1);
   expect(await box(window)).toEqual(terminal.window);
+});
+
+/* The agent's model and effort sit on the session window's info line, over
+   both views. 1,000px is the width the line has to hold whole, and 720px is
+   the app's narrowest window, where only the harness and the text after the
+   picks shorten. The line's height is that of a line of text alone. */
+const infoLine = (page: Page) => page.locator('.factory-wi-session > .factory-agent__line');
+const whole = (locator: Locator) => locator.evaluate(node => node.scrollWidth <= node.clientWidth);
+for (const [width, height] of [[1440, 960], [1000, 900], [720, 600]] as const) {
+  test(`keeps the info line one line of text tall in a ${width}px window, with the agent's picks whole and its info button in view`, async ({ page }) => {
+    await openScene(page, 'wi-asks', width, height);
+    const line = infoLine(page);
+    const picks = [line.getByRole('button', { name: /’s model/ }), line.getByRole('button', { name: /’s effort/ })];
+    /* The button's box hangs over the line's end by design, and its icon doesn't. */
+    const info = line.getByRole('button', { name: 'About this Terminal' }).locator('svg');
+    const frame = await box(line);
+    expect(frame.height).toBe(INFO_LINE_HEIGHT);
+    const middle = frame.y + frame.height / 2;
+    for (const part of [...picks, info]) {
+      const drawn = await box(part);
+      expect(Math.abs(drawn.y + drawn.height / 2 - middle)).toBeLessThanOrEqual(1);
+      expect(drawn.x).toBeGreaterThanOrEqual(frame.x);
+      expect(drawn.x + drawn.width).toBeLessThanOrEqual(frame.x + frame.width);
+    }
+    for (const pick of picks) expect(await whole(pick.locator('span'))).toBe(true);
+    if (width >= 1000) expect(await whole(line.locator('.factory-agent-picks__harness'))).toBe(true);
+    await showTab(page, 'Chat');
+    expect((await box(line)).height).toBe(INFO_LINE_HEIGHT);
+    await expect(page.locator('.factory-wi-session__chat .composer-toolbar .meta-pill')).toHaveCount(0);
+  });
+}
+
+/* A control that turned itself off natively during its save would drop the
+   focus to the page, and the next arrow or Escape would go nowhere. */
+test("keeps the keyboard's place in the effort menu while a pick saves, and gives it back to the line's effort on Escape", async ({ page }) => {
+  await openScene(page, 'wi-asks');
+  await page.evaluate(() => {
+    const read = window.fetch.bind(window);
+    window.fetch = (input, init) => (init?.method === 'PUT' && String(input).endsWith('/picks')
+      ? new Promise(done => { Object.assign(window, { answerPicks: () => done(new Response(String(init.body), { status: 200 })) }); })
+      : read(input, init));
+  });
+  const effort = infoLine(page).getByRole('button', { name: /’s effort/ });
+  await effort.focus();
+  await page.keyboard.press('Enter');
+  const menu = page.getByRole('dialog', { name: /’s effort/ });
+  const low = menu.getByRole('button', { name: 'Low', exact: true });
+  await low.focus();
+  await page.keyboard.press('Enter');
+  await expect(effort).toHaveText('Low');
+  await expect(effort).toHaveAttribute('aria-disabled', 'true');
+  await expect(low).toBeFocused();
+  await page.evaluate(() => (window as unknown as { answerPicks: () => void }).answerPicks());
+  await expect(effort).not.toHaveAttribute('aria-disabled', 'true');
+  await expect(low).toBeFocused();
+  await expect(page.locator('.factory-wi-session__foot')).toContainText(/restarts on .* · Low/);
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await expect(effort).toBeFocused();
 });
 
 /* The Terminal's screen has a box: a border, corners and a fill, which is

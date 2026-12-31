@@ -88,9 +88,9 @@ describe("a work item's session window", () => {
     expect(view.container).toBeEmptyDOMElement();
   });
 
-  it('names the harness, the model, the effort and the folder with its branch on one line over the window', () => {
+  it('names the harness, the model, the effort, the version and the folder with its branch on one line over the window', () => {
     render(session());
-    expect(infoLine()).toHaveTextContent(/^Claude Code 2\.1\.337·Opus 5\.5·High·\/work\/fix-flaky-login-test \(fix\/flaky-login-test\)/);
+    expect(infoLine()).toHaveTextContent(/^Claude · your sign-inOpus 5\.5HighClaude Code 2\.1\.337 · \/work\/fix-flaky-login-test \(fix\/flaky-login-test\)/);
     /* The line sits over the box, never inside it. */
     expect(box()?.contains(infoLine())).toBe(false);
   });
@@ -176,7 +176,7 @@ describe("a work item's session window", () => {
     /* The chat's composer holds its own queue. */
     expect(screen.queryByTestId('queue')).toBeNull();
     /* The info line reads the same on both views. */
-    expect(infoLine()).toHaveTextContent(/^Claude Code 2\.1\.337/);
+    expect(infoLine()).toHaveTextContent(/^Claude · your sign-inOpus 5\.5HighClaude Code 2\.1\.337/);
   });
 
   it.each(['terminal', 'chat'] as const)("shows an engine agent's chat in the window on the %s view, with no terminal", view => {
@@ -265,7 +265,7 @@ describe("a work item's session window", () => {
     expect(screen.queryByTestId('terminal')).toBeNull();
     expect(screen.getByText('Build’s Terminal output isn’t on this computer.')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Open Chat' })).toBeVisible();
-    expect(vi.mocked(HostedAgentComposer).mock.lastCall?.[0]).toMatchObject({ hosted: exited, live: true });
+    expect(vi.mocked(HostedAgentComposer).mock.lastCall?.[0]).toMatchObject({ picks: { control: 'on', running: false }, picksOnLine: true, live: true });
     vi.mocked(useHostedAgent).mockReturnValue({ ...status, hasOutput: true });
     view.rerender(session({ agent: stopped }));
     expect(screen.getByTestId('terminal')).toBeVisible();
