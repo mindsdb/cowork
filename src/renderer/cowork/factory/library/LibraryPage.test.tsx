@@ -360,8 +360,8 @@ it('shows a work item note\'s missing-file line with Restore file alone, and put
   const note: PageSummary = { ...summary, page_id: 'note-1', kind: 'user_story', title: 'Fix login' };
   const state = sidecar(note, 'missing');
   render(<WorkItemDescription notesPageId="note-1" />);
-  expect(await screen.findByText('Fix login: its file is missing on disk.')).toBeInTheDocument();
-  expect(screen.getByText('Version 1 of the page.')).toBeInTheDocument();
+  expect(await screen.findByText('Version 1 of the page.')).toBeInTheDocument();
+  expect(screen.getByText('Fix login: its file is missing on disk.')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Remove from the Library' })).toBeNull();
   await user.click(screen.getByRole('button', { name: 'Restore file' }));
   await waitFor(() => expect(screen.queryByText('Fix login: its file is missing on disk.')).toBeNull());
@@ -382,25 +382,12 @@ it('shows a work item note\'s read-only line and asks before Restore file writes
   expect(state.fileRequests).toEqual([{ confirmed: true }]);
 });
 
-it("draws an agent's label in bold at the start of the block it added, and moves no block off its line", async () => {
-  const note = { ...summary, version: 2, body_markdown: 'Retry the sync job.\n\n- Keep the timeout.' };
-  vi.mocked(authFetch).mockImplementation(async () => json(note));
-  const labels = [{ line: '- Keep the timeout.', occurrence: 0, place: 'line' as const, label: 'Build, 12 min ago:' }];
-  const view = render(<WorkItemDescription notesPageId="p1" onOpenPage={vi.fn()} blockLabels={labels} />);
-  const label = await screen.findByText('Build, 12 min ago:');
-  expect(label.tagName).toBe('STRONG');
-  const item = label.closest('li') as HTMLElement;
-  expect(item).toHaveTextContent('Build, 12 min ago: Keep the timeout.');
-  expect(item.closest('[data-line]')?.getAttribute('data-line')).toBe('3');
-  view.rerender(<WorkItemDescription notesPageId="p1" onOpenPage={vi.fn()} />);
-  expect(screen.queryByText('Build, 12 min ago:')).toBeNull();
-  expect(screen.getByText('Keep the timeout.')).toBeVisible();
-});
-
 it('draws an image the description links from the project\'s Library, not only its alt text', async () => {
   const note = { ...summary, version: 2, body_markdown: 'Describe what the screenshot shows\n\n![shot](../images/0b6c.png)' };
   const asked: string[] = [];
   vi.mocked(authFetch).mockImplementation(async (url) => {
+    const tray = emptyTrayAnswer(url);
+    if (tray) return tray;
     if (!String(url).includes('/files/')) return json(note);
     asked.push(String(url).split('/files/')[1]);
     return new Response(new Blob([new Uint8Array([1, 2, 3])], { type: 'image/png' }), { status: 200 });
@@ -419,32 +406,15 @@ it('draws an image the description links from the project\'s Library, not only i
   }
 });
 
-/* A code block under the person's paragraph has no place for a label in the
-   Markdown, so the reader draws the label as a paragraph of its own before it. */
-it("draws the label of a block with no place for one in its Markdown right before that block", async () => {
-  const note = { ...summary, version: 2, body_markdown: 'Retry the sync job.\n\n```\nretry()\n```' };
-  vi.mocked(authFetch).mockImplementation(async () => json(note));
-  const labels = [{ line: '```', occurrence: 0, place: 'block' as const, label: 'Build, 12 min ago:' }];
-  render(<WorkItemDescription notesPageId="p1" onOpenPage={vi.fn()} blockLabels={labels} />);
-  const label = await screen.findByText('Build, 12 min ago:');
-  expect(label.tagName).toBe('STRONG');
-  expect(label.closest('p')).toHaveTextContent(/^Build, 12 min ago:$/);
-  const paragraph = screen.getByText('Retry the sync job.');
-  const code = document.querySelector('.anton-code-block') as HTMLElement;
-  expect(code.getAttribute('data-line')).toBe('3');
-  expect(paragraph.compareDocumentPosition(label) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(label.compareDocumentPosition(code) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-});
-
 it('opens a note link at its fragment in the requested pane and ignores it after leaving', async () => {
   const open = vi.fn();
   let resolve!: (value: Response) => void;
   const note = { ...summary, version: 1, body_markdown: '[Plan](library:plan#L4)' };
   const target = { ...summary, title: 'The plan', page_id: 'plan', version: 1, body_markdown: 'Plan.' };
-  vi.mocked(authFetch).mockImplementation(async path => path.endsWith('/p1') ? json(note)
-    : new Promise<Response>(done => { resolve = done; }));
+  vi.mocked(authFetch).mockImplementation(async path => emptyTrayAnswer(path) ?? (path.endsWith('/p1') ? json(note)
+    : new Promise<Response>(done => { resolve = done; })));
   const view = render(<WorkItemDescription notesPageId="p1" onOpenPage={open} />);
-  const link = await screen.findByRole('button', { name: 'Plan' });
+  const link = await screen.findByRole('link', { name: 'Plan' });
   fireEvent.click(link, { metaKey: true });
   await act(async () => resolve(json(target)));
   expect(open).toHaveBeenCalledExactlyOnceWith({ id: 'plan', title: 'The plan', projectId: 'auth', line: 4 }, target);
@@ -471,6 +441,8 @@ it('opens a note link to a file from the project\'s own Library folder by its pa
   const target = { ...folderPage, version: 1, body_markdown: 'Store.' };
   const lists: string[] = [];
   vi.mocked(authFetch).mockImplementation(async url => {
+    const tray = emptyTrayAnswer(url);
+    if (tray) return tray;
     const { pathname, searchParams } = new URL(url);
     if (pathname.endsWith('/pages')) {
       lists.push(searchParams.toString());
@@ -479,13 +451,13 @@ it('opens a note link to a file from the project\'s own Library folder by its pa
     return pathname.endsWith('/p1') ? json(note) : pathname.endsWith('/pg_folder') ? json(target) : json({}, 404);
   });
   render(<WorkItemDescription notesPageId="p1" onOpenPage={open} />);
-  fireEvent.click(await screen.findByRole('button', { name: 'Session store' }));
+  fireEvent.click(await screen.findByRole('link', { name: 'Session store' }));
   await waitFor(() => expect(open).toHaveBeenCalledExactlyOnceWith(
     { id: 'pg_folder', title: 'Session store', projectId: 'auth', line: 2 }, target));
   // The list read asks for the one page at the link's path, which the folder group may hold out of the list.
   expect(lists).toEqual(['project_id=auth&include_reminded=true&path=design%2FSession+store.md']);
 
-  fireEvent.click(screen.getByRole('button', { name: 'Gone' }));
+  fireEvent.click(screen.getByRole('link', { name: 'Gone' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('Page not found');
   expect(open).toHaveBeenCalledTimes(1);
 });
@@ -503,13 +475,15 @@ it('opens a note link to a file from the project\'s own Library folder whose nam
   const note = { ...summary, kind: 'user_story', version: 1, path: 'note/2026-12-04-auth-p1.md',
     body_markdown: `[Trace](../${folderPage.path})` } as const;
   vi.mocked(authFetch).mockImplementation(async url => {
+    const tray = emptyTrayAnswer(url);
+    if (tray) return tray;
     const { pathname } = new URL(url);
     if (pathname.endsWith('/pages')) return json({ pages: [summary, original, folderPage], watcher_stopped: null });
     const read = [note, original, target].find(page => pathname.endsWith('/' + page.page_id));
     return read ? json(read) : json({}, 404);
   });
   render(<WorkItemDescription notesPageId="p1" onOpenPage={open} />);
-  fireEvent.click(await screen.findByRole('button', { name: 'Trace' }));
+  fireEvent.click(await screen.findByRole('link', { name: 'Trace' }));
   await waitFor(() => expect(open).toHaveBeenCalledExactlyOnceWith(
     { id: 'pg_folder', title: 'Trace', projectId: 'auth' }, target));
   expect(screen.queryByRole('alert')).toBeNull();
@@ -525,12 +499,14 @@ it('opens a note link typed in NFC to a file from the project\'s own Library fol
   const folderPage = folderSource('pg_folder', 'Résumé', 'reports/Résumé.md');
   const target = { ...folderPage, version: 1, body_markdown: 'Résumé.' };
   vi.mocked(authFetch).mockImplementation(async url => {
+    const tray = emptyTrayAnswer(url);
+    if (tray) return tray;
     const { pathname } = new URL(url);
     if (pathname.endsWith('/pages')) return json({ pages: [summary, folderPage], watcher_stopped: null });
     return pathname.endsWith('/p1') ? json(note) : pathname.endsWith('/pg_folder') ? json(target) : json({}, 404);
   });
   render(<WorkItemDescription notesPageId="p1" onOpenPage={open} />);
-  fireEvent.click(await screen.findByRole('button', { name: 'Résumé' }));
+  fireEvent.click(await screen.findByRole('link', { name: 'Résumé' }));
   await waitFor(() => expect(open).toHaveBeenCalledExactlyOnceWith(
     { id: 'pg_folder', title: 'Résumé', projectId: 'auth' }, target));
   expect(screen.queryByRole('alert')).toBeNull();
@@ -547,12 +523,14 @@ it('opens a note link to a file from the project\'s own Library folder whose pat
   const folderPage = folderSource('pg_folder', 'Runbook', 'Reports/Runbook.md');
   const target = { ...folderPage, version: 1, body_markdown: 'Runbook.' };
   vi.mocked(authFetch).mockImplementation(async url => {
+    const tray = emptyTrayAnswer(url);
+    if (tray) return tray;
     const { pathname } = new URL(url);
     if (pathname.endsWith('/pages')) return json({ pages: [summary, folderPage], watcher_stopped: null });
     return pathname.endsWith('/p1') ? json(note) : pathname.endsWith('/pg_folder') ? json(target) : json({}, 404);
   });
   render(<WorkItemDescription notesPageId="p1" onOpenPage={open} />);
-  fireEvent.click(await screen.findByRole('button', { name: 'Runbook' }));
+  fireEvent.click(await screen.findByRole('link', { name: 'Runbook' }));
   await waitFor(() => expect(open).toHaveBeenCalledExactlyOnceWith(
     { id: 'pg_folder', title: 'Runbook', projectId: 'auth' }, target));
   expect(screen.queryByRole('alert')).toBeNull();
@@ -569,6 +547,8 @@ it('shows Page not found for a note link whose path two listed files match only 
   ];
   const reads: string[] = [];
   vi.mocked(authFetch).mockImplementation(async url => {
+    const tray = emptyTrayAnswer(url);
+    if (tray) return tray;
     const { pathname } = new URL(url);
     reads.push(pathname);
     if (pathname.endsWith('/pages')) return json({ pages: [summary, ...pages], watcher_stopped: null });
@@ -576,7 +556,7 @@ it('shows Page not found for a note link whose path two listed files match only 
     return pathname.endsWith('/p1') ? json(note) : page ? json({ ...page, version: 1, body_markdown: page.title }) : json({}, 404);
   });
   render(<WorkItemDescription notesPageId="p1" onOpenPage={open} />);
-  fireEvent.click(await screen.findByRole('button', { name: 'Runbook' }));
+  fireEvent.click(await screen.findByRole('link', { name: 'Runbook' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('Page not found');
   expect(open).not.toHaveBeenCalled();
   expect(reads.filter(path => path.endsWith('/pg_title') || path.endsWith('/pg_upper'))).toEqual([]);

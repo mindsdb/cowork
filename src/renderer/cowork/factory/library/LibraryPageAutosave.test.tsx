@@ -160,10 +160,11 @@ it('takes a parentless version on a clean page and leaves a draft typed during t
 
 it('keeps a recovered draft local through reading, handing the page to another pane and closing', async () => {
   movePageDraft({ pageId: page.page_id, baseVersion: 1, bom: false, separator: '\n', text: 'Recovered.', savedAt: Date.now() });
+  /* Faked before the page opens, so its own wait runs on this clock. */
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
   const { unmount } = render(session());
   expect((await editor()).state.sliceDoc()).toBe('Recovered.');
   expect(screen.getByRole('button', { name: 'Discard' })).toBeVisible();
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   await pause(120_000);
   act(() => finishPageEdit(page.page_id));
   await settledPageSaves(page.page_id);

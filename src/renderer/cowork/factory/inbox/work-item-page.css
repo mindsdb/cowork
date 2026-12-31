@@ -322,98 +322,6 @@
   display: none;
 }
 
-/* In Edit the User story card fills the half, down to its bottom, and the
-   Library's editor fills the card (WorkItemDescription's `fill`). In Read
-   the card is as tall as its text, and the half scrolls. */
-.factory-wi-description {
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  min-width: 0;
-}
-.factory-wi-description[data-editing="true"] {
-  flex: 1 1 0;
-  min-height: 0;
-}
-.factory-wi-description[data-editing="true"] > .factory-panel-card {
-  flex: 1;
-  min-height: 0;
-}
-.factory-wi-description[data-editing="true"] .factory-panel-card__body:not([hidden]) {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-height: 0;
-}
-/* Folded during Edit, the card is its head alone. */
-.factory-wi-description[data-editing="true"]:has(> .factory-panel-card > .factory-panel-card__body[hidden]) {
-  flex: none;
-}
-/* In Edit the editor's box starts 4px under the card's head, as the Edit
-   board draws it. The editor's save line and its notices sit above the box,
-   each a live region that is empty until it has something to say, and each
-   would still take the edit section's 8px gap. While empty they leave the
-   flow but stay in the page, so a screen reader still hears what they say
-   once they say it, and then they take their place again. */
-.factory-wi-description[data-editing="true"] .factory-panel-card__body section > span:has(> [aria-live]:empty:only-child),
-.factory-wi-description[data-editing="true"] .factory-panel-card__body section > [role="status"]:empty {
-  position: absolute;
-}
-/* A line's trailing spaces hang at its end, as the Edit board's source
-   shows them, so the two spaces of a Markdown hard break don't wrap onto a
-   line of their own and read as a blank line. CodeMirror's own wrapping
-   (break-spaces) wraps them; pre-wrap is the mode it falls back to. */
-.factory-wi-description[data-editing="true"] .cm-editor .cm-content.cm-lineWrapping {
-  white-space: pre-wrap;
-}
-/* The ticket's first heading sits 8px under the card's head, not the 20px
-   a heading takes under text (the a6 boards' `.dx h2:first-child`). */
-.factory-wi-description .markdown-content > .library-passage-heading:first-child > :is(h1, h2, h3) {
-  margin-top: 8px;
-}
-/* A checklist, as the a6 boards draw the ticket's acceptance criteria: no
-   bullets, each item 6px under the last, and its box 9px before its words,
-   which wrap under the words, not under the box. The box is 15px, with a
-   1.5px border in the chip's hover line and 4px corners, 3px down so it sits
-   on the first 21px line. A ticked box takes the solid accent, with its check
-   cut out of the fill, so the check shows the card's own surface in every
-   theme. */
-.factory-wi-description .contains-task-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding-left: 0;
-  list-style: none;
-}
-.factory-wi-description .task-list-item {
-  margin-top: 0;
-  list-style: none;
-}
-.factory-wi-description .task-list-item > .library-passage > :first-child {
-  position: relative;
-  padding-left: 24px;
-}
-.factory-wi-description .task-list-item input[type="checkbox"] {
-  position: absolute;
-  top: 3px;
-  left: 0;
-  width: 15px;
-  height: 15px;
-  margin: 0;
-  border: 1.5px solid var(--factory-line-hover);
-  border-radius: 4px;
-  background: none;
-  appearance: none;
-}
-.factory-wi-description .task-list-item input[type="checkbox"]:checked {
-  border-color: var(--accent-solid);
-  background: var(--accent-solid);
-  mask:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12 5 5 9-10'/%3E%3C/svg%3E") center / 10px no-repeat,
-    linear-gradient(#000 0 0);
-  mask-composite: exclude;
-}
-
 /* What needs you, the agents and the cards, on the panel surface, with
    their cards 12px in. Under Overview's document a rule starts them. What
    needs you sits 18px down, then the rest, with the agents 14px under
@@ -768,7 +676,6 @@
     border-top: 1px solid var(--line);
     border-left: 0;
   }
-  .factory-wi-description[data-editing="true"] { flex: none; }
 }
 
 .factory-wi-empty {

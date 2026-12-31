@@ -562,7 +562,6 @@
       }
     },
     "description": {
-      "addedBy": "{agent}, {time}:",
       "none": "아직 사용자 스토리가 없습니다."
     },
     "controls": {

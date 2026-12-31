@@ -91,14 +91,13 @@ beforeEach(() => {
 
 const description = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: /describe the work/i });
 const create = () => screen.getByRole('button', { name: /^Create$/ });
-/* The kind pill: "Kind of work" with a kind picked, "Kind: Plan decides"
-   with none, which it also shows. */
-const kindPill = () => screen.getByRole('combobox', { name: /^Kind/ });
-/* The tooltip on the kind menu's Plan decides row, whose line reads only noKindShort. */
-const noKindShort = 'Plan proposes one';
+const savedDraft = () => JSON.parse(sessionStorage.getItem('factory.startTab.' + props.storeKey) || 'null');
+const kindGroup = () => screen.getByRole('group', { name: 'What kind of work?' });
+const kindChip = (name: string) => within(kindGroup()).getByRole('button', { name });
+const pressedChip = () => within(kindGroup()).getByRole('button', { pressed: true });
+const moreKinds = () => within(kindGroup()).getByRole('combobox');
 const noKindLead = 'With no kind picked, Plan proposes one as it hands off, and you can change it on the work item\u2019s page.';
-/* The lead line anywhere but in the kind menu, which stays mounted while closed. */
-const leadOverBox = () => screen.queryByText(noKindLead, { ignore: '[role="listbox"] *, script, style' });
+const leadOverBox = () => screen.queryByText(noKindLead);
 /* Why Create is off, which Create's tooltip says and the box names as its description. */
 const offText = 'Describe the work to create it.';
 const offProject = 'Pick a project to create the work item.';
@@ -106,7 +105,9 @@ const offProject = 'Pick a project to create the work item.';
 const kindRow = (label: string) => screen.getByRole('option', { name: new RegExp('^' + label, 'i') });
 async function choose(label: string) {
   const user = userEvent.setup();
-  await user.click(kindPill());
+  const button = within(kindGroup()).queryByRole('button', { name: label });
+  if (button) return user.click(button);
+  await user.click(moreKinds());
   await user.click(kindRow(label));
 }
 /* Where the picks came from: the tooltip of the foot's picks. */
@@ -421,8 +422,8 @@ describe('Factory Start', () => {
     const openSkills = vi.fn();
     const view = render(<FactoryStartBox {...props} onOpenSkills={openSkills} />);
     await fill('Finish the docs', 'Docs');
-    await userEvent.click(kindPill());
-    const options = screen.getAllByRole('option');
+    await userEvent.click(moreKinds());
+    const options = within(screen.getByRole('listbox')).getAllByRole('option');
     const edit = options[options.length - 1];
     expect(edit).toHaveAccessibleName(/Edit in Skills/);
     expect(within(edit).getByText('for this project')).toBeVisible();
@@ -436,7 +437,8 @@ describe('Factory Start', () => {
     view.unmount();
     render(<FactoryStartBox {...props} onOpenSkills={openSkills} />);
     expect(description()).toHaveValue('Finish the docs');
-    expect(screen.getByRole('combobox', { name: 'Kind of work' })).toHaveTextContent('Docs');
+    expect(moreKinds()).toHaveTextContent(/^Docs$/);
+    expect(moreKinds()).toHaveAttribute('aria-current', 'true');
     expect(createStartWorkItem).not.toHaveBeenCalled();
   });
 
@@ -461,7 +463,7 @@ describe('Factory Start', () => {
       pick: { model: null, effort: null, ultracode: false }, opening: harnessDefault, memory_level: null, coordinator_prepares: true, shown_mode: 'manual', shown_ticket_refs: [],
     }, expect.any(AbortSignal), 'alpha');
     expect(description()).toHaveValue('');
-    expect(screen.getByRole('combobox', { name: 'Kind: Plan decides' })).toHaveTextContent(/^Kind: Plan decides$/);
+    expect(pressedChip()).toHaveAccessibleName('Plan decides');
     expect(leadOverBox()).toBeNull();
     expectTurnedOff(create());
   });
@@ -852,38 +854,161 @@ describe('Factory Start', () => {
     expect(screen.getByRole('combobox', { name: 'Model' })).toHaveTextContent('Sonnet 5.5');
   });
 
-  it("names each kind's agents in the kind menu, under the kind, and draws no flow under the box", async () => {
+  it('shows the common kinds and reserves More for the other kinds with their agents', async () => {
     const user = userEvent.setup();
     render(<FactoryStartBox {...props} />);
-    fireEvent.change(description(), { target: { value: 'Fix a bug' } });
-    await user.click(kindPill());
-    expect(kindRow('Feature')).toHaveTextContent(/^FeaturePlan → Build → Review$/);
-    expect(kindRow('Debug')).toHaveTextContent(/^DebugPlan → Debug → Review$/);
-    expect(kindRow('General')).toHaveTextContent(/^GeneralPlan → Answer$/);
-    expect(kindRow('PR review')).toHaveTextContent(/^PR reviewPR review$/);
-    await user.click(kindRow('Feature'));
-    await waitFor(() => expectTurnedOn(create()));
+    expect(within(kindGroup()).getAllByRole('button').map(button => button.textContent)).toEqual([
+      'Plan decides', 'Feature', 'Small fix', 'Debug', 'PR review', 'Security', 'General',
+    ]);
+    const build = 'Plan → Build → Review';
+    expect(kindChip('Feature')).toHaveAttribute('title', build);
+    expect(kindChip('Small fix')).toHaveAttribute('title', build);
+    expect(kindChip('Security')).toHaveAttribute('title', build);
+    expect(kindChip('Debug')).toHaveAttribute('title', 'Plan → Debug → Review');
+    expect(kindChip('General')).toHaveAttribute('title', 'Plan → Answer');
+    expect(kindChip('PR review')).toHaveAttribute('title', 'PR review');
+    expect(moreKinds()).toHaveAccessibleName('More');
+    expect(moreKinds()).toHaveTextContent(/^More$/);
+    await user.click(moreKinds());
+    expect(within(screen.getByRole('listbox')).getAllByRole('option').map(option => option.textContent)).toEqual([
+      'Fix my PR' + 'Review', 'Refactor' + build, 'Tests' + build, 'Docs' + build,
+      'Dependency update' + build, 'Ops' + build, 'Architecture' + build,
+    ]);
+    await user.click(kindRow('Dependency update'));
+    expect(savedDraft()).toMatchObject({ kind: 'dependency_update' });
+    expect(moreKinds()).toHaveAccessibleName('Dependency update');
+    expect(moreKinds()).toHaveTextContent(/^Dependency update$/);
+    expect(moreKinds()).toHaveAttribute('aria-current', 'true');
+    expect(within(kindGroup()).queryByRole('button', { pressed: true })).toBeNull();
+    await user.click(moreKinds());
+    expect(kindRow('Dependency update')).toHaveAttribute('aria-selected', 'true');
+    await user.click(kindRow('Docs'));
+    expect(moreKinds()).toHaveTextContent(/^Docs$/);
+    await user.click(kindChip('Security'));
+    expect(pressedChip()).toHaveAccessibleName('Security');
+    expect(moreKinds()).toHaveTextContent(/^More$/);
+    expect(moreKinds()).not.toHaveAttribute('aria-current', 'true');
     expect(screen.queryByText(/^Three agents/)).toBeNull();
-    expect(document.querySelector('.factory-start__chip')).toBeNull();
   });
 
-  it('names the picked kind after "Kind:", in a menu of kind names, each with its agents on the same line', async () => {
+  it.each([
+    ['Feature', 'feature'], ['Small fix', 'small_fix'], ['Debug', 'debug'],
+    ['PR review', 'pr_review'], ['Security', 'security'], ['General', 'general'],
+  ])('picks %s in one click and sends its kind on Create', async (label, kind) => {
     const user = userEvent.setup();
     render(<FactoryStartBox {...props} />);
-    const kind = kindPill();
-    expect(kind).not.toHaveTextContent('Kind of work:');
-    await user.click(kind);
-    expect(within(screen.getByRole('listbox')).getAllByRole('option').map(option => option.querySelector('.truncate')?.textContent)).toEqual([
-      'Plan decides', 'Feature', 'Small fix', 'Debug', 'PR review', 'Fix my PR', 'Refactor', 'Tests', 'Docs', 'Dependency update', 'Security', 'Ops', 'Architecture', 'General',
-    ]);
-    const build = 'Plan \u2192 Build \u2192 Review';
-    expect(within(screen.getByRole('listbox')).getAllByRole('option').map(option => option.textContent)).toEqual([
-      'Plan decides' + noKindShort, 'Feature' + build, 'Small fix' + build, 'Debug' + 'Plan \u2192 Debug \u2192 Review',
-      'PR review' + 'PR review', 'Fix my PR' + 'Review', 'Refactor' + build, 'Tests' + build, 'Docs' + build,
-      'Dependency update' + build, 'Security' + build, 'Ops' + build, 'Architecture' + build, 'General' + 'Plan \u2192 Answer',
-    ]);
-    await user.click(kindRow('Feature'));
-    expect(kind).toHaveTextContent(/^Kind: Feature$/);
+    fireEvent.change(description(), { target: { value: 'Check the login change' } });
+    await user.click(kindChip(label));
+    expect(pressedChip()).toHaveAccessibleName(label);
+    expect(savedDraft()).toMatchObject({ kind });
+    await waitFor(() => expectTurnedOn(create()));
+    await user.click(create());
+    await waitFor(() => expect(createStartWorkItem).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ work_kind: kind }), expect.any(AbortSignal), 'alpha'));
+  });
+
+  it('moves the pick and focus together with the arrows and leaves the group with one Tab', async () => {
+    const user = userEvent.setup();
+    render(<FactoryStartBox {...props} />);
+    await user.click(kindChip('PR review'));
+    await user.keyboard('{Alt>}{ArrowRight}{/Alt}');
+    expect(pressedChip()).toHaveAccessibleName('PR review');
+    expect(pressedChip()).toHaveFocus();
+    await user.keyboard('{ArrowRight}');
+    expect(pressedChip()).toHaveAccessibleName('Security');
+    expect(pressedChip()).toHaveFocus();
+    expect(savedDraft()).toMatchObject({ kind: 'security' });
+    await user.keyboard('{ArrowLeft}');
+    expect(pressedChip()).toHaveAccessibleName('PR review');
+    expect(pressedChip()).toHaveFocus();
+    await user.tab();
+    expect(description()).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(pressedChip()).toHaveFocus();
+  });
+
+  describe('with a model picked before the kind', () => {
+    const model = () => screen.getByRole('combobox', { name: 'Model' });
+    async function pickOpus() {
+      const user = userEvent.setup();
+      render(<FactoryStartBox {...props} />);
+      fireEvent.change(description(), { target: { value: 'Check the login' } });
+      await waitFor(() => expect(model()).toBeEnabled());
+      await user.click(model());
+      await user.click(await screen.findByRole('option', { name: /^opus$/i }));
+      expect(savedDraft()).toMatchObject({ kind: null, pick: { model: 'opus' } });
+      return user;
+    }
+
+    it('keeps it on the kind the arrows stop on, as a click there does', async () => {
+      const user = await pickOpus();
+      await user.click(kindChip('Security'));
+      const clicked = savedDraft();
+      expect(clicked).toMatchObject({ kind: 'security', pick: { model: 'opus' } });
+      cleanup();
+      sessionStorage.clear();
+
+      const keys = await pickOpus();
+      act(() => kindChip('Plan decides').focus());
+      await keys.keyboard('{ArrowRight>5/}');
+      expect(pressedChip()).toHaveAccessibleName('Security');
+      expect(savedDraft()).toEqual(clicked);
+      expect(model()).toHaveTextContent(/opus/i);
+    });
+
+    it('keeps it on a step to another kind and back', async () => {
+      const user = await pickOpus();
+      const before = savedDraft();
+      act(() => kindChip('Plan decides').focus());
+      await user.keyboard('{ArrowRight}{ArrowLeft}');
+      expect(savedDraft()).toEqual(before);
+    });
+
+    it('keeps it on a kind picked from More that the arrows reached', async () => {
+      const user = await pickOpus();
+      act(() => kindChip('Plan decides').focus());
+      await user.keyboard('{ArrowRight>7/}');
+      expect(moreKinds()).toHaveFocus();
+      await user.keyboard('{Enter}');
+      await user.click(await screen.findByRole('option', { name: /^Docs/ }));
+      expect(savedDraft()).toMatchObject({ kind: 'docs', pick: { model: 'opus' } });
+    });
+
+    it('drops it on the next kind once focus has left the kinds', async () => {
+      const user = await pickOpus();
+      act(() => kindChip('Plan decides').focus());
+      await user.keyboard('{ArrowRight}');
+      expect(savedDraft()).toMatchObject({ kind: 'feature', pick: { model: 'opus' } });
+      await user.tab();
+      await user.tab({ shift: true });
+      await user.keyboard('{ArrowRight}');
+      expect(savedDraft()).toMatchObject({ kind: 'small_fix', pick: { model: null } });
+    });
+
+    it('keeps a change made between two steps', async () => {
+      const user = await pickOpus();
+      act(() => kindChip('Plan decides').focus());
+      await user.keyboard('{ArrowRight}');
+      fireEvent.change(description(), { target: { value: 'Check the login change' } });
+      await user.keyboard('{ArrowRight}');
+      expect(savedDraft()).toMatchObject({ kind: 'small_fix', text: 'Check the login change' });
+    });
+  });
+
+  it('keeps the pick when focus reaches More and returns focus there on Escape', async () => {
+    const user = userEvent.setup();
+    render(<FactoryStartBox {...props} />);
+    await user.click(kindChip('General'));
+    await user.keyboard('{ArrowRight}');
+    expect(moreKinds()).toHaveFocus();
+    expect(pressedChip()).toHaveAccessibleName('General');
+    await user.keyboard('{Enter}');
+    expect(await screen.findByRole('listbox')).toBeVisible();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(moreKinds()).toHaveFocus());
+    expect(pressedChip()).toHaveAccessibleName('General');
+    expect(savedDraft()).toMatchObject({ kind: 'general' });
+    expect(createStartWorkItem).not.toHaveBeenCalled();
   });
 
   it('lists aliases on a personal sign-in and the catalog’s newest versions on MindsHub', async () => {
@@ -1046,11 +1171,9 @@ describe('A Create with no kind', () => {
 
   beforeEach(() => { vi.mocked(readStartPrefill).mockResolvedValue(userDefault); });
 
-  it('opens on Kind: Plan decides, with no lead line over the box, the picks read with no kind and their source, and no flow', async () => {
+  it('opens on Plan decides, with the default picks and their source, and no flow', async () => {
     render(<FactoryStartBox {...props} />);
-    const pill = screen.getByRole('combobox', { name: 'Kind: Plan decides' });
-    expect(pill).toHaveTextContent(/^Kind: Plan decides$/);
-    expect(pill).toHaveAttribute('title', 'Kind: Plan decides');
+    expect(pressedChip()).toHaveAccessibleName('Plan decides');
     expect(leadOverBox()).toBeNull();
     await expectPickSource('Your default picks');
     expect(readStartPrefill).toHaveBeenCalledExactlyOnceWith(alpha.id, null, expect.any(AbortSignal), undefined);
@@ -1058,14 +1181,11 @@ describe('A Create with no kind', () => {
     expect(screen.queryByText('Build')).toBeNull();
   });
 
-  it("gives the kind menu's first row a short note, with the lead line as its tooltip, and draws none over the box", async () => {
+  it('keeps the explanation of Plan decides on the chip in an embedded box', () => {
     render(<FactoryStartBox {...props} embedded />);
     expect(screen.queryByRole('heading')).toBeNull();
     expect(leadOverBox()).toBeNull();
-    await userEvent.click(kindPill());
-    const first = within(screen.getByRole('listbox')).getAllByRole('option')[0];
-    expect(first).toHaveTextContent(new RegExp('^Plan decides' + noKindShort + '$'));
-    expect(first).toHaveAttribute('title', noKindLead);
+    expect(kindChip('Plan decides')).toHaveAttribute('title', noKindLead);
   });
 
   it('creates with a project and a sentence, sends no kind, and opens on no kind again', async () => {
@@ -1082,7 +1202,7 @@ describe('A Create with no kind', () => {
       pick: { model: null, effort: null, ultracode: false }, opening: userDefault, memory_level: null, coordinator_prepares: true, shown_mode: 'manual', shown_ticket_refs: [],
     }, expect.any(AbortSignal), 'alpha');
     expect(description()).toHaveValue('');
-    expect(screen.getByRole('combobox', { name: 'Kind: Plan decides' })).toHaveTextContent(/^Kind: Plan decides$/);
+    expect(pressedChip()).toHaveAccessibleName('Plan decides');
     expect(leadOverBox()).toBeNull();
   });
 
@@ -1356,7 +1476,7 @@ describe('A Create with no kind', () => {
     await user.click(model());
     await user.click(await screen.findByRole('option', { name: /^opus$/i }));
     await choose('Docs');
-    expect(kindPill()).toHaveTextContent(/^Kind: Docs$/);
+    expect(moreKinds()).toHaveTextContent(/^Docs$/);
     expect(model()).toHaveTextContent(/opus/i);
     await expectPickSource('Your default picks');
     expect(screen.queryByText(t('startBox.prefillSource.kind_of_work_table'))).toBeNull();
@@ -1370,20 +1490,15 @@ describe('A Create with no kind', () => {
     }), expect.any(AbortSignal), 'alpha');
   });
 
-  it('brings Kind: Plan decides back from a picked kind, from the menu’s first row, Plan decides', async () => {
+  it('clears a kind from More with the Plan decides chip', async () => {
     const user = userEvent.setup();
     render(<FactoryStartBox {...props} />);
     await choose('Docs');
-    const pill = screen.getByRole('combobox', { name: 'Kind of work' });
-    expect(pill).toHaveTextContent(/^Kind: Docs$/);
-    expect(pill).toHaveAttribute('title', 'Docs');
-    expect(leadOverBox()).toBeNull();
+    expect(moreKinds()).toHaveTextContent(/^Docs$/);
     expect(readStartPrefill).toHaveBeenLastCalledWith(alpha.id, 'docs', expect.any(AbortSignal), undefined);
-    await user.click(pill);
-    const rows = within(screen.getByRole('listbox')).getAllByRole('option');
-    expect(rows[0]).toHaveTextContent('Plan decides');
-    await user.click(rows[0]);
-    expect(screen.getByRole('combobox', { name: 'Kind: Plan decides' })).toHaveTextContent(/^Kind: Plan decides$/);
+    await user.click(kindChip('Plan decides'));
+    expect(moreKinds()).toHaveTextContent(/^More$/);
+    expect(pressedChip()).toHaveAccessibleName('Plan decides');
     expect(leadOverBox()).toBeNull();
     expect(readStartPrefill).toHaveBeenLastCalledWith(alpha.id, null, expect.any(AbortSignal), undefined);
   });
@@ -1502,9 +1617,7 @@ describe('Update it with an agent', () => {
   const pageId = 'pg_0123456789abcdef0123456789abcdef';
   const target: PageUpdateTarget = { pageId, projectId: beta.id, address: libraryMarkdownAddress(pageId, 'Clock drift') };
   const project = () => screen.getByRole('combobox', { name: 'Project' });
-  const kind = kindPill;
   const sentBody = (call = 0) => vi.mocked(createStartWorkItem).mock.calls[call][0];
-  const savedDraft = () => JSON.parse(sessionStorage.getItem('factory.startTab.' + props.storeKey) || 'null');
 
   /* The window's part, as App.jsx and FactoryViewContent wire it: the request
      opens New work item on the page's project, whose box is keyed by
@@ -1610,8 +1723,7 @@ describe('Update it with an agent', () => {
     expect(description()).toHaveFocus();
     expect((description() as HTMLTextAreaElement).selectionStart).toBe(target.address.length);
     expect(project()).toHaveValue(beta.id);
-    if (keepsKind) expect(kind()).toHaveTextContent(/Docs/i);
-    else expect(kind()).not.toHaveTextContent(/Docs/i);
+    expect(moreKinds()).toHaveAccessibleName(keepsKind ? 'Docs' : 'More');
     await createDocs();
     expect(sentBody()).toMatchObject({
       project_id: beta.id, text: target.address + '\n\nMeasure the drift again', work_kind: 'docs', update_page_id: pageId,
@@ -1808,17 +1920,9 @@ describe('Update it with an agent', () => {
 });
 
 /* Fix my PR runs one agent, Review, on the head branch of a PR the user
-   opened. Its kind sits right after PR review, its Start checks the PR before
-   it makes anything, and Review's launch takes the PR's branch. */
+   opened. Create checks the PR before it makes anything. */
 describe('Fix my PR in the Start box', () => {
   const PR = 'https://github.com/example/alpha/pull/7';
-  it('lists Fix my PR right after PR review, and names its one agent', async () => {
-    render(<FactoryStartBox {...props} />);
-    await userEvent.click(kindPill());
-    const names = within(screen.getByRole('listbox')).getAllByRole('option').map(option => option.querySelector('.truncate')?.textContent);
-    expect(names.indexOf('Fix my PR')).toBe(names.indexOf('PR review') + 1);
-    expect(kindRow('Fix my PR')).toHaveTextContent(/^Fix my PRReview$/);
-  });
 
   it("shows the Create's PR refusal under the box, with Create off until the draft changes", async () => {
     const line = t('startBox.prFixRefusals.pr_not_yours', { project: alpha.name });
@@ -2002,7 +2106,6 @@ describe('ticket ids Create can’t link', () => {
 });
 
 describe('The Mode pill', () => {
-  /* The pill takes the kind menu's name pattern: its menu's title. */
   const modePill = () => screen.getByRole('combobox', { name: 'Mode for this work item' });
   const model = () => screen.getByRole('combobox', { name: 'Model' });
   /* Tests and Docs start in Auto from their kind rows, and the rest in Manual. */
@@ -2016,16 +2119,6 @@ describe('The Mode pill', () => {
     await user.click(modePill());
     await user.click(screen.getByRole('option', { name: new RegExp('^' + name) }));
   }
-
-  it('sits right after the kind pill, as the same pill with its chevron', () => {
-    render(<FactoryStartBox {...props} />);
-    const pills = screen.getAllByRole('combobox');
-    expect(pills[pills.indexOf(kindPill()) + 1]).toBe(modePill());
-    /* The Select pill's own classes, without each pill's name for its place. */
-    const look = (pill: HTMLElement) => [...pill.classList].filter(name => !name.startsWith('factory-start__')).sort();
-    expect(look(modePill())).toEqual(look(kindPill()));
-    expect(modePill().querySelector('svg')?.outerHTML).toBe(kindPill().querySelector('svg')?.outerHTML);
-  });
 
   it("opens on the kind's mode and follows each kind change on a new item", async () => {
     render(<FactoryStartBox {...props} />);
@@ -2287,11 +2380,13 @@ describe('Create', () => {
     const body = frame.querySelector<HTMLElement>('.factory-start__context')!;
     const foot = frame.querySelector<HTMLElement>('.factory-start__foot')!;
     expect(frame).toHaveClass('factory-start__frame', 'factory-start__frame--box');
+    expect(follows(kindGroup(), frame)).toBe(true);
     expect(follows(description(), body)).toBe(true);
     expect(body.nextElementSibling).toBe(foot);
     expect(foot.nextElementSibling).toBeNull();
     expect(within(body).getAllByRole('combobox').map(pick => pick.getAttribute('aria-label')))
-      .toEqual(['Project', 'Kind: Plan decides', 'Mode for this work item']);
+      .toEqual(['Project', 'Mode for this work item']);
+    expect(within(body).getByRole('combobox', { name: 'Mode for this work item' }).querySelector('svg')).toBeInTheDocument();
     const parts = [within(foot).getByText('Runs on'), within(foot).getByRole('button', { name: /^Agents / }),
       within(foot).getByRole('combobox', { name: 'Model' }), within(foot).getByRole('button', { name: 'Effort' }), create()];
     parts.slice(1).forEach((part, index) => expect(follows(parts[index], part)).toBe(true));
@@ -2355,9 +2450,14 @@ describe('Create', () => {
     expect(createStartWorkItem).toHaveBeenCalledOnce();
     expect(description()).toHaveValue('Fix the flaky login test');
     expect(description()).toBeDisabled();
+    for (const button of within(kindGroup()).getAllByRole('button')) expect(button).toBeDisabled();
+    expect(moreKinds()).toBeDisabled();
     view.unmount();
     render(<FactoryStartBox {...props} onOpenItem={onOpenItem} />);
     expect(description()).toHaveValue('Fix the flaky login test');
+    expect(pressedChip()).toHaveAccessibleName('Small fix');
+    expect(kindChip('Security')).toBeDisabled();
+    expect(moreKinds()).toBeDisabled();
     fireEvent.click(create());
     await waitFor(() => expect(onOpenItem).toHaveBeenCalledExactlyOnceWith(WORK_ITEM_ID));
     const [[first], [second]] = vi.mocked(createStartWorkItem).mock.calls;
@@ -2430,9 +2530,9 @@ describe('Create', () => {
   it('counts a held ⌘↵ once and creates from any control in the box', async () => {
     render(<FactoryStartBox {...props} />);
     await fill('Fix the flaky login test');
-    fireEvent.keyDown(kindPill(), { key: 'Enter', metaKey: true, repeat: true });
+    fireEvent.keyDown(pressedChip(), { key: 'Enter', metaKey: true, repeat: true });
     expect(createStartWorkItem).not.toHaveBeenCalled();
-    fireEvent.keyDown(kindPill(), { key: 'Enter', metaKey: true });
+    fireEvent.keyDown(pressedChip(), { key: 'Enter', metaKey: true });
     await waitFor(() => expect(createStartWorkItem).toHaveBeenCalledOnce());
   });
 });

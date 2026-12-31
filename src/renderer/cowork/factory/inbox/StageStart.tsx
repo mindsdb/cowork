@@ -8,7 +8,7 @@ import { repositoryName } from '../asks/repositoryName';
 import { StateDot } from '../parts';
 import { progressBeforeRun, type BranchProgress, type RepositoryProgress } from '../start/branchProgress';
 import { useBranchRunServed } from '../start/branchRun';
-import { startFailed, type HandoffStart } from '../start/handoffStart';
+import { startFailed, startWaits, type HandoffStart } from '../start/handoffStart';
 import { startEndLine } from '../start/startEndWords';
 import { useBranchProgress } from '../start/useBranchProgress';
 import type { InboxAgent, InboxEntry } from './inboxModel';
@@ -19,7 +19,8 @@ import './stage-start.css';
  * The next agent's start on the work item page's stage row: "● Build ·
  * Working · Checking 3 repositories" with one line for each repository, from
  * the click to the launch, or "● Build · Needs you" and why, once the start
- * ended without its agent.
+ * ended without its agent. A start that the window's sender makes again by
+ * itself reads "Waiting" and what it waits on.
  */
 
 export interface StageStart {
@@ -79,6 +80,11 @@ function useRunningLine({ progress, branches }: StageStart): string | null {
   return branches ? t('agentStart.checking', { count: branches }) : null;
 }
 
+/** The state of the start's stage: `idle` while the start only waits. */
+export function startState({ end }: HandoffStart): 'working' | 'needs_you' | 'idle' {
+  return !end ? 'working' : startWaits(end) ? 'idle' : 'needs_you';
+}
+
 /** The row's words. */
 export function StartWords({ shown }: { shown: StageStart }) {
   const { t } = useTranslation('factoryInbox');
@@ -87,13 +93,13 @@ export function StartWords({ shown }: { shown: StageStart }) {
   const name = t('agents.' + agent);
   const running = useRunningLine(shown);
   const line = end ? startEndLine(end, name, harness, factory) : running;
-  const state = end ? 'needs_you' : 'working';
+  const state = startState(shown.start);
   return <p className="factory-stage-row__words">
     <StateDot state={workDot(state)} />
     <b className="factory-stage-row__stage">{name}</b>
-    <Separator /><span className="factory-stage-row__state">{t(workWordKey(state))}</span>
-    {line && <><Separator /><span key={end ? 'why' : 'step'} className="factory-stage-start__line" data-failed={end && startFailed(end) ? '' : undefined}
-      role={end ? 'alert' : undefined} title={line}>{line}</span></>}
+    <Separator /><span className="factory-stage-row__state">{state === 'idle' ? factory('agentStart.phase.waiting') : t(workWordKey(state))}</span>
+    {line && <><Separator /><span key={state} className="factory-stage-start__line" data-failed={end && startFailed(end) ? '' : undefined}
+      role={state === 'needs_you' ? 'alert' : undefined} title={line}>{line}</span></>}
   </p>;
 }
 

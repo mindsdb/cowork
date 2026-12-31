@@ -253,6 +253,14 @@ export async function settledPageSaves(pageId: string): Promise<number | null> {
   return landedVersions.get(pageId) ?? null;
 }
 
+/* Makes settledPageSaves() wait for `done` too: what an editor that just
+   closed still has to save. */
+export function holdPageSaves(pageId: string, done: Promise<unknown>): void {
+  const closing: ClosingSave = { pageId, done: done.then(() => undefined, () => undefined) };
+  closingSaves.add(closing);
+  void closing.done.then(() => { closingSaves.delete(closing); });
+}
+
 /*
  * One page's saves. It lives outside React so that a save sent as the editor
  * closes still finishes, and still clears or moves the draft. When another

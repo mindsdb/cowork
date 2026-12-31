@@ -44,7 +44,7 @@ import { threeWayMerge, type MergeClash } from './threeWayMerge';
 import { useNewerVersion } from './useNewerVersion';
 import { usePageImages } from './usePageImages';
 import {
-  DRAFT_IDLE_MS, recordLandedSave, settledPageSaves, usePageSave, type SaveFailure, type SaveOutcome, type SaveState, type StoredBody,
+  DRAFT_IDLE_MS, holdPageSaves, recordLandedSave, settledPageSaves, usePageSave, type SaveFailure, type SaveOutcome, type SaveState, type StoredBody,
 } from './usePageSave';
 import type { VersionList } from './useVersionList';
 import { VersionDiff } from './VersionDiff';
@@ -127,9 +127,13 @@ export interface PageEditSessionProps extends Pick<MarkdownEditorProps,
      `idleMs`. Without it, the draft waits DRAFT_IDLE_MS. */
   idleMs?: number;
   /* A clean Library page follows the newest stored text, even a version
-     with no parent. A Description only follows a version built on its own
-     base. A dirty draft keeps its text and gets the newer-version notice. */
+     with no parent. A dirty draft keeps its text and gets the newer-version
+     notice. */
   followsNewer?: boolean;
+  /* A restored draft the user hasn't touched saves by itself, after
+     DRAFT_IDLE_MS on screen or as the page closes, as a work item's
+     Description does. Without it, a Library page keeps that draft local. */
+  savesRestoredDraft?: boolean;
   /* The line at the top of the view when the editor opens. */
   initialLine?: number;
   /* Whether an image pasted or dropped into the editor goes to the page's
@@ -605,7 +609,7 @@ function useHeadingTarget(target: PageEditSessionProps['navigationTarget'], text
 export function PageEditSession({
   page, headVersion, history, agent, writerSessionId, connected, visible = true, focusOnOpen = true, idleMs, followsNewer = false,
   initialLine, takesImages, livePreview: livePreviewAsked = false, tray, latest = null, handle, onBodyShown, onFinished, children,
-  sourceMode, onLibraryLink, readerPageId, navigationTarget, onScrollPosition,
+  sourceMode, onLibraryLink, readerPageId, navigationTarget, onScrollPosition, savesRestoredDraft = false,
 }: PageEditSessionProps): ReactNode {
   const { t } = useTranslation('factoryLibrary');
   const { t: tArtifacts } = useTranslation('artifacts');
@@ -614,6 +618,8 @@ export function PageEditSession({
   /* The editor reads livePreview when it opens, so the session reads it once too. */
   const [livePreview] = useState(livePreviewAsked);
   const libraryPage = livePreview && followsNewer;
+  /* Reading and leaving a Library page keep an untouched restored draft local. */
+  const keepsRestoredLocal = libraryPage && !savesRestoredDraft;
   const [{ draft, unchanged }] = useState((): FoundDraft => {
     const found = readPageDraft(page.page_id);
     return { draft: found, unchanged: found !== null && holdsPageText(found, page) };
@@ -766,7 +772,7 @@ export function PageEditSession({
   useEffect(() => {
     const edit: OpenEdit = {
       finish: handOverRestored => {
-        if (handOverRestored && !libraryPage) keepRestored();
+        if (handOverRestored && !keepsRestoredLocal) keepRestored();
         else holdRestored(false);
         void close().then(outcome => finished.current(outcome));
       },
@@ -784,7 +790,7 @@ export function PageEditSession({
     return () => {
       if (openEdits.get(opened.page_id) === edit) openEdits.delete(opened.page_id);
     };
-  }, [opened, keepRestored, holdRestored, close, libraryPage]);
+  }, [opened, keepRestored, holdRestored, close, keepsRestoredLocal]);
 
   /* A draft that holds the page's text holds no change, and goes. */
   useEffect(() => {
@@ -844,13 +850,13 @@ export function PageEditSession({
      and Discard until the user sees them. */
   const restoredShown = opening.kind === 'open' && opening.restoredAt !== null;
   useEffect(() => {
-    if (libraryPage || !restoredShown || !visible) return;
+    if (keepsRestoredLocal || !restoredShown || !visible) return;
     const timer = setTimeout(() => {
       keepRestored();
-      void saveDraft();
+      void (libraryPage ? saveIfCurrent() : saveDraft());
     }, DRAFT_IDLE_MS);
     return () => clearTimeout(timer);
-  }, [libraryPage, restoredShown, visible, keepRestored, saveDraft]);
+  }, [libraryPage, keepsRestoredLocal, restoredShown, visible, keepRestored, saveDraft, saveIfCurrent]);
 
   /* Leaving a Description saves its untouched restored draft too. The
      saver's own close covers every changed draft. The check waits one
@@ -866,16 +872,25 @@ export function PageEditSession({
     return () => {
       mounted.current = false;
       mergeLoad.current?.abort();
-      setTimeout(() => {
-        if (mounted.current) return;
-        void pastes.after(() => (!libraryPage && keepRestored() ? saveDraft() : close())).then(({ state: left }) => {
-          const pageId = opened.page_id;
-          if (left.kind !== 'failed' || openEdits.has(pageId) || claimedEdits.has(pageId)) return;
-          reportClosingSaveFailure({ id: crypto.randomUUID(), pageId, title: opened.title });
-        });
-      }, 0);
+      const { page_id: pageId, title } = opened;
+      const left = new Promise<SaveOutcome | null>(resolve => {
+        setTimeout(() => {
+          if (mounted.current) return resolve(null);
+          resolve(pastes.after(() => (keepsRestoredLocal || !keepRestored() ? close()
+            : libraryPage ? saveIfCurrent() : saveDraft())));
+        }, 0);
+      });
+      /* The next edit of the page, as another tab of its work item opens in
+         this same commit, waits for a restored draft's save. A draft held
+         beside a newer version (null) stays in the window, for that edit to
+         restore. */
+      if (!keepsRestoredLocal) holdPageSaves(pageId, left);
+      void left.then(outcome => {
+        if (outcome?.state.kind !== 'failed' || openEdits.has(pageId) || claimedEdits.has(pageId)) return;
+        reportClosingSaveFailure({ id: crypto.randomUUID(), pageId, title });
+      });
     };
-  }, [keepRestored, saveDraft, close, opened, pastes, libraryPage]);
+  }, [keepRestored, saveDraft, saveIfCurrent, close, opened, pastes, libraryPage, keepsRestoredLocal]);
 
   /* A diff shows in the editor's place while the line that opened it, the
      newer line or the raced line, names its two versions. A save that moves

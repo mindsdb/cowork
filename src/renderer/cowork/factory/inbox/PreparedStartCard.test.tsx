@@ -45,6 +45,7 @@ vi.mock('../coordinator/askCoordinator', () => ({ askCoordinator: vi.fn() }));
 import { authFetch } from '../../api';
 import { checksTab, openDetails } from '../asks/askRowsTesting';
 import { forgetSpawnChecks } from '../start/spawnChecks';
+import { forgetStartRecords, startRecordOf, startSends } from '../start/startRecord';
 import { askCoordinator } from '../coordinator/askCoordinator';
 import { StartAnswerRefused } from '../asks/useFactoryAsks';
 import { readFirstStart } from '../start/firstStart';
@@ -119,6 +120,7 @@ beforeEach(() => {
   resetFactoryVersionStoreForTests();
   forgetProjectRepositoriesForTests();
   forgetSpawnChecks();
+  forgetStartRecords();
   openSettings.mockReset();
   openLibrary.mockReset();
   preview = CLEAR;
@@ -948,6 +950,35 @@ describe('the first agent’s card', () => {
       expect.anything(), { workItemId: WORK_ITEM, flowAgent: 'review', workKind: 'pr_fix', name: 'flaky-login' }));
   });
 
+  /* The stage row reads the record, and the card says how the start ended. */
+  it('records Review’s start while it makes the PR’s branch, and only then', async () => {
+    host.checkBranch.mockResolvedValue(branchAnswer as never);
+    vi.mocked(readStartPrefill).mockResolvedValue(row('claude-opus-5-5', 'high'));
+    let finish!: (result: LaunchResult) => void;
+    answer.mockReturnValue(new Promise(resolve => { finish = resolve; }));
+    opened('pr_fix');
+    const region = await screen.findByRole('region', { name: 'Review' });
+    const start = within(region).getByRole('button', { name: 'Start' });
+    await waitFor(() => expect(start).toBeEnabled());
+    fireEvent.click(start);
+    const opening = { ask_id: 'start-1', opened_seq: 12 };
+    expect(startRecordOf(opening)).toMatchObject({ agent: 'review', work_item_id: WORK_ITEM, state: { kind: 'running', stage: 'checking' } });
+    await waitFor(() => expect(startRecordOf(opening)?.state).toMatchObject({ stage: 'asked' }));
+    expect(startSends('start-1', answer.mock.calls[0][1])).toBe(true);
+    await act(async () => finish({ ok: false, refusal: { code: 'launch_running' } }));
+    expect(startRecordOf(opening)).toBeNull();
+    expect(await within(region).findByText('Review is already starting.')).toBeVisible();
+  });
+
+  it('records no start of an agent that makes no branch', async () => {
+    show('small_fix', null);
+    await waitFor(() => expect(startButton()).toBeEnabled());
+    answer.mockImplementation(async () => { expect(startRecordOf({ ask_id: 'start-1', opened_seq: 12 })).toBeNull(); });
+    fireEvent.click(startButton());
+    expect(startRecordOf({ ask_id: 'start-1', opened_seq: 12 })).toBeNull();
+    await waitFor(() => expect(answer).toHaveBeenCalledOnce());
+  });
+
   it.each([['with no warning', []], ['past a warning', [{ code: 'effort_env_exported', level: 'warning' }]]])('reads Retry once Git failed in its branch, as the failure’s words say, %s', async (_case, checks) => {
     host.preflight.mockResolvedValue(checks as never);
     host.checkBranch.mockResolvedValue(branchAnswer as never);
@@ -959,7 +990,7 @@ describe('the first agent’s card', () => {
     const start = within(region).getByRole('button', { name: /^Start/ });
     await waitFor(() => expect(start).toBeEnabled());
     await userEvent.click(start);
-    expect(await within(region).findByText('Review didn’t start. Fix what Git says, then click Retry.')).toBeVisible();
+    expect(await within(region).findByText('Review didn’t start. Fix what Git says, then try again.')).toBeVisible();
     await waitFor(() => expect(within(region).getByRole('button', { name: /^Retry/ })).toBeEnabled());
   });
 

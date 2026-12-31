@@ -562,7 +562,6 @@
       }
     },
     "description": {
-      "addedBy": "{agent}, {time}:",
       "none": "No User story yet."
     },
     "controls": {
