@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Terminal } from '@xterm/xterm';
 import { attestTerminalInput, TerminalDraft } from './inputOrigins';
-import { factoryLaunch, getApiOrigin } from '../../../platform/host';
+import { factoryLaunch, getApiOrigin, isMac } from '../../../platform/host';
 import { useTranslation } from '../../../lib/i18n';
 import Alert from '../../components/ui/Alert';
 import Button from '../../components/ui/Button';
