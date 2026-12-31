@@ -40,7 +40,7 @@ vi.mock('./server-updater', () => ({
   maybeUpdateServer: serverUpdater.apply,
 }));
 const sidecar = vi.hoisted(() => ({ running: true }));
-vi.mock('./server-process', () => ({ isServerRunning: () => sidecar.running }));
+vi.mock('./server-process', () => ({ isServerRunning: () => sidecar.running, serverStartIsRefused: async () => false }));
 const tasks = vi.hoisted(() => ({ count: vi.fn(async (): Promise<number | null> => 0) }));
 vi.mock('./running-tasks', () => ({ countRunningTasks: tasks.count }));
 // A server restart and a window reload leave desktop main, and the shells in

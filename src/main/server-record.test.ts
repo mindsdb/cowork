@@ -79,6 +79,29 @@ describe('the server record', () => {
     clearServerRecord(file, RECORD.pid);
     expect(readServerRecord(file)).toBeNull();
   });
+
+  /* A link at the record's name, as another account could plant while an
+   * older build left the home open, would have the write land in, and the
+   * owner-only mode change, whatever file it leads to. */
+  it.skipIf(process.platform === 'win32')('replaces a link at its name rather than writing through it, and changes no mode where the link leads', () => {
+    const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), 'cowork-server-record-elsewhere-'));
+    try {
+      const target = path.join(elsewhere, 'notes.txt');
+      fs.writeFileSync(target, 'kept\n');
+      fs.chmodSync(target, 0o644);
+      fs.symlinkSync(target, file);
+
+      writeServerRecord(file, RECORD);
+
+      expect(fs.readFileSync(target, 'utf8')).toBe('kept\n');
+      expect(fs.statSync(target).mode & 0o777).toBe(0o644);
+      expect(fs.lstatSync(file).isSymbolicLink()).toBe(false);
+      expect(fs.statSync(file).mode & 0o777).toBe(0o600);
+      expect(readServerRecord(file)).toEqual(RECORD);
+    } finally {
+      fs.rmSync(elsewhere, { recursive: true, force: true });
+    }
+  });
 });
 
 describe('runsRecordedCommand', () => {
