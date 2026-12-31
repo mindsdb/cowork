@@ -19,6 +19,8 @@
             onTalk: function (cb) { listeners.talk.push(cb); return function () {}; },
             setVoiceAvailable: noop, setTrayLabels: noop, setPill: noop, callControl: noop, cancelTurn: noop,
             answerConfirm: noop, orbMenu: noop,
+            // The dock: a restore flies the dot out to a spot on the backdrop.
+            dock: function (id, op) { window.__dockAsks = (window.__dockAsks || []).concat([{ id: id, op: op }]); return Promise.resolve(op === 'restore' ? { ok: true, at: { x: 260, y: 180 } } : { ok: true }); },
             getStatus: function () { return Promise.resolve({ enabled: true }); },
             onStatus: function () { return noop; },
             submitText: function () { return Promise.resolve(true); },

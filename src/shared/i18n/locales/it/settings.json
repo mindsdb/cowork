@@ -15,7 +15,6 @@
       "appearance": "Aspetto",
       "branding": "Branding",
       "desktop": "Desktop",
-      "channels": "Canali",
       "updates": "Aggiornamenti",
       "backend": "Backend",
       "usage": "Utilizzo",
@@ -315,6 +314,8 @@
     "closePicker": "Chiudi la selezione del provider"
   },
   "agent": {
+    "runningInstead": "Viene usato {model} finché questo modello non è disponibile.",
+    "orgAdminOnly": "Solo gli amministratori dell'organizzazione possono modificarlo.",
     "modelRouter": "Instradamento dei modelli",
     "roles": {
       "planning": "Modello di pianificazione",
@@ -323,7 +324,13 @@
       "planningSubtitle": "Usato per ragionamento, orchestrazione e risposte.",
       "codingSubtitle": "Usato per generare codice nel blocco appunti.",
       "image": "Modello per le immagini",
-      "imageSubtitle": "Usato per generare e modificare immagini."
+      "imageSubtitle": "Usato per generare e modificare immagini.",
+      "video": "Modello per i video",
+      "videoSubtitle": "Usato per generare clip video.",
+      "music": "Modello musicale",
+      "musicSubtitle": "Usato per la musica generata nei video.",
+      "voiceover": "Voce fuori campo",
+      "voiceoverSubtitle": "La voce predefinita per le voci fuori campo dei video."
     },
     "providerLabel": "Provider:",
     "modelLabel": "Modello:",
@@ -361,7 +368,32 @@
     "modelBudgetReached": "Impossibile eseguire {model}: un budget che lo copre è esaurito.",
     "viewBudgets": "Visualizza i budget",
     "imageModelNeedsMindsHub": "La generazione di immagini funziona con MindsHub. Aggiungilo in Provider LLM per scegliere un modello per le immagini.",
-    "imageModelHint": "Scegli il modello usato per generare immagini."
+    "imageModelHint": "Scegli il modello usato per generare immagini.",
+    "video": {
+      "modelHint": "Scegli il modello usato per generare clip video.",
+      "enabled": "Generazione di video",
+      "reasons": {
+        "video_disabled": "La generazione di video è disattivata per la tua organizzazione.",
+        "not_on_mindshub": "La generazione di video funziona con MindsHub. Aggiungilo in Provider LLM per scegliere un modello per i video.",
+        "no_video_model": "Non è ancora disponibile nessun modello video. Comparirà qui appena MindsHub ne offrirà uno.",
+        "zdr_restricted": "La generazione di video è disattivata: la tua organizzazione richiede la conservazione zero dei dati, che i modelli video non offrono.",
+        "zdr_unknown": "La generazione di video non è disponibile al momento: non è stato possibile verificare la conservazione zero dei dati. Riprova tra poco."
+      },
+      "costNote": "La generazione è addebitata per secondo di video e non è coperta dalla conservazione zero dei dati.",
+      "tryIt": "Genera una clip"
+    },
+    "showMore": "Mostra altro",
+    "showLess": "Mostra meno",
+    "zdrGenerationOff": "La generazione di immagini, video, musica e voce fuori campo è disattivata perché la tua organizzazione usa la conservazione zero dei dati.",
+    "music": {
+      "enabled": "Generazione di musica",
+      "unavailable": "La musica generata richiede MindsHub e non è disponibile per questo account.",
+      "modelHint": "Il modello che genera la musica"
+    },
+    "voiceover": {
+      "automatic": "Scelta per ogni video",
+      "change": "Cambia"
+    }
   },
   "memory": {
     "title": "Memoria",
@@ -564,7 +596,13 @@
     "voiceHelp": "Scegline una per ascoltarla. {agent} dice una breve frase con ogni nuova voce.",
     "zdrSubtitle": "Disattivato finché la conservazione zero dei dati è attiva.",
     "floatingTitle": "Mostra i widget come finestre mobili",
-    "floatingHelp": "I widget di una chiamata si aprono in una finestra propria sulla scrivania. Disattivato, compaiono solo nell’app."
+    "floatingHelp": "I widget di una chiamata si aprono in una finestra propria sulla scrivania. Disattivato, compaiono solo nell’app.",
+    "change": "Cambia",
+    "librarySubtitle": "Ascolta un campione, poi scegli la voce delle chiamate.",
+    "groups": {
+      "gptLive": "GPT-Live",
+      "elevenlabs": "ElevenLabs"
+    }
   },
   "zdrUnknownSubtitle": "Non disponibile al momento. Riprova tra poco."
 }

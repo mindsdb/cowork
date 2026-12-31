@@ -461,6 +461,23 @@ describe('EventTimeline', () => {
     expect(screen.getByRole('table', { name: 'File diff' })).toHaveTextContent('+second');
   });
 
+  it('shows a denied change without line counts', () => {
+    const change = (seq: number, id: string, name: string, status: string) => ({
+      ...event(seq, 'file_change', ''),
+      item_id: id,
+      data: { status, changes: [{ path: `/out/${name}`, kind: { type: 'add' }, diff: 'hi\n' }] },
+    });
+    const events = [change(1, 'f1', 'denied.txt', 'declined'), change(2, 'f2', 'made.txt', 'completed')];
+    const { container } = render(<EventTimeline {...timelineProps(events)} session={session('completed')} />);
+
+    fireEvent.click(screen.getByText('Edited 1 file and had 1 action denied'));
+    const [denied, made] = container.querySelectorAll('.code-step');
+    expect(denied).toHaveTextContent('Denied change to denied.txt');
+    expect(denied).not.toHaveTextContent('+1');
+    expect(made).toHaveTextContent('Created made.txt');
+    expect(made).toHaveTextContent('+1');
+  });
+
   it('names context compaction in the headline without splitting the work', () => {
     const compaction = (seq: number, phase: CodingEvent['phase']) => ({ ...event(seq, 'tool', ''), item_id: 'k1', phase, data: { type: 'contextCompaction' } });
     const events = [

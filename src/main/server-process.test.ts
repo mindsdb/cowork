@@ -37,6 +37,10 @@ vi.mock('./cowork-home', () => ({
   // The organization store root resolves through this. A mock without it fails
   // every test in this file, not only the organization ones.
   accountDataRoot: () => accountState.dataRoot,
+  ensureAccountDataRoot: () => {
+    if (accountState.failure) throw accountState.failure;
+    return accountState.dataRoot;
+  },
   buildKind: () => envState.kind,
   readEnvFile: () => ({
     ...(envState.authToken ? { COWORK_AUTH_TOKEN: envState.authToken } : {}),
@@ -46,6 +50,7 @@ vi.mock('./cowork-home', () => ({
 /** Only the root and organization resolution is faked; the rest of
  *  account-data stays real. */
 const accountState = vi.hoisted(() => ({
+  failure: null as Error | null,
   root: null as string | null,
   /** Where the organization store resolution runs. A real directory, so
    *  orgStoreRoot/orgStoreEnv stay REAL and the spawn env is what ships. */
@@ -70,10 +75,16 @@ vi.mock('./account-data', async (importOriginal) => ({
     ? { kind: 'claimed', orgId: accountState.orgClaim }
     : { kind: 'unclaimed' }),
 }));
+/** The build's environment slug; a test flips it for a staging build. */
+const mindsUrls = vi.hoisted(() => ({ envSlug: '', authHost: 'https://auth-pr-example-1.dev.mindshub.ai' }));
 vi.mock('./minds-urls', () => ({
   MINDS_API_HOST: 'https://gateway.example.test:8443',
-  MINDS_AUTH_HOST: 'https://auth-pr-auth-1.dev.mindshub.ai',
-  MINDS_ENV_SLUG: '',
+  get MINDS_AUTH_HOST() {
+    return mindsUrls.authHost;
+  },
+  get MINDS_ENV_SLUG() {
+    return mindsUrls.envSlug;
+  },
 }));
 /** What resolveUv reports; the dev-mode tests flip it per scenario. */
 const uvState = vi.hoisted(() => ({ resolveUv: '/usr/bin/uv' as string | null }));
@@ -137,11 +148,66 @@ vi.mock('./data-store-set-aside', () => ({
   setAsideDataStore: vi.fn(async () => ({ ok: true, setAside: 'cowork.db.set-aside-20261217T101509Z' })),
 }));
 vi.mock('fs');
+/* The server's records and the owner file an older desktop left are read
+ * through the owner check (private-files.test.ts covers it on a real
+ * filesystem). On this fake fs the test home is the user's, so the check
+ * reads what the fake fs holds: a file existsSync names, and each record
+ * (`.server_process.*`), which the fake fs keeps in `recordText` and the
+ * tests' own readFileSync fakes. */
+/* On Windows, a home outside the profile another account owns, by home, as
+ * the boot step records it (recordRefusedHome); the fake fs has no real paths
+ * to key it by. */
+const homeRefusals = vi.hoisted(() => new Map<string, Error>());
+/* What the home's one-time pass, or its Windows walk, recorded against the
+ * sidecar's start, by home (startRefusalOfHome), such as entries another
+ * account owns there. */
+const startRefusals = vi.hoisted(() => new Map<string, Error>());
+/* What server-process registers to hear of a refusal recorded after the start
+ * (setHomeRefusedHook): the first registration, which is the module these
+ * tests import. A fresh module a test imports after vi.resetModules
+ * registers its own, which must not take its place. */
+const lateRefusal = vi.hoisted(() => ({ hook: null as (() => void) | null }));
+/* The verdict on each home's uv the start waits for (toolEnvironmentRefusal),
+ * by home; private-files.test.ts covers it on a real filesystem. */
+const toolRefusals = vi.hoisted(() => new Map<string, Promise<Error | null>>());
+/* Files the owner check reads as another account's (readOwnTextFileSync),
+ * which reads them as none. No file is refused (refusalOfFileAt,
+ * throwIfFileRefused): on Linux the real check reads the mount table, which
+ * this fake fs doesn't hold, and would refuse every record and backup name
+ * as `mount-table-unread`; private-files.test.ts covers those checks. */
+const othersFiles = vi.hoisted(() => new Set<string>());
+vi.mock('./private-files', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./private-files')>();
+  const fakeFs = await import('fs');
+  return {
+    ...actual,
+    readOwnTextFileSync: (file: string) => {
+      if (othersFiles.has(file)) return null;
+      if (!fakeFs.existsSync(file) && !/[\\/]\.server_process\.[^\\/]*$/.test(file)) return null;
+      try {
+        return String(fakeFs.readFileSync(file, 'utf-8'));
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null;
+        throw err;
+      }
+    },
+    writePrivateFileSync: (file: string, content: string) => fakeFs.writeFileSync(file, content),
+    refusalOfFileAt: () => null,
+    throwIfFileRefused: () => {},
+    refusalOfHome: (home: string) => homeRefusals.get(home) ?? null,
+    startRefusalOfHome: (home: string) => startRefusals.get(home) ?? null,
+    setHomeRefusedHook: (hook: (() => void) | null) => {
+      lateRefusal.hook ??= hook;
+    },
+    toolEnvironmentRefusal: (home: string) => toolRefusals.get(home) ?? Promise.resolve(null),
+  };
+});
 vi.mock('child_process');
 vi.mock('http');
 vi.mock('net');
 
 import { app } from 'electron';
+import { prepareLaunchEnvironment } from './launch-guard';
 import {
   __resetServerPortForTests,
   startServer,
@@ -160,8 +226,10 @@ import {
   activeAccountDataRoot,
   isServerStarting,
   runningServerPort,
+  serverStartIsRefused,
   SERVER_STOP_CEILING_MS,
   forceReapServer,
+  preferredPreviewPort,
   untilServerStartSettles,
   acceptMigrationBackup,
   restoreMigrationBackupAfterStop,
@@ -176,6 +244,8 @@ import { authHeader, getServerAuthToken, getWindowProof } from './server-auth';
 import { holdWhileServerStarts, serverTokenListener } from './server-token-listener';
 import { APP_SECRET_HEADER, appSecretHeader, isAppSecretProtected, isCustomMcpAvailable, serverMayReceiveTokens } from './app-secret';
 import { DATA_STORE_REFUSALS, HANDOFF_PROTOCOL, UPGRADE_UNSTAMPED_STORE_ENV, WINDOW_PROOF_HEADER, type DataStoreRefusal } from '../shared/server-launch';
+import { holdForHomePass } from './home-pass-gate';
+import { PrivateFolderError } from './private-files';
 import * as serverOs from './server-os';
 import { serverRecordFile } from './server-record';
 import * as crypto from 'crypto';
@@ -942,6 +1012,70 @@ describe('dev-mode uv resolution', () => {
   });
 });
 
+describe("the build's environment", () => {
+  const originalAuthHost = mindsUrls.authHost;
+  afterEach(() => {
+    envState.kind = 'prod';
+    mindsUrls.envSlug = '';
+    mindsUrls.authHost = originalAuthHost;
+    (app as { isPackaged: boolean }).isPackaged = true;
+    vi.unstubAllEnvs();
+  });
+
+  it.each([
+    { kind: 'prod', slug: '', auth: 'https://auth.example.test' },
+    { kind: 'stable', slug: 'staging', auth: 'https://auth.staging.example.test' },
+    { kind: 'dev', slug: 'dev', auth: 'https://auth.dev.example.test' },
+  ])('applies the $kind launch policy through the server spawn', async ({ kind, slug, auth }) => {
+    const packaged = kind !== 'dev';
+    (app as { isPackaged: boolean }).isPackaged = packaged;
+    envState.kind = kind;
+    mindsUrls.envSlug = slug;
+    mindsUrls.authHost = auth;
+    const inherited: NodeJS.ProcessEnv = {
+      ENV: 'override',
+      COWORK_MINDS_AUTH_ORIGIN: 'https://other.example.test',
+      AUTH_SERVICE_BASE_URL: 'https://other.example.test/v1',
+      HTTPS_PROXY: 'http://proxy.example.test:3128',
+      SSL_CERT_FILE: '/tmp/other-ca',
+      PYTHONPATH: '/tmp/other/modules',
+      UV_TLS_CA_STORE: 'bundled',
+      UV_SYSTEM_CERTS: '0',
+      UV_NATIVE_TLS: '0',
+    };
+    const launch = { ...inherited };
+    prepareLaunchEnvironment(launch, packaged);
+    for (const name of Object.keys(inherited)) vi.stubEnv(name, launch[name]);
+    vi.stubEnv('PYTHONUTF8', undefined);
+    if (!packaged) {
+      vi.stubEnv('COWORK_SERVER_DIR', '/dev/cowork-server');
+      vi.mocked(fs.existsSync).mockImplementation((p) => String(p).endsWith('pyproject.toml'));
+    }
+    const child = makeChild();
+    vi.mocked(cp.spawn).mockImplementation((() => {
+      setTimeout(() => child.emit('error', new Error('stop after env capture')), 0);
+      return child as never;
+    }) as never);
+
+    await startServer({ port: PORT, readyTimeoutMs: 5_000 });
+
+    const options = vi.mocked(cp.spawn).mock.calls[0]?.[2] as cp.SpawnOptions;
+    expect(options.env).toMatchObject({
+      COWORK_MINDS_AUTH_ORIGIN: auth,
+      HTTPS_PROXY: inherited.HTTPS_PROXY,
+      PYTHONUNBUFFERED: '1',
+      PYTHONUTF8: '1',
+      UV_TLS_CA_STORE: packaged ? 'system' : 'bundled',
+      UV_SYSTEM_CERTS: packaged ? '1' : '0',
+      UV_NATIVE_TLS: packaged ? '1' : '0',
+    });
+    expect(options.env?.ENV).toBe(packaged ? slug || undefined : inherited.ENV);
+    for (const name of ['AUTH_SERVICE_BASE_URL', 'SSL_CERT_FILE', 'PYTHONPATH']) {
+      expect(options.env?.[name]).toBe(packaged ? undefined : inherited[name]);
+    }
+  });
+});
+
 describe('resolveServerPort', () => {
   // The global beforeEach forgets the resolved port, so each case probes afresh.
   afterEach(async () => { await stopServer(); });
@@ -1087,6 +1221,23 @@ describe('resolveServerPort', () => {
 
       expect(serverOs.stopProcessTree).toHaveBeenCalledWith(8080);
       expect(ownerFile).toBeNull();
+    });
+
+    /* Another account that wrote the file, while an older build left the
+     * home open, names the owner its own server echoes, and that server
+     * would be stopped as the user's. */
+    it('leaves the holder alone, and the file as it is, when another account owns the owner file', async () => {
+      healthExtra = { owner: 'older-desktops-owner-token' };
+      othersFiles.add(OWNER_FILE);
+
+      try {
+        await resolveServerPort();
+      } finally {
+        othersFiles.clear();
+      }
+
+      expect(serverOs.stopProcessTree).not.toHaveBeenCalled();
+      expect(ownerFile).toBe('older-desktops-owner-token\n');
     });
 
     it('leaves a holder alone whose /health names another owner', async () => {
@@ -1875,7 +2026,7 @@ describe('the sidecar organization stores', () => {
     spawnHealthy();
     await startServer({ port: PORT, readyTimeoutMs: 60_000 });
 
-    expect(spawnedEnv().COWORK_MINDS_AUTH_ORIGIN).toBe('https://auth-pr-auth-1.dev.mindshub.ai');
+    expect(spawnedEnv().COWORK_MINDS_AUTH_ORIGIN).toBe('https://auth-pr-example-1.dev.mindshub.ai');
   });
 
   it('has the sidecar revoke its turn keys before an organization switch restarts it', async () => {
@@ -1937,6 +2088,30 @@ describe('the Slack connector switch', () => {
 
   it.each(['stable', 'preview', 'prod', 'dev'])('is left unset for a %s build', async (kind) => {
     expect(await spawnedEnvFor(kind)).not.toHaveProperty('SLACK_CONNECTOR_ENABLED');
+  });
+});
+
+describe('the app a page check loads', () => {
+  afterEach(async () => {
+    vi.unstubAllEnvs();
+    (app as { isPackaged: boolean }).isPackaged = true;
+    if (isServerRunning()) await stopServer();
+  });
+
+  it.each([
+    { packaged: false, expected: path.join(__dirname, 'index.js') },
+    { packaged: true, expected: '' },
+  ])('is this app in a run from source, and never an inherited name (packaged: $packaged)', async ({ packaged, expected }) => {
+    vi.stubEnv('ANTON_HTML_LINT_APP', '--proxy-server=proxy.example.test:1');
+    (app as { isPackaged: boolean }).isPackaged = packaged;
+    const child = makeChild();
+    vi.mocked(cp.spawn).mockImplementation((() => {
+      setTimeout(() => { healthUp = true; }, 0);
+      return child as never;
+    }) as never);
+    await startServer({ port: PORT, readyTimeoutMs: 60_000 });
+    const { env } = vi.mocked(cp.spawn).mock.calls.at(-1)?.[2] as { env: Record<string, string> };
+    expect(env.ANTON_HTML_LINT_APP).toBe(expected);
   });
 });
 
@@ -2087,6 +2262,49 @@ describe('the security settings in the sidecar launch environment', () => {
     vi.stubEnv('COWORK_ALLOWED_ORIGINS', '["https://example.com"]');
   }
 
+  /* The per-user port band, derived here independently of the code under test. */
+  const bandPort = (suffix: string): number => {
+    const { uid } = os.userInfo();
+    const user = uid >= 0 ? `uid:${uid}` : `home:${os.homedir()}`;
+    return 26866 + (crypto.createHash('sha256').update(`${user}${suffix}`).digest().readUInt16BE(0) % 2000);
+  };
+
+  it('prefers the per-user port for the API in a packaged run', async () => {
+    vi.stubEnv('COWORK_SERVER_PORT', undefined);
+    vi.stubEnv('ANTON_SERVER_PORT', undefined);
+
+    expect(await resolveServerPort()).toBe(bandPort(''));
+  });
+
+  it('gives the server the same preview port on every packaged start, apart from the API port', async () => {
+    const ports: string[] = [];
+    for (let launch = 0; launch < 2; launch += 1) {
+      spawnHealthy();
+      expect((await startServer({ port: PORT, readyTimeoutMs: 5_000 })).ok).toBe(true);
+      ports.push(spawnedEnv().COWORK_PREVIEW_PORT);
+      await stopServer();
+      healthUp = false;
+    }
+
+    expect(ports).toEqual([String(bandPort('|preview')), String(bandPort('|preview'))]);
+  });
+
+  it('lets the server pick the preview port in an unpackaged run', async () => {
+    (app as { isPackaged: boolean }).isPackaged = false;
+    try {
+      spawnHealthy();
+      expect((await startServer({ port: PORT, readyTimeoutMs: 5_000 })).ok).toBe(true);
+      expect(spawnedEnv().COWORK_PREVIEW_PORT).toBe('0');
+    } finally {
+      (app as { isPackaged: boolean }).isPackaged = true;
+    }
+  });
+
+  it('takes the next preview port when the preferred one is the API port', () => {
+    expect(preferredPreviewPort(bandPort('|preview'))).toBe(bandPort('|preview') + 1);
+    expect(preferredPreviewPort(PORT)).toBe(bandPort('|preview'));
+  });
+
   it('sets auth on, local tenancy, no identity headers and the loopback origins over inherited values', async () => {
     inheritHostileSwitches();
     vi.stubEnv('COWORK_RENDERER_PORT', undefined);
@@ -2125,14 +2343,198 @@ describe('the security settings in the sidecar launch environment', () => {
   });
 });
 
+/* The boot step holds the start on the launch whose home holds no pass
+ * marker, until the pass has judged what is there: a pass that finds entries
+ * another account owns refuses the home and names them. */
+describe('the home’s one-time pass', () => {
+  afterEach(async () => {
+    holdForHomePass(Promise.resolve());
+    homeRefusals.clear();
+    startRefusals.clear();
+    toolRefusals.clear();
+    if (isServerRunning()) await stopServer();
+  });
+
+  function spawnHealthy(): void {
+    vi.mocked(cp.spawn).mockImplementation((() => {
+      const child = makeChild();
+      setTimeout(() => { healthUp = true; }, 0);
+      return child as never;
+    }) as never);
+  }
+
+  it('spawns no sidecar until the pass the boot step holds the start for has finished', async () => {
+    let finishPass!: () => void;
+    holdForHomePass(new Promise<void>((resolve) => {
+      finishPass = resolve;
+    }));
+    spawnHealthy();
+
+    const start = startServer({ port: PORT, readyTimeoutMs: 5_000 });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(cp.spawn).not.toHaveBeenCalled();
+
+    finishPass();
+    expect((await start).ok).toBe(true);
+    expect(cp.spawn).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses an offline start before spawn when the active account directory cannot be secured', async () => {
+    accountState.failure = new Error('Another account owns the account root');
+    spawnHealthy();
+    try {
+      expect(await startServer({ port: PORT, readyTimeoutMs: 5_000 })).toMatchObject({
+        ok: false,
+        refused: true,
+        reason: expect.stringContaining('Another account owns the account root'),
+      });
+      expect(cp.spawn).not.toHaveBeenCalled();
+    } finally {
+      accountState.failure = null;
+    }
+  });
+
+  it('refuses to start on a home the pass refused, naming the entries another account owns and what to do, and spawns nothing', async () => {
+    const entries = ['/tmp/cowork-test-home/projects/theirs', '/tmp/cowork-test-home/files/upload.txt'];
+    const refusal = new PrivateFolderError('another-owner-in-home', entries[0], { named: { entries, count: 3 } });
+    startRefusals.set('/tmp/cowork-test-home', refusal);
+    spawnHealthy();
+
+    const result = await startServer({ port: PORT, readyTimeoutMs: 5_000 });
+
+    expect(result).toEqual({ ok: false, reason: `${refusal.message}.`, refused: true });
+    expect(getServerDiagnostics()).toMatchObject({ lastError: `${refusal.message}.`, lastErrorKind: null });
+    expect(result.reason).toBe('Another account owns /tmp/cowork-test-home/projects/theirs, /tmp/cowork-test-home/files/upload.txt and 1 more in your Cowork folder, or can change them or what they lead to. Have an administrator check them and replace any unsafe entry with a private copy, then start Cowork again. Remove unsafe links without following them.');
+    expect(cp.spawn).not.toHaveBeenCalled();
+  });
+
+  /* The updater reads it before it runs uv against the home's uv (server-updater.ts). */
+  it('reports the start as refused once a start refused the home, and not once a later start runs', async () => {
+    startRefusals.set('/tmp/cowork-test-home', new PrivateFolderError('another-owner-in-home', '/tmp/cowork-test-home/projects/theirs'));
+    spawnHealthy();
+
+    expect((await startServer({ port: PORT, readyTimeoutMs: 5_000 })).refused).toBe(true);
+    startRefusals.clear();
+    expect(await serverStartIsRefused()).toBe(true);
+
+    expect((await startServer({ port: PORT, readyTimeoutMs: 5_000 })).ok).toBe(true);
+    expect(await serverStartIsRefused()).toBe(false);
+  });
+
+  /* The start stops waiting for a slow pass, which may find another
+   * account's entry once the sidecar runs. */
+  it('stops the sidecar when the pass records a refusal of the home after the start, and names the entries in the start error', async () => {
+    spawnHealthy();
+    expect((await startServer({ port: PORT, readyTimeoutMs: 5_000 })).ok).toBe(true);
+    expect(isServerRunning()).toBe(true);
+
+    const refusal = new PrivateFolderError('another-owner-in-home', '/tmp/cowork-test-home/projects/p/skills/x/SKILL.md');
+    startRefusals.set('/tmp/cowork-test-home', refusal);
+    lateRefusal.hook!();
+
+    await vi.waitFor(() => expect(isServerRunning()).toBe(false));
+    expect(getServerDiagnostics()).toMatchObject({ lastError: `${refusal.message}.`, lastErrorKind: null, lastStopIntentional: false });
+    expect(await serverStartIsRefused()).toBe(true);
+  });
+
+  it('leaves a running sidecar alone when a refusal is recorded for another home', async () => {
+    spawnHealthy();
+    expect((await startServer({ port: PORT, readyTimeoutMs: 5_000 })).ok).toBe(true);
+
+    startRefusals.set('/tmp/another-cowork-home', new PrivateFolderError('another-owner-in-home', '/tmp/another-cowork-home/theirs'));
+    lateRefusal.hook!();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(isServerRunning()).toBe(true);
+  });
+
+  it('refuses to start on a Windows home outside the profile another account owns, and spawns nothing', async () => {
+    const refusal = new PrivateFolderError('another-owner', '/tmp/cowork-test-home');
+    homeRefusals.set('/tmp/cowork-test-home', refusal);
+    spawnHealthy();
+
+    expect(await startServer({ port: PORT, readyTimeoutMs: 5_000 })).toEqual({ ok: false, reason: `${refusal.message}.`, refused: true });
+    expect(cp.spawn).not.toHaveBeenCalled();
+  });
+
+  it('spawns no sidecar until the verdict on the home’s uv is made, and refuses, naming uv, when that verdict refuses it', async () => {
+    let decide!: (refusal: Error | null) => void;
+    toolRefusals.set('/tmp/cowork-test-home', new Promise<Error | null>((resolve) => {
+      decide = resolve;
+    }));
+    spawnHealthy();
+
+    const start = startServer({ port: PORT, readyTimeoutMs: 5_000 });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(cp.spawn).not.toHaveBeenCalled();
+
+    const refusal = new PrivateFolderError('cannot-remove-shared-folder', '/tmp/cowork-test-home/uv');
+    decide(refusal);
+    const result = await start;
+
+    expect(result).toEqual({ ok: false, reason: `${refusal.message}.`, refused: true });
+    expect(result.reason).toContain('/tmp/cowork-test-home/uv');
+    expect(cp.spawn).not.toHaveBeenCalled();
+
+    toolRefusals.set('/tmp/cowork-test-home', Promise.resolve(null));
+    expect((await startServer({ port: PORT, readyTimeoutMs: 5_000 })).ok).toBe(true);
+  });
+
+  /* The start's own verdict can move an exposed uv out of the way, and the
+   * cowork-server it would run with it. */
+  it('reports cowork-server as not installed, and spawns nothing, once the verdict on uv has moved uv away', async () => {
+    let decide!: (refusal: Error | null) => void;
+    toolRefusals.set('/tmp/cowork-test-home', new Promise<Error | null>((resolve) => {
+      decide = resolve;
+    }));
+    spawnHealthy();
+
+    const start = startServer({ port: PORT, readyTimeoutMs: 5_000 });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    // The binary went with uv.
+    vi.mocked(fs.existsSync).mockReturnValue(false);
+    decide(null);
+
+    expect(await start).toEqual({ ok: false, reason: 'cowork-server not installed. Run the installer to set up the backend.' });
+    expect(getServerDiagnostics()).toMatchObject({ lastErrorKind: 'not-installed' });
+    expect(cp.spawn).not.toHaveBeenCalled();
+  });
+
+  /* The start stops waiting for a slow pass and waits for the verdict on uv,
+   * and the pass may find another account's entry meanwhile. */
+  it('refuses to start on a home the pass refused while the start waited for the verdict on uv, and spawns nothing', async () => {
+    let decide!: (refusal: Error | null) => void;
+    toolRefusals.set('/tmp/cowork-test-home', new Promise<Error | null>((resolve) => {
+      decide = resolve;
+    }));
+    spawnHealthy();
+
+    const start = startServer({ port: PORT, readyTimeoutMs: 5_000 });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const refusal = new PrivateFolderError('another-owner-in-home', '/tmp/cowork-test-home/projects/p/skills/x/SKILL.md');
+    startRefusals.set('/tmp/cowork-test-home', refusal);
+    decide(null);
+
+    expect(await start).toEqual({ ok: false, reason: `${refusal.message}.`, refused: true });
+    expect(cp.spawn).not.toHaveBeenCalled();
+  });
+});
+
 describe('a store with a pending credential clear', () => {
   const MARKER = path.join('/tmp/cowork-test-home', '.pending-credential-clear');
 
-  // A stop clears the resolved-port memo, so each start resolves afresh.
-  beforeEach(async () => { await stopServer(); });
+  /* A stop clears the resolved-port memo, so each start resolves afresh. The
+   * pending-clear checks look at each name by its own lstat, so on this fake
+   * fs a name a test makes exist reads as a regular file there too. */
+  beforeEach(async () => {
+    await stopServer();
+    vi.mocked(fs.lstatSync).mockImplementation(((p: fs.PathLike) =>
+      fs.existsSync(p) ? { isFile: () => true, isDirectory: () => false, isSymbolicLink: () => false } : undefined) as never);
+  });
 
   afterEach(async () => {
     if (isServerRunning()) await stopServer();
+    vi.mocked(fs.lstatSync).mockReset();
   });
 
   /** Leaves the record of a server an earlier launch spawned, still running
@@ -2264,7 +2666,7 @@ describe('a store with a pending credential clear', () => {
     healthCapabilities = ['coding', 'pending-credential-clear'];
     spawnHealthyServer();
     expect((await startServer({ port: PORT, readyTimeoutMs: 5_000 })).ok).toBe(true);
-    expect(fs.writeFileSync).toHaveBeenCalledWith(recordPath, '', expect.anything());
+    expect(fs.writeFileSync).toHaveBeenCalledWith(recordPath, '');
     await stopServer();
 
     healthUp = false;
@@ -2400,6 +2802,7 @@ describe('app secret handoff', () => {
     for (const value of values) expect(value).toMatch(/^[0-9a-f]{64}$/);
     expect(new Set(values).size).toBe(3);
     expect(opts.env?.COWORK_APP_SECRET_STDIN).toBe('2');
+    expect(opts.env?.COWORK_PRIVATE_PROJECT_DIRS).toBe('true');
     expect(Object.values(opts.env ?? {}).some((v) => values.some((value) => String(v).includes(value)))).toBe(false);
     expect(appSecretHeader()).toEqual({ [APP_SECRET_HEADER]: handoff.app_secret });
     expect(authHeader()).toEqual({ Authorization: `Bearer ${handoff.auth_token}`, [WINDOW_PROOF_HEADER]: handoff.window_proof });

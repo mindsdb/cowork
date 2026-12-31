@@ -43,6 +43,7 @@
 body[data-theme="dark"] .doc-root,
 body[data-theme="dark"] .doc-themed:not([data-scheme="light"]),
 .doc-themed[data-scheme="dark"] {
+  --doc-person-lift: 35%;
   --doc-hover: color-mix(in srgb, var(--ink) 7%, transparent);
   --doc-select: color-mix(in srgb, var(--accent) 26%, transparent);
   --doc-flash: color-mix(in srgb, var(--accent) 18%, transparent);
@@ -255,6 +256,29 @@ body[data-theme="dark"] .doc-themed:not([data-scheme="light"]),
 
 /* The editable root over the blocks: the caret shows, not a focus ring. */
 .doc-blocks { outline: none; }
+/* The others in a doc edited together (Cursors): over the page, measured from the end of its blocks. */
+.doc-cursors { position: relative; height: 0; pointer-events: none; user-select: none; }
+.doc-cursors > [data-colour="0"] { --doc-person: #b3261e; }
+.doc-cursors > [data-colour="1"] { --doc-person: #9a4a00; }
+.doc-cursors > [data-colour="2"] { --doc-person: #6a6200; }
+.doc-cursors > [data-colour="3"] { --doc-person: #1f7040; }
+.doc-cursors > [data-colour="4"] { --doc-person: #006b7d; }
+.doc-cursors > [data-colour="5"] { --doc-person: #1a63c0; }
+.doc-cursors > [data-colour="6"] { --doc-person: #7a45b8; }
+.doc-cursors > [data-colour="7"] { --doc-person: #b0286f; }
+.doc-cursors__words { position: absolute; background: color-mix(in srgb, var(--doc-person) 30%, transparent); }
+.doc-cursors__caret { position: absolute; margin-left: -1px; border-left: 2px solid var(--doc-person); }
+.doc-cursors__frame { position: absolute; border: 2px solid var(--doc-person); border-radius: var(--r); }
+.doc-cursors :is(.doc-cursors__caret, .doc-cursors__frame) { border-color: color-mix(in srgb, #fff var(--doc-person-lift, 0%), var(--doc-person)); }
+.doc-cursors__name {
+  position: absolute; z-index: 1; transform: translateY(-100%); margin-left: -1px;
+  max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  padding: 1px 5px; border-radius: 4px 4px 4px 0;
+  font-size: 11px; line-height: 15px; font-weight: 550;
+  color: #fff; background: var(--doc-person);
+  animation: doc-person-fade 300ms var(--ease-out) 3s forwards;
+}
+@keyframes doc-person-fade { to { opacity: 0; } }
 /* A block that is not text, where the root's editing stops; no box of its own. */
 .doc-island { display: contents; }
 
@@ -635,7 +659,7 @@ body[data-theme="dark"] .doc-themed:not([data-scheme="light"]),
   flex: 1;
   min-height: 32px; padding: var(--space-1-5) var(--space-2);
   border-radius: var(--r);
-  border: 1px solid var(--line-2);
+  border: 1px solid var(--line);
   font-size: var(--doc-small); color: var(--ink);
 }
 .doc-ask__input:focus { border-color: var(--accent); box-shadow: var(--ring); }

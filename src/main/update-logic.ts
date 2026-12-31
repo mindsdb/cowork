@@ -464,13 +464,18 @@ export function decideUpdateApply(input: {
   isBootCheck: boolean;
   mode: 'auto' | 'manual';
   repairOnly?: boolean;
+  /** The sidecar's start refuses the home or its `uv` (`serverStartIsRefused`
+   *  in server-process.ts). The server is then down because the start
+   *  refused it, and an update would run uv against the refused environment,
+   *  so no server update applies, the serverDown override included. */
+  startRefused?: boolean;
 }): UpdateApplyDecision {
-  const { serverUpdateAvailable, uiUpdateAvailable, serverDown, isBootCheck, mode, repairOnly } = input;
+  const { serverUpdateAvailable, uiUpdateAvailable, serverDown, isBootCheck, mode, repairOnly, startRefused = false } = input;
   const autoOk = isBootCheck && mode === 'auto';
   // A stream repair is boot-only: it gets no mid-session banner, so boot must
   // apply it even in manual mode, and the serverDown override never fires it.
   return {
-    applyServer: serverUpdateAvailable && (repairOnly ? isBootCheck : (serverDown || autoOk)),
+    applyServer: serverUpdateAvailable && !startRefused && (repairOnly ? isBootCheck : (serverDown || autoOk)),
     applyUi: uiUpdateAvailable && autoOk,
   };
 }
@@ -489,14 +494,14 @@ export function summarizeUpdateCheck(input: {
     error?: boolean;
     component?: 'cowork-server' | 'anton-agent';
   };
-  shell?: { updateAvailable: boolean; version?: string; downloadUrl?: string };
+  shell?: { updateAvailable: boolean; version?: string; downloadUrl?: string; error?: boolean };
 }): UpdateCheckSummary {
   const uiUpdateAvailable = !!input.ui.updateAvailable;
   const serverUpdateAvailable = !!input.server.updateAvailable;
   const shellUpdateAvailable = !!input.shell?.updateAvailable;
   const updateAvailable = uiUpdateAvailable || serverUpdateAvailable || shellUpdateAvailable;
 
-  if (!updateAvailable && (input.ui.error || input.server.error)) {
+  if (!updateAvailable && (input.ui.error || input.server.error || input.shell?.error)) {
     return {
       ok: false,
       offline: !!input.ui.error && !!input.server.error,
@@ -803,6 +808,17 @@ export function shellAutoUpdateIsActive(phase: string): boolean {
   return phase === 'available' || phase === 'downloading' || phase === 'ready-to-install';
 }
 
+/** A packaged stable or prod build whose shell updater was never configured
+ *  (the boot path that starts it did not run) cannot answer a manual check.
+ *  Dev and preview builds have no shell feed, so "nothing" is a real answer. */
+export function shellUpdaterNeverStarted(
+  packaged: boolean,
+  buildKind: string | null,
+  disabledReason: string | undefined,
+): boolean {
+  return packaged && (buildKind === 'stable' || buildKind === 'prod') && disabledReason === 'not-initialized';
+}
+
 /** Whether the ENG-849 manual installer notice is the fallback path for a shell
  *  update — i.e. ENG-850 auto-update is NOT the live one. True only when
  *  auto-update is disabled (kill switch / unsupported channel) or has failed
@@ -838,20 +854,21 @@ export function shellDownloadUrl(
 
 /** Should the boot check install a ready shell update on its own? (ENG-2764)
  *
- *  Only for a *stranded* update: downloaded by an earlier launch that never
+ *  Yes for a *stranded* update: downloaded by an earlier launch that never
  *  quit cleanly, so install-on-quit never ran. An update downloaded during this
- *  launch stays a banner and installs on the next quit. `priorAttemptTarget`
- *  stops a failed install from being retried every launch. */
+ *  launch installs only if the launch screen was held for it (`launchHeld`).
+ *  `priorAttemptTarget` stops a failed install from being retried every launch. */
 export function decideBootShellInstall(input: {
   phase: string;
   mode: string;
   bytesTransferred?: boolean;
+  launchHeld?: boolean;
   targetVersion?: string;
   priorAttemptTarget?: string | null;
 }): boolean {
   if (input.phase !== 'ready-to-install') return false;
   if (input.mode !== 'auto') return false;
-  if (input.bytesTransferred) return false;
+  if (input.bytesTransferred && !input.launchHeld) return false;
   if (input.priorAttemptTarget && input.priorAttemptTarget === input.targetVersion) return false;
   return true;
 }

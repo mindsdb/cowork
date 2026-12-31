@@ -12,9 +12,9 @@ import { IPC } from '../shared/ipc-channels';
 import { checkForUIUpdate, applyUIUpdate, getRendererPath, resolveBundledRendererLoad, resolveRendererLoad, hasInternet, rollbackUI, isServingOta, verifyServedUiCompat, fetchManifest, getCachedVersion, activatedUiVersion, lastUiApplyAttempt } from './ui-updater';
 import type { UpdateCheckResult } from './ui-updater';
 import { checkForServerUpdate, maybeUpdateServer, type BeforeServerStop, type ServerUpdateCheckResult } from './server-updater';
-import { isServerRunning } from './server-process';
+import { isServerRunning, serverStartIsRefused } from './server-process';
 import { countRunningTasks } from './running-tasks';
-import { decideUpdateApply, summarizeUpdateCheck, shellUpdateIsNewer, shellDownloadUrl, shellAutoUpdateIsActive, shellManualNoticeIsFallback } from './update-logic';
+import { decideUpdateApply, summarizeUpdateCheck, shellUpdateIsNewer, shellDownloadUrl, shellAutoUpdateIsActive, shellManualNoticeIsFallback, shellUpdaterNeverStarted } from './update-logic';
 import type { UpdateCheckSummary } from '../shared/update-types';
 import type { RestartConfirmation, RestartRequestResult } from '../shared/restart-confirmation';
 import {
@@ -475,6 +475,14 @@ export async function checkForUpdates(): Promise<UpdateCheckSummary> {
   // On stable the legacy prod-only checkForShellUpdate() always reports nothing,
   // so the auto-updater is the only signal that a shell update is in flight.
   const shellAutoActive = !!shellAuto && shellAutoUpdateIsActive(shellAuto.phase);
+  // A packaged stable or prod build whose shell updater never started has no
+  // answer about the shell, and the legacy check above only covers prod: say
+  // the check failed rather than "up to date".
+  let buildKind: string | null;
+  try { buildKind = buildKindStrict(); } catch { buildKind = null; }
+  const shellUnanswered = !shell.available && shellUpdaterNeverStarted(
+    app.isPackaged, buildKind, (shellAuto ?? getShellAutoUpdateSnapshot()).disabledReason,
+  );
   // A pending stream repair is boot-only; the manual check must not offer it.
   const surfaceServer = server.updateAvailable && !server.repair;
   const summary = summarizeUpdateCheck({
@@ -484,7 +492,7 @@ export async function checkForUpdates(): Promise<UpdateCheckSummary> {
       ? { updateAvailable: true, version: shell.latestVersion, downloadUrl: shell.downloadUrl ?? undefined }
       : shellAutoActive
         ? { updateAvailable: true, version: shellAuto?.targetVersion }
-        : { updateAvailable: false },
+        : { updateAvailable: false, error: shellUnanswered },
   });
   recordCheck(windowRef, {
     ui: { updateAvailable: ui.updateAvailable, newVersion: ui.newVersion, error: ui.error },
@@ -686,6 +694,9 @@ export interface UpdatePollDeps {
   checkShellManual(): Promise<ShellUpdateStatus>;
   getShellSnapshot(): Pick<ShellUpdateSnapshot, 'phase' | 'recoverable'>;
   isServerRunning(): boolean;
+  /** Whether the sidecar's start refuses the home or its `uv`
+   *  (`serverStartIsRefused`), so no server update applies. */
+  startRefused(): Promise<boolean>;
   getMode(): 'auto' | 'manual';
   applyUpdates(applyServer: boolean, applyUi: boolean, trigger: UpdateJournalTrigger): Promise<boolean>;
   recordCheck(check: OtaCheck): void;
@@ -751,7 +762,9 @@ export async function runUpdatePoll(deps: UpdatePollDeps, autoApply: boolean): P
   }
 
   // A down server turns an "available" server update into a recovery action:
-  // apply it regardless of mode (a newer build may be what fixes the boot).
+  // apply it regardless of mode (a newer build may be what fixes the boot),
+  // unless the sidecar's start refused the home or its uv: then the server is
+  // down by that refusal, and an update would run uv against that environment.
   const { applyServer, applyUi } = decideUpdateApply({
     serverUpdateAvailable: server.updateAvailable,
     uiUpdateAvailable: uiCandidate,
@@ -759,6 +772,7 @@ export async function runUpdatePoll(deps: UpdatePollDeps, autoApply: boolean): P
     isBootCheck: autoApply,
     mode: deps.getMode(),
     repairOnly: !!server.repair,
+    startRefused: server.updateAvailable && (await deps.startRefused()),
   });
 
   report(applyServer, applyUi);
@@ -774,7 +788,8 @@ export async function runUpdatePoll(deps: UpdatePollDeps, autoApply: boolean): P
 
 // Start update polling: a boot check (may auto-apply in auto mode) plus a
 // periodic re-check every 4h (banner only, never auto-applies). Gated by the
-// caller to packaged, non-DEV builds.
+// caller to packaged, non-DEV builds. `atLaunch: false` is a start after setup,
+// with the person already in the app: it offers updates and applies none.
 export function initUpdater(
   getWindow: GetWindow,
   rendererReady: Promise<void>,
@@ -783,6 +798,7 @@ export function initUpdater(
   // Called once the boot poll settles; the renderer's loading gate awaits it so
   // it never routes into the app mid-update (ENG-749). Idempotent.
   onBootPollComplete: () => void = () => {},
+  { atLaunch = true, launchWaiting = () => false }: { atLaunch?: boolean; launchWaiting?: () => boolean } = {},
 ) {
   windowRef = getWindow;
   configureShellAutoUpdate({
@@ -791,13 +807,16 @@ export function initUpdater(
     getMode,
   });
   onShellAutoUpdateSnapshot((snapshot) => updateCoordinator.feed({ shell: snapshot }));
-  // The loading gate also waits on the shell boot check, so a stranded update
-  // installs before the app is shown (ENG-2764). That install quits the app,
+  // The loading gate also waits on the shell boot check, so a shell update
+  // installs before the app is shown. That install quits the app,
   // so it waits for the OTA boot apply below to settle first: a shell swap
   // landing on a half-written server reinstall is worse than a later install.
   let otaBootDone!: () => void;
   const otaBootSettled = new Promise<void>(resolve => { otaBootDone = resolve; });
-  const shellBootSettled = startShellAutoUpdatePolling(rendererReady, otaBootSettled);
+  const shellBootSettled = startShellAutoUpdatePolling(rendererReady, otaBootSettled, {
+    atLaunch,
+    screen: { isWaiting: launchWaiting, onHold: (launchHold) => updateCoordinator.feed({ launchHold }) },
+  });
 
   const deps: UpdatePollDeps = {
     hasInternet,
@@ -806,6 +825,7 @@ export function initUpdater(
     checkShellManual: checkForShellUpdate,
     getShellSnapshot: getShellAutoUpdateSnapshot,
     isServerRunning,
+    startRefused: serverStartIsRefused,
     getMode,
     applyUpdates: async (applyServer, applyUi, trigger) => (await applyUpdates(getWindow, applyServer, applyUi, trigger)) === 'applied',
     recordCheck: (check) => recordCheck(getWindow, check),
@@ -816,13 +836,13 @@ export function initUpdater(
   rendererReady.then(async () => {
     try {
       diagnostic("main.updater", "INFO", "updater_boot_check_mode", `[updater] boot check (mode: ${getMode()})...`);
-      await poll(true).catch(err => diagnostic("main.updater", "ERROR", "updater_boot_check_failed", '[updater] boot check failed:', err));
+      await poll(atLaunch).catch(err => diagnostic("main.updater", "ERROR", "updater_boot_check_failed", '[updater] boot check failed:', err));
 
       // The boot poll has now brought the server current (server-first). Re-verify
       // a constrained OTA cache that booted bundled (fail-closed) and, if it's now
       // compatible, swap it in through the health-checked reload so a corrupt or
       // hanging bundle still self-heals.
-      await settleConstrainedCache(getWindow).catch(err => diagnostic("main.updater", "ERROR", "updater_compat_settle_failed", '[updater] compat settle failed:', err));
+      if (atLaunch) await settleConstrainedCache(getWindow).catch(err => diagnostic("main.updater", "ERROR", "updater_compat_settle_failed", '[updater] compat settle failed:', err));
     } finally {
       otaBootDone();
       await shellBootSettled.catch(err => diagnostic("main.updater", "ERROR", "updater_shell_boot_check_failed", '[updater] shell boot check failed:', err));

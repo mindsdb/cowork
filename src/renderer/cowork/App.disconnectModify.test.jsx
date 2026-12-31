@@ -58,7 +58,7 @@ beforeEach(() => {
 const askToDisconnect = async (user) => {
   await screen.findByText(`Chat task: ${task.title}`);
   await user.click(screen.getByRole('button', { name: 'Disconnect from task' }));
-  return screen.findByRole('dialog', { name: `Disconnect ${target.name}?` });
+  return screen.findByRole('dialog', { name: /^Disconnect .+\?$/ });
 };
 
 describe('disconnecting from a connect task', () => {
@@ -67,12 +67,14 @@ describe('disconnecting from a connect task', () => {
     render(<App />);
 
     const dialog = await askToDisconnect(user);
+    expect(dialog).toHaveAccessibleName('Disconnect Postgres?');
+    expect(dialog).toHaveTextContent('prod-db');
     expect(spies.deleteDatasource).not.toHaveBeenCalled();
 
     await user.click(within(dialog).getByRole('button', { name: 'Disconnect' }));
 
     await waitFor(() => expect(spies.deleteDatasource).toHaveBeenCalledWith('postgres', 'prod-db'));
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Disconnect prod-db?' })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Disconnect Postgres?' })).not.toBeInTheDocument());
   });
 
   it('removes a custom MCP server through main, never the generic delete', async () => {
@@ -110,6 +112,6 @@ describe('disconnecting from a connect task', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Disconnect' }));
 
     expect(await within(dialog).findByText(/auth is unreachable/)).toBeInTheDocument();
-    expect(screen.getByRole('dialog', { name: 'Disconnect prod-db?' })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Disconnect Postgres?' })).toBeInTheDocument();
   });
 });

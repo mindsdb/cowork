@@ -932,6 +932,10 @@ const liveCodingApi = {
   setupWindowsLocal: (path: string | undefined, projectId?: string) => requestJson<WorkspaceModeOptions>('/workspace/windows-local', {
     method: 'POST', body: JSON.stringify(projectId ? { project_id: projectId } : { path }),
   }),
+  // Shows Windows' administrator prompt.
+  setupWindowsSandboxForFolder: (path: string | undefined, projectId?: string) => requestJson<WorkspaceModeOptions>('/workspace/windows-sandbox', {
+    method: 'POST', body: JSON.stringify(projectId ? { project_id: projectId } : { path }),
+  }),
   initializeGit: (path: string | undefined, projectId?: string) => requestJson<WorkspaceModeOptions>('/workspace/initialize-git', {
     method: 'POST', body: JSON.stringify(projectId ? { project_id: projectId } : { path }),
   }),

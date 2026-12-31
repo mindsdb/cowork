@@ -11,13 +11,15 @@ import { diagnostic } from '../shared/diagnostics';
    Who can add a root to that store depends on the platform. On macOS and Windows, nothing can
    add one without the user's or an admin's consent. On Linux, Node reads the store from
    OpenSSL's default certificate file and directory, and SSL_CERT_FILE and SSL_CERT_DIR replace
-   those paths, so whoever starts the app can add roots here. Chromium on Linux also trusts the
-   user's NSS database in ~/.pki/nssdb, which any program running as the user can write.
+   those paths. A packaged build deletes both at start (SCRUBBED_LAUNCH_ENV in launch-guard.ts),
+   before this runs, so only an unpackaged run lets whoever starts the app add roots here.
+   Chromium on Linux also trusts the user's NSS database in ~/.pki/nssdb, which any program
+   running as the user can write.
 
    This covers two kinds of Node program: main's own clients, through this function, and the Node
    programs the server starts, through NODE_USE_SYSTEM_CA (server-process.ts). The Python server
-   itself takes its roots and proxy from the environment it inherits, SSL_CERT_FILE,
-   REQUESTS_CA_BUNDLE, CURL_CA_BUNDLE and HTTPS_PROXY included.
+   trusts the same store (truststore, at cowork-server's start), and a packaged build sends uv
+   there too (UV_SYSTEM_CERTS, pointUvAtSystemStore in launch-guard.ts).
 
    It runs once, after the main window starts loading, and logs how many system roots it read and
    how long the read and the swap took (system_trust_store_read, at INFO). */

@@ -15,10 +15,10 @@ import { useMemo, useRef, useState } from 'react';
 import { projectLabel } from '../lib/projectLabel';
 import Ico from '../components/Icons';
 import {
-  PageHeader, FilterRow, SearchInput, SortPill, CollectionState,
+  Page, PageHeader, FilterRow, SearchInput, SortPill, CollectionState,
   ListGroup, useCollectionShortcut,
 } from '../components/collection';
-import { Alert, Button } from '../components/ui';
+import { Button } from '../components/ui';
 import { useToastManager } from '../components/ui/Toast';
 import { ConfirmModal } from '../components/ConfirmModal';
 import ScheduleTaskModal from '../components/schedule/ScheduleTaskModal';
@@ -27,7 +27,7 @@ import ScheduleNotifyMenu from '../components/schedule/ScheduleNotifyMenu';
 import StarterRow from '../components/StarterRow';
 import { scheduleStarters, starterDraft } from '../components/schedule/scheduleStarters';
 import { describeWhen } from '../lib/scheduleWhen';
-import { scheduleStatus } from '../lib/scheduleStatus';
+import { needsAttention } from '../lib/scheduleStatus';
 import { host } from '../../platform/host';
 import { STOCK_PRODUCT_NAME } from '../../../shared/product-name';
 import { useTranslation } from '../../lib/i18n';
@@ -50,14 +50,12 @@ export default function ScheduledView({
   // (scheduleId) — stops the schedule's run in flight, as the chat's Stop does.
   onStopRun,
   onOpenSchedule,
+  // (conversationId) — opens a run that needs the user.
+  onOpenRunSession,
   // Optional — receives the project object when a card or list row's
   // "project:" label is clicked. Wired by App.jsx to setSelected
   // Project + setRoute('projects'), the same path Live artifacts uses.
   onOpenProject,
-  // Auto-paused schedules the user has not opened since they were paused
-  // (useAutoPauseNotifications). Shown here until each is reviewed, so a
-  // pause is not missed when its desktop notification was not.
-  unseenAutoPauses = [],
   // Which run endings the user is notified about, and (patch) to change them.
   // Absent while the server cannot save them.
   notifyPrefs,
@@ -192,12 +190,13 @@ export default function ScheduledView({
   }
 
   return (
-    <div className="scroll-clean titlebar-fade titlebar-fade--page flex-1 overflow-y-auto flex flex-col">
+    <Page>
       <PageHeader
         title={t('scheduledView.title')}
-        // Desktop runs its own server, so tasks stop with the app. Every web
-        // build, hosted or self-hosted, runs them on a server that stays up.
-        subtitle={!host.isWeb
+        // Where tasks run, for someone about to make their first; the form says
+        // it again. Desktop runs its own server, so tasks stop with the app.
+        // Every web build runs them on a server that stays up.
+        subtitle={scheduled.length > 0 ? undefined : !host.isWeb
           ? t('scheduledView.subtitleDesktop', { product: STOCK_PRODUCT_NAME, agent: agentLabel })
           : t('scheduledView.subtitleWeb', { agent: agentLabel })}
         actions={
@@ -240,24 +239,6 @@ export default function ScheduledView({
         />
       )}
 
-      {unseenAutoPauses.length > 0 && (
-        <Alert
-          variant="danger"
-          className="mx-8 max-sm:mx-3.5 mb-3"
-          title={unseenAutoPauses.length === 1
-            ? t('scheduledView.autoPausedOne', { title: unseenAutoPauses[0].title || untitled })
-            : t('scheduledView.autoPausedMany', { count: unseenAutoPauses.length })}
-        >
-          <div className="flex flex-wrap items-center gap-2">
-            {unseenAutoPauses.map((task) => (
-              <Button key={task.id} size="sm" onClick={() => onOpenSchedule?.(task)}>
-                {unseenAutoPauses.length === 1 ? t('scheduledView.review') : t('scheduledView.reviewNamed', { title: task.title || untitled })}
-              </Button>
-            ))}
-          </div>
-        </Alert>
-      )}
-
       {/* Body — empty state or list. */}
       <CollectionState
         total={scheduled.length}
@@ -269,7 +250,7 @@ export default function ScheduledView({
           title: t('scheduledView.emptyTitle'),
           description: t('scheduledView.emptyDescription', { agent: agentLabel }),
           action: { label: t('scheduledView.emptyAction'), onClick: openCreate },
-          className: 'mx-8 max-sm:mx-3.5 mb-8',
+          className: 'mb-8',
           // Shorter while the ideas sit under it, as on the empty Artifacts page.
           style: starterItems.length ? { minHeight: 0, padding: '36px 24px' } : undefined,
         }}
@@ -280,7 +261,7 @@ export default function ScheduledView({
           ['attention', t('scheduledView.needsAttention'), visible.filter(needsAttention)],
           ['rest', attentionCount ? t('scheduledView.everythingElse') : null, visible.filter((t) => !needsAttention(t))],
         ].filter(([, , rows]) => rows.length > 0).map(([key, title, rows]) => (
-          <ListGroup key={key} className="mx-8 max-sm:mx-3.5 mb-8" title={title ? <h2>{title}</h2> : undefined} meta={title ? rows.length : undefined}>
+          <ListGroup key={key} className="[&+&]:mt-8" title={title ? <h2>{title}</h2> : undefined} meta={title ? rows.length : undefined}>
             {rows.map((task) => (
               <ScheduleRow
                 key={task.id}
@@ -289,6 +270,7 @@ export default function ScheduledView({
                 busy={busyId === task.id}
                 onOpen={() => onOpenSchedule?.(task)}
                 onRunNow={() => runAction(task.id, onRunNow)}
+                onReviewRun={onOpenRunSession}
                 onStopRun={() => runAction(task.id, onStopRun)}
                 onPause={() => runAction(task.id, onPause)}
                 onResume={() => runAction(task.id, onResume)}
@@ -326,22 +308,12 @@ export default function ScheduledView({
           ? t('scheduleCommon.deleteMessage', { title: deletingTask.title || untitled })
           : ''}
         confirmLabel={t('scheduleCommon.delete')}
-        cancelLabel={t('scheduleCommon.keep')}
         destructive
         busy={deleteBusy}
         busyLabel={t('scheduleCommon.deleting')}
         onConfirm={confirmDelete}
         onClose={() => { if (!deleteBusy) setDeletingTask(null); }}
       />
-    </div>
+    </Page>
   );
-}
-
-
-// A task that needs the user: paused by failures, a missed one-off, one that
-// can never run, or a last run that failed.
-export function needsAttention(task) {
-  if (task.running) return false;
-  const { state, lastEnding } = scheduleStatus(task);
-  return ['auto_paused', 'missed', 'disabled'].includes(state) || (state === 'active' && !!lastEnding);
 }

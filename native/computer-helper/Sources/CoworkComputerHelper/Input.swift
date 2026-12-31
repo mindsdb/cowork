@@ -12,6 +12,8 @@ final class InputTap {
     var onEscapeKey: (() -> Void)?
     var onTalk: ((TalkTracker.Edge) -> Void)?
     var busy: () -> Bool = { false }
+    /// A voice call is live or voice work is pending (main's set_busy `armed`): Esc twice stops it all.
+    var armed: () -> Bool = { false }
     /// Set when the tap, not the hotkey, carries hold-to-talk.
     var talk: TalkTracker?
     private var arbiter = InputArbiter()
@@ -103,7 +105,7 @@ final class InputTap {
             }
             if kind == .keyDown, code == Keys.escapeKeyCode { onEscapeKey?() }
         }
-        let d = arbiter.observe(input, busy: busy())
+        let d = arbiter.observe(input, busy: busy(), armed: armed())
         if d != .ignore { onDecision?(d) }
     }
 }

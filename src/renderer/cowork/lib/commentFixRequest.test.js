@@ -41,4 +41,21 @@ describe('commentFixMessage', () => {
   it('fits the bar request cap', () => {
     expect(commentFixMessage(thread(null, 'x'.repeat(10000))).length).toBe(MAX_REQUEST_CHARS);
   });
+
+  it('names the time a video comment is at, and its scenes (ENG-6072)', () => {
+    const scenes = [{ id: 'a', start: 10, end: 20, label: 'Features' }];
+    const range = JSON.stringify({ kind: 'time', start: 12, end: 15 });
+    expect(commentFixMessage(thread(range, 'Too fast'), { scenes }))
+      .toBe('At 0:12–0:15 (scene: Features), address this comment:\n> Too fast');
+    const moment = JSON.stringify({ kind: 'time', start: 42 });
+    expect(commentFixMessage(thread(moment, 'Typo'), { scenes })).toBe('At 0:42, address this comment:\n> Typo');
+  });
+
+  it('leaves the time to the server when the anchor goes with the request', () => {
+    const range = JSON.stringify({ kind: 'time', start: 12, end: 15 });
+    expect(commentFixMessage(thread(range, 'Too fast'), { scopedElsewhere: true })).toBe('Address this comment:\n> Too fast');
+    // Only a time comment: another anchor still says where it is.
+    expect(commentFixMessage(thread('main > h2', 'Bigger'), { scopedElsewhere: true }))
+      .toBe('Address this comment on the element `main > h2`:\n> Bigger');
+  });
 });

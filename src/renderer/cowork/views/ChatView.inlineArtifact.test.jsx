@@ -23,6 +23,8 @@ vi.mock('../lib/artifactsStore', () => ({
   setArtifactsScope: vi.fn(),
   revalidate: vi.fn(() => Promise.resolve()),
   onArtifactRenamed: () => () => {},
+  onArtifactChanged: () => () => {},
+  onArtifactDeleted: () => () => {},
 }));
 
 vi.mock('../../platform/host', () => ({

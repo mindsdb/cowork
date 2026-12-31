@@ -49,6 +49,7 @@ const orgGeneral = {
 };
 
 beforeEach(() => {
+  window.happyDOM.setViewport({ width: 1440 }); // wide enough for the panel to start open
   sharing.capabilities = { enabled: true, canShareArtifactsOrg: true };
   localStorage.clear();
 });

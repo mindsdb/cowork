@@ -1,471 +1,38 @@
-import { useEffect, useMemo, useState } from 'react';
-import { projectLabelByName } from '../lib/projectLabel';
+import { useEffect, useState } from 'react';
 import Ico from '../components/Icons';
-import { Alert, Button, Card, EmptyState, Textarea, Tooltip } from '../components/ui';
-import { PageHeader as CollectionPageHeader } from '../components/collection';
-import { MarkdownContent } from '../components/markdown/MarkdownContent';
+import { Alert, Button, EmptyState } from '../components/ui';
+import { Page, PageHeader as CollectionPageHeader } from '../components/collection';
 import { copyText } from '../lib/clipboard';
 import { host } from '../../platform/host';
 import {
-  deleteMemory,
-  fetchMemory,
-  fetchMemoryCapabilities,
   fetchPublishable,
-  findMemoryEntry,
-  labelCategory,
   publishArtifact,
-  resetMemory,
-  saveMemory,
 } from '../api';
-import { ConfirmModal } from '../components/ConfirmModal';
 import { trackArtifactPublished } from '../lib/analytics';
 import {
   UNKNOWN_SHARE_SNAPSHOT, publishedPageId, reportAccessChangeFailed, reportAccessChanged, reportLinkCopied, shareSnapshot,
 } from '../lib/artifactShareAnalytics';
 import { publishFailure } from '../components/artifact/publish/publishErrors';
-import SharedResourceAttribution from '../components/SharedResourceAttribution';
-import { canUseSharedResource } from '../lib/sharedResourceAccess';
-import { productName } from '../../lib/deploymentBrand';
 import { isWidgetArtifact } from '../lib/artifactKinds';
-import { STOCK_SHORT_NAME } from '../../../shared/product-name';
-import { useConfirm } from '../components/ConfirmModal';
-import i18n, { useTranslation } from '../../lib/i18n';
+import { useTranslation } from '../../lib/i18n';
 
-const tr = (key, vars) => i18n.t(key, { ns: 'library', ...vars });
-
-const TITLES = {
-  memory:  ['memory.title', 'memory.subtitle'],
-  publish: ['publish.title', 'publish.subtitle'],
-};
-
-export default function UtilitiesView({ kind, project, onRefreshArtifacts, projects = [] }) {
+export default function UtilitiesView({ onRefreshArtifacts }) {
   const { t } = useTranslation('library');
   const [data, setData] = useState(null);
-  const [selected, setSelected] = useState(null);
   const [status, setStatus] = useState('');
 
-  const projectPath = project?.path;
-  const [seen, setSeen] = useState({ kind, projectPath });
-  if (seen.kind !== kind || seen.projectPath !== projectPath) {
-    setSeen({ kind, projectPath });
-    setData(null);
-    setSelected(null);
-    setStatus('');
-  }
   useEffect(() => {
-    // Memory listing is universal: Global plus every project on disk,
-    // grouped in the sidebar. We don't pass project?.path here so the
-    // page shows the full picture regardless of which project is
-    // active in the rail.
-    if (kind === 'memory')  fetchMemory().then(setData).catch((err) => setStatus(err.message));
-    if (kind === 'publish') fetchPublishable().then(setData).catch((err) => setStatus(err.message));
-  }, [kind, projectPath]);
-
-  const [titleKey, subtitleKey] = TITLES[kind] || ['utilities.title', null];
-  const title = t(titleKey);
-  const subtitle = subtitleKey ? t(subtitleKey) : '';
-
-  // Memory kind owns its own scrolling: the sidebar list and the
-  // viewer pane each scroll independently so flipping through a long
-  // file doesn't push the file list around. The legacy kinds keep
-  // the original "page scrolls" behaviour.
-  const isMemoryKind = kind === 'memory';
-  const wrapperStyle = isMemoryKind
-    ? { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }
-    : { flex: 1, overflowY: 'auto' };
-
-  return (
-    <div className={`scroll-clean${isMemoryKind ? '' : ' titlebar-fade titlebar-fade--page'}`} style={wrapperStyle}>
-      {/* MemoryView renders its own header. For the legacy kinds we
-          keep the plain header here. */}
-      {!isMemoryKind && <CollectionPageHeader title={title} subtitle={subtitle} />}
-      {status && <Alert variant="danger" role="status" aria-live="polite" className="mx-7 mt-4 max-sm:mx-3.5" style={{ fontSize: 12.5 }}>{status}</Alert>}
-      {!data ? <EmptyState size="sm" title={t('recipients.loading')} /> : null}
-      {data && kind === 'memory' && (
-        <MemoryView
-          data={data}
-          selected={selected}
-          onSelect={setSelected}
-          project={project}
-          projects={projects}
-          setData={setData}
-          setStatus={setStatus}
-        />
-      )}
-      {/* The legacy 'connect' kind has been retired in favour of the
-          Connect Apps and Data page. ConnectView is no longer
-          rendered from here. */}
-      {data && kind === 'publish' && <PublishView data={data} setData={setData} setStatus={setStatus} onRefreshArtifacts={onRefreshArtifacts} />}
-    </div>
-  );
-}
-
-/* A project tier whose project the caller can't see, such as another
-   person's project on a deployment that shares memory, has no name to show. */
-function memoryScopeLabel(memory, projects) {
-  if (memory.scope === 'Global') return tr('memory.scope.global');
-  if (memory.scope === 'Deployment') return tr('memory.scope.deployment');
-  if (memory.scope !== 'Project') return memory.scope;
-  if (!memory.projectName) return tr('memory.scope.projectMemory');
-  return tr('memory.scope.project', { name: projectLabelByName(projects, memory.projectName) });
-}
-
-// A deployment's brand names the product on the pages where memory is a
-// person's own, so the copy below reads it instead of saying Cowork.
-const PRODUCT_NAME = productName(STOCK_SHORT_NAME);
-
-/* Why an entry can't be edited. Memory that is the person's own but only
-   deletable is memory their agent saves on its own: the server lets nobody
-   hand-write it there. */
-function memoryReadOnlyCopy(memory) {
-  if (memory.scope === 'Deployment') {
-    return {
-      note: tr('memory.readOnly.deployment'),
-      editTitle: undefined,
-    };
-  }
-  if (canUseSharedResource(memory, 'canDelete')) {
-    return {
-      note: tr('memory.readOnly.ownAuto', { product: PRODUCT_NAME }),
-      editTitle: tr('memory.readOnly.ownAutoEditTitle', { product: PRODUCT_NAME }),
-    };
-  }
-  return {
-    note: tr('memory.readOnly.shared'),
-    editTitle: tr('memory.noEditPermission'),
-  };
-}
-
-function MemoryView({ data, selected, onSelect, project, projects, setData, setStatus }) {
-  const { t } = useTranslation('library');
-  const [confirm, confirmModal] = useConfirm();
-  const sections = useMemo(() => (Array.isArray(data?.sections) ? data.sections : []), [data]);
-  const projectSections = sections.filter((s) => s.scope === 'Project');
-  const globalSection = sections.find((s) => s.scope === 'Global');
-  const deploymentSection = sections.find((s) => s.scope === 'Deployment');
-  const totalFiles = sections.reduce((acc, s) => acc + (s.files?.length || 0), 0);
-
-  // `selected` holds the sidebar selection; after save `data.sections`
-  // refreshes but `selected` can still point at stale content. Always
-  // read the live entry from the latest sections when rendering.
-  const displayed = useMemo(
-    () => (selected?.path ? findMemoryEntry(sections, selected.path) : selected) || selected,
-    [sections, selected],
-  );
-
-  const [editing, setEditing] = useState(null);
-  const [draft, setDraft] = useState({
-    path: null, scope: 'Global', category: '', content: '', projectName: null, projectId: null,
-  });
-  const [canReset, setCanReset] = useState(false);
-  const [resetOpen, setResetOpen] = useState(false);
-  const [resetting, setResetting] = useState(false);
-  const [resetError, setResetError] = useState('');
-
-  // The reset is offered only where the server carries it out. A failed check
-  // leaves it hidden: the page itself still works.
-  useEffect(() => {
-    let cancelled = false;
-    fetchMemoryCapabilities()
-      .then((capabilities) => { if (!cancelled) setCanReset(capabilities.canReset); })
-      .catch(() => { if (!cancelled) setCanReset(false); });
-    return () => { cancelled = true; };
+    fetchPublishable().then(setData).catch((err) => setStatus(err.message));
   }, []);
 
-  // The editor writes the slot the draft was seeded from, which is not
-  // necessarily whatever the sidebar has selected by the time Save runs.
-  // Authorize the entry that actually receives the write.
-  const draftTarget = useMemo(
-    () => (draft.path ? findMemoryEntry(sections, draft.path) : null),
-    [sections, draft.path],
-  );
-
-  const selectEntry = (file) => {
-    // Moving the sidebar off the entry being edited would leave the header
-    // naming one memory while the textarea holds another one's draft.
-    if (file?.path !== draft.path) setEditing(null);
-    onSelect(file);
-  };
-
-  const refresh = async ({ forceFresh = false } = {}) => {
-    const latest = await fetchMemory(undefined, { forceFresh });
-    setData(latest);
-    if (selected?.path) {
-      const updated = findMemoryEntry(latest?.sections, selected.path);
-      if (updated) onSelect(updated);
-    }
-    return latest;
-  };
-
-  const startEdit = (file) => {
-    if (!canUseSharedResource(file, 'canEdit')) return;
-    setEditing('edit');
-    setDraft({
-      path: file.path || null,
-      scope: file.scope || 'Global',
-      category: file.category,
-      content: file.content || file.preview || '',
-      projectName: file.projectName || null,
-      projectId: file.projectId || null,
-    });
-    onSelect(file);
-  };
-
-  const save = async () => {
-    if (!canUseSharedResource(draftTarget, 'canEdit')) {
-      setStatus(t('memory.noEditPermission'));
-      return;
-    }
-    if (!draft.category) {
-      setStatus(t('memory.noCategory'));
-      return;
-    }
-    if (draft.scope === 'Project' && !draft.projectId) {
-      setStatus(t('memory.pickProject'));
-      return;
-    }
-    try {
-      await saveMemory({
-        scope: draft.scope,
-        category: draft.category,
-        content: draft.content,
-        projectId: draft.scope === 'Project' ? draft.projectId : null,
-      });
-      setStatus(t('memory.saved', { name: labelCategory(draft.category) }));
-      setEditing(null);
-      await refresh({ forceFresh: true });
-    } catch (err) {
-      setStatus(err.message || t('memory.saveFailed'));
-    }
-  };
-
-  const remove = async (file) => {
-    if (!canUseSharedResource(file, 'canDelete')) return;
-    const label = labelCategory(file.category);
-    if (!(await confirm({
-      title: t('memory.delete.title', { name: label }),
-      message: t('memory.delete.message'),
-      confirmLabel: t('memory.delete.confirm'),
-      destructive: true,
-    }))) return;
-    try {
-      await deleteMemory({
-        scope: file.scope || 'Global',
-        category: file.category,
-        projectId: file.scope === 'Project' ? file.projectId : null,
-      });
-      setStatus(t('memory.deleted', { name: label }));
-      setEditing(null);
-      onSelect(null);
-      await refresh({ forceFresh: true });
-    } catch (err) {
-      setStatus(err.message || t('memory.deleteFailed'));
-    }
-  };
-
-  const reset = async () => {
-    setResetting(true);
-    setResetError('');
-    try {
-      await resetMemory();
-      setResetOpen(false);
-      setEditing(null);
-      onSelect(null);
-      setStatus(t('memory.resetDone'));
-      await refresh({ forceFresh: true });
-    } catch (err) {
-      setResetError(err.message || t('memory.resetFailed'));
-    } finally {
-      setResetting(false);
-    }
-  };
-
-  const displayedCopy = displayed ? memoryReadOnlyCopy(displayed) : null;
-
   return (
-    <>
-      <CollectionPageHeader
-        title={t('memory.title')}
-        subtitle={t('memory.subtitle')}
-        actions={canReset ? (
-          <Button variant="subtle" onClick={() => { setResetError(''); setResetOpen(true); }}>
-            {t('memory.reset.confirm')}
-          </Button>
-        ) : null}
-      />
-      {/* shrink-0: a flex child of the page column — without it the spacer
-          collapses when the content below needs the height. */}
-      <div className="h-[14px] shrink-0" />
-      <div className="util-split flex-1 min-h-0 grid grid-cols-[300px_1fr] px-8 pb-6 gap-6">
-        <Card padding="snug" flat className="scroll-clean" style={{
-          display: 'flex', flexDirection: 'column', gap: 14,
-          overflowY: 'auto', minHeight: 0,
-        }}>
-          {globalSection && (
-            <MemorySectionList
-              heading={t('memory.scope.global')}
-              files={globalSection.files || []}
-              selected={selected}
-              onSelect={selectEntry}
-            />
-          )}
-          {deploymentSection && (
-            <MemorySectionList
-              heading={t('memory.scope.deployment')}
-              files={deploymentSection.files || []}
-              selected={selected}
-              onSelect={selectEntry}
-            />
-          )}
-          {projectSections.map((section, idx) => (
-            <MemorySectionList
-              key={`${section.projectName}-${idx}`}
-              heading={memoryScopeLabel(section, projects)}
-              files={section.files || []}
-              selected={selected}
-              onSelect={selectEntry}
-              isActive={section.projectName === project?.name}
-            />
-          ))}
-          {totalFiles === 0 && <EmptyState size="sm" title={t('memory.empty')} />}
-        </Card>
-        <div className="scroll-clean overflow-y-auto min-h-0">
-          {editing === 'edit' && selected ? (
-            <>
-              <div className="flex items-center gap-2.5 mb-2.5">
-                <div className="flex-1">
-                  <div className="text-base font-[650] text-ink">
-                    {labelCategory(selected.category)}
-                  </div>
-                  <div className="text-sm text-[var(--ink-3)]">
-                    {memoryScopeLabel(selected, projects)}
-                  </div>
-                  <SharedResourceAttribution resource={displayed || selected} className="mt-1" />
-                </div>
-                <Button variant="subtle" onClick={() => setEditing(null)}>{t('skillModal.cancel')}</Button>
-                <Button variant="primary" onClick={save}>{t('skillModal.save')}</Button>
-              </div>
-              <Textarea
-                variant="mono"
-                value={draft.content}
-                onChange={(content) => setDraft((prev) => ({ ...prev, content }))}
-                className="min-h-[520px] select-text"
-              />
-            </>
-          ) : displayed ? (
-            <>
-              <div className="flex items-center gap-2.5 mb-2.5">
-                <div className="flex-1">
-                  <div className="text-base font-[650] text-ink">
-                    {labelCategory(displayed.category)}
-                  </div>
-                  <div className="text-sm text-[var(--ink-3)]">
-                    {memoryScopeLabel(displayed, projects)}
-                  </div>
-                  <SharedResourceAttribution resource={displayed} className="mt-1" />
-                  {!canUseSharedResource(displayed, 'canEdit') && (
-                    <div className="mt-1 text-sm text-ink-3" role="note">
-                      {displayedCopy.note}
-                    </div>
-                  )}
-                </div>
-                {displayed.scope !== 'Deployment' && (
-                  <>
-                    {/* A disabled button gets no hover, so a wrapper carries the reason. */}
-                    <Tooltip content={!canUseSharedResource(displayed, 'canEdit') ? displayedCopy.editTitle : undefined}>
-                      <span className="inline-flex">
-                        <Button
-                          variant="subtle"
-                          disabled={!canUseSharedResource(displayed, 'canEdit')}
-                          onClick={() => startEdit(displayed)}
-                        >{t('skills.menu.edit')}</Button>
-                      </span>
-                    </Tooltip>
-                    <Tooltip content={!canUseSharedResource(displayed, 'canDelete') ? t('memory.noDeletePermission') : undefined}>
-                      <span className="inline-flex">
-                        <Button
-                          variant="subtle"
-                          disabled={!canUseSharedResource(displayed, 'canDelete')}
-                          onClick={() => remove(displayed)}
-                        >{t('memory.delete.confirm')}</Button>
-                      </span>
-                    </Tooltip>
-                  </>
-                )}
-              </div>
-              <div className={memoryViewerClass}>
-                <MarkdownContent
-                  text={displayed.content || displayed.preview || ''}
-                  id={`mem-${displayed.path || displayed.category || 'doc'}`}
-                  complete
-                  dense
-                />
-              </div>
-            </>
-          ) : totalFiles === 0 ? (
-            /* Nothing remembered yet (ENG-5106): what goes here and how it
-               gets here, in plain words, instead of a prompt to pick nothing. */
-            <div className="h-full flex items-center justify-center">
-              <Alert variant="info" title={t('memory.emptyHelp.title')} className="max-w-[520px]">
-                <p className="m-0">{t('memory.emptyHelp.body', { product: PRODUCT_NAME })}</p>
-                <ul className="my-2 pl-5">
-                  <li>{t('memory.emptyHelp.profile')}</li>
-                  <li>{t('memory.emptyHelp.rules')}</li>
-                  <li>{t('memory.emptyHelp.lessons')}</li>
-                </ul>
-                <p className="m-0">{t('memory.emptyHelp.howTo', { product: PRODUCT_NAME })}</p>
-              </Alert>
-            </div>
-          ) : (
-            <div className="h-full flex items-center justify-center">
-              <EmptyState description={t('memory.selectHint')} />
-            </div>
-          )}
-        </div>
-      </div>
-      <ConfirmModal
-        open={resetOpen}
-        title={t('memory.reset.title')}
-        message={t('memory.reset.message', { product: PRODUCT_NAME })}
-        confirmLabel={t('memory.reset.confirm')}
-        destructive
-        busy={resetting}
-        busyLabel={t('memory.reset.busy')}
-        error={resetError}
-        onConfirm={reset}
-        onClose={() => setResetOpen(false)}
-      />
-      {confirmModal}
-    </>
-  );
-}
-
-function MemorySectionList({ heading, files, selected, onSelect, isActive }) {
-  const { t } = useTranslation('library');
-  return (
-    <div className="flex flex-col gap-px">
-      <div className="section-label px-1 pb-1 flex items-center gap-1.5">
-        <span>{heading}</span>
-        {isActive && <span className="text-accent">{t('memory.active')}</span>}
-        <span className="ml-auto text-ink-4 tabular-nums">{files.length}</span>
-      </div>
-      {files.length === 0 ? (
-        <div className="px-1.5 py-0.5 text-ink-4 text-sm">—</div>
-      ) : files.map((file) => (
-        <button
-          key={file.path}
-          className={`recent-item${selected?.path === file.path ? ' active' : ''} h-auto py-1 px-2.5`}
-          // These three must beat the unlayered `.recent-item` globals rule
-          // (height:26px; padding:0 10px), which wins specificity ties against
-          // Tailwind utilities — so they stay inline. Lets multi-line labels grow.
-          style={{ minHeight: 26 }}
-          onClick={() => onSelect(file)}
-        >
-          <span className="text-[var(--primary-700)] inline-flex">{Ico.doc(14)}</span>
-          <span className="flex-1 whitespace-normal">{labelCategory(file.category)}</span>
-        </button>
-      ))}
-    </div>
+    <Page>
+      <CollectionPageHeader title={t('publish.title')} subtitle={t('publish.subtitle')} />
+      {status && <Alert variant="danger" role="status" aria-live="polite" className="mb-4" style={{ fontSize: 12.5 }}>{status}</Alert>}
+      {data
+        ? <PublishView data={data} setData={setData} setStatus={setStatus} onRefreshArtifacts={onRefreshArtifacts} />
+        : <EmptyState size="sm" title={t('recipients.loading')} />}
+    </Page>
   );
 }
 
@@ -512,19 +79,19 @@ function PublishView({ data, setData, setStatus, onRefreshArtifacts }) {
   const artifacts = (data.artifacts || []).filter((a) => !isWidgetArtifact(a));
 
   return (
-    <div className="p-[28px] flex flex-col gap-2.5">
+    <div className="flex flex-col gap-2.5">
       {!data.publishReady && (
         <Alert variant="warning">
           {t('publish.notReady')}
         </Alert>
       )}
       {artifacts.length ? artifacts.map((artifact) => (
-        <div key={artifact.path} className="flex items-center gap-3 p-3 border border-solid border-[var(--border-01)] rounded-[9px]">
-          <span className="text-[var(--primary-700)] inline-flex">{Ico.upload(14)}</span>
+        <div key={artifact.path} className="flex items-center gap-3 p-3 border border-solid border-line rounded-[9px]">
+          <span className="text-accent-2 inline-flex">{Ico.upload(14)}</span>
           <div className="flex-1 min-w-0">
             <div className="text-base font-[650] text-strong">{artifact.title}</div>
             <div className="text-sm text-[var(--ink-3)] whitespace-nowrap overflow-hidden text-ellipsis">{artifact.path}</div>
-            {artifact.publishedUrl && <div className="text-sm text-[var(--sage-700)] mt-1 select-text">{artifact.publishedUrl}</div>}
+            {artifact.publishedUrl && <div className="text-sm text-accent mt-1 select-text">{artifact.publishedUrl}</div>}
           </div>
           {artifact.publishedUrl && <Button variant="subtle" onClick={() => copyUrl(artifact)}>{t('publish.copyUrl')}</Button>}
           {artifact.publishedUrl && <Button variant="subtle" onClick={() => host.openExternal(artifact.publishedUrl)}>{t('publish.open')}</Button>}
@@ -537,7 +104,7 @@ function PublishView({ data, setData, setStatus, onRefreshArtifacts }) {
           {(data.history || []).slice(0, 10).map((item) => (
             <div key={`${item.artifact}-${item.publishedAt}`} className="py-2 border-t border-x-0 border-b-0 border-solid border-[var(--line)] text-sm">
               <strong>{item.artifactName}</strong>
-              {item.url && <span className="ml-2 text-[var(--sage-700)] select-text">{item.url}</span>}
+              {item.url && <span className="ml-2 text-accent select-text">{item.url}</span>}
             </div>
           ))}
         </div>
@@ -545,10 +112,3 @@ function PublishView({ data, setData, setStatus, onRefreshArtifacts }) {
     </div>
   );
 }
-
-// Container for the MarkdownContent renderer in view mode. Keeps the
-// minHeight matched to the editor textarea so flipping between read
-// and edit doesn't shift the layout. Body styling (font, line-height,
-// colours) is left to MarkdownContent itself so headings, lists, and
-// code fences render with the same chat-column rhythm.
-const memoryViewerClass = 'min-h-[520px] px-3.5 py-3 border border-solid border-[var(--border-01)] rounded-[7px] bg-[var(--surface)] select-text overflow-y-auto';

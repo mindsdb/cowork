@@ -28,7 +28,7 @@ vi.mock('./update-journal', async (importActual) => ({
   recordUpdatePhase: vi.fn(),
 }));
 vi.mock('./server-updater', () => ({ checkForServerUpdate: vi.fn(), maybeUpdateServer: vi.fn() }));
-vi.mock('./server-process', () => ({ isServerRunning: () => true }));
+vi.mock('./server-process', () => ({ isServerRunning: () => true, serverStartIsRefused: async () => false }));
 vi.mock('./running-tasks', () => ({ countRunningTasks: vi.fn(async () => 0) }));
 vi.mock('./cowork-home', () => ({ buildKindStrict: () => 'prod' }));
 vi.mock('./server-source', () => ({ getAppDisplayVersion: () => '2.26.9.28.1' }));
@@ -84,6 +84,7 @@ function scenario(over: Partial<UpdatePollDeps> & { shell?: ShellSnapshot } = {}
     checkShellManual: async () => ({ available: false }),
     getShellSnapshot: () => coordinator.getInput().shell ?? shell('idle'),
     isServerRunning: () => true,
+    startRefused: async () => false,
     getMode: () => 'auto',
     applyUpdates: async (applyServer, applyUi) => { applied.push([applyServer, applyUi]); return true; },
     recordCheck: (check) => { reported.push(check); coordinator.feed({ otaOffer: offerAfterCheck(coordinator.getInput().otaOffer, check) }); },
@@ -138,6 +139,25 @@ beforeEach(async () => {
 });
 
 describe('runUpdatePoll', () => {
+  /* The start refused the home or its uv, so the server is down by that
+   * refusal, and an update would run uv against the refused environment. */
+  it('applies no server update to recover a server whose start was refused, and still applies the UI', async () => {
+    const { deps, applied } = scenario({
+      checkUi: async () => uiFound,
+      checkServer: async () => serverFound,
+      isServerRunning: () => false,
+      startRefused: async () => true,
+      getMode: () => 'manual',
+    });
+
+    await runUpdatePoll(deps, false);
+
+    expect(applied).toEqual([]);
+    const { deps: boot, applied: atBoot } = scenario({ checkUi: async () => uiFound, checkServer: async () => serverFound, isServerRunning: () => false, startRefused: async () => true });
+    await runUpdatePoll(boot, true);
+    expect(atBoot).toEqual([[false, true]]);
+  });
+
   it.each<[string, Partial<UpdatePollDeps>, boolean, Array<[boolean, boolean]>, string | null]>([
     ['everything current', {}, true, [], null],
     ['boot applies both and offers nothing', { checkUi: async () => uiFound, checkServer: async () => serverFound }, true, [[true, true]], null],
@@ -282,6 +302,16 @@ describe('an apply\'s progress settles with the page it was for', () => {
   });
 });
 
+describe('a start after setup', () => {
+  it('offers an update without applying it under the person', async () => {
+    vi.mocked(checkForServerUpdate).mockResolvedValue(serverFound);
+    vi.mocked(maybeUpdateServer).mockClear();
+    await new Promise<void>((resolve) => { initUpdater((() => null) as never, Promise.resolve(), () => 'auto', false, resolve, { atLaunch: false }); });
+    expect(maybeUpdateServer).not.toHaveBeenCalled();
+    expect(state()).toMatchObject({ server: { status: 'ready' }, action: 'reload' });
+  });
+});
+
 describe('handleUnifiedApply', () => {
   it('a ready shell download relaunches, passing the running-tasks question through', async () => {
     updateCoordinator.feed({ shell: shell('ready-to-install', { targetVersion: '2.26.10.9.1' }) });
@@ -324,6 +354,18 @@ describe('offers through main\'s entry points', () => {
     vi.mocked(fetchManifest).mockResolvedValue({ shellVersion: '2.26.1.1.1' } as never);
     await checkForUpdates();
     expect(state().action).toBeNull();
+  });
+
+  it('a check whose shell updater never started fails rather than saying up to date', async () => {
+    const unstarted = { ...idleSnapshot, phase: 'disabled', disabledReason: 'not-initialized' };
+    runtime.checkShellAutoUpdate.mockResolvedValue(unstarted as never);
+    vi.mocked(getShellAutoUpdateSnapshot).mockReturnValue(unstarted as never);
+    vi.mocked(fetchManifest).mockResolvedValue({ shellVersion: '2.26.1.1.1' } as never);
+    expect(await checkForUpdates()).toMatchObject({ ok: false, updateAvailable: false });
+    const killed = { ...unstarted, disabledReason: 'rollout-disabled' };
+    runtime.checkShellAutoUpdate.mockResolvedValue(killed as never);
+    vi.mocked(getShellAutoUpdateSnapshot).mockReturnValue(killed as never);
+    expect(await checkForUpdates()).toMatchObject({ ok: true, updateAvailable: false });
   });
 
   it('an offer for a newer UI found while one reloads survives the reload', async () => {

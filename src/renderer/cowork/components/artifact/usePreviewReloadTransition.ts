@@ -11,8 +11,10 @@
 // anyway rather than left dark. With prefers-reduced-motion, or when no
 // framed preview is on screen, the reload runs at once with no overlay.
 // One reload at a time: a reload asked for while one runs joins it.
+// Once the component is gone, before the call or while the cover fades in, the
+// reload doesn't run: the caller's `unmounted` runs in its place.
 
-import { useCallback, useEffect, useRef, useState, useInsertionEffect } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useInsertionEffect } from 'react';
 
 type Phase = 'idle' | 'covering' | 'waiting' | 'revealing';
 
@@ -38,7 +40,7 @@ export function prefersReducedMotion() {
  * @param {() => Promise<void>} [opts.hold]  After the load, what else the cover waits
  *   for (still within MAX_WAIT_MS): the preview going back to the user's place
  *   (usePreviewView whenRestored), so the slides don't flick by in view.
- * @returns {{ phase: 'idle' | 'covering' | 'waiting' | 'revealing', reload: (trigger: () => void) => Promise<void> }}
+ * @returns {{ phase: 'idle' | 'covering' | 'waiting' | 'revealing', reload: (trigger: () => void, unmounted?: () => void) => Promise<void> }}
  */
 export function usePreviewReloadTransition({ enabled, iframeReady, hold = null }: {
   enabled: boolean;
@@ -58,8 +60,10 @@ export function usePreviewReloadTransition({ enabled, iframeReady, hold = null }
     holdRef.current = hold;
   });
 
-  // Set on mount, not only cleared on unmount: StrictMode mounts twice.
-  useEffect(() => {
+  // Set on mount, not only cleared on unmount: StrictMode mounts twice. A
+  // layout effect: a passive cleanup runs after the commit, late enough for
+  // the cover's timer to run a reload in between.
+  useLayoutEffect(() => {
     mountedRef.current = true;
     return () => { mountedRef.current = false; };
   }, []);
@@ -75,7 +79,12 @@ export function usePreviewReloadTransition({ enabled, iframeReady, hold = null }
 
   const set = (next: Phase) => { if (mountedRef.current) setPhase(next); };
 
-  const reload = useCallback((trigger: () => void) => {
+  const reload = useCallback((trigger: () => void, unmounted?: () => void) => {
+    // A caller may have awaited something before it asked for the reload.
+    if (!mountedRef.current) {
+      unmounted?.();
+      return Promise.resolve();
+    }
     if (!enabledRef.current || prefersReducedMotion()) {
       trigger();
       return Promise.resolve();
@@ -85,6 +94,10 @@ export function usePreviewReloadTransition({ enabled, iframeReady, hold = null }
       try {
         set('covering');
         await sleep(COVER_MS);
+        if (!mountedRef.current) {
+          unmounted?.();
+          return;
+        }
         let onLoad!: () => void;
         const loaded = new Promise<void>((resolve) => { onLoad = resolve; waitersRef.current.add(resolve); });
         set('waiting');

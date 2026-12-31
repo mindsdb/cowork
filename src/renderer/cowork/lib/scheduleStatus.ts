@@ -65,3 +65,11 @@ export function scheduleStatus(task: Schedule, now = Date.now()) {
     canRun: state !== 'disabled',
   };
 }
+
+// Whether the user has something to do: a pause after failures, a missed or
+// broken task, or a last run that didn't end well.
+export function needsAttention(task: Schedule) {
+  if (task.running) return false;
+  const { state, lastEnding: ending } = scheduleStatus(task);
+  return ['auto_paused', 'missed', 'disabled'].includes(state) || (state === 'active' && !!ending);
+}

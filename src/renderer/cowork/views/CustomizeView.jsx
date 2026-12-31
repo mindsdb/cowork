@@ -8,7 +8,7 @@ import { diagnostic } from '../../../shared/diagnostics';
 // real, configured connections show up here. Empty state nudges the
 // user to wire something up.
 
-import { useEffect, useMemo, useRef, useState, useInsertionEffect } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState, useInsertionEffect } from 'react';
 import Ico from '../components/Icons';
 import { Alert, Button, Select } from '../components/ui';
 import {
@@ -39,12 +39,13 @@ import DatasourceShareDialog from '../components/connector/DatasourceShareDialog
 import { host } from '../../platform/host';
 import Spinner from '../components/ui/Spinner';
 import {
-  PageHeader,
+  Page, PageHeader,
   FilterRow,
   SearchInput,
   SortPill,
   CollectionState,
   CardGrid,
+  GroupHeader,
   ListGroup,
   ViewToggle,
   useCollectionShortcut,
@@ -60,7 +61,6 @@ import { disconnectCustomMcp, isCustomMcp } from '../lib/customMcp';
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '../components/ui/Modal';
 import { useTranslation } from '../../lib/i18n';
 import { localDate } from '../lib/formatTime';
-import { productName } from '../../lib/deploymentBrand';
 
 // ─── Header ──────────────────────────────────────────────────────────────
 
@@ -433,14 +433,9 @@ function ConnectionDetailPanel({ connection, onClose, onReconnect, onEditSharePo
                   <div className="section-label mb-2">
                     {t('connections.sharepoint.title')}
                   </div>
-                  <div className="mb-5 flex flex-col gap-2.5 rounded-lg border border-solid border-line py-3 px-3.5">
-                    <div className="text-sm leading-normal text-ink-3">
-                      {t('connections.sharepoint.intro', { product: productName('Cowork') })}
-                    </div>
-                    <Button size="sm" onClick={() => onEditSharePoint?.(connection)} className="self-start">
-                      {t('connections.sharepoint.edit')}
-                    </Button>
-                  </div>
+                  <Button size="sm" onClick={() => onEditSharePoint?.(connection)} className="mb-5 self-start">
+                    {t('connections.sharepoint.edit')}
+                  </Button>
                 </>
               )}
 
@@ -551,6 +546,9 @@ export default function CustomizeView({
   /** Called with the fresh connections array so App can update the sidebar badge + composer list. */
   onConnectionsSynced,
   agentLabel: agentLabelProp,
+  /** `{engine, name}` of a connection whose settings to open on arrival; `onConnectionOpened` is called once tried. */
+  openConnection,
+  onConnectionOpened,
   /** Back from connecting one (ENG-5106): { known } names the connections
       there were before (connectionKey), { name } the one reconnected. Those
       it finds new glow for a moment, then `onHighlightDone`. */
@@ -834,6 +832,19 @@ export default function CustomizeView({
     return isDatasourceRow(connection) ? setSelectedDatasource : setSelectedConn;
   };
 
+  // Opens the requested connection's panel; App clears the request through
+  // onConnectionOpened, so a later visit to this page does not reopen it.
+  const openRequested = useEffectEvent((request) => {
+    const match = [...(list || []), ...datasources]
+      .find((c) => c.engine === request.engine && c.name === request.name);
+    const open = match ? modifyHandler(match) : undefined;
+    if (open) open(match);
+    onConnectionOpened?.();
+  });
+  useEffect(() => {
+    if (openConnection) openRequested(openConnection);
+  }, [openConnection]);
+
   const visible = useMemo(() => {
     const q = search.trim().toLowerCase();
     // One grid: the OAuth connections this page has always shown, plus the
@@ -899,7 +910,7 @@ export default function CustomizeView({
   return (
     // Background intentionally omitted so the gravity-field canvas
     // painted behind the React root shows through.
-    <div className="scroll-clean titlebar-fade titlebar-fade--page flex flex-1 flex-col overflow-y-auto">
+    <Page>
       <PageHeader
         title={t('connections.title')}
         subtitle={t('connections.subtitle', { agent: agentLabel })}
@@ -935,30 +946,29 @@ export default function CustomizeView({
           title: t('connections.empty.title'),
           description: t('connections.empty.description', { agent: agentLabel }),
           action: { label: t('connections.empty.action'), onClick: handleConnectNew },
-          className: 'mx-8 max-sm:mx-3.5 mb-8',
         }}
       >
         {effectiveView === 'grid' ? (
           sections ? (
-            <div className="flex flex-col gap-6 px-8 max-sm:px-3.5 pb-[60px]">
+            <div className="flex flex-col gap-6">
               {sections.map((section) => (
-                <section key={section.id} aria-label={section.title} className="flex flex-col gap-3">
-                  <div className="flex items-center gap-2 font-body text-13 font-semibold text-ink">
-                    <SharingSectionTitle section={section} />
-                    <span className="font-normal text-ink-4" data-testid="section-count">{section.connections.length}</span>
-                  </div>
+                <section key={section.id} aria-label={section.title} className="flex flex-col gap-2">
+                  <GroupHeader
+                    title={<SharingSectionTitle section={section} />}
+                    description={<span data-testid="section-count">{section.connections.length}</span>}
+                  />
                   <CardGrid>{section.connections.map(renderCard)}</CardGrid>
                 </section>
               ))}
             </div>
           ) : (
-            <CardGrid className="px-8 max-sm:px-3.5 pb-[60px]">
+            <CardGrid>
               {visible.map(renderCard)}
             </CardGrid>
           )
         ) : (
           sections ? (
-            <div className="mx-8 max-sm:mx-3.5 mb-[60px] flex flex-col gap-6">
+            <div className="flex flex-col gap-6">
               {sections.map((section) => (
                 <ListGroup
                   key={section.id}
@@ -971,7 +981,7 @@ export default function CustomizeView({
               ))}
             </div>
           ) : (
-            <ListGroup className="mx-8 max-sm:mx-3.5 mb-[60px]">
+            <ListGroup>
               {visible.map(renderRow)}
             </ListGroup>
           )
@@ -1071,6 +1081,6 @@ export default function CustomizeView({
           void syncAfterDelete();
         }}
       />
-    </div>
+    </Page>
   );
 }

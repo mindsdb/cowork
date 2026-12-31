@@ -217,7 +217,6 @@ export function ReviewPanel({
         />
         <header className="side-panel__header code-review__header">
           <div>
-            <div className="section-label">{t('reviewPanel.eyebrow')}</div>
             <div className="code-review__title">{t('reviewPanel.title')}</div>
           </div>
           <Button icon size="sm" variant="subtle" aria-label={t('reviewPanel.closeAriaLabel')} onClick={onClose}>{Ico.close(14)}</Button>
@@ -266,9 +265,6 @@ export function ReviewPanel({
           </div>
         ) : (
           <div className="code-review__body code-git-panel scroll-clean">
-            <div className="code-delivery-heading">
-              <strong>{t('reviewPanel.deliver.heading')}</strong>
-            </div>
             {gitIdentitySetup && <GitIdentityCard setup={gitIdentitySetup} busy={busy} />}
             <section className="code-handoff-summary">
               {session.project_name && <div className="code-handoff-summary__row"><span>{t('reviewPanel.deliver.project')}</span><strong>{session.project_name}</strong></div>}
@@ -346,7 +342,6 @@ export function ReviewPanel({
                     </Tooltip>
                   </section>
                 )}
-                {applied && <Alert variant="success">{t('reviewPanel.applyLocally.appliedNotice')}</Alert>}
                 {offersGitOptions && <Collapsible className="code-git-advanced" panelClassName="code-git-advanced__body" title={t('reviewPanel.git.title')} defaultOpen={inPlace}>
                   <div className="code-git-action">
                     <div className="code-field-label">{inPlace ? t('reviewPanel.git.branchLabelInPlace') : t('reviewPanel.git.branchLabel')}</div>
@@ -358,7 +353,7 @@ export function ReviewPanel({
                   </div>
                 </Collapsible>}
               </>
-            ) : session.computer_is_local !== false && <p className="code-empty-copy">{t('reviewPanel.applyLocally.nothingToApply')}</p>}
+            ) : session.computer_is_local !== false && <p className="text-xs text-ink-4">{t('reviewPanel.applyLocally.nothingToApply')}</p>}
             <SourceUpdateSection
               contexts={session.source_contexts || []}
               deliveries={session.deliveries || []}

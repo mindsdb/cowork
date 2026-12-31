@@ -49,6 +49,31 @@ describe('displayCommand', () => {
 });
 
 
+describe('refused and failed steps', () => {
+  const change = (status: string, changes = [{ path: '/out/a.txt', kind: { type: 'add' }, diff: 'hi\n' }]) =>
+    event({ type: 'file_change', item_id: `f-${status}`, data: { status, changes } });
+
+  it('never says a denied change was made', () => {
+    expect(activityHeadline([change('declined')])).toBe('Denied change to a.txt');
+    expect(activityHeadline([change('completed')])).toBe('Created a.txt');
+    const two = change('declined', ['a', 'b'].map((name) => ({ path: `/out/${name}`, kind: { type: 'add' }, diff: 'hi\n' })));
+    expect(stepLabel(two)).toMatchObject({ verb: 'Denied change to', target: '2 files' });
+    expect(activityHeadline([change('completed'), two])).toBe('Edited 1 file and had 1 action denied');
+  });
+
+  it('never says a denied command ran', () => {
+    const denied = event({ item_id: 'c1', data: { command: 'cat a.txt', status: 'declined', commandActions: [{ type: 'read', command: 'cat a.txt', name: 'a.txt' }] } });
+    expect(activityHeadline([denied])).toBe('Denied cat a.txt');
+    expect(stepFailed(denied)).toBe(false);
+  });
+
+  it('counts a patch that did not apply as a failure', () => {
+    expect(stepFailed(change('failed'))).toBe(true);
+    expect(activityHeadline([change('failed')])).toBe("Couldn't change a.txt");
+  });
+});
+
+
 describe('activityHeadline', () => {
   it('summarises the work as one sentence, counting each item once', () => {
     const events = [

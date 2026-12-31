@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { deriveBootStatus, type BootPhase } from './boot-status';
+import { deriveBootStatus, launchDownloadPercent, type BootPhase } from './boot-status';
 import { EMPTY_UPDATE_INPUT, coordinateUpdates, legacyOtaInput, type OtaStatus, type ShellSnapshot, type UpdateCoordinatorInput } from './update-coordinator';
 
 const shell = (phase: ShellSnapshot['phase']): ShellSnapshot => ({ phase, mode: 'auto', channel: 'prod', currentVersion: '1' });
@@ -34,6 +34,16 @@ describe('deriveBootStatus', () => {
       expect(from({ ota: { phase: 'reloading' }, shell: shell(phase) })).toBe('Finishing up…');
       expect(from({ shell: shell(phase) })).toBeNull();
     }
+  });
+
+  it('names a shell download only while the launch waits on it, once bytes move', () => {
+    const moving = { ...shell('downloading'), progress: { percent: 42 } };
+    const held = coordinateUpdates({ ...EMPTY_UPDATE_INPUT, shell: moving, launchHold: true });
+    expect(deriveBootStatus(held, 'workspace')).toBe('Downloading an update. Cowork will reopen when it’s ready.');
+    expect(launchDownloadPercent(held)).toBe(42);
+    expect(from({ shell: moving }, 'workspace')).toBe('Loading your workspace…');
+    expect(from({ shell: shell('downloading'), launchHold: true }, 'workspace')).toBe('Loading your workspace…');
+    expect(from({ shell: moving, launchHold: true, ota: { phase: 'reloading' } })).toBe('Finishing up…');
   });
 
   it('installing → says the app will reopen, over any OTA line', () => {

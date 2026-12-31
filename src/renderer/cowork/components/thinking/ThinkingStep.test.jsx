@@ -14,7 +14,7 @@ import { ThinkingStep, settleLiveNote } from './ThinkingStep';
 // thinking block visibly jumps every time a step starts or finishes. The row
 // height is driven by its tallest inline element, so the animated "…" dots
 // must carry the same font-size as the 12.5px label — otherwise the dots
-// inherit the 16px body font-size and the running row is ~5px taller.
+// inherit the larger body font-size and the running row is taller.
 describe('ThinkingStep in-progress row height', () => {
   it('sizes the animated dots to match the label so the row does not resize', () => {
     const { container } = render(

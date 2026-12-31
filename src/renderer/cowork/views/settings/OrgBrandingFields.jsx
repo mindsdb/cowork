@@ -41,9 +41,9 @@ import {
 } from '../../../lib/orgBranding';
 
 const COLOR_SWATCH_INPUT =
-  'w-[64px] h-[32px] p-0.5 border border-solid border-line-2 rounded-md bg-surface cursor-pointer disabled:cursor-not-allowed';
+  'w-[64px] h-[32px] p-0.5 border border-solid border-line rounded-md bg-surface cursor-pointer disabled:cursor-not-allowed';
 const IMAGE_PREVIEW =
-  'h-8 max-w-[160px] object-contain rounded-md border border-solid border-line-2 bg-surface p-1';
+  'h-8 max-w-[160px] object-contain rounded-md border border-solid border-line bg-surface p-1';
 const NOT_SET = 'none';
 // For saveErrorMessage, which runs outside a component.
 const tr = sharedTranslator('settings');
@@ -362,7 +362,7 @@ export default function OrgBrandingFields({ branding, onSaved, onDraftChange }) 
       >
         <div className="flex flex-wrap items-center gap-3">
           {branding.iconUrl && (
-            <img src={branding.iconUrl} alt={t('branding.logo.iconAlt')} className="w-8 h-8 object-contain rounded-md border border-solid border-line-2 bg-surface" />
+            <img src={branding.iconUrl} alt={t('branding.logo.iconAlt')} className="w-8 h-8 object-contain rounded-md border border-solid border-line bg-surface" />
           )}
           {branding.logoUrl && <img src={branding.logoUrl} alt={t('branding.logo.logoAlt')} className={IMAGE_PREVIEW} />}
           {branding.logoDarkUrl && (
@@ -558,7 +558,7 @@ export default function OrgBrandingFields({ branding, onSaved, onDraftChange }) 
       {canEdit && (
         changed ? (
           <div
-            className="sticky bottom-0 flex items-center gap-3 py-3 px-3 my-2 rounded-lg border border-solid border-line-2 bg-surface-2"
+            className="sticky bottom-0 flex items-center gap-3 py-3 px-3 my-2 rounded-lg border border-solid border-line bg-surface-2"
             role="region"
             aria-label={t('branding.footer.ariaLabel')}
           >

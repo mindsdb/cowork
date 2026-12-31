@@ -36,6 +36,12 @@ export function ArtifactViewerHeader({
   // How much room the artifact gets (useViewerLayout): `{ maximized,
   // onToggle(name) }`. Absent on surfaces without it.
   layout = null,
+  // The chat column's controls instead of `layout`: `{ expanded, onToggleExpand }`.
+  columnControls = null,
+  // data-corner computed by the pane; undefined keeps the `layout` rule
+  // below, '' means none.
+  corner = undefined,
+  titleId = 'artifact-viewer-title',
   onClose,
   onRename = null,
 }) {
@@ -171,14 +177,16 @@ export function ArtifactViewerHeader({
       className="artifact-viewer-topbar is-centered bg-surface"
       // Full screen on a Mac, the window's buttons are drawn over this
       // corner (artifactWorkspace.css), as over a full screen doc's header.
-      data-corner={layout?.maximized && host.isElectron && host.isMac() ? 'window' : undefined}
+      data-corner={corner !== undefined
+        ? (corner || undefined)
+        : (layout?.maximized && host.isElectron && host.isMac() ? 'window' : undefined)}
       style={{ flex: '0 0 auto', borderBottom: '1px solid var(--line)' }}>
       {/* Left — artifact title. */}
       <div className="artifact-viewer-title-zone min-w-0 flex items-center justify-start">
         {onRename ? (
           <>
             {/* The dialog's name stays the artifact's name, not "Rename …". */}
-            <span id="artifact-viewer-title" className="sr-only" aria-hidden="true">{title}</span>
+            <span id={titleId} className="sr-only" aria-hidden="true">{title}</span>
             <EditableHeaderTitle
               title={title}
               onRename={onRename}
@@ -192,7 +200,7 @@ export function ArtifactViewerHeader({
           </>
         ) : (
           <div
-            id="artifact-viewer-title"
+            id={titleId}
             className="s-h3 text-ink overflow-hidden text-ellipsis whitespace-nowrap min-w-0 pr-3"
             title={title}
           >{title}</div>
@@ -331,6 +339,16 @@ export function ArtifactViewerHeader({
         {/* Maximize, then close. One group that never wraps apart, so close
             stays at the end of the line in every state. */}
         <div className="artifact-viewer-window-controls">
+          {columnControls?.onToggleExpand && (
+            <Tooltip content={columnControls.expanded ? t('header.showChat') : t('header.expandColumn')}>
+              <IconButton
+                aria-label={columnControls.expanded ? t('header.showChat') : t('header.expandColumn')}
+                onClick={columnControls.onToggleExpand}
+              >
+                {columnControls.expanded ? Ico.minimize(16) : Ico.maximize(16)}
+              </IconButton>
+            </Tooltip>
+          )}
           {layout && (
             <Tooltip content={layout.maximized ? t('layout.restore') : t('layout.maximize')}>
               <IconButton

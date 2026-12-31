@@ -21,7 +21,6 @@ export function ComposerAddMenu({ disabled, onAttach, planMode = false, onPlanCh
       width={290}
       trigger={<Button icon variant="subtle" size="sm" disabled={disabled} aria-label={t('composerAddMenu.triggerAriaLabel')}>{Ico.plus(16)}</Button>}
       items={[
-        { id: 'heading', heading: <span className="text-xs font-semibold text-ink-3">{t('composerAddMenu.heading')}</span> },
         ...(onPlanChange ? [{
           id: 'plan',
           icon: <Icon of={Lightbulb} size={14} />,

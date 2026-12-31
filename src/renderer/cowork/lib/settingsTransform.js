@@ -51,6 +51,17 @@ export const SETTINGS_KEY_MAP = {
   // The model Anton's generate_image tool runs on (ENG-4024). Image models are
   // served by MindsHub alone, so the role has no provider of its own.
   image_model: 'imageModel',
+  // The model video generation runs on (ENG-6075): served by MindsHub, like
+  // the image model. `video_generation_enabled` is the organization's switch.
+  // A clip's duration and ratio are chosen per clip, never saved here.
+  video_model: 'videoModel',
+  video_generation_enabled: 'videoGenerationEnabled',
+  // Generated music and the default voice-over voice (ENG-6108), on MindsHub's
+  // audio models: `music_generation_enabled` is the organization's switch.
+  music_model: 'musicModel',
+  music_generation_enabled: 'musicGenerationEnabled',
+  voiceover_voice_id: 'voiceoverVoiceId',
+  voiceover_voice_name: 'voiceoverVoiceName',
   openai_base_url: 'openaiBaseUrl',
   model_mode: 'modelMode',
   model_overrides: 'modelOverrides',
@@ -85,6 +96,9 @@ export const SETTINGS_KEY_MAP = {
   // Whether the browser pane opens by itself only when the person is needed,
   // with a turn's browser steps as one row (default on; lib/browserPrefs.js).
   browser_only_when_needed: 'browserOnlyWhenNeeded',
+  // Whether the desktop agent keeps short lessons per site and reads them on
+  // the next visit (default on; lib/browserPrefs.js).
+  learn_from_sites: 'learnFromSites',
   // When the person last turned approvals off, stamped by the server (epoch
   // ms, its clock): the app approves only steps held after it
   // (lib/browserPrefs.js). Read only (WRITE_SKIP).
@@ -106,6 +120,11 @@ export const SETTINGS_KEY_MAP = {
   decision_model_url: 'decisionModelUrl',
   decision_model_api_key: 'decisionModelApiKey',
   decision_model: 'decisionModel',
+  // The search provider the agent uses off MindsHub (ENG-6076): none, exa or
+  // brave; an Exa-compatible endpoint's URL; its key, a secret ('***' when set).
+  web_search_provider: 'webSearchProvider',
+  web_search_base_url: 'webSearchBaseUrl',
+  web_search_api_key: 'webSearchApiKey',
   limits_enabled: 'limitsEnabled',
   max_tool_rounds: 'maxToolRounds',
   max_continuations: 'maxContinuations',
@@ -225,6 +244,20 @@ export const STATIC_SETTINGS = {
   // overlay). `imageModelDefault` is the catalog's `default_for: ["image"]`.
   imageModels: [],
   imageModelDefault: '',
+  // Video model ids (ENG-6075): the recommended-models answer's
+  // `videoModels`, kept out of every chat list like the image models.
+  // Empty when no provider serves one; never a compiled default.
+  videoModels: [],
+  videoModelDefault: '',
+  // Music models (ENG-6108), kept out of every chat list like the video ones.
+  audioModels: [],
+  musicModels: [],
+  musicModelDefault: '',
+  // Whether video can be generated now and why not (the answer's `video`:
+  // `{available, reason, message, model, profile, choices}`), null until read.
+  videoAvailability: null,
+  // Whether generated audio can be made (the answer's `audio`: `{available, reason, message?, models, voice}`), null until read.
+  audioAvailability: null,
   // Decision models MindsHub serves (ENG-5770): the recommended-models
   // answer's `decisionModels` ids, in its order (filled at runtime by the
   // overlay); their names ride `modelLabels`, a lock `modelEnabled`. Empty
@@ -388,6 +421,30 @@ export function mergeRecommendedModels(prev, rec, { keepOrder = false } = {}) {
      marker (an older server) reads as live. */
   const asMindsCatalog = (marker) => (marker === 'stored' ? 'stored' : 'live');
   const mindsCatalog = asMindsCatalog(mindsHubRead ? rec.mindsCatalog : base.mindsCatalog);
+  // Video models (ENG-6075), the same way.
+  const liveVideoModels = Array.isArray(rec.videoModels)
+    ? rec.videoModels.filter((id) => typeof id === 'string' && id)
+    : [];
+  const videoListLive = liveVideoModels.length > 0 || (mindsHubRead && Array.isArray(rec.videoModels));
+  const videoModels = liveVideoModels.length
+    ? (keepOrder ? keepListOrder(base.videoModels, liveVideoModels) : liveVideoModels)
+    : (videoListLive ? [] : (Array.isArray(base.videoModels) ? base.videoModels : []));
+  // Audio models (ENG-6108: music, sound effects and voice-over), the same way.
+  const liveAudioModels = Array.isArray(rec.audioModels)
+    ? rec.audioModels.filter((id) => typeof id === 'string' && id)
+    : [];
+  const audioListLive = liveAudioModels.length > 0 || (mindsHubRead && Array.isArray(rec.audioModels));
+  const audioModels = liveAudioModels.length
+    ? (keepOrder ? keepListOrder(base.audioModels, liveAudioModels) : liveAudioModels)
+    : (audioListLive ? [] : (Array.isArray(base.audioModels) ? base.audioModels : []));
+  // The audio models that make music (ENG-6108), the music picker's list, the same way.
+  const liveMusicModels = Array.isArray(rec.musicModels)
+    ? rec.musicModels.filter((id) => typeof id === 'string' && id)
+    : [];
+  const musicListLive = liveMusicModels.length > 0 || (mindsHubRead && Array.isArray(rec.musicModels));
+  const musicModels = liveMusicModels.length
+    ? (keepOrder ? keepListOrder(base.musicModels, liveMusicModels) : liveMusicModels)
+    : (musicListLive ? [] : (Array.isArray(base.musicModels) ? base.musicModels : []));
   const imageModels = liveImageModels.length
     ? (keepOrder ? keepListOrder(base.imageModels, liveImageModels) : liveImageModels)
     : (imageListLive ? [] : (Array.isArray(base.imageModels) ? base.imageModels : []));
@@ -396,8 +453,8 @@ export function mergeRecommendedModels(prev, rec, { keepOrder = false } = {}) {
   // lists; stripping them here as well covers a bucket that lists them anyway
   // (an OpenAI-compatible endpoint pointed at MindsHub, say).
   const withoutImageModels = (buckets) => {
-    if (imageModels.length === 0) return buckets;
-    const image = new Set(imageModels);
+    if (imageModels.length === 0 && videoModels.length === 0 && audioModels.length === 0) return buckets;
+    const image = new Set([...imageModels, ...videoModels, ...audioModels]);
     return Object.fromEntries(Object.entries(buckets).map(([k, ids]) => (
       [k, Array.isArray(ids) ? ids.filter((id) => !image.has(id)) : ids]
     )));
@@ -414,6 +471,15 @@ export function mergeRecommendedModels(prev, rec, { keepOrder = false } = {}) {
     recommendedPair: overlayLists(base.recommendedPair, rec.recommendedPair),
     mindsCatalog,
     imageModels,
+    videoModels,
+    videoModelDefault: (typeof rec.videoModelDefault === 'string' && rec.videoModelDefault)
+      || (videoListLive ? '' : base.videoModelDefault) || '',
+    videoAvailability: rec.video && typeof rec.video === 'object' ? rec.video : (base.videoAvailability ?? null),
+    audioModels,
+    musicModels,
+    musicModelDefault: (typeof rec.musicModelDefault === 'string' && rec.musicModelDefault)
+      || (audioListLive ? '' : base.musicModelDefault) || '',
+    audioAvailability: rec.audio && typeof rec.audio === 'object' ? rec.audio : (base.audioAvailability ?? null),
     // The answer's list is the list (empty without a MindsHub key); an
     // answer without the field (an older server) keeps ours.
     decisionModels: Array.isArray(rec.decisionModels)
@@ -449,6 +515,10 @@ export function mergeRecommendedModels(prev, rec, { keepOrder = false } = {}) {
     // Which gate decides turns now. Sent by servers with Jev routing; an older
     // server sends nothing, and the Settings page keeps its older layout.
     routing: (rec.routing && typeof rec.routing === 'object') ? rec.routing : (base.routing ?? null),
+    // The model each role runs on now; differs from the saved pick while that model is unavailable.
+    resolvedModels: (rec.resolvedModels && typeof rec.resolvedModels === 'object') ? rec.resolvedModels : (base.resolvedModels ?? null),
+    // Whether the caller may change organization settings; an older server sends nothing, so they stay editable.
+    canManageOrg: typeof rec.canManageOrg === 'boolean' ? rec.canManageOrg : (base.canManageOrg ?? null),
     // Router model ids (MindsHub's `auto`). Moves with the MindsHub list; an older server sends none.
     routerModels: mindsHubRead && Array.isArray(rec.routerModels)
       ? rec.routerModels.filter((id) => typeof id === 'string' && id)
@@ -600,6 +670,48 @@ export function resolveRoleModel(providerWasRepointed, storedModel, modelList, a
  */
 export function resolveImageModel(stored, { catalogDefault = '' } = {}) {
   return stored || catalogDefault || IMAGE_MODEL_FALLBACK;
+}
+
+/**
+ * The model the Video model picker shows as current (ENG-6075): the saved
+ * `video_model`, else the catalog's video default, else the first video model
+ * the person's providers list. There is no compiled default: with no video
+ * model listed this is '', and Settings explains why.
+ *
+ * @param {string | null | undefined} stored settings.videoModel
+ * @param {{ catalogDefault?: string, models?: string[] }} [opts]
+ */
+export function resolveVideoModel(stored, { catalogDefault = '', models = [] } = {}) {
+  return stored || catalogDefault || (Array.isArray(models) ? models[0] : '') || '';
+}
+
+/** A generated clip's limits and choices (ENG-6075), as the video API takes them. */
+export const VIDEO_DURATION_MIN = 4;
+export const VIDEO_DURATION_MAX = 30;
+export const VIDEO_RATIOS = ['16:9', '9:16', '4:3', '3:4', '1:1', '21:9'];
+export const VIDEO_RESOLUTIONS = ['720p'];
+export const VIDEO_MODERATION = ['auto', 'low'];
+export const CLIP_DEFAULTS = Object.freeze({ duration: 10, ratio: '16:9', resolution: '720p', moderation: 'auto' });
+
+/**
+ * A clip's options, every field valid: a missing or unknown value takes its
+ * default (CLIP_DEFAULTS), and the duration is a whole number of seconds
+ * within the limits. They are chosen per clip, in the Generate clip dialog.
+ *
+ * @param {unknown} raw
+ * @returns {{ duration: number, ratio: string, resolution: string, moderation: string }}
+ */
+export function clipOptions(raw) {
+  const value = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  const duration = Math.round(Number(value.duration));
+  return {
+    duration: Number.isFinite(duration)
+      ? Math.min(VIDEO_DURATION_MAX, Math.max(VIDEO_DURATION_MIN, duration))
+      : CLIP_DEFAULTS.duration,
+    ratio: VIDEO_RATIOS.includes(value.ratio) ? value.ratio : CLIP_DEFAULTS.ratio,
+    resolution: VIDEO_RESOLUTIONS.includes(value.resolution) ? value.resolution : CLIP_DEFAULTS.resolution,
+    moderation: VIDEO_MODERATION.includes(value.moderation) ? value.moderation : CLIP_DEFAULTS.moderation,
+  };
 }
 
 /**
@@ -797,7 +909,7 @@ export function transformSettingsRows(rows) {
     }
     // An unset image_model carries the server's start-time default, not a pick:
     // leave it unset so the picker follows the live `imageModelDefault`.
-    if (clientKey === 'imageModel' && row.is_set === false) continue;
+    if ((clientKey === 'imageModel' || clientKey === 'videoModel' || clientKey === 'musicModel') && row.is_set === false) continue;
     if (row.is_sensitive) {
       result[clientKey] = row.is_set ? '***' : '';
     } else if (row.value != null) {

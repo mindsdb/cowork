@@ -29,7 +29,7 @@
 import { RadioGroup as BaseRadioGroup } from '@base-ui/react/radio-group';
 import { Radio as BaseRadio } from '@base-ui/react/radio';
 import { cva, type VariantProps } from 'class-variance-authority';
-import type { ReactNode } from 'react';
+import type { KeyboardEvent, MouseEvent, ReactNode } from 'react';
 import { cn } from '../../lib/cn';
 
 const indicatorVariants = cva(
@@ -97,6 +97,8 @@ export interface RadioProps extends VariantProps<typeof indicatorVariants>, Vari
   indicator?: 'start' | 'end';
   className?: string;
   'aria-label'?: string;
+  onClick?: (event: MouseEvent<HTMLElement>) => void;
+  onKeyDown?: (event: KeyboardEvent<HTMLElement>) => void;
 }
 
 export function Radio({ value, disabled, size, variant, indicator = 'start', children, className, ...rest }: RadioProps) {
@@ -108,10 +110,10 @@ export function Radio({ value, disabled, size, variant, indicator = 'start', chi
         // Nudge the dot onto the first text line of a multi-line row.
         children != null && (indicator === 'start' || variant === 'card') && 'mt-0.5',
         'border-[var(--line-2)] bg-[var(--surface)]',
-        'group-data-[checked]:border-[var(--primary-700)] group-data-[checked]:bg-[var(--primary-700)]',
+        'group-data-[checked]:border-[var(--accent-solid)] group-data-[checked]:bg-[var(--accent-solid)]',
       )}
     >
-      <BaseRadio.Indicator className="block h-1.5 w-1.5 rounded-full bg-white" />
+      <BaseRadio.Indicator className="block h-1.5 w-1.5 rounded-full bg-[var(--accent-solid-ink)]" />
     </span>
   );
   return (

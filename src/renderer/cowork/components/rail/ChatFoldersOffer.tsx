@@ -15,8 +15,8 @@ export function ChatFoldersOffer() {
   const [open, setOpen] = useState(false);
   return (
     <div className="flex flex-col gap-0.5">
-      <div className="flex items-center justify-between px-1 mb-1">
-        <span className="font-display text-xs font-semibold uppercase tracking-widest text-ink-4">
+      <div className="flex items-center justify-between px-1 mb-1.5">
+        <span className="section-label">
           {t('rail.workingFolders.title')}
         </span>
         <Tooltip content={t('rail.workingFolders.add')}>
@@ -26,7 +26,7 @@ export function ChatFoldersOffer() {
             aria-haspopup="dialog"
             onClick={() => setOpen(true)}
             className={clsx(
-              'inline-flex items-center justify-center h-5 w-5 rounded',
+              'inline-flex items-center justify-center h-5 w-5 -mr-[5px] rounded',
               'text-ink-4 hover:text-ink hover:bg-surface-2',
               'transition-colors bg-transparent border-0 cursor-pointer',
             )}

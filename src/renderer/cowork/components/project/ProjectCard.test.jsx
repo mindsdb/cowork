@@ -62,27 +62,45 @@ describe.each([
   });
 });
 
-/* ENG-5106: who made a project, and when, join the activity line in its
-   type, dot separated; the viewer's own reads "Created by you". */
-describe.each([
-  ['ProjectCard', ProjectCard],
-  ['ProjectRow', ProjectRow],
-])('%s attribution', (_name, Component) => {
+/* ENG-5106: who made a project, and when; the viewer's own reads "Created
+   by you". */
+describe('ProjectCard attribution', () => {
   const project = (createdBy) => ({
     name: 'roadmap', path: '/p/roadmap',
     attribution: { createdBy: { email: createdBy }, lastModifiedAt: '2026-12-04T10:30:56Z' },
   });
 
-  it('reads Created by you for the viewer, in the activity line', () => {
-    render(<Component project={project('me@acme.com')} tasks={[]} viewerEmail="me@acme.com" />);
-    const created = screen.getByText(/Created by you/);
-    expect(created.closest('.flex-wrap')).toHaveTextContent('·');
-    expect(screen.queryByText(/me@acme\.com/)).toBeNull();
+  // Your own project needs no byline, and no card carries a date.
+  it('says nothing for the viewer\'s own project, and shows no date', () => {
+    render(<ProjectCard project={project('me@acme.com')} tasks={[]} viewerEmail="me@acme.com" />);
+    expect(screen.queryByText(/Created by/)).toBeNull();
+    expect(screen.queryByText(/2026/)).toBeNull();
   });
 
   it("names someone else's email", () => {
-    render(<Component project={project('ana@acme.com')} tasks={[]} viewerEmail="me@acme.com" />);
-    expect(screen.getByText(/Created by ana@acme\.com/)).toBeInTheDocument();
+    render(<ProjectCard project={project('ana@acme.com')} tasks={[]} viewerEmail="me@acme.com" />);
+    expect(screen.getByText('Created by ana@acme.com')).toBeInTheDocument();
+  });
+
+  // A row is one line: who made it stays on the card.
+  it('leaves it off the one-line row', () => {
+    render(<ProjectRow project={project('ana@acme.com')} tasks={[]} viewerEmail="me@acme.com" />);
+    expect(screen.queryByText(/Created by/)).toBeNull();
+  });
+});
+
+// The name gets the card's top line; who can see it leads the footer. A row
+// has room for it beside the name.
+describe('ProjectCard sharing tag', () => {
+  const tag = <span data-testid="tag">Only you</span>;
+  it('sits in the card footer, not beside the name', () => {
+    render(<ProjectCard project={{ name: 'roadmap', path: '/p/roadmap' }} tasks={[]} sharingTag={tag} />);
+    expect(screen.getByTestId('tag').closest('.mt-auto')).not.toBeNull();
+  });
+  it('sits beside the name on a row', () => {
+    render(<ProjectRow project={{ name: 'roadmap', path: '/p/roadmap' }} tasks={[]} sharingTag={tag} />);
+    expect(screen.getByTestId('tag').closest('.mt-auto')).toBeNull();
+    expect(screen.getByTestId('tag')).toBeInTheDocument();
   });
 });
 

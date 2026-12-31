@@ -305,7 +305,8 @@ function ChangeRow({ change }: { change: FileChange }) {
       className="code-step"
       icon="edit"
       {...changeLabel(change)}
-      extra={<LineCounts additions={change.additions} deletions={change.deletions} />}
+      status={change.outcome === 'failed' ? 'failed' : 'done'}
+      extra={change.outcome === 'done' && <LineCounts additions={change.additions} deletions={change.deletions} />}
       detail={inDetail(changeDetail(change))}
     />
   );
@@ -329,7 +330,7 @@ function ActivityGroup({ events }: { events: CodingEvent[] }) {
   const { t } = useTranslation('code');
   const rows = activityRows(events);
   // Retries are recoverable, so they do not count as failures.
-  const failures = rows.filter((row) => row.kind === 'step' && stepFailed(row.event)).length;
+  const failures = rows.filter((row) => (row.kind === 'change' ? row.change.outcome === 'failed' : stepFailed(row.event))).length;
   const failed = failures > 0;
   // A lone step's headline already names it, so the group opens straight
   // onto its detail instead of repeating the line.

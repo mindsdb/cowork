@@ -138,7 +138,6 @@
     "shareCreateFailed": "Competenza creata, ma non è stato possibile condividerla: {reason}. Puoi condividerla dal menu della competenza.",
     "editTitle": "Modifica competenza",
     "addTitle": "Aggiungi una competenza",
-    "subtitle": "Scrivi un nome, una descrizione e le istruzioni per la competenza.",
     "ownSharedChangeNote": "È condivisa, quindi le tue modifiche arrivano a tutte le persone con cui è condivisa dalla loro prossima risposta.",
     "label": "Etichetta",
     "description": "Descrizione",
@@ -175,13 +174,11 @@
       "noPermission": "Non hai l’autorizzazione per attivare o disattivare questa competenza.",
       "ownSharedHint": "{label}. Attivarla o disattivarla la cambia per tutte le persone con cui è condivisa."
     },
-    "updatedAge": "Aggiornata {age}",
     "sharedBy": "Condivisa da {email}",
     "sharedByPrefix": "Condivisa da {email}. ",
     "upload": {
       "failed": "Impossibile caricare la competenza.",
       "title": "Carica file di competenze",
-      "subtitle": "Carica un file .md o .skill per importare una competenza.",
       "sizeKb": "{size} KB",
       "dropHint": "Trascina qui il file o fai clic per caricarlo",
       "requirements": "Requisiti del file",
@@ -221,8 +218,8 @@
       "tryInChat": "Prova in chat",
       "edit": "Modifica",
       "noEditPermission": "Non hai l’autorizzazione per modificare questa competenza.",
-      "uninstall": "Disinstalla",
-      "noUninstallPermission": "Non hai l’autorizzazione per disinstallare questa competenza."
+      "remove": "Rimuovi",
+      "noRemovePermission": "Non hai l’autorizzazione per rimuovere questa competenza."
     },
     "sharedAriaLabel": "Condivisa: {name}",
     "moreActionsFor": "Altre azioni per {name}",
@@ -241,7 +238,8 @@
     },
     "remove": {
       "title": "Rimuovere la competenza «{name}»?",
-      "ownSharedNote": "È condivisa, quindi la perderanno anche tutte le persone con cui è condivisa."
+      "ownSharedNote": "È condivisa, quindi la perderanno anche tutte le persone con cui è condivisa.",
+      "message": "L’operazione non può essere annullata."
     },
     "disableEveryone": {
       "title": "Disattivare {name} per tutte le persone con cui è condivisa?",
@@ -278,7 +276,6 @@
     "secretSaved": "•••••••• salvato",
     "sharepoint": {
       "title": "Chiave e siti",
-      "intro": "Cambia la chiave dell’app o i siti che questa connessione può leggere. {product} verifica la chiave con Microsoft prima di salvarla.",
       "edit": "Modifica chiave e siti"
     },
     "toolAccess": {
@@ -307,30 +304,19 @@
     "disconnectFailed": "Impossibile disconnettere",
     "ok": "OK"
   },
-  "utilities": {
-    "title": "Utilità"
-  },
   "memory": {
     "title": "Memorie",
-    "subtitle": "Profilo, regole e lezioni che l’agente può riutilizzare tra le attività.",
     "scope": {
       "global": "Globale",
       "deployment": "Deployment",
-      "projectMemory": "Memoria del progetto",
-      "project": "Progetto · {name}"
+      "projectMemory": "Memoria del progetto"
     },
     "readOnly": {
       "deployment": "Sola lettura. Il tuo operatore imposta queste regole per tutti e ogni risposta le rispetta.",
       "ownAuto": "Solo tua. {product} la salva in autonomia mentre lavori, quindi non può essere modificata. Puoi eliminarla.",
-      "ownAutoEditTitle": "{product} salva questa memoria in autonomia, quindi non può essere modificata.",
       "shared": "Sola lettura. Solo l’autore della memoria o un amministratore dell’organizzazione può modificarla."
     },
-    "noEditPermission": "Non hai l’autorizzazione per modificare questa memoria condivisa.",
-    "noDeletePermission": "Non hai l’autorizzazione per eliminare questa memoria condivisa.",
-    "noCategory": "Nessuna categoria di memoria selezionata.",
-    "pickProject": "Scegli un progetto per questa memoria.",
     "saved": "Memoria {name} salvata.",
-    "saveFailed": "Impossibile salvare la memoria.",
     "delete": {
       "title": "Eliminare la memoria «{name}»?",
       "message": "Il contenuto salvato verrà cancellato.",
@@ -346,9 +332,6 @@
       "confirm": "Reimposta la mia memoria",
       "busy": "Reimpostazione…"
     },
-    "empty": "Nessuna voce di memoria trovata.",
-    "selectHint": "Scegli un elemento a sinistra per leggerlo.",
-    "active": "· attiva",
     "emptyHelp": {
       "title": "Ancora niente da ricordare",
       "body": "Mentre lavori, {product} prende appunti che lo aiutano a fare meglio la prossima volta:",
@@ -356,7 +339,10 @@
       "rules": "Regole: cose da fare sempre, o mai.",
       "lessons": "Lezioni: cosa ha funzionato e cosa no.",
       "howTo": "Non devi configurare nulla. Per insegnargli qualcosa adesso, dillo in una qualsiasi attività, per esempio: «Ricorda che le nostre settimane iniziano di lunedì». Apparirà qui."
-    }
+    },
+    "searchPlaceholder": "Cerca memorie",
+    "content": "Memoria",
+    "nothingSaved": "Ancora niente di salvato."
   },
   "publish": {
     "title": "Condividi",
@@ -374,7 +360,7 @@
     "history": "Cronologia condivisioni"
   },
   "connectionCard": {
-    "disconnectTitle": "Disconnettere {engine}/{name}?",
+    "disconnectTitle": "Disconnettere {name}?",
     "disconnectShared": "È condivisa, quindi la perderanno anche tutte le persone con cui è condivisa. Una nuova connessione non può usare il suo nome finché il tuo operatore non ne interrompe la condivisione.",
     "customTitle": "{title} (connettore personalizzato)",
     "repairHint": ". Salvata da una versione precedente. Disconnettila e connettila di nuovo.",
@@ -386,7 +372,8 @@
     "legacy": "Salvata da una versione precedente. Disconnettila e connettila di nuovo.",
     "activateLabel": "{action, select, view {Visualizza} reconnect {Riconnetti} other {Gestisci}} {title}: {subtitle}{hint}",
     "removing": "Rimozione…",
-    "settingsLabel": "Impostazioni di {title}: {subtitle}"
+    "reconnect": "Riconnetti",
+    "actionsLabel": "Altre opzioni per {title}: {subtitle}"
   },
   "datasource": {
     "failed": "Non ha funzionato.",
@@ -425,7 +412,7 @@
     "passwordNote": "La password è conservata in forma crittografata dal server e non viene più mostrata. Le query vengono eseguite in sola lettura.",
     "working": "Elaborazione…",
     "tryAgain": "Riprova",
-    "removeTitle": "Rimuovere {name}?",
+    "removeTitle": "Rimuovere «{name}»?",
     "removeMessage": "Le credenziali memorizzate vengono eliminate e le conversazioni che usano questa connessione perdono l’accesso. Puoi aggiungerla di nuovo in seguito.",
     "description": "Descrizione",
     "type": "Tipo",
@@ -567,8 +554,7 @@
     "formCrashed": "Il pannello del modulo si è arrestato:",
     "theProvider": "il provider",
     "hero": {
-      "authorize": "Autorizza con {provider}",
-      "helper": "Apre l’autorizzazione di {provider} nel browser: basta un clic per collegarlo."
+      "authorize": "Autorizza con {provider}"
     },
     "howToLink": "Come fare?",
     "pending": {
@@ -702,9 +688,7 @@
     "title": "Aggiungi un server MCP",
     "subtitle": "Quando il server chiede l'accesso, accedi dalla sua pagina di accesso.",
     "name": "Nome",
-    "nameHelp": "Come appare questa connessione in Anton.",
     "url": "URL del server",
-    "urlHelp": "L'indirizzo https del server.",
     "advanced": "Avanzate",
     "clientId": "ID client",
     "clientIdHelp": "Solo per un server che non registra le app da solo.",

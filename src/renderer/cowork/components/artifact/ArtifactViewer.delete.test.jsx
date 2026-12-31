@@ -89,7 +89,10 @@ vi.mock('../ConfirmModal', () => ({
   ConfirmModal: ({ open, onConfirm }) => (open ? <button onClick={onConfirm}>Confirm delete</button> : null),
 }));
 
+import { ArtifactPane } from './ArtifactPane';
 import { ArtifactViewer } from './ArtifactViewer';
+import { useDeckCopies } from './export/useDeckCopies';
+import { viewerSession } from './viewerSession';
 import { mountArtifactPreview, unpublishArtifact } from '../../api';
 import { deleteArtifactAndSync } from '../../lib/artifactsStore';
 import { setOrgMode } from '../../../lib/orgMode';
@@ -104,6 +107,11 @@ const artifact = {
   capabilities: { role: 'owner', canEdit: true },
 };
 
+function SidePane(props) {
+  const deckCopies = useDeckCopies({ chatTranscript: null });
+  return <ArtifactPane variant="side" deckCopies={deckCopies} {...props} />;
+}
+
 async function deleteFromViewer() {
   render(<ArtifactViewer open artifact={artifact} onClose={vi.fn()} />);
   fireEvent.click(screen.getByText('Open delete'));
@@ -114,6 +122,7 @@ async function deleteFromViewer() {
 describe('published artifact deletion from the viewer', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    viewerSession.reset();
     workspaceMock.commentsReady = true;
     workspaceMock.currentRevision = null;
     workspaceMock.capabilities = { role: 'owner', canEdit: true };
@@ -240,5 +249,23 @@ describe('published artifact deletion from the viewer', () => {
     )).not.toThrow();
 
     await waitFor(() => expect(mountArtifactPreview).toHaveBeenCalledTimes(1));
+  });
+
+  describe('in the chat column', () => {
+    it('stays open and says so when the deleted artifact\'s page is still live', async () => {
+      setOrgMode(false);
+      unpublishArtifact.mockResolvedValueOnce({
+        status: 'ok', takenDown: false, liveLink: 'https://view.example/artifact', reason: 'no_owner_record',
+      });
+      const onClose = vi.fn();
+      const onDelete = vi.fn();
+      render(<SidePane artifact={artifact} onClose={onClose} onDelete={onDelete} />);
+      fireEvent.click(screen.getByText('Open delete'));
+      fireEvent.click(screen.getByText('Confirm delete'));
+
+      expect(await screen.findByText(/couldn’t take this page down/)).toBeInTheDocument();
+      expect(onDelete).toHaveBeenCalledWith(artifact.path, { notice: expect.stringContaining('https://view.example/artifact') });
+      expect(onClose).not.toHaveBeenCalled();
+    });
   });
 });

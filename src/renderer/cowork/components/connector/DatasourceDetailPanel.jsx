@@ -114,7 +114,7 @@ export default function DatasourceDetailPanel({ connection, onClose, onRetry, on
       <div
         role="dialog"
         aria-label={t('datasource.ariaLabel', { name: connection.name })}
-        className="fixed inset-y-0 right-0 z-30 w-[min(420px,92vw)] bg-surface border-l border-line shadow-xl flex flex-col"
+        className="fixed inset-y-0 right-0 z-30 w-[min(420px,92vw)] bg-surface border-l border-line shadow-sh-popup flex flex-col"
       >
         <div className="flex items-center justify-between px-5 py-4 border-b border-line">
           <div className="min-w-0">

@@ -15,7 +15,6 @@
       "appearance": "外观",
       "branding": "品牌",
       "desktop": "桌面端",
-      "channels": "渠道",
       "updates": "更新",
       "backend": "后端",
       "usage": "用量",
@@ -315,6 +314,8 @@
     "closePicker": "关闭服务商选择器"
   },
   "agent": {
+    "runningInstead": "在此模型可用之前，改用 {model}。",
+    "orgAdminOnly": "只有组织管理员才能更改此项。",
     "modelRouter": "模型路由",
     "roles": {
       "planning": "规划模型",
@@ -323,7 +324,13 @@
       "planningSubtitle": "用于推理、编排和回复。",
       "codingSubtitle": "用于在草稿区生成代码。",
       "image": "图像模型",
-      "imageSubtitle": "用于生成和编辑图像。"
+      "imageSubtitle": "用于生成和编辑图像。",
+      "video": "视频模型",
+      "videoSubtitle": "用于生成视频片段。",
+      "music": "音乐模型",
+      "musicSubtitle": "用于视频中生成的音乐。",
+      "voiceover": "旁白配音",
+      "voiceoverSubtitle": "视频旁白的默认配音。"
     },
     "providerLabel": "服务商：",
     "modelLabel": "模型：",
@@ -361,7 +368,32 @@
     "modelBudgetReached": "适用的预算已用完，无法运行 {model}。",
     "viewBudgets": "查看预算",
     "imageModelNeedsMindsHub": "图像生成在 MindsHub 上运行。请在 LLM 服务商中添加 MindsHub 以选择图像模型。",
-    "imageModelHint": "选择用于生成图像的模型。"
+    "imageModelHint": "选择用于生成图像的模型。",
+    "video": {
+      "modelHint": "选择用于生成视频片段的模型。",
+      "enabled": "视频生成",
+      "reasons": {
+        "video_disabled": "你的组织已关闭视频生成。",
+        "not_on_mindshub": "视频生成在 MindsHub 上运行。请在 LLM 服务商中添加 MindsHub 以选择视频模型。",
+        "no_video_model": "暂无可用的视频模型。MindsHub 提供后会显示在这里。",
+        "zdr_restricted": "视频生成已关闭：你所在组织要求零数据保留，而视频模型无法满足此要求。",
+        "zdr_unknown": "视频生成暂不可用：无法检查零数据保留设置。请稍后再试。"
+      },
+      "costNote": "生成按视频秒数计费，且不受零数据保留保护。",
+      "tryIt": "生成片段"
+    },
+    "showMore": "显示更多",
+    "showLess": "收起",
+    "zdrGenerationOff": "你的组织启用了零数据保留，因此图片、视频、音乐和旁白配音生成已关闭。",
+    "music": {
+      "enabled": "音乐生成",
+      "unavailable": "生成音乐需要 MindsHub，此账户无法使用。",
+      "modelHint": "生成音乐所用的模型"
+    },
+    "voiceover": {
+      "automatic": "每个视频单独选择",
+      "change": "更改"
+    }
   },
   "memory": {
     "title": "记忆",
@@ -564,7 +596,13 @@
     "voiceHelp": "选择一个即可试听。每换一种新语音，{agent} 都会说一句简短的话。",
     "zdrSubtitle": "零数据保留开启期间此项关闭。",
     "floatingTitle": "以浮动窗口显示小组件",
-    "floatingHelp": "通话中的小组件会在桌面上的独立窗口中打开。关闭后只在应用内显示。"
+    "floatingHelp": "通话中的小组件会在桌面上的独立窗口中打开。关闭后只在应用内显示。",
+    "change": "更改",
+    "librarySubtitle": "先试听，再选择通话使用的配音。",
+    "groups": {
+      "gptLive": "GPT-Live",
+      "elevenlabs": "ElevenLabs"
+    }
   },
   "zdrUnknownSubtitle": "暂时不可用，请稍后再试。"
 }

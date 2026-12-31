@@ -89,7 +89,9 @@
       "openLinkTooltip": "Abrir el enlace del artefacto en una pestaña nueva",
       "updatedSeeBelow": "Se actualizó. Consulta la versión más reciente abajo.",
       "previewThisVersion": "Previsualizar esta versión",
-      "hideVersionPreview": "Ocultar esta versión"
+      "hideVersionPreview": "Ocultar esta versión",
+      "showing": "Abierto",
+      "kindOpen": "{kind} · abierto junto al chat"
     },
     "kinds": {
       "provider": "Proveedor",
@@ -286,6 +288,7 @@
       }
     },
     "reconnecting": "Intentando reconectar",
+    "gettingUpdates": "Obteniendo las últimas novedades",
     "reconnectIn": "No se pudo conectar con la tarea. Reintentando en {seconds, plural, one {# segundo} other {# segundos}}.",
     "reconnectNow": "Reintentar ahora",
     "nextSteps": {
@@ -362,7 +365,6 @@
       "browserOff": "Desactivar el navegador para esta tarea",
       "browserOn": "Activar el navegador para esta tarea",
       "connectors": "Conectores",
-      "connectorsHint": "Desactivar uno se aplica desde tu próximo mensaje en este chat.",
       "noConnectors": "Aún no hay conectores. Agrega uno en {link}.",
       "connectAppsAndData": "Conectar apps y datos",
       "enableConnector": "Activar {name} para este chat",
@@ -420,6 +422,19 @@
       "handedBack": "Devuelto, continuó",
       "stopped": "Traspaso detenido",
       "ended": "Traspaso terminado"
+    },
+    "rows": {
+      "length": "Duración",
+      "look": "Estilo",
+      "shape": "Formato",
+      "sound": "Sonido",
+      "music": "Música",
+      "voice": "Voz",
+      "pace": "Ritmo",
+      "language": "Idioma",
+      "quality": "Calidad",
+      "several": "{row} (elige una o más)",
+      "more": "Más opciones"
     }
   },
   "codingTerminal": {
@@ -468,7 +483,8 @@
     "artifactBadge": "artefacto",
     "skillBadge": "habilidad",
     "stepFailed": "Falló",
-    "stepRecovered": "Terminó con un error"
+    "stepRecovered": "Terminó con un error",
+    "sourcesCount": "{count, plural, one {# fuente} other {# fuentes}}"
   },
   "phaseProgress": {
     "thinking": {
@@ -506,14 +522,17 @@
     "duration": "duración:",
     "arguments": "Argumentos",
     "code": "Código",
-    "args": "Args",
     "packages": "paquetes:",
     "output": "Salida",
     "stderr": "Stderr",
-    "hideArgs": "Ocultar args",
-    "showArgs": "Mostrar args",
-    "hideCode": "Ocultar código",
-    "showCode": "Mostrar código"
+    "showMore": "Mostrar más",
+    "showLess": "Mostrar menos",
+    "copyCode": "Copiar código",
+    "copyArguments": "Copiar argumentos",
+    "copyOutput": "Copiar salida",
+    "copyStderr": "Copiar stderr",
+    "copied": "Copiado",
+    "copyFailed": "No se pudo copiar"
   },
   "figure": {
     "kinds": {
@@ -543,6 +562,28 @@
     "openStep": "Abrir paso",
     "ariaLabel": "{figure}, {state}",
     "popoverTitle": "De dónde salió {figure}"
+  },
+  "evidence": {
+    "title": "Evidencia · {count, plural, one {# fuente} other {# fuentes}}",
+    "foundSoFar": "Encontrado hasta ahora",
+    "cited": "citada",
+    "show": "Mostrar evidencia",
+    "hide": "Ocultar evidencia",
+    "quote": "“{quote}”",
+    "open": "Abrir ↗",
+    "citationLabel": "Fuente {n}: {site}",
+    "searching": "Buscando en la web…",
+    "searchingFor": "Buscando en la web “{query}”…",
+    "more": "+{count} más"
+  },
+  "sources": {
+    "summary": "Fuentes · {cited} citadas · {more} más",
+    "summaryCited": "Fuentes · {cited} citadas",
+    "summaryNone": "Fuentes · {count, plural, one {# fuente} other {# fuentes}}",
+    "alsoConsulted": "También consultadas",
+    "show": "Mostrar fuentes",
+    "hide": "Ocultar fuentes",
+    "stepMore": "+{count}"
   },
   "markdown": {
     "artifactLocalLinkTitle": "Este archivo está en el panel de artefactos; ábrelo o descárgalo desde ahí",
@@ -800,6 +841,7 @@
   },
   "browser": {
     "close": "Cerrar navegador",
+    "resize": "Cambiar el tamaño del navegador",
     "shared": "Modo navegador",
     "title": "Navegador",
     "unreachable": "No se puede acceder al navegador",
@@ -813,7 +855,6 @@
     "webPaneNote": "Lo que muestra este panel y lo que escribes aquí, incluidas las contraseñas, pasa por Cloudflare y por el servicio de navegador de MindsDB de camino al sitio y de vuelta. Las lecturas de página y capturas de pantalla de {agent} van al proveedor del modelo que atiende tu turno.",
     "unexpectedAddress": "El navegador devolvió una dirección inesperada.",
     "couldNotOpen": "No se pudo abrir el navegador.",
-    "hint": "Tú y {agent} lo comparten. Haz clic en él para tomar el control.",
     "reload": "Recargar la vista del navegador",
     "tryAgain": "Reintentar",
     "slowTitle": "Tu navegador está tardando más de lo normal",
@@ -849,6 +890,7 @@
     "done": "Listo",
     "takeOver": "Tomar el control",
     "newTab": "Pestaña nueva",
+    "closeTab": "Cerrar {tab}",
     "closedTitle": "El navegador de esta tarea está cerrado",
     "closedDescription": "{agent} lo vuelve a abrir cuando lo necesita.",
     "squeezed": "Agranda la ventana para ver la página",
@@ -897,6 +939,7 @@
       "thisTask": "Esta tarea",
       "held": "Tienes este navegador: sus pestañas aparecen cuando lo devuelvas.",
       "showing": "Visible",
+      "closeTab": "Cerrar una pestaña (guardada para después)",
       "closeOthers": "{count, plural, one {Cerrar la otra pestaña (guardada para después)} other {Cerrar las otras # pestañas (guardadas para después)}}",
       "noneMine": "No hay ningún navegador abierto para esta tarea.",
       "reopen": "Reabrir {tab}",
@@ -953,7 +996,13 @@
     "stopListening": "Dejar de escuchar y terminar la llamada",
     "tapForUpdate": "Toca para escuchar cómo va",
     "activityStep": "Ahora: {step}",
-    "activityRequest": "En ello: {request}"
+    "activityRequest": "En ello: {request}",
+    "relayFallback": "La voz de ElevenLabs no responde, así que esta llamada sigue con una voz de GPT-Live.",
+    "librarySubtitle": "Escucha una muestra y elige la voz de tus llamadas.",
+    "groupGptLive": "GPT-Live",
+    "groupElevenLabs": "ElevenLabs",
+    "moreVoices": "Más voces…",
+    "relayFallbackFunds": "Tu saldo es bajo, así que esta llamada sigue con una voz de GPT-Live."
   },
   "connectorDraft": {
     "notSaved": "Plantilla de conector · sin guardar",
@@ -1039,7 +1088,8 @@
     "sent": "Denuncia recibida.",
     "failed": "No se pudo enviar la denuncia. Inténtalo de nuevo.",
     "rateLimited": "Has alcanzado el límite diario de denuncias. Inténtalo más tarde.",
-    "retryAt": "Has alcanzado el límite diario de denuncias. Inténtalo el {when, date, short} a las {when, time, short}."
+    "retryAt": "Has alcanzado el límite diario de denuncias. Inténtalo el {when, date, short} a las {when, time, short}.",
+    "confirmTitle": "¿Denunciar este contenido?"
   },
   "voiceFeed": {
     "title": "Actividad de voz",
@@ -1051,5 +1101,26 @@
     "tierAct": "En pantalla",
     "tierThink": "Desde la pantalla",
     "tierAgent": "Con {agent}"
+  },
+  "voices": {
+    "playSample": "Reproducir una muestra de {name}",
+    "stopSample": "Detener la muestra de {name}",
+    "sampleFailed": "No se pudo reproducir la muestra",
+    "libraryTitle": "Voces",
+    "librarySubtitle": "Escucha una muestra y elige una. Será tu voz predeterminada.",
+    "search": "Buscar voces",
+    "language": "Idioma",
+    "accent": "Acento",
+    "gender": "Género",
+    "any": "Cualquiera",
+    "loadFailed": "No se pudo cargar la lista de voces. Inténtalo de nuevo en un momento.",
+    "loading": "Cargando voces",
+    "none": "Ninguna voz coincide.",
+    "cancel": "Cancelar",
+    "use": "Usar {name}",
+    "choose": "Elige una voz",
+    "more": "Más voces",
+    "answer": "Usa la voz {name} ({id})",
+    "previewUnavailable": "Vista previa no disponible"
   }
 }

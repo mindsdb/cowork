@@ -175,8 +175,15 @@ describe('Sidebar — persistent Cowork / Code workspace switch', () => {
     expect(onToggleCollapsed).toHaveBeenCalledOnce();
   });
 
+  it('is a full-height column on the window edge, not an inset card', () => {
+    const { container } = render(<Sidebar {...baseProps} />);
+    const aside = container.querySelector('.app-sidebar');
+    expect(aside).toHaveClass('h-full', 'border-r');
+    expect(aside.className).not.toMatch(/rounded|shadow|my-\[/);
+  });
+
   it.each([
-    ['the macOS app', { isWeb: false, isMac: () => true }, '86px'],
+    ['the macOS app', { isWeb: false, isMac: () => true }, '104px'],
     ['the web on a Mac', { isWeb: true, isMac: () => true }, '60px'],
     ['the Windows app', { isWeb: false, isMac: () => false }, '60px'],
   ])('sizes the rail in %s so the traffic lights, if any, sit centred over it', (_, platform, width) => {
@@ -444,28 +451,6 @@ describe('Sidebar — head and brand rows', () => {
     rerender(<Sidebar {...baseProps} displayToggle={{ label: 'Display settings', icon: null, onClick }} />);
     fireEvent.click(screen.getByRole('button', { name: 'Display settings' }));
     expect(onClick).toHaveBeenCalledOnce();
-  });
-});
-
-describe('Sidebar — Channels has no standalone entry on either platform (ENG-932)', () => {
-  // ENG-720 gave web a standalone Channels row *because* the web shell hid
-  // Settings entirely, and Channels lives under Settings. ENG-932 makes
-  // Settings reachable on web, so the workaround is removed — shipping both
-  // would leave web with two ways in and desktop with one.
-  beforeEach(() => {
-    hostMock.isWeb = true;
-  });
-
-  it('does not render a standalone Channels nav item in the web build', () => {
-    hostMock.isWeb = true;
-    render(<Sidebar {...baseProps} />);
-    expect(screen.queryByRole('button', { name: 'Channels' })).toBeNull();
-  });
-
-  it('does not render one in the Electron build either (reachable via Settings)', () => {
-    hostMock.isWeb = false;
-    render(<Sidebar {...baseProps} />);
-    expect(screen.queryByRole('button', { name: 'Channels' })).toBeNull();
   });
 });
 

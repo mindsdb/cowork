@@ -15,6 +15,9 @@ vi.mock('electron', () => ({ app: appMock }));
 const startCrashReporterMock = vi.fn();
 vi.mock('./crash-reporter', () => ({ startCrashReporter: () => startCrashReporterMock() }));
 
+const passStartGate = vi.fn(() => true);
+vi.mock('./start-gate', () => ({ passStartGate: () => passStartGate() }));
+
 const buildKindMock = vi.fn();
 const devUserDataMock = vi.fn<(hasSwitch: boolean) => string | null>(() => null);
 vi.mock('./cowork-home', () => ({ buildKind: () => buildKindMock(), devUserDataDir: (h: boolean) => devUserDataMock(h) }));
@@ -52,6 +55,15 @@ describe('app-identity — per-channel app name (userData isolation)', () => {
 });
 
 describe('app-identity — a dev home keeps its own Electron data', () => {
+  it('checks the custom home before Electron uses it for its lock', async () => {
+    devUserDataMock.mockReturnValueOnce('/tmp/override/electron');
+    passStartGate.mockReturnValueOnce(false);
+    appMock.setPath.mockClear();
+    await loadForKind('dev');
+    expect(passStartGate).toHaveBeenCalledOnce();
+    expect(appMock.setPath).not.toHaveBeenCalled();
+  });
+
   it('moves userData into COWORK_DEV_HOME when cowork-home says so, and leaves it otherwise', async () => {
     devUserDataMock.mockReturnValueOnce('/dev-home/electron');
     appMock.setPath.mockClear();

@@ -76,10 +76,14 @@
     "disclosureScreen": "O texto da tela e de acessibilidade vai para o seu provedor de modelos ({provider}).",
     "disclosureMasked": "Só enquanto um pedido é executado: imagens da sua tela, com os campos de senha cobertos, e o texto do app em primeiro plano.",
     "disclosureVoice": "Sua voz vai para o MindsHub só durante uma chamada, para virar texto.",
-    "disclosureSafety": "As verificações de segurança usam {decider, select, own {o modelo de decisão da sua organização} mindshub {o Jev do MindsHub} other {nenhum modelo}}. Por padrão, só excluir algo pergunta antes; escolha mais em “Perguntar antes de”.",
+    "disclosureSafety": "As verificações de segurança usam {decider, select, own {o modelo de decisão da sua organização} mindshub {o Jev do MindsHub} other {nenhum modelo}}. Por padrão, excluir algo e enviar, publicar ou ligar perguntam antes; altere isso em “Perguntar antes de”.",
     "yourProvider": "seu provedor",
     "askBeforeTitle": "Perguntar antes de",
     "askBeforeHelp": "{agent} clica e digita sem perguntar, exceto no que você ativar aqui. Nesses casos, pergunta uma vez, na tela e em voz alta.",
+    "showOrbTitle": "Mostrar o orbe ao agir",
+    "showOrbHelp": "Enquanto {agent} usa seu computador por voz, um pequeno orbe voa até o que ele vai clicar ou onde vai digitar e mostra o que faz ali.",
+    "askAntonScreenTitle": "Perguntar antes de {agent} usar a tela",
+    "askAntonScreenHelp": "Quando {agent} precisa da sua tela para o próprio trabalho, ele espera você parar de digitar e então continua. Ative para que ele pergunte antes.",
     "askDelete": "Excluir algo",
     "askBuy": "Comprar ou pagar",
     "askSend": "Enviar, publicar ou ligar",
@@ -139,6 +143,26 @@
     "ask": "Pergunte sobre isto",
     "askSend": "Perguntar",
     "open": "Abrir no Cowork",
-    "close": "Fechar"
+    "close": "Fechar",
+    "askPlaceholder": "Pergunte qualquer coisa…",
+    "generating": "Criando o widget",
+    "waiting": "Aguardando a primeira atualização…",
+    "failed": "Não foi possível criar o widget.",
+    "dismiss": "Dispensar",
+    "updateFailed": "Não foi possível alterar o widget; ele continua como estava.",
+    "minimize": "Minimizar"
+  },
+  "dock": {
+    "label": "{count, plural, one {# widget minimizado} other {# widgets minimizados}}",
+    "title": "Minimizados · {count}",
+    "untitled": "Widget sem título",
+    "restore": "Restaurar {title} ({status})",
+    "close": "Fechar {title}",
+    "status": {
+      "compiling": "gerando",
+      "updating": "atualizando",
+      "ready": "pronto",
+      "failed": "falhou"
+    }
   }
 }

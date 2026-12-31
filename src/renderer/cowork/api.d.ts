@@ -323,11 +323,14 @@ export function readProjectFile(projectName: string, path: string): Promise<any>
 export function listSharedProjectFiles(projectId: string): Promise<any>;
 export function readSharedProjectFile(projectId: string, path: string): Promise<any>;
 export function downloadSharedProjectFile(projectId: string, path: string): Promise<Blob>;
-/** The server's answer plus `url`, the absolute iframe src ('' when it sent no `relUrl`). */
+/**
+ * The server's answer plus `url`, the absolute iframe src ('' when it sent no
+ * `relUrl`), and `previewUrl`, the page on the preview listener ('' without one).
+ */
 export function mountProjectFilePreview(
   projectName: string,
   path: string,
-): Promise<{ url: string; [key: string]: any }>;
+): Promise<{ url: string; previewUrl: string; [key: string]: any }>;
 export function projectFileDownloadUrl(projectName: string, path: string): string;
 export function writeProjectFile(projectName: string, path: string, content?: string | null): Promise<any>;
 /** A file of a type the server refuses is left out and comes back as a refused result. */
@@ -365,6 +368,8 @@ export interface ArtifactPreviewMount {
   port: number | null;
   /** Absolute iframe src for a static preview, '' for a proxy one. */
   url: string;
+  /** The static page on the preview listener, '' when the server sent none. */
+  previewUrl: string;
   proxyUrl: string;
   serveUrl: string;
   publishedUrl: string;
@@ -442,6 +447,12 @@ export interface RecommendedModels {
   routerModels?: string[];
   /** The catalog's `default_for: ["image"]` model, when it declares one. */
   imageModelDefault?: string;
+  /** Video models the person's providers serve (ENG-6075), never in a chat bucket. */
+  videoModels?: string[];
+  /** The catalog's default video model, when it declares one. */
+  videoModelDefault?: string;
+  /** Whether video can be generated now, and why not (ENG-6075). */
+  video?: { available: boolean; reason: string | null; message?: string; model: string | null; profile?: Record<string, unknown> };
   [key: string]: unknown;
 }
 
@@ -522,6 +533,13 @@ export function testDecisionModel(target?: {
   url?: string | null;
   apiKey?: string | null;
   model?: string | null;
+}): Promise<{ ok: boolean; error: string | null; ms?: number }>;
+/** Runs one search through the web search provider given, or the stored one where left out
+ *  (a key of '***' is the stored one; a baseUrl of '' is the provider's own endpoint). */
+export function testWebSearch(target?: {
+  provider?: 'mindshub' | 'exa' | 'brave' | null;
+  baseUrl?: string | null;
+  apiKey?: string | null;
 }): Promise<{ ok: boolean; error: string | null; ms?: number }>;
 /** '' on the web and on any failure. */
 export function revealSettingKey(name: string): Promise<string>;
@@ -778,6 +796,17 @@ export interface SavedConnectorResult {
   user_label?: string | null;
 }
 
+export interface ToolContextTool { name: string; description: string; est_tokens: number }
+export interface ConnectionToolContext {
+  engine: string;
+  name: string;
+  tools: ToolContextTool[];
+  est_tokens: number;
+  error: 'unavailable' | null;
+}
+export function fetchConnectionToolContext(
+  disabledConnections?: { engine: string; name: string; datasource_id?: number }[],
+): Promise<ConnectionToolContext[] | null>;
 /**
  * Never rejects: a failed read is an empty list. `includeUnavailable` also
  * lists connectors the hosted build can't run, flagged `cloud_available: false`.
@@ -1000,9 +1029,6 @@ export function voiceSessionHeaders(): Promise<Record<string, string>>;
 export function startVoiceSession(sdp: string, voice?: string | null, mode?: string | null, headers?: Record<string, string> | null): Promise<any>;
 /** One step of the call's operator: resolves to the model's next turn (`{ content, tool_calls }`). */
 export function voiceOperate(messages: unknown[], snapshot: unknown, widgets?: unknown, taskState?: unknown): Promise<any>;
-export interface DecideCall { id: string; name: string; arguments: Record<string, any>; p: number }
-export function decide(args: { tools: unknown[]; state: unknown; images?: string[]; model?: string; threshold?: number; purpose?: string; signal?: AbortSignal }): Promise<{ tool_calls: DecideCall[]; ms?: number; model?: string; fast_path?: boolean }>;
-export function toolCallsOf(answer: unknown): DecideCall[];
 export function operatorRound(headers: { get(name: string): string | null } | null | undefined): { route: string; model: string; ms: number | null } | null;
 
 /** Web only. Resolves `{ session_id }`. */
@@ -1023,30 +1049,6 @@ export function declineBrowserStep(sessionId: string, pendingId: string): Promis
 export function signOutOfBrowserSites(): Promise<{ cleared: boolean }>;
 /** Web only: a fresh viewer link for one session. */
 export function embedBrowser(sessionId: string): Promise<BrowserEmbed>;
-
-// ─── Channels ────────────────────────────────────────────────────────────────
-
-/** Never rejects: a failed read is an empty list. */
-export function fetchChannelPlugins(): Promise<any[]>;
-/** Never rejects: a failed read answers zero counts and no channels. */
-export function fetchChannelStatus(): Promise<any>;
-/** Never rejects: a failed read is an empty list. */
-export function fetchChannelInstallations(): Promise<any[]>;
-/** `{ harness, options }`. Never rejects: a failed read answers '' and no options. */
-export function fetchChannelAgent(): Promise<any>;
-export function setChannelAgent(harness: string): Promise<any>;
-export function fetchChannelConfig(channelType: string): Promise<any>;
-export function saveChannelConfig(channelType: string, values?: Record<string, unknown> | null): Promise<any>;
-export function deleteChannelConfig(channelType: string): Promise<any>;
-export function reloadChannel(channelType: string): Promise<any>;
-export function setupChannel(channelType: string): Promise<any>;
-export function teardownChannel(channelType: string): Promise<any>;
-export function testChannelConnection(channelType: string): Promise<any>;
-/** Never rejects: a failed read is an empty list. Without a channel type, every channel's bindings. */
-export function fetchChannelBindings(channelType?: string | null): Promise<any[]>;
-export function createChannelBinding(payload?: Record<string, unknown> | null): Promise<any>;
-export function updateChannelBinding(bindingId: string, patch?: Record<string, unknown> | null): Promise<any>;
-export function deleteChannelBinding(bindingId: string): Promise<any>;
 
 // ─── Attachments And Context ─────────────────────────────────────────────────
 
@@ -1221,15 +1223,11 @@ export function reportArtifactContent(projectId: string, artifactId: string): Pr
 export function saveDecisionModel(id: string): Promise<any>;
 /** GET /computer/status: Computer control's switch and voice; null when it can't be read. */
 export function fetchComputerStatus(options?: { timeoutMs?: number }): Promise<Record<string, any> | null>;
-/** POST /voice/consult: a plan or help for a stuck computer task; `unavailable` on an older server. */
-export function voiceConsult(body: Record<string, unknown>): Promise<Record<string, any>>;
-/** POST /voice/consult/outcome: whether a consult's advice worked. */
-export function voiceConsultOutcome(id: string, worked: boolean): Promise<void>;
 /** Voice computer control v2 (ENG-5836): POST /voice/v2/{job}; {unavailable: true} when the server can't serve it. */
 export const VOICE_V2_JOBS: readonly string[];
 export function voiceV2(job: string, body?: Record<string, unknown>): Promise<Record<string, any>>;
+/** ENG-5836 computer-api.1: the goal, the map and the steps so far in; one tool call out ({unavailable: true} on any
+ * failure, with `missing` when the server has no /voice/next). */
+export function voiceNext(body: Record<string, unknown>): Promise<Record<string, any>>;
 /** ENG-5836: tells the server a new stop epoch for Anton's desktop work (its runs end); true when it took it. */
 export function voiceAntonEpoch(body?: Record<string, unknown>): Promise<boolean>;
-export function voiceExtract(body: { goal: string; read: { app: string; lines: string[] }; recent?: string[] }): Promise<{ found: Record<string, string>; missing: string[]; note: string }>;
-export const EXTRACT_LIMITS: { goal: number; app: number; lines: number; line: number; recent: number; said: number };
-export function extractBody(body: { goal: string; read: { app: string; lines: string[] }; recent?: string[] }): { goal: string; read: { app: string; lines: string[] }; recent: string[] };

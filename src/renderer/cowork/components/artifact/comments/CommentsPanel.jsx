@@ -278,9 +278,7 @@ export function CommentsPanel({
                 bg-transparent text-ink-3 hover:text-ink font-[inherit]
                 data-[pressed]:bg-surface data-[pressed]:text-ink"
               style={{
-                boxShadow: tab === value
-                  ? '0 1px 2px rgba(0,0,0,0.06), 0 0 0 0.5px rgba(39,39,42,0.08)'
-                  : 'none',
+                boxShadow: tab === value ? 'var(--toggle-selected-shadow)' : 'none',
               }}
             >
               {label}

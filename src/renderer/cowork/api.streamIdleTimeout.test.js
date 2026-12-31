@@ -584,3 +584,65 @@ describe('streamNewSession idle-stall cancel', () => {
     expect(cancelBodies).toEqual([]);
   });
 });
+
+// A phone that left the app, or a tab in the background, can lose the
+// connection without an error (ENG-6107): coming back to a silent reader ends
+// it as a drop the app recovers at once, instead of waiting out the idle window.
+describe('a stream the page left behind', () => {
+  const setVisibility = (state) => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+    document.dispatchEvent(new Event('visibilitychange'));
+  };
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
+  });
+
+  const open = () => {
+    let signal;
+    vi.stubGlobal('fetch', vi.fn(async (_url, options) => {
+      signal = options.signal;
+      return { ok: true, status: 200, body: silentBody(() => signal) };
+    }));
+    const outcome = { value: null };
+    streamNewSession('hi', {
+      onError: (message, event) => { outcome.value = { kind: 'error', message, event }; },
+      onDone: () => { outcome.value = { kind: 'done' }; },
+    });
+    return outcome;
+  };
+
+  it('ends as a drop to recover at once when the page comes back to a silent connection', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    const outcome = open();
+    await vi.advanceTimersByTimeAsync(0);
+    setVisibility('hidden');
+    await vi.advanceTimersByTimeAsync(20_000);
+    setVisibility('visible');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(outcome.value?.kind).toBe('error');
+    expect(outcome.value.event).toMatchObject({ code: 'stream_error', woke: true });
+  });
+
+  it('keeps a stream that came back after only a moment away', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    const outcome = open();
+    await vi.advanceTimersByTimeAsync(16_000);
+    setVisibility('hidden');
+    await vi.advanceTimersByTimeAsync(2_000);
+    setVisibility('visible');
+    window.dispatchEvent(new Event('focus'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(outcome.value).toBeNull();
+  });
+
+  it('ends a silent stream when the network comes back', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    const outcome = open();
+    await vi.advanceTimersByTimeAsync(16_000);
+    window.dispatchEvent(new Event('online'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(outcome.value?.event).toMatchObject({ code: 'stream_error', woke: true });
+  });
+});

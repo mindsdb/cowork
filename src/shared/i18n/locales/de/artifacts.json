@@ -160,7 +160,8 @@
       "edit": "Bearbeiten",
       "editAriaLabel": "Kommentar bearbeiten",
       "pinned": "angeheftet",
-      "pinnedTip": "An eine bestimmte Stelle des Artefakts angeheftet. Klicke auf den Kommentar, um dorthin zu gelangen."
+      "pinnedTip": "An eine bestimmte Stelle des Artefakts angeheftet. Klicke auf den Kommentar, um dorthin zu gelangen.",
+      "timeTip": "Ein Zeitpunkt oder Abschnitt des Videos. Klicken Sie auf den Kommentar, um dorthin zu gelangen."
     },
     "errors": {
       "load": "Kommentare konnten nicht geladen werden",
@@ -417,6 +418,8 @@
     "csvShownOfTotal": "Die ersten {count, number} von {total, number} Zeilen werden angezeigt."
   },
   "header": {
+    "expandColumn": "Erweitern",
+    "showChat": "Chat anzeigen",
     "showInFinder": "Im Finder anzeigen",
     "downloadPageOnly": "Nur die Seite herunterladen",
     "showInFolder": "Im Ordner anzeigen",
@@ -513,8 +516,6 @@
     "discardTitle": "Diesen Vorschlag verwerfen?",
     "discardMessage": "Die Änderung des Agents bleibt im Verlauf dieses Artefakts erhalten, aber der Vorschlag wird geschlossen und nicht angewendet.",
     "discardFailed": "Dieser Vorschlag konnte nicht verworfen werden.",
-    "deleteTitle": "Artefakt löschen?",
-    "deleteMessage": "„{title}“ wird endgültig gelöscht. Dies kann nicht rückgängig gemacht werden.",
     "changedElsewhere": "Dieses Artefakt wurde geändert. Neu laden",
     "changePublished": "Veröffentlicht",
     "frontendBeforePublish": "Die Seite zeigt die Daten, mit denen sie erstellt wurde. Live-Daten gibt es, sobald die App veröffentlicht ist, in wenigen Minuten.",
@@ -615,7 +616,6 @@
     "allModels": "Alle Modelle",
     "newComparison": "Neuer Vergleich",
     "historyTitle": "Vergleiche",
-    "historySubtitle": "Ihre bisherigen Modellvergleiche ansehen.",
     "search": "Prompts und Modelle suchen",
     "modelFilter": "Modell",
     "openComparison": "Vergleich öffnen: {title}",
@@ -748,7 +748,13 @@
     "comment": {
       "onArtifact": "Bearbeite diesen Kommentar zum Artefakt:",
       "onText": "Bearbeite diesen Kommentar zum Text „{quote}“:",
-      "onElement": "Bearbeite diesen Kommentar zum Element `{selector}`:"
+      "onElement": "Bearbeite diesen Kommentar zum Element `{selector}`:",
+      "onTime": "{scope}, bearbeite diesen Kommentar:",
+      "onScope": "Bearbeite diesen Kommentar:"
+    },
+    "scope": {
+      "label": "Was geändert werden soll",
+      "sentAt": "Zu {range}:"
     }
   },
   "stats": {
@@ -960,6 +966,7 @@
     "linkSettings": "Link",
     "requirePassword": "Passwort verlangen",
     "publishAsWebsite": "Als Website veröffentlichen",
+    "editorsNote": "Bearbeiter können dieses Dokument ändern, wenn sie auch das Projekt sehen können. Wenn Sie es per Link teilen, können sie es nicht mehr bearbeiten.",
     "orgSkillRoleHint": "Alle können ihn nutzen. Einen Skill zu ändern, der mit allen geteilt ist, erfordert die Berechtigung Ihrer Organisation, ihre Skills zu bearbeiten.",
     "roles": {
       "owner": "Inhaber",
@@ -987,5 +994,189 @@
     "linkSettingsHint": "Passwort und weitere Link-Einstellungen",
     "moreSettings": "Weitere Einstellungen",
     "advancedSettings": "Erweiterte Einstellungen"
+  },
+  "column": {
+    "resize": "Artefaktgröße ändern"
+  },
+  "video": {
+    "player": "Video",
+    "controls": "Videosteuerung",
+    "play": "Abspielen",
+    "pause": "Pausieren",
+    "mute": "Stummschalten",
+    "unmute": "Ton einschalten",
+    "volume": "Lautstärke",
+    "fullscreen": "Vollbild",
+    "exitFullscreen": "Vollbild beenden",
+    "loading": "Video wird geladen…",
+    "failed": "Das Video konnte nicht geladen werden.",
+    "timeline": "Zeitleiste",
+    "timelineValue": "{time} von {duration}",
+    "timelineValueScene": "{time} von {duration}, Szene {scene}",
+    "markers": "Kommentare auf der Zeitleiste",
+    "markerLabel": "Kommentar {when}: {text}",
+    "sceneLabel": "Szene {label}, {range}",
+    "selection": "Ausgewählt: {range}",
+    "clearSelection": "Auswahl aufheben",
+    "commentAt": "Bei {time} kommentieren",
+    "commentRange": "{range} kommentieren",
+    "version": "Version",
+    "shortcutsHelp": "Leertaste oder K spielt ab und pausiert. Die Pfeiltasten links und rechts springen 5 Sekunden, J und L 10 Sekunden, Komma und Punkt ein Einzelbild. Bild auf und Bild ab springen zur vorherigen und nächsten Szene. I und O markieren Anfang und Ende eines Abschnitts, Escape hebt ihn auf. M schaltet stumm, F wechselt ins Vollbild.",
+    "spokenMoment": "bei {time}",
+    "spokenRange": "von {start} bis {end}",
+    "scopeLine": "Bei {range}",
+    "scopeLineScenes": "Bei {range} ({count, plural, one {Szene} other {Szenen}}: {scenes})",
+    "scope": {
+      "whole": "Ganzes Video",
+      "at": "Bei {time}",
+      "range": "Nur {range}",
+      "onTrack": "{track} · {scope}",
+      "trackWhole": "ganz"
+    },
+    "insert": {
+      "at": "Clip bei {time} einfügen",
+      "over": "Clip über {range} einfügen",
+      "title": "Clip einfügen",
+      "atLabel": "Bei {time}",
+      "overLabel": "Über {range}",
+      "source": "Herkunft des Clips",
+      "generate": "Clip generieren",
+      "existing": "Clips in diesem Projekt",
+      "loadingClips": "Clips des Projekts werden geladen…",
+      "noClips": "In diesem Projekt gibt es noch keine Videoclips.",
+      "insert": "Einfügen",
+      "request": "Füge den Clip {path} bei {time} ein"
+    },
+    "generate": {
+      "title": "Videoclip generieren",
+      "mode": "Modus",
+      "modes": {
+        "new": "Neuer Clip",
+        "continue": "Fortsetzen",
+        "edit": "Bearbeiten"
+      },
+      "modeHints": {
+        "new": "Ein Clip aus dem Prompt und den Referenzen.",
+        "continue": "Ein Clip, der am Ende des Videos anschließt.",
+        "edit": "Das Video, geändert wie im Prompt beschrieben."
+      },
+      "prompt": "Prompt",
+      "promptPlaceholder": "Ein langsamer Schwenk über eine Stadt in der Abenddämmerung…",
+      "promptHint": "Nennen Sie Referenzen im Prompt über ihre Tags, etwa @Image1 oder @Video1.",
+      "references": "Referenzen",
+      "removeReference": "{tag} entfernen, {name}",
+      "upload": "Hochladen",
+      "currentFrame": "Einzelbild bei {time}",
+      "frameName": "Einzelbild bei {time}",
+      "selectedRange": "Abschnitt {range}",
+      "wholeVideo": "Das ganze Video",
+      "rangeName": "Abschnitt {range}",
+      "fromArtifacts": "Aus Artefakten",
+      "duration": "Dauer (Sekunden)",
+      "ratio": "Seitenverhältnis",
+      "moderation": "Moderation",
+      "moderationLevels": {
+        "auto": "Automatisch",
+        "low": "Niedrig"
+      },
+      "costNote": "Die Generierung wird pro Sekunde Video abgerechnet und ist nicht durch Zero Data Retention abgedeckt.",
+      "generating": "Wird generiert… {elapsed} (meist 1 bis 4 Minuten)",
+      "done": "Der Clip ist fertig.",
+      "kept": "Der Clip ist im Projekt gespeichert.",
+      "result": "Generierter Clip",
+      "stopWatching": "Nicht mehr warten",
+      "close": "Schließen",
+      "generate": "Generieren",
+      "again": "Weiteren generieren",
+      "keep": "Im Projekt behalten",
+      "needsPrompt": "Beschreiben Sie zuerst den Clip.",
+      "needsVideo": "Fortsetzen und Bearbeiten brauchen ein Video: Öffnen Sie eines in der Vorschau oder fügen Sie eine Videoreferenz hinzu.",
+      "tooMany": "{kind, select, image {Zu viele Bilder: höchstens {max}.} video {Zu viele Videos: höchstens {max}.} other {Zu viele Audiodateien: höchstens {max}.}}",
+      "unsupportedFile": "„{name}“ kann keine Referenz sein. Verwenden Sie PNG-, JPEG- oder WebP-Bilder, MP4-, MOV- oder M4V-Video oder MP3-, WAV-, M4A- oder Ogg-Audio.",
+      "uploadFailed": "Die Datei konnte nicht hochgeladen werden.",
+      "unavailable": "Für die Videogenerierung ist ein Videomodell nötig. Wählen Sie eines in den Einstellungen unter „Agent“.",
+      "errors": {
+        "policy": "Die Inhaltsrichtlinie des Anbieters hat diesen Clip abgelehnt. Versuchen Sie einen anderen Prompt.",
+        "overloaded": "Der Videodienst ist ausgelastet. Versuchen Sie es in einer Minute erneut.",
+        "zdr": "Ihre Organisation verlangt Zero Data Retention, was die Videogenerierung nicht bieten kann.",
+        "zdrUnknown": "Die Videogenerierung ist gerade nicht verfügbar: Zero Data Retention konnte nicht geprüft werden. Versuchen Sie es gleich noch einmal.",
+        "noModel": "Kein Videomodell festgelegt. Wählen Sie eines in den Einstellungen.",
+        "disabled": "Die Videogenerierung ist für Ihre Organisation deaktiviert.",
+        "notOnMindsHub": "Für die Videogenerierung wird MindsHub als Modellanbieter benötigt.",
+        "cutOnDesktop": "Einzelbilder und Ausschnitte eines Videos werden in der Desktop-App geschnitten. Fügen Sie hier das ganze Video als Referenz hinzu.",
+        "rateLimited": "Zu viele Clips gleichzeitig. Versuchen Sie es in einer Minute erneut.",
+        "failed": "Der Clip konnte nicht generiert werden.",
+        "projectRequired": "Zum Behalten eines Clips ist ein Projekt nötig. Öffnen Sie ein Projekt, um Clips zu behalten.",
+        "notFoundAfterStart": "Der Clip ist nicht unter Ihren letzten Clips aufgetaucht. Sie können ihn erneut senden.",
+        "referencesTooLarge": "Die Referenzen sind zusammen größer als 45 MB, das Maximum für einen Clip. Entfernen Sie einige oder verwenden Sie kürzere oder kleinere Dateien.",
+        "needsConform": "Um dieses Video hier fortzusetzen oder zu bearbeiten, muss es 24 fps in der Größe des Clips haben und 4 bis 30 Sekunden lang sein. Bitten Sie Anton, es so neu zu exportieren, oder nutzen Sie die Desktop-App.",
+        "referenceTooLong": "Dieses Video ist länger als 30 Sekunden, das Maximum zum Fortsetzen oder Bearbeiten. Wählen Sie einen kürzeren Ausschnitt oder ein kürzeres Video.",
+        "referenceTooShort": "Dieses Video ist kürzer als 4 Sekunden, das Minimum zum Fortsetzen oder Bearbeiten. Wählen Sie einen längeren Ausschnitt oder ein längeres Video."
+      },
+      "mayHaveStarted": "Die Anfrage blieb ohne Antwort, aber der Clip wird möglicherweise noch erstellt. Ihre letzten Clips werden geprüft…",
+      "keepNeedsProject": "Öffnen Sie ein Projekt, um Clips zu behalten. Diesen können Sie sich hier ansehen.",
+      "referencesTooLarge": "Mit „{name}“ wären die Referenzen zusammen größer als {mb} MB, das Maximum für einen Clip.",
+      "referencesLimit": "Insgesamt bis zu {mb} MB an Referenzen.",
+      "needsConformHint": "Fortsetzen und Bearbeiten brauchen dieses Video mit 24 fps in der Größe des Clips und 4 bis 30 Sekunden lang. Bitten Sie Anton, es so neu zu exportieren, oder nutzen Sie die Desktop-App."
+    },
+    "scopeLineTrack": "{track}, {range}",
+    "scopeLineTrackScenes": "{track}, {range} ({count, plural, one {Szene} other {Szenen}}: {scenes})",
+    "scopeLineTrackWhole": "{track}, ganzes Video",
+    "sound": {
+      "scopeWhole": "{track} · ganz",
+      "volume": "Lautstärke",
+      "percent": "{percent}%",
+      "newTrack": "Neuer Track…",
+      "useSimple": "Einfache Melodie verwenden",
+      "useGenerated": "Generierte Musik verwenden",
+      "changeVoice": "Stimme ändern…",
+      "speed": "Tempo",
+      "speedValue": "{speed}×",
+      "lanes": "Tonspuren",
+      "pick": "Nur zur Spur {track} fragen",
+      "unpick": "Zum ganzen Video fragen",
+      "lineLabel": "Sprecherstimme {when}: {text}",
+      "inMix": "{track} in der Vorschau",
+      "options": "Optionen für {track}",
+      "apply": "Anwenden",
+      "moodLabel": "Wie soll der neue Track klingen?",
+      "moodPlaceholder": "Ruhiger, mit langsamem Aufbau",
+      "cancel": "Abbrechen",
+      "makeTrack": "Track erstellen",
+      "lineTitle": "Zeile der Sprecherstimme, {range}",
+      "respeak": "Neu sprechen",
+      "trackNames": {
+        "music": "Musik",
+        "voice": "Stimme",
+        "sfx": "Effekte"
+      },
+      "trackLong": {
+        "music": "Musik",
+        "voice": "Sprecherstimme",
+        "sfx": "Soundeffekte"
+      },
+      "phrase": {
+        "off": "{track} aus",
+        "on": "{track} an",
+        "volume": "{track} mit {percent} % Lautstärke",
+        "speed": "{track} mit {speed}× Tempo"
+      },
+      "request": {
+        "apply": "Mische nur den Ton neu und behalte das Bild: {changes}.",
+        "newMusic": "Erstelle einen neuen Musiktrack für dieses Video.",
+        "newMusicMood": "Erstelle einen neuen Musiktrack für dieses Video: {mood}",
+        "musicGenerated": "Verwende generierte Musik für dieses Video.",
+        "musicSimple": "Verwende die einfache eingebaute Melodie als Musik für dieses Video.",
+        "voice": "Ändere die Sprecherstimme zu {name} (Stimm-ID {id}).",
+        "line": "Sprich diese Zeile der Sprecherstimme neu: „{text}“",
+        "addMusic": "Füge diesem Video Musik hinzu.",
+        "addVoice": "Füge diesem Video eine Sprecherstimme hinzu."
+      },
+      "add": {
+        "music": "Musik",
+        "voice": "Sprecherstimme"
+      },
+      "stemsUnavailable": "Eine Tonspur wurde nicht geladen, daher spielt die Vorschau den eigenen Mix des Videos. Angewendete Änderungen mischen ihn trotzdem neu."
+    }
   }
 }

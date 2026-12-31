@@ -160,7 +160,8 @@
       "edit": "編集",
       "editAriaLabel": "コメントを編集",
       "pinned": "ピン留め",
-      "pinnedTip": "アーティファクトの特定の箇所にピン留めされています。コメントをクリックするとその場所に移動します。"
+      "pinnedTip": "アーティファクトの特定の箇所にピン留めされています。コメントをクリックするとその場所に移動します。",
+      "timeTip": "動画の特定の時点または範囲です。コメントをクリックするとその場所に移動します。"
     },
     "errors": {
       "load": "コメントを読み込めませんでした",
@@ -417,6 +418,8 @@
     "csvShownOfTotal": "全{total, number}行のうち最初の{count, number}行を表示しています。"
   },
   "header": {
+    "expandColumn": "拡大表示",
+    "showChat": "チャットを表示",
     "showInFinder": "Finderで表示",
     "downloadPageOnly": "ページのみダウンロード",
     "showInFolder": "フォルダで表示",
@@ -513,8 +516,6 @@
     "discardTitle": "この提案を破棄しますか？",
     "discardMessage": "エージェントの変更はこのアーティファクトの履歴に残りますが、提案は終了し、適用されません。",
     "discardFailed": "その提案を破棄できませんでした。",
-    "deleteTitle": "アーティファクトを削除しますか？",
-    "deleteMessage": "「{title}」は完全に削除されます。この操作は取り消せません。",
     "changedElsewhere": "このアーティファクトは変更されました。再読み込み",
     "changePublished": "公開しました",
     "frontendBeforePublish": "作成時のデータでページを表示しています。ライブデータはアプリの公開後（数分以内）に始まります。",
@@ -615,7 +616,6 @@
     "allModels": "すべてのモデル",
     "newComparison": "新しい比較",
     "historyTitle": "比較",
-    "historySubtitle": "過去のモデル比較を表示します。",
     "search": "プロンプトとモデルを検索",
     "modelFilter": "モデル",
     "openComparison": "比較を開く：{title}",
@@ -748,7 +748,13 @@
     "comment": {
       "onArtifact": "アーティファクトへのこのコメントに対応してください：",
       "onText": "テキスト「{quote}」へのこのコメントに対応してください：",
-      "onElement": "要素 `{selector}` へのこのコメントに対応してください："
+      "onElement": "要素 `{selector}` へのこのコメントに対応してください：",
+      "onTime": "{scope}へのこのコメントに対応してください：",
+      "onScope": "このコメントに対応してください："
+    },
+    "scope": {
+      "label": "変更する範囲",
+      "sentAt": "{range}について："
     }
   },
   "stats": {
@@ -960,6 +966,7 @@
     "linkSettings": "リンク",
     "requirePassword": "パスワードを必須にする",
     "publishAsWebsite": "ウェブサイトとして公開",
+    "editorsNote": "編集者は、プロジェクトも表示できる場合にこのドキュメントを変更できます。リンクで共有すると、編集できなくなります。",
     "orgSkillRoleHint": "全員が使用できます。全員と共有されたスキルを変更するには、組織のスキルを編集する権限が必要です。",
     "roles": {
       "owner": "オーナー",
@@ -987,5 +994,189 @@
     "linkSettingsHint": "パスワードとその他のリンク設定",
     "moreSettings": "その他の設定",
     "advancedSettings": "詳細設定"
+  },
+  "column": {
+    "resize": "アーティファクトのサイズを変更"
+  },
+  "video": {
+    "player": "動画",
+    "controls": "動画のコントロール",
+    "play": "再生",
+    "pause": "一時停止",
+    "mute": "ミュート",
+    "unmute": "ミュートを解除",
+    "volume": "音量",
+    "fullscreen": "全画面表示",
+    "exitFullscreen": "全画面表示を終了",
+    "loading": "動画を読み込み中…",
+    "failed": "動画を読み込めませんでした。",
+    "timeline": "タイムライン",
+    "timelineValue": "{time} / {duration}",
+    "timelineValueScene": "{time} / {duration}、シーン{scene}",
+    "markers": "タイムライン上のコメント",
+    "markerLabel": "{when}のコメント：{text}",
+    "sceneLabel": "シーン{label}、{range}",
+    "selection": "選択範囲：{range}",
+    "clearSelection": "選択を解除",
+    "commentAt": "{time}にコメント",
+    "commentRange": "{range}にコメント",
+    "version": "バージョン",
+    "shortcutsHelp": "スペースキーまたはKで再生と一時停止を切り替えます。左右の矢印キーで5秒、JとLで10秒、カンマとピリオドで1フレーム移動します。PageUpとPageDownで前後のシーンに移動します。IとOで範囲の開始と終了を指定し、Escapeで解除します。Mでミュート、Fで全画面表示になります。",
+    "spokenMoment": "{time}の時点",
+    "spokenRange": "{start}から{end}まで",
+    "scopeLine": "{range}の箇所",
+    "scopeLineScenes": "{range}の箇所（{count, plural, other {シーン}}：{scenes}）",
+    "scope": {
+      "whole": "動画全体",
+      "at": "{time}の時点",
+      "range": "{range}のみ",
+      "onTrack": "{track} · {scope}",
+      "trackWhole": "全体"
+    },
+    "insert": {
+      "at": "{time}にクリップを挿入",
+      "over": "{range}にクリップを挿入",
+      "title": "クリップを挿入",
+      "atLabel": "{time}の時点",
+      "overLabel": "{range}の範囲",
+      "source": "クリップの入手元",
+      "generate": "クリップを生成",
+      "existing": "このプロジェクトのクリップ",
+      "loadingClips": "プロジェクトのクリップを読み込み中…",
+      "noClips": "このプロジェクトにはまだ動画クリップがありません。",
+      "insert": "挿入",
+      "request": "クリップ {path} を {time} に挿入して"
+    },
+    "generate": {
+      "title": "動画クリップを生成",
+      "mode": "モード",
+      "modes": {
+        "new": "新規クリップ",
+        "continue": "続き",
+        "edit": "編集"
+      },
+      "modeHints": {
+        "new": "プロンプトと参照素材からクリップを作成します。",
+        "continue": "動画の終わりから続くクリップを作成します。",
+        "edit": "プロンプトの指示どおりに動画を変更します。"
+      },
+      "prompt": "プロンプト",
+      "promptPlaceholder": "夕暮れの街をゆっくりとパンするショット…",
+      "promptHint": "プロンプトでは、@Image1や@Video1のようなタグで参照素材を指定します。",
+      "references": "参照素材",
+      "removeReference": "{tag}（{name}）を削除",
+      "upload": "アップロード",
+      "currentFrame": "{time}のフレーム",
+      "frameName": "{time}のフレーム",
+      "selectedRange": "範囲 {range}",
+      "wholeVideo": "動画全体",
+      "rangeName": "範囲 {range}",
+      "fromArtifacts": "アーティファクトから",
+      "duration": "長さ（秒）",
+      "ratio": "アスペクト比",
+      "moderation": "モデレーション",
+      "moderationLevels": {
+        "auto": "自動",
+        "low": "低"
+      },
+      "costNote": "生成は動画の秒数単位で課金され、データ保持ゼロの対象外です。",
+      "generating": "生成中… {elapsed}（通常1〜4分かかります）",
+      "done": "クリップの準備ができました。",
+      "kept": "クリップをプロジェクトに保存しました。",
+      "result": "生成されたクリップ",
+      "stopWatching": "待機をやめる",
+      "close": "閉じる",
+      "generate": "生成",
+      "again": "もう1つ生成",
+      "keep": "プロジェクトに保存",
+      "needsPrompt": "先にクリップの内容を入力してください。",
+      "needsVideo": "「続き」と「編集」には動画が必要です。動画をプレビューするか、動画の参照素材を追加してください。",
+      "tooMany": "{kind, select, image {画像が多すぎます。最大{max}個までです。} video {動画が多すぎます。最大{max}個までです。} other {音声ファイルが多すぎます。最大{max}個までです。}}",
+      "unsupportedFile": "「{name}」は参照に使えません。PNG・JPEG・WebP の画像、MP4・MOV・M4V の動画、MP3・WAV・M4A・Ogg の音声を使ってください。",
+      "uploadFailed": "ファイルをアップロードできませんでした。",
+      "unavailable": "動画の生成には動画モデルが必要です。設定の「エージェント」で選択してください。",
+      "errors": {
+        "policy": "プロバイダのコンテンツポリシーにより、このクリップは拒否されました。別のプロンプトをお試しください。",
+        "overloaded": "動画サービスが混み合っています。1分後にもう一度お試しください。",
+        "zdr": "組織でデータ保持ゼロが必須になっていますが、動画の生成はこれに対応していません。",
+        "zdrUnknown": "現在動画生成は利用できません。データ保持ゼロの設定を確認できませんでした。しばらくしてからもう一度お試しください。",
+        "noModel": "動画モデルが設定されていません。設定で選択してください。",
+        "disabled": "組織で動画生成がオフになっています。",
+        "notOnMindsHub": "動画生成には、モデルプロバイダとして MindsHub が必要です。",
+        "cutOnDesktop": "動画のフレームや範囲の切り出しはデスクトップアプリで行います。ここでは動画全体を参照素材として追加してください。",
+        "rateLimited": "同時に生成するクリップが多すぎます。1分後にもう一度お試しください。",
+        "failed": "クリップを生成できませんでした。",
+        "projectRequired": "クリップを保存するにはプロジェクトが必要です。プロジェクトを開いてください。",
+        "notFoundAfterStart": "最近のクリップに見つかりませんでした。もう一度送信できます。",
+        "referencesTooLarge": "参照の合計が 1 つのクリップの上限である 45 MB を超えています。いくつか削除するか、短いまたは小さいファイルを使ってください。",
+        "needsConform": "ここでこの動画を続けたり編集したりするには、クリップのサイズで 24 fps、長さ 4〜30 秒である必要があります。Anton にその形式で書き出し直すよう依頼するか、デスクトップアプリを使ってください。",
+        "referenceTooLong": "この動画は 30 秒を超えています。続き・編集できるのは 30 秒までです。短い範囲を選ぶか、短い動画を使ってください。",
+        "referenceTooShort": "この動画は 4 秒未満です。続き・編集できるのは 4 秒以上です。長い範囲を選ぶか、長い動画を使ってください。"
+      },
+      "mayHaveStarted": "リクエストに応答がありませんでしたが、クリップはまだ生成中の可能性があります。最近のクリップを確認しています…",
+      "keepNeedsProject": "クリップを保存するにはプロジェクトを開いてください。このクリップはここで再生できます。",
+      "referencesTooLarge": "「{name}」を加えると参照の合計が上限の {mb} MB を超えます。",
+      "referencesLimit": "参照は合計 {mb} MB まで。",
+      "needsConformHint": "「続き」と「編集」には、この動画がクリップのサイズで 24 fps、長さ 4〜30 秒である必要があります。Anton に書き出し直しを依頼するか、デスクトップアプリを使ってください。"
+    },
+    "scopeLineTrack": "{track}、{range}",
+    "scopeLineTrackScenes": "{track}、{range}（{count, plural, other {シーン}}：{scenes}）",
+    "scopeLineTrackWhole": "{track}、動画全体",
+    "sound": {
+      "scopeWhole": "{track} · 全体",
+      "volume": "音量",
+      "percent": "{percent}%",
+      "newTrack": "新しいトラック…",
+      "useSimple": "シンプルな曲を使う",
+      "useGenerated": "生成した音楽を使う",
+      "changeVoice": "音声を変更…",
+      "speed": "速度",
+      "speedValue": "{speed}×",
+      "lanes": "サウンドトラック",
+      "pick": "{track} トラックだけを対象にする",
+      "unpick": "動画全体を対象にする",
+      "lineLabel": "ナレーション {when}: {text}",
+      "inMix": "プレビューの{track}",
+      "options": "{track} のオプション",
+      "apply": "適用",
+      "moodLabel": "新しいトラックはどんな雰囲気にしますか？",
+      "moodPlaceholder": "落ち着いた感じで、ゆっくり盛り上がる",
+      "cancel": "キャンセル",
+      "makeTrack": "トラックを作成",
+      "lineTitle": "ナレーションの行、{range}",
+      "respeak": "読み直す",
+      "trackNames": {
+        "music": "音楽",
+        "voice": "音声",
+        "sfx": "効果音"
+      },
+      "trackLong": {
+        "music": "音楽",
+        "voice": "ナレーション",
+        "sfx": "効果音"
+      },
+      "phrase": {
+        "off": "{track} オフ",
+        "on": "{track} オン",
+        "volume": "{track} を音量 {percent}% に",
+        "speed": "{track} を {speed}× の速度に"
+      },
+      "request": {
+        "apply": "映像はそのままで、音声だけをミックスし直してください: {changes}。",
+        "newMusic": "この動画用に新しい音楽トラックを作ってください。",
+        "newMusicMood": "この動画用に新しい音楽トラックを作ってください: {mood}",
+        "musicGenerated": "この動画には生成した音楽を使ってください。",
+        "musicSimple": "この動画の音楽には内蔵のシンプルな曲を使ってください。",
+        "voice": "ナレーションの音声を {name}（音声 ID {id}）に変えてください。",
+        "line": "このナレーションの行を次のように読み直してください:「{text}」",
+        "addMusic": "この動画に音楽を追加してください。",
+        "addVoice": "この動画にナレーションを追加してください。"
+      },
+      "add": {
+        "music": "音楽",
+        "voice": "ナレーション"
+      },
+      "stemsUnavailable": "サウンドトラックを読み込めなかったため、プレビューは動画自体のミックスを再生しています。適用した変更は引き続きリミックスされます。"
+    }
   }
 }

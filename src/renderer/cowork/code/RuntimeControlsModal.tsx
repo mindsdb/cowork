@@ -209,7 +209,7 @@ export function RuntimeControlsModal({
             />
           </div>
           <div className="code-controls-toggle">
-            <div><strong>{t('runtimeControls.webSearch.title')}</strong><small>{t('runtimeControls.webSearch.description')}</small></div>
+            <div><strong>{t('runtimeControls.webSearch.title')}</strong></div>
             <Switch
               checked={!windowsLocal && draft.web_search}
               onCheckedChange={(checked) => update('web_search', checked)}
@@ -219,7 +219,7 @@ export function RuntimeControlsModal({
           </div>
           <div className="code-controls-folders">
             <div className="code-controls-folders__heading">
-              <div><strong>{t('runtimeControls.folders.title')}</strong><small>{t('runtimeControls.folders.description')}</small></div>
+              <div><strong>{t('runtimeControls.folders.title')}</strong></div>
               <Button variant="subtle" size="sm" disabled={busy} onClick={() => void addFolder()}>{t('runtimeControls.folders.add')}</Button>
             </div>
             {draft.additional_dirs.length > 0 && (

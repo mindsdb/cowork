@@ -517,11 +517,9 @@ export default function ScheduleTaskModal({
               />
               <span className="flex flex-col gap-0.5">
                 <span className="text-sm font-medium text-ink-2">{t('scheduleTaskModal.sendToTeams')}</span>
-                <span className="text-sm text-ink-3">
-                  {teamsConnected
-                    ? t('scheduleTaskModal.sendToTeamsHint', { agent: displayName })
-                    : t('scheduleTaskModal.sendToTeamsNotConnected')}
-                </span>
+                {!teamsConnected && (
+                  <span className="text-sm text-ink-3">{t('scheduleTaskModal.sendToTeamsNotConnected')}</span>
+                )}
               </span>
             </label>
           )}

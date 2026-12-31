@@ -1,22 +1,61 @@
 import { describe, expect, it } from 'vitest';
-import { render } from '@testing-library/react';
-import { DockedPanelsProvider, panelCrowdsSidebar, useDockedPanels } from './dockedPanels';
+import { act, render, renderHook } from '@testing-library/react';
+import { DockedPanelsProvider, panelCrowdsSidebar, useDockedPanelOpen, useDockedPanels } from './dockedPanels';
 import { SidePanel } from '../components/SidePanel';
 import { AppHeaderScope } from '../components/appHeader';
 
 describe('panelCrowdsSidebar', () => {
-  it('leaves the sidebar open while the page beside a docked panel keeps 400px', () => {
-    // 1000 − 268 (sidebar) − 320 = 412
-    expect(panelCrowdsSidebar(1000, 320)).toBe(false);
-    // 900 − 268 − 320 = 312
-    expect(panelCrowdsSidebar(900, 320)).toBe(true);
-    // A wider panel needs a wider window: 1300 − 312 − 560 = 428; 1200 − 288 − 560 = 352
-    expect(panelCrowdsSidebar(1300, 560)).toBe(false);
-    expect(panelCrowdsSidebar(1200, 560)).toBe(true);
+  it('leaves the sidebar open while the page beside a docked panel keeps 560px', () => {
+    // 1200 − 288 (sidebar) − 320 = 592
+    expect(panelCrowdsSidebar(1200, 320)).toBe(false);
+    // 1100 − 268 − 320 = 512
+    expect(panelCrowdsSidebar(1100, 320)).toBe(true);
+    // A wider panel needs a wider window: 1500 − 344 − 560 = 596; 1400 − 336 − 560 = 504
+    expect(panelCrowdsSidebar(1500, 560)).toBe(false);
+    expect(panelCrowdsSidebar(1400, 560)).toBe(true);
   });
 
   it('never crowds without a docked panel', () => {
     expect(panelCrowdsSidebar(720, 0)).toBe(false);
+  });
+});
+
+describe('useDockedPanelOpen', () => {
+  const resize = (width: number) => act(() => {
+    window.innerWidth = width;
+    window.dispatchEvent(new Event('resize'));
+  });
+  const setup = (width: number) => {
+    resize(width);
+    const { result } = renderHook(() => useDockedPanelOpen());
+    return { open: () => result.current[0], toggle: () => act(() => result.current[1]()) };
+  };
+
+  it('closes when the window gets narrow and comes back when it widens', () => {
+    const panel = setup(1440);
+    expect(panel.open()).toBe(true);
+    resize(1200);
+    expect(panel.open()).toBe(false);
+    resize(1440);
+    expect(panel.open()).toBe(true);
+  });
+
+  it('stays open in a narrow window once the person opens it', () => {
+    const panel = setup(1200);
+    panel.toggle();
+    expect(panel.open()).toBe(true);
+    resize(1000);
+    expect(panel.open()).toBe(true);
+    panel.toggle();
+    expect(panel.open()).toBe(false);
+  });
+
+  it('keeps a panel the person closed shut as the window changes', () => {
+    const panel = setup(1440);
+    panel.toggle();
+    resize(1200);
+    resize(1440);
+    expect(panel.open()).toBe(false);
   });
 });
 

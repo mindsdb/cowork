@@ -244,7 +244,6 @@ export function FilesPanel({
         />
         <header className="side-panel__header code-files__header">
           <div>
-            <div className="section-label">{t('filesPanel.eyebrow')}</div>
             <div className="code-files__title">{t('filesPanel.title')}</div>
           </div>
           <Button icon size="sm" variant="subtle" aria-label={t('filesPanel.closeAriaLabel')} onClick={onClose}>{Ico.close(14)}</Button>

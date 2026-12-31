@@ -114,6 +114,7 @@ export function NewTaskPanel({
   const windowsLocal = draft.workspaceModeOptions.windows_local_setup || draft.workspaceModeOptions.windows_local_ready;
   const worktreeUnavailable = worktreeUnavailableText(draft.workspaceModeOptions);
   const gitUnavailable = draft.workspaceModeOptions.worktree_unavailable_code === 'git_unavailable';
+  const sandboxSetup = draft.workspaceModeOptions.worktree_unavailable_code === 'windows_sandbox_setup';
   const localTarget = !computerId || allComputers.find(computer => computer.id === computerId)?.is_local === true;
   const canPlan = localTarget && draft.supportsPlanning;
   const planUnavailable = taskMode === 'plan' && !canPlan;
@@ -272,12 +273,12 @@ export function NewTaskPanel({
             <div className="flex flex-wrap items-center gap-2 px-2 py-2 text-xs text-ink-2">
               <span>{t('workspaceMode.setupNotice')}</span>
               <Button size="sm" title={t('workspaceMode.setupDetail')} disabled={busy || draft.workspaceModesLoading || draft.initializingGit}
-                onClick={() => void draft.recheckWorkspaceModes(true)}>
+                onClick={() => void draft.recheckWorkspaceModes('local')}>
                 {t('workspaceMode.setupLocal')}
               </Button>
             </div>
           )}
-          {worktreeUnavailable && (!draft.workspaceModesLoading || gitUnavailable) && (
+          {worktreeUnavailable && (!draft.workspaceModesLoading || gitUnavailable || sandboxSetup) && (
             <div className="flex flex-wrap items-center gap-x-2 px-2 py-2 text-xs text-ink-2">
               <span>{windowsLocal && gitUnavailable ? t('workspaceMode.gitOptional') : worktreeUnavailable}</span>
               {gitUnavailable && <>
@@ -288,6 +289,11 @@ export function NewTaskPanel({
                   {t('workspaceMode.checkAgain')}
                 </Button>
               </>}
+              {sandboxSetup && (
+                <Button size="sm" disabled={busy || draft.workspaceModesLoading} onClick={() => void draft.recheckWorkspaceModes('sandbox')}>
+                  {t('workspaceMode.setupSandbox')}
+                </Button>
+              )}
               {!gitUnavailable && !draft.initializeOnStart && draft.workspaceModeOptions.can_initialize_git && (
                 <Button size="sm" variant="subtle" disabled={busy || draft.initializingGit || draft.workspaceModesLoading} onClick={() => void draft.initializeGit()}>
                   {t('workspaceMode.initializeGit')}
@@ -412,7 +418,8 @@ export function NewTaskPanel({
         <div className="code-start-status-slot">
           {readinessText && (
             <div
-              className={`code-start-readiness${planUnavailable ? ' is-attention' : taskReady ? ' is-ready' : ''}${readinessLink ? ' has-action' : ''}`}
+              id="code-start-readiness"
+              className={`code-start-readiness${planUnavailable || draft.folderWarningShown ? ' is-attention' : taskReady ? ' is-ready' : ''}${readinessLink ? ' has-action' : ''}`}
               role="status"
               aria-live="polite"
             >

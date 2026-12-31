@@ -64,7 +64,6 @@ export function PreviewPanel({
     >
         <header className="side-panel__header code-preview__header">
           <div>
-            <div className="section-label">{t('previewPanel.eyebrow')}</div>
             <div className="code-preview__title">{t('previewPanel.title')}</div>
           </div>
           <div className="code-preview__actions">

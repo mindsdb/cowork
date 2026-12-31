@@ -36,7 +36,7 @@ theming, and behaviour get fixed in one place instead of per call-site.
 - `<Input>` / `<Textarea>`, `<Modal>` (+ `ModalHeader/Body/Footer`), `<Menu>` — see each
   file's header comment for the full prop list and usage examples.
 
-The bespoke button systems (`channels-btn`, `dispatch-btn`, `customize-*btn`) were folded
+The bespoke button systems (`dispatch-btn`, `customize-*btn`) were folded
 into `<Button>` during the ENG-936 button sweep; their CSS classes in `globals.css` are now
 orphaned and can be dropped in the design-system styling follow-up. `icon-btn` survives on a
 few window-chrome affordances (the titlebar's sidebar toggle and new-task shortcut) where a
