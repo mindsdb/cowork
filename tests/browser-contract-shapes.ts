@@ -95,10 +95,13 @@ const elementShape = shape(
     // On the screen: its box relative to the viewport.
     box: nullable(boxShape),
     // What vouches that a step changes nothing: a plain link's address, an
-    // opener, a field whose form has a submit button.
+    // opener, a field whose form has a submit button, one where Enter only searches.
     href: str,
     opens: bool,
     in_form: bool,
+    searches: bool,
+    // The form it belongs to, numbered anew on each read.
+    form: int,
   },
 );
 

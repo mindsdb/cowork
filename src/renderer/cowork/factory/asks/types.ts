@@ -1048,9 +1048,10 @@ export function isAgentQuestion(ask: FactoryAsk): boolean {
   return ask.source === 'mcp' && ask.kind === 'question' && ask.expiry_effect === 'no_answer';
 }
 
-/** A Codex tab's Plan mode question, which desktop main's ask notifier reads
-    by the same shared check. */
-export { isCodexTabQuestion } from '../../../../shared/factory-notifications';
+/** A write an Anton agent asks to approve, and a Codex tab's Plan mode
+    question, which desktop main's ask notifier reads by the same shared
+    checks. */
+export { isAntonApproval, isCodexTabQuestion } from '../../../../shared/factory-notifications';
 
 /** An approval or question from a Codex · MindsHub agent's own broker. Its
     Chat shows the same ask on the engine's native card. */

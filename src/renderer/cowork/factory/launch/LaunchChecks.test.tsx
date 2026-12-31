@@ -244,9 +244,11 @@ describe('LaunchRefusalNote', () => {
       title: 'Anton 2.1 is too old for Factory', body: 'Factory needs Anton 2.2 or newer. Update it in Settings › Backend, then try again.' },
     { refusal: { code: 'anton_too_old', problem: 'not_installed', required: '2.2' },
       title: 'Anton isn’t installed in Cowork’s service', body: 'Factory needs Anton 2.2 or newer. Update it in Settings › Backend, then try again.' },
-    /* At or above the required version, without the support Factory needs. */
+    /* At or above the required version, without what Factory needs, such as
+       asking before each write outside Cowork. */
     { refusal: { code: 'anton_too_old', problem: 'missing_support', installed: '2.3', required: '2.2' },
-      title: 'Anton 2.3 doesn’t have the worktree support Factory needs', body: 'Install 2.2 or a later build that has it.' },
+      title: 'Anton 2.3 is too old for Factory',
+      body: 'The Anton in Cowork’s service can’t run Factory agents. Update it in Settings › Backend, then try again.' },
   ])('says what is wrong for $refusal.problem and opens Backend settings from the refusal', async ({ refusal, title, body }) => {
     openBackendSettings.mockClear();
     render(<LaunchRefusalNote agent="Build" harness="anton" refusal={refusal} />);

@@ -23,7 +23,7 @@ import {
   PLAN_NOTE_MAX_CHARS, PLAN_RESTART_UNAVAILABLE, type WorkItemMode,
 } from '../../../../shared/factory-contract';
 import {
-  agentProposal, answerableNow, ASK_REOPEN_REASONS, askProjectionKey, hasOpeningSequence, isAgentQuestion, isAntonAsk, isDraftPrAsk, isEngineAsk,
+  agentProposal, answerableNow, ASK_REOPEN_REASONS, askProjectionKey, hasOpeningSequence, isAgentQuestion, isAntonApproval, isAntonAsk, isDraftPrAsk, isEngineAsk,
   isHookPlan, isHookQuestion, isPageQuestion, isRepositoryAddAsk, LASTING_ALLOWS, optionValue, takesTypedAnswer, type AskAnswer, type AutoStartHold, type FactoryAsk, type PlanAnswer,
   type QuestionReply, type RuleItem,
 } from './types';
@@ -783,7 +783,8 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
   const antonWaits = antonLines?.waits;
   /* A write Anton asks to approve: its fenced text wraps on the card and in
      Details (.approval-text in globals.css), as on its card in the chat. */
-  const approvalText = anton && ask.expiry_effect === 'deny' ? ' approval-text' : '';
+  const approval = anton && isAntonApproval(ask);
+  const approvalText = approval ? ' approval-text' : '';
   /* A coordinator's proposal keeps the coordinator's Start and Not now; a
      hand-off follows its own, even were it to name a proposer. */
   const coordinatorProposal = !ask.handoff && Boolean(ask.proposal?.proposed_by_session_id);
@@ -1661,9 +1662,10 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
             {ask.kind === 'question' && !pageQuestion && open && !ask.sent_at && !tabOnly && ask.questions.map((question, index) => {
               const reply = replyAt(index);
               /* The summary heading already shows a first question that repeats
-                 it, so the heading names its group instead of a second legend. */
+                 it, so the heading names its group instead of a second legend.
+                 An approval's text shows under the heading (questionText). */
               const samePrompt = index === 0 && ((Boolean(ask.summary) && ask.summary === question.text)
-                || (hookQuestion && ask.questions.length === 1));
+                || (hookQuestion && ask.questions.length === 1) || approval);
               /* An engine or Anton question takes one value, as an MCP question
                  does, so its options are the same buttons. A pick sends a single
                  question; in a set, each pick stays marked until Send answer. A
@@ -1790,7 +1792,8 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
       <DraftPrFailureText repo={draftPr.repo} failure={draftPr.failure} /></p> : null;
     /* Details opens only on an ask with more than its one line to read: a
        hand-off, a plan, a Linear write, several questions, one of more than
-       one line, a declared stop's summary of more than one, or a draft PR,
+       one line, a write Anton asked to approve whose question says more than
+       its summary, a declared stop's summary of more than one, or a draft PR,
        whose read-only card holds its title, its body and why it didn't
        finish when it didn't. A permission or a Start's picks says all of it
        in the row. */
@@ -1802,7 +1805,7 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
         <span id={`${historyId}-kind`} className="factory-answer__kind">{agent && <><span className="factory-answer__agent">{agent}</span><span className="factory-answer__sep">{' · '}</span></>}<span>{historyKind(ask, t)}</span></span>
         <div className="factory-answer__asked">
           <p id={`${historyId}-asked`} className="factory-answer__question" title={(draftPr ? draftPrQuestionText(draftPr, t) : linear ? linearHeading
-            : repositoryLine ?? oneLineText(hookAsked ?? asked ?? summary)) || undefined}>
+            : repositoryLine ?? antonHeading ?? oneLineText(hookAsked ?? asked ?? summary)) || undefined}>
             {ask.kind === 'permission' && headings.grant ? headings.grant
               : draftPr || linear || repositoryAdd ? headings.question : antonHeading ?? oneLine(headings.next ?? hookAsked ?? asked ?? summary)}
           </p>

@@ -1388,8 +1388,6 @@
       "antonTooOld": "Anton {installed} ist für Factory zu alt",
       "antonUpdate": "Factory benötigt Anton {required} oder neuer. Aktualisieren Sie Anton unter Einstellungen › Backend und versuchen Sie es dann erneut.",
       "antonNotInstalled": "Anton ist im Dienst von Cowork nicht installiert",
-      "antonMissingSupport": "Anton {installed} bietet nicht die Worktree-Unterstützung, die Factory benötigt",
-      "antonInstallSupported": "Installieren Sie {required} oder einen späteren Build, der sie bietet.",
       "anton_start_failed": "Anton konnte nicht starten. Versuchen Sie es erneut.",
       "anton_git_source_unwritable": "Anton kann Änderungen in einem Repository außerhalb dieses Projekts nicht zum Commit vormerken. Öffnen Sie das Repository als Projektordner und versuchen Sie es dann erneut.",
       "anton_port_name_not_supported": "Anton kann einen konfigurierten Port nicht an seine Zellen weitergeben. Benennen Sie den Port in den Projekteinstellungen um und versuchen Sie es dann erneut.",

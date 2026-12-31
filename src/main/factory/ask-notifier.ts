@@ -2,12 +2,12 @@ import {
   CLAUDE_QUESTION_TOOL, FLOW_AGENTS, LINEAR_WRITE_KINDS, WORK_KINDS, isEditReopenReason, isOneOf, proposesFirstAgent, readDraftPr,
 } from '../../shared/factory-contract';
 import {
-  claudeQuestionHeading, countOpenFactoryAsks, countsAsOpenFactoryAsk, isCodexTabQuestion, isNotificationRecord, isRemindedLater,
+  claudeQuestionHeading, countOpenFactoryAsks, countsAsOpenFactoryAsk, isAntonApproval, isCodexTabQuestion, isNotificationRecord, isRemindedLater,
   lightsCoordinator, remindedWorkItemIds,
   type FactoryNotificationEvent, type FactoryNotificationSnapshot, type FactoryNotificationTarget,
   type NotificationAsk, type NotificationSession, type NotificationWorkItem,
 } from '../../shared/factory-notifications';
-import { shortText } from '../../shared/factory-one-line';
+import { approvalLine, shortText } from '../../shared/factory-one-line';
 import { agentTitle } from './activity-notifier';
 import { agentStep, plansAFix, shortWorkItemId, workItemAgents } from '../../shared/factory-worktree';
 
@@ -236,7 +236,7 @@ export class FactoryAskNotifier {
            of Markdown reads by the one line its card's heading reads. The
            sidecar opens some summaries with the agent's session name, as in
            "build-3f9a1c2e proposes 2 changes to your work items". */
-        const line = shortText(summary);
+        const line = isAntonApproval(ask) ? approvalLine(summary) : shortText(summary);
         const opener = [handle, agent].find(name => name && [' ', '’', "'"].some(next => line.startsWith(name + next)));
         body = opener ? agent + line.slice(opener.length) : t('notifications.banner.summary', { agent, summary: line });
       }

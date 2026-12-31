@@ -4991,7 +4991,8 @@ export const ANTON_PROBLEM_HEADER = 'X-Cowork-Anton-Problem';
 /* Mirrored in cowork-server's cowork/factory/anton_launch.py (AntonProblem):
    what keeps the sidecar's Anton from running a Factory agent. That is no
    anton-agent package, a version below the required one, or a version at or
-   above it that lacks the worktree support Factory needs. */
+   above it that lacks something Factory needs, such as asking before each
+   write outside Cowork. */
 export const ANTON_PROBLEMS = ['not_installed', 'too_old', 'missing_support'] as const;
 export type AntonProblem = (typeof ANTON_PROBLEMS)[number];
 

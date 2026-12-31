@@ -21,6 +21,7 @@ import { ReturnedPlanInputs } from '../asks/PlanAsk';
 import { AnswerHistoryList } from '../asks/AnswerHistory';
 import { useAnswerHistory } from '../asks/useAnswerHistory';
 import { useFollowPart } from '../asks/useFactoryAsks';
+import { askTabOnly } from '../asks/askHeading';
 import { isAntonAsk } from '../asks/types';
 import { flowFor } from '../flow';
 import { matchesNotificationOpening } from '../inbox/NotificationAsk';
@@ -313,13 +314,15 @@ function AgentVisit({ sessionId, section, navigation, notification, receipt, inb
   const openPrompts = prompts.filter(ask => ask.state === 'open').sort(compareAsks);
   const livePrompt = openPrompts.find(ask => !ask.sent_at || ask.terminal_reason === 'still_asks') ?? openPrompts[0];
   /* An Anton agent's open questions and write approvals, whose session is
-     its chat, show as cards; History keeps the closed ones. The tab's
-     answers send no source, so the sidecar records them as answered in the
-     agent's tab. Its open hand-offs, the sign-off its Sign-off step opens and
-     the next agent's start card after it, show as rows, as a Claude Code
-     agent's page shows them, so a row's Details holds Sign off and Send back. */
+     its chat, show as cards; History keeps the closed ones. One that only
+     this tab answers (askTabOnly) stays on the chat's own card, which shows
+     its whole text and its answers. The tab's answers send no source, so the
+     sidecar records them as answered in the agent's tab. Its open hand-offs,
+     the sign-off its Sign-off step opens and the next agent's start card
+     after it, show as rows, as a Claude Code agent's page shows them, so a
+     row's Details holds Sign off and Send back. */
   const antonQuestions = row?.harness === 'anton'
-    ? inbox.asks.filter(isAntonAsk).filter(ask => ask.session_id === sessionId && ask.state === 'open') : [];
+    ? inbox.asks.filter(isAntonAsk).filter(ask => ask.session_id === sessionId && ask.state === 'open' && !askTabOnly(ask)) : [];
   const antonCards = row?.harness === 'anton' ? [...antonQuestions, ...pageCards.filter(ask => ask.linear_write || ask.kind === 'skill_stop')] : [];
   const antonHandoffs = row?.harness === 'anton' ? pageCards.filter(ask => ask.handoff) : [];
   const stepAsk = openedAsk ? pageCards.find(ask => ask.ask_id === openedAsk && ask.state === 'open') : undefined;

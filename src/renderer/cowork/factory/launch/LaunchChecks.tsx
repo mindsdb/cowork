@@ -342,11 +342,10 @@ function antonRefusalText(refusal: AntonTooOld, t: Translate): { title: string; 
       return { title: t('launch.refusals.antonNotInstalled'), body: t('launch.refusals.antonUpdate', { required }) };
     case 'too_old':
       return { title: t('launch.refusals.antonTooOld', { installed: refusal.installed }), body: t('launch.refusals.antonUpdate', { required }) };
+    /* At or above the required version, so naming that version would tell the
+       user to install what they have. */
     case 'missing_support':
-      return {
-        title: t('launch.refusals.antonMissingSupport', { installed: refusal.installed }),
-        body: t('launch.refusals.antonInstallSupported', { required }),
-      };
+      return { title: t('launch.refusals.antonTooOld', { installed: refusal.installed }), body: t('launch.refusals.anton_too_old') };
   }
 }
 

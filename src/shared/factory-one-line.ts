@@ -132,6 +132,25 @@ export function shortText(text: string): string {
   return isLongText(text) ? oneLineText(text) : text;
 }
 
+/**
+ * What names a write an agent asks to approve, each part in backticks apart,
+ * so a list can draw it as code. The summary of such a write is one line
+ * that quotes names as they are, such as `src/__init__.py`, and marks only
+ * its host or program, so it loses its backticks and keeps every other
+ * character. One of several lines is a card's Markdown and reads as its one
+ * line does (oneLineParts).
+ */
+export function approvalParts(text: string): { text: string; code: boolean }[] {
+  if (isLongText(text)) return oneLineParts(text);
+  return text.split(CODE_SPAN).filter(Boolean).map(part => ({ text: part.replaceAll('`', ''), code: /^`[^`]+`$/.test(part) }));
+}
+
+/** approvalParts as plain text, which the ask's card, its rows, its tooltips
+ * and its notification all read. */
+export function approvalLine(text: string): string {
+  return approvalParts(text).map(part => part.text).join('');
+}
+
 /** The text a card draws under the one line that names `text`: all of `text`,
  * without its first line that holds words when the one line says that line,
  * so the card says it once. A heading's line goes and so does a paragraph's

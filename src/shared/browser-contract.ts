@@ -56,8 +56,8 @@ export const MAX_SAVED_TABS_PER_PROJECT = 100;
 export const MAX_SCREENSHOT_WIDTH = 1024;
 
 /** An inspect fragment's size: at most this many characters of HTML, and this
-    many parents climbed above the target (inspect.json `limits`). The web pod
-    holds the same numbers. */
+    many parents climbed above the target where the request names no `levels`
+    (inspect.json `limits`). The web pod holds the same numbers. */
 export const FRAGMENT_CHARS = 2000;
 export const FRAGMENT_LEVELS = 4;
 
@@ -172,12 +172,17 @@ export interface PageElement {
   /** On the screen only: its box, in CSS pixels relative to the viewport. */
   box?: PageBox;
   /** Where a plain link goes: an http(s) address of another document, on a
-      link the page marks with no handler of its own. */
+      link the page marks with no handler and that holds no control. */
   href?: string;
   /** It opens or closes a menu, a dialog or a section of the page. */
   opens?: true;
   /** A text field whose form has a submit button, so typing alone sends nothing. */
   in_form?: true;
+  /** A text field where Enter only searches. */
+  searches?: true;
+  /** The same number on each field and submit button of one form, counted anew
+      on each read. A form with no submit button has none. */
+  form?: number;
 }
 
 /** A box in CSS pixels relative to the viewport. */
@@ -550,6 +555,8 @@ export function parseStepRequest(body: unknown): Parsed<StepRequest> {
 export interface InspectRequest {
   target: StepTarget;
   coords: 'page' | 'screenshot';
+  /** The most parents to climb above an element, in place of FRAGMENT_LEVELS. */
+  levels?: number;
 }
 
 export function parseInspectRequest(body: unknown): Parsed<InspectRequest> {
@@ -561,7 +568,10 @@ export function parseInspectRequest(body: unknown): Parsed<InspectRequest> {
   if (at) return at.ok ? ok({ target: at.value, coords }) : at;
   const element = elementId(body.element);
   if (element === null) return refuse('inspect needs a positive integer "element" or "x" and "y"');
-  return ok({ target: { element }, coords });
+  if (body.levels === undefined) return ok({ target: { element }, coords });
+  const { levels } = body;
+  if (typeof levels !== 'number' || !Number.isInteger(levels) || levels < 1) return refuse('levels must be a positive integer');
+  return ok({ target: { element }, coords, levels });
 }
 
 /** POST /sessions. */

@@ -277,6 +277,9 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     (value || '').replace(/\s+/g, ' ').trim().slice(0, max);
 
   const tagOf = (el: Element): string => el.tagName.toLowerCase();
+  /* The nearest element that matches, from the DOM's own method: a form's
+     field named "closest" takes that name's place on the form. */
+  const closestTo = (el: Element | null, selector: string): Element | null => (el ? Element.prototype.closest.call(el, selector) : null);
   const inputType = (el: Element): string => (el.getAttribute('type') || 'text').toLowerCase();
   const editable = (el: Element): boolean => {
     const value = el.getAttribute('contenteditable');
@@ -287,7 +290,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
   const EDITABLE = '[contenteditable=""],[contenteditable="true"],[contenteditable="plaintext-only"]';
   const inEditor = (el: Element): { inEditor?: true } => {
     const nested = (editable(el) || contentEditable(el))
-      && (contentEditable(el.parentElement) || !!el.parentElement?.closest(EDITABLE));
+      && (contentEditable(el.parentElement) || !!closestTo(el.parentElement, EDITABLE));
     return nested ? { inEditor: true } : {};
   };
   const boxOf = (el: Element): Box => {
@@ -710,25 +713,64 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     return { ok: false, reason: 'no_track' };
   };
 
-  /* The three facts below say what a click or some typing can't do, so anton
-     can let it run without asking the person. Each is given only when the page
-     shows it: a handler a script adds to a link leaves no mark to read. */
+  /* The facts below say what a step on an element can't do, so anton can let
+     it run without asking the person, and which form the element belongs to.
+     Each of the first four is given only when the page shows it: a handler a
+     script adds to an element leaves no mark to read. */
 
-  /* Attributes that make a click on a link do more than open its address: a
-     handler, or a method other than GET (Rails, Turbo, htmx). */
-  const LINK_ACTS = /^(onclick|data-(turbo-)?method|(data-)?hx-(post|put|patch|delete))$/;
-  /* Where a plain link goes: an http(s) address of another document. A link
-     within the page is most often a button in disguise (href="#"). */
-  const plainHref = (el: Element, role: string): string | null => {
-    if (role !== 'link' || tagOf(el) !== 'a') return null;
-    if (Array.from(el.attributes).some((attribute) => LINK_ACTS.test(attribute.name.toLowerCase()))) return null;
+  /* Attributes that send something other than a GET: a method (Rails, Turbo)
+     or a request (htmx). */
+  const WRITE_ATTRIBUTES = ['data-method', 'data-turbo-method', ...['post', 'put', 'patch', 'delete'].flatMap((verb) => [`hx-${verb}`, `data-hx-${verb}`])];
+  const writes = (el: Element): boolean => WRITE_ATTRIBUTES.some((name) => el.hasAttribute(name));
+
+  /* Attributes that make a click do more than open a link: a handler of a
+     click or a press, inline or a framework's (Alpine, Vue, Livewire, htmx,
+     AngularJS, Phoenix) with any modifiers after it, or a question to confirm. */
+  const PRESS_HANDLER = /^(on|@|x-on:|v-on:|wire:|phx-|(data-)?(hx-on[:-]|ng-))(click|mouse(down|up)|pointer(down|up)|touch(start|end))(\.|$)/;
+  const CONFIRMS = /^(data-(turbo-)?|(data-)?hx-)confirm$/;
+  /* Stimulus (data-action) and Closure (jsaction) name the event of each
+     handler in the value, and mean a click where they name none. */
+  const NAMES_EVENT = new Map<string, (entry: string) => boolean>([
+    ['data-action', (entry) => entry.includes('#') && /.(->|:)./.test(entry.split('#', 1)[0])],
+    ['jsaction', (entry) => entry.includes(':')],
+  ]);
+  const PRESS_EVENT = /^(click|mouse(down|up)|pointer(down|up)|touch(start|end))/;
+  /* The names come from a method, since a form's field named "attributes"
+     takes that name's place on the form. */
+  const actsOnPress = (el: Element): boolean => writes(el) || el.getAttributeNames().some((attribute) => {
+    const name = attribute.toLowerCase();
+    const value = el.getAttribute(attribute) ?? '';
+    const namesEvent = NAMES_EVENT.get(name);
+    if (namesEvent) return value.split(/[\s;]+/).some((entry) => entry !== '' && (!namesEvent(entry) || PRESS_EVENT.test(entry)));
+    if (name === 'up-method') return value.toLowerCase() !== 'get';
+    return PRESS_HANDLER.test(name) || CONFIRMS.test(name);
+  });
+  /* Whether a click on a link may press something it holds: a control, or an
+     element with a handler of its own. A part that only takes the focus, such
+     as a word with a tooltip, is neither. */
+  const pressesPart = (link: Element): boolean =>
+    elementsIn(link).some((part) => actsOnPress(part) || !['', 'link', 'clickable'].includes(roleOf(part)));
+
+  /* The http(s) address a link or a form names. An empty one and one that
+     starts with "#" name none, and are most often a script's. That is read
+     before the address is resolved: on a page with a base address, "#"
+     resolves to another document. */
+  const addressOf = (attribute: string | null): URL | null => {
+    const named = (attribute ?? '').trim();
+    if (!named || named.startsWith('#')) return null;
     try {
-      const to = new URL(el.getAttribute('href') ?? '', doc.baseURI);
-      const elsewhere = to.href.split('#')[0] !== win.location.href.split('#')[0];
-      return elsewhere && (to.protocol === 'https:' || to.protocol === 'http:') ? to.href : null;
+      const to = new URL(named, doc.baseURI);
+      return to.protocol === 'https:' || to.protocol === 'http:' ? to : null;
     } catch {
       return null;
     }
+  };
+  /* Where a plain link goes: an address of another document. */
+  const plainHref = (el: Element, role: string): string | null => {
+    if (role !== 'link' || tagOf(el) !== 'a') return null;
+    const to = addressOf(el.getAttribute('href'));
+    if (!to || to.href.split('#')[0] === win.location.href.split('#')[0]) return null;
+    return actsOnPress(el) || pressesPart(el) ? null : to.href;
   };
 
   /* Whether a click opens or closes a menu, a dialog or a section. */
@@ -737,15 +779,52 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     return tagOf(el) === 'summary' || ['true', 'false'].includes((el.getAttribute('aria-expanded') || '').toLowerCase()) || popup !== 'false';
   };
 
-  /* Whether a text field's form has a submit button, so typing alone sends
-     nothing. The buttons are looked up from the document, not the form: a field
-     named "elements" or "querySelectorAll" takes that name's place on its form. */
-  const inFormWithSubmit = (el: Element): boolean => {
-    const form = textField(el) ? (el as HTMLInputElement).form : null;
-    if (!form) return false;
-    const controls = (el.getRootNode() as Document | ShadowRoot).querySelectorAll<HTMLButtonElement | HTMLInputElement>('button, input');
-    return Array.from(controls).some((it) => it.form === form && (it.type === 'submit' || it.type === 'image'));
+  /* The form an element belongs to: its owner, which form="id" names from
+     anywhere, else the form around one drawn from a plain element (a switch). */
+  const formOf = (el: Element): Element | null => ('form' in el ? (el as HTMLInputElement).form : closestTo(el, 'form'));
+  const isSubmit = (el: Element): boolean =>
+    ['button', 'input'].includes(tagOf(el)) && ['submit', 'image'].includes((el as HTMLButtonElement).type);
+  /* The forms with a submit button, numbered in document order, and whether
+     one of their buttons sends something other than a GET. Read once for the
+     whole request, since a page can have thousands of fields. The buttons are
+     looked up from the document, not the form: a field named "elements" or
+     "querySelectorAll" takes that name's place on its form. */
+  let submitForms: Map<Element, { number: number; writes: boolean }> | null = null;
+  const submitFormOf = (el: Element): { number: number; writes: boolean } | undefined => {
+    const form = formOf(el);
+    if (!form) return undefined;
+    if (!submitForms) {
+      const all = elementsIn(doc);
+      const writing = new Map<Element, boolean>();
+      for (const button of all.filter(isSubmit)) {
+        const owner = formOf(button);
+        const method = (button.getAttribute('formmethod') || 'get').toLowerCase();
+        if (owner) writing.set(owner, writing.get(owner) || writes(button) || method !== 'get');
+      }
+      submitForms = new Map(all.filter((it) => writing.has(it)).map((it, at) => [it, { number: at + 1, writes: writing.get(it) === true }]));
+    }
+    return submitForms.get(form);
   };
+
+  /* Whether Enter in a text field only searches. In a search landmark it
+     does, unless the form there posts. Elsewhere the field is a search field
+     and its form says that it sends a GET: a form with no method and no
+     address is a script's, which can save anything. */
+  const searchesOnEnter = (el: Element, role: string, name: string): boolean => {
+    if (!textField(el) || isSecret(el)) return false;
+    const form = formOf(el);
+    const landmark = closestTo(form ?? el, '[role="search"], search');
+    const top = form ?? landmark;
+    if (!top || writes(top) || submitFormOf(el)?.writes) return false;
+    for (let at: Element | null = el; at && at !== top; at = at.parentElement) if (writes(at)) return false;
+    const method = form?.getAttribute('method')?.toLowerCase();
+    if (landmark) return method !== 'post' && method !== 'dialog';
+    const gets = method === 'get' || (method === undefined && addressOf(top.getAttribute('action')) !== null);
+    return gets && (inputType(el) === 'search' || role === 'searchbox' || /^search\b/i.test(name));
+  };
+
+  /* The parts of a form a person fills in, by role. */
+  const FIELD_ROLES = new Set(['textbox', 'searchbox', 'combobox', 'listbox', 'spinbutton', 'checkbox', 'radio', 'switch', 'slider']);
 
   const describe = (el: Element, id: number, role: string, offscreen: boolean): Record<string, unknown> => {
     const entry: Record<string, unknown> = { id, role, name: nameOf(el, role) };
@@ -776,7 +855,11 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     const href = plainHref(el, role);
     if (href) entry.href = href;
     if (opensPart(el)) entry.opens = true;
-    if (inFormWithSubmit(el)) entry.in_form = true;
+    /* A text field whose form has a submit button: typing alone sends nothing. */
+    const form = submitFormOf(el);
+    if (form && textField(el)) entry.in_form = true;
+    if (searchesOnEnter(el, role, String(entry.name))) entry.searches = true;
+    if (form && (textField(el) || FIELD_ROLES.has(role) || isSubmit(el))) entry.form = form.number;
     const slider = role === 'slider' ? sliderOf(el) : null;
     if (slider) {
       entry.value = slider.text;
@@ -842,7 +925,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
   const hitPart = (el: Element, box: Box): Box | null => {
     const parts = partsInView(el, box);
     if (typeof doc.elementFromPoint !== 'function' || win.getComputedStyle(el).pointerEvents === 'none') return parts[0] ?? box;
-    const enclosing = el.parentElement?.closest('label') ?? null;
+    const enclosing = closestTo(el.parentElement, 'label');
     const chosen = tagOf(el) === 'select' ? clean((el as HTMLSelectElement).selectedOptions[0]?.text, 500) : '';
     // A face ends with the chosen option as a word of its own, an arrow after it aside: "Qty: 1 ▾", not "Only 1 left".
     const showsChosen = (text: string): boolean => {
@@ -884,7 +967,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
      for the input's. The input keeps its number, role and state. */
   const MIN_DRAWN_PX = 4;
   const labelOf = (el: Element): Element | null => {
-    const wrapping = el.parentElement?.closest('label');
+    const wrapping = closestTo(el.parentElement, 'label');
     if (wrapping) return wrapping;
     const id = el.getAttribute('id');
     if (!id) return null;
@@ -978,7 +1061,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     const cellOf = new Map<Element, HTMLTableCellElement>();
     const inCell = new Map<HTMLTableCellElement, number>();
     for (const el of listed) {
-      const cell = el.closest('td, th') as HTMLTableCellElement | null;
+      const cell = closestTo(el, 'td, th') as HTMLTableCellElement | null;
       if (!cell) continue;
       cellOf.set(el, cell);
       inCell.set(cell, (inCell.get(cell) ?? 0) + 1);
@@ -1337,7 +1420,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       return false;
     };
     type Draft = { title: string; y: number; order: number };
-    const landmarkOf = (el: Element): Element | null => el.parentElement?.closest(LANDMARK_SELECTOR) ?? null;
+    const landmarkOf = (el: Element): Element | null => closestTo(el.parentElement, LANDMARK_SELECTOR);
     const landmarkSections = new Map<Element, Draft>();
     const drafts: Draft[] = [];
     const landmarkSection = (landmark: Element): Draft => {
@@ -1498,7 +1581,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
   const isPointerBlock = (el: Element, box: Box, listed: Listed): boolean => {
     if (roleOf(el) || listed.els.has(el) || !pointer(el) || pointer(drawnParent(el))) return false;
     if (!shown(el, box) || aroundIsListed(el, listed)) return false;
-    if (tagOf(el) === 'label' || el.parentElement?.closest('label') || el.querySelector(TICKED_CONTROLS)) return false;
+    if (tagOf(el) === 'label' || closestTo(el.parentElement, 'label') || el.querySelector(TICKED_CONTROLS)) return false;
     if (listed.links.some((link) => holdsNode(el, link))) return false;
     let inside = 0;
     for (const { el: other, box: its } of listed.boxes) {
@@ -1797,7 +1880,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       const id = (seen[index] ? adopt(el, role, box) : undefined) ?? idOf(el);
       elements.push(describe(el, id, role, !seen[index]));
       if (!seen[index]) elements[index].y = Math.round(box.y);
-      const around = el.closest(MODAL);
+      const around = closestTo(el, MODAL);
       if (around) elements[index].in_dialog = true;
       if (around && dialog && overWindow(around, dialog)) elements[index].in_window = true;
       listedEls.push(el);

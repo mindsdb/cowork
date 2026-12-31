@@ -221,6 +221,21 @@ it.each([
   expect(within(dialog).getAllByRole('listitem').map(row => row.textContent)).toEqual(['Is this table right?', line]);
 });
 
+it("reads each ask by what the Inbox knows of it, so only a write to approve keeps a file's name as written", async () => {
+  const summaries = { 'sign-off-12': 'TLDR; Fixed the **flaky** test.', 'question-12': 'TLDR; Which **region**?',
+    'write-12': 'delete_file on `github` (path="src/__init__.py")' };
+  const asks = [ask('sign-off-12', { kind: 'sign_off', session_id: null, work_item_id: ids[0] }),
+    ask('question-12', { kind: 'question', session_id: null, work_item_id: ids[0] }),
+    ask('write-12', { kind: 'question', session_id: null, work_item_id: ids[0], source: 'anton_stream', harness: 'anton', expiry_effect: 'deny' })];
+  reply({ needs_confirm: true, confirmation_token: 'checked-1',
+    open_asks: Object.entries(summaries).map(([ask_id, summary]) => ({ work_item_id: ids[0], ask_id, session_id: null, summary })) });
+  render(host(latest, false, 'account-a', true, snapshot({ work_items: items, open_asks: asks })));
+  fireEvent.click(screen.getByTitle('Close (E)'));
+  const dialog = await screen.findByRole('dialog');
+  expect(within(dialog).getAllByRole('listitem').map(row => row.textContent))
+    .toEqual(['Fixed the flaky test.', 'Which region?', 'delete_file on github (path="src/__init__.py")']);
+});
+
 it('reads an agent from a sidecar that names no reason as working, and refuses a reason it does not know', async () => {
   const body = await response({ running_agents: [findings.running_agents![0]] }).json() as { running_agents: Record<string, unknown>[] };
   const [{ doing: _doing, ...unnamed }] = body.running_agents;

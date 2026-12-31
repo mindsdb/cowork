@@ -1452,8 +1452,6 @@
       "antonTooOld": "Anton {installed} は古いため Factory で使用できません",
       "antonUpdate": "Factory には Anton {required} 以降が必要です。設定 › バックエンドで更新してから、もう一度お試しください。",
       "antonNotInstalled": "Anton が Cowork のサービスにインストールされていません",
-      "antonMissingSupport": "Anton {installed} には Factory に必要なワークツリーのサポートがありません",
-      "antonInstallSupported": "{required}、またはこのサポートを含むそれ以降のビルドをインストールしてください。",
       "anton_start_failed": "Anton を開始できませんでした。もう一度お試しください。",
       "anton_git_source_unwritable": "Anton はこのプロジェクト外のリポジトリで変更をステージできません。そのリポジトリをプロジェクトフォルダーとして開き、もう一度お試しください。",
       "anton_port_name_not_supported": "設定されたポートを Anton のセルに渡せません。プロジェクト設定でポート名を変更してから、もう一度お試しください。",

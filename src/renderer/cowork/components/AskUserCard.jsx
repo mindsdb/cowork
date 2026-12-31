@@ -295,8 +295,9 @@ export default function AskUserCard({ step, conversationId, onAnswered, onAnswer
       receipt={receipt}
     >
       {/* Only paragraphs reset their outer margins in the markdown sizes;
-          drop them for a leading heading or trailing list in the card. An
-          approval's fenced text wraps (.approval-text in globals.css). */}
+          drop them for a leading heading or trailing list in the card. A
+          Factory agent's approval wraps its fenced text (.approval-text in
+          globals.css). */}
       <div
         id={promptId}
         className={cn(

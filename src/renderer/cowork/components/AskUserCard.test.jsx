@@ -410,15 +410,26 @@ describe('AskUserCard', () => {
       return getComputedStyle(pre);
     };
 
-    it('wraps on an approval, so a long message reads with no sideways scrolling', () => {
+    const inFactory = (container) => {
+      container.classList.add('factory-chat');
+      return fence(container);
+    };
+
+    it("wraps on a Factory agent's approval, so a long message reads with no sideways scrolling", () => {
       const { container } = renderCard({ prompt, options: approval, allow_custom: false });
-      expect(fence(container).whiteSpace).toBe('pre-wrap');
-      expect(fence(container).overflowWrap).toBe('anywhere');
+      expect(inFactory(container).whiteSpace).toBe('pre-wrap');
+      expect(inFactory(container).overflowWrap).toBe('anywhere');
     });
 
-    it('keeps its lines on a question', () => {
+    it("keeps its lines on a Factory agent's question", () => {
       const { container } = renderCard({ prompt });
+      expect(inFactory(container).whiteSpace).toBe('pre');
+    });
+
+    it('keeps its lines on an approval in any other chat', () => {
+      const { container } = renderCard({ prompt, options: approval, allow_custom: false });
       expect(fence(container).whiteSpace).toBe('pre');
+      expect(fence(container).overflowWrap).not.toBe('anywhere');
     });
   });
 
