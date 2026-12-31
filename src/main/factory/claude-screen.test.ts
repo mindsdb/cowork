@@ -891,7 +891,7 @@ describe('the status row Claude Code draws with Reduce motion on', () => {
 
   /* A stopped turn leaves no finished row, and neither does the lead's reply
      while its teammates run. */
-  it.each(['tb-text-after-esc', 'team-listed'])('reads no running turn from a reply that starts “Let me think…” on %s', async (state) => {
+  it.each([['tb-text-after-esc', 'idle'], ['team-listed', null]])('reads no running turn from a reply that starts “Let me think…” on %s', async (state, turn) => {
     const { screen, editorMode } = [...await REPLAYED, ...await REPLAYED_348].find(({ label }) => label === state)!;
     const linux = redraw(screen, '●');
     const box = linux.rows.findIndex((row) => /^─{10,}/u.test(row.map((run) => run.text).join('')));
@@ -899,8 +899,15 @@ describe('the status row Claude Code draws with Reduce motion on', () => {
     expect(last).toBeGreaterThan(-1);
     const thinks = { ...linux, rows: linux.rows.map((row, y) => (y === last ? [{ text: '● Let me think about this…', dim: false }] : row)) };
     expect(readScreenTurn(screen, editorMode)).toBe('idle');
-    expect(readScreenTurn(thinks, editorMode)).toBe('idle');
-    expect(readScreenTurn(thinks, 'unknown')).not.toBe('working');
+    expect(readScreenTurn(thinks, editorMode)).toBe(turn);
+  });
+
+  /* Claude Code can leave the idle footer up for a frame while a turn runs (r10-100x24-3-escesc-second-esc). */
+  it('reads a running turn from a status row with its time over an idle footer', async () => {
+    const { screen } = (await REPLAYED).find(({ label }) => label === 'idle-empty')!;
+    const box = screen.rows.findIndex((row) => /^─{10,}/u.test(row.map((run) => run.text).join('')));
+    const still = { ...screen, rows: screen.rows.map((row, y) => (y < box - 1 ? [] : y === box - 1 ? [{ text: '● Composing… (12s · ↓ 290 tokens)', dim: false }] : row)) };
+    expect(readScreenTurn(still, 'normal')).toBe('working');
   });
 
   /* Rows Claude Code 2.1.358 drew with the setting on. */
