@@ -380,6 +380,24 @@ test('draws the whole document in the side, which scrolls it and the cards under
   await expect.poll(async () => (await docScrolls(page)).side).toBeGreaterThan(0);
 });
 
+for (const [name, width, tab] of [
+  ['the side', 1440, 'Overview'], ["the Details tab's panel", 1440, 'Details'], ['the page in one column', 800, 'Overview'],
+] as const) {
+  test(`keeps all that ${name} scrolls inside it, so nothing around the page can scroll`, async ({ page }) => {
+    await openScene(page, 'wi-asks', width, 700);
+    await showTab(page, tab);
+    await expect(page.locator('.factory-wi .sr-only').first()).toBeAttached();
+    const longer = await page.locator('.factory-wi').evaluate(node => {
+      const found: string[] = [];
+      for (let around: HTMLElement | null = node as HTMLElement; around; around = around.parentElement) {
+        if (around.scrollHeight > around.clientHeight + 1) found.push(`${around.className || around.tagName}: ${around.scrollHeight} of ${around.clientHeight}px`);
+      }
+      return found;
+    });
+    expect(longer).toEqual([]);
+  });
+}
+
 test('saves a line typed into the document once, after a short pause, with no Edit', async ({ page }) => {
   await openScene(page, 'wi-asks');
   const doc = page.locator('.factory-wi__doc');

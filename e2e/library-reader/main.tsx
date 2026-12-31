@@ -250,7 +250,7 @@ function Harness() {
 function StorySide({ pageId, version, connected }: { pageId: string; version: number; connected: boolean }) {
   return <div className="factory-wi__side" style={{ flex: 1 }}>
     <div className="factory-wi__doc select-text">
-      <WorkItemDescription notesPageId={pageId} fileRead={version} connected={connected} />
+      <WorkItemDescription notesPageId={pageId} fileRead={version} connected={connected} caption="shared" />
     </div>
     <div className="factory-wi__rest" style={{ minHeight: 400 }} />
   </div>;
