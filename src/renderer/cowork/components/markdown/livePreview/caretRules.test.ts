@@ -25,7 +25,7 @@ function stateOf(doc: string): EditorState {
   return parsed(EditorState.create({ doc, extensions: extensions() }));
 }
 
-/* The state after code puts the caret at `pos`, as initialLine, revealLine and replaceText do. */
+/* The state after code puts the caret at `pos`, as initialLine and revealLine do. */
 function codeCaret(state: EditorState, pos: number): EditorState {
   return state.update({ selection: { anchor: pos } }).state;
 }

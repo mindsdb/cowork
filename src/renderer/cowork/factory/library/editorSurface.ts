@@ -47,7 +47,7 @@ function mapRange(range: SourceRange, changes: ChangeDesc): SourceRange | null {
   return from < to ? { from, to } : null;
 }
 
-/* Whether a change replaces the whole text, as the editor's replaceText does. */
+/* Whether one change replaces the whole text. */
 function replacesAll(update: ViewUpdate): boolean {
   let all = false;
   update.changes.iterChangedRanges((from, to) => { if (from === 0 && to === update.startState.doc.length) all = true; });

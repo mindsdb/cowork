@@ -323,6 +323,8 @@
     },
     "clash": {
       "opened": "Una versione più recente ha modificato un paragrafo che hai modificato anche tu. La pagina non viene salvata finché non scegli quale testo tenere.",
+      "openedMore": "Una versione più recente ha modificato un altro paragrafo che hai modificato anche tu. {count, plural, one {C’è # conflitto} other {Ci sono # conflitti}} da risolvere.",
+      "left": "{count, plural, one {Resta # conflitto} other {Restano # conflitti}} da risolvere. La pagina non viene salvata finché non scegli quale testo tenere.",
       "session": "Tu e {writer} avete modificato le stesse righe. Ogni conflitto è segnato.",
       "external": "Tu e una modifica al di fuori di Cowork avete modificato le stesse righe. Ogni conflitto è segnato.",
       "user": "La tua bozza e un altro tuo salvataggio hanno modificato le stesse righe. Ogni conflitto è segnato.",

@@ -1,4 +1,4 @@
-import { createContext, useContext, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
+import { createContext, useContext, useLayoutEffect, useMemo, useRef, type MouseEvent, type ReactNode } from 'react';
 import type { EditorView } from '@codemirror/view';
 import { currentLocale, useTranslation } from '../../../lib/i18n';
 import { MarkdownContent } from '../../components/markdown/MarkdownContent';
@@ -65,12 +65,16 @@ export interface ClashLineProps {
   view: EditorView;
 }
 
+/* A press of the mouse on a button leaves the focus and the caret in the text. */
+function leaveFocus(event: MouseEvent) {
+  event.preventDefault();
+}
+
 /* The amber line over a clash: who saved the newer version while the user
    was typing, what of it is in the text, and the three ways on. It has no
    role of its own, since the page announces the clash in its status region.
-   A press of the mouse leaves the focus and the caret in the text, and one
-   of the keyboard on a button that closes the clash gives the text the focus
-   the button had. */
+   A press of the keyboard on a button that closes the clash gives the text the
+   focus the button had. */
 export function ClashLine({ id, version, merged, view }: ClashLineProps) {
   const { t } = useTranslation('factoryLibrary');
   const actions = useContext(ClashActionsContext);
@@ -99,10 +103,10 @@ export function ClashLine({ id, version, merged, view }: ClashLineProps) {
   }
   return <div className="library-clash-line">
     <span>{t('join.line', { saved: savedWords(), clash: clashWords(t, merged) })}</span>
-    {actions && <span className="library-clash-line__actions" onMouseDown={event => event.preventDefault()}>
-      <Button size="sm" onClick={() => actions.showDiff()}>{t('join.showDiff')}</Button>
-      <Button size="sm" onClick={() => { actions.keepYours(id); view.focus(); }}>{t('join.keep')}</Button>
-      <Button size="sm" onClick={() => { actions.takeTheirs(id); view.focus(); }}>{takeWords()}</Button>
+    {actions && <span className="library-clash-line__actions">
+      <Button size="sm" onMouseDown={leaveFocus} onClick={() => actions.showDiff()}>{t('join.showDiff')}</Button>
+      <Button size="sm" onMouseDown={leaveFocus} onClick={() => { actions.keepYours(id); view.focus(); }}>{t('join.keep')}</Button>
+      <Button size="sm" onMouseDown={leaveFocus} onClick={() => { actions.takeTheirs(id); view.focus(); }}>{takeWords()}</Button>
     </span>}
   </div>;
 }

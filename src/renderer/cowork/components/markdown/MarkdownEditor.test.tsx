@@ -13,7 +13,7 @@ import type { Parser, TreeFragment } from '@lezer/common';
 import { DEFAULT_CUSTOM_THEME, deriveCustomColors } from '../../../lib/customTheme';
 import { markdownHeadings } from '../../factory/library/markdownHeadings';
 import { textEdits } from '../../factory/library/savedText';
-import { joinsVersion, type EditorJoin } from './editorJoin';
+import { dispatchInPlace, joinsVersion, type EditorJoin } from './editorJoin';
 import { livePreview } from './livePreview';
 import MarkdownEditor, { type MarkdownEditorHandle, type MarkdownEditorProps } from './MarkdownEditor';
 import { normalizeLineBreaks, splitFileText, type LineSeparator } from './markdownEditorText';
@@ -172,103 +172,9 @@ describe('MarkdownEditor keeps the file text', () => {
     expect(onChange).toHaveBeenCalledWith('a!\r\nb', 'edit');
   });
 
-  it('replaces the whole text in one change that one undo reverts, keeping its line breaks', () => {
-    const onChange = vi.fn();
-    const { editor } = renderEditor({ initialText: 'a\r\nb', separator: '\r\n', onChange });
-    const view = editorView();
-    view.dispatch({ changes: { from: view.state.doc.length, insert: '!' }, userEvent: 'input.type' });
-    /* A merged page: the lone line feed after y comes from the file, and a
-       merge keeps it, so the editor does too. */
-    editor().replaceText('x\r\ny\nz\r\n');
-    expect(editor().getText()).toBe('x\r\ny\nz\r\n');
-    expect(view.state.doc.lines).toBe(3);
-    expect(onChange).toHaveBeenLastCalledWith('x\r\ny\nz\r\n', 'edit');
-    /* The typing just before stays its own undo step. */
-    undo(view);
-    expect(editor().getText()).toBe('a\r\nb!');
-    undo(view);
-    expect(editor().getText()).toBe('a\r\nb');
-  });
-
-  it('starts a new undo history when it replaces the text with resetHistory, so undo keeps the new text', () => {
-    const onChange = vi.fn();
-    const { editor } = renderEditor({ initialText: 'draft\n', onChange });
-    const view = editorView();
-    view.dispatch({ changes: { from: 5, insert: ' typed' }, userEvent: 'input.type' });
-    editor().replaceText('merged\n', { resetHistory: true });
-    expect(onChange).toHaveBeenLastCalledWith('merged\n', 'edit');
-    expect(undoDepth(view.state)).toBe(0);
-    expect(undo(view)).toBe(false);
-    pressUndo();
-    expect(editor().getText()).toBe('merged\n');
-    /* The new history records what comes after. */
-    view.dispatch({ changes: { from: 6, insert: '!' }, userEvent: 'input.type' });
-    pressUndo();
-    expect(editor().getText()).toBe('merged\n');
-    expect(onChange).toHaveBeenLastCalledWith('merged\n', 'edit');
-  });
-
-  it('keeps its scroll place when it replaces the whole text', () => {
-    /* jsdom lays nothing out, so the view never scrolls here. A full
-       replacement maps the view's scroll anchor to the first line, and the
-       snapshot taken before it is what keeps the view where it was, so the
-       test checks that the change carries that snapshot. */
-    const { editor } = renderEditor({ initialText: 'a\nb\nc' });
-    const view = editorView();
-    const snapshot = vi.spyOn(view, 'scrollSnapshot');
-    const dispatch = vi.spyOn(view, 'dispatch');
-    editor().replaceText('a\nB\nc');
-    expect(snapshot).toHaveBeenCalledTimes(1);
-    expect(dispatch).toHaveBeenCalledTimes(1);
-    expect(dispatch.mock.calls[0][0]).toMatchObject({ effects: snapshot.mock.results[0].value });
-    expect(editor().getText()).toBe('a\nB\nc');
-  });
-
-  it('replaces a text scrolled past the new one\'s end, and goes to that end', () => {
-    const onChange = vi.fn();
-    const { editor } = renderEditor({ initialText: Array.from({ length: 200 }, (_, index) => `Line ${index + 1}`).join('\n'), onChange });
-    const view = editorView();
-    /* CodeMirror finds the row at the top by the line heights it assumes. */
-    view.scrollDOM.scrollTop = 1e6;
-    expect(view.scrollSnapshot().value.range.head).toBeGreaterThan('short'.length);
-    const scrollIntoView = vi.spyOn(EditorView, 'scrollIntoView');
-    editor().replaceText('short');
-    expect(onChange.mock.calls).toEqual([['short', 'edit']]);
-    expect(content().textContent).toBe('short');
-    expect(scrollIntoView.mock.calls).toEqual([['short'.length]]);
-    scrollIntoView.mockRestore();
-  });
-
-  it('opens on a text replaced after its handle exists and before its view does', () => {
-    /* The handle is set in the layout phase, and the view is built after
-       it, as when a merge's reads resolve while the editor mounts. */
-    const handle = createRef<MarkdownEditorHandle>();
-    function MergesAsItMounts() {
-      useLayoutEffect(() => { handle.current?.replaceText('merged\n'); }, []);
-      return <MarkdownEditor ref={handle} initialText={'draft\n'} separator={'\n'} docKey="pg_1" onChange={vi.fn()}
-        onSave={vi.fn()} ariaLabel={LABEL} />;
-    }
-    render(<MergesAsItMounts />);
-    expect(editorView().state.sliceDoc()).toBe('merged\n');
-    expect(handle.current?.getText()).toBe('merged\n');
-  });
-
-  it('swaps a lone surrogate for U+FFFD in its opening text and in a replaced text', () => {
+  it('swaps a lone surrogate for U+FFFD in its opening text', () => {
     const { editor } = renderEditor({ initialText: 'a\ud83db \ud83d\ude00' });
     expect(editor().getText()).toBe('a\uFFFDb \ud83d\ude00');
-    editor().replaceText('x\ude00y\ud83d');
-    expect(editor().getText()).toBe('x\uFFFDy\uFFFD');
-  });
-
-  it('opens on a replaced text with its lone surrogate swapped, before its view exists', () => {
-    const handle = createRef<MarkdownEditorHandle>();
-    function MergesAsItMounts() {
-      useLayoutEffect(() => { handle.current?.replaceText('merged \ud83d\n'); }, []);
-      return <MarkdownEditor ref={handle} initialText={'draft\n'} separator={'\n'} docKey="pg_1" onChange={vi.fn()}
-        onSave={vi.fn()} ariaLabel={LABEL} />;
-    }
-    render(<MergesAsItMounts />);
-    expect(editorView().state.sliceDoc()).toBe('merged \uFFFD\n');
   });
 
   it('swaps a pasted lone surrogate for U+FFFD, and reports the swapped text', () => {
@@ -727,9 +633,9 @@ describe('MarkdownEditor keeps a CRLF pair whole in a file that breaks lines wit
     expect(editor().getText()).toBe('one\nthree\n');
   });
 
-  it('keeps a stray return in a text it replaces, and brings back a deleted one on undo', () => {
+  it('keeps a stray return in a text that other code puts in, and brings back a deleted one on undo', () => {
     const { editor, view } = openAtLineEnd();
-    editor().replaceText('one\ntw\ro\r\nthree\n');
+    view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: view.state.toText('one\ntw\ro\r\nthree\n') } });
     expect(editor().getText()).toBe('one\ntw\ro\r\nthree\n');
     view.dispatch({ selection: { anchor: 0, head: view.state.doc.length } });
     deleteCharBackward(view);
@@ -845,13 +751,13 @@ describe('MarkdownEditor joins another writer\'s version', () => {
     expect(undo(editorView())).toBe(false);
   });
 
-  it('tells onChange a join from typing, an undo and replaceText', () => {
+  it('tells onChange a join from typing, an undo and other code\'s change', () => {
     const onChange = vi.fn();
     const { editor } = renderEditor({ initialText: 'a', onChange });
     typeAt(1, 'b');
     editor().join({ changes: [change('a', 'A')], separator: '\n' });
     undo(editorView());
-    editor().replaceText('c');
+    editorView().dispatch({ changes: { from: 0, to: 1, insert: 'c' } });
     expect(onChange.mock.calls).toEqual([['ab', 'edit'], ['Ab', 'join'], ['A', 'edit'], ['c', 'edit']]);
   });
 
@@ -1359,18 +1265,6 @@ describe('MarkdownEditor joins another writer\'s version', () => {
       expect(text()).toBe(joined);
     });
 
-    it('starts over with a new undo history', () => {
-      const { editor, view, text, join } = open('Top.');
-      typeAfter('Top.', ' One two.');
-      join(change('One', ' and', { after: true }));
-      editor().replaceText('New.', { resetHistory: true });
-      expect(undo(view)).toBe(false);
-      typeAfter('New.', ' Three four.');
-      join(change('Three', ' and', { after: true }));
-      undo(view);
-      expect(text()).toBe('New.');
-    });
-
     it('keeps a CRLF pair and an emoji whole', () => {
       const { view, text, join } = open('One\r\nTwo\n');
       typeAfter('One', ' mine \ud83d\ude00 yes');
@@ -1460,6 +1354,14 @@ describe('MarkdownEditor joins another writer\'s version', () => {
       undo(view);
       typeText('Else.');
       expect(text()).toBe(`${joined}\nElse.`);
+    });
+
+    it('still starts one after a scroll that changes nothing else', () => {
+      const { view, text, joinText } = pauseAtEnd();
+      joinText('Top.\n\nTheirs.\n');
+      view.dispatch({ effects: EditorView.scrollIntoView(0) });
+      typeText('Mine.');
+      expect(text()).toBe('Top.\n\nTheirs.\n\nMine.');
     });
 
     it.each<[string, () => void, string]>([
@@ -1613,6 +1515,162 @@ describe('MarkdownEditor joins another writer\'s version', () => {
       expect(text()).toBe(undone);
       typeText('Mine.');
       expect(text()).toBe(`${undone}Mine.`);
+    });
+
+    /* A page whose caret stands on a blank line at `^`, and a join that puts
+       lines right under that one. */
+    function pauseAt(marked: string, props: Partial<MarkdownEditorProps> = {}) {
+      const opened = open(marked.replace('^', ''), props);
+      const at = marked.indexOf('^');
+      opened.view.dispatch({ selection: { anchor: at }, userEvent: 'select' });
+      return {
+        ...opened,
+        joinBelow: (lines: readonly string[]) => opened.join({ from: at + 1, to: at + 1, insert: Text.of(lines) }),
+      };
+    }
+
+    it('ends a paragraph of its own over joined text, as part of the first edit and its undo step', () => {
+      const onChange = vi.fn();
+      const { view, text, joinBelow } = pauseAt('Top.\n\n^\n\nEnd.', { onChange });
+      joinBelow(['Theirs.', '']);
+      const joined = 'Top.\n\n\nTheirs.\n\nEnd.';
+      expect(text()).toBe(joined);
+      expect(view.state.selection.main.head).toBe(6);
+      typeText('M');
+      typeText('ine.');
+      const written = 'Top.\n\nMine.\n\nTheirs.\n\nEnd.';
+      expect(onChange.mock.calls).toEqual([[joined, 'join'], ['Top.\n\nM\n\nTheirs.\n\nEnd.', 'edit'], [written, 'edit']]);
+      expect(view.state.selection.main.head).toBe(written.indexOf('Mine.') + 5);
+      undo(view);
+      expect(text()).toBe(joined);
+      expect(undo(view)).toBe(false);
+      redo(view);
+      expect(text()).toBe(written);
+      undo(view);
+      typeText('Else.');
+      expect(text()).toBe('Top.\n\nElse.\n\nTheirs.\n\nEnd.');
+    });
+
+    it.each<[string, () => void, string]>([
+      ['pasted text', () => paste('Mine.\nMore.'), 'Mine.\nMore.\n\n'],
+      ['pasted text that ends with a line break', () => paste('Mine.\n'), 'Mine.\n\n'],
+      ['a word after a space', () => { typeText(' '); typeText('Mine.'); }, ' Mine.\n\n'],
+      ['a word after Enter', () => { pressEnter(); typeText('Mine.'); }, '\nMine.\n\n'],
+      ['a word and Enter', () => { typeText('Mine.'); pressEnter(); typeText('More.'); }, 'Mine.\nMore.\n\n'],
+    ])('adds the one blank line under %s', (_name, write, written) => {
+      const { text, joinBelow } = pauseAt('Top.\n\n^\n\nEnd.');
+      joinBelow(['Theirs.', '']);
+      write();
+      expect(text()).toBe(`Top.\n\n${written}Theirs.\n\nEnd.`);
+    });
+
+    it('adds one on each side of text between two joined paragraphs', () => {
+      const { view, text, join } = pauseAt('Top.\n\n^\n\nEnd.');
+      join({ from: 5, to: 5, insert: Text.of(['Over.']) }, { from: 7, to: 7, insert: Text.of(['Under.']) });
+      const joined = 'Top.\nOver.\n\nUnder.\nEnd.';
+      expect(text()).toBe(joined);
+      typeText('Mine.');
+      expect(text()).toBe('Top.\nOver.\n\nMine.\n\nUnder.\nEnd.');
+      undo(view);
+      expect(text()).toBe(joined);
+      typeText('Else.');
+      expect(text()).toBe('Top.\nOver.\n\nElse.\n\nUnder.\nEnd.');
+    });
+
+    it('parts the text from both lines when several joined ones took the caret\'s line', () => {
+      const { text, join } = pauseAtEnd();
+      join({ from: 6, to: 6, insert: Text.of(['One.', 'Two.']) });
+      expect(text()).toBe('Top.\n\nOne.\nTwo.');
+      typeText('Mine.');
+      expect(text()).toBe('Top.\n\nOne.\n\nMine.\n\nTwo.');
+    });
+
+    it('adds one below on the last line of a page', () => {
+      const { text, join } = pauseAt('Top.\n^');
+      join({ from: 5, to: 5, insert: Text.of(['', 'Theirs.']) });
+      typeText('Mine.');
+      expect(text()).toBe('Top.\nMine.\n\nTheirs.');
+    });
+
+    it.each([
+      ['on the first line of a page', '^\nEnd.', 'Mine.\n\nTheirs.\nEnd.'],
+      ['between two lines the user stood beside', 'Top.\n^\nEnd.', 'Top.\nMine.\n\nTheirs.\nEnd.'],
+    ])('adds one below %s', (_name, marked, written) => {
+      const { text, joinBelow } = pauseAt(marked);
+      joinBelow(['Theirs.', '']);
+      typeText('Mine.');
+      expect(text()).toBe(written);
+    });
+
+    it('adds one below once a join has taken the blank lines out from under the caret', () => {
+      const { text, join } = pauseAt('Top.\n\n^\n\n\nEnd.');
+      join({ from: 7, to: 9, insert: Text.empty });
+      typeText('Mine.');
+      expect(text()).toBe('Top.\n\nMine.\n\nEnd.');
+    });
+
+    it('still adds it below after a second join, which changes that line', () => {
+      const { text, join, joinBelow } = pauseAt('Top.\n\n^\n\nEnd.');
+      joinBelow(['Theirs.', '']);
+      join(change('Theirs', 'Their line'));
+      typeText('Mine.');
+      expect(text()).toBe('Top.\n\nMine.\n\nTheir line.\n\nEnd.');
+    });
+
+    it.each([
+      ['new words', { from: 7, to: 10, insert: Text.of(['Their end']) }, 'Their end.'],
+      ['words in front', { from: 7, to: 7, insert: Text.of(['The ']) }, 'The End.'],
+    ])('adds none over a line the user stood on top of, with %s', (_name, change, line) => {
+      const { text, join } = pauseAt('Top.\n\n^\nEnd.');
+      join(change);
+      typeText('Mine.');
+      expect(text()).toBe(`Top.\n\nMine.\n${line}`);
+    });
+
+    it.each<[string, (view: EditorView) => void]>([
+      ['a click on the caret\'s own place', () => { fireEvent.mouseDown(content()); }],
+      ['a move away and back', (view) => { cursorLineUp(view); view.dispatch({ selection: { anchor: 6 }, userEvent: 'select' }); }],
+    ])('adds none below once the user has chosen the place, by %s', (_name, choose) => {
+      const { view, text, joinBelow } = pauseAt('Top.\n\n^\n\nEnd.', {
+        extensions: [Prec.highest(EditorView.domEventHandlers({ mousedown: () => true }))],
+      });
+      joinBelow(['Theirs.', '']);
+      choose(view);
+      typeText('Mine.');
+      expect(text()).toBe('Top.\n\nMine.\nTheirs.\n\nEnd.');
+    });
+
+    it('adds none on either side once the user has chosen the place at the end of a joined line', () => {
+      const { text, join } = pauseAtEnd('Top.\n\n', { extensions: [Prec.highest(EditorView.domEventHandlers({ mousedown: () => true }))] });
+      join({ from: 6, to: 6, insert: Text.of(['One.', 'Two.']) });
+      fireEvent.mouseDown(content());
+      typeText(' Mine.');
+      expect(text()).toBe('Top.\n\nOne. Mine.\nTwo.');
+    });
+
+    it('adds none below once the user has joined the line there to the caret\'s own', () => {
+      const { view, text, joinBelow } = pauseAt('Top.\n\n^\nEnd.');
+      joinBelow(['Theirs.', '']);
+      deleteCharForward(view);
+      typeText('Mine. ');
+      expect(text()).toBe('Top.\n\nMine. Theirs.\nEnd.');
+    });
+
+    it('adds none below once other code has taken the joined text out again', () => {
+      const { view, text, joinBelow } = pauseAt('Top.\n\n^\n\nEnd.');
+      joinBelow(['Theirs.', '']);
+      view.dispatch({ changes: change('Theirs.', '') });
+      typeText('Mine.');
+      expect(text()).toBe('Top.\n\nMine.\n\n\nEnd.');
+    });
+
+    it('leaves the blank line below out once the user deletes it', () => {
+      const { view, text, joinBelow } = pauseAt('Top.\n\n^\n\nEnd.');
+      joinBelow(['Theirs.', '']);
+      typeText('Mine.');
+      deleteCharForward(view);
+      typeText(' More.');
+      expect(text()).toBe('Top.\n\nMine. More.\nTheirs.\n\nEnd.');
     });
 
     it('adds none for text that an undo brings back, and keeps its redo', async () => {
@@ -1769,6 +1827,23 @@ describe('MarkdownEditor joins another writer\'s version', () => {
       expect(text()).toBe('Top.\n\nTheirs.\n');
       redo(view);
       expect(text()).toBe('Top.\n\nTheirs.\n\n\u65e5\u672c');
+    });
+
+    it('gives composed text its blank line over joined text too, in one undo step', async () => {
+      const { editor, view, text, join } = open('Top.\n\n\n\nEnd.');
+      view.dispatch({ selection: { anchor: 6 }, userEvent: 'select' });
+      join({ from: 7, to: 7, insert: Text.of(['Theirs.', '']) });
+      compose('compositionstart');
+      composeOn(2, '\u65e5');
+      await pause(60);
+      expect(text()).toBe('Top.\n\n\u65e5\nTheirs.\n\nEnd.');
+      composeOn(2, '\u65e5\u672c');
+      compose('compositionend');
+      await editor().settled();
+      await pause(0);
+      expect(text()).toBe('Top.\n\n\u65e5\u672c\n\nTheirs.\n\nEnd.');
+      undo(view);
+      expect(text()).toBe('Top.\n\n\nTheirs.\n\nEnd.');
     });
 
     it('puts that blank line above the composed text when a join comes in the middle', async () => {
@@ -2100,6 +2175,167 @@ describe('MarkdownEditor joins another writer\'s version', () => {
       await Promise.resolve();
       expect(rowTop(posOf('Line 11'))).toBe(95);
       expect(scroller.scrollTop).toBe(scrolled);
+    });
+
+    /* Lines 11 to 21 are on screen, and the top edge cuts line 11. */
+    it.each<[string, string, string, string, string]>([
+      ['the caret\'s line and the ones around it are rewritten', 'Line 15', 'Line 14\nLine 15\nLine 16', 'x\nx\nx\nx\nx', 'Line 11'],
+      ['the caret\'s line goes with all the lines over it', 'Line 15', 'Line 9\nLine 10\nLine 11\nLine 12\nLine 13\nLine 14\nLine 15\n', '', 'Line 16'],
+      ['the caret is off screen and the first row goes', 'Line 1', 'Line 11\nLine 12\n', '', 'Line 13'],
+      ['the caret is off screen and the first row is reworded', 'Line 1', 'ine 11', 'ong x\nx', 'Line 12'],
+    ])('keeps the first row that a join leaves alone when %s', async (_name, caret, find, insert, row) => {
+      const { editor } = renderEditor({ initialText: PAGE });
+      const { view, scroller, rowTop } = layOut({ own: 200, column: 300 });
+      scroller.scrollTop = 205;
+      view.dispatch({ selection: { anchor: posOf(caret) + 3 }, userEvent: 'select' });
+      const top = rowTop(posOf(row));
+      join(editor(), { changes: [change('Line 2\n', 'y\ny\n', { after: true }), change(find, insert)], separator: '\n' });
+      await Promise.resolve();
+      expect(rowTop(posOf(row))).toBe(top);
+    });
+
+    it('keeps the caret\'s row when a part of its line changes', async () => {
+      const { editor } = renderEditor({ initialText: PAGE });
+      const { view, scroller, rowTop } = layOut({ own: 200, column: 300 });
+      scroller.scrollTop = 205;
+      view.dispatch({ selection: { anchor: posOf('Line 15') + 7 }, userEvent: 'select' });
+      const top = rowTop(posOf('Line 15'));
+      join(editor(), { changes: [change('Line 14\nLine', 'x\nx\nx\nTheir line')], separator: '\n' });
+      await Promise.resolve();
+      expect(rowTop(posOf('Their line 15'))).toBe(top);
+    });
+
+    it('keeps the row of a caret on a blank line that goes', async () => {
+      const { editor } = renderEditor({ initialText: PAGE.replace('Line 15\n', '\n') });
+      const { view, scroller, rowTop } = layOut({ own: 200, column: 300 });
+      scroller.scrollTop = 205;
+      view.dispatch({ selection: { anchor: posOf('Line 16') - 1 }, userEvent: 'select' });
+      const top = rowTop(posOf('Line 16') - 1);
+      join(editor(), { changes: [change('Line 13\nLine 14\n\n', '')], separator: '\n' });
+      await Promise.resolve();
+      expect(view.state.doc.lineAt(view.state.selection.main.head).text).toBe('Line 16');
+      expect(rowTop(posOf('Line 16'))).toBe(top);
+    });
+
+    it('keeps the first row when lines come in right under it', async () => {
+      const { editor } = renderEditor({ initialText: PAGE });
+      const { view, scroller, rowTop } = layOut({ own: 200, column: 300 });
+      scroller.scrollTop = 205;
+      view.dispatch({ selection: { anchor: 0 }, userEvent: 'select' });
+      const top = rowTop(posOf('Line 11'));
+      join(editor(), { changes: [change('Line 11', '\nx\nx', { after: true })], separator: '\n' });
+      await Promise.resolve();
+      expect(rowTop(posOf('Line 11'))).toBe(top);
+    });
+
+    it('holds a blank first row by the first line with text under it', async () => {
+      const { editor } = renderEditor({ initialText: PAGE.replace('Line 11\n', '\n') });
+      const { view, scroller, rowTop } = layOut({ own: 200, column: 300 });
+      scroller.scrollTop = 205;
+      view.dispatch({ selection: { anchor: 0 }, userEvent: 'select' });
+      const top = rowTop(posOf('Line 13'));
+      join(editor(), { changes: [change('\nLine 12\n', 'x\nx\nx\nx\n')], separator: '\n' });
+      await Promise.resolve();
+      expect(rowTop(posOf('Line 13'))).toBe(top);
+    });
+
+    it('holds the first row on screen of a line that begins above it', () => {
+      const { editor } = renderEditor({ initialText: PAGE });
+      const { view, scroller } = layOut({ own: 200, column: 300 });
+      scroller.scrollTop = 200;
+      view.dispatch({ selection: { anchor: 0 }, userEvent: 'select' });
+      vi.spyOn(view, 'posAtCoords').mockReturnValue(posOf('Line 11') + 5);
+      const { doc } = view.state;
+      const asked = join(editor(), threeLinesAbove());
+      expect(asked).toEqual([[doc.toString().indexOf('Line 11') + 5 + 'x\nx\nx\n'.length, expect.anything()]]);
+    });
+
+    it('gives the first row\'s place to what comes after it when a join leaves no line on screen alone', async () => {
+      const { editor } = renderEditor({ initialText: PAGE });
+      const { view, scroller, rowTop } = layOut({ own: 200, column: 300 });
+      scroller.scrollTop = 200;
+      view.dispatch({ selection: { anchor: 0 }, userEvent: 'select' });
+      const from = posOf('Line 11');
+      join(editor(), { changes: [{ from, to: posOf('Line 30'), insert: Text.empty }], separator: '\n' });
+      await Promise.resolve();
+      expect(rowTop(posOf('Line 30'))).toBe(100);
+    });
+
+    it('joins a new text in place of a page\'s only line', () => {
+      const { editor } = renderEditor({ initialText: 'Line 1' });
+      layOut({ own: 200, column: 300 });
+      join(editor(), { changes: [change('Line 1', 'Theirs.')], separator: '\n' });
+      expect(editor().getText()).toBe('Theirs.');
+    });
+
+    it('keeps the caret\'s row through a change of the user\'s own that replaces its line', async () => {
+      renderEditor({ initialText: PAGE });
+      const { view, scroller, rowTop } = layOut({ own: 200, column: 300 });
+      scroller.scrollTop = 205;
+      view.dispatch({ selection: { anchor: posOf('Line 15') }, userEvent: 'select' });
+      const top = rowTop(posOf('Line 15'));
+      const { from, to } = change('Line 14\nLine 15', '');
+      dispatchInPlace(view, { changes: { from, to, insert: 'x\nx\nx\nTheirs' }, selection: { anchor: from + 6 }, userEvent: 'input' });
+      await Promise.resolve();
+      expect(view.state.sliceDoc(from + 6, from + 12)).toBe('Theirs');
+      expect(rowTop(from + 6)).toBe(top);
+    });
+
+    /* Line 30 is the first text under a widget that fills the screen. */
+    it('brings the text under a widget that fills the screen into view as the user closes it, and leaves it there through a join', async () => {
+      const { editor } = renderEditor({ initialText: PAGE });
+      const { view, scroller, rowTop } = layOut({ own: 200, column: 300 });
+      view.dispatch({ selection: { anchor: posOf('Line 40') }, userEvent: 'select' });
+      scroller.scrollTop = 100;
+      vi.spyOn(view, 'posAtCoords').mockReturnValue(posOf('Line 30'));
+      const top = rowTop(posOf('Line 30'));
+      join(editor(), threeLinesAbove());
+      expect(rowTop(posOf('Line 30'))).toBe(top);
+      vi.spyOn(view, 'posAtCoords').mockReturnValue(posOf('Line 30'));
+      dispatchInPlace(view, { effects: [] });
+      await Promise.resolve();
+      expect(rowTop(posOf('Line 30'))).toBe(100);
+    });
+
+    it('puts the caret\'s row and everything that scrolls around it back once the editor shows again', () => {
+      const { editor } = renderEditor({ initialText: PAGE });
+      const { view, scroller, outer, rowTop, grow } = layOut({ own: 200, column: 300 });
+      scroller.scrollTop = 205;
+      outer.scrollTop = 30;
+      view.dispatch({ selection: { anchor: posOf('Line 15') }, userEvent: 'select' });
+      const top = rowTop(posOf('Line 15'));
+      const putBack = editor().keepPlace();
+      scroller.scrollTop = 0;
+      outer.scrollTop = 0;
+      grow(20);
+      putBack();
+      expect(rowTop(posOf('Line 15'))).toBe(top);
+      expect(outer.scrollTop).toBe(30);
+      expect(scroller.scrollTop).toBe(225);
+    });
+
+    it('puts back only what scrolls around the editor once its text has changed', () => {
+      const { editor } = renderEditor({ initialText: PAGE });
+      const { view, scroller, outer } = layOut({ own: 200, column: 300 });
+      scroller.scrollTop = 205;
+      outer.scrollTop = 30;
+      const putBack = editor().keepPlace();
+      view.dispatch({ changes: { from: 0, to: posOf('Line 9'), insert: '' } });
+      scroller.scrollTop = 0;
+      outer.scrollTop = 0;
+      putBack();
+      expect([scroller.scrollTop, outer.scrollTop]).toEqual([205, 30]);
+    });
+
+    it('puts what scrolls around the editor back when no row of it was on screen', () => {
+      const { editor } = renderEditor({ initialText: PAGE });
+      const { view, outer } = layOut({ own: 200, column: 300 });
+      outer.scrollTop = 500;
+      const putBack = editor().keepPlace();
+      outer.scrollTop = 0;
+      vi.spyOn(view, 'coordsAtPos').mockImplementation(() => { throw new Error('No row to read.'); });
+      putBack();
+      expect(outer.scrollTop).toBe(500);
     });
 
     it('keeps the caret\'s row when a paragraph is added right after the caret', async () => {

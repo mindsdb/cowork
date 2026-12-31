@@ -135,3 +135,25 @@ describe('the link and toggle rules in globals.css', () => {
     expect(on).toEqual([[expect.stringMatching(/^\.btn\.subtle\.btn-toggle:is\(/), { background: 'var(--surface-3)', color: 'var(--ink)' }]]);
   });
 });
+
+describe('the focus ring in globals.css', () => {
+  /* Each selector on its own with its box-shadow, in the file's order. */
+  const shadows = [];
+  postcss.parse(readFileSync(resolve(process.cwd(), 'src/renderer/cowork/styles/globals.css'), 'utf8')).walkRules((rule) => {
+    rule.walkDecls('box-shadow', ({ value }) => shadows.push(...rule.selectors.map((selector) => ({ selector, value }))));
+  });
+  const last = (test) => shadows.filter(({ selector }) => test.test(selector)).at(-1);
+
+  it('shows on a default button in dark, over the flat look of its other states', () => {
+    /* These selectors weigh the same with one state each, so the last one wins. */
+    expect(last(/^body\[data-theme="dark"\] \.btn\.default(:|$)/)).toEqual({
+      selector: 'body[data-theme="dark"] .btn.default:focus-visible', value: last(/^\.btn:focus-visible$/).value,
+    });
+  });
+
+  it('stays the tip\'s own on a button in the first-artifact tip, in both themes', () => {
+    expect(last(/\.btn\.default:focus-visible$/)).toEqual({
+      selector: 'body .first-artifact-tip .btn.default:focus-visible', value: last(/^body \.first-artifact-tip \.btn:focus-visible$/).value,
+    });
+  });
+});

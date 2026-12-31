@@ -323,6 +323,8 @@
     },
     "clash": {
       "opened": "Une version plus récente a modifié un paragraphe que vous avez aussi modifié. La page n’est pas enregistrée tant que vous n’avez pas choisi le texte à garder.",
+      "openedMore": "Une version plus récente a modifié un autre paragraphe que vous avez aussi modifié. {count, plural, one {# conflit est} other {# conflits sont}} à résoudre.",
+      "left": "{count, plural, one {Il reste # conflit} other {Il reste # conflits}} à résoudre. La page n’est pas enregistrée tant que vous n’avez pas choisi le texte à garder.",
       "session": "Vous et {writer} avez modifié les mêmes lignes. Chaque conflit est signalé.",
       "external": "Vous et une modification en dehors de Cowork avez modifié les mêmes lignes. Chaque conflit est signalé.",
       "user": "Votre brouillon et une autre version que vous avez enregistrée ont modifié les mêmes lignes. Chaque conflit est signalé.",

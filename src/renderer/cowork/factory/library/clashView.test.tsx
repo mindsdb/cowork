@@ -151,6 +151,46 @@ describe('takeTheirs', () => {
     expect(places(tr.state)).toEqual(['Too.']);
   });
 
+  /* `^` marks the caret before and after. */
+  it.each([
+    ['in words both sides hold', 'Retry on^ce.', ['Retry on', 'ce, then stop.']],
+    ['after words both sides hold, where the other side adds some', 'Retry once^', ['Retry once', ', then stop.']],
+    ['before words both sides hold, at the end of the user’s own', 'Now retry^ once.', ['Never^', ' once.']],
+    ['between words of the user’s own', 'Retry mine^ all mine', ['Retry Build’s own way', '']],
+    ['at the paragraph’s start, before a word both sides hold', '^Retry once.', ['', 'Retry twice.']],
+    ['at the paragraph’s start, before another word', '^Retry once.', ['Never do so', '']],
+    ['at the paragraph’s end', 'Retry once.^', ['Never do so.', '']],
+  ])('puts a caret %s in its place in the new paragraph', (_name, marked, [before, after]) => {
+    const mine = marked.replace('^', '');
+    const doc = `Before.\n\n${mine}\n\nAfter.`;
+    const theirs = (before + after).replace('^', '');
+    const state = stateOf(doc, [clashOn(doc, mine, theirs)]).update({ selection: { anchor: 9 + marked.indexOf('^') } }).state;
+    const taken = take(state, 'c1');
+    const { head } = taken.selection.main;
+    expect([taken.sliceDoc(9, head), taken.sliceDoc(head, 9 + theirs.length)]).toEqual([before.replace('^', ''), after]);
+  });
+
+  it('puts the caret at the end of a paragraph that it brings back, past the lines that go in above it', () => {
+    const doc = 'Before.\nAfter.';
+    const state = stateOf(doc, [removedAt(8, 'Theirs.')]).update({ selection: { anchor: 8 } }).state;
+    const taken = take(state, 'c1');
+    expect(taken.sliceDoc(0, taken.selection.main.head)).toBe('Before.\n\nTheirs.');
+  });
+
+  it('puts the caret before the carriage return and the blank lines that end the new paragraph', () => {
+    const doc = 'Before.\n\nMine.\n\nAfter.';
+    const state = stateOf(doc, [clashOn(doc, 'Mine.', '', { theirs: ['Theirs\r', ''] })]).update({ selection: { anchor: 11 } }).state;
+    const taken = take(state, 'c1');
+    expect(taken.sliceDoc(0, taken.selection.main.head)).toBe('Before.\n\nTheirs');
+  });
+
+  it.each([['above', 3], ['below', 18]])('leaves a caret %s the paragraph with its text', (_name, at) => {
+    const doc = 'Before.\n\nMine.\n\nAfter.';
+    const state = stateOf(doc, [clashOn(doc, 'Mine.', 'Their words.')]).update({ selection: { anchor: at } }).state;
+    const taken = take(state, 'c1');
+    expect(taken.sliceDoc(taken.selection.main.head)).toBe(doc.slice(at).replace('Mine.', 'Their words.'));
+  });
+
   it('is an undo step of its own, and its undo brings back the user’s paragraph without the columns', () => {
     const doc = 'Before.\n\nMine.\n\nAfter.';
     let state = stateOf(doc, [clashOn(doc, 'Mine.', 'Theirs.')]);
@@ -1239,7 +1279,7 @@ describe('the buttons', () => {
     expect(actions.takeTheirs).toHaveBeenCalledWith('c1');
     expect(view.state.selection.main.head).toBe(3);
     /* False when a listener prevents the press's default, which moves the focus. */
-    expect(fireEvent.mouseDown(button('Keep yours'))).toBe(false);
+    for (const name of ['Show diff', 'Keep yours', 'Use Build’s']) expect(fireEvent.mouseDown(button(name))).toBe(false);
   });
 
   it('come before the other side’s column in the Tab order, each with a Tab stop', () => {

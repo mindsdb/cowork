@@ -5,7 +5,7 @@ import { pickMore } from '../asks/askRowsTesting';
 import { LibraryPage } from './LibraryPage';
 import { VersionDiff } from './VersionDiff';
 import { VersionsPanel } from './VersionsPanel';
-import { listVersions, type PageActor, type PageRestore, type PageSummary, type PageVersion, type PageVersionDetail, type PageVersionRun, type WrittenVersion } from './pages';
+import { listVersions, type PageActor, type PageFileState, type PageRestore, type PageSummary, type PageVersion, type PageVersionDetail, type PageVersionRun, type WrittenVersion } from './pages';
 import { emptyTrayAnswer } from './trayFixtures';
 import { versionListOf } from './versionListFixtures';
 
@@ -75,6 +75,8 @@ function sidecar(pages: Record<string, PageVersionDetail[]> = { p1: clockTest() 
     restoreIds: [] as string[],
     /* While set, a restore commits but its answer never reaches the window. */
     loseAnswer: false,
+    /* A file that takes no save opens the page read-only. */
+    fileState: 'ok' as PageFileState,
   };
   /* The version each restore id made, which a restore sent again answers. */
   const madeBy = new Map<string, number>();
@@ -119,6 +121,7 @@ function sidecar(pages: Record<string, PageVersionDetail[]> = { p1: clockTest() 
     const head = versions.at(-1);
     return head ? json({
       ...summary, page_id: pageId, head_version: head.version, version: head.version, body_markdown: head.body_markdown,
+      file_state: state.fileState,
     })
       : json({}, 404);
   });
@@ -629,23 +632,29 @@ function inPageEditor(text: string) {
   return screen.getByText(text, { selector: '.library-page-edit [role="textbox"] *' });
 }
 
+/* The read-only page's own line, even while the diff hides the reader. */
+function inPageReader(text: string) {
+  return screen.getByText(text, { selector: '.library-reader *' });
+}
+
 it.each([
   ['a session', BUILD, '2 versions were saved at once, 3 and 4. Both are kept.', 'Version 3 · Build'],
   ['an edit outside Cowork', EDITOR, 'Build saved version 4 after an edit outside Cowork, version 3. Both are kept.',
     'Version 3 · Your editor'],
-])('opens the diff of a save that raced %s from its line, in the editor’s place', async (_, actor, line, before) => {
+])('opens the diff of a save that raced %s from its line on a read-only page, in the reader’s place', async (_, actor, line, before) => {
   const state = sidecar();
+  state.fileState = 'unreadable';
   state.pages.p1[2] = { ...state.pages.p1[2], actor };
   await announceAfterOpening(state, { version: 4, concurrent_with: 3, concurrent_actor: actor.kind, actor_name: null });
   expect(await screen.findByText(line)).toBeInTheDocument();
-  expect(inPageEditor('The clock drifts by 2 s.').closest('.hidden')).toBeNull();
+  expect(inPageReader('The clock drifts by 2 s.').closest('.hidden')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Show the diff' }));
   expect(await screen.findByRole('heading', { name: before })).toBeInTheDocument();
   expect(screen.getByRole('heading', { name: 'Version 4 · Build' })).toBeInTheDocument();
-  expect(inPageEditor('The clock drifts by 2 s.').closest('.hidden')).not.toBeNull();
+  expect(inPageReader('The clock drifts by 2 s.').closest('.hidden')).not.toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Close the diff' }));
   expect(screen.queryByRole('heading', { name: before })).not.toBeInTheDocument();
-  expect(inPageEditor('The clock drifts by 2 s.').closest('.hidden')).toBeNull();
+  expect(inPageReader('The clock drifts by 2 s.').closest('.hidden')).toBeNull();
 });
 
 it('offers no diff on the line of a save that raced nothing', async () => {
@@ -680,6 +689,7 @@ it('names the agent that saved a version for another session, and keeps the writ
 
 it('names the update agent whose save followed an edit outside Cowork, and in that save’s diff', async () => {
   const state = sidecar();
+  state.fileState = 'unreadable';
   state.names.set('update-31', 'start-14');
   state.pages.p1[3] = { ...state.pages.p1[3], actor: { kind: 'session', id: 'update-31' } };
   await announceAfterOpening(state, { version: 4, concurrent_with: 3, concurrent_actor: 'external', actor_name: 'start-14' });

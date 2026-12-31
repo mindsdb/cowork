@@ -158,15 +158,14 @@ interface OpenEdit {
   /* `handOverRestored` lets a User story include an untouched recovered
      draft in the closing save. Library pages keep these drafts local. */
   finish: (handOverRestored: boolean) => void;
-  /* Saves the draft once the images on their way into it have their links
-     in its text, as the session's own Save does. */
-  save: () => Promise<void>;
-  /* Stores the draft for something about to quote the page, and answers the
-     page's newest stored text. */
+  /* Saves the draft for something about to read the page, once the images on
+     their way into it have their links in its text, and answers the page's
+     newest stored text. */
   store: () => Promise<StoredEdit>;
   /* Takes `page`, whose newest version holds the draft's text, as the draft's
      save. Answers false where the draft may still differ: its opening is
-     still checking it, or an image is on its way into it. */
+     still checking it, or an image is on its way into it. So it does where
+     that save lacks the words of a version the draft clashes with. */
   takeLanded: (page: PageDetail) => boolean;
   /* Whether its draft waits on an open clash. */
   hasClash: () => boolean;
@@ -237,15 +236,15 @@ export function finishPageEdit(pageId: string): void {
  * waits has joined it. It also waits for the save of an edit that just closed,
  * so a read of the page that follows holds what the user typed. A to-do's
  * Start reads its note after this, and Plan's Sign off and a ticket's Create
- * wait for their User story's. It answers false while the window still holds a
- * draft that the page's newest version lacks: a save failed, a clash is open,
- * a newer version can't join yet, or an edit that is opening still checks the
- * draft it found. hasOpenClash() then tells a clash from the rest.
+ * wait for their User story's. It answers false while the page's newest version
+ * lacks words of the user's: a save failed, a clash is open, a newer version
+ * can't join yet, or an edit that is opening still checks the draft it found.
+ * hasOpenClash() then tells a clash from the rest.
  */
 export async function saveOpenPageEdit(pageId: string): Promise<boolean> {
-  await openEdits.get(pageId)?.save();
+  const left = await openEdits.get(pageId)?.store();
   await settledPageSaves(pageId);
-  if (readPageDraft(pageId) === null) return true;
+  if (readPageDraft(pageId) === null) return left?.save !== 'newer';
   /* An open edit's own save compared its draft with the page. */
   return !openEdits.has(pageId) && await endLandedDraft(pageId);
 }
@@ -344,6 +343,14 @@ type EditBody =
   | { kind: 'editor'; focus?: 'always' | 'ifLost' }
   | ({ kind: 'diff' } & ClashDiff);
 
+/* What changed last about the open clashes: the first one opened, more of them
+   opened beside it, or some closed and `open` are left. */
+interface ClashNews {
+  open: number;
+  turn: number;
+  words: 'opened' | 'openedMore' | 'left';
+}
+
 /* The page's draft as the edit found it. `unchanged`: it holds the page's
    text, so it holds no change. */
 interface FoundDraft {
@@ -403,9 +410,18 @@ function holdsNoChange(draft: PageDraft, stored: StoredBody): boolean {
 
 /* A draft that holds the page's text holds no change either, whatever
    version it started from, as when a save of it landed but its answer was
-   lost before the window closed. */
+   lost before the window closed. After a race, the page's newest version is
+   the user's own save, so it holds the draft's text and says nothing of the
+   other version, which the draft still clashes with or has yet to join. */
 function holdsPageText(draft: PageDraft, page: PageDetail): boolean {
+  if (waitsOnVersion(draft) && page.version <= draft.baseVersion) return false;
   return joinFileText(draftFile(draft)) === page.body_markdown;
+}
+
+/* Whether the draft still has another writer's version to settle with, by a
+   clash or a race. */
+function waitsOnVersion({ clash, race }: PageDraft): boolean {
+  return clash !== undefined || race !== undefined;
 }
 
 /* Whether the window holds a draft of the page that may hold a change, which
@@ -575,13 +591,12 @@ function useHeadingTarget(target: PageEditSessionProps['navigationTarget'], text
  * page the parts of its layout: the save text, the lines over the body and the
  * body.
  *
- * A restored draft the user hasn't touched isn't in the saver yet, so
- * Discard can drop it with no save: the saver has no way to drop a change it
- * was given, and React's development remount closes the saver once at mount,
- * which would save it. On a Library page, only a change or an explicit save
- * hands it over, and reading and leaving the page keep it local. A User
- * story also hands it over after DRAFT_IDLE_MS on screen and as it closes
- * (`savesRestoredDraft`).
+ * A restored draft the user hasn't touched isn't in the saver yet: the saver
+ * sends what it holds as it closes, and React's development remount closes it
+ * once at mount, which would save the draft before the user has seen it. On a
+ * Library page, only a change or an explicit save hands it over, and reading
+ * and leaving the page keep it local. A User story also hands it over after
+ * DRAFT_IDLE_MS on screen and as it closes (`savesRestoredDraft`).
  */
 export function PageEditSession({
   page, headVersion, history, agent, writerSessionId, connected, visible = true, covered = false, focusOnOpen = true, idleMs = DRAFT_IDLE_MS,
@@ -598,8 +613,8 @@ export function PageEditSession({
   });
   const [opening, setOpening] = useState((): Opening => {
     if (draft === null || unchanged) return { kind: 'open', docKey: 0, file: splitFileText(opened.body_markdown), restoredAt: null };
-    /* A draft with an open clash holds a change, so its base has nothing to say. */
-    return draft.clash || draft.baseVersion === opened.version ? restoredOpening(draft, 0) : { kind: 'checking', docKey: 0, draft };
+    /* A draft that waits on another version is one to keep, whatever its base holds. */
+    return waitsOnVersion(draft) || draft.baseVersion === opened.version ? restoredOpening(draft, 0) : { kind: 'checking', docKey: 0, draft };
   });
   const startVersion = draft !== null && !unchanged ? draft.baseVersion : opened.version;
   const isOpen = opening.kind === 'open';
@@ -619,6 +634,8 @@ export function PageEditSession({
   const backButton = useRef<HTMLButtonElement>(null);
   const mounted = useRef(false);
   const [body, setBody] = useState<EditBody>({ kind: 'editor' });
+  /* What puts the editor back in its place on screen once the diff closes. */
+  const putBack = useRef<(() => void) | null>(null);
   /* A newer version waits, because the versions it needs couldn't be read. */
   const [joinFailed, setJoinFailed] = useState(false);
   const now = useNow();
@@ -635,6 +652,7 @@ export function PageEditSession({
     baseVersion: startVersion,
     baseBody: startVersion === opened.version ? opened.body_markdown : null,
     clash: unchanged ? null : draft?.clash,
+    race: unchanged ? null : draft?.race,
     separator: file.separator,
     bom: file.bom,
     getText: () => textRef.current,
@@ -645,7 +663,7 @@ export function PageEditSession({
   });
   const {
     state, baseVersion, ownVersions, clash, stored, draftFailure,
-    now: saverNow, noteChange, save: saveDraft, saveIfCurrent, retry, rebase, discard: discardDraft, takeLanded, close, suspendAutoSave,
+    now: saverNow, noteChange, save: saveDraft, saveIfCurrent, retry, rebase, discard: discardDraft, takeLanded, takeLost, close, suspendAutoSave,
   } = saver;
   /* The live preview draws the page's images, as the reader does. They are
      asked for by the text each document opens with, never by the text as
@@ -740,8 +758,6 @@ export function PageEditSession({
      for its next editor to restore, even on a hand-off to another pane. */
   const finished = useRef(onFinished);
   useLayoutEffect(() => { finished.current = onFinished; }, [onFinished]);
-  /* The session's save, which saveOpenPageEdit() runs. */
-  const latestSave = useRef<(() => Promise<SaveOutcome>) | null>(null);
   const latestStore = useRef<() => Promise<StoredEdit>>(null);
   const latestTakeLanded = useRef<(page: PageDetail) => boolean>(null);
   useEffect(() => {
@@ -751,10 +767,6 @@ export function PageEditSession({
         if (handOverRestored && savesRestoredDraft) keepUntouched();
         else holdRestored(false);
         void close().then(outcome => finished.current(outcome));
-      },
-      save: async () => {
-        const left = await latestSave.current?.();
-        if (left && left.state.kind !== 'clean' && left.state.kind !== 'saved') await endLandedDraft(opened.page_id);
       },
       store: async () => ({
         ...await latestStore.current?.() ?? { save: 'failed', stored: null }, attachmentName: attachmentNameOf(opened),
@@ -803,7 +815,7 @@ export function PageEditSession({
       else {
         /* The saver learns its base's stored body, so a draft typed back to
            it saves nothing. */
-        rebase(version, base, { separator: checking.separator, bom: checking.bom }, { clashes: [], restored: true });
+        rebase(version, base, { separator: checking.separator, bom: checking.bom }, { clashes: [], restored: true, replaced: false });
         restore();
       }
     }, () => {
@@ -818,6 +830,14 @@ export function PageEditSession({
      and Discard until the user sees them. So does one that waits on a clash,
      since it can't save. */
   const waitsOnClash = clash !== null;
+  /* What a screen reader hears of the open clashes. Each change of their
+     number is one more turn, so its line is a new one to the status region. */
+  const openClashes = clash === null ? 0 : clash === 'damaged' ? 1 : clash.parts.length;
+  const [clashNews, setClashNews] = useState<ClashNews>({ open: 0, turn: 0, words: 'opened' });
+  if (clashNews.open !== openClashes) {
+    const words = clashNews.open === 0 ? 'opened' : openClashes > clashNews.open ? 'openedMore' : 'left';
+    setClashNews({ open: openClashes, turn: clashNews.turn + 1, words });
+  }
   useEffect(() => {
     if (!savesRestoredDraft || !restoredShown || !visible || waitsOnClash) return;
     const timer = setTimeout(() => {
@@ -863,6 +883,15 @@ export function PageEditSession({
      takes its place back. */
   if (body.kind === 'diff' && !waitsOnClash) setBody({ kind: 'editor', focus: 'ifLost' });
 
+  /* Puts the editor back where the user left it, before it paints again. An
+     element around it, such as the side a User story scrolls in, loses its
+     place while the shorter diff shows. */
+  useLayoutEffect(() => {
+    if (body.kind === 'diff') return;
+    putBack.current?.();
+    putBack.current = null;
+  }, [body]);
+
   /* The button that opened or closed the diff goes with what it showed in, so
      focus goes to the diff's own button, and to the editor as it shows again. */
   useEffect(() => {
@@ -887,7 +916,11 @@ export function PageEditSession({
   const clashActions = useMemo((): ClashActions => ({
     agent, writerSessionId,
     showDiff: () => {
-      void joins.diff().then(diff => { if (diff) setBody({ kind: 'diff', ...diff }); });
+      void joins.diff().then((diff) => {
+        if (!diff) return;
+        putBack.current = editor.current?.keepPlace() ?? null;
+        setBody({ kind: 'diff', ...diff });
+      });
     },
     keepYours: id => { void joins.keepYours(id); },
     takeTheirs: id => { void joins.useTheirs(id); },
@@ -902,7 +935,6 @@ export function PageEditSession({
     return send();
   }), [afterPastes, joins, saverNow, keepUntouched]);
   const save = useCallback((): Promise<SaveOutcome> => saveJoined(saveDraft), [saveJoined, saveDraft]);
-  useLayoutEffect(() => { latestSave.current = save; }, [save]);
 
   /* The newest stored text the window holds: the draft's own version, or the
      page as last read when someone else saved it since. */
@@ -915,6 +947,9 @@ export function PageEditSession({
   useLayoutEffect(() => {
     latestTakeLanded.current = landed => {
       if (!isOpen || pastes.pending()) return false;
+      /* No save goes out while a clash is open, so a save that got no answer
+         is from before it and lacks the other version's words. */
+      if (saverNow().clash && takeLost(landed.version, landed.body_markdown)) return false;
       endRestored();
       takeLanded(landed.version, landed.body_markdown);
       joins.closeAll();
@@ -923,14 +958,16 @@ export function PageEditSession({
   });
   /* A draft that waits on a clash, or on a version that can't join yet, stays
      as it is: a save would leave that version's lines out of the page. A
-     version that holds the draft's own text is its save, though. */
+     version that holds the draft's own text is its save, though. A version
+     that arrives during the save may lack the words that save stored, so it
+     joins, and a second save holds both. */
   const store = useCallback(async (): Promise<StoredEdit> => {
-    const result = isOpen ? await saveJoined(saveIfCurrent) : null;
+    const result = isOpen ? await saveJoined(saveIfCurrent) ?? await saveJoined(saveIfCurrent) : null;
     const held: DraftSave = saverNow().clash ? 'clash' : 'newer';
     const left: DraftSave = !result ? held : result.state.kind === 'failed' ? 'failed' : 'saved';
-    const landed = left === 'saved' || await endLandedDraft(opened.page_id);
+    const landed = left === 'saved' || (await endLandedDraft(opened.page_id) && !joins.missesSaves());
     return { save: landed ? 'saved' : left, stored: latestBody.current() };
-  }, [isOpen, saveJoined, saveIfCurrent, saverNow, opened]);
+  }, [isOpen, saveJoined, saveIfCurrent, saverNow, joins, opened]);
   useLayoutEffect(() => { latestStore.current = store; }, [store]);
 
   /* An untouched restored draft stays in the window, for Unarchive to find. */
@@ -1016,8 +1053,9 @@ export function PageEditSession({
   /* Keep the polite text mounted and Retry outside it, so an update
      reads the status alone. The page's title has no extra vertical padding. */
   const showCheck = isOpen && !waitingForPaste && (shown.kind === 'clean' || shown.kind === 'saved');
-  const statusText = <span className="block font-body text-[12.5px] text-ink-3">
+  const statusText = <span className={'block font-body text-[12.5px] ' + (waitsOnClash ? 'text-warning-text' : 'text-ink-3')}>
     <span aria-live="polite">
+      {waitsOnClash && <span aria-hidden="true" className="mr-[5px] inline-block size-[7px] rounded-full bg-warning align-middle" />}
       {showCheck && <Check aria-hidden="true" size={13} className="mr-1 inline-block text-success-text" />}
       {words}
     </span>
@@ -1043,7 +1081,11 @@ export function PageEditSession({
   }
   if (joinFailed) {
     notices.push({ key: 'joinFailed', line: <EditNotice tone="warning"
-      actions={<Button size="sm" onClick={joins.retry}>{t('retry')}</Button>}>
+      actions={<Button size="sm" onClick={() => {
+        /* The read Retry starts takes this line away, so focus goes back first. */
+        focusShown();
+        joins.retry();
+      }}>{t('retry')}</Button>}>
       {t('edit.newer.mergeFailed')}
     </EditNotice> });
   }
@@ -1053,8 +1095,8 @@ export function PageEditSession({
     </EditNotice> });
   }
   /* The clash's own line has no role, since it stands in the editor. */
-  const spoken: StatusLine[] = waitsOnClash
-    ? [{ key: 'clash', line: <span className="sr-only">{t('edit.clash.opened')}</span> }] : [];
+  const spoken: StatusLine[] = clashNews.open === 0 ? []
+    : [{ key: `clash:${clashNews.turn}`, line: <span className="sr-only">{t('edit.clash.' + clashNews.words, { count: clashNews.open })}</span> }];
 
   const loading = <p className="m-0 font-body text-sm text-ink-3">{t('edit.loadingEditor')}</p>;
   const editorBody = opening.kind === 'checking' ? loading : <>

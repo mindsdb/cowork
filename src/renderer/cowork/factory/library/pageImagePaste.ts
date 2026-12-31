@@ -258,14 +258,13 @@ const imageMarks = StateField.define<readonly ImageMark[]>({
          on a line of their own. A spaced paste stays unlinked there, so its
          first link stands apart from the link before it by a blank line
          too. An undo or a redo can bring a stored image's address back, and
-         its block comes back with it. A change with no user event, such as a
-         merge's replaceText, can swap the whole text in one change, which
-         takes every address away, so each block goes to its address in the
-         new text. Such a change ends a refused line, held or not, whose
-         place it replaces, since the line it sat under is gone. Another
-         writer's version that joins the text keeps every refused line
-         instead: the user made no change, and its small changes say where
-         each mark goes (joinMark). */
+         its block comes back with it. A change with no user event can swap
+         the whole text at once, which takes every address away, so each
+         block goes to its address in the new text. Such a change ends a
+         refused line, held or not, whose place it replaces, since the line
+         it sat under is gone. Another writer's version that joins the text
+         keeps every refused line instead: the user made no change, and its
+         small changes say where each mark goes (joinMark). */
       const own = tr.annotation(ownLink) === true;
       const joins = tr.annotation(joinsVersion) === true;
       const noUserEvent = tr.annotation(Transaction.userEvent) === undefined;

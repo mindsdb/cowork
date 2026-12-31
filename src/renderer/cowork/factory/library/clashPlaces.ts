@@ -1,11 +1,13 @@
 import { invertedEffects, isolateHistory } from '@codemirror/commands';
 import {
-  EditorState, StateEffect, StateField, Text, type ChangeDesc, type Extension, type StateEffectType, type Transaction, type TransactionSpec,
+  ChangeSet, EditorState, MapMode, StateEffect, StateField, Text, type ChangeDesc, type Extension, type StateEffectType, type Transaction,
+  type TransactionSpec,
 } from '@codemirror/state';
 import { wellFormed } from '../../components/markdown/markdownEditorText';
 import { sourceRanges } from '../../components/markdown/livePreview/sourceRanges';
 import type { PageVersion } from './pages';
 import type { SourceRange } from './renderedSource';
+import { textEdits } from './savedText';
 import { blockEdge } from './threeWayMerge';
 
 /* The open clashes, where each one's lines sit as the text changes, and the
@@ -325,11 +327,21 @@ const restorePlaces: Extension = [
   }),
 ];
 
+/* The place in `theirs` for a caret at `at` in the user's lines: the same one
+   where both sides hold the text right before it, or else the text right after
+   it, and otherwise the end. */
+function caretInTheirs(mine: Text, theirs: Text, at: number): number {
+  const changes = ChangeSet.of(textEdits(mine, theirs), mine.length);
+  return (at > 0 ? changes.mapPos(at, -1, MapMode.TrackBefore) : null) ?? changes.mapPos(at, 1, MapMode.TrackAfter)
+    ?? theirs.toString().trimEnd().length;
+}
+
 /* The user's own undoable edit that puts the other side's lines in place of
    the user's, and closes that clash. The lines go in as whole lines, also when
-   the user has deleted the paragraph or joined it to the text beside it. They
-   hold exactly what the other side saved, so the filters that repair the
-   user's typing don't see the edit. Null when the clash isn't open. */
+   the user has deleted the paragraph or joined it to the text beside it. A
+   caret in the user's lines goes to its place in the new ones. They hold
+   exactly what the other side saved, so the filters that repair the user's
+   typing don't see the edit. Null when the clash isn't open. */
 export function takeTheirs(state: EditorState, id: string): TransactionSpec | null {
   const clash = shownClashes(state).find(shown => shown.id === id);
   if (!clash) return null;
@@ -347,10 +359,14 @@ export function takeTheirs(state: EditorState, id: string): TransactionSpec | nu
   if (to < last.to || clash.empty) under = doc.sliceString(to, last.to);
   else if (last.number < doc.lines && from === to) under = doc.line(last.number + 1).text;
   const lines: string[] = [];
+  let caret: number | null = null;
   if (theirs.length > 0) {
     if (from > first.from) lines.push('');
     /* A blank line keeps them from reading as one block with that text. */
     if (over !== null && !blockEdge([over, ...theirs], 1)) lines.push('');
+    const { head } = state.selection.main;
+    /* Each line put in above the new ones is one line break. */
+    if (head >= from && head <= to) caret = from + lines.length + caretInTheirs(doc.slice(from, to), Text.of(theirs), head - from);
     lines.push(...theirs);
     if (under !== null && !blockEdge([...theirs, under], theirs.length)) lines.push('');
     if (to < last.to || (clash.empty && from === first.from)) lines.push('');
@@ -361,6 +377,7 @@ export function takeTheirs(state: EditorState, id: string): TransactionSpec | nu
   }
   return {
     changes: { from, to, insert: lines.length > 0 ? Text.of(lines) : Text.empty },
+    selection: caret === null ? undefined : { anchor: caret },
     effects: clashClosed.of(id),
     annotations: isolateHistory.of('full'),
     userEvent: 'input',

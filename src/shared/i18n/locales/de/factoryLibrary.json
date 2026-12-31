@@ -323,6 +323,8 @@
     },
     "clash": {
       "opened": "Eine neuere Version hat einen Absatz geändert, den Sie auch geändert haben. Die Seite wird erst gespeichert, wenn Sie wählen, welcher Text bleibt.",
+      "openedMore": "Eine neuere Version hat einen weiteren Absatz geändert, den Sie auch geändert haben. {count, plural, one {# Konflikt ist} other {# Konflikte sind}} offen.",
+      "left": "{count, plural, one {Noch # Konflikt ist} other {Noch # Konflikte sind}} offen. Die Seite wird erst gespeichert, wenn Sie wählen, welcher Text bleibt.",
       "session": "Sie und {writer} haben dieselben Zeilen geändert. Jeder Konflikt ist markiert.",
       "external": "Sie und eine Bearbeitung außerhalb von Cowork haben dieselben Zeilen geändert. Jeder Konflikt ist markiert.",
       "user": "Ihr Entwurf und eine andere Speicherung von Ihnen haben dieselben Zeilen geändert. Jeder Konflikt ist markiert.",

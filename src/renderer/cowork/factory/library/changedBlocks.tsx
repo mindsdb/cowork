@@ -10,6 +10,7 @@ import { useNow } from '../inbox/useNow';
 import { readRenderedSegments } from './anchorResolver';
 import { ClashActionsContext } from './ClashParts';
 import { shownClashes } from './clashPlaces';
+import { JOINING_MARK } from './clashWidgets';
 import { drawnBlock } from './editorSurface';
 import type { PageVersion } from './pages';
 import { readRenderedSource, sourceToRendered, type SourceRange } from './renderedSource';
@@ -155,8 +156,6 @@ function newestChange(state: EditorState, block: SourceRange): ChangedText | nul
   return newest;
 }
 
-/* The mark that joins an added part to the words before it. */
-const JOINING_MARK = /^[\s,;:.!?，、。；：！？]+(?=\S)/u;
 /* Inline text that a label would break, so it stands before all of it. */
 const WHOLE: ReadonlySet<string> = new Set([
   'Link', 'Image', 'InlineCode', 'Strikethrough', 'Autolink', 'URL', 'HTMLTag', 'Entity',

@@ -1,7 +1,7 @@
 import { isolateHistory, redo, redoDepth, undo, undoDepth } from '@codemirror/commands';
 import {
   Annotation, ChangeSet, EditorState, StateField, Text, Transaction, type AnnotationType, type ChangeDesc, type Extension,
-  type StateEffect,
+  type StateEffect, type TransactionSpec,
 } from '@codemirror/state';
 import { EditorView, ViewPlugin } from '@codemirror/view';
 
@@ -26,38 +26,172 @@ function isBlank(line: string): boolean {
   return line.trim() === '';
 }
 
+/* A stretch of text, from one position to another. */
+interface Span {
+  from: number;
+  to: number;
+}
+
 /* A position in the text and how far down the window its row's top is. */
 interface RowPlace {
   pos: number;
   top: number;
 }
 
-/* The editor's own scroller and every element around it, the innermost
-   first. The last one is the page's root element, which scrolls the window. */
-function elementsAround(view: EditorView): HTMLElement[] {
-  const elements: HTMLElement[] = [];
-  for (let element: HTMLElement | null = view.scrollDOM; element; element = element.parentElement) elements.push(element);
-  return elements;
+/* How far the editor's own scroller and every element around it are scrolled,
+   the innermost first. The last one is the page's root element, which scrolls
+   the window. */
+interface ScrollPlaces {
+  places: readonly { element: HTMLElement; top: number; left: number }[];
+  /* Those of them that can scroll up and down. */
+  scrollers: readonly HTMLElement[];
 }
 
-/* The row that `changes` must leave where it is on screen, at its position
-   after them: the caret's row, with the caret at `caretAfter` by then, or
-   the first row on screen when the caret is off screen. Text inserted right
-   at the first row goes above it. Null when no row is on screen, as in an
-   editor that `display: none` hides. */
-function rowToHold(
-  view: EditorView, scrollers: readonly HTMLElement[], changes: ChangeDesc, caretAfter: number,
-): RowPlace | null {
+function scrollPlaces(view: EditorView): ScrollPlaces {
+  const around: HTMLElement[] = [];
+  for (let element: HTMLElement | null = view.scrollDOM; element; element = element.parentElement) around.push(element);
+  return {
+    places: around.map(element => ({ element, top: element.scrollTop, left: element.scrollLeft })),
+    scrollers: around.filter(element => /auto|scroll/.test(getComputedStyle(element).overflowY)),
+  };
+}
+
+/* Whether `changes` take out all the text in a range. */
+function takesOut(changes: ChangeDesc, { from, to }: Span): boolean {
+  let all = false;
+  changes.iterChangedRanges((start, end) => { all ||= start <= from && end >= to; });
+  return all;
+}
+
+/* Whether `changes` change what a line holds, other than by text that goes in
+   at its start or its end. */
+function changesLine(changes: ChangeDesc, { from, to }: Span): boolean {
+  let changed = false;
+  changes.iterChangedRanges((start, end) => { changed ||= start < to && end > from; });
+  return changed;
+}
+
+/* The part of the window that shows the text, or null when none of it is on
+   screen, as in an editor that `display: none` hides. */
+interface TextBox {
+  left: number;
+  top: number;
+  bottom: number;
+}
+
+function textBox(view: EditorView, { scrollers }: ScrollPlaces): TextBox | null {
   const text = view.contentDOM.getBoundingClientRect();
-  const boxes = scrollers.map(scroller => scroller.getBoundingClientRect());
-  const top = Math.max(text.top, ...boxes.map(box => box.top));
-  const bottom = Math.min(text.bottom, ...boxes.map(box => box.bottom));
-  if (top >= bottom) return null;
-  const caret = view.coordsAtPos(view.state.selection.main.head);
-  if (caret && caret.bottom > top && caret.top < bottom) return { pos: caretAfter, top: caret.top };
-  const first = view.posAtCoords({ x: text.left, y: top + 1 }, false);
-  const row = view.coordsAtPos(first);
-  return row && { pos: changes.mapPos(first, 1), top: row.top };
+  const boxes = [text, ...scrollers.map(scroller => scroller.getBoundingClientRect())];
+  const top = Math.max(...boxes.map(box => box.top));
+  const bottom = Math.min(...boxes.map(box => box.bottom));
+  return top < bottom ? { left: text.left, top, bottom } : null;
+}
+
+/* The row that `tr` must leave where it is on screen, at its position after
+   it: the caret's row, or the first one on screen that holds text when the
+   caret is off screen. A join can take that row's text away, and then the
+   first row that it leaves alone stays, or else what comes after the top row
+   takes its place. A blank line holds nothing to take, and the user's own
+   change takes no row away, since what it puts there is what the user looks
+   for. Text inserted right at a row goes above it. */
+function rowToHold(view: EditorView, { left, top, bottom }: TextBox, tr: Transaction): RowPlace | null {
+  const { doc, selection: { main: { head } } } = tr.startState;
+  const joined = tr.annotation(joinsVersion) ? tr.changes : ChangeSet.empty(doc.length);
+  const caretLine = doc.lineAt(head);
+  const caret = view.coordsAtPos(head);
+  if (caret && caret.bottom > top && caret.top < bottom && (isBlank(caretLine.text) || !takesOut(joined, caretLine))) {
+    return { pos: tr.newSelection.main.head, top: caret.top };
+  }
+  const first = view.posAtCoords({ x: left, y: top + 1 }, false);
+  const last = view.posAtCoords({ x: left, y: bottom - 1 }, false);
+  let held = first;
+  for (let line = doc.lineAt(first); line.from <= last; line = doc.line(line.number + 1)) {
+    if (!isBlank(line.text) && !changesLine(joined, line)) {
+      held = Math.max(first, line.from);
+      break;
+    }
+    if (line.number === doc.lines) break;
+  }
+  const row = view.coordsAtPos(held);
+  return row && { pos: tr.changes.mapPos(held, 1), top: row.top };
+}
+
+/* Puts every element around the editor back to where it was scrolled. */
+function scrollBack({ places }: ScrollPlaces) {
+  for (const { element, top, left } of places) {
+    element.scrollTop = top;
+    element.scrollLeft = left;
+  }
+}
+
+/* Puts the scrollers back to where they were. Then they bring the row back,
+   from the inside out: each one gives what it can of the way that is left, so
+   an outer one moves only when the ones inside it can't bring the row back.
+
+   With a measure asked for, reading a position makes CodeMirror lay out the
+   last change and scroll first. That measure also takes in the height of
+   widget content that came in since the last one. Otherwise the next frame's
+   measure would find it and scroll by it a second time. */
+function holdRow(view: EditorView, places: ScrollPlaces, row: RowPlace) {
+  view.requestMeasure();
+  view.coordsAtPos(row.pos);
+  scrollBack(places);
+  for (const scroller of places.scrollers) {
+    const now = view.coordsAtPos(row.pos);
+    if (now) scroller.scrollTop += now.top - row.top;
+  }
+}
+
+/* Dispatches a transaction with the user's row on screen kept where it is. A
+   widget as tall as the screen, such as a clash in a narrow pane, can have the
+   user's text below it. When the user closes it, that text comes up into view.
+
+   The transaction asks CodeMirror to scroll the row to its place, so it
+   draws the text around the row even when the changes move the row far away.
+   CodeMirror also scrolls the elements around the editor, and the window,
+   when the innermost scroller has nowhere to go or no reason to move. So
+   holdRow() puts each of them right once the change is laid out.
+
+   That runs at once, so a second change in the same task starts from a row
+   that is in its place. It runs again in a microtask, when React has put the
+   widgets' content in and before any key the user presses, unless the text
+   has changed again by then. */
+export function dispatchInPlace(view: EditorView, spec: TransactionSpec) {
+  const tr = view.state.update(spec);
+  const places = scrollPlaces(view);
+  const box = textBox(view, places);
+  const held = box && rowToHold(view, box, tr);
+  if (!held) {
+    view.dispatch(spec);
+    return;
+  }
+  const row = held.top < box.bottom || tr.annotation(joinsVersion) ? held : { ...held, top: box.top };
+  /* An editor as tall as its text never scrolls itself, and an element
+     around it does, such as a side column. */
+  const scrolling = places.scrollers.find(scroller => scroller.scrollHeight > scroller.clientHeight) ?? view.scrollDOM;
+  const toRow = EditorView.scrollIntoView(row.pos, { y: 'start', yMargin: row.top - scrolling.getBoundingClientRect().top });
+  view.dispatch(spec, { effects: toRow, sequential: true });
+  const changed = view.state.doc;
+  holdRow(view, places, row);
+  queueMicrotask(() => { if (view.state.doc === changed) holdRow(view, places, row); });
+}
+
+/* Takes note of the user's row on screen, or the first one, and of how far
+   everything around the editor is scrolled. The answer puts them back, for an
+   editor that was hidden since: what scrolls around it forgets its place once
+   the editor's text is gone. Without its text as it was, the row is no longer
+   at its position, so only the scrollers go back. */
+export function keepPlace(view: EditorView): () => void {
+  const places = scrollPlaces(view);
+  const { doc } = view.state;
+  const box = textBox(view, places);
+  const row = box && rowToHold(view, box, view.state.update({}));
+  return () => {
+    /* This comes first, since CodeMirror draws only the text that the
+       scrollers show. */
+    scrollBack(places);
+    if (row && view.state.doc === doc) holdRow(view, places, row);
+  };
 }
 
 /* Puts another writer's changes into the text in one transaction outside the
@@ -76,21 +210,7 @@ function rowToHold(
    A selection keeps the words it holds that the changes leave alone. When it
    lies inside one replaced stretch, CodeMirror maps its start past its end,
    and the next key would delete what lies between the two. The selection
-   then becomes a caret at the start of the new words.
-
-   The transaction asks CodeMirror to scroll the row to its place, so it
-   draws the text around the row even when the changes move the row far away.
-   CodeMirror also scrolls the elements around the editor, and the window,
-   when the innermost scroller has nowhere to go or no reason to move. So
-   once the change is laid out, each of them goes back to where it was. Then
-   the scrollers bring the row back, from the inside out: each one gives what
-   it can of the way that is left, so an outer one moves only when the ones
-   inside it can't bring the row back.
-
-   That runs at once, so a second join in the same task starts from a row
-   that is in its place. It runs again in a microtask, when React has put the
-   widgets' content in and before any key the user presses, unless the text
-   has changed again by then. */
+   then becomes a caret at the start of the new words. */
 export function dispatchJoin(view: EditorView, given: EditorJoin['changes'], effects: readonly StateEffect<unknown>[]) {
   const { doc, selection: { main } } = view.state;
   const changes = view.state.changes(given);
@@ -102,42 +222,7 @@ export function dispatchJoin(view: EditorView, given: EditorJoin['changes'], eff
   /* Where the caret goes, or null for the selection as CodeMirror maps it. */
   const caret = pastStart > 0 ? pastStart : lineTaken ? line.to : mapped.from > mapped.to ? mapped.to : null;
   const selection = caret === null ? undefined : { anchor: caret };
-  const around = elementsAround(view);
-  const scrollers = around.filter(element => /auto|scroll/.test(getComputedStyle(element).overflowY));
-  const row = rowToHold(view, scrollers, changes, caret ?? mapped.head);
-  /* An editor as tall as its text never scrolls itself, and an element
-     around it does, such as a side column. */
-  const scrolling = scrollers.find(scroller => scroller.scrollHeight > scroller.clientHeight) ?? view.scrollDOM;
-  const places = around.map(element => ({ element, top: element.scrollTop, left: element.scrollLeft }));
-  const toRow = row
-    ? [EditorView.scrollIntoView(row.pos, { y: 'start', yMargin: row.top - scrolling.getBoundingClientRect().top })] : [];
-  view.dispatch({ changes, selection, effects: [...effects, ...toRow], annotations });
-  if (!row) return;
-  const joined = view.state.doc;
-  const hold = () => {
-    /* With a measure asked for, reading a position makes CodeMirror lay the
-       change out and scroll first. That measure also takes in the height of
-       widget content that came in since the last one. Otherwise the next
-       frame's measure would find it and scroll by it a second time. */
-    view.requestMeasure();
-    view.coordsAtPos(row.pos);
-    for (const { element, top, left } of places) {
-      element.scrollTop = top;
-      element.scrollLeft = left;
-    }
-    for (const scroller of scrollers) {
-      const now = view.coordsAtPos(row.pos);
-      if (now) scroller.scrollTop += now.top - row.top;
-    }
-  };
-  hold();
-  queueMicrotask(() => { if (view.state.doc === joined) hold(); });
-}
-
-/* A stretch of text, from one position to another. */
-interface Span {
-  from: number;
-  to: number;
+  dispatchInPlace(view, { changes, selection, effects, annotations });
 }
 
 /* Words that a join puts inside lines of text, at their place in the text
@@ -206,13 +291,6 @@ function spansOf(deleted: ChangeDesc): Span[] {
 /* What is left of `spans` after `changes`, without the text put inside them. */
 function spansAfter(spans: readonly Span[], changes: ChangeDesc): Span[] {
   return spansOf(deletion(spans, changes.length).mapDesc(changes));
-}
-
-/* Whether `changes` take out all the text in a range. */
-function takesOut(changes: ChangeDesc, { from, to }: Span): boolean {
-  let all = false;
-  changes.iterChangedRanges((start, end) => { all ||= start <= from && end >= to; });
-  return all;
 }
 
 /* One step of the undo history, or of what redo brings back. */
@@ -399,49 +477,82 @@ export const compositionWait = /*@__PURE__*/ ViewPlugin.fromClass(class {
   }
 });
 
-/* What stands after `at` on its line. */
-function restOfLine(doc: Text, at: number): string {
-  return doc.sliceString(at, doc.lineAt(at).to);
+/* The text of the line with that number, or '' where the text has no such line. */
+function lineText(doc: Text, number: number): string {
+  return number >= 1 && number <= doc.lines ? doc.line(number).text : '';
 }
 
-/* The place where the user's next text would run on in a line that a join put
-   there, read right after the join, or null, as it is in code and with text
-   selected, since the next text then takes that text's place. It is the start
-   of the caret's blank line under a line of text, or the end of a line of text
-   that took the place of the caret's blank line. The line above can be one
-   that the join wrote, or one that comes next once the join has taken blank
-   lines out. When it is the line that the caret stood under before, there is
-   no such place, since the user chose to write there. `at` is the place after
-   the join before. */
-function placeAfterJoin(at: number | null, { startState, changes, state, newDoc, newSelection: { main } }: Transaction): number | null {
-  if (!main.empty || selectionInCode(state)) return null;
+/* Where the user's next text would run on in a line that a join put right
+   beside the caret. Null on a side where it would not. */
+interface JoinedPlaces {
+  /* Under a joined line: the start of the caret's blank line, or the end of a
+     line of text that took the place of that line. */
+  above: number | null;
+  /* Over a joined line: the end of the caret's line. */
+  below: number | null;
+}
+
+const NO_PLACES: JoinedPlaces = { above: null, below: null };
+
+/* The places right after a join. There are none in code, or with text
+   selected, since the next text then takes that text's place. A line beside
+   the caret can be one that the join wrote, or one that comes next once the
+   join has taken blank lines out. When it is the line that the caret stood
+   beside before, the user chose to write there, unless it follows from
+   `places`, the ones after the join before. */
+function placesAfterJoin(places: JoinedPlaces, { startState, changes, state, newDoc, newSelection: { main } }: Transaction): JoinedPlaces {
+  if (!main.empty || selectionInCode(state)) return NO_PLACES;
   const line = newDoc.lineAt(main.head);
   const was = startState.doc.lineAt(startState.selection.main.head);
-  const stays = at !== null && at >= was.from && at <= was.to;
-  if (!isBlank(line.text)) return stays || isBlank(was.text) ? line.to : null;
-  const above = line.number > 1 ? newDoc.line(line.number - 1) : null;
-  if (!above || isBlank(above.text)) return null;
-  if (stays || was.number === 1) return line.from;
-  const wasAbove = startState.doc.line(was.number - 1);
-  return isBlank(wasAbove.text) || changes.mapPos(wasAbove.from, 1) < above.from ? line.from : null;
+  const stays = (at: number | null) => at !== null && at >= was.from && at <= was.to;
+  const tookLine = !isBlank(line.text);
+  if (tookLine && !stays(places.above) && !isBlank(was.text)) return NO_PLACES;
+  const runsOn = (step: -1 | 1, at: number | null) => {
+    if (isBlank(lineText(newDoc, line.number + step))) return false;
+    if (stays(at) || isBlank(lineText(startState.doc, was.number + step))) return true;
+    const beside = newDoc.lineAt(changes.mapPos(startState.doc.line(was.number + step).from, 1)).number;
+    return step < 0 ? beside < line.number - 1 : beside > line.number + 1;
+  };
+  return {
+    above: tookLine ? line.to : runsOn(-1, places.above) ? line.from : null,
+    below: runsOn(1, places.below) ? line.to : null,
+  };
 }
 
-/* That place, until the user chooses another or this one: by a click, a move
-   of the caret or a deletion right there. Typing leaves it, so it holds again
-   once an undo has taken the typing back. */
-const joinedPlace = /*@__PURE__*/ StateField.define<number | null>({
-  create: () => null,
-  update(at, tr) {
-    /* Text right after the place is what an input method composes, and its
-       blank line comes once it has finished. */
-    if (at !== null && (tr.isUserEvent('input.type.compose') || !isBlank(restOfLine(tr.startState.doc, at)))) {
-      return tr.changes.mapPos(at, -1);
-    }
-    if (tr.annotation(joinsVersion)) return placeAfterJoin(at, tr);
-    if (at === null || !tr.docChanged) return tr.selection ? null : at;
-    const next = tr.changes.mapPos(at, -1);
-    const keepsPlace = ['input', 'undo', 'redo'].some(event => tr.isUserEvent(event)) || !tr.changes.touchesRange(at);
-    return keepsPlace && isBlank(restOfLine(tr.newDoc, next)) ? next : null;
+/* The user's text right at each place: after `above` on its line, and before
+   `below` on its line. */
+function textAt(doc: Text, { above, below }: JoinedPlaces): { after: string; before: string } {
+  return {
+    after: above === null ? '' : doc.sliceString(above, doc.lineAt(above).to),
+    before: below === null ? '' : doc.sliceString(Math.max(doc.lineAt(below).from, above ?? 0), below),
+  };
+}
+
+/* The places after `changes`, with text that goes in there between the two. */
+function placesThrough({ above, below }: JoinedPlaces, changes: ChangeDesc): JoinedPlaces {
+  return {
+    above: above === null ? null : changes.mapPos(above, -1),
+    below: below === null ? null : changes.mapPos(below, 1),
+  };
+}
+
+/* Those places, until the user chooses another or this one: by a click, a move
+   of the caret or a deletion right there. Typing leaves them, so they hold
+   again once an undo has taken the typing back. */
+const joinedPlaces = /*@__PURE__*/ StateField.define<JoinedPlaces>({
+  create: () => NO_PLACES,
+  update(places, tr) {
+    const next = placesThrough(places, tr.changes);
+    /* Text right at a place is what an input method composes, and its blank
+       lines come once it has finished. */
+    const { after, before } = textAt(tr.startState.doc, places);
+    if (tr.isUserEvent('input.type.compose') || !isBlank(after + before)) return next;
+    if (tr.annotation(joinsVersion)) return placesAfterJoin(places, tr);
+    if (!tr.docChanged) return tr.selection ? NO_PLACES : places;
+    const touches = [places.above, places.below].some(at => at !== null && tr.changes.touchesRange(at));
+    const keepsPlace = ['input', 'undo', 'redo'].some(event => tr.isUserEvent(event)) || !touches;
+    const now = textAt(tr.newDoc, next);
+    return keepsPlace && isBlank(now.after + now.before) ? next : NO_PLACES;
   },
 });
 
@@ -451,30 +562,39 @@ interface Insertion {
   insert: Text;
 }
 
-/* The change that parts the text right after `at` from the line it would run
-   on in. None when no text is there, as after Enter, and when an undo has
-   left a blank line above, or no line. */
-function blankLineAt(doc: Text, at: number | null): Insertion[] {
-  if (at === null || isBlank(restOfLine(doc, at))) return [];
-  const line = doc.lineAt(at);
-  if (at > line.from) return [{ from: at, insert: Text.of(['', '', '']) }];
-  return line.number > 1 && !isBlank(doc.line(line.number - 1).text) ? [{ from: at, insert: Text.of(['', '']) }] : [];
+/* The changes that part the user's text at the places from the lines it would
+   run on in. None where no text is there, as after Enter, and where an undo
+   has left a blank line beside it, or no line. */
+function blankLinesAt(doc: Text, places: JoinedPlaces): Insertion[] {
+  const { above, below } = places;
+  const { after, before } = textAt(doc, places);
+  const lines: Insertion[] = [];
+  if (above !== null && !isBlank(after)) {
+    const { from, number } = doc.lineAt(above);
+    if (above > from) lines.push({ from: above, insert: Text.of(['', '', '']) });
+    else if (!isBlank(lineText(doc, number - 1))) lines.push({ from: above, insert: Text.of(['', '']) });
+  }
+  if (below !== null && !isBlank(before) && !isBlank(lineText(doc, doc.lineAt(below).number + 1))) {
+    lines.push({ from: below, insert: Text.of(['', '']) });
+  }
+  return lines;
 }
 
 /* The user's first text there, typed, pasted or put there by a format, takes
-   its blank line along in the same transaction, so one undo takes both back. */
-const textTakesBlankLine = /*@__PURE__*/ EditorState.transactionFilter.of((tr) => {
-  const at = tr.startState.field(joinedPlace);
-  if (at === null || !tr.isUserEvent('input') || tr.isUserEvent('input.type.compose')) return tr;
-  return [tr, { changes: blankLineAt(tr.newDoc, tr.changes.mapPos(at, -1)), sequential: true }];
+   its blank lines along in the same transaction, so one undo takes all of it
+   back. */
+const textTakesBlankLines = /*@__PURE__*/ EditorState.transactionFilter.of((tr) => {
+  if (!tr.isUserEvent('input') || tr.isUserEvent('input.type.compose')) return tr;
+  const changes = blankLinesAt(tr.newDoc, placesThrough(tr.startState.field(joinedPlaces), tr.changes));
+  return changes.length > 0 ? [tr, { changes, sequential: true }] : tr;
 });
 
 /* A line put in above the text that an input method composes can end the
-   composition, so composed text gets its blank line once the input method has
+   composition, so composed text gets its blank lines once the input method has
    finished. CodeMirror makes a change with this user event part of the undo
    step before it, however long ago that was. */
-const composedTextTakesBlankLine = /*@__PURE__*/ EditorView.updateListener.of(({ view }) => {
-  const changes = () => blankLineAt(view.state.doc, view.state.field(joinedPlace));
+const composedTextTakesBlankLines = /*@__PURE__*/ EditorView.updateListener.of(({ view }) => {
+  const changes = () => blankLinesAt(view.state.doc, view.state.field(joinedPlaces));
   if (changes().length === 0) return;
   void view.plugin(compositionWait)?.settled().then(() => {
     view.dispatch({ changes: changes(), userEvent: 'input.type.compose' });
@@ -486,12 +606,15 @@ const composedTextTakesBlankLine = /*@__PURE__*/ EditorView.updateListener.of(({
 const clickChoosesPlace = /*@__PURE__*/ EditorView.domEventObservers({
   mousedown(_event, view) {
     const { state } = view;
-    if (state.field(joinedPlace) !== null) view.dispatch({ selection: state.selection, userEvent: 'select' });
+    const { above, below } = state.field(joinedPlaces);
+    if (above !== null || below !== null) view.dispatch({ selection: state.selection, userEvent: 'select' });
   },
 });
 
 /* Keeps the user's next words a paragraph of their own when a join has put
-   text right where the user's blank line was. The blank line between the two
-   comes with the words and not with the join, so no version is saved with a
-   line that nobody wrote. */
-export const paragraphAfterJoined: Extension = [joinedPlace, textTakesBlankLine, composedTextTakesBlankLine, clickChoosesPlace];
+   text right where the user's blank line was, or right beside it. The blank
+   lines around them come with the words and not with the join, so no version
+   is saved with a line that nobody wrote. */
+export const paragraphBesideJoined: Extension = [
+  joinedPlaces, textTakesBlankLines, composedTextTakesBlankLines, clickChoosesPlace,
+];

@@ -53,8 +53,8 @@ export interface ClashWords {
   others: readonly TextRange[];
 }
 
-/* The mark that joins an added part to the sentence before it. */
-const JOINING_MARK = /^[\s,;:.!?，、。；：！？]+(?=\S)/u;
+/* The mark that joins an added part to the words before it. */
+export const JOINING_MARK = /^[\s,;:.!?，、。；：！？]+(?=\S)/u;
 
 function withoutJoiningMark(text: string, { start, end }: TextRange): TextRange {
   return { start: start + (JOINING_MARK.exec(text.slice(start, end))?.[0].length ?? 0), end };

@@ -62,6 +62,19 @@ describe('clashBase', () => {
     expect(clashBase(theirs, first.clashes)).toEqual({ text: 'One.\n\nTwo.\n\nThree, theirs.\n', separator: '\n', bom: true });
   });
 
+  it.each([
+    ['between two paragraphs', 'One.\n\nTwo.\n', 'One.\n\nSame.\nMine.\n\nTwo.\n', 'One.\n\nSame.\nTheirs.\n\nTwo.\n'],
+    ['at the end', 'One.\n', 'One.\n\nSame.\n\nMine.\n', 'One.\n\nSame.\n\nTheirs.\n'],
+    ['at the start', 'One.\n', 'Same.\nMine.\n\nOne.\n', 'Same.\nTheirs.\n\nOne.\n'],
+    ['into a list', '- One\n- Two\n', '- One\n- Mine\n- Same\n- Two\n', '- One\n- Theirs\n- Same\n- Two\n'],
+  ])('gives the same clash again where both sides added text %s', (_name, older, draft, newer) => {
+    const first = merge(older, draft, newer);
+    expect(first.clashes).toHaveLength(1);
+    expect(first.clashes[0].base).toBe('');
+    const again = mergeVersion(first.file, clashBase(newer, first.clashes), newer);
+    expect(again).toEqual(first);
+  });
+
   it('is none for a clash over the whole page, whose texts would both stay', () => {
     expect(clashBase(theirs, merge(null, 'Mine.\n', theirs).clashes)).toBeNull();
   });
@@ -146,6 +159,8 @@ describe('withKeptIds', () => {
     expect(new Set([left.id, right.id, apart.id]).size).toBe(3);
     const [only] = withKeptIds([place(10, 30)], [clash('small', 5, 12), clash('large', 14, 30)], none);
     expect(only.id).toBe('large');
+    const [first] = withKeptIds([place(10, 30)], [clash('large', 5, 24), clash('small', 26, 34)], none);
+    expect(first.id).toBe('large');
   });
 });
 

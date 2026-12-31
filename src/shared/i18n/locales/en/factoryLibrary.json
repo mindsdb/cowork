@@ -323,6 +323,8 @@
     },
     "clash": {
       "opened": "A newer version changed a paragraph that you also changed. The page isn’t saved until you choose which text stays.",
+      "openedMore": "A newer version changed another paragraph that you also changed. {count, plural, one {# clash is} other {# clashes are}} open.",
+      "left": "{count, plural, one {# clash is} other {# clashes are}} left. The page isn’t saved until you choose which text stays.",
       "session": "You and {writer} changed the same lines. Each clash is marked.",
       "external": "You and an edit outside Cowork changed the same lines. Each clash is marked.",
       "user": "You and another save of yours changed the same lines. Each clash is marked.",

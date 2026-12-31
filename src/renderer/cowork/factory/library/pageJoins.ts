@@ -2,12 +2,13 @@ import { useEffect, useLayoutEffect, type RefObject } from 'react';
 import { Text, type Extension } from '@codemirror/state';
 import { EditorView, ViewPlugin } from '@codemirror/view';
 
+import { dispatchInPlace } from '../../components/markdown/editorJoin';
 import type { MarkdownEditorHandle } from '../../components/markdown/MarkdownEditor';
 import { splitFileText, type EditorText } from '../../components/markdown/markdownEditorText';
 import { changedBlocks, changedRanges, markChanged } from './changedBlocks';
 import { clashView, setClashes, shownClashes, takeTheirs, type MergedChanges } from './clashView';
 import { clashBase, clashPlacesIn, mergedChanges, mergeVersion, withKeptIds } from './draftMerge';
-import { mergeBase } from './mergeBase';
+import { lacksSave, mergeBase } from './mergeBase';
 import { listVersions, readVersion, type PageVersion, type PageVersionDetail } from './pages';
 import { textEdits } from './savedText';
 import type { MergeClash } from './threeWayMerge';
@@ -75,8 +76,9 @@ interface ShownWith {
 }
 
 /* The text both sides build on, null for none that is known, or `later` where
-   the version can only join once the open clash is closed. */
-type CommonText = { base: EditorText | null } | 'later';
+   the version can only join once the open clash is closed. `replaced` says that
+   the version takes the place of the whole text (DraftJoin). */
+type CommonText = { base: EditorText | null; replaced?: boolean } | 'later';
 
 export class PageJoins {
   /* For the page's editor: its clashes, the marks beside what a version
@@ -87,6 +89,9 @@ export class PageJoins {
   private isClosed = false;
   /* What the last join showed. The saver knows whether its clash is open. */
   private shown: ShownWith | null = null;
+  /* The document that join left, or a choice between two texts since. It holds
+     nothing to merge again. */
+  private merged: Text | null = null;
   private running: Promise<void> | null = null;
   /* The version that loads, or the last one that did. */
   private loading: { version: number; controller: AbortController } | null = null;
@@ -224,30 +229,33 @@ export class PageJoins {
     /* What the input method wrote may ask for another base, and the editor may
        have hidden. Then the next round starts over. */
     if (this.isClean() !== isClean || this.nextVersion() !== number) return;
-    const file = this.write(newer, common.base);
+    const file = this.write(newer, common);
     if (file) this.page?.onJoined(file);
   }
 
   /* The version with its place in the page's list, which is read again when
-     the last one doesn't hold it yet. A page with nothing to save needs no
-     other version, so it can take this one without the list. */
+     the last one doesn't hold it yet. A page with nothing to save can take
+     this one without the list, unless its text is a save of this window's:
+     only the list says whether the version holds that save's words. */
   private async readNewer(number: number, signal: AbortSignal): Promise<NewerVersion> {
     const { read = null, versions: listed = [] } = this.page ?? {};
     const isListed = ({ version }: PageVersion) => version === number;
     const versions = listed.some(isListed) ? listed : await listVersions(this.pageId, signal).catch(() => listed);
     const entry = versions.find(isListed) ?? null;
     const body = read?.version === number ? read.body : (await readVersion(this.pageId, number, signal)).body_markdown;
-    if (!entry && !this.isClean()) throw new Error('The page lists no version ' + number);
+    if (!entry && (!this.isClean() || this.lacksSaves(versions, null))) throw new Error('The page lists no version ' + number);
     return { number, body, entry, versions };
   }
 
   /* Whether a version the page lists is a save of this window's whose answer
      never came. Taken as that save, it can't clash with the draft it came
      from. The newer version may be that save, or be built on it. A save that
-     never landed has the same parent as others, so the text decides. */
+     never landed has the same parent as others, so the text decides. The list
+     starts with the newest version, and the oldest save goes first: it says
+     which version the saves replaced. */
   private async tookLostSave({ number, body, versions }: NewerVersion, signal: AbortSignal): Promise<boolean> {
     const { lost } = this.saver.now();
-    for (const { version, base_version: from } of versions) {
+    for (const { version, base_version: from } of [...versions].reverse()) {
       if (!lost.some(({ save }) => save.base_version === from)) continue;
       const text = version === number ? body : (await readVersion(this.pageId, version, signal)).body_markdown;
       if (this.saver.takeLost(version, text)) return true;
@@ -261,6 +269,15 @@ export class PageJoins {
     return race === null && (state.kind === 'clean' || state.kind === 'saved') && !this.page?.isRestored();
   }
 
+  /* Whether the page's `newer` version lacks a save of the user's that the
+     draft holds. One that names no version it was built on is taken as it is.
+     Where no list places it, the draft may lose a save only when it is one of
+     this window's own. */
+  private lacksSaves(versions: readonly PageVersion[], newer: PageVersion | null, known = this.saver.now()): boolean {
+    if (!newer) return known.ownParents.has(known.baseVersion);
+    return newer.base_version !== null && lacksSave(versions, known.baseVersion, newer, known);
+  }
+
   /* The text to merge the draft and the newer version from. */
   private async commonText(newer: NewerVersion, known: PageSaveNow, isClean: boolean, signal: AbortSignal): Promise<CommonText> {
     const { clash, baseVersion, stored } = known;
@@ -271,18 +288,31 @@ export class PageJoins {
     /* The text holds the clash's version already, except where they clash. */
     if (clash && this.shown) return from === clash.version ? { base: clashBase(this.shown.body, clash.parts) } : 'later';
     /* A page with nothing to save takes the newer version whole, unless that
-       one was built on a version from before a save of the user's: the words
-       of that save then stay. */
-    const isSavedSince = from !== null && [...known.ownParents.keys()].some(own => own > from);
-    if (stored && ((isClean && !isSavedSince) || from === baseVersion)) return { base: splitFileText(stored.body) };
+       one lacks a save of the user's: the words of that save then stay. */
+    if (stored && from === baseVersion) return { base: splitFileText(stored.body) };
+    if (stored && isClean && !this.lacksSaves(newer.versions, newer.entry, known)) {
+      return { base: splitFileText(stored.body), replaced: true };
+    }
     if (from === null) return { base: null };
     return { base: splitFileText((await readVersion(this.pageId, from, signal)).body_markdown) };
+  }
+
+  /* Whether the page's newest version waits to join and lacks a save of the
+     user's, so what reads the page now misses those words. */
+  missesSaves(): boolean {
+    if (!this.page) return false;
+    const { versions } = this.page;
+    const head = this.page.getHead();
+    return head > this.saver.now().baseVersion
+      && this.lacksSaves(versions, versions.find(({ version }) => version === head) ?? null);
   }
 
   /* Merges the version into the text as it is now, in one task, so no key
      lands between the text that is read and the text that is written. Answers
      the joined file, or null when the editor has closed. */
-  private write({ number, body, entry }: Omit<NewerVersion, 'versions'>, base: EditorText | null): EditorText | null {
+  private write(
+    { number, body, entry }: Omit<NewerVersion, 'versions'>, { base, replaced = false }: Exclude<CommonText, 'later'>,
+  ): EditorText | null {
     const doc = this.editor.current?.document();
     if (!doc || !this.page) return null;
     const draft: EditorText = { ...this.file, text: doc.sliceString(0, doc.length, this.file.separator) };
@@ -304,7 +334,8 @@ export class PageJoins {
     }
     this.file = { separator: file.separator, bom: file.bom };
     this.editor.current?.join({ changes: edits, separator: file.separator, effects });
-    this.saver.rebase(number, body, this.file, { clashes, restored: this.page.isRestored() });
+    this.merged = next;
+    this.saver.rebase(number, body, this.file, { clashes, restored: this.page.isRestored(), replaced });
     return file;
   }
 
@@ -323,34 +354,55 @@ export class PageJoins {
      whose text is now the same on both sides. */
   private async mergeAgain(): Promise<void> {
     await this.editor.current?.settled();
-    const { clash } = this.saver.now();
-    if (this.isClosed || !this.page?.isShown || !this.shown || !clash || clash === 'damaged') return;
-    const { version, body } = this.shown;
-    this.write({ number: version.version, body, entry: version }, clashBase(body, clash.parts));
+    this.mergeTyped();
   }
 
-  /* Runs `choose` on the clash the user pressed a button of, unless it closed
-     with the text the user has typed since the last merge. */
+  /* Text that hasn't changed since the last merge isn't merged again: that
+     would only bring a paragraph the user has kept back into a clash beside it. */
+  private mergeTyped(): void {
+    const { clash } = this.saver.now();
+    const doc = this.editor.current?.document();
+    if (this.isClosed || !this.page?.isShown || !this.shown || !clash || clash === 'damaged' || !doc || this.merged?.eq(doc)) return;
+    const { version, body } = this.shown;
+    this.write({ number: version.version, body, entry: version }, { base: clashBase(body, clash.parts) });
+  }
+
+  /* The two texts a clash shows in its columns, the user's as it is now. */
+  private columnsOf(id: string): { mine: string; theirs: string } | null {
+    const state = this.view?.state;
+    const clash = state && shownClashes(state).find(shown => shown.id === id);
+    return clash ? { mine: state.sliceDoc(clash.from, clash.to), theirs: clash.theirs.join('\n') } : null;
+  }
+
+  /* Runs `choose` on the clash the user pressed a button of. The text typed
+     since the last merge is merged first, which can close that clash, or widen
+     it over text beside it. The button then only shows the new columns, and
+     the user presses it again knowing what goes. */
   private async settle(id: string, choose: (view: EditorView) => void): Promise<void> {
-    await this.mergeAgain();
+    await this.editor.current?.settled();
+    const pressed = this.columnsOf(id);
+    this.mergeTyped();
     const { view } = this;
-    const part = view ? shownClashes(view.state).findIndex(clash => clash.id === id) : -1;
-    if (!view || part < 0) return;
+    const left = this.columnsOf(id);
+    if (!view || !pressed || !left || left.mine !== pressed.mine || left.theirs !== pressed.theirs) return;
+    const part = shownClashes(view.state).findIndex(clash => clash.id === id);
     choose(view);
+    this.merged = view.state.doc;
+    if (this.shown) this.shown = { ...this.shown, clashes: this.shown.clashes.filter((_, index) => index !== part) };
     this.page?.onChosen();
     this.saver.closeClash(part);
   }
 
   /* The text stays as it is, and the page saves it. */
   keepYours = (id: string): Promise<void> => this.settle(id, view => {
-    view.dispatch({ effects: setClashes.of(shownClashes(view.state).filter(clash => clash.id !== id)) });
+    dispatchInPlace(view, { effects: setClashes.of(shownClashes(view.state).filter(clash => clash.id !== id)) });
   });
 
   /* The newer version's lines take the place of the user's, as an edit of the
      user's own that one undo takes back. */
   useTheirs = (id: string): Promise<void> => this.settle(id, view => {
     const taken = takeTheirs(view.state, id);
-    if (taken) view.dispatch(taken);
+    if (taken) dispatchInPlace(view, taken);
   });
 
   /* The draft as it is now beside the version it clashes with, or null when

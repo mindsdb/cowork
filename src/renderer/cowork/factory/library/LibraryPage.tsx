@@ -916,15 +916,19 @@ function MarkdownPage({
       </span>
     </div>;
 
-    const statusLines: StatusLine[] = race ? [{
+    /* What to say of the page's newest version: that it raced another one, or who saved it. */
+    const news = race ? {
       key: `${summary.page_id}:race:${race.first}:${race.second}`,
-      line: versionAlert(t('versions.raced', { first: race.first, second: race.second }), { before: race.first, after: race.second }),
-    }] : saved ? [{
+      words: t('versions.raced', { first: race.first, second: race.second }),
+      compare: { before: race.first, after: race.second },
+    } : saved ? {
       key: `${summary.page_id}:saved:${saved.version}`,
-      line: versionAlert(versionLine(saved), raced === null ? null : { before: raced, after: saved.version }),
-    }] : [];
+      words: versionLine(saved),
+      compare: raced === null ? null : { before: raced, after: saved.version },
+    } : null;
 
     function readColumn(): ReactNode {
+      const statusLines: StatusLine[] = news ? [{ key: news.key, line: versionAlert(news.words, news.compare) }] : [];
       const header = <div className="library-reader-head">
         <StatusRegion className="pb-3" lines={statusLines} memory={{ shown: readLinesShown, onShown: recordReadLines }} />
         <div className="select-text">
@@ -952,6 +956,11 @@ function MarkdownPage({
     function editColumn(editView: PageEditView): ReactNode {
       const pageLines = watcherNotice || files.lines || copyFailed || error || page?.asked || linkNotice;
       const outline = editView.outline;
+      /* Over an open editor, the amber rules and their labels show what a
+         version changed. A line of the page's would move the row the user
+         types on, so only a screen reader gets it. */
+      const heard: StatusLine[] = news && !editView.mark && saved?.version === editView.baseVersion
+        ? [{ key: news.key, line: <span className="sr-only">{news.words}</span> }] : [];
       return <div className="library-reader-layout">
         {/* The 2 px top and 12 px body margin provide the preview's full top inset. */}
         <div className="library-page-edit flex min-h-0 flex-col pt-0.5 pb-5">
@@ -965,11 +974,10 @@ function MarkdownPage({
             </div>}
             {page?.asked && <p className="font-body text-sm text-ink-2">{t('asked', { request: page.asked })}</p>}
           </div>}
-          <StatusRegion className="mt-3 shrink-0" linesClassName="grid gap-2"
-            lines={!editView.mark && saved?.version === editView.baseVersion ? [...statusLines, ...editView.notices] : editView.notices} />
+          <StatusRegion className="mt-3 shrink-0" linesClassName="grid gap-2" lines={editView.notices} />
           <div className="mt-3 flex min-h-0 flex-1 flex-col select-text">
             {editView.body}
-            <StatusRegion lines={editView.spoken} />
+            <StatusRegion lines={[...heard, ...editView.spoken]} />
           </div>
         </div>
         {outline && <PageOutline current={outline.current === null ? null : String(outline.current)}

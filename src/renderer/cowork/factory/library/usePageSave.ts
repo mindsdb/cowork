@@ -67,6 +67,9 @@ export interface DraftJoin {
   /* Whether the text is a restored draft the user hasn't touched, which isn't
      the saver's to save. */
   restored: boolean;
+  /* Whether the version took the place of a text with nothing to save that it
+     wasn't built on. The draft then holds no other version's changes. */
+  replaced: boolean;
 }
 
 /* A post whose answer never came back: what it sent, its id among them, and
@@ -88,6 +91,9 @@ export interface UsePageSaveOptions {
      mounts. The saver holds every save from then on, until a join or
      closeClash() closes it. */
   clash?: StoredClash | null;
+  /* The race stored with that draft, read when the hook mounts. It holds every
+     save until rebase() names that version. */
+  race?: number | null;
   /* The file's line break and byte order mark, read when the hook mounts.
      rebase() and discard() change them from then on. */
   separator: LineSeparator;
@@ -133,9 +139,8 @@ export interface PageSaveView {
 
 /* The same as of now, with what a join needs to know. mergeBase() takes it for
    the versions the window knows (KnownVersions). `ownParents` covers the saves
-   of the page's earlier editors in this window too. `joined` is empty while
-   the draft is a version as another writer saved it, since the draft then
-   holds no other version's changes. */
+   of the page's earlier editors in this window too. `joined` starts over with
+   a version that replaced the whole text (DraftJoin). */
 export interface PageSaveNow extends PageSaveView, KnownVersions {
   /* The posts whose answer never came. A version the user saved from one's
      `base_version` may be that post, and takeLost() tells by its body. */
@@ -155,7 +160,8 @@ export interface UsePageSave extends PageSaveView {
      after it. Like every other save, it sends nothing while the page is
      read-only, a clash is open, a race isn't joined or a newer version waits. */
   save(): Promise<SaveOutcome>;
-  /* A save for an action such as Archive. Null while saves are held. */
+  /* The same for what quotes the saved page, such as the tray. Null while
+     saves are held. */
   saveIfCurrent(): Promise<SaveOutcome | null>;
   /* A save once the pasted links on their way are in the text. */
   retry(): Promise<SaveOutcome>;
@@ -342,7 +348,7 @@ class PageSaver {
   private baseBody: StoredBody | null;
   private own: ReadonlySet<number> = new Set();
   private joined: ReadonlySet<number> = new Set();
-  private race: PageSaveRace | null = null;
+  private race: PageSaveRace | null;
   private clash: StoredClash | null;
   private draftFailure: PageDraftWriteFailure | null = null;
   private text = '';
@@ -379,12 +385,13 @@ class PageSaver {
   private snapshot: PageSaveView;
 
   constructor(
-    readonly pageId: string, baseVersion: number, baseBody: string | null, clash: StoredClash | null, file: DraftFile,
-    settings: SaverSettings,
+    readonly pageId: string, baseVersion: number, baseBody: string | null, clash: StoredClash | null, race: number | null,
+    file: DraftFile, settings: SaverSettings,
   ) {
     this.base = baseVersion;
     this.baseBody = baseBody === null ? null : { version: baseVersion, body: baseBody };
     this.clash = clash;
+    this.race = race === null ? null : { first: race, second: baseVersion };
     this.file = file;
     this.settings = settings;
     this.snapshot = this.view();
@@ -533,13 +540,15 @@ class PageSaver {
   retry = (): Promise<SaveOutcome> => this.settings.afterEdits(() => this.saveRun()).then(() => this.outcome());
 
   /* The base only moves forward: a join of a version from before this window's
-     last save keeps that save as the base, and the draft holds both. A draft
+     last save keeps that save as the base, and the draft holds both. The base
+     the draft leaves counts as joined too, since the joined version may be
+     built on an older one, and then no link leads back to that base. A draft
      on the signed plan's version, or a later one, holds what
      `user_story_signed` asked for, so that failure ends here.
      A lost post isn't sent again after a join, and its failure ends with it:
      when the first one never landed, sending it would save the text from
      before the join over the joined version. */
-  rebase = (version: number, body: string, file: DraftFile, { clashes, restored }: DraftJoin): void => {
+  rebase = (version: number, body: string, file: DraftFile, { clashes, restored, replaced }: DraftJoin): void => {
     this.file = file;
     if (this.unconfirmed) {
       this.unconfirmed = null;
@@ -549,10 +558,9 @@ class PageSaver {
     if (this.race?.first === version) this.race = null;
     this.clash = openClash(version, clashes);
     this.text = this.settings.getText();
+    this.joined = replaced ? new Set() : new Set([...this.joined, this.base, version]);
     if (version >= this.base) this.moveBase(version, body);
-    const unchanged = this.nothingToSave();
-    this.joined = unchanged && this.base === version ? new Set() : new Set([...this.joined, version]);
-    if (unchanged) this.keepNothing();
+    if (this.nothingToSave()) this.keepNothing();
     else if (!restored) {
       if (this.revision === this.savedRevision) this.typedAt = Date.now();
       this.revision += 1;
@@ -753,7 +761,7 @@ class PageSaver {
     this.own = new Set([...this.own, version]);
     this.lost = this.lost.filter(other => other.save.body_markdown !== body);
     recordLandedSave(this.pageId, version, save.base_version);
-    this.successor()?.adopt(version);
+    this.successor()?.adopt({ version, body }, this.race);
     this.keep(revision);
     if (replacesSaved) this.startIdle();
   }
@@ -767,12 +775,14 @@ class PageSaver {
   /* The text of `revision` needs no more saving. The draft goes, or keeps
      only the text typed since, stored at once on the base the save moved it
      to; when another editor of the page opened since, the draft is that
-     editor's. A late answer for an older change leaves a newer one that
-     already counts as saved. */
+     editor's. A save that raced keeps the draft too, with the race, so the
+     page's next editor joins the other version if this one closes first. A
+     late answer for an older change leaves a newer one that already counts as
+     saved. */
   private keep(revision: number): void {
     this.savedRevision = Math.max(this.savedRevision, revision);
     if (this.successor()) return;
-    if (this.revision !== this.savedRevision) {
+    if (this.revision !== this.savedRevision || this.race !== null) {
       this.moveDraft();
       return;
     }
@@ -783,9 +793,15 @@ class PageSaver {
 
   /* Records a version an earlier editor of the page saved after it closed,
      so a newer-version check skips it and a save that replaces it is no race.
-     A save that waited for that version gets a pause again. */
-  private adopt(version: number): void {
+     A save that waited for that version gets a pause again. Where that save
+     raced another version, this draft holds the save's text and lacks the
+     other version, so the race is this draft's to join. */
+  private adopt({ version, body }: StoredBody, race: PageSaveRace | null): void {
     this.own = new Set([...this.own, version]);
+    if (race !== null && race.first > this.base && !this.own.has(race.first)) {
+      this.race = race;
+      this.moveBase(version, body);
+    }
     this.startIdle();
     this.emit();
   }
@@ -796,6 +812,7 @@ class PageSaver {
     return {
       pageId: this.pageId, baseVersion: this.base, text: this.text, separator, bom, savedAt: this.typedAt,
       ...listedIn !== undefined && { listedIn }, ...this.clash !== null && { clash: this.clash },
+      ...this.race !== null && { race: this.race.first },
     };
   }
 
@@ -866,11 +883,11 @@ class PageSaver {
  * sidecar answers with the version that post made if it landed after all.
  */
 export function usePageSave({
-  pageId, baseVersion, baseBody = null, clash = null, separator, bom, getText, afterEdits = runNow, idleMs = DRAFT_IDLE_MS,
+  pageId, baseVersion, baseBody = null, clash = null, race = null, separator, bom, getText, afterEdits = runNow, idleMs = DRAFT_IDLE_MS,
   getHeadVersion, listedIn,
 }: UsePageSaveOptions): UsePageSave {
   const open = () => new PageSaver(
-    pageId, baseVersion, baseBody, clash, { separator, bom }, { getText, afterEdits, idleMs, getHeadVersion, listedIn });
+    pageId, baseVersion, baseBody, clash, race, { separator, bom }, { getText, afterEdits, idleMs, getHeadVersion, listedIn });
   const [saver, setSaver] = useState(open);
   if (saver.pageId !== pageId) setSaver(open());
   useLayoutEffect(() => {

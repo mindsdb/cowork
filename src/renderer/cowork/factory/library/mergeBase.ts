@@ -12,7 +12,31 @@ export interface KnownVersions {
   ownParents: ReadonlyMap<number, number | null>;
 }
 
-const NOTHING_KNOWN: KnownVersions = { joined: new Set(), ownParents: new Map() };
+/* The chains of the draft and of the newer version, each from its newest
+   version back to its oldest: every version that the draft holds, and the ones
+   that `newer` was built on. */
+interface VersionChains {
+  draft: ReadonlySet<number>;
+  newer: ReadonlySet<number>;
+}
+
+function versionChains(
+  versions: readonly PageVersion[], draftBase: number, newer: PageVersion, known: KnownVersions,
+): VersionChains {
+  const byVersion = new Map(versions.map(version => [version.version, version]));
+  const chainFrom = (starts: readonly (number | null)[]) => {
+    const chain = new Set<number>();
+    for (const start of starts) {
+      for (let at = start; at !== null && !chain.has(at);) {
+        chain.add(at);
+        const listed = byVersion.get(at);
+        at = (listed ? listed.base_version : known.ownParents.get(at)) ?? null;
+      }
+    }
+    return chain;
+  };
+  return { draft: chainFrom([draftBase, ...known.joined]), newer: chainFrom([newer.base_version]) };
+}
 
 /*
  * The version a draft and a newer version both build on, which the merge
@@ -41,24 +65,27 @@ const NOTHING_KNOWN: KnownVersions = { joined: new Set(), ownParents: new Map() 
  * chains meet nowhere.
  */
 export function mergeBase(
-  versions: readonly PageVersion[], draftBase: number, newer: PageVersion, known: KnownVersions = NOTHING_KNOWN,
+  versions: readonly PageVersion[], draftBase: number, newer: PageVersion, known: KnownVersions,
 ): number | null {
-  const byVersion = new Map(versions.map(version => [version.version, version]));
-  const savedFrom = (version: number) => {
-    const listed = byVersion.get(version);
-    return (listed ? listed.base_version : known.ownParents.get(version)) ?? null;
-  };
-  const draftChain = new Set<number>();
-  for (const held of [draftBase, ...known.joined]) {
-    for (let at: number | null = held; at !== null && !draftChain.has(at); at = savedFrom(at)) draftChain.add(at);
-  }
-  /* The versions the newer chain passed, so a list whose links loop ends. */
-  const passed = new Set<number>();
-  for (let at = newer.base_version; at !== null && !passed.has(at); at = savedFrom(at)) {
-    if (draftChain.has(at)) return at;
-    passed.add(at);
-  }
-  return null;
+  const chains = versionChains(versions, draftBase, newer, known);
+  return [...chains.newer].find(version => chains.draft.has(version)) ?? null;
+}
+
+/*
+ * Whether the draft holds a save of the user's that the newer version wasn't
+ * built on, so that version lacks its words. The newest one in the draft's
+ * chain decides, since it holds the ones before it. The version list names the
+ * saves from before the window opened too, and `ownParents` those it may not
+ * hold yet.
+ */
+export function lacksSave(
+  versions: readonly PageVersion[], draftBase: number, newer: PageVersion, known: KnownVersions,
+): boolean {
+  const chains = versionChains(versions, draftBase, newer, known);
+  const saves = new Set(known.ownParents.keys());
+  for (const { version, actor } of versions) if (actor.kind === 'user') saves.add(version);
+  const held = [...chains.draft].filter(version => saves.has(version));
+  return held.length > 0 && !chains.newer.has(Math.max(...held));
 }
 
 /*

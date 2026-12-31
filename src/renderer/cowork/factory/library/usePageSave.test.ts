@@ -82,7 +82,7 @@ function edit(result: Rendered, next: string) {
 
 const FILE: DraftFile = { separator: '\n', bom: false };
 /* A join that leaves no clash in a draft of the user's own. */
-const CLEAN_JOIN: DraftJoin = { clashes: [], restored: false };
+const CLEAN_JOIN: DraftJoin = { clashes: [], restored: false, replaced: false };
 
 /* Joins `version` into the draft as the page does: the editor's text first,
    then the saver. */
@@ -744,7 +744,7 @@ it('moves a restored draft the saver doesn\'t hold yet onto the version a merge 
   /* The draft a crash left on version 5, open in the editor and not yet handed to the saver. */
   localStorage.setItem(KEY + '5', JSON.stringify({ v: 1, text: 'Restored', separator: '\n', bom: false, savedAt: 1 }));
   const { result } = render();
-  act(() => result.current.rebase(6, 'Build\'s version', FILE, { clashes: [], restored: true }));
+  act(() => result.current.rebase(6, 'Build\'s version', FILE, { ...CLEAN_JOIN, restored: true }));
   expect(draftKeys()).toEqual([KEY + '5']);
   edit(result, 'Restored, merged with Build');
   expect(draftKeys()).toEqual([KEY + '6']);
@@ -1157,14 +1157,14 @@ function storedDraft(base: number): unknown {
   return stored === null ? null : JSON.parse(stored);
 }
 
-/* The ways a save starts. Archive asks saveIfCurrent(), which says whether
+/* The ways a save starts. The tray asks saveIfCurrent(), which says whether
    saves are held. */
 const TRIGGERS: [string, (result: Rendered) => Promise<unknown>][] = [
   ['the pause', () => wait(1500)],
   ['Cmd-S', result => act(() => result.current.save())],
   ['Retry', result => act(() => result.current.retry())],
   ['closing', result => act(() => result.current.close())],
-  ['Archive', result => act(async () => { expect(await result.current.saveIfCurrent()).toBeNull(); })],
+  ['the tray\'s store', result => act(async () => { expect(await result.current.saveIfCurrent()).toBeNull(); })],
 ];
 
 /* What holds a draft of 'Mine, and more' that is left unsaved. */
@@ -1223,6 +1223,27 @@ it('sends nothing after a lost post settles when a clash opened meanwhile', asyn
   expect(posts()).toHaveLength(2);
   expect(result.current.state).toEqual(CLASH_STATE);
   expect(readPageDraft(PAGE)).toMatchObject({ baseVersion: 7, text: 'Mine, and more', clash: { version: 7, parts: [FIRST] } });
+});
+
+it('sends the text typed since a lost post in the pause it started, not in the one that ends with the lost post', async () => {
+  answers = [new TypeError('No answer'), 'hold', created(7)];
+  const { result } = render({ idleMs: 1500 });
+  edit(result, 'A');
+  await act(() => result.current.save());
+  edit(result, 'A, then');
+  await wait(1500);
+  expect(posts()).toHaveLength(2);
+  /* The user types on while the lost post is sent again. */
+  edit(result, 'AB');
+  await act(async () => { held[0](created(6)); });
+  await wait(1499);
+  expect(posts().map(post => post.body_markdown)).toEqual(['A', 'A']);
+  await wait(1);
+  expect(posts()).toEqual([
+    { base_version: 5, body_markdown: 'A' }, { base_version: 5, body_markdown: 'A' }, { base_version: 6, body_markdown: 'AB' },
+  ]);
+  const [firstId, secondId] = saveIds();
+  expect(secondId).toBe(firstId);
 });
 
 it('sends nothing after a lost post settles as a save that raced another version', async () => {
@@ -1347,7 +1368,7 @@ it('takes the joined file\'s byte order mark and line break with the text', asyn
   answers = [created(7)];
   const { result } = render();
   text = 'Mine\r\nBuild';
-  act(() => result.current.rebase(6, 'Build', { separator: '\r\n', bom: true }, { clashes: [], restored: false }));
+  act(() => result.current.rebase(6, 'Build', { separator: '\r\n', bom: true }, CLEAN_JOIN));
   expect(storedDraft(6)).toMatchObject({ separator: '\r\n', bom: true });
   await act(() => result.current.save());
   expect(posts()).toEqual([{ base_version: 6, body_markdown: '\uFEFFMine\r\nBuild' }]);
@@ -1409,8 +1430,8 @@ it('saves the user\'s earlier words again when a clean page joins a version that
 it('has nothing to save when a clean page takes a newer version whole, and then holds no other version\'s changes', async () => {
   const { result } = render({ baseBody: 'Page', idleMs: 1500 });
   join(result, 6, 'Build', 'Build and page');
-  expect([...result.current.now().joined]).toEqual([6]);
-  join(result, 7, 'Another agent', 'Another agent');
+  expect([...result.current.now().joined]).toEqual([5, 6]);
+  join(result, 7, 'Another agent', 'Another agent', { replaced: true });
   expect(result.current.state).toEqual({ kind: 'clean' });
   expect(result.current.stored).toEqual({ version: 7, body: 'Another agent' });
   expect([...result.current.now().joined]).toEqual([]);
@@ -1485,9 +1506,95 @@ it('remembers a raced version that changed nothing the draft lacks, and has noth
   edit(result, 'Mine');
   await act(() => result.current.save());
   join(result, 6, 'Build', 'Mine');
-  expect([...result.current.now().joined]).toEqual([6]);
+  expect([...result.current.now().joined]).toEqual([7, 6]);
   expect(result.current.state).toEqual({ kind: 'saved', version: 7 });
   expect(readPageDraft(PAGE)).toBeNull();
+});
+
+it('remembers the versions a draft holds when the joined one leaves nothing to save', () => {
+  /* The user saved version 6 from 5, and Build saved 7 and 8 from 5 and 6. */
+  const versions = [listed(8, 6), listed(7, 5), listed(6, 5), listed(5, null)];
+  const { result } = render({ baseVersion: 6, baseBody: 'Page and mine' });
+  join(result, 7, 'Page and Build', 'Page and Build');
+  expect(result.current.state).toEqual({ kind: 'clean' });
+  expect(mergeBase(versions, 7, versions[0], result.current.now())).toBe(6);
+});
+
+it('holds every save of a draft stored with a race until that version joins', async () => {
+  answers = [created(8)];
+  const { result } = render({ baseVersion: 7, race: 6, idleMs: 1500, getHeadVersion: () => 7 });
+  expect(result.current.race).toEqual({ first: 6, second: 7 });
+  edit(result, 'Mine, and more');
+  await wait(1500);
+  expect(posts()).toEqual([]);
+  expect(storedDraft(7)).toMatchObject({ race: 6 });
+  join(result, 6, 'Build', 'Mine, more and Build');
+  expect(storedDraft(7)).not.toHaveProperty('race');
+  await wait(1500);
+  expect(posts()).toEqual([{ base_version: 7, body_markdown: 'Mine, more and Build' }]);
+});
+
+it('keeps the text of a closing save that raced another version, with the race, for the page\'s next editor', async () => {
+  answers = [created(7, 6)];
+  const { result, unmount } = render();
+  edit(result, 'Mine');
+  unmount();
+  await settledPageSaves(PAGE);
+  expect(posts()).toEqual([{ base_version: 5, body_markdown: 'Mine' }]);
+  expect(readPageDraft(PAGE)).toMatchObject({ baseVersion: 7, text: 'Mine', race: 6 });
+  expect(draftKeys()).toEqual([KEY + '7']);
+});
+
+it('drops the text kept for a raced version once that one joins and leaves nothing to save', async () => {
+  answers = [created(7, 6)];
+  const { result } = render();
+  edit(result, 'Mine');
+  await act(() => result.current.save());
+  expect(storedDraft(7)).toMatchObject({ text: 'Mine', race: 6 });
+  join(result, 6, 'Build', 'Mine');
+  expect(draftKeys()).toEqual([]);
+});
+
+it('gives the race of a closing save to the editor that opened before its answer came', async () => {
+  answers = ['hold', created(8)];
+  const first = render();
+  edit(first.result, 'Mine');
+  first.unmount();
+  const { result } = render({ idleMs: 1500 });
+  edit(result, 'Mine, and more');
+  await act(async () => { held[0](created(7, 6)); });
+  expect(result.current.now()).toMatchObject({ race: { first: 6, second: 7 }, baseVersion: 7, stored: { version: 7, body: 'Mine' } });
+  await wait(1500);
+  expect(posts()).toHaveLength(1);
+  join(result, 6, 'Build', 'Mine, more and Build');
+  await wait(1500);
+  expect(posts()[1]).toEqual({ base_version: 7, body_markdown: 'Mine, more and Build' });
+});
+
+it('gives no race to the next editor where that one holds the other version already', async () => {
+  answers = ['hold'];
+  const first = render();
+  edit(first.result, 'Mine');
+  first.unmount();
+  const { result } = render();
+  join(result, 6, 'Build', 'Mine and Build');
+  await act(async () => { held[0](created(7, 6)); });
+  expect(result.current.now()).toMatchObject({ race: null, baseVersion: 6 });
+});
+
+it('gives no race to the next editor where the other version is an earlier closing save of the window', async () => {
+  answers = ['hold', 'hold'];
+  const first = render();
+  edit(first.result, 'Mine');
+  first.unmount();
+  const second = render();
+  edit(second.result, 'Mine, and more');
+  second.unmount();
+  const { result } = render();
+  await act(async () => { held[0](created(6)); });
+  await act(async () => { held[1](created(7, 6)); });
+  expect(result.current.now()).toMatchObject({ race: null, baseVersion: 5 });
+  expect([...result.current.ownVersions]).toEqual([6, 7]);
 });
 
 it('still waits for a raced version after another one joined', async () => {

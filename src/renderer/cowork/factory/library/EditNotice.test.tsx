@@ -7,11 +7,11 @@ import { EditNotice } from './EditNotice';
    nothing out, so the test pins the classes that give the text that room. */
 it('lets the sentence wrap beside the buttons, which keep their width', () => {
   render(<EditNotice tone="warning" role="alert" actions={<button type="button">Back to the draft</button>}>
-    Merge stopped: you and Build changed the same lines. Each clash is marked.
+    You and Build changed the same lines. Each clash is marked.
   </EditNotice>);
   const line = screen.getByRole('alert');
   expect(line).toHaveClass('flex', 'flex-wrap');
-  const text = screen.getByText(/Merge stopped/);
+  const text = screen.getByText(/You and Build/);
   expect(text).toHaveClass('min-w-0', 'flex-[1_1_16rem]');
   const actions = screen.getByRole('button', { name: 'Back to the draft' }).parentElement!;
   expect(actions).toHaveClass('shrink-0');

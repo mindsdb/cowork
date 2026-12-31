@@ -386,9 +386,9 @@ function session(page: PageDetail, headVersion: number, agent: string | null = '
 }
 
 /* In Edit, the page's status region over the body comes first, and the one
-   after the body second. */
+   that only a screen reader gets second. */
 const noticeRegion = () => screen.getAllByRole('status')[0];
-const afterBodyRegion = () => screen.getAllByRole('status')[1];
+const spokenRegion = () => screen.getAllByRole('status')[1];
 
 const pageProps = {
   listed: true, connected: true, onList: () => {}, onLinkedPage: () => {}, onDisplayed: () => {},
@@ -504,14 +504,40 @@ it('opens the latest version directly for editing without taking focus', async (
   expect(screen.queryByRole('group', { name: 'View' })).toBeNull();
   expect(markdownToggle()).toHaveAttribute('aria-pressed', 'false');
   expect(screen.getAllByRole('status')).toHaveLength(2);
-  await waitFor(() => expect(noticeRegion()).toHaveTextContent('Build saved version 2'));
-  expect(afterBodyRegion()).toBeEmptyDOMElement();
+  /* The amber rules show what a version changed, so its line moves no row of the text. */
+  await waitFor(() => expect(spokenRegion()).toHaveTextContent('Build saved version 2'));
+  expect(within(spokenRegion()).getByText('Build saved version 2')).toHaveClass('sr-only');
+  expect(noticeRegion()).toBeEmptyDOMElement();
   expect(screen.getByText('Saved')).toBeInTheDocument();
   expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Clock test');
   expect(screen.getByRole('button', { name: 'More actions' })).toBeInTheDocument();
   expect(screen.getByRole('tab', { name: 'Page' })).toHaveAttribute('aria-selected', 'true');
   expect(screen.getByRole('tab', { name: 'Activity' })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Versions' })).toBeNull();
+});
+
+it('tells a screen reader of a saved version only once the text holds it, and not while the user has words to save', async () => {
+  const user = userEvent.setup();
+  const state = sidecar(findings, [PAGE_1]);
+  const page = render(<LibraryPage {...pageProps} summary={findings} openedVersion={1} />);
+  const view = await openEditor();
+  append(view, '\nMine.\n');
+  pressSave();
+  await waitFor(() => expect(state.saves).toHaveLength(1));
+  /* Build read version 1 before the user's save, and version 1 can't be read to merge the two. */
+  state.failedReads = [1];
+  agentSaves(state, 'Build. ' + PAGE_1, { actor: BUILD, base: 1 });
+  const written: WrittenVersion = { version: 3, concurrent_with: null, concurrent_actor: null, actor_name: null };
+  page.rerender(<LibraryPage {...pageProps} summary={{ ...findings, head_version: 3 }} written={written} openedVersion={1} />);
+  await waitFor(() => expect(noticeRegion()).toHaveTextContent('Couldn\'t load the versions to merge.'));
+  await settle();
+  expect(spokenRegion()).toBeEmptyDOMElement();
+  state.failedReads = [];
+  await user.click(within(noticeRegion()).getByRole('button', { name: 'Retry' }));
+  await waitFor(() => expect(view.state.sliceDoc()).toBe('Build. ' + PAGE_1 + '\nMine.\n'));
+  expect(spokenRegion()).toBeEmptyDOMElement();
+  replace(view, '\nMine.\n', '');
+  await waitFor(() => expect(spokenRegion()).toHaveTextContent('Build saved version 3'));
 });
 
 it('keeps the watcher-stopped notice above the editable page and both status regions', async () => {
@@ -523,10 +549,10 @@ it('keeps the watcher-stopped notice above the editable page and both status reg
   const notice = screen.getByText(warning);
   /* The notice is a status line of its own, ahead of the edit's two regions,
      which it stays out of. */
-  const [own, notices, afterBody] = screen.getAllByRole('status');
+  const [own, notices, spoken] = screen.getAllByRole('status');
   expect(own).toBe(notice.closest('[role="status"]'));
   expect(notices).toBeEmptyDOMElement();
-  expect(afterBody).toBeEmptyDOMElement();
+  expect(spoken).toBeEmptyDOMElement();
   const follows = (first: Node, second: Node) => Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
   expect(follows(markdownToggle(), notice)).toBe(true);
   expect(follows(notice, notices)).toBe(true);

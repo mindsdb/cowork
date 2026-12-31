@@ -323,6 +323,8 @@
     },
     "clash": {
       "opened": "Uma versão mais recente alterou um parágrafo que você também alterou. A página só é salva depois que você escolher qual texto fica.",
+      "openedMore": "Uma versão mais recente alterou outro parágrafo que você também alterou. Há {count, plural, one {# conflito} other {# conflitos}} a resolver.",
+      "left": "{count, plural, one {Falta # conflito} other {Faltam # conflitos}} a resolver. A página só é salva depois que você escolher qual texto fica.",
       "session": "Você e {writer} alteraram as mesmas linhas. Cada conflito está marcado.",
       "external": "Você e uma edição fora do Cowork alteraram as mesmas linhas. Cada conflito está marcado.",
       "user": "Seu rascunho e outro salvamento seu alteraram as mesmas linhas. Cada conflito está marcado.",

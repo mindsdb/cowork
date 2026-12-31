@@ -323,6 +323,8 @@
     },
     "clash": {
       "opened": "Una versión más reciente cambió un párrafo que tú también cambiaste. La página no se guarda hasta que elijas qué texto se queda.",
+      "openedMore": "Una versión más reciente cambió otro párrafo que tú también cambiaste. Hay {count, plural, one {# conflicto} other {# conflictos}} por resolver.",
+      "left": "{count, plural, one {Queda # conflicto} other {Quedan # conflictos}} por resolver. La página no se guarda hasta que elijas qué texto se queda.",
       "session": "Las mismas líneas cambiaron en tu borrador y en la versión de {writer}. Cada conflicto está marcado.",
       "external": "Las mismas líneas cambiaron en tu borrador y en una edición fuera de Cowork. Cada conflicto está marcado.",
       "user": "Las mismas líneas cambiaron en tu borrador y en otra versión que guardaste. Cada conflicto está marcado.",

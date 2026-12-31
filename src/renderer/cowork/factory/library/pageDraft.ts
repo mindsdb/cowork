@@ -56,6 +56,10 @@ export interface PageDraft {
      and a damaged one holds the saves too: `baseVersion` is already the newer
      version, so a save would drop that version's paragraphs with no word. */
   clash?: StoredClash;
+  /* The version that the user's save raced, where `baseVersion` is that save
+     and the draft doesn't hold the version yet. No save goes out before it
+     joins the draft. */
+  race?: number;
 }
 
 /* `quota`: storage is full. `unavailable`: this window can't use storage, or
@@ -75,6 +79,8 @@ interface StoredDraft {
   listedIn?: string;
   /* A StoredClash, read by readClash(). */
   clash?: unknown;
+  /* A version, read by isRaced(). */
+  race?: unknown;
 }
 
 const PREFIX = 'cowork:library-page-draft:';
@@ -188,6 +194,12 @@ function readClash(value: unknown): StoredClash {
   return isDraftClash(value) ? value : 'damaged';
 }
 
+/* Whether a stored race names a version that the save on `baseVersion` can
+   have raced. Any other is dropped, and the draft keeps its text. */
+function isRaced(race: unknown, baseVersion: number): race is number {
+  return typeof race === 'number' && Number.isSafeInteger(race) && race >= 1 && race < baseVersion;
+}
+
 /* The stored draft under `key`, or null when its value isn't one. */
 function readStored(storage: Storage, key: string): StoredDraft | null {
   try {
@@ -229,10 +241,10 @@ function storedDrafts(pageId: string): PageDraft[] {
     for (const { key, baseVersion } of storedKeys(storage, pageId)) {
       const stored = readStored(storage, key);
       if (!stored) continue;
-      const { text, separator, bom, savedAt, listedIn, clash } = stored;
+      const { text, separator, bom, savedAt, listedIn, clash, race } = stored;
       drafts.push({
         pageId, baseVersion, text: wellFormed(text), separator, bom, savedAt, ...listedIn !== undefined && { listedIn },
-        ...clash !== undefined && { clash: readClash(clash) },
+        ...clash !== undefined && { clash: readClash(clash) }, ...isRaced(race, baseVersion) && { race },
       });
     }
   } catch {
@@ -272,7 +284,7 @@ function storeDraft(storage: Storage | null, draft: PageDraft): PageDraftWriteFa
   const stored: StoredDraft = {
     v: FORMAT, text: draft.text, separator: draft.separator, bom: draft.bom, savedAt: draft.savedAt,
     ...draft.listedIn !== undefined && { listedIn: draft.listedIn },
-    ...draft.clash !== undefined && { clash: draft.clash },
+    ...draft.clash !== undefined && { clash: draft.clash }, ...draft.race !== undefined && { race: draft.race },
   };
   try {
     storage.setItem(key, JSON.stringify(stored));

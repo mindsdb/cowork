@@ -21,9 +21,9 @@ function movedByUser(tr: Transaction): boolean {
   return USER_EVENTS.some(event => tr.isUserEvent(event));
 }
 
-/* Whether one change replaces the whole text, as the editor's replaceText
-   does. The change maps every old position to the start, so a caret mapped
-   through it would land on the first block. */
+/* Whether one change replaces the whole text, as a join does with a version
+   that shares no line with it. The change maps every old position to the
+   start, so a caret mapped through it would land on the first block. */
 function replacesWholeText(tr: Transaction): boolean {
   let whole = false;
   tr.changes.iterChangedRanges((fromA, toA) => {
@@ -105,8 +105,8 @@ function selectionRanges(selection: EditorSelection): readonly CaretRange[] {
 /* Where the user last put the caret, one range per selection range, or null
    while the caret sits where code put it. Live preview reveals the marks and
    opens the blocks this touches, and nothing else, so opening the editor at a
-   line, the outline's revealLine and a merge's replaceText each leave every
-   mark hidden and every block closed. Edits that come with no user event
+   line and the outline's revealLine each leave every mark hidden and every
+   block closed. Edits that come with no user event
    carry it along as they carry the selection, so text that another writer
    adds right after the caret draws as it reads. A join that sets a selection
    keeps the caret with the user's place in the text: past what it adds at the

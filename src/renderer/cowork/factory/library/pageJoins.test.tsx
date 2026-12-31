@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import '../../components/markdown/livePreviewEditor';
 import MarkdownEditor, { type MarkdownEditorHandle } from '../../components/markdown/MarkdownEditor';
 import type { LineSeparator } from '../../components/markdown/markdownEditorText';
-import { clearPageDraft, movePageDraft, readPageDraft, type StoredClash } from './pageDraft';
+import { clearPageDraft, forgetPageDrafts, movePageDraft, readPageDraft, type StoredClash } from './pageDraft';
 import {
   PageEditSession, finishPageEdit, hasOpenClash, saveOpenPageEdit, storeOpenPageEdit, type PageEditHandle, type StoredEdit,
 } from './PageEditor';
@@ -36,6 +36,8 @@ const TWO = ONE.replace('Retry once.', 'Retry twice.');
 /* A change of Build's to the paragraph the tests' user rewrites, and one that isn't. */
 const THEIRS = TWO.replace('throws.', 'throws on an empty header.');
 const MINE = ONE.replace('throws.', 'throws twice.');
+/* A change of Build's to that paragraph alone. */
+const REWORDED = ONE.replace('throws.', 'throws on an empty header.');
 /* The user's paragraph with Build's other change. */
 const BOTH = TWO.replace('throws.', 'throws twice.');
 
@@ -242,7 +244,7 @@ function held(): { wait: Promise<void>; release: () => Promise<void> } {
   return { wait, release: () => act(async () => { resolve(); }) };
 }
 
-function storeDraft(text: string, given: { baseVersion?: number; clash?: StoredClash; separator?: LineSeparator } = {}) {
+function storeDraft(text: string, given: { baseVersion?: number; clash?: StoredClash; race?: number; separator?: LineSeparator } = {}) {
   movePageDraft({
     pageId: page.page_id, baseVersion: 1, bom: false, separator: '\n', text, savedAt: Date.now() - 60_000, ...given,
   });
@@ -260,6 +262,9 @@ async function openClash(given: Shown = {}) {
   expect(clashShows()).toBe(1);
   return { ...shown, view };
 }
+
+/* The page as last read: its newest version. */
+const readAgain = () => { page = { ...page, version: head().version, head_version: head().version, body_markdown: head().body_markdown }; };
 
 describe('a newer version that touches other lines', () => {
   it('joins the text the user types, and Cmd-Z then takes back the typing alone', async () => {
@@ -579,6 +584,53 @@ describe('a clash', () => {
     expect(focus).toHaveBeenCalled();
   });
 
+  it.each<[string, string]>([['Keep yours', BOTH], ['Use Build’s', THEIRS]])('leaves the caret’s row where it is as %s closes it', async (button, text) => {
+    const { view } = await openClash();
+    /* happy-dom lays nothing out: the text fills a box 300 px high, and the caret's row is 120 px down. */
+    view.contentDOM.getBoundingClientRect = () => new DOMRect(0, 0, 300, 300);
+    vi.spyOn(view, 'coordsAtPos').mockReturnValue(new DOMRect(0, 120, 1, 20));
+    const scrollIntoView = vi.spyOn(EditorView, 'scrollIntoView');
+    onTestFinished(() => scrollIntoView.mockRestore());
+    await press(button);
+    expect(clashShows()).toBe(0);
+    expect(textOf(view)).toBe(text);
+    expect(scrollIntoView.mock.calls).toEqual([[view.state.selection.main.head, { y: 'start', yMargin: 120 }]]);
+  });
+
+  it('says so in amber, after a dot, and in the usual color once it is closed', async () => {
+    await openClash();
+    const line = () => screen.getByTestId('title').firstElementChild;
+    const dot = () => line()?.querySelector('.bg-warning');
+    expect(line()).toHaveClass('text-warning-text');
+    expect(dot()).toHaveAttribute('aria-hidden', 'true');
+    await press('Keep yours');
+    expect(line()).toHaveClass('text-ink-3');
+    expect(line()).not.toHaveClass('text-warning-text');
+    expect(dot()).toBeNull();
+  });
+
+  it('tells a screen reader of each clash that opens beside another, and how many are left as one closes', async () => {
+    const { view, rerender } = await openClash();
+    const spoken = screen.getByTestId('spoken');
+    const first = spoken.firstElementChild;
+    replace(view, 'Retry twice.', 'Retry until noon.');
+    store(THEIRS.replace('Retry twice.', 'Retry until it works.'), BUILD);
+    rerender(session());
+    await settle();
+    expect(clashShows()).toBe(2);
+    expect(spoken.textContent).toBe('A newer version changed another paragraph that you also changed. 2 clashes are open.');
+    /* A status region reads a new line, and not new words in one that it showed. */
+    expect(spoken.firstElementChild).not.toBe(first);
+    const second = spoken.firstElementChild;
+    act(() => { screen.getAllByRole('button', { name: 'Keep yours' })[0].click(); });
+    await settle();
+    expect(clashShows()).toBe(1);
+    expect(spoken.textContent).toBe('1 clash is left. The page isn’t saved until you choose which text stays.');
+    expect(spoken.firstElementChild).not.toBe(second);
+    await press('Keep yours');
+    expect(spoken).toBeEmptyDOMElement();
+  });
+
   it('says in the title row that the save waits on it, over Saving…, and tells a screen reader once', async () => {
     const { view } = await openClash();
     expect(title()).toBe('Not saved: waits on the clash');
@@ -714,6 +766,110 @@ describe('a clash', () => {
     expect(saves).toEqual([{ base: 2, body: BOTH }]);
   });
 
+  /* Build removed the paragraph beside an item it reworded, and the user
+     rewrote both, so the two clashes are neighbors. */
+  async function openNeighbors() {
+    page = pageOf(page.page_id, '# Login\n\nThe parser throws.\n\n- Retry once\n- Log it\n');
+    library = [];
+    store(page.body_markdown, BUILD);
+    const { rerender } = render(session());
+    const view = await openEditor();
+    fakeClock();
+    replace(view, 'throws.', 'throws early.');
+    replace(view, 'Retry once', 'Ask support');
+    store('# Login\n\n- Retry twice\n- Log it\n', BUILD);
+    rerender(session());
+    await settle();
+    expect(clashShows()).toBe(2);
+    const [first] = screen.getAllByRole('button', { name: 'Keep yours' });
+    await act(async () => { first.click(); });
+    expect(clashShows()).toBe(1);
+    return view;
+  }
+
+  it('leaves the paragraph the user kept alone when a button of the clash beside it is pressed next', async () => {
+    const view = await openNeighbors();
+    await press('Use Build’s');
+    expect(clashShows()).toBe(0);
+    expect(textOf(view)).toBe('# Login\n\nThe parser throws early.\n\n- Retry twice\n- Log it\n');
+    await pause(IDLE);
+    expect(saves).toEqual([{ base: 2, body: '# Login\n\nThe parser throws early.\n\n- Retry twice\n- Log it\n' }]);
+  });
+
+  it('leaves it alone too when the user took the version’s text of a third clash in between', async () => {
+    page = pageOf(page.page_id, '# Login\n\nThe parser throws.\n\n- Retry once\n\nLog it.\n');
+    library = [];
+    store(page.body_markdown, BUILD);
+    const { rerender } = render(session());
+    const view = await openEditor();
+    fakeClock();
+    replace(view, 'throws.', 'throws early.');
+    replace(view, 'Retry once', 'Ask support');
+    replace(view, 'Log it.', 'Log nothing.');
+    store('# Login\n\n- Retry twice\n\nLog it all.\n', BUILD);
+    rerender(session());
+    await settle();
+    expect(clashShows()).toBe(3);
+    const [first] = screen.getAllByRole('button', { name: 'Keep yours' });
+    await act(async () => { first.click(); });
+    const [, last] = screen.getAllByRole('button', { name: 'Use Build’s' });
+    await act(async () => { last.click(); });
+    expect(clashShows()).toBe(1);
+    await press('Use Build’s');
+    expect(clashShows()).toBe(0);
+    expect(textOf(view)).toBe('# Login\n\nThe parser throws early.\n\n- Retry twice\n\nLog it all.\n');
+  });
+
+  it('only shows the new columns when the text typed since widens it, and acts on them at the next press', async () => {
+    const view = await openNeighbors();
+    replace(view, 'throws early.', 'throws very early.');
+    const typed = '# Login\n\nThe parser throws very early.\n\n- Ask support\n- Log it\n';
+    await press('Use Build’s');
+    expect(textOf(view)).toBe(typed);
+    expect(clashShows()).toBe(1);
+    await press('Use Build’s');
+    expect(clashShows()).toBe(0);
+    expect(textOf(view)).toBe('# Login\n\n- Retry twice\n- Log it\n');
+  });
+
+  it('only shows the new columns too when an item the user has just deleted joins the version’s side alone', async () => {
+    page = pageOf(page.page_id, '# Login\n\n- Log it\n- Retry once\n');
+    library = [];
+    store(page.body_markdown, BUILD);
+    const { rerender } = render(session());
+    const view = await openEditor();
+    fakeClock();
+    replace(view, 'Retry once', 'Ask support');
+    store('# Login\n\n- Log it\n- Retry twice\n', BUILD);
+    rerender(session());
+    await settle();
+    expect(clashShows()).toBe(1);
+    replace(view, '- Log it\n', '');
+    await press('Use Build’s');
+    expect(textOf(view)).toBe('# Login\n\n- Ask support\n');
+    expect(clashShows()).toBe(1);
+    await press('Use Build’s');
+    expect(textOf(view)).toBe('# Login\n\n- Log it\n- Retry twice\n');
+  });
+
+  it('marks only what is still open in its diff once another one is closed', async () => {
+    const { rerender } = render(session());
+    const view = await openEditor();
+    fakeClock();
+    replace(view, 'throws.', 'throws twice.');
+    replace(view, 'Retry once.', 'Retry never.');
+    store(THEIRS, BUILD);
+    rerender(session());
+    await settle();
+    const [first] = screen.getAllByRole('button', { name: 'Keep yours' });
+    await act(async () => { first.click(); });
+    await press('Show diff');
+    await settle();
+    const marked = screen.getByRole('textbox', { name: 'Your draft' }).querySelectorAll('.cm-clashLine');
+    expect(marked).toHaveLength(1);
+    expect(marked[0]).toHaveTextContent('Retry never.');
+  });
+
   it('gives the editor its place back when the page’s newest version holds the draft while the clash’s diff shows', async () => {
     const focus = spyEditorFocus();
     const { view } = await openClash();
@@ -735,6 +891,16 @@ describe('a clash', () => {
     expect(clashShows()).toBe(0);
     expect(title()).toBe('Saved');
     expect(saves).toEqual([]);
+  });
+
+  it('scrolls what is around the editor back to where it was as Back to the draft brings the text back', async () => {
+    const { container } = await openClash();
+    container.scrollTop = 300;
+    await press('Show diff');
+    /* The shorter diff takes the place that the scroll had. */
+    container.scrollTop = 0;
+    await press('Back to the draft');
+    expect(container.scrollTop).toBe(300);
   });
 
   it('shows the whole pages side by side in the editor’s place, and Back to the draft brings the clash back', async () => {
@@ -955,6 +1121,114 @@ describe('a save that raced another version', () => {
   });
 
 
+  /* The user's save raced a version that changed the same paragraph, so the
+     page's newest version holds the draft's text, and lacks the other's. */
+  async function openRace(given: Shown = {}) {
+    const shown = render(session(given));
+    const view = await openEditor();
+    fakeClock();
+    replace(view, 'throws.', 'throws twice.');
+    store(REWORDED, BUILD);
+    await pause(IDLE);
+    await settle();
+    expect(head()).toMatchObject({ version: 3, body_markdown: MINE });
+    return { ...shown, view };
+  }
+
+  const RACE_CLASH = { baseVersion: 3, text: MINE, clash: { version: 2 } };
+
+  it('keeps its clash when Start, Sign off, Create or the tray asks for the save, with the edit open or closed', async () => {
+    const { unmount } = await openRace();
+    let saved: boolean | null = null;
+    let stored: StoredEdit | null = null;
+    await act(async () => {
+      saved = await saveOpenPageEdit(page.page_id);
+      stored = await storeOpenPageEdit(page.page_id);
+    });
+    expect(saved).toBe(false);
+    expect(stored).toMatchObject({ save: 'clash' });
+    expect(clashShows()).toBe(1);
+    unmount();
+    await pause(0);
+    expect(await saveOpenPageEdit(page.page_id)).toBe(false);
+    expect(draft()).toMatchObject(RACE_CLASH);
+    expect(saves).toHaveLength(1);
+  });
+
+  it.each<[string, () => void]>([
+    ['the user leaves the page and comes back', () => {}],
+    ['the app stops and starts again', forgetPageDrafts],
+  ])('keeps its clash when %s', async (_, between) => {
+    const first = await openRace();
+    first.unmount();
+    await pause(0);
+    between();
+    readAgain();
+    render(session());
+    await settle();
+    expect(textOf(openEditorNow())).toBe(MINE);
+    expect(clashShows()).toBe(1);
+    expect(title()).toBe('Not saved: waits on the clash');
+    await press('Use Build’s');
+    expect(textOf(openEditorNow())).toBe(REWORDED);
+    await pause(IDLE);
+    expect(saves[1]).toEqual({ base: 3, body: REWORDED });
+  });
+
+  it('hands its clash over to a second view of the page', async () => {
+    const left = await openRace();
+    readAgain();
+    render(session());
+    await settle();
+    left.unmount();
+    await pause(0);
+    await settle();
+    expect(clashShows()).toBe(1);
+    expect(draft()).toMatchObject(RACE_CLASH);
+  });
+
+  it('has Start and the tray wait for that version while it can’t be read, and keeps it for the next edit', async () => {
+    failing.versions = [2];
+    const first = await openRace();
+    let saved: boolean | null = null;
+    let stored: StoredEdit | null = null;
+    await act(async () => {
+      saved = await saveOpenPageEdit(page.page_id);
+      stored = await storeOpenPageEdit(page.page_id);
+    });
+    expect(saved).toBe(false);
+    expect(stored).toMatchObject({ save: 'newer' });
+    expect(draft()).toMatchObject({ baseVersion: 3, text: MINE, race: 2 });
+    first.unmount();
+    await pause(0);
+    forgetPageDrafts();
+    failing.versions = [];
+    readAgain();
+    render(session());
+    await settle();
+    expect(clashShows()).toBe(1);
+    expect(draft()).toMatchObject({ baseVersion: 3, text: MINE });
+  });
+
+  it('is taken in by the page’s next edit when it was the save of the closing one', async () => {
+    const first = render(session());
+    const typed = await openEditor();
+    fakeClock();
+    replace(typed, 'throws.', 'throws twice.');
+    store(TWO, BUILD);
+    first.unmount();
+    await pause(0);
+    await settledPageSaves(page.page_id);
+    expect(saves).toEqual([{ base: 1, body: MINE }]);
+    /* The page moved on before the user came back, so its newest version isn't that save. */
+    store(MINE + 'Then report.\n', BUILD);
+    readAgain();
+    render(session());
+    await settle();
+    expect(textOf(openEditorNow())).toBe(BOTH + 'Then report.\n');
+    expect(base()).toBe('4');
+  });
+
   it('waits for a save on its way, which the page may name before its answer comes', async () => {
     const { rerender } = render(session());
     const view = await openEditor();
@@ -1049,6 +1323,58 @@ describe('a save whose answer never came', () => {
     expect(clashShows()).toBe(0);
     await pause(IDLE);
     expect(head().body_markdown).toBe(ONE.replace('throws.', 'throws three times.'));
+  });
+
+  it('names the version it replaced when a later save got no answer either, so that version joins', async () => {
+    const { rerender } = render(session());
+    const view = await openEditor();
+    fakeClock();
+    nextSave = 'lostBefore';
+    replace(view, 'throws.', 'throws twice.');
+    await pause(IDLE);
+    store(TWO, BUILD);
+    rerender(session());
+    await settle();
+    nextSave = 'lostBefore';
+    await pause(IDLE);
+    expect(saves).toEqual([{ base: 1, body: MINE }, { base: 2, body: BOTH }]);
+    /* Both saves land late, after another version of Build's. */
+    store(ONE + 'Then report.\n', BUILD, 1);
+    store(MINE, YOU, 1);
+    store(BOTH, YOU, 2);
+    rerender(session());
+    await settle();
+    expect(textOf(view)).toBe(BOTH + 'Then report.\n');
+    await pause(IDLE);
+    expect(saves[2]).toEqual({ base: 5, body: BOTH + 'Then report.\n' });
+  });
+
+  it('leaves the clash open that it landed after, for it lacks that version’s words', async () => {
+    const { rerender } = render(session());
+    const view = await openEditor();
+    fakeClock();
+    nextSave = 'lostBefore';
+    replace(view, 'throws.', 'throws twice.');
+    await pause(IDLE);
+    store(REWORDED, BUILD);
+    rerender(session());
+    await settle();
+    expect(clashShows()).toBe(1);
+    /* The save lands now, and only a read of the page shows it. */
+    store(MINE, YOU, 1);
+    let saved: boolean | null = null;
+    let stored: StoredEdit | null = null;
+    await act(async () => {
+      saved = await saveOpenPageEdit(page.page_id);
+      stored = await storeOpenPageEdit(page.page_id);
+    });
+    expect(saved).toBe(false);
+    expect(stored).toMatchObject({ save: 'clash' });
+    expect(clashShows()).toBe(1);
+    expect(draft()).toMatchObject({ baseVersion: 3, text: MINE, clash: { version: 2 } });
+    await press('Use Build’s');
+    await pause(IDLE);
+    expect(saves[1]).toEqual({ base: 3, body: REWORDED });
   });
 
   it('is found on the page when its second try gets no answer either', async () => {
@@ -1197,6 +1523,34 @@ describe('a page with nothing to save', () => {
     expect(saves[1]).toEqual({ base: 3, body: BOTH });
   });
 
+  it('keeps the words the user saved before the page was opened too, as the version list names that save', async () => {
+    store(MINE, YOU);
+    readAgain();
+    const { rerender } = render(session());
+    const view = await openEditor();
+    fakeClock();
+    store(TWO, BUILD, 1);
+    rerender(session());
+    await settle();
+    expect(textOf(view)).toBe(BOTH);
+    await pause(IDLE);
+    expect(saves).toEqual([{ base: 3, body: BOTH }]);
+  });
+
+  it('shows the newest version as it is when it opens on one that lacks a save of the user’s, and writes nothing', async () => {
+    store(MINE, YOU);
+    store(TWO, BUILD, 1);
+    readAgain();
+    render(session());
+    const view = await openEditor();
+    fakeClock();
+    await settle();
+    await pause(5 * IDLE);
+    expect(textOf(view)).toBe(TWO);
+    expect(title()).toBe('Saved');
+    expect(saves).toEqual([]);
+  });
+
   it('takes a version whole that was built on an older one with no save of the user’s since', async () => {
     store(TWO, BUILD);
     page = { ...page, version: 2, head_version: 2, body_markdown: TWO };
@@ -1207,6 +1561,23 @@ describe('a page with nothing to save', () => {
     await waitFor(() => expect(textOf(view)).toBe(ONE + 'From the first.\n'));
     expect(title()).toBe('Saved');
     expect(clashShows()).toBe(0);
+  });
+
+  it('holds nothing of the versions before one it took whole, so a later version brings theirs back', async () => {
+    const { rerender } = render(session());
+    const view = await openEditor();
+    store(TWO, BUILD);
+    rerender(session());
+    await waitFor(() => expect(textOf(view)).toBe(TWO));
+    store('Intro.\n\n' + ONE, BUILD, 1);
+    rerender(session());
+    await waitFor(() => expect(textOf(view)).toBe('Intro.\n\n' + ONE));
+    fakeClock();
+    replace(view, 'throws.', 'throws twice.');
+    store(TWO + 'Then report.\n', BUILD, 2);
+    rerender(session());
+    await settle();
+    expect(textOf(view)).toBe('Intro.\n\n' + BOTH + 'Then report.\n');
   });
 
   it('takes the page as last read when the version list can’t be read', async () => {
@@ -1221,6 +1592,26 @@ describe('a page with nothing to save', () => {
     expect(title()).toBe('Saved');
   });
 
+
+  it('waits for the version list when its text is a save of the user’s, since only the list says what the version lacks', async () => {
+    const { rerender } = render(session());
+    const view = await openEditor();
+    fakeClock();
+    replace(view, 'throws.', 'throws twice.');
+    await pause(IDLE);
+    failing.list = true;
+    store(TWO, BUILD, 1);
+    rerender(session({ latest: { ...page, version: 3, head_version: 3, body_markdown: TWO } }));
+    await settle();
+    expect(textOf(view)).toBe(MINE);
+    expect(notices()).toMatch(/^Couldn't load the versions to merge\./);
+    failing.list = false;
+    await press('Retry');
+    await settle();
+    expect(textOf(view)).toBe(BOTH);
+    await pause(IDLE);
+    expect(saves[1]).toEqual({ base: 3, body: BOTH });
+  });
 
   it('takes a version whole that names no version it was built on, also right after a save', async () => {
     const { rerender } = render(session());
@@ -1290,6 +1681,18 @@ describe('a page with nothing to save', () => {
 });
 
 describe('a version that can’t be read', () => {
+  it('gives the text the focus as Retry is pressed, since its line goes with the press', async () => {
+    const { rerender } = render(session());
+    await openEditor();
+    store(TWO, BUILD);
+    failing.versions = [2];
+    rerender(session());
+    await waitFor(() => expect(notices()).toMatch(/^Couldn't load the versions to merge\./));
+    const focus = spyEditorFocus();
+    await press('Retry');
+    expect(focus).toHaveBeenCalledTimes(1);
+  });
+
   it.each<[string, (rerender: (ui: ReturnType<typeof session>) => void) => Promise<void>]>([
     ['on Retry', () => press('Retry')],
     ['when the connection is back', async rerender => {
@@ -1464,6 +1867,53 @@ describe('a save the user asks for', () => {
     expect(saves).toEqual([{ base: 2, body: BOTH }]);
   });
 
+  /* A save the user asked for, and what Build saves before its answer comes. */
+  async function saveWhile<T>(send: () => Promise<T>, body: string, from: number, given: Shown = {}): Promise<T> {
+    const { rerender } = render(session());
+    const view = await openEditor();
+    fakeClock();
+    const answer = held();
+    waits.save = answer.wait;
+    replace(view, 'throws.', 'throws twice.');
+    let sent!: Promise<T>;
+    act(() => { sent = send(); });
+    await settle();
+    expect(saves).toEqual([{ base: 1, body: MINE }]);
+    store(body, BUILD, from);
+    rerender(session(given));
+    await settle();
+    await answer.release();
+    return act(() => sent);
+  }
+
+  it('joins a version that arrived during the save and lacks its words, and saves both', async () => {
+    const stored = await saveWhile(() => storeOpenPageEdit(page.page_id), TWO, 1);
+    expect(stored).toMatchObject({ save: 'saved', stored: { version: 4, body: BOTH } });
+    expect(saves[1]).toEqual({ base: 3, body: BOTH });
+  });
+
+  it('answers that a newer version waits when that one can’t join, as on a hidden page', async () => {
+    const stored = await saveWhile(() => storeOpenPageEdit(page.page_id), TWO, 1, { visible: false });
+    expect(stored).toMatchObject({ save: 'newer' });
+    expect(saves).toHaveLength(1);
+  });
+
+  it('answers that the words are saved when the version that waits was built on them', async () => {
+    const stored = await saveWhile(() => storeOpenPageEdit(page.page_id), BOTH, 2, { visible: false });
+    expect(stored).toMatchObject({ save: 'saved' });
+    expect(saves).toHaveLength(1);
+  });
+
+  it('has a to-do’s Start read both texts, or answer false', async () => {
+    expect(await saveWhile(() => saveOpenPageEdit(page.page_id), TWO, 1)).toBe(true);
+    expect(head().body_markdown).toBe(BOTH);
+  });
+
+  it('has a to-do’s Start answer false while the page lacks the words of its save', async () => {
+    expect(await saveWhile(() => saveOpenPageEdit(page.page_id), TWO, 1, { visible: false })).toBe(false);
+    expect(head().body_markdown).toBe(TWO);
+  });
+
   it('answers true once the draft is on the page', async () => {
     const { rerender } = render(session());
     const view = await openEditor();
@@ -1636,11 +2086,14 @@ describe('a restored draft', () => {
     expect(draft()).toBeNull();
   });
 
-  it('is no draft when the page holds its text, whatever clash was stored with it', async () => {
+  it.each<[string, { clash?: StoredClash; race?: number }]>([
+    ['clash', { clash: { version: 2, parts: [{ theirs: { from: 3, to: 3 }, base: 'The parser throws.\n' }] } }],
+    ['race', { race: 1 }],
+  ])('is no draft when a newer version of the page holds its text, whatever %s was stored with it', async (_, waitsOn) => {
     store(THEIRS, BUILD);
     store(BOTH, YOU);
     page = { ...page, version: 3, head_version: 3, body_markdown: BOTH };
-    storeDraft(BOTH, { baseVersion: 2, clash: { version: 2, parts: [{ theirs: { from: 3, to: 3 }, base: 'The parser throws.\n' }] } });
+    storeDraft(BOTH, { baseVersion: 2, ...waitsOn });
     render(session());
     const view = await openEditor();
     fakeClock();

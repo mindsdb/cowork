@@ -1596,6 +1596,9 @@ body[data-theme="dark"] .btn.default:active {
   background: color-mix(in srgb, var(--ink) 10%, var(--surface));
   transform: translateY(0.5px);
 }
+body[data-theme="dark"] .btn.default:focus-visible {
+  box-shadow: 0 0 0 1px var(--fg), 0 0 0 4px var(--glow);
+}
 
 /* Primary — the prominent accent-fill CTA (brandbook). Light mode is an
    opaque accent fill with contrasting ink; dark mode is a luminous accent
@@ -2270,7 +2273,8 @@ body .first-artifact-tip .btn.primary:active {
    specificity. Focus ring comes last so it wins the source-order tie. */
 body .first-artifact-tip .btn.default,
 body .first-artifact-tip .btn.primary { box-shadow: none; }
-body .first-artifact-tip .btn:focus-visible { box-shadow: 0 0 0 2px var(--surface); }
+body .first-artifact-tip .btn:focus-visible,
+body .first-artifact-tip .btn.default:focus-visible { box-shadow: 0 0 0 2px var(--surface); }
 
 /* First-artifact tip arrow — a rotated square poking out of the popup's
    anchor-facing edge. Base UI positions it along the popup edge and stamps

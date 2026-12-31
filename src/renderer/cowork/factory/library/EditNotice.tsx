@@ -1,9 +1,8 @@
 import type { ReactNode } from 'react';
 
 /* `warning`: amber, for a line about the draft the user may need to act on,
-   such as a newer version or a draft the window can't keep. `neutral`: the
-   raised surface, for a line that only reports, such as a restored draft or
-   two saves that ran at once. */
+   such as a clash or a draft the window can't keep. `neutral`: the raised
+   surface, for a line that only reports, such as a restored draft. */
 export type EditNoticeTone = 'warning' | 'neutral';
 
 export interface EditNoticeProps {

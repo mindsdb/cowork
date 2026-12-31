@@ -115,6 +115,17 @@ function selectAt(view: EditorView, pos: number) {
   act(() => view.dispatch({ selection: { anchor: pos }, userEvent: 'select.pointer' }));
 }
 
+/* Code that is no user's act replaces the whole text and keeps the caret's
+   offset, as far as the new text allows. */
+function replaceAll(view: EditorView, text: string) {
+  const insert = view.state.toText(text);
+  const { anchor, head } = view.state.selection.main;
+  act(() => view.dispatch({
+    changes: { from: 0, to: view.state.doc.length, insert },
+    selection: { anchor: Math.min(anchor, insert.length), head: Math.min(head, insert.length) },
+  }));
+}
+
 /* Whether the set holds a decoration that starts at `from`. */
 function decoratedFrom(set: DecorationSet, from: number): boolean {
   let found = false;
@@ -238,15 +249,6 @@ describe('changing the view of an open page', () => {
     expect(view.state.sliceDoc()).toBe(props.initialText);
   });
 
-  it('keeps a backward selection within a shorter replacement without focusing the editor', () => {
-    const { view, editor } = mountText('An earlier version.');
-    act(() => view.dispatch({ selection: { anchor: 16, head: 3 }, userEvent: 'select' }));
-    act(() => editor.replaceText('A new one.', { resetHistory: true }));
-    expect(view.state.selection.main).toMatchObject({ anchor: 10, head: 3 });
-    expect(focusEditor).not.toHaveBeenCalled();
-    expect(undo(view)).toBe(false);
-  });
-
   it('scrolls on each visit without taking focus or resetting a selection, and reports the scroll position', () => {
     const scroll = vi.spyOn(EditorView, 'scrollIntoView');
     const onScrollPosition = vi.fn();
@@ -361,12 +363,12 @@ describe('MarkdownEditor with livePreview', () => {
     expect(savedFile()).toBe(expectedFile(fixture));
   });
 
-  it.each(EACH_FIXTURE)('reads %s back after replaceText, with every block closed again', (_name, fixture) => {
-    const { view, editor, file, savedFile } = openFixture(fixture, { livePreview: true });
+  it.each(EACH_FIXTURE)('reads %s back after other code replaces the whole text, with every block closed again', (_name, fixture) => {
+    const { view, file, savedFile } = openFixture(fixture, { livePreview: true });
     const [first] = findBlocks(view.state);
-    /* A block the user opened closes once a merge replaces the text. */
+    /* A block the user opened closes with the text it was in. */
     if (first) selectAt(view, first.from);
-    act(() => editor.replaceText(file.text));
+    replaceAll(view, file.text);
     settle(view);
     expect(savedFile()).toBe(expectedFile(fixture));
     expect(view.state.field(userCaret)).toBeNull();
@@ -388,20 +390,20 @@ describe('MarkdownEditor with livePreview', () => {
       const opened = openFixture(fixture, { livePreview: true, initialLine: line });
       expectTypingAfter(opened, block);
 
-      /* revealLine, as the outline uses it, after a merge put the text back. */
-      act(() => opened.editor.replaceText(file.text));
+      /* revealLine, as the outline uses it, after other code put the text back. */
+      replaceAll(opened.view, file.text);
       settle(opened.view);
       focusEditor.mockClear();
       act(() => opened.editor.revealLine(line));
       expect(focusEditor).toHaveBeenCalled();
       expectTypingAfter(opened, block);
 
-      /* replaceText keeps the caret's offset, which can sit inside a block that is closed again. */
+      /* A caret that code keeps at its offset can sit inside a block that is closed again. */
       if (block.to - block.from > 1) {
-        act(() => opened.editor.replaceText(file.text));
+        replaceAll(opened.view, file.text);
         settle(opened.view);
         selectAt(opened.view, block.from + 1);
-        act(() => opened.editor.replaceText(file.text));
+        replaceAll(opened.view, file.text);
         settle(opened.view);
         expectTypingAfter(opened, block);
       }
@@ -447,12 +449,12 @@ describe('MarkdownEditor with livePreview', () => {
     expect(revealed.editor.getText().split('\n')[line - 1]).toBe(expected);
   });
 
-  it('moves a caret replaceText keeps inside a hidden link address to the link\'s end', () => {
+  it('moves a caret that code keeps inside a hidden link address to the link\'s end', () => {
     const text = 'See [link](https://example.test/a) here.\n';
     const { view, editor } = mountText(text);
-    /* The user's caret in the address shows the link's marks, and the merge hides them again. */
+    /* The user's caret in the address shows the link's marks, and a new text hides them again. */
     selectAt(view, text.indexOf('example'));
-    act(() => editor.replaceText(text));
+    replaceAll(view, text);
     expect(view.state.field(userCaret)).toBeNull();
     expect(view.state.selection.main.head).toBe(text.indexOf(' here'));
     typeText(view, 'q');

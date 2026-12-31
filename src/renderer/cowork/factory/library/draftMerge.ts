@@ -52,13 +52,16 @@ export function mergeVersion(draft: EditorText, base: EditorText | null, newer: 
  * The base to merge the draft and a version from again while they clash:
  * that version, with the older text back at each clash. The same merge then
  * gives the same clashes, and the draft's own changes stay changes. Null for
- * a clash over the whole page, the one kind with no older text, and for stored
- * parts that name lines the version doesn't have. No merge can use those.
+ * a clash over the whole page, where no text is known to be under both, and for
+ * stored parts that name lines the version doesn't have. No merge can use
+ * those. Text that both sides added at one place has no older text either, but
+ * its base is the page without it.
  */
 export function clashBase(newer: string, parts: readonly ClashPart[]): EditorText | null {
   const file = splitFileText(newer);
   const count = splitLines(file.text).length;
-  if (parts.some(({ theirs, base }) => base === '' || theirs.to > count)) return null;
+  const isWholePage = ({ theirs, base }: ClashPart) => base === '' && theirs.from === 1 && theirs.to === count;
+  if (parts.some(part => isWholePage(part) || part.theirs.to > count)) return null;
   return { ...file, text: sharedText(newer, parts) };
 }
 
