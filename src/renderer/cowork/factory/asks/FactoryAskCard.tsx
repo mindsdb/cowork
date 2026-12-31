@@ -34,7 +34,7 @@ import {
   type QuestionReply, type RuleItem,
 } from './types';
 import { LinearTicketForm, LinearWritePreview } from './LinearWritePreview';
-import { DraftPrFailureText, DraftPrLines } from './DraftPrLines';
+import { DraftPrFailureText, DraftPrLines, DraftPrReport } from './DraftPrLines';
 import { PermissionChoices, PermissionRequest } from './PermissionChoices';
 import { AutoTag, autoTagKind, TaggedLine } from './AutoTag';
 import type { OpenLibraryTab } from '../library/LibraryPage';
@@ -42,7 +42,7 @@ import { formatMegabytes } from '../library/sourcePages';
 import { AnswerNotSent, AskAnswerRefused, findingsWriteRefused, startDraftRefusal } from './useFactoryAsks';
 import { QuestionHunks } from './QuestionHunks';
 import {
-  approvePlanLabel, askHeadings, askTabOnly, buildsAfterPlan, draftPrQuestionText, grantQuestion, hookPlanWords, hookQuestionHeading, lonePath, nodeText,
+  approvePlanLabel, askHeadings, askTabOnly, buildsAfterPlan, draftPrQuestionTitle, grantQuestion, hookPlanWords, hookQuestionHeading, lonePath, nodeText,
   oneLine, repositoryAddQuestion, shortLine, showsPlan, type AskAgentRow, type AskHeadings,
 } from './askHeading';
 import { AskRefusal, AskRowRefusal } from './AskRefusal';
@@ -1264,7 +1264,7 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
     /* A draft PR ask takes Allow once or Deny alone, with no rule and no
        note (ReachesPeopleAnswer in cowork-server's cowork/factory/ask_answers.py).
        Allow once shows its ⌘↵ beside its label, and Deny is bordered, as
-       the D-DraftPR board draws them. */
+       the D-DraftPR board draws them, with the agent's report at the left. */
     const describedBy = queued ? queuedLineId : undefined;
     actions.primary = {
       label: <><span className="min-w-0 truncate">{t('asks.allow')}</span><kbd aria-hidden="true" className="factory-ask__key">⌘↵</kbd></>,
@@ -1488,8 +1488,10 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
   const codexWriterPlan = sidecarPlanAsk(ask) && (ask.harness === 'codex_engine' || ask.harness === 'codex_tab');
   /* The gray line names who asks and on which work item, a Codex writer's
      plan its harness, then any state but Open. It falls back to the kind when
-     the card knows neither. */
-  const line = [...([asker, workItem].some(Boolean) ? [asker, workItem] : [kind]),
+     the card knows neither. A draft PR card leaves the work item out, whose
+     title can be the message that its first agent started with. */
+  const who = [asker, draftPr ? null : workItem].filter(Boolean);
+  const line = [...(who.length > 0 ? who : [kind]),
     codexWriterPlan ? t(ask.harness === 'codex_engine' ? 'harnessMenu.codexMindsHub' : 'harnessMenu.codexOwn') : null,
     status === 'open' ? null : t('asks.states.' + status)].filter(Boolean).join(' · ');
   /* In an Auto work item, an open ask's line ends with its tag: in the card,
@@ -1689,7 +1691,7 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
                 titleTooLong={titleTooLong} descriptionTooLong={descriptionTooLong} />
               : <LinearWritePreview write={linear} label={linearHeading} workItem={workItem} />)}
             {open && linear?.kind === 'ticket' && <p className="factory-ask__quiet">{t('asks.linear.waits')}</p>}
-            {draftPr && <DraftPrLines draft={draftPr} open={open} />}
+            {draftPr && <DraftPrLines draft={draftPr} open={open} whole={history} />}
             {repositoryReason && <p className="factory-ask__quiet">{repositoryReason}</p>}
             {outsideSandbox && <p id={sandboxLineId} className="text-sm text-ink-2">{t('asks.codexOutsideSandbox')}</p>}
             {pageQuestion && <p className="factory-ask__finding-source">{sourceLine()}</p>}
@@ -1893,7 +1895,7 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
         <PastTime className="factory-answer__time" at={at} clockToday={Boolean(agent)} />
         <span id={`${historyId}-kind`} className="factory-answer__kind">{agent && <><span className="factory-answer__agent">{agent}</span><span className="factory-answer__sep">{' · '}</span></>}<span>{historyKind(ask, t)}</span></span>
         <div className="factory-answer__asked">
-          <p id={`${historyId}-asked`} className="factory-answer__question" title={(draftPr ? draftPrQuestionText(draftPr, t) : linear ? linearHeading
+          <p id={`${historyId}-asked`} className="factory-answer__question" title={(draftPr ? draftPrQuestionTitle(draftPr, t) : linear ? linearHeading
             : repositoryLine ?? oneLineText(hookAsked ?? asked ?? summary)) || undefined}>
             {ask.kind === 'permission' && headings.grant ? headings.grant
               : draftPr || linear || repositoryAdd ? headings.question : antonHeading ?? oneLine(headings.next ?? hookAsked ?? asked ?? summary)}
@@ -2188,10 +2190,10 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
   /* The card's keys, and a focus on the card itself, which unfolds it, bubble to
      the wrapper, which only catches them. A closed Anton card (answered,
      answered in its chat, or withdrawn) takes the closed row's neutral frame,
-     so it never reads as a question that still waits. A draft PR card draws
-     no who-line while it is open. A supplied test report names the agent
-     that asked. In an Auto work item the card draws the line too, for its
-     tag, as the Auto line board draws it. A Linear card always draws the
+     so it never reads as a question that still waits. A draft PR card's
+     question comes first, and its who-line, which an open card draws only
+     for its tag in an Auto work item, comes after its PR. A supplied test
+     report names the agent that asked. A Linear card always draws the
      line, since any agent on the work item may ask and nothing else on the
      card names it. Neither card folds, and their line is plain text. */
   const cardClass = linear ? 'factory-ask factory-ask--linear' : draftPr ? 'factory-ask factory-ask--draft-pr' : anton && !open ? 'factory-ask factory-ask--closed'
@@ -2208,7 +2210,8 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
     <article {...cardIdentity} ref={cardElement} className={cardClass} tabIndex={-1}>
       <div ref={liveRegion} role="status" aria-live="polite" className="sr-only" />
       <DecisionTray focusOnMount={false} label={endedSummary ?? label}
-        actions={folded ? undefined : handOffShown ? { leading: <HandOffActions handOff={handOff} overflow={linkedActions.overflow} describedBy={nextNotesId} /> } : linkedActions}>
+        actions={folded ? undefined : handOffShown ? { leading: <HandOffActions handOff={handOff} overflow={linkedActions.overflow} describedBy={nextNotesId} /> }
+          : draftPr && open ? { ...linkedActions, leading: <DraftPrReport draft={draftPr} open /> } : linkedActions}>
         <div className="factory-ask__body">
           {/* Folding a waiting plan draws its line, which takes the focus, as Escape's fold does. */}
           {chatDraft ? <TaggedLine kind={tag}>
@@ -2216,7 +2219,7 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
               <span className="factory-ask__draft-label">{linear.kind === 'sub_issues' ? t('asks.linear.subIssuesBanner') : linearHeading}</span>
               <PlanLineWait openedAt={ask.opened_at} />
             </div> : <p className="factory-ask__line">{asker}</p>}
-          </TaggedLine> : (draftPr || linear) ? (linear || status !== 'open' || tag) && <TaggedLine kind={tag}><p className="factory-ask__line">{line}</p></TaggedLine>
+          </TaggedLine> : draftPr ? null : linear ? <TaggedLine kind={tag}><p className="factory-ask__line">{line}</p></TaggedLine>
             /* A compact card names who asks, with its wait at the right, in
                place of the line that folds the card. */
             : compact ? <TaggedLine kind={tag}><p className="factory-ask__compact-head">
@@ -2243,6 +2246,7 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
             text={textUnder} questionId={radioGroupId + '-summary'} onDetails={() => setDetailsOpen(true)} />}
           {folded && estimate && <p className="factory-ask__estimate">{estimate}</p>}
           {(!folded || (proposal && (open || !recovery))) && <div className="factory-ask__rest" hidden={folded}>{restContent}</div>}
+          {draftPr && (status !== 'open' || tag) && <TaggedLine kind={tag}><p className="factory-ask__line">{line}</p></TaggedLine>}
           {/* The words Cowork didn't type stay in view, folded or closed. */}
           {untypedAlert}
         </div>

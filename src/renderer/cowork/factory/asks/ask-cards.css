@@ -474,27 +474,26 @@ body:not([data-theme="dark"]) .factory-ask__compact-head .factory-ask__wait { co
   font: 400 12px/1.5 var(--font-sans);
 }
 
-/* A draft PR card, as the D-DraftPR board draws it: its text centered beside
-   its buttons, at the board's line height of 1.5, its lines 2px apart, the
-   PR's title in 12px --ink-2, and its body and quiet lines in 12px --ink-3.
-   The body keeps its own line breaks and is never cut. A body taller than
-   18rem scrolls in its own box; a shorter body draws as the board draws it.
-   Deny and Allow once stay on the bottom edge of the box that scrolls the
-   card, such as the agent tab's cards, even when a narrow card wraps them
-   under the whole text: the card clips its corners without scrolling, the
-   tray drops the Code tray's own scroller, and the buttons stick to that
-   edge on the header's fill, since wrapped buttons pass over the body.
-   Wrapped buttons take a line of their own, which grows to the card's
-   width, so that fill covers the body passing under them; beside the text
-   they take almost none of the free space. The board draws no deadline; the tool call's deadline lines take D-Expiry's
-   muted sub line, the quiet lines' style. A Linear card holds as much text, so it clips its corners and keeps
-   its buttons on that edge in the same way. */
+/* A draft PR card, as the D-DraftPR boards draw it: the question, the branch
+   and its base in 11.5px mono, the PR's title at 13px, its description as
+   Markdown at 12px on an 18px line, the quiet lines 2px apart, and a foot
+   with the agent's report at the left and the buttons at the right. The
+   buttons wrap under the report, at the right, once the card is too narrow
+   for both. A description opened in full can be taller than the box that
+   scrolls the card, such as the Answer popover, so the foot sticks to that
+   box's bottom edge: the card clips its corners without scrolling, and the
+   tray drops the Code tray's own scroller. The card's fill is opaque and the
+   foot takes the same one, so the text passes under the foot and no band
+   shows around the buttons. A Linear card holds as much text, so it clips
+   its corners and keeps its buttons on that edge in the same way. */
 .factory-ask--draft-pr,
 .factory-ask--draft-pr .code-decision-tray__question { line-height: 1.5; }
 .factory-ask--linear,
 .factory-ask--draft-pr { overflow: clip; }
+/* A cut-off draft PR request (KeptAskCard) takes these rules too, and keeps
+   its buttons beside its text. */
 .factory-ask--draft-pr > .code-decision-tray { align-items: center; max-height: none; overflow: visible; }
-/* :last-child matches the specificity of the Factory card's static rule above. */
+.factory-ask--draft-pr > .code-decision-tray > .factory-ask__body { flex-grow: 1000; }
 .factory-ask--linear .code-decision-tray__actions:last-child,
 .factory-ask--draft-pr .code-decision-tray__actions:last-child {
   position: sticky;
@@ -503,7 +502,23 @@ body:not([data-theme="dark"]) .factory-ask__compact-head .factory-ask__wait { co
   flex-grow: 1;
   background: color-mix(in srgb, var(--warning) 6%, var(--surface));
 }
-.factory-ask--draft-pr > .code-decision-tray > .factory-ask__body { flex-grow: 1000; }
+.factory-ask--draft-pr:not(.factory-ask--kept) { background: color-mix(in srgb, var(--warning) 6%, var(--surface)); }
+.factory-ask--draft-pr:not(.factory-ask--kept) > .code-decision-tray { padding-bottom: 0; }
+.factory-ask--draft-pr:not(.factory-ask--kept) > .code-decision-tray > .factory-ask__body { flex-basis: 100%; }
+/* The card's bottom padding is the foot's own, so no text shows below it. */
+.factory-ask--draft-pr:not(.factory-ask--kept) .code-decision-tray__actions:last-child {
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 4px 0 12px;
+  /* The box that scrolls the card can have padding under the foot, where the
+     description would show. The card clips this at its own edge. */
+  box-shadow: 0 16px 0 color-mix(in srgb, var(--warning) 6%, var(--surface));
+}
+/* In a foot narrower than 26rem the report takes the whole line, so the
+   buttons wrap under it together. A wider one holds both buttons beside it
+   in every language. */
+.factory-ask--draft-pr:not(.factory-ask--kept) .code-decision-tray__actions > div:first-child { flex: 1 1 clamp(8rem, (26rem - 100%) * 999, 100%); margin-right: 8px; }
 .factory-ask--draft-pr .factory-ask__body,
 .factory-ask--draft-pr .factory-ask__rest { gap: 2px; }
 .factory-ask--linear .factory-ask__line,
@@ -544,23 +559,41 @@ body:not([data-theme="dark"]) .factory-ask__linear-preview dt { color: var(--ink
 ins.factory-ask__linear-changed { border-left-color: var(--success); background: var(--success-bg); }
 .factory-ask__linear-mark { display: block; font-size: 11px; font-weight: 600; }
 .factory-ask__key { margin-left: 6px; font: inherit; font-size: 11px; opacity: 0.75; }
-.factory-ask__pr-title { color: var(--ink-2); font-size: 12px; overflow-wrap: anywhere; }
+/* The branch and its base stay on one line: the branch's start shortens, and
+   its end and the base always show. */
+.factory-ask__pr-branch { display: flex; min-width: 0; color: var(--ink-3); font: 400 11.5px/1.5 var(--font-mono); white-space: pre; }
+.factory-ask__pr-branch > * { flex: none; }
+.factory-ask__pr-branch > .factory-ask__pr-branch-start { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.factory-ask .code-decision-tray .factory-ask__pr-title { margin-top: 8px; }
+.factory-ask__pr-title { color: var(--ink); font-size: 13px; font-weight: 500; overflow-wrap: anywhere; }
 /* Keep the agent's failure count amber under the dark theme's general strong rule. */
 .factory-ask__quiet .factory-ask__test-failure { color: var(--warning-text); font-weight: 500; }
-.factory-ask__pr-body,
 .factory-ask__quiet,
 .factory-ask--draft-pr .factory-ask__deadline { color: var(--ink-3); font-size: 12px; overflow-wrap: anywhere; }
-.factory-ask__pr-body { max-height: 18rem; overflow-y: auto; overscroll-behavior: contain; white-space: pre-wrap; }
-/* The D-DraftPR board's 10px paragraph gap, specific enough to win over
-   the zero margin every Factory card's tray sets on its paragraphs. */
-.factory-ask--draft-pr .factory-ask__pr-body > p + p { margin-top: 10px; }
+/* The description, which clips at its tenth line while folded (useLineFold).
+   It holds what its Markdown positions, such as a link's words for a screen
+   reader, so nothing past the fold adds to the height that scrolls. */
+.factory-ask__pr-body { position: relative; min-width: 0; margin-top: 2px; color: var(--ink-2); font-size: 12px; line-height: 18px; overflow-wrap: anywhere; }
+.factory-ask__pr-body[data-folded] { overflow: clip; }
+.factory-ask .factory-ask__pr-body :is(.markdown-content, p, ol, ul, li, h1, h2, h3, h4, h5, h6, blockquote, table) { font-size: 12px; line-height: 18px; }
+/* Markdown spaces its blocks with utilities that count :not([hidden]) twice,
+   so these rules name .markdown-content to win. */
+.factory-ask .factory-ask__pr-body .markdown-content :is(p, ol, ul, li, h1, h2, h3, h4, h5, h6) { margin: 0; }
+.factory-ask .factory-ask__pr-body :is(ol, ul) { padding-left: 18px; }
+.factory-ask .factory-ask__pr-body :is(h1, h2, h3, h4, h5, h6) { color: var(--ink); font-weight: 600; }
+.factory-ask .factory-ask__pr-body .markdown-content * + :is(h1, h2, h3, h4, h5, h6) { margin-top: 8px; }
+.factory-ask .factory-ask__pr-body .markdown-content :is(p, ul, ol) + p { margin-top: 10px; }
+.factory-ask__pr-body strong { color: var(--ink); font-weight: 600; }
+.factory-ask .factory-ask__pr-body .markdown-content :not(pre) > code { padding: 0 4px; border-radius: 4px; background: var(--surface-3); color: var(--ink); font: 11px var(--font-mono); }
+.factory-ask__pr-body a { color: color-mix(in srgb, var(--accent) 65%, var(--ink)); text-decoration: none; }
+.factory-ask .factory-ask__pr-more { justify-self: start; margin-top: 2px; font-size: 12px; font-weight: 500; line-height: 18px; }
+/* The first quiet line stands off the PR above it. */
+.factory-ask--draft-pr :is(.factory-ask__pr-branch, .factory-ask__pr-title, .factory-ask__pr-body, .factory-ask__pr-more) + :is(.factory-ask__quiet, .factory-ask__deadline) { margin-top: 6px; }
 /* In the light theme --ink-3 falls below WCAG AA on the card's amber tint,
-   as it does for .factory-ask__waits, so these lines take --ink-2 there,
-   and the title takes --ink, so it still stands one step above the body. */
-body:not([data-theme="dark"]) .factory-ask__pr-body,
+   as it does for .factory-ask__waits, so these lines take --ink-2 there. */
+body:not([data-theme="dark"]) .factory-ask__pr-branch,
 body:not([data-theme="dark"]) .factory-ask__quiet,
 body:not([data-theme="dark"]) .factory-ask--draft-pr .factory-ask__deadline { color: var(--ink-2); }
-body:not([data-theme="dark"]) .factory-ask__pr-title { color: var(--ink); }
 
 /* A Claude Code agent's own plan, in full (R7-Asks-v2 with R7-PlanAsk's input
    field): the plan, the effort, the input, then the buttons on a row of

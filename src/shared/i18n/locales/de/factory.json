@@ -513,7 +513,11 @@
       "coordinator_restart": "Neustart"
     },
     "draftPr": {
-      "question": "{head} pushen und auf {repo} einen PR-Entwurf nach {base} öffnen?",
+      "question": "PR-Entwurf auf {repo} öffnen?",
+      "pushQuestion": "Zu {pr} pushen?",
+      "keepsOwn": "Der PR ist bereits offen und behält daher seinen eigenen Titel und seine eigene Beschreibung.",
+      "showWhole": "Ganze Beschreibung anzeigen",
+      "showLess": "Weniger anzeigen",
       "mergesAfter": "Wird nach {prs} gemergt",
       "tests": {
         "unreported": "Es wurde kein Testlauf gemeldet.",

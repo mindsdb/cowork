@@ -94,17 +94,15 @@ describe("End agent's confirm", () => {
     expect(dialog.getAllByText('A scheduled wakeup is still pending.')).toHaveLength(1);
   });
 
-  it("asks a draft PR ask's question from its push and PR, with the branch as code, in the window's language", async () => {
+  it("asks a draft PR ask's question from its push and PR, in the window's language", async () => {
     checks.s1 = () => json({ ...quiet, open_asks: [{ ask_id: 'd1', kind: 'reaches_people',
-      summary: 'Push jdoe/ENG-123-login-flake and open a draft PR on mindsdb/cowork into staging?', draft_pr: DRAFT_PR }] });
+      summary: 'Open a draft PR on mindsdb/cowork?', draft_pr: DRAFT_PR }] });
     const { dialog } = await shown();
     const item = within(dialog.getByRole('list', { name: 'Open asks' })).getByRole('listitem');
-    expect(item).toHaveTextContent(/^Push jdoe\/ENG-123-login-flake and open a draft PR on mindsdb\/cowork into staging\?$/);
-    expect(within(item).getByText(DRAFT_PR.head).tagName).toBe('CODE');
+    expect(item).toHaveTextContent(/^Open a draft PR on mindsdb\/cowork\?$/);
     await act(() => changeLocale('de'));
     try {
-      expect(item).toHaveTextContent(/^jdoe\/ENG-123-login-flake pushen und auf mindsdb\/cowork einen PR-Entwurf nach staging öffnen\?$/);
-      expect(within(item).getByText(DRAFT_PR.head).tagName).toBe('CODE');
+      expect(item).toHaveTextContent(/^PR-Entwurf auf mindsdb\/cowork öffnen\?$/);
     } finally {
       await act(() => changeLocale('en'));
     }

@@ -513,7 +513,11 @@
       "coordinator_restart": "Reinicio"
     },
     "draftPr": {
-      "question": "¿Hacer push de {head} y abrir una PR en borrador en {repo} hacia {base}?",
+      "question": "¿Abrir una PR en borrador en {repo}?",
+      "pushQuestion": "¿Hacer push a {pr}?",
+      "keepsOwn": "La PR ya está abierta, así que conserva su propio título y su propia descripción.",
+      "showWhole": "Mostrar toda la descripción",
+      "showLess": "Mostrar menos",
       "mergesAfter": "Se fusiona después de {prs}",
       "tests": {
         "unreported": "No se informó de ninguna ejecución de pruebas.",

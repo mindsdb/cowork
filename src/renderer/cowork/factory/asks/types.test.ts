@@ -314,6 +314,13 @@ describe("a draft PR ask's push and PR", () => {
     expect(publishedBody(DRAFT_PR)).toBe(DRAFT_PR.body);
   });
 
+  it('reads the open PR a push would update, and none when the sidecar leaves the key off', () => {
+    expect(parseDraftPr({ ...DRAFT_PR, open_pr: 455 })).toEqual({ ...DRAFT_PR, open_pr: 455 });
+    expect(parseDraftPr(DRAFT_PR)).not.toHaveProperty('open_pr');
+    /* Without the number, the card would ask for a new PR that wouldn't open. */
+    for (const open_pr of [0, -1, 4.5, '455', null]) expect(() => parseDraftPr({ ...DRAFT_PR, open_pr })).toThrow();
+  });
+
   it('reads a missing draft PR as none', () => {
     expect(parseDraftPr(undefined)).toBeNull();
     expect(parseDraftPr(null)).toBeNull();

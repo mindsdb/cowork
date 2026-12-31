@@ -165,19 +165,17 @@ it("names a Claude Code agent's own question by its text, or their count, not by
   expect(dialog).not.toHaveTextContent('AskUserQuestion');
 });
 
-it("asks a draft PR ask's question from its push and PR, with the branch as code, in the window's language", async () => {
+it("asks a draft PR ask's question from its push and PR, in the window's language", async () => {
   reply({ needs_confirm: true, confirmation_token: 'checked-1', open_asks: [{ work_item_id: ids[0], ask_id: 'draft-12', session_id: null,
-    summary: 'Push jdoe/ENG-123-login-flake and open a draft PR on mindsdb/cowork into staging?', draft_pr: DRAFT_PR }] });
+    summary: 'Open a draft PR on mindsdb/cowork?', draft_pr: DRAFT_PR }] });
   mount();
   fireEvent.click(screen.getByTitle('Close (E)'));
   const dialog = await screen.findByRole('dialog');
   const item = within(dialog).getByText((_, element) => element?.tagName === 'LI'
-    && element.textContent === 'Push jdoe/ENG-123-login-flake and open a draft PR on mindsdb/cowork into staging?');
-  expect(within(item).getByText(DRAFT_PR.head).tagName).toBe('CODE');
+    && element.textContent === 'Open a draft PR on mindsdb/cowork?');
   await act(() => changeLocale('de'));
   try {
-    expect(item).toHaveTextContent(/^jdoe\/ENG-123-login-flake pushen und auf mindsdb\/cowork einen PR-Entwurf nach staging öffnen\?$/);
-    expect(within(item).getByText(DRAFT_PR.head).tagName).toBe('CODE');
+    expect(item).toHaveTextContent(/^PR-Entwurf auf mindsdb\/cowork öffnen\?$/);
   } finally {
     await act(() => changeLocale('en'));
   }

@@ -568,7 +568,11 @@
       "coordinator_restart": "再起動"
     },
     "draftPr": {
-      "question": "{head} をプッシュし、{repo} で {base} への下書き PR を作成しますか？",
+      "question": "{repo} で下書き PR を作成しますか？",
+      "pushQuestion": "{pr} にプッシュしますか？",
+      "keepsOwn": "PR はすでに開かれているため、タイトルと説明はそのまま残ります。",
+      "showWhole": "説明をすべて表示",
+      "showLess": "表示を減らす",
       "mergesAfter": "{prs} の後にマージされます",
       "tests": {
         "unreported": "テスト実行の報告はありません。",

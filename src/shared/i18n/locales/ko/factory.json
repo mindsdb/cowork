@@ -568,7 +568,11 @@
       "coordinator_restart": "다시 시작"
     },
     "draftPr": {
-      "question": "{head}을(를) 푸시하고 {repo}에 {base} 대상 초안 PR을 열까요?",
+      "question": "{repo}에 초안 PR을 열까요?",
+      "pushQuestion": "{pr}에 푸시할까요?",
+      "keepsOwn": "PR이 이미 열려 있으므로 기존 제목과 설명이 그대로 유지됩니다.",
+      "showWhole": "전체 설명 보기",
+      "showLess": "간단히 보기",
       "mergesAfter": "{prs} 이후에 병합됩니다",
       "tests": {
         "unreported": "테스트 실행에 대한 보고가 없습니다.",

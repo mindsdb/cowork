@@ -338,6 +338,77 @@ test("shows Build's question in the stage row with Answer, and draws nothing of 
   expect(await overTerminal(page)).toEqual(['div.probe']);
 });
 
+/* A draft PR's card at the board's width and in the narrowest window: the
+   description shows ten whole lines, opens in full, and the foot with its
+   buttons stays in view whatever the description's height. */
+for (const [width, height] of [[1440, 960], [1440, 520], [400, 700]] as const) for (const theme of ['dark', 'light']) {
+  test(`folds a draft PR's description after ten lines and keeps its buttons in view at ${width}x${height}, ${theme}`, async ({ page }) => {
+    await openScene(page, 'wi-draft-pr&theme=' + theme);
+    await page.setViewportSize({ width, height });
+    await page.getByRole('region', { name: 'Stage', exact: true }).getByRole('button', { name: 'Answer', exact: true }).click();
+    const popup = page.getByRole('dialog', { name: 'What Build asks' });
+    const card = popup.locator('.factory-ask--draft-pr');
+    const description = card.locator('.factory-ask__pr-body');
+    const foot = card.locator('.code-decision-tray__actions');
+    await expect(description).toHaveAttribute('data-folded', 'true');
+    /* The card takes the focus, so no link below the fold opens the description. */
+    await expect(card).toBeFocused();
+    await popup.evaluate(node => Promise.all(node.getAnimations().map(animation => animation.finished)));
+    /* Every line is whole or hidden: none crosses the fold. */
+    const lines = () => description.evaluate(body => {
+      const end = body.getBoundingClientRect().bottom;
+      const texts = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+      const range = document.createRange();
+      const rows = new Map<number, number>();
+      while (texts.nextNode()) {
+        if (texts.currentNode.parentElement!.closest('.sr-only')) continue;
+        range.selectNodeContents(texts.currentNode);
+        for (const { top, bottom, width: wide } of range.getClientRects()) if (wide > 0) rows.set(Math.round((top + bottom) / 2 / 4), bottom - end);
+      }
+      const past = [...rows.values()];
+      return { shown: past.filter(bottom => bottom <= 1).length, cut: past.filter(bottom => bottom > 1 && bottom < 14).length, all: past.length };
+    });
+    const folded = await lines();
+    expect(folded).toMatchObject({ shown: 10, cut: 0 });
+    expect(folded.all).toBeGreaterThan(10);
+    const buttonsShow = async () => {
+      for (const name of ['Deny', 'Allow once']) await expect(foot.getByRole('button', { name })).toBeInViewport({ ratio: 1 });
+      const [edge, deny, allow] = await Promise.all([box(foot), box(foot.getByRole('button', { name: 'Deny' })), box(foot.getByRole('button', { name: 'Allow once' }))]);
+      expect(Math.abs(allow.x + allow.width - edge.x - edge.width)).toBeLessThanOrEqual(1);
+      expect(deny.y).toBe(allow.y);
+      /* No band behind the buttons: the foot takes the card's own fill. */
+      expect(await foot.evaluate(node => getComputedStyle(node).backgroundColor)).toBe(await card.evaluate(node => getComputedStyle(node).backgroundColor));
+    };
+    await buttonsShow();
+    const shots = process.env.DRAFT_PR_SHOTS;
+    if (shots) await page.screenshot({ path: `${shots}/fold-${width}x${height}-${theme}.png` });
+    await card.getByRole('button', { name: 'Show the whole description' }).click();
+    await expect(card.getByRole('button', { name: 'Show less' })).toHaveAttribute('aria-expanded', 'true');
+    expect((await lines()).shown).toBe(folded.all);
+    await buttonsShow();
+    if (shots) await page.screenshot({ path: `${shots}/whole-${width}x${height}-${theme}.png` });
+    expect(await card.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(0);
+    /* No line of the description shows between the foot and the popover's bottom edge. */
+    const strip = await foot.evaluate((node, popupNode) => {
+      const edge = node.getBoundingClientRect();
+      const end = Math.min(popupNode!.getBoundingClientRect().bottom, node.closest('article')!.getBoundingClientRect().bottom);
+      return { height: end - edge.bottom, covered: parseFloat(getComputedStyle(node).boxShadow.match(/0px ([\d.]+)px 0px 0px/)?.[1] ?? '0') };
+    }, await popup.elementHandle());
+    expect(strip.covered).toBeGreaterThanOrEqual(strip.height - 1);
+  });
+}
+
+test('asks to push to a PR that is already open, with none of its own title and description', async ({ page }) => {
+  await openScene(page, 'wi-draft-pr-push');
+  const stage = page.getByRole('region', { name: 'Stage', exact: true });
+  await expect(stage.locator('.factory-stage-row__words')).toHaveText(/^Build asks:\s*Push to mindsdb\/cowork#455\?$/);
+  await stage.getByRole('button', { name: 'Answer', exact: true }).click();
+  const popup = page.getByRole('dialog', { name: 'What Build asks' });
+  await expect(popup).toContainText('The PR is already open, so it keeps its own title and description.');
+  await expect(popup.locator('.factory-ask__pr-body')).toHaveCount(0);
+  if (process.env.DRAFT_PR_SHOTS) await page.screenshot({ path: `${process.env.DRAFT_PR_SHOTS}/push.png` });
+});
+
 /* What the wheel scrolled: the side, or the document's editor. */
 async function docScrolls(page: Page) {
   return {

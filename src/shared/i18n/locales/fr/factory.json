@@ -513,7 +513,11 @@
       "coordinator_restart": "Redémarrage"
     },
     "draftPr": {
-      "question": "Pousser {head} et ouvrir une PR brouillon sur {repo} vers {base} ?",
+      "question": "Ouvrir une PR brouillon sur {repo} ?",
+      "pushQuestion": "Pousser vers {pr} ?",
+      "keepsOwn": "La PR est déjà ouverte : elle garde donc son titre et sa description.",
+      "showWhole": "Afficher toute la description",
+      "showLess": "Afficher moins",
       "mergesAfter": "Fusionnée après {prs}",
       "tests": {
         "unreported": "Aucune exécution de tests n’a été signalée.",
