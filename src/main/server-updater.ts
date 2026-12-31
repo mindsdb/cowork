@@ -35,9 +35,11 @@ import {
   isServerRunning,
   restoreMigrationBackupAfterStop,
   serverRestartPending,
+  serverStartIsRefused,
   startServer,
   stopServer,
   withServerMaintenance,
+  type StartServerResult,
 } from './server-process';
 import type { MigrationRestoreResult } from './migration-backup';
 import {
@@ -222,11 +224,12 @@ function runUv(uv: string, args: string[], extraEnv?: NodeJS.ProcessEnv): Promis
 /** Reinstall from a git spec (cowork-server + anton at the given refs). */
 function installGit(uv: string, coworkRef?: string, antonRef?: string): Promise<{ ok: boolean; stderr: string; unchanged?: boolean }> {
   const spec = getInstallSpec({ coworkRef, antonRef });
+  const overrides = writeUvOverrides(spec.overrides);
   return runUv(
     uv,
     ['tool', 'install', spec.package, '--force', '--reinstall', '--python', PYTHON_RANGE],
-    writeUvOverrides(spec.overrides),
-  );
+    overrides.env,
+  ).finally(() => overrides.remove());
 }
 
 /** Clean `--force --reinstall` on whatever source the venv actually came from
@@ -293,6 +296,7 @@ function readVenvPython(toolsDir: string): { major: number; minor: number } | nu
  * restart. Never throws. */
 export async function recreateVenvIfUnsupportedPython(): Promise<boolean> {
   try {
+    if (await skippedForRefusedStart('server maintenance')) return false;
     const disable = (process.env[DISABLE_VAR] || '').toLowerCase();
     if (disable === '1' || disable === 'true') return false;
     const uv = await resolveUv();
@@ -366,6 +370,7 @@ export async function recreateVenvIfUnsupportedPython(): Promise<boolean> {
  * — so we skip it and return false. */
 export async function repairServerInstall(failureLog?: string): Promise<boolean> {
   try {
+    if (await skippedForRefusedStart('server maintenance')) return false;
     const disable = (process.env[DISABLE_VAR] || '').toLowerCase();
     if (disable === '1' || disable === 'true') return false;
     // Only a broken/partial install is fixable by a reinstall. Anything else
@@ -524,11 +529,24 @@ export interface ServerUpdateCheckResult {
   repair?: boolean;
 }
 
-/** Check whether a server update is available WITHOUT applying it. */
+/* The sidecar's start refuses the current home, or its `uv`
+ * (`serverStartIsRefused`), so nothing may run uv against that environment:
+ * the start names what to do, and running uv there would change, or run,
+ * what another account could write. Logged once per call. */
+async function skippedForRefusedStart(what: string): Promise<boolean> {
+  if (!(await serverStartIsRefused())) return false;
+  diagnostic("main.server-updater", "INFO", "server_updater_skipped_while_the_sidecars_start_is_refused", `[server-updater] skipped the ${what} while the sidecar's start is refused`);
+  return true;
+}
+
+/** Check whether a server update is available WITHOUT applying it. Nothing is
+ *  checked while the sidecar's start is refused (`serverStartIsRefused`):
+ *  the check runs uv against the environment the start refused. */
 export async function checkForServerUpdate(): Promise<ServerUpdateCheckResult> {
   try {
     const disable = (process.env[DISABLE_VAR] || '').toLowerCase();
     if (disable === '1' || disable === 'true') return { updateAvailable: false };
+    if (await skippedForRefusedStart('update check')) return { updateAvailable: false };
 
     const uv = await resolveUv();
     if (!uv) {
@@ -605,6 +623,11 @@ export async function checkForServerUpdate(): Promise<ServerUpdateCheckResult> {
   }
 }
 
+/** Apply an available server update, health-checked, with a rollback to the
+ *  prior release when the new one does not start. Nothing runs while the
+ *  sidecar's start is refused (`serverStartIsRefused`), and a start the
+ *  update's restart finds refused is not rolled back: both would run uv
+ *  against the environment the start refused. */
 export async function maybeUpdateServer(beforeStop?: BeforeServerStop): Promise<ServerUpdateResult> {
   try {
     const disable = (process.env[DISABLE_VAR] || '').toLowerCase();
@@ -612,6 +635,7 @@ export async function maybeUpdateServer(beforeStop?: BeforeServerStop): Promise<
       diagnostic("main.server-updater", "INFO", "server_updater_disabled_via", '[server-updater] disabled via', DISABLE_VAR);
       return { updated: false };
     }
+    if (await skippedForRefusedStart('server update')) return { updated: false };
     const uv = await resolveUv();
     if (!uv) {
       diagnostic("main.server-updater", "WARNING", "server_updater_uv_not_found_on_the_system_skipping_server_update", '[server-updater] uv not found on the system; skipping server update');
@@ -650,6 +674,15 @@ function probeAuthMismatch(port: number, timeoutMs = 3000): Promise<boolean> {
     req.on('timeout', () => { req.destroy(); resolve(false); });
     req.end();
   });
+}
+
+/* The result of an update whose restart the sidecar's start refused
+ * (`StartServerResult.refused`): the home, or its `uv`, was refused while the
+ * update ran, so no rollback runs uv against that environment, and the
+ * start's own message says what to do. */
+function refusedAfterUpdate(result: StartServerResult, previousVersion: string, newVersion: string): ServerUpdateResult {
+  diagnostic("main.server-updater", "ERROR", "server_updater_restart_refused_no_rollback", '[server-updater] the restart after the update was refused; no rollback runs against the refused environment', { reason: result.reason });
+  return { updated: false, previousVersion, newVersion, error: `The sidecar's start was refused: ${result.reason ?? 'refused'}` };
 }
 
 /*
@@ -736,6 +769,7 @@ async function _gitUpdate(uv: string, coworkVcs: VcsInfo, beforeStop?: BeforeSer
     } else {
       _notify?.({ phase: 'restarting' });
       const result = await startServer({ holdMigrationBackup: true });
+      if (result.refused) return refusedAfterUpdate(result, prevCowork, (coworkRemote || prevCowork).slice(0, 7));
       const authMismatch = result.ok && result.port !== undefined && await probeAuthMismatch(result.port);
       if (!result.ok || authMismatch) {
         reason = authMismatch ? 'answers /health but 401s on an authenticated route (auth mismatch)' : result.reason ?? 'health check failed';
@@ -827,6 +861,7 @@ async function _pypiUpdate(uv: string, beforeStop?: BeforeServerStop): Promise<S
     } else {
       _notify?.({ phase: 'restarting' });
       const result = await startServer({ holdMigrationBackup: true });
+      if (result.refused) return { ...refusedAfterUpdate(result, from, to), ...repairFlag };
       const authMismatch = result.ok && result.port !== undefined && await probeAuthMismatch(result.port);
       if (!result.ok || authMismatch) {
         reason = authMismatch ? 'answers /health but 401s on an authenticated route (auth mismatch)' : result.reason ?? 'health check failed';

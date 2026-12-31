@@ -99,11 +99,11 @@ beforeEach(() => {
 });
 
 describe('Your copies in Kinds of work', () => {
-  it('sits under the kinds table and lists every adapted skill whatever project is picked', async () => {
-    render(<FactoryKindsPane projects={[{ id: 'alpha', name: 'Alpha' }]} initialProjectId="alpha" models={[]} onOpenSkills={vi.fn()} />);
+  it('sits under the list of kinds and lists every adapted skill whatever project is picked', async () => {
+    render(<FactoryKindsPane projects={[{ id: 'alpha', name: 'Alpha' }]} initialProjectId="alpha" models={[]} />);
     const region = await screen.findByRole('region', { name: 'Your copies' });
-    const table = await screen.findByRole('table', { name: 'Kinds of work' });
-    expect(table.compareDocumentPosition(region) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const list = await screen.findByRole('list', { name: 'Kinds of work' });
+    expect(list.compareDocumentPosition(region) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(region).getAllByRole('listitem').map((item) => item.getAttribute('aria-label')))
       .toEqual(['small-fix', 'kickoff-ticket', 'debug', 'review-own-pr']);
   });
@@ -115,7 +115,7 @@ describe('Your copies in Kinds of work', () => {
     const user = userEvent.setup();
     writes.keepMine.mockRejectedValueOnce(refused(409, { header_code: 'team_skill_unavailable' }));
     render(<FactoryKindsPane projects={[{ id: 'alpha', name: 'Alpha' }, { id: 'beta', name: 'Beta' }]} initialProjectId={initialProjectId}
-      models={[]} onOpenSkills={vi.fn()} />);
+      models={[]} />);
     await user.click(await row('small-fix').findByRole('button', { name: 'Keep mine for small-fix' }));
     await user.click(within(await row('small-fix').findByRole('alert')).getByRole('button', { name: OPEN_SETTINGS }));
     expect(settings.open).toHaveBeenCalledExactlyOnceWith(opened, { section: 'skills', showFactory: true });
@@ -124,7 +124,7 @@ describe('Your copies in Kinds of work', () => {
   it('offers no Open Project settings when there is no Project to open', async () => {
     const user = userEvent.setup();
     writes.keepMine.mockRejectedValueOnce(refused(409, { header_code: 'team_skill_unavailable' }));
-    render(<FactoryKindsPane projects={[]} models={[]} onOpenSkills={vi.fn()} />);
+    render(<FactoryKindsPane projects={[]} models={[]} />);
     await user.click(await row('small-fix').findByRole('button', { name: 'Keep mine for small-fix' }));
     expect(await row('small-fix').findByRole('alert')).toHaveTextContent(TEAM_GONE);
     expect(screen.queryByRole('button', { name: OPEN_SETTINGS })).toBeNull();
@@ -132,7 +132,7 @@ describe('Your copies in Kinds of work', () => {
 
   it("reads the kinds' skill layers again after a Reset, and after Keep mine, but not after a dismissed Reset", async () => {
     const user = userEvent.setup();
-    render(<FactoryKindsPane projects={[{ id: 'alpha', name: 'Alpha' }]} initialProjectId="alpha" models={[]} onOpenSkills={vi.fn()} />);
+    render(<FactoryKindsPane projects={[{ id: 'alpha', name: 'Alpha' }]} initialProjectId="alpha" models={[]} />);
     const resetButton = await screen.findByRole('button', { name: 'Reset to the built-in for debug' });
     await user.click(resetButton);
     await user.click(within(await screen.findByRole('dialog', { name: 'Reset debug to the built-in?' })).getByRole('button', { name: 'Cancel' }));
@@ -246,8 +246,8 @@ describe('Your copies in Kinds of work', () => {
     expect(screen.queryByText('No copies yet. Adapt a built-in skill to make one.')).toBeNull();
     unmount();
 
-    render(<FactoryKindsPane projects={[{ id: 'alpha', name: 'Alpha' }]} initialProjectId="alpha" models={[]} onOpenSkills={vi.fn()} />);
-    await screen.findByRole('table', { name: 'Kinds of work' });
+    render(<FactoryKindsPane projects={[{ id: 'alpha', name: 'Alpha' }]} initialProjectId="alpha" models={[]} />);
+    await screen.findByRole('list', { name: 'Kinds of work' });
     expect(screen.queryByRole('region', { name: 'Your copies' })).toBeNull();
   });
 

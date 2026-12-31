@@ -1579,9 +1579,9 @@ describe('the Needs you line', () => {
     await waitFor(() => expect(waitLine(workItemUuid(20))?.textContent).toBe('Run git status?'));
     expect(sideBarRow(workItemUuid(20)).querySelector('.factory-progress-bar')).toBeNull();
     /* With no bar to hover, the line's tooltip and a screen reader name the step before the wait. */
-    expect(waitLine(workItemUuid(20))).toHaveAttribute('title', 'Plan · Draft. Run git status?');
+    expect(waitLine(workItemUuid(20))).toHaveAttribute('title', 'Plan · Research. Run git status?');
     expect(waitLine(workItemUuid(20))).toHaveAttribute('aria-hidden', 'true');
-    expect(within(sideBarRow(workItemUuid(20))).getByText('Plan · Draft. Run git status?', { selector: '.sr-only' })).toBeInTheDocument();
+    expect(within(sideBarRow(workItemUuid(20))).getByText('Plan · Research. Run git status?', { selector: '.sr-only' })).toBeInTheDocument();
   });
 
   it.each([

@@ -63,7 +63,8 @@ describe('the adapt contract', () => {
     // A renamed or added field fails here before it fails the paired test.
     expectTypeOf<keyof SkillAdaptation>().toEqualTypeOf<'form' | 'state' | 'adaptedFrom' | 'current'>();
     expectTypeOf<keyof SkillUpdate>().toEqualTypeOf<'diff' | 'current'>();
-    expectTypeOf<keyof SkillAdaptRequest>().toEqualTypeOf<'form' | 'declarative' | 'factoryAgents' | 'factoryRequires' | 'factorySteps' | 'teamItemId'>();
+    expectTypeOf<keyof SkillAdaptRequest>().toEqualTypeOf<'form' | 'declarative' | 'factoryAgents' | 'factoryRequires' | 'factorySteps'
+      | 'factoryStepsStartWork' | 'factoryStepsBuild' | 'factoryStepsReview' | 'teamItemId'>();
   });
 
   it('starts a thin body on the header line and a blank line, and a copy on the whole text', () => {
@@ -122,5 +123,10 @@ describe("cowork-server's thin rule", () => {
     expect(thinBodyProblem(ADAPT_THIN_HEADER)).toBe('nothing_after_header');
     expect(thinBodyProblem(`${ADAPT_THIN_HEADER}\n\n`)).toBe('nothing_after_header');
     expect(thinBodyProblem(`${ADAPT_THIN_HEADER}\r\n \t\r\n\u3000\n`)).toBe('nothing_after_header');
+  });
+
+  it("takes the header alone from a version that changes Factory's settings, and still wants the header", () => {
+    expect(thinBodyProblem(ADAPT_THIN_HEADER, 'built-in', { changesSettings: true })).toBeNull();
+    expect(thinBodyProblem('', 'built-in', { changesSettings: true })).toBe('missing_header');
   });
 });
