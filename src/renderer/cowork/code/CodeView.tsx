@@ -337,7 +337,7 @@ export default function CodeView({
     usageNotice(usageWarning),
   ] : [], selectedId);
   // A new task gets the same usage callout, for the model picked in its draft.
-  const [draftModel, setDraftModel] = useState<string | null>(null);
+  const [draftModel, setDraftModel] = useState<string | null>(defaultModel ?? null);
   const handleDraftModelChange = useCallback((model: string | null) => {
     setDraftModel(model);
     onDraftModelChange?.(model);

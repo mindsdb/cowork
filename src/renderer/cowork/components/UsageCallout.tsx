@@ -42,7 +42,7 @@ export default function UsageCallout({ tone = 'warning', title, body, actions = 
       {...rest}
       // Tall enough to show the copy, then tucked under the composer: the
       // bottom padding is what the composer's rounded top covers.
-      className={`usage-bar relative w-full rounded-t-[var(--r-xl)] border border-b-0 border-solid pl-4 ${onDismiss ? 'pr-9' : 'pr-4'} pt-2 pb-[22px] -mb-3.5 font-body text-13 leading-[1.45] ${TONE[tone] || TONE.warning} ${className}`}
+      className={`usage-bar relative w-full rounded-t-[var(--r-xl)] border border-b-0 border-solid pl-4 ${onDismiss ? 'pr-9' : 'pr-4'} pt-2 pb-[22px] -mb-3.5 font-body text-13 leading-[1.45] [overflow-wrap:anywhere] ${TONE[tone] || TONE.warning} ${className}`}
     >
       {title && <span className="font-semibold">{sentence(title)}</span>}{title && body ? ' ' : null}
       {body && <span>{body}</span>}

@@ -7,6 +7,14 @@ vi.mock('../../platform/host', () => hostMock);
 vi.mock('../hooks/useAccountUser', () => ({ useAccountUser: () => ({ orgId: 'org-1', sub: 'u1' }) }));
 const analyticsMock = vi.hoisted(() => ({ trackBillingOpened: vi.fn(), trackUsagePanelAction: vi.fn() }));
 vi.mock('../lib/analytics', () => analyticsMock);
+const upgradeMock = vi.hoisted(() => ({ open: vi.fn(), canOffer: (tier?: string | null) => tier === 'pro' }));
+vi.mock('../hooks/useUpgradeOffer', () => ({
+  useUsageActions: () => ({
+    visible: <T extends { key: string; tier?: string | null }>(actions: T[] | null | undefined) => (actions || []).filter((a) => a.key !== 'upgrade' || upgradeMock.canOffer(a.tier)),
+    isUpgrade: (a: { key: string }) => a.key === 'upgrade',
+    openUpgrade: (a: { tier?: string | null }, placement: string) => upgradeMock.open(a.tier, placement),
+  }),
+}));
 
 import type { CodingEvent, CodingSession } from './api';
 import { ComposerLip } from './ComposerLip';
@@ -196,7 +204,7 @@ describe('ComposerLip', () => {
       return { ...event, data: { ...event.data, balance_use: 'off', ...extra } };
     };
     const renderOff = (code: string, extra: Record<string, unknown> = {}, walletEmpty = false) => {
-      const handlers = { onChooseModel: vi.fn(), onAddCredits: vi.fn(), onUpgrade: vi.fn(), onTurnOnBalanceUse: vi.fn() };
+      const handlers = { onChooseModel: vi.fn(), onAddCredits: vi.fn(), onTurnOnBalanceUse: vi.fn() };
       const notice = failureNotice(accountFailure(session(), undefined, offFailure(code, extra)), 'GPT 5.6 Sol', undefined, walletEmpty);
       if (!notice) throw new Error(`no notice for ${code}`);
       render(<ComposerLip notice={notice} {...handlers} onReopen={vi.fn()} onDismiss={vi.fn()} />);
@@ -520,6 +528,15 @@ describe('ComposerLip with a usage warning', () => {
     await userEvent.click(screen.getByRole('button', { name: USAGE_ACTIONS.turnOnBalanceUse.label }));
     expect(analyticsMock.trackBillingOpened).toHaveBeenCalledWith('balance_use_off', 'code');
     expect(hostMock.host.openExternal).toHaveBeenCalledWith(forOrg(MINDS_BALANCE_USE_URL));
+  });
+
+  it('offers a plan upgrade only where one can be bought, opened from Code\'s composer', async () => {
+    const upgradeTo = (tier: string) => ({ key: 'upgrade', label: `Upgrade to ${tier}`, tier });
+    const notice = usageNotice({ kind: 'window_exhausted', tone: 'danger', title: 'Session limit used up', actions: [upgradeTo('pro'), upgradeTo('plus')] })!;
+    render(<ComposerLip {...base} notice={notice} />);
+    expect(screen.queryByRole('button', { name: 'Upgrade to plus' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Upgrade to pro' }));
+    expect(upgradeMock.open).toHaveBeenCalledWith('pro', 'code_composer');
   });
 
   it('opens Settings for View usage when the surface can', async () => {
