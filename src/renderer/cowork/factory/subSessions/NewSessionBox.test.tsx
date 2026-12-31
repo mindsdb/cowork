@@ -87,6 +87,14 @@ describe('the box that starts a session', () => {
     expect(screen.queryByLabelText('What should it do?')).toBeNull();
   });
 
+  it.each([['Macintosh', '⌘↵'], ['X11; Linux x86_64', 'Ctrl+↵']])('shows the key that starts it on this computer (%s)', async (computer, key) => {
+    const userAgent = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(`Mozilla/5.0 (${computer})`);
+    page();
+    await openFromMenu();
+    expect(await screen.findByText(key)).toBeInTheDocument();
+    userAgent.mockRestore();
+  });
+
   it.each<[Partial<SubSessionOpening>, string[]]>([
     [{}, ['Starts with Build’s conversation and its own copy of the branch’s latest commit. Build keeps working.']],
     [{ forks: false, may_write: false, harness: 'codex_engine', launch_mode: null }, ['Starts with Build’s findings, without Build’s conversation.', 'It can read files, but not change them.']],
