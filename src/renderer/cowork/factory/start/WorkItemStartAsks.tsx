@@ -16,6 +16,9 @@ import { usePendingAgent, type StartState } from './HostedStartComposer';
 import { ProposalStart, type AnswerAsk, type ProposalRecovery } from './ProposalStart';
 import type { StartCatalog } from './StartPicks';
 import { readLaunchOpening } from './firstStart';
+import { savedGoEnd } from './handoffStart';
+import { startEndLine } from './startEndWords';
+import { useStartRecord } from './startRecord';
 import { useSavedStartFrame, type SavedStartFrame } from '../inbox/savedStartFrame';
 import { useTodoStartPhase } from './todoStart';
 import { useOpening, useFirstStart } from './useFirstStart';
@@ -209,7 +212,10 @@ function SavedStartRow({ recovery, projectId, repositories, workItemTitle, answe
   const title = t('handoff.startNext', { agent });
   const line = record.start_line ?? '';
   const off = state !== null && !state.canStart && !state.busy && state.refused > 0;
-  const failed = state?.failed ?? false;
+  /* Why its last launch started no agent, once the card that ran it is gone. */
+  const end = savedGoEnd(useStartRecord({ ask_id: record.ask_id, opened_seq: record.opened_seq }));
+  const failed = end !== null || (state?.failed ?? false);
+  const failure = end ? startEndLine(end, agent, record.pick.harness, t) : t('startBox.answerFailed');
   const reportError = useEffectEvent((error: boolean) => onErrorChange(record.opened_seq, error));
   useEffect(() => {
     reportError(failed);
@@ -223,7 +229,7 @@ function SavedStartRow({ recovery, projectId, repositories, workItemTitle, answe
   useEffect(() => frame?.register(record.ask_id, record.opened_seq, () => setOpen(true)), [frame, record.ask_id, record.opened_seq]);
   return <>
     {!frame && <AskRow tone={failed ? 'error' : 'ask'} icon={<AskRowIcon kind="next_agent" tone={failed ? 'error' : 'ask'} />}
-      kind={failed ? t('asks.rows.error') : title} text={failed ? t('startBox.answerFailed') : oneLine(line)} title={failed ? undefined : oneLineText(line)}
+      kind={failed ? t('asks.rows.error') : title} text={failed ? failure : oneLine(line)} title={failed ? failure : oneLineText(line)}
       note={off && !failed ? <StartOffNote /> : null} onDetails={() => setOpen(true)} onKeyDown={rowKey}>
       {failed && <Button size="sm" onClick={() => setOpen(true)}>{t('asks.rows.retry')}</Button>}
       {!off && !failed && <RowStartButton state={state} content={content} onReview={() => setOpen(true)} />}

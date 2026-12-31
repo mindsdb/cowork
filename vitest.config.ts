@@ -223,6 +223,8 @@ export default defineConfig({
             'src/renderer/cowork/code/ProjectSettingsModal.test.tsx',
             // A hosted draft keeps its live answer while the compiler reuses its views across tab switches.
             'src/renderer/cowork/factory/asks/FactoryAskCards.hostedDraft.test.tsx',
+            // A row's Remove follows a store outside React, which the compiler sees only as an argument.
+            'src/renderer/cowork/factory/asks/endedStart.test.tsx',
             // The Inbox's new-ask count: its update in render must settle compiled.
             'src/renderer/cowork/factory/inbox/useBelowFoldAsks.test.tsx',
             // The artifact viewer's Stats panel, its hook and the side-panel

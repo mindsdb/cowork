@@ -24,7 +24,7 @@ import { PanelLookProvider } from '../workspace/panelVisible';
 import { forgetSettingsCauses } from './PermissionLine';
 import type { HandoffStart } from './handoffStart';
 import type { AnswerAsk } from './ProposalStart';
-import { forgetStartRecords } from './startRecord';
+import { followStarts, forgetStartRecords } from './startRecord';
 import { WorkItemStartAsks } from './WorkItemStartAsks';
 import { askRow, checksTab, closeDetails, openDetails } from '../asks/askRowsTesting';
 
@@ -2120,6 +2120,37 @@ it("takes a clicked first Start off the rows once its agent shows among the work
   vi.mocked(readFirstStart).mockResolvedValue({ ...approved, state: 'used', session_id: 'plan-12' });
   page.rerender(<WorkItemStartAsks asks={[first]} workItemMode="manual" agents={[agent('plan-12', STARTED_ITEM, { state: 'starting' })]} {...startedProps} />);
   await waitFor(() => expect(screen.queryByRole('region', { name: /needs? you/ })).toBeNull());
+});
+
+/* The answer closes the ask, so its card leaves until the page has read the
+   saved go, and the row that comes back never ran the launch. */
+it.each([
+  ['its ask', (gate: FactoryAsk) => [gate]],
+  ['no ask, as after navigation', () => []],
+] as const)('says why the sidecar refused the go a click recorded, with its Retry, on a row that holds %s', async (_case, listed) => {
+  host.readPermission.mockResolvedValue(claudeReading());
+  const gate = handoffGate('build');
+  const answered = { ...gate, state: 'answered', decision: 'start', answered_in: 'inbox' } as const;
+  let refuse!: (result: LaunchResult) => void;
+  const answer = vi.fn<AnswerAsk>(() => new Promise(resolve => { refuse = resolve; }));
+  const props = { ...startedProps, repositories: [], answer };
+  const page = render(<WorkItemStartAsks asks={[gate]} workItemMode="manual" {...props} />);
+  await waitFor(() => expect(within(askRow(/Start Build/)).getByRole('button', { name: /^Start/ })).toBeEnabled());
+  fireEvent.click(within(askRow(/Start Build/)).getByRole('button', { name: /^Start/ }));
+  await waitFor(() => expect(answer).toHaveBeenCalledOnce());
+
+  page.rerender(<WorkItemStartAsks asks={listed(answered)} workItemMode="manual" {...props} />);
+  act(() => followStarts([answered]));
+  expect(document.querySelector('.factory-ask-row')).toBeNull();
+  await act(async () => refuse({ ok: false, refusal: { code: 'go_refused', go: 'mcp_shim_unavailable' } }));
+
+  vi.mocked(readLaunchOpening).mockResolvedValue(goRecord('build', { state: 'approved', session_id: null, pick: startedPick('claude_code') }));
+  page.rerender(<WorkItemStartAsks asks={listed(answered)} workItemMode="manual" {...props} agents={[agent('start-12', STARTED_ITEM, { state: 'idle' })]} />);
+  const why = await screen.findAllByText(/Cowork couldn't install its MCP helper\./);
+  const row = why.map(words => words.closest<HTMLElement>('.factory-ask-row')).find(Boolean)!;
+  expect(row).toHaveAttribute('data-tone', 'error');
+  await waitFor(() => expect(within(row).getByRole('button', { name: /^Retry/ })).toBeEnabled());
+  expect(within(row).queryByRole('button', { name: /^Start/ })).toBeNull();
 });
 
 it("keeps the Start of a go whose launch never ran while the work item's agents stay as they were", async () => {

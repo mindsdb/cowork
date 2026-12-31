@@ -1,7 +1,7 @@
 import { useCallback, useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type FocusEvent, type ReactElement, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { COORDINATOR_LIFECYCLE_KINDS, isOneOf, type WorkItemMode } from '../../../../shared/factory-contract';
-import { isAntonRefusal, isHeldRefusal, type LaunchRefusal, type LaunchResult } from '../../../../shared/factory-launch';
+import { isAntonRefusal, isHeldRefusal, type LaunchResult } from '../../../../shared/factory-launch';
 import { LaunchRefusalNote, refusalFailsStart } from '../launch/LaunchChecks';
 import { useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
@@ -12,6 +12,7 @@ import { StopNowResult, useStopRequests } from '../useStopNow';
 import { agentTitle } from '../agents/agentsLabels';
 import { readFirstStart, readLaunchOpening, type LaunchOpening } from '../start/firstStart';
 import { usePendingAgent } from '../start/HostedStartComposer';
+import { refusesGo } from '../start/startRecord';
 import { useOpening } from '../start/useFirstStart';
 import { AskCardCompact } from './askCardCompact';
 import { cardOpeningKey, drawnOpenings, followCardOpenings, NO_CARD_OPENINGS } from './cardOpenings';
@@ -151,25 +152,13 @@ function StopRepeatedAgent({ sessionId, disconnected }: { sessionId: string; dis
   </>;
 }
 
-/* Whether a kept Start's note names its launch's refusal. A click's card
-   keeps the composer that launched, which shows a held refusal itself
-   (isHeldRefusal). A saved go's card ran no launch, so its composer shows
-   only the held refusals it reads again: desktop main's held setup and
-   branch (heldSetup), the checks the launch refused (setHostedChecks), and
-   a pending tab row, which the note never named. Its note names a busy
-   folder, an unconfirmed Anton start, and changed skill warnings when Auto
-   sent the launch before this composer opened. */
-function keptNoteNames(refusal: LaunchRefusal, savedGo: boolean): boolean {
-  if (!isHeldRefusal(refusal)) return true;
-  return savedGo && (refusal.code === 'worktree_busy' || refusal.code === 'anton_start_unconfirmed'
-    || (refusal.code === 'go_refused' && refusal.go === 'skill_warnings_changed'));
-}
-
 /* The card of a Start that Auto sent and whose launch started no agent. No
    click on this card made its go, so the card reads the go the sidecar saved,
    as a work item's page does for a saved Start (WorkItemStartAsks), and shows
    the picks and the line that go recorded, with its Start or its Retry.
-   `note` is the kept Start's note, under the card. The kept Start leaves
+   `note` is the kept Start's note, under the card or in a row's Details, and
+   `unread` the one of a go that didn't read, whose card shows no composer
+   that could name the refusal. The kept Start leaves
    through `onDone` once the sidecar holds no such go, as for an ask that
    closed another way, or once the go's agent started. */
 /* A kept Start whose launch started its agent before the sidecar saved the
@@ -181,7 +170,7 @@ function KeptStartWatch({ sessionId, onStarted }: { sessionId: string; onStarted
   return null;
 }
 
-function SavedGoCard({ note, onDone, ...card }: AskCardProps & { note: ReactNode; onDone: () => void }) {
+function SavedGoCard({ note, unread, onDone, ...card }: AskCardProps & { note: ReactNode; unread: ReactNode; onDone: () => void }) {
   const { ask } = card;
   const [revision, setRevision] = useState(0);
   const later = ask.handoff?.kind === 'next';
@@ -197,10 +186,13 @@ function SavedGoCard({ note, onDone, ...card }: AskCardProps & { note: ReactNode
   }, [done]);
   if (!read || done) return null;
   /* A read that failed shows the kept Start without its go, as a click's. */
-  if (!saved) return read.failed ? <><FactoryAskCard {...card} />{note}</> : null;
+  const under = saved ? note : unread;
+  const inRow = card.layout === 'row';
+  if (!saved && !read.failed) return null;
   return <>
-    <FactoryAskCard {...card} recovery={{ record, held: read.held, refresh: () => setRevision(value => value + 1) }} />
-    {note}
+    <FactoryAskCard {...card} keptNote={inRow ? under : undefined}
+      recovery={saved ? { record, held: read.held, refresh: () => setRevision(value => value + 1) } : undefined} />
+    {!inRow && under}
   </>;
 }
 
@@ -451,22 +443,25 @@ export function FactoryAskCards({ asks: given, handoffs = NO_HANDOFFS, revealedA
        A row's refused check, branch or worktree is no error: the row says
        Start is off, and Details holds the refusal. A held refusal keeps the
        card's composer, which shows its own note, so the card adds no second
-       copy, unless the composer never held it (keptNoteNames). */
+       copy. A saved go's composer names what refused that go too, from the
+       ask's start record. */
     const keptFailure = Boolean(refusal || failure?.failed) && ask.state !== 'open';
     const keptError = Boolean(failure?.failed || (refusal && refusalFailsStart(refusal))) && ask.state !== 'open';
-    const keptNote = keptFailure ? <>
+    const heldByCard = refusal !== undefined && isHeldRefusal(refusal);
+    const goRefused = refusal !== undefined && refusesGo(refusal);
+    const keptNote = (names: boolean) => (keptFailure ? <>
       {failure?.failed && !asRow && <p role="alert">{t('startBox.answerFailed')}</p>}
-      {refusal && keptNoteNames(refusal, savedGo) &&
+      {refusal && names &&
         <LaunchRefusalNote refusal={refusal} agent={t('writers.' + ask.proposal?.flow_agent, { ns: 'factoryLibrary' })}
           harness={ask.proposal?.harness} projectId={ask.project_id} />}
       {ask.work_item_id && onOpenWorkItem && <Button variant="link"
         onClick={() => onOpenWorkItem(ask.work_item_id!)}>{t('handoff.openWorkItem')}</Button>}
-    </> : null;
+    </> : null);
     const card = { ask, agent, workItem, workItemMode: mode, onOpenTerminal, onOpenAgent, inAgentView, onShowEarlierAsk, otherPaths, onOpenPage, onStarted, announce, models, modelMeta, terminalBelow,
       agentRow: row, onAnswer: retainStarts ? answer : onAnswer, route: coordinatorRoute(ask, routes), list, onOutcome: retainStarts ? outcome : onOutcome,
       layout: inLine ? 'line' as const : asRow ? 'row' as const : inChat(ask) ? 'chat' as const : 'card' as const,
       keptError: asRow && keptError ? { antonRefusal: refusal && isAntonRefusal(refusal) ? refusal : null } : null,
-      keptNote: asRow && keptFailure ? keptNote : undefined, onErrorChange: (asRow && !inLine) || movableDraft ? (error: boolean) => errorChange(cardName, error) : undefined };
+      keptNote: asRow ? keptNote(!heldByCard) : undefined, onErrorChange: (asRow && !inLine) || movableDraft ? (error: boolean) => errorChange(cardName, error) : undefined };
     const cardKey = JSON.stringify([ask.storeEpoch, cardName]);
     // The same parent and key preserve input and focus when a rate spike regroups cards.
     return <div key={cardKey} ref={movableDraft ? undefined : notifyFor(ask)} hidden={underWay(ask)}
@@ -482,10 +477,10 @@ export function FactoryAskCards({ asks: given, handoffs = NO_HANDOFFS, revealedA
         </div>
       </div>}
       {ask.kind === 'session_close' ? <SessionCloseCard ask={ask} workItem={workItem} workItemMode={mode} announce={announce} layout={asRow ? 'row' : 'card'} agent={row} />
-        : savedGo ? <SavedGoCard {...card} note={!asRow && keptFailure ? keptNote : null} onDone={() => autoStarts?.started(ask)} />
+        : savedGo ? <SavedGoCard {...card} note={keptNote(!heldByCard && !goRefused)} unread={keptNote(!heldByCard || goRefused)} onDone={() => autoStarts?.started(ask)} />
           : <FactoryAskCard {...card}
             recovery={recoveries?.find(({ record }) => record.ask_id === ask.ask_id && record.opened_seq === ask.opened_seq)} />}
-      {!asRow && !savedGo && keptFailure && keptNote}
+      {!asRow && !savedGo && keptNote(!heldByCard)}
       {refusal?.code === 'row_pending' && <KeptStartWatch sessionId={refusal.sessionId} onStarted={() => {
         setClicked(current => startDone(current, ask));
         autoStarts?.started(ask);

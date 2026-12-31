@@ -1916,7 +1916,7 @@
     "checkedOut": "请先将 {repo} 从 {branch} 切换到其他分支：“修复我的 PR”会在单独的文件夹中处理该分支。",
     "diverged": "你的 {branch} 有 PR 中没有的提交。请先推送或删除这些提交。",
     "invalid": "Git 无法使用此分支名称。修改后即可开始。",
-    "unanswered": "Cowork 无法创建分支。请点击“重试”。",
+    "unanswered": "Cowork 无法创建分支。请重试。",
     "uncheckable": "Cowork 无法检查名称。点击开始时会再次检查。",
     "noRepository": {
       "title": "为此项目添加仓库",
@@ -1949,8 +1949,8 @@
       "group": "{repo} 失败",
       "remove": "从此工作项中移除",
       "removeNamed": "从此工作项中移除 {repo}",
-      "fix": "“{agent}”没有启动。请按 Git 的提示修复，然后点击“重试”。",
-      "fixOrRemove": "{count, plural, other {“{agent}”没有启动。请按 Git 的提示修复，或移除失败的仓库，然后点击“重试”。}}"
+      "fix": "“{agent}”没有启动。请按 Git 的提示修复，然后重试。",
+      "fixOrRemove": "{count, plural, other {“{agent}”没有启动。请按 Git 的提示修复，或移除失败的仓库，然后重试。}}"
     },
     "held": {
       "shell": "此版本的 Cowork 无法在此运行环境中启动“{agent}”。",
@@ -1960,6 +1960,11 @@
       "reopened": "此工作项的仓库已更改。点击“开始”即可在这些仓库上启动“{agent}”。",
       "removed": "此工作项的仓库已更改。点击“重试”即可在这些仓库上启动“{agent}”。",
       "notOnThem": "此工作项的仓库已更改。尚未在这些仓库上启动“{agent}”。"
+    },
+    "waiting": {
+      "folder": "另一个代理正在此分支的文件夹中工作。待其空闲后，“{agent}”会自动启动。",
+      "read": "Cowork 无法读取“{agent}”启动所需的信息。它会自动重试。",
+      "notSent": "“{agent}”尚未启动。Cowork 会自动重试。"
     },
     "blocked": {
       "taken": "{repo} 中已有分支占用此名称。请在“详情”中修改名称。",

@@ -1916,7 +1916,7 @@
     "checkedOut": "Wechseln Sie {repo} zuerst von {branch} weg: „Meinen PR korrigieren“ arbeitet auf diesem Branch in einem eigenen Ordner.",
     "diverged": "Ihr {branch} hat Commits, die der PR nicht hat. Pushen oder entfernen Sie sie zuerst.",
     "invalid": "Git kann das nicht als Branch-Namen verwenden. Ändern Sie ihn, um „Starten“ einzuschalten.",
-    "unanswered": "Cowork konnte den Branch nicht anlegen. Klicken Sie auf „Erneut versuchen“.",
+    "unanswered": "Cowork konnte den Branch nicht anlegen. Versuchen Sie es erneut.",
     "uncheckable": "Cowork konnte den Namen nicht prüfen. „Starten“ prüft ihn erneut.",
     "noRepository": {
       "title": "Fügen Sie diesem Projekt ein Repository hinzu",
@@ -1949,8 +1949,8 @@
       "group": "{repo} fehlgeschlagen",
       "remove": "Aus diesem Arbeitselement entfernen",
       "removeNamed": "{repo} aus diesem Arbeitselement entfernen",
-      "fix": "„{agent}“ ist nicht gestartet. Beheben Sie, was Git meldet, und klicken Sie dann auf „Erneut versuchen“.",
-      "fixOrRemove": "{count, plural, one {„{agent}“ ist nicht gestartet. Beheben Sie, was Git meldet, oder entfernen Sie das fehlgeschlagene Repository, und klicken Sie dann auf „Erneut versuchen“.} other {„{agent}“ ist nicht gestartet. Beheben Sie, was Git meldet, oder entfernen Sie die fehlgeschlagenen Repositorys, und klicken Sie dann auf „Erneut versuchen“.}}"
+      "fix": "„{agent}“ ist nicht gestartet. Beheben Sie, was Git meldet, und versuchen Sie es dann erneut.",
+      "fixOrRemove": "{count, plural, one {„{agent}“ ist nicht gestartet. Beheben Sie, was Git meldet, oder entfernen Sie das fehlgeschlagene Repository, und versuchen Sie es dann erneut.} other {„{agent}“ ist nicht gestartet. Beheben Sie, was Git meldet, oder entfernen Sie die fehlgeschlagenen Repositorys, und versuchen Sie es dann erneut.}}"
     },
     "held": {
       "shell": "Diese Version von Cowork kann „{agent}“ in dieser Umgebung nicht starten.",
@@ -1960,6 +1960,11 @@
       "reopened": "Die Repositorys dieses Arbeitselements haben sich geändert. Klicken Sie auf „Starten“, um „{agent}“ damit zu starten.",
       "removed": "Die Repositorys dieses Arbeitselements haben sich geändert. Klicken Sie auf „Erneut versuchen“, um „{agent}“ damit zu starten.",
       "notOnThem": "Die Repositorys dieses Arbeitselements haben sich geändert. „{agent}“ wurde damit noch nicht gestartet."
+    },
+    "waiting": {
+      "folder": "Ein anderer Agent arbeitet im Ordner dieses Branches. „{agent}“ startet, sobald er inaktiv ist.",
+      "read": "Cowork konnte nicht lesen, was „{agent}“ zum Starten braucht. Cowork versucht es von selbst erneut.",
+      "notSent": "„{agent}“ wurde noch nicht gestartet. Cowork versucht es von selbst erneut."
     },
     "blocked": {
       "taken": "In {repo} belegt schon ein Branch diesen Namen. Ändern Sie den Namen unter „Details“.",
