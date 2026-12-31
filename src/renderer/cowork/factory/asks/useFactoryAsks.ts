@@ -7,11 +7,12 @@ import {
 import type { WorktreeTarget } from '../../../../shared/factory-worktree';
 import type { BranchTarget } from '../../../../shared/factory-branch';
 import type { CodexCheckout } from '../../../../shared/factory-launch';
+import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 import { sharedTranslator } from '../../../lib/i18n';
 import { parseRefusalBody, readRefusalObject } from '../../lib/httpRefusal';
 import { MindsHubCostRecordsPending, RepositoryNotCloned, StartRequestError, StartSignInRequired, startRefusal } from '../start/startRequest';
 import { isOwnPick, launchHarness, menuPick, readFirstStart, readLaunchOpening, samePick } from '../start/firstStart';
-import { beginStart, endStart, startRuns, startSends, type HeldBy, type StartRun } from '../start/startRecord';
+import { beginStart, endStart, startRuns, startSends, type AnswerRefusedWhy, type HeldBy, type StartRun } from '../start/startRecord';
 import type { ShownChecks } from '../start/useHostedPreflight';
 import { deliverFactoryPlanLine, deliverFactorySignOff, factoryLaunch } from '../../../platform/host';
 import { diagnostic } from '../../../../shared/diagnostics';
@@ -134,15 +135,18 @@ export function findingsWriteRefused(cause: unknown): boolean {
     && cause.detail === FINDINGS_WRITE_REFUSAL.detail;
 }
 
-/* The code with which the sidecar refused `ask`'s Plan Sign off or
-   Stop here because the work item's description can't take the draft, or
-   null for every other failure. Both answers add the draft. The sidecar
-   wrote nothing of such an answer, and the sign-off stays open
-   (`_add_signed_draft` in cowork-server's
-   cowork/factory/handoff_answers.py). */
+/* The code with which the sidecar refused an answer whose text the work
+   item's User story can't take, or null for every other failure: Plan's Sign
+   off or Stop here, which save the plan there (`_save_signed_draft` in
+   cowork-server's cowork/factory/handoff_answers.py), or a Linear ticket's
+   Create, which saves the user's edit there (`answer_linear` in
+   cowork/factory/linear_writes.py). The sidecar wrote nothing of such an
+   answer, and the ask stays open. */
 export function startDraftRefusal(ask: FactoryAsk | undefined, body: AskAnswer, cause: unknown): StartDraftSignOffRefusal | null {
   if (!(cause instanceof AskAnswerRefused) || cause.status !== 409) return null;
-  if (!('decision' in body) || (body.decision !== 'sign_off' && body.decision !== 'stop_here') || ask?.handoff?.flow_agent !== 'start_work') return null;
+  const signsPlan = 'decision' in body && (body.decision === 'sign_off' || body.decision === 'stop_here') && ask?.handoff?.flow_agent === 'start_work';
+  const createsTicket = 'title' in body && ask?.linear_write?.kind === 'ticket';
+  if (!signsPlan && !createsTicket) return null;
   return START_DRAFT_SIGN_OFF_REFUSALS.find(code => code === cause.bodyReason) ?? null;
 }
 
@@ -165,7 +169,18 @@ export function networkFailure(cause: unknown): boolean {
 /* What a hand-off's start record says when its answer threw `cause`. */
 export function heldAnswer(cause: unknown): HeldBy {
   if (answerNotSent(cause) || networkFailure(cause)) return { by: 'not_sent' };
-  return cause instanceof RepositoryNotCloned ? { by: 'repositories', status: 'remote' } : { by: 'answer_refused' };
+  if (cause instanceof RepositoryNotCloned) return { by: 'repositories', status: 'remote' };
+  const why = answerRefusedWhy(cause);
+  return { by: 'answer_refused', ...(why && { why }) };
+}
+
+/* Why the sidecar refused a Start's answer, where the person can act on it. */
+function answerRefusedWhy(cause: unknown): AnswerRefusedWhy | null {
+  if (cause instanceof StartSignInRequired) return 'sign_in';
+  if (cause instanceof MindsHubCostRecordsPending) return 'cost_records';
+  if (cause instanceof StartGoChanged) return 'go_changed';
+  if (cause instanceof StartWorktreeUnavailable) return 'worktree';
+  return cause instanceof StartLineRefused ? 'start_line' : null;
 }
 
 /* The sidecar refused a Start's answer with a 409, so it recorded no go for
@@ -193,17 +208,32 @@ export class StartGoChanged extends StartRequestError {
   }
 }
 
+/* The sidecar, or the launch, can't give the Start's agent a code worktree. */
+export class StartWorktreeUnavailable extends StartRequestError {
+  constructor() {
+    super(sharedTranslator('factory')('handoff.worktreeUnavailable'));
+  }
+}
+
+/* The sidecar refused a Codex tab's Start whose start line Codex would run as
+   a shell command (CODEX_START_LINE_SHELL). */
+export class StartLineRefused extends StartRequestError {
+  constructor() {
+    super(sharedTranslator('factory')('handoff.invalidStartLine'));
+  }
+}
+
 /** Posts an answer and returns the sidecar's receipt. A refused rule answer
     throws an Error whose message is the body's reason or detail. A refused
     change card answer throws AskAnswerRefused, whose `bodyReason` is
     CARD_CHANGED when the card gained a row after the window drew it. A Start that
     the sidecar refuses with a 409 because it can't give the agent a code
-    worktree throws a StartRequestError in the card's words, and one whose go
+    worktree throws StartWorktreeUnavailable, and one whose go
     no longer holds throws StartGoChanged. Any other 409 to a Start throws
     StartAnswerRefused with the body's reason. A Start whose work item holds a
     repository with no checkout on this computer throws RepositoryNotCloned,
     which names each one. A Codex tab's Start whose start line Codex would run
-    as a shell command throws a StartRequestError asking for an edit. Every
+    as a shell command throws StartLineRefused, which asks for an edit. Every
     other refusal throws AskAnswerRefused. */
 export async function postFactoryAnswer(askId: string, answer: FactoryAnswerBody, signal: AbortSignal): Promise<AnswerReceipt> {
   const response = await authFetch(BASE + askRoute(askId, 'answer'), {
@@ -226,7 +256,7 @@ export async function postFactoryAnswer(askId: string, answer: FactoryAnswerBody
       const { code, message, body } = parseRefusalBody(text);
       const reason = code ?? (body && typeof body === 'object' && 'reason' in body ? body.reason : message);
       if (reason === 'mindshub_cost_records_pending') throw new MindsHubCostRecordsPending();
-      if (reason === 'code_worktree_unavailable') throw new StartRequestError(sharedTranslator('factory')('handoff.worktreeUnavailable'));
+      if (reason === 'code_worktree_unavailable') throw new StartWorktreeUnavailable();
       if (reason === 'go_changed') throw new StartGoChanged();
       const bodyReason = body && typeof body === 'object' && 'reason' in body && typeof body.reason === 'string' ? body.reason : null;
       throw new StartAnswerRefused(response.status, bodyReason);
@@ -235,7 +265,7 @@ export async function postFactoryAnswer(askId: string, answer: FactoryAnswerBody
     /* The card refuses such a line first (isRefusedCodexStartLine), so this
        is the sidecar's own check of the same rule, before the go is spent. */
     if ('pick' in answer && response.status === 422 && body?.detail === CODEX_START_LINE_SHELL) {
-      throw new StartRequestError(sharedTranslator('factory')('handoff.invalidStartLine'));
+      throw new StartLineRefused();
     }
     if ('pick' in answer && response.status === 422 && body?.reason === REPOSITORY_NOT_CLONED) {
       throw new RepositoryNotCloned(Array.isArray(body.repositories) ? body.repositories.filter(name => typeof name === 'string') : []);
@@ -265,10 +295,10 @@ export interface AnswerOptions {
 /* Records the Start `body` of the hand-off `ask`, for one whose caller
    recorded none, or answers null for an ask that is no hand-off. The answer
    path's own rows name no store, so it names `storeEpoch`. */
-function recordHandoffStart(ask: FactoryAsk, body: LaunchAnswer, storeEpoch: number | undefined): StartRun | null {
+function recordHandoffStart(ask: FactoryAsk, body: LaunchAnswer, storeEpoch: number | undefined, accepted: readonly LaunchCheck[]): StartRun | null {
   if (ask.handoff?.kind !== 'next' || !ask.proposal) return null;
   const run = beginStart({ ask_id: ask.ask_id, opened_seq: body.opened_seq, store_epoch: storeEpoch, work_item_id: ask.work_item_id,
-    agent: ask.proposal.flow_agent, pick: menuPick(body.pick), own_pick: isOwnPick(body.pick, ask.proposal) });
+    agent: ask.proposal.flow_agent, pick: menuPick(body.pick), own_pick: isOwnPick(body.pick, ask.proposal), accepted });
   run?.asks(body);
   return run;
 }
@@ -487,12 +517,11 @@ interface FactoryAsksOptions {
 /* For each work item and each Library page that a `report.written` frame
    named, how many snapshot reads landed after such a frame: one read counts
    each of them once, however many frames named it. A frame for a work item's
-   note counts its page and not its work item, since the work item's page
-   list leaves notes out. A work item's page lists its pages again when the
-   count of its work item moves (workItemPagesRead), and reads its
-   description again when that count or the count of its note page moves
-   (workItemFileRead), so a version saved to another work item's page reads
-   nothing there. */
+   User story counts its page and not its work item, since the work item's page
+   list leaves it out. A work item's page lists its pages again when the
+   count of its work item moves (workItemPagesRead), and reads its User story
+   again when that count or the count of that page moves (workItemFileRead),
+   so a version saved to another work item's page reads nothing there. */
 export interface LibraryWrites {
   readonly workItems: ReadonlyMap<string, number>;
   readonly pages: ReadonlyMap<string, number>;
@@ -500,9 +529,9 @@ export interface LibraryWrites {
 
 const NO_LIBRARY_WRITES: LibraryWrites = { workItems: new Map(), pages: new Map() };
 
-/* The kind of a work item's note page, as a `report.written` frame's
+/* The kind of a work item's User story, as a `report.written` frame's
    `report_kind` names it. */
-const NOTE_KIND: PageKind = 'note';
+const USER_STORY_KIND: PageKind = 'user_story';
 
 /* `counts` with each of `ids` counted once more. */
 function countedOnce(counts: ReadonlyMap<string, number>, ids: ReadonlySet<string>): ReadonlyMap<string, number> {
@@ -614,7 +643,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
     let filesChanged = true;
     /* The work items and Library pages that `report.written` frames named
        since the last snapshot landed: each names a version a session saved
-       to a page, such as an agent's append to a work item's description.
+       to a page, such as an agent's change to a work item's User story.
        The snapshot that follows them counts each once (`libraryWrites`). */
     let writtenItems = new Set<string>();
     let writtenPages = new Set<string>();
@@ -638,7 +667,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
        (SESSION_JOIN_KIND), until a snapshot lists it; the store's next epoch
        forgets those. Any other frame that names a session and a work item
        joins nothing: the coordinator works on no work item, and its append
-       to one's description names that work item and the coordinator's own
+       to one's User story names that work item and the coordinator's own
        session. */
     let sessionItems = new Map<string, string>();
     const joinedItems = new Map<string, string>();
@@ -844,15 +873,15 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
           if (frame.kind === 'send_record.changed' || frame.kind === 'work_item.comment_added') return;
           if (frame.kind === 'tray_send.changed' && frame.data.state !== 'answered') return;
           /* A version a session saved to a Library page, such as an agent's
-             append to a work item's description, changes a file that no
+             change to a work item's User story, changes a file that no
              Inbox row holds. The snapshot read this frame brings counts its
              work item and its page (`libraryWrites`), so the pages that show
-             them read their files again, and no other page does. A note's
-             version counts its page only (LibraryWrites). A frame whose
+             them read their files again, and no other page does. A User
+             story's version counts its page only (LibraryWrites). A frame whose
              fields don't match ReportWritten counts nothing. */
           if (frame.written) {
             const { work_item_id: writtenItem, report_kind: writtenKind } = frame.written;
-            if (writtenItem !== null && writtenKind !== NOTE_KIND) writtenItems.add(writtenItem);
+            if (writtenItem !== null && writtenKind !== USER_STORY_KIND) writtenItems.add(writtenItem);
             writtenPages.add(frame.written.page_id);
           }
           const usage = frame.kind === 'usage.request';
@@ -1208,7 +1237,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
         if (!launched.ok && launched.refusal.code === 'launch_failed' && launched.refusal.reason === 'agent_writes_code') {
           /* The start record keeps the launch's refusal, which this error drops. */
           endStart(askId, body, launched);
-          throw new StartRequestError(sharedTranslator('factory')('handoff.worktreeUnavailable'));
+          throw new StartWorktreeUnavailable();
         }
         return launched;
       }
@@ -1261,7 +1290,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
          cowork/factory/sign_off_line.py, `claim_plan_line` in
          cowork/factory/plan_line.py), so the line is safe to try whether or
          not the answer committed. A Plan Sign off that the sidecar
-         refused because the description can't take the draft committed
+         refused because the User story can't take the draft committed
          nothing, so no line is tried, and the card says why. */
       const tab = lineTab(opening);
       const line = answerLine(opening, body);
@@ -1307,11 +1336,11 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
      from another view's own useFactoryAsks, such as the coordinator's panel. A
      Start that no record began gets one here. */
   const answer = useCallback(async (...sent: Parameters<typeof sendAnswer>): ReturnType<typeof sendAnswer> => {
-    const [askId, body] = sent;
+    const [askId, body, shownChecks] = sent;
     if (!('pick' in body) || startSends(askId, body)) return sendAnswer(...sent);
     if (startRuns(askId)) throw new AnswerNotSent('Launch already in progress');
     const opening = openById.current(askId);
-    const run = opening ? recordHandoffStart(opening, body, answerEpoch.current) : null;
+    const run = opening ? recordHandoffStart(opening, body, answerEpoch.current, shownChecks?.acknowledgedWarnings ?? []) : null;
     try {
       const result = await sendAnswer(...sent);
       run?.ended(result);

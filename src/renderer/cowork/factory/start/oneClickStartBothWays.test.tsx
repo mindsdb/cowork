@@ -24,7 +24,7 @@ import { join } from 'node:path';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { isNoRepositoryReason, makesBranch } from '../../../../shared/factory-branch';
-import type { FactoryStartPick } from '../../../../shared/factory-contract';
+import type { FactoryLaunchOpening, FactoryStartPick } from '../../../../shared/factory-contract';
 import type { LaunchOptions, LaunchResult } from '../../../../shared/factory-launch';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 
@@ -67,8 +67,8 @@ import { CELLS, WHY, WORLD, type Cell, type Change, type Step, type World } from
 import { forgetSpawnChecks } from './spawnChecks';
 
 /* The names of the two columns. */
-const HEAD = '208d2d0de';
-const BASE = '739fd1942';
+const HEAD = 'ce59fb37f';
+const BASE = '354e77b43';
 const CAPTURE = process.env.ONE_CLICK_START_CAPTURE;
 const fixture = (name: string) => join(__dirname, 'fixtures', `one-click-start-both-ways-${name}.json`);
 
@@ -119,6 +119,8 @@ let sent: string[];
 /* Desktop main's own memory, which a reload of the window leaves. */
 let running: Set<string>;
 let refused: Map<string, Awaited<ReturnType<typeof host.heldSetup>>>;
+/* The go the sidecar recorded for a click whose launch it then refused. */
+let savedGo: FactoryLaunchOpening | null;
 
 const after = (ms: number) => new Promise<void>(resolve => { if (Number.isFinite(ms)) setTimeout(resolve, ms); });
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
@@ -185,6 +187,7 @@ async function sidecar(url: string, init: RequestInit = {}): Promise<Response> {
     return json({ roots: [], skills: [], warnings, warning_revision: revision, refusal });
   }
   if (pathname.endsWith('/branch-run')) return json({ run: null });
+  if (pathname.endsWith('/launch-opening') && savedGo) return json(savedGo);
   const answered = /\/factory\/asks\/([^/]+)\/answer$/.exec(pathname)?.[1];
   if (answered && init.method === 'POST') {
     const body = JSON.parse(String(init.body)) as GoMarks & { decision: string; opened_seq: number; pick: FactoryStartPick };
@@ -249,6 +252,11 @@ async function launch(askId: string, _setup: unknown, options: LaunchOptions): P
     if (machine.launchEnds) {
       /* The go was recorded, so the sidecar opens the ask again with the reason. */
       if (machine.launchEnds.code === 'launch_failed') opensNext({ launch_failure_reason: machine.launchEnds.reason });
+      else if (machine.launchEnds.code === 'go_refused' && typeof click === 'object') {
+        savedGo = { work_item_id: item, ask_id: askId, opened_seq: click.opened_seq, original_opening: false, state: 'approved', pick: click.pick, session_id: null,
+          work_kind: cell.item.kind, flow_agent: cell.item.next, start_line: 'Go on.' };
+        moved('ask.answered', { open_asks: [] }, { ask_id: askId, opened_seq: click.opened_seq, decision: 'start' });
+      }
       return { ok: false, refusal: machine.launchEnds };
     }
     const { next } = cell.item;
@@ -357,11 +365,11 @@ async function take(step: Step): Promise<void> {
     }
     case 'ask opens': return act(async () => opensNext());
     case 'send back': {
-      await press(find(/^Revise/));
+      await press(find(/^Send back/));
       const note = screen.getAllByRole('dialog').flatMap(dialog => within(dialog).queryAllByRole('textbox'))[0];
       fireEvent.change(note, { target: { value: 'Try again.' } });
       await pass(10);
-      fireEvent.click(find(/^Revise/)!);
+      fireEvent.click(find(/^Run .* again/)!);
       return;
     }
     case 'pick': return act(async () => chooseNextPick(state.open_asks[0], step.pick));
@@ -412,9 +420,10 @@ function shows(): string {
   if (runs()) return '';
   const line = screen.queryByRole('region', { name: 'Stage' })?.querySelector('.factory-stage-row__words');
   const rowsOf = (askId: string) => [...document.querySelectorAll(`[data-factory-ask="${askId}"]`)].filter(row => row.closest('[role="dialog"]') === null);
-  const rows = state.open_asks.some(open => open.ask_id === nextId) ? rowsOf(nextId) : rowsOf(signOffId);
-  /* A card that opened by itself asks which repositories the agent needs. */
-  const said = screen.queryAllByRole('dialog').flatMap(dialog => [...within(dialog).queryAllByRole('alert'), ...within(dialog).queryAllByText(/^Which repositories/)]);
+  const rows = savedGo || state.open_asks.some(open => open.ask_id === nextId) ? rowsOf(nextId) : rowsOf(signOffId);
+  /* A card that opened by itself asks which repositories the agent needs, and one a row's Start opened lists the warnings it stopped at. */
+  const said = screen.queryAllByRole('dialog').flatMap(dialog => [...within(dialog).queryAllByRole('alert'), ...within(dialog).queryAllByText(/^Which repositories/),
+    ...dialog.querySelectorAll('.factory-launch-checks__check:is([data-level="warning"], [data-confirm])')]);
   return [...(line ? [line] : []), ...rows, ...said].map(element => wordsOf(element)).filter(Boolean).join(' | ');
 }
 const takesOff = () => (runs() ? [] : [...new Set(boxes().flatMap(box => within(box).queryAllByRole('button', { name: /^Remove \S+/ }))
@@ -451,6 +460,7 @@ beforeEach(() => {
   sent = [];
   running = new Set();
   refused = new Map();
+  savedGo = null;
   const checks = (read: () => readonly LaunchCheck[]) => async () => {
     await after(machine.checksTake);
     if (machine.checksFail) throw new Error('no answer');
@@ -575,8 +585,8 @@ describe('the one-click start, both ways', () => {
     });
 
     it('counts what each build does', () => {
-      expect(counts(base)).toEqual({ caught: '59 of 66', says: '1 of 64', held: '23 of 54', clicks: 29, neverStart: 2, byHand: 50 });
-      expect(counts(head)).toEqual({ caught: '66 of 66', says: '64 of 64', held: '0 of 54', clicks: 0, neverStart: 0, byHand: 82 });
+      expect(counts(base)).toEqual({ caught: '69 of 71', says: '65 of 69', held: '0 of 56', clicks: 0, neverStart: 0, byHand: 85 });
+      expect(counts(head)).toEqual({ caught: '71 of 71', says: '69 of 69', held: '0 of 56', clicks: 0, neverStart: 0, byHand: 91 });
     });
   });
 

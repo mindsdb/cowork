@@ -12,7 +12,7 @@ import { forgetSignOffStarts, NO_SIGN_OFF_CHECKS, requestSignOffStart, useSignOf
 import type { FactoryAsk } from '../asks/types';
 import { readBranchRun, useBranchRunServed } from '../start/branchRun';
 import { handoffStarts } from '../start/handoffStart';
-import { beginStart, forgetStartRecords, useStartRecords, type StartRun } from '../start/startRecord';
+import { beginFirstStart, beginStart, forgetStartRecords, useStartRecords, type StartRun } from '../start/startRecord';
 import type { WorkItemRepository } from '../workItems';
 import { agent, ask, NOW, snapshot, workItem, workItemUuid } from './inboxFixtures';
 import { buildEntries, type InboxAgent } from './inboxModel';
@@ -34,7 +34,7 @@ const next = ask('next', { kind: 'next_agent', session_id: 'plan-1', work_item_i
 
 interface PageProps {
   /* Plan, once the person wrote to it again. */
-  current?: InboxAgent;
+  current?: InboxAgent | null;
   asks: FactoryAsk[];
   repositories?: WorkItemRepository[];
   kind?: WorkKind;
@@ -46,11 +46,11 @@ function Page({ asks, repositories = THREE, kind = 'feature', starting = null, c
   const records = useStartRecords();
   const signOffs = useSignOffStarts();
   const entry = useMemo(() => {
-    const state = snapshot({ work_items: [workItem(12, { flow_step: current.flow_agent === 'build' ? 'build' : 'start_work', agent_step: current.flow_agent === 'build' ? null : 'sign_off', work_kind: kind, session_ids: ['plan-1', current.session_id], repositories })],
-      sessions: [current], open_asks: asks });
+    const state = snapshot({ work_items: [workItem(12, { flow_step: current?.flow_agent === 'build' ? 'build' : 'start_work', agent_step: !current || current.flow_agent === 'build' ? null : 'sign_off',
+      work_kind: kind, session_ids: current ? ['plan-1', current.session_id] : [], repositories })], sessions: current ? [current] : [], open_asks: asks });
     return buildEntries(state, NOW, new Set(), handoffStarts(asks, state.epoch, records, signOffs))[0];
   }, [asks, repositories, kind, current, records, signOffs]);
-  return <WorkItemStageRow entry={entry} agent={current} starting={starting} events={[]} live
+  return <WorkItemStageRow entry={entry} agent={current ?? undefined} starting={starting} events={[]} live
     answers={<FactoryAskCards layout="rows" asks={asks} recoveries={recoveries} onAnswer={vi.fn()} onOpenTerminal={vi.fn()} />} />;
 }
 const region = () => within(screen.getByRole('region', { name: 'Stage' }));
@@ -235,6 +235,16 @@ describe('while the next agent starts', () => {
     expect(screen.getByRole('region', { name: 'Stage' })).toHaveFocus();
   });
 
+  it('takes no focus as a start begins after the button that had it left', () => {
+    const view = render(<Page asks={[signOff]} />);
+    region().getByRole('button', { name: /^Start build/i }).focus();
+    view.rerender(<Page asks={[]} />);
+    view.rerender(<Page asks={[next]} />);
+    begin();
+    expect(words()).toHaveTextContent('Build·Working');
+    expect(document.body).toHaveFocus();
+  });
+
   it('leaves the focus alone where it was elsewhere', () => {
     render(<><input aria-label="Note" /><Page asks={[signOff]} /></>);
     screen.getByRole('textbox', { name: 'Note' }).focus();
@@ -255,7 +265,34 @@ describe('while the next agent starts', () => {
   });
 });
 
+describe('while a work item’s first agent makes its branch', () => {
+  const first = ask('first', { kind: 'next_agent', work_item_id: ID, opened_seq: 3, summary: 'Fix the PR.', handoff: null,
+    proposal: { flow_agent: 'review', work_kind: 'pr_fix', harness: 'claude_code', ...PICK, start_line: 'Fix it.', proposed_by_session_id: null, proposed_by_name: null } });
+
+  it('shows its progress from the click, and leaves the row to its card once it ended', async () => {
+    vi.mocked(readBranchRun).mockResolvedValue({ ...run(['fetching'], [THREE[0]]), ask_id: 'first' });
+    render(<Page asks={[first]} current={null} kind="pr_fix" repositories={[THREE[0]]} />);
+    let started!: StartRun;
+    act(() => { started = beginFirstStart({ ask_id: 'first', opened_seq: 3, store_epoch: undefined, work_item_id: ID, agent: 'review', pick: PICK, own_pick: false })!; });
+    expect(words()).toHaveTextContent('Review·Working·Checking 1 repository');
+    expect(lines()).toEqual(['serverWaiting']);
+    act(() => started.asks());
+    await waitFor(() => expect(lines()).toEqual(['serverFetching staging']));
+    act(() => started.ended({ ok: false, refusal: { code: 'branch_refused', refusal: { error: 'unavailable' } } }));
+    expect(region().queryByRole('list', { name: 'Review’s start in each repository' })).toBeNull();
+    expect(words()).not.toHaveTextContent('Working');
+  });
+});
+
 describe('once the start ended without its agent', () => {
+  it('reads Waiting, with no alert, while the window’s sender tries again', () => {
+    render(<Page asks={[next]} />);
+    const started = begin();
+    act(() => { started.held({ by: 'gate', hold: 'holder_busy' }, true); });
+    expect(words()).toHaveTextContent('Build·Waiting·Another agent is working in this branch’s folder. Build starts when it’s idle.');
+    expect(region().queryByRole('alert')).toBeNull();
+  });
+
   it('says why, in an alert, and draws no menu and no repository lines', () => {
     render(<Page asks={[next]} />);
     const started = begin();

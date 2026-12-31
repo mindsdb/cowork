@@ -231,7 +231,7 @@ function linearGitHubAsks(settings: SessionSettings | Record<string, never>) {
     disableAllHooks: gate === undefined ? undefined : written.disableAllHooks,
   };
 }
-const AUTO_ASKS = { ask: writeAskRules(['linear']), PreToolUse: 2, gate: readGate(['linear']), disableAllHooks: false };
+const GATED_ASKS = { ask: writeAskRules(['linear']), PreToolUse: 2, gate: readGate(['linear']), disableAllHooks: false };
 const EVERY_TOOL_ASKS = { ask: buildAskRules(['linear']), PreToolUse: 1, gate: undefined, disableAllHooks: undefined };
 
 /* The conversation the first launch's row recorded. */
@@ -2649,6 +2649,23 @@ describe('a launch on a yes', () => {
       const manualInPlace = await relaunchedSettings({ permission_pick: 'default', ask_first: true, worktree: null, cwd: PROJECT_FOLDER, extra_dirs: [] });
       expect(edits(manualInPlace.settings)).toEqual(NONE);
     });
+
+    it("asks before every edit of a coordinator in auto mode in the project's own folders, at its go and on a restore", async () => {
+      const coordinator = { flow_agent: 'coordinator', work_item_id: null, name: 'coord-alpha' } as const;
+      const inPlace = { allow: [], ask: [`Edit(/${PROJECT_FOLDER}/**)`, `Edit(/${LISTED_FOLDER}/**)`] };
+      const h = harness({
+        answer: { ...coordinator, start_line: 'You coordinate alpha.', mode: 'auto', permission_mode: 'auto' }, prepared: IN_PROJECT_FOLDERS,
+      });
+      expect((await createFactoryLauncher(h.deps).launch('ask_coord')).ok).toBe(true);
+      expect(flagValue(h.hosts[0].started[0].args, '--permission-mode')).toBe('auto');
+      expect(vi.mocked(h.client.putHostedTab).mock.calls[0][1].worktree).toBeNull();
+      expect(edits(vi.mocked(h.deps.writeFolder).mock.calls[0][1].settings as SessionSettings)).toEqual(inPlace);
+      const restored = await relaunchedSettings({
+        ...coordinator, permission_pick: 'auto', permission_mode: 'auto', worktree: null, cwd: PROJECT_FOLDER, extra_dirs: [LISTED_FOLDER],
+      });
+      expect(flagValue(restored.args, '--permission-mode')).toBe('auto');
+      expect(edits(restored.settings)).toEqual(inPlace);
+    });
   });
 
   it('names the memory folder in settings.json only when one is in effect', async () => {
@@ -2822,9 +2839,10 @@ describe('a launch on a yes', () => {
       return result.agent.harness === 'codex_engine' || result.agent.harness === 'anton' ? undefined : result.agent.permissionMode;
     };
 
-    /* An agent that starts in auto mode gets the read gate in place of the
-       Linear and GitHub servers' rules, and every other start keeps them. */
-    describe('the Linear and GitHub asks follow the start mode', () => {
+    /* An agent gets the read gate and the writes' rules in place of the
+       Linear and GitHub servers' wildcards, unless it starts in
+       bypassPermissions or its hooks may not run. */
+    describe('the Linear and GitHub asks', () => {
       const keysWith = (settings: ClaudePermissionKeys['settings']): ClaudePermissionKeys => ({ ...NO_KEYS, settings, mcpServers: [LINEAR_KEY, NOTION_KEY] });
       const launched = async (options: HarnessOptions) => {
         const h = harness(options);
@@ -2832,42 +2850,41 @@ describe('a launch on a yes', () => {
         return linearGitHubAsks(vi.mocked(h.deps.writeFolder).mock.calls[0][1].settings);
       };
 
-      it('gives a launch in auto mode the read gate, from the built-in mode or the user\'s own', async () => {
-        expect(await launched({ keys: keysWith([]) })).toEqual(AUTO_ASKS);
-        expect(await launched({ keys: keysWith([file('user', 'auto')]) })).toEqual(AUTO_ASKS);
-        expect(await launched({ keys: keysWith([file('user', 'plan')]), answer: { permission_mode: 'auto' } })).toEqual(AUTO_ASKS);
-        for (const rule of CLAUDE_AI_CONNECTOR_RULES) expect(AUTO_ASKS.ask).not.toContain(rule);
-        expect(AUTO_ASKS.ask).not.toContain('mcp__linear__*');
-      });
-
-      it('keeps every Linear and GitHub tool asking for any other start', async () => {
-        for (const mode of ['default', 'plan', 'acceptEdits', 'dontAsk', 'bypassPermissions'] as const) {
-          expect(await launched({ keys: keysWith([file('user', mode)]) }), mode).toEqual(EVERY_TOOL_ASKS);
+      it('hold the read gate in every start mode but bypassPermissions, from the go or the user\'s own settings', async () => {
+        expect(await launched({ keys: keysWith([]) })).toEqual(GATED_ASKS);
+        for (const mode of ['default', 'plan', 'acceptEdits', 'auto', 'dontAsk'] as const) {
+          expect(await launched({ keys: keysWith([file('user', mode)]) }), mode).toEqual(GATED_ASKS);
+          expect(await launched({ keys: keysWith([]), answer: { permission_mode: mode } }), mode).toEqual(GATED_ASKS);
         }
-        expect(await launched({ keys: keysWith([file('user', 'auto')]), answer: { permission_mode: 'plan' } })).toEqual(EVERY_TOOL_ASKS);
-        expect(await launched({ keys: keysWith([file('user', 'auto', true)]) })).toEqual(EVERY_TOOL_ASKS);
         /* A go's auto mode where a settings file disables it starts in
            default mode. */
-        expect(await launched({ keys: keysWith([file('user', null, true)]), answer: { permission_mode: 'auto' } })).toEqual(EVERY_TOOL_ASKS);
+        expect(await launched({ keys: keysWith([file('user', null, true)]), answer: { permission_mode: 'auto' } })).toEqual(GATED_ASKS);
+        for (const rule of CLAUDE_AI_CONNECTOR_RULES) expect(GATED_ASKS.ask).not.toContain(rule);
+        expect(GATED_ASKS.ask).not.toContain('mcp__linear__*');
+      });
+
+      it('keep every Linear and GitHub tool asking for a start in bypassPermissions', async () => {
+        expect(await launched({ keys: keysWith([file('user', 'bypassPermissions')]) })).toEqual(EVERY_TOOL_ASKS);
+        expect(await launched({ keys: keysWith([]), answer: { permission_mode: 'bypassPermissions' } })).toEqual(EVERY_TOOL_ASKS);
       });
 
       /* The read gate is a hook, so whatever can keep hooks from running
-         keeps the rules in auto mode too. */
-      it('keeps every Linear and GitHub tool asking in auto mode when a settings file can turn hooks off', async () => {
+         keeps the wildcards, in auto mode too. */
+      it('keeps every Linear and GitHub tool asking when a settings file can turn hooks off', async () => {
         expect(await launched({ keys: keysWith([file('user', null, false, true)]) })).toEqual(EVERY_TOOL_ASKS);
         expect(await launched({ keys: keysWith([file('user', 'auto'), file('managed', null, false, true)]) })).toEqual(EVERY_TOOL_ASKS);
       });
 
-      it('keeps every Linear and GitHub tool asking in auto mode under a lock outside the settings files, or in safe mode', async () => {
+      it('keeps every Linear and GitHub tool asking under a lock outside the settings files, or in safe mode', async () => {
         expect(await launched({ keys: { ...keysWith([]), managedElsewhereStopsHooks: true } })).toEqual(EVERY_TOOL_ASKS);
         expect(await launched({ keys: keysWith([]), answer: { hooks_locked: true } })).toEqual(EVERY_TOOL_ASKS);
         expect(await launched({ keys: keysWith([]), preflight: withSafeMode('1') })).toEqual(EVERY_TOOL_ASKS);
-        expect(await launched({ keys: keysWith([]), answer: { hooks_locked: false }, preflight: withSafeMode('0') })).toEqual(AUTO_ASKS);
+        expect(await launched({ keys: keysWith([]), answer: { hooks_locked: false }, preflight: withSafeMode('0') })).toEqual(GATED_ASKS);
       });
 
       it('keeps every Linear and GitHub tool asking on a Claude Code too old for the gate, or one whose version went unread', async () => {
         expect(await launched({ keys: keysWith([]), preflight: { ...READY, harnessVersion: '2.1.294' } })).toEqual(EVERY_TOOL_ASKS);
-        expect(await launched({ keys: keysWith([]), preflight: { ...READY, harnessVersion: '2.1.295' } })).toEqual(AUTO_ASKS);
+        expect(await launched({ keys: keysWith([]), preflight: { ...READY, harnessVersion: '2.1.295' } })).toEqual(GATED_ASKS);
         expect(await launched({ keys: keysWith([]), preflight: { ...READY, harnessVersion: null } })).toEqual(EVERY_TOOL_ASKS);
       });
     });
@@ -3253,6 +3270,43 @@ describe('a launch under disableSideloadFlags', () => {
     expect(args).not.toContain('--plugin-dir');
     expect(env).toMatchObject({ COWORK_SESSION_FOLDER: FOLDER });
     expect(h.client.putHostedTab).toHaveBeenLastCalledWith(SESSION, expect.objectContaining({ cowork_tools: 'local_entry' }), 42);
+  });
+});
+
+describe("a sub-session's launch", () => {
+  const PARENT_CONVERSATION = '5d2c1b0a-9f8e-4d7c-8b6a-5f4e3d2c1b0a';
+  const facts = { parent_session_id: 'p1', fork_of: PARENT_CONVERSATION, fork_config_dir: null, parent_folders: ['/Users/me/wt/parent'], may_write: true } as const;
+  const sub = { flow_agent: 'sub_session', name: 'sub-12', start_line: 'Check the tests.', permission_mode: 'acceptEdits', sub_session: facts } as const;
+
+  it("copies the parent's conversation under its own id, in a folder prepared on its ask, with the parent's folder refused", async () => {
+    const h = harness({ answer: sub });
+    expect((await createFactoryLauncher(h.deps).launch('ask_sub', undefined, { expectedOpenedSeq: 7 })).ok).toBe(true);
+    expect(h.deps.prepareWorktrees).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      flowAgent: 'sub_session', opening: { ask_id: 'ask_sub', opened_seq: 7, expected_holder_session_id: null },
+    }));
+    const { args } = h.hosts[0].started[0];
+    expect(flagValue(args, '--resume')).toBe(PARENT_CONVERSATION);
+    expect(args[args.indexOf('--resume') + 2]).toBe('--fork-session');
+    const own = flagValue(args, '--session-id');
+    expect(own).not.toBe(PARENT_CONVERSATION);
+    expect(vi.mocked(h.client.putHostedTab).mock.calls[0][1].harness_session_id).toBe(own);
+    expect(flagValue(args, '--permission-mode')).toBe('acceptEdits');
+    expect(h.deps.branch.create).not.toHaveBeenCalled();
+  });
+
+  it("runs in the config folder the parent's process recorded", async () => {
+    const h = harness({ answer: { ...sub, sub_session: { ...facts, fork_config_dir: '/Users/me/.claude-work' } } });
+    expect((await createFactoryLauncher(h.deps).launch('ask_sub', undefined, { expectedOpenedSeq: 7 })).ok).toBe(true);
+    expect(h.hosts[0].started[0].env.CLAUDE_CONFIG_DIR).toBe('/Users/me/.claude-work');
+  });
+
+  it('starts a new conversation without one to copy, and never without the opening that fixed its commit', async () => {
+    const fresh = harness({ answer: { ...sub, sub_session: { ...facts, fork_of: null } } });
+    expect((await createFactoryLauncher(fresh.deps).launch('ask_sub', undefined, { expectedOpenedSeq: 7 })).ok).toBe(true);
+    expect(fresh.hosts[0].started[0].args).not.toContain('--resume');
+    const unopened = harness({ answer: sub });
+    expect((await createFactoryLauncher(unopened.deps).launch('ask_sub')).ok).toBe(false);
+    expect(unopened.deps.prepareWorktrees).not.toHaveBeenCalled();
   });
 });
 
@@ -3728,6 +3782,12 @@ describe('a step that fails after the yes', () => {
     const h = harness({ prepared: { ok: false, status: 409, error, git: null, detail: null } });
     expect(failedWith(await createFactoryLauncher(h.deps).launch('ask_1'))).toEqual({ code: 'launch_failed', reason });
     expect(h.order).toEqual(['goCheck', 'registerTokens', 'prepareWorktrees', 'revokeTokens', 'launchFailed']);
+  });
+
+  it("passes Git's own error on when Git couldn't make the worktree", async () => {
+    const git = 'fatal: could not create work tree dir: No space left on device';
+    const h = harness({ prepared: { ok: false, status: 422, error: 'checkout_failed', git, detail: null } });
+    expect(failedWith(await createFactoryLauncher(h.deps).launch('ask_1'))).toEqual({ code: 'launch_failed', reason: 'worktree_failed', git });
   });
 
   it('revokes and releases when the folder write fails, and leaves its cleanup to the writer', async () => {
@@ -4830,13 +4890,12 @@ describe('a relaunch', () => {
     expect(settings.permissions.allow).toEqual(['mcp__cowork__*', 'Read(//Users/me/alpha/library/images/**)']);
   });
 
-  /* A relaunch writes its settings again, with the asks of the mode it
-     starts in: the read gate in auto mode, and every Linear and GitHub tool
-     asking otherwise. */
+  /* A relaunch writes its settings again, so an agent a build with older
+     asks launched gets this build's. */
   it.each(['resume', 'restore'] as const)('gives a %s the Linear and GitHub asks of the mode it starts in', async (intent) => {
-    const plan = { scope: 'user' as const, path: '/user/settings.json', enabledPlugins: {}, disablesAutoMode: false, disablesHooks: false,
-      permissions: { defaultMode: 'plan' as const, allow: [], ask: [], deny: [] } };
-    for (const [settings, expected] of [[[], AUTO_ASKS], [[plan], EVERY_TOOL_ASKS]] as const) {
+    const bypass = { scope: 'user' as const, path: '/user/settings.json', enabledPlugins: {}, disablesAutoMode: false, disablesHooks: false,
+      permissions: { defaultMode: 'bypassPermissions' as const, allow: [], ask: [], deny: [] } };
+    for (const [settings, expected] of [[[], GATED_ASKS], [[bypass], EVERY_TOOL_ASKS]] as const) {
       const { h, launcher } = await exitedAlone({ keys: { ...NO_KEYS, settings: [...settings], mcpServers: [LINEAR_KEY, NOTION_KEY] } });
       expect(await launcher.relaunch(SESSION, { intent, announce: false, seq: 41 })).toEqual({ ok: true });
       expect(linearGitHubAsks(vi.mocked(h.deps.rewriteFolder).mock.calls[0][1].settings)).toEqual(expected);
@@ -7060,8 +7119,7 @@ describe('hosted launch reconciliation', () => {
       const result = await createFactoryLauncher(h.deps).launch('ask_1');
       expect(result).toMatchObject({ ok: true, agent: { permissionMode } });
       const [, contents] = vi.mocked(h.deps.writeFolder).mock.calls[0];
-      /* Claude Code's built-in mode is auto, where the read gate names the server. */
-      expect(linearGitHubAsks(contents.settings)).toEqual(permissionMode === null ? AUTO_ASKS : EVERY_TOOL_ASKS);
+      expect(linearGitHubAsks(contents.settings)).toEqual(GATED_ASKS);
     });
 
     it.each([

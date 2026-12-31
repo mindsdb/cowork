@@ -475,7 +475,7 @@ function sentLists(tray: LibraryTray, rows: readonly TraySendRow[]) {
    as right after a Send before the sends list reads the new send, and when
    the sends list failed, so its Retry shows. A page with nothing sent shows
    no fold, nor does one whose sends list hasn't answered yet. */
-function sentShown(tray: LibraryTray): boolean {
+export function sentShown(tray: LibraryTray): boolean {
   const { rows, failed } = tray.sends;
   if (tray.tab === 'sent' || failed) return true;
   if (!rows) return false;

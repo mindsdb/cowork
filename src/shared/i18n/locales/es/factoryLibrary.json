@@ -59,7 +59,7 @@
   "pageLoadError": "No se ha podido cargar esta página.",
   "retry": "Reintentar",
   "loading": "Cargando…",
-  "description": "Descripción",
+  "description": "Historia de usuario",
   "workItem": "Elemento de trabajo",
   "unreadFirst": "Sin leer primero",
   "unreadOnly": "Mostrar: solo páginas sin leer",
@@ -311,6 +311,7 @@
       "page_file_unreadable": "Cowork no puede leer el archivo de la página",
       "page_file_too_large": "el archivo de la página es demasiado grande",
       "page_file_link": "el archivo de la página es un enlace simbólico",
+      "user_story_signed": "este texto no incluye el plan al que diste el visto bueno. Fusiona la versión más reciente para guardarlo",
       "not_found": "la página ya no existe",
       "invalid": "la biblioteca rechazó el texto",
       "outdated": "la biblioteca es más antigua que esta ventana y no puede guardar cambios",
@@ -331,6 +332,7 @@
       "external": "Se detuvo la fusión: las mismas líneas cambiaron en tu borrador y en una edición fuera de Cowork. Cada conflicto está marcado.",
       "user": "Se detuvo la fusión: las mismas líneas cambiaron en tu borrador y en otra versión que guardaste. Cada conflicto está marcado.",
       "back": "Volver al borrador",
+      "copyFirst": "Copia antes lo que quieras conservar: «Descartar» elimina tu borrador y abre la versión más reciente.",
       "yourDraft": "Tu borrador",
       "mark": "Conflicto:"
     }
@@ -464,9 +466,6 @@
   "descriptionEdit": {
     "shared": "Tú y los agentes la mantenéis al día",
     "yours": "Tú la mantienes al día",
-    "edit": "haz clic para editar",
-    "headEdit": "Editar",
-    "done": "Listo",
     "versions": "Versiones"
   },
   "traySent": {

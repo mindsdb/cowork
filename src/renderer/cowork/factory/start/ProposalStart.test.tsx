@@ -99,6 +99,51 @@ describe("a next agent's proposal", () => {
     }, { checkContext: { projectId: 'demo', flowAgent: 'pr_review' } }, undefined));
   });
 
+  it.each([true, false])('sends a resolved proposal after switching to personal Claude (family %s)', async family => {
+    const ask = proposed('pr_review', { model: 'claude-sonnet-5-5', effort: 'high', launch_mode: 'mindshub',
+      ...(family && { model_alias: 'sonnet' }) });
+    render(<FactoryAskCards asks={[ask]} onAnswer={onAnswer} onOpenTerminal={vi.fn()}
+      models={[{ id: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5' }]} />);
+    await waitFor(() => expect(start()).toBeEnabled());
+    await userEvent.click(screen.getByRole('button', { name: /^Agents / }));
+    await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Claude · your sign-in' }));
+    await waitFor(() => expect(start()).toBeEnabled());
+    await userEvent.click(start());
+    await waitFor(() => expect(onAnswer).toHaveBeenCalledOnce());
+    expect(onAnswer.mock.calls[0][1].pick).toEqual({ model: family ? 'sonnet' : 'claude-sonnet-5-5', effort: 'high', ultracode: false });
+  });
+
+  it('starts a personal Claude alias while the MindsHub catalog is loading', async () => {
+    const pick = { model: 'opus', effort: 'high', ultracode: false } as const;
+    render(<FactoryAskCards asks={[proposed('pr_review', pick)]} onAnswer={onAnswer} onOpenTerminal={vi.fn()} modelMeta={{ modelsLoading: true }} />);
+    await waitFor(() => expect(start()).toBeEnabled());
+    await userEvent.click(start());
+    await waitFor(() => expect(onAnswer).toHaveBeenCalledOnce());
+    expect(onAnswer.mock.calls[0][1].pick).toEqual(pick);
+  });
+
+  it.each([
+    ['sonnet', 'Sonnet'], ['claude-sonnet-5-5', 'Sonnet 5.5'],
+  ])('keeps the proposal’s %s through a change of sign-in and effort', async (model, name) => {
+    const user = userEvent.setup();
+    const ask = proposed('pr_review', { model, effort: 'high' });
+    render(<FactoryAskCards asks={[ask]} onAnswer={onAnswer} onOpenTerminal={vi.fn()}
+      models={[{ id: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5' }]} />);
+    await waitFor(() => expect(start()).toBeEnabled());
+    await user.click(screen.getByRole('button', { name: /^Agents / }));
+    await user.click(await screen.findByRole('menuitemradio', { name: 'Claude · MindsHub' }));
+    expect(screen.getByRole('combobox', { name: 'Model' })).toHaveTextContent('Sonnet 5.5');
+    await user.click(screen.getByRole('button', { name: 'Effort' }));
+    await user.click(await screen.findByRole('menuitemradio', { name: /^Low/ }));
+    await user.click(screen.getByRole('button', { name: /^Agents / }));
+    await user.click(await screen.findByRole('menuitemradio', { name: 'Claude · your sign-in' }));
+    expect(screen.getByRole('combobox', { name: 'Model' }).textContent).toBe(name);
+    await waitFor(() => expect(start()).toBeEnabled());
+    await user.click(start());
+    await waitFor(() => expect(onAnswer).toHaveBeenCalledOnce());
+    expect(onAnswer.mock.calls[0][1].pick).toEqual({ model, effort: 'low', ultracode: false });
+  });
+
   it.each(engineEffortCases)('starts an open engine proposal at its $effort effort when advertised ($description)', async ({ effort, model, catalog, available }) => {
     host.supportsEngine.mockReturnValue(true);
     const pick = { harness: 'codex_engine', model, effort, ultracode: false } as const;

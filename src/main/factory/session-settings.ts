@@ -45,11 +45,12 @@
  *   what the writer's turn showed comes from the tab's screen
  *   (redirects.ts), and the hook would hold each batch of a reply's lines
  *   for a shim run.
- * - The read gate, for an agent that starts in auto mode: a second
- *   PreToolUse entry that asks before every Linear or GitHub tool but the
- *   known reads (readGate() in ask-rules.ts). Claude Code runs both entries
- *   for those tools and takes the ask. With it, `disableAllHooks: false`,
- *   so no user, project or local setting turns the gate off.
+ * - The read gate, for an agent that starts in any mode but
+ *   bypassPermissions, where it can hold: a second PreToolUse entry that
+ *   asks before every Linear or GitHub tool but the known reads (readGate()
+ *   in ask-rules.ts). Claude Code runs both entries for those tools and
+ *   takes the ask. With it, `disableAllHooks: false`, so no user, project or
+ *   local setting turns the gate off.
  * - The send gate, for every agent in every mode: one more PreToolUse entry,
  *   for SendMessage and SendFile, which runs `<account data root>/bin/
  *   cowork-send-gate` (send-gate.ts) and blocks the call when it fails. An
@@ -124,7 +125,8 @@ export const COWORK_ALLOW_RULE = `mcp__${COWORK_MCP_SERVER}__*`;
 /* Characters that make a folder's path mean more than the folder in a Claude
    Code path rule, which follows the gitignore pattern syntax, plus the
    parentheses that close the rule. A folder whose real path holds one gets
-   no rule, so its edits keep asking. Mirrored in cowork-server's
+   no allow rule, so its edits keep asking, and an ask rule names a folder
+   above it (askPattern() below). Mirrored in cowork-server's
    cowork/factory/worktree_edit_rules.py. */
 export const RULE_PATH_SPECIALS = '*?[]\\!#()';
 
@@ -178,7 +180,8 @@ function carveOutAsks(pattern: string): string[] {
    on the answer covers the folder and may cover more, never less. An allow
    rule can leave out a folder that ruleFolder() refuses, since its edits
    then keep asking, but an ask rule that left one out would ask for
-   nothing there. */
+   nothing there. Mirrored as _ask_pattern() in cowork-server's
+   cowork/factory/worktree_edit_rules.py. */
 function askPattern(realPath: string): string {
   if (!realPath.startsWith('/')) return '/**';
   if (ruleFolder(realPath) !== null) return realPath;
@@ -240,7 +243,8 @@ export interface LaunchEditFolders {
    it works in in place, which may hold work that no Git history keeps. Each
    ask names its folder by askPattern() of the folder's real path, which
    resolves the nearest folder that exists as worktreeEditRules() does. No
-   rule repeats. */
+   rule repeats. cowork-server's auto_mode_edit_asks() builds the same auto
+   mode asks for an agent switched to auto mode from the Inbox. */
 export async function launchEditRules(
   folders: LaunchEditFolders, readRealPath: (folder: string) => Promise<string> = realpath,
 ): Promise<WorktreeEditRules> {
@@ -269,10 +273,14 @@ const READ_RULE_PATH_SPECIALS = /[*?[\]{}()\\\r\n]/;
    backslashes: a rule for it could grant more or less than the folder, so
    none goes in, and the agent asks before it reads there. */
 export function readFolderRule(folder: string): string | null {
+  return folderRule('Read', folder);
+}
+
+function folderRule(tool: 'Read' | 'Edit', folder: string): string | null {
   const path = folder.replace(/^\/+/, '').replace(/\/+$/, '');
-  /* The root itself would open the whole disk. */
+  /* The root itself would name the whole disk. */
   if (!folder.startsWith('/') || path === '' || READ_RULE_PATH_SPECIALS.test(folder)) return null;
-  return `Read(//${path}/**)`;
+  return `${tool}(//${path}/**)`;
 }
 
 /* The sidecar listens on loopback only (SERVER_HOST in server-process.ts). */
@@ -397,8 +405,8 @@ export interface SessionSettingsInput {
   readonly sendGateHolds: boolean;
   /* The Claude Code config folders the send gate looks for sessions in. */
   readonly configFolders: ClaudeConfigFolders;
-  /* claudeAsks() in ask-rules.ts: the ask rules, and the read gate when the
-     agent starts in auto mode. */
+  /* claudeAsks() in ask-rules.ts: the ask rules, and the read gate where it
+     applies. */
   readonly asks: ClaudeAsks;
   readonly telemetry: SessionTelemetry;
   /* True when ultracodeCarrier() in launch-args.ts says 'settings'. */
@@ -415,6 +423,10 @@ export interface SessionSettingsInput {
   /* The folders the agent reads and never writes, as the go's or the
      relaunch's answer names them (GoCheckPick.read_folders). */
   readonly readFolders: readonly string[];
+  /* The folders the agent's edits are refused in: a sub-session's parent's
+     (SubSessionLaunch.parent_folders), whose files its copy of the parent's
+     conversation still names. */
+  readonly refusedFolders: readonly string[];
 }
 
 /* POSIX single quotes, so a path with a space or quote stays one word when
@@ -476,6 +488,10 @@ function telemetryEnv(telemetry: SessionTelemetry): Record<string, string> {
 }
 
 export function buildSessionSettings(input: SessionSettingsInput): SessionSettings {
+  const deny = [
+    ...(input.sendGateHolds ? [] : SEND_TOOLS),
+    ...input.refusedFolders.flatMap((folder) => folderRule('Edit', folder) ?? []),
+  ];
   const command = hookCommand(input.accountHome, input.sessionFolder);
   const atLeast = (minimum: string) => input.claudeVersion !== null && claudeCodeAtLeast(input.claudeVersion, minimum);
   const withModelSwitch = atLeast(CLAUDE_CODE_POST_MODEL_SWITCH_VERSION);
@@ -520,7 +536,7 @@ export function buildSessionSettings(input: SessionSettingsInput): SessionSettin
         ...input.editRules.allow,
       ],
       ask: [...input.asks.rules, ...input.editRules.ask],
-      ...(input.sendGateHolds ? {} : { deny: SEND_TOOLS }),
+      ...(deny.length > 0 ? { deny } : {}),
     },
     env: { CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS: '0', ...telemetryEnv(input.telemetry) },
     ...(input.ultracodeInSettings ? { ultracode: true as const } : {}),

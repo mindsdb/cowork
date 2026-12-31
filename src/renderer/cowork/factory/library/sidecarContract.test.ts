@@ -247,7 +247,7 @@ def version_refusal(code):
     )
 
 #: The details save_page_version raises a refusal with: a body over the limit names its size and the limit.
-SAVE_REFUSAL_DETAILS = {"too_large": {"size": 1, "limit": 1}}
+SAVE_REFUSAL_DETAILS = {"too_large": {"size": 1, "limit": 1}, "user_story_signed": {"signed_version": 2}}
 
 def first_read_refusal(code):
     # The page route's answer, in a desktop launch, to a first read that its
@@ -867,11 +867,14 @@ it.skipIf(!sidecar)('names each refusal the paired sidecar\'s save route answers
   const statuses: [SaveFailure, number][] = [
     ['page_file_read_only', 409], ['too_large', 413], ['disk_full', 507], ['store_busy', 503], ['page_file_unreadable', 409],
     ['page_file_not_text', 409], ['page_file_too_large', 409], ['page_file_link', 409],
+    ['user_story_signed', 409],
   ];
+  const details: Partial<Record<SaveFailure, object>> = { too_large: { size: 1, limit: 1 }, user_story_signed: { signed_version: 2 } };
   /* Each refusal names its code. A body over the limit also names its size
-     and the limit, and a busy store names its wait in Retry-After. */
+     and the limit, a User story's save under a signed plan names the signed
+     version, and a busy store names its wait in Retry-After. */
   const answers = (refusals: [SaveFailure, number][]) => Object.fromEntries(refusals.map(([code, status]) => [code, {
-    status, body: { detail: { error: code, ...(code === 'too_large' ? { size: 1, limit: 1 } : {}) } },
+    status, body: { detail: { error: code, ...details[code] } },
     ...(code === 'store_busy' ? { headers: { 'Retry-After': expect.stringMatching(/^[1-9]\d*$/) } } : {}),
   }]));
   expect(contract.save_refusals).toEqual(answers(statuses));

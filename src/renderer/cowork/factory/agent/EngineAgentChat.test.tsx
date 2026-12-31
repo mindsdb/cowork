@@ -147,7 +147,7 @@ it("puts its open cards after the transcript's last item, the sign-off first, an
 
 it("keeps a half-typed note on the sign-off while the agent's events arrive", async () => {
   const { log } = showSignOff([message(1, START)]);
-  await userEvent.click(screen.getByRole('button', { name: /send back|revise/i }));
+  await userEvent.click(screen.getByRole('button', { name: /^Send back/ }));
   const note = screen.getAllByRole('textbox').find(box => !box.closest('.code-composer-dock'))!;
   await userEvent.type(note, 'Split the');
   log([message(1, START), message(2, 'One more thing')]);

@@ -17,6 +17,11 @@ describe('placeAtSelection', () => {
   ])('goes %s', (_, at, place) => {
     expect(placeAtSelection(at, size, view)).toEqual(place);
   });
+
+  it('keeps the gap it is given on either side of the selection', () => {
+    expect(placeAtSelection({ top: 200, bottom: 220, left: 40 }, size, view, 8).top).toBe(228);
+    expect(placeAtSelection({ top: 460, bottom: 480, left: 40 }, size, view, 8).top).toBe(414);
+  });
 });
 
 function shown(more: Partial<Parameters<typeof SelectionToolbar>[0]> = {}) {

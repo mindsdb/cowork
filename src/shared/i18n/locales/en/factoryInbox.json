@@ -185,6 +185,7 @@
     "needsYouFor": "Needs you · {time}",
     "inProgressFor": "In progress · {time}",
     "todo": "To-do",
+    "todoDraft": "Draft",
     "done": "Done",
     "markedDone": "Done · marked done",
     "dropped": "Dropped",
@@ -267,18 +268,19 @@
     "debug": "Debug",
     "answer": "Answer",
     "pr_review": "PR review",
-    "coordinator": "Coordinator"
+    "coordinator": "Coordinator",
+    "sub_session": "Session",
+    "sub_session_numbered": "Session {number}"
   },
   "steps": {
-    "draft": "Draft",
-    "ticket_draft": "Ticket draft",
+    "draft": "Research",
+    "ticket_draft": "Write the plan",
     "sign_off": "Sign-off",
     "create_ticket": "Create the ticket",
     "plan": "Build plan",
     "code": "Code",
     "fix_plan": "Fix plan",
     "push_fixes": "Push fixes",
-    "ask_for_reviews": "Ask for reviews",
     "reproduce": "Reproduce",
     "find_cause": "Find the cause",
     "plan_fix": "Fix plan",
@@ -465,7 +467,7 @@
     "rightHalf": "The agents, the findings and the details",
     "waits": "What needs you",
     "findingsFailed": "Couldn’t load this work item’s findings.",
-    "descriptionFailed": "Couldn’t load the description’s history.",
+    "descriptionFailed": "Couldn’t load the User story’s history.",
     "loadError": "Couldn’t load this work item.",
     "activityFailed": "Couldn’t load this work item’s activity.",
     "detailsSummary": "ID, sources, repositories, parts",
@@ -473,7 +475,7 @@
       "todo": "To-do"
     },
     "cards": {
-      "description": "Description",
+      "description": "User story",
       "findings": "Findings",
       "properties": "Properties",
       "stages": "Stages",
@@ -522,7 +524,7 @@
         "agents": "Agents",
         "findings": "Findings",
         "comments": "Comments",
-        "description": "Description"
+        "description": "User story"
       },
       "today": "Today",
       "empty": "Nothing here yet.",
@@ -538,9 +540,9 @@
       "youPausedAnAgent": "You paused an agent",
       "endedWithoutHandoff": "{agent} ended without a hand-off",
       "wrote": "{agent} wrote {title}",
-      "description": "{agent} added a note to the description",
+      "description": "{agent} updated the User story",
       "commented": "You commented on {title}",
-      "commentedOnDescription": "You commented on the description",
+      "commentedOnDescription": "You commented on the User story",
       "commentedOnPage": "You commented on a page",
       "youCommented": "You commented",
       "created": "You created the work item",
@@ -560,8 +562,7 @@
       }
     },
     "description": {
-      "addedBy": "{agent}, {time}:",
-      "none": "No description yet."
+      "none": "No User story yet."
     },
     "controls": {
       "notOpen": "This work item isn’t in progress.",
@@ -570,7 +571,6 @@
     },
     "deniedDraft": {
       "title": "Draft PR denied. Nothing was pushed.",
-      "revise": "Send back with a note",
       "review": "Review without a PR",
       "local": "Review will check the local changes without a PR.",
       "changed": "This draft PR request changed. Check the latest request."
@@ -625,7 +625,7 @@
       "pick": "Pick one in Project settings"
     },
     "mode": {
-      "autoNote": "Auto answers only what opens from now on, and only on MindsHub. On your own sign-in or key, what reaches the Inbox still needs you. On any sign-in, each Claude Code agent that starts from now on runs in Claude Code’s auto mode, which decides the asks it can. Linear, GitHub and push still need you. Auto starts the next agent only if the proposal and the kind’s row (or the default when that row is unavailable) both select a MindsHub harness. It can still approve plans, sign off, and answer questions with a suggested option for agents running on MindsHub."
+      "autoNote": "Auto answers only what opens from now on, and only on MindsHub. On your own sign-in or key, what reaches the Inbox still needs you. On any sign-in, each Claude Code agent that starts from now on runs in Claude Code’s auto mode, which decides the asks it can. Writes to Linear and GitHub, and pushes, still need you. Auto starts the next agent only if the proposal and the kind’s row (or the default when that row is unavailable) both select a MindsHub harness. It can still approve plans, sign off, and answer questions with a suggested option for agents running on MindsHub."
     },
     "startCard": {
       "kind": "Kind",
@@ -655,7 +655,9 @@
         "start_work": "Plan reads the work item and drafts a plan for your sign-off.",
         "pr_review": "PR review reads the pull request and drafts a review for your sign-off.",
         "review": "Review reads your pull request and drafts a fix plan for your sign-off."
-      }
+      },
+      "notes": "The coordinator’s notes",
+      "notesReading": "This is the coordinator’s reading, not your words."
     },
     "planLine": {
       "approved": "{agent} hasn’t got your approval of its plan yet.",

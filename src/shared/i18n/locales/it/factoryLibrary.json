@@ -59,7 +59,7 @@
   "pageLoadError": "Impossibile caricare questa pagina.",
   "retry": "Riprova",
   "loading": "Caricamento…",
-  "description": "Descrizione",
+  "description": "User story",
   "workItem": "Elemento di lavoro",
   "unreadFirst": "Prima le pagine da leggere",
   "unreadOnly": "Mostra solo le pagine da leggere",
@@ -311,6 +311,7 @@
       "page_file_unreadable": "Cowork non riesce a leggere il file della pagina",
       "page_file_too_large": "il file della pagina è troppo grande",
       "page_file_link": "il file della pagina è un collegamento simbolico",
+      "user_story_signed": "questo testo non contiene il piano a cui hai dato il benestare. Unisci la versione più recente per salvarlo",
       "not_found": "la pagina non esiste più",
       "invalid": "la raccolta ha rifiutato il testo",
       "outdated": "la raccolta è più vecchia di questa finestra e non può salvare le modifiche",
@@ -331,6 +332,7 @@
       "external": "Unione interrotta: tu e una modifica al di fuori di Cowork avete modificato le stesse righe. Ogni conflitto è segnato.",
       "user": "Unione interrotta: la tua bozza e un altro tuo salvataggio hanno modificato le stesse righe. Ogni conflitto è segnato.",
       "back": "Torna alla bozza",
+      "copyFirst": "Copia prima ciò che vuoi tenere: «Scarta» elimina la tua bozza e apre la versione più recente.",
       "yourDraft": "La tua bozza",
       "mark": "Conflitto:"
     }
@@ -464,9 +466,6 @@
   "descriptionEdit": {
     "shared": "Tu e gli agenti la tenete aggiornata",
     "yours": "Tu la tieni aggiornata",
-    "edit": "fai clic per modificare",
-    "headEdit": "Modifica",
-    "done": "Fine",
     "versions": "Versioni"
   },
   "traySent": {

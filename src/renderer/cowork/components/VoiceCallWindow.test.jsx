@@ -6,7 +6,8 @@ vi.mock('../../platform/host', async (importOriginal) => {
   const actual = await importOriginal();
   return { ...actual, host: { ...actual.host, openExternal: hostMock.openExternal, get isMobileShell() { return hostMock.isMobileShell; } } };
 });
-import VoiceCallWindow from './VoiceCallWindow';
+import VoiceCallWindow, { callVoiceItems } from './VoiceCallWindow';
+import { getVoicePrefs, resetVoicePrefsForTests, setElevenLabsVoices, setVoicePrefs } from '../lib/voice/voicePrefs';
 import { HubUsageContext } from '../lib/hubUsageContext';
 
 function call(over = {}) {
@@ -172,5 +173,42 @@ describe('the voice call card: stop, activity and updates (ENG-5766)', () => {
     expect(c.giveUpdate).toHaveBeenCalled();
     rerender(<VoiceCallWindow call={c} activity={{ step: '', request: 'Book a hotel', count: 1 }} />);
     expect(screen.getByText('On it: Book a hotel')).toBeInTheDocument();
+  });
+});
+
+// ENG-6109: ElevenLabs voices beside GPT-Live's, and the quiet line after a fallback.
+describe('the call card with ElevenLabs voices', () => {
+  const t = (key) => key;
+  it('lists GPT-Live voices alone while none are listed', () => {
+    resetVoicePrefsForTests();
+    const items = callVoiceItems({ prefs: getVoicePrefs(), eleven: { voices: [], remembered: null }, t, onMore: vi.fn() });
+    expect(items[0]).toEqual({ heading: 'voiceCall.voice' });
+    expect(items.some((i) => String(i.key || '').startsWith('el:'))).toBe(false);
+  });
+
+  it('adds the ElevenLabs group, the picked and remembered voices first, and More voices', () => {
+    window.localStorage.clear();
+    resetVoicePrefsForTests();
+    const voices = Array.from({ length: 10 }, (_, i) => ({ id: `v${i}`, name: `Voice ${i}` }));
+    setElevenLabsVoices(voices, { id: 'v7', name: 'Voice 7' });
+    setVoicePrefs({ elevenlabs: { id: 'v9', name: 'Voice 9' } });
+    const onMore = vi.fn();
+    const items = callVoiceItems({ prefs: getVoicePrefs(), eleven: { voices, remembered: { id: 'v7' } }, t, onMore });
+    const eleven = items.filter((i) => String(i.key || '').startsWith('el:v'));
+    expect(eleven.map((i) => i.key).slice(0, 2)).toEqual(['el:v9', 'el:v7']);
+    expect(eleven).toHaveLength(6);
+    expect(eleven[0].aria['aria-checked']).toBe(true);
+    // A GPT-Live voice shows unchecked while an ElevenLabs voice speaks, and picking one clears it.
+    const marin = items.find((i) => i.key === 'marin');
+    expect(marin.aria['aria-checked']).toBe(false);
+    marin.onClick();
+    expect(getVoicePrefs().elevenlabs).toBeNull();
+    items.find((i) => i.key === 'el:more').onClick();
+    expect(onMore).toHaveBeenCalled();
+  });
+
+  it('shows the quiet line when the call fell back to a GPT-Live voice', () => {
+    render(<VoiceCallWindow call={call({ relayNote: 'This call continues in a GPT-Live voice.' })} />);
+    expect(screen.getByRole('status')).toHaveTextContent('continues in a GPT-Live voice');
   });
 });

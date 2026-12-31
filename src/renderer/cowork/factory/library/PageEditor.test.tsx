@@ -19,7 +19,7 @@ import { useWorkspaceTabs } from '../workspace/useWorkspaceTabs';
 import { onClosingSaveFailure, type ClosingSaveFailure } from './closingSaveFailures';
 import { LibraryPage, WorkItemDescription } from './LibraryPage';
 import type { ImageEditor } from './imageIntake';
-import { PageEditSession, saveOpenPageEdit, storeOpenPageEdit, usePageEditBase } from './PageEditor';
+import { hasOpenPageEdit, PageEditSession, saveOpenPageEdit, storeOpenPageEdit, usePageEditBase } from './PageEditor';
 import { clearPageDraft, flushPageDrafts, readPageDraft } from './pageDraft';
 import type { StatusLine } from './StatusRegion';
 import { settledPageSaves } from './usePageSave';
@@ -48,9 +48,9 @@ const BUILD: PageActor = { kind: 'session', id: 'build-12a' };
 const START: PageActor = { kind: 'session', id: 'start-12' };
 const YOU: PageActor = { kind: 'user', id: 'owner' };
 
-/* A work item's note page, which most tests open in the editor. */
+/* A work item's User story, which most tests open in the editor. */
 const note: PageSummary = {
-  page_id: 'note-1', project_id: 'auth', project_name: 'Auth', kind: 'note', title: 'Fix login',
+  page_id: 'note-1', project_id: 'auth', project_name: 'Auth', kind: 'user_story', title: 'Fix login',
   path: 'note/2026-12-06-fix-login-note-1.md', work_item_id: '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f', work_item_title: 'Fix login',
   writer_session_id: null, writer_flow_agent: null, read_at: null, asked: null, head_version: 5,
   updated_at: CREATED, trashed_at: null, file_missing: false,
@@ -127,6 +127,7 @@ const pastedThenReadOnly = shownTwice('p60');
 const pastedThenArchived = shownTwice('p61');
 const pastedThenSent = shownTwice('p62');
 const archivedRecovery = shownTwice('p63');
+const pastedThenLanded = shownTwice('p66');
 const pastedThenDiscarded = shownTwice('p37');
 /* The same for an image dropped on the editor. */
 const droppedThenSaved = shownTwice('p43');
@@ -918,7 +919,7 @@ it('finishes late typing in a work-item Description before Library opens the sam
   const state = sidecar(sharedNote, [PAGE_1]);
   const routes = (library: boolean) => <>
     <div hidden={library}>
-      <WorkItemDescription notesPageId={sharedNote.page_id} inPlace visible={!library} navigationActive={!library} />
+      <WorkItemDescription notesPageId={sharedNote.page_id} visible={!library} navigationActive={!library} />
     </div>
     <div hidden={!library}>
       <LibraryPage {...pageProps} summary={sharedNote} visible={library} navigationActive={library} />
@@ -1242,6 +1243,22 @@ it('keeps the draft while its file is read-only', async () => {
   expect(localStorage.getItem('cowork:library-page-draft:p1:1')).not.toBeNull();
 });
 
+it('answers that the page lacks the draft when its file turned read-only while Activity shows', async () => {
+  const user = userEvent.setup();
+  const state = sidecar(findings, [PAGE_1]);
+  const page = render(<LibraryPage {...pageProps} summary={findings} />);
+  append(await openEditor(), 'Typed before the file changed.\n');
+  await user.click(screen.getByRole('tab', { name: 'Activity' }));
+  state.fileState = 'not_text';
+  page.rerender(<LibraryPage {...pageProps} summary={findings} refreshRead={1} />);
+  await settle();
+  expect(hasOpenPageEdit('p1')).toBe(true);
+  let saved: boolean | null = null;
+  await act(async () => { saved = await saveOpenPageEdit('p1'); });
+  expect(saved).toBe(false);
+  expect(state.saves).toEqual([]);
+});
+
 it('clears a draft that holds its base version\'s text, with no notice', async () => {
   sidecar(note, [NOTE_5]);
   storedDraft(note, 1, NOTE_5, Date.now() - 60_000);
@@ -1316,13 +1333,11 @@ it('keeps an outside version and a typed description when the work item rereads 
   const user = userEvent.setup();
   const itemNote = { ...note, page_id: 'description-external' };
   const state = sidecar(itemNote, ['First sentence.']);
-  const page = render(<WorkItemDescription notesPageId={itemNote.page_id} fileRead={1} />);
-  const body = await screen.findByText('First sentence.');
-  await user.click(body);
+  const page = render(<WorkItemDescription notesPageId={itemNote.page_id} caption="shared" fileRead={1} />);
   const editor = await openEditor();
   append(editor, '\nTyped in the work item.');
-  agentSaves(state, 'First sentence.\nOutside line.', { actor: { kind: 'external', id: null } });
-  page.rerender(<WorkItemDescription notesPageId={itemNote.page_id} fileRead={2} />);
+  agentSaves(state, 'First sentence.\n\nOutside line.', { actor: { kind: 'external', id: null } });
+  page.rerender(<WorkItemDescription notesPageId={itemNote.page_id} caption="shared" fileRead={2} />);
   expect(await screen.findByText('An edit outside Cowork saved version 2 while you were editing.')).toBeInTheDocument();
   expect(editorView()).toBe(editor);
   expect(editor.state.sliceDoc()).toBe('First sentence.\nTyped in the work item.');
@@ -1331,61 +1346,15 @@ it('keeps an outside version and a typed description when the work item rereads 
   pressSave();
   expect(await screen.findByText('2 versions were saved at once, 2 and 3. Both are kept.')).toBeInTheDocument();
   expect(state.saves).toEqual([{ base_version: 1, body_markdown: 'First sentence.\nTyped in the work item.' }]);
-  expect(state.versions.slice(-2).map(v => [v.actor.kind, v.body])).toEqual([
-    ['external', 'First sentence.\nOutside line.'], ['user', 'First sentence.\nTyped in the work item.'],
-  ]);
   await user.click(screen.getByRole('button', { name: 'Versions' }));
   const panel = await screen.findByRole('complementary', { name: 'Versions' });
-  expect(await within(panel).findByText('Version 3')).toBeInTheDocument();
-  await user.click(screen.getByRole('button', { name: 'Done' }));
-  await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Markdown' })).toBeNull());
-  expect(await screen.findByText('First sentence. Typed in the work item.')).toBeInTheDocument();
-  const history = screen.getByRole('complementary', { name: 'Versions' });
-  const saved = (await within(history).findByText('Version 3')).closest('li')!;
+  const saved = (await within(panel).findByText('Version 3')).closest('li')!;
   expect(within(saved).getByText('You · edited the page', { exact: true })).toBeVisible();
-  const outside = within(history).getByText('Version 2').closest('li')!;
+  const outside = within(panel).getByText('Version 2').closest('li')!;
   expect(within(outside).getByText('Your editor · changed outside Cowork', { exact: true })).toBeVisible();
-  expect(state.saves).toHaveLength(1);
 });
 
-it('leaves selections in the reader, opens with the footer keyboard control, and stays in Edit until Done saves', async () => {
-  const user = userEvent.setup();
-  const itemNote = { ...note, page_id: 'description-done' };
-  const state = sidecar(itemNote, ['Select this sentence.']);
-  render(<WorkItemDescription notesPageId={itemNote.page_id} />);
-  const text = await screen.findByText('Select this sentence.');
-  const selection = window.getSelection()!;
-  const range = document.createRange();
-  range.selectNodeContents(text);
-  selection.removeAllRanges();
-  selection.addRange(range);
-  try {
-    fireEvent.click(text);
-    await settle();
-    expect(screen.queryByRole('textbox', { name: 'Markdown' })).toBeNull();
-  } finally {
-    selection.removeAllRanges();
-  }
-  await user.tab();
-  expect(screen.getByRole('button', { name: 'click to edit' })).toHaveFocus();
-  await user.keyboard('{Enter}');
-  const editor = await openEditor();
-  append(editor, '\nPending line.');
-  state.failures.push(500);
-  await user.click(screen.getByRole('button', { name: 'Done' }));
-  expect(await screen.findByRole('button', { name: 'Retry' })).toBeInTheDocument();
-  expect(editor.state.sliceDoc()).toBe('Select this sentence.\nPending line.');
-  expect(screen.getByRole('button', { name: 'Done' })).toBeVisible();
-  await user.click(screen.getByRole('button', { name: 'Retry' }));
-  expect(await screen.findByText('Saved, version 2')).toBeInTheDocument();
-  append(editor, '\nLast line.');
-  await user.click(screen.getByRole('button', { name: 'Done' }));
-  expect(await screen.findByText('Select this sentence. Pending line. Last line.')).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'click to edit' })).toHaveFocus();
-  expect(screen.getByRole('heading', { name: 'Description' })).toHaveClass('sr-only');
-});
-
-it('opens a note page, names the agent\'s new version by its label, and Merge keeps both texts on the new base', async () => {
+it('opens a User story, names the agent\'s new version by its label, and Merge keeps both texts on the new base', async () => {
   const user = userEvent.setup();
   const state = sidecar(note, ['One.\n', 'Two.\n', 'Three.\n', 'Four.\n', NOTE_5]);
   /* The work item's note as the Library lists it: no writer, so a version
@@ -2597,11 +2566,9 @@ it("writes a pasted image's link into a Library page's draft, once the page's pr
 });
 
 it("writes an image pasted into a work item's description into the note's draft, in the words that say images can be added", async () => {
-  const user = userEvent.setup();
   sidecar(describedPaste, ['First sentence.']);
   const posted = storesImages(IMAGE_LINK);
   render(<WorkItemDescription notesPageId={describedPaste.page_id} />);
-  await user.click(await screen.findByText('First sentence.'));
   const view = await openEditor();
   act(() => view.contentDOM.blur());
   act(() => view.dispatch({ selection: { anchor: 'First '.length } }));
@@ -2612,11 +2579,9 @@ it("writes an image pasted into a work item's description into the note's draft,
 });
 
 it("writes an image dropped on a work item's description where it lands, and refuses one over the limit in the same words", async () => {
-  const user = userEvent.setup();
   sidecar(describedDrop, ['First sentence.']);
   const posted = storesImages(IMAGE_LINK);
   render(<WorkItemDescription notesPageId={describedDrop.page_id} />);
-  await user.click(await screen.findByText('First sentence.'));
   const view = await openEditor();
   act(() => view.contentDOM.blur());
   const huge = new File([new Uint8Array(4)], 'huge.png', { type: 'image/png' });
@@ -2630,7 +2595,6 @@ it("writes an image dropped on a work item's description where it lands, and ref
 });
 
 it("keeps a refusal that arrives after a description's drop on screen through the next keystroke", async () => {
-  const user = userEvent.setup();
   sidecar(describedRefusal, ['First sentence.']);
   const upload = hold();
   const pages = vi.mocked(authFetch).getMockImplementation()!;
@@ -2640,7 +2604,6 @@ it("keeps a refusal that arrives after a description's drop on screen through th
     return json({ detail: { error: 'disk_full' } }, 507);
   });
   render(<WorkItemDescription notesPageId={describedRefusal.page_id} />);
-  await user.click(await screen.findByText('First sentence.'));
   const view = await openEditor();
   act(() => view.contentDOM.blur());
   dropImage(view, 'First sentence.'.length, pngFile('shot.png'));
@@ -2654,27 +2617,25 @@ it("keeps a refusal that arrives after a description's drop on screen through th
 });
 
 it("saves a description open in Edit for a to-do's Start once a dropped image on its way has its link in the draft", async () => {
-  const user = userEvent.setup();
   const state = sidecar(describedStart, ['First sentence.']);
   const upload = hold();
   const posted = storesImages(IMAGE_LINK, upload.wait);
   render(<WorkItemDescription notesPageId={describedStart.page_id} />);
-  await user.click(await screen.findByText('First sentence.'));
   const view = await openEditor();
   act(() => view.contentDOM.blur());
   dropImage(view, 'First sentence.'.length, pngFile('shot.png'));
   await waitFor(() => expect(posted).toHaveLength(1));
 
-  let saved = false;
-  act(() => { void saveOpenPageEdit(describedStart.page_id).then(() => { saved = true; }); });
+  let saved: boolean | null = null;
+  act(() => { void saveOpenPageEdit(describedStart.page_id).then(landed => { saved = landed; }); });
   await settle();
   expect(state.saves).toEqual([]);
-  expect(saved).toBe(false);
+  expect(saved).toBeNull();
   await upload.release();
   await waitFor(() => expect(saved).toBe(true));
   expect(state.saves).toEqual([{ base_version: 1, body_markdown: `First sentence.![shot](${IMAGE_LINK})` }]);
-  /* A page with no edit open saves nothing. */
-  await saveOpenPageEdit('no-open-edit');
+  /* A page with no edit open saves nothing, and leaves nothing unsaved. */
+  expect(await saveOpenPageEdit('no-open-edit')).toBe(true);
   expect(state.saves).toHaveLength(1);
 });
 
@@ -2773,6 +2734,32 @@ it.each([
   await settledPageSaves(summary.page_id);
   expect(state.saves).toEqual([]);
   expect(readPageDraft(summary.page_id)?.text).toContain('![trace](' + IMAGE_LINK + ')');
+});
+
+it('counts a draft as unsaved while its image is on its way, though the page holds the text typed so far', async () => {
+  const summary = pastedThenLanded;
+  const state = sidecar(summary, [PAGE_1]);
+  const upload = hold();
+  const posted = storesImages(IMAGE_LINK, upload.wait);
+  const show = (head: number) => <LibraryPage {...pageProps} summary={{ ...summary, head_version: head }} />;
+  const page = render(show(1));
+  const view = await openEditor();
+  append(view, 'Mine.\n');
+  agentSaves(state, PAGE_1 + 'Mine.\n', { actor: YOU, base: 1 });
+  pasteImage(view.contentDOM, pngFile('trace.png'));
+  await waitFor(() => expect(posted).toHaveLength(1));
+  page.rerender(show(2));
+  await screen.findByRole('button', { name: 'Merge' });
+
+  let saved: boolean | null = null;
+  await act(async () => { saved = await saveOpenPageEdit(summary.page_id, { overNewer: false }); });
+  expect(saved).toBe(false);
+  expect(readPageDraft(summary.page_id)).toMatchObject({ baseVersion: 1, text: PAGE_1 + 'Mine.\n' });
+  await upload.release();
+  await waitFor(() => expect(readPageDraft(summary.page_id)?.text).toContain('![trace](' + IMAGE_LINK + ')'));
+  await act(async () => { saved = await saveOpenPageEdit(summary.page_id, { overNewer: false }); });
+  expect(saved).toBe(false);
+  expect(state.saves).toEqual([]);
 });
 
 it.each(['before', 'after'])('restores a delayed paste when a read-only file becomes writable %s upload finishes', async when => {

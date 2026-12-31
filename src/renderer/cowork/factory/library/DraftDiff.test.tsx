@@ -78,6 +78,21 @@ it('draws the stopped line as the edit\'s other notices draw theirs, with no ico
   expect(within(line).getByRole('button', { name: 'Back to the draft' })).toBeVisible();
 });
 
+it('offers Discard, with what to copy first, only while the draft can’t save over the signed plan', () => {
+  const onDiscard = vi.fn();
+  const diff = (discards: boolean) => <DraftDiff draft={DRAFT} theirs={stored(BUILD)} agent="Build" writerSessionId={BUILD.id} clashes={clashes()}
+    onClose={() => {}} onDiscard={discards ? onDiscard : undefined} />;
+  const { rerender } = render(diff(false));
+  expect(screen.queryByRole('button', { name: 'Discard' })).toBeNull();
+  expect(screen.queryByText(/^Copy what you want to keep first/)).toBeNull();
+  rerender(diff(true));
+  expect(screen.getByText('Copy what you want to keep first: Discard drops your draft and opens the newest version.')).toBeVisible();
+  /* The region keeps the stopped line's name alone. */
+  expect(screen.getByRole('region', { name: 'Merge stopped: you and Build changed the same lines. Each clash is marked.' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+  expect(onDiscard).toHaveBeenCalledOnce();
+});
+
 it('marks each clash on both sides of the diff, and names it to a screen reader at its first line', () => {
   render(<DraftDiff draft={DRAFT} theirs={stored(BUILD)} agent="Build" writerSessionId={BUILD.id} clashes={clashes()} onClose={() => {}} />);
   expect(clashLines('Your draft')).toEqual(['Clash: Run the login test 80 times before review.']);

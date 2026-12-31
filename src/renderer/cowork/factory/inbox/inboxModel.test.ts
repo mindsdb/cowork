@@ -624,6 +624,35 @@ describe('the snapshot', () => {
     expect(() => read(null, 7)).toThrow(MalformedBody);
   });
 
+  it('reads where a sub-session came from and what it reported, and neither on any other agent', () => {
+    const read = (fields: Record<string, unknown>) => parseInboxSnapshot({
+      epoch: 1, as_of_seq: 3, sessions: [{ ...agent('s1', null), ...fields }],
+    }).sessions[0];
+    const link = { parent_session_id: 'b1', root_agent: 'build', numbers: [1, 2], fork_of: null, may_write: true };
+    const sent = { asked_at: '2026-12-29T19:00:00Z', to: 'findings', arrived_at: null };
+    expect(read({ sub_session: link, sub_session_report: { ...sent, mail_id: null } })).toMatchObject({ sub_session: link, sub_session_report: sent });
+    expect(read({})).not.toHaveProperty('sub_session');
+    expect(read({})).not.toHaveProperty('sub_session_report');
+    for (const wrong of [{ numbers: [] }, { numbers: [0] }, { root_agent: 'sub_session' }, { may_write: null }]) {
+      expect(() => read({ sub_session: { ...link, ...wrong } })).toThrow(MalformedBody);
+    }
+    expect(() => read({ sub_session_report: { ...sent, to: 'nobody' } })).toThrow(MalformedBody);
+  });
+
+  it('drops a session whose start failed once another start takes its number', () => {
+    const start = (id: string, minute: number, fields: Partial<InboxAgent>) => ({
+      ...agent(id, workItemUuid(1)), flow_agent: 'sub_session', launched_at: `2026-12-29T19:0${minute}:00Z`,
+      sub_session: { parent_session_id: 'b1', root_agent: 'build', numbers: [1, 2], fork_of: null, may_write: true }, ...fields,
+    });
+    const failed = { state: 'failed', group: 'stopped', conversation_count: 0 } as const;
+    const shown = (...sessions: unknown[]) => parseInboxSnapshot({ epoch: 1, as_of_seq: 3, sessions }).sessions.map(row => row.session_id);
+    expect(shown(start('first', 1, failed))).toEqual(['first']);
+    expect(shown(start('first', 1, failed), start('second', 2, failed))).toEqual(['second']);
+    expect(shown(start('first', 1, failed), start('second', 2, {}))).toEqual(['second']);
+    /* It failed after it had started, so its work is its own. */
+    expect(shown(start('first', 1, { ...failed, conversation_count: 1 }), start('second', 2, {}))).toEqual(['first', 'second']);
+  });
+
   it('reads the stops approved in the attempts an agent continues, and none where the sidecar sends none', () => {
     const read = (stops: unknown) => parseInboxSnapshot({ epoch: 1, as_of_seq: 3, sessions: [
       { ...agent('s1', null), approved_stops: stops },
@@ -812,7 +841,8 @@ describe('the snapshot', () => {
     const [status, , relation] = update.changes;
 
     it.each([
-      ticket, { ...ticket, team_name: 'Engineering', published: { title: 'Fix the login test', description: 'CI fails.' } },
+      ticket, { ...ticket, story_version: 3 }, { ...ticket, story_version: 3, replaces_story: true },
+      { ...ticket, team_name: 'Engineering', published: { title: 'Fix the login test', description: 'CI fails.' } },
       parts, { ...parts, team_name: 'Engineering' }, update, { ...update, team_name: 'Engineering' },
     ])('reads the whole change it approves (%j)', write => {
       expect(parseLinearWrite(write)).toEqual(write);
@@ -820,9 +850,10 @@ describe('the snapshot', () => {
       expect(parseInboxSnapshot({ ...fourGroups(), open_asks: [open] }).open_asks[0].linear_write).toEqual(write);
     });
 
-    it("leaves out the team's name and the approved text that the sidecar leaves out", () => {
-      for (const write of [ticket, { ...ticket, team_name: null, published: null }]) {
+    it("leaves out the team's name, the User story's version and the approved text that the sidecar leaves out", () => {
+      for (const write of [ticket, { ...ticket, team_name: null, story_version: null, published: null }]) {
         const read = parseLinearWrite(write);
+        expect(read).not.toHaveProperty('story_version');
         expect(read).not.toHaveProperty('team_name');
         expect(read).not.toHaveProperty('published');
       }
@@ -832,7 +863,7 @@ describe('the snapshot', () => {
     /* The card would offer a write it can't show. */
     it.each([
       { ...ticket, kind: 'comment' }, { ...ticket, team: '' }, { ...ticket, team_name: 7 }, { ...ticket, title: '' }, { ...ticket, description: null },
-      { ...ticket, priority: 5 }, { ...ticket, published: 'CI fails.' }, { ...ticket, published: { title: 'Fix the login test' } },
+      { ...ticket, priority: 5 }, { ...ticket, story_version: '3' }, { ...ticket, replaces_story: 'true' }, { ...ticket, published: 'CI fails.' }, { ...ticket, published: { title: 'Fix the login test' } },
       { ...parts, priority: undefined }, { ...parts, parent: undefined }, { ...parts, parts: [] }, { ...parts, parts: [{ ...parts.parts[0], label: '' }] },
       { ...update, issue: null }, { ...update, changes: [] }, { ...update, changes: [{ ...status, label: 'assignee' }] },
       { ...update, changes: [{ ...status, after: undefined }] },
@@ -842,6 +873,21 @@ describe('the snapshot', () => {
     ])('rejects a write out of shape (%j)', write => {
       expect(() => parseLinearWrite(write)).toThrow(MalformedBody);
     });
+  });
+
+  it("reads the coordinator's notes for Plan as it wrote them, also with no suggestion, and none from an older sidecar", () => {
+    const read = (notes: unknown) => parseInboxSnapshot({ ...fourGroups(), work_items: [{ ...workItem(1), suggestion: null, coordinator_notes: notes }] })
+      .work_items[0].coordinator_notes;
+    const notes = '- The test waits on a fixed port.\n- Ask about the timeout.';
+    expect([read(notes), read(null), read(undefined)]).toEqual([notes, null, undefined]);
+    for (const value of [3, [notes]]) expect(() => read(value), String(value)).toThrow(MalformedBody);
+  });
+
+  it("reads the version of the User story that holds the signed plan, and none before a sign-off or from an older sidecar", () => {
+    const read = (signed: unknown) => parseInboxSnapshot({ ...fourGroups(), work_items: [{ ...workItem(1), signed_story_version: signed }] })
+      .work_items[0].signed_story_version;
+    expect([read(3), read(null), read(undefined)]).toEqual([3, null, undefined]);
+    for (const value of ['3', 1.5, -1]) expect(() => read(value), String(value)).toThrow(MalformedBody);
   });
 
   it("reads whether a work item's Linear ticket can still be created, and rejects a work item that doesn't say", () => {

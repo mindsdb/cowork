@@ -185,6 +185,7 @@
     "needsYouFor": "需要你处理 · {time}",
     "inProgressFor": "进行中 · {time}",
     "todo": "待办事项",
+    "todoDraft": "草稿",
     "done": "已完成",
     "markedDone": "已完成 · 已标记为完成",
     "dropped": "已放弃",
@@ -267,18 +268,19 @@
     "debug": "调试",
     "answer": "回答",
     "pr_review": "PR 审查",
-    "coordinator": "协调员"
+    "coordinator": "协调员",
+    "sub_session": "会话",
+    "sub_session_numbered": "会话 {number}"
   },
   "steps": {
-    "draft": "草稿",
-    "ticket_draft": "工单草稿",
+    "draft": "调研",
+    "ticket_draft": "撰写计划",
     "sign_off": "签核",
     "create_ticket": "创建工单",
     "plan": "构建计划",
     "code": "代码",
     "fix_plan": "修复计划",
     "push_fixes": "推送修复",
-    "ask_for_reviews": "请求评审",
     "reproduce": "复现",
     "find_cause": "查找原因",
     "plan_fix": "修复计划",
@@ -465,7 +467,7 @@
     "rightHalf": "智能体、调查结果和详细信息",
     "waits": "需要你处理的事项",
     "findingsFailed": "无法加载此工作项的调查结果。",
-    "descriptionFailed": "无法加载描述的历史记录。",
+    "descriptionFailed": "无法加载用户故事的历史记录。",
     "loadError": "无法加载此工作项。",
     "activityFailed": "无法加载此工作项的动态。",
     "detailsSummary": "ID、来源、仓库、部分",
@@ -473,7 +475,7 @@
       "todo": "待办"
     },
     "cards": {
-      "description": "描述",
+      "description": "用户故事",
       "findings": "调查结果",
       "properties": "属性",
       "stages": "阶段",
@@ -522,7 +524,7 @@
         "agents": "智能体",
         "findings": "调查结果",
         "comments": "评论",
-        "description": "描述"
+        "description": "用户故事"
       },
       "today": "今天",
       "empty": "这里还没有内容。",
@@ -538,9 +540,9 @@
       "youPausedAnAgent": "你暂停了某个智能体",
       "endedWithoutHandoff": "{agent} 已结束，未进行交接",
       "wrote": "{agent} 写了 {title}",
-      "description": "{agent} 为描述添加了备注",
+      "description": "{agent} 更新了用户故事",
       "commented": "你评论了 {title}",
-      "commentedOnDescription": "你评论了描述",
+      "commentedOnDescription": "你评论了用户故事",
       "commentedOnPage": "你评论了一个页面",
       "youCommented": "你发表了评论",
       "created": "你创建了此工作项",
@@ -560,8 +562,7 @@
       }
     },
     "description": {
-      "addedBy": "{agent}，{time}：",
-      "none": "还没有描述。"
+      "none": "还没有用户故事。"
     },
     "controls": {
       "notOpen": "此工作项不在进行中。",
@@ -570,7 +571,6 @@
     },
     "deniedDraft": {
       "title": "已拒绝草稿 PR。未推送任何更改。",
-      "revise": "附上备注并退回",
       "review": "无需 PR 即可审查",
       "local": "将直接审查本地更改，无需创建 PR。",
       "changed": "此草稿 PR 请求已更改。请查看最新请求。"
@@ -625,7 +625,7 @@
       "pick": "在项目设置中选择一个"
     },
     "mode": {
-      "autoNote": "自动模式只回答从现在起打开的内容，且仅在 MindsHub 上运行。使用你自己的登录或密钥时，进入收件箱的内容仍需要你处理。无论使用哪种登录，从现在起启动的每个 Claude Code 智能体都会以 Claude Code 的 auto 模式运行，由该模式决定它能决定的请求。Linear、GitHub 和 push 仍需要你处理。只有当提案和工作类型对应的设置行都选择了 MindsHub 上的运行环境时，自动模式才会启动下一个智能体。如果该行不可用，则采用默认设置。对于在 MindsHub 上运行的智能体，自动模式仍可批准计划、确认工作并用建议选项回答问题。"
+      "autoNote": "自动模式只回答从现在起打开的内容，且仅在 MindsHub 上运行。使用你自己的登录或密钥时，进入收件箱的内容仍需要你处理。无论使用哪种登录，从现在起启动的每个 Claude Code 智能体都会以 Claude Code 的 auto 模式运行，由该模式决定它能决定的请求。写入 Linear 和 GitHub 以及 push 仍需要你处理。只有当提案和工作类型对应的设置行都选择了 MindsHub 上的运行环境时，自动模式才会启动下一个智能体。如果该行不可用，则采用默认设置。对于在 MindsHub 上运行的智能体，自动模式仍可批准计划、确认工作并用建议选项回答问题。"
     },
     "startCard": {
       "kind": "类型",
@@ -655,7 +655,9 @@
         "start_work": "“规划”会阅读工作项，并起草一份计划供你签核。",
         "pr_review": "“PR 审查”会阅读该拉取请求，并起草一份审查意见供你签核。",
         "review": "“审查”会阅读你的拉取请求，并起草一份修复计划供你签核。"
-      }
+      },
+      "notes": "协调员的备注",
+      "notesReading": "这是协调员的理解，不是你的原话。"
     },
     "planLine": {
       "approved": "{agent} 还没有收到你对计划的批准。",

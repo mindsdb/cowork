@@ -1,12 +1,12 @@
 /*
  * What a work item's page shows, worked out from the Inbox's entry, the
- * snapshot's costs, the Library's pages on the work item, the description's
+ * snapshot's costs, the Library's pages on the work item, the User story's
  * versions and the work item's history (useWorkItemHistory), with no
  * drawing: the agents grouped by state with each one's state words, the
  * Findings card's pages,
  * the Stages card's rows, the Time and cost card's sums and shares, the
- * Activity timeline with its filters, and the labels over the description's
- * blocks that agents added. WorkItemPage draws it.
+ * Activity timeline with its filters, and the line it quotes from each block
+ * an agent added to the User story. WorkItemPage draws it.
  */
 import {
   LAUNCH_FAILED_REASONS, PROPOSAL_LAUNCH_MODES, REPORT_WRITTEN_KIND, isOneOf,
@@ -21,9 +21,10 @@ import { agentPart, buildsAPart } from '../../../../shared/factory-worktree';
 import type { DotState } from '../parts/StateDot';
 import type { PartTimeKind } from '../parts/PartTime';
 import {
-  BLOCKING_ASK_KINDS, isAgentHarness, type AgentGroup, type InboxAgent, type InboxEntry,
+  BLOCKING_ASK_KINDS, everyAsk, isAgentHarness, type AgentGroup, type InboxAgent, type InboxEntry,
   type InboxSnapshot, type SessionCost,
 } from './inboxModel';
+import { sessionsByParent, sessionsUnder } from '../subSessions/sessionTree';
 import type { PartsCount } from './progress';
 import { openedHandoff } from './handoffEvents';
 import { agentChip, agentDot, type AgentChipState } from './agentControl';
@@ -77,6 +78,17 @@ export interface AgentRowView {
   /* The agents that build the parts of its split, nested under its row,
      in their parts' order; empty on every other row. */
   parts: PartRowView[];
+  /* The sessions started from its work, and from theirs, nested under its row
+     after its parts. */
+  sessions: SessionRowView[];
+}
+
+/* A session, as a row nested under the agent it was started from. */
+export interface SessionRowView extends Omit<AgentRowView, 'parts' | 'sessions'> {
+  /* 1 for a session started from the agent or the part whose row leads it. */
+  depth: number;
+  /* The agent it was started from. */
+  parent: InboxAgent;
 }
 
 /* A part's agent, as a row nested under the agent that split the work
@@ -102,7 +114,7 @@ export interface AgentGroupView {
   rows: AgentRowView[];
 }
 
-/* The work item's findings: its Library pages but its own description,
+/* The work item's findings: its Library pages but its own User story,
    newest first. */
 export function workItemFindings(entry: Pick<InboxEntry, 'item'>, pages: readonly PageSummary[]): PageSummary[] {
   const { item } = entry;
@@ -160,7 +172,7 @@ export function partParents(entry: Pick<InboxEntry, 'item' | 'agents'>): Map<str
    or paused agent whose Send back's redo waits on the user's Start reads
    Sent back. */
 function agentRow(place: AgentPlace, agent: InboxAgent, snapshot: InboxSnapshot | null,
-  events: readonly WorkItemEvent[] | null): Omit<AgentRowView, 'parts'> {
+  events: readonly WorkItemEvent[] | null): Omit<AgentRowView, 'parts' | 'sessions'> {
   const asks = snapshot?.open_asks ?? [];
   const work = agentWork(agent, place, asks);
   const chip = agentChip(agent, work);
@@ -182,7 +194,7 @@ function agentRow(place: AgentPlace, agent: InboxAgent, snapshot: InboxSnapshot 
    Paused included, so the row says why the part stopped and offers Run
    again; once Run again starts the agent, the row reads the agent's own state again. */
 function partRow(place: AgentPlace, agent: InboxAgent, snapshot: InboxSnapshot | null,
-  events: readonly WorkItemEvent[] | null): PartRowView {
+  events: readonly WorkItemEvent[] | null): Omit<PartRowView, 'sessions'> {
   const row = agentRow(place, agent, snapshot, events);
   const part = agentPart(place.item, agent);
   const failed = part?.state === 'failed' && (row.group === 'done' || row.state.kind === 'paused');
@@ -207,20 +219,28 @@ function byLabel(a: PartRowView, b: PartRowView): number {
    it (GROUP_ORDER), so Done lists the latest end first. A part's agent never
    fills a group: its row nests under the agent that split the work
    (partParents), in that agent's group. The agents' pages show once, in the
-   Findings card (workItemFindings), never under an agent. `events` is the
-   work item's history, or null before it has loaded. */
+   Findings card (workItemFindings), never under an agent. A session nests the
+   same way under the agent it was started from, whatever its own state, and
+   stands on its own only when that agent isn't on the work item. `events` is
+   the work item's history, or null before it has loaded. */
 export function agentGroups(entry: Pick<InboxEntry, 'item' | 'agents'>, snapshot: InboxSnapshot | null,
   events: readonly WorkItemEvent[] | null): AgentGroupView[] {
   const parents = partParents(entry);
+  const children = sessionsByParent(entry.agents);
+  const listed = new Set(entry.agents.map(agent => agent.session_id));
+  const sessionRows = (root: InboxAgent): SessionRowView[] => sessionsUnder(root, children)
+    .map(({ agent, parent, depth }) => ({ ...agentRow(entry, agent, snapshot, events), parent, depth }));
   const nested = new Map<string, PartRowView[]>();
   for (const agent of entry.agents) {
     const parent = parents.get(agent.session_id);
     if (!parent) continue;
-    nested.set(parent.session_id, [...nested.get(parent.session_id) ?? [], partRow(entry, agent, snapshot, events)]);
+    nested.set(parent.session_id, [...nested.get(parent.session_id) ?? [], { ...partRow(entry, agent, snapshot, events), sessions: sessionRows(agent) }]);
   }
-  const rows = entry.agents.filter(agent => !parents.has(agent.session_id)).map((agent): AgentRowView => ({
+  const nests = (agent: InboxAgent) => parents.has(agent.session_id) || agent.sub_session !== undefined && listed.has(agent.sub_session.parent_session_id);
+  const rows = entry.agents.filter(agent => !nests(agent)).map((agent): AgentRowView => ({
     ...agentRow(entry, agent, snapshot, events),
     parts: [...nested.get(agent.session_id) ?? []].sort(byLabel),
+    sessions: sessionRows(agent),
   }));
   return AGENT_ROW_GROUPS.flatMap(group => {
     const shown = rows.filter(row => row.group === group).sort((a, b) => GROUP_ORDER[ROW_ORDER[group]](a.agent, b.agent));
@@ -308,7 +328,7 @@ export function wholeCents(amounts: readonly number[]): number[] {
    has no row of its own: its time and cost count in the row of the agent it
    nests under (partParents), which shows no cost only when none of them has
    one. */
-export function costSummary(entry: Pick<InboxEntry, 'item' | 'agents' | 'asks'>, costs: readonly SessionCost[]): CostSummary {
+export function costSummary(entry: Pick<InboxEntry, 'item' | 'agents' | 'asks' | 'sessions'>, costs: readonly SessionCost[]): CostSummary {
   const bySession = new Map(costs.map(cost => [cost.session_id, cost]));
   const parents = partParents(entry);
   const rows = new Map<string, { agent: InboxAgent; usd: number | null; workSeconds: number }>();
@@ -326,11 +346,12 @@ export function costSummary(entry: Pick<InboxEntry, 'item' | 'agents' | 'asks'>,
   const priced = [...rows.values()].sort((a, b) => (b.usd ?? -1) - (a.usd ?? -1));
   const amounts = wholeCents(priced.map(row => row.usd ?? 0));
   const usd = amounts.reduce((sum, amount) => sum + amount, 0);
+  const asks = everyAsk(entry);
   const shares = wholeShares(amounts);
   return {
     workSeconds: priced.reduce((sum, row) => sum + row.workSeconds, 0),
     usd,
-    rows: priced.map((row, index) => ({ agent: row.agent, work: agentWork(row.agent, entry, entry.asks), usd: row.usd === null ? null : amounts[index],
+    rows: priced.map((row, index) => ({ agent: row.agent, work: agentWork(row.agent, entry, asks), usd: row.usd === null ? null : amounts[index],
       share: row.usd === null || usd <= 0 ? null : shares[index], workSeconds: row.workSeconds })),
   };
 }
@@ -346,7 +367,7 @@ export type EntryAgent = Pick<InboxAgent, 'name' | 'flow_agent'>;
 export type LaunchedPick = Pick<InboxAgent, 'harness' | 'pick'>;
 
 /* The page a comment's send was made from, as its heading names it: a page
-   the work item lists, by its title; the work item's description; or a
+   the work item lists, by its title; the work item's User story; or a
    page the work item no longer lists, such as one in the Trash or one
    moved to another work item. */
 export type CommentPage = { on: 'page'; title: string } | { on: 'description' } | { on: 'other' };
@@ -381,11 +402,11 @@ export function inFilter(entry: ActivityEntry, filter: ActivityFilter): boolean 
   return filter === 'all' || FILTER_OF[entry.type] === filter;
 }
 
-/* A description version an agent saved, with each block it added
-   (addedBlocks). */
+/* A User story version an agent saved, with the line Activity quotes for
+   each block it added (addedBlocks). */
 export interface DescriptionChange {
   version: PageVersion;
-  blocks: AddedBlock[];
+  blocks: string[];
 }
 
 /* The work item's history as its page read it (useWorkItemHistory). */
@@ -438,7 +459,7 @@ function windowStops(events: readonly WorkItemEvent[]): Set<string> {
   return new Set(events.flatMap(event => (event.kind === 'stop.requested' && event.source === 'window' ? stopAttempt(event) ?? [] : [])));
 }
 
-/* The page a comment names: the work item's description, else the page the
+/* The page a comment names: the work item's User story, else the page the
    work item lists, among `pages`, the work item's pages but its
    description (workItemFindings). */
 function commentPage(item: Pick<WorkItem, 'notes_page_id'>, pages: readonly PageSummary[], pageId: string): CommentPage {
@@ -541,7 +562,7 @@ export function pageAgent(page: Pick<PageSummary, 'writer_session_id' | 'writer_
 }
 
 /* The Activity timeline, newest first: the open asks, the agents' launches,
-   Stops and ends, the comments, a to-do's included, each finding, each description version an
+   Stops and ends, the comments, a to-do's included, each finding, each User story version an
    agent saved, and the work item's creation, by `creator` when an agent
    captured it. An open ended card stays out, since its agent's end entry
    already says the agent ended without a hand-off. Before the history has
@@ -551,7 +572,7 @@ export function pageAgent(page: Pick<PageSummary, 'writer_session_id' | 'writer_
    Entries at the same time keep that order. `reader` is the signed-in
    person's user id in org mode, where a teammate can read the work item, and
    null on the desktop, whose events are all its one person's. */
-export function activityEntries(entry: Pick<InboxEntry, 'item' | 'agents' | 'asks'>, findings: readonly PageSummary[],
+export function activityEntries(entry: Pick<InboxEntry, 'item' | 'agents' | 'asks' | 'sessions'>, findings: readonly PageSummary[],
   description: readonly DescriptionChange[], creator?: InboxAgent, history: ActivityHistory = NO_HISTORY,
   reader: string | null = null): ActivityEntry[] {
   const agents = new Map(entry.agents.map(agent => [agent.session_id, agent]));
@@ -562,9 +583,10 @@ export function activityEntries(entry: Pick<InboxEntry, 'item' | 'agents' | 'ask
      when the session ends (agent_ended in cowork-server's
      cowork/factory/handoffs.py), whatever the agent's row says, and a
      Failed or Interrupted row stays so at that end (session_state.py). */
-  const endedCards = new Map(entry.asks.flatMap(ask => (isEndedCard(ask) && ask.session_id ? [[ask.session_id, ask] as const] : [])));
+  const asks = everyAsk(entry);
+  const endedCards = new Map(asks.flatMap(ask => (isEndedCard(ask) && ask.session_id ? [[ask.session_id, ask] as const] : [])));
   const entries: ActivityEntry[] = [
-    ...entry.asks.filter(ask => !isEndedCard(ask)).map((ask): ActivityEntry => ({ type: 'ask', key: 'ask:' + ask.ask_id,
+    ...asks.filter(ask => !isEndedCard(ask)).map((ask): ActivityEntry => ({ type: 'ask', key: 'ask:' + ask.ask_id,
       at: ask.opened_at, ask, agent: ask.session_id ? agents.get(ask.session_id) : undefined })),
     ...entry.agents.flatMap((agent): ActivityEntry[] => {
       const card = endedCards.get(agent.session_id);
@@ -597,7 +619,7 @@ export function activityEntries(entry: Pick<InboxEntry, 'item' | 'agents' | 'ask
       return [{ type: 'finding', key: 'finding:' + page.page_id, at, page, agent: pageAgent(page, agents) }];
     }),
     ...description.map(({ version, blocks }): ActivityEntry => ({ type: 'description', key: 'description:' + version.version,
-      at: version.created_at, version, added: blocks[0]?.quote ?? null, agent: versionAgent(version, agents) })),
+      at: version.created_at, version, added: blocks[0] ?? null, agent: versionAgent(version, agents) })),
     { type: 'created', key: 'created', at: entry.item.created_at, agent: creator },
   ];
   return entries
@@ -606,26 +628,15 @@ export function activityEntries(entry: Pick<InboxEntry, 'item' | 'agents' | 'ask
     .map(({ row }) => row);
 }
 
-/* A line's opening markers that a label goes after: indentation, quote
-   marks, a list item's marker, and a task's box after that marker. */
+/* A line's opening markers: indentation, quote marks, a list item's marker,
+   and a task's box after that marker. */
 const LINE_MARKERS = /^ {0,3}(?:>[ \t]?)*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+(?:\[[ xX]\][ \t]+)?)?/;
-/* What a label must not go before: a heading's hashes, whose text names the
-   heading's address, a table row, HTML, a box with no list marker before
-   it, and a thematic break. */
-const UNLABELED = /^(?:#{1,6}(?:\s|$)|\||<|\[[ xX]\]\s|([-*_])(?:[ \t]*\1){2,}[ \t]*$)/;
+/* What starts a line that holds no words of its own: a heading's hashes, a
+   table row, HTML, a box with no list marker before it, and a thematic
+   break. */
+const NO_WORDS = /^(?:#{1,6}(?:\s|$)|\||<|\[[ xX]\]\s|([-*_])(?:[ \t]*\1){2,}[ \t]*$)/;
 /* A line that opens or closes a fenced code or math block. */
 const FENCE = /^ {0,3}(`{3,}|~{3,}|\$\$)/;
-/* A line that ends its own block, so a line under it starts a new one: a
-   heading, or a thematic break, which `---` also is as a heading's
-   underline. */
-const ENDS_BLOCK = /^ {0,3}(?:#{1,6}(?:[ \t]|$)|([-*_])(?:[ \t]*\1){2,}[ \t]*$)/;
-/* A line that a paragraph over it takes in: indented code, which can't
-   interrupt a paragraph, and a heading's underline, which turns the
-   paragraph into a heading. */
-const JOINS_ABOVE = /^(?: {4}|\t| {0,3}(?:=+|-+)[ \t]*$)/;
-/* A table's delimiter row, after its opening pipe. */
-const DELIMITER_CELLS = /^:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
-
 /* An opening marker with an info string inside a code sample is content. */
 function closesFence(line: string, fence: string): boolean {
   const marker = FENCE.exec(line);
@@ -650,98 +661,13 @@ function outsideFences(lines: readonly string[]): boolean[] {
   });
 }
 
-/* For each line, how many lines above it read the same, trimmed, so a label
-   finds its own copy of a line the description holds more than once. */
-function occurrences(lines: readonly string[]): number[] {
-  const counts = new Map<string, number>();
-  return lines.map(line => {
-    const trimmed = line.trim();
-    const count = counts.get(trimmed) ?? 0;
-    counts.set(trimmed, count + 1);
-    return count;
-  });
-}
-
-/* Where a label goes in a line outside a fenced block: after its quote,
-   list and task marks. Null for a line that takes none: a blank one, an
-   indented code line, or one that starts a heading, a table, HTML, a box
-   with no list marker or a thematic break. */
-function labelOffset(line: string): number | null {
-  if (/^( {4}|\t)/.test(line)) return null;
-  const at = LINE_MARKERS.exec(line)![0].length;
-  const rest = line.slice(at);
-  return !rest.trim() || UNLABELED.test(rest) ? null : at;
-}
-
-/* Where a label goes in a table row outside a fenced block: in its first
-   cell, after the row's opening pipe. Null for a line that is no such row,
-   and for a table's delimiter row. */
-function cellOffset(line: string): number | null {
-  if (/^( {4}|\t)/.test(line)) return null;
-  const marks = LINE_MARKERS.exec(line)![0].length;
-  const pipe = /^\|[ \t]*/.exec(line.slice(marks));
-  if (!pipe) return null;
-  const at = marks + pipe[0].length;
-  return DELIMITER_CELLS.test(line.slice(at)) ? null : at;
-}
-
-/* Whether a label can go on the blank line above line `index` as a
-   paragraph of its own that leaves every block where it was: the line above
-   that blank line ends its own block, is blank, or is none, and line
-   `index` doesn't run on from a paragraph over it. A table, a fence, a
-   heading and HTML each start their own block under the label. */
-function labelGoesAbove(lines: readonly string[], outside: readonly boolean[], index: number): boolean {
-  const blank = index - 1;
-  if (blank < 0 || !outside[blank] || lines[blank].trim() || !lines[index].trim() || JOINS_ABOVE.test(lines[index])) return false;
-  const above = blank - 1;
-  /* A line inside a fence over a blank line outside every fence is the
-     fence's closing line. */
-  return above < 0 || !lines[above].trim() || !outside[above] || ENDS_BLOCK.test(lines[above]);
-}
-
-/* Where a block's label goes: at the start of a line, after its quote, list
-   and task marks ('line'); in the first cell of a table row ('cell'); on
-   the blank line above a line ('above'); or outside the Markdown, where the
-   reader draws it before the block that starts on a line ('block',
-   blockLabelLines). */
-export type LabelPlace = 'line' | 'cell' | 'above' | 'block';
-
-/* Where a block's label goes in a body: the line, trimmed, that the label
-   goes on, or under for a label on the blank line above it; how many lines
-   above that line in the body read the same, trimmed; and the label's
-   place. An append leaves every line above it where it was, so the spot
-   finds the same line in each later version. */
-export interface LabelSpot {
-  line: string;
-  occurrence: number;
-  place: LabelPlace;
-}
-
-/* A block a version added: the line Activity quotes, and where its label
-   goes (labelSpot). */
-export interface AddedBlock {
-  quote: string;
-  spot: LabelSpot;
-}
-
-/* Where the label of the block on lines `first` to `last` goes: before its
-   first line outside a fenced block that a label can go before, so a
-   heading's block is labeled on the paragraph under it. Else, whichever
-   comes first in the block: the blank line above a line of it, where the
-   label stands as a paragraph of its own (labelGoesAbove), as over a table
-   or a code block, or the first cell of a table row. Else, as for a code
-   block or a lone heading under a paragraph, before the block's first line,
-   outside its Markdown. */
-function labelSpot(lines: readonly string[], outside: readonly boolean[], seen: readonly number[], first: number,
-  last: number): LabelSpot {
-  const spot = (index: number, place: LabelPlace): LabelSpot => ({ line: lines[index].trim(), occurrence: seen[index], place });
-  const indexes = Array.from({ length: last - first + 1 }, (_, offset) => first + offset);
-  const start = indexes.find(index => outside[index] && labelOffset(lines[index]) !== null);
-  if (start !== undefined) return spot(start, 'line');
-  const above = indexes.find(index => labelGoesAbove(lines, outside, index)) ?? Infinity;
-  const cell = indexes.find(index => outside[index] && cellOffset(lines[index]) !== null) ?? Infinity;
-  if (above < Infinity && above <= cell) return spot(above, 'above');
-  return cell < Infinity ? spot(cell, 'cell') : spot(first, 'block');
+/* Whether a line outside a fenced block has words after its quote, list and
+   task marks: not a blank line, an indented code line, or one that starts a
+   heading, a table, HTML, a box with no list marker or a thematic break. */
+function holdsWords(line: string): boolean {
+  if (/^( {4}|\t)/.test(line)) return false;
+  const rest = line.slice(LINE_MARKERS.exec(line)![0].length);
+  return Boolean(rest.trim()) && !NO_WORDS.test(rest);
 }
 
 /* The first and last lines of each block of `after` that `before` doesn't
@@ -768,89 +694,25 @@ function addedRanges(before: string, after: string, lines: readonly string[]): [
   return filled.length ? [[filled[0], filled[filled.length - 1]]] : [];
 }
 
-/* Each block of `after` that `before` doesn't hold (addedRanges), with the
-   line Activity quotes and where its label goes (labelSpot). Activity
-   quotes the line the label goes before, else the block's first line, or,
-   for a block that opens a fence, the fence's first line with words. */
-export function addedBlocks(before: string, after: string): AddedBlock[] {
+/* The line Activity quotes for each block of `after` that `before` doesn't
+   hold (addedRanges): the block's first line of words outside a fenced
+   block, so a heading's block is quoted by the paragraph under it. A block
+   with no such line is quoted by its first line, or, when it opens a fence,
+   by the fence's first line with words. */
+export function addedBlocks(before: string, after: string): string[] {
   before = normalizeLineBreaks(before, '\n');
   after = normalizeLineBreaks(after, '\n');
   const lines = after.split('\n');
   const outside = outsideFences(lines);
-  const seen = occurrences(lines);
   return addedRanges(before, after, lines).map(([first, last]) => {
-    const spot = labelSpot(lines, outside, seen, first, last);
-    if (spot.place === 'line') return { quote: spot.line, spot };
+    const words = lines.slice(first, last + 1).find((line, offset) => outside[first + offset] && holdsWords(line));
+    if (words !== undefined) return words.trim();
     const marker = FENCE.exec(lines[first])?.[1];
     const fenced = marker ? lines.slice(first + 1, last + 1) : [];
     const close = marker ? fenced.findIndex(line => closesFence(line, marker)) : -1;
     const inFence = fenced.slice(0, close < 0 ? undefined : close).find(line => line.trim());
-    return { quote: (inFence ?? lines[first]).trim(), spot };
+    return (inFence ?? lines[first]).trim();
   });
-}
-
-/* A label over the block whose spot it names (addedBlocks). */
-export interface BlockLabel extends LabelSpot {
-  label: string;
-}
-
-function escapeMarkdown(text: string): string {
-  return text.replace(/[\\`*_{}[\]()#+\-.!|<>~$&]/g, '\\$&');
-}
-
-/* For each line of `body`, the label whose spot is that line, where the
-   first label for a spot wins. */
-function labelsByLine(body: string, labels: readonly BlockLabel[]): (BlockLabel | undefined)[] {
-  const spotKey = (line: string, occurrence: number) => occurrence + '\n' + line;
-  const pending = new Map<string, BlockLabel>();
-  for (const label of labels) {
-    const key = spotKey(label.line, label.occurrence);
-    if (!pending.has(key)) pending.set(key, label);
-  }
-  const lines = normalizeLineBreaks(body, '\n').split('\n');
-  const seen = occurrences(lines);
-  return lines.map((line, index) => (line.trim() ? pending.get(spotKey(line.trim(), seen[index])) : undefined));
-}
-
-/* The description's Markdown with each label, in bold, at its spot: at the
-   start of its line after the line's quote, list and task marks, in a table
-   row's first cell, or on the blank line above its line, so the reader
-   draws "Build, 12 min ago:" before the words. A label goes only where its
-   spot still takes one in this body, and the first label for a spot wins.
-   A label that goes outside the Markdown waits for blockLabelLines. Every
-   line stays on its own line number, so the reader's line addresses still
-   hold. */
-export function labelBlocks(body: string, labels: readonly BlockLabel[]): string {
-  if (!labels.length) return body;
-  const lines = normalizeLineBreaks(body, '\n').split('\n');
-  const outside = outsideFences(lines);
-  const labeled = [...lines];
-  labelsByLine(body, labels).forEach((label, index) => {
-    if (!label || label.place === 'block') return;
-    const line = lines[index];
-    const bold = '**' + escapeMarkdown(label.label) + '**';
-    if (label.place === 'above') {
-      if (labelGoesAbove(lines, outside, index)) labeled[index - 1] = bold;
-      return;
-    }
-    const at = !outside[index] ? null : label.place === 'line' ? labelOffset(line) : cellOffset(line);
-    if (at !== null) labeled[index] = line.slice(0, at) + bold + ' ' + line.slice(at);
-  });
-  return labeled.join('\n');
-}
-
-/* The labels that go outside the description's Markdown ('block'), each by
-   the number of its line in `body`, counted from 1 as the reader's
-   `data-line` counts, for the reader to draw before the block that starts
-   on that line (MarkdownContent's lineLabels). labelBlocks moves no line, so
-   the numbers hold in its Markdown too. */
-export function blockLabelLines(body: string, labels: readonly BlockLabel[]): Map<number, string> {
-  const found = new Map<number, string>();
-  if (!labels.length) return found;
-  labelsByLine(body, labels).forEach((label, index) => {
-    if (label?.place === 'block') found.set(index + 1, label.label);
-  });
-  return found;
 }
 
 /* A Markdown line as its words: no list marker, task box, quote mark or

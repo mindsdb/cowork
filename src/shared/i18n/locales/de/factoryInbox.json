@@ -185,6 +185,7 @@
     "needsYouFor": "Braucht Sie · {time}",
     "inProgressFor": "In Bearbeitung · {time}",
     "todo": "To-do",
+    "todoDraft": "Entwurf",
     "done": "Erledigt",
     "markedDone": "Erledigt · als erledigt markiert",
     "dropped": "Verworfen",
@@ -267,18 +268,19 @@
     "debug": "Fehlersuche",
     "answer": "Antwort",
     "pr_review": "PR-Prüfung",
-    "coordinator": "Koordination"
+    "coordinator": "Koordination",
+    "sub_session": "Sitzung",
+    "sub_session_numbered": "Sitzung {number}"
   },
   "steps": {
-    "draft": "Entwurf",
-    "ticket_draft": "Ticketentwurf",
+    "draft": "Recherche",
+    "ticket_draft": "Plan schreiben",
     "sign_off": "Freigabe",
     "create_ticket": "Ticket erstellen",
     "plan": "Umsetzungsplan",
     "code": "Code",
     "fix_plan": "Korrekturplan",
     "push_fixes": "Korrekturen pushen",
-    "ask_for_reviews": "Reviews anfordern",
     "reproduce": "Reproduzieren",
     "find_cause": "Ursache finden",
     "plan_fix": "Korrekturplan",
@@ -465,7 +467,7 @@
     "rightHalf": "Die Agenten, die Erkenntnisse und die Details",
     "waits": "Was Sie braucht",
     "findingsFailed": "Die Erkenntnisse dieses Arbeitselements konnten nicht geladen werden.",
-    "descriptionFailed": "Der Verlauf der Beschreibung konnte nicht geladen werden.",
+    "descriptionFailed": "Der Verlauf der User Story konnte nicht geladen werden.",
     "loadError": "Dieses Arbeitselement konnte nicht geladen werden.",
     "activityFailed": "Die Aktivität dieses Arbeitselements konnte nicht geladen werden.",
     "detailsSummary": "ID, Quellen, Repositorys, Teile",
@@ -473,7 +475,7 @@
       "todo": "To-do"
     },
     "cards": {
-      "description": "Beschreibung",
+      "description": "User Story",
       "findings": "Erkenntnisse",
       "properties": "Eigenschaften",
       "stages": "Phasen",
@@ -522,7 +524,7 @@
         "agents": "Agenten",
         "findings": "Erkenntnisse",
         "comments": "Kommentare",
-        "description": "Beschreibung"
+        "description": "User Story"
       },
       "today": "Heute",
       "empty": "Hier ist noch nichts.",
@@ -538,9 +540,9 @@
       "youPausedAnAgent": "Sie haben einen Agenten pausiert",
       "endedWithoutHandoff": "{agent} wurde ohne Übergabe beendet",
       "wrote": "{agent} hat {title} geschrieben",
-      "description": "{agent} hat der Beschreibung eine Notiz hinzugefügt",
+      "description": "{agent} hat die User Story aktualisiert",
       "commented": "Sie haben {title} kommentiert",
-      "commentedOnDescription": "Sie haben die Beschreibung kommentiert",
+      "commentedOnDescription": "Sie haben die User Story kommentiert",
       "commentedOnPage": "Sie haben eine Seite kommentiert",
       "youCommented": "Sie haben kommentiert",
       "created": "Sie haben das Arbeitselement erstellt",
@@ -560,8 +562,7 @@
       }
     },
     "description": {
-      "addedBy": "{agent}, {time}:",
-      "none": "Noch keine Beschreibung."
+      "none": "Noch keine User Story."
     },
     "controls": {
       "notOpen": "Dieses Arbeitselement ist nicht in Bearbeitung.",
@@ -570,7 +571,6 @@
     },
     "deniedDraft": {
       "title": "PR-Entwurf abgelehnt. Es wurde nichts gepusht.",
-      "revise": "Mit Notiz zurückgeben",
       "review": "Ohne PR prüfen",
       "local": "Die lokalen Änderungen werden ohne PR geprüft.",
       "changed": "Die Anfrage für den PR-Entwurf hat sich geändert. Prüfen Sie die aktuelle Anfrage."
@@ -625,7 +625,7 @@
       "pick": "In den Projekteinstellungen eine auswählen"
     },
     "mode": {
-      "autoNote": "Automatisch beantwortet nur, was ab jetzt geöffnet wird, und nur mit MindsHub. Mit Ihrer eigenen Anmeldung oder Ihrem eigenen Schlüssel braucht Sie weiterhin, was im Posteingang ankommt. Unabhängig von der Anmeldung läuft jeder Claude-Code-Agent, der ab jetzt startet, im Auto-Modus von Claude Code, der die Anfragen entscheidet, die er kann. Linear, GitHub und Push brauchen Sie weiterhin. Automatisch startet den nächsten Agenten nur, wenn der Vorschlag und die Zeile der Arbeitsart beide einen Agententyp auf MindsHub vorsehen. Ist die Zeile nicht verfügbar, gilt die Standardauswahl. Für Agenten auf MindsHub kann Automatisch weiterhin Pläne genehmigen, Arbeit abnehmen und Fragen mit einer vorgeschlagenen Option beantworten."
+      "autoNote": "Automatisch beantwortet nur, was ab jetzt geöffnet wird, und nur mit MindsHub. Mit Ihrer eigenen Anmeldung oder Ihrem eigenen Schlüssel braucht Sie weiterhin, was im Posteingang ankommt. Unabhängig von der Anmeldung läuft jeder Claude-Code-Agent, der ab jetzt startet, im Auto-Modus von Claude Code, der die Anfragen entscheidet, die er kann. Bei Schreibzugriffen auf Linear und GitHub sowie bei Pushes werden Sie weiterhin gebraucht. Automatisch startet den nächsten Agenten nur, wenn der Vorschlag und die Zeile der Arbeitsart beide einen Agententyp auf MindsHub vorsehen. Ist die Zeile nicht verfügbar, gilt die Standardauswahl. Für Agenten auf MindsHub kann Automatisch weiterhin Pläne genehmigen, Arbeit abnehmen und Fragen mit einer vorgeschlagenen Option beantworten."
     },
     "startCard": {
       "kind": "Art",
@@ -655,7 +655,9 @@
         "start_work": "„Planung“ liest das Arbeitselement und entwirft einen Plan für Ihre Freigabe.",
         "pr_review": "„PR-Prüfung“ liest den Pull Request und entwirft eine Prüfung für Ihre Freigabe.",
         "review": "„Prüfung“ liest Ihren Pull Request und entwirft einen Korrekturplan für Ihre Freigabe."
-      }
+      },
+      "notes": "Notizen des Koordinators",
+      "notesReading": "Das ist die Einschätzung des Koordinators, nicht Ihre Worte."
     },
     "planLine": {
       "approved": "{agent} hat Ihre Genehmigung seines Plans noch nicht erhalten.",

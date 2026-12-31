@@ -16,6 +16,7 @@ import {
   type EditorText, type LineSeparator,
 } from '../../components/markdown/markdownEditorText';
 import { dateTitle, dayLabel } from '../inbox/inboxLabels';
+import { useInboxSnapshot } from '../inbox/inboxSnapshot';
 import { useNow } from '../inbox/useNow';
 import { DraftDiff } from './DraftDiff';
 import { EditNotice } from './EditNotice';
@@ -34,7 +35,7 @@ import { setViewEditSave } from './pageEditSaves';
 import { editorImagePhrases, uploadPastedImage, type ImageEditor } from './imageIntake';
 import { pageImagePaste, PendingPastes } from './pageImagePaste';
 import { LibraryImageContext } from './pageImages';
-import { attachmentNameOf, pageGroup, readVersion, type PageDetail, type PageVersion, type PageVersionDetail } from './pages';
+import { attachmentNameOf, pageGroup, readPage, readVersion, type PageDetail, type PageVersion, type PageVersionDetail } from './pages';
 import { formatMegabytes } from './sourcePages';
 import type { StatusLine } from './StatusRegion';
 import type { ReaderTray } from './trayReader';
@@ -43,7 +44,7 @@ import { threeWayMerge, type MergeClash } from './threeWayMerge';
 import { useNewerVersion } from './useNewerVersion';
 import { usePageImages } from './usePageImages';
 import {
-  DRAFT_IDLE_MS, usePageSave, type SaveFailure, type SaveOutcome, type SaveState, type StoredBody,
+  DRAFT_IDLE_MS, holdPageSaves, recordLandedSave, settledPageSaves, usePageSave, type SaveFailure, type SaveOutcome, type SaveState, type StoredBody,
 } from './usePageSave';
 import type { VersionList } from './useVersionList';
 import { VersionDiff } from './VersionDiff';
@@ -116,25 +117,29 @@ export interface PageEditSessionProps extends Pick<MarkdownEditorProps,
   agent: string | null;
   writerSessionId: string | null;
   connected: boolean;
-  /* A Description's restored draft starts its idle timer when visible.
+  /* A User story's restored draft starts its idle timer when visible.
      A Library page keeps the draft until the user edits, saves or discards it. */
   visible?: boolean;
-  /* Whether the editor takes focus as it opens: when the user pressed Edit,
-     or the page's pane has the user's focus. */
+  /* Whether the editor takes focus as it opens. A Library page and a User
+     story open with false, so a click in the text places the caret. */
   focusOnOpen?: boolean;
   /* How long after the last change the draft saves itself, as usePageSave's
      `idleMs`. Without it, the draft waits DRAFT_IDLE_MS. */
   idleMs?: number;
-  /* A clean Library page follows the newest stored text, even a version
-     with no parent. A Description only follows a version built on its own
-     base. A dirty draft keeps its text and gets the newer-version notice. */
+  /* A clean Library page or User story follows the newest stored text, even
+     a version with no parent. A dirty draft keeps its text and gets the
+     newer-version notice. */
   followsNewer?: boolean;
+  /* A restored draft the user hasn't touched saves by itself, after
+     DRAFT_IDLE_MS on screen or as the page closes, as a work item's User
+     story does. Without it, a Library page keeps that draft local. */
+  savesRestoredDraft?: boolean;
   /* The line at the top of the view when the editor opens. */
   initialLine?: number;
   /* Whether an image pasted or dropped into the editor goes to the page's
      project Library folder, with its link in the text, and which words it
      shows (editorImagePhrases): `page` for a Library page's editor, whose
-     paste keeps the page's words, and `note` for a work item's description,
+     paste keeps the page's words, and `note` for a work item's User story,
      which says the image "can be added". Without it, the editor takes no
      image. Read when the session mounts. */
   takesImages?: ImageEditor;
@@ -164,7 +169,7 @@ export interface PageEditSessionProps extends Pick<MarkdownEditorProps,
 
 /* An edit session that holds its page's one editor in the window. */
 interface OpenEdit {
-  /* `handOverRestored` lets a Description include an untouched recovered
+  /* `handOverRestored` lets a User story include an untouched recovered
      draft in the closing save. Library pages keep these drafts local. */
   finish: (handOverRestored: boolean) => void;
   /* Saves the draft once the images on their way into it have their links
@@ -173,6 +178,10 @@ interface OpenEdit {
   /* Stores the draft for something about to quote the page, and answers the
      page's newest stored text. */
   store: () => Promise<StoredEdit>;
+  /* Takes `page`, whose newest version holds the draft's text, as the draft's
+     save. Answers false where the draft may still differ: its opening is
+     still checking it, or an image is on its way into it. */
+  takeLanded: (page: PageDetail) => boolean;
 }
 
 /* What an edit's store() left: the page's newest stored text, or why the
@@ -185,8 +194,8 @@ export interface StoredEdit {
 }
 
 /* The open edit session of each page. The window can mount one page in more
-   than one view, and each of them could open the page in Edit, with an
-   editor writing the one draft the window keeps of the page. */
+   than one view, and each of them could open an editor, which would write
+   the one draft the window keeps of the page. */
 const openEdits = new Map<string, OpenEdit>();
 
 /* The pages an edit is about to open on, each with the claim of the wait that
@@ -234,15 +243,47 @@ export function finishPageEdit(pageId: string): void {
   finishOpenEdit(pageId, true);
 }
 
+export interface SaveOpenPageEditOptions {
+  /* Whether the save may replace a newer version that the draft waits
+     beside, unmerged. Without it, such a draft stays unsaved. */
+  overNewer?: boolean;
+}
+
 /*
  * Saves the page's open edit session, if there is one, once each image
- * pasted or dropped into it has its link in the draft, so a read of the page
- * that follows holds what the editor shows. A to-do's Start reads its note
- * after this. A save that fails leaves the draft in the editor, which says
- * so, and the read that follows gets the page as it was stored.
+ * pasted or dropped into it has its link in the draft, and waits for the save
+ * of an edit that just closed, so a read of the page that follows holds what
+ * the user typed. A to-do's Start reads its note after this, and Plan's Sign
+ * off and a ticket's Create wait for their User story's. It answers false
+ * while the window still holds a draft that the page's newest version lacks: a
+ * save failed, a newer version waits for its merge, or an edit that is opening
+ * still checks the draft it found. The read that follows then gets the page as
+ * it was stored.
  */
-export async function saveOpenPageEdit(pageId: string): Promise<void> {
-  await openEdits.get(pageId)?.save();
+export async function saveOpenPageEdit(pageId: string, { overNewer = true }: SaveOpenPageEditOptions = {}): Promise<boolean> {
+  const open = openEdits.get(pageId);
+  if (open) await (overNewer ? open.save() : open.store());
+  await settledPageSaves(pageId);
+  if (readPageDraft(pageId) === null) return true;
+  /* An open edit's own save or store compared its draft with the page. */
+  return !openEdits.has(pageId) && await endLandedDraft(pageId);
+}
+
+/*
+ * Reads the page once, and ends the window's draft of it when the page's
+ * newest version holds the draft's text, as when a save landed and its answer
+ * was lost. Answers whether the window holds no draft of the page any more.
+ */
+async function endLandedDraft(pageId: string): Promise<boolean> {
+  const page = await readPage(pageId, new AbortController().signal).catch(() => null);
+  const draft = readPageDraft(pageId);
+  if (draft === null) return true;
+  if (page === null || !holdsPageText(draft, page)) return false;
+  const edit = openEdits.get(pageId);
+  if (edit) return edit.takeLanded(page);
+  clearPageDraft(pageId);
+  recordLandedSave(pageId, page.version);
+  return true;
 }
 
 /* Whether an edit of the page is open in the window. */
@@ -360,11 +401,12 @@ const CONTROL_CHARACTER_NAMES: Readonly<Record<SpecialCharacterName, string>> = 
 };
 
 /* The failed saves no later attempt of the same text can land: the page is
-   gone or archived, or the Library refused the text itself. Retry shows
-   for every other failure, which a later attempt can get past: the sidecar
-   answers again, the disk frees up, the window gets its proof back, the
-   Library updates, or the user trims the text. */
-const RETRY_CANNOT_LAND: ReadonlySet<SaveFailure> = new Set<SaveFailure>(['not_found', 'invalid']);
+   gone or archived, the Library refused the text itself, or the text lacks
+   the signed plan (`user_story_signed`), which Merge on the newer version's
+   line brings in. Retry shows for every other failure, which a later attempt
+   can get past: the sidecar answers again, the disk frees up, the window gets
+   its proof back, the Library updates, or the user trims the text. */
+const RETRY_CANNOT_LAND: ReadonlySet<SaveFailure> = new Set<SaveFailure>(['not_found', 'invalid', 'user_story_signed']);
 
 function draftFile(draft: PageDraft): EditorText {
   return { text: draft.text, separator: draft.separator, bom: draft.bom };
@@ -372,6 +414,13 @@ function draftFile(draft: PageDraft): EditorText {
 
 function restoredOpening(draft: PageDraft, docKey: number): Opening {
   return { kind: 'open', docKey, file: draftFile(draft), restoredAt: draft.savedAt };
+}
+
+/* The version of a User story that holds the plan the user signed off last,
+   as the Inbox's snapshot names it. Undefined for any other page, before a
+   sign-off, and while the Inbox hasn't loaded. */
+function useSignedVersion(pageId: string): number | undefined {
+  return useInboxSnapshot()?.work_items.find(item => item.notes_page_id === pageId)?.signed_story_version ?? undefined;
 }
 
 /* A draft that holds the stored body of the version it started from holds no
@@ -474,10 +523,11 @@ function withCurrent(outline: DocumentOutline, current: number | null): Document
  * The outline of the editor's document. A new document starts over from its
  * own text, at the line it opens at. Each change of the text reads the
  * headings again, and the reading band the editor reports picks the current
- * heading by Read's rule (currentHeading). A heading the outline revealed
- * stays current until the band moves from where the reveal left it, as Read
- * keeps a heading it jumped to current: a page's last sections can't scroll
- * up to the editor's top, so the band alone would name an earlier heading.
+ * heading by the reader's rule (currentHeading). A heading the outline
+ * revealed stays current until the band moves from where the reveal left it,
+ * as the reader keeps a heading it jumped to current: a page's last sections
+ * can't scroll up to the editor's top, so the band alone would name an
+ * earlier heading.
  * A change that moves no heading, and a band that keeps the current heading,
  * leave the state as it was, so typing in a paragraph or scrolling inside a
  * section draws nothing new. `options` say how the editor draws the text,
@@ -548,19 +598,21 @@ function useHeadingTarget(target: PageEditSessionProps['navigationTarget'], text
  * One edit of one page. It opens the page's draft when the window holds one,
  * else the page's text, saves the draft as usePageSave does, and offers the
  * newer versions others save meanwhile, with Show diff and Merge. It hands
- * the page the parts of its Edit layout: the bar's save text, the lines over
- * the body, the body and the lines after it.
+ * the page the parts of its layout: the save text, the lines over the body,
+ * the body and the lines after it.
  *
  * A restored draft the user hasn't touched isn't in the saver yet, so
  * Discard can drop it with no save: the saver has no way to drop a change it
  * was given, and React's development remount closes the saver once at mount,
- * which would save it. On an always-editable page, only a change or an
- * explicit save hands it over. Reading and leaving the page keep it local.
+ * which would save it. On a Library page, only a change or an explicit save
+ * hands it over, and reading and leaving the page keep it local. A User
+ * story also hands it over after DRAFT_IDLE_MS on screen and as it closes
+ * (`savesRestoredDraft`).
  */
 export function PageEditSession({
   page, headVersion, history, agent, writerSessionId, connected, visible = true, focusOnOpen = true, idleMs, followsNewer = false,
   initialLine, takesImages, livePreview: livePreviewAsked = false, tray, latest = null, handle, onBodyShown, onFinished, children,
-  sourceMode, onLibraryLink, readerPageId, navigationTarget, onScrollPosition,
+  sourceMode, onLibraryLink, readerPageId, navigationTarget, onScrollPosition, savesRestoredDraft = false,
 }: PageEditSessionProps): ReactNode {
   const { t } = useTranslation('factoryLibrary');
   const { t: tArtifacts } = useTranslation('artifacts');
@@ -568,7 +620,11 @@ export function PageEditSession({
   const [opened] = useState(page);
   /* The editor reads livePreview when it opens, so the session reads it once too. */
   const [livePreview] = useState(livePreviewAsked);
+  /* True for a Library page and for a User story in its work item, whose
+     editor works as a Library page's does. */
   const libraryPage = livePreview && followsNewer;
+  /* Reading and leaving a Library page keep an untouched restored draft local. */
+  const keepsRestoredLocal = libraryPage && !savesRestoredDraft;
   const [{ draft, unchanged }] = useState((): FoundDraft => {
     const found = readPageDraft(page.page_id);
     return { draft: found, unchanged: found !== null && holdsPageText(found, page) };
@@ -623,7 +679,7 @@ export function PageEditSession({
      first. The idle and closing saves check both, even after a paste. */
   const knownHead = useRef(headVersion);
   const {
-    state, baseVersion, ownVersions, race, noteChange, save: saveDraft, retry, rebase, clearRace, close,
+    state, baseVersion, ownVersions, race, noteChange, save: saveDraft, retry, rebase, clearRace, takeLanded, takeLost, close,
     saveIfCurrent, suspendAutoSave, draftFailure, stored, storedNow,
   } = usePageSave({
     pageId: opened.page_id,
@@ -667,9 +723,16 @@ export function PageEditSession({
   }, [noteChange, draft]);
   const { keep: keepRestored, hold: holdRestored } = useUntouchedDraft(
     opening.kind === 'open' && opening.restoredAt !== null, handOver);
+  const planRefused = state.kind === 'failed' && state.reason === 'user_story_signed';
   const { newer: listed, versions, reload } = useNewerVersion({
-    pageId: opened.page_id, baseVersion, ownVersions, headVersion, connected, history,
+    pageId: opened.page_id, baseVersion, ownVersions, headVersion, connected, history, refused: planRefused,
   });
+  /* The sidecar takes no save of a draft from before the signed plan. The
+     User story's editor, in its work item and in the Library, holds its
+     automatic saves behind the plan's version, so the draft's base says it
+     with no save refused. */
+  const signedVersion = useSignedVersion(opened.page_id);
+  const lacksSignedPlan = planRefused || (signedVersion !== undefined && baseVersion < signedVersion);
   const currentHead = Math.max(opened.version, headVersion, listed?.version ?? 0,
     libraryPage && latest?.page_id === opened.page_id ? latest.version : 0);
   useLayoutEffect(() => { knownHead.current = Math.max(knownHead.current, currentHead); }, [currentHead]);
@@ -711,24 +774,29 @@ export function PageEditSession({
   /* The session's save, which saveOpenPageEdit() runs. */
   const latestSave = useRef<(() => Promise<SaveOutcome>) | null>(null);
   const latestStore = useRef<() => Promise<StoredEdit>>(null);
+  const latestTakeLanded = useRef<(page: PageDetail) => boolean>(null);
   useEffect(() => {
     const edit: OpenEdit = {
       finish: handOverRestored => {
-        if (handOverRestored && !libraryPage) keepRestored();
+        if (handOverRestored && !keepsRestoredLocal) keepRestored();
         else holdRestored(false);
         void close().then(outcome => finished.current(outcome));
       },
-      save: async () => { await latestSave.current?.(); },
+      save: async () => {
+        const left = await latestSave.current?.();
+        if (left?.state.kind === 'failed') await endLandedDraft(opened.page_id);
+      },
       store: async () => ({
         ...await latestStore.current?.() ?? { save: 'failed', stored: null }, attachmentName: attachmentNameOf(opened),
       }),
+      takeLanded: landed => latestTakeLanded.current?.(landed) ?? false,
     };
     finishOpenEdit(opened.page_id, false);
     openEdits.set(opened.page_id, edit);
     return () => {
       if (openEdits.get(opened.page_id) === edit) openEdits.delete(opened.page_id);
     };
-  }, [opened, keepRestored, holdRestored, close, libraryPage]);
+  }, [opened, keepRestored, holdRestored, close, keepsRestoredLocal]);
 
   /* A draft that holds the page's text holds no change, and goes. */
   useEffect(() => {
@@ -747,10 +815,10 @@ export function PageEditSession({
     setOpening(current => ({ kind: 'open', docKey: current.docKey + 1, file: next, restoredAt: null }));
   }, [rebase, noteChange, holdRestored]);
 
-  /* Drops the page's draft and opens the page's text on the page's version. */
-  const openOnPage = useCallback(() => {
+  /* Drops the page's draft and opens a stored version of the page. */
+  const openStored = useCallback((stored: Pick<PageDetail, 'version' | 'body_markdown'>) => {
     clearPageDraft(opened.page_id);
-    openVersion(opened.version, opened.body_markdown);
+    openVersion(stored.version, stored.body_markdown);
   }, [opened, openVersion]);
 
   /* A draft on another version opens once that version's body says whether
@@ -769,7 +837,7 @@ export function PageEditSession({
       if (controller.signal.aborted) return;
       const stored = { version: version.version, body: version.body_markdown };
       baseBody.current = stored;
-      if (holdsNoChange(checking, stored)) openOnPage();
+      if (holdsNoChange(checking, stored)) openStored(opened);
       else {
         /* The saver learns its base's stored body, so a draft typed back to
            it saves nothing. */
@@ -780,7 +848,7 @@ export function PageEditSession({
       if (!controller.signal.aborted) restore();
     });
     return () => controller.abort();
-  }, [checking, opened, openOnPage, holdRestored, rebase]);
+  }, [checking, opened, openStored, holdRestored, rebase]);
 
   /* A save reports its own failure in the save state, so the calls below
      that a timer makes don't wait for it. A restored draft's two minutes run
@@ -788,15 +856,15 @@ export function PageEditSession({
      and Discard until the user sees them. */
   const restoredShown = opening.kind === 'open' && opening.restoredAt !== null;
   useEffect(() => {
-    if (libraryPage || !restoredShown || !visible) return;
+    if (keepsRestoredLocal || !restoredShown || !visible) return;
     const timer = setTimeout(() => {
       keepRestored();
-      void saveDraft();
+      void (libraryPage ? saveIfCurrent() : saveDraft());
     }, DRAFT_IDLE_MS);
     return () => clearTimeout(timer);
-  }, [libraryPage, restoredShown, visible, keepRestored, saveDraft]);
+  }, [libraryPage, keepsRestoredLocal, restoredShown, visible, keepRestored, saveDraft, saveIfCurrent]);
 
-  /* Leaving a Description saves its untouched restored draft too. The
+  /* Leaving a User story saves its untouched restored draft too. The
      saver's own close covers every changed draft. The check waits one
      task: React's development remount unmounts and mounts again at once, and
      that must save nothing. Once the editor is gone, nothing on the page can
@@ -810,16 +878,25 @@ export function PageEditSession({
     return () => {
       mounted.current = false;
       mergeLoad.current?.abort();
-      setTimeout(() => {
-        if (mounted.current) return;
-        void pastes.after(() => (!libraryPage && keepRestored() ? saveDraft() : close())).then(({ state: left }) => {
-          const pageId = opened.page_id;
-          if (left.kind !== 'failed' || openEdits.has(pageId) || claimedEdits.has(pageId)) return;
-          reportClosingSaveFailure({ id: crypto.randomUUID(), pageId, title: opened.title });
-        });
-      }, 0);
+      const { page_id: pageId, title } = opened;
+      const left = new Promise<SaveOutcome | null>(resolve => {
+        setTimeout(() => {
+          if (mounted.current) return resolve(null);
+          resolve(pastes.after(() => (keepsRestoredLocal || !keepRestored() ? close()
+            : libraryPage ? saveIfCurrent() : saveDraft())));
+        }, 0);
+      });
+      /* The next edit of the page, as another tab of its work item opens in
+         this same commit, waits for a restored draft's save. A draft held
+         beside a newer version (null) stays in the window, for that edit to
+         restore. */
+      if (!keepsRestoredLocal) holdPageSaves(pageId, left);
+      void left.then(outcome => {
+        if (outcome?.state.kind !== 'failed' || openEdits.has(pageId) || claimedEdits.has(pageId)) return;
+        reportClosingSaveFailure({ id: crypto.randomUUID(), pageId, title });
+      });
     };
-  }, [keepRestored, saveDraft, close, opened, pastes, libraryPage]);
+  }, [keepRestored, saveDraft, saveIfCurrent, close, opened, pastes, libraryPage, keepsRestoredLocal]);
 
   /* A diff shows in the editor's place while the line that opened it, the
      newer line or the raced line, names its two versions. A save that moves
@@ -885,29 +962,47 @@ export function PageEditSession({
   const read = useMemo(() => latest && latest.page_id === opened.page_id && latest.version > 0
     ? { version: latest.version, body: latest.body_markdown } : null, [latest, opened]);
   const newest = newerBody(stored, read);
+  /* A newer version that holds the text of a save with no answer is that
+     save, and leaves nothing to merge. A Library page held the text typed
+     since behind that version, so it saves now. */
+  useEffect(() => {
+    if (state.kind === 'failed' && read && read.version > baseVersion && takeLost(read.version, read.body)) void retry();
+  }, [state.kind, read, baseVersion, takeLost, retry]);
   const restored = opening.kind === 'open' && opening.restoredAt !== null;
   /* EditorTray places selections in its own layout effect, before the
      parent publishes this read to actions waiting for an upload. */
   const newestNow = useCallback(() => newerBody(storedNow(), read), [storedNow, read]);
   const latestBody = useRef(newestNow);
   useLayoutEffect(() => { latestBody.current = newestNow; }, [newestNow]);
+  useLayoutEffect(() => {
+    latestTakeLanded.current = landed => {
+      if (opening.kind === 'checking' || pastes.pending()) return false;
+      holdRestored(false);
+      setOpening(withoutNotice);
+      baseBody.current = { version: landed.version, body: landed.body_markdown };
+      takeLanded(landed.version, landed.body_markdown);
+      return true;
+    };
+  }, [opening.kind, pastes, holdRestored, takeLanded]);
   /* A draft someone else's version waits beside stays as it is: a save from
-     the older version would leave that version's lines out of the page. */
+     the older version would leave that version's lines out of the page. A
+     version that holds the draft's own text is its save, though. */
   const store = useCallback(async (): Promise<StoredEdit> => {
     const dirty = opening.kind === 'checking' || restored || pastes.pending() || (state.kind !== 'clean' && state.kind !== 'saved');
     if (!dirty) return { save: 'saved', stored: newestNow() };
-    if (newer !== null || headVersion > baseVersion && !ownVersions.has(headVersion)) return { save: 'newer', stored: newestNow() };
-    const result = await afterPastes(() => {
+    const waits = newer !== null || headVersion > baseVersion && !ownVersions.has(headVersion);
+    const result = waits ? null : await afterPastes(() => {
       /* The upload may have outlasted a new page read or version list.
          Check again before handing any recovered text to the saver. */
       if (knownHead.current > (storedNow()?.version ?? baseVersion)) return null;
       keepRestored();
       return libraryPage ? saveIfCurrent() : saveDraft();
     });
-    if (!result) return { save: 'newer', stored: latestBody.current() };
-    return { save: result.state.kind === 'failed' ? 'failed' : 'saved', stored: latestBody.current() };
+    const left: DraftSave = !result ? 'newer' : result.state.kind === 'failed' ? 'failed' : 'saved';
+    const save = left !== 'saved' && await endLandedDraft(opened.page_id) ? 'saved' : left;
+    return { save, stored: latestBody.current() };
   }, [opening.kind, restored, pastes, state.kind, newestNow, newer, headVersion, baseVersion, ownVersions,
-    afterPastes, storedNow, keepRestored, libraryPage, saveIfCurrent, saveDraft]);
+    afterPastes, storedNow, keepRestored, libraryPage, saveIfCurrent, saveDraft, opened]);
   useLayoutEffect(() => { latestStore.current = store; }, [store]);
 
   const saveBeforeArchive = () => afterPastes(saveIfCurrent);
@@ -928,12 +1023,15 @@ export function PageEditSession({
   }
 
   /* Discard opens a new document, so a paste on its way lands first, and
-     goes with the draft. */
-  function discard() {
+     goes with the draft. A restored draft goes for the page as the session
+     found it. A draft from before the signed plan, which can't save and which
+     Merge couldn't join to the newer version, goes for that version, so the
+     next edit builds on it and saves. */
+  function discard(stored: Pick<PageDetail, 'version' | 'body_markdown'>) {
     void afterPastes(() => {
       if (!mounted.current) return;
       onBodyShown?.();
-      openOnPage();
+      openStored(stored);
       showEditor();
     });
   }
@@ -1180,7 +1278,7 @@ export function PageEditSession({
   if (isOpen && opening.restoredAt !== null) {
     const restoredAt = new Date(opening.restoredAt).toISOString();
     notices.push({ key: 'restored', line: <EditNotice tone="neutral"
-      actions={<Button size="sm" onClick={discard}>{t('edit.discard')}</Button>}>
+      actions={<Button size="sm" onClick={() => discard(opened)}>{t('edit.discard')}</Button>}>
       <span title={dateTitle(restoredAt, currentLocale())}>
         {t('edit.restored', { time: dayLabel(restoredAt, now, currentLocale()) })}
       </span>
@@ -1247,7 +1345,8 @@ export function PageEditSession({
       {body.kind === 'diff' && <VersionDiff pageId={opened.page_id} before={body.before} after={body.after}
         agent={agent} writerSessionId={writerSessionId} editBase={baseVersion} />}
       {body.kind === 'clash' && <DraftDiff draft={body.draft} theirs={body.theirs} agent={agent} writerSessionId={writerSessionId}
-        clashes={body.clashes} onClose={showEditor} backRef={backButton} />}
+        clashes={body.clashes} onClose={showEditor} onDiscard={lacksSignedPlan ? () => discard(body.theirs) : undefined}
+        backRef={backButton} />}
     </div>}
   </>;
 

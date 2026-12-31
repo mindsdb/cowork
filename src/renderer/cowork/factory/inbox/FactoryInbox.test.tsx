@@ -631,7 +631,7 @@ describe('the side bar', () => {
       created_at: '2026-12-04T11:00:00Z' });
     fetch.mockImplementation(async (url, init) => {
       if (url.endsWith('/factory/library/pages/note-2')) {
-        return json({ page_id: 'note-2', kind: 'note', project_id: 'p1', version, head_version: version,
+        return json({ page_id: 'note-2', kind: 'user_story', project_id: 'p1', version, head_version: version,
           file_state: 'ok', body_markdown: 'Description version ' + version });
       }
       if (url.endsWith('/factory/library/pages/note-2/versions')) {
@@ -1579,9 +1579,9 @@ describe('the Needs you line', () => {
     await waitFor(() => expect(waitLine(workItemUuid(20))?.textContent).toBe('Run git status?'));
     expect(sideBarRow(workItemUuid(20)).querySelector('.factory-progress-bar')).toBeNull();
     /* With no bar to hover, the line's tooltip and a screen reader name the step before the wait. */
-    expect(waitLine(workItemUuid(20))).toHaveAttribute('title', 'Plan · Draft. Run git status?');
+    expect(waitLine(workItemUuid(20))).toHaveAttribute('title', 'Plan · Research. Run git status?');
     expect(waitLine(workItemUuid(20))).toHaveAttribute('aria-hidden', 'true');
-    expect(within(sideBarRow(workItemUuid(20))).getByText('Plan · Draft. Run git status?', { selector: '.sr-only' })).toBeInTheDocument();
+    expect(within(sideBarRow(workItemUuid(20))).getByText('Plan · Research. Run git status?', { selector: '.sr-only' })).toBeInTheDocument();
   });
 
   it.each([
@@ -1720,8 +1720,9 @@ describe('the Needs you line', () => {
     await waitFor(() => expect(counts?.coordinatorWaiting).toBe(true));
     expect(counts?.openAsks).toBe(1);
     expect(within(await findRequestRow('Plan')).getByRole('button', { name: 'Coordinator · Engineering' })).toBeEnabled();
-    /* The side bar lists work items alone. */
-    expect(screen.queryByRole('list', { name: 'Needs you' })).toBeNull();
+    /* The side bar has one row for the coordinator, so its count matches the Inbox's. */
+    expect(within(group('Needs you')).getAllByRole('button')).toHaveLength(1);
+    expect(group('Needs you')).toHaveTextContent('Suggests a change');
   });
 
   it("shows Undo for a change card's applied row on its work item's page", async () => {
@@ -2401,10 +2402,10 @@ describe('Work items and the work item page', () => {
     expect(within(main).getByRole('button', { name: 'Due: Set due date' })).toBeVisible();
     expect(within(main).getByText('Feature · Engineering')).toBeVisible();
     /* Overview's document is the note bare, with no card around it. */
-    const description = within(main).getByRole('region', { name: 'Description' });
+    const description = within(main).getByRole('region', { name: 'User story' });
     expect(description.closest('[role="tabpanel"]')).toHaveAccessibleName('Overview');
     expect(description.closest('[role="group"]')).toBeNull();
-    expect(within(description).getByRole('heading', { name: 'Description' })).toHaveClass('sr-only');
+    expect(within(description).getByRole('heading', { name: 'User story' })).toHaveClass('sr-only');
     /* The open asks wait behind the stage row's Answer, above the agents. */
     const stage = within(main).getByRole('region', { name: 'Stage' });
     expect(stage.compareDocumentPosition(main.querySelector('.factory-wi-agents') as Node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -2525,7 +2526,7 @@ it('shows no breadcrumb while loading or after a failed load, and no empty box o
   expect(screen.queryByRole('button', { name: 'Work items' })).toBeNull();
   expect(screen.getByRole('button', { name: 'Priority: No priority' })).toBeVisible();
   expect(screen.getByRole('button', { name: 'Due: Set due date' })).toBeVisible();
-  expect(screen.queryByRole('region', { name: 'Description' })).toBeNull();
+  expect(screen.queryByRole('region', { name: 'User story' })).toBeNull();
   expect(screen.queryByRole('button', { name: /^Agents/ })).toBeNull();
   expect(screen.getByRole('button', { name: /^Details ID, sources/ })).toHaveAttribute('aria-expanded', 'false');
 });

@@ -4,6 +4,7 @@ import {
   FACTORY_QUEUED_SENDS_PATH,
   FACTORY_SEND_RECORDS_PATH,
   SEND_BOXES,
+  SIDECAR_LINE_BOXES,
   SEND_QUEUE_ROUTES,
   SEND_RECORD_ID_PATTERN,
   SEND_RECORD_REASONS,
@@ -1026,7 +1027,7 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
      sidecar builds the line. */
   function queuedWrite(entry: TextEntry, screen: TrayScreenRead | null, sendNow: boolean, retry = false): SendRecordWrite {
     return {
-      state: 'queued', session_id: entry.sessionId, box: entry.box, text: entry.box === 'kept_ask' ? null : fromFirstKey(entry.text), reason: null, screen,
+      state: 'queued', session_id: entry.sessionId, box: entry.box, text: isOneOf(SIDECAR_LINE_BOXES, entry.box) ? null : fromFirstKey(entry.text), reason: null, screen,
       send_now: sendNow, entered_at: null, retry,
       ...(entry.box === 'mail_delivery' ? { mail_batch_id: entry.mailBatchId } : {}),
       ...(entry.box === 'sign_off_delivery' || entry.box === 'plan_delivery' ? { ask_id: entry.askId } : {}),
@@ -1035,11 +1036,11 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
     };
   }
 
-  /* Takes a kept card's line from the record's answer, the sidecar's text,
-     and answers whether the entry has a line to type. Any other box's entry
-     carries its own text. */
-  function takesKeptLine(entry: TextEntry, answer: RecordAnswer): boolean {
-    if (entry.box !== 'kept_ask') return true;
+  /* Takes the line the sidecar built (SIDECAR_LINE_BOXES) from the record's
+     answer, and answers whether the entry has a line to type. Any other
+     box's entry carries its own text. */
+  function takesSidecarLine(entry: TextEntry, answer: RecordAnswer): boolean {
+    if (!isOneOf(SIDECAR_LINE_BOXES, entry.box)) return true;
     if (answer.text !== null) entry.text = answer.text;
     return entry.text !== '';
   }
@@ -1445,7 +1446,7 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
     if (stopped || entry.scope !== deps.scope()) return UNAVAILABLE;
     if (!holds(entry)) return LEFT;
     entry.agentName = answer.agentName;
-    const lined = takesKeptLine(entry, answer);
+    const lined = takesSidecarLine(entry, answer);
     if (answer.delivered === null) {
       /* The writer's terminal is gone, and the record moved to `tab_gone`,
          or the record closed elsewhere. A record the sidecar flagged while
@@ -1630,7 +1631,7 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
     const answer = answered.value;
     entry.agentName = answer.agentName;
     const named = { id, agentName: answer.agentName };
-    const lined = takesKeptLine(entry, answer);
+    const lined = takesSidecarLine(entry, answer);
     /* The writer's terminal is gone, and the record closed `tab_gone`: the
        box keeps the text. */
     if (answer.delivered === null) {
@@ -1924,9 +1925,9 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
   return {
     async type(request) {
       if (stopped) return TYPE_UNAVAILABLE;
-      /* The sidecar builds and bounds a kept card's line, so the request
+      /* The sidecar builds and bounds these boxes' lines, so the request
          carries no text to refuse. */
-      const refusal = request.box === 'kept_ask' ? null : textRefusal(request.text);
+      const refusal = isOneOf(SIDECAR_LINE_BOXES, request.box) ? null : textRefusal(request.text);
       if (refusal) return { kind: 'refused', refusal };
       /* A tab whose agent comes back takes the text into its queue. */
       if (!deps.terminal(request.sessionId) && !deps.comesBack(request.sessionId)) return NO_AGENT;

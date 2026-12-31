@@ -28,6 +28,7 @@ import { matchesNotificationOpening } from './NotificationAsk';
 import { useBelowFoldAsks } from './useBelowFoldAsks';
 import { usePicksRestarts } from './usePicksRestarts';
 import { usePlanRestarts } from './usePlanRestarts';
+import { useReportThenEnd } from '../subSessions/reportThenEnd';
 import type { FilterChip } from './workItemFilters';
 import { markWorkItemRead } from '../workItems';
 
@@ -51,7 +52,7 @@ export interface InboxLoad {
      follows a change with no event (useFactoryAsks). */
   fileRead?: number;
   /* Counts the reads after a `report.written` event, such as an agent's
-     append to a work item's description, by the work item it named for a
+     append to a work item's User story, by the work item it named for a
      page other than a note, and by the Library page it named
      (workItemPagesRead, workItemFileRead). Absent on a fixture load. */
   libraryWrites?: LibraryWrites;
@@ -85,11 +86,11 @@ export function workItemPagesRead(load: Pick<InboxLoad, 'fileRead' | 'libraryWri
   return load.fileRead + (load.libraryWrites?.workItems.get(workItemId) ?? 0);
 }
 
-/* The count a work item's page, a to-do's included, reads its description
-   and the description's versions again on: the page list's count
+/* The count a work item's page, a to-do's included, reads its User story
+   and the User story's versions again on: the page list's count
    (workItemPagesRead), moved also with each read after a `report.written`
-   event that named the note page `notesPageId` (`libraryWrites`), such as
-   an agent's append to the description, and with no other. Undefined when
+   event that named that page, `notesPageId` (`libraryWrites`), such as
+   an agent's append to the User story, and with no other. Undefined when
    the load counts no reads, as a fixture's doesn't. */
 export function workItemFileRead(load: Pick<InboxLoad, 'fileRead' | 'libraryWrites'> | undefined, workItemId: string,
   notesPageId: string | null): number | undefined {
@@ -384,6 +385,7 @@ export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOp
   /* The window's one asker for the agents the sidecar says to start again. */
   usePlanRestarts(latestSnapshot?.sessions ?? NO_AGENTS, live);
   usePicksRestarts(latestSnapshot?.sessions ?? NO_AGENTS, live);
+  useReportThenEnd(latestSnapshot?.sessions ?? NO_AGENTS, live);
   /* The side bar marks a work item that a repository's outside edit names,
      so the store reads the repositories while such an edit waits. */
   useFollowPart(followPart, 'repositories', asks.some(ask => isOpenSlotChange(ask) && ask.memory_change.scope === 'repository'));

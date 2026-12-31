@@ -257,6 +257,20 @@ function threadOn(words: string, line: number, state: LibraryThread['state'] = '
   };
 }
 
+it('puts threads beside the text, or one under another after it when the tray stacks them', async () => {
+  const threads = threadsOf([threadOn('second paragraph', 5)]);
+  const { view, show } = await edit({ tray: trayOf({ threads }) });
+  /* The thread redraws as it finds its words, so each check reads it anew. */
+  const margin = () => screen.getByText('Whose words?').closest<HTMLElement>('.library-thread-margin');
+  await waitFor(() => expect(view.scrollDOM).toContainElement(margin()));
+  show({ tray: trayOf({ threads, stacksThreads: true }) });
+  await waitFor(() => {
+    expect(margin()).not.toBeNull();
+    expect(view.dom).not.toContainElement(margin());
+  });
+  expect(view.dom.compareDocumentPosition(margin()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
 it('says to merge first when Attach here meets unsaved words while a newer version waits, for a comment', async () => {
   const user = userEvent.setup();
   const state = sidecar(4);
@@ -386,6 +400,19 @@ it('stores nothing over a newer version that waits', async () => {
   change(view, 'stays.', 'goes.');
   show({ head: 4, latest: detail(4, BODY + '\nMore.\n') });
   await act(async () => { expect((await storeOpenPageEdit(pageId))?.save).toBe('newer'); });
+  expect(state.saves).toEqual([]);
+});
+
+it('stores a draft that the newer version holds already, as when its save landed and the answer was lost', async () => {
+  const state = sidecar(4);
+  const { view, show } = await edit();
+  change(view, 'stays.', 'goes.');
+  const landed = detail(4, BODY.replace('stays.', 'goes.'));
+  vi.mocked(authFetch).mockImplementation(async () => Response.json(landed));
+  show({ head: 4, latest: landed });
+  await act(async () => {
+    expect(await storeOpenPageEdit(pageId)).toEqual({ save: 'saved', stored: { version: 4, body: landed.body_markdown } });
+  });
   expect(state.saves).toEqual([]);
 });
 

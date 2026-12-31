@@ -243,7 +243,7 @@ describe("the steps' times", () => {
     expect(times(view)).toEqual([`plan:${events[1].at}`, `code:${events[2].at}`, 'sign_off:-']);
   });
 
-  it("marks every step of a signed-off Review done once its agent ended at the last one", () => {
+  it("marks every step of a signed-off Review done once its agent ended, at Review's old last step too", () => {
     const ended = agent('review', ID, { flow_agent: 'review', group: 'ended', state: 'done', state_since: minutesAgo(1) });
     const events = [
       launching(1, 'review'), moved(2, 'fix_plan', 'push_fixes'), moved(3, 'push_fixes', 'sign_off'),
@@ -253,9 +253,9 @@ describe("the steps' times", () => {
     ];
     const view = stageRowView(entryOf(ended, { flow_step: 'review', agent_step: 'ask_for_reviews', done_stage_session: 'review' }), ended, events);
     expect(view).toMatchObject({ mode: 'resting', state: 'done' });
-    expect(marks(view)).toEqual(['fix_plan:done', 'push_fixes:done', 'sign_off:signed_off', 'ask_for_reviews:done']);
-    expect(times(view)).toEqual([`fix_plan:${events[1].at}`, `push_fixes:${events[2].at}`, `sign_off:${events[4].at}`,
-      `ask_for_reviews:${ended.state_since}`]);
+    expect(marks(view)).toEqual(['fix_plan:done', 'push_fixes:done', 'sign_off:signed_off']);
+    expect(times(view)).toEqual([`fix_plan:${events[1].at}`, `push_fixes:${events[2].at}`, `sign_off:${events[4].at}`]);
+    expect(view?.step).toBe('sign_off');
   });
 
   it("marks an idle agent's current step stopped while its stage isn't signed off", () => {
@@ -299,7 +299,7 @@ describe('an agent that ended without a hand-off', () => {
       handoff: { kind: 'ended', flow_agent: 'review', report_written: false } });
     const view = stageRowView({ ...entryOf(ended, { flow_step: 'review', agent_step: 'fix_plan' }), asks: [card] }, ended, []);
     expect(view).toMatchObject({ mode: 'ended', step: 'fix_plan', ask: { ask_id: 'e1' } });
-    expect(marks(view)).toEqual(['fix_plan:stopped', 'push_fixes:todo', 'sign_off:todo', 'ask_for_reviews:todo']);
+    expect(marks(view)).toEqual(['fix_plan:stopped', 'push_fixes:todo', 'sign_off:todo']);
   });
 
   it("leaves another agent's ended card out", () => {

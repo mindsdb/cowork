@@ -63,7 +63,8 @@ export function shortcutHint(shortcut: string): string {
   return shortcut.split('+').map((key) => KEY_GLYPHS[key] ?? key).join('');
 }
 
-function menuItem({ tone, busy, shortcut, offReason, describedBy, ...item }: MoreMenuItem): MenuItem {
+/** An item as Menu draws it, for a menu that no ⋯ opens. */
+export function menuItem({ tone, busy, shortcut, offReason, describedBy, ...item }: MoreMenuItem): MenuItem {
   const off = Boolean(item.disabled || busy);
   const why = off && offReason;
   return {

@@ -868,6 +868,20 @@ for (const { frame, rail } of [{ frame: 1093, rail: 160 }, { frame: 1573, rail: 
   });
 }
 
+test("the read-only page draws a checklist's boxes with no bullets, and keeps a checklist inside another indented", async ({ page }) => {
+  await edit(page, '/?editor=note');
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.insertText('- [ ] Run it 50 times\n  - [x] On the slow runner\n\nThen:\n\n- Read the log');
+  await readSavedVersion(page);
+  const reader = page.locator('.library-reader');
+  const items = reader.locator('.task-list-item');
+  await expect(items).toHaveCount(2);
+  for (const item of await items.all()) await expect(item).toHaveCSS('list-style-type', 'none');
+  await expect(reader.locator('li', { hasText: 'Read the log' })).toHaveCSS('list-style-type', 'disc');
+  const [outer, inner] = [await box(items.nth(0)), await box(items.nth(1))];
+  expect(inner.x - outer.x).toBe(20);
+});
+
 test('the first paragraph and Needs your word footer fit the A1 finding beside its outline', async ({ page }) => {
   await page.goto('/?editor=caret-board&frame=1093x1100');
   const editor = editorBox(page);

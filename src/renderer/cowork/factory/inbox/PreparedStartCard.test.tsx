@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -45,6 +47,7 @@ vi.mock('../coordinator/askCoordinator', () => ({ askCoordinator: vi.fn() }));
 import { authFetch } from '../../api';
 import { checksTab, openDetails } from '../asks/askRowsTesting';
 import { forgetSpawnChecks } from '../start/spawnChecks';
+import { forgetStartRecords, startRecordOf, startSends } from '../start/startRecord';
 import { askCoordinator } from '../coordinator/askCoordinator';
 import { StartAnswerRefused } from '../asks/useFactoryAsks';
 import { readFirstStart } from '../start/firstStart';
@@ -100,9 +103,10 @@ function firstStart(kind: WorkKind | null, fields: Partial<FactoryAsk> = {}): Fa
 }
 
 const answer = vi.fn();
-function show(kind: WorkKind | null, held: WorkItemSuggestion | null, asks = [firstStart(kind)], modelMeta?: StartCatalog['modelMeta']) {
+function show(kind: WorkKind | null, held: WorkItemSuggestion | null, asks = [firstStart(kind)], modelMeta?: StartCatalog['modelMeta'],
+  notes: string | null = null) {
   return render(<WorkItemStartAsks asks={asks} answer={answer} storeKey="store-a" workItemId={WORK_ITEM} projectId="p1" models={MODELS} modelMeta={modelMeta}
-    workItem={{ ...ITEM, repositories: REPOSITORIES, work_kind: kind, suggestion: held }} live />);
+    workItem={{ ...ITEM, repositories: REPOSITORIES, work_kind: kind, suggestion: held, coordinator_notes: notes }} live />);
 }
 const card = () => screen.getByRole('region', { name: 'Plan' });
 const startButton = () => within(card()).getByRole('button', { name: /^Start( anyway)?$/ });
@@ -118,6 +122,7 @@ beforeEach(() => {
   resetFactoryVersionStoreForTests();
   forgetProjectRepositoriesForTests();
   forgetSpawnChecks();
+  forgetStartRecords();
   openSettings.mockReset();
   openLibrary.mockReset();
   preview = CLEAR;
@@ -207,6 +212,13 @@ describe('Plan’s card on a prepared work item', () => {
     expect(line()).toBeNull();
   });
 
+  it('keeps the line, the tag and Start on one center line in the foot', () => {
+    const css = readFileSync(join(__dirname, 'prepared-start-card.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const rule = (selector: string) => new RegExp(`(?:^|\\n)\\.${selector} \\{([^}]*)\\}`).exec(css)?.[1] ?? '';
+    expect(rule('factory-wi-prepared__foot')).toMatch(/align-items:\s*center;/);
+    expect(rule('factory-wi-prepared__line')).not.toMatch(/align-self/);
+  });
+
   /* The sidecar gives a first start no answer for Auto, so in an Auto work
      item the card needs you, as the row it stands in for would say. */
   it('shows "Needs you" beside Start in the foot in an Auto work item, and shows no tag in a Manual one', async () => {
@@ -247,6 +259,36 @@ describe('Plan’s card on a prepared work item', () => {
     await waitFor(() => expect(startButton()).toBeEnabled());
     expect(within(card()).queryByRole('alert')).toBeNull();
     expect(effort()).toHaveTextContent(/^Medium$/);
+  });
+
+  it("folds the coordinator's notes for Plan under its reason, and says whose reading they are once open", async () => {
+    show('small_fix', suggestion(), undefined, undefined, '- The test waits on a **fixed port**.\n- Ask about the timeout.');
+    const fold = within(card()).getByRole('button', { name: 'The coordinator’s notes' });
+    expect(fold).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText('Ask about the timeout.')).toBeNull();
+    await userEvent.click(fold);
+    expect(fold).toHaveAttribute('aria-expanded', 'true');
+    expect(within(card()).getByText('fixed port').closest('li')).toHaveTextContent('The test waits on a fixed port.');
+    expect(within(card()).getByText('Ask about the timeout.')).toBeVisible();
+    expect(within(card()).getByText('This is the coordinator’s reading, not your words.')).toBeVisible();
+    expect(within(card()).getByText('One flaky test.')).toBeVisible();
+  });
+
+  it('shows the notes where the work item carries no suggestion, as with "Suggest each agent’s picks" off', () => {
+    show('small_fix', null, undefined, undefined, 'Ask about the timeout.');
+    expect(within(card()).getByRole('button', { name: 'The coordinator’s notes' })).toBeVisible();
+    expect(line()).toBeNull();
+  });
+
+  it("offers no notes where the coordinator left none, or on another agent's card, whose start line quotes none", () => {
+    const view = show('small_fix', suggestion());
+    expect(screen.queryByRole('button', { name: 'The coordinator’s notes' })).toBeNull();
+    view.unmount();
+    const pr = firstStart('pr_review');
+    show('pr_review', suggestion({ work_kind: 'pr_review' }), [{ ...pr, proposal: { ...pr.proposal!, flow_agent: 'pr_review' } }],
+      undefined, 'Read the tests first.');
+    expect(screen.getByRole('region', { name: 'PR review' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'The coordinator’s notes' })).toBeNull();
   });
 
   it('marks only the model when the suggestion names only a model', async () => {
@@ -309,7 +351,7 @@ describe('Plan’s card on a prepared work item', () => {
       workItemId={WORK_ITEM} projectId="p1" models={MODELS} workItemMode={mode}
       workItem={{ ...ITEM, repositories: REPOSITORIES, work_kind: 'small_fix', suggestion: null }} live />;
     const MANUAL_LINE = 'Plan starts in Claude Code’s default mode, so its permission asks come to the Inbox.';
-    const AUTO_LINE = 'Plan starts in Claude Code’s auto mode, which decides the asks it can. Linear, GitHub and push still ask in the Inbox.';
+    const AUTO_LINE = 'Plan starts in Claude Code’s auto mode, which decides the asks it can. Writes to Linear and GitHub, and pushes, still ask in the Inbox.';
 
     /* The go starts a Claude Code agent with the --permission-mode its work
        item's Mode sets, which outranks the user's own files, so the card
@@ -743,6 +785,67 @@ describe('Plan’s card on a prepared work item', () => {
     expect(answer).toHaveBeenCalledOnce();
   });
 
+  it('resolves a personal alias on MindsHub and restores the family on switching back', async () => {
+    const user = userEvent.setup();
+    vi.mocked(readStartPrefill).mockResolvedValue(row('sonnet', 'medium'));
+    show('small_fix', null);
+    await waitFor(() => expect(model()).toHaveTextContent(/^Sonnet$/));
+    await user.click(within(card()).getByRole('button', { name: 'Agents Claude · your sign-in' }));
+    await user.click(await screen.findByRole('menuitemradio', { name: 'Claude · MindsHub' }));
+    expect(model()).toHaveTextContent('Sonnet 5.5');
+    await user.click(within(card()).getByRole('button', { name: 'Agents Claude · MindsHub' }));
+    await user.click(await screen.findByRole('menuitemradio', { name: 'Claude · your sign-in' }));
+    expect(model()).toHaveTextContent(/^Sonnet$/);
+    await waitFor(() => expect(startButton()).toBeEnabled());
+    await user.click(startButton());
+    await waitFor(() => expect(answer).toHaveBeenCalledOnce());
+    expect(answer.mock.calls[0][1].pick).toEqual({ model: 'sonnet', effort: 'medium', ultracode: false });
+  });
+
+  it.each([true, false])('sends the original choice after a warm MindsHub opening (family %s)', async family => {
+    const opening = row('claude-sonnet-5-5', 'medium');
+    vi.mocked(readStartPrefill).mockResolvedValue({ ...opening, prefill: { ...opening.prefill, launch_mode: 'mindshub' },
+      ...(family && { model_alias: 'sonnet' }) });
+    show('small_fix', null);
+    await waitFor(() => expect(model()).toHaveTextContent('Sonnet 5.5'));
+    await userEvent.click(within(card()).getByRole('button', { name: 'Agents Claude · MindsHub' }));
+    await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Claude · your sign-in' }));
+    await waitFor(() => expect(startButton()).toBeEnabled());
+    await userEvent.click(startButton());
+    await waitFor(() => expect(answer).toHaveBeenCalledOnce());
+    expect(answer.mock.calls[0][1].pick).toEqual({ model: family ? 'sonnet' : 'claude-sonnet-5-5', effort: 'medium', ultracode: false });
+  });
+
+  it('uses the original family on a personal sign-in when a cold MindsHub opening held an alias', async () => {
+    const opening = row('sonnet', 'medium');
+    vi.mocked(readStartPrefill).mockResolvedValue({ ...opening, prefill: { ...opening.prefill, launch_mode: 'mindshub' } });
+    show('small_fix', null);
+    await waitFor(() => expect(model()).toHaveTextContent('Sonnet 5.5'));
+    await userEvent.click(within(card()).getByRole('button', { name: 'Agents Claude · MindsHub' }));
+    await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Claude · your sign-in' }));
+    expect(model()).toHaveTextContent(/^Sonnet$/);
+  });
+
+  it('keeps a chosen family when the user changes only effort on MindsHub', async () => {
+    const user = userEvent.setup();
+    show('small_fix', null);
+    await waitFor(() => expect(model()).toHaveTextContent('Sonnet 5.5'));
+    await user.click(model());
+    await user.click(await screen.findByRole('option', { name: 'Opus' }));
+    await user.click(within(card()).getByRole('button', { name: 'Agents Claude · your sign-in' }));
+    await user.click(await screen.findByRole('menuitemradio', { name: 'Claude · MindsHub' }));
+    expect(model()).toHaveTextContent('Opus 5.5');
+    await user.click(effort());
+    await user.click(await screen.findByRole('menuitemradio', { name: /^High/ }));
+    await user.click(within(card()).getByRole('button', { name: 'Agents Claude · MindsHub' }));
+    await user.click(await screen.findByRole('menuitemradio', { name: 'Claude · your sign-in' }));
+    expect(model()).toHaveTextContent(/^Opus$/);
+    await waitFor(() => expect(startButton()).toBeEnabled());
+    await user.click(startButton());
+    await waitFor(() => expect(answer).toHaveBeenCalledOnce());
+    expect(answer.mock.calls[0][1].pick).toEqual({ model: 'opus', effort: 'high', ultracode: false });
+  });
+
   /* The user's own login or MindsHub wins over the row's, as in the Start box. */
   it.each([
     ['from the row’s own login to MindsHub', 'own_login', 'Claude · your sign-in', 'Claude · MindsHub', { launch_mode: 'mindshub' }],
@@ -856,6 +959,35 @@ describe('the first agent’s card', () => {
       expect.anything(), { workItemId: WORK_ITEM, flowAgent: 'review', workKind: 'pr_fix', name: 'flaky-login' }));
   });
 
+  /* The stage row reads the record, and the card says how the start ended. */
+  it('records Review’s start while it makes the PR’s branch, and only then', async () => {
+    host.checkBranch.mockResolvedValue(branchAnswer as never);
+    vi.mocked(readStartPrefill).mockResolvedValue(row('claude-opus-5-5', 'high'));
+    let finish!: (result: LaunchResult) => void;
+    answer.mockReturnValue(new Promise(resolve => { finish = resolve; }));
+    opened('pr_fix');
+    const region = await screen.findByRole('region', { name: 'Review' });
+    const start = within(region).getByRole('button', { name: 'Start' });
+    await waitFor(() => expect(start).toBeEnabled());
+    fireEvent.click(start);
+    const opening = { ask_id: 'start-1', opened_seq: 12 };
+    expect(startRecordOf(opening)).toMatchObject({ agent: 'review', work_item_id: WORK_ITEM, state: { kind: 'running', stage: 'checking' } });
+    await waitFor(() => expect(startRecordOf(opening)?.state).toMatchObject({ stage: 'asked' }));
+    expect(startSends('start-1', answer.mock.calls[0][1])).toBe(true);
+    await act(async () => finish({ ok: false, refusal: { code: 'launch_running' } }));
+    expect(startRecordOf(opening)).toBeNull();
+    expect(await within(region).findByText('Review is already starting.')).toBeVisible();
+  });
+
+  it('records no start of an agent that makes no branch', async () => {
+    show('small_fix', null);
+    await waitFor(() => expect(startButton()).toBeEnabled());
+    answer.mockImplementation(async () => { expect(startRecordOf({ ask_id: 'start-1', opened_seq: 12 })).toBeNull(); });
+    fireEvent.click(startButton());
+    expect(startRecordOf({ ask_id: 'start-1', opened_seq: 12 })).toBeNull();
+    await waitFor(() => expect(answer).toHaveBeenCalledOnce());
+  });
+
   it.each([['with no warning', []], ['past a warning', [{ code: 'effort_env_exported', level: 'warning' }]]])('reads Retry once Git failed in its branch, as the failure’s words say, %s', async (_case, checks) => {
     host.preflight.mockResolvedValue(checks as never);
     host.checkBranch.mockResolvedValue(branchAnswer as never);
@@ -867,7 +999,7 @@ describe('the first agent’s card', () => {
     const start = within(region).getByRole('button', { name: /^Start/ });
     await waitFor(() => expect(start).toBeEnabled());
     await userEvent.click(start);
-    expect(await within(region).findByText('Review didn’t start. Fix what Git says, then click Retry.')).toBeVisible();
+    expect(await within(region).findByText('Review didn’t start. Fix what Git says, then try again.')).toBeVisible();
     await waitFor(() => expect(within(region).getByRole('button', { name: /^Retry/ })).toBeEnabled());
   });
 
@@ -1425,6 +1557,7 @@ describe('a second pick on Plan’s card', () => {
 
   it('keeps the model and the effort through a switch of harness and back', async () => {
     await open();
+    await pickHarness('Claude · MindsHub');
     await pickModel('Opus 5.5');
     await pickEffort('High');
     await pickHarness('Codex · MindsHub');

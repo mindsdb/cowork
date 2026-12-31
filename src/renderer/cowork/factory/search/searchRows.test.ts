@@ -33,7 +33,7 @@ it("names a step its skill declares by the skill's label, and any other step by 
   expect(rows([plan])[0].subtitle).toContain('Design');
   expect(rows([plan])[0].subtitle).not.toContain('ux');
   for (const agent_step_label of [null, undefined]) {
-    expect(rows([{ ...plan, agent_step: 'ticket_draft', agent_step_label }])[0].subtitle).toContain('Ticket draft');
+    expect(rows([{ ...plan, agent_step: 'ticket_draft', agent_step_label }])[0].subtitle).toContain('Write the plan');
   }
 });
 

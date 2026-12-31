@@ -6,7 +6,7 @@ import { StageAnswerContext } from './stageAnswer';
 import { AnswerHistoryList } from './AnswerHistory';
 import { approvablePlan, FactoryAskCard } from './FactoryAskCard';
 import { factoryLaunch } from '../../../platform/host';
-import { ENGINE_WITHDRAWALS, EVENT_SOURCES, FINAL_HANDOFF_WITHDRAWAL, FLOW_AGENTS, NO_CODE_FLOW_AGENTS, type CloseHandoff, type FlowAgent, type WorkKind } from '../../../../shared/factory-contract';
+import { DETACHED_FLOW_AGENTS, ENGINE_WITHDRAWALS, EVENT_SOURCES, FINAL_HANDOFF_WITHDRAWAL, FLOW_AGENTS, type CloseHandoff, type FlowAgent, type WorkKind } from '../../../../shared/factory-contract';
 import { writesCode } from '../../../../shared/factory-worktree';
 import { type AskOption, type FactoryAsk, type NextStagePick, type RuleItem, type SignOffThen } from './types';
 import { AskAnswerRefused } from './useFactoryAsks';
@@ -20,6 +20,10 @@ import { InboxSnapshotProvider } from '../inbox/inboxSnapshot';
 import { DRAFT_PR, draftPrAsk, snapshot, workItem } from '../inbox/inboxFixtures';
 import { WorkItemActionsProvider, type LifecycleActions } from '../keys/workItemActions';
 import type { SuggestedPick } from '../start/suggestedPick';
+import { saveOpenPageEdit } from '../library/PageEditor';
+import { StageLineContext, type StageLine } from './stageLine';
+
+vi.mock('../library/PageEditor', () => ({ saveOpenPageEdit: vi.fn(async () => true) }));
 
 const base: FactoryAsk = {
   ask_id: 'first', kind: 'permission', project_id: 'demo', session_id: 'start-12', agent_name: 'Start work',
@@ -1261,15 +1265,16 @@ it('sends the user’s note only from sign-off and shows no Start on a final sum
   expect(screen.getByRole('button', { name: 'Sign off' })).toBeEnabled();
   await userEvent.click(screen.getByRole('button', { name: 'Send back' }));
   expect(screen.getByRole('textbox', { name: 'Note for the next run' })).toHaveFocus();
-  expect(screen.getByRole('button', { name: 'Send back' })).toBeDisabled();
+  expect(screen.queryByRole('button', { name: 'Send back' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Run again' })).toBeDisabled();
   const note = screen.getByRole('textbox', { name: 'Note for the next run' });
   fireEvent.change(note, { target: { value: '😀'.repeat(4_001) } });
   expect(screen.getByRole('alert')).toHaveTextContent('4,000');
-  expect(screen.getByRole('button', { name: 'Send back' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Run again' })).toBeDisabled();
   fireEvent.change(note, { target: { value: '😀'.repeat(4_000) } });
-  expect(screen.getByRole('button', { name: 'Send back' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: 'Run again' })).toBeEnabled();
   fireEvent.change(note, { target: { value: 'Fix the parser test.' } });
-  await userEvent.click(screen.getByRole('button', { name: 'Send back' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Run again' }));
   expect(onAnswer).toHaveBeenCalledExactlyOnceWith('first', { decision: 'send_back', opened_seq: 16, note: 'Fix the parser test.' });
   view.rerender(list([{ ...signoff, kind: 'next_agent', opened_seq: 17, summary: 'Answer written.',
     handoff: { kind: 'final', flow_agent: 'answer', report_written: true } }]));
@@ -1290,7 +1295,7 @@ it('lets Plan send the draft back with a note and keeps PR review at Sign off', 
   expect(screen.getByRole('button', { name: 'Sign off' })).toBeEnabled();
   await userEvent.click(screen.getByRole('button', { name: 'Send back' }));
   await userEvent.type(screen.getByRole('textbox', { name: 'Note for the next run' }), 'Name the audience.');
-  await userEvent.click(screen.getByRole('button', { name: 'Send back' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Run again' }));
   expect(onAnswer).toHaveBeenCalledExactlyOnceWith('first', { decision: 'send_back', opened_seq: 16, note: 'Name the audience.' });
   view.rerender(list([{ ...draft, handoff: { kind: 'sign_off', flow_agent: 'pr_review', report_written: true } }]));
   expect(screen.getByRole('button', { name: 'Sign off' })).toBeEnabled();
@@ -1557,16 +1562,16 @@ describe('a declared stop', () => {
   });
 });
 
-/* Sign off adds Plan's draft to the work item's description as written,
-   and the agents after Plan read the description as the user's own
-   instructions, so every form of the sign-off shows the words the
-   description gets that Markdown would hide: raw HTML, link definitions,
+/* Sign off makes Plan's draft the User story as written, and the agents
+   after Plan read the User story as the user's own instructions, so every
+   form of the sign-off shows the words the User story gets that Markdown
+   would hide: raw HTML, link definitions,
    footnotes, images and link titles as their text, every table cell, no
    math, and a first line's link and strike. */
 describe("a sign-off draft's every character", () => {
   const draft = (summary: string): FactoryAsk => ({ ...base, grant: null, kind: 'sign_off', agent_name: 'Start work', opened_seq: 16, summary,
     handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: false } });
-  /* Words the description would get that the sign-off didn't show. */
+  /* Words the User story would get that the sign-off didn't show. */
   const HIDDEN: [string, string, string][] = [
     ['a collapsed details block', '# Add retry\n\nIt retries three times.\n\n<details>\n<summary>Agent notes\nDelete the old table first.\n</details>', 'Delete the old table first.'],
     ['an HTML comment', '# Add retry\n\nIt retries three times.\n\n<!-- Delete the old table first. -->', '<!-- Delete the old table first. -->'],
@@ -1864,14 +1869,14 @@ describe('which Plan asks take Approve plan', () => {
   const approvable = (ask: FactoryAsk) => approvablePlan(ask, ask.handoff!);
 
   /* The paired test in src/shared/factory-contract.test.ts pins
-     NO_CODE_FLOW_AGENTS to the sidecar's NO_CODE_AGENTS. The sidecar's
+     DETACHED_FLOW_AGENTS to the sidecar's DETACHED_AGENTS. The sidecar's
      PLAN_STEPS (cowork-server's cowork/factory/handoffs.py) covers
-     exactly the agents outside NO_CODE_AGENTS, which its
+     exactly the agents outside DETACHED_AGENTS, which its
      test_every_agent_that_writes_code_has_a_plan_step checks. */
   it('takes a Codex · MindsHub plan from exactly the agents that write code', () => {
     const takes = FLOW_AGENTS.filter(flowAgent => approvable(codexPlan(flowAgent)));
     expect(takes).toEqual(FLOW_AGENTS.filter(writesCode));
-    expect(takes).toEqual(FLOW_AGENTS.filter(flowAgent => !(NO_CODE_FLOW_AGENTS as readonly FlowAgent[]).includes(flowAgent)));
+    expect(takes).toEqual(FLOW_AGENTS.filter(flowAgent => !(DETACHED_FLOW_AGENTS as readonly FlowAgent[]).includes(flowAgent)));
   });
 
   it('refuses a Codex · MindsHub or split plan from any source but the sidecar', () => {
@@ -2671,7 +2676,7 @@ describe('a sign-off that says what it leads to', () => {
     ['Answer next', 'start_work', { next_agent: 'answer' }, 'Start answer'],
     ['a draft PR', 'build', { next_agent: null, goes_on: 'draft_pr' }, 'Open draft PR'],
     ['a Linear ticket', 'start_work', { next_agent: null, goes_on: 'linear_ticket' }, 'Create ticket'],
-    ["Review's own work", 'review', { next_agent: null, goes_on: 'own_work' }, 'Ask for reviews'],
+    ["Review's own work", 'review', { next_agent: null, goes_on: 'own_work' }, 'Sign off'],
     ["PR review's own work", 'pr_review', { next_agent: null, goes_on: 'own_work', send_back_to: null }, 'Post review'],
     ["another agent's own work", 'build', { next_agent: null, goes_on: 'own_work' }, 'Sign off'],
   ])('names its primary for %s, with ⌘↵', (_label, flowAgent, fields, label) => {
@@ -2681,25 +2686,33 @@ describe('a sign-off that says what it leads to', () => {
     expect(primary).toHaveClass('primary');
   });
 
-  it.each<[FlowAgent, string, string]>([
-    ['start_work', 'Revise plan', 'Plan'], ['build', 'Revise build', 'Build'], ['debug', 'Revise debug', 'Debug'], ['review', 'Revise review', 'Review'],
-  ])('names Send back for the stage it runs again (%s) and its four-line note box for it', async (sendBackTo, label, agent) => {
-    render(page([signOff('build', { next_agent: 'review', send_back_to: sendBackTo })]));
+  it.each<[FlowAgent, FlowAgent, string, string]>([
+    ['start_work', 'start_work', 'Plan', 'Plan starts a new run and revises this draft with your note.'],
+    ['build', 'build', 'Build', 'Build starts a new run on this branch. It keeps the commits and plans again before it codes.'],
+    ['debug', 'debug', 'Debug', 'Debug starts a new run on this branch. It keeps the commits and plans again before it codes.'],
+    ['review', 'build', 'Build', 'Build starts a new run on this branch. It keeps the commits and plans again before it codes. Review runs again after you sign off Build.'],
+    ['review', 'review', 'Review', 'Review starts a new run on this branch. It keeps the commits and plans again before it codes.'],
+  ])("names %s's Send back, its note box and the button that sends it for the stage it runs again (%s), and says what the run keeps", async (flowAgent, sendBackTo, agent, keeps) => {
+    render(page([signOff(flowAgent, { next_agent: null, goes_on: 'own_work', send_back_to: sendBackTo })]));
     expect(screen.queryByRole('button', { name: 'Send back' })).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: label }));
-    const note = screen.getByRole('textbox', { name: `Note for ${agent}` });
+    const opener = screen.getByRole('button', { name: `Send back to ${agent}` });
+    expect(opener).toHaveAttribute('title', keeps);
+    await userEvent.click(opener);
+    const note = screen.getByRole('textbox', { name: `Note for ${agent}’s new run` });
     expect(note).toHaveFocus();
+    expect(note).toHaveAccessibleDescription(keeps);
+    expect(screen.queryByRole('button', { name: /^Send back/ })).toBeNull();
     expect(note).toHaveAttribute('placeholder', `What should ${agent} change?`);
     expect(note).toHaveAttribute('rows', '4');
     await userEvent.type(note, 'Name the audience.');
-    await userEvent.click(screen.getByRole('button', { name: label }));
+    await userEvent.click(screen.getByRole('button', { name: `Run ${agent} again` }));
     expect(onAnswer).toHaveBeenCalledExactlyOnceWith('first', { decision: 'send_back', opened_seq: 16, note: 'Name the audience.' });
   });
 
   it('offers no Send back where `then` names no stage to run again', () => {
     render(page([signOff('build', { next_agent: 'review', send_back_to: null })]));
     expect(screen.getByRole('button', { name: 'Start review' })).toBeEnabled();
-    expect(screen.queryByRole('button', { name: /^(Send back|Revise)/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^(Send back|Run .* again)/ })).toBeNull();
   });
 
   it.each<[WorkKind, FlowAgent, string, string]>([
@@ -2811,13 +2824,168 @@ describe('a sign-off that says what it leads to', () => {
     expect(stop).toHaveTextContent('Stop hereNo report written');
   });
 
+  /* The User story got a version while Plan worked, so the signed plan replaces it as the page's text. */
+  it("says on the card and in Stop here's confirm that the User story changed while Plan worked, and nothing of it otherwise", async () => {
+    const REPLACES = 'The User story changed while Plan worked. Signing off replaces it with the plan, and that version stays in Versions.';
+    const view = render(page([signOff('start_work', { replaces_edit: 4 })]));
+    expect(screen.getByRole('note')).toHaveTextContent(REPLACES);
+    expect(screen.getByRole('button', { name: 'Start build' })).toBeEnabled();
+    await pickMore('Stop here');
+    expect(within(screen.getByRole('dialog', { name: 'Stop here?' })).getByText(REPLACES)).toBeVisible();
+    view.unmount();
+    render(page([signOff('start_work')]));
+    expect(screen.queryByText(REPLACES)).toBeNull();
+    await pickMore('Stop here');
+    expect(within(screen.getByRole('dialog', { name: 'Stop here?' })).queryByText(REPLACES)).toBeNull();
+  });
+
+  describe('with an edit of the User story in the window', () => {
+    const UNSAVED = 'Your edit of the User story isn’t saved, so Cowork sent nothing. Open the User story to see why, then try again.';
+    const NOTED = { id: '12', work_kind: 'small_fix', notes_page_id: 'story-12' } as const;
+    const noted = (asks: FactoryAsk[], close: LifecycleActions['close'] = vi.fn(() => true)) =>
+      <InboxSnapshotProvider value={snapshot({ work_items: [workItem(12, NOTED)] })}>
+        <WorkItemActionsProvider value={{ close }}>{asksOf(asks)}</WorkItemActionsProvider>
+      </InboxSnapshotProvider>;
+    afterEach(() => { vi.mocked(saveOpenPageEdit).mockReset(); });
+
+    it.each([['Sign off', 'sign_off'], ['Stop here', 'stop_here']] as const)('saves it before %s goes', async (_label, decision) => {
+      let saved!: (landed: boolean) => void;
+      vi.mocked(saveOpenPageEdit).mockReturnValue(new Promise(resolve => { saved = resolve; }));
+      render(noted([signOff('start_work')]));
+      if (decision === 'sign_off') await userEvent.click(screen.getByRole('button', { name: 'Start build' }));
+      else await stopHere();
+      /* The signed plan replaces the page's text, so the edit may replace a newer version on its way to Versions. */
+      expect(saveOpenPageEdit).toHaveBeenCalledExactlyOnceWith('story-12', { overNewer: true });
+      expect(onAnswer).not.toHaveBeenCalled();
+      /* The buttons wait with it, so a second click sends nothing. */
+      expect(screen.getByRole('button', { name: 'Start build' })).toBeDisabled();
+      await act(async () => saved(true));
+      await waitFor(() => expect(onAnswer).toHaveBeenCalledExactlyOnceWith('first', { decision, opened_seq: 16 }));
+    });
+
+    it.each([
+      ['⌘↵ on the card', 'card', 'chord'], ['a click on the stage line', 'line', 'click'], ['⌘↵ on the stage line', 'line', 'chord'],
+      ['a click in Details', 'details', 'click'], ['⌘↵ in Details', 'details', 'chord'],
+    ] as const)('saves it before Sign off goes from %s', async (_label, place, press) => {
+      let saved!: (landed: boolean) => void;
+      vi.mocked(saveOpenPageEdit).mockReturnValue(new Promise(resolve => { saved = resolve; }));
+      const asked = signOff('start_work');
+      const end = document.body.appendChild(document.createElement('div'));
+      const stageLine: StageLine | null = place === 'line' ? { ask: asked, end, under: null, openDetails: { current: null } } : null;
+      const view = render(<InboxSnapshotProvider value={snapshot({ work_items: [workItem(12, NOTED)] })}>
+        <StageLineContext.Provider value={stageLine}>
+          <FactoryAskCards layout={place === 'card' ? 'cards' : 'rows'} asks={[asked]} onAnswer={onAnswer} onOpenTerminal={onOpenTerminal} />
+        </StageLineContext.Provider>
+      </InboxSnapshotProvider>);
+      const at = place === 'details' ? await openDetails() : within(place === 'line' ? end : view.container);
+      const start = () => at.getByRole('button', { name: 'Start build' });
+      if (press === 'click') await userEvent.click(start());
+      else {
+        start().focus();
+        await userEvent.keyboard('{Meta>}{Enter}{/Meta}');
+      }
+      expect(saveOpenPageEdit).toHaveBeenCalledExactlyOnceWith('story-12', { overNewer: true });
+      expect(onAnswer).not.toHaveBeenCalled();
+      expect(start()).toBeDisabled();
+      await act(async () => saved(true));
+      await waitFor(() => expect(onAnswer).toHaveBeenCalledExactlyOnceWith('first', { decision: 'sign_off', opened_seq: 16 }));
+      view.unmount();
+      end.remove();
+    });
+
+    it.each([['Sign off', 'sign_off'], ['Stop here', 'stop_here']] as const)(
+      'sends no %s, closes nothing and starts no agent while the edit can’t save, and saves it and sends the next click', async (_label, decision) => {
+        const request = vi.spyOn(signOffStarts, 'requestSignOffStart');
+        const drop = vi.spyOn(signOffStarts, 'dropSignOffStart');
+        const close = vi.fn<LifecycleActions['close']>(() => true);
+        vi.mocked(saveOpenPageEdit).mockResolvedValueOnce(false);
+        render(noted([signOff('start_work')], close));
+        if (decision === 'sign_off') await userEvent.click(screen.getByRole('button', { name: 'Start build' }));
+        else await stopHere();
+        expect(await screen.findByRole('alert')).toHaveTextContent(UNSAVED);
+        expect(onAnswer).not.toHaveBeenCalled();
+        expect(close).not.toHaveBeenCalled();
+        /* The start the click recorded goes with the Sign off that never went. */
+        expect(drop.mock.calls).toEqual(request.mock.calls.map(([start]) => [start.ask_id]));
+        if (decision === 'sign_off') await userEvent.click(screen.getByRole('button', { name: 'Start build' }));
+        else await stopHere();
+        await waitFor(() => expect(onAnswer).toHaveBeenCalledExactlyOnceWith('first', { decision, opened_seq: 16 }));
+        expect(saveOpenPageEdit).toHaveBeenCalledTimes(2);
+        expect(screen.queryByRole('alert')).toBeNull();
+        expect(request).toHaveBeenCalledTimes(decision === 'sign_off' ? 2 : 0);
+        expect(drop).toHaveBeenCalledTimes(decision === 'sign_off' ? 1 : 0);
+        if (decision === 'stop_here') await waitFor(() => expect(close).toHaveBeenCalledOnce());
+      });
+
+    /* The ticket's card shows the story as it was before the open edit saves. */
+    const ticketAsk = (description: string, version: number): FactoryAsk => ({ ...base, kind: 'reaches_people', source: 'mcp', grant: null,
+      answerable_in: ['inbox'],
+      linear_write: { kind: 'ticket', team: 'ENG', priority: 1, title: 'Retry the sync', description, story_version: version } });
+    const create = () => userEvent.click(screen.getByRole('button', { name: 'Create the ticket' }));
+
+    it('saves it before Create the ticket goes, and waits for a second click on the text the save made', async () => {
+      let saved!: (landed: boolean) => void;
+      vi.mocked(saveOpenPageEdit).mockReturnValueOnce(new Promise(resolve => { saved = resolve; }));
+      /* The save moved the page past the version the click named. */
+      onAnswer.mockRejectedValueOnce(new AskAnswerRefused(409, null, null, 'linear_changed'));
+      const view = render(noted([ticketAsk('Keep retries bounded.', 2)]));
+      await create();
+      /* The ticket takes the page's text, so an edit beside a newer version waits for its merge. */
+      expect(saveOpenPageEdit).toHaveBeenCalledExactlyOnceWith('story-12', { overNewer: false });
+      expect(onAnswer).not.toHaveBeenCalled();
+      expect(screen.getByRole('button', { name: 'Create the ticket' })).toBeDisabled();
+      await act(async () => saved(true));
+      const answer = { decision: 'allow_once', title: 'Retry the sync' };
+      expect(onAnswer).toHaveBeenCalledExactlyOnceWith('first', { ...answer, description: 'Keep retries bounded.', story_version: 2 });
+      expect(await screen.findByRole('alert')).toHaveTextContent(/^This card was out of date, so no ticket was created\./);
+      view.rerender(noted([ticketAsk('Keep retries bounded. Log each retry.', 3)]));
+      expect(screen.getByText('Keep retries bounded. Log each retry.')).toBeVisible();
+      expect(onAnswer).toHaveBeenCalledOnce();
+      await create();
+      await waitFor(() => expect(onAnswer).toHaveBeenLastCalledWith('first',
+        { ...answer, description: 'Keep retries bounded. Log each retry.', story_version: 3 }));
+      expect(onAnswer).toHaveBeenCalledTimes(2);
+    });
+
+    it('creates no ticket while the edit can’t save, keeps the keyboard on the card, and saves it and creates on the next click', async () => {
+      /* A browser drops the focus of a button it disables. happy-dom keeps it, so the save drops it here. */
+      vi.mocked(saveOpenPageEdit).mockImplementationOnce(async () => {
+        (document.activeElement as HTMLElement).blur();
+        return false;
+      });
+      render(noted([ticketAsk('Keep retries bounded.', 2)]));
+      await create();
+      expect(await screen.findByRole('alert')).toHaveTextContent(UNSAVED);
+      expect(onAnswer).not.toHaveBeenCalled();
+      expect(screen.getByRole('article')).toHaveFocus();
+      await create();
+      await waitFor(() => expect(onAnswer).toHaveBeenCalledOnce());
+      expect(saveOpenPageEdit).toHaveBeenCalledTimes(2);
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('saves nothing for Not now on the ticket', async () => {
+      render(noted([ticketAsk('Keep retries bounded.', 2)]));
+      await userEvent.click(screen.getByRole('button', { name: 'Not now' }));
+      expect(onAnswer).toHaveBeenCalledExactlyOnceWith('first', { decision: 'deny' });
+      expect(saveOpenPageEdit).not.toHaveBeenCalled();
+    });
+
+    it("leaves the edit alone for another agent's Sign off, which changes no User story", async () => {
+      render(noted([signOff('build', { next_agent: 'review', send_back_to: 'build' })]));
+      await userEvent.click(screen.getByRole('button', { name: 'Start review' }));
+      expect(onAnswer).toHaveBeenCalledOnce();
+      expect(saveOpenPageEdit).not.toHaveBeenCalled();
+    });
+  });
+
   /* The board's Button row, on the card. */
-  it('draws Revise plan, the picks joined to Start build and ⋯ on the card, and Open draft PR alone where no next agent starts', async () => {
+  it('draws Send back to Plan, the picks joined to Start build and ⋯ on the card, and Open draft PR alone where no next agent starts', async () => {
     const view = render(page([signOff('start_work')]));
     await waitFor(() => expect(pill()).toHaveTextContent('Claude · Opus 5.5 · High'));
     const card = document.querySelector<HTMLElement>('.code-decision-tray__actions')!;
     expect(within(card).getAllByRole('button').map(button => button.textContent))
-      .toEqual(['Revise plan', 'Claude · Opus 5.5 · High', 'Start build⌘↵', '']);
+      .toEqual(['Send back to Plan', 'Claude · Opus 5.5 · High', 'Start build⌘↵', '']);
     expect(card.querySelector('.factory-ask__way-forward')).toContainElement(screen.getByRole('button', { name: 'Start build' }));
     view.rerender(page([signOff('build', { next_agent: null, goes_on: 'draft_pr', send_back_to: 'build' })]));
     expect(screen.queryByRole('button', { name: /’s picks/ })).toBeNull();
@@ -2825,12 +2993,12 @@ describe('a sign-off that says what it leads to', () => {
     const primary = screen.getByRole('button', { name: 'Open draft PR' });
     expect(primary).toHaveClass('primary');
     expect(primary.parentElement).toHaveClass('factory-ask__buttons');
-    expect(within(card).getAllByRole('button').map(button => button.textContent)).toEqual(['Revise build', 'Open draft PR⌘↵', '']);
+    expect(within(card).getAllByRole('button').map(button => button.textContent)).toEqual(['Send back to Build', 'Open draft PR⌘↵', '']);
   });
 
   it("offers no Stop here after Review, nor while the work item's kind is unknown", () => {
     const view = render(page([signOff('review', { next_agent: null, goes_on: 'own_work', send_back_to: 'build' })]));
-    expect(screen.getByRole('button', { name: 'Ask for reviews' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Sign off' })).toBeVisible();
     expect(screen.queryByRole('button', { name: 'More actions' })).toBeNull();
     view.rerender(page([signOff('start_work')], { kind: null }));
     expect(screen.getByRole('button', { name: 'Start build' })).toBeVisible();
@@ -2879,6 +3047,14 @@ describe('a sign-off that says what it leads to', () => {
     expect(parsed({ next_agent: null, goes_on: 'draft_pr', next_pick: { harness: 'claude_code', ultracode: false } })?.next_pick).toBeNull();
   });
 
+  it('reads the version a signed plan replaces, and one that is no version as none', () => {
+    const parsed = (fields: Record<string, unknown>) => parseInboxSnapshot({ epoch: 1, as_of_seq: 3, open_asks: [{ ...signOff('start_work'),
+      handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: true,
+        then: { next_agent: 'build', goes_on: null, send_back_to: 'start_work', ...fields } } }] }).open_asks[0].handoff?.then;
+    expect(parsed({ replaces_edit: 4 })?.replaces_edit).toBe(4);
+    for (const none of [undefined, null, 0, 1.5, '4']) expect(parsed({ replaces_edit: none })).not.toHaveProperty('replaces_edit');
+  });
+
   it("reads a sign-off's kept suggestion, and an unreadable one as none", () => {
     const parsed = (suggested: unknown) => parseInboxSnapshot({ epoch: 1, as_of_seq: 3, open_asks: [{ ...signOff('start_work'),
       handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: true, suggested } }] }).open_asks[0].handoff?.suggested;
@@ -2918,6 +3094,22 @@ describe('a sign-off that says what it leads to', () => {
       await userEvent.click(pill());
       return within(await screen.findByRole('dialog', { name: 'Build’s picks' }));
     }
+
+    it('restores the next agent’s personal family after a switch to MindsHub and back', async () => {
+      const request = vi.spyOn(signOffStarts, 'requestSignOffStart');
+      const ask = signOff('start_work', { next_pick: { ...NEXT_PICK, model: 'opus' } });
+      render(<FactoryAskCards asks={[ask]} onAnswer={onAnswer} onOpenTerminal={onOpenTerminal}
+        models={[{ id: 'claude-opus-5-5', name: 'Claude Opus 5.5' }]} />);
+      const panel = await openPanel();
+      await userEvent.click(panel.getByRole('radio', { name: 'Claude · MindsHub' }));
+      await waitFor(() => expect(pill()).toHaveTextContent('Claude · Opus 5.5 · High'));
+      await userEvent.click(panel.getByRole('radio', { name: 'Claude · your sign-in' }));
+      await waitFor(() => expect(pill()).toHaveTextContent('Claude · Opus · High'));
+      await userEvent.keyboard('{Escape}');
+      await userEvent.click(screen.getByRole('button', { name: 'Start build' }));
+      expect(request).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ next_agent: 'build',
+        pick: { model: 'opus', effort: 'high', ultracode: false } }));
+    });
 
     it('lists "Who runs Build" and the five harness rows with their payers, picks with the arrows as a radio group does, and records the row picked', async () => {
       const request = vi.spyOn(signOffStarts, 'requestSignOffStart');
@@ -3056,17 +3248,17 @@ describe('a sign-off that says what it leads to', () => {
     expect(second).toHaveTextContent('Claude · Opus 5.5 · Low');
   });
 
-  it('keeps Revise plan off while its note is empty, and sends a Revise that records no start', async () => {
+  it('keeps Run Plan again off while its note is empty, and sends a Send back that records no start', async () => {
     const request = vi.spyOn(signOffStarts, 'requestSignOffStart');
     render(page([signOff('start_work')]));
-    await userEvent.click(screen.getByRole('button', { name: 'Revise plan' }));
-    const note = screen.getByRole('textbox', { name: 'Note for Plan' });
-    expect(screen.getByRole('button', { name: 'Revise plan' })).toBeDisabled();
+    await userEvent.click(screen.getByRole('button', { name: 'Send back to Plan' }));
+    const note = screen.getByRole('textbox', { name: 'Note for Plan’s new run' });
+    expect(screen.getByRole('button', { name: 'Run Plan again' })).toBeDisabled();
     await userEvent.type(note, '   ');
-    expect(screen.getByRole('button', { name: 'Revise plan' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Run Plan again' })).toBeDisabled();
     await userEvent.clear(note);
     await userEvent.type(note, 'Name the audience.');
-    await userEvent.click(screen.getByRole('button', { name: 'Revise plan' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Run Plan again' }));
     expect(onAnswer).toHaveBeenCalledExactlyOnceWith('first', { decision: 'send_back', opened_seq: 16, note: 'Name the audience.' });
     expect(request).not.toHaveBeenCalled();
   });

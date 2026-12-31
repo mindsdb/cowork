@@ -176,7 +176,7 @@ export const samplePages = [
     '## What changes\n\nWrap the sync call in three retries on network errors.\n\n## Tests\n\nA success, a retry after a timeout and a retry after a reset.\n\n## Estimate\n\nThree files change.', 'plan'),
   page('finding', 'Login flake: the cookie parser throws on an empty Set-Cookie header',
     '## What I found\n\nThe parser throws when an empty Set-Cookie header arrives.\n\n## Why it matters\n\nThe request can retry after a short network interruption.\n\n## Next check\n\nAdd a regression test for the empty header.', 'findings'),
-  page('note', 'Add retry to the sync job', 'Retry the sync job on network errors and keep the original error if every retry fails.', 'note'),
+  page('note', 'Add retry to the sync job', 'Retry the sync job on network errors and keep the original error if every retry fails.', 'user_story'),
 ];
 /* The to-do boards' pages: the flake's finding as R8-Reader draws it, and
    the deploy key's note. */
@@ -192,7 +192,7 @@ export const todoPages = [
     '## How I checked',
     'I ran `pnpm test login --repeat 20` on the branch and logged each response’s headers.',
   ].join('\n\n'), 'findings', login),
-  { ...page('todo-note', 'Rotate the staging deploy key', TODO_NOTE, 'note', deployKeyTodo), writer_name: null,
+  { ...page('todo-note', 'Rotate the staging deploy key', TODO_NOTE, 'user_story', deployKeyTodo), writer_name: null,
     writer_flow_agent: null, writer_session_id: null },
 ];
 export const navigationPages = [
@@ -342,7 +342,7 @@ export const linearAnswers = [
     grant: { type: 'command', command: 'pytest tests/sync', paths: [], hosts: [], arguments: [], patch: null, withheld: null, program: null, choices: [] } }),
   ask('start-sign-off', { kind: 'sign_off', session_id: 'retry-start', work_item_id: retry.id, agent_name: 'Plan', source: 'sidecar',
     state: 'answered', decision: 'send_back', opened_seq: 11, answered_at: minutesBefore(40), closed_at: minutesBefore(40),
-    summary: 'Sign off Plan’s ticket draft?', answerable_in: ['inbox'],
+    summary: 'Sign off Plan’s plan?', answerable_in: ['inbox'],
     handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: true, note: 'Name the retry limit in the ticket.' } }),
   { ...ask('start-picks', { kind: 'next_agent', session_id: 'retry-start', work_item_id: retry.id, agent_name: 'Plan', source: 'sidecar',
     state: 'answered', decision: 'start', opened_seq: 10, answered_at: minutesBefore(70), closed_at: minutesBefore(70),
@@ -364,10 +364,9 @@ export const linearPages: PageDetail[] = [
     updated_at: minutesBefore(20) },
   { ...page('gives-up', 'The sync job gives up after one timeout', '## What I found\n\nThe sync job stops after its first timeout.', 'findings'),
     writer_name: 'Plan', writer_flow_agent: 'start_work', writer_session_id: 'retry-start', updated_at: lastWeekday(1) },
-  { ...page('note', 'Add retry to the sync job', DESCRIPTION + '\n\n- ' + BUILD_NOTE, 'note'), version: 2, head_version: 2 },
+  { ...page('note', 'Add retry to the sync job', DESCRIPTION + '\n\n## State\n\n' + BUILD_NOTE, 'user_story'), version: 2, head_version: 2 },
 ];
-/* The description's two versions: yours from Monday, and Build's note, which
-   the page labels "Build, 12 min ago:" from this version. */
+/* The User story's two versions: yours from Monday, and Build's State. */
 export const linearVersions = [
   { page_id: 'note', version: 2, sha256: 'b', base_version: 1, actor: { kind: 'session' as const, id: 'build' }, actor_name: 'Build',
     summary: null, restored_from: null, created_at: minutesBefore(12) },

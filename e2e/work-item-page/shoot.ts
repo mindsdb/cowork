@@ -36,6 +36,20 @@ const openAnswer = async (page: Page) => {
   await expect(page.getByRole('dialog', { name: 'What Build asks' })).toBeVisible();
 };
 
+/* Send back's popover, opened from the end of the stage line. */
+const openSendBack = async (page: Page) => {
+  await page.getByRole('region', { name: 'Stage', exact: true }).getByRole('button', { name: /^Send back to / }).click();
+  await expect(page.getByRole('dialog', { name: /^Note for / })).toBeVisible();
+};
+
+/* The sign-off's Details with its note box open. */
+const openDetailsNote = async (page: Page) => {
+  await page.getByRole('button', { name: 'Sign-off needs you. Open the sign-off’s details.' }).click();
+  const details = page.getByRole('dialog', { name: /Sign-off/ });
+  await details.getByRole('button', { name: /^Send back to / }).click();
+  await expect(details.getByRole('textbox', { name: /^Note for / })).toBeFocused();
+};
+
 /* The page's More menu, then Close: the dialog as the close's check fills it. */
 async function openClose(page: Page) {
   await page.locator('.factory-wi').getByRole('button', { name: 'More' }).click();
@@ -49,7 +63,7 @@ const SHOTS: Shot[] = [
   { board: 'WI-A6-Chat', scene: 'wi-asks', tab: 'Chat' },
   { board: 'WI-A4-Working', scene: 'wi-working', tab: 'Overview' },
   /* The hand-off boards: Plan's sign-off with Build's picks open from the
-     line's pill, Build's sign-off, and Plan's Revise note and Stop here
+     line's pill, Build's sign-off, and Plan's Send back note and Stop here
      confirm. */
   {
     board: 'WI-A5-HandOff', scene: 'wi-handoff', tab: 'Overview',
@@ -74,13 +88,12 @@ const SHOTS: Shot[] = [
       await expect(page.getByRole('dialog', { name: 'Build’s steps' })).toBeVisible();
     },
   },
-  {
-    board: 'WI-Pick-A-Revise-eng5777', scene: 'wi-handoff', tab: 'Overview',
-    before: async page => {
-      await page.getByRole('region', { name: 'Stage', exact: true }).getByRole('button', { name: 'Revise plan' }).click();
-      await expect(page.getByRole('dialog', { name: 'Note for Plan' })).toBeVisible();
-    },
-  },
+  { board: 'WI-SendBack-Plan', scene: 'wi-handoff', tab: 'Overview', before: openSendBack },
+  { board: 'WI-SendBack-Build', scene: 'wi-handoff-long', tab: 'Overview', before: openSendBack },
+  { board: 'WI-SendBack-Review', scene: 'wi-review-sign-off', tab: 'Overview', before: openSendBack },
+  { board: 'WI-SendBack-Review-Narrow', scene: 'wi-review-sign-off', tab: 'Overview', width: 720, before: openSendBack },
+  { board: 'WI-SendBack-Details', scene: 'wi-review-sign-off', tab: 'Overview', before: openDetailsNote },
+  { board: 'WI-SendBack-Details-Narrow', scene: 'wi-review-sign-off', tab: 'Overview', width: 720, before: openDetailsNote },
   {
     board: 'WI-Pick-A-StopHere-eng5777', scene: 'wi-handoff', tab: 'Overview',
     before: async page => {

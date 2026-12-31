@@ -2895,13 +2895,13 @@ describe("an agent's sign-off on its page", () => {
     expect(screen.queryByRole('group', { name: 'Continue Review' })).toBeNull();
   });
 
-  it('shows a sign-off answered elsewhere on mount, at a later step too', async () => {
+  it("shows a sign-off answered elsewhere on mount, and Review's old last step as its Sign-off", async () => {
     historyEvents = signedOff();
     renderPage({ ...idleReview, state: 'working', group: 'working' }, { ...atSignOff, agent_step: 'ask_for_reviews' });
     const chip = await screen.findByText(signedLabel());
     expect(chip).toHaveAttribute('data-complete');
-    expect(chip.closest('li')).not.toHaveAttribute('aria-current');
-    expect(screen.getByText('Ask for reviews').closest('li')).toHaveAttribute('aria-current', 'step');
+    expect(document.querySelector('.factory-agent-tab__steps li:last-child')).toContainElement(chip);
+    expect(screen.queryByText(/ask for reviews/i)).toBeNull();
   });
 
   it("reads no work item history for an agent whose steps have no Sign-off step", async () => {
@@ -2942,7 +2942,7 @@ describe("an agent's sign-off on its page", () => {
 
   it.each([
     ['Sign off', null],
-    ['Ask for reviews', { next_agent: null, next_pick: null, goes_on: 'own_work', send_back_to: 'review' }],
+    ['Sign off', { next_agent: null, next_pick: null, goes_on: 'own_work', send_back_to: 'review' }],
   ] as const)('submits a stage hand-off once from its Terminal row’s %s action', async (label, then) => {
     const handoff = { kind: 'sign_off', flow_agent: 'review', report_written: true, then } as const;
     const view = renderPage({ ...idleReview, state: 'needs_you', group: 'needs_you' }, atSignOff, [{ ...gate, source: 'sidecar', handoff }]);
@@ -3019,7 +3019,7 @@ describe("an agent's sign-off on its page", () => {
     const dialog = await screen.findByRole('dialog');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Send back' }));
     await userEvent.type(within(dialog).getByRole('textbox', { name: 'Note for the next run' }), 'Pin the link to the commit.');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Send back' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Run again' }));
     expect(view.answer).toHaveBeenCalledExactlyOnceWith('gate', { decision: 'send_back', opened_seq: 6, note: 'Pin the link to the commit.' });
   });
 

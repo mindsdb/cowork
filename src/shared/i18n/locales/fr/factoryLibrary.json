@@ -59,7 +59,7 @@
   "pageLoadError": "Impossible de charger cette page.",
   "retry": "Réessayer",
   "loading": "Chargement…",
-  "description": "Description",
+  "description": "User story",
   "workItem": "Élément de travail",
   "unreadFirst": "Pages non lues en premier",
   "unreadOnly": "Afficher uniquement les pages non lues",
@@ -311,6 +311,7 @@
       "page_file_unreadable": "Cowork ne peut pas lire le fichier de la page",
       "page_file_too_large": "le fichier de la page est trop volumineux",
       "page_file_link": "le fichier de la page est un lien symbolique",
+      "user_story_signed": "ce texte ne contient pas le plan que vous avez validé. Fusionnez la version plus récente pour l’enregistrer",
       "not_found": "la page n’existe plus",
       "invalid": "la bibliothèque a refusé le texte",
       "outdated": "la bibliothèque est plus ancienne que cette fenêtre et ne peut pas enregistrer les modifications",
@@ -331,6 +332,7 @@
       "external": "Fusion interrompue : vous et une modification en dehors de Cowork avez modifié les mêmes lignes. Chaque conflit est signalé.",
       "user": "Fusion interrompue : votre brouillon et une autre version que vous avez enregistrée ont modifié les mêmes lignes. Chaque conflit est signalé.",
       "back": "Retour au brouillon",
+      "copyFirst": "Copiez d’abord ce que vous voulez garder : « Abandonner » supprime votre brouillon et ouvre la version la plus récente.",
       "yourDraft": "Votre brouillon",
       "mark": "Conflit :"
     }
@@ -464,9 +466,6 @@
   "descriptionEdit": {
     "shared": "Vous et les agents la tenez à jour",
     "yours": "Vous la tenez à jour",
-    "edit": "cliquer pour modifier",
-    "headEdit": "Modifier",
-    "done": "Terminé",
     "versions": "Versions"
   },
   "traySent": {

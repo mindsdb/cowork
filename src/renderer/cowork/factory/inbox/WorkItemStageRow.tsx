@@ -29,7 +29,7 @@
  * - Hand-off, while a sign-off ask waits: the stage's name, then the
  *   hand-off line (the done steps, then the waiting Sign-off step). A
  *   sign-off that says what its answers lead to (`handoff.then`) ends the
- *   line with its hand-off controls, "Revise plan, Claude · Opus 5.5 ·
+ *   line with its hand-off controls, "Send back to Plan, Claude · Opus 5.5 ·
  *   High ▾ | Start build ⌘↵, ⋯", which the host's cards (`answers`) draw
  *   there (StageLine), and its Sign-off step opens its Details. Where
  *   the line has no room for the folded steps and the controls, the
@@ -92,7 +92,7 @@ import { isPreparedStart } from './PreparedStartCard';
 import type { AnswerRequest } from './WorkItemControls';
 import { dateTitle, partsCountWords, stepTimeLabel, stepWords } from './inboxLabels';
 import { isDraftTodo, openingKind, type InboxAgent, type InboxEntry } from './inboxModel';
-import { StartMenu, StartRepositories, StartWords, useStageStart } from './StageStart';
+import { StartMenu, StartRepositories, startState, StartWords, useStageStart } from './StageStart';
 import { doneRun, stageRowView, type StageRowView, type StageStep, type StepMark } from './stageRowView';
 import { workDot, workWordKey } from './stageState';
 import { shortcutHint } from '../../components/ui/ActionBar';
@@ -178,10 +178,11 @@ export function WorkItemStageRow({ entry, agent, starting = null, events, window
   /* With no session, the host's cards still show: a Start proposal, a
      change card's Undo, a setup retry. Each card draws nothing when it has
      nothing to show. The line names the first agent while its card waits,
-     and while its launch runs. */
+     and while its launch runs, with the progress of a start that makes a
+     branch. */
   if (!view) {
-    const first = starting ?? named ?? waitingFirstAgent(entry);
-    const state = starting ? 'working' : 'needs_you';
+    const first = starting ?? startsStage?.agent ?? named ?? waitingFirstAgent(entry);
+    const state = starting || startsStage ? 'working' : 'needs_you';
     const cards = <div className="factory-stage-row__cards">
       <StageStartContext.Provider value={cardsStart}>
         <NameFirstAgentContext.Provider value={setNamed}>{answers}</NameFirstAgentContext.Provider>
@@ -189,11 +190,12 @@ export function WorkItemStageRow({ entry, agent, starting = null, events, window
     </div>;
     return <>
       {first && <div className="factory-stage-row" data-mode={state} role="region" aria-label={t('stageRow.label')}>
-        <div className="factory-stage-row__line"><p className="factory-stage-row__words">
+        <div className="factory-stage-row__line">{shownStart ? <StartWords shown={shownStart} /> : <p className="factory-stage-row__words">
           <StateDot state={workDot(state)} />
           <b className="factory-stage-row__stage">{t('agents.' + first)}</b>
           <Dot /><span className="factory-stage-row__state">{t(workWordKey(state))}</span>
-        </p></div>
+        </p>}</div>
+        {shownStart && <StartRepositories shown={shownStart} item={entry.item} />}
       </div>}
       {cardsSlot === undefined ? <div className="factory-stage-row" data-mode="none">{cards}</div> : cardsSlot && createPortal(cards, cardsSlot)}
     </>;
@@ -322,7 +324,7 @@ export function WorkItemStageRow({ entry, agent, starting = null, events, window
      (display: contents), as FactoryAskCard's stage line does, so the
      region keeps its role and its place in the page's column. */
   const mode = shownStart ? 'start' : view.mode;
-  const state = !shownStart ? view.state : shownStart.start.end ? 'needs_you' : 'working';
+  const state = shownStart ? startState(shownStart.start) : view.state;
   const stepsShow = !shownStart && view.mode !== 'working' && view.mode !== 'handoff';
   return <div role="presentation" className="contents" onKeyDown={onKeyDown} {...keepsFocus}><div ref={row} className="factory-stage-row" data-mode={mode} data-state={state} role="region" aria-label={t('stageRow.label')} tabIndex={-1}>
     <p role="status" className="sr-only">{shownStart && !shownStart.start.end ? t('workItemPage.draft.starting', { agent: t('agents.' + shownStart.start.agent) }) : ''}</p>
@@ -341,16 +343,22 @@ export function WorkItemStageRow({ entry, agent, starting = null, events, window
 /* Keeps the focus on the row when a start takes the place of the control
    that had it, such as Start build, or a Retry in the strip under the row.
    Both hide or leave as the start begins, and the focus would then fall to
-   the page. `startId` names the start the row shows. */
+   the page. `startId` names the start the row shows. A control that left with
+   no start is forgotten, so a later start takes no focus and scrolls nothing. */
 function useKeptFocus(row: RefObject<HTMLDivElement | null>, startId: string | null) {
   /* The control last focused in the row or in its cards, which a portal
      draws elsewhere. A control that leaves the page sends no blur. */
   const focused = useRef<Element | null>(null);
+  const shownId = useRef(startId);
   useLayoutEffect(() => {
     const last = focused.current;
+    const began = shownId.current !== startId;
+    shownId.current = startId;
+    if (!last || (last.isConnected && !last.closest('[hidden]'))) return;
+    focused.current = null;
     const active = document.activeElement;
-    if (last && (active === last || active === document.body || active === null) && (!last.isConnected || last.closest('[hidden]'))) row.current?.focus();
-  }, [row, startId]);
+    if (began && (active === last || active === document.body || active === null)) row.current?.focus({ preventScroll: true });
+  });
   return {
     onFocus: (event: FocusEvent) => { focused.current = event.target; },
     onBlur: (event: FocusEvent) => { if (event.target.isConnected && !event.target.closest('[hidden]')) focused.current = null; },

@@ -10,7 +10,8 @@ import { agent, minutesAgo, NOW, workItemUuid } from './inboxFixtures';
 import { clockTime } from './inboxLabels';
 import type { InboxAgent } from './inboxModel';
 import { WorkItemAgents } from './WorkItemAgents';
-import type { AgentGroupView, AgentRowView, PartRowView } from './workItemView';
+import { sessionOf } from '../subSessions/sessionFixtures';
+import type { AgentGroupView, AgentRowView, PartRowView, SessionRowView } from './workItemView';
 
 const { startAgain } = vi.hoisted(() => ({ startAgain: vi.fn<(sessionId: string) => Promise<ResumeResult>>() }));
 vi.mock('../../../platform/host', async (importOriginal) => ({
@@ -26,7 +27,7 @@ afterEach(() => vi.useRealTimers());
 const ID = workItemUuid(12);
 
 function row(agentRow: InboxAgent, fields: Partial<AgentRowView> = {}): AgentRowView {
-  return { agent: agentRow, group: 'working', dot: 'working', state: { kind: 'working' }, asks: 0, time: 'running', parts: [], ...fields };
+  return { agent: agentRow, group: 'working', dot: 'working', state: { kind: 'working' }, asks: 0, time: 'running', parts: [], sessions: [], ...fields };
 }
 
 const build = agent('build', ID, { group: 'needs_you', state: 'needs_you', state_since: minutesAgo(2),
@@ -199,7 +200,7 @@ describe("a split Build's parts under its row", () => {
   const partRow = (label: string, fields: Partial<PartRowView> = {}, agentFields: Partial<InboxAgent> = {}): PartRowView => ({
     agent: agent('build-' + label, ID, { part_label: label, launch_seq: 2, state_since: minutesAgo(12),
       pick: { model: 'claude-opus-5-5', effort: 'high', ultracode: true, launch_mode: 'own_login' }, ...agentFields }),
-    group: 'working', dot: 'working', state: { kind: 'working' }, asks: 0, time: 'running', label, part: part(label), failure: null, runAgain: false, ...fields,
+    group: 'working', dot: 'working', state: { kind: 'working' }, asks: 0, time: 'running', label, part: part(label), failure: null, runAgain: false, sessions: [], ...fields,
   });
   const stopped = (ticket: string | null) => partRow('c', {
     group: 'stopped', dot: 'stopped', state: { kind: 'stopped' }, time: 'stopped', failure: '2 tests fail on a 503', runAgain: true,
@@ -263,9 +264,28 @@ describe("a split Build's parts under its row", () => {
 
   it('draws the connector from Build down to each part, and the reason in the danger ink', () => {
     const css = readFileSync(join(__dirname, 'work-item-page.css'), 'utf8');
-    expect(css).toMatch(/\.factory-wi-part::before \{[^}]*border-left: 1px solid var\(--line-2\);[^}]*border-bottom-left-radius: 6px;/);
-    expect(css).toMatch(/\.factory-wi-part > \.factory-row__line \{\s*padding-left: 48px;/);
+    const lines = readFileSync(join(__dirname, '../subSessions/session-tree.css'), 'utf8');
+    expect(lines).toMatch(/\.factory-nest__elbow \{[^}]*border-left: 1px solid var\(--line-2\);/);
+    expect(lines).toMatch(/\.factory-nest__elbow \{[^}]*border-bottom-left-radius: 6px;/);
+    /* A part's dot sits 26px past its parent's. */
+    expect(css).toMatch(/\.factory-wi-nested > \.factory-row__line \{\s*padding-left: calc\(22px \+ var\(--nest-level\) \* 26px\);/);
     expect(css).toMatch(/\.factory-wi-part__failure,\s*\.factory-wi-part__refusal \{[^}]*color: var\(--danger-text\);/);
     expect(css).toMatch(/\.factory-wi-part__ticket \{[^}]*color: var\(--factory-link-ink\);[^}]*font-family: var\(--font-mono\);/);
+  });
+});
+
+describe('sessions under their agent', () => {
+  it('names the agent a session started from past the fifth level', () => {
+    const chain = Array.from({ length: 6 }, (_, at) => sessionOf(at === 0 ? 'codex' : `s${at}`, ID, [at + 1]));
+    const sessions = chain.map((session, at): SessionRowView => ({
+      ...row(session), depth: at + 1, parent: at === 0 ? codex : chain[at - 1],
+    }));
+    const { container } = render(<WorkItemAgents groups={[{ group: 'working', dot: 'working', rows: [row(codex, { sessions })] }]}
+      models={undefined} onOpenAgent={vi.fn()} />);
+    const nested = [...container.querySelectorAll<HTMLElement>('.factory-wi-nested')];
+    expect(nested.map(element => element.style.getPropertyValue('--nest-level'))).toEqual(['1', '2', '3', '4', '5', '5']);
+    expect(nested[4]).not.toHaveTextContent('Started from');
+    expect(nested[5]).toHaveTextContent('Session 6');
+    expect(nested[5]).toHaveTextContent('Started from Session 5');
   });
 });

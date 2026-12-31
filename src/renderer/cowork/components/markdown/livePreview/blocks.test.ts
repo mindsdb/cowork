@@ -432,6 +432,27 @@ describe('needsWordSection', () => {
     expect(next.field(needsWordSection)).toBeNull();
     expect(needsWord(next)).toBeNull();
   });
+
+  it('reads the section again after an edit of an indent or a list mark ends a fence’s item sooner or later', () => {
+    /* The fence below the first item ends with it, so the section below shows. Without its mark, that line starts no
+       item, and the fence runs on over the section. */
+    const doc = '- Ran:\n  ```sh\n  npm test\n\n' + DOC;
+    const state = withSection(doc);
+    expect(state.field(needsWordSection)).toEqual({ heading: 9, end: 13 });
+    const hidden = settledAfter(state, { from: 0, to: 2 });
+    expect(hidden.field(needsWordSection)).toBeNull();
+    expect(needsWord(hidden)).toBeNull();
+    const shown = settledAfter(hidden, { from: 0, insert: '- ' });
+    expect(shown.field(needsWordSection)).toEqual({ heading: 9, end: 13 });
+
+    /* A line of the block typed at the margin ends the item, so the fence line below it opens a block of its own. */
+    const closed = '- ```sh\n  npm test\n  ```\n\n' + DOC;
+    const read = withSection(closed);
+    expect(read.field(needsWordSection)).toEqual({ heading: 9, end: 13 });
+    expect(settledAfter(read, { from: closed.indexOf('  npm'), to: closed.indexOf('npm') }).field(needsWordSection)).toBeNull();
+    /* A letter typed in the same line moves nothing. */
+    expect(settledAfter(read, { from: closed.indexOf('test'), insert: 'x' }).field(needsWordSection)).toBe(read.field(needsWordSection));
+  });
 });
 
 describe('BlockWidget', () => {

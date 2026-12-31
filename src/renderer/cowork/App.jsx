@@ -293,13 +293,14 @@ import { handBackBrowser } from './lib/browserHandBack';
 import {
   carriedPageFor, desktopTaskSession, latestBrowserSessionIdIn, offTaskBrowserId, pageOriginForContext,
 } from './lib/browserSession';
-import { VOICES, getVoicePrefs, llmViaMindsHub, setVoicePrefs, subscribeVoicePrefs, useVoicePrefs, voiceLabel } from './lib/voice/voicePrefs';
+import { VOICES, activeElevenLabsVoice, getVoicePrefs, llmViaMindsHub, setElevenLabsVoices, setVoicePrefs, subscribeVoicePrefs, useVoicePrefs, voiceLabel } from './lib/voice/voicePrefs';
 import { warmBrowserForSession } from './lib/browserWarmUp';
 import { readBrowseStatus } from './lib/browseStatus';
 import {
   approveCardsForPerson, browserApprovalIds, declineBrowserApproval, isAutoApprovedCard,
 } from './lib/browserApproval';
 import { forgetLegacyBrowserPrefs, setBrowserSettingSaver, syncBrowserPrefs } from './lib/browserPrefs';
+import { normalizeVoice, setVoiceoverSaver } from './lib/voiceLibrary';
 import { onAnyTurnEnd, reportTurnEnd, TURN_STOPPED, waitForTurnEnd } from './lib/voice/turnEnds';
 import { stopEverything, voiceWorkPending } from './lib/voice/stopKeys';
 import { operatorCallRow, sendDevText } from './lib/voice/devText';
@@ -912,7 +913,10 @@ function AppCore() {
     const seq = reads.seq;
     fetchVoiceStatus().then((status) => {
       if (seq !== reads.seq) return;
-      if (!status.failed) setVoiceAvailable(status.available);
+      if (!status.failed) {
+        setVoiceAvailable(status.available);
+        setElevenLabsVoices((status.elevenlabsVoices || []).map(normalizeVoice).filter(Boolean), status.elevenlabsDefaultVoice || null);
+      }
       if (status.available) return;
       if (attempt + 1 < VOICE_STATUS_TRIES) {
         reads.timer = setTimeout(() => readVoiceStatus(attempt + 1), VOICE_STATUS_RETRY_MS * (attempt + 1));
@@ -3434,6 +3438,8 @@ function AppCore() {
   }, [noteZdrRead, setServerOnline, beginAntonRead]);
   // A held step's card can turn Approve browser steps off (its Skip approvals).
   useEffect(() => setBrowserSettingSaver(saveSettings), [saveSettings]);
+  // A voice card or the voice library saves the default voice-over voice (ENG-6108).
+  useEffect(() => setVoiceoverSaver(saveSettings), [saveSettings]);
 
   const activeTasks = tasks.filter((t) => t.status === 'active');
   const resolvedTask = tasks.find((t) => t.id === activeTaskId) || null;
@@ -4766,7 +4772,12 @@ function AppCore() {
   }), [settings.modelProviders, settings.routerModels, settings.modelFamilies, settings.modelEnabled, settings.modelDisabledReasons, settings.modelCoveredByTier, settings.modelEfforts, settings.planningReasoningEffort, planningModelId, planningProviderType, planningModelStored, refreshModelAvailability, mindsModelsLoading, mindsModelsUnavailable, refreshMindsModels]);
   // The composer's catalog and picker metadata for the artifact viewer's chat
   // bar (ENG-4227), the same ones the composer gets.
-  const modelPickerCtx = useMemo(() => ({ models, modelMeta }), [models, modelMeta]);
+  // Generating a video clip from the viewer (ENG-6075): whether video can be
+  // made now (the server's answer: the org's switch, a video model, zero data
+  // retention). A clip's duration and ratio are chosen in its dialog.
+  const videoAvailable = settings.videoAvailability?.available === true;
+  const videoGeneration = useMemo(() => ({ available: videoAvailable }), [videoAvailable]);
+  const modelPickerCtx = useMemo(() => ({ models, modelMeta, video: videoGeneration }), [models, modelMeta, videoGeneration]);
   // `model` and `coveredByTier` are the pick the current view sends with, so
   // the rail's usage gauge can say when the balance, not the allowance, pays.
   // Code reports the live draft selection or the open task model. Management
@@ -4864,11 +4875,13 @@ function AppCore() {
   }, [isMobile, effectiveWorkspaceMode, focusFactoryTab]);
   const openBackendSettings = useCallback(() => openSettings('backend'), [openSettings]);
 
-  const openProjectKinds = useCallback((projectId, focusKind) => {
-    setKindsEntry({ store: codeSkillScopeKey, projectId, focusKind });
+  /* `focusPart` is the part of the kind's page to open on: its picks unless the caller says otherwise. */
+  const openProjectKinds = useCallback((projectId, focusKind, focusPart) => {
+    setKindsEntry({ store: codeSkillScopeKey, projectId, focusKind, focusPart });
     setSettingsSection('factoryKinds');
     setSettingsOpen(true);
   }, [codeSkillScopeKey]);
+  const openKindPage = useCallback((kind) => openProjectKinds(null, kind, 'stages'), [openProjectKinds]);
   const projectMergeContext = useMemo(() => ({
     enabled: unifiedProjects, connections: connectors, accountScope: codeSkillScopeKey, factoryAvailable,
     onOpenProjectKinds: factoryAvailable ? openProjectKinds : undefined,
@@ -6771,8 +6784,9 @@ function AppCore() {
     // to it, a moment later so this answer gets back first.
     change_voice: ({ voice }) => {
       if (!VOICES.some((v) => v.value === voice)) return `There is no voice called ${voice}.`;
-      if (getVoicePrefs().voice === voice) return `Already speaking as ${voiceLabel(voice)}.`;
-      setTimeout(() => setVoicePrefs({ voice }), 300);
+      if (getVoicePrefs().voice === voice && !activeElevenLabsVoice()) return `Already speaking as ${voiceLabel(voice)}.`;
+      // One of GPT-Live's voices: an ElevenLabs voice picked before gives way to it.
+      setTimeout(() => setVoicePrefs({ voice, elevenlabs: null }), 300);
       return `Switching to ${voiceLabel(voice)}; the call reconnects in that voice.`;
     },
     // The person's own computer (ENG-5766): offered only to the desktop app on
@@ -9063,7 +9077,7 @@ function AppCore() {
       notificationsUnavailable={factoryNotificationsUnavailable} startShortcut={START_WORK_SHORTCUT}
       selection={{ workItemId: factoryItemId, agentId: factoryRouteKind === 'agent' ? workspaceTabs.route.id : undefined,
         pageId: factoryRouteKind === 'page' ? workspaceTabs.route.id : undefined }}
-      openWorkItemIds={openWorkItemIds} />,
+      openWorkItemIds={openWorkItemIds} projectName={id => projects.find(project => project.id === id)?.name} />,
     status: <InboxReconnectingLine stale={factoryListInbox.load.stale} />,
   };
   const startProps = (projectId, pageUpdate = null, focusRequest = null) => ({
@@ -9844,7 +9858,7 @@ function AppCore() {
 
         {/* The Skills page shows the team skills of Factory's picked project,
             while Cowork can still run it, as Factory's own views take it. */}
-        {route === 'skills' && <SkillsView factoryEnabled={factoryModeEnabled} onCreateWithCowork={handleNavigateHomeWithPrefill} onTryInChat={handleNavigateHomeWithPrefill}
+        {route === 'skills' && <SkillsView factoryEnabled={factoryModeEnabled} onOpenKind={factoryAvailable ? openKindPage : null} onCreateWithCowork={handleNavigateHomeWithPrefill} onTryInChat={handleNavigateHomeWithPrefill}
           skillScopeKey={codeSkillScopeKey}
           pickedProjectId={factoryPickedProjectId && canRunProjectId(factoryPickedProjectId) ? factoryPickedProjectId : null} />}
         {/* A link to Compare where it isn't offered: the operator picks every
@@ -10020,7 +10034,6 @@ function AppCore() {
               factoryKindsEntry={kindsEntry?.store === codeSkillScopeKey ? kindsEntry : null}
               factoryModels={factoryModels}
               factoryModelMeta={factoryModelMeta}
-              onOpenFactorySkills={() => openFactorySkills()}
               factoryProjects={projects}
               onOpenFactoryProject={openFactoryProject}
             />
@@ -10083,7 +10096,6 @@ function AppCore() {
                 factoryKindsEntry={kindsEntry?.store === codeSkillScopeKey ? kindsEntry : null}
                 factoryModels={factoryModels}
                 factoryModelMeta={factoryModelMeta}
-                onOpenFactorySkills={() => openFactorySkills()}
                 factoryProjects={projects}
                 onOpenFactoryProject={openFactoryProject}
               />

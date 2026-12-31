@@ -128,14 +128,7 @@
     "sentBack": {
       "group": "Sua nota e por que {agent} não iniciou",
       "noteTitle": "Sua nota para a próxima execução",
-      "revised": {
-        "start_work": "Você revisou o plano na passagem · {time}",
-        "build": "Você revisou o build na passagem · {time}",
-        "review": "Você revisou a revisão na passagem · {time}",
-        "debug": "Você revisou a depuração na passagem · {time}",
-        "answer": "Você revisou a resposta na passagem · {time}",
-        "pr_review": "Você revisou a revisão do PR na passagem · {time}"
-      },
+      "sent": "Você devolveu o trabalho para {agent} · {time}",
       "refusedTitle": "A nova execução de {agent} não iniciou",
       "extraFolder": "Uma das pastas extras do projeto está ausente, foi movida ou não pode ser lida: {folder}. Inicie {agent} de novo quando a pasta voltar.",
       "extraFolderUnnamed": "Uma das pastas extras do projeto está ausente, foi movida ou não pode ser lida. Inicie {agent} de novo quando a pasta voltar.",
@@ -152,6 +145,18 @@
     "notNow": "Agora não",
     "signOff": "Validar",
     "sendBack": "Devolver",
+    "sendBackTo": {
+      "open": "Devolver para {agent}",
+      "note": "Nota para a nova execução de {agent}",
+      "placeholder": "O que {agent} deve mudar?",
+      "send": "Executar {agent} novamente",
+      "keepsDraft": "{agent} inicia uma nova execução e revisa este rascunho com a sua nota.",
+      "keepsCommits": "{agent} inicia uma nova execução nesta branch. Mantém os commits e planeja de novo antes de escrever código.",
+      "keepsCommitsThen": "{agent} inicia uma nova execução nesta branch. Mantém os commits e planeja de novo antes de escrever código. {next} é executada de novo depois que você validar {agent}.",
+      "draft": "Rascunho de {agent}",
+      "report": "Relatório de {agent}",
+      "openReport": "Abrir relatório"
+    },
     "signOffTo": {
       "start": {
         "start_work": "Iniciar planejamento",
@@ -163,20 +168,11 @@
       },
       "draftPr": "Abrir PR em rascunho",
       "linearTicket": "Criar ticket",
-      "askForReviews": "Pedir revisões",
       "postReview": "Publicar revisão"
     },
     "signOffStarts": "Validar {agent} e iniciar {next}",
-    "revise": {
-      "start_work": "Refazer planejamento",
-      "build": "Refazer implementação",
-      "review": "Refazer revisão",
-      "debug": "Refazer depuração",
-      "answer": "Refazer resposta",
-      "pr_review": "Refazer revisão de PR"
-    },
-    "reviseNote": "Nota para {agent}",
-    "revisePlaceholder": "O que {agent} deve mudar?",
+    "replacesEdit": "A história de usuário mudou enquanto {agent} trabalhava. Ao validar, você a substitui pelo plano, e essa versão continua em Versões.",
+    "storyUnsaved": "Sua edição da história de usuário não está salva, então o Cowork não enviou nada. Abra a história de usuário para ver o motivo e tente novamente.",
     "nextPicks": "Escolhas de {agent}: {picks}",
     "nextPicksTitle": "Escolhas de {agent}",
     "stopHere": {
@@ -212,6 +208,7 @@
       "user_default": "Suas escolhas padrão",
       "harness_default": "Padrões do programa do agente",
       "recommended": "Recomendado para este programa do agente",
+      "previous_launch": "As escolhas usadas pelo agente anterior",
       "sent_back_attempt": "As escolhas com que a tentativa devolvida foi executada"
     },
     "approvedPickUnavailable": "As opções aprovadas não estão disponíveis com o modelo ou o ambiente de execução atual.",
@@ -220,11 +217,10 @@
     "description": "Descreva o trabalho ou cole o link de uma issue do Linear ou do GitHub",
     "placeholder": "Corrigir o teste de login instável",
     "kind": "Tipo de trabalho",
-    "kindPill": "Tipo: {kind}",
+    "kindQuestion": "Que tipo de trabalho?",
+    "moreKinds": "Mais",
     "noKind": "Planejamento decide",
-    "noKindName": "Tipo: Planejamento decide",
     "noKindLead": "Sem um tipo escolhido, Planejamento propõe um ao passar o trabalho adiante, e você pode alterá-lo na página do item de trabalho.",
-    "noKindShort": "Planejamento propõe um",
     "offReasons": {
       "project": "Escolha um projeto para criar o item de trabalho.",
       "text": "Descreva o trabalho para criá-lo."
@@ -276,7 +272,7 @@
       "updatePageNotInText": "O endereço da página não está mais no texto, então o agente iniciaria sem ela. Adicione o endereço de volta e clique em Criar.",
       "notADraftTodo": "Este afazer já foi iniciado ou fechado.",
       "todoGone": "Este afazer não existe mais.",
-      "modeChanged": "O modo do projeto mudou depois que esta caixa o mostrou, então nada foi criado. Confira o modo e clique em Criar."
+      "modeChanged": "O modo mudou depois que esta caixa o mostrou, então nada foi criado. Confira o modo e clique em Criar."
     },
     "prFixRefusals": {
       "pr_link_missing": "Cole um link para o seu PR para usar Corrigir meu PR.",
@@ -307,10 +303,10 @@
     "mode": {
       "menu": "Modo deste item de trabalho",
       "pill": "Modo: {mode}",
-      "foot": "Sua escolha fica salva para este projeto.",
+      "foot": "Sua escolha fica salva para este projeto, a menos que as Configurações iniciem novos itens de trabalho em Automático.",
       "notes": {
         "manual": "Precisa de você em cada solicitação.",
-        "auto": "O modo auto do Claude Code decide as solicitações que pode. Linear, GitHub e push ainda precisam de você."
+        "auto": "O modo auto do Claude Code decide as solicitações que pode. Gravações no Linear e no GitHub e pushes ainda precisam de você."
       }
     },
     "cloneBodyNamed": "{agent} trabalha em uma cópia local, e este Mac ainda não tem nenhuma de: {repositories}. Iniciar fica desativado até que tenha."
@@ -434,11 +430,16 @@
         "update": "Atualizar o ticket"
       },
       "edit": "Editar o rascunho",
-      "agentDraft": "Usar o rascunho do agente",
+      "storyText": "Usar o texto da história de usuário",
+      "keepMine": "Manter meu texto",
+      "behind": "A história de usuário mudou enquanto você editava, e seu texto não tem essa mudança. Escolha o texto do ticket.",
       "title": "Título",
       "titleLimit": "Use no máximo {limit, number} caracteres no título.",
       "description": "Descrição",
       "descriptionLimit": "Use no máximo {limit, number} caracteres na descrição.",
+      "savesToStory": "O que você editar na descrição é salvo na história de usuário.",
+      "replacesStory": "O que você editar na descrição substitui toda a história de usuário.",
+      "storyEmpty": "A história de usuário está vazia. Adicione o texto aqui ou na página do item de trabalho.",
       "status": "Status",
       "relation": "Relação",
       "relations": {
@@ -457,6 +458,7 @@
       "waits": "O ticket ficará visível para outras pessoas no Linear, por isso a criação precisa de você também no modo automático.",
       "refusals": {
         "linear_changed": "Este cartão está desatualizado. Escolha “Agora não” e depois peça ao agente para mostrá-lo novamente.",
+        "ticket_changed": "Este cartão estava desatualizado, então nenhum ticket foi criado. Se a história de usuário mudou, o cartão já mostra o novo texto: confira-o e tente novamente. Se nada mudou no cartão, escolha “Agora não” e depois peça ao agente para mostrá-lo novamente.",
         "linear_text_refused": "O Cowork não pode enviar este texto ao Linear. Encurte-o ou remova tudo o que pareça uma senha ou uma chave de acesso e tente novamente."
       }
     },
@@ -638,12 +640,12 @@
       "fileRefused": "O Cowork não consegue gravar no arquivo deste resultado. Abra o resultado para verificá-lo."
     },
     "draftRefusals": {
-      "page_file_not_text": "O arquivo da descrição deste item de trabalho não é um texto UTF-8 válido, então Aprovar não consegue adicionar o rascunho a ela. Corrija ou substitua o arquivo e aprove novamente.",
-      "page_file_link": "O arquivo da descrição deste item de trabalho é um link simbólico, então Aprovar não consegue adicionar o rascunho a ela. Substitua o link pelo arquivo e aprove novamente.",
-      "page_file_too_large": "O arquivo da descrição deste item de trabalho tem mais de {limit} MB, então Aprovar não consegue adicionar o rascunho a ela. Encurte a descrição e aprove novamente.",
-      "invalid_argument": "Com o rascunho, a descrição deste item de trabalho passaria de {limit} MB, então Aprovar não consegue adicionar o rascunho a ela. Encurte a descrição e aprove novamente, ou devolva o rascunho para receber uma versão mais curta.",
-      "page_file_unreadable": "O Cowork não consegue ler o arquivo da descrição deste item de trabalho, então Aprovar não consegue adicionar o rascunho a ela. Corrija as permissões do arquivo ou substitua-o e aprove novamente.",
-      "not_found": "Este item de trabalho não tem uma página de descrição, então Aprovar não consegue adicionar o rascunho. Copie o rascunho e comece um novo item de trabalho com ele."
+      "page_file_not_text": "O arquivo da história de usuário não é um texto UTF-8 válido, então o Cowork não consegue salvar este texto nele. Corrija ou substitua o arquivo e tente novamente.",
+      "page_file_link": "O arquivo da história de usuário é um link simbólico, então o Cowork não consegue salvar este texto nele. Substitua o link pelo arquivo e tente novamente.",
+      "page_file_too_large": "O arquivo da história de usuário tem mais de {limit} MB, então o Cowork não consegue salvar este texto nele. Encurte a história de usuário e tente novamente.",
+      "invalid_argument": "Com este texto, a história de usuário passaria de {limit} MB, então o Cowork não consegue salvá-lo. Encurte o texto, ou devolva o plano para receber uma versão mais curta, e tente novamente.",
+      "page_file_unreadable": "O Cowork não consegue ler o arquivo da história de usuário, então não consegue salvar este texto nele. Corrija as permissões do arquivo ou substitua-o e tente novamente.",
+      "not_found": "Este item de trabalho não tem uma história de usuário, então o Cowork não consegue salvar este texto. Copie o texto e comece um novo item de trabalho com ele."
     },
     "anton": {
       "asks": "Anton pergunta: {question}",
@@ -1842,7 +1844,7 @@
     "start": "Iniciar o coordenador",
     "signedOut": "Entre no Cowork para iniciar um coordenador.",
     "cardTitle": "Iniciar um coordenador para {project}?",
-    "cardBody": "Ele acompanha os itens de trabalho deste projeto, responde às suas perguntas e propõe mudanças. Ele não muda nada sem a sua aprovação.",
+    "cardBody": "Ele acompanha os itens de trabalho deste projeto, responde às suas perguntas e propõe mudanças neles. Cada proposta espera a sua aprovação.",
     "startFailed": "Não foi possível iniciar o coordenador. Tente novamente.",
     "checkRepositories": "Confira as configurações dos repositórios do projeto e tente novamente.",
     "placeholder": "Pergunte ao coordenador",
@@ -1920,7 +1922,7 @@
     "checkedOut": "Primeiro tire {repo} de {branch}: Corrigir meu PR trabalha nessa branch em uma pasta própria.",
     "diverged": "Sua {branch} tem commits que o PR não tem. Faça push deles ou remova-os primeiro.",
     "invalid": "O Git não pode usar isto como nome de branch. Edite-o para ativar Iniciar.",
-    "unanswered": "O Cowork não conseguiu criar a branch. Clique em Tentar de novo.",
+    "unanswered": "O Cowork não conseguiu criar a branch. Tente novamente.",
     "uncheckable": "O Cowork não conseguiu verificar o nome. Iniciar verifica de novo.",
     "noRepository": {
       "title": "Adicione um repositório a este projeto",
@@ -1953,8 +1955,8 @@
       "group": "Falha em {repo}",
       "remove": "Remover deste item de trabalho",
       "removeNamed": "Remover {repo} deste item de trabalho",
-      "fix": "{agent} não iniciou. Corrija o que o Git informa e clique em Tentar de novo.",
-      "fixOrRemove": "{count, plural, one {{agent} não iniciou. Corrija o que o Git informa, ou remova o repositório que falhou, e clique em Tentar de novo.} other {{agent} não iniciou. Corrija o que o Git informa, ou remova os repositórios que falharam, e clique em Tentar de novo.}}"
+      "fix": "{agent} não iniciou. Corrija o que o Git informa e tente novamente.",
+      "fixOrRemove": "{count, plural, one {{agent} não iniciou. Corrija o que o Git informa, ou remova o repositório que falhou, e tente novamente.} other {{agent} não iniciou. Corrija o que o Git informa, ou remova os repositórios que falharam, e tente novamente.}}"
     },
     "held": {
       "shell": "Esta versão do Cowork não consegue iniciar {agent} neste ambiente.",
@@ -1964,6 +1966,11 @@
       "reopened": "Os repositórios deste item de trabalho mudaram. Clique em Iniciar para iniciar {agent} com eles.",
       "removed": "Os repositórios deste item de trabalho mudaram. Clique em Tentar de novo para iniciar {agent} com eles.",
       "notOnThem": "Os repositórios deste item de trabalho mudaram. {agent} ainda não foi iniciado com eles."
+    },
+    "waiting": {
+      "folder": "Outro agente está trabalhando na pasta deste branch. {agent} inicia quando ele estiver ocioso.",
+      "read": "O Cowork não conseguiu ler o que {agent} precisa para iniciar. Ele tenta novamente sozinho.",
+      "notSent": "{agent} ainda não foi iniciado. O Cowork tenta novamente sozinho."
     },
     "blocked": {
       "taken": "{repo} já tem uma branch que ocupa este nome. Edite o nome em Detalhes.",
@@ -2078,20 +2085,11 @@
     "defaultsTitle": "Suas escolhas padrão",
     "for": "Para",
     "allProjects": "todos os seus projetos",
-    "editSkills": "Editar em Habilidades",
-    "intro": "Cada tipo é uma habilidade. A linha define as escolhas de Planejamento usando os mesmos menus de Novo item de trabalho e o modo em que um novo item de trabalho começa, a menos que Novo item de trabalho tenha guardado uma escolha de modo para o projeto.",
-    "projectPriority": "A linha deste projeto tem prioridade sobre sua linha para todos os projetos.",
     "enginePriority": "Esta linha tem prioridade sobre o padrão do modo Código do projeto.",
-    "kind": "Tipo",
-    "skill": "Habilidade",
-    "startPicks": "Ambiente, modelo e esforço de Planejamento",
     "startsIn": "Modo inicial",
     "manual": "Manual",
     "auto": "Automático",
-    "rowActions": "Ações da linha",
     "actions": "Ações para {kind}",
-    "reset": "Restaurar as escolhas originais",
-    "resetHint": "Volte às escolhas e ao modo que o Factory fornece para {kind}.",
     "remove": "Remover {kind}",
     "removeHint": "Novos itens do tipo {kind} usarão suas escolhas padrão. A habilidade continuará em Habilidades.",
     "removeOverride": "Remover a configuração específica do projeto",
@@ -2159,7 +2157,7 @@
     "untrustedSystem": "O Codex não oferece mais suporte a {setting}, que {file} define, e não inicia com isso. Defina {key} em {userFile}, que tem prioridade sobre esse arquivo.",
     "untrustedManaged": "O Codex não oferece mais suporte a {setting}, que {file} define, e não inicia com isso. Só um administrador pode alterar esse arquivo.",
     "askInInboxClaude": "{agent} inicia no modo padrão do Claude Code, então os pedidos de permissão dele chegam à Caixa de entrada.",
-    "autoModeClaude": "{agent} inicia no modo auto do Claude Code, que decide as solicitações que pode. Linear, GitHub e push ainda perguntam na Caixa de entrada.",
+    "autoModeClaude": "{agent} inicia no modo auto do Claude Code, que decide as solicitações que pode. Gravações no Linear e no GitHub e pushes ainda perguntam na Caixa de entrada.",
     "codexAsks": "{agent} pergunta antes de executar qualquer coisa fora do próprio sandbox, exceto o que as suas próprias regras do Codex permitem. As solicitações dele chegam à Caixa de entrada.",
     "codexAuto": "{agent} inicia como no Manual: pergunta antes de executar qualquer coisa fora do próprio sandbox, exceto o que as suas próprias regras do Codex permitem. As solicitações dele chegam à Caixa de entrada.",
     "codexManagedNever": "{agent} é executado sem as solicitações do Codex, então a Caixa de entrada não recebe nenhuma dele. Um administrador define {setting}.",
@@ -2388,6 +2386,84 @@
       "answer": "Responder",
       "answerLabel": "Responder se o Claude Code pode trabalhar em {name}",
       "answerLabelAgent": "Responder se o Claude Code pode trabalhar nas pastas que {agent} aguarda"
+    }
+  },
+  "kindPages": {
+    "changed": "Alterado",
+    "picks": "Escolhas",
+    "runsOn": "{stage} roda com",
+    "reset": "Restaurar {kind} para o padrão do Factory",
+    "resetHint": "Escolhas, habilidades e passos do Factory.",
+    "resetTitle": "Restaurar {kind} para o padrão do Factory?",
+    "resetConfirm": "Restaurar",
+    "resetting": "Restaurando…",
+    "resetPicks": "As escolhas de {stage} voltam a ser as do Factory.",
+    "resetPicksFor": "As escolhas de {stage} para {project} voltam a ser as do Factory.",
+    "resetVersion": "Sua versão de {skill} é excluída em todos os projetos, com os passos e as habilidades dela.",
+    "resetVersionText": "Sua versão de {skill} é excluída em todos os projetos, com os passos, as habilidades e o texto que você escreveu.",
+    "savesIn": "O que você alterar abaixo é salvo na sua versão de {skill}, que continua recebendo as atualizações do Factory.",
+    "savedInVersion": "Salvo na sua versão de {skill}, que continua recebendo as atualizações do Factory.",
+    "savedInCopy": "Salvo na sua cópia de {skill}.",
+    "versionOff": "Sua versão de {skill} está desativada, então as etapas abaixo são executadas sem ela.",
+    "versionElsewhere": "Sua versão de {skill} está limitada a outros projetos, então as etapas abaixo são executadas sem ela.",
+    "everyProject": "Vale em todos os projetos. As escolhas acima são para {project}.",
+    "lock": {
+      "managed": "Sua organização gerencia {skill}.",
+      "own_skill": "Uma das suas habilidades, ou um link no lugar dela, se chama {skill}. Renomeie-a ou remova-a para alterar este tipo de trabalho aqui.",
+      "unavailable": "O Cowork não consegue ler {skill}, então este tipo de trabalho não pode ser iniciado. Confira a habilidade em Habilidades."
+    },
+    "lockPicks": "Você ainda pode alterar as escolhas acima.",
+    "runs": "Executa",
+    "skillOff": "Desativada",
+    "skillMissing": "Não encontrada",
+    "change": "Alterar",
+    "changeSkill": "Alterar a habilidade de {stage}",
+    "searchSkills": "Pesquisar habilidades",
+    "factorySkill": "Habilidade do Factory para {stage}",
+    "yourSkills": "Suas habilidades",
+    "teamSkills": "Habilidades da equipe",
+    "factorySetsSteps": "O Factory define os passos de {stage}.",
+    "organizationSetsSteps": "Sua organização define os passos de {stage}.",
+    "stepsFromSkill": "De {skill}, em {count, plural, one {# tipo de trabalho} other {# tipos de trabalho}}",
+    "kindsOwnSteps": "Passos próprios de {kind}",
+    "teamsSteps": "Passos da equipe para {kind}",
+    "replacesTeam": "Substituem os da equipe",
+    "versionReplacesTeam": "Substitui a da equipe",
+    "useTeamSteps": "Usar os passos da equipe",
+    "useSkillSteps": "Usar os passos de {skill}",
+    "stepsInvalid": "O Factory não consegue ler estes passos, então {stage} usa os do Factory e só começa quando você iniciar.",
+    "stepsOf": "Passos de {stage}",
+    "needsApproval": "Precisa da sua aprovação",
+    "needsApprovalOrAuto": "Precisa de aprovação sua ou do Auto",
+    "onlyWithLinear": "Só com o Linear e se ainda não houver ticket",
+    "factoryStep": "Passo do Factory",
+    "lockedStep": "Este passo não pode ser alterado aqui",
+    "edit": "Editar",
+    "editStep": "Editar {step}",
+    "addStep": "Adicionar um passo",
+    "addStepBefore": "Adicionar um passo antes de {step}",
+    "stepEditor": "Passo",
+    "label": "Rótulo",
+    "needsApprovalSwitch": "Precisa da sua aprovação, também no modo Auto",
+    "remove": "Remover",
+    "sendBack": "Devolver executa {stage} novamente.",
+    "loadsWithIt": "Carregadas junto",
+    "loadsNothing": "Nenhuma outra habilidade.",
+    "readError": "Não foi possível carregar as etapas.",
+    "teamSourcesError": "O Cowork não consegue ler as habilidades da equipe deste projeto. Confira as fontes da equipe nas Configurações do projeto.",
+    "staleError": "Este tipo de trabalho mudou em outro lugar. O Cowork o carregou de novo, então confira e salve mais uma vez.",
+    "lockedError": "Isto mudou em outro lugar e não pode mais ser alterado aqui, então nada foi salvo.",
+    "stepErrors": {
+      "id": "O Cowork não consegue salvar um passo com este rótulo. Tente outro.",
+      "label": "Dê ao passo um rótulo de 1 a 80 caracteres.",
+      "marker": "Tire as palavras entre parênteses do fim do rótulo.",
+      "repeated": "Outro passo aqui é parecido demais com este. Use outro rótulo.",
+      "too_long": "Os rótulos desta etapa são longos demais no total. Encurte um ou remova um passo.",
+      "too_many": "Esta etapa tem passos demais. Remova um para abrir espaço.",
+      "one_line": "O rótulo tem um caractere invisível. Digite-o de novo.",
+      "order": "Os passos não podem ficar nesta ordem. Adicione o passo em outro lugar.",
+      "reserved": "O Factory reserva este nome para um passo próprio. Use outro rótulo.",
+      "comma": "Não use vírgulas no rótulo."
     }
   }
 }

@@ -83,7 +83,7 @@ import { shellRunsLaunchMode, startHold, type StartHold } from '../start/startGa
 import { readInTime } from '../start/readInTime';
 import {
   beginStart, beginUnattendedStart, failedInGit, followStarts, holdUnattendedStart, keptStartPick, restoreRefusedStart, runsElsewhere, startRecordOf,
-  startRuns, type HeldBy, type StartOf, type StartRun,
+  startRuns, type HeldBy, type StartOf, type StartRecordPick, type StartRun,
 } from '../start/startRecord';
 import {
   readStartChecks, seenWarnings, setHostedChecks, shownStartChecks, startCheckContext, type ShownChecks,
@@ -167,7 +167,7 @@ const HOLD_OUTCOMES = {
 export interface SignOffStartAnswer {
   readonly decision: 'sign_off_start';
   readonly signOffAskId: string;
-  readonly pick: FactoryStartPick | null;
+  readonly pick: StartRecordPick | null;
   readonly shown: SignOffChecks;
   /* The list of cards the person clicked in, which opens the ask's card where
      the start needs a repository first (askForRepositories). */
@@ -195,7 +195,9 @@ export function senderAnswer(ask: FactoryAsk): SenderAnswer | null {
   const signedOff = signOffStartFor(ask);
   if (signedOff) return { decision: 'sign_off_start', signOffAskId: signedOff.ask_id, pick: signedOff.pick, shown: signedOff.shown,
     ...(signedOff.list !== undefined && { list: signedOff.list }) };
-  if (keptStartPick(ask) || failedInGit(startRecordOf(ask))) return null;
+  /* Auto must also wait for a click on the refreshed proposal after the
+     sidecar dropped an unavailable suggestion. */
+  if (ask.proposal?.unavailable_suggested_model || keptStartPick(ask) || failedInGit(startRecordOf(ask))) return null;
   if (ask.auto) return ask.auto;
   return ask.handoff?.sent_back === 'starts' ? SEND_BACK_START : null;
 }
@@ -396,6 +398,8 @@ export interface AutoSendDeps {
   readonly wait: (ms: number) => Promise<void>;
   /* Changes the Starts kept for the Inbox's list (keptStarts.ts). */
   readonly keep?: (change: (current: KeptStarts) => KeptStarts) => void;
+  /* Whether another try of the opening follows a try that ended so. */
+  readonly again?: (outcome: AutoSendOutcome) => boolean;
 }
 
 /* What a card's own Start does with its launch's result, for a Start that no
@@ -420,12 +424,21 @@ function isStart(auto: SenderAnswer): boolean {
 
 /* A hand-off's Start as its start record names it, or null for any other ask,
    which keeps no record. A hand-off's open ask takes no answer from the sender
-   but a Start. */
+   but a Start. A sign-off's click went past the warnings its card showed. */
 function handoffStart(ask: FactoryAsk, auto: SenderAnswer): StartOf | null {
   if (ask.handoff?.kind !== 'next' || !ask.proposal || !hasOpeningSequence(ask.opened_seq)) return null;
-  const pick = sentPick(ask.proposal, auto.decision === 'sign_off_start' ? auto.pick : null);
+  const clicked = auto.decision === 'sign_off_start' ? auto.pick : null;
+  const pick = sentPick(ask.proposal, clicked);
   return { ask_id: ask.ask_id, opened_seq: ask.opened_seq, store_epoch: ask.storeEpoch, work_item_id: ask.work_item_id, agent: ask.proposal.flow_agent,
-    pick, own_pick: isOwnPick(pick, ask.proposal) };
+    pick: clicked?.model_alias ? { ...pick, model_alias: clicked.model_alias } : pick, own_pick: isOwnPick(pick, ask.proposal),
+    ...(auto.decision === 'sign_off_start' && { accepted: auto.shown.checks.filter(({ level }) => level === 'warning') }) };
+}
+
+/* Whether the sender starts the hand-off's agent again after this try, with no
+   click: a sign-off's click gets one try, and only Auto's own Start or a redo's
+   follows it, on the ask's own pick. */
+function startsAgain(ask: FactoryAsk, auto: SenderAnswer, handoff: StartOf | null): boolean {
+  return auto.decision !== 'sign_off_start' || (!handoff?.own_pick && (Boolean(ask.auto) || ask.handoff?.sent_back === 'starts'));
 }
 
 /* Whether the person's click asked for this try, so the card shows it from its
@@ -482,9 +495,10 @@ function openOnRepositories(ask: FactoryAsk, auto: SenderAnswer): void {
 async function sendWithRetries(ask: FactoryAsk, auto: SenderAnswer, deps: AutoSendDeps, handoff: StartOf | null,
   clicked: StartRun | null): Promise<AutoSendOutcome> {
   let run = clicked;
-  const hold = (held: HeldBy) => {
-    if (run) run.held(held);
-    else if (handoff) holdUnattendedStart(handoff, held);
+  const again = (outcome: AutoSendOutcome) => startsAgain(ask, auto, handoff) && deps.again?.(outcome) === true;
+  const hold = ({ held, outcome }: NoCall) => {
+    if (run) run.held(held, again(outcome));
+    else if (handoff) holdUnattendedStart(handoff, held, again(outcome));
   };
   for (let attempt = 0; ; attempt += 1) {
     let call: AutoAnswerCall | NoCall;
@@ -494,11 +508,11 @@ async function sendWithRetries(ask: FactoryAsk, auto: SenderAnswer, deps: AutoSe
       /* A read the answer needs failed, or didn't answer in time, so nothing
          went out. */
       diagnostic(LOGGER, 'INFO', 'factory_auto_answer_not_sent', { decision: auto.decision, reason: 'read_failed' });
-      hold({ by: 'read_failed' });
-      return 'unsendable';
+      hold(UNREADABLE);
+      return UNREADABLE.outcome;
     }
     if ('outcome' in call) {
-      hold(call.held);
+      hold(call);
       if (call.held.by === 'repositories' && call.held.status === 'unselected') openOnRepositories(ask, auto);
       return call.outcome;
     }
@@ -511,8 +525,10 @@ async function sendWithRetries(ask: FactoryAsk, auto: SenderAnswer, deps: AutoSe
     try {
       const result = await deps.answer(ask.ask_id, call.body, call.shownChecks, call.branch, call.worktree,
         ...(call.codexCheckouts ? [call.codexCheckouts] as const : []));
-      run?.ended(result);
-      if (start && result && launchDeclined(result)) {
+      const declined = Boolean(start && result && launchDeclined(result));
+      /* Auto's own Start that the sidecar declined keeps nothing. */
+      run?.ended(declined && auto.decision === 'start' ? undefined : result);
+      if (declined) {
         diagnostic(LOGGER, 'INFO', 'factory_auto_start_declined', { path: 'branch' });
         return 'refused';
       }
@@ -523,8 +539,9 @@ async function sendWithRetries(ask: FactoryAsk, auto: SenderAnswer, deps: AutoSe
       return 'launch_refused';
     } catch (cause) {
       const network = networkFailure(cause);
-      const again = network && attempt < AUTO_RETRIES;
-      if (!again) run?.held(heldAnswer(cause));
+      const resends = network && attempt < AUTO_RETRIES;
+      if (auto.decision === 'start' && startDeclined(cause)) run?.ended();
+      else if (!resends) run?.held(heldAnswer(cause), (network || answerNotSent(cause)) && again('not_sent'));
       if (answerNotSent(cause)) {
         diagnostic(LOGGER, 'INFO', 'factory_auto_answer_not_sent', { decision: auto.decision, reason: 'window' });
         return 'not_sent';
@@ -533,7 +550,7 @@ async function sendWithRetries(ask: FactoryAsk, auto: SenderAnswer, deps: AutoSe
         diagnostic(LOGGER, 'INFO', 'factory_auto_start_declined', { path: 'answer' });
         return 'refused';
       }
-      if (again) {
+      if (resends) {
         await deps.wait(AUTO_RETRY_MS);
         continue;
       }
@@ -571,6 +588,13 @@ interface OpeningTries {
   retries: number;
   /* The timer of the next try again, while it waits. */
   timer: ReturnType<typeof setTimeout> | null;
+}
+
+/* How long the opening waits for its next try after one that ended so, having
+   had `retries` tries again, or undefined where none follows. */
+function retryDelay(outcome: AutoSendOutcome, retries: number): number | undefined {
+  if (outcome !== 'unsendable' && outcome !== 'not_sent' && outcome !== 'busy') return undefined;
+  return AUTO_LOCAL_RETRY_MS[retries] ?? (outcome === 'busy' ? AUTO_LOCAL_RETRY_MS.at(-1) : undefined);
 }
 
 /* Mounted once for the window, beside the Inbox's open asks. While the
@@ -623,10 +647,10 @@ export function useAutoAnswers(asks: readonly FactoryAsk[], answer: AnswerPath, 
       if (!opening.due || opening.sending) continue;
       opening.due = false;
       opening.sending = true;
-      void sendAutoAnswer(ask, sent, { answer, wait, keep: setKept }).then((outcome) => {
+      const again = (outcome: AutoSendOutcome) => retryDelay(outcome, opening.retries) !== undefined;
+      void sendAutoAnswer(ask, sent, { answer, wait, keep: setKept, again }).then((outcome) => {
         opening.sending = false;
-        if (outcome !== 'unsendable' && outcome !== 'not_sent' && outcome !== 'busy') return;
-        const delay = AUTO_LOCAL_RETRY_MS[opening.retries] ?? (outcome === 'busy' ? AUTO_LOCAL_RETRY_MS.at(-1) : undefined);
+        const delay = retryDelay(outcome, opening.retries);
         if (delay === undefined || stopped.current) return;
         opening.retries += 1;
         opening.timer = setTimeout(() => {

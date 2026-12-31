@@ -153,7 +153,7 @@ export interface AskButtonsProps {
      `describedBy` names a line in Details. */
   describedBy?: string;
   /* An answer ahead of the others, which goes in the ⋯ menu where the row
-     has no room for its words, as a hand-off's Revise does. */
+     has no room for all of its words, as a hand-off's Send back does. */
   folding?: FoldingAnswer | null;
   /* Answers of the row's own, such as Answer, each a child of its own. */
   children?: ReactNode;
@@ -170,9 +170,6 @@ export interface FoldingAnswer {
   button: ReactNode;
   item: MoreMenuItem;
 }
-
-/* The least room a folding answer keeps in the row, about "Revi…". */
-const FOLDING_ROOM = 48;
 
 const pixels = (length: string) => parseFloat(length) || 0;
 
@@ -192,13 +189,15 @@ function foldingRoom(row: Element, host: Element): number {
   const own = getComputedStyle(row);
   const around = getComputedStyle(host);
   const inside = host.clientWidth - pixels(around.paddingLeft) - pixels(around.paddingRight) - pixels(own.paddingLeft) - pixels(own.paddingRight);
-  const others = [...row.children].filter(child => child.matches('.btn:not(.factory-ask__revise), .factory-ask__way-forward'));
+  const others = [...row.children].filter(child => child.matches('.btn:not(.factory-ask__send-back), .factory-ask__way-forward'));
   return others.reduce((room, button) => room - leastWidth(button) - pixels(own.columnGap), inside);
 }
 
-/** Whether a row of buttons is too narrow for its folding answer. The ref goes
- * on the row. The stage line's group is only as wide as its buttons, so there
- * the line around it is measured. */
+/** Whether a row of buttons is too narrow for all of its folding answer's
+ * words, whose end names the stage it sends back to. The ref goes on the row,
+ * which keeps the answer in FoldedAnswer while it folds. The stage line's
+ * group is only as wide as its buttons, so there the line around it is
+ * measured. */
 export function useFolds(offered: boolean): [(row: HTMLElement | null) => void, boolean] {
   const [row, setRow] = useState<HTMLElement | null>(null);
   const [folds, setFolds] = useState(false);
@@ -206,7 +205,10 @@ export function useFolds(offered: boolean): [(row: HTMLElement | null) => void, 
     const host = row?.closest('.factory-stage-row__line') ?? row?.parentElement;
     if (!offered || !row || !host) return;
     /* No layout to measure reads as 0, which is unknown, not narrow. */
-    const measure = () => setFolds(host.clientWidth > 0 && foldingRoom(row, host) < FOLDING_ROOM);
+    const measure = () => {
+      const answer = row.querySelector('.factory-ask__send-back');
+      if (answer) setFolds(host.clientWidth > 0 && foldingRoom(row, host) < answer.getBoundingClientRect().width);
+    };
     measure();
     if (typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(measure);
@@ -215,8 +217,14 @@ export function useFolds(offered: boolean): [(row: HTMLElement | null) => void, 
        its primary gets shorter, as when the app's font arrives. */
     for (const button of row.querySelectorAll('button')) observer.observe(button);
     return () => observer.disconnect();
-  }, [row, offered]);
+  }, [row, offered, folds]);
   return [setRow, offered && folds];
+}
+
+/** A folding answer whose row holds it in the ⋯ menu: it keeps its box, unseen
+ * and out of reach, so useFolds can tell when its words fit again. */
+export function FoldedAnswer({ children }: { children: ReactNode }) {
+  return <span aria-hidden="true" className="factory-ask__folded-answer">{children}</span>;
 }
 
 /** An ask's one line of buttons: at most two, but for a question's choices,
@@ -230,7 +238,7 @@ export function AskButtons({ actions = {}, describedBy, folding, children, onDet
   const detailsInMenu = [secondary, primary, folding, ...own].filter(Boolean).length >= 2;
   const [row, folds] = useFolds(Boolean(folding));
   return <div ref={row} data-folded={folds || undefined} className={cn('factory-ask__buttons', className)}>
-    {!folds && folding?.button}
+    {folds ? <FoldedAnswer>{folding?.button}</FoldedAnswer> : folding?.button}
     {secondary && <RowButton action={secondary} describedBy={describedBy} />}
     {primary && <RowButton action={primary} primary={primary.tone !== 'danger'} describedBy={describedBy} />}
     {own}
@@ -267,8 +275,8 @@ export function isRowStartKey(event: KeyboardEvent<HTMLElement>): boolean {
 
 /** Clicks the Start of the composer kept in a row's Details, so its checks,
  * picks and in-flight guard decide the Start, as ⌘↵ on the card does. While a
- * skill warning waits for the person's confirmation, it opens the checks with
- * `onReview` instead, since the row shows no warning. */
+ * warning waits for the person's confirmation, it opens the checks with
+ * `onReview` instead, since the row lists none. */
 export function startFromRow({ state, content, onReview }: { state: StartState | null; content: HTMLElement; onReview: () => void }) {
   if (state?.canStart && state.confirms) onReview();
   else content.querySelector<HTMLButtonElement>('button[data-factory-start]')?.click();
@@ -358,7 +366,7 @@ export interface AskDetailsProps {
   children: ReactNode;
   /* Where the focus goes as the popup opens, such as the card's Sign off
      when a row's Review and sign off opens it, or the note box when a row's
-     Revise opens it. Without one, Modal's own first focus. */
+     Send back opens it. Without one, Modal's own first focus. */
   initialFocus?: () => HTMLElement | null;
 }
 

@@ -65,7 +65,7 @@ export interface Scene {
   /* The tray sends made from the work item's pages. */
   sends: TraySendRow[];
   pages: PageDetail[];
-  /* The description's versions, newest first, and each one's body. */
+  /* The User story's versions, newest first, and each one's body. */
   versions: PageVersion[];
   versionBody: (version: number, pageId?: string) => string;
   findingsSync?: FindingsSyncState;
@@ -145,7 +145,7 @@ function at(day: number, hours: number, minutes: number): string {
 const tue = (hours: number, minutes: number) => at(0, hours, minutes);
 const mon = (hours: number, minutes: number) => at(-1, hours, minutes);
 /* Within 4:38 PM the boards order three things: Review's PR #812 findings
-   page at 4:38:00, its note to the Description 10 seconds later, then the
+   page at 4:38:00, its note to the User story 10 seconds later, then the
    backoff agent's start 10 seconds after that, so Activity lists the start
    above the note. The capture's clock is 4:41:30, so all three read
    "3 min ago" and the sign-off ask of 4:39 reads "2 min ago", as the boards
@@ -239,7 +239,8 @@ function cost(sessionId: string, usd: number, minutes: number) {
     cost_unavailable: false };
 }
 
-/* The pages the sync job lists, and its description with Build's note. */
+/* The pages the sync job lists, and its User story with the State that
+   Build wrote. */
 const DESCRIPTION = 'The sync job gives up after one timeout, so a slow API call leaves the nightly import half done. '
   + 'Add a retry with backoff: three tries, and log each one with its wait.';
 const BUILD_NOTE = 'The API client already has a timeout setting, so the retry wraps the call and keeps that timeout.';
@@ -257,7 +258,7 @@ function pagesWith(note: boolean): PageDetail[] {
     page('gives-up', 'The sync job gives up after one timeout', '## What I found\n\nThe sync job stops after its first timeout.', 'findings', {
       writer_name: 'Plan', writer_flow_agent: 'start_work', writer_session_id: 'retry-start', updated_at: mon(9, 47),
     }),
-    page('note', 'Add retry to the sync job', note ? DESCRIPTION + '\n\n- ' + BUILD_NOTE : DESCRIPTION, 'note', {
+    page('note', 'Add retry to the sync job', versionBody(note ? 2 : 1), 'user_story', {
       writer_name: null, writer_flow_agent: null, writer_session_id: null, version: note ? 2 : 1, head_version: note ? 2 : 1,
       updated_at: note ? tue(10, 50) : mon(8, 38),
     }),
@@ -271,7 +272,7 @@ const buildVersion: PageVersion = {
   page_id: 'note', version: 2, sha256: 'b', base_version: 1, actor: { kind: 'session', id: 'build' }, actor_name: 'Build',
   summary: null, restored_from: null, created_at: tue(10, 50),
 };
-const versionBody = (version: number) => (version === 2 ? DESCRIPTION + '\n\n- ' + BUILD_NOTE : DESCRIPTION);
+const versionBody = (version: number) => (version === 2 ? DESCRIPTION + '\n\n## State\n\n' + BUILD_NOTE : DESCRIPTION);
 
 /* Your comment on Plan's finding, with its passage, your note and
    Plan's reply. */
@@ -700,15 +701,15 @@ flowchart LR
 - [ ] Regression test: a retry after a partial write leaves one row per record ID.
 - [ ] Negative: a 400 is not retried.`;
 const REVIEW_NOTE = 'The backoff had no upper wait, and a 400 was retried. Both fixes are on PR #812.';
-/* The Description's Markdown at a version: the ticket, then the notes Build
-   and Review added after it. */
-const ticketBody = (version: number) => [TICKET, ...(version >= 2 ? [BUILD_NOTE] : []), ...(version >= 3 ? [REVIEW_NOTE] : [])].join('\n\n');
+/* The User story's Markdown at a version: the ticket, then the State that
+   Build wrote and Review replaced. */
+const ticketBody = (version: number) => (version === 1 ? TICKET : TICKET + '\n\n## State\n\n' + (version === 2 ? BUILD_NOTE : REVIEW_NOTE));
 
 /* WI-Linear-a6-Findings, -Edit, -Wide and -Narrow (round G) at 4:41 PM:
    Plan ran this morning, you signed Build off at 2:16 PM, Review pushed two
    fixes to PR #812 and has waited on your sign-off since 4:39 PM, an Anton
    agent asks about the backoff cap, and another idles. Four findings notes,
-   newest first, and the ticket with Build's and Review's notes. */
+   newest first, and the ticket with Review's State. */
 function findingsScene(): Scene {
   const rest = others(tue(16, 7));
   const pr = { repo: 'mindsdb/cowork', number: 812, branch: 'feat/add-retry-sync-job', session_id: 'build', linked_by: 'branch' as const,
@@ -776,7 +777,7 @@ function findingsScene(): Scene {
       finding('limits', 'Retry limits: three tries stay under the API’s rate limit', 'Ask about retry limits', null, 'answer', tue(16, 0)),
       finding('calls-api', 'Where the sync job calls the API', 'Build', 'build', 'build', tue(14, 15)),
       finding('gives-up', 'The sync job gives up after one timeout', 'Plan', 'start_work', 'retry-start', tue(9, 50)),
-      page('note', 'Add retry to the sync job', ticketBody(3), 'note', {
+      page('note', 'Add retry to the sync job', ticketBody(3), 'user_story', {
         writer_name: null, writer_flow_agent: null, writer_session_id: null, version: 3, head_version: 3, updated_at: reviewNoteAt,
       }),
     ],
@@ -1209,7 +1210,7 @@ function startingScene(): Scene {
     workItemId: item.id,
     events: [{ ...launching(1, now, plan.session_id, 'Plan', 'start_work', 'claude-opus-5-5', 'high'), work_item_id: item.id }],
     sends: [],
-    pages: [page(FLAKY_NOTE_ID, item.title, body, 'note', { work_item_id: item.id, work_item_title: item.title,
+    pages: [page(FLAKY_NOTE_ID, item.title, body, 'user_story', { work_item_id: item.id, work_item_title: item.title,
       writer_name: null, writer_flow_agent: null, writer_session_id: null, updated_at: now })],
     versions: [{ ...userVersion, page_id: FLAKY_NOTE_ID, created_at: now }],
     versionBody: () => body,
@@ -1296,7 +1297,7 @@ function flakyScene(name: FlakySceneName, options: SceneOptions = {}): Scene {
       terminal = flakyTerminal('asks');
       break;
     /* Plan at its sign-off, before Build starts, as WI-A5-HandOff draws it:
-       the sign-off leads to Build, its Revise runs Plan again, and Plan
+       the sign-off leads to Build, its Send back runs Plan again, and Plan
        suggested Build's effort, which the picks panel tags. On
        wi-handoff-warning something also holds Build's start, which the
        bridge's launch checks name (factory-work-items-bridge.ts). */
@@ -1324,9 +1325,9 @@ function flakyScene(name: FlakySceneName, options: SceneOptions = {}): Scene {
           suggested: { harness: 'claude_code', model: 'claude-opus-5-5', effort: planSuggests, ultracode: false } },
         answerable_in: ['inbox'], opened_at: tue(11, 0), opened_seq: 11, summary: PLAN_DRAFT,
       })];
-      /* Plan's launch, its Draft and Ticket draft, the last done at
+      /* Plan's launch, its Research and Write the plan, the last done at
          10:08 AM as the board's last done step, and its sign-off's opening,
-         before any answer. The board's Plan runs no Ticket draft. */
+         before any answer. The board's Plan runs no Write the plan. */
       events = [events[0], ...[stepMoved(11, tue(10, 5), 'draft', 'ticket_draft'), stepMoved(12, tue(10, 8), 'ticket_draft', 'sign_off')]
         .map(row => ({ ...row, work_item_id: flaky.id })), { ...events[1], seq: 13 }];
       terminal = engine || anton ? null : flakyTerminal('plan', planWaits);
@@ -1429,8 +1430,9 @@ function flakyScene(name: FlakySceneName, options: SceneOptions = {}): Scene {
       ].map(row => ({ ...row, work_item_id: flaky.id }))];
       terminal = flakyTerminal('handoff');
       break;
-    /* Review at its sign-off, as R10-Close-States-eng5781 draws it behind the
-       Close dialog: the dialog lists Review alone, once. */
+    /* Review at its sign-off, whose Send back runs Build again, as
+       R10-Close-States-eng5781 draws it behind the Close dialog: the dialog
+       lists Review alone, once. */
     case 'wi-review-sign-off': {
       const review = agent(REVIEW_ID, flaky.id, { name: 'Review', flow_agent: 'review', group: 'needs_you', state: 'needs_you', line_code: 'needs_you',
         pick: { model: 'claude-opus-5-5', effort: 'high', launch_mode: 'own_login' }, launched_at: tue(10, 50), state_since: tue(11, 0),
@@ -1439,7 +1441,9 @@ function flakyScene(name: FlakySceneName, options: SceneOptions = {}): Scene {
       agents = [review, { ...flakyBuild, group: 'idle', state: 'idle', line_code: 'idle', state_since: tue(10, 48) }, flakyPlan];
       asks = [ask('review-sign-off', {
         kind: 'sign_off', source: 'sidecar', session_id: REVIEW_ID, work_item_id: flaky.id, agent_name: 'Review',
-        handoff: { kind: 'sign_off', flow_agent: 'review', report_written: true }, answerable_in: ['inbox'], opened_at: tue(11, 0), opened_seq: 17,
+        handoff: { kind: 'sign_off', flow_agent: 'review', report_written: true,
+          then: { next_agent: null, goes_on: 'own_work', send_back_to: 'build', next_pick: null } },
+        answerable_in: ['inbox'], opened_at: tue(11, 0), opened_seq: 17,
         summary: 'Review is done: it closed one gap in the fix.',
       })];
       events = [...events, { ...launching(16, tue(10, 50), REVIEW_ID, 'Review', 'review', 'claude-opus-5-5', 'high'), work_item_id: flaky.id }];
@@ -1495,7 +1499,7 @@ function flakyScene(name: FlakySceneName, options: SceneOptions = {}): Scene {
       findingOf('reads-cookie', 'Where the login test reads the session cookie', 'Build', 'build', flakyBuild.session_id, tue(10, 31)),
       findingOf(FINDING_ID, 'Login flake: the cookie parser throws on an empty Set-Cookie header', 'Plan', 'start_work', flakyPlan.session_id,
         tue(10, 8)),
-      page(FLAKY_NOTE_ID, flaky.title, FLAKY_NOTE, 'note', { work_item_id: flaky.id, work_item_title: flaky.title, writer_name: null,
+      page(FLAKY_NOTE_ID, flaky.title, FLAKY_NOTE, 'user_story', { work_item_id: flaky.id, work_item_title: flaky.title, writer_name: null,
         writer_flow_agent: null, writer_session_id: null, updated_at: tue(10, 44) }),
     ],
     versions: [{ ...userVersion, page_id: FLAKY_NOTE_ID, created_at: mon(16, 20) }],

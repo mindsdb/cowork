@@ -728,8 +728,9 @@ test.describe("a Claude Code agent's own plan and question", () => {
     }
   });
 
-  /* The board's Button row: Revise plan, Build's picks joined to Start build
-     ⌘↵, then ⋯ with Stop here and Details, on one line at every width. */
+  /* The board's Button row: Send back to Plan, Build's picks joined to Start build
+     ⌘↵, then ⋯ with Stop here and Details, on one line at every width. The
+     narrowest row holds Send back in ⋯. */
   for (const [state, whole] of [['17 · Narrowest: the hand-off row', false], ['18 · The hand-off row', true]] as const) {
     test(`${state} keeps one line of whole buttons at one height`, async ({ page }) => {
       await openAgent(page, '?case=plan-cards');
@@ -738,16 +739,17 @@ test.describe("a Claude Code agent's own plan and question", () => {
       await expect(pill).toContainText('Claude · Opus 5.5 · High');
       const bounds = await box(row);
       const parts: Awaited<ReturnType<typeof box>>[] = [];
-      for (const name of ['Revise plan', /’s picks: /, /^Start build/, /^More actions/]) {
+      await expect(row.getByRole('button', { name: 'Send back to Plan' })).toHaveCount(whole ? 1 : 0);
+      for (const name of [...(whole ? ['Send back to Plan'] : []), /’s picks: /, /^Start build/, /^More actions/]) {
         const part = await box(row.getByRole('button', { name }));
         expect.soft(part.height, String(name)).toBe(28);
         expect.soft(part.y, String(name)).toBeCloseTo(parts[0]?.y ?? part.y, 0);
         expect.soft(part.x + part.width, String(name)).toBeLessThanOrEqual(bounds.x + bounds.width);
         parts.push(part);
       }
-      const [revise, picks, start, more] = parts;
-      expect(revise.x).toBeGreaterThanOrEqual(bounds.x);
-      expect(picks.x - (revise.x + revise.width)).toBeCloseTo(6, 0);
+      const [picks, start, more] = parts.slice(-3);
+      expect(parts[0].x).toBeGreaterThanOrEqual(bounds.x);
+      if (whole) expect(picks.x - (parts[0].x + parts[0].width)).toBeCloseTo(6, 0);
       expect(start.x).toBeCloseTo(picks.x + picks.width, 0);
       expect(more.x - (start.x + start.width)).toBeCloseTo(6, 0);
       /* The pill keeps its minimum width and cuts its words, and Start build is never cut. */
@@ -780,9 +782,9 @@ test.describe("a Claude Code agent's own plan and question", () => {
   }
 
   /* The narrowest hand-off row, 300px, in every language: Start build is
-     whole, and Revise either has room for words or is the first item in ⋯. */
+     whole, and Send back either has room for all its words or is the first item in ⋯. */
   for (const lang of SUPPORTED_LOCALES) {
-    test(`the narrowest hand-off row loses neither Start build nor Revise plan, in ${lang}`, async ({ page }) => {
+    test(`the narrowest hand-off row loses neither Start build nor Send back to Plan, in ${lang}`, async ({ page }) => {
       await openAgent(page, `?case=plan-cards&lng=${lang}`);
       await expect(page.locator('html')).toHaveAttribute('lang', lang);
       const row = page.locator('[data-state="17 · Narrowest: the hand-off row"] .factory-ask-row');
@@ -791,9 +793,9 @@ test.describe("a Claude Code agent's own plan and question", () => {
       /* Inside the line of buttons, not only inside the row's own padding. */
       await expect.poll(async () => await buttonRow(buttons.getByRole('button'), buttons)).toMatchObject({ lines: 1, heights: [28], inside: true });
       expect(await buttons.locator('.btn.primary > span').evaluate(words => words.scrollWidth <= words.clientWidth)).toBe(true);
-      const revise = buttons.locator('.factory-ask__revise');
-      const inRow = await revise.count() === 1;
-      if (inRow) expect((await box(revise)).width).toBeGreaterThanOrEqual(48);
+      const sendBack = buttons.locator('> .factory-ask__send-back');
+      const inRow = await sendBack.count() === 1;
+      if (inRow) expect(await sendBack.locator('> span').evaluate(words => words.scrollWidth <= words.clientWidth)).toBe(true);
       await buttons.locator('.btn.icon').click();
       const items = page.getByRole('menuitem');
       await expect(items).toHaveCount(inRow ? 2 : 3);
@@ -804,16 +806,16 @@ test.describe("a Claude Code agent's own plan and question", () => {
   }
 
   /* The font may arrive after the row, and be narrower than the one before it. */
-  test('a hand-off row that folded brings Revise plan back once its words have room', async ({ page }) => {
+  test('a hand-off row that folded brings Send back to Plan back once its words have room', async ({ page }) => {
     await openAgent(page, '?case=plan-cards');
-    const row = page.locator('[data-state="17 · Narrowest: the hand-off row"] .factory-ask-row');
-    const revise = row.getByRole('button', { name: 'Revise plan' });
-    await expect(revise).toBeVisible();
+    const row = page.locator('[data-state="18 · The hand-off row"] .factory-ask-row');
+    const sendBack = row.getByRole('button', { name: 'Send back to Plan' });
+    await expect(sendBack).toBeVisible();
     const start = row.getByRole('button', { name: /^Start build/ });
-    await start.evaluate(element => { element.style.letterSpacing = '2px'; });
-    await expect(revise).toHaveCount(0);
+    await start.evaluate(element => { element.style.letterSpacing = '60px'; });
+    await expect(sendBack).toHaveCount(0);
     await start.evaluate(element => { element.style.letterSpacing = ''; });
-    await expect(revise).toBeVisible();
+    await expect(sendBack).toBeVisible();
   });
 
   /* WI-A5-HandOff: Build's picks panel hangs 8px under the joined control,
@@ -959,11 +961,13 @@ test.describe("an agent's sign-off on its page", () => {
     const [red, green, blue, alpha] = channels(await style(waiting, 'background-color'));
     expect([red, green, blue]).toEqual([251, 191, 36]);
     expect(alpha).toBeCloseTo(0.06, 3);
+    expect(await inset(page, page.locator('.factory-agent-tab__cards'))).toBe(EDGE);
+    /* Review ends at its Sign-off, so Build at its plan shows a step not started. */
+    await openSignOff(page, '?case=plan&theme=dark');
     const later = page.locator('.factory-agent-tab__steps li').last().locator('.factory-agent-tab__step');
-    await expect(later).toHaveText('Ask for reviews');
+    await expect(later).toHaveText('Sign-off');
     expect(await style(later, 'background-color')).toBe('rgb(14, 22, 38)');
     expect(await style(later, 'color')).toBe('rgb(242, 246, 255)');
-    expect(await inset(page, page.locator('.factory-agent-tab__cards'))).toBe(EDGE);
   });
 
   test('the page keeps the 22px gutter, and Continue sits 10px over the Terminal', async ({ page }) => {

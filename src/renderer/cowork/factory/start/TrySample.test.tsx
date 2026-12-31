@@ -100,8 +100,8 @@ const examples = () => screen.findByRole('region', { name: t('trySample.examples
 const noExamples = () => expect(screen.queryByRole('region', { name: t('trySample.examples.title') })).toBeNull();
 const pickExample = async (label: string) => userEvent.click(within(await examples()).getByRole('button', { name: label }));
 const description = () => screen.getByRole('textbox', { name: /describe the work/i });
-/* The kind pill: "Kind of work" with a kind picked, "Kind: Plan decides" with none. */
-const kind = () => screen.getByRole('combobox', { name: /^Kind/ });
+const kinds = () => within(screen.getByRole('group', { name: 'What kind of work?' }));
+const pickedChip = () => kinds().getByRole('button', { pressed: true });
 const modePill = () => screen.getByRole('combobox', { name: t('startBox.mode.menu') });
 const switchProject = (id: string) => userEvent.selectOptions(screen.getByRole('combobox', { name: 'Switch project' }), id);
 /* The status line that says the sample is being set up. */
@@ -148,7 +148,7 @@ describe('Try it', () => {
     holding([sample, clonedRow]);
     view.rerender(<FactoryStartBox {...props} projects={[general, sample]} />);
     expect(description()).toHaveValue(t('trySample.task'));
-    expect(kind()).toHaveTextContent('Small fix');
+    expect(pickedChip()).toHaveAccessibleName('Small fix');
     expect(screen.getByTestId('project')).toHaveTextContent('factory-sample');
     // The Ready card offers no second try, and the examples follow it.
     expect(within(await card()).queryByRole('button')).toBeNull();
@@ -243,7 +243,7 @@ describe('Try it', () => {
     render(<FactoryStartBox {...props} projects={[general]} />);
     await tryIt();
     await userEvent.type(description(), 'My own work');
-    await userEvent.click(kind());
+    await userEvent.click(kinds().getByRole('combobox', { name: 'More' }));
     await userEvent.click(screen.getByRole('option', { name: /^Docs/i }));
     const create = screen.getByRole('button', { name: /^Create/ });
     await waitFor(() => expectTurnedOn(create));
@@ -253,7 +253,7 @@ describe('Try it', () => {
     finish(clonedRow);
     await waitFor(() => expect(api.createProject).toHaveBeenCalledOnce());
     expect(description()).toHaveValue('My own work');
-    expect(kind()).toHaveTextContent('Docs');
+    expect(kinds().getByRole('combobox', { name: 'Docs' })).toHaveAttribute('aria-current', 'true');
     expect(screen.getByTestId('project')).toHaveTextContent('general');
   });
 
@@ -428,7 +428,7 @@ describe('the starter examples on another project', () => {
     await pickExample('Fix a small bug');
     await onTheSample();
     expect(description()).toHaveValue(SMALL_FIX);
-    expect(kind()).toHaveTextContent('Small fix');
+    expect(pickedChip()).toHaveAccessibleName('Small fix');
     // On the sample project, the line has nothing to name.
     expect(screen.queryByText(runsIn('factory-sample'))).toBeNull();
     // The sidecar clones a removed checkout back, and answers one still there as it is.
@@ -500,7 +500,7 @@ describe('the starter examples on another project', () => {
     api.cloneResource.mockResolvedValue(clonedRow);
     render(<FactoryStartBox {...props} projects={[general, sample]} />);
     await pickExample('Debug a failing test');
-    await waitFor(() => expect(kind()).toHaveTextContent('Debug'));
+    await waitFor(() => expect(pickedChip()).toHaveAccessibleName('Debug'));
     expect(description()).toHaveFocus();
   });
 
@@ -585,7 +585,7 @@ describe('the starter examples', () => {
     render(<FactoryStartBox {...onSample} projects={[general, sample]} />);
     await pickExample(label);
     await waitFor(() => expect(description()).toHaveValue(sentence));
-    expect(kind()).toHaveTextContent(kindLabel);
+    expect(pickedChip()).toHaveAccessibleName(kindLabel);
     expect(screen.getByTestId('project')).toHaveTextContent('factory-sample');
     expect(createStartWorkItem).not.toHaveBeenCalled();
   });
@@ -604,7 +604,7 @@ describe('the starter examples', () => {
     api.cloneResource.mockResolvedValue(clonedRow);
     render(<FactoryStartBox {...props} initialProjectId={second.id} projects={[general, sample, second]} />);
     await pickExample('Add a feature');
-    await waitFor(() => expect(kind()).toHaveTextContent('Feature'));
+    await waitFor(() => expect(pickedChip()).toHaveAccessibleName('Feature'));
     expect(api.cloneResource).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ parent_path: '/Users/alex/demo' }));
     expect(screen.getByTestId('project')).toHaveTextContent('factory-sample-2');
   });
@@ -627,7 +627,7 @@ describe('the starter examples', () => {
     await userEvent.click(screen.getByRole('option', { name: /^Auto/ }));
     expect(modePill()).toHaveTextContent(/^Mode: Auto$/);
     await pickExample('Add a feature');
-    await waitFor(() => expect(kind()).toHaveTextContent('Feature'));
+    await waitFor(() => expect(pickedChip()).toHaveAccessibleName('Feature'));
     expect(modePill()).toHaveTextContent(/^Mode: Auto$/);
   });
 
@@ -640,7 +640,7 @@ describe('the starter examples', () => {
     finish();
     await setUpDone();
     expect(description()).toHaveValue('My own work');
-    expect(kind()).not.toHaveTextContent('Feature');
+    expect(pickedChip()).toHaveAccessibleName('Plan decides');
     expect(screen.getByTestId('project')).toHaveTextContent('factory-sample');
   });
 
@@ -663,7 +663,7 @@ describe('the starter examples', () => {
     api.cloneResource.mockResolvedValue(clonedRow);
     render(<FactoryStartBox {...onSample} projects={[general, sample]} />);
     await pickExample('Debug a failing test');
-    await waitFor(() => expect(kind()).toHaveTextContent('Debug'));
+    await waitFor(() => expect(pickedChip()).toHaveAccessibleName('Debug'));
     expect(description()).toHaveFocus();
   });
 
@@ -741,7 +741,7 @@ describe('a starter example while its pick sets the sample up', () => {
     expect(await row('Debug a failing test')).not.toHaveAttribute('aria-busy');
     await clone.answer();
     await waitFor(() => expect(description()).toHaveValue(ADD_A_FEATURE));
-    expect(kind()).toHaveTextContent('Feature');
+    expect(pickedChip()).toHaveAccessibleName('Feature');
     expect(api.cloneResource).toHaveBeenCalledOnce();
   });
 

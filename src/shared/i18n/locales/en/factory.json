@@ -128,14 +128,7 @@
     "sentBack": {
       "group": "Your note and why {agent} didn’t start",
       "noteTitle": "Your note for the next run",
-      "revised": {
-        "start_work": "You revised the plan at the hand-off · {time}",
-        "build": "You revised the build at the hand-off · {time}",
-        "review": "You revised the review at the hand-off · {time}",
-        "debug": "You revised the debug run at the hand-off · {time}",
-        "answer": "You revised the answer at the hand-off · {time}",
-        "pr_review": "You revised the PR review at the hand-off · {time}"
-      },
+      "sent": "You sent {agent} back · {time}",
       "refusedTitle": "{agent}’s new run didn’t start",
       "extraFolder": "One of the project’s extra folders is missing, moved or can’t be read: {folder}. Start {agent} again once the folder is back.",
       "extraFolderUnnamed": "One of the project’s extra folders is missing, moved or can’t be read. Start {agent} again once the folder is back.",
@@ -152,6 +145,18 @@
     "notNow": "Not now",
     "signOff": "Sign off",
     "sendBack": "Send back",
+    "sendBackTo": {
+      "open": "Send back to {agent}",
+      "note": "Note for {agent}’s new run",
+      "placeholder": "What should {agent} change?",
+      "send": "Run {agent} again",
+      "keepsDraft": "{agent} starts a new run and revises this draft with your note.",
+      "keepsCommits": "{agent} starts a new run on this branch. It keeps the commits and plans again before it codes.",
+      "keepsCommitsThen": "{agent} starts a new run on this branch. It keeps the commits and plans again before it codes. {next} runs again after you sign off {agent}.",
+      "draft": "{agent}’s draft",
+      "report": "{agent}’s report",
+      "openReport": "Open report"
+    },
     "signOffTo": {
       "start": {
         "start_work": "Start plan",
@@ -163,20 +168,11 @@
       },
       "draftPr": "Open draft PR",
       "linearTicket": "Create ticket",
-      "askForReviews": "Ask for reviews",
       "postReview": "Post review"
     },
     "signOffStarts": "Sign off {agent} and start {next}",
-    "revise": {
-      "start_work": "Revise plan",
-      "build": "Revise build",
-      "review": "Revise review",
-      "debug": "Revise debug",
-      "answer": "Revise answer",
-      "pr_review": "Revise PR review"
-    },
-    "reviseNote": "Note for {agent}",
-    "revisePlaceholder": "What should {agent} change?",
+    "replacesEdit": "The User story changed while {agent} worked. Signing off replaces it with the plan, and that version stays in Versions.",
+    "storyUnsaved": "Your edit of the User story isn’t saved, so Cowork sent nothing. Open the User story to see why, then try again.",
     "nextPicks": "{agent}’s picks: {picks}",
     "nextPicksTitle": "{agent}’s picks",
     "stopHere": {
@@ -212,6 +208,7 @@
       "user_default": "Your default picks",
       "harness_default": "The harness’s own defaults",
       "recommended": "Recommended for this harness",
+      "previous_launch": "The picks the previous agent ran on",
       "sent_back_attempt": "The picks the sent-back attempt ran on"
     },
     "approvedPickUnavailable": "The approved picks are unavailable with the current model or harness.",
@@ -220,11 +217,10 @@
     "description": "Describe the work or paste a Linear or GitHub issue link",
     "placeholder": "Fix the flaky login test",
     "kind": "Kind of work",
-    "kindPill": "Kind: {kind}",
+    "kindQuestion": "What kind of work?",
+    "moreKinds": "More",
     "noKind": "Plan decides",
-    "noKindName": "Kind: Plan decides",
     "noKindLead": "With no kind picked, Plan proposes one as it hands off, and you can change it on the work item’s page.",
-    "noKindShort": "Plan proposes one",
     "offReasons": {
       "project": "Pick a project to create the work item.",
       "text": "Describe the work to create it."
@@ -276,7 +272,7 @@
       "updatePageNotInText": "The page’s address is no longer in the text, so the agent would start without it. Add it back, then click Create.",
       "notADraftTodo": "This to-do already started or closed.",
       "todoGone": "This to-do is gone.",
-      "modeChanged": "The project’s Mode changed after this box showed it, so nothing was created. Check the Mode, then click Create."
+      "modeChanged": "The Mode changed after this box showed it, so nothing was created. Check the Mode, then click Create."
     },
     "prFixRefusals": {
       "pr_link_missing": "Paste a link to your PR to use Fix my PR.",
@@ -307,10 +303,10 @@
     "mode": {
       "menu": "Mode for this work item",
       "pill": "Mode: {mode}",
-      "foot": "Your pick stays for this project.",
+      "foot": "Your pick stays for this project, unless Settings starts new work items in Auto.",
       "notes": {
         "manual": "Needs you at every ask.",
-        "auto": "Claude Code’s auto mode decides the asks it can. Linear, GitHub and push still need you."
+        "auto": "Claude Code’s auto mode decides the asks it can. Writes to Linear and GitHub, and pushes, still need you."
       }
     },
     "cloneBodyNamed": "{agent} works in a local copy, and this Mac has none yet of: {repositories}. Start stays off until it does."
@@ -434,11 +430,16 @@
         "update": "Update the issue"
       },
       "edit": "Edit the draft",
-      "agentDraft": "Use the agent’s draft",
+      "storyText": "Use the User story’s text",
+      "keepMine": "Keep my text",
+      "behind": "The User story changed while you edited, and your text doesn’t have that change. Choose the text for the ticket.",
       "title": "Title",
       "titleLimit": "Use {limit, number} characters or fewer in the title.",
       "description": "Description",
       "descriptionLimit": "Use {limit, number} characters or fewer in the description.",
+      "savesToStory": "An edit of the description saves to the User story.",
+      "replacesStory": "An edit of the description replaces the whole User story.",
+      "storyEmpty": "The User story is empty. Add its text here or on the work item’s page.",
       "status": "Status",
       "relation": "Relation",
       "relations": {
@@ -457,6 +458,7 @@
       "waits": "Creating it in Linear reaches other people, so it needs you in Auto too.",
       "refusals": {
         "linear_changed": "This card is out of date. Choose Not now, then ask the agent to show it again.",
+        "ticket_changed": "This card was out of date, so no ticket was created. If the User story changed, the card now shows its new text: check it, then try again. If nothing changed on the card, choose Not now, then ask the agent to show it again.",
         "linear_text_refused": "Cowork can’t send this text to Linear. Shorten it, or take out anything that looks like a password or a key, then try again."
       }
     },
@@ -638,12 +640,12 @@
       "fileRefused": "Cowork can’t write to this finding’s file. Open the finding to check it."
     },
     "draftRefusals": {
-      "page_file_not_text": "The work item’s description file isn’t valid UTF-8 text, so Sign off can’t add the draft to it. Fix or replace the file, then sign off again.",
-      "page_file_link": "The work item’s description file is a link, so Sign off can’t add the draft to it. Replace the link with the file, then sign off again.",
-      "page_file_too_large": "The work item’s description file is over {limit} MB, so Sign off can’t add the draft to it. Shorten the description, then sign off again.",
-      "invalid_argument": "The work item’s description would be over {limit} MB with the draft added, so Sign off can’t add the draft to it. Shorten the description and sign off again, or send the draft back for a shorter one.",
-      "page_file_unreadable": "Cowork can’t read the work item’s description file, so Sign off can’t add the draft to it. Fix the file’s permissions or replace the file, then sign off again.",
-      "not_found": "This work item has no description page, so Sign off can’t add the draft to it. Copy the draft, then start a new work item with it."
+      "page_file_not_text": "The User story’s file isn’t valid UTF-8 text, so Cowork can’t save this text to it. Fix or replace the file, then try again.",
+      "page_file_link": "The User story’s file is a link, so Cowork can’t save this text to it. Replace the link with the file, then try again.",
+      "page_file_too_large": "The User story’s file is over {limit} MB, so Cowork can’t save this text to it. Shorten the User story, then try again.",
+      "invalid_argument": "With this text, the User story would be over {limit} MB, so Cowork can’t save it. Shorten the text, or send the plan back for a shorter one, then try again.",
+      "page_file_unreadable": "Cowork can’t read the User story’s file, so it can’t save this text there. Fix the file’s permissions or replace the file, then try again.",
+      "not_found": "This work item has no User story, so Cowork can’t save this text. Copy the text, then start a new work item with it."
     },
     "anton": {
       "asks": "Anton asks: {question}",
@@ -1842,7 +1844,7 @@
     "start": "Start the coordinator",
     "signedOut": "Sign in to Cowork to start a coordinator.",
     "cardTitle": "Start a coordinator for {project}?",
-    "cardBody": "It watches this project’s work items, answers your questions and proposes changes. It changes nothing without your approval.",
+    "cardBody": "It watches this project’s work items, answers your questions and proposes changes to them. A proposal waits for your approval.",
     "startFailed": "Couldn’t start the coordinator. Try again.",
     "checkRepositories": "Check the Project’s repository settings, then try again.",
     "placeholder": "Ask the coordinator",
@@ -1920,7 +1922,7 @@
     "checkedOut": "Switch {repo} off {branch} first: Fix my PR works on that branch in its own folder.",
     "diverged": "Your {branch} has commits the PR doesn’t. Push them or remove them first.",
     "invalid": "Git can’t use this as a branch name. Edit it to turn Start on.",
-    "unanswered": "Cowork couldn’t make the branch. Click Retry to try again.",
+    "unanswered": "Cowork couldn’t make the branch. Try again.",
     "uncheckable": "Cowork couldn’t check the name. Start checks again.",
     "noRepository": {
       "title": "Add a repository to this project",
@@ -1953,8 +1955,8 @@
       "group": "{repo} failed",
       "remove": "Remove from this work item",
       "removeNamed": "Remove {repo} from this work item",
-      "fix": "{agent} didn’t start. Fix what Git says, then click Retry.",
-      "fixOrRemove": "{count, plural, one {{agent} didn’t start. Fix what Git says, or remove the repository that failed, then click Retry.} other {{agent} didn’t start. Fix what Git says, or remove the repositories that failed, then click Retry.}}"
+      "fix": "{agent} didn’t start. Fix what Git says, then try again.",
+      "fixOrRemove": "{count, plural, one {{agent} didn’t start. Fix what Git says, or remove the repository that failed, then try again.} other {{agent} didn’t start. Fix what Git says, or remove the repositories that failed, then try again.}}"
     },
     "held": {
       "shell": "This version of Cowork can’t start {agent} on this harness.",
@@ -1964,6 +1966,11 @@
       "reopened": "This work item’s repositories changed. Click Start to start {agent} on them.",
       "removed": "This work item’s repositories changed. Click Retry to start {agent} on them.",
       "notOnThem": "This work item’s repositories changed. {agent} hasn’t started on them yet."
+    },
+    "waiting": {
+      "folder": "Another agent is working in this branch’s folder. {agent} starts when it’s idle.",
+      "read": "Cowork couldn’t read what {agent} needs to start. It tries again by itself.",
+      "notSent": "{agent} hasn’t started yet. Cowork tries again by itself."
     },
     "blocked": {
       "taken": "{repo} already has a branch that takes this name. Edit the name in Details.",
@@ -2078,20 +2085,11 @@
     "defaultsTitle": "Your default picks",
     "for": "For",
     "allProjects": "all your projects",
-    "editSkills": "Edit in Skills",
-    "intro": "Each kind is a skill. Its row sets Plan’s picks, with the same menus as New work item, and the mode a new work item starts in, unless New work item kept a Mode pick for the project.",
-    "projectPriority": "A row for this project wins over your own row here.",
     "enginePriority": "A row here wins over the project’s Code mode default.",
-    "kind": "Kind",
-    "skill": "Skill",
-    "startPicks": "Plan’s harness, model and effort",
     "startsIn": "Starts in",
     "manual": "Manual",
     "auto": "Auto",
-    "rowActions": "Row actions",
     "actions": "Actions for {kind}",
-    "reset": "Reset to the shipped picks",
-    "resetHint": "Back to the picks and mode Factory ships for {kind}.",
     "remove": "Remove {kind}",
     "removeHint": "New {kind} work opens on your default picks. Its skill stays in Skills.",
     "removeOverride": "Remove project override",
@@ -2159,7 +2157,7 @@
     "untrustedSystem": "Codex no longer supports {setting}, which {file} sets, and won’t start with it. Set {key} in {userFile}, which outranks that file.",
     "untrustedManaged": "Codex no longer supports {setting}, which {file} sets, and won’t start with it. Only an administrator can change that file.",
     "askInInboxClaude": "{agent} starts in Claude Code’s default mode, so its permission asks come to the Inbox.",
-    "autoModeClaude": "{agent} starts in Claude Code’s auto mode, which decides the asks it can. Linear, GitHub and push still ask in the Inbox.",
+    "autoModeClaude": "{agent} starts in Claude Code’s auto mode, which decides the asks it can. Writes to Linear and GitHub, and pushes, still ask in the Inbox.",
     "codexAsks": "{agent} asks before it runs anything outside its sandbox, except what your own Codex rules allow. Its asks come to the Inbox.",
     "codexAuto": "{agent} starts as in Manual: it asks before it runs anything outside its sandbox, except what your own Codex rules allow. Its asks come to the Inbox.",
     "codexManagedNever": "{agent} runs without Codex’s asks, so the Inbox gets none from it. An administrator sets {setting}.",
@@ -2388,6 +2386,84 @@
       "answer": "Answer",
       "answerLabel": "Answer whether Claude Code may work in {name}",
       "answerLabelAgent": "Answer whether Claude Code may work in the folders {agent} waits on"
+    }
+  },
+  "kindPages": {
+    "changed": "Changed",
+    "picks": "Picks",
+    "runsOn": "{stage} runs on",
+    "reset": "Reset {kind} to Factory’s",
+    "resetHint": "Factory’s picks, skills and steps.",
+    "resetTitle": "Reset {kind} to Factory’s?",
+    "resetConfirm": "Reset",
+    "resetting": "Resetting…",
+    "resetPicks": "{stage}’s picks go back to Factory’s.",
+    "resetPicksFor": "{stage}’s picks for {project} go back to Factory’s.",
+    "resetVersion": "Your version of {skill} is deleted in every project, with its steps and skills.",
+    "resetVersionText": "Your version of {skill} is deleted in every project, with its steps, its skills and the text you wrote.",
+    "savesIn": "What you change below is saved in your version of {skill}, which still gets Factory’s updates.",
+    "savedInVersion": "Saved in your version of {skill}, which still gets Factory’s updates.",
+    "savedInCopy": "Saved in your copy of {skill}.",
+    "versionOff": "Your version of {skill} is switched off, so the stages below run without it.",
+    "versionElsewhere": "Your version of {skill} is limited to other projects, so the stages below run without it.",
+    "everyProject": "It applies in every project. The picks above are for {project}.",
+    "lock": {
+      "managed": "Your organization manages {skill}.",
+      "own_skill": "A skill of yours, or a link in its place, has the name {skill}. Rename or remove it to change this kind here.",
+      "unavailable": "Cowork can’t read {skill}, so this kind can’t start. Check the skill in Skills."
+    },
+    "lockPicks": "You can still change the picks above.",
+    "runs": "Runs",
+    "skillOff": "Off",
+    "skillMissing": "Missing",
+    "change": "Change",
+    "changeSkill": "Change {stage}’s skill",
+    "searchSkills": "Search skills",
+    "factorySkill": "Factory’s skill for {stage}",
+    "yourSkills": "Your skills",
+    "teamSkills": "Team skills",
+    "factorySetsSteps": "Factory sets {stage}’s steps.",
+    "organizationSetsSteps": "Your organization sets {stage}’s steps.",
+    "stepsFromSkill": "From {skill}, on {count, plural, one {# kind} other {# kinds}}",
+    "kindsOwnSteps": "{kind}’s own steps",
+    "teamsSteps": "The team’s steps for {kind}",
+    "replacesTeam": "Replaces the team’s",
+    "versionReplacesTeam": "Replaces the team’s",
+    "useTeamSteps": "Use the team’s steps",
+    "useSkillSteps": "Use {skill}’s steps",
+    "stepsInvalid": "Factory can’t read these steps, so {stage} runs Factory’s own and starts only once you confirm.",
+    "stepsOf": "{stage}’s steps",
+    "needsApproval": "Needs your approval",
+    "needsApprovalOrAuto": "Needs your approval, or Auto’s",
+    "onlyWithLinear": "Only with Linear, and no ticket yet",
+    "factoryStep": "Factory’s step",
+    "lockedStep": "This step can’t be changed here",
+    "edit": "Edit",
+    "editStep": "Edit {step}",
+    "addStep": "Add a step",
+    "addStepBefore": "Add a step before {step}",
+    "stepEditor": "Step",
+    "label": "Label",
+    "needsApprovalSwitch": "Needs your approval, also in Auto",
+    "remove": "Remove",
+    "sendBack": "Send back runs {stage} again.",
+    "loadsWithIt": "Loads with it",
+    "loadsNothing": "No other skills.",
+    "readError": "Couldn’t load the stages.",
+    "teamSourcesError": "Cowork can’t read this project’s team skills. Check its team sources in Project settings.",
+    "staleError": "This kind changed somewhere else. Cowork loaded it again, so check it and save once more.",
+    "lockedError": "This changed somewhere else and can’t be changed here any more, so nothing was saved.",
+    "stepErrors": {
+      "id": "Cowork can’t save a step with this label. Try another one.",
+      "label": "Give the step a label of 1 to 80 characters.",
+      "marker": "Leave the words in brackets off the end of the label.",
+      "repeated": "Another step here is too much like this one. Use another label.",
+      "too_long": "This stage’s labels are too long together. Shorten one, or remove a step.",
+      "too_many": "This stage has too many steps. Remove one to make room.",
+      "one_line": "The label has a character that can’t be seen. Type the label again.",
+      "order": "The steps can’t go in this order. Add the step at another place.",
+      "reserved": "Factory keeps this name for a step of its own. Use another label.",
+      "comma": "Leave commas out of the label."
     }
   }
 }

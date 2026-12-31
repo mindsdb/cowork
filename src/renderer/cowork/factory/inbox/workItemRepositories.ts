@@ -4,14 +4,17 @@
  * a start failed offer it by the same rule, and it saves the same list.
  *
  * Those lines draw on several copies of one ask, so what each removal is at
- * sits here, by work item. The window's snapshot shows a save only at its next
- * read, so a repository counts as leaving until the snapshot's list lacks it.
+ * sits here, by work item, and so does the list the row saves: each save names
+ * the whole list, so a Remove waits while the row's is on its way. The window's
+ * snapshot shows a save only at its next read, so a repository counts as
+ * leaving until the snapshot's list lacks it, and the row's list as on its way
+ * until the snapshot holds it.
  */
 import { useSyncExternalStore } from 'react';
 import type { WorkKind } from '../../../../shared/factory-contract';
-import { patchWorkItem, WorkItemRequestError, type WorkItemRepository } from '../workItems';
+import { patchWorkItem, WorkItemRequestError, type WorkItemPatch, type WorkItemRepository } from '../workItems';
 import type { InboxWorkItem } from './inboxModel';
-import { REOPEN_WAIT_MS } from './startCardReopen';
+import { REOPEN_WAIT_MS, sameRepositories } from './startCardReopen';
 
 /* cowork-server's 409 to a change of a work item's repositories once a
    launch prepares their folders (RepositoriesFixed in
@@ -50,19 +53,21 @@ interface RemovalClick {
   readonly end: object | null;
 }
 
-/* The removals of a work item. */
+/* The removals of a work item, and the list its row saves. */
 interface Removals {
   /* Each repository whose save runs, waits its turn or has answered, by resource id. */
   readonly leaving: readonly string[];
   /* Why the last removal changed nothing. */
   readonly refused: RemovalClick & { readonly cause: unknown } | null;
+  /* The repositories the row's last save names, until the snapshot holds them. */
+  readonly saving: readonly string[] | null;
 }
 
-const NO_REMOVALS: Removals = { leaving: [], refused: null };
-type HeldRepositories = NonNullable<InboxWorkItem['repositories']>;
+const NO_REMOVALS: Removals = { leaving: [], refused: null, saving: null };
+type SavedRepositories = NonNullable<WorkItemPatch['repositories']>;
 const removals = new Map<string, Removals>();
-/* The list that each work item's last save left. */
-const saves = new Map<string, Promise<HeldRepositories>>();
+/* The list that each work item's last save left, or null where none went through. */
+const saves = new Map<string, Promise<SavedRepositories | null>>();
 const listeners = new Set<() => void>();
 
 function keep(workItemId: string, next: Removals): void {
@@ -82,23 +87,54 @@ export function useRepositoryRemovals(workItemId: string | null | undefined): Re
   return useSyncExternalStore(subscribe, () => removalsOf(workItemId));
 }
 
-/* The repositories on their way off `item`, as the window's snapshot has it. */
-export function leavingRepositories({ id, repositories }: Pick<InboxWorkItem, 'id' | 'repositories'>): readonly string[] {
-  return removalsOf(id).leaving.filter(leaving => repositories?.some(({ resource_id }) => resource_id === leaving) ?? true);
+/* The repositories on their way off `item`, as the window's snapshot has it. A
+   component passes the `removals` its hook read, here and below: the React
+   compiler reuses the answer while the arguments stay the same. */
+export function leavingRepositories({ id, repositories }: Pick<InboxWorkItem, 'id' | 'repositories'>, removals = removalsOf(id)): readonly string[] {
+  return removals.leaving.filter(leaving => repositories?.some(({ resource_id }) => resource_id === leaving) ?? true);
+}
+
+/* Whether a list the row saves is on its way to `item`, as the window's
+   snapshot has it. */
+export function repositoriesSaving({ id, repositories }: Pick<InboxWorkItem, 'id' | 'repositories'>, { saving } = removalsOf(id)): boolean {
+  return saving !== null && !(repositories && sameRepositories(saving, repositories.map(({ resource_id }) => resource_id)));
 }
 
 /* Forgets each repository that has left `item`, so one the person adds again
-   is not on its way off. */
-export function forgetLeftRepositories(item: Pick<InboxWorkItem, 'id' | 'repositories'>): void {
+   is not on its way off, and a saved list that `item` holds. */
+export function forgetSettledRepositories(item: Pick<InboxWorkItem, 'id' | 'repositories'>): void {
   const current = removalsOf(item.id);
   const leaving = leavingRepositories(item);
-  if (leaving.length < current.leaving.length) keep(item.id, { ...current, leaving });
+  const saving = repositoriesSaving(item) ? current.saving : null;
+  if (leaving.length < current.leaving.length || saving !== current.saving) keep(item.id, { ...current, leaving, saving });
 }
 
 /* `item` without the repositories on their way off. */
-export function withoutLeaving<Item extends Pick<InboxWorkItem, 'id' | 'repositories'>>(item: Item): Item {
-  const leaving = leavingRepositories(item);
+export function withoutLeaving<Item extends Pick<InboxWorkItem, 'id' | 'repositories'>>(item: Item, removals = removalsOf(item.id)): Item {
+  const leaving = leavingRepositories(item, removals);
   return { ...item, repositories: item.repositories?.filter(({ resource_id }) => !leaving.includes(resource_id)) ?? null };
+}
+
+/* Saves `repositories` as the work item's whole list, after the saves before
+   it. It throws patchWorkItem's refusals. */
+export async function saveRepositories(workItemId: string, repositories: SavedRepositories): Promise<void> {
+  const before = saves.get(workItemId) ?? Promise.resolve(null);
+  const saved = before.then(async () => {
+    await patchWorkItem(workItemId, { repositories });
+    return repositories;
+  });
+  saves.set(workItemId, saved.catch(() => before));
+  const saving = repositories.map(({ resource_id }) => resource_id);
+  keep(workItemId, { ...removalsOf(workItemId), saving });
+  const settle = () => { if (removalsOf(workItemId).saving === saving) keep(workItemId, { ...removalsOf(workItemId), saving: null }); };
+  try {
+    await saved;
+    /* Another window can change the list before this one reads it. */
+    setTimeout(settle, REOPEN_WAIT_MS);
+  } catch (cause) {
+    settle();
+    throw cause;
+  }
 }
 
 /* Saves the work item's repositories without `resourceId`, and starts nothing.
@@ -111,14 +147,16 @@ export async function takeOffRepository(item: Pick<InboxWorkItem, 'id' | 'work_k
   click?: RemovalClick): Promise<void> {
   if (!item.repositories || !canTakeOffRepository(withoutLeaving(item), resourceId, true)) return;
   const leaving = leavingRepositories(item);
-  const before = (leaving.length > 0 && saves.get(item.id)) || Promise.resolve(item.repositories);
-  const saved = before.then(async held => {
-    const rest = held.filter(repository => repository.resource_id !== resourceId);
+  const { repositories } = item;
+  const before = ((leaving.length > 0 || repositoriesSaving(item)) && saves.get(item.id)) || Promise.resolve(null);
+  const saved = before.then(async left => {
+    const rest: SavedRepositories = (left ?? repositories).filter(repository => repository.resource_id !== resourceId);
     await patchWorkItem(item.id, { repositories: rest.map(({ resource_id, base_branch }) => ({ resource_id, base_branch })) });
     return rest;
   });
   saves.set(item.id, saved.catch(() => before));
-  keep(item.id, { leaving: [...leaving, resourceId], refused: null });
+  /* This save's list takes the place of the row's. */
+  keep(item.id, { leaving: [...leaving, resourceId], refused: null, saving: null });
   const stays = () => removalsOf(item.id).leaving.filter(id => id !== resourceId);
   try {
     await saved;
@@ -126,7 +164,7 @@ export async function takeOffRepository(item: Pick<InboxWorkItem, 'id' | 'work_k
        list without it. */
     setTimeout(() => keep(item.id, { ...removalsOf(item.id), leaving: stays() }), REOPEN_WAIT_MS);
   } catch (cause) {
-    keep(item.id, { leaving: stays(), refused: click ? { ...click, cause } : null });
+    keep(item.id, { ...removalsOf(item.id), leaving: stays(), refused: click ? { ...click, cause } : null });
     throw cause;
   }
 }

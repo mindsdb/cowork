@@ -334,7 +334,13 @@
       "planningSubtitle": "추론, 오케스트레이션, 응답에 사용됩니다.",
       "codingSubtitle": "스크래치패드 코드 생성에 사용됩니다.",
       "image": "이미지 모델",
-      "imageSubtitle": "이미지를 생성하고 편집하는 데 사용됩니다."
+      "imageSubtitle": "이미지를 생성하고 편집하는 데 사용됩니다.",
+      "video": "동영상 모델",
+      "videoSubtitle": "동영상 클립을 생성하는 데 사용됩니다.",
+      "music": "음악 모델",
+      "musicSubtitle": "동영상의 생성 음악에 사용됩니다.",
+      "voiceover": "내레이션 음성",
+      "voiceoverSubtitle": "동영상 내레이션의 기본 음성입니다."
     },
     "providerLabel": "공급자:",
     "modelLabel": "모델:",
@@ -372,7 +378,32 @@
     "modelBudgetReached": "적용되는 예산을 모두 사용하여 {model}을(를) 실행할 수 없습니다.",
     "viewBudgets": "예산 보기",
     "imageModelNeedsMindsHub": "이미지 생성은 MindsHub에서 실행됩니다. 이미지 모델을 선택하려면 LLM 공급자에서 MindsHub를 추가하세요.",
-    "imageModelHint": "이미지 생성에 사용할 모델을 선택하세요."
+    "imageModelHint": "이미지 생성에 사용할 모델을 선택하세요.",
+    "video": {
+      "modelHint": "동영상 클립 생성에 사용할 모델을 선택하세요.",
+      "enabled": "동영상 생성",
+      "reasons": {
+        "video_disabled": "조직에서 동영상 생성이 꺼져 있습니다.",
+        "not_on_mindshub": "동영상 생성은 MindsHub에서 실행됩니다. 동영상 모델을 선택하려면 LLM 공급자에서 MindsHub를 추가하세요.",
+        "no_video_model": "아직 사용할 수 있는 동영상 모델이 없습니다. MindsHub에서 제공되면 여기에 표시됩니다.",
+        "zdr_restricted": "동영상 생성이 꺼져 있습니다. 조직에서 데이터 무보존을 요구하지만 동영상 모델은 이를 지원하지 않습니다.",
+        "zdr_unknown": "지금은 동영상 생성을 사용할 수 없습니다. 데이터 보존 안 함 설정을 확인하지 못했습니다. 잠시 후 다시 시도하세요."
+      },
+      "costNote": "생성 비용은 동영상 초 단위로 청구되며 데이터 무보존이 적용되지 않습니다.",
+      "tryIt": "클립 생성"
+    },
+    "showMore": "더 보기",
+    "showLess": "간단히 보기",
+    "zdrGenerationOff": "조직에서 데이터 무보존을 사용하므로 이미지, 동영상, 음악, 내레이션 생성이 꺼져 있습니다.",
+    "music": {
+      "enabled": "음악 생성",
+      "unavailable": "생성 음악은 MindsHub가 필요하며 이 계정에서는 사용할 수 없습니다.",
+      "modelHint": "음악을 생성하는 모델"
+    },
+    "voiceover": {
+      "automatic": "동영상마다 선택",
+      "change": "변경"
+    }
   },
   "memory": {
     "title": "메모리",
@@ -581,7 +612,13 @@
     "voiceHelp": "선택하면 들어 볼 수 있습니다. 새 음성마다 {agent}이(가) 짧은 문장을 말합니다.",
     "zdrSubtitle": "데이터 무보존이 켜져 있는 동안에는 꺼져 있습니다.",
     "floatingTitle": "위젯을 떠 있는 창으로 표시",
-    "floatingHelp": "통화의 위젯이 데스크톱에서 별도 창으로 열립니다. 끄면 앱 안에서만 표시됩니다."
+    "floatingHelp": "통화의 위젯이 데스크톱에서 별도 창으로 열립니다. 끄면 앱 안에서만 표시됩니다.",
+    "change": "변경",
+    "librarySubtitle": "샘플을 듣고 통화에서 쓸 음성을 고르세요.",
+    "groups": {
+      "gptLive": "GPT-Live",
+      "elevenlabs": "ElevenLabs"
+    }
   },
   "factoryWork": {
     "title": "작업",
@@ -606,7 +643,7 @@
       },
       "mode": {
         "label": "새 작업 항목의 모드",
-        "description": "수동은 요청마다 사용자의 응답이 필요합니다. 자동은 다음 에이전트마다 제안된 선택으로 시작하고, Build, Debug, Review의 계획을 승인하고 그 작업을 최종 승인하며, 질문에는 에이전트가 제안한 옵션으로 답합니다. ‘기획’의 초안, 다른 사람에게 전달되는 작업, 규칙이 다루지 않는 요청, 실패가 있으면 사용자의 응답이 필요합니다. 자동의 시작과 응답은 MindsHub에서만 작동합니다. 본인의 Claude 또는 ChatGPT 로그인으로는 에이전트를 시작하지 않으며, 그런 에이전트의 요청에는 아무것도 답하지 않습니다. 어떤 로그인에서든 모드가 자동인 작업 항목의 Claude Code 에이전트는 Claude Code의 auto 모드로 시작하며, 이 모드가 결정할 수 있는 요청을 결정합니다. Linear, GitHub, push는 계속 사용자의 응답이 필요합니다."
+        "description": "수동은 요청마다 사용자의 응답이 필요합니다. 자동은 다음 에이전트마다 제안된 선택으로 시작하고, Build, Debug, Review의 계획을 승인하고 그 작업을 최종 승인하며, 질문에는 에이전트가 제안한 옵션으로 답합니다. ‘기획’의 초안, 다른 사람에게 전달되는 작업, 규칙이 다루지 않는 요청, 실패가 있으면 사용자의 응답이 필요합니다. 자동의 시작과 응답은 MindsHub에서만 작동합니다. 본인의 Claude 또는 ChatGPT 로그인으로는 에이전트를 시작하지 않으며, 그런 에이전트의 요청에는 아무것도 답하지 않습니다. 어떤 로그인에서든 모드가 자동인 작업 항목의 Claude Code 에이전트는 Claude Code의 auto 모드로 시작하며, 이 모드가 결정할 수 있는 요청을 결정합니다. 여기에서 자동을 선택하면 작업 유형과 관계없이 새 작업 항목이 모두 자동 모드로 시작하며, 각 프로젝트의 Claude Code 코디네이터는 Claude Code의 auto 모드로 시작합니다. 코디네이터의 질문과 계획은 계속 사용자의 응답이 필요합니다. 한 작업 항목에서 수동을 선택하면 그 항목에만 적용됩니다. Linear와 GitHub에 쓰는 작업과 push는 계속 사용자의 응답이 필요합니다."
       },
       "readFailed": "작업 설정을 읽지 못했습니다.",
       "retry": "다시 시도",

@@ -10,12 +10,14 @@ import { LibraryHttpError, savePageVersion, type PageSave, type PageWriteResult 
    save may have landed anyway. `too_large` is a body over
    LIBRARY_MAX_BODY_BYTES, refused before it was sent or by the sidecar.
    `store_busy` is any 503 from the sidecar: another process holds the
-   Library's store, or the sidecar itself is busy. The others are the
-   sidecar's own refusals; `unknown` is any other failure. */
+   Library's store, or the sidecar itself is busy. `user_story_signed` is a
+   User story's save from a version older than the plan the user signed off
+   last, which the text never held. The others are the sidecar's own
+   refusals; `unknown` is any other failure. */
 export type SaveFailure =
   | 'unreachable' | 'timeout' | 'too_large' | 'window_proof_required' | 'page_file_read_only' | 'disk_full'
   | 'store_busy' | 'page_file_not_text' | 'page_file_unreadable' | 'page_file_too_large' | 'page_file_link'
-  | 'not_found' | 'invalid' | 'outdated' | 'unknown';
+  | 'user_story_signed' | 'not_found' | 'invalid' | 'outdated' | 'unknown';
 
 /* What the page bar says about the draft. `clean`: nothing changed since
    the editor opened. `saving`: a save of the text on screen is on its way. */
@@ -70,7 +72,7 @@ export interface UsePageSaveOptions {
   getHeadVersion?: () => number;
   /* The project whose Library list names the page, which each stored draft
      records for pruneDrafts(). Absent for a page that list never names, such
-     as a work item's note. */
+     as a work item's User story. */
   listedIn?: string;
 }
 
@@ -103,6 +105,13 @@ export interface UsePageSave {
      so a noteChange() right after already writes them. */
   rebase(baseVersion: number, body?: string, file?: DraftFile): void;
   clearRace(): void;
+  /* Takes the page's `version`, which holds the draft's text as `body`, as the
+     save of the draft, as when a save landed and its answer was lost. */
+  takeLanded(version: number, body: string): void;
+  /* The same for a save that got no answer, when the page's `version` holds
+     the text it sent. Text typed since stays the draft, on that version.
+     Answers whether it took the save. */
+  takeLost(version: number, body: string): boolean;
   /* The stored body of `baseVersion`, when the window holds it: the text the
      tray quotes. The snapshot's own, so a render that reads both agrees. */
   stored: StoredBody | null;
@@ -124,7 +133,7 @@ export const DRAFT_IDLE_MS = 120_000;
 /* The sidecar's refusals that the page bar names as they are. */
 const SIDECAR_REASONS = [
   'too_large', 'window_proof_required', 'page_file_read_only', 'disk_full', 'store_busy', 'page_file_not_text',
-  'page_file_unreadable', 'page_file_too_large', 'page_file_link',
+  'page_file_unreadable', 'page_file_too_large', 'page_file_link', 'user_story_signed',
 ] as const satisfies readonly SaveFailure[];
 
 /* The SaveFailure a failed save names: a sidecar refusal by its reason, then
@@ -227,6 +236,11 @@ const closingSaves = new Set<ClosingSave>();
 /* The newest version this window saved of each page. */
 const landedVersions = new Map<string, number>();
 
+/* Records a version that holds a save of this window's. */
+export function recordLandedSave(pageId: string, version: number): void {
+  landedVersions.set(pageId, Math.max(landedVersions.get(pageId) ?? version, version));
+}
+
 /*
  * Waits for the saves the page's closed editors sent, and answers the newest
  * version this window saved of the page, or null when it saved none. An
@@ -239,6 +253,14 @@ export async function settledPageSaves(pageId: string): Promise<number | null> {
   return landedVersions.get(pageId) ?? null;
 }
 
+/* Makes settledPageSaves() wait for `done` too: what an editor that just
+   closed still has to save. */
+export function holdPageSaves(pageId: string, done: Promise<unknown>): void {
+  const closing: ClosingSave = { pageId, done: done.then(() => undefined, () => undefined) };
+  closingSaves.add(closing);
+  void closing.done.then(() => { closingSaves.delete(closing); });
+}
+
 /*
  * One page's saves. It lives outside React so that a save sent as the editor
  * closes still finishes, and still clears or moves the draft. When another
@@ -246,7 +268,7 @@ export async function settledPageSaves(pageId: string): Promise<number | null> {
  * it the version the save made.
  *
  * `revision` counts the changes noted so far, and `savedRevision` is the
- * change the last landed save carried. The draft is unsaved while they
+ * newest change a landed save carried. The draft is unsaved while they
  * differ, so a save that lands after the text moved leaves it unsaved.
  */
 class PageSaver {
@@ -426,10 +448,14 @@ class PageSaver {
   /* A save of this window's that already moved the base past `baseVersion`
      keeps its version as the base: the draft holds that save's text, so a
      merge that loaded an older version while it landed builds on it too.
+     A draft on the signed plan's version, or a later one, holds what
+     `user_story_signed` asked for, so that failure ends here.
      The draft that moves holds the editor's text now, which the caller sets
      to the merged text before it rebases. The text of the last noteChange()
      lacks the new version's lines, and a crash before the next write would
-     restore it as a draft on that version. */
+     restore it as a draft on that version.
+     The page then shows a version this window didn't save, so the line that
+     names its last save goes. */
   rebase = (baseVersion: number, body?: string, file?: DraftFile): void => {
     if (file) this.settings = { ...this.settings, separator: file.separator, bom: file.bom };
     if (baseVersion < this.base && this.own.has(this.base)) return;
@@ -439,6 +465,8 @@ class PageSaver {
       this.unconfirmed = null;
     }
     this.base = baseVersion;
+    if (this.savedVersion !== null && this.savedVersion < baseVersion) this.savedVersion = null;
+    if (this.failure === 'user_story_signed') this.failure = null;
     this.baseBody = body === undefined ? null : { version: baseVersion, body };
     this.text = this.settings.getText();
     if (this.revision !== this.savedRevision) this.moveDraft();
@@ -449,6 +477,30 @@ class PageSaver {
     this.race = null;
     this.emit();
   };
+
+  /* Nothing is left to send or to confirm. A post still on its way ends as
+     its answer comes, and a failure of it says nothing about the draft. The
+     version it replaced is the one before it, as the lost answer's
+     `concurrent_with` said when that one is newer than the draft's base. */
+  takeLanded = (version: number, body: string): void => {
+    this.stopIdle();
+    this.landed(version, body, this.revision);
+  };
+
+  takeLost = (version: number, body: string): boolean => {
+    const lost = this.unconfirmed;
+    if (!lost || this.posting !== null || lost.save.body_markdown !== body) return false;
+    this.landed(version, body, lost.revision);
+    return true;
+  };
+
+  private landed(version: number, body: string, revision: number): void {
+    this.unconfirmed = null;
+    this.failure = null;
+    const replaced = version - 1;
+    this.saved({ version, concurrent_with: replaced > this.base ? replaced : null }, revision, body);
+    this.emit();
+  }
 
   private saveRun(): Promise<void> {
     if (this.queued) return this.queued;
@@ -511,8 +563,9 @@ class PageSaver {
     try {
       this.saved(await savePageVersion(this.pageId, save), revision, body);
     } catch (error) {
-      /* A Library merge may have superseded this request before it failed. */
-      if (this.settings.getHeadVersion && base < this.base) return;
+      /* The page may have shown that this save landed (takeLanded), or a
+         Library merge may have superseded it, before it failed. */
+      if (this.savedRevision >= revision || (this.settings.getHeadVersion && base < this.base)) return;
       this.failure = saveFailure(error);
       if (mayHaveSaved(error)) this.unconfirmed = { save, revision };
       else this.refused = revision;
@@ -554,17 +607,25 @@ class PageSaver {
 
   /* A save of `revision` landed as `version`, holding `body`. The base only
      moves forward: a save that lands after rebase() named a newer version
-     keeps that one. A head the save replaced that this window saved itself
-     is no race. */
+     keeps that one, and the page doesn't name the save as its last. A head
+     the save replaced that this window saved itself is no race. When the page
+     showed that the save landed before its answer came (takeLanded), the
+     answer doesn't name the race again. */
   private saved(
     { version, concurrent_with }: Pick<PageWriteResult, 'version' | 'concurrent_with'>, revision: number, body: string,
   ): void {
+    const counted = this.own.has(version);
+    /* An older change that lands late as the newest version replaced the text
+       that counted as saved, so that text needs a save again. */
+    if (version > this.base && body !== this.body()) this.savedRevision = Math.min(this.savedRevision, revision);
     this.base = Math.max(this.base, version);
-    if (this.base === version) this.baseBody = { version, body };
+    if (this.base === version) {
+      this.baseBody = { version, body };
+      this.savedVersion = version;
+    }
     this.own = new Set([...this.own, version]);
-    if (concurrent_with !== null && !this.own.has(concurrent_with)) this.race = { first: concurrent_with, second: version };
-    this.savedVersion = version;
-    landedVersions.set(this.pageId, Math.max(landedVersions.get(this.pageId) ?? version, version));
+    if (!counted && concurrent_with !== null && !this.own.has(concurrent_with)) this.race = { first: concurrent_with, second: version };
+    recordLandedSave(this.pageId, version);
     this.successor()?.adopt(version);
     this.keep(revision);
   }
@@ -578,11 +639,12 @@ class PageSaver {
   /* The text of `revision` needs no more saving. The draft goes, or keeps
      only the text typed since, stored at once on the base the save moved it
      to; when another editor of the page opened since, the draft is that
-     editor's. */
+     editor's. A late answer for an older change leaves a newer one that
+     already counts as saved. */
   private keep(revision: number): void {
-    this.savedRevision = revision;
+    this.savedRevision = Math.max(this.savedRevision, revision);
     if (this.successor()) return;
-    if (this.revision !== revision) {
+    if (this.revision !== this.savedRevision) {
       this.moveDraft();
       return;
     }
@@ -655,10 +717,11 @@ class PageSaver {
  * Saves a Library page's draft as the user's version: on demand, after
  * `idleMs` without a change, and when the editor closes. The idle save runs
  * while the page's tab is hidden too, since a hidden tab keeps its editor
- * mounted. A Library page holds automatic writes behind a newer version. One save runs
- * at a time. A failed save keeps the draft. Unless a Library merge replaced
- * the draft, a post that got no answer is sent again with its id, which the
- * sidecar answers with the version that post made if it landed after all.
+ * mounted. A Library page and a User story hold automatic writes behind a
+ * newer version. One save runs at a time. A failed save keeps the draft.
+ * Unless a Library merge replaced the draft, a post that got no answer is
+ * sent again with its id, which the sidecar answers with the version that
+ * post made if it landed after all.
  */
 export function usePageSave({
   pageId, baseVersion, baseBody = null, separator, bom, getText, afterEdits = runNow, idleMs = DRAFT_IDLE_MS, getHeadVersion, listedIn,
@@ -684,6 +747,8 @@ export function usePageSave({
     retry: saver.retry,
     rebase: saver.rebase,
     clearRace: saver.clearRace,
+    takeLanded: saver.takeLanded,
+    takeLost: saver.takeLost,
     storedNow: saver.storedNow,
     close: saver.close,
     suspendAutoSave: saver.suspendAutoSave,

@@ -28,9 +28,11 @@
     "checkFailed": "Não foi possível verificar as habilidades para esta inicialização",
     "skill_step_invalid": "{name} tem uma declaração de passos que o Factory não consegue ler, então {agent} trabalharia sem os passos e as paradas da própria habilidade.",
     "skill_stop_reserved": "O Factory reserva o ID {parent} para um passo próprio, então {agent} omite a parada que {name} declara com esse ID.",
+    "skill_stop_replaced": "{name} pede aprovação em “{parent}”, mas os passos próprios deste tipo de trabalho a omitem, então {agent} seria executado sem ela. Para mantê-la, adicione-a aos passos em Tipos de trabalho.",
     "skill_step_reserved": "{name} declara um passo com o ID {parent}, que o Factory reserva para os próprios passos, então {agent} ignora o passo declarado.",
-    "skill_steps_unused": "{name} declara passos que {agent} não usa. Só a habilidade que Planejamento, Implementação ou Revisão executa pode adicionar passos.",
+    "skill_steps_unused": "{name} declara passos que {agent} não usa. Os passos vêm da habilidade que Planejamento, Implementação ou Revisão executa, ou dos passos próprios do tipo de trabalho.",
     "skill_disabled": "{parent}: {name} está desativada neste projeto.",
+    "stage_skill_disabled": "{name}, a habilidade que {agent} executa, está desativada neste projeto, então {agent} trabalharia sem os passos e as paradas dela.",
     "skill_depth": "{parent}: {name} está a mais de quatro etapas e não será carregada.",
     "skill_entry_budget": "A entrada de catálogo de {name} excede 1.536 caracteres. O ambiente pode encurtar a descrição.",
     "skill_catalog_budget": "A lista de habilidades de {name} excede o limite do catálogo do ambiente. As descrições podem ser encurtadas.",
@@ -38,9 +40,6 @@
     "pinnedFailed": "Não foi possível ler as habilidades fixadas na inicialização.",
     "pinned": "Habilidades carregadas na inicialização",
     "more": "+ {count} outras",
-    "shared": "compartilhada, carregada uma vez",
-    "tree": "{kind}: habilidades carregadas",
-    "replacesTeam": "{winner} · substitui a da equipe",
     "stepsReasons": {
       "id": "Comece cada ID de passo com uma letra minúscula e use até 48 caracteres entre letras minúsculas, dígitos, hífens e sublinhados.",
       "label": "Dê a cada passo próprio um rótulo de 1 a 80 caracteres, depois do ID e de dois-pontos.",
@@ -50,7 +49,8 @@
       "too_many": "A declaração tem mais de 24 entradas.",
       "one_line": "Escreva os passos em uma única linha, sem caracteres ocultos.",
       "order": "Liste os passos do próprio Factory na ordem em que o Factory os executa.",
-      "reserved": "O Factory reserva um destes IDs para os próprios passos. Dê outro ID ao seu passo."
+      "reserved": "O Factory reserva um destes IDs para os próprios passos. Dê outro ID ao seu passo.",
+      "comma": "Não use vírgulas no rótulo de um passo."
     }
   }
 }

@@ -181,7 +181,7 @@ describe('a comment in Activity', () => {
     ] }));
     const comments = Array.from(root.querySelectorAll('[data-type="comment"]'));
     expect(comments.map(row => row.querySelector('.factory-wi-event__text')?.textContent)).toEqual([
-      'You commented on The sync job gives up after one timeout', 'You commented on the description', 'You commented on a page',
+      'You commented on The sync job gives up after one timeout', 'You commented on the User story', 'You commented on a page',
     ]);
     expect(Array.from(comments[0].querySelectorAll('b'), bold => bold.textContent)).toEqual(['The sync job gives up after one timeout']);
   });
@@ -290,7 +290,7 @@ describe("a description note in the panel's card", () => {
   const added = 'The API client already has a timeout setting, so the retry wraps the call and keeps that timeout.';
 
   it('puts the quote in its own row under the words, as the view does', () => {
-    const root = card(entries({}, [{ version, blocks: [{ quote: added, spot: { line: added, occurrence: 0, place: 'line' } }] }]));
+    const root = card(entries({}, [{ version, blocks: [added] }]));
     const row = root.querySelector('[data-type="description"]') as HTMLElement;
     expect(Array.from(row.children, child => child.className)).toEqual(['factory-wi-event__icon', 'factory-wi-event__text', 'factory-wi-event__more']);
     expect(row.querySelector('.factory-wi-event__more > q')?.textContent).toBe(added);
@@ -376,7 +376,7 @@ describe("Activity's times and filters", () => {
   it('offers the filter chips with Description before Comments', () => {
     render(<ActivityView entries={entries({})} filter="all" onFilter={vi.fn()} models={undefined} onOpenFinding={vi.fn()} userInitials="AM" />);
     expect(Array.from(within(screen.getByRole('group', { name: 'Show' })).getAllByRole('button'), chip => chip.textContent))
-      .toEqual(['All', 'Asks', 'Agents', 'Findings', 'Description', 'Comments']);
+      .toEqual(['All', 'Asks', 'Agents', 'Findings', 'User story', 'Comments']);
   });
 
   /* Each class the filter replaces is dropped, so its box holds in either order of the CSS. */

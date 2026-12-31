@@ -59,7 +59,7 @@
   "pageLoadError": "Couldn’t load this page.",
   "retry": "Retry",
   "loading": "Loading…",
-  "description": "Description",
+  "description": "User story",
   "workItem": "Work item",
   "unreadFirst": "Unread first",
   "unreadOnly": "Show: unread only",
@@ -311,6 +311,7 @@
       "page_file_unreadable": "Cowork can’t read the page’s file",
       "page_file_too_large": "the page’s file is too large",
       "page_file_link": "the page’s file is a link",
+      "user_story_signed": "this text doesn’t have the plan you signed off; merge the newer version to save it",
       "not_found": "the page no longer exists",
       "invalid": "the Library refused the text",
       "outdated": "the Library is older than this window and can’t save edits",
@@ -331,6 +332,7 @@
       "external": "Merge stopped: you and an edit outside Cowork changed the same lines. Each clash is marked.",
       "user": "Merge stopped: you and another save of yours changed the same lines. Each clash is marked.",
       "back": "Back to the draft",
+      "copyFirst": "Copy what you want to keep first: Discard drops your draft and opens the newest version.",
       "yourDraft": "Your draft",
       "mark": "Clash:"
     }
@@ -464,9 +466,6 @@
   "descriptionEdit": {
     "shared": "You and the agents keep it up to date",
     "yours": "You keep it up to date",
-    "edit": "click to edit",
-    "headEdit": "Edit",
-    "done": "Done",
     "versions": "Versions"
   },
   "traySent": {

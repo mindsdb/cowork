@@ -48,7 +48,7 @@ it('counts a stop approved in the attempt the agent continues, until the agent a
 describe("the agent page's steps", () => {
   it('shows the steps it is given, in their order, with a check on each done step and the mark on the current one', () => {
     render(<AgentSteps steps={['draft', 'ticket_draft', 'sign_off', 'create_ticket']} current="sign_off" signOff={NONE} onOpenAsk={vi.fn()} />);
-    expect(steps().map(step => step.textContent)).toEqual(['Draft', 'Ticket draft', 'Sign-off', 'Create the ticket']);
+    expect(steps().map(step => step.textContent)).toEqual(['Research', 'Write the plan', 'Sign-off', 'Create the ticket']);
     expect(done()).toEqual([true, true, false, false]);
     expect(steps()[2]).toHaveAttribute('aria-current', 'step');
   });
@@ -76,7 +76,7 @@ describe("the agent page's steps", () => {
 
   it('keeps the signed-off time at a later step', () => {
     const at = minutesAgo(4);
-    render(<AgentSteps steps={['fix_plan', 'push_fixes', 'sign_off', 'ask_for_reviews']} current="ask_for_reviews"
+    render(<AgentSteps steps={['draft', 'ticket_draft', 'sign_off', 'create_ticket']} current="create_ticket"
       signOff={{ waitingAsk: undefined, signedOffAt: at }} onOpenAsk={vi.fn()} />);
     expect(screen.getByText(signedLabel(at))).toHaveAttribute('data-complete');
     expect(steps()[3]).toHaveAttribute('aria-current', 'step');
@@ -84,7 +84,7 @@ describe("the agent page's steps", () => {
 
   /* As once the work item moved on to the agent after it. */
   it('draws the steps before a signed-off Sign-off step as done while the page marks no step', () => {
-    render(<AgentSteps steps={['fix_plan', 'push_fixes', 'sign_off', 'ask_for_reviews']} current={null}
+    render(<AgentSteps steps={['draft', 'ticket_draft', 'sign_off', 'create_ticket']} current={null}
       signOff={{ waitingAsk: undefined, signedOffAt: minutesAgo(4) }} onOpenAsk={vi.fn()} />);
     expect(done()).toEqual([true, true, true, false]);
     expect(screen.queryByRole('listitem', { current: 'step' })).toBeNull();
@@ -92,9 +92,9 @@ describe("the agent page's steps", () => {
 
   /* As when the agent reports an earlier step after the user signed it off. */
   it('keeps the current step and the steps after it open when the agent is back before a signed-off Sign-off step', () => {
-    render(<AgentSteps steps={['picks', 'fix_plan', 'push_fixes', 'sign_off', 'ask_for_reviews']} current="fix_plan"
+    render(<AgentSteps steps={['picks', 'fix_plan', 'push_fixes', 'sign_off']} current="fix_plan"
       signOff={{ waitingAsk: undefined, signedOffAt: minutesAgo(4) }} onOpenAsk={vi.fn()} />);
-    expect(done()).toEqual([true, false, false, true, false]);
+    expect(done()).toEqual([true, false, false, true]);
     expect(steps()[1]).toHaveAttribute('aria-current', 'step');
     expect(steps()[1].querySelector('[data-complete]')).toBeNull();
   });
@@ -116,7 +116,7 @@ describe("the agent page's steps", () => {
   it('makes a waiting Sign-off step a button that opens the ask and answers nothing', async () => {
     const gate = ask('gate', { kind: 'sign_off', session_id: SESSION, work_item_id: workItemUuid(12) });
     const onOpenAsk = vi.fn();
-    render(<AgentSteps steps={['fix_plan', 'push_fixes', 'sign_off', 'ask_for_reviews']} current="sign_off"
+    render(<AgentSteps steps={['fix_plan', 'push_fixes', 'sign_off']} current="sign_off"
       signOff={{ waitingAsk: gate, signedOffAt: null }} onOpenAsk={onOpenAsk} />);
     const button = within(steps()[2]).getByRole('button', { name: 'Sign-off needs you. Open the sign-off.' });
     expect(button).toHaveTextContent('Sign-offNeeds you');

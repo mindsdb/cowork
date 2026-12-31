@@ -38,7 +38,7 @@ The screenshots mark each control you use with an amber ring and a number, in th
 ## What you need
 
 - **A Mac with Apple silicon.** Factory's agents run in terminal tabs that need one. On any other computer, Start stays off with "Terminal tabs need a Mac with Apple silicon".
-- **Claude Code**, installed, signed in, and on your shell's `PATH`. In a new terminal, `claude --version` prints its version. Use version 2.1.337 or later, since Cowork follows older versions less fully. Factory's Claude agents run your own Claude Code, on your own plan. Factory starts each one in Claude Code's default permission mode, so its permission asks come to Factory's Inbox, and your Claude Code settings stay as you set them.
+- **Claude Code**, installed, signed in, and on your shell's `PATH`. In a new terminal, `claude --version` prints its version. Use version 2.1.337 or later, since Cowork follows older versions less fully. Factory's Claude agents run your own Claude Code, on your own plan. A work item's **Mode** says how Factory starts each one. **Manual** starts it in Claude Code's default permission mode, so its permission asks come to Factory's Inbox, and **Auto** starts it in Claude Code's auto mode, which decides the asks it can. Your Claude Code settings stay as you set them.
 - **A MindsHub account.** The Preview build signs in to MindsHub's staging service.
 - **A GitHub account.** An agent can push a branch and open a draft pull request only on a repository where your account has write access.
 - **The GitHub CLI, `gh`**, signed in with `gh auth login`. GitHub can refuse Cowork's own GitHub connection, for example in an organization that hasn't approved it. Then a Claude Code or Codex agent pushes with your own `git` and opens the draft pull request with `gh`, and each command asks you first. [Step 4](#4-connect-github-and-linear) says more.
@@ -238,9 +238,9 @@ A teammate's own writing register replaces the team's whole file. Put the rules 
 
 ## 12. Choose who runs each kind of work
 
-Open **Settings**, and under **Factory**, click **Kinds of work**. Each kind of work has a row: its skill, Plan's harness, model and effort, and whether it **Starts in** Manual or Auto. **Reset to the shipped picks** brings a row back. To change the picks for one project only, open its Project settings, and in the **Factory** section, click **Edit for this project** next to **Kinds of work**.
+Open **Settings**, and under **Factory**, click **Kinds of work**. Each kind of work has a row that shows its stages and whether it **Starts in** Manual or Auto. Click a kind to open its page. The top of the page holds Plan's harness, model and effort, and **Starts in**. **Starts in** counts only while **Mode for new work items**, on the **Work** page under **Factory**, is Manual, and the **Mode** you last picked for a work item in the project comes before it. Under the picks, each stage has a card with the skill it runs and its steps. **Change** picks another skill for the stage, and **Add a step** adds a step of your own, which can wait for your approval. To undo your changes, open the **⋯** menu and click **Reset** for that kind. To change the picks for one project only, open its Project settings, and in the **Factory** section, click **Edit for this project** next to **Kinds of work**.
 
-![Kinds of work, with the Small fix row's harness pick marked 1 and its Starts in pick marked 2](images/16-kinds-of-work.png)
+![Small fix's page in Kinds of work, with its harness pick marked 1 and its Starts in pick marked 2](images/16-kinds-of-work.png)
 
 A harness is the agent program that runs the work, and who pays for it:
 
@@ -250,11 +250,11 @@ A harness is the agent program that runs the work, and who pays for it:
 - **Codex · your sign-in** runs your own Codex, on your ChatGPT plan or key.
 - **Anton** runs MindsHub's own agent. General ships on it.
 
-**Manual** needs you at every ask. **Auto** answers the asks it can for agents that run on MindsHub: Build, Debug and Review plans and sign-offs, the next agent's start, and a question that comes with a suggested answer. Auto never answers Plan's sign-off or a command ask, and never answers for an agent on your own sign-in. Anything that reaches other people, such as a pull request, always needs you.
+**Manual** needs you at every ask. **Auto** answers the asks it can for agents that run on MindsHub: Build, Debug and Review plans and sign-offs, the next agent's start, and a question that comes with a suggested answer. In the Inbox, Auto never answers Plan's sign-off or a command ask, and never answers for an agent on your own sign-in. On any sign-in, each Claude Code agent of an Auto work item also starts in Claude Code's auto mode, which decides the asks it can, so a command it approves runs without reaching the Inbox. Anything that reaches other people, such as a pull request, always needs you.
 
 ## 13. Talk to the coordinator
 
-Each project has one coordinator. Click **Coordinator** in Factory's side bar to open its page, with its **Chat**, **Terminal** and **Messages**. Type in **Ask the coordinator** to ask it anything about the project's work, for example `What's open in this project, and what waits on me?`. It proposes changes, and it changes nothing without your approval.
+Each project has one coordinator. Click **Coordinator** in Factory's side bar to open its page, with its **Chat**, **Terminal** and **Messages**. Type in **Ask the coordinator** to ask it anything about the project's work, for example `What's open in this project, and what waits on me?`. It proposes changes to the project's work items, and a proposal waits for your approval.
 
 ![The coordinator's page, with its Ask the coordinator box marked 1](images/17-coordinator.png)
 

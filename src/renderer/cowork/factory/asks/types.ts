@@ -310,6 +310,7 @@ export type SignOffGoesOn = typeof SIGN_OFF_GOES_ON[number];
  * kind's opening with the signed-off agent's suggestion laid over it. Mode
  * stays the work item's. */
 export interface NextStagePick {
+  model_alias?: string | null;
   harness: StartHarness;
   launch_mode: ProposalLaunchMode | null;
   model: string | null;
@@ -319,7 +320,7 @@ export interface NextStagePick {
 
 /** NextStagePick's fields, in the sidecar model's order, which the paired
  * sidecar's contract test compares. */
-export const NEXT_STAGE_PICK_FIELDS = ['harness', 'launch_mode', 'model', 'effort', 'ultracode'] as const satisfies readonly (keyof NextStagePick)[];
+export const NEXT_STAGE_PICK_FIELDS = ['harness', 'launch_mode', 'model', 'effort', 'ultracode', 'model_alias'] as const satisfies readonly (keyof NextStagePick)[];
 
 /** What a sign-off's answers lead to, as the sign-off opened (SignOffThen in
  * cowork-server's cowork/factory/ask_records.py): Sign off starts
@@ -340,11 +341,16 @@ export interface SignOffThen {
    * alone; missing from an older sidecar, and null when this build can't
    * read it. */
   next_start_line_heads?: StartLineHeads | null;
+  /** The newest version of the User story that anyone saved since Plan
+   * started and since the last signed version. Plan's signed plan replaces it
+   * as the page's text, and it stays in the page's Versions. Absent when there
+   * is none, and on every other sign-off. */
+  replaces_edit?: number;
 }
 
 /** SignOffThen's fields, in the sidecar model's order, which the paired
  * sidecar's contract test compares. */
-export const SIGN_OFF_THEN_FIELDS = ['next_agent', 'goes_on', 'send_back_to', 'next_pick', 'next_start_line_heads'] as const satisfies readonly (keyof SignOffThen)[];
+export const SIGN_OFF_THEN_FIELDS = ['next_agent', 'goes_on', 'send_back_to', 'next_pick', 'next_start_line_heads', 'replaces_edit'] as const satisfies readonly (keyof SignOffThen)[];
 
 export interface FactoryAsk {
   ask_id: string;
@@ -593,6 +599,9 @@ export function parseAutoAnswer(value: unknown): AutoAnswer | undefined {
 
 /** A next-agent ask's suggested picks, which the user keeps or changes before Start. */
 export type AskProposal = HarnessEffort & {
+  model_alias?: string | null;
+  /** The signed preview can no longer start as shown. Confirm the fresh pick on the card. */
+  unavailable_suggested_model?: boolean;
   replaces?: string | null;
   /** Why a coordinator's Replace is offered; missing on every other proposal,
    * and for a reason this build doesn't know. */
@@ -757,12 +766,18 @@ interface LinearTeam { team: string; team_name?: string }
 
 /** The whole change a Linear ask approves, as `linear_write` carries it.
  * Mirrored in cowork-server's cowork/factory/linear_contracts.py as
- * LinearCard. A ticket's `title` and `description` are the agent's own
- * draft, and `published` is the text the user approved with their edits,
- * which only an approved card carries. `priority` is the work item's when
- * the card opened, which the ticket and each sub-issue get. */
+ * LinearCard. A ticket's `title` is the agent's, or the one the user approved for the
+ * same request when Linear then failed, and its `description` is
+ * the User story's text at `story_version`, which follows the page while the
+ * card is open. The answer names that version; a card an earlier sidecar
+ * opened has none. `replaces_story` is true where the card shows the signed
+ * plan while the User story holds other text too, so an edit of the
+ * description replaces the whole User story; the sidecar leaves it out
+ * otherwise. `published` is the text the user approved with their
+ * edits, which only an approved card carries. `priority` is the work item's
+ * when the card opened, which the ticket and each sub-issue get. */
 export type LinearWrite = LinearTeam & (
-  | ({ kind: 'ticket'; priority: WorkItemPriority; published?: LinearTicketDraft } & LinearTicketDraft)
+  | ({ kind: 'ticket'; priority: WorkItemPriority; story_version?: number; replaces_story?: boolean; published?: LinearTicketDraft } & LinearTicketDraft)
   | { kind: 'sub_issues'; priority: WorkItemPriority; parent: string; parts: LinearPartDraft[] }
   | { kind: 'update'; issue: string; changes: LinearChange[] }
 );
@@ -941,6 +956,8 @@ export function parseAskProposal(value: unknown): AskProposal | null {
     model: stringOrNull(row.model),
     ultracode: row.ultracode,
     start_line: row.start_line,
+    ...(row.model_alias != null && { model_alias: text(row.model_alias) }),
+    ...(row.unavailable_suggested_model != null && { unavailable_suggested_model: flag(row.unavailable_suggested_model) }),
     ...proposalHeads(row.start_line_heads),
     ...proposalRepositories(row.repositories),
     ...(row.part_label != null && { part_label: text(row.part_label) }),
@@ -986,15 +1003,15 @@ export interface ReportWritten extends Omit<WrittenVersion, 'version'> {
   /** The event's producer; null when the frame names none, or one this build doesn't know (askSource). */
   source: FactoryEventSource | null;
   page_id: string;
-  /** The page's kind, such as `findings`, or `note` for an append to a work
-   * item's description; null when the frame names none. */
+  /** The page's kind, such as `findings`, or `user_story` for a change to a
+   * work item's User story; null when the frame names none. */
   report_kind: string | null;
   /** The version the save made; null on an event stored before events carried versions. */
   version: number | null;
 }
 
 /* A page version: a whole number from 1. */
-function isPageVersion(value: unknown): value is number {
+export function isPageVersion(value: unknown): value is number {
   return Number.isSafeInteger(value) && (value as number) >= 1;
 }
 
@@ -1288,10 +1305,15 @@ export interface DraftPrAnswer { decision: 'allow_once' | 'deny' }
  * agent no. It carries no rule and no note. */
 export interface RepositoryAddAnswer { decision: 'allow_once' | 'deny' }
 
+/** A Linear ticket's go: the text the user read, with their edits, and the
+ * version of the User story the card showed, which the sidecar compares with
+ * the page's (LINEAR_ANSWER_REFUSALS' `linear_changed`). */
+export type LinearTicketAnswer = { decision: 'allow_once'; story_version?: number } & LinearTicketDraft;
+
 /** What the Factory's answer route takes. */
 export type FactoryAnswerBody = PermissionAnswer
   | { decision: 'continue_step'; opened_seq: number }
-  | DraftPrAnswer | RepositoryAddAnswer | ({ decision: 'allow_once' } & LinearTicketDraft)
+  | DraftPrAnswer | RepositoryAddAnswer | LinearTicketAnswer
   | QuestionAnswer | LaunchAnswer | HandoffDecision | PlanAnswer
   | { decision: 'keep' | 'revert'; external_version_id: string }
   | { retry: true }

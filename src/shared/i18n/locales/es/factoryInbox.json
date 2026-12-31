@@ -185,6 +185,7 @@
     "needsYouFor": "Te necesita · {time}",
     "inProgressFor": "En curso · {time}",
     "todo": "Pendiente",
+    "todoDraft": "Borrador",
     "done": "Hecho",
     "markedDone": "Hecho · marcado como hecho",
     "dropped": "Descartado",
@@ -267,18 +268,19 @@
     "debug": "Depuración",
     "answer": "Respuesta",
     "pr_review": "Revisión de PR",
-    "coordinator": "Coordinación"
+    "coordinator": "Coordinación",
+    "sub_session": "Sesión",
+    "sub_session_numbered": "Sesión {number}"
   },
   "steps": {
-    "draft": "Borrador",
-    "ticket_draft": "Borrador del ticket",
+    "draft": "Investigar",
+    "ticket_draft": "Escribir el plan",
     "sign_off": "Visto bueno",
     "create_ticket": "Crear el ticket",
     "plan": "Plan de implementación",
     "code": "Código",
     "fix_plan": "Plan de correcciones",
     "push_fixes": "Subir correcciones",
-    "ask_for_reviews": "Pedir revisiones",
     "reproduce": "Reproducir",
     "find_cause": "Encontrar la causa",
     "plan_fix": "Plan de correcciones",
@@ -465,7 +467,7 @@
     "rightHalf": "Los agentes, los hallazgos y los detalles",
     "waits": "Lo que te necesita",
     "findingsFailed": "No se pudieron cargar los hallazgos de este elemento de trabajo.",
-    "descriptionFailed": "No se pudo cargar el historial de la descripción.",
+    "descriptionFailed": "No se pudo cargar el historial de la historia de usuario.",
     "loadError": "No se pudo cargar este elemento de trabajo.",
     "activityFailed": "No se pudo cargar la actividad de este elemento de trabajo.",
     "detailsSummary": "ID, fuentes, repositorios, partes",
@@ -473,7 +475,7 @@
       "todo": "Pendiente"
     },
     "cards": {
-      "description": "Descripción",
+      "description": "Historia de usuario",
       "findings": "Hallazgos",
       "properties": "Propiedades",
       "stages": "Etapas",
@@ -522,7 +524,7 @@
         "agents": "Agentes",
         "findings": "Hallazgos",
         "comments": "Comentarios",
-        "description": "Descripción"
+        "description": "Historia de usuario"
       },
       "today": "Hoy",
       "empty": "Aún no hay nada aquí.",
@@ -538,9 +540,9 @@
       "youPausedAnAgent": "Pausaste a un agente",
       "endedWithoutHandoff": "{agent} terminó sin hacer el traspaso",
       "wrote": "{agent} escribió {title}",
-      "description": "{agent} añadió una nota a la descripción",
+      "description": "{agent} actualizó la historia de usuario",
       "commented": "Comentaste en {title}",
-      "commentedOnDescription": "Comentaste en la descripción",
+      "commentedOnDescription": "Comentaste en la historia de usuario",
       "commentedOnPage": "Comentaste en una página",
       "youCommented": "Comentaste",
       "created": "Creaste el elemento de trabajo",
@@ -560,8 +562,7 @@
       }
     },
     "description": {
-      "addedBy": "{agent}, {time}:",
-      "none": "Aún no hay descripción."
+      "none": "Aún no hay historia de usuario."
     },
     "controls": {
       "notOpen": "Este elemento de trabajo no está en curso.",
@@ -570,7 +571,6 @@
     },
     "deniedDraft": {
       "title": "PR en borrador rechazada. No se envió ningún cambio.",
-      "revise": "Devolver con una nota",
       "review": "Revisar sin PR",
       "local": "Se revisarán los cambios locales sin una PR.",
       "changed": "La solicitud de PR en borrador cambió. Consulta la solicitud más reciente."
@@ -625,7 +625,7 @@
       "pick": "Elige una en Configuración del proyecto"
     },
     "mode": {
-      "autoNote": "Automático solo responde lo que se abra a partir de ahora, y solo en MindsHub. Con tu propio inicio de sesión o tu propia clave, lo que llega a la bandeja de entrada sigue necesitándote. Con cualquier inicio de sesión, cada agente de Claude Code que se inicie a partir de ahora funciona en el modo auto de Claude Code, que decide las solicitudes que puede. Linear, GitHub y push siguen necesitándote. Automático solo inicia el siguiente agente si tanto la propuesta como la fila del tipo de trabajo eligen un entorno de MindsHub. Si esa fila no está disponible, se usa el entorno predeterminado. Automático puede seguir aprobando planes, dando el visto bueno al trabajo y respondiendo preguntas con una opción sugerida para los agentes que usan MindsHub."
+      "autoNote": "Automático solo responde lo que se abra a partir de ahora, y solo en MindsHub. Con tu propio inicio de sesión o tu propia clave, lo que llega a la bandeja de entrada sigue necesitándote. Con cualquier inicio de sesión, cada agente de Claude Code que se inicie a partir de ahora funciona en el modo auto de Claude Code, que decide las solicitudes que puede. Las escrituras en Linear y GitHub y los push siguen necesitándote. Automático solo inicia el siguiente agente si tanto la propuesta como la fila del tipo de trabajo eligen un entorno de MindsHub. Si esa fila no está disponible, se usa el entorno predeterminado. Automático puede seguir aprobando planes, dando el visto bueno al trabajo y respondiendo preguntas con una opción sugerida para los agentes que usan MindsHub."
     },
     "startCard": {
       "kind": "Tipo",
@@ -655,7 +655,9 @@
         "start_work": "Planificación lee el elemento de trabajo y redacta un plan para tu visto bueno.",
         "pr_review": "Revisión de PR lee la pull request y redacta una revisión para tu visto bueno.",
         "review": "Revisión lee tu pull request y redacta un plan de correcciones para tu visto bueno."
-      }
+      },
+      "notes": "Notas del coordinador",
+      "notesReading": "Es la interpretación del coordinador, no tus palabras."
     },
     "planLine": {
       "approved": "{agent} aún no ha recibido tu aprobación de su plan.",

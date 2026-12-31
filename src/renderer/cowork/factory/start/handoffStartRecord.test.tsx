@@ -8,10 +8,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BranchRefusal } from '../../../../shared/factory-branch';
 import type { FactoryStartPick } from '../../../../shared/factory-contract';
 import type { LaunchResult } from '../../../../shared/factory-launch';
+import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 import { FactoryAskCards, type FactoryAskCardsProps } from '../asks/FactoryAskCards';
 import { forgetSignOffStarts, NO_SIGN_OFF_CHECKS, requestSignOffStart } from '../asks/signOffStarts';
 import type { FactoryAsk } from '../asks/types';
-import { AnswerNotSent, StartAnswerRefused } from '../asks/useFactoryAsks';
+import { AnswerNotSent, StartAnswerRefused, StartGoChanged, StartLineRefused, StartWorktreeUnavailable } from '../asks/useFactoryAsks';
 import { sendAutoAnswer, type AnswerPath } from '../asks/useAutoAnswers';
 import { ask } from '../inbox/inboxFixtures';
 import type { SkillPreview } from '../skills/skillDependencies';
@@ -21,6 +22,7 @@ import { ProposalStart, type AnswerAsk } from './ProposalStart';
 import { forgetSpawnChecks } from './spawnChecks';
 import { useStartsElsewhere } from './useStartsElsewhere';
 import { START_READS_DEADLINE_MS } from './readInTime';
+import { MindsHubCostRecordsPending, StartSignInRequired } from './startRequest';
 import {
   beginStart, followStarts, forgetStartRecords, startRecordOf, startSends, type HeldBy, type StartOf, type StartRun,
 } from './startRecord';
@@ -77,8 +79,10 @@ function next(fields: Partial<FactoryAsk> = {}): FactoryAsk {
 const firstAgent = () => next({ handoff: undefined, session_id: null, agent_name: null });
 
 type OnAnswer = FactoryAskCardsProps['onAnswer'];
+/* MindsHub lists only the Claude models its catalog holds. */
+const CLAUDE_MODELS = [{ id: 'claude-opus-5-5', name: 'Claude Opus 5.5' }, { id: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5' }];
 const cards = (row: FactoryAsk, onAnswer: OnAnswer = vi.fn(async () => STARTED), layout?: 'rows'): ReactElement =>
-  <FactoryAskCards layout={layout} asks={[row]} onAnswer={onAnswer} onOpenTerminal={vi.fn()} />;
+  <FactoryAskCards layout={layout} asks={[row]} onAnswer={onAnswer} onOpenTerminal={vi.fn()} models={CLAUDE_MODELS} />;
 /* The Start box an ask's card draws, with what its caller adds. */
 const startBox = (row: FactoryAsk, onAnswer: OnAnswer, fields: Partial<Parameters<typeof ProposalStart>[0]> = {}): ReactElement =>
   <ProposalStart ask={row} proposal={row.proposal!} startable projectId="p1" ready onAnswer={onAnswer as AnswerAsk} {...fields} />;
@@ -340,6 +344,11 @@ describe("a card's own Start", () => {
   it.each([
     ['this window sent nothing', new AnswerNotSent('Factory is reconnecting'), { by: 'not_sent' }],
     ['the sidecar refused the answer', new StartAnswerRefused(409, 'ask_closed'), { by: 'answer_refused' }],
+    ['the pick needs a sign-in', new StartSignInRequired(), { by: 'answer_refused', why: 'sign_in' }],
+    ['MindsHub still records the last cost', new MindsHubCostRecordsPending(), { by: 'answer_refused', why: 'cost_records' }],
+    ['what the card showed no longer holds', new StartGoChanged(), { by: 'answer_refused', why: 'go_changed' }],
+    ['the agent can’t get its worktree', new StartWorktreeUnavailable(), { by: 'answer_refused', why: 'worktree' }],
+    ['Codex would run the start line', new StartLineRefused(), { by: 'answer_refused', why: 'start_line' }],
   ] as const)('names why it got no launch: %s', async (_case, cause, held) => {
     const { start } = copy(next(), vi.fn<OnAnswer>(async () => { throw cause; }));
     await waitFor(() => expect(start()).toBeEnabled());
@@ -354,6 +363,52 @@ describe("a card's own Start", () => {
     await waitFor(() => expect(start()).toBeEnabled());
     act(() => { start().click(); });
     await waitFor(() => expect(startRecordOf(next())?.state).toEqual({ kind: 'held', held: { by: 'gate', hold: 'shell' } }));
+    expect(onAnswer).not.toHaveBeenCalled();
+  });
+
+  /* The row lists no warning, so a click on it accepts none. */
+  const WARNING: LaunchCheck = { code: 'claude_version_unread', level: 'warning', detail: { reason: 'timed_out' } };
+  it("opens Details for a launch warning on a row's Start, and starts from there with the warning the click accepted", async () => {
+    host.preflight.mockResolvedValue([WARNING]);
+    const onAnswer = vi.fn<OnAnswer>(async () => REFUSED);
+    render(cards(next(), onAnswer, 'rows'));
+    await waitFor(() => expect(host.preflight).toHaveBeenCalled());
+    await pause();
+    await userEvent.click(screen.getByRole('button', { name: /^Start/ }));
+    const details = within(await screen.findByRole('dialog'));
+    expect(onAnswer).not.toHaveBeenCalled();
+    expect(startRecordOf(next())).toBeNull();
+    const start = await details.findByRole('button', { name: /^Start/ });
+    await waitFor(() => expect(start).toBeEnabled());
+    await userEvent.click(start);
+    await waitFor(() => expect(onAnswer).toHaveBeenCalledOnce());
+    expect(onAnswer.mock.calls[0][2]).toMatchObject({ acknowledgedWarnings: [WARNING] });
+    await waitFor(() => expect(startRecordOf(next())).toMatchObject({ accepted: [WARNING], state: { kind: 'refused' } }));
+  });
+
+  it("starts from the row's Retry with no more clicks while the only warnings are ones the person accepted", async () => {
+    host.preflight.mockResolvedValue([WARNING]);
+    const run = begin({ accepted: [WARNING] });
+    act(() => run.ended(REFUSED));
+    const onAnswer = vi.fn<OnAnswer>(async () => STARTED);
+    render(cards(next(), onAnswer, 'rows'));
+    await waitFor(() => expect(host.preflight).toHaveBeenCalled());
+    await pause();
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(onAnswer).toHaveBeenCalledOnce());
+  });
+
+  it("opens Details on the row's Retry for a warning that came up after the last click", async () => {
+    host.preflight.mockResolvedValue([WARNING]);
+    const run = begin({ accepted: [] });
+    act(() => run.ended(REFUSED));
+    const onAnswer = vi.fn<OnAnswer>(async () => STARTED);
+    render(cards(next(), onAnswer, 'rows'));
+    await waitFor(() => expect(host.preflight).toHaveBeenCalled());
+    await pause();
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    const details = within(await screen.findByRole('dialog'));
+    expect(await details.findByRole('button', { name: 'Start anyway' })).toBeVisible();
     expect(onAnswer).not.toHaveBeenCalled();
   });
 
@@ -375,14 +430,38 @@ describe("a card's own Start", () => {
     expect(onAnswer).not.toHaveBeenCalled();
   });
 
-  it("keeps no record for a first agent's Start, which is no hand-off", async () => {
+  it('names skill warnings that changed after the card showed some', async () => {
+    const other: SkillPreview = { ...UNSEEN, warning_revision: 'b'.repeat(64), warnings: [{ code: 'skill_step_invalid', name: 'kickoff-epic', parent: null, reason: 'id' }] };
+    skillRead.current = { supported: true, read: { status: 'ready', value: UNSEEN }, reload: vi.fn(), readNow: async () => other };
+    const onAnswer = vi.fn<OnAnswer>(async () => STARTED);
+    const { start } = copy(next(), onAnswer);
+    await waitFor(() => expect(start()).toBeEnabled());
+    act(() => { start().click(); });
+    await waitFor(() => expect(startRecordOf(next())?.state).toEqual({ kind: 'held', held: { by: 'skills', gate: 'changed' } }));
+    expect(onAnswer).not.toHaveBeenCalled();
+  });
+
+  /* Its ask keeps no record, so the card itself holds what the click went past. */
+  it("reads Retry on a first agent's card past the warning its last click showed", async () => {
+    host.preflight.mockResolvedValue([WARNING]);
+    const onAnswer = vi.fn<OnAnswer>(async () => REFUSED);
+    const { start, card } = copy(firstAgent(), onAnswer, startBox(firstAgent(), onAnswer));
+    await waitFor(() => expect(start()).toBeEnabled());
+    expect(start()).toHaveTextContent('Start anyway');
+    act(() => { start().click(); });
+    expect(await card.findByText(gitFailed)).toBeVisible();
+    await waitFor(() => expect(start()).toBeEnabled());
+    expect(start()).toHaveTextContent('Retry');
+  });
+
+  it("records a first agent's Start while it makes its branch, and leaves what it ended on to its card", async () => {
     let recorded: unknown = 'unread';
     const onAnswer = vi.fn<OnAnswer>(async () => { recorded = startRecordOf(next()); return REFUSED; });
     const { start, card } = copy(firstAgent(), onAnswer, startBox(firstAgent(), onAnswer));
     await waitFor(() => expect(start()).toBeEnabled());
     act(() => { start().click(); });
     expect(await card.findByText(gitFailed)).toBeVisible();
-    expect(recorded).toBeNull();
+    expect(recorded).toMatchObject({ agent: 'build', state: { kind: 'running', stage: 'asked' } });
     expect(startRecordOf(next())).toBeNull();
   });
 });
@@ -466,7 +545,7 @@ describe("a saved go's Start", () => {
   const record = { work_item_id: WORK_ITEM, ask_id: 'next', opened_seq: 12, original_opening: false, state: 'approved', work_kind: 'feature',
     flow_agent: 'build', start_line: 'Build the export.', pick: PROPOSED, session_id: null } as const;
 
-  it("records the launch while it runs, and keeps its own branch refusal once the closed ask's record left", async () => {
+  it('records the launch while it runs, and shows its branch refusal once, on a card that mounts later too', async () => {
     vi.mocked(readLaunchOpening).mockResolvedValue(record);
     let finish!: (result: LaunchResult) => void;
     host.launch.mockReturnValue(new Promise(resolve => { finish = resolve; }));
@@ -479,9 +558,12 @@ describe("a saved go's Start", () => {
     expect(startRecordOf(answered)?.state).toMatchObject({ kind: 'running', stage: 'asked' });
     await act(async () => finish(REFUSED));
     act(() => { followStarts([next()]); followStarts([answered]); });
-    expect(startRecordOf(answered)).toBeNull();
-    expect(card.getByText(gitFailed)).toBeVisible();
+    expect(startRecordOf(answered)?.state.kind).toBe('refused');
+    expect(card.getAllByText(gitFailed)).toHaveLength(1);
     expect(host.heldSetup).not.toHaveBeenCalled();
+    const later = copy(answered, undefined, startBox(answered, vi.fn<OnAnswer>(), { recovery: { record, held: null, refresh: vi.fn() } }));
+    expect(later.card.getAllByText(gitFailed)).toHaveLength(1);
+    await waitFor(() => expect(later.start()).toBeEnabled());
   });
 
   it("turns Start back on when the go's record never reads", async () => {
