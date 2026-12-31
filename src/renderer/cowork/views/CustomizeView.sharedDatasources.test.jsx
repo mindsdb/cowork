@@ -20,7 +20,7 @@ const api = vi.hoisted(() => ({
 vi.mock('../api', async (importOriginal) => ({ ...(await importOriginal()), ...api }));
 vi.mock('../../platform/host', async (importOriginal) => ({
   ...(await importOriginal()),
-  host: { isElectron: false, isWeb: true, getApiOrigin: () => 'http://x', getAccessToken: async () => null, openExternal: vi.fn() },
+  host: { isMac: () => false, isElectron: false, isWeb: true, getApiOrigin: () => 'http://x', getAccessToken: async () => null, openExternal: vi.fn() },
 }));
 vi.mock('../hooks/useOrgSharing', async (importOriginal) => ({
   ...(await importOriginal()),
