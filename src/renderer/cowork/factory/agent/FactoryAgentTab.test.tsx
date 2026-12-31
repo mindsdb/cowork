@@ -474,7 +474,11 @@ describe('an agent in the workspace', () => {
     const parts = within(container.querySelector<HTMLElement>('[data-factory-ask="parts"]')!);
     expect(parts.getByText('7 min')).toBeVisible();
     expect(parts.getByRole('listitem')).toHaveTextContent('a · Retry. Retry the fetch.');
-    expect(chat.getByText('Fix the retry')).toBeVisible();
+    const title = chat.getByRole('textbox', { name: 'Title' });
+    expect(title).toBeVisible();
+    expect(title).toHaveValue('Fix the retry');
+    expect(chat.getByRole('textbox', { name: 'Description' })).toHaveValue('Recover from a timeout.');
+    expect(chat.getByRole('button', { name: 'No ticket' })).toBeVisible();
     expect(chat.queryByText('Apply these changes in Linear?')).toBeNull();
     expect(container.querySelector('.factory-agent-tab__cards [data-factory-ask="update"]')).toBeVisible();
     await userEvent.click(parts.getByRole('button', { name: 'Not now' }));
