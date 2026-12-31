@@ -9,7 +9,7 @@ import { defineConfig, devices } from '@playwright/test';
 // suite needs a build and no network, this one needs the network and no build.
 // Run with `npm run test:release-smoke`.
 export default defineConfig({
-  testDir: './release-smoke',
+  testDir: '../../release-smoke',
   // One test downloads a 220 MB installer end to end over the public internet.
   timeout: 15 * 60_000,
   // Independent HTTP checks against a CDN — nothing shared to serialise on.

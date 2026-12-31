@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react';
 import path from 'node:path';
 
 // Test-only: the live inline artifact card and the viewer it opens, wired as
-// ChatView wires them, for playwright.inline-artifact.config.ts. The spec
+// ChatView wires them, for e2e/config/playwright.inline-artifact.config.ts. The spec
 // stands in for the server (page.route).
 export default defineConfig({
   root: __dirname,
