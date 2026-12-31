@@ -115,7 +115,7 @@ export function NextAgentNotes({ checks, agent, projectId, id }: {
 }) {
   return <div id={id} role="status" className="factory-ask__next-checks">
     {checks.notes && <RefusalLinesContext value={true}>
-      <StartReadNotes {...checks.notes} agent={agent} projectId={projectId} showRoleLines={false} />
+      <StartReadNotes {...checks.notes} agent={agent} projectId={projectId} signOff showRoleLines={false} />
     </RefusalLinesContext>}
   </div>;
 }

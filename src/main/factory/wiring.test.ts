@@ -555,6 +555,19 @@ describe("server-process.ts's test for a factory run", () => {
   });
 });
 
+describe('the hooks ENG-6082 adds for Linux', () => {
+  it('keeps the app through a session end until its agents are down', () => {
+    const app = readFileSync(resolve(__dirname, '../app.ts'), 'utf-8');
+    expect(app).toContain('\nkeepAppThroughSessionEnd(app);\n');
+  });
+
+  it('gives a focused terminal its keys in every view', () => {
+    const app = readFileSync(resolve(__dirname, '../../renderer/cowork/App.jsx'), 'utf-8');
+    expect(app).toContain("import { useTerminalKeys } from './terminal/useTerminalKeys';");
+    expect(app).toContain('\n  useTerminalKeys();\n');
+  });
+});
+
 describe('the hosted agent page in the renderer', () => {
   const app = readFileSync(resolve(__dirname, '../../renderer/cowork/App.jsx'), 'utf-8');
   const content = readFileSync(resolve(__dirname, '../../renderer/cowork/factory/workspace/FactoryViewContent.tsx'), 'utf-8');

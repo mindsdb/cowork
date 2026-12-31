@@ -495,6 +495,11 @@ const TEAMMATE_LIST = {
    blank, then words that end in an ellipsis, with the time and tokens after
    it in parentheses. */
 const RUNNING_ROW = /^[^\s\p{L}\p{N}❯⏺●!>] \p{L}[^…]*…(?: \(.*\))?$/u;
+/* That row with Claude Code's Reduce motion setting on: its glyph holds still
+   as ●, on macOS too. Off macOS a reply starts with ● as well, and can end in
+   an ellipsis, so only the last such entry over the box is the status row
+   (runningRowAt), and a tool's line that offers ctrl+o is none. */
+const STILL_RUNNING_ROW = /^● \p{L}[^…]*…(?: \((?!ctrl\+o ).*\))?$/u;
 /* Footer words that show a turn runs. */
 const RUNNING_FOOTER = /esc to interrupt|Waiting for permission…/iu;
 /* The running-turn status row's words while Claude Code runs a prompt's
@@ -1634,6 +1639,13 @@ function verdictOf(area: InputArea, cols: number, editorMode: EditorMode): Scree
   return { kind: 'text', glyphShown: area.glyph !== null };
 }
 
+/* Whether row `y` is Claude Code's running-turn status row. */
+function runningRowAt(rows: readonly string[], y: number): boolean {
+  if (RUNNING_ROW.test(rows[y])) return true;
+  return STILL_RUNNING_ROW.test(rows[y]) && !rows.slice(y + 1).some((row) => RUNNING_ROW.test(row) || FINISHED_ROW.test(row)
+    || row.startsWith(PROMPT_GLYPH) || BULLETS.some((bullet) => row.startsWith(bullet)));
+}
+
 /* Claude Code's running-turn status row among the rows over the box, from
    the box up to the transcript's latest entry, or null when none shows. */
 function runningRowOf(above: readonly string[]): string | null {
@@ -1641,7 +1653,7 @@ function runningRowOf(above: readonly string[]): string | null {
     const row = above[y];
     if (row === '') continue;
     seen += 1;
-    if (RUNNING_ROW.test(row)) return row;
+    if (runningRowAt(above, y)) return row;
     if (row.startsWith(PROMPT_GLYPH) || BULLETS.some((bullet) => row.startsWith(bullet))) return null;
   }
   return null;
@@ -2059,8 +2071,8 @@ function messageEntries(above: readonly string[], message: ScreenMessage): Promp
 /* What the rows after a prompt's entry show of its turn. */
 function shownAfter(rows: readonly string[]): 'nothing' | 'output' | null {
   let known = true;
-  for (const row of rows) {
-    if (row === '' || RUNNING_ROW.test(row) || TIP_ROW.test(row) || (INDENT.test(row) && !OUTPUT_ROW.test(row))) continue;
+  for (const [y, row] of rows.entries()) {
+    if (row === '' || runningRowAt(rows, y) || TIP_ROW.test(row) || (INDENT.test(row) && !OUTPUT_ROW.test(row))) continue;
     if (OUTPUT_ROW.test(row) || FINISHED_ROW.test(row)) return 'output';
     known = false;
   }

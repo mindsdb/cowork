@@ -17,6 +17,10 @@ import { diagnostic } from '../shared/diagnostics';
 // refresh tokens, plus the 15 static ENG-1241 credentials + a generation
 // marker), so one file avoids directory/many-file edge cases for a store
 // this small.
+//
+// An entry of null is a delete the password store did not take: on Linux the
+// store still holds the value, so the delete waits here with the writes
+// (waitingChange).
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -54,7 +58,9 @@ function decrypt(value: string): string {
   return Buffer.concat([decipher.update(encrypted), decipher.final()]).toString('utf8');
 }
 
-function readStore(): Record<string, string> {
+type Store = Record<string, string | null>;
+
+function readStore(): Store {
   let raw: string;
   try {
     raw = fs.readFileSync(FALLBACK_FILE, 'utf8');
@@ -73,20 +79,46 @@ function readStore(): Record<string, string> {
   }
 }
 
-function writeStore(store: Record<string, string>): void {
+function writeStore(store: Store): void {
   fs.mkdirSync(path.dirname(FALLBACK_FILE), { recursive: true });
   fs.writeFileSync(FALLBACK_FILE, JSON.stringify(store), { mode: 0o600 });
 }
 
-export function getFallbackPassword(service: string, account: string): string | null {
+/** The write or delete the password store did not take: its value, null for a
+ *  delete, or undefined when none waits or its value can't be read. */
+export function waitingChange(service: string, account: string): string | null | undefined {
   const value = readStore()[entryKey(service, account)];
-  if (value === undefined) return null;
+  if (value === undefined || value === null) return value;
   try {
     return decrypt(value);
   } catch (err) {
     diagnostic("main.keychain-fallback", "WARNING", "keychain_fallback_could_not_decrypt_entry_for", `[keychain-fallback] could not decrypt entry for ${service}:${account}:`, err);
-    return null;
+    return undefined;
   }
+}
+
+export function getFallbackPassword(service: string, account: string): string | null {
+  return waitingChange(service, account) ?? null;
+}
+
+/** The accounts of a service that have a change waiting. */
+export function waitingAccounts(service: string): string[] {
+  const prefix = JSON.stringify([service]).slice(0, -1) + ',';
+  return Object.keys(readStore()).filter((key) => key.startsWith(prefix)).flatMap((key) => {
+    try {
+      const account: unknown = JSON.parse(key)[1];
+      return typeof account === 'string' ? [account] : [];
+    } catch {
+      return []; // not a key this file wrote
+    }
+  });
+}
+
+/** Records a delete the password store did not take. */
+export function setFallbackDeleted(service: string, account: string): void {
+  const store = readStore();
+  store[entryKey(service, account)] = null;
+  writeStore(store);
 }
 
 export function setFallbackPassword(service: string, account: string, value: string): void {

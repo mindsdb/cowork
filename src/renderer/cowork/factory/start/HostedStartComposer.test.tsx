@@ -660,6 +660,16 @@ it.each(['claude_code', 'codex_tab'] as const)('keeps Start off on a %s hand-off
   expect(screen.getByRole('button', { name: 'Start' })).toBeDisabled();
 });
 
+it.each([
+  ['the card offers Claude Code alone', { claudeOnly: true }, 'a'.repeat(120_001)],
+  ['Codex · MindsHub refuses the line too', {}, 'a'.repeat(200_001)],
+])('only says to shorten a long start line where %s', async (_name, own, startLine) => {
+  render(<HostedStartComposer {...props} {...own} pick={{ ...DEFAULT_START_PICK, harness: 'claude_code' }}
+    handoff={{ flowAgent: 'answer', canDefer: true, startLine }} onStart={vi.fn()} />);
+  expect(await screen.findByText('This start line is too long for a terminal tab. Shorten it.')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Start' })).toBeDisabled();
+});
+
 it('refuses a Codex tab start line that Codex would run as a shell command, and keeps Claude commands valid there', () => {
   for (const line of ['!touch x', ' !x', '\t!x', '\n!x']) expect(validHandoffStartLine(line, 'codex_tab')).toBe(false);
   for (const line of ['line\n!x', 'a!b', 'help', '--agent-teams']) expect(validHandoffStartLine(line, 'codex_tab')).toBe(true);

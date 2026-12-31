@@ -19,6 +19,7 @@ import {
   dialogShows,
   findInputBox,
   historyKeyRecalls,
+  promptHooksShow,
   readBoxMessage,
   readBoxWords,
   readBoxWritten,
@@ -841,6 +842,67 @@ describe('the bullet Claude Code draws off macOS', () => {
       dialog: readScreenDialog(screen), asks: toolMayAsk(screen), calls: waitingCalls(screen),
     });
     for (const { label, screen, editorMode } of states) expect(reads(redrawn(screen), editorMode), label).toEqual(reads(screen, editorMode));
+  });
+
+  it('leaves a list whose teammates all run out of the footer', async () => {
+    const { screen } = await fixtureScreen('team-listed-draft');
+    const running = redrawn({ ...screen, rows: screen.rows.map((row) => row.map((run) => ({ ...run, text: run.text.replace('◯', '●') }))) });
+    expect(readScreenVerdict(running, 'normal')).toEqual({ kind: 'text', glyphShown: true });
+  });
+
+  it('names a waiting tool call without its bullet', async () => {
+    const { screen } = await fixtureScreen('running-empty');
+    const rows = screen.rows.map((row) => row.map((run) => run.text).join(''));
+    const box = rows.findIndex((row) => /^─{10,}/u.test(row));
+    const above = ['● Bash(npm test)', '  ⎿  Waiting…', ...Array.from({ length: box - 2 }, () => '')].map((text) => (text ? [{ text, dim: false }] : []));
+    expect(waitingCalls({ ...screen, rows: [...above, ...screen.rows.slice(box)] })).toEqual(['Bash(npm test)']);
+  });
+});
+
+/* With Claude Code's Reduce motion setting on, a running turn's status row
+   keeps a still ● in the spinner's place, on every system. */
+describe('the status row Claude Code draws with Reduce motion on', () => {
+  const STATUS = /^[^\s\p{L}\p{N}❯⏺●!>](?= \p{L}[^…]*…(?: \(.*\))?$)/u;
+  const redraw = (screen: ScreenSnapshot, bullet: string): ScreenSnapshot => ({
+    ...screen,
+    rows: screen.rows.map((row) => {
+      const still = STATUS.test(row.map((run) => run.text).join('').trimEnd());
+      return row.map((run, at) => ({ ...run, text: (still && at === 0 ? run.text.replace(/^./u, '●') : run.text).replaceAll('⏺', bullet) }));
+    }),
+  });
+  /* The screen with `rows` over its input box in place of what it shows there. */
+  const over = async (...rows: string[]): Promise<ScreenSnapshot> => {
+    const { screen } = (await REPLAYED).find(({ label }) => label === 'running-empty')!;
+    const box = screen.rows.findIndex((row) => /^─{10,}/u.test(row.map((run) => run.text).join('')));
+    expect(box).toBeGreaterThan(rows.length);
+    const above = [...rows, ...Array.from({ length: box }, () => '')].slice(0, box).map((text) => (text ? [{ text, dim: false }] : []));
+    return { ...screen, rows: [...above, ...screen.rows.slice(box)] };
+  };
+
+  it.each([['macOS', '⏺'], ['Linux', '●']])('gives every recorded state the reads its spinner gives, with the bullet of %s', async (_system, bullet) => {
+    const states = [...await REPLAYED, ...await REPLAYED_348].filter(({ screen }) => screen.rows.some((row) => STATUS.test(row.map((run) => run.text).join('').trimEnd())));
+    expect(states.length).toBeGreaterThan(30);
+    const reads = (screen: ScreenSnapshot, mode: EditorMode) => ({
+      verdict: readScreenVerdict(screen, mode), ready: screenReadyForEnter(screen, mode), turn: readScreenTurn(screen, mode),
+      dialog: readScreenDialog(screen), asks: toolMayAsk(screen), calls: waitingCalls(screen), hooks: promptHooksShow(screen),
+    });
+    for (const { label, screen, editorMode } of states) expect(reads(redraw(screen, bullet), editorMode), label).toEqual(reads(screen, editorMode));
+  });
+
+  /* Rows Claude Code 2.1.358 drew with the setting on. */
+  it('reads the prompt hooks row', async () => {
+    expect(promptHooksShow(await over('❯ Say hello in one word.', '', '● Ebbing… (running UserPromptSubmit hooks… 0/2 · 0s)'))).toBe(true);
+  });
+
+  it.each([
+    ['the status row alone', ['● Bunning…'], 'nothing'],
+    ['a reply over the status row', ['● Let me look…', '', '● Bunning…'], 'output'],
+    ['a reply over a spinner', ['● Let me look…', '', '✻ Bunning…'], 'output'],
+    ['a finished reply that ends in an ellipsis', ['● And so on…', '', '✻ Worked for 3s'], 'output'],
+    ['a tool’s line', ['● Reading 1 file… (ctrl+o to expand)'], 'output'],
+  ])('tells %s from what the turn showed', async (_name, rows, after) => {
+    const message = screenMessage([{ kind: 'typed', text: 'Say hello in one word.' }]);
+    expect(readTakeBackScreen(await over('❯ Say hello in one word.', '', ...rows), message).after).toBe(after);
   });
 });
 
