@@ -179,16 +179,12 @@ function labelPlace(state: EditorState, { from, to }: SourceRange, block: Source
   return at;
 }
 
-const MINUTE = 60_000;
-
 /* "Build, just now:", and later "Build, 4 min ago:". */
 function ChangeLabel({ version }: { version: PageVersion }) {
   const { t } = useTranslation('factoryLibrary');
   const actions = useContext(ClashActionsContext);
   const { who, when } = useVersionLabels({ agent: actions?.agent ?? null, writerSessionId: actions?.writerSessionId ?? null });
-  const now = useNow();
-  const isNew = now - Date.parse(version.created_at) < MINUTE;
-  const words = t('join.changed', { who: who(version), when: isNew ? t('common.justNow', { ns: 'app' }) : when(version, now) });
+  const words = t('join.changed', { who: who(version), when: when(version, useNow()) });
   return <>{words} </>;
 }
 

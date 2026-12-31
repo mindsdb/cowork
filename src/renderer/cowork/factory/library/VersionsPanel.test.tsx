@@ -174,7 +174,7 @@ it('labels a suspected writer by the captured session name, or by its ID when th
   expect(screen.getByText('Your editor · changed outside Cowork')).toBeInTheDocument();
 });
 
-it('dates a version by the minute within the hour, by the time today, by the weekday within the week, then by the date, with the full date on hover', async () => {
+it('dates a version as just now within the minute, by the minute within the hour, by the time today, by the weekday within the week, then by the date, with the full date on hover', async () => {
   /* A Friday evening. */
   const now = new Date(2026, 11, 4, 22, 41).getTime();
   vi.spyOn(Date, 'now').mockReturnValue(now);
@@ -184,14 +184,15 @@ it('dates a version by the minute within the hour, by the time today, by the wee
     at(2, new Date(2026, 10, 30, 9, 0)),
     at(3, new Date(2026, 11, 4, 21, 2)),
     at(4, new Date(now - 59 * MINUTE)),
-    at(5, new Date(now - 20_000)),
+    at(5, new Date(now - MINUTE)),
+    at(6, new Date(now - MINUTE + 1)),
   ] });
-  render(<VersionsPanel {...panelProps} headVersion={5} />);
-  expect(await screen.findByText('Version 5')).toBeInTheDocument();
+  render(<VersionsPanel {...panelProps} headVersion={6} />);
+  expect(await screen.findByText('Version 6')).toBeInTheDocument();
   const times = rows().map(([, time]) => time);
-  expect(times.slice(0, 2)).toEqual(['1 min ago', '59 min ago']);
-  expect(times[2]).toMatch(/^today, 9:02\sPM$/);
-  expect(times.slice(3)).toEqual(['Mon, Nov 30', 'Nov 20']);
+  expect(times.slice(0, 3)).toEqual(['just now', '1 min ago', '59 min ago']);
+  expect(times[3]).toMatch(/^today, 9:02\sPM$/);
+  expect(times.slice(4)).toEqual(['Mon, Nov 30', 'Nov 20']);
   const oldest = within(screen.getByRole('list')).getAllByRole('listitem').at(-1)!.querySelector('time');
   expect(oldest).toHaveAttribute('title', expect.stringMatching(/^Friday, November 20, 2026(?:,| at) 9:00\sAM$/));
 });
