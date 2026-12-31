@@ -342,7 +342,7 @@ export const linearAnswers = [
     grant: { type: 'command', command: 'pytest tests/sync', paths: [], hosts: [], arguments: [], patch: null, withheld: null, program: null, choices: [] } }),
   ask('start-sign-off', { kind: 'sign_off', session_id: 'retry-start', work_item_id: retry.id, agent_name: 'Plan', source: 'sidecar',
     state: 'answered', decision: 'send_back', opened_seq: 11, answered_at: minutesBefore(40), closed_at: minutesBefore(40),
-    summary: 'Sign off Plan’s ticket draft?', answerable_in: ['inbox'],
+    summary: 'Sign off Plan’s plan?', answerable_in: ['inbox'],
     handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: true, note: 'Name the retry limit in the ticket.' } }),
   { ...ask('start-picks', { kind: 'next_agent', session_id: 'retry-start', work_item_id: retry.id, agent_name: 'Plan', source: 'sidecar',
     state: 'answered', decision: 'start', opened_seq: 10, answered_at: minutesBefore(70), closed_at: minutesBefore(70),

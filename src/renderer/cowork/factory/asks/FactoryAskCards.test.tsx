@@ -2675,7 +2675,7 @@ describe('a sign-off that says what it leads to', () => {
     ['Answer next', 'start_work', { next_agent: 'answer' }, 'Start answer'],
     ['a draft PR', 'build', { next_agent: null, goes_on: 'draft_pr' }, 'Open draft PR'],
     ['a Linear ticket', 'start_work', { next_agent: null, goes_on: 'linear_ticket' }, 'Create ticket'],
-    ["Review's own work", 'review', { next_agent: null, goes_on: 'own_work' }, 'Ask for reviews'],
+    ["Review's own work", 'review', { next_agent: null, goes_on: 'own_work' }, 'Sign off'],
     ["PR review's own work", 'pr_review', { next_agent: null, goes_on: 'own_work', send_back_to: null }, 'Post review'],
     ["another agent's own work", 'build', { next_agent: null, goes_on: 'own_work' }, 'Sign off'],
   ])('names its primary for %s, with ⌘↵', (_label, flowAgent, fields, label) => {
@@ -2967,7 +2967,7 @@ describe('a sign-off that says what it leads to', () => {
 
   it("offers no Stop here after Review, nor while the work item's kind is unknown", () => {
     const view = render(page([signOff('review', { next_agent: null, goes_on: 'own_work', send_back_to: 'build' })]));
-    expect(screen.getByRole('button', { name: 'Ask for reviews' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Sign off' })).toBeVisible();
     expect(screen.queryByRole('button', { name: 'More actions' })).toBeNull();
     view.rerender(page([signOff('start_work')], { kind: null }));
     expect(screen.getByRole('button', { name: 'Start build' })).toBeVisible();

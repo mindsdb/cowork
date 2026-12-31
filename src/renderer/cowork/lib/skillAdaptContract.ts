@@ -22,14 +22,14 @@ export type SkillAdaptationState = (typeof ADAPTATION_STATES)[number];
 
 /** The first line of a thin adaptation. Its body lists only the user's
  *  changes under this line, and the built-in's later fixes still reach it.
- *  cowork-server mirrors it as THIN_HEADER in cowork/services/skill_adaptation.py,
+ *  cowork-server mirrors it as THIN_HEADER in cowork/coding/skill_layers.py,
  *  and each side's test pins the same line. */
 export const ADAPT_THIN_HEADER = 'Follow `replaced/built-in.md`, with these changes:';
 
 /** The first line of a thin adaptation of a team's skill, which follows the
  *  team's SKILL.md that Factory's bundle puts beside yours as
  *  `replaced/team.md`. cowork-server mirrors it as TEAM_THIN_HEADER in
- *  cowork/services/skill_adaptation.py. */
+ *  cowork/coding/skill_layers.py. */
 export const ADAPT_TEAM_THIN_HEADER = 'Follow `replaced/team.md`, with these changes:';
 
 /** What an adaptation follows: a Factory built-in, or a team's skill from a
@@ -145,11 +145,15 @@ const NOT_SPACE = new RegExp(`[^${PYTHON_SPACE}]`);
 /** cowork-server's thin rule: after a leading byte-order mark and leading
  *  whitespace, the first line, without its trailing whitespace or CR, is
  *  the origin's header (adaptThinHeader), and at least one line after it
- *  holds more than whitespace. */
-export function thinBodyProblem(body: string, origin: SkillAdaptOrigin = 'built-in'): ThinBodyProblem | null {
+ *  holds more than whitespace, unless the version changes one of Factory's
+ *  settings (`changesSettings`). The server compares those with the shipped
+ *  skill's and has the last word. */
+export function thinBodyProblem(
+  body: string, origin: SkillAdaptOrigin = 'built-in', { changesSettings = false }: { changesSettings?: boolean } = {},
+): ThinBodyProblem | null {
   const text = body.replace(/^\ufeff/, '').replace(LEADING_SPACE, '');
   const newline = text.indexOf('\n');
   const first = newline === -1 ? text : text.slice(0, newline);
   if (first.replace(TRAILING_SPACE, '') !== adaptThinHeader(origin)) return 'missing_header';
-  return newline !== -1 && NOT_SPACE.test(text.slice(newline + 1)) ? null : 'nothing_after_header';
+  return changesSettings || newline !== -1 && NOT_SPACE.test(text.slice(newline + 1)) ? null : 'nothing_after_header';
 }
