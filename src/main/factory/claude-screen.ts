@@ -500,6 +500,8 @@ const RUNNING_ROW = /^[^\s\p{L}\p{N}❯⏺●!>] \p{L}[^…]*…(?: \(.*\))?$/u;
    an ellipsis, so only the last such entry over the box is the status row
    (runningRowAt), and a tool's line that offers ctrl+o is none. */
 const STILL_RUNNING_ROW = /^● \p{L}[^…]*…(?: \((?!ctrl\+o ).*\))?$/u;
+/* That row caught half drawn, its parenthesis still open. */
+const HALF_DRAWN_STILL_ROW = /^● \p{L}[^…]*… \((?!ctrl\+o )[^)]*$/u;
 /* Footer words that show a turn runs. */
 const RUNNING_FOOTER = /esc to interrupt|Waiting for permission…/iu;
 /* The running-turn status row's words while Claude Code runs a prompt's
@@ -2073,7 +2075,8 @@ function shownAfter(rows: readonly string[]): 'nothing' | 'output' | null {
   let known = true;
   for (const [y, row] of rows.entries()) {
     if (row === '' || runningRowAt(rows, y) || TIP_ROW.test(row) || (INDENT.test(row) && !OUTPUT_ROW.test(row))) continue;
-    if (OUTPUT_ROW.test(row) || FINISHED_ROW.test(row)) return 'output';
+    const halfDrawn = HALF_DRAWN_STILL_ROW.test(row) && rows.slice(y + 1).every((below) => below === '');
+    if (!halfDrawn && (OUTPUT_ROW.test(row) || FINISHED_ROW.test(row))) return 'output';
     known = false;
   }
   return known ? 'nothing' : null;
