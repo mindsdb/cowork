@@ -161,7 +161,8 @@ describe("an ask card's line in an Auto work item", () => {
   it('ends an open draft PR card\'s line with "Needs you" in an Auto work item, and draws no line in a Manual one', () => {
     const view = inbox([draftPr()], 'auto');
     const tag = screen.getByText('Needs you');
-    expect(tag.previousElementSibling).toHaveTextContent(LINE);
+    /* The work item's title can be the message its first agent started with, so the line leaves it out. */
+    expect(tag.previousElementSibling?.textContent).toBe('Build');
     expect(tag.previousElementSibling).toHaveClass('factory-ask__line');
     view.rerender(<FactoryAskCards asks={[draftPr()]} workItemTitle={() => TITLE} workItemMode={() => 'manual'}
       onAnswer={vi.fn()} onOpenTerminal={vi.fn()} />);

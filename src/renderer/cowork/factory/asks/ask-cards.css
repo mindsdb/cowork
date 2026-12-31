@@ -574,12 +574,15 @@ ins.factory-ask__linear-changed { border-left-color: var(--success); background:
    It holds what its Markdown positions, such as a link's words for a screen
    reader, so nothing past the fold adds to the height that scrolls. */
 .factory-ask__pr-body { position: relative; min-width: 0; margin-top: 2px; color: var(--ink-2); font-size: 12px; line-height: 18px; overflow-wrap: anywhere; }
-.factory-ask__pr-body[data-folded] { overflow: clip; }
+/* It clips only downward, since a list's numbers hang to its left. */
+.factory-ask__pr-body[data-folded] { overflow-y: clip; }
 .factory-ask .factory-ask__pr-body :is(.markdown-content, p, ol, ul, li, h1, h2, h3, h4, h5, h6, blockquote, table) { font-size: 12px; line-height: 18px; }
 /* Markdown spaces its blocks with utilities that count :not([hidden]) twice,
    so these rules name .markdown-content to win. */
 .factory-ask .factory-ask__pr-body .markdown-content :is(p, ol, ul, li, h1, h2, h3, h4, h5, h6) { margin: 0; }
-.factory-ask .factory-ask__pr-body :is(ol, ul) { padding-left: 18px; }
+.factory-ask .factory-ask__pr-body ul { padding-left: 18px; }
+.factory-ask .factory-ask__pr-body ol { padding-left: 24px; }
+.factory-ask .factory-ask__pr-body .markdown-content blockquote { margin: 8px 0 0; }
 .factory-ask .factory-ask__pr-body :is(h1, h2, h3, h4, h5, h6) { color: var(--ink); font-weight: 600; }
 .factory-ask .factory-ask__pr-body .markdown-content * + :is(h1, h2, h3, h4, h5, h6) { margin-top: 8px; }
 .factory-ask .factory-ask__pr-body .markdown-content :is(p, ul, ol) + p { margin-top: 10px; }

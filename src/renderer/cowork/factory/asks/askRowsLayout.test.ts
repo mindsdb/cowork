@@ -453,7 +453,9 @@ describe('a draft PR card above the rows', () => {
     expect(body.get('max-height')).toBeUndefined();
     /* What Markdown positions, such as a link's screen reader words, stays inside the clip. */
     expect(body.get('position')).toBe('relative');
-    expect(declarations(asks, '.factory-ask__pr-body[data-folded]').get('overflow')).toBe('clip');
+    expect(declarations(asks, '.factory-ask__pr-body[data-folded]').get('overflow-y')).toBe('clip');
+    /* A clip to the side would cut the first digit of a list's "10.". */
+    expect(declarations(asks, '.factory-ask__pr-body[data-folded]').get('overflow')).toBeUndefined();
   });
 
   /* An opened description can put the foot below the box that scrolls the
