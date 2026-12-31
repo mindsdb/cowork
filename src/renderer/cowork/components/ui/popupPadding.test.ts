@@ -24,11 +24,12 @@ describe('popupPadding', () => {
 });
 
 /* Every popup Base UI places, read from the syntax tree, so a new one can't
-   open under the window buttons. */
+   open under the window buttons. A tooltip takes no click, and below that
+   strip it would sit away from its control, so it is the one left out. */
 describe('the popups in the renderer', () => {
   const RENDERER = join(process.cwd(), 'src', 'renderer');
   const popups = readdirSync(RENDERER, { recursive: true, encoding: 'utf8' })
-    .filter(file => /\.(jsx|tsx)$/.test(file) && !/\.test\./.test(file))
+    .filter(file => /\.(jsx|tsx)$/.test(file) && !/\.test\./.test(file) && file !== join('cowork', 'components', 'ui', 'Tooltip.tsx'))
     .flatMap(file => {
       const source = readFileSync(join(RENDERER, file), 'utf8');
       if (!source.includes('.Positioner')) return [];
