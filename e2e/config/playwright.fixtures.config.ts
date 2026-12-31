@@ -1,5 +1,5 @@
 import { defineConfig, type PlaywrightTestConfig } from '@playwright/test';
-import { browserFixtureConfigs, suitesInGroup } from './e2e/helpers/fixture-configs';
+import { browserFixtureConfigs, suitesInGroup } from '../helpers/fixture-configs';
 
 /*
  * Every browser fixture suite in one run, for CI (`npm run test:fixtures`).
@@ -16,7 +16,7 @@ import { browserFixtureConfigs, suitesInGroup } from './e2e/helpers/fixture-conf
  * each needs its own port and its own Vite dependency cache (`cacheDir`).
  */
 const suites = suitesInGroup(
-  browserFixtureConfigs(__dirname, ['fixtures']).filter(({ name }) => name !== 'document-preview'),
+  browserFixtureConfigs().filter(({ name }) => name !== 'document-preview'),
   process.env.FIXTURE_GROUP,
 );
 
@@ -33,7 +33,7 @@ for (const { port } of ports) {
 }
 
 export default defineConfig({
-  testDir: './e2e',
+  testDir: '..',
   // playwright.config.ts excludes the specs a fixture config claims.
   testMatch: suites.flatMap(({ config }) => [config.testMatch!].flat()),
   workers: 1,

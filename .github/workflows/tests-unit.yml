@@ -555,8 +555,8 @@ jobs:
           command: npm ci
       - run: npm run build:renderer
 
-  # Layout checks happy-dom cannot make: every playwright.<name>.config.ts that
-  # points at e2e/ (playwright.fixtures.config.ts). Each group of suites
+  # Layout checks happy-dom cannot make: every e2e/config/playwright.<name>.config.ts that
+  # points at e2e/ (e2e/config/playwright.fixtures.config.ts). Each group of suites
   # (FIXTURE_GROUPS in e2e/helpers/fixture-configs.ts) runs on its own machine,
   # one test at a time, and `rest` runs every suite that no group names.
   browser-fixtures:
@@ -600,7 +600,7 @@ jobs:
         env:
           COWORK_SERVER_SOURCE: ${{ github.workspace }}/.ci-server
           FIXTURE_GROUP: ${{ matrix.group }}
-          PLAYWRIGHT_JUNIT_OUTPUT_NAME: browser-fixtures.xml
+          PLAYWRIGHT_JUNIT_OUTPUT_FILE: ${{ github.workspace }}/browser-fixtures.xml
       # Every suite that holds one of these cases runs in the rest group.
       - name: The required cases passed
         if: matrix.group == 'rest'

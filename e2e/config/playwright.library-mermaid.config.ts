@@ -10,6 +10,7 @@ const viteConfig = 'e2e/library-reader/vite.mermaid.config.ts';
    It needs the built app, so it runs in playwright.document-preview.config.ts's
    electron project, and that config starts this server as well. */
 export const libraryMermaidServer = {
+  cwd: '../..',
   command: `npx vite build --config ${viteConfig} && npx vite preview --config ${viteConfig} --host 127.0.0.1 --port ${port} --strictPort`,
   url: libraryMermaidURL,
   reuseExistingServer: false,
@@ -17,7 +18,7 @@ export const libraryMermaidServer = {
 } satisfies PlaywrightTestConfig['webServer'];
 
 export default defineConfig({
-  testDir: './e2e',
+  testDir: '..',
   testMatch: 'library-mermaid.spec.ts',
   workers: 1,
   reporter: 'list',

@@ -54,6 +54,9 @@ async function open(page: Page, width: number, height: number, scene = 'findings
   await expect(page.locator('.factory-wi-agent')).toHaveCount(5, { timeout: 20_000 });
   await expect(page.locator('.factory-wi').getByRole('group', { name: 'Findings', exact: true })).toBeVisible();
   await expect(page.locator('.factory-wi__doc')).toContainText('Story');
+  /* The document's diagram draws after its text and changes the document's
+     height, which moves every part under it. */
+  await expect(page.locator('.factory-wi__doc [data-mermaid-source] img')).toHaveJSProperty('complete', true, { timeout: 15_000 });
   await page.evaluate(() => document.fonts.ready);
 }
 

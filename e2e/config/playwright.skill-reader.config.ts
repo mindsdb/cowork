@@ -6,13 +6,14 @@ const baseURL = `http://127.0.0.1:${port}`;
 const viteConfig = 'e2e/skill-reader/vite.config.ts';
 
 export default defineConfig({
-  testDir: './e2e',
+  testDir: '..',
   testMatch: 'skill-reader.spec.ts',
   workers: 1,
   reporter: 'list',
   use: { baseURL, viewport: { width: 1280, height: 800 }, trace: 'retain-on-failure' },
   projects: [{ name: 'chromium' }],
   webServer: {
+    cwd: '../..',
     command: `npx vite build --config ${viteConfig} && npx vite preview --config ${viteConfig} --host 127.0.0.1 --port ${port} --strictPort`,
     url: baseURL,
     reuseExistingServer: false,
