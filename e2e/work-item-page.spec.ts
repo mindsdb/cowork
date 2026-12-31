@@ -1055,6 +1055,47 @@ test('keeps each PR link with its state and CI in Properties, even in a narrow c
   expect(rows[2].y).toBeGreaterThanOrEqual(rows[1].y + rows[1].height);
 });
 
+/* A window whose page puts the Properties card at `cardWidth`. */
+async function atCardWidth(page: Page, card: Locator, cardWidth: number) {
+  const frame = card.locator('xpath=ancestor::section[1]');
+  const { width } = await box(frame);
+  const size = page.viewportSize()!;
+  await page.setViewportSize({ ...size, width: Math.round(size.width + cardWidth - width) });
+  await expect.poll(async () => Math.round((await box(frame)).width)).toBe(cardWidth);
+}
+
+for (const narrow of [false, true]) {
+  test(`keeps "on" and "from" whole beside a 60-character branch in Properties${narrow ? ', in a 360px card' : ''}`, async ({ page }) => {
+    const { card, repositories } = await openRepositoryProperties(page, 'repo-unconnected', narrow ? 600 : 1440);
+    if (narrow) await atCardWidth(page, card, 360);
+    await expect(repositories).toHaveText([/^sync on feat\//, /^queue on feat\//, /^docs from release\//]);
+    const refs = await repositories.locator('.factory-wi-props__ref').evaluateAll(nodes => nodes.map(ref => {
+      const code = ref.querySelector('code')!;
+      const texts = document.createTreeWalker(ref, NodeFilter.SHOW_TEXT);
+      const text = texts.nextNode()!;
+      const word = document.createRange();
+      word.selectNodeContents(text);
+      /* One box per line the word's own text takes. */
+      const tops = new Set([...word.getClientRects()].filter(rect => rect.width > 0).map(rect => Math.round(rect.top)));
+      return { word: text.textContent, lines: tops.size, branch: code.textContent!.length, clipped: ref.scrollWidth > ref.clientWidth };
+    }));
+    expect(refs).toEqual(['on', 'on', 'from'].map(word => ({ word, lines: 1, branch: 60, clipped: false })));
+  });
+}
+
+test('says in the PR row which repository has no GitHub connection, under the PR Factory read, in a 360px card', async ({ page }) => {
+  const { card, prs } = await openRepositoryProperties(page, 'repo-unconnected', 600);
+  await atCardWidth(page, card, 360);
+  /* The docs repository has no connection either, but no branch yet. */
+  const lines = prs.locator('.factory-wi-props__line');
+  await expect(lines).toHaveText(['sync#41 · draft · CI passing', 'northwind-labs/queue has no GitHub connection. Pick one in Project settings']);
+  const rows = await Promise.all([box(lines.nth(0)), box(lines.nth(1))]);
+  expect(rows[1].y).toBeGreaterThanOrEqual(rows[0].y + rows[0].height);
+  expect(await lines.nth(1).evaluate(row => row.scrollWidth <= row.clientWidth)).toBe(true);
+  await lines.nth(1).getByRole('button', { name: 'Pick one in Project settings' }).click();
+  await expect(page.getByRole('dialog', { name: 'Project settings' })).toBeVisible();
+});
+
 test("edits the Details tab's Description in its card with no Edit or Done, and folds it to its head", async ({ page }) => {
   await openDetails(page, 1440, 1610);
   const card = descriptionCard(page);

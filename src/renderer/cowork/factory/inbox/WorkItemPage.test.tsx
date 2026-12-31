@@ -35,8 +35,9 @@ import { WorkItemRemindHost } from './WorkItemRemindHost';
 /* The account line's read (useAccountLine) waits: WorkItemControls.test.tsx covers the line. */
 vi.mock('../../api', () => ({ authFetch: vi.fn(), submitAnswer: vi.fn(), fetchFactoryProjectConnections: vi.fn(() => new Promise(() => {})),
   BASE: 'http://localhost/api/v1' }));
-import { authFetch } from '../../api';
+import { authFetch, fetchFactoryProjectConnections, type FactoryProjectConnections } from '../../api';
 import { versionListOf } from '../library/versionListFixtures';
+vi.mock('../projectSettings/FactoryProjectSettings', () => ({ useOpenFactoryProjectSettings: () => vi.fn() }));
 vi.mock(import('../../lib/clipboard'), async actual => ({ ...await actual(), copyText: vi.fn() }));
 vi.mock('./useWorkItemReads', () => ({ useWorkItemPages: vi.fn(), useDescriptionChanges: vi.fn() }));
 vi.mock('./useWorkItemHistory', () => ({ useWorkItemHistory: vi.fn() }));
@@ -1225,6 +1226,35 @@ describe("the work item's Manual / Auto switch", () => {
       expect(option('Manual')).toBeDisabled();
       expect(option('Auto')).toBeDisabled();
     }
+  });
+});
+
+describe("the work item page beside a repository with no GitHub connection", () => {
+  const sentence = 'orchard/sync has no GitHub connection.';
+  const repositories = [{ resource_id: 'sync', repo: 'orchard/sync', base_branch: 'main',
+    branch_created_at: minutesAgo(9), tier_key: 'github.com/orchard/sync' }];
+  const connections: FactoryProjectConnections = { connections: [], linear_team: null, repository_connections: { sync: null } };
+  /* The strip at the top of the right pane, and the Properties card's PR row. */
+  const top = () => screen.getByRole('region', { name: 'What needs you' });
+  const pullRequestRow = () => screen.getByText('PR', { selector: 'dt' }).nextElementSibling!;
+  const page = (state: InboxWorkItem['state']) =>
+    <WorkItemPage entry={entry({ state, repositories })} titleOf={() => undefined} models={undefined} />;
+
+  it('says so at the top and in the PR row of an open work item, once it has read the connections', async () => {
+    let answer: (read: FactoryProjectConnections) => void = () => {};
+    vi.mocked(fetchFactoryProjectConnections).mockReturnValue(new Promise(resolve => { answer = resolve; }));
+    render(page('in_progress'));
+    expect(pullRequestRow()).toHaveTextContent(/^None yet$/);
+    await act(async () => answer(connections));
+    expect(pullRequestRow()).toHaveTextContent(sentence);
+    expect(top()).toHaveTextContent(sentence);
+  });
+
+  it.each(['done', 'dropped'] as const)('says so only in the PR row of a %s work item', async state => {
+    vi.mocked(fetchFactoryProjectConnections).mockResolvedValue(connections);
+    render(page(state));
+    await waitFor(() => expect(pullRequestRow()).toHaveTextContent(sentence));
+    expect(top()).not.toHaveTextContent(sentence);
   });
 });
 

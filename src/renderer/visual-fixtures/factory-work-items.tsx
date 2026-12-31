@@ -58,7 +58,8 @@ import { versionListOf } from '../cowork/factory/library/versionListFixtures';
    On the project scene, &token=refused shows the GitHub permission warning under Personal.
    On findings, &chips=full gives Plan, Build and Review all four chips.
    On Details, repo-bases, repo-parts and repo-prs show the Properties card
-   before branch creation, during a split Build and after linking PRs.
+   before branch creation, during a split Build and after linking PRs, and
+   repo-unconnected shows it with a repository whose PR Factory can't read.
    Remind me later comes from the app's own host (WorkItemRemindHost), and
    ?actions=later adds the Combine action that the app's providers don't
    offer yet.

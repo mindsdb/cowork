@@ -743,6 +743,10 @@
   gap: 6px;
   color: var(--ink-3);
 }
+/* The word before a branch or a base stays whole, and only the name wraps. */
+.factory-wi-props__ref > span {
+  flex: none;
+}
 .factory-wi-props .factory-wi-props__ref code {
   min-width: 0;
   line-height: 18px;
@@ -756,6 +760,12 @@
 }
 .factory-wi-props__state {
   color: var(--ink-2);
+}
+/* A repository whose PR Factory can't read: its sentence can wrap, and the
+   link follows it or takes the next line. */
+.factory-wi-props__unread {
+  line-height: 20px;
+  padding-block: 2px;
 }
 /* In a narrow card, keep each branch together under its repository. */
 @container (max-width: 275px) {

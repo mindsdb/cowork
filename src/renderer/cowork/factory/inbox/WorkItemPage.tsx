@@ -454,7 +454,8 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   /* The page follows the repositories (FactoryInboxMain), so they come with
      the store's next read; until then the page shows none. */
   const repositories = item.repositories ?? [];
-  const accounts = useAccountLine(open && repositories.length > 0 ? item.project_id : null, repositories);
+  /* The Properties card's PR row names these on a closed work item too. */
+  const unconnected = useAccountLine(repositories.length > 0 ? item.project_id : null, repositories);
   /* A control's line shows while the control still offers the same thing. */
   const lineFor = (control: WorkItemControl, subject: string | undefined) =>
     calls.notice?.control === control && calls.notice.subject === subject ? calls.notice : null;
@@ -613,7 +614,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
             </TabPanel>
             <div className="factory-wi__rest">
               <section className="factory-wi__waits select-text" aria-label={t('workItemPage.waits')}>
-                {accounts.length > 0 && <AccountLine projectId={item.project_id} repositories={accounts} />}
+                {open && unconnected.length > 0 && <AccountLine projectId={item.project_id} repositories={unconnected} />}
                 {signOffNotice}
                 {item.pending_close && <div><Button size="sm" onClick={() => lifecycle.inspect?.(item.id)}>{t(item.pending_close === 'merge' ? 'lifecycle.reviewChecks' : 'lifecycle.reviewCleanup')}</Button></div>}
                 {agent && startNode}
@@ -636,7 +637,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
                     ticket={item.sources.find(source => source.provider === 'linear')?.ref} agents={entry.agents}
                     onOpenFinding={openFinding} refresh={fileRead} visible={visible} connected={connected} />}
                   <PanelCard title={t('workItemPage.cards.properties')} open={propertiesOpen} onOpenChange={setPropertiesOpen}>
-                    <WorkItemProperties item={item} projectName={projectName?.(item.project_id)} creator={creator}
+                    <WorkItemProperties item={item} unconnected={unconnected} projectName={projectName?.(item.project_id)} creator={creator}
                       request={request} onRequestHandled={() => setRequest(null)} />
                   </PanelCard>
                   <PanelCard title={t('workItemPage.cards.stages')}><StagesCard rows={stageCardRows(entry)} /></PanelCard>
