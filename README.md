@@ -99,6 +99,123 @@ A channel's state is not all under one folder. It spreads across several locatio
 | **OS keychain** — service `cowork-oauth-<kind>` / `cowork-oauth` | Connector OAuth refresh tokens | Per-kind service name |
 | **Legacy `~/.anton`** | Pre-channel global config (`.env`, `state.json`); still read as a fallback and migrated into the prod home once | prod only |
 
+#### Keeping a data home private
+
+At launch, [Cowork checks each installed channel’s home and account roots](src/main/cowork-home.ts).
+The active home must pass before the desktop uses its token store or migrates
+data. A failed check on a different channel leaves that channel unavailable.
+An unpackaged build with an absolute `COWORK_DEV_HOME` checks that home
+instead. Its Electron data and single-instance lock live under `electron/`
+unless the command line specifies `--user-data-dir`.
+
+**macOS and Linux.** Cowork sets each owned data home and account root to
+`0700`. On upgrade it also removes group and other permissions from existing
+entries. It preserves the owner’s execute bits. When a file has another hard
+link, Cowork makes a private copy before changing permissions so an outside
+name keeps its original mode. It skips mounted trees. If a volume cannot
+record owners or keep permissions, Cowork warns and uses the volume as it
+is. Other accounts may retain access there.
+
+**Windows.** Cowork relies on the user profile’s access list for homes inside
+the profile. For a home moved outside the profile, it checks the owner and
+sets a protected list granting full control to the user, SYSTEM and
+Administrators. This replaces **all** other grants on the folder, including
+grants added manually by an administrator. Plain explicit deny entries stay.
+When replacing the list, Cowork drops conditional and object-specific denies.
+Grant removal below the folder is limited to entries the desktop checks.
+Windows can prevent removal of a grant on a SYSTEM or Administrators entry,
+and an already open handle can retain its original access.
+
+Cowork waits up to three minutes for the Windows check on the active home.
+If it times out, check that the drive is available and restart Cowork.
+A temporary error reading an owner or applying a list stops
+the affected operation. On a drive confirmed to lack access lists, such as
+FAT or exFAT, Cowork warns and continues. If a machine policy blocks owner
+checks entirely, a relocated home may also be used with a warning. Keep the
+home in the user profile on a volume with access lists for protection.
+
+**Code mode.** The home check closes the `coding/` and
+`projects/<project>/.claude-mindshub/tasks/` containers, including those under
+accounts and organizations. It does not walk the checkouts inside them.
+[Each task](src/main/coding-workspace.ts) checks the project’s
+`.claude-mindshub`, requires real `config` and `tasks` directories and checks
+the checkout’s Claude settings, hooks and MCP configuration before trusting
+it, on first checkout and on reuse. On macOS and Linux, private config starts
+at `0700`. The home check never changes the project’s shared parent.
+
+**Repeat checks.** The home records a completed pass in `.private-modes`.
+The config check and legacy `~/.anton` hard-link pass use `.hard-links-cut`.
+Each accepts a `.done` alternate name. The desktop recognizes one JSON
+field, `tightenedAt`, with a UTC timestamp including milliseconds in a file
+of at most 256 bytes. Other shapes trigger a fresh check. Reopening the
+directory to other users invalidates the previous completion on the next
+pin. Windows records the applied root list in `.owner-only-list` after
+dependent checks succeed. A failed pass can be retried on the next launch
+or task. Do not create these markers manually.
+
+#### What to do if a check fails
+
+- **Linux reports another user’s FUSE mount.** The [start gate](src/main/start-gate.ts)
+  reads `/proc/self/mountinfo` before looking up protected paths. It checks
+  the homes, account and organization roots, and legacy `~/.anton`, including
+  destinations reached through links. A mount at, above or inside those
+  folders, or on an ambiguous path to one, can serve arbitrary data. Ask an
+  administrator to unmount the exact reported mount and confirm it is
+  detached. Deleting files or changing ownership cannot detach a mount.
+  Cowork omits copyable commands for paths it cannot display exactly. If a
+  missing directory makes the route ambiguous, create the intended private
+  directory with mode `0700` after verifying its parent. If the table itself
+  is unavailable, restore access to it and relaunch.
+- **Another account owns an entry.** Cowork leaves it in place and reports
+  up to five names and the total count. The sidecar, installer, server
+  maintenance and cached UI cannot use the refused home. A refusal discovered
+  after the sidecar starts stops it. Ask an administrator to inspect the
+  named entry, any links and the intended owner before replacing it with a
+  private copy. Avoid recursive ownership changes. Restart after repair.
+- **A directory link cannot be verified.** A readable file or directly
+  linked private library or vault that root or an administrator owns can
+  still be used when its route and contents are safe. Cowork limits checks
+  of external directories to 20,000 entries and five seconds per walk. It
+  avoids enumerating ancestors or unrelated trees reached through further
+  links. Ask an administrator to point the named link directly at a smaller
+  private directory and retry.
+- **A Windows access-list check failed.** Check that the user can read the
+  owner and change permissions, then retry. If PowerShell policy prevents
+  the volume check, use a local NTFS volume in the user profile or ask the
+  administrator to review the policy.
+- **The active account or its claim is unreadable.** Restore access to the
+  account records. Cowork keeps a second account on its own root even when
+  the first switch was interrupted before that root was created. It can
+  temporarily isolate a session it cannot identify. Do not delete another
+  account’s claim to make its data visible.
+
+#### What an upgrade may remove
+
+An older build may have left executable files writable by other accounts.
+The [home pass](src/main/private-files.ts) checks for this **before**
+tightening those files. Another owner, other-write permission, or group-write
+permission for a group with other users counts as exposure. Root and
+administrators are trusted. A private group is safe when its membership
+can be verified. A group whose members cannot be enumerated counts as
+exposed.
+
+- The home’s `uv/` contains `uv/tools/`, `uv/bin/` and the sibling rollback
+  cache `uv/.cowork-release-contracts/` for non-production channels. On
+  exposure the pass removes that home’s `uv/` so installation can rebuild
+  it. This pass leaves shared `~/.local/bin`, `~/.local/share/uv` and shared
+  Python installations alone. If cleanup or verification fails, Cowork
+  holds the affected executable until a successful check.
+- The legacy `~/.anton` scratchpad migration may remove **both**
+  `scratchpad-sessions/` and `scratchpad-venvs/` if either is exposed. This
+  can discard saved sessions, including when a group lookup cannot
+  establish who has write access. Back up valued sessions privately before
+  upgrading and verify group-directory access.
+- The first home pass discards the old `ui-cache/` even if no foreign
+  owner is found. The window uses the bundled renderer until that cache is
+  confirmed gone. The updater can download a fresh copy afterward.
+
+#### Other platform-specific locations
+
 The packaged bundle identity (`appId`, `productName`, icon, Linux package name) is also set per kind at build time (`scripts/channel-identity.mjs`), so non-prod builds install as distinct apps beside prod.
 
 Everything under the `~/.cowork-<kind>` home — the data home, uv install, and non-prod server logs — is identical on every OS; only `~` resolves differently. The three OS-managed locations follow each platform's convention:
@@ -445,7 +562,7 @@ The standard preview installer uses staging. To package the current Cowork PR ag
 
 Desktop main makes three values fresh for every launch of the sidecar, each 32 random bytes in hex: the bearer token, the window proof and the app secret. It sets `COWORK_APP_SECRET_STDIN=2` in the sidecar's environment and writes the three as one JSON line to its stdin, `{"app_secret": …, "auth_token": …, "window_proof": …, "stdin_held_open": true, "minds_api_origin": …}`, and keeps stdin open until it stops the sidecar. A sidecar that reads `stdin_held_open` moves the pipe off its stdin before it starts any process and exits when the pipe closes, so it outlives a crashed or force-quit app by seconds at most. Such a sidecar lists `stdin-watch` in its `/health` capabilities. An older sidecar ignores the key and keeps the pipe on its stdin, so main closes the pipe once it answers, and its children never inherit a stdin that does not end. The values live only in desktop main's memory (`src/main/server-auth.ts`, `src/main/app-secret.ts`) and in the sidecar's: nothing writes them to disk or into a process environment, which the agent's code would inherit. cowork-server takes its bearer token from this line alone and removes any `COWORK_AUTH_TOKEN` line from `~/.cowork/.env`. A sidecar whose `/api/v1/health/` does not report `app_secret_protocol: 2` is incompatible, and the start fails, with no legacy fallback. A sidecar that refuses the hand-off exits with one line, `cowork-server: <problem>`, which the start error in the backend help panel repeats. Desktop main never adopts a running sidecar, since only one it spawned in this launch holds this launch's values:
 
-- **Its own sidecar only.** Main records each sidecar it spawns, its process id, command and start time, in `.server_process.<key>.json` in the Cowork home, keyed on the app's userData folder (`src/main/server-record.ts`). At the next launch it stops that process and its children (its process group on macOS and Linux, its process tree on Windows), then spawns a fresh one. It stops it only while the record names this build's server command and the process is still the one it spawned: the pid and its recorded start time name one process, also after a version manager's shim `exec`s into the real program, and a record without a start time needs the process to still run the recorded command. A process whose start time or command line can't be read is left running, and its record is kept beside the new one, so the next launch checks it again. The sidecar gets SIGTERM first, and the pipe closes with it, so it drains for 1 s and ends its own children and tasks; what is left of its group goes after it. Main never stops a process it did not start: when anything else holds the sidecar's port at any address, another account's sidecar or a `cowork-server` started from a terminal included, a packaged build leaves it running and starts its own on a free port. A development build fails the start and names the holder instead, since Vite's proxy targets a fixed port. Later starts in the same app process keep the window's port and fail, naming the holder, while another process holds it.
+- **Its own sidecar only.** Main records each sidecar it spawns, its process id, command and start time, in `.server_process.<key>.json` in the Cowork home, keyed on the app's userData folder (`src/main/server-record.ts`). Each record is a new `0600` file renamed over its name, a record another account wrote, or a link to one, reads as none, and none is read, written or removed at or below the top of another account's FUSE mount. At the next launch it stops that process and its children (its process group on macOS and Linux, its process tree on Windows), then spawns a fresh one. It stops it only while the record names this build's server command and the process is still the one it spawned: the pid and its recorded start time name one process, also after a version manager's shim `exec`s into the real program, and a record without a start time needs the process to still run the recorded command. A process whose start time or command line can't be read is left running, and its record is kept beside the new one, so the next launch checks it again. The sidecar gets SIGTERM first, and the pipe closes with it, so it drains for 1 s and ends its own children and tasks; what is left of its group goes after it. Main never stops a process it did not start: when anything else holds the sidecar's port at any address, another account's sidecar or a `cowork-server` started from a terminal included, a packaged build leaves it running and starts its own on a free port. A development build fails the start and names the holder instead, since Vite's proxy targets a fixed port. Later starts in the same app process keep the window's port and fail, naming the holder, while another process holds it.
 - **Before either secret goes out**, the start checks that the `/health` answer proves this launch's app secret over a fresh challenge, and that the sidecar it spawned is the only process listening on the port (`src/main/server-os.ts`). A sidecar that binds its process id into the proof (`server_pid` and `app_secret_pid_proof`) must be the only listener; an older sidecar's listeners must belong to the process tree main spawned. A lookup that can't answer gets two retries, and the start error names the tool. On macOS, `lsof` run as this user lists no other user's socket, so the start also opens a fresh connection for every request to the port and drops every pooled one before the credentials go out. A start whose spawned process exits fails, whatever still answers the port. The sidecar's `/health` names no owner: the app stamps none, and the empty `OWNER` in the spawn environment outranks an `OWNER` line in a `.env` file.
 - **One Cowork per build kind.** A second launch focuses the first window and exits (`app.requestSingleInstanceLock()` in `app.ts`), so it never starts a second sidecar or stops the first one's. A launch while the first one quits relaunches the app once the quit ends. A lock refused because the userData folder isn't writable shows an error naming the folder instead of exiting as if Cowork were open. The lock follows the userData folder, which each build kind has its own of, so a release build and a development build run side by side. Two development checkouts share the userData folder, the Cowork home (`~/.cowork-dev`) and port 26866, so a second one needs its own `COWORK_DEV_HOME`, `COWORK_SERVER_PORT` and `VITE_RENDERER_PORT`. An unpackaged run with `COWORK_DEV_HOME` keeps its userData folder, and so its lock, in `<COWORK_DEV_HOME>/electron` unless `--user-data-dir` names another (`devUserDataDir` in `src/main/cowork-home.ts`).
 

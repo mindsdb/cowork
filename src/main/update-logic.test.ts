@@ -445,6 +445,13 @@ describe('decideUpdateApply', () => {
     expect(decideUpdateApply({ ...base, isBootCheck: false })).toEqual({ applyServer: false, applyUi: false });
   });
 
+  /* The server is down because the start refused the home or its uv, and
+   * an update would run uv against that environment. */
+  it('a DOWN server whose start was refused applies no server update, in any mode', () => {
+    expect(decideUpdateApply({ ...base, serverDown: true, startRefused: true })).toEqual({ applyServer: false, applyUi: true });
+    expect(decideUpdateApply({ ...base, serverDown: true, mode: 'manual', isBootCheck: false, startRefused: true }).applyServer).toBe(false);
+  });
+
   it('a DOWN server applies an available server update regardless of mode', () => {
     // The recovery case: manual mode, and even a periodic (non-boot) check.
     expect(decideUpdateApply({ ...base, serverDown: true, mode: 'manual' }).applyServer).toBe(true);

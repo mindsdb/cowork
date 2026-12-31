@@ -26,6 +26,8 @@ import { getAppDisplayVersion } from './server-source';
 import { fetchServerVersions } from './server-process';
 import { retryOnTransientLock } from './fs-retry';
 import { isPackagedRun } from './launch-guard';
+import { readOwnTextFileSync, refusalOfHome, startRefusalOfHome, throwIfFileRefused, uiCacheIsHeld, writePrivateFileSync } from './private-files';
+import { homePassIsHeld, untilHomePassFinishes } from './home-pass-gate';
 
 export type { UIManifest };
 
@@ -161,6 +163,49 @@ export function getCacheDir(): string {
   return path.join(app.getPath('userData'), 'ui-cache');
 }
 
+/* Outside prod the cache sits in the Cowork home, and the home's one-time pass
+   removes it on the launch that finds no marker there (discardUiCache in
+   private-files.ts). Until that pass has run, the window serves its bundled
+   renderer and the updater writes nothing into the cache. */
+function cacheWaitsForHomePass(): boolean {
+  return buildKind() !== 'prod';
+}
+
+/* Whether the Cowork home is refused: the home pass, or the Windows walk,
+   found entries another account owns there, or refused the sidecar's start
+   from it, or on Linux the mount table shows another account's FUSE mount in
+   the home (startRefusalOfHome in private-files.ts); or Windows found another
+   account owns the home, or on Linux the home sits at or below the top of
+   such a mount (refusalOfHome). The pass keeps a cache that holds
+   such an entry, so the window serves its bundled renderer and the updater
+   writes nothing into the cache while the refusal stands. A refusal that
+   can't be read counts as one. */
+function homeIsRefused(): boolean {
+  try {
+    const home = coworkHome();
+    return refusalOfHome(home) !== null || startRefusalOfHome(home) !== null;
+  } catch {
+    return true;
+  }
+}
+
+/* Whether the home pass, or the Windows walk, could not remove the cache in
+   the Cowork home (uiCacheIsHeld in private-files.ts). What is left of it stays
+   held for the rest of the launch, and the next launch's pass removes it
+   again. A hold that can't be read counts as one. */
+function cacheRemovalFailed(): boolean {
+  try {
+    return uiCacheIsHeld(coworkHome());
+  } catch {
+    return true;
+  }
+}
+
+/* Whether the cache in the Cowork home must not be served or written now. */
+function cacheIsHeldForHome(): boolean {
+  return cacheWaitsForHomePass() && (homePassIsHeld() || homeIsRefused() || cacheRemovalFailed());
+}
+
 function getCurrentDir(): string {
   return path.join(getCacheDir(), 'current');
 }
@@ -272,6 +317,7 @@ function manifestIsServable(manifest: BundleManifest): boolean {
    because the window's loads in app.ts are; the file hashing is nearly all of its cost. */
 function checkServableSlot(): VerifiedSlot | null {
   if (!otaEnabled()) return null;
+  if (cacheIsHeldForHome()) return null;
   const root = getCurrentDir();
   if (!slotPresent(root)) return null;
   const signed = readSignedBundleManifest(root, trustedKeys());
@@ -283,9 +329,13 @@ function checkServableSlot(): VerifiedSlot | null {
   return { root, manifest: signed.manifest };
 }
 
+/* Outside prod the cache sits in the Cowork home. A record another account
+ * wrote there while an older build left the home open reads as none
+ * (readOwnTextFileSync), and a new record is a new file renamed over the name. */
 function getRejectedVersion(): string | null {
   try {
-    const data = JSON.parse(fs.readFileSync(getRejectedFile(), 'utf-8'));
+    const raw = readOwnTextFileSync(getRejectedFile());
+    const data = raw === null ? null : JSON.parse(raw);
     return typeof data?.version === 'string' && data.version ? data.version : null;
   } catch {
     return null;
@@ -294,13 +344,18 @@ function getRejectedVersion(): string | null {
 
 function recordRejectedVersion(version: string): void {
   try {
+    // Before the cache folder is made, which would look it up in a refused home, as another account's FUSE mount.
+    throwIfFileRefused(getRejectedFile());
     fs.mkdirSync(getCacheDir(), { recursive: true });
-    fs.writeFileSync(getRejectedFile(), JSON.stringify({ version }), 'utf-8');
+    writePrivateFileSync(getRejectedFile(), JSON.stringify({ version }));
   } catch { /* best-effort — a re-activation loop is the only downside */ }
 }
 
 function clearRejectedVersion(): void {
-  try { fs.unlinkSync(getRejectedFile()); } catch { /* already absent */ }
+  try {
+    throwIfFileRefused(getRejectedFile());
+    fs.unlinkSync(getRejectedFile());
+  } catch { /* already absent, or in a refused home, where nothing is removed */ }
 }
 
 function getBundledRendererPath(): string {
@@ -459,14 +514,23 @@ const UI_DOWNLOAD_DEADLINE_MS = 300_000;
 const TAR_EXTRACT_TIMEOUT_MS = 60_000;
 
 /** Extracts a .tar.gz buffer into a target directory. Bounded so a wedged tar
- *  can't hang the caller; throws on failure/timeout. Exported for tests. */
+ *  can't hang the caller; throws on failure/timeout. Exported for tests.
+ *
+ *  The download goes to a new file in a new folder that mkdtemp makes in the
+ *  cache folder, and tar reads that file. Outside prod the cache folder sits
+ *  in the Cowork home, where another account could have planted a link at a
+ *  fixed name while an older build left the home open, and a write by that
+ *  name would follow it. */
 export async function extractTarGz(buf: Buffer, targetDir: string): Promise<void> {
   fs.mkdirSync(targetDir, { recursive: true });
-  const tmpFile = path.join(getCacheDir(), 'download.tar.gz');
-  fs.writeFileSync(tmpFile, buf);
-  // Async: a synchronous tar blocks the main process, freezing IPC and
-  // repaints for as long as a slow disk or a virus scanner holds it.
+  const cacheDir = getCacheDir();
+  fs.mkdirSync(cacheDir, { recursive: true });
+  const downloadDir = fs.mkdtempSync(path.join(cacheDir, '.download-'));
   try {
+    const tmpFile = path.join(downloadDir, 'download.tar.gz');
+    fs.writeFileSync(tmpFile, buf, { mode: 0o600, flag: 'wx' });
+    // Async: a synchronous tar blocks the main process, freezing IPC and
+    // repaints for as long as a slow disk or a virus scanner holds it.
     await new Promise<void>((resolve, reject) => {
       execFile('tar', ['xzf', tmpFile, '-C', targetDir], {
         timeout: TAR_EXTRACT_TIMEOUT_MS,
@@ -474,7 +538,7 @@ export async function extractTarGz(buf: Buffer, targetDir: string): Promise<void
       }, (error: Error | null) => (error ? reject(error) : resolve()));
     });
   } finally {
-    try { fs.unlinkSync(tmpFile); } catch { /* best-effort cleanup */ }
+    try { fs.rmSync(downloadDir, { recursive: true, force: true }); } catch { /* best-effort cleanup */ }
   }
 }
 
@@ -658,6 +722,8 @@ export function applyUIUpdate(): Promise<boolean | null> {
 async function runApplyUIUpdate(): Promise<boolean | null> {
   _lastAttemptedVersion = null;
   if (!otaEnabled()) return false;
+  if (cacheWaitsForHomePass()) await untilHomePassFinishes();
+  if (cacheIsHeldForHome()) return false;
   warnIfBundledVersionNotCalVer();
   const fetched = await fetchVerifiedRelease();
   if (!fetched.ok) return fetched.reason === 'unreachable' ? null : false;
