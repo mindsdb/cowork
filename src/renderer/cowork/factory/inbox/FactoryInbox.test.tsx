@@ -1734,8 +1734,9 @@ describe('the Needs you line', () => {
     await waitFor(() => expect(counts?.coordinatorWaiting).toBe(true));
     expect(counts?.openAsks).toBe(1);
     expect(within(await findRequestRow('Plan')).getByRole('button', { name: 'Coordinator · Engineering' })).toBeEnabled();
-    /* The side bar lists work items alone. */
-    expect(screen.queryByRole('list', { name: 'Needs you' })).toBeNull();
+    /* The side bar has one row for the coordinator, so its count matches the Inbox's. */
+    expect(within(group('Needs you')).getAllByRole('button')).toHaveLength(1);
+    expect(group('Needs you')).toHaveTextContent('Suggests a change');
   });
 
   it("shows Undo for a change card's applied row on its work item's page", async () => {

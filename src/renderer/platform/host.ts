@@ -1190,6 +1190,11 @@ export async function answerFactoryKeptAsk(sessionId: string, askId: string, kep
   return factorySendQueue.answerKept?.(sessionId, askId, kept) ?? { kind: 'failed', failure: 'unavailable' } as const;
 }
 
+/* Types the line that asks a hosted sub-session for its report. */
+export async function askFactorySubSessionForReport(sessionId: string) {
+  return factorySendQueue.askForReport?.(sessionId) ?? { kind: 'failed', failure: 'unavailable' } as const;
+}
+
 /* Types the coordinator line of `box` for the work item or to-do
    `workItemId` into the coordinator's hosted tab of `sessionId`. Desktop main
    builds the line from the id. */

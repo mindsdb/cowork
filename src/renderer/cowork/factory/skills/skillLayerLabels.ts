@@ -160,10 +160,11 @@ export function replacedByTeamLabels(project: string, source: string): { readonl
 }
 
 /* The role skills a start line names, kind's skill first and then the
-   agent's, without a repeat. Mirrors role_skill_names in cowork-server's
+   agent's, without a repeat. A sub-session runs no stage, so it names its own
+   alone. Mirrors role_skill_names in cowork-server's
    cowork/factory/starter_skills.py. */
 export function roleSkillNames(layers: FactorySkillLayers, agent: FlowAgent, workKind: WorkKind | null): readonly string[] {
-  const names = workKind === null ? [] : [layers.kinds[workKind]];
+  const names = workKind === null || agent === 'sub_session' ? [] : [layers.kinds[workKind]];
   return [...new Set([...names, layers.agents[agent]])];
 }
 

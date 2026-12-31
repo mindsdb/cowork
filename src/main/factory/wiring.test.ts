@@ -586,7 +586,8 @@ describe('the hosted agent page in the renderer', () => {
   it("gives every view the Inbox snapshot, so each names an agent by its kind and the tray's Send menu reads its writer's state, and the Library list its entries, so a group bar shows its work item's standing", () => {
     expect(content).toMatch(/^import \{[^}]*\bInboxSnapshotProvider\b[^}]*\} from '\.\.\/inbox\/FactoryInbox';$/m);
     expect(content).toMatch(/^import \{[^}]*\bInboxEntriesProvider\b[^}]*\} from '\.\.\/inbox\/FactoryInbox';$/m);
-    expect(content).toContain('return <InboxSnapshotProvider value={props.inbox.load.snapshot}><RouteView {...props} /></InboxSnapshotProvider>;');
+    expect(content).toMatch(
+      /return <InboxSnapshotProvider value=\{props\.inbox\.load\.snapshot\}>\s*<NewSessionProvider\b[^>]*onStarted=\{onSession\}><RouteView \{\.\.\.props\} \/><\/NewSessionProvider>\s*<\/InboxSnapshotProvider>;/);
     expect(content).toMatch(
       /<InboxEntriesProvider value=\{inbox\.latest\}><StartCatalogProvider value=\{catalog\}>\s*<FactoryLibraryWindow\b[^>]*\/>\s*<\/StartCatalogProvider><\/InboxEntriesProvider>/);
   });

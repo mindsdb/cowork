@@ -314,5 +314,72 @@
   },
   "terminalImage": {
     "pathRefused": "The image was saved, but its folder’s path holds a character that can’t be typed, so it wasn’t added."
+  },
+  "session": {
+    "startedFrom": "Started from {agent}",
+    "noReportYet": "Hasn’t sent {agent} a report yet",
+    "reported": "Report sent to {agent}",
+    "reportInFindings": "Report added to the findings",
+    "waitingForReport": "Waiting for its report",
+    "sendReport": "Send report to {agent}",
+    "addReport": "Add report to the findings",
+    "askFailed": "Couldn’t ask for its report. Try again.",
+    "cannotReport": {
+      "stopped": "It isn’t running, so it can’t send a report.",
+      "asks": "It’s waiting for your answer, so it can’t send a report."
+    },
+    "end": {
+      "noReport": "It hasn’t sent {agent} a report yet. {agent} keeps working either way.",
+      "noReportParentEnded": "It hasn’t written a report yet. {agent} has ended, so the report goes in the findings.",
+      "reported": "It sent its report. {agent} keeps working.",
+      "reportedParentEnded": "It sent {agent} its report. {agent} has ended.",
+      "reportInFindings": "Its report is in the findings.",
+      "filesLost": "{count, plural, one {# uncommitted file will be lost.} other {# uncommitted files will be lost.}}",
+      "moreFiles": "{count, plural, one {and # more} other {and # more}}",
+      "endsWhen": "It ends when {agent} gets it.",
+      "endsWhenInFindings": "It ends when the report is in the findings.",
+      "now": "End now without report",
+      "sendThenEnd": "Send report, then end",
+      "withoutReport": "End without report"
+    },
+    "start": {
+      "new": "New session",
+      "start": "Start session",
+      "starting": "Starting…",
+      "retry": "Retry",
+      "what": "What should it do?",
+      "toolbar": "Selected text",
+      "copying": "Copying the branch",
+      "with": {
+        "copyWithBranch": "Starts with {agent}’s conversation and its own copy of the branch’s latest commit. {agent} keeps working.",
+        "copy": "Starts with {agent}’s conversation. {agent} keeps working.",
+        "selection": "Starts with your selection and {agent}’s findings, without {agent}’s conversation.",
+        "findings": "Starts with {agent}’s findings, without {agent}’s conversation."
+      },
+      "sameFolder": "It works in the same folder as {agent}.",
+      "readOnly": "It can read files, but not change them.",
+      "asksFirst": "It reads files. It asks you before it changes one.",
+      "didNotStart": "{session} didn’t start",
+      "gitFailed": "Git couldn’t copy the branch. Fix the problem below, then retry.",
+      "noteTooLong": "Shorten this to {max, number} characters or fewer.",
+      "passageTooLong": "The selection is too long. Select less text.",
+      "started": {
+        "copy": "{session} started with {agent}’s conversation.",
+        "selection": "{session} started with your selection and {agent}’s findings, without {agent}’s conversation.",
+        "findings": "{session} started with {agent}’s findings, without {agent}’s conversation."
+      },
+      "refused": {
+        "too_deep": "Sessions go ten levels deep, so this one can’t start another.",
+        "work_item_closed": "This work item is closed.",
+        "work_item_not_started": "This work item hasn’t started yet.",
+        "coordinator": "The coordinator can’t start a session.",
+        "opening_changed": "{agent} changed since you opened this. Check what the session starts with, then start it.",
+        "folder_unavailable": "Git couldn’t copy the branch. Try again.",
+        "start_request_conflict": "Couldn’t start the session. Try again.",
+        "unsupported_pick": "{agent}’s harness can’t run this model or effort. Pick another.",
+        "unknown_session": "{agent} is no longer here.",
+        "failed": "Couldn’t start the session. Try again."
+      }
+    }
   }
 }

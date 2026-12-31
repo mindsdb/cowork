@@ -14,10 +14,12 @@ import { FactoryLibraryTab } from '../library/FactoryLibraryTab';
 import type { OpenLibraryTab } from '../library/LibraryPage';
 import { FactoryStartBox } from '../start/FactoryStartBox';
 import { StartCatalogProvider } from '../start/startCatalog';
+import { NewSessionProvider } from '../subSessions/NewSessionBox';
 import { FactoryStartColumn } from './FactoryStartColumn';
 import { scopeLoad, type ProjectScope } from './projectScope';
 import type { FactoryWorkspaceProps } from './types';
 import type { Outcome, Report } from './useRestoredTabs';
+import { opensOnTerminal } from './useWorkspaceItems';
 import type { WorkspaceRoute } from './workspaceModel';
 
 export function inboxViewFor(route: WorkspaceRoute | undefined, list: InboxView, epoch?: number): InboxView {
@@ -67,7 +69,13 @@ interface Props {
 /** The view a tab shows for one step of its history. Every view reads the
     Inbox snapshot: an agent named only by its session gets its kind there. */
 export function FactoryViewContent(props: Props) {
-  return <InboxSnapshotProvider value={props.inbox.load.snapshot}><RouteView {...props} /></InboxSnapshotProvider>;
+  const { context, models, modelMeta } = props;
+  /* A session the person started opens on its own page, with this view one step back. */
+  const onSession = (agent: FactoryAgentInfo) => context.open({ kind: 'agent', id: agent.sessionId,
+    ...(agent.workItemId && { workItemId: agent.workItemId }), ...(opensOnTerminal(agent) && { section: 'terminal' as const }) });
+  return <InboxSnapshotProvider value={props.inbox.load.snapshot}>
+    <NewSessionProvider active={context.visible} models={models} modelMeta={modelMeta} onStarted={onSession}><RouteView {...props} /></NewSessionProvider>
+  </InboxSnapshotProvider>;
 }
 
 function RouteView({ route, context, inbox, projectScope = null, keysActive, storeKey, serverOnline, requests, loadProjects,

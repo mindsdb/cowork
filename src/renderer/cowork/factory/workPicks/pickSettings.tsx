@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { factoryLaunch } from '../../../platform/host';
 import { useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
@@ -49,7 +49,8 @@ export function usePickRows<Row>(scope: PickScope, load: (signal: AbortSignal) =
     );
     return () => controller.abort();
   }, [scope, load, attempt]);
-  return { rows, setRows, error, retry: () => setAttempt(count => count + 1) };
+  const retry = useCallback(() => setAttempt(count => count + 1), []);
+  return { rows, setRows, error, retry };
 }
 
 function errorKey(cause: unknown, action: 'read' | 'save'): string {
