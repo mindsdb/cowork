@@ -1337,6 +1337,89 @@ describe('coming back to a turn the page left behind (ENG-6107)', () => {
     await waitFor(() => expect(spies.fetchArtifactsStrict.mock.calls.length).toBeGreaterThan(artifactLoads));
   });
 
+  const ENDED = { messages: [
+    { id: 'user-current', role: 'user', content: 'do something' },
+    { id: 'assistant-current', role: 'assistant', content: 'All done', _turnComplete: true },
+  ] };
+
+  it('keeps trying a turn reported not running whose ending is not saved yet, and recovers it quietly', async () => {
+    spies.fetchInFlightStatus.mockResolvedValue({ in_flight: false });
+    let saved = false;
+    const handle = await drop({ code: 'stream_error' });
+    spies.fetchSession.mockImplementation(async () => (saved ? ENDED : PENDING));
+    void handle;
+    // First try (2 s): not running, and history holds no ending yet.
+    await settle(2500);
+    expect(screen.getByText(/Getting the latest updates/)).toBeInTheDocument();
+    expect(screen.queryByText('The connection was lost.')).toBeNull();
+    // The answer lands in history before the next try.
+    saved = true;
+    await settle(4500);
+    expect(await screen.findByText('All done')).toBeInTheDocument();
+    expect(screen.queryByText(/Getting the latest updates/)).toBeNull();
+    expect(screen.queryByText('The connection was lost.')).toBeNull();
+  });
+
+  it('keeps trying past a "not running, no ending yet" answer, and reattaches once the turn shows as running', async () => {
+    let running = false;
+    spies.fetchInFlightStatus.mockImplementation(async () => ({ in_flight: running }));
+    const tails = streams.filter((s) => s.kind === 'tail').length;
+    await drop({ code: 'stream_error' });
+    // First try (2 s): not running, and history holds no ending.
+    await settle(2500);
+    expect(screen.getByText(/Getting the latest updates/)).toBeInTheDocument();
+    // The turn shows as running again (a pod picking it back up).
+    running = true;
+    await settle(4500);
+    await waitFor(() => expect(streams.filter((s) => s.kind === 'tail').length).toBeGreaterThan(tails));
+    expect(screen.queryByText('The connection was lost.')).toBeNull();
+    expect(screen.queryByText(/Getting the latest updates/)).toBeNull();
+  });
+
+  it("shows the server's saved failure for the turn", async () => {
+    spies.fetchInFlightStatus.mockResolvedValue({ in_flight: false });
+    await drop({ code: 'stream_error', woke: true }, { history: { messages: [
+      { id: 'user-current', role: 'user', content: 'do something' },
+      { role: 'error', content: 'The provider rejected the request.' },
+    ] } });
+    await settle(100);
+    expect(await screen.findByText('The provider rejected the request.')).toBeInTheDocument();
+    expect(screen.queryByText(/Getting the latest updates/)).toBeNull();
+  });
+
+  it('tries at once for a page that came back, even when the turn is not running', async () => {
+    spies.fetchInFlightStatus.mockResolvedValue({ in_flight: false });
+    const strictProbes = () => spies.fetchInFlightStatus.mock.calls.filter(([cid, opts]) => cid === 'conv-a' && opts?.strict).length;
+    await drop({ code: 'stream_error', woke: true });
+    // The first try ran at once, with no wait: not running, no ending yet.
+    await settle(0);
+    expect(strictProbes()).toBe(1);
+    expect(screen.queryByText('The connection was lost.')).toBeNull();
+    // Saved by the next try, on the usual schedule.
+    spies.fetchSession.mockResolvedValue(ENDED);
+    await settle(4500);
+    expect(await screen.findByText('All done')).toBeInTheDocument();
+    expect(screen.queryByText(/Getting the latest updates/)).toBeNull();
+  });
+
+  it('stops trying, error kept, once the turn stays without an ending', async () => {
+    spies.fetchInFlightStatus.mockResolvedValue({ in_flight: false });
+    const strictProbes = () => spies.fetchInFlightStatus.mock.calls.filter(([cid, opts]) => cid === 'conv-a' && opts?.strict).length;
+    await drop({ code: 'stream_error' });
+    // Still trying, quietly, after three tries (2 + 4 + 8 s).
+    await settle(2000 + 4000 + 8000 + 500);
+    expect(strictProbes()).toBe(3);
+    expect(screen.getByText(/Getting the latest updates/)).toBeInTheDocument();
+    // Ten tries in all: then 15 s, then every 30 s.
+    await settle(15000 + 30000 * 6 + 500);
+    expect(strictProbes()).toBe(10);
+    expect(await screen.findByText('The connection was lost.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Try now' })).toBeNull();
+    const probes = spies.fetchInFlightStatus.mock.calls.filter(([cid, opts]) => cid === 'conv-a' && opts?.strict).length;
+    await settle(60000);
+    expect(spies.fetchInFlightStatus.mock.calls.filter(([cid, opts]) => cid === 'conv-a' && opts?.strict)).toHaveLength(probes);
+  });
+
   it('shows the error, with Try now, only after five tries have missed', async () => {
     spies.fetchInFlightStatus.mockRejectedValue(new Error('offline'));
     await drop({ code: 'stream_error' });
