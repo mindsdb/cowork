@@ -661,6 +661,10 @@ describe('a clash', () => {
     await settle();
     expect(clashShows()).toBe(2);
     expect(spoken.textContent).toBe('A newer version changed another paragraph that you also changed. 2 clashes are open.');
+    /* The buttons share their names, so the other side's lines tell them apart. */
+    const [one, two] = screen.getAllByRole('button', { name: 'Keep yours' });
+    expect(one).toHaveAccessibleDescription('The parser throws on an empty header.');
+    expect(two).toHaveAccessibleDescription('Retry until it works.');
     /* A status region reads a new line, and not new words in one that it showed. */
     expect(spoken.firstElementChild).not.toBe(first);
     const second = spoken.firstElementChild;

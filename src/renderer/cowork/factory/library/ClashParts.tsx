@@ -58,6 +58,12 @@ function clashWords(t: Translate, merged: MergedChanges): string {
   return t('join.clash.sections', { count: headings.length, sections });
 }
 
+/* The other side's lines of one clash, which describe its buttons: two open
+   clashes have buttons with the same names. */
+function theirsId(id: string): string {
+  return `library-clash-theirs-${encodeURIComponent(id)}`;
+}
+
 export interface ClashLineProps {
   id: string;
   version: PageVersion;
@@ -101,12 +107,13 @@ export function ClashLine({ id, version, merged, view }: ClashLineProps) {
       case 'user': return t('join.use.user', { version: version.version });
     }
   }
+  const about = { size: 'sm', onMouseDown: leaveFocus, 'aria-describedby': theirsId(id) } as const;
   return <div className="library-clash-line">
     <span>{t('join.line', { saved: savedWords(), clash: clashWords(t, merged) })}</span>
     {actions && <span className="library-clash-line__actions">
-      <Button size="sm" onMouseDown={leaveFocus} onClick={() => actions.showDiff()}>{t('join.showDiff')}</Button>
-      <Button size="sm" onMouseDown={leaveFocus} onClick={() => { actions.keepYours(id); view.focus(); }}>{t('join.keep')}</Button>
-      <Button size="sm" onMouseDown={leaveFocus} onClick={() => { actions.takeTheirs(id); view.focus(); }}>{takeWords()}</Button>
+      <Button {...about} onClick={() => actions.showDiff()}>{t('join.showDiff')}</Button>
+      <Button {...about} onClick={() => { actions.keepYours(id); view.focus(); }}>{t('join.keep')}</Button>
+      <Button {...about} onClick={() => { actions.takeTheirs(id); view.focus(); }}>{takeWords()}</Button>
     </span>}
   </div>;
 }
@@ -124,6 +131,7 @@ function sourceSegments(element: HTMLElement): RenderedSegment[] {
 }
 
 export interface TheirColumnProps extends OtherSide {
+  id: string;
   onLibraryLink?: (href: string) => void;
   view: EditorView;
 }
@@ -131,7 +139,7 @@ export interface TheirColumnProps extends OtherSide {
 /* The other side's column: the newer version's name over its lines, as the
    reader draws them or as written, with the words that differ marked. An
    image that loads in it changes its height, so the editor measures again. */
-export function TheirColumn({ version, theirs, asSource, changed, onLibraryLink, view }: TheirColumnProps) {
+export function TheirColumn({ id, version, theirs, asSource, changed, onLibraryLink, view }: TheirColumnProps) {
   const { t } = useTranslation('factoryLibrary');
   const names = useNames();
   const column = useRef<HTMLDivElement>(null);
@@ -164,8 +172,8 @@ export function TheirColumn({ version, theirs, asSource, changed, onLibraryLink,
   return <div ref={column} role="group" aria-label={label} className="library-clash__theirs">
     <div className="library-clash__head">{label}</div>
     {theirs
-      ? <div ref={text} className={`library-clash__text${asSource ? ' library-clash__source' : ''}`}>{lines}</div>
-      : <div className="library-clash__text library-clash__removed">{removedWords()}</div>}
+      ? <div ref={text} id={theirsId(id)} className={`library-clash__text${asSource ? ' library-clash__source' : ''}`}>{lines}</div>
+      : <div id={theirsId(id)} className="library-clash__text library-clash__removed">{removedWords()}</div>}
   </div>;
 }
 
@@ -182,7 +190,7 @@ export function RemovedClash({ id, merged, ...side }: RemovedClashProps) {
         <div className="library-clash__head">{t('join.yours')}</div>
         <div className="library-clash__text library-clash__removed">{t('join.removed.you')}</div>
       </div>
-      <TheirColumn {...side} />
+      <TheirColumn id={id} {...side} />
     </div>
   </>;
 }

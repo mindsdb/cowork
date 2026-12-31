@@ -53,7 +53,7 @@ function line(given: Partial<ClashLineProps> = {}) {
 
 function column(given: Partial<TheirColumnProps> = {}) {
   const element = (props: Partial<TheirColumnProps>) => <ClashActionsContext.Provider value={actions}>
-    <TheirColumn version={BUILD} theirs="Theirs." asSource={false} changed={[]} view={view} {...props} />
+    <TheirColumn id="c1" version={BUILD} theirs="Theirs." asSource={false} changed={[]} view={view} {...props} />
   </ClashActionsContext.Provider>;
   const { rerender } = render(element(given));
   return { show: (next: Partial<TheirColumnProps>) => rerender(element({ ...given, ...next })) };

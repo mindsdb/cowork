@@ -132,7 +132,7 @@ export class ClashWidget extends WidgetType {
       case 'line': return <ClashLine {...line} />;
       case 'box': return null;
       case 'head': return <YourHead id={headId(id)} />;
-      case 'theirs': return <TheirColumn {...side} />;
+      case 'theirs': return <TheirColumn id={id} {...side} />;
       case 'removed': return <RemovedClash {...line} {...side} />;
     }
   }
