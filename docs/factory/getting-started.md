@@ -240,9 +240,9 @@ A teammate's own writing register replaces the team's whole file. Put the rules 
 
 ## 12. Choose who runs each kind of work
 
-Open **Settings**, and under **Factory**, click **Kinds of work**. Each kind of work has a row: its skill, Plan's harness, model and effort, and whether it **Starts in** Manual or Auto. **Starts in** counts only while **Mode for new work items**, on the **Work** page under **Factory**, is Manual, and the **Mode** you last picked for a work item in the project comes before it. **Reset to the shipped picks** brings a row back. To change the picks for one project only, open its Project settings, and in the **Factory** section, click **Edit for this project** next to **Kinds of work**.
+Open **Settings**, and under **Factory**, click **Kinds of work**. Each kind of work has a row that shows its stages and whether it **Starts in** Manual or Auto. Click a kind to open its page. The top of the page holds Plan's harness, model and effort, and **Starts in**. **Starts in** counts only while **Mode for new work items**, on the **Work** page under **Factory**, is Manual, and the **Mode** you last picked for a work item in the project comes before it. Under the picks, each stage has a card with the skill it runs and its steps. **Change** picks another skill for the stage, and **Add a step** adds a step of your own, which can wait for your approval. To undo your changes, open the **⋯** menu and click **Reset** for that kind. To change the picks for one project only, open its Project settings, and in the **Factory** section, click **Edit for this project** next to **Kinds of work**.
 
-![Kinds of work, with the Small fix row's harness pick marked 1 and its Starts in pick marked 2](images/16-kinds-of-work.png)
+![Small fix's page in Kinds of work, with its harness pick marked 1 and its Starts in pick marked 2](images/16-kinds-of-work.png)
 
 A harness is the agent program that runs the work, and who pays for it:
 

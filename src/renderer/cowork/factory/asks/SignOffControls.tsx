@@ -49,14 +49,13 @@ function agentName(t: Translate, agent: FlowAgent): string {
 }
 
 /** The primary button's name: what the Sign off leads to, as `then` says.
- * The agent's own work that goes on reads as that work, such as Review's
- * Ask for reviews and PR review's Post review. With no `then`, it reads
- * Sign off. */
+ * The agent's own work that goes on reads as that work, such as PR
+ * review's Post review. Review's only closes its stage, so it reads Sign off,
+ * as every sign-off with no `then` does. */
 export function signOffLabel(t: Translate, flowAgent: FlowAgent, then: SignOffThen | null): string {
   if (then?.next_agent) return t('handoff.signOffTo.start.' + then.next_agent);
   if (then?.goes_on === 'draft_pr') return t('handoff.signOffTo.draftPr');
   if (then?.goes_on === 'linear_ticket') return t('handoff.signOffTo.linearTicket');
-  if (then?.goes_on === 'own_work' && flowAgent === 'review') return t('handoff.signOffTo.askForReviews');
   if (then?.goes_on === 'own_work' && flowAgent === 'pr_review') return t('handoff.signOffTo.postReview');
   return t('handoff.signOff');
 }

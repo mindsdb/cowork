@@ -305,7 +305,7 @@ describe('Editing Factory skill references in the Skills library', () => {
   it.each(['start-work', 'kickoff-ticket', 'review-own-pr', 'build-lite'])('offers Steps on %s, and says which skills use them', async label => {
     const ui = await editOwn(userEvent.setup(), label);
     expect(ui.getByRole('textbox', { name: 'Steps' })).toHaveAccessibleDescription(
-      'Only the skill that Plan, Build or Review runs uses steps. Separate steps with commas. Add (stop) to wait for an answer.');
+      'The skill that Plan, Build or Review runs uses steps, unless the kind of work has steps of its own in Settings. Separate steps with commas. Add (stop) to wait for an answer.');
   });
 
   it('shows a stored declaration on a skill whose steps no agent reads, so the user can clear it', async () => {

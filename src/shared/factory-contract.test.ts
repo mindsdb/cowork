@@ -87,6 +87,9 @@ import {
   FACTORY_DEFAULT_PICKS_PATH,
   FACTORY_MEMORY_FOLDER_PATH,
   FACTORY_SKILL_DEPENDENCIES_PATH, FACTORY_SESSION_SKILLS_PATH, FACTORY_SESSION_SKILL_FILES_PATH, PROJECT_SKILLS_OFF_HEADER,
+  AUTO_SIGN_OFF_AGENTS, FACTORY_KIND_STAGES_PATH, KIND_LOCKS, KIND_VERSION_APPLIES, KIND_VERSION_FORMS, STAGE_LOCKS, STAGE_SKILL_LOCKS,
+  STAGE_SKILL_STATES, STAGE_STEP_LABEL_MAX, STEPS_BELOW, type FactoryKindStages, type KindStage, type KindStages,
+  type KindStageStep, type KindStageWrite, type KindVersion, type StageSkill,
   FACTORY_STANDARD_PATH,
   FACTORY_STANDARDS_PATH,
   MEMORY_FOLDER_REFUSALS,
@@ -533,7 +536,8 @@ describe('the factory contract with the sidecar', () => {
   it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("matches the paired sidecar's skill adaptation header, refusal codes, forms, states and fields", () => {
     const adaptationFields = ['adaptedFrom', 'current', 'form', 'state'] as const satisfies readonly (keyof SkillAdaptation)[];
     const updateFields = ['current', 'diff'] as const satisfies readonly (keyof SkillUpdate)[];
-    const requestFields = ['declarative', 'factoryAgents', 'factoryRequires', 'factorySteps', 'form', 'teamItemId'] as const satisfies readonly (keyof SkillAdaptRequest)[];
+    const requestFields = ['declarative', 'factoryAgents', 'factoryRequires', 'factorySteps', 'factoryStepsBuild',
+      'factoryStepsReview', 'factoryStepsStartWork', 'form', 'teamItemId'] as const satisfies readonly (keyof SkillAdaptRequest)[];
     expectTypeOf<keyof SkillAdaptation>().toEqualTypeOf<(typeof adaptationFields)[number]>();
     expectTypeOf<keyof SkillUpdate>().toEqualTypeOf<(typeof updateFields)[number]>();
     expectTypeOf<keyof SkillAdaptRequest>().toEqualTypeOf<(typeof requestFields)[number]>();
@@ -1114,7 +1118,7 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
       'at = "2026-12-01T12:00:00Z"',
       'common = dict(project_id="p1", work_item_id="w1", harness="claude_code")',
       'def attempt(session_id, declaration):',
-      '    steps, _ = resolve_steps(flow_agent="start_work", work_kind="feature", declaration=declaration)',
+      '    steps, _ = resolve_steps(flow_agent="start_work", work_kind="feature", declaration=declaration, edits=False)',
       '    return SnapshotSessionRow(**common, session_id=session_id, name="Plan", flow_agent="start_work",',
       '        pick={"harness": "claude_code", "mode": "manual"}, stage_steps=steps, state="needs_you",',
       '        state_since=at, last_signal_at=at, watch_level="full", line_code="needs_you", owes_start_line=False, latest_page=None)',
@@ -1674,10 +1678,63 @@ describe('the factory launch contract with the sidecar', () => {
     const read = parseSkillPreview({ roots: [], skills: [], warnings: served, refusal: null }).warnings;
     const withReason = (warnings: FactorySkillPreview['warnings']) => warnings.map(warning => ({ ...warning, reason: warning.reason ?? null }));
     expect(withReason(read)).toEqual(withReason(served));
-    expect(served.map(warning => warning.code)).toEqual(expect.arrayContaining(['skill_stop_reserved', 'skill_steps_unused']));
+    expect(served.map(warning => warning.code)).toEqual(expect.arrayContaining(['skill_stop_reserved', 'skill_stop_replaced', 'skill_steps_unused']));
     const reasons = served.flatMap(warning => warning.reason ?? []);
     expect(reasons.length).toBeGreaterThan(0);
     expect(reasons.filter(reason => stepsReasonKey(reason) === null)).toEqual([]);
+  }, 30_000);
+
+  it.skipIf(!sidecar)("matches the paired sidecar's kinds of work, their stages and a stage's save", () => {
+    const fields = {
+      StageSkill: ['name', 'state', 'layer', 'source_name', 'replaced'] as const satisfies readonly (keyof StageSkill)[],
+      KindStage: [
+        'flow_agent', 'skill', 'factory_skill', 'steps', 'slots', 'rename_steps', 'remove_steps', 'steps_from_kind', 'steps_are_mine',
+        'steps_below', 'shared_kinds', 'steps_invalid', 'steps_lock', 'skill_lock', 'send_back_to',
+      ] as const satisfies readonly (keyof KindStage)[],
+      KindVersion: ['form', 'has_text', 'applies'] as const satisfies readonly (keyof KindVersion)[],
+      KindStages: ['work_kind', 'skill', 'version', 'reset_deletes', 'lock', 'stages'] as const satisfies readonly (keyof KindStages)[],
+      FactoryKindStages: ['project_id', 'kinds'] as const satisfies readonly (keyof FactoryKindStages)[],
+    };
+    const step: KindStageStep = { id: 'design_spec', label: 'Design spec', kind: 'stop' };
+    const writes: readonly KindStageWrite[] = [
+      { skill: 'my-review' }, { skill: null }, { steps: null, shown: [step] },
+      { steps: [{ label: 'Design spec', waits: true }, { id: 'risks', label: 'Risks', waits: false }, { id: 'draft' }],
+        shown: [{ id: 'draft', label: null, kind: 'work' }] },
+      { steps: [{ id: 'draft', label: 'Read the logs', waits: false }, { id: 'ticket_draft' }], shown: [] },
+    ];
+    /* A save the sidecar must refuse: steps without the ones shown, and a skill with them. */
+    const refused = [{ steps: null }, { steps: [{ id: 'draft' }], shown: null }, { skill: 'my-review', shown: [] }];
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from typing import get_args',
+      'from pydantic import ValidationError',
+      'from cowork.factory import kind_stage_contract as c',
+      'from cowork.factory.auto_mode import AUTO_SIGN_OFF_AGENTS',
+      'from cowork.factory.schemas import factory_api_markers',
+      'from cowork.factory.stage_steps import StageStep',
+      'from cowork.schemas.skills import AdaptedForm',
+      'names, step, writes, refused = json.loads(sys.argv[1])',
+      'def takes(write):',
+      '    try: c.KindStageWrite.model_validate(write)',
+      '    except ValidationError: return False',
+      '    return True',
+      'def takes_label(length): return takes({"steps": [{"label": "x" * length, "waits": False}], "shown": []})',
+      'def literal(model, field): return get_args(model.model_fields[field].annotation)',
+      'below, applies = literal(c.KindStage, "steps_below"), literal(c.KindVersion, "applies")',
+      'skill_locks = get_args(literal(c.KindStage, "skill_lock")[0])',
+      'print(json.dumps([c.FACTORY_KIND_STAGES_PATH, {n: list(getattr(c, n).model_fields) for n in names["models"]},',
+      '                  [get_args(v) for v in (c.StageSkillState, c.KindLock, c.StageLock)],',
+      '                  [below, [form.value for form in AdaptedForm], applies, skill_locks, sorted(AUTO_SIGN_OFF_AGENTS)],',
+      '                  [takes(write) for write in writes + refused], [takes_label(n) for n in names["label"]],',
+      '                  StageStep.model_validate(step).model_dump(), "kind-stages" in factory_api_markers()]))',
+    ].join('\n'), JSON.stringify([
+      { models: Object.keys(fields), label: [STAGE_STEP_LABEL_MAX, STAGE_STEP_LABEL_MAX + 1] }, step, writes, refused,
+    ])], { encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual([
+      FACTORY_KIND_STAGES_PATH, fields, [[...STAGE_SKILL_STATES], [...KIND_LOCKS], [...STAGE_LOCKS]],
+      [[...STEPS_BELOW], [...KIND_VERSION_FORMS], [...KIND_VERSION_APPLIES], [...STAGE_SKILL_LOCKS], [...AUTO_SIGN_OFF_AGENTS].sort()],
+      [...writes.map(() => true), ...refused.map(() => false)], [true, false], step, true,
+    ]);
   }, 30_000);
 
   /* The sidecar's restore models, each validated with a body the desktop
