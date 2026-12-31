@@ -314,5 +314,72 @@
   },
   "terminalImage": {
     "pathRefused": "이미지는 저장되었지만 폴더 경로에 입력할 수 없는 문자가 있어 추가되지 않았습니다."
+  },
+  "session": {
+    "startedFrom": "{agent}에서 시작됨",
+    "noReportYet": "{agent}에 아직 보고서를 보내지 않음",
+    "reported": "{agent}에 보고서를 보냄",
+    "reportInFindings": "보고서를 발견한 내용에 추가함",
+    "waitingForReport": "보고서를 기다리는 중",
+    "sendReport": "{agent}에 보고서 보내기",
+    "addReport": "보고서를 발견한 내용에 추가",
+    "askFailed": "보고서를 요청하지 못했습니다. 다시 시도하세요.",
+    "cannotReport": {
+      "stopped": "실행 중이 아니어서 보고서를 보낼 수 없습니다.",
+      "asks": "답변을 기다리고 있어 보고서를 보낼 수 없습니다."
+    },
+    "end": {
+      "noReport": "{agent}에 아직 보고서를 보내지 않았습니다. 어느 쪽이든 {agent} 작업은 계속됩니다.",
+      "noReportParentEnded": "아직 보고서를 작성하지 않았습니다. {agent} 작업이 종료되어 보고서는 발견한 내용에 추가됩니다.",
+      "reported": "보고서를 보냈습니다. {agent} 작업은 계속됩니다.",
+      "reportedParentEnded": "{agent}에 보고서를 보냈습니다. {agent} 작업은 종료되었습니다.",
+      "reportInFindings": "보고서가 발견한 내용에 있습니다.",
+      "filesLost": "{count, plural, other {커밋되지 않은 파일 #개가 사라집니다.}}",
+      "moreFiles": "{count, plural, other {외 #개}}",
+      "endsWhen": "{agent}에 보고서가 도착하면 종료됩니다.",
+      "endsWhenInFindings": "보고서가 발견한 내용에 추가되면 종료됩니다.",
+      "now": "보고서 없이 지금 종료",
+      "sendThenEnd": "보고서를 보낸 뒤 종료",
+      "withoutReport": "보고서 없이 종료"
+    },
+    "start": {
+      "new": "새 세션",
+      "start": "세션 시작",
+      "starting": "시작하는 중…",
+      "retry": "다시 시도",
+      "what": "무엇을 해야 하나요?",
+      "toolbar": "선택한 텍스트",
+      "copying": "브랜치 복사 중",
+      "with": {
+        "copyWithBranch": "{agent}의 대화와 브랜치 최신 커밋의 자체 사본으로 시작합니다. {agent}은(는) 계속 작업합니다.",
+        "copy": "{agent}의 대화로 시작합니다. {agent}은(는) 계속 작업합니다.",
+        "selection": "선택한 텍스트와 {agent}이(가) 발견한 내용으로 시작하며, {agent}의 대화는 포함하지 않습니다.",
+        "findings": "{agent}이(가) 발견한 내용으로 시작하며, {agent}의 대화는 포함하지 않습니다."
+      },
+      "sameFolder": "{agent}와(과) 같은 폴더에서 작업합니다.",
+      "readOnly": "파일을 읽을 수 있지만 변경할 수는 없습니다.",
+      "asksFirst": "파일을 읽습니다. 파일을 변경하기 전에 사용자에게 묻습니다.",
+      "didNotStart": "{session}이(가) 시작되지 않았습니다",
+      "gitFailed": "Git이 브랜치를 복사하지 못했습니다. 아래 문제를 해결한 다음 다시 시도하세요.",
+      "noteTooLong": "{max, number}자 이하로 줄이세요.",
+      "passageTooLong": "선택한 텍스트가 너무 깁니다. 더 적게 선택하세요.",
+      "started": {
+        "copy": "{session}이(가) {agent}의 대화로 시작했습니다.",
+        "selection": "{session}이(가) 선택한 텍스트와 {agent}이(가) 발견한 내용으로 시작했으며, {agent}의 대화는 포함하지 않습니다.",
+        "findings": "{session}이(가) {agent}이(가) 발견한 내용으로 시작했으며, {agent}의 대화는 포함하지 않습니다."
+      },
+      "refused": {
+        "too_deep": "세션은 10단계까지만 이어지므로 여기서 새 세션을 시작할 수 없습니다.",
+        "work_item_closed": "이 작업 항목은 닫혔습니다.",
+        "work_item_not_started": "이 작업 항목은 아직 시작되지 않았습니다.",
+        "coordinator": "코디네이터는 세션을 시작할 수 없습니다.",
+        "opening_changed": "이 창을 연 뒤 {agent}이(가) 변경되었습니다. 세션이 무엇으로 시작하는지 확인한 다음 시작하세요.",
+        "folder_unavailable": "Git이 브랜치를 복사하지 못했습니다. 다시 시도하세요.",
+        "start_request_conflict": "세션을 시작하지 못했습니다. 다시 시도하세요.",
+        "unsupported_pick": "{agent}의 실행 환경이 이 모델이나 추론 강도를 지원하지 않습니다. 다른 것을 선택하세요.",
+        "unknown_session": "{agent}이(가) 더 이상 없습니다.",
+        "failed": "세션을 시작하지 못했습니다. 다시 시도하세요."
+      }
+    }
   }
 }

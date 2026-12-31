@@ -496,49 +496,24 @@
   }
 }
 
-/* A part's agent nests under the agent that split the work: its dot sits
-   26px further in, and a connector runs down from the parent's dot to the
-   part's, ending in a 6px curve 10px before it. Each part's line reaches up
-   to the one before it; the first reaches into its parent's row, past the
-   parent's name line. Every row's dot sits 20px from its top. */
-.factory-wi-part {
-  position: relative;
-  --factory-wi-part-from: -1px;
+/* A part's agent nests under the agent that split the work, and a session
+   under the agent it was started from: each level's dot sits 26px further in,
+   and a connector (session-tree.css) runs down from the parent's dot to the
+   row's, ending in a 6px curve 10px before it. A row right under its parent
+   reaches into the parent's row, past its name line. Every row's dot sits
+   20px from its top. */
+.factory-wi-nested {
+  --nest-step: 26px;
+  --nest-left: 25px;
+  --nest-dot: 20px;
+  --nest-reach: 16px;
 }
-.factory-wi-part > .factory-row__line {
-  padding-left: 48px;
-}
-.factory-wi-part::before {
-  content: "";
-  position: absolute;
-  top: var(--factory-wi-part-from);
-  left: 25px;
-  box-sizing: border-box;
-  width: 13px;
-  height: calc(21px - var(--factory-wi-part-from));
-  border-bottom: 1px solid var(--line-2);
-  border-left: 1px solid var(--line-2);
-  border-bottom-left-radius: 6px;
-  pointer-events: none;
-}
-/* The line runs on past a part's dot to the next part. */
-.factory-wi-part:has(+ .factory-wi-part)::after {
-  content: "";
-  position: absolute;
-  top: 20px;
-  bottom: 0;
-  left: 25px;
-  border-left: 1px solid var(--line-2);
-  pointer-events: none;
-}
-@container factory-wi-agents (width >= 660px) {
-  .factory-wi-agent:not(.factory-wi-part) + .factory-wi-part {
-    --factory-wi-part-from: -16px;
-  }
+.factory-wi-nested > .factory-row__line {
+  padding-left: calc(22px + var(--nest-level) * 26px);
 }
 @container factory-wi-agents (width < 660px) {
-  .factory-wi-agent:not(.factory-wi-part) + .factory-wi-part {
-    --factory-wi-part-from: -39px;
+  .factory-wi-nested {
+    --nest-reach: 39px;
   }
 }
 /* The part's line: its sub-issue in the link ink's monospace, then its

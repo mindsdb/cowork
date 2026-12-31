@@ -8,6 +8,8 @@ import { createContext, useContext } from 'react';
 export interface ModelPickerCatalog {
   models: Array<{ id: string; name: string }>;
   modelMeta: Record<string, unknown> | null;
+  /** Video generation (ENG-6075): whether a video model can run, and the Settings profile. */
+  video?: { available: boolean; profile: unknown } | null;
 }
 
 export const ModelPickerContext = createContext<ModelPickerCatalog | null>(null);

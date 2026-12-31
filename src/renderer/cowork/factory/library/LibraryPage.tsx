@@ -50,6 +50,7 @@ import { PageTrayBody, usePageTrayHost, usePageWriterName } from './usePageTrayH
 import { clockTime } from './versionLabels';
 import { agentNameOf } from '../agents/agentNames';
 import { useInboxSnapshot } from '../inbox/inboxSnapshot';
+import { findingsAgent, useNewSession } from '../subSessions/newSession';
 import { updatePageItems } from './updatePageAction';
 import { acceptsFactoryShortcut, dialogOwnsFactoryKeys, remindOnZ } from '../keys/factoryKeys';
 import { shiftShortcut, shiftShortcutAria, usesMacShortcuts } from '../../lib/shortcutLabel';
@@ -581,6 +582,7 @@ function MarkdownPage({
      page with no version yet. */
   const firstReadRefused = !page && failure?.kind === 'refused' ? failure.refusal : null;
   const summary = listed || !page ? initial : page;
+  const newSession = useNewSession(findingsAgent(inbox, canonicalItem, summary.writer_session_id));
   useEffect(() => { if (page) onDisplayed(page); }, [page, onDisplayed]);
   const article = useRef<HTMLElement>(null);
   /* Anchor the reminder picker to the menu in the workspace bar. */
@@ -869,7 +871,7 @@ function MarkdownPage({
      version 0, which no read is older than. */
   function pageTray(shown: PageDetail, uncovered: boolean): ReaderTray {
     return host.readerTray({
-      canPlaceThreads: !error && shown.version >= summary.head_version && uncovered && visible,
+      newSession, canPlaceThreads: !error && shown.version >= summary.head_version && uncovered && visible,
       onToggle: togglePanel, onOpenVersion: version => setHistory({ pageId: shown.page_id, version }),
     });
   }

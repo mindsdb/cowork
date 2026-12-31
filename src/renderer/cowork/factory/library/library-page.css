@@ -286,7 +286,10 @@
    number out, as in L999. */
 .library-in-place > .markdown-content { padding-inline-end: 14px; }
 .factory-panel-card .library-in-place > .markdown-content { padding-inline-end: 24px; }
+/* The toolbar and the note box reach past a short note, over the cards
+   under it, so the editor stacks above them. */
 .library-in-place .cm-editor.cm-live-preview .cm-scroller {
+  z-index: 1;
   overflow: visible;
   container: library-in-place / inline-size;
 }

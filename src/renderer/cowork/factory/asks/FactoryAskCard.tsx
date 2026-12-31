@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { ChevronDown, MessageCircle } from 'lucide-react';
 import { currentLocale, useTranslation } from '../../../lib/i18n';
 import { isAntonRefusal, type FactoryAgentInfo, type LaunchResult } from '../../../../shared/factory-launch';
-import { claudeEffortLevels, startHarnessPath, type StartCatalog } from '../start/StartPicks';
+import { claudeEffortLevels, keepClaudeAlias, resolveClaudeAlias, startHarnessPath, type StartCatalog } from '../start/StartPicks';
 import { harnessName } from '../harness/harnessName';
 import type { LaunchOpening } from '../start/firstStart';
 import { FailedRepositories } from '../start/FailedRepositories';
@@ -74,8 +74,8 @@ import { SignOffBefore, useSignOffChecks } from './SignOffBefore';
 import { folderStoppedRedo, SentBackCards } from './SentBackCards';
 import { dropStopHereFailure, recordStopHereFailure, type StopHereFailureCause } from './stopHereFailures';
 import {
-  HandOffActions, HandOffForward, HandOffRevise, NextPicksPill, reviseLabel, reviseNote, signOffLabel, signOffTooltip, stopHereConfirmed, StopHereDialog, stopHereSkips,
-  type HandOff,
+  HandOffActions, HandOffForward, HandOffSendBack, NextPicksPill, sendBackWords, signOffLabel, signOffTooltip, stopHereConfirmed, StopHereDialog, stopHereSkips,
+  type HandOff, type SendBackReport,
 } from './SignOffControls';
 import './ask-cards.css';
 import '../start/start-box.css';
@@ -670,7 +670,7 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
     return () => { if (opener.current === openFromLine) opener.current = null; };
   }, [inLine, stageLine]);
   const [detailsTab, setDetailsTab] = useState<DetailsTab>('text');
-  /* A row's Details, opened on the note that goes with a Deny or a Revise. */
+  /* A row's Details, opened on the note that goes with a Deny or a Send back. */
   function openNote() {
     setDetailsFocus('note');
     setDetailsOpen(true);
@@ -724,7 +724,15 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
      would propose (`then.next_pick`). Null where the sidecar sent none, and
      the sidecar then decides the pick. */
   const chosenNextPick = useChosenNextPick(ask);
-  const shownNextPick = nextAgent ? chosenNextPick ?? signOffThen?.next_pick ?? null : null;
+  const nextPick = signOffThen?.next_pick;
+  /* Keep the family while the user edits effort or changes sign-in. The
+     version that came with it is only a fallback while the menu loads. */
+  const preview = nextPick && {
+    harness: nextPick.harness, launch_mode: nextPick.launch_mode, model: nextPick.model_alias ?? nextPick.model,
+    effort: nextPick.effort, ultracode: nextPick.ultracode,
+  };
+  const selectedNextPick = nextAgent ? chosenNextPick ?? preview ?? null : null;
+  const shownNextPick = selectedNextPick && resolveClaudeAlias(selectedNextPick, { models, modelMeta }, nextPick?.model);
   /* The checks before the next agent starts, which the picks menu shows, and
      a settings file that reads as unknown, which keeps the primary off
      (SignOffBefore). */
@@ -965,8 +973,16 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
   async function signOff(body: AskAnswer) {
     if (!sendable()) return;
     const { work_item_id: workItemId, session_id: sessionId } = ask;
+    /* Changing only effort leaves the suggested model in place. If the
+       sidecar drops it on Sign off, that model still needs confirmation. */
+    const changedTarget = chosenNextPick && preview && (chosenNextPick.model !== preview.model
+      || (chosenNextPick.harness ?? 'claude_code') !== preview.harness
+      || (chosenNextPick.launch_mode ?? 'own_login') !== (preview.launch_mode ?? 'own_login'));
+    const pick = shownNextPick && selectedNextPick?.model && selectedNextPick.model !== shownNextPick.model
+      ? { ...shownNextPick, model_alias: selectedNextPick.model } : shownNextPick;
     const start: SignOffStartRequest | null = nextAgent !== null && workItemId !== null && sessionId !== null
-      ? { ask_id: ask.ask_id, project_id: ask.project_id, work_item_id: workItemId, session_id: sessionId, next_agent: nextAgent, pick: shownNextPick, shown: nextStart.shown }
+      ? { ask_id: ask.ask_id, project_id: ask.project_id, work_item_id: workItemId, session_id: sessionId, next_agent: nextAgent,
+        pick, shown: nextStart.shown, ...(changedTarget && { changed_target: true }) }
       : null;
     if (start) requestSignOffStart({ ...start, ...(list !== undefined && { list }) });
     if (!await send(body, 'sign_off') && start) dropSignOffStart(start.ask_id);
@@ -1117,12 +1133,12 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
      pick is the suggestion in full, as a next-agent proposal's recommended_*
      fields hold it. `handoff.suggested` itself names only the fields the
      agent named, and a field it left out must still match for the tag. */
-  const nextPick = handoff?.then?.next_pick;
-  const signedOffSuggestion = handoff?.kind === 'sign_off' && handoff.suggested && nextPick
-    ? { by: handoff.flow_agent, pick: { harness: nextPick.harness, model: nextPick.model, effort: nextPick.effort, ultracode: nextPick.ultracode } }
+  const signedOffSuggestion = handoff?.kind === 'sign_off' && handoff.suggested && nextPick && preview
+    ? { by: handoff.flow_agent, pick: { ...preview, model: resolveClaudeAlias(preview, { models, modelMeta }, nextPick.model).model } }
     : null;
   const nextPicks = nextAgent && !tabOnly && !ask.secret ? <NextPicksPill agent={nextAgent} pick={shownNextPick} suggestion={signedOffSuggestion}
-    onPick={pick => chooseNextPick(ask, pick)} disabled={!canAnswer} models={models} modelMeta={modelMeta}
+    onPick={pick => chooseNextPick(ask, shownNextPick ? keepClaudeAlias(selectedNextPick, shownNextPick, pick) : pick)}
+    disabled={!canAnswer} models={models} modelMeta={modelMeta}
     before={nextChecks && shownNextPick && <SignOffBefore ask={ask} nextAgent={nextAgent} agent={t('writers.' + nextAgent, { ns: 'factoryLibrary' })}
       pick={shownNextPick} checks={nextChecks} startChecks={nextStart.shown.checks} workKind={workKind} workItemMode={workItemMode} />} /> : null;
   /* Under the buttons wherever they draw, once per place: the row or the
@@ -1138,6 +1154,29 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
      Render tests `handOffShown`, never the actions, whose handlers read refs. */
   let handOff: HandOff | null = null;
   let handOffShown = false;
+  /* A Send back's words, by the stage that `then` says it runs again. */
+  const sendBackTo = signOffThen?.send_back_to && handoff ? sendBackWords(t, handoff.flow_agent, signOffThen.send_back_to) : null;
+  /* What a Send back returns, which its popover shows over the note. Open
+     report opens the work item's findings page where the agent wrote its
+     report there. No page holds Plan's draft until the user signs it off, so
+     Plan's opens Details, which shows the whole draft, and so does any other
+     where this window opens no page. */
+  const reportPageId = handoff?.report_written && handoff.flow_agent !== 'start_work' ? snapshotItem?.findings_page_id : null;
+  const sendBackReport: SendBackReport | null = sendBackTo && handoff && ask.summary.trim() ? {
+    heading: t(handoff.flow_agent === 'start_work' ? 'handoff.sendBackTo.draft' : 'handoff.sendBackTo.report',
+      { agent: t('writers.' + handoff.flow_agent, { ns: 'factoryLibrary' }) }),
+    at: ask.opened_at,
+    text: ask.summary,
+    onOpen: () => {
+      if (reportPageId && onOpenPage) {
+        onOpenPage({ id: reportPageId, projectId: ask.project_id, ...(ask.work_item_id && { workItemId: ask.work_item_id }) });
+        return;
+      }
+      setDetailsTab('text');
+      setDetailsFocus(null);
+      setDetailsOpen(true);
+    },
+  } : null;
   /* Whether the secondary action sends a sign-off back, or a Codex tab
      writer's plan with Keep planning, so the note box shows. */
   let sendsBack = false;
@@ -1309,25 +1348,28 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
         onClick: () => void signOff({ decision: 'sign_off', opened_seq: openedSeq }) };
       actions.primary = primary;
       /* Send back shows where `then` names the stage it runs again, and is
-         named for that stage, such as Revise plan. Without `then`, Plan and
-         the agents that write code take it, as Send back. */
-      const sendBackTo = signOffThen?.send_back_to ?? null;
-      sendsBack = signOffThen ? sendBackTo !== null : handoff.flow_agent === 'start_work' || writesCode(handoff.flow_agent);
-      const revise: HandOff['revise'] = sendsBack ? { label: sendBackTo ? reviseLabel(t, sendBackTo) : t('handoff.sendBack'),
+         named for that stage, such as Send back to Plan. Without `then`, Plan
+         and the agents that write code take it, as Send back. On the card and
+         in Details, one button opens the note box and then sends the note, so
+         its words change as the box opens. */
+      sendsBack = signOffThen ? signOffThen.send_back_to !== null : handoff.flow_agent === 'start_work' || writesCode(handoff.flow_agent);
+      const sendNote = () => void send({ decision: 'send_back', opened_seq: openedSeq, note });
+      const sendBack = sendsBack ? {
+        label: editingNote ? sendBackTo?.send ?? t('handoff.rerun') : sendBackTo?.open ?? t('handoff.sendBack'),
         disabled: !canAnswer || (editingNote && (!note.trim() || noteTooLong)),
         offReason: offReason ?? (editingNote ? t(noteTooLong ? 'handoff.noteLimit' : 'handoff.noteFirst') : undefined),
-        onClick: () => editingNote ? void send({ decision: 'send_back', opened_seq: openedSeq, note }) : setEditingNote(true) } : null;
+        onClick: () => editingNote ? sendNote() : setEditingNote(true) } satisfies ActionSpec : null;
       /* Stop here takes Plan's draft as Sign off does, so a draft that
          is missing holds both. */
       const stopHereAction = stopHereSkipped.length > 0
         ? { label: t('handoff.stopHere.action'), disabled: !canAnswer || draftMissing,
           offReason: offReason ?? (draftMissing ? t('handoff.noReport') : undefined), onClick: () => setStopping(true) } satisfies ActionSpec : null;
-      actions.secondary = revise;
+      actions.secondary = sendBack;
       actions.overflow = [stopHereAction];
-      /* The row's and the line's Revise send the note from its popover. */
-      const reviseBox = sendsBack && sendBackTo ? { ...reviseNote(t, sendBackTo), canAnswer, note, onNote: setNote, tooLong: noteTooLong,
-        onSend: () => void send({ decision: 'send_back', opened_seq: openedSeq, note }) } : null;
-      handOff = { revise, note: reviseBox, picks: nextPicks, primary };
+      /* The row's and the line's Send back sends the note from its popover. */
+      handOff = { sendBack: sendBack && sendBackTo && { ...sendBack, tooltip: sendBackTo.keeps },
+        note: sendBackTo && { canAnswer, words: sendBackTo, report: sendBackReport, note, onNote: setNote, tooLong: noteTooLong, onSend: sendNote },
+        picks: nextPicks, primary };
       handOffShown = signOffThen !== null;
     }
   }
@@ -1637,8 +1679,6 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
   const notNow = next && openedSeq && open ? () => void send({ decision: 'not_now', opened_seq: openedSeq, memory_level: memoryLevel }) : undefined;
   const startReady = canAnswer && (!route || answerableNow(route));
   const startWaits = offReason ?? (startReady ? undefined : route?.queue_blocked ? earlierAskFirst : t('actionBusy'));
-  /* A Revise's note box names the stage it runs again: "Note for Plan", "What should Plan change?". */
-  const revise = sendsBack && signOffThen?.send_back_to ? reviseNote(t, signOffThen.send_back_to) : null;
   /* What the card holds under its headings. In a row's Details, the
      hand-off or plan text and the next agent's Start take their own places. */
   const restContent = <>
@@ -1684,12 +1724,13 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
               {planNoteTooLong && <p role="alert" id={radioGroupId + '-note-limit'}>{t('handoff.noteLimit')}</p>}
             </>}
             {editingNote && (sendsBack || deniesWithNote) && <>
-              <label className="factory-ask__question">{revise?.label
+              <label className="factory-ask__question">{sendBackTo?.note
                 ?? t(deniesWithNote ? 'asks.permission.note' : keepsPlanning ? 'asks.plan.keepPlanningNote' : 'handoff.note')}
-                <Textarea ref={noteInput} className="factory-ask__note-input text-sm" rows={revise ? 4 : 2} placeholder={revise?.placeholder} aria-invalid={noteTooLong}
-                  aria-describedby={noteTooLong ? radioGroupId + '-note-limit' : undefined} disabled={!canAnswer} value={note} onChange={setNote} />
+                <Textarea ref={noteInput} className="factory-ask__note-input text-sm" rows={sendBackTo ? 4 : 2} placeholder={sendBackTo?.placeholder} aria-invalid={noteTooLong}
+                  aria-describedby={[noteTooLong && radioGroupId + '-note-limit', sendBackTo && radioGroupId + '-note-keeps'].filter(Boolean).join(' ') || undefined} disabled={!canAnswer} value={note} onChange={setNote} />
               </label>
               {noteTooLong && <p role="alert" id={radioGroupId + '-note-limit'}>{t('handoff.noteLimit')}</p>}
+              {sendBackTo && <p id={radioGroupId + '-note-keeps'} className="factory-ask__quiet">{sendBackTo.keeps}</p>}
             </>}
             {!row && autoHold}
             {proposalShown && !row && sentBackCards}
@@ -1955,7 +1996,7 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
        agent's plan offers Approve plan, with the input the user typed in
        Details, and Keep planning waits in Details. A sign-off whose `then`
        the sidecar sent carries its hand-off's buttons (HandOffActions):
-       Revise, which opens its note in a popover under it, Stop here, and the
+       Send back, which opens its note in a popover under it, Stop here, and the
        primary named for the next stage, joined to that stage's picks pill,
        whose one click signs off and starts it. Plan's draft with
        no `then` offers no Sign off on its row: its row's Review and sign off
@@ -2044,11 +2085,11 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
           {t('asks.rows.reviewSignOff')}<kbd aria-hidden="true" className="ml-1 text-xs opacity-75">⌘↵</kbd></Button>,
         proposalShown && !startOff && <RowStartButton key="start" state={startState} content={detailsContent} onReview={reviewStart} label={startLabel} />,
       ];
-    /* A row too narrow for Revise holds it in ⋯, and there it opens Details
+    /* A row too narrow for Send back holds it in ⋯, and there it opens Details
        on the note, since the menu's item has no popover to hang one from. */
-    const folding: AskButtonsProps['folding'] = errorMessage === null && handOffShown && sendsBack && handOff?.revise ? {
-      button: <HandOffRevise handOff={handOff} describedBy={describedBy} notePopover />,
-      item: { label: handOff.revise.label, disabled: !canAnswer, offReason, onClick: () => { setEditingNote(true); openNote(); } },
+    const folding: AskButtonsProps['folding'] = errorMessage === null && handOffShown && sendBackTo ? {
+      button: <HandOffSendBack handOff={handOff} describedBy={describedBy} notePopover />,
+      item: { label: sendBackTo.open, disabled: !canAnswer, offReason, onClick: () => { setEditingNote(true); openNote(); } },
     } : null;
     /* The note that says what Allow lets Codex do, and the line under the
        row that says why the answers are off, show in place of a Claude Code

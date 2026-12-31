@@ -73,7 +73,9 @@ export function useRunningPicks({ sessionId, harness, row, hosted }: {
   sessionId: string; harness: HostedHarness; row: InboxAgent | null | undefined; hosted: HostedAgentInfo | null;
 }): RunningPicks {
   const source = agentPicks(harness, row, hosted);
-  const sourceKey = JSON.stringify([source.model, source.effort, source.ultracode]);
+  /* A new launch can resolve a saved alias to the very same version the
+     previous launch ran. Its report still replaces the saved alias. */
+  const sourceKey = JSON.stringify([hosted?.launchSeq, source.model, source.effort, source.ultracode]);
   const [saved, setSaved] = useState<{ readonly picks: SessionPicks; readonly over: string } | null>(null);
   const pick: FactoryStartPick = saved?.over === sourceKey ? { ...source, ...saved.picks } : source;
   const [saving, setSaving] = useState(false);

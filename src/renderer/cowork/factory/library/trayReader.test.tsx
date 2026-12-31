@@ -798,6 +798,28 @@ describe('Capture from the reader', () => {
     expect(vi.mocked(openCapture).mock.calls[0][0]).toMatchObject({ quote: long, origin: { page_id: 'pg', line: 3 } });
   });
 
+  it('starts a session from the selected findings under ⋯, and offers none on another page', async () => {
+    const user = userEvent.setup();
+    const open = vi.fn();
+    const reader = (tray: ReaderTray) => <LibraryReader pageId="pg" text={TEXT} version={3} loadPage={noPage} tray={tray} />;
+    const { container, rerender } = render(reader(fakeTray({ newSession: { offReason: undefined, open } })));
+    const more = async () => {
+      await act(async () => {
+        select(container, 'runs passed');
+        document.dispatchEvent(new Event('selectionchange'));
+      });
+      await user.click(within(screen.getByRole('toolbar', { name: 'Selection' })).getByRole('button', { name: 'More actions' }));
+      return screen.findAllByRole('menuitem');
+    };
+    expect((await more()).map(item => item.textContent)).toEqual([expect.stringMatching(/^To-do/), 'New session']);
+    await user.click(screen.getByRole('menuitem', { name: 'New session' }));
+    expect(open).toHaveBeenCalledExactlyOnceWith(expect.any(DOMRect), { text: 'runs passed', source: 'findings' }, { range: expect.any(Range) });
+    expect(screen.queryByRole('toolbar')).toBeNull();
+    rerender(reader(fakeTray()));
+    expect(await more()).toHaveLength(1);
+    await user.keyboard('{Escape}');
+  });
+
   it('opens Capture from the selection toolbar’s To-do and hides the toolbar', async () => {
     const user = userEvent.setup();
     const tray = fakeTray();

@@ -17,16 +17,26 @@ export const ARTIFACT_HOST_FRAME_SOURCES: readonly string[] = ['https://*.mindsh
 const CSP_META = /(<meta\s+http-equiv="Content-Security-Policy"\s+content=")([^"]*)(")/i;
 const FRAME_DIRECTIVES = ['frame-src', 'child-src'];
 
+// What each widened directive takes: the frame the artifact domain, and media
+// the draft hosts alone, where a web <video> plays a video artifact or a
+// generated clip from a signed link (ENG-6072).
+const WIDENED: ReadonlyArray<readonly [string, readonly string[]]> = [
+  ...FRAME_DIRECTIVES.map((name) => [name, ARTIFACT_HOST_FRAME_SOURCES] as const),
+  ['media-src', DRAFT_LINK_ORIGINS],
+];
+
 function directiveName(part: string): string {
   return part.trim().split(/\s+/)[0].toLowerCase();
 }
 
 /**
- * Lets the web page's preview frame load the artifact domain: appends
- * ARTIFACT_HOST_FRAME_SOURCES to the frame-src and child-src directives of the
- * page's CSP meta tag and changes nothing else. Only the hosted web build
- * applies it (vite.config.ts), so the self-hosted and white-label pages built
- * from the same template never name the artifact domain.
+ * Lets the web page's preview frame load the artifact domain and its media
+ * play from the draft hosts: appends ARTIFACT_HOST_FRAME_SOURCES to the
+ * frame-src and child-src directives of the page's CSP meta tag and
+ * DRAFT_LINK_ORIGINS to its media-src, and changes nothing else. Only the
+ * hosted web build applies it (vite.config.ts), so the self-hosted and
+ * white-label pages built from the same template never name the artifact
+ * domain.
  *
  * Refuses a missing or duplicate meta tag or directive, and a source the policy
  * already lists, so a changed template fails the build instead of shipping a
@@ -39,24 +49,24 @@ export function withDraftLinkFrameSources(html: string): string {
     throw new Error('The web page needs exactly one Content-Security-Policy meta tag to take the artifact domain.');
   }
   const policy = meta[2];
-  for (const origin of ARTIFACT_HOST_FRAME_SOURCES) {
+  for (const origin of [...ARTIFACT_HOST_FRAME_SOURCES, ...DRAFT_LINK_ORIGINS]) {
     if (policy.includes(origin)) {
       throw new Error(`The web page's Content-Security-Policy already lists ${origin}.`);
     }
   }
   const parts = policy.split(';');
-  for (const name of FRAME_DIRECTIVES) {
+  for (const [name] of WIDENED) {
     if (parts.filter((part) => directiveName(part) === name).length !== 1) {
       throw new Error(`The web page's Content-Security-Policy needs exactly one ${name} directive to take the artifact domain.`);
     }
   }
 
-  const sources = ARTIFACT_HOST_FRAME_SOURCES.join(' ');
   const widened = parts
     .map((part) => {
-      if (!FRAME_DIRECTIVES.includes(directiveName(part))) return part;
+      const sources = WIDENED.find(([name]) => name === directiveName(part))?.[1];
+      if (!sources) return part;
       const body = part.trimEnd();
-      return `${body} ${sources}${part.slice(body.length)}`;
+      return `${body} ${sources.join(' ')}${part.slice(body.length)}`;
     })
     .join(';');
   return html.replace(CSP_META, (_tag, start: string, _policy: string, end: string) => `${start}${widened}${end}`);

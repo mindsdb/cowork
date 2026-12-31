@@ -33,7 +33,7 @@ import { RadioGroup as BaseRadioGroup } from '@base-ui/react/radio-group';
 import { Radio as BaseRadio } from '@base-ui/react/radio';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { Check } from 'lucide-react';
-import type { ReactNode } from 'react';
+import type { KeyboardEvent, MouseEvent, ReactNode } from 'react';
 import { cn } from '../../lib/cn';
 
 const indicatorVariants = cva(
@@ -101,6 +101,8 @@ export interface RadioProps extends VariantProps<typeof indicatorVariants>, Vari
   indicator?: 'start' | 'end' | 'check';
   className?: string;
   'aria-label'?: string;
+  onClick?: (event: MouseEvent<HTMLElement>) => void;
+  onKeyDown?: (event: KeyboardEvent<HTMLElement>) => void;
 }
 
 export function Radio({ value, disabled, size, variant, indicator = 'start', children, className, ...rest }: RadioProps) {

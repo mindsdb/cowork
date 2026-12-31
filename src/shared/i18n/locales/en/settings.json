@@ -334,7 +334,13 @@
       "planningSubtitle": "Used for reasoning, orchestration, and responses.",
       "codingSubtitle": "Used for scratchpad code generation.",
       "image": "Image model",
-      "imageSubtitle": "Used to generate and edit images."
+      "imageSubtitle": "Used to generate and edit images.",
+      "video": "Video model",
+      "videoSubtitle": "Used to generate video clips.",
+      "music": "Music model",
+      "musicSubtitle": "Used for generated music in videos.",
+      "voiceover": "Voice-over voice",
+      "voiceoverSubtitle": "The default voice for video voice-overs."
     },
     "providerLabel": "Provider:",
     "modelLabel": "Model:",
@@ -372,7 +378,32 @@
     "modelBudgetReached": "{model} can't run because a budget covering it is used up.",
     "viewBudgets": "View budgets",
     "imageModelNeedsMindsHub": "Image generation runs on MindsHub. Add it under LLM Providers to choose an image model.",
-    "imageModelHint": "Pick the model used to generate images."
+    "imageModelHint": "Pick the model used to generate images.",
+    "video": {
+      "modelHint": "Pick the model used to generate video clips.",
+      "enabled": "Video generation",
+      "reasons": {
+        "video_disabled": "Video generation is turned off for your organization.",
+        "not_on_mindshub": "Video generation runs on MindsHub. Add it under LLM Providers to choose a video model.",
+        "no_video_model": "No video model is available yet. One appears here once MindsHub lists it.",
+        "zdr_restricted": "Video generation is off: your organization requires zero data retention, which video models don't offer.",
+        "zdr_unknown": "Video generation is unavailable right now: zero data retention could not be checked. Try again shortly."
+      },
+      "costNote": "Generation is billed per second of video and isn't covered by zero data retention.",
+      "tryIt": "Generate a clip"
+    },
+    "showMore": "Show more",
+    "showLess": "Show less",
+    "zdrGenerationOff": "Image, video, music and voice-over generation are off because your organization uses zero data retention.",
+    "music": {
+      "enabled": "Music generation",
+      "unavailable": "Generated music needs MindsHub and isn't available for this account.",
+      "modelHint": "The model generated music runs on"
+    },
+    "voiceover": {
+      "automatic": "Chosen for each video",
+      "change": "Change"
+    }
   },
   "memory": {
     "title": "Memory",
@@ -581,7 +612,13 @@
     "voiceHelp": "Pick one to hear it. {agent} says a short line in each new voice.",
     "zdrSubtitle": "Off while zero data retention is on.",
     "floatingTitle": "Show widgets as floating windows",
-    "floatingHelp": "Widgets from a call open in their own window on the desktop. Off shows them in the app only."
+    "floatingHelp": "Widgets from a call open in their own window on the desktop. Off shows them in the app only.",
+    "change": "Change",
+    "librarySubtitle": "Play a sample, then pick the voice calls speak in.",
+    "groups": {
+      "gptLive": "GPT-Live",
+      "elevenlabs": "ElevenLabs"
+    }
   },
   "factoryWork": {
     "title": "Work",
@@ -606,7 +643,7 @@
       },
       "mode": {
         "label": "Mode for new work items",
-        "description": "Manual needs you at every ask. Auto starts each next agent on its suggested picks, approves the plans of Build, Debug and Review and signs off their work, and answers a question with the option its agent suggests. It needs you for Plan’s draft, for what reaches other people, for an ask its rules don’t cover, and for a failure. Auto starts and answers only on MindsHub: it starts no agent on your own Claude or ChatGPT sign-in, and it answers nothing such an agent asks. On any sign-in, each Claude Code agent of an Auto work item starts in Claude Code’s auto mode, which decides the asks it can. Linear, GitHub and push still need you."
+        "description": "Manual needs you at every ask. Auto starts each next agent on its suggested picks, approves the plans of Build, Debug and Review and signs off their work, and answers a question with the option its agent suggests. It needs you for Plan’s draft, for what reaches other people, for an ask its rules don’t cover, and for a failure. Auto starts and answers only on MindsHub: it starts no agent on your own Claude or ChatGPT sign-in, and it answers nothing such an agent asks. On any sign-in, each Claude Code agent of an Auto work item starts in Claude Code’s auto mode, which decides the asks it can. With Auto here, every new work item starts in Auto, whatever its kind of work says, and each project’s Claude Code coordinator starts in Claude Code’s auto mode. A coordinator’s questions and plans still need you. Picking Manual for one work item counts for that one only. Writes to Linear and GitHub, and pushes, still need you."
       },
       "readFailed": "Couldn’t read the work settings.",
       "retry": "Try again",

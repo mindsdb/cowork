@@ -1,15 +1,9 @@
 /*
- * Tells the sidecar which models the default harness's model menu lists,
- * and the effort levels the Start box offers for each, since the
- * coordinator's `work_item_suggest` takes only a model from that menu and
- * the sidecar keeps no catalog of its own: it maps a suggestion's depth with
- * the model's levels, as the window does (coordinatorSuggestion.ts). The
- * menu is the Start box's Claude Code menu (claudeMenuModelIds), the first
- * harness the Start box launches on this build, and each model's levels are
- * the ones its effort menu offers (startEffortLevels), empty where the
- * window doesn't know them. The window sends it whenever the catalog loads
- * or changes, and again each time the event stream opens, since the stream
- * may open on a sidecar that restarted.
+ * Send the sidecar the versioned models Claude Code can run on MindsHub
+ * and the effort levels the Start box offers for each. The sidecar uses
+ * this catalog for suggestions and to resolve aliases on MindsHub, even
+ * when the window currently shows the user's own Claude sign-in. Send
+ * again at each stream open in case the sidecar restarted.
  */
 import { useEffect, useMemo } from 'react';
 import { FACTORY_MODEL_MENU_PATH, type FactoryModelMenu } from '../../../../shared/factory-contract';
@@ -19,7 +13,7 @@ import { authFetch } from '../../api';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import { factoryRouteUrl } from '../factoryRead';
 import { SUGGESTION_HARNESS } from './coordinatorSuggestion';
-import { claudeMenuModelIds, startEffortLevels, type StartCatalog } from './StartPicks';
+import { claudeCodeModels, startEffortLevels, type StartCatalog } from './StartPicks';
 
 const LOGGER = 'renderer.factory';
 
@@ -28,8 +22,8 @@ const LOGGER = 'renderer.factory';
 export function modelMenu(models: readonly ModelPickerSource[], meta: StartCatalog['modelMeta']): FactoryModelMenu {
   return {
     harness: SUGGESTION_HARNESS,
-    models: claudeMenuModelIds(models, meta).map(id => ({
-      id, efforts: [...startEffortLevels({ harness: SUGGESTION_HARNESS, model: id, effort: null, ultracode: false }, meta)],
+    models: [...claudeCodeModels(models, meta).keys()].map(id => ({
+      id, efforts: [...startEffortLevels({ harness: SUGGESTION_HARNESS, launch_mode: 'mindshub', model: id, effort: null, ultracode: false }, meta)],
     })),
   };
 }
@@ -66,6 +60,15 @@ export async function putModelMenu(menu: FactoryModelMenu): Promise<boolean> {
    later menu always wins over an earlier one. putModelMenu never throws. */
 let sending: Promise<unknown> = Promise.resolve();
 
+/* A mounted Start or Settings pane may have read its picks before the
+   sidecar had a menu, or while it held an older release of a family. */
+const readers = new Set<() => void>();
+
+export function subscribeStoredModelMenu(reader: () => void) {
+  readers.add(reader);
+  return () => { readers.delete(reader); };
+}
+
 /* Sends the menu while Factory is on and the shell runs Claude Code tabs:
    once for each list of models and levels, and again at each stream open
    (`streamOpens`). */
@@ -83,7 +86,13 @@ export function useModelMenuSync({ enabled, models, modelMeta, streamOpens }: St
     let retry: ReturnType<typeof setTimeout> | undefined;
     function send(tries: number) {
       sending = sending.then(async () => {
-        if (await putModelMenu(menu) || !newest || tries >= RETRY_MS.length) return;
+        if (await putModelMenu(menu)) {
+          if (newest) {
+            for (const reader of [...readers]) reader();
+          }
+          return;
+        }
+        if (!newest || tries >= RETRY_MS.length) return;
         retry = setTimeout(() => send(tries + 1), RETRY_MS[tries]);
       });
     }

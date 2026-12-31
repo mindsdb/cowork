@@ -33,6 +33,20 @@ describe('connectViaWebRedirect', () => {
     vi.restoreAllMocks();
   });
 
+  it('closes the popup without starting OAuth when the service ID is numeric', async () => {
+    const close = vi.fn();
+    window.open.mockReturnValueOnce({ location: {}, close });
+    apiMock.fetchConnector.mockResolvedValueOnce({
+      form: { methods: [{ id: 'mcp', oauth: { service_id: 42 } }] },
+    });
+    apiMock.startConnectorOAuth.mockResolvedValue(null);
+
+    await expect(connectViaWebRedirect('notion', 'Notion')).rejects.toThrow('No OAuth configuration for Notion.');
+
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(apiMock.startConnectorOAuth).not.toHaveBeenCalled();
+  });
+
   it('records the connection once with the connector id on success', async () => {
     apiMock.pollConnectorOAuth.mockResolvedValueOnce({ status: 'pending' }).mockResolvedValue({ status: 'success' });
 

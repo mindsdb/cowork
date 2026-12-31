@@ -181,6 +181,21 @@ describe('the go check', () => {
     expect(parseGoCheckAnswer({ ...engineAnswer, launch_mode: 'own_login' }, SESSION, 'codex_engine')).toBeNull();
   });
 
+  it("takes a sub-session's launch facts exactly with a sub-session, on a go and a relaunch", () => {
+    const facts = { parent_session_id: 'p1', fork_of: HARNESS_ID, fork_config_dir: '/Users/me/.claude-work', parent_folders: ['/w/parent'], may_write: true };
+    const read = (sub_session: unknown, flow_agent = 'sub_session') => [
+      parseGoCheckAnswer({ ...yes(), flow_agent, sub_session }, SESSION), parseRelaunchAnswer({ ...relaunched(), flow_agent, sub_session }, SESSION),
+    ];
+    for (const answer of read(facts)) expect(answer?.sub_session).toEqual(facts);
+    for (const answer of read({ ...facts, fork_of: null, fork_config_dir: null, parent_folders: [], may_write: false })) expect(answer).not.toBeNull();
+    for (const answer of read(undefined, 'build')) expect(answer).not.toHaveProperty('sub_session');
+    for (const wrong of [
+      undefined, null, { ...facts, parent_session_id: '' }, { ...facts, fork_of: 'last' }, { ...facts, fork_config_dir: 'relative' },
+      { ...facts, parent_folders: ['relative'] }, { ...facts, parent_folders: undefined }, { ...facts, may_write: 'yes' },
+    ]) expect(read(wrong)).toEqual([null, null]);
+    expect(read(facts, 'build')).toEqual([null, null]);
+  });
+
   it.each([false, true])('keeps the hooks lock %s of a go and a relaunch', (hooks_locked) => {
     expect(parseGoCheckAnswer({ ...yes(), hooks_locked }, SESSION)).toMatchObject({ hooks_locked });
     expect(parseRelaunchAnswer({ ...relaunched(), hooks_locked }, SESSION)).toMatchObject({ hooks_locked });

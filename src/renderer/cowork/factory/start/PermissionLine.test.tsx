@@ -42,7 +42,7 @@ const reading = (value: ClaudePermissionReading | CodexPermissionReading): Permi
 describe('the Claude Code line', () => {
   const manualLine = (agent: string) => `${agent} starts in Claude Code’s default mode, so its permission asks come to the Inbox.`;
   const autoLine = (agent: string) =>
-    `${agent} starts in Claude Code’s auto mode, which decides the asks it can. Linear, GitHub and push still ask in the Inbox.`;
+    `${agent} starts in Claude Code’s auto mode, which decides the asks it can. Writes to Linear and GitHub, and pushes, still ask in the Inbox.`;
 
   it('names default mode on Manual, with no pick and no warning', () => {
     show(reading(claude()));

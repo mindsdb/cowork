@@ -128,14 +128,7 @@
     "sentBack": {
       "group": "Votre note et la raison pour laquelle {agent} n’a pas démarré",
       "noteTitle": "Votre note pour la prochaine exécution",
-      "revised": {
-        "start_work": "Vous avez révisé le plan lors du transfert · {time}",
-        "build": "Vous avez révisé le build lors du transfert · {time}",
-        "review": "Vous avez révisé la revue lors du transfert · {time}",
-        "debug": "Vous avez révisé le débogage lors du transfert · {time}",
-        "answer": "Vous avez révisé la réponse lors du transfert · {time}",
-        "pr_review": "Vous avez révisé la revue de PR lors du transfert · {time}"
-      },
+      "sent": "Vous avez renvoyé le travail à « {agent} » · {time}",
       "refusedTitle": "La nouvelle exécution de {agent} n’a pas démarré",
       "extraFolder": "L’un des dossiers supplémentaires du projet est manquant, a été déplacé ou est illisible : {folder}. Redémarrez {agent} une fois le dossier revenu.",
       "extraFolderUnnamed": "L’un des dossiers supplémentaires du projet est manquant, a été déplacé ou est illisible. Redémarrez {agent} une fois le dossier revenu.",
@@ -152,6 +145,18 @@
     "notNow": "Pas maintenant",
     "signOff": "Valider",
     "sendBack": "Renvoyer",
+    "sendBackTo": {
+      "open": "Renvoyer à « {agent} »",
+      "note": "Note pour la nouvelle exécution de « {agent} »",
+      "placeholder": "Que doit changer « {agent} » ?",
+      "send": "Relancer « {agent} »",
+      "keepsDraft": "« {agent} » lance une nouvelle exécution et reprend ce brouillon avec votre note.",
+      "keepsCommits": "« {agent} » lance une nouvelle exécution sur cette branche. Les commits sont conservés, et un nouveau plan précède le code.",
+      "keepsCommitsThen": "« {agent} » lance une nouvelle exécution sur cette branche. Les commits sont conservés, et un nouveau plan précède le code. « {next} » s’exécute de nouveau après votre validation de « {agent} ».",
+      "draft": "Brouillon de « {agent} »",
+      "report": "Rapport de « {agent} »",
+      "openReport": "Ouvrir le rapport"
+    },
     "signOffTo": {
       "start": {
         "start_work": "Lancer « Planification »",
@@ -167,16 +172,6 @@
       "postReview": "Publier la revue"
     },
     "signOffStarts": "Valider « {agent} » et lancer « {next} »",
-    "revise": {
-      "start_work": "Reprendre « Planification »",
-      "build": "Reprendre « Réalisation »",
-      "review": "Reprendre « Révision »",
-      "debug": "Reprendre « Débogage »",
-      "answer": "Reprendre « Réponse »",
-      "pr_review": "Reprendre « Revue de PR »"
-    },
-    "reviseNote": "Note pour « {agent} »",
-    "revisePlaceholder": "Que doit changer « {agent} » ?",
     "nextPicks": "Choix pour « {agent} » : {picks}",
     "nextPicksTitle": "Choix pour « {agent} »",
     "stopHere": {
@@ -212,6 +207,7 @@
       "user_default": "Vos choix par défaut",
       "harness_default": "Réglages par défaut du programme de l’agent",
       "recommended": "Recommandé pour ce programme de l’agent",
+      "previous_launch": "Les choix utilisés par l’agent précédent",
       "sent_back_attempt": "Les choix sur lesquels la tentative renvoyée s’est exécutée"
     },
     "approvedPickUnavailable": "Les choix approuvés ne sont pas disponibles avec le modèle ou l’environnement d’exécution actuel.",
@@ -276,7 +272,7 @@
       "updatePageNotInText": "L’adresse de la page n’est plus dans le texte, donc l’agent démarrerait sans elle. Rajoutez-la, puis cliquez sur Créer.",
       "notADraftTodo": "Cet élément à faire a déjà démarré ou est fermé.",
       "todoGone": "Cet élément à faire n’existe plus.",
-      "modeChanged": "Le mode du projet a changé après que cette zone l’a affiché, donc rien n’a été créé. Vérifiez le mode, puis cliquez sur Créer."
+      "modeChanged": "Le mode a changé après que cette zone l’a affiché, donc rien n’a été créé. Vérifiez le mode, puis cliquez sur Créer."
     },
     "prFixRefusals": {
       "pr_link_missing": "Collez un lien vers votre PR pour utiliser Corriger ma PR.",
@@ -307,10 +303,10 @@
     "mode": {
       "menu": "Mode de cet élément de travail",
       "pill": "Mode : {mode}",
-      "foot": "Votre choix est conservé pour ce projet.",
+      "foot": "Votre choix est conservé pour ce projet, sauf si les Paramètres démarrent les nouveaux éléments de travail en Automatique.",
       "notes": {
         "manual": "A besoin de vous à chaque demande.",
-        "auto": "Le mode auto de Claude Code décide des demandes qu’il peut. Linear, GitHub et push ont toujours besoin de vous."
+        "auto": "Le mode auto de Claude Code décide des demandes qu’il peut. Les écritures dans Linear et GitHub, ainsi que les push, ont toujours besoin de vous."
       }
     },
     "cloneBodyNamed": "{agent} travaille dans une copie locale, et ce Mac n’en a pas encore pour : {repositories}. Démarrer reste désactivé tant qu’elle manque."
@@ -1842,7 +1838,7 @@
     "start": "Démarrer le coordinateur",
     "signedOut": "Connectez-vous à Cowork pour démarrer un coordinateur.",
     "cardTitle": "Démarrer un coordinateur pour {project} ?",
-    "cardBody": "Il suit les éléments de travail de ce projet, répond à vos questions et propose des changements. Il ne change rien sans votre approbation.",
+    "cardBody": "Il suit les éléments de travail de ce projet, répond à vos questions et propose des changements pour ces éléments. Chaque proposition attend votre approbation.",
     "startFailed": "Impossible de démarrer le coordinateur. Réessayez.",
     "checkRepositories": "Vérifiez les paramètres des dépôts du projet, puis réessayez.",
     "placeholder": "Demandez au coordinateur",
@@ -2079,7 +2075,7 @@
     "for": "Pour",
     "allProjects": "tous vos projets",
     "editSkills": "Modifier dans Compétences",
-    "intro": "Chaque type de travail correspond à une compétence. Sa ligne définit les choix de « Planification » avec les mêmes menus que « Nouvel élément de travail », ainsi que le mode initial des nouveaux éléments de travail, sauf si « Nouvel élément de travail » a conservé un choix de mode pour le projet.",
+    "intro": "Chaque type de travail correspond à une compétence. Sa ligne définit les choix de « Planification » avec les mêmes menus que « Nouvel élément de travail », ainsi que le mode initial des nouveaux éléments de travail, sauf si « Nouvel élément de travail » a conservé un choix de mode pour le projet ou si « Mode des nouveaux éléments de travail » est sur Automatique.",
     "projectPriority": "La ligne propre à ce projet a priorité sur votre ligne commune à tous les projets.",
     "enginePriority": "Une ligne de ce tableau a priorité sur les réglages par défaut du mode Code du projet.",
     "kind": "Type",
@@ -2159,7 +2155,7 @@
     "untrustedSystem": "Codex ne prend plus en charge {setting}, que définit {file}, et ne démarre pas avec. Définissez {key} dans {userFile}, qui a priorité sur ce fichier.",
     "untrustedManaged": "Codex ne prend plus en charge {setting}, que définit {file}, et ne démarre pas avec. Seul un administrateur peut modifier ce fichier.",
     "askInInboxClaude": "{agent} démarre dans le mode par défaut de Claude Code, donc ses demandes d’autorisation arrivent dans la boîte de réception.",
-    "autoModeClaude": "{agent} démarre dans le mode auto de Claude Code, qui décide des demandes qu’il peut. Linear, GitHub et push demandent toujours dans la boîte de réception.",
+    "autoModeClaude": "{agent} démarre dans le mode auto de Claude Code, qui décide des demandes qu’il peut. Les écritures dans Linear et GitHub, ainsi que les push, demandent toujours dans la boîte de réception.",
     "codexAsks": "{agent} demande avant d’exécuter quoi que ce soit hors de son bac à sable, sauf ce que vos propres règles Codex autorisent. Ses demandes arrivent dans la boîte de réception.",
     "codexAuto": "{agent} démarre comme en mode Manuel : il demande avant d’exécuter quoi que ce soit hors de son bac à sable, sauf ce que vos propres règles Codex autorisent. Ses demandes arrivent dans la boîte de réception.",
     "codexManagedNever": "{agent} s’exécute sans les demandes de Codex, donc la boîte de réception n’en reçoit aucune de sa part. Un administrateur définit {setting}.",

@@ -95,7 +95,7 @@ import { WorkItemDescription, type OpenLibraryTab } from '../library/LibraryPage
 import { Chip, PanelCard, PillsRow, standingWordsKey, StateDot, ViewPill, WorkKindChip, type DotState } from '../parts';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import {
-  askWorkItemId, canMoveWorkItem, canRemindWorkItem, isDraftTodo, isOpenWorkItem, type EntryStanding, type InboxAgent, type InboxEntry, type InboxWorkItem,
+  askWorkItemId, canMoveWorkItem, canRemindWorkItem, everyAsk, isDraftTodo, isOpenWorkItem, type EntryStanding, type InboxAgent, type InboxEntry, type InboxWorkItem,
 } from './inboxModel';
 import { dueDayLabel, priorityLabel, remindedWhen, retainedLabel } from './inboxLabels';
 import { PriorityMark } from './PriorityMark';
@@ -509,6 +509,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
       <StateDot state={STANDING_DOTS[standing]} />{retainedLabel(t, entry) ?? t(standingWordsKey(standing))}
     </span>}
   </>;
+  const openAsks = everyAsk(entry).length;
   const details: [string, ReactNode][] = [
     [t('fields.id'), <CopyValue key={item.id} value={item.id} />],
     [t('fields.sources'), item.sources.length > 0 && <Lines items={item.sources.map(source =>
@@ -518,7 +519,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
     /* The count alone: each part's line, its state and why it stopped show on its row under Build. */
     [t('fields.parts'), item.parts.length > 0
       && t('fields.partsDone', { done: item.parts.filter(part => part.state === 'done' || part.state === 'merged').length, total: item.parts.length })],
-    [t('fields.openAsks'), entry.asks.length > 0 && String(entry.asks.length)],
+    [t('fields.openAsks'), openAsks > 0 && String(openAsks)],
     [t('fields.combinedFrom'), item.combined_from.length > 0 && <Lines items={item.combined_from.map(id => titleOf(id) ?? shortWorkItemId(id))} />],
   ];
   /* The Description's own props, which both of its tabs share. */

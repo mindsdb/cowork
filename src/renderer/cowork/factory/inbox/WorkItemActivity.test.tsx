@@ -290,7 +290,7 @@ describe("a description note in the panel's card", () => {
   const added = 'The API client already has a timeout setting, so the retry wraps the call and keeps that timeout.';
 
   it('puts the quote in its own row under the words, as the view does', () => {
-    const root = card(entries({}, [{ version, blocks: [{ quote: added }] }]));
+    const root = card(entries({}, [{ version, blocks: [added] }]));
     const row = root.querySelector('[data-type="description"]') as HTMLElement;
     expect(Array.from(row.children, child => child.className)).toEqual(['factory-wi-event__icon', 'factory-wi-event__text', 'factory-wi-event__more']);
     expect(row.querySelector('.factory-wi-event__more > q')?.textContent).toBe(added);

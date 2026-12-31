@@ -185,7 +185,7 @@ export class FactoryAskNotifier {
        field falls back to the summary. */
     const draftPr = readDraftPr(event.data.draft_pr);
     const linearLine = ask.kind === 'reaches_people'
-      ? this.linearAskLine(event.data.linear_write, session ? this.flowAgentLabel(session) : agent) : null;
+      ? this.linearAskLine(event.data.linear_write, session ? agentTitle(t, session) : agent) : null;
     let body = t('asks.needsYou', { agent });
     if (!ask.secret) {
       const question = this.hookQuestionHeading(ask, questions);
@@ -274,16 +274,10 @@ export class FactoryAskNotifier {
   private hookPlanReady(session: NotificationSession | undefined, item: NotificationWorkItem | undefined): string {
     const t = this.options.translate;
     if (!session) return t('asks.plan.readyNoAgent');
-    const agent = this.flowAgentLabel(session);
+    const agent = agentTitle(t, session);
     const fix = item !== undefined && session.flow_agent !== undefined
       && plansAFix(session.flow_agent, agentStep(item, this.workItemAgents(item), session));
     return t(fix ? 'asks.plan.fixReady' : 'asks.plan.ready', { agent });
-  }
-
-  /* An agent by its kind, such as Build, or by its session's name for a kind
-     this build doesn't name. */
-  private flowAgentLabel(session: NotificationSession): string {
-    return isOneOf(FLOW_AGENTS, session.flow_agent) ? this.options.translate('factoryInbox:agents.' + session.flow_agent) : session.name;
   }
 
   /* A Linear ask's summary is the sidecar's own English, so the banner reads

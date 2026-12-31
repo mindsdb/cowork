@@ -59,6 +59,8 @@ export interface ClaudeArgsInput {
   readonly name: string;
   /* The UUID Claude Code keeps this conversation under (HostedTab.harness_session_id). */
   readonly harnessSessionId: string;
+  /* The parent's conversation a sub-session starts as a copy of. */
+  readonly forkOf?: string | null;
   /* The session's folder, which holds every file the flags name. */
   readonly sessionFolder: string;
   /* null leaves the harness default: no flag. */
@@ -81,11 +83,11 @@ export interface ClaudeArgsInput {
 
 /* The conversation a launch opens: `new` starts one under the id with
    --session-id, and `resume` reopens the one Claude Code keeps under it with
-   --resume. */
-export interface ClaudeConversation {
-  readonly kind: 'new' | 'resume';
-  readonly harnessSessionId: string;
-}
+   --resume. A `new` one with `forkOf` starts as a copy of the conversation
+   that names, which Claude Code leaves as it is. */
+export type ClaudeConversation =
+  | { readonly kind: 'new'; readonly harnessSessionId: string; readonly forkOf?: string | null }
+  | { readonly kind: 'resume'; readonly harnessSessionId: string };
 
 /* Every flag of a launch but the start line. */
 export interface ClaudeSessionArgsInput {
@@ -139,6 +141,9 @@ function launchFiles(input: Pick<ClaudeSessionArgsInput, 'name' | 'conversation'
   if (!UUID_PATTERN.test(input.conversation.harnessSessionId)) {
     throw new Error(`${conversationFlag(input.conversation)} needs a lowercase UUID`);
   }
+  if (input.conversation.kind === 'new' && input.conversation.forkOf && !UUID_PATTERN.test(input.conversation.forkOf)) {
+    throw new Error('--fork-session needs the lowercase UUID of the conversation it copies');
+  }
   for (const dir of input.extraDirs) {
     if (!isAbsolute(dir) || dir.includes('\0')) throw new Error('Each --add-dir must be an absolute path');
   }
@@ -169,6 +174,7 @@ function sessionArgs(input: ClaudeSessionArgsInput, files: SessionFilePaths): Cl
 
   const args = [
     '--name', input.name,
+    ...(input.conversation.kind === 'new' && input.conversation.forkOf ? ['--resume', input.conversation.forkOf, '--fork-session'] : []),
     conversationFlag(input.conversation), input.conversation.harnessSessionId,
     '--settings', files.settings,
     ...(input.coworkTools === 'flags' ? ['--mcp-config', files.mcpConfig] : []),
@@ -190,7 +196,7 @@ export function buildClaudeSessionArgs(input: ClaudeSessionArgsInput): ClaudeArg
 }
 
 export function buildClaudeArgs(input: ClaudeArgsInput): ClaudeArgsResult {
-  const session: ClaudeSessionArgsInput = { ...input, conversation: { kind: 'new', harnessSessionId: input.harnessSessionId } };
+  const session: ClaudeSessionArgsInput = { ...input, conversation: { kind: 'new', harnessSessionId: input.harnessSessionId, forkOf: input.forkOf } };
   const files = launchFiles(session);
   if (isRefusedStartLine(input.startLine)) return { ok: false, refused: 'start_line' };
   const result = sessionArgs(session, files);

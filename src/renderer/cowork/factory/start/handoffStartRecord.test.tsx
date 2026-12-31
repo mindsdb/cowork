@@ -77,8 +77,10 @@ function next(fields: Partial<FactoryAsk> = {}): FactoryAsk {
 const firstAgent = () => next({ handoff: undefined, session_id: null, agent_name: null });
 
 type OnAnswer = FactoryAskCardsProps['onAnswer'];
+/* MindsHub lists only the Claude models its catalog holds. */
+const CLAUDE_MODELS = [{ id: 'claude-opus-5-5', name: 'Claude Opus 5.5' }, { id: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5' }];
 const cards = (row: FactoryAsk, onAnswer: OnAnswer = vi.fn(async () => STARTED), layout?: 'rows'): ReactElement =>
-  <FactoryAskCards layout={layout} asks={[row]} onAnswer={onAnswer} onOpenTerminal={vi.fn()} />;
+  <FactoryAskCards layout={layout} asks={[row]} onAnswer={onAnswer} onOpenTerminal={vi.fn()} models={CLAUDE_MODELS} />;
 /* The Start box an ask's card draws, with what its caller adds. */
 const startBox = (row: FactoryAsk, onAnswer: OnAnswer, fields: Partial<Parameters<typeof ProposalStart>[0]> = {}): ReactElement =>
   <ProposalStart ask={row} proposal={row.proposal!} startable projectId="p1" ready onAnswer={onAnswer as AnswerAsk} {...fields} />;

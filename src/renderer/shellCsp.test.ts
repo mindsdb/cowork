@@ -8,7 +8,8 @@
  * the artifact follows that host's policy, and the page only has to let the frame
  * load. The hosted build (web with the platform UI on) appends the artifact
  * domain, where draft links and published full-stack apps live, to
- * frame-src/child-src at build time, through withDraftLinkFrameSources; the
+ * frame-src/child-src, and the draft hosts to media-src (a web <video> on a
+ * signed link), at build time, through withDraftLinkFrameSources; the
  * template does not name it, because self-hosted and white-label pages are
  * built from it too.
  *
@@ -174,6 +175,14 @@ describe('shell CSP', () => {
   it.each(['frame-src', 'child-src'])('lets the desktop shell frame only its loopback server and preview listener hosts in %s', (name) => {
     expect(schemeSources(directive(desktopPage, name))).toEqual([]);
     expect(directive(desktopPage, name)).toEqual(['http://127.0.0.1:*', 'http://localhost:*', 'http://*.localhost:*']);
+  });
+
+  // A video plays from the loopback server (desktop), from a blob read with
+  // the credential (both), or, in the hosted build, from a signed draft link.
+  it('lets the shells play media from their own server, blobs and the hosted build the draft hosts', () => {
+    expect(directive(desktopPage, 'media-src')).toEqual(["'self'", 'blob:', 'http://127.0.0.1:*']);
+    expect(directive(webTemplate, 'media-src')).toEqual(["'self'", 'blob:']);
+    expect(directive(platformWebPage, 'media-src')).toEqual(["'self'", 'blob:', ...DRAFT_LINK_ORIGINS]);
   });
 
   it('lets the desktop shell open the realtime WebSocket to its own server', () => {

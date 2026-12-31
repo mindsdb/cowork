@@ -20,7 +20,7 @@ import type { WorkspaceTabs } from './useWorkspaceTabs';
 
 /* A Codex tab's trust step shows only in its Terminal, so its view opens
    there. Every other launch opens on Chat. */
-function opensOnTerminal(agent: FactoryAgentInfo): boolean {
+export function opensOnTerminal(agent: FactoryAgentInfo): boolean {
   return agent.harness === 'codex_tab' && agent.trustStep === true;
 }
 

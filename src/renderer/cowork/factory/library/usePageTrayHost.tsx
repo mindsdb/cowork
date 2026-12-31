@@ -62,7 +62,7 @@ export interface PageTrayHost {
   showThread: (sendId: string) => void;
   /* The tray for the reader or the editor of `page`. `canPlaceThreads` says
      whether its text shows the head, with nothing over it. */
-  readerTray: (at: Pick<ReaderTray, 'canPlaceThreads' | 'onToggle' | 'onOpenVersion' | 'stacksThreads'>) => ReaderTray;
+  readerTray: (at: Pick<ReaderTray, 'canPlaceThreads' | 'newSession' | 'onToggle' | 'onOpenVersion' | 'stacksThreads'>) => ReaderTray;
   /* The dialogs and the popover the tray's actions open. */
   overlays: ReactNode;
 }

@@ -28,12 +28,13 @@ import { useAgentResume } from '../cowork/factory/resume/AgentResume';
    an answered question; ?case=restart&note=markdown adds a Resume button
    that opens the stopped coordinator's note in its Resume popover, with the
    note in Markdown, and ?note=long a note the popover folds behind Details;
-   ?case=none shows the start card, ?case=states the first load, the start
-   card, the load error and Reconnecting side by side, and ?theme=light the
-   light pass. ?width=1440 sets the panel's width in px, where 440 is the
-   default, ?height=600 its height, 920 by default, and ?style=normal draws
-   it in the Normal style. The bridge names the change card's cases; ?case=change-undone
-   undoes the applied row as the page loads. */
+   ?case=none shows the start card, whose line follows ?mode=auto,
+   ?case=states the first load, the start card, the load error and
+   Reconnecting side by side, and ?theme=light the light pass. ?width=1440
+   sets the panel's width in px, where 440 is the default, ?height=600 its
+   height, 920 by default, and ?style=normal draws it in the Normal style.
+   The bridge names the change card's cases; ?case=change-undone undoes the
+   applied row as the page loads. */
 
 const params = new URLSearchParams(window.location.search);
 document.body.dataset.theme = params.get('theme') === 'light' ? 'light' : 'dark';

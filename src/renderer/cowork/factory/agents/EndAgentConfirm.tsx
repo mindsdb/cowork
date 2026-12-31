@@ -7,58 +7,19 @@
  * what is still open on it, and the end sends the ids of the asks it named,
  * so the sidecar refuses an end whose asks changed behind the confirm. The
  * Agents row's menu, the agent's page and the Inbox card for the agent's own
- * request to end all show the same body.
+ * request to end all show the same body. A session a person started from
+ * another agent's work has a dialog of its own, which offers its report first
+ * (EndSessionDialog).
  */
-import { useEffect, useReducer, useRef, useState } from 'react';
-import type { EndAgentResult } from '../../../../shared/factory-launch';
+import { useState } from 'react';
 import { useTranslation } from '../../../lib/i18n';
 import { ConfirmModal } from '../../components/ConfirmModal';
 import Button from '../../components/ui/Button';
 import { closeCheckAskLine } from '../asks/askHeading';
-import type { Translate } from '../inbox/inboxLabels';
-import { endAgent, readCloseCheck, type CloseCheck } from './agentsRequests';
-
-export type CloseCheckLoad =
-  | { state: 'loading' }
-  | { state: 'loaded'; check: CloseCheck }
-  | { state: 'failed' };
-
-/* The agent's close check, and a way to read it again. */
-export interface CloseCheckRead {
-  load: CloseCheckLoad;
-  /* Reads the check again; `load` shows loading until the new answer. */
-  reload: () => void;
-}
-
-const LOADING: CloseCheckLoad = { state: 'loading' };
-
-/* Reads the agent's close check while `enabled`. A new session id, or a
-   reload, shows loading until its own read answers, never an older one. */
-export function useCloseCheck(sessionId: string, enabled = true): CloseCheckRead {
-  const [attempt, reload] = useReducer((n: number) => n + 1, 0);
-  const [result, setResult] = useState<{ sessionId: string; attempt: number; load: CloseCheckLoad } | null>(null);
-  useEffect(() => {
-    if (!enabled) return undefined;
-    const controller = new AbortController();
-    readCloseCheck(sessionId, controller.signal).then(check => {
-      if (!controller.signal.aborted) setResult({ sessionId, attempt, load: { state: 'loaded', check } });
-    }, () => {
-      if (!controller.signal.aborted) setResult({ sessionId, attempt, load: { state: 'failed' } });
-    });
-    return () => controller.abort();
-  }, [sessionId, enabled, attempt]);
-  const load = result?.sessionId === sessionId && result.attempt === attempt ? result.load : LOADING;
-  return { load, reload };
-}
-
-/* The refusals that leave a failure line. `close_check_changed` leaves none:
-   the confirm reads the check again and waits for a second click. */
-type EndFailure = Exclude<Extract<EndAgentResult, { ok: false }>['reason'], 'close_check_changed'>;
-
-/* The failure line for each reason End agent can refuse. */
-export function endFailureLine(t: Translate, reason: EndFailure, name: string): string {
-  return reason === 'not_found' ? t('end.notFound', { name }) : t('end.failed', { name });
-}
+import { useInboxSnapshot } from '../inbox/inboxSnapshot';
+import { EndSessionDialog } from '../subSessions/EndSessionDialog';
+import { sessionAndParent } from '../subSessions/sessionReport';
+import { useCloseCheck, useEndAgent, type CloseCheckRead } from './useEndAgent';
 
 export interface EndAgentBodyProps {
   /* The agent's kind, as agentTitle names it: "Build". */
@@ -114,38 +75,6 @@ export function EndAgentBody({ name, handle, check: { load, reload }, changed, c
   </div>;
 }
 
-/*
- * Ends the agent once per click, however fast the clicks come, with the ids
- * of the asks its close check named, or null when the check failed. A
- * refusal for changed asks reads the check again and leaves End for a second
- * click. After a 404 nothing can end it, so `gone` turns End off.
- */
-export function useEndAgent(sessionId: string, name: string, check: CloseCheckRead, onEnded: () => void) {
-  const { t } = useTranslation('factoryAgents');
-  const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<EndFailure | null>(null);
-  const [changed, setChanged] = useState(false);
-  const sending = useRef(false);
-  const gone = failure === 'not_found';
-  async function end() {
-    if (sending.current || gone || check.load.state === 'loading') return;
-    const askIds = check.load.state === 'loaded' ? check.load.check.open_asks.map(ask => ask.ask_id) : null;
-    sending.current = true;
-    setBusy(true);
-    setFailure(null);
-    setChanged(false);
-    const result = await endAgent(sessionId, askIds);
-    sending.current = false;
-    setBusy(false);
-    if (result.ok) onEnded();
-    else if (result.reason === 'close_check_changed') {
-      setChanged(true);
-      check.reload();
-    } else setFailure(result.reason);
-  }
-  return { busy, changed, gone, error: failure ? endFailureLine(t, failure, name) : null, end };
-}
-
 export interface EndAgentConfirmProps {
   sessionId: string;
   /* The agent's kind, as agentTitle names it: "Build". */
@@ -165,7 +94,12 @@ export interface EndAgentConfirmProps {
 }
 
 /* Shown while mounted. Cancel calls nothing but onClose. */
-export function EndAgentConfirm({ sessionId, name, handle, coordinator, onClose, onEnded, runAgain = false }: EndAgentConfirmProps) {
+export function EndAgentConfirm(props: EndAgentConfirmProps) {
+  const session = sessionAndParent(useInboxSnapshot(), props.sessionId);
+  return session ? <EndSessionDialog session={session} onClose={props.onClose} onEnded={props.onEnded} /> : <EndOtherAgentConfirm {...props} />;
+}
+
+function EndOtherAgentConfirm({ sessionId, name, handle, coordinator, onClose, onEnded, runAgain = false }: EndAgentConfirmProps) {
   const { t } = useTranslation('factoryAgents');
   const check = useCloseCheck(sessionId);
   const ending = useEndAgent(sessionId, name, check, () => {

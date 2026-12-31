@@ -4,18 +4,15 @@ import { agentStep, newestAgentOfStep } from '../../../../shared/factory-worktre
 import type { FactoryAsk } from '../asks/types';
 import type { PageSummary, PageVersion } from '../library/pages';
 import { agent, ask, minutesAgo, snapshot, workItem, workItemUuid } from './inboxFixtures';
+import { sessionOf } from '../subSessions/sessionFixtures';
 import type { WorkItemPart } from '../workItems';
 import { buildEntries, type InboxAgent, type InboxEntry, type SessionCost } from './inboxModel';
 import {
   ACTIVITY_FILTERS, activityEntries, addedBlocks, agentGroups, costSummary, creatorAgent, inFilter, partParents,
-  pageAgent, plainLine, stageCardRows, ticketSource, versionAgent, wholeCents, wholeShares, workItemFindings, type ActivityEntry, type AddedBlock,
+  pageAgent, plainLine, stageCardRows, ticketSource, versionAgent, wholeCents, wholeShares, workItemFindings, type ActivityEntry,
 } from './workItemView';
 
 const ID = workItemUuid(12);
-
-/* A block an agent's version added, labeled at the start of `line`, the
-   first copy of it in that version's body. */
-const lineBlock = (line: string): AddedBlock => ({ quote: line });
 
 /* "Add retry to the sync job": Plan done, Build waiting on its plan
    review, an Anton agent idle. */
@@ -257,6 +254,38 @@ describe('the agents grouped by state', () => {
   });
 });
 
+describe('sessions under their agents', () => {
+  const working = agent('build', ID, { group: 'working', state: 'working' });
+
+  it('nests each session under the agent it was started from, whatever its own state, and leaves it out of the group counts', () => {
+    const idle = sessionOf('build', ID, [1], { group: 'idle', state: 'idle' });
+    const groups = agentGroups(entryOf([working, idle, sessionOf('s1', ID, [1, 2])], []), null, []);
+    expect(groups.map(({ group, rows }) => [group, rows.map(row => row.agent.session_id)])).toEqual([['working', ['build']]]);
+    expect(groups[0].rows[0].sessions.map(row => [row.agent.session_id, row.parent.session_id, row.depth, row.state.kind]))
+      .toEqual([['s1', 'build', 1, 'needs_you'], ['s2', 's1', 2, 'working']]);
+  });
+
+  it('reads Done once a session at rest sent its report', () => {
+    const reported = sessionOf('build', ID, [1], { group: 'idle', state: 'idle',
+      sub_session_report: { asked_at: null, to: 'parent', arrived_at: minutesAgo(1) } });
+    expect(agentGroups(entryOf([working, reported], []), null, [])[0].rows[0].sessions[0].state.kind).toBe('done');
+  });
+
+  it("puts a part's sessions under the part", () => {
+    const part = agent('part', ID, { part_label: 'a', group: 'working', state: 'working' });
+    const [{ rows: [row] }] = agentGroups(entryOf([working, part, sessionOf('part', ID, [1])], []), null, []);
+    expect(row.sessions).toEqual([]);
+    expect(row.parts[0].sessions.map(session => session.agent.session_id)).toEqual(['s1']);
+  });
+
+  it('gives a session its own row in Time and cost and in the open asks', () => {
+    const permission = ask('p', { kind: 'permission', session_id: 's1', work_item_id: ID });
+    const entry = entryOf([working, sessionOf('build', ID, [1], { group: 'needs_you', state: 'needs_you' })], [permission]);
+    expect(entry.asks).toEqual([]);
+    expect(activityEntries(entry, [], []).filter(row => row.type === 'ask').map(row => row.key)).toEqual(['ask:p']);
+  });
+});
+
 describe("a page's writer", () => {
   it('is its agent while the snapshot lists the session, else the name and flow agent the page recorded, else no one', () => {
     const agents = new Map([[build.session_id, build]]);
@@ -365,7 +394,7 @@ describe('the Activity timeline', () => {
 
   it('lists asks, launches, a finish, findings, agent description notes and the creation, newest first', () => {
     const entries = activityEntries(entryOf(), [page('c', 'build', 5)],
-      [{ version: version(2, { kind: 'session', id: 'build' }, 12), blocks: [lineBlock('The API client already has a timeout.')] }]);
+      [{ version: version(2, { kind: 'session', id: 'build' }, 12), blocks: ['The API client already has a timeout.'] }]);
     expect(entries.map(row => row.key)).toEqual([
       'ask:plan', 'finding:c', 'launch:anton', 'description:2', 'finish:start', 'launch:build', 'launch:start', 'created',
     ]);
@@ -518,7 +547,7 @@ describe('the Activity timeline', () => {
     expect(versionAgent(gone, agents)).toEqual({ name: 'review-3f9a', flow_agent: 'review' });
     expect(versionAgent(version(3, { kind: 'session', id: 'build' }, 5), agents)).toBe(build);
     expect(versionAgent({ ...version(4, { kind: 'session', id: 'gone' }, 5), actor_name: 'review-3f9a' }, agents)).toBeUndefined();
-    const entries = activityEntries(entryOf([], []), [], [{ version: gone, blocks: [lineBlock('Added.')] }]);
+    const entries = activityEntries(entryOf([], []), [], [{ version: gone, blocks: ['Added.'] }]);
     const description = entries.find(row => row.type === 'description');
     expect(description && description.type === 'description' && description.agent).toEqual({ name: 'review-3f9a', flow_agent: 'review' });
   });
@@ -624,34 +653,32 @@ describe('the Activity timeline', () => {
   /* An agent's version that starts with the version before it is an append,
      so all the text after that version is one block. */
   it('takes the text an append added after the version before it as one block, whichever lines it repeats', () => {
-    const quotes = (before: string, after: string) => addedBlocks(before, after).map(block => block.quote);
-    expect(quotes('Retry the sync job.\n', 'Retry the sync job.\n\n- Build: keep the timeout.\n')).toEqual(['- Build: keep the timeout.']);
-    expect(quotes('Same.', 'Same.')).toEqual([]);
-    expect(quotes('', 'First words.\n\nMore words.')).toEqual(['First words.']);
+    expect(addedBlocks('Retry the sync job.\n', 'Retry the sync job.\n\n- Build: keep the timeout.\n')).toEqual(['- Build: keep the timeout.']);
+    expect(addedBlocks('Same.', 'Same.')).toEqual([]);
+    expect(addedBlocks('', 'First words.\n\nMore words.')).toEqual(['First words.']);
     /* Appended text that goes on on the last line of the version before it counts that line. */
-    expect(quotes('Fix', 'Fix the login.')).toEqual(['Fix the login.']);
+    expect(addedBlocks('Fix', 'Fix the login.')).toEqual(['Fix the login.']);
   });
 
   /* A save that is no append, such as Sign off replacing an earlier signed
      draft, changes the lines between what both versions start with and what
      both end with, and those lines are one block. */
   it('takes the lines between the start and the end both versions share as one block, when a version is no append', () => {
-    expect(addedBlocks('One.\n\nTwo.', 'Added first.\nIts second line.\n\nMore of it.\n\nOne.\n\nTwo.\n\nAdded last.').map(block => block.quote))
+    expect(addedBlocks('One.\n\nTwo.', 'Added first.\nIts second line.\n\nMore of it.\n\nOne.\n\nTwo.\n\nAdded last.'))
       .toEqual(['Added first.']);
     /* A replaced draft that shares its section headings with the old one is one block. */
     const before = 'Fix login\n\n## Story\n\nOld story.\n\n## Scope\n\nOld scope.';
     const after = 'Fix login\n\n## Story\n\nNew story.\n\n## Scope\n\nNew scope.';
-    expect(addedBlocks(before, after)).toEqual([{ quote: 'New story.' }]);
+    expect(addedBlocks(before, after)).toEqual(['New story.']);
     /* A changed line the description also holds elsewhere is still a block. */
-    expect(addedBlocks('- Tests pass.\n\nOld.\n\nEnd.', '- Tests pass.\n\n- Tests pass.\n\nEnd.'))
-      .toEqual([{ quote: '- Tests pass.' }]);
+    expect(addedBlocks('- Tests pass.\n\nOld.\n\nEnd.', '- Tests pass.\n\n- Tests pass.\n\nEnd.')).toEqual(['- Tests pass.']);
     /* A save that only removes lines adds no block. */
     expect(addedBlocks('One.\n\nTwo.\n\nThree.', 'One.\n\nThree.')).toEqual([]);
   });
 
   it('quotes an added block by its first line of words, past a heading, a table or a fence', () => {
     const before = 'Retry the sync job.';
-    const quote = (after: string) => addedBlocks(before, before + after).map(block => block.quote);
+    const quote = (after: string) => addedBlocks(before, before + after);
     expect(quote('\n\n## Review notes\n\nThe API retries twice.')).toEqual(['The API retries twice.']);
     expect(quote('\n\n| a | b |\n| - | - |\n\n- Keep the timeout.')).toEqual(['- Keep the timeout.']);
     expect(quote('\n\n```\nretry()\n```\n\nIt waits a second.')).toEqual(['It waits a second.']);
@@ -735,7 +762,7 @@ describe('an append whose lines the description already holds', () => {
     const v4 = 'Goal\n\n- Tests pass.';
     const v5 = v4 + '\n\n- Tests pass.';
     const blocks = addedBlocks(v4, v5);
-    expect(blocks).toEqual([{ quote: '- Tests pass.' }]);
+    expect(blocks).toEqual(['- Tests pass.']);
     const review: PageVersion = { page_id: 'note', version: 5, sha256: 'v5', base_version: 4, actor: { kind: 'session', id: 'build' },
       summary: null, restored_from: null, created_at: minutesAgo(1) };
     const entry = activityEntries(entryOf([], []), [], [{ version: review, blocks }]).find(row => row.type === 'description');
@@ -745,7 +772,7 @@ describe('an append whose lines the description already holds', () => {
   it('stays one block around a line the description holds', () => {
     const before = 'Notes\n\n- Tests pass.';
     const after = before + '\n\nBuild changed the retry.\n\n- Tests pass.\n\nAnd the backoff.';
-    expect(addedBlocks(before, after).map(block => block.quote)).toEqual(['Build changed the retry.']);
+    expect(addedBlocks(before, after)).toEqual(['Build changed the retry.']);
   });
 });
 
