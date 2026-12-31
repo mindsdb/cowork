@@ -706,10 +706,6 @@ export const MarkdownContent = memo(function MarkdownContent({
   reader = false,
   readerPageId,
   onLibraryLink = null,
-  /* With `reader`, a label for the block that starts on a line, by the
-     line's number: the reader draws it in bold as a paragraph of its own
-     right before that block (rehypeLineLabels). */
-  lineLabels = null,
   annotations,
 }) {
   const rootRef = useRef(null);
@@ -1074,7 +1070,7 @@ export const MarkdownContent = memo(function MarkdownContent({
         // source) so it deliberately isn't re-sanitized.
         rehypePlugins={[
           [rehypeSanitize, sanitizeSchema],
-          ...(reader ? readerPlugins(lineLabels, asWritten) : []),
+          ...(reader ? readerPlugins(asWritten) : []),
           ...(reader && annotations?.length ? [[rehypeReaderAnnotations, annotations]] : []),
           ...(asWritten ? [] : [[rehypeKatex, KATEX_OPTIONS]]),
         ]}
