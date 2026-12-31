@@ -6,9 +6,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BranchFailures } from '../../../../shared/factory-branch';
 import type { FactoryStartPick, WorkItemMode } from '../../../../shared/factory-contract';
 import type { LaunchRefusal, LaunchResult } from '../../../../shared/factory-launch';
+import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 import { ask, snapshot, workItem, workItemUuid } from '../inbox/inboxFixtures';
 import { InboxSnapshotProvider } from '../inbox/inboxSnapshot';
-import { forgetRepositoryRemovals } from '../inbox/workItemRepositories';
+import { forgetRepositoryRemovals, saveRepositories } from '../inbox/workItemRepositories';
 import type { HandoffStart } from '../start/handoffStart';
 import { forgetSpawnChecks } from '../start/spawnChecks';
 import { beginStart, forgetStartRecords, startRecordOf, type HeldBy, type StartRun } from '../start/startRecord';
@@ -64,15 +65,17 @@ function next(fields: Partial<FactoryAsk> = {}): FactoryAsk {
   });
 }
 
-function begin(own = false): StartRun {
+/* The warning the person's last click went past. */
+const SEEN: LaunchCheck = { code: 'effort_env_exported', level: 'warning' } as LaunchCheck;
+function begin(own = false, accepted?: LaunchCheck[]): StartRun {
   let run: StartRun | null = null;
   act(() => {
-    run = beginStart({ ask_id: 'next', opened_seq: 12, store_epoch: undefined, work_item_id: WORK_ITEM, agent: 'build', pick: own ? CHOSEN : PROPOSED, own_pick: own });
+    run = beginStart({ ask_id: 'next', opened_seq: 12, store_epoch: undefined, work_item_id: WORK_ITEM, agent: 'build', pick: own ? CHOSEN : PROPOSED, own_pick: own, accepted });
   });
   return run!;
 }
-const refuse = (refusal: LaunchRefusal, own = false) => { const run = begin(own); act(() => { run.asks(); run.ended({ ok: false, refusal }); }); };
-const hold = (held: HeldBy, own = false) => { const run = begin(own); act(() => { run.asks(); run.held(held); }); };
+const refuse = (refusal: LaunchRefusal, own = false, accepted?: LaunchCheck[]) => { const run = begin(own, accepted); act(() => { run.asks(); run.ended({ ok: false, refusal }); }); };
+const hold = (held: HeldBy, own = false, again = false) => { const run = begin(own); act(() => { run.asks(); run.held(held, again); }); };
 
 interface Shown {
   row?: FactoryAsk;
@@ -131,7 +134,7 @@ describe('a start that Git failed', () => {
     expect(blocks(copy())).toHaveLength(2);
     const card = await openDetails();
     expect(card.getByText('Cowork couldn’t make the branch in 2 repositories')).toBeVisible();
-    expect(card.getByText('Build didn’t start. Fix what Git says, or remove the repositories that failed, then click Retry.')).toBeVisible();
+    expect(card.getByText('Build didn’t start. Fix what Git says, or remove the repositories that failed, then try again.')).toBeVisible();
     expect(blocks(card)).toHaveLength(2);
     await waitFor(() => expect(card.getByRole('button', { name: 'Retry' })).toBeEnabled());
   });
@@ -186,6 +189,20 @@ describe('Remove from this work item', () => {
       repositories: [{ resource_id: 'app', base_branch: 'main' }, { resource_id: 'docs', base_branch: 'main' }] }));
     expect(onAnswer).not.toHaveBeenCalled();
     expect(startRecordOf(next())?.state.kind).toBe('refused');
+  });
+
+  it('waits for the list the card still saves, and says which wait it is', async () => {
+    let finish!: () => void;
+    vi.mocked(patchWorkItem).mockReturnValueOnce(new Promise(resolve => { finish = () => resolve({} as never); }));
+    refuse(gitFailed());
+    const row = copy();
+    expect(remove(row, 'server')).toBeEnabled();
+    act(() => { void saveRepositories(WORK_ITEM, [{ resource_id: 'server', base_branch: 'main' }, { resource_id: 'docs', base_branch: 'main' }]); });
+    expect(remove(row, 'server')).toBeDisabled();
+    expect(remove(row, 'server')).toHaveAttribute('title', 'Saving…');
+    await act(async () => finish());
+    /* The window hasn't read the saved list yet. */
+    expect(remove(row, 'server')).toBeDisabled();
   });
 
   it.each([['row', false], ['card', true]])('hands its focus to the %s that showed it, as its repository leaves', async (_name, card) => {
@@ -303,30 +320,55 @@ describe('any other end', () => {
   });
 
   it('keeps its Retry past a warning after Git failed the start, as the words over it say', async () => {
-    host.preflight.mockResolvedValue([{ code: 'effort_env_exported', level: 'warning' }]);
+    host.preflight.mockResolvedValue([SEEN]);
     const card = copy({ card: true });
     expect(await card.findByRole('button', { name: /^Start anyway/ })).toBeEnabled();
-    refuse(gitFailed());
-    expect(card.getByText(/then click Retry/)).toBeVisible();
+    refuse(gitFailed(), false, [SEEN]);
+    expect(card.getByText(/then try again/)).toBeVisible();
     await waitFor(() => expect(card.getByRole('button', { name: /^Retry/ })).toBeEnabled());
     expect(card.queryByRole('button', { name: /^Start anyway/ })).toBeNull();
   });
 
   it('reads Retry past a warning on the row and the card once the branch step gave no answer', async () => {
-    host.preflight.mockResolvedValue([{ code: 'effort_env_exported', level: 'warning' }]);
+    host.preflight.mockResolvedValue([SEEN]);
     const copies = [copy(), copy({ card: true })];
-    refuse({ code: 'branch_refused', refusal: { error: 'unavailable' } });
+    refuse({ code: 'branch_refused', refusal: { error: 'unavailable' } }, false, [SEEN]);
     for (const shown of copies) {
-      expect(shown.getAllByText(/Click Retry to try again/)[0]).toBeVisible();
+      expect(shown.getAllByText(/Try again/)[0]).toBeVisible();
       await waitFor(() => expect(shown.getAllByRole('button', { name: /^Retry/ })[0]).toBeEnabled());
       expect(shown.queryByRole('button', { name: /^Start anyway/ })).toBeNull();
     }
+  });
+
+  it('reads Start anyway on the card, and opens it from the row, for a warning the person has not gone past', async () => {
+    host.preflight.mockResolvedValue([SEEN]);
+    const [row, card] = [copy(), copy({ card: true })];
+    refuse(gitFailed());
+    await waitFor(() => expect(card.getByRole('button', { name: /^Start anyway/ })).toBeEnabled());
+    fireEvent.click(row.getByRole('button', { name: 'Retry' }));
+    expect(within(await screen.findByRole('dialog')).getByRole('button', { name: /^Start anyway/ })).toBeVisible();
+    expect(startRecordOf(next())?.state.kind).toBe('refused');
   });
 
   it('is announced only by the copies that announce their asks', () => {
     hold({ by: 'read_failed' });
     expect(why(copy())).toHaveAttribute('role', 'alert');
     expect(why(copy({ announce: false }))).not.toHaveAttribute('role');
+  });
+
+  it('is no error and no alert while the sender tries again', () => {
+    hold({ by: 'gate', hold: 'holder_busy' }, false, true);
+    const row = copy();
+    expect(row.queryByText('Build didn’t start')).toBeNull();
+    expect(row.queryByRole('alert')).toBeNull();
+    expect(row.getByText('Another agent is working in this branch’s folder. Build starts when it’s idle.')).toBeVisible();
+  });
+
+  it('reads Retry on a redo whose start failed, as its words do', async () => {
+    refuse(gitFailed());
+    const row = copy({ row: next({ handoff: { kind: 'next', flow_agent: 'build', report_written: true, sent_back: 'starts' } }) });
+    await waitFor(() => expect(row.getByRole('button', { name: 'Retry' })).toBeEnabled());
+    expect(row.queryByRole('button', { name: /^Start Build again/ })).toBeNull();
   });
 
   it('waits for a click on Start, as a plain ask, once the repositories changed', async () => {
@@ -514,7 +556,7 @@ describe('a card that did not start the agent itself', () => {
 describe('the Auto tag', () => {
   const auto = next({ auto: { decision: 'start' } });
 
-  it("doesn't say Auto answers while the record keeps a pick the person chose", () => {
+  it("doesn't say Auto answers while the record keeps a pick the person chose, nor once Auto makes no other try", () => {
     const row = copy({ row: auto, mode: 'auto' });
     expect(row.getByText('Auto answers this')).toBeVisible();
     refuse(gitFailed(), true);
@@ -525,6 +567,9 @@ describe('the Auto tag', () => {
     expect(row.queryByText('Auto answers this')).toBeNull();
     act(() => { forgetStartRecords(); });
     refuse({ code: 'branch_refused', refusal: { error: 'unavailable' } });
+    expect(row.queryByText('Auto answers this')).toBeNull();
+    act(() => { forgetStartRecords(); });
+    hold({ by: 'gate', hold: 'holder_busy' }, false, true);
     expect(row.getByText('Auto answers this')).toBeVisible();
     /* Git's failures wait for the person, who can take a repository off. */
     refuse(gitFailed());

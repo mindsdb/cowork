@@ -13,7 +13,7 @@ import { answerChord } from '../asks/AskRow';
 import type { AskAgentFolder, SelectedRepository } from '../asks/types';
 import { heldAnswer } from '../asks/useFactoryAsks';
 import {
-  refreshHostedChecks, setHostedChecks, shownStartChecks, startCheckContext, useHostedPreflight, type ShownChecks, type StartRepositories,
+  refreshHostedChecks, seenWarnings, setHostedChecks, shownStartChecks, startCheckContext, useHostedPreflight, type ShownChecks, type StartRepositories,
 } from './useHostedPreflight';
 import { FLEXIBLE_ULTRACODE_CLAUDE_CODE_VERSION, isOlderVersion } from '../../../../shared/factory-cli';
 import { codingApi, projectResources, type RepositoryResource } from '../../code/api';
@@ -311,11 +311,12 @@ interface HostedStartOptions extends Pick<StartCatalog, 'modelMeta'> {
      again, so the refusal no longer shows. */
   settingsFixed?: boolean;
   onPendingConfirmed?: (agent: FactoryAgentInfo) => void;
-  /* Records the click's start on the pick it sends before the click waits on
-     anything, for a surface that starts a hand-off's agent (beginStart in
-     startRecord.ts). Null while another start of the ask runs, and the click
-     then sends nothing. The composer reports how the start ended. */
-  onBegin?: (pick: FactoryStartPick) => StartRun | null;
+  /* Records the click's start on the pick it sends, and the launch warnings it
+     goes past, before the click waits on anything, for a surface that starts a
+     hand-off's agent (beginStart in startRecord.ts) or a first agent that makes
+     a branch (beginFirstStart). Null while another start of the ask runs, and
+     the click then sends nothing. The composer reports how the start ended. */
+  onBegin?: (pick: FactoryStartPick, warnings: readonly LaunchCheck[]) => StartRun | null;
   /* Takes the pick the click sends, and the checks it showed, which the
      caller puts in its launch options. null when the caller has nothing to
      show for the click, such as a start that found the agent already
@@ -340,6 +341,8 @@ export interface HostedStart {
   canStart: boolean;
   /* Checks for the current terminal, including any returned after the go. */
   checks: readonly LaunchCheck[] | null;
+  /* The launch warnings this card's last click went past. */
+  passed: readonly LaunchCheck[];
   refusal: LaunchRefusal | null;
   error: string;
   repoCheck: RepositoryCheck;
@@ -383,6 +386,8 @@ export function useHostedStart({ projectId, flowAgent, workKind = null, reposito
   const [launchRefusal, setRefusal] = useState<LaunchRefusal | null>(null);
   const [ownError, setError] = useState('');
   const [notCloned, setNotCloned] = useState<readonly string[]>([]);
+  /* The launch warnings this card's last click went past, for an ask that keeps no start record. */
+  const [passed, setPassed] = useState(NO_CHECKS);
   const [submitting, setBusy] = useState(false);
   const busy = submitting || starting;
   /* What the last Start found holds for the repositories it was for, so a
@@ -449,8 +454,10 @@ export function useHostedStart({ projectId, flowAgent, workKind = null, reposito
     const recoveringSetup = !!action && canLaunch && refusal?.code === 'setup_failed';
     if (!signal || signal.aborted || inFlight.current || (!canStart && !recoveringSetup && !(retry && startReady && hostedRefused))
       || (!action && refusal?.code === 'setup_failed')) return;
-    const run = onBegin?.(shownPick);
+    const warnings = shownChecks?.filter(check => check.level === 'warning') ?? [];
+    const run = onBegin?.(shownPick, warnings);
     if (run === null) return;
+    setPassed(warnings);
     /* What the record names when the click ends with no launch's result. */
     let held: HeldBy = { by: 'not_sent' };
     inFlight.current = true;
@@ -479,13 +486,12 @@ export function useHostedStart({ projectId, flowAgent, workKind = null, reposito
         }
         if (signal.aborted) return;
         if (fresh.refusal || holdsUnseenWarning(preview.read.value, fresh)) {
-          held = { by: 'skills', gate: fresh.refusal ? 'refused' : 'warned' };
+          held = { by: 'skills', gate: fresh.refusal ? 'refused' : holdsStart(preview.read.value) ? 'changed' : 'warned' };
           readAgain();
           return;
         }
         skillWarningRevision = fresh.warning_revision;
       }
-      const warnings = shownChecks?.filter(check => check.level === 'warning') ?? [];
       const launchChecks: ShownChecks = {
         ...shownStartChecks(checkContext, shownPick.launch_mode, warnings),
         ...(skillWarningRevision && { skillWarningRevision }),
@@ -502,7 +508,7 @@ export function useHostedStart({ projectId, flowAgent, workKind = null, reposito
           return;
         }
         /* The hand-off's record says that its start runs elsewhere, for as long as it does. */
-        if (!run || result.refusal.code !== 'launch_running') setRefusal(result.refusal);
+        if (!run?.keepsEnd || result.refusal.code !== 'launch_running') setRefusal(result.refusal);
         if (result.refusal.code === 'go_refused' && (result.refusal.go === 'skill_missing' || result.refusal.go === 'skill_cycle')) preview.reload();
         if (result.refusal.code === 'checks') setHostedChecks(hosted, result.refusal.checks, shownCheckouts, checkContext);
       }
@@ -523,7 +529,7 @@ export function useHostedStart({ projectId, flowAgent, workKind = null, reposito
   }
   const reread = () => { setRefusal(null); onReread?.(); reads.reread(); };
   return {
-    projectId, supported, engineSupported, service, busy, submitting, gate, skillRead: preview.read, canLaunch, canStart, checks: shownChecks, refusal, error, repoCheck, notCloned, validLine,
+    projectId, supported, engineSupported, service, busy, submitting, gate, skillRead: preview.read, canLaunch, canStart, checks: shownChecks, passed, refusal, error, repoCheck, notCloned, validLine,
     flexibleUltracode, shownPick, incompatibleApproval, waitingForCatalog,
     inFlight: () => inFlight.current, submit, reread,
   };
@@ -665,12 +671,15 @@ interface HostedStartProps extends StartCatalog {
   starting?: boolean;
   /* The start's failure names Retry as the click to try again, so Start reads so. */
   retries?: boolean;
-  /* The start that failed already went past the card's warnings, so its
-     button stays Retry, as the words over it name it. */
+  /* The launch warnings the person's last start of the ask went past. A row's
+     Start opens the checks for any other. */
+  accepted?: readonly LaunchCheck[];
+  /* The start that failed got past the card's warnings, so its button stays
+     Retry, as the words over it name it, until the card shows a new one. */
   pastWarnings?: boolean;
   onReread?: () => void;
   settingsFixed?: boolean;
-  onBegin?: (pick: FactoryStartPick) => StartRun | null;
+  onBegin?: HostedStartOptions['onBegin'];
   onStart: (pick: FactoryStartPick, memory: MemoryLevel | null, signal: AbortSignal, action: SetupAction | undefined,
     shownChecks: ShownChecks, codexCheckouts?: readonly CodexCheckout[]) => Promise<LaunchResult | null>;
   /* The checks ask for something Start needs (StartState). */
@@ -687,8 +696,9 @@ interface HostedStartProps extends StartCatalog {
    for good (refusalFailsStart); its row shows an error, and Details shows
    the failure and its Retry. `antonRefusal`: the Anton refusal the surface
    shows, which the row names in place of the failure. `confirms`: a skill
-   warning waits for the person's confirmation. The row shows no warning, so
-   its Start opens the checks instead of starting. `asks`: the card asks for
+   warning, or a launch warning the person hasn't gone past for this ask, waits
+   for their confirmation. The row doesn't list the warnings, so its Start
+   opens the checks instead of starting. `asks`: the card asks for
    something Start needs, such as a repository, which is no refusal. */
 export interface StartState {
   canStart: boolean;
@@ -739,7 +749,7 @@ function refusalFixes(refusals: ReadonlyMap<string, RefusalAction | null>): Refu
 
 export function HostedStartComposer({ projectId, repositories, agentFolder = null, agent, flowAgent, workKind, pick, onPick, ready, startOff, startable, claudeOnly = false,
   freezePick, approvedPick, children, summary, handoff, underStart, startLine, models, modelMeta,
-  failureMessage, onBegin, onStart, onPendingConfirmed, heldRefusal, heldError, starting, retries = false, pastWarnings = false, onReread, settingsFixed = false, details, asks = false }: HostedStartProps) {
+  failureMessage, onBegin, onStart, onPendingConfirmed, heldRefusal, heldError, starting, retries = false, accepted = NO_CHECKS, pastWarnings = false, onReread, settingsFixed = false, details, asks = false }: HostedStartProps) {
   const { t } = useTranslation('factory');
   /* A change of harness waits for Codex's models, and Start waits for it. */
   const [switching, setSwitching] = useState(false);
@@ -750,7 +760,9 @@ export function HostedStartComposer({ projectId, repositories, agentFolder = nul
     onReread, settingsFixed, onPendingConfirmed, onBegin, onStart,
   });
   const { supported, engineSupported, busy, gate, canStart, refusal, error, submit } = start;
-  const confirms = start.skillRead.status === 'ready' && holdsStart(start.skillRead.value);
+  const warnings = start.checks?.filter(check => check.level === 'warning') ?? NO_CHECKS;
+  const newWarnings = warnings.length > seenWarnings([...accepted, ...start.passed], warnings).length;
+  const confirms = newWarnings || (start.skillRead.status === 'ready' && holdsStart(start.skillRead.value));
   /* While the Hand-off tab hides a warning that waits for a confirmation, Start and each refusal's fix, which can be a
      Retry, open the warning's tab. */
   const showWarning = confirms && details && !details.showChecks ? details.onShowChecks : undefined;
@@ -758,7 +770,7 @@ export function HostedStartComposer({ projectId, repositories, agentFolder = nul
   const startButton = (
     <Button type="button" className="factory-start__go" data-factory-start="" aria-keyshortcuts={shortcutAria('Enter')} variant="primary" size="sm" disabled={!canStart || refusal?.code === 'setup_failed'}
       focusableWhenDisabled={busy} onClick={pressStart}>
-      {busy ? t('startBox.preparing') : gate === 'warned' && !showWarning && !pastWarnings ? t('launch.startAnyway') : retries ? t('asks.rows.retry') : t('startBox.start')}
+      {busy ? t('startBox.preparing') : gate === 'warned' && !showWarning && (newWarnings || !pastWarnings) ? t('launch.startAnyway') : retries ? t('asks.rows.retry') : t('startBox.start')}
       <kbd aria-hidden="true" className="ml-1 text-xs opacity-75">{shortcut('↵')}</kbd>
     </Button>
   );

@@ -1922,7 +1922,7 @@
     "checkedOut": "Basculez d’abord {repo} sur une autre branche que {branch} : Corriger ma PR travaille sur cette branche dans son propre dossier.",
     "diverged": "Votre {branch} a des commits que la PR n’a pas. Poussez-les ou supprimez-les d’abord.",
     "invalid": "Git ne peut pas utiliser ce nom de branche. Modifiez-le pour activer Démarrer.",
-    "unanswered": "Cowork n’a pas pu créer la branche. Cliquez sur Réessayer.",
+    "unanswered": "Cowork n’a pas pu créer la branche. Réessayez.",
     "uncheckable": "Cowork n’a pas pu vérifier le nom. Démarrer le vérifie à nouveau.",
     "noRepository": {
       "title": "Ajoutez un dépôt à ce projet",
@@ -1955,8 +1955,8 @@
       "group": "Échec dans {repo}",
       "remove": "Retirer de cet élément de travail",
       "removeNamed": "Retirer {repo} de cet élément de travail",
-      "fix": "« {agent} » n’a pas démarré. Corrigez ce que Git signale, puis cliquez sur Réessayer.",
-      "fixOrRemove": "{count, plural, one {« {agent} » n’a pas démarré. Corrigez ce que Git signale, ou retirez le dépôt en échec, puis cliquez sur Réessayer.} other {« {agent} » n’a pas démarré. Corrigez ce que Git signale, ou retirez les dépôts en échec, puis cliquez sur Réessayer.}}"
+      "fix": "« {agent} » n’a pas démarré. Corrigez ce que Git signale, puis réessayez.",
+      "fixOrRemove": "{count, plural, one {« {agent} » n’a pas démarré. Corrigez ce que Git signale, ou retirez le dépôt en échec, puis réessayez.} other {« {agent} » n’a pas démarré. Corrigez ce que Git signale, ou retirez les dépôts en échec, puis réessayez.}}"
     },
     "held": {
       "shell": "Cette version de Cowork ne peut pas démarrer « {agent} » dans cet environnement.",
@@ -1966,6 +1966,11 @@
       "reopened": "Les dépôts de cet élément de travail ont changé. Cliquez sur Démarrer pour lancer « {agent} » avec eux.",
       "removed": "Les dépôts de cet élément de travail ont changé. Cliquez sur Réessayer pour lancer « {agent} » avec eux.",
       "notOnThem": "Les dépôts de cet élément de travail ont changé. « {agent} » n’a pas encore démarré avec eux."
+    },
+    "waiting": {
+      "folder": "Un autre agent travaille dans le dossier de cette branche. « {agent} » démarre dès qu’il est inactif.",
+      "read": "Cowork n’a pas pu lire ce dont « {agent} » a besoin pour démarrer. Il réessaie de lui-même.",
+      "notSent": "« {agent} » n’a pas encore démarré. Cowork réessaie de lui-même."
     },
     "blocked": {
       "taken": "{repo} a déjà une branche qui occupe ce nom. Modifiez le nom dans Détails.",

@@ -14,7 +14,7 @@ const next = (fields: Partial<FactoryAsk> = {}): FactoryAsk => ask('next', { kin
   handoff: { kind: 'next', flow_agent: 'start_work', report_written: true },
   proposal: { flow_agent: 'build', work_kind: 'feature', harness: 'claude_code', launch_mode: null, model: null, effort: null, ultracode: false,
     start_line: 'Build it.', proposed_by_session_id: null, proposed_by_name: null }, ...fields });
-const RUNS = { kind: 'refused', refusal: { code: 'launch_running' } };
+const RUNS = { kind: 'refused', refusal: { code: 'launch_running' }, since: expect.any(Number) };
 
 /* Desktop main runs a start of 'next', which ends as the test says. */
 function reload(first: FactoryAsk[]) {

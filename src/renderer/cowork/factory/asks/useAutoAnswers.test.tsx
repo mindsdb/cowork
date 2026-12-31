@@ -1214,7 +1214,7 @@ describe("the start record, as the sender's Starts write it", () => {
     window([row], answer);
     expect(startRecordOf(row)).toEqual({ ask_id: 'next', opened_seq: 12, store_epoch: 4, work_item_id: WORK_ITEM, agent: 'build', own_pick: clicked,
       pick: clicked ? CHOSEN : { model: 'claude-sonnet-5-5', effort: 'high', ultracode: true, launch_mode: 'mindshub' },
-      state: { kind: 'running', since: expect.any(Number), stage: 'checking' } });
+      ...(clicked && { accepted: [] }), state: { kind: 'running', since: expect.any(Number), stage: 'checking' } });
     expect(answer).not.toHaveBeenCalled();
     finishRead();
     await vi.waitFor(() => expect(answer).toHaveBeenCalledOnce());
@@ -1246,7 +1246,7 @@ describe("the start record, as the sender's Starts write it", () => {
     host.preflight.mockResolvedValueOnce([WARNING]);
     const { answer } = window([opened(REDO)]);
     await pass();
-    expect(stateOf(opened())).toEqual({ kind: 'held', held: { by: 'checks', checks: [WARNING] } });
+    expect(stateOf(opened())).toEqual({ kind: 'held', held: { by: 'checks', checks: [WARNING] }, again: true });
     let finishRead!: () => void;
     host.preflight.mockReturnValueOnce(new Promise(resolve => { finishRead = () => resolve([]); }));
     await pass(AUTO_LOCAL_RETRY_MS[0]);
@@ -1354,6 +1354,40 @@ describe("the start record, as the sender's Starts write it", () => {
     await sendAutoAnswer(opened(), senderAnswer(opened())!, deps(vi.fn<AnswerPath>(async () => { throw cause; })));
     expect(stateOf(opened())).toEqual({ kind: 'held', held });
     expect(keptStartPick(opened())).toEqual(CHOSEN);
+  });
+
+  /* A click gets one try, and only Auto's own Start and a redo's follow it. */
+  it.each<[string, Partial<FactoryAsk>, boolean, boolean]>([
+    ["Auto's Start", AUTO, false, true], ["a Send back's redo", REDO, false, true],
+    ["a sign-off's click in Manual", {}, true, false], ["a sign-off's click on a pick of the person's, in Auto", AUTO, true, false],
+  ])('says that the sender tries again, where it does: %s', async (_case, fields, clicked, again) => {
+    vi.useFakeTimers();
+    previewWorktree.mockResolvedValue(preview(HOLDER, true));
+    if (clicked) request();
+    const { answer } = window([opened(fields)]);
+    await pass();
+    expect(stateOf(opened())).toEqual({ kind: 'held', held: { by: 'gate', hold: 'holder_busy' }, ...(again && { again }) });
+    previewWorktree.mockResolvedValue(preview(null));
+    for (const delay of AUTO_LOCAL_RETRY_MS) await pass(delay);
+    expect(answer).toHaveBeenCalledTimes(again ? 1 : 0);
+  });
+
+  it("waits on the person once the last of Auto's tries held", async () => {
+    vi.useFakeTimers();
+    host.preflight.mockRejectedValue(new Error('no answer'));
+    window([opened(AUTO)]);
+    await pass();
+    expect(stateOf(opened())).toMatchObject({ again: true });
+    for (const delay of AUTO_LOCAL_RETRY_MS) await pass(delay);
+    expect(stateOf(opened())).toEqual({ kind: 'held', held: { by: 'read_failed' } });
+  });
+
+  it("leaves nothing on the card once the sidecar declines Auto's own Start", async () => {
+    const declined: AnswerPath = async () => ({ ok: false, refusal: { code: 'start_answer_refused', reason: 'auto_declined' } } as LaunchResult);
+    await sendAutoAnswer(opened(AUTO), { decision: 'start' }, deps(vi.fn(declined)));
+    expect(startRecordOf(opened())).toBeNull();
+    await sendAutoAnswer(opened(AUTO), { decision: 'start' }, deps(vi.fn<AnswerPath>(async () => { throw new StartAnswerRefused(409, 'auto_declined'); })));
+    expect(startRecordOf(opened())).toBeNull();
   });
 
   it('stays running between the sends of one try', async () => {
