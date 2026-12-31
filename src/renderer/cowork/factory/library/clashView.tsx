@@ -271,6 +271,11 @@ const clashLayout = ViewPlugin.fromClass(class {
         el.classList.toggle('library-clash__under-yours', isYours && !isPart && !isDrawn);
       }
     }
+    /* A block stays in the text when its clash closes, and CodeMirror takes the
+       frame from around it. */
+    for (const el of this.view.contentDOM.querySelectorAll('.library-clash__under-yours')) {
+      if (!el.parentElement?.classList.contains('library-clash')) el.classList.remove('library-clash__under-yours');
+    }
   }
 
   /* CodeMirror reads the composition's last change just after its end. */

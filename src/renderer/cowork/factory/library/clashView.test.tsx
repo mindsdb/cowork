@@ -6,6 +6,7 @@ import { Compartment, EditorState, Prec, StateEffect, Transaction, type Extensio
 import { EditorView } from '@codemirror/view';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { joinsVersion } from '../../components/markdown/editorJoin';
 import MarkdownEditor from '../../components/markdown/MarkdownEditor';
 import { livePreview } from '../../components/markdown/livePreview';
 import { ClashActionsContext, clashView, setClashes, shownClashes, takeTheirs, type ClashActions, type ShownClash } from './clashView';
@@ -1169,6 +1170,18 @@ describe('a pasted image', () => {
     expect(box.parentElement).toBe(frames(view)[0]);
   });
 
+  it('leaves the user’s column when its clash closes, and is back in it when the clash is', async () => {
+    const clash = clashOn(doc, 'One.\nTwo.', 'Theirs.');
+    const { view, box } = await paste(doc, [clash], doc.indexOf('One.') + 4);
+    expect(box).toHaveClass('library-clash__under-yours');
+    act(() => { view.dispatch({ effects: setClashes.of([]) }); });
+    expect(frames(view)).toHaveLength(0);
+    expect(view.contentDOM.contains(box)).toBe(true);
+    expect(box).not.toHaveClass('library-clash__under-yours');
+    act(() => { view.dispatch({ effects: setClashes.of([clash]) }); });
+    expect(box).toHaveClass('library-clash__under-yours');
+  });
+
   it('stands over a clash whose paragraph the user deleted at the page’s end', async () => {
     const { box } = await paste('Before.', [removedAt(7, 'Theirs.')], 7);
     expect(box.nextElementSibling).toHaveAttribute('data-clash-part', 'removed c1');
@@ -1188,6 +1201,25 @@ describe('Use Build’s in the editor', () => {
     expect(view.state.sliceDoc()).toBe(doc);
     act(() => { redo(view); });
     expect(view.state.sliceDoc()).toBe(taken);
+  });
+
+  it('goes back to the user’s paragraph with an undo, words that a later version put into it included', () => {
+    const doc = 'Before.\n\nMine.\n\nAfter.';
+    const { view } = open(doc, [clashOn(doc, 'Mine.', 'The job runs once.')]);
+    act(() => { view.dispatch(takeTheirs(view.state, 'c1')!); });
+    const at = view.state.sliceDoc().indexOf(' once');
+    act(() => {
+      view.dispatch({
+        changes: [{ from: at, insert: ' at least' }, { from: at + ' once.'.length, insert: '\n\nTheirs.' }],
+        annotations: [Transaction.addToHistory.of(false), joinsVersion.of(true)],
+      });
+    });
+    const joined = 'Before.\n\nThe job runs at least once.\n\nTheirs.\n\nAfter.';
+    expect(view.state.sliceDoc()).toBe(joined);
+    act(() => { undo(view); });
+    expect(view.state.sliceDoc()).toBe('Before.\n\nMine.\n\nTheirs.\n\nAfter.');
+    act(() => { redo(view); });
+    expect(view.state.sliceDoc()).toBe(joined);
   });
 });
 
