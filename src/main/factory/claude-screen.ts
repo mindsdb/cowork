@@ -498,9 +498,11 @@ const RUNNING_ROW = /^[^\s\p{L}\p{N}❯⏺●!>] \p{L}[^…]*…(?: \(.*\))?$/u;
 /* That row with Claude Code's Reduce motion setting on: its glyph holds still
    as ●, on macOS too. Off macOS a reply starts with ● as well, and can end in
    an ellipsis, so only the last such entry over the box is the status row
-   (runningRowAt), and a tool's line that offers ctrl+o is none. */
+   (runningRowAt), a tool's line that offers ctrl+o is none, and neither is an
+   entry over an idle footer (readScreenTurn). */
 const STILL_RUNNING_ROW = /^● \p{L}[^…]*…(?: \((?!ctrl\+o ).*\))?$/u;
-/* That row caught half drawn, its parenthesis still open. */
+/* That row with its parenthesis still open: caught half drawn, or wrapped in
+   a narrow terminal. */
 const HALF_DRAWN_STILL_ROW = /^● \p{L}[^…]*… \((?!ctrl\+o )[^)]*$/u;
 /* Footer words that show a turn runs. */
 const RUNNING_FOOTER = /esc to interrupt|Waiting for permission…/iu;
@@ -514,6 +516,8 @@ const PROMPT_HOOKS_ROW = /\(running UserPromptSubmit hooks…/u;
    end with " · 1 shell still running". A running turn's row has an ellipsis
    and no "for". */
 const FINISHED_ROW = /^✻ \p{L}[\p{L}'’-]* for \d+[hms](?: \d+[hms])*(?: · .+)?$/u;
+/* The row a stop leaves. */
+const INTERRUPTED_ROW = /Interrupted · /u;
 /* The footer's hint that shows at an idle turn under an empty input. A vim
    launch shows it only in normal mode, with `esc to interrupt` in its place
    while a reply streams (recordings sv-finished-normal and
@@ -1641,11 +1645,19 @@ function verdictOf(area: InputArea, cols: number, editorMode: EditorMode): Scree
   return { kind: 'text', glyphShown: area.glyph !== null };
 }
 
+/* Whether the entry whose first row is `y` goes on as a reply does, on rows
+   indented two blanks. A status row wraps onto rows indented one blank or
+   none, and the rows Claude Code draws under it start with ⎿. */
+function goesOnAsReply(rows: readonly string[], y: number): boolean {
+  const next = rows.slice(y + 1).find((row) => row !== '') ?? '';
+  return INDENT.test(next) && !next.trimStart().startsWith('⎿');
+}
+
 /* Whether row `y` is Claude Code's running-turn status row. */
 function runningRowAt(rows: readonly string[], y: number): boolean {
   if (RUNNING_ROW.test(rows[y])) return true;
-  return STILL_RUNNING_ROW.test(rows[y]) && !rows.slice(y + 1).some((row) => RUNNING_ROW.test(row) || FINISHED_ROW.test(row)
-    || row.startsWith(PROMPT_GLYPH) || BULLETS.some((bullet) => row.startsWith(bullet)));
+  return STILL_RUNNING_ROW.test(rows[y]) && !goesOnAsReply(rows, y) && !rows.slice(y + 1).some((row) => RUNNING_ROW.test(row)
+    || FINISHED_ROW.test(row) || INTERRUPTED_ROW.test(row) || row.startsWith(PROMPT_GLYPH) || BULLETS.some((bullet) => row.startsWith(bullet)));
 }
 
 /* Claude Code's running-turn status row among the rows over the box, from
@@ -1659,10 +1671,6 @@ function runningRowOf(above: readonly string[]): string | null {
     if (row.startsWith(PROMPT_GLYPH) || BULLETS.some((bullet) => row.startsWith(bullet))) return null;
   }
   return null;
-}
-
-function runningRowOver(above: readonly string[]): boolean {
-  return runningRowOf(above) !== null;
 }
 
 /* Whether the status row over the box says Claude Code runs a prompt's
@@ -1696,12 +1704,13 @@ function lastRowOver(above: readonly string[]): string | null {
 export function readScreenTurn(screen: ScreenSnapshot | null, editorMode: EditorMode): TrayScreenTurn | null {
   const area = screen ? readInputArea(screen) : null;
   if (!area || !screen) return null;
-  if (area.below.some((row) => RUNNING_FOOTER.test(row)) || runningRowOver(area.above)) return 'working';
+  const idleHint = area.below.some((row) => IDLE_FOOTER.test(row));
+  const running = runningRowOf(area.above);
+  if (area.below.some((row) => RUNNING_FOOTER.test(row)) || (running !== null && !(idleHint && STILL_RUNNING_ROW.test(running)))) return 'working';
   /* A box taller than the screen hides the rows over it. */
   if (area.glyph === null) return null;
   if (FINISHED_ROW.test(lastRowOver(area.above) ?? '')) return 'idle';
-  const idleFooter = editorMode === 'normal' && area.below.some((row) => IDLE_FOOTER.test(row));
-  return idleFooter && verdictOf(area, screen.cols, editorMode).kind === 'clear' ? 'idle' : null;
+  return idleHint && editorMode === 'normal' && verdictOf(area, screen.cols, editorMode).kind === 'clear' ? 'idle' : null;
 }
 
 /* What a key's screen showed of a send's message (readTakeBackScreen).
@@ -2075,7 +2084,7 @@ function shownAfter(rows: readonly string[]): 'nothing' | 'output' | null {
   let known = true;
   for (const [y, row] of rows.entries()) {
     if (row === '' || runningRowAt(rows, y) || TIP_ROW.test(row) || (INDENT.test(row) && !OUTPUT_ROW.test(row))) continue;
-    const halfDrawn = HALF_DRAWN_STILL_ROW.test(row) && rows.slice(y + 1).every((below) => below === '');
+    const halfDrawn = HALF_DRAWN_STILL_ROW.test(row) && !goesOnAsReply(rows, y);
     if (!halfDrawn && (OUTPUT_ROW.test(row) || FINISHED_ROW.test(row))) return 'output';
     known = false;
   }

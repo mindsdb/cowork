@@ -32,6 +32,19 @@ type PasswordStore = Awaited<ReturnType<typeof openPasswordStore>>;
 
 let settledStore: Promise<PasswordStore> | null = null;
 
+/** The entries the store took a value for this run, so a copy left in a file
+ *  that could not be rewritten is the older of the two. */
+const storeIsNewer = new Set<string>();
+
+function entry(service: string, account: string): string {
+  return JSON.stringify([service, account]);
+}
+
+/** The change that waits in the file for the store, if the file holds one. */
+function newerInFile(service: string, account: string): string | null | undefined {
+  return storeIsNewer.has(entry(service, account)) ? undefined : waitingChange(service, account);
+}
+
 /** The open password store. On Linux it first takes the changes that wait for
  *  it, before any other call of the run reaches it. */
 async function openStore(): Promise<PasswordStore> {
@@ -56,9 +69,10 @@ async function settle(store: PasswordStore, service: string, account: string): P
     const value = settledValue(service, account, stored, waiting);
     if (value === null) await store.deletePassword(service, account);
     else if (value !== stored) await store.setPassword(service, account, value);
+    storeIsNewer.add(entry(service, account));
     deleteFallbackPassword(service, account);
   } catch (err) {
-    diagnostic("main.keychain-service", "WARNING", "keychain_service_waiting_change_failed_for", `[keychain-service] the password store did not take the change that waits for ${service}:`, err);
+    diagnostic("main.keychain-service", "WARNING", "keychain_service_waiting_change_failed_for", `[keychain-service] could not move the change that waits for ${service} into the password store:`, err);
   }
 }
 
@@ -67,9 +81,15 @@ const STRICTEST_FIRST = ['none', 'read', 'write'];
 /** What an entry reads as while a change waits in the file. The change is the
  *  newer of the two. Agent code can write the file, though, so a change there
  *  never raises an MCP connection's tool access over the store's, and never
- *  takes back the store's migration marker. A deleted mode starts at read. */
+ *  takes back the store's migration marker. A deleted mode starts at read.
+ *  The list of pending sign-outs keeps both: a run that couldn't read the
+ *  store's list wrote its own from empty. */
 function settledValue(service: string, account: string, stored: string | null, waiting: string | null): string | null {
-  if (service !== ACCESS_MODE_SERVICE || stored === null) return waiting;
+  if (stored === null) return waiting;
+  if (service === SERVICE_NAME && account === PENDING_LOGOUT_INDEX) {
+    return JSON.stringify([...new Set([...pendingLogoutIds(stored), ...pendingLogoutIds(waiting)])]);
+  }
+  if (service !== ACCESS_MODE_SERVICE) return waiting;
   if (account.startsWith(MIGRATION_ACCOUNT)) return stored;
   return STRICTEST_FIRST.find((mode) => mode === stored || mode === (waiting ?? 'read')) ?? stored;
 }
@@ -81,10 +101,10 @@ async function getPassword(service: string, account: string): Promise<string | n
     value = await keytar.getPassword(service, account);
   } catch (err) {
     diagnostic("main.keychain-service", "WARNING", "keychain_service_keytar_getpassword_failed_for_using_file_fallback", `[keychain-service] keytar.getPassword failed for ${service}, using file fallback:`, err);
-    return getFallbackPassword(service, account);
+    return storeIsNewer.has(entry(service, account)) ? null : getFallbackPassword(service, account);
   }
   if (process.platform === 'linux') {
-    const waiting = waitingChange(service, account);
+    const waiting = newerInFile(service, account);
     return waiting === undefined ? value : settledValue(service, account, value, waiting);
   }
   // Not found in the real keychain - check the fallback in case this entry
@@ -97,23 +117,27 @@ async function setPassword(service: string, account: string, value: string): Pro
   try {
     const keytar = await openStore();
     await keytar.setPassword(service, account, value);
-    // Real write succeeded - clear any stale fallback copy so a later
-    // real-keychain deletion can never be shadowed by an old fallback value.
-    deleteFallbackPassword(service, account);
   } catch (err) {
     diagnostic("main.keychain-service", "WARNING", "keychain_service_keytar_setpassword_failed_for_using_file_fallback", `[keychain-service] keytar.setPassword failed for ${service}, using file fallback:`, err);
     setFallbackPassword(service, account, value);
+    storeIsNewer.delete(entry(service, account));
+    return;
   }
+  // Real write succeeded - clear any stale fallback copy so a later
+  // real-keychain deletion can never be shadowed by an old fallback value.
+  storeIsNewer.add(entry(service, account));
+  deleteFallbackPassword(service, account);
 }
 
 async function deletePassword(service: string, account: string): Promise<void> {
   try {
     const keytar = await openStore();
     await keytar.deletePassword(service, account);
+    storeIsNewer.add(entry(service, account));
   } catch (err) {
     diagnostic("main.keychain-service", "WARNING", "keychain_service_keytar_deletepassword_failed_for", `[keychain-service] keytar.deletePassword failed for ${service}:`, err);
     if (process.platform === 'linux') {
-      setFallbackDeleted(service, account);
+      if (setFallbackDeleted(service, account)) storeIsNewer.delete(entry(service, account));
       return;
     }
   }
@@ -159,6 +183,27 @@ export async function setMcpAccessMode(storeRoot: string, engine: string, name: 
 
 export async function deleteMcpAccessMode(storeRoot: string, engine: string, name: string): Promise<void> {
   await deletePassword(ACCESS_MODE_SERVICE, accessModeAccount(storeRoot, engine, name));
+}
+
+/** Whether the store may hold a mode this run can't read: on Linux, a store
+ *  that gives no answer, with no change for this connection in the file. */
+export async function isMcpAccessModeUnread(storeRoot: string, engine: string, name: string): Promise<boolean> {
+  const account = accessModeAccount(storeRoot, engine, name);
+  if (process.platform !== 'linux' || newerInFile(ACCESS_MODE_SERVICE, account) !== undefined) return false;
+  try {
+    await (await openStore()).getPassword(ACCESS_MODE_SERVICE, account);
+    return false;
+  } catch {
+    return true;
+  }
+}
+
+/** Takes back a mode set while the store's own could not be read. It waits in
+ *  the file, so the store's stays as it was. One the store took is deleted. */
+export async function undoMcpAccessMode(storeRoot: string, engine: string, name: string): Promise<void> {
+  const account = accessModeAccount(storeRoot, engine, name);
+  if (newerInFile(ACCESS_MODE_SERVICE, account) === undefined) await deletePassword(ACCESS_MODE_SERVICE, account);
+  else deleteFallbackPassword(ACCESS_MODE_SERVICE, account);
 }
 
 // Set once every MCP connection of a store has its mode in the keychain. From
@@ -260,13 +305,17 @@ function pendingLogoutId(token: string): string {
   return crypto.createHash('sha256').update(token).digest('hex').slice(0, 16);
 }
 
-async function readPendingLogoutIndex(): Promise<string[]> {
+function pendingLogoutIds(index: string | null): string[] {
   try {
-    const ids = JSON.parse((await getPassword(SERVICE_NAME, PENDING_LOGOUT_INDEX)) ?? '[]');
+    const ids = JSON.parse(index ?? '[]');
     return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : [];
   } catch {
     return [];
   }
+}
+
+async function readPendingLogoutIndex(): Promise<string[]> {
+  return pendingLogoutIds(await getPassword(SERVICE_NAME, PENDING_LOGOUT_INDEX));
 }
 
 export async function listPendingLogouts(): Promise<string[]> {

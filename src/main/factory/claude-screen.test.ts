@@ -889,6 +889,20 @@ describe('the status row Claude Code draws with Reduce motion on', () => {
     for (const { label, screen, editorMode } of states) expect(reads(redraw(screen, bullet), editorMode), label).toEqual(reads(screen, editorMode));
   });
 
+  /* A stopped turn leaves no finished row, and neither does the lead's reply
+     while its teammates run. */
+  it.each(['tb-text-after-esc', 'team-listed'])('reads no running turn from a reply that starts “Let me think…” on %s', async (state) => {
+    const { screen, editorMode } = [...await REPLAYED, ...await REPLAYED_348].find(({ label }) => label === state)!;
+    const linux = redraw(screen, '●');
+    const box = linux.rows.findIndex((row) => /^─{10,}/u.test(row.map((run) => run.text).join('')));
+    const last = linux.rows.slice(0, box).reduce((found, row, y) => (row[0]?.text.startsWith('●') ? y : found), -1);
+    expect(last).toBeGreaterThan(-1);
+    const thinks = { ...linux, rows: linux.rows.map((row, y) => (y === last ? [{ text: '● Let me think about this…', dim: false }] : row)) };
+    expect(readScreenTurn(screen, editorMode)).toBe('idle');
+    expect(readScreenTurn(thinks, editorMode)).toBe('idle');
+    expect(readScreenTurn(thinks, 'unknown')).not.toBe('working');
+  });
+
   /* Rows Claude Code 2.1.358 drew with the setting on. */
   it('reads the prompt hooks row', async () => {
     expect(promptHooksShow(await over('❯ Say hello in one word.', '', '● Ebbing… (running UserPromptSubmit hooks… 0/2 · 0s)'))).toBe(true);
@@ -901,7 +915,10 @@ describe('the status row Claude Code draws with Reduce motion on', () => {
     ['a finished reply that ends in an ellipsis', ['● And so on…', '', '✻ Worked for 3s'], 'output'],
     ['a tool’s line', ['● Reading 1 file… (ctrl+o to expand)'], 'output'],
     ['a status row caught half drawn', ['● Fermenting… (0s · ↓ 25 tok'], null],
+    ['a status row a narrow terminal wraps', ['● Swooping… (running PostToolUse hook ·', '0s · ↓ 25 tokens)', '  ⎿  Tip: Use /btw to ask'], null],
+    ['one wrapped after a dot', ['● Drizzling… (4s · ↓ 555 tokens', ' · thinking)'], null],
     ['a wrapped reply', ['● Wait… (as the file', '  says)'], 'output'],
+    ['a reply with a second paragraph', ['● Wait… (as the file', '', '  The file says so)'], 'output'],
   ])('tells %s from what the turn showed', async (_name, rows, after) => {
     const message = screenMessage([{ kind: 'typed', text: 'Say hello in one word.' }]);
     expect(readTakeBackScreen(await over('❯ Say hello in one word.', '', ...rows), message).after).toBe(after);
