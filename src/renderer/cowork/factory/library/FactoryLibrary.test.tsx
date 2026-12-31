@@ -615,10 +615,11 @@ it('loads the work-item description with its exact text and reports a missing no
   const state = fixture([{ ...summary, kind: 'note' }]);
   state.markdown = "  'draft'\nhttps://example.com/  ";
   const view = render(<WorkItemDescription notesPageId="p1" />);
-  await waitFor(() => expect(view.container.querySelector('p')?.textContent).toBe(state.markdown));
+  await waitFor(() => expect(view.container.querySelector('.cm-content')).not.toBeNull(), { timeout: 3000 });
+  expect(EditorView.findFromDOM(view.container.querySelector('.cm-editor') as HTMLElement)?.state.sliceDoc()).toBe(state.markdown);
   view.rerender(<WorkItemDescription notesPageId="gone" />);
   expect(await screen.findByRole('button', { name: 'Retry' })).toBeInTheDocument();
-  expect(view.container.querySelector('p')?.textContent).not.toBe(state.markdown);
+  expect(view.container.querySelector('.cm-editor')).toBeNull();
   expect(markRequests()).toHaveLength(0);
 });
 

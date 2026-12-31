@@ -282,11 +282,10 @@
     "description": "作業内容を入力するか、LinearまたはGitHubのIssueのリンクを貼り付けてください",
     "placeholder": "不安定なログインテストを修正する",
     "kind": "作業の種類",
-    "kindPill": "種類：{kind}",
+    "kindQuestion": "どのような作業ですか？",
+    "moreKinds": "その他",
     "noKind": "「計画」が決定",
-    "noKindName": "種類：「計画」が決定",
     "noKindLead": "種類を選ばない場合は、「計画」が引き継ぎ時に種類を提案します。提案された種類は作業項目のページで変更できます。",
-    "noKindShort": "「計画」が提案します",
     "offReasons": {
       "project": "作業項目を作成するにはプロジェクトを選択してください。",
       "text": "作成するには作業内容を入力してください。"

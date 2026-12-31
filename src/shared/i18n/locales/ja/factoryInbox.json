@@ -562,7 +562,6 @@
       }
     },
     "description": {
-      "addedBy": "{agent}、{time}:",
       "none": "説明はまだありません。"
     },
     "controls": {

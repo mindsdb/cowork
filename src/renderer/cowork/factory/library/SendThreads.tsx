@@ -392,7 +392,7 @@ export function SendThreads({ threads, drafts, tray, picking, onPick }: ThreadPi
   const { t } = useTranslation('factory');
   const rail = useRef<HTMLDivElement>(null);
   const cards = useRef<HTMLDivElement>(null);
-  const { onThreadShown } = tray;
+  const { onThreadShown, stacksThreads = false } = tray;
   const lastTarget = useRef<ReaderTray['threadTarget']>(null);
   const unpin = useRef<() => void>(() => undefined);
   const anchored = threads.filter(thread => thread.top !== null && !isResolved(thread))
@@ -414,7 +414,7 @@ export function SendThreads({ threads, drafts, tray, picking, onPick }: ThreadPi
   }
   useLayoutEffect(() => {
     const holder = cards.current;
-    if (!holder) return;
+    if (!holder || stacksThreads) return;
     const children = Array.from(holder.children).filter((child): child is HTMLElement => child instanceof HTMLElement);
     function place() {
       let end = 0;
@@ -428,7 +428,7 @@ export function SendThreads({ threads, drafts, tray, picking, onPick }: ThreadPi
     const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(place) : null;
     children.forEach(child => observer?.observe(child));
     return () => observer?.disconnect();
-  }, [threads]);
+  }, [threads, stacksThreads]);
 
   useLayoutEffect(() => {
     const target = tray.threadTarget;
