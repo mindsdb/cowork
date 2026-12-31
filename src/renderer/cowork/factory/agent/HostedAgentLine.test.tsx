@@ -269,6 +269,36 @@ describe("a running Claude Code agent's info line", () => {
     expect(screen.getByRole('status')).toHaveTextContent('Build restarts on Opus 5.5 · Low when this turn ends.');
   });
 
+  it('opens no menu while a save from the other one runs', async () => {
+    vi.mocked(authFetch).mockImplementation(() => new Promise(() => {}));
+    render(line());
+    await userEvent.click(effort());
+    await userEvent.click(screen.getByRole('button', { name: 'Low' }));
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(model());
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await userEvent.click(effort());
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('offers no Ultracode on a model that takes no Xhigh', async () => {
+    render(line({ row: row({ pick: { model: 'haiku', effort: null, ultracode: false } }) }));
+    await userEvent.click(effort());
+    expect(screen.getByRole('switch', { name: 'Ultracode' })).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  /* The agent resumed on the pick, then stopped again. */
+  it('says a stopped agent takes a pick only for the resume after the save', async () => {
+    const view = render(line({ agent: RESUMABLE }));
+    await userEvent.click(effort());
+    await userEvent.click(screen.getByRole('button', { name: 'Low' }));
+    await settle();
+    expect(screen.getByRole('status')).toHaveTextContent('Build takes this at its next resume.');
+    view.rerender(line({ agent: { ...RESUMABLE, launchSeq: 42 }, row: row({ pick: { ...OPUS_HIGH, effort: 'low' } }) }));
+    expect(effort()).toHaveAccessibleName('Build’s effort: Low');
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
   it('restarts after a save on its way, and never when that save is refused', async () => {
     let answerSave!: (response: Response) => void;
     vi.mocked(authFetch).mockImplementation(() => new Promise(resolve => { answerSave = resolve; }));

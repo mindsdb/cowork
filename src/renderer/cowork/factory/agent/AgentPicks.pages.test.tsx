@@ -51,15 +51,17 @@ const queue = createSendQueueStore({
 
 type View = 'chat' | 'terminal';
 interface Shown { agent: InboxAgent; hosted: HostedAgentInfo | null }
-const shownAs = (hosted: HostedAgentInfo | null) => {
-  vi.mocked(useHostedAgent).mockReturnValue({ hosted, registry: 'loaded', starting: false, restarted: false, hasOutput: true, retry: () => {}, readAgain: () => {} } as never);
+const shownAs = (hosted: HostedAgentInfo | null, more: { registry?: 'loading'; starting?: true } = {}) => {
+  vi.mocked(useHostedAgent).mockReturnValue({ hosted, registry: 'loaded', starting: false, restarted: false, hasOutput: true, retry: () => {}, readAgain: () => {}, ...more } as never);
 };
+/* Before desktop main says whether it holds the agent's tab, and while it opens one. */
+const NO_LINE_YET = [['while the tabs load', { registry: 'loading' }], ['while the agent starts', { starting: true }]] as const;
 const settle = () => act(() => new Promise<void>(resolve => { setTimeout(resolve, 0); }));
 
 /* Each page, with the switch between its Chat and its Terminal. */
 const agentPage = {
-  async open({ agent: shown, hosted }: Shown) {
-    shownAs(hosted);
+  async open({ agent: shown, hosted }: Shown, more: Parameters<typeof shownAs>[1] = {}) {
+    shownAs(hosted, more);
     const load = { loading: false, failed: false, stale: false, snapshot: snapshot({ work_items: [item], sessions: [shown] }), retry: () => {} };
     render(<SendQueueStoreProvider value={queue}>
       <FactoryAgentTab sessionId={SESSION} active inbox={{ load, latest: null, asks: [], answer: async () => ({}) } as never}
@@ -209,6 +211,12 @@ describe("an agent's page", () => {
     expect(note()).toEqual([]);
   });
 
+  it.each(NO_LINE_YET)('draws no picks over its Terminal %s', async (_when, more) => {
+    await agentPage.open({ agent: row(stopped), hosted: null }, more);
+    await agentPage.show('terminal');
+    expect(document.querySelector('.factory-agent-picks.is-line')).toBeNull();
+  });
+
   it('draws the note under the Terminal', async () => {
     await agentPage.open({ agent: row({ runs_on: { ...OPUS_HIGH, effort: 'low' } }), hosted: HOSTED });
     await agentPage.show('terminal');
@@ -253,6 +261,21 @@ describe("a work item's page", () => {
     expect(bodies()).toEqual([{ model: 'claude-opus-5-5', effort: 'low', ultracode: false }]);
     expect(triggers('terminal').at(-1)).toBe('Low');
     expect(note()).toEqual(['Build takes this at its next resume.']);
+  });
+
+  it.each(NO_LINE_YET)('draws no picks on its line %s', async (_when, more) => {
+    shownAs(null, more);
+    render(page('chat', row(stopped)));
+    await settle();
+    expect(line()).toBeInTheDocument();
+    expect(document.querySelector('.factory-agent-picks')).toBeNull();
+  });
+
+  it('gives a Codex tab no Claude Code picks, whatever its row says', async () => {
+    shownAs({ ...HOSTED, harness: 'codex_tab' });
+    render(page('terminal', row()));
+    await settle();
+    expect(document.querySelector('.factory-agent-picks')).toBeNull();
   });
 
   it('keeps the line as text for an agent with no tab that ended for good', async () => {

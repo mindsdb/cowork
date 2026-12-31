@@ -1,8 +1,17 @@
-import { describe, expect, it } from 'vitest';
+import { act, renderHook } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 import type { HostedAgentInfo } from '../../../../shared/factory-launch';
+
+const host = vi.hoisted(() => ({ restartForPicks: vi.fn(async () => ({ kind: 'restarted' })) }));
+vi.mock('../../../platform/host', async importActual => ({
+  ...await importActual<typeof import('../../../platform/host')>(), factoryLaunch: { restartForPicks: host.restartForPicks },
+}));
+vi.mock('../../api', async importActual => ({ ...await importActual<typeof import('../../api')>(), authFetch: vi.fn() }));
+
+import { authFetch } from '../../api';
 import { agent } from '../inbox/inboxFixtures';
 import type { InboxAgent } from '../inbox/inboxModel';
-import { lineShowsPicks, picksControl, type PicksControl } from './useRunningPicks';
+import { lineShowsPicks, picksControl, useRunningPicks, type PicksControl } from './useRunningPicks';
 
 const SESSION = '3b2f6a9e-1c44-4d5e-9e8a-6f0b2a1c7d55';
 const RUNNING: HostedAgentInfo = {
@@ -40,5 +49,22 @@ describe('whether an agent takes a pick', () => {
   it('shows the control on every line that takes or holds a pick, but a stopped coordinator’s', () => {
     expect((['on', 'off', 'none'] as const).map(control => [lineShowsPicks(control, 'build'), lineShowsPicks(control, 'coordinator')]))
       .toEqual([[true, false], [true, true], [false, false]]);
+  });
+});
+
+/* The menus stay closed then, so only a caller that skips them gets here. */
+describe('a pick or a restart asked for while the control is not on', () => {
+  it.each([
+    ['a running coordinator', coordinator, RUNNING], ['an agent that restarts', row(), { ...RUNNING, picksRestart: true as const }],
+    ['an agent that ended for good', row({ group: 'ended' }), DONE],
+  ])('saves nothing and restarts nothing for %s', async (_who, shown, hosted) => {
+    const { result } = renderHook(() => useRunningPicks({ sessionId: SESSION, harness: 'claude_code', row: shown, hosted }));
+    await act(async () => {
+      await result.current.change({ ...result.current.pick, model: 'sonnet' });
+      await result.current.restartNow();
+    });
+    expect(authFetch).not.toHaveBeenCalled();
+    expect(host.restartForPicks).not.toHaveBeenCalled();
+    expect(result.current.failure).toBeNull();
   });
 });

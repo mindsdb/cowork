@@ -43,7 +43,7 @@ function PickMenu({ label, name, shown, icon, caret, wide = false, unlisted = fa
   /* The trigger is never natively disabled, which would drop the keyboard's
      focus the moment a save starts. */
   const off = held || picks.saving;
-  return <Popover.Root open={open && !held} onOpenChange={next => { if (!next || !off) setOpen(next); }}>
+  return <Popover.Root open={open} onOpenChange={next => { if (!next || !off) setOpen(next); }}>
     <Popover.Trigger className="meta-pill factory-agent-picks__trigger" aria-label={name} aria-disabled={off || undefined} data-disabled={off ? '' : undefined}>
       {icon}<span title={shown}>{shown}</span>{caret}
     </Popover.Trigger>
