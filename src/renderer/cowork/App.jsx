@@ -18,7 +18,7 @@ import { resolveConversationLoadState } from './lib/conversationLoadingGate';
 import { mergeMessagePage, reconcilePaginationState, knownRowIds } from './lib/mergeMessagePage';
 import {
   isDroppedStream, withoutDroppedRows, droppedError, stopReconnecting, historyEndsTurn,
-  waitToRetry, reconnectDelayMs, retryAt, droppedTurnTakenOver, UNFINISHED_TURN_TRIES,
+  waitToRetry, reconnectDelayMs, retryAt, droppedTurnTakenOver, UNFINISHED_TURN_TRIES, droppedRecoveryStep,
 } from './lib/droppedTurn';
 import { stampUserMessageId, withTurnQuestion } from './lib/stampUserMessageId';
 import { displayToggleMode, nextToggledSkin, styleToggleLabel } from './lib/displayToggle';
@@ -3614,8 +3614,7 @@ function AppCore() {
    * window focused) and, for a page that came back to a dead connection
    * (`immediate`), right away. A turn the server reports as not running
    * whose ending history doesn't hold yet may still be saving its answer,
-   * or starting again on a pod: it is tried again, reattach included, like
-   * any other miss. The error stays, without the countdown, once the turn is
+   * or starting again on a pod: it is tried again like any other miss. The error stays, without the countdown, once the turn is
    * still without an ending after UNFINISHED_TURN_TRIES such answers, or
    * another turn takes over.
    */
@@ -3636,12 +3635,12 @@ function AppCore() {
         ? t
         : { ...t, messages: withoutDroppedRows(t.messages, droppedError(t)) }));
     };
-    // Done here: the error is gone, or a stream here reached the turn.
-    const gone = () => !droppedError(current()) || liveStreamsRef.current.has(cid);
-    // Something else holds the turn for now (a Stop, a delete, another
-    // failure's recovery): wait for the next try rather than give up with
-    // the error left on screen.
-    const busyHere = () => hasLiveTurnHere(cid);
+    // Where the recovery stands at a checkpoint (droppedRecoveryStep).
+    const step = () => droppedRecoveryStep({
+      errorShown: !!droppedError(current()),
+      streamHere: liveStreamsRef.current.has(cid),
+      busyHere: hasLiveTurnHere(cid),
+    });
     // Answers so far of "not running, and history holds no ending".
     let unfinished = 0;
     try {
@@ -3650,15 +3649,17 @@ function AppCore() {
         const delay = immediate && attempt === 0 ? 0 : reconnectDelayMs(attempt);
         settle((t) => ({ ...t, messages: retryAt(t.messages, Date.now() + delay, attempt) }));
         await waitToRetry(delay);
-        if (gone()) return reachedElsewhere();
-        if (busyHere()) continue;
+        const here = step();
+        if (here === 'done') return reachedElsewhere();
+        if (here === 'wait') continue;
         settle((t) => ({ ...t, messages: retryAt(t.messages, null) }));
         let status;
         try {
           status = await fetchInFlightStatus(cid, { strict: true, timeoutMs: SHORT_REQUEST_TIMEOUT_MS });
         } catch { continue; } // Still offline.
-        if (gone()) return reachedElsewhere();
-        if (busyHere()) continue;
+        const afterProbe = step();
+        if (afterProbe === 'done') return reachedElsewhere();
+        if (afterProbe === 'wait') continue;
         if (status?.in_flight) {
           if (await reconnectInFlight(cid).catch(() => false)) {
             settle((t) => ({ ...t, messages: withoutDroppedRows(t.messages, droppedError(t)) }));
@@ -3670,19 +3671,14 @@ function AppCore() {
         try {
           loaded = await loadSessionMessagesWithRetry(cid, { timeoutMs: SHORT_REQUEST_TIMEOUT_MS, unmountedRef });
         } catch { continue; }
-        if (gone()) return reachedElsewhere();
-        if (busyHere()) continue;
+        const afterHistory = step();
+        if (afterHistory === 'done') return reachedElsewhere();
+        if (afterHistory === 'wait') continue;
         if (!loaded) continue;
         if (!historyEndsTurn(loaded.messages, droppedError(current())?._userMessageId)) {
           // Not running and no ending saved: the answer may still be on its
-          // way to history, or the turn may be starting again. Reach for it
-          // as a running turn too, then try again on the usual schedule.
-          if (await reconnectInFlight(cid).catch(() => false)) {
-            settle((t) => ({ ...t, messages: withoutDroppedRows(t.messages, droppedError(t)) }));
-            return;
-          }
-          if (gone()) return reachedElsewhere();
-          if (busyHere()) continue;
+          // way to history, or the turn may be starting again. Try again on
+          // the usual schedule; the next probe reattaches a turn that runs.
           unfinished += 1;
           if (unfinished >= UNFINISHED_TURN_TRIES) return;
           continue;

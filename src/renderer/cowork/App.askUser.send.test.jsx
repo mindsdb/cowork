@@ -1404,9 +1404,15 @@ describe('coming back to a turn the page left behind (ENG-6107)', () => {
 
   it('stops trying, error kept, once the turn stays without an ending', async () => {
     spies.fetchInFlightStatus.mockResolvedValue({ in_flight: false });
+    const strictProbes = () => spies.fetchInFlightStatus.mock.calls.filter(([cid, opts]) => cid === 'conv-a' && opts?.strict).length;
     await drop({ code: 'stream_error' });
-    // Ten tries: 2 + 4 + 8 + 15 s, then every 30 s.
-    await settle(2000 + 4000 + 8000 + 15000 + 30000 * 6 + 1000);
+    // Still trying, quietly, after three tries (2 + 4 + 8 s).
+    await settle(2000 + 4000 + 8000 + 500);
+    expect(strictProbes()).toBe(3);
+    expect(screen.getByText(/Getting the latest updates/)).toBeInTheDocument();
+    // Ten tries in all: then 15 s, then every 30 s.
+    await settle(15000 + 30000 * 6 + 500);
+    expect(strictProbes()).toBe(10);
     expect(await screen.findByText('The connection was lost.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Try now' })).toBeNull();
     const probes = spies.fetchInFlightStatus.mock.calls.filter(([cid, opts]) => cid === 'conv-a' && opts?.strict).length;

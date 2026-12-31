@@ -3,6 +3,8 @@ import {
   isDroppedStream, withoutDroppedRows, droppedError, stopReconnecting, historyEndsTurn,
   reconnectDelayMs, retryAt, waitToRetry, retryDroppedTurnsNow, isQuietReconnect, droppedTurnTakenOver,
   QUIET_RECONNECT_TRIES,
+  UNFINISHED_TURN_TRIES,
+  droppedRecoveryStep,
 } from './droppedTurn';
 
 describe('droppedTurn', () => {
@@ -135,3 +137,23 @@ describe('trying again after a drop', () => {
     expect(done).toBe(true);
   });
 });
+
+describe('droppedRecoveryStep', () => {
+  it('stops once the error is gone or a stream here reached the turn', () => {
+    expect(droppedRecoveryStep({ errorShown: false, streamHere: false, busyHere: false })).toBe('done');
+    expect(droppedRecoveryStep({ errorShown: true, streamHere: true, busyHere: true })).toBe('done');
+  });
+
+  it('waits for the next try while a Stop, a delete or another recovery holds the turn, never giving up with the error up', () => {
+    expect(droppedRecoveryStep({ errorShown: true, streamHere: false, busyHere: true })).toBe('wait');
+  });
+
+  it('carries on otherwise', () => {
+    expect(droppedRecoveryStep({ errorShown: true, streamHere: false, busyHere: false })).toBe('try');
+  });
+
+  it('gives a turn without an ending ten tries', () => {
+    expect(UNFINISHED_TURN_TRIES).toBe(10);
+  });
+});
+
