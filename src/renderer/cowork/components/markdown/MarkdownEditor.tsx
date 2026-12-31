@@ -13,7 +13,9 @@ import {
 import { drawSelection, EditorView, keymap, showPanel, type KeyBinding } from '@codemirror/view';
 import { TreeFragment, type Input, type Parser, type PartialParse } from '@lezer/common';
 
-import { compositionWait, dispatchJoin, joinedText, joinsVersion, withJoinedWords, type EditorJoin } from './editorJoin';
+import {
+  compositionWait, dispatchJoin, joinedText, joinsVersion, paragraphAfterJoined, withJoinedWords, type EditorJoin,
+} from './editorJoin';
 import { readingPlace, restoreReadingPlace, type ReadingPlace } from './editorReadingPlace';
 import MarkdownToolbar from './MarkdownToolbar';
 import {
@@ -66,7 +68,9 @@ import { createWidgetHost, WidgetPortals, type LivePreview, type PreviewExtensio
    - join() merges another writer's version into the open text and is no act
      of the user's: the undo history, the selection and the row on screen
      stay with the user's text, and `onChange` tells it from an edit. An undo
-     that takes out the text around words it put in takes them along.
+     that takes out the text around words it put in takes them along. Where it
+     put text right above the caret's blank line, or on it, the text that the
+     user enters next takes a blank line along, so it is a paragraph of its own.
    - Spellcheck is on, since Library pages are prose.
    - drawSelection draws the board's 2px caret, which a native caret can't.
    - A toolbar above the text formats the selection, as do Cmd-B, Cmd-I,
@@ -194,11 +198,18 @@ export interface MarkdownEditorHandle {
      back only the user's edits. An undo or a redo that takes out the text on
      both sides of words that a join put inside a line, or all the text that
      such words replaced, takes the words along, and the one that brings the
-     text back brings them back too. A line or a paragraph that a join added
-     always stays. The caret's row, or the first row on screen when the caret
-     is off screen, stays where it is. An editor that `display: none` hides
-     has no row on screen to keep, so the caller waits until the editor
-     shows. False when no view is open yet, and then nothing changes. */
+     text back brings them back too. So it is with the line breaks and the list
+     marks that a join split that text with. A line or a paragraph that a join
+     added always stays. The caret's row, or the first row on screen when the
+     caret is off screen, stays where it is. An editor that `display: none`
+     hides has no row on screen to keep, so the caller waits until the editor
+     shows. False when no view is open yet, and then nothing changes.
+
+     Text that a join put right above the caret's blank line, or on it, gets a
+     blank line after it with the text that the user enters next, unless the
+     user has moved the caret or clicked since. That line is part of the user's
+     edit and of its undo step. Text from an input method gets it once the
+     input method has finished, as an edit of its own for `onChange`. */
   join(change: EditorJoin): boolean;
   /* Resolves once no input method is composing and what it composed is in
      document(), or when the editor closes. */
@@ -638,6 +649,7 @@ function editorExtensions(
     lineMarker,
     undoHistory.of(history()),
     joinedText,
+    paragraphAfterJoined,
     Prec.highest(keymap.of([{
       key: 'Mod-s',
       preventDefault: true,

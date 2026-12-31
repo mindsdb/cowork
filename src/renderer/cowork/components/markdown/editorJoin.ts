@@ -1,10 +1,11 @@
 import { isolateHistory, redo, redoDepth, undo, undoDepth } from '@codemirror/commands';
 import {
-  Annotation, ChangeSet, EditorState, StateField, Transaction, type AnnotationType, type ChangeDesc, type Extension, type StateEffect,
-  type Text,
+  Annotation, ChangeSet, EditorState, StateField, Text, Transaction, type AnnotationType, type ChangeDesc, type Extension,
+  type StateEffect,
 } from '@codemirror/state';
 import { EditorView, ViewPlugin } from '@codemirror/view';
 
+import { selectionInCode } from './markdownCommands';
 import type { LineSeparator } from './markdownEditorText';
 
 /* Marks the transaction that merges another writer's version into the open
@@ -19,6 +20,10 @@ export interface EditorJoin {
   separator: LineSeparator;
   /* Effects for the same transaction, with positions in the changed document. */
   effects?: readonly StateEffect<unknown>[];
+}
+
+function isBlank(line: string): boolean {
+  return line.trim() === '';
 }
 
 /* A position in the text and how far down the window its row's top is. */
@@ -64,6 +69,10 @@ function rowToHold(
    lands in the user's own line. An empty text holds no such line, and its
    caret stays at the start.
 
+   Text can take the place of the caret's blank line, as where the new text
+   ends without a line break. The caret then goes to the end of that text, so
+   the next key doesn't land in front of the other writer's words.
+
    A selection keeps the words it holds that the changes leave alone. When it
    lies inside one replaced stretch, CodeMirror maps its start past its end,
    and the next key would delete what lies between the two. The selection
@@ -88,8 +97,10 @@ export function dispatchJoin(view: EditorView, given: EditorJoin['changes'], eff
   const annotations = [Transaction.addToHistory.of(false), joinsVersion.of(true)];
   const mapped = main.map(changes);
   const pastStart = main.to === 0 && doc.length > 0 ? changes.mapPos(0, 1) : 0;
+  const line = changes.apply(doc).lineAt(mapped.head);
+  const lineTaken = main.empty && doc.length > 0 && isBlank(doc.lineAt(main.head).text) && !isBlank(line.text);
   /* Where the caret goes, or null for the selection as CodeMirror maps it. */
-  const caret = pastStart > 0 ? pastStart : mapped.from > mapped.to ? mapped.to : null;
+  const caret = pastStart > 0 ? pastStart : lineTaken ? line.to : mapped.from > mapped.to ? mapped.to : null;
   const selection = caret === null ? undefined : { anchor: caret };
   const around = elementsAround(view);
   const scrollers = around.filter(element => /auto|scroll/.test(getComputedStyle(element).overflowY));
@@ -129,22 +140,56 @@ interface Span {
   to: number;
 }
 
-/* Words that a join puts inside a line, at their place in the text after it. */
+/* Words that a join puts inside lines of text, at their place in the text
+   after it, with the line breaks and the marks between them. */
 interface JoinedWords extends Span {
   /* The text before the join that the words belong to: what they replace, or
-     else the character on each side of the place where they go in. */
+     else the character on each side of the place where they go in. A list
+     mark can also belong to the rest of its line. */
   within: Span;
 }
 
-/* The words that a join puts inside lines that hold text. What holds a line
-   break, or goes on a blank line, is a line of the other writer's own. */
-function joinedWords({ startState: { doc }, changes }: Transaction): JoinedWords[] {
+/* A mark that starts a list item, a quote or a heading, with no text after it. */
+const LONE_MARK = /^[ \t]*(?:#{1,6}|>|(?:[-*+]|\d{1,9}[.)])(?:[ \t]+\[[ xX]\])?)[ \t]*$/;
+
+/* Whether `changes` put in more than three quarters of a line of the text
+   after them. */
+function isMostlyNew({ from, to }: Span, changes: ChangeSet): boolean {
+  let added = 0;
+  changes.iterChangedRanges((_fromA, _toA, start, end) => { added += Math.max(0, Math.min(to, end) - Math.max(from, start)); });
+  return added > (to - from) * 0.75;
+}
+
+/* The words that a join puts inside lines that hold text. What goes on a blank
+   line is the other writer's own. In a piece of several lines, so is each line
+   that is mostly new, since another writer's line can share a word with the
+   text it goes into. Such lines keep the line breaks of the piece, and only
+   what it puts on its first and on its last line can be words. A piece with no
+   such line is words as a whole, its line breaks too. */
+function joinedWords({ startState: { doc }, changes, newDoc }: Transaction): JoinedWords[] {
   const words: JoinedWords[] = [];
   changes.iterChanges((fromA, toA, from, to, inserted) => {
-    if (inserted.length === 0 || inserted.lines > 1 || doc.lineAt(fromA).text.trim() === '') return;
-    words.push({ from, to, within: fromA < toA ? { from: fromA, to: toA } : { from: fromA - 1, to: toA + 1 } });
+    const start = doc.lineAt(fromA);
+    if (isBlank(start.text)) return;
+    const end = doc.lineAt(toA).to;
+    const lines = inserted.toJSON();
+    const last = lines.length - 1;
+    const firstLine = newDoc.lineAt(from).number;
+    const own = lines.map((text, index) => last > 0 && !isBlank(text) && isMostlyNew(newDoc.line(firstLine + index), changes));
+    const hasOwn = own.includes(true);
+    const lastFrom = hasOwn ? to - lines[last].length : from;
+    const around = fromA < toA ? { from: fromA, to: toA } : { from: fromA - 1, to: toA + 1 };
+    /* A mark belongs to the rest of the line that it starts. */
+    const isMark = !own[last] && toA < end && (last > 0 || fromA === start.from) && LONE_MARK.test(lines[last]);
+    if (isMark) words.push({ from: lastFrom, to, within: { from: toA, to: end } });
+    if (hasOwn) {
+      if (!own[0]) words.push({ from, to: from + lines[0].length, within: around });
+      if (!own[last] && !isMark) words.push({ from: lastFrom, to, within: around });
+    } else {
+      words.push({ from, to, within: around });
+    }
   });
-  return words;
+  return words.filter(word => word.from < word.to);
 }
 
 function deletion(spans: readonly Span[], length: number): ChangeSet {
@@ -353,3 +398,100 @@ export const compositionWait = /*@__PURE__*/ ViewPlugin.fromClass(class {
     for (const resolve of this.waiting.splice(0)) resolve();
   }
 });
+
+/* What stands after `at` on its line. */
+function restOfLine(doc: Text, at: number): string {
+  return doc.sliceString(at, doc.lineAt(at).to);
+}
+
+/* The place where the user's next text would run on in a line that a join put
+   there, read right after the join, or null, as it is in code and with text
+   selected, since the next text then takes that text's place. It is the start
+   of the caret's blank line under a line of text, or the end of a line of text
+   that took the place of the caret's blank line. The line above can be one
+   that the join wrote, or one that comes next once the join has taken blank
+   lines out. When it is the line that the caret stood under before, there is
+   no such place, since the user chose to write there. `at` is the place after
+   the join before. */
+function placeAfterJoin(at: number | null, { startState, changes, state, newDoc, newSelection: { main } }: Transaction): number | null {
+  if (!main.empty || selectionInCode(state)) return null;
+  const line = newDoc.lineAt(main.head);
+  const was = startState.doc.lineAt(startState.selection.main.head);
+  const stays = at !== null && at >= was.from && at <= was.to;
+  if (!isBlank(line.text)) return stays || isBlank(was.text) ? line.to : null;
+  const above = line.number > 1 ? newDoc.line(line.number - 1) : null;
+  if (!above || isBlank(above.text)) return null;
+  if (stays || was.number === 1) return line.from;
+  const wasAbove = startState.doc.line(was.number - 1);
+  return isBlank(wasAbove.text) || changes.mapPos(wasAbove.from, 1) < above.from ? line.from : null;
+}
+
+/* That place, until the user chooses another or this one: by a click, a move
+   of the caret or a deletion right there. Typing leaves it, so it holds again
+   once an undo has taken the typing back. */
+const joinedPlace = /*@__PURE__*/ StateField.define<number | null>({
+  create: () => null,
+  update(at, tr) {
+    /* Text right after the place is what an input method composes, and its
+       blank line comes once it has finished. */
+    if (at !== null && (tr.isUserEvent('input.type.compose') || !isBlank(restOfLine(tr.startState.doc, at)))) {
+      return tr.changes.mapPos(at, -1);
+    }
+    if (tr.annotation(joinsVersion)) return placeAfterJoin(at, tr);
+    if (at === null || !tr.docChanged) return tr.selection ? null : at;
+    const next = tr.changes.mapPos(at, -1);
+    const keepsPlace = ['input', 'undo', 'redo'].some(event => tr.isUserEvent(event)) || !tr.changes.touchesRange(at);
+    return keepsPlace && isBlank(restOfLine(tr.newDoc, next)) ? next : null;
+  },
+});
+
+/* Text that goes in at one position. */
+interface Insertion {
+  from: number;
+  insert: Text;
+}
+
+/* The change that parts the text right after `at` from the line it would run
+   on in. None when no text is there, as after Enter, and when an undo has
+   left a blank line above, or no line. */
+function blankLineAt(doc: Text, at: number | null): Insertion[] {
+  if (at === null || isBlank(restOfLine(doc, at))) return [];
+  const line = doc.lineAt(at);
+  if (at > line.from) return [{ from: at, insert: Text.of(['', '', '']) }];
+  return line.number > 1 && !isBlank(doc.line(line.number - 1).text) ? [{ from: at, insert: Text.of(['', '']) }] : [];
+}
+
+/* The user's first text there, typed, pasted or put there by a format, takes
+   its blank line along in the same transaction, so one undo takes both back. */
+const textTakesBlankLine = /*@__PURE__*/ EditorState.transactionFilter.of((tr) => {
+  const at = tr.startState.field(joinedPlace);
+  if (at === null || !tr.isUserEvent('input') || tr.isUserEvent('input.type.compose')) return tr;
+  return [tr, { changes: blankLineAt(tr.newDoc, tr.changes.mapPos(at, -1)), sequential: true }];
+});
+
+/* A line put in above the text that an input method composes can end the
+   composition, so composed text gets its blank line once the input method has
+   finished. CodeMirror makes a change with this user event part of the undo
+   step before it, however long ago that was. */
+const composedTextTakesBlankLine = /*@__PURE__*/ EditorView.updateListener.of(({ view }) => {
+  const changes = () => blankLineAt(view.state.doc, view.state.field(joinedPlace));
+  if (changes().length === 0) return;
+  void view.plugin(compositionWait)?.settled().then(() => {
+    view.dispatch({ changes: changes(), userEvent: 'input.type.compose' });
+  });
+});
+
+/* A click on the caret's own place moves nothing, so CodeMirror makes no
+   transaction of it. It chooses the place all the same. */
+const clickChoosesPlace = /*@__PURE__*/ EditorView.domEventObservers({
+  mousedown(_event, view) {
+    const { state } = view;
+    if (state.field(joinedPlace) !== null) view.dispatch({ selection: state.selection, userEvent: 'select' });
+  },
+});
+
+/* Keeps the user's next words a paragraph of their own when a join has put
+   text right where the user's blank line was. The blank line between the two
+   comes with the words and not with the join, so no version is saved with a
+   line that nobody wrote. */
+export const paragraphAfterJoined: Extension = [joinedPlace, textTakesBlankLine, composedTextTakesBlankLine, clickChoosesPlace];

@@ -2,15 +2,17 @@ import { createRef, useLayoutEffect } from 'react';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import {
-  cursorLineEnd, deleteCharBackward, deleteCharForward, deleteToLineEnd, redo, transposeChars, undo, undoDepth,
+  cursorDocEnd, cursorLineEnd, cursorLineUp, deleteCharBackward, deleteCharForward, deleteToLineEnd, isolateHistory, redo,
+  transposeChars, undo, undoDepth,
 } from '@codemirror/commands';
 import { ensureSyntaxTree, language } from '@codemirror/language';
-import { EditorState, StateEffect, Text, Transaction, type TransactionSpec } from '@codemirror/state';
+import { EditorState, Prec, StateEffect, Text, Transaction, type TransactionSpec } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
 import type { Parser, TreeFragment } from '@lezer/common';
 
 import { DEFAULT_CUSTOM_THEME, deriveCustomColors } from '../../../lib/customTheme';
 import { markdownHeadings } from '../../factory/library/markdownHeadings';
+import { textEdits } from '../../factory/library/savedText';
 import { joinsVersion, type EditorJoin } from './editorJoin';
 import { livePreview } from './livePreview';
 import MarkdownEditor, { type MarkdownEditorHandle, type MarkdownEditorProps } from './MarkdownEditor';
@@ -753,6 +755,18 @@ describe('MarkdownEditor joins another writer\'s version', () => {
     typeText(text);
   }
 
+  /* Opens a text and answers with what joins into it: single changes, or all
+     that turn it into another text, as a page gives them. */
+  function open(initialText: string, props: Partial<MarkdownEditorProps> = {}) {
+    const { editor } = renderEditor({ initialText, ...props });
+    const view = editorView();
+    const join = (...changes: EditorJoin['changes']) => editor().join({ changes, separator: '\n' });
+    return {
+      editor, view, text: () => editor().getText(), join,
+      joinText: (text: string) => join(...textEdits(view.state.doc, Text.of(text.split('\n')))),
+    };
+  }
+
   it('undoes and redoes only the user\'s typing, and keeps the other writer\'s text', () => {
     const { editor } = renderEditor({ initialText: 'First.\n\nSecond.\n' });
     const view = editorView();
@@ -887,6 +901,17 @@ describe('MarkdownEditor joins another writer\'s version', () => {
     expect(view.state.sliceDoc(from, to)).toBe(' for');
   });
 
+  it('keeps a selection that ends on the blank line it writes on, and a caret between spaces', () => {
+    const { view, join } = open('Top.\n\n    ');
+    view.dispatch({ selection: { anchor: 2, head: 5 }, userEvent: 'select' });
+    join({ from: 5, to: 5, insert: Text.of(['Theirs.']) });
+    expect(view.state.sliceDoc(view.state.selection.main.from, view.state.selection.main.to)).toBe('p.\n');
+    const end = view.state.doc.length;
+    view.dispatch({ selection: { anchor: end - 2 }, userEvent: 'select' });
+    join(change('Top', 'Top is'));
+    expect(view.state.selection.main.head).toBe(view.state.doc.length - 2);
+  });
+
   it('sets no selection when a caret at the text\'s start stays there', () => {
     const selections: unknown[] = [];
     const { editor } = renderEditor({
@@ -990,15 +1015,6 @@ describe('MarkdownEditor joins another writer\'s version', () => {
       const { from, to } = change(find, '');
       edit({ from, to }, { userEvent: 'delete.selection', ...options });
     }
-    /* Opens a text and answers with what joins into it. */
-    function open(initialText: string, props: Partial<MarkdownEditorProps> = {}) {
-      const { editor } = renderEditor({ initialText, ...props });
-      return {
-        editor, view: editorView(), text: () => editor().getText(),
-        join: (...changes: EditorJoin['changes'][number][]) => editor().join({ changes, separator: '\n' }),
-      };
-    }
-
     it.each<[string, string, string, boolean]>([
       ['between two typed words', ' five', ' or so', true],
       ['in place of a typed word', 'five', 'ten', false],
@@ -1055,6 +1071,130 @@ describe('MarkdownEditor joins another writer\'s version', () => {
       join({ from, to: from + blank.length, insert: Text.of(['Theirs.']) });
       undo(view);
       expect(text()).toBe('Top.Theirs.');
+    });
+
+    /* What the user types after "Top.", what the newer version makes of the
+       page, and the page once that typing is undone. */
+    const TWO = 'One two three four. Five six seven eight.';
+    it.each<[string, string, string, RegExp]>([
+      ['the line breaks that split it', ` ${TWO}`, 'Top. One two three four.\n\nFive six seven eight.', /^Top\.$/],
+      ['the line breaks and a new first word', ` ${TWO}`, 'Top. One two three four.\n\nThen six seven eight.', /^Top\.$/],
+      ['the marks of a list it became', `\n\n${TWO}`, 'Top.\n\n- One two three four.\n- Five six seven eight.', /^Top\.$/],
+      ['the marks of a list under it', ` ${TWO}`, 'Top.\n\n- One two three four.\n- Five six seven eight.', /^Top\.$/],
+      ['the marks around an item of the other writer\'s, which stays', `\n\n${TWO}`,
+        'Top.\n\n- One two three four.\n- Theirs is new here.\n- Five six seven eight.', /^Top\.\n- Theirs is new here\.\n?$/],
+      ['new words on both sides of a line of the other writer\'s, which stays', ` ${TWO}`,
+        'Top. One two three more.\n\nTheirs is new here.\n\nThen six seven eight.', /^Top\.\n+Theirs is new here\.\n+$/],
+      ['the line breaks around a heading of the other writer\'s, which stays', ` ${TWO}`,
+        'Top. One two three four.\n\n## Theirs\n\nFive six seven eight.', /^Top\.\n+## Theirs\n+$/],
+    ])('takes %s along, and one redo brings all of it back', (_name, typed, theirs, undone) => {
+      const { view, text, joinText } = open('Top.');
+      typeAfter('Top.', typed);
+      joinText(theirs);
+      expect(text()).toBe(theirs);
+      undo(view);
+      expect(text()).toMatch(undone);
+      redo(view);
+      expect(text()).toBe(theirs);
+    });
+
+    it.each([
+      ['many', 'or more of them'],
+      ['nearly only', 'or more of them than there were before'],
+    ])('takes along the line breaks that split it before a line with %s new words', (_name, words) => {
+      const { view, text, join } = open('Top.');
+      typeAfter('Top.', ` ${TWO}`);
+      const { from } = change(' Five', '');
+      join({ from, to: from + 1, insert: Text.of(['', '', '']) }, change('six seven eight', words));
+      expect(text()).toBe(`Top. One two three four.\n\nFive ${words}.`);
+      undo(view);
+      expect(text()).toBe('Top.');
+    });
+
+    it.each(['- ', '2. ', '> ', '- [ ] ', '## '])('takes along the mark %j that starts the typed line', (mark) => {
+      const { view, text, joinText } = open('Top.\n\n');
+      typeAfter('Top.\n\n', TWO);
+      joinText(`Top.\n\n${mark}${TWO}`);
+      undo(view);
+      expect(text()).toBe('Top.\n\n');
+      redo(view);
+      expect(text()).toBe(`Top.\n\n${mark}${TWO}`);
+    });
+
+    it.each([
+      ['\n- ', '- The old text stays.'],
+      ['\n- Theirs is new here.\n- ', '- \n- Theirs is new here.\n- The old text stays.'],
+    ])('keeps the mark of an item that holds text from before the typing, with %j before it', (between, undone) => {
+      const { view, text, join } = open('The old text stays.');
+      edit({ from: 0, insert: 'Mine is one. Mine is two. ' });
+      join({ from: 0, to: 0, insert: Text.of(['- ']) }, { from: 12, to: 13, insert: Text.of(between.split('\n')) });
+      const joined = `- Mine is one.${between}Mine is two. The old text stays.`;
+      expect(text()).toBe(joined);
+      undo(view);
+      expect(text()).toBe(undone);
+      redo(view);
+      expect(text()).toBe(joined);
+    });
+
+    it('keeps an empty item that a join put under the typed one', () => {
+      const { view, text, joinText } = open('Top.');
+      typeAfter('Top.', '\n- Mine.\nMore.');
+      joinText('Top.\n- Mine.\n- \nMore.');
+      undo(view);
+      expect(text()).toBe('Top.\n- ');
+    });
+
+    it('keeps the mark that a join put in place of a line above the typing', () => {
+      const { view, text, join } = open('Top.\n\nOld.');
+      typeAfter('Old.', '\nMine.');
+      join(change('Old.', '- '));
+      undo(view);
+      expect(text()).toBe('Top.\n\n- ');
+    });
+
+    it('keeps the mark of the other writer\'s item that shares its first word with the typed text', () => {
+      const { view, text, join } = open('Top.');
+      typeAfter('Top.', ' It runs. The log shows it.');
+      const { from } = change(' The', '');
+      join(
+        { from, to: from + 1, insert: Text.of(['', '- ']) },
+        change(' log', ' worker reads its settings at the start.\n- The log'),
+      );
+      expect(text()).toBe('Top. It runs.\n- The worker reads its settings at the start.\n- The log shows it.');
+      undo(view);
+      expect(text()).toMatch(/^Top\.\n- .*worker reads its settings at the start\.\n?$/);
+    });
+
+    it('keeps a dash that a join put in the middle of a line, after text from before the typing', () => {
+      const { view, text, join } = open('The old text ');
+      typeAfter('old text ', 'and mine.');
+      join(change('old text ', '- ', { after: true }));
+      expect(text()).toBe('The old text - and mine.');
+      undo(view);
+      expect(text()).toBe('The old text - ');
+    });
+
+    it('keeps a line of the other writer\'s where the user had deleted words', () => {
+      const { view, text, join } = open('Top.');
+      typeAfter('Top.', ' One old two.');
+      deleteText(' old');
+      join(change(' two', '\n\nTheirs is here.\n\ntwo'));
+      undo(view);
+      undo(view);
+      expect(text()).toMatch(/^Top\.\n+Theirs is here\.\n+$/);
+    });
+
+    it('keeps a line of the other writer\'s that shares a word with the text it goes into', () => {
+      const { view, text, join } = open('Top.');
+      typeAfter('Top.', ' It runs. You can find the log.');
+      join(
+        change('You can find ', '\n\nThe worker reads its settings at '),
+        change(' log.', ' start.\n\nYou can open it.'),
+      );
+      expect(text()).toBe('Top. It runs. \n\nThe worker reads its settings at the start.\n\nYou can open it.');
+      undo(view);
+      expect(text()).toContain('\n\nThe worker reads its settings at');
+      expect(text()).toContain(' start.\n\n');
     });
 
     it('keeps them while text beside them stays', () => {
@@ -1287,6 +1427,207 @@ describe('MarkdownEditor joins another writer\'s version', () => {
     });
   });
 
+  describe('and the user writes on where it put text', () => {
+    /* A page whose user pressed Enter at its end and paused there. */
+    function pauseAtEnd(initialText = 'Top.\n\n', props: Partial<MarkdownEditorProps> = {}) {
+      const opened = open(initialText, props);
+      opened.view.dispatch({ selection: { anchor: opened.view.state.doc.length }, userEvent: 'select' });
+      return opened;
+    }
+
+    it.each([
+      ['a paragraph', 'Theirs.'],
+      ['a list', '- Theirs.\n- And more.'],
+      ['a table', '| a | b |\n| - | - |\n| c | d |'],
+      ['a quote', '> Theirs.'],
+      ['a heading', '## Theirs'],
+    ])('starts a paragraph of its own under %s, as part of the first edit and its undo step', (_name, theirs) => {
+      const onChange = vi.fn();
+      const { view, text, joinText } = pauseAtEnd('Top.\n\n', { onChange });
+      const joined = `Top.\n\n${theirs}\n`;
+      joinText(joined);
+      typeText('M');
+      typeText('ine.');
+      const written = `${joined}\nMine.`;
+      expect(onChange.mock.calls).toEqual([[joined, 'join'], [`${joined}\nM`, 'edit'], [written, 'edit']]);
+      expect(view.state.selection.main.head).toBe(written.length);
+      undo(view);
+      expect(text()).toBe(joined);
+      expect(view.state.selection.main.head).toBe(joined.length);
+      expect(undo(view)).toBe(false);
+      redo(view);
+      expect(text()).toBe(written);
+      undo(view);
+      typeText('Else.');
+      expect(text()).toBe(`${joined}\nElse.`);
+    });
+
+    it.each<[string, () => void, string]>([
+      ['pasted text', () => paste('Mine.\nMore.'), '\nMine.\nMore.'],
+      ['a format', () => pressKey({ key: 'b', code: 'KeyB', keyCode: 66, ctrlKey: !MAC, metaKey: MAC }), '\n****'],
+      ['a word after a space', () => { typeText(' '); typeText('Mine.'); }, '\n Mine.'],
+      ['a word after Enter', () => { pressEnter(); typeText('Mine.'); }, '\nMine.'],
+      ['pasted text that starts with a line break', () => paste('\nMine.'), '\nMine.'],
+    ])('adds the one blank line for %s', (_name, write, written) => {
+      const { text, joinText } = pauseAtEnd();
+      joinText('Top.\n\nTheirs.\n');
+      write();
+      expect(text()).toBe(`Top.\n\nTheirs.\n${written}`);
+    });
+
+    it.each([
+      ['under a line that was right above the caret', 'Top.\n', 'Top.\nTheirs.\n', 'Top.\nTheirs.\n\nMine.'],
+      ['where the text now ends without a line break', 'Top.\n\n', 'Top.\n\nTheirs.', 'Top.\n\nTheirs.\n\nMine.'],
+      ['where blank lines above the caret went out', 'Top.\n\n\n\n', 'Top.\n', 'Top.\n\nMine.'],
+      ['on a page that was blank', '\n', 'Theirs.\n', 'Theirs.\n\nMine.'],
+    ])('adds it %s', (_name, initialText, theirs, written) => {
+      const { text, joinText } = pauseAtEnd(initialText);
+      joinText(theirs);
+      expect(text()).toBe(theirs);
+      typeText('Mine.');
+      expect(text()).toBe(written);
+    });
+
+    it('adds it on the blank first line of a page', () => {
+      const { text, join } = open('\nEnd.');
+      join({ from: 0, to: 0, insert: Text.of(['Theirs.', '']) });
+      typeText('Mine.');
+      expect(text()).toBe('Theirs.\n\nMine.\nEnd.');
+    });
+
+    it.each([
+      ['the line it wrote', 'Top.\n\nTheirs.\n', 'Top.\n\nTheir line.\n'],
+      ['the line it wrote, with no line break after it', 'Top.\n\nTheirs.', 'Top.\n\nTheir line.'],
+      ['a line above that', 'Top.\n\nTheirs.\n', 'Their top.\n\nTheirs.\n'],
+    ])('still adds it after a second join, which changes %s', (_name, first, second) => {
+      const { text, joinText } = pauseAtEnd();
+      joinText(first);
+      joinText(second);
+      expect(text()).toBe(second);
+      typeText('Mine.');
+      expect(text()).toBe(`${second.trimEnd()}\n\nMine.`);
+    });
+
+    it('lets the user write on in that paragraph after a second join', () => {
+      const { text, joinText } = pauseAtEnd();
+      joinText('Top.\n\nTheirs.\n');
+      typeText('Mine.');
+      joinText('Top.\n\nTheir line.\n\nMine.');
+      typeText(' More.');
+      expect(text()).toBe('Top.\n\nTheir line.\n\nMine. More.');
+    });
+
+    it('adds none where an undo put the caret, after a second join', () => {
+      const { view, text, joinText } = open('Top.\n\n');
+      typeAt(4, ' Mine');
+      cursorDocEnd(view);
+      joinText('Top. Mine\n\nTheirs.\n');
+      undo(view);
+      joinText('Top.\n\nTheir line.\n');
+      typeText('!');
+      expect(text()).toBe('Top.!\n\nTheir line.\n');
+    });
+
+    it('adds nothing with a second join that writes on the caret\'s line', () => {
+      const { text, joinText } = pauseAtEnd();
+      joinText('Top.\n\nTheirs.\n');
+      joinText('Top.\n\nTheirs.\nMore.');
+      expect(text()).toBe('Top.\n\nTheirs.\nMore.');
+    });
+
+    it('still adds it after other code changes the text elsewhere', () => {
+      const { view, text, joinText } = pauseAtEnd();
+      joinText('Top.\n\nTheirs.\n');
+      view.dispatch({ changes: change('Top', 'TOP') });
+      typeText('Mine.');
+      expect(text()).toBe('TOP.\n\nTheirs.\n\nMine.');
+    });
+
+    it.each<[string, (view: EditorView) => void, string]>([
+      ['a click on the caret\'s own place', () => { fireEvent.mouseDown(content()); }, 'Theirs.\nMine.'],
+      ['a move away and back', (view) => { cursorLineUp(view); cursorDocEnd(view); }, 'Theirs.\nMine.'],
+      ['Backspace', (view) => { deleteCharBackward(view); }, 'Theirs.Mine.'],
+    ])('adds none once the user has chosen the place, by %s', (_name, choose, written) => {
+      /* The test's page has no layout for CodeMirror to find a click in. */
+      const { view, text, joinText } = pauseAtEnd('Top.\n\n', { extensions: [Prec.highest(EditorView.domEventHandlers({ mousedown: () => true }))] });
+      joinText('Top.\n\nTheirs.\n');
+      choose(view);
+      typeText('Mine.');
+      expect(text()).toBe(`Top.\n\n${written}`);
+    });
+
+    it('takes a click for one only where a join put text', () => {
+      const onUpdate = vi.fn();
+      const { joinText } = pauseAtEnd('Top.\n\n', { extensions: [
+        Prec.highest(EditorView.domEventHandlers({ mousedown: () => true })), EditorView.updateListener.of(onUpdate),
+      ] });
+      onUpdate.mockClear();
+      fireEvent.mouseDown(content());
+      expect(onUpdate).not.toHaveBeenCalled();
+      joinText('Top.\n\nTheirs.\n');
+      fireEvent.mouseDown(content());
+      expect(onUpdate).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([
+      ['under the line that was above the caret, with new words', 'Top.\n', 'Their top.\n', 'Their top.\nMine.'],
+      ['at the end of a line of the user\'s with new words', 'Top.', 'Their top.', 'Their top.Mine.'],
+    ])('adds none %s', (_name, initialText, theirs, written) => {
+      const { text, joinText } = pauseAtEnd(initialText);
+      joinText(theirs);
+      typeText('Mine.');
+      expect(text()).toBe(written);
+    });
+
+    it('adds none in code', () => {
+      const { view, text, join } = open('```\n\n```');
+      view.dispatch({ selection: { anchor: 4 }, userEvent: 'select' });
+      join(change('```', '\nTheirs.', { after: true }));
+      typeText('Mine.');
+      expect(text()).toBe('```\nTheirs.\nMine.\n```');
+    });
+
+    it('adds none on a blank first line with a change below it', () => {
+      const { text, join } = open('\nEnd.');
+      join(change('End', 'Their end'));
+      typeText('Mine.');
+      expect(text()).toBe('Mine.\nTheir end.');
+    });
+
+    it('adds none for text typed over a selection that a join wrote into', () => {
+      const { view, text, join } = open('Top.\n\nEnd.');
+      view.dispatch({ selection: { anchor: 2, head: 5 }, userEvent: 'select' });
+      join({ from: 4, to: 4, insert: Text.of(['', 'Theirs.']) });
+      expect(text()).toBe('Top.\nTheirs.\n\nEnd.');
+      typeText('M');
+      typeText('ine.');
+      expect(text()).toBe('ToMine.\nEnd.');
+    });
+
+    it.each([['', 'a\n\n', ''], ['\n', 'a\n\n', '\n']])('adds none at the top of %j once an undo has taken out all the text above', (initialText, typed, undone) => {
+      const { view, text, join } = pauseAtEnd(initialText);
+      typeText(typed);
+      const end = view.state.doc.length;
+      join({ from: end - 1, to: end, insert: Text.empty });
+      undo(view);
+      expect(text()).toBe(undone);
+      typeText('Mine.');
+      expect(text()).toBe(`${undone}Mine.`);
+    });
+
+    it('adds none for text that an undo brings back, and keeps its redo', async () => {
+      const { view, text, joinText } = pauseAtEnd();
+      typeText('Mine.');
+      view.dispatch({ changes: change('Mine.', ''), userEvent: 'delete.selection', annotations: isolateHistory.of('full') });
+      joinText('Top.\n\nTheirs.\n');
+      undo(view);
+      await Promise.resolve();
+      expect(text()).toBe('Top.\n\nTheirs.\nMine.');
+      redo(view);
+      expect(text()).toBe('Top.\n\nTheirs.\n');
+    });
+  });
+
   describe('with another line break', () => {
     it.each<[string, LineSeparator, LineSeparator]>([
       ['LF to CRLF', '\n', '\r\n'],
@@ -1361,6 +1702,12 @@ describe('MarkdownEditor joins another writer\'s version', () => {
       if (!(node instanceof globalThis.Text)) throw new Error('The line holds no text.');
       node.data = text;
     }
+    /* The same on the line at `index`, which can be blank. */
+    function composeOn(index: number, text: string) {
+      const line = content().querySelectorAll('.cm-line')[index];
+      if (!line) throw new Error(`The page has no line ${index}.`);
+      line.textContent = text;
+    }
     /* What the open document holds as each wait ends, in the order they end. */
     function waits(editor: MarkdownEditorHandle, names: readonly string[]): string[] {
       const ended: string[] = [];
@@ -1396,6 +1743,80 @@ describe('MarkdownEditor joins another writer\'s version', () => {
       const ended = waits(editor(), ['one']);
       compose('compositionend');
       await vi.waitFor(() => expect(ended).toEqual(['one: Mine']));
+    });
+
+    /* A page whose user pressed Enter at its end and paused, and what a join
+       put above the caret since. */
+    function joinedAboveCaret() {
+      const opened = open('Top.\n\n');
+      opened.view.dispatch({ selection: { anchor: opened.view.state.doc.length }, userEvent: 'select' });
+      opened.joinText('Top.\n\nTheirs.\n');
+      return opened;
+    }
+
+    it('gives composed text its blank line under joined text once the input method has finished, in one undo step', async () => {
+      const { editor, view, text } = joinedAboveCaret();
+      compose('compositionstart');
+      composeOn(3, '\u65e5');
+      await pause(60);
+      expect(text()).toBe('Top.\n\nTheirs.\n\u65e5');
+      composeOn(3, '\u65e5\u672c');
+      compose('compositionend');
+      const ended = waits(editor(), ['one']);
+      await vi.waitFor(() => expect(ended).toHaveLength(1));
+      expect(text()).toBe('Top.\n\nTheirs.\n\n\u65e5\u672c');
+      undo(view);
+      expect(text()).toBe('Top.\n\nTheirs.\n');
+      redo(view);
+      expect(text()).toBe('Top.\n\nTheirs.\n\n\u65e5\u672c');
+    });
+
+    it('puts that blank line above the composed text when a join comes in the middle', async () => {
+      const { text, join } = joinedAboveCaret();
+      compose('compositionstart');
+      composeOn(3, '\u65e5');
+      await pause(0);
+      join(change('Top', 'Their top'));
+      compose('compositionend');
+      await vi.waitFor(() => expect(text()).toBe('Their top.\n\nTheirs.\n\n\u65e5'));
+    });
+
+    it('adds no blank line for a composition that leaves no text', async () => {
+      const { editor, text } = joinedAboveCaret();
+      compose('compositionstart');
+      composeOn(3, '\u65e5');
+      await pause(0);
+      composeOn(3, '');
+      compose('compositionend');
+      await editor().settled();
+      expect(text()).toBe('Top.\n\nTheirs.\n');
+    });
+
+    it('lets the user delete the blank line above composed text', async () => {
+      const { editor, view, text, join } = open('Top.\n\nMore.\n\n');
+      cursorDocEnd(view);
+      join(change('Top', 'Their top'), change('More', 'And more'));
+      compose('compositionstart');
+      composeOn(4, '\u65e5');
+      compose('compositionend');
+      await editor().settled();
+      const { from } = change('\n\u65e5', '');
+      view.dispatch({ changes: { from, to: from + 1 }, userEvent: 'delete.backward' });
+      await pause(0);
+      expect(text()).toBe('Their top.\n\nAnd more.\n\u65e5');
+    });
+
+    it('adds no blank line to composed code once the caret leaves it', async () => {
+      const { editor, view, text, join } = open('```\n\n```');
+      view.dispatch({ selection: { anchor: 4 }, userEvent: 'select' });
+      join(change('```', '\nTheirs.', { after: true }));
+      compose('compositionstart');
+      composeOn(2, '\u65e5');
+      compose('compositionend');
+      await editor().settled();
+      view.dispatch({ selection: { anchor: 0 }, userEvent: 'select' });
+      await pause(0);
+      expect(text()).toBe('```\nTheirs.\n\u65e5\n```');
     });
 
     /* A composition under way whose events never reach the page, as in Chrome
