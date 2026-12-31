@@ -76,7 +76,7 @@ function DefaultLines({ paths, ...catalog }: StartCatalog & { paths: StartPath[]
   const { rows, setRows, error, retry } = usePickRows(PERSONAL_DEFAULTS, listDefaultPicks);
   if (!rows) return <PickLoadState error={error} retry={retry} />;
   function onStored(family: DefaultFamily, stored: DefaultPickRow) {
-    setRows(current => (current ?? []).filter(row => row.harness !== family).concat(stored));
+    setRows(current => current.filter(row => row.harness !== family).concat(stored));
   }
   return paths.map((path, index) => <DefaultLine key={path} {...catalog} path={path} first={index === 0}
     row={rows.find(row => row.harness === pathFamily(path))} onStored={onStored} />);

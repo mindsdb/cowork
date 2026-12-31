@@ -594,6 +594,14 @@ describe("Adapt on a Git URL source's team skill", () => {
     return screen.findByRole('dialog', { name: `Adapt ${name}` });
   }
 
+  /* The editor has the chooser's name, and the chooser stays up while the
+     team's text loads, so it has to go before the editor can be found. */
+  async function continueToEditor(user, chooser, name) {
+    await user.click(within(chooser).getByRole('button', { name: 'Continue' }));
+    await waitFor(() => expect(chooser).not.toBeInTheDocument());
+    return screen.findByRole('dialog', { name: `Adapt ${name}` });
+  }
+
   it("offers both forms where the picked project's answer gives the Factory name to this source's skill, and the thin form follows replaced/team.md", async () => {
     const user = userEvent.setup();
     mocks.adaptSkillAndSync.mockResolvedValue({ label: 'kickoff-ticket' });
@@ -609,9 +617,7 @@ describe("Adapt on a Git URL source's team skill", () => {
     expect(within(dialog).queryByText(/is for Factory’s skills only/)).toBeNull();
     expect(radios[0]).toBeChecked();
     expect(radios[0]).toHaveTextContent('Yours follows the team’s skill and lists only your changes');
-    await user.click(within(dialog).getByRole('button', { name: 'Continue' }));
-
-    const editor = await screen.findByRole('dialog', { name: 'Adapt kickoff-ticket' });
+    const editor = await continueToEditor(user, dialog, 'kickoff-ticket');
     const body = within(editor).getByRole('textbox', { name: 'Instructions' });
     expect(body).toHaveValue(`${ADAPT_TEAM_THIN_HEADER}\n\n`);
     // The thin form reads nothing of the team's text.
@@ -638,9 +644,7 @@ describe("Adapt on a Git URL source's team skill", () => {
     expect(radios).toHaveLength(1);
     expect(radios[0]).toHaveTextContent('Full copy');
     expect(radios[0]).toBeChecked();
-    await user.click(within(dialog).getByRole('button', { name: 'Continue' }));
-
-    const editor = await screen.findByRole('dialog', { name: 'Adapt deploy-check' });
+    const editor = await continueToEditor(user, dialog, 'deploy-check');
     expect(mocks.skillDocument).toHaveBeenCalledExactlyOnceWith(PLATFORM_ITEMS[0].id);
     expect(within(editor).getByRole('note')).toHaveTextContent('This is the team skill’s whole text.');
     const body = within(editor).getByRole('textbox', { name: 'Instructions' });
@@ -663,9 +667,7 @@ describe("Adapt on a Git URL source's team skill", () => {
     renderPage({ factoryEnabled: true });
     const dialog = await openTeamAdapt(user, 'kickoff-ticket');
     await user.click(within(dialog).getByRole('radio', { name: /Start from the team/ }));
-    await user.click(within(dialog).getByRole('button', { name: 'Continue' }));
-
-    const editor = within(await screen.findByRole('dialog', { name: 'Adapt kickoff-ticket' }));
+    const editor = within(await continueToEditor(user, dialog, 'kickoff-ticket'));
     expect(editor.getByRole('textbox', { name: 'Instructions' })).toHaveValue(`${ADAPT_TEAM_THIN_HEADER}\n\n`);
     const inherit = await editor.findByRole('checkbox', { name: 'Use inherited steps' });
     expect(inherit).toBeChecked();
@@ -685,9 +687,7 @@ describe("Adapt on a Git URL source's team skill", () => {
     renderPage({ factoryEnabled: true });
     const dialog = await openTeamAdapt(user, 'kickoff-ticket');
     await user.click(within(dialog).getByRole('radio', { name: /Full copy/ }));
-    await user.click(within(dialog).getByRole('button', { name: 'Continue' }));
-
-    const editor = within(await screen.findByRole('dialog', { name: 'Adapt kickoff-ticket' }));
+    const editor = within(await continueToEditor(user, dialog, 'kickoff-ticket'));
     const steps = await editor.findByRole('textbox', { name: 'Steps' });
     expect(steps).toHaveValue('design: Design (stop), risks: Risks');
     expect(steps).toBeEnabled();
@@ -733,8 +733,7 @@ describe("Adapt on a Git URL source's team skill", () => {
     serve(TEAM_PAGE);
     renderPage();
     const dialog = await openTeamAdapt(user, 'deploy-check');
-    await user.click(within(dialog).getByRole('button', { name: 'Continue' }));
-    const editor = await screen.findByRole('dialog', { name: 'Adapt deploy-check' });
+    const editor = await continueToEditor(user, dialog, 'deploy-check');
     await user.click(within(editor).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(mocks.toast).toHaveBeenCalledExactlyOnceWith({ title: words, type: 'danger' }));
   });

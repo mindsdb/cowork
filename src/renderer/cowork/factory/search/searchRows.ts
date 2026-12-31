@@ -47,7 +47,7 @@ function workItemLine(hit: FactoryWorkItemHit, t: Translate, now: number, locale
   let activity: string | undefined;
   if (standing === 'idle') activity = t('factoryInbox:groups.idle');
   if (standing === 'in_progress') activity = t('agent.running').toLocaleLowerCase(locale);
-  if (standing === 'todos') activity = t('factoryInbox:steps.draft');
+  if (standing === 'todos') activity = t('factoryInbox:state.todoDraft');
   return { subtitle: join(kind, agent, step, reminder || activity) };
 }
 

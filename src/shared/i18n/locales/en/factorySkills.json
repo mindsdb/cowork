@@ -28,9 +28,11 @@
     "checkFailed": "Couldn’t check the skills for this launch",
     "skill_step_invalid": "{name} has a step declaration that Factory can’t read, so {agent} would run without the skill’s own steps and stops.",
     "skill_stop_reserved": "Factory keeps the id {parent} for its own step, so {agent} leaves out the stop that {name} declares under it.",
+    "skill_stop_replaced": "{name} asks for approval at “{parent}”, but this kind’s own steps leave it out, so {agent} would run without it. To keep it, add it to the kind’s steps in Kinds of work.",
     "skill_step_reserved": "{name} declares a step with the id {parent}, which Factory keeps for its own steps, so {agent} ignores the declared step.",
-    "skill_steps_unused": "{name} declares steps that {agent} doesn’t use. Only the skill that Plan, Build or Review runs can add steps.",
+    "skill_steps_unused": "{name} declares steps that {agent} doesn’t use. Steps come from the skill that Plan, Build or Review runs, or from the kind of work’s own steps.",
     "skill_disabled": "{parent}: {name} is off in this project.",
+    "stage_skill_disabled": "{name}, the skill that {agent} runs, is off in this project, so {agent} would run without its steps and stops.",
     "skill_depth": "{parent}: {name} is more than four steps away and won’t load.",
     "skill_entry_budget": "The catalog entry for {name} exceeds 1,536 characters. The harness may shorten its description.",
     "skill_catalog_budget": "The skill listing for {name} exceeds this harness’s catalog budget. The harness may shorten descriptions.",
@@ -38,9 +40,6 @@
     "pinnedFailed": "Couldn’t read the skills pinned at launch.",
     "pinned": "Skills loaded at launch",
     "more": "+ {count} more",
-    "shared": "shared, loaded once",
-    "tree": "{kind}: the skills it loads",
-    "replacesTeam": "{winner} · replaces team",
     "stepsReasons": {
       "id": "Start each step id with a lowercase letter, and use up to 48 lowercase letters, digits, hyphens or underscores.",
       "label": "Give each step of your own a label of 1 to 80 characters, after its id and a colon.",
@@ -50,7 +49,8 @@
       "too_many": "The declaration has more than 24 entries.",
       "one_line": "Write the steps on one line, with no hidden characters.",
       "order": "List Factory’s own steps in the order Factory runs them.",
-      "reserved": "Factory keeps one of these ids for its own steps. Give your step another id."
+      "reserved": "Factory keeps one of these ids for its own steps. Give your step another id.",
+      "comma": "Leave commas out of a step’s label."
     }
   }
 }
