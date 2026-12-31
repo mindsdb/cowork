@@ -17,7 +17,7 @@ export function useUsageActionLinks({ isBillingOwner = false, trigger = 'usage_n
   isBillingOwner?: boolean;
   trigger?: string;
   surface?: 'code';
-  placement?: string;
+  placement?: 'usage_bar' | 'code_composer';
   onViewUsage?: (() => void) | null;
 } = {}) {
   const consoleLink = useConsoleLink();
@@ -29,7 +29,9 @@ export function useUsageActionLinks({ isBillingOwner = false, trigger = 'usage_n
     label: a.label,
     onClick: () => {
       if (usageActions.isUpgrade(a)) {
-        usageActions.openUpgrade(a, placement);
+        // Literal placements, so analytics.test can check each against UPGRADE_PLACEMENTS.
+        if (placement === 'code_composer') usageActions.openUpgrade(a, 'code_composer');
+        else usageActions.openUpgrade(a, 'usage_bar');
         return;
       }
       if (a.key === 'viewUsage' && onViewUsage) {
