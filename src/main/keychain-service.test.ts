@@ -40,6 +40,9 @@ const fallback = {
   getFallbackPassword: vi.fn().mockReturnValue(null),
   setFallbackPassword: vi.fn(),
   deleteFallbackPassword: vi.fn(),
+  setFallbackDeleted: vi.fn(),
+  waitingAccounts: vi.fn().mockReturnValue([]),
+  waitingChange: vi.fn().mockReturnValue(undefined),
 };
 vi.mock('./keychain-fallback', () => fallback);
 

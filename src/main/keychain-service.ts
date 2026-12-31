@@ -4,7 +4,7 @@ import { buildKind } from './cowork-home';
 import { devRun } from './dev-run';
 import { keychainServiceName } from './channels';
 import { openPasswordStore } from './password-store';
-import { getFallbackPassword, setFallbackPassword, deleteFallbackPassword } from './keychain-fallback';
+import { getFallbackPassword, setFallbackPassword, setFallbackDeleted, deleteFallbackPassword, waitingAccounts, waitingChange } from './keychain-fallback';
 
 // Namespace the keychain service per channel so build kinds on one machine don't
 // share OAuth refresh tokens. prod keeps the historical 'cowork-oauth' (existing
@@ -24,14 +24,68 @@ function accountKey(engine: string, accountEmail: string): string {
 // single seam every export below goes through, so falling back to an
 // encrypted file here (see keychain-fallback.ts) covers refresh tokens and
 // the ENG-1241 static credentials/generation marker alike.
+//
+// On Linux a password store that stays locked, as after a Cancel, still holds
+// its older values, so a change it did not take waits in the file, wins on a
+// read (settledValue), and goes into the store once a later run opens it.
+type PasswordStore = Awaited<ReturnType<typeof openPasswordStore>>;
+
+let settledStore: Promise<PasswordStore> | null = null;
+
+/** The open password store. On Linux it first takes the changes that wait for
+ *  it, before any other call of the run reaches it. */
+async function openStore(): Promise<PasswordStore> {
+  if (process.platform !== 'linux') return openPasswordStore();
+  settledStore ??= openPasswordStore().then(async (store) => {
+    for (const service of [SERVICE_NAME, ACCESS_MODE_SERVICE]) {
+      for (const account of waitingAccounts(service)) await settle(store, service, account);
+    }
+    return store;
+  }).catch((err: unknown) => {
+    settledStore = null;
+    throw err;
+  });
+  return settledStore;
+}
+
+async function settle(store: PasswordStore, service: string, account: string): Promise<void> {
+  const waiting = waitingChange(service, account);
+  if (waiting === undefined) return;
+  try {
+    const stored = await store.getPassword(service, account);
+    const value = settledValue(service, account, stored, waiting);
+    if (value === null) await store.deletePassword(service, account);
+    else if (value !== stored) await store.setPassword(service, account, value);
+    deleteFallbackPassword(service, account);
+  } catch (err) {
+    diagnostic("main.keychain-service", "WARNING", "keychain_service_waiting_change_failed_for", `[keychain-service] the password store did not take the change that waits for ${service}:`, err);
+  }
+}
+
+const STRICTEST_FIRST = ['none', 'read', 'write'];
+
+/** What an entry reads as while a change waits in the file. The change is the
+ *  newer of the two. Agent code can write the file, though, so a change there
+ *  never raises an MCP connection's tool access over the store's, and never
+ *  takes back the store's migration marker. A deleted mode starts at read. */
+function settledValue(service: string, account: string, stored: string | null, waiting: string | null): string | null {
+  if (service !== ACCESS_MODE_SERVICE || stored === null) return waiting;
+  if (account.startsWith(MIGRATION_ACCOUNT)) return stored;
+  return STRICTEST_FIRST.find((mode) => mode === stored || mode === (waiting ?? 'read')) ?? stored;
+}
+
 async function getPassword(service: string, account: string): Promise<string | null> {
   let value: string | null;
   try {
-    const keytar = await openPasswordStore();
+    const keytar = await openStore();
     value = await keytar.getPassword(service, account);
   } catch (err) {
     diagnostic("main.keychain-service", "WARNING", "keychain_service_keytar_getpassword_failed_for_using_file_fallback", `[keychain-service] keytar.getPassword failed for ${service}, using file fallback:`, err);
     return getFallbackPassword(service, account);
+  }
+  if (process.platform === 'linux') {
+    const waiting = waitingChange(service, account);
+    return waiting === undefined ? value : settledValue(service, account, value, waiting);
   }
   // Not found in the real keychain - check the fallback in case this entry
   // was written there during a prior outage (keytar throwing at write time)
@@ -41,7 +95,7 @@ async function getPassword(service: string, account: string): Promise<string | n
 
 async function setPassword(service: string, account: string, value: string): Promise<void> {
   try {
-    const keytar = await openPasswordStore();
+    const keytar = await openStore();
     await keytar.setPassword(service, account, value);
     // Real write succeeded - clear any stale fallback copy so a later
     // real-keychain deletion can never be shadowed by an old fallback value.
@@ -54,10 +108,14 @@ async function setPassword(service: string, account: string, value: string): Pro
 
 async function deletePassword(service: string, account: string): Promise<void> {
   try {
-    const keytar = await openPasswordStore();
+    const keytar = await openStore();
     await keytar.deletePassword(service, account);
   } catch (err) {
     diagnostic("main.keychain-service", "WARNING", "keychain_service_keytar_deletepassword_failed_for", `[keychain-service] keytar.deletePassword failed for ${service}:`, err);
+    if (process.platform === 'linux') {
+      setFallbackDeleted(service, account);
+      return;
+    }
   }
   // Always clear the fallback entry too - a prior setPassword may have
   // written there regardless of how this delete's own keytar call went.
@@ -105,8 +163,10 @@ export async function deleteMcpAccessMode(storeRoot: string, engine: string, nam
 
 // Set once every MCP connection of a store has its mode in the keychain. From
 // then on that store's vault-file mode is never read: cell code can write it.
+const MIGRATION_ACCOUNT = '__migration_done__|';
+
 function migrationAccount(storeRoot: string): string {
-  return `__migration_done__|${storeScope(storeRoot)}`;
+  return `${MIGRATION_ACCOUNT}${storeScope(storeRoot)}`;
 }
 
 export async function isMcpAccessModeMigrated(storeRoot: string): Promise<boolean> {

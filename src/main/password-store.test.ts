@@ -12,7 +12,10 @@ vi.mock('keytar', () => ({
   },
 }));
 vi.mock('./cowork-home', () => ({ buildKind: () => 'preview' }));
-const fallback = { getFallbackPassword: vi.fn(), setFallbackPassword: vi.fn(), deleteFallbackPassword: vi.fn() };
+const fallback = {
+  getFallbackPassword: vi.fn(), setFallbackPassword: vi.fn(), deleteFallbackPassword: vi.fn(), setFallbackDeleted: vi.fn(),
+  waitingAccounts: vi.fn((): string[] => []), waitingChange: vi.fn(),
+};
 vi.mock('./keychain-fallback', () => fallback);
 
 const CHECK = ['cowork-store-check-preview', 'open', 'yes'];
@@ -36,6 +39,7 @@ beforeEach(() => {
   keytar.findCredentials.mockResolvedValue([]);
   keytar.deletePassword.mockResolvedValue(true);
   fallback.getFallbackPassword.mockReturnValue(null);
+  fallback.waitingAccounts.mockReturnValue([]);
   keytar.setPassword.mockResolvedValue(undefined).mockImplementationOnce(() => new Promise<void>((resolve, reject) => {
     answer = { open: resolve, cancel: () => reject(new Error('Cancelled')) };
   }));
