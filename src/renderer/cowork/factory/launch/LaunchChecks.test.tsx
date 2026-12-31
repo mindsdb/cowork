@@ -424,9 +424,9 @@ describe('LaunchRefusalNote', () => {
     ['codex_tab', 'spawn_failed', "Build didn't start: Codex didn't start."],
     ['codex_tab', 'model_refused', "Build didn't start: Codex can't take this model name."],
     ['codex_tab', 'effort_refused', "Build didn't start: Codex can't take this effort."],
-    ['codex_tab', 'start_line_refused', "Build didn't start: its start line is blank or holds a character Codex can't take."],
+    ['codex_tab', 'start_line_refused', "Build didn't start: its start line is blank, is too long, or holds a character Codex can't take."],
     ['claude_code', 'spawn_failed', "Build didn't start: Claude Code didn't start."],
-    ['claude_code', 'start_line_refused', "Build didn't start: its start line is the name of a Claude Code command."],
+    ['claude_code', 'start_line_refused', "Build didn't start: its start line is the name of a Claude Code command, or is too long."],
     [undefined, 'model_refused', "Build didn't start: Claude Code can't take this model name."],
     /* The sidecar reopens a failed Anton first turn or engine start as spawn_failed. */
     ['anton', 'spawn_failed', "Build didn't start: Anton didn't start."],
