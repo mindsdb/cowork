@@ -7,13 +7,14 @@ import { Icon } from '../ui/Icon';
 import { Tooltip } from '../ui';
 import FloatPanel from './FloatPanel';
 import { applyInlineFormat, focusField, holdRange, wrapSelection } from './caret';
+import { shiftShortcut, shortcut } from '../../lib/shortcutLabel';
 import { useTranslation } from '../../../lib/i18n';
 
 const FORMATS = [
-  { kind: 'bold', keys: '⌘B', icon: Bold },
-  { kind: 'italic', keys: '⌘I', icon: Italic },
-  { kind: 'strike', keys: '⌘⇧X', icon: Strikethrough },
-  { kind: 'code', keys: '⌘E', icon: Code },
+  { kind: 'bold', keys: () => shortcut('B'), icon: Bold },
+  { kind: 'italic', keys: () => shortcut('I'), icon: Italic },
+  { kind: 'strike', keys: () => shiftShortcut('X'), icon: Strikethrough },
+  { kind: 'code', keys: () => shortcut('E'), icon: Code },
 ];
 
 export default function FloatingToolbar({ toolbar, canFormat, canAsk, onLinkMode, onClose, onAsk, onComment, onCopy }) {
@@ -53,14 +54,14 @@ export default function FloatingToolbar({ toolbar, canFormat, canAsk, onLinkMode
           {FORMATS.map((f) => {
             const name = t(`format.${f.kind}`);
             return (
-              <Tooltip key={f.kind} content={`${name} ${f.keys}`} side="top">
+              <Tooltip key={f.kind} content={`${name} ${f.keys()}`} side="top">
                 <button type="button" className="doc-float__btn" aria-label={name} onClick={() => applyInlineFormat(f.kind, el)}>
                   <Icon of={f.icon} size={14} />
                 </button>
               </Tooltip>
             );
           })}
-          <Tooltip content={`${t('format.link')} ⌘K`} side="top">
+          <Tooltip content={`${t('format.link')} ${shortcut('K')}`} side="top">
             <button type="button" className="doc-float__btn" aria-label={t('format.link')} onClick={onLinkMode}><Icon of={Link} size={14} /></button>
           </Tooltip>
         </>

@@ -8,11 +8,16 @@ import { describe, expect, it } from 'vitest';
 
 const COWORK = join(process.cwd(), 'src', 'renderer', 'cowork');
 /* The keys sheet draws its own key caps, and the terminal's find keys pick
-   between ⌘ and Ctrl+Shift themselves, since Ctrl alone belongs to the shell. */
-const OWN_GLYPHS = [join('factory', 'keys', 'FactoryKeysSheet.tsx'), join('terminal', 'terminalFind.ts')];
+   between ⌘ and Ctrl+Shift themselves, since Ctrl alone belongs to the shell.
+   MoreMenu.tsx, the computer settings and the two label files hold the
+   choice itself, and a file review's hint names both keys. */
+const OWN_GLYPHS = [
+  join('factory', 'keys', 'FactoryKeysSheet.tsx'), join('terminal', 'terminalFind.ts'), join('components', 'ui', 'MoreMenu.tsx'),
+  join('lib', 'shortcut.ts'), join('lib', 'shortcutLabel.ts'), join('code', 'FileReviewControls.tsx'),
+  join('views', 'settings', 'ComputerSettingsSection.jsx'),
+];
 
-const sources = ['factory', 'terminal'].flatMap(folder => readdirSync(join(COWORK, folder), { recursive: true, encoding: 'utf8' })
-  .map(file => join(folder, file)))
+const sources = readdirSync(COWORK, { recursive: true, encoding: 'utf8' })
   .filter(file => /\.(js|jsx|ts|tsx)$/.test(file) && !/\.test\./.test(file) && !OWN_GLYPHS.includes(file));
 
 /* The strings, templates and JSX text that hold ⌘, read from the syntax tree,
@@ -30,7 +35,7 @@ function commandGlyphs(source: string): string[] {
   return found;
 }
 
-describe('key hints in Factory and its Terminal', () => {
+describe('key hints in Cowork and Factory', () => {
   it('has sources to check', () => expect(sources.length).toBeGreaterThan(300));
 
   it('hard-code no Command glyph outside the keys sheet', () => {
