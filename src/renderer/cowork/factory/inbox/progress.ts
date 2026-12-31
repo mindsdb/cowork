@@ -8,7 +8,7 @@ import type { FlowAgent } from '../../../../shared/factory-contract';
 import { newestAgentOfStep } from '../../../../shared/factory-worktree';
 import { declaredLabel, shownStep } from '../agentSteps';
 import { flowFor } from '../flow';
-import type { HandoffStart } from '../start/handoffStart';
+import { startWaits, type HandoffStart } from '../start/handoffStart';
 import type { InboxEntry, InboxWorkItem } from './inboxModel';
 import { stageState, stepAnswered, type StageState } from './stageState';
 
@@ -73,7 +73,7 @@ export function progressAgent(item: Pick<InboxWorkItem, 'item_type' | 'state' | 
    stands. */
 function startLine(entry: Pick<InboxEntry, 'item' | 'agents' | 'asks'>, { agent, end }: HandoffStart): ProgressLine {
   const line = progressOf({ ...entry, item: { ...entry.item, flow_step: agent, agent_step: null, done_stage_session: null } });
-  return { ...line, segments: line.segments.map(segment => (segment.agent === agent ? { agent, state: end ? 'needs_you' : 'working' } : segment)) };
+  return { ...line, segments: line.segments.map(segment => (segment.agent === agent ? { agent, state: !end ? 'working' : startWaits(end) ? 'not_started' : 'needs_you' } : segment)) };
 }
 
 /** `asks` are the work item's open blocking asks; `agents` every agent on

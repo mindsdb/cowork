@@ -1923,7 +1923,7 @@
     "checkedOut": "Switch {repo} off {branch} first: Fix my PR works on that branch in its own folder.",
     "diverged": "Your {branch} has commits the PR doesn’t. Push them or remove them first.",
     "invalid": "Git can’t use this as a branch name. Edit it to turn Start on.",
-    "unanswered": "Cowork couldn’t make the branch. Click Retry to try again.",
+    "unanswered": "Cowork couldn’t make the branch. Try again.",
     "uncheckable": "Cowork couldn’t check the name. Start checks again.",
     "noRepository": {
       "title": "Add a repository to this project",
@@ -1956,8 +1956,8 @@
       "group": "{repo} failed",
       "remove": "Remove from this work item",
       "removeNamed": "Remove {repo} from this work item",
-      "fix": "{agent} didn’t start. Fix what Git says, then click Retry.",
-      "fixOrRemove": "{count, plural, one {{agent} didn’t start. Fix what Git says, or remove the repository that failed, then click Retry.} other {{agent} didn’t start. Fix what Git says, or remove the repositories that failed, then click Retry.}}"
+      "fix": "{agent} didn’t start. Fix what Git says, then try again.",
+      "fixOrRemove": "{count, plural, one {{agent} didn’t start. Fix what Git says, or remove the repository that failed, then try again.} other {{agent} didn’t start. Fix what Git says, or remove the repositories that failed, then try again.}}"
     },
     "held": {
       "shell": "This version of Cowork can’t start {agent} on this harness.",
@@ -1967,6 +1967,11 @@
       "reopened": "This work item’s repositories changed. Click Start to start {agent} on them.",
       "removed": "This work item’s repositories changed. Click Retry to start {agent} on them.",
       "notOnThem": "This work item’s repositories changed. {agent} hasn’t started on them yet."
+    },
+    "waiting": {
+      "folder": "Another agent is working in this branch’s folder. {agent} starts when it’s idle.",
+      "read": "Cowork couldn’t read what {agent} needs to start. It tries again by itself.",
+      "notSent": "{agent} hasn’t started yet. Cowork tries again by itself."
     },
     "blocked": {
       "taken": "{repo} already has a branch that takes this name. Edit the name in Details.",

@@ -880,7 +880,7 @@ describe("a kept Start's failure on its row", () => {
       'Anton can’t pass the port web-ui to its cells. Rename it in Project settings, then try again.', false],
     [{ code: 'go_refused', go: 'anton_port_name_not_supported' },
       'Anton can’t pass a configured port to its cells. Rename the port in Project settings, then try again.', false],
-    [{ code: 'go_refused', go: 'anton_start_failed' }, 'Couldn’t start this agent. Try again.', true],
+    [{ code: 'go_refused', go: 'anton_start_failed' }, 'Answer didn’t start', true],
   ] as const)('shows %o as "%s", with Retry: %s', async (refusal, text, retry) => {
     const anton = handoff({ proposal: { ...handoff().proposal!, harness: 'anton', launch_mode: null } });
     const onAnswer = vi.fn(async () => ({ ok: false, refusal }) as const);
@@ -895,6 +895,7 @@ describe("a kept Start's failure on its row", () => {
     view.rerender(kept({ ...anton, state: 'answered', decision: 'start' }));
     expect(await row().findByText(text)).toBeVisible();
     expect(row().queryByRole('button', { name: 'Retry' }) !== null).toBe(retry);
+    if (retry) expect(row().getByText('Anton couldn’t start. Try again.')).toBeVisible();
     expect(row().getByRole('button', { name: 'Details Error ' + text })).toBeVisible();
   });
 

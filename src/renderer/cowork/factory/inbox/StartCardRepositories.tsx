@@ -53,9 +53,9 @@ import { moveFocus, PressOutside } from '../parts/FilterMenu';
 import { useOpenFactoryProjectSettings } from '../projectSettings/FactoryProjectSettings';
 import { useBranchRunServed } from '../start/branchRun';
 import { StartRequestError } from '../start/startRequest';
-import { patchWorkItem, type WorkItemPatch } from '../workItems';
+import type { WorkItemPatch } from '../workItems';
 import type { InboxWorkItem } from './inboxModel';
-import { canTakeOffRepository, repositoriesRefusal } from './workItemRepositories';
+import { canTakeOffRepository, repositoriesRefusal, saveRepositories } from './workItemRepositories';
 import { holdsRepositories, REOPEN_WAIT_MS, reopenedSince, sameRepositories, type AwaitedReopen } from './startCardReopen';
 import { readProjectRepositories, useProjectRepositories, type ProjectRepositoriesRead } from './useProjectRepositories';
 import './start-card-repositories.css';
@@ -208,8 +208,6 @@ export function useStartCardRepositories({ item, ask, agent, fixed = false, need
   /* The ask as the card last drew it, which a Start that waits on no change
      goes to, even when the ask reopened since the Start's click. */
   const latest = useRef<FactoryAsk | null>(ask);
-  /* Saves go one at a time, so the sidecar keeps the last change. */
-  const queue = useRef<Promise<void>>(Promise.resolve());
   /* The list the open "+ Add" holds, until `save`. */
   const drafted = useRef<readonly ChosenRepository[] | null>(null);
   const unread = item !== null && edited === null && held === null;
@@ -311,8 +309,8 @@ export function useStartCardRepositories({ item, ask, agent, fixed = false, need
     }
     const burst = waiting;
     burst.saving += 1;
-    const patch: WorkItemPatch = { repositories: selection(next) };
-    queue.current = queue.current.then(() => patchWorkItem(item.id, patch)).then(() => saved(burst), cause => refused(burst, ids, cause));
+    /* Saves go one at a time, so the sidecar keeps the last change. */
+    void saveRepositories(item.id, selection(next)).then(() => saved(burst), cause => refused(burst, ids, cause));
   }
 
   function settled(drawn: FactoryAsk, signal: AbortSignal): Promise<FactoryAsk> {
