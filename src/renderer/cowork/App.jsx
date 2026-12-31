@@ -9075,7 +9075,7 @@ function AppCore() {
       notificationsUnavailable={factoryNotificationsUnavailable} startShortcut={START_WORK_SHORTCUT}
       selection={{ workItemId: factoryItemId, agentId: factoryRouteKind === 'agent' ? workspaceTabs.route.id : undefined,
         pageId: factoryRouteKind === 'page' ? workspaceTabs.route.id : undefined }}
-      openWorkItemIds={openWorkItemIds} />,
+      openWorkItemIds={openWorkItemIds} projectName={id => projects.find(project => project.id === id)?.name} />,
     status: <InboxReconnectingLine stale={factoryListInbox.load.stale} />,
   };
   const startProps = (projectId, pageUpdate = null, focusRequest = null) => ({

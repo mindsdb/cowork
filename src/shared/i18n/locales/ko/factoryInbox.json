@@ -267,7 +267,9 @@
     "debug": "디버그",
     "answer": "답변",
     "pr_review": "PR 검토",
-    "coordinator": "코디네이터"
+    "coordinator": "코디네이터",
+    "sub_session": "세션",
+    "sub_session_numbered": "세션 {number}"
   },
   "steps": {
     "draft": "초안",

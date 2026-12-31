@@ -93,6 +93,7 @@ export const SHARED_PART_EXCEPTIONS = [
       `${COWORK}/factory/inbox/WorkItemProperties.tsx`,
       `${COWORK}/factory/inbox/WorkItemStageRow.tsx`,
       `${COWORK}/factory/parts/FilterMenu.tsx`,
+      `${COWORK}/factory/subSessions/NewSessionBox.tsx`,
       `${COWORK}/factory/resume/ResumeNotePopover.tsx`,
     ],
   },

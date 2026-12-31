@@ -30,7 +30,8 @@ import {
 } from '../library/trayReopenDrafts';
 import { openFactoryAgentTerminal } from './agentPage';
 import { startLineNote } from './chatModel';
-import { CoworkLine } from './CoworkLine';
+import { sessionStartText } from '../subSessions/sessionStart';
+import { SessionStartLine } from '../subSessions/SessionStartLine';
 import { StartPicks, type StartCatalog } from '../start/StartPicks';
 import './factory-chat.css';
 
@@ -87,7 +88,7 @@ export function EngineAgentChat({ agent, inbox, revealedAsk, authority, active =
   const name = agentTitle(writer, { name: agent.name ?? '', flow_agent: agent.flowAgent });
   /* The task's first prompt is the agent's start line, which Cowork wrote. */
   const renderStartLine = useCallback((line: string) =>
-    <CoworkLine line="start_line" agentName={name} text={startLineNote(line)} />, [name]);
+    <SessionStartLine sessionId={agent.sessionId} agentName={name} start={sessionStartText(line)} text={startLineNote(line)} />, [agent.sessionId, name]);
   /* A Proposed tray send whose Reopen opened this Chat put its notes in the
      composer. Their Send reopens the agent (trayReopenDrafts.ts), and an
      edit makes them a normal draft. The reopen takes the branch back

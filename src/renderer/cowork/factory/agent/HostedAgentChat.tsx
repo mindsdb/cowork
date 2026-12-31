@@ -38,6 +38,7 @@ import type { Translate } from '../../../../shared/i18n/translate';
 import { ChatScroller } from '../../components/chat/ChatScroller';
 import { TurnActions } from '../../components/chat/TurnActions';
 import { UserTurn } from '../../components/chat/UserTurn';
+import { SessionStartLine } from '../subSessions/SessionStartLine';
 import { useStickToBottom } from '../../components/chat/useStickToBottom';
 import { MarkdownContent } from '../../components/markdown/MarkdownContent';
 import Alert from '../../components/ui/Alert';
@@ -203,6 +204,8 @@ interface ChatEntryProps {
   harness: HostedHarness;
   terminalMissing?: boolean;
   agentName: string;
+  /* The agent, so a session's first line says what it started with. */
+  sessionId?: string;
   now: number;
   onOpenTerminal: () => void;
   /* The chat's newest reply, whose actions stay in view. */
@@ -210,7 +213,7 @@ interface ChatEntryProps {
 }
 
 /* One item of the list. The coordinator's chat draws its session's items with it too. */
-export function ChatEntry({ item, harness, agentName, now, onOpenTerminal, isLastReply, terminalMissing }: ChatEntryProps) {
+export function ChatEntry({ item, harness, agentName, sessionId, now, onOpenTerminal, isLastReply, terminalMissing }: ChatEntryProps) {
   const { t, i18n } = useTranslation('factory');
   const notes = <Notes notes={item.notes} harness={harness} onOpenTerminal={terminalMissing ? undefined : onOpenTerminal} />;
   switch (item.kind) {
@@ -227,6 +230,10 @@ export function ChatEntry({ item, harness, agentName, now, onOpenTerminal, isLas
         {notes}
       </div>;
     case 'cowork_line':
+      if (item.line === 'start_line') {
+        return <SessionStartLine sessionId={sessionId} agentName={agentName} start={{ passage: item.passage ?? null, note: item.text }} text={item.text}
+          seq={item.seq}>{notes}</SessionStartLine>;
+      }
       return <CoworkLine line={item.line} agentName={agentName} text={item.text} seq={item.seq}>{notes}</CoworkLine>;
     case 'step':
       return <div className="factory-chat__step" data-seq={item.seq}>
@@ -326,7 +333,7 @@ export function HostedAgentChat({
      prompt. A missing route reads as not loaded. */
   const railShown = outlineRail && history.loaded && outline.length > 0;
   const entry = (item: ChatItem) =>
-    <ChatEntry key={item.seq} item={item} harness={harness} agentName={agentName} now={now} terminalMissing={terminalMissing}
+    <ChatEntry key={item.seq} item={item} harness={harness} agentName={agentName} sessionId={sessionId} now={now} terminalMissing={terminalMissing}
       onOpenTerminal={onOpenTerminal} isLastReply={item === lastReply} />;
   let body: ReactNode;
   if (history.unavailable) {

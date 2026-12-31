@@ -216,6 +216,21 @@ describe('buildRelaunchArgs', () => {
     expect(denied.args.slice(-2)).toEqual(['--', 'Notes on the intro']);
   });
 
+  it("copies the parent's conversation again only while the sub-session's own start line is still owed", () => {
+    const forkOf = '5d2c1b0a-9f8e-4d7c-8b6a-5f4e3d2c1b0a';
+    const relaunch = (overrides: Partial<ClaudeRelaunchAnswer>) => {
+      const built = buildRelaunchArgs({
+        answer: answer({ flow_agent: 'sub_session', sub_session: { parent_session_id: 'p1', fork_of: forkOf, fork_config_dir: null, parent_folders: [], may_write: true }, ...overrides }),
+        sessionFolder: FOLDER, transcriptMode: NO_MODE, currentMode: null, newHarnessSessionId: NEW_ID, coworkTools: 'flags', sendGateHolds: true, extraFolders: [],
+      });
+      if (!built.ok) throw new Error(built.refused);
+      return built.args.slice(2, 7);
+    };
+    expect(relaunch({ conversation_empty: true, start_line: 'Check the tests.' })).toEqual(['--resume', forkOf, '--fork-session', '--session-id', NEW_ID]);
+    expect(relaunch({ conversation_empty: true })).toEqual(['--session-id', NEW_ID, ...FILE_FLAGS.slice(0, 3)]);
+    expect(relaunch({})).toEqual(['--resume', HARNESS_ID, ...FILE_FLAGS.slice(0, 3)]);
+  });
+
   it('resumes the newest conversation when it holds history, as one /resume or /branch opened does before its first turn', () => {
     const result = buildRelaunchArgs({ answer: answer(), sessionFolder: FOLDER, transcriptMode: inTranscript('default'), currentMode: null, newHarnessSessionId: NEW_ID, coworkTools: 'flags', sendGateHolds: true, extraFolders: [] });
     expect(result).toEqual({

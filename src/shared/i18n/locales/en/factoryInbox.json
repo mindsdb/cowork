@@ -267,7 +267,9 @@
     "debug": "Debug",
     "answer": "Answer",
     "pr_review": "PR review",
-    "coordinator": "Coordinator"
+    "coordinator": "Coordinator",
+    "sub_session": "Session",
+    "sub_session_numbered": "Session {number}"
   },
   "steps": {
     "draft": "Draft",

@@ -6,7 +6,7 @@ import { StageAnswerContext } from './stageAnswer';
 import { AnswerHistoryList } from './AnswerHistory';
 import { approvablePlan, FactoryAskCard } from './FactoryAskCard';
 import { factoryLaunch } from '../../../platform/host';
-import { ENGINE_WITHDRAWALS, EVENT_SOURCES, FINAL_HANDOFF_WITHDRAWAL, FLOW_AGENTS, NO_CODE_FLOW_AGENTS, type CloseHandoff, type FlowAgent, type WorkKind } from '../../../../shared/factory-contract';
+import { DETACHED_FLOW_AGENTS, ENGINE_WITHDRAWALS, EVENT_SOURCES, FINAL_HANDOFF_WITHDRAWAL, FLOW_AGENTS, type CloseHandoff, type FlowAgent, type WorkKind } from '../../../../shared/factory-contract';
 import { writesCode } from '../../../../shared/factory-worktree';
 import { type AskOption, type FactoryAsk, type NextStagePick, type RuleItem, type SignOffThen } from './types';
 import { AskAnswerRefused } from './useFactoryAsks';
@@ -1865,14 +1865,14 @@ describe('which Plan asks take Approve plan', () => {
   const approvable = (ask: FactoryAsk) => approvablePlan(ask, ask.handoff!);
 
   /* The paired test in src/shared/factory-contract.test.ts pins
-     NO_CODE_FLOW_AGENTS to the sidecar's NO_CODE_AGENTS. The sidecar's
+     DETACHED_FLOW_AGENTS to the sidecar's DETACHED_AGENTS. The sidecar's
      PLAN_STEPS (cowork-server's cowork/factory/handoffs.py) covers
-     exactly the agents outside NO_CODE_AGENTS, which its
+     exactly the agents outside DETACHED_AGENTS, which its
      test_every_agent_that_writes_code_has_a_plan_step checks. */
   it('takes a Codex · MindsHub plan from exactly the agents that write code', () => {
     const takes = FLOW_AGENTS.filter(flowAgent => approvable(codexPlan(flowAgent)));
     expect(takes).toEqual(FLOW_AGENTS.filter(writesCode));
-    expect(takes).toEqual(FLOW_AGENTS.filter(flowAgent => !(NO_CODE_FLOW_AGENTS as readonly FlowAgent[]).includes(flowAgent)));
+    expect(takes).toEqual(FLOW_AGENTS.filter(flowAgent => !(DETACHED_FLOW_AGENTS as readonly FlowAgent[]).includes(flowAgent)));
   });
 
   it('refuses a Codex · MindsHub or split plan from any source but the sidecar', () => {
