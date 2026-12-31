@@ -15,6 +15,10 @@
  *
  * An element that is gone because the page moved on counts as done: the
  * person ticked the box and went on themselves.
+ *
+ * {page: 'changes_untouched'} turns the second rule around: it hands back
+ * once the page changed and settled while the person never used the browser
+ * since the hand-over. Their first use ends the watch, and only Done remains.
  */
 
 import type { PageSnapshot, WaitFor } from '../shared/browser-contract';
@@ -74,19 +78,48 @@ export interface HandOverWatch {
   lastKey: string | null;
 }
 
+/* A cut element list keeps what is on screen first, so the person's scroll
+   alone changes it: between two cut reads only another address counts. A
+   splash that loads into a long page goes from whole to cut, and counts. */
+function changedUntouched(before: PageSnapshot, now: PageSnapshot): boolean {
+  if (before.truncated && now.truncated) return before.url !== now.url;
+  return pageChanged(before, now);
+}
+
+/** Hand back now, keep watching, or end the watch and leave the hand-over to Done. */
+export type WatchVerdict = 'hand_back' | 'wait' | 'stop';
+
+/** Whether the watch is for a page that changes while the person does nothing. */
+export function watchesUntouched(waitFor: WaitFor): boolean {
+  return 'page' in waitFor && waitFor.page === 'changes_untouched';
+}
+
+/** Whether the person is told the browser comes back by itself once they did
+    what the hand-over asks. An untouched watch never is: it ends at their
+    first act, and only Done hands back from then on. */
+export function promisesHandBack(watch: HandOverWatch | null): boolean {
+  return watch !== null && !watchesUntouched(watch.waitFor);
+}
+
 /**
- * One tick's verdict: whether to hand back now. Updates the watch's
- * baseline and last key.
+ * One tick's verdict. Updates the watch's baseline and last key.
  */
-export function watchTick(watch: HandOverWatch, page: PageSnapshot, { now, lastPersonInputAt }: { now: number; lastPersonInputAt: number }): boolean {
+export function watchTick(
+  watch: HandOverWatch, page: PageSnapshot,
+  { now, lastPersonInputAt, lastPersonActedAt }: { now: number; lastPersonInputAt: number; lastPersonActedAt: number },
+): WatchVerdict {
+  const untouched = watchesUntouched(watch.waitFor);
+  if (untouched && lastPersonActedAt > watch.handedAt) return 'stop';
+  const acted = lastPersonInputAt > watch.handedAt;
   const key = pageKey(page);
   const settled = watch.lastKey === key;
   watch.lastKey = key;
   if (watch.before === null) {
     watch.before = page;
-    return false;
+    return 'wait';
   }
-  if (!settled) return false;
-  if (lastPersonInputAt <= watch.handedAt || now - lastPersonInputAt < WATCH_IDLE_MS) return false;
-  return waitForMet(watch.waitFor, watch.before, page);
+  if (!settled) return 'wait';
+  if (untouched) return changedUntouched(watch.before, page) ? 'hand_back' : 'wait';
+  if (!acted || now - lastPersonInputAt < WATCH_IDLE_MS) return 'wait';
+  return waitForMet(watch.waitFor, watch.before, page) ? 'hand_back' : 'wait';
 }
