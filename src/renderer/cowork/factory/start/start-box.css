@@ -62,6 +62,9 @@
   cursor: not-allowed;
 }
 
+/* The box under the kinds, as the canvas draws it (Main and C-StartBox): the
+   description sits in Cowork's composer frame with the project and the mode
+   under it as unfilled pills, and a foot holds the agent's picks and Create. */
 .factory-start__text {
   display: block;
   width: 100%;

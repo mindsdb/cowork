@@ -1,6 +1,6 @@
 /*
- * The Start box's Mode pill, after the kind pill and in its style: "Mode:
- * Manual" or "Mode: Auto", the mode the work item starts in, which also sets
+ * The Start box's Mode pill, after the project's: "Mode: Manual" or
+ * "Mode: Auto", the mode the work item starts in, which also sets
  * the permission mode each of its Claude Code agents starts in. Its listbox,
  * as the Mode board draws it, is named and titled "Mode for this work item"
  * and says under each mode what it does. Its foot line says the pick stays

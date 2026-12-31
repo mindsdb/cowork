@@ -315,6 +315,8 @@ function StartDraftForm({
     storageKey, initialProjectId, pageUpdate && !shownOpenings.has(pageUpdate) ? pageUpdate.unsaved : null,
   ), readFactoryProject(storeKey), projects));
   const current = useRef(draft);
+  /* The draft before the arrows' first step through the kinds, and after their last. */
+  const kindSteps = useRef<{ from: StartDraft; to: StartDraft } | null>(null);
   /* Aborts a Create under way when the box leaves. Its request stays in the
      saved draft, so the next box's Create sends it again. */
   const lifetime = useRef<AbortController | null>(null);
@@ -474,8 +476,7 @@ function StartDraftForm({
     if (next !== before) save(next);
   }));
 
-  function edit(changes: Partial<Pick<StartDraft, 'text' | 'kind' | 'projectId' | 'pick'>>) {
-    const before = current.current;
+  function edit(changes: Partial<Pick<StartDraft, 'text' | 'kind' | 'projectId' | 'pick'>>, before = current.current) {
     if (before.request) return;
     setError('');
     if (changes.text !== undefined && changes.text !== before.text) images.edited(before.text, changes.text);
@@ -512,6 +513,17 @@ function StartDraftForm({
     } else {
       save({ ...before, ...changes });
     }
+  }
+
+  /* The arrows pass kinds on their way to one, and a change from one kind to
+     another drops the model, the effort and the harness. So every step changes
+     the draft from before the first one, and the kind they stop on keeps what
+     a click on it would. After any other change of the box, the next step is a
+     first one again. */
+  function pickKind(kind: StartDraft['kind'], stepped: boolean) {
+    const from = kindSteps.current?.to === current.current ? kindSteps.current.from : current.current;
+    edit({ kind }, from);
+    kindSteps.current = stepped ? { from, to: current.current } : null;
   }
 
   /* A pick in the project chip. While the text links images this box stored
@@ -714,7 +726,8 @@ function StartDraftForm({
     {!embedded && <h1 className="m-0 text-2xl font-semibold text-ink">{t('startBox.title')}</h1>}
     {projectConfirmation}
     <div role="presentation" className="flex flex-col gap-3" onKeyDown={onKeyDown}>
-      <StartKindPicker kind={shownKind} onChange={kind => edit({ kind })} disabled={frozen} onOpenSkills={onOpenSkills} />
+      <StartKindPicker kind={shownKind} onChange={pickKind} onLeave={() => { kindSteps.current = null; }}
+        disabled={frozen} onOpenSkills={onOpenSkills} />
       <ComposerFrame key={generation} className="factory-start__frame factory-start__frame--box p-3">
         <fieldset className="m-0 min-w-0 border-0 p-0" disabled={frozen}>
           <textarea ref={description} className="factory-start__text"

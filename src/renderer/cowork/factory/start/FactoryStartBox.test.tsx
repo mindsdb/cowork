@@ -926,6 +926,74 @@ describe('Factory Start', () => {
     expect(pressedChip()).toHaveFocus();
   });
 
+  describe('with a model picked before the kind', () => {
+    const model = () => screen.getByRole('combobox', { name: 'Model' });
+    async function pickOpus() {
+      const user = userEvent.setup();
+      render(<FactoryStartBox {...props} />);
+      fireEvent.change(description(), { target: { value: 'Check the login' } });
+      await waitFor(() => expect(model()).toBeEnabled());
+      await user.click(model());
+      await user.click(await screen.findByRole('option', { name: /^opus$/i }));
+      expect(savedDraft()).toMatchObject({ kind: null, pick: { model: 'opus' } });
+      return user;
+    }
+
+    it('keeps it on the kind the arrows stop on, as a click there does', async () => {
+      const user = await pickOpus();
+      await user.click(kindChip('Security'));
+      const clicked = savedDraft();
+      expect(clicked).toMatchObject({ kind: 'security', pick: { model: 'opus' } });
+      cleanup();
+      sessionStorage.clear();
+
+      const keys = await pickOpus();
+      act(() => kindChip('Plan decides').focus());
+      await keys.keyboard('{ArrowRight>5/}');
+      expect(pressedChip()).toHaveAccessibleName('Security');
+      expect(savedDraft()).toEqual(clicked);
+      expect(model()).toHaveTextContent(/opus/i);
+    });
+
+    it('keeps it on a step to another kind and back', async () => {
+      const user = await pickOpus();
+      const before = savedDraft();
+      act(() => kindChip('Plan decides').focus());
+      await user.keyboard('{ArrowRight}{ArrowLeft}');
+      expect(savedDraft()).toEqual(before);
+    });
+
+    it('keeps it on a kind picked from More that the arrows reached', async () => {
+      const user = await pickOpus();
+      act(() => kindChip('Plan decides').focus());
+      await user.keyboard('{ArrowRight>7/}');
+      expect(moreKinds()).toHaveFocus();
+      await user.keyboard('{Enter}');
+      await user.click(await screen.findByRole('option', { name: /^Docs/ }));
+      expect(savedDraft()).toMatchObject({ kind: 'docs', pick: { model: 'opus' } });
+    });
+
+    it('drops it on the next kind once focus has left the kinds', async () => {
+      const user = await pickOpus();
+      act(() => kindChip('Plan decides').focus());
+      await user.keyboard('{ArrowRight}');
+      expect(savedDraft()).toMatchObject({ kind: 'feature', pick: { model: 'opus' } });
+      await user.tab();
+      await user.tab({ shift: true });
+      await user.keyboard('{ArrowRight}');
+      expect(savedDraft()).toMatchObject({ kind: 'small_fix', pick: { model: null } });
+    });
+
+    it('keeps a change made between two steps', async () => {
+      const user = await pickOpus();
+      act(() => kindChip('Plan decides').focus());
+      await user.keyboard('{ArrowRight}');
+      fireEvent.change(description(), { target: { value: 'Check the login change' } });
+      await user.keyboard('{ArrowRight}');
+      expect(savedDraft()).toMatchObject({ kind: 'small_fix', text: 'Check the login change' });
+    });
+  });
+
   it('keeps the pick when focus reaches More and returns focus there on Escape', async () => {
     const user = userEvent.setup();
     render(<FactoryStartBox {...props} />);

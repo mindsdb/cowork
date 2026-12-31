@@ -1,4 +1,4 @@
-import { useId, useState, type KeyboardEvent } from 'react';
+import { useId, useState, type FocusEvent, type KeyboardEvent } from 'react';
 import { WORK_KINDS, type WorkKind } from '../../../../shared/factory-contract';
 import { useTranslation } from '../../../lib/i18n';
 import { cn } from '../../lib/cn';
@@ -16,12 +16,15 @@ const MORE_KINDS = WORK_KINDS.filter(kind => !CHIPS.includes(kind));
 
 interface StartKindPickerProps {
   kind: WorkKind | null;
-  onChange: (kind: WorkKind | null) => void;
+  /* `stepped` says an arrow key reached the kind, so the next key may pass it. */
+  onChange: (kind: WorkKind | null, stepped: boolean) => void;
+  /* Focus left the kinds, so the kind the arrows stopped on is the pick. */
+  onLeave: () => void;
   onOpenSkills?: () => void;
   disabled: boolean;
 }
 
-export function StartKindPicker({ kind, onChange, onOpenSkills, disabled }: StartKindPickerProps) {
+export function StartKindPicker({ kind, onChange, onLeave, onOpenSkills, disabled }: StartKindPickerProps) {
   const { t } = useTranslation('factory');
   const { t: writer } = useTranslation('factoryLibrary');
   const heading = useId();
@@ -44,20 +47,26 @@ export function StartKindPicker({ kind, onChange, onOpenSkills, disabled }: Star
     event.stopPropagation();
     const next = (index + (event.key === 'ArrowRight' ? 1 : -1) + buttons.length) % buttons.length;
     buttons[next].focus();
-    if (next < CHIPS.length) onChange(CHIPS[next]);
+    if (next < CHIPS.length) onChange(CHIPS[next], true);
+  }
+
+  /* More's open menu holds the focus outside this group's element. */
+  function leave(event: FocusEvent<HTMLDivElement>) {
+    const group = event.currentTarget;
+    if (!group.contains(event.relatedTarget) && !group.querySelector('[aria-expanded="true"]')) onLeave();
   }
 
   const chips = CHIPS.map(value => (
     <button key={value ?? 'plan'} type="button" className={CHIP_CLASS} disabled={disabled}
       aria-pressed={kind === value} tabIndex={kind === value && !moreFocused ? 0 : -1}
-      title={value ? agents(value) : t('startBox.noKindLead')} onClick={() => onChange(value)}>
+      title={value ? agents(value) : t('startBox.noKindLead')} onClick={() => onChange(value, false)}>
       <ChipIcon icon={value ? WORK_KIND_ICONS[value] : ChecklistGlyph} />
       {value ? t('startBox.kindLabels.' + value) : t('startBox.noKind')}
     </button>
   ));
 
   return (
-    <div role="group" aria-labelledby={heading} className="factory-start__kinds" onKeyDownCapture={move}>
+    <div role="group" aria-labelledby={heading} className="factory-start__kinds" onKeyDownCapture={move} onBlurCapture={leave}>
       <span id={heading} className="factory-start__kind-question">{t('startBox.kindQuestion')}</span>
       {chips.slice(0, -1)}
       {/* Wrap the last chip with More so the menu never sits on a line by itself. */}
@@ -72,7 +81,7 @@ export function StartKindPicker({ kind, onChange, onOpenSkills, disabled }: Star
           onValueChange={value => {
             if (value === 'edit-in-skills') return onOpenSkills?.();
             const picked = MORE_KINDS.find(entry => entry === value);
-            if (picked) onChange(picked);
+            if (picked) onChange(picked, false);
           }}
           options={[
             ...MORE_KINDS.map(value => ({
