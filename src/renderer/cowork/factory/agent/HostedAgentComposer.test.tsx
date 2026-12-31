@@ -645,6 +645,28 @@ describe("a hosted agent's unsent Chat text", () => {
     expect(host.read).not.toHaveBeenCalled();
   });
 
+  it('keeps the box, its words and the keyboard focus while Cowork restarts the agent', async () => {
+    const view = renderComposer();
+    await ready();
+    const words = box();
+    await userEvent.type(words, 'and log the wait');
+    const pressed = effort();
+    act(() => { pressed.focus(); });
+
+    view.rerender({ live: false, hosted: { ...HOSTED, running: false, exitCode: 0, picksRestart: true } });
+    await settle();
+    expect(lines()).toContain('Restarting Build on your new picks.');
+    expect(effort()).toBe(pressed);
+    view.rerender({ live: true, hosted: { ...HOSTED, launchSeq: 3 } });
+    await settle();
+
+    expect(box()).toBe(words);
+    expect(words).toHaveValue('and log the wait');
+    expect(effort()).toBe(pressed);
+    expect(pressed).toHaveFocus();
+    expect(host.read).toHaveBeenCalledTimes(1);
+  });
+
   it('reads the kept text again when an agent counted as ended turns out to run', async () => {
     main.set(SESSION, 'kept by main');
     const { rerender } = renderComposer({ live: false });

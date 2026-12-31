@@ -62,7 +62,9 @@ export function HostedAgentComposer({
   sessionId, harness, agentName, live, picks, picksOnLine = false, row, projectId, models, modelMeta,
 }: HostedAgentComposerProps) {
   const { t } = useTranslation('factory');
-  const draft = useChatDraft(sessionId, live);
+  /* An agent that Cowork restarts comes back in a moment. Its box stays as it
+     is, so the words in it and the keyboard focus stay too. */
+  const draft = useChatDraft(sessionId, live || picks.note?.kind === 'restarting');
   const loading = draft.status === 'loading';
   const queue = useSendQueueStore();
   const [prefill, setPrefill] = useState<{ text: string; bump: number; append: true; generation: number } | null>(null);
