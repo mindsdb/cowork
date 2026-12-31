@@ -16,6 +16,7 @@ import { factoryLaunch } from '../../../platform/host';
 import Button from '../../components/ui/Button';
 import { Textarea } from '../../components/ui/Input';
 import { OutsidePressLayer } from '../../components/ui/OutsidePressLayer';
+import { popupPadding } from '../../components/ui/popupPadding';
 import Spinner from '../../components/ui/Spinner';
 import { useToastManager } from '../../components/ui/Toast';
 import { shortcut } from '../../lib/shortcutLabel';
@@ -174,7 +175,7 @@ function NewSessionBox({ parent, request, draft, onDraft, onClose, onStarted, mo
     {!busy && <OutsidePressLayer onPress={onClose} zIndex={89} />}
     <Popover.Root open onOpenChange={open => { if (!open && !busy) onClose(); }}>
       <Popover.Portal>
-        <Popover.Positioner anchor={{ getBoundingClientRect: () => request.anchor }} side="bottom" align={request.align} sideOffset={8} collisionPadding={12}
+        <Popover.Positioner anchor={{ getBoundingClientRect: () => request.anchor }} side="bottom" align={request.align} sideOffset={8} collisionPadding={popupPadding(12)}
           style={{ zIndex: 90 }}>
           <Popover.Popup className="factory-popup factory-new-session" aria-label={t('session.start.new')} aria-busy={busy} initialFocus={field}
             onKeyDown={event => {
