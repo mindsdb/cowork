@@ -22,10 +22,10 @@
    `?scenario=images`, needs-word-pages.tsx `?scenario=needs-word` and
    `?scenario=question-card`, and editor-pages.ts `?editor` and `?proof`. An
    `?editor` page drops focus from a button a mouse clicks, as the app's shell
-   does. */
+   does, and `?editor=story` shows its page as a work item's User story. */
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { LibraryPage } from '../../src/renderer/cowork/factory/library/LibraryPage';
+import { LibraryPage, WorkItemDescription } from '../../src/renderer/cowork/factory/library/LibraryPage';
 import { VersionsPanel } from '../../src/renderer/cowork/factory/library/VersionsPanel';
 import { changeLocale } from '../../src/renderer/lib/i18n';
 import { SUPPORTED_LOCALES } from '../../src/shared/i18n/locales';
@@ -46,6 +46,7 @@ import { WorkItemOpenerProvider } from '../../src/renderer/cowork/factory/inbox/
 import type { PageSummary, PageVersionDetail, WrittenVersion } from '../../src/renderer/cowork/factory/library/pages';
 import '../../src/renderer/cowork/styles/tailwind.css';
 import '../../src/renderer/cowork/styles/globals.css';
+import '../../src/renderer/cowork/factory/inbox/work-item-page.css';
 
 const FINDINGS = Array.from({ length: 24 }, (_, index) => [
   `## Finding ${index + 1}`,
@@ -199,10 +200,12 @@ function Harness() {
       editor.setReadOnly(readOnly);
       setClosed(false);
     };
-    window.makeWritable = () => {
-      editor.setReadOnly(false);
+    const readAgain = (readOnly: boolean) => {
+      editor.setReadOnly(readOnly);
       setRefresh(value => value + 1);
     };
+    window.makeWritable = () => readAgain(false);
+    window.makeReadOnly = () => readAgain(true);
   }, []);
   /* A version an agent or an outside edit saved names itself as the list's
      stream would; the window's own save only moves the list's head. */
@@ -233,12 +236,24 @@ function Harness() {
   if (params.get('panel') === '1') return <VersionsPanel pageId={state.summary.page_id} headVersion={state.summary.head_version} connected={connected}
     readOnlyReason={null} agent={null} writerSessionId={null} onCompare={() => {}} onRestored={() => {}} onFileRefused={() => {}} />;
   if (closed) return null;
+  if (params.get('editor') === 'story') return <StorySide pageId={state.summary.page_id} version={state.summary.head_version} connected={connected} />;
   return <LibraryPage key={state.summary.page_id} summary={state.summary} written={state.written} listed connected={connected}
     line={params.has('line') ? Number(params.get('line')) : undefined} refreshRead={refresh}
     onList={() => {}} onLinkedPage={summary => setState({ summary, written: null })} onDisplayed={displayed}
     onRemind={editor ? summary => { document.body.dataset.reminded = summary.page_id; } : undefined}
     onMoveToTrash={editor ? () => {} : undefined}
     onMarkUnread={summary => { document.body.dataset.markedUnread = summary.page_id; }} markDisabled={false} markError={null} />;
+}
+
+/* The User story as WorkItemPage.tsx mounts it: in the side column, which
+   scrolls it and the cards under it as one. */
+function StorySide({ pageId, version, connected }: { pageId: string; version: number; connected: boolean }) {
+  return <div className="factory-wi__side" style={{ flex: 1 }}>
+    <div className="factory-wi__doc select-text">
+      <WorkItemDescription notesPageId={pageId} fileRead={version} connected={connected} />
+    </div>
+    <div className="factory-wi__rest" style={{ minHeight: 400 }} />
+  </div>;
 }
 
 function DeliveryHarness() {
