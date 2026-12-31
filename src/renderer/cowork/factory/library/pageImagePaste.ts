@@ -1,17 +1,18 @@
-import { invertedEffects } from '@codemirror/commands';
 import { syntaxTree } from '@codemirror/language';
 import {
-  Annotation, Prec, StateEffect, StateField, Transaction, type ChangeDesc, type EditorState, type Extension,
-  type Range, type TransactionSpec,
+  Annotation, Prec, StateEffect, StateField, Transaction, type ChangeDesc, type EditorState, type Extension, type Line,
+  type Range, type Text, type TransactionSpec,
 } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, WidgetType } from '@codemirror/view';
 import type { SyntaxNode } from '@lezer/common';
+import { joinsVersion } from '../../components/markdown/editorJoin';
 import { inCodeAt, selectionInCode } from '../../components/markdown/markdownCommands';
 import { dragHasFiles } from '../../lib/useFileDrop';
 import {
   droppedImageFiles, imageLink, imageRefusalText, overImageLimit, pastedImageFiles, pastesOnlyImages, type ImageAction, type ImagePhrases,
   type PageImageUploadResult, type TransferImages,
 } from './imageIntake';
+import type { SourceRange } from './renderedSource';
 import './page-image-paste.css';
 
 /*
@@ -63,41 +64,138 @@ export interface PageImagePasteOptions {
   closedText: (text: string) => void;
 }
 
-/* Where a paste's place sits against a block that a decoration draws in
-   place of whole lines, such as live preview's table or diagram: right
-   `above` the block's first line or right `below` its last line, as a drop
-   on the block's edge puts it (dropPlace), or `null` away from any drawn
-   block. The block's decoration hides whatever is drawn at its edges, so a
-   mark at an edge draws on a line of its own above or below the block. */
+/* Where a paste's place sits against a block that its link must stay out
+   of: right `above` the block's first line or right `below` its last line,
+   or `null` away from any such block. A drop on the edge of a block that a
+   decoration draws in place of whole lines, such as live preview's table or
+   diagram, sets it (dropPlace), and so does a version that joins the text
+   (outsideBlock). Such a decoration hides whatever is drawn at its edges, so
+   a mark at an edge draws on a line of its own above or below the block. */
 type BlockEdge = 'above' | 'below' | null;
 
 /* What the editor draws for a paste. `saving`: one mark per paste while any
    of its images is on its way, at the place its next link goes, with `linked`
    once a link is right before that place, so the next one starts on a line
-   of its own. `edge` holds the place's drawn block edge, which decides where
-   the mark draws, until the paste's first link goes in. `spaced` holds
+   of its own. `edge` holds the block edge the place sits at, which decides
+   where the mark draws, until the paste's first link goes in. `spaced` holds
    whether that first link stands apart from the text on either side by a
    blank line (blankLinesAround), as a drop at a drawn block's edge or on a
-   blank line does (dropPlace). `refused`: a red line under the line
-   of the paste, or above the drawn block at its `edge`, which `held` keeps
-   through the user's changes for a while (see REFUSAL_HOLD_MS). `pasted`:
-   the block under a stored image's link, which `from` and `to` hold. */
+   blank line does (dropPlace), and a paste whose place a joining version
+   took (joinMark). `refused`: a red line under the line of the paste, or
+   above the block at its `edge`, which `held` keeps through the user's
+   changes for a while (see REFUSAL_HOLD_MS). `pasted`: the block under a
+   stored image's link, whose `address` stands at `range`. Once the address
+   leaves the text, `range` is null and the block doesn't show, until an
+   undo, a redo or a change with no user event brings the address back. */
 type ImageMark =
   | { kind: 'saving'; paste: number; at: number; linked: boolean; edge: BlockEdge; spaced: boolean; text: string }
   | { kind: 'refused'; id: number; at: number; edge: BlockEdge; text: string; held: boolean }
-  | { kind: 'pasted'; from: number; to: number; text: string };
+  | { kind: 'pasted'; address: string; range: SourceRange | null; text: string };
+type PlacedMark = Exclude<ImageMark, { kind: 'pasted' }>;
 
-/* A mark's place after `changes`: the saving and refused marks stay before
-   text inserted at them, and a stored image's block keeps to its link's
-   text, so it goes when that text goes, even when a change writes other
-   text in exactly its place. */
-function mapMark(mark: ImageMark, changes: ChangeDesc): ImageMark | null {
-  if (mark.kind !== 'pasted') return { ...mark, at: changes.mapPos(mark.at, -1) };
+/* A saving or refused mark after `changes`, before any text inserted at it. */
+function mapMark(mark: PlacedMark, changes: ChangeDesc): PlacedMark {
+  return { ...mark, at: changes.mapPos(mark.at, -1) };
+}
+
+/* A stored image's address after `changes`. Null when a change takes the
+   whole address, even one that writes other text in exactly its place. */
+function mapAddress(range: SourceRange, changes: ChangeDesc): SourceRange | null {
   let deleted = false;
-  changes.iterChangedRanges((fromA, toA) => { deleted ||= fromA <= mark.from && toA >= mark.to; });
-  const from = changes.mapPos(mark.from, 1);
-  const to = changes.mapPos(mark.to, -1);
-  return !deleted && from < to ? { ...mark, from, to } : null;
+  changes.iterChangedRanges((fromA, toA) => { deleted ||= fromA <= range.from && toA >= range.to; });
+  return deleted ? null : { from: changes.mapPos(range.from, 1), to: changes.mapPos(range.to, -1) };
+}
+
+/* Where `doc` holds a stored image's address, which its uuid4 file name keeps
+   unique, or null. */
+function findAddress(doc: Text, address: string): SourceRange | null {
+  const from = doc.sliceString(0).indexOf(address);
+  return from < 0 ? null : { from, to: from + address.length };
+}
+
+/* Whether a link at `at` stands on an empty line, or in the text of a
+   paragraph, a heading, a list item or a table cell. In code, front matter
+   or HTML it would show as written, and before a line's own mark, such as a
+   heading's `#` or a table row's `|`, it would end that block. */
+function inText(state: EditorState, at: number): boolean {
+  let text = state.doc.lineAt(at).text.trim() === '';
+  syntaxTree(state).iterate({
+    from: at,
+    to: at,
+    enter: ({ name, type, from }) => {
+      if (type.is('LeafBlock')) text = /^(?:Paragraph|Task|SetextHeading\d)$/.test(name) || (/^ATXHeading\d$/.test(name) && from < at);
+      else if (name === 'TableCell') text = true;
+    },
+  });
+  return text && !inCodeAt(state, at);
+}
+
+/* The place nearest `at` where a link can stand on lines of its own: `at`
+   itself outside any block, above the block that starts at `at`, or below
+   the block that holds it. Front matter must stay first in the text, so its
+   place is below. */
+function outsideBlock(state: EditorState, at: number): { at: number; edge: BlockEdge } {
+  const { doc } = state;
+  const line = doc.lineAt(at);
+  let block: SyntaxNode | null = syntaxTree(state).resolveInner(line.to, -1);
+  while (block && !block.type.is('LeafBlock')) block = block.parent;
+  if (!block) return { at, edge: null };
+  if (at === line.from && block.from >= at && block.name !== 'Frontmatter') return { at, edge: 'above' };
+  return { at: doc.lineAt(block.to).to, edge: 'below' };
+}
+
+/* The line of the new text that holds what `tr` keeps of `line`: the text
+   kept nearest before `at`, else after it, or the new words of a line that
+   the version rewrote in place. Null when the version took the line away or
+   wrote several new lines for it, and for an empty line, which has no text
+   to keep. */
+function keptLine(tr: Transaction, line: Line, at: number): Line | null {
+  if (line.text.trim() === '') return null;
+  const from = tr.changes.mapPos(line.from, 1);
+  const to = tr.changes.mapPos(line.to, -1);
+  if (from < to && to <= tr.newDoc.lineAt(from).to) return tr.newDoc.lineAt(from);
+  let kept: number | null = null;
+  tr.changes.iterGaps((fromA, fromB, length) => {
+    const start = Math.max(fromA, line.from);
+    if (start < Math.min(fromA + length, line.to) && (kept === null || start < at)) kept = fromB + start - fromA;
+  });
+  return kept === null ? null : tr.newDoc.lineAt(kept);
+}
+
+/* A saving or refused mark once another writer's version joins the text in
+   `tr`. The mark keeps its place in its line while the line keeps text and a
+   link there still reads as an image, even when the version writes the
+   line's words over several lines of one block. Otherwise its link would
+   break or join what the version wrote there, so the mark goes outside that
+   block, and its next link stands apart by a blank line:
+   - The version took the line away, or wrote other lines in its place.
+   - The line was empty, and the version wrote on it or right beside it.
+   - The line became code, a table row, a heading or a list item, and the
+     mark's place isn't in its text.
+   A mark that already stands apart goes outside its block again, as when the
+   version adds rows to the table above it. */
+function joinMark(mark: PlacedMark, tr: Transaction): PlacedMark {
+  const line = tr.startState.doc.lineAt(mark.at);
+  const mapped = tr.changes.mapPos(mark.at, -1);
+  const touched = tr.changes.touchesRange(line.from - 1, line.to + 1) !== false;
+  const home = touched ? keptLine(tr, line, mark.at) : tr.newDoc.lineAt(mapped);
+  let at: number;
+  if (home) {
+    /* A place in a line that the version added over this one, or in another
+       block, is no longer in this line's words, so the mark moves to the line. */
+    const inItsWords = tr.changes.mapPos(line.from, 1) <= mapped
+      && outsideBlock(tr.state, tr.newDoc.lineAt(mapped).to).at === outsideBlock(tr.state, home.to).at;
+    at = inItsWords ? mapped : Math.min(Math.max(mapped, home.from), home.to);
+    const besideBlock = mark.edge !== null && touched;
+    if (!besideBlock && (inText(tr.state, at) || !inText(tr.startState, mark.at))) return { ...mark, at };
+  } else {
+    /* An empty line that the version wrote only below keeps the mark. Else
+       the mark goes after all that the version wrote in the line's place. */
+    const onlyBelow = tr.newDoc.lineAt(mapped).text.trim() === '' && !tr.changes.touchesRange(line.from - 1);
+    at = onlyBelow ? mapped : tr.changes.mapPos(line.to, 1);
+  }
+  const place = outsideBlock(tr.state, at);
+  return mark.kind === 'saving' ? { ...mark, ...place, linked: false, spaced: true } : { ...mark, ...place };
 }
 
 /* Whether `changes` take away text on both sides of `pos`, or text that
@@ -108,36 +206,19 @@ function replacesAround(changes: ChangeDesc, pos: number): boolean {
   return replaced;
 }
 
-/* A stored image's link at [from, to) and its block's words. */
-interface LinkRange {
-  from: number;
-  to: number;
-  text: string;
-}
-
-function mapLink(link: LinkRange, changes: ChangeDesc): LinkRange | undefined {
-  const mapped = mapMark({ kind: 'pasted', ...link }, changes);
-  return mapped?.kind === 'pasted' ? { from: mapped.from, to: mapped.to, text: mapped.text } : undefined;
-}
-
 /* A paste begins: its saving mark, if any image of it uploads, and a refused
    mark for each image it refused at once. */
-const pasteStarted = StateEffect.define<readonly ImageMark[]>({
-  map: (marks, changes) => marks.flatMap(mark => mapMark(mark, changes) ?? []),
+const pasteStarted = StateEffect.define<readonly PlacedMark[]>({
+  map: (marks, changes) => marks.map(mark => mapMark(mark, changes)),
 });
 /* One image of the paste was refused after the paste: its red line `id`. */
 const imageRefused = StateEffect.define<{ paste: number; id: number; text: string }>();
 /* The red line `id` has shown long enough for the next change to clear it. */
 const refusalReleased = StateEffect.define<number>();
-/* One image's link went in at [from, to), in the transaction's new text. */
-const imageLinked = StateEffect.define<LinkRange & { paste: number }>({
-  map: (value, changes) => {
-    const mapped = mapLink(value, changes);
-    return mapped && { ...mapped, paste: value.paste };
-  },
-});
-/* A stored image's link is back at [from, to), as undo or redo brings it. */
-const linkRestored = StateEffect.define<LinkRange>({ map: mapLink });
+/* One image's link to `address` went in. `text` holds its block's words. The
+   effect names no position, since the editor can move the link from between
+   a carriage return and its line feed as it goes in. */
+const imageLinked = StateEffect.define<{ paste: number; address: string; text: string }>();
 /* Every image of the paste is done. */
 const pasteEnded = StateEffect.define<number>();
 /* Marks the transaction that writes a link, which keeps the refused lines. */
@@ -149,7 +230,7 @@ export const REFUSAL_HOLD_MS = 5000;
 
 let nextRefusal = 0;
 
-function refusedMark(at: number, edge: BlockEdge, text: string, held: boolean): ImageMark {
+function refusedMark(at: number, edge: BlockEdge, text: string, held: boolean): PlacedMark {
   return { kind: 'refused', id: nextRefusal++, at, edge, text, held };
 }
 
@@ -171,35 +252,36 @@ const imageMarks = StateField.define<readonly ImageMark[]>({
     if (tr.docChanged) {
       /* Text typed at a mark goes after it, so a link lands before what the
          user typed after the paste. A stored image's block goes with its
-         link's text. A change of the user's clears the refused lines that
+         link's address. A change of the user's clears the refused lines that
          aren't held. A link's own change keeps them, and a paste waiting at
          the place the link goes in moves past it, so its own links follow
          on a line of their own. A spaced paste stays unlinked there, so its
          first link stands apart from the link before it by a blank line
-         too. A change with no user event, such as a
-         merge's replaceText, swaps the whole text in one change and so
-         takes every link's text away. A block it takes away goes to its
-         link's text in the new text, which the link's uuid4 file name
-         keeps unique, and goes for good when the new text lacks it. Such a
-         change ends a refused line, held or not, whose place it replaces,
-         since the line it sat under is gone. */
+         too. An undo or a redo can bring a stored image's address back, and
+         its block comes back with it. A change with no user event, such as a
+         merge's replaceText, can swap the whole text in one change, which
+         takes every address away, so each block goes to its address in the
+         new text. Such a change ends a refused line, held or not, whose
+         place it replaces, since the line it sat under is gone. Another
+         writer's version that joins the text keeps every refused line
+         instead: the user made no change, and its small changes say where
+         each mark goes (joinMark). */
       const own = tr.annotation(ownLink) === true;
+      const joins = tr.annotation(joinsVersion) === true;
       const noUserEvent = tr.annotation(Transaction.userEvent) === undefined;
-      let newText: string | undefined;
+      const bringsBack = noUserEvent || tr.isUserEvent('undo') || tr.isUserEvent('redo');
       next = next.flatMap((mark): ImageMark[] => {
+        if (mark.kind === 'pasted') {
+          const kept = mark.range && mapAddress(mark.range, tr.changes);
+          return [{ ...mark, range: kept ?? (bringsBack ? findAddress(tr.newDoc, mark.address) : null) }];
+        }
+        if (joins) return [joinMark(mark, tr)];
         if (mark.kind === 'refused' && !own && !mark.held) return [];
         if (mark.kind === 'refused' && noUserEvent && replacesAround(tr.changes, mark.at)) return [];
-        if (mark.kind === 'saving' && own) {
-          const after = tr.changes.mapPos(mark.at, 1);
-          return [{ ...mark, at: after, linked: mark.linked || (!mark.spaced && after !== tr.changes.mapPos(mark.at, -1)) }];
-        }
         const mapped = mapMark(mark, tr.changes);
-        if (mapped) return [mapped];
-        if (mark.kind !== 'pasted' || !noUserEvent) return [];
-        const link = tr.startState.doc.sliceString(mark.from, mark.to);
-        newText ??= tr.newDoc.sliceString(0);
-        const from = newText.indexOf(link);
-        return from < 0 ? [] : [{ ...mark, from, to: from + link.length }];
+        if (mapped.kind !== 'saving' || !own) return [mapped];
+        const after = tr.changes.mapPos(mark.at, 1);
+        return [{ ...mapped, at: after, linked: mapped.linked || (!mapped.spaced && after !== mapped.at) }];
       });
     }
     for (const effect of tr.effects) {
@@ -212,29 +294,20 @@ const imageMarks = StateField.define<readonly ImageMark[]>({
       } else if (effect.is(refusalReleased)) {
         next = next.map(mark => (mark.kind === 'refused' && mark.id === effect.value ? { ...mark, held: false } : mark));
       } else if (effect.is(imageLinked)) {
-        const { paste, from, to, text } = effect.value;
+        const { paste, address, text } = effect.value;
+        const range = findAddress(tr.newDoc, address);
         next = [
-          ...next.map(mark => (mark.kind === 'saving' && mark.paste === paste ? { ...mark, at: to, linked: true, edge: null, spaced: false } : mark)),
-          { kind: 'pasted', from, to, text },
+          /* The link ends one character after its address, at its `)`. */
+          ...next.map(mark => (range && mark.kind === 'saving' && mark.paste === paste
+            ? { ...mark, at: range.to + 1, linked: true, edge: null, spaced: false } : mark)),
+          { kind: 'pasted', address, range, text },
         ];
-      } else if (effect.is(linkRestored)) {
-        next = [...next, { kind: 'pasted', ...effect.value }];
       } else if (effect.is(pasteEnded)) {
         next = next.filter(mark => mark.kind !== 'saving' || mark.paste !== effect.value);
       }
     }
     return next;
   },
-});
-
-/* Undo and redo bring a stored image's block back with its link's text: a
-   change that removes a link's whole text, the undo of the link's paste
-   among them, gives its inverse the block back. */
-const restoreLinks = invertedEffects.of(tr => {
-  if (!tr.docChanged) return [];
-  return (tr.startState.field(imageMarks, false) ?? []).flatMap(mark => (
-    mark.kind === 'pasted' && mapMark(mark, tr.changes) === null
-      ? [linkRestored.of({ from: mark.from, to: mark.to, text: mark.text })] : []));
 });
 
 class SavingWidget extends WidgetType {
@@ -261,13 +334,26 @@ class LineWidget extends WidgetType {
   }
 }
 
-/* `widget` on a line of its own above or below the line at `at`. A drawn
-   block's decoration ends inside these sides, so the widget shows beside
-   the block when `at` is the block's edge. */
+/* CodeMirror's lowest side, which draws a widget above every other one
+   before the same line. */
+const FIRST_SIDE = -10_000;
+
+/* `widget` on a line of its own above or below the line at `at`. One below
+   the line is drawn before the next line, where it shows in the same place.
+   Drawn after its own line, it would lose text: CodeMirror counts the line
+   break there as the widget's, and when the user types or composes at the
+   line's end, it reads the browser's edit back without that break, so the
+   next line joins this one. Only the text's last line, which has no break
+   after it, draws its widget after itself. A widget before a line draws
+   outside a block drawn in the line's place, so one at a drawn block's edge
+   shows beside the block. FIRST_SIDE keeps one that belongs below a line
+   above any that belongs to the next. */
 function besideLine(state: EditorState, at: number, side: 'above' | 'below', widget: WidgetType): Range<Decoration> {
-  const line = state.doc.lineAt(at);
-  return side === 'above'
-    ? Decoration.widget({ widget, block: true, side: -1 }).range(line.from)
+  const { doc } = state;
+  const line = doc.lineAt(at);
+  if (side === 'above') return Decoration.widget({ widget, block: true, side: -1 }).range(line.from);
+  return line.number < doc.lines
+    ? Decoration.widget({ widget, block: true, side: FIRST_SIDE }).range(doc.line(line.number + 1).from)
     : Decoration.widget({ widget, block: true, side: 1 }).range(line.to);
 }
 
@@ -287,8 +373,8 @@ function imageDecorations(state: EditorState) {
         : besideLine(state, mark.at, mark.edge, new SavingWidget(mark.text, true)));
     } else if (mark.kind === 'refused') {
       ranges.push(besideLine(state, mark.at, mark.edge === 'above' ? 'above' : 'below', new LineWidget('refused', mark.text)));
-    } else {
-      ranges.push(besideLine(state, mark.from, 'below', new LineWidget('pasted', mark.text)));
+    } else if (mark.range) {
+      ranges.push(besideLine(state, mark.range.from, 'below', new LineWidget('pasted', mark.text)));
     }
   }
   return Decoration.set(ranges, true);
@@ -316,7 +402,7 @@ function blankLinesAround(state: EditorState, at: number): { before: string; aft
    sits in: the content column of the innermost item that holds the last
    text line at or above it, when that item's list goes on past the line.
    Without it, a link dropped on the blank line between two items would
-   end the list there. Empty outside a list. */
+   end the list there. Empty outside a list, and right above its first item. */
 function listItemIndent(state: EditorState, at: number): string {
   const { doc } = state;
   const line = doc.lineAt(at);
@@ -324,7 +410,7 @@ function listItemIndent(state: EditorState, at: number): string {
   while (above.text.trim() === '' && above.number > 1) above = doc.line(above.number - 1);
   if (above.text.trim() === '') return '';
   for (let node: SyntaxNode | null = syntaxTree(state).resolveInner(above.to, -1); node; node = node.parent) {
-    if (node.name !== 'ListItem' || !node.parent || node.parent.to <= line.to) continue;
+    if (node.name !== 'ListItem' || !node.parent || node.parent.to <= line.to || node.parent.from >= at) continue;
     const mark = node.getChild('ListMark');
     if (!mark) return '';
     const first = doc.lineAt(node.from);
@@ -334,13 +420,22 @@ function listItemIndent(state: EditorState, at: number): string {
   return '';
 }
 
+/* Whether the word that ends at `at` holds a web address outside a link's
+   parentheses. The page's reader takes what follows a bare address, up to
+   the next space, as part of it, even after a period or a bracket, so a link
+   written at `at` would show no image. */
+function endsInAddress(state: EditorState, at: number): boolean {
+  return /(?<!\]\()(?:https?:\/\/|www\.)\S*$/i.test(state.sliceDoc(state.doc.lineAt(at).from, at));
+}
+
 /* What goes before and after a paste's next link: a line break after the
    paste's link before it, a blank line on each side of a spaced first link,
-   and nothing for any other first link. A link that starts a line of its own
-   inside a list takes the item's indent, so it joins the item. */
+   a space before any other first link right after a web address, and nothing
+   for the rest. A link that starts a line of its own inside a list takes the
+   item's indent, so it joins the item. */
 function linkSpacing(state: EditorState, saving: Extract<ImageMark, { kind: 'saving' }>): { before: string; after: string } {
   if (saving.linked) return { before: state.lineBreak + listItemIndent(state, saving.at), after: '' };
-  if (!saving.spaced) return { before: '', after: '' };
+  if (!saving.spaced) return { before: endsInAddress(state, saving.at) ? ' ' : '', after: '' };
   const { before, after } = blankLinesAround(state, saving.at);
   const startsLine = before !== '' || saving.at === state.doc.lineAt(saving.at).from;
   return { before: startsLine ? before + listItemIndent(state, saving.at) : before, after };
@@ -411,13 +506,10 @@ async function uploadImages(
     const { before, after } = linkSpacing(state, saving);
     const link = imageLink(file.name, result.link);
     const changes = state.changes({ from: saving.at, insert: before + link + after });
-    /* The editor's text holds each line break as one position, so a CRLF
-       file's \r\n in `before` counts once. */
-    const from = saving.at + state.toText(before).length;
     target.dispatch({
       changes,
       selection: state.selection.map(changes, 1),
-      effects: imageLinked.of({ paste, from, to: from + state.toText(link).length, text: phrases.stored(file.name, file.size) }),
+      effects: imageLinked.of({ paste, address: result.link, text: phrases.stored(file.name, file.size) }),
       annotations: ownLink.of(true),
       userEvent: 'input.paste',
     });
@@ -469,7 +561,7 @@ function pasteImages(
   const paste = nextPaste++;
   const { from, to } = place;
   const sent = found.images.filter(file => !overImageLimit(file));
-  const marks: ImageMark[] = sent.length > 0
+  const marks: PlacedMark[] = sent.length > 0
     ? [{ kind: 'saving', paste, at: from, linked: false, edge: place.edge, spaced: place.spaced, text: phrases.saving }]
     : [];
   for (const file of found.images) {
@@ -557,7 +649,6 @@ export function pageImagePaste(options: PageImagePasteOptions): Extension {
   const targets = ViewPlugin.define(view => new PasteTarget(view, options.closedText));
   return [
     imageMarks,
-    restoreLinks,
     targets,
     EditorView.decorations.compute([imageMarks], imageDecorations),
     Prec.high(EditorView.domEventHandlers({

@@ -1185,6 +1185,28 @@ test('a pasted image shows Saving image… until it is stored, then its link at 
   await expect.poll(() => image.evaluate(element => (element as HTMLImageElement).naturalWidth)).toBe(64);
 });
 
+/* The block under a pasted link is drawn before the next line. If it were
+   drawn after the link's own line, an edit at that line's end would lose the
+   blank line after it, and the two paragraphs would join. */
+test('text typed at the end of a pasted image\'s link keeps every line break after it, and so does a composition', async ({ page }) => {
+  await edit(page, '/?editor=image');
+  const paragraph = editorBox(page).locator('.cm-line', { hasText: /^Before the trace\.$/ });
+  await paragraph.click();
+  await page.keyboard.press('End');
+  await pasteFiles(page, [{ name: 'ci-failure.png', png: '#f87171' }]);
+  await expect(editorBox(page).getByText(/^ci-failure\.png · pasted/)).toBeVisible();
+  await page.keyboard.type(' It failed');
+  const input = await page.context().newCDPSession(page);
+  await input.send('Input.imeSetComposition', { text: 'にほ', selectionStart: 2, selectionEnd: 2 });
+  await input.send('Input.insertText', { text: '日本' });
+  await page.keyboard.type('.');
+  const text = await editorText(page);
+  const [, link] = /(!\[ci-failure\]\([^)]*\))/.exec(text) ?? [];
+  expect(link).toMatch(PASTED_LINK);
+  expect(text).toBe('# Screens from the CI run\n\nBefore the trace.' + link
+    + ' It failed日本.\n\n![CI trace](../images/small.png)\n\nThe upload step failed.\n');
+});
+
 test('an image over 10 MB is refused in place, sends nothing and writes nothing', async ({ page }) => {
   await edit(page, '/?editor=login');
   await page.keyboard.press('ControlOrMeta+End');
