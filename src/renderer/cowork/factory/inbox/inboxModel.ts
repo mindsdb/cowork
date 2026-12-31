@@ -1320,7 +1320,9 @@ function nextStagePick(value: unknown): NextStagePick | null {
   if (!isOneOf(START_HARNESSES, harness)) return null;
   if (launchMode !== null && !isOneOf(PROPOSAL_LAUNCH_MODES, launchMode)) return null;
   if ((model !== null && typeof model !== 'string') || (effort !== null && typeof effort !== 'string') || typeof ultracode !== 'boolean') return null;
-  return { harness, launch_mode: launchMode, model, effort, ultracode };
+  const alias = (value as Record<string, unknown>).model_alias;
+  if (alias != null && typeof alias !== 'string') return null;
+  return { harness, launch_mode: launchMode, model, effort, ultracode, ...(alias != null && { model_alias: alias }) };
 }
 
 /* A sign-off's kept suggestion this build can't read reads as none, so

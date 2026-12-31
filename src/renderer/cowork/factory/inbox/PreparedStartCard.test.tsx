@@ -743,6 +743,67 @@ describe('Plan’s card on a prepared work item', () => {
     expect(answer).toHaveBeenCalledOnce();
   });
 
+  it('resolves a personal alias on MindsHub and restores the family on switching back', async () => {
+    const user = userEvent.setup();
+    vi.mocked(readStartPrefill).mockResolvedValue(row('sonnet', 'medium'));
+    show('small_fix', null);
+    await waitFor(() => expect(model()).toHaveTextContent(/^Sonnet$/));
+    await user.click(within(card()).getByRole('button', { name: 'Agents Claude · your sign-in' }));
+    await user.click(await screen.findByRole('menuitemradio', { name: 'Claude · MindsHub' }));
+    expect(model()).toHaveTextContent('Sonnet 5.5');
+    await user.click(within(card()).getByRole('button', { name: 'Agents Claude · MindsHub' }));
+    await user.click(await screen.findByRole('menuitemradio', { name: 'Claude · your sign-in' }));
+    expect(model()).toHaveTextContent(/^Sonnet$/);
+    await waitFor(() => expect(startButton()).toBeEnabled());
+    await user.click(startButton());
+    await waitFor(() => expect(answer).toHaveBeenCalledOnce());
+    expect(answer.mock.calls[0][1].pick).toEqual({ model: 'sonnet', effort: 'medium', ultracode: false });
+  });
+
+  it.each([true, false])('sends the original choice after a warm MindsHub opening (family %s)', async family => {
+    const opening = row('claude-sonnet-5-5', 'medium');
+    vi.mocked(readStartPrefill).mockResolvedValue({ ...opening, prefill: { ...opening.prefill, launch_mode: 'mindshub' },
+      ...(family && { model_alias: 'sonnet' }) });
+    show('small_fix', null);
+    await waitFor(() => expect(model()).toHaveTextContent('Sonnet 5.5'));
+    await userEvent.click(within(card()).getByRole('button', { name: 'Agents Claude · MindsHub' }));
+    await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Claude · your sign-in' }));
+    await waitFor(() => expect(startButton()).toBeEnabled());
+    await userEvent.click(startButton());
+    await waitFor(() => expect(answer).toHaveBeenCalledOnce());
+    expect(answer.mock.calls[0][1].pick).toEqual({ model: family ? 'sonnet' : 'claude-sonnet-5-5', effort: 'medium', ultracode: false });
+  });
+
+  it('uses the original family on a personal sign-in when a cold MindsHub opening held an alias', async () => {
+    const opening = row('sonnet', 'medium');
+    vi.mocked(readStartPrefill).mockResolvedValue({ ...opening, prefill: { ...opening.prefill, launch_mode: 'mindshub' } });
+    show('small_fix', null);
+    await waitFor(() => expect(model()).toHaveTextContent('Sonnet 5.5'));
+    await userEvent.click(within(card()).getByRole('button', { name: 'Agents Claude · MindsHub' }));
+    await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Claude · your sign-in' }));
+    expect(model()).toHaveTextContent(/^Sonnet$/);
+  });
+
+  it('keeps a chosen family when the user changes only effort on MindsHub', async () => {
+    const user = userEvent.setup();
+    show('small_fix', null);
+    await waitFor(() => expect(model()).toHaveTextContent('Sonnet 5.5'));
+    await user.click(model());
+    await user.click(await screen.findByRole('option', { name: 'Opus' }));
+    await user.click(within(card()).getByRole('button', { name: 'Agents Claude · your sign-in' }));
+    await user.click(await screen.findByRole('menuitemradio', { name: 'Claude · MindsHub' }));
+    expect(model()).toHaveTextContent('Opus 5.5');
+    await user.click(effort());
+    await user.click(await screen.findByRole('menuitemradio', { name: /^High/ }));
+    await user.click(within(card()).getByRole('button', { name: 'Agents Claude · MindsHub' }));
+    await user.click(await screen.findByRole('menuitemradio', { name: 'Claude · your sign-in' }));
+    expect(model()).toHaveTextContent(/^Opus$/);
+    await waitFor(() => expect(startButton()).toBeEnabled());
+    await user.click(startButton());
+    await waitFor(() => expect(answer).toHaveBeenCalledOnce());
+    expect(answer.mock.calls[0][1].pick).toEqual({ model: 'opus', effort: 'high', ultracode: false });
+  });
+
   /* The user's own login or MindsHub wins over the row's, as in the Start box. */
   it.each([
     ['from the row’s own login to MindsHub', 'own_login', 'Claude · your sign-in', 'Claude · MindsHub', { launch_mode: 'mindshub' }],
@@ -1425,6 +1486,7 @@ describe('a second pick on Plan’s card', () => {
 
   it('keeps the model and the effort through a switch of harness and back', async () => {
     await open();
+    await pickHarness('Claude · MindsHub');
     await pickModel('Opus 5.5');
     await pickEffort('High');
     await pickHarness('Codex · MindsHub');

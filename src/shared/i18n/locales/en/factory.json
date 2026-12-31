@@ -207,6 +207,7 @@
       "user_default": "Your default picks",
       "harness_default": "The harness’s own defaults",
       "recommended": "Recommended for this harness",
+      "previous_launch": "The picks the previous agent ran on",
       "sent_back_attempt": "The picks the sent-back attempt ran on"
     },
     "approvedPickUnavailable": "The approved picks are unavailable with the current model or harness.",

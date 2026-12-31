@@ -271,6 +271,7 @@
       "user_default": "사용자 기본값",
       "harness_default": "에이전트 실행 환경의 기본값",
       "recommended": "이 에이전트 실행 환경의 권장값",
+      "previous_launch": "이전 에이전트를 시작할 때 사용한 설정",
       "sent_back_attempt": "반려된 시도에서 사용한 선택"
     },
     "approvedPickUnavailable": "현재 모델 또는 실행 환경에서는 승인한 설정을 사용할 수 없습니다.",

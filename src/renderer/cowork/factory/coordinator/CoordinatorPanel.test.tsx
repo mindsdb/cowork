@@ -2235,7 +2235,7 @@ describe("the start card's picks", () => {
   it("opens on the user's saved default as the sidecar answers it, a model outside the menu included", async () => {
     vi.mocked(readStartPrefill).mockResolvedValue(opening('claude_code', 'user_default', { model: 'claude-fable-5-2', effort: null }));
     await opened();
-    await waitFor(() => expect(shown()).toEqual(['Claude · your sign-in', 'Fable 5.2', null]));
+    await waitFor(() => expect(shown()).toEqual(['Claude · your sign-in', 'Fable 5.2', 'Effort']));
   });
 
   it("takes the new harness's recommendation on a change of harness while the picks are untouched", async () => {
@@ -2250,9 +2250,9 @@ describe("the start card's picks", () => {
   it("keeps the user's model on a change to a path that offers it, and takes the recommendation on one that doesn't", async () => {
     await opened();
     await waitFor(() => expect(shown()).toEqual(['Claude · your sign-in', 'Opus 5.5', 'High']));
-    await pickModel('Haiku 5.5');
+    await pickModel('Haiku');
     /* Haiku takes no High, so its effort is Haiku's own. */
-    expect(shown()).toEqual(['Claude · your sign-in', 'Haiku 5.5', 'Effort']);
+    expect(shown()).toEqual(['Claude · your sign-in', 'Haiku', null]);
     await switchTo('Claude · MindsHub');
     expect(shown()).toEqual(['Claude · MindsHub', 'Haiku 5.5', 'Effort']);
     /* Codex lists no Haiku, so the card opens on Codex's recommendation. */

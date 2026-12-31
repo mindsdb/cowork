@@ -64,6 +64,7 @@ import {
   LINEAR_WRITE_KINDS,
   BRANCH_COMPARE_ERRORS,
   CLAUDE_EFFORT_LEVELS,
+  CLAUDE_MODEL_ALIASES,
   isOneOf,
   CODEX_EFFORT_LEVELS,
   CODEX_START_EFFORTS,
@@ -1048,9 +1049,12 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
       '                work_kind="general", created_at=now, updated_at=now)',
       'opening = StartPrefill.model_validate({"prefill_source": "harness_default", "prefill": {"harness": "claude_code",',
       '    "launch_mode": "own_login", "model": None, "effort": None, "mode": "auto"}})',
-      'suggested = HarnessPick(harness="claude_code", model="opus", launch_mode="mindshub", ultracode=True, mode="auto", effort="max")',
+      'suggested = HarnessPick(harness="claude_code", model="claude-opus-5-7", launch_mode="mindshub", ultracode=True, mode="auto", effort="max")',
       'proposal = _proposal(item=item, next_agent="answer", note=None, opening=opening, update_page_id=None,',
-      '                     suggestion=Suggestion(pick=suggested, by="start_work"))',
+      '                     suggestion=Suggestion(pick=suggested, by="start_work", model_alias="opus"))',
+      'updated = StartPrefill(prefill=suggested, prefill_source="kind_of_work_table", model_alias="opus")',
+      'dropped = _proposal(item=item, next_agent="answer", note=None, opening=updated, update_page_id=None,',
+      '                    suggestion=Suggestion(pick=suggested, by="start_work", model_alias="opus", unavailable_suggested_model=True))',
       'common = dict(project_id="p1", work_item_id=item.id, repeatedly_asking=False, repeatedly_asking_until=None,',
       '              queue_blocked=False, opened_at=at)',
       'plan = OpenAsk(ask_id="plan", kind="plan_review", session_id="build", source="hook", agent_name="Build",',
@@ -1060,16 +1064,21 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
       '                  answerable_in=["inbox"], proposal=proposal, auto=answers[0], **common)',
       'state = FactoryState(as_of_seq=2, epoch=1, open_asks=[plan, handoff], today=TodayTotals(since=at))',
       'print(json.dumps([[row.model_dump(mode="json") for row in answers], [row.model_dump(mode="json") for row in picks],',
-      '                  list(decisions), json.loads(state.model_dump_json())]))',
+      '                  list(decisions), json.loads(state.model_dump_json()), updated.model_dump(), dropped.model_dump()]))',
     ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
-    const [answers, picks, decisions, state] = JSON.parse(output) as [unknown[], unknown[], string[], unknown];
+    const [answers, picks, decisions, state, updated, dropped] = JSON.parse(output) as [unknown[], unknown[], string[], unknown, StartPrefill, unknown];
+    expect(updated.model_alias).toBe('opus');
+    const refreshed = parseAskProposal(dropped);
+    expect(refreshed).toMatchObject({ model_alias: 'opus', unavailable_suggested_model: true });
+    expect(refreshed?.suggestion).toBeUndefined();
     expect([...decisions].sort()).toEqual([...AUTO_DECISIONS].sort());
     for (const answer of answers) expect(parseAutoAnswer(answer)).toEqual(answer);
     for (const shown of picks) expect(parsePlanPicks(shown)).toEqual(shown);
     const [plan, handoff] = parseInboxSnapshot(state).open_asks;
     expect([plan.plan_picks, plan.auto, handoff.auto]).toEqual([picks[0], answers[3], answers[0]]);
+    expect(handoff.proposal?.model_alias).toBe('opus');
     expect(handoff.proposal?.suggestion).toEqual({
-      by: 'start_work', pick: { harness: 'claude_code', model: 'opus', effort: 'max', ultracode: true },
+      by: 'start_work', pick: { harness: 'claude_code', model: 'claude-opus-5-7', effort: 'max', ultracode: true },
     } satisfies ProposalSuggestion);
   }, 30_000);
 
@@ -2790,8 +2799,8 @@ describe('the factory launch contract with the sidecar', () => {
     const opening = {
       prefill: { harness: 'codex_engine', launch_mode: null, model: 'gpt-example',
         effort: 'ultra', ultracode: false, mode: 'manual' },
-      prefill_source: 'kind_of_work_table',
-    } satisfies StartPrefill;
+      prefill_source: 'kind_of_work_table', model_alias: null,
+    } satisfies Required<StartPrefill>;
     const request = {
       request_id: '8e705e74-90bd-4736-aaf6-785421a2f263', project_id: '75ede942-5d41-457a-83bb-ac8ca2a5ec20',
       text: 'Fix the export', work_kind: 'small_fix', opening, pick, memory_level: 'normal',
@@ -2861,13 +2870,13 @@ describe('the factory launch contract with the sidecar', () => {
       'for body in answers:',
       '    parsed = TypeAdapter(FactoryProposalAnswer).validate_python(body)',
       '    assert set(body) == set(type(parsed).model_fields), (body, tuple(type(parsed).model_fields))',
-      'from cowork.factory.contract import ClaudeStartEffort, StartHarness',
+      'from cowork.factory.contract import CLAUDE_MODEL_ALIASES, ClaudeStartEffort, StartHarness',
       'from cowork.coding.contracts import ReasoningEffort',
       'legacy = dict(request["pick"], effort="high")',
       'del legacy["harness"], legacy["engine_permission_mode"], legacy["launch_mode"]',
       'assert FactoryStartPick.model_validate(legacy).harness == "claude_code"',
       'enums = [TypeAdapter(t).json_schema()["enum"] for t in (WorkKind, MemoryLevel, ClaudeStartEffort, StartHarness)]',
-      'print(json.dumps([FACTORY_WORK_ITEMS_PATH, *enums, TypeAdapter(ReasoningEffort).json_schema()["pattern"], FACTORY_KIND_OF_WORK_PATH, FACTORY_START_PREFILL_PATH, TypeAdapter(PrefillSource).json_schema()["enum"], CODEX_START_EFFORTS, PAGE_ID_PATTERN, START_MODE_CHANGED,',
+      'print(json.dumps([FACTORY_WORK_ITEMS_PATH, *enums, TypeAdapter(ReasoningEffort).json_schema()["pattern"], FACTORY_KIND_OF_WORK_PATH, FACTORY_START_PREFILL_PATH, TypeAdapter(PrefillSource).json_schema()["enum"], CLAUDE_MODEL_ALIASES, CODEX_START_EFFORTS, PAGE_ID_PATTERN, START_MODE_CHANGED,',
       '                  [TICKETS_UNLINKED, list(get_args(TicketRefResult)), SHOWN_TICKET_REFS_MAX, UnlinkedTicket(ref="ENG-99999", result="not_found").model_dump(mode="json")]]))',
     ].join('\n')], {
       input: JSON.stringify([
@@ -2877,13 +2886,14 @@ describe('the factory launch contract with the sidecar', () => {
         FACTORY_COORDINATOR_LIFECYCLE_PATH, REPLACED_SESSION_HEADER, KNOWN_EXIT_HEADER,
       ]), encoding: 'utf8', timeout: 90_000,
     });
-    const [path, kinds, levels, efforts, harnesses, effortPattern, rowPath, prefillPath, sources, codexEfforts, pageIdPattern, modeChanged, unlinked] = JSON.parse(output);
+    const [path, kinds, levels, efforts, harnesses, effortPattern, rowPath, prefillPath, sources, aliases, codexEfforts, pageIdPattern, modeChanged, unlinked] = JSON.parse(output);
     expect(path).toBe(FACTORY_WORK_ITEMS_PATH);
     expect(modeChanged).toBe(START_MODE_CHANGED);
     expect(unlinked).toEqual([TICKETS_UNLINKED, [...TICKET_REF_RESULTS], SHOWN_TICKET_REFS_MAX,
       { ref: 'ENG-99999', result: 'not_found' } satisfies UnlinkedTicket]);
     expect([rowPath, prefillPath]).toEqual([FACTORY_KIND_OF_WORK_PATH, FACTORY_START_PREFILL_PATH]);
     expect(sources.sort()).toEqual([...PREFILL_SOURCES].sort());
+    expect(aliases.sort()).toEqual([...CLAUDE_MODEL_ALIASES].sort());
     expect(codexEfforts).toEqual(CODEX_START_EFFORTS);
     expect(kinds.sort()).toEqual([...WORK_KINDS].sort());
     expect(levels.sort()).toEqual([...MEMORY_LEVELS].sort());
@@ -3071,7 +3081,8 @@ describe('the factory launch contract with the sidecar', () => {
   it.skipIf(!sidecar)('matches the routes, families, and rows used by the Factory settings editors', () => {
     const kind: KindPickRow = {
       id: 'row', owner_user_id: 'owner', project_id: null, work_kind: 'refactor',
-      harness: 'claude_code', launch_mode: 'own_login', model: 'sonnet', effort: 'high', ultracode: false, mode: 'auto',
+      harness: 'claude_code', launch_mode: 'mindshub', model: 'claude-sonnet-5-5', model_alias: 'sonnet',
+      effort: 'high', ultracode: false, mode: 'auto',
     };
     const personal: DefaultPickRow = { harness: 'codex', model: null, effort: null, ultracode: false };
     const script = [
@@ -3079,6 +3090,7 @@ describe('the factory launch contract with the sidecar', () => {
       'from typing import get_args',
       'from cowork.factory.kind_pick_contract import (FACTORY_DEFAULT_PICKS_PATH, DefaultFamily, KindOfWorkPick, KindPickWrite, UserDefaultPick, DefaultPickWrite)',
       'kind, personal = json.load(sys.stdin)',
+      'assert "model_alias" not in KindPickWrite.model_fields',
       'for record, write, data in [(KindOfWorkPick, KindPickWrite, kind), (UserDefaultPick, DefaultPickWrite, personal)]:',
       '    assert record.model_validate(data).model_dump(mode="json") == data',
       '    values = {key: data[key] for key in write.model_fields}',

@@ -29,7 +29,7 @@ import { useFactoryServiceAnswering, useFactorySignedOut } from '../account/useF
 import { SignInLine } from '../account/FactorySignIn';
 import { createStartWorkItem, PrFixRefused, StartCreateRefused, StartModeChanged, startRequestBody, StartRequestError, StartTicketsUnlinked } from './startRequest';
 import { changedPicks, heldPicks, layeredPick, shownOwnPicks, switchedPicks, type OwnPicks } from './coordinatorSuggestion';
-import { DEFAULT_START_PICK, StartPicks, startEffortLevels, supportedStartPick, useOpeningPick, type StartCatalog } from './StartPicks';
+import { DEFAULT_START_PICK, keepClaudeAlias, resolveClaudeAlias, StartPicks, startEffortLevels, supportedStartPick, useOpeningPick, type StartCatalog } from './StartPicks';
 import { ModePill } from './ModePill';
 import type { ConnectorConnection } from '../../api';
 import { hasLinearIssueLink, LinearConnectionNotice } from './LinearConnectionNotice';
@@ -78,7 +78,8 @@ interface StartDraft {
 /* The pick an opening's row puts in the box, on the Claude path the user
    picked when the row runs Claude Code. */
 function openingPick(opening: ResolvedStartPrefill, claudeMode: StartDraft['selectedClaudeMode']): FactoryStartPick {
-  const { harness, launch_mode, model, effort, ultracode } = opening.prefill;
+  const { harness, launch_mode, effort, ultracode } = opening.prefill;
+  const model = opening.model_alias ?? opening.prefill.model;
   const hosted = harness === 'claude_code' && (claudeMode ?? launch_mode) === 'mindshub';
   return { ...(harness !== 'claude_code' && { harness }), ...(hosted && { launch_mode: 'mindshub' as const }), model, effort, ultracode };
 }
@@ -433,7 +434,7 @@ function StartDraftForm({
     draftOpening?.prefill_source, { models, modelMeta });
   /* A recommended model the menus don't offer shows as the harness's own
      default, and the picks' source says so. */
-  const draftSource = draftOpening?.prefill_source === 'recommended' && rowPick?.model !== draftOpening.prefill.model
+  const draftSource = draftOpening?.prefill_source === 'recommended' && !rowPick?.model && draftOpening.prefill.model !== null
     ? 'harness_default' : draftOpening?.prefill_source;
   const shownSource = draft.request ? draft.request.opening?.prefill_source : draftSource;
   const initialHarness = harness ?? (!claude && engine ? 'codex_engine' : 'claude_code');
@@ -444,8 +445,11 @@ function StartDraftForm({
     ...(harness === 'claude_code' && draft.selectedClaudeMode === 'mindshub' && { launch_mode: 'mindshub' }) });
   /* A request waiting for its answer shows the pick it sent. */
   if (draft.request) shownPick = draft.request.pick;
-  else if (manualOpening) shownPick = startBoxPick(draft.pick);
-  else if (rowPick) shownPick = layered(rowPick);
+  else {
+    if (manualOpening) shownPick = startBoxPick(draft.pick);
+    else if (rowPick) shownPick = layered(rowPick);
+    shownPick = resolveClaudeAlias(shownPick, { models, modelMeta }, draftOpening?.prefill.model);
+  }
   /* No terminal starts here, so the menus offer every pick, and the first
      agent's card fits it to this computer's Claude Code. While the model
      menu loads, no effort can be checked against it, so the pick stays. */
@@ -486,6 +490,8 @@ function StartDraftForm({
     if (changes.text !== undefined && changes.text !== before.text) images.edited(before.text, changes.text);
     const projectChanged = changes.projectId !== undefined && changes.projectId !== before.projectId;
     const kindChanged = changes.kind !== undefined && changes.kind !== before.kind;
+    const selectedPick = manualOpening || ownPicks.model ? before.pick
+      : draftOpening && openingPick(draftOpening, before.selectedClaudeMode);
     if (projectChanged) {
       save(onProject({ ...before, ...changes }, changes.projectId ?? null));
       /* A project the user picks in the chip becomes Factory's project,
@@ -508,12 +514,14 @@ function StartDraftForm({
          Picks the user didn't change are the old harness's opening, such as
          its recommended one, so they stay behind. */
       const keptPicks = ownPicks.model || ownPicks.effort ? switchedPicks(changes.pick) : undefined;
-      if (available(selectedHarness)) save({ ...before, pick: sameHarnessOpening || keptPicks ? changes.pick : DEFAULT_START_PICK,
+      const pick = sameHarnessOpening ? keepClaudeAlias(selectedPick, shownPick, changes.pick)
+        : keptPicks ? changes.pick : DEFAULT_START_PICK;
+      if (available(selectedHarness)) save({ ...before, pick,
         manualOpening: sameHarnessOpening ?? undefined, selectedHarness, ownPicks: sameHarnessOpening ? before.ownPicks : keptPicks,
         selectedClaudeMode: selectedHarness === 'claude_code' ? changes.pick.launch_mode ?? 'own_login' : undefined });
     } else if (changes.pick && draftOpening) {
       save({ ...before, ...changes, projectId: project?.id ?? before.projectId, manualOpening: draftOpening,
-        ownPicks: changedPicks(shownPick, changes.pick, before.ownPicks) });
+        pick: keepClaudeAlias(selectedPick, shownPick, changes.pick), ownPicks: changedPicks(shownPick, changes.pick, before.ownPicks) });
     } else {
       save({ ...before, ...changes });
     }

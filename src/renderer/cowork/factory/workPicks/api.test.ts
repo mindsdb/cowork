@@ -18,6 +18,13 @@ describe('Factory pick settings', () => {
     expect(countKindOverrides([own, local], 'beta')).toBe(0);
   });
 
+  it('reads the stored family beside its displayed version and leaves a pin alone', async () => {
+    const hub = { ...own, launch_mode: 'mindshub', model: 'claude-sonnet-5-5' };
+    const rows = [{ ...hub, model_alias: 'sonnet' }, { ...hub, id: 'project', project_id: 'alpha', model_alias: null }];
+    authFetch.mockResolvedValueOnce(Response.json(rows));
+    expect(await listKindPicks('alpha')).toEqual(rows);
+  });
+
   it('addresses just the selected scope and reads the stored values', async () => {
     authFetch.mockResolvedValueOnce(Response.json([own]));
     expect(await listKindPicks(null)).toEqual([own]);

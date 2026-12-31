@@ -207,6 +207,7 @@
       "user_default": "Ihre Standardauswahl",
       "harness_default": "Standardeinstellungen des Agentenprogramms",
       "recommended": "Empfohlen für dieses Agentenprogramm",
+      "previous_launch": "Die Auswahl, mit der der vorherige Agent lief",
       "sent_back_attempt": "Die Auswahl, mit der der zurückgeschickte Versuch lief"
     },
     "approvedPickUnavailable": "Die genehmigte Auswahl ist mit dem aktuellen Modell oder der aktuellen Laufzeitumgebung nicht verfügbar.",

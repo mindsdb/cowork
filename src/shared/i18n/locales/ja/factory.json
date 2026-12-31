@@ -271,6 +271,7 @@
       "user_default": "ユーザーの既定値",
       "harness_default": "エージェントの実行環境の既定値",
       "recommended": "このエージェントの実行環境の推奨設定",
+      "previous_launch": "前のエージェントの起動時に使われた設定",
       "sent_back_attempt": "差し戻された試行で使われた選択"
     },
     "approvedPickUnavailable": "現在のモデルまたは実行環境では、承認済みの設定を使用できません。",

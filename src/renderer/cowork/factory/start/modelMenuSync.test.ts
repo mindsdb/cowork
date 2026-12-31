@@ -1,8 +1,9 @@
-import { renderHook } from '@testing-library/react';
+import { renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const api = vi.hoisted(() => ({ authFetch: vi.fn() }));
 vi.mock('../../api', () => ({ BASE: 'http://127.0.0.1:26866/api/v1', authFetch: api.authFetch }));
+vi.mock('./startRequest', () => ({ readStartPrefill: vi.fn() }));
 const host = vi.hoisted(() => ({ supportsHostedClaude: vi.fn() }));
 vi.mock('../../../platform/host', async importOriginal => ({
   ...await importOriginal<typeof import('../../../platform/host')>(), factoryLaunch: host,
@@ -10,6 +11,8 @@ vi.mock('../../../platform/host', async importOriginal => ({
 
 import { FACTORY_MODEL_MENU_PATH } from '../../../../shared/factory-contract';
 import { MODEL_MENU_PUT_TIMEOUT_MS, useModelMenuSync } from './modelMenuSync';
+import { readStartPrefill } from './startRequest';
+import { useStartPrefill } from './useStartPrefill';
 
 const URL = 'http://127.0.0.1:26866/api/v1/factory/model-menu';
 const CATALOG = [
@@ -17,9 +20,7 @@ const CATALOG = [
   { id: 'claude-sonnet-5', name: 'Claude Sonnet 5' }, { id: 'gpt-sol-6-1', name: 'GPT Sol 6.1' },
 ];
 
-/* Every level Claude Code's effort menu offers, which the window knows for
-   its own Opus 5.5 and Sonnet 5.5 defaults and aliases while the catalog
-   lists no levels for them. */
+/* Claude's effort levels before the catalog supplies a model's own. */
 const ALL = ['low', 'medium', 'high', 'xhigh', 'max'];
 const HAIKU = { id: 'claude-haiku-5-5', name: 'Claude Haiku 5.5' };
 
@@ -28,6 +29,7 @@ const puts = () => api.authFetch.mock.calls.filter(([url, init]) => url === URL 
   .map(([, init]) => JSON.parse(String(init.body)));
 
 beforeEach(() => {
+  vi.mocked(readStartPrefill).mockReset();
   api.authFetch.mockReset();
   api.authFetch.mockResolvedValue({ ok: true, status: 204 });
   host.supportsHostedClaude.mockReturnValue(true);
@@ -44,6 +46,51 @@ describe('the model menu sync', () => {
     renderHook(() => useModelMenuSync({ enabled: true, models: CATALOG, streamOpens: 1 }));
     await vi.waitFor(() => expect(puts()).toEqual([{ harness: 'claude_code', models: [
       { id: 'claude-opus-5-5', efforts: ALL }, { id: 'claude-sonnet-5-5', efforts: ALL },
+    ] }]));
+  });
+
+  it('refreshes a mounted Start only after the sidecar stores the menu', async () => {
+    const pick = { harness: 'claude_code', launch_mode: 'mindshub', effort: 'high', ultracode: false, mode: 'manual' } as const;
+    vi.mocked(readStartPrefill)
+      .mockResolvedValueOnce({ prefill_source: 'kind_of_work_table', prefill: { ...pick, model: 'opus' } })
+      .mockResolvedValueOnce({ prefill_source: 'kind_of_work_table', prefill: { ...pick, model: 'claude-opus-5-7' } });
+    const start = renderHook(() => useStartPrefill('alpha', 'feature', undefined));
+    await waitFor(() => expect(start.result.current.opening?.prefill.model).toBe('opus'));
+    api.authFetch.mockResolvedValueOnce(new Response(null, { status: 503 }));
+    const models = [{ id: 'claude-opus-5-7', name: 'Claude Opus 5.7' }];
+    const sync = renderHook((streamOpens: number) => useModelMenuSync({ enabled: true, models, streamOpens }), { initialProps: 1 });
+    await waitFor(() => expect(puts()).toHaveLength(1));
+    expect(readStartPrefill).toHaveBeenCalledOnce();
+    sync.rerender(2);
+    await waitFor(() => expect(start.result.current.opening?.prefill.model).toBe('claude-opus-5-7'));
+    expect(readStartPrefill).toHaveBeenCalledTimes(2);
+  });
+
+  it('leaves a Codex opening alone when the Claude menu is stored again on reconnect', async () => {
+    vi.mocked(readStartPrefill).mockResolvedValue({
+      prefill_source: 'kind_of_work_table',
+      prefill: { harness: 'codex_tab', launch_mode: null, model: 'gpt-6.1-sol', effort: 'high', ultracode: false, mode: 'manual' },
+    });
+    const start = renderHook(() => useStartPrefill('alpha', 'feature', undefined));
+    await waitFor(() => expect(start.result.current.opening?.prefill.harness).toBe('codex_tab'));
+    const sync = renderHook((streamOpens: number) => useModelMenuSync({ enabled: true, models: CATALOG, streamOpens }), { initialProps: 1 });
+    await waitFor(() => expect(puts()).toHaveLength(1));
+    sync.rerender(2);
+    await waitFor(() => expect(puts()).toHaveLength(2));
+    expect(readStartPrefill).toHaveBeenCalledOnce();
+  });
+
+  it('sends only the newest available MindsHub version, even with a separate planning provider', async () => {
+    const hub = [
+      { id: 'claude-opus-5-5', name: 'Claude Opus 5.5' }, { id: 'claude-opus-5-7', name: 'Claude Opus 5.7' },
+      { id: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5' }, { id: 'claude-fable-5-2', name: 'Claude Fable 5.2' },
+    ];
+    const models = [{ id: 'claude-sonnet-5-6', name: 'Claude Sonnet 5.6' }, ...hub];
+    const modelMeta = { engineCatalog: { defaultModel: 'opus', models: hub }, modelEnabled: { 'claude-fable-5-2': false },
+      modelEfforts: { 'claude-sonnet-5-5': { efforts: [] } } };
+    renderHook(() => useModelMenuSync({ enabled: true, models, modelMeta, streamOpens: 1 }));
+    await vi.waitFor(() => expect(puts()).toEqual([{ harness: 'claude_code', models: [
+      { id: 'claude-opus-5-7', efforts: ALL }, { id: 'claude-sonnet-5-5', efforts: [] },
     ] }]));
   });
 
@@ -147,11 +194,9 @@ describe('the model menu sync', () => {
     }
   });
 
-  it("sends Claude Code's own aliases while the catalog holds no Claude model, as the menu lists them", async () => {
+  it('sends an empty MindsHub menu when the catalog has no Claude models', async () => {
     renderHook(() => useModelMenuSync({ enabled: true, models: [], streamOpens: 1 }));
-    await vi.waitFor(() => expect(puts()).toEqual([{ harness: 'claude_code', models: [
-      { id: 'opus', efforts: ALL }, { id: 'sonnet', efforts: ALL }, { id: 'haiku', efforts: [] },
-    ] }]));
+    await vi.waitFor(() => expect(puts()).toEqual([{ harness: 'claude_code', models: [] }]));
   });
 
   it.each([

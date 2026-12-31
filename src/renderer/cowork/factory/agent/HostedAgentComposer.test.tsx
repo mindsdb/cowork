@@ -264,17 +264,17 @@ describe("a hosted agent's picks in its Chat", () => {
   /* A null effort is Default effort, so the next resume passes no --effort,
      which is all a model that takes no level runs at. */
   it('picks Default effort when the user switches from Opus at High to Haiku, which takes no level, and sends a null effort', async () => {
-    vi.mocked(authFetch).mockResolvedValue(answer(200, { model: 'claude-haiku-5-5', effort: null, ultracode: false }));
+    vi.mocked(authFetch).mockResolvedValue(answer(200, { model: 'haiku', effort: null, ultracode: false }));
     const models = [{ id: 'claude-opus-5-5', name: 'Claude Opus 5.5' }, { id: 'claude-haiku-5-5', name: 'Claude Haiku 5.5' }];
     renderComposer({ models });
     await ready();
     expect(effort()).toHaveTextContent(/^High$/);
     await userEvent.click(screen.getByRole('combobox', { name: 'Model' }));
-    await userEvent.click(screen.getByRole('option', { name: 'Haiku 5.5' }));
+    await userEvent.click(screen.getByRole('option', { name: 'Haiku' }));
     await settle();
     expect(vi.mocked(authFetch)).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(String(vi.mocked(authFetch).mock.calls[0][1]!.body))).toEqual({ model: 'claude-haiku-5-5', effort: null, ultracode: false });
-    expect(screen.getByRole('combobox', { name: 'Model' })).toHaveTextContent('Haiku 5.5');
+    expect(JSON.parse(String(vi.mocked(authFetch).mock.calls[0][1]!.body))).toEqual({ model: 'haiku', effort: null, ultracode: false });
+    expect(screen.getByRole('combobox', { name: 'Model' })).toHaveTextContent('Haiku');
     expect(effort()).toHaveAccessibleDescription('Selected: Default effort');
     await userEvent.click(effort());
     expect(screen.getAllByRole('menuitemradio').map(item => [item.textContent, item.getAttribute('aria-checked')]))

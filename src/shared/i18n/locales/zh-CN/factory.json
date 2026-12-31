@@ -207,6 +207,7 @@
       "user_default": "你的默认选择",
       "harness_default": "代理运行环境的默认设置",
       "recommended": "此代理运行环境的推荐设置",
+      "previous_launch": "上一个智能体启动时使用的设置",
       "sent_back_attempt": "被退回的尝试所用的选择"
     },
     "approvedPickUnavailable": "当前模型或运行环境不支持已批准的设置。",
