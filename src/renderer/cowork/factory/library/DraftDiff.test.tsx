@@ -23,7 +23,7 @@ function stored(actor: PageActor): PageVersionDetail {
 /* The clashes Merge found, from the merge itself. */
 function clashes(): MergeClash[] {
   const result = threeWayMerge({ base: BASE, draft: DRAFT, theirs: THEIRS, separator: '\n' });
-  if (result.ok) throw new Error('The fixture expected a clash');
+  if (result.clashes.length === 0) throw new Error('The fixture expected a clash');
   return result.clashes;
 }
 

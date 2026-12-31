@@ -1069,9 +1069,9 @@ export function PageEditSession({
     const result = threeWayMerge({
       base, draft: rewritten ? normalizeLineBreaks(draftText, separator) : draftText, theirs: theirs.body_markdown, separator,
     });
-    if (!result.ok) {
+    if (result.clashes.length > 0) {
       if (follow) unfollow();
-      else showInPlace({ kind: 'clash', draft: draftText, theirs, clashes: result.clashes });
+      else showInPlace({ kind: 'clash', draft: result.text, theirs, clashes: result.clashes });
       return;
     }
     const merged: EditorText = { text: result.text, separator, bom };

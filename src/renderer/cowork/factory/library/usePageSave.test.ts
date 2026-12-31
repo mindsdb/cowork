@@ -788,7 +788,7 @@ it('keeps Build’s version intact when a merge after a timeout exceeds the body
   expect(result.current.state).toEqual({ kind: 'failed', reason: 'timeout' });
   head = 6;
   const merged = threeWayMerge({ base, draft, theirs, separator: '\n' });
-  if (!merged.ok) throw new Error('Expected the two independent edits to merge.');
+  if (merged.clashes.length > 0) throw new Error('Expected the two independent edits to merge.');
   text = merged.text;
   expect(text.length).toBeGreaterThan(LIBRARY_MAX_BODY_BYTES);
   act(() => {
