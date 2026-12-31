@@ -3961,6 +3961,7 @@ describe('the factory launch contract with the sidecar', () => {
         { work_item_id, ask_id: 'linear', session_id: null, summary: 'Write to Linear', linear_kind: 'ticket' }],
       running_agents: [{ work_item_id, session_id: 'build', name: 'Build', harness: 'claude_code', launch_seq: 42, stop_capability: 'graceful', doing: 'needs_you' }],
       uncommitted_files: [{ work_item_id, repo: 'sync', branch: 'retry-sync', path: 'draft.txt' }],
+      session_files: [{ work_item_id, session_id: 's2', number: 2, files: ['sync · draft.txt'], count: 21, unread_folders: ['queue'] }],
       unpushed_branches: [{ work_item_id, repo: 'sync', branch: 'alex/fix', commits: 2, compare_error: null },
         ...BRANCH_COMPARE_ERRORS.map(compare_error => ({ work_item_id, repo: 'sync', branch: 'alex/' + compare_error, commits: 0, compare_error }))],
       missing_checkouts: [{ work_item_id, repo: 'sync', branch: 'alex/fix', path: '/work/sync', folder: '/worktrees/bw_1/sync' },
@@ -3979,6 +3980,7 @@ describe('the factory launch contract with the sidecar', () => {
     const parsed = parseWorkItemCloseCheck({ ...JSON.parse(output), results: check.results });
     expect(parsed.unpushed_branches).toEqual(check.unpushed_branches);
     expect(parsed.missing_checkouts).toEqual(check.missing_checkouts);
+    expect(parsed.session_files).toEqual(check.session_files);
   }, 30_000);
 
   /* A Done or Drop request's confirmation, single and bulk, as the window
@@ -5243,7 +5245,7 @@ const SESSION_COST_FIELDS = [
 const TODAY_TOTALS_FIELDS = ['since', 'usd_priced', 'unpriced_requests', 'working_seconds', 'agents_without_cost'] as const satisfies readonly (keyof TodayTotals)[];
 const CLOSE_CHECK_FIELDS = [
   'session_id', 'name', 'open_asks', 'running_turn', 'background_tasks', 'recurring_crons', 'pending_wakeups',
-  'closes_question', 'uncommitted_files', 'uncommitted_count',
+  'closes_question', 'uncommitted_files', 'uncommitted_count', 'unread_folders',
 ] as const satisfies readonly (keyof CloseCheck)[];
 const CLOSE_CHECK_ASK_FIELDS = ['ask_id', 'kind', 'summary', 'draft_pr', 'linear_kind', 'question_texts'] as const satisfies readonly (keyof CloseCheckAsk)[];
 const AGENTS_PREFERENCES_FIELDS = ['work_item_id', 'harness', 'show_cost'] as const satisfies readonly (keyof AgentsPreferences)[];
@@ -5283,7 +5285,7 @@ describe('the sub-session contract with the sidecar', () => {
       'opening, start, bare, receipt, link, launch, report = json.load(sys.stdin)',
       'for model, body, own in [(subs.SubSessionOpening, opening, set()), (subs.SubSessionStartRequest, start, set()), (subs.SubSessionStartRequest, bare, set()),',
       '                         (subs.SubSessionStartReceipt, receipt, set()), (SubSessionLink, link, set()), (contract.SubSessionLaunch, launch, set()),',
-      '                         (SubSessionReport, report, {"mail_id"})]:',
+      '                         (SubSessionReport, report, set())]:',
       '    model.model_validate(body)',
       '    assert set(body) | own == set(model.model_fields), (model.__name__, tuple(body), tuple(model.model_fields))',
       'print(json.dumps([[contract.FACTORY_SUB_SESSIONS_PATH, contract.SESSION_SUB_SESSION_PATH, contract.SESSION_SUB_SESSION_REPORT_PATH],',

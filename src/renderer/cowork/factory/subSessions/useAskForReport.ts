@@ -1,18 +1,22 @@
 import { useRef, useState } from 'react';
 import type { InboxAgent } from '../inbox/inboxModel';
+import { reportFailure, type ReportFailure } from './sessionReport';
 import { askForReport } from './subSessionRequests';
 
-/* The press of Send report to {agent}, one at a time. `failed` stands until the next press. */
+/* The press of Send report to {agent}, one at a time. `failure` stands until the next press. */
 export function useAskForReport(agent: InboxAgent) {
-  const [state, setState] = useState<'idle' | 'asking' | 'failed'>('idle');
+  const [asking, setAsking] = useState(false);
+  const [failure, setFailure] = useState<ReportFailure | null>(null);
   const sending = useRef(false);
   async function ask() {
     if (sending.current) return;
     sending.current = true;
-    setState('asking');
+    setAsking(true);
+    setFailure(null);
     const asked = await askForReport(agent);
     sending.current = false;
-    setState(asked.kind === 'asked' || asked.kind === 'queued' ? 'idle' : 'failed');
+    setAsking(false);
+    setFailure(reportFailure(asked));
   }
-  return { state, ask };
+  return { asking, failure, ask };
 }
