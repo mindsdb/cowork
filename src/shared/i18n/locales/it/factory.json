@@ -271,7 +271,7 @@
       "updatePageNotInText": "L’indirizzo della pagina non è più nel testo, quindi l’agente verrebbe avviato senza di essa. Aggiungilo di nuovo, poi fai clic su Crea.",
       "notADraftTodo": "Questo elemento da fare è già stato avviato o chiuso.",
       "todoGone": "Questo elemento da fare non esiste più.",
-      "modeChanged": "La modalità del progetto è cambiata dopo che questa finestra l’ha mostrata, quindi non è stato creato nulla. Controlla la modalità, poi fai clic su Crea."
+      "modeChanged": "La modalità è cambiata dopo che questa finestra l’ha mostrata, quindi non è stato creato nulla. Controlla la modalità, poi fai clic su Crea."
     },
     "prFixRefusals": {
       "pr_link_missing": "Incolla un link alla tua PR per usare Correggi la mia PR.",
@@ -302,10 +302,10 @@
     "mode": {
       "menu": "Modalità di questo elemento di lavoro",
       "pill": "Modalità: {mode}",
-      "foot": "La tua scelta resta per questo progetto.",
+      "foot": "La tua scelta resta per questo progetto, a meno che le Impostazioni non avviino i nuovi elementi di lavoro in Automatica.",
       "notes": {
         "manual": "Ha bisogno di te a ogni richiesta.",
-        "auto": "La modalità auto di Claude Code decide le richieste che può. Linear, GitHub e push hanno ancora bisogno di te."
+        "auto": "La modalità auto di Claude Code decide le richieste che può. Le scritture su Linear e GitHub e i push hanno ancora bisogno di te."
       }
     },
     "cloneBodyNamed": "{agent} lavora in una copia locale, e questo Mac non ne ha ancora una di: {repositories}. Avvia resta disattivato finché manca."
@@ -1837,7 +1837,7 @@
     "start": "Avvia il coordinatore",
     "signedOut": "Accedi a Cowork per avviare un coordinatore.",
     "cardTitle": "Avviare un coordinatore per {project}?",
-    "cardBody": "Segue gli elementi di lavoro di questo progetto, risponde alle tue domande e propone modifiche. Non cambia nulla senza la tua approvazione.",
+    "cardBody": "Segue gli elementi di lavoro di questo progetto, risponde alle tue domande e propone modifiche agli elementi. Ogni proposta attende la tua approvazione.",
     "startFailed": "Impossibile avviare il coordinatore. Riprova.",
     "checkRepositories": "Controlla le impostazioni dei repository del progetto, poi riprova.",
     "placeholder": "Chiedi al coordinatore",
@@ -2145,7 +2145,7 @@
     "untrustedSystem": "Codex non supporta più {setting}, impostato da {file}, e non si avvia con esso. Imposta {key} in {userFile}, che ha la precedenza su quel file.",
     "untrustedManaged": "Codex non supporta più {setting}, impostato da {file}, e non si avvia con esso. Solo un amministratore può modificare quel file.",
     "askInInboxClaude": "{agent} si avvia nella modalità predefinita di Claude Code, quindi le sue richieste di autorizzazione arrivano nella Posta in arrivo.",
-    "autoModeClaude": "{agent} si avvia nella modalità auto di Claude Code, che decide le richieste che può. Linear, GitHub e push chiedono ancora nella Posta in arrivo.",
+    "autoModeClaude": "{agent} si avvia nella modalità auto di Claude Code, che decide le richieste che può. Le scritture su Linear e GitHub e i push chiedono ancora nella Posta in arrivo.",
     "codexAsks": "{agent} chiede prima di eseguire qualsiasi cosa fuori dalla sua sandbox, tranne ciò che le tue regole di Codex consentono. Le sue richieste arrivano nella Posta in arrivo.",
     "codexAuto": "{agent} si avvia come in Manuale: chiede prima di eseguire qualsiasi cosa fuori dalla sua sandbox, tranne ciò che le tue regole di Codex consentono. Le sue richieste arrivano nella Posta in arrivo.",
     "codexManagedNever": "{agent} funziona senza le richieste di Codex, quindi la Posta in arrivo non ne riceve da lui. Un amministratore imposta {setting}.",

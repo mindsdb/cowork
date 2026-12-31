@@ -3,11 +3,13 @@
  * Manual" or "Mode: Auto", the mode the work item starts in, which also sets
  * the permission mode each of its Claude Code agents starts in. Its listbox,
  * as the Mode board draws it, is named and titled "Mode for this work item"
- * and says under each mode what it does. Its foot line says the pick stays
- * for the project, and it describes the list. The Start box
- * sends a mode the user picked here with its first Start: the sidecar sets
- * it on the work item before the first agent's go and keeps it as the
- * project's pick, so the project's next work item starts in it.
+ * and says under each mode what it does. Its foot line says when the pick
+ * stays for the project, and it describes the list. The Start box sends a
+ * mode the user picked here with its first Start, and the sidecar sets it on
+ * the work item before the first agent's go. The project keeps the pick only
+ * while "Mode for new work items" in Settings is Manual. Its next work item
+ * starts in Auto while that setting is Auto, else in the project's last pick,
+ * else in its kind's mode, else in Manual.
  */
 import { isOneOf, WORK_ITEM_MODES, type WorkItemMode } from '../../../../shared/factory-contract';
 import { useTranslation } from '../../../lib/i18n';
