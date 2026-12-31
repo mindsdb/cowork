@@ -6205,12 +6205,12 @@ it.skipIf(!markerSidecar)('holds the same Factory API markers as the paired side
    the team skill folders marker, the Undo time marker, the Create waits for
    Start marker, the Claude Code folder trust and trust wait markers, the
    message sessions marker, the markers of a screen read's text box and of
-   a send typed into a running turn, and the agent-view screen marker say the
+   a send typed into a running turn, the Linear issue context, and the agent-view screen marker say the
    same on each side, byte for byte, so a change to their text on one side
    shows here. */
 it.skipIf(!markerSidecar).each([
   'suggested-picks-and-auto.md', 'plan-approval-as-shown.md', 'team-skill-folders.md', 'work-item-undo-until.md', 'create-waits-for-start.md',
-  `${CLAUDE_TRUST_MARKER}.md`, `${CLAUDE_TRUST_WAIT_MARKER}.md`, `${MESSAGE_SESSIONS_MARKER}.md`, 'work-item-findings-document.md',
+  `${CLAUDE_TRUST_MARKER}.md`, `${CLAUDE_TRUST_WAIT_MARKER}.md`, `${MESSAGE_SESSIONS_MARKER}.md`, 'work-item-findings-document.md', 'linear-issue-context.md',
   'tray-screen-box-text.md', 'typed-while-working.md', 'agent-view-screen-dialog.md',
 ])(
   "holds the %s marker's text byte for byte as the paired sidecar", (name) => {

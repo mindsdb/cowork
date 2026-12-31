@@ -1729,7 +1729,7 @@ function expectLibraryFolderStopLogged(warn: MockInstance<typeof console.warn>, 
 describe('a launch on a yes', () => {
   const sidecar = process.env.FACTORY_SIDECAR_CHECKOUT;
   it.skipIf(!sidecar).each([
-    { kind: 'small_fix', agent: 'start_work', skills: ['findings-format', 'small-fix', 'start-work'] },
+    { kind: 'small_fix', agent: 'start_work', skills: ['findings-format', 'small-fix', 'start-work', 'work-item-format'] },
     { kind: 'pr_review', agent: 'pr_review', skills: ['findings-format', 'pr-review'] },
   ] as const)('installs the paired sidecar’s $kind bundle in the hosted $agent plugin', async ({ kind, agent, skills }) => {
     const { stdout } = await promisify(execFile)('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
@@ -1762,7 +1762,9 @@ describe('a launch on a yes', () => {
       expect((await readdir(join(plugin, 'skills'))).sort()).toEqual(skills);
       for (const slug of skills) {
         const source = await readFile(join(sidecar!, 'cowork', 'skills_builtin', slug, 'SKILL.md'), 'utf8');
-        const expected = source.replace('cowork.requires: "findings-format"', 'cowork.requires: "cowork-factory:findings-format"');
+        const expected = source
+          .replace('cowork.requires: "findings-format"', 'cowork.requires: "cowork-factory:findings-format"')
+          .replace('cowork.requires: "findings-format, work-item-format"', 'cowork.requires: "cowork-factory:findings-format, cowork-factory:work-item-format"');
         expect(await readFile(join(plugin, 'skills', slug, 'SKILL.md'), 'utf8')).toEqual(expected);
       }
     } finally {
@@ -1817,7 +1819,7 @@ describe('a launch on a yes', () => {
       expect((await createFactoryLauncher(h.deps).launch('ask_1')).ok).toBe(true);
       const args = h.hosts[0].started[0].args;
       const skills = join(args[args.indexOf('--plugin-dir') + 1], 'skills');
-      expect((await readdir(skills)).sort()).toEqual(['findings-format', 'small-fix', 'start-work']);
+      expect((await readdir(skills)).sort()).toEqual(['findings-format', 'small-fix', 'start-work', 'work-item-format']);
       const shipped = (slug: string) => readFile(join(sidecar!, 'cowork', 'skills_builtin', slug, 'SKILL.md'));
       expect(await filesUnder(join(skills, 'start-work'))).toEqual({
         'SKILL.md': 0o600, 'references/lint.md': 0o600, 'replaced/built-in.md': 0o600, 'scripts/check.sh': 0o700,
@@ -1825,7 +1827,7 @@ describe('a launch on a yes', () => {
       expect(await readFile(join(skills, 'start-work', 'replaced', 'built-in.md'))).toEqual(await shipped('start-work'));
       expect(await readFile(join(skills, 'start-work', 'SKILL.md'), 'utf8'))
         .toMatch(/\n---\nFollow `replaced\/built-in\.md`, and read `references\/lint\.md` first\.\n$/);
-      for (const slug of ['findings-format', 'small-fix']) {
+      for (const slug of ['findings-format', 'small-fix', 'work-item-format']) {
         expect(await filesUnder(join(skills, slug))).toEqual({ 'SKILL.md': 0o600 });
         expect(await readFile(join(skills, slug, 'SKILL.md'))).toEqual(await shipped(slug));
       }
