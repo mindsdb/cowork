@@ -108,10 +108,11 @@ function selectionRanges(selection: EditorSelection): readonly CaretRange[] {
    line, the outline's revealLine and a merge's replaceText each leave every
    mark hidden and every block closed. Edits that come with no user event
    carry it along as they carry the selection, so text that another writer
-   adds right after the caret draws as it reads. A join sets a selection only
-   to take a caret at the text's start past the text it adds there, and the
-   user's caret goes along. A press of the main button moves it once the
-   button comes up (pointerGesture). */
+   adds right after the caret draws as it reads. A join that sets a selection
+   keeps the caret with the user's place in the text: past what it adds at the
+   text's start, or at the start of the words that replace the selected ones.
+   So the user's caret goes there too. A press of the main button moves it
+   once the button comes up (pointerGesture). */
 export const userCaret = StateField.define<readonly CaretRange[] | null>({
   create: () => null,
   update(value, tr) {
@@ -124,8 +125,9 @@ export const userCaret = StateField.define<readonly CaretRange[] | null>({
     if (movedByUser(tr)) return selectionRanges(tr.state.selection);
     if ((tr.selection && !tr.annotation(joinsVersion)) || replacesWholeText(tr)) return null;
     if (!value || !tr.docChanged) return value;
+    if (tr.selection) return selectionRanges(tr.state.selection);
     return value.map((range) => {
-      const { from, to } = EditorSelection.range(range.from, range.to).map(tr.changes, tr.selection ? 1 : -1);
+      const { from, to } = EditorSelection.range(range.from, range.to).map(tr.changes);
       return { from, to };
     });
   },

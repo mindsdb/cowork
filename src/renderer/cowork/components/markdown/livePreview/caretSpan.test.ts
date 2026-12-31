@@ -85,6 +85,11 @@ describe('userCaret', () => {
     expect(stateOf().update(joined).state.field(userCaret)).toBeNull();
   });
 
+  it('goes to the start of the words that a join puts in place of the selected ones', () => {
+    const joined = { changes: { from: 9, to: 28, insert: '**Theirs** now.' }, selection: { anchor: 9 }, annotations: joinsVersion.of(true) };
+    expect(userSelects(stateOf(), 14, 22).update(joined).state.field(userCaret)).toEqual([{ from: 9, to: 9 }]);
+  });
+
   it('clears when code sets the selection after the user moved the caret', () => {
     const state = userSelects(stateOf(), 12).update({ selection: { anchor: 0 } }).state;
     expect(state.field(userCaret)).toBeNull();

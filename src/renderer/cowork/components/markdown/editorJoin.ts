@@ -1,5 +1,7 @@
+import { isolateHistory, redo, redoDepth, undo, undoDepth } from '@codemirror/commands';
 import {
-  Annotation, Transaction, type AnnotationType, type ChangeDesc, type StateEffect, type Text,
+  Annotation, ChangeSet, EditorState, StateField, Transaction, type AnnotationType, type ChangeDesc, type Extension, type StateEffect,
+  type Text,
 } from '@codemirror/state';
 import { EditorView, ViewPlugin } from '@codemirror/view';
 
@@ -119,6 +121,189 @@ export function dispatchJoin(view: EditorView, given: EditorJoin['changes'], eff
   };
   hold();
   queueMicrotask(() => { if (view.state.doc === joined) hold(); });
+}
+
+/* A stretch of text, from one position to another. */
+interface Span {
+  from: number;
+  to: number;
+}
+
+/* Words that a join puts inside a line, at their place in the text after it. */
+interface JoinedWords extends Span {
+  /* The text before the join that the words belong to: what they replace, or
+     else the character on each side of the place where they go in. */
+  within: Span;
+}
+
+/* The words that a join puts inside lines that hold text. What holds a line
+   break, or goes on a blank line, is a line of the other writer's own. */
+function joinedWords({ startState: { doc }, changes }: Transaction): JoinedWords[] {
+  const words: JoinedWords[] = [];
+  changes.iterChanges((fromA, toA, from, to, inserted) => {
+    if (inserted.length === 0 || inserted.lines > 1 || doc.lineAt(fromA).text.trim() === '') return;
+    words.push({ from, to, within: fromA < toA ? { from: fromA, to: toA } : { from: fromA - 1, to: toA + 1 } });
+  });
+  return words;
+}
+
+function deletion(spans: readonly Span[], length: number): ChangeSet {
+  return ChangeSet.of(spans.map(({ from, to }) => ({ from, to })), length);
+}
+
+/* What `deleted` takes out, with stretches that touch as one. */
+function spansOf(deleted: ChangeDesc): Span[] {
+  const spans: Span[] = [];
+  deleted.iterChangedRanges((from, to) => { spans.push({ from, to }); });
+  return spans;
+}
+
+/* What is left of `spans` after `changes`, without the text put inside them. */
+function spansAfter(spans: readonly Span[], changes: ChangeDesc): Span[] {
+  return spansOf(deletion(spans, changes.length).mapDesc(changes));
+}
+
+/* Whether `changes` take out all the text in a range. */
+function takesOut(changes: ChangeDesc, { from, to }: Span): boolean {
+  let all = false;
+  changes.iterChangedRanges((start, end) => { all ||= start <= from && end >= to; });
+  return all;
+}
+
+/* One step of the undo history, or of what redo brings back. */
+interface HistoryStep {
+  /* The change that takes the step back, as the history holds it. It starts
+     from the text that the steps after this one leave. */
+  back: ChangeDesc;
+  /* The words in that text that joins put inside, or in place of, text that
+     this step and the ones after it take out. */
+  words: readonly Span[];
+}
+
+/* The deletion of the words that go when `changes` take a step back: those that
+   stand right beside what the changes take out or put back. */
+function wordsWith(changes: ChangeDesc, words: readonly Span[]): ChangeSet {
+  const beside = spansOf(deletion(words, changes.length)).filter(({ from, to }) => changes.touchesRange(from, to));
+  return deletion(beside, changes.length);
+}
+
+/* The steps after a change that isn't in the history, moved as the history
+   moves them, with the words that the change put in. */
+function stepsAfter(steps: readonly HistoryStep[], changes: ChangeDesc, joined: readonly JoinedWords[]): HistoryStep[] {
+  const next: HistoryStep[] = [];
+  /* The change, and the words it put in, as they are in each step's text. */
+  let change = changes;
+  let added = joined;
+  /* What the steps so far take back, from the text before the change. */
+  let taken: ChangeDesc = ChangeSet.empty(changes.length);
+  for (const { back, words } of [...steps].reverse()) {
+    taken = taken.composeDesc(back);
+    /* A join can also put its words inside the words of an earlier one. */
+    const all = taken.composeDesc(deletion(spansAfter(words, back), back.newLength));
+    const moved = back.mapDesc(change);
+    next.push({ back: moved, words: [...spansAfter(words, change), ...added.filter(word => takesOut(all, word.within))] });
+    added = added.map(word => ({ ...word, from: moved.mapPos(word.from, 1), to: moved.mapPos(word.to, -1) }));
+    change = change.mapDesc(back, true);
+  }
+  return next.reverse();
+}
+
+/* Whether two changes to one text change the same places in it. */
+function sameChanges(one: ChangeDesc, other: ChangeDesc): boolean {
+  const places = (changes: ChangeDesc) => {
+    const ends: number[] = [];
+    changes.iterChangedRanges((from, to, fromAfter, toAfter) => { ends.push(from, to, fromAfter, toAfter); });
+    return ends.join();
+  };
+  return places(one) === places(other);
+}
+
+/* The steps under the last one, once `changes` have taken that one back with
+   the words that go with it. */
+function stepsUnder(steps: readonly HistoryStep[], changes: ChangeDesc): HistoryStep[] {
+  const last = steps.at(-1);
+  if (!last) return [];
+  const gone = wordsWith(last.back, last.words);
+  const isAsHeld = sameChanges(gone.composeDesc(last.back.mapDesc(gone)), changes);
+  /* CodeMirror can put text back on the other side of joined words than `back`
+     has it. The steps under it then go by where the text really went. */
+  const moved = isAsHeld ? gone.mapDesc(last.back) : last.back.invertedDesc.composeDesc(changes);
+  return stepsAfter(steps.slice(0, -1), moved, []);
+}
+
+/* Each list ends with the step that the next undo, or the next redo, takes back. */
+interface HistorySteps {
+  done: readonly HistoryStep[];
+  undone: readonly HistoryStep[];
+}
+
+/* The steps after a transaction that changes the text. */
+function stepsNow({ done, undone }: HistorySteps, tr: Transaction): HistorySteps {
+  const { changes } = tr;
+  if (tr.annotation(Transaction.addToHistory) === false) {
+    const words = tr.annotation(joinsVersion) ? joinedWords(tr) : [];
+    return { done: stepsAfter(done, changes, words), undone: stepsAfter(undone, changes, words) };
+  }
+  const step: HistoryStep = { back: changes.invertedDesc, words: [] };
+  if (tr.isUserEvent('undo')) return { done: stepsUnder(done, changes), undone: [...undone, step] };
+  if (tr.isUserEvent('redo')) return { done: [...done, step], undone: stepsUnder(undone, changes) };
+  const last = done.at(-1);
+  const depth = undoDepth(tr.state);
+  if (last && depth === done.length) {
+    /* The history made the change part of its last step. */
+    const grown = { back: step.back.composeDesc(last.back), words: spansAfter(last.words, changes) };
+    return { done: [...done.slice(0, -1), grown], undone: [] };
+  }
+  /* The history drops its first steps once there are many. */
+  return { done: [...done, step].slice(-depth), undone: [] };
+}
+
+/* The steps of the undo history, one for one as CodeMirror holds them. Its
+   history has no place for the words of a join, and would leave them behind
+   when it takes out the text around them. */
+const historySteps = /*@__PURE__*/ StateField.define<HistorySteps>({
+  create: () => ({ done: [], undone: [] }),
+  update(steps, tr) {
+    const { done, undone } = tr.docChanged ? stepsNow(steps, tr) : steps;
+    /* The history drops its last steps where nothing of them is left. */
+    return { done: done.slice(0, undoDepth(tr.state)), undone: undone.slice(0, redoDepth(tr.state)) };
+  },
+});
+
+/* A change that cuts into joined words is an undo step of its own. As part of
+   the step that the words go with, its undo would bring the cut part back. */
+const cutsAreSteps = /*@__PURE__*/ EditorState.transactionExtender.of((tr) => {
+  const words = tr.startState.field(historySteps).done.at(-1)?.words ?? [];
+  let cuts = false;
+  tr.changes.iterChangedRanges((start, end) => { cuts ||= words.some(({ from, to }) => start < to && end > from); });
+  return cuts && !tr.annotation(joinsVersion) ? { annotations: isolateHistory.of('before') } : null;
+});
+
+/* What undo and redo need to know of the joins. */
+export const joinedText: Extension = [historySteps, cutsAreSteps];
+
+/* An undo or a redo with the joined words that go with its step. It is one
+   transaction, so the redo of an undo brings the same words back in the same
+   place. Any other transaction comes back as it is.
+
+   CodeMirror runs no transaction filter on an undo, and the undo carries the
+   history's older steps, ready for the text that it leaves. So the words go
+   out first, in a state that nothing shows, and the undo of that state has
+   the older steps for the text without the words. They are an annotation of
+   the undo, which its type doesn't show and the spread carries over. */
+export function withJoinedWords(tr: Transaction): Transaction {
+  const isUndo = tr.isUserEvent('undo');
+  if (!isUndo && !tr.isUserEvent('redo')) return tr;
+  const { done, undone } = tr.startState.field(historySteps);
+  const words = wordsWith(tr.changes, (isUndo ? done : undone).at(-1)?.words ?? []);
+  if (words.empty) return tr;
+  const { state } = tr.startState.update({ changes: words, annotations: Transaction.addToHistory.of(false), filter: false });
+  let whole = tr;
+  (isUndo ? undo : redo)({
+    state,
+    dispatch: (step) => { whole = tr.startState.update({ changes: words }, { ...step, sequential: true, filter: false }); },
+  });
+  return whole;
 }
 
 /* How long after a composition's end CodeMirror still takes a change as the

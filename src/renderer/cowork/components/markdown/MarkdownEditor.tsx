@@ -13,7 +13,7 @@ import {
 import { drawSelection, EditorView, keymap, showPanel, type KeyBinding } from '@codemirror/view';
 import { TreeFragment, type Input, type Parser, type PartialParse } from '@lezer/common';
 
-import { compositionWait, dispatchJoin, joinsVersion, type EditorJoin } from './editorJoin';
+import { compositionWait, dispatchJoin, joinedText, joinsVersion, withJoinedWords, type EditorJoin } from './editorJoin';
 import { readingPlace, restoreReadingPlace, type ReadingPlace } from './editorReadingPlace';
 import MarkdownToolbar from './MarkdownToolbar';
 import {
@@ -65,7 +65,8 @@ import { createWidgetHost, WidgetPortals, type LivePreview, type PreviewExtensio
      replaceText's text or left by an edit or a join becomes U+FFFD.
    - join() merges another writer's version into the open text and is no act
      of the user's: the undo history, the selection and the row on screen
-     stay with the user's text, and `onChange` tells it from an edit.
+     stay with the user's text, and `onChange` tells it from an edit. An undo
+     that takes out the text around words it put in takes them along.
    - Spellcheck is on, since Library pages are prose.
    - drawSelection draws the board's 2px caret, which a native caret can't.
    - A toolbar above the text formats the selection, as do Cmd-B, Cmd-I,
@@ -190,11 +191,14 @@ export interface MarkdownEditorHandle {
   document(): Text | null;
   /* Merges another writer's changes into the open text in one transaction
      outside the undo history, so the caret stays with its text and undo takes
-     back only the user's edits. The caret's row, or the first row on screen
-     when the caret is off screen, stays where it is. An editor that
-     `display: none` hides has no row on screen to keep, so the caller waits
-     until the editor shows. False when no view is open yet, and then nothing
-     changes. */
+     back only the user's edits. An undo or a redo that takes out the text on
+     both sides of words that a join put inside a line, or all the text that
+     such words replaced, takes the words along, and the one that brings the
+     text back brings them back too. A line or a paragraph that a join added
+     always stays. The caret's row, or the first row on screen when the caret
+     is off screen, stays where it is. An editor that `display: none` hides
+     has no row on screen to keep, so the caller waits until the editor
+     shows. False when no view is open yet, and then nothing changes. */
   join(change: EditorJoin): boolean;
   /* Resolves once no input method is composing and what it composed is in
      document(), or when the editor closes. */
@@ -633,6 +637,7 @@ function editorExtensions(
     parserMode.of(frontmatter ? markdownWithFrontmatter : markdownSupport),
     lineMarker,
     undoHistory.of(history()),
+    joinedText,
     Prec.highest(keymap.of([{
       key: 'Mod-s',
       preventDefault: true,
@@ -766,6 +771,8 @@ function MarkdownEditorBody({
           geometryChanged: reportReadingBand,
         }, opened.extensions, opened.frontmatter, preview, opened.sourceMode),
       }),
+      /* An undo and a redo always come alone. */
+      dispatchTransactions: (transactions, target) => target.update(transactions.map(withJoinedWords)),
     });
     viewRef.current = view;
     if (opened.initialLine !== undefined) caretToLine(view, opened.initialLine);

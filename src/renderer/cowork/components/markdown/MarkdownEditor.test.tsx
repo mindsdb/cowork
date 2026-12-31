@@ -974,6 +974,319 @@ describe('MarkdownEditor joins another writer\'s version', () => {
     expect(editor?.getText()).toBe('Mine.');
   });
 
+  describe('and an undo meets the words it put into the user\'s text', () => {
+    /* Every change is an undo step of its own, unless `sameStep` says that it
+       comes right after the last one. */
+    let time = 0;
+    function edit(changes: TransactionSpec['changes'], { userEvent = 'input.type', sameStep = false } = {}) {
+      time += sameStep ? 10 : 10_000;
+      editorView().dispatch({ changes, userEvent, annotations: Transaction.time.of(time) });
+    }
+    function typeAfter(find: string, text: string, options = {}) {
+      const { from, insert } = change(find, text, { after: true });
+      edit({ from, insert }, options);
+    }
+    function deleteText(find: string, options = {}) {
+      const { from, to } = change(find, '');
+      edit({ from, to }, { userEvent: 'delete.selection', ...options });
+    }
+    /* Opens a text and answers with what joins into it. */
+    function open(initialText: string, props: Partial<MarkdownEditorProps> = {}) {
+      const { editor } = renderEditor({ initialText, ...props });
+      return {
+        editor, view: editorView(), text: () => editor().getText(),
+        join: (...changes: EditorJoin['changes'][number][]) => editor().join({ changes, separator: '\n' }),
+      };
+    }
+
+    it.each<[string, string, string, boolean]>([
+      ['between two typed words', ' five', ' or so', true],
+      ['in place of a typed word', 'five', 'ten', false],
+      ['in place of the first typed word', 'The', 'A', false],
+      ['in place of the last typed word', 'seconds.', 'minutes.', false],
+      ['in place of the whole typed line', 'The retry waits five seconds.', 'It waits.', false],
+    ])('takes them along %s, and one redo brings both back', (_name, find, words, after) => {
+      const { view, text, join } = open('Top.\n\nEnd.');
+      typeAfter('Top.\n', '\nThe retry waits five seconds.\n');
+      join(change(find, words, { after }));
+      const joined = text();
+      undo(view);
+      expect(text()).toBe('Top.\n\nEnd.');
+      redo(view);
+      expect(text()).toBe(joined);
+      undo(view);
+      expect(text()).toBe('Top.\n\nEnd.');
+      expect(undo(view)).toBe(false);
+    });
+
+    it('takes them along on the undo key, in one change that no transaction filter sees', () => {
+      const onChange = vi.fn();
+      const filter = EditorState.transactionFilter.of(tr => (
+        tr.isUserEvent('undo') || (tr.docChanged && !tr.isUserEvent('input') && !tr.annotation(joinsVersion)) ? [] : tr
+      ));
+      const { text, join } = open('Top.', { onChange, extensions: [filter] });
+      typeAfter('Top.', ' One two.');
+      join(change('One', ' and a half', { after: true }));
+      onChange.mockClear();
+      pressUndo();
+      expect(text()).toBe('Top.');
+      expect(onChange.mock.calls).toEqual([['Top.', 'edit']]);
+    });
+
+    it.each([
+      ['Mine one.', '\n\nTheirs.'],
+      ['Mine one.\n', '\nTheirs.\n'],
+      ['Mine one.\n\n', 'Theirs.\n\n'],
+    ])('keeps a paragraph that a join added between two that the user typed, right after %j', (over, added) => {
+      const { view, text, join } = open('Top.\n\nEnd.');
+      typeAfter('Top.\n', '\nMine one.\n\nMine two.\n');
+      join(change(over, added, { after: true }), change('two', 'too'));
+      expect(text()).toBe('Top.\n\nMine one.\n\nTheirs.\n\nMine too.\n\nEnd.');
+      undo(view);
+      expect(text()).toMatch(/^Top\.\n+Theirs\.\n+End\.$/);
+      redo(view);
+      expect(text()).toBe('Top.\n\nMine one.\n\nTheirs.\n\nMine too.\n\nEnd.');
+    });
+
+    it.each(['', '  '])('keeps a line that a join wrote where the user left %j', (blank) => {
+      const { view, text, join } = open('Top.');
+      typeAfter('Top.', `\nMine.\n${blank}\nMore.`);
+      const from = 'Top.\nMine.\n'.length;
+      join({ from, to: from + blank.length, insert: Text.of(['Theirs.']) });
+      undo(view);
+      expect(text()).toBe('Top.Theirs.');
+    });
+
+    it('keeps them while text beside them stays', () => {
+      const { view, text, join } = open('One two.');
+      typeAfter('One', ' mine');
+      join(change('mine', ' theirs', { after: true }));
+      undo(view);
+      expect(text()).toBe('One theirs two.');
+    });
+
+    it('keeps them when no step is left that typed what they replace', () => {
+      const { view, text, join } = open('Text.');
+      edit({ from: 0, insert: 'Mine. ' });
+      typeAfter('Text.', ' More.');
+      join(change('More.', 'Theirs.'), change('Text. ', '', { after: true }));
+      join(change(' Theirs.', ' Their end.'));
+      undo(view);
+      expect(text()).toBe('Text. Their end.');
+      redo(view);
+      expect(text()).toBe('Mine. Text. Their end.');
+    });
+
+    it('keeps them when an undo takes only the marks the user put around them', () => {
+      const { view, text, join } = open('Top.');
+      typeAfter('Top.', ' One two.');
+      join(change('One', ' and', { after: true }));
+      const bold = change('and', '');
+      edit([{ from: bold.from, insert: '**' }, { from: bold.to, insert: '**' }], { userEvent: 'input' });
+      expect(text()).toBe('Top. One **and** two.');
+      undo(view);
+      expect(text()).toBe('Top. One and two.');
+      undo(view);
+      expect(text()).toBe('Top.');
+    });
+
+    it('keeps them in place of a word that was there before the marks around it', () => {
+      const { view, text, join } = open('One two three.');
+      edit([{ from: 4, insert: '**' }, { from: 7, insert: '**' }], { userEvent: 'input' });
+      join(change('two', 'too'));
+      expect(text()).toBe('One **too** three.');
+      undo(view);
+      expect(text()).toBe('One too three.');
+    });
+
+    it('takes them with the last of the steps that take out the text around them', () => {
+      const { view, text, join } = open('Top.');
+      typeAfter('Top.', ' One three.');
+      typeAfter('One', ' two');
+      join(change('two', ' and a half', { after: true }));
+      undo(view);
+      expect(text()).toBe('Top. One and a half three.');
+      redo(view);
+      expect(text()).toBe('Top. One two and a half three.');
+      undo(view);
+      undo(view);
+      expect(text()).toBe('Top.');
+      redo(view);
+      expect(text()).toBe('Top. One and a half three.');
+    });
+
+    it.each<[string, string, string, boolean]>([
+      ['inside', 'and', ' only', true],
+      ['in place of', 'and a half', 'or three', false],
+      ['in place of a part of', 'half', 'third', false],
+      ['in place of a part of, and the user\'s word after,', 'half two', 'third', false],
+    ])('takes the words of a second join %s the first one\'s', (_name, find, words, after) => {
+      const { view, text, join } = open('Top.');
+      typeAfter('Top.', ' One two.');
+      join(change('One', ' and a half', { after: true }));
+      join(change(find, words, { after }));
+      const joined = text();
+      undo(view);
+      expect(text()).toBe('Top.');
+      redo(view);
+      expect(text()).toBe(joined);
+    });
+
+    it('takes them along on the redo of a deletion, and the undo brings them back', () => {
+      const { view, text, join } = open('One two three four five.');
+      deleteText('two ');
+      deleteText(' four');
+      undo(view);
+      undo(view);
+      /* Nothing is left of the first deletion for a redo. */
+      join(change('two ', 'Two '), change(' fo', 'x', { after: true }));
+      expect(text()).toBe('One Two three foxur five.');
+      redo(view);
+      expect(text()).toBe('One Two three five.');
+      expect(redo(view)).toBe(false);
+      undo(view);
+      expect(text()).toBe('One Two three foxur five.');
+    });
+
+    it('types beside words that a redo would take out', () => {
+      const { view, text, join } = open('One two three.');
+      deleteText('two three');
+      undo(view);
+      join(change('two', ' or', { after: true }));
+      typeAfter('or', ' so');
+      expect(text()).toBe('One two or so three.');
+      expect(redo(view)).toBe(false);
+    });
+
+    it('brings back a deletion with the words around it, and keeps the older steps right', () => {
+      const { view, text, join } = open('Top.');
+      typeAfter('Top.', ' One two.');
+      join(change('One', ' and a half', { after: true }));
+      deleteText('and a half two');
+      expect(text()).toBe('Top. One .');
+      undo(view);
+      expect(text()).toBe('Top. One and a half two.');
+      join(change('Top', 'Their top'));
+      undo(view);
+      expect(text()).toBe('Their top.');
+      redo(view);
+      expect(text()).toBe('Their top. One and a half two.');
+    });
+
+    it('takes a deletion inside them as a step of its own', () => {
+      const { view, text, join } = open('Top.');
+      typeAfter('Top.', ' One two.');
+      join(change('One', ' and', { after: true }));
+      deleteText('nd', { userEvent: 'delete.backward', sameStep: true });
+      expect(undoDepth(view.state)).toBe(2);
+      undo(view);
+      expect(text()).toBe('Top. One and two.');
+      undo(view);
+      expect(text()).toBe('Top.');
+    });
+
+    it('keeps one burst of typing one step, with words of two joins inside it', () => {
+      const { view, text, join } = open('Top.');
+      typeAfter('Top.', ' One');
+      join(change(' On', 'x', { after: true }));
+      join(change('x', 'yz'));
+      typeAfter('yze', ' two', { sameStep: true });
+      expect(text()).toBe('Top. Onyze two');
+      expect(undoDepth(view.state)).toBe(1);
+      undo(view);
+      expect(text()).toBe('Top.');
+    });
+
+    it('leaves what other code writes to the plain undo', () => {
+      const { view, text } = open('Top.');
+      typeAfter('Top.', ' One two.');
+      const { to } = change('One', '');
+      view.dispatch({ changes: { from: to, insert: ' and' }, annotations: Transaction.addToHistory.of(false) });
+      undo(view);
+      expect(text()).toBe('Top. and');
+    });
+
+    it('takes them along in the newest steps once the history has dropped its oldest ones', () => {
+      const { view, text, join } = open('Top.');
+      for (let step = 0; step < 150; step++) typeAfter('Top.', ` ${step}`);
+      expect(undoDepth(view.state)).toBeLessThan(150);
+      join(change(' 14', 'x', { after: true }));
+      const joined = text();
+      expect(joined).toMatch(/^Top\. 14x9 148 /);
+      undo(view);
+      expect(text()).toMatch(/^Top\. 148 /);
+      redo(view);
+      expect(text()).toBe(joined);
+    });
+
+    it('starts over with a new undo history', () => {
+      const { editor, view, text, join } = open('Top.');
+      typeAfter('Top.', ' One two.');
+      join(change('One', ' and', { after: true }));
+      editor().replaceText('New.', { resetHistory: true });
+      expect(undo(view)).toBe(false);
+      typeAfter('New.', ' Three four.');
+      join(change('Three', ' and', { after: true }));
+      undo(view);
+      expect(text()).toBe('New.');
+    });
+
+    it('keeps a CRLF pair and an emoji whole', () => {
+      const { view, text, join } = open('One\r\nTwo\n');
+      typeAfter('One', ' mine \ud83d\ude00 yes');
+      /* The other writer has another emoji with the same first half. */
+      const at = text().indexOf('\ude00');
+      join({ from: at, to: at + 1, insert: Text.of(['\ude01']) });
+      expect(text()).toBe('One mine \ud83d\ude01 yes\r\nTwo\n');
+      undo(view);
+      expect(text()).toBe('One\r\nTwo\n');
+      redo(view);
+      expect(text()).toBe('One mine \ud83d\ude01 yes\r\nTwo\n');
+    });
+
+    /* Each row is a text and what happens to it: who changes it or which key
+       goes back, the text after that, and the change. */
+    type Change = [from: number, to: number, insert: string];
+    type Turn = [what: 'type' | 'join' | 'undo', after: string, changes?: Change[]];
+    it.each<[string, string, Turn[]]>([
+      ['a join replaces a part of a deleted and rewritten word', 'a\nbcd', [
+        ['type', 'agbcd', [[1, 2, 'g']]], ['type', 'hgbcd', [[0, 1, 'h']]], ['join', 'Xbcd', [[0, 2, 'X']]],
+        ['undo', 'aXbcd'], ['undo', 'a\nbcd'],
+      ]],
+      ['a join replaces what a deletion left of the typed text', 'abc', [
+        ['type', 'abcde', [[3, 3, 'de']]], ['type', 'abcd', [[4, 5, '']]], ['join', 'abcX', [[3, 4, 'X']]],
+        ['undo', 'abcXe'], ['undo', 'abc'],
+      ]],
+      ['two joins write where the user deleted what the user typed', 'abc', [
+        ['type', 'abcdef', [[3, 3, 'def']]], ['type', 'abc', [[3, 6, '']]], ['join', 'abcXY', [[3, 3, 'XY']]],
+        ['join', 'abcXZ', [[4, 5, 'Z']]], ['undo', 'abcXZdef'], ['undo', 'abcXZ'],
+      ]],
+      ['a join deletes the typed text beside a deletion', 'ab\ncd', [
+        ['type', 'ab\ncgd', [[4, 4, 'g']]], ['type', 'ab\ncg', [[5, 6, '']]], ['join', 'ab\nc', [[4, 5, '']]],
+        ['undo', 'ab\ncd'], ['undo', 'ab\ncd'],
+      ]],
+      ['the user deletes from the middle of joined words on', 'abcd', [
+        ['type', 'abcdef', [[4, 4, 'ef']]], ['join', 'abcdeXf', [[5, 5, 'X']]], ['type', 'abcdf', [[4, 6, '']]],
+        ['undo', 'abcdeXf'], ['undo', 'abcd'],
+      ]],
+      ['a second join replaces the last typed text beside the first one\'s words', 'a\n \nb', [
+        ['type', 'a\n\nb', [[2, 3, '']]], ['type', 'a\ncd', [[2, 4, 'cd']]], ['type', 'a\n\necd', [[2, 2, '\ne']]],
+        ['join', 'a\n\neX', [[4, 6, 'X']]], ['join', 'a\nYXZ', [[2, 4, 'Y'], [5, 5, 'Z']]],
+        ['undo', 'a\nY\nbZ'], ['undo', 'a\nY \nbZ'],
+      ]],
+    ])('keeps every step right when %s', (_name, initialText, turns) => {
+      const { view, text, join } = open(initialText);
+      const texts = turns.map(([what, , given = []]) => {
+        const changes = given.map(([from, to, insert]) => ({ from, to, insert: Text.of(insert.split('\n')) }));
+        if (what === 'undo') undo(view);
+        else if (what === 'join') join(...changes);
+        else edit(changes);
+        return text();
+      });
+      expect(texts).toEqual(turns.map(([, after]) => after));
+    });
+  });
+
   describe('with another line break', () => {
     it.each<[string, LineSeparator, LineSeparator]>([
       ['LF to CRLF', '\n', '\r\n'],
