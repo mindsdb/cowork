@@ -10,7 +10,7 @@ import {
 import { antonApprovalGap, hasOpeningSequence, type AskAgentFolder, type AskAnswer, type FactoryAsk, type SelectedRepository } from '../asks/types';
 import { useSignOffStartPick } from '../asks/signOffStarts';
 import { AskAnswerRefused, type AnswerOptions } from '../asks/useFactoryAsks';
-import type { StartCatalog } from './StartPicks';
+import { keepClaudeAlias, resolveClaudeAlias, type StartCatalog } from './StartPicks';
 import { copyText } from '../../lib/clipboard';
 import Button from '../../components/ui/Button';
 import { isOwnPick, launchHarness, menuPick, proposalPick, readFirstStart, readLaunchOpening, samePick, type LaunchOpening } from './firstStart';
@@ -60,7 +60,7 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
   recovery, refusalNote, startOff, underStart, models, modelMeta, removal = null, details }: StartCatalog & {
   ask?: FactoryAsk;
   proposal: Omit<FactoryStartPick, 'harness'> & { flow_agent: FlowAgent; work_kind?: WorkKind; part_label?: string; harness?: string; start_line?: string;
-    start_line_heads?: StartLineHeads; repositories?: readonly SelectedRepository[] };
+    model_alias?: string | null; start_line_heads?: StartLineHeads; repositories?: readonly SelectedRepository[] };
   /** False for a coordinator's proposal of a later agent: its card shows the
    * proposal, and Start stays off until `route` names the open hand-off to
    * that agent. True for a hand-off and a first agent. */
@@ -143,7 +143,12 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
   const handoffAsk = later && ask ? ask : null;
   const requestedPick = useSignOffStartPick(handoffAsk);
   const keptPick = useKeptStartPick(handoffAsk) ?? requestedPick;
-  const picked: FactoryStartPick = (handoffAsk && running?.own_pick ? running.pick : edited ?? keptPick) ?? opened;
+  const initial = proposal.model_alias ? { ...opened, model: proposal.model_alias } : opened;
+  const selectedPick = edited ?? (keptPick ? menuPick({ ...keptPick, model: keptPick.model_alias ?? keptPick.model }) : initial);
+  /* Keep a running click on its displayed version. Once it waits on the
+     person, the family follows the current sign-in and catalog again. */
+  const picked = handoffAsk && running?.own_pick ? menuPick(running.pick)
+    : resolveClaudeAlias(selectedPick, { models, modelMeta }, keptPick?.model ?? opened.model);
   const pickedHarness = picked.harness ?? 'claude_code';
   /* The line as the go records it on the picked harness: one that still
      opens with the words for the proposal's harness gets the picked
@@ -168,7 +173,7 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
         setCopyStatus('');
       }
     }
-    setEdited(menuPick(next));
+    setEdited(menuPick(keepClaudeAlias(selectedPick, picked, next)));
   };
   const permissionFor = startable && ask ? permissionTarget(ask, shownHarness, pick.launch_mode, projectId) : null;
   const permissionAsk = routed ? route : ask;
@@ -183,7 +188,9 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
   const agent = writer('writers.' + proposal.flow_agent);
   /* The picks an open hand-off's agent suggested, from its proposal's
      `recommended_*` fields, never from the ask's prefill. */
-  const suggested = ask?.handoff?.kind === 'next' ? ask.proposal?.suggestion?.pick : undefined;
+  const suggestion = ask?.handoff?.kind === 'next' ? ask.proposal?.suggestion?.pick : undefined;
+  const suggested = suggestion && proposal.model_alias
+    ? { ...suggestion, model: resolveClaudeAlias(initial, { models, modelMeta }, opened.model).model } : suggestion;
   const claimed = approved?.state === 'approved' && Boolean(approved.session_id);
   const recoverable = approved?.state === 'approved' || Boolean(recovery?.held);
   const shown = ask?.state === 'open' || launching || held || recoverable;
@@ -281,7 +288,8 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
      the branch refusal. An open hand-off's card takes it back, once desktop
      main's own start ended where one runs (useStartsElsewhere). */
   const recordedStart = ({ storeEpoch, ...of }: NonNullable<typeof handoffOpening>, onPick: FactoryStartPick, ownPick: boolean): StartOf => ({
-    ...of, store_epoch: storeEpoch, work_item_id: approved?.work_item_id ?? ask?.work_item_id ?? null, agent: proposal.flow_agent, pick: menuPick(onPick),
+    ...of, store_epoch: storeEpoch, work_item_id: approved?.work_item_id ?? ask?.work_item_id ?? null, agent: proposal.flow_agent,
+    pick: { ...menuPick(onPick), ...(!approved && selectedPick.model && selectedPick.model !== onPick.model && { model_alias: selectedPick.model }) },
     own_pick: ownPick });
   const restoreRefusal = useEffectEvent((refusal: HeldBranch) => {
     const handedOff = routed ? route : ask;
@@ -375,7 +383,7 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
           setSettingsRefusals(count => count + 1);
         }
         if (result.ok) onStarted?.(result.agent);
-        setEdited(menuPick(finalPick));
+        setEdited(menuPick(keepClaudeAlias(selectedPick, picked, finalPick)));
         /* A hand-off makes its branch at its approval, so a check or branch
            refusal before that approval holds no go: the card stays editable.
            A coordinator's card holds no go either: the work item's page shows

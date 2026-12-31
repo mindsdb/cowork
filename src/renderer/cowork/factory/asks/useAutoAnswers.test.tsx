@@ -1474,11 +1474,16 @@ describe("the start record, as the sender's Starts write it", () => {
 
   /* The person took out the repository that refused the branch, so the sidecar
      closed the ask and opened it again on the proposal's own pick. */
-  it('keeps the pick across a repositories reopen, in Manual and Auto, and Auto starts nothing on the proposal’s', async () => {
+  it.each([
+    ['a personal pin', CHOSEN, CHOSEN],
+    ['a MindsHub family', { ...CHOSEN, launch_mode: 'mindshub', model_alias: 'opus' }, { ...CHOSEN, launch_mode: 'mindshub' }],
+  ] as const)('keeps %s across a repositories reopen, and Auto starts nothing on the proposal’s pick', async (_kind, pick, sent) => {
     vi.useFakeTimers();
-    request();
+    request(NO_SIGN_OFF_CHECKS, { pick });
     const { view, answer } = window([opened(AUTO)], vi.fn<AnswerPath>(async () => ({ ok: false, refusal: BRANCH_REFUSED })));
     await pass();
+    expect(answer.mock.calls[0][1]).toStrictEqual({ decision: 'start', opened_seq: 12, memory_level: 'normal', pick: sent });
+    expect(stateOf(opened())).toEqual({ kind: 'refused', refusal: BRANCH_REFUSED });
     const closed = opened({ ...AUTO, state: 'withdrawn', withdrawal_reason: 'repositories_changed' });
     view.rerender({ rows: [closed] });
     await pass();
@@ -1486,7 +1491,7 @@ describe("the start record, as the sender's Starts write it", () => {
     expect(senderAnswer(again)).toBeNull();
     view.rerender({ rows: [closed, again] });
     for (const delay of [0, ...AUTO_LOCAL_RETRY_MS]) await pass(delay);
-    expect(startRecordOf(again)).toMatchObject({ opened_seq: 13, pick: CHOSEN, state: { kind: 'held', held: { by: 'reopened' } } });
+    expect(startRecordOf(again)).toMatchObject({ opened_seq: 13, pick, state: { kind: 'held', held: { by: 'reopened' } } });
     expect(answer).toHaveBeenCalledOnce();
   });
 
@@ -1637,14 +1642,16 @@ describe('the hand-off from the click through the sender', () => {
   /* One window: the cards of `first`, then of what each answer opens
      (`after`), and the sender. Answers to the asks `after` opened, the
      sender's Starts and the cards', go through `start`. */
-  function Window({ first, after, start }: { first: FactoryAsk; after: (body: unknown) => FactoryAsk[]; start: AnswerPath }) {
+  function Window({ first, after, start, models }: {
+    first: FactoryAsk; after: (body: unknown) => FactoryAsk[]; start: AnswerPath; models?: FactoryAskCardsProps['models'];
+  }) {
     const [asks, setAsks] = useState<FactoryAsk[]>([first]);
     useAutoAnswers(asks, start, true);
     const onAnswer: FactoryAskCardsProps['onAnswer'] = async (askId, body, checks, branch, worktree, checkouts) => {
       if (askId !== first.ask_id) return 'more_time' in body ? undefined : start(askId, body, checks, branch, worktree, checkouts);
       setAsks(after(body));
     };
-    return <FactoryAskCards asks={asks} onAnswer={onAnswer} onOpenTerminal={vi.fn()} />;
+    return <FactoryAskCards asks={asks} onAnswer={onAnswer} onOpenTerminal={vi.fn()} models={models} />;
   }
 
   beforeEach(() => {
@@ -1668,16 +1675,127 @@ describe('the hand-off from the click through the sender', () => {
       expect(start).toHaveBeenCalledOnce();
     });
 
-  /* Done-when 3: Revise build sends Build back with the note, and nothing
+  const opus = { id: 'claude-opus-5-7', name: 'Claude Opus 5.7' };
+  const sonnet = { id: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5' };
+  const suggested: FactoryAsk = {
+    ...planSignOff, handoff: {
+      ...planSignOff.handoff!,
+      suggested: { harness: null, model: sonnet.id, effort: 'max', ultracode: null },
+      then: { ...planSignOff.handoff!.then!, next_pick: { ...PILL, model: sonnet.id, model_alias: 'sonnet' } },
+    },
+  };
+  const refreshed = (unavailable: boolean, auto?: AutoAnswer) => nextAgent({
+    auto, session_id: SUBJECT, proposal: { ...proposal, model: opus.id, ultracode: false, unavailable_suggested_model: unavailable },
+  });
+
+  it.each([
+    ['family', 'sonnet', 'Sonnet 5.6', 'sonnet'],
+    ['pin', null, 'Sonnet 5.5', sonnet.id],
+  ] as const)('keeps a MindsHub %s through an effort edit, catalog refresh and switch to personal', async (_kind, alias, refreshedName, expected) => {
+    const next = { ...PILL, model: sonnet.id, model_alias: alias };
+    const first: FactoryAsk = { ...planSignOff, handoff: { ...planSignOff.handoff!, then: { ...planSignOff.handoff!.then!, next_pick: next } } };
+    const start = vi.fn<AnswerPath>(async () => undefined);
+    const cards = (models: FactoryAskCardsProps['models']) => <Window first={first} after={() => [opened()]} start={start} models={models} />;
+    const view = render(cards([]));
+    const pill = screen.getByRole('button', { name: /^Build’s picks/ });
+    expect(pill).toHaveTextContent('Sonnet 5.5');
+    view.rerender(cards([opus, sonnet]));
+    await userEvent.click(pill);
+    const panel = within(await screen.findByRole('dialog', { name: 'Build’s picks' }));
+    await userEvent.click(panel.getByRole('button', { name: 'Effort' }));
+    await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Low' }));
+    view.rerender(cards([opus, { id: 'claude-sonnet-5-6', name: 'Claude Sonnet 5.6' }]));
+    expect(pill).toHaveTextContent(refreshedName + ' · Low');
+    await userEvent.click(panel.getByRole('radio', { name: 'Claude · your sign-in' }));
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(screen.getByRole('button', { name: 'Start build' }));
+    await vi.waitFor(() => expect(start).toHaveBeenCalledOnce());
+    expect(start.mock.calls[0][1]).toStrictEqual({ decision: 'start', opened_seq: 12, memory_level: 'normal',
+      pick: { model: expected, effort: 'low', ultracode: false } });
+  });
+
+  it.each([['Manual', undefined], ['Auto', { decision: 'start' } as const]] as const)(
+    'keeps Sign off and waits on the refreshed Build card when Sonnet disappeared in %s', async (_mode, auto) => {
+      const start = vi.fn<AnswerPath>(async () => undefined);
+      const next = refreshed(true, auto);
+      const after = vi.fn(() => [next]);
+      /* The window still has Sonnet. The sidecar dropped it on Sign off. */
+      render(<Window first={suggested} after={after} start={start} models={[opus, sonnet]} />);
+      await userEvent.click(screen.getByRole('button', { name: 'Start build' }));
+      expect(after).toHaveBeenCalledExactlyOnceWith({ decision: 'sign_off', opened_seq: 11 });
+      const button = await screen.findByRole('button', { name: 'Start' });
+      await vi.waitFor(() => expect(button).toBeEnabled());
+      expect(screen.getByRole('combobox', { name: 'Model' })).toHaveTextContent('Opus 5.7');
+      expect(screen.getByRole('button', { name: 'Effort' })).toHaveTextContent('High');
+      expect(start).not.toHaveBeenCalled();
+      expect(signOffStartFor(next)).toBeNull();
+      expect(senderAnswer(next)).toBeNull();
+      await userEvent.click(button);
+      await vi.waitFor(() => expect(start).toHaveBeenCalledOnce());
+      expect(start.mock.calls[0][1]).toMatchObject({ decision: 'start', pick: { model: opus.id, effort: 'high' } });
+    });
+
+  it('keeps the preview on a settings change that turned off suggestions', async () => {
+    const start = vi.fn<AnswerPath>(async () => undefined);
+    render(<Window first={suggested} after={() => [refreshed(false)]} start={start} models={[opus, sonnet]} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Start build' }));
+    await vi.waitFor(() => expect(start).toHaveBeenCalledOnce());
+    expect(start.mock.calls[0][1]).toStrictEqual({ decision: 'start', opened_seq: 12, memory_level: 'normal',
+      pick: { ...PILL, model: sonnet.id } });
+  });
+
+  it('keeps the family editable on the Start card after a launch check held the click', async () => {
+    host.preflight.mockResolvedValue([WARNING]);
+    const start = vi.fn<AnswerPath>(async () => undefined);
+    const next = refreshed(false);
+    render(<Window first={suggested} after={() => [next]} start={start} models={[]} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Start build' }));
+    await vi.waitFor(() => expect(keptStartPick(next)).toMatchObject({ model: sonnet.id, model_alias: 'sonnet' }));
+    expect(screen.getByRole('combobox', { name: 'Model' })).toHaveTextContent('Sonnet 5.5');
+    expect(start).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: /^Agents Claude/ }));
+    await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Claude · your sign-in' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Start anyway' }));
+    await vi.waitFor(() => expect(start).toHaveBeenCalledOnce());
+    expect(start.mock.calls[0][1]).toMatchObject({ decision: 'start', pick: { model: 'sonnet', effort: 'max' } });
+  });
+
+  it.each(['model', 'effort'])('recognizes an edit to the %s when Sonnet disappears after Sign off', async edit => {
+    const start = vi.fn<AnswerPath>(async () => undefined);
+    const fable = { id: 'claude-fable-5-2', name: 'Claude Fable 5.2' };
+    const next = refreshed(true, { decision: 'start' });
+    render(<Window first={suggested} after={() => [next]} start={start} models={[opus, sonnet, fable]} />);
+    await userEvent.click(screen.getByRole('button', { name: /^Build’s picks/ }));
+    const panel = within(await screen.findByRole('dialog', { name: 'Build’s picks' }));
+    if (edit === 'model') {
+      await userEvent.click(panel.getByRole('combobox', { name: 'Model' }));
+      await userEvent.click(await screen.findByRole('option', { name: 'Fable 5.2' }));
+    } else {
+      await userEvent.click(panel.getByRole('button', { name: 'Effort' }));
+      await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Low' }));
+    }
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(screen.getByRole('button', { name: 'Start build' }));
+    await vi.waitFor(() => expect(signOffStartFor(next)).toBeNull());
+    if (edit === 'model') {
+      expect(start).toHaveBeenCalledOnce();
+      expect(start.mock.calls[0][1]).toMatchObject({ decision: 'start', pick: { model: fable.id, effort: 'max' } });
+    } else {
+      expect(start).not.toHaveBeenCalled();
+      expect(screen.getByRole('combobox', { name: 'Model' })).toHaveTextContent('Opus 5.7');
+    }
+  });
+
+  /* Done-when 3: Send back to Build sends Build back with the note, and nothing
      starts Review, even should Review's ask open. */
-  it('sends Build back with Revise build, records no start, and starts no Review', async () => {
+  it('sends Build back with Send back to Build, records no start, and starts no Review', async () => {
     const request = vi.spyOn(await import('./signOffStarts'), 'requestSignOffStart');
     const start = vi.fn<AnswerPath>(async () => undefined);
     const after = vi.fn(() => [review]);
     render(<Window first={buildSignOff} after={after} start={start} />);
-    await userEvent.click(screen.getByRole('button', { name: 'Revise build' }));
-    await userEvent.type(screen.getByRole('textbox', { name: 'Note for Build' }), 'Cover the empty export.');
-    await userEvent.click(screen.getByRole('button', { name: 'Revise build' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Send back to Build' }));
+    await userEvent.type(screen.getByRole('textbox', { name: 'Note for Build’s new run' }), 'Cover the empty export.');
+    await userEvent.click(screen.getByRole('button', { name: 'Run Build again' }));
     expect(after).toHaveBeenCalledExactlyOnceWith({ decision: 'send_back', opened_seq: 21, note: 'Cover the empty export.' });
     expect(request).not.toHaveBeenCalled();
     await settle();

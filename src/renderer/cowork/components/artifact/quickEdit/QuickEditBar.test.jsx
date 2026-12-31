@@ -305,3 +305,39 @@ describe('QuickEditBar: the agent at work in the chat', () => {
     expect(screen.queryByText('Working on it…')).toBeNull();
   });
 });
+
+describe('QuickEditBar scope (ENG-6072)', () => {
+  const options = [
+    { value: 'whole', label: 'Whole video' },
+    { value: 'at', label: 'At 0:12' },
+    { value: 'range', label: 'Only 0:12–0:15' },
+  ];
+  const idle = () => ({ messages: [], running: false, direct: true, send: vi.fn(), askAgent: vi.fn(), undo: vi.fn(), undoableId: null });
+
+  it('offers the scopes and changes on a pick', () => {
+    const onChange = vi.fn();
+    render(<QuickEditBar controller={idle()} scope={{ value: 'whole', options, onChange, resolve: () => null }} />);
+    const group = screen.getByRole('group', { name: 'What to change' });
+    expect(group).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Whole video' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'Only 0:12–0:15' }));
+    expect(onChange).toHaveBeenCalledWith('range');
+  });
+
+  it('sends the resolved anchor with the message', () => {
+    const controller = idle();
+    const resolve = () => ({ anchor: { kind: 'time', start: 12, end: 15 }, line: 'At 0:12–0:15', label: '0:12–0:15' });
+    render(<QuickEditBar controller={controller} scope={{ value: 'range', options, onChange: vi.fn(), resolve }} />);
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Slower' } });
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' });
+    expect(controller.send).toHaveBeenCalledWith('Slower', expect.objectContaining({
+      anchor: { kind: 'time', start: 12, end: 15 }, scopeLine: 'At 0:12–0:15', scopeLabel: '0:12–0:15',
+    }));
+  });
+
+  it('has no scope control elsewhere, and tags a scoped message', () => {
+    render(<QuickEditBar controller={{ ...idle(), messages: [{ id: 'u1', role: 'user', text: 'Slower', scopeLabel: '0:12–0:15' }] }} />);
+    expect(screen.queryByRole('group', { name: 'What to change' })).toBeNull();
+    expect(screen.getByText('About 0:12–0:15:')).toBeInTheDocument();
+  });
+});

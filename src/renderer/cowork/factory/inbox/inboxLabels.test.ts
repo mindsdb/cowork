@@ -268,6 +268,11 @@ describe('newLineText', () => {
       'Build and Review messaged each other 6 times in a row, so their messages stopped'],
     [{ code: 'mail.loop_stopped', params: { agent: 'build', count: 1 } },
       'Build and another agent messaged each other 1 time in a row, so their messages stopped'],
+    /* A work item can have several sessions, so the line says which. */
+    [{ code: 'waiting', params: { agent: 'sub_session', agent_number: 3 } }, 'Session 3 needs you'],
+    [{ code: 'waiting', params: { agent: 'sub_session' } }, 'Session needs you'],
+    [{ code: 'mail.loop_stopped', params: { agent: 'build', other_agent: 'sub_session', other_agent_number: 2, count: 6 } },
+      'Build and Session 2 messaged each other 6 times in a row, so their messages stopped'],
     [{ code: 'reminder_due', params: {} }, 'Your reminder came due'],
     [{ code: 'ask.skill_stop', params: { agent: 'start_work', step: 'Design' } }, 'Plan needs your approval to continue past Design'],
     [{ code: 'ask.skill_stop', params: { agent: 'start_work', step: null } }, 'Plan needs your approval to continue this step'],

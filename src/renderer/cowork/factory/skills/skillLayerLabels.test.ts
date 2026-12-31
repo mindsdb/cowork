@@ -188,6 +188,11 @@ describe('skillLines', () => {
     expect(roleSkillNames(LAYERS, 'debug', 'debug')).toEqual(['debug', 'find-and-fix']);
   });
 
+  it("names a sub-session's own skill alone, whatever the kind", () => {
+    expect(roleSkillNames(LAYERS, 'sub_session', 'feature')).toEqual(['look-into']);
+    expect(roleSkillNames(LAYERS, 'sub_session', null)).toEqual(['look-into']);
+  });
+
   /* Every kind, no kind, every agent and every harness, against
      cowork-server's own role_skill_names and factory_skills_reach. */
   it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("names the skills in the paired sidecar's order, on the harnesses its skills reach", () => {

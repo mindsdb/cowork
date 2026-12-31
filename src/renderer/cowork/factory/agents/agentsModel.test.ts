@@ -3,6 +3,7 @@ import type { FactoryAsk } from '../asks/types';
 import { agent, ask, keptAsk, minutesAgo, NOW, snapshot, workItem, workItemUuid } from '../inbox/inboxFixtures';
 import { MalformedBody } from '../health/parseHelpers';
 import type { WorkItemPart } from '../workItems';
+import { sessionOf } from '../subSessions/sessionFixtures';
 import { AGENT_GROUPS, buildEntries, parseInboxSnapshot, type InboxAgent, type InboxWorkItem, type TodayTotals } from '../inbox/inboxModel';
 import {
   AGENT_HARNESSES, AGENTS_VIEWS, agentsList, agentsLoad, askBySession, canDeleteRecords, countActiveAgents, totalsAreToday,
@@ -652,5 +653,38 @@ describe('agentsLoad', () => {
       { harness: 'claude_code', running: 0, waiting: 0 }, { harness: 'codex_engine', running: 0, waiting: 0 },
       { harness: 'anton', running: 0, waiting: 0 },
     ] });
+  });
+});
+
+describe('sessions in the Agents list', () => {
+  const ID = workItemUuid(1);
+  const tree = (sessions: InboxAgent[], view: AgentsView) => workItemGroups(sessions, buildEntries(snapshot({
+    work_items: [workItem(1, { state: 'in_progress', work_kind: 'feature', flow_step: 'build' })], sessions,
+  }), NOW), ALL, view).flatMap(group => group.rows)
+    .map(row => [row.agent.session_id, row.place?.level ?? 0, row.kept ?? false, row.namesParent ? row.parent?.session_id : null]);
+  const plan = agent('plan', ID, { flow_agent: 'start_work', group: 'ended', state: 'done' });
+  const build = agent('build', ID, { flow_agent: 'build', group: 'working', state: 'working' });
+
+  it('nests each session under the agent it was started from', () => {
+    expect(tree([build, sessionOf('build', ID, [1]), sessionOf('s1', ID, [1, 2]), sessionOf('build', ID, [3])], 'open')).toEqual([
+      ['build', 0, false, null], ['s1', 1, false, null], ['s2', 2, false, null], ['s3', 1, false, null],
+    ]);
+  });
+
+  it('keeps an ended agent over a session that is open, and drops it once the session ends', () => {
+    expect(tree([plan, build, sessionOf('plan', ID, [1])], 'open')).toEqual([['plan', 0, true, null], ['s1', 1, false, null], ['build', 0, false, null]]);
+    expect(tree([plan, build, sessionOf('plan', ID, [1], { group: 'ended', state: 'done' })], 'open')).toEqual([['build', 0, false, null]]);
+  });
+
+  it('keeps an ended session over an open one it started', () => {
+    expect(tree([build, sessionOf('build', ID, [1], { group: 'ended', state: 'done' }), sessionOf('s1', ID, [1, 2])], 'open')).toEqual([
+      ['build', 0, false, null], ['s1', 1, true, null], ['s2', 2, false, null],
+    ]);
+  });
+
+  it('names the agent it started from past the fifth level, and when that agent is not listed', () => {
+    const chain = Array.from({ length: 6 }, (_, at) => sessionOf(at === 0 ? 'build' : `s${at}`, ID, Array.from({ length: at + 1 }, (__, n) => n + 1)));
+    expect(tree([build, ...chain], 'open').at(-1)).toEqual(['s6', 5, false, 's5']);
+    expect(tree([build, sessionOf('build', ID, [1], { group: 'ended', state: 'done' })], 'ended')).toEqual([['s1', 0, false, 'build']]);
   });
 });

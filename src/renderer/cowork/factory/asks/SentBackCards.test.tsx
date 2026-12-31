@@ -12,7 +12,7 @@ import { currentLocale } from '../../../lib/i18n';
 import { host as platformHost } from '../../../platform/host';
 import { displayFolder } from '../../terminal/userTerminalLabels';
 import { ask } from '../inbox/inboxFixtures';
-import { clockTime } from '../inbox/inboxLabels';
+import { stepTimeLabel } from '../inbox/inboxLabels';
 import { WorkItemStartAsks } from '../start/WorkItemStartAsks';
 import { FactoryAskCards } from './FactoryAskCards';
 import { sentBackNote } from './SentBackCards';
@@ -63,7 +63,7 @@ function page(asks: FactoryAsk[]) {
   return <WorkItemStartAsks storeKey="store" workItemId={ITEM} workItemTitle="Fix the flaky login test" projectId="p1" asks={asks} answer={vi.fn()} />;
 }
 
-const REVISED = () => `You revised the plan at the hand-off · ${clockTime(SENT_AT, currentLocale())}`;
+const SENT = () => `You sent Plan back · ${stepTimeLabel(SENT_AT, Date.now(), currentLocale())}`;
 const group = () => screen.getByRole('group', { name: 'Your note and why Plan didn’t start' });
 
 beforeEach(() => { settings.open.mockReset(); });
@@ -74,7 +74,7 @@ describe("a Send back's redo on the work item page", () => {
     const cards = within(await waitFor(group));
     expect(cards.getByText('Your note for the next run')).toBeVisible();
     expect(cards.getByText(NOTE)).toBeVisible();
-    expect(cards.getByText(REVISED())).toBeVisible();
+    expect(cards.getByText(SENT())).toBeVisible();
     expect(cards.queryByRole('alert')).toBeNull();
   });
 

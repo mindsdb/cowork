@@ -17,7 +17,11 @@ import { sessionCloseName, sessionCloseTitle, type AskAgentRow } from '../asks/a
 import { AutoTag, autoTagKind, TaggedLine } from '../asks/AutoTag';
 import type { FactoryAsk } from '../asks/types';
 import { keepRunning } from './agentsRequests';
-import { EndAgentBody, useCloseCheck, useEndAgent } from './EndAgentConfirm';
+import { useInboxSnapshot } from '../inbox/inboxSnapshot';
+import { SessionEndLine, SessionLosses } from '../subSessions/EndSessionDialog';
+import { sessionAndParent } from '../subSessions/sessionReport';
+import { EndAgentBody } from './EndAgentConfirm';
+import { useCloseCheck, useEndAgent } from './useEndAgent';
 import '../asks/ask-cards.css';
 
 export interface SessionCloseCardProps {
@@ -62,6 +66,7 @@ export function SessionCloseCard({ ask, agent, workItem, workItemMode, announce 
   const handle = agent?.name ?? ask.agent_name ?? '';
   const name = sessionCloseName(t, ask, agent);
   const check = useCloseCheck(sessionId, open);
+  const session = sessionAndParent(useInboxSnapshot(), sessionId);
   /* A successful answer holds both buttons off until the stream closes the
      ask, so a click in that gap can't reach a request that is gone. */
   const [answered, setAnswered] = useState(false);
@@ -120,8 +125,12 @@ export function SessionCloseCard({ ask, agent, workItem, workItemMode, announce 
   };
   const title = sessionCloseTitle(t, ask, agent);
   const body = <>
-    <EndAgentBody name={name} handle={handle} check={check} changed={ending.changed}
-      coordinator={agent?.flow_agent === 'coordinator'} />
+    {session ? <div className="grid gap-2">
+      {ending.changed && <p role="status" className="m-0">{t('end.changed')}</p>}
+      <SessionEndLine {...session} />
+      <SessionLosses name={name} check={check} />
+    </div> : <EndAgentBody name={name} handle={handle} check={check} changed={ending.changed}
+      coordinator={agent?.flow_agent === 'coordinator'} />}
     {ending.error && <p role="alert">{ending.error}</p>}
     {keepFailed && <p role="alert">{t('end.keepFailed', { name })}</p>}
   </>;

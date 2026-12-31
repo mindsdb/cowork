@@ -310,6 +310,7 @@ export type SignOffGoesOn = typeof SIGN_OFF_GOES_ON[number];
  * kind's opening with the signed-off agent's suggestion laid over it. Mode
  * stays the work item's. */
 export interface NextStagePick {
+  model_alias?: string | null;
   harness: StartHarness;
   launch_mode: ProposalLaunchMode | null;
   model: string | null;
@@ -319,7 +320,7 @@ export interface NextStagePick {
 
 /** NextStagePick's fields, in the sidecar model's order, which the paired
  * sidecar's contract test compares. */
-export const NEXT_STAGE_PICK_FIELDS = ['harness', 'launch_mode', 'model', 'effort', 'ultracode'] as const satisfies readonly (keyof NextStagePick)[];
+export const NEXT_STAGE_PICK_FIELDS = ['harness', 'launch_mode', 'model', 'effort', 'ultracode', 'model_alias'] as const satisfies readonly (keyof NextStagePick)[];
 
 /** What a sign-off's answers lead to, as the sign-off opened (SignOffThen in
  * cowork-server's cowork/factory/ask_records.py): Sign off starts
@@ -598,6 +599,9 @@ export function parseAutoAnswer(value: unknown): AutoAnswer | undefined {
 
 /** A next-agent ask's suggested picks, which the user keeps or changes before Start. */
 export type AskProposal = HarnessEffort & {
+  model_alias?: string | null;
+  /** The signed preview can no longer start as shown. Confirm the fresh pick on the card. */
+  unavailable_suggested_model?: boolean;
   replaces?: string | null;
   /** Why a coordinator's Replace is offered; missing on every other proposal,
    * and for a reason this build doesn't know. */
@@ -948,6 +952,8 @@ export function parseAskProposal(value: unknown): AskProposal | null {
     model: stringOrNull(row.model),
     ultracode: row.ultracode,
     start_line: row.start_line,
+    ...(row.model_alias != null && { model_alias: text(row.model_alias) }),
+    ...(row.unavailable_suggested_model != null && { unavailable_suggested_model: flag(row.unavailable_suggested_model) }),
     ...proposalHeads(row.start_line_heads),
     ...proposalRepositories(row.repositories),
     ...(row.part_label != null && { part_label: text(row.part_label) }),

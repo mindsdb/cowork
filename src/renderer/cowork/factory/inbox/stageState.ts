@@ -22,7 +22,9 @@
  * An agent reads Needs you, Working, Done or Stopped. One that doesn't run a
  * turn is Done once its stage or its part is, and Stopped before that, so
  * finished work and stuck work never read the same. An earlier attempt whose
- * work a later one did again is Stopped: its own work was never accepted.
+ * work a later one did again is Stopped: its own work was never accepted. A
+ * session has no stage: between turns it is Done once its report arrived, and
+ * Needs you until then, since only the user's next message or press moves it.
  */
 import { HOSTED_HARNESSES, isOneOf, type FlowAgent } from '../../../../shared/factory-contract';
 import type { StatusTone } from '../../components/collection/StatusDot';
@@ -230,6 +232,7 @@ export function agentWork(agent: InboxAgent, place: AgentPlace | null, asks: rea
   if (agent.group === 'stopped' && !stoppedDone || agent.state === 'failed' || endedAsk(asks, agent)) return 'stopped';
   const ended = agent.group === 'ended';
   if (agent.flow_agent === 'coordinator') return ended ? 'done' : 'idle';
+  if (agent.flow_agent === 'sub_session') return ended || agent.sub_session_report?.arrived_at ? 'done' : 'needs_you';
   if (!place) return ended ? 'done' : 'stopped';
   if (wasSentBack(agent, place, asks)) return 'stopped';
   if (finished(agent, place)) return 'done';

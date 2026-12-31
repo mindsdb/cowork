@@ -160,7 +160,8 @@
       "edit": "편집",
       "editAriaLabel": "댓글 편집",
       "pinned": "고정됨",
-      "pinnedTip": "아티팩트의 특정 부분에 고정된 댓글입니다. 댓글을 클릭하면 해당 위치로 이동합니다."
+      "pinnedTip": "아티팩트의 특정 부분에 고정된 댓글입니다. 댓글을 클릭하면 해당 위치로 이동합니다.",
+      "timeTip": "동영상의 특정 시점 또는 구간입니다. 댓글을 클릭하면 해당 위치로 이동합니다."
     },
     "errors": {
       "load": "댓글을 불러오지 못했습니다",
@@ -747,7 +748,13 @@
     "comment": {
       "onArtifact": "아티팩트에 대한 이 댓글을 처리하세요:",
       "onText": "텍스트 “{quote}”에 대한 이 댓글을 처리하세요:",
-      "onElement": "요소 `{selector}`에 대한 이 댓글을 처리하세요:"
+      "onElement": "요소 `{selector}`에 대한 이 댓글을 처리하세요:",
+      "onTime": "{scope}에 대한 이 댓글을 처리하세요:",
+      "onScope": "이 댓글을 처리하세요:"
+    },
+    "scope": {
+      "label": "변경할 범위",
+      "sentAt": "{range} 관련:"
     }
   },
   "stats": {
@@ -990,5 +997,186 @@
   },
   "column": {
     "resize": "아티팩트 크기 조정"
+  },
+  "video": {
+    "player": "동영상",
+    "controls": "동영상 컨트롤",
+    "play": "재생",
+    "pause": "일시정지",
+    "mute": "음소거",
+    "unmute": "음소거 해제",
+    "volume": "볼륨",
+    "fullscreen": "전체 화면",
+    "exitFullscreen": "전체 화면 종료",
+    "loading": "동영상을 불러오는 중…",
+    "failed": "동영상을 불러올 수 없습니다.",
+    "timeline": "타임라인",
+    "timelineValue": "{time} / {duration}",
+    "timelineValueScene": "{time} / {duration}, 장면 {scene}",
+    "markers": "타임라인의 댓글",
+    "markerLabel": "{when} 댓글: {text}",
+    "sceneLabel": "장면 {label}, {range}",
+    "selection": "선택됨: {range}",
+    "clearSelection": "선택 해제",
+    "commentAt": "{time}에 댓글 달기",
+    "commentRange": "{range}에 댓글 달기",
+    "version": "버전",
+    "shortcutsHelp": "스페이스 또는 K로 재생하고 일시정지합니다. 왼쪽과 오른쪽 화살표는 5초, J와 L은 10초, 쉼표와 마침표는 한 프레임씩 이동합니다. PageUp과 PageDown은 이전 장면과 다음 장면으로 이동합니다. I와 O로 구간의 시작과 끝을 표시하고 Escape로 해제합니다. M은 음소거, F는 전체 화면입니다.",
+    "spokenMoment": "{time} 시점",
+    "spokenRange": "{start}부터 {end}까지",
+    "scopeLine": "{range} 구간",
+    "scopeLineScenes": "{range} 구간({count, plural, other {장면}}: {scenes})",
+    "scope": {
+      "whole": "전체 동영상",
+      "at": "{time} 시점",
+      "range": "{range}만",
+      "onTrack": "{track} · {scope}",
+      "trackWhole": "전체"
+    },
+    "insert": {
+      "at": "{time}에 클립 삽입",
+      "over": "{range}에 클립 삽입",
+      "title": "클립 삽입",
+      "atLabel": "{time} 시점",
+      "overLabel": "{range} 구간",
+      "source": "클립 가져올 곳",
+      "generate": "클립 생성",
+      "existing": "이 프로젝트의 클립",
+      "loadingClips": "프로젝트의 클립을 불러오는 중…",
+      "noClips": "이 프로젝트에는 아직 동영상 클립이 없습니다.",
+      "insert": "삽입",
+      "request": "클립 {path}을(를) {time}에 넣어 줘"
+    },
+    "generate": {
+      "title": "동영상 클립 생성",
+      "mode": "모드",
+      "modes": {
+        "new": "새 클립",
+        "continue": "이어서",
+        "edit": "편집"
+      },
+      "modeHints": {
+        "new": "프롬프트와 참조 자료로 클립을 만듭니다.",
+        "continue": "동영상의 끝에서 이어지는 클립을 만듭니다.",
+        "edit": "프롬프트대로 동영상을 변경합니다."
+      },
+      "prompt": "프롬프트",
+      "promptPlaceholder": "해 질 녘 도시를 천천히 가로지르는 패닝 샷…",
+      "promptHint": "프롬프트에서 @Image1이나 @Video1처럼 태그로 참조 자료를 지정하세요.",
+      "references": "참조 자료",
+      "removeReference": "{tag}({name}) 제거",
+      "upload": "업로드",
+      "currentFrame": "{time} 프레임",
+      "frameName": "{time} 프레임",
+      "selectedRange": "구간 {range}",
+      "wholeVideo": "동영상 전체",
+      "rangeName": "구간 {range}",
+      "fromArtifacts": "아티팩트에서",
+      "duration": "길이(초)",
+      "ratio": "화면 비율",
+      "moderation": "검토 수준",
+      "moderationLevels": {
+        "auto": "자동",
+        "low": "낮음"
+      },
+      "costNote": "생성 비용은 동영상 초 단위로 청구되며 데이터 무보존이 적용되지 않습니다.",
+      "generating": "생성하는 중… {elapsed}(보통 1~4분 소요)",
+      "done": "클립이 준비되었습니다.",
+      "kept": "클립을 프로젝트에 보관했습니다.",
+      "result": "생성된 클립",
+      "stopWatching": "기다리지 않기",
+      "close": "닫기",
+      "generate": "생성",
+      "again": "하나 더 생성",
+      "keep": "프로젝트에 보관",
+      "needsPrompt": "먼저 클립을 설명하세요.",
+      "needsVideo": "‘이어서’와 ‘편집’에는 동영상이 필요합니다. 동영상을 미리 보거나 동영상 참조 자료를 추가하세요.",
+      "tooMany": "{kind, select, image {이미지가 너무 많습니다. 최대 {max}개까지 가능합니다.} video {동영상이 너무 많습니다. 최대 {max}개까지 가능합니다.} other {오디오 파일이 너무 많습니다. 최대 {max}개까지 가능합니다.}}",
+      "unsupportedFile": "“{name}”은(는) 참조로 사용할 수 없습니다. PNG, JPEG, WebP 이미지, MP4, MOV, M4V 동영상, MP3, WAV, M4A, Ogg 오디오를 사용하세요.",
+      "uploadFailed": "파일을 업로드할 수 없습니다.",
+      "unavailable": "동영상을 생성하려면 동영상 모델이 필요합니다. 설정의 에이전트에서 선택하세요.",
+      "errors": {
+        "policy": "공급자의 콘텐츠 정책에 따라 이 클립이 거부되었습니다. 다른 프롬프트를 사용해 보세요.",
+        "overloaded": "동영상 서비스가 혼잡합니다. 잠시 후 다시 시도하세요.",
+        "zdr": "조직에서 데이터 무보존을 요구하지만 동영상 생성은 이를 지원하지 않습니다.",
+        "zdrUnknown": "지금은 동영상 생성을 사용할 수 없습니다. 데이터 보존 안 함 설정을 확인하지 못했습니다. 잠시 후 다시 시도하세요.",
+        "noModel": "설정된 동영상 모델이 없습니다. 설정에서 선택하세요.",
+        "disabled": "조직에서 동영상 생성이 꺼져 있습니다.",
+        "notOnMindsHub": "동영상 생성에는 모델 공급자로 MindsHub가 필요합니다.",
+        "cutOnDesktop": "동영상의 프레임과 구간은 데스크톱 앱에서 잘라냅니다. 여기서는 동영상 전체를 참조로 추가하세요.",
+        "rateLimited": "한 번에 생성하는 클립이 너무 많습니다. 잠시 후 다시 시도하세요.",
+        "failed": "클립을 생성할 수 없습니다.",
+        "projectRequired": "클립을 보관하려면 프로젝트가 필요합니다. 프로젝트를 여세요.",
+        "notFoundAfterStart": "최근 클립에 나타나지 않았습니다. 다시 보낼 수 있습니다.",
+        "referencesTooLarge": "참조 합계가 클립 하나의 한도인 45MB를 넘습니다. 일부를 제거하거나 더 짧거나 작은 파일을 사용하세요.",
+        "needsConform": "여기서 이 동영상을 이어 가거나 편집하려면 클립 크기의 24fps, 길이 4~30초여야 합니다. Anton에게 그렇게 다시 내보내 달라고 요청하거나 데스크톱 앱을 사용하세요.",
+        "referenceTooLong": "이 동영상은 30초를 넘습니다. 이어 가거나 편집할 수 있는 길이는 최대 30초입니다. 더 짧은 구간을 선택하거나 더 짧은 동영상을 사용하세요.",
+        "referenceTooShort": "이 동영상은 4초보다 짧습니다. 이어 가거나 편집할 수 있는 길이는 최소 4초입니다. 더 긴 구간을 선택하거나 더 긴 동영상을 사용하세요."
+      },
+      "mayHaveStarted": "요청에 응답이 없었지만 클립이 아직 생성 중일 수 있습니다. 최근 클립을 확인하는 중…",
+      "keepNeedsProject": "클립을 보관하려면 프로젝트를 여세요. 이 클립은 여기에서 볼 수 있습니다.",
+      "referencesTooLarge": "“{name}”을(를) 추가하면 참조 합계가 한도인 {mb}MB를 넘습니다.",
+      "referencesLimit": "참조는 합계 최대 {mb}MB입니다.",
+      "needsConformHint": "‘이어서’와 ‘편집’에는 이 동영상이 클립 크기의 24fps, 길이 4~30초여야 합니다. Anton에게 다시 내보내 달라고 요청하거나 데스크톱 앱을 사용하세요."
+    },
+    "scopeLineTrack": "{track}, {range}",
+    "scopeLineTrackScenes": "{track}, {range}({count, plural, other {장면}}: {scenes})",
+    "scopeLineTrackWhole": "{track}, 동영상 전체",
+    "sound": {
+      "scopeWhole": "{track} · 전체",
+      "volume": "볼륨",
+      "percent": "{percent}%",
+      "newTrack": "새 트랙…",
+      "useSimple": "간단한 멜로디 사용",
+      "useGenerated": "생성된 음악 사용",
+      "changeVoice": "음성 변경…",
+      "speed": "속도",
+      "speedValue": "{speed}×",
+      "lanes": "사운드 트랙",
+      "pick": "{track} 트랙만 요청",
+      "unpick": "동영상 전체 요청",
+      "lineLabel": "내레이션 {when}: {text}",
+      "inMix": "미리보기의 {track}",
+      "options": "{track} 옵션",
+      "apply": "적용",
+      "moodLabel": "새 트랙의 분위기는 어땠으면 하나요?",
+      "moodPlaceholder": "더 차분하게, 천천히 고조되게",
+      "cancel": "취소",
+      "makeTrack": "트랙 만들기",
+      "lineTitle": "내레이션 문장, {range}",
+      "respeak": "다시 녹음",
+      "trackNames": {
+        "music": "음악",
+        "voice": "음성",
+        "sfx": "효과음"
+      },
+      "trackLong": {
+        "music": "음악",
+        "voice": "내레이션",
+        "sfx": "효과음"
+      },
+      "phrase": {
+        "off": "{track} 끄기",
+        "on": "{track} 켜기",
+        "volume": "{track} 볼륨 {percent}%",
+        "speed": "{track} 속도 {speed}×"
+      },
+      "request": {
+        "apply": "영상은 그대로 두고 사운드만 다시 믹스해 주세요: {changes}.",
+        "newMusic": "이 동영상에 쓸 새 음악 트랙을 만들어 주세요.",
+        "newMusicMood": "이 동영상에 쓸 새 음악 트랙을 만들어 주세요: {mood}",
+        "musicGenerated": "이 동영상에 생성된 음악을 사용해 주세요.",
+        "musicSimple": "이 동영상의 음악으로 기본 제공되는 간단한 멜로디를 사용해 주세요.",
+        "voice": "내레이션 음성을 {name}(음성 ID {id})(으)로 바꿔 주세요.",
+        "line": "이 내레이션 문장을 다음과 같이 다시 녹음해 주세요: \"{text}\"",
+        "addMusic": "이 동영상에 음악을 추가해 주세요.",
+        "addVoice": "이 동영상에 내레이션을 추가해 주세요."
+      },
+      "add": {
+        "music": "음악",
+        "voice": "내레이션"
+      },
+      "stemsUnavailable": "사운드 트랙을 불러오지 못해 미리 보기는 동영상 자체의 믹스를 재생합니다. 적용한 변경 사항은 계속 리믹스됩니다."
+    }
   }
 }

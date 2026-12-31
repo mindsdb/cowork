@@ -280,6 +280,14 @@ describe('buildClaudeArgs', () => {
     });
   });
 
+  it("copies a parent's conversation under its own id, and starts a new one without a parent", () => {
+    const forkOf = '5d2c1b0a-9f8e-4d7c-8b6a-5f4e3d2c1b0a';
+    expect(args({ forkOf }).slice(0, 7)).toEqual(['--name', 'build-12b', '--resume', forkOf, '--fork-session', '--session-id', HARNESS_ID]);
+    expect(operands(args({ forkOf }))).toEqual(['Start work on the linked issue']);
+    expect(args({ forkOf: null })).toEqual(args());
+    expect(() => buildClaudeArgs(input({ forkOf: 'not-a-uuid' }))).toThrow();
+  });
+
   it('throws on a value desktop main made wrong', () => {
     expect(() => buildClaudeArgs(input({ name: '' }))).toThrow();
     expect(() => buildClaudeArgs(input({ harnessSessionId: 'not-a-uuid' }))).toThrow();

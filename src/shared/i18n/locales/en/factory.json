@@ -128,14 +128,7 @@
     "sentBack": {
       "group": "Your note and why {agent} didn’t start",
       "noteTitle": "Your note for the next run",
-      "revised": {
-        "start_work": "You revised the plan at the hand-off · {time}",
-        "build": "You revised the build at the hand-off · {time}",
-        "review": "You revised the review at the hand-off · {time}",
-        "debug": "You revised the debug run at the hand-off · {time}",
-        "answer": "You revised the answer at the hand-off · {time}",
-        "pr_review": "You revised the PR review at the hand-off · {time}"
-      },
+      "sent": "You sent {agent} back · {time}",
       "refusedTitle": "{agent}’s new run didn’t start",
       "extraFolder": "One of the project’s extra folders is missing, moved or can’t be read: {folder}. Start {agent} again once the folder is back.",
       "extraFolderUnnamed": "One of the project’s extra folders is missing, moved or can’t be read. Start {agent} again once the folder is back.",
@@ -152,6 +145,18 @@
     "notNow": "Not now",
     "signOff": "Sign off",
     "sendBack": "Send back",
+    "sendBackTo": {
+      "open": "Send back to {agent}",
+      "note": "Note for {agent}’s new run",
+      "placeholder": "What should {agent} change?",
+      "send": "Run {agent} again",
+      "keepsDraft": "{agent} starts a new run and revises this draft with your note.",
+      "keepsCommits": "{agent} starts a new run on this branch. It keeps the commits and plans again before it codes.",
+      "keepsCommitsThen": "{agent} starts a new run on this branch. It keeps the commits and plans again before it codes. {next} runs again after you sign off {agent}.",
+      "draft": "{agent}’s draft",
+      "report": "{agent}’s report",
+      "openReport": "Open report"
+    },
     "signOffTo": {
       "start": {
         "start_work": "Start plan",
@@ -169,16 +174,6 @@
     "signOffStarts": "Sign off {agent} and start {next}",
     "replacesEdit": "The User story changed while {agent} worked. That version stays in Versions.",
     "storyUnsaved": "Your edit of the User story isn’t saved, so Cowork sent nothing. Open the User story to see why, then try again.",
-    "revise": {
-      "start_work": "Revise plan",
-      "build": "Revise build",
-      "review": "Revise review",
-      "debug": "Revise debug",
-      "answer": "Revise answer",
-      "pr_review": "Revise PR review"
-    },
-    "reviseNote": "Note for {agent}",
-    "revisePlaceholder": "What should {agent} change?",
     "nextPicks": "{agent}’s picks: {picks}",
     "nextPicksTitle": "{agent}’s picks",
     "stopHere": {
@@ -214,6 +209,7 @@
       "user_default": "Your default picks",
       "harness_default": "The harness’s own defaults",
       "recommended": "Recommended for this harness",
+      "previous_launch": "The picks the previous agent ran on",
       "sent_back_attempt": "The picks the sent-back attempt ran on"
     },
     "approvedPickUnavailable": "The approved picks are unavailable with the current model or harness.",
@@ -278,7 +274,7 @@
       "updatePageNotInText": "The page’s address is no longer in the text, so the agent would start without it. Add it back, then click Create.",
       "notADraftTodo": "This to-do already started or closed.",
       "todoGone": "This to-do is gone.",
-      "modeChanged": "The project’s Mode changed after this box showed it, so nothing was created. Check the Mode, then click Create."
+      "modeChanged": "The Mode changed after this box showed it, so nothing was created. Check the Mode, then click Create."
     },
     "prFixRefusals": {
       "pr_link_missing": "Paste a link to your PR to use Fix my PR.",
@@ -309,10 +305,10 @@
     "mode": {
       "menu": "Mode for this work item",
       "pill": "Mode: {mode}",
-      "foot": "Your pick stays for this project.",
+      "foot": "Your pick stays for this project, unless Settings starts new work items in Auto.",
       "notes": {
         "manual": "Needs you at every ask.",
-        "auto": "Claude Code’s auto mode decides the asks it can. Linear, GitHub and push still need you."
+        "auto": "Claude Code’s auto mode decides the asks it can. Writes to Linear and GitHub, and pushes, still need you."
       }
     },
     "cloneBodyNamed": "{agent} works in a local copy, and this Mac has none yet of: {repositories}. Start stays off until it does."
@@ -1848,7 +1844,7 @@
     "start": "Start the coordinator",
     "signedOut": "Sign in to Cowork to start a coordinator.",
     "cardTitle": "Start a coordinator for {project}?",
-    "cardBody": "It watches this project’s work items, answers your questions and proposes changes. It changes nothing without your approval.",
+    "cardBody": "It watches this project’s work items, answers your questions and proposes changes to them. A proposal waits for your approval.",
     "startFailed": "Couldn’t start the coordinator. Try again.",
     "checkRepositories": "Check the Project’s repository settings, then try again.",
     "placeholder": "Ask the coordinator",
@@ -2085,7 +2081,7 @@
     "for": "For",
     "allProjects": "all your projects",
     "editSkills": "Edit in Skills",
-    "intro": "Each kind is a skill. Its row sets Plan’s picks, with the same menus as New work item, and the mode a new work item starts in, unless New work item kept a Mode pick for the project.",
+    "intro": "Each kind is a skill. Its row sets Plan’s picks, with the same menus as New work item, and the mode a new work item starts in, unless New work item kept a Mode pick for the project or Mode for new work items is Auto.",
     "projectPriority": "A row for this project wins over your own row here.",
     "enginePriority": "A row here wins over the project’s Code mode default.",
     "kind": "Kind",
@@ -2165,7 +2161,7 @@
     "untrustedSystem": "Codex no longer supports {setting}, which {file} sets, and won’t start with it. Set {key} in {userFile}, which outranks that file.",
     "untrustedManaged": "Codex no longer supports {setting}, which {file} sets, and won’t start with it. Only an administrator can change that file.",
     "askInInboxClaude": "{agent} starts in Claude Code’s default mode, so its permission asks come to the Inbox.",
-    "autoModeClaude": "{agent} starts in Claude Code’s auto mode, which decides the asks it can. Linear, GitHub and push still ask in the Inbox.",
+    "autoModeClaude": "{agent} starts in Claude Code’s auto mode, which decides the asks it can. Writes to Linear and GitHub, and pushes, still ask in the Inbox.",
     "codexAsks": "{agent} asks before it runs anything outside its sandbox, except what your own Codex rules allow. Its asks come to the Inbox.",
     "codexAuto": "{agent} starts as in Manual: it asks before it runs anything outside its sandbox, except what your own Codex rules allow. Its asks come to the Inbox.",
     "codexManagedNever": "{agent} runs without Codex’s asks, so the Inbox gets none from it. An administrator sets {setting}.",

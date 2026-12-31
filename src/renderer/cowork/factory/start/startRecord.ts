@@ -72,6 +72,11 @@ export type StartRecordState =
   | { readonly kind: 'refused'; readonly refusal: LaunchRefusal }
   | { readonly kind: 'held'; readonly held: HeldBy };
 
+/* While a start waits on checks or repositories, its card still lets the
+   person change sign-in. Keep the family beside the version the click
+   named. Only the version goes into the launch request. */
+export type StartRecordPick = FactoryStartPick & { readonly model_alias?: string };
+
 /* The hand-off a start is for, and the pick it starts on. */
 export interface StartOf {
   readonly ask_id: string;
@@ -81,7 +86,7 @@ export interface StartOf {
   readonly store_epoch: number | undefined;
   readonly work_item_id: string | null;
   readonly agent: FlowAgent;
-  readonly pick: FactoryStartPick;
+  readonly pick: StartRecordPick;
   /* The person chose `pick`: it isn't the one the ask proposes (isOwnPick),
      or a coordinator's proposal starts the hand-off on it. */
   readonly own_pick: boolean;
@@ -379,14 +384,14 @@ export function failedInGit(record: StartRecord | null): boolean {
    ended without the agent, or null. An ask that has opened again on other
    repositories keeps it from its first render, before followStarts moves the
    record. */
-export function keptStartPick(ask: FactoryAsk): FactoryStartPick | null {
+export function keptStartPick(ask: FactoryAsk): StartRecordPick | null {
   const record = entries.get(ask.ask_id)?.record;
   if (!record?.own_pick || otherStore(ask, record)) return null;
   return record.opened_seq === ask.opened_seq || (newerThan(ask, record) && carriesPick(record, ask)) ? record.pick : null;
 }
 
 /* The same, as every copy of the ask's card reads it. */
-export function useKeptStartPick(ask: FactoryAsk | null): FactoryStartPick | null {
+export function useKeptStartPick(ask: FactoryAsk | null): StartRecordPick | null {
   return useSyncExternalStore(subscribe, () => (ask ? keptStartPick(ask) : null));
 }
 
