@@ -38,7 +38,7 @@ import { DraftPrFailureText, DraftPrLines } from './DraftPrLines';
 import { PermissionChoices, PermissionRequest } from './PermissionChoices';
 import { AutoTag, autoTagKind, TaggedLine } from './AutoTag';
 import type { OpenLibraryTab } from '../library/LibraryPage';
-import { saveOpenPageEdit } from '../library/PageEditor';
+import { hasOpenClash, saveOpenPageEdit } from '../library/PageEditor';
 import { formatMegabytes } from '../library/sourcePages';
 import { AnswerNotSent, AskAnswerRefused, findingsWriteRefused, startDraftRefusal } from './useFactoryAsks';
 import { QuestionHunks } from './QuestionHunks';
@@ -275,8 +275,9 @@ const withdrawalLabels = new Map([
    code's name (START_DRAFT_SIGN_OFF_REFUSALS). So does each code with which
    the sidecar refuses a Linear card's approval (LINEAR_ANSWER_REFUSALS), and
    a ticket's card has its own words for `linear_changed`, since it follows
-   the User story and can go again. `storyUnsaved` sent nothing: the window
-   holds an edit of the User story that didn't save first (send). */
+   the User story and can go again. `storyClash` and `storyUnsaved` sent
+   nothing: the window holds an edit of the User story that didn't save first
+   (send), because it clashes with a newer version or for another reason. */
 const failureMessages = {
   notSent: 'asks.answerFailed',
   itemStarted: 'asks.notNowItemStarted',
@@ -293,6 +294,7 @@ const failureMessages = {
   linear_changed: 'asks.linear.refusals.linear_changed',
   ticket_changed: 'asks.linear.refusals.ticket_changed',
   linear_text_refused: 'asks.linear.refusals.linear_text_refused',
+  storyClash: 'handoff.storyClash',
   storyUnsaved: 'handoff.storyUnsaved',
 } as const;
 type AnswerFailure = keyof typeof failureMessages;
@@ -300,7 +302,7 @@ type AnswerFailure = keyof typeof failureMessages;
    refusals that stand: a row's Details shows them, with what the user can
    do instead. A refused Sign off of Plan's draft stands until the user
    fixes the User story, and its Sign off stays on for that try. */
-const RESENDABLE_FAILURES: ReadonlySet<AnswerFailure> = new Set(['notSent', 'moreTime', 'storyUnsaved']);
+const RESENDABLE_FAILURES: ReadonlySet<AnswerFailure> = new Set(['notSent', 'moreTime', 'storyClash', 'storyUnsaved']);
 const PAGE_FILE_REASONS = new Set(['page_file_unreadable', 'page_file_link', 'page_file_too_large', 'page_file_not_text']);
 
 /* The message of a failed answer. Two of Plan's refused Sign offs name
@@ -957,15 +959,15 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
      what Retry does with the same answer: send it again, sign off again with
      the next agent's start, or stop here again with the close. Each answer
      replaces the Stop here failure an earlier try of the ask left. Plan's
-     Sign off or Stop here first saves an open edit of the User story, and
-     waits for the save of one that just closed. The sidecar then keeps the
-     edit as a version, and opens the sign-off again with the line that says
-     the plan replaces it (ReplacesEditLine). A ticket's Create saves the edit
-     too. A save that lands moves the page past the `story_version` the click
-     names, so the sidecar answers `linear_changed`, and the card shows the new
-     text and waits for another click. An edit that can't save sends nothing.
-     Neither does a Create while the edit waits beside a newer version: its
-     save would leave that version's lines out of the ticket. */
+     Sign off or Stop here first saves an open edit of the User story, with
+     any newer version on its way into it, and waits for the save of one that
+     just closed. The sidecar then keeps the edit as a version, and opens the
+     sign-off again with the line that says the plan replaces it
+     (ReplacesEditLine). A ticket's Create saves the edit too. A save that
+     lands moves the page past the `story_version` the click names, so the
+     sidecar answers `linear_changed`, and the card shows the new text and waits
+     for another click. An edit that can't save, as while it clashes with a
+     newer version, sends nothing, and the card says why. */
   async function send(body: AskAnswer, intent: SentAnswer['intent'] = 'send'): Promise<boolean> {
     if (!sendable()) return false;
     const answer: SentAnswer = { body, intent };
@@ -976,8 +978,8 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
     dropStopHereFailure(ask.ask_id);
     try {
       const story = storyToSave(ask, answer, inboxSnapshot);
-      if (story && !await saveOpenPageEdit(story, { overNewer: !ask.linear_write })) {
-        setFailure('storyUnsaved');
+      if (story && !await saveOpenPageEdit(story)) {
+        setFailure(hasOpenClash(story) ? 'storyClash' : 'storyUnsaved');
         keepAnswerFocus();
         return false;
       }

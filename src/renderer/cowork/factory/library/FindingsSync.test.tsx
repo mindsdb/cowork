@@ -214,7 +214,8 @@ it.each(['delayed', 'failed'])('compares saved versions while a stale page refre
     await act(async () => { finish(Response.json(store.current)); });
     await waitFor(() => expect(screen.getByRole('button', { name: 'Apply my change' })).toBeEnabled());
   }
-  expect(store.versionReads).toEqual([3, 2]);
+  /* The comparison reads both versions, and the editor reads the one it joins. */
+  expect(store.versionReads).toEqual([3, 2, 3]);
 });
 
 it('groups separate changes, navigates between them and scopes the only choice to all of them', async () => {
@@ -387,7 +388,8 @@ it('syncs a findings document now, and shows the edit made in Linear', async () 
   const store = server(linked);
   vi.mocked(retryFindingsSync).mockImplementation(async () => {
     store.state = { ...linked, common_version: 2 };
-    store.current = { ...page, version: 2, head_version: 2, body_markdown: 'Edited in Linear.' };
+    store.localBody = 'Edited in Linear.';
+    store.current = { ...page, version: 2, head_version: 2, body_markdown: store.localBody };
     return store.state;
   });
   render(<LibraryPage {...props} summary={page} opened={page} />);

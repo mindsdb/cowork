@@ -172,6 +172,7 @@
     },
     "signOffStarts": "Valider « {agent} » et lancer « {next} »",
     "replacesEdit": "La user story a changé pendant que « {agent} » travaillait. Si vous validez, le plan la remplace, et cette version reste dans « Versions ».",
+    "storyClash": "Une version plus récente de la user story est en conflit avec votre modification : Cowork n’a donc rien envoyé. Ouvrez la user story et choisissez le texte à garder, puis réessayez.",
     "storyUnsaved": "Votre modification de la user story n’est pas enregistrée : Cowork n’a donc rien envoyé. Ouvrez la user story pour en voir la raison, puis réessayez.",
     "nextPicks": "Choix pour « {agent} » : {picks}",
     "nextPicksTitle": "Choix pour « {agent} »",
@@ -296,6 +297,8 @@
     },
     "todo": {
       "noteUnreadable": "Impossible de lire la note de cet élément à faire. Réessayez.",
+      "noteClash": "Une version plus récente de la note de cet élément à faire est en conflit avec votre modification, donc rien n’a démarré. Choisissez le texte à garder, puis cliquez sur Démarrer.",
+      "noteUnsaved": "Votre modification de la note de cet élément à faire n’est pas enregistrée, donc rien n’a démarré. Consultez la note pour en voir la raison, puis cliquez sur Démarrer.",
       "modeChanged": "Le mode de cet élément à faire a changé après que la page l’a affiché, donc rien n’a démarré. Vérifiez le mode, puis cliquez sur Démarrer."
     },
     "editInSkills": "Modifier dans Compétences",
@@ -1599,7 +1602,8 @@
       "coordinator": "Le coordinateur n’a pas démarré, donc vos notes restent dans le panier. Ouvrez la page du coordinateur pour le démarrer.",
       "coordinatorStarting": "Le coordinateur démarre encore, donc vos notes restent dans le panier. Envoyez à nouveau dès qu’il est prêt.",
       "coordinatorReplacing": "Le coordinateur est en cours de remplacement, donc vos notes restent dans le panier. Terminez le remplacement sur la page du coordinateur, puis envoyez à nouveau.",
-      "pageNewer": "Une version plus récente de cette page est en attente, donc rien n’a été envoyé. Fusionnez-la d’abord, puis renvoyez.",
+      "pageClash": "Une version plus récente de cette page est en conflit avec votre brouillon, donc rien n’a été envoyé. Choisissez le texte à garder, puis renvoyez.",
+      "pageNewer": "Une version plus récente de cette page n’est pas encore fusionnée avec votre brouillon, donc rien n’a été envoyé. Vérifiez le brouillon, puis renvoyez.",
       "pageUnsaved": "La page n’a pas été enregistrée, donc rien n’a été envoyé. Enregistrez-la, puis renvoyez.",
       "wordsChanged": "Les mots de ces notes ont changé sur la page, donc rien n’a été envoyé."
     },
@@ -1730,7 +1734,8 @@
       "todo": "À faire"
     },
     "draft": {
-      "newer": "Une version plus récente de cette page est en attente. Fusionnez-la d’abord, puis réessayez.",
+      "clash": "Une version plus récente de cette page est en conflit avec votre brouillon, donc rien n’a été ajouté. Choisissez le texte à garder, puis réessayez.",
+      "newer": "Une version plus récente de cette page n’est pas encore fusionnée avec votre brouillon, donc rien n’a été ajouté. Vérifiez le brouillon, puis réessayez.",
       "failed": "La page n’a pas été enregistrée, donc rien n’a été ajouté. Réessayez."
     }
   },

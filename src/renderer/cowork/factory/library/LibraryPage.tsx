@@ -443,7 +443,7 @@ function Description({
               the whole document as one, with the cards under it. */}
           <div className={diff ? 'hidden' : 'flex min-w-0 flex-col'}>{edit.body}</div>
           {edit.statusText}
-          <StatusRegion lines={edit.afterBody} />
+          <StatusRegion lines={edit.spoken} />
         </> : !diff && (opening ? <span role="status">{t('loading')}</span> : <LibraryImageContext.Provider value={pageImages}>
           <MarkdownContent text={page.body_markdown} reader readerPageId={pageId} onLibraryLink={openNoteLink} />
         </LibraryImageContext.Provider>)}
@@ -467,7 +467,7 @@ function Description({
     </div>;
   }
   return editing ? <PageEditSession page={editing.page} headVersion={page.version} agent={null} writerSessionId={null}
-    connected={connected} focusOnOpen={false} visible={visible} takesImages="note" livePreview followsNewer savesRestoredDraft
+    connected={connected} focusOnOpen={false} visible={visible} covered={diff !== null} takesImages="note" savesRestoredDraft
     idleMs={IN_PLACE_IDLE_MS} onLibraryLink={openNoteLink} readerPageId={pageId} latest={page}
     tray={host.readerTray({
       canPlaceThreads: !failed && diff === null && history === null && visible, stacksThreads: true,
@@ -969,7 +969,7 @@ function MarkdownPage({
             lines={!editView.mark && saved?.version === editView.baseVersion ? [...statusLines, ...editView.notices] : editView.notices} />
           <div className="mt-3 flex min-h-0 flex-1 flex-col select-text">
             {editView.body}
-            <StatusRegion className="mt-2.5 shrink-0" lines={editView.afterBody} />
+            <StatusRegion lines={editView.spoken} />
           </div>
         </div>
         {outline && <PageOutline current={outline.current === null ? null : String(outline.current)}
@@ -1062,8 +1062,8 @@ function MarkdownPage({
     ? <ProjectFileLinkContext.Provider value={renderFile}>
       <PageEditSession page={editing.page} agent={agent || null}
         headVersion={knownVersion} history={versionList}
-        writerSessionId={summary.writer_session_id} connected={connected} visible={visible && view === 'page'} focusOnOpen={false}
-        takesImages="page" livePreview followsNewer idleMs={IN_PLACE_IDLE_MS} sourceMode={sourceMode}
+        writerSessionId={summary.writer_session_id} connected={connected} visible={visible && view === 'page'} covered={diff !== null} focusOnOpen={false}
+        takesImages="page" idleMs={IN_PLACE_IDLE_MS} sourceMode={sourceMode}
         onLibraryLink={openLink} readerPageId={summary.page_id} navigationTarget={navigationTarget} onScrollPosition={reportScroll}
         tray={pageTray(page ?? editing.page, diff === null && !history && view === 'page')} latest={page} handle={editHandle}
         onBodyShown={() => setDiff(null)} onFinished={outcome => showReader(outcome, editing.page, editing.claim)}>

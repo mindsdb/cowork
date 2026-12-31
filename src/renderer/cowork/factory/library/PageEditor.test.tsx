@@ -129,6 +129,7 @@ const pastedThenSent = shownTwice('p62');
 const archivedRecovery = shownTwice('p63');
 const pastedThenLanded = shownTwice('p66');
 const pastedThenDiscarded = shownTwice('p37');
+const pastedUnderClash = shownTwice('p67');
 /* The same for an image dropped on the editor. */
 const droppedThenSaved = shownTwice('p43');
 const droppedThenClosed = shownTwice('p44');
@@ -232,7 +233,7 @@ afterEach(async () => {
     ordered, idleSaved, retrySaved, retryMerged, lostMerged, sharedNote, closedTab, backedOut, tabKept, pastedInto,
     otherBarClicked, pastedThenSaved, pastedThenClosed,
     pastedThenReadOnly, pastedThenArchived, pastedThenSent, archivedRecovery,
-    pastedThenDiscarded, pastedThenMerged, outlined, outlineRevealed, outlineUnderDiff, droppedThenSaved, droppedThenClosed,
+    pastedThenDiscarded, pastedUnderClash, pastedThenMerged, outlined, outlineRevealed, outlineUnderDiff, droppedThenSaved, droppedThenClosed,
     droppedThenDiscarded, droppedThenMerged, describedPaste, describedDrop, describedRefusal, describedStart,
     previewWalked, previewTyped, previewDropped, previewDragged, previewLinked, previewSources, previewMerged, previewRule,
     previewYaml, previewHeadingTyped, previewHeadingsUnmade, previewIdleWalk, basePublished, baseHandedOver,
@@ -368,16 +369,18 @@ function lines(given: StatusLine[]) {
 
 /* The session as a page hosts it: the bar's save text, the status region
    with the notices, the body, and the status region after it with the lines
-   about the last save. `takesImages` is `page` for a Library page's own edit. */
+   that only a screen reader gets, as a User story's edit, which saves an
+   untouched restored draft by itself. `takesImages` is `page` for a Library
+   page's own edit. */
 function session(page: PageDetail, headVersion: number, agent: string | null = 'Build', takesImages?: ImageEditor) {
   return <PageEditSession page={page} headVersion={headVersion} agent={agent} writerSessionId={BUILD.id} connected
-    takesImages={takesImages} onFinished={() => {}}>
+    takesImages={takesImages} savesRestoredDraft onFinished={() => {}}>
     {edit => <div>
       <div data-testid="bar">{edit.statusText}</div>
       <div role="status">{lines(edit.notices)}</div>
       <span data-testid="base">{edit.baseVersion}</span>
       {edit.body}
-      <div role="status">{lines(edit.afterBody)}</div>
+      <div role="status">{lines(edit.spoken)}</div>
     </div>}
   </PageEditSession>;
 }
@@ -556,16 +559,15 @@ it('marks a change unsaved, and says Saved only after the save returns', async (
   render(session(pageDetail(note, 1, NOTE_5), 1));
   const view = await openEditor();
   append(view, 'Check the logs.\n');
-  expect(bar()).toHaveTextContent('Unsaved changes');
+  expect(bar()).toHaveTextContent('Saving…');
 
   let release = () => {};
   state.saveWait = new Promise(resolve => { release = resolve; });
   pressSave();
-  expect(await within(bar()).findByText('Saving…')).toBeInTheDocument();
   await waitFor(() => expect(state.saves).toEqual([{ base_version: 1, body_markdown: NOTE_5 + 'Check the logs.\n' }]));
   expect(bar()).not.toHaveTextContent('Saved');
   await act(async () => { release(); });
-  expect(await within(bar()).findByText('Saved, version 2')).toBeInTheDocument();
+  expect(await within(bar()).findByText('Saved')).toBeInTheDocument();
   pressSave();
   await settle();
   expect(state.saves).toHaveLength(1);
@@ -729,8 +731,7 @@ it.each<[string, number | 'network', string]>([
 it.each([
   [507, retryMerged, 'Not saved: the disk is full'],
   ['network', lostMerged, 'Not saved: Cowork can’t reach the Library'],
-] as const)('offers Merge instead of retrying the old body after a %s failure', async (failure, summary, message) => {
-  const user = userEvent.setup();
+] as const)('joins the newer version after a %s failure, and saves both texts instead of the old body again', async (failure, summary, message) => {
   const state = sidecar(summary, ['Title\n\nBody\n']);
   state.failures = [failure];
   const page = render(<LibraryPage {...pageProps} summary={summary} />);
@@ -742,9 +743,6 @@ it.each([
 
   agentSaves(state, 'Title\n\nBuild\n', { actor: BUILD, base: 1 });
   page.rerender(<LibraryPage {...pageProps} summary={{ ...summary, head_version: 2 }} refreshRead={1} />);
-  const merge = await screen.findByRole('button', { name: 'Merge' });
-  expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
-  await user.click(merge);
   await waitFor(() => expect(editor.state.sliceDoc()).toBe('Mine\n\nBuild\n'));
   page.unmount();
   await settledPageSaves(summary.page_id);
@@ -755,23 +753,20 @@ it.each([
   expect(state.versions.slice(1).map(version => version.body)).toEqual(['Title\n\nBuild\n', 'Mine\n\nBuild\n']);
 });
 
-it('keeps editing when a save races an agent and names both versions', async () => {
-  const user = userEvent.setup();
+it('takes in the version its save raced, with no line about it, and saves both texts', async () => {
   const state = sidecar(findings, [PAGE_1]);
   render(<LibraryPage {...pageProps} summary={findings} />);
-  append(await openEditor(), '\nMine.\n');
+  const view = await openEditor();
+  append(view, '\nMine.\n');
   agentSaves(state, 'Version 2 of the page.\n');
-  const additions = watchAdditions();
   pressSave();
-  const line = await screen.findByText('2 versions were saved at once, 2 and 3. Both are kept.');
-  /* The line arrives in the status region after the region is in the
-     page, so a screen reader reads it. */
-  expect(additions.addedInto(regionOf(line))).toBe(true);
-  additions.stop();
-  expect(editorView().state.sliceDoc()).toBe(PAGE_1 + '\nMine.\n');
-  expect(state.saves).toEqual([{ base_version: 1, body_markdown: PAGE_1 + '\nMine.\n' }]);
-  await user.click(screen.getByRole('button', { name: 'Show the diff' }));
-  expect(await screen.findByRole('region', { name: 'Version 2 and version 3' })).toBeInTheDocument();
+  await waitFor(() => expect(view.state.sliceDoc()).toBe('Version 2 of the page.\n\nMine.\n'));
+  expect(screen.queryByText(/saved at once/)).toBeNull();
+  pressSave();
+  await waitFor(() => expect(state.saves).toEqual([
+    { base_version: 1, body_markdown: PAGE_1 + '\nMine.\n' },
+    { base_version: 3, body_markdown: 'Version 2 of the page.\n\nMine.\n' },
+  ]));
 });
 
 it('keeps the read-only status line in place when a diff opens and closes', async () => {
@@ -1107,7 +1102,7 @@ it('saves a draft after two minutes without a change', async () => {
   await act(() => vi.advanceTimersByTimeAsync(100));
   vi.useRealTimers();
   await waitFor(() => expect(state.saves).toEqual([{ base_version: 1, body_markdown: NOTE_5 + 'One.\n' }]));
-  expect(await within(bar()).findByText('Saved, version 2')).toBeInTheDocument();
+  expect(await within(bar()).findByText('Saved')).toBeInTheDocument();
 });
 
 it.each<[string, number | 'network', string]>([
@@ -1124,7 +1119,7 @@ it.each<[string, number | 'network', string]>([
   expect(await within(bar()).findByText(line)).toBeInTheDocument();
   expect(view.state.sliceDoc()).toBe(NOTE_5 + 'Kept.\n');
   await user.click(within(bar()).getByRole('button', { name: 'Retry' }));
-  expect(await within(bar()).findByText('Saved, version 2')).toBeInTheDocument();
+  expect(await within(bar()).findByText('Saved')).toBeInTheDocument();
   expect(state.saves).toEqual([
     { base_version: 1, body_markdown: NOTE_5 + 'Kept.\n' }, { base_version: 1, body_markdown: NOTE_5 + 'Kept.\n' },
   ]);
@@ -1161,7 +1156,7 @@ it('restores a draft with its notice as unsaved, and Discard opens the page\'s t
   await user.click(within(noticeRegion()).getByRole('button', { name: 'Discard' }));
   await waitFor(() => expect(editorView().state.sliceDoc()).toBe(NOTE_5));
   expect(noticeRegion()).toBeEmptyDOMElement();
-  expect(bar()).toHaveTextContent(/^$/);
+  expect(bar()).toHaveTextContent(/^Saved$/);
   expect(localStorage.getItem('cowork:library-page-draft:note-1:1')).toBeNull();
   cleanup();
   await new Promise(resolve => { setTimeout(resolve, 0); });
@@ -1207,7 +1202,7 @@ it('saves a restored draft the user leaves untouched on Cmd-S, once, and drops i
   render(session(pageDetail(note, 1, NOTE_5), 1));
   await openEditor();
   pressSave();
-  expect(await within(bar()).findByText('Saved, version 2')).toBeInTheDocument();
+  expect(await within(bar()).findByText('Saved')).toBeInTheDocument();
   expect(noticeRegion()).toBeEmptyDOMElement();
   cleanup();
   await new Promise(resolve => { setTimeout(resolve, 0); });
@@ -1266,67 +1261,54 @@ it('clears a draft that holds its base version\'s text, with no notice', async (
   const view = await openEditor();
   expect(view.state.sliceDoc()).toBe(NOTE_5);
   expect(noticeRegion()).toBeEmptyDOMElement();
-  expect(bar()).toHaveTextContent(/^$/);
+  expect(bar()).toHaveTextContent(/^Saved$/);
   await waitFor(() => expect(localStorage.getItem('cowork:library-page-draft:note-1:1')).toBeNull());
 });
 
-it('restores a draft on an older version on that version, and saves it from there', async () => {
-  const state = sidecar(note, ['One.\n', 'Two.\n', 'Three.\n', 'Four.\n', NOTE_5]);
-  storedDraft(note, 3, 'Three, edited.\n', Date.now() - 60_000);
-  render(session(pageDetail(note, 5, NOTE_5), 5));
+/* A draft of version 3, with the user's title. Version 5 changed another
+   paragraph since, so both texts fit into one. */
+const OLDER = ['One.\n', 'Two.\n', NOTE_5, NOTE_5 + 'By a later run.\n', NOTE_6];
+const OLDER_DRAFT = NOTE_5.replace('# Fix login', '# Fix login on Safari');
+const OLDER_JOINED = NOTE_6.replace('# Fix login', '# Fix login on Safari');
+
+it('restores a draft on an older version, joins the newest one into it, and saves both on Cmd-S', async () => {
+  const state = sidecar(note, OLDER);
+  storedDraft(note, 3, OLDER_DRAFT, Date.now() - 60_000);
+  render(<LibraryPage {...pageProps} summary={note} />);
   const view = await openEditor();
-  expect(view.state.sliceDoc()).toBe('Three, edited.\n');
-  expect(screen.getByTestId('base')).toHaveTextContent('3');
-  expect(await screen.findByText('Build saved version 5 while you were editing.')).toBeInTheDocument();
+  await waitFor(() => expect(view.state.sliceDoc()).toBe(OLDER_JOINED));
+  expect(await screen.findByText(/^Unsaved draft restored/)).toBeInTheDocument();
+  expect(state.saves).toEqual([]);
   pressSave();
-  await waitFor(() => expect(state.saves).toEqual([{ base_version: 3, body_markdown: 'Three, edited.\n' }]));
-  expect(await screen.findByText('2 versions were saved at once, 5 and 6. Both are kept.')).toBeInTheDocument();
+  await waitFor(() => expect(state.saves).toEqual([{ base_version: 5, body_markdown: OLDER_JOINED }]));
+  expect(await screen.findByText('Saved')).toBeInTheDocument();
+  expect(screen.queryByText(/^Unsaved draft restored/)).toBeNull();
+  expect(screen.queryByText(/saved at once/)).toBeNull();
 });
 
-/* An untouched restored draft on a base behind the head saves itself as the
-   head on every trigger, as any draft does: the save keeps the head it
-   raced one version back, and the page names both. The newer-version line
-   with Merge shows until then. */
-it('saves an untouched restored draft on an older version as the new head after two minutes, and names both versions', async () => {
-  const state = sidecar(note, ['One.\n', 'Two.\n', 'Three.\n', 'Four.\n', NOTE_5]);
-  storedDraft(note, 3, 'Three, edited.\n', Date.now() - 60_000);
+it('saves an untouched restored draft on an older version with the newest one after two minutes', async () => {
+  const state = sidecar(note, OLDER);
+  storedDraft(note, 3, OLDER_DRAFT, Date.now() - 60_000);
   /* Faked from the start, so the restored draft's timer runs out below. */
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
-  render(session(pageDetail(note, 5, NOTE_5), 5));
-  await openEditor();
-  expect(await screen.findByText('Build saved version 5 while you were editing.')).toBeInTheDocument();
+  render(session(pageDetail(note, 5, NOTE_6), 5));
+  const view = await openEditor();
+  await waitFor(() => expect(view.state.sliceDoc()).toBe(OLDER_JOINED));
+  await act(() => vi.advanceTimersByTimeAsync(IDLE_MS / 2));
   expect(state.saves).toEqual([]);
-  await act(() => vi.advanceTimersByTimeAsync(IDLE_MS + 100));
+  await act(() => vi.advanceTimersByTimeAsync(IDLE_MS / 2 + 100));
   vi.useRealTimers();
-  await waitFor(() => expect(state.saves).toEqual([{ base_version: 3, body_markdown: 'Three, edited.\n' }]));
-  expect(await screen.findByText('2 versions were saved at once, 5 and 6. Both are kept.')).toBeInTheDocument();
-  expect(state.versions.map(stored => stored.body).slice(-2)).toEqual([NOTE_5, 'Three, edited.\n']);
+  await waitFor(() => expect(state.saves).toEqual([{ base_version: 5, body_markdown: OLDER_JOINED }]));
 });
 
-it('allows explicit Cmd-S for an older restored draft and names both versions', async () => {
-  const state = sidecar(note, ['One.\n', 'Two.\n', 'Three.\n', 'Four.\n', NOTE_5]);
-  storedDraft(note, 3, 'Three, edited.\n', Date.now() - 60_000);
-  render(<LibraryPage {...pageProps} summary={note} />);
-  expect((await openEditor()).state.sliceDoc()).toBe('Three, edited.\n');
-  /* The work item's note has no writer, so the line names the version's session. */
-  expect(await screen.findByText(/ saved version 5 while you were editing\.$/)).toBeInTheDocument();
-  expect(screen.getByText('Not saved: a newer version is available')).toBeInTheDocument();
-  pressSave();
-  await waitFor(() => expect(state.saves).toEqual([{ base_version: 3, body_markdown: 'Three, edited.\n' }]));
-  expect(await screen.findByText('2 versions were saved at once, 5 and 6. Both are kept.')).toBeInTheDocument();
-  expect(state.versions.map(stored => stored.body).slice(-2)).toEqual([NOTE_5, 'Three, edited.\n']);
-});
-
-it('saves an untouched restored draft on an older version as the new head when the page closes', async () => {
-  const state = sidecar(note, ['One.\n', 'Two.\n', 'Three.\n', 'Four.\n', NOTE_5]);
-  storedDraft(note, 3, 'Three, edited.\n', Date.now() - 60_000);
-  const page = render(session(pageDetail(note, 5, NOTE_5), 5));
-  await openEditor();
-  expect(await screen.findByText('Build saved version 5 while you were editing.')).toBeInTheDocument();
+it('saves an untouched restored draft on an older version with the newest one when the page closes', async () => {
+  const state = sidecar(note, OLDER);
+  storedDraft(note, 3, OLDER_DRAFT, Date.now() - 60_000);
+  const page = render(session(pageDetail(note, 5, NOTE_6), 5));
+  const view = await openEditor();
+  await waitFor(() => expect(view.state.sliceDoc()).toBe(OLDER_JOINED));
   page.unmount();
-  await waitFor(() => expect(state.saves).toEqual([{ base_version: 3, body_markdown: 'Three, edited.\n' }]));
-  await settle();
-  expect(state.versions.map(stored => stored.body).slice(-2)).toEqual([NOTE_5, 'Three, edited.\n']);
+  await waitFor(() => expect(state.saves).toEqual([{ base_version: 5, body_markdown: OLDER_JOINED }]));
 });
 
 it('keeps an outside version and a typed description when the work item rereads the note mid-edit', async () => {
@@ -1338,14 +1320,11 @@ it('keeps an outside version and a typed description when the work item rereads 
   append(editor, '\nTyped in the work item.');
   agentSaves(state, 'First sentence.\n\nOutside line.', { actor: { kind: 'external', id: null } });
   page.rerender(<WorkItemDescription notesPageId={itemNote.page_id} caption="shared" fileRead={2} />);
-  expect(await screen.findByText('An edit outside Cowork saved version 2 while you were editing.')).toBeInTheDocument();
+  const both = 'First sentence.\nTyped in the work item.\n\nOutside line.';
+  await waitFor(() => expect(editor.state.sliceDoc()).toBe(both));
   expect(editorView()).toBe(editor);
-  expect(editor.state.sliceDoc()).toBe('First sentence.\nTyped in the work item.');
-  expect(screen.getByRole('button', { name: 'Show diff' })).toBeVisible();
-  expect(screen.getByRole('button', { name: 'Merge' })).toBeVisible();
   pressSave();
-  expect(await screen.findByText('2 versions were saved at once, 2 and 3. Both are kept.')).toBeInTheDocument();
-  expect(state.saves).toEqual([{ base_version: 1, body_markdown: 'First sentence.\nTyped in the work item.' }]);
+  await waitFor(() => expect(state.saves).toEqual([{ base_version: 2, body_markdown: both }]));
   await user.click(screen.getByRole('button', { name: 'Versions' }));
   const panel = await screen.findByRole('complementary', { name: 'Versions' });
   const saved = (await within(panel).findByText('Version 3')).closest('li')!;
@@ -1354,8 +1333,7 @@ it('keeps an outside version and a typed description when the work item rereads 
   expect(within(outside).getByText('Your editor · changed outside Cowork', { exact: true })).toBeVisible();
 });
 
-it('opens a User story, names the agent\'s new version by its label, and Merge keeps both texts on the new base', async () => {
-  const user = userEvent.setup();
+it('joins an agent\'s version of a User story beside the user\'s line, marks it with the agent\'s label, and saves both', async () => {
   const state = sidecar(note, ['One.\n', 'Two.\n', 'Three.\n', 'Four.\n', NOTE_5]);
   /* The work item's note as the Library lists it: no writer, so a version
      names the agent that saved it. */
@@ -1364,85 +1342,16 @@ it('opens a User story, names the agent\'s new version by its label, and Merge k
   append(view, 'Check the logs.\n');
   agentSaves(state, NOTE_6, { actor: START, actorName: 'start-work-12', flowAgent: 'start_work' });
   page.rerender(<LibraryPage {...pageProps} summary={{ ...note, head_version: 6 }} />);
-  expect(await screen.findByText('Plan saved version 6 while you were editing.')).toBeInTheDocument();
-  /* The line takes no role of its own: the two regions are the page's. */
-  expect(screen.getAllByRole('status')).toHaveLength(2);
-  expect(noticeRegion()).toHaveTextContent('Plan saved version 6 while you were editing.');
-
-  await user.click(screen.getByRole('button', { name: 'Show diff' }));
-  expect(await screen.findByRole('heading', { name: 'Version 5 · you' })).toBeInTheDocument();
-  expect(screen.getByRole('heading', { name: 'Version 6 · Plan' })).toBeInTheDocument();
-  /* The board draws the editor's diff with no close button: Show diff closes
-     it again. */
-  expect(screen.queryByRole('button', { name: 'Close the diff' })).toBeNull();
-  expect(screen.getByRole('button', { name: 'Show diff' })).toHaveAttribute('aria-pressed', 'true');
-  await user.click(screen.getByRole('button', { name: 'Show diff' }));
-  expect(screen.queryByRole('heading', { name: 'Version 5 · you' })).toBeNull();
-  expect(screen.getByRole('button', { name: 'Show diff' })).toHaveAttribute('aria-pressed', 'false');
-  /* The editor takes focus back, so Cmd-S still saves. */
-  await waitFor(() => expect(screen.getByRole('textbox', { name: 'Markdown' })).toHaveFocus());
-
-  await user.click(screen.getByRole('button', { name: 'Merge' }));
   await waitFor(() => expect(view.state.sliceDoc()).toBe(NOTE_6 + 'Check the logs.\n'));
-  await waitFor(() => expect(screen.queryByText('Plan saved version 6 while you were editing.')).toBeNull());
+  expect(view.contentDOM.querySelector('.library-changed__label')).toHaveTextContent(/^Plan, /);
+  expect(screen.getAllByRole('status')).toHaveLength(2);
+  for (const region of screen.getAllByRole('status')) expect(region).toBeEmptyDOMElement();
+  expect(screen.queryByRole('button', { name: 'Show diff' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Merge' })).toBeNull();
   expect(screen.getByText('Saving…')).toBeInTheDocument();
-  /* Merge's button went with the bar, and the editor has focus again, so
-     the person's Cmd-S reaches it. */
-  await waitFor(() => expect(screen.getByRole('textbox', { name: 'Markdown' })).toHaveFocus());
-  pressSaveWhereFocused();
+  pressSave();
   await waitFor(() => expect(state.saves).toEqual([{ base_version: 6, body_markdown: NOTE_6 + 'Check the logs.\n' }]));
   expect(await screen.findByText('Saved')).toBeInTheDocument();
-  expect(screen.queryByText(/saved at once/)).toBeNull();
-});
-
-it('stops Merge on a line both sides changed and opens the clash view in the editor\'s place', async () => {
-  const user = userEvent.setup();
-  const state = sidecar(note, ['One.\n', 'Two.\n', 'Three.\n', 'Four.\n', NOTE_5]);
-  const page = render(session(pageDetail(note, 5, NOTE_5), 5));
-  const view = await openEditor();
-  replace(view, 'The cookie parser throws.', 'The cookie parser throws twice.');
-  agentSaves(state, NOTE_6);
-  page.rerender(session(pageDetail(note, 5, NOTE_5), 6));
-  await user.click(await screen.findByRole('button', { name: 'Merge' }));
-  expect(await screen.findByText('Merge stopped: you and Build changed the same lines. Each clash is marked.'))
-    .toBeInTheDocument();
-  expect(screen.getByRole('heading', { name: 'Your draft' })).toBeInTheDocument();
-  expect(screen.getByRole('heading', { name: 'Version 6 · Build' })).toBeInTheDocument();
-  /* The draft stays as the user left it, on its base, in the hidden editor. */
-  const editor = screen.getByRole('textbox', { name: 'Markdown' });
-  expect(editor.closest('.hidden')).not.toBeNull();
-  expect(view.state.sliceDoc()).toBe(NOTE_5.replace('throws.', 'throws twice.'));
-  expect(screen.getByTestId('base')).toHaveTextContent('5');
-  await user.click(screen.getByRole('button', { name: 'Back to the draft' }));
-  expect(screen.queryByRole('heading', { name: 'Your draft' })).toBeNull();
-  expect(editor.closest('.hidden')).toBeNull();
-  await waitFor(() => expect(editor).toHaveFocus());
-  pressSaveWhereFocused();
-  await waitFor(() => expect(state.saves).toEqual([
-    { base_version: 5, body_markdown: NOTE_5.replace('throws.', 'throws twice.') },
-  ]));
-});
-
-it('takes in an agent\'s version on Merge with nothing unsaved, and leaves nothing to save', async () => {
-  const user = userEvent.setup();
-  const state = sidecar(note, ['One.\n', 'Two.\n', 'Three.\n', 'Four.\n', NOTE_5]);
-  const page = render(session(pageDetail(note, 5, NOTE_5), 5));
-  const view = await openEditor();
-  agentSaves(state, NOTE_6);
-  page.rerender(session(pageDetail(note, 5, NOTE_5), 6));
-  await user.click(await screen.findByRole('button', { name: 'Merge' }));
-  /* A draft with no change opens the newer version in a new document. */
-  await waitFor(() => expect(editorView()).not.toBe(view));
-  expect(editorView().state.sliceDoc()).toBe(NOTE_6);
-  expect(screen.getByTestId('base')).toHaveTextContent('6');
-  expect(bar()).toHaveTextContent(/^$/);
-  await waitFor(() => expect(screen.getByRole('textbox', { name: 'Markdown' })).toHaveFocus());
-  pressSave();
-  await settle();
-  cleanup();
-  await new Promise(resolve => { setTimeout(resolve, 0); });
-  expect(state.saves).toEqual([]);
-  expect(localStorage.getItem('cowork:library-page-draft:note-1:6')).toBeNull();
 });
 
 it('compares a version in Activity\'s place in Edit, and gives the Activity view focus when the diff closes', async () => {
@@ -1460,65 +1369,29 @@ it('compares a version in Activity\'s place in Edit, and gives the Activity view
   expect(await within(versions).findByRole('button', { name: /^Version 1/ })).toBeInTheDocument();
 });
 
-it('closes Activity\'s diff on the Page pill, where Merge takes in the newer version and gives the editor focus back', async () => {
+it('leaves a newer version waiting while Activity\'s diff shows, and joins it on the Page pill', async () => {
   const user = userEvent.setup();
   const state = sidecar(compared, [PAGE_1, 'Version 2 of the page.\n\nA second paragraph.\n']);
   const page = render(<LibraryPage {...pageProps} summary={{ ...compared, head_version: 2 }} />);
   const view = await openEditor();
   replace(view, 'Version 2', 'Version two');
-  agentSaves(state, 'Version 2 of the page.\n\nA second paragraph, by Build.\n');
-  page.rerender(<LibraryPage {...pageProps} summary={{ ...compared, head_version: 3 }} />);
-  expect(await screen.findByText('Build saved version 3 while you were editing.')).toBeInTheDocument();
-
   const versions = await showActivity(user);
   await user.click(await within(versions).findByRole('button', { name: /^Version 1/ }));
   await user.click(within(versions).getByRole('button', { name: 'Compare with yours' }));
-  expect(await within(versions).findByRole('region', { name: 'Version 1 and version 3' })).toBeInTheDocument();
+  expect(await within(versions).findByRole('region', { name: 'Version 1 and version 2' })).toBeInTheDocument();
+  agentSaves(state, 'Version 2 of the page.\n\nA second paragraph, by Build.\n');
+  page.rerender(<LibraryPage {...pageProps} summary={{ ...compared, head_version: 3 }} />);
+  await settle();
+  expect(view.state.sliceDoc()).toBe('Version two of the page.\n\nA second paragraph.\n');
   await user.click(screen.getByRole('tab', { name: 'Page' }));
-  expect(screen.queryByRole('region', { name: 'Version 1 and version 3' })).toBeNull();
-  expect(screen.getByRole('textbox', { name: 'Markdown' })).toBeVisible();
-
-  await user.click(screen.getByRole('button', { name: 'Merge' }));
   await waitFor(() => expect(view.state.sliceDoc()).toBe('Version two of the page.\n\nA second paragraph, by Build.\n'));
-  expect(screen.getByRole('textbox', { name: 'Markdown' }).closest('.hidden')).toBeNull();
-  await waitFor(() => expect(screen.getByRole('textbox', { name: 'Markdown' })).toHaveFocus());
-});
-
-it('keeps both versions when the draft saves before Merge, and says so', async () => {
-  const user = userEvent.setup();
-  const state = sidecar(note, ['One.\n', 'Two.\n', 'Three.\n', 'Four.\n', NOTE_5]);
-  const page = render(session(pageDetail(note, 5, NOTE_5), 5));
-  const view = await openEditor();
-  append(view, 'Check the logs.\n');
-  agentSaves(state, NOTE_6);
-  page.rerender(session(pageDetail(note, 5, NOTE_5), 6));
-  await screen.findByText('Build saved version 6 while you were editing.');
-  pressSave();
-  expect(await screen.findByText('2 versions were saved at once, 6 and 7. Both are kept.')).toBeInTheDocument();
-  /* The raced line reports the last save, so it sits after the body, not over it. */
-  expect(afterBodyRegion()).toHaveTextContent('2 versions were saved at once, 6 and 7. Both are kept.');
-  expect(noticeRegion()).not.toHaveTextContent(/saved at once/);
-  expect(state.saves).toEqual([{ base_version: 5, body_markdown: NOTE_5 + 'Check the logs.\n' }]);
-  expect(screen.queryByText('Build saved version 6 while you were editing.')).toBeNull();
-  expect(within(bar()).getByText('Saved, version 7')).toBeInTheDocument();
-  /* Show the diff opens the race's diff in the editor's place and closes it again. */
-  const showRace = screen.getByRole('button', { name: 'Show the diff' });
-  await user.click(showRace);
-  expect(await screen.findByRole('region', { name: 'Version 6 and version 7' })).toBeInTheDocument();
-  expect(showRace).toHaveAttribute('aria-pressed', 'true');
-  await user.click(showRace);
-  expect(screen.queryByRole('region', { name: 'Version 6 and version 7' })).toBeNull();
-  await waitFor(() => expect(screen.getByRole('textbox', { name: 'Markdown' })).toHaveFocus());
-  /* The next change starts new work, so the line about the last save goes. */
-  append(view, 'More.\n');
-  expect(screen.queryByText(/saved at once/)).toBeNull();
+  expect(screen.getByRole('textbox', { name: 'Markdown' })).toBeVisible();
 });
 
 /* NOTE_5 with the user's title, the line the user's own save keeps. */
 const SAFARI_5 = NOTE_5.replace('# Fix login', '# Fix login on Safari');
 
-it('keeps the line the user\'s idle save holds on Merge when Build saves from the version before that save', async () => {
-  const user = userEvent.setup();
+it('keeps the line the user\'s idle save holds when Build saves from the version before that save', async () => {
   const state = sidecar(note, ['One.\n', 'Two.\n', 'Three.\n', 'Four.\n', NOTE_5]);
   const page = render(session(pageDetail(note, 5, NOTE_5), 5));
   const view = await openEditor();
@@ -1527,14 +1400,12 @@ it('keeps the line the user\'s idle save holds on Merge when Build saves from th
   await act(() => vi.advanceTimersByTimeAsync(IDLE_MS));
   await act(() => vi.advanceTimersByTimeAsync(100));
   vi.useRealTimers();
-  expect(await within(bar()).findByText('Saved, version 6')).toBeInTheDocument();
+  expect(await within(bar()).findByText('Saved')).toBeInTheDocument();
   expect(state.saves).toEqual([{ base_version: 5, body_markdown: SAFARI_5 }]);
   replace(view, 'Retry once.', 'Retry once, then report.');
   /* Build read version 5 before the user's save landed, and saves 7 from it. */
   agentSaves(state, NOTE_6, { actor: BUILD, base: 5 });
   page.rerender(session(pageDetail(note, 5, NOTE_5), 7));
-  expect(await screen.findByText('Build saved version 7 while you were editing.')).toBeInTheDocument();
-  await user.click(screen.getByRole('button', { name: 'Merge' }));
   const merged = '# Fix login on Safari\n\nThe cookie parser throws on an empty header.\n\nRetry once, then report.\n';
   await waitFor(() => expect(editorView().state.sliceDoc()).toBe(merged));
   expect(screen.getByTestId('base')).toHaveTextContent('7');
@@ -1544,23 +1415,20 @@ it('keeps the line the user\'s idle save holds on Merge when Build saves from th
   ]));
 });
 
-it('keeps the user\'s raced save and both of Build\'s versions on Merge when Build saves again from its own raced version', async () => {
-  const user = userEvent.setup();
+it('keeps the user\'s raced save and both of Build\'s versions when Build saves again from its own raced version', async () => {
   const state = sidecar(note, ['One.\n', 'Two.\n', 'Three.\n', 'Four.\n', NOTE_5]);
   const page = render(session(pageDetail(note, 5, NOTE_5), 5));
-  replace(await openEditor(), '# Fix login', '# Fix login on Safari');
+  const view = await openEditor();
+  replace(view, '# Fix login', '# Fix login on Safari');
   agentSaves(state, NOTE_6);
-  page.rerender(session(pageDetail(note, 5, NOTE_5), 6));
-  await screen.findByText('Build saved version 6 while you were editing.');
   pressSave();
-  expect(await screen.findByText('2 versions were saved at once, 6 and 7. Both are kept.')).toBeInTheDocument();
-  /* Build goes on from its own version 6, which the draft never took in, and saves 8. */
+  await waitFor(() => expect(view.state.sliceDoc()).toBe(OLDER_JOINED));
+  expect(screen.getByTestId('base')).toHaveTextContent('7');
+  /* Build goes on from its own version 6, and saves 8. */
   agentSaves(state, NOTE_6.replace('Retry once.', 'Retry twice.'), { actor: BUILD, base: 6 });
   page.rerender(session(pageDetail(note, 5, NOTE_5), 8));
-  expect(await screen.findByText('Build saved version 8 while you were editing.')).toBeInTheDocument();
-  await user.click(screen.getByRole('button', { name: 'Merge' }));
   const merged = '# Fix login on Safari\n\nThe cookie parser throws on an empty header.\n\nRetry twice.\n';
-  await waitFor(() => expect(editorView().state.sliceDoc()).toBe(merged));
+  await waitFor(() => expect(view.state.sliceDoc()).toBe(merged));
   expect(screen.getByTestId('base')).toHaveTextContent('8');
   pressSave();
   await waitFor(() => expect(state.saves).toEqual([
@@ -1568,28 +1436,7 @@ it('keeps the user\'s raced save and both of Build\'s versions on Merge when Bui
   ]));
 });
 
-it('merges a draft with nothing typed since its save, rather than taking whole a newer version saved from before that save', async () => {
-  const user = userEvent.setup();
-  const state = sidecar(note, ['One.\n', 'Two.\n', 'Three.\n', 'Four.\n', NOTE_5]);
-  const page = render(session(pageDetail(note, 5, NOTE_5), 5));
-  const view = await openEditor();
-  replace(view, '# Fix login', '# Fix login on Safari');
-  pressSave();
-  expect(await within(bar()).findByText('Saved, version 6')).toBeInTheDocument();
-  agentSaves(state, NOTE_6, { actor: BUILD, base: 5 });
-  page.rerender(session(pageDetail(note, 5, NOTE_5), 7));
-  await user.click(await screen.findByRole('button', { name: 'Merge' }));
-  const merged = '# Fix login on Safari\n\nThe cookie parser throws on an empty header.\n\nRetry once.\n';
-  await waitFor(() => expect(editorView().state.sliceDoc()).toBe(merged));
-  expect(screen.getByTestId('base')).toHaveTextContent('7');
-  expect(within(bar()).getByText('Unsaved changes')).toBeInTheDocument();
-  pressSave();
-  await waitFor(() => expect(state.saves).toEqual([
-    { base_version: 5, body_markdown: SAFARI_5 }, { base_version: 7, body_markdown: merged },
-  ]));
-});
-
-it('stops Merge with every line marked when the version list links the newer version to no version the draft builds on', async () => {
+it('opens one clash over the whole page when the version list links the newer version to no version the draft builds on', async () => {
   const user = userEvent.setup();
   const state = sidecar(note, ['One.\n', 'Two.\n', 'Three.\n', 'Four.\n', NOTE_5]);
   const page = render(session(pageDetail(note, 5, NOTE_5), 5));
@@ -1597,9 +1444,8 @@ it('stops Merge with every line marked when the version list links the newer ver
   append(view, 'Check the logs.\n');
   agentSaves(state, NOTE_6, { actor: BUILD, base: null });
   page.rerender(session(pageDetail(note, 5, NOTE_5), 6));
-  await user.click(await screen.findByRole('button', { name: 'Merge' }));
-  expect(await screen.findByText('Merge stopped: you and Build changed the same lines. Each clash is marked.'))
-    .toBeInTheDocument();
+  await user.click(await screen.findByRole('button', { name: 'Show diff' }));
+  expect(await screen.findByText('You and Build changed the same lines. Each clash is marked.')).toBeInTheDocument();
   const clashLines = (side: string) => Array.from(
     screen.getByRole('textbox', { name: side }).querySelectorAll('.cm-line.cm-clashLine'), line => line.textContent);
   expect(clashLines('Your draft')).toEqual([
@@ -1608,60 +1454,10 @@ it('stops Merge with every line marked when the version list links the newer ver
   expect(clashLines('Version 6 · Build')).toEqual([
     'Clash: # Fix login', '', 'The cookie parser throws on an empty header.', '', 'Retry once.',
   ]);
-  /* The draft stays as the user left it, on its base. */
   expect(view.state.sliceDoc()).toBe(NOTE_5 + 'Check the logs.\n');
-  expect(screen.getByTestId('base')).toHaveTextContent('5');
-});
-
-/* Cmd-Z, or Ctrl-Z off macOS, as a browser builds the key, sent to the editor. */
-function pressUndo() {
-  const event = new KeyboardEvent('keydown', {
-    key: 'z', code: 'KeyZ', keyCode: 90, ctrlKey: !MAC, metaKey: MAC, bubbles: true, cancelable: true, view: window,
-  });
-  act(() => { screen.getByRole('textbox', { name: 'Markdown' }).dispatchEvent(event); });
-}
-
-it('keeps the merged text on Cmd-Z after a clean Merge, and saves it on the newer version', async () => {
-  const user = userEvent.setup();
-  const state = sidecar(note, ['One.\n', 'Two.\n', 'Three.\n', 'Four.\n', NOTE_5]);
-  const page = render(session(pageDetail(note, 5, NOTE_5), 5));
-  const view = await openEditor();
-  append(view, 'Check the logs.\n');
-  agentSaves(state, NOTE_6);
-  page.rerender(session(pageDetail(note, 5, NOTE_5), 6));
-  await user.click(await screen.findByRole('button', { name: 'Merge' }));
-  await waitFor(() => expect(view.state.sliceDoc()).toBe(NOTE_6 + 'Check the logs.\n'));
-  /* Typing after the merge stays a step that Cmd-Z takes back, and the
-     merge itself is where the history starts. */
-  append(view, 'More.\n');
-  pressUndo();
-  expect(view.state.sliceDoc()).toBe(NOTE_6 + 'Check the logs.\n');
-  pressUndo();
-  expect(view.state.sliceDoc()).toBe(NOTE_6 + 'Check the logs.\n');
-  expect(screen.getByTestId('base')).toHaveTextContent('6');
-  pressSave();
-  await waitFor(() => expect(state.saves).toEqual([{ base_version: 6, body_markdown: NOTE_6 + 'Check the logs.\n' }]));
-  expect(await screen.findByText('Saved, version 7')).toBeInTheDocument();
-});
-
-it('gives the editor its place and focus back when a save from the clash view moves the base past the version it clashed with', async () => {
-  const user = userEvent.setup();
-  const state = sidecar(note, ['One.\n', 'Two.\n', 'Three.\n', 'Four.\n', NOTE_5]);
-  const page = render(<LibraryPage {...pageProps} summary={note} />);
-  replace(await openEditor(), 'The cookie parser throws.', 'The cookie parser throws twice.');
-  agentSaves(state, NOTE_6);
-  page.rerender(<LibraryPage {...pageProps} summary={{ ...note, head_version: 6 }} />);
-  await user.click(await screen.findByRole('button', { name: 'Merge' }));
-  const back = await screen.findByRole('button', { name: 'Back to the draft' });
-  await waitFor(() => expect(back).toHaveFocus());
-  pressSaveWhereFocused();
-  expect(await screen.findByText('2 versions were saved at once, 6 and 7. Both are kept.')).toBeInTheDocument();
-  expect(state.saves).toEqual([{ base_version: 5, body_markdown: NOTE_5.replace('throws.', 'throws twice.') }]);
-  expect(screen.queryByRole('heading', { name: 'Your draft' })).toBeNull();
-  expect(screen.queryByRole('button', { name: 'Back to the draft' })).toBeNull();
-  const editor = screen.getByRole('textbox', { name: 'Markdown' });
-  expect(editor.closest('.hidden')).toBeNull();
-  await waitFor(() => expect(editor).toHaveFocus());
+  pressSave(view.contentDOM);
+  await settle();
+  expect(state.saves).toEqual([]);
 });
 
 it('marks the base in Activity only while the page has an unsaved change', async () => {
@@ -1730,38 +1526,51 @@ it('leaves h, n, Shift+C and ] to the editor, so they only type', async () => {
   } finally {
     window.removeEventListener('keydown', listen);
   }
-  expect(view.state.sliceDoc()).toBe('hnC]' + NOTE_5);
+  /* The caret starts before the title, whose hash live preview hides. */
+  expect(view.state.sliceDoc()).toBe(NOTE_5.replace('# ', '# hnC]'));
 });
 
-it('restores a draft on an older version on that version when that version fails to load, and saves it from there', async () => {
-  const state = sidecar(note, ['One.\n', 'Two.\n', 'Three.\n', 'Four.\n', NOTE_5]);
+it('keeps a restored draft on its own version, unsaved, while that version can\'t be read, and joins the newest one on Retry', async () => {
+  const user = userEvent.setup();
+  const state = sidecar(note, OLDER);
   state.failedReads = [3];
-  storedDraft(note, 3, 'Three, edited.\n', Date.now() - 60_000);
-  render(session(pageDetail(note, 5, NOTE_5), 5));
+  storedDraft(note, 3, OLDER_DRAFT, Date.now() - 60_000);
+  render(session(pageDetail(note, 5, NOTE_6), 5));
   const view = await openEditor();
-  expect(view.state.sliceDoc()).toBe('Three, edited.\n');
+  expect(view.state.sliceDoc()).toBe(OLDER_DRAFT);
   expect(screen.getByTestId('base')).toHaveTextContent('3');
+  expect(await screen.findByText('Couldn\'t load the versions to merge. Try again.')).toBeInTheDocument();
   pressSave();
-  await waitFor(() => expect(state.saves).toEqual([{ base_version: 3, body_markdown: 'Three, edited.\n' }]));
-  expect(await screen.findByText('2 versions were saved at once, 5 and 6. Both are kept.')).toBeInTheDocument();
+  await settle();
+  expect(state.saves).toEqual([]);
+  state.failedReads = [];
+  await user.click(within(noticeRegion()).getByRole('button', { name: 'Retry' }));
+  await waitFor(() => expect(view.state.sliceDoc()).toBe(OLDER_JOINED));
+  pressSave();
+  await waitFor(() => expect(state.saves).toEqual([{ base_version: 5, body_markdown: OLDER_JOINED }]));
 });
 
-it('gives Back to the draft focus as Merge stops on a clash, so Cmd-S there saves the draft', async () => {
+it('gives Back to the draft focus as the clash\'s diff opens, where Cmd-S sends nothing, and saves once the clash is closed', async () => {
+  spyEditorFocus();
   const user = userEvent.setup();
   const state = sidecar(note, ['One.\n', 'Two.\n', 'Three.\n', 'Four.\n', NOTE_5]);
   const page = render(<LibraryPage {...pageProps} summary={note} />);
   replace(await openEditor(), 'The cookie parser throws.', 'The cookie parser throws twice.');
   agentSaves(state, NOTE_6);
   page.rerender(<LibraryPage {...pageProps} summary={{ ...note, head_version: 6 }} />);
-  await user.click(await screen.findByRole('button', { name: 'Merge' }));
-  const stopped = /^Merge stopped: you and .+ changed the same lines\. Each clash is marked\.$/;
-  expect(await screen.findByRole('alert')).toHaveTextContent(/^Merge stopped:/);
-  /* Focus moves into the region the stopped line names, onto its one action. */
-  const back = within(screen.getByRole('region', { name: stopped })).getByRole('button', { name: 'Back to the draft' });
+  await user.click(await screen.findByRole('button', { name: 'Show diff' }));
+  /* Focus moves into the region the clash's line names, onto its one action. */
+  const region = await screen.findByRole('region', { name: /^You and .+ changed the same lines\. Each clash is marked\.$/ });
+  const back = within(region).getByRole('button', { name: 'Back to the draft' });
   await waitFor(() => expect(back).toHaveFocus());
   pressSaveWhereFocused();
+  await settle();
+  expect(state.saves).toEqual([]);
+  await user.click(back);
+  await user.click(screen.getByRole('button', { name: 'Keep yours' }));
+  pressSave();
   await waitFor(() => expect(state.saves).toEqual([
-    { base_version: 5, body_markdown: NOTE_5.replace('throws.', 'throws twice.') },
+    { base_version: 6, body_markdown: NOTE_5.replace('throws.', 'throws twice.') },
   ]));
 });
 
@@ -1769,7 +1578,7 @@ for (const [where, target] of [
   ['another pane', () => screen.getByRole('textbox', { name: 'Other pane' })],
   ['the right panel\'s toggle', () => screen.getByRole('button', { name: 'Details' })],
 ] as const) {
-  it(`leaves focus on ${where}, which the user clicked while Merge loaded its versions, as Merge stops on a clash`, async () => {
+  it(`leaves focus on ${where} as a newer version joins with a clash`, async () => {
     const user = userEvent.setup();
     const state = sidecar(note, ['One.\n', 'Two.\n', 'Three.\n', 'Four.\n', NOTE_5]);
     const shown = (summary: PageSummary) => <>
@@ -1779,20 +1588,18 @@ for (const [where, target] of [
     const page = render(shown(note));
     replace(await openEditor(), 'The cookie parser throws.', 'The cookie parser throws twice.');
     agentSaves(state, NOTE_6);
-    page.rerender(shown({ ...note, head_version: 6 }));
     const read = hold();
     state.versionWait = read.wait;
-    await user.click(await screen.findByRole('button', { name: 'Merge' }));
+    page.rerender(shown({ ...note, head_version: 6 }));
     await user.click(target());
     await read.release();
-    expect(await screen.findByRole('alert')).toHaveTextContent(/^Merge stopped:/);
+    expect(await screen.findByRole('button', { name: 'Keep yours' })).toBeInTheDocument();
     await settle();
     expect(target()).toHaveFocus();
-    /* The next key goes where the user put focus, so a Space presses no
-       Back to the draft, and the clash view stays open. */
+    /* The next key goes where the user put focus, so a Space presses none of
+       the clash's buttons, and the clash stays open. */
     await user.keyboard(' ');
-    expect(screen.getByRole('alert')).toHaveTextContent(/^Merge stopped:/);
-    expect(screen.getByRole('button', { name: 'Back to the draft' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Keep yours' })).toBeInTheDocument();
   });
 }
 
@@ -1828,47 +1635,20 @@ it('gives the editor focus back when Retry starts its save, so Cmd-S keeps worki
   expect(await within(bar()).findByText('Not saved: something went wrong')).toBeInTheDocument();
   expect(screen.getByRole('textbox', { name: 'Markdown' })).toHaveFocus();
   pressSaveWhereFocused();
-  expect(await within(bar()).findByText('Saved, version 2')).toBeInTheDocument();
+  expect(await within(bar()).findByText('Saved')).toBeInTheDocument();
   expect(state.saves).toHaveLength(3);
 });
 
-it('gives the editor its place and focus back when a save takes away the line whose diff shows there', async () => {
-  const state = sidecar(note, ['One.\n', 'Two.\n', 'Three.\n', 'Four.\n', NOTE_5]);
-  const page = render(session(pageDetail(note, 5, NOTE_5), 5));
-  const view = await openEditor();
-  agentSaves(state, NOTE_6);
-  page.rerender(session(pageDetail(note, 5, NOTE_5), 6));
-  const showDiff = await screen.findByRole('button', { name: 'Show diff' });
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-  append(view, 'Check the logs.\n');
-  act(() => {
-    showDiff.focus();
-    showDiff.click();
-  });
-  expect(screen.getByRole('textbox', { name: 'Markdown' }).closest('.hidden')).not.toBeNull();
-  /* The idle save lands as 7 over Build's 6, which moves the base past the newer line's version. */
-  await act(() => vi.advanceTimersByTimeAsync(IDLE_MS));
-  await act(() => vi.advanceTimersByTimeAsync(100));
-  vi.useRealTimers();
-  await waitFor(() => expect(state.saves).toEqual([{ base_version: 5, body_markdown: NOTE_5 + 'Check the logs.\n' }]));
-  expect(await screen.findByText('2 versions were saved at once, 6 and 7. Both are kept.')).toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: 'Show diff' })).toBeNull();
-  expect(screen.queryByRole('region', { name: 'Version 5 and version 6' })).toBeNull();
-  const editor = screen.getByRole('textbox', { name: 'Markdown' });
-  expect(editor.closest('.hidden')).toBeNull();
-  await waitFor(() => expect(editor).toHaveFocus());
-});
-
-it('keeps the newer version\'s diff in the editor\'s place while Activity compares versions, and shows it again on the Page pill', async () => {
+it('keeps the clash\'s diff in the editor\'s place while Activity compares versions, and shows it again on the Page pill', async () => {
   const user = userEvent.setup();
   const state = sidecar(diffOverDiff, [PAGE_1, 'Version 2 of the page.\n\nA second paragraph.\n']);
   const page = render(<LibraryPage {...pageProps} summary={{ ...diffOverDiff, head_version: 2 }} />);
   replace(await openEditor(), 'Version 2', 'Version two');
-  agentSaves(state, 'Version 2 of the page.\n\nA second paragraph, by Build.\n');
+  agentSaves(state, 'Version 2, by Build.\n\nA second paragraph.\n');
   page.rerender(<LibraryPage {...pageProps} summary={{ ...diffOverDiff, head_version: 3 }} />);
-  expect(await screen.findByText('Build saved version 3 while you were editing.')).toBeInTheDocument();
-  await user.click(screen.getByRole('button', { name: 'Show diff' }));
-  expect(await screen.findByRole('region', { name: 'Version 2 and version 3' })).toBeInTheDocument();
+  await user.click(await screen.findByRole('button', { name: 'Show diff' }));
+  const clash = 'You and Build changed the same lines. Each clash is marked.';
+  expect(await screen.findByRole('region', { name: clash })).toBeInTheDocument();
   const versions = await showActivity(user);
   await user.click(await within(versions).findByRole('button', { name: /^Version 1/ }));
   await user.click(within(versions).getByRole('button', { name: 'Compare with yours' }));
@@ -1876,25 +1656,22 @@ it('keeps the newer version\'s diff in the editor\'s place while Activity compar
   await user.click(within(versions).getByRole('button', { name: 'Close the diff' }));
   await waitFor(() => expect(versions).toHaveFocus());
   await user.click(screen.getByRole('tab', { name: 'Page' }));
-  expect(screen.getByRole('region', { name: 'Version 2 and version 3' })).toBeVisible();
-  expect(screen.getByRole('button', { name: 'Show diff' })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByRole('region', { name: clash })).toBeVisible();
 });
 
 it.each([
   ['a CRLF page with a byte order mark, and an agent\'s LF version without one',
     '﻿# Fix login\r\n\r\nBody.\r\n', '# Fix login\n\nBody, by Build.\n'],
   ['a version that adds a byte order mark and nothing else', 'x\n', '﻿x\n'],
-])('takes in the newer version whole on Merge with nothing unsaved, from %s, and leaves nothing to save', async (_name, before, after) => {
-  const user = userEvent.setup();
+])('takes in the newer version whole with nothing unsaved, from %s, and leaves nothing to save', async (_name, before, after) => {
   const state = sidecar(note, ['One.\n', 'Two.\n', 'Three.\n', 'Four.\n', before]);
   const page = render(session(pageDetail(note, 5, before), 5));
   await openEditor();
   agentSaves(state, after);
   page.rerender(session(pageDetail(note, 5, before), 6));
-  await user.click(await screen.findByRole('button', { name: 'Merge' }));
   await waitFor(() => expect(screen.getByTestId('base')).toHaveTextContent('6'));
   expect(editorView().state.sliceDoc()).toBe(after.replace('﻿', ''));
-  expect(bar()).toHaveTextContent(/^$/);
+  expect(bar()).toHaveTextContent(/^Saved$/);
   pressSaveWhereFocused();
   await settle();
   cleanup();
@@ -1902,29 +1679,25 @@ it.each([
   expect(state.saves).toEqual([]);
 });
 
-it('takes the newer version\'s byte order mark and line break on Merge where the draft kept its base\'s', async () => {
-  const user = userEvent.setup();
+it('takes the newer version\'s byte order mark and line break where the draft kept its base\'s', async () => {
   const state = sidecar(note, ['One.\n', 'Two.\n', 'Three.\n', 'Four.\n', '﻿Title\r\n\r\nBody.\r\n']);
   const page = render(session(pageDetail(note, 5, '﻿Title\r\n\r\nBody.\r\n'), 5));
   replace(await openEditor(), 'Title', 'Title, mine');
   agentSaves(state, 'Title\n\nBody, by Build.\n');
   page.rerender(session(pageDetail(note, 5, '﻿Title\r\n\r\nBody.\r\n'), 6));
-  await user.click(await screen.findByRole('button', { name: 'Merge' }));
   await waitFor(() => expect(screen.getByTestId('base')).toHaveTextContent('6'));
   expect(editorView().state.sliceDoc()).toBe('Title, mine\n\nBody, by Build.\n');
   pressSave(screen.getByRole('textbox', { name: 'Markdown' }));
   await waitFor(() => expect(state.saves).toEqual([{ base_version: 6, body_markdown: 'Title, mine\n\nBody, by Build.\n' }]));
 });
 
-it('stores the merged text, never the text before the merge, as the draft on the newer version on a Merge that opens a new document', async () => {
-  const user = userEvent.setup();
+it('stores the merged text, never the text before the merge, as the draft on the newer version it joins', async () => {
   const before = '﻿Title\r\n\r\nBody.\r\n';
   const merged = 'Title, mine\n\nBody, by Build.\n';
   const state = sidecar(note, ['One.\n', 'Two.\n', 'Three.\n', 'Four.\n', before]);
   const page = render(session(pageDetail(note, 5, before), 5));
   replace(await openEditor(), 'Title', 'Title, mine');
   agentSaves(state, 'Title\n\nBody, by Build.\n');
-  page.rerender(session(pageDetail(note, 5, before), 6));
   /* Each text the window stores as the page's draft on version 6. A crash
      right after any of these writes restores that text on version 6. A spy
      on Storage.prototype misses happy-dom's storage calls, so a storage that
@@ -1944,7 +1717,7 @@ it('stores the merged text, never the text before the merge, as the draft on the
   };
   vi.stubGlobal('localStorage', storage);
   try {
-    await user.click(await screen.findByRole('button', { name: 'Merge' }));
+    page.rerender(session(pageDetail(note, 5, before), 6));
     await waitFor(() => expect(screen.getByTestId('base')).toHaveTextContent('6'));
     expect(new Set(storedOn6)).toEqual(new Set([merged]));
   } finally {
@@ -1952,15 +1725,13 @@ it('stores the merged text, never the text before the merge, as the draft on the
   }
 });
 
-it('keeps each line\'s own break on Merge when the newer version adds lines with another break and flips the most common one', async () => {
-  const user = userEvent.setup();
+it('keeps each line\'s own break when the newer version adds lines with another break and flips the most common one', async () => {
   const base = 'l1\nl2\nl3\nx\r\n';
   const state = sidecar(mixedBreaks, [base]);
   const page = render(session(pageDetail(mixedBreaks, 1, base), 1));
   replace(await openEditor(), 'l1', 'L1');
   agentSaves(state, base + 't1\r\nt2\r\nt3\r\nt4\r\n');
   page.rerender(session(pageDetail(mixedBreaks, 1, base), 2));
-  await user.click(await screen.findByRole('button', { name: 'Merge' }));
   await waitFor(() => expect(screen.getByTestId('base')).toHaveTextContent('2'));
   pressSave();
   /* Lines 2 and 3 break with LF in all three texts, so they keep it. */
@@ -2216,18 +1987,16 @@ it('keeps the editor, unsaved draft and breadcrumb mark when switching work item
   expect(state.saves).toEqual([]);
 });
 
-it('keeps the bar\'s live save text in the page from the start, so a screen reader reads its first "Unsaved changes"', async () => {
+it('keeps the bar\'s live save text in the page from the start, so a screen reader reads its first change', async () => {
   sidecar(note, [NOTE_5]);
   render(session(pageDetail(note, 1, NOTE_5), 1));
   const view = await openEditor();
   const live = bar().querySelector('[aria-live="polite"]');
   expect(live).not.toBeNull();
-  expect(live).toBeEmptyDOMElement();
-  const changes = watchAdditions();
+  expect(live).toHaveTextContent(/^Saved$/);
   append(view, 'Typed.\n');
-  expect(live).toHaveTextContent('Unsaved changes');
-  expect(changes.addedInto(live)).toBe(true);
-  changes.stop();
+  expect(live).toHaveTextContent('Saving…');
+  expect(bar().querySelector('[aria-live="polite"]')).toBe(live);
 });
 
 it('places the title, save error, Retry, More and Markdown toggle before the editor in reading order', async () => {
@@ -2699,7 +2468,7 @@ it.each([
 
 it.each([
   ['Archive', pastedThenArchived], ['Send', pastedThenSent],
-] as const)('rechecks the head after %s waits for a pasted image', async (action, summary) => {
+] as const)('saves the newer version that joined while %s waited for a pasted image, with the image and the typed line', async (action, summary) => {
   const user = userEvent.setup();
   const state = sidecar(summary, [PAGE_1]);
   const upload = hold();
@@ -2723,20 +2492,21 @@ it.each([
   expect(onMoveToTrash).not.toHaveBeenCalled();
   agentSaves(state, 'From Build.\n');
   page.rerender(show(2));
-  await screen.findByRole('button', { name: 'Merge' });
+  await waitFor(() => expect(view.state.sliceDoc()).toContain('From Build.'));
+  expect(state.saves).toEqual([]);
   await upload.release();
   if (action === 'Archive') await waitFor(() => expect(onMoveToTrash).toHaveBeenCalledTimes(1));
-  else expect(await sending).toMatchObject({ save: 'newer', stored: { version: 2, body: 'From Build.\n' } });
+  else expect(await sending).toMatchObject({ save: 'saved', stored: { version: 3 } });
 
-  expect(view.state.sliceDoc()).toContain('![trace](' + IMAGE_LINK + ')');
-  expect(view.state.sliceDoc()).toContain('Mine.');
+  const text = view.state.sliceDoc();
+  for (const part of ['From Build.', 'Mine.', '![trace](' + IMAGE_LINK + ')']) expect(text).toContain(part);
   page.unmount();
   await settledPageSaves(summary.page_id);
-  expect(state.saves).toEqual([]);
-  expect(readPageDraft(summary.page_id)?.text).toContain('![trace](' + IMAGE_LINK + ')');
+  expect(state.saves).toEqual([{ base_version: 2, body_markdown: text }]);
+  expect(readPageDraft(summary.page_id)).toBeNull();
 });
 
-it('counts a draft as unsaved while its image is on its way, though the page holds the text typed so far', async () => {
+it('waits for the image on its way before it answers for the draft, though the page holds the text typed so far', async () => {
   const summary = pastedThenLanded;
   const state = sidecar(summary, [PAGE_1]);
   const upload = hold();
@@ -2749,17 +2519,18 @@ it('counts a draft as unsaved while its image is on its way, though the page hol
   pasteImage(view.contentDOM, pngFile('trace.png'));
   await waitFor(() => expect(posted).toHaveLength(1));
   page.rerender(show(2));
-  await screen.findByRole('button', { name: 'Merge' });
 
   let saved: boolean | null = null;
-  await act(async () => { saved = await saveOpenPageEdit(summary.page_id, { overNewer: false }); });
-  expect(saved).toBe(false);
-  expect(readPageDraft(summary.page_id)).toMatchObject({ baseVersion: 1, text: PAGE_1 + 'Mine.\n' });
-  await upload.release();
-  await waitFor(() => expect(readPageDraft(summary.page_id)?.text).toContain('![trace](' + IMAGE_LINK + ')'));
-  await act(async () => { saved = await saveOpenPageEdit(summary.page_id, { overNewer: false }); });
-  expect(saved).toBe(false);
+  let saving: Promise<void> = Promise.resolve();
+  act(() => { saving = saveOpenPageEdit(summary.page_id).then(landed => { saved = landed; }); });
+  await settle();
+  expect(saved).toBeNull();
   expect(state.saves).toEqual([]);
+  await upload.release();
+  await act(() => saving);
+  expect(saved).toBe(true);
+  expect(state.saves).toEqual([{ base_version: 2, body_markdown: view.state.sliceDoc() }]);
+  expect(view.state.sliceDoc()).toContain('![trace](' + IMAGE_LINK + ')');
 });
 
 it.each(['before', 'after'])('restores a delayed paste when a read-only file becomes writable %s upload finishes', async when => {
@@ -2802,8 +2573,7 @@ it.each(['before', 'after'])('restores a delayed paste when a read-only file bec
 
 it.each([
   ['paste', pastedThenMerged, 'pasted'], ['drop', droppedThenMerged, 'added'],
-] as const)('holds Merge until the image of a %s on its way has its link in the draft, so the merged text keeps the link in its place', async (how, summary, block) => {
-  const user = userEvent.setup();
+] as const)('joins a newer version while the image of a %s is on its way, and the link then lands in its place', async (how, summary, block) => {
   const state = sidecar(summary, ['One.\n', 'Two.\n', 'Three.\n', 'Four.\n', NOTE_5]);
   const upload = hold();
   const posted = storesImages(IMAGE_LINK, upload.wait);
@@ -2817,18 +2587,39 @@ it.each([
   agentSaves(state, NOTE_6);
   page.rerender(session(pageDetail(summary, 5, NOTE_5), 6, 'Build', 'page'));
 
-  await user.click(await screen.findByRole('button', { name: 'Merge' }));
-  /* Merge read both versions, and waits for the image before it replaces the text. */
-  await waitFor(() => expect(barSaysSavingImage()).toBe(true));
-  expect(view.state.sliceDoc()).toBe(NOTE_5 + 'Check the logs.\n');
+  await waitFor(() => expect(view.state.sliceDoc()).toBe(NOTE_6 + 'Check the logs.\n'));
   await upload.release();
   const link = `![ci-failure](${IMAGE_LINK})`;
   await waitFor(() => expect(view.state.sliceDoc())
     .toBe(NOTE_6.replace('Retry once.', 'Retry once.' + link) + 'Check the logs.\n'));
   expect(screen.getByTestId('base')).toHaveTextContent('6');
   expect(barSaysSavingImage()).toBe(false);
-  /* The merge swapped the whole text, and the image's block stays under its link. */
+  /* The image's block stays under its link. */
   expect(screen.getByText(`ci-failure.png · ${block} · 1 KB`).previousElementSibling).toHaveTextContent(`Retry once.${link}`);
+});
+
+it('says that the save waits on the clash, not on the image, while both hold it', async () => {
+  const summary = pastedUnderClash;
+  const state = sidecar(summary, [NOTE_5]);
+  const upload = hold();
+  const posted = storesImages(IMAGE_LINK, upload.wait);
+  const page = render(session(pageDetail(summary, 1, NOTE_5), 1, 'Build', 'page'));
+  const view = await openEditor();
+  replace(view, 'throws.', 'throws twice.');
+  act(() => view.contentDOM.blur());
+  agentSaves(state, NOTE_6);
+  page.rerender(session(pageDetail(summary, 1, NOTE_5), 2, 'Build', 'page'));
+  await screen.findByRole('button', { name: 'Keep yours' });
+  act(() => view.dispatch({ selection: { anchor: view.state.doc.length } }));
+  pasteImage(view.contentDOM, pngFile('trace.png'));
+  await waitFor(() => expect(posted).toHaveLength(1));
+  pressSave();
+  await settle();
+  expect(barSaysSavingImage()).toBe(false);
+  expect(bar()).toHaveTextContent('Not saved: waits on the clash');
+  await upload.release();
+  await waitFor(() => expect(view.state.sliceDoc()).toContain('![trace](' + IMAGE_LINK + ')'));
+  expect(state.saves).toEqual([]);
 });
 
 it.each([
@@ -2908,7 +2699,7 @@ it('reveals a heading\'s line in the editor from the edit view\'s outline, and k
   render(outlinedSession(pageDetail(outlineRevealed, 1, OUTLINED_1), 1));
   const view = await openEditor();
   await user.click(await screen.findByRole('button', { name: '7 How I checked' }));
-  expect(view.state.selection.main.head).toBe(view.state.doc.line(7).from);
+  expect(view.state.selection.main.head).toBe(view.state.doc.line(7).from + '## '.length);
   await waitFor(() => expect(screen.getByRole('textbox', { name: 'Markdown' })).toHaveFocus());
   /* happy-dom lays nothing out, so the band stays on the first line, as on
      a page too short to scroll its last section up. The heading the user
@@ -2919,17 +2710,19 @@ it('reveals a heading\'s line in the editor from the edit view\'s outline, and k
 });
 
 it('has no outline while a diff shows in the editor\'s place, and lists the headings again once the editor shows', async () => {
+  spyEditorFocus();
   const user = userEvent.setup();
   const state = sidecar(outlineUnderDiff, [OUTLINED_1]);
   const page = render(outlinedSession(pageDetail(outlineUnderDiff, 1, OUTLINED_1), 1));
-  await openEditor();
+  const view = await openEditor();
   expect(await outlineEntries()).toHaveLength(3);
-  agentSaves(state, OUTLINED_1 + '\n## What I recommend\n');
+  replace(view, 'The clock skews.', 'The clock skews by 3 ms.');
+  agentSaves(state, OUTLINED_1.replace('The clock skews.', 'The clock is late.'));
   page.rerender(outlinedSession(pageDetail(outlineUnderDiff, 1, OUTLINED_1), 2));
   await user.click(await screen.findByRole('button', { name: 'Show diff' }));
   expect(screen.getByRole('textbox', { name: 'Markdown' }).closest('.hidden')).not.toBeNull();
   expect(screen.queryByRole('list', { name: 'Outline' })).toBeNull();
-  await user.click(screen.getByRole('button', { name: 'Show diff' }));
+  await user.click(screen.getByRole('button', { name: 'Back to the draft' }));
   expect(await outlineEntries()).toEqual(['1 Clock test', '3 What I found', '7 How I checked']);
 });
 
@@ -2974,7 +2767,7 @@ function changedBytes(before: Uint8Array, after: Uint8Array): { at: number; remo
    and words, and the body. */
 function previewSession(page: PageDetail, headVersion: number) {
   return <PageEditSession page={page} headVersion={headVersion} agent="Build" writerSessionId={BUILD.id} connected
-    takesImages="page" livePreview onFinished={() => {}}>
+    takesImages="page" onFinished={() => {}}>
     {edit => <div>
       <div data-testid="bar">{edit.statusText}</div>
       <div>{lines(edit.notices)}</div>
@@ -3012,7 +2805,7 @@ it('keeps a page\'s bytes in the live preview through a caret walk and a letter 
     clickAt(view, line.to);
     expect(view.state.sliceDoc()).toBe(text);
   }
-  expect(bar()).toHaveTextContent(/^$/);
+  expect(bar()).toHaveTextContent(/^Saved$/);
 
   /* A letter typed at each line's start and deleted again leaves the text as it was. */
   for (let number = 1; number <= view.state.doc.lines; number += 1) {
@@ -3195,8 +2988,7 @@ it('draws images whose sources hold an escape, a percent sign or a character ref
   expect(new Set(files)).toEqual(new Set(['findings/my_shot.png', 'findings/100%.png', 'findings/a&b.png']));
 });
 
-it('keeps showing an image the page holds while a merge opens a new document, until the new read answers', async () => {
-  const user = userEvent.setup();
+it('keeps showing an image the page holds while a newer version joins, until the new read answers', async () => {
   const image = '![CI trace](../images/ci-trace.png)';
   const before = 'Intro.\n\n' + image + '\n';
   const after = 'Intro, merged.\n\n' + image + '\n';
@@ -3221,9 +3013,8 @@ it('keeps showing an image the page holds while a merge opens a new document, un
 
   agentSaves(state, after);
   page.rerender(previewSession(pageDetail(previewMerged, 1, before), 2));
-  await user.click(await screen.findByRole('button', { name: 'Merge' }));
   await waitFor(() => expect(editorView().state.sliceDoc()).toBe(after));
-  /* The new document's image asks again, since a version can rewrite its
+  /* The image asks again, since a version can rewrite its
      file in place, and shows the bytes it held while the read runs. */
   await waitFor(() => expect(reads).toBe(2));
   expect(within(editorView().contentDOM).getByRole('img', { name: 'CI trace' }).getAttribute('src')).toBe(shown);
@@ -3358,7 +3149,7 @@ it('posts no save and makes no version past the idle wait after the caret walks 
   await settle();
   expect(state.saves).toEqual([]);
   expect(state.versions).toHaveLength(1);
-  expect(bar()).toHaveTextContent(/^$/);
+  expect(bar()).toHaveTextContent(/^Saved$/);
 });
 
 /* A place outside the page's edit that reads its base. */
@@ -3367,7 +3158,6 @@ function BaseReader({ pageId }: { pageId: string }) {
 }
 
 it('tells a place outside the edit which version a changed draft builds on, and draws nothing there as the user types', async () => {
-  const user = userEvent.setup();
   const state = sidecar(basePublished, [NOTE_5]);
   const drawn = vi.fn();
   const shown = (headVersion: number) => <>
@@ -3385,15 +3175,14 @@ it('tells a place outside the edit which version a changed draft builds on, and 
   append(view, ' the logs.\n');
   expect(drawn).not.toHaveBeenCalled();
 
-  /* Merge moves the draft onto the newer version, with its change still unsaved. */
+  /* A join moves the draft onto the newer version, with its change still unsaved. */
   agentSaves(state, NOTE_6);
   page.rerender(shown(2));
-  await user.click(await screen.findByRole('button', { name: 'Merge' }));
   await waitFor(() => expect(base).toHaveTextContent('2'));
-  expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
+  expect(within(bar()).getByText('Saving…')).toBeInTheDocument();
 
   pressSave();
-  expect(await screen.findByText('Saved, version 3')).toBeInTheDocument();
+  expect(await screen.findByText('Saved')).toBeInTheDocument();
   expect(base).toHaveTextContent('none');
 
   append(view, 'More.\n');
@@ -3414,6 +3203,6 @@ it('keeps the base of the page\'s newest edit when the edit it replaced ends aft
   page.rerender(<>{reader}{edit('first')}{edit('second')}</>);
   await waitFor(() => expect(state.saves).toHaveLength(1));
   await held.release();
-  expect(await screen.findByText('Saved, version 2')).toBeInTheDocument();
+  expect(await screen.findByText('Saved')).toBeInTheDocument();
   expect(screen.getByTestId('edit-base')).toHaveTextContent('1');
 });

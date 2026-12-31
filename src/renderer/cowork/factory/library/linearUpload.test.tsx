@@ -261,9 +261,10 @@ it('refreshes the open editor when its next status poll sees a version imported 
   }
 });
 
-/** The whole page over a sidecar whose Linear copy has moved on to version 2, once `linear.head` says so. */
+/** The whole page over a sidecar whose Linear copy has moved on to version 2, once `linear.head` says so. With a
+ *  `draft`, version 1, which it was made from, can't be read until `linear.readable` says so. */
 function openPage({ draft = false }: { draft?: boolean } = {}) {
-  const linear = { head: draft ? 2 : 1 };
+  const linear = { head: draft ? 2 : 1, readable: !draft };
   const summary = { ...page, head_version: linear.head };
   const text = () => (linear.head === 1 ? 'Before the edit.' : 'Edited in Linear.');
   const opened = { ...summary, version: linear.head, file_state: 'ok' as const, body_markdown: text() };
@@ -277,13 +278,13 @@ function openPage({ draft = false }: { draft?: boolean } = {}) {
     if (path.includes('/linear-sync')) return Response.json({ ...linked, common_version: linear.head });
     if (path.endsWith('/pages/page')) return Response.json({ ...opened, head_version: linear.head, version: linear.head, body_markdown: text() });
     if (path.endsWith('/versions')) return Response.json(versionListOf(linear.head === 2 ? [linearVersion] : []));
-    if (path.endsWith('/versions/1')) return Response.json({ ...linearVersion, version: 1, base_version: null, actor: { kind: 'user', id: 'me' }, body_markdown: 'Before the edit.' });
+    if (path.endsWith('/versions/1') && linear.readable) return Response.json({ ...linearVersion, version: 1, base_version: null, actor: { kind: 'user', id: 'me' }, body_markdown: 'Before the edit.' });
     return emptyTrayAnswer(url) ?? Response.json({}, { status: 404 });
   });
   if (draft) movePageDraft({ pageId: 'page', baseVersion: 1, text: 'My change.', separator: '\n', bom: false, savedAt: Date.now() });
   render(<LibraryPage summary={summary} opened={opened} listed connected onDisplayed={() => {}} onLinkedPage={() => {}}
     onMarkUnread={() => {}} markDisabled={false} markError={null} />);
-  return { retried };
+  return { retried, linear };
 }
 
 it('shows an edit made in Linear as soon as Sync now answers', async () => {
@@ -296,11 +297,16 @@ it('shows an edit made in Linear as soon as Sync now answers', async () => {
   expect(retried).toHaveBeenCalledOnce();
 });
 
-it('reads Outdated on the page while its edit is behind the version Linear wrote', async () => {
-  openPage({ draft: true });
+it('reads Outdated on the page until the version Linear wrote joins its edit', async () => {
+  const user = userEvent.setup();
+  const { linear } = openPage({ draft: true });
   // The edit has status lines of its own.
   const word = await screen.findByText('Outdated');
-  expect(word.closest('[data-sync]')).toHaveAccessibleDescription('Linear has a newer version. Save to keep yours beside it.');
+  expect(word.closest('[data-sync]')).toHaveAccessibleDescription('Linear has a newer version that isn’t in your draft yet.');
+  linear.readable = true;
+  await user.click(await screen.findByRole('button', { name: 'Retry' }));
+  await screen.findByRole('button', { name: 'Keep yours' });
+  expect(screen.queryByText('Outdated')).toBeNull();
 });
 
 it('takes typing from the start, before the page has answered', async () => {

@@ -172,6 +172,7 @@
     },
     "signOffStarts": "Validar {agent} e iniciar {next}",
     "replacesEdit": "A história de usuário mudou enquanto {agent} trabalhava. Ao validar, você a substitui pelo plano, e essa versão continua em Versões.",
+    "storyClash": "Uma versão mais recente da história de usuário conflita com a sua edição, então o Cowork não enviou nada. Abra a história de usuário, escolha qual texto fica e tente novamente.",
     "storyUnsaved": "Sua edição da história de usuário não está salva, então o Cowork não enviou nada. Abra a história de usuário para ver o motivo e tente novamente.",
     "nextPicks": "Escolhas de {agent}: {picks}",
     "nextPicksTitle": "Escolhas de {agent}",
@@ -296,6 +297,8 @@
     },
     "todo": {
       "noteUnreadable": "Não foi possível ler a nota deste afazer. Tente novamente.",
+      "noteClash": "Uma versão mais recente da nota deste afazer conflita com a sua edição, então nada foi iniciado. Escolha qual texto fica e clique em Iniciar.",
+      "noteUnsaved": "Sua edição da nota deste afazer não está salva, então nada foi iniciado. Confira a nota para ver o motivo e clique em Iniciar.",
       "modeChanged": "O modo deste afazer mudou depois que a página o mostrou, então nada foi iniciado. Confira o modo e clique em Iniciar."
     },
     "editInSkills": "Editar em Habilidades",
@@ -1599,7 +1602,8 @@
       "coordinator": "O coordenador não iniciou, então suas notas ficam na bandeja. Abra a página do coordenador para iniciá-lo.",
       "coordinatorStarting": "O coordenador ainda está iniciando, então suas notas ficam na bandeja. Envie de novo assim que ele estiver pronto.",
       "coordinatorReplacing": "O coordenador está sendo substituído, então suas notas ficam na bandeja. Conclua a substituição na página do coordenador e envie de novo.",
-      "pageNewer": "Há uma versão mais recente desta página aguardando, então nada foi enviado. Mescle-a primeiro e envie novamente.",
+      "pageClash": "Uma versão mais recente desta página conflita com o seu rascunho, então nada foi enviado. Escolha qual texto fica e envie novamente.",
+      "pageNewer": "Uma versão mais recente desta página ainda não foi mesclada ao seu rascunho, então nada foi enviado. Confira o rascunho e envie novamente.",
       "pageUnsaved": "A página não foi salva, então nada foi enviado. Salve-a e envie novamente.",
       "wordsChanged": "As palavras destas notas mudaram na página, então nada foi enviado."
     },
@@ -1730,7 +1734,8 @@
       "todo": "Afazer"
     },
     "draft": {
-      "newer": "Há uma versão mais recente desta página aguardando. Mescle-a primeiro e tente novamente.",
+      "clash": "Uma versão mais recente desta página conflita com o seu rascunho, então nada foi adicionado. Escolha qual texto fica e tente novamente.",
+      "newer": "Uma versão mais recente desta página ainda não foi mesclada ao seu rascunho, então nada foi adicionado. Confira o rascunho e tente novamente.",
       "failed": "A página não foi salva, então nada foi adicionado. Tente novamente."
     }
   },

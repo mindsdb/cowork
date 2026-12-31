@@ -17,6 +17,7 @@ interface ThreadComposerProps {
 
 /* The alert for each reply that didn't go. */
 const REPLY_ALERTS: Record<Exclude<ReplyResult, 'accepted'>, string> = {
+  page_clash: 'factory:tray.failures.pageClash',
   page_newer: 'factory:tray.failures.pageNewer',
   page_unsaved: 'factory:tray.failures.pageUnsaved',
   unknown: 'margin.replyUnknown',

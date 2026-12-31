@@ -20,6 +20,25 @@
 import { wellFormed, type LineSeparator } from '../../components/markdown/markdownEditorText';
 import { storageKeyForOrganizationIdentity } from '../../lib/organizationCacheIdentity';
 import { flushLibraryDrafts } from '../../../platform/host';
+import type { LineRange, MergeClash } from './threeWayMerge';
+
+/* One paragraph that the draft and a version still clash on: the version's
+   lines, and the text both build on there. */
+export type ClashPart = Pick<MergeClash, 'theirs' | 'base'>;
+
+/* The paragraphs a draft still clashes on with `version`, whose other
+   changes the draft already holds. sharedText() of that version's stored body
+   and these parts is the base that merges the draft with it again and brings
+   the same clashes back. */
+export interface DraftClash {
+  version: number;
+  /* In the version's order, and never empty. */
+  parts: readonly ClashPart[];
+}
+
+/* A draft's clash as storage gave it. `damaged`: the draft was stored with a
+   clash that this window can't read, so what it clashes on isn't known. */
+export type StoredClash = DraftClash | 'damaged';
 
 export interface PageDraft {
   pageId: string;
@@ -33,6 +52,10 @@ export interface PageDraft {
      list that lacks the page proves the page gone (pruneDrafts). Absent for a
      page that list never names, such as a work item's note. */
   listedIn?: string;
+  /* What the draft still clashes on. No save of a draft with one goes out,
+     and a damaged one holds the saves too: `baseVersion` is already the newer
+     version, so a save would drop that version's paragraphs with no word. */
+  clash?: StoredClash;
 }
 
 /* `quota`: storage is full. `unavailable`: this window can't use storage, or
@@ -50,6 +73,8 @@ interface StoredDraft {
   savedAt: number;
   /* Absent on a draft stored before drafts named their list. */
   listedIn?: string;
+  /* A StoredClash, read by readClash(). */
+  clash?: unknown;
 }
 
 const PREFIX = 'cowork:library-page-draft:';
@@ -133,6 +158,36 @@ function isStoredDraft(value: unknown): value is StoredDraft {
     && (!('listedIn' in value) || typeof value.listedIn === 'string');
 }
 
+/* A run of whole lines, or an empty one just before line `from`. */
+function isLineRange(value: unknown): value is LineRange {
+  return typeof value === 'object' && value !== null
+    && 'from' in value && typeof value.from === 'number' && Number.isSafeInteger(value.from) && value.from >= 1
+    && 'to' in value && typeof value.to === 'number' && Number.isSafeInteger(value.to) && value.to >= value.from - 1;
+}
+
+function isClashPart(value: unknown): value is ClashPart {
+  return typeof value === 'object' && value !== null
+    && 'theirs' in value && isLineRange(value.theirs) && 'base' in value && typeof value.base === 'string';
+}
+
+/* At least one part, each below the one before it, as sharedText() reads them. */
+function areClashParts(value: unknown): value is ClashPart[] {
+  return Array.isArray(value) && value.length > 0 && value.every(isClashPart)
+    && value.every((part, index) => index === 0 || part.theirs.from > value[index - 1].theirs.to);
+}
+
+function isDraftClash(value: unknown): value is DraftClash {
+  return typeof value === 'object' && value !== null
+    && 'version' in value && typeof value.version === 'number' && Number.isSafeInteger(value.version)
+    && 'parts' in value && areClashParts(value.parts);
+}
+
+/* A stored draft's clash. Anything but a clash sharedText() can read is
+   damaged, so the draft never opens as one that is free to save. */
+function readClash(value: unknown): StoredClash {
+  return isDraftClash(value) ? value : 'damaged';
+}
+
 /* The stored draft under `key`, or null when its value isn't one. */
 function readStored(storage: Storage, key: string): StoredDraft | null {
   try {
@@ -174,9 +229,10 @@ function storedDrafts(pageId: string): PageDraft[] {
     for (const { key, baseVersion } of storedKeys(storage, pageId)) {
       const stored = readStored(storage, key);
       if (!stored) continue;
-      const { text, separator, bom, savedAt, listedIn } = stored;
+      const { text, separator, bom, savedAt, listedIn, clash } = stored;
       drafts.push({
         pageId, baseVersion, text: wellFormed(text), separator, bom, savedAt, ...listedIn !== undefined && { listedIn },
+        ...clash !== undefined && { clash: readClash(clash) },
       });
     }
   } catch {
@@ -187,15 +243,16 @@ function storedDrafts(pageId: string): PageDraft[] {
 
 /* The page's draft on its newest base version, from this window or from
    storage, and the newest written of those. A page's versions only grow, so
-   the base orders drafts where two wall clocks could not. An empty text is a
-   draft too. */
+   the base orders drafts where two wall clocks could not. A merge changes a
+   draft and leaves its time, so of two with one time this window's own is the
+   newer. An empty text is a draft too. */
 export function readPageDraft(pageId: string): PageDraft | null {
   const name = pageName(pageId);
   const mine = [...held].filter(([key]) => key.startsWith(name)).map(([, draft]) => draft);
   let newest: PageDraft | null = null;
   for (const draft of [...storedDrafts(pageId), ...mine]) {
     if (newest === null || draft.baseVersion > newest.baseVersion
-      || (draft.baseVersion === newest.baseVersion && draft.savedAt > newest.savedAt)) newest = draft;
+      || (draft.baseVersion === newest.baseVersion && draft.savedAt >= newest.savedAt)) newest = draft;
   }
   return newest;
 }
@@ -215,6 +272,7 @@ function storeDraft(storage: Storage | null, draft: PageDraft): PageDraftWriteFa
   const stored: StoredDraft = {
     v: FORMAT, text: draft.text, separator: draft.separator, bom: draft.bom, savedAt: draft.savedAt,
     ...draft.listedIn !== undefined && { listedIn: draft.listedIn },
+    ...draft.clash !== undefined && { clash: draft.clash },
   };
   try {
     storage.setItem(key, JSON.stringify(stored));

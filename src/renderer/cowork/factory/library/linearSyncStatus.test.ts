@@ -21,7 +21,7 @@ it.each<[string, Omit<LinearSyncInput, 'kind'>, unknown[]]>([
   ['an action that answers a failure', { sync: { ...synced, state: 'unavailable', error: 'linear_failed' }, busy: true }, ['syncing', null, null]],
   ['stopped', { sync: { ...synced, state: 'stopped' } }, ['off', null, 'Sync is off']],
   ['an edit of an older version', { sync: { ...synced, common_version: 3 }, editBase: 2 },
-    ['outdated', null, 'Linear has a newer version. Save to keep yours beside it.']],
+    ['outdated', null, 'Linear has a newer version that isn’t in your draft yet.']],
   ['an edit of the same version', { sync: { ...synced, common_version: 3 }, editBase: 3 }, ['synced', null, 'Synced 2 min ago']],
   ['an edit of a page whose sync is off', { sync: { ...synced, state: 'stopped', common_version: 3 }, editBase: 2 }, ['off', null, 'Sync is off']],
   ['a failure with no way to send', { sync: { ...synced, state: 'unavailable', error: 'linear_connection_missing' }, blocked: true },

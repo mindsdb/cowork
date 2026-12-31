@@ -119,7 +119,8 @@ function lineEdits(from: Text, to: Text, changes: readonly TextChange[]): TextEd
    Where a newer version's lines take the place of a saved blank line at the
    end of the open text, a caret on that line goes to the new last line, and
    no blank line goes in for it, since that would save a version nobody
-   wrote. */
+   wrote. The editor puts one in with the text that the user enters there
+   next. */
 export function textEdits(from: Text, to: Text): TextEdit[] {
   const changes = textChanges(from.toJSON(), to.toJSON());
   /* What goes in at an empty last line: below it, where the other document

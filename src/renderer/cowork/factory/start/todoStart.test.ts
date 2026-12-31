@@ -4,7 +4,7 @@ import type { FactoryFirstStart } from '../../../../shared/factory-contract';
 import type { LaunchResult } from '../../../../shared/factory-launch';
 import { getAskSnapshot, StartAnswerRefused } from '../asks/useFactoryAsks';
 import { ask, snapshot, workItem } from '../inbox/inboxFixtures';
-import { saveOpenPageEdit } from '../library/PageEditor';
+import { hasOpenClash, saveOpenPageEdit } from '../library/PageEditor';
 import { readPage, type PageDetail } from '../library/pages';
 import { markWorkItemRead, patchWorkItem } from '../workItems';
 import { readFirstStart } from './firstStart';
@@ -12,7 +12,7 @@ import { createStartWorkItem, StartCreateRefused, StartModeChanged } from './sta
 import { startTodo, todoStartRequest, useTodoStartPhase, type TodoStart } from './todoStart';
 
 vi.mock('../library/pages', async actual => ({ ...await actual<typeof import('../library/pages')>(), readPage: vi.fn() }));
-vi.mock('../library/PageEditor', () => ({ saveOpenPageEdit: vi.fn() }));
+vi.mock('../library/PageEditor', () => ({ hasOpenClash: vi.fn(), saveOpenPageEdit: vi.fn() }));
 vi.mock('../workItems', async actual => ({ ...await actual<typeof import('../workItems')>(), markWorkItemRead: vi.fn(), patchWorkItem: vi.fn() }));
 vi.mock('../asks/useFactoryAsks', async actual => ({ ...await actual<typeof import('../asks/useFactoryAsks')>(), getAskSnapshot: vi.fn() }));
 vi.mock('./startRequest', async actual => ({ ...await actual<typeof import('./startRequest')>(), createStartWorkItem: vi.fn() }));
@@ -103,6 +103,24 @@ describe('startTodo', () => {
     expect(answer).toHaveBeenCalledExactlyOnceWith('ask-1', 9);
     expect(markWorkItemRead).toHaveBeenCalledExactlyOnceWith(noted.id, 9);
     expect(patchWorkItem).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['clashes with a newer version', true,
+      'A newer version of this to-do’s note clashes with your edit, so nothing started. Choose which text stays, then click Start.'],
+    ['can’t save for another reason', false,
+      'Your edit of this to-do’s note isn’t saved, so nothing started. Check the note to see why, then click Start.'],
+  ])('starts nothing while an edit of the note %s, says so, and starts on the note the next click saves', async (_, clashes, words) => {
+    vi.mocked(saveOpenPageEdit).mockResolvedValueOnce(false);
+    vi.mocked(hasOpenClash).mockReturnValue(clashes);
+    vi.mocked(readPage).mockResolvedValue(notePage('The note both texts are in.', 4));
+    await expect(startTodo(start(noted))).rejects.toThrow(words);
+    expect(hasOpenClash).toHaveBeenCalledExactlyOnceWith(noted.notes_page_id);
+    expect(readPage).not.toHaveBeenCalled();
+    expect(calls).toEqual([]);
+    await startTodo(start(noted));
+    expect(calls).toEqual(['create', 'answer']);
+    expect(sent()).toEqual([expect.objectContaining({ text: 'The note both texts are in.', note_base_version: 4 })]);
   });
 
   it('saves the repositories changed on the card before the Create', async () => {

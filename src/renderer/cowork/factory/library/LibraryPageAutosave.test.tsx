@@ -1,6 +1,5 @@
 import { Fragment } from 'react';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
-import { undoDepth } from '@codemirror/commands';
 import { EditorView } from '@codemirror/view';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import '../../components/markdown/livePreviewEditor';
@@ -43,7 +42,7 @@ afterEach(async () => {
 
 function session(headVersion = 1, navigationTarget?: PageEditSessionProps['navigationTarget'], latest?: PageDetail) {
   return <PageEditSession page={page} headVersion={headVersion} agent="Build" writerSessionId="build" connected
-    latest={latest} livePreview followsNewer idleMs={1500} focusOnOpen={false} navigationTarget={navigationTarget} onFinished={() => {}}>
+    latest={latest} idleMs={1500} focusOnOpen={false} navigationTarget={navigationTarget} onFinished={() => {}}>
     {edit => <>
       <div data-testid="save">{edit.statusText}</div>
       {edit.notices.map(({ key, line }) => <Fragment key={key}>{line}</Fragment>)}
@@ -65,27 +64,32 @@ function append(view: EditorView, insert: string) {
 
 const pause = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 
-it('keeps a draft local when the version list learns about an Inbox answer before the page does', async () => {
-  const { unmount } = render(session());
+it('joins an Inbox answer that the version list learns about before the page does, and saves the draft on it', async () => {
+  const answered = version(2, 1, page.body_markdown + ' Yes.');
+  vi.mocked(readVersion).mockResolvedValue(answered);
+  vi.mocked(savePageVersion).mockResolvedValue({ page_id: page.page_id, version: 3, concurrent_with: null });
+  render(session());
   const view = await editor();
   append(view, '\nMy note.');
-  vi.mocked(listVersions).mockResolvedValue([version(2, 1, page.body_markdown + ' Yes.')]);
+  vi.mocked(listVersions).mockResolvedValue([answered, version(1, null, page.body_markdown)]);
   act(() => { window.dispatchEvent(new FocusEvent('focus')); });
-  expect(await screen.findByRole('button', { name: 'Merge' })).toBeVisible();
-  expect(screen.getByTestId('save')).toHaveTextContent('Not saved');
+  await waitFor(() => expect(view.state.sliceDoc()).toBe(page.body_markdown + ' Yes.\nMy note.'));
+  expect(screen.queryByRole('button', { name: 'Merge' })).toBeNull();
+  expect(screen.getByTestId('save')).toHaveTextContent('Saving…');
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   append(view, ' More.');
   await pause(1500);
-  unmount();
-  await settledPageSaves(page.page_id);
-  expect(savePageVersion).not.toHaveBeenCalled();
-  expect(readPageDraft(page.page_id)).toMatchObject({ baseVersion: 1, text: page.body_markdown + '\nMy note. More.' });
+  expect(savePageVersion).toHaveBeenCalledExactlyOnceWith(page.page_id, expect.objectContaining({
+    base_version: 2, body_markdown: page.body_markdown + ' Yes.\nMy note. More.',
+  }));
 });
 
 it('takes the Inbox answer written back above a racing save as the base for the next pause', async () => {
   const first = page.body_markdown + '\nMy note.';
   const answered = page.body_markdown + ' Yes.\nMy note.';
-  const stored = [version(4, 3, answered), version(3, 1, first), version(2, 1, page.body_markdown + ' Yes.')];
+  const stored = [
+    version(4, 3, answered), version(3, 1, first), version(2, 1, page.body_markdown + ' Yes.'), version(1, null, page.body_markdown),
+  ];
   vi.mocked(savePageVersion)
     .mockResolvedValueOnce({ page_id: page.page_id, version: 3, concurrent_with: 2 })
     .mockResolvedValueOnce({ page_id: page.page_id, version: 5, concurrent_with: null });
@@ -117,27 +121,26 @@ it('takes the Inbox answer written back above a racing save as the base for the 
   }));
 });
 
-it('takes the newest page directly if listing versions fails, retaining the caret and clearing old undo history', async () => {
+it('takes the newest page directly if listing versions fails, retaining the caret', async () => {
   vi.mocked(listVersions).mockRejectedValue(new Error('Unavailable'));
   const { rerender } = render(session());
   const view = await editor();
   append(view, '!');
   act(() => view.dispatch({ changes: { from: view.state.doc.length - 1, to: view.state.doc.length }, userEvent: 'delete.backward' }));
   act(() => view.dispatch({ selection: { anchor: 11 } }));
-  expect(undoDepth(view.state)).toBeGreaterThan(0);
-  const latest = { ...page, version: 3, head_version: 3, body_markdown: '# Login\n\nBuild fixed it.' };
+  const latest = { ...page, version: 3, head_version: 3, body_markdown: '# Login\n\nBuild asks: Fix it?' };
   rerender(session(3, undefined, latest));
   await waitFor(() => expect(view.state.sliceDoc()).toBe(latest.body_markdown));
   expect(await editor()).toBe(view);
-  expect(view.state.selection.main.head).toBe(11);
-  expect(undoDepth(view.state)).toBe(0);
+  /* The caret stays in "Fix", behind the words that went in before it. */
+  expect(view.state.selection.main.head).toBe(latest.body_markdown.indexOf('Fix') + 2);
   expect(view.contentDOM).not.toHaveFocus();
   rerender(session(2, undefined, { ...page, version: 2, head_version: 2 }));
   expect(view.state.sliceDoc()).toBe(latest.body_markdown);
   expect(savePageVersion).not.toHaveBeenCalled();
 });
 
-it('takes a parentless version on a clean page and leaves a draft typed during the next read alone', async () => {
+it('takes a parentless version on a clean page, and opens a clash with the next one for a draft typed while it loads', async () => {
   const { rerender } = render(session());
   const view = await editor();
   const next = version(2, null, '# Login\n\nFrom Build.');
@@ -153,8 +156,9 @@ it('takes a parentless version on a clean page and leaves a draft typed during t
   await waitFor(() => expect(readVersion).toHaveBeenCalledTimes(2));
   append(view, ' Mine.');
   await act(async () => answer(newer));
+  /* No version is known to be under both, so any line may be the user's own. */
+  expect(await screen.findByRole('button', { name: 'Keep yours' })).toBeInTheDocument();
   expect(view.state.sliceDoc()).toBe(next.body_markdown + ' Mine.');
-  expect(screen.getByRole('button', { name: 'Merge' })).toBeInTheDocument();
   expect(savePageVersion).not.toHaveBeenCalled();
 });
 
@@ -184,23 +188,22 @@ it('shows a missing section address and resolves a heading fallback on the next 
   expect(savePageVersion).not.toHaveBeenCalled();
 });
 
-it('offers a reload instead of a stale merge when the page is newer than the last successful listing', async () => {
+it('joins the newest version after a list that fails, on Retry, and never an older one in its place', async () => {
   const { rerender } = render(session());
   const view = await editor();
   append(view, ' Mine.');
-  vi.mocked(listVersions).mockResolvedValue([version(2, 1, 'First')]);
-  rerender(session(2));
-  expect(await screen.findByRole('button', { name: 'Merge' })).toBeVisible();
+  const second = version(2, 1, 'First.\n\n' + page.body_markdown);
+  const third = version(3, 2, 'First and newest.\n\n' + page.body_markdown);
+  vi.mocked(readVersion).mockResolvedValue(second);
   vi.mocked(listVersions).mockRejectedValue(new Error('Unavailable'));
-  rerender(session(3, undefined, { ...page, version: 3, head_version: 3, body_markdown: 'Newest' }));
-  expect(screen.queryByRole('button', { name: 'Merge' })).toBeNull();
-  expect(screen.getByTestId('save')).toHaveTextContent('Not saved');
+  rerender(session(3, undefined, { ...page, version: 3, head_version: 3, body_markdown: third.body_markdown }));
   const retry = await screen.findByRole('button', { name: 'Retry' });
-  vi.mocked(listVersions).mockResolvedValue([version(3, 2, 'Newest'), version(2, 1, 'First')]);
-  act(() => retry.click());
-  expect(await screen.findByRole('button', { name: 'Merge' })).toBeVisible();
-  expect(screen.getByText(/version 3/)).toBeVisible();
+  expect(screen.getByTestId('save')).toHaveTextContent('Not saved: a newer version is available');
   expect(view.state.sliceDoc()).toBe(page.body_markdown + ' Mine.');
+  vi.mocked(listVersions).mockResolvedValue([third, second, version(1, null, page.body_markdown)]);
+  act(() => retry.click());
+  await waitFor(() => expect(view.state.sliceDoc()).toBe(third.body_markdown + ' Mine.'));
+  expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
   expect(savePageVersion).not.toHaveBeenCalled();
 });
 

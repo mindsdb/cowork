@@ -38,7 +38,7 @@
     "name": "Linear: {state}",
     "named": "Linear: {state} · {title}",
     "syncedTip": "Sincronizado {time}",
-    "outdatedTip": "Há uma versão mais recente no Linear. Salve para manter a sua ao lado dela.",
+    "outdatedTip": "Há uma versão mais recente no Linear que ainda não está no seu rascunho.",
     "offTip": "A sincronização está desativada",
     "pageChanged": "A página mudou depois que você aprovou o envio.",
     "clickToRetry": "{reason} Clique para tentar novamente.",
@@ -240,11 +240,11 @@
     "quietSaved": "Salvo",
     "quietSaving": "Salvando…",
     "waitForMerge": "Não salvo: há uma versão mais recente disponível",
+    "waitsOnClash": "Não salvo: há um conflito a resolver",
     "viewMarkdown": "Ver Markdown",
     "loadingEditor": "Carregando o editor…",
     "editorLabel": "Markdown",
     "hint": "Você está editando “{title}”. Pressione Esc e depois Tab para sair do editor.",
-    "saved": "Salvo, versão {version}",
     "notSaved": "Não salvo: {reason}",
     "restored": "Rascunho não salvo restaurado ({time}).",
     "discard": "Descartar",
@@ -311,28 +311,22 @@
       "page_file_unreadable": "o Cowork não consegue ler o arquivo da página",
       "page_file_too_large": "o arquivo da página é grande demais",
       "page_file_link": "o arquivo da página é um link simbólico",
-      "user_story_signed": "este texto não tem o plano que você validou. Mescle a versão mais recente para salvá-lo",
+      "user_story_signed": "este texto não tem o plano que você validou",
       "not_found": "a página não existe mais",
       "invalid": "a biblioteca recusou o texto",
       "outdated": "a biblioteca é mais antiga que esta janela e não pode salvar alterações",
       "unknown": "algo deu errado"
     },
     "newer": {
-      "session": "{writer} salvou a versão {version} enquanto você editava.",
-      "external": "Uma edição fora do Cowork salvou a versão {version} enquanto você editava.",
-      "externalSuspected": "Uma edição fora do Cowork, possivelmente feita por {writer}, salvou a versão {version} enquanto você editava.",
-      "user": "Você salvou a versão {version} enquanto editava.",
       "showDiff": "Mostrar as diferenças",
-      "merge": "Mesclar",
-      "mergeFailed": "Não foi possível carregar as versões para mesclar. Tente novamente.",
-      "withFailure": "{saved} {failure}"
+      "mergeFailed": "Não foi possível carregar as versões para mesclar. Tente novamente."
     },
     "clash": {
-      "session": "A mesclagem parou: você e {writer} alteraram as mesmas linhas. Cada conflito está marcado.",
-      "external": "A mesclagem parou: você e uma edição fora do Cowork alteraram as mesmas linhas. Cada conflito está marcado.",
-      "user": "A mesclagem parou: seu rascunho e outro salvamento seu alteraram as mesmas linhas. Cada conflito está marcado.",
+      "opened": "Uma versão mais recente alterou um parágrafo que você também alterou. A página só é salva depois que você escolher qual texto fica.",
+      "session": "Você e {writer} alteraram as mesmas linhas. Cada conflito está marcado.",
+      "external": "Você e uma edição fora do Cowork alteraram as mesmas linhas. Cada conflito está marcado.",
+      "user": "Seu rascunho e outro salvamento seu alteraram as mesmas linhas. Cada conflito está marcado.",
       "back": "Voltar ao rascunho",
-      "copyFirst": "Copie antes o que você quer manter: “Descartar” remove seu rascunho e abre a versão mais recente.",
       "yourDraft": "Seu rascunho",
       "mark": "Conflito:"
     }
@@ -363,7 +357,8 @@
       "external": "A edição externa removeu isto",
       "user": "A versão {version} removeu isto",
       "you": "Você removeu isto"
-    }
+    },
+    "changed": "{who}, {when}:"
   },
   "imagePage": {
     "changed": "Alterado: {date}",

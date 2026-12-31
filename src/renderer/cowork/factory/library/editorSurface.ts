@@ -57,7 +57,7 @@ function replacesAll(update: ViewUpdate): boolean {
 /* The block live preview draws in place of its source, or null. Another
    extension's widget, such as a pasted image's or a clash's, stands beside
    the text and draws none of it. */
-function drawnBlock(view: EditorView, at: number): SourceRange | null {
+export function drawnBlock(view: EditorView, at: number): SourceRange | null {
   let found: SourceRange | null = null;
   view.state.facet(drawnBlocks)?.between(at, at, (from, to) => { found = { from, to }; });
   return found;

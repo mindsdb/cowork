@@ -5,7 +5,11 @@ import { THREAD_CHANGED, listThreads, writeThread, type ReaderThreads, type Repl
 import { resolveAnchor } from './anchorResolver';
 import { hasOpenPageEdit } from './PageEditor';
 import { readRenderedSource } from './renderedSource';
-import { storeForSend, useTrayList, type LibraryTray } from './useLibraryTray';
+import { storeForSend, useTrayList, type LibraryTray, type StoreFailure } from './useLibraryTray';
+
+const STORE_REPLIES: Record<StoreFailure, ReplyResult> = {
+  pageClash: 'page_clash', pageNewer: 'page_newer', pageUnsaved: 'page_unsaved',
+};
 
 /** A successful change refreshes every pane showing this page. Send events
  * also refresh its replies, including answers received while the page is open. */
@@ -70,7 +74,7 @@ export function useLibraryThreads(pageId: string, headVersion: number, connected
          words, so an open edit of the page saves first. */
       let place = places.current.get(requestId) ?? { version, line };
       const stored = !places.current.has(requestId) && hasOpenPageEdit(pageId) ? await storeForSend(pageId) : null;
-      if (typeof stored === 'string') return stored === 'pageNewer' ? 'page_newer' : 'page_unsaved';
+      if (typeof stored === 'string') return STORE_REPLIES[stored];
       if (stored && stored.version > version) {
         const { rendered } = readRenderedSource(stored.body, { attachmentName: stored.attachmentName });
         const found = resolveAnchor({ ...thread.anchor, block_line: line }, rendered);

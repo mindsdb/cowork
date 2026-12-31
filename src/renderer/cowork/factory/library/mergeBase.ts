@@ -7,8 +7,9 @@ import type { MergeClash } from './threeWayMerge';
 export interface KnownVersions {
   /* The versions this window has already merged into the draft. */
   joined: ReadonlySet<number>;
-  /* Each version this window saved, and the version it was saved from. */
-  ownParents: ReadonlyMap<number, number>;
+  /* Each version this window saved, and the version it was saved from, or
+     null where the window can't tell. */
+  ownParents: ReadonlyMap<number, number | null>;
 }
 
 const NOTHING_KNOWN: KnownVersions = { joined: new Set(), ownParents: new Map() };
@@ -35,8 +36,9 @@ const NOTHING_KNOWN: KnownVersions = { joined: new Set(), ownParents: new Map() 
  * that the save and 6 share.
  *
  * A base_version of null ends a chain. So does a version the list doesn't
- * hold, unless this window saved it, as right after a save whose answer came
- * before the next list. Null when the two chains meet nowhere.
+ * hold, unless this window saved it and knows from which version, as right
+ * after a save whose answer came before the next list. Null when the two
+ * chains meet nowhere.
  */
 export function mergeBase(
   versions: readonly PageVersion[], draftBase: number, newer: PageVersion, known: KnownVersions = NOTHING_KNOWN,

@@ -38,7 +38,7 @@
     "name": "Linear: {state}",
     "named": "Linear: {state} · {title}",
     "syncedTip": "Synced {time}",
-    "outdatedTip": "Linear has a newer version. Save to keep yours beside it.",
+    "outdatedTip": "Linear has a newer version that isn’t in your draft yet.",
     "offTip": "Sync is off",
     "pageChanged": "The page changed after you approved the upload.",
     "clickToRetry": "{reason} Click to retry.",
@@ -240,11 +240,11 @@
     "quietSaved": "Saved",
     "quietSaving": "Saving…",
     "waitForMerge": "Not saved: a newer version is available",
+    "waitsOnClash": "Not saved: waits on the clash",
     "viewMarkdown": "View Markdown",
     "loadingEditor": "Loading the editor…",
     "editorLabel": "Markdown",
     "hint": "Editing “{title}”. Press Esc, then Tab, to leave the editor.",
-    "saved": "Saved, version {version}",
     "notSaved": "Not saved: {reason}",
     "restored": "Unsaved draft restored from {time}.",
     "discard": "Discard",
@@ -311,28 +311,22 @@
       "page_file_unreadable": "Cowork can’t read the page’s file",
       "page_file_too_large": "the page’s file is too large",
       "page_file_link": "the page’s file is a link",
-      "user_story_signed": "this text doesn’t have the plan you signed off; merge the newer version to save it",
+      "user_story_signed": "this text doesn’t have the plan you signed off",
       "not_found": "the page no longer exists",
       "invalid": "the Library refused the text",
       "outdated": "the Library is older than this window and can’t save edits",
       "unknown": "something went wrong"
     },
     "newer": {
-      "session": "{writer} saved version {version} while you were editing.",
-      "external": "An edit outside Cowork saved version {version} while you were editing.",
-      "externalSuspected": "An edit outside Cowork, possibly by {writer}, saved version {version} while you were editing.",
-      "user": "You saved version {version} while you were editing.",
       "showDiff": "Show diff",
-      "merge": "Merge",
-      "mergeFailed": "Couldn't load the versions to merge. Try again.",
-      "withFailure": "{saved} {failure}"
+      "mergeFailed": "Couldn't load the versions to merge. Try again."
     },
     "clash": {
-      "session": "Merge stopped: you and {writer} changed the same lines. Each clash is marked.",
-      "external": "Merge stopped: you and an edit outside Cowork changed the same lines. Each clash is marked.",
-      "user": "Merge stopped: you and another save of yours changed the same lines. Each clash is marked.",
+      "opened": "A newer version changed a paragraph that you also changed. The page isn’t saved until you choose which text stays.",
+      "session": "You and {writer} changed the same lines. Each clash is marked.",
+      "external": "You and an edit outside Cowork changed the same lines. Each clash is marked.",
+      "user": "You and another save of yours changed the same lines. Each clash is marked.",
       "back": "Back to the draft",
-      "copyFirst": "Copy what you want to keep first: Discard drops your draft and opens the newest version.",
       "yourDraft": "Your draft",
       "mark": "Clash:"
     }
@@ -363,7 +357,8 @@
       "external": "The outside edit removed this",
       "user": "Version {version} removed this",
       "you": "You removed this"
-    }
+    },
+    "changed": "{who}, {when}:"
   },
   "imagePage": {
     "changed": "Changed {date}",

@@ -1,0 +1,50 @@
+/* The blocks that a newer version changed (changedBlocks.tsx): an amber rule
+   to the left of each, and the label before its first changed word. */
+
+/* The rule stands left of the text. In the page's live preview the text
+   starts at the scroller's edge, which cuts off what is over it. So the
+   scroller starts 12 px further out, and its padding keeps the text where it
+   was. The Markdown view has that room inside its border. */
+.library-changed-editor.cm-live-preview .cm-scroller { margin-inline-start: -12px; padding-inline-start: 12px; }
+
+.cm-editor .library-changed { position: relative; }
+.library-changed::before,
+.library-changed [data-needs-word-section]::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: -11px;
+  width: 2px;
+  background: color-mix(in srgb, var(--warning) 55%, transparent);
+  pointer-events: none;
+}
+.library-changed--first::before { inset-block-start: 4px; border-start-start-radius: 1px; border-start-end-radius: 1px; }
+.library-changed--last::before { inset-block-end: 4px; border-end-start-radius: 1px; border-end-end-radius: 1px; }
+/* The bars of a quote and the border of a code block are the lines' own, and
+   the rule counts from inside them. */
+.library-changed.cm-lp-quote::before { inset-inline-start: -13px; }
+.library-changed.cm-lp-code::before { inset-inline-start: -12px; }
+
+/* The "Needs your word" section's rule stands beside its amber box, not
+   beside its heading. */
+.library-changed[data-lp-kind='needsWord']::before { content: none; }
+.library-changed [data-needs-word-section] { position: relative; }
+.library-changed [data-needs-word-section]::before { inset-block: 4px; inset-inline-start: -12px; border-radius: 1px; }
+/* A table's block holds the 16 px that the reader leaves over and under it. */
+.library-changed[data-lp-kind='table']::before { inset-block: 20px; }
+
+/* The label looks the same in a heading, a quote or code. It is no text of
+   the page, so no selection holds it. */
+.library-changed__label {
+  color: var(--ink-3);
+  font-family: var(--font-body);
+  font-size: 12.5px;
+  font-style: normal;
+  font-weight: 400;
+  letter-spacing: normal;
+  line-height: 1;
+  white-space: normal;
+  user-select: none;
+}
+/* Over a block that shows no text of its own, such as a diagram. */
+.library-changed__label--over { display: block; line-height: 1.65; }

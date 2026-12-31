@@ -86,6 +86,11 @@ describe('mergeBase', () => {
     expect(mergeBase(versions, 7, versions[0], known({ ownParents: new Map([[7, 5]]) }))).toBe(5);
   });
 
+  it('ends a chain at a save of this window whose parent it can\'t tell', () => {
+    const versions = [saved(6, 5), ...line(5)];
+    expect(mergeBase(versions, 7, versions[0], known({ ownParents: new Map([[7, null]]) }))).toBeNull();
+  });
+
   it('takes the list\'s link where the list holds the version', () => {
     const versions = [saved(7, 6), saved(6, 5), ...line(5)];
     expect(mergeBase(versions, 7, saved(8, 5), known({ ownParents: new Map([[7, 4]]) }))).toBe(5);

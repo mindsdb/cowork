@@ -47,9 +47,10 @@ export interface HeldWords {
   release(): void;
 }
 
-/* What the page's own save of a draft left. `newer`: someone else's version
-   waits to be merged, so nothing was saved. */
-export type DraftSave = 'saved' | 'newer' | 'failed';
+/* What the page's own save of a draft left. Nothing was saved where the draft
+   waits on an open clash with someone else's version (`clash`), or where such
+   a version can't join it yet (`newer`). */
+export type DraftSave = 'saved' | 'clash' | 'newer' | 'failed';
 
 export interface SurfaceFormats {
   pressed: ReadonlySet<MarkdownFormat>;
