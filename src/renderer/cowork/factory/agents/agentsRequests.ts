@@ -113,6 +113,11 @@ export interface CloseCheck {
      Close may still find something else open, which keeps it open. A
      sidecar that predates the field sends none, read as false. */
   closes_question: boolean;
+  /* The uncommitted files in a sub-session's folders, which its End loses:
+     some of the paths, and how many there are. Its commits are kept. Absent
+     with none, and for every other agent. */
+  uncommitted_files?: string[];
+  uncommitted_count?: number;
 }
 
 /* A close check's body, read as CloseCheck. A body of another shape throws
@@ -139,6 +144,9 @@ export function parseSessionCloseCheck(body: unknown): CloseCheck {
     recurring_crons: count(check.recurring_crons),
     pending_wakeups: count(check.pending_wakeups),
     closes_question: optionalFlag(check.closes_question),
+    ...(check.uncommitted_count !== undefined && {
+      uncommitted_files: optionalTexts(check.uncommitted_files) ?? [], uncommitted_count: count(check.uncommitted_count),
+    }),
   };
 }
 

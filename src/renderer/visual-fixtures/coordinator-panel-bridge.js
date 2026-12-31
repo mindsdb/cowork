@@ -15,7 +15,9 @@
    answered before it stopped, under which its Restart card waits.
    With a stopped case, ?note=markdown gives the note D-Resume's three parts
    in Markdown, with bold, code and a list, and ?note=long a note long
-   enough that the Resume popover folds it behind Details. */
+   enough that the Resume popover folds it behind Details.
+   The start card names the mode its coordinator starts in: Manual's, or
+   Auto's with ?mode=auto. */
 
 import { agent, ask, workItem } from '../cowork/factory/inbox/inboxFixtures';
 import { LOGIN_TEST_ID, SYNC_JOB_ID } from './factory-sample-ids';
@@ -188,6 +190,10 @@ window.fetch = async (input, init) => {
     return json({ ...item, ...JSON.parse(String(init.body)) });
   }
   if (url.includes('/coding/projects/p')) return json({ id: 'p1', name: 'general', resources: [{ kind: 'repository', local_path: '/work/general' }] });
+  if (url.includes('/factory/kind-of-work/prefill')) {
+    return json({ prefill_source: 'harness_default', prefill: { harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null,
+      ultracode: false, mode: params.get('mode') === 'auto' ? 'auto' : 'manual' } });
+  }
   if (url.includes('/skills')) return json({ skills: [] });
   /* The coordinator has no text sends waiting. */
   if (url.includes('/factory/send-records')) return json({ records: [] });
@@ -219,6 +225,8 @@ window.antontron = {
     readMemory: async () => ({ level: 'normal', swap: '' }),
     preflight: async () => [],
     projectChecks: async () => [],
+    readPermission: async ({ harness }) => harness === 'claude_code'
+      ? { harness, unreadable: null, autoModeDisabled: false, configDirFromEnv: false } : null,
     previewStoppedAgent: async id => id === incumbent.session_id && lifecycle?.note ? {
       revision: 'fixture-review', coordinator: null, agent: { ...incumbent, stopped_at: lifecycle.stopped_at, note: lifecycle.note },
     } : null,

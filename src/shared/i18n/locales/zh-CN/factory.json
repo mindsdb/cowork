@@ -209,6 +209,7 @@
       "user_default": "你的默认选择",
       "harness_default": "代理运行环境的默认设置",
       "recommended": "此代理运行环境的推荐设置",
+      "previous_launch": "上一个智能体启动时使用的设置",
       "sent_back_attempt": "被退回的尝试所用的选择"
     },
     "approvedPickUnavailable": "当前模型或运行环境不支持已批准的设置。",
@@ -276,7 +277,7 @@
       "updatePageNotInText": "页面地址已不在文本中，智能体将在没有该页面的情况下开始。请把地址加回去，然后点击“创建”。",
       "notADraftTodo": "此待办事项已开始或已关闭。",
       "todoGone": "此待办事项已不存在。",
-      "modeChanged": "此框显示项目的模式后，该模式已更改，因此未创建任何内容。请检查模式，然后点击“创建”。"
+      "modeChanged": "此框显示模式后，该模式已更改，因此未创建任何内容。请检查模式，然后点击“创建”。"
     },
     "prFixRefusals": {
       "pr_link_missing": "粘贴你的 PR 链接，即可使用“修复我的 PR”。",
@@ -307,10 +308,10 @@
     "mode": {
       "menu": "此工作项的模式",
       "pill": "模式：{mode}",
-      "foot": "你的选择会保留用于此项目。",
+      "foot": "你的选择会保留用于此项目，除非设置中让新工作项以自动模式启动。",
       "notes": {
         "manual": "每个请求都需要你处理。",
-        "auto": "Claude Code 的 auto 模式会决定它能决定的请求。Linear、GitHub 和 push 仍需要你处理。"
+        "auto": "Claude Code 的 auto 模式会决定它能决定的请求。写入 Linear 和 GitHub 以及 push 仍需要你处理。"
       }
     },
     "cloneBodyNamed": "{agent} 在本地副本中工作，而这台电脑上还没有以下仓库的副本：{repositories}。在克隆之前，开始按钮保持关闭。"
@@ -1842,7 +1843,7 @@
     "start": "启动协调者",
     "signedOut": "请登录 Cowork 以启动协调者。",
     "cardTitle": "为 {project} 启动协调者？",
-    "cardBody": "它会关注此项目的工作项、回答你的问题并提出更改建议。未经你批准，它不会做任何更改。",
+    "cardBody": "它会关注此项目的工作项、回答你的问题，并提议对这些工作项做出更改。每项提议都会等待你批准。",
     "startFailed": "无法启动协调者。请重试。",
     "checkRepositories": "请检查项目的代码仓库设置，然后重试。",
     "placeholder": "向协调者提问",
@@ -2080,7 +2081,7 @@
     "for": "适用于",
     "allProjects": "你的所有项目",
     "editSkills": "在“技能”中编辑",
-    "intro": "每种工作类型都对应一项技能。你可以在对应行使用与“新建工作项”相同的菜单，设置“规划”的选项，以及新工作项的初始模式。但如果“新建工作项”为该项目保留了模式选择，则以该选择为准。",
+    "intro": "每种工作类型都对应一项技能。你可以在对应行使用与“新建工作项”相同的菜单，设置“规划”的选项，以及新工作项的初始模式。但如果“新建工作项”为该项目保留了模式选择，或“新工作项的模式”为自动，则以其为准。",
     "projectPriority": "此项目的设置优先于你为所有项目设置的同类型选项。",
     "enginePriority": "此处的设置优先于项目的代码模式默认设置。",
     "kind": "类型",
@@ -2160,7 +2161,7 @@
     "untrustedSystem": "Codex 不再支持 {file} 设置的 {setting}，有它时无法启动。请在 {userFile} 中设置 {key}，它的优先级高于该文件。",
     "untrustedManaged": "Codex 不再支持 {file} 设置的 {setting}，有它时无法启动。只有管理员可以更改该文件。",
     "askInInboxClaude": "{agent} 以 Claude Code 的 default 模式启动，因此其权限请求会进入收件箱。",
-    "autoModeClaude": "{agent} 以 Claude Code 的 auto 模式启动，由该模式决定它能决定的请求。Linear、GitHub 和 push 仍会在收件箱中请求。",
+    "autoModeClaude": "{agent} 以 Claude Code 的 auto 模式启动，由该模式决定它能决定的请求。写入 Linear 和 GitHub 以及 push 仍会在收件箱中请求。",
     "codexAsks": "{agent} 在沙盒之外运行任何内容之前都会先请求，但你自己的 Codex 规则允许的内容除外。其请求会进入收件箱。",
     "codexAuto": "{agent} 的启动方式与手动模式相同：在沙盒之外运行任何内容之前都会先请求，但你自己的 Codex 规则允许的内容除外。其请求会进入收件箱。",
     "codexManagedNever": "{agent} 在没有 Codex 请求的情况下运行，因此收件箱不会收到它的请求。管理员设置了 {setting}。",

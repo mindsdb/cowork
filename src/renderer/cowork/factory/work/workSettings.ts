@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { FACTORY_WORK_SETTINGS_PATH, WORK_ITEM_MODES, type FactoryWorkSettings } from '../../../../shared/factory-contract';
 import { authFetch, BASE } from '../../api';
 import { MalformedBody, oneOf, record } from '../health/parseHelpers';
+import { noteModeSetting } from '../start/useStartPrefill';
 
 /*
  * "Suggest each agent's picks" and "Mode for new work items", from the
@@ -34,7 +35,9 @@ export async function readWorkSettings(signal?: AbortSignal): Promise<WorkSettin
 
 /* The stored settings, or null when the save failed. The window's proof rides
    on the request, as on every Factory write from the main window
-   (server-token-listener.ts in desktop main adds it). */
+   (server-token-listener.ts in desktop main adds it). Once the PUT ends,
+   every open Start box reads its opening again, since a save that failed may
+   have stored its settings. */
 export async function saveWorkSettings(settings: FactoryWorkSettings): Promise<FactoryWorkSettings | null> {
   try {
     const response = await authFetch(url(), {
@@ -45,6 +48,8 @@ export async function saveWorkSettings(settings: FactoryWorkSettings): Promise<F
     return response.ok ? parseWorkSettings(await response.json()) : null;
   } catch {
     return null;
+  } finally {
+    noteModeSetting();
   }
 }
 

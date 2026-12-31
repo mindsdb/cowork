@@ -40,7 +40,7 @@
   --cost: ;
   display: grid;
   grid-template-columns:
-    [name] 110px [state] minmax(170px, max-content) [line] minmax(0, 1fr) [harness] auto var(--cost) [act] 84px [menu] 26px;
+    [name] 160px [state] minmax(170px, max-content) [line] minmax(0, 1fr) [harness] auto var(--cost) [act] 84px [menu] 26px;
   gap: 0 12px;
   height: 44px;
   padding: 0 16px 0 40px;
@@ -49,6 +49,18 @@
   --cost: [cost] 72px;
 }
 .factory-agents .factory-row__name { grid-column: name; }
+/* A session nests under the agent it was started from, its name 16px further
+   in for each level (session-tree.css). The name column holds five levels, and
+   every other column stays where it is. */
+.factory-agents__nested {
+  --nest-step: 16px;
+  --nest-left: 25px;
+  --nest-dot: 21px;
+  --nest-reach: 8px;
+}
+.factory-agents .factory-agents__nested .factory-row__name { padding-left: calc(var(--nest-level) * var(--nest-step)); }
+/* An ended agent that stays in the view for the sake of its sessions. */
+.factory-agents__kept .factory-row__name { color: var(--ink-3); }
 .factory-agents .factory-row__context { display: contents; }
 .factory-agents .factory-row__time { display: none; }
 .factory-agents .factory-row__chips { grid-column: harness; }
@@ -284,7 +296,7 @@
   flex-wrap: wrap;
   gap: 0 8px;
   margin-top: -6px;
-  padding-left: 162px;
+  padding-left: 212px;
   color: var(--ink-3);
   line-height: 20px;
 }
@@ -297,14 +309,15 @@
 }
 @container (max-width: 960px) {
   .factory-agents .factory-row__line {
-    grid-template-columns: [name] 96px [state] minmax(158px, max-content) [line] minmax(0, 1fr) var(--cost) [act] 84px [menu] 26px;
+    grid-template-columns: [name] 124px [state] minmax(158px, max-content) [line] minmax(0, 1fr) var(--cost) [act] 84px [menu] 26px;
   }
   .factory-agents .factory-row__chips { display: none; }
-  .factory-agents .factory-row__detail { padding-left: 148px; }
+  .factory-agents .factory-row__detail { padding-left: 176px; }
+  .factory-agents__nested { --nest-step: 10px; }
 }
 @container (max-width: 680px) {
   .factory-agents .factory-row__line {
-    grid-template-columns: [name] 80px [state] minmax(92px, max-content) [line] minmax(0, 1fr) var(--cost) [act] 72px [menu] 26px;
+    grid-template-columns: [name] 88px [state] minmax(92px, max-content) [line] minmax(0, 1fr) var(--cost) [act] 72px [menu] 26px;
     column-gap: 8px;
     padding: 0 8px 0 16px;
   }
@@ -314,5 +327,23 @@
   .factory-agents__attempt::before { left: 10px; }
   .factory-agents__time,
   .factory-agents__context .factory-agents__step { display: none; }
-  .factory-agents .factory-row__detail { padding-left: 104px; }
+  .factory-agents .factory-row__detail { padding-left: 112px; }
+  .factory-agents__nested { --nest-step: 4px; --nest-left: 6px; }
+}
+/* Just above each narrower layout, the cost column would leave the line too
+   little room beside the full name column, so the name column gives some up. */
+@container (960px < width <= 1010px) {
+  .factory-agents:has(.factory-agents__cost) .factory-row__line {
+    grid-template-columns:
+      [name] 120px [state] minmax(170px, max-content) [line] minmax(0, 1fr) [harness] auto var(--cost) [act] 84px [menu] 26px;
+  }
+  .factory-agents:has(.factory-agents__cost) .factory-row__detail { padding-left: 172px; }
+  .factory-agents:has(.factory-agents__cost) .factory-agents__nested { --nest-step: 10px; }
+}
+@container (680px < width <= 720px) {
+  .factory-agents:has(.factory-agents__cost) .factory-row__line {
+    grid-template-columns: [name] 96px [state] minmax(158px, max-content) [line] minmax(0, 1fr) var(--cost) [act] 84px [menu] 26px;
+  }
+  .factory-agents:has(.factory-agents__cost) .factory-row__detail { padding-left: 148px; }
+  .factory-agents:has(.factory-agents__cost) .factory-agents__nested { --nest-step: 6px; }
 }

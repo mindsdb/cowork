@@ -267,7 +267,9 @@
     "debug": "调试",
     "answer": "回答",
     "pr_review": "PR 审查",
-    "coordinator": "协调员"
+    "coordinator": "协调员",
+    "sub_session": "会话",
+    "sub_session_numbered": "会话 {number}"
   },
   "steps": {
     "draft": "草稿",
@@ -624,7 +626,7 @@
       "pick": "在项目设置中选择一个"
     },
     "mode": {
-      "autoNote": "自动模式只回答从现在起打开的内容，且仅在 MindsHub 上运行。使用你自己的登录或密钥时，进入收件箱的内容仍需要你处理。无论使用哪种登录，从现在起启动的每个 Claude Code 智能体都会以 Claude Code 的 auto 模式运行，由该模式决定它能决定的请求。Linear、GitHub 和 push 仍需要你处理。只有当提案和工作类型对应的设置行都选择了 MindsHub 上的运行环境时，自动模式才会启动下一个智能体。如果该行不可用，则采用默认设置。对于在 MindsHub 上运行的智能体，自动模式仍可批准计划、确认工作并用建议选项回答问题。"
+      "autoNote": "自动模式只回答从现在起打开的内容，且仅在 MindsHub 上运行。使用你自己的登录或密钥时，进入收件箱的内容仍需要你处理。无论使用哪种登录，从现在起启动的每个 Claude Code 智能体都会以 Claude Code 的 auto 模式运行，由该模式决定它能决定的请求。写入 Linear 和 GitHub 以及 push 仍需要你处理。只有当提案和工作类型对应的设置行都选择了 MindsHub 上的运行环境时，自动模式才会启动下一个智能体。如果该行不可用，则采用默认设置。对于在 MindsHub 上运行的智能体，自动模式仍可批准计划、确认工作并用建议选项回答问题。"
     },
     "startCard": {
       "kind": "类型",

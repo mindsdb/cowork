@@ -197,7 +197,7 @@ it('reads a 409 mode_changed as a definite refusal that made nothing', async () 
   expect(error).toBeInstanceOf(StartCreateRefused);
   expect(error.refusal).toBeNull();
   expect(error.message).toBe(sharedTranslator('factory')('startBox.errors.modeChanged'));
-  expect(error.message).toBe('The project’s Mode changed after this box showed it, so nothing was created. Check the Mode, then click Create.');
+  expect(error.message).toBe('The Mode changed after this box showed it, so nothing was created. Check the Mode, then click Create.');
   expect(startRefusal(409, JSON.stringify(body))).toBe('mode_changed');
   expect(startRefusal(500, JSON.stringify(body))).toBeNull();
   vi.mocked(authFetch).mockResolvedValue(Response.json(body, { status: 500 }));

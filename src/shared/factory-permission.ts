@@ -13,7 +13,7 @@
  */
 
 import { isOlderVersion } from './factory-cli';
-import { isOneOf, PERMISSION_MODE_FLAGS, type FlowAgent, type PermissionModeFlag, type WorkItemMode } from './factory-contract';
+import { isOneOf, PERMISSION_MODE_FLAGS, type FlowAgent, type PermissionModeFlag, type SubSessionLaunch, type WorkItemMode } from './factory-contract';
 
 export const PERMISSION_HARNESSES = ['claude_code', 'codex_tab'] as const;
 export type PermissionHarness = (typeof PERMISSION_HARNESSES)[number];
@@ -289,6 +289,13 @@ export function effectiveClaudeMode<S extends ClaudeSettingsScope>(
    starts and which aren't flow agents of their own. */
 export type PermissionAgent = FlowAgent | 'build_part';
 
+/* The agent whose recommendation a Codex tab takes. A sub-session that may
+   change files starts as a Build part does, since neither plans first, and
+   one that may not reads. */
+export function permissionAgent(answer: { readonly flow_agent: FlowAgent; readonly sub_session?: SubSessionLaunch }): PermissionAgent {
+  return answer.sub_session?.may_write ? 'build_part' : answer.flow_agent;
+}
+
 export type CodexSandboxMode = 'read-only' | 'workspace-write';
 /* default_permissions' built-in profiles for those sandboxes. */
 export type CodexProfile = ':read-only' | ':workspace';
@@ -328,6 +335,7 @@ const CODEX_SANDBOXES = {
   answer: { start: 'read-only', afterPlanGo: null },
   pr_review: { start: 'read-only', afterPlanGo: null },
   coordinator: { start: 'read-only', afterPlanGo: null },
+  sub_session: { start: 'read-only', afterPlanGo: null },
   build: { start: 'read-only', afterPlanGo: 'workspace-write' },
   debug: { start: 'read-only', afterPlanGo: 'workspace-write' },
   review: { start: 'read-only', afterPlanGo: 'workspace-write' },

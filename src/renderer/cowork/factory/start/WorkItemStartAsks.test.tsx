@@ -310,8 +310,8 @@ it.each([['codex_engine', 'Codex · MindsHub'], ['anton', 'Anton']] as const)('s
   }, {}, undefined);
 });
 
-it('offers the same concrete Claude catalog and per-model efforts on a retry proposal', async () => {
-  const proposal = {flow_agent:'start_work',harness:'claude_code',launch_mode:'own_login',model:null,effort:null,ultracode:false,start_line:'Start the work.',proposed_by_session_id:null, proposed_by_name:null} as const;
+it('offers the concrete Claude catalog and per-model efforts on a MindsHub retry proposal', async () => {
+  const proposal = {flow_agent:'start_work',harness:'claude_code',launch_mode:'mindshub',model:null,effort:null,ultracode:false,start_line:'Start the work.',proposed_by_session_id:null, proposed_by_name:null} as const;
   const row = ask('ask1',{kind:'next_agent',work_item_id:'00000001-0000-4000-8000-000000000001',opened_seq:1,proposal});
   render(<WorkItemStartAsks workItemMode="manual" asks={[row]} answer={vi.fn()} storeKey="owner" workItemId="00000001-0000-4000-8000-000000000001" projectId="p1"
     models={[{id:'claude-sonnet-4-5',name:'Sonnet for review'}]}
@@ -739,7 +739,7 @@ const permissionRow = (text: string) => (_: string, node: Element | null) => nod
 /* A Claude Code agent's line on a Manual work item, and on an Auto one. */
 const claudeLine = (agent: string) => `${agent} starts in Claude Code’s default mode, so its permission asks come to the Inbox.`;
 const claudeAutoLine = (agent: string) =>
-  `${agent} starts in Claude Code’s auto mode, which decides the asks it can. Linear, GitHub and push still ask in the Inbox.`;
+  `${agent} starts in Claude Code’s auto mode, which decides the asks it can. Writes to Linear and GitHub, and pushes, still ask in the Inbox.`;
 /* A Codex agent's line on a Manual work item, and on an Auto one: a Codex
    tab's, then the engine's. */
 const codexLine = (agent: string) => `${agent} asks before it runs anything outside its sandbox, except what your own Codex rules allow. Its asks come to the Inbox.`;
@@ -1424,6 +1424,35 @@ it("asks to start the next agent, leads its picks with who runs on them and offe
   expect(host.launch).not.toHaveBeenCalled();
 });
 
+it.each([null, 'sonnet'])('marks a suggested harness with model %s and no effort until the pick changes', async model => {
+  const suggested = { harness: 'claude_code', model, effort: null, ultracode: false } as const;
+  const row = ask('handoff-build', { kind: 'next_agent', work_item_id: '00000012-0000-4000-8000-000000000012', session_id: 'start-12', opened_seq: 51,
+    summary: 'Ready to build', handoff: { kind: 'next', flow_agent: 'start_work', report_written: true },
+    proposal: { ...suggested, flow_agent: 'build', launch_mode: 'own_login',
+      start_line: 'Build work item 00000012.', proposed_by_session_id: null, proposed_by_name: null,
+      suggestion: { by: 'start_work', pick: suggested } } });
+  const user = userEvent.setup();
+  render(<WorkItemStartAsks workItemMode="manual" asks={[row]} workItemId="00000012-0000-4000-8000-000000000012" storeKey="owner" projectId="p1" answer={vi.fn()} />);
+  await openDetails();
+  checksTab();
+  const harness = screen.getByRole('button', { name: /^Agents Claude/ });
+  expect(harness).toHaveTextContent('Suggested');
+  const menu = screen.getByRole('combobox', { name: 'Model' });
+  expect(menu).toHaveTextContent(model ? /^Sonnet$/ : /^Model$/);
+  expect(screen.getByRole('button', { name: 'Effort' })).toHaveTextContent(/^Effort$/);
+  if (model) {
+    await user.click(menu);
+    await user.click(await screen.findByRole('option', { name: 'Opus' }));
+    expect(harness).not.toHaveTextContent('Suggested');
+    await user.click(menu);
+    await user.click(await screen.findByRole('option', { name: 'Sonnet' }));
+    expect(harness).toHaveTextContent('Suggested');
+  }
+  await user.click(harness);
+  await user.click(await screen.findByRole('menuitemradio', { name: 'Codex · your sign-in' }));
+  expect(screen.getByRole('button', { name: /^Agents Codex/ })).not.toHaveTextContent('Suggested');
+});
+
 it("names the agent that suggested the picks beside the title, and tags the effort pill while it holds the suggestion", async () => {
   const row = ask('handoff-build', { kind: 'next_agent', work_item_id: '00000012-0000-4000-8000-000000000012', session_id: 'start-12', opened_seq: 51,
     summary: 'Ready to build', handoff: { kind: 'next', flow_agent: 'start_work', report_written: true },
@@ -1873,8 +1902,8 @@ const ASK_FIRST_STARTS_WORDS = [
    Codex agent's line, either Mode's words; and "for this agent only." under
    the base's Codex tab and engine pick. */
 const ASK_FIRST_DETAIL = new RegExp([
-  /for this agent only\./, /so its permission asks come to the Inbox\./, /Linear, GitHub and push still ask in the Inbox\./,
-  /[Ii]ts asks come to the Inbox\./, /starts as in Manual/,
+  /for this agent only\./, /so its permission asks come to the Inbox\./,
+  /Writes to Linear and GitHub, and pushes, still ask in the Inbox\./, /[Ii]ts asks come to the Inbox\./, /starts as in Manual/,
 ].map(words => words.source).join('|'));
 
 function startsShown(): AskFirstStarts {

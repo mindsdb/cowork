@@ -1,5 +1,5 @@
-<!-- gh 2.103.0 owns this text: the headings, descriptions and Aliases
-blocks of `gh help reference` from gh 2.103.0, with the flag lines left
+<!-- gh 2.108.0 owns this text: the headings, descriptions and Aliases
+blocks of `gh help reference` from gh 2.108.0, with the flag lines left
 out. The machine it came from also listed `gh co` (a user alias) and
 `gh stack` (an installed extension); they are not gh's own, so they are
 left out too. Refresh it from a new gh with `gh help reference`, keeping
@@ -202,6 +202,38 @@ gh discussion ls
 ### gh discussion view {<number> | <discussion-url> | <comment-id> | <comment-url>} [flags]
 
 View a discussion (preview)
+## gh event <command>
+
+Listen to GitHub events (preview)
+
+### gh event listen [flags]
+
+Wait for events on a specific resource
+
+### gh event subscription <command>
+
+Manage event subscriptions (preview)
+
+#### gh event subscription create [flags]
+
+Create an event subscription (preview)
+
+#### gh event subscription delete <id>
+
+Delete an event subscription (preview)
+
+#### gh event subscription list [flags]
+
+List event subscriptions (preview)
+
+Aliases
+
+gh event subscription ls
+
+#### gh event subscription view <id> [flags]
+
+View an event subscription (preview)
+
 ## gh extension
 
 Manage gh extensions

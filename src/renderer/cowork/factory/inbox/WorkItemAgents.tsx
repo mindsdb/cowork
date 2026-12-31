@@ -16,11 +16,16 @@
  * stopped part says why it stopped, in red, with Run again, which starts its
  * agent again on its part. The reason takes a line of its own when a
  * sub-issue leads the part's line.
+ *
+ * A session nests the same way under the agent it was started from, one level
+ * further in for each session above it, with the row an agent has. Past the
+ * fifth level the indent stays, and its row names the agent it started from.
  */
-import type { KeyboardEvent, ReactNode } from 'react';
+import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
 import { useId } from 'react';
 import { SquareTerminal } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
+import { cn } from '../../lib/cn';
 import Button from '../../components/ui/Button';
 import { startAgainFailedLine } from '../agent/resumeFailedLine';
 import { useRelaunch } from '../agent/useRelaunch';
@@ -35,7 +40,9 @@ import { ANTON_NAME, clockTime, dateTitle, dayLabel, duration, type Translate } 
 import { stoppedStartAgain, type InboxAgent } from './inboxModel';
 import { agentChipKey } from './agentControl';
 import { workWordKey } from './stageState';
-import type { AgentGroupView, AgentRowGroup, AgentRowState, AgentRowView, PartRowView } from './workItemView';
+import { NestLines } from '../subSessions/NestLines';
+import { MAX_INDENT, nestPlaces, type NestPlace } from '../subSessions/sessionTree';
+import type { AgentGroupView, AgentRowGroup, AgentRowState, AgentRowView, PartRowView, SessionRowView } from './workItemView';
 import { useNow } from './useNow';
 
 /* "Claude · MindsHub · Opus 5.5", or "Anton · Sonnet 5.5" in the composer's names,
@@ -85,14 +92,14 @@ function stateWords(t: Translate, factoryT: Translate, state: AgentRowState, now
 /* A row's name for a screen reader: the agent, the words its chips show,
    its state and its time, in the row's order, such as "Build · Claude Code ·
    Opus 5.5 · Xhigh · Ultracode · 1 ask · Needs you · Waiting 2 min". */
-function rowLabel(t: Translate, factoryT: Translate, row: Omit<AgentRowView, 'parts'>, words: { title: string; state: string; picks: string | null; time: string }): string {
+function rowLabel(t: Translate, factoryT: Translate, row: Omit<AgentRowView, 'parts' | 'sessions'>, words: { title: string; from: string | null; state: string; picks: string | null; time: string }): string {
   const { agent } = row;
   const effort = agent.harness !== 'anton' && agent.pick?.effort ? effortLabel(agent.pick.effort) : null;
   const ultracode = agent.harness === 'claude_code' && agent.pick?.ultracode === true ? t('fields.ultracode') : null;
   const mode = agent.permission_mode;
   const access = agent.harness === 'codex_engine' && mode && isPermissionMode(mode) ? PERMISSION_LABELS[mode] : null;
   const asks = row.asks > 0 ? factoryT('parts.asks', { count: row.asks }) : null;
-  return [words.title, words.picks, effort, ultracode, access, asks, words.state, factoryT('parts.time.' + row.time, { value: words.time })]
+  return [words.title, words.from, words.picks, effort, ultracode, access, asks, words.state, factoryT('parts.time.' + row.time, { value: words.time })]
     .filter(Boolean).join(' · ');
 }
 
@@ -134,7 +141,7 @@ function RunAgain({ agent }: { agent: InboxAgent }) {
 /* A part's row under the agent that split the work: its dot, "Build a", its
    state and time, then a line with its sub-issue, its behavior and its
    effort, and while it is stopped, why, and Run again. */
-function PartRow({ row, onOpenAgent }: { row: PartRowView; onOpenAgent: OpenAgent }) {
+function PartRow({ row, place, onOpenAgent }: { row: PartRowView; place: NestPlace; onOpenAgent: OpenAgent }) {
   const { t, i18n } = useTranslation('factoryInbox');
   const { t: factoryT } = useTranslation('factory');
   const now = useNow();
@@ -155,14 +162,23 @@ function PartRow({ row, onOpenAgent }: { row: PartRowView; onOpenAgent: OpenAgen
     {row.runAgain && <RunAgain key={agent.launch_seq ?? 0} agent={agent} />}
   </>;
   const chips = [line, <EffortChip harness={agent.harness} level={agent.pick?.effort} />, stopped] as const;
-  return <DenseRow className="factory-wi-agent factory-wi-part" state={row.dot} name={title} chips={chips}
+  return <DenseRow className="factory-wi-agent factory-nest factory-wi-nested factory-wi-part" style={nestStyle(place)} state={row.dot}
+    name={<><NestLines place={place} />{title}</>} chips={chips}
     action={<span className="factory-wi-agent__state" data-state={row.state.kind} title={state || undefined}>{state}</span>}
     time={<PartTime kind={row.time} value={time} title={dateTitle(agent.state_since, locale)} />}
     aria-label={partRowLabel(factoryT, row, { title, state, time })} {...opens(() => onOpenAgent(agent))} />;
 }
 
-function AgentRow({ row, models, onOpenAgent }: {
-  row: AgentRowView;
+/* A nested row's indent, which work-item-page.css turns into its padding. */
+function nestStyle(place: NestPlace): CSSProperties {
+  return { '--nest-level': place.level } as CSSProperties;
+}
+
+/* An agent's row, or a session's with its `place` under the agent it was
+   started from. */
+function AgentRow({ row, place, models, onOpenAgent }: {
+  row: Omit<AgentRowView, 'parts' | 'sessions'> | SessionRowView;
+  place?: NestPlace;
   models: readonly ModelPickerSource[] | undefined;
   onOpenAgent: OpenAgent;
 }) {
@@ -176,8 +192,10 @@ function AgentRow({ row, models, onOpenAgent }: {
   const state = stateWords(t, factoryT, row.state, now, locale);
   const picks = harnessModel(agentsT, agent, models);
   const harness = agent.harness;
+  const from = 'parent' in row && row.depth > MAX_INDENT ? agentsT('session.startedFrom', { agent: agentTitle(t, row.parent) }) : null;
   const chips = [
-    picks && <PropertyChip icon={SquareTerminal}>{picks}</PropertyChip>,
+    from ? <><span className="factory-wi-part__line">{from}</span>{picks && <PropertyChip icon={SquareTerminal}>{picks}</PropertyChip>}</>
+      : picks && <PropertyChip icon={SquareTerminal}>{picks}</PropertyChip>,
     <EffortChip harness={harness} level={agent.pick?.effort} />,
     harness === 'codex_engine' ? <AccessChip harness={harness} mode={agent.permission_mode} />
       : <UltracodeChip harness={harness} on={agent.pick?.ultracode === true} />,
@@ -188,11 +206,25 @@ function AgentRow({ row, models, onOpenAgent }: {
      same place on every row. Its title holds the words whole, which a long
      translation cuts, such as Portuguese's "Aprovado 30 de dez. de 2025",
      and for a sign-off its full date and time under them. */
-  return <DenseRow className="factory-wi-agent" state={row.dot} name={title} chips={chips}
+  return <DenseRow className={cn('factory-wi-agent', place && 'factory-nest factory-wi-nested')} style={place && nestStyle(place)}
+    state={row.dot} name={place ? <><NestLines place={place} />{title}</> : title} chips={chips}
     action={<span className="factory-wi-agent__state" data-state={row.state.kind}
       title={row.state.kind === 'signed_off' ? `${state}\n${dateTitle(row.state.at, locale)}` : state || undefined}>{state}</span>}
     time={<PartTime kind={row.time} value={time} title={dateTitle(agent.state_since, locale)} />}
-    aria-label={rowLabel(t, factoryT, row, { title, state, picks, time })} {...opens(() => onOpenAgent(agent))} />;
+    aria-label={rowLabel(t, factoryT, row, { title, from, state, picks, time })} {...opens(() => onOpenAgent(agent))} />;
+}
+
+/* The rows under an agent: its parts, each followed by the sessions started
+   from it, then the agent's own sessions. */
+function NestedRows({ row, models, onOpenAgent }: { row: AgentRowView; models: readonly ModelPickerSource[] | undefined; onOpenAgent: OpenAgent }) {
+  const nested: { depth: number; row: PartRowView | SessionRowView }[] = [
+    ...row.parts.flatMap(part => [{ depth: 1, row: part }, ...part.sessions.map(session => ({ depth: session.depth + 1, row: { ...session, depth: session.depth + 1 } }))]),
+    ...row.sessions.map(session => ({ depth: session.depth, row: session })),
+  ];
+  const places = nestPlaces(nested.map(({ depth }) => depth));
+  return nested.map(({ row: under }, index) => ('parent' in under
+    ? <AgentRow key={under.agent.session_id} row={under} place={places[index]} models={models} onOpenAgent={onOpenAgent} />
+    : <PartRow key={under.agent.session_id} row={under} place={places[index]} onOpenAgent={onOpenAgent} />));
 }
 
 /* A group bar's words. The Stopped group holds the paused agents too. */
@@ -222,7 +254,7 @@ export function WorkItemAgents({ groups, models, onOpenAgent }: WorkItemAgentsPr
         <div id={controls} hidden={folded}>
           {rows.map(row => [
             <AgentRow key={row.agent.session_id} row={row} models={models} onOpenAgent={onOpenAgent} />,
-            ...row.parts.map(part => <PartRow key={part.agent.session_id} row={part} onOpenAgent={onOpenAgent} />),
+            <NestedRows key={`${row.agent.session_id}-nested`} row={row} models={models} onOpenAgent={onOpenAgent} />,
           ])}
         </div>
       </div>;

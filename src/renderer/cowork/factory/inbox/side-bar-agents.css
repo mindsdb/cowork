@@ -1,0 +1,38 @@
+/* What an agent's own row asks, in the accent. */
+.factory-sidebar__asks {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--accent-2);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-theme="dark"] .factory-sidebar__asks {
+  color: var(--cyan-300);
+}
+/* A working session under its work item's row: one line, its dot 23px past
+   the row's own, on an elbow from it. */
+.factory-sidebar .factory-sidebar__session {
+  position: relative;
+  gap: 8px;
+  height: 28px;
+  min-width: 0;
+  padding: 0 10px 0 33px;
+  font-size: 12.5px;
+  text-align: left;
+}
+.factory-sidebar .factory-sidebar__session[aria-current] {
+  padding-left: 31px;
+}
+.factory-sidebar__elbow {
+  position: absolute;
+  top: -5px;
+  left: 13px;
+  box-sizing: border-box;
+  width: 13px;
+  height: 19px;
+  border-bottom: 1px solid var(--line-2);
+  border-left: 1px solid var(--line-2);
+  border-bottom-left-radius: 6px;
+  pointer-events: none;
+}
