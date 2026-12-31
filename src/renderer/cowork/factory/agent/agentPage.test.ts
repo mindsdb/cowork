@@ -7,6 +7,6 @@ describe('modelName', () => {
   });
 
   it("names Claude Code's model aliases as words", () => {
-    expect(['opus', 'sonnet', 'haiku'].map(modelName)).toEqual(['Opus', 'Sonnet', 'Haiku']);
+    expect(['fable', 'opus', 'sonnet', 'haiku'].map(modelName)).toEqual(['Fable', 'Opus', 'Sonnet', 'Haiku']);
   });
 });

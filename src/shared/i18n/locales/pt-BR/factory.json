@@ -210,6 +210,7 @@
       "user_default": "Suas escolhas padrão",
       "harness_default": "Padrões do programa do agente",
       "recommended": "Recomendado para este programa do agente",
+      "previous_launch": "As escolhas usadas pelo agente anterior",
       "sent_back_attempt": "As escolhas com que a tentativa devolvida foi executada"
     },
     "approvedPickUnavailable": "As opções aprovadas não estão disponíveis com o modelo ou o ambiente de execução atual.",
@@ -277,7 +278,7 @@
       "updatePageNotInText": "O endereço da página não está mais no texto, então o agente iniciaria sem ela. Adicione o endereço de volta e clique em Criar.",
       "notADraftTodo": "Este afazer já foi iniciado ou fechado.",
       "todoGone": "Este afazer não existe mais.",
-      "modeChanged": "O modo do projeto mudou depois que esta caixa o mostrou, então nada foi criado. Confira o modo e clique em Criar."
+      "modeChanged": "O modo mudou depois que esta caixa o mostrou, então nada foi criado. Confira o modo e clique em Criar."
     },
     "prFixRefusals": {
       "pr_link_missing": "Cole um link para o seu PR para usar Corrigir meu PR.",
@@ -308,10 +309,10 @@
     "mode": {
       "menu": "Modo deste item de trabalho",
       "pill": "Modo: {mode}",
-      "foot": "Sua escolha fica salva para este projeto.",
+      "foot": "Sua escolha fica salva para este projeto, a menos que as Configurações iniciem novos itens de trabalho em Automático.",
       "notes": {
         "manual": "Precisa de você em cada solicitação.",
-        "auto": "O modo auto do Claude Code decide as solicitações que pode. Linear, GitHub e push ainda precisam de você."
+        "auto": "O modo auto do Claude Code decide as solicitações que pode. Gravações no Linear e no GitHub e pushes ainda precisam de você."
       }
     },
     "cloneBodyNamed": "{agent} trabalha em uma cópia local, e este computador ainda não tem nenhuma de: {repositories}. Iniciar fica desativado até que tenha."
@@ -1843,7 +1844,7 @@
     "start": "Iniciar o coordenador",
     "signedOut": "Entre no Cowork para iniciar um coordenador.",
     "cardTitle": "Iniciar um coordenador para {project}?",
-    "cardBody": "Ele acompanha os itens de trabalho deste projeto, responde às suas perguntas e propõe mudanças. Ele não muda nada sem a sua aprovação.",
+    "cardBody": "Ele acompanha os itens de trabalho deste projeto, responde às suas perguntas e propõe mudanças neles. Cada proposta espera a sua aprovação.",
     "startFailed": "Não foi possível iniciar o coordenador. Tente novamente.",
     "checkRepositories": "Confira as configurações dos repositórios do projeto e tente novamente.",
     "placeholder": "Pergunte ao coordenador",
@@ -2081,7 +2082,7 @@
     "for": "Para",
     "allProjects": "todos os seus projetos",
     "editSkills": "Editar em Habilidades",
-    "intro": "Cada tipo é uma habilidade. A linha define as escolhas de Planejamento usando os mesmos menus de Novo item de trabalho e o modo em que um novo item de trabalho começa, a menos que Novo item de trabalho tenha guardado uma escolha de modo para o projeto.",
+    "intro": "Cada tipo é uma habilidade. A linha define as escolhas de Planejamento usando os mesmos menus de Novo item de trabalho e o modo em que um novo item de trabalho começa, a menos que Novo item de trabalho tenha guardado uma escolha de modo para o projeto ou que “Modo para novos itens de trabalho” esteja em Automático.",
     "projectPriority": "A linha deste projeto tem prioridade sobre sua linha para todos os projetos.",
     "enginePriority": "Esta linha tem prioridade sobre o padrão do modo Código do projeto.",
     "kind": "Tipo",
@@ -2161,7 +2162,7 @@
     "untrustedSystem": "O Codex não oferece mais suporte a {setting}, que {file} define, e não inicia com isso. Defina {key} em {userFile}, que tem prioridade sobre esse arquivo.",
     "untrustedManaged": "O Codex não oferece mais suporte a {setting}, que {file} define, e não inicia com isso. Só um administrador pode alterar esse arquivo.",
     "askInInboxClaude": "{agent} inicia no modo padrão do Claude Code, então os pedidos de permissão dele chegam à Caixa de entrada.",
-    "autoModeClaude": "{agent} inicia no modo auto do Claude Code, que decide as solicitações que pode. Linear, GitHub e push ainda perguntam na Caixa de entrada.",
+    "autoModeClaude": "{agent} inicia no modo auto do Claude Code, que decide as solicitações que pode. Gravações no Linear e no GitHub e pushes ainda perguntam na Caixa de entrada.",
     "codexAsks": "{agent} pergunta antes de executar qualquer coisa fora do próprio sandbox, exceto o que as suas próprias regras do Codex permitem. As solicitações dele chegam à Caixa de entrada.",
     "codexAuto": "{agent} inicia como no Manual: pergunta antes de executar qualquer coisa fora do próprio sandbox, exceto o que as suas próprias regras do Codex permitem. As solicitações dele chegam à Caixa de entrada.",
     "codexManagedNever": "{agent} é executado sem as solicitações do Codex, então a Caixa de entrada não recebe nenhuma dele. Um administrador define {setting}.",

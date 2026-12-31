@@ -30,6 +30,8 @@ interface HarnessMenuProps<Path extends HarnessPath> {
   onChange: (path: Path) => void;
   /** Factory's live picker offers sign-in. Cowork chat uses the same rows without it. */
   showSignIn?: boolean;
+  /** A hand-off can suggest a harness without naming a model or effort. */
+  trailing?: ReactElement;
   onOpenChange?: (open: boolean) => void;
   disabled?: boolean;
   /** For a narrow composer: the trigger stays on one line. */
@@ -233,8 +235,8 @@ function HarnessPanelRow({ row, account, checked, ...radio }: {
  * radio group, the arrow keys move to the next or the previous row and pick
  * it, Home and End to the first or the last, and a click picks a row. Tab
  * reaches a signed-out row's Sign in. */
-export function HarnessPanel<Path extends HarnessPath>({ availability, agent, value, onChange, disabled }:
-  Pick<HarnessMenuProps<Path>, 'availability' | 'agent' | 'value' | 'onChange' | 'disabled'>) {
+export function HarnessPanel<Path extends HarnessPath>({ availability, agent, value, onChange, disabled, trailing }:
+  Pick<HarnessMenuProps<Path>, 'availability' | 'agent' | 'value' | 'onChange' | 'disabled' | 'trailing'>) {
   const { t } = useTranslation('factory');
   const heading = useId();
   const group = useRef<HTMLDivElement>(null);
@@ -251,7 +253,7 @@ export function HarnessPanel<Path extends HarnessPath>({ availability, agent, va
     onChange(rows[to].path);
   }
   return <div className="harness-panel">
-    <div className="harness-menu__heading" id={heading}>{t('harnessMenu.whoRuns', { agent })}</div>
+    <div className="harness-menu__heading" id={heading}>{t('harnessMenu.whoRuns', { agent })}{trailing}</div>
     <div ref={group} className="harness-panel__rows" role="radiogroup" aria-labelledby={heading}>
       {rows.map((row, at) => <HarnessPanelRow key={row.path} row={row} account={account} checked={row.path === value}
         tabIndex={row.path === tabStop ? 0 : -1} disabled={disabled}
@@ -261,7 +263,7 @@ export function HarnessPanel<Path extends HarnessPath>({ availability, agent, va
 }
 
 export function HarnessMenu<Path extends HarnessPath>({ availability, agent, value, onChange, onOpenChange, disabled, compact = false, inComposer = false,
-  showSignIn = true, agentsLabel = 'hidden', help = 'tooltip', composerWrapper, rowLabel, focusOnMount = false }: HarnessMenuProps<Path>) {
+  showSignIn = true, trailing, agentsLabel = 'hidden', help = 'tooltip', composerWrapper, rowLabel, focusOnMount = false }: HarnessMenuProps<Path>) {
   const { t } = useTranslation('factory');
   const trigger = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -287,6 +289,7 @@ export function HarnessMenu<Path extends HarnessPath>({ availability, agent, val
         <span className={agentsLabel === 'hidden' && selected ? 'sr-only' : undefined}>{t('composer.agents', { ns: 'chat' })}</span>{' '}
         {selected && <span>{t(agentsLabel === 'visible' ? selected.label : selected.triggerLabel)}</span>}
       </>}
+      {trailing}
       <ChevronDown size={12} aria-hidden />
     </button>}
     openTriggerFill={inComposer} open={open} onOpenChange={changeOpen} finalFocus={finalFocus} aria-labelledby={heading}

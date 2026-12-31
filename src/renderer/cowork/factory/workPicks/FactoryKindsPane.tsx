@@ -1,4 +1,4 @@
-import { useCallback, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { MoreHorizontal } from 'lucide-react';
 import {
   isServiceHarness, WORK_KINDS, type FactorySkillLayers, type FactoryStartPick, type SkillLayerState, type WorkKind,
@@ -13,7 +13,8 @@ import { pathHarness } from '../harness/harnessOptions';
 import { useOpenFactoryProjectSettingsIfMounted, useOpenFactorySkill } from '../projectSettings/FactoryProjectSettings';
 import { answerFor, layerOnlyBadge, skillState } from '../skills/skillLayerLabels';
 import { useSkillLayers } from '../skills/useSkillLayers';
-import { DEFAULT_START_PICK, StartPicks, useHarnessSwitch, type StartCatalog } from '../start/StartPicks';
+import { subscribeStoredModelMenu } from '../start/modelMenuSync';
+import { DEFAULT_START_PICK, keepClaudeAlias, StartPicks, useHarnessSwitch, type StartCatalog } from '../start/StartPicks';
 import { KindSkillTree } from './KindSkillTree';
 import { AdaptedSkillsCard } from './AdaptedSkillsCard';
 import { listKindPicks, removeKindPick, resetKindPick, saveKindPick, type KindPickFields, type KindPickRow } from './api';
@@ -74,7 +75,11 @@ function KindRow({ kind, row, projectId, skill, onOpenSkill, onStored, focusHarn
   } : null;
   function save(next: KindPickFields) {
     void run(async () => {
-      const { harness, launch_mode, model, effort, ultracode, mode } = next;
+      const { harness, launch_mode, effort, ultracode, mode } = next;
+      /* The menu can already have moved on from the release this row
+         shows. A sign-in change can also display a different release. */
+      const selected = row?.model_alias ? { ...row, model: row.model_alias } : row;
+      const { model } = row ? keepClaudeAlias(selected, row, next) : next;
       onStored(kind, await saveKindPick(kind, projectId, { harness, launch_mode, model, effort, ultracode, mode }));
     });
   }
@@ -150,10 +155,23 @@ function kindSkill(layers: FactorySkillLayers | null, projectId: string | null, 
 
 function KindTable({ projectId, layers, onOpenSkill, focusKind, ...catalog }: TableProps) {
   const { t } = useTranslation('factory');
-  const read = useCallback((signal: AbortSignal) => listKindPicks(projectId, signal), [projectId]);
+  const writes = useRef(0);
+  const read = useCallback(async (signal: AbortSignal) => {
+    /* A refresh waits for pending writes in usePickRows. If a new edit
+       finishes during the read, its answer may already be out of date. */
+    let before: number;
+    let rows: KindPickRow[];
+    do {
+      before = writes.current;
+      rows = await listKindPicks(projectId, signal);
+    } while (!signal.aborted && before !== writes.current);
+    return rows;
+  }, [projectId]);
   const { rows, setRows, error, retry } = usePickRows(projectId, read);
+  useEffect(() => subscribeStoredModelMenu(retry), [retry]);
   if (!rows) return <PickLoadState error={error} retry={retry} />;
   function onStored(kind: WorkKind, stored: KindPickRow | null) {
+    writes.current += 1;
     setRows(current => (current ?? []).filter(row => row.work_kind !== kind || row.project_id !== projectId)
       .concat(stored ? [stored] : []));
   }

@@ -19,6 +19,11 @@
   overflow-y: auto;
 }
 
+/* Cowork's New task sits on its rows; Factory's New keeps 10px over the Inbox row. */
+.factory-sidebar .anton-sidebar__cta-wrap {
+  padding-bottom: 10px;
+}
+
 .factory-rail {
   display: flex;
   flex-direction: column;

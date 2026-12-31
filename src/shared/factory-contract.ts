@@ -170,10 +170,12 @@ export const FACTORY_SIGNED_IN_ROUTES: readonly FactorySignedInRoute[] = [
   { method: 'POST', path: '/api/v1/factory/sessions/{session_id}/resume/missing-transcript', mainOnly: true },
   { method: 'POST', path: '/api/v1/factory/sessions/{session_id}/resume/receipt', mainOnly: true },
   { method: 'GET', path: '/api/v1/factory/sessions/{session_id}/resume/signal', mainOnly: true },
+  { method: 'POST', path: '/api/v1/factory/sessions/{session_id}/sub-session/report' },
   { method: 'GET', path: '/api/v1/factory/sessions/{session_id}/submitted-input' },
   { method: 'POST', path: '/api/v1/factory/sessions/{session_id}/submitted-input' },
   { method: 'DELETE', path: '/api/v1/factory/standards/{kind}' },
   { method: 'PUT', path: '/api/v1/factory/standards/{kind}' },
+  { method: 'POST', path: '/api/v1/factory/sub-sessions' },
   { method: 'POST', path: '/api/v1/factory/work-items' },
   { method: 'POST', path: '/api/v1/factory/work-items/bulk' },
   { method: 'POST', path: '/api/v1/factory/work-items/bulk/undo' },
@@ -462,8 +464,9 @@ export type LaunchFailedReason = (typeof LAUNCH_FAILED_REASONS)[number];
 export const CODEX_START_LINE_SHELL = 'codex_start_line_shell';
 
 /* Mirrored as FlowAgent in cowork-server's cowork/factory/work_item_contracts.py.
-   The agents of a work item's flow. */
-export const FLOW_AGENTS = ['start_work', 'build', 'review', 'debug', 'answer', 'pr_review', 'coordinator'] as const;
+   The agents of a work item's flow, the coordinator, and a sub-session, which
+   the person starts from another agent's work and which holds no stage. */
+export const FLOW_AGENTS = ['start_work', 'build', 'review', 'debug', 'answer', 'pr_review', 'coordinator', 'sub_session'] as const;
 export type FlowAgent = (typeof FLOW_AGENTS)[number];
 
 /* Mirrored as NO_CODE_AGENTS in cowork-server's cowork/factory/work_item_contracts.py.
@@ -473,6 +476,45 @@ export type FlowAgent = (typeof FLOW_AGENTS)[number];
    its Cowork project and runs no setup. */
 export const NO_CODE_FLOW_AGENTS = ['start_work', 'answer', 'pr_review', 'coordinator'] as const satisfies readonly FlowAgent[];
 export type NoCodeFlowAgent = (typeof NO_CODE_FLOW_AGENTS)[number];
+
+/* Mirrored as DETACHED_AGENTS in cowork-server's cowork/factory/work_item_contracts.py.
+   The agents that work in a detached worktree of their own and never hold the
+   branch's folder. A sub-session may commit there, for its parent to
+   cherry-pick. */
+export const DETACHED_FLOW_AGENTS = [...NO_CODE_FLOW_AGENTS, 'sub_session'] as const satisfies readonly FlowAgent[];
+
+/* How many levels of sub-sessions nest under an agent. Mirrored in
+   cowork-server's cowork/factory/work_item_contracts.py. */
+export const SUB_SESSION_MAX_DEPTH = 10;
+
+/* Mirrored as SubSessionLink in cowork-server's cowork/factory/work_item_contracts.py.
+   Where a sub-session came from, fixed at its start. People see it as
+   "Session 1". */
+export interface SubSessionLink {
+  readonly parent_session_id: string;
+  /* The agent at the top of its tree, however deep this one is. */
+  readonly root_agent: Exclude<FlowAgent, 'coordinator' | 'sub_session'>;
+  /* The numbers from the top down to it: [1, 3] for Session 3, started from
+     Session 1. A work item numbers its sessions once, in start order. */
+  readonly numbers: readonly number[];
+  readonly fork_of: string | null;
+  readonly may_write: boolean;
+}
+
+/* Mirrored as SubSessionLaunch in cowork-server's cowork/factory/contract.py.
+   What desktop main needs to launch or relaunch a sub-session. */
+export interface SubSessionLaunch {
+  readonly parent_session_id: string;
+  /* The parent's Claude Code conversation the first start copies, with
+     `--resume <id> --fork-session`. null starts a new conversation. */
+  readonly fork_of: string | null;
+  /* The Claude Code config folder that holds that conversation, or null when
+     the parent's process recorded none. */
+  readonly fork_config_dir: string | null;
+  /* The parent's own folders, which the sub-session reads and never edits. */
+  readonly parent_folders: readonly string[];
+  readonly may_write: boolean;
+}
 
 /* Mirrored as EventSource in cowork-server's cowork/factory/measurement_contracts.py.
    Who wrote a Factory event, and who opened an ask: an open ask's `source`
@@ -1155,6 +1197,8 @@ export interface GoCheckPick {
   /* Claude's approved billing path. Codex selects its path through the harness. */
   readonly launch_mode: 'own_login' | 'mindshub' | null;
   readonly project_id?: string;
+  /* Set exactly for a sub-session. */
+  readonly sub_session?: SubSessionLaunch;
   readonly model: string | null;
   readonly effort: string | null;
   readonly ultracode: boolean;
@@ -1521,6 +1565,10 @@ interface RelaunchAnswerFields {
   readonly name: string;
   readonly flow_agent: FlowAgent;
   readonly work_item_id: string | null;
+  /* Set exactly for a sub-session. A relaunch copies the parent's
+     conversation again only with a start line, when no process of the
+     sub-session reached Claude Code. */
+  readonly sub_session?: SubSessionLaunch;
   readonly cwd: string;
   readonly worktree: string | null;
   /* The other repositories' worktrees, which desktop main puts back through
@@ -3737,13 +3785,20 @@ export const SEND_RECORD_TEXT_MAX_CHARS = TRAY_TYPED_MAX_CHARS;
    writer's plan (`plan_delivery`), the Create that asks the
    project's coordinator to prepare the new work item
    (`coordinator_prepare`), Capture's Add or Add and open that asks it to
-   suggest picks for the new to-do (`coordinator_suggest`), and a kept
-   card's Ask again or Answer (`kept_ask`), whose line the sidecar builds. */
+   suggest picks for the new to-do (`coordinator_suggest`), a kept card's Ask
+   again or Answer (`kept_ask`), and Report to {agent} on a sub-session
+   (`sub_session_report`). The sidecar builds the last two's lines
+   (SIDECAR_LINE_BOXES). */
 export const SEND_BOXES = [
   'chat_view', 'dock', 'mail_delivery', 'sign_off_delivery', 'plan_delivery', 'coordinator_prepare', 'coordinator_suggest',
-  'kept_ask',
+  'kept_ask', 'sub_session_report',
 ] as const;
 export type SendBox = (typeof SEND_BOXES)[number];
+/* Mirrored as SIDECAR_LINE_BOXES in cowork-server's
+   cowork/factory/send_record_contracts.py. The boxes whose line the sidecar
+   builds: their queued write carries no text, and the record's answer names
+   the line to type. */
+export const SIDECAR_LINE_BOXES = ['kept_ask', 'sub_session_report'] as const satisfies readonly SendBox[];
 /* The states desktop main writes. `queued` waits in desktop main's send
    queue. `written` is typed; its text's SHA-256 and length mark the turn
    whose prompt holds it as the user's typed words. `tab_gone` and `removed`
@@ -3846,8 +3901,8 @@ export interface SendRecordWrite {
   readonly session_id: string;
   readonly box: SendBox;
   /* 1 to SEND_RECORD_TEXT_MAX_CHARS code points; required with `queued`
-     of every box but `kept_ask`, whose line the sidecar builds, and refused
-     otherwise. */
+     of every box but SIDECAR_LINE_BOXES, whose line the sidecar builds, and
+     refused otherwise. */
   readonly text: string | null;
   /* Only with `removed`, and then required, from TRAY_REMOVED_REASONS or
      `not_delivered`. */
@@ -4315,6 +4370,10 @@ export type InboxNewLineCode = (typeof INBOX_NEW_LINE_CODES)[number];
 export interface InboxNewLineParams {
   readonly agent?: FlowAgent;
   readonly other_agent?: FlowAgent;
+  /* With `agent` or `other_agent` a session, its number on the work item, as
+     in "Session 2". */
+  readonly agent_number?: number;
+  readonly other_agent_number?: number;
   /* A permission's command, path, host or tool, a Reaches other people
      ask's action, the branch a draft PR ask pushes, or the Linear issue a
      sub-issues ask adds to or an update ask changes. */
@@ -4849,7 +4908,7 @@ export const DEFAULT_FAMILY = {
 /* `recommended` is the pick cowork-server recommends for a harness, which a
    start opens on when no kind's row, project default or saved default fills
    it (RECOMMENDED_PICKS in cowork/factory/kind_of_work.py). */
-export const PREFILL_SOURCES = ['kind_of_work_table', 'project_default', 'user_default', 'recommended', 'harness_default', 'sent_back_attempt'] as const;
+export const PREFILL_SOURCES = ['kind_of_work_table', 'project_default', 'user_default', 'recommended', 'harness_default', 'sent_back_attempt', 'previous_launch'] as const;
 export type PrefillSource = typeof PREFILL_SOURCES[number];
 
 export interface StartPrefill {
@@ -4862,10 +4921,15 @@ export interface StartPrefill {
     readonly mode: 'manual' | 'auto';
   };
   readonly prefill_source: PrefillSource;
+  /** The family behind a release displayed on MindsHub. Absent on pins. */
+  readonly model_alias?: string | null;
 }
 
 export type KindPickFields = StartPrefill['prefill'];
 export interface KindPickRow extends KindPickFields {
+  /* An alias-backed row can show a version on MindsHub. Keep the family
+     on edits to the other fields, even while the catalog changes. */
+  model_alias?: string | null;
   id: string;
   owner_user_id: string;
   project_id: string | null;
@@ -4923,6 +4987,10 @@ export interface SourceLink {
 }
 export const MEMORY_LEVELS = ['normal', 'warning', 'critical'] as const;
 export type MemoryLevel = (typeof MEMORY_LEVELS)[number];
+
+/* Claude Code resolves these names on a personal sign-in. Matches
+   cowork.factory.contract.CLAUDE_MODEL_ALIASES. */
+export const CLAUDE_MODEL_ALIASES = ['fable', 'opus', 'sonnet', 'haiku'] as const;
 
 /* The --effort values the user's Claude Code CLI accepts. */
 export const CLAUDE_EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
@@ -5182,8 +5250,9 @@ export interface FactoryStartRequest {
   readonly note_base_version?: number;
   /** The mode the Mode pill picked. Sent only when the person picked one:
    *  the work item starts in it, and the project keeps it for its next work
-   *  items. Without it, the work item starts in the project's last pick, else
-   *  its kind's mode, else the person's mode for new work items. The route
+   *  items only while the person's mode for new work items is Manual. Without
+   *  it, the work item starts in Auto while that setting is Auto, else in the
+   *  project's last pick, else in its kind's mode, else in Manual. The route
    *  takes the window proof, so only the window can start a work item in
    *  Auto. */
   readonly mode?: WorkItemMode;
@@ -5371,6 +5440,78 @@ export const REPLACED_SESSION_HEADER = 'X-Factory-Replaced-Session';
 /* Carries HostedTabExit on a registration retry when the process already exited. */
 export const KNOWN_EXIT_HEADER = 'X-Cowork-Known-Exit';
 export const FACTORY_COORDINATOR_LIFECYCLE_PATH = FACTORY_COORDINATOR_PATH + '/lifecycle';
+
+/* Mirrored in cowork-server's cowork/factory/contract.py. A sub-session's
+   start, from the popover on another agent's work: GET on that agent reads
+   what the popover opens on, and POST starts it, opening its next-agent ask
+   and recording the go in one write, as the coordinator's does. */
+export const FACTORY_SUB_SESSIONS_PATH = '/api/v1/factory/sub-sessions';
+export const SESSION_SUB_SESSION_PATH = '/api/v1/factory/sessions/{session_id}/sub-session';
+/* "Report to {agent}" on a Codex · MindsHub or Anton sub-session. A hosted
+   one's press is a `sub_session_report` send record, which desktop main types. */
+export const SESSION_SUB_SESSION_REPORT_PATH = `${SESSION_SUB_SESSION_PATH}/report` as const;
+
+/* The next seven mirror cowork-server's cowork/factory/sub_sessions.py, and
+   PARENT_FOLDERS its cowork/factory/worktrees.py. */
+export const SUB_SESSION_PASSAGE_MAX_CHARS = 200_000;
+export const SUB_SESSION_PASSAGE_SOURCES = ['chat', 'terminal', 'findings'] as const;
+export type SubSessionPassageSource = (typeof SUB_SESSION_PASSAGE_SOURCES)[number];
+/* Why an agent takes no sub-session, or a start is refused. */
+export const SUB_SESSION_REFUSALS = [
+  'work_item_closed', 'work_item_not_started', 'coordinator', 'opening_changed', 'folder_unavailable',
+  'start_request_conflict', 'unsupported_pick', 'too_deep',
+] as const;
+export type SubSessionRefusal = (typeof SUB_SESSION_REFUSALS)[number];
+/* Where the parent works: worktrees, whose commit the sub-session's own
+   folder starts at; the project's folder, which the two share; or a private
+   folder, which the sub-session may only read. */
+export const PARENT_FOLDERS = ['worktrees', 'project_folders', 'private_folder'] as const;
+export type ParentFolders = (typeof PARENT_FOLDERS)[number];
+
+/* What the popover opens on. */
+export interface SubSessionOpening {
+  /* Its place, as SubSessionLink holds it: the last number names it. */
+  readonly root_agent: SubSessionLink['root_agent'];
+  readonly numbers: readonly number[];
+  /* It starts as a copy of the parent's conversation, else as a new one. */
+  readonly forks: boolean;
+  /* The parent runs on Claude Code and its conversation is empty, as after
+     /clear, so there is none to copy. */
+  readonly parent_conversation_empty: boolean;
+  readonly may_write: boolean;
+  readonly folder: ParentFolders;
+  /* The parent's harness and payer, which the popover shows and can't change. */
+  readonly harness: StartHarness;
+  readonly launch_mode: 'own_login' | 'mindshub' | null;
+  readonly model: string | null;
+  readonly effort: string | null;
+  readonly ultracode: boolean;
+}
+
+export interface SubSessionStartRequest {
+  /* A UUID, the same on a retry of the same start. */
+  readonly request_id: string;
+  readonly parent_session_id: string;
+  /* null from an agent's More menu, where nothing is selected. */
+  readonly passage: { readonly text: string; readonly source: SubSessionPassageSource } | null;
+  /* What should it look at?, at most PLAN_NOTE_MAX_CHARS, or null. */
+  readonly note: string | null;
+  readonly model: string | null;
+  readonly effort: string | null;
+  readonly ultracode: boolean;
+  /* What the popover said the sub-session would be. The sidecar refuses a
+     start that would be anything else with `opening_changed`. */
+  readonly forks: boolean;
+  readonly may_write: boolean;
+  readonly memory_level: MemoryLevel | null;
+}
+
+/* The ask desktop main launches. */
+export interface SubSessionStartReceipt {
+  readonly proposal_ask_id: string;
+  readonly opened_seq: number;
+  readonly work_item_id: string;
+}
 export const COORDINATOR_LIFECYCLE_KINDS = ['coordinator_replace', 'coordinator_restart'] as const;
 export type CoordinatorLifecycleKind = typeof COORDINATOR_LIFECYCLE_KINDS[number];
 
@@ -5444,7 +5585,7 @@ export type SuggestionDepth = (typeof SUGGESTION_DEPTHS)[number];
    where the coordinator left it to the kind's row. */
 export interface WorkItemSuggestion {
   readonly work_kind: WorkKind | null;
-  /* A model id the default harness's model menu lists (FACTORY_MODEL_MENU_PATH). */
+  /* A model id on the MindsHub menu for Claude Code (FACTORY_MODEL_MENU_PATH). */
   readonly model: string | null;
   readonly depth: SuggestionDepth | null;
   /* One sentence. */
@@ -5483,17 +5624,16 @@ export interface RepositoryAddRequest {
 }
 
 /* Mirrored in cowork-server's cowork/factory/contract.py: the route the
-   window PUTs the default harness's model menu to, whose ids are the only
-   models `work_item_suggest` takes, and whose levels the sidecar maps a
-   suggestion's depth with. The sidecar keeps the newest menu per user and
-   answers 204, or 422 for a body it can't read. */
+   window sends the MindsHub menu for Claude Code to. The sidecar uses it
+   to resolve families, check suggestions and map depth to effort. It keeps
+   the newest menu per user and answers 204, or 422 for an unreadable body. */
 export const FACTORY_MODEL_MENU_PATH = '/api/v1/factory/model-menu';
 
 /* Mirrored as FactoryModelMenu in cowork-server's cowork/factory/model_menu.py. */
 export interface FactoryModelMenu {
   /* The default harness, as the Start box names it. */
   readonly harness: StartHarness;
-  /* The models the harness's menu lists, in the menu's order. */
+  /* Versioned models in menu order, empty before the catalog loads. */
   readonly models: readonly FactoryModelMenuEntry[];
 }
 

@@ -83,7 +83,7 @@ import { shellRunsLaunchMode, startHold, type StartHold } from '../start/startGa
 import { readInTime } from '../start/readInTime';
 import {
   beginStart, beginUnattendedStart, failedInGit, followStarts, holdUnattendedStart, keptStartPick, restoreRefusedStart, runsElsewhere, startRecordOf,
-  startRuns, type HeldBy, type StartOf, type StartRun,
+  startRuns, type HeldBy, type StartOf, type StartRecordPick, type StartRun,
 } from '../start/startRecord';
 import {
   readStartChecks, seenWarnings, setHostedChecks, shownStartChecks, startCheckContext, type ShownChecks,
@@ -167,7 +167,7 @@ const HOLD_OUTCOMES = {
 export interface SignOffStartAnswer {
   readonly decision: 'sign_off_start';
   readonly signOffAskId: string;
-  readonly pick: FactoryStartPick | null;
+  readonly pick: StartRecordPick | null;
   readonly shown: SignOffChecks;
   /* The list of cards the person clicked in, which opens the ask's card where
      the start needs a repository first (askForRepositories). */
@@ -195,7 +195,9 @@ export function senderAnswer(ask: FactoryAsk): SenderAnswer | null {
   const signedOff = signOffStartFor(ask);
   if (signedOff) return { decision: 'sign_off_start', signOffAskId: signedOff.ask_id, pick: signedOff.pick, shown: signedOff.shown,
     ...(signedOff.list !== undefined && { list: signedOff.list }) };
-  if (keptStartPick(ask) || failedInGit(startRecordOf(ask))) return null;
+  /* Auto must also wait for a click on the refreshed proposal after the
+     sidecar dropped an unavailable suggestion. */
+  if (ask.proposal?.unavailable_suggested_model || keptStartPick(ask) || failedInGit(startRecordOf(ask))) return null;
   if (ask.auto) return ask.auto;
   return ask.handoff?.sent_back === 'starts' ? SEND_BACK_START : null;
 }
@@ -423,9 +425,10 @@ function isStart(auto: SenderAnswer): boolean {
    but a Start. */
 function handoffStart(ask: FactoryAsk, auto: SenderAnswer): StartOf | null {
   if (ask.handoff?.kind !== 'next' || !ask.proposal || !hasOpeningSequence(ask.opened_seq)) return null;
-  const pick = sentPick(ask.proposal, auto.decision === 'sign_off_start' ? auto.pick : null);
+  const clicked = auto.decision === 'sign_off_start' ? auto.pick : null;
+  const pick = sentPick(ask.proposal, clicked);
   return { ask_id: ask.ask_id, opened_seq: ask.opened_seq, store_epoch: ask.storeEpoch, work_item_id: ask.work_item_id, agent: ask.proposal.flow_agent,
-    pick, own_pick: isOwnPick(pick, ask.proposal) };
+    pick: clicked?.model_alias ? { ...pick, model_alias: clicked.model_alias } : pick, own_pick: isOwnPick(pick, ask.proposal) };
 }
 
 /* Whether the person's click asked for this try, so the card shows it from its

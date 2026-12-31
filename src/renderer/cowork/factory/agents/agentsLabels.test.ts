@@ -46,6 +46,15 @@ describe('agentTitle', () => {
   it('keeps the handle for a kind this build has no label for', () => {
     expect(agentTitle(t, { name: 'triage-4', flow_agent: 'triage' })).toBe('triage-4');
   });
+
+  it('names a session by its number on the work item, from its handle where the row has no tree', () => {
+    const tree = { parent_session_id: 'build', root_agent: 'build' as const, numbers: [1, 4], fork_of: null, may_write: true };
+    expect(agentTitle(t, { name: 'session-3f9a1c2e-4', flow_agent: 'sub_session', sub_session: tree })).toBe('Session 4');
+    expect(agentTitle(t, { name: 'session-3f9a1c2e-12', flow_agent: 'sub_session' })).toBe('Session 12');
+    /* A name the server had to make free (sub_session_name) keeps the session's number. */
+    expect(agentTitle(t, { name: 'session-3f9a1c2e-12-2', flow_agent: 'sub_session' })).toBe('Session 12');
+    expect(agentTitle(t, { name: 'odd', flow_agent: 'sub_session' })).toBe('Session');
+  });
 });
 
 describe('workItemLabel', () => {

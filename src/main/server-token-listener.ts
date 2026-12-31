@@ -1,7 +1,7 @@
 import type { BeforeSendResponse, OnBeforeSendHeadersListenerDetails } from 'electron';
 
 import {
-  ASK_MORE_TIME_PATH, DEFAULT_PICK_FAMILIES, ERROR_CODE_HEADER, FACTORY_COORDINATOR_PATH, FACTORY_DEFAULT_PICKS_PATH,
+  ASK_MORE_TIME_PATH, FACTORY_SUB_SESSIONS_PATH, SESSION_SUB_SESSION_REPORT_PATH, DEFAULT_PICK_FAMILIES, ERROR_CODE_HEADER, FACTORY_COORDINATOR_PATH, FACTORY_DEFAULT_PICKS_PATH,
   FACTORY_INBOX_IN_VIEW_PATH, FACTORY_KIND_OF_WORK_PATH, FACTORY_LIBRARY_ATTACHMENT_AVAILABILITY_PATH, FACTORY_MEMORY_FOLDER_PATH,
   FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH, FACTORY_PROJECT_MESSAGE_SESSIONS_PATH,
   FACTORY_REPOSITORY_FACT_REMOVE_PATH, FACTORY_REPOSITORY_MEMORY_PATH,
@@ -168,6 +168,7 @@ function routePattern(template: string, placeholder: string): RegExp {
 const SESSION_RECORDS_ROUTE = routePattern(SESSION_RECORDS_PATH, '{session_id}');
 const SESSION_PICKS_ROUTE = routePattern(SESSION_PICKS_PATH, '{session_id}');
 const SESSION_CONTINUE_ROUTE = routePattern(SESSION_CONTINUE_PATH, '{session_id}');
+const SUB_SESSION_REPORT_ROUTE = routePattern(SESSION_SUB_SESSION_REPORT_PATH, '{session_id}');
 const ASK_MORE_TIME_ROUTE = routePattern(ASK_MORE_TIME_PATH, '{ask_id}');
 const LIBRARY_FOLDER_LISTING_ROUTE = routePattern(FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, '{project_id}');
 const LIBRARY_FOLDER_PLAN_ROUTE = routePattern(FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH, '{project_id}');
@@ -182,6 +183,7 @@ const WORK_ITEM_DELETE_ROUTE = /^\/api\/v1\/factory\/work-items\/[0-9a-f]{8}-[0-
 
 /* Launches, ask answers, workspace file reads and an agent's records delete
    belong to the signed-in document: the Start box, the coordinator's start,
+   a sub-session's start and Report to its parent,
    the first-start and launch-opening reads, a work item's manual gate and
    its next agent by hand (WORK_ITEM_NEXT_AGENT_PATH, whose route checks the
    account through start_owner as the gate's does), a session's submitted
@@ -206,7 +208,7 @@ function isFactorySessionRequest(method: string, path: string): boolean {
   if (method === 'DELETE' && SESSION_RECORDS_ROUTE.test(path)) return true;
   if (method === 'DELETE' && WORK_ITEM_DELETE_ROUTE.test(path)) return true;
   if (method === 'PUT' && SESSION_PICKS_ROUTE.test(path)) return true;
-  if (method === 'POST' && SESSION_CONTINUE_ROUTE.test(path)) return true;
+  if (method === 'POST' && (SESSION_CONTINUE_ROUTE.test(path) || SUB_SESSION_REPORT_ROUTE.test(path) || path === FACTORY_SUB_SESSIONS_PATH)) return true;
   if (method === 'POST' && /^\/api\/v1\/coding\/sessions\/[^/]+\/(turns|steer|queue)$/.test(path)) return true;
   if (method === 'GET') {
     return path === FACTORY_SEARCH_PATH || path === FACTORY_REPOSITORY_MEMORY_PATH

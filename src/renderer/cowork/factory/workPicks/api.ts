@@ -20,6 +20,7 @@ function kindRow(value: unknown): KindPickRow {
   const body = record(value);
   return {
     ...pickFields(body),
+    ...(body.model_alias !== undefined && { model_alias: nullableText(body.model_alias) }),
     id: text(body.id), owner_user_id: text(body.owner_user_id), project_id: nullableText(body.project_id),
     work_kind: oneOf(WORK_KINDS, body.work_kind),
     harness: oneOf(['claude_code', 'codex_tab', 'codex_engine', 'anton'] as const, body.harness),
