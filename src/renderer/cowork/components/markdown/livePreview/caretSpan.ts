@@ -1,6 +1,8 @@
 import { syntaxTree } from '@codemirror/language';
-import { StateEffect, StateField, type EditorSelection, type EditorState, type Transaction } from '@codemirror/state';
+import { EditorSelection, StateEffect, StateField, type EditorState, type Transaction } from '@codemirror/state';
 import { ViewPlugin, type DecorationSet, type EditorView, type ViewUpdate } from '@codemirror/view';
+
+import { joinsVersion } from '../editorJoin';
 
 /* A span of the text, from one position to another, both counted as
    CodeMirror counts them: one per line break, whatever the separator. */
@@ -105,8 +107,11 @@ function selectionRanges(selection: EditorSelection): readonly CaretRange[] {
    opens the blocks this touches, and nothing else, so opening the editor at a
    line, the outline's revealLine and a merge's replaceText each leave every
    mark hidden and every block closed. Edits that come with no user event
-   carry it along. A press of the main button moves it once the button comes
-   up (pointerGesture). */
+   carry it along as they carry the selection, so text that another writer
+   adds right after the caret draws as it reads. A join sets a selection only
+   to take a caret at the text's start past the text it adds there, and the
+   user's caret goes along. A press of the main button moves it once the
+   button comes up (pointerGesture). */
 export const userCaret = StateField.define<readonly CaretRange[] | null>({
   create: () => null,
   update(value, tr) {
@@ -117,9 +122,12 @@ export const userCaret = StateField.define<readonly CaretRange[] | null>({
       }
     }
     if (movedByUser(tr)) return selectionRanges(tr.state.selection);
-    if (tr.selection || replacesWholeText(tr)) return null;
+    if ((tr.selection && !tr.annotation(joinsVersion)) || replacesWholeText(tr)) return null;
     if (!value || !tr.docChanged) return value;
-    return value.map(range => ({ from: tr.changes.mapPos(range.from, -1), to: tr.changes.mapPos(range.to, 1) }));
+    return value.map((range) => {
+      const { from, to } = EditorSelection.range(range.from, range.to).map(tr.changes, tr.selection ? 1 : -1);
+      return { from, to };
+    });
   },
 });
 

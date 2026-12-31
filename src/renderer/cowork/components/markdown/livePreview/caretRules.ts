@@ -2,6 +2,7 @@ import { ensureSyntaxTree, syntaxTree } from '@codemirror/language';
 import { EditorSelection, EditorState, Prec, Transaction, type Extension, type SelectionRange } from '@codemirror/state';
 import { EditorView, keymap, ViewPlugin, type Command, type ViewUpdate } from '@codemirror/view';
 
+import { joinsVersion } from '../editorJoin';
 import { openMarkdownHref, readerLinkKind } from '../markdownReader';
 import { findBlocks, pastBlocks, showsSource, type LiveBlock, type Tree } from './blocks';
 import { caretWaits, pointerGesture, pointerPress, pointerRelease, rangesTouch, userCaret } from './caretSpan';
@@ -229,9 +230,10 @@ function pointerSelection(state: EditorState, selection: EditorSelection): Edito
 
 /* Applies the caret rules to each transaction that sets a selection. A
    transaction with any other user event, such as typing or an arrow key,
-   keeps the selection it set. */
+   keeps the selection it set. So does a join, whose selection is the user's
+   own, moved only as far as the join's changes make it. */
 const caretFilter = /*@__PURE__*/ EditorState.transactionFilter.of((tr) => {
-  if (!tr.selection) return tr;
+  if (!tr.selection || tr.annotation(joinsVersion)) return tr;
   let selection: EditorSelection | null;
   if (tr.isUserEvent('select.pointer') && !tr.docChanged) {
     selection = pointerSelection(tr.startState, tr.selection);

@@ -233,7 +233,7 @@ describe('changing the view of an open page', () => {
     expect(view.dom.classList.contains('cm-live-preview')).toBe(true);
     expect(view.state.selection.eq(selection)).toBe(true);
     expect(snapshot).toHaveBeenCalledTimes(2);
-    expect(onChange).toHaveBeenCalledExactlyOnceWith(props.initialText + '!');
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(props.initialText + '!', 'edit');
     act(() => { undo(view); });
     expect(view.state.sliceDoc()).toBe(props.initialText);
   });

@@ -1,16 +1,18 @@
 import { createRef, useLayoutEffect } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import {
-  cursorLineEnd, deleteCharBackward, deleteCharForward, deleteToLineEnd, transposeChars, undo, undoDepth,
+  cursorLineEnd, deleteCharBackward, deleteCharForward, deleteToLineEnd, redo, transposeChars, undo, undoDepth,
 } from '@codemirror/commands';
 import { ensureSyntaxTree, language } from '@codemirror/language';
-import { EditorState, type TransactionSpec } from '@codemirror/state';
+import { EditorState, StateEffect, Text, Transaction, type TransactionSpec } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
 import type { Parser, TreeFragment } from '@lezer/common';
 
 import { DEFAULT_CUSTOM_THEME, deriveCustomColors } from '../../../lib/customTheme';
 import { markdownHeadings } from '../../factory/library/markdownHeadings';
+import { joinsVersion, type EditorJoin } from './editorJoin';
+import { livePreview } from './livePreview';
 import MarkdownEditor, { type MarkdownEditorHandle, type MarkdownEditorProps } from './MarkdownEditor';
 import { normalizeLineBreaks, splitFileText, type LineSeparator } from './markdownEditorText';
 
@@ -165,7 +167,7 @@ describe('MarkdownEditor keeps the file text', () => {
     renderEditor({ initialText: 'a\r\nb', separator: '\r\n', onChange });
     editorView().dispatch({ changes: { from: 1, insert: '!' } });
     expect(onChange).toHaveBeenCalledTimes(1);
-    expect(onChange).toHaveBeenCalledWith('a!\r\nb');
+    expect(onChange).toHaveBeenCalledWith('a!\r\nb', 'edit');
   });
 
   it('replaces the whole text in one change that one undo reverts, keeping its line breaks', () => {
@@ -178,7 +180,7 @@ describe('MarkdownEditor keeps the file text', () => {
     editor().replaceText('x\r\ny\nz\r\n');
     expect(editor().getText()).toBe('x\r\ny\nz\r\n');
     expect(view.state.doc.lines).toBe(3);
-    expect(onChange).toHaveBeenLastCalledWith('x\r\ny\nz\r\n');
+    expect(onChange).toHaveBeenLastCalledWith('x\r\ny\nz\r\n', 'edit');
     /* The typing just before stays its own undo step. */
     undo(view);
     expect(editor().getText()).toBe('a\r\nb!');
@@ -192,7 +194,7 @@ describe('MarkdownEditor keeps the file text', () => {
     const view = editorView();
     view.dispatch({ changes: { from: 5, insert: ' typed' }, userEvent: 'input.type' });
     editor().replaceText('merged\n', { resetHistory: true });
-    expect(onChange).toHaveBeenLastCalledWith('merged\n');
+    expect(onChange).toHaveBeenLastCalledWith('merged\n', 'edit');
     expect(undoDepth(view.state)).toBe(0);
     expect(undo(view)).toBe(false);
     pressUndo();
@@ -201,7 +203,7 @@ describe('MarkdownEditor keeps the file text', () => {
     view.dispatch({ changes: { from: 6, insert: '!' }, userEvent: 'input.type' });
     pressUndo();
     expect(editor().getText()).toBe('merged\n');
-    expect(onChange).toHaveBeenLastCalledWith('merged\n');
+    expect(onChange).toHaveBeenLastCalledWith('merged\n', 'edit');
   });
 
   it('keeps its scroll place when it replaces the whole text', () => {
@@ -218,6 +220,21 @@ describe('MarkdownEditor keeps the file text', () => {
     expect(dispatch).toHaveBeenCalledTimes(1);
     expect(dispatch.mock.calls[0][0]).toMatchObject({ effects: snapshot.mock.results[0].value });
     expect(editor().getText()).toBe('a\nB\nc');
+  });
+
+  it('replaces a text scrolled past the new one\'s end, and goes to that end', () => {
+    const onChange = vi.fn();
+    const { editor } = renderEditor({ initialText: Array.from({ length: 200 }, (_, index) => `Line ${index + 1}`).join('\n'), onChange });
+    const view = editorView();
+    /* CodeMirror finds the row at the top by the line heights it assumes. */
+    view.scrollDOM.scrollTop = 1e6;
+    expect(view.scrollSnapshot().value.range.head).toBeGreaterThan('short'.length);
+    const scrollIntoView = vi.spyOn(EditorView, 'scrollIntoView');
+    editor().replaceText('short');
+    expect(onChange.mock.calls).toEqual([['short', 'edit']]);
+    expect(content().textContent).toBe('short');
+    expect(scrollIntoView.mock.calls).toEqual([['short'.length]]);
+    scrollIntoView.mockRestore();
   });
 
   it('opens on a text replaced after its handle exists and before its view does', () => {
@@ -260,7 +277,7 @@ describe('MarkdownEditor keeps the file text', () => {
     paste('\ud83d');
     expect(editor().getText()).toBe('Notes: \uFFFD');
     expect(onChange).toHaveBeenCalledTimes(1);
-    expect(onChange).toHaveBeenLastCalledWith('Notes: \uFFFD');
+    expect(onChange).toHaveBeenLastCalledWith('Notes: \uFFFD', 'edit');
     expect(view.state.selection.main.head).toBe('Notes: \uFFFD'.length);
     /* One undo takes the paste and its repair back together. */
     undo(view);
@@ -668,6 +685,16 @@ describe('MarkdownEditor keeps a CRLF pair whole in a file that breaks lines wit
     expect(view.state.sliceDoc(view.state.selection.main.from, view.state.selection.main.to)).toBe('one');
   });
 
+  it('keeps the words selected when an edit puts marks around a whole line', () => {
+    const { editor, view } = openAtLineEnd();
+    const { from, to } = view.state.doc.line(2);
+    view.dispatch({
+      changes: [{ from, insert: '(' }, { from: to, insert: ')' }], selection: { anchor: from + 1, head: to + 1 }, userEvent: 'input',
+    });
+    expect(editor().getText()).toBe('one\n(two)\r\nthree\n');
+    expect(view.state.sliceDoc(view.state.selection.main.from, view.state.selection.main.to)).toBe('two');
+  });
+
   it('leaves no lone carriage return when a drag carries one away from its line feed', () => {
     const { editor, view } = openAtLineEnd();
     /* 'wo' and the return, dropped into "three": the dropped text's return
@@ -710,6 +737,706 @@ describe('MarkdownEditor keeps a CRLF pair whole in a file that breaks lines wit
   });
 });
 
+describe('MarkdownEditor joins another writer\'s version', () => {
+  /* One change as the caller gives it: `insert`'s lines split on a line
+     feed, in place of the first `find` in the open text, or right after it
+     with `after`. */
+  function change(find: string, insert: string, { after = false } = {}): EditorJoin['changes'][number] {
+    const at = editorView().state.doc.toString().indexOf(find);
+    if (at < 0) throw new Error(`The text holds no ${JSON.stringify(find)}.`);
+    const to = at + find.length;
+    return { from: after ? to : at, to, insert: Text.of(insert.split('\n')) };
+  }
+
+  function typeAt(pos: number, text: string) {
+    editorView().dispatch({ selection: { anchor: pos }, userEvent: 'select' });
+    typeText(text);
+  }
+
+  it('undoes and redoes only the user\'s typing, and keeps the other writer\'s text', () => {
+    const { editor } = renderEditor({ initialText: 'First.\n\nSecond.\n' });
+    const view = editorView();
+    typeAt(6, ' Mine.');
+    expect(editor().join({ changes: [change('Second.', 'Theirs.')], separator: '\n' })).toBe(true);
+    expect(editor().getText()).toBe('First. Mine.\n\nTheirs.\n');
+    expect(view.state.selection.main.head).toBe('First. Mine.'.length);
+    undo(view);
+    expect(editor().getText()).toBe('First.\n\nTheirs.\n');
+    expect(undo(view)).toBe(false);
+    redo(view);
+    expect(editor().getText()).toBe('First. Mine.\n\nTheirs.\n');
+  });
+
+  it('undoes typing in a line the other writer then edited', () => {
+    const { editor } = renderEditor({ initialText: 'One two three.\n' });
+    const view = editorView();
+    typeAt('One two'.length, ' and a half');
+    editor().join({ changes: [change('One', 'Just one'), change('three', 'four')], separator: '\n' });
+    expect(editor().getText()).toBe('Just one two and a half four.\n');
+    expect(view.state.selection.main.head).toBe('Just one two and a half'.length);
+    undo(view);
+    expect(editor().getText()).toBe('Just one two four.\n');
+    redo(view);
+    expect(editor().getText()).toBe('Just one two and a half four.\n');
+  });
+
+  it('keeps one burst of typing one undo step when a join lands inside it', () => {
+    const { editor } = renderEditor({ initialText: 'First.\n\nSecond.\n' });
+    const view = editorView();
+    typeAt(6, 'a');
+    typeText('b');
+    editor().join({ changes: [change('First', 'Their first')], separator: '\n' });
+    typeText('c');
+    expect(editor().getText()).toBe('Their first.abc\n\nSecond.\n');
+    expect(undoDepth(view.state)).toBe(1);
+    undo(view);
+    expect(editor().getText()).toBe('Their first.\n\nSecond.\n');
+  });
+
+  it('is one transaction that says it joins, with the caller\'s effects and no act of the user\'s', () => {
+    const marks = StateEffect.define<number>({ map: (pos, changes) => changes.mapPos(pos) });
+    const transactions: Transaction[] = [];
+    const { editor } = renderEditor({
+      initialText: 'First.\nSecond.',
+      extensions: [EditorView.updateListener.of(update => { transactions.push(...update.transactions); })],
+    });
+    transactions.length = 0;
+    editor().join({ changes: [change('First', 'Their first')], separator: '\n', effects: [marks.of(13)] });
+    expect(transactions).toHaveLength(1);
+    const [tr] = transactions;
+    expect(tr.annotation(joinsVersion)).toBe(true);
+    expect(tr.annotation(Transaction.addToHistory)).toBe(false);
+    expect(tr.annotation(Transaction.userEvent)).toBeUndefined();
+    expect(tr.selection).toBeUndefined();
+    /* The caller counts positions in the changed text. */
+    expect(tr.effects.filter(effect => effect.is(marks)).map(effect => effect.value)).toEqual([13]);
+  });
+
+  it('leaves the caret at a line\'s start with its line when a paragraph is added right above it', () => {
+    const { editor } = renderEditor({ initialText: 'First.\n\nSecond.' });
+    const view = editorView();
+    view.dispatch({ selection: { anchor: 8 }, userEvent: 'select' });
+    editor().join({ changes: [{ from: 7, to: 7, insert: Text.of(['', 'Theirs.', '']) }], separator: '\n' });
+    expect(editor().getText()).toBe('First.\n\nTheirs.\n\nSecond.');
+    typeText('Mine. ');
+    expect(editor().getText()).toBe('First.\n\nTheirs.\n\nMine. Second.');
+  });
+
+  it('swaps a lone surrogate a join leaves for U+FFFD, outside the undo history', () => {
+    const onChange = vi.fn();
+    const { editor } = renderEditor({ initialText: 'First \ud83d\ude00.\nSecond.', onChange });
+    editor().join({ changes: [{ from: 7, to: 8, insert: Text.empty }, change('Second', 'Their \ude00')], separator: '\n' });
+    expect(editor().getText()).toBe('First \uFFFD.\nTheir \uFFFD.');
+    expect(onChange.mock.calls).toEqual([['First \uFFFD.\nTheir \uFFFD.', 'join']]);
+    expect(undo(editorView())).toBe(false);
+  });
+
+  it('tells onChange a join from typing, an undo and replaceText', () => {
+    const onChange = vi.fn();
+    const { editor } = renderEditor({ initialText: 'a', onChange });
+    typeAt(1, 'b');
+    editor().join({ changes: [change('a', 'A')], separator: '\n' });
+    undo(editorView());
+    editor().replaceText('c');
+    expect(onChange.mock.calls).toEqual([['ab', 'edit'], ['Ab', 'join'], ['A', 'edit'], ['c', 'edit']]);
+  });
+
+  it('takes a caret at the text\'s start past a heading added there, and keeps undo and redo', () => {
+    const { editor } = renderEditor({ initialText: 'Mine.\n\nSecond.' });
+    const view = editorView();
+    typeAt(14, ' More.');
+    view.dispatch({ selection: { anchor: 0 }, userEvent: 'select' });
+    const heading = '# Theirs\n\n';
+    editor().join({ changes: [{ from: 0, to: 0, insert: Text.of(heading.split('\n')) }], separator: '\n' });
+    expect(view.state.selection.main.head).toBe(heading.length);
+    /* The join is no undo step, and neither is the caret it moved. */
+    expect(undoDepth(view.state)).toBe(1);
+    undo(view);
+    expect(editor().getText()).toBe('# Theirs\n\nMine.\n\nSecond.');
+    redo(view);
+    expect(editor().getText()).toBe('# Theirs\n\nMine.\n\nSecond. More.');
+    view.dispatch({ selection: { anchor: heading.length }, userEvent: 'select' });
+    typeText('Still ');
+    expect(editor().getText()).toBe('# Theirs\n\nStill Mine.\n\nSecond. More.');
+  });
+
+  it.each([[0, 5], [5, 0]])('keeps a selection from %i to %i on the user\'s words when a heading is added before them', (anchor, head) => {
+    const { editor } = renderEditor({ initialText: 'Mine.\n' });
+    const view = editorView();
+    view.dispatch({ selection: { anchor, head }, userEvent: 'select' });
+    editor().join({ changes: [{ from: 0, to: 0, insert: Text.of(['# Theirs', '', '']) }], separator: '\n' });
+    expect(view.state.selection.main).toMatchObject({ anchor: anchor + 10, head: head + 10 });
+  });
+
+  it.each([[7, 14], [14, 7]])('takes a selection from %i to %i to a caret at the start of the words that replace all of it', (anchor, head) => {
+    const { editor } = renderEditor({ initialText: 'Launch planned for March.\nEnd.' });
+    const view = editorView();
+    view.dispatch({ selection: { anchor, head }, userEvent: 'select' });
+    editor().join({ changes: [change('Launch planned for March', 'We launch once legal agrees')], separator: '\n' });
+    expect(view.state.selection.main).toMatchObject({ anchor: 0, head: 0 });
+    typeText('X');
+    expect(editor().getText()).toBe('XWe launch once legal agrees.\nEnd.');
+  });
+
+  it('keeps the selected words another writer leaves alone', () => {
+    const { editor } = renderEditor({ initialText: 'Launch planned for March.' });
+    const view = editorView();
+    view.dispatch({ selection: { anchor: 7, head: 18 }, userEvent: 'select' });
+    editor().join({ changes: [change('Launch planned', 'We launch')], separator: '\n' });
+    const { from, to } = view.state.selection.main;
+    expect(view.state.sliceDoc(from, to)).toBe(' for');
+  });
+
+  it('sets no selection when a caret at the text\'s start stays there', () => {
+    const selections: unknown[] = [];
+    const { editor } = renderEditor({
+      initialText: '',
+      extensions: [EditorView.updateListener.of(update => { selections.push(...update.transactions.map(tr => tr.selection)); })],
+    });
+    selections.length = 0;
+    /* An empty page holds no line of the user's to stay with. */
+    editor().join({ changes: [{ from: 0, to: 0, insert: Text.of(['# Theirs', '', 'Text.']) }], separator: '\n' });
+    editor().join({ changes: [change('Text', 'More text')], separator: '\n' });
+    expect(selections).toEqual([undefined, undefined]);
+    expect(editorView().state.selection.main.head).toBe(0);
+  });
+
+  it('leaves the user\'s undo step without the carriage return another writer removes', () => {
+    const { editor } = renderEditor({ initialText: 'One\r\nTwo\nThree' });
+    const view = editorView();
+    view.dispatch({ selection: { anchor: 0 }, userEvent: 'select' });
+    cursorLineEnd(view);
+    typeText('!');
+    typeText('?');
+    expect(editor().getText()).toBe('One!?\r\nTwo\nThree');
+    editor().join({ changes: [change('\r', '')], separator: '\r\n' });
+    expect(editor().getText()).toBe('One!?\r\nTwo\r\nThree');
+    undo(view);
+    expect(editor().getText()).toBe('One\r\nTwo\r\nThree');
+    redo(view);
+    expect(editor().getText()).toBe('One!?\r\nTwo\r\nThree');
+  });
+
+  it('keeps each placeholder on its character when the changes lie above the drawn text', () => {
+    const lines = Array.from({ length: 400 }, (_, index) => `Line ${index + 1}`);
+    lines[299] += ' a\u200bb';
+    const onChange = vi.fn();
+    const { editor, rerenderWith } = renderEditor({ initialText: lines.join('\n'), onChange });
+    rerenderWith({ phrases: { 'Control character': 'Caract\u00e8re de contr\u00f4le' } });
+    const view = editorView();
+    view.dispatch({ effects: EditorView.scrollIntoView(view.state.doc.line(300).from) });
+    expect(view.viewport.from).toBeGreaterThan(100);
+    const [drawn] = content().querySelectorAll('.cm-specialChar');
+    const drawnLines = new Set(content().querySelectorAll('.cm-line'));
+    /* The placeholder's old place holds the line break before its line now. */
+    editor().join({ changes: [{ from: 0, to: 0, insert: Text.of(['Their line', '']) }], separator: '\n' });
+    expect(onChange).toHaveBeenCalledTimes(1);
+    const placeholders = Array.from(content().querySelectorAll('.cm-specialChar'));
+    expect(placeholders.map(mark => mark.parentElement?.textContent)).toEqual(['Line 300 a\u2022b']);
+    /* It is the same element, in the same words, and no line was drawn again. */
+    expect(placeholders).toEqual([drawn]);
+    expect(drawn.getAttribute('title')).toBe('Caract\u00e8re de contr\u00f4le zero width space');
+    expect(Array.from(content().querySelectorAll('.cm-line')).every(line => drawnLines.has(line))).toBe(true);
+  });
+
+  it('tells onChange of a join that comes before the view has taken new phrases', () => {
+    const handle = createRef<MarkdownEditorHandle>();
+    const onChange = vi.fn();
+    function JoinsWithNewPhrases({ phrases }: Pick<MarkdownEditorProps, 'phrases'>) {
+      useLayoutEffect(() => {
+        handle.current?.join({ changes: [{ from: 0, to: 0, insert: Text.of(['Theirs. ']) }], separator: '\n' });
+      }, [phrases]);
+      return <MarkdownEditor ref={handle} initialText="Mine." separator={'\n'} docKey="pg_1" onChange={onChange}
+        onSave={vi.fn()} ariaLabel={LABEL} phrases={phrases} />;
+    }
+    const { rerender } = render(<JoinsWithNewPhrases />);
+    rerender(<JoinsWithNewPhrases phrases={{ 'Control character': 'Caract\u00e8re de contr\u00f4le' }} />);
+    expect(onChange.mock.calls).toEqual([['Theirs. Mine.', 'join']]);
+  });
+
+  it('answers false, and changes nothing, before its view exists and after it closes', () => {
+    const handle = createRef<MarkdownEditorHandle>();
+    const early: unknown[] = [];
+    const joined: EditorJoin = { changes: [{ from: 0, to: 0, insert: Text.of(['Theirs. ']) }], separator: '\n' };
+    function JoinsAsItMounts() {
+      useLayoutEffect(() => { early.push(handle.current?.document(), handle.current?.join(joined)); }, []);
+      return <MarkdownEditor ref={handle} initialText="Mine." separator={'\n'} docKey="pg_1" onChange={vi.fn()}
+        onSave={vi.fn()} ariaLabel={LABEL} />;
+    }
+    const { unmount } = render(<JoinsAsItMounts />);
+    expect(early).toEqual([null, false]);
+    const editor = handle.current;
+    expect(editor?.getText()).toBe('Mine.');
+    expect(editor?.document()?.toString()).toBe('Mine.');
+    unmount();
+    expect(editor?.document()).toBeNull();
+    expect(editor?.join(joined)).toBe(false);
+    expect(editor?.getText()).toBe('Mine.');
+  });
+
+  describe('with another line break', () => {
+    it.each<[string, LineSeparator, LineSeparator]>([
+      ['LF to CRLF', '\n', '\r\n'],
+      ['CRLF to LF', '\r\n', '\n'],
+    ])('takes %s with the changes, and keeps the caret and the undo history', (_name, before, after) => {
+      const onChange = vi.fn();
+      const { editor } = renderEditor({ initialText: ['First.', 'Second.', ''].join(before), separator: before, onChange });
+      const view = editorView();
+      typeAt(6, ' Mine.');
+      onChange.mockClear();
+      editor().join({ changes: [change('Second.', 'Theirs.\nThird.')], separator: after });
+      const joined = ['First. Mine.', 'Theirs.', 'Third.', ''].join(after);
+      expect(editor().getText()).toBe(joined);
+      expect(onChange.mock.calls).toEqual([[joined, 'join']]);
+      expect(view.state.doc.lines).toBe(4);
+      expect(view.state.selection.main.head).toBe('First. Mine.'.length);
+      /* The undo takes back the typing, and the text keeps its new line break. */
+      undo(view);
+      expect(editor().getText()).toBe(['First.', 'Theirs.', 'Third.', ''].join(after));
+      expect(onChange).toHaveBeenLastCalledWith(['First.', 'Theirs.', 'Third.', ''].join(after), 'edit');
+      redo(view);
+      expect(editor().getText()).toBe(joined);
+    });
+
+    it('reports a join that changes only the line break, since a save writes other text', () => {
+      const onChange = vi.fn();
+      const { editor } = renderEditor({ initialText: 'First.\nSecond.', onChange });
+      const { doc } = editorView().state;
+      editor().join({ changes: [], separator: '\r\n' });
+      expect(onChange.mock.calls).toEqual([['First.\r\nSecond.', 'join']]);
+      expect(editor().document()).toBe(doc);
+      onChange.mockClear();
+      editor().join({ changes: [], separator: '\r\n' });
+      expect(onChange).not.toHaveBeenCalled();
+    });
+
+    it('takes the new line break for Enter and for pasted text and formatting', () => {
+      const { editor } = renderEditor({ initialText: 'First.' });
+      editor().join({ changes: [], separator: '\r\n' });
+      typeAt(6, '');
+      pressEnter();
+      paste('one\ntwo');
+      expect(editor().getText()).toBe('First.\r\none\r\ntwo');
+      pressEnter();
+      fireEvent.paste(content(), {
+        clipboardData: { getData: (type: string) => (type === 'text/html' ? '<p><strong>three</strong></p><p>four</p>' : 'three\nfour') },
+      });
+      expect(editor().getText()).toBe('First.\r\none\r\ntwo\r\n**three**\r\n\r\nfour');
+      expect(editorView().state.doc.lines).toBe(6);
+    });
+
+    it('keeps a stray CRLF whole once the text breaks lines with LF, and swaps a surrogate that leaves alone', () => {
+      const { editor } = renderEditor({ initialText: 'First.\r\nSecond.', separator: '\r\n' });
+      editor().join({ changes: [change('First.', 'First.\r')], separator: '\n' });
+      expect(editor().getText()).toBe('First.\r\nSecond.');
+      /* Typed after the return, the text goes before it. The surrogate is
+         repaired where the first rule put it. */
+      typeAt(7, ' Mine\ud83d');
+      expect(editor().getText()).toBe('First. Mine\uFFFD\r\nSecond.');
+    });
+  });
+
+  describe('beside an input method', () => {
+    /* An input method's events and its change to the page's text, which
+       CodeMirror reads from the DOM. */
+    function compose(event: 'compositionstart' | 'compositionend') {
+      content().dispatchEvent(new CompositionEvent(event, { bubbles: true }));
+    }
+    function composeText(text: string) {
+      const line = content().querySelector('.cm-line');
+      const node = document.createTreeWalker(line ?? content(), NodeFilter.SHOW_TEXT).nextNode();
+      if (!(node instanceof globalThis.Text)) throw new Error('The line holds no text.');
+      node.data = text;
+    }
+    /* What the open document holds as each wait ends, in the order they end. */
+    function waits(editor: MarkdownEditorHandle, names: readonly string[]): string[] {
+      const ended: string[] = [];
+      for (const name of names) void editor.settled().then(() => ended.push(`${name}: ${editor.document()?.toString() ?? 'closed'}`));
+      return ended;
+    }
+    const pause = (ms: number) => new Promise(resolve => { setTimeout(resolve, ms); });
+
+    it('is settled at once when nothing composes', async () => {
+      const { editor } = renderEditor({ initialText: 'Mine' });
+      const ended = waits(editor(), ['one']);
+      await Promise.resolve();
+      expect(ended).toEqual(['one: Mine']);
+    });
+
+    it('waits for the composition\'s last change, which every waiter then finds in the document', async () => {
+      const { editor } = renderEditor({ initialText: 'Mine' });
+      compose('compositionstart');
+      const ended = waits(editor(), ['one', 'two']);
+      composeText('Mine \u65e5');
+      await pause(60);
+      expect(ended).toEqual([]);
+      composeText('Mine \u65e5\u672c');
+      compose('compositionend');
+      expect(editor().document()?.toString()).toBe('Mine \u65e5');
+      await pause(0);
+      expect(ended).toEqual(['one: Mine \u65e5\u672c', 'two: Mine \u65e5\u672c']);
+    });
+
+    it('settles after a composition that ends with no change of its own', async () => {
+      const { editor } = renderEditor({ initialText: 'Mine' });
+      compose('compositionstart');
+      const ended = waits(editor(), ['one']);
+      compose('compositionend');
+      await vi.waitFor(() => expect(ended).toEqual(['one: Mine']));
+    });
+
+    /* A composition under way whose events never reach the page, as in Chrome
+       on Android, where CodeMirror's EditContext takes them. The test says
+       when it ends, and moves the clock. */
+    function composeUnseen() {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      const composing = vi.spyOn(EditorView.prototype, 'compositionStarted', 'get').mockReturnValue(true);
+      onTestFinished(() => {
+        composing.mockRestore();
+        vi.useRealTimers();
+      });
+      return composing;
+    }
+
+    it('settles after a composition whose end no event tells, and looks no more once no one waits', async () => {
+      const { editor } = renderEditor({ initialText: 'Mine' });
+      const composing = composeUnseen();
+      expect(vi.getTimerCount()).toBe(0);
+      const ended = waits(editor(), ['one', 'two']);
+      expect(vi.getTimerCount()).toBe(1);
+      await vi.advanceTimersByTimeAsync(500);
+      expect(ended).toEqual([]);
+      composing.mockReturnValue(false);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(ended).toEqual(['one: Mine', 'two: Mine']);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('waits a moment after the composition\'s end for its last change, and looks no more once that is in', async () => {
+      const { editor } = renderEditor({ initialText: 'Mine' });
+      const composing = composeUnseen();
+      const ended = waits(editor(), ['one']);
+      await vi.advanceTimersByTimeAsync(45);
+      composing.mockReturnValue(false);
+      await vi.advanceTimersByTimeAsync(15);
+      expect(ended).toEqual([]);
+      editorView().dispatch({ changes: { from: 4, insert: ' \u65e5' }, userEvent: 'input.type.compose' });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(ended).toEqual(['one: Mine \u65e5']);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('waits on when a second composition starts right after the first', async () => {
+      const { editor } = renderEditor({ initialText: 'Mine' });
+      compose('compositionstart');
+      const ended = waits(editor(), ['one']);
+      compose('compositionend');
+      compose('compositionstart');
+      await pause(80);
+      expect(ended).toEqual([]);
+      compose('compositionend');
+      await vi.waitFor(() => expect(ended).toEqual(['one: Mine']));
+    });
+
+    it('settles every waiter when the editor closes in the middle of a composition', async () => {
+      const { editor, unmount } = renderEditor({ initialText: 'Mine' });
+      compose('compositionstart');
+      const ended = waits(editor(), ['one', 'two']);
+      unmount();
+      await Promise.resolve();
+      expect(ended).toEqual(['one: closed', 'two: closed']);
+    });
+  });
+
+  describe('keeps the user\'s row in place on screen', () => {
+    const ROW = 20;
+
+    /* happy-dom lays nothing out, so this gives the open editor a layout:
+       each line of the text is one row, inside the editor's own scroller,
+       inside a column 100 px below the window's top. `own` and `column` are
+       the heights they show, and each scrolls as far as its content reaches.
+       `jump` is how far CodeMirror's own scroll moves the column, down and
+       sideways, and the window. `grow` puts a widget of that height above
+       the first line, as React does once its content is in. `measure` is
+       CodeMirror's own measure, which scrolls by the height that came in
+       above the text since the last one. It runs when one is due and a
+       position is read, or else in the next frame. */
+    function layOut({ own, column, jump = 0 }: { own: number; column: number; jump?: number }) {
+      const view = editorView();
+      const scroller = view.scrollDOM;
+      const outer = view.dom.parentElement?.parentElement;
+      if (!outer) throw new Error('The editor sits in no column.');
+      let widget = 0;
+      let unmeasured = 0;
+      let due = false;
+      const measure = () => {
+        due = false;
+        scroller.scrollTop += unmeasured;
+        unmeasured = 0;
+      };
+      vi.spyOn(view, 'requestMeasure').mockImplementation(() => { due = true; });
+      const textHeight = () => widget + view.state.doc.lines * ROW;
+      const size = (element: HTMLElement, shown: () => number, content: () => number) => {
+        let scrolled = 0;
+        element.style.overflowY = 'auto';
+        Object.defineProperties(element, {
+          clientHeight: { configurable: true, get: shown },
+          scrollHeight: { configurable: true, get: () => Math.max(shown(), content()) },
+          scrollTop: {
+            configurable: true,
+            get: () => scrolled,
+            set: (top: number) => { scrolled = Math.max(0, Math.min(top, content() - shown())); },
+          },
+        });
+      };
+      const ownHeight = () => Math.min(own, textHeight());
+      size(scroller, ownHeight, textHeight);
+      size(outer, () => column, () => ownHeight() + 1000);
+      const boxes = new Map<Element, () => [number, number]>([
+        [outer, () => [100, column]],
+        [scroller, () => [100 - outer.scrollTop, ownHeight()]],
+        [view.contentDOM, () => [100 - outer.scrollTop - scroller.scrollTop, textHeight()]],
+      ]);
+      for (const [element, box] of boxes) {
+        element.getBoundingClientRect = () => {
+          const [top, height] = box();
+          return new DOMRect(0, top, 300, height);
+        };
+      }
+      const textTop = () => view.contentDOM.getBoundingClientRect().top;
+      const rowTop = (pos: number) => textTop() + widget + (view.state.doc.lineAt(pos).number - 1) * ROW;
+      let laidOut = view.state.doc;
+      vi.spyOn(view, 'coordsAtPos').mockImplementation((pos) => {
+        if (laidOut !== view.state.doc) {
+          laidOut = view.state.doc;
+          outer.scrollTop += jump;
+          outer.scrollLeft += jump;
+          document.documentElement.scrollTop += jump;
+        }
+        if (due) measure();
+        return { left: 0, right: 0, top: rowTop(pos), bottom: rowTop(pos) + ROW };
+      });
+      vi.spyOn(view, 'posAtCoords').mockImplementation(({ y }: { x: number; y: number }) =>
+        view.state.doc.line(Math.floor((y - textTop()) / ROW) + 1).from);
+      const grow = (height: number) => {
+        widget += height;
+        unmeasured += height;
+      };
+      return { view, scroller, outer, rowTop, grow, measure };
+    }
+
+    const PAGE = Array.from({ length: 40 }, (_, index) => `Line ${index + 1}`).join('\n');
+    const threeLinesAbove = (): EditorJoin => ({ changes: [change('Line 2\n', 'x\nx\nx\n', { after: true })], separator: '\n' });
+    const posOf = (text: string) => editorView().state.doc.toString().indexOf(text);
+
+    /* The scrolls the join's own transaction asks CodeMirror for. */
+    function join(editor: MarkdownEditorHandle, joined: EditorJoin) {
+      const scrollIntoView = vi.spyOn(EditorView, 'scrollIntoView');
+      const dispatch = vi.spyOn(editorView(), 'dispatch');
+      editor.join(joined);
+      const dispatched = dispatch.mock.calls.flat().flatMap(spec => [(spec as TransactionSpec).effects ?? []].flat());
+      const asked = scrollIntoView.mock.calls.filter((_call, index) => dispatched.includes(scrollIntoView.mock.results[index].value));
+      scrollIntoView.mockRestore();
+      dispatch.mockRestore();
+      return asked;
+    }
+
+    it('scrolls the editor\'s own scroller by what the caret\'s row moved, and puts the column and the window back', async () => {
+      const { editor } = renderEditor({ initialText: PAGE });
+      const { view, scroller, outer, rowTop } = layOut({ own: 200, column: 300, jump: 60 });
+      scroller.scrollTop = 205;
+      outer.scrollTop = 30;
+      view.dispatch({ selection: { anchor: posOf('Line 15') + 3 }, userEvent: 'select' });
+      const top = rowTop(posOf('Line 15'));
+      const calls = join(editor(), threeLinesAbove());
+      /* The margin counts from the top of the element that scrolls. */
+      expect(calls).toEqual([[posOf('Line 15') + 3, { y: 'start', yMargin: top - 70 }]]);
+      await Promise.resolve();
+      expect(rowTop(posOf('Line 15'))).toBe(top);
+      expect(scroller.scrollTop).toBe(265);
+      expect([outer.scrollTop, outer.scrollLeft, document.documentElement.scrollTop]).toEqual([30, 0, 0]);
+    });
+
+    it('keeps the row when a widget\'s content comes in right after the join', async () => {
+      const { editor } = renderEditor({ initialText: PAGE });
+      const { view, scroller, rowTop, grow, measure } = layOut({ own: 200, column: 300 });
+      scroller.scrollTop = 205;
+      view.dispatch({ selection: { anchor: posOf('Line 15') }, userEvent: 'select' });
+      const top = rowTop(posOf('Line 15'));
+      editor().join(threeLinesAbove());
+      expect(rowTop(posOf('Line 15'))).toBe(top);
+      grow(50);
+      await Promise.resolve();
+      expect(rowTop(posOf('Line 15'))).toBe(top);
+      /* The next frame's measure finds nothing more to scroll by. */
+      measure();
+      expect(rowTop(posOf('Line 15'))).toBe(top);
+    });
+
+    it('keeps the row through two joins in a row, the second one taking most of the text away', async () => {
+      const { editor } = renderEditor({ initialText: PAGE });
+      const { view, scroller, outer, rowTop } = layOut({ own: 200, column: 300, jump: 60 });
+      scroller.scrollTop = 600;
+      outer.scrollTop = 30;
+      view.dispatch({ selection: { anchor: posOf('Line 39') }, userEvent: 'select' });
+      const top = rowTop(posOf('Line 39'));
+      editor().join(threeLinesAbove());
+      editor().join({ changes: [{ from: 0, to: posOf('Line 25'), insert: Text.empty }], separator: '\n' });
+      await Promise.resolve();
+      expect(rowTop(posOf('Line 39'))).toBe(top);
+      expect(outer.scrollTop).toBe(30);
+    });
+
+    it('leaves the scroll place alone once the text has changed again', async () => {
+      const { editor } = renderEditor({ initialText: PAGE });
+      const { view, scroller } = layOut({ own: 200, column: 300 });
+      scroller.scrollTop = 205;
+      editor().join(threeLinesAbove());
+      view.dispatch({ changes: { from: 0, insert: 'x' } });
+      scroller.scrollTop = 0;
+      await Promise.resolve();
+      expect(scroller.scrollTop).toBe(0);
+    });
+
+    it('scrolls the column by what the editor\'s own scroller can\'t give', async () => {
+      const { editor } = renderEditor({ initialText: PAGE });
+      const { view, scroller, outer, rowTop } = layOut({ own: 200, column: 300 });
+      scroller.scrollTop = 25;
+      outer.scrollTop = 50;
+      view.dispatch({ selection: { anchor: posOf('Line 8') }, userEvent: 'select' });
+      const top = rowTop(posOf('Line 8'));
+      join(editor(), { changes: [change('Line 1\nLine 2\nLine 3\n', '')], separator: '\n' });
+      await Promise.resolve();
+      expect(rowTop(posOf('Line 8'))).toBe(top);
+      expect([scroller.scrollTop, outer.scrollTop]).toEqual([0, 15]);
+    });
+
+    it('keeps the row of a caret at the text\'s start when lines come in above it', async () => {
+      const { editor } = renderEditor({ initialText: PAGE });
+      const { view, scroller, rowTop } = layOut({ own: 200, column: 300 });
+      join(editor(), { changes: [{ from: 0, to: 0, insert: Text.of(['x', 'x', 'x', '']) }], separator: '\n' });
+      await Promise.resolve();
+      expect(view.state.selection.main.head).toBe(posOf('Line 1'));
+      expect(rowTop(posOf('Line 1'))).toBe(100);
+      expect(scroller.scrollTop).toBe(60);
+    });
+
+    it('puts the scrollers back when CodeMirror can no longer place the row', async () => {
+      const { editor } = renderEditor({ initialText: PAGE });
+      const { view, scroller, outer } = layOut({ own: 200, column: 300 });
+      scroller.scrollTop = 205;
+      outer.scrollTop = 30;
+      const place = new DOMRect(0, 150, 1, ROW);
+      /* CodeMirror scrolls the column as it lays the change out. */
+      vi.spyOn(view, 'coordsAtPos').mockReturnValueOnce(place).mockImplementationOnce(() => {
+        outer.scrollTop = 90;
+        return null;
+      }).mockReturnValue(null);
+      editor().join(threeLinesAbove());
+      await Promise.resolve();
+      expect(view.state.doc.lines).toBe(43);
+      expect([scroller.scrollTop, outer.scrollTop]).toEqual([205, 30]);
+    });
+
+    it('scrolls the column around an editor as tall as its text', async () => {
+      const { editor } = renderEditor({ initialText: PAGE });
+      const { view, scroller, outer, rowTop } = layOut({ own: Infinity, column: 300 });
+      outer.scrollTop = 215;
+      view.dispatch({ selection: { anchor: posOf('Line 15') }, userEvent: 'select' });
+      const top = rowTop(posOf('Line 15'));
+      expect(join(editor(), threeLinesAbove())).toEqual([[posOf('Line 15'), { y: 'start', yMargin: top - 100 }]]);
+      await Promise.resolve();
+      expect(rowTop(posOf('Line 15'))).toBe(top);
+      expect(outer.scrollTop).toBe(275);
+      expect(scroller.scrollTop).toBe(0);
+    });
+
+    /* Lines 11 to 21 are on screen, and the top edge cuts line 11. */
+    it.each<[string, string, string, number]>([
+      ['above the screen, and lines come in between the two', 'Line 1', 'Line 2\n', 265],
+      ['below the screen, and lines come in on it', 'Line 39', 'Line 12\n', 205],
+      ['above the screen, and lines come in right at that row', 'Line 1', 'Line 10\n', 265],
+    ])('keeps the first row on screen when the caret is %s', async (_name, caret, above, scrolled) => {
+      const { editor } = renderEditor({ initialText: PAGE });
+      const { view, scroller, rowTop } = layOut({ own: 200, column: 300 });
+      scroller.scrollTop = 205;
+      view.dispatch({ selection: { anchor: posOf(caret) }, userEvent: 'select' });
+      expect(rowTop(posOf('Line 11'))).toBe(95);
+      join(editor(), { changes: [change(above, 'x\nx\nx\n', { after: true })], separator: '\n' });
+      await Promise.resolve();
+      expect(rowTop(posOf('Line 11'))).toBe(95);
+      expect(scroller.scrollTop).toBe(scrolled);
+    });
+
+    it('keeps the caret\'s row when a paragraph is added right after the caret', async () => {
+      const { editor } = renderEditor({ initialText: PAGE });
+      const { view, scroller, rowTop } = layOut({ own: 200, column: 300 });
+      scroller.scrollTop = 205;
+      view.dispatch({ selection: { anchor: posOf('Line 15') + 7 }, userEvent: 'select' });
+      const top = rowTop(posOf('Line 15'));
+      join(editor(), { changes: [change('Line 15', '\n\nTheirs.', { after: true })], separator: '\n' });
+      await Promise.resolve();
+      expect(rowTop(posOf('Line 15'))).toBe(top);
+      expect(scroller.scrollTop).toBe(205);
+    });
+
+    it('scrolls nothing when nothing can scroll', async () => {
+      const { editor } = renderEditor({ initialText: 'Line 1\nLine 2\nLine 3' });
+      const { scroller, outer } = layOut({ own: 200, column: 2000 });
+      join(editor(), { changes: [change('Line 1', '\nTheirs.', { after: true })], separator: '\n' });
+      await Promise.resolve();
+      expect(editor().getText()).toBe('Line 1\nTheirs.\nLine 2\nLine 3');
+      expect([scroller.scrollTop, outer.scrollTop]).toEqual([0, 0]);
+    });
+
+    it('asks for no scroll in an editor with no layout, as one that is hidden', () => {
+      const { editor } = renderEditor({ initialText: PAGE });
+      const { view } = layOut({ own: 200, column: 300 });
+      view.contentDOM.getBoundingClientRect = () => new DOMRect(0, 0, 0, 0);
+      expect(join(editor(), threeLinesAbove())).toEqual([]);
+      expect(view.state.doc.lines).toBe(43);
+    });
+
+    it('joins, and asks for no scroll, when CodeMirror can place no row', () => {
+      const { editor } = renderEditor({ initialText: PAGE });
+      const { view } = layOut({ own: 200, column: 300 });
+      vi.spyOn(view, 'coordsAtPos').mockReturnValue(null);
+      expect(join(editor(), threeLinesAbove())).toEqual([]);
+      expect(view.state.doc.lines).toBe(43);
+    });
+  });
+
+  it('draws what another writer adds right after the user\'s caret as it reads', () => {
+    const { editor } = renderEditor({ initialText: 'Mine.\n\nEnd.', livePreview });
+    typeAt(5, '!');
+    editor().join({ changes: [change('Mine.!', '\n\n## Head\n\nSome **bold** text.', { after: true })], separator: '\n' });
+    expect(Array.from(content().querySelectorAll('.cm-line'), line => line.textContent))
+      .toEqual(['Mine.!', '', 'Head', '', 'Some bold text.', '', 'End.']);
+    expect(editorView().state.selection.main.head).toBe(6);
+  });
+
+  it('leaves the marks and the table the user\'s caret opened open, with the caret in its place', () => {
+    const { editor } = renderEditor({ initialText: 'Some **bold** text.\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\nEnd.', livePreview });
+    const view = editorView();
+    const shown = () => Array.from(content().querySelectorAll('.cm-line'), line => line.textContent);
+    view.dispatch({ selection: { anchor: 0 }, userEvent: 'select' });
+    ensureSyntaxTree(view.state, view.state.doc.length, 5_000);
+    view.dispatch({ selection: { anchor: 9 }, userEvent: 'select' });
+    expect(shown()).toEqual(['Some **bold** text.', '', '', 'End.']);
+    editor().join({ changes: [change('Some', 'Their'), change('End', 'Their end')], separator: '\n' });
+    expect(shown()).toEqual(['Their **bold** text.', '', '', 'Their end.']);
+    expect(view.state.sliceDoc(0, view.state.selection.main.head)).toBe('Their **bo');
+
+    view.dispatch({ selection: { anchor: view.state.doc.toString().indexOf('| 1') + 3 }, userEvent: 'select' });
+    const table = ['| a | b |', '|---|---|', '| 1 | 2 |'];
+    expect(shown()).toEqual(['Their bold text.', '', ...table, '', 'Their end.']);
+    editor().join({ changes: [change('Their', 'Our'), change('| 2', '| 3')], separator: '\n' });
+    expect(shown()).toEqual(['Our bold text.', '', '| a | b |', '|---|---|', '| 1 | 3 |', '', 'Their end.']);
+    typeText('0');
+    expect(editor().getText()).toContain('| 10 | 3 |');
+  });
+});
+
 describe('MarkdownEditor keys', () => {
   it('calls onSave on Mod-S and keeps the key from the browser', () => {
     const { props } = renderEditor({ initialText: 'Body' });
@@ -729,7 +1456,7 @@ describe('MarkdownEditor keys', () => {
     expect(onSave).toHaveBeenCalledTimes(1);
     expect(props.onSave).not.toHaveBeenCalled();
     editorView().dispatch({ changes: { from: 4, insert: '!' } });
-    expect(onChange).toHaveBeenCalledWith('Body!');
+    expect(onChange).toHaveBeenCalledWith('Body!', 'edit');
     expect(props.onChange).not.toHaveBeenCalled();
   });
 
@@ -1072,6 +1799,18 @@ describe('the frontmatter option', () => {
     expect(topBlocks().map(block => block.split(' ')[0])).toEqual(['Frontmatter', 'ATXHeading1', 'Paragraph']);
     expect(headingLinesOf()).toEqual([5]);
     expect(outlineLines()).toEqual([5]);
+  });
+
+  /* The old tree read the block's lines as a rule and a heading, since
+     front matter opens only at the text's start. */
+  it('reads a block as front matter once an edit deletes all the text above it', () => {
+    renderEditor({ initialText: 'Intro\n\n---\ntitle: x\n---\n\nBody', frontmatter: true });
+    expect(topBlocks()).toEqual(['Paragraph 0-5', 'HorizontalRule 7-10', 'SetextHeading2 11-23', 'Paragraph 25-29']);
+
+    editorView().dispatch({ changes: { from: 0, to: 7 }, userEvent: 'delete.selection' });
+
+    expect(topBlocks()).toEqual(['Frontmatter 0-16', 'Paragraph 18-22']);
+    expect(headingLinesOf()).toEqual(outlineLines());
   });
 
   /* A block that never closes, over a body whose every line reads as YAML,
