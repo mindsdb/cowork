@@ -235,6 +235,7 @@
     "unsupportedWindows": "Le schede di Claude Code e Codex non funzionano ancora su Windows",
     "unsupportedIntelMac": "Le schede di Claude Code e Codex non funzionano sui Mac con Intel",
     "unsupportedBody": "Avvia resta disattivato per {pick}. Scegli Codex · MindsHub o Anton in Agenti per avviare {agent} su questo computer.",
+    "unsupportedSignOffBody": "Avvia resta disattivato per {pick}. Scegli Codex · MindsHub o Anton per {agent} in questa scheda per avviarlo su questo computer.",
     "unsupportedOnlyBody": "Avvia resta disattivato per {pick}.",
     "cloneRequired": "Clona questo repository per avviare un agente al suo interno.",
     "cloneTitle": "Clona il repository di questo progetto",

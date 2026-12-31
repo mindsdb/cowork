@@ -299,6 +299,7 @@
     "unsupportedWindows": "Claude CodeとCodexのタブはWindowsではまだ動作しません",
     "unsupportedIntelMac": "Claude CodeとCodexのタブはIntel搭載のMacでは動作しません",
     "unsupportedBody": "{pick}では開始できません。このコンピューターで{agent}を開始するには、「エージェント」でCodex · MindsHubまたはAntonを選んでください。",
+    "unsupportedSignOffBody": "{pick}では開始できません。このコンピューターで開始するには、このカードで{agent}にCodex · MindsHubまたはAntonを選んでください。",
     "unsupportedOnlyBody": "{pick}では開始できません。",
     "cloneRequired": "このリポジトリでエージェントを開始するには、リポジトリをクローンしてください。",
     "cloneTitle": "このプロジェクトのリポジトリをクローンしてください",

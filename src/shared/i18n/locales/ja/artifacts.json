@@ -96,7 +96,7 @@
   "comments": {
     "toolbar": {
       "ariaLabel": "コメントツールバー",
-      "comment": "コメント — 要素をクリック（⌥でコンテナを選択）",
+      "comment": "コメント — 要素をクリック（{key}でコンテナを選択）",
       "navigate": "操作",
       "navigateHint": "コメントを表示したまま、通常どおりページを操作",
       "commentLabel": "コメント"
@@ -209,7 +209,7 @@
     "history": "履歴",
     "option": "リビジョン{number} · {summary}{current, select, yes {（現在）} other {}}",
     "discard": "破棄",
-    "saveTooltip": "リビジョンを保存（⌘S）",
+    "saveTooltip": "リビジョンを保存（{shortcut}）",
     "save": "保存",
     "notPublished": "未公開",
     "publishChanges": "変更を公開",

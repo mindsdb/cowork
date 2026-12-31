@@ -235,6 +235,7 @@
     "unsupportedWindows": "Claude Code 和 Codex 标签页暂时无法在 Windows 上运行",
     "unsupportedIntelMac": "Claude Code 和 Codex 标签页无法在 Intel Mac 上运行",
     "unsupportedBody": "对于 {pick}，开始按钮保持关闭。要在这台电脑上启动 {agent}，请在“智能体”中选择 Codex · MindsHub 或 Anton。",
+    "unsupportedSignOffBody": "对于 {pick}，开始按钮保持关闭。要在这台电脑上启动，请在此卡片上为 {agent} 选择 Codex · MindsHub 或 Anton。",
     "unsupportedOnlyBody": "对于 {pick}，开始按钮保持关闭。",
     "cloneRequired": "请先克隆此仓库，再启动智能体。",
     "cloneTitle": "请克隆此项目的仓库",

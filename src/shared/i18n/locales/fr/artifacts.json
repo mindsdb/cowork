@@ -96,7 +96,7 @@
   "comments": {
     "toolbar": {
       "ariaLabel": "Barre d’outils des commentaires",
-      "comment": "Commenter — cliquez sur un élément (⌥ sélectionne le conteneur)",
+      "comment": "Commenter — cliquez sur un élément ({key} sélectionne le conteneur)",
       "navigate": "Naviguer",
       "navigateHint": "Utilisez la page normalement, avec les commentaires épinglés",
       "commentLabel": "Commenter"
@@ -209,7 +209,7 @@
     "history": "Historique",
     "option": "Révision {number} · {summary}{current, select, yes { (actuelle)} other {}}",
     "discard": "Abandonner",
-    "saveTooltip": "Enregistrer la révision (⌘S)",
+    "saveTooltip": "Enregistrer la révision ({shortcut})",
     "save": "Enregistrer",
     "notPublished": "Non publié",
     "publishChanges": "Publier les modifications",

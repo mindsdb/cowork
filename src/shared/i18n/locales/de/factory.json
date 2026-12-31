@@ -235,6 +235,7 @@
     "unsupportedWindows": "Claude-Code- und Codex-Tabs laufen noch nicht unter Windows",
     "unsupportedIntelMac": "Claude-Code- und Codex-Tabs laufen nicht auf Intel-Macs",
     "unsupportedBody": "„Starten“ bleibt für {pick} aus. Wählen Sie unter „Agenten“ Codex · MindsHub oder Anton, um {agent} auf diesem Computer zu starten.",
+    "unsupportedSignOffBody": "„Starten“ bleibt für {pick} aus. Wählen Sie auf dieser Karte für {agent} Codex · MindsHub oder Anton, um den Agenten auf diesem Computer zu starten.",
     "unsupportedOnlyBody": "„Starten“ bleibt für {pick} aus.",
     "cloneRequired": "Klonen Sie dieses Repository, um darin einen Agenten zu starten.",
     "cloneTitle": "Klonen Sie das Repository dieses Projekts",
