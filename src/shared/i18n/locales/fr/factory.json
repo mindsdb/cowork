@@ -237,6 +237,7 @@
     "unsupportedWindows": "Les onglets Claude Code et Codex ne fonctionnent pas encore sous Windows",
     "unsupportedIntelMac": "Les onglets Claude Code et Codex ne fonctionnent pas sur les Mac Intel",
     "unsupportedBody": "Démarrer reste désactivé pour {pick}. Choisissez Codex · MindsHub ou Anton dans Agents pour démarrer {agent} sur cet ordinateur.",
+    "unsupportedSignOffBody": "Démarrer reste désactivé pour {pick}. Choisissez Codex · MindsHub ou Anton pour {agent} sur cette carte pour le démarrer sur cet ordinateur.",
     "unsupportedOnlyBody": "Démarrer reste désactivé pour {pick}.",
     "cloneRequired": "Clonez ce dépôt pour y démarrer un agent.",
     "cloneTitle": "Clonez le dépôt de ce projet",

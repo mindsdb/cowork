@@ -302,7 +302,7 @@ describe('a refusal or a wait', () => {
       host.preflight.mockResolvedValue([EFFORT_SET]);
     }, 'Clone this project’s repository', 'Project settings'],
     ['a project Cowork couldn’t read', () => { project.mockRejectedValue(new Error('offline')); }, 'Couldn’t read this project’s repositories', 'Try again'],
-    ['a computer that runs no terminal tab', () => { host.supportsHostedClaude.mockReturnValue(false); }, 'Pick Codex · MindsHub or Anton in Agents to start Build on this computer.', null],
+    ['a computer that runs no terminal tab', () => { host.supportsHostedClaude.mockReturnValue(false); }, 'Pick Codex · MindsHub or Anton for Build on this card to start it on this computer.', null],
   ])('shows %s under the buttons, with Start build on and in its own words', async (_name, hold, words, fix) => {
     hold();
     show();

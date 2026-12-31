@@ -237,6 +237,7 @@
     "unsupportedWindows": "Las pestañas de Claude Code y Codex aún no funcionan en Windows",
     "unsupportedIntelMac": "Las pestañas de Claude Code y Codex no funcionan en Mac con Intel",
     "unsupportedBody": "Iniciar seguirá desactivado para {pick}. Elige Codex · MindsHub o Anton en Agentes para iniciar {agent} en esta computadora.",
+    "unsupportedSignOffBody": "Iniciar seguirá desactivado para {pick}. Elige Codex · MindsHub o Anton para {agent} en esta tarjeta para iniciarlo en esta computadora.",
     "unsupportedOnlyBody": "Iniciar seguirá desactivado para {pick}.",
     "cloneRequired": "Clona este repositorio para iniciar un agente en él.",
     "cloneTitle": "Clona el repositorio de este proyecto",

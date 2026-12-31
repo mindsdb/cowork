@@ -40,19 +40,30 @@ const TRANSLATED_MAC_WORDS: Readonly<Record<SupportedLocale, readonly RegExp[]>>
   'zh-CN': [/系统设置/, /程序坞/, /访达/, /旁白/, /苹果/],
 };
 
-function messages(locale: SupportedLocale): [key: string, text: string][] {
+const EVERY_NAMESPACE = readdirSync(join(LOCALES, 'en')).filter(file => file.endsWith('.json')).map(file => file.replace('.json', ''));
+
+function messages(locale: SupportedLocale, namespaces: readonly string[] = FACTORY_NAMESPACES): [key: string, text: string][] {
   const found: [string, string][] = [];
   const walk = (value: unknown, key: string) => {
     if (typeof value === 'string') found.push([key, value]);
     else for (const [name, child] of Object.entries(value as Record<string, unknown>)) walk(child, key.endsWith(':') ? key + name : key + '.' + name);
   };
-  for (const namespace of FACTORY_NAMESPACES) walk(JSON.parse(readFileSync(join(LOCALES, locale, namespace + '.json'), 'utf8')), namespace + ':');
+  for (const namespace of namespaces) walk(JSON.parse(readFileSync(join(LOCALES, locale, namespace + '.json'), 'utf8')), namespace + ':');
   return found;
 }
 
 function namesMac(locale: SupportedLocale, text: string): boolean {
   return [...MAC_WORDS, ...TRANSLATED_MAC_WORDS[locale]].some(word => word.test(text));
 }
+
+/* A Mac's key glyphs in any of Cowork's strings, except where the string
+   itself is about macOS. */
+describe('key hints in every Cowork string', () => {
+  it.each(SUPPORTED_LOCALES)('hold no Mac key glyph in %s', locale => {
+    const held = messages(locale, EVERY_NAMESPACE).filter(([, text]) => /[⌘⌥⌃⇧]/.test(text) && !/macOS/.test(text));
+    expect(held.map(([key, text]) => key + ': ' + text)).toEqual([]);
+  });
+});
 
 describe('Factory strings that Linux and Windows can show', () => {
   it.each(SUPPORTED_LOCALES)('name no part of a Mac in %s', locale => {

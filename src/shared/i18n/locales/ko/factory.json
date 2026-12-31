@@ -301,6 +301,7 @@
     "unsupportedWindows": "Claude Code 및 Codex 탭은 아직 Windows에서 실행되지 않습니다",
     "unsupportedIntelMac": "Claude Code 및 Codex 탭은 Intel Mac에서 실행되지 않습니다",
     "unsupportedBody": "{pick}에서는 시작이 꺼져 있습니다. 이 컴퓨터에서 {agent}을(를) 시작하려면 에이전트에서 Codex · MindsHub 또는 Anton을 선택하세요.",
+    "unsupportedSignOffBody": "{pick}에서는 시작이 꺼져 있습니다. 이 컴퓨터에서 시작하려면 이 카드에서 {agent}에 Codex · MindsHub 또는 Anton을 선택하세요.",
     "unsupportedOnlyBody": "{pick}에서는 시작이 꺼져 있습니다.",
     "cloneRequired": "이 저장소에서 에이전트를 시작하려면 저장소를 복제하세요.",
     "cloneTitle": "이 프로젝트의 저장소를 복제하세요",

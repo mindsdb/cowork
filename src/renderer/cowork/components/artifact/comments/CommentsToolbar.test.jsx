@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
+import { host } from '../../../../platform/host';
 import { CommentsToolbar } from './CommentsToolbar';
 
 // Comments' Navigate / Comment switch (ENG-4383), Live edit's twin.
@@ -35,5 +36,13 @@ describe('CommentsToolbar', () => {
   it('has no hide, show, close or panel controls', () => {
     render(<CommentsToolbar mode={false} onChangeMode={vi.fn()} />);
     expect(screen.getAllByRole('button')).toHaveLength(2);
+  });
+
+  it.each([[true, '⌥'], [false, 'Alt']])('names the key that picks the container, on a Mac: %s', async (mac, key) => {
+    const isMac = vi.spyOn(host, 'isMac').mockReturnValue(mac);
+    render(<CommentsToolbar mode={false} onChangeMode={vi.fn()} />);
+    await userEvent.hover(screen.getByRole('button', { name: 'Comment' }));
+    expect(await screen.findByText(`Comment — click an element (${key} selects the container)`)).toBeInTheDocument();
+    isMac.mockRestore();
   });
 });

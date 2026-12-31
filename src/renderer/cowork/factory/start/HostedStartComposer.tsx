@@ -563,13 +563,15 @@ function unsupportedTitle(): string {
    with no clone here, a Project Cowork couldn't read, the skill preview and
    the launch checks, each with its fix. A Start card shows them among its
    notes, and a sign-off under its buttons (NextAgentNotes). */
-export function StartReadNotes({ projectId, agent, pick, servicePicks = true, supported, tabNotes, repoCheck, notCloned = NO_REPOSITORIES, skillRead, showRoleLines, checks, reread, children }: {
+export function StartReadNotes({ projectId, agent, pick, servicePicks = true, signOff = false, supported, tabNotes, repoCheck, notCloned = NO_REPOSITORIES, skillRead, showRoleLines, checks, reread, children }: {
   projectId: string | null;
   agent: string;
   pick: Pick<FactoryStartPick, 'harness' | 'launch_mode'>;
   /* False where the picks beside the notes offer no Codex · MindsHub or
      Anton, so the refusal of a terminal pick doesn't point to them. */
   servicePicks?: boolean;
+  /* A sign-off's pick sits on its card, not under Agents. */
+  signOff?: boolean;
   supported: boolean;
   /* Whether the start runs in a terminal tab, whose notes alone these are. */
   tabNotes: boolean;
@@ -586,7 +588,7 @@ export function StartReadNotes({ projectId, agent, pick, servicePicks = true, su
   const { t } = useTranslation('factory');
   return <>
     {!supported && !isServiceHarness(pick.harness) && <RefusalCard role="note" title={t(unsupportedTitle())}
-      body={t(servicePicks && factoryLaunch.supportsEngine?.() === true ? 'startBox.unsupportedBody' : 'startBox.unsupportedOnlyBody',
+      body={t(!servicePicks || factoryLaunch.supportsEngine?.() !== true ? 'startBox.unsupportedOnlyBody' : signOff ? 'startBox.unsupportedSignOffBody' : 'startBox.unsupportedBody',
         { pick: t('harnessMenu.' + startHarnessPath(pick)), agent })} />}
     {(repoCheck === 'remote' || notCloned.length > 0) && projectId && <CloneRepositoryNotice agent={agent} projectId={projectId} notCloned={notCloned} />}
     {repoCheck === 'failed' && <RefusalCard title={t('startBox.projectReadFailed')} body={t('startBox.projectReadFailedBody')}
