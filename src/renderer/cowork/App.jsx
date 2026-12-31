@@ -2844,7 +2844,7 @@ function AppCore() {
       // A shortcut the focused control already took is not the app's: in a
       // doc, Cmd+B bolds and Cmd+K adds a link.
       if (e.defaultPrevented) return;
-      const key = e.shiftKey ? factoryChordKey(e) : e.key.toLowerCase();
+      const key = factoryChordKey(e);
       // The Factory panel owns B and N in capture. Its terminal and dialogs
       // may deliberately leave a chord to the focused control.
       if (routeRef.current === 'factory' && (key === 'b' || key === 'n'

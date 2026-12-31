@@ -353,6 +353,8 @@ export interface HostedStart {
   validLine: boolean;
   /* A terminal tab can't take the start line, because it is too long. */
   longLine: boolean;
+  /* Whether Codex · MindsHub, whose limit is higher, takes the line as it is. */
+  engineTakesLine: boolean;
   /* Whether this Claude Code takes Ultracode at any effort; false until the
      checks answer. A surface that can't start runs no checks and shows its
      proposal as made, so it reads as flexible. */
@@ -449,6 +451,7 @@ export function useHostedStart({ projectId, flowAgent, workKind = null, reposito
   const canLaunch = !busy && !incompatibleApproval && !waitingForCatalog && shellRunsHarness(pick.harness) && repoCheck === 'ready' && (gate === 'clear' || gate === 'warned');
   const validLine = startLine === undefined || validHandoffStartLine(startLine, pick.harness ?? 'claude_code');
   const longLine = startLine !== undefined && !service && isLongStartLine(startLine);
+  const engineTakesLine = startLine !== undefined && validHandoffStartLine(startLine, 'codex_engine');
   const startReady = ready && canLaunch && !startOff && validLine;
   const hostedRefused = shownPick.launch_mode === 'mindshub' && refusal !== null && mindsHubRefuses(refusal);
   const canStart = startReady && !hostedRefused;
@@ -532,7 +535,7 @@ export function useHostedStart({ projectId, flowAgent, workKind = null, reposito
   }
   const reread = () => { setRefusal(null); onReread?.(); reads.reread(); };
   return {
-    projectId, supported, engineSupported, service, busy, submitting, gate, skillRead: preview.read, canLaunch, canStart, checks: shownChecks, passed, refusal, error, repoCheck, notCloned, validLine, longLine,
+    projectId, supported, engineSupported, service, busy, submitting, gate, skillRead: preview.read, canLaunch, canStart, checks: shownChecks, passed, refusal, error, repoCheck, notCloned, validLine, longLine, engineTakesLine,
     flexibleUltracode, shownPick, incompatibleApproval, waitingForCatalog,
     inFlight: () => inFlight.current, submit, reread,
   };
@@ -603,12 +606,12 @@ export function HostedStartNotes({ start, agent, handoffAgent, servicePicks = tr
   start: HostedStart; agent: string; handoffAgent?: string; servicePicks?: boolean; onOwnSignIn?: () => void;
 }) {
   const { t } = useTranslation('factory');
-  const { projectId, supported, service, repoCheck, notCloned, checks, refusal, canLaunch, error, submit, reread, incompatibleApproval, waitingForCatalog, validLine, longLine } = start;
+  const { projectId, supported, service, repoCheck, notCloned, checks, refusal, canLaunch, error, submit, reread, incompatibleApproval, waitingForCatalog, validLine, longLine, engineTakesLine } = start;
   const tabNotes = handoffAgent === undefined ? start.shownPick.harness !== 'anton' : !service;
   return <>
     {/* A coordinator's card shows its start line read-only, so its note points
         to the hand-off's card, where the line can be edited. */}
-    {!validLine && <p role="alert">{longLine ? t('handoff.startLineTooLong') : handoffAgent === undefined
+    {!validLine && <p role="alert">{longLine ? t(servicePicks && engineTakesLine && factoryLaunch.supportsEngine?.() === true ? 'handoff.startLineTooLong' : 'handoff.startLineTooLongOnly') : handoffAgent === undefined
       ? t('asks.proposalStartLineRefused', { agent }) : t('handoff.invalidStartLine')}</p>}
     {incompatibleApproval && checks && !waitingForCatalog && <p role="alert">{t('startBox.approvedPickUnavailable')}</p>}
     <StartReadNotes projectId={projectId} agent={agent} pick={start.shownPick} servicePicks={servicePicks} supported={supported} tabNotes={tabNotes} repoCheck={repoCheck} notCloned={notCloned}

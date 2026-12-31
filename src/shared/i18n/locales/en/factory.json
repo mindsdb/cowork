@@ -122,6 +122,7 @@
     "openWorkItem": "Open work item",
     "invalidStartLine": "Edit the start line before starting this agent.",
     "startLineTooLong": "This start line is too long for a terminal tab. Shorten it, or pick Codex · MindsHub or Anton.",
+    "startLineTooLongOnly": "This start line is too long for a terminal tab. Shorten it.",
     "ended": "{agent} ended without a hand-off.",
     "sentBackDraft": "{agent}’s draft is sent back",
     "sentBackWork": "{agent}’s work is sent back",
@@ -1432,8 +1433,8 @@
     "failed": {
       "config_unreadable": "Cowork couldn't read the agent's permission settings",
       "go_check_unanswered": "Cowork's service didn't answer in time",
-      "start_line_refused": "its start line is the name of a Claude Code command",
-      "codexStartLineRefused": "its start line is blank or holds a character Codex can't take",
+      "start_line_refused": "its start line is the name of a Claude Code command, or is too long",
+      "codexStartLineRefused": "its start line is blank, is too long, or holds a character Codex can't take",
       "model_refused": "{cli} can't take this model name",
       "effort_refused": "{cli} can't take this effort",
       "permission_mode_refused": "{cli} can't take this permission mode",

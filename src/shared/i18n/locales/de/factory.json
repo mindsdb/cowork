@@ -122,6 +122,7 @@
     "openWorkItem": "Arbeitselement öffnen",
     "invalidStartLine": "Bearbeiten Sie die Startzeile, bevor Sie diesen Agenten starten.",
     "startLineTooLong": "Diese Startzeile ist zu lang für einen Terminal-Tab. Kürzen Sie sie, oder wählen Sie Codex · MindsHub oder Anton.",
+    "startLineTooLongOnly": "Diese Startzeile ist zu lang für einen Terminal-Tab. Kürzen Sie sie.",
     "ended": "{agent} wurde ohne Übergabe beendet.",
     "sentBackDraft": "Der Entwurf von {agent} wurde zurückgeschickt",
     "sentBackWork": "Die Arbeit von {agent} wurde zurückgeschickt",
@@ -1432,8 +1433,8 @@
     "failed": {
       "config_unreadable": "Cowork konnte die Berechtigungseinstellungen des Agenten nicht lesen",
       "go_check_unanswered": "der Dienst von Cowork hat nicht rechtzeitig geantwortet",
-      "start_line_refused": "seine Startzeile ist der Name eines Befehls von Claude Code",
-      "codexStartLineRefused": "seine Startzeile ist leer oder enthält ein Zeichen, das Codex nicht annimmt",
+      "start_line_refused": "seine Startzeile ist der Name eines Befehls von Claude Code oder ist zu lang",
+      "codexStartLineRefused": "seine Startzeile ist leer, ist zu lang oder enthält ein Zeichen, das Codex nicht annimmt",
       "model_refused": "{cli} nimmt diesen Modellnamen nicht an",
       "effort_refused": "{cli} nimmt diesen Aufwand nicht an",
       "permission_mode_refused": "{cli} nimmt diesen Berechtigungsmodus nicht an",

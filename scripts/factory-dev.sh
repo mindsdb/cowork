@@ -59,8 +59,8 @@ cd "$repo_root"
 # in a Code mode task reaches the developer's keys.
 PASSED_THROUGH=(HOME USER LOGNAME SHELL TMPDIR PATH LANG SSH_AUTH_SOCK)
 
-# On Linux, a program finds the screen and the session bus through these alone.
-LINUX_SESSION=(DISPLAY WAYLAND_DISPLAY XAUTHORITY XDG_RUNTIME_DIR XDG_SESSION_TYPE XDG_CURRENT_DESKTOP XDG_DATA_DIRS DBUS_SESSION_BUS_ADDRESS)
+# On Linux, a program finds the screen, the session bus and the desktop through these.
+LINUX_SESSION=(DISPLAY WAYLAND_DISPLAY XAUTHORITY XDG_RUNTIME_DIR XDG_SESSION_TYPE XDG_CURRENT_DESKTOP KDE_SESSION_VERSION XDG_DATA_DIRS DBUS_SESSION_BUS_ADDRESS)
 if [[ "$OSTYPE" == linux* ]]; then
   PASSED_THROUGH+=("${LINUX_SESSION[@]}")
 fi

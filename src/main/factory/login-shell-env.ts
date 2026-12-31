@@ -65,11 +65,12 @@ const MAX_OUTPUT_BYTES = 8 * 1024 * 1024;
 export const SHELL_LAUNCH_NAMES: readonly string[] = ['HOME', 'USER', 'LOGNAME', 'SHELL', 'TMPDIR', 'PATH', 'LANG', 'SSH_AUTH_SOCK'];
 
 /* The variables that name the desktop session on Linux. A program finds the
-   screen and the session bus through them alone, so without them a vendor's
-   sign-in opens no browser. macOS has no such variables. LINUX_SESSION in
+   screen and the session bus through them, and xdg-open tells the desktop and
+   its version from them (KDE_SESSION_VERSION on Plasma), so without them a
+   vendor's sign-in opens no browser. macOS has no such variables. LINUX_SESSION in
    scripts/factory-dev.sh keeps the same list, pinned by the same test. */
 export const LINUX_SESSION_NAMES: readonly string[] = [
-  'DISPLAY', 'WAYLAND_DISPLAY', 'XAUTHORITY', 'XDG_RUNTIME_DIR', 'XDG_SESSION_TYPE', 'XDG_CURRENT_DESKTOP', 'XDG_DATA_DIRS', 'DBUS_SESSION_BUS_ADDRESS',
+  'DISPLAY', 'WAYLAND_DISPLAY', 'XAUTHORITY', 'XDG_RUNTIME_DIR', 'XDG_SESSION_TYPE', 'XDG_CURRENT_DESKTOP', 'KDE_SESSION_VERSION', 'XDG_DATA_DIRS', 'DBUS_SESSION_BUS_ADDRESS',
 ];
 
 function shellLaunchNames(): readonly string[] {

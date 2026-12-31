@@ -122,6 +122,7 @@
     "openWorkItem": "打开工作项",
     "invalidStartLine": "请先编辑启动提示，再启动此代理。",
     "startLineTooLong": "这条启动提示对终端标签页来说太长。请缩短它，或选择 Codex · MindsHub 或 Anton。",
+    "startLineTooLongOnly": "这条启动提示对终端标签页来说太长。请缩短它。",
     "ended": "{agent} 已结束，未进行交接。",
     "sentBackDraft": "{agent} 的草稿已退回",
     "sentBackWork": "{agent} 的工作已退回",
@@ -1432,8 +1433,8 @@
     "failed": {
       "config_unreadable": "Cowork 无法读取代理的权限设置",
       "go_check_unanswered": "Cowork 的服务没有及时响应",
-      "start_line_refused": "它的开始行是一个 Claude Code 命令名",
-      "codexStartLineRefused": "它的开始行为空，或含有 Codex 不接受的字符",
+      "start_line_refused": "它的开始行是一个 Claude Code 命令名，或者太长",
+      "codexStartLineRefused": "它的开始行为空、太长，或含有 Codex 不接受的字符",
       "model_refused": "{cli} 不接受这个模型名",
       "effort_refused": "{cli} 不接受这个 effort",
       "permission_mode_refused": "{cli} 不接受这个权限模式",

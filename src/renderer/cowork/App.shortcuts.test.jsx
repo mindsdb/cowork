@@ -114,4 +114,14 @@ describe('global shortcuts', () => {
       platform.mockRestore();
     }
   });
+
+  it('reads the letter from the key off a Mac, so a Russian keyboard opens search on Ctrl+K', async () => {
+    const platform = vi.spyOn(host, 'isMac').mockReturnValue(false);
+    try {
+      render(<App />);
+      await screen.findByRole('button', { name: 'Send from home' });
+      expect(fireEvent.keyDown(document.body, { key: 'л', code: 'KeyK', keyCode: 75, ctrlKey: true })).toBe(false);
+      expect(await screen.findByRole('dialog', { name: /search/i })).toBeInTheDocument();
+    } finally { platform.mockRestore(); }
+  });
 });

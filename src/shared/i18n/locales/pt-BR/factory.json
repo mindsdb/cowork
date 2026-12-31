@@ -122,6 +122,7 @@
     "openWorkItem": "Abrir item de trabalho",
     "invalidStartLine": "Edite a linha de início antes de iniciar este agente.",
     "startLineTooLong": "Esta linha de início é longa demais para uma aba do terminal. Encurte-a ou escolha Codex · MindsHub ou Anton.",
+    "startLineTooLongOnly": "Esta linha de início é longa demais para uma aba do terminal. Encurte-a.",
     "ended": "{agent} terminou sem repassar o trabalho.",
     "sentBackDraft": "O rascunho de {agent} foi devolvido",
     "sentBackWork": "O trabalho de {agent} foi devolvido",
@@ -1432,8 +1433,8 @@
     "failed": {
       "config_unreadable": "o Cowork não conseguiu ler as configurações de permissão do agente",
       "go_check_unanswered": "o serviço do Cowork não respondeu a tempo",
-      "start_line_refused": "a linha inicial é o nome de um comando do Claude Code",
-      "codexStartLineRefused": "a linha inicial está vazia ou tem um caractere que o Codex não aceita",
+      "start_line_refused": "a linha inicial é o nome de um comando do Claude Code ou é longa demais",
+      "codexStartLineRefused": "a linha inicial está vazia, é longa demais ou tem um caractere que o Codex não aceita",
       "model_refused": "o {cli} não aceita este nome de modelo",
       "effort_refused": "o {cli} não aceita este esforço",
       "permission_mode_refused": "o {cli} não aceita este modo de permissão",

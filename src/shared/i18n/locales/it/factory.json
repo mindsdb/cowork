@@ -122,6 +122,7 @@
     "openWorkItem": "Apri elemento di lavoro",
     "invalidStartLine": "Modifica la riga di avvio prima di avviare questo agente.",
     "startLineTooLong": "Questa riga di avvio è troppo lunga per una scheda del terminale. Accorciala oppure scegli Codex · MindsHub o Anton.",
+    "startLineTooLongOnly": "Questa riga di avvio è troppo lunga per una scheda del terminale. Accorciala.",
     "ended": "{agent} ha terminato senza passare il lavoro.",
     "sentBackDraft": "La bozza di {agent} è stata rimandata indietro",
     "sentBackWork": "Il lavoro di {agent} è stato rimandato indietro",
@@ -1432,8 +1433,8 @@
     "failed": {
       "config_unreadable": "Cowork non ha potuto leggere le impostazioni dei permessi dell’agente",
       "go_check_unanswered": "il servizio di Cowork non ha risposto in tempo",
-      "start_line_refused": "la sua riga iniziale è il nome di un comando di Claude Code",
-      "codexStartLineRefused": "la sua riga iniziale è vuota o contiene un carattere che Codex non accetta",
+      "start_line_refused": "la sua riga iniziale è il nome di un comando di Claude Code o è troppo lunga",
+      "codexStartLineRefused": "la sua riga iniziale è vuota, è troppo lunga o contiene un carattere che Codex non accetta",
       "model_refused": "{cli} non accetta questo nome di modello",
       "effort_refused": "{cli} non accetta questo impegno",
       "permission_mode_refused": "{cli} non accetta questa modalità di autorizzazione",
