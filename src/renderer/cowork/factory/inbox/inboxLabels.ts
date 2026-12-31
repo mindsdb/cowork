@@ -7,6 +7,7 @@
 import i18n, { currentLocale, formatList } from '../../../lib/i18n';
 import type { FlowAgent, InboxNewLineCode, InboxNewLineParams } from '../../../../shared/factory-contract';
 import { ruleItemsPhrase } from '../asks/ruleItemCounts';
+import { skippedTicketAt } from '../agentSteps';
 import { flowFor } from '../flow';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import { catalogModelName, modelName } from '../agent/agentPage';
@@ -167,8 +168,7 @@ export function stepLabel(t: Translate, entry: InboxEntry): string | null {
   const { agent, step } = entry.progress;
   const { state, work_kind: kind } = entry.item;
   const signedOff = state === 'done' && agent !== null && kind !== null && flowFor(kind).at(-1) === agent;
-  const skipped = agent === 'start_work' && step === 'create_ticket' && entry.item.no_ticket_at
-    && !entry.item.sources.some(source => source.provider === 'linear');
+  const skipped = agent === 'start_work' && entry.item.agent_step === 'create_ticket' && skippedTicketAt(entry.item);
   const stepText = signedOff ? t('progress.signedOff') : skipped ? t('asks.linear.noTicket', { ns: 'factory' })
     : step && step !== agent ? entry.progress.label ?? t('steps.' + step, { defaultValue: stepWords(step) }) : null;
   const shown = [agent && t('agents.' + agent), stepText].filter((part): part is string => Boolean(part));

@@ -207,6 +207,7 @@ body .factory-stage-row .btn.factory-stage-row__answer[data-popup-open] {
   white-space: nowrap;
 }
 
+.factory-stage-row__steps-row[data-ticket-choice],
 .factory-stage-row__line:has(> .factory-stage-row__ticket) {
   container-type: inline-size;
 }
@@ -236,6 +237,7 @@ body .factory-stage-row .btn.factory-stage-row__answer[data-popup-open] {
 @container (max-width: 490px) {
   .factory-stage-row__ticket,
   .factory-stage-row__ticket > span:not(.factory-stage-row__step) { gap: 4px; }
+  .factory-stage-row__steps-row[data-ticket-choice] .factory-stage-row__step,
   .factory-stage-row__ticket .factory-stage-row__step {
     padding: 0 6px;
     font-size: 12px;

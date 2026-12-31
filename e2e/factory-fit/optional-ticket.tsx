@@ -1,6 +1,7 @@
 /* The Plan ticket choice, its Build hand-off, and the Properties action
    during Build. Click the action to inspect the signed draft and consent. */
 import { useState } from 'react';
+import { factoryLaunch } from '../../src/renderer/platform/host';
 import type { WorkItemEvent } from '../../src/shared/factory-contract';
 import { FactoryAskCards } from '../../src/renderer/cowork/factory/asks/FactoryAskCards';
 import { agent, ask, snapshot, workItem, workItemUuid } from '../../src/renderer/cowork/factory/inbox/inboxFixtures';
@@ -18,6 +19,8 @@ const params = new URLSearchParams(location.search);
 const state = params.get('state');
 const id = workItemUuid(1);
 const title = 'Fix the flaky login test';
+const branch = 'fix/flaky-login-test';
+const repository = { resource_id: 'web', repo: 'northwind/web', base_branch: 'main' };
 const card = {
   kind: 'ticket', team: 'NW', team_name: 'Northwind', priority: 2, title,
   description: '## Story\nAs a developer on Northwind, I want the login test to pass whenever the login works, so that a red run means a real bug.\n\n'
@@ -25,9 +28,22 @@ const card = {
 } as const;
 
 if (params.get('part') === 'optional-ticket') {
+  // The same ready branch, local checkout and free worktree as the hand-off tests.
+  Object.assign(factoryLaunch, {
+    supportsHostedClaude: () => true, heldSetup: async () => null, readMemory: async () => null,
+    readPermission: async () => null, preflight: async () => [], projectChecks: async () => [], agents: async () => [],
+    checkBranch: async () => ({ ok: true, check: { name: branch, own: false, startable: true, refusal: null,
+      repositories: [{ resource_id: repository.resource_id, repo: repository.repo, state: 'free', git: null }] } }),
+    previewWorktree: async () => ({ kind: 'ok', value: { held_by: null, holder_session_id: null, holder_busy: false,
+      holder_background: false, holder_state_since: null, uncommitted: [], ports: {} } }),
+  } satisfies Partial<typeof factoryLaunch>);
   const network = window.fetch.bind(window);
   window.fetch = async (input, init) => {
     const { pathname } = new URL(input instanceof Request ? input.url : String(input), location.href);
+    if (pathname.endsWith('/coding/projects/p1')) return Response.json({ id: 'p1', name: 'Northwind', resources: [
+      { id: repository.resource_id, name: 'web', kind: 'repository', repository: repository.repo, local_path: '/work/web',
+        default_branch: repository.base_branch, commands: [], checkout_strategy: 'worktree' },
+    ] });
     if (pathname.endsWith('/linear-ticket') && (init?.method ?? 'GET') === 'GET') {
       return Response.json({ card, connection: 'Northwind Linear', revision: 'a'.repeat(64) });
     }
@@ -53,8 +69,8 @@ export function OptionalTicket() {
   const item = workItem(1, {
     title, work_kind: 'feature', owner_user_id: 'Alex Morgan', findings_page_id: 'findings', priority: card.priority, created_at: at(0), session_ids: properties ? ['plan', 'build'] : ['plan'],
     flow_step: properties ? 'build' : 'start_work', agent_step: properties ? 'code' : 'create_ticket',
-    repositories: [{ resource_id: 'web', repo: 'northwind/web', base_branch: 'main', branch_created_at: null, tier_key: null }],
-    branch: properties ? 'fix/flaky-login-test' : null, takes_linear_ticket: choice,
+    repositories: [{ ...repository, branch_created_at: properties ? at(14) : null, tier_key: null }],
+    branch: properties ? branch : null, takes_linear_ticket: choice,
     start_sign_off: properties ? null : { session_id: 'plan', linear_ticket_due: choice },
     ...(!choice && { no_ticket_at: at(13), no_ticket_by: 'Alex Morgan' }),
   });
@@ -62,7 +78,7 @@ export function OptionalTicket() {
   const open = choice
     ? ask('ticket', { ...fields, kind: 'reaches_people', source: 'mcp', answerable_in: ['inbox'], linear_write: card })
     : ask('next', { ...fields, kind: 'next_agent', source: 'sidecar', handoff: { kind: 'next', flow_agent: 'start_work', report_written: true },
-      proposal: { flow_agent: 'build', harness: 'claude_code', launch_mode: 'own_login', model: 'claude-opus-5-5', effort: 'high',
+      proposal: { flow_agent: 'build', work_kind: 'feature', repositories: [repository], harness: 'claude_code', launch_mode: 'own_login', model: 'claude-opus-5-5', effort: 'high',
         ultracode: false, start_line: title, proposed_by_session_id: null, proposed_by_name: null } });
   const snapshotValue = snapshot({ work_items: [item], sessions: properties ? [plan, build] : [plan], open_asks: properties ? [] : [open] });
   const entry = buildEntries(snapshotValue)[0];
@@ -73,7 +89,7 @@ export function OptionalTicket() {
   ];
   const answers = <FactoryProjectSettingsProvider connections={[]} defaultEngineId="" defaultModel="" models={[]} modelMeta={{}}
     skillScopeKey="fixture" onOpenConnectors={nothing} onOpenSkills={nothing}>
-    <FactoryAskCards layout="cards" asks={[open]} onAnswer={async () => undefined}
+    <FactoryAskCards layout="rows" asks={[open]} onAnswer={async () => undefined}
       onOpenTerminal={nothing} onOpenAgent={nothing} announce={false} />
   </FactoryProjectSettingsProvider>;
   return <InboxSnapshotProvider value={snapshotValue}>
@@ -86,7 +102,7 @@ export function OptionalTicket() {
           <h3 className="text-sm text-ink">Activity</h3>
           <ActivityList entries={activityEntries(entry, [], [])} models={undefined} onOpenFinding={nothing} userInitials="AM" />
         </> : <>
-          <WorkItemStageRow entry={entry} agent={plan} events={events} answers={answers} cardsSlot={strip} live />
+          <WorkItemStageRow entry={entry} agent={plan} events={events} answers={answers} cardsSlot={choice ? undefined : strip} chatSlot={choice ? strip : null} live />
           <div ref={setStrip} className="min-w-0 mx-4" />
         </>}
       </div>

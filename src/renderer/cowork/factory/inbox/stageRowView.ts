@@ -41,7 +41,7 @@
  */
 import type { FlowAgent, WorkItemEvent } from '../../../../shared/factory-contract';
 import { agentStep } from '../../../../shared/factory-worktree';
-import { answeredSkillStops, declaredLabel, shownStep, stepsFor } from '../agentSteps';
+import { answeredSkillStops, declaredLabel, shownStep, skippedTicketAt, stepsFor } from '../agentSteps';
 import type { FactoryAsk } from '../asks/types';
 import type { InboxAgent, InboxEntry } from './inboxModel';
 import {
@@ -59,6 +59,7 @@ export interface StageStep {
   /* The step's key in the `factoryInbox` catalog's `steps`, such as `code`. */
   readonly name: string;
   readonly label?: string;
+  readonly noTicket?: boolean;
   readonly mark: StepMark;
   /* When the step finished, on a `done` step whose time the history holds,
      or when the user signed the agent off, on a `signed_off` step; else null. */
@@ -195,9 +196,11 @@ export function stageRowView(entry: Pick<InboxEntry, 'item' | 'agents' | 'asks'>
   const settledWait = agent.state === 'needs_you' && entry.asks.some(ask => answered(ask) && ask.skill_step_id === reported && ownAsk(ask, agent));
   const state = settledWait ? 'working' : stageState({ ...entry, asks }, agent.flow_agent as FlowAgent);
   const approved = stopApproved(agent, reported, approvedStops);
-  const base = { agent, state, step: approved ? null : reported };
+  const choice = agent.flow_agent === 'start_work' ? skippedTicketAt(item) : null;
+  const base = { agent, state, step: approved || (choice && reported === 'create_ticket') ? null : reported };
   function chips(facts: StepFacts): StageStep[] {
     return stageSteps(steps, facts).map(chip => {
+      if (choice && chip.name === 'create_ticket') return { ...chip, noTicket: true, mark: 'done', at: choice };
       const label = declaredLabel(agent?.stage_steps, chip.name);
       if (!label) return chip;
       return approvedStops.has(chip.name) ? { ...chip, label, mark: 'done', at: approvedStops.get(chip.name) ?? null } : { ...chip, label };

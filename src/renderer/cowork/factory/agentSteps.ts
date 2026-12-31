@@ -1,4 +1,5 @@
 import type { FactoryAsk } from './asks/types';
+import type { WorkItem } from './workItems';
 import type { StageStepDefinition, WorkItemEvent, WorkKind } from '../../../shared/factory-contract';
 
 /* Mirrored in cowork-server's cowork/factory/stage_steps.py as
@@ -26,6 +27,12 @@ export function stepsFor(agent: string, kind?: WorkKind | null, declared?: reado
   if (agent === 'start_work' && kind === 'general') return AGENT_STEPS.start_work.filter(step => step !== 'create_ticket');
   if (agent === 'review' && kind === 'debug') return ['verify', ...AGENT_STEPS.review];
   return AGENT_STEPS[agent] ?? [];
+}
+
+/* Plan stays on create_ticket until the next stage starts. Once a Linear
+   issue is linked only Activity retains the earlier choice. */
+export function skippedTicketAt(item: Pick<WorkItem, 'no_ticket_at' | 'sources'>): string | null {
+  return item.no_ticket_at && !item.sources.some(source => source.provider === 'linear') ? item.no_ticket_at : null;
 }
 
 /** A skill's own display name. Built-in steps use the caller's locale. */

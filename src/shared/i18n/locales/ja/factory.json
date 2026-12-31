@@ -222,7 +222,7 @@
         "pr_review": "PRレビューを開始"
       },
       "draftPr": "下書き PR を作成",
-      "linearTicket": "チケットを作成",
+      "linearTicket": "チケットの下書きを表示",
       "postReview": "レビューを投稿"
     },
     "signOffStarts": "{agent}を最終承認して{next}を開始",

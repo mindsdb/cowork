@@ -112,8 +112,9 @@ for (const [windowWidth, width] of [[1440, WIDE], [720, 373]] as const) {
     await page.setViewportSize({ width: windowWidth, height: 900 });
     const pane = page.getByTestId('pane');
     await open(page, 'optional-ticket&state=choice', width);
-    const create = pane.getByRole('button', { name: 'Create the ticket' });
-    const skip = pane.getByRole('button', { name: 'No ticket' });
+    const create = pane.getByRole('button', { name: 'Create the ticket', exact: true });
+    const skip = pane.getByRole('button', { name: 'No ticket', exact: true });
+    await expect(pane.getByRole('button', { name: /Create the ticket needs you/ })).toBeInViewport({ ratio: 1 });
     await expect(pane.getByRole('textbox', { name: 'Title' })).toHaveValue('Fix the flaky login test');
     await expect(pane.getByRole('textbox', { name: 'Description' })).toHaveValue(/## Why this matters/);
     await expect(create).toBeVisible();
@@ -126,9 +127,16 @@ for (const [windowWidth, width] of [[1440, WIDE], [720, 373]] as const) {
 
     await open(page, 'optional-ticket&state=build', width);
     await expect(pane.locator('.factory-stage-row__ticket')).toHaveText(/Plan signed off.*No ticket.*Start Build/);
-    await expect(pane.getByRole('button', { name: 'Not now' })).toBeVisible();
+    const start = pane.getByRole('button', { name: 'Start', exact: true });
+    await expect(start).toBeEnabled();
+    await expect(start).toBeInViewport({ ratio: 1 });
     await expectInside(pane);
     await shot(page, `optional-ticket-build-${windowWidth}`);
+    await pane.getByRole('button', { name: /^Details/ }).click();
+    const details = page.getByRole('dialog', { name: /Start Build/ });
+    await expect(details.getByRole('button', { name: 'Not now' })).toBeInViewport({ ratio: 1 });
+    await details.getByRole('tab', { name: 'Before Build starts' }).click();
+    await expect(details.getByRole('textbox', { name: 'Branch' })).toHaveValue('fix/flaky-login-test');
 
     await open(page, 'optional-ticket&state=properties', width);
     await expect(pane.getByText('No ticket', { exact: true })).toBeVisible();

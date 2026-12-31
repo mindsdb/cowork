@@ -85,7 +85,7 @@ import { StateDot } from '../parts';
 import { PauseStopButton } from '../PauseStopButton';
 import { NoteResumeButton, offersNoteResume } from '../resume/NoteResumeButton';
 import { StopNowResult, useStopRequests } from '../useStopNow';
-import { declaredLabel } from '../agentSteps';
+import { declaredLabel, skippedTicketAt } from '../agentSteps';
 import { agentButton, offersStop, STOP_LEFT_LINES, stopOptions } from './agentControl';
 import { NameFirstAgentContext } from './firstAgentName';
 import { isPreparedStart } from './PreparedStartCard';
@@ -334,7 +334,8 @@ export function WorkItemStageRow({ entry, agent, starting = null, events, window
     {line}
     {stageLine && !shownStart && view.mode === 'handoff' && <div ref={setLineUnder} className="factory-stage-row__under" />}
     {shownStart && <StartRepositories shown={shownStart} item={entry.item} />}
-    {stepsShow && <div className="factory-stage-row__steps-row">
+    {stepsShow && <div className="factory-stage-row__steps-row"
+      data-ticket-choice={(view.mode === 'asks' && view.ask.linear_write?.kind === 'ticket') || undefined}>
       <StepsLine steps={view.steps} stage={stage} stoppedWord={stoppedWord}
         onOpenStep={view.mode === 'asks' ? onOpenStep : undefined} />
     </div>}
@@ -378,10 +379,9 @@ function waitingFirstAgent({ item, asks }: InboxEntry): FlowAgent | null {
 /* The decision belongs to this signed Plan. A subsequent run, a redo,
    and a linked issue must not inherit its Start line. */
 function ticketHandOff({ item, asks }: InboxEntry, agent: InboxAgent, events: readonly WorkItemEvent[]) {
-  const choice = item.no_ticket_at;
+  const choice = skippedTicketAt(item);
   const signOff = item.start_sign_off;
-  if (!choice || agent.flow_agent !== 'start_work' || signOff?.session_id !== agent.session_id || signOff.linear_ticket_due
-    || item.sources.some(source => source.provider === 'linear')) return null;
+  if (!choice || agent.flow_agent !== 'start_work' || signOff?.session_id !== agent.session_id || signOff.linear_ticket_due) return null;
   const next = asks.find(ask => ask.kind === 'next_agent' && ask.state === 'open' && ask.session_id === agent.session_id
     && ask.handoff?.kind === 'next' && !ask.handoff.redo_of && !ask.handoff.sent_back)?.proposal?.flow_agent;
   if (!next) return null;
@@ -546,7 +546,9 @@ function StepsLine({ steps, stage, stoppedWord, onOpenStep, opens = 'row' }: {
   const { t } = useTranslation('factoryInbox');
   const label = useStepLabel();
   const run = doneRun(steps);
-  const folded = run > 1 ? run : 0;
+  /* Keep the choice visible when the person defers the next Start. */
+  const beforeChoice = steps[run - 1]?.noTicket ? run - 1 : run;
+  const folded = beforeChoice > 1 ? beforeChoice : 0;
   const shown = steps.slice(folded);
   const room = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLOListElement>(null);
@@ -578,7 +580,8 @@ function useStepLabel(): (step: StageStep) => string {
   const { t: factoryT } = useTranslation('factory');
   const now = useNow();
   const locale = currentLocale();
-  return step => step.mark === 'signed_off' && step.at
+  return step => step.noTicket ? factoryT('asks.linear.noTicket')
+    : step.mark === 'signed_off' && step.at
     ? factoryT('agent.signOffStep.signedOff', { time: stepTimeLabel(step.at, now, locale) })
     : step.label ?? t('steps.' + step.name, { defaultValue: stepWords(step.name) });
 }

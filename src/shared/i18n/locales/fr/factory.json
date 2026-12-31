@@ -167,7 +167,7 @@
         "pr_review": "Lancer « Revue de PR »"
       },
       "draftPr": "Ouvrir la PR brouillon",
-      "linearTicket": "Créer le ticket",
+      "linearTicket": "Voir le brouillon du ticket",
       "postReview": "Publier la revue"
     },
     "signOffStarts": "Valider « {agent} » et lancer « {next} »",

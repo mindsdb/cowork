@@ -222,7 +222,7 @@
         "pr_review": "PR 검토 시작"
       },
       "draftPr": "초안 PR 열기",
-      "linearTicket": "티켓 만들기",
+      "linearTicket": "티켓 초안 보기",
       "postReview": "검토 게시"
     },
     "signOffStarts": "{agent} 최종 승인 후 {next} 시작",

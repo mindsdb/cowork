@@ -167,7 +167,7 @@
         "pr_review": "Iniciar revisão de PR"
       },
       "draftPr": "Abrir PR em rascunho",
-      "linearTicket": "Criar ticket",
+      "linearTicket": "Ver rascunho do ticket",
       "postReview": "Publicar revisão"
     },
     "signOffStarts": "Validar {agent} e iniciar {next}",

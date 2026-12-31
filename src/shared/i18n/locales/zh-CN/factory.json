@@ -167,7 +167,7 @@
         "pr_review": "开始 PR 审查"
       },
       "draftPr": "创建草稿 PR",
-      "linearTicket": "创建工单",
+      "linearTicket": "查看工单草稿",
       "postReview": "发布审查"
     },
     "signOffStarts": "签核{agent}并开始{next}",

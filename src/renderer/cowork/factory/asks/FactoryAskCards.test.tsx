@@ -2671,7 +2671,7 @@ describe('a sign-off that says what it leads to', () => {
     ['Review next', 'build', { next_agent: 'review' }, 'Start review'],
     ['Answer next', 'start_work', { next_agent: 'answer' }, 'Start answer'],
     ['a draft PR', 'build', { next_agent: null, goes_on: 'draft_pr' }, 'Open draft PR'],
-    ['a Linear ticket', 'start_work', { next_agent: null, goes_on: 'linear_ticket' }, 'Create ticket'],
+    ['a Linear ticket', 'start_work', { next_agent: null, goes_on: 'linear_ticket' }, 'View ticket draft'],
     ["Review's own work", 'review', { next_agent: null, goes_on: 'own_work' }, 'Sign off'],
     ["PR review's own work", 'pr_review', { next_agent: null, goes_on: 'own_work', send_back_to: null }, 'Post review'],
     ["another agent's own work", 'build', { next_agent: null, goes_on: 'own_work' }, 'Sign off'],

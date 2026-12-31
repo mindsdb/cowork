@@ -167,7 +167,7 @@
         "pr_review": "Avvia revisione PR"
       },
       "draftPr": "Apri la PR in bozza",
-      "linearTicket": "Crea il ticket",
+      "linearTicket": "Visualizza la bozza del ticket",
       "postReview": "Pubblica la revisione"
     },
     "signOffStarts": "Dai il benestare a {agent} e avvia {next}",

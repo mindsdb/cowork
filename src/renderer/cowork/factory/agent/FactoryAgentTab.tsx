@@ -20,7 +20,7 @@ import { terminalPromptText, trustWaitAnswer } from '../agents/terminalPromptTex
 import { TEXT_SLOT, withTextSlot } from '../../lib/textSlot';
 import { openFactoryAgentPage, restartingLine } from './agentPage';
 import { agentStep, workItemAgents, writesCode } from '../../../../shared/factory-worktree';
-import { shownStep, stepsFor } from '../agentSteps';
+import { shownStep, skippedTicketAt, stepsFor } from '../agentSteps';
 import { FactoryAskCards } from '../asks/FactoryAskCards';
 import { ReturnedPlanInputs } from '../asks/PlanAsk';
 import { AnswerHistoryList } from '../asks/AnswerHistory';
@@ -375,7 +375,8 @@ function AgentVisit({ sessionId, section, navigation, notification, receipt, inb
     {accessNotice}
     {exitResume && resume.dependency && <SkillRefusal {...resume.dependency} agent={title} />}
     {/* An engine agent's and an Anton agent's cards sit in their Chat. */}
-    {agentSteps.length > 0 && <AgentSteps steps={agentSteps} definitions={row?.stage_steps} current={currentStep} signOff={signOff} onOpenAsk={ask => {
+    {agentSteps.length > 0 && <AgentSteps steps={agentSteps} definitions={row?.stage_steps} current={currentStep} signOff={signOff}
+      noTicketAt={item && flowAgent === 'start_work' ? skippedTicketAt(item) : null} onOpenAsk={ask => {
       setOpenedAsk(ask.ask_id);
       if (engine || harness === 'anton') setSelected('chat');
     }} />}

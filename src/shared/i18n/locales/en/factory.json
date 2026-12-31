@@ -167,7 +167,7 @@
         "pr_review": "Start PR review"
       },
       "draftPr": "Open draft PR",
-      "linearTicket": "Create ticket",
+      "linearTicket": "View ticket draft",
       "postReview": "Post review"
     },
     "signOffStarts": "Sign off {agent} and start {next}",

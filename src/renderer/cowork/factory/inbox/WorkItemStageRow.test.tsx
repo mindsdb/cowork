@@ -711,6 +711,14 @@ describe('the stage row', () => {
     expect(region()).toHaveTextContent(/Plan signed off.*No ticket.*Start Build/);
     expect(screen.getByTestId('answers')).toBeVisible();
     rerender(<WorkItemStageRow entry={entry} agent={plan} events={events} answers={ANSWERS} live />);
+    expect(region()).not.toHaveTextContent(/Start Build|Create the ticket/);
+    const choice = within(region()).getByText('No ticket');
+    expect(choice).toHaveAttribute('data-mark', 'done');
+    expect(choice.closest('li')).not.toHaveAttribute('aria-current');
+    const linked = { ...entry, item: { ...entry.item, sources: [
+      { provider: 'linear', ref: 'NW-22', url: 'https://linear.app/northwind/issue/NW-22' } as const,
+    ] } };
+    rerender(<WorkItemStageRow entry={linked} agent={plan} events={events} answers={ANSWERS} live />);
     expect(region()).not.toHaveTextContent('No ticket');
   });
 

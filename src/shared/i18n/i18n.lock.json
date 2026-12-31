@@ -157523,36 +157523,36 @@
   },
   "factory:handoff.signOffTo.linearTicket": {
     "de": {
-      "from": "e836fc95ec54",
-      "text": "b6d447ca6871"
+      "from": "9d0724cfeb5c",
+      "text": "116c259cd3ed"
     },
     "es": {
-      "from": "e836fc95ec54",
-      "text": "77d09a644cb3"
+      "from": "9d0724cfeb5c",
+      "text": "14225158f500"
     },
     "fr": {
-      "from": "e836fc95ec54",
-      "text": "441b6ed7d25f"
+      "from": "9d0724cfeb5c",
+      "text": "aad36ddf6990"
     },
     "it": {
-      "from": "e836fc95ec54",
-      "text": "1940c7be0e3b"
+      "from": "9d0724cfeb5c",
+      "text": "4a650b5410de"
     },
     "ja": {
-      "from": "e836fc95ec54",
-      "text": "7b24a74cdccc"
+      "from": "9d0724cfeb5c",
+      "text": "740bb5e49045"
     },
     "ko": {
-      "from": "e836fc95ec54",
-      "text": "658965e6d967"
+      "from": "9d0724cfeb5c",
+      "text": "716249474a89"
     },
     "pt-BR": {
-      "from": "e836fc95ec54",
-      "text": "39bb4b1fd9da"
+      "from": "9d0724cfeb5c",
+      "text": "d1942d0e209c"
     },
     "zh-CN": {
-      "from": "e836fc95ec54",
-      "text": "7f49b9561401"
+      "from": "9d0724cfeb5c",
+      "text": "a705b0964928"
     }
   },
   "factory:handoff.signOffTo.postReview": {

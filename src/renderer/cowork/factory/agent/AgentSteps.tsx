@@ -82,12 +82,13 @@ interface FocusRequest {
   ask: FactoryAsk;
 }
 
-export function AgentSteps({ steps, definitions, current, signOff, onOpenAsk }: {
+export function AgentSteps({ steps, definitions, current, signOff, noTicketAt, onOpenAsk }: {
   /* The agent's steps, in their order. */
   steps: readonly string[];
   definitions?: readonly StageStepDefinition[];
   /* The step the agent is at, or null when the page marks none. */
   current: string | null;
+  noTicketAt?: string | null;
   signOff: Pick<AgentSignOff, 'waitingAsk' | 'signedOffAt' | 'waitingStep' | 'approvedStops'>;
   /* Reveals the ask's card, showing the section that holds it. */
   onOpenAsk: (ask: FactoryAsk) => void;
@@ -126,6 +127,11 @@ export function AgentSteps({ steps, definitions, current, signOff, onOpenAsk }: 
         <b>{label}</b>{translateInbox(workWordKey('needs_you'))}<ChevronRight aria-hidden size={12} />
       </button>;
     }
+    if (name === 'create_ticket' && noTicketAt) {
+      return <span className="factory-agent-tab__step" data-complete title={dateTitle(noTicketAt, locale)}>
+        <Check aria-hidden size={12} />{t('asks.linear.noTicket')}
+      </span>;
+    }
     if (name === 'sign_off' && signedAt) {
       return <span className="factory-agent-tab__step" data-complete
         title={dateTitle(signedAt, locale)}>
@@ -139,7 +145,7 @@ export function AgentSteps({ steps, definitions, current, signOff, onOpenAsk }: 
   }
 
   return <ol ref={list} className="factory-agent-tab__steps">{steps.map((name, index) =>
-    <li key={name} aria-current={name === current && !signOff.approvedStops?.has(name) ? 'step' : undefined}>
+    <li key={name} aria-current={name === current && !(name === 'create_ticket' && noTicketAt) && !signOff.approvedStops?.has(name) ? 'step' : undefined}>
       {index > 0 && <ArrowRight aria-hidden size={12} />}
       {step(name, index)}
     </li>)}</ol>;
