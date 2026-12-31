@@ -900,6 +900,8 @@ describe('the status row Claude Code draws with Reduce motion on', () => {
     ['a reply over a spinner', ['● Let me look…', '', '✻ Bunning…'], 'output'],
     ['a finished reply that ends in an ellipsis', ['● And so on…', '', '✻ Worked for 3s'], 'output'],
     ['a tool’s line', ['● Reading 1 file… (ctrl+o to expand)'], 'output'],
+    ['a status row caught half drawn', ['● Fermenting… (0s · ↓ 25 tok'], null],
+    ['a wrapped reply', ['● Wait… (as the file', '  says)'], 'output'],
   ])('tells %s from what the turn showed', async (_name, rows, after) => {
     const message = screenMessage([{ kind: 'typed', text: 'Say hello in one word.' }]);
     expect(readTakeBackScreen(await over('❯ Say hello in one word.', '', ...rows), message).after).toBe(after);
