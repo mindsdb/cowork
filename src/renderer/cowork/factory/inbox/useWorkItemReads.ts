@@ -17,7 +17,7 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 import { listVersions, listWorkItemPages, readVersion, type PageSummary } from '../library/pages';
-import { addedBlocks, type AddedBlock, type DescriptionChange } from './workItemView';
+import { addedBlocks, type DescriptionChange } from './workItemView';
 
 export interface Read<T> {
   value: T;
@@ -76,7 +76,7 @@ const versionKey = (pageId: string, version: number) => pageId + '\n' + version;
    blocks each version an agent saved added (addedBlocks), and the body of
    the newest version read, the one the next append adds to. */
 export interface DescriptionCache {
-  blocks: Map<string, AddedBlock[]>;
+  blocks: Map<string, string[]>;
   bodies: Map<string, string>;
 }
 

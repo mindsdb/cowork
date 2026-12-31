@@ -1,6 +1,6 @@
 /*
  * The Start box's Mode pill, as the Mode board draws it in Normal Dark:
- * "Mode: Auto" in the kind pill's style, and a 420px listbox from the pill's
+ * "Mode: Auto" beside Project, and a 420px listbox from the pill's
  * left edge on #131D31 with the #2A3957 line, 12px corners and the board's
  * shadow, titled "Mode for this work item" in 11.5px, whose options each
  * carry the mode's name in 13.5px and a note in 12px on a 1.45 line in
@@ -14,7 +14,7 @@
  * and its containment, and the check's place is its option's alignment and
  * its margin. happy-dom computes no color-mix(), so the fills made with it
  * are read from the stylesheet. The Start box's tests hold the pill's place
- * after the kind pill and its chevron.
+ * after Project and its chevron.
  */
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -75,7 +75,7 @@ async function openMenu(mode: 'manual' | 'auto', onChange = vi.fn()) {
 }
 
 describe('the Mode pill', () => {
-  it('reads "Mode: Auto" or "Mode: Manual" in the kind pill\'s style', () => {
+  it('reads "Mode: Auto" or "Mode: Manual" in the compact pill style', () => {
     const view = render(<div className="factory-start__context"><ModePill mode="auto" onChange={vi.fn()} /></div>);
     expect(pill()).toHaveTextContent(/^Mode: Auto$/);
     const style = getComputedStyle(pill());

@@ -437,9 +437,6 @@
   "descriptionEdit": {
     "shared": "Você e os agentes mantêm a descrição atualizada",
     "yours": "Você mantém a descrição atualizada",
-    "edit": "clique para editar",
-    "headEdit": "Editar",
-    "done": "Concluído",
     "versions": "Versões"
   },
   "traySent": {

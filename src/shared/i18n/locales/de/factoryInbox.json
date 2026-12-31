@@ -563,7 +563,6 @@
       }
     },
     "description": {
-      "addedBy": "{agent}, {time}:",
       "none": "Noch keine Beschreibung."
     },
     "controls": {

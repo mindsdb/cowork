@@ -293,7 +293,7 @@ describe('SkillsView with sharing in MindsHub mode', () => {
     const search = screen.getByRole('textbox', { name: 'Search skills' });
     expect(titleRow.contains(search)).toBe(false);
     expect(title.compareDocumentPosition(search) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.getByText('⌘K')).toBeInTheDocument();
+    expect(screen.getByText('Ctrl+K')).toBeInTheDocument();
     expect(screen.getByText('2 skills')).toBeInTheDocument();
 
     await user.type(search, 'weekly');

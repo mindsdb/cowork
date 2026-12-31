@@ -25,7 +25,7 @@ vi.mock('../components/ui/Toast', () => ({
   useToastManager: () => toast,
 }));
 vi.mock('../../platform/host', () => ({
-  host: { get isWeb() { return hostState.isWeb; } },
+  host: { isMac: () => false, get isWeb() { return hostState.isWeb; } },
 }));
 
 const OWNER = { canEdit: true, canDelete: true, canDisable: true };

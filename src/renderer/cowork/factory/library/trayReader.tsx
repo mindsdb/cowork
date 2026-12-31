@@ -27,7 +27,7 @@ import { acceptsFactoryShortcut, factoryChordKey } from '../keys/factoryKeys';
 import { anchorFromRange, resolveAnchor, type TextRange } from './anchorResolver';
 import { paintMarkNumbers, trayMarkLayer, type NumberedMark } from './trayMarks';
 import { placeNote, placeSent, type TrayPlacement, type TrayPlacements } from './trayModel';
-import { SELECTION_ACTIONS, SELECTION_KEYS, SelectionToolbar, type SelectionAction, type SelectionBox } from './SelectionToolbar';
+import { placeBox, SELECTION_ACTIONS, SELECTION_KEYS, SelectionToolbar, type SelectionAction, type SelectionBox } from './SelectionToolbar';
 import { useNewSessionItem, type NewSession } from '../subSessions/newSession';
 import { rangeBox, type DraftSave, type HeldWords, type SelectedWords, type SurfaceFormats, type TraySurface } from './traySurface';
 import { SendThreads, type PlacedThread } from './SendThreads';
@@ -56,6 +56,9 @@ export interface ReaderTray {
   onResolveSend?: (sendId: string) => Promise<boolean>;
   onOpenVersion?: (version: number) => void;
   threadTarget?: { sendId: string; seq: number } | null;
+  /* The threads go one under another below the text, not beside it: a work
+     item's column is too narrow for a margin. */
+  stacksThreads?: boolean;
   /* Called once the margin brought `threadTarget` into view. */
   onThreadShown?: () => void;
   /* Resolves true once the highlight is saved. */
@@ -73,11 +76,6 @@ export interface ReaderTray {
   onPlaced: (placements: TrayPlacements) => void;
 }
 
-interface Position {
-  top: number;
-  left: number;
-}
-
 /* An open note box. `id` names each box the user opened, so a box that
    moves keeps its typed words and a box opened again starts empty. */
 interface NoteBoxState {
@@ -89,7 +87,8 @@ interface NoteBoxState {
   anchor: TrayAnchor | null;
   held: HeldWords | null;
   quote: string;
-  at: Position;
+  /* The words' place, which the box stands at. */
+  at: SelectionBox;
   needsSelection?: boolean;
 }
 
@@ -106,7 +105,8 @@ interface NewSelection {
   failed?: boolean;
 }
 
-const NOTE_BOX_WIDTH = 380;
+/* Between the words and their note box. */
+const NOTE_BOX_GAP = 8;
 
 interface UsePageTrayArgs {
   /* Null while the surface shows a page without a tray or another page. */
@@ -137,12 +137,6 @@ function placementKey(byNote: ReadonlyMap<string, TrayPlacement>, sent: Readonly
 
 function quoteOf(anchor: TrayAnchor): string {
   return anchor.end_quote === null ? anchor.quote : `${anchor.quote}…${anchor.end_quote}`;
-}
-
-/* The note box's place: 8 px under the words, from their left edge. */
-function below(surface: TraySurface, box: SelectionBox): Position {
-  const width = surface.scroller()?.clientWidth ?? 0;
-  return { top: box.bottom + 8, left: Math.max(0, Math.min(box.left, width - NOTE_BOX_WIDTH)) };
 }
 
 /* The toolbar's place and what its formats show. */
@@ -232,10 +226,10 @@ export function usePageTray({ tray, pageId, version, text, ready, surface, actio
       /* An open note box follows its words. It keeps its id, so the words
          typed in it stay. */
       const range = quoted && surface.place(quoted).range;
-      const box = held ? held.box() : range && rangeBox(container, range);
-      if (!box) return;
-      const at = below(surface, box);
-      setNoteBox(open => open?.id === boxId && (open.at.top !== at.top || open.at.left !== at.left) ? { ...open, at } : open);
+      const at = held ? held.box() : range && rangeBox(container, range);
+      if (!at) return;
+      setNoteBox(open => open?.id === boxId && (open.at.top !== at.top || open.at.bottom !== at.bottom || open.at.left !== at.left)
+        ? { ...open, at } : open);
     };
     const draw = () => {
       const drawn = (passages: readonly { offsets: TextRange; number: number }[], isSent?: true): NumberedMark[] =>
@@ -403,7 +397,7 @@ export function usePageTray({ tray, pageId, version, text, ready, surface, actio
     if (!anchor && !kept) return false;
     opened.current += 1;
     const box: NoteBoxState = {
-      kind, id: opened.current, pageId, anchor, held: kept, at: below(surface, selection.box),
+      kind, id: opened.current, pageId, anchor, held: kept, at: selection.box,
       quote: anchor ? quoteOf(anchor) : words.kind === 'draft' ? words.quote : '',
     };
     flushSync(() => {
@@ -433,7 +427,7 @@ export function usePageTray({ tray, pageId, version, text, ready, surface, actio
         return;
       }
       setNoteBox(box => box?.id === id
-        ? { ...box, anchor, quote: quoteOf(anchor), at: below(surface, selection.box), needsSelection: false } : box);
+        ? { ...box, anchor, quote: quoteOf(anchor), at: selection.box, needsSelection: false } : box);
       surface.clearSelection();
       return;
     }
@@ -552,7 +546,7 @@ export function usePageTray({ tray, pageId, version, text, ready, surface, actio
       onLeave={() => surface.focus()} alert={refusal && t('tray.draft.' + refusal)}
       picking={pickingText} saving={picking?.saving} failed={picking?.failed}
       onAttach={attachHere} onCancel={() => pickText(null)} />}
-    {noteBox && <NoteBox key={noteBox.id} state={noteBox}
+    {noteBox && <NoteBox key={noteBox.id} state={noteBox} container={surface.scroller()}
       connected={connected && (noteBox.kind === 'note' || Boolean(rows && canPlace))} onClose={closeNote}
       onStore={async () => {
         const anchor = noteBox.held ? await storeHeld(noteBox.held) : 'failed';
@@ -598,6 +592,8 @@ export function usePageTray({ tray, pageId, version, text, ready, surface, actio
 
 interface NoteBoxProps {
   state: NoteBoxState;
+  /* The box the page's text scrolls in, or null before it shows. */
+  container: HTMLElement | null;
   /* False while Cowork reconnects, which holds Add note back. */
   connected: boolean;
   onClose: () => void;
@@ -608,7 +604,7 @@ interface NoteBoxProps {
 }
 
 /* The note box under a selection: the quote, the note and Add note. */
-function NoteBox({ state, connected, onClose, onStore, onAdd }: NoteBoxProps) {
+function NoteBox({ state, container, connected, onClose, onStore, onAdd }: NoteBoxProps) {
   const { t } = useTranslation('factory');
   const { t: library } = useTranslation('factoryLibrary');
   const comment = state.kind === 'comment';
@@ -617,6 +613,10 @@ function NoteBox({ state, connected, onClose, onStore, onAdd }: NoteBoxProps) {
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState<Exclude<DraftSave, 'saved'> | 'add' | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
+  const dialog = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (dialog.current) placeBox(dialog.current, state.at, container, NOTE_BOX_GAP);
+  }, [state.at, container]);
   useLayoutEffect(() => { field.current?.focus({ preventScroll: true }); }, []);
   async function add() {
     setSaving(true);
@@ -643,8 +643,7 @@ function NoteBox({ state, connected, onClose, onStore, onAdd }: NoteBoxProps) {
     event.stopPropagation();
     if (!comment || !saving) onClose();
   }}>
-    <div role="dialog" aria-label={comment ? library('margin.newComment') : t('tray.noteBox.label')} className="library-tray-note"
-      style={{ top: state.at.top, left: state.at.left }}>
+    <div ref={dialog} role="dialog" aria-label={comment ? library('margin.newComment') : t('tray.noteBox.label')} className="library-tray-note">
       <p className="library-tray-note__quote">{state.quote}</p>
       <textarea ref={field} aria-label={comment ? library('margin.comment') : t('tray.noteBox.note')} readOnly={saving} value={note} maxLength={comment ? undefined : TRAY_NOTE_MAX_CHARS}
         onChange={event => setNote(comment ? limitThreadText(event.target.value) : event.target.value)} />

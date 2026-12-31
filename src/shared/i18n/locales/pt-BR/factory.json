@@ -219,11 +219,10 @@
     "description": "Descreva o trabalho ou cole o link de uma issue do Linear ou do GitHub",
     "placeholder": "Corrigir o teste de login instável",
     "kind": "Tipo de trabalho",
-    "kindPill": "Tipo: {kind}",
+    "kindQuestion": "Que tipo de trabalho?",
+    "moreKinds": "Mais",
     "noKind": "Planejamento decide",
-    "noKindName": "Tipo: Planejamento decide",
     "noKindLead": "Sem um tipo escolhido, Planejamento propõe um ao passar o trabalho adiante, e você pode alterá-lo na página do item de trabalho.",
-    "noKindShort": "Planejamento propõe um",
     "offReasons": {
       "project": "Escolha um projeto para criar o item de trabalho.",
       "text": "Descreva o trabalho para criá-lo."

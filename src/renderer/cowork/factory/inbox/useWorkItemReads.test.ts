@@ -29,7 +29,7 @@ function version(n: number, kind: PageVersion['actor']['kind']): PageVersion {
 const BODIES: Record<number, string> = { 1: 'Retry the sync job.', 2: 'Retry the sync job.\n- Keep the timeout.', 3: 'Retry the sync job.\n- Keep the timeout.\n- Log each wait.' };
 
 /* Each change's version and the lines Activity quotes for its blocks. */
-const quoted = (changes: readonly DescriptionChange[]) => changes.map(change => [change.version.version, change.blocks.map(block => block.quote)]);
+const quoted = (changes: readonly DescriptionChange[]) => changes.map(change => [change.version.version, change.blocks]);
 
 beforeEach(() => {
   vi.mocked(listWorkItemPages).mockReset();
