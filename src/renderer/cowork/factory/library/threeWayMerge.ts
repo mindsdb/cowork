@@ -75,6 +75,12 @@ const MOVED = 0.6;
 const PHRASE_WORDS = 4;
 const SHORT_PHRASE_WORDS = 3;
 
+/* How much of a block must be words that another block lost, two of them still
+   in a row, before it reads as split off and reworded. Below this share, new
+   paragraphs that happen to use some of those words read as split off too. */
+const REWORDED = 0.4;
+const REWORDED_ROW = 2;
+
 /* The most times a merge runs. Its answer stays the same from the second run
    on for nearly every page, and from the fourth for the rest that tests
    found, so this only ends a page whose answer would never settle. */
@@ -233,10 +239,11 @@ function blank(line: string): boolean {
   return line.trim() === '';
 }
 
-/* A line that starts a block of its own, whatever stands above it: a list
-   item, a table row or a heading. */
-const OWN_BLOCK = /^\s*(?:[-*+]|\d{1,9}[.)])(?:\s|$)|^\s*\||^ {0,3}#{1,6}(?:\s|$)/;
+/* A list item or a table row. Like a heading, it starts a block of its own,
+   whatever stands above it. */
+const ITEM = /^\s*(?:[-*+]|\d{1,9}[.)])(?:\s|$)|^\s*\|/;
 const HEADING = /^ {0,3}#{1,6}(?:\s|$)/;
+const FENCE = /^(?:```|~~~)/;
 
 /* Whether one block of Markdown ends and another starts between lines[at - 1]
    and lines[at]: at an end of the text, beside a blank line, above a list
@@ -246,7 +253,7 @@ export function blockEdge(lines: readonly string[], at: number): boolean {
   if (at <= 0 || at >= lines.length) return true;
   const above = lines[at - 1];
   const below = lines[at];
-  return blank(above) || blank(below) || OWN_BLOCK.test(below) || HEADING.test(above);
+  return blank(above) || blank(below) || ITEM.test(below) || HEADING.test(below) || HEADING.test(above);
 }
 
 /* The blocks of a run of lines, without the blank lines between them. */
@@ -344,21 +351,27 @@ function matchBlocks(old: readonly WordCount[], now: readonly WordCount[]): Bloc
   return matches;
 }
 
-/* Whether a phrase moved from the block that lost the words `lost` to the one
-   that gained the words `gained`: most of the lost words are there, and
-   enough of them that stood in a row are there in the same order. Words that
-   the side wrote between them don't count against it. */
-function phraseMoved(lost: WordCount, gained: WordCount): boolean {
-  if (sharedWords(lost, gained) < MOVED * lost.total) return false;
-  const length = lost.total > SHORT_PHRASE_WORDS ? PHRASE_WORDS : SHORT_PHRASE_WORDS;
+/* Whether `length` of the words `lost`, which stood in a row, are in the block
+   that gained the words `gained` in the same order. Words that the side wrote
+   between them don't count against it. */
+function holdsRow(gained: WordCount, lost: WordCount, length: number): boolean {
   const there = ` ${gained.order.filter(word => lost.counts.has(word)).join(' ')} `;
   return lost.order.some((_, at) => at + length <= lost.order.length && there.includes(` ${lost.order.slice(at, at + length).join(' ')} `));
 }
 
+/* Whether a phrase moved from the block that lost the words `lost` to the one
+   that gained the words `gained`: most of the lost words are there, and
+   enough of them in a row. */
+function phraseMoved(lost: WordCount, gained: WordCount): boolean {
+  return sharedWords(lost, gained) >= MOVED * lost.total
+    && holdsRow(gained, lost, lost.total > SHORT_PHRASE_WORDS ? PHRASE_WORDS : SHORT_PHRASE_WORDS);
+}
+
 /* The blocks that `whole` became on the other text, when that text split it:
    blocks[at], which it matches, and each block of `free` around it that took
-   words blocks[at] lost. Those are most of the block's own words, or a phrase
-   and most of the lost ones, as where the side also wrote a new sentence
+   words blocks[at] lost. Those are most of the block's own words, or part of
+   them with two in a row, as where the side also reworded the block, or a
+   phrase and most of the lost ones, as where it also wrote a new sentence
    beside them. The span takes in what stands between the blocks, such as a
    heading put above the second half. */
 function splitParts(whole: WordCount, blocks: readonly WordCount[], at: number, free: LineSpan): LineSpan {
@@ -367,7 +380,8 @@ function splitParts(whole: WordCount, blocks: readonly WordCount[], at: number, 
   const splitOff = (block: WordCount) => {
     const taken = sharedWords(block, lost);
     const mostOfBlock = taken > 0 && taken >= MOVED * block.total;
-    if (!mostOfBlock && !phraseMoved(lost, block)) return false;
+    const reworded = taken >= REWORDED * block.total && holdsRow(block, lost, REWORDED_ROW);
+    if (!mostOfBlock && !reworded && !phraseMoved(lost, block)) return false;
     lost = withoutWords(lost, block);
     return true;
   };
@@ -395,6 +409,7 @@ function pairBlocks(base: readonly string[], side: readonly string[]): LinePair[
   if (old.length * now.length > MERGE_MAX_BLOCK_PAIRS) return [];
   const linesOf = (blocks: readonly LineSpan[], span: LineSpan): LineSpan => ({ from: blocks[span.from].from, to: blocks[span.to - 1].to });
   const wordsOf = (lines: readonly string[], span: LineSpan) => countWords(lines.slice(span.from, span.to));
+  const textOf = (lines: readonly string[], span: LineSpan) => lines.slice(span.from, span.to).join('\n').trim();
   const oldWords = old.map(block => wordsOf(base, block));
   const nowWords = now.map(block => wordsOf(side, block));
   const matches = matchBlocks(oldWords, nowWords);
@@ -415,6 +430,16 @@ function pairBlocks(base: readonly string[], side: readonly string[]): LinePair[
        one, what stays of it matches nothing by its own words. */
     const parts = splitParts(oldWords[match.was], nowWords, match.is, freeNow);
     const from = splitParts(wordsOf(side, linesOf(now, parts)), oldWords, match.was, freeOld);
+    /* A line joined to this block without a space can leave no word of its own
+       there, as a short heading does, so it is looked for by its text. */
+    const kept = textOf(base, old[match.was]);
+    const joined = textOf(side, linesOf(now, parts));
+    const holds = (at: number, edge: 'startsWith' | 'endsWith') => {
+      const line = textOf(base, old[at]);
+      return joined[edge](line) && !kept[edge](line);
+    };
+    if (from.from > freeOld.from && holds(from.from - 1, 'startsWith')) from.from -= 1;
+    if (from.to < freeOld.to && holds(from.to, 'endsWith')) from.to += 1;
     const to = splitParts(wordsOf(base, linesOf(old, from)), nowWords, match.is, freeNow);
     was = from.to;
     is = to.to;
@@ -474,10 +499,19 @@ export function blockChanges(base: readonly string[], side: readonly string[]): 
   });
 }
 
+/* One side's changes from the base. Blank lines that the side removes at the
+   base's end are a change apart from the last paragraph's, so where the side
+   also rewrites or removes that paragraph, what the other side wrote on those
+   blank lines stays out of the clash. */
 function sideChanges(base: readonly string[], lines: readonly string[], side: MergeSide): SideChange[] {
-  return blockChanges(base, lines).map(change => ({
-    ...change, side, lines: lines.slice(change.sideStart, change.sideStart + change.sideLength),
-  }));
+  const textEnd = base.reduce((end, line, at) => (blank(line) ? end : at + 1), 0);
+  return blockChanges(base, lines).flatMap((change): LineChange[] => {
+    if (change.baseStart >= textEnd || changeEnd(change) <= textEnd) return [change];
+    return [
+      { ...change, baseLength: textEnd - change.baseStart },
+      { baseStart: textEnd, baseLength: changeEnd(change) - textEnd, sideStart: change.sideStart + change.sideLength, sideLength: 0 },
+    ];
+  }).map(change => ({ ...change, side, lines: lines.slice(change.sideStart, change.sideStart + change.sideLength) }));
 }
 
 /* One side's changes, with each paragraph added below a blank line that the
@@ -515,10 +549,10 @@ function lineSpan(range: LineRange): LineSpan {
   return { from: range.from - 1, to: range.to };
 }
 
-/* Whether the region's changes only insert lines, at its one base point, and
-   change no base line there. */
-function insertsOnly(region: MergeRegion): boolean {
-  return region.changes.every(change => change.baseLength === 0);
+/* Whether the lines [from, to) hold no text, as at a point where both sides
+   only insert lines. */
+function noText(lines: readonly string[], { from, to }: LineSpan): boolean {
+  return lines.slice(from, to).every(blank);
 }
 
 /* A line that holds a word and opens no code block. Blocks with nothing in
@@ -537,12 +571,14 @@ function shareText(a: readonly string[], b: readonly string[]): boolean {
 }
 
 /* Whether a change that starts no earlier than the region belongs to it: it
-   overlaps the region, or it touches the region inside a paragraph, or both
-   only insert lines at one point, whose order the merge has to pick. At the
-   edge of a block, a change that only touches the region stays apart. */
+   overlaps the region, or it touches the region inside a paragraph, or the
+   base has only blank lines from the region's start to the change's end, so
+   the merge has to pick the order of what the two sides write there. At the
+   edge of a block of text, a change that only touches the region stays
+   apart. */
 function meets(region: MergeRegion, change: SideChange, base: readonly string[]): boolean {
-  if (change.baseStart !== region.base.to) return change.baseStart < region.base.to;
-  return !blockEdge(base, change.baseStart) || (change.baseLength === 0 && insertsOnly(region));
+  if (change.baseStart < region.base.to || noText(base, { from: region.base.from, to: changeEnd(change) })) return true;
+  return change.baseStart === region.base.to && !blockEdge(base, change.baseStart);
 }
 
 /* Regions in a row, and the base's lines between them, as one. */
@@ -593,6 +629,72 @@ function stretchRegions(stretch: readonly SideChange[], base: readonly string[])
     settled.push(first === -1 ? region : joinRegions([...settled.splice(first), region]));
   }
   return settled;
+}
+
+interface JoinInput {
+  base: readonly string[];
+  /* The base's line that both sides write above, in a run of blank lines or
+     at a point where both only insert lines. */
+  at: number;
+  /* The base's line right below that place. */
+  below: number;
+  /* What each side writes there. */
+  draft: readonly string[];
+  theirs: readonly string[];
+  separator: LineSeparator;
+  /* Whether the draft's lines there are its last ones. */
+  draftEnds: boolean;
+}
+
+/* What both sides write at one place that holds no text, in order, the draft's
+   first. A blank line parts the two, so no paragraph of one side runs on in
+   the other's, and the user's words never stand in a section that the newer
+   version adds. Two list items or table rows go line under line, and so do
+   lines inside one paragraph. Lines that go on in the block above the place,
+   as a new row of the table there does, stay with it, above the other side's
+   new blocks. The user's lines that run on into the block below, as a new
+   first item of the list there does, stay with that one, below what the newer
+   version writes. */
+function joinInOrder({ base, at, below: next, draft, theirs, separator, draftEnds }: JoinInput): string[] {
+  const runsOn = (lines: readonly string[]) => lines.length > 0 && !blank(lines[lines.length - 1]) && !blank(base[next] ?? '');
+  const lastBlock = draft.reduce((start, line, index) => (blank(line) ? index + 1 : start), 0);
+  const startsBlock = lastBlock > 0 || blank(base[at - 1] ?? '');
+  if (startsBlock && theirs.length > 0 && runsOn(draft) && !runsOn(theirs)) {
+    const above = joinInOrder({ base, at, below: next, draft: draft.slice(0, lastBlock), theirs, separator, draftEnds: false });
+    return [...above, ...draft.slice(lastBlock)];
+  }
+  /* How many of a side's lines go on in the block above. Once they do, a list's
+     further items and its indented lines go on below a blank line too. */
+  const goesOn = (lines: readonly string[]) => {
+    if (blank(base[at - 1] ?? '')) return 0;
+    const end = lines.findIndex((line, index) => {
+      if (!blank(line)) return HEADING.test(line) || FENCE.test(line);
+      const next = lines.slice(index).find(each => !blank(each)) ?? '';
+      return index === 0 || !(ITEM.test(next) || /^\s/.test(next));
+    });
+    return end === -1 ? lines.length : end;
+  };
+  let blockStart = Math.max(0, at - 1);
+  while (!blockEdge(base, blockStart)) blockStart -= 1;
+  const parted = (above: readonly string[], below: readonly string[]) => {
+    if (above.length === 0 || below.length === 0 || blank(below[0]) || !blockEdge(base, at)) return below;
+    /* The last block above can start in the base, as where the user adds a
+       line to the list item there. */
+    const lines = [...base.slice(blockStart, at), ...above];
+    const blocks = blocksOf(lines);
+    const items = ITEM.test(lines[blocks[blocks.length - 1].from]) && ITEM.test(below[0]);
+    return items ? below : [separator, ...below];
+  };
+  const mine = goesOn(draft);
+  const yours = goesOn(theirs);
+  const joined = [...draft.slice(0, mine), ...parted(draft.slice(0, mine), theirs.slice(0, yours)), ...draft.slice(mine)];
+  const rest = theirs.slice(yours);
+  if (draft.length === 0 || !blank(draft[draft.length - 1])) return [...joined, ...parted(draft, rest)];
+  /* The draft's own blank lines part the two. At its end the user's next words
+     go on the empty line below them, so another one goes under that line. */
+  const text = rest.findIndex(line => !blank(line));
+  if (text === -1) return joined;
+  return [...joined, ...(draftEnds ? [separator, separator] : []), ...rest.slice(text)];
 }
 
 /* The text's lines, with the separator after a last line that has no line
@@ -742,15 +844,15 @@ function mergeOnce(args: MergeInput): MergeResult {
       write(draftAsWritten, mine);
     } else if (!mine.changed) {
       write(theirsAsWritten, yours);
-    } else if (insertsOnly(region) && !shareLine(draftLines, theirLines, line => !blank(line))) {
+    } else if (noText(base, span) && !shareLine(draftLines, theirLines, line => !blank(line))) {
       /* A shared fence or rule keeps the two from joining, unlike in changes
          apart from each other. Written twice at one place, a fence that
          closes an open code block would open another one. */
-      write(draftAsWritten, mine);
-      /* The user's next words go below a blank line that ends the draft, so
-         another one parts them from what the newer version adds there. */
-      if (mine.to === draft.length && blank(draft[mine.to - 1])) write([separator], { from: 0, to: 1 });
-      write(theirsAsWritten, yours);
+      const joined = joinInOrder({
+        base, at: span.from, below: span.to, separator, draftEnds: mine.to === draft.length,
+        draft: draftAsWritten.slice(mine.from, mine.to), theirs: theirsAsWritten.slice(yours.from, yours.to),
+      });
+      write(joined, { from: 0, to: joined.length });
     } else {
       const was = base.slice(span.from, span.to).join('');
       const last = span.to === base.length && yours.to === theirs.length;
@@ -786,17 +888,22 @@ function sameResult(a: MergeResult, b: MergeResult): boolean {
    once, and the draft's lines wherever the two clash.
    Two changes clash when they overlap, or touch inside one paragraph, and are
    not the same. Changes that only touch at the edge of a block (see
-   blockEdge()) join. Where both sides only insert lines at one point, both
-   insertions join, the draft's first, so a note the user adds at the end of a
-   page and an agent's append there both stay, unless the two share a line
-   that is not blank. Changes apart from each other clash where joining both
-   would write one line of text twice (see stretchRegions()).
+   blockEdge()) join. Where both sides write at one point, or among the same
+   blank lines, both join as paragraphs of their own, the draft's first (see
+   joinInOrder()), so a note the user adds at the end of a page and an agent's
+   append there both stay, unless the two share a line that is not blank.
+   Changes apart from each other clash where joining both would write one line
+   of text twice (see stretchRegions()).
    As in any diff3, text that one side moved past unchanged text counts as
    removed in one place and added in the other. So the other side's edit to a
    moved paragraph or list item clashes with nothing, and the moved copy is in
    the text beside it. A sentence moved that far into a paragraph that the
    other side edited is only in that clash. And a paragraph that both sides
    add in places with unchanged text between them is in the text twice.
+   Where one side splits a paragraph and rewrites about half the words or
+   more, one half can read as a new paragraph and stand outside the clash. The
+   same goes for two paragraphs that one side joins and rewrites as much: the
+   one the other side left alone can read as removed.
    A clash's line numbers count lines as splitLines() does, on the merge's
    own text and on the newer version.
    The merge runs again from sharedText() until nothing changes, since a base

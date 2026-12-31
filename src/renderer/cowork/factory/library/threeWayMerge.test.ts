@@ -258,6 +258,7 @@ describe('pairing the paragraphs of the two texts', () => {
   const SPLITS: SplitCase[] = [
     { split: 'in two, the longer half first', draft: 'The parser drops cookies\n\nand logs nothing.', clash: lines(1, 3) },
     { split: 'in two, the longer half last', draft: 'The parser\n\ndrops cookies and logs nothing.', clash: lines(1, 3) },
+    { split: 'in two, the last word on its own', draft: 'The parser drops cookies and logs\n\nnothing.', clash: lines(1, 3) },
     { split: 'in two with a heading between', draft: 'The parser drops cookies\n\n## Later\n\nand logs nothing.', clash: lines(1, 5) },
     { split: 'in two above a new paragraph', draft: 'The parser drops cookies\n\nand logs nothing.\n\nA new note.', clash: lines(1, 3) },
     {
@@ -291,6 +292,42 @@ describe('pairing the paragraphs of the two texts', () => {
       'Open settings and pick one theme, any theme.\n\nTheme, then save twice.', 'Open settings and pick one theme then save once.',
       'Open settings and pick one theme then save twice.',
     ).clashes[0].draft).toEqual(lines(1, 3));
+  });
+
+  const STEPS = 'Open the settings page and pick one theme for the team. Save it twice, then wait a day before you lock it.';
+  const FIRST = 'Open the settings page and choose any theme for the team.';
+
+  it('keeps a paragraph split in two one change where the side also reworded both halves', () => {
+    const edited = STEPS.replace('one theme', 'one dark theme');
+    const split = `${FIRST}\n\nKeep it once, then wait an hour until they lock it.`;
+    const at = { draft: lines(1, 1), theirs: lines(1, 3), base: `${STEPS}\n` };
+    expect(clash(edited, split, STEPS)).toEqual({ text: around(edited), clashes: [at] });
+    expect(clash(split, edited, STEPS)).toEqual({ text: around(split), clashes: [{ ...at, draft: lines(1, 3), theirs: lines(1, 1) }] });
+  });
+
+  it('leaves a new paragraph out of a clash when it has few of the lost words, or no two of them in a row', () => {
+    for (const added of ['They lock the door before the day ends and wait twice.', 'Read each page once, then wait for a day in the queue.']) {
+      expect(clash(STEPS.replace('one theme', 'one dark theme'), `${FIRST}\n\n${added}`, STEPS).clashes)
+        .toEqual([{ draft: lines(1, 1), theirs: lines(1, 1), base: `${STEPS}\n` }]);
+    }
+  });
+
+  it('keeps a short line in the clash when one side joined it to its neighbor without a space', () => {
+    /* The line has one word, and joined it is part of another word. */
+    for (const [joined, was] of [[`## Retry${PARSER}`, ['## Retry', PARSER]], ['Pick a dark themeTwice', ['Pick a dark theme', 'Twice']]] as const) {
+      const base = was.join('\n\n');
+      const other = base.replace(/drops|dark/, 'keeps');
+      expect(clash(joined, other, base)).toEqual({
+        text: around(joined), clashes: [{ draft: lines(1, 1), theirs: lines(1, 3), base: `${base}\n` }],
+      });
+      expect(clash(other, joined, base).clashes).toEqual([{ draft: lines(1, 3), theirs: lines(1, 1), base: `${base}\n` }]);
+    }
+    /* A neighbor that the side kept is a change of its own, though the other
+       paragraph now starts or ends with its text. */
+    expect(clash(`Note this\n\nNote${PARSER}`, `Note\n\n${PARSER} Fixed.`, `Note\n\n${PARSER}`).clashes)
+      .toEqual([{ draft: lines(3, 3), theirs: lines(3, 3), base: `${PARSER}\n` }]);
+    expect(clash('Pick a dark themeTwice\n\nTwice more', 'Pick a black theme\n\nTwice', 'Pick a dark theme\n\nTwice').clashes)
+      .toEqual([{ draft: lines(1, 1), theirs: lines(1, 1), base: 'Pick a dark theme\n' }]);
   });
 
   it('leaves a new paragraph out of a clash when it uses only some of the words that the edited one lost', () => {
@@ -968,15 +1005,15 @@ it('merges where one side has a last line without a line break', () => {
     draft: 'Top.\n\nEnd.',
     theirs: 'Top, by the agent.\n\nEnd.\n',
   })).toBe('Top, by the agent.\n\nEnd.');
-  /* Both add a line after it, which only inserts lines, so both join, and
-     no side changed the missing last line break. */
+  /* Both add a line after it, which only inserts lines, so both join with a
+     blank line between them, and no side changed the missing last line break. */
   expect(merged({ separator: '\n', base: 'End.', draft: 'End.\nMine.', theirs: 'End.\nTheirs.' }))
-    .toBe('End.\nMine.\nTheirs.');
+    .toBe('End.\nMine.\n\nTheirs.');
 });
 
 it('merges onto an empty base, joining what both sides add, and clashes when the two share a line of text', () => {
   expect(merged({ separator: '\n', base: '', draft: 'Mine.\n', theirs: 'Theirs.\nTwo lines.\n' }))
-    .toBe('Mine.\nTheirs.\nTwo lines.\n');
+    .toBe('Mine.\n\nTheirs.\nTwo lines.\n');
   expect(clashes({ separator: '\n', base: '', draft: 'Mine.\n\nShared.\n', theirs: 'Shared.\n' }))
     .toEqual([{ draft: lines(1, 3), theirs: lines(1, 1), base: '' }]);
   expect(merged({ separator: '\n', base: '', draft: 'Same.\n', theirs: 'Same.\n' })).toBe('Same.\n');
@@ -1005,6 +1042,178 @@ it('parts the blank line that a draft ends with from the newer version\'s append
   expect(merged({ separator: '\n', base: 'A\n', draft: 'A\n\n', theirs: 'A\n\nTheirs.\n' })).toBe('A\n\n\n\nTheirs.\n');
   expect(merged({ separator: '\n', base: 'A\n\nB\n', draft: 'A\n\n\nB\n', theirs: 'A\n\nTheirs.\n\nB\n' }))
     .toBe('A\n\n\nTheirs.\n\nB\n');
+});
+
+describe('where both sides write among the same blank lines', () => {
+  interface JoinCase {
+    place: string;
+    base: string;
+    draft: string;
+    theirs: string;
+    text: string;
+  }
+  const LAST = 'The last line.';
+  const NEXT = '## Next\n\nMore.\n';
+  /* The page saved itself after the user pressed Enter twice, and the user
+     types on while the newer version goes on from that save. */
+  const CASES: JoinCase[] = [
+    {
+      place: 'at the page\'s end, where the newer version adds a paragraph under the blank lines',
+      base: `${LAST}\n\n\n`, draft: `${LAST}\n\nMine.\n`, theirs: `${LAST}\n\n\nTheirs.\n`,
+      text: `${LAST}\n\nMine.\n\nTheirs.\n`,
+    },
+    {
+      place: 'at the page\'s end, where it adds a paragraph in their place',
+      base: `${LAST}\n\n\n`, draft: `${LAST}\n\nMine.\n`, theirs: `${LAST}\n\nTheirs.\n`,
+      text: `${LAST}\n\nMine.\n\nTheirs.\n`,
+    },
+    {
+      place: 'at the page\'s end, where it adds a section in their place',
+      base: `${LAST}\n\n\n`, draft: `${LAST}\n\nMine.\n\nMine too.\n`, theirs: `${LAST}\n\n${NEXT}`,
+      text: `${LAST}\n\nMine.\n\nMine too.\n\n${NEXT}`,
+    },
+    {
+      place: 'at the end of a page without a last line break, where it adds a paragraph',
+      base: `${LAST}\n\n`, draft: `${LAST}\n\nMine.`, theirs: `${LAST}\n\nTheirs.\n`,
+      text: `${LAST}\n\nMine.\n\nTheirs.`,
+    },
+    {
+      place: 'at the end of a page without a last line break, where it rewords the last line and removes them',
+      base: `${LAST}\n\n`, draft: `${LAST}\n\nMine.`, theirs: 'The very last line.\n',
+      text: 'The very last line.\n\nMine.',
+    },
+    {
+      place: 'at the page\'s end, where it rewrites the last paragraph and removes them',
+      base: `${LAST}\n\n\n`, draft: `${LAST}\n\nMine.\n`, theirs: 'Something else.\n',
+      text: 'Something else.\n\nMine.\n',
+    },
+    {
+      place: 'at the page\'s end, where it removes the last paragraph with them',
+      base: `Top.\n\n${LAST}\n\n\n`, draft: `Top.\n\n${LAST}\n\nMine.\n`, theirs: 'Top.\n',
+      text: 'Top.\n\nMine.\n',
+    },
+    {
+      place: 'at the page\'s end, where the user pressed Enter twice more',
+      base: `${LAST}\n\n`, draft: `${LAST}\n\nMine.\n\n`, theirs: `${LAST}\n\nTheirs.\n`,
+      text: `${LAST}\n\nMine.\n\n\n\nTheirs.\n`,
+    },
+    {
+      place: 'at the page\'s start',
+      base: LAST, draft: `Mine.\n\nMine too.\n\n${LAST}`, theirs: `Theirs.\n\n${LAST}`,
+      text: `Mine.\n\nMine too.\n\nTheirs.\n\n${LAST}`,
+    },
+    {
+      place: 'in the middle, where it adds a paragraph and removes the extra ones',
+      base: 'One.\n\n\n\nTwo.\n', draft: 'One.\n\nMine.\n\nTwo.\n', theirs: 'One.\n\nTheirs.\n\nTwo.\n',
+      text: 'One.\n\nMine.\n\nTheirs.\n\nTwo.\n',
+    },
+    {
+      place: 'in the middle, where it adds a section and the user writes two paragraphs',
+      base: 'One.\n\n\n\nTwo.\n', draft: 'One.\n\nMine.\n\nMine too.\n\nTwo.\n', theirs: `One.\n\n${NEXT}\nTwo.\n`,
+      text: `One.\n\nMine.\n\nMine too.\n\n${NEXT}\nTwo.\n`,
+    },
+    {
+      place: 'in the middle, where it removes the only one',
+      base: 'One.\n\nTwo.\n', draft: 'One.\n\nMine.\n\nTwo.\n', theirs: 'One.\nTwo.\n',
+      text: 'One.\n\nMine.\n\nTwo.\n',
+    },
+    {
+      place: 'in the middle, where the user removes the only one',
+      base: 'One.\n\nTwo.\n', draft: 'One.\nTwo.\n', theirs: 'One.\n\nTheirs.\n\nTwo.\n',
+      text: 'One.\n\nTheirs.\n\nTwo.\n',
+    },
+  ];
+
+  it.each(CASES)('keeps each side\'s paragraphs whole and together $place', ({ base, draft, theirs, text }) => {
+    expect(merged({ separator: '\n', base, draft, theirs })).toBe(text);
+    const crlf = (page: string) => page.replaceAll('\n', '\r\n');
+    expect(merged({ separator: '\r\n', base: crlf(base), draft: crlf(draft), theirs })).toBe(crlf(text));
+  });
+
+  const LIST = '- one\n';
+  const TABLE = '| a |\n| - |\n| one |\n';
+  const BLOCKS: JoinCase[] = [
+    { place: 'items line under line', base: LIST, draft: `${LIST}- mine\n  more\n`, theirs: `${LIST}- theirs\n`, text: `${LIST}- mine\n  more\n- theirs\n` },
+    ...[LIST, `${LIST}  Its second line.\n`].map(base => ({
+      place: `an item right under a line that the user adds to the item above, which has ${base === LIST ? 'one line' : 'two'}`,
+      base, draft: `${base}  mine\n`, theirs: `${base}- theirs\n`, text: `${base}  mine\n- theirs\n`,
+    })),
+    {
+      place: 'a line that goes on in the paragraph above with it, above the user\'s paragraph',
+      base: 'One.\n', draft: 'One.\n\nMine.\n', theirs: 'One.\ntheirs\n', text: 'One.\ntheirs\n\nMine.\n',
+    },
+    { place: 'rows line under line', base: TABLE, draft: `${TABLE}| mine |\n`, theirs: `${TABLE}| theirs |\n`, text: `${TABLE}| mine |\n| theirs |\n` },
+    { place: 'lines of one paragraph line under line', base: 'a\nb\n', draft: 'a\nmine\nb\n', theirs: 'a\ntheirs\nb\n', text: 'a\nmine\ntheirs\nb\n' },
+    { place: 'headings with a blank line between', base: 'One.\n', draft: 'One.\n## Mine\n', theirs: 'One.\n## Theirs\n', text: 'One.\n## Mine\n\n## Theirs\n' },
+    {
+      place: 'a new row in its table, above the user\'s paragraph',
+      base: TABLE, draft: `${TABLE}\nMine.\n`, theirs: `${TABLE}| theirs |\n`, text: `${TABLE}| theirs |\n\nMine.\n`,
+    },
+    {
+      place: 'both new rows in their table, above the user\'s paragraph and the newer version\'s section',
+      base: TABLE, draft: `${TABLE}| mine |\n\nMine.\n`, theirs: `${TABLE}| theirs |\n\n${NEXT}`,
+      text: `${TABLE}| mine |\n| theirs |\n\nMine.\n\n${NEXT}`,
+    },
+    {
+      place: 'new lines in the paragraph above, and the user\'s paragraph below them',
+      base: 'One.\n', draft: 'One.\nmine\n\nMine.\n', theirs: 'One.\ntheirs\n', text: 'One.\nmine\n\ntheirs\n\nMine.\n',
+    },
+    {
+      place: 'a new item in a list in the middle of the page',
+      base: `${LIST}\nEnd.\n`, draft: `${LIST}\nMine.\n\nEnd.\n`, theirs: `${LIST}- theirs\n\nEnd.\n`,
+      text: `${LIST}- theirs\n\nMine.\n\nEnd.\n`,
+    },
+    {
+      place: 'a new list below the user\'s paragraph',
+      base: 'One.\n', draft: 'One.\n\nMine.\n', theirs: 'One.\n\n- theirs\n', text: 'One.\n\nMine.\n\n- theirs\n',
+    },
+    { place: 'a list apart from a paragraph above it', base: '', draft: 'Mine.\n', theirs: LIST, text: `Mine.\n\n${LIST}` },
+    { place: 'a list apart from a paragraph below it', base: '', draft: LIST, theirs: 'Theirs.\n', text: `${LIST}\nTheirs.\n` },
+    {
+      place: 'a new item with its own paragraphs and the item below it in the list',
+      base: LIST, draft: `${LIST}\nMine.\n`, theirs: `${LIST}- theirs\n\n  Its detail.\n\n- two\n\nTheirs.\n`,
+      text: `${LIST}- theirs\n\n  Its detail.\n\n- two\n\nMine.\n\nTheirs.\n`,
+    },
+    {
+      place: 'a section that starts right under the paragraph below the user\'s',
+      base: 'One.\n', draft: 'One.\n\nMine.\n', theirs: 'One.\n## Next\nMore.\n', text: 'One.\n\nMine.\n\n## Next\nMore.\n',
+    },
+    ...['```', '~~~'].map(fence => ({
+      place: `a code block between ${fence} whole`,
+      base: 'One.\n', draft: 'One.\n\nMine.\n', theirs: `One.\n${fence}\na\n\nb\n${fence}\n`, text: `One.\n\nMine.\n\n${fence}\na\n\nb\n${fence}\n`,
+    })),
+    ...[
+      { block: 'list', mine: '- mine\n', first: '- one\n- two\n' },
+      { block: 'paragraph', mine: 'Mine first.\n', first: 'The next line.\nIt goes on.\n' },
+      { block: 'quote', mine: '> Mine first.\n', first: '> A quote.\n' },
+    ].flatMap(({ block, mine, first }) => [
+      {
+        place: `the user's new first line of a ${block} on it, below a line added to the paragraph above`,
+        base: `Top.\n\n${first}`, draft: `Top.\n\n${mine}${first}`, theirs: `Top.\ntheirs\n\n${first}`, text: `Top.\ntheirs\n\n${mine}${first}`,
+      },
+      {
+        place: `the user's new first line of a ${block} on it, below a paragraph added above`,
+        base: `Top.\n\n${first}`, draft: `Top.\n\n${mine}${first}`, theirs: `Top.\n\nTheirs.\n\n${first}`, text: `Top.\n\nTheirs.\n\n${mine}${first}`,
+      },
+    ]),
+    {
+      place: 'the user\'s new paragraph above the newer version\'s, and the user\'s new first item on its list',
+      base: `Top.\n\n${LIST}`, draft: `Top.\n\nMine.\n\n- mine\n${LIST}`, theirs: `Top.\n\nTheirs.\n\n${LIST}`,
+      text: `Top.\n\nMine.\n\nTheirs.\n\n- mine\n${LIST}`,
+    },
+    {
+      place: 'a blank line that only one side adds',
+      base: 'a\nb\n', draft: 'a\nmine\nb\n', theirs: 'a\n\nb\n', text: 'a\nmine\n\nb\n',
+    },
+    {
+      place: 'the user\'s blank lines where the newer version changes only blank lines',
+      base: 'One.\n\n\nTwo.\n', draft: 'One.\n\nMine.\n\n\nTwo.\n', theirs: 'One.\n\n\n\nTwo.\n', text: 'One.\n\nMine.\n\n\nTwo.\n',
+    },
+  ];
+
+  it.each(BLOCKS)('keeps $place', ({ base, draft, theirs, text }) => {
+    expect(merged({ separator: '\n', base, draft, theirs })).toBe(text);
+  });
 });
 
 it('joins the same insertions on a CRLF page, also when the newer version breaks its lines with LF', () => {
