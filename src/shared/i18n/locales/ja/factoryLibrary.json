@@ -338,7 +338,7 @@
       "session": "入力中に{writer}がバージョン{version}を保存しました。",
       "external": "入力中に、Coworkの外部での編集がバージョン{version}を保存しました。",
       "externalSuspected": "入力中に、Coworkの外部での編集（{writer} が変更した可能性があります）がバージョン{version}を保存しました。",
-      "user": "入力中に、別のウィンドウでバージョン{version}を保存しました。"
+      "user": "バージョン{version}も保存しました。"
     },
     "line": "{saved}{clash}",
     "clash": {

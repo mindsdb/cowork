@@ -185,8 +185,9 @@ export interface MarkdownEditorHandle {
      such words replaced, takes the words along, and the one that brings the
      text back brings them back too. So it is with the line breaks and the list
      marks that a join split that text with. A line or a paragraph that a join
-     added always stays. The caret's row, or the first row on screen when the
-     caret is off screen, stays where it is. An editor that `display: none`
+     added always stays. The caret's row stays where it is while the focus is in
+     the editor and the caret on screen, and else the first row on screen does.
+     A text at its top stays at its top. An editor that `display: none`
      hides has no row on screen to keep, so the caller waits until the editor
      shows. False when no view is open yet, and then nothing changes.
 
@@ -200,10 +201,10 @@ export interface MarkdownEditorHandle {
   /* Resolves once no input method is composing and what it composed is in
      document(), or when the editor closes. */
   settled(): Promise<void>;
-  /* Takes note of where the caret's row is on screen, or the first row when
-     the caret is off screen, and of how far everything around the editor is
-     scrolled. The caller hides the editor, and calls the answer once it shows
-     again, which puts them back. */
+  /* Takes note of where the row that join() would keep is on screen, and of
+     how far everything around the editor is scrolled. The caller hides the
+     editor, or changes what stands over it, and then calls the answer, which
+     puts them back. */
   keepPlace(): () => void;
   /* Puts the caret at the start of line `line`, counted from 1 on the
      separator, scrolls that line to the top of the editor's view, as

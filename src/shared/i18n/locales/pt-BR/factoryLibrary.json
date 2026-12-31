@@ -338,7 +338,7 @@
       "session": "{writer} salvou a versão {version} enquanto você digitava.",
       "external": "Uma edição fora do Cowork salvou a versão {version} enquanto você digitava.",
       "externalSuspected": "Uma edição fora do Cowork, possivelmente feita por {writer}, salvou a versão {version} enquanto você digitava.",
-      "user": "Você salvou a versão {version} em outra janela enquanto digitava."
+      "user": "Você também salvou a versão {version}."
     },
     "line": "{saved} {clash}",
     "clash": {

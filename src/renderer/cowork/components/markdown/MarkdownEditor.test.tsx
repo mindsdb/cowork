@@ -1969,7 +1969,10 @@ describe('MarkdownEditor joins another writer\'s version', () => {
        the first line, as React does once its content is in. `measure` is
        CodeMirror's own measure, which scrolls by the height that came in
        above the text since the last one. It runs when one is due and a
-       position is read, or else in the next frame. */
+       position is read, or else in the next frame. The focus is inside the
+       text until `blur`, on an element of its own as a clash's button is:
+       with the text itself focused, happy-dom tells CodeMirror of each new
+       selection while it still updates. */
     function layOut({ own, column, jump = 0 }: { own: number; column: number; jump?: number }) {
       const view = editorView();
       const scroller = view.scrollDOM;
@@ -2031,7 +2034,10 @@ describe('MarkdownEditor joins another writer\'s version', () => {
         widget += height;
         unmeasured += height;
       };
-      return { view, scroller, outer, rowTop, grow, measure };
+      const focus = vi.spyOn(document, 'activeElement', 'get').mockImplementation(() => view.contentDOM.firstElementChild);
+      const blur = () => focus.mockRestore();
+      onTestFinished(blur);
+      return { view, scroller, outer, rowTop, grow, measure, blur };
     }
 
     const PAGE = Array.from({ length: 40 }, (_, index) => `Line ${index + 1}`).join('\n');
@@ -2128,6 +2134,30 @@ describe('MarkdownEditor joins another writer\'s version', () => {
       expect(view.state.selection.main.head).toBe(posOf('Line 1'));
       expect(rowTop(posOf('Line 1'))).toBe(100);
       expect(scroller.scrollTop).toBe(60);
+    });
+
+    it('stays at the top when lines come in there and the focus is elsewhere', async () => {
+      const { editor } = renderEditor({ initialText: PAGE });
+      const { scroller, outer, grow, measure, blur } = layOut({ own: 200, column: 300, jump: 60 });
+      blur();
+      expect(join(editor(), { changes: [{ from: 0, to: 0, insert: Text.of(['x', 'x', 'x', '']) }], separator: '\n' })).toEqual([]);
+      /* A label comes in over the first line. */
+      grow(5);
+      await Promise.resolve();
+      measure();
+      expect([scroller.scrollTop, outer.scrollTop, document.documentElement.scrollTop]).toEqual([0, 0, 0]);
+    });
+
+    it('keeps the first row on screen, and not the caret\'s, when the focus is elsewhere', async () => {
+      const { editor } = renderEditor({ initialText: PAGE });
+      const { view, scroller, rowTop, blur } = layOut({ own: 200, column: 300 });
+      scroller.scrollTop = 205;
+      view.dispatch({ selection: { anchor: posOf('Line 15') }, userEvent: 'select' });
+      blur();
+      join(editor(), { changes: [change('Line 13\n', 'x\nx\nx\n', { after: true })], separator: '\n' });
+      await Promise.resolve();
+      expect(rowTop(posOf('Line 11'))).toBe(95);
+      expect(scroller.scrollTop).toBe(205);
     });
 
     it('puts the scrollers back when CodeMirror can no longer place the row', async () => {
@@ -2281,6 +2311,20 @@ describe('MarkdownEditor joins another writer\'s version', () => {
       expect(rowTop(from + 6)).toBe(top);
     });
 
+    it('keeps the selected words in place while the user writes a note on them', () => {
+      const { editor } = renderEditor({ initialText: PAGE });
+      const { view, scroller, rowTop, blur } = layOut({ own: 200, column: 300 });
+      blur();
+      const note = view.dom.appendChild(document.createElement('textarea'));
+      const focus = vi.spyOn(document, 'activeElement', 'get').mockImplementation(() => note);
+      onTestFinished(() => focus.mockRestore());
+      scroller.scrollTop = 205;
+      view.dispatch({ selection: { anchor: posOf('Line 15') }, userEvent: 'select' });
+      const top = rowTop(posOf('Line 15'));
+      join(editor(), { changes: [change('Line 13\n', 'x\nx\nx\n', { after: true })], separator: '\n' });
+      expect(rowTop(posOf('Line 15'))).toBe(top);
+    });
+
     /* Line 30 is the first text under a widget that fills the screen. */
     it('brings the text under a widget that fills the screen into view as the user closes it, and leaves it there through a join', async () => {
       const { editor } = renderEditor({ initialText: PAGE });
@@ -2336,6 +2380,60 @@ describe('MarkdownEditor joins another writer\'s version', () => {
       vi.spyOn(view, 'coordsAtPos').mockImplementation(() => { throw new Error('No row to read.'); });
       putBack();
       expect(outer.scrollTop).toBe(500);
+    });
+
+    /* A line of 60 px comes over the editor. In a page, whose editor has a
+       scroller of its own, it takes the top of the editor's box. */
+    function lineOver(scroller: HTMLElement) {
+      const { height } = scroller.getBoundingClientRect();
+      const text = editorView().contentDOM;
+      const before = text.getBoundingClientRect.bind(text);
+      scroller.getBoundingClientRect = () => new DOMRect(0, 160, 300, height - 60);
+      text.getBoundingClientRect = () => new DOMRect(0, before().top + 60, 300, before().height);
+    }
+
+    it.each<[string, number, number]>([
+      ['stays where it is on screen', 205, 175],
+      ['comes out from under a line that covers it', 275, 160],
+      ['shows as much as it did when the top edge cut it', 285, 155],
+    ])('the caret\'s row %s', (_name, scrolled, top) => {
+      const { editor } = renderEditor({ initialText: PAGE });
+      const { view, scroller, rowTop } = layOut({ own: 200, column: 300 });
+      scroller.scrollTop = scrolled;
+      view.dispatch({ selection: { anchor: posOf('Line 15') }, userEvent: 'select' });
+      const putBack = editor().keepPlace();
+      lineOver(scroller);
+      putBack();
+      expect(rowTop(posOf('Line 15'))).toBe(top);
+    });
+
+    it('moves the first row a reader sees down with a line that comes over the text, and back up as it goes', () => {
+      const { editor } = renderEditor({ initialText: PAGE });
+      const { scroller, rowTop, blur } = layOut({ own: 200, column: 300 });
+      blur();
+      scroller.scrollTop = 205;
+      const top = rowTop(posOf('Line 11'));
+      const boxes = [scroller, editorView().contentDOM].map(element => ({ element, box: element.getBoundingClientRect }));
+      const putBack = editor().keepPlace();
+      lineOver(scroller);
+      putBack();
+      expect(rowTop(posOf('Line 11'))).toBe(top + 60);
+      const putBackUp = editor().keepPlace();
+      for (const { element, box } of boxes) element.getBoundingClientRect = box;
+      putBackUp();
+      expect(rowTop(posOf('Line 11'))).toBe(top);
+      expect(scroller.scrollTop).toBe(205);
+    });
+
+    it.each([[true, 60], [false, 0]])('scrolls a text at its start under a line only with the caret in it: %s', (focused, scrolled) => {
+      const { editor } = renderEditor({ initialText: PAGE });
+      const { view, scroller, blur } = layOut({ own: 200, column: 300 });
+      view.dispatch({ selection: { anchor: posOf('Line 5') }, userEvent: 'select' });
+      if (!focused) blur();
+      const putBack = editor().keepPlace();
+      lineOver(scroller);
+      putBack();
+      expect(scroller.scrollTop).toBe(scrolled);
     });
 
     it('keeps the caret\'s row when a paragraph is added right after the caret', async () => {

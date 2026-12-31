@@ -198,14 +198,6 @@ function joinMark(mark: PlacedMark, tr: Transaction): PlacedMark {
   return mark.kind === 'saving' ? { ...mark, ...place, linked: false, spaced: true } : { ...mark, ...place };
 }
 
-/* Whether `changes` take away text on both sides of `pos`, or text that
-   starts or ends at it, as a whole-text swap does. */
-function replacesAround(changes: ChangeDesc, pos: number): boolean {
-  let replaced = false;
-  changes.iterChangedRanges((fromA, toA) => { replaced ||= fromA < toA && fromA <= pos && pos <= toA; });
-  return replaced;
-}
-
 /* A paste begins: its saving mark, if any image of it uploads, and a refused
    mark for each image it refused at once. */
 const pasteStarted = StateEffect.define<readonly PlacedMark[]>({
@@ -258,13 +250,11 @@ const imageMarks = StateField.define<readonly ImageMark[]>({
          on a line of their own. A spaced paste stays unlinked there, so its
          first link stands apart from the link before it by a blank line
          too. An undo or a redo can bring a stored image's address back, and
-         its block comes back with it. A change with no user event can swap
-         the whole text at once, which takes every address away, so each
-         block goes to its address in the new text. Such a change ends a
-         refused line, held or not, whose place it replaces, since the line
-         it sat under is gone. Another writer's version that joins the text
-         keeps every refused line instead: the user made no change, and its
-         small changes say where each mark goes (joinMark). */
+         its block comes back with it. Another writer's version that joins
+         can replace the whole text at once, which takes every address away,
+         so each block goes to its address in the new text. A join keeps
+         every refused line: the user made no change, and its small changes
+         say where each mark goes (joinMark). */
       const own = tr.annotation(ownLink) === true;
       const joins = tr.annotation(joinsVersion) === true;
       const noUserEvent = tr.annotation(Transaction.userEvent) === undefined;
@@ -276,7 +266,6 @@ const imageMarks = StateField.define<readonly ImageMark[]>({
         }
         if (joins) return [joinMark(mark, tr)];
         if (mark.kind === 'refused' && !own && !mark.held) return [];
-        if (mark.kind === 'refused' && noUserEvent && replacesAround(tr.changes, mark.at)) return [];
         const mapped = mapMark(mark, tr.changes);
         if (mapped.kind !== 'saving' || !own) return [mapped];
         const after = tr.changes.mapPos(mark.at, 1);

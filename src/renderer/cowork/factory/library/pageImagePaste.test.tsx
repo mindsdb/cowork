@@ -245,17 +245,6 @@ describe('pasting an image into a page', () => {
     expect(view.state.sliceDoc()).toBe('Text more typing on.');
   });
 
-  it('ends a held refusal whose line a change with no user event replaces, as Merge\'s whole-text swap does', async () => {
-    const { upload, answer } = heldUpload();
-    const view = renderEditor({ upload, text: 'Line one\nLine two' });
-    placeCaret(view, view.state.doc.length);
-    paste(view, [image('photo.png', 40 * KB)]);
-    await answer({ ok: false, refusal: 'unsupported' });
-    expect(screen.getByRole('alert')).toBeInTheDocument();
-    act(() => view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: 'New one\nLine one\nLine two' } }));
-    expect(screen.queryByRole('alert')).toBeNull();
-  });
-
   it('clears a refused image\'s line that arrives after the paste at the next paste', async () => {
     const { upload, answer } = heldUpload();
     const view = renderEditor({ upload, text: 'Text' });
@@ -448,7 +437,7 @@ describe('pasting an image into a page', () => {
     expect(screen.queryByText('a.png · pasted · 1 KB')).toBeNull();
   });
 
-  it('keeps a stored image\'s block on its link through a change with no user event that swaps the whole text, as Merge\'s does', async () => {
+  it('keeps a stored image\'s block on its link through a change with no user event that swaps the whole text, as a join can', async () => {
     const { upload, answer } = heldUpload();
     const view = renderEditor({ upload, text: 'Top\n\nMiddle\n' });
     placeCaret(view, 'Top\n\nMiddle'.length);

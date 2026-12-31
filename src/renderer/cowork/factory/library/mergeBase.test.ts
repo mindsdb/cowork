@@ -97,6 +97,18 @@ describe('mergeBase', () => {
   });
 });
 
+describe('mergeBase of a version the draft holds', () => {
+  it('answers that version itself, when a later one of the draft was built on it', () => {
+    const versions = [saved(7, 6), saved(6, 5), ...line(5)];
+    expect(mergeBase(versions, 7, versions[1], known({}))).toBe(6);
+  });
+
+  it('answers that version itself, when the window joined it', () => {
+    const versions = [saved(7, 5), saved(6, 5), ...line(5)];
+    expect(mergeBase(versions, 7, versions[1], known({ joined: new Set([6]) }))).toBe(6);
+  });
+});
+
 describe('lacksSave', () => {
   /* The same as a save of the user's. */
   const byUser = (version: number, base: number | null): PageVersion => ({ ...saved(version, base), actor: { kind: 'user', id: 'you' } });

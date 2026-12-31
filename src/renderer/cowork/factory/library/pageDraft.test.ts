@@ -399,14 +399,14 @@ it.each([
   expect(drafts.readPageDraft('pg_1')).toMatchObject({ text: 'Text', clash: 'damaged' });
 });
 
-it('stores a race in one write with the text and the base, reads it back, and drops it with the next draft that has none', async () => {
-  drafts.movePageDraft(draft({ baseVersion: 7, race: 6 }));
+it.each(['race', 'joinedRace'] as const)('stores a %s in one write with the text and the base, reads it back, and drops it with the next draft that has none', async (field) => {
+  drafts.movePageDraft(draft({ baseVersion: 7, [field]: 6 }));
   vi.resetModules();
   const nextWindow = await import('./pageDraft');
-  expect(nextWindow.readPageDraft('pg_1')).toMatchObject({ baseVersion: 7, race: 6 });
+  expect(nextWindow.readPageDraft('pg_1')).toMatchObject({ baseVersion: 7, [field]: 6 });
 
   drafts.movePageDraft(draft({ baseVersion: 7 }));
-  expect(JSON.parse(localStorage.getItem('cowork:library-page-draft:pg_1:7')!)).not.toHaveProperty('race');
+  expect(JSON.parse(localStorage.getItem('cowork:library-page-draft:pg_1:7')!)).not.toHaveProperty(field);
 });
 
 it.each([
@@ -416,10 +416,11 @@ it.each([
   ['the version the draft is on', 7],
   ['a version after the draft\'s', 8],
 ])('keeps the text of a stored draft whose race names %s, and drops the race', (_name, race) => {
-  stored('cowork:library-page-draft:pg_1:7', { v: 1, text: 'Text', separator: '\n', bom: false, savedAt: 1, race });
+  stored('cowork:library-page-draft:pg_1:7', { v: 1, text: 'Text', separator: '\n', bom: false, savedAt: 1, race, joinedRace: race });
   const read = drafts.readPageDraft('pg_1');
   expect(read).toMatchObject({ text: 'Text' });
   expect(read).not.toHaveProperty('race');
+  expect(read).not.toHaveProperty('joinedRace');
 });
 
 it('reads this window\'s own draft over a stored one of the same time, as after a clash closed in full storage', () => {

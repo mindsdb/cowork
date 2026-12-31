@@ -338,7 +338,7 @@
       "session": "{writer} hat Version {version} gespeichert, während Sie geschrieben haben.",
       "external": "Eine Bearbeitung außerhalb von Cowork hat Version {version} gespeichert, während Sie geschrieben haben.",
       "externalSuspected": "Eine Bearbeitung außerhalb von Cowork, möglicherweise von {writer}, hat Version {version} gespeichert, während Sie geschrieben haben.",
-      "user": "Sie haben Version {version} in einem anderen Fenster gespeichert, während Sie geschrieben haben."
+      "user": "Sie haben außerdem Version {version} gespeichert."
     },
     "line": "{saved} {clash}",
     "clash": {

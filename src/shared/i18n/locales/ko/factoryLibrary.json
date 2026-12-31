@@ -338,7 +338,7 @@
       "session": "입력하는 동안 {writer}에서 버전 {version}을(를) 저장했습니다.",
       "external": "입력하는 동안 Cowork 외부 편집으로 버전 {version}이(가) 저장되었습니다.",
       "externalSuspected": "입력하는 동안 Cowork 외부 편집({writer} 에이전트가 변경했을 수 있음)으로 버전 {version}이(가) 저장되었습니다.",
-      "user": "입력하는 동안 다른 창에서 버전 {version}을(를) 저장했습니다."
+      "user": "버전 {version}도 저장했습니다."
     },
     "line": "{saved} {clash}",
     "clash": {

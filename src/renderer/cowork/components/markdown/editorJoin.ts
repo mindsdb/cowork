@@ -87,21 +87,39 @@ function textBox(view: EditorView, { scrollers }: ScrollPlaces): TextBox | null 
   return top < bottom ? { left: text.left, top, bottom } : null;
 }
 
+/* The caret's row when it is on screen, or null. */
+function caretRow(view: EditorView, { top, bottom }: TextBox): { top: number } | null {
+  const caret = view.coordsAtPos(view.state.selection.main.head);
+  return caret && caret.bottom > top && caret.top < bottom ? caret : null;
+}
+
+/* Whether the text is on screen without the caret, so the next key would go
+   where the user isn't looking. */
+export function isCaretOffScreen(view: EditorView): boolean {
+  const box = textBox(view, scrollPlaces(view));
+  return box !== null && caretRow(view, box) === null;
+}
+
 /* The row that `tr` must leave where it is on screen, at its position after
    it: the caret's row, or the first one on screen that holds text when the
-   caret is off screen. A join can take that row's text away, and then the
-   first row that it leaves alone stays, or else what comes after the top row
-   takes its place. A blank line holds nothing to take, and the user's own
-   change takes no row away, since what it puts there is what the user looks
-   for. Text inserted right at a row goes above it. */
-function rowToHold(view: EditorView, { left, top, bottom }: TextBox, tr: Transaction): RowPlace | null {
+   caret is off screen or the focus is outside the editor. A note's box and the
+   selection's toolbar are in the editor, beside the row they are about. A join
+   can take that row's text away, and then the first row that it leaves alone
+   stays, or else what comes after the top row takes its place. A blank line
+   holds nothing to take, and the user's own change takes no row away, since
+   what it puts there is what the user looks for. Text inserted right at a row
+   goes above it. With no caret to hold and nothing scrolled, no row stays: the
+   user is at the top, and a new text shows from its top. */
+function rowToHold(view: EditorView, box: TextBox, { scrollers }: ScrollPlaces, tr: Transaction): RowPlace | null {
+  const { left, top, bottom } = box;
   const { doc, selection: { main: { head } } } = tr.startState;
   const joined = tr.annotation(joinsVersion) ? tr.changes : ChangeSet.empty(doc.length);
   const caretLine = doc.lineAt(head);
-  const caret = view.coordsAtPos(head);
-  if (caret && caret.bottom > top && caret.top < bottom && (isBlank(caretLine.text) || !takesOut(joined, caretLine))) {
+  const caret = view.dom.contains(view.root.activeElement) ? caretRow(view, box) : null;
+  if (caret && (isBlank(caretLine.text) || !takesOut(joined, caretLine))) {
     return { pos: tr.newSelection.main.head, top: caret.top };
   }
+  if (scrollers.every(scroller => scroller.scrollTop <= 0)) return null;
   const first = view.posAtCoords({ x: left, y: top + 1 }, false);
   const last = view.posAtCoords({ x: left, y: bottom - 1 }, false);
   let held = first;
@@ -125,17 +143,19 @@ function scrollBack({ places }: ScrollPlaces) {
 }
 
 /* Puts the scrollers back to where they were. Then they bring the row back,
-   from the inside out: each one gives what it can of the way that is left, so
-   an outer one moves only when the ones inside it can't bring the row back.
+   when there is one, from the inside out: each one gives what it can of the way
+   that is left, so an outer one moves only when the ones inside it can't bring
+   the row back.
 
    With a measure asked for, reading a position makes CodeMirror lay out the
    last change and scroll first. That measure also takes in the height of
    widget content that came in since the last one. Otherwise the next frame's
    measure would find it and scroll by it a second time. */
-function holdRow(view: EditorView, places: ScrollPlaces, row: RowPlace) {
+function holdRow(view: EditorView, places: ScrollPlaces, row: RowPlace | null) {
   view.requestMeasure();
-  view.coordsAtPos(row.pos);
+  view.coordsAtPos(row?.pos ?? 0);
   scrollBack(places);
+  if (!row) return;
   for (const scroller of places.scrollers) {
     const now = view.coordsAtPos(row.pos);
     if (now) scroller.scrollTop += now.top - row.top;
@@ -146,51 +166,79 @@ function holdRow(view: EditorView, places: ScrollPlaces, row: RowPlace) {
    widget as tall as the screen, such as a clash in a narrow pane, can have the
    user's text below it. When the user closes it, that text comes up into view.
 
-   The transaction asks CodeMirror to scroll the row to its place, so it
-   draws the text around the row even when the changes move the row far away.
+   CodeMirror then scrolls the row to its place, so it draws the text around
+   the row even when the changes move the row far away. The scroll has a
+   transaction of its own, since CodeMirror cuts a scroll that comes with a
+   change to the length the text had before it.
+
    CodeMirror also scrolls the elements around the editor, and the window,
    when the innermost scroller has nowhere to go or no reason to move. So
    holdRow() puts each of them right once the change is laid out.
 
    That runs at once, so a second change in the same task starts from a row
-   that is in its place. It runs again in a microtask, when React has put the
+   that is in its place, as when the user closes a clash and what they typed
+   is merged first. It runs again in a microtask, when React has put the
    widgets' content in and before any key the user presses, unless the text
    has changed again by then. */
 export function dispatchInPlace(view: EditorView, spec: TransactionSpec) {
   const tr = view.state.update(spec);
   const places = scrollPlaces(view);
   const box = textBox(view, places);
-  const held = box && rowToHold(view, box, tr);
-  if (!held) {
+  if (!box) {
     view.dispatch(spec);
     return;
   }
-  const row = held.top < box.bottom || tr.annotation(joinsVersion) ? held : { ...held, top: box.top };
-  /* An editor as tall as its text never scrolls itself, and an element
-     around it does, such as a side column. */
-  const scrolling = places.scrollers.find(scroller => scroller.scrollHeight > scroller.clientHeight) ?? view.scrollDOM;
-  const toRow = EditorView.scrollIntoView(row.pos, { y: 'start', yMargin: row.top - scrolling.getBoundingClientRect().top });
-  view.dispatch(spec, { effects: toRow, sequential: true });
+  const held = rowToHold(view, box, places, tr);
+  const row = !held || held.top < box.bottom || tr.annotation(joinsVersion) ? held : { ...held, top: box.top };
+  view.dispatch(spec);
+  if (row) {
+    /* An editor as tall as its text never scrolls itself, and an element
+       around it does, such as a side column. */
+    const scrolling = places.scrollers.find(scroller => scroller.scrollHeight > scroller.clientHeight) ?? view.scrollDOM;
+    view.dispatch({ effects: EditorView.scrollIntoView(row.pos, { y: 'start', yMargin: row.top - scrolling.getBoundingClientRect().top }) });
+  }
   const changed = view.state.doc;
   holdRow(view, places, row);
   queueMicrotask(() => { if (view.state.doc === changed) holdRow(view, places, row); });
 }
 
 /* Takes note of the user's row on screen, or the first one, and of how far
-   everything around the editor is scrolled. The answer puts them back, for an
-   editor that was hidden since: what scrolls around it forgets its place once
-   the editor's text is gone. Without its text as it was, the row is no longer
-   at its position, so only the scrollers go back. */
+   everything around the editor is scrolled. The answer puts them back, once
+   what stands over the editor has changed, or once a hidden editor shows
+   again: what scrolls around it forgets its place while the editor's text is
+   gone. Without its text as it was, the row is no longer at its position, so
+   only the scrollers go back.
+
+   A text that nobody has put the caret in or scrolled has no row to keep: it
+   shows from its start, under what comes in over it. */
 export function keepPlace(view: EditorView): () => void {
+  /* Reading a position makes CodeMirror scroll first where a key just asked it
+     to, so the places below are the ones the user sees next. */
+  view.coordsAtPos(view.state.selection.main.head);
   const places = scrollPlaces(view);
   const { doc } = view.state;
   const box = textBox(view, places);
-  const row = box && rowToHold(view, box, view.state.update({}));
+  const row = box && rowToHold(view, box, places, view.state.update({}));
+  const holdBelow = () => {
+    if (!row || view.state.doc !== doc) return;
+    holdRow(view, places, row);
+    /* What came in over the editor can cover the row, or have gone from there.
+       The first row on screen goes down and up with the editor's top. The
+       caret's row only moves down when it would show less than it did. */
+    const below = row.top - box.top;
+    const shown = textBox(view, places)?.top ?? box.top;
+    const isCaret = row.pos === view.state.selection.main.head;
+    const top = isCaret ? Math.max(row.top, shown + Math.min(0, below)) : shown + below;
+    if (top !== row.top) holdRow(view, places, { ...row, top });
+  };
   return () => {
     /* This comes first, since CodeMirror draws only the text that the
        scrollers show. */
     scrollBack(places);
-    if (row && view.state.doc === doc) holdRow(view, places, row);
+    holdBelow();
+    /* An editor that shows again draws its tables anew, and React puts their
+       content in after this. */
+    queueMicrotask(holdBelow);
   };
 }
 

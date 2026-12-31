@@ -60,6 +60,9 @@ export interface PageDraft {
      and the draft doesn't hold the version yet. No save goes out before it
      joins the draft. */
   race?: number;
+  /* The same version once it joined the draft, until a save holds the text it
+     joined. The page's versions don't hold its words before that. */
+  joinedRace?: number;
 }
 
 /* `quota`: storage is full. `unavailable`: this window can't use storage, or
@@ -79,8 +82,9 @@ interface StoredDraft {
   listedIn?: string;
   /* A StoredClash, read by readClash(). */
   clash?: unknown;
-  /* A version, read by isRaced(). */
+  /* Versions, read by isRaced(). */
   race?: unknown;
+  joinedRace?: unknown;
 }
 
 const PREFIX = 'cowork:library-page-draft:';
@@ -241,10 +245,11 @@ function storedDrafts(pageId: string): PageDraft[] {
     for (const { key, baseVersion } of storedKeys(storage, pageId)) {
       const stored = readStored(storage, key);
       if (!stored) continue;
-      const { text, separator, bom, savedAt, listedIn, clash, race } = stored;
+      const { text, separator, bom, savedAt, listedIn, clash, race, joinedRace } = stored;
       drafts.push({
         pageId, baseVersion, text: wellFormed(text), separator, bom, savedAt, ...listedIn !== undefined && { listedIn },
         ...clash !== undefined && { clash: readClash(clash) }, ...isRaced(race, baseVersion) && { race },
+        ...isRaced(joinedRace, baseVersion) && { joinedRace },
       });
     }
   } catch {
@@ -285,6 +290,7 @@ function storeDraft(storage: Storage | null, draft: PageDraft): PageDraftWriteFa
     v: FORMAT, text: draft.text, separator: draft.separator, bom: draft.bom, savedAt: draft.savedAt,
     ...draft.listedIn !== undefined && { listedIn: draft.listedIn },
     ...draft.clash !== undefined && { clash: draft.clash }, ...draft.race !== undefined && { race: draft.race },
+    ...draft.joinedRace !== undefined && { joinedRace: draft.joinedRace },
   };
   try {
     storage.setItem(key, JSON.stringify(stored));

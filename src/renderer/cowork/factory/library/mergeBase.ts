@@ -13,8 +13,8 @@ export interface KnownVersions {
 }
 
 /* The chains of the draft and of the newer version, each from its newest
-   version back to its oldest: every version that the draft holds, and the ones
-   that `newer` was built on. */
+   version back to its oldest: every version that the draft holds, and `newer`
+   with the ones it was built on. */
 interface VersionChains {
   draft: ReadonlySet<number>;
   newer: ReadonlySet<number>;
@@ -35,7 +35,7 @@ function versionChains(
     }
     return chain;
   };
-  return { draft: chainFrom([draftBase, ...known.joined]), newer: chainFrom([newer.base_version]) };
+  return { draft: chainFrom([draftBase, ...known.joined]), newer: new Set([newer.version, ...chainFrom([newer.base_version])]) };
 }
 
 /*
@@ -43,8 +43,9 @@ function versionChains(
  * reads as diff3's base. Each version names the version it was saved from in
  * `base_version`, so the versions form chains back to the page's first one.
  * The walk collects the draft's chain, from the draft's base back through
- * those links, then follows the newer version's chain, from the version it
- * was saved from, to the first version in the draft's chain.
+ * those links, then follows the newer version's chain, from that version
+ * itself, to the first version in the draft's chain. So a version the draft
+ * holds already is its own base, and merging it again changes nothing.
  *
  * That version is the draft's base when the newer version builds on it. It
  * is an older one when the newer version was saved from a version before the

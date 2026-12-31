@@ -148,7 +148,7 @@ const lostMerged = shownTwice('p65');
 const sharedNote: PageSummary = { ...note, page_id: 'note-9', head_version: 1 };
 /* A note whose line breaks are mixed, for a merge no earlier test saved. */
 const mixedBreaks: PageSummary = { ...note, page_id: 'note-2', path: 'note/2026-12-06-fix-login-note-2.md' };
-/* Notes whose pasted or dropped image is still on its way as Merge takes in a newer version. */
+/* Notes whose pasted or dropped image is still on its way as a newer version joins. */
 const pastedThenMerged: PageSummary = { ...note, page_id: 'note-3', path: 'note/2026-12-06-fix-login-note-3.md' };
 const droppedThenMerged: PageSummary = { ...note, page_id: 'note-4', path: 'note/2026-12-06-fix-login-note-4.md' };
 /* Work items' notes an image is pasted into or dropped on in their
@@ -3230,5 +3230,6 @@ it('keeps the base of the page\'s newest edit when the edit it replaced ends aft
   await waitFor(() => expect(state.saves).toHaveLength(1));
   await held.release();
   expect(await screen.findByText('Saved')).toBeInTheDocument();
-  expect(screen.getByTestId('edit-base')).toHaveTextContent('1');
+  /* The first one's save landed as version 2, which the second one's draft builds on now. */
+  expect(screen.getByTestId('edit-base')).toHaveTextContent('2');
 });

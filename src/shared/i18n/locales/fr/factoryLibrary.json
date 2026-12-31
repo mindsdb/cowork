@@ -338,7 +338,7 @@
       "session": "{writer} a enregistré la version {version} pendant que vous écriviez.",
       "external": "Une modification en dehors de Cowork a enregistré la version {version} pendant que vous écriviez.",
       "externalSuspected": "Une modification en dehors de Cowork, peut-être par {writer}, a enregistré la version {version} pendant que vous écriviez.",
-      "user": "Vous avez enregistré la version {version} dans une autre fenêtre pendant que vous écriviez."
+      "user": "Vous avez aussi enregistré la version {version}."
     },
     "line": "{saved} {clash}",
     "clash": {

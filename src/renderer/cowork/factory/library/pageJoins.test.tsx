@@ -29,6 +29,7 @@ vi.mock('./pages', async importOriginal => ({
 const IDLE = 1500;
 const BUILD: PageActor = { kind: 'session', id: 'build' };
 const YOU: PageActor = { kind: 'user', id: 'owner' };
+const OUTSIDE: PageActor = { kind: 'external', id: null };
 
 const ONE = '# Login\n\nThe parser throws.\n\nRetry once.\n';
 /* A change of Build's that the user's own paragraph doesn't touch. */
@@ -589,12 +590,53 @@ describe('a clash', () => {
     /* happy-dom lays nothing out: the text fills a box 300 px high, and the caret's row is 120 px down. */
     view.contentDOM.getBoundingClientRect = () => new DOMRect(0, 0, 300, 300);
     vi.spyOn(view, 'coordsAtPos').mockReturnValue(new DOMRect(0, 120, 1, 20));
+    screen.getByRole('button', { name: button }).focus();
     const scrollIntoView = vi.spyOn(EditorView, 'scrollIntoView');
     onTestFinished(() => scrollIntoView.mockRestore());
     await press(button);
     expect(clashShows()).toBe(0);
     expect(textOf(view)).toBe(text);
     expect(scrollIntoView.mock.calls).toEqual([[view.state.selection.main.head, { y: 'start', yMargin: 120 }]]);
+  });
+
+  it.each<[string, string, number, string]>([
+    ['elsewhere goes to the end of the paragraph when it is off screen', '# ', -500, '# Login\n\nThe parser throws twice.'],
+    ['elsewhere stays when it is on screen', '# ', 120, '# '],
+    ['in the paragraph stays also when it is off screen', '# Login\n\nThe ', -500, '# Login\n\nThe '],
+  ])('a caret %s as the clash closes', async (_name, start, top, before) => {
+    const { view } = await openClash();
+    const caret = start.length;
+    act(() => view.dispatch({ selection: { anchor: caret } }));
+    view.contentDOM.getBoundingClientRect = () => new DOMRect(0, 0, 300, 300);
+    vi.spyOn(view, 'coordsAtPos').mockImplementation(pos => new DOMRect(0, pos === caret ? top : 120, 1, 20));
+    screen.getByRole('button', { name: 'Keep yours' }).focus();
+    const scrollIntoView = vi.spyOn(EditorView, 'scrollIntoView');
+    onTestFinished(() => scrollIntoView.mockRestore());
+    await press('Keep yours');
+    expect(view.state.sliceDoc(0, view.state.selection.main.head)).toBe(before);
+    /* The row that stays in place is the one the caret is on then. */
+    if (start !== before || top > 0) expect(scrollIntoView.mock.calls[0]?.[0]).toBe(before.length);
+  });
+
+  it.each<[string, string, string, string, string]>([
+    ['the user deleted it and Keep yours leaves it out', '', THEIRS, 'Keep yours', '# Login'],
+    ['the user deleted it and Use Build’s brings it back', '', THEIRS, 'Use Build’s', THEIRS.slice(0, THEIRS.indexOf('\n\nRetry'))],
+    ['Build deleted it and Use Build’s takes it out', 'The parser throws twice.', ONE.replace('The parser throws.\n\n', ''), 'Use Build’s', '# Login'],
+  ])('a caret off screen goes to the end of the paragraph, or of the text before it: %s', async (_name, mine, theirs, button, before) => {
+    const { rerender } = render(session());
+    const view = await openEditor();
+    fakeClock();
+    replace(view, 'The parser throws.', mine);
+    store(theirs, BUILD);
+    rerender(session());
+    await settle();
+    expect(clashShows()).toBe(1);
+    const caret = '# '.length;
+    act(() => view.dispatch({ selection: { anchor: caret } }));
+    view.contentDOM.getBoundingClientRect = () => new DOMRect(0, 0, 300, 300);
+    vi.spyOn(view, 'coordsAtPos').mockImplementation(pos => new DOMRect(0, pos === caret ? -500 : 120, 1, 20));
+    await press(button);
+    expect(view.state.sliceDoc(0, view.state.selection.main.head)).toBe(before);
   });
 
   it('says so in amber, after a dot, and in the usual color once it is closed', async () => {
@@ -1437,6 +1479,169 @@ describe('a save whose answer never came', () => {
   });
 });
 
+describe('the save of a closing edit whose answer never came', () => {
+  /* What that edit leaves: its draft on version 1, Build's version 2, and the
+     page's newest version, which holds the draft's text and lacks Build's words. */
+  function leaveLostSave(theirs = TWO) {
+    storeDraft(MINE);
+    store(theirs, BUILD, 1);
+    store(MINE, YOU, 1);
+  }
+
+  it.each<[string, (edit: ReactNode) => ReactNode]>([
+    ['', edit => edit],
+    [' in strict mode', edit => <StrictMode>{edit}</StrictMode>],
+  ])('has the page’s next edit join the version it raced, with no line, and save both%s', async (_, wrap) => {
+    leaveLostSave();
+    readAgain();
+    render(wrap(session()));
+    expect(notices()).toBe('');
+    fakeClock();
+    await settle();
+    const view = openEditorNow();
+    expect(textOf(view)).toBe(BOTH);
+    expect(base()).toBe('3');
+    expect(notices()).toBe('');
+    await pause(IDLE);
+    expect(saves).toEqual([{ base: 3, body: BOTH }]);
+    expect(title()).toBe('Saved');
+    expect(draft()).toBeNull();
+  });
+
+  it('joins that version from a list that doesn’t hold the save yet', async () => {
+    leaveLostSave();
+    readAgain();
+    const [, build, first] = library.map(({ body_markdown: _, ...version }) => version).reverse();
+    vi.mocked(listVersions).mockResolvedValue([build, first]);
+    render(<StrictMode>{session()}</StrictMode>);
+    fakeClock();
+    await settle();
+    expect(textOf(openEditorNow())).toBe(BOTH);
+    expect(clashShows()).toBe(0);
+  });
+
+  it('opens at once, and joins that version when the list arrives', async () => {
+    leaveLostSave();
+    readAgain();
+    failing.list = true;
+    render(session());
+    fakeClock();
+    await settle();
+    const view = openEditorNow();
+    expect(textOf(view)).toBe(MINE);
+    expect(title()).toBe('Saved');
+    expect(draft()).toMatchObject({ baseVersion: 3, text: MINE, race: 2 });
+    /* What the user types waits for that version too. */
+    append(view, 'More.\n');
+    await pause(IDLE);
+    expect(saves).toEqual([]);
+    failing.list = false;
+    await press('Retry');
+    await settle();
+    expect(textOf(view)).toBe(BOTH + 'More.\n');
+    await pause(IDLE);
+    expect(saves).toEqual([{ base: 3, body: BOTH + 'More.\n' }]);
+  });
+
+  it('clashes with a version it raced that changed the same paragraph', async () => {
+    leaveLostSave(REWORDED);
+    readAgain();
+    render(session());
+    await openEditor();
+    await waitFor(() => expect(clashShows()).toBe(1));
+    expect(notices()).toBe('');
+    expect(draft()).toMatchObject({ baseVersion: 3, text: MINE, clash: { version: 2 } });
+  });
+
+  it('joins nothing when no version came between', async () => {
+    storeDraft(MINE);
+    store(MINE, YOU, 1);
+    readAgain();
+    render(session());
+    fakeClock();
+    await settle();
+    await pause(IDLE);
+    expect(textOf(openEditorNow())).toBe(MINE);
+    expect(title()).toBe('Saved');
+    expect(draft()).toBeNull();
+    expect(saves).toEqual([]);
+  });
+
+  it('joins nothing on a page with no draft left', async () => {
+    leaveLostSave();
+    clearPageDraft(page.page_id);
+    readAgain();
+    render(session());
+    fakeClock();
+    await settle();
+    await pause(IDLE);
+    expect(textOf(openEditorNow())).toBe(MINE);
+    expect(saves).toEqual([]);
+  });
+
+  it('keeps the draft for the next edit when a to-do’s Start finds the save first', async () => {
+    leaveLostSave();
+    expect(await saveOpenPageEdit(page.page_id)).toBe(true);
+    expect(draft()).toMatchObject({ baseVersion: 1, text: MINE });
+    readAgain();
+    render(session());
+    await waitFor(() => expect(textOf(openEditorNow())).toBe(BOTH));
+  });
+
+  it('is found by an edit that opened on the page from before it, whose line then goes', async () => {
+    storeDraft(MINE);
+    const { rerender } = render(session());
+    await openEditor();
+    expect(notices()).toMatch(/^Unsaved draft restored from/);
+    fakeClock();
+    store(TWO, BUILD, 1);
+    store(MINE, YOU, 1);
+    rerender(session());
+    await settle();
+    expect(notices()).toBe('');
+    expect(textOf(openEditorNow())).toBe(BOTH);
+    await pause(IDLE);
+    expect(saves).toEqual([{ base: 3, body: BOTH }]);
+  });
+
+  it('never clashes with what the user typed in the next edit before it landed', async () => {
+    storeDraft(MINE);
+    const { rerender } = render(session());
+    const view = await openEditor();
+    fakeClock();
+    replace(view, 'throws twice.', 'throws three times.');
+    store(TWO, BUILD, 1);
+    store(MINE, YOU, 1);
+    rerender(session());
+    await settle();
+    expect(clashShows()).toBe(0);
+    await pause(IDLE);
+    expect(saves).toEqual([{ base: 3, body: TWO.replace('throws.', 'throws three times.') }]);
+  });
+
+  it('saves the version that joined the restored draft before it landed over that one', async () => {
+    storeDraft(MINE);
+    const { rerender } = render(session());
+    const view = await openEditor();
+    fakeClock();
+    store(TWO, BUILD, 1);
+    rerender(session());
+    await settle();
+    expect(textOf(view)).toBe(BOTH);
+    expect(notices()).toMatch(/^Unsaved draft restored from/);
+    const landed = Date.now();
+    store(MINE, YOU, 1);
+    rerender(session());
+    await settle();
+    expect(notices()).toBe('');
+    expect(title()).toBe('Saving…');
+    expect(draft()).toMatchObject({ baseVersion: 3, text: BOTH });
+    expect(draft()!.savedAt).toBeGreaterThan(landed - 10_000);
+    await pause(IDLE);
+    expect(saves).toEqual([{ base: 3, body: BOTH }]);
+  });
+});
+
 describe('a save whose answer never came, after a read that failed', () => {
   it('takes the line about the failed read away once it is found to be that save', async () => {
     const { rerender } = render(session());
@@ -1909,6 +2114,50 @@ describe('a save the user asks for', () => {
     expect(head().body_markdown).toBe(BOTH);
   });
 
+  /* The page opens on the user's save, as after a restart, and Build saves
+     while the version list can't be read. */
+  async function savesUnlisted(body: string, from: number) {
+    store(MINE, YOU);
+    readAgain();
+    const { rerender } = render(session());
+    await openEditor();
+    failing.list = true;
+    store(body, BUILD, from);
+    rerender(session({ visible: false }));
+    await settle();
+    return { list: async () => {
+      failing.list = false;
+      rerender(session({ visible: false, connected: false }));
+      rerender(session({ visible: false }));
+      await settle();
+    } };
+  }
+
+  async function answers() {
+    let saved: boolean | null = null;
+    let stored: StoredEdit | null = null;
+    await act(async () => {
+      stored = await storeOpenPageEdit(page.page_id);
+      saved = await saveOpenPageEdit(page.page_id);
+    });
+    return { saved, stored };
+  }
+
+  it('answers that a newer version waits while the version list doesn’t hold that one yet', async () => {
+    const { list } = await savesUnlisted(BOTH, 2);
+    expect(await answers()).toMatchObject({ saved: false, stored: { save: 'newer' } });
+    await list();
+    expect(await answers()).toMatchObject({ saved: true, stored: { save: 'saved' } });
+    expect(saves).toEqual([]);
+  });
+
+  it('goes on answering so when the list says that version lacks the user’s save', async () => {
+    const { list } = await savesUnlisted(TWO, 1);
+    expect(await answers()).toMatchObject({ saved: false, stored: { save: 'newer' } });
+    await list();
+    expect(await answers()).toMatchObject({ saved: false, stored: { save: 'newer' } });
+  });
+
   it('has a to-do’s Start answer false while the page lacks the words of its save', async () => {
     expect(await saveWhile(() => saveOpenPageEdit(page.page_id), TWO, 1, { visible: false })).toBe(false);
     expect(head().body_markdown).toBe(TWO);
@@ -2105,6 +2354,78 @@ describe('a restored draft', () => {
     expect(saves).toEqual([{ base: 3, body: BOTH + 'More.\n' }]);
   });
 
+  /* The user's save made version 3 from 1, over Build's version 2. */
+  function storeRace(text: string, theirs = TWO) {
+    store(theirs, BUILD, 1);
+    store(MINE, YOU, 1);
+    storeDraft(text, { baseVersion: 3, race: 2 });
+  }
+
+  it('is no unsaved draft when its base holds its text, so the version that save raced joins with no line', async () => {
+    storeRace(MINE);
+    readAgain();
+    render(session());
+    expect(notices()).toBe('');
+    fakeClock();
+    await settle();
+    expect(textOf(openEditorNow())).toBe(BOTH);
+    expect(notices()).toBe('');
+    expect(title()).toBe('Saving…');
+    await pause(IDLE);
+    expect(saves).toEqual([{ base: 3, body: BOTH }]);
+    expect(draft()).toBeNull();
+  });
+
+  it('is none on a page that moved on since either, and takes both versions in', async () => {
+    storeRace(MINE);
+    store(MINE + 'Then report.\n', BUILD);
+    readAgain();
+    render(session());
+    fakeClock();
+    await settle();
+    expect(textOf(openEditorNow())).toBe(BOTH + 'Then report.\n');
+    expect(notices()).toBe('');
+    await pause(IDLE);
+    expect(saves).toEqual([{ base: 4, body: BOTH + 'Then report.\n' }]);
+  });
+
+  it('writes nothing when the version its save raced has nothing it lacks', async () => {
+    storeRace(MINE, MINE);
+    readAgain();
+    render(session());
+    fakeClock();
+    await settle();
+    await pause(5 * IDLE);
+    expect(saves).toEqual([]);
+    expect(draft()).toBeNull();
+    expect(title()).toBe('Saved');
+  });
+
+  it('keeps its line and Discard when the user typed since the save that raced', async () => {
+    storeRace(MINE + 'More.\n');
+    store(MINE + 'Then report.\n', BUILD);
+    readAgain();
+    render(session());
+    fakeClock();
+    await settle();
+    expect(notices()).toMatch(/^Unsaved draft restored from .*Discard$/);
+    await pause(5 * IDLE);
+    expect(saves).toEqual([]);
+  });
+
+  it('keeps its line when the version it stands on can’t be read, so nothing says that its text is saved', async () => {
+    storeRace(MINE);
+    store(MINE + 'Then report.\n', BUILD);
+    readAgain();
+    failing.versions = [3];
+    render(session());
+    fakeClock();
+    await settle();
+    expect(notices()).toMatch(/^Unsaved draft restored from .*Discard/);
+    await pause(5 * IDLE);
+    expect(saves).toEqual([]);
+  });
+
   it('shows its own clash first, and then takes in the version saved since', async () => {
     const first = await openClash();
     first.unmount();
@@ -2140,6 +2461,21 @@ describe('a restored draft', () => {
     await press('Use Build’s');
     expect(textOf(view)).toBe(THEIRS);
   });
+
+  it('tells a screen reader of its damaged clash, also while the page can’t be read to show it', async () => {
+    store(THEIRS, BUILD);
+    page = { ...page, version: 2, head_version: 2, body_markdown: THEIRS };
+    storeDraft(BOTH, { clash: 'damaged' });
+    failing.versions = [1, 2];
+    failing.list = true;
+    render(session());
+    await openEditor();
+    await waitFor(() => expect(notices()).toMatch(/Couldn't load the versions to merge\./));
+    expect(clashShows()).toBe(0);
+    expect(title()).toBe('Not saved: waits on the clash');
+    expect(screen.getByTestId('spoken').textContent)
+      .toBe('A newer version changed a paragraph that you also changed. The page isn’t saved until you choose which text stays.');
+  });
 });
 
 describe('Discard', () => {
@@ -2164,7 +2500,7 @@ describe('Discard', () => {
     await openEditor();
     await waitFor(() => expect(clashShows()).toBe(1));
     /* The page moved on, and the window only knows the number. */
-    store(THEIRS + 'Then report.\n', YOU, 1);
+    store(THEIRS + 'Then report.\n', YOU);
     rerender(session());
     await settle();
     await press('Discard');
@@ -2186,6 +2522,129 @@ describe('Discard', () => {
     append(view, 'Mine.\n');
     await pause(IDLE);
     expect(saves).toEqual([{ base: 4, body: ONE + 'A later one.\nMine.\n' }]);
+  });
+
+  /* The user's save made version 3 from 1, over Build's version 2, and the
+     user typed on. */
+  async function openRacedDraft(
+    waitsOn: { race?: number; joinedRace?: number; clash?: StoredClash }, { theirs = TWO, text = MINE + 'More.\n' } = {},
+  ) {
+    store(theirs, BUILD, 1);
+    store(MINE, YOU, 1);
+    storeDraft(text, { baseVersion: 3, ...waitsOn });
+    readAgain();
+    const shown = render(session());
+    await openEditor();
+    fakeClock();
+    await settle();
+    expect(notices()).toMatch(/^Unsaved draft restored from .*Discard/);
+    return shown;
+  }
+
+  it('joins the version that the user’s save raced again, and saves both', async () => {
+    await openRacedDraft({ race: 2 });
+    expect(textOf(openEditorNow())).toBe(BOTH + 'More.\n');
+    await press('Discard');
+    await settle();
+    expect(textOf(openEditorNow())).toBe(BOTH);
+    expect(notices()).toBe('');
+    await pause(IDLE);
+    expect(saves).toEqual([{ base: 3, body: BOTH }]);
+  });
+
+  it('holds the user’s saved text until that version can be read', async () => {
+    failing.versions = [2];
+    await openRacedDraft({ race: 2 });
+    await press('Discard');
+    await settle();
+    expect(textOf(openEditorNow())).toBe(MINE);
+    expect(notices()).toMatch(/^Couldn't load the versions to merge\./);
+    failing.versions = [];
+    await press('Retry');
+    await settle();
+    expect(textOf(openEditorNow())).toBe(BOTH);
+  });
+
+  it('opens the clash with that version again', async () => {
+    const parts = [{ theirs: { from: 3, to: 3 }, base: 'The parser throws.\n' }];
+    await openRacedDraft({ joinedRace: 2, clash: { version: 2, parts } }, { theirs: REWORDED });
+    expect(clashShows()).toBe(1);
+    await press('Discard');
+    await settle();
+    expect(textOf(openEditorNow())).toBe(MINE);
+    expect(clashShows()).toBe(1);
+    expect(draft()).toMatchObject({ baseVersion: 3, text: MINE, clash: { version: 2 } });
+  });
+
+  it('stands when the save it dropped lands later', async () => {
+    storeDraft(MINE);
+    const { rerender } = render(session());
+    await openEditor();
+    fakeClock();
+    await press('Discard');
+    await settle();
+    store(MINE, YOU, 1);
+    rerender(session());
+    await settle();
+    expect(textOf(openEditorNow())).toBe(ONE);
+    await pause(IDLE);
+    expect(saves).toEqual([{ base: 2, body: ONE }]);
+  });
+
+  it.each<[string, () => void]>([
+    ['an agent brings the page to', () => { store(MINE, BUILD, 1); }],
+    ['an edit outside the app brings the page to', () => { store(MINE, OUTSIDE, 1); }],
+    ['the user restores', () => {
+      store(MINE, YOU, 1);
+      library.push({ ...head(), restored_from: 1 });
+      library.splice(-2, 1);
+    }],
+  ])('takes in the same text that %s later', async (_name, write) => {
+    storeDraft(MINE);
+    const { rerender } = render(session());
+    await openEditor();
+    fakeClock();
+    await press('Discard');
+    await settle();
+    write();
+    rerender(session());
+    await settle();
+    expect(textOf(openEditorNow())).toBe(MINE);
+    await pause(IDLE);
+    expect(saves).toEqual([]);
+  });
+
+  it('joins that version again after it joined a draft that no save holds yet', async () => {
+    await openRacedDraft({ joinedRace: 2 }, { text: BOTH + 'More.\n' });
+    await press('Discard');
+    await settle();
+    expect(textOf(openEditorNow())).toBe(BOTH);
+    await pause(IDLE);
+    expect(saves).toEqual([{ base: 3, body: BOTH }]);
+  });
+
+  it('opens the user’s save as it is once the user dealt with the version it raced', async () => {
+    await openRacedDraft({});
+    await press('Discard');
+    await settle();
+    expect(textOf(openEditorNow())).toBe(MINE);
+    await pause(IDLE);
+    expect(saves).toEqual([]);
+    expect(draft()).toBeNull();
+  });
+
+  it('leaves out that version when the newest one was built on it', async () => {
+    const { rerender } = await openRacedDraft({ race: 2 });
+    store(TWO.replace('Retry twice.', 'Retry until it works.'), BUILD, 2);
+    rerender(session());
+    await settle();
+    await press('Discard');
+    await settle();
+    expect(textOf(openEditorNow())).toBe(TWO.replace('Retry twice.', 'Retry until it works.'));
+    expect(clashShows()).toBe(0);
+    await pause(IDLE);
+    expect(saves).toEqual([]);
+    expect(draft()).toBeNull();
   });
 
   it('opens the text the window holds when the newest version can’t be read', async () => {

@@ -152,8 +152,8 @@ function sidecar(page: PageSummary, bodies: string[], fileState: PageFileState =
     reads,
     answers,
     file,
-    write: (body: string, base: number | null = head().version) => {
-      versions.push({ version: head().version + 1, body, actor: BUILD, base });
+    write: (body: string, base: number | null = head().version, actor: PageActor = BUILD) => {
+      versions.push({ version: head().version + 1, body, actor, base });
     },
   };
 }
@@ -580,7 +580,7 @@ it('creates no ticket while the edit that just closed can’t save', async () =>
 /* Lands each save and loses its answer. */
 function loseAnswers(state: ReturnType<typeof sidecar>) {
   state.answers.save = save => {
-    state.write(save.body_markdown, save.base_version);
+    state.write(save.body_markdown, save.base_version, YOU);
     return json({}, 500);
   };
 }

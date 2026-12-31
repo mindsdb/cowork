@@ -68,7 +68,7 @@ describe('the clash line', () => {
       'an edit outside the app, by a session that may have made it', saved({ kind: 'external', id: 'build-1', name: 'Build' }),
       'An edit outside Cowork, possibly by Build, saved version 6 while you were typing.', 'Use the outside edit',
     ],
-    ['the user in another window', saved({ kind: 'user', id: null }), 'You saved version 6 in another window while you were typing.', 'Use version 6'],
+    ['the user outside this edit', saved({ kind: 'user', id: null }), 'You also saved version 6.', 'Use version 6'],
   ])('names %s and that side’s button', (_name, version, words, use) => {
     expect(line({ version })).toBe(`${words} Its change to this paragraph clashes with yours.`);
     expect(screen.getAllByRole('button').map(button => button.textContent)).toEqual(['Show diff', 'Keep yours', use]);

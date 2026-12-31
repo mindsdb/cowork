@@ -10,8 +10,8 @@ import { clearPageDraft, flushPageDrafts, forgetPageDrafts, readPageDraft, type 
 import type { PageSave, PageVersion } from './pages';
 import { threeWayMerge, type MergeClash } from './threeWayMerge';
 import {
-  recordLandedSave, settledPageSaves, usePageSave, type DraftFile, type DraftJoin, type SaveOutcome, type UsePageSave,
-  type UsePageSaveOptions,
+  recordLandedSave, settledPageSaves, usePageSave, type DraftFile, type DraftJoin, type PageSaveNow, type SaveOutcome,
+  type UsePageSave, type UsePageSaveOptions,
 } from './usePageSave';
 
 vi.mock('../../api', () => ({ authFetch: vi.fn(), BASE: 'http://localhost/api/v1' }));
@@ -901,8 +901,8 @@ it('says the draft isn\'t kept each time storage refuses it, after a save and in
   expect(second.result.current.draftFailure).toBe('unavailable');
 });
 
-it('leaves the draft of an editor reopened while the last one\'s save was on its way, and counts that save as the window\'s own', async () => {
-  answers = ['hold', created(7, 6)];
+it('puts the draft of an editor reopened while the last one\'s save was on its way on that save, and counts it as the window\'s own', async () => {
+  answers = ['hold', created(7)];
   const first = render();
   edit(first.result, 'Typed first');
   first.unmount();
@@ -913,11 +913,11 @@ it('leaves the draft of an editor reopened while the last one\'s save was on its
   edit(second.result, 'Typed first, then more');
   await act(async () => { held[0](created(6)); });
   await vi.waitFor(() => expect([...second.result.current.ownVersions]).toEqual([6]));
-  expect(readPageDraft(PAGE)).toMatchObject({ baseVersion: 5, text: 'Typed first, then more' });
+  expect(readPageDraft(PAGE)).toMatchObject({ baseVersion: 6, text: 'Typed first, then more' });
   expect(second.result.current.state).toEqual({ kind: 'unsaved' });
 
   await act(() => second.result.current.save());
-  expect(posts()[1]).toEqual({ base_version: 5, body_markdown: 'Typed first, then more' });
+  expect(posts()[1]).toEqual({ base_version: 6, body_markdown: 'Typed first, then more' });
   expect(second.result.current.race).toBeNull();
   expect([...second.result.current.ownVersions]).toEqual([6, 7]);
   expect(readPageDraft(PAGE)).toBeNull();
@@ -1061,7 +1061,7 @@ it('saves the text again when an older change of it lands late, over the version
   expect(result.current.state).toEqual({ kind: 'saved', version: 8 });
 });
 
-it('brings back neither the race nor the last save of a landed save when its answer comes after the page moved on', async () => {
+it('takes neither the race nor the base from a landed save when its answer comes after the page moved on', async () => {
   answers = ['hold'];
   const { result } = render();
   edit(result, 'Draft');
@@ -1077,8 +1077,8 @@ it('brings back neither the race nor the last save of a landed save when its ans
     held[0](created(7, 6));
     await saving;
   });
-  expect(result.current.race).toBeNull();
-  expect(result.current.state).toEqual({ kind: 'clean' });
+  /* The race waits to join the version that opened, and names no older save. */
+  expect(result.current.race).toEqual({ first: 6, second: 8 });
   expect(result.current.baseVersion).toBe(8);
 });
 
@@ -1579,7 +1579,7 @@ it('gives no race to the next editor where that one holds the other version alre
   const { result } = render();
   join(result, 6, 'Build', 'Mine and Build');
   await act(async () => { held[0](created(7, 6)); });
-  expect(result.current.now()).toMatchObject({ race: null, baseVersion: 6 });
+  expect(result.current.now()).toMatchObject({ race: null, baseVersion: 7 });
 });
 
 it('gives no race to the next editor where the other version is an earlier closing save of the window', async () => {
@@ -1593,8 +1593,144 @@ it('gives no race to the next editor where the other version is an earlier closi
   const { result } = render();
   await act(async () => { held[0](created(6)); });
   await act(async () => { held[1](created(7, 6)); });
-  expect(result.current.now()).toMatchObject({ race: null, baseVersion: 5 });
+  expect(result.current.now()).toMatchObject({ race: null, baseVersion: 7 });
   expect([...result.current.ownVersions]).toEqual([6, 7]);
+});
+
+it('saves the open editor\'s saved text again once a closing save lands over it', async () => {
+  answers = ['hold', created(6), created(8)];
+  const first = render();
+  edit(first.result, 'Mine');
+  first.unmount();
+  const { result } = render({ idleMs: 1500 });
+  edit(result, 'Mine, and more');
+  await act(() => result.current.save());
+  expect(result.current.state).toEqual({ kind: 'saved', version: 6 });
+  await act(async () => { held[0](created(7, 6)); });
+  expect(result.current.now()).toMatchObject({ state: { kind: 'unsaved' }, baseVersion: 7, stored: { version: 7, body: 'Mine' }, race: null });
+  expect(readPageDraft(PAGE)).toMatchObject({ baseVersion: 7, text: 'Mine, and more' });
+  await wait(1500);
+  expect(posts()[2]).toEqual({ base_version: 7, body_markdown: 'Mine, and more' });
+  expect(readPageDraft(PAGE)).toBeNull();
+});
+
+it('waits for no save of the window\'s own after Discard opened an older version, and counts it as no race', async () => {
+  answers = ['hold', created(7, 6)];
+  const first = render();
+  edit(first.result, 'Mine');
+  first.unmount();
+  const { result } = render({ isRestored: true, idleMs: 1500, getHeadVersion: () => 6 });
+  await act(async () => { held[0](created(6)); });
+  text = 'Page';
+  act(() => result.current.discard(5, 'Page'));
+  edit(result, 'Page, and more');
+  await wait(1500);
+  expect(posts()[1]).toEqual({ base_version: 5, body_markdown: 'Page, and more' });
+  expect(result.current.now()).toMatchObject({ state: { kind: 'saved', version: 7 }, race: null });
+});
+
+it('has nothing to save once a closing save lands with the text the open editor saved', async () => {
+  answers = ['hold', created(6)];
+  const first = render();
+  edit(first.result, 'Mine');
+  first.unmount();
+  const { result } = render();
+  edit(result, 'Mine');
+  await act(() => result.current.save());
+  await act(async () => { held[0](created(7, 6)); });
+  expect(result.current.now()).toMatchObject({ state: { kind: 'clean' }, baseVersion: 7 });
+  expect(readPageDraft(PAGE)).toBeNull();
+});
+
+it('keeps the open editor\'s own base where a closing save turns out to be older than it', async () => {
+  answers = ['hold', created(7)];
+  const first = render();
+  edit(first.result, 'Mine');
+  first.unmount();
+  const { result } = render();
+  edit(result, 'Mine, and more');
+  await act(() => result.current.save());
+  await act(async () => { held[0](created(6)); });
+  expect(result.current.now()).toMatchObject({ state: { kind: 'saved', version: 7 }, baseVersion: 7, stored: { version: 7, body: 'Mine, and more' } });
+  expect(readPageDraft(PAGE)).toBeNull();
+});
+
+it('still holds the version it stood on once a closing save lands, so a later version merges over that one', async () => {
+  answers = ['hold'];
+  const first = render();
+  edit(first.result, 'Mine');
+  first.unmount();
+  const { result } = render({ isRestored: true });
+  text = 'Build';
+  act(() => result.current.discard(6, 'Build'));
+  await act(async () => { held[0](created(7, 6)); });
+  const versions = [listed(8, 6), listed(7, 5), listed(6, 5), listed(5, null)];
+  expect(mergeBase(versions, 7, versions[0], result.current.now())).toBe(6);
+});
+
+it('leaves an untouched restored draft to the user when a closing save lands as another text', async () => {
+  answers = ['hold', 'hold'];
+  const first = render({ baseBody: 'Page' });
+  edit(first.result, 'Mine');
+  act(() => { void first.result.current.save(); });
+  edit(first.result, 'Mine, and more');
+  first.unmount();
+  const { result } = render({ baseBody: 'Page', isRestored: true, idleMs: 1500 });
+  await act(async () => { held[0](created(6)); });
+  await vi.waitFor(() => expect(posts()).toHaveLength(2));
+  expect(result.current.now()).toMatchObject({ state: { kind: 'clean' }, baseVersion: 6 });
+  await wait(1500);
+  /* The second post is the closed editor's own. */
+  expect(posts()).toHaveLength(2);
+  expect(readPageDraft(PAGE)).toMatchObject({ baseVersion: 5, text: 'Mine, and more' });
+  await act(async () => { held[1](created(7)); });
+});
+
+it('leaves the draft of an editor that opened and closed before a closing save lands', async () => {
+  answers = ['hold'];
+  const first = render();
+  edit(first.result, 'Mine');
+  first.unmount();
+  const second = render({ isRestored: true });
+  edit(second.result, 'Mine, and more');
+  join(second.result, 6, 'Build', 'Mine, and more', { clashes: [FIRST] });
+  second.unmount();
+  const kept = readPageDraft(PAGE);
+  expect(kept).toMatchObject({ baseVersion: 6, text: 'Mine, and more', clash: { version: 6 } });
+  await act(async () => { held[0](created(7, 6)); });
+  await settledPageSaves(PAGE);
+  expect(readPageDraft(PAGE)).toEqual(kept);
+});
+
+it('keeps the race of a closing save that lands after the page\'s next editor saved the same text and closed', async () => {
+  answers = ['hold', created(6)];
+  const first = render();
+  edit(first.result, 'Mine');
+  first.unmount();
+  const second = render({ isRestored: true });
+  edit(second.result, 'Mine');
+  second.unmount();
+  await vi.waitFor(() => expect(readPageDraft(PAGE)).toBeNull());
+  await act(async () => { held[0](created(8, 7)); });
+  await settledPageSaves(PAGE);
+  expect(readPageDraft(PAGE)).toMatchObject({ baseVersion: 8, text: 'Mine', race: 7 });
+});
+
+it('takes a restored draft for a save only where it can have been one and the page holds its text', () => {
+  text = 'Mine';
+  expect(render({ isRestored: true, race: 4 }).result.current.takeLost(6, 'Mine')).toBe(false);
+  expect(render({ isRestored: true, clash: { version: 5, parts: [FIRST] } }).result.current.takeLost(6, 'Mine')).toBe(false);
+  const { result } = render({ isRestored: true });
+  expect(result.current.takeLost(6, 'Another text')).toBe(false);
+  expect(result.current.takeLost(5, 'Mine')).toBe(false);
+  act(() => { expect(result.current.takeLost(6, 'Mine')).toBe(true); });
+  expect(result.current.now()).toMatchObject({ state: { kind: 'saved', version: 6 }, baseVersion: 6, race: null });
+});
+
+it('takes no text for a save of its own when the page opened with no draft', () => {
+  text = 'Page';
+  const { result } = render({ baseBody: 'Page' });
+  expect(result.current.takeLost(6, 'Page')).toBe(false);
 });
 
 it('still waits for a raced version after another one joined', async () => {
@@ -1687,20 +1823,20 @@ it('keeps the draft and its clash when the user types back to the newer version\
 });
 
 it('opens a stored version on Discard with no draft, no hold and nothing joined, and saves the next change on it', async () => {
-  answers = [created(7, 6), created(9)];
+  answers = [created(6), created(9)];
   let head = 5;
   const { result } = render({ idleMs: 1500, getHeadVersion: () => head });
   edit(result, 'Mine');
   await act(() => result.current.save());
-  join(result, 6, 'Build', 'Mine and Build', { clashes: [FIRST] });
+  join(result, 7, 'Build', 'Mine and Build', { clashes: [FIRST] });
   head = 8;
   text = 'One\r\nTwo';
   act(() => result.current.discard(8, '\uFEFFOne\r\nTwo'));
   expect(result.current.now()).toMatchObject({
     state: { kind: 'clean' }, baseVersion: 8, stored: { version: 8, body: '\uFEFFOne\r\nTwo' }, race: null, clash: null,
   });
-  /* Version 9 is built on version 6, whose changes the discarded draft held. */
-  expect(mergeBase([listed(9, 6), listed(8, 5), listed(6, 5), listed(5, null)], 8, listed(9, 6), result.current.now())).toBe(5);
+  /* Version 9 is built on version 7, whose changes the discarded draft held. */
+  expect(mergeBase([listed(9, 7), listed(8, 5), listed(7, 5), listed(5, null)], 8, listed(9, 7), result.current.now())).toBe(5);
   expect(draftKeys()).toEqual([]);
   await wait(1500);
   expect(posts()).toHaveLength(1);
@@ -1719,16 +1855,121 @@ it('drops the stored draft of a restored one that clashes on Discard, though the
   expect(result.current.now()).toMatchObject({ state: { kind: 'clean' }, clash: null, baseVersion: 6 });
 });
 
-it('ends the hold of an unjoined race on Discard', async () => {
+it('holds every save after Discard until the version that the user\'s save raced joins again', async () => {
+  answers = [created(8)];
+  text = 'Mine, and more';
+  const { result } = render({ baseVersion: 7, race: 6, idleMs: 1500, getHeadVersion: () => 7 });
+  text = 'Mine';
+  act(() => result.current.discard(7, 'Mine'));
+  expect(result.current.now()).toMatchObject({ race: { first: 6, second: 7 }, baseVersion: 7, stored: { version: 7, body: 'Mine' } });
+  expect(storedDraft(7)).toMatchObject({ text: 'Mine', race: 6 });
+  await act(() => result.current.save());
+  expect(posts()).toEqual([]);
+  join(result, 6, 'Build', 'Mine and Build');
+  await wait(1500);
+  expect(posts()).toEqual([{ base_version: 7, body_markdown: 'Mine and Build' }]);
+});
+
+/* The user's save made version 7 over Build's version 6. */
+async function raced(): Promise<Rendered> {
   answers = [created(7, 6), created(8)];
-  const { result } = render({ idleMs: 1500 });
+  const { result } = render();
   edit(result, 'Mine');
   await act(() => result.current.save());
+  return result;
+}
+
+it.each<[string, () => Rendered | Promise<Rendered>]>([
+  ['in this edit', async () => {
+    const result = await raced();
+    join(result, 6, 'Build', 'Mine and Build');
+    expect(storedDraft(7)).toMatchObject({ joinedRace: 6 });
+    return result;
+  }],
+  ['with a clash', () => {
+    const { result } = render({ baseVersion: 7, race: 6 });
+    join(result, 6, 'Build', 'Mine', { clashes: [FIRST] });
+    expect(storedDraft(7)).toMatchObject({ joinedRace: 6, clash: { version: 6 } });
+    return result;
+  }],
+  ['in the edit that left the draft', () => render({ baseVersion: 7, joinedRace: 6, isRestored: true }).result],
+  ['after the closing save of the edit before, which the page lists later', async () => {
+    answers = ['hold'];
+    const first = render();
+    edit(first.result, 'Mine');
+    first.unmount();
+    const { result } = render({ isRestored: true });
+    await act(async () => { held[0](created(7, 6)); });
+    join(result, 6, 'Build', 'Mine and Build', { restored: true });
+    act(() => { expect(result.current.takeLost(7, 'Mine')).toBe(true); });
+    return result;
+  }],
+])('joins a raced version again after Discard when it joined %s and no save holds it', async (_name, open) => {
+  const result = await open();
+  text = 'Mine';
   act(() => result.current.discard(7, 'Mine'));
-  expect(result.current.now()).toMatchObject({ race: null, state: { kind: 'saved', version: 7 } });
-  edit(result, 'Mine again');
-  await wait(1500);
-  expect(posts()).toHaveLength(2);
+  expect(result.current.now()).toMatchObject({ race: { first: 6, second: 7 }, clash: null, baseVersion: 7 });
+  expect(storedDraft(7)).toMatchObject({ text: 'Mine', race: 6 });
+  expect(storedDraft(7)).not.toHaveProperty('joinedRace');
+});
+
+it.each<[string, () => Promise<Rendered>]>([
+  ['a save holds it', async () => {
+    const result = await raced();
+    join(result, 6, 'Build', 'Mine and Build');
+    await act(() => result.current.save());
+    return result;
+  }],
+  ['a save of the restored draft holds it', async () => {
+    answers = [created(8)];
+    const { result } = render({ baseVersion: 7, race: 6, isRestored: true });
+    join(result, 6, 'Build', 'Mine and Build', { restored: true });
+    edit(result, 'Mine and Build');
+    await act(() => result.current.save());
+    return result;
+  }],
+  ['it left nothing to save', async () => {
+    const result = await raced();
+    join(result, 6, 'Build', 'Mine');
+    return result;
+  }],
+  ['the user took its words out again', async () => {
+    const result = await raced();
+    join(result, 6, 'Build', 'Mine and Build');
+    edit(result, 'Mine');
+    return result;
+  }],
+  ['the closing save of the edit before holds it', async () => {
+    answers = ['hold'];
+    const first = render({ baseVersion: 7, race: 6 });
+    join(first.result, 6, 'Build', 'Mine and Build');
+    first.unmount();
+    const { result } = render({ baseVersion: 7, joinedRace: 6, isRestored: true });
+    await act(async () => { held[0](created(8)); });
+    return result;
+  }],
+])('leaves a raced version alone on Discard once %s', async (_name, open) => {
+  const result = await open();
+  edit(result, 'Something else');
+  const { baseVersion } = result.current;
+  await wait(400);
+  expect(storedDraft(baseVersion)).toMatchObject({ text: 'Something else' });
+  expect(storedDraft(baseVersion)).not.toHaveProperty('joinedRace');
+  text = 'Page';
+  act(() => result.current.discard(baseVersion, 'Page'));
+  expect(result.current.race).toBeNull();
+});
+
+it('joins a version from the lost save it was built on', async () => {
+  answers = [created(8, 7)];
+  text = 'Mine';
+  const { result } = render({ isRestored: true });
+  edit(result, 'Mine, and more');
+  await act(() => result.current.save());
+  act(() => { expect(result.current.takeLost(6, 'Mine')).toBe(true); });
+  const versions = [listed(8, 5), listed(7, 6), listed(6, 5), listed(5, null)];
+  expect(result.current.race).toEqual({ first: 7, second: 8 });
+  expect(mergeBase(versions, 8, listed(7, 6), result.current.now())).toBe(6);
 });
 
 it('never sends a discarded lost post again, and saves the opened text over it when it landed after all', async () => {
@@ -1837,6 +2078,33 @@ it('keeps a later lost post to send again when a version shows that an earlier o
   await act(() => result.current.retry());
   expect(sent()[2]).toEqual(sent()[1]);
   expect(result.current.state).toEqual({ kind: 'saved', version: 8 });
+});
+
+it.each<[string, number, PageSaveNow['race']]>([
+  ['nothing when that one replaced its own base', 6, null],
+  ['the version that one replaced', 7, { first: 6, second: 8 }],
+])('races, once the version a save replaced turns out to be a lost post, %s', async (_name, lost, race) => {
+  answers = [created(lost + 1, lost)];
+  text = 'Mine';
+  const { result } = render({ isRestored: true });
+  edit(result, 'Mine, longer');
+  await act(() => result.current.save());
+  expect(result.current.race).toEqual({ first: lost, second: lost + 1 });
+  act(() => { expect(result.current.takeLost(lost, 'Mine')).toBe(true); });
+  expect(result.current.now()).toMatchObject({ state: { kind: 'saved', version: lost + 1 }, baseVersion: lost + 1, race });
+});
+
+it('races nothing once the version a save replaced turns out to be a lost post over another save of its own', async () => {
+  answers = [created(6), created(8, 7)];
+  text = 'Mine';
+  const { result } = render({ isRestored: true });
+  edit(result, 'Mine, longer');
+  await act(() => result.current.save());
+  edit(result, 'Mine, longer still');
+  await act(() => result.current.save());
+  expect(result.current.race).toEqual({ first: 7, second: 8 });
+  act(() => { expect(result.current.takeLost(7, 'Mine')).toBe(true); });
+  expect(result.current.now()).toMatchObject({ state: { kind: 'saved', version: 8 }, baseVersion: 8, race: null });
 });
 
 it('keeps the newest save as the last one when a lost post turns out to be an older version', async () => {
@@ -2024,5 +2292,5 @@ it('saves a draft that waited behind the save of the page\'s last editor once th
   expect(posts()).toHaveLength(1);
   await act(async () => { held[0](created(6)); });
   await wait(1500);
-  expect(posts()[1]).toEqual({ base_version: 5, body_markdown: 'Mine, and more' });
+  expect(posts()[1]).toEqual({ base_version: 6, body_markdown: 'Mine, and more' });
 });

@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, type RefObject } from 'react';
 import { Text, type Extension } from '@codemirror/state';
 import { EditorView, ViewPlugin } from '@codemirror/view';
 
-import { dispatchInPlace } from '../../components/markdown/editorJoin';
+import { dispatchInPlace, isCaretOffScreen } from '../../components/markdown/editorJoin';
 import type { MarkdownEditorHandle } from '../../components/markdown/MarkdownEditor';
 import { splitFileText, type EditorText } from '../../components/markdown/markdownEditorText';
 import { changedBlocks, changedRanges, markChanged } from './changedBlocks';
@@ -40,7 +40,8 @@ export interface JoinsPage {
   isRestored: () => boolean;
   /* The editor holds `file` now, with a version joined. */
   onJoined: (file: EditorText) => void;
-  /* The user chose the text of a clash, which makes a restored draft theirs. */
+  /* The user chose the text of a clash, or the page holds a save of it, which
+     makes a restored draft theirs. */
   onChosen: () => void;
   /* Whether the versions that a join needs couldn't be read. */
   onFailed: (failed: boolean) => void;
@@ -252,13 +253,18 @@ export class PageJoins {
      from. The newer version may be that save, or be built on it. A save that
      never landed has the same parent as others, so the text decides. The list
      starts with the newest version, and the oldest save goes first: it says
-     which version the saves replaced. */
+     which version the saves replaced. An agent, an edit outside the app or a
+     Restore can bring the page to the same text, and is no save of this
+     window's. A restored draft that turns out to be such a save is the user's
+     own text, and its line goes. */
   private async tookLostSave({ number, body, versions }: NewerVersion, signal: AbortSignal): Promise<boolean> {
     const { lost } = this.saver.now();
-    for (const { version, base_version: from } of [...versions].reverse()) {
-      if (!lost.some(({ save }) => save.base_version === from)) continue;
+    for (const { version, base_version: from, actor, restored_from: restored } of [...versions].reverse()) {
+      if (actor.kind !== 'user' || restored !== null || !lost.some(({ save }) => save.base_version === from)) continue;
       const text = version === number ? body : (await readVersion(this.pageId, version, signal)).body_markdown;
-      if (this.saver.takeLost(version, text)) return true;
+      if (!this.saver.takeLost(version, text)) continue;
+      this.page?.onChosen();
+      return true;
     }
     return false;
   }
@@ -298,13 +304,14 @@ export class PageJoins {
   }
 
   /* Whether the page's newest version waits to join and lacks a save of the
-     user's, so what reads the page now misses those words. */
+     user's, so what reads the page now misses those words. A version the list
+     doesn't hold yet may lack one too, until the next list places it. */
   missesSaves(): boolean {
     if (!this.page) return false;
     const { versions } = this.page;
     const head = this.page.getHead();
-    return head > this.saver.now().baseVersion
-      && this.lacksSaves(versions, versions.find(({ version }) => version === head) ?? null);
+    const entry = versions.find(({ version }) => version === head);
+    return head > this.saver.now().baseVersion && (!entry || this.lacksSaves(versions, entry));
   }
 
   /* Merges the version into the text as it is now, in one task, so no key
@@ -386,11 +393,30 @@ export class PageJoins {
     const left = this.columnsOf(id);
     if (!view || !pressed || !left || left.mine !== pressed.mine || left.theirs !== pressed.theirs) return;
     const part = shownClashes(view.state).findIndex(clash => clash.id === id);
+    const { from, to } = shownClashes(view.state)[part];
+    const { head } = view.state.selection.main;
+    /* The text has the focus once a clash closes. A caret off screen, as at the
+       start of a text that was opened again, goes to the end of the paragraph,
+       so the next key lands where the user is looking. It goes there before the
+       choice, so its row stays in place, and again for the text that then
+       stands there. */
+    const bringsCaret = (head < from || head > to) && isCaretOffScreen(view);
+    const after = view.state.doc.length - to;
+    if (bringsCaret) this.caretToEnd(view, to);
     choose(view);
+    if (bringsCaret) this.caretToEnd(view, view.state.doc.length - after);
     this.merged = view.state.doc;
     if (this.shown) this.shown = { ...this.shown, clashes: this.shown.clashes.filter((_, index) => index !== part) };
     this.page?.onChosen();
     this.saver.closeClash(part);
+  }
+
+  /* Puts the caret after the last word before `to`: the end of a paragraph that
+     ends there, or of the text before one that was deleted. */
+  private caretToEnd(view: EditorView, to: number): void {
+    const { doc, selection } = view.state;
+    const anchor = doc.sliceString(0, to).trimEnd().length;
+    if (anchor !== selection.main.head) view.dispatch({ selection: { anchor } });
   }
 
   /* The text stays as it is, and the page saves it. */

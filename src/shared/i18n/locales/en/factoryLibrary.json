@@ -338,7 +338,7 @@
       "session": "{writer} saved version {version} while you were typing.",
       "external": "An edit outside Cowork saved version {version} while you were typing.",
       "externalSuspected": "An edit outside Cowork, possibly by {writer}, saved version {version} while you were typing.",
-      "user": "You saved version {version} in another window while you were typing."
+      "user": "You also saved version {version}."
     },
     "line": "{saved} {clash}",
     "clash": {

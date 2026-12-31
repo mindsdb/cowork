@@ -438,7 +438,7 @@ function Description({
         {/* The save line sits under the text, so a save after each pause
             never moves the line the user types in. */}
         {edit ? <>
-          <StatusRegion lines={edit.notices} linesClassName="grid gap-2" />
+          <StatusRegion lines={edit.notices} linesClassName="grid gap-2" place={edit.place} />
           {/* The editor grows with the text, so the side around it scrolls
               the whole document as one, with the cards under it. */}
           <div className={diff ? 'hidden' : 'flex min-w-0 flex-col'}>{edit.body}</div>
@@ -457,7 +457,11 @@ function Description({
       </div>}
       {versions && <VersionsPanel pageId={pageId} headVersion={Math.max(page.version, edit?.baseVersion ?? 0)} connected={connected}
         readOnlyReason={files.readOnlyReason} agent={null} writerSessionId={null} editBase={edit?.baseVersion}
-        onCompare={(before, after) => setDiff({ before, after })} onRestored={retry} onFileRefused={retry} />}
+        onCompare={(before, after) => {
+          /* The side that scrolls the text loses its place under a shorter diff. */
+          edit?.place.note();
+          setDiff({ before, after });
+        }} onRestored={retry} onFileRefused={retry} />}
       {trayShown && <div ref={trayBox}><PanelCard title={t('pageView.comments')} count={host.noteCount}>
         <PageTrayBody host={host} page={page} showUserAddedNotice onOpenThread={showThread} />
       </PanelCard></div>}
@@ -974,7 +978,7 @@ function MarkdownPage({
             </div>}
             {page?.asked && <p className="font-body text-sm text-ink-2">{t('asked', { request: page.asked })}</p>}
           </div>}
-          <StatusRegion className="mt-3 shrink-0" linesClassName="grid gap-2" lines={editView.notices} />
+          <StatusRegion className="mt-3 shrink-0" linesClassName="grid gap-2" lines={editView.notices} place={editView.place} />
           <div className="mt-3 flex min-h-0 flex-1 flex-col select-text">
             {editView.body}
             <StatusRegion lines={[...heard, ...editView.spoken]} />

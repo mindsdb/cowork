@@ -33,7 +33,7 @@ import { PageJoins, usePageJoins, type ClashDiff } from './pageJoins';
 import { LibraryImageContext } from './pageImages';
 import { attachmentNameOf, pageGroup, readPage, readVersion, type PageDetail } from './pages';
 import { formatMegabytes } from './sourcePages';
-import type { StatusLine } from './StatusRegion';
+import type { StatusLine, TextPlace } from './StatusRegion';
 import type { ReaderTray } from './trayReader';
 import type { DraftSave } from './traySurface';
 import { useNewerVersion } from './useNewerVersion';
@@ -50,6 +50,9 @@ export interface PageEditView extends Pick<PageEditHandle, 'saveBeforeArchive'> 
   statusText: ReactNode;
   /* The lines for the status region over the body. */
   notices: StatusLine[];
+  /* The place of the editor's text on screen, for what moves it: the lines
+     over it, and a diff of the page's own in its place. */
+  place: TextPlace;
   /* The editor, which fills the rest of the page's height, or a clash's diff
      in its place, which takes its own height. */
   body: ReactNode;
@@ -261,7 +264,9 @@ async function endLandedDraft(pageId: string): Promise<boolean> {
   if (page === null || !holdsPageText(draft, page)) return false;
   const edit = openEdits.get(pageId);
   if (edit) return edit.takeLanded(page);
-  clearPageDraft(pageId);
+  /* A version between the draft's base and its save is one that the save
+     replaced. The draft stays for the page's next edit, which joins it. */
+  if (page.version - 1 <= draft.baseVersion) clearPageDraft(pageId);
   recordLandedSave(pageId, page.version, draft.baseVersion);
   return true;
 }
@@ -564,6 +569,24 @@ function useDocumentOutline(
   return { headings: outline.headings, current: outline.current, readText, readBand, reveal };
 }
 
+/* The place on screen of the editor's text, noted before a diff hides the
+   editor or the lines over it change. The text goes back there before the
+   page paints with the editor in it: an element around the editor, such as the
+   side a User story scrolls in, loses its place while a shorter diff shows. */
+function useTextPlace(editor: RefObject<MarkdownEditorHandle | null>, isShown: boolean): TextPlace {
+  const back = useRef<(() => void) | null>(null);
+  const place = useMemo((): TextPlace => ({
+    note: () => { if (isShown) back.current = editor.current?.keepPlace() ?? null; },
+    putBack: () => {
+      if (!isShown) return;
+      back.current?.();
+      back.current = null;
+    },
+  }), [editor, isShown]);
+  useLayoutEffect(() => place.putBack(), [place]);
+  return place;
+}
+
 /* Resolve the address once per visit. Editing above a heading moves its
    line, but only a fresh visit should move the reader to that line again. */
 function useHeadingTarget(target: PageEditSessionProps['navigationTarget'], text: RefObject<string>) {
@@ -612,11 +635,16 @@ export function PageEditSession({
     return { draft: found, unchanged: found !== null && holdsPageText(found, page) };
   });
   const [opening, setOpening] = useState((): Opening => {
-    if (draft === null || unchanged) return { kind: 'open', docKey: 0, file: splitFileText(opened.body_markdown), restoredAt: null };
-    /* A draft that waits on another version is one to keep, whatever its base holds. */
-    return waitsOnVersion(draft) || draft.baseVersion === opened.version ? restoredOpening(draft, 0) : { kind: 'checking', docKey: 0, draft };
+    /* Text that the user's own save holds is no unsaved draft, also when it
+       was kept for the version that save raced. */
+    if (draft === null || unchanged || holdsNoChange(draft, { version: opened.version, body: opened.body_markdown })) {
+      return { kind: 'open', docKey: 0, file: splitFileText(opened.body_markdown), restoredAt: null };
+    }
+    /* A draft with a clash is one to keep, whatever its base holds. */
+    return draft.clash !== undefined || draft.baseVersion === opened.version
+      ? restoredOpening(draft, 0) : { kind: 'checking', docKey: 0, draft };
   });
-  const startVersion = draft !== null && !unchanged ? draft.baseVersion : opened.version;
+  const startVersion = draft?.baseVersion ?? opened.version;
   const isOpen = opening.kind === 'open';
   const restoredShown = isOpen && opening.restoredAt !== null;
   const file = isOpen ? opening.file : draftFile(opening.draft);
@@ -634,8 +662,8 @@ export function PageEditSession({
   const backButton = useRef<HTMLButtonElement>(null);
   const mounted = useRef(false);
   const [body, setBody] = useState<EditBody>({ kind: 'editor' });
-  /* What puts the editor back in its place on screen once the diff closes. */
-  const putBack = useRef<(() => void) | null>(null);
+  const isShown = visible && !covered && body.kind === 'editor';
+  const place = useTextPlace(editor, isShown);
   /* A newer version waits, because the versions it needs couldn't be read. */
   const [joinFailed, setJoinFailed] = useState(false);
   const now = useNow();
@@ -651,8 +679,10 @@ export function PageEditSession({
     pageId: opened.page_id,
     baseVersion: startVersion,
     baseBody: startVersion === opened.version ? opened.body_markdown : null,
+    isRestored: draft !== null,
     clash: unchanged ? null : draft?.clash,
     race: unchanged ? null : draft?.race,
+    joinedRace: unchanged ? null : draft?.joinedRace,
     separator: file.separator,
     bom: file.bom,
     getText: () => textRef.current,
@@ -726,7 +756,7 @@ export function PageEditSession({
      as it opens. */
   const [joins] = useState(() => new PageJoins(opened.page_id, saver, editor, { separator: file.separator, bom: file.bom }));
   usePageJoins(joins, {
-    getHead: newestKnown, versions, read, isShown: visible && !covered && body.kind === 'editor', idleMs,
+    getHead: newestKnown, versions, read, isShown, idleMs,
     isRestored: holdsRestored, onJoined: joined, onChosen: endRestored, onFailed: setJoinFailed,
   });
   /* The tray's surface, whose keys and overlay the editor takes as it opens. */
@@ -781,13 +811,18 @@ export function PageEditSession({
     };
   }, [opened, joins, keepUntouched, holdRestored, close, saverNow, savesRestoredDraft]);
 
-  /* A draft that holds the page's text holds no change, and goes. */
+  /* A draft that holds the page's text holds no change, and goes. On an older
+     base it is a save whose answer never came, and the version before the
+     page's newest one is what that save raced. */
   useEffect(() => {
-    if (unchanged) clearPageDraft(opened.page_id);
-  }, [unchanged, opened]);
+    if (!unchanged) return;
+    if (saverNow().baseVersion < opened.version) takeLanded(opened.version, opened.body_markdown);
+    else clearPageDraft(opened.page_id);
+  }, [unchanged, opened, saverNow, takeLanded]);
 
   /* Drops the page's draft and opens a stored version in a new document, with
-     its byte order mark and line breaks, so nothing is left to save. */
+     its byte order mark and line breaks, so nothing is left to save but what
+     the join of a raced version brings. */
   const openVersion = useCallback((version: StoredBody) => {
     const next = splitFileText(version.body);
     holdRestored(false);
@@ -804,22 +839,26 @@ export function PageEditSession({
   useEffect(() => {
     if (!checking) return;
     const controller = new AbortController();
-    const restore = () => {
+    const restore = (isSaved: boolean) => {
       textRef.current = checking.text;
-      holdRestored(true);
-      setOpening(current => restoredOpening(checking, current.docKey));
+      holdRestored(!isSaved);
+      setOpening((current) => {
+        const restored = restoredOpening(checking, current.docKey);
+        return isSaved ? withoutNotice(restored) : restored;
+      });
     };
     readVersion(opened.page_id, checking.baseVersion, controller.signal).then(({ version, body_markdown: base }) => {
       if (controller.signal.aborted) return;
-      if (holdsNoChange(checking, { version, body: base })) openVersion({ version: opened.version, body: opened.body_markdown });
+      const isSaved = holdsNoChange(checking, { version, body: base });
+      if (isSaved && checking.race === undefined) openVersion({ version: opened.version, body: opened.body_markdown });
       else {
         /* The saver learns its base's stored body, so a draft typed back to
            it saves nothing. */
         rebase(version, base, { separator: checking.separator, bom: checking.bom }, { clashes: [], restored: true, replaced: false });
-        restore();
+        restore(isSaved);
       }
     }, () => {
-      if (!controller.signal.aborted) restore();
+      if (!controller.signal.aborted) restore(false);
     });
     return () => controller.abort();
   }, [checking, opened, openVersion, holdRestored, rebase]);
@@ -883,15 +922,6 @@ export function PageEditSession({
      takes its place back. */
   if (body.kind === 'diff' && !waitsOnClash) setBody({ kind: 'editor', focus: 'ifLost' });
 
-  /* Puts the editor back where the user left it, before it paints again. An
-     element around it, such as the side a User story scrolls in, loses its
-     place while the shorter diff shows. */
-  useLayoutEffect(() => {
-    if (body.kind === 'diff') return;
-    putBack.current?.();
-    putBack.current = null;
-  }, [body]);
-
   /* The button that opened or closed the diff goes with what it showed in, so
      focus goes to the diff's own button, and to the editor as it shows again. */
   useEffect(() => {
@@ -918,13 +948,13 @@ export function PageEditSession({
     showDiff: () => {
       void joins.diff().then((diff) => {
         if (!diff) return;
-        putBack.current = editor.current?.keepPlace() ?? null;
+        place.note();
         setBody({ kind: 'diff', ...diff });
       });
     },
     keepYours: id => { void joins.keepYours(id); },
     takeTheirs: id => { void joins.useTheirs(id); },
-  }), [agent, writerSessionId, joins]);
+  }), [agent, writerSessionId, joins, place]);
 
   /* Runs a save the user asked for, once any pending images have their links
      in the draft and the newer versions that wait have joined it. A restored
@@ -1138,5 +1168,5 @@ export function PageEditSession({
   const outline: PageEditOutline | null = isOpen && body.kind === 'editor'
     ? { headings: documentOutline.headings, current: documentOutline.current, reveal: documentOutline.reveal } : null;
 
-  return children({ statusText, notices, spoken, body: editorBody, baseVersion, mark, save, saveBeforeArchive, outline });
+  return children({ statusText, notices, spoken, body: editorBody, baseVersion, mark, save, saveBeforeArchive, outline, place });
 }
