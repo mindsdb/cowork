@@ -18,7 +18,7 @@ import Ico from './Icons';
 import { Alert, Button, Checkbox, Field, Select, Input, Textarea } from './ui';
 import { Modal, ModalHeader, ModalBody, ModalFooter } from './ui/Modal';
 import { SkillAudienceEditor } from './share/SkillShareDialog';
-import { FactorySkillReferences, skillReferenceFields } from './FactorySkillReferences';
+import { FactorySkillReferences, skillReferenceFields, storedFactoryFields } from './FactorySkillReferences';
 import { AudienceList } from './RecipientRows';
 import { adaptSkillAndSync, saveSkillAndSync, setSkillAccessAndSync, setSkillSharingAndSync } from '../lib/skillsStore';
 import {
@@ -81,8 +81,9 @@ const SKILL_MODAL_HEIGHT = 'min(680px, 88vh)';
 /* `adapt` is null, or the form ('thin' | 'copy') the Adapt dialog picked for
    the built-in in `initial`. `adaptTeamItemId` is the team library item the
    adapt is of, or null for a built-in. `finalFocus` is where focus goes when
-   the dialog closes (Modal's finalFocus). */
-export function SkillModal({ open, onClose, onSaved, onError, onPartialSave, initial = null, adapt = null, adaptTeamItemId = null, projects = [], canShare = false, capabilities = null, orgName = null, finalFocus, factoryReferences = false, supportsStageSteps = false }) {
+   the dialog closes (Modal's finalFocus). `onOpenKind` opens a kind of
+   work's page in Settings, or is null where there is none. */
+export function SkillModal({ open, onClose, onSaved, onError, onPartialSave, initial = null, adapt = null, adaptTeamItemId = null, projects = [], canShare = false, capabilities = null, orgName = null, finalFocus, factoryReferences = false, supportsStageSteps = false, onOpenKind = null }) {
   const { t } = useTranslation('library');
   const isEdit = initial !== null;
   const isAdapt = isEdit && adapt !== null;
@@ -162,7 +163,18 @@ export function SkillModal({ open, onClose, onSaved, onError, onPartialSave, ini
 
   const setField = (key, value) =>
     setDraft((prev) => ({ ...prev, [key]: value }));
-  const thinProblem = isThin ? thinBodyProblem(draft.declarative, origin) : null;
+  /* The Factory settings the version holds once saved. Kinds of work writes a
+     thin version of a kind's skill that holds only those. */
+  const savedSettings = { ...(!isAdapt && storedFactoryFields(initial)), ...references?.changes, ...stepsChange };
+  const thinProblem = isThin ? thinBodyProblem(draft.declarative, origin, {
+    changesSettings: Object.values(savedSettings).some(value => value != null),
+  }) : null;
+  /* The kind's page takes the form's place, so its link waits while the form
+     holds a change that Save hasn't taken. */
+  const edited = isEdit && (draft.declarative !== (initial.declarative || '') || draft.description !== (initial.description || '')
+    || draft.project !== (initial.projects?.[0] || ALL_PROJECTS) || draft.sharing !== sharingValue(initial)
+    || stepsEdit !== undefined || Object.keys(referenceEdits).length > 0
+    || JSON.stringify(access) !== JSON.stringify(savedAccess));
 
   const handleClose = () => {
     onClose();
@@ -450,6 +462,7 @@ export function SkillModal({ open, onClose, onSaved, onError, onPartialSave, ini
               </Field>
             )}
             {references && <FactorySkillReferences fields={references} inputStyle={skillFieldStyle} serverErrors={referenceErrors}
+              kindLinkDisabled={busy || edited} onOpenKind={isEdit && onOpenKind ? kind => { handleClose(); onOpenKind(kind); } : null}
               onChange={(field, value) => {
                 setReferenceEdits(previous => ({ ...previous, [field]: value }));
                 setReferenceErrors(previous => ({ ...previous, [field === 'factoryRequires' ? field : 'factoryAgents']: false }));
