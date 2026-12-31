@@ -309,7 +309,7 @@ describe('Plan’s card on a prepared work item', () => {
       workItemId={WORK_ITEM} projectId="p1" models={MODELS} workItemMode={mode}
       workItem={{ ...ITEM, repositories: REPOSITORIES, work_kind: 'small_fix', suggestion: null }} live />;
     const MANUAL_LINE = 'Plan starts in Claude Code’s default mode, so its permission asks come to the Inbox.';
-    const AUTO_LINE = 'Plan starts in Claude Code’s auto mode, which decides the asks it can. Linear, GitHub and push still ask in the Inbox.';
+    const AUTO_LINE = 'Plan starts in Claude Code’s auto mode, which decides the asks it can. Writes to Linear and GitHub, and pushes, still ask in the Inbox.';
 
     /* The go starts a Claude Code agent with the --permission-mode its work
        item's Mode sets, which outranks the user's own files, so the card
