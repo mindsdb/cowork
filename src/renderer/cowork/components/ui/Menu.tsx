@@ -179,7 +179,7 @@ function renderItems(items: MenuItems, z: number, onActivate?: () => void, ancho
           {/* Plain text gets Select's group label look; an element brings its own. */}
           <BaseMenu.GroupLabel
             className={cn(
-              'px-3.5 pt-1.5 pb-1 select-none cursor-default',
+              'px-3 pt-1.5 pb-1 select-none cursor-default',
               typeof it.heading === 'string' && 'text-xs font-semibold text-ink-4',
             )}
           >

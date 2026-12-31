@@ -32,7 +32,7 @@ const trackVariants = cva(
 // as that sum so it can't drift onto a spacing step (an 18px left became 20px
 // once and ran the thumb into the edge).
 const thumbVariants = cva(
-  'block rounded-full bg-white shadow-sm transition-transform duration-hover absolute top-0.5',
+  'block rounded-full bg-white shadow-sm transition-[left] duration-hover absolute top-0.5',
   {
     variants: {
       size: {
