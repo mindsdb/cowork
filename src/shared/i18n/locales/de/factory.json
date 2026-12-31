@@ -206,6 +206,7 @@
       "user_default": "Ihre Standardauswahl",
       "harness_default": "Standardeinstellungen des Agentenprogramms",
       "recommended": "Empfohlen für dieses Agentenprogramm",
+      "previous_launch": "Die Auswahl, mit der der vorherige Agent lief",
       "sent_back_attempt": "Die Auswahl, mit der der zurückgeschickte Versuch lief"
     },
     "approvedPickUnavailable": "Die genehmigte Auswahl ist mit dem aktuellen Modell oder der aktuellen Laufzeitumgebung nicht verfügbar.",
@@ -2396,7 +2397,7 @@
     "everyProject": "Sie gilt in allen Projekten. Die Auswahl oben gilt für {project}.",
     "lock": {
       "managed": "Ihre Organisation verwaltet {skill}.",
-      "own_skill": "Einer Ihrer Skills heißt {skill}. Benennen Sie ihn unter „Skills“ um, damit Sie diese Arbeitsart hier ändern können.",
+      "own_skill": "Einer Ihrer Skills oder eine Verknüpfung an seiner Stelle heißt {skill}. Benennen Sie ihn um oder entfernen Sie ihn, damit Sie diese Arbeitsart hier ändern können.",
       "unavailable": "Cowork kann {skill} nicht lesen, daher kann diese Arbeitsart nicht starten. Prüfen Sie den Skill unter „Skills“."
     },
     "lockPicks": "Die Auswahl oben können Sie weiterhin ändern.",
@@ -2415,6 +2416,7 @@
     "kindsOwnSteps": "Eigene Schritte von „{kind}“",
     "teamsSteps": "Schritte des Teams für „{kind}“",
     "replacesTeam": "Statt der Team-Schritte",
+    "versionReplacesTeam": "Statt der Team-Version",
     "useTeamSteps": "Schritte des Teams verwenden",
     "useSkillSteps": "Schritte von {skill} verwenden",
     "stepsInvalid": "Factory kann diese Schritte nicht lesen. „{stage}“ verwendet daher die Schritte von Factory und startet nicht ohne Sie.",
@@ -2437,6 +2439,19 @@
     "loadsNothing": "Keine weiteren Skills.",
     "readError": "Die Phasen konnten nicht geladen werden.",
     "teamSourcesError": "Cowork kann die Team-Skills dieses Projekts nicht lesen. Prüfen Sie seine Teamquellen in den Projekteinstellungen.",
-    "staleError": "Diese Arbeitsart wurde an anderer Stelle geändert. Cowork hat sie neu geladen. Prüfen Sie sie und speichern Sie noch einmal."
+    "staleError": "Diese Arbeitsart wurde an anderer Stelle geändert. Cowork hat sie neu geladen. Prüfen Sie sie und speichern Sie noch einmal.",
+    "lockedError": "Dies wurde an anderer Stelle geändert und lässt sich hier nicht mehr ändern. Es wurde nichts gespeichert.",
+    "stepErrors": {
+      "id": "Cowork kann keinen Schritt mit dieser Bezeichnung speichern. Versuchen Sie eine andere.",
+      "label": "Geben Sie dem Schritt eine Bezeichnung mit 1 bis 80 Zeichen.",
+      "marker": "Lassen Sie die Wörter in Klammern am Ende der Bezeichnung weg.",
+      "repeated": "Ein anderer Schritt hier ist diesem zu ähnlich. Verwenden Sie eine andere Bezeichnung.",
+      "too_long": "Die Bezeichnungen dieser Phase sind zusammen zu lang. Kürzen Sie eine oder entfernen Sie einen Schritt.",
+      "too_many": "Diese Phase hat zu viele Schritte. Entfernen Sie einen, um Platz zu schaffen.",
+      "one_line": "Die Bezeichnung enthält ein unsichtbares Zeichen. Geben Sie sie noch einmal ein.",
+      "order": "Die Schritte sind in dieser Reihenfolge nicht möglich. Fügen Sie den Schritt an einer anderen Stelle hinzu.",
+      "reserved": "Factory reserviert diesen Namen für einen eigenen Schritt. Verwenden Sie eine andere Bezeichnung.",
+      "comma": "Verwenden Sie in der Bezeichnung keine Kommas."
+    }
   }
 }

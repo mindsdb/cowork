@@ -120,6 +120,8 @@ it.each([
     'build-lite has a step declaration that Factory can’t read, so Build would run without the skill’s own steps and stops.'],
   ['a stop on an id Factory keeps', { code: 'skill_stop_reserved', name: 'build-lite', parent: 'draft' },
     'Factory keeps the id draft for its own step, so Build leaves out the stop that build-lite declares under it.'],
+  ['a stop the kind’s own steps leave out', { code: 'skill_stop_replaced', name: 'build-lite', parent: 'Legal check' },
+    'build-lite asks for approval at “Legal check”, but this kind’s own steps leave it out, so Build would run without it. To keep it, add it to the kind’s steps in Kinds of work.'],
 ] as const)('holds Start on %s until the person confirms it, and sends the revision they confirmed', async (_case, warning, line) => {
   const revision = 'c'.repeat(64);
   serve(() => ({ ...base, warning_revision: revision, warnings: [warning] }));

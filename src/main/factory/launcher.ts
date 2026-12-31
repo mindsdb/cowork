@@ -25,7 +25,7 @@ import {
   type TrayRetryNote,
 } from '../../shared/factory-contract';
 import { makesBranch, type BranchCheckAnswer, type BranchTarget } from '../../shared/factory-branch';
-import { codexFolderSetting, codexRecommendation, effectiveClaudeMode, type CodexSetting, type PermissionAgent } from '../../shared/factory-permission';
+import { codexFolderSetting, codexRecommendation, effectiveClaudeMode, permissionAgent, type CodexSetting, type PermissionAgent } from '../../shared/factory-permission';
 import type {
   CodexCheckout, EndAgentResult, HeldBranch, HeldSetup, HostedAgentInfo, HostedAgentStatus, LaunchOptions, LaunchRefusal, LaunchResult,
   LibraryFolderOverlap, MindsHubNotice, RestoreStopNotice, ResumeFailure, ResumeResult, SetupAction, StartAgainIntent, StartAgainRow, StoppedLaunch,
@@ -1003,6 +1003,8 @@ interface SessionFilesRequest {
   readonly autoMemoryDirectory: string | null;
   /* The folders the agent reads and never writes, as the answer names them. */
   readonly readFolders: readonly string[];
+  /* SessionSettingsInput.refusedFolders. */
+  readonly refusedFolders: readonly string[];
   readonly pluginSkills: readonly PluginSkill[];
   /* The answer's ask_first. */
   readonly askFirst: boolean;
@@ -1127,9 +1129,22 @@ function staleLaunch(result: CallResult): boolean {
 }
 
 class LaunchStepFailed extends Error {
-  constructor(readonly reason: LaunchFailedReason) {
+  /* `git`: what stopped the agent's worktree, as folderProblem reads it. */
+  constructor(readonly reason: LaunchFailedReason, readonly git: string | null = null) {
     super(reason);
   }
+}
+
+/* What stopped a folder from being made, for the refusals that are about the
+   branch or its checkout. Another refusal's text names something else, such
+   as a port. */
+function folderProblem(result: PrepareResult): string | null {
+  if (result.ok || !('git' in result)) return null;
+  return result.error === 'checkout_failed' || result.error === 'base_branch_missing' || result.error === 'branch_taken' ? result.git : null;
+}
+
+function launchFailed(reason: LaunchFailedReason, git: string | null = null): LaunchRefusal {
+  return { code: 'launch_failed', reason, ...(git && { git }) };
 }
 
 /* A check the spawn's own config read refused, after the go: nothing
@@ -1886,6 +1901,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     return {
       name: answer.name,
       harnessSessionId,
+      forkOf: answer.sub_session?.fork_of,
       sessionFolder: folder,
       model: answer.model,
       effort: answer.effort,
@@ -2151,6 +2167,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       askFirst: request.askFirst,
       editRules: await launchEditRules({ approvedWorktrees: request.approvedWorktrees, autoMode: request.autoModeFolders }),
       readFolders: request.readFolders,
+      refusedFolders: request.refusedFolders,
     });
     return {
       telemetry,
@@ -2598,6 +2615,11 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
      runs unfrozen, after the user gave it the folder back. */
   async function prepare(request: PrepareRequest, askId: string, openedSeq: number | undefined, target: WorktreeTarget | undefined,
     resuming: boolean) {
+    if (request.flowAgent === 'sub_session') {
+      /* The start fixed the commit its folder takes, on the ask that names it. */
+      if (!openedSeq) throw new LaunchStepFailed('worktree_failed');
+      return deps.prepareWorktrees({ ...request, opening: { ask_id: askId, opened_seq: openedSeq, expected_holder_session_id: null } });
+    }
     if (!writesCode(request.flowAgent)) return deps.prepareWorktrees(request);
     if (!openedSeq || !request.workItemId
       || (target && (target.workItemId !== request.workItemId || target.flowAgent !== request.flowAgent))) {
@@ -2621,7 +2643,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
 
   async function launchAfterYes(
     scope: string, askId: string, key: string, answer: GoCheckAnswer, preflight: LaunchPreflight,
-    env: Readonly<Record<string, string>>, effectiveEffort: string | null, telemetryChoice: TelemetryChoice, openedSeq: number | undefined,
+    shellEnv: Readonly<Record<string, string>>, effectiveEffort: string | null, telemetryChoice: TelemetryChoice, openedSeq: number | undefined,
     branched: BranchTarget | undefined, target: WorktreeTarget | undefined, codex: CodexStart | undefined, acknowledged: readonly LaunchCheck[],
     confirmationCurrent: () => boolean,
   ): Promise<LaunchResult> {
@@ -2629,6 +2651,10 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     const epoch = inferenceEpoch;
     const accountHome = deps.accountHome();
     const launch = preflight.launch;
+    /* A sub-session copies its parent's conversation from the Claude Code
+       config folder the parent's process recorded, so it runs in that one. */
+    const forkConfigDir = answer.launch_mode === 'own_login' ? answer.sub_session?.fork_config_dir ?? null : null;
+    const env = forkConfigDir === null ? shellEnv : withClaudeConfigDir(shellEnv, forkConfigDir, homedir());
     const abort = new AbortController();
     let registration: Registration | undefined;
     let mayHaveTokens = false;
@@ -2743,7 +2769,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
           if (!result.ok) {
             releaseNeeded ||= result.status === 0 || result.status >= 500 || result.error === 'unexpected_answer';
             const reason = isWorktreesFolderUnavailable(result.error) || result.error === 'agent_writes_code' ? result.error : 'worktree_failed';
-            throw new LaunchStepFailed(reason);
+            throw new LaunchStepFailed(reason, folderProblem(result));
           }
           releaseNeeded = true;
           prepared = result;
@@ -2782,7 +2808,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
                _record_click and handoff_answers.py's _routed_proposal), so a
                Codex tab's ask-first agent is its flow agent, at the go as at
                every relaunch. */
-            askFirstAgent: answer.ask_first ? flowAgent : null, planApproved: false,
+            askFirstAgent: answer.ask_first ? permissionAgent(answer) : null, planApproved: false,
             args: codexGoArgs(answer), extraFolders, visible: true, announce: true, assertActive,
             forked: (host) => { pendingHost = host; },
             written: (path) => { writtenFolder = path; },
@@ -2871,6 +2897,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
           startMode: permissionMode, ultracode: args.ultracode, memoryMd: projectSkillsOff ? answer.memory_without_plugin ?? answer.memory_md : answer.memory_md,
           autoMemoryDirectory: answer.auto_memory_directory,
           readFolders: answer.read_folders,
+          refusedFolders: answer.sub_session?.parent_folders ?? [],
           pluginSkills,
           askFirst: answer.ask_first === true,
           /* The plan approval allows edits only in the worktrees the tab
@@ -2912,7 +2939,8 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
           return await fail(error.reason, { code: 'library_folder_overlaps_config', overlap: error.overlap });
         }
         if (error instanceof MindsHubLaunchError) return await fail('tokens_failed', { code: 'mindshub_unavailable', reason: error.message });
-        const failed = await fail(error instanceof LaunchStepFailed ? error.reason : 'spawn_failed');
+        const failed = error instanceof LaunchStepFailed
+          ? await fail(error.reason, launchFailed(error.reason, error.git)) : await fail('spawn_failed');
         /* The sidecar reopened the ask, so its next Start makes a new go. */
         return error instanceof SpawnChecksRefused && !failed.ok && failed.refusal.code === 'launch_failed'
           ? { ok: false, refusal: { code: 'spawn_checks', checks: error.checks } } : failed;
@@ -3024,7 +3052,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
             }
           }
           const reason = active() && !prepared.ok && isWorktreesFolderUnavailable(prepared.error) ? prepared.error : 'worktree_failed';
-          return { ok: false, refusal: { code: 'launch_failed', reason } };
+          return { ok: false, refusal: launchFailed(reason, folderProblem(prepared)) };
         }
         const setup = prepared.answer.setup;
         if (setup && !setup.ok && action !== 'start_anyway') {
@@ -3619,7 +3647,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
              Always choose a sandbox or profile on resume. Otherwise Codex
              can restore a writable folder the Project no longer lists.
              Only a verified current plan can start a writer approved. */
-          askFirstAgent: answer.flow_agent,
+          askFirstAgent: permissionAgent(answer),
           planApproved: answer.plan_approved && (intent === 'restore' || intent === 'resume'),
           args: startLine !== null
             ? codexGoArgs({ model: answer.model, effort: answer.effort, start_line: startLine })
@@ -3714,6 +3742,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         startMode: permissionMode, ultracode: built.ultracode, memoryMd: projectSkillsOff ? answer.memory_without_plugin ?? answer.memory_md : answer.memory_md,
         autoMemoryDirectory: answer.auto_memory_directory,
         readFolders: answer.read_folders,
+        refusedFolders: answer.sub_session?.parent_folders ?? [],
         pluginSkills,
         askFirst: answer.ask_first,
         /* Start again relaunches the same launch, so the approval that gave

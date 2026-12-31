@@ -1,4 +1,4 @@
-import { useCallback, useId, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { ArrowRight, ChevronRight } from 'lucide-react';
 import { WORK_KINDS, type WorkKind } from '../../../../shared/factory-contract';
 import { useTranslation } from '../../../lib/i18n';
@@ -8,10 +8,11 @@ import Select from '../../components/ui/Select';
 import { flowFor } from '../flow';
 import { useOpenFactoryProjectSettingsIfMounted, useOpenFactorySkill } from '../projectSettings/FactoryProjectSettings';
 import { useSkillLayers } from '../skills/useSkillLayers';
+import { subscribeStoredModelMenu } from '../start/modelMenuSync';
 import type { StartCatalog } from '../start/StartPicks';
 import { AdaptedSkillsCard } from './AdaptedSkillsCard';
 import { listKindPicks, type KindPickRow } from './api';
-import { KindPage } from './KindPage';
+import { KindPage, type KindPart } from './KindPage';
 import { PickLoadState, usePickRows } from './pickSettings';
 import { useKindStages, type KindStagesLoad } from './useKindStages';
 import './work-picks.css';
@@ -28,6 +29,8 @@ interface KindsProps extends StartCatalog {
   projects: KindsProject[];
   initialProjectId?: string | null;
   initialFocusKind?: WorkKind;
+  /* The part of that kind's page the caller came for. */
+  initialFocusPart?: KindPart;
 }
 
 /* Cowork Project ids are UUIDs. Base Select reserves the empty string for its placeholder. */
@@ -76,19 +79,31 @@ interface ScopeProps extends StartCatalog {
   /* The Project whose settings hold the team sources to reconnect. */
   settingsProjectId: string | null;
   openKind: WorkKind | null;
-  focusHarness: boolean;
+  focusPart: KindPart | null;
   returnTo: WorkKind | null;
   forMenu: ReactNode;
   onOpenKind: (kind: WorkKind | null) => void;
 }
 
 /* The list or one kind's page, for one Project or for all of them. */
-function KindsScope({ project, settingsProjectId, openKind, focusHarness, returnTo, forMenu, onOpenKind, ...catalog }: ScopeProps) {
+function KindsScope({ project, settingsProjectId, openKind, focusPart, returnTo, forMenu, onOpenKind, ...catalog }: ScopeProps) {
   const { t } = useTranslation('factory');
   const projectId = project?.id ?? null;
   const title = useId();
-  const read = useCallback((signal: AbortSignal) => listKindPicks(projectId, signal), [projectId]);
+  const stored = useRef(0);
+  const read = useCallback(async (signal: AbortSignal) => {
+    /* A refresh waits for pending writes in usePickRows. If a new edit
+       finishes during the read, its answer may already be out of date. */
+    let before: number;
+    let rows: KindPickRow[];
+    do {
+      before = stored.current;
+      rows = await listKindPicks(projectId, signal);
+    } while (!signal.aborted && before !== stored.current);
+    return rows;
+  }, [projectId]);
   const { rows, setRows, error, retry } = usePickRows(projectId, read);
+  useEffect(() => subscribeStoredModelMenu(retry), [retry]);
   const view = useKindStages(projectId);
   const { reload: reloadStages } = view;
   const { load: layerLoad, reload: reloadLayers } = useSkillLayers({ projectId, enabled: true });
@@ -100,15 +115,17 @@ function KindsScope({ project, settingsProjectId, openKind, focusHarness, return
   const openProjectSettings = useOpenFactoryProjectSettingsIfMounted();
   const openSkillSettings = openProjectSettings && settingsProjectId
     ? () => openProjectSettings(settingsProjectId, { section: 'skills', showFactory: true }) : null;
-  function onStored(kind: WorkKind, stored: KindPickRow | null) {
-    setRows(current => current.filter(row => row.work_kind !== kind || row.project_id !== projectId)
-      .concat(stored ? [stored] : []));
+  function onStored(kind: WorkKind, row: KindPickRow | null) {
+    stored.current += 1;
+    setRows(current => current.filter(item => item.work_kind !== kind || item.project_id !== projectId)
+      .concat(row ? [row] : []));
   }
-  if (openKind && rows) {
+  if (openKind) {
     return <section className="work-picks-pane" aria-label={t('startBox.kindLabels.' + openKind)}>
-      <KindPage key={openKind} {...catalog} kind={openKind} project={project} row={rowFor(rows, projectId, openKind)} view={view}
-        layers={layerLoad.status === 'ready' ? layerLoad.layers : null} focusHarness={focusHarness} forMenu={forMenu}
-        onBack={() => onOpenKind(null)} onOpenSkill={slug => openSkill(slug, { projectId })} onStored={onStored} onRowsChanged={retry} />
+      <KindPage key={openKind} {...catalog} kind={openKind} project={project} view={view}
+        picks={rows ? { status: 'ready', row: rowFor(rows, projectId, openKind) } : { status: 'loading', error }}
+        layers={layerLoad.status === 'ready' ? layerLoad.layers : null} focusPart={focusPart} forMenu={forMenu}
+        onBack={() => onOpenKind(null)} onOpenSkill={slug => openSkill(slug, { projectId })} onStored={onStored} onReadPicks={retry} />
     </section>;
   }
   return <section className="work-picks-pane" aria-labelledby={title}>
@@ -121,28 +138,28 @@ function KindsScope({ project, settingsProjectId, openKind, focusHarness, return
   </section>;
 }
 
-function KindsPane({ projects, initialProjectId, initialFocusKind, ...catalog }: KindsProps) {
+function KindsPane({ projects, initialProjectId, initialFocusKind, initialFocusPart = 'picks', ...catalog }: KindsProps) {
   const { t } = useTranslation('factory');
   const [projectId, setProjectId] = useState(initialProjectId ?? null);
   const [openKind, setOpenKind] = useState<WorkKind | null>(initialFocusKind ?? null);
-  /* The caller asked for the kind's picks, until the person moves on. */
-  const [focusHarness, setFocusHarness] = useState(initialFocusKind !== undefined);
+  /* The caller asked for a part of the kind's page, until the person moves on. */
+  const [focusPart, setFocusPart] = useState<KindPart | null>(initialFocusKind ? initialFocusPart : null);
   const [returnTo, setReturnTo] = useState<WorkKind | null>(null);
   const picked = projects.find(project => project.id === projectId);
   const project = projectId === null ? null
     : { id: projectId, name: picked ? picked.display_name || picked.name : projectId, slug: picked?.slug ?? picked?.name ?? null };
   const forMenu = <Select variant="pill" size="sm" ariaLabel={t('workPicks.for')} label={t('workPicks.for')}
     value={projectId ?? ALL_PROJECTS} onValueChange={id => {
-      setFocusHarness(false);
+      setFocusPart(null);
       setReturnTo(null);
       setProjectId(id === ALL_PROJECTS ? null : id);
     }}
     options={[{ value: ALL_PROJECTS, label: t('workPicks.allProjects') },
       ...projects.map(item => ({ value: item.id, label: item.display_name || item.name }))]} />;
   return <KindsScope {...catalog} project={project} settingsProjectId={projectId ?? projects[0]?.id ?? null}
-    openKind={openKind} focusHarness={focusHarness} returnTo={returnTo} forMenu={forMenu}
+    openKind={openKind} focusPart={focusPart} returnTo={returnTo} forMenu={forMenu}
     onOpenKind={kind => {
-      setFocusHarness(false);
+      setFocusPart(null);
       setReturnTo(kind === null ? openKind : null);
       setOpenKind(kind);
     }} />;

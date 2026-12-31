@@ -206,6 +206,7 @@
       "user_default": "你的默认选择",
       "harness_default": "代理运行环境的默认设置",
       "recommended": "此代理运行环境的推荐设置",
+      "previous_launch": "上一个智能体启动时使用的设置",
       "sent_back_attempt": "被退回的尝试所用的选择"
     },
     "approvedPickUnavailable": "当前模型或运行环境不支持已批准的设置。",
@@ -2396,7 +2397,7 @@
     "everyProject": "它适用于所有项目。上方的启动选项仅用于 {project}。",
     "lock": {
       "managed": "{skill} 由你所在的组织管理。",
-      "own_skill": "你有一个名为 {skill} 的技能。要在此处更改这种工作类型，请先在“技能”中重命名该技能。",
+      "own_skill": "你有一个名为 {skill} 的技能，或在其位置有一个同名链接。要在此处更改这种工作类型，请重命名或删除它。",
       "unavailable": "Cowork 无法读取 {skill}，因此无法启动这类工作。请在“技能”中检查该技能。"
     },
     "lockPicks": "你仍可更改上方的启动选项。",
@@ -2415,6 +2416,7 @@
     "kindsOwnSteps": "“{kind}”自己的步骤",
     "teamsSteps": "团队为“{kind}”设定的步骤",
     "replacesTeam": "替换团队版本",
+    "versionReplacesTeam": "替换团队版本",
     "useTeamSteps": "使用团队的步骤",
     "useSkillSteps": "使用 {skill} 的步骤",
     "stepsInvalid": "Factory 无法读取这些步骤，因此“{stage}”会按 Factory 自己的步骤运行，并且需要你来启动。",
@@ -2437,6 +2439,19 @@
     "loadsNothing": "没有其他技能。",
     "readError": "无法加载阶段。",
     "teamSourcesError": "Cowork 无法读取此项目的团队技能。请在项目设置中检查团队来源。",
-    "staleError": "此工作类型已在别处更改。Cowork 已重新加载，请检查后再次保存。"
+    "staleError": "此工作类型已在别处更改。Cowork 已重新加载，请检查后再次保存。",
+    "lockedError": "此项已在别处更改，现在无法在这里修改，因此没有保存任何内容。",
+    "stepErrors": {
+      "id": "Cowork 无法保存使用此标签的步骤。请换一个标签。",
+      "label": "请为步骤填写 1 到 80 个字符的标签。",
+      "marker": "请去掉标签末尾括号中的文字。",
+      "repeated": "这里已有一个与它过于相似的步骤。请使用其他标签。",
+      "too_long": "此阶段的标签总长度过长。请缩短某个标签或移除一个步骤。",
+      "too_many": "此阶段的步骤过多。请先移除一个步骤。",
+      "one_line": "标签中含有不可见的字符。请重新输入。",
+      "order": "步骤不能按此顺序排列。请将步骤添加到其他位置。",
+      "reserved": "Factory 为自己的步骤保留了此名称。请使用其他标签。",
+      "comma": "标签中不要使用逗号。"
+    }
   }
 }

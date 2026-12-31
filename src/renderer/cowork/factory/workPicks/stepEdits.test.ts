@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import type { KindStage, KindStageStep } from '../../../../shared/factory-contract';
-import { approvalOf, canEditStep, canRemoveStep, withStepAdded, withStepChanged, withStepRemoved } from './stepEdits';
+import { approvalOf, canEditStep, canRemoveStep, gapAt, placeNow, withStepAdded, withStepChanged, withStepRemoved } from './stepEdits';
 
 const plan: KindStageStep = { id: 'plan', label: null, kind: 'stop' };
 const code: KindStageStep = { id: 'code', label: null, kind: 'work' };
@@ -20,6 +20,25 @@ it("names who a step waits for: Auto answers Factory's own stops on Build, and n
   expect(build.steps.map(step => approvalOf(build, step))).toEqual(['person_or_auto', 'person', null, 'person_or_auto']);
   const start = { ...build, flow_agent: 'start_work' as const };
   expect(approvalOf(start, signOff)).toBe('person');
+});
+
+it('saves a plain space for any other space in a label', () => {
+  expect(withStepAdded(build, 1, { label: '\u3000設計\u3000仕様\u00a0v2\t', waits: true })[1]).toEqual({ label: '設計 仕様 v2', waits: true });
+  expect(withStepChanged(build, 'risks', { label: 'Risks\u2009first', waits: false }, '')[1]).toEqual({ id: 'risks', label: 'Risks first', waits: false });
+  expect(withStepChanged(ownCopy, 'code', { label: 'Write\u00a0code ', waits: false }, 'Write code')[1]).toEqual({ id: 'code' });
+});
+
+it('keeps an open editor beside the step it was opened at, and closes it when its step goes', () => {
+  const gap = gapAt(build, 2);
+  expect(gap).toEqual({ before: 'code' });
+  const more = { ...build, steps: [plan, mine, { ...mine, id: 'legal' }, code, signOff], slots: [1, 2, 3, 4] };
+  expect(placeNow(more, gap)).toEqual(gap);
+  /* Its neighbor went, so it takes the last place there is. */
+  expect(placeNow(more, { before: 'gone' })).toEqual({ before: 'sign_off' });
+  expect(placeNow(build, { step: 'risks' })).toEqual({ step: 'risks' });
+  expect(placeNow({ ...build, steps: [plan, code, signOff], slots: [1, 2] }, { step: 'risks' })).toBeNull();
+  expect(placeNow({ ...build, steps_lock: 'managed' }, gap)).toBeNull();
+  expect(placeNow({ ...build, slots: [] }, gap)).toBeNull();
 });
 
 it("edits my steps, and Factory's only where the stage takes it", () => {

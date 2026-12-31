@@ -268,7 +268,9 @@
     "debug": "Débogage",
     "answer": "Réponse",
     "pr_review": "Revue de PR",
-    "coordinator": "Coordination"
+    "coordinator": "Coordination",
+    "sub_session": "Session",
+    "sub_session_numbered": "Session {number}"
   },
   "steps": {
     "draft": "Recherche",

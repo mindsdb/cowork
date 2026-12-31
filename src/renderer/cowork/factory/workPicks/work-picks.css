@@ -59,7 +59,7 @@
 
 /* A kind's own page. */
 .kind-back { display: inline-flex; align-items: center; gap: 4px; margin: 0 0 6px -3px; font-size: 12.5px; line-height: 19px; }
-.work-picks-pane > header h2:focus { outline: none; }
+.work-picks-pane > header h2:focus, .kind-card h3:focus { outline: none; }
 .kind-card { box-sizing: border-box; margin: 12px 0 0; padding: 14px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
 .kind-card h3 { margin: 0; color: var(--ink); font-size: 15px; font-weight: 600; line-height: 22px; }
 .kind-picks { display: flex; flex-wrap: wrap; gap: 12px 28px; margin-top: 14px; }

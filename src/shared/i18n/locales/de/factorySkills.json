@@ -28,6 +28,7 @@
     "checkFailed": "Die Fähigkeiten für diesen Start konnten nicht geprüft werden",
     "skill_step_invalid": "{name} enthält eine Schrittdefinition, die Factory nicht lesen kann. {agent} würde daher ohne die eigenen Schritte und Stopps des Skills laufen.",
     "skill_stop_reserved": "Factory reserviert die ID {parent} für einen eigenen Schritt. {agent} lässt daher den Stopp weg, den {name} unter dieser ID definiert.",
+    "skill_stop_replaced": "{name} verlangt bei „{parent}“ eine Genehmigung, aber die eigenen Schritte dieser Arbeitsart lassen sie weg. „{agent}“ würde also ohne sie laufen. Um sie beizubehalten, fügen Sie sie unter „Arbeitsarten“ zu den Schritten hinzu.",
     "skill_step_reserved": "{name} definiert einen Schritt mit der ID {parent}, die Factory für eigene Schritte reserviert. {agent} ignoriert den definierten Schritt daher.",
     "skill_steps_unused": "{name} definiert Schritte, die „{agent}“ nicht verwendet. Schritte kommen aus dem Skill, den „Planung“, „Umsetzung“ oder „Prüfung“ ausführt, oder aus den eigenen Schritten der Arbeitsart.",
     "skill_disabled": "{parent}: {name} ist in diesem Projekt deaktiviert.",

@@ -15,7 +15,7 @@ import type { AgentLatestPage, ClaudeTrustWaitFolder } from '../../../../shared/
 import { host } from '../../../platform/host';
 import { displayFolder } from '../../terminal/userTerminalLabels';
 import { TEXT_SLOT } from '../../lib/textSlot';
-import { shortWorkItemId } from '../../../../shared/factory-worktree';
+import { sessionNumber, shortWorkItemId } from '../../../../shared/factory-worktree';
 import type { InboxAgent, LineCode, SessionCost, WatchCode } from '../inbox/inboxModel';
 import { workWordKey, type AgentWork } from '../inbox/stageState';
 import { dateTitle, dayLabel, duration, hoursAndMinutes, pickParts, stepWords, type Translate } from '../inbox/inboxLabels';
@@ -46,9 +46,12 @@ export function dollars(microUsd: number): string {
  * and start-work-3f9a1c2e-27 for another open launch of the same agent on
  * the same work item, so a letter after the short ID is a duplicate's
  * suffix, and the title leaves it out. A kind this build doesn't name keeps
- * the handle. `t` may belong to any namespace.
+ * the handle. A session reads its number on the work item, "Session 2"
+ * (sessionNumber). `t` may belong to any namespace.
  */
-export function agentTitle(t: Translate, agent: { name: string; flow_agent: string }): string {
+export function agentTitle(t: Translate, agent: { name: string; flow_agent: string; sub_session?: InboxAgent['sub_session'] }): string {
+  const number = agent.flow_agent === 'sub_session' ? sessionNumber(agent) : null;
+  if (number !== null) return t('agents.sub_session_numbered', { ns: 'factoryInbox', number });
   return t('agents.' + agent.flow_agent, { ns: 'factoryInbox', defaultValue: agent.name });
 }
 
@@ -372,9 +375,19 @@ const ASK_LINES: Partial<Record<AskKind, string>> = {
 function askLine(t: Translate, agent: InboxAgent, ask: FactoryAsk | undefined): string {
   const prompt = terminalPromptLine(t, agent);
   if (prompt !== null) return prompt;
-  const line = t('line.asks.' + (ask && ASK_LINES[ask.kind] || 'other'));
+  const line = askKindLine(t, ask);
   if (agent.line_code === 'stop_wrap_up_waits_ask') return t('line.pausesAfterAnswer', { ask: line });
   return agent.line_code === 'stop_pending_ask' ? t('line.stopsAfterAnswer', { ask: line }) : line;
+}
+
+function askKindLine(t: Translate, ask: FactoryAsk | undefined): string {
+  return t('line.asks.' + (ask && ASK_LINES[ask.kind] || 'other'));
+}
+
+/* What an agent that needs the user asks, as its row in the side bar says it.
+   `agent` is undefined when the snapshot no longer lists it. */
+export function askingLine(t: Translate, agent: InboxAgent | undefined, ask: FactoryAsk | undefined): string {
+  return agent ? askLine(t, agent, ask) : askKindLine(t, ask);
 }
 
 export interface RowLineContext {
@@ -383,6 +396,9 @@ export interface RowLineContext {
   ask: FactoryAsk | undefined;
   /* What the step column says, or null for the coordinator. */
   step: RowStep;
+  /* A session's agent it was started from, by its title, and whether the row
+     must name it (AgentsRow.namesParent). */
+  parent?: { title: string; named: boolean };
   now: number;
   locale: string;
 }
@@ -392,7 +408,9 @@ export interface RowLineContext {
    nothing for an hour says first when it last did, "No news since today,
    9:40 PM". null where the chip already says it all, as for an agent that
    works. */
-export function rowLine(t: Translate, inbox: Translate, agent: InboxAgent, { chip, ask, step, now, locale }: RowLineContext): string | null {
+export function rowLine(t: Translate, inbox: Translate, agent: InboxAgent, { chip, ask, step, parent, now, locale }: RowLineContext): string | null {
+  /* A session at rest that hasn't reported asks nothing: it waits for the user's next move. */
+  if (parent && chip === 'needs_you' && !ask && agent.group === 'idle') return t('session.noReportYet', { agent: parent.title });
   if (chip === 'needs_you') return askLine(t, agent, ask);
   if (agent.records_deleted) return t('line.recordsDeleted');
   /* A Stop that ended an agent whose work was done says nothing of that work. */
@@ -401,6 +419,11 @@ export function rowLine(t: Translate, inbox: Translate, agent: InboxAgent, { chi
     const lastNews = agent.last_signal_at ?? agent.state_since;
     const quiet = agent.line_code === 'limit_reached' && now - Date.parse(lastNews) >= HOUR;
     return quiet ? t('time.noNewsSince', { day: dayLabel(lastNews, now, locale) }) + t('row.separator') + line : line;
+  }
+  if (parent) {
+    const report = agent.sub_session_report;
+    if (chip === 'done' && report?.arrived_at) return report.to === 'parent' ? t('session.reported', { agent: parent.title }) : t('session.reportInFindings');
+    return parent.named ? t('session.startedFrom', { agent: parent.title }) : null;
   }
   if (step?.kind === 'signed_off') return t('row.signedOff');
   if (chip !== 'stopped' || step?.kind !== 'step') return null;

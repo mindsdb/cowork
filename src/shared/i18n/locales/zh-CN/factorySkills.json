@@ -28,6 +28,7 @@
     "checkFailed": "无法检查本次启动所需的技能",
     "skill_step_invalid": "Factory 无法读取 {name} 的步骤声明，因此 {agent} 运行时不会有该技能自己的步骤和停止点。",
     "skill_stop_reserved": "Factory 为自己的步骤保留了 ID {parent}，因此 {agent} 会略过 {name} 用此 ID 声明的停止点。",
+    "skill_stop_replaced": "{name} 会在“{parent}”处请求批准，但此工作类型自己的步骤中没有这一步，因此“{agent}”运行时会跳过它。要保留它，请在“工作类型”中将其添加到步骤里。",
     "skill_step_reserved": "{name} 声明了一个 ID 为 {parent} 的步骤，但 Factory 为自己的步骤保留了此 ID，因此 {agent} 会忽略声明的步骤。",
     "skill_steps_unused": "{name} 声明了“{agent}”不使用的步骤。步骤来自“规划”、“构建”或“审查”运行的技能，或来自工作类型自己的步骤。",
     "skill_disabled": "{parent}：此项目已禁用 {name}。",

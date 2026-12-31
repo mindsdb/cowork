@@ -314,5 +314,72 @@
   },
   "terminalImage": {
     "pathRefused": "L’immagine è stata salvata, ma il percorso della sua cartella contiene un carattere che non si può digitare, quindi non è stata aggiunta."
+  },
+  "session": {
+    "startedFrom": "Avviata da {agent}",
+    "noReportYet": "Non ha ancora inviato un rapporto a {agent}",
+    "reported": "Rapporto inviato a {agent}",
+    "reportInFindings": "Rapporto aggiunto ai risultati",
+    "waitingForReport": "In attesa del suo rapporto",
+    "sendReport": "Invia rapporto a {agent}",
+    "addReport": "Aggiungi rapporto ai risultati",
+    "askFailed": "Impossibile chiedere il suo rapporto. Riprova.",
+    "cannotReport": {
+      "stopped": "Non è in esecuzione, quindi non può inviare un rapporto.",
+      "asks": "Attende la tua risposta, quindi non può inviare un rapporto."
+    },
+    "end": {
+      "noReport": "Non ha ancora inviato un rapporto a {agent}. {agent} continua a lavorare in ogni caso.",
+      "noReportParentEnded": "Non ha ancora scritto un rapporto. {agent} è terminato, quindi il rapporto va nei risultati.",
+      "reported": "Ha inviato il suo rapporto. {agent} continua a lavorare.",
+      "reportedParentEnded": "Ha inviato il suo rapporto a {agent}. {agent} è terminato.",
+      "reportInFindings": "Il suo rapporto è nei risultati.",
+      "filesLost": "{count, plural, one {# file senza commit andrà perso.} other {# file senza commit andranno persi.}}",
+      "moreFiles": "{count, plural, one {e # altro} other {e altri #}}",
+      "endsWhen": "Termina quando {agent} lo riceve.",
+      "endsWhenInFindings": "Termina quando il rapporto è nei risultati.",
+      "now": "Termina ora senza rapporto",
+      "sendThenEnd": "Invia rapporto, poi termina",
+      "withoutReport": "Termina senza rapporto"
+    },
+    "start": {
+      "new": "Nuova sessione",
+      "start": "Avvia sessione",
+      "starting": "Avvio…",
+      "retry": "Riprova",
+      "what": "Che cosa deve fare?",
+      "toolbar": "Testo selezionato",
+      "copying": "Copia del branch",
+      "with": {
+        "copyWithBranch": "Parte dalla conversazione di {agent} e da una propria copia dell’ultimo commit del branch. {agent} continua a lavorare.",
+        "copy": "Parte dalla conversazione di {agent}. {agent} continua a lavorare.",
+        "selection": "Parte dalla tua selezione e dai risultati di {agent}, senza la conversazione di {agent}.",
+        "findings": "Parte dai risultati di {agent}, senza la conversazione di {agent}."
+      },
+      "sameFolder": "Lavora nella stessa cartella di {agent}.",
+      "readOnly": "Può leggere i file, ma non modificarli.",
+      "asksFirst": "Legge i file. Ti chiede prima di modificarne uno.",
+      "didNotStart": "{session} non è stata avviata",
+      "gitFailed": "Git non è riuscito a copiare il branch. Risolvi il problema qui sotto, poi riprova.",
+      "noteTooLong": "Accorcia il testo a {max, number} caratteri o meno.",
+      "passageTooLong": "La selezione è troppo lunga. Seleziona meno testo.",
+      "started": {
+        "copy": "{session} è partita dalla conversazione di {agent}.",
+        "selection": "{session} è partita dalla tua selezione e dai risultati di {agent}, senza la conversazione di {agent}.",
+        "findings": "{session} è partita dai risultati di {agent}, senza la conversazione di {agent}."
+      },
+      "refused": {
+        "too_deep": "Le sessioni arrivano a dieci livelli, quindi questa non può avviarne un’altra.",
+        "work_item_closed": "Questo elemento di lavoro è chiuso.",
+        "work_item_not_started": "Questo elemento di lavoro non è ancora iniziato.",
+        "coordinator": "Il coordinatore non può avviare una sessione.",
+        "opening_changed": "{agent} è cambiato da quando hai aperto questo riquadro. Controlla da che cosa parte la sessione, poi avviala.",
+        "folder_unavailable": "Git non è riuscito a copiare il branch. Riprova.",
+        "start_request_conflict": "Impossibile avviare la sessione. Riprova.",
+        "unsupported_pick": "L’ambiente di {agent} non supporta questo modello o livello di impegno. Scegline un altro.",
+        "unknown_session": "{agent} non è più qui.",
+        "failed": "Impossibile avviare la sessione. Riprova."
+      }
+    }
   }
 }

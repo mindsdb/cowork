@@ -268,7 +268,9 @@
     "debug": "Depuração",
     "answer": "Resposta",
     "pr_review": "Revisão de PR",
-    "coordinator": "Coordenação"
+    "coordinator": "Coordenação",
+    "sub_session": "Sessão",
+    "sub_session_numbered": "Sessão {number}"
   },
   "steps": {
     "draft": "Investigar",

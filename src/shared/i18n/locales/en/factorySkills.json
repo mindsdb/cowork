@@ -28,6 +28,7 @@
     "checkFailed": "Couldn’t check the skills for this launch",
     "skill_step_invalid": "{name} has a step declaration that Factory can’t read, so {agent} would run without the skill’s own steps and stops.",
     "skill_stop_reserved": "Factory keeps the id {parent} for its own step, so {agent} leaves out the stop that {name} declares under it.",
+    "skill_stop_replaced": "{name} asks for approval at “{parent}”, but this kind’s own steps leave it out, so {agent} would run without it. To keep it, add it to the kind’s steps in Kinds of work.",
     "skill_step_reserved": "{name} declares a step with the id {parent}, which Factory keeps for its own steps, so {agent} ignores the declared step.",
     "skill_steps_unused": "{name} declares steps that {agent} doesn’t use. Steps come from the skill that Plan, Build or Review runs, or from the kind of work’s own steps.",
     "skill_disabled": "{parent}: {name} is off in this project.",

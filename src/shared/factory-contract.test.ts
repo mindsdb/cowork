@@ -64,6 +64,7 @@ import {
   LINEAR_WRITE_KINDS,
   BRANCH_COMPARE_ERRORS,
   CLAUDE_EFFORT_LEVELS,
+  CLAUDE_MODEL_ALIASES,
   isOneOf,
   CODEX_EFFORT_LEVELS,
   CODEX_START_EFFORTS,
@@ -86,7 +87,8 @@ import {
   FACTORY_DEFAULT_PICKS_PATH,
   FACTORY_MEMORY_FOLDER_PATH,
   FACTORY_SKILL_DEPENDENCIES_PATH, FACTORY_SESSION_SKILLS_PATH, FACTORY_SESSION_SKILL_FILES_PATH, PROJECT_SKILLS_OFF_HEADER,
-  FACTORY_KIND_STAGES_PATH, KIND_LOCKS, STAGE_LOCKS, STAGE_SKILL_STATES, type FactoryKindStages, type KindStage, type KindStages,
+  AUTO_SIGN_OFF_AGENTS, FACTORY_KIND_STAGES_PATH, KIND_LOCKS, KIND_VERSION_APPLIES, KIND_VERSION_FORMS, STAGE_LOCKS, STAGE_SKILL_LOCKS,
+  STAGE_SKILL_STATES, STAGE_STEP_LABEL_MAX, STEPS_BELOW, type FactoryKindStages, type KindStage, type KindStages,
   type KindStageStep, type KindStageWrite, type KindVersion, type StageSkill,
   FACTORY_STANDARD_PATH,
   FACTORY_STANDARDS_PATH,
@@ -216,6 +218,21 @@ import {
   type GoCheckPick,
   EVENT_SOURCES,
   CODE_FIRST_FLOW_AGENTS,
+  DETACHED_FLOW_AGENTS,
+  FACTORY_SUB_SESSIONS_PATH,
+  PARENT_FOLDERS,
+  SESSION_SUB_SESSION_PATH,
+  SESSION_SUB_SESSION_REPORT_PATH,
+  SIDECAR_LINE_BOXES,
+  SUB_SESSION_MAX_DEPTH,
+  SUB_SESSION_PASSAGE_MAX_CHARS,
+  SUB_SESSION_PASSAGE_SOURCES,
+  SUB_SESSION_REFUSALS,
+  type SubSessionLaunch,
+  type SubSessionLink,
+  type SubSessionOpening,
+  type SubSessionStartReceipt,
+  type SubSessionStartRequest,
   ENGINE_PERMISSION_MODES,
   FLOW_AGENTS,
   NO_CODE_FLOW_AGENTS,
@@ -394,9 +411,11 @@ import { sourceTranslator } from './i18n/translate';
 import {
   AGENT_GROUPS, AGENT_HARNESSES, BLOCKING_ASK_KINDS, LINE_CODES, TERMINAL_PROMPTS, TOOLS_CAUSES, WATCH_CAUSES, WATCH_CODES, parseInboxSnapshot, parseLinearWrite,
   parseStartedRows, stoppedStartAgain, WRAP_UP_CAUSES, type InboxAgent, type InboxWorkItem, type LineArgs, type SessionCost, type TodayTotals,
+  SUB_SESSION_ROOTS, type SubSessionReport,
 } from '../renderer/cowork/factory/inbox/inboxModel';
 import { agent, ask, DRAFT_PR, DRAFT_PR_GRANT, snapshot, workItem } from '../renderer/cowork/factory/inbox/inboxFixtures';
 import { newLineText } from '../renderer/cowork/factory/inbox/inboxLabels';
+import { sessionStartText } from '../renderer/cowork/factory/subSessions/sessionStart';
 import type { WorkItemRepository } from '../renderer/cowork/factory/workItems';
 import { parseSkillPreview, stepsReasonKey } from '../renderer/cowork/factory/skills/skillDependencies';
 import { parseFactorySearchResponse } from '../renderer/cowork/factory/search/searchResponse';
@@ -705,11 +724,15 @@ describe('the factory contract with the sidecar', () => {
 
   /* Checked by `npm run typecheck:test`; the assertions do nothing at run time. */
   it("pins the flow agents as cowork/factory/work_item_contracts.py's FlowAgent names them", () => {
-    expectTypeOf<FlowAgent>().toEqualTypeOf<'start_work' | 'build' | 'review' | 'debug' | 'answer' | 'pr_review' | 'coordinator'>();
+    expectTypeOf<FlowAgent>().toEqualTypeOf<'start_work' | 'build' | 'review' | 'debug' | 'answer' | 'pr_review' | 'coordinator' | 'sub_session'>();
   });
 
   it("pins the agents that write no code as cowork/factory/work_item_contracts.py's NO_CODE_AGENTS names them", () => {
     expectTypeOf<NoCodeFlowAgent>().toEqualTypeOf<'start_work' | 'answer' | 'pr_review' | 'coordinator'>();
+  });
+
+  it("pins the agents that never hold the branch's folder as cowork/factory/work_item_contracts.py's DETACHED_AGENTS names them", () => {
+    expect([...DETACHED_FLOW_AGENTS].sort()).toEqual(['answer', 'coordinator', 'pr_review', 'start_work', 'sub_session']);
   });
 
   /* The coordinator works for its whole Cowork project, so the go check's yes
@@ -837,10 +860,10 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
   it.skipIf(!sidecar)('matches the paired sidecar’s agent sets', () => {
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json',
-      'from cowork.factory.work_item_contracts import CODE_FIRST_AGENTS, NO_CODE_AGENTS',
-      'print(json.dumps([sorted(CODE_FIRST_AGENTS), sorted(NO_CODE_AGENTS)]))',
+      'from cowork.factory.work_item_contracts import CODE_FIRST_AGENTS, DETACHED_AGENTS, NO_CODE_AGENTS',
+      'print(json.dumps([sorted(CODE_FIRST_AGENTS), sorted(NO_CODE_AGENTS), sorted(DETACHED_AGENTS)]))',
     ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
-    expect(JSON.parse(output)).toEqual([[...CODE_FIRST_FLOW_AGENTS].sort(), [...NO_CODE_FLOW_AGENTS].sort()]);
+    expect(JSON.parse(output)).toEqual([CODE_FIRST_FLOW_AGENTS, NO_CODE_FLOW_AGENTS, DETACHED_FLOW_AGENTS].map(agents => [...agents].sort()));
   }, 30_000);
 
   /* The Inbox's New line codes, params and snapshot entry, and its three
@@ -850,11 +873,11 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
   it.skipIf(!sidecar)("matches the paired sidecar's Inbox New lines, reads, in-view report and reminders", () => {
     const params = {
       agent: 'build', other_agent: 'review', target: 'npm test', repo: 'mindsdb/cowork', summary: 's', number: 812, checks: ['unit'], part: 'B', count: 2,
-      folder: '/Users/me/code/cowork/docs', inside: 'cowork', step: 'Design', stopped_by: 'u2',
+      folder: '/Users/me/code/cowork/docs', inside: 'cowork', step: 'Design', stopped_by: 'u2', agent_number: 2, other_agent_number: 3,
     } satisfies InboxNewLineParams;
     const paramKeys = Object.keys({
       agent: true, other_agent: true, target: true, repo: true, summary: true, number: true, checks: true, part: true, count: true,
-      folder: true, inside: true, step: true, stopped_by: true,
+      folder: true, inside: true, step: true, stopped_by: true, agent_number: true, other_agent_number: true,
     } satisfies Record<keyof InboxNewLineParams, true>);
     const unreadKeys = Object.keys({
       entry_key: true, last_read_seq: true, unread_reason: true, unread_params: true, marked_seq: true,
@@ -1051,9 +1074,12 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
       '                work_kind="general", created_at=now, updated_at=now)',
       'opening = StartPrefill.model_validate({"prefill_source": "harness_default", "prefill": {"harness": "claude_code",',
       '    "launch_mode": "own_login", "model": None, "effort": None, "mode": "auto"}})',
-      'suggested = HarnessPick(harness="claude_code", model="opus", launch_mode="mindshub", ultracode=True, mode="auto", effort="max")',
+      'suggested = HarnessPick(harness="claude_code", model="claude-opus-5-7", launch_mode="mindshub", ultracode=True, mode="auto", effort="max")',
       'proposal = _proposal(item=item, next_agent="answer", note=None, opening=opening, update_page_id=None,',
-      '                     suggestion=Suggestion(pick=suggested, by="start_work"))',
+      '                     suggestion=Suggestion(pick=suggested, by="start_work", model_alias="opus"))',
+      'updated = StartPrefill(prefill=suggested, prefill_source="kind_of_work_table", model_alias="opus")',
+      'dropped = _proposal(item=item, next_agent="answer", note=None, opening=updated, update_page_id=None,',
+      '                    suggestion=Suggestion(pick=suggested, by="start_work", model_alias="opus", unavailable_suggested_model=True))',
       'common = dict(project_id="p1", work_item_id=item.id, repeatedly_asking=False, repeatedly_asking_until=None,',
       '              queue_blocked=False, opened_at=at)',
       'plan = OpenAsk(ask_id="plan", kind="plan_review", session_id="build", source="hook", agent_name="Build",',
@@ -1063,16 +1089,21 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
       '                  answerable_in=["inbox"], proposal=proposal, auto=answers[0], **common)',
       'state = FactoryState(as_of_seq=2, epoch=1, open_asks=[plan, handoff], today=TodayTotals(since=at))',
       'print(json.dumps([[row.model_dump(mode="json") for row in answers], [row.model_dump(mode="json") for row in picks],',
-      '                  list(decisions), json.loads(state.model_dump_json())]))',
+      '                  list(decisions), json.loads(state.model_dump_json()), updated.model_dump(), dropped.model_dump()]))',
     ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
-    const [answers, picks, decisions, state] = JSON.parse(output) as [unknown[], unknown[], string[], unknown];
+    const [answers, picks, decisions, state, updated, dropped] = JSON.parse(output) as [unknown[], unknown[], string[], unknown, StartPrefill, unknown];
+    expect(updated.model_alias).toBe('opus');
+    const refreshed = parseAskProposal(dropped);
+    expect(refreshed).toMatchObject({ model_alias: 'opus', unavailable_suggested_model: true });
+    expect(refreshed?.suggestion).toBeUndefined();
     expect([...decisions].sort()).toEqual([...AUTO_DECISIONS].sort());
     for (const answer of answers) expect(parseAutoAnswer(answer)).toEqual(answer);
     for (const shown of picks) expect(parsePlanPicks(shown)).toEqual(shown);
     const [plan, handoff] = parseInboxSnapshot(state).open_asks;
     expect([plan.plan_picks, plan.auto, handoff.auto]).toEqual([picks[0], answers[3], answers[0]]);
+    expect(handoff.proposal?.model_alias).toBe('opus');
     expect(handoff.proposal?.suggestion).toEqual({
-      by: 'start_work', pick: { harness: 'claude_code', model: 'opus', effort: 'max', ultracode: true },
+      by: 'start_work', pick: { harness: 'claude_code', model: 'claude-opus-5-7', effort: 'max', ultracode: true },
     } satisfies ProposalSuggestion);
   }, 30_000);
 
@@ -1647,7 +1678,7 @@ describe('the factory launch contract with the sidecar', () => {
     const read = parseSkillPreview({ roots: [], skills: [], warnings: served, refusal: null }).warnings;
     const withReason = (warnings: FactorySkillPreview['warnings']) => warnings.map(warning => ({ ...warning, reason: warning.reason ?? null }));
     expect(withReason(read)).toEqual(withReason(served));
-    expect(served.map(warning => warning.code)).toEqual(expect.arrayContaining(['skill_stop_reserved', 'skill_steps_unused']));
+    expect(served.map(warning => warning.code)).toEqual(expect.arrayContaining(['skill_stop_reserved', 'skill_stop_replaced', 'skill_steps_unused']));
     const reasons = served.flatMap(warning => warning.reason ?? []);
     expect(reasons.length).toBeGreaterThan(0);
     expect(reasons.filter(reason => stepsReasonKey(reason) === null)).toEqual([]);
@@ -1661,29 +1692,48 @@ describe('the factory launch contract with the sidecar', () => {
         'steps_below', 'shared_kinds', 'steps_invalid', 'steps_lock', 'skill_lock', 'send_back_to',
       ] as const satisfies readonly (keyof KindStage)[],
       KindVersion: ['form', 'has_text', 'applies'] as const satisfies readonly (keyof KindVersion)[],
-      KindStages: ['work_kind', 'skill', 'version', 'lock', 'stages'] as const satisfies readonly (keyof KindStages)[],
+      KindStages: ['work_kind', 'skill', 'version', 'reset_deletes', 'lock', 'stages'] as const satisfies readonly (keyof KindStages)[],
       FactoryKindStages: ['project_id', 'kinds'] as const satisfies readonly (keyof FactoryKindStages)[],
     };
     const step: KindStageStep = { id: 'design_spec', label: 'Design spec', kind: 'stop' };
     const writes: readonly KindStageWrite[] = [
-      { skill: 'my-review' }, { skill: null }, { steps: null },
-      { steps: [{ label: 'Design spec', waits: true }, { id: 'risks', label: 'Risks', waits: false }, { id: 'draft' }] },
-      { steps: [{ id: 'draft', label: 'Read the logs', waits: false }, { id: 'ticket_draft' }] },
+      { skill: 'my-review' }, { skill: null }, { steps: null, shown: [step] },
+      { steps: [{ label: 'Design spec', waits: true }, { id: 'risks', label: 'Risks', waits: false }, { id: 'draft' }],
+        shown: [{ id: 'draft', label: null, kind: 'work' }] },
+      { steps: [{ id: 'draft', label: 'Read the logs', waits: false }, { id: 'ticket_draft' }], shown: [] },
     ];
+    /* A save the sidecar must refuse: steps without the ones shown, and a skill with them. */
+    const refused = [{ steps: null }, { steps: [{ id: 'draft' }], shown: null }, { skill: 'my-review', shown: [] }];
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json, sys',
       'from typing import get_args',
+      'from pydantic import ValidationError',
       'from cowork.factory import kind_stage_contract as c',
+      'from cowork.factory.auto_mode import AUTO_SIGN_OFF_AGENTS',
       'from cowork.factory.schemas import factory_api_markers',
       'from cowork.factory.stage_steps import StageStep',
-      'names, step, writes = json.loads(sys.argv[1])',
-      'for write in writes: c.KindStageWrite.model_validate(write)',
-      'print(json.dumps([c.FACTORY_KIND_STAGES_PATH, {n: list(getattr(c, n).model_fields) for n in names},',
+      'from cowork.schemas.skills import AdaptedForm',
+      'names, step, writes, refused = json.loads(sys.argv[1])',
+      'def takes(write):',
+      '    try: c.KindStageWrite.model_validate(write)',
+      '    except ValidationError: return False',
+      '    return True',
+      'def takes_label(length): return takes({"steps": [{"label": "x" * length, "waits": False}], "shown": []})',
+      'def literal(model, field): return get_args(model.model_fields[field].annotation)',
+      'below, applies = literal(c.KindStage, "steps_below"), literal(c.KindVersion, "applies")',
+      'skill_locks = get_args(literal(c.KindStage, "skill_lock")[0])',
+      'print(json.dumps([c.FACTORY_KIND_STAGES_PATH, {n: list(getattr(c, n).model_fields) for n in names["models"]},',
       '                  [get_args(v) for v in (c.StageSkillState, c.KindLock, c.StageLock)],',
+      '                  [below, [form.value for form in AdaptedForm], applies, skill_locks, sorted(AUTO_SIGN_OFF_AGENTS)],',
+      '                  [takes(write) for write in writes + refused], [takes_label(n) for n in names["label"]],',
       '                  StageStep.model_validate(step).model_dump(), "kind-stages" in factory_api_markers()]))',
-    ].join('\n'), JSON.stringify([Object.keys(fields), step, writes])], { encoding: 'utf8', timeout: 25_000 });
+    ].join('\n'), JSON.stringify([
+      { models: Object.keys(fields), label: [STAGE_STEP_LABEL_MAX, STAGE_STEP_LABEL_MAX + 1] }, step, writes, refused,
+    ])], { encoding: 'utf8', timeout: 25_000 });
     expect(JSON.parse(output)).toEqual([
-      FACTORY_KIND_STAGES_PATH, fields, [[...STAGE_SKILL_STATES], [...KIND_LOCKS], [...STAGE_LOCKS]], step, true,
+      FACTORY_KIND_STAGES_PATH, fields, [[...STAGE_SKILL_STATES], [...KIND_LOCKS], [...STAGE_LOCKS]],
+      [[...STEPS_BELOW], [...KIND_VERSION_FORMS], [...KIND_VERSION_APPLIES], [...STAGE_SKILL_LOCKS], [...AUTO_SIGN_OFF_AGENTS].sort()],
+      [...writes.map(() => true), ...refused.map(() => false)], [true, false], step, true,
     ]);
   }, 30_000);
 
@@ -1776,7 +1826,7 @@ describe('the factory launch contract with the sidecar', () => {
       '    model = ClaudeRelaunchAnswer if body["harness"] == "claude_code" else CodexRelaunchAnswer',
       '    parsed = relaunch.validate_python(body)',
       '    assert type(parsed) is model, (body["harness"], type(parsed).__name__)',
-      '    left_out = {"held_plan_go", "permission_pick_holds", "start_line_without_plugin", "worktree_resources"}',
+      '    left_out = {"held_plan_go", "permission_pick_holds", "start_line_without_plugin", "sub_session", "worktree_resources"}',
       '    assert set(body) - left_out == set(model.model_fields) - left_out, (model.__name__, tuple(body), tuple(model.model_fields))',
       '    dumps.append(relaunch.dump_python(parsed, mode="json"))',
       'def values(annotation):',
@@ -2827,8 +2877,8 @@ describe('the factory launch contract with the sidecar', () => {
     const opening = {
       prefill: { harness: 'codex_engine', launch_mode: null, model: 'gpt-example',
         effort: 'ultra', ultracode: false, mode: 'manual' },
-      prefill_source: 'kind_of_work_table',
-    } satisfies StartPrefill;
+      prefill_source: 'kind_of_work_table', model_alias: null,
+    } satisfies Required<StartPrefill>;
     const request = {
       request_id: '8e705e74-90bd-4736-aaf6-785421a2f263', project_id: '75ede942-5d41-457a-83bb-ac8ca2a5ec20',
       text: 'Fix the export', work_kind: 'small_fix', opening, pick, memory_level: 'normal',
@@ -2898,13 +2948,13 @@ describe('the factory launch contract with the sidecar', () => {
       'for body in answers:',
       '    parsed = TypeAdapter(FactoryProposalAnswer).validate_python(body)',
       '    assert set(body) == set(type(parsed).model_fields), (body, tuple(type(parsed).model_fields))',
-      'from cowork.factory.contract import ClaudeStartEffort, StartHarness',
+      'from cowork.factory.contract import CLAUDE_MODEL_ALIASES, ClaudeStartEffort, StartHarness',
       'from cowork.coding.contracts import ReasoningEffort',
       'legacy = dict(request["pick"], effort="high")',
       'del legacy["harness"], legacy["engine_permission_mode"], legacy["launch_mode"]',
       'assert FactoryStartPick.model_validate(legacy).harness == "claude_code"',
       'enums = [TypeAdapter(t).json_schema()["enum"] for t in (WorkKind, MemoryLevel, ClaudeStartEffort, StartHarness)]',
-      'print(json.dumps([FACTORY_WORK_ITEMS_PATH, *enums, TypeAdapter(ReasoningEffort).json_schema()["pattern"], FACTORY_KIND_OF_WORK_PATH, FACTORY_START_PREFILL_PATH, TypeAdapter(PrefillSource).json_schema()["enum"], CODEX_START_EFFORTS, PAGE_ID_PATTERN, START_MODE_CHANGED,',
+      'print(json.dumps([FACTORY_WORK_ITEMS_PATH, *enums, TypeAdapter(ReasoningEffort).json_schema()["pattern"], FACTORY_KIND_OF_WORK_PATH, FACTORY_START_PREFILL_PATH, TypeAdapter(PrefillSource).json_schema()["enum"], CLAUDE_MODEL_ALIASES, CODEX_START_EFFORTS, PAGE_ID_PATTERN, START_MODE_CHANGED,',
       '                  [TICKETS_UNLINKED, list(get_args(TicketRefResult)), SHOWN_TICKET_REFS_MAX, UnlinkedTicket(ref="ENG-99999", result="not_found").model_dump(mode="json")]]))',
     ].join('\n')], {
       input: JSON.stringify([
@@ -2914,13 +2964,14 @@ describe('the factory launch contract with the sidecar', () => {
         FACTORY_COORDINATOR_LIFECYCLE_PATH, REPLACED_SESSION_HEADER, KNOWN_EXIT_HEADER,
       ]), encoding: 'utf8', timeout: 90_000,
     });
-    const [path, kinds, levels, efforts, harnesses, effortPattern, rowPath, prefillPath, sources, codexEfforts, pageIdPattern, modeChanged, unlinked] = JSON.parse(output);
+    const [path, kinds, levels, efforts, harnesses, effortPattern, rowPath, prefillPath, sources, aliases, codexEfforts, pageIdPattern, modeChanged, unlinked] = JSON.parse(output);
     expect(path).toBe(FACTORY_WORK_ITEMS_PATH);
     expect(modeChanged).toBe(START_MODE_CHANGED);
     expect(unlinked).toEqual([TICKETS_UNLINKED, [...TICKET_REF_RESULTS], SHOWN_TICKET_REFS_MAX,
       { ref: 'ENG-99999', result: 'not_found' } satisfies UnlinkedTicket]);
     expect([rowPath, prefillPath]).toEqual([FACTORY_KIND_OF_WORK_PATH, FACTORY_START_PREFILL_PATH]);
     expect(sources.sort()).toEqual([...PREFILL_SOURCES].sort());
+    expect(aliases.sort()).toEqual([...CLAUDE_MODEL_ALIASES].sort());
     expect(codexEfforts).toEqual(CODEX_START_EFFORTS);
     expect(kinds.sort()).toEqual([...WORK_KINDS].sort());
     expect(levels.sort()).toEqual([...MEMORY_LEVELS].sort());
@@ -3108,7 +3159,8 @@ describe('the factory launch contract with the sidecar', () => {
   it.skipIf(!sidecar)('matches the routes, families, and rows used by the Factory settings editors', () => {
     const kind: KindPickRow = {
       id: 'row', owner_user_id: 'owner', project_id: null, work_kind: 'refactor',
-      harness: 'claude_code', launch_mode: 'own_login', model: 'sonnet', effort: 'high', ultracode: false, mode: 'auto',
+      harness: 'claude_code', launch_mode: 'mindshub', model: 'claude-sonnet-5-5', model_alias: 'sonnet',
+      effort: 'high', ultracode: false, mode: 'auto',
     };
     const personal: DefaultPickRow = { harness: 'codex', model: null, effort: null, ultracode: false };
     const script = [
@@ -3116,6 +3168,7 @@ describe('the factory launch contract with the sidecar', () => {
       'from typing import get_args',
       'from cowork.factory.kind_pick_contract import (FACTORY_DEFAULT_PICKS_PATH, DefaultFamily, KindOfWorkPick, KindPickWrite, UserDefaultPick, DefaultPickWrite)',
       'kind, personal = json.load(sys.stdin)',
+      'assert "model_alias" not in KindPickWrite.model_fields',
       'for record, write, data in [(KindOfWorkPick, KindPickWrite, kind), (UserDefaultPick, DefaultPickWrite, personal)]:',
       '    assert record.model_validate(data).model_dump(mode="json") == data',
       '    values = {key: data[key] for key in write.model_fields}',
@@ -3193,7 +3246,8 @@ describe('the factory launch contract with the sidecar', () => {
       '                    (contract.GoCheckAnswer, go), (PrepareRequest, retry)]:',
       '    model.model_validate(body)',
       '    if model is not PrepareRequest:',
-      '        assert set(body) == set(model.model_fields), (model.__name__, body, tuple(model.model_fields))',
+      '        left_out = {"sub_session"} if model is contract.GoCheckAnswer else set()',
+      '        assert set(body) | left_out == set(model.model_fields), (model.__name__, body, tuple(model.model_fields))',
       'for model, body in [(contract.GoCheckAnswer, {**go, "work_item_id": "00000013-0000-4000-8000-000000000013"}), (contract.GoCheckAnswer, {**go, "flow_agent": "start_work"}),',
       '                    (PrepareRequest, {**prepare, "work_item_id": "00000013-0000-4000-8000-000000000013"}), (PrepareRequest, {**prepare, "flow_agent": "start_work"})]:',
       '    try:',
@@ -3813,7 +3867,7 @@ describe('the factory launch contract with the sidecar', () => {
 
   it('pins the --permission-mode values a go can pick', () => {
     expect(PERMISSION_MODE_FLAGS).toEqual(['default', 'acceptEdits', 'plan', 'auto', 'dontAsk', 'bypassPermissions']);
-    expect(FLOW_AGENTS).toEqual(['start_work', 'build', 'review', 'debug', 'answer', 'pr_review', 'coordinator']);
+    expect(FLOW_AGENTS).toEqual(['start_work', 'build', 'review', 'debug', 'answer', 'pr_review', 'coordinator', 'sub_session']);
     expect(NO_CODE_FLOW_AGENTS).toEqual(['start_work', 'answer', 'pr_review', 'coordinator']);
     expect(TELEMETRY_CHOICES).toEqual(['cowork', 'user_exporter']);
     expect(PLUGIN_SKILL_NAME_PATTERN.source).toBe('^[a-z0-9][a-z0-9-]{0,63}$');
@@ -4697,7 +4751,7 @@ describe('the send record contract with the sidecar', () => {
     expect(TRAY_RELEASE_ATTEMPT_ID_PATTERN.source).toBe('^ra_[0-9a-f]{32}$');
     expect(SEND_BOXES).toEqual([
       'chat_view', 'dock', 'mail_delivery', 'sign_off_delivery', 'plan_delivery', 'coordinator_prepare', 'coordinator_suggest',
-      'kept_ask',
+      'kept_ask', 'sub_session_report',
     ]);
     expect(SEND_RECORD_WRITE_STATES).toEqual(['queued', 'written', 'tab_gone', 'removed']);
     expect(SEND_RECORD_STATES).toEqual([
@@ -4822,6 +4876,7 @@ describe('the send record contract with the sidecar', () => {
       { ...queuedWrite, box: 'kept_ask', text: null, kept: { decision: 'ask_again' } },
       { ...writtenWrite, box: 'kept_ask', kept: { decision: 'ask_again' } },
       { ...queuedWrite, box: 'kept_ask', ask_id: 'kept-1', text: null },
+      { ...queuedWrite, box: 'sub_session_report' },
     ];
     /* A write typed into a running turn, and the fixed lines' own writes,
        which the sidecar must take. */
@@ -4842,6 +4897,8 @@ describe('the send record contract with the sidecar', () => {
       { ...queuedWrite, box: 'kept_ask', ask_id: 'kept-1', text: null, kept: { decision: 'answer', answers: [{ index: 0, values: ['Postgres'] }] } },
       { ...writtenWrite, box: 'kept_ask' },
       { ...removedWrite, box: 'kept_ask', reason: 'not_delivered' },
+      { ...queuedWrite, box: 'sub_session_report', text: null },
+      { ...writtenWrite, box: 'sub_session_report' },
     ] satisfies SendRecordWrite[];
     const source = [
       'import json, sys',
@@ -5243,13 +5300,75 @@ const SESSION_COST_FIELDS = [
 const TODAY_TOTALS_FIELDS = ['since', 'usd_priced', 'unpriced_requests', 'working_seconds', 'agents_without_cost'] as const satisfies readonly (keyof TodayTotals)[];
 const CLOSE_CHECK_FIELDS = [
   'session_id', 'name', 'open_asks', 'running_turn', 'background_tasks', 'recurring_crons', 'pending_wakeups',
-  'closes_question',
+  'closes_question', 'uncommitted_files', 'uncommitted_count',
 ] as const satisfies readonly (keyof CloseCheck)[];
 const CLOSE_CHECK_ASK_FIELDS = ['ask_id', 'kind', 'summary', 'draft_pr', 'linear_kind', 'question_texts'] as const satisfies readonly (keyof CloseCheckAsk)[];
 const AGENTS_PREFERENCES_FIELDS = ['work_item_id', 'harness', 'show_cost'] as const satisfies readonly (keyof AgentsPreferences)[];
 const SESSION_END_REQUEST_FIELDS = ['ask_ids', 'close'] as const satisfies readonly (keyof SessionEndRequest)[];
 const SESSION_CLOSE_END_FIELDS = ['work_item_id', 'launch_seq'] as const satisfies readonly (keyof SessionCloseEnd)[];
 const LATEST_PAGE_FIELDS = ['page_id', 'title'] as const satisfies readonly (keyof AgentLatestPage)[];
+
+/* cowork-server's cowork/factory/sub_sessions.py, sub_session_reports.py,
+   session_state.py, contract.py and worktrees.py hold a sub-session's start,
+   its launch facts and its report under the same names. */
+describe('the sub-session contract with the sidecar', () => {
+  const sidecar = process.env.FACTORY_SIDECAR_CHECKOUT;
+  it.skipIf(!sidecar)('matches the paired sidecar’s routes, choices and bodies', () => {
+    const opening = {
+      root_agent: 'build', numbers: [1, 2], forks: true, parent_conversation_empty: false, may_write: true, folder: 'worktrees',
+      harness: 'claude_code', launch_mode: 'own_login', model: 'claude-opus-5-5', effort: 'high', ultracode: false,
+    } satisfies SubSessionOpening;
+    const start = {
+      request_id: '8e705e74-90bd-4736-aaf6-785421a2f263', parent_session_id: 'b1', passage: { text: 'It fails on empty input.', source: 'chat' },
+      note: 'Why?', model: 'claude-opus-5-5', effort: 'high', ultracode: false, forks: true, may_write: true, memory_level: 'normal',
+    } satisfies SubSessionStartRequest;
+    const bare = { ...start, passage: null, note: null, model: null, effort: null, memory_level: null } satisfies SubSessionStartRequest;
+    const receipt = { proposal_ask_id: 'ask-1', opened_seq: 7, work_item_id: 'w1' } satisfies SubSessionStartReceipt;
+    const link = { parent_session_id: 'b1', root_agent: 'build', numbers: [1, 2], fork_of: null, may_write: true } satisfies SubSessionLink;
+    const launch = {
+      parent_session_id: 'b1', fork_of: '1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f', fork_config_dir: '/Users/me/.claude', parent_folders: ['/w/b1'], may_write: true,
+    } satisfies SubSessionLaunch;
+    const report = { asked_at: '2026-12-29T19:00:00Z', to: 'findings', arrived_at: null } satisfies SubSessionReport;
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from typing import get_args',
+      'from cowork.factory import contract, sub_sessions as subs',
+      'from cowork.factory.send_record_contracts import SIDECAR_LINE_BOXES',
+      'from cowork.factory.session_state import SubSessionReport',
+      'from cowork.factory.work_item_contracts import STAGE_AGENTS, SUB_SESSION_MAX_DEPTH, SubSessionLink',
+      'from cowork.factory.worktrees import ParentFolders',
+      'opening, start, bare, receipt, link, launch, report = json.load(sys.stdin)',
+      'for model, body, own in [(subs.SubSessionOpening, opening, set()), (subs.SubSessionStartRequest, start, set()), (subs.SubSessionStartRequest, bare, set()),',
+      '                         (subs.SubSessionStartReceipt, receipt, set()), (SubSessionLink, link, set()), (contract.SubSessionLaunch, launch, set()),',
+      '                         (SubSessionReport, report, {"mail_id"})]:',
+      '    model.model_validate(body)',
+      '    assert set(body) | own == set(model.model_fields), (model.__name__, tuple(body), tuple(model.model_fields))',
+      'print(json.dumps([[contract.FACTORY_SUB_SESSIONS_PATH, contract.SESSION_SUB_SESSION_PATH, contract.SESSION_SUB_SESSION_REPORT_PATH],',
+      '                  subs.PASSAGE_MAX_CHARS, list(get_args(subs.PassageSource)), list(get_args(subs.SubSessionRefusal)), list(get_args(ParentFolders)),',
+      '                  list(SIDECAR_LINE_BOXES), sorted(STAGE_AGENTS), SUB_SESSION_MAX_DEPTH]))',
+    ].join('\n')], { input: JSON.stringify([opening, start, bare, receipt, link, launch, report]), encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual([
+      [FACTORY_SUB_SESSIONS_PATH, SESSION_SUB_SESSION_PATH, SESSION_SUB_SESSION_REPORT_PATH], SUB_SESSION_PASSAGE_MAX_CHARS,
+      [...SUB_SESSION_PASSAGE_SOURCES], [...SUB_SESSION_REFUSALS], [...PARENT_FOLDERS], [...SIDECAR_LINE_BOXES], [...SUB_SESSION_ROOTS].sort(), SUB_SESSION_MAX_DEPTH,
+    ]);
+  }, 30_000);
+
+  it.skipIf(!sidecar)('reads the passage and the note back out of the first message the sidecar writes', () => {
+    const cases = [['It fails.\n```\nMy note: no\n```', 'Why?\n\nSince when?'], ['It fails.', null], [null, 'Why?'], [null, null]] as const;
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from types import SimpleNamespace as Row',
+      'from cowork.factory import sub_sessions as subs',
+      'link = Row(title="Session 1", fork_of=None, may_write=True)',
+      'parent = Row(row=Row(name="build-3f9a1c2e", harness="codex_engine"), item=Row(id="3f9a1c2e-0000-4000-8000-000000000001", findings_page_id=None), title="Build", link=link)',
+      'def message(passage, note):',
+      '    request = Row(note=note, passage=passage and Row(text=passage, source="chat"))',
+      '    return subs.first_prompt(parent=parent, request=request, commits={"r": "abc"}, folders="worktrees", names={}, setup=["npm ci"], parent_paths=[]).text',
+      'print(json.dumps([message(*case) for case in json.load(sys.stdin)]))',
+    ].join('\n')], { input: JSON.stringify(cases), encoding: 'utf8', timeout: 25_000 });
+    expect((JSON.parse(output) as string[]).map(sessionStartText)).toEqual(cases.map(([passage, note]) => ({ passage, note })));
+  }, 30_000);
+});
 
 /* The Agents list reads these sidecar models and paths, which
    cowork-server holds in cowork/factory/schemas.py (SessionCost,

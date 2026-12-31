@@ -206,6 +206,7 @@
       "user_default": "Suas escolhas padrão",
       "harness_default": "Padrões do programa do agente",
       "recommended": "Recomendado para este programa do agente",
+      "previous_launch": "As escolhas usadas pelo agente anterior",
       "sent_back_attempt": "As escolhas com que a tentativa devolvida foi executada"
     },
     "approvedPickUnavailable": "As opções aprovadas não estão disponíveis com o modelo ou o ambiente de execução atual.",
@@ -2396,7 +2397,7 @@
     "everyProject": "Vale em todos os projetos. As escolhas acima são para {project}.",
     "lock": {
       "managed": "Sua organização gerencia {skill}.",
-      "own_skill": "Uma das suas habilidades se chama {skill}. Renomeie-a em Habilidades para alterar este tipo de trabalho aqui.",
+      "own_skill": "Uma das suas habilidades, ou um link no lugar dela, se chama {skill}. Renomeie-a ou remova-a para alterar este tipo de trabalho aqui.",
       "unavailable": "O Cowork não consegue ler {skill}, então este tipo de trabalho não pode ser iniciado. Confira a habilidade em Habilidades."
     },
     "lockPicks": "Você ainda pode alterar as escolhas acima.",
@@ -2415,6 +2416,7 @@
     "kindsOwnSteps": "Passos próprios de {kind}",
     "teamsSteps": "Passos da equipe para {kind}",
     "replacesTeam": "Substituem os da equipe",
+    "versionReplacesTeam": "Substitui a da equipe",
     "useTeamSteps": "Usar os passos da equipe",
     "useSkillSteps": "Usar os passos de {skill}",
     "stepsInvalid": "O Factory não consegue ler estes passos, então {stage} usa os do Factory e só começa quando você iniciar.",
@@ -2437,6 +2439,19 @@
     "loadsNothing": "Nenhuma outra habilidade.",
     "readError": "Não foi possível carregar as etapas.",
     "teamSourcesError": "O Cowork não consegue ler as habilidades da equipe deste projeto. Confira as fontes da equipe nas Configurações do projeto.",
-    "staleError": "Este tipo de trabalho mudou em outro lugar. O Cowork o carregou de novo, então confira e salve mais uma vez."
+    "staleError": "Este tipo de trabalho mudou em outro lugar. O Cowork o carregou de novo, então confira e salve mais uma vez.",
+    "lockedError": "Isto mudou em outro lugar e não pode mais ser alterado aqui, então nada foi salvo.",
+    "stepErrors": {
+      "id": "O Cowork não consegue salvar um passo com este rótulo. Tente outro.",
+      "label": "Dê ao passo um rótulo de 1 a 80 caracteres.",
+      "marker": "Tire as palavras entre parênteses do fim do rótulo.",
+      "repeated": "Outro passo aqui é parecido demais com este. Use outro rótulo.",
+      "too_long": "Os rótulos desta etapa são longos demais no total. Encurte um ou remova um passo.",
+      "too_many": "Esta etapa tem passos demais. Remova um para abrir espaço.",
+      "one_line": "O rótulo tem um caractere invisível. Digite-o de novo.",
+      "order": "Os passos não podem ficar nesta ordem. Adicione o passo em outro lugar.",
+      "reserved": "O Factory reserva este nome para um passo próprio. Use outro rótulo.",
+      "comma": "Não use vírgulas no rótulo."
+    }
   }
 }

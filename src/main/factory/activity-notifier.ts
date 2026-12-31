@@ -4,6 +4,7 @@ import {
   type FactoryNotificationTarget, type NotificationWorkItem,
 } from '../../shared/factory-notifications';
 import { shortText } from '../../shared/factory-one-line';
+import { sessionNumber } from '../../shared/factory-worktree';
 import type { FactoryBanner } from './ask-notifier';
 
 type Kind = 'asks' | 'failures' | 'parts' | 'notes';
@@ -185,6 +186,8 @@ function recordWait(waits: Set<string>, event: FactoryNotificationEvent): boolea
    doesn't name. */
 export function agentTitle(translate: ActivityOptions['translate'], session: { name: string; flow_agent?: string }): string {
   if (!session.flow_agent) return session.name;
+  const number = session.flow_agent === 'sub_session' ? sessionNumber({ name: session.name }) : null;
+  if (number !== null) return translate('factoryInbox:agents.sub_session_numbered', { number });
   const key = 'agents.' + session.flow_agent;
   const title = translate('factoryInbox:' + key);
   return title === key || title === 'factoryInbox:' + key ? session.name : title;

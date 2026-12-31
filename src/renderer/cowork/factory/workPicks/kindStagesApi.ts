@@ -4,14 +4,15 @@
  * again, because a change to one kind changes how many kinds share a skill.
  */
 import {
-  FACTORY_KIND_STAGES_PATH, FLOW_AGENTS, KIND_LOCKS, SKILL_LAYERS, STAGE_LOCKS, STAGE_SKILL_STATES, WORK_KINDS,
+  FACTORY_KIND_STAGES_PATH, FLOW_AGENTS, KIND_LOCKS, KIND_VERSION_APPLIES, KIND_VERSION_FORMS, SKILL_LAYERS, STAGE_LOCKS,
+  STAGE_SKILL_LOCKS, STAGE_SKILL_STATES, STEPS_BELOW, WORK_KINDS,
   type FactoryKindStages, type FlowAgent, type KindStage, type KindStages, type KindStageStep, type KindStageWrite,
   type KindVersion, type StageSkill, type WorkKind,
 } from '../../../../shared/factory-contract';
 import { authFetch } from '../../api';
 import { readRefusalObject } from '../../lib/httpRefusal';
 import { FactoryReadFailed, factoryRouteUrl } from '../factoryRead';
-import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
+import { count, MalformedBody, oneOf, record, text } from '../health/parseHelpers';
 
 function list<T>(value: unknown, parse: (item: unknown) => T): T[] {
   if (!Array.isArray(value)) throw new MalformedBody();
@@ -20,11 +21,6 @@ function list<T>(value: unknown, parse: (item: unknown) => T): T[] {
 
 function flag(value: unknown): boolean {
   if (typeof value !== 'boolean') throw new MalformedBody();
-  return value;
-}
-
-function count(value: unknown): number {
-  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) throw new MalformedBody();
   return value;
 }
 
@@ -53,9 +49,9 @@ function stage(value: unknown): KindStage {
     steps: list(body.steps, step), slots: list(body.slots, count),
     rename_steps: list(body.rename_steps, text), remove_steps: list(body.remove_steps, text),
     steps_from_kind: flag(body.steps_from_kind), steps_are_mine: flag(body.steps_are_mine),
-    steps_below: oneOf(['stage_skill', 'team'] as const, body.steps_below), shared_kinds: count(body.shared_kinds),
+    steps_below: oneOf(STEPS_BELOW, body.steps_below), shared_kinds: count(body.shared_kinds),
     steps_invalid: flag(body.steps_invalid), steps_lock: optional(body.steps_lock, lock => oneOf(STAGE_LOCKS, lock)),
-    skill_lock: optional(body.skill_lock, lock => oneOf(['managed'] as const, lock)),
+    skill_lock: optional(body.skill_lock, lock => oneOf(STAGE_SKILL_LOCKS, lock)),
     send_back_to: optional(body.send_back_to, agent => oneOf(FLOW_AGENTS, agent)),
   };
 }
@@ -63,8 +59,8 @@ function stage(value: unknown): KindStage {
 function version(value: unknown): KindVersion {
   const body = record(value);
   return {
-    form: oneOf(['thin', 'copy'] as const, body.form), has_text: flag(body.has_text),
-    applies: oneOf(['yes', 'off', 'other_projects', 'managed'] as const, body.applies),
+    form: oneOf(KIND_VERSION_FORMS, body.form), has_text: flag(body.has_text),
+    applies: oneOf(KIND_VERSION_APPLIES, body.applies),
   };
 }
 
@@ -72,7 +68,7 @@ function kindStages(value: unknown): KindStages {
   const body = record(value);
   return {
     work_kind: oneOf(WORK_KINDS, body.work_kind), skill: stageSkill(body.skill), version: optional(body.version, version),
-    lock: optional(body.lock, lock => oneOf(KIND_LOCKS, lock)), stages: list(body.stages, stage),
+    reset_deletes: flag(body.reset_deletes), lock: optional(body.lock, lock => oneOf(KIND_LOCKS, lock)), stages: list(body.stages, stage),
   };
 }
 

@@ -4875,12 +4875,13 @@ function AppCore() {
   }, [isMobile, effectiveWorkspaceMode, focusFactoryTab]);
   const openBackendSettings = useCallback(() => openSettings('backend'), [openSettings]);
 
-  const openProjectKinds = useCallback((projectId, focusKind) => {
-    setKindsEntry({ store: codeSkillScopeKey, projectId, focusKind });
+  /* `focusPart` is the part of the kind's page to open on: its picks unless the caller says otherwise. */
+  const openProjectKinds = useCallback((projectId, focusKind, focusPart) => {
+    setKindsEntry({ store: codeSkillScopeKey, projectId, focusKind, focusPart });
     setSettingsSection('factoryKinds');
     setSettingsOpen(true);
   }, [codeSkillScopeKey]);
-  const openKindPage = useCallback((kind) => openProjectKinds(null, kind), [openProjectKinds]);
+  const openKindPage = useCallback((kind) => openProjectKinds(null, kind, 'stages'), [openProjectKinds]);
   const projectMergeContext = useMemo(() => ({
     enabled: unifiedProjects, connections: connectors, accountScope: codeSkillScopeKey, factoryAvailable,
     onOpenProjectKinds: factoryAvailable ? openProjectKinds : undefined,
@@ -9076,7 +9077,7 @@ function AppCore() {
       notificationsUnavailable={factoryNotificationsUnavailable} startShortcut={START_WORK_SHORTCUT}
       selection={{ workItemId: factoryItemId, agentId: factoryRouteKind === 'agent' ? workspaceTabs.route.id : undefined,
         pageId: factoryRouteKind === 'page' ? workspaceTabs.route.id : undefined }}
-      openWorkItemIds={openWorkItemIds} />,
+      openWorkItemIds={openWorkItemIds} projectName={id => projects.find(project => project.id === id)?.name} />,
     status: <InboxReconnectingLine stale={factoryListInbox.load.stale} />,
   };
   const startProps = (projectId, pageUpdate = null, focusRequest = null) => ({

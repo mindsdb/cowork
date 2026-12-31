@@ -269,10 +269,14 @@ const READ_RULE_PATH_SPECIALS = /[*?[\]{}()\\\r\n]/;
    backslashes: a rule for it could grant more or less than the folder, so
    none goes in, and the agent asks before it reads there. */
 export function readFolderRule(folder: string): string | null {
+  return folderRule('Read', folder);
+}
+
+function folderRule(tool: 'Read' | 'Edit', folder: string): string | null {
   const path = folder.replace(/^\/+/, '').replace(/\/+$/, '');
-  /* The root itself would open the whole disk. */
+  /* The root itself would name the whole disk. */
   if (!folder.startsWith('/') || path === '' || READ_RULE_PATH_SPECIALS.test(folder)) return null;
-  return `Read(//${path}/**)`;
+  return `${tool}(//${path}/**)`;
 }
 
 /* The sidecar listens on loopback only (SERVER_HOST in server-process.ts). */
@@ -415,6 +419,10 @@ export interface SessionSettingsInput {
   /* The folders the agent reads and never writes, as the go's or the
      relaunch's answer names them (GoCheckPick.read_folders). */
   readonly readFolders: readonly string[];
+  /* The folders the agent's edits are refused in: a sub-session's parent's
+     (SubSessionLaunch.parent_folders), whose files its copy of the parent's
+     conversation still names. */
+  readonly refusedFolders: readonly string[];
 }
 
 /* POSIX single quotes, so a path with a space or quote stays one word when
@@ -476,6 +484,10 @@ function telemetryEnv(telemetry: SessionTelemetry): Record<string, string> {
 }
 
 export function buildSessionSettings(input: SessionSettingsInput): SessionSettings {
+  const deny = [
+    ...(input.sendGateHolds ? [] : SEND_TOOLS),
+    ...input.refusedFolders.flatMap((folder) => folderRule('Edit', folder) ?? []),
+  ];
   const command = hookCommand(input.accountHome, input.sessionFolder);
   const atLeast = (minimum: string) => input.claudeVersion !== null && claudeCodeAtLeast(input.claudeVersion, minimum);
   const withModelSwitch = atLeast(CLAUDE_CODE_POST_MODEL_SWITCH_VERSION);
@@ -520,7 +532,7 @@ export function buildSessionSettings(input: SessionSettingsInput): SessionSettin
         ...input.editRules.allow,
       ],
       ask: [...input.asks.rules, ...input.editRules.ask],
-      ...(input.sendGateHolds ? {} : { deny: SEND_TOOLS }),
+      ...(deny.length > 0 ? { deny } : {}),
     },
     env: { CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS: '0', ...telemetryEnv(input.telemetry) },
     ...(input.ultracodeInSettings ? { ultracode: true as const } : {}),

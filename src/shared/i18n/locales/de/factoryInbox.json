@@ -268,7 +268,9 @@
     "debug": "Fehlersuche",
     "answer": "Antwort",
     "pr_review": "PR-Prüfung",
-    "coordinator": "Koordination"
+    "coordinator": "Koordination",
+    "sub_session": "Sitzung",
+    "sub_session_numbered": "Sitzung {number}"
   },
   "steps": {
     "draft": "Recherche",

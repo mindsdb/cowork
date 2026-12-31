@@ -28,6 +28,7 @@
     "checkFailed": "시작에 필요한 스킬을 확인할 수 없습니다",
     "skill_step_invalid": "Factory가 {name}의 스텝 선언을 읽을 수 없습니다. 이대로 시작하면 {agent}이(가) 스킬의 자체 스텝과 중지 지점 없이 실행됩니다.",
     "skill_stop_reserved": "ID {parent}은(는) Factory가 자체 스텝용으로 예약한 것이므로, {agent}은(는) {name}에서 이 ID로 선언한 중지 지점을 제외합니다.",
+    "skill_stop_replaced": "{name}에서는 ‘{parent}’에서 승인을 요청하지만, 이 작업 유형 전용 스텝에는 빠져 있어 ‘{agent}’ 단계가 승인 없이 실행됩니다. 유지하려면 ‘작업 유형’에서 이 스텝을 추가하세요.",
     "skill_step_reserved": "{name}에서 ID가 {parent}인 스텝을 선언했지만, 이 ID는 Factory가 자체 스텝용으로 예약한 것이므로 {agent}이(가) 선언된 스텝을 무시합니다.",
     "skill_steps_unused": "{name}에서 ‘{agent}’이(가) 사용하지 않는 스텝을 선언했습니다. ‘기획’, ‘구현’, ‘검토’가 실행하는 스킬의 스텝이나 작업 유형 전용 스텝만 사용됩니다.",
     "skill_disabled": "{parent}: 이 프로젝트에서 {name} 스킬이 꺼져 있습니다.",

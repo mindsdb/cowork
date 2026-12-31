@@ -1,0 +1,93 @@
+/* The selected text while the box is open on it (useMarkedRange). */
+::highlight(factory-new-session) { background-color: color-mix(in srgb, var(--accent) 30%, transparent); }
+
+/* The box that starts a session (NewSessionBox), as SubSession-Start-Fork
+   draws it: 380px wide, 12px in, in Factory's popover look (.factory-popup). */
+.factory-popup.factory-new-session {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 380px;
+  max-width: calc(100vw - 24px);
+  max-height: var(--available-height, 80vh);
+  overflow: auto;
+  padding: 12px;
+}
+
+.factory-session-quote {
+  margin: 0;
+  padding-left: 10px;
+  border-left: 2px solid var(--line-2);
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.factory-session-quote > div { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* Folded, it ends in an ellipsis on its third line, where a long message
+   fades. The clamp sits on the element useClamp measures, whose scroll height
+   stays the whole text's. */
+.factory-session-quote .text-clamp--faded { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; -webkit-mask-image: none; mask-image: none; }
+.factory-session-quote .text-clamp-more { margin-top: 2px; color: var(--accent); font-size: 12px; }
+
+.factory-new-session__label { color: var(--ink-3); font-size: 11.5px; font-weight: 600; line-height: 1.5; }
+.factory-new-session .factory-new-session__field {
+  /* Grows with the note to about six lines, then scrolls. */
+  field-sizing: content;
+  min-height: 54px;
+  max-height: 134px;
+  padding: 7px 10px;
+  border-color: var(--line-2);
+  border-radius: 6px;
+  background: var(--surface);
+  font-size: 13px;
+  line-height: 1.5;
+  resize: none;
+}
+.factory-new-session .factory-new-session__field:disabled,
+.factory-new-session__picks[data-off] { opacity: 0.55; }
+.factory-new-session__picks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+
+.factory-new-session__words { color: var(--ink-3); font-size: 12px; line-height: 1.5; }
+.factory-new-session__words p { margin: 0; }
+.factory-new-session__alert { margin: 0; color: var(--danger-text); font-size: 12px; line-height: 1.5; }
+.factory-new-session__notes:empty { display: none; }
+.factory-new-session__notes { display: grid; gap: 8px; font-size: 12px; }
+
+.factory-new-session__failed {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--danger) 45%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--danger) 5%, transparent);
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.factory-new-session__failed p { margin: 0; }
+.factory-new-session__failed .factory-new-session__failed-title { color: var(--ink); font-size: 13px; font-weight: 600; }
+.factory-new-session__failed pre {
+  max-height: 120px;
+  margin: 2px 0 0;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--surface);
+  overflow: auto;
+  font: 11.5px/1.5 var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.factory-new-session__foot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+/* The key hint in the button's own font, as an ask card's primary draws it (ask-cards.css). */
+.factory-new-session__foot .btn.primary > kbd { font: inherit; font-size: 11px; font-weight: 500; opacity: 0.85; }
+.factory-new-session__making { display: inline-flex; align-items: center; gap: 6px; margin-right: auto; color: var(--ink-3); font-size: 12px; }
+
+/* The bar over text selected in a Chat, in the Library toolbar's look, fixed
+   to the window where the text is (SelectionBar). */
+.library-tray-toolbar.factory-chat-selection-bar { position: fixed; z-index: 60; }
+
+/* A session's first line and the person's message under it. */
+.factory-session-start { display: grid; gap: 12px; }
+.factory-session-start .factory-session-quote { margin-bottom: 8px; }
+.factory-session-start .factory-session-quote:last-child { margin-bottom: 0; }

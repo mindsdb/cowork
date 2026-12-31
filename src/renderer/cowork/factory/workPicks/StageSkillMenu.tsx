@@ -42,7 +42,8 @@ export function StageSkillMenu({ stage, name, projectId, projectSlug, layers, di
     }
     /* The skill the stage runs now stays in the menu when neither list has
        it, as one that was switched off since. */
-    const current = items([{ name: stage.skill.name, ...(stage.skill.layer === 'yours' && { action: badge(t('skillLayers.badge.yours')) }) }]);
+    const current = items([{ name: stage.skill.name, ...(stage.skill.layer === 'yours' && { action: badge(t('skillLayers.badge.yours')) }),
+      ...(stage.skill.layer === 'team' && stage.skill.source_name && { detail: stage.skill.source_name }) }]);
     const mine = items((skills ?? [])
       .filter(skill => !skill.isBuiltin && skill.enabled !== false
         && (!skill.projects?.length || (projectSlug !== null && skill.projects.includes(projectSlug))))

@@ -268,7 +268,9 @@
     "debug": "调试",
     "answer": "回答",
     "pr_review": "PR 审查",
-    "coordinator": "协调员"
+    "coordinator": "协调员",
+    "sub_session": "会话",
+    "sub_session_numbered": "会话 {number}"
   },
   "steps": {
     "draft": "调研",

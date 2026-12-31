@@ -72,6 +72,7 @@ function input(overrides: Partial<SessionSettingsInput> = {}): SessionSettingsIn
     askFirst: false,
     editRules: NO_EDIT_RULES,
     readFolders: [],
+    refusedFolders: [],
     ...overrides,
   };
 }
@@ -82,6 +83,13 @@ function shellWords(command: string): string[] {
 }
 
 describe('buildSessionSettings', () => {
+  it("refuses a sub-session's edits in its parent's folders, beside the send tools where the gate can't hold", () => {
+    const folders = { refusedFolders: ['/w/parent', '/', '/w/a*b'] };
+    expect(buildSessionSettings(input(folders)).permissions.deny).toEqual(['Edit(//w/parent/**)']);
+    expect(buildSessionSettings(input({ ...folders, sendGateHolds: false })).permissions.deny).toEqual([...SEND_TOOLS, 'Edit(//w/parent/**)']);
+    expect(buildSessionSettings(input()).permissions).not.toHaveProperty('deny');
+  });
+
   it('runs the cowork-hook shim on every event, with the timeouts and the PermissionRequest status line', () => {
     const settings = buildSessionSettings(input());
     const command = hookCommand(HOME, FOLDER);

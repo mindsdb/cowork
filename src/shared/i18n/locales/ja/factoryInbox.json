@@ -268,7 +268,9 @@
     "debug": "デバッグ",
     "answer": "回答",
     "pr_review": "PRレビュー",
-    "coordinator": "コーディネーター"
+    "coordinator": "コーディネーター",
+    "sub_session": "セッション",
+    "sub_session_numbered": "セッション {number}"
   },
   "steps": {
     "draft": "調査",

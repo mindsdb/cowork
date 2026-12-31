@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Hourglass, Lock, Plus } from 'lucide-react';
-import type { KindStage, KindStageStep, StageStepWrite } from '../../../../shared/factory-contract';
+import { STAGE_STEP_LABEL_MAX, type KindStage, type KindStageStep, type StageStepWrite } from '../../../../shared/factory-contract';
 import { useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
 import { Field } from '../../components/ui/Field';
@@ -8,11 +8,9 @@ import { Icon } from '../../components/ui/Icon';
 import { Input } from '../../components/ui/Input';
 import Switch from '../../components/ui/Switch';
 import {
-  approvalOf, canEditStep, canRemoveStep, isFactoryStep, withStepAdded, withStepChanged, withStepRemoved, type StepDraft,
+  approvalOf, canEditStep, canRemoveStep, gapAt, isFactoryStep, isSamePlace, withStepAdded, withStepChanged, withStepRemoved,
+  type StepDraft, type StepPlace,
 } from './stepEdits';
-
-/* The sidecar's limit on a step's label (StageStepWrite). */
-const LABEL_MAX = 80;
 
 /* Factory's own steps that run only where Linear and the work item call for
    them, with the words that say when. */
@@ -50,6 +48,8 @@ function StepEditor({ initial, factoryStep, busy, error, onSave, onRemove, onCan
     editor?.addEventListener('keydown', listener);
     return () => editor?.removeEventListener('keydown', listener);
   }, []);
+  /* Save was off while the save ran, which takes the keyboard off it. */
+  useEffect(() => { if (error && !busy) field.current?.focus(); }, [error, busy]);
   function saveOnEnter(event: KeyboardEvent) {
     if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
     event.preventDefault();
@@ -57,7 +57,7 @@ function StepEditor({ initial, factoryStep, busy, error, onSave, onRemove, onCan
   }
   return <div ref={form} className="kind-step-form" role="group" aria-label={t('kindPages.stepEditor')}>
     <Field label={t('kindPages.label')} error={error ? t(error) : undefined}>
-      <Input ref={field} value={label} maxLength={LABEL_MAX} onChange={setLabel} onKeyDown={saveOnEnter} />
+      <Input ref={field} value={label} maxLength={STAGE_STEP_LABEL_MAX} onChange={setLabel} onKeyDown={saveOnEnter} />
     </Field>
     {!factoryStep && <div className="kind-step-form__wait">
       <Switch size="sm" checked={waits} onCheckedChange={setWaits} aria-labelledby={waitId} />
@@ -72,8 +72,13 @@ function StepEditor({ initial, factoryStep, busy, error, onSave, onRemove, onCan
   </div>;
 }
 
-/* What the list has open: a new step at a place, or one of the steps. */
-type Editing = { readonly slot: number } | { readonly id: string };
+/* The attribute the card finds a place's button by, once the editor closes. */
+export function placeKey(place: StepPlace): string {
+  return 'step' in place ? 'step ' + place.step : 'gap ' + (place.before ?? '');
+}
+
+/* Finds the place the keyboard goes to in the stage as the save left it. */
+export type NextPlace = (saved: KindStage) => StepPlace | null;
 
 export interface StageStepsProps {
   stage: KindStage;
@@ -82,38 +87,33 @@ export interface StageStepsProps {
   /* The kind can't be changed here, such as one the organization manages. */
   locked: boolean;
   busy: boolean;
+  /* Where the editor is open. The other places wait until it closes, since
+     opening one would drop what the person typed. */
+  open: StepPlace | null;
   /* The failed save's sentence, as a catalog key. */
   error: string | null;
-  /* Answers whether the save went through. */
-  onSave: (steps: readonly StageStepWrite[]) => Promise<boolean>;
-  /* The editor opened or closed, so an earlier save's error goes. */
-  onEdit: () => void;
+  /* Null closes the editor with nothing saved. */
+  onOpen: (place: StepPlace | null) => void;
+  onSave: (steps: readonly StageStepWrite[], next: NextPlace) => void;
 }
 
 /* A stage's steps in order. "Add a step" stands at each place one can go. */
-export function StageSteps({ stage, name, locked, busy, error, onSave, onEdit }: StageStepsProps) {
+export function StageSteps({ stage, name, locked, busy, open, error, onOpen, onSave }: StageStepsProps) {
   const { t } = useTranslation('factory');
   const { t: inbox } = useTranslation('factoryInbox');
-  const [editing, setEditing] = useState<Editing | null>(null);
-  const open = locked ? null : editing;
   const factoryName = (id: string) => inbox('steps.' + id);
-  function edit(next: Editing | null) {
-    setEditing(next);
-    onEdit();
-  }
-  async function save(steps: readonly StageStepWrite[]) {
-    if (await onSave(steps)) setEditing(null);
-  }
+  const off = busy || open !== null;
   function editor(props: Pick<Parameters<typeof StepEditor>[0], 'initial' | 'factoryStep' | 'onSave' | 'onRemove'>) {
-    return <StepEditor {...props} busy={busy} error={error} onCancel={() => edit(null)} />;
+    return <StepEditor {...props} busy={busy} error={error} onCancel={() => onOpen(null)} />;
   }
   function row(step: KindStageStep, index: number): ReactNode {
     const label = step.label ?? factoryName(step.id);
-    if (open && 'id' in open && open.id === step.id) {
+    const place = { step: step.id };
+    if (open && isSamePlace(open, place)) {
       return <li key={step.id}>{editor({
         initial: { label, waits: step.kind === 'stop' }, factoryStep: isFactoryStep(stage, step),
-        onSave: draft => void save(withStepChanged(stage, step.id, draft, factoryName(step.id))),
-        onRemove: canRemoveStep(stage, step) ? () => void save(withStepRemoved(stage, step.id)) : null,
+        onSave: draft => onSave(withStepChanged(stage, step.id, draft, factoryName(step.id)), () => place),
+        onRemove: canRemoveStep(stage, step) ? () => onSave(withStepRemoved(stage, step.id), () => gapAt(stage, index + 1)) : null,
       })}</li>;
     }
     const approval = approvalOf(stage, step);
@@ -127,29 +127,34 @@ export function StageSteps({ stage, name, locked, busy, error, onSave, onEdit }:
         {condition && <span className="kind-step__note">{t(condition)}</span>}
       </span>
       {!locked && canEditStep(stage, step)
-        ? <Button size="xs" variant="subtle" disabled={busy} aria-label={t('kindPages.editStep', { step: label })}
-          onClick={() => edit({ id: step.id })}>{t('kindPages.edit')}</Button>
+        ? <Button size="xs" variant="subtle" disabled={off} data-place={placeKey(place)} aria-label={t('kindPages.editStep', { step: label })}
+          onClick={() => onOpen(place)}>{t('kindPages.edit')}</Button>
         : <span className="kind-step__lock" role="img"
           aria-label={t(isFactoryStep(stage, step) ? 'kindPages.factoryStep' : 'kindPages.lockedStep')}><Icon of={Lock} size={12} /></span>}
     </li>;
   }
-  function place(slot: number): ReactNode {
+  function gap(slot: number): ReactNode {
     if (locked || !stage.slots.includes(slot)) return null;
-    if (open && 'slot' in open && open.slot === slot) {
-      return <li key={'slot-' + slot}>{editor({
+    const place = gapAt(stage, slot);
+    if (open && isSamePlace(open, place)) {
+      const known = new Set(stage.steps.map(step => step.id));
+      return <li key="new step">{editor({
         initial: { label: '', waits: false }, factoryStep: false, onRemove: null,
-        onSave: draft => void save(withStepAdded(stage, slot, draft)),
+        onSave: draft => onSave(withStepAdded(stage, slot, draft), (saved) => {
+          const added = saved.steps.find(step => !known.has(step.id));
+          return added ? { step: added.id } : null;
+        }),
       })}</li>;
     }
     const next = stage.steps[slot];
-    return <li key={'slot-' + slot} className="kind-step-add">
-      <Button size="xs" variant="subtle" disabled={busy} onClick={() => edit({ slot })}
+    return <li key={placeKey(place)} className="kind-step-add">
+      <Button size="xs" variant="subtle" disabled={off} data-place={placeKey(place)} onClick={() => onOpen(place)}
         aria-label={next ? t('kindPages.addStepBefore', { step: next.label ?? factoryName(next.id) }) : undefined}>
         <Icon of={Plus} size={12} />{t('kindPages.addStep')}</Button>
     </li>;
   }
   return <ol className="kind-steps" aria-label={t('kindPages.stepsOf', { stage: name })}>
-    {stage.steps.flatMap((step, index) => [place(index), row(step, index)])}
-    {place(stage.steps.length)}
+    {stage.steps.flatMap((step, index) => [gap(index), row(step, index)])}
+    {gap(stage.steps.length)}
   </ol>;
 }

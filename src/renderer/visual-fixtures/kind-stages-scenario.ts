@@ -1,20 +1,26 @@
 /*
- * ENG-6086's boards as a small stand-in for the sidecar's kind-stages routes:
- * each kind's stages in one Project, with the changes a save makes to them.
- * Debug's Plan has a step "Design spec" of the person's, and Feature's Review
- * runs their own team-review-checklist. The other scenes add a team's steps
- * under the person's, an organization that manages Debug, and a Plan that
- * runs the person's own copy of start-work. All data is synthetic.
+ * A small stand-in for the sidecar's kind-stages routes: each kind's stages in
+ * one Project, with the changes a save makes to them. Debug's Plan has a step
+ * "Design spec" of the person's, and Feature's Review runs their own
+ * team-review-checklist. The other scenes add a team's steps under the
+ * person's, a team's version of Feature under theirs whose Build runs a skill
+ * of the team's, an organization that
+ * manages Debug, one whose skill a team's Feature runs in Build, a Plan that
+ * runs the person's own copy of start-work, a version of Debug that is off or
+ * limited to other Projects, and one that can't be read. All data is
+ * synthetic.
  */
 import {
   WORK_KINDS, type FactoryKindStages, type FlowAgent, type KindStage, type KindStages, type KindStageStep, type KindStageWrite,
-  type StageSkill, type WorkKind,
+  type KindVersion, type StageSkill, type WorkKind,
 } from '../../shared/factory-contract';
 import { stepsFor } from '../cowork/factory/agentSteps';
 import { flowFor } from '../cowork/factory/flow';
 import { AGENT_SKILLS, KIND_SKILLS } from '../cowork/factory/skills/skillLayerFixtures';
 
-export const KIND_SCENES = ['mine', 'layers', 'managed', 'own-copy'] as const;
+export const KIND_SCENES = [
+  'mine', 'layers', 'team-version', 'managed', 'managed-pick', 'own-copy', 'version-off', 'version-elsewhere', 'unreadable',
+] as const;
 export type KindScene = (typeof KIND_SCENES)[number];
 
 const STOPS: ReadonlySet<string> = new Set(['plan', 'fix_plan', 'plan_fix', 'sign_off', 'create_ticket', 'post']);
@@ -44,13 +50,23 @@ function slotsOf(agent: FlowAgent, steps: readonly KindStageStep[]): number[] {
   return steps.flatMap((step, index) => (step.id !== 'create_ticket' && !(agent === 'build' && step.id === 'plan') ? [index] : []));
 }
 
+/* The person's version of Debug changes nothing here. */
+const UNUSED: Partial<Record<KindScene, KindVersion['applies']>> = { 'version-off': 'off', 'version-elsewhere': 'other_projects' };
+
+/* Why a save is refused, as the sidecar's `detail`. */
+export class KindSaveRefused extends Error {}
+
 export interface KindStagesScenario {
   read(projectId: string | null): FactoryKindStages;
   save(projectId: string | null, kind: WorkKind, agent: FlowAgent, write: KindStageWrite): FactoryKindStages;
   reset(projectId: string | null, kind: WorkKind): FactoryKindStages;
 }
 
-export function kindStagesScenario(scene: KindScene = 'mine'): KindStagesScenario {
+export function kindStagesScenario(first: KindScene = 'mine'): KindStagesScenario & {
+  /* What another window, Skills or the organization changed meanwhile. */
+  become(scene: KindScene): void;
+} {
+  let scene = first;
   const plan = factorySteps('start_work', 'debug');
   let own: OwnKinds = {
     debug: { start_work: { steps: scene === 'own-copy'
@@ -58,16 +74,19 @@ export function kindStagesScenario(scene: KindScene = 'mine'): KindStagesScenari
     feature: { review: { skill: yours('team-review-checklist') } },
   };
   function stage(kind: WorkKind, flowAgent: FlowAgent): KindStage {
-    const mine = own[kind]?.[flowAgent];
+    const mine = kind === 'debug' && (UNUSED[scene] || scene === 'unreadable') ? undefined : own[kind]?.[flowAgent];
+    const pickedForMe = scene === 'managed-pick' && kind === 'feature' && flowAgent === 'build';
     const managed = scene === 'managed' && kind === 'debug';
     const ownText = scene === 'own-copy' && flowAgent === 'start_work';
-    const skill = mine?.skill ?? (ownText ? { ...yours('start-work'), replaced: ['built_in'] as const } : builtIn(AGENT_SKILLS[flowAgent]));
+    const teamPick = scene === 'team-version' && kind === 'feature' && flowAgent === 'build';
+    const skill = pickedForMe ? { ...builtIn('acme-build'), layer: 'managed' as const }
+      : teamPick ? { ...builtIn('team-build'), layer: 'team' as const, source_name: 'factory-skills' } : mine?.skill ?? (ownText ? { ...yours('start-work'), replaced: ['built_in'] as const } : builtIn(AGENT_SKILLS[flowAgent]));
     const factory = factorySteps(flowAgent, kind);
     const declared: readonly KindStageStep[] = skill.name === 'team-review-checklist'
       ? factory.flatMap(step => (step.id === 'push_fixes' ? [step, { id: 'checklist', label: 'Run the checklist', kind: 'work' } as const] : [step])) : factory;
     const steps = managed && flowAgent === 'start_work' ? [{ id: 'risk-check', label: 'Risk check', kind: 'stop' } as const, ...factory]
       : mine?.steps ?? declared;
-    const steps_lock = CUSTOMIZABLE.has(flowAgent) ? null : 'factory';
+    const steps_lock = pickedForMe ? 'managed' : CUSTOMIZABLE.has(flowAgent) ? null : 'factory';
     const editable = ownText && !managed ? factory.filter(step => step.kind === 'work').map(step => step.id) : [];
     return {
       flow_agent: flowAgent, skill, factory_skill: AGENT_SKILLS[flowAgent], steps,
@@ -75,18 +94,24 @@ export function kindStagesScenario(scene: KindScene = 'mine'): KindStagesScenari
       rename_steps: editable, remove_steps: editable.filter(id => !KEPT.has(id)),
       steps_from_kind: mine?.steps !== undefined || (managed && flowAgent === 'start_work'), steps_are_mine: !managed && mine?.steps !== undefined,
       steps_below: scene === 'layers' && flowAgent === 'start_work' ? 'team' : 'stage_skill', shared_kinds: 0,
-      steps_invalid: false, steps_lock, skill_lock: null,
+      steps_invalid: false, steps_lock, skill_lock: pickedForMe ? 'managed' : null,
       send_back_to: flowAgent === 'pr_review' || flowAgent === 'answer' ? null
         : flowAgent !== 'review' ? flowAgent : kind === 'debug' ? 'debug' : kind === 'pr_fix' ? 'review' : 'build',
     };
   }
   function kindOf(work_kind: WorkKind): KindStages {
     const managed = scene === 'managed' && work_kind === 'debug';
-    const changed = !managed && own[work_kind] !== undefined;
+    const unreadable = scene === 'unreadable' && work_kind === 'debug';
+    const changed = !managed && !unreadable && own[work_kind] !== undefined;
+    const applies = (work_kind === 'debug' && UNUSED[scene]) || 'yes';
+    const overTeam = scene === 'team-version' && work_kind === 'feature';
     return {
       work_kind,
-      skill: { ...builtIn(KIND_SKILLS[work_kind]), ...(managed && { layer: 'managed' as const }), ...(changed && { layer: 'yours' as const }) },
-      version: changed ? { form: 'thin', has_text: false, applies: 'yes' } : null, lock: managed ? 'managed' : null,
+      skill: { ...builtIn(KIND_SKILLS[work_kind]), ...(managed && { layer: 'managed' as const }),
+        ...(changed && applies === 'yes' && { layer: 'yours' as const, ...(overTeam && { replaced: ['team', 'built_in'] as const }) }),
+        ...(unreadable && { layer: 'yours' as const, state: 'unavailable' as const }) },
+      version: changed ? { form: 'thin', has_text: false, applies } : null, reset_deletes: changed || unreadable,
+      lock: managed ? 'managed' : unreadable ? 'unavailable' : null,
       stages: flowFor(work_kind).map(agent => stage(work_kind, agent)),
     };
   }
@@ -98,7 +123,14 @@ export function kindStagesScenario(scene: KindScene = 'mine'): KindStagesScenari
   }
   return {
     read,
+    become(next) { scene = next; },
     save(projectId, kind, agent, write) {
+      const now = kindOf(kind);
+      const at = now.stages.find(item => item.flow_agent === agent);
+      const lock = now.lock ?? ('skill' in write ? at?.skill_lock : at?.steps_lock);
+      if (lock) throw new KindSaveRefused('locked_' + lock);
+      if (now.version && now.version.applies !== 'yes') throw new KindSaveRefused('version_unused');
+      if ('steps' in write && JSON.stringify(write.shown) !== JSON.stringify(at?.steps)) throw new KindSaveRefused('stage_changed');
       const { [agent]: before, ...rest } = own[kind] ?? {};
       const held: OwnStage = 'skill' in write
         ? { ...before, skill: write.skill === null || write.skill === AGENT_SKILLS[agent] ? undefined : yours(write.skill) }
@@ -113,6 +145,7 @@ export function kindStagesScenario(scene: KindScene = 'mine'): KindStagesScenari
     reset(projectId, kind) {
       const { [kind]: _dropped, ...others } = own;
       own = others;
+      if (scene === 'unreadable') scene = 'mine';
       return read(projectId);
     },
   };

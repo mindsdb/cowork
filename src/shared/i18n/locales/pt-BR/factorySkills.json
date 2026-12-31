@@ -28,6 +28,7 @@
     "checkFailed": "Não foi possível verificar as habilidades para esta inicialização",
     "skill_step_invalid": "{name} tem uma declaração de passos que o Factory não consegue ler, então {agent} trabalharia sem os passos e as paradas da própria habilidade.",
     "skill_stop_reserved": "O Factory reserva o ID {parent} para um passo próprio, então {agent} omite a parada que {name} declara com esse ID.",
+    "skill_stop_replaced": "{name} pede aprovação em “{parent}”, mas os passos próprios deste tipo de trabalho a omitem, então {agent} seria executado sem ela. Para mantê-la, adicione-a aos passos em Tipos de trabalho.",
     "skill_step_reserved": "{name} declara um passo com o ID {parent}, que o Factory reserva para os próprios passos, então {agent} ignora o passo declarado.",
     "skill_steps_unused": "{name} declara passos que {agent} não usa. Os passos vêm da habilidade que Planejamento, Implementação ou Revisão executa, ou dos passos próprios do tipo de trabalho.",
     "skill_disabled": "{parent}: {name} está desativada neste projeto.",

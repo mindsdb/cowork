@@ -28,6 +28,7 @@
     "checkFailed": "Impossibile verificare le competenze per questo avvio",
     "skill_step_invalid": "{name} contiene una dichiarazione dei passi che Factory non riesce a leggere, quindi {agent} lavorerebbe senza i passi e i punti di arresto della competenza.",
     "skill_stop_reserved": "Factory riserva l’ID {parent} a un proprio passo, quindi {agent} omette il punto di arresto che {name} dichiara con quell’ID.",
+    "skill_stop_replaced": "{name} chiede l’approvazione in «{parent}», ma i passi specifici di questo tipo di lavoro la omettono, quindi {agent} verrebbe eseguito senza. Per mantenerla, aggiungila ai suoi passi in Tipi di lavoro.",
     "skill_step_reserved": "{name} dichiara un passo con l’ID {parent}, che Factory riserva ai propri passi, quindi {agent} ignora il passo dichiarato.",
     "skill_steps_unused": "{name} dichiara passi che {agent} non usa. I passi vengono dalla competenza eseguita da Pianificazione, Implementazione o Revisione, oppure sono quelli specifici del tipo di lavoro.",
     "skill_disabled": "{parent}: {name} è disattivata in questo progetto.",

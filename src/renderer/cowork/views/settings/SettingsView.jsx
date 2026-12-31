@@ -2717,10 +2717,11 @@ export default function SettingsView({
 
   const renderFactoryKindsSection = () => (
     <SettingsSectionPanel>
-      <FactoryKindsPane key={JSON.stringify([factoryAccountKey, factoryKindsEntry?.projectId, factoryKindsEntry?.focusKind])}
+      <FactoryKindsPane key={JSON.stringify([factoryAccountKey, factoryKindsEntry?.projectId, factoryKindsEntry?.focusKind, factoryKindsEntry?.focusPart])}
         projects={factoryProjects.filter(project => project.id && canRunProject(project))
           .map(project => ({ id: project.id, name: projectLabel(project), slug: project.name }))}
         initialProjectId={factoryKindsEntry?.projectId} initialFocusKind={factoryKindsEntry?.focusKind}
+        initialFocusPart={factoryKindsEntry?.focusPart}
         models={factoryModels} modelMeta={factoryModelMeta} />
     </SettingsSectionPanel>
   );

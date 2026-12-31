@@ -69,9 +69,9 @@ vi.mock('../../lib/analytics', () => ({
   resetDeviceIdentity: vi.fn(), trackSettingsOpened: vi.fn(), trackSettingsSectionViewed: vi.fn(), trackSettingsChanged: vi.fn(),
 }));
 vi.mock('../../factory/workPicks/FactoryKindsPane', () => ({
-  FactoryKindsPane: ({ projects, initialProjectId, initialFocusKind }) => {
+  FactoryKindsPane: ({ projects, initialProjectId, initialFocusKind, initialFocusPart }) => {
     const project = projects.find(item => item.id === initialProjectId);
-    return <section aria-label="Kinds of work"><span>{project?.name}</span> <span>{project?.slug}</span> <span>{initialFocusKind}</span></section>;
+    return <section aria-label="Kinds of work"><span>{project?.name}</span> <span>{project?.slug}</span> <span>{initialFocusKind}</span> <span>{initialFocusPart}</span></section>;
   },
 }));
 vi.mock('../ChannelsView', () => ({ default: () => <div data-testid="channels-stub" /> }));
@@ -191,11 +191,11 @@ describe('SettingsView — the Factory group', () => {
     expect(onOpenFactoryProject).toHaveBeenCalledWith(beta);
   });
 
-  it('opens Kinds of work on the requested project and kind, with the name a skill lists the project under', async () => {
+  it('opens Kinds of work on the requested project, kind and part of its page, with the name a skill lists the project under', async () => {
     routes.factory = async () => jsonRes(FACTORY_VERSION_BODY);
-    renderSettings({ section: 'factoryKinds', factoryKindsEntry: { projectId: alpha.id, focusKind: 'debug' } });
+    renderSettings({ section: 'factoryKinds', factoryKindsEntry: { projectId: alpha.id, focusKind: 'debug', focusPart: 'stages' } });
     const pane = await screen.findByRole('region', { name: 'Kinds of work' });
-    expect(pane).toHaveTextContent(/^alpha alpha debug$/i);
+    expect(pane).toHaveTextContent(/^alpha alpha debug stages$/i);
     expect(within(nav()).getByRole('button', { name: 'Kinds of work' })).toHaveAttribute('aria-current', 'page');
   });
 

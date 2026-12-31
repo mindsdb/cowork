@@ -28,6 +28,7 @@
     "checkFailed": "Impossible de vérifier les compétences pour ce démarrage",
     "skill_step_invalid": "{name} contient une déclaration d’étapes que Factory ne peut pas lire : {agent} s’exécuterait donc sans les étapes ni les points d’arrêt de la compétence.",
     "skill_stop_reserved": "Factory réserve l’identifiant {parent} à l’une de ses propres étapes : {agent} omet donc le point d’arrêt que {name} déclare sous cet identifiant.",
+    "skill_stop_replaced": "{name} demande une approbation à l’étape « {parent} », mais les étapes propres à ce type de travail l’omettent : « {agent} » s’exécuterait donc sans elle. Pour la conserver, ajoutez-la à ses étapes dans « Types de travail ».",
     "skill_step_reserved": "{name} déclare une étape avec l’identifiant {parent}, que Factory réserve à ses propres étapes : {agent} ignore donc l’étape déclarée.",
     "skill_steps_unused": "{name} déclare des étapes que « {agent} » n’utilise pas. Les étapes viennent de la compétence qu’exécute « Planification », « Réalisation » ou « Révision », ou des étapes propres au type de travail.",
     "skill_disabled": "{parent} : {name} est désactivée dans ce projet.",

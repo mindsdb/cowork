@@ -1,4 +1,4 @@
-import { useCallback, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { MoreHorizontal } from 'lucide-react';
 import { isServiceHarness, type FactoryStartPick, type FlowAgent, type WorkKind } from '../../../../shared/factory-contract';
 import { useTranslation } from '../../../lib/i18n';
@@ -8,9 +8,9 @@ import Menu from '../../components/ui/Menu';
 import Select from '../../components/ui/Select';
 import { HarnessMenu } from '../harness/HarnessMenu';
 import { pathHarness } from '../harness/harnessOptions';
-import { DEFAULT_START_PICK, StartPicks, useHarnessSwitch, type StartCatalog } from '../start/StartPicks';
+import { DEFAULT_START_PICK, keepClaudeAlias, StartPicks, useHarnessSwitch, type StartCatalog } from '../start/StartPicks';
 import { saveKindPick, type KindPickFields, type KindPickRow } from './api';
-import { availablePicks, storedPath, usePickWrite } from './pickSettings';
+import { availablePicks, storedPath, usePickWrite, type WriteGate } from './pickSettings';
 
 export interface KindPicksProps extends StartCatalog {
   kind: WorkKind;
@@ -19,15 +19,21 @@ export interface KindPicksProps extends StartCatalog {
   row: KindPickRow | undefined;
   projectId: string | null;
   focusHarness: boolean;
+  writes: WriteGate;
+  /* A write of the page runs, or a change of harness here waits. */
+  busy: boolean;
   onStored: (stored: KindPickRow) => void;
+  /* Told while a change of harness waits for Codex's models, so the page
+     holds its other writes until the pick lands. */
+  onSwitching: (waiting: boolean) => void;
 }
 
 /* The harness, model and effort the kind's first stage starts on, and the
    mode its work items start in. */
-export function KindPicks({ kind, firstAgent, row, projectId, focusHarness, onStored, ...catalog }: KindPicksProps) {
+export function KindPicks({ kind, firstAgent, row, projectId, focusHarness, writes, busy, onStored, onSwitching, ...catalog }: KindPicksProps) {
   const { t } = useTranslation('factory');
   const { availability, options } = availablePicks();
-  const { busy: writing, error, run } = usePickWrite(projectId);
+  const { error, run } = usePickWrite(projectId, writes);
   const agent = t('agents.' + firstAgent, { ns: 'factoryInbox' });
   const path = row && storedPath(row);
   const option = options.find(item => item.path === path);
@@ -38,15 +44,23 @@ export function KindPicks({ kind, firstAgent, row, projectId, focusHarness, onSt
   } : null;
   function save(next: KindPickFields) {
     void run(async () => {
-      const { harness, launch_mode, model, effort, ultracode, mode } = next;
+      const { harness, launch_mode, effort, ultracode, mode } = next;
+      /* The menu can already have moved on from the release this row
+         shows. A sign-in change can also display a different release. */
+      const selected = row?.model_alias ? { ...row, model: row.model_alias } : row;
+      const { model } = row ? keepClaudeAlias(selected, row, next) : next;
       onStored(await saveKindPick(kind, projectId, { harness, launch_mode, model, effort, ultracode, mode }));
     });
   }
   const harnessSwitch = useHarnessSwitch(row ?? DEFAULT_START_PICK, catalog, 'settings', ({ harness = 'claude_code', launch_mode, model, effort, ultracode }) => {
     if (row) save({ harness, launch_mode: harness === 'claude_code' ? launch_mode ?? 'own_login' : null, model, effort, ultracode, mode: row.mode });
   });
-  /* A change of harness that waits for Codex's models holds the picks, as its write does. */
-  const busy = writing || harnessSwitch.waiting;
+  const { waiting } = harnessSwitch;
+  useEffect(() => {
+    if (!waiting) return undefined;
+    onSwitching(true);
+    return () => onSwitching(false);
+  }, [waiting, onSwitching]);
   const engineHint = row?.harness === 'codex_engine' ? t('workPicks.enginePriority') : undefined;
   return <section className="kind-card kind-picks" aria-label={t('kindPages.picks')}>
     <div>
@@ -81,6 +95,11 @@ export interface KindActionsProps {
   /* The row in this scope is the person's own, so it can go. */
   hasOwnRow: boolean;
   focusOnMount: boolean;
+  writes: WriteGate;
+  /* A write of the page runs, or a change of harness waits. */
+  busy: boolean;
+  /* Whether the page knows what a reset deletes, so its confirm can say it. */
+  canReset: boolean;
   /* What the reset does, one paragraph each. */
   resetLines: readonly string[];
   /* Throws when the reset fails, which leaves the confirm open. */
@@ -90,16 +109,16 @@ export interface KindActionsProps {
 
 /* The ⋯ beside a kind's title: back to Factory's, after a confirm that says
    what goes, and off the person's rows. */
-export function KindActions({ name, projectId, hasOwnRow, focusOnMount, resetLines, onReset, onRemove }: KindActionsProps) {
+export function KindActions({ name, projectId, hasOwnRow, focusOnMount, writes, busy, canReset, resetLines, onReset, onRemove }: KindActionsProps) {
   const { t } = useTranslation('factory');
-  const { busy, error, run } = usePickWrite(projectId);
+  const { error, run } = usePickWrite(projectId, writes);
   const [confirming, setConfirming] = useState(false);
   const focusActions = useCallback((button: HTMLButtonElement | null) => {
     if (button && focusOnMount) button.focus();
   }, [focusOnMount]);
   const action = (label: string, hint: string): ReactNode => <span className="work-picks-action">{label}<small>{hint}</small></span>;
   const items = [{
-    id: 'reset', label: action(t('kindPages.reset', { kind: name }), t('kindPages.resetHint')), onClick: () => setConfirming(true),
+    id: 'reset', label: action(t('kindPages.reset', { kind: name }), t('kindPages.resetHint')), disabled: !canReset, onClick: () => setConfirming(true),
   }];
   const remove = {
     id: 'remove', danger: true,

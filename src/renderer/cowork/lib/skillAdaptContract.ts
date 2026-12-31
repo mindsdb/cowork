@@ -22,14 +22,14 @@ export type SkillAdaptationState = (typeof ADAPTATION_STATES)[number];
 
 /** The first line of a thin adaptation. Its body lists only the user's
  *  changes under this line, and the built-in's later fixes still reach it.
- *  cowork-server mirrors it as THIN_HEADER in cowork/services/skill_adaptation.py,
+ *  cowork-server mirrors it as THIN_HEADER in cowork/coding/skill_layers.py,
  *  and each side's test pins the same line. */
 export const ADAPT_THIN_HEADER = 'Follow `replaced/built-in.md`, with these changes:';
 
 /** The first line of a thin adaptation of a team's skill, which follows the
  *  team's SKILL.md that Factory's bundle puts beside yours as
  *  `replaced/team.md`. cowork-server mirrors it as TEAM_THIN_HEADER in
- *  cowork/services/skill_adaptation.py. */
+ *  cowork/coding/skill_layers.py. */
 export const ADAPT_TEAM_THIN_HEADER = 'Follow `replaced/team.md`, with these changes:';
 
 /** What an adaptation follows: a Factory built-in, or a team's skill from a

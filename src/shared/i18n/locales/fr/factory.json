@@ -206,6 +206,7 @@
       "user_default": "Vos choix par défaut",
       "harness_default": "Réglages par défaut du programme de l’agent",
       "recommended": "Recommandé pour ce programme de l’agent",
+      "previous_launch": "Les choix utilisés par l’agent précédent",
       "sent_back_attempt": "Les choix sur lesquels la tentative renvoyée s’est exécutée"
     },
     "approvedPickUnavailable": "Les choix approuvés ne sont pas disponibles avec le modèle ou l’environnement d’exécution actuel.",
@@ -2396,7 +2397,7 @@
     "everyProject": "Elle s’applique dans tous les projets. Les choix ci-dessus concernent {project}.",
     "lock": {
       "managed": "Votre organisation gère {skill}.",
-      "own_skill": "L’une de vos compétences s’appelle {skill}. Renommez-la dans « Compétences » pour modifier ce type de travail ici.",
+      "own_skill": "L’une de vos compétences, ou un lien à sa place, s’appelle {skill}. Renommez-la ou supprimez-la pour modifier ce type de travail ici.",
       "unavailable": "Cowork ne peut pas lire {skill}, donc ce type de travail ne peut pas démarrer. Vérifiez la compétence dans « Compétences »."
     },
     "lockPicks": "Vous pouvez toujours modifier les choix ci-dessus.",
@@ -2415,6 +2416,7 @@
     "kindsOwnSteps": "Étapes propres à « {kind} »",
     "teamsSteps": "Étapes de l’équipe pour « {kind} »",
     "replacesTeam": "Remplacent celles de l’équipe",
+    "versionReplacesTeam": "Remplace celle de l’équipe",
     "useTeamSteps": "Utiliser les étapes de l’équipe",
     "useSkillSteps": "Utiliser les étapes de {skill}",
     "stepsInvalid": "Factory ne peut pas lire ces étapes : « {stage} » utilise donc celles de Factory et ne démarre pas sans vous.",
@@ -2437,6 +2439,19 @@
     "loadsNothing": "Aucune autre compétence.",
     "readError": "Impossible de charger les phases.",
     "teamSourcesError": "Cowork ne peut pas lire les compétences d’équipe de ce projet. Vérifiez ses sources d’équipe dans les paramètres du projet.",
-    "staleError": "Ce type de travail a été modifié ailleurs. Cowork l’a rechargé : vérifiez-le, puis enregistrez à nouveau."
+    "staleError": "Ce type de travail a été modifié ailleurs. Cowork l’a rechargé : vérifiez-le, puis enregistrez à nouveau.",
+    "lockedError": "Cet élément a été modifié ailleurs et ne peut plus être modifié ici. Rien n’a été enregistré.",
+    "stepErrors": {
+      "id": "Cowork ne peut pas enregistrer une étape avec ce libellé. Essayez-en un autre.",
+      "label": "Donnez à l’étape un libellé de 1 à 80 caractères.",
+      "marker": "Retirez les mots entre parenthèses à la fin du libellé.",
+      "repeated": "Une autre étape ressemble trop à celle-ci. Utilisez un autre libellé.",
+      "too_long": "Les libellés de cette phase sont trop longs au total. Raccourcissez-en un ou supprimez une étape.",
+      "too_many": "Cette phase a trop d’étapes. Supprimez-en une pour faire de la place.",
+      "one_line": "Le libellé contient un caractère invisible. Saisissez-le à nouveau.",
+      "order": "Les étapes ne peuvent pas suivre cet ordre. Ajoutez l’étape à un autre endroit.",
+      "reserved": "Factory réserve ce nom à l’une de ses propres étapes. Utilisez un autre libellé.",
+      "comma": "N’utilisez pas de virgule dans le libellé."
+    }
   }
 }

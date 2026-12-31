@@ -14,7 +14,7 @@ import { ToastProvider } from '../cowork/components/ui/Toast';
 import { FactoryProjectSettingsProvider } from '../cowork/factory/projectSettings/FactoryProjectSettings';
 import { LanguageHeaderSelect } from '../cowork/views/settings/LanguageSection';
 import { AUTH, BILLING, skillLayerRoute } from './skill-layers-scenario';
-import { KIND_SCENES, kindStagesScenario } from './kind-stages-scenario';
+import { KIND_SCENES, KindSaveRefused, kindStagesScenario } from './kind-stages-scenario';
 
 /* Render the real components against synthetic data, using the build's platform
    flag. With BUILD_TARGET=web, use Vite's /@fs/ URL for this checkout's
@@ -27,9 +27,9 @@ import { KIND_SCENES, kindStagesScenario } from './kind-stages-scenario';
    bridge: the projects auth and billing, the R12-Kinds board's picks, and
    each kind's skill with its layer in the ENG-5314 boards' scenario
    (skill-layers-scenario.ts), in App's Settings dialog (its height and the
-   Language pick in its header). The stages and their steps are ENG-6086's
-   boards' (kind-stages-scenario.ts), whose other scenes ?kinds=layers,
-   ?kinds=managed and ?kinds=own-copy show, and a save changes them here.
+   Language pick in its header). The stages and their steps are
+   kind-stages-scenario.ts's, whose other scenes ?kinds=<scene> shows, such as
+   ?kinds=layers or ?kinds=managed, and a save changes them here.
    ?records&standards opens Factory › Standards and learning on ?records'
    bridge, with coding standards of the user's own and no other standard.
    Composer accepts catalog=empty and readonly=true. The HTML entry stubs all
@@ -90,15 +90,23 @@ function kindStagesRoute(url, init) {
   if (rest === undefined) return undefined;
   const projectId = url.searchParams.get('project_id');
   const [kind, stage] = rest.split('/').filter(Boolean);
-  if (!kind) return kindStages.read(projectId);
-  return stage === 'reset' ? kindStages.reset(projectId, kind) : kindStages.save(projectId, kind, stage, JSON.parse(init.body));
+  if (!kind) return Response.json(kindStages.read(projectId));
+  if (stage === 'reset') return Response.json(kindStages.reset(projectId, kind));
+  try {
+    return Response.json(kindStages.save(projectId, kind, stage, JSON.parse(init.body)));
+  } catch (error) {
+    if (!(error instanceof KindSaveRefused)) throw error;
+    return Response.json({ detail: error.message }, { status: 409 });
+  }
 }
 if (kinds || standards) {
   const stub = window.fetch;
   window.fetch = async (input, init) => {
     const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url, location.href);
     const route = Object.keys(FACTORY_ROUTES).find((path) => url.pathname.endsWith(path));
-    const body = route ? FACTORY_ROUTES[route] : kindStagesRoute(url, init) ?? skillLayerRoute(url);
+    const stages = route ? undefined : kindStagesRoute(url, init);
+    if (stages) return stages;
+    const body = route ? FACTORY_ROUTES[route] : skillLayerRoute(url);
     return body === undefined ? stub(input, init) : Response.json(body);
   };
 }

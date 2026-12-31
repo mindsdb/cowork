@@ -206,6 +206,7 @@
       "user_default": "Le tue scelte predefinite",
       "harness_default": "Impostazioni predefinite del programma dell’agente",
       "recommended": "Consigliato per questo programma dell’agente",
+      "previous_launch": "Le scelte con cui è stato eseguito l’agente precedente",
       "sent_back_attempt": "Le scelte con cui è stato eseguito il tentativo rimandato indietro"
     },
     "approvedPickUnavailable": "Le opzioni approvate non sono disponibili con il modello o l’ambiente di esecuzione attuale.",
@@ -2396,7 +2397,7 @@
     "everyProject": "Vale per tutti i progetti. Le scelte qui sopra sono per {project}.",
     "lock": {
       "managed": "La tua organizzazione gestisce {skill}.",
-      "own_skill": "Una tua competenza si chiama {skill}. Rinominala in Competenze per modificare qui questo tipo di lavoro.",
+      "own_skill": "Una tua competenza, o un collegamento al suo posto, si chiama {skill}. Rinominala o rimuovila per modificare qui questo tipo di lavoro.",
       "unavailable": "Cowork non riesce a leggere {skill}, quindi questo tipo di lavoro non può essere avviato. Controlla la competenza in Competenze."
     },
     "lockPicks": "Puoi comunque cambiare le scelte qui sopra.",
@@ -2415,6 +2416,7 @@
     "kindsOwnSteps": "Passi specifici di «{kind}»",
     "teamsSteps": "Passi del team per «{kind}»",
     "replacesTeam": "Sostituiscono quelli del team",
+    "versionReplacesTeam": "Sostituisce quella del team",
     "useTeamSteps": "Usa i passi del team",
     "useSkillSteps": "Usa i passi di {skill}",
     "stepsInvalid": "Factory non riesce a leggere questi passi, quindi {stage} esegue quelli di Factory e si avvia solo quando lo decidi tu.",
@@ -2437,6 +2439,19 @@
     "loadsNothing": "Nessun’altra competenza.",
     "readError": "Impossibile caricare le fasi.",
     "teamSourcesError": "Cowork non riesce a leggere le competenze del team di questo progetto. Controlla le origini del team nelle impostazioni del progetto.",
-    "staleError": "Questo tipo di lavoro è stato modificato altrove. Cowork lo ha ricaricato: controllalo e salva di nuovo."
+    "staleError": "Questo tipo di lavoro è stato modificato altrove. Cowork lo ha ricaricato: controllalo e salva di nuovo.",
+    "lockedError": "Questo elemento è stato modificato altrove e non si può più cambiare qui, quindi non è stato salvato nulla.",
+    "stepErrors": {
+      "id": "Cowork non può salvare un passo con questa etichetta. Provane un’altra.",
+      "label": "Dai al passo un’etichetta da 1 a 80 caratteri.",
+      "marker": "Togli le parole tra parentesi alla fine dell’etichetta.",
+      "repeated": "Un altro passo qui è troppo simile a questo. Usa un’altra etichetta.",
+      "too_long": "Le etichette di questa fase sono troppo lunghe nel complesso. Accorciane una o rimuovi un passo.",
+      "too_many": "Questa fase ha troppi passi. Rimuovine uno per fare spazio.",
+      "one_line": "L’etichetta contiene un carattere invisibile. Scrivila di nuovo.",
+      "order": "I passi non possono seguire quest’ordine. Aggiungi il passo in un altro punto.",
+      "reserved": "Factory riserva questo nome a un proprio passo. Usa un’altra etichetta.",
+      "comma": "Non usare virgole nell’etichetta."
+    }
   }
 }

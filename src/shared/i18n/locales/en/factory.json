@@ -206,6 +206,7 @@
       "user_default": "Your default picks",
       "harness_default": "The harness’s own defaults",
       "recommended": "Recommended for this harness",
+      "previous_launch": "The picks the previous agent ran on",
       "sent_back_attempt": "The picks the sent-back attempt ran on"
     },
     "approvedPickUnavailable": "The approved picks are unavailable with the current model or harness.",
@@ -2396,7 +2397,7 @@
     "everyProject": "It applies in every project. The picks above are for {project}.",
     "lock": {
       "managed": "Your organization manages {skill}.",
-      "own_skill": "A skill of yours has the name {skill}. Rename it in Skills to change this kind here.",
+      "own_skill": "A skill of yours, or a link in its place, has the name {skill}. Rename or remove it to change this kind here.",
       "unavailable": "Cowork can’t read {skill}, so this kind can’t start. Check the skill in Skills."
     },
     "lockPicks": "You can still change the picks above.",
@@ -2415,6 +2416,7 @@
     "kindsOwnSteps": "{kind}’s own steps",
     "teamsSteps": "The team’s steps for {kind}",
     "replacesTeam": "Replaces the team’s",
+    "versionReplacesTeam": "Replaces the team’s",
     "useTeamSteps": "Use the team’s steps",
     "useSkillSteps": "Use {skill}’s steps",
     "stepsInvalid": "Factory can’t read these steps, so {stage} runs Factory’s own and starts only once you confirm.",
@@ -2437,6 +2439,19 @@
     "loadsNothing": "No other skills.",
     "readError": "Couldn’t load the stages.",
     "teamSourcesError": "Cowork can’t read this project’s team skills. Check its team sources in Project settings.",
-    "staleError": "This kind changed somewhere else. Cowork loaded it again, so check it and save once more."
+    "staleError": "This kind changed somewhere else. Cowork loaded it again, so check it and save once more.",
+    "lockedError": "This changed somewhere else and can’t be changed here any more, so nothing was saved.",
+    "stepErrors": {
+      "id": "Cowork can’t save a step with this label. Try another one.",
+      "label": "Give the step a label of 1 to 80 characters.",
+      "marker": "Leave the words in brackets off the end of the label.",
+      "repeated": "Another step here is too much like this one. Use another label.",
+      "too_long": "This stage’s labels are too long together. Shorten one, or remove a step.",
+      "too_many": "This stage has too many steps. Remove one to make room.",
+      "one_line": "The label has a character that can’t be seen. Type the label again.",
+      "order": "The steps can’t go in this order. Add the step at another place.",
+      "reserved": "Factory keeps this name for a step of its own. Use another label.",
+      "comma": "Leave commas out of the label."
+    }
   }
 }
