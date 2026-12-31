@@ -21,6 +21,15 @@ const keytar = {
 };
 vi.mock('keytar', () => ({ default: keytar }));
 
+/* The server that mcp-app-held.ts hands each connection's mode to. */
+let refuses = false;
+let handedOver: unknown = null;
+vi.mock('./server-process', () => ({ getServerPort: () => 4000, activeStoreRoot: () => '/home' }));
+vi.mock('./server-auth', () => ({ authHeader: () => ({}) }));
+vi.mock('./app-secret', () => ({ isAppSecretProtected: () => true, appSecretGeneration: () => 1, appSecretHeader: () => ({}) }));
+vi.mock('./token-refresh', () => ({ hasRefreshLoop: () => true, startRefreshLoop: vi.fn(), refreshAccessTokenNow: async () => null }));
+vi.mock('./custom-mcp-held', () => ({ syncCustomMcpConnections: async () => {} }));
+
 const realPlatform = process.platform;
 const on = (platform: NodeJS.Platform) => Object.defineProperty(process, 'platform', { value: platform, configurable: true });
 
@@ -34,11 +43,17 @@ const waits = () => Object.keys(JSON.parse(fs.readFileSync(`${home}/keychain-fal
 
 beforeEach(() => {
   on('linux');
+  refuses = false;
+  vi.stubGlobal('fetch', async (_url: string, init?: RequestInit) => {
+    if (init?.method === 'PUT') handedOver = JSON.parse(String(init.body)).access_mode;
+    return new Response('{}', { status: init?.method === 'PATCH' && refuses ? 500 : 200 });
+  });
   store.clear();
   fs.rmSync(home, { recursive: true, force: true });
 });
 afterEach(() => {
   on(realPlatform);
+  vi.unstubAllGlobals();
   fs.rmSync(home, { recursive: true, force: true });
 });
 
@@ -85,6 +100,49 @@ describe('changes a locked Linux password store did not take', () => {
     await (await start(true)).setMcpAccessMode('/home', 'notion', 'ws', stored);
     await (await start(false)).deleteMcpAccessMode('/home', 'notion', 'ws');
     await expect((await start(true)).getMcpAccessMode('/home', 'notion', 'ws')).resolves.toBe(read);
+  });
+
+  it('hands over read while the store is locked, and the user’s own mode from the next start on', async () => {
+    await (await start(true)).setMcpAccessMode('/home', 'notion', 'ws', 'write');
+    await start(false);
+    await (await import('./mcp-app-held')).handOverAfterConnect('notion', 'ws', 'token', '');
+    expect(handedOver).toBe('read');
+    await expect((await start(true)).getMcpAccessMode('/home', 'notion', 'ws')).resolves.toBe('write');
+  });
+
+  it('keeps a deleted connection’s new start at read when it is connected again in a locked run', async () => {
+    await (await start(true)).setMcpAccessMode('/home', 'notion', 'ws', 'write');
+    await start(false);
+    const held = await import('./mcp-app-held');
+    await held.forgetAccessMode('notion', 'ws');
+    await held.handOverAfterConnect('notion', 'ws', 'token', '');
+    await expect((await start(true)).getMcpAccessMode('/home', 'notion', 'ws')).resolves.toBe('read');
+  });
+
+  it.each([[true, 'write'], [false, 'none']])('reads the mode after a change to none in a locked run, refused %s, as %s', async (refused, read) => {
+    await (await start(true)).setMcpAccessMode('/home', 'notion', 'ws', 'write');
+    await start(false);
+    refuses = refused;
+    const change = await (await import('./mcp-app-held')).setConnectionAccessMode('notion', 'ws', 'none');
+    expect(change.ok).toBe(!refused);
+    await expect((await start(true)).getMcpAccessMode('/home', 'notion', 'ws')).resolves.toBe(read);
+  });
+
+  it.each([[true, ['A']], [false, ['A', 'B']]])('keeps the store’s pending sign-outs beside a locked run’s own, confirmed %s', async (confirmed, pending) => {
+    await (await start(true)).addPendingLogout('A');
+    const cancelled = await start(false);
+    await cancelled.addPendingLogout('B');
+    if (confirmed) await cancelled.removePendingLogout('B');
+    await expect((await start(true)).listPendingLogouts()).resolves.toEqual(pending);
+  });
+
+  it('reads the store’s newer token over a copy the file could not drop', async () => {
+    await (await start(false)).setRefreshToken('gmail', 'a', 'waiting');
+    const next = await start(true);
+    fs.chmodSync(home, 0o500);
+    await next.setRefreshToken('gmail', 'a', 'newest').catch(() => {});
+    await expect(next.getRefreshToken('gmail', 'a')).resolves.toBe('newest');
+    fs.chmodSync(home, 0o700);
   });
 
   it('keeps the migration marker whatever the file says', async () => {

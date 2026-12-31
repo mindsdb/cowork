@@ -143,14 +143,16 @@ export function waitingAccounts(service: string): string[] {
 }
 
 /** Records a delete the password store did not take. A home that takes no
- *  write keeps no record, and the caller's delete still goes on. */
-export function setFallbackDeleted(service: string, account: string): void {
+ *  write keeps no record, and the caller's delete still goes on: false. */
+export function setFallbackDeleted(service: string, account: string): boolean {
   try {
     const store = readStore();
     store[entryKey(service, account)] = null;
     writeStore(store);
+    return true;
   } catch (err) {
     diagnostic("main.keychain-fallback", "WARNING", "keychain_fallback_could_not_record_a_delete", '[keychain-fallback] could not record a delete the password store did not take:', err);
+    return false;
   }
 }
 
