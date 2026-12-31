@@ -289,6 +289,7 @@ describe('the branch routes with the paired sidecar', () => {
       'from typing import get_args',
       'from pydantic import ValidationError',
       'from cowork.factory import branch_routes',
+      'from cowork.factory.branch_runs import BranchRunPhase',
       'from cowork.factory.work_item_branch import BranchCheck, BranchResult, CheckState, CreateState, NoRepositoryReason',
       'check, create, resume, answer, no_remote, result, refusals, shell, run = json.load(sys.stdin)',
       'try:',
@@ -314,13 +315,14 @@ describe('the branch routes with the paired sidecar', () => {
       '    assert set(body) == set(model.model_fields), (model.__name__, body)',
       '    model.model_validate(body)',
       'paths = sorted("/api/v1/factory" + route.path for route in branch_routes.router.routes if route.path.startswith("/work-items/"))',
-      'print(json.dumps([paths, sorted(get_args(CheckState)), sorted(get_args(CreateState)), sorted(get_args(NoRepositoryReason)), shell_detail]))',
+      'print(json.dumps([paths, sorted(get_args(CheckState)), sorted(get_args(CreateState)), sorted(get_args(NoRepositoryReason)), sorted(get_args(BranchRunPhase)), shell_detail]))',
     ].join('\n')], { input: JSON.stringify([check, create, resume, answer, noRemote, result, refusals, shell, run]), encoding: 'utf8', timeout: 25_000 });
-    const [paths, checkStates, createStates, noRepository, shellDetail] = JSON.parse(output) as [string[], string[], string[], string[], unknown];
+    const [paths, checkStates, createStates, noRepository, runPhases, shellDetail] = JSON.parse(output) as [string[], string[], string[], string[], string[], unknown];
     expect(parseBranchRefusal(422, { detail: shellDetail })).toEqual({ error: CODEX_START_LINE_SHELL });
     expect(paths).toEqual([BRANCH_PATH, BRANCH_CHECK_PATH, BRANCH_RUN_PATH].sort());
     expect(checkStates).toEqual([...BRANCH_CHECK_STATES].sort());
     expect(createStates).toEqual([...BRANCH_CREATE_STATES].sort());
     expect(noRepository).toEqual([...NO_REPOSITORY_REASONS].sort());
+    expect(runPhases).toEqual([...BRANCH_PHASES].sort());
   }, 30_000);
 });

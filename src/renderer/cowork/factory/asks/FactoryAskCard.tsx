@@ -7,10 +7,10 @@ import { claudeEffortLevels, keepClaudeAlias, resolveClaudeAlias, startHarnessPa
 import { harnessName } from '../harness/harnessName';
 import type { LaunchOpening } from '../start/firstStart';
 import { FailedRepositories } from '../start/FailedRepositories';
-import { startEndOf, startFailed as startEndFailed } from '../start/handoffStart';
+import { startEndOf, startFailed as startEndFailed, startWaits as startEndWaits } from '../start/handoffStart';
 import { ProposalStart, type ProposalRecovery, type AnswerAsk } from '../start/ProposalStart';
 import { endAsksForStart, endReadsSettings, startEndLine } from '../start/startEndWords';
-import { failedInGit, useKeptStartPick, useStartRecord } from '../start/startRecord';
+import { startWaitsOnPerson, useKeptStartPick, useStartRecord } from '../start/startRecord';
 import { useRepositoryRemoval } from '../start/useRepositoryRemoval';
 import type { StartState } from '../start/HostedStartComposer';
 import { antonRefusalLine, LaunchRefusalNote } from '../launch/LaunchChecks';
@@ -1434,7 +1434,7 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
   const startedAgent = proposal ? t('writers.' + proposal.proposal.flow_agent, { ns: 'factoryLibrary' }) : kind;
   /* Whose need the ask is: the agent that didn't start, once its start ended,
      as the stage row names it. */
-  const needer = startEnd && !handoff?.sent_back ? startedAgent : agent;
+  const needer = startEnd && !handoff?.sent_back && !startEndWaits(startEnd) ? startedAgent : agent;
   /* The live region gets its words from here, not from state, so an
      announcement never re-renders the card. Its words follow the agent the
      ask waits on, which a start that ended after the opening changes. A
@@ -1495,7 +1495,9 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
   /* In an Auto work item, an open ask's line ends with its tag: in the card,
      in its one-line plan, and in a row, which shows it beside its buttons
      and again at the end of its Details' subtitle. */
-  const tag = autoTagKind(ask, workItemMode, keptPick === null && !failedInGit(startRecord) ? null : startRecord?.state.kind === 'running' ? 'running' : 'ended');
+  const startRunning = startRecord?.state.kind === 'running';
+  const tag = autoTagKind(ask, workItemMode, startRunning ? keptPick && 'running'
+    : keptPick || (startRecord && startWaitsOnPerson(startRecord)) ? 'ended' : null);
   const subtitle = tag ? <TaggedLine kind={tag}><span>{line}</span></TaggedLine> : line;
   /* A plan card shows the plan under its question with its line breaks: the
      plan as the agent wrote it, or the summary when the ask carries no plan. */
@@ -1980,7 +1982,7 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
       setDetailsFocus(null);
       setDetailsOpen(true);
     }
-    /* A Start that waits for a skill warning's confirmation opens Details on the warning. */
+    /* A Start that waits for a warning's confirmation opens Details on the warning. */
     function reviewStart() {
       openDetails();
       setDetailsTab('checks');
@@ -2052,18 +2054,19 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
        person's review has only Details, which opens on it, and so does
        Anton's refusal, which stands. A refusal that turns Start off by
        itself, as MindsHub's does, has its own Retry there, and so has a
-       check that didn't read. */
+       check that didn't read. An answered ask whose saved go this list didn't
+       read has no Start to press. */
     const endedBy = endedStart?.kind === 'held' ? endedStart.held.by : null;
     const endStands = endedBy === 'checks' || endedBy === 'skills' || antonEnd !== null;
     const retryInDetails = (startOff && endedStart?.kind === 'refused' && startState.failed && startState.refused === 1)
-      || (endedStart !== null && startState !== null && startState.unread);
-    const startLabel = handoff?.sent_back ? t('handoff.startAgain', { agent: startedAgent }) : startEnd && !endAsksForStart(startEnd) ? t('asks.rows.retry') : undefined;
+      || (endedStart !== null && startState !== null && startState.unread) || (ask.state === 'answered' && !recovery);
+    const startLabel = startEnd && !endAsksForStart(startEnd) ? t('asks.rows.retry') : handoff?.sent_back ? t('handoff.startAgain', { agent: startedAgent }) : undefined;
     const retryStart = endedStart === null || endStands ? null
       : retryInDetails ? <Button size="sm" onClick={openDetails}>{t('asks.rows.retry')}</Button>
       : startOff ? null : <RowStartButton key="start" state={startState} content={detailsContent} onReview={reviewStart} label={startLabel} />;
     const gitFailures = startEnd?.kind === 'refused' && startEnd.refusal.code === 'branch_refused' && startEnd.refusal.refusal.error === 'git_failed'
       ? startEnd.refusal.refusal.failures : null;
-    const endReason = startEnd && !endSaidAbove && !antonEnd ? <p className="factory-ask-row__why" role={announce ? 'alert' : undefined}
+    const endReason = startEnd && !endSaidAbove && !antonEnd ? <p className="factory-ask-row__why" role={announce && !startEndWaits(startEnd) ? 'alert' : undefined}
       data-failed={startEndFailed(startEnd) ? '' : undefined}>{startEndLine(startEnd, startedAgent, (startRecord?.pick ?? ask.proposal)?.harness, t)}</p> : null;
     /* No start of this ask ended, as in Auto, which sends none for a work item
        that names no repository. The row then says what its Start needs. */

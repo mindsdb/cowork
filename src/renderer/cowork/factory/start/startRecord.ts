@@ -5,6 +5,7 @@ import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 import { hasOpeningSequence, type FactoryAsk } from '../asks/types';
 import { isOwnPick, menuPick, proposalPick } from './firstStart';
 import type { StartHold } from './startGate';
+import { seenWarnings } from './useHostedPreflight';
 
 /*
  * The start of each hand-off's next agent that runs now, or that ended
@@ -31,9 +32,11 @@ import type { StartHold } from './startGate';
  * newer opening of the ask arrives or a restored backup replaces the store,
  * and the ask's next start takes its place. A start desktop main gave up on
  * can still succeed in the sidecar, so an ask that was answered drops its
- * record whatever the start ended on. An ask its own start answered keeps no
- * refusal here either: the kept Start (keptStarts.ts) and desktop main's held
- * setup show that one. When the work item's repositories change, the ask opens
+ * record. A launch that refused the go the sidecar had recorded (refusesGo)
+ * keeps its own: that ask is answered with no agent, and the rows of its saved
+ * Start say why, one drawn later included. They draw only while the sidecar
+ * holds the go unused, so an agent that starts after all takes the words with
+ * them. When the work item's repositories change, the ask opens
  * again, and three things move to that opening (followStarts): the pick the
  * person chose, Git's failures in the repositories the work item still holds,
  * so each of them can leave in its turn, and a start that ran meanwhile, which
@@ -49,7 +52,8 @@ import type { StartHold } from './startGate';
    the start gate holds on (startHold). read_failed: another read the start
    needs failed, or its reads didn't answer in time (readInTime). not_sent:
    this window sent nothing, or the request reached no sidecar. answer_refused:
-   the sidecar refused the answer, or the request failed after it went out.
+   the sidecar refused the answer, for the reason `why` names where it gave one
+   the person can act on, or the request failed after it went out.
    reopened: the ask opened again on other repositories while the start ran, or
    after one on a pick the person chose. removed: the same after a start that Git
    failed, once the work item holds none of the repositories it failed in. */
@@ -60,17 +64,25 @@ export type HeldBy =
   | { readonly by: 'gate'; readonly hold: StartHold }
   | { readonly by: 'read_failed' }
   | { readonly by: 'not_sent' }
-  | { readonly by: 'answer_refused' }
+  | { readonly by: 'answer_refused'; readonly why?: AnswerRefusedWhy }
   | { readonly by: 'reopened' }
   | { readonly by: 'removed' };
 
+/* sign_in: the pick needs a sign-in to Cowork. cost_records: MindsHub still
+   records the last attempt's cost. go_changed: what the card showed no longer
+   holds. worktree: the agent can't get its worktree. start_line: Codex would
+   run the start line as a shell command. */
+export type AnswerRefusedWhy = 'sign_in' | 'cost_records' | 'go_changed' | 'worktree' | 'start_line';
+
 /* running: `since` is when the start began (Date.now()), and `stage` says
    whether it still reads its checks or already asked the sidecar. refused: the
-   launch's refusal. held: why nothing launched. */
+   launch's refusal, with the `since` of a start that goes on (startGoesOn).
+   held: why nothing launched. `again` where the window's sender tries again by
+   itself, so the start waits on nobody. */
 export type StartRecordState =
   | { readonly kind: 'running'; readonly since: number; readonly stage: 'checking' | 'asked' }
-  | { readonly kind: 'refused'; readonly refusal: LaunchRefusal }
-  | { readonly kind: 'held'; readonly held: HeldBy };
+  | { readonly kind: 'refused'; readonly refusal: LaunchRefusal; readonly since?: number }
+  | { readonly kind: 'held'; readonly held: HeldBy; readonly again?: true };
 
 /* While a start waits on checks or repositories, its card still lets the
    person change sign-in. Keep the family beside the version the click
@@ -90,6 +102,12 @@ export interface StartOf {
   /* The person chose `pick`: it isn't the one the ask proposes (isOwnPick),
      or a coordinator's proposal starts the hand-off on it. */
   readonly own_pick: boolean;
+  /* The launch warnings the person's click went past: the ones it showed them.
+     Their next Start of the ask stops at any other. A try nobody clicked for
+     goes past none, and keeps the ones of the person's last click. */
+  readonly accepted?: readonly LaunchCheck[];
+  /* The start launches a go the sidecar already holds, whose ask is answered. */
+  readonly saved_go?: true;
 }
 
 export interface StartRecord extends StartOf {
@@ -105,13 +123,17 @@ export interface StartRun {
   /* The launch answered, or the ask's answer needed no launch. */
   ended(result: LaunchResult | void): void;
   /* Nothing launched. `answer_refused` before the start asked the sidecar
-     counts as `not_sent`: this window raised that error itself. */
-  held(held: HeldBy): void;
+     counts as `not_sent`: this window raised that error itself. `again` where
+     the sender tries again by itself. */
+  held(held: HeldBy, again?: boolean): void;
+  /* Whether the record keeps what the start ended on, for each copy of the
+     ask's card. A first agent's keeps nothing: its one card says it. */
+  readonly keepsEnd: boolean;
 }
 
-/* What the window's asks said of a running start's ask: it was answered or
-   replaced, or it opened again and keeps the pick. */
-type AskMoved = 'over' | 'moved' | null;
+/* What the window's asks said of a running start's ask: it closed, a newer
+   opening replaced it, or it opened again and keeps the pick. */
+type AskMoved = 'closed' | 'replaced' | 'moved' | null;
 
 interface Entry {
   record: StartRecord;
@@ -144,6 +166,34 @@ function drop(askId: string): void {
   if (entries.delete(askId)) changed();
 }
 
+/* The start as its record keeps it. */
+function recorded(start: StartOf, state: StartRecordState): StartRecord {
+  const accepted = start.accepted ?? entries.get(start.ask_id)?.record.accepted;
+  return { ...start, ...(accepted && { accepted }), state };
+}
+
+/* The refusal with the warnings the person hasn't gone past first, since a
+   list's row names one check alone. */
+function newWarningsFirst(refusal: LaunchRefusal, accepted: readonly LaunchCheck[] | undefined): LaunchRefusal {
+  if (refusal.code !== 'checks' || !accepted?.length) return refusal;
+  const seen = seenWarnings(accepted, refusal.checks);
+  return { ...refusal, checks: [...refusal.checks.filter(check => !seen.includes(check)), ...seen] };
+}
+
+/* The refusals that come before the sidecar records the go. */
+const BEFORE_THE_GO: readonly LaunchRefusal['code'][] = ['checks', 'branch_refused', 'start_answer_refused'];
+
+/* Whether `refusal` left the go the sidecar holds with no agent. A start of a
+   saved go has one from its first check on. */
+export function refusesGo(refusal: LaunchRefusal, savedGo = false): boolean {
+  return !startGoesOn(refusal) && (savedGo || !BEFORE_THE_GO.includes(refusal.code));
+}
+
+/* Whether the record's start ended with the sidecar's go saved and unused. */
+export function leavesGo({ state, saved_go: savedGo }: Pick<StartRecord, 'state' | 'saved_go'>): boolean {
+  return state.kind === 'refused' && refusesGo(state.refusal, savedGo);
+}
+
 /* Records a start that runs, in place of what the ask's last start left, and
    answers the run its owner reports to. Null while another start of the ask
    runs. */
@@ -157,7 +207,7 @@ export function beginStart(start: StartOf): StartRun | null {
   const end = (state: StartRecordState) => {
     const entry = running();
     if (!entry) return;
-    if (entry.ask === 'over') {
+    if (entry.ask === 'replaced' || (entry.ask === 'closed' && !leavesGo({ ...entry.record, state }))) {
       drop(askId);
       return;
     }
@@ -177,17 +227,32 @@ export function beginStart(start: StartOf): StartRun | null {
     ended: (result) => {
       if (!result || result.ok) {
         if (running()) drop(askId);
-      } else end({ kind: 'refused', refusal: result.refusal });
+        return;
+      }
+      const entry = running();
+      if (entry?.record.state.kind !== 'running') return;
+      const { refusal } = result;
+      end({ kind: 'refused', refusal: newWarningsFirst(refusal, entry.record.accepted), ...(startGoesOn(refusal) && { since: entry.record.state.since }) });
     },
-    held: (held) => {
+    held: (held, again = false) => {
       const state = running()?.record.state;
       const asked = state?.kind === 'running' && state.stage === 'asked';
-      end({ kind: 'held', held: held.by === 'answer_refused' && !asked ? { by: 'not_sent' } : held });
+      end({ kind: 'held', held: held.by === 'answer_refused' && !asked ? { by: 'not_sent' } : held, ...(again && { again }) });
     },
+    keepsEnd: true,
   };
-  entries.set(askId, { record: { ...start, state: { kind: 'running', since: Date.now(), stage: 'checking' } }, run, answer: null, listed: false, ask: null });
+  entries.set(askId, { record: recorded(start, { kind: 'running', since: Date.now(), stage: 'checking' }), run, answer: null, listed: false, ask: null });
   changed();
   return run;
+}
+
+/* Records the start of a work item's first agent while it runs, so the lists
+   and the stage row show it. The card that starts it says how it ended, but
+   for a refused go, whose ask closes and takes that card along. */
+export function beginFirstStart(start: StartOf): StartRun | null {
+  const run = beginStart(start);
+  const refused = (result: LaunchResult | void) => (result && !result.ok && refusesGo(result.refusal, start.saved_go) ? result : undefined);
+  return run && { asks: run.asks, ended: result => run.ended(refused(result)), held: () => run.ended(), keepsEnd: false };
 }
 
 /* Whether a try nobody clicked for gives way to what became of its ask while
@@ -204,12 +269,13 @@ export function beginUnattendedStart(start: StartOf): StartRun | null {
   return givesWay(start) ? null : beginStart(start);
 }
 
-/* Keeps why a try nobody clicked for held before it asked the sidecar, unless
-   it gives way. A refusal that the cards show for this opening stays. */
-export function holdUnattendedStart(start: StartOf, held: HeldBy): void {
+/* Keeps why a try nobody clicked for held before it asked the sidecar, and
+   whether the sender tries `again`, unless it gives way. A refusal that the
+   cards show for this opening stays. */
+export function holdUnattendedStart(start: StartOf, held: HeldBy, again: boolean): void {
   const record = entries.get(start.ask_id)?.record;
   if (givesWay(start) || (record?.state.kind === 'refused' && record.opened_seq === start.opened_seq)) return;
-  keepEnded(start, { kind: 'held', held });
+  keepEnded(start, { kind: 'held', held, ...(again && { again }) });
 }
 
 /* Whether a start of the ask runs now. */
@@ -230,7 +296,7 @@ export function endStart(askId: string, answer: object, result: LaunchResult): v
 
 /* Keeps what a start ended on that no run here reports. */
 function keepEnded(start: StartOf, state: Exclude<StartRecordState, { kind: 'running' }>): void {
-  entries.set(start.ask_id, { record: { ...start, state }, run: null, answer: null, listed: false, ask: null });
+  entries.set(start.ask_id, { record: recorded(start, state), run: null, answer: null, listed: false, ask: null });
   changed();
 }
 
@@ -276,6 +342,13 @@ function endOn({ state }: Pick<StartRecord, 'state'>, ask: FactoryAsk): StartRec
     : { kind: 'held', held: { by: 'removed' } };
 }
 
+/* Whether a refused launch's agent starts all the same: desktop main runs a
+   start of the ask already, or the agent started while Cowork still saves its
+   tab. */
+export function startGoesOn(refusal: LaunchRefusal): boolean {
+  return refusal.code === 'launch_running' || refusal.code === 'row_pending';
+}
+
 /* Whether desktop main answered that it runs a start of the ask already, as
    the one a reload took from this window. */
 export function runsElsewhere({ state }: Pick<StartRecord, 'state'>): boolean {
@@ -307,7 +380,7 @@ export function restoreRefusedStart(ask: FactoryAsk, held: HeldBranch, givesWay?
 export function keepStartElsewhere(ask: FactoryAsk): void {
   if (entries.has(ask.ask_id) || ask.handoff?.kind !== 'next' || !ask.proposal || !hasOpeningSequence(ask.opened_seq)) return;
   keepEnded({ ask_id: ask.ask_id, opened_seq: ask.opened_seq, store_epoch: ask.storeEpoch, work_item_id: ask.work_item_id,
-    agent: ask.proposal.flow_agent, pick: proposalPick(ask.proposal), own_pick: false }, { kind: 'refused', refusal: { code: 'launch_running' } });
+    agent: ask.proposal.flow_agent, pick: proposalPick(ask.proposal), own_pick: false }, { kind: 'refused', refusal: { code: 'launch_running' }, since: Date.now() });
 }
 
 /* Forgets that a start of the ask ran elsewhere, once it ended with no
@@ -336,18 +409,19 @@ export function followStarts(asks: readonly FactoryAsk[]): void {
     if (latest && latest.state === 'withdrawn' && isEditReopenReason(latest.withdrawal_reason)) continue;
     const running = entry.record.state.kind === 'running';
     if (!latest || latest.state !== 'open') {
-      if (running) entry.ask = 'over';
-      /* Its agent launches after the go closed the ask (useStartsElsewhere). */
-      else if (!runsElsewhere(entry.record)) drop(askId);
+      if (running) entry.ask = 'closed';
+      /* Its agent launches after the go closed the ask (useStartsElsewhere),
+         or its launch refused that go. */
+      else if (!runsElsewhere(entry.record) && !(leavesGo(entry.record) && (!latest || latest.state === 'answered'))) drop(askId);
     } else if (newerThan(latest, entry.record)) {
       const changedOnly = changedRepositories(entry.record, latest);
       const end = changedOnly ? endOn(entry.record, latest) : null;
       if (!carriesPick(entry.record, latest) && !end && !(running && changedOnly && !startsItself(latest))) {
-        if (running) entry.ask = 'over';
+        if (running) entry.ask = 'replaced';
         else drop(askId);
       } else {
         entry.ask = 'moved';
-        entry.record = { ...entry.record, opened_seq: latest.opened_seq, ...(!running && { state: end ?? { kind: 'held', held: { by: 'reopened' } } }) };
+        entry.record = { ...entry.record, saved_go: undefined, opened_seq: latest.opened_seq, ...(!running && { state: end ?? { kind: 'held', held: { by: 'reopened' } } }) };
         changed();
       }
     }
@@ -378,6 +452,14 @@ export function failedInGit(record: StartRecord | null): boolean {
   const state = record?.state;
   return state?.kind === 'held' ? state.held.by === 'removed'
     : state?.kind === 'refused' && state.refusal.code === 'branch_refused' && state.refusal.refusal.error === 'git_failed';
+}
+
+/* Whether the ask's last start ended and the sender makes no other of it, so
+   the ask waits on the person. An ask that opened again on other repositories
+   gets a try of its own. */
+export function startWaitsOnPerson({ state }: Pick<StartRecord, 'state'>): boolean {
+  if (state.kind === 'running') return false;
+  return state.kind === 'refused' ? !startGoesOn(state.refusal) : !state.again && state.held.by !== 'reopened';
 }
 
 /* The pick the person chose for the start of `ask`, while it runs and after it

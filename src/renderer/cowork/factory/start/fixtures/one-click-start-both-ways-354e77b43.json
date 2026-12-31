@@ -1,0 +1,1223 @@
+{
+  "commit": "354e77b43",
+  "cells": {
+    "no warning": {
+      "sent": [
+        "claude_code claude-opus-5-5 high"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "a warning shown: Claude Code’s version didn’t read": {
+      "sent": [
+        "claude_code claude-opus-5-5 high"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "a warning after the click: Claude Code’s version didn’t read": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Build · Needs you · Cowork couldn't read your Claude Code version, so you answer Build's asks in its Terminal. | Error Build didn’t start",
+      "takesOff": [],
+      "clicks": [
+        "Details",
+        "Start anyway"
+      ]
+    },
+    "a warning shown: Claude Code is below 2.1.337": {
+      "sent": [
+        "claude_code claude-opus-5-5 high"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "a warning whose version changed after the person read it": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Build · Needs you · Claude Code needs an update before you can answer Build’s asks from the Inbox. | Error Build didn’t start",
+      "takesOff": [],
+      "clicks": [
+        "Details",
+        "Start anyway"
+      ]
+    },
+    "a warning shown: Claude Code is below 2.1.310": {
+      "sent": [
+        "claude_code claude-opus-5-5 high"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "a warning shown: the shell sets the effort": {
+      "sent": [
+        "claude_code claude-opus-5-5 high"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "a warning shown: a helper is missing": {
+      "sent": [
+        "claude_code claude-opus-5-5 high"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "a warning shown: the shell setup didn’t read": {
+      "sent": [
+        "claude_code claude-opus-5-5 high"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "a warning after the click: the shell setup didn’t read": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Build · Needs you · ~/.zshrc took more than 10 seconds, so Build starts with a plain environment and the PATH from launch. | Error Build didn’t start",
+      "takesOff": [],
+      "clicks": [
+        "Details",
+        "Start anyway"
+      ]
+    },
+    "a warning shown: the Project’s skills are off": {
+      "sent": [
+        "claude_code claude-opus-5-5 high"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "a warning after the click: the Project’s skills are off": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Build · Needs you · This project’s skills are off. Build starts with Claude Code’s own skills only. | Error Build didn’t start",
+      "takesOff": [],
+      "clicks": [
+        "Details",
+        "Start anyway"
+      ]
+    },
+    "a second warning after the click": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Build · Needs you · This project’s skills are off. Build starts with Claude Code’s own skills only. | Error Build didn’t start",
+      "takesOff": [],
+      "clicks": [
+        "Details",
+        "Start anyway"
+      ]
+    },
+    "a warning shown that cleared by the click": {
+      "sent": [
+        "claude_code claude-opus-5-5 high"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "a warning shown: Codex is below its minimum": {
+      "sent": [
+        "codex_tab gpt-5.5-codex high"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "a warning shown: Codex asks to trust the folder": {
+      "sent": [
+        "codex_tab gpt-5.5-codex high"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "Codex · MindsHub, whose start reads none of Claude Code’s checks": {
+      "sent": [
+        "codex_engine gpt-5.5-codex high"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "a skill warning shown: skill_depth": {
+      "sent": [
+        "claude_code claude-opus-5-5 high"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "a skill warning shown: skill_entry_budget": {
+      "sent": [
+        "claude_code claude-opus-5-5 high"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "a skill warning shown: skill_catalog_budget": {
+      "sent": [
+        "claude_code claude-opus-5-5 high"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "a skill warning shown: skill_step_invalid": {
+      "sent": [
+        "claude_code claude-opus-5-5 high"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "a skill warning shown: skill_stop_reserved": {
+      "sent": [
+        "claude_code claude-opus-5-5 high"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "a skill note after the click, which holds nothing": {
+      "sent": [
+        "claude_code claude-opus-5-5 high"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "a skill warning after the click": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Build · Needs you · A skill that Build uses has a warning. Open Details to review it. | Error Build didn’t start",
+      "takesOff": [],
+      "clicks": [
+        "Details",
+        "Start anyway"
+      ]
+    },
+    "a skill warning shown that this build doesn’t know": {
+      "sent": [
+        "claude_code claude-opus-5-5 high"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "the same skill warning shown, at a new revision": {
+      "sent": [
+        "claude_code claude-opus-5-5 high"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "a launch warning and a skill warning shown": {
+      "sent": [
+        "claude_code claude-opus-5-5 high"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "the row’s Start": {
+      "sent": [
+        "claude-opus-5-5 high"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "the row’s Start, with a warning": {
+      "sent": [
+        "claude-opus-5-5 high"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "the row’s Start, with a skill warning": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Start Build? The last agent is done. | Build: build is more than four steps away and won’t load.",
+      "takesOff": [
+        "server",
+        "app",
+        "docs"
+      ],
+      "clicks": [
+        "Start anyway"
+      ]
+    },
+    "a refusal shown: Claude Code isn’t installed": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Build · Needs you · Claude Code isn't installed on this computer | Error Build didn’t start Start is off",
+      "takesOff": [],
+      "clicks": [
+        "Details",
+        "Retry"
+      ]
+    },
+    "a refusal shown that the person fixed by the click": {
+      "sent": [
+        "claude_code claude-opus-5-5 high"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "a refusal after the click: Claude Code isn’t installed": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Build · Needs you · Claude Code isn't installed on this computer | Error Build didn’t start Start is off",
+      "takesOff": [],
+      "clicks": [
+        "Details",
+        "Retry"
+      ]
+    },
+    "a refusal shown: Codex doesn’t trust the repository": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Build · Needs you · Codex doesn’t trust this repository | Error Build didn’t start Start is off",
+      "takesOff": [],
+      "clicks": [
+        "Details",
+        "Retry"
+      ]
+    },
+    "a refusal shown: a required skill is missing": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Build · Needs you · A skill that Build uses keeps it from starting. Open Details to fix it. | Error Build didn’t start Start is off",
+      "takesOff": [],
+      "clicks": [
+        "Details",
+        "Retry"
+      ]
+    },
+    "a wait shown: Cowork’s service still starts": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Build · Needs you · Waiting for Cowork's service | Error Build didn’t start",
+      "takesOff": [],
+      "clicks": [
+        "Details",
+        "Retry"
+      ]
+    },
+    "checks still out at the click, which come back clear": {
+      "sent": [
+        "claude_code claude-opus-5-5 high"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "checks still out at the click, which come back with a warning": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Build · Needs you · Cowork couldn't read your Claude Code version, so you answer Build's asks in its Terminal. | Error Build didn’t start",
+      "takesOff": [],
+      "clicks": [
+        "Details",
+        "Start anyway"
+      ]
+    },
+    "checks that never answer": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Build · Needs you · Cowork couldn’t read what Build needs to start. Try again. | Error Build didn’t start",
+      "takesOff": [],
+      "clicks": [
+        "Retry"
+      ]
+    },
+    "checks that fail": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Build · Needs you · Cowork couldn’t read what Build needs to start. Try again. | Error Build didn’t start",
+      "takesOff": [],
+      "clicks": [
+        "Retry"
+      ]
+    },
+    "a busy agent holds the folder": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Build · Needs you · Another agent is working in this branch’s folder. Start when it’s idle. | Error Build didn’t start",
+      "takesOff": [],
+      "clicks": [
+        "Retry"
+      ]
+    },
+    "an idle agent holds the folder": {
+      "sent": [
+        "claude_code claude-opus-5-5 high"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "an agent turns busy in the folder as the start runs": {
+      "sent": [
+        "claude_code claude-opus-5-5 high"
+      ],
+      "agent": "waits",
+      "shows": "Build · Needs you · Another agent is working in this branch’s folder. Start when it’s idle. | Error Build didn’t start Start is off",
+      "takesOff": [],
+      "clicks": [
+        "Retry"
+      ]
+    },
+    "the folder’s holder doesn’t read": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Build · Needs you · Cowork couldn’t read what Build needs to start. Try again. | Error Build didn’t start",
+      "takesOff": [],
+      "clicks": [
+        "Retry"
+      ]
+    },
+    "Claude Code’s settings no longer read after the click": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Build · Needs you · Build didn't start: Cowork couldn't read the agent's permission settings. | Error Build didn’t start",
+      "takesOff": [],
+      "clicks": [
+        "Retry"
+      ]
+    },
+    "a repository that needs a clone": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Build · Needs you · Clone this repository to start an agent on it. | Error Build didn’t start Start is off",
+      "takesOff": [],
+      "clicks": [
+        "Retry"
+      ]
+    },
+    "a repository of the Project that needs a clone, which the work item doesn’t name": {
+      "sent": [
+        "claude_code claude-opus-5-5 high"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "the Project doesn’t read": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Build · Needs you · Couldn’t read this project’s repositories | Error Build didn’t start Start is off",
+      "takesOff": [],
+      "clicks": [
+        "Retry"
+      ]
+    },
+    "no repository named, of several": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Start Build? The last agent is done. Start is off | Which repositories does Build need?",
+      "takesOff": [],
+      "clicks": [
+        "Add",
+        "server",
+        "Start"
+      ]
+    },
+    "no repository named, of one": {
+      "sent": [
+        "claude_code claude-opus-5-5 high"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "no repository named, of none": {
+      "sent": [
+        "claude_code claude-opus-5-5 high"
+      ],
+      "agent": "waits",
+      "shows": "Build · Needs you · Add a repository to this project | Error Build didn’t start",
+      "takesOff": [],
+      "clicks": null
+    },
+    "no repository named, of several, for a General item’s Answer": {
+      "sent": [
+        "claude_code claude-opus-5-5 high"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "skills that can’t load, shown, for a General item’s Answer": {
+      "sent": [
+        "claude_code claude-opus-5-5 high"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "several repositories, for Review": {
+      "sent": [
+        "claude_code claude-opus-5-5 high"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "a dead remote, for Review": {
+      "sent": [
+        "claude_code claude-opus-5-5 high"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "the person’s own pick": {
+      "sent": [
+        "claude_code claude-opus-5-5 low"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "the person’s own pick on Codex, with its warning shown": {
+      "sent": [
+        "codex_tab gpt-5.5-codex high"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "the person’s own pick, held by a warning after the click": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Build · Needs you · Cowork couldn't read your Claude Code version, so you answer Build's asks in its Terminal. | Error Build didn’t start",
+      "takesOff": [],
+      "clicks": [
+        "Details",
+        "Start anyway"
+      ]
+    },
+    "the person’s own pick, after a dead remote": {
+      "sent": [
+        "claude_code claude-opus-5-5 low"
+      ],
+      "agent": "waits",
+      "shows": "Build · Needs you · Cowork couldn’t make the branch in docs. | Error Build didn’t start docs Failed ERROR: Repository not found.",
+      "takesOff": [
+        "docs"
+      ],
+      "clicks": [
+        "Retry"
+      ]
+    },
+    "one dead remote": {
+      "sent": [
+        "claude_code claude-opus-5-5 high"
+      ],
+      "agent": "waits",
+      "shows": "Build · Needs you · Cowork couldn’t make the branch in docs. | Error Build didn’t start docs Failed ERROR: Repository not found.",
+      "takesOff": [
+        "docs"
+      ],
+      "clicks": [
+        "Retry"
+      ]
+    },
+    "two dead remotes": {
+      "sent": [
+        "claude_code claude-opus-5-5 high"
+      ],
+      "agent": "waits",
+      "shows": "Build · Needs you · Cowork couldn’t make the branch in 2 repositories. | Error Build didn’t start server Failed The remote did not answer in time docs Failed ERROR: Repository not found.",
+      "takesOff": [
+        "server",
+        "docs"
+      ],
+      "clicks": [
+        "Retry"
+      ]
+    },
+    "a dead remote in the only repository": {
+      "sent": [
+        "claude_code claude-opus-5-5 high"
+      ],
+      "agent": "waits",
+      "shows": "Build · Needs you · Cowork couldn’t make the branch in server. | Error Build didn’t start server Failed The remote did not answer in time",
+      "takesOff": [],
+      "clicks": [
+        "Retry"
+      ]
+    },
+    "Remove after one dead remote": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Build · Needs you · This work item’s repositories changed. Click Retry to start Build on them. | Start Build? The last agent is done.",
+      "takesOff": [],
+      "clicks": [
+        "Retry"
+      ]
+    },
+    "Retry after Remove": {
+      "sent": [
+        "claude-opus-5-5 high"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "Remove of one after two dead remotes": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Build · Needs you · Cowork couldn’t make the branch in docs. | Error Build didn’t start docs Failed ERROR: Repository not found.",
+      "takesOff": [
+        "docs"
+      ],
+      "clicks": [
+        "Retry"
+      ]
+    },
+    "Remove that the sidecar refuses": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Build · Needs you · Cowork couldn’t make the branch in docs. | Error Build didn’t start docs Failed ERROR: Repository not found. Build is already preparing the folders of these repositories, so they can’t change now.",
+      "takesOff": [
+        "docs"
+      ],
+      "clicks": [
+        "Retry"
+      ]
+    },
+    "Retry on a remote that is still dead": {
+      "sent": [
+        "claude-opus-5-5 high"
+      ],
+      "agent": "waits",
+      "shows": "Build · Needs you · Cowork couldn’t make the branch in docs. | Error Build didn’t start docs Failed ERROR: Repository not found.",
+      "takesOff": [
+        "docs"
+      ],
+      "clicks": [
+        "Retry"
+      ]
+    },
+    "Retry on a remote that answers again": {
+      "sent": [
+        "claude-opus-5-5 high"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "Retry past the warning shown before the click": {
+      "sent": [
+        "claude-opus-5-5 high"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "Retry, with a warning that came up after the click": {
+      "sent": [
+        "claude-opus-5-5 high"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "Not now after one dead remote": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you",
+      "takesOff": [],
+      "clicks": null
+    },
+    "a dead remote, once the first agent works again": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Working | Error Build didn’t start Cowork couldn’t make the branch in docs. docs Failed ERROR: Repository not found.",
+      "takesOff": [
+        "docs"
+      ],
+      "clicks": [
+        "Retry"
+      ]
+    },
+    "a dead remote, after a reload": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Build · Needs you · Cowork couldn’t make the branch in docs. | Error Build didn’t start docs Failed ERROR: Repository not found.",
+      "takesOff": [
+        "docs"
+      ],
+      "clicks": [
+        "Retry"
+      ]
+    },
+    "a warning that comes up as the start runs": {
+      "sent": [
+        "claude_code claude-opus-5-5 high"
+      ],
+      "agent": "waits",
+      "shows": "Build · Needs you · Cowork couldn't read your Claude Code version, so you answer Build's asks in its Terminal. | Error Build didn’t start",
+      "takesOff": [],
+      "clicks": [
+        "Retry"
+      ]
+    },
+    "a second warning that comes up as the start runs": {
+      "sent": [
+        "claude_code claude-opus-5-5 high"
+      ],
+      "agent": "waits",
+      "shows": "Build · Needs you · Cowork couldn't read your Claude Code version, so you answer Build's asks in its Terminal. | Error Build didn’t start",
+      "takesOff": [],
+      "clicks": [
+        "Retry"
+      ]
+    },
+    "a launch that fails after its go": {
+      "sent": [
+        "claude_code claude-opus-5-5 high"
+      ],
+      "agent": "waits",
+      "shows": "Build · Needs you · Build didn't start: Cowork couldn't prepare its worktree. | Error Build didn’t start",
+      "takesOff": [],
+      "clicks": [
+        "Retry"
+      ]
+    },
+    "Cowork’s service gives the go no answer": {
+      "sent": [
+        "claude_code claude-opus-5-5 high"
+      ],
+      "agent": "waits",
+      "shows": "Build · Needs you · Cowork's service didn't answer, so Build didn't start. | Error Build didn’t start",
+      "takesOff": [],
+      "clicks": [
+        "Retry"
+      ]
+    },
+    "a go that the sidecar recorded and then refused": {
+      "sent": [
+        "claude_code claude-opus-5-5 high"
+      ],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done. Answered",
+      "takesOff": [],
+      "clicks": [
+        "Start"
+      ]
+    },
+    "a start that never reaches Cowork’s service": {
+      "sent": [
+        "claude_code claude-opus-5-5 high",
+        "claude_code claude-opus-5-5 high",
+        "claude_code claude-opus-5-5 high"
+      ],
+      "agent": "waits",
+      "shows": "Build · Needs you · Couldn’t start this agent. Try again. | Error Build didn’t start",
+      "takesOff": [],
+      "clicks": [
+        "Retry"
+      ]
+    },
+    "a start that reaches Cowork’s service at the second try": {
+      "sent": [
+        "claude_code claude-opus-5-5 high",
+        "claude_code claude-opus-5-5 high"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "a sign-off that the sidecar doesn’t take": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Cowork could not send your answer.",
+      "takesOff": [],
+      "clicks": [
+        "Retry"
+      ]
+    },
+    "two clicks on Start build": {
+      "sent": [
+        "claude_code claude-opus-5-5 high"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "a click on the row while the start runs": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Build · Working · Checking 3 repositories | Start Build? The last agent is done.",
+      "takesOff": [],
+      "clicks": []
+    },
+    "Not now while the start runs": {
+      "sent": [],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "a reload while the start runs": {
+      "sent": [],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "a click after a reload, while the start still runs": {
+      "sent": [
+        "claude-opus-5-5 high"
+      ],
+      "agent": "waits",
+      "shows": "Build · Working · Checking 3 repositories | Start Build? The last agent is done.",
+      "takesOff": [],
+      "clicks": []
+    },
+    "a Send back’s redo": {
+      "sent": [
+        "claude-opus-5-5 high by the Send back"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "a Send back’s redo, with a warning": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Build · Sign-off · Needs you | Sent back Build starts again on the same picks. Cowork couldn't read your Claude Code version, so you answer Build's asks in its Terminal.",
+      "takesOff": [],
+      "clicks": [
+        "Start Build again"
+      ]
+    },
+    "a Send back’s redo, whose folder a busy agent frees": {
+      "sent": [
+        "claude-opus-5-5 high by the Send back"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "a Send back’s redo, with a dead remote": {
+      "sent": [
+        "claude-opus-5-5 high by the Send back"
+      ],
+      "agent": "waits",
+      "shows": "Build · Sign-off · Needs you | Sent back Build starts again on the same picks. Cowork couldn’t make the branch in docs. docs Failed ERROR: Repository not found.",
+      "takesOff": [
+        "docs"
+      ],
+      "clicks": [
+        "Start Build again"
+      ]
+    },
+    "Fix my PR’s redo, with a dead remote": {
+      "sent": [
+        "claude-opus-5-5 high by the Send back"
+      ],
+      "agent": "waits",
+      "shows": "Review · Sign-off · Needs you | Sent back Review starts again on the same picks. Cowork couldn’t make the branch in server. server Failed The remote did not answer in time",
+      "takesOff": [],
+      "clicks": [
+        "Start Review again"
+      ]
+    },
+    "Fix my PR’s redo": {
+      "sent": [
+        "claude-opus-5-5 high by the Send back"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "Auto: no warning": {
+      "sent": [
+        "mindshub claude-opus-5-5 high by Auto"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "Auto: a warning": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Build · Needs you · Cowork couldn't read your Claude Code version, so you answer Build's asks in its Terminal. | Error Build didn’t start Auto answers this",
+      "takesOff": [],
+      "clicks": [
+        "Details",
+        "Retry"
+      ]
+    },
+    "Auto: a warning that clears in its first minute": {
+      "sent": [
+        "mindshub claude-opus-5-5 high by Auto"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "Auto: a warning that the person saw as they signed off": {
+      "sent": [
+        "claude_code mindshub claude-opus-5-5 high"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "Auto: a skill warning": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Build · Needs you · A skill that Build uses has a warning. Open Details to review it. | Error Build didn’t start Auto answers this",
+      "takesOff": [],
+      "clicks": [
+        "Details",
+        "Retry"
+      ]
+    },
+    "Auto: a refusal": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Build · Needs you · Claude Code isn't installed on this computer | Error Build didn’t start Auto answers this Start is off",
+      "takesOff": [],
+      "clicks": [
+        "Details",
+        "Retry"
+      ]
+    },
+    "Auto: a wait that goes on": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Build · Needs you · Waiting for Cowork's service | Error Build didn’t start Auto answers this",
+      "takesOff": [],
+      "clicks": [
+        "Details",
+        "Retry"
+      ]
+    },
+    "Auto: a wait that ends in its first minute": {
+      "sent": [
+        "mindshub claude-opus-5-5 high by Auto"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "Auto: checks that never answer": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Build · Needs you · Cowork couldn’t read what Build needs to start. Try again. | Error Build didn’t start Auto answers this",
+      "takesOff": [],
+      "clicks": [
+        "Retry"
+      ]
+    },
+    "Auto: checks that answer again after they hung": {
+      "sent": [
+        "mindshub claude-opus-5-5 high by Auto"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "Auto: a busy agent holds the folder": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Build · Needs you · Another agent is working in this branch’s folder. Start when it’s idle. | Error Build didn’t start Auto answers this",
+      "takesOff": [],
+      "clicks": null
+    },
+    "Auto: a busy agent frees the folder after four minutes": {
+      "sent": [
+        "mindshub claude-opus-5-5 high by Auto"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "Auto: a repository that needs a clone": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Build · Needs you · Clone this repository to start an agent on it. | Error Build didn’t start Auto answers this Start is off",
+      "takesOff": [],
+      "clicks": [
+        "Retry"
+      ]
+    },
+    "Auto: the Project doesn’t read": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Build · Needs you · Couldn’t read this project’s repositories | Error Build didn’t start Auto answers this Start is off",
+      "takesOff": [],
+      "clicks": [
+        "Retry"
+      ]
+    },
+    "Auto: the Project reads at its second try": {
+      "sent": [
+        "mindshub claude-opus-5-5 high by Auto"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "Auto: Claude Code’s settings don’t read": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Build · Needs you · Build didn't start: Cowork couldn't read the agent's permission settings. | Error Build didn’t start Auto answers this",
+      "takesOff": [],
+      "clicks": [
+        "Retry"
+      ]
+    },
+    "Auto: no repository named, of several": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Start Build? The last agent is done. Needs you Start is off | Which repositories does Build need?",
+      "takesOff": [],
+      "clicks": [
+        "Add",
+        "server"
+      ]
+    },
+    "Auto: no repository named, of several, with no click": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you | Start Build? The last agent is done. Needs you Start is off Select a repository for this work item first.",
+      "takesOff": [],
+      "clicks": [
+        "Details",
+        "Add",
+        "server"
+      ]
+    },
+    "Auto: no repository named, of none": {
+      "sent": [
+        "mindshub claude-opus-5-5 high by Auto"
+      ],
+      "agent": "waits",
+      "shows": "Build · Needs you · Add a repository to this project | Error Build didn’t start Auto answers this",
+      "takesOff": [],
+      "clicks": null
+    },
+    "Auto: no repository named, of one": {
+      "sent": [
+        "mindshub claude-opus-5-5 high by Auto"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "Auto: one dead remote": {
+      "sent": [
+        "mindshub claude-opus-5-5 high by Auto"
+      ],
+      "agent": "waits",
+      "shows": "Build · Needs you · Cowork couldn’t make the branch in docs. | Error Build didn’t start Needs you docs Failed ERROR: Repository not found.",
+      "takesOff": [
+        "docs"
+      ],
+      "clicks": [
+        "Retry"
+      ]
+    },
+    "Auto: one dead remote, which answers again": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Build · Needs you · Cowork couldn’t make the branch in docs. | Error Build didn’t start Needs you docs Failed ERROR: Repository not found.",
+      "takesOff": [
+        "docs"
+      ],
+      "clicks": [
+        "Retry"
+      ]
+    },
+    "Auto: Remove after one dead remote": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Build · Needs you · This work item’s repositories changed. Click Retry to start Build on them. | Start Build? The last agent is done. Needs you",
+      "takesOff": [],
+      "clicks": [
+        "Retry"
+      ]
+    },
+    "Auto: the coordinator takes the dead one off": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Build · Needs you · This work item’s repositories changed. Click Retry to start Build on them. | Start Build? The last agent is done. Needs you",
+      "takesOff": [],
+      "clicks": [
+        "Retry"
+      ]
+    },
+    "Auto: the coordinator takes one off before the start": {
+      "sent": [
+        "mindshub claude-opus-5-5 high by Auto"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "Auto: a dead remote, after a reload": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Build · Needs you · Cowork couldn’t make the branch in docs. | Error Build didn’t start Needs you docs Failed ERROR: Repository not found.",
+      "takesOff": [
+        "docs"
+      ],
+      "clicks": [
+        "Retry"
+      ]
+    },
+    "Auto: a dead remote that answers again, after a reload": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Build · Needs you · Cowork couldn’t make the branch in docs. | Error Build didn’t start Needs you docs Failed ERROR: Repository not found.",
+      "takesOff": [
+        "docs"
+      ],
+      "clicks": [
+        "Retry"
+      ]
+    },
+    "Auto: a reload before the ask opened": {
+      "sent": [
+        "mindshub claude-opus-5-5 high by Auto"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "Auto: a reload while the start runs": {
+      "sent": [],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "Auto: a launch that fails after its go": {
+      "sent": [
+        "mindshub claude-opus-5-5 high by Auto"
+      ],
+      "agent": "waits",
+      "shows": "Build · Needs you · Build didn't start: Cowork couldn't prepare its worktree. | Error Build didn’t start Needs you",
+      "takesOff": [],
+      "clicks": [
+        "Retry"
+      ]
+    },
+    "Auto: the person’s own pick": {
+      "sent": [
+        "claude_code mindshub claude-opus-5-5 low"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "Auto: the person’s own pick, held by a warning that cleared": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Build · Needs you · Cowork couldn't read your Claude Code version, so you answer Build's asks in its Terminal. | Error Build didn’t start Needs you",
+      "takesOff": [],
+      "clicks": [
+        "Details",
+        "Start anyway"
+      ]
+    },
+    "Auto: the person’s own pick, held, and then other repositories": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Build · Needs you · This work item’s repositories changed. Click Start to start Build on them. | Start Build? The last agent is done. Needs you",
+      "takesOff": [],
+      "clicks": [
+        "Start"
+      ]
+    },
+    "Auto: the ask’s own pick, held by a warning that clears": {
+      "sent": [
+        "mindshub claude-opus-5-5 high by Auto"
+      ],
+      "agent": "runs",
+      "shows": "",
+      "takesOff": [],
+      "clicks": []
+    },
+    "Auto: Not now after one dead remote": {
+      "sent": [],
+      "agent": "waits",
+      "shows": "Plan · Sign-off · Needs you",
+      "takesOff": [],
+      "clicks": null
+    }
+  }
+}
