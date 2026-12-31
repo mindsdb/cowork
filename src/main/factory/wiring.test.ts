@@ -561,6 +561,16 @@ describe('the hooks ENG-6082 adds for Linux', () => {
     expect(app).toContain('\nkeepAppThroughSessionEnd(app);\n');
   });
 
+  it('draws the window without a title bar of its own, and fits the system’s buttons to the page’s top row', () => {
+    const app = readFileSync(resolve(__dirname, '../app.ts'), 'utf-8');
+    expect(app).toContain('\n    ...windowFrame(),\n');
+    expect(app).toContain(`
+  ipcMain.on(IPC.APP_TITLE_ROW, (event, row: unknown) => {
+    if (mainWindow && isTerminalWindow(event)) fitWindowButtons(mainWindow, row);
+  });
+`);
+  });
+
   it('gives a focused terminal its keys in every view', () => {
     const app = readFileSync(resolve(__dirname, '../../renderer/cowork/App.jsx'), 'utf-8');
     expect(app).toContain("import { useTerminalKeys } from './terminal/useTerminalKeys';");
