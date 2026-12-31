@@ -128,14 +128,7 @@
     "sentBack": {
       "group": "Tu nota y por qué {agent} no se inició",
       "noteTitle": "Tu nota para la próxima ejecución",
-      "revised": {
-        "start_work": "Revisaste el plan en el traspaso · {time}",
-        "build": "Revisaste la compilación en el traspaso · {time}",
-        "review": "Revisaste la revisión en el traspaso · {time}",
-        "debug": "Revisaste la depuración en el traspaso · {time}",
-        "answer": "Revisaste la respuesta en el traspaso · {time}",
-        "pr_review": "Revisaste la revisión del PR en el traspaso · {time}"
-      },
+      "sent": "Devolviste el trabajo a {agent} · {time}",
       "refusedTitle": "La nueva ejecución de {agent} no se inició",
       "extraFolder": "Falta una de las carpetas adicionales del proyecto, se movió o no se puede leer: {folder}. Vuelve a iniciar {agent} cuando la carpeta esté de nuevo disponible.",
       "extraFolderUnnamed": "Falta una de las carpetas adicionales del proyecto, se movió o no se puede leer. Vuelve a iniciar {agent} cuando la carpeta esté de nuevo disponible.",
@@ -152,6 +145,18 @@
     "notNow": "Ahora no",
     "signOff": "Dar el visto bueno",
     "sendBack": "Devolver",
+    "sendBackTo": {
+      "open": "Devolver a {agent}",
+      "note": "Nota para la nueva ejecución de {agent}",
+      "placeholder": "¿Qué debe cambiar {agent}?",
+      "send": "Volver a ejecutar {agent}",
+      "keepsDraft": "{agent} inicia una nueva ejecución y corrige este borrador con tu nota.",
+      "keepsCommits": "{agent} inicia una nueva ejecución en esta rama. Conserva los commits y vuelve a planificar antes de escribir código.",
+      "keepsCommitsThen": "{agent} inicia una nueva ejecución en esta rama. Conserva los commits y vuelve a planificar antes de escribir código. {next} se ejecuta de nuevo después de que des el visto bueno a {agent}.",
+      "draft": "Borrador de {agent}",
+      "report": "Informe de {agent}",
+      "openReport": "Abrir informe"
+    },
     "signOffTo": {
       "start": {
         "start_work": "Iniciar planificación",
@@ -167,16 +172,6 @@
       "postReview": "Publicar revisión"
     },
     "signOffStarts": "Dar el visto bueno a {agent} e iniciar {next}",
-    "revise": {
-      "start_work": "Corregir planificación",
-      "build": "Corregir implementación",
-      "review": "Corregir revisión",
-      "debug": "Corregir depuración",
-      "answer": "Corregir respuesta",
-      "pr_review": "Corregir revisión de PR"
-    },
-    "reviseNote": "Nota para {agent}",
-    "revisePlaceholder": "¿Qué debe cambiar {agent}?",
     "nextPicks": "Selección de {agent}: {picks}",
     "nextPicksTitle": "Selección de {agent}",
     "stopHere": {
@@ -212,6 +207,7 @@
       "user_default": "Tu selección predeterminada",
       "harness_default": "Valores predeterminados del programa del agente",
       "recommended": "Recomendado para este programa del agente",
+      "previous_launch": "Las opciones con las que se ejecutó el agente anterior",
       "sent_back_attempt": "Las opciones con las que se ejecutó el intento devuelto"
     },
     "approvedPickUnavailable": "Las opciones aprobadas no están disponibles con el modelo o el entorno de ejecución actual.",
@@ -276,7 +272,7 @@
       "updatePageNotInText": "La dirección de la página ya no está en el texto, así que el agente se iniciaría sin ella. Vuelve a añadirla y haz clic en Crear.",
       "notADraftTodo": "Este pendiente ya se inició o se cerró.",
       "todoGone": "Este pendiente ya no existe.",
-      "modeChanged": "El modo del proyecto cambió después de que este cuadro lo mostrara, así que no se creó nada. Revisa el modo y haz clic en Crear."
+      "modeChanged": "El modo cambió después de que este cuadro lo mostrara, así que no se creó nada. Revisa el modo y haz clic en Crear."
     },
     "prFixRefusals": {
       "pr_link_missing": "Pega un enlace a tu PR para usar Corregir mi PR.",
@@ -307,10 +303,10 @@
     "mode": {
       "menu": "Modo de este elemento de trabajo",
       "pill": "Modo: {mode}",
-      "foot": "Tu elección se mantiene para este proyecto.",
+      "foot": "Tu elección se mantiene para este proyecto, salvo que Configuración inicie los nuevos elementos de trabajo en Automático.",
       "notes": {
         "manual": "Te necesita en cada solicitud.",
-        "auto": "El modo auto de Claude Code decide las solicitudes que puede. Linear, GitHub y push siguen necesitándote."
+        "auto": "El modo auto de Claude Code decide las solicitudes que puede. Las escrituras en Linear y GitHub y los push siguen necesitándote."
       }
     },
     "cloneBodyNamed": "{agent} trabaja en una copia local, y este Mac aún no tiene ninguna de: {repositories}. Iniciar seguirá desactivado hasta que la tenga."
@@ -1842,7 +1838,7 @@
     "start": "Iniciar el coordinador",
     "signedOut": "Inicia sesión en Cowork para iniciar un coordinador.",
     "cardTitle": "¿Iniciar un coordinador para {project}?",
-    "cardBody": "Vigila los elementos de trabajo de este proyecto, responde a tus preguntas y propone cambios. No cambia nada sin tu aprobación.",
+    "cardBody": "Vigila los elementos de trabajo de este proyecto, responde a tus preguntas y propone cambios en ellos. Cada propuesta espera tu aprobación.",
     "startFailed": "No se pudo iniciar el coordinador. Inténtalo de nuevo.",
     "checkRepositories": "Revisa la configuración de los repositorios del proyecto y vuelve a intentarlo.",
     "placeholder": "Pregunta al coordinador",
@@ -2084,7 +2080,7 @@
     "for": "Para",
     "allProjects": "todos tus proyectos",
     "editSkills": "Editar en Habilidades",
-    "intro": "Cada tipo es una habilidad. Su fila define las opciones de Planificación con los mismos menús que Nuevo elemento de trabajo, y el modo en que comienza un nuevo elemento de trabajo, salvo que Nuevo elemento de trabajo haya guardado una elección de modo para el proyecto.",
+    "intro": "Cada tipo es una habilidad. Su fila define las opciones de Planificación con los mismos menús que Nuevo elemento de trabajo, y el modo en que comienza un nuevo elemento de trabajo, salvo que Nuevo elemento de trabajo haya guardado una elección de modo para el proyecto o que «Modo para nuevos elementos de trabajo» sea Automático.",
     "projectPriority": "La fila de este proyecto tiene prioridad sobre tu fila para todos los proyectos.",
     "enginePriority": "Esta fila tiene prioridad sobre la configuración predeterminada del modo Código del proyecto.",
     "kind": "Tipo",
@@ -2164,7 +2160,7 @@
     "untrustedSystem": "Codex ya no admite {setting}, que establece {file}, y no se inicia con él. Define {key} en {userFile}, que tiene prioridad sobre ese archivo.",
     "untrustedManaged": "Codex ya no admite {setting}, que establece {file}, y no se inicia con él. Solo un administrador puede cambiar ese archivo.",
     "askInInboxClaude": "{agent} se inicia en el modo predeterminado de Claude Code, así que sus solicitudes de permiso llegan a la Bandeja de entrada.",
-    "autoModeClaude": "{agent} se inicia en el modo auto de Claude Code, que decide las solicitudes que puede. Linear, GitHub y push siguen preguntando en la Bandeja de entrada.",
+    "autoModeClaude": "{agent} se inicia en el modo auto de Claude Code, que decide las solicitudes que puede. Las escrituras en Linear y GitHub y los push siguen preguntando en la Bandeja de entrada.",
     "codexAsks": "{agent} pregunta antes de ejecutar algo fuera de su sandbox, salvo lo que permiten tus propias reglas de Codex. Sus solicitudes llegan a la Bandeja de entrada.",
     "codexAuto": "{agent} se inicia como en Manual: pregunta antes de ejecutar algo fuera de su sandbox, salvo lo que permiten tus propias reglas de Codex. Sus solicitudes llegan a la Bandeja de entrada.",
     "codexManagedNever": "{agent} se ejecuta sin las solicitudes de Codex, así que la Bandeja de entrada no recibe ninguna de él. Un administrador establece {setting}.",

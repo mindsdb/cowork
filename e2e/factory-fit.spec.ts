@@ -197,22 +197,22 @@ test('an empty Chat revision can be completed in Terminal and survives the retur
   await openAskPage(page, 'ticket', WIDE);
   const answers = await recordFitAnswers(page);
   const chat = page.getByRole('log').locator('[data-factory-ask="ticket"]');
-  await chat.getByRole('button', { name: 'Revise plan' }).click();
-  await expect(chat.getByRole('textbox', { name: 'Note for Plan' })).toHaveValue('');
+  await chat.getByRole('button', { name: 'Send back to Plan' }).click();
+  await expect(chat.getByRole('textbox', { name: 'Note for Plan’s new run' })).toHaveValue('');
   await page.getByRole('tab', { name: 'Terminal' }).click();
-  await page.locator('.factory-agent-tab__cards').getByRole('button', { name: 'Revise plan' }).click();
-  const editor = page.getByRole('dialog', { name: 'Note for Plan' });
-  const send = editor.getByRole('button', { name: 'Revise plan' });
+  await page.locator('.factory-agent-tab__cards').getByRole('button', { name: 'Send back to Plan' }).click();
+  const editor = page.getByRole('dialog', { name: 'Note for Plan’s new run' });
+  const send = editor.getByRole('button', { name: 'Run Plan again' });
   await expect(send).toBeDisabled();
   const revision = 'Cover recovery after a timeout.';
-  await editor.getByRole('textbox', { name: 'Note for Plan' }).fill(revision);
+  await editor.getByRole('textbox', { name: 'Note for Plan’s new run' }).fill(revision);
   await expect(send).toBeEnabled();
   await shot(page, 'terminal-revision-editor');
   await page.keyboard.press('Escape');
   await page.getByRole('tab', { name: 'Chat' }).click();
-  await expect(chat.getByRole('textbox', { name: 'Note for Plan' })).toHaveValue(revision);
+  await expect(chat.getByRole('textbox', { name: 'Note for Plan’s new run' })).toHaveValue(revision);
   expect(await answers.jsonValue()).toEqual([]);
-  await chat.getByRole('button', { name: 'Revise plan' }).click();
+  await chat.getByRole('button', { name: 'Run Plan again' }).click();
   await expect.poll(() => answers.jsonValue()).toEqual([{ askId: 'ticket', body: { decision: 'send_back', opened_seq: 15, note: revision } }]);
 });
 
@@ -484,8 +484,8 @@ for (const { width, button } of [{ width: 1376, button: '1238 84 28' }, { width:
   }
 }
 
-/* Just above each width at which the list drops a part. */
-for (const width of [970, 690]) for (const language of ['en', 'de', 'fr', 'it', 'ja']) {
+/* Just above each width at which the list drops a part or narrows its names. */
+for (const width of [1011, 970, 721, 690]) for (const language of ['en', 'de', 'fr', 'it', 'ja']) {
   test(`the Agents list leaves its line and its attempts link room in a ${width}px pane with Show cost on, in ${language}`, async ({ page }) => {
     await page.addInitScript(lang => localStorage.setItem('cowork.language', lang), language);
     await open(page, 'agents&cost=1', width);

@@ -1,7 +1,8 @@
 /*
  * The toolbar at a selection on a Library page, in the reader and in the
  * editor: the text formats where the page can be edited, then Highlight,
- * Note, Comment and, under ⋯, To-do. It sits under the selection, or above
+ * Note, Comment and, under ⋯, To-do and, on a work item's findings, New
+ * session. It sits under the selection, or above
  * it where the view has no room under it. A press on it keeps the selection,
  * which its buttons act on. It is one Tab stop: the arrow keys, Home and End
  * move along it.
@@ -17,7 +18,7 @@ import Button from '../../components/ui/Button';
 import { Icon } from '../../components/ui/Icon';
 import Kbd from '../../components/ui/Kbd';
 import Menu from '../../components/ui/Menu';
-import { MoreMenu } from '../../components/ui/MoreMenu';
+import { MoreMenu, type MoreMenuItem } from '../../components/ui/MoreMenu';
 import { Tooltip } from '../../components/ui/Tooltip';
 import { shiftShortcut, shiftShortcutAria, usesMacShortcuts } from '../../lib/shortcutLabel';
 
@@ -60,6 +61,8 @@ interface SelectionToolbarProps {
   onNote: () => void;
   onComment?: () => void;
   onTodo: () => void;
+  /* New session, where the page is a work item's findings (useNewSessionItem). */
+  newSession?: MoreMenuItem | null;
   /* Puts focus back in the page's text: Esc, and a closed Text menu. */
   onLeave: () => void;
   /* Why the last action made nothing. */
@@ -94,7 +97,7 @@ function buttonsOf(toolbar: HTMLElement | null): HTMLButtonElement[] {
 }
 
 export function SelectionToolbar({
-  at, container, formats, onHighlight, onNote, onComment, onTodo, onLeave, alert, picking, saving, failed, onAttach,
+  at, container, formats, onHighlight, onNote, onComment, onTodo, newSession, onLeave, alert, picking, saving, failed, onAttach,
   onCancel,
 }: SelectionToolbarProps) {
   const { t: library } = useTranslation('factoryLibrary');
@@ -183,7 +186,7 @@ export function SelectionToolbar({
       <MoreMenu quiet items={[{
         id: 'todo', label: t('tray.toolbar.todo'), hint: shiftShortcut(SELECTION_KEYS.todo), onClick: onTodo,
         aria: { 'aria-keyshortcuts': shiftShortcutAria(SELECTION_KEYS.todo) },
-      }]} />
+      }, newSession]} />
       {alert && <p role="alert" className="library-tray-toolbar__alert">{alert}</p>}
     </>}
   </div>;

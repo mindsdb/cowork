@@ -22,7 +22,7 @@ import { MoreMenu } from '../../components/ui/MoreMenu';
 import { launchGate, LaunchChecks, LaunchRefusalNote, RefusalCard, RefusalRegistryContext, refusalFailsStart, type LaunchGate, type RefusalAction, type RefusalRegistry } from '../launch/LaunchChecks';
 import { useOpenFactoryProjectSettings } from '../projectSettings/FactoryProjectSettings';
 import { useFactoryMemorySample } from '../useFactoryMemorySample';
-import { StartPicks, supportedStartPick, type StartCatalog } from './StartPicks';
+import { hasClaudeAlias, StartPicks, supportedStartPick, type StartCatalog } from './StartPicks';
 import { shellRunsHarness, shellRunsLaunchMode } from './startGate';
 import type { HeldBy, StartRun } from './startRecord';
 import type { SuggestedPick } from './suggestedPick';
@@ -377,7 +377,8 @@ export function useHostedStart({ projectId, flowAgent, workKind = null, reposito
     || (check.code === 'claude_below_2_1_337' && isOlderVersion(check.detail.version, FLEXIBLE_ULTRACODE_CLAUDE_CODE_VERSION))));
   const finalPick = supportedStartPick(pick, modelMeta, flexibleUltracode);
   const incompatibleApproval = approvedPick && finalPick !== pick;
-  const waitingForCatalog = Boolean(pick.model && modelMeta?.modelsLoading);
+  const personalAlias = pick.launch_mode !== 'mindshub' && hasClaudeAlias(pick);
+  const waitingForCatalog = Boolean(pick.model && !personalAlias && modelMeta?.modelsLoading);
   const shownPick = approvedPick || !startable ? pick : finalPick;
   const [launchRefusal, setRefusal] = useState<LaunchRefusal | null>(null);
   const [ownError, setError] = useState('');

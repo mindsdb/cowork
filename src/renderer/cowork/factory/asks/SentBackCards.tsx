@@ -18,7 +18,8 @@ import { host } from '../../../platform/host';
 import { currentLocale, useTranslation } from '../../../lib/i18n';
 import type { FlowAgent } from '../../../../shared/factory-contract';
 import Button from '../../components/ui/Button';
-import { clockTime } from '../inbox/inboxLabels';
+import { stepTimeLabel } from '../inbox/inboxLabels';
+import { useNow } from '../inbox/useNow';
 import { useOpenFactoryProjectSettings } from '../projectSettings/FactoryProjectSettings';
 import { displayFolder } from '../../terminal/userTerminalLabels';
 import type { FactoryAsk } from './types';
@@ -48,6 +49,7 @@ export function SentBackCards({ ask, agent, onEditNote }: {
   onEditNote: () => void;
 }) {
   const { t } = useTranslation('factory');
+  const now = useNow(60_000);
   const note = ask.state === 'open' ? sentBackNote(ask) : null;
   const stopped = folderStoppedRedo(ask);
   if (note === null && !stopped) return null;
@@ -57,7 +59,7 @@ export function SentBackCards({ ask, agent, onEditNote }: {
     {note !== null && <div className="factory-ask__sent-back-note">
       <span className="factory-ask__sent-back-label">{t('handoff.sentBack.noteTitle')}</span>
       <p>{note}</p>
-      {at && <span className="factory-ask__sent-back-time">{t('handoff.sentBack.revised.' + agent, { time: clockTime(at, currentLocale()) })}</span>}
+      {at && <span className="factory-ask__sent-back-time">{t('handoff.sentBack.sent', { agent: name, time: stepTimeLabel(at, now, currentLocale()) })}</span>}
     </div>}
     {stopped && <FolderRefusedCard ask={ask} name={name} onEditNote={note !== null ? onEditNote : null} />}
   </div>;

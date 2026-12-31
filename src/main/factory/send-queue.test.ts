@@ -605,6 +605,17 @@ describe('the type IPC', () => {
     expect(await h.queue.act({ action: 'retry_record', id: RECORD_1, sessionId: SESSION })).toEqual({ kind: 'not_open' });
   });
 
+  it("asks a sub-session for its report with no text of the window's, and types the line the sidecar answers", async () => {
+    const h = harness();
+    keptRecords(h);
+    const request = readSendTypeRequest({ sessionId: SESSION, box: 'sub_session_report' });
+    expect(readSendTypeRequest({ sessionId: SESSION, box: 'sub_session_report', text: 'hi' })).toBeNull();
+    expect(await h.queue.type(request!)).toMatchObject({ kind: 'typed', id: RECORD_1 });
+    expect(h.sidecar.calls[0]).toMatchObject({ id: RECORD_1, body: { state: 'queued', box: 'sub_session_report', text: null } });
+    expect(h.typing.texts).toEqual([expect.objectContaining({ recordId: RECORD_1, text: KEPT_LINE })]);
+    expect(await h.queue.act({ action: 'retry_record', id: RECORD_1, sessionId: SESSION })).toEqual({ kind: 'not_open' });
+  });
+
   it("answers not_due when the sidecar refuses a kept card's claim, and types nothing", async () => {
     const h = harness();
     h.sidecar.recordWith = () => refused(409, 'send_record_closed');

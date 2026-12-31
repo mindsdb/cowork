@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useSyncExternalStore } from 'react';
 import type { FactoryStartPick, FlowAgent } from '../../../../shared/factory-contract';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 import type { SkillPreview } from '../skills/skillDependencies';
+import type { StartRecordPick } from '../start/startRecord';
 import type { FactoryAsk } from './types';
 
 /*
@@ -59,7 +60,9 @@ export interface SignOffStartRequest {
   readonly work_item_id: string;
   readonly session_id: string;
   readonly next_agent: FlowAgent;
-  readonly pick: FactoryStartPick | null;
+  readonly pick: StartRecordPick | null;
+  /* An edit to effort alone still depends on the suggested model. */
+  readonly changed_target?: true;
   readonly shown: SignOffChecks;
   /* The list of cards the user clicked in (FactoryAskCards), or none for a
      card in no list. */
@@ -142,10 +145,11 @@ function startOfHandoff(ask: FactoryAsk): SignOffStart | undefined {
     : undefined;
 }
 
-/* Whether `ask` opens the stage the button of `start` named, on its first
-   try rather than as a Send back's redo. */
-function opensNamedStage(ask: FactoryAsk, start: SignOffStart): boolean {
-  return !ask.handoff?.sent_back && ask.proposal?.flow_agent === start.next_agent;
+/* Keep a dropped model suggestion out of both the pending card and the
+   sender. A harness, sign-in or model the person chose still stands. */
+function fulfillsClick(ask: FactoryAsk, start: SignOffStart): boolean {
+  return !ask.handoff?.sent_back && ask.proposal?.flow_agent === start.next_agent
+    && (!ask.proposal.unavailable_suggested_model || start.changed_target === true);
 }
 
 /* The recorded start that the open next-agent ask `ask` fulfills, or null.
@@ -161,7 +165,7 @@ export function signOffStartFor(ask: FactoryAsk): SignOffStart | null {
   let dropped = dropExpired(performance.now());
   const start = startOfHandoff(ask);
   let found: SignOffStart | null = null;
-  if (start && opensNamedStage(ask, start)) found = start;
+  if (start && fulfillsClick(ask, start)) found = start;
   else if (start) dropped = starts.delete(start.ask_id) || dropped;
   if (dropped) changed();
   return found;
@@ -175,10 +179,10 @@ export function useSignOffStarts(): readonly SignOffStart[] {
 /* The pick of the recorded start that `ask` fulfills, or null, as every copy
    of the ask's Start card reads it before the sender begins that start. It
    drops nothing. */
-export function useSignOffStartPick(ask: FactoryAsk | null): FactoryStartPick | null {
+export function useSignOffStartPick(ask: FactoryAsk | null): StartRecordPick | null {
   return useSyncExternalStore(subscribe, () => {
     const start = ask ? startOfHandoff(ask) : undefined;
-    return ask && start && performance.now() - start.asked_at <= SIGN_OFF_START_MAX_AGE_MS && opensNamedStage(ask, start) ? start.pick : null;
+    return ask && start && performance.now() - start.asked_at <= SIGN_OFF_START_MAX_AGE_MS && fulfillsClick(ask, start) ? start.pick : null;
   });
 }
 

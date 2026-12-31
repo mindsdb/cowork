@@ -17,7 +17,7 @@ import { askProjectionKey } from '../asks/types';
 import { useWorkItemActions, type ReminderActions } from '../keys/workItemActions';
 import { libraryRemindTimes, RemindLaterMenu } from '../RemindLaterMenu';
 import { snoozeWorkItem, WorkItemPatchError } from '../workItems';
-import { canRemindWorkItem } from './inboxModel';
+import { canRemindWorkItem, everyAsk } from './inboxModel';
 import type { FactoryInbox, InboxLoad } from './useFactoryInbox';
 
 /* The element a page marks for the menu to open beside when nothing in it
@@ -91,7 +91,8 @@ export function WorkItemRemindHost({ inbox }: { inbox: RemindInbox }) {
           waitingFor.current.set(id, result.value.updated_at);
           /* A work item reminded later takes its asks with it, which the
              user has seen, so they don't count as new when it comes back. */
-          if (until !== null) inbox.markAsksSeen(entryOf(id)?.asks.map(askProjectionKey) ?? []);
+          const entry = entryOf(id);
+          if (until !== null && entry) inbox.markAsksSeen(everyAsk(entry).map(askProjectionKey));
           return;
         }
         const kind = failureOf(result.reason);

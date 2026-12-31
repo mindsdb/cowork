@@ -4,6 +4,7 @@ import { agentStep, newestAgentOfStep } from '../../../../shared/factory-worktre
 import type { FactoryAsk } from '../asks/types';
 import type { PageSummary, PageVersion } from '../library/pages';
 import { agent, ask, minutesAgo, snapshot, workItem, workItemUuid } from './inboxFixtures';
+import { sessionOf } from '../subSessions/sessionFixtures';
 import type { WorkItemPart } from '../workItems';
 import { buildEntries, type InboxAgent, type InboxEntry, type SessionCost } from './inboxModel';
 import {
@@ -255,6 +256,38 @@ describe('the agents grouped by state', () => {
     const working = agent('w', ID, { group: 'working', state: 'working' });
     const rows = agentGroups(entryOf([limit, outside, working], []), null, []).flatMap(group => group.rows);
     expect(Object.fromEntries(rows.map(row => [row.agent.session_id, row.time]))).toEqual({ l: 'running', o: 'running', w: 'running' });
+  });
+});
+
+describe('sessions under their agents', () => {
+  const working = agent('build', ID, { group: 'working', state: 'working' });
+
+  it('nests each session under the agent it was started from, whatever its own state, and leaves it out of the group counts', () => {
+    const idle = sessionOf('build', ID, [1], { group: 'idle', state: 'idle' });
+    const groups = agentGroups(entryOf([working, idle, sessionOf('s1', ID, [1, 2])], []), null, []);
+    expect(groups.map(({ group, rows }) => [group, rows.map(row => row.agent.session_id)])).toEqual([['working', ['build']]]);
+    expect(groups[0].rows[0].sessions.map(row => [row.agent.session_id, row.parent.session_id, row.depth, row.state.kind]))
+      .toEqual([['s1', 'build', 1, 'needs_you'], ['s2', 's1', 2, 'working']]);
+  });
+
+  it('reads Done once a session at rest sent its report', () => {
+    const reported = sessionOf('build', ID, [1], { group: 'idle', state: 'idle',
+      sub_session_report: { asked_at: null, to: 'parent', arrived_at: minutesAgo(1) } });
+    expect(agentGroups(entryOf([working, reported], []), null, [])[0].rows[0].sessions[0].state.kind).toBe('done');
+  });
+
+  it("puts a part's sessions under the part", () => {
+    const part = agent('part', ID, { part_label: 'a', group: 'working', state: 'working' });
+    const [{ rows: [row] }] = agentGroups(entryOf([working, part, sessionOf('part', ID, [1])], []), null, []);
+    expect(row.sessions).toEqual([]);
+    expect(row.parts[0].sessions.map(session => session.agent.session_id)).toEqual(['s1']);
+  });
+
+  it('gives a session its own row in Time and cost and in the open asks', () => {
+    const permission = ask('p', { kind: 'permission', session_id: 's1', work_item_id: ID });
+    const entry = entryOf([working, sessionOf('build', ID, [1], { group: 'needs_you', state: 'needs_you' })], [permission]);
+    expect(entry.asks).toEqual([]);
+    expect(activityEntries(entry, [], []).filter(row => row.type === 'ask').map(row => row.key)).toEqual(['ask:p']);
   });
 });
 

@@ -3,7 +3,7 @@
  * metadata its hosted Terminal displays above the output.
  */
 
-import type { PlanRestart } from '../../../../shared/factory-contract';
+import { CLAUDE_MODEL_ALIASES, type PlanRestart } from '../../../../shared/factory-contract';
 import type { EngineAgentInfo, HostedAgentInfo } from '../../../../shared/factory-launch';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import { modelLabel } from '../../lib/settingsTransform';
@@ -42,7 +42,9 @@ function withoutClaude(name: string): string {
 
 /** Claude Code's model aliases, which an agent may name in place of an id,
  * and the name each shows, as the Start box's model menu lists them too. */
-export const CLAUDE_ALIASES: ReadonlyMap<string, string> = new Map([['opus', 'Opus'], ['sonnet', 'Sonnet'], ['haiku', 'Haiku']]);
+export const CLAUDE_ALIASES: ReadonlyMap<string, string> = new Map(
+  CLAUDE_MODEL_ALIASES.map(alias => [alias, alias[0].toUpperCase() + alias.slice(1)]),
+);
 
 /* "Opus 5.5" for claude-opus-5-5, and "Haiku" for Claude Code's haiku
    alias: the line already says Claude Code. */

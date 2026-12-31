@@ -92,6 +92,8 @@ export interface ClaudeFreshArgsInput {
   readonly name: string;
   /* The new conversation's id, which the hosted-tab row then records. */
   readonly harnessSessionId: string;
+  /* As ClaudeArgsInput.forkOf. */
+  readonly forkOf?: string | null;
   readonly sessionFolder: string;
   /* The agent's current model pick. */
   readonly model: string | null;
@@ -109,7 +111,7 @@ export interface ClaudeFreshArgsInput {
 export function buildClaudeFreshArgs(input: ClaudeFreshArgsInput): ClaudeArgsResult {
   return buildClaudeSessionArgs({
     name: input.name,
-    conversation: { kind: 'new', harnessSessionId: input.harnessSessionId },
+    conversation: { kind: 'new', harnessSessionId: input.harnessSessionId, forkOf: input.forkOf },
     sessionFolder: input.sessionFolder,
     model: input.model,
     effort: input.effort,
@@ -227,6 +229,10 @@ export function buildRelaunchArgs(input: RelaunchArgsInput): RelaunchArgsResult 
   const result = fresh
     ? buildClaudeFreshArgs({
       name: answer.name, harnessSessionId, sessionFolder: input.sessionFolder, model: answer.model,
+      /* The start line says that the go's own process never reached Claude
+         Code, so the copy of the parent's conversation is still to make. An
+         empty conversation without one is the person's own /clear. */
+      forkOf: answer.start_line !== null ? answer.sub_session?.fork_of ?? null : null,
       effort: answer.resume_effort, ultracode: answer.ultracode, permissionMode, extraDirs,
       coworkTools: input.coworkTools, pluginDisabled: input.pluginDisabled, sendGateHolds: input.sendGateHolds,
     })

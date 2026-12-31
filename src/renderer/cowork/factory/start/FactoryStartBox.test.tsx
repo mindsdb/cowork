@@ -820,6 +820,7 @@ describe('Factory Start', () => {
       expect(screen.getByRole('combobox', { name: 'Model' })).toHaveTextContent('Opus 5.5');
       expect(screen.getByRole('button', { name: 'Effort' })).toHaveTextContent('High');
     };
+    await selectHarness('Claude · MindsHub');
     await pickModel('Opus 5.5');
     await userEvent.click(screen.getByRole('button', { name: 'Effort' }));
     await userEvent.click(screen.getByRole('menuitemradio', { name: 'High' }));
@@ -885,7 +886,7 @@ describe('Factory Start', () => {
     expect(kind).toHaveTextContent(/^Kind: Feature$/);
   });
 
-  it('lists the catalog\'s Claude models by name, without the maker, and the aliases only without a catalog', async () => {
+  it('lists aliases on a personal sign-in and the catalog’s newest versions on MindsHub', async () => {
     const user = userEvent.setup();
     const models = [
       { id: 'claude-opus-5-5', name: 'Claude Opus 5.5' }, { id: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5' },
@@ -897,9 +898,9 @@ describe('Factory Start', () => {
     expect(model).not.toHaveTextContent('Model:');
     await waitFor(() => expect(model).toBeEnabled());
     await user.click(model);
-    expect(within(screen.getByRole('listbox')).getAllByRole('option').map(option => option.textContent)).toEqual(['Default model', 'Opus 5.5', 'Fable 5.2', 'Sonnet 5.5']);
-    await user.click(screen.getByRole('option', { name: 'Opus 5.5' }));
-    expect(model).toHaveTextContent(/^Opus 5\.5$/);
+    expect(within(screen.getByRole('listbox')).getAllByRole('option').map(option => option.textContent)).toEqual(['Default model', 'Fable', 'Opus', 'Sonnet', 'Haiku']);
+    await user.click(screen.getByRole('option', { name: 'Sonnet' }));
+    expect(model).toHaveTextContent(/^Sonnet$/);
     view.unmount();
     sessionStorage.clear();
 
@@ -910,6 +911,7 @@ describe('Factory Start', () => {
       { id: 'fable', name: 'Claude Fable' }, { id: 'fable-5-1', name: 'Claude Fable 5.1' }, { id: 'fable-5-2', name: 'Claude Fable 5.2' },
       { id: 'haiku', name: 'Claude Haiku' }, { id: 'haiku-5-5', name: 'Claude Haiku 5.5' },
     ];
+    vi.mocked(readStartPrefill).mockResolvedValue({ ...harnessDefault, prefill: { ...harnessDefault.prefill, launch_mode: 'mindshub' } });
     const hubView = render(<FactoryStartBox {...props} models={hub} modelMeta={{
       modelProviders: Object.fromEntries(hub.map(({ id }) => [id, 'anthropic'])),
       modelFamilies: Object.fromEntries(hub.map(({ id }) => [id, id.replace(/-\d.*$/, '')])),
@@ -922,13 +924,14 @@ describe('Factory Start', () => {
     await user.keyboard('{Escape}');
     hubView.unmount();
     sessionStorage.clear();
+    vi.mocked(readStartPrefill).mockResolvedValue(harnessDefault);
 
     render(<FactoryStartBox {...props} />);
     await choose('General');
     const fallback = await screen.findByRole('combobox', { name: 'Model' });
     await waitFor(() => expect(fallback).toBeEnabled());
     await user.click(fallback);
-    expect(within(screen.getByRole('listbox')).getAllByRole('option').map(option => option.textContent)).toEqual(['Default model', 'Opus', 'Sonnet', 'Haiku']);
+    expect(within(screen.getByRole('listbox')).getAllByRole('option').map(option => option.textContent)).toEqual(['Default model', 'Fable', 'Opus', 'Sonnet', 'Haiku']);
   });
 
   it('shows the board\'s example as its placeholder, and names unset picks Model and Effort', async () => {
@@ -1108,6 +1111,86 @@ describe('A Create with no kind', () => {
     }
 
     beforeEach(() => { vi.mocked(readStartPrefill).mockResolvedValue(recommended); });
+
+    it.each([true, false])('switches a loaded MindsHub release to personal Claude only for a family (family %s)', async family => {
+      const opening: ResolvedStartPrefill = {
+        prefill: { ...recommended.prefill, launch_mode: 'mindshub' }, prefill_source: 'kind_of_work_table',
+        ...(family && { model_alias: 'opus' }),
+      };
+      vi.mocked(readStartPrefill).mockResolvedValue(opening);
+      render(<FactoryStartBox {...props} {...catalog('opus-5-5')} />);
+      await waitFor(() => expect(picks()).toEqual(['Opus 5.5', 'High']));
+      await userEvent.click(screen.getByRole('button', { name: /^Agents / }));
+      await userEvent.click(screen.getByRole('menuitemradio', { name: 'Claude · your sign-in' }));
+      expect(await sent()).toEqual({ pick: { model: family ? 'opus' : 'claude-opus-5-5', effort: 'high', ultracode: false }, opening });
+    });
+
+    it('follows a new MindsHub release after an effort edit on a resolved row', async () => {
+      const opening: ResolvedStartPrefill = { prefill: { ...recommended.prefill, launch_mode: 'mindshub' },
+        prefill_source: 'kind_of_work_table', model_alias: 'opus' };
+      vi.mocked(readStartPrefill).mockResolvedValue(opening);
+      const view = render(<FactoryStartBox {...props} {...catalog('opus-5-5')} />);
+      await waitFor(() => expect(picks()).toEqual(['Opus 5.5', 'High']));
+      await userEvent.click(screen.getByRole('button', { name: 'Effort' }));
+      await userEvent.click(screen.getByRole('menuitemradio', { name: 'Low' }));
+      view.rerender(<FactoryStartBox {...props} {...catalog('opus-5-7')} />);
+      await waitFor(() => expect(picks()).toEqual(['Opus 5.7', 'Low']));
+      expect((await sent()).pick).toMatchObject({ model: 'claude-opus-5-7', effort: 'low', launch_mode: 'mindshub' });
+    });
+
+    it('keeps the recommended family at High without a kind and sends a personally chosen family as an alias', async () => {
+      const opening = { ...recommended, prefill: { ...recommended.prefill, model: 'opus' } };
+      vi.mocked(readStartPrefill).mockResolvedValue(opening);
+      render(<FactoryStartBox {...props} {...catalog('opus-5-6')} />);
+      await expectPickSource('Recommended for this harness');
+      expect(picks()).toEqual(['Opus', 'High']);
+      await userEvent.click(screen.getByRole('combobox', { name: 'Model' }));
+      await userEvent.click(screen.getByRole('option', { name: 'Sonnet' }));
+      expect(await sent()).toEqual({ pick: { model: 'sonnet', effort: 'high', ultracode: false }, opening });
+    });
+
+    it('resolves a recommended alias on switching to MindsHub without replacing the original opening', async () => {
+      const opening = { ...recommended, prefill: { ...recommended.prefill, model: 'opus' } };
+      vi.mocked(readStartPrefill).mockResolvedValue(opening);
+      render(<FactoryStartBox {...props} {...catalog('opus-5-7')} />);
+      await expectPickSource('Recommended for this harness');
+      await userEvent.click(screen.getByRole('button', { name: /^Agents / }));
+      await userEvent.click(screen.getByRole('menuitemradio', { name: 'Claude · MindsHub' }));
+      await expectPickSource('Recommended for this harness');
+      expect(picks()).toEqual(['Opus 5.7', 'High']);
+      expect(await sent()).toEqual({ pick: { launch_mode: 'mindshub', model: 'claude-opus-5-7', effort: 'high', ultracode: false }, opening });
+    });
+
+    it('keeps the recommended family after editing effort on MindsHub and returning to a personal sign-in', async () => {
+      const opening = { ...recommended, prefill: { ...recommended.prefill, model: 'opus' } };
+      vi.mocked(readStartPrefill).mockResolvedValue(opening);
+      render(<FactoryStartBox {...props} {...catalog('opus-5-7')} />);
+      await expectPickSource('Recommended for this harness');
+      await userEvent.click(screen.getByRole('button', { name: /^Agents / }));
+      await userEvent.click(screen.getByRole('menuitemradio', { name: 'Claude · MindsHub' }));
+      await waitFor(() => expect(picks()).toEqual(['Opus 5.7', 'High']));
+      await userEvent.click(screen.getByRole('button', { name: 'Effort' }));
+      await userEvent.click(screen.getByRole('menuitemradio', { name: 'Low' }));
+      expect(picks()).toEqual(['Opus 5.7', 'Low']);
+      await userEvent.click(screen.getByRole('button', { name: /^Agents / }));
+      await userEvent.click(screen.getByRole('menuitemradio', { name: 'Claude · your sign-in' }));
+      expect(picks()).toEqual(['Opus', 'Low']);
+      expect(await sent()).toEqual({ pick: { model: 'opus', effort: 'low', ultracode: false }, opening });
+    });
+
+    it('resolves a chosen family on MindsHub after changing projects', async () => {
+      const beta = { id: '37dbff03-92f1-47bb-a60f-d159f230efc9', name: 'beta' };
+      render(<FactoryStartBox {...props} projects={[alpha, beta]} {...catalog('opus-5-5')} />);
+      await waitFor(() => expect(picks()).toEqual(['Opus 5.5', 'High']));
+      await userEvent.click(screen.getByRole('combobox', { name: 'Model' }));
+      await userEvent.click(screen.getByRole('option', { name: 'Opus' }));
+      expect(picks()).toEqual(['Opus', 'High']);
+      await userEvent.click(screen.getByRole('button', { name: /^Agents / }));
+      await userEvent.click(screen.getByRole('menuitemradio', { name: 'Claude · MindsHub' }));
+      fireEvent.change(screen.getByRole('combobox', { name: 'Project' }), { target: { value: beta.id } });
+      await waitFor(() => expect(picks()).toEqual(['Opus 5.5', 'High']));
+      expect((await sent()).pick).toEqual({ launch_mode: 'mindshub', model: 'claude-opus-5-5', effort: 'high', ultracode: false });
+    });
 
     it('opens on the recommended pick with its source, and creates on it as the opening', async () => {
       render(<FactoryStartBox {...props} {...catalog('opus-5-5')} />);

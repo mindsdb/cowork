@@ -128,14 +128,7 @@
     "sentBack": {
       "group": "Ihre Notiz und warum {agent} nicht gestartet ist",
       "noteTitle": "Ihre Notiz für den nächsten Lauf",
-      "revised": {
-        "start_work": "Sie haben den Plan bei der Übergabe überarbeitet · {time}",
-        "build": "Sie haben den Build bei der Übergabe überarbeitet · {time}",
-        "review": "Sie haben das Review bei der Übergabe überarbeitet · {time}",
-        "debug": "Sie haben die Fehlersuche bei der Übergabe überarbeitet · {time}",
-        "answer": "Sie haben die Antwort bei der Übergabe überarbeitet · {time}",
-        "pr_review": "Sie haben das PR-Review bei der Übergabe überarbeitet · {time}"
-      },
+      "sent": "Von Ihnen an „{agent}“ zurückgegeben · {time}",
       "refusedTitle": "Der neue Lauf von {agent} ist nicht gestartet",
       "extraFolder": "Einer der zusätzlichen Ordner des Projekts fehlt, wurde verschoben oder kann nicht gelesen werden: {folder}. Starten Sie {agent} erneut, sobald der Ordner wieder da ist.",
       "extraFolderUnnamed": "Einer der zusätzlichen Ordner des Projekts fehlt, wurde verschoben oder kann nicht gelesen werden. Starten Sie {agent} erneut, sobald der Ordner wieder da ist.",
@@ -152,6 +145,18 @@
     "notNow": "Nicht jetzt",
     "signOff": "Freigeben",
     "sendBack": "Zurückgeben",
+    "sendBackTo": {
+      "open": "An „{agent}“ zurückgeben",
+      "note": "Hinweis für den neuen Lauf von „{agent}“",
+      "placeholder": "Was soll „{agent}“ ändern?",
+      "send": "„{agent}“ erneut ausführen",
+      "keepsDraft": "„{agent}“ startet einen neuen Lauf und überarbeitet diesen Entwurf nach Ihrem Hinweis.",
+      "keepsCommits": "„{agent}“ startet einen neuen Lauf auf diesem Branch. Die Commits bleiben erhalten, und vor dem Programmieren wird neu geplant.",
+      "keepsCommitsThen": "„{agent}“ startet einen neuen Lauf auf diesem Branch. Die Commits bleiben erhalten, und vor dem Programmieren wird neu geplant. „{next}“ läuft erneut, nachdem Sie „{agent}“ freigegeben haben.",
+      "draft": "Entwurf von „{agent}“",
+      "report": "Bericht von „{agent}“",
+      "openReport": "Bericht öffnen"
+    },
     "signOffTo": {
       "start": {
         "start_work": "„Planung“ starten",
@@ -167,16 +172,6 @@
       "postReview": "Prüfung veröffentlichen"
     },
     "signOffStarts": "„{agent}“ freigeben und „{next}“ starten",
-    "revise": {
-      "start_work": "„Planung“ überarbeiten",
-      "build": "„Umsetzung“ überarbeiten",
-      "review": "„Prüfung“ überarbeiten",
-      "debug": "„Fehlersuche“ überarbeiten",
-      "answer": "„Antwort“ überarbeiten",
-      "pr_review": "„PR-Prüfung“ überarbeiten"
-    },
-    "reviseNote": "Hinweis für „{agent}“",
-    "revisePlaceholder": "Was soll „{agent}“ ändern?",
     "nextPicks": "Auswahl für „{agent}“: {picks}",
     "nextPicksTitle": "Auswahl für „{agent}“",
     "stopHere": {
@@ -212,6 +207,7 @@
       "user_default": "Ihre Standardauswahl",
       "harness_default": "Standardeinstellungen des Agentenprogramms",
       "recommended": "Empfohlen für dieses Agentenprogramm",
+      "previous_launch": "Die Auswahl, mit der der vorherige Agent lief",
       "sent_back_attempt": "Die Auswahl, mit der der zurückgeschickte Versuch lief"
     },
     "approvedPickUnavailable": "Die genehmigte Auswahl ist mit dem aktuellen Modell oder der aktuellen Laufzeitumgebung nicht verfügbar.",
@@ -276,7 +272,7 @@
       "updatePageNotInText": "Die Adresse der Seite steht nicht mehr im Text, daher würde der Agent ohne sie starten. Fügen Sie sie wieder ein und klicken Sie dann auf „Erstellen“.",
       "notADraftTodo": "Dieses To-do wurde bereits gestartet oder geschlossen.",
       "todoGone": "Dieses To-do gibt es nicht mehr.",
-      "modeChanged": "Der Modus des Projekts hat sich geändert, nachdem dieser Dialog ihn angezeigt hat, daher wurde nichts erstellt. Prüfen Sie den Modus und klicken Sie dann auf „Erstellen“."
+      "modeChanged": "Der Modus hat sich geändert, nachdem dieser Dialog ihn angezeigt hat, daher wurde nichts erstellt. Prüfen Sie den Modus und klicken Sie dann auf „Erstellen“."
     },
     "prFixRefusals": {
       "pr_link_missing": "Fügen Sie einen Link zu Ihrem PR ein, um „Meinen PR korrigieren“ zu verwenden.",
@@ -307,10 +303,10 @@
     "mode": {
       "menu": "Modus für dieses Arbeitselement",
       "pill": "Modus: {mode}",
-      "foot": "Ihre Auswahl bleibt für dieses Projekt erhalten.",
+      "foot": "Ihre Auswahl bleibt für dieses Projekt erhalten, es sei denn, die Einstellungen starten neue Arbeitselemente auf Automatisch.",
       "notes": {
         "manual": "Braucht Sie bei jeder Anfrage.",
-        "auto": "Der Auto-Modus von Claude Code entscheidet die Anfragen, die er kann. Linear, GitHub und Push brauchen Sie weiterhin."
+        "auto": "Der Auto-Modus von Claude Code entscheidet die Anfragen, die er kann. Bei Schreibzugriffen auf Linear und GitHub sowie bei Pushes werden Sie weiterhin gebraucht."
       }
     },
     "cloneBodyNamed": "{agent} arbeitet in einer lokalen Kopie, und auf diesem Mac fehlt sie noch für: {repositories}. „Starten“ bleibt aus, bis sie da ist."
@@ -1842,7 +1838,7 @@
     "start": "Koordinator starten",
     "signedOut": "Melden Sie sich bei Cowork an, um einen Koordinator zu starten.",
     "cardTitle": "Einen Koordinator für {project} starten?",
-    "cardBody": "Er beobachtet die Arbeitselemente dieses Projekts, beantwortet Ihre Fragen und schlägt Änderungen vor. Ohne Ihre Genehmigung ändert er nichts.",
+    "cardBody": "Er beobachtet die Arbeitselemente dieses Projekts, beantwortet Ihre Fragen und schlägt Änderungen an den Arbeitselementen vor. Jeder Vorschlag wartet auf Ihre Genehmigung.",
     "startFailed": "Der Koordinator konnte nicht gestartet werden. Versuchen Sie es erneut.",
     "checkRepositories": "Prüfen Sie die Repository-Einstellungen des Projekts und versuchen Sie es erneut.",
     "placeholder": "Frag den Koordinator",
@@ -2084,7 +2080,7 @@
     "for": "Für",
     "allProjects": "alle Ihre Projekte",
     "editSkills": "In Skills bearbeiten",
-    "intro": "Jede Arbeitsart ist ein Skill. Ihre Zeile legt mit denselben Menüs wie unter „Neues Arbeitselement“ die Auswahl für „Planung“ fest. Sie bestimmt auch den Startmodus neuer Arbeitselemente, sofern unter „Neues Arbeitselement“ keine Modusauswahl für das Projekt beibehalten wurde.",
+    "intro": "Jede Arbeitsart ist ein Skill. Ihre Zeile legt mit denselben Menüs wie unter „Neues Arbeitselement“ die Auswahl für „Planung“ fest. Sie bestimmt auch den Startmodus neuer Arbeitselemente, sofern unter „Neues Arbeitselement“ keine Modusauswahl für das Projekt beibehalten wurde und „Modus für neue Arbeitselemente“ nicht auf Automatisch steht.",
     "projectPriority": "Die Zeile für dieses Projekt hat hier Vorrang vor Ihrer projektübergreifenden Zeile.",
     "enginePriority": "Eine Zeile hier hat Vorrang vor den Code-Modus-Vorgaben des Projekts.",
     "kind": "Art",
@@ -2164,7 +2160,7 @@
     "untrustedSystem": "Codex unterstützt {setting} nicht mehr, das {file} festlegt, und startet damit nicht. Legen Sie {key} in {userFile} fest, das Vorrang vor dieser Datei hat.",
     "untrustedManaged": "Codex unterstützt {setting} nicht mehr, das {file} festlegt, und startet damit nicht. Nur ein Administrator kann diese Datei ändern.",
     "askInInboxClaude": "{agent} startet im Standardmodus von Claude Code, daher landen seine Berechtigungsfragen im Posteingang.",
-    "autoModeClaude": "{agent} startet im Auto-Modus von Claude Code, der die Anfragen entscheidet, die er kann. Linear, GitHub und Push fragen weiterhin im Posteingang.",
+    "autoModeClaude": "{agent} startet im Auto-Modus von Claude Code, der die Anfragen entscheidet, die er kann. Schreibzugriffe auf Linear und GitHub sowie Pushes fragen weiterhin im Posteingang.",
     "codexAsks": "{agent} fragt, bevor etwas außerhalb der Sandbox ausgeführt wird, außer bei dem, was Ihre eigenen Codex-Regeln erlauben. Die Anfragen landen im Posteingang.",
     "codexAuto": "{agent} startet wie im Modus „Manuell“: Vor jeder Ausführung außerhalb der Sandbox wird gefragt, außer bei dem, was Ihre eigenen Codex-Regeln erlauben. Die Anfragen landen im Posteingang.",
     "codexManagedNever": "{agent} läuft ohne die Anfragen von Codex, daher erhält der Posteingang keine davon. Ein Administrator legt {setting} fest.",

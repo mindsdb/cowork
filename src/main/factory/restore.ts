@@ -105,9 +105,13 @@ export interface FactoryRestore {
 }
 
 /* Whether a command line runs the conversation `harnessSessionId`, as
-   `--session-id <id>` or `--resume <id>` names it. */
+   `--session-id <id>` or `--resume <id>` names it. A sub-session's
+   `--resume <id> --fork-session` names the parent's conversation, which it
+   only copies, so that id never makes its process the parent's. */
 export function namesConversation(commandLine: string, harnessSessionId: string): boolean {
-  return commandLine.split(/\s+/).includes(harnessSessionId);
+  const words = commandLine.split(/\s+/);
+  return words.some((word, index) => word === harnessSessionId
+    && !(words[index - 1] === '--resume' && words[index + 1] === '--fork-session'));
 }
 
 /* Whether a command line is the row's agent: it names the session's folder,

@@ -93,6 +93,7 @@ export const SHARED_PART_EXCEPTIONS = [
       `${COWORK}/factory/inbox/WorkItemProperties.tsx`,
       `${COWORK}/factory/inbox/WorkItemStageRow.tsx`,
       `${COWORK}/factory/parts/FilterMenu.tsx`,
+      `${COWORK}/factory/subSessions/NewSessionBox.tsx`,
       `${COWORK}/factory/resume/ResumeNotePopover.tsx`,
     ],
   },
@@ -138,7 +139,7 @@ export const SHARED_PART_EXCEPTIONS = [
   {
     copy: '@base-ui/react/toolbar',
     reason: "The artifact viewer's floating mode switch; components/ui has no Toolbar.",
-    files: [`${COWORK}/components/artifact/ModeSwitch.jsx`],
+    files: [`${COWORK}/components/artifact/ModeSwitch.tsx`],
   },
   {
     copy: '@base-ui/react/collapsible',

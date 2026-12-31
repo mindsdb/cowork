@@ -65,20 +65,19 @@ describe('the rows of open asks', () => {
   /* An ask's buttons, as the shared parts board's Button row draws them: one
      line, 6px apart. Of a hand-off's, the picks pill joins the primary in one
      accent box with a 45% accent rule between them. At its narrowest the
-     pill's words end in an ellipsis down to its minimum, then Revise's do,
-     while the primary keeps its width, so the line stays inside the row
-     (e2e/factory-parts.spec.ts measures it). */
-  it("keeps an ask's buttons on one line, where only a hand-off's pill and Revise give way", () => {
+     pill's words end in an ellipsis down to its minimum, while Send back and
+     the primary keep their width: a row too narrow for Send back holds it in
+     its ⋯ menu (e2e/factory-parts.spec.ts measures it). */
+  it("keeps an ask's buttons on one line, where only a hand-off's pill gives way beside Send back", () => {
     const buttons = declarations(asks, '.factory-ask__buttons');
     expect([buttons.get('display'), buttons.has('flex-wrap'), buttons.get('gap'), buttons.get('min-width'), buttons.get('max-width')])
       .toEqual(['flex', false, '6px', '0', '100%']);
     expect(asks.match(/\n[^\n{]*\.factory-ask-row__controls[^\n{]*\{[^}]*flex-wrap: wrap/g)).toBeNull();
     expect(declarations(asks, '.factory-ask__buttons > .btn').get('flex')).toBe('none');
-    const revise = declarations(asks, '.factory-ask__buttons > .btn.factory-ask__revise');
-    expect([revise.get('flex'), revise.get('min-width')]).toEqual(['0 1 auto', '0']);
+    expect(asks).not.toMatch(/\.factory-ask__buttons > \.btn\.factory-ask__send-back\s*\{/);
     const forward = declarations(asks, '.factory-ask__way-forward');
     expect([forward.get('flex'), forward.get('display'), forward.get('grid-template-columns')])
-      .toEqual(['0 10 auto', 'inline-grid', 'minmax(var(--factory-ask-picks-floor), max-content) auto']);
+      .toEqual(['0 1 auto', 'inline-grid', 'minmax(var(--factory-ask-picks-floor), max-content) auto']);
     const primary = declarations(asks, '.factory-ask__way-forward > .btn.primary');
     expect(primary.get('white-space')).toBe('nowrap');
     expect(primary.get('border-left-color')).toBe('color-mix(in srgb, var(--accent) 45%, transparent)');
@@ -91,10 +90,10 @@ describe('the rows of open asks', () => {
       .toEqual(['0', 'hidden', 'ellipsis', 'nowrap']);
   });
 
-  /* WI-Pick-A-Revise: Revise plan, pressed while its note is open, takes
+  /* WI-SendBack-Plan: Send back to Plan, pressed while its note is open, takes
      Button's own toggle fill. No rule here fills it or sizes it. */
-  it('sets nothing but the ink of the quiet Revise', () => {
-    const QUIET = '.factory-ask__buttons > .btn.subtle.factory-ask__revise';
+  it('sets nothing but the ink of the quiet Send back', () => {
+    const QUIET = '.factory-ask__buttons > .btn.subtle.factory-ask__send-back';
     expect([...declarations(asks, QUIET)]).toEqual([['color', 'var(--ink-2)']]);
     expect([...declarations(asks, QUIET + ':is(:hover, [aria-expanded="true"])')]).toEqual([['color', 'var(--ink)']]);
   });

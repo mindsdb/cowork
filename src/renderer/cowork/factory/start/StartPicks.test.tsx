@@ -180,12 +180,13 @@ describe('claudeCodeModels', () => {
 });
 
 describe('Claude Code\'s model menu with MindsHub\'s catalog', () => {
-  const claudeProps = { ...composerProps, models: hubModels, modelMeta: hubMeta };
+  const mindshub = { ...DEFAULT_START_PICK, launch_mode: 'mindshub' } as const;
+  const claudeProps = { ...composerProps, models: hubModels, modelMeta: hubMeta, pick: mindshub };
   const rows = () => within(screen.getByRole('listbox')).getAllByRole('option');
 
   it('lists each family\'s newest model by name, shows a prefilled one once with the check, and no alias', async () => {
     const user = userEvent.setup();
-    render(<StartPicks {...claudeProps} pick={{ ...DEFAULT_START_PICK, model: 'claude-opus-5-5' }} />);
+    render(<StartPicks {...claudeProps} pick={{ ...mindshub, model: 'claude-opus-5-5' }} />);
     const model = screen.getByRole('combobox', { name: 'Model' });
     expect(model).toHaveTextContent(/^Opus 5\.5$/);
     await user.click(model);
@@ -199,18 +200,55 @@ describe('Claude Code\'s model menu with MindsHub\'s catalog', () => {
     const { rerender } = render(<StartPicks {...claudeProps} onChange={onChange} />);
     await user.click(screen.getByRole('combobox', { name: 'Model' }));
     await user.click(screen.getByRole('option', { name: 'Sonnet 5.5' }));
-    expect(onChange).toHaveBeenLastCalledWith({ ...DEFAULT_START_PICK, model: 'claude-sonnet-5-5' });
+    expect(onChange).toHaveBeenLastCalledWith({ ...mindshub, model: 'claude-sonnet-5-5' });
     const meta = { ...hubMeta, modelEfforts: { ...hubMeta.modelEfforts, 'sonnet-5-5': { efforts: [...levels.efforts, 'ultra'] } } };
-    rerender(<StartPicks {...claudeProps} modelMeta={meta} onChange={onChange} pick={{ ...DEFAULT_START_PICK, model: 'claude-sonnet-5-5' }} />);
+    rerender(<StartPicks {...claudeProps} modelMeta={meta} onChange={onChange} pick={{ ...mindshub, model: 'claude-sonnet-5-5' }} />);
     await user.click(screen.getByRole('button', { name: 'Effort' }));
     expect(screen.getAllByRole('menuitemradio').map(item => item.textContent)).toEqual(['Default effort', 'Low', 'Medium', 'High', 'Xhigh', 'Max']);
   });
 
-  it('falls back to the aliases only when the catalog has no Claude model', async () => {
+  it('keeps a personal pin beside the four families and sends the alias even when MindsHub lists an older model', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    const pick = { ...DEFAULT_START_PICK, model: 'claude-opus-5-4', effort: 'high' };
+    render(<StartPicks {...claudeProps} pick={pick} onChange={onChange} />);
+    const model = screen.getByRole('combobox', { name: 'Model' });
+    expect(model).toHaveTextContent('Opus 5.4');
+    await user.click(model);
+    expect(rows().map(row => row.textContent)).toEqual(['Default model', 'Opus 5.4', 'Fable', 'Opus', 'Sonnet', 'Haiku']);
+    await user.click(screen.getByRole('option', { name: 'Sonnet' }));
+    expect(onChange).toHaveBeenCalledExactlyOnceWith({ ...pick, model: 'sonnet' });
+  });
+
+  it('keeps a planning provider’s newer Sonnet out of the Claude MindsHub menu', async () => {
+    const models = [{ id: 'claude-sonnet-5-6', name: 'Claude Sonnet 5.6' }, ...hubModels];
+    render(<StartPicks {...claudeProps} models={models} modelMeta={{ ...hubMeta, engineCatalog: { defaultModel: 'opus', models: hubModels } }} />);
+    await userEvent.click(screen.getByRole('combobox', { name: 'Model' }));
+    expect(rows().map(row => row.textContent)).toEqual(['Default model', 'Opus 5.5', 'Fable 5.2', 'Sonnet 5.5', 'Haiku 5.5']);
+  });
+
+  it('shows an old MindsHub pin on the pill without offering it, unavailable models or custom ids', async () => {
+    render(<StartPicks {...claudeProps} settings="kind" pick={{ ...mindshub, model: 'claude-opus-5-4' }}
+      modelMeta={{ ...hubMeta, modelEnabled: { 'sonnet-5-5': false, 'sonnet-5': false } }} />);
+    const model = screen.getByRole('combobox', { name: 'Model' });
+    expect(model).toHaveTextContent('Opus 5.4');
+    await userEvent.click(model);
+    expect(rows().map(row => row.textContent)).toEqual(['Default model', 'Opus 5.5', 'Fable 5.2', 'Haiku 5.5']);
+  });
+
+  it('keeps a cold MindsHub alias on the pill without offering personal aliases in its menu', async () => {
+    render(<StartPicks {...composerProps} pick={{ ...mindshub, model: 'opus' }} />);
+    const model = screen.getByRole('combobox', { name: 'Model' });
+    expect(model).toHaveTextContent('Opus');
+    await userEvent.click(model);
+    expect(rows().map(row => row.textContent)).toEqual(['Default model']);
+  });
+
+  it('offers all four personal aliases when the catalog has no Claude model', async () => {
     const user = userEvent.setup();
     render(<StartPicks {...composerProps} models={[{ id: 'gpt-sol-6-1', name: 'GPT-6.1 Sol' }]} modelMeta={{ modelProviders: { 'gpt-sol-6-1': 'openai' } }} />);
     await user.click(screen.getByRole('combobox', { name: 'Model' }));
-    expect(rows().map(row => row.textContent)).toEqual(['Default model', 'Opus', 'Sonnet', 'Haiku']);
+    expect(rows().map(row => row.textContent)).toEqual(['Default model', 'Fable', 'Opus', 'Sonnet', 'Haiku']);
   });
 });
 
@@ -280,6 +318,20 @@ describe('StartPicks', () => {
 
 describe('a running agent’s picks (harnessLocked)', () => {
   const running = { ...composerProps, agent: 'Build', harnessLocked: true, models: hubModels, modelMeta: hubMeta };
+
+  it('keeps a running MindsHub pin visible and disables its empty model menu until releases arrive', async () => {
+    const pick = { harness: 'claude_code', launch_mode: 'mindshub', model: 'claude-opus-5-4', effort: 'high', ultracode: false } as const;
+    const view = render(<StartPicks {...running} pick={pick} models={[]} />);
+    const model = screen.getByRole('combobox', { name: 'Model' });
+    expect(model).toHaveTextContent('Opus 5.4');
+    expect(model).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Effort' })).toBeEnabled();
+    view.rerender(<StartPicks {...running} pick={pick} />);
+    expect(model).toBeEnabled();
+    await userEvent.click(model);
+    expect(screen.getByRole('option', { name: 'Opus 5.5' })).toBeVisible();
+    expect(screen.queryByRole('option', { name: 'Opus 5.4' })).toBeNull();
+  });
 
   it('shows the harness as the agent’s own pill, which opens no menu, then the model and the effort', async () => {
     const { container } = render(<StartPicks {...running}
@@ -632,7 +684,7 @@ describe('the Suggested tag', () => {
     const user = userEvent.setup();
     render(<Held />);
     await user.click(screen.getByRole('combobox', { name: 'Model' }));
-    await user.click(await screen.findByRole('option', { name: /Sonnet 5\.5/ }));
+    await user.click(await screen.findByRole('option', { name: 'Sonnet' }));
     expect(effortPill()).toHaveTextContent(/^High$/);
   });
 
@@ -657,10 +709,11 @@ describe('the Suggested tag', () => {
     expect(rules[0]).toContain('border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);');
   });
 
-  it('holds a suggestion only on its harness, model, effort and Ultracode, and never without an effort', () => {
+  it('holds a suggestion only on its harness, model, effort and Ultracode', () => {
     expect(holdsSuggestion(start, suggested)).toBe(true);
     expect(holdsSuggestion(start, undefined)).toBe(false);
-    expect(holdsSuggestion({ ...start, effort: null }, { ...suggested, effort: null })).toBe(false);
+    expect(holdsSuggestion({ ...start, effort: null }, { ...suggested, effort: null })).toBe(true);
+    expect(holdsSuggestion({ ...start, effort: null }, { ...suggested, harness: null, effort: null })).toBe(false);
     expect(holdsSuggestion({ ...start, harness: 'codex_engine' }, suggested)).toBe(false);
     expect(holdsSuggestion({ ...start, model: null }, suggested)).toBe(false);
     expect(holdsSuggestion({ ...start, ultracode: true }, suggested)).toBe(false);
@@ -668,6 +721,13 @@ describe('the Suggested tag', () => {
     expect(holdsSuggestion({ ...start, harness: 'codex_tab', effort: 'ultra', model: null },
       { harness: 'codex_tab', model: null, effort: 'ultra', ultracode: false })).toBe(true);
     expect(holdsSuggestion(start, { ...suggested, harness: 'anton' })).toBe(false);
+  });
+
+  it.each(['none', 'minimal'])('marks a recommendation that keeps the engine’s %s effort', effort => {
+    const pick = { harness: 'codex_engine', model: 'gpt-sol-6-1', effort, ultracode: false } as const;
+    render(<StartPicks {...composerProps} engineSupported pick={pick} suggested={pick}
+      modelMeta={{ modelEfforts: { 'gpt-sol-6-1': { efforts: ['none', 'minimal', 'low'] } } }} />);
+    expect(effortPill()).toHaveTextContent('Suggested');
   });
 
   it('shows no tag without a suggestion', () => {
@@ -683,6 +743,15 @@ describe('offeredPick', () => {
     modelEfforts: { 'opus-5-5': { efforts: ['low', 'medium'] }, 'sonnet-5-5': { efforts: ['low', 'medium', 'high'] } },
   } };
   const sol = { id: 'gpt-6.1-sol', name: 'GPT-6.1-Sol', efforts: ['low', 'medium'] } as const;
+
+  it('keeps a recommended alias on a personal sign-in and resolves it on MindsHub when available', () => {
+    const personal = { ...DEFAULT_START_PICK, model: 'sonnet', effort: 'high' };
+    const mindshub = { ...personal, launch_mode: 'mindshub' } as const;
+    expect(offeredPick(personal, catalog, null)).toEqual(personal);
+    expect(offeredPick(personal, {}, null)).toEqual(personal);
+    expect(offeredPick(mindshub, catalog, null)).toEqual({ ...mindshub, model: 'claude-sonnet-5-5' });
+    expect(offeredPick(mindshub, {}, null)).toEqual(mindshub);
+  });
 
   it('keeps a model Claude’s menu lists, at the effort it takes', () => {
     const sonnet = { ...DEFAULT_START_PICK, model: 'claude-sonnet-5-5', effort: 'high' };
