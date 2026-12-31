@@ -515,6 +515,7 @@
       "share": "{share}%"
     },
     "activity": {
+      "noTicket": "{name} escolheu “Sem ticket”",
       "title": "Atividade",
       "seeAll": "Ver tudo",
       "filters": "Mostrar",
@@ -589,7 +590,7 @@
       "goPending": "{agent} já está iniciando.",
       "running": "{agent} ainda está em execução.",
       "signOffRequired": "Valide o rascunho de {first} antes que {agent} inicie.",
-      "linearTicketDue": "{agent} aguarda o ticket do Linear. Peça a {first} para mostrar o ticket novamente, na aba ou no chat dele, ou execute {first} novamente.",
+      "linearTicketDue": "{agent} aguarda sua decisão sobre o ticket. Peça a {first} para mostrar o rascunho novamente e escolha “Criar o ticket” ou “Sem ticket”.",
       "draftPrDue": "{agent} está abrindo primeiro seu PR em rascunho.",
       "refused": "O Cowork não iniciou {agent}."
     },
@@ -860,6 +861,7 @@
     "outOfRange": "Não foi possível definir o lembrete: escolha um horário entre agora e daqui a um ano."
   },
   "stageRow": {
+    "signedOff": "{stage} aprovado",
     "label": "Etapa",
     "asks": "{stage} pergunta:",
     "answer": "Responder",

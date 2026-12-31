@@ -2054,7 +2054,7 @@ describe('the "+" on a work item\'s bar', () => {
     await linked();
     const menu = await openMenu('Fix the flaky login test');
     const start = await menu.findByRole('menuitem', { name: /^Start Build/ });
-    await waitFor(() => expect(start).toHaveTextContent('Start BuildAfter the Linear ticket'));
+    await waitFor(() => expect(start).toHaveTextContent('Start BuildAfter the ticket choice'));
     expect(start).toHaveAttribute('aria-disabled', 'true');
   });
 

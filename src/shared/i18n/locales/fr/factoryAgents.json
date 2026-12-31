@@ -302,7 +302,7 @@
     "title": "Démarrer un agent sur cet élément de travail",
     "next": "Démarrer {agent}",
     "after": "Après la validation de {agent}",
-    "afterTicket": "Après le ticket Linear",
+    "afterTicket": "Après la décision concernant le ticket",
     "afterHandoff": "Après le passage de relais de {agent}",
     "starting": "Démarrage…",
     "checking": "Vérification…",

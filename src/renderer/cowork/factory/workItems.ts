@@ -5,10 +5,12 @@ import {
   FACTORY_WORK_ITEM_COMMENTS_PATH, FACTORY_WORK_ITEMS_PATH, isOneOf, isWorkItemSnoozeRefusal, TODO_REFUSALS, type FlowAgent, type InboxInViewReport,
   type SourceLink, type TodoCapture, type WorkItemComment, type WorkItemMode, type SnapshotWorkItemOrigin, type WorkItemReadRequest,
   type WorkItemSnoozeRequest, type WorkKind,
+  WORK_ITEM_LINEAR_TICKET_PATH, LINEAR_TICKET_REFUSALS, type TicketPreview, type CreateTicket, type TicketCreated,
   WORK_ITEM_FINDINGS_SYNC_PATH, WORK_ITEM_FINDINGS_RESOLVE_PATH, WORK_ITEM_FINDINGS_RETRY_PATH,
   type FindingsSyncConsent, type FindingsSyncResolution, type FindingsSyncState,
 } from '../../../shared/factory-contract';
 import { underBase, type ContractPath } from './contractRoute';
+import { parseLinearWrite } from './inbox/inboxModel';
 import { MalformedBody, record, text } from './health/parseHelpers';
 
 export type { WorkKind };
@@ -52,6 +54,9 @@ export interface WorkItem {
   agent_step: string | null;
   project_id: string;
   sources: SourceLink[];
+  /** The choice remains in Activity after a later ticket is linked. */
+  no_ticket_at?: string | null;
+  no_ticket_by?: string | null;
   origin: SnapshotWorkItemOrigin | null;
   repositories: WorkItemRepository[];
   work_kind: WorkKind | null;
@@ -158,6 +163,7 @@ async function refusal(response: Response, Kind: typeof WorkItemRequestError): P
     code ??= body.error;
   }
   if (message === 'work_item_not_found' || message === FACTORY_SIGNED_IN_ACCOUNT_REQUIRED || message === FACTORY_ASSERTION_REQUIRED
+    || Object.hasOwn(LINEAR_TICKET_REFUSALS, message)
     || isOneOf(TODO_REFUSALS, message)
     || isWorkItemSnoozeRefusal(message)) {
     code ??= message;
@@ -183,6 +189,20 @@ const itemPath = (id: string) => `${underBase(FACTORY_WORK_ITEMS_PATH)}/${encode
     path segment. */
 export function workItemPath(contractPath: ContractPath<`factory/work-items/{work_item_id}/${string}`>, id: string): string {
   return underBase(contractPath).replace('{work_item_id}', encodeURIComponent(id));
+}
+
+export async function readTicketPreview(id: string, signal: AbortSignal): Promise<TicketPreview> {
+  const body = record(await send<unknown>(workItemPath(WORK_ITEM_LINEAR_TICKET_PATH, id), { method: 'GET', signal }));
+  const card = parseLinearWrite(body.card);
+  if (card?.kind !== 'ticket' || card.published || !card.team.trim()) throw new MalformedBody();
+  return { card, connection: text(body.connection), revision: text(body.revision) };
+}
+
+export async function createWorkItemTicket(id: string, ticket: CreateTicket): Promise<TicketCreated> {
+  const body = record(await send<unknown>(workItemPath(WORK_ITEM_LINEAR_TICKET_PATH, id), { method: 'POST', body: JSON.stringify(ticket) }));
+  const source = record(body.source);
+  if (source.provider !== 'linear' || typeof body.findings_sync_started !== 'boolean') throw new MalformedBody();
+  return { source: { provider: 'linear', ref: text(source.ref), url: text(source.url) }, findings_sync_started: body.findings_sync_started };
 }
 
 export function readFindingsSync(id: string, signal?: AbortSignal): Promise<FindingsSyncState> {

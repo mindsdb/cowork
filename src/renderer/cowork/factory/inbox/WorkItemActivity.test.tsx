@@ -24,6 +24,21 @@ function entryOf(agents: InboxAgent[] = [build]): InboxEntry {
   }))[0];
 }
 
+it('keeps who chose No ticket and when, even with a ticket linked later', () => {
+  const entry = entryOf([]);
+  const at = minutesAgo(7);
+  entry.item = { ...entry.item, no_ticket_at: at, no_ticket_by: 'account', sources: [
+    { provider: 'linear', ref: 'NW-17', url: 'https://linear.app/northwind/issue/NW-17' },
+  ] };
+  const rows = activityEntries(entry, [], [], undefined, undefined, 'account', 'Alex Morgan');
+  expect(rows[0]).toMatchObject({ type: 'noTicket', at, by: 'Alex Morgan' });
+  const event = card(rows).querySelector('[data-type="noTicket"]');
+  expect(event).toHaveTextContent(/Alex Morgan chose No ticket · .*:53/);
+  expect(event?.querySelector('.factory-wi-event__avatar')).toHaveTextContent('AM');
+  expect(activityEntries(entry, [], [], undefined, undefined, 'other', 'Chris')[0])
+    .toMatchObject({ by: 'account', byYou: false });
+});
+
 function page(id: string, title: string): PageSummary {
   return { page_id: id, project_id: 'p1', project_name: 'general', kind: 'findings', title, path: id + '.md',
     writer_session_id: 'build', writer_flow_agent: 'build', work_item_id: ID, work_item_title: TITLE, head_version: 1,

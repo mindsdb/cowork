@@ -364,7 +364,7 @@ describe('the Start card', () => {
        Start that crossed the stop gets this. */
     [409, { error: 'skill_stop_due' }, STEP_DUE],
     [409, { error: 'linear_ticket_due' },
-      'Review waits for the Linear ticket. Ask Plan to show the ticket again, in its tab or chat, or run Plan again.'],
+      'Review waits for your ticket choice. Ask Plan to show the draft again, then choose Create the ticket or No ticket.'],
     [409, { error: 'not_open' }, 'This work item isn’t in progress.'],
     [404, { detail: 'work_item_not_found' }, 'This work item is gone.'],
     [409, { error: 'go_changed' }, 'Cowork didn’t start Review.'],
@@ -445,7 +445,7 @@ describe('the Start card', () => {
 });
 
 describe("the line in the Start card's place while the Linear ticket is due", () => {
-  const LINE = 'Build waits for the Linear ticket. Ask Plan to show the ticket again, in its tab or chat, or run Plan again.';
+  const LINE = 'Build waits for your ticket choice. Ask Plan to show the draft again, then choose Create the ticket or No ticket.';
   const idlePlan = agent('plan', ID, { name: 'plan-3f9a', flow_agent: 'start_work', group: 'idle', state: 'idle' });
   /* Plan's Sign off, whose answer left the ticket due, and the snapshot's
      word that it counts for Plan and that Build waits for the ticket. */

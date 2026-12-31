@@ -1,0 +1,1 @@
+The work item's main Linear ticket takes the window answer no_ticket. The work item records no_ticket_at and no_ticket_by. GET /api/v1/factory/work-items/{work_item_id}/linear-ticket previews the signed draft and the destination. POST to the same route creates and links the ticket with the person's consent to sync Findings.

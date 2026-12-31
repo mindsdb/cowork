@@ -3,7 +3,7 @@ import {
   ANTON_REOPEN_REASONS, EDIT_REOPEN_REASONS, KIND_CHANGED_REOPEN, CLAUDE_EFFORT_LEVELS, ENGINE_PERMISSION_MODES, EVENT_SOURCES, FLOW_AGENTS, LAUNCH_FAILED_REASONS, PROPOSAL_LAUNCH_MODES, REPORT_WRITTEN_KIND, START_HARNESSES,
   WORK_KINDS, harnessOffers, isOneOf, isServiceHarness, proposesFirstAgent, readDraftPr, type AnswerRefusal, type AnsweredPick, type AntonReopenReason, type ClaudeEffortLevel, type DraftPr, type EditReopenReason,
   type EnginePermissionMode, type HarnessEffort, type CoordinatorLifecycleKind, type FactoryEventSource, type FlowAgent, type KeptAction,
-  type KeptCut, type KeptDismiss, type KeptLine, type LinearWriteKind, type MemoryLevel, type PlanRestart, type RepositoryAddRequest, type SendRecordReason,
+  type KeptCut, type KeptDismiss, type KeptLine, type LinearTicketCard, type LinearTicketDraft, type LinearWriteKind, type MemoryLevel, type PlanRestart, type RepositoryAddRequest, type SendRecordReason,
   type ProposalLaunchMode, type StandardKind, type StartHarness, type StartOwnPicks, type TrayReopenGoAnswer, type WorkKind, type WorkItemChangeOutcome, type WorkItemChangeRefusal,
 } from '../../../../shared/factory-contract';
 import type { FactoryNotificationTarget } from '../../../../shared/factory-notifications';
@@ -738,7 +738,7 @@ export function parseAskAgentFolder(value: unknown): AskAgentFolder | null {
   return { path, base_ref: baseRef };
 }
 
-export interface LinearTicketDraft { title: string; description: string }
+export type { LinearTicketDraft };
 export interface LinearPartDraft extends LinearTicketDraft { label: string }
 
 /** A status's names, or the one passage of the description that a patch
@@ -766,7 +766,7 @@ interface LinearTeam { team: string; team_name?: string }
  * which only an approved card carries. `priority` is the work item's when
  * the card opened, which the ticket and each sub-issue get. */
 export type LinearWrite = LinearTeam & (
-  | ({ kind: 'ticket'; priority: WorkItemPriority; published?: LinearTicketDraft } & LinearTicketDraft)
+  | LinearTicketCard
   | { kind: 'sub_issues'; priority: WorkItemPriority; parent: string; parts: LinearPartDraft[] }
   | { kind: 'update'; issue: string; changes: LinearChange[] }
 );
@@ -1297,7 +1297,7 @@ export interface RepositoryAddAnswer { decision: 'allow_once' | 'deny' }
 /** What the Factory's answer route takes. */
 export type FactoryAnswerBody = PermissionAnswer
   | { decision: 'continue_step'; opened_seq: number }
-  | DraftPrAnswer | RepositoryAddAnswer | ({ decision: 'allow_once' } & LinearTicketDraft)
+  | DraftPrAnswer | RepositoryAddAnswer | ({ decision: 'allow_once' } & LinearTicketDraft) | { decision: 'no_ticket' }
   | QuestionAnswer | LaunchAnswer | HandoffDecision | PlanAnswer
   | { decision: 'keep' | 'revert'; external_version_id: string }
   | { retry: true }

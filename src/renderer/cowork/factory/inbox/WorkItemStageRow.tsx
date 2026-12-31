@@ -90,6 +90,7 @@ import { agentButton, offersStop, STOP_LEFT_LINES, stopOptions } from './agentCo
 import { NameFirstAgentContext } from './firstAgentName';
 import { isPreparedStart } from './PreparedStartCard';
 import type { AnswerRequest } from './WorkItemControls';
+import { signedOffAt } from './workItemControlView';
 import { dateTitle, partsCountWords, stepTimeLabel, stepWords } from './inboxLabels';
 import { isDraftTodo, openingKind, type InboxAgent, type InboxEntry } from './inboxModel';
 import { StartMenu, StartRepositories, startState, StartWords, useStageStart } from './StageStart';
@@ -200,6 +201,8 @@ export function WorkItemStageRow({ entry, agent, starting = null, events, window
       {cardsSlot === undefined ? <div className="factory-stage-row" data-mode="none">{cards}</div> : cardsSlot && createPortal(cards, cardsSlot)}
     </>;
   }
+  const ticketChoice = !shownStart && (view.mode === 'resting' || view.mode === 'needs_you' || view.mode === 'working')
+    ? ticketHandOff(entry, view.agent, events) : null;
   const stage = agentTitle(t, view.agent);
   /* A split's count after the state: "1 of 2 parts done", or "1 failed". */
   const { parts } = entry.progress;
@@ -273,7 +276,7 @@ export function WorkItemStageRow({ entry, agent, starting = null, events, window
   } else {
     const workingSteps = view.mode === 'working' ? view.expandedSteps : undefined;
     line = <div className="factory-stage-row__line" data-ends={view.mode === 'ended' && stageLine ? 'ended' : undefined}>
-      <p className="factory-stage-row__words">
+      {ticketChoice ? <TicketSteps {...ticketChoice} stage={stage} /> : <p className="factory-stage-row__words">
         <StateDot state={workDot(view.state, view.agent)} />
         <b className="factory-stage-row__stage">{stage}</b>
         {stepName && <><Dot />{workingSteps
@@ -283,7 +286,7 @@ export function WorkItemStageRow({ entry, agent, starting = null, events, window
         {workingSteps && !stepName && <AllSteps steps={workingSteps} stage={stage} shown={null} stoppedWord={stoppedWord} working />}
         {parts && <span className="factory-stage-row__parts">{partsCountWords(t, parts)}</span>}
         {view.mode === 'ended' && <span className="factory-stage-row__why">{factoryT('handoff.ended', { agent: stage })}</span>}
-      </p>
+      </p>}
       {/* The key, which the asks line's actions share, keeps the button and
           the time a new Stop ignores presses when the agent asks as it pauses. */}
       <div key="actions" className="factory-stage-row__actions">
@@ -325,7 +328,7 @@ export function WorkItemStageRow({ entry, agent, starting = null, events, window
      region keeps its role and its place in the page's column. */
   const mode = shownStart ? 'start' : view.mode;
   const state = shownStart ? startState(shownStart.start) : view.state;
-  const stepsShow = !shownStart && view.mode !== 'working' && view.mode !== 'handoff';
+  const stepsShow = !shownStart && !ticketChoice && view.mode !== 'working' && view.mode !== 'handoff';
   return <div role="presentation" className="contents" onKeyDown={onKeyDown} {...keepsFocus}><div ref={row} className="factory-stage-row" data-mode={mode} data-state={state} role="region" aria-label={t('stageRow.label')} tabIndex={-1}>
     <p role="status" className="sr-only">{shownStart && !shownStart.start.end ? t('workItemPage.draft.starting', { agent: t('agents.' + shownStart.start.agent) }) : ''}</p>
     {line}
@@ -370,6 +373,39 @@ function useKeptFocus(row: RefObject<HTMLDivElement | null>, startId: string | n
    first ask is open. */
 function waitingFirstAgent({ item, asks }: InboxEntry): FlowAgent | null {
   return isDraftTodo(item) || asks.some(isPreparedStart) ? firstAgentFor(openingKind(item)) : null;
+}
+
+/* The decision belongs to this signed Plan. A subsequent run, a redo,
+   and a linked issue must not inherit its Start line. */
+function ticketHandOff({ item, asks }: InboxEntry, agent: InboxAgent, events: readonly WorkItemEvent[]) {
+  const choice = item.no_ticket_at;
+  const signOff = item.start_sign_off;
+  if (!choice || agent.flow_agent !== 'start_work' || signOff?.session_id !== agent.session_id || signOff.linear_ticket_due
+    || item.sources.some(source => source.provider === 'linear')) return null;
+  const next = asks.find(ask => ask.kind === 'next_agent' && ask.state === 'open' && ask.session_id === agent.session_id
+    && ask.handoff?.kind === 'next' && !ask.handoff.redo_of && !ask.handoff.sent_back)?.proposal?.flow_agent;
+  if (!next) return null;
+  const signed = signedOffAt(events, agent.session_id);
+  return signed && Date.parse(signed) <= Date.parse(choice) ? { signed, choice, next } : null;
+}
+
+function TicketSteps({ stage, signed, choice, next }: { stage: string; signed: string; choice: string; next: FlowAgent }) {
+  const { t } = useTranslation('factoryInbox');
+  return <div className="factory-stage-row__ticket">
+    <span className="factory-stage-row__step" data-mark="done">
+      <Check aria-hidden size={12} />{t('stageRow.signedOff', { stage })}<DoneAt at={signed} bare />
+    </span>
+    <span><ArrowRight aria-hidden size={12} />
+      <span className="factory-stage-row__step" data-mark="done">
+        <Check aria-hidden size={12} />{t('asks.linear.noTicket', { ns: 'factory' })}<DoneAt at={choice} bare />
+      </span>
+    </span>
+    <span><ArrowRight aria-hidden size={12} />
+      <span className="factory-stage-row__step" data-mark="needs_you" aria-current="step">
+        {t('workItemPage.start.button', { agent: t('agents.' + next) })}
+      </span>
+    </span>
+  </div>;
 }
 
 function Dot() {

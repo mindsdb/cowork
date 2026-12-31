@@ -449,8 +449,21 @@
       "subIssuesOf": "Sottoticket di {issue}",
       "subIssuesBanner": "Visibile agli altri · i sottoticket",
       "waits": "Il ticket sarà visibile agli altri in Linear, quindi ha bisogno di te anche in modalità Auto.",
+      "noTicket": "Nessun ticket",
+      "skipHint": "Scegli «Nessun ticket» per continuare con {agent}. Potrai creare il ticket in seguito in Proprietà.",
+      "later": {
+        "heading": "Creare un ticket Linear?",
+        "connection": "Connessione · {connection}",
+        "share": "Quando crei il ticket, chiunque possa vederlo in Linear potrà leggere i Risultati esistenti. Le modifiche future si sincronizzeranno in entrambe le direzioni, incluse quelle degli agenti e della Libreria.",
+        "stale": "La bozza o la destinazione è cambiata. Chiudi questa scheda e controlla la versione più recente.",
+        "unavailable": "Non puoi creare un ticket Linear per questo elemento di lavoro.",
+        "setup": "Controlla l’account e il team Linear in Connessioni per questo progetto.",
+        "loadFailed": "Cowork non ha potuto caricare la bozza approvata. Chiudi questa scheda e riprova.",
+        "failed": "Cowork non ha potuto confermare la creazione. Controlla se il ticket esiste in Linear prima di riprovare.",
+        "syncFailed": "Il ticket è collegato. Controlla lo stato della sincronizzazione in Risultati."
+      },
       "refusals": {
-        "linear_changed": "Questa scheda non è più aggiornata. Scegli «Non ora», poi chiedi all’agente di mostrarla di nuovo.",
+        "linear_changed": "Questa scheda non è aggiornata. Chiedi all’agente di mostrare la bozza più recente.",
         "linear_text_refused": "Cowork non può inviare questo testo a Linear. Accorcialo o rimuovi tutto ciò che sembra una password o una chiave di accesso, poi riprova."
       }
     },
@@ -556,6 +569,7 @@
       "create_ticket": "Ticket approvato da te",
       "create_sub_issues": "Sottoticket approvati da te",
       "update_issue": "Aggiornamento approvato da te",
+      "no_ticket": "Hai scelto «Nessun ticket»",
       "not_now": "Hai scelto «Non ora»",
       "remembered": "Consentito da te d’ora in poi",
       "timeUp": "Tempo scaduto",
@@ -2214,6 +2228,7 @@
       "allow_rule": "Non più chiesto",
       "deny": "Negato",
       "start": "Avviato",
+      "no_ticket": "Nessun ticket",
       "not_now": "Non ora",
       "sign_off": "Benestare dato",
       "send_back": "Rimandato indietro",

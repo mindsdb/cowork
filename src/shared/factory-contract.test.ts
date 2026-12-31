@@ -57,6 +57,7 @@ import {
   COWORK_SESSION_FOLDER_ENV,
   COWORK_WRITE_TOOLS,
   LINEAR_ANSWER_REFUSALS,
+  WORK_ITEM_LINEAR_TICKET_PATH, LINEAR_TICKET_REFUSALS, type TicketPreview, type CreateTicket, type TicketCreated,
   LINEAR_CHANGE_LABELS,
   LINEAR_DECISIONS,
   LINEAR_DESCRIPTION_MAX_CHARS,
@@ -3993,6 +3994,7 @@ describe('the factory launch contract with the sidecar', () => {
       merge_after: [], state: 'open', ci: 'passing' }],
     priority: 2, due: '2026-12-20', notes_page_id: null, findings_page_id: 'pg_0123456789abcdef0123456789abcdef', mode: 'manual',
     prompts: [{ text: 'Fix it', session_id: 's1', saved_at: '2026-12-04T11:00:00Z' }],
+    no_ticket_by: 'owner', no_ticket_at: '2026-12-04T10:30:00Z',
     combined_into: null, combined_from: [], snoozed_until: null, created_at: '2026-12-04T10:00:00Z', updated_at: '2026-12-04T11:00:00Z',
     closed_reason: null, dropped_from: null, pending_close: 'merge', outcome: 'merged', finished_at: '2026-12-04T11:00:00Z',
     took_hours: null, first_estimate_high_hours: 4,
@@ -5995,6 +5997,32 @@ describe('work item findings sync', () => {
       '                  typing.get_args(Resolution.model_fields["action"].annotation), parsed]))',
     ].join('\n')], { input: JSON.stringify([state, consent, resolution]), encoding: 'utf8', timeout: 25_000 });
     expect(JSON.parse(output)).toEqual([routes, FINDINGS_SYNC_STATES, ['apply', 'discard'], [state, consent, resolution]]);
+  }, 30_000);
+});
+
+describe('the main Linear ticket decision', () => {
+  it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)('round-trips the window answer, preview, consent and receipt with the sidecar', () => {
+    const revision = 'a'.repeat(64);
+    const preview = {
+      card: { kind: 'ticket', team: 'NW', team_name: 'Northwind', title: 'Fix login', description: 'Keep the session', priority: 2 },
+      connection: 'Northwind Linear', revision,
+    } satisfies TicketPreview;
+    const request = { revision, title: 'Fix login once', description: 'Reuse the session', sync_findings: true } satisfies CreateTicket;
+    const receipt = {
+      source: { provider: 'linear', ref: 'NW-1', url: 'https://linear.app/example/issue/NW-1' }, findings_sync_started: true,
+    } satisfies TicketCreated;
+    const values = [{ decision: 'no_ticket' }, preview, request, receipt];
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
+      'import json, sys',
+      'from cowork.factory.ask_answers import LinearNoTicketAnswer',
+      'from cowork.factory.contract import WORK_ITEM_LINEAR_TICKET_PATH, LINEAR_TICKET_REFUSALS',
+      'from cowork.factory.work_item_ticket import TicketPreview, CreateTicket, TicketCreated',
+      'models = (LinearNoTicketAnswer, TicketPreview, CreateTicket, TicketCreated)',
+      'values = [model.model_validate(value).model_dump(mode="json") for model, value in zip(models, json.load(sys.stdin), strict=True)]',
+      'print(json.dumps([WORK_ITEM_LINEAR_TICKET_PATH, LINEAR_TICKET_REFUSALS, values]))',
+    ].join('\n')], { input: JSON.stringify(values), encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual([WORK_ITEM_LINEAR_TICKET_PATH, LINEAR_TICKET_REFUSALS, values]);
+    expect(parseLinearWrite(preview.card)).toEqual(preview.card);
   }, 30_000);
 });
 

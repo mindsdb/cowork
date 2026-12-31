@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useMemo, useState } from 'react';
+import { authFetch } from '../../api';
 import type { RepositoryResource } from '../../code/api';
 import { FactoryKeysHost } from '../keys/FactoryKeysHost';
 import { WorkItemActionsProvider, type WorkItemActions } from '../keys/workItemActions';
@@ -11,6 +12,9 @@ import { buildEntries, type InboxWorkItem } from './inboxModel';
 import { forgetProjectRepositoriesForTests } from './useProjectRepositories';
 import { WorkItemProperties, type PropertyRequest } from './WorkItemProperties';
 
+vi.mock('../../api', async importActual => ({
+  ...await importActual<typeof import('../../api')>(), BASE: 'http://localhost/api/v1', authFetch: vi.fn(),
+}));
 const fetchProject = vi.hoisted(() => vi.fn());
 vi.mock('../../code/api', async importActual => ({
   ...await importActual<typeof import('../../code/api')>(), codingApi: { project: fetchProject },
@@ -37,6 +41,119 @@ function propertyLines(label: string) {
   const value = screen.getByText(label, { selector: 'dt' }).nextElementSibling!;
   return Array.from(value.querySelectorAll('.factory-wi-props__line'), line => line.textContent);
 }
+
+describe('creating a skipped Linear ticket', () => {
+  const choice = workItem(4, { no_ticket_at: new Date(NOW).toISOString(), no_ticket_by: 'owner', findings_page_id: 'findings' });
+  const url = 'http://localhost/api/v1/factory/work-items/' + choice.id + '/linear-ticket';
+  const source = { provider: 'linear', ref: 'NW-128', url: 'https://linear.app/northwind/issue/NW-128' } as const;
+  const card = { kind: 'ticket', team: 'NW', team_name: 'Northwind', priority: 2, title: 'Fix login', description: 'The signed draft.' };
+  const preview = { revision: 'a'.repeat(64), connection: 'Northwind Linear', card };
+  const create = { name: 'Create the ticket' };
+  const open = async () => {
+    await userEvent.click(screen.getByRole('button', create));
+    return within(await screen.findByRole('dialog', { name: 'Create a Linear ticket?' }));
+  };
+
+  it('keeps a GitHub issue visible, and the eventual Linear link takes precedence over No ticket', () => {
+    const issue = { provider: 'github', ref: 'northwind/web#7', url: 'https://github.com/northwind/web/issues/7' } as const;
+    const { rerender } = render(<WorkItemProperties item={{ ...choice, sources: [issue] }} />);
+    expect(screen.getByRole('link', { name: issue.ref })).toBeVisible();
+    expect(screen.getByText('No ticket')).toBeVisible();
+    expect(screen.getByRole('button', create)).toBeEnabled();
+    rerender(<WorkItemProperties item={{ ...choice, sources: [issue, source] }} />);
+    expect(screen.getByRole('link', { name: source.ref })).toBeVisible();
+    expect(screen.queryByText('No ticket')).toBeNull();
+    expect(screen.queryByRole('button', create)).toBeNull();
+    expect(authFetch).not.toHaveBeenCalled();
+  });
+
+  it('keeps the choice visible for another reader or an ineligible item without offering to write', () => {
+    const { rerender } = render(<WorkItemProperties item={choice} isOwner={false} />);
+    expect(screen.getByText('No ticket')).toBeVisible();
+    expect(screen.queryByRole('button', create)).toBeNull();
+    rerender(<WorkItemProperties item={{ ...choice, state: 'dropped' }} />);
+    expect(screen.queryByRole('button', create)).toBeNull();
+    rerender(<WorkItemProperties item={{ ...choice, findings_page_id: null }} />);
+    expect(screen.queryByRole('button', create)).toBeNull();
+    expect(authFetch).not.toHaveBeenCalled();
+  });
+
+  it('previews the signed draft, destination, and Findings audience, then cancels without writing', async () => {
+    vi.mocked(authFetch).mockResolvedValueOnce(Response.json(preview));
+    render(<WorkItemProperties item={choice} />);
+    const dialog = await open();
+    expect(await dialog.findByText('Connection · Northwind Linear')).toBeVisible();
+    expect(dialog.getByText('Team: Northwind · NW · Priority: High')).toBeVisible();
+    expect(dialog.getByRole('textbox', { name: 'Title' })).toHaveValue(card.title);
+    expect(dialog.getByRole('textbox', { name: 'Description' })).toHaveValue(card.description);
+    expect(dialog.getByText(/existing Findings with everyone.*Future edits sync both ways.*agents and the Library/)).toBeVisible();
+    await userEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
+    await closed();
+    expect(screen.getByText('No ticket')).toBeVisible();
+    expect(screen.getByRole('button', create)).toHaveFocus();
+    expect(authFetch).toHaveBeenCalledExactlyOnceWith(url, expect.objectContaining({ method: 'GET' }));
+  });
+
+  it.each([true, false])('sends only the approved text, revision and explicit grant once, then refreshes (sync %s)', async started => {
+    const refresh = vi.fn();
+    let finish!: (response: Response) => void;
+    vi.mocked(authFetch).mockResolvedValueOnce(Response.json(preview)).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    render(<WorkItemProperties item={choice} onTicketCreated={refresh} />);
+    const dialog = await open();
+    const title = await dialog.findByRole('textbox', { name: 'Title' });
+    fireEvent.change(title, { target: { value: 'a'.repeat(256) } });
+    expect(dialog.getByRole('button', create)).toBeDisabled();
+    fireEvent.change(title, { target: { value: 'Edited title' } });
+    fireEvent.change(dialog.getByRole('textbox', { name: 'Description' }), { target: { value: 'Edited description' } });
+    await userEvent.click(dialog.getByRole('button', create));
+    expect(dialog.getByRole('button', create)).toBeDisabled();
+    expect(dialog.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+    fireEvent.keyDown(title, { key: 'Enter', ctrlKey: true });
+    expect(authFetch).toHaveBeenCalledTimes(2);
+    expect(authFetch).toHaveBeenLastCalledWith(url, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ revision: preview.revision, title: 'Edited title', description: 'Edited description', sync_findings: true }),
+    });
+    await act(async () => finish(Response.json({ source, findings_sync_started: started })));
+    await closed();
+    expect(refresh).toHaveBeenCalledOnce();
+    expect(screen.getByRole('link', { name: source.ref })).toBeVisible();
+    expect(screen.queryByRole('button', create)).toBeNull();
+    expect(Boolean(screen.queryByText(/Check the sync status in Findings/))).toBe(!started);
+  });
+
+  it.each([
+    ['linear_changed', 'The draft or destination changed.'],
+    ['linear_failed', 'Check Linear before trying again.'],
+    ['linear_team_missing', 'Check the Linear account and team'],
+  ])('does not reuse a refused preview after %s', async (detail, message) => {
+    vi.mocked(authFetch).mockResolvedValueOnce(Response.json(preview)).mockResolvedValueOnce(Response.json({ detail }, { status: 409 }));
+    render(<WorkItemProperties item={choice} />);
+    const dialog = await open();
+    await userEvent.click(dialog.getByRole('button', create));
+    expect(await dialog.findByRole('alert')).toHaveTextContent(message);
+    expect(dialog.getByRole('button', create)).toBeDisabled();
+    expect(dialog.getByRole('button', { name: 'Cancel' })).toBeEnabled();
+    expect(authFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps a refused edit for correction and refuses a malformed replacement preview', async () => {
+    vi.mocked(authFetch).mockResolvedValueOnce(Response.json(preview))
+      .mockResolvedValueOnce(Response.json({ detail: 'linear_text_refused' }, { status: 422 }))
+      .mockResolvedValueOnce(Response.json({ ...preview, card: { ...card, team: '' } }));
+    render(<WorkItemProperties item={choice} />);
+    const dialog = await open();
+    await userEvent.click(dialog.getByRole('button', create));
+    expect(await dialog.findByRole('alert')).toHaveTextContent('Cowork can’t send this text to Linear');
+    fireEvent.change(dialog.getByRole('textbox', { name: 'Title' }), { target: { value: 'Safe edit' } });
+    expect(dialog.getByRole('button', create)).toBeEnabled();
+    await userEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
+    await closed();
+    const reopened = await open();
+    expect(await reopened.findByRole('alert')).toHaveTextContent('Cowork couldn’t load the signed draft');
+    expect(reopened.getByRole('button', create)).toBeDisabled();
+  });
+});
 
 describe("the work item page's Properties card", () => {
   it('shows its rows in order, with the priority mark, the due day, the kind and project, and None yet for what is missing', () => {

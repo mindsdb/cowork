@@ -105,6 +105,54 @@ for (const width of [WIDE, SPLIT]) {
   });
 }
 
+/* A 720px window leaves 373px beside the open sidebar. A modal can use
+   the full window, while the choice and Properties must fit the pane. */
+for (const [windowWidth, width] of [[1440, WIDE], [720, 373]] as const) {
+  test(`optional Linear ticket keeps the choice, Build, Properties and consent visible at ${windowWidth}px`, async ({ page }) => {
+    await page.setViewportSize({ width: windowWidth, height: 900 });
+    const pane = page.getByTestId('pane');
+    await open(page, 'optional-ticket&state=choice', width);
+    const create = pane.getByRole('button', { name: 'Create the ticket' });
+    const skip = pane.getByRole('button', { name: 'No ticket' });
+    await expect(pane.getByRole('textbox', { name: 'Title' })).toHaveValue('Fix the flaky login test');
+    await expect(pane.getByRole('textbox', { name: 'Description' })).toHaveValue(/## Why this matters/);
+    await expect(create).toBeVisible();
+    await expect(skip).toBeVisible();
+    expect(Math.abs((await box(skip)).y - (await box(create)).y)).toBeLessThan(2);
+    expect(await whole(create)).toBe(true);
+    expect(await whole(skip)).toBe(true);
+    await expectInside(pane);
+    await shot(page, `optional-ticket-choice-${windowWidth}`);
+
+    await open(page, 'optional-ticket&state=build', width);
+    await expect(pane.locator('.factory-stage-row__ticket')).toHaveText(/Plan signed off.*No ticket.*Start Build/);
+    await expect(pane.getByRole('button', { name: 'Not now' })).toBeVisible();
+    await expectInside(pane);
+    await shot(page, `optional-ticket-build-${windowWidth}`);
+
+    await open(page, 'optional-ticket&state=properties', width);
+    await expect(pane.getByText('No ticket', { exact: true })).toBeVisible();
+    await expect(pane.getByText(/chose No ticket/)).toBeVisible();
+    expect(await whole(create)).toBe(true);
+    await expectInside(pane);
+    await shot(page, `optional-ticket-properties-${windowWidth}`);
+    await create.click();
+    const dialog = page.getByRole('dialog', { name: 'Create a Linear ticket?' });
+    await expect(dialog.getByText('Connection · Northwind Linear')).toBeVisible();
+    const consent = dialog.getByText(/existing Findings.*sync both ways/);
+    await expect(consent).toBeInViewport({ ratio: 1 });
+    const confirm = dialog.getByRole('button', { name: 'Create the ticket' });
+    await expect(confirm).toBeEnabled();
+    expect(bottom(await box(consent))).toBeLessThan((await box(confirm)).y);
+    await expectInside(dialog);
+    await shot(page, `optional-ticket-confirm-${windowWidth}`, dialog);
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(skip).toHaveCount(0);
+    await expect(create).toBeEnabled();
+  });
+}
+
 /* Fit the actual host surfaces. A standalone ask list omits the stage's
    popover context, and cannot show whether an agent tab duplicates a draft. */
 async function openAskPage(page: Page, scene: string, width: number) {

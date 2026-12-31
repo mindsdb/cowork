@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { authFetch } from '../api';
-import { WORK_ITEM_EVENTS_PATH, WORK_ITEM_NEXT_AGENT_PATH, type FindingsSyncState, type TodoCapture } from '../../../shared/factory-contract';
+import { LINEAR_TICKET_REFUSALS, WORK_ITEM_EVENTS_PATH, WORK_ITEM_NEXT_AGENT_PATH, type FindingsSyncState, type TodoCapture } from '../../../shared/factory-contract';
 import { MalformedBody } from './health/parseHelpers';
 import {
   addWorkItemComment, captureTodo, deleteTodo, markWorkItemRead, patchWorkItem, reportAgentsInView, retryable, snoozeWorkItem, WorkItemPatchError,
   WorkItemRequestError, workItemComments, workItemPath, type WorkItem, type WorkItemPatch,
-  readFindingsSync, resolveFindingsSync, retryFindingsSync, setFindingsSyncConsent,
+  createWorkItemTicket, readTicketPreview, readFindingsSync, resolveFindingsSync, retryFindingsSync, setFindingsSyncConsent,
 } from './workItems';
 
 vi.mock('../api', () => ({ BASE: 'http://127.0.0.1:26866/api/v1', authFetch: vi.fn() }));
@@ -19,6 +19,28 @@ const item: WorkItem = {
   prompts: [], combined_into: null, combined_from: [], snoozed_until: null,
   created_at: '2026-12-02T10:00:00Z', updated_at: '2026-12-02T10:00:00Z', closed_reason: null,
 };
+
+describe('creating a Linear ticket from Properties', () => {
+  beforeEach(() => { vi.mocked(authFetch).mockReset(); });
+
+  it.each(Object.entries(LINEAR_TICKET_REFUSALS))('preserves %s for the preview and confirmation', async (code, status) => {
+    vi.mocked(authFetch).mockImplementation(async () => Response.json({ detail: code }, { status }));
+    const refusal = { name: 'WorkItemRequestError', status, code };
+    await expect(readTicketPreview(item.id, new AbortController().signal)).rejects.toMatchObject(refusal);
+    await expect(createWorkItemTicket(item.id, {
+      title: item.title, description: 'The signed plan', revision: 'a'.repeat(64), sync_findings: true,
+    })).rejects.toMatchObject(refusal);
+  });
+
+  it('refuses an incomplete preview or a success without a sync result', async () => {
+    vi.mocked(authFetch).mockResolvedValueOnce(Response.json({ card: { kind: 'ticket' } }))
+      .mockResolvedValueOnce(Response.json({ source: { provider: 'linear', ref: 'NW-1', url: 'https://linear.app/nw/issue/NW-1' } }));
+    await expect(readTicketPreview(item.id, new AbortController().signal)).rejects.toThrow(MalformedBody);
+    await expect(createWorkItemTicket(item.id, {
+      title: item.title, description: 'The signed plan', revision: 'a'.repeat(64), sync_findings: true,
+    })).rejects.toThrow(MalformedBody);
+  });
+});
 
 describe('patchWorkItem', () => {
   beforeEach(() => { vi.mocked(authFetch).mockReset(); });

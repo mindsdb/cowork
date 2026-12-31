@@ -449,8 +449,21 @@
       "subIssuesOf": "Subtareas de {issue}",
       "subIssuesBanner": "Llega a otras personas · las subtareas",
       "waits": "Otras personas verán el ticket en Linear, así que también te necesita en modo automático.",
+      "noTicket": "Sin ticket",
+      "skipHint": "Elige «Sin ticket» para continuar con {agent}. Puedes crear el ticket más adelante en Propiedades.",
+      "later": {
+        "heading": "¿Crear un ticket en Linear?",
+        "connection": "Conexión · {connection}",
+        "share": "Cuando crees el ticket, quienes puedan verlo en Linear también podrán ver los Hallazgos actuales. Los cambios futuros se sincronizarán en ambos sentidos, incluidos los de los agentes y la Biblioteca.",
+        "stale": "El borrador o el destino ha cambiado. Cierra esta tarjeta y revisa la versión más reciente.",
+        "unavailable": "No puedes crear un ticket de Linear para este elemento de trabajo.",
+        "setup": "Revisa la cuenta y el equipo de Linear en las Conexiones de este proyecto.",
+        "loadFailed": "Cowork no ha podido cargar el borrador aprobado. Cierra esta tarjeta y vuelve a intentarlo.",
+        "failed": "Cowork no ha podido confirmar la creación. Comprueba si el ticket existe en Linear antes de volver a intentarlo.",
+        "syncFailed": "El ticket está vinculado. Comprueba el estado de la sincronización en Hallazgos."
+      },
       "refusals": {
-        "linear_changed": "Esta tarjeta está desactualizada. Elige «Ahora no» y luego pídele al agente que vuelva a mostrarla.",
+        "linear_changed": "Esta tarjeta está desactualizada. Pídele al agente que muestre el último borrador.",
         "linear_text_refused": "Cowork no puede enviar este texto a Linear. Acórtalo o quita todo lo que parezca una contraseña o una clave de acceso, y vuelve a intentarlo."
       }
     },
@@ -556,6 +569,7 @@
       "create_ticket": "Ticket aprobado por ti",
       "create_sub_issues": "Subtareas aprobadas por ti",
       "update_issue": "Actualización aprobada por ti",
+      "no_ticket": "Has elegido «Sin ticket»",
       "not_now": "Elegiste «Ahora no»",
       "remembered": "Permitido desde ahora por ti",
       "timeUp": "Se acabó el tiempo",
@@ -2214,6 +2228,7 @@
       "allow_rule": "Sin volver a preguntar",
       "deny": "Denegado",
       "start": "Iniciado",
+      "no_ticket": "Sin ticket",
       "not_now": "Ahora no",
       "sign_off": "Visto bueno dado",
       "send_back": "Devuelto",

@@ -194,6 +194,8 @@ export const FACTORY_SIGNED_IN_ROUTES: readonly FactorySignedInRoute[] = [
   { method: 'GET', path: '/api/v1/factory/work-items/{work_item_id}/first-start' },
   { method: 'POST', path: '/api/v1/factory/work-items/{work_item_id}/gate' },
   { method: 'GET', path: '/api/v1/factory/work-items/{work_item_id}/launch-opening' },
+  { method: 'GET', path: '/api/v1/factory/work-items/{work_item_id}/linear-ticket' },
+  { method: 'POST', path: '/api/v1/factory/work-items/{work_item_id}/linear-ticket' },
   { method: 'POST', path: '/api/v1/factory/work-items/{work_item_id}/next-agent' },
   { method: 'POST', path: '/api/v1/factory/work-items/{work_item_id}/read' },
   { method: 'POST', path: '/api/v1/factory/work-items/{work_item_id}/reopen' },
@@ -4292,6 +4294,48 @@ export interface AgentViewAnswer {
 /* Mirrored in cowork/factory/contract.py; cowork/factory/start_box.py
    defines the request, proposal answer and receipt served at these routes. */
 export const FACTORY_WORK_ITEMS_PATH = '/api/v1/factory/work-items';
+
+/* Mirrored in cowork-server's cowork/factory/contract.py and work_item_ticket.py.
+   The window opens an editable preview before it consents to share Findings. */
+export const WORK_ITEM_LINEAR_TICKET_PATH = `${FACTORY_WORK_ITEMS_PATH}/{work_item_id}/linear-ticket` as const;
+export const LINEAR_TICKET_REFUSALS = {
+  linear_changed: 409,
+  not_allowed: 409,
+  linear_failed: 409,
+  linear_connection_missing: 409,
+  linear_team_missing: 409,
+  connection_ambiguous: 409,
+  linear_connection_unusable: 409,
+  linear_text_refused: 422,
+  not_found: 404,
+} as const;
+export type LinearTicketRefusal = keyof typeof LINEAR_TICKET_REFUSALS;
+
+export interface LinearTicketDraft { title: string; description: string }
+
+export interface LinearTicketCard extends LinearTicketDraft {
+  kind: 'ticket';
+  team: string;
+  team_name?: string;
+  priority: 0 | 1 | 2 | 3 | 4;
+  published?: LinearTicketDraft;
+}
+
+export interface TicketPreview {
+  readonly card: LinearTicketCard;
+  readonly connection: string;
+  readonly revision: string;
+}
+
+export interface CreateTicket extends LinearTicketDraft {
+  readonly revision: string;
+  readonly sync_findings: true;
+}
+
+export interface TicketCreated {
+  readonly source: SourceLink;
+  readonly findings_sync_started: boolean;
+}
 
 export const WORK_ITEM_FINDINGS_SYNC_PATH = `${FACTORY_WORK_ITEMS_PATH}/{work_item_id}/findings-sync` as const;
 export const WORK_ITEM_FINDINGS_RESOLVE_PATH = `${WORK_ITEM_FINDINGS_SYNC_PATH}/resolve` as const;

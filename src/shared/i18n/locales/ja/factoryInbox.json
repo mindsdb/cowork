@@ -515,6 +515,7 @@
       "share": "{share}%"
     },
     "activity": {
+      "noTicket": "{name} が「チケットなし」を選択しました",
       "title": "アクティビティ",
       "seeAll": "すべて表示",
       "filters": "表示",
@@ -589,7 +590,7 @@
       "goPending": "{agent}はすでに開始中です。",
       "running": "{agent}はまだ実行中です。",
       "signOffRequired": "{agent}を開始する前に、{first}の下書きを最終承認してください。",
-      "linearTicketDue": "{agent}は Linear チケットを待っています。{first}のタブまたはチャットでチケットの再表示を依頼するか、{first}をもう一度実行してください。",
+      "linearTicketDue": "{agent} はチケットに関する選択を待っています。{first} に下書きの再表示を依頼し、「チケットを作成」または「チケットなし」を選んでください。",
       "draftPrDue": "{agent}が先に下書き PR を作成しています。",
       "refused": "Coworkは{agent}を開始しませんでした。"
     },
@@ -860,6 +861,7 @@
     "outOfRange": "リマインダーを設定できませんでした。今から 1 年以内の時刻を選んでください。"
   },
   "stageRow": {
+    "signedOff": "{stage} 承認済み",
     "label": "ステージ",
     "asks": "{stage} からの質問:",
     "answer": "回答",

@@ -515,6 +515,7 @@
       "share": "{share}%"
     },
     "activity": {
+      "noTicket": "{name} ha scelto «Nessun ticket»",
       "title": "Attività",
       "seeAll": "Vedi tutto",
       "filters": "Mostra",
@@ -589,7 +590,7 @@
       "goPending": "{agent} si sta già avviando.",
       "running": "{agent} è ancora in esecuzione.",
       "signOffRequired": "Dai il benestare alla bozza di {first} prima che {agent} si avvii.",
-      "linearTicketDue": "{agent} attende il ticket Linear. Chiedi a {first} di mostrare di nuovo il ticket, nella sua scheda o chat, oppure esegui di nuovo {first}.",
+      "linearTicketDue": "{agent} attende la tua decisione sul ticket. Chiedi a {first} di mostrare di nuovo la bozza e scegli «Crea il ticket» o «Nessun ticket».",
       "draftPrDue": "{agent} sta aprendo prima la sua bozza di PR.",
       "refused": "Cowork non ha avviato {agent}."
     },
@@ -860,6 +861,7 @@
     "outOfRange": "Impossibile impostare il promemoria: scegli un orario tra adesso e un anno da oggi."
   },
   "stageRow": {
+    "signedOff": "{stage} approvato",
     "label": "Fase",
     "asks": "{stage} chiede:",
     "answer": "Rispondi",

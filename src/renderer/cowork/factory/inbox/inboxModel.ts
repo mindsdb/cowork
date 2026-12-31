@@ -644,6 +644,10 @@ function workItem(value: unknown): InboxWorkItem {
   }
   stamp(row.created_at);
   stamp(row.updated_at);
+  if (row.no_ticket_at != null || row.no_ticket_by != null) {
+    stamp(row.no_ticket_at);
+    text(row.no_ticket_by);
+  }
   for (const key of ['flow_step', 'agent_step', 'work_kind', 'branch', 'due', 'notes_page_id', 'findings_page_id']) {
     optionalText(row[key]);
   }

@@ -29,7 +29,7 @@ import { agentTitle } from '../agents/agentsLabels';
 import { repositoryName } from '../asks/repositoryName';
 import type { InboxAgent, InboxWorkItem } from './inboxModel';
 import { useProjectRepositories } from './useProjectRepositories';
-import { ticketSource } from './workItemView';
+import { TicketProperty } from './TicketProperty';
 import { WorkItemKind } from './WorkItemKind';
 import { PriorityMark } from './PriorityMark';
 import { dateTitle, dayLabel, dueDayLabel, priorityLabel } from './inboxLabels';
@@ -243,12 +243,14 @@ export interface WorkItemPropertiesProps {
   projectName?: string;
   /* The agent that captured the work item; absent when the user created it. */
   creator?: InboxAgent;
+  isOwner?: boolean;
+  onTicketCreated?: () => void;
   request?: PropertyRequest | null;
   /* Called once the card has opened the requested editor. */
   onRequestHandled?: () => void;
 }
 
-export function WorkItemProperties({ item, projectName, creator, request, onRequestHandled }: WorkItemPropertiesProps) {
+export function WorkItemProperties({ item, projectName, creator, isOwner, onTicketCreated, request, onRequestHandled }: WorkItemPropertiesProps) {
   const { t, i18n } = useTranslation('factoryInbox');
   const now = useNow();
   const locale = i18n.language;
@@ -266,7 +268,6 @@ export function WorkItemProperties({ item, projectName, creator, request, onRequ
   }, [request, onRequestHandled]);
 
   const due = item.due ? dueDayLabel(t, item.due, now, locale) : t('selection.setDue');
-  const ticket = ticketSource(item);
   const day = dayLabel(item.created_at, now, locale);
   return <>
     <dl className="factory-wi-props">
@@ -288,9 +289,7 @@ export function WorkItemProperties({ item, projectName, creator, request, onRequ
         {item.prs.length ? <PullRequests item={item} /> : t('workItemPage.properties.noneYet')}
       </dd>
       <dt>{t('workItemPage.properties.ticket')}</dt>
-      <dd className={ticket ? undefined : 'factory-wi-props__none'}>
-        {ticket ? <SafeCodeExternalLink value={ticket.url} className="btn-link">{ticket.ref}</SafeCodeExternalLink> : t('workItemPage.properties.noneYet')}
-      </dd>
+      <TicketProperty key={item.id} item={item} isOwner={isOwner} onCreated={onTicketCreated} />
       <dt>{t('workItemPage.properties.created')}</dt>
       <dd>
         <span className="factory-wi-props__text" title={dateTitle(item.created_at, locale)}>{creator

@@ -207,6 +207,45 @@ body .factory-stage-row .btn.factory-stage-row__answer[data-popup-open] {
   white-space: nowrap;
 }
 
+.factory-stage-row__line:has(> .factory-stage-row__ticket) {
+  container-type: inline-size;
+}
+.factory-stage-row__ticket,
+.factory-stage-row__ticket > span:not(.factory-stage-row__step) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.factory-stage-row__ticket {
+  flex: 1 1 0;
+  flex-wrap: wrap;
+  padding: 8px 0;
+  color: var(--ink-3);
+}
+.factory-stage-row__ticket .factory-stage-row__step {
+  height: auto;
+  min-height: 28px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.factory-stage-row__ticket .factory-stage-row__done-at {
+  font-size: 12px;
+}
+@container (max-width: 490px) {
+  .factory-stage-row__ticket,
+  .factory-stage-row__ticket > span:not(.factory-stage-row__step) { gap: 4px; }
+  .factory-stage-row__ticket .factory-stage-row__step {
+    padding: 0 6px;
+    font-size: 12px;
+    gap: 4px;
+  }
+  .factory-stage-row__ticket .factory-stage-row__done-at {
+    display: none;
+  }
+}
+
 .factory-stage-row__step b {
   color: var(--ink);
   font-weight: 500;

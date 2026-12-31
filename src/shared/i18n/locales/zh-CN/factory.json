@@ -449,8 +449,21 @@
       "subIssuesOf": "{issue} 的子议题",
       "subIssuesBanner": "会影响其他人 · 子议题",
       "waits": "在 Linear 中创建工单后，其他人就能看到。因此即使在自动模式下也需要你处理。",
+      "noTicket": "无工单",
+      "skipHint": "选择“无工单”即可继续到{agent}。你可以稍后在“属性”中创建工单。",
+      "later": {
+        "heading": "创建 Linear 工单？",
+        "connection": "连接 · {connection}",
+        "share": "创建工单后，所有能在 Linear 中查看此工单的人都能看到现有的调查结果。此后的编辑将双向同步，包括智能体和资料库中的更改。",
+        "stale": "草稿或目标已更改。请关闭此卡片并查看最新版本。",
+        "unavailable": "无法为此工作项创建 Linear 工单。",
+        "setup": "请在此项目的“连接”中检查 Linear 账号和团队。",
+        "loadFailed": "Cowork 无法加载已批准的草稿。请关闭此卡片后重试。",
+        "failed": "Cowork 无法确认工单是否已创建。请先在 Linear 中查看再重试。",
+        "syncFailed": "工单已关联。请在“调查结果”中查看同步状态。"
+      },
       "refusals": {
-        "linear_changed": "此卡片已不是最新的。请选择“暂不”，然后让智能体重新显示它。",
+        "linear_changed": "此卡片已过期。请让智能体显示最新草稿。",
         "linear_text_refused": "Cowork 无法将此文本发送到 Linear。请缩短文本，或删去任何看起来像密码或访问密钥的内容，然后重试。"
       }
     },
@@ -556,6 +569,7 @@
       "create_ticket": "你已批准此工单",
       "create_sub_issues": "你已批准这些子议题",
       "update_issue": "你已批准此更新",
+      "no_ticket": "你选择了“无工单”",
       "not_now": "你已选择“暂不”",
       "remembered": "你已允许从现在起执行",
       "timeUp": "时间已到",
@@ -2214,6 +2228,7 @@
       "allow_rule": "不再询问",
       "deny": "已拒绝",
       "start": "已启动",
+      "no_ticket": "无工单",
       "not_now": "暂不",
       "sign_off": "已签核",
       "send_back": "已退回",

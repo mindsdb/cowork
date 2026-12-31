@@ -449,8 +449,21 @@
       "subIssuesOf": "Subtickets de {issue}",
       "subIssuesBanner": "Chega a outras pessoas · os subtickets",
       "waits": "O ticket ficará visível para outras pessoas no Linear, por isso a criação precisa de você também no modo automático.",
+      "noTicket": "Sem ticket",
+      "skipHint": "Escolha “Sem ticket” para continuar com {agent}. Você pode criar o ticket mais tarde em Propriedades.",
+      "later": {
+        "heading": "Criar um ticket no Linear?",
+        "connection": "Conexão · {connection}",
+        "share": "Ao criar o ticket, você compartilha os Resultados existentes com todos que podem vê-lo no Linear. As edições futuras serão sincronizadas nos dois sentidos, inclusive as alterações dos agentes e da Biblioteca.",
+        "stale": "O rascunho ou o destino mudou. Feche este cartão e confira a versão mais recente.",
+        "unavailable": "Não é possível criar um ticket do Linear para este item de trabalho.",
+        "setup": "Confira a conta e a equipe do Linear em Conexões deste projeto.",
+        "loadFailed": "O Cowork não conseguiu carregar o rascunho aprovado. Feche este cartão e tente novamente.",
+        "failed": "O Cowork não conseguiu confirmar a criação. Confira se o ticket existe no Linear antes de tentar novamente.",
+        "syncFailed": "O ticket está vinculado. Confira o status da sincronização em Resultados."
+      },
       "refusals": {
-        "linear_changed": "Este cartão está desatualizado. Escolha “Agora não” e depois peça ao agente para mostrá-lo novamente.",
+        "linear_changed": "Este cartão está desatualizado. Peça ao agente para mostrar o rascunho mais recente.",
         "linear_text_refused": "O Cowork não pode enviar este texto ao Linear. Encurte-o ou remova tudo o que pareça uma senha ou uma chave de acesso e tente novamente."
       }
     },
@@ -556,6 +569,7 @@
       "create_ticket": "Ticket aprovado por você",
       "create_sub_issues": "Subtickets aprovados por você",
       "update_issue": "Atualização aprovada por você",
+      "no_ticket": "Você escolheu “Sem ticket”",
       "not_now": "Você escolheu “Agora não”",
       "remembered": "Permitido de agora em diante por você",
       "timeUp": "Tempo esgotado",
@@ -2214,6 +2228,7 @@
       "allow_rule": "Sem perguntar de novo",
       "deny": "Negado",
       "start": "Iniciado",
+      "no_ticket": "Sem ticket",
       "not_now": "Agora não",
       "sign_off": "Validado",
       "send_back": "Devolvido",

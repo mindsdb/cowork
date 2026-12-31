@@ -8,7 +8,7 @@ import {
   FACTORY_SEARCH_PATH, FACTORY_SIGNED_IN_ROUTES, FACTORY_TODOS_PATH, FACTORY_TRAY_ANTON_RESPONSE_PATH, FACTORY_WORK_ITEM_READ_PATH,
   FACTORY_WORK_ITEM_SNOOZE_PATH, FACTORY_WORK_ITEMS_PATH, factoryStandardPath, isLibraryCreatePath, RECORDS_DELETE_CLEANUP_FAILED,
   SESSION_CONTINUE_PATH, SESSION_PICKS_PATH, SESSION_RECORDS_PATH, REPOSITORY_IMPORT_ADD_PATH, REPOSITORY_IMPORT_PREVIEW_PATH,
-  STANDARD_KINDS, WORK_KINDS,
+  STANDARD_KINDS, WORK_KINDS, WORK_ITEM_LINEAR_TICKET_PATH,
 } from '../shared/factory-contract';
 import { isPreviewListenerHost } from '../shared/preview-listener';
 import { FACTORY_SIGNED_IN_HEADER, WINDOW_PROOF_HEADER } from '../shared/server-launch';
@@ -176,6 +176,7 @@ const MESSAGE_SESSIONS_ROUTE = routePattern(FACTORY_PROJECT_MESSAGE_SESSIONS_PAT
 const REPOSITORY_IMPORT_PREVIEW_ROUTE = routePattern(REPOSITORY_IMPORT_PREVIEW_PATH, '{project_id}');
 const REPOSITORY_IMPORT_ADD_ROUTE = routePattern(REPOSITORY_IMPORT_ADD_PATH, '{project_id}');
 const WORK_ITEM_SNOOZE_ROUTE = routePattern(FACTORY_WORK_ITEM_SNOOZE_PATH, '{work_item_id}');
+const WORK_ITEM_LINEAR_TICKET_ROUTE = routePattern(WORK_ITEM_LINEAR_TICKET_PATH, '{work_item_id}');
 const WORK_ITEM_READ_ROUTE = routePattern(FACTORY_WORK_ITEM_READ_PATH, '{work_item_id}');
 /* A to-do's delete, by its id, a UUID: no other work item route, such as
    /work-items/bulk or /work-items/todos, is signed for DELETE. */
@@ -204,6 +205,8 @@ const WORK_ITEM_DELETE_ROUTE = /^\/api\/v1\/factory\/work-items\/[0-9a-f]{8}-[0-
    which sends the agent its Sign off line again (cowork-server's
    post_session_continue, which checks the account through start_owner). */
 function isFactorySessionRequest(method: string, path: string): boolean {
+  // A preview and its approval belong to the same signed-in window as the original Plan answer.
+  if ((method === 'GET' || method === 'POST') && WORK_ITEM_LINEAR_TICKET_ROUTE.test(path)) return true;
   if ((method === 'GET' || method === 'POST') && /^\/api\/v1\/factory\/sessions\/[^/]+\/submitted-input$/.test(path)) return true;
   if (method === 'DELETE' && SESSION_RECORDS_ROUTE.test(path)) return true;
   if (method === 'DELETE' && WORK_ITEM_DELETE_ROUTE.test(path)) return true;

@@ -449,8 +449,21 @@
       "subIssuesOf": "Sub-issues of {issue}",
       "subIssuesBanner": "Reaches other people · the sub-issues",
       "waits": "Creating it in Linear reaches other people, so it needs you in Auto too.",
+      "noTicket": "No ticket",
+      "skipHint": "Choose “No ticket” to continue to {agent}. You can create the ticket later in Properties.",
+      "later": {
+        "heading": "Create a Linear ticket?",
+        "connection": "Connection · {connection}",
+        "share": "Creating the ticket shares your existing Findings with everyone who can see it in Linear. Future edits sync both ways, including changes from agents and the Library.",
+        "stale": "The draft or destination changed. Close this card and review the latest version.",
+        "unavailable": "You can’t create a Linear ticket for this work item.",
+        "setup": "Check the Linear account and team in this project’s Connections.",
+        "loadFailed": "Cowork couldn’t load the signed draft. Close this card and try again.",
+        "failed": "Cowork couldn’t confirm creation. Check Linear before trying again.",
+        "syncFailed": "The ticket is linked. Check the sync status in Findings."
+      },
       "refusals": {
-        "linear_changed": "This card is out of date. Choose Not now, then ask the agent to show it again.",
+        "linear_changed": "This card is out of date. Ask the agent to show the latest draft.",
         "linear_text_refused": "Cowork can’t send this text to Linear. Shorten it, or take out anything that looks like a password or a key, then try again."
       }
     },
@@ -556,6 +569,7 @@
       "create_ticket": "Ticket approved by you",
       "create_sub_issues": "Sub-issues approved by you",
       "update_issue": "Update approved by you",
+      "no_ticket": "You chose No ticket",
       "not_now": "You chose Not now",
       "remembered": "Allowed from now on by you",
       "timeUp": "Time is up",
@@ -2214,6 +2228,7 @@
       "allow_rule": "Not asked again",
       "deny": "Denied",
       "start": "Started",
+      "no_ticket": "No ticket",
       "not_now": "Not now",
       "sign_off": "Signed off",
       "send_back": "Sent back",

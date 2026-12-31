@@ -27,7 +27,7 @@ import { Chip } from '../parts';
 import { NoteGlyph, PageGlyph, PauseGlyph, StopGlyph } from '../parts/glyphs';
 import { SendThreadCard } from '../library/SendThreads';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
-import { clockTime, dateTitle, dayHeading, dayLabel, dayTitle, duration, type Translate } from './inboxLabels';
+import { clockTime, dateTitle, dayHeading, dayLabel, dayTitle, duration, stepTimeLabel, type Translate } from './inboxLabels';
 import { harnessModel } from './WorkItemAgents';
 import type { OpenFinding } from './WorkItemFindings';
 import { useNow } from './useNow';
@@ -47,7 +47,8 @@ const HOUR = 60 * 60_000;
 function EntryMark({ entry, userInitials }: { entry: ActivityEntry; userInitials: string }) {
   const { type } = entry;
   if (type === 'ask') return <span className="factory-wi-event__dot" />;
-  if (type === 'comment' || type === 'todoComment') return <span className="factory-wi-event__avatar" aria-hidden="true">{userInitials}</span>;
+  if (type === 'noTicket' && !entry.byYou) return <Icon of={Check} size={12} />;
+  if (type === 'noTicket' || type === 'comment' || type === 'todoComment') return <span className="factory-wi-event__avatar" aria-hidden="true">{userInitials}</span>;
   const icon = {
     launch: SquareTerminal, finish: Check, stop: entry.type === 'stop' && entry.wroteNote ? PauseGlyph : StopGlyph, end: Power, finding: PageGlyph, description: NoteGlyph, created: CirclePlus,
   }[type];
@@ -135,6 +136,7 @@ function entryText(t: Translate, entry: ActivityEntry): ReactNode {
   const say = (key: string, agent: string, title?: string) =>
     withNames(t(key, { agent: AGENT_SLOT, title: TITLE_SLOT }), agent, { title });
   switch (entry.type) {
+    case 'noTicket': return withNames(t('workItemPage.activity.noTicket', { name: AGENT_SLOT }), entry.by);
     case 'ask': {
       const agent = agentName(t, entry.agent, entry.ask.agent_name);
       /* A draft PR ask names the branch it pushes and the repository it
@@ -213,7 +215,8 @@ export function ActivityList({ entries, models, onOpenFinding, full = false, use
     /* A to-do comment's words, which the view shows under its line. */
     const body = full && entry.type === 'todoComment' ? entry.comment.body : '';
     const text = entryText(t, entry);
-    const time = entryTime(t, entry.at, now, locale, full);
+    const time = entry.type === 'noTicket' ? (full ? clockTime(entry.at, locale) : stepTimeLabel(entry.at, now, locale))
+      : entryTime(t, entry.at, now, locale, full);
     /* The full date and time, on the time's hover. */
     const title = dateTitle(entry.at, locale);
     /* The card reads the time on the line, after the words; the view puts

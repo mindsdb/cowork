@@ -716,6 +716,11 @@
   margin: 0;
   color: var(--ink);
 }
+.factory-wi-props dd.factory-wi-props__ticket {
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  overflow-wrap: anywhere;
+}
 .factory-wi-props dd.factory-wi-props__none {
   color: var(--ink-3);
 }

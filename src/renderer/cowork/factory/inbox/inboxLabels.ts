@@ -167,7 +167,9 @@ export function stepLabel(t: Translate, entry: InboxEntry): string | null {
   const { agent, step } = entry.progress;
   const { state, work_kind: kind } = entry.item;
   const signedOff = state === 'done' && agent !== null && kind !== null && flowFor(kind).at(-1) === agent;
-  const stepText = signedOff ? t('progress.signedOff')
+  const skipped = agent === 'start_work' && step === 'create_ticket' && entry.item.no_ticket_at
+    && !entry.item.sources.some(source => source.provider === 'linear');
+  const stepText = signedOff ? t('progress.signedOff') : skipped ? t('asks.linear.noTicket', { ns: 'factory' })
     : step && step !== agent ? entry.progress.label ?? t('steps.' + step, { defaultValue: stepWords(step) }) : null;
   const shown = [agent && t('agents.' + agent), stepText].filter((part): part is string => Boolean(part));
   return shown.length ? shown.join(' · ') : null;

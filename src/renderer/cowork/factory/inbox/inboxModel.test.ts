@@ -873,6 +873,17 @@ describe('the snapshot', () => {
     });
   });
 
+  it('reads the optional no-ticket choice only as a timestamp and user together', () => {
+    const read = (fields: Record<string, unknown>) =>
+      parseInboxSnapshot({ ...fourGroups(), work_items: [{ ...workItem(1), ...fields }] }).work_items[0];
+    const choice = { no_ticket_at: '2026-12-04T10:13:00Z', no_ticket_by: 'owner' };
+    expect(read({}).no_ticket_at).toBeUndefined();
+    expect(read({ no_ticket_at: null, no_ticket_by: null }).no_ticket_at).toBeNull();
+    expect(read(choice)).toMatchObject(choice);
+    expect(() => read({ ...choice, no_ticket_by: null })).toThrow(MalformedBody);
+    expect(() => read({ ...choice, no_ticket_at: 'invalid' })).toThrow(MalformedBody);
+  });
+
   it("reads whether a work item's Linear ticket can still be created, and rejects a work item that doesn't say", () => {
     const read = (takesTicket: unknown) => parseInboxSnapshot({ ...fourGroups(), work_items: [{ ...workItem(1), takes_linear_ticket: takesTicket }] })
       .work_items[0].takes_linear_ticket;

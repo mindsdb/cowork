@@ -41,6 +41,11 @@ function draftKey(ask: Pick<FactoryAsk, 'project_id' | 'storeEpoch' | 'ask_id' |
   return JSON.stringify([ask.project_id, ask.storeEpoch ?? null, askProjectionKey(ask)]);
 }
 
+/* The sidecar's models count Unicode code points. */
+export function overLimit(text: string, max: number): boolean {
+  return text.length > max && Array.from(text).length > max;
+}
+
 /* What a ticket's draft belongs to, through every opening of the same
    proposal. The priority stays out, since the sidecar changes it on an open
    card when the work item's changes, and so does the session, since a Plan

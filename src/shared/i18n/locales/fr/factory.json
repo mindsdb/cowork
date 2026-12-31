@@ -449,8 +449,21 @@
       "subIssuesOf": "Sous-tickets de {issue}",
       "subIssuesBanner": "Visible par les autres · les sous-tickets",
       "waits": "Le ticket sera visible par les autres dans Linear. Sa création a donc besoin de vous, même en mode Auto.",
+      "noTicket": "Aucun ticket",
+      "skipHint": "Choisissez « Aucun ticket » pour continuer avec {agent}. Vous pourrez créer le ticket plus tard dans Propriétés.",
+      "later": {
+        "heading": "Créer un ticket Linear ?",
+        "connection": "Connexion · {connection}",
+        "share": "Si vous créez le ticket, les personnes qui y ont accès dans Linear pourront consulter les constats existants. Les modifications à venir seront synchronisées dans les deux sens, y compris celles des agents et de la bibliothèque.",
+        "stale": "Le brouillon ou la destination a changé. Fermez cette fiche et vérifiez la dernière version.",
+        "unavailable": "Vous ne pouvez pas créer de ticket Linear pour cet élément de travail.",
+        "setup": "Vérifiez le compte et l’équipe Linear dans les connexions du projet.",
+        "loadFailed": "Cowork n’a pas pu charger le brouillon approuvé. Fermez cette fiche et réessayez.",
+        "failed": "Cowork n’a pas pu confirmer la création. Vérifiez dans Linear si le ticket existe avant de réessayer.",
+        "syncFailed": "Le ticket est lié. Vérifiez l’état de la synchronisation dans Constats."
+      },
       "refusals": {
-        "linear_changed": "Cette carte n’est plus à jour. Choisissez « Pas maintenant », puis demandez à l’agent de l’afficher à nouveau.",
+        "linear_changed": "Cette carte n’est plus à jour. Demandez à l’agent d’afficher le dernier brouillon.",
         "linear_text_refused": "Cowork ne peut pas envoyer ce texte à Linear. Raccourcissez-le ou retirez tout ce qui ressemble à un mot de passe ou à une clé d’accès, puis réessayez."
       }
     },
@@ -556,6 +569,7 @@
       "create_ticket": "Ticket approuvé par vous",
       "create_sub_issues": "Sous-tickets approuvés par vous",
       "update_issue": "Mise à jour approuvée par vous",
+      "no_ticket": "Vous avez choisi « Aucun ticket »",
       "not_now": "Vous avez choisi « Pas maintenant »",
       "remembered": "Autorisé désormais par vous",
       "timeUp": "Délai écoulé",
@@ -2214,6 +2228,7 @@
       "allow_rule": "Plus demandé",
       "deny": "Refusé",
       "start": "Démarré",
+      "no_ticket": "Aucun ticket",
       "not_now": "Pas maintenant",
       "sign_off": "Validé",
       "send_back": "Renvoyé",

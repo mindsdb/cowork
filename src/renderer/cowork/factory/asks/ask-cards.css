@@ -529,8 +529,41 @@ body:not([data-theme="dark"]) .factory-ask__linear-preview dt { color: var(--ink
 }
 /* The editor already scrolls its own text. Keep the field's border and the
    helper below it visible when the window is short. */
-.factory-ask--linear .factory-ask__linear-preview:has(textarea) { max-height: none; overflow: visible; }
-.factory-ask--linear .factory-ask__linear-preview textarea { max-height: max(6rem, 28vh); }
+.factory-ask--linear .factory-ask__linear-preview:has(textarea) { max-height: none; overflow: visible; padding: 0; margin: 0; }
+/* Both the Plan card and the later confirmation display the entire signed
+   draft in the same editor. The narrow card gives wrapped text two more lines. */
+.factory-ask__linear-preview:has(textarea) {
+  font-size: 13px;
+  line-height: 1.45;
+  container-type: inline-size;
+}
+.factory-ask__linear-preview :is(input, textarea) {
+  padding: 7px 10px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.factory-ask__linear-preview input { height: auto; }
+.factory-ask__linear-preview textarea {
+  height: 155px;
+  max-height: max(6rem, 28vh);
+  resize: none;
+}
+@container (max-width: 360px) {
+  .factory-ask__linear-preview textarea { height: 194px; }
+}
+.factory-ask--linear:has(textarea) :is(.factory-ask__body, .factory-ask__rest) { gap: 8px; }
+@container (max-width: 380px) {
+  .factory-ask--linear:has(textarea) .code-decision-tray__actions { gap: 5px; }
+}
+.factory-ask--linear:has(textarea) .factory-ask__rest > .factory-ask__quiet { color: var(--ink-2); }
+.factory-ask--linear:has(textarea) .factory-ask__key,
+.factory-ticket-review .factory-ask__key {
+  margin-left: 4px;
+  opacity: .88;
+}
+.factory-ticket-review__draft { font-size: 13px; line-height: 1.45; }
+.factory-ticket-review__connection { font-size: 12px; line-height: 1.4; }
+.factory-ticket-review__share { padding-top: 10px; border-top: 1px solid var(--line-2); line-height: 1.5; }
 /* The lines a description's change removes or adds. The word above them says
    which, so the color and the bar only repeat it. */
 .factory-ask__linear-changed {

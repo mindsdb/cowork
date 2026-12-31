@@ -340,6 +340,12 @@ describe('stepLabel', () => {
     expect(label({ flow_step: 'build', agent_step: null })).toBe('Build');
   });
 
+  it('shows the choice while the last step is still Create the ticket', () => {
+    const plan = { flow_step: 'start_work', agent_step: 'create_ticket' } as const;
+    expect(label(plan)).toBe('Plan · Create the ticket');
+    expect(label({ ...plan, no_ticket_at: new Date(NOW).toISOString(), no_ticket_by: 'owner' })).toBe('Plan · No ticket');
+  });
+
   it("reads a step named as its agent once, as Answer's one step", () => {
     expect(label({ work_kind: 'general', flow_step: 'answer', agent_step: 'answer' })).toBe('Answer');
   });
