@@ -24,12 +24,13 @@ vi.mock('./cowork-home', () => ({
   coworkHome: () => '/home/u/.cowork',
   buildKind: () => 'prod',
 }));
+const sourceState = vi.hoisted(() => ({ overrides: [] as string[] }));
 vi.mock('./server-source', () => ({
   getChannel: () => 'pypi',
   getInstallSpec: () => ({
     channel: 'pypi',
     package: 'cowork-server>=0.26.7.27.3',
-    overrides: [],
+    overrides: sourceState.overrides,
   }),
   getMinServerVersion: () => '0.26.7.27.3',
 }));
@@ -41,11 +42,22 @@ vi.mock('./server-process', () => ({
 vi.mock('./server-updater', () => ({
   resolvePypiInstallTarget: vi.fn(async () => ({ version: '0.26.8.2.1', withArgs: [] })),
 }));
+/* The verdict on the home's uv the install check waits for
+ * (toolEnvironmentRefusal); private-files.test.ts covers it on a real
+ * filesystem. */
+const toolVerdict = vi.hoisted(() => ({ refusal: Promise.resolve(null) as Promise<Error | null>, home: null as Error | null }));
+vi.mock('./private-files', () => ({
+  toolEnvironmentRefusal: vi.fn(() => toolVerdict.refusal),
+  /* What the home's pass recorded against the sidecar's start
+   * (startRefusalOfHome), such as entries another account owns there. */
+  startRefusalOfHome: vi.fn(() => toolVerdict.home),
+}));
 
 import { IPC } from '../shared/ipc-channels';
 import { forgetServerCapability } from './server-process';
 import { resolvePypiInstallTarget } from './server-updater';
-import { runInstaller, inspectCoworkServerInstall } from './installer';
+import { runInstaller, inspectCoworkServerInstall, checkInstallStatus } from './installer';
+import { holdForHomePass } from './home-pass-gate';
 import { lockedServerInstallArgs } from './server-release-install';
 
 const EXT = process.platform === 'win32' ? '.exe' : '';
@@ -167,7 +179,25 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  sourceState.overrides = [];
   vi.clearAllMocks();
+});
+
+describe('runInstaller: uv overrides file', () => {
+  it('hands uv the overrides file and removes its folder once uv exits', async () => {
+    sourceState.overrides = ['anton-agent @ git+https://github.com/mindsdb/anton.git@feat/x'];
+    vi.mocked(fs.mkdtempSync).mockImplementation(((prefix: string) => `${prefix}test`) as never);
+    setupMachine({ uvProbed: true, toolListVersion: '0.26.8.2.1' });
+
+    await expect(runInstaller(fakeWindow().win)).resolves.toBe(true);
+
+    const folder = vi.mocked(fs.mkdtempSync).mock.results[0]?.value as string;
+    const install = vi.mocked(cp.spawn).mock.calls.at(-1);
+    expect((install?.[2] as { env?: NodeJS.ProcessEnv })?.env?.UV_OVERRIDE).toBe(path.join(folder, 'overrides.txt'));
+    expect(fs.rmSync).toHaveBeenCalledWith(folder, { recursive: true, force: true });
+    const removed = vi.mocked(fs.rmSync).mock.invocationCallOrder.at(-1) ?? 0;
+    expect(removed).toBeGreaterThan(vi.mocked(cp.spawn).mock.invocationCallOrder.at(-1) ?? Infinity);
+  });
 });
 
 describe('runInstaller — uv discovery scenarios', () => {
@@ -354,6 +384,39 @@ describe('runInstaller — failure and fallback scenarios', () => {
   });
 });
 
+/* The install sets no process umask: each step runs under the app's own
+ * umask, and uv builds the environment on the interpreters it manages, in no
+ * folder Cowork makes for them. fs is mocked here; the modes the install
+ * leaves outside the homes on a real filesystem are checked in
+ * cowork-home.outside-homes.test.ts. */
+describe.skipIf(process.platform === 'win32')('runInstaller: what it changes outside the homes', () => {
+  it('starts each step under the app’s own umask, and names uv no interpreter folder of its own', async () => {
+    const before = process.umask(0o002);
+    try {
+      const { spawnCalls } = setupMachine({ uvProbed: true, toolListVersion: '0.26.8.2.1' });
+      const step = vi.mocked(cp.spawn).getMockImplementation() as (...args: unknown[]) => cp.ChildProcess;
+      const spawnUmasks: string[] = [];
+      vi.mocked(cp.spawn).mockImplementation(((...args: unknown[]) => {
+        const umask = process.umask(0);
+        process.umask(umask);
+        spawnUmasks.push(umask.toString(8));
+        return step(...args);
+      }) as never);
+
+      await expect(runInstaller(fakeWindow().win)).resolves.toBe(true);
+
+      expect(spawnCalls.length).toBeGreaterThan(0);
+      expect(spawnUmasks).toEqual(spawnCalls.map(() => '2'));
+      const env = (vi.mocked(cp.spawn).mock.calls.at(-1)?.[2] as { env: NodeJS.ProcessEnv }).env;
+      expect({ preference: env.UV_PYTHON_PREFERENCE, folder: env.UV_PYTHON_INSTALL_DIR, bin: env.UV_PYTHON_INSTALL_BIN })
+        .toEqual({ preference: 'only-managed', folder: process.env.UV_PYTHON_INSTALL_DIR, bin: process.env.UV_PYTHON_INSTALL_BIN });
+      expect(process.umask(0o002)).toBe(0o002);
+    } finally {
+      process.umask(before);
+    }
+  });
+});
+
 describe('inspectCoworkServerInstall — binary candidate resolution', () => {
   // Regression: inspectCoworkServerInstall and server-process.getCoworkServerBin
   // used to disagree on where the binary may live. A prod Windows install whose
@@ -391,5 +454,88 @@ describe('inspectCoworkServerInstall — binary candidate resolution', () => {
     }) as never);
 
     await expect(inspectCoworkServerInstall()).resolves.toEqual({ installed: true, binary: legacyBin });
+  });
+});
+
+/* The home's first pass refuses the home, naming the entries, when another
+ * account owns an entry elsewhere in it, and removes the home's `uv` when
+ * another account could write it, so the install check looks for
+ * cowork-server only after that pass. */
+describe('installer startup gate', () => {
+  afterEach(() => {
+    holdForHomePass(Promise.resolve());
+    toolVerdict.refusal = Promise.resolve(null);
+    toolVerdict.home = null;
+  });
+
+  it('looks for cowork-server only once the home’s pass the boot step holds it for has finished', async () => {
+    let finishPass!: () => void;
+    holdForHomePass(new Promise<void>((resolve) => {
+      finishPass = resolve;
+    }));
+    vi.mocked(fs.existsSync).mockReturnValue(false);
+    vi.mocked(cp.execFile).mockImplementation(((_cmd: string, _args: string[], _opts: unknown, cb: (err: Error | null, stdout: string, stderr: string) => void) => {
+      cb(new Error('not found'), '', '');
+      return {} as never;
+    }) as never);
+
+    const status = checkInstallStatus();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(fs.existsSync).not.toHaveBeenCalled();
+
+    finishPass();
+    await expect(status).resolves.toEqual({ antonInstalled: false, serverDepsReady: false });
+    expect(fs.existsSync).toHaveBeenCalled();
+  });
+
+  /* The look runs uv against the home's uv, which a slow pass may not have
+   * judged yet. */
+  it('looks for cowork-server only once the verdict on the home’s uv is made', async () => {
+    let decide!: (refusal: Error | null) => void;
+    toolVerdict.refusal = new Promise<Error | null>((resolve) => {
+      decide = resolve;
+    });
+    vi.mocked(fs.existsSync).mockReturnValue(false);
+    vi.mocked(cp.execFile).mockImplementation(((_cmd: string, _args: string[], _opts: unknown, cb: (err: Error | null, stdout: string, stderr: string) => void) => {
+      cb(new Error('not found'), '', '');
+      return {} as never;
+    }) as never);
+
+    const status = checkInstallStatus();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(fs.existsSync).not.toHaveBeenCalled();
+
+    decide(null);
+    await expect(status).resolves.toEqual({ antonInstalled: false, serverDepsReady: false });
+    expect(fs.existsSync).toHaveBeenCalled();
+  });
+
+  /* The start refuses such a home, naming the entries; the installer would
+   * otherwise write a tool environment into it. */
+  it('never looks for cowork-server in a home whose pass found another account’s entries, and reports it installed, so the sidecar’s start names them', async () => {
+    toolVerdict.home = new Error('Another account owns /home/u/.cowork/projects/p/x in your Cowork folder');
+
+    await expect(checkInstallStatus()).resolves.toEqual({ antonInstalled: true, serverDepsReady: true });
+    expect(fs.existsSync).not.toHaveBeenCalled();
+    expect(cp.execFile).not.toHaveBeenCalled();
+  });
+
+  it.each(['home', 'uv'])('runs no installer commands when the %s check failed', async (failed) => {
+    const refusal = new Error('Check the permissions on this folder');
+    if (failed === 'home') toolVerdict.home = refusal;
+    else toolVerdict.refusal = Promise.resolve(refusal);
+    const { win, errors } = fakeWindow();
+    await expect(runInstaller(win)).resolves.toBe(false);
+    expect(errors).toContain(refusal.message);
+    expect(cp.execFile).not.toHaveBeenCalled();
+    expect(cp.spawn).not.toHaveBeenCalled();
+  });
+
+  it('never looks at a uv the verdict refuses, and reports it installed, so the sidecar’s start says why it won’t start', async () => {
+    toolVerdict.refusal = Promise.resolve(new Error('Another account could change /home/u/.cowork/uv'));
+
+    await expect(checkInstallStatus()).resolves.toEqual({ antonInstalled: true, serverDepsReady: true });
+    expect(fs.existsSync).not.toHaveBeenCalled();
+    expect(cp.execFile).not.toHaveBeenCalled();
   });
 });
