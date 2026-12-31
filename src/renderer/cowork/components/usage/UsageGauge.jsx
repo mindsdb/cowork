@@ -270,17 +270,17 @@ export function UsagePanel({ gauge, onManage, Title = 'div' }) {
             <LimitRow key={limit.window} limit={limit} gauge={gauge} copy={copy} />
           ))}
           {shownWindows(gauge.limits) && (
-            <div className="text-sm leading-[1.45] text-ink-3">{t('usageGauge.limitsExplained', { windows: shownWindows(gauge.limits) })}</div>
+            <div className="text-sm leading-normal text-ink-3">{t('usageGauge.limitsExplained', { windows: shownWindows(gauge.limits) })}</div>
           )}
         </div>
       )}
       {gauge.mixedBlocked && copy.showsMoney && (
-        <div className="mx-4 mb-3 py-2 px-2.5 rounded-lg bg-danger-bg text-danger-text text-sm leading-[1.45]">
+        <div className="mx-4 mb-3 py-2 px-2.5 rounded-lg bg-danger-bg text-danger-text text-sm leading-normal">
           {t(gauge.balanceUseOff ? 'usageGauge.mixedBlockedBalanceOffNote' : 'usageGauge.mixedBlockedNote', { model: copy.names(gauge.paidModels), other: copy.names(gauge.coveredModels) })}
         </div>
       )}
       {stops && gauge.cantPayKnown && copy.showsMoney && askLine && (
-        <div className="mx-4 mb-3 py-2 px-2.5 rounded-lg bg-warning-bg text-warning-text text-sm leading-[1.45]">
+        <div className="mx-4 mb-3 py-2 px-2.5 rounded-lg bg-warning-bg text-warning-text text-sm leading-normal">
           {t(askLine)}
         </div>
       )}
@@ -368,7 +368,7 @@ function GaugePopover({ gauge, from, onManage, side, align, renderTrigger }) {
       <Popover.Portal>
         <Popover.Positioner side={side} align={align} sideOffset={10} style={{ zIndex: 90 }}>
           <Popover.Popup
-            className="bg-surface rounded-[14px] shadow-sh-popup overflow-hidden outline-none font-body"
+            className="bg-surface rounded-xl shadow-sh-popup overflow-hidden outline-none font-body"
             style={{ width: 'min(300px, 92vw)' }}
           >
             {gauge.state === 'error' && <GaugeError Title={Popover.Title} />}
@@ -401,13 +401,12 @@ export function UsageGaugeRail({ onManage }) {
       side="right"
       align="end"
       renderTrigger={({ label, open }) => (
-        <button
-          type="button"
-          className={`icon-btn sidebar-rail__btn usage-gauge__rail-btn [-webkit-app-region:no-drag]${open ? ' !bg-surface-2' : ''}`}
+        <Button variant="subtle" size="lg" icon
+          className={`sidebar-rail__btn usage-gauge__rail-btn [-webkit-app-region:no-drag]${open ? ' !bg-surface-2' : ''}`}
           aria-label={label}
         >
           <GaugeIcon gauge={gauge} />
-        </button>
+        </Button>
       )}
     />
   );
@@ -435,8 +434,8 @@ export function UsageGaugeBar({ onManage }) {
         side="top"
         align="start"
         renderTrigger={({ label, open }) => (
-          <button
-            type="button"
+          <Button
+            variant="menu-item"
             className={`usage-gauge__bar [-webkit-app-region:no-drag]${open ? ' bg-surface-2' : ''}`}
             aria-label={label}
           >
@@ -453,7 +452,7 @@ export function UsageGaugeBar({ onManage }) {
               />
             )}
             {sub && <span className="text-sm text-ink-3 truncate w-full text-left">{sub}</span>}
-          </button>
+          </Button>
         )}
       />
     </div>

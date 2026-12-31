@@ -1,3 +1,4 @@
+import Button from '../ui/Button';
 // react-markdown `code` slot replacement. Adapted from mdb-ai/MarkdownCode.
 // Behaviours:
 //   - ```chartjs <full Chart.js config> → render the chart inline (parsed
@@ -79,9 +80,7 @@ function CodeBlockCard({ highlighted, raw, overflowCue = false }) {
     <div className="anton-code-block" data-language={highlighted.language}>
       <div className="anton-code-block-header">
         <span className="anton-code-block-lang">{isPlaintext ? '' : highlighted.language}</span>
-        <button
-          type="button"
-          className="anton-code-block-copy"
+        <Button variant="subtle" size="xs" icon className="anton-code-block-copy"
           data-copy-code=""
           aria-label={isPlaintext ? t('markdown.copyCode') : t('markdown.copyLanguageCode', { language: highlighted.language })}
         >
@@ -97,7 +96,7 @@ function CodeBlockCard({ highlighted, raw, overflowCue = false }) {
               MarkdownContent mutates this span's textContent, which
               is what the live region picks up. */}
           <span className="anton-code-block-copy-label" aria-live="polite">{t('markdown.copy')}</span>
-        </button>
+        </Button>
       </div>
       <CodeBlockPre overflowCue={overflowCue} source={raw}>
         <code

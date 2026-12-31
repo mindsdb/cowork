@@ -89,20 +89,18 @@ export function MentionMenu({
   const { t } = useTranslation('code');
   if (items.length === 0) return null;
   return (
-    <div className="code-slash-menu code-mention-menu" role="listbox" aria-label={t('mentionMenu.ariaLabel')}>
+    <div className="code-slash-menu code-mention-menu" role="listbox" /* ds-ignore: caret @ autocomplete; the textarea keeps focus and drives the keys */ aria-label={t('mentionMenu.ariaLabel')}>
       {items.slice(0, 8).map((reference, index) => (
-        <button
+        <Button variant="menu-item"
           key={reference.path}
-          type="button"
           role="option"
           aria-selected={index === selectedIndex}
-          className={index === selectedIndex ? 'is-selected' : ''}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => onChoose(reference)}
         >
           <code>@</code>
           <span><strong>{reference.name}</strong><small>{reference.path}</small></span>
-        </button>
+        </Button>
       ))}
     </div>
   );

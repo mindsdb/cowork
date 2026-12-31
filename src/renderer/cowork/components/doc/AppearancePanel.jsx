@@ -52,7 +52,7 @@ function ColourField({ label, value, autoLabel, disabled, autoValue, onPreview, 
   return (
     <label className="doc-appearance__colour">
       <span className="doc-appearance__swatch" data-auto={value ? undefined : 'true'} style={value ? { background: value } : undefined}>
-        <input ref={ref} type="color" aria-label={label} defaultValue={value || '#000000'} disabled={disabled}
+        <input /* ds-ignore: a colour input takes only a hex value */ ref={ref} type="color" aria-label={label} defaultValue={value || '#000000'} disabled={disabled}
           // Auto opens the picker on the colour the page shows now.
           onFocus={(e) => { if (!value) e.currentTarget.value = autoValue(); }}
           onBlur={() => { onPreview(null); onDone(); }} />
@@ -174,15 +174,15 @@ function AppearancePanel({ theme, disabled = false, onApply, onPreview, autoColo
       <div className="doc-appearance__head">
         <span className="doc-appearance__title">{t('appearance.button')}</span>
         <Tooltip content={t('appearance.close')}>
-          <button type="button" className="doc-iconbtn" aria-label={t('appearance.close')} onClick={onClose}>
+          <Button variant="subtle" size="sm" icon className="doc-iconbtn" aria-label={t('appearance.close')} onClick={onClose}>
             <Icon of={X} size={16} />
-          </button>
+          </Button>
         </Tooltip>
       </div>
       <div className="doc-appearance__caption">{t('appearance.themes')}</div>
       <div className="doc-appearance__tiles" role="group" aria-label={t('appearance.themes')}>
         {tiles.map((tile) => (
-          <button key={tile.key} type="button" className="doc-appearance__tile" aria-label={tileName(tile)}
+          <Button key={tile.key} variant="preview" className="doc-appearance__tile" aria-label={tileName(tile)}
             aria-pressed={tile.key === selectedKey} disabled={off}
             style={{
               fontFamily: FONT_STACKS[tile.theme.font],
@@ -193,7 +193,7 @@ function AppearancePanel({ theme, disabled = false, onApply, onPreview, autoColo
             }}>
             <span className="doc-appearance__sample" aria-hidden="true">{t('appearance.sample')}</span>
             <span className="doc-appearance__tile-name" aria-hidden="true">{tileName(tile)}</span>
-          </button>
+          </Button>
         ))}
       </div>
       <hr className="doc-appearance__divider" />

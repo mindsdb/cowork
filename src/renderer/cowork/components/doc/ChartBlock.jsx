@@ -15,7 +15,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChartArea, ChartBar, ChartBarStacked, ChartColumn, ChartLine, ChartPie, Table2 } from 'lucide-react';
 import { Icon } from '../ui/Icon';
-import { Menu, Tooltip } from '../ui';
+import { Button, Menu, Tooltip } from '../ui';
 import { ToggleGroup } from '../ui/ToggleGroup';
 import EditableText from './EditableText';
 import TableBlock from './TableBlock';
@@ -286,7 +286,7 @@ function SourceData({ table, columns, editable, onOps, onShowTable }) {
     <div className="doc-chart__data">
       <div className="doc-chart__sub">
         {t('chart.editsTable')}{' '}
-        <button type="button" className="doc-chart__link" onClick={() => onShowTable?.(table.id)}>{t('chart.showTable')}</button>
+        <Button variant="link" onClick={() => onShowTable?.(table.id)}>{t('chart.showTable')}</Button>
       </div>
       <TableBlock block={tableOfSource(table, columns)} editable={editable} fixedColumns
         onOps={(ops) => (ops.some((op) => takesName(table, op)) ? false : onOps(ops))} />
@@ -358,9 +358,9 @@ export default function ChartBlock({ block, tab, editable, locked, onOps, onShow
               const name = t(`chart.kind.${k.id}`);
               return (
                 <Tooltip key={k.id} content={name}>
-                  <button type="button" className="doc-iconbtn" aria-label={name} aria-pressed={kind === k.id} onClick={() => setKind(k.id)}>
+                  <Button variant="subtle" size="sm" icon className="doc-iconbtn" aria-label={name} aria-pressed={kind === k.id} onClick={() => setKind(k.id)}>
                     <Icon of={k.icon} size={16} />
-                  </button>
+                  </Button>
                 </Tooltip>
               );
             })}
@@ -398,7 +398,7 @@ export default function ChartBlock({ block, tab, editable, locked, onOps, onShow
             <div className="mt-2">
               <Menu
                 ariaLabel={t('chart.drawFrom')}
-                trigger={<button type="button" className="doc-addbtn"><Icon of={Table2} size={14} /> {t('chart.useTable')}</button>}
+                trigger={<Button variant="subtle" size="sm"><Icon of={Table2} size={14} /> {t('chart.useTable')}</Button>}
                 items={tablesHere.map((tbl, i) => ({
                   key: tbl.id,
                   label: t('chart.tableOption', { number: i + 1, columns: tbl.columns.map((c) => c.name).slice(0, 4).join(', ') }),

@@ -1,5 +1,5 @@
 import Ico from './Icons';
-import { Tooltip } from './ui';
+import { Button, Tooltip } from './ui';
 import { useAppHeaderSlots } from './appHeader';
 
 // The content column's share of the window's top band; the sidebar heads its
@@ -16,9 +16,9 @@ export default function AppTitlebar({ onOpenDrawer = null, openDrawerLabel = '',
       {onOpenDrawer && (
         <div className="app-titlebar__lead">
           <Tooltip content={shortcut ? `${openDrawerLabel}  (${shortcut})` : openDrawerLabel}>
-            <button type="button" className="icon-btn" onClick={onOpenDrawer} aria-label={openDrawerLabel}>
+            <Button variant="subtle" icon onClick={onOpenDrawer} aria-label={openDrawerLabel}>
               {Ico.sidebarExpandRight(16)}
-            </button>
+            </Button>
           </Tooltip>
         </div>
       )}

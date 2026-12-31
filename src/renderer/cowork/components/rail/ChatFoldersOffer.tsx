@@ -1,12 +1,12 @@
+import clsx from 'clsx';
 // The web build's "Working folders" section: the same heading, add button and
 // empty row the desktop app shows (ChatFoldersSection), in the same place.
 // The browser can't reach a folder on the computer, so both open the offer
 // of the desktop app instead of a folder picker.
 
 import { useState } from 'react';
-import clsx from 'clsx';
 import Ico from '../Icons';
-import { Tooltip } from '../ui';
+import { Button, Tooltip } from '../ui';
 import DesktopOfferModal, { DesktopTag } from '../DesktopOfferModal';
 import { useTranslation } from '../../../lib/i18n';
 
@@ -20,8 +20,7 @@ export function ChatFoldersOffer() {
           {t('rail.workingFolders.title')}
         </span>
         <Tooltip content={t('rail.workingFolders.add')}>
-          <button
-            type="button"
+          <Button variant="subtle" size="xxs" icon
             aria-label={t('rail.workingFolders.add')}
             aria-haspopup="dialog"
             onClick={() => setOpen(true)}
@@ -32,23 +31,17 @@ export function ChatFoldersOffer() {
             )}
           >
             {Ico.plus(14)}
-          </button>
+          </Button>
         </Tooltip>
       </div>
-      <button
-        type="button"
+      <Button variant="subtle" size="sm" block className="rail-empty-action"
         aria-haspopup="dialog"
         onClick={() => setOpen(true)}
-        className={clsx(
-          'flex items-center gap-2 px-1 py-1 rounded-card-row',
-          'text-sm text-ink-4 hover:text-ink hover:bg-surface-2',
-          'cursor-pointer bg-transparent border-0 text-left',
-        )}
       >
         <span className="text-ink-4 inline-flex flex-none">{Ico.folder(14)}</span>
         <span className="flex-1">{t('rail.workingFolders.emptyHint')}</span>
         <DesktopTag />
-      </button>
+      </Button>
       <DesktopOfferModal
         feature={open ? 'local_folder' : null}
         entry="chat_context"

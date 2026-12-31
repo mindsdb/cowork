@@ -88,7 +88,7 @@ function PreviewErrorsPopover({ errors, onDismiss }) {
         <Popover.Portal>
           <Popover.Positioner side="bottom" align="end" sideOffset={8} style={{ zIndex: 90 }}>
             <Popover.Popup
-              className="bg-surface rounded-[14px] shadow-sh-popup overflow-hidden outline-none font-body"
+              className="bg-surface rounded-xl shadow-sh-popup overflow-hidden outline-none font-body"
               style={{ width: 'min(400px, 92vw)' }}
             >
               <Popover.Title className="s-h3 m-0 py-3 px-4 border-b border-t-0 border-x-0 border-solid border-line">
@@ -106,7 +106,7 @@ function PreviewErrorsPopover({ errors, onDismiss }) {
                       key={index}
                       className="py-1.5 border-b border-t-0 border-x-0 border-solid border-line last:border-b-0"
                     >
-                      <span className="block text-sm leading-[1.45] text-danger [overflow-wrap:anywhere]">
+                      <span className="block text-sm leading-normal text-danger [overflow-wrap:anywhere]">
                         {error.message}
                       </span>
                       {kind && (

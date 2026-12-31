@@ -1,3 +1,4 @@
+import Button from './ui/Button';
 // Inline image thumbnail for chat attachments — shared by the composer's
 // pending-attachment strip and by sent user-turn bubbles. Without it,
 // image attachments render as a generic icon+name chip and never show
@@ -47,7 +48,7 @@ export function AttachmentThumbnail({
     display: 'inline-flex',
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: cover ? 6 : 12,
+    borderRadius: cover ? 'var(--r)' : 'var(--r-12)',
     overflow: 'hidden',
     border: '1px solid var(--line, rgba(0,0,0,0.1))',
     background: 'var(--surface-2, rgba(0,0,0,0.04))',
@@ -57,7 +58,7 @@ export function AttachmentThumbnail({
 
   let inner;
   if (failed) {
-    inner = <span style={{ display: 'inline-flex', padding: cover ? 0 : 14 }}>{Ico.image(cover ? 16 : 20)}</span>;
+    inner = <span style={{ display: 'inline-flex', padding: cover ? 0 : 'var(--space-3)' }}>{Ico.image(cover ? 16 : 20)}</span>;
   } else if (src) {
     inner = (
       <img
@@ -76,14 +77,14 @@ export function AttachmentThumbnail({
   if (onOpen) {
     return (
       <Tooltip content={alt || t('attachmentThumbnail.open')}>
-        <button
-          type="button"
+        <Button
+          variant="preview"
           onClick={onOpen}
           aria-label={alt ? t('attachmentThumbnail.openNamed', { name: alt }) : t('attachmentThumbnail.open')}
-          style={{ ...frameStyle, padding: 0, cursor: 'pointer' }}
+          style={frameStyle}
         >
           {inner}
-        </button>
+        </Button>
       </Tooltip>
     );
   }

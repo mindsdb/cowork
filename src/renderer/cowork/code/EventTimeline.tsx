@@ -493,7 +493,7 @@ function WorkedSummary({ label, children }: { label: string; children: () => Rea
     <Collapsible
       variant="inline"
       title={label}
-      className="my-3.5"
+      className="my-4"
       triggerClassName="pointer-events-none w-full rounded-none border-b border-solid border-line pb-2.5 [&>*]:pointer-events-auto"
       panelClassName="pt-px [&>:last-child]:!mb-0"
     >

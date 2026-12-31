@@ -121,32 +121,17 @@ export function ScratchpadModal({ open, onClose, steps = [], focusStepId = null 
           onClose={onClose}
         />
 
-        {/* Tab strip — only when more than one pad. Inline styles via
-            CSS variables (instead of Tailwind utility classes) so the
-            tab chrome inherits the same dark / light theming the rest
-            of the modals use; the previous Tailwind `bg-accent/15`
-            etc. didn't have dark-mode partners and rendered as too-
-            saturated stripes against the navy surface. */}
         {tabs.length > 1 && (
-          <ModalToolbar flush style={{ padding: '0 8px', gap: 2, overflowX: 'auto' }}>
+          <ModalToolbar flush style={{ padding: '0 var(--space-2)', gap: 'var(--space-0-5)', overflowX: 'auto' }}>
             {tabs.map((t) => {
               const active = t.id === activeTabId;
               return (
-                <button
+                <Button
                   key={t.id}
-                  type="button"
+                  variant="tab"
                   onClick={() => setActiveTabId(t.id)}
-                  className="relative inline-flex items-center gap-2 shrink-0 py-2.5 px-3 bg-transparent border-0 cursor-pointer font-[family-name:var(--font-display)] text-sm font-medium tracking-[0] [transition:color_var(--dur-hover)_ease]"
-                  // Colour is active-state driven; the hover tint only applies to
-                  // inactive tabs, so it stays a conditional JS handler rather
-                  // than a CSS :hover (which can't see `active`).
-                  style={{ color: active ? 'var(--ink)' : 'var(--ink-3)' }}
-                  onMouseOver={(e) => {
-                    if (!active) e.currentTarget.style.color = 'var(--ink-2)';
-                  }}
-                  onMouseOut={(e) => {
-                    if (!active) e.currentTarget.style.color = 'var(--ink-3)';
-                  }}
+                  className="scratchpad-tab"
+                  aria-pressed={active}
                 >
                   <span className="overflow-hidden text-ellipsis whitespace-nowrap max-w-[180px]" title={t.name}>{t.name}</span>
                   <Badge
@@ -155,9 +140,9 @@ export function ScratchpadModal({ open, onClose, steps = [], focusStepId = null 
                     className="min-w-[18px] justify-center tabular-nums"
                   >{t.cells.length}</Badge>
                   {active && (
-                    <span aria-hidden className="absolute left-2 right-2 bottom-[-1px] h-[2px] rounded-[1px] bg-accent" />
+                    <span aria-hidden className="absolute left-2 right-2 -bottom-px h-[2px] rounded-full bg-accent" />
                   )}
-                </button>
+                </Button>
               );
             })}
           </ModalToolbar>

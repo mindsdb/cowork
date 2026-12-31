@@ -171,13 +171,13 @@ export default function CustomMcpDetailSection({ connection, onDisconnect, confi
   return (
     <>
       <div className="section-label mb-2">{t('customMcp.detail.server')}</div>
-      <div className="mb-5 flex flex-col gap-1 rounded-lg border border-solid border-line py-3 px-3.5">
+      <div className="mb-5 flex flex-col gap-1 rounded-lg border border-solid border-line py-3 px-3">
         <div className="text-sm font-medium text-ink">{summary?.label || connection.user_label || connection.name}</div>
         {serverUrl && <div className="break-all text-sm text-ink-3">{serverUrl}</div>}
       </div>
 
       <div className="section-label mb-2">{t('customMcp.detail.tools')}</div>
-      <div className="mb-5 flex flex-col gap-2.5 rounded-lg border border-solid border-line py-3 px-3.5">
+      <div className="mb-5 flex flex-col gap-2.5 rounded-lg border border-solid border-line py-3 px-3">
         <div className="text-sm leading-normal text-ink-3">{t('customMcp.detail.toolsIntro')}</div>
         {tools === null && <Spinner className="text-ink-3" />}
         {toolsError && <Alert variant="warning">{toolsError}</Alert>}
@@ -214,7 +214,7 @@ export default function CustomMcpDetailSection({ connection, onDisconnect, confi
 
       <div className="mb-5 flex flex-col gap-2.5">
         {loginHosts && (
-          <div className="flex flex-col gap-2 rounded-lg border border-solid border-line py-3 px-3.5" role="group" aria-label={t('customMcp.confirmHosts')}>
+          <div className="flex flex-col gap-2 rounded-lg border border-solid border-line py-3 px-3" role="group" aria-label={t('customMcp.confirmHosts')}>
             <p className="m-0 text-sm text-ink">{t('customMcp.confirmHosts')}</p>
             <ul className="m-0 list-disc pl-5 text-sm font-medium text-ink">
               {loginHosts.map((loginHost) => <li key={loginHost}>{loginHost}</li>)}

@@ -63,9 +63,9 @@ export function BrowserFrame({ hint = null, actions = null, below = null, footer
     >
         {resizer}
         {dock && !collapsed && (
-          <button type="button" className="browser-panel__dock-min" aria-label={t('browser.minimize')} onClick={dock.onToggle}>
+          <Button variant="default" icon size="lg" className="browser-panel__dock-min" aria-label={t('browser.minimize')} onClick={dock.onToggle}>
             <span className="browser-panel__minus" aria-hidden="true" />
-          </button>
+          </Button>
         )}
         {(!dock || collapsed) && (
         <header

@@ -101,7 +101,7 @@ export function CommandStatus({ className, ...rest }: ComponentProps<'div'>) {
 export function CommandFooter({ className, ...rest }: ComponentProps<'div'>) {
   return (
     <div
-      className={cn('flex items-center gap-3.5 px-4 py-2 text-sm text-ink-4 bg-surface-2 select-none', className)}
+      className={cn('flex items-center gap-3 px-4 py-2 text-sm text-ink-4 bg-surface-2 select-none', className)}
       {...rest}
     />
   );

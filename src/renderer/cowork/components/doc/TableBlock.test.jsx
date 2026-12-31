@@ -155,7 +155,7 @@ describe('row options', () => {
     const wrap = rule('.doc-table-wrap');
     expect(wrap).toMatch(/overflow-x: auto/);
     expect(wrap).toMatch(/padding-left: var\(--doc-row-handle\)/);
-    expect(wrap).toMatch(/margin: 10px 0 10px calc\(-1 \* var\(--doc-row-handle\)\)/);
+    expect(wrap).toMatch(/margin: var\(--space-2-5\) 0 var\(--space-2-5\) calc\(-1 \* var\(--doc-row-handle\)\)/);
     expect(rule('.doc-row-menu')).toMatch(/left: calc\(2px - var\(--doc-row-handle\)\)/);
     // The outline is the frame's: on the scroll box it would draw round the handles.
     expect(wrap).not.toMatch(/border/);

@@ -89,7 +89,7 @@ export function CitationChip({ source }) {
                 data-testid="citation-popover"
                 onPointerEnter={(event) => { if (event.pointerType === 'mouse') clear(); }}
                 onPointerLeave={hoverOut}
-                className="flex flex-col gap-1.5 rounded-[14px] bg-surface px-3.5 py-3 font-body shadow-sh-popup outline-none"
+                className="flex flex-col gap-1.5 rounded-[14px] bg-surface px-4 py-3 font-body shadow-sh-popup outline-none"
                 style={{ width: 'max-content', maxWidth: 'min(360px, 92vw)' }}
               >
                 <Popover.Title className="m-0 flex min-w-0 items-center gap-1.5 text-xs font-normal text-ink-3">

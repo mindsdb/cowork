@@ -4,7 +4,7 @@
 // there instead (LockedGutter).
 import { ArrowDown, ArrowUp, ClipboardCopy, Copy, GripVertical, LoaderCircle, Plus, Trash2 } from 'lucide-react';
 import { Icon } from '../ui/Icon';
-import { Menu } from '../ui';
+import { Button, Menu } from '../ui';
 import { BLOCK_ICONS, TONE_ICONS } from './blockIcons';
 import { blockMenu } from './blockMenu';
 import { useTranslation } from '../../../lib/i18n';
@@ -41,14 +41,14 @@ export default function BlockGutter({ label, open, onOpenChange, onAdd, items })
   const { t } = useTranslation('docs');
   return (
     <div className="doc-gutter" data-open={open} contentEditable={false}>
-      <button type="button" className="doc-gutter__btn" aria-label={t('block.addBelow', { block: label })} onClick={onAdd}>
+      <Button variant="subtle" size="xxs" icon aria-label={t('block.addBelow', { block: label })} onClick={onAdd}>
         <Icon of={Plus} size={14} />
-      </button>
+      </Button>
       <Menu
         open={open}
         onOpenChange={onOpenChange}
         ariaLabel={t('block.optionsMenu')}
-        trigger={<button type="button" className="doc-gutter__btn" aria-label={t('block.options', { block: label })}><Icon of={GripVertical} size={14} /></button>}
+        trigger={<Button variant="subtle" size="xxs" icon aria-label={t('block.options', { block: label })}><Icon of={GripVertical} size={14} /></Button>}
         items={items}
       />
     </div>

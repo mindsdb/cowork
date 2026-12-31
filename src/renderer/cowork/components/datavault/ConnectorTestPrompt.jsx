@@ -31,7 +31,7 @@ function PrivateHostQuestion({ host }) {
   return (
     <div className="flex flex-col gap-2">
       <div className="s-h3">{t('dataVault.connectionTest.privateTitle')}</div>
-      <div className="text-sm text-ink-2 leading-[1.55]">
+      <div className="text-sm text-ink-2 leading-normal">
         {t('dataVault.connectionTest.privateBody', {
           product: productName('Cowork'),
           request: REQUEST_TOKEN,
@@ -53,7 +53,7 @@ function TestPreview({ preview }) {
   return (
     <div className="flex flex-col gap-2">
       <div className="s-h3">{t('dataVault.connectionTest.previewTitle')}</div>
-      <div className="text-sm text-ink-2 leading-[1.55]">
+      <div className="text-sm text-ink-2 leading-normal">
         {t('dataVault.connectionTest.previewBody', { product: productName('Cowork') })}
       </div>
       <div className="flex flex-col gap-1">
@@ -78,7 +78,7 @@ export function ConnectorTestPrompt({ pending, busy = false, error = '', onAllow
   const { t } = useTranslation('library');
   const approval = pending.kind === 'approval';
   return (
-    <div className="flex flex-col gap-3.5 font-[family-name:var(--font-body)] py-3.5 px-0">
+    <div className="flex flex-col gap-3 font-[family-name:var(--font-body)] py-3 px-0">
       {approval ? <PrivateHostQuestion host={pending.host || {}} /> : <TestPreview preview={pending.preview || {}} />}
       {error && <Alert variant="danger">{error}</Alert>}
       <div className="flex justify-end gap-2">

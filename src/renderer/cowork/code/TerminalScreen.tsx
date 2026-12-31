@@ -1,3 +1,4 @@
+import { terminalFontSize } from '../lib/terminalFontSize';
 import { useEffect, useRef } from 'react';
 import {
   codingApi,
@@ -81,7 +82,7 @@ export function TerminalScreen({
           allowProposedApi: true,
           cursorBlink: true,
           fontFamily: 'var(--font-mono, ui-monospace, monospace)',
-          fontSize: 12.5,
+          fontSize: terminalFontSize(),
           scrollback: 100_000,
           theme: terminalTheme(),
         });

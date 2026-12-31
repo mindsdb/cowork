@@ -33,7 +33,7 @@ export function MobilePushPrompt({ controller }: { controller: MobilePushControl
         zIndex: 1000,
         display: 'flex',
         flexDirection: 'column',
-        gap: 10,
+        gap: 'var(--space-2-5)',
       }}
     >
       <div>

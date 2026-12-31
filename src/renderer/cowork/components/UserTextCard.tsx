@@ -19,12 +19,12 @@ export function UserTextCard({ message, id, conversationId }: { message: string;
       data-testid="user-text-card"
       className="w-full overflow-hidden rounded-xl border border-[var(--line)] bg-[color-mix(in_srgb,var(--ink)_2.5%,var(--surface))]"
     >
-      <div className="flex items-center gap-2 border-b border-[var(--line)] py-1.5 pl-3.5 pr-2 text-13">
+      <div className="flex items-center gap-2 border-b border-[var(--line)] py-1.5 pl-4 pr-2 text-13">
         <span className="flex-none font-medium text-ink">{t('scratchpad.output')}</span>
         <span className="min-w-0 flex-1 truncate text-ink-3">{note}</span>
         <CopyButton text={text} label={`${t('figure.copy')}: ${t('scratchpad.output')}`} />
       </div>
-      <div className="px-3.5 py-2.5">
+      <div className="px-4 py-2.5">
         {/* Long lines scroll here, outside the fold, which would hide the scrollbar. */}
         <div className="overflow-x-auto">
           <div className={verbatim ? 'w-max min-w-full' : undefined}>

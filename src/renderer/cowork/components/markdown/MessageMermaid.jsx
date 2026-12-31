@@ -7,7 +7,7 @@ import { diagnostic } from '../../../../shared/diagnostics';
 
 import { useEffect, useState } from 'react';
 import { ChartErrorState, ChartLoadingState } from './ChartStates';
-import { useThemeVersion } from './MessageChart';
+import { useThemeVersion } from '../../hooks/useThemeVersion';
 import { drawMermaid } from './drawMermaid';
 import { readChartTheme } from './utils';
 

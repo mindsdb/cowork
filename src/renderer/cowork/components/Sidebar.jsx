@@ -1,3 +1,4 @@
+import Button from './ui/Button';
 import { PLATFORM_UI } from '../../lib/deployment';
 import { cn } from '../lib/cn';
 import { useEffect, useRef, useState } from 'react';
@@ -53,7 +54,7 @@ const UPDATE_TONE_CLASS = {
 function NavItem({ icon, label, tooltip, active, onClick, badge, comingSoon, elementRef }) {
   const { t } = useTranslation('shell');
   const row = (
-    <button
+    <Button variant="menu-item"
       ref={elementRef}
       className={`nav-item${active ? ' active' : ''}`}
       onClick={comingSoon ? undefined : onClick}
@@ -73,7 +74,7 @@ function NavItem({ icon, label, tooltip, active, onClick, badge, comingSoon, ele
       {comingSoon && (
         <Badge variant="muted" size="xs">{t('sidebar.soon')}</Badge>
       )}
-    </button>
+    </Button>
   );
   return tooltip ? <Tooltip content={tooltip} side="right">{row}</Tooltip> : row;
 }
@@ -88,17 +89,16 @@ const AGENT_ROUTES = new Set(['memory', 'skills']);
 function RailButton({ icon, label, tooltip, active = false, primary = false, onClick, elementRef, disabled = false }) {
   return (
     <Tooltip content={tooltip || label} side="right">
-      <button
+      <Button variant="subtle" size="lg" icon
         ref={elementRef}
-        type="button"
-        className={`icon-btn sidebar-rail__btn [-webkit-app-region:no-drag]${active ? ' active' : ''}${primary ? ' sidebar-rail__btn--primary' : ''}`}
+        className={`sidebar-rail__btn [-webkit-app-region:no-drag]${active ? ' active' : ''}${primary ? ' sidebar-rail__btn--primary' : ''}`}
         onClick={onClick}
         disabled={disabled}
         aria-label={label}
         aria-current={active ? 'page' : undefined}
       >
         {icon}
-      </button>
+      </Button>
     </Tooltip>
   );
 }
@@ -137,13 +137,12 @@ function RailMoreMenu({ items, notices, active = false }) {
       tooltip={t('sidebar.more')}
       items={all}
       trigger={(
-        <button
-          type="button"
-          className={`icon-btn sidebar-rail__btn sidebar-rail__more [-webkit-app-region:no-drag]${active ? ' active' : ''}`}
+        <Button variant="subtle" size="lg" icon
+          className={`sidebar-rail__btn sidebar-rail__more [-webkit-app-region:no-drag]${active ? ' active' : ''}`}
           aria-label={t('sidebar.more')}
         >
           {Ico.more(16)}
-        </button>
+        </Button>
       )}
     />
   );
@@ -161,9 +160,8 @@ function RailBrand({ logo, onExpand, expandTooltip, notices }) {
   return (
     <div className="sidebar-rail__brand">
       <Tooltip content={expandTooltip} side="right">
-        <button
-          type="button"
-          className="icon-btn sidebar-rail__btn sidebar-rail__brand-btn [-webkit-app-region:no-drag]"
+        <Button variant="subtle" size="lg" icon
+          className="sidebar-rail__btn sidebar-rail__brand-btn [-webkit-app-region:no-drag]"
           onClick={onExpand}
           disabled={typeof onExpand !== 'function'}
           aria-label={t('sidebar.expand')}
@@ -172,7 +170,7 @@ function RailBrand({ logo, onExpand, expandTooltip, notices }) {
             {logo ? <img src={logo} alt="" /> : <ProviderIcon maker="mindshub" size={20} />}
           </span>
           <span className="sidebar-rail__brand-expand" aria-hidden="true">{Ico.sidebarExpandRight(16)}</span>
-        </button>
+        </Button>
       </Tooltip>
       {unread > 0 && (
         <Menu
@@ -187,9 +185,9 @@ function RailBrand({ logo, onExpand, expandTooltip, notices }) {
           ariaLabel={t('notices.title')}
           items={noticeMenu.items}
           trigger={(
-            <button type="button" className="sidebar-rail__inbox [-webkit-app-region:no-drag]" aria-label={noticeMenu.label}>
-              {badgeText(unread)}
-            </button>
+            <Button variant="badge" className="sidebar-rail__inbox [-webkit-app-region:no-drag]" aria-label={noticeMenu.label}>
+              <span>{badgeText(unread)}</span>
+            </Button>
           )}
         />
       )}
@@ -276,7 +274,7 @@ function RecentItem({ task, onClick, projects, onPin, onUnpin, onRename, onDelet
           className="flex-1 min-w-0"
         />
       ) : (
-      <button className={`recent-item${selected ? ' is-selected' : ''} relative flex-1 min-w-0`} onClick={onClick} aria-label={task.title}>
+      <Button variant="menu-item" className={`recent-item${selected ? ' is-selected' : ''} relative flex-1 min-w-0`} onClick={onClick} aria-label={task.title}>
         <span className={`recent-row__title flex-1 min-w-0${showKebab && !slotAtRest ? ' is-clipped' : ''}`}>
           {task.title || t('recents.untitled')}
           {/* Schedule-group entries — append a muted "· N runs"
@@ -326,13 +324,13 @@ function RecentItem({ task, onClick, projects, onPin, onUnpin, onRename, onDelet
             role="button"
             aria-label={t('sidebar.taskMenu')}
             onClick={openMenu}
-            className="absolute right-0 top-1/2 -translate-y-1/2 inline-flex w-[22px] h-[22px] items-center justify-center text-ink-3 rounded-[5px] cursor-pointer hover:bg-surface-2 hover:text-ink [transition:opacity_var(--dur-hover)_ease,background_var(--dur-hover)_ease,color_var(--dur-hover)_ease]"
+            className="absolute right-0 top-1/2 -translate-y-1/2 inline-flex w-[22px] h-[22px] items-center justify-center text-ink-3 rounded-md cursor-pointer hover:bg-surface-2 hover:text-ink [transition:opacity_var(--dur-hover)_ease,background_var(--dur-hover)_ease,color_var(--dur-hover)_ease]"
             style={{ opacity: showKebab ? 1 : 0, pointerEvents: showKebab ? 'auto' : 'none' }}
           >
             {Ico.moreVert(14)}
           </span>
         </span>
-      </button>
+      </Button>
       )}
 
       <TaskMenu
@@ -812,14 +810,14 @@ export default function Sidebar({
       <div className="app-sidebar__head" style={{ paddingLeft: lightsInset }}>
         {canToggle && (
           <Tooltip content={popout ? toggleLabel : `${toggleLabel}  (${shortcut('B')})`}>
-            <button
-              type="button"
-              className="icon-btn"
+            <Button
+              variant="subtle"
+              icon
               onClick={onToggleCollapsed}
               aria-label={toggleLabel}
             >
               {Ico.sidebarCollapseLeft(16)}
-            </button>
+            </Button>
           </Tooltip>
         )}
         {/* The mobile app has its own tabs, and no Code. */}
@@ -865,8 +863,8 @@ export default function Sidebar({
               emphasis, and the shortcut waits in the tooltip rather than
               sitting on the row as a badge. */}
           <Tooltip content={shortcut('N')}>
-            <button
-              type="button"
+            <Button
+              variant="menu-item"
               className="nav-item anton-sidebar__new-task"
               onClick={codeRoute ? onNewCodingTask : onNewTask}
             >
@@ -874,7 +872,7 @@ export default function Sidebar({
               <span className="nav-row__label flex-1 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">
                 {codeRoute ? t('sidebar.newCodeTask') : t('sidebar.newTask')}
               </span>
-            </button>
+            </Button>
           </Tooltip>
         </div>
 
@@ -1018,13 +1016,12 @@ export default function Sidebar({
           // hovered or the link has focus, as before ENG-5106.
           aside={(
             <Tooltip content={t('sidebar.viewAllTasks')}>
-              <button
-                type="button"
+              <Button variant="link" size="xxs"
                 onClick={() => onNavigate?.('tasks')}
-                className="ml-2 cursor-pointer bg-transparent border-0 p-0 font-[family-name:var(--font-body)] text-xs normal-case text-ink-3 hover:text-accent opacity-0 group-hover/header:opacity-100 focus-visible:opacity-100 [transition:opacity_var(--dur-hover)_ease,color_var(--dur-hover)_ease]"
+                className="ml-2 normal-case opacity-0 group-hover/header:opacity-100 focus-visible:opacity-100"
               >
                 {t('sidebar.viewAll')}
-              </button>
+              </Button>
             </Tooltip>
           )}
           triggerClassName="section-label"
@@ -1056,14 +1053,12 @@ export default function Sidebar({
             <div role="alert" className="px-2.5 py-3 text-xs text-ink-2">
               <div>{t('sidebar.loadFailed')}</div>
               {onRetryTasks && (
-                <button
-                  type="button"
+                <Button variant="link" size="xxs"
                   onClick={onRetryTasks}
-                  className="mt-1 bg-transparent border-0 p-0 underline cursor-pointer text-xs"
-                  style={{ color: 'inherit' }}
+                  className="mt-1 !text-inherit"
                 >
                   {t('loadStatus.retry')}
-                </button>
+                </Button>
               )}
             </div>
           )}
@@ -1148,23 +1143,21 @@ export default function Sidebar({
                   version: updateBanner.version,
                   step: updateBanner.debInstaller ? debInstallStep(updateBanner.version, sharedTranslator('app')) : t('sidebar.update.openToUpdate'),
                 })}>
-                  <button
-                    type="button"
+                  <Button
+                    variant="menu-item"
                     onClick={() => onUpdateAction?.(updateBanner.action)}
-                    className="flex-1 flex items-center gap-2 bg-transparent border-0 p-0 m-0 cursor-pointer text-left font-[inherit]"
+                    className="update-banner-action flex-1 min-w-0"
                   >
                     {dot}{label}{action}
-                  </button>
+                  </Button>
                 </Tooltip>
                 <Tooltip content={t('ui.toast.dismiss')}>
-                  <button
-                    type="button"
+                  <Button variant="subtle" size="xxs" icon
                     onClick={onDismissUpdate}
-                    aria-label={t('sidebar.update.dismiss')}
-                    className="bg-transparent border-0 py-0 px-0.5 m-0 cursor-pointer text-ink-3 text-base leading-none shrink-0"
+                    aria-label={t('sidebar.update.dismiss')} className="shrink-0"
                   >
                     ×
-                  </button>
+                  </Button>
                 </Tooltip>
               </div>
             );
@@ -1172,14 +1165,14 @@ export default function Sidebar({
 
           // One clickable pill; an in-flight download/install renders it disabled.
           const pill = (
-            <button
-              type="button"
+            <Button
+              variant="menu-item"
               onClick={updateBanner.action ? () => onUpdateAction?.(updateBanner.action) : undefined}
               disabled={updateBanner.disabled}
-              className={`${box} font-[inherit] cursor-pointer disabled:cursor-default [transition:background_var(--dur-hover)_ease]`}
+              className={`${box} update-banner [transition:background_var(--dur-hover)_ease]`}
             >
               {dot}{label}{action}
-            </button>
+            </Button>
           );
           // A `hint` says how the update lands without a click (ENG-2764).
           return updateBanner.hint
@@ -1217,10 +1210,10 @@ export default function Sidebar({
           {showsStatusPill && (
             <div className="anton-sidebar__footer-row">
               <Tooltip content={t('sidebar.status.details')}>
-                <button
-                  type="button"
+                <Button
+                  variant="menu-item"
                   className={
-                    'backend-status-control is-clickable flex-1 [-webkit-app-region:no-drag]' +
+                    'backend-status-control flex-1 [-webkit-app-region:no-drag]' +
                     (serverBusy ? ' is-busy' : '')
                   }
                   onClick={onShowServerHelp}
@@ -1240,11 +1233,11 @@ export default function Sidebar({
                       <span className="status-text__faded">{t('sidebar.status.offline')}</span>
                     )}
                   </span>
-                </button>
+                </Button>
               </Tooltip>
               {!accountUser && (
                 <Tooltip content={t('sidebar.settings')}>
-                  <button
+                  <Button variant="subtle" size="xxs" icon
                     ref={workspaceReturnFocusRef}
                     type="button"
                     className={'anton-sidebar__footer-btn shrink-0 [-webkit-app-region:no-drag]' + (settingsActive ? ' is-on' : '')}
@@ -1252,7 +1245,7 @@ export default function Sidebar({
                     aria-label={t('sidebar.settings')}
                   >
                     {Ico.settings(14)}
-                  </button>
+                  </Button>
                 </Tooltip>
               )}
               {!accountUser && displayButton}
@@ -1268,7 +1261,8 @@ export default function Sidebar({
                   buttonRef={workspaceReturnFocusRef}
                 />
               ) : (
-                <button
+                <Button
+                  variant="menu-item"
                   ref={workspaceReturnFocusRef}
                   className={'anton-sidebar__footer-settings flex-1 min-w-0 [-webkit-app-region:no-drag]' + (settingsActive ? ' is-on' : '')}
                   onClick={() => onNavigate('settings')}
@@ -1276,7 +1270,7 @@ export default function Sidebar({
                 >
                   <span className="inline-flex shrink-0">{Ico.settings(14)}</span>
                   <span>{t('sidebar.settings')}</span>
-                </button>
+                </Button>
               )}
               {displayButton}
             </div>

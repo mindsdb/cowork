@@ -1,3 +1,4 @@
+import Button from './cowork/components/ui/Button';
 import { useState } from 'react';
 import { Alert } from './cowork/components/ui/Alert';
 import Ico from './cowork/components/Icons';
@@ -61,15 +62,13 @@ export function ShellOsCappedNotice({ verdict, onDismiss, topOffset = 12 }: Shel
       >
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <span className="flex-1 min-w-[200px]">{notice.body}</span>
-          <button
-            type="button"
+          <Button variant="subtle" size="xxs" icon
             onClick={handleDismiss}
             aria-label={label}
             title={label}
-            className="bg-transparent border-0 p-0.5 m-0 cursor-pointer text-inherit opacity-70 hover:opacity-100 leading-none"
           >
             {Ico.close ? Ico.close() : '×'}
-          </button>
+          </Button>
         </div>
       </Alert>
     </div>

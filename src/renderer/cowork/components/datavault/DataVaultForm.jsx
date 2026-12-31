@@ -97,12 +97,12 @@ function FieldInput({ field, value, onChange, disabled, inputRef }) {
   const masked = isMaskedField(field);
   const baseStyle = {
     width: '100%', boxSizing: 'border-box',
-    padding: '8px 10px', borderRadius: 7,
+    padding: 'var(--space-2) var(--space-2-5)', borderRadius: 'var(--r-8)',
     background: 'var(--surface-2)',
     border: '1px solid var(--line)',
     color: 'var(--ink)',
     fontFamily: masked ? FONT_MONO : FONT_BODY,
-    fontSize: 13,
+    fontSize: 'var(--text-13)',
     outline: 'none',
     opacity: disabled ? 0.6 : 1,
   };
@@ -380,7 +380,7 @@ export function DataVaultForm({
   // submit, which would only earn a duplicate-name refusal.
   if (spec._datasource_pending) {
     return (
-      <div className="flex flex-col gap-3.5 font-[family-name:var(--font-body)] py-3.5 px-0">
+      <div className="flex flex-col gap-3 font-[family-name:var(--font-body)] py-3 px-0">
         <div className="flex items-start gap-3">
           <span className="inline-grid place-items-center w-[36px] h-[36px] rounded-card-row text-ink-2"
             style={{ background: 'color-mix(in srgb, var(--ink-4) 14%, var(--surface))', border: '1px solid var(--line)' }}
@@ -411,7 +411,7 @@ export function DataVaultForm({
   // one, so its stored form is not offered; the agent has to build it again.
   if (spec._needs_rebuild && !spec._is_success) {
     return (
-      <div className="flex flex-col gap-3.5 font-[family-name:var(--font-body)] py-3.5 px-0">
+      <div className="flex flex-col gap-3 font-[family-name:var(--font-body)] py-3 px-0">
         <Alert variant="info">{t('dataVault.needsRebuild.body')}</Alert>
         <div className="flex justify-end">
           <Button variant="subtle" onClick={() => onAction?.({ id: 'dismiss', kind: 'cancel' })}>{t('dataVault.needsRebuild.close')}</Button>
@@ -426,7 +426,7 @@ export function DataVaultForm({
   // close (×) or the single "Close" action below.
   if (spec._is_success) {
     return (
-      <div className="flex flex-col gap-3.5 font-[family-name:var(--font-body)] py-3.5 px-0">
+      <div className="flex flex-col gap-3 font-[family-name:var(--font-body)] py-3 px-0">
         <div className="flex items-start gap-3">
           <span
             className="inline-grid place-items-center w-[36px] h-[36px] rounded-card-row"
@@ -591,7 +591,7 @@ export function DataVaultForm({
   };
 
   return (
-    <div className="flex flex-col gap-3.5 font-[family-name:var(--font-body)]">
+    <div className="flex flex-col gap-3 font-[family-name:var(--font-body)]">
       {/* Header — logo + title + subtitle */}
       {/* Header — logo + title only. The subtitle (`spec.subtitle`)
           is intentionally NOT rendered here: the chat above already
@@ -622,7 +622,7 @@ export function DataVaultForm({
               {t('skillModal.label')}
             </label>
             {userLabelRequired && (
-              <span aria-hidden="true" className="text-sm text-danger ml-[3px]">*</span>
+              <span aria-hidden="true" className="text-sm text-danger ml-1">*</span>
             )}
           </div>
           <Input
@@ -712,7 +712,7 @@ export function DataVaultForm({
                 <label className="text-sm text-ink-3 font-medium">
                   {f.label || f.name}
                   {f.required && !isSkipped && (
-                    <span className="text-danger ml-[3px]">*</span>
+                    <span className="text-danger ml-1">*</span>
                   )}
                 </label>
                 {/* Every field is skippable by default. The user may
@@ -727,13 +727,10 @@ export function DataVaultForm({
                     database form posts straight to the relay, so no
                     agent ever reads the skipped set there. */}
                 {f.skipable !== false && !isLocked && !spec._cloud_datasource && (
-                  <button
-                    type="button"
+                  <Button variant="subtle" size="xs"
                     onClick={() => isSkipped ? updateField(f.name, values[f.name] ?? '') : skipField(f.name)}
                     disabled={busy}
-                    className="bg-transparent border-0 p-0 text-xs text-ink-4"
-                    style={{ cursor: busy ? 'not-allowed' : 'pointer' }}
-                  >{isSkipped ? t('dataVault.unskip') : t('dataVault.skip')}</button>
+                  >{isSkipped ? t('dataVault.unskip') : t('dataVault.skip')}</Button>
                 )}
               </div>
               {!isSkipped && (
@@ -746,7 +743,7 @@ export function DataVaultForm({
                 />
               )}
               {isSkipped && (
-                <div className="px-2.5 py-2 rounded-[7px] bg-surface-2 border border-dashed border-line-2 text-ink-4 text-sm font-[family-name:var(--font-body)] italic">{t('dataVault.skipped')}</div>
+                <div className="px-2.5 py-2 rounded-lg bg-surface-2 border border-dashed border-line-2 text-ink-4 text-sm font-[family-name:var(--font-body)] italic">{t('dataVault.skipped')}</div>
               )}
               {(requiredErrors[f.name] || f.error) && !isSkipped && (
                 <div className="text-sm text-danger">{requiredErrors[f.name] || f.error}</div>
@@ -805,20 +802,17 @@ export function DataVaultForm({
               catch { window.open(m.help_url, '_blank', 'noreferrer'); }
             }
           };
-          const sharedClass = 'py-1 px-0 text-sm font-medium text-accent bg-transparent border-0 cursor-pointer font-[inherit] no-underline hover:underline';
           return hasHowTo ? (
-            <button
-              type="button"
+            <Button variant="link" size="sm"
               onClick={onClick}
-              className={sharedClass}
-            >{t('dataVault.howToLink')}</button>
+            >{t('dataVault.howToLink')}</Button>
           ) : (
             <a
               href={m.help_url}
               target="_blank"
               rel="noopener noreferrer"
               onClick={onClick}
-              className={sharedClass}
+              className="py-1 text-sm font-medium text-accent underline"
             >{t('dataVault.howToLink')}</a>
           );
         })()}
@@ -896,20 +890,19 @@ function BrowserInstead({ spec, busy, onUseBrowser }) {
   if (!url || !onUseBrowser) return null;
   const name = providerNameFromSpec(spec);
   return (
-    <button
-      type="button"
+    <Button variant="default" block
       disabled={busy}
       onClick={() => onUseBrowser({ name, url })}
-      className="flex items-center gap-3 w-full text-left px-3.5 py-2.5 rounded-[10px] bg-transparent border border-dashed border-line-2 text-ink font-[family-name:var(--font-body)] min-w-0 cursor-pointer disabled:cursor-not-allowed hover:bg-surface-2"
+      className="connection-choice"
     >
       <span className="text-ink-3 inline-flex" aria-hidden>{Ico.globe(16)}</span>
       <span className="flex flex-col gap-0.5 min-w-0">
         <span className="font-medium text-13">{t('dataVault.browserInstead.title')}</span>
-        <span className="text-sm text-ink-3 leading-[1.35]">
+        <span className="text-sm text-ink-3 leading-snug">
           {t('dataVault.browserInstead.help', { name })}
         </span>
       </span>
-    </button>
+    </Button>
   );
 }
 
@@ -956,41 +949,29 @@ function MethodPicker({ spec, methods, onPick, onAuthorize, busy, onUseBrowser }
     };
     return (
       <div className="flex flex-col gap-1.5">
-        <button
-          type="button"
+        <Button variant="tinted" block
           disabled={busy}
           onClick={onHeroClick}
-          className="flex items-center gap-3 w-full text-left px-3.5 py-3 rounded-[10px] text-ink font-[family-name:var(--font-body)] min-w-0 outline-none"
-          style={{
-            background: 'color-mix(in srgb, var(--accent) 12%, var(--surface))',
-            border: '1px solid color-mix(in srgb, var(--accent) 45%, transparent)',
-            cursor: busy ? 'not-allowed' : 'pointer',
-            transition: 'transform var(--dur-hover) ease, background var(--dur-hover) ease, border-color var(--dur-hover) ease',
-          }}
-          onMouseOver={(e) => { if (!busy) e.currentTarget.style.transform = 'translateY(-1px)'; }}
-          onMouseOut={(e) => { e.currentTarget.style.transform = 'translateY(0)'; }}
-          onFocus={(e) => { e.currentTarget.style.boxShadow = '0 0 0 2px var(--accent)'; }}
-          onBlur={(e) => { e.currentTarget.style.boxShadow = 'none'; }}
+          className="connection-choice"
         >
           <FormLogo logo={spec?.logo} logoUrl={spec?.logo_url} color={spec?.logo_color} connectorId={spec?._connector_id || spec?.engine} />
           <span className="flex flex-col gap-0.5 min-w-0 flex-[1_1_auto] [overflow-wrap:anywhere] [word-break:break-word]">
-            <span className="font-semibold text-[14.5px] text-ink">
+            <span className="font-semibold text-base text-ink">
               {busy ? t('datasource.working') : label}
             </span>
             {helper && !busy && (
-              <span className="text-sm font-normal text-ink-3 leading-[1.35]">
+              <span className="text-sm font-normal text-ink-3 leading-snug">
                 {helper}
               </span>
             )}
           </span>
-        </button>
+        </Button>
         {hasHelp && (
           hasHowTo ? (
-            <button
-              type="button"
+            <Button variant="link" size="sm"
               onClick={handleHelp}
-              className="self-start text-sm text-accent bg-transparent border-0 p-0 cursor-pointer font-medium font-[inherit] no-underline hover:underline"
-            >{t('dataVault.howToLink')}</button>
+              className="self-start"
+            >{t('dataVault.howToLink')}</Button>
           ) : (
             <a
               href={hero.help_url}
@@ -1051,7 +1032,7 @@ function MethodPicker({ spec, methods, onPick, onAuthorize, busy, onUseBrowser }
             // can't push the card past the panel's edge. Suspenders:
             // `[overflow-wrap:anywhere]` on the description handles the
             // line-breaking.
-            className="flex flex-col items-stretch text-left gap-1.5 px-3.5 py-3 rounded-[9px] text-ink font-[family-name:var(--font-body)] outline-none min-w-0"
+            className="flex flex-col items-stretch text-left gap-1.5 px-3 py-3 rounded-lg text-ink font-[family-name:var(--font-body)] outline-none min-w-0"
             style={{
               background: m.recommended
                 ? 'color-mix(in srgb, var(--accent) 8%, var(--surface))'
@@ -1090,22 +1071,21 @@ function MethodPicker({ spec, methods, onPick, onAuthorize, busy, onUseBrowser }
               // blows out the card's width. `[overflow-wrap:anywhere]`
               // lets the browser break mid-token where needed; `min-w-0`
               // on the parent card unlocks shrink below intrinsic width.
-              <div className="text-sm text-ink-3 leading-[1.45] [overflow-wrap:anywhere] [word-break:break-word] min-w-0">{m.description}</div>
+              <div className="text-sm text-ink-3 leading-normal [overflow-wrap:anywhere] [word-break:break-word] min-w-0">{m.description}</div>
             )}
             {hasHelp && (
               hasHowTo ? (
-                <button
-                  type="button"
+                <Button variant="link" size="sm"
                   onClick={handleHelp}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
                       e.stopPropagation();
                     }
                   }}
-                  className="self-start mt-0.5 text-sm text-accent bg-transparent border-0 p-0 cursor-pointer font-medium font-[inherit] no-underline hover:underline"
+                  className="self-start mt-0.5"
                 >
                   {t('dataVault.howToLink')}
-                </button>
+                </Button>
               ) : (
                 <a
                   href={m.help_url}

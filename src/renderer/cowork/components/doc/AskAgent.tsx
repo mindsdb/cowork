@@ -1,6 +1,7 @@
 // "Edit with agent": what the person wants changed (or written) at the blocks
 // they picked, sent to the chat with the quote. A comment on those blocks
 // (`target.mode` 'comment') is written in the same box, in the inbox's words.
+import Button from '../ui/Button';
 import { useState } from 'react';
 import FloatPanel from './FloatPanel';
 import type { AnchorRect } from './menuOps';
@@ -23,10 +24,10 @@ export default function AskAgent({ target, onSubmit, onCancel }: {
     ? tArtifacts('comments.composer.placeholder')
     : t(target.mode === 'write' ? 'ask.placeholderWrite' : 'ask.placeholderChange');
   return (
-    <FloatPanel rect={target.rect || FALLBACK_RECT} gap={8} className="doc-float doc-ask" role="dialog" aria-label={label}>
+    <FloatPanel rect={target.rect || FALLBACK_RECT} gap={8} className="doc-float doc-ask" role="dialog" /* ds-ignore: non-modal box beside the blocks */ aria-label={label}>
       {target.quote && <div className="doc-ask__quote">{target.quote}</div>}
       <div className="doc-ask__row">
-        <input
+        <input /* ds-ignore: doc field; .field-input would restyle it */
           className="doc-ask__input"
           autoFocus
           aria-label={comment ? label : t('ask.request')}
@@ -39,9 +40,9 @@ export default function AskAgent({ target, onSubmit, onCancel }: {
           }}
           onBlur={() => setTimeout(() => !text && onCancel(), 150)}
         />
-        <button type="button" className="doc-float__btn doc-float__btn--agent" onMouseDown={(e) => e.preventDefault()} onClick={() => onSubmit(text)} disabled={!text.trim()}>
+        <Button variant="subtle" size="sm" className="doc-agent-action" onMouseDown={(e) => e.preventDefault()} onClick={() => onSubmit(text)} disabled={!text.trim()}>
           {comment ? tArtifacts('comments.composer.send') : t('ask.send')}
-        </button>
+        </Button>
       </div>
     </FloatPanel>
   );

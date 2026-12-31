@@ -65,8 +65,8 @@ describe('ModelSelect on a plan', () => {
     const useBalance = within(row).getByRole('button', { name: 'Use balance' });
     // The setting leads as the strong pill; Upgrade follows, quiet.
     expect(useBalance.compareDocumentPosition(upgrade) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(useBalance.className).toMatch(/font-semibold/);
-    expect(upgrade.className).not.toMatch(/font-semibold/);
+    expect(within(useBalance).getByText('Use balance')).toHaveClass('font-semibold');
+    expect(within(upgrade).getByText('Upgrade')).not.toHaveClass('font-semibold');
     await userEvent.click(useBalance);
     expect(new URL(hostSpies.openExternal.mock.calls.at(-1)[0]).searchParams.get('highlight')).toBe('balance-use');
     expect(analyticsSpies.trackBillingOpened).toHaveBeenCalledWith('balance_use_off');

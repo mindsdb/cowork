@@ -433,7 +433,7 @@ function ProjectDetail({
               className="flex items-center gap-1 min-w-0 flex-[1_1_0] [-webkit-app-region:no-drag]"
             >
               {editing ? (
-                <input
+                <input /* ds-ignore: inline-rename field sized to the crumb */
                   ref={renameInputRef}
                   type="text"
                   defaultValue={projectEditableName(project)}
@@ -471,9 +471,8 @@ function ProjectDetail({
                 </span>
               )}
               {!editing && !isReserved && !deleting && (
-                <button
+                <Button variant="subtle" size="xxs" icon
                   ref={kebabRef}
-                  type="button"
                   aria-label={t('projectsView.projectMenu')}
                   onClick={(e) => {
                     e.stopPropagation();
@@ -482,10 +481,10 @@ function ProjectDetail({
                   }}
                   onFocus={() => setActionFocused(true)}
                   onBlur={() => setActionFocused(false)}
-                  className={`project-action-trigger w-[22px] h-[22px] rounded-[5px] bg-transparent hover:bg-surface-2 border-0 text-ink-3 hover:text-ink inline-grid place-items-center shrink-0 cursor-pointer [-webkit-app-region:no-drag] [transition:opacity_var(--dur-hover)_ease,color_var(--dur-hover)_ease,background_var(--dur-hover)_ease] ${showKebab ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'}`}
+                  className={`project-action-trigger shrink-0 [-webkit-app-region:no-drag] [transition:opacity_var(--dur-hover)_ease,color_var(--dur-hover)_ease,background_var(--dur-hover)_ease] ${showKebab ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'}`}
                 >
                   {Ico.moreVert(14)}
-                </button>
+                </Button>
               )}
             </div>
           </div>
@@ -519,10 +518,10 @@ function ProjectDetail({
           onDelete={() => onDelete?.(project)}
         />
 
-        <div data-scroll="true" className="titlebar-fade titlebar-fade--page row-start-2 min-h-0 overflow-y-auto overflow-x-hidden px-8 max-sm:px-3.5 max-sm:pt-4 pb-[60px] bg-transparent [-webkit-app-region:no-drag]">
+        <div data-scroll="true" className="titlebar-fade titlebar-fade--page row-start-2 min-h-0 overflow-y-auto overflow-x-hidden px-8 max-sm:px-4 max-sm:pt-4 pb-[60px] bg-transparent [-webkit-app-region:no-drag]">
           {/* Composer caps itself at --composer-max-width (640px by default);
               widen it to match the task list below. */}
-          <div className="max-w-[720px] mx-auto flex flex-col gap-7 [--composer-max-width:720px]">
+          <div className="max-w-[720px] mx-auto flex flex-col gap-6 [--composer-max-width:720px]">
             {access && (
               <ProjectSharedNotice
                 project={project}

@@ -100,15 +100,14 @@ export function WorkItemPicker({
             autoFocus
           />
 
-          <div className="code-work-picker__results" role="listbox" aria-label={t('workItemPicker.resultsAriaLabel', { provider: providerName })}>
+          <div className="code-work-picker__results" role="listbox" /* ds-ignore: inline result list under a field-styled search; Command would restyle both */ aria-label={t('workItemPicker.resultsAriaLabel', { provider: providerName })}>
             {loading && <div className="code-work-picker__message" role="status">{t('workItemPicker.finding')}</div>}
             {!loading && error && <div className="code-work-picker__message is-error" role="alert">{error}</div>}
             {!loading && !error && items.length === 0 && (
               <div className="code-work-picker__message">{query.trim() ? t('workItemPicker.noMatches') : t('workItemPicker.noAssigned')}</div>
             )}
             {!loading && !error && items.map((item) => (
-              <button
-                type="button"
+              <Button variant="menu-item"
                 role="option"
                 aria-selected="false"
                 key={`${item.provider}:${item.url}`}
@@ -121,7 +120,7 @@ export function WorkItemPicker({
                   <small>{[item.external_id, item.state, item.assignee].filter(Boolean).join(' · ')}</small>
                 </span>
                 <time>{compactAge(item.updated_at)}</time>
-              </button>
+              </Button>
             ))}
           </div>
 

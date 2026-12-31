@@ -79,15 +79,14 @@ export default function DecisionModelSettingsGroup({
     if (!embedded) return <SettingsGroup title={t('decisionModel.title')}>{rows}</SettingsGroup>;
     return (
       <>
-        <button
-          type="button"
-          className="inline-flex items-center gap-1 self-start mt-1 px-0 py-1 border-0 bg-transparent text-sm text-ink-3 hover:text-ink cursor-pointer"
+        <Button variant="subtle" size="sm"
+          className="self-start mt-1"
           aria-expanded={expanded}
           onClick={() => setExpanded((v) => !v)}
         >
           {expanded ? t('decisionModel.showLess') : t('decisionModel.showMore')}
           <ChevronDown size={14} aria-hidden="true" className={expanded ? 'rotate-180' : ''} />
-        </button>
+        </Button>
         {expanded && rows}
       </>
     );

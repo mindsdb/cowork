@@ -89,7 +89,7 @@ function AudienceValue({ skill, orgName, teamsState: teamsProp }) {
     <Popover.Root>
       <Popover.Trigger
         aria-label={t('skillDetail.audienceAriaLabel', { names: compact })}
-        className="inline-flex min-w-0 max-w-full cursor-pointer items-center gap-1 rounded-md border-0 bg-transparent p-0 font-body text-13 leading-[20px] text-ink-2 hover:text-ink hover:underline hover:decoration-line hover:underline-offset-[3px] focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"
+        className="inline-flex min-w-0 max-w-full cursor-pointer items-center gap-1 rounded-md border-0 bg-transparent p-0 font-body text-13 leading-snug text-ink-2 hover:text-ink hover:underline hover:decoration-line hover:underline-offset-[3px] focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"
         data-testid="skill-audience-summary"
       >
         <span className="truncate">{compact}</span>

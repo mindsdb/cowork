@@ -300,7 +300,7 @@ export function TaskTerminal({ sessionId, focusTerminalId = null, onClose }: { s
           {tabs.map((tab) => (
             <div key={tab.id} className={`code-terminal__tab${tab.id === selectedId ? ' is-active' : ''}`}>
               {renamingId === tab.id ? (
-                <input
+                <input /* ds-ignore: inline tab rename; field styling would break the tab bar */
                   autoFocus
                   aria-label={t('terminal.renameAriaLabel', { label: tab.label })}
                   value={renameValue}
@@ -321,8 +321,8 @@ export function TaskTerminal({ sessionId, focusTerminalId = null, onClose }: { s
                 />
               ) : (
                 <Tooltip content={t('terminal.renameHint')}>
-                  <button
-                    type="button"
+                  <Button
+                    variant="tab"
                     role="tab"
                     aria-selected={tab.id === selectedId}
                     aria-label={t('terminal.tabAriaLabel', { label: tab.label, status: statusLabel(tab) })}
@@ -333,7 +333,7 @@ export function TaskTerminal({ sessionId, focusTerminalId = null, onClose }: { s
                   >
                     <span className={`code-status-dot is-${tab.status === 'running' ? 'success' : tab.status === 'failed' ? 'danger' : 'neutral'}`} aria-hidden="true" />
                     <span>{tab.label}</span>
-                  </button>
+                  </Button>
                 </Tooltip>
               )}
               <Button

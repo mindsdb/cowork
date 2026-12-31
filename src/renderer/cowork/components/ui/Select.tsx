@@ -104,7 +104,7 @@ export const triggerVariants = cva(
 export function PickerMenuHeading({ children }: { children?: ReactNode }) {
   if (!children) return null;
   return (
-    <div className="px-3.5 pt-2 pb-1 text-xs font-semibold leading-[16px] text-ink-4 select-none">
+    <div className="px-3 pt-2 pb-1 text-xs font-semibold leading-[16px] text-ink-4 select-none">
       {children}
     </div>
   );
@@ -161,7 +161,7 @@ function renderOptions(options: readonly (SelectOption | null | undefined | fals
     if (Array.isArray(opt.options)) {
       return (
         <BaseSelect.Group key={opt.group ?? i}>
-          <BaseSelect.GroupLabel className="section-label pt-1.5 px-3.5 pb-0.5">
+          <BaseSelect.GroupLabel className="section-label pt-1.5 px-3 pb-0.5">
             {opt.group}
           </BaseSelect.GroupLabel>
           {renderOptions(opt.options)}

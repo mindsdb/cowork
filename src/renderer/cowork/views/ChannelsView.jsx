@@ -64,9 +64,9 @@ function ChannelAgentSelect() {
       <span className="channels-agent-label">{t('channels.agent.label')}</span>
       <div className="channels-agent-tabs" role="tablist" aria-label={t('channels.agent.label')}>
         {agent.options.map((o) => (
-          <button
+          <Button
             key={o}
-            type="button"
+            variant="subtle" size="xs"
             role="tab"
             aria-selected={o === agent.harness}
             className={`channels-agent-tab${o === agent.harness ? ' is-active' : ''}`}
@@ -74,7 +74,7 @@ function ChannelAgentSelect() {
             onClick={() => { if (o !== agent.harness) change(o); }}
           >
             {o}
-          </button>
+          </Button>
         ))}
       </div>
       <span className="channels-agent-hint">
@@ -394,9 +394,8 @@ export default function ChannelsView() {
               const st = statusByType[p.channel_type];
               const isSelected = p.channel_type === selected?.channel_type;
               return (
-                <button
+                <Button variant="menu-item"
                   key={p.channel_type}
-                  type="button"
                   className={`channels-list-item${isSelected ? ' is-active' : ''}`}
                   aria-current={isSelected || undefined}
                   onClick={() => setSelectedType(p.channel_type)}
@@ -411,7 +410,7 @@ export default function ChannelsView() {
                     configured={st?.configured}
                     orgReady={p.org_ready !== false}
                   />
-                </button>
+                </Button>
               );
             })}
           </nav>

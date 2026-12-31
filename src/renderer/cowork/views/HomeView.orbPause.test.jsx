@@ -37,8 +37,8 @@ const baseProps = {
 
 const paused = (testId) => screen.getByTestId(testId).dataset.paused === 'true';
 const bootOrb = () => paused('orb-64-thinking');
-const idleOrb = () => paused('orb-42-idle');
-const thinkingOrb = () => paused('orb-42-thinking');
+const idleOrb = () => paused('orb-40-idle');
+const thinkingOrb = () => paused('orb-40-thinking');
 const advance = (ms) => act(() => { vi.advanceTimersByTime(ms); });
 
 beforeEach(() => {

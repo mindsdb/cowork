@@ -196,7 +196,7 @@ export function ArtifactComparison({
   const afterLabel = isUnshared ? t('comparison.draftVersion') : labelOf(after, t('comparison.current'));
 
   return (
-    <div className="artifact-compare" role="dialog" aria-modal="true" aria-labelledby="artifact-compare-title">
+    <div className="artifact-compare" role="dialog" aria-modal="true" /* ds-ignore: overlay scoped to the viewer pane, not a window modal */ aria-labelledby="artifact-compare-title">
       <header className="artifact-compare-header">
         <div>
           <div className="artifact-compare-kicker">
@@ -218,17 +218,17 @@ export function ArtifactComparison({
         <div className="artifact-compare-header-actions">
           <ComparisonChangeNav index={jump.index} count={navCount} onStep={step} />
           {htmlComparison && (
-            <button
-              type="button"
-              className="artifact-compare-advanced"
+            <Button
+              variant="subtle"
+              size="sm"
               onClick={() => setShowSource((current) => !current)}
             >
               {showSource ? t('comparison.visual') : t('comparison.advanced')}
-            </button>
+            </Button>
           )}
-          <button type="button" aria-label={t('comparison.close')} onClick={close}>
+          <Button variant="subtle" size="sm" icon aria-label={t('comparison.close')} onClick={close}>
             {Ico.close(16)}
-          </button>
+          </Button>
         </div>
       </header>
       {documentSides ? (

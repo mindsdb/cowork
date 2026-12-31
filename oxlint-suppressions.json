@@ -1,9 +1,4 @@
 {
-  "src/renderer/cowork/App.jsx": {
-    "jsx-a11y/mouse-events-have-key-events": {
-      "count": 4
-    }
-  },
   "src/renderer/cowork/code/CodeCommandPalette.tsx": {
     "jsx-a11y/interactive-supports-focus": {
       "count": 1
@@ -109,9 +104,6 @@
   "src/renderer/cowork/components/Composer.jsx": {
     "jsx-a11y/interactive-supports-focus": {
       "count": 1
-    },
-    "jsx-a11y/mouse-events-have-key-events": {
-      "count": 2
     },
     "jsx-a11y/no-static-element-interactions": {
       "count": 2
@@ -236,11 +228,6 @@
       "count": 1
     }
   },
-  "src/renderer/cowork/components/datavault/DataVaultFormPanel.jsx": {
-    "jsx-a11y/mouse-events-have-key-events": {
-      "count": 6
-    }
-  },
   "src/renderer/cowork/components/doc/ChartBlock.jsx": {
     "jsx-a11y/no-noninteractive-element-interactions": {
       "count": 2
@@ -314,11 +301,6 @@
       "count": 1
     }
   },
-  "src/renderer/cowork/components/thinking/ScratchpadModal.jsx": {
-    "jsx-a11y/mouse-events-have-key-events": {
-      "count": 2
-    }
-  },
   "src/renderer/cowork/components/ui/Modal.tsx": {
     "jsx-a11y/mouse-events-have-key-events": {
       "count": 2
@@ -332,9 +314,6 @@
   "src/renderer/cowork/views/ArtifactsView.jsx": {
     "jsx-a11y/click-events-have-key-events": {
       "count": 1
-    },
-    "jsx-a11y/mouse-events-have-key-events": {
-      "count": 4
     },
     "jsx-a11y/no-static-element-interactions": {
       "count": 1

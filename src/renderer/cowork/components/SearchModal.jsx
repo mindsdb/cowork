@@ -5,7 +5,7 @@
 // first appearance, keeping each source's ranking inside its group.
 import { useEffect, useMemo, useState } from 'react';
 import Ico from './Icons';
-import { Command, CommandFooter, CommandGroup, CommandInput, CommandItem, CommandList, CommandStatus, Kbd, Tooltip } from './ui';
+import { Button, Command, CommandFooter, CommandGroup, CommandInput, CommandItem, CommandList, CommandStatus, Kbd, Tooltip } from './ui';
 import { Modal } from './ui/Modal';
 import { productName } from '../../lib/deploymentBrand';
 import { STOCK_PRODUCT_NAME } from '../../../shared/product-name';
@@ -90,7 +90,7 @@ export default function SearchModal({ open, onClose, onSearch, onSelect, recents
           leading={Ico.search(16)}
           trailing={(
             <Tooltip content={t('ui.modal.close')}>
-              <button type="button" className="mini-icon-btn" aria-label={t('ui.modal.close')} onClick={onClose}>{Ico.close(14)}</button>
+              <Button variant="subtle" size="xxs" icon aria-label={t('ui.modal.close')} onClick={onClose}>{Ico.close(14)}</Button>
             </Tooltip>
           )}
         />

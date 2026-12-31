@@ -35,7 +35,7 @@ export default function TextBlock({ block: b, edit, titleRef, editable, number, 
         </span>
       );
       return (
-        <div className={`doc-li ${b.done ? 'doc-li--done' : ''}`} style={{ paddingLeft: (b.indent || 0) * 24 }}>
+        <div className={`doc-li ${b.done ? 'doc-li--done' : ''}`} style={{ paddingLeft: `calc(${b.indent || 0} * var(--space-6))` }}>
           {mark}
           <EditableText {...edit} placeholder={t('block.kind.listItem')} ariaLabel={t(b.type === 'task' ? 'block.kind.task' : 'block.kind.listItem')} />
         </div>

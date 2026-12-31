@@ -157,8 +157,7 @@ export function CodeCommandPalette({
         onMouseEnter={() => onSelectedIndexChange(index)}
         onMouseDown={(event) => event.preventDefault()}
       >
-        <button
-          type="button"
+        <Button variant="menu-item"
           role="option"
           aria-selected={index === selected}
           className="code-command-palette__choose"
@@ -170,7 +169,7 @@ export function CodeCommandPalette({
             <small>{item.description}</small>
           </span>
           <em>{item.kind === 'skill' ? item.scope : item.argumentHint}</em>
-        </button>
+        </Button>
         {item.kind === 'skill' && (
           <Button
             size="xxs"
@@ -190,7 +189,7 @@ export function CodeCommandPalette({
     <div
       ref={paletteRef}
       className="code-command-palette"
-      role="listbox"
+      role="listbox" /* ds-ignore: composer autocomplete; the textarea keeps focus and drives the keys */
       aria-label={t('commandPalette.ariaLabel')}
       style={availableHeight ? { maxHeight: availableHeight } : undefined}
       onKeyDown={handleKeyDown}

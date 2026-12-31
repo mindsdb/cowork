@@ -3,7 +3,7 @@
 // shared, on hover) once someone else can open it, "Share" otherwise.
 
 import { forwardRef } from 'react';
-import { Tooltip } from '../ui';
+import { Button, Tooltip } from '../ui';
 import { shareStateIcon } from '../ShareStateLabel';
 import { useTranslation } from '../../../lib/i18n';
 
@@ -27,20 +27,19 @@ export const ShareTrigger = forwardRef<HTMLButtonElement, ShareTriggerProps>(fun
   const { t } = useTranslation('artifacts');
   return (
     <Tooltip content={shared && !disabled ? hint : null}>
-      <button
+      <Button size="sm"
         ref={ref}
-        type="button"
         onClick={onClick}
         disabled={disabled}
         title={disabled ? (disabledReason || undefined) : undefined}
         aria-haspopup="dialog"
-        style={{ ...SHARE_TRIGGER_STYLE, ...(disabled ? { cursor: 'not-allowed', opacity: 0.55 } : {}) }}
+        className="has-disabled-hint"
         data-share-state={kind}
         {...rest}
       >
         {shared && <span aria-hidden="true" className="inline-flex text-ink-3">{shareStateIcon(kind, 14)}</span>}
         {shared ? t('publish.shared') : t('publish.share')}
-      </button>
+      </Button>
     </Tooltip>
   );
 });

@@ -3,7 +3,7 @@
 // Delete; for someone who may not manage the artifact it is disabled and says why.
 import type { MenuItem } from '../ui/Menu';
 import Ico from '../Icons';
-import { Menu } from '../ui';
+import { Button, Menu } from '../ui';
 import { IconButton } from './ArtifactViewerIconButton';
 import { useTranslation } from '../../../lib/i18n';
 
@@ -15,7 +15,7 @@ type MoreActionsMenuProps = {
   triggerClassName?: string;
 };
 
-/** `triggerClassName` draws the trigger as a plain button of the caller's own style. */
+/** `triggerClassName` applies the caller's layout to the shared icon button. */
 export function MoreActionsMenu({ items = [], canManage, deleteDisabled, onDelete, triggerClassName }: MoreActionsMenuProps) {
   const { t } = useTranslation('artifacts');
   const deleteLabel = t('common.delete');
@@ -45,7 +45,7 @@ export function MoreActionsMenu({ items = [], canManage, deleteDisabled, onDelet
       align="end"
       width={190}
       trigger={triggerClassName
-        ? <button type="button" className={triggerClassName} aria-label={label}>{icon}</button>
+        ? <Button variant="subtle" size="sm" icon className={triggerClassName} aria-label={label}>{icon}</Button>
         : <IconButton aria-label={label}>{icon}</IconButton>}
       items={all}
     />

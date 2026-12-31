@@ -23,7 +23,7 @@ import { Info } from 'lucide-react';
 import { Icon } from '../ui/Icon';
 import { Card } from '../ui/Card';
 import { Modal, ModalBody, ModalHeader, ModalToolbar } from '../ui/Modal';
-import { Alert, Badge, EmptyState, Input, Select, Tooltip } from '../ui';
+import { Button, Alert, Badge, EmptyState, Input, Select, Tooltip } from '../ui';
 import i18n, { useTranslation } from '../../../lib/i18n';
 import { publicAsset } from '../../../lib/publicAsset';
 import { useBreakpoint } from '../../hooks/useBreakpoint';
@@ -442,7 +442,7 @@ export default function ConnectorPicker({ open, onPick, onDesktopOnly, onClose, 
         <ModalHeader id="connector-picker-title" title={t('connectorPicker.title')} onClose={onClose} />
         {/* Search, then filter/sort, then the cloud note — pinned above
             the scrolling grid as one "narrow my results" cluster. */}
-        <ModalToolbar style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8, padding: '12px 16px' }}>
+        <ModalToolbar style={{ flexDirection: 'column', alignItems: 'stretch', gap: 'var(--space-2)', padding: 'var(--space-3) var(--space-4)' }}>
         <div className="flex items-center gap-2.5">
           <Input
             ref={inputRef}
@@ -505,16 +505,15 @@ export default function ConnectorPicker({ open, onPick, onDesktopOnly, onClose, 
           <div>
             <Alert variant="info">
               {t('connectorPicker.cloudNote.before')}{' '}
-              {host.isMobileShell ? t('connectorPicker.cloudNote.link') : (<button
-                type="button"
+              {host.isMobileShell ? t('connectorPicker.cloudNote.link') : (<Button variant="link"
                 onClick={() => {
                   trackDesktopOfferDownloadClicked({ feature: 'connector', entry: 'connector_note' });
                   host.openExternal(desktopDownloadUrl('connector'));
                 }}
-                className="font-medium underline underline-offset-2 bg-transparent border-0 p-0 cursor-pointer text-inherit [font:inherit]"
+                className="!text-inherit"
               >
                 {t('connectorPicker.cloudNote.link')}
-              </button>)}
+              </Button>)}
               {t('connectorPicker.cloudNote.after')}
             </Alert>
           </div>

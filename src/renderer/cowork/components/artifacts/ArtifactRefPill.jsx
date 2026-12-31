@@ -5,6 +5,7 @@
 // and type icon, looked up by slug in the artifacts store, or the slug while
 // no card is known (or the title the caller already has). Clicking opens the artifact's preview.
 
+import Button from '../ui/Button';
 import { useArtifactCardBySlug } from '../../lib/artifactsStore';
 import { ArtifactIcon, displayTitle } from './ArtifactIcon';
 import { useTranslation } from '../../../lib/i18n';
@@ -26,14 +27,14 @@ export function ArtifactRefPill({ slug, onOpen, fallbackTitle = '' }) {
     return <span className="artifact-ref-pill" title={slug}>{body}</span>;
   }
   return (
-    <button
-      type="button"
-      className="artifact-ref-pill"
+    <Button
+      variant="badge"
+      className="max-w-full"
       title={slug}
       aria-label={t('refPill.open', { title })}
       onClick={() => onOpen(card)}
     >
-      {body}
-    </button>
+      <span className="artifact-ref-pill">{body}</span>
+    </Button>
   );
 }

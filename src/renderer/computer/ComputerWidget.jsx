@@ -1,3 +1,4 @@
+import Button from '../cowork/components/ui/Button';
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
 import { computerControl, computerOs } from '../platform/host';
 import { useTranslation } from '../lib/i18n';
@@ -122,8 +123,8 @@ function ConfirmPill({ confirm, onAnswer, onHover }) {
       </div>
       <div className="cw-confirm__actions">
         <span className="cw-confirm__count" aria-live="polite">{t('confirm.countdown', { seconds: Math.max(0, left) })}</span>
-        <button type="button" className="cw-btn" onClick={() => choose('cancel')}>{t('confirm.cancel')}</button>
-        <button type="button" className="cw-btn cw-btn--go" onClick={() => choose('approve')}>{t('confirm.approve')}</button>
+        <Button variant="default" size="sm" onClick={() => choose('cancel')}>{t('confirm.cancel')}</Button>
+        <Button variant="primary" size="sm" onClick={() => choose('approve')}>{t('confirm.approve')}</Button>
       </div>
     </div>
     </div>
@@ -499,7 +500,7 @@ export default function ComputerWidget() {
               <div className={`cw-pill${model.connecting ? ' is-opening' : ''}${inCall ? ' has-controls' : ''}`}>
                 {model.typing ? (
                   <form className="cw-type" onSubmit={sendTyped}>
-                    <input
+                    <input /* ds-ignore: borderless field inside the pill; field styling would break it */
                       ref={inputRef}
                       value={draft}
                       onChange={(e) => setDraft(e.target.value)}
@@ -517,8 +518,8 @@ export default function ComputerWidget() {
                   <div className="cw-controls" role="group" aria-label={t('call.controls')}>
                     {/* Stop's place is kept while no task runs, so nothing beside it moves when one starts. */}
                     <Tooltip content={t('call.stopTask')}>
-                      <button
-                        type="button"
+                      <Button
+                        variant="subtle" icon size="xxs"
                         className={`cw-ctl cw-ctl--task${taskRuns ? '' : ' is-reserved'}`}
                         onClick={() => computerControl.callControl('stop_task')}
                         aria-label={t('call.stopTask')}
@@ -527,30 +528,30 @@ export default function ComputerWidget() {
                         tabIndex={taskRuns ? undefined : -1}
                       >
                         {Ico.stop(12)}
-                      </button>
+                      </Button>
                     </Tooltip>
                     <Tooltip content={micOn ? t('call.mute') : t('call.unmute')}>
-                      <button
-                        type="button"
+                      <Button
+                        variant="subtle" icon size="xxs"
                         className={`cw-ctl${micOn ? '' : ' is-off'}`}
                         onClick={() => computerControl.callControl(micOn ? 'mic_off' : 'mic_on')}
                         aria-pressed={!micOn}
                         aria-label={micOn ? t('call.mute') : t('call.unmute')}
                       >
                         {micOn ? Ico.mic(14) : Ico.micOff(14)}
-                      </button>
+                      </Button>
                     </Tooltip>
                     <Tooltip content={t('call.end')}>
-                      <button type="button" className="cw-ctl cw-ctl--end" onClick={() => talkAction('click')} aria-label={t('call.end')}>
+                      <Button variant="subtle" icon size="xxs" className="cw-ctl cw-ctl--end" onClick={() => talkAction('click')} aria-label={t('call.end')}>
                         {Ico.close(12)}
-                      </button>
+                      </Button>
                     </Tooltip>
                   </div>
                 )}
               </div>
             </div>
           )}
-          <button
+          <Button
             ref={orbRef}
             type="button"
             className={`voice-orb cw-orb${model.phase === 'thinking' || model.phase === 'working' ? ' is-working' : ''}${dockFlights.absorbing || actionOrb.merging ? ' is-absorbing' : ''}`}
@@ -580,7 +581,7 @@ export default function ComputerWidget() {
             <OrbBootRing stage={boot.stage} still={boot.still} />
             <OrbIcon icon={brandIcon} />
             {dock.length > 0 && <span className="cw-pip" aria-hidden="true">{dock.length}</span>}
-          </button>
+          </Button>
         </div>
       </div>
     </div>

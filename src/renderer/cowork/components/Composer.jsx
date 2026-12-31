@@ -2,7 +2,8 @@ import { useCallback, useContext, useEffect, useEffectEvent, useInsertionEffect,
 import { projectLabel } from '../lib/projectLabel';
 import Ico from './Icons';
 import { ComposerFrame } from './chat/ComposerFrame';
-import { Spinner, Tooltip } from './ui';
+import { Button, Spinner, Tooltip } from './ui';
+import Switch from './ui/Switch';
 import { ToggleGroup } from './ui/ToggleGroup';
 import ProjectPicker from './ProjectPicker';
 import {
@@ -109,10 +110,8 @@ function ModelsPendingPill({ unavailable, onRetry, onFocusLost }) {
   }, [onFocusLost]);
   return (
     <Tooltip content={t(unavailable ? 'composer.model.unavailableTitle' : 'composer.model.loadingTitle')}>
-      <button
+      <Button variant="meta-pill"
         ref={buttonRef}
-        type="button"
-        className="meta-pill"
         aria-busy={unavailable ? undefined : 'true'}
         onClick={() => onRetry?.()}
       >
@@ -121,7 +120,7 @@ function ModelsPendingPill({ unavailable, onRetry, onFocusLost }) {
           <span className="truncate">{t(unavailable ? 'composer.model.unavailable' : 'composer.model.loading')}</span>
         </span>
         {unavailable ? null : <Spinner className="shrink-0 text-ink-3" />}
-      </button>
+      </Button>
     </Tooltip>
   );
 }
@@ -600,8 +599,7 @@ export default function Composer({
         ...(onOpenSettings ? {
           action: (
             <Tooltip content={t('composer.model.routerSettings')}>
-              <button
-                type="button"
+              <Button variant="subtle" icon
                 aria-label={t('composer.model.routerSettings')}
                 className="composer-icon shrink-0"
                 onClick={(e) => {
@@ -612,7 +610,7 @@ export default function Composer({
                 onMouseDown={(e) => e.stopPropagation()}
               >
                 {Ico.settings(14)}
-              </button>
+              </Button>
             </Tooltip>
           ),
         } : {}),
@@ -1201,7 +1199,7 @@ export default function Composer({
               just above/below the textarea, not below the toolbar. */}
           {slashOpen && slashItems.length > 0 && (
             <div
-              role="listbox"
+              role="listbox" /* ds-ignore: caret-anchored autocomplete keeps focus in the textarea */
               aria-label={t('composer.slash.ariaLabel')}
               onMouseDown={(e) => e.preventDefault()}
               className={`menu left-0 right-0 max-h-[min(50vh,320px)] overflow-y-auto${slashMenuBelow ? ' menu--drop-down' : ''}`}
@@ -1212,18 +1210,16 @@ export default function Composer({
                 // cascade-forced: legacy .menu sets padding:6px + z-index:50;
                 // this menu needs 4px/0 padding and z-40, and a same-property
                 // Tailwind utility would lose to .menu (loads after Tailwind).
-                padding: '4px 0', zIndex: 40,
+                padding: 'var(--space-1) 0', zIndex: 40,
               }}
             >
               {slashItems.map((item, i) => {
                 const active = i === Math.min(slashIndex, slashItems.length - 1);
                 return (
-                  <button
+                  <Button variant="menu-item"
                     key={item.id}
-                    type="button"
                     role="option"
                     aria-selected={active}
-                    className={`menu-item${active ? ' !bg-surface-2' : ''}`}
                     onMouseEnter={() => setSlashIndex(i)}
                     onClick={() => acceptSlash(item)}
                   >
@@ -1238,7 +1234,7 @@ export default function Composer({
                         {item.hint}
                       </span>
                     )}
-                  </button>
+                  </Button>
                 );
               })}
             </div>
@@ -1267,7 +1263,7 @@ export default function Composer({
             >
               <HighlightOverlay text={value} mentionNames={mentionNames} />
             </div>
-            <textarea
+            <textarea /* ds-ignore: sits over the highlight overlay, which the primitive can't host */
             ref={taRef}
             className="composer-textarea"
             // The touch keyboard's key reads "return", not "send" (ENG-5266).
@@ -1437,8 +1433,8 @@ export default function Composer({
               <Tooltip content={t('composer.addContext')}>
               {/* Native title only while disabled — a disabled button fires no
                   hover/focus events, so the styled Tooltip can't open. */}
-              <button
-                className="composer-icon"
+              <Button variant="subtle" icon
+                className="composer-icon has-disabled-hint"
                 aria-label={t('composer.addContext')}
                 title={(disabled || busy) ? t('composer.addContext') : undefined}
                 disabled={disabled || busy}
@@ -1456,18 +1452,16 @@ export default function Composer({
                 }}
               >
                 {Ico.plus(16)}
-              </button>
+              </Button>
               </Tooltip>
               {docOutput && (
                 <Tooltip content={t('composer.docOutput.title')}>
-                  <button
-                    type="button"
-                    className="ml-1 inline-flex items-center gap-1 h-6 px-2 rounded-md border border-solid border-line bg-accent-bg text-accent-2 text-xs font-medium cursor-pointer"
+                  <Button variant="tinted" size="xs" className="ml-1"
                     aria-label={t('composer.docOutput.remove')}
                     onClick={() => setDocOutput(false)}
                   >
                     {Ico.doc(12)} {t('composer.docOutput.chip')} {Ico.close(12)}
-                  </button>
+                  </Button>
                 </Tooltip>
               )}
               {openMenu === 'attach' && (
@@ -1484,12 +1478,11 @@ export default function Composer({
                       : { bottom: 'calc(100% + 6px)' }),
                   }}
                 >
-                  <button className="menu-item" onClick={() => fileRef.current?.click()}>
+                  <Button variant="menu-item" onClick={() => fileRef.current?.click()}>
                     {Ico.attach(14)} {t('composer.menu.attachFiles')}
-                  </button>
+                  </Button>
                   {docsEnabled && (
-                    <button
-                      className="menu-item"
+                    <Button variant="menu-item"
                       role="menuitemcheckbox"
                       aria-checked={docOutput}
                       onClick={() => { setDocOutput(!docOutput); setOpenMenu(null); }}
@@ -1497,36 +1490,33 @@ export default function Composer({
                       {Ico.doc(14)}
                       <span className="flex-1">{t('composer.menu.writeAsDoc')}</span>
                       {docOutput && <span className="inline-flex text-accent">{Ico.check(12)}</span>}
-                    </button>
+                    </Button>
                   )}
                   {onAddGoogleDriveFiles && (
-                    <button
-                      className="menu-item"
+                    <Button variant="menu-item"
                       onClick={handleAddGoogleDriveFiles}
                       disabled={gdrivePickerBusy}
                     >
                       {Ico.googleDrive(14)} {gdrivePickerBusy ? t('composer.menu.openingGoogleDrive') : t('composer.menu.addFromGoogleDrive')}
-                    </button>
+                    </Button>
                   )}
                   {onAddNotionPages && (
-                    <button
-                      className="menu-item"
+                    <Button variant="menu-item"
                       onClick={handleAddNotionPages}
                       disabled={notionPickerBusy}
                     >
                       {Ico.notion(14)} {notionPickerBusy ? 'Opening Notion…' : 'Add pages from Notion'}
-                    </button>
+                    </Button>
                   )}
                   {onAddSharePointFiles && project?.name && (
-                    <button
-                      className="menu-item"
+                    <Button variant="menu-item"
                       onClick={() => {
                         setOpenMenu(null);
                         onAddSharePointFiles(project.name);
                       }}
                     >
                       {Ico.folder(14)} {t('composer.menu.addFromSharePoint')}
-                    </button>
+                    </Button>
                   )}
                   {browserSwitch && (
                     <div
@@ -1536,35 +1526,26 @@ export default function Composer({
                     >
                       {Ico.globe(14)}
                       <span className="flex-1">{t('composer.menu.browser')}</span>
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={!!browserSwitch.on}
+                      <Switch
                         aria-label={browserSwitch.on ? t('composer.menu.browserOff') : t('composer.menu.browserOn')}
-                        className={`toggle shrink-0${browserSwitch.on ? ' on' : ''}`}
+                        checked={!!browserSwitch.on}
                         disabled={busy}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          browserSwitch.onChange(!browserSwitch.on);
-                        }}
-                      >
-                        <span className="toggle-thumb" />
-                      </button>
+                        onClick={(e) => e.stopPropagation()}
+                        onCheckedChange={(checked) => browserSwitch.onChange(checked)}
+                      />
                     </div>
                   )}
                   {onStartVoiceCall && (
-                    <button
-                      className="menu-item"
+                    <Button variant="menu-item"
                       onClick={() => {
                         setOpenMenu(null);
                         onStartVoiceCall();
                       }}
                     >
                       {Ico.call(14)} {t('composer.voiceCall')}
-                    </button>
+                    </Button>
                   )}
-                  <button
-                    className="menu-item"
+                  <Button variant="menu-item"
                     onClick={() => setConnectorsOpen((o) => !o)}
                     aria-expanded={connectorsOpen}
                   >
@@ -1573,7 +1554,7 @@ export default function Composer({
                     <span className="inline-flex text-ink-4">
                       {connectorsOpen ? Ico.chevDown(12) : Ico.chevRight(12)}
                     </span>
-                  </button>
+                  </Button>
                   <div
                     className={`menu-connectors-accordion${connectorsOpen ? ' is-open' : ''}`}
                     aria-hidden={!connectorsOpen}
@@ -1584,16 +1565,14 @@ export default function Composer({
                         inert={!connectorsOpen || undefined}
                       >
                         {connectors.length === 0 ? (
-                          <div className="py-2 px-3.5 text-sm text-ink-3">
+                          <div className="py-2 px-3 text-sm text-ink-3">
                             {noConnectorsBefore}
                             {onNavigateToConnectors ? (
-                              <button
-                                type="button"
+                              <Button variant="link"
                                 onClick={navigateToConnectors}
-                                className="m-0 p-0 border-0 bg-transparent text-accent [font:inherit] cursor-pointer underline underline-offset-2"
                               >
                                 {t('composer.menu.connectAppsAndData')}
-                              </button>
+                              </Button>
                             ) : (
                               t('composer.menu.connectAppsAndData')
                             )}
@@ -1614,20 +1593,13 @@ export default function Composer({
                                   <ConnectionLabel connection={c} title={title} subtitle={subtitle} />
                                 </span>
                                 {canMuteConnectors ? (
-                                  <button
-                                    type="button"
-                                    role="switch"
-                                    aria-checked={!muted}
+                                  <Switch
                                     aria-label={t(muted ? 'composer.menu.enableConnector' : 'composer.menu.disableConnector', { name: named })}
-                                    className={`toggle shrink-0${!muted ? ' on' : ''}`}
+                                    checked={!muted}
                                     disabled={busy}
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      setConnectorUseInChat(c, muted);
-                                    }}
-                                  >
-                                    <span className="toggle-thumb" />
-                                  </button>
+                                    onClick={(e) => e.stopPropagation()}
+                                    onCheckedChange={(checked) => setConnectorUseInChat(c, checked)}
+                                  />
                                 ) : null}
                               </div>
                             );
@@ -1637,7 +1609,7 @@ export default function Composer({
                     </div>
                   </div>
                   {error && (
-                    <div className="py-1.5 px-3.5 text-sm text-[var(--danger-600,_#b3261e)]">{error}</div>
+                    <div className="py-1.5 px-3 text-sm text-[var(--danger-600,_#b3261e)]">{error}</div>
                   )}
                 </div>
               )}
@@ -1678,9 +1650,7 @@ export default function Composer({
               // is nothing to open — that goes straight to where a model
               // actually gets connected.
               <Tooltip content={t('composer.model.connectProvider')}>
-                <button
-                  type="button"
-                  className="meta-pill"
+                <Button variant="meta-pill"
                   onClick={() => onOpenSettings('agent')}
                 >
                   {/* Same left icon + label layout as the closed
@@ -1695,7 +1665,7 @@ export default function Composer({
                   <span className="inline-flex shrink-0 text-ink-3">
                     {Ico.settings(14)}
                   </span>
-                </button>
+                </Button>
               </Tooltip>
             ) : (
               <ModelSelect
@@ -1758,69 +1728,37 @@ export default function Composer({
             )}
             {(dictationAvailable || dictation.active) && (
               <Tooltip content={dictation.active ? t('composer.dictation.stop') : t('composer.dictation.start')}>
-                <button
-                  type="button"
-                  className={`dictate-btn${dictation.active ? ' is-live' : ''}`}
+                <Button variant={dictation.active ? "tinted" : "subtle"} icon
+                  className="dictate-btn"
                   onClick={dictation.toggle}
                   disabled={dictation.phase === 'finishing'}
                   aria-pressed={dictation.active}
                   aria-label={dictation.active ? t('composer.dictation.stop') : t('composer.dictation.start')}
                 >
                   {dictation.phase === 'starting' ? <span className="dictate-btn__dot" aria-hidden="true" /> : Ico.mic(16)}
-                </button>
+                </Button>
               </Tooltip>
             )}
             {/* Touch Enter inserts a newline. Keep Stop in its usual position
                 and offer Send beside it for a follow-up (ENG-5258). */}
             {streaming && onStop && sendable && typesOnTouchKeyboard() && (
-              <button
-                type="button"
-                className="send-btn"
+              <Button variant="send"
                 disabled={disabled || busy}
                 aria-busy={pendingSends.has(surface)}
                 onClick={handleSend}
                 aria-label={t('composer.send')}
               >
                 {Ico.send(16)}
-              </button>
+              </Button>
             )}
             {streaming && onStop ? (
               <Tooltip content={t('composer.stop')}>
-              <button
-                className="send-btn stop"
-                onClick={onStop}
-                aria-label={t('composer.stop')}
-                style={{
-                  // cascade-forced: .send-btn sets background/color/border/
-                  // box-shadow at rest AND background on :hover — a same-
-                  // property Tailwind utility (or hover: variant) would lose
-                  // to it (loads after Tailwind), so this whole block
-                  // (incl. the JS hover handlers below) stays inline rather
-                  // than becoming hover: classes.
-                  //
-                  // Theme-aware "stop" treatment — uses the danger token
-                  // on a soft tinted surface, with an outline that
-                  // intensifies on hover. Matches the chat header
-                  // unpublish button so the destructive vocabulary is
-                  // consistent across surfaces.
-                  background: 'var(--danger-bg)',
-                  color: 'var(--danger)',
-                  border: '1px solid color-mix(in srgb, var(--danger) 35%, transparent)',
-                  boxShadow: 'none',
-                }}
-                onMouseOver={(e) => {
-                  e.currentTarget.style.background = 'var(--danger)';
-                  e.currentTarget.style.color = '#fff';
-                  e.currentTarget.style.borderColor = 'var(--danger)';
-                }}
-                onMouseOut={(e) => {
-                  e.currentTarget.style.background = 'var(--danger-bg)';
-                  e.currentTarget.style.color = 'var(--danger)';
-                  e.currentTarget.style.borderColor = 'color-mix(in srgb, var(--danger) 35%, transparent)';
-                }}
-              >
-                {Ico.stop(14)}
-              </button>
+                <Button variant="send" className="stop"
+                  onClick={onStop}
+                  aria-label={t('composer.stop')}
+                >
+                  {Ico.stop(14)}
+                </Button>
               </Tooltip>
             ) : (
               /* Send, or with nothing written yet, the voice call: one slot,
@@ -1828,8 +1766,8 @@ export default function Composer({
                  The one not showing stays mounted for the fade, out of reach. */
               <span className="send-slot">
                 <Tooltip content={t('composer.send')}>
-                  <button
-                    className={`send-btn${showsVoice ? ' is-swapped-out' : ''}`}
+                  <Button variant="send"
+                    className={showsVoice ? 'is-swapped-out' : ''}
                     disabled={disabled || !sendable || busy}
                     onClick={handleSend}
                     aria-label={t('composer.send')}
@@ -1838,13 +1776,12 @@ export default function Composer({
                     title={(disabled || !sendable || busy) ? t('composer.send') : undefined}
                   >
                     {Ico.send(16)}
-                  </button>
+                  </Button>
                 </Tooltip>
                 {voiceCallShown && (
                   <Tooltip content={voiceCall.label}>
-                    <button
-                      type="button"
-                      className={`send-btn voice-send-btn${showsVoice ? '' : ' is-swapped-out'}${voiceCall.live ? ' is-live' : ''}`}
+                    <Button variant="send"
+                      className={`voice-send-btn${showsVoice ? '' : ' is-swapped-out'}${voiceCall.live ? ' is-live' : ''}`}
                       onClick={voiceCall.onClick}
                       disabled={!voiceCall.onClick}
                       aria-label={voiceCall.label}
@@ -1852,7 +1789,7 @@ export default function Composer({
                       tabIndex={showsVoice ? undefined : -1}
                     >
                       {Ico.voice(16)}
-                    </button>
+                    </Button>
                   </Tooltip>
                 )}
               </span>

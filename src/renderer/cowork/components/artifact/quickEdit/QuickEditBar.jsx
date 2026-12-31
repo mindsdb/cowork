@@ -126,16 +126,15 @@ function SentImages({ images }) {
 // composer's ghost-button treatment at reply size.
 function ReplyAction({ icon, label, onClick, disabled = false, busy = false }) {
   return (
-    <button
-      type="button"
-      className="artifact-quick-edit-action"
+    <Button variant="subtle" size="xxs"
+      className="whitespace-nowrap"
       disabled={disabled || busy}
       aria-busy={busy || undefined}
       onClick={onClick}
     >
       {busy ? <Spinner /> : icon}
       <span>{label}</span>
-    </button>
+    </Button>
   );
 }
 
@@ -608,9 +607,7 @@ export function QuickEditBar({
               the folded thread doesn't hold a hidden focused button. */}
           <div className="artifact-quick-edit-thread-head">
             <Tooltip content={t('quickEdit.hide')}>
-              <button
-                type="button"
-                className="mini-icon-btn artifact-quick-edit-hide"
+              <Button variant="subtle" size="xxs" icon className="artifact-quick-edit-hide"
                 aria-label={t('quickEdit.hide')}
                 onClick={(e) => {
                   setThreadOpen(false);
@@ -618,7 +615,7 @@ export function QuickEditBar({
                 }}
               >
                 {Ico.chevDown(14)}
-              </button>
+              </Button>
             </Tooltip>
           </div>
           <div className="artifact-quick-edit-thread-inner" ref={threadInnerRef}>
@@ -718,14 +715,13 @@ export function QuickEditBar({
               <span className="artifact-quick-edit-queued-tag">{t('quickEdit.queued')}</span>
               <span className="artifact-quick-edit-queued-text">{entry.text}</span>
               <Tooltip content={t('quickEdit.removeQueued')}>
-                <button
-                  type="button"
-                  className="mini-icon-btn shrink-0"
+                <Button variant="subtle" size="xxs" icon
+                  className="shrink-0"
                   aria-label={t('quickEdit.removeQueued')}
                   onClick={() => removeQueued?.(entry.id)}
                 >
                   {Ico.close(12)}
-                </button>
+                </Button>
               </Tooltip>
             </li>
           ))}
@@ -767,7 +763,7 @@ export function QuickEditBar({
         {/* One row on a wide screen; narrow, the text gets its own line and
             the model and Send go on the line under it (artifactWorkspace.css). */}
         <div className="artifact-quick-edit-inputrow flex items-end gap-0.5 py-2 pl-2 pr-1">
-          <textarea
+          <textarea /* ds-ignore: auto-growing composer inside its own frame */
             ref={taRef}
             rows={1}
             value={text}
@@ -788,8 +784,7 @@ export function QuickEditBar({
           />
           {picker && <div className="artifact-quick-edit-picker">{picker}</div>}
           <Tooltip content={t('quickEdit.send')}>
-            <button
-              type="button"
+            <Button variant="primary" size="xs" icon className="shrink-0 artifact-quick-edit-send"
               aria-label={t('quickEdit.send')}
               disabled={!canSend}
               onClick={submit}
@@ -802,7 +797,7 @@ export function QuickEditBar({
               ].join(' ')}
             >
               <ArrowUpIcon />
-            </button>
+            </Button>
           </Tooltip>
         </div>
         <FileDropOverlay active={attachments.isDragging} label={t('imageAttachments.drop')} />

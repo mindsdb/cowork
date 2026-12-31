@@ -1,3 +1,4 @@
+import Button from '../ui/Button';
 import Ico from '../Icons';
 import { useTranslation } from '../../../lib/i18n';
 import { sampleLabel, type TaskMode } from './taskModes';
@@ -20,7 +21,7 @@ export default function TaskModeSamples({ mode, onPick }: TaskModeSamplesProps) 
   const { t } = useTranslation('chat');
   const isCards = mode.samplesVariant === 'cards';
   return (
-    <div className="mt-[28px] w-full max-w-[var(--composer-max-width,640px)]">
+    <div className="mt-6 w-full max-w-[var(--composer-max-width,640px)]">
       {isCards && (
         <div className="mx-0.5 mb-3 text-13 font-semibold text-[var(--ink)] opacity-0 [animation:fadein-up_var(--dur-layout)_var(--ease-out)_var(--dur-stagger)_both]">
           {t('taskModes.samplePrompts')}
@@ -28,12 +29,12 @@ export default function TaskModeSamples({ mode, onPick }: TaskModeSamplesProps) 
       )}
       <div className={isCards ? 'grid grid-cols-[repeat(auto-fit,minmax(140px,1fr))] gap-2.5' : 'flex flex-col'}>
         {mode.samples.map((sample, i) => (
-          <button
+          <Button
             key={sample.label}
             type="button"
             style={{ '--stagger': `calc(${2 + i} * var(--dur-stagger))` } as React.CSSProperties}
             className={isCards
-              ? 'group flex min-h-[104px] cursor-pointer flex-col items-stretch gap-3.5 rounded-xl border border-solid border-line bg-transparent px-3.5 py-3 text-left [font-family:inherit] text-13 leading-[1.45] text-[var(--ink-2)] opacity-0 [animation:fadein-up_var(--dur-layout)_var(--ease-out)_var(--stagger)_both] [transition:background_var(--dur-hover)_ease,color_var(--dur-hover)_ease,border-color_var(--dur-hover)_ease] active:bg-[color-mix(in_srgb,var(--ink)_7%,transparent)] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-[color-mix(in_srgb,var(--ink)_4%,transparent)] [@media(hover:hover)_and_(pointer:fine)]:hover:text-[var(--ink)]'
+              ? 'group flex min-h-[104px] cursor-pointer flex-col items-stretch gap-4 rounded-xl border border-solid border-line bg-transparent px-4 py-3 text-left [font-family:inherit] text-13 leading-[1.45] text-[var(--ink-2)] opacity-0 [animation:fadein-up_var(--dur-layout)_var(--ease-out)_var(--stagger)_both] [transition:background_var(--dur-hover)_ease,color_var(--dur-hover)_ease,border-color_var(--dur-hover)_ease] active:bg-[color-mix(in_srgb,var(--ink)_7%,transparent)] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-[color-mix(in_srgb,var(--ink)_4%,transparent)] [@media(hover:hover)_and_(pointer:fine)]:hover:text-[var(--ink)]'
               : 'group flex w-full cursor-pointer items-center gap-3 border-0 border-b border-solid border-line bg-transparent px-1 py-[13px] text-left [font-family:inherit] text-base text-[var(--ink-2)] last:border-b-0 opacity-0 [animation:fadein-up_var(--dur-layout)_var(--ease-out)_var(--stagger)_both] [transition:background_var(--dur-hover)_ease,color_var(--dur-hover)_ease,border-color_var(--dur-hover)_ease] active:bg-[color-mix(in_srgb,var(--ink)_7%,transparent)] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-[color-mix(in_srgb,var(--ink)_4%,transparent)] [@media(hover:hover)_and_(pointer:fine)]:hover:text-[var(--ink)]'}
             onClick={() => onPick(sample.prompt)}
           >
@@ -46,7 +47,7 @@ export default function TaskModeSamples({ mode, onPick }: TaskModeSamplesProps) 
             >
               {Ico.arrowUpLeft(14)}
             </span>
-          </button>
+          </Button>
         ))}
       </div>
     </div>

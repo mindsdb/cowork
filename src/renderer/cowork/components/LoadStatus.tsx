@@ -1,3 +1,4 @@
+import Button from './ui/Button';
 /*
  * `<LoadStatus>`: in place of a sharing surface until a read it needs has
  * answered, a spinner while it runs, or the failed read with its Retry. The
@@ -28,11 +29,10 @@ export function RetryAlert({ message, onRetry, variant = 'danger', className }: 
       <span className="flex items-center justify-between gap-3">
         <span>{message}</span>
         {onRetry && (
-          <button
-            type="button"
+          <Button variant="link" size="sm"
             onClick={onRetry}
-            className="shrink-0 bg-transparent border-0 cursor-pointer p-0 font-body text-sm font-medium text-accent"
-          >{t('loadStatus.retry')}</button>
+            className="shrink-0"
+          >{t('loadStatus.retry')}</Button>
         )}
       </span>
     </Alert>

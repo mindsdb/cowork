@@ -212,7 +212,7 @@ function ConnectIntroBubble({ title, connector, modify = false, onCancel, onDisc
           tabIndex={clickable ? 0 : undefined}
           onClick={clickable ? onClickCard : undefined}
           onKeyDown={clickable ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClickCard(); } } : undefined}
-          className={`inline-flex items-center gap-3 py-3 px-3.5 rounded-xl max-w-[78%] outline-none bg-surface border border-solid border-line hover:border-accent hover:bg-[color-mix(in_srgb,var(--accent)_10%,var(--surface))] hover:shadow-[0_0_0_3px_color-mix(in_srgb,var(--accent)_18%,transparent)] transition-[border-color,background,box-shadow] duration-hover ease-[ease] ${clickable ? 'cursor-pointer' : 'cursor-default'}`}
+          className={`inline-flex items-center gap-3 py-3 px-4 rounded-xl max-w-[78%] outline-none bg-surface border border-solid border-line hover:border-accent hover:bg-[color-mix(in_srgb,var(--accent)_10%,var(--surface))] hover:shadow-[0_0_0_3px_color-mix(in_srgb,var(--accent)_18%,transparent)] transition-[border-color,background,box-shadow] duration-hover ease-[ease] ${clickable ? 'cursor-pointer' : 'cursor-default'}`}
         >
           <span
             className="inline-grid place-items-center w-9 h-9 rounded-lg bg-surface-2 flex-shrink-0"
@@ -232,7 +232,7 @@ function ConnectIntroBubble({ title, connector, modify = false, onCancel, onDisc
         {modify && (
           <div className="inline-flex items-center gap-1.5">
             {onCancel && (
-              <ConnectIntroPillButton
+              <ConnectIntroButton
                 kind="ghost"
                 onClick={onCancel}
                 // Inline left-arrow glyph — Icons.tsx doesn't ship a
@@ -245,7 +245,7 @@ function ConnectIntroBubble({ title, connector, modify = false, onCancel, onDisc
               />
             )}
             {onDisconnect && (
-              <ConnectIntroPillButton
+              <ConnectIntroButton
                 kind="danger"
                 onClick={onDisconnect}
                 renderIcon={(s) => Ico.trash(s)}
@@ -259,32 +259,14 @@ function ConnectIntroBubble({ title, connector, modify = false, onCancel, onDisc
   );
 }
 
-// Pill-shaped action button used next to the connect-intro card in
-// modify mode. Two visual variants:
-//   • "ghost"  — borderless, ink color, hover lifts background
-//                 (used for Cancel — the safe, reversible action)
-//   • "danger" — red border + tint, hover ramps the fill
-//                 (used for Disconnect — destructive, asks confirm)
-// Icon + label sit inline with a 6px gap; whole button is a single
-// rounded shape so the row reads as a clean affordance group next
-// to the connector card.
-function ConnectIntroPillButton({ kind, renderIcon, label, onClick }) {
-  const isDanger = kind === 'danger';
+function ConnectIntroButton({ kind, renderIcon, label, onClick }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`inline-flex items-center gap-1.5 py-1.5 px-3 rounded-full font-body text-sm font-medium cursor-pointer transition-colors duration-hover ease-[ease] border border-solid ${
-        isDanger
-          ? 'bg-[color-mix(in_srgb,var(--danger)_8%,transparent)] border-[color-mix(in_srgb,var(--danger)_30%,transparent)] text-danger hover:bg-[color-mix(in_srgb,var(--danger)_14%,transparent)] hover:border-[color-mix(in_srgb,var(--danger)_45%,transparent)]'
-          : 'bg-transparent border-transparent text-ink-3 hover:bg-[var(--ghost-hover)] active:bg-[var(--ghost-press)] hover:text-ink'
-      }`}
-    >
+    <Button variant={kind === 'danger' ? 'danger' : 'subtle'} size="sm" onClick={onClick}>
       <span className="inline-flex items-center">
         {typeof renderIcon === 'function' ? renderIcon(14) : null}
       </span>
       {label}
-    </button>
+    </Button>
   );
 }
 
@@ -329,13 +311,11 @@ function AddonNote({ label, onMoveToQueue }) {
         {label}
       </span>
       {onMoveToQueue && (
-        <button
-          type="button"
+        <Button size="xs"
           onClick={onMoveToQueue}
-          className="py-0.5 px-2 rounded-full bg-transparent border border-solid border-line text-ink-2 font-body text-sm cursor-pointer hover:bg-surface-2 hover:text-ink transition-[background,color] duration-hover ease-[ease]"
         >
           {t('chatView.addon.moveToQueue')}
-        </button>
+        </Button>
       )}
     </div>
   );
@@ -791,7 +771,7 @@ function PlanCard({ markdown, id, conversationId, finished }) {
       <BaseCollapsible.Panel
         className="h-[var(--collapsible-panel-height)] overflow-hidden transition-[height] duration-layout ease-out data-[starting-style]:h-0 data-[ending-style]:h-0"
       >
-        <div className="border-t border-[var(--line)] px-3.5 pb-3 pt-2.5">
+        <div className="border-t border-[var(--line)] px-3 pb-3 pt-2.5">
           <MarkdownContent
             text={markdown}
             id={id}
@@ -864,7 +844,7 @@ function TurnSegments({ steps, startedAt, endedAt = null, conversationId, conver
       out.push(
         // A picture generate_image wrote, where it was made (ENG-4024). Same
         // spacing as a tool's message: it is not part of a block.
-        <div key={seg.key} style={{ marginTop: prevWasCard ? 12 : 4 }}>
+        <div key={seg.key} style={{ marginTop: prevWasCard ? 'var(--space-3)' : 'var(--space-1)' }}>
           <GeneratedImageCard
             image={seg.step.data || {}}
             projectName={imageSource?.projectName ?? null}
@@ -879,7 +859,7 @@ function TurnSegments({ steps, startedAt, endedAt = null, conversationId, conver
     if (seg.kind === 'message') {
       out.push(
         // Same spacing as a question card: the message is not part of a block.
-        <div key={seg.key} style={{ marginTop: prevWasCard ? 12 : 4 }}>
+        <div key={seg.key} style={{ marginTop: prevWasCard ? 'var(--space-3)' : 'var(--space-1)' }}>
           <ToolMessage
             markdown={seg.step.data?.markdown || ''}
             id={prefixId(idPrefix, seg.step.id)}
@@ -894,7 +874,7 @@ function TurnSegments({ steps, startedAt, endedAt = null, conversationId, conver
     }
     if (seg.kind === 'addon') {
       out.push(
-        <div key={seg.key} style={{ marginTop: prevWasCard ? 12 : 8, marginBottom: 4 }}>
+        <div key={seg.key} style={{ marginTop: prevWasCard ? 'var(--space-3)' : 'var(--space-2)', marginBottom: 'var(--space-1)' }}>
           <AddonRow step={seg.step} agentLabel={agentLabel} onMoveToQueue={live ? onMoveAddonToQueue : null} />
         </div>,
       );
@@ -904,7 +884,7 @@ function TurnSegments({ steps, startedAt, endedAt = null, conversationId, conver
     if (seg.kind === 'question') {
       out.push(
         // Spacing: 4px under a block, 12px between consecutive cards.
-        <div key={seg.key} style={{ marginTop: prevWasCard ? 12 : 4 }}>
+        <div key={seg.key} style={{ marginTop: prevWasCard ? 'var(--space-3)' : 'var(--space-1)' }}>
           {isHandOverCard(seg.step.data) ? (
             <HandOverCard
               step={seg.step}
@@ -1418,11 +1398,9 @@ export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null,
             {artifact.title && <span className="min-w-0 truncate font-medium">{artifact.title}</span>}
             {superseded && (
               <Tooltip content={t('chatView.artifactCard.goToLatestTooltip')}>
-                <button
-                  type="button"
+                <Button variant="quiet-link" size="xxs"
                   onClick={() => scrollToLiveInlineArtifact(inlineArtifactKey(artifact))}
-                  className="m-0 min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left font-body text-xs text-ink-3 underline-offset-[3px] hover:underline"
-                >{t('chatView.artifactCard.updatedSeeBelow')}</button>
+                >{t('chatView.artifactCard.updatedSeeBelow')}</Button>
               </Tooltip>
             )}
           </div>
@@ -1489,21 +1467,17 @@ export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null,
         {/* The title is a keyboard stop of its own: it opens what the card
             opens, and carries the reason in `title` when there is nowhere to
             go. Preflight is off, so the native button chrome is reset here. */}
-        <button
-          type="button"
+        <Button variant="quiet-link"
           onClick={(e) => { e.stopPropagation(); if (canActivate) openArtifact(liveInline ? liveInlineViewRef.current : null); }}
           disabled={!canActivate}
           title={deleted ? t('chatView.artifactCard.deletedTitle') : (canActivate ? t('chatView.artifactCard.actionTarget', { action: activateLabel, target: artifact.title }) : noDestinationReason)}
-          className="m-0 block min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left font-body text-base font-semibold text-ink underline-offset-[3px] enabled:hover:underline disabled:cursor-not-allowed disabled:opacity-70"
-        >{artifact.title}</button>
+        >{artifact.title}</Button>
         <span className="flex min-w-0 items-center gap-1.5 font-body text-xs text-ink-3">
           {superseded ? (
             <Tooltip content={t('chatView.artifactCard.goToLatestTooltip')}>
-              <button
-                type="button"
+              <Button variant="quiet-link" size="xxs"
                 onClick={(e) => { e.stopPropagation(); scrollToLiveInlineArtifact(inlineArtifactKey(artifact)); }}
-                className="m-0 min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left font-body text-xs text-ink-3 underline-offset-[3px] hover:underline"
-              >{t('chatView.artifactCard.updatedSeeBelow')}</button>
+              >{t('chatView.artifactCard.updatedSeeBelow')}</Button>
             </Tooltip>
           ) : (
             <span className="shrink-0">{active && !deleted ? t('chatView.artifactCard.kindOpen', { kind: kindText }) : kindText}</span>
@@ -1662,7 +1636,7 @@ function Reconnecting({ at = null }) {
     return (
       <span className="chat-reconnecting is-countdown" role="status">
         {t('chatView.reconnectIn', { seconds })}
-        <button type="button" className="chat-reconnecting__now" onClick={retryDroppedTurnsNow}>{t('chatView.reconnectNow')}</button>
+        <Button variant="link" className="ml-2" onClick={retryDroppedTurnsNow}>{t('chatView.reconnectNow')}</Button>
       </span>
     );
   }
@@ -2264,11 +2238,10 @@ function UsageAlertCard({
       {offersBilling() && (
         <>
           <span aria-hidden="true">·</span>
-          <button
-            type="button"
+          <Button variant="link" size="xxs"
             onClick={open(USAGE_ACTIONS.viewUsage)}
-            className="border-0 bg-transparent p-0 m-0 font-body text-xs underline underline-offset-2 text-[color:inherit] cursor-pointer hover:text-ink-2"
-          >{USAGE_ACTIONS.viewUsage.label}</button>
+            className="!text-inherit"
+          >{USAGE_ACTIONS.viewUsage.label}</Button>
         </>
       )}
     </div>
@@ -3587,14 +3560,14 @@ export default function ChatView({
           {callLive ? (
             <VoiceOrb call={phoneCall} onClick={() => { setBrowserMinimized(true); phoneCall.giveUpdate?.(); }} />
           ) : onStartVoiceCall ? (
-            <button
-              type="button"
+            <Button
+              variant="default" icon
               className="phone-browser-strip__talk"
               aria-label={tc('browser.talkTo', { agent: harnessLabel(task?.harness) || 'Anton' })}
               onClick={() => onStartVoiceCall()}
             >
               {Ico.mic(16)}
-            </button>
+            </Button>
           ) : null}
           <div className="phone-browser-strip__text" role="status" aria-live="polite">
             <p>{needsUser || nowDoing}</p>
@@ -4020,7 +3993,7 @@ export default function ChatView({
               className="chat-route-title flex items-center gap-1 min-w-0 flex-1 max-sm:justify-end"
             >
               {titleEditing ? (
-                <input
+                <input /* ds-ignore: inline-rename field sized to the crumb */
                   ref={titleInputRef}
                   type="text"
                   defaultValue={task.title || ''}
@@ -4076,9 +4049,8 @@ export default function ChatView({
               )}
               {!titleEditing && (
                 <Tooltip content={t('chatView.header.taskMenu')}>
-                  <button
+                  <Button variant="subtle" size="xxs" icon
                     ref={settingsBtnRef}
-                    type="button"
                     aria-label={t('chatView.header.taskMenu')}
                     onClick={(e) => {
                       e.stopPropagation();
@@ -4090,17 +4062,15 @@ export default function ChatView({
                       setSettingsAnchor(rect || null);
                       setSettingsOpen(true);
                     }}
-                    // Only opacity/pointerEvents (titleControlsShown-driven) stay
-                    // inline — resting/hover background+color moved to className
-                    // so hover: can win (see the rail-toggle button above for why).
                     style={{
                       opacity: isMobile || titleControlsShown ? 1 : 0,
                       pointerEvents: isMobile || titleControlsShown ? 'auto' : 'none',
                     }}
-                    className={`w-[22px] h-[22px] max-sm:w-11 max-sm:h-11 rounded-[5px] border-0 inline-grid place-items-center flex-shrink-0 cursor-pointer transition-[opacity,color,background] duration-hover ease-[ease] [-webkit-app-region:no-drag] text-ink-3 hover:text-ink hover:bg-surface-2 ${settingsOpen ? 'bg-surface-2' : 'bg-transparent'}`}
+                    data-open={settingsOpen || undefined}
+                    className="chat-task-menu shrink-0 max-sm:!w-11 max-sm:!h-11 [-webkit-app-region:no-drag]"
                   >
                     {Ico.moreVert(14)}
-                  </button>
+                  </Button>
                 </Tooltip>
               )}
             </div>
@@ -4178,18 +4148,16 @@ export default function ChatView({
           scrollProps={{ 'data-scroll': 'true' }}
           className={`scroll-clean ${pane ? 'pt-4' : 'pt-6 max-sm:pt-4'} bg-transparent [-webkit-app-region:no-drag] select-text`}
         >
-          <div className="chat-transcript-col chat-column flex flex-col gap-7">
+          <div className="chat-transcript-col chat-column flex flex-col gap-6">
             {task.hasMoreMessages && (
               // Adapted from Sidebar's dashed-pill "Show more" idiom.
-              <button
-                type="button"
+              <Button variant="subtle" block className="mb-1"
                 ref={loadEarlierSentinelRef}
                 onClick={() => onLoadEarlierMessages?.()}
                 disabled={loadingEarlierMessages}
-                className="mt-0 mx-0 mb-1 py-2 px-2.5 bg-transparent border border-dashed border-line-2 rounded-[7px] text-ink-3 font-[family-name:var(--font-body)] text-sm cursor-pointer flex items-center justify-center gap-2 hover:bg-surface-2 hover:border-line hover:text-ink disabled:opacity-60 disabled:cursor-default [transition:background_120ms_ease,color_120ms_ease,border-color_120ms_ease]"
               >
                 <span>{loadingEarlierMessages ? t('chatView.transcript.loading') : t('chatView.transcript.loadEarlier')}</span>
-              </button>
+              </Button>
             )}
             {(() => {
               // Skip + orphan rules live together in lib/turnVisibility so a
@@ -5193,32 +5161,28 @@ export default function ChatView({
                         running, and text only — files always wait. */}
                     {q.unconfirmed && onResendQueued ? (
                       <Tooltip content={t('chatView.addon.unconfirmed')}>
-                        <button
-                          type="button"
+                        <Button size="xs"
                           onClick={() => onResendQueued(q.id)}
-                          className="py-0 px-2 rounded-full bg-transparent border border-solid border-line text-ink-2 font-body text-sm cursor-pointer flex-shrink-0 hover:bg-surface-2 hover:text-ink"
-                        >{t('chatView.addon.sendAgain')}</button>
+                          className="shrink-0"
+                        >{t('chatView.addon.sendAgain')}</Button>
                       </Tooltip>
                     ) : null}
                     {q.addonPending ? (
                       <span role="status" className="text-ink-3 text-sm px-1" aria-label={t('chatView.addon.addingToTask')}>…</span>
                     ) : (onAddQueuedToTask && isStreaming && !q.paused && !String(task?.id ?? '').startsWith('tmp-') && !(q.attachments || []).length && !needsOwnTurn(q) && (
                       <Tooltip content={t('chatView.addon.addToTask')}>
-                        <button
-                          type="button"
+                        <Button variant="subtle" size="xxs" icon
                           onClick={() => onAddQueuedToTask(q.id)}
                           aria-label={t('chatView.addon.addToTask')}
-                          className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-transparent border-0 text-ink-4 cursor-pointer flex-shrink-0 hover:bg-[color-mix(in_srgb,var(--accent)_14%,transparent)] hover:text-accent"
-                        >{Ico.arrowUpLeft(12)}</button>
+                          className="shrink-0"
+                        >{Ico.arrowUpLeft(12)}</Button>
                       </Tooltip>
                     ))}
                     <Tooltip content={t('chatView.queue.remove')}>
-                      <button
-                        type="button"
+                      <Button variant="subtle" size="xxs" icon
                         onClick={() => onRemoveFromQueue?.(q.id)}
-                        aria-label={t('chatView.queue.remove')}
-                        className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-transparent border-0 text-ink-4 cursor-pointer flex-shrink-0 hover:bg-[color-mix(in_srgb,var(--danger)_14%,transparent)] hover:text-danger"
-                      >{Ico.close(12)}</button>
+                        aria-label={t('chatView.queue.remove')} className="shrink-0"
+                      >{Ico.close(12)}</Button>
                     </Tooltip>
                   </span>
                 ))}

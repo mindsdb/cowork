@@ -444,6 +444,43 @@ describe('Settings → Appearance: Your style, then Display', () => {
     expect(within(stylePart).getByText('Sidebar logo')).toBeInTheDocument();
   });
 
+  it('previews the current title color and keeps it when theme following stops', async () => {
+    deployment.isWeb = false;
+    const preview = vi.fn();
+    const style = document.body.style;
+    const previous = style.getPropertyValue('--ink');
+    try {
+      style.setProperty('--ink', '#123456');
+      function LocalSettings() {
+        const [settings, setSettings] = useState({});
+        return (
+          <SettingsView
+            settings={settings} theme="light" skin="normal" customTheme={{}}
+            section="appearance" hostedMindsHub={false} onAppearancePreview={preview}
+            onSave={async (patch) => setSettings((current) => ({ ...current, ...patch }))}
+          />
+        );
+      }
+      render(<LocalSettings />);
+      const picker = screen.getByLabelText('Sidebar title color');
+      const follow = screen.getByLabelText('Follow theme color');
+      expect(picker).toBeDisabled();
+      expect(picker).toHaveValue('#123456');
+      style.setProperty('--ink', '#234567');
+      await waitFor(() => expect(picker).toHaveValue('#234567'));
+      await userEvent.click(follow);
+      expect(preview).toHaveBeenCalledWith('navTitleColor', '#234567');
+      expect(picker).toBeEnabled();
+      style.setProperty('--ink', '#345678');
+      await userEvent.click(follow);
+      expect(preview).toHaveBeenCalledWith('navTitleColor', '');
+      expect(picker).toHaveValue('#345678');
+    } finally {
+      if (previous) style.setProperty('--ink', previous);
+      else style.removeProperty('--ink');
+    }
+  });
+
   it('leaves the animated background off for someone who never set it', () => {
     renderSettings({ settings: {}, hostedMindsHub: true });
     expect(screen.getByRole('switch', { name: 'Animated background' })).not.toBeChecked();

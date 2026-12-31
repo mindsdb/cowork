@@ -84,7 +84,7 @@ function BlankStart({ taskKey, agentLabel, browserOn, state, autoFocus = true })
         {browserOn ? t(`browser.blank.lines.${line}.subtitle`) : t('browser.blank.off', { agent: agentLabel })}
       </p>
       <form className="browser-panel__blank-form" onSubmit={(e) => { e.preventDefault(); void go(search); }}>
-        <input
+        <input /* ds-ignore: pill-shaped search with its own phone sizing; .field-input would override both */
           type="text"
           className="browser-panel__blank-input"
           placeholder={t('browser.blank.searchPlaceholder')}
@@ -143,7 +143,7 @@ export default function BlankBrowserPanel({
       onSubmit={(e) => { e.preventDefault(); void go(address); }}
     >
       <span className="browser-panel__address-icon" aria-hidden="true">{Ico.globe(14)}</span>
-      <input
+      <input /* ds-ignore: browser address bar chrome, borderless inside the pill-shaped form */
         type="text"
         className="browser-panel__address-input"
         placeholder={t('browser.blank.addressPlaceholder')}

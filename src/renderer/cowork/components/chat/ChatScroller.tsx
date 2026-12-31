@@ -1,3 +1,4 @@
+import Button from '../ui/Button';
 import { useEffect, useRef, useState, type HTMLAttributes, type ReactNode } from 'react';
 
 import Ico from '../Icons';
@@ -110,8 +111,7 @@ export function ChatScroller({
         </div>
       </div>
       {!isAtBottom && isFar && (
-        <button
-          type="button"
+        <Button variant="default" icon
           className="chat-jump"
           aria-label={t('scroller.scrollToLatest')}
           onClick={() => {
@@ -121,7 +121,7 @@ export function ChatScroller({
           }}
         >
           {Ico.arrowDown(16)}
-        </button>
+        </Button>
       )}
       {minimap && <TurnMinimap scrollRef={scrollRef} version={layoutVersion} />}
       {overlay}

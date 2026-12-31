@@ -252,7 +252,7 @@ export default function ScheduledView({
           action: { label: t('scheduledView.emptyAction'), onClick: openCreate },
           className: 'mb-8',
           // Shorter while the ideas sit under it, as on the empty Artifacts page.
-          style: starterItems.length ? { minHeight: 0, padding: '36px 24px' } : undefined,
+          style: starterItems.length ? { minHeight: 0, padding: 'var(--space-8) var(--space-6)' } : undefined,
         }}
       >
         {/* What needs you sits on top: auto-paused, missed, or a failed last

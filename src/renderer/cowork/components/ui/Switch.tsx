@@ -7,6 +7,7 @@
 //   <Switch checked={on} onCheckedChange={setOn} />
 //   <Switch checked={on} onCheckedChange={setOn} size="sm" />
 
+import type { MouseEventHandler } from 'react';
 import { Switch as BaseSwitch } from '@base-ui/react/switch';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '../../lib/cn';
@@ -49,6 +50,7 @@ export interface SwitchProps extends VariantProps<typeof trackVariants> {
   checked: boolean;
   onCheckedChange: (checked: boolean) => void;
   disabled?: boolean;
+  onClick?: MouseEventHandler<HTMLElement>;
   className?: string;
   'aria-label'?: string;
   title?: string;

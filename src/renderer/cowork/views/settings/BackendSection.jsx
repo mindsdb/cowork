@@ -131,7 +131,7 @@ export default function BackendSection({
     return (
       <SettingsSectionPanel>
         <div className="py-8 px-0 flex flex-col items-center justify-center gap-2.5 text-center text-ink-3 text-13">
-          <span className="text-[32px] leading-none">☁</span>
+          <span className="text-2xl leading-none">☁</span>
           <div className="font-semibold text-ink text-base">{t('backend.web.title')}</div>
           <div className="max-w-[320px]">{t('backend.web.body')}</div>
         </div>
@@ -200,14 +200,14 @@ export default function BackendSection({
 
   return (
     <SettingsSectionPanel footer={backendFooter}>
-      <div className="flex flex-col gap-3.5">
+      <div className="flex flex-col gap-3">
 
         {/* Status card — status header + port + logs */}
         <div className="border border-solid border-line rounded-card bg-surface-glass backdrop-blur-[var(--surface-glass-blur)] overflow-hidden">
           <div className="py-2.5 px-4 border-b border-x-0 border-t-0 border-solid border-line section-label">{t('backend.statusHeading')}</div>
 
           {/* Status summary row */}
-          <div className="flex items-start gap-3 py-3.5 px-4">
+          <div className="flex items-start gap-3 py-3 px-4">
             <span
               className="inline-grid place-items-center w-[34px] h-[34px] rounded-lg shrink-0 border border-solid"
               style={{
@@ -225,7 +225,7 @@ export default function BackendSection({
           </div>
 
           {/* Port + exit code + last attempt chips */}
-          <div className="flex gap-2 pt-0 px-4 pb-3.5 text-xs tabular-nums">
+          <div className="flex gap-2 pt-0 px-4 pb-3 text-xs tabular-nums">
             <div className={CHIP_CLASS}>
               <span className={CHIP_LABEL_CLASS}>{t('backend.port')}</span>
               <span className="text-ink">{port ?? '—'}</span>
@@ -246,7 +246,7 @@ export default function BackendSection({
 
           {/* Headline error inside card — offline + start-failure */}
           {state === 'offline' && offlineKind === 'failed' && (
-            <div className="pt-0 px-4 pb-3.5">
+            <div className="pt-0 px-4 pb-3">
               {error ? (
                 <Alert variant="danger" className="font-[family-name:var(--font-mono)] break-words">{error}</Alert>
               ) : (
@@ -256,7 +256,7 @@ export default function BackendSection({
           )}
 
           {/* Recent log */}
-          <div className="border-t border-x-0 border-b-0 border-solid border-line pt-2.5 px-4 pb-3.5">
+          <div className="border-t border-x-0 border-b-0 border-solid border-line pt-2.5 px-4 pb-3">
             <div className="section-label mb-1.5">{t('backend.log')}</div>
             {/* ENG-1320: grow to fill the modal instead of a fixed 200px cap
                 that squeezed a long log into a tiny scroller while the panel
@@ -273,7 +273,7 @@ export default function BackendSection({
         {state === 'offline' && offlineKind === 'failed' && (
           <div className="text-sm text-ink-3 leading-normal">
             <div className="text-ink-2 font-semibold mb-1">{failureCopy.headline}</div>
-            <ul className="m-0 pl-5 flex flex-col gap-[3px]">
+            <ul className="m-0 pl-5 flex flex-col gap-1">
               {failureCopy.hints.map((hint) => <li key={hint}>{hint}</li>)}
             </ul>
           </div>

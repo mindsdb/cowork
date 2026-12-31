@@ -99,7 +99,7 @@ export default function ChatCardShell({
   const end = isSettledCardState(state) ? SETTLED_STATES[state] : null;
   return (
     <div
-      className={cn('chat-card-shell flex flex-col gap-2 rounded-xl bg-surface-2 px-4 py-3.5', className)}
+      className={cn('chat-card-shell flex flex-col gap-2 rounded-xl bg-surface-2 px-4 py-4', className)}
       data-state={state}
       {...rest}
     >

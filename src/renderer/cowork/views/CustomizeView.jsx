@@ -317,7 +317,7 @@ function ConnectionDetailPanel({ connection, onClose, onReconnect, onEditSharePo
           ) : (
             <>
               {/* Meta */}
-              <div className="mb-5 flex flex-col gap-2 rounded-lg border border-solid border-line bg-surface-2 py-3 px-3.5">
+              <div className="mb-5 flex flex-col gap-2 rounded-lg border border-solid border-line bg-surface-2 py-3 px-3">
                 <MetaRow label={t('connections.sortEngine')} value={connection.engine} />
                 {saved?.updatedAt && <MetaRow label={t('connections.lastUpdated')} value={fmtDate(saved.updatedAt)} />}
                 {saved?.createdAt && <MetaRow label={t('connections.connected')} value={fmtDate(saved.createdAt)} />}
@@ -334,7 +334,7 @@ function ConnectionDetailPanel({ connection, onClose, onReconnect, onEditSharePo
                       <div
                         key={f.key}
                         className={cn(
-                          'flex items-center gap-2.5 bg-surface py-2.5 px-3.5',
+                          'flex items-center gap-2.5 bg-surface py-2.5 px-3',
                           i < displayFields.length - 1 ? 'border-b border-x-0 border-t-0 border-solid border-line' : 'border-0',
                         )}
                       >
@@ -364,7 +364,7 @@ function ConnectionDetailPanel({ connection, onClose, onReconnect, onEditSharePo
                   <div className="section-label mb-2">
                     {t('connections.drive.title')}
                   </div>
-                  <div className="mb-5 flex flex-col gap-2.5 rounded-lg border border-solid border-line py-3 px-3.5">
+                  <div className="mb-5 flex flex-col gap-2.5 rounded-lg border border-solid border-line py-3 px-3">
                     <div className="text-sm leading-normal text-ink-3">
                       {t('connections.drive.intro')}
                     </div>
@@ -468,7 +468,7 @@ function ConnectionDetailPanel({ connection, onClose, onReconnect, onEditSharePo
                   <div className="section-label mb-2">
                     {t('connections.toolAccess.title')}
                   </div>
-                  <div className="mb-5 flex flex-col gap-2.5 rounded-lg border border-solid border-line py-3 px-3.5">
+                  <div className="mb-5 flex flex-col gap-2.5 rounded-lg border border-solid border-line py-3 px-3">
                     <div className="text-sm leading-normal text-ink-3">
                       {t('connections.toolAccess.intro')}
                     </div>

@@ -7,6 +7,7 @@
 // The group comes from lib/quickEditGroup (the server's group message, or an
 // older one-edit note). It updates when the chat refetches the message.
 
+import Button from '../ui/Button';
 import { useState } from 'react';
 import { ReportContentButton } from './ReportContentButton';
 import { ArtifactRefPill } from '../artifacts/ArtifactRefPill';
@@ -58,9 +59,9 @@ export function QuickEditGroupCard({ group, onOpenArtifact, conversationId }) {
         ))}
       </ol>
       {edits.length > SHOWN && (
-        <button type="button" className="quick-edit-card-more" onClick={() => setExpanded((v) => !v)}>
+        <Button variant="subtle" size="xxs" className="self-start -ml-1.5" onClick={() => setExpanded((v) => !v)}>
           {expanded ? t('quickEditCard.showFewer') : t('quickEditCard.showAll', { count: edits.length })}
-        </button>
+        </Button>
       )}
     </section>
   );

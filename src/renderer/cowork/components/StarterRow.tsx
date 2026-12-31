@@ -1,3 +1,4 @@
+import { Button } from './ui';
 import { useId } from 'react';
 import { Tooltip } from './ui';
 import Ico from './Icons';
@@ -35,9 +36,9 @@ export default function StarterRow({ heading, items, more = null, className = ''
         {items.map((item) => <StarterTile key={item.id} item={item} />)}
         {more && (
           <Tooltip content={more.label}>
-            <button type="button" className="gallery-starters__more" onClick={more.onClick} aria-label={more.label}>
+            <Button variant="default" icon className="gallery-starters__more" onClick={more.onClick} aria-label={more.label}>
               {Ico.plus(16)}
-            </button>
+            </Button>
           </Tooltip>
         )}
       </div>
@@ -48,8 +49,8 @@ export default function StarterRow({ heading, items, more = null, className = ''
 function StarterTile({ item }: { item: Starter }) {
   const descId = useId();
   return (
-    <button
-      type="button"
+    <Button
+      variant="preview"
       className="gallery-starters__tile"
       onClick={item.onOpen}
       // Named by its title; the description is read as its description.
@@ -59,6 +60,6 @@ function StarterTile({ item }: { item: Starter }) {
       <span className="gallery-starters__thumb" aria-hidden="true">{item.thumb}</span>
       <span className="gallery-starters__title">{item.title}</span>
       {item.description && <span id={descId} className="gallery-starters__desc">{item.description}</span>}
-    </button>
+    </Button>
   );
 }

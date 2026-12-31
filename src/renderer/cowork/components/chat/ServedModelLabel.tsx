@@ -1,4 +1,5 @@
 import { formatList, useTranslation } from '../../../lib/i18n';
+import Button from '../ui/Button';
 import { Tooltip } from '../ui/Tooltip';
 import { servedModelNames, type ServedModels } from '../../lib/servedModels';
 
@@ -18,11 +19,11 @@ export function ServedModelLabel({
   return (
     <Tooltip closeOnClick={false} content={also ? <span className="flex flex-col">{routed}<span>{also}</span></span> : routed}>
       {/* A button so keyboard users can focus it and see the tooltip. */}
-      <button type="button" className="turn-served">
+      <Button variant="hint" className="turn-served">
         <span aria-hidden="true">{t('chatView.turn.servedModel', { router: names.router, model: names.served })}</span>
         <span className="sr-only">{routed}</span>
         {also && <span className="sr-only">{also}</span>}
-      </button>
+      </Button>
     </Tooltip>
   );
 }

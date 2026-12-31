@@ -92,15 +92,13 @@ export function ShellTooOldNotice({ verdict, shellAuto, onDismiss, topOffset = 1
           >
             {notice.actionLabel}
           </Button>
-          <button
-            type="button"
+          <Button variant="subtle" size="xxs" icon
             onClick={onDismiss}
             aria-label={t('shell.dismissUntilNextLaunch')}
             title={t('shell.dismissUntilNextLaunch')}
-            className="bg-transparent border-0 p-0.5 m-0 cursor-pointer text-inherit opacity-70 hover:opacity-100 leading-none"
           >
             {Ico.close ? Ico.close() : '×'}
-          </button>
+          </Button>
         </div>
       </Alert>
     </div>

@@ -143,7 +143,7 @@ function CitedRow({ source, number }) {
         data-source-n={source.n}
         className="flex min-w-0 gap-2 rounded-md px-1 py-1 text-left no-underline hover:bg-surface-2/60 focus-visible:outline-2 focus-visible:outline-accent"
       >
-        <span className="w-5 flex-none text-right text-xs tabular-nums leading-5 text-ink-4">{number}</span>
+        <span className="w-5 flex-none text-right text-xs tabular-nums leading-relaxed text-ink-4">{number}</span>
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="flex min-w-0 items-center gap-1.5 text-sm">
             <SourceFavicon icon={source.icon} />
@@ -232,7 +232,7 @@ export const SourcesFooter = memo(function SourcesFooter({ webSources = null, st
             <div>
               {/* Lined up with the cited rows' text, past their numbers. */}
               {citedSources.length > 0 && <div className="section-label pb-0.5 pl-8 pr-1">{t('sources.alsoConsulted')}</div>}
-              <ul className={clsx('m-0 list-none p-0', citedSources.length > 0 && 'pl-7')}>
+              <ul className={clsx('m-0 list-none p-0', citedSources.length > 0 && 'pl-8')}>
                 {consulted.map((src) => <ConsultedRow key={src.n} source={src} />)}
               </ul>
             </div>

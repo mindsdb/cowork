@@ -1,6 +1,6 @@
 import Ico from './Icons';
 import Menu from './ui/Menu';
-import { Tooltip } from './ui';
+import { Button, Tooltip } from './ui';
 import VoiceWaves from './VoiceWaves';
 import VoiceFeed from './VoiceFeed';
 import { useState } from 'react';
@@ -73,16 +73,16 @@ export default function VoiceCallWindow({ call, agentLabel = 'Anton', docked = f
   if (phase === 'starting') {
     return (
       <div
-        role="dialog"
+        role="dialog" /* ds-ignore: non-modal call card that floats over the page while you keep working */
         aria-label={t('voiceCall.dialogLabel', { agent: agentLabel })}
         className={`voice-call voice-call--connecting${docked ? ' voice-call--docked' : ''}`}
       >
         <span className="voice-call__spin" aria-hidden="true" />
         <span className="voice-call__connecting" aria-live="polite">{call.analyzing ? t('voiceCall.analyzing') : t('voiceCall.connectingVoice')}</span>
         <Tooltip content={t('voiceCall.endCall')}>
-          <button type="button" className="voice-call__x" onClick={call.hangUp} aria-label={t('voiceCall.endCall')}>
+          <Button variant="default" icon size="xxs" className="voice-call__x" onClick={call.hangUp} aria-label={t('voiceCall.endCall')}>
             {Ico.close(12)}
-          </button>
+          </Button>
         </Tooltip>
       </div>
     );
@@ -103,22 +103,22 @@ export default function VoiceCallWindow({ call, agentLabel = 'Anton', docked = f
   );
   const stopButton = (className) => (
     <Tooltip content={t('voiceCall.stopListening')}>
-      <button
-        type="button"
+      <Button
+        variant="default" size="sm"
         className={className}
         onClick={call.hangUp}
         aria-label={t('voiceCall.stopListening')}
       >
         <span className="voice-call__stop-square" aria-hidden="true" />
         {t('voiceCall.stop')}
-      </button>
+      </Button>
     </Tooltip>
   );
 
   return (
     <div className={`voice-call-slot${docked ? ' voice-call-slot--docked' : ''}`}>
       <div
-        role="dialog"
+        role="dialog" /* ds-ignore: non-modal call card that floats over the page while you keep working */
         aria-label={t('voiceCall.dialogLabel', { agent: agentLabel })}
         className={`voice-call${docked ? ' voice-call--docked' : ''}${working ? ' is-working' : ''}${ended ? ' is-ended' : ''}${closing ? ' is-closing' : ''}${lingering ? ' is-lingering' : ''}`}
         // Faded out: hidden from sight, from screen readers and from focus.
@@ -126,14 +126,14 @@ export default function VoiceCallWindow({ call, agentLabel = 'Anton', docked = f
         inert={lingering || undefined}
       >
         <Tooltip content={ended ? t('voiceCall.close') : t('voiceCall.endCall')}>
-          <button
-            type="button"
+          <Button
+            variant="default" icon size="xxs"
             className="voice-call__x"
             onClick={ended ? call.dismiss : call.hangUp}
             aria-label={ended ? t('voiceCall.close') : t('voiceCall.endCall')}
           >
             {Ico.close(12)}
-          </button>
+          </Button>
         </Tooltip>
         {!ended && <VoiceWaves meters={meters} active={live} working={working} />}
         <div className="voice-call__row">
@@ -148,9 +148,9 @@ export default function VoiceCallWindow({ call, agentLabel = 'Anton', docked = f
                   ariaLabel={t('voiceCall.voice')}
                   tooltip={t('voiceCall.changeVoice')}
                   trigger={(
-                    <button type="button" className="voice-call__voice" aria-label={t('voiceCall.voiceAriaLabel', { voice: callVoiceLabel(prefs) })}>
+                    <Button variant="subtle" icon size="xxs" className="voice-call__voice" aria-label={t('voiceCall.voiceAriaLabel', { voice: callVoiceLabel(prefs) })}>
                       {Ico.chevDown(12)}
-                    </button>
+                    </Button>
                   )}
                   items={callVoiceItems({ prefs, eleven, t, onMore: () => setLibrary(true) })}
                 />
@@ -159,13 +159,13 @@ export default function VoiceCallWindow({ call, agentLabel = 'Anton', docked = f
             {/* A tap: Anton says how the call's work is going (ENG-5766). */}
             {live && !call.previewing ? (
               <Tooltip content={t('voiceCall.tapForUpdate')}>
-                <button
-                  type="button"
+                <Button
+                  variant="menu-item"
                   className="voice-call__status voice-call__status--tap"
                   onClick={() => call.giveUpdate?.()}
                 >
                   {statusLine}
-                </button>
+                </Button>
               </Tooltip>
             ) : (
               <div className="voice-call__status">{statusLine}</div>
@@ -181,9 +181,8 @@ export default function VoiceCallWindow({ call, agentLabel = 'Anton', docked = f
               <div className="voice-call__status">{t('voiceCall.askAdmin')}</div>
             )}
             {ended && call.needsCredits && offersBilling() && !asksAdmin && (
-              <button
-                type="button"
-                className="voice-call__text-btn voice-call__add-credits"
+              <Button variant="tinted" size="sm"
+                className="mt-2"
                 onClick={() => {
                   trackBillingOpened('voice_call');
                   host.openExternal(consoleLink(usageActionUrl(USAGE_ACTIONS.addFunds, {
@@ -192,25 +191,24 @@ export default function VoiceCallWindow({ call, agentLabel = 'Anton', docked = f
                 }}
               >
                 {t('voiceCall.addCredits')}
-              </button>
+              </Button>
             )}
           </div>
           {!ended && (
             <div className="voice-call__controls">
-              {listening && stopButton('voice-call__text-btn voice-call__stop')}
+              {listening && stopButton('voice-call__stop')}
               <Tooltip content={t('voiceCall.mute')}>
                 {/* Native title only while disabled: a disabled button fires no
                     hover events, so the Tooltip can't open. */}
-                <button
-                  type="button"
-                  className={`send-btn voice-call__mic${micOn ? '' : ' is-off'}`}
+                <Button variant="send"
+                  className={`voice-call__mic${micOn ? '' : ' is-off'}`}
                   onClick={call.signOff}
                   disabled={!live || !micOn}
                   aria-label={t('voiceCall.muteAndEnd')}
                   title={(!live || !micOn) ? t('voiceCall.mute') : undefined}
                 >
                   {micOn ? Ico.mic(16) : Ico.micOff(16)}
-                </button>
+                </Button>
               </Tooltip>
             </div>
           )}

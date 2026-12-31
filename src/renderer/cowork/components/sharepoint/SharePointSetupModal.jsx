@@ -153,9 +153,9 @@ function SetupForm({ name, busy, setBusy, onCancel, onSaved }) {
           <p className="text-sm text-ink-2">
             {t('sharepoint.setup.help')}{' '}
             {howTo && (
-              <button type="button" className="text-accent underline" onClick={() => setHowToOpen(true)}>
+              <Button variant="link" onClick={() => setHowToOpen(true)}>
                 {t('sharepoint.setup.steps')}
-              </button>
+              </Button>
             )}
           </p>
           {!editing && (
