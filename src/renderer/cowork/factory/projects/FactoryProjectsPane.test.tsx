@@ -31,7 +31,7 @@ vi.mock('../../components/Composer', () => ({ default: () => null }));
 vi.mock('../../components/task', () => ({ TaskList: () => null }));
 vi.mock('../../components/project/NewProjectModal', () => ({ default: () => null }));
 vi.mock('../../../platform/host', () => ({
-  host: { isWeb: true },
+  host: { isMac: () => false, isWeb: true },
   getAccessToken: async () => null,
   getApiOrigin: () => 'http://sidecar.test',
 }));

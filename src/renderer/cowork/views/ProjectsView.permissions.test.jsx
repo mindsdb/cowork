@@ -28,7 +28,7 @@ vi.mock('../components/Composer', () => ({ default: () => null }));
 vi.mock('../components/task', () => ({ TaskList: () => null }));
 vi.mock('../components/project/NewProjectModal', () => ({ default: () => null }));
 // The project page reads the signed-in account for "Created by you".
-vi.mock('../../platform/host', () => ({ host: { isWeb: true }, getAccessToken: async () => null }));
+vi.mock('../../platform/host', () => ({ host: { isMac: () => false, isWeb: true }, getAccessToken: async () => null }));
 
 import ProjectsView from './ProjectsView';
 import { UnifiedProjectsContext } from '../code/UnifiedProjectsContext';
