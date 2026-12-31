@@ -810,7 +810,7 @@ describe('the More menu', () => {
   it('shows the Details tab with the Versions panel asked for from Versions of the page, and offers it only with a Description', async () => {
     const { again } = page({ item: { notes_page_id: 'note' } });
     /* The card's Description, not the Overview's document, which opens no panel. */
-    const cardAsks = () => vi.mocked(WorkItemDescription).mock.calls.filter(([props]) => !props.inPlace)
+    const cardAsks = () => vi.mocked(WorkItemDescription).mock.calls.filter(([props]) => props.caption)
       .map(([props]) => props.versionsRequest ?? 0);
     await userEvent.click(within(await openMenu()).getByRole('menuitem', { name: 'Versions of the page' }));
     expect(screen.getByRole('tab', { name: 'Details' })).toHaveAttribute('aria-selected', 'true');

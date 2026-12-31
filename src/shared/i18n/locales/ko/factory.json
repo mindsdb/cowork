@@ -283,11 +283,10 @@
     "description": "작업을 설명하거나 Linear 또는 GitHub 이슈 링크를 붙여넣으세요",
     "placeholder": "불안정한 로그인 테스트 수정",
     "kind": "작업 유형",
-    "kindPill": "유형: {kind}",
+    "kindQuestion": "어떤 작업인가요?",
+    "moreKinds": "더 보기",
     "noKind": "‘기획’이 결정",
-    "noKindName": "유형: ‘기획’이 결정",
     "noKindLead": "유형을 선택하지 않으면 ‘기획’이 인계할 때 유형을 제안하며, 작업 항목 페이지에서 변경할 수 있습니다.",
-    "noKindShort": "‘기획’이 제안합니다",
     "offReasons": {
       "project": "작업 항목을 만들려면 프로젝트를 선택하세요.",
       "text": "작업 항목을 만들려면 작업을 설명하세요."

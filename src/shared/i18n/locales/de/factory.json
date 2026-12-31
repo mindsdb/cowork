@@ -219,11 +219,10 @@
     "description": "Arbeit beschreiben oder einen Link zu einem Linear- oder GitHub-Issue einfügen",
     "placeholder": "Den instabilen Login-Test reparieren",
     "kind": "Art der Arbeit",
-    "kindPill": "Art: {kind}",
+    "kindQuestion": "Welche Art von Arbeit?",
+    "moreKinds": "Mehr",
     "noKind": "„Planung“ entscheidet",
-    "noKindName": "Art: „Planung“ entscheidet",
     "noKindLead": "Ohne gewählte Art schlägt „Planung“ bei der Übergabe eine vor, und Sie können sie auf der Seite des Arbeitselements ändern.",
-    "noKindShort": "„Planung“ schlägt eine vor",
     "offReasons": {
       "project": "Wählen Sie ein Projekt, um das Arbeitselement zu erstellen.",
       "text": "Beschreiben Sie die Arbeit, um sie zu erstellen."

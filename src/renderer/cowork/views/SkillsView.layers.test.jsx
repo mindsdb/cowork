@@ -18,7 +18,7 @@ const mocks = vi.hoisted(() => ({
 }));
 const skillState = vi.hoisted(() => ({ skills: [] }));
 /* The desktop by default; a test sets isWeb for the web build. */
-const hostState = vi.hoisted(() => ({ isWeb: false }));
+const hostState = vi.hoisted(() => ({ isMac: () => false, isWeb: false }));
 /* What the mocked skill layer read answers: useSkillLayers' `load`. */
 const layerRead = vi.hoisted(() => ({ load: { status: 'unavailable' } }));
 

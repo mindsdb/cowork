@@ -38,7 +38,8 @@ import { boardLayout, boardSample, WORK_ITEM_TAB_BOARDS } from './factory-worksp
 import { useTranslation } from '../lib/i18n';
 import type { PageSave } from '../cowork/factory/library/pages';
 import {
-  FACTORY_START_PREFILL_PATH, FACTORY_TRAY_NOTES_PATH, FACTORY_TRAY_SENDS_PATH, type SessionEventsPage, type StartPrefill, type TraySendList,
+  FACTORY_START_PREFILL_PATH, FACTORY_TRAY_NOTES_PATH, FACTORY_TRAY_SENDS_PATH, type SessionEventsPage, type StartPrefill, type TrayAnchor, type TrayNote,
+  type TrayNoteCreate, type TrayNoteList, type TraySendList, type TraySendRow,
   type WorkItemEventsPage,
 } from '../../shared/factory-contract';
 import { FINDING_ID, isScene, LOGIN_ID, PLAN_HARNESSES, PROJECT_ID, SCENE_REPOSITORY, sceneOf } from './factory-work-item-scenes';
@@ -74,7 +75,9 @@ import { versionListOf } from '../cowork/factory/library/versionListFixtures';
    scene of Plan's sign-off &plan=codex_engine or &plan=anton runs Plan
    there, with no Terminal. A
    version the page saves of a note lands in `window.fixtureSaves`, in the
-   order it came, and the note reads as that version from then on. */
+   order it came, and the note reads as that version from then on. ?tray=note
+   and ?tray=thread put a note, or an answered send, in its Description's tray.
+   ?file=unreadable makes every page's file one Cowork can't read. */
 
 const params = new URLSearchParams(window.location.search);
 const sceneName = params.get('scene');
@@ -133,13 +136,34 @@ const fixtureSaves: FixtureSave[] = [];
 Object.assign(window, { fixtureSaves });
 /* A saved version of a note, which the page and its versions read from then on. */
 function savedPage(pageId: string) {
-  const page = scene.pages.find(candidate => candidate.page_id === pageId);
+  const found = scene.pages.find(candidate => candidate.page_id === pageId);
+  const page = found && params.get('file') === 'unreadable' ? { ...found, file_state: 'unreadable' as const } : found;
   const saves = fixtureSaves.filter(save => save.page_id === pageId);
   const last = saves.at(-1);
   if (!page || !last) return page;
   const version = page.version + saves.length;
   return { ...page, body_markdown: last.body_markdown, version, head_version: version };
 }
+/* What the Description's tray holds: with ?tray=note, one note on its first
+   line of words, and with ?tray=thread, one answered send about that line. */
+const notesPageId = scene.snapshot.work_items.find(item => item.id === scene.workItemId)?.notes_page_id;
+const described = scene.pages.find(row => row.page_id === notesPageId);
+const firstWords = described?.body_markdown.split('\n').findIndex(line => /^[A-Za-z]/.test(line)) ?? -1;
+const trayAnchor: TrayAnchor | null = described && firstWords >= 0 ? {
+  page_id: described.page_id, version: described.version, block_line: firstWords + 1,
+  quote: described.body_markdown.split('\n')[firstWords].split(' ').slice(0, 3).join(' '), end_quote: null, prefix: '', suffix: '',
+} : null;
+const TRAY_AT = '2026-12-01T15:52:00.000Z';
+const trayNotes: TrayNote[] = trayAnchor && params.get('tray') === 'note' ? [{
+  note_id: 'note-1', page_id: trayAnchor.page_id, project_id: PROJECT_ID, anchor: trayAnchor, note: 'Which run was this?', created_at: TRAY_AT,
+}] : [];
+const traySends: TraySendRow[] = trayAnchor && params.get('tray') === 'thread' ? [{
+  send_id: 'send-1', page_id: trayAnchor.page_id, project_id: PROJECT_ID, session_id: 'build', agent_name: 'Build', state: 'answered',
+  reason: null, note_count: 1, created_at: TRAY_AT, updated_at: TRAY_AT, read_at: TRAY_AT, answered_at: TRAY_AT, resolved_at: null,
+  reply: 'The 2:14 AM run.', answered_version: described?.version ?? null, closed: false, notes: [], work_item_id: scene.workItemId,
+  sent_notes: [{ note_id: 'note-1', anchor: trayAnchor, note: 'Which run was this?', line: trayAnchor.block_line }], sent_message: null,
+  passages: [{ note_id: 'note-1', number: 1, resolved_version: trayAnchor.version, line: trayAnchor.block_line, anchor: trayAnchor }],
+}] : [];
 const codingRoute = /\/coding\/sessions\/([^/]+)(\/events)?$/;
 const sessionEventsRoute = /\/factory\/sessions\/([^/]+)\/events$/;
 const versionsRoute = /\/factory\/library\/pages\/([^/]+)\/versions(?:\/(\d+))?$/;
@@ -187,11 +211,23 @@ window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
   if (path === FACTORY_TRAY_SENDS_PATH && url.searchParams.has('work_item_id')) {
     return answer({ sends: url.searchParams.get('work_item_id') === scene.workItemId ? scene.sends : [] } satisfies TraySendList);
   }
-  /* The tray of the Library page the scene opens: its notes and its sends. */
-  if (path === FACTORY_TRAY_NOTES_PATH && scene.tray) return answer(scene.tray);
-  if (path === FACTORY_TRAY_SENDS_PATH && scene.tray && url.searchParams.has('page_id')) {
-    return answer({ sends: scene.sends.filter(send => send.page_id === url.searchParams.get('page_id')) } satisfies TraySendList);
+  /* The tray of the Library page the scene opens, or of its work item's
+     Description: its notes, its sends and their threads. */
+  if (path === FACTORY_TRAY_NOTES_PATH && init?.method === 'POST') {
+    const { page_id, anchor, note } = JSON.parse(String(init.body)) as TrayNoteCreate;
+    const row: TrayNote = { note_id: 'note-' + (trayNotes.length + 1), page_id, project_id: PROJECT_ID, anchor, note: note ?? null,
+      created_at: new Date().toISOString() };
+    trayNotes.push(row);
+    return answer(row, 201);
   }
+  if (path === FACTORY_TRAY_NOTES_PATH) {
+    return answer(scene.tray ?? { notes: trayNotes.filter(row => row.page_id === url.searchParams.get('page_id')), writer: null,
+      returned: null } satisfies TrayNoteList);
+  }
+  if (path === FACTORY_TRAY_SENDS_PATH && url.searchParams.has('page_id')) {
+    return answer({ sends: [...scene.sends, ...traySends].filter(send => send.page_id === url.searchParams.get('page_id')) } satisfies TraySendList);
+  }
+  if (/\/factory\/library\/pages\/[^/]+\/threads$/.test(path)) return answer([]);
   /* No work item was a to-do with comments. */
   if (/\/factory\/work-items\/[^/]+\/comments$/.test(path)) return answer({ comments: [] });
   /* The current agent's chat, and an engine agent's Code task. */

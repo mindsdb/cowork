@@ -32,7 +32,7 @@ vi.mock('../../lib/skillsStore', () => ({
   setSkillEnabledForMeAndSync: vi.fn(),
 }));
 vi.mock('../../components/ui/Toast', () => ({ useToastManager: () => ({ add: vi.fn() }) }));
-vi.mock('../../../platform/host', () => ({ host: { isWeb: true } }));
+vi.mock('../../../platform/host', () => ({ host: { isMac: () => false, isWeb: true } }));
 
 // @ts-expect-error SkillsView.jsx ships no declaration file.
 import SkillsView from '../../views/SkillsView';
