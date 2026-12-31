@@ -580,6 +580,17 @@ describe('NewTaskPanel', () => {
     expect(onOpenBilling).toHaveBeenCalledWith('addFunds');
   });
 
+  it.each([
+    { lipActions: ['addFunds'], link: false },
+    { lipActions: ['viewUsage'], link: true },
+  ])('puts the usage callout above the composer, and keeps the billing link unless it offers the same step ($lipActions)', async ({ lipActions, link }) => {
+    codingModels.mockResolvedValue({ items: ['fable', 'sonnet'] });
+    render(<NewTaskPanel busy={false} error="" defaultEngineId="codex" defaultModel="gpt-5.6-sol" models={models} modelMeta={modelMeta} {...projectProps} onCreate={vi.fn(async () => {})} onConnectMindsHub={vi.fn(async () => {})} onOpenBilling={vi.fn()} lip={<div data-testid="usage-callout">Balance empty.</div>} lipActions={lipActions} />);
+    expect(await screen.findByText('Code needs credits. Add credits to start a task.')).toBeInTheDocument();
+    expect(screen.getByTestId('usage-callout').nextElementSibling).toHaveClass('code-start-composer');
+    expect(!!screen.queryByRole('button', { name: 'Add credits' })).toBe(link);
+  });
+
   it('asks for credits, not to choose a model, when the project default is locked and so is every other', async () => {
     codingModels.mockResolvedValue({ items: ['fable', 'sonnet'] });
     const lockedProject = { ...project, default_model: 'fable' };

@@ -1,11 +1,18 @@
 import userEvent from '@testing-library/user-event';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const hostMock = vi.hoisted(() => ({ host: { openExternal: vi.fn() } }));
+vi.mock('../../platform/host', () => hostMock);
+vi.mock('../hooks/useAccountUser', () => ({ useAccountUser: () => ({ orgId: 'org-1', sub: 'u1' }) }));
+const analyticsMock = vi.hoisted(() => ({ trackBillingOpened: vi.fn(), trackUsagePanelAction: vi.fn() }));
+vi.mock('../lib/analytics', () => analyticsMock);
 
 import type { CodingEvent, CodingSession } from './api';
 import { ComposerLip } from './ComposerLip';
 import { accountFailure, failureNotice, messageNotice, pickNotice, recoveryNotice, usageNotice, writesNotice } from './composerNotices';
-import { formatResetTime } from '../lib/usageWarnings';
+import { USAGE_ACTIONS, formatResetTime } from '../lib/usageWarnings';
+import { MINDS_BALANCE_USE_URL, MINDS_BILLING_URL, consoleUrlFor } from '../../lib/mindsUrls';
 
 
 function session(overrides: Partial<CodingSession> = {}): CodingSession {
@@ -70,18 +77,16 @@ describe('ComposerLip', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add credits' }));
     expect(onAddCredits).toHaveBeenCalledWith('token_limit');
 
-    await user.click(screen.getByRole('button', { name: 'More options' }));
-    await user.click(await screen.findByRole('menuitem', { name: 'Choose another model' }));
+    await user.click(screen.getByRole('button', { name: 'Choose another model' }));
     expect(onChooseModel).toHaveBeenCalledOnce();
-    await user.click(screen.getByRole('button', { name: 'More options' }));
-    await user.click(await screen.findByRole('menuitem', { name: 'Show details' }));
+    await user.click(screen.getByRole('button', { name: 'Show details' }));
     expect(screen.getByText('server returned 402 Payment Required')).toBeVisible();
   });
 
-  it('shows a lone detail toggle as a plain button rather than a menu', () => {
+  it('shows a detail toggle as a link, with no menu', () => {
     renderFailure('rate_limited', 'exceeded retry limit, last status: 429 Too Many Requests');
     expect(screen.queryByRole('button', { name: 'More options' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Details' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show details' }));
     expect(screen.getByText(/429 Too Many Requests/)).toBeVisible();
   });
 
@@ -144,7 +149,7 @@ describe('ComposerLip', () => {
     // Reported under chat mode's billing_opened trigger for the same condition,
     // not as a drained wallet.
     expect(onAddCredits).toHaveBeenCalledWith(billingTrigger);
-    expect(screen.getByRole('button', { name: 'More options' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Show details' })).toBeInTheDocument();
   });
 
   describe('a spent plan window with the balance empty', () => {
@@ -181,8 +186,7 @@ describe('ComposerLip', () => {
     expect(screen.getByText('GPT 5.6 Sol needs credits.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Add credits' }));
     expect(onAddCredits).toHaveBeenCalledWith('model_not_in_tier');
-    await user.click(screen.getByRole('button', { name: 'More options' }));
-    await user.click(await screen.findByRole('menuitem', { name: 'Choose another model' }));
+    await user.click(screen.getByRole('button', { name: 'Choose another model' }));
     expect(onChooseModel).toHaveBeenCalledOnce();
   });
 
@@ -208,8 +212,9 @@ describe('ComposerLip', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Turn on balance use' }));
       expect(onTurnOnBalanceUse).toHaveBeenCalledOnce();
       expect(onAddCredits).not.toHaveBeenCalled();
-      // Choose model and the detail share the overflow menu.
-      expect(screen.getByRole('button', { name: 'More options' })).toBeInTheDocument();
+      // Every other step is a link too, with no menu.
+      expect(screen.getByRole('button', { name: 'Show details' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'More options' })).toBeNull();
     });
 
     it('says when the window frees up once the stop carries reset_at', () => {
@@ -286,9 +291,8 @@ describe('ComposerLip', () => {
     });
 
     it('carries a usage warning\'s balance-use action onto the lip', () => {
-      const notice = usageNotice({ kind: 'window_exhausted', tone: 'danger', title: 'Session limit used up', actions: [{ key: 'turnOnBalanceUse' }] });
-      expect(notice).toMatchObject({ turnOnBalanceUse: true, billingTrigger: 'balance_use_off' });
-      expect(notice?.addCredits).toBeUndefined();
+      const notice = usageNotice({ kind: 'window_exhausted', tone: 'danger', title: 'Session limit used up', actions: [USAGE_ACTIONS.turnOnBalanceUse] });
+      expect(notice?.usageActions).toEqual([USAGE_ACTIONS.turnOnBalanceUse]);
     });
 
     it('keeps the credits notice when the flag is anything but off', () => {
@@ -307,8 +311,7 @@ describe('ComposerLip', () => {
     expect(screen.queryByRole('button', { name: 'Add credits' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'View budgets' }));
     expect(onViewBudgets).toHaveBeenCalledOnce();
-    await user.click(screen.getByRole('button', { name: 'More options' }));
-    await user.click(await screen.findByRole('menuitem', { name: 'Choose another model' }));
+    await user.click(screen.getByRole('button', { name: 'Choose another model' }));
     expect(onChooseModel).toHaveBeenCalledOnce();
   });
 
@@ -399,7 +402,7 @@ describe('ComposerLip', () => {
     expect(screen.queryByText('Computer disconnected')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Reopen task' }));
     expect(onReopen).toHaveBeenCalledOnce();
-    fireEvent.click(screen.getByRole('button', { name: 'Details' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show details' }));
     expect(screen.getByText('Computer disconnected')).toBeVisible();
   });
 
@@ -420,7 +423,7 @@ describe('ComposerLip', () => {
 
     expect(screen.getByRole('button', { name: 'Reopen task' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Choose model' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Details' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show details' }));
     expect(screen.getByText('worker exited with code 137')).toBeVisible();
   });
 
@@ -433,7 +436,7 @@ describe('ComposerLip', () => {
     expect(screen.getByText('Task did not start.')).toBeInTheDocument();
     expect(screen.getByText(/the agent never ran/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Reopen task' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Details' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show details' }));
     expect(screen.getByText(/disk is full/)).toBeVisible();
   });
 
@@ -492,37 +495,46 @@ describe('ComposerLip', () => {
 
 
 describe('ComposerLip with a usage warning', () => {
-  const base = { onChooseModel: () => {}, onReopen: () => {}, onDismiss: () => {} };
-
-  it('leads with Add credits and keeps the plan offer visible beside it', async () => {
-    const onAddCredits = vi.fn();
-    const onUpgrade = vi.fn();
-    const notice = usageNotice({
-      kind: 'window_exhausted', tone: 'danger', title: 'Session limit used up', body: 'Tasks on your plan are paused until 3:40 PM.',
-      actions: [{ key: 'addFunds' }, { key: 'upgrade', tier: 'pro' }],
-    }, () => true)!;
-    render(<ComposerLip {...base} notice={notice} onAddCredits={onAddCredits} onUpgrade={onUpgrade} />);
-    await userEvent.click(screen.getByRole('button', { name: 'Add credits' }));
-    expect(onAddCredits).toHaveBeenCalledWith('usage_notice');
-    await userEvent.click(screen.getByRole('button', { name: 'Upgrade to Pro' }));
-    expect(onUpgrade).toHaveBeenCalledWith('pro');
+  const base = { onChooseModel: () => {}, onAddCredits: () => {}, onReopen: () => {}, onDismiss: () => {} };
+  const forOrg = (url: string) => consoleUrlFor(url, { organizationId: 'org-1', subject: 'u1' });
+  beforeEach(() => {
+    hostMock.host.openExternal.mockClear();
+    analyticsMock.trackBillingOpened.mockClear();
   });
 
-  it('offers View usage when the surface can open Settings, and leaves it out when it cannot', async () => {
-    const notice = usageNotice({ kind: 'free_low', tone: 'warning', title: '8% of your free allowance left', actions: [{ key: 'viewUsage' }] })!;
+  it('draws as chat\'s usage bar: the full copy and every action as a link, with no menu', async () => {
+    const notice = usageNotice({
+      kind: 'window_exhausted', tone: 'danger', title: 'Session limit used up', body: 'Tasks on your plan are paused until 3:40 PM.',
+      actions: [USAGE_ACTIONS.turnOnBalanceUse, USAGE_ACTIONS.addFunds],
+    })!;
+    const { container } = render(<ComposerLip {...base} notice={notice} />);
+    expect(container.querySelector('.usage-bar.code-composer-lip')).not.toBeNull();
+    expect(screen.getByText('Session limit used up.')).toBeInTheDocument();
+    expect(screen.getByText('Tasks on your plan are paused until 3:40 PM.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: USAGE_ACTIONS.turnOnBalanceUse.label })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'More options' })).toBeNull();
+
+    await userEvent.click(screen.getByRole('button', { name: USAGE_ACTIONS.addFunds.label }));
+    expect(analyticsMock.trackBillingOpened).toHaveBeenCalledWith('usage_notice', 'code');
+    expect(hostMock.host.openExternal).toHaveBeenCalledWith(forOrg(MINDS_BILLING_URL)); // not the billing owner, as chat
+    await userEvent.click(screen.getByRole('button', { name: USAGE_ACTIONS.turnOnBalanceUse.label }));
+    expect(analyticsMock.trackBillingOpened).toHaveBeenCalledWith('balance_use_off', 'code');
+    expect(hostMock.host.openExternal).toHaveBeenCalledWith(forOrg(MINDS_BALANCE_USE_URL));
+  });
+
+  it('opens Settings for View usage when the surface can', async () => {
+    const notice = usageNotice({ kind: 'free_low', tone: 'warning', title: '8% of your free allowance left', actions: [USAGE_ACTIONS.viewUsage] })!;
     const onViewUsage = vi.fn();
-    const { unmount } = render(<ComposerLip {...base} notice={notice} onAddCredits={() => {}} onViewUsage={onViewUsage} />);
-    await userEvent.click(screen.getByRole('button', { name: 'View usage' }));
+    render(<ComposerLip {...base} notice={notice} onViewUsage={onViewUsage} />);
+    await userEvent.click(screen.getByRole('button', { name: USAGE_ACTIONS.viewUsage.label }));
     expect(onViewUsage).toHaveBeenCalledTimes(1);
-    unmount();
-    render(<ComposerLip {...base} notice={notice} onAddCredits={() => {}} />);
-    expect(screen.queryByRole('button', { name: 'View usage' })).toBeNull();
+    expect(hostMock.host.openExternal).not.toHaveBeenCalled();
   });
 
   it('can be dismissed', async () => {
     const onDismiss = vi.fn();
     const notice = usageNotice({ kind: 'balance_low', dismissKey: 'balance_low:2', tone: 'warning', title: 'Balance running low', actions: [] })!;
-    render(<ComposerLip {...base} notice={notice} onAddCredits={() => {}} onDismiss={onDismiss} />);
+    render(<ComposerLip {...base} notice={notice} onDismiss={onDismiss} />);
     await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
     expect(onDismiss).toHaveBeenCalledWith('usage:balance_low:2');
   });

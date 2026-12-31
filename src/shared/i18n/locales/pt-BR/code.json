@@ -1415,13 +1415,9 @@
     "chooseAnotherModel": "Escolher outro modelo",
     "hideDetails": "Ocultar detalhes",
     "showDetails": "Mostrar detalhes",
-    "details": "Detalhes",
-    "moreOptions": "Mais opções",
     "dismiss": "Dispensar",
     "viewBudgets": "Ver orçamentos",
     "allowWrites": "Permitir edições",
-    "upgrade": "{tier, select, plus {Assinar Plus} pro {Mudar para Pro} other {Fazer upgrade}}",
-    "viewUsage": "Ver uso",
     "turnOnBalanceUse": "Ativar uso do saldo"
   },
   "composerNotices": {

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { ConnectorConnection } from '../api';
 import Ico from '../components/Icons';
 import ModelSelect from '../components/ModelSelect';
@@ -61,6 +61,8 @@ export function NewTaskPanel({
   onCreate,
   onConnectMindsHub,
   onOpenBilling,
+  lip = null,
+  lipActions = [],
   catalog,
 }: {
   suspended?: boolean;
@@ -85,6 +87,10 @@ export function NewTaskPanel({
   onConnectMindsHub?: () => Promise<void>;
   // Opens the billing page the readiness line links to when every model is locked.
   onOpenBilling?: (action: ReadinessAction) => void;
+  /** The usage callout above the composer, the same one an open task shows. */
+  lip?: ReactNode;
+  /** The callout's action keys; the readiness line leaves out a billing link the callout already offers. */
+  lipActions?: string[];
   catalog?: CodingCatalog;
 }) {
   const { t } = useTranslation('code');
@@ -124,8 +130,10 @@ export function NewTaskPanel({
   const readinessText = sourceLoading ? t('newTask.loadingSource') : planUnavailable && !engineLoading && !catalogError
     ? t('newTask.planUnavailable')
     : needsMindsHub && draft.noCodingModels ? t('newTask.connectToStart') : readinessMessage;
-  // The billing link shows only beside the all-locked message that asked for it.
-  const readinessLink = onOpenBilling && readinessText === readinessMessage ? readinessAction : null;
+  // The billing link shows only beside the all-locked message that asked for it,
+  // and not while the usage callout above the composer offers the same step.
+  const calloutOffers = !!lip && !!readinessAction && lipActions.includes(readinessAction);
+  const readinessLink = onOpenBilling && !calloutOffers && readinessText === readinessMessage ? readinessAction : null;
   const readinessIcon = readinessKind === 'loading'
     ? <Spinner className="text-xs" />
     : readinessKind === 'folder'
@@ -166,6 +174,7 @@ export function NewTaskPanel({
           </div>
         </div>
 
+        {lip}
         <section
           className={`code-start-composer${input.dragging ? ' is-dragging-files' : ''}`}
           aria-label={t('newTask.composerAriaLabel')}

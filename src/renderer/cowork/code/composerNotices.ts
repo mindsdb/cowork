@@ -3,7 +3,7 @@ import type { RecreationPlan } from './useRecreationPlan';
 import { isActiveStatus } from './presentation';
 import i18n from '../../lib/i18n';
 import { budgetPeriodOf, budgetScopeOf, type BudgetPeriod, type BudgetScope } from '../lib/budgetScope';
-import { formatResetTime } from '../lib/usageWarnings';
+import { formatResetTime, type UsageAction } from '../lib/usageWarnings';
 
 
 export interface FailureRecovery {
@@ -220,12 +220,11 @@ function failureDetail(session: CodingSession, failure: CodingEvent | undefined)
 }
 
 
-export type NoticeTone = 'neutral' | 'warning' | 'danger';
+export type NoticeTone = 'neutral' | 'info' | 'warning' | 'danger';
 
 export interface ComposerNotice {
   key: string;
   tone: NoticeTone;
-  icon: 'clock' | 'warning' | 'refresh';
   title: string;
   body?: string;
   detail?: string;
@@ -246,10 +245,8 @@ export interface ComposerNotice {
   actionDisabled?: boolean;
   /** Queued follow-ups take the lip's place instead of a line of text. */
   queue?: boolean;
-  /** A plan the lip may offer: the usage warning's upgrade, already allowed for this session. */
-  upgradeTier?: 'plus' | 'pro';
-  /** Settings > Usage, from a usage warning. */
-  viewUsage?: boolean;
+  /** A usage warning's own actions, offered exactly as chat's usage bar offers them. */
+  usageActions?: UsageWarning['actions'];
   dismissible?: boolean;
 }
 
@@ -285,7 +282,6 @@ export function failureNotice(
   return {
     key: `failure:${failure.code}`,
     tone: recovery.temporary ? 'warning' : 'danger',
-    icon: recovery.temporary ? 'clock' : 'warning',
     title: sentenceCase(recovery.title(
       modelName || i18n.t('composerNotices.thisModel', { ns: 'code' }), failure.budgetScope, failure.budgetPeriod, failure.allowanceWindow || 'other',
     )),
@@ -320,7 +316,6 @@ export function recoveryNotice(
     const notice: ComposerNotice = {
       key: 'recovery:not-started',
       tone: 'danger',
-      icon: 'warning',
       title: i18n.t('composerNotices.notStarted.title', { ns: 'code' }),
     };
     if (recreation === 'loading') return notice;
@@ -336,12 +331,11 @@ export function recoveryNotice(
   }
   if (accountFailure(session, latestSession, latestError, recovering)) return null;
   if (recovering || session.run_status === 'recovering') {
-    return { key: 'recovery:reopening', tone: 'neutral', icon: 'refresh', title: i18n.t('composerNotices.reopening.title', { ns: 'code' }), body: i18n.t('composerNotices.reopening.body', { ns: 'code' }), reopen: true, reopening: true };
+    return { key: 'recovery:reopening', tone: 'neutral', title: i18n.t('composerNotices.reopening.title', { ns: 'code' }), body: i18n.t('composerNotices.reopening.body', { ns: 'code' }), reopen: true, reopening: true };
   }
   return {
     key: 'recovery:paused',
     tone: 'warning',
-    icon: 'refresh',
     title: i18n.t('composerNotices.paused.title', { ns: 'code' }),
     body: session.computer_status === 'offline'
       ? i18n.t('composerNotices.paused.offlineBody', { ns: 'code' })
@@ -353,7 +347,7 @@ export function recoveryNotice(
 
 
 export function queueNotice(session: CodingSession): ComposerNotice | null {
-  return session.queued_instructions?.length ? { key: 'queue', tone: 'neutral', icon: 'clock', title: '', queue: true } : null;
+  return session.queued_instructions?.length ? { key: 'queue', tone: 'neutral', title: '', queue: true } : null;
 }
 
 
@@ -366,7 +360,6 @@ export function writesNotice(session: CodingSession): ComposerNotice | null {
   return {
     key: 'writes-held',
     tone: 'warning',
-    icon: 'warning',
     title: '',
     body: i18n.t('composerNotices.writesHeld.body', { ns: 'code' }),
     allowWrites: true,
@@ -379,8 +372,8 @@ export function writesNotice(session: CodingSession): ComposerNotice | null {
 export function messageNotice(kind: 'error' | 'workspace', message: string): ComposerNotice | null {
   if (!message) return null;
   return kind === 'error'
-    ? { key: `error:${message}`, tone: 'danger', icon: 'warning', title: '', body: message, dismissible: true }
-    : { key: `workspace:${message}`, tone: 'warning', icon: 'warning', title: '', body: message, dismissible: true };
+    ? { key: `error:${message}`, tone: 'danger', title: '', body: message, dismissible: true }
+    : { key: `workspace:${message}`, tone: 'warning', title: '', body: message, dismissible: true };
 }
 
 type ReleaseState = Pick<CodingSession, 'archived' | 'workspace_released_at' | 'workspace_kept_reason' | 'workspace_restore_error'>;
@@ -395,7 +388,6 @@ export function releaseNotice(session: ReleaseState): ComposerNotice | null {
     return {
       key: `release-error:${session.workspace_restore_error}`,
       tone: 'danger',
-      icon: 'warning',
       title: i18n.t('composerNotices.restoreError.title', { ns: 'code' }),
       body: i18n.t('composerNotices.restoreError.body', { ns: 'code', error: session.workspace_restore_error }),
       dismissible: false,
@@ -405,7 +397,6 @@ export function releaseNotice(session: ReleaseState): ComposerNotice | null {
     return {
       key: `released:${session.workspace_released_at}`,
       tone: 'warning',
-      icon: 'warning',
       title: '',
       body: i18n.t('composerNotices.released.body', { ns: 'code' }),
       dismissible: true,
@@ -415,7 +406,6 @@ export function releaseNotice(session: ReleaseState): ComposerNotice | null {
     return {
       key: `kept:${session.workspace_kept_reason}`,
       tone: 'warning',
-      icon: 'warning',
       title: '',
       body: i18n.t('composerNotices.kept.body', { ns: 'code', reason: session.workspace_kept_reason }),
       dismissible: true,
@@ -432,35 +422,21 @@ export interface UsageWarning {
   title: string;
   body?: string;
   dismissKey?: string;
-  actions?: Array<{ key: string; tier?: string | null }>;
+  actions?: UsageAction[];
 }
-
-const WAIT_KINDS = new Set(['free_used', 'window_on_wallet', 'window_exhausted', 'window_low']);
 
 /**
  * The composer's usage warning as a lip line, said before a Code task stops
- * and by the same rule and copy as the chat composer's banner. `canUpgrade`
- * says whether this session may buy the plan a warning offers; an upgrade it
- * may not buy is left out.
+ * and by the same rule, copy and actions as the chat composer's banner.
  */
-export function usageNotice(
-  warning: UsageWarning | null | undefined,
-  canUpgrade: (tier: string) => boolean = () => false,
-): ComposerNotice | null {
+export function usageNotice(warning: UsageWarning | null | undefined): ComposerNotice | null {
   if (!warning) return null;
-  const keys = new Set((warning.actions || []).map((action) => action.key));
-  const offered = (warning.actions || []).find((action) => action.key === 'upgrade' && action.tier && canUpgrade(action.tier));
   return {
     key: `usage:${warning.dismissKey ?? warning.kind}`,
-    tone: warning.tone === 'danger' ? 'danger' : warning.tone === 'warning' ? 'warning' : 'neutral',
-    icon: WAIT_KINDS.has(warning.kind) ? 'clock' : 'warning',
+    tone: warning.tone === 'danger' || warning.tone === 'warning' || warning.tone === 'info' ? warning.tone : 'neutral',
     title: warning.title,
     body: warning.body || undefined,
-    addCredits: keys.has('addFunds') || undefined,
-    billingTrigger: keys.has('addFunds') ? 'usage_notice' : keys.has('turnOnBalanceUse') ? 'balance_use_off' : undefined,
-    turnOnBalanceUse: keys.has('turnOnBalanceUse') || undefined,
-    upgradeTier: offered ? (offered.tier as 'plus' | 'pro') : undefined,
-    viewUsage: keys.has('viewUsage') || undefined,
+    usageActions: warning.actions || [],
     dismissible: true,
   };
 }

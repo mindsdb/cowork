@@ -1415,13 +1415,9 @@
     "chooseAnotherModel": "別のモデルを選択",
     "hideDetails": "詳細を非表示",
     "showDetails": "詳細を表示",
-    "details": "詳細",
-    "moreOptions": "その他のオプション",
     "dismiss": "閉じる",
     "viewBudgets": "予算を表示",
     "allowWrites": "編集を許可",
-    "upgrade": "{tier, select, plus {Plusにする} pro {Proにアップグレード} other {アップグレード}}",
-    "viewUsage": "使用量を表示",
     "turnOnBalanceUse": "残高の利用をオンにする"
   },
   "composerNotices": {

@@ -110,12 +110,14 @@ vi.mock('./TaskBar', () => ({
   ),
 }));
 vi.mock('./NewTaskPanel', () => ({
-  NewTaskPanel: ({ error, onCreate, onConnectMindsHub }: {
+  NewTaskPanel: ({ error, onCreate, onConnectMindsHub, lip }: {
     error: string;
     onCreate: (input: object) => Promise<void>;
     onConnectMindsHub?: () => Promise<void>;
+    lip?: React.ReactNode;
   }) => (
     <div data-testid="new-task-panel" data-error={error}>
+      {lip}
       New task panel
       <button type="button" onClick={() => void onCreate({ path: '/work/app', prompt: 'Fix it', attachments: [] })}>Create stub</button>
       {onConnectMindsHub && <button type="button" onClick={() => void onConnectMindsHub()}>Connect MindsHub stub</button>}
@@ -520,6 +522,21 @@ describe('CodeView session-list reconciliation', () => {
     );
     expect(screen.getByRole('button', { name: 'Allow edits' })).toBeInTheDocument();
     expect(screen.queryByText(/of your free allowance left/)).toBeNull();
+  });
+
+  it('shows a new task the same usage callout an open task shows', async () => {
+    const usage = {
+      reachable: true,
+      isBillingOwner: true,
+      freeTokens: { limit: 100, remaining: 8, resetsAt: new Date(Date.now() + 3600 * 1000).toISOString() },
+      balance: { usd: 0, canConsume: false, alert: 'depleted' },
+      autoTopUp: { enabled: false, status: 'ok' },
+    };
+    renderCode({ newTask: true, defaultModel: 'mindshub_air', models: [{ id: 'mindshub_air', name: 'MindsHub Air' }] }, { usage });
+    const panel = await screen.findByTestId('new-task-panel');
+    const callout = panel.querySelector('.usage-bar.code-composer-lip');
+    expect(callout).not.toBeNull();
+    expect(callout?.textContent).toMatch(/free allowance/i);
   });
 
   it('says a billing stop once: the failure, not the usage warning beside it', () => {

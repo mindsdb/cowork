@@ -4,8 +4,8 @@ import { messageNotice, type ComposerNotice } from './composerNotices';
 import { useComposerNotice } from './useComposerNotice';
 
 
-const queue: ComposerNotice = { key: 'queue', tone: 'neutral', icon: 'clock', title: '', queue: true };
-const paused: ComposerNotice = { key: 'recovery:paused', tone: 'warning', icon: 'refresh', title: 'Task paused', reopen: true };
+const queue: ComposerNotice = { key: 'queue', tone: 'neutral', title: '', queue: true };
+const paused: ComposerNotice = { key: 'recovery:paused', tone: 'warning', title: 'Task paused', reopen: true };
 
 
 function renderNotices(initial: Array<ComposerNotice | null>, scope = 'task-1') {

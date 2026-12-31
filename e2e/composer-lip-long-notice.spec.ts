@@ -1,8 +1,9 @@
 import { test, expect } from '@playwright/test';
 import { startFixtureRenderer, warm, withCodeFixture, WARM_UP_TIMEOUT_MS, type FixtureRenderer } from './helpers/fixture-renderer';
 
-// The composer lip clamps its text to two lines. happy-dom has no layout, so
-// this renders the real lip in Chromium, with long copy in a narrow window.
+// The composer lip shows its whole notice, as chat's usage bar does, but stops
+// growing at a cap so raw error text can't cover the conversation. happy-dom has
+// no layout, so this renders the real lip in Chromium, in a narrow window.
 
 const LAUNCH = { query: 'codeFixture=long-notice', width: 760 };
 let renderer: FixtureRenderer | undefined;
@@ -11,7 +12,7 @@ let renderer: FixtureRenderer | undefined;
 test.beforeAll(async () => {
   test.setTimeout(WARM_UP_TIMEOUT_MS + 30_000);
   renderer = await startFixtureRenderer();
-  await warm(renderer, LAUNCH, (page) => expect(page.locator('.code-composer-lip__text')).toBeVisible({ timeout: WARM_UP_TIMEOUT_MS }));
+  await warm(renderer, LAUNCH, (page) => expect(page.locator('.code-composer-lip')).toBeVisible({ timeout: WARM_UP_TIMEOUT_MS }));
 });
 
 
@@ -20,24 +21,20 @@ test.afterAll(() => {
 });
 
 
-test('keeps a long composer lip notice to two lines, with the full text on hover', async () => {
+test('shows a long composer lip notice in full, within its height cap', async () => {
   await withCodeFixture(renderer!, LAUNCH, async (page) => {
-    const text = page.locator('.code-composer-lip__text');
-    await expect(text).toBeVisible({ timeout: 30_000 });
+    const lip = page.locator('.code-composer-lip');
+    await expect(lip).toBeVisible({ timeout: 30_000 });
+    await expect(lip).toContainText('Commit or stash them before merging.');
 
-    const layout = await text.evaluate((element) => {
-      // The clipped box is what shows, so padding inside it would reveal a third line.
-      return {
-        lines: element.clientHeight / parseFloat(getComputedStyle(element).lineHeight),
-        overflows: element.scrollHeight > element.clientHeight,
-        title: element.getAttribute('title') || '',
-      };
-    });
-
-    expect(layout.lines).toBeGreaterThan(1.9);
-    expect(layout.lines).toBeLessThanOrEqual(2.05);
-    // The copy is longer than two lines, so the clamp is what holds it there.
-    expect(layout.overflows).toBe(true);
-    expect(layout.title).toContain('Commit or stash them before merging.');
+    const layout = await lip.evaluate((element) => ({
+      height: element.clientHeight,
+      maxHeight: parseFloat(getComputedStyle(element).maxHeight),
+      overflows: element.scrollHeight > element.clientHeight,
+    }));
+    // Several lines tall, not clamped to two, and this copy fits under the cap.
+    expect(layout.height).toBeGreaterThan(60);
+    expect(layout.height).toBeLessThanOrEqual(layout.maxHeight);
+    expect(layout.overflows).toBe(false);
   });
 });

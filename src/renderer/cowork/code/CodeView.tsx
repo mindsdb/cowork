@@ -54,7 +54,6 @@ import { MINDS_BALANCE_USE_URL, MINDS_BUDGETS_DENIAL_URL, consoleUrlFor } from '
 import { USAGE_ACTIONS, balanceKnownEmpty, deriveComposerWarning, usageActionUrl } from '../lib/usageWarnings';
 import { useHubUsageContext } from '../lib/hubUsageContext';
 import { asksAdminForFunds, asksOwnerForPlan } from '../lib/billingLinks';
-import { useUpgradeOffer } from '../hooks/useUpgradeOffer';
 import { openCodeExternalUrl } from './shellLinks';
 import { useTranslation } from '../../lib/i18n';
 import './code.css';
@@ -132,7 +131,6 @@ export default function CodeView({
   const { t } = useTranslation('code');
   const hubUsage = useHubUsageContext();
   const isBillingOwner = !!hubUsage?.usage?.isBillingOwner;
-  const upgrade = useUpgradeOffer();
   const [filesOpen, setFilesOpen] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(codeFixtureReviewOpen);
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -336,8 +334,22 @@ export default function CodeView({
     queueNotice(session),
     // The account's usage warning comes last: it can hold for hours, and must
     // not hide the task's own short-lived controls (Allow edits, the queue).
-    usageNotice(usageWarning, (tier) => upgrade.canOffer(tier)),
+    usageNotice(usageWarning),
   ] : [], selectedId);
+  // A new task gets the same usage callout, for the model picked in its draft.
+  const [draftModel, setDraftModel] = useState<string | null>(null);
+  const handleDraftModelChange = useCallback((model: string | null) => {
+    setDraftModel(model);
+    onDraftModelChange?.(model);
+  }, [onDraftModelChange]);
+  const draftUsageWarning = hubUsage
+    ? deriveComposerWarning(hubUsage.usage, {
+      providerType: 'minds-cloud',
+      model: draftModel,
+      coveredByTier: draftModel ? modelMeta?.modelCoveredByTier?.[draftModel] ?? null : null,
+    })
+    : null;
+  const draftLip = useComposerNotice([usageNotice(draftUsageWarning)], 'new-task');
   const approval = session?.pending_approval?.id === resolvingApprovalId
     ? null
     : session?.pending_approval;
@@ -534,7 +546,19 @@ export default function CodeView({
             busy={busy}
             error={actionError || taskList.error}
             defaultEngineId={defaultEngineId}
-            onDraftModelChange={onDraftModelChange}
+            onDraftModelChange={handleDraftModelChange}
+            lipActions={draftLip.notice?.usageActions?.map((action) => action.key) ?? []}
+            lip={draftLip.notice && (
+              <ComposerLip
+                key={draftLip.notice.key}
+                notice={draftLip.notice}
+                onChooseModel={() => {}}
+                onAddCredits={() => {}}
+                onViewUsage={onOpenUsage}
+                onReopen={() => {}}
+                onDismiss={draftLip.dismiss}
+              />
+            )}
             defaultModel={defaultModel}
             models={models}
             modelMeta={modelMeta}
@@ -620,7 +644,6 @@ export default function CodeView({
                           subject: account?.sub ?? null,
                         }));
                       }}
-                      onUpgrade={(tier) => upgrade.open(tier, 'code_composer')}
                       onTurnOnBalanceUse={() => {
                         trackBillingOpened('balance_use_off', 'code');
                         void openCodeExternalUrl(consoleUrlFor(MINDS_BALANCE_USE_URL, {
