@@ -2947,7 +2947,7 @@ function AppCore() {
       routerRef.current.navigate(path);
     }
   }), []);
-  const [route, setRoute] = useState(initialNav.route); // home | task | projects | scheduled | schedule-detail | artifacts | channels | customize
+  const [route, setRoute] = useState(initialNav.route); // home | task | projects | scheduled | schedule-detail | artifacts | customize
   // Projects, Scheduled and Artifacts, from any entry point; the tracker keeps
   // the first of each per launch and ignores other routes.
   useEffect(() => {

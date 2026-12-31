@@ -1050,30 +1050,6 @@ export function signOutOfBrowserSites(): Promise<{ cleared: boolean }>;
 /** Web only: a fresh viewer link for one session. */
 export function embedBrowser(sessionId: string): Promise<BrowserEmbed>;
 
-// ─── Channels ────────────────────────────────────────────────────────────────
-
-/** Never rejects: a failed read is an empty list. */
-export function fetchChannelPlugins(): Promise<any[]>;
-/** Never rejects: a failed read answers zero counts and no channels. */
-export function fetchChannelStatus(): Promise<any>;
-/** Never rejects: a failed read is an empty list. */
-export function fetchChannelInstallations(): Promise<any[]>;
-/** `{ harness, options }`. Never rejects: a failed read answers '' and no options. */
-export function fetchChannelAgent(): Promise<any>;
-export function setChannelAgent(harness: string): Promise<any>;
-export function fetchChannelConfig(channelType: string): Promise<any>;
-export function saveChannelConfig(channelType: string, values?: Record<string, unknown> | null): Promise<any>;
-export function deleteChannelConfig(channelType: string): Promise<any>;
-export function reloadChannel(channelType: string): Promise<any>;
-export function setupChannel(channelType: string): Promise<any>;
-export function teardownChannel(channelType: string): Promise<any>;
-export function testChannelConnection(channelType: string): Promise<any>;
-/** Never rejects: a failed read is an empty list. Without a channel type, every channel's bindings. */
-export function fetchChannelBindings(channelType?: string | null): Promise<any[]>;
-export function createChannelBinding(payload?: Record<string, unknown> | null): Promise<any>;
-export function updateChannelBinding(bindingId: string, patch?: Record<string, unknown> | null): Promise<any>;
-export function deleteChannelBinding(bindingId: string): Promise<any>;
-
 // ─── Attachments And Context ─────────────────────────────────────────────────
 
 /** An upload's deadline, which grows with the payload. */
