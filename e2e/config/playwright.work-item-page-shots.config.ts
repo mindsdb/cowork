@@ -8,8 +8,8 @@ import { defineConfig } from '@playwright/test';
    output folder is its own, so a run never empties the shots' folder, and it
    reuses the fixture's server when the page's spec already runs one. */
 export default defineConfig({
-  testDir: './e2e/work-item-page', testMatch: ['shoot.ts'],
-  workers: 1, timeout: 30_000, reporter: 'list', outputDir: 'test-results/work-item-page-shots-run',
+  testDir: '../work-item-page', testMatch: ['shoot.ts'],
+  workers: 1, timeout: 30_000, reporter: 'list', outputDir: '../../test-results/work-item-page-shots-run',
   use: { baseURL: 'http://127.0.0.1:5381', timezoneId: 'America/New_York', locale: 'en-US' },
-  webServer: { command: 'npx vite --config e2e/work-item-page/vite.config.ts', url: 'http://127.0.0.1:5381', reuseExistingServer: !process.env.CI },
+  webServer: { cwd: '../..', command: 'npx vite --config e2e/work-item-page/vite.config.ts', url: 'http://127.0.0.1:5381', reuseExistingServer: !process.env.CI },
 });

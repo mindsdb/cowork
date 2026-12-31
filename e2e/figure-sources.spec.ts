@@ -7,7 +7,7 @@ import { axeViolations } from './helpers/axe';
    leaves its title or its buttons out of reach. The fixture page does scroll,
    so each check pads the page above the first case and scrolls its figure to
    the middle of the screen, where the popup has the least room on either
-   side. 640x400 is a 1280x800 window at 200% zoom. Run with `npx playwright test --config playwright.figure-sources.config.ts`. */
+   side. 640x400 is a 1280x800 window at 200% zoom. Run with `npx playwright test --config e2e/config/playwright.figure-sources.config.ts`. */
 
 const SIZES = [
   { name: 'a 375x667 phone', width: 375, height: 667 },

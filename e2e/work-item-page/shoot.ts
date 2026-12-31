@@ -10,7 +10,7 @@ import { expect, test, type Page } from '@playwright/test';
  * named after its board and lands in the folder WORK_ITEM_SHOTS names, else
  * in the repository's test-results/work-item-page-shots, which the run's own
  * output folder leaves alone. Run it with
- * `WORK_ITEM_SHOTS=<folder> npx playwright test --config playwright.work-item-page-shots.config.ts`,
+ * `WORK_ITEM_SHOTS=<folder> npx playwright test --config e2e/config/playwright.work-item-page-shots.config.ts`,
  * which alone takes this file.
  */
 
