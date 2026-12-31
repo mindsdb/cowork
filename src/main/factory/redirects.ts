@@ -274,7 +274,9 @@
  *   columns showed, four presses for a draft of four rows (`edit`); Ctrl+S
  *   (`stash`); Cowork's Enter the pty may not have taken
  *   (`cowork_words`); and in vim mode, or an editor mode the config didn't
- *   say, any key since the last clean point (`vim_keys`).
+ *   say, any key since the last clean point (`vim_keys`), except a stop key
+ *   Cowork pressed once a send's screen shows the box clear while the writer
+ *   is idle, which in vim it shows only in insert mode (`esc`).
  * - Cowork's words that its own Ctrl+U took back out. Cowork's Ctrl+U
  *   (tray-send.ts's pressOutCoworkWords) deletes as the user's does, so on
  *   words wider than a row of the box it reads as `edit` too. Once the
@@ -331,22 +333,23 @@
  *   while a hook's dialog is open reads under the dialog's rule below. A
  *   counter with no monotonic clock (RedirectCounterDeps.monotonicNow), or a
  *   send with no mark, holds every such key.
- * - The user's Send now on an input_not_clear hold, and the user's Resume
- *   (SendContext.screenOverKeys), read the prompt clear when the send's
- *   screen shows the box clear while the writer is idle and nothing came in
- *   the tab within KEY_ECHO_MS before the send's input mark: no key of the
- *   user's, no stop key, no word or Enter of Cowork's, and no dialog a hook
- *   opened or closed (keyAgeMs answers how long ago that last came). It
- *   holds while a paste is open, and after an open dialog, a `/` or `!`
- *   line, vim mode's keys or an overflow of the log anywhere since the last
- *   clean point (factory-send-queue.ts's SEND_NOW_HELD_CAUSES), and the
- *   first of those names the hold in place of an earlier cause, so the
- *   window keeps Send now off for it. Text or a paste that starts with `/`
- *   or `!` after the prompt went not clear counts as such a line, since the
- *   counter no longer follows the line there. A counter with no monotonic
- *   clock, or a send with no mark, holds too. For Resume alone
- *   (SendContext.screenOverLines), an Enter or a Ctrl+C after such a line ends its hold,
- *   and a line Ctrl+C may have emptied reads as `interrupt`, not a draft.
+ * - The user's Send now on an input_not_clear hold, the user's Resume and a
+ *   Pause's note after its own stop key (SendContext.screenOverKeys) read
+ *   the prompt clear when the send's screen shows the box clear while the
+ *   writer is idle and nothing came in the tab within KEY_ECHO_MS before the
+ *   send's input mark: no key of the user's, no stop key, no word or Enter
+ *   of Cowork's, and no dialog a hook opened or closed (keyAgeMs answers how
+ *   long ago that last came). It holds while a paste is open, and after an
+ *   open dialog, a `/` or `!` line, vim mode's keys or an overflow of the log
+ *   anywhere since the last clean point (factory-send-queue.ts's
+ *   SEND_NOW_HELD_CAUSES), and the first of those names the hold in place of
+ *   an earlier cause, so the window keeps Send now off for it. Text or a
+ *   paste that starts with `/` or `!` after the prompt went not clear counts
+ *   as such a line, since the counter no longer follows the line there. A
+ *   counter with no monotonic clock, or a send with no mark, holds too. For
+ *   Resume alone (SendContext.screenOverLines), an Enter or a Ctrl+C after
+ *   such a line ends its hold, and a line Ctrl+C may have emptied reads as
+ *   `interrupt`, not a draft.
  * - A confirmed submit is an Enter whose run, the printable text and pastes
  *   typed just before it with Backspace, Ctrl+J and Ctrl+U applied, has the
  *   digest of one of the writer's recent prompts that reached the sidecar no
@@ -599,8 +602,8 @@ export interface SendContext {
      SEND_NOW_HELD_CAUSES names came since the last clean point, once
      nothing came in the tab within KEY_ECHO_MS before the send's input mark
      (sinceMarkMs): a key, Cowork's words or Enter, or a dialog's open or
-     close. Resume sets it too (agent-stop.ts's StopPromptContext). Absent
-     for every other send. */
+     close. Resume sets it too, and so does a Pause's note after its own stop
+     key (agent-stop.ts's StopPromptContext). Absent for every other send. */
   readonly screenOverKeys?: boolean;
   /* Resume's, beside screenOverKeys: the screen also answers for a `/` or
      `!` line once an Enter or a Ctrl+C came after it, and for a line Ctrl+C may have
@@ -2081,7 +2084,8 @@ function submitted(reading: Reading, prompt: RecentPrompt | null): void {
   }
 }
 
-/* The keys a person pressed, which in vim mode may leave insert mode. */
+/* The keys a person pressed and the stop keys Cowork pressed for them, which
+   in vim mode may leave insert mode. */
 function isUserKey(event: PromptEvent): boolean {
   return event.kind !== 'cowork_text' && event.kind !== 'cowork_enter' && event.kind !== 'past_enter'
     && event.kind !== 'dialog' && event.kind !== 'overflow' && event.kind !== 'paused' && event.kind !== 'started';
@@ -2482,7 +2486,11 @@ function readLog(events: readonly PromptEvent[], context: PromptContext, echoedB
     const event = events[index];
     /* The screen shows what the pause dropped is gone. */
     if (event.kind === 'paused' && context.screenIdleClear) continue;
-    if (vim && isUserKey(event)) makeDirty(reading, 'vim_keys');
+    /* A vim box reads clear only in insert mode (claude-screen.ts's
+       readScreenVerdict), so such a screen shows that Cowork's stop key left
+       it there. */
+    const stayedInInsert = event.kind === 'stop_key' && context.screenIdleClear;
+    if (vim && isUserKey(event) && !stayedInInsert) makeDirty(reading, 'vim_keys');
     if (reading.search && readSearchKey(reading, event)) continue;
     if (event.kind === 'esc' && !event.stopped && !(reading.dialogs.length > 0 && event.alone)) {
       const esc: PairableEsc = { at: event.at, index, empty: mayBeEmpty(reading), idle: event.turn.phase === 'idle' && !submitPending(event.turn, event.at) };

@@ -30,8 +30,9 @@ function setup(restartResult: AgentRestart = afterEnd({ ok: true })) {
   const type = vi.fn<(sessionId: string, launchSeq: number, text: string) => Promise<boolean>>(async () => true);
   const typed = vi.fn<(sessionId: string, launchSeq: number) => void>();
   const untyped = vi.fn<(sessionId: string, launchSeq: number, text: string) => void>();
-  const planRestart = createPlanRestart({ restart, typeWhenReady: type, typed, untyped });
-  return { restart, type, typed, untyped, planRestart };
+  const typesFixedLine = vi.fn<(sessionId: string, text: string) => void>();
+  const planRestart = createPlanRestart({ restart, typeWhenReady: type, typesFixedLine, typed, untyped });
+  return { restart, type, typesFixedLine, typed, untyped, planRestart };
 }
 
 describe('the restart of an agent whose plan approval the sidecar holds', () => {
@@ -137,6 +138,16 @@ describe("a held plan's go after the start again", () => {
     await started;
     expect(typed).toHaveBeenCalledExactlyOnceWith(SESSION, 43);
     expect(untyped).not.toHaveBeenCalled();
+  });
+
+  it("records the go it typed as a fixed line of Cowork's, unless it carries the user's note or never typed", async () => {
+    const { type, typesFixedLine, planRestart } = setup();
+    await planRestart.heldGoStarted({ sessionId: SESSION, launchSeq: 43, go: GO });
+    expect(typesFixedLine).toHaveBeenCalledExactlyOnceWith(SESSION, GO_LINE);
+    await planRestart.heldGoStarted({ sessionId: SESSION, launchSeq: 44, go: { ...GO, note: 'Run the migration first.' } });
+    type.mockResolvedValueOnce(false);
+    await planRestart.heldGoStarted({ sessionId: SESSION, launchSeq: 45, go: GO });
+    expect(typesFixedLine).toHaveBeenCalledOnce();
   });
 
   it('types each launch once, and the line alone for an approval with no note', async () => {

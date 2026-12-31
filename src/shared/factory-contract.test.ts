@@ -311,7 +311,7 @@ import {
   STORE_CODING_FOLDER,
   TELEMETRY_CHOICES,
   STOP_NOW_PATH, STOP_ALL_NOW_PATH, STOP_READY_PATH, STOP_OBSERVATION_PATH, STOP_SESSION_ID_MAX_CHARS,
-  STOP_HARNESSES, STOP_HOWS, STOP_OBSERVATION_OUTCOMES, STOP_OBSERVATION_REASONS, WRAP_UP_TEXT,
+  STOP_HARNESSES, STOP_HOWS, STOP_OBSERVATION_OUTCOMES, STOP_OBSERVATION_REASONS, STOP_STEPS, WRAP_UP_TEXT,
   type StopAllRequest, type StopObservation, type StopRequest,
   AGENT_VIEW_PATH, AGENT_VIEW_SCREEN_DIALOGS, AGENT_VIEW_SCREEN_TOOL_MAX_CHARS, AGENT_VIEW_SESSIONS_MAX, AGENT_VIEW_STATUSES,
   AGENT_VIEW_WAITING_FOR_MAX_CHARS,
@@ -1351,8 +1351,9 @@ describe('the factory launch contract with the sidecar', () => {
     expect(STOP_HARNESSES).toEqual(['claude_code', 'codex_tab', 'codex_engine', 'anton']);
   });
 
-  it("pins Stop and Pause as the stop kinds, and the English text Pause types", () => {
+  it("pins Stop and Pause as the stop kinds, Pause's two steps in their order, and the English text Pause types", () => {
     expect(STOP_HOWS).toEqual(['now', 'wrap_up']);
+    expect(STOP_STEPS).toEqual(['interrupt', 'note']);
     expect(WRAP_UP_TEXT).toBe('Write your resume card, then stop.');
   });
 
@@ -2626,16 +2627,17 @@ describe('the factory launch contract with the sidecar', () => {
     expect(JSON.parse(output)).toEqual([401, FACTORY_SIGNED_IN_ACCOUNT_REQUIRED]);
   }, 30_000);
 
-  it.skipIf(!sidecar)('matches the paired sidecar stop routes, session-id bound, stop kinds and wrap-up text', () => {
+  it.skipIf(!sidecar)('matches the paired sidecar stop routes, session-id bound, stop kinds, Pause steps and wrap-up text', () => {
     const mirrors = { STOP_NOW_PATH, STOP_ALL_NOW_PATH, STOP_READY_PATH, STOP_OBSERVATION_PATH, STOP_SESSION_ID_MAX_CHARS, WRAP_UP_TEXT };
     const result = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c',
       'import json, sys; from typing import get_args; from cowork.factory import contract; '
-        + 'print(json.dumps([{k: getattr(contract, k) for k in sys.argv[1:]}, list(get_args(contract.StopHow))]))',
+        + 'print(json.dumps([{k: getattr(contract, k) for k in sys.argv[1:]}, list(get_args(contract.StopHow)), list(get_args(contract.StopStep))]))',
       ...Object.keys(mirrors),
     ], { encoding: 'utf8', timeout: 25000 });
-    const [values, hows] = JSON.parse(result) as [typeof mirrors, string[]];
+    const [values, hows, steps] = JSON.parse(result) as [typeof mirrors, string[], string[]];
     expect(values).toEqual(mirrors);
     expect([...STOP_HOWS].sort()).toEqual(hows.sort());
+    expect([...STOP_STEPS].sort()).toEqual(steps.sort());
   }, 30000);
 
   it('pins the agent-view route and its bounds', () => {
@@ -2783,7 +2785,7 @@ describe('the factory launch contract with the sidecar', () => {
     const [harnesses, observations, lines, actions, commandFields] = JSON.parse(output) as string[][];
     /* agent-stop.ts's StopCommand reads each field; a wrap-up types with the prompt context a tray send carries. */
     expect(commandFields).toEqual(['asked_since_prompt', 'attempt_id', 'engine_turn_id', 'force', 'harness', 'harness_session_id',
-      'how', 'recent_prompts', 'session_id', 'turn_index']);
+      'how', 'recent_prompts', 'session_id', 'step', 'turn_index']);
     expect([...STOP_HARNESSES].sort()).toEqual(harnesses.sort());
     expect([...STOP_OBSERVATION_OUTCOMES].sort()).toEqual(observations.sort());
     expect(Object.keys(english.stop.lines).sort()).toEqual(lines.sort());
@@ -2797,7 +2799,7 @@ describe('the factory launch contract with the sidecar', () => {
     const stop = { session_id: 'build-1', how: 'now', force: true, interrupt_pending: true, close_work_item_id: 'item-1', close_operation_id: 'e8a7195a-2103-43f3-85b2-e4ac954421d8' } satisfies Required<StopRequest>;
     const stopAll = { how: 'wrap_up' } satisfies Required<StopAllRequest>;
     const receipt = {
-      session_id: 'build-1', attempt_id: 'attempt-1', outcome: 'unconfirmed', at: '2026-12-11T09:30:05.000Z', watching: false,
+      session_id: 'build-1', attempt_id: 'attempt-1', step: 'note', outcome: 'unconfirmed', at: '2026-12-11T09:30:05.000Z', watching: false,
       reason: 'draft',
     } satisfies Required<StopObservation>;
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [

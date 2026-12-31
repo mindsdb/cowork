@@ -1,10 +1,10 @@
 import { diagnostic } from '../../shared/diagnostics';
 import {
-  STOP_ALL_NOW_PATH, STOP_HARNESSES, STOP_HOWS, STOP_NOW_PATH, STOP_OBSERVATION_PATH, STOP_READY_PATH, STOP_SESSION_ID_MAX_CHARS,
+  STOP_ALL_NOW_PATH, STOP_HARNESSES, STOP_HOWS, STOP_NOW_PATH, STOP_OBSERVATION_PATH, STOP_READY_PATH, STOP_SESSION_ID_MAX_CHARS, STOP_STEPS,
   FACTORY_COORDINATOR_LIFECYCLE_PATH, type CoordinatorLifecycleAction, WRAP_UP_TEXT, type StopAllRequest, type StopHarness, type StopHow, type StopObservation, type StopObservationOutcome,
-  type StopRequest, type TrayPrompt, isOneOf,
+  type StopRequest, type StopStep, type TrayPrompt, isOneOf,
 } from '../../shared/factory-contract';
-import { checkTypedBox, readScreenTurn, readScreenVerdict, screenOf } from './claude-screen';
+import { checkTypedBox, readScreenTurn, readScreenVerdict, screenOf, showsVimInsert } from './claude-screen';
 import { checkCodexComposer, readCodexVerdict } from './codex-screen';
 import type { EndAgentResult } from '../../shared/factory-launch';
 import { FACTORY_SIGNED_IN_HEADER } from '../../shared/server-launch';
@@ -23,8 +23,11 @@ interface StopCommand {
   session_id: string;
   attempt_id: string;
   harness: StopHarness;
-  /* "wrap_up": type WRAP_UP_TEXT once instead of a key. */
   how: StopHow;
+  /* A wrap-up's step: "interrupt" sends Stop's key to its running turn, and
+     "note" types WRAP_UP_TEXT once after it. A wrap-up with none is a note.
+     A Stop has none. */
+  step?: StopStep | null;
   turn_index: number | null;
   harness_session_id: string | null;
   engine_turn_id: string | null;
@@ -36,7 +39,7 @@ interface StopCommand {
 }
 
 /* What a receipt names of the stop it is for. */
-type StopIdentity = Pick<StopCommand, 'session_id' | 'attempt_id'>;
+type StopIdentity = Pick<StopCommand, 'session_id' | 'attempt_id' | 'step'>;
 
 interface StopWatch extends StopCommand {
   sent_at: string;
@@ -98,13 +101,14 @@ export interface ClaudeAgentRead {
 export type StopKeyReceipt = TerminalWriteReceipt;
 
 /* What the prompt reader knows beyond the keys, from the stop command, as for
-   a tray send. Resume also sets `screenOverKeys`, as the queue's Send now
-   does: the user asked for the typing, so an empty box on screen answers for
-   an old key, such as Cowork's own stop key (redirects.ts), and
-   `screenOverLines`, for a command the user sent there. `ownTexts` are
-   Resume's own prompts: a stop before the agent answered makes Claude Code
-   put the interrupted prompt back in the box, and a box that holds exactly
-   one of these holds nothing of the user's. */
+   a tray send. Resume, and a Pause's note after its own stop key, also set
+   `screenOverKeys`, as the queue's Send now does: the user asked for the
+   typing, so an empty box on screen answers for an old key, such as that stop
+   key (redirects.ts). Resume alone sets `screenOverLines`, for a command the
+   user sent there. `ownTexts` are prompts Cowork itself gave the agent: a stop
+   before the agent answered makes Claude Code put the interrupted prompt back
+   in the box, and a box that holds exactly one of these holds nothing of the
+   user's. */
 export type StopPromptContext = Pick<SendContext, 'askedSincePrompt' | 'recentPrompts' | 'screenOverKeys' | 'screenOverLines' | 'listedIdle'>
   & { readonly ownTexts?: readonly string[] };
 
@@ -116,7 +120,8 @@ export type StopPromptContext = Pick<SendContext, 'askedSincePrompt' | 'recentPr
  *   user's own input there refused the typing or stopped it. `unclear` marks
  *   a refusal where nothing showed text and Cowork couldn't tell what the
  *   prompt holds: `passing` when that ends by itself or with what the
- *   Terminal shows, as with a dialog or a recent key, and `lasting` when only
+ *   Terminal shows, as with a dialog, a recent key or one that stopped the
+ *   typing, and `lasting` when only
  *   a prompt the user sends ends it, as with vim's keys (LASTING_CAUSES);
  * - `typed_not_sent`: some of the text may sit in the box with no Enter, and
  *   pressing it back out left the box holding something.
@@ -131,10 +136,20 @@ const STOP_PROMPT_DRAFT: StopPromptResult = { kind: 'not_typed', draft: true };
 /* The key log's causes that hold every later typing too, until a prompt the user sends. */
 const LASTING_CAUSES = ['command', 'vim_keys', 'overflow'] as const satisfies readonly NotClearCause[];
 
+/* `insert` is vim's `i`, which only a Pause's key uses (stopTurnForNote). */
+export type StopKey = 'escape' | 'interrupt' | 'insert';
+
 export interface StopTerminal {
   harness: 'claude_code' | 'codex_tab';
   /** Rechecks that the original PTY is still the current tab before writing. */
-  writeKey(key: 'escape' | 'interrupt'): boolean | Promise<StopKeyReceipt>;
+  writeKey(key: StopKey): boolean | Promise<StopKeyReceipt>;
+  /** Stops the running turn for a Pause (stopTurnForNote). */
+  stopTurn(): Promise<boolean | StopKeyReceipt>;
+  /** The texts Cowork itself gave the agent (StopPromptContext.ownTexts). */
+  readonly ownTexts: readonly string[];
+  /** Waits until the terminal's last key had time to show on its screen, while `wanted` answers true
+      (terminal-hold.ts's waitOutLastKey). */
+  waitOutLastKey(wanted: () => boolean): Promise<void>;
   /** Types `text` as the user's input, then Enter (typeStopPrompt). */
   typePrompt(text: string, prompt: StopPromptContext): Promise<StopPromptResult>;
 }
@@ -175,6 +190,11 @@ function optionalId(value: unknown) {
   return value === null || (typeof value === 'string' && value.length > 0);
 }
 
+/* Whether a command's step is readable. Only a wrap-up has one, and cowork-server's from before the steps sends none. */
+function stopStep(v: Record<string, unknown>) {
+  return v.step === undefined || v.step === null || (v.how === 'wrap_up' && STOP_STEPS.some(step => step === v.step));
+}
+
 function command(v: unknown): v is StopCommand {
   return record(v) && validStopSessionId(v.session_id)
     && typeof v.attempt_id === 'string' && v.attempt_id.length > 0
@@ -182,7 +202,7 @@ function command(v: unknown): v is StopCommand {
     && (v.turn_index === null || (typeof v.turn_index === 'number' && Number.isSafeInteger(v.turn_index) && v.turn_index >= 0))
     && optionalId(v.harness_session_id) && optionalId(v.engine_turn_id)
     && typeof v.force === 'boolean' && (!v.force || v.harness === 'claude_code')
-    && STOP_HOWS.some(how => how === v.how) && !(v.how === 'wrap_up' && v.force)
+    && STOP_HOWS.some(how => how === v.how) && !(v.how === 'wrap_up' && v.force) && stopStep(v)
     && typeof v.asked_since_prompt === 'boolean' && readRecentPrompts(v.recent_prompts) !== null;
 }
 
@@ -259,6 +279,12 @@ async function antonCancelOutcome(response: Response | null): Promise<StopObserv
 function sameTurn(cmd: StopCommand, row: ClaudeAgentRead) {
   return cmd.turn_index !== null && cmd.harness_session_id !== null
     && row.turnIndex === cmd.turn_index && row.harnessSessionId === cmd.harness_session_id;
+}
+
+/* Whether a command stops a turn for a Pause, which sends Stop's key and then
+   waits for the note's own command. */
+function stopsForNote(cmd: StopCommand) {
+  return cmd.how === 'wrap_up' && cmd.step === 'interrupt';
 }
 
 /* Whether the agent list's row is the conversation, at the turn, that a
@@ -359,7 +385,51 @@ export async function typeStopPrompt(
   const emptied = claude && (result.cause === 'enter_refused'
     ? (await clearOnceBoxShows(terminal, clock, editorMode, mark, '', result.written, holdEnterUntil)).cleared
     : await clearCoworkWordsNow(terminal, clock, editorMode, mark, '', result.written, holdEnterUntil));
-  return emptied ? draft : { kind: 'typed_not_sent' };
+  if (!emptied) return { kind: 'typed_not_sent' };
+  /* The box holds nothing after the key of the user's that stopped the typing. */
+  return draft.kind === 'not_typed' && draft.draft ? { ...draft, unclear: 'passing' } : draft;
+}
+
+/* What a Pause's key reads and presses in the agent's terminal. */
+export type PauseKeyTerminal = Pick<TypingTerminal, 'harness' | 'screen' | 'inputMark' | 'typedSince'> & Pick<StopTerminal, 'writeKey'>;
+
+/* How long Claude Code may take to show that Esc left vim's insert mode, and how often its screen is read meanwhile. */
+const VIM_LEAVES_INSERT_MS = 1_000;
+const VIM_READ_MS = 100;
+
+/*
+ * Presses the key that stops the agent's running turn for a Pause: one Esc,
+ * as Stop does. In vim's insert mode Claude Code takes that Esc as vim's own
+ * and works on, so a second one follows once the screen shows the mode is
+ * left and the turn still runs. The `i` after it brings insert mode back,
+ * since the note types only there (typeStopPrompt), and leaves the user the
+ * box as it was. A key of the user's in between ends the sequence. Claude
+ * Code 2.1.358 took the second Esc 200 ms after the first.
+ */
+export async function stopTurnForNote(terminal: PauseKeyTerminal, clock: TypingClock): Promise<boolean | StopKeyReceipt> {
+  const read = async () => screenOf(await terminal.screen());
+  const vimInsert = terminal.harness === 'claude_code' && showsVimInsert(await read());
+  const first = await terminal.writeKey('escape');
+  if (!vimInsert || first === false || first === 'unknown') return first;
+  let mark = terminal.inputMark();
+  const until = clock.now() + VIM_LEAVES_INSERT_MS;
+  let screen = await read();
+  while (showsVimInsert(screen) && clock.now() < until) {
+    await clock.sleep(VIM_READ_MS);
+    screen = await read();
+  }
+  if (!screen || showsVimInsert(screen) || terminal.typedSince(mark)) return first;
+  let stopped: boolean | StopKeyReceipt = first;
+  if (readScreenTurn(screen, 'vim') === 'working') {
+    const second = await terminal.writeKey('escape');
+    if (second === false || second === 'unknown') return second;
+    stopped = second;
+    mark = terminal.inputMark();
+    await clock.sleep(VIM_READ_MS);
+    if (terminal.typedSince(mark)) return stopped;
+  }
+  await terminal.writeKey('insert');
+  return stopped;
 }
 
 interface BoundConnection extends StopConnection {
@@ -390,7 +460,10 @@ export function createAgentStops(deps: StopDependencies) {
      nothing. An attempt the sidecar hands over again after a typing that
      left nothing in the box types again. */
   const wrapUpsTyped = new Set<string>();
-  const wrapUpsInFlight = new Set<string>();
+  const wrapUpsInFlight = new Map<string, Promise<void>>();
+  /* The Pause attempts whose stop key went to the agent's terminal, whose note
+     then types after a key of Cowork's own and not of the user's. */
+  const wrapUpsAfterKey = new Set<string>();
   /* The closed items' agents and the deleted projects' coordinators whose end
      is underway, so a ready poll meanwhile ends each one once. */
   const endsUnderway = new Set<string>();
@@ -451,7 +524,7 @@ export function createAgentStops(deps: StopDependencies) {
     fields: ReceiptFields = {},
   ) {
     const body: StopObservation = {
-      session_id: cmd.session_id, attempt_id: cmd.attempt_id, outcome, at,
+      session_id: cmd.session_id, attempt_id: cmd.attempt_id, ...(cmd.step && { step: cmd.step }), outcome, at,
       ...(fields.watching && { watching: true }), ...(fields.reason && { reason: fields.reason }),
     };
     const response = await post(connection, STOP_OBSERVATION_PATH, body);
@@ -592,18 +665,28 @@ export function createAgentStops(deps: StopDependencies) {
      main (cowork-server's deliver_anton_wrap_ups, in
      cowork/factory/anton_wrap_up.py). A command for either reports
      unconfirmed, types nothing and takes no typing turn. The sidecar follows
-     the wrap-up turn through hooks, so no watch follows the receipt. */
+     the wrap-up turn through hooks, so no watch follows the receipt. A note
+     after Cowork's own stop key first waits until the screen shows what that
+     key left in the box, before it takes the terminal's turn, so a tray send
+     doesn't wait behind it. */
   async function wrapUp(connection: BoundConnection, cmd: StopCommand) {
     if (cmd.harness === 'codex_engine' || cmd.harness === 'anton') { await report(connection, cmd, 'unconfirmed'); return; }
     const id = cmd.attempt_id;
-    if (wrapUpsTyped.has(id) || wrapUpsInFlight.has(id)) return;
-    wrapUpsInFlight.add(id);
+    /* A turn that started after the sidecar gave the note out takes the note
+       back, and its end gives it out again while the first may still wait. */
+    const before = wrapUpsInFlight.get(id);
     const slot: TurnSlot = { afterEnter: false, entered: false };
-    try {
+    const typing = (async () => {
+      await before?.catch(() => undefined);
+      if (wrapUpsTyped.has(id)) return;
+      if (wrapUpsAfterKey.has(id)) await deps.terminal(cmd.session_id)?.waitOutLastKey(connection.current);
       await deps.typingTurns.take(cmd.session_id, slot, () => typeWrapUp(connection, cmd, slot));
+    })();
+    wrapUpsInFlight.set(id, typing);
+    try {
+      await typing;
     } finally {
-      /* clear() emptied the set, which may hold a later lifecycle's attempt by now. */
-      if (connection.lifecycle === generation) wrapUpsInFlight.delete(id);
+      if (wrapUpsInFlight.get(id) === typing) wrapUpsInFlight.delete(id);
     }
   }
 
@@ -620,9 +703,11 @@ export function createAgentStops(deps: StopDependencies) {
     if (!connection.current()) { await report(connection, cmd, 'unconfirmed'); return; }
     const typing = await terminal.typePrompt(WRAP_UP_TEXT, {
       askedSincePrompt: cmd.asked_since_prompt, recentPrompts: recentPromptsOf(cmd.recent_prompts), listedIdle: claude,
+      ...(wrapUpsAfterKey.has(cmd.attempt_id) && { screenOverKeys: true, ownTexts: terminal.ownTexts }),
     });
     if (typing.kind === 'not_typed') {
-      await report(connection, cmd, 'unconfirmed', undefined, typing.draft ? { reason: 'draft' } : {});
+      /* An unclear prompt may hold nothing, so only a box that holds text names the user's draft. */
+      await report(connection, cmd, 'unconfirmed', undefined, typing.draft && !typing.unclear ? { reason: 'draft' } : {});
       return;
     }
     wrapUpsTyped.add(cmd.attempt_id);
@@ -633,8 +718,22 @@ export function createAgentStops(deps: StopDependencies) {
     await report(connection, cmd, 'dispatched', typing.writtenAt);
   }
 
+  /* Sends a Stop's key, or a Pause's to the turn it stops first, which is the
+     same key by the same path and never Ctrl+C. After a Pause's key the
+     sidecar moves the attempt to its note once the turn ends, so nothing here
+     watches for that end, reports `stopped` or offers Force Stop: the ready
+     poll hands over the note. The end often reaches the sidecar before the
+     key's own receipt, which it then refuses as stale, so a stale receipt asks
+     the ready path at once. A Stop can take the Pause's key over while it is
+     on its way, and gets no command of its own, so an accepted receipt does
+     what a Stop's does: it fetches a Claude Code tab's watch, and says later
+     that Codex hasn't confirmed, which the sidecar refuses for a Pause. */
   async function dispatch(connection: BoundConnection, cmd: StopCommand) {
-    if (cmd.how === 'wrap_up') { await wrapUp(connection, cmd); return; }
+    const forNote = stopsForNote(cmd);
+    if (cmd.how === 'wrap_up' && !forNote) { await wrapUp(connection, cmd); return; }
+    const askForNote = (result: 'accepted' | 'stale', current: BoundConnection) => {
+      if (forNote && result === 'stale') void request(current, STOP_READY_PATH, {});
+    };
     if (cmd.harness === 'codex_engine') {
       if (!cmd.engine_turn_id) { await report(connection, cmd, 'unconfirmed'); return; }
       if (!await authorize(connection, cmd)) return;
@@ -644,7 +743,7 @@ export function createAgentStops(deps: StopDependencies) {
       /* These local route failures happen before delivery. A lost response or server
          failure can follow an accepted cancellation and still belongs to this turn. */
       const refused = response && [400, 401, 403, 404, 409, 422].includes(response.status);
-      await report(connection, cmd, refused ? 'unconfirmed' : 'awaiting_confirmation', sentAt);
+      await report(connection, cmd, refused ? 'unconfirmed' : 'awaiting_confirmation', sentAt, { settled: askForNote });
       return;
     }
 
@@ -656,7 +755,7 @@ export function createAgentStops(deps: StopDependencies) {
       const sentAt = new Date().toISOString();
       const body: AntonCancelRequest = { conversation_id: cmd.harness_session_id, expected_run_id: cmd.engine_turn_id };
       const response = await post(connection, ANTON_CANCEL_PATH, body);
-      await report(connection, cmd, await antonCancelOutcome(response), sentAt);
+      await report(connection, cmd, await antonCancelOutcome(response), sentAt, { settled: askForNote });
       return;
     }
 
@@ -668,7 +767,9 @@ export function createAgentStops(deps: StopDependencies) {
     const final = claude ? await usableClaude(connection, cmd, true) : null;
     if (claude && !final) return;
     if (!connection.current()) { await report(connection, cmd, 'unconfirmed'); return; }
-    const delivery = await terminal.writeKey(cmd.force ? 'interrupt' : 'escape');
+    /* The key log takes the key even when the pty then refuses it. */
+    if (forNote) wrapUpsAfterKey.add(cmd.attempt_id);
+    const delivery = await (forNote ? terminal.stopTurn() : terminal.writeKey(cmd.force ? 'interrupt' : 'escape'));
     if (delivery === false) { await report(connection, cmd, 'unconfirmed'); return; }
     /* The host may have written the byte before its receipt was lost. Keep the
        authorization bound to this turn and never send another key on that guess. */
@@ -678,7 +779,9 @@ export function createAgentStops(deps: StopDependencies) {
       if (result === 'stale') {
         /* A delivery receipt may have committed before its response got lost.
            Recover the sidecar's watch without resending the key. */
-        if (claude) void request(current, STOP_READY_PATH, {});
+        if (claude || forNote) void request(current, STOP_READY_PATH, {});
+      } else if (claude && forNote) {
+        pollReady(current);
       } else if (claude) {
         watchClaude(current, { ...cmd, sent_at: sentAt, force_offered: false }, final?.seq);
       } else {
@@ -813,7 +916,7 @@ export function createAgentStops(deps: StopDependencies) {
       request(deps.connect(), STOP_NOW_PATH, { session_id: sessionId, force, interrupt_pending: interruptPending,
         close_work_item_id: closeWorkItemId, close_operation_id: closeOperationId } satisfies StopRequest, launchSeq),
     stopAllNow: () => request(deps.connect(), STOP_ALL_NOW_PATH, {}),
-    /* Stop: the agent's running turn ends, then it writes its resume card. */
+    /* Pause: Cowork stops the agent's running turn, then the agent writes its resume card. */
     stop: (sessionId: string, launchSeq?: number, closeWorkItemId?: string, closeOperationId?: string) =>
       request(deps.connect(), STOP_NOW_PATH, { session_id: sessionId, how: 'wrap_up', force: false, interrupt_pending: false,
         close_work_item_id: closeWorkItemId, close_operation_id: closeOperationId } satisfies StopRequest, launchSeq),
@@ -828,6 +931,7 @@ export function createAgentStops(deps: StopDependencies) {
       for (const sessionId of watching.keys()) forget(sessionId);
       wrapUpsTyped.clear();
       wrapUpsInFlight.clear();
+      wrapUpsAfterKey.clear();
     },
   };
 }

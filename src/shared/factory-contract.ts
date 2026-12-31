@@ -3987,10 +3987,18 @@ export const STOP_READY_PATH = '/api/v1/factory/agents/stop-ready';
 export const STOP_OBSERVATION_PATH = '/api/v1/factory/agents/stop-observation';
 export const STOP_SESSION_ID_MAX_CHARS = 255;
 /* Mirrored as StopHow in cowork-server's cowork/factory/contract.py. "now" is
-   Stop, which sends the stop key at once; "wrap_up" is Pause, which lets the
-   running turn end and has the agent write its resume card before it stops. */
+   Stop, which sends the stop key at once; "wrap_up" is Pause, which stops the
+   running turn with the same key and then has the agent write its resume card
+   before it stops (StopStep). */
 export const STOP_HOWS = ['now', 'wrap_up'] as const;
 export type StopHow = typeof STOP_HOWS[number];
+/* Mirrored as StopStep in cowork-server's cowork/factory/contract.py: the two
+   steps of one Pause, which keep one attempt id. "interrupt" stops the running
+   turn with the key Stop sends, and "note" asks for the resume card once that
+   turn ended. A Pause with no turn to stop, and one for a work item's close or
+   a Replace, starts at "note". A Stop has no step. */
+export const STOP_STEPS = ['interrupt', 'note'] as const;
+export type StopStep = typeof STOP_STEPS[number];
 /* Mirrored as WRAP_UP_TEXT in cowork-server's cowork/factory/contract.py.
    Desktop main types it once into an agent's terminal after its running turn
    ends. The sidecar recognizes the wrap-up turn by this exact text, so it stays
@@ -4014,8 +4022,9 @@ export const STOP_OBSERVATION_OUTCOMES = [
 export type StopObservationOutcome = typeof STOP_OBSERVATION_OUTCOMES[number];
 /* Mirrored as StopObservation.reason in cowork.factory.stop_commands, which
    takes it only on an `unconfirmed` receipt for a wrap-up. `draft`: the
-   user's own input in the agent's box refused or stopped the wrap-up's
-   typing, so the row says the wrap-up waits for it. */
+   agent's box holds text of the user's, which refused or stopped the
+   wrap-up's typing, so the row says the wrap-up waits for it. A prompt that
+   isn't clear for another cause sends no reason. */
 export const STOP_OBSERVATION_REASONS = ['draft'] as const;
 export type StopObservationReason = typeof STOP_OBSERVATION_REASONS[number];
 
@@ -4039,10 +4048,14 @@ export interface StopAllRequest {
 }
 
 /* Mirrored as StopObservation in cowork.factory.stop_commands: one receipt
-   desktop main reports for a claimed stop. */
+   desktop main reports for a claimed stop. `step` is the step a wrap-up's
+   command named, on every receipt for it. The sidecar answers 409 once the
+   attempt left that step, reads a wrap-up's receipt with no step as the
+   note's, and gets none on a Stop's. */
 export interface StopObservation {
   readonly session_id: string;
   readonly attempt_id: string;
+  readonly step?: StopStep;
   readonly outcome: StopObservationOutcome;
   readonly at: string;
   readonly watching?: boolean;

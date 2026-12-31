@@ -109,7 +109,7 @@ export const IPC = {
   FACTORY_END_AGENT: 'factory:end-agent',
   FACTORY_STOP_NOW: 'factory:stop-now',
   FACTORY_STOP_ALL_NOW: 'factory:stop-all-now',
-  /* Pause and Pause all, which let the running turn end and have the agent write its resume card. */
+  /* Pause and Pause all, which stop the running turn and have the agent write its resume card. */
   FACTORY_STOP: 'factory:stop',
   FACTORY_STOP_ALL: 'factory:stop-all',
   FACTORY_WORKSPACE_CAPTURE_CLOSE: 'factory:workspace-capture-close',

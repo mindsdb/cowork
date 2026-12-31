@@ -22,6 +22,7 @@ import {
 import { WRITE_UNANSWERED_REASONS, type CodexCheckout, type HostedAgentInfo, type LaunchOptions, type ResumeResult } from '../../shared/factory-launch';
 import type { LaunchCheck } from '../../shared/factory-launch-checks';
 import type { ClaudePermissionMode, CodexPermissionReading } from '../../shared/factory-permission';
+import { KEY_ECHO_MS } from '../../shared/factory-send-queue';
 import { CLAUDE_AI_CONNECTOR_RULES, buildAskRules, readGate, writeAskRules } from './ask-rules';
 import type { McpServerKey } from './permission-keys';
 import { createAgentList, wireAgentList, type AgentListRun } from './agent-list';
@@ -4640,6 +4641,38 @@ describe("a running agent's typing terminal", () => {
     expect(launcher.typingTerminal(SESSION)).toBeNull();
     await expect(terminal?.write('other store')).resolves.toBe(false);
     expect(host.receipted).toEqual([]);
+  });
+
+  it("gives the stop terminal the texts Cowork itself gave the agent: its prompts, the launch's start line and the send queue's last fixed line", async () => {
+    const { launcher } = await running();
+    const texts = ['Continue from your resume card.', 'continue', 'Write your resume card, then stop.', 'Start work item 00000012.'];
+    expect(launcher.stopTerminal(SESSION)?.ownTexts).toEqual(texts);
+    launcher.typesFixedLine(SESSION, 'Prepare work item 3f9a1c2e for Plan');
+    expect(launcher.stopTerminal(SESSION)?.ownTexts).toEqual([...texts, 'Prepare work item 3f9a1c2e for Plan']);
+  });
+
+  it("waits out a stop key by the session's own key log, and not once the caller stops wanting it or another launch took the tab", async () => {
+    let seq = 40;
+    let age = 0;
+    const h = harness({ overrides: { newUuid: () => SESSION },
+      go: sessionId => ({ ok: true, target: TARGET, answer: yes(sessionId, { launch_seq: ++seq }) }) });
+    vi.mocked(h.deps.redirects.keyAgeMs).mockImplementation(() => age);
+    const launcher = createFactoryLauncher(h.deps);
+    expect((await launcher.launch('first')).ok).toBe(true);
+    const stop = launcher.stopTerminal(SESSION)!;
+    /* The key is KEY_ECHO_MS old 20 ms from now, and stays recent after. */
+    age = KEY_ECHO_MS - 20;
+    const waited = vi.fn();
+    const waiting = stop.waitOutLastKey(() => true).then(waited);
+    await new Promise(done => setTimeout(done, 0));
+    expect(waited).not.toHaveBeenCalled();
+    age = KEY_ECHO_MS;
+    await waiting;
+    expect(h.deps.redirects.keyAgeMs).toHaveBeenCalledWith(SESSION);
+    age = 0;
+    await stop.waitOutLastKey(() => false);
+    expect((await launcher.launch('second')).ok).toBe(true);
+    await stop.waitOutLastKey(() => true);
   });
 
   it('queues a stop key behind a tray write, and hands it to the counter at once as a key', async () => {

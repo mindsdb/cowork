@@ -1771,6 +1771,48 @@ describe("Send now's screen answer for the key log's hold", () => {
     expect(t.counter.promptInput('s1', sendNow(0, more))).toEqual(held);
   });
 
+  /* A vim box reads clear only in insert mode, so a screen that shows it
+     clear shows Cowork's stop key left insert mode on. A vim key of the
+     user's holds wherever it came, before the stop key or after it. */
+  describe('in vim mode, after a stop key Cowork pressed', () => {
+    const pressed = (t: ReturnType<typeof timed>) => t.counter.input('s1', '\x1b', { typedByCowork: true, asKey: true });
+    const HELD: PromptInput = { kind: 'not_clear', cause: 'vim_keys' };
+
+    it.each<Partial<PromptContext>>([VIM, { editorMode: 'unknown' }])('reads the prompt clear once the key had time to show (%o)', async (mode) => {
+      const t = timed();
+      await pressed(t);
+      t.wait(1_000);
+      expect(t.counter.promptInput('s1', sendNow(0, mode))).toEqual({ kind: 'not_clear', cause: 'esc' });
+      t.wait(KEY_ECHO_MS);
+      expect(t.counter.promptInput('s1', sendNow(0, mode))).toEqual(CLEAR);
+    });
+
+    it('holds as one of vim’s keys while the screen does not show the box clear', async () => {
+      const t = timed();
+      await pressed(t);
+      t.wait(60_000);
+      expect(t.counter.promptInput('s1', sendNow(0, { ...VIM, screenIdleClear: false }))).toEqual(HELD);
+    });
+
+    it('holds as Cowork’s own key for a send the user did not press Send now for', async () => {
+      const t = timed();
+      await pressed(t);
+      t.wait(60_000);
+      expect(t.counter.promptInput('s1', sendNow(0, { ...VIM, screenOverKeys: false }))).toEqual({ kind: 'not_clear', cause: 'esc' });
+    });
+
+    it.each<[string, (t: ReturnType<typeof timed>) => Promise<unknown>]>([
+      ['before it', async (t) => { await t.typeChunks('s1', 'i'); await pressed(t); }],
+      ['after it', async (t) => { await pressed(t); await t.typeChunks('s1', 'i'); }],
+      ['the user’s own Esc after it', async (t) => { await pressed(t); t.wait(5_000); await t.typeChunks('s1', ESC); }],
+    ])('holds a vim key of the user’s that came %s', async (_name, play) => {
+      const t = timed();
+      await play(t);
+      t.wait(60_000);
+      expect(t.counter.promptInput('s1', sendNow(0, VIM))).toEqual(HELD);
+    });
+  });
+
   it('holds a draft the log follows, which Send anyway types after', async () => {
     const { counter, typeChunks, wait } = timed();
     await typeChunks('s1', 'my draft');

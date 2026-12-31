@@ -1631,6 +1631,12 @@ function verdictOf(area: InputArea, cols: number, editorMode: EditorMode): Scree
   return { kind: 'text', glyphShown: area.glyph !== null };
 }
 
+/* Whether the box shows vim's insert mode, where the first Esc only leaves that mode. */
+export function showsVimInsert(screen: ScreenSnapshot | null): boolean {
+  const area = screen ? readInputArea(screen) : null;
+  return area?.below.some((row) => row.includes(VIM_INSERT)) ?? false;
+}
+
 /* Claude Code's running-turn status row among the rows over the box, from
    the box up to the transcript's latest entry, or null when none shows. */
 function runningRowOf(above: readonly string[]): string | null {

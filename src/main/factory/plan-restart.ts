@@ -65,6 +65,9 @@ export interface PlanRestartDeps {
   /* Types `text` as the user's prompt once the launch's hooks report ready,
      within HELD_GO_HOOK_WAIT_MS; true once Enter landed (agent-resume.ts). */
   readonly typeWhenReady: (sessionId: string, launchSeq: number, text: string) => Promise<boolean>;
+  /* The go typed with no note of the user's is a fixed line of Cowork's
+     (launcher.ts's typesFixedLine). */
+  readonly typesFixedLine: (sessionId: string, text: string) => void;
   /* Takes the restart line off the agent's page once this launch's go typed. */
   readonly typed: (sessionId: string, launchSeq: number) => void;
   /* Shows `text` on the agent's page as the go this launch never got, in
@@ -139,6 +142,8 @@ export function createPlanRestart(deps: PlanRestartDeps): PlanRestartService {
       const text = heldGoText(go, go.note);
       const entered = await deps.typeWhenReady(sessionId, launchSeq, text).catch(() => false);
       if (entered) {
+        /* A note is the user's own words. */
+        if (!go.note) deps.typesFixedLine(sessionId, text);
         deps.typed(sessionId, launchSeq);
         return;
       }

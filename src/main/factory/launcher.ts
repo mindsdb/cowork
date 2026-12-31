@@ -43,9 +43,9 @@ import { normalizeLocale, type SupportedLocale } from '../../shared/i18n/locales
 import type { ClaudeProcess } from './agent-list';
 import type { ProcessRow } from '../server-os';
 import type { AgentProcesses } from './agent-processes';
-import { STOP_PROMPT_NOT_TYPED, typeStopPrompt, type CleanupHolder, type StoppedCoordinator, type StoppedProcessEnd, type StopTerminal } from './agent-stop';
+import { STOP_PROMPT_NOT_TYPED, stopTurnForNote, typeStopPrompt, type CleanupHolder, type StoppedCoordinator, type StoppedProcessEnd, type StopKey, type StopTerminal } from './agent-stop';
 import { RESUME_INPUTS } from '../../shared/factory-resume';
-import { terminalHold } from './terminal-hold';
+import { terminalHold, waitOutLastKey } from './terminal-hold';
 import { claudeAsks, gateHolds } from './ask-rules';
 import type { FactoryBranch } from './branch';
 import type { LaunchPreflight, ShellRead } from './launch-checks';
@@ -837,6 +837,7 @@ const HELD_INPUT_LIMIT = 1_000;
 /* Keys that stop the agent: they reach a tab that isn't frozen at once, and
    drop the keys held before them. */
 const INTERRUPT_KEYS: ReadonlySet<string> = new Set(['\x03', '\x1b']);
+const STOP_KEYS: Readonly<Record<StopKey, string>> = { escape: '\x1b', interrupt: '\x03', insert: 'i' };
 const HOLDER_BUSY: WorktreeCallRefused = { kind: 'refused', status: 409, error: 'holder_changed', detail: null };
 
 interface HostedTab {
@@ -904,11 +905,11 @@ interface HostedTab {
      approves its plan (codexPermissionsCommand), until Cowork types it
      before the approval's line. Unset for every other tab. */
   planGo?: string;
-  /* The start line the launch gave Claude Code as its first prompt, which
-     endStopped tells from the user's words. */
+  /* The start line the launch gave Claude Code as its first prompt, one of
+     the texts coworkTexts tells from the user's words. */
   readonly startLine?: string;
   /* The last fixed line of Cowork's that the send queue typed into the tab,
-     which endStopped tells from the user's words too. */
+     another of them. */
   fixedLine?: string;
   /* The folders the go's or the relaunch's answer names for the agent to
      read and never write (GoCheckPick.read_folders): the project's Library
@@ -916,6 +917,14 @@ interface HostedTab {
      paste (TypingTerminal.readFolders). Empty for a Codex tab, which takes
      each send as one paste whole (terminal-typing.ts). */
   readonly readFolders: readonly string[];
+}
+
+/* The texts Cowork itself gives the agent in `tab`, none of them the user's
+   words. A stop before the agent answered makes Claude Code put the
+   interrupted prompt back in the box, so a box that holds exactly one of
+   these holds nothing of the user's (terminal-hold.ts's ownWordsIn). */
+function coworkTexts(tab: HostedTab): string[] {
+  return [...RESUME_INPUTS, WRAP_UP_TEXT, tab.startLine, tab.fixedLine].filter(text => text !== undefined);
 }
 
 /* Why a tab's process ends. `alone`: it exited, or its host went, without
@@ -4180,8 +4189,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       const signal = await deps.client.resumeSignal(sessionId);
       if (signal?.launch_seq !== launchSeq || signal.state !== 'stopped') return 'later';
       const terminal = launcher.typingTerminal(sessionId);
-      const ownTexts = [...RESUME_INPUTS, WRAP_UP_TEXT, tab.startLine, tab.fixedLine].filter(text => text !== undefined);
-      const hold = terminal && await terminalHold(terminal, ownTexts);
+      const hold = terminal && await terminalHold(terminal, coworkTexts(tab));
       if (hold) return hold === 'unsent_text' ? 'kept' : 'later';
       /* No await between these checks and the end, so nothing the user does
          in between is cut. */
@@ -4287,17 +4295,27 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
          Ctrl+C (INTERRUPT_KEYS): the key drops the waiting keys and goes. */
       const current = () => currentTab(sessionId) === tab && tab.host === host && !tab.frozen;
       const harness = tab.info.harness ?? 'claude_code';
-      return {
+      const typingNow = () => (current() ? launcher.typingTerminal(sessionId) : null);
+      const stop: StopTerminal = {
         harness,
+        ownTexts: coworkTexts(tab),
+        stopTurn() {
+          const typing = typingNow();
+          return typing ? stopTurnForNote({ ...typing, writeKey: stop.writeKey }, TYPING_CLOCK) : Promise.resolve(stop.writeKey('escape'));
+        },
+        async waitOutLastKey(wanted) {
+          const typing = typingNow();
+          if (typing) await waitOutLastKey(typing, typing.inputMark(), wanted, TYPING_CLOCK.sleep);
+        },
         /* Types through this tab's typing terminal, as a tray send does. */
         typePrompt(text, prompt) {
-          const typing = current() ? launcher.typingTerminal(sessionId) : null;
+          const typing = typingNow();
           return typing ? typeStopPrompt(typing, harness, text, TYPING_CLOCK, prompt) : Promise.resolve(STOP_PROMPT_NOT_TYPED);
         },
         writeKey(key) {
           if (!current()) return false;
           tab.pendingInput = undefined;
-          const data = key === 'escape' ? '\x1b' : '\x03';
+          const data = STOP_KEYS[key];
           /* The counter takes the key now, so a send's typing stops before its
              next write, and the screen read waits for the key's own turn. */
           let readKeyScreen: (screen: Promise<ScreenSnapshot | null>) => void = () => undefined;
@@ -4322,6 +4340,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
           return written;
         },
       };
+      return stop;
     },
     typingTerminal(sessionId, confirmationCurrent = () => true) {
       const tab = tabs.get(sessionId);
