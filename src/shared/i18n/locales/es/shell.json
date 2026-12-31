@@ -352,6 +352,7 @@
     "apiKeys": "Claves de API",
     "apiDocs": "Documentación de la API",
     "help": "Ayuda y comentarios",
+    "helpAndApi": "Ayuda y API",
     "manageOrg": "Administrar organización",
     "logout": "Cerrar sesión",
     "signingOut": "Cerrando sesión…",
@@ -362,7 +363,6 @@
     "soon": "Pronto",
     "renameTask": "Renombrar tarea",
     "runs": "{count, plural, one {# ejecución} other {# ejecuciones}}",
-    "agentWorking": "{agent} está trabajando en esta tarea",
     "active": "Activa",
     "updatedUnseen": "Actualizada desde la última vez que la abriste",
     "finishedUnseen": "Terminó desde la última vez que la abriste",
@@ -371,6 +371,7 @@
     "scheduledTask": "Tarea programada",
     "expand": "Expandir barra lateral",
     "collapse": "Contraer barra lateral",
+    "resize": "Cambiar tamaño de la barra lateral",
     "rail": "Navegación",
     "newTask": "Nueva tarea",
     "newCodeTask": "Nueva tarea de código",
@@ -397,7 +398,8 @@
       "manualTooltip": "Hay una nueva versión de {product} disponible: descarga el instalador, cierra la app y {step}",
       "manualTooltipVersion": "Hay una nueva versión de {product} disponible ({version}): descarga el instalador, cierra la app y {step}",
       "openToUpdate": "ábrela para actualizar",
-      "dismiss": "Descartar aviso de actualización"
+      "dismiss": "Descartar aviso de actualización",
+      "slot": "{tone, select, progress {Actualizando…} error {Error al actualizar} other {Actualizar}}"
     },
     "status": {
       "details": "Estado del backend: haz clic para ver detalles",

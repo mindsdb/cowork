@@ -100,7 +100,7 @@ export function ChatScroller({
         onKeyDown={(event) => {
           if (['PageUp', 'PageDown', 'Home', 'End', 'ArrowUp', 'ArrowDown', ' '].includes(event.key)) releaseAnchor();
         }}
-        className={`chat-scroller__box flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden ${className}`}
+        className={`chat-scroller__box titlebar-fade flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden ${className}`}
       >
         <div ref={contentRef} className={`chat-scroller__content ${contentClassName}`}>
           {children}

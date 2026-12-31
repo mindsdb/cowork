@@ -6,7 +6,7 @@ vi.mock('../../../platform/host', () => ({ host: { openExternal: vi.fn(), isMobi
 vi.mock('../../lib/analytics', () => ({ trackUpgradeClicked: vi.fn(), trackUsagePanelOpened: vi.fn(), trackUsagePanelAction: vi.fn() }));
 vi.mock('../../hooks/useAccountUser', () => ({ useAccountUser: () => ({ orgIsPersonal: true, orgId: 'org-1', sub: 'u-1' }) }));
 
-import { UsageGaugeBar, UsageGaugeRail } from './UsageGauge';
+import { UsageGaugeBar } from './UsageGauge';
 import { HubUsageContext } from '../../lib/hubUsageContext';
 
 const SOON = new Date(Date.now() + 2 * 3600 * 1000).toISOString();
@@ -26,7 +26,6 @@ describe('usage gauge in a self-hosted build', () => {
   ])('draws nothing %s', (_, usage) => {
     const { container } = render(
       <HubUsageContext.Provider value={{ usage, providerType: 'minds-cloud' }}>
-        <UsageGaugeRail onManage={() => {}} />
         <UsageGaugeBar onManage={() => {}} />
       </HubUsageContext.Provider>,
     );

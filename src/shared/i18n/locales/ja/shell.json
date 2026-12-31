@@ -352,6 +352,7 @@
     "apiKeys": "API キー",
     "apiDocs": "API ドキュメント",
     "help": "ヘルプとフィードバック",
+    "helpAndApi": "ヘルプと API",
     "manageOrg": "組織を管理",
     "logout": "サインアウト",
     "signingOut": "サインアウト中…",
@@ -362,7 +363,6 @@
     "soon": "近日公開",
     "renameTask": "タスク名を変更",
     "runs": "{count, plural, other {#回実行}}",
-    "agentWorking": "{agent}がこのタスクに取り組んでいます",
     "active": "実行中",
     "updatedUnseen": "前回開いた後に更新されました",
     "finishedUnseen": "前回開いた後に完了しました",
@@ -371,6 +371,7 @@
     "scheduledTask": "スケジュール済みタスク",
     "expand": "サイドバーを展開",
     "collapse": "サイドバーを折りたたむ",
+    "resize": "サイドバーのサイズを変更",
     "rail": "ナビゲーション",
     "newTask": "新しいタスク",
     "newCodeTask": "新しいコードタスク",
@@ -397,7 +398,8 @@
       "manualTooltip": "{product}の新しいバージョンが利用可能です。インストーラをダウンロードし、アプリを終了してから{step}",
       "manualTooltipVersion": "{product}の新しいバージョン（{version}）が利用可能です。インストーラをダウンロードし、アプリを終了してから{step}",
       "openToUpdate": "インストーラを開いてアップデートしてください",
-      "dismiss": "アップデートの通知を閉じる"
+      "dismiss": "アップデートの通知を閉じる",
+      "slot": "{tone, select, progress {更新中…} error {更新に失敗} other {更新}}"
     },
     "status": {
       "details": "バックエンドの状態（クリックで詳細を表示）",

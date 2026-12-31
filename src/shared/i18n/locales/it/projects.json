@@ -632,9 +632,6 @@
       "couldNotComplete": "Impossibile completare questa attività.",
       "noProviderMobile": "Collega il tuo provider in Impostazioni."
     },
-    "displayToggle": {
-      "switchStyle": "Passa allo stile {style}"
-    },
     "conversationHistory": {
       "thinking": "Sto pensando…",
       "runningTask": "Esecuzione dell’attività…",

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type CSSProperties, type RefObject } 
 
 import Tooltip from '../ui/Tooltip';
 import { useTranslation } from '../../../lib/i18n';
+import { titlebarInset } from './useStickToBottom';
 
 // Below this many user turns a conversation fits in a glance; no map.
 export const MINIMAP_MIN_TURNS = 3;
@@ -146,7 +147,7 @@ export function TurnMinimap({
     const box = scrollRef.current;
     if (!box) return;
     const smooth = !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    box.scrollTo({ top: Math.max(0, turn.top - 16), behavior: smooth ? 'smooth' : 'auto' });
+    box.scrollTo({ top: Math.max(0, turn.top - titlebarInset(box) - 16), behavior: smooth ? 'smooth' : 'auto' });
   };
 
   return (

@@ -169,14 +169,6 @@
       "subtitle": "Badge counts on Projects / Scheduled / Artifacts / Connected apps, plus the time-since label on each Recent row.",
       "ariaLabel": "Nav-panel counters"
     },
-    "themeToggle": {
-      "title": "Theme toggle button",
-      "subtitle": "Light/dark control on the display button in the window corner."
-    },
-    "styleToggle": {
-      "title": "8-bit style toggle button",
-      "subtitle": "Normal/8-Bit style control on the same button. With both on, the button opens Display settings."
-    },
     "setByOrg": "Set by your organization.",
     "yourStyle": {
       "title": "Your style",

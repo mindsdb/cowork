@@ -946,6 +946,7 @@ describe('a late reopen page that ends before rows the client added since', () =
       : Promise.resolve({ status: 'ok', task: baseTask({ id, title: 'Beta task' }) })));
     await user.click(screen.getByText('Beta task'));
     await user.click(screen.getByText('Alpha task'));
+    await waitFor(() => expect(release).toBeTypeOf('function'));
     const composer = await waitFor(() => {
       const ta = document.querySelector('textarea');
       if (!ta) throw new Error('composer not mounted');
@@ -990,5 +991,29 @@ describe('a late reopen page that ends before rows the client added since', () =
     await waitFor(() => expect(screen.queryByText('Deleted elsewhere')).toBeNull());
     expect(screen.queryByText('Gone too')).toBeNull();
     expect(screen.getByText('First answer')).toBeInTheDocument();
+  });
+});
+
+describe('picking a task while another is opening', () => {
+  it('stays on the task picked last', async () => {
+    const user = userEvent.setup();
+    spies.fetchSessions.mockResolvedValue([
+      { id: 'conv-a', title: 'Alpha task', messages: [], status: 'idle', projectName: 'general' },
+      { id: 'conv-b', title: 'Beta task', messages: [], status: 'idle', projectName: 'general' },
+    ]);
+    spies.fetchSessionResult.mockResolvedValue({ status: 'ok', task: baseTask({ messages: [{ role: 'user', id: 'u1', content: 'First question' }] }) });
+    await openTask(user);
+    await screen.findByText('First question');
+    let releaseBeta;
+    spies.fetchSessionResult.mockImplementation((id) => (id === 'conv-b'
+      ? new Promise((resolve) => { releaseBeta = resolve; })
+      : Promise.resolve({ status: 'ok', task: baseTask({ messages: [{ role: 'user', id: 'u1', content: 'First question' }] }) })));
+    const row = (title) => within(document.querySelector('aside')).getByText(title);
+    await user.click(row('Beta task'));
+    await waitFor(() => expect(releaseBeta).toBeTypeOf('function'));
+    await user.click(row('Alpha task'));
+    await act(async () => { releaseBeta({ status: 'ok', task: baseTask({ id: 'conv-b', title: 'Beta task' }) }); await new Promise((r) => setTimeout(r, 200)); });
+    expect(row('Alpha task').closest('button')).toHaveAttribute('aria-current', 'page');
+    expect(window.location.pathname).toBe('/c/conv-a');
   });
 });

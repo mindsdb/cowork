@@ -92,10 +92,6 @@
     "confirm": "Excluir projeto",
     "failed": "Não foi possível excluir este projeto. Nada foi removido; tente novamente."
   },
-  "display": {
-    "settings": "Configurações de exibição",
-    "toggleTheme": "Alternar modo escuro/claro"
-  },
   "compare": {
     "unavailableTitle": "Comparar modelos não está disponível aqui",
     "unavailableDescription": "Não há modelos para escolher nesta implantação, então não há nada para comparar. Seu operador decide quais modelos você pode escolher."

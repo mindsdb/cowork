@@ -51,7 +51,8 @@ const pushState = (input) => act(() => updates.push(coordinateUpdates({ ...EMPTY
 async function openSettings() {
   const user = userEvent.setup();
   render(<><App /><RestartConfirmHost /></>);
-  await screen.findByRole('button', { name: 'Display settings' });
+  // Let the first round of effects land, or the click is lost.
+  await act(async () => {});
   await user.click(await screen.findByRole('button', { name: /^(Open )?Settings$/ }));
   expect(await screen.findByRole('dialog', { name: 'Settings' })).toBeInTheDocument();
   return user;

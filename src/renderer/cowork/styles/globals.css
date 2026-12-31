@@ -69,14 +69,9 @@
   /* App chrome. The sidebar runs the window's full height at --sidebar-w
      (its head row holds the window controls, its toggle and the Cowork/Code
      switch); beside it, one fixed titlebar row heads the content column.
-     The floor keeps the head row wide enough for its core controls on macOS,
-     about 30% of the narrowest docked window; the ceiling is where the
-     switch has room for its labels. Where CSS
-     round() is supported (below), it is rounded to a whole pixel, so
-     controls aligned to the sidebar's right edge land on the pixel grid and
-     their 1px icon strokes stay crisp. */
-  --titlebar-h:   64px;
-  --sidebar-w:    clamp(268px, 24vw, 344px);
+     A person can drag it wider or narrower (SidebarResizer). */
+  --titlebar-h:   52px;
+  --sidebar-w:    256px;
 
   /* Stone */
   --stone-50:  #FAFAF9;
@@ -133,9 +128,6 @@
   --leading-snug:    1.4;  /* dense UI text: rows, menus, captions */
   --leading-normal:  1.5;  /* body text */
   --leading-relaxed: 1.6;  /* long-form reading: markdown, docs */
-}
-@supports (width: round(down, 1.5px, 1px)) {
-  :root { --sidebar-w: round(down, clamp(268px, 24vw, 344px), 1px); }
 }
 
 /* ─── Light mode (default) ────────────────────────────────────────────────
@@ -518,7 +510,8 @@ input, textarea { font-family: inherit; }
   min-width: 0;
   min-height: 0;
   flex-direction: column;
-  overflow: hidden;
+  /* Sideways only: scrollers reach up under the titlebar. */
+  overflow-x: clip;
 }
 .workspace-mode-panel[hidden] { display: none; }
 
@@ -536,20 +529,62 @@ input, textarea { font-family: inherit; }
   position: relative;
   z-index: 2;
 }
-/* The titlebar has no hairline, so a view's scroller fades its content out
-   under the row instead of clipping it at a hard edge. The fade sits in the
-   scroller's top padding, so it only shows once content scrolls into it. A
-   second opaque layer over the right 16px keeps the scrollbar unfaded.
-   Chat transcripts get the same fade from ChatScroller (components/chat). */
+/* A view's scroller slides up under the titlebar, which has no background, and
+   content fades out beneath it: gone level with the title, half there at the
+   bar's edge, whole half a bar below. The scroller pads its content back down
+   by --titlebar-inset, which is 0 where no titlebar sits above it (phones,
+   comparison panes).
+
+   The fade comes in over the first 32px of scrolling, so a page at rest is
+   never dimmed. Browsers without scroll timelines get one that ends at the
+   bar's edge instead.
+
+   The right 16px is a layer of its own that keeps the scrollbar unfaded. A
+   scroller can add a fade at its end with --fade-end (chat.css). */
+.app-titlebar + main { --titlebar-inset: var(--titlebar-h); }
+@property --fade-on { syntax: '<number>'; inherits: false; initial-value: 1; }
+@keyframes titlebar-fade { from { --fade-on: 0; } to { --fade-on: 1; } }
 .titlebar-fade {
-  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 var(--fade-top, 24px)), linear-gradient(#000, #000);
-          mask-image: linear-gradient(to bottom, transparent, #000 var(--fade-top, 24px)), linear-gradient(#000, #000);
+  --fade-on: 1;
+  --fade-from: calc(var(--titlebar-inset, 0px) / 2);
+  --fade-len: max(var(--titlebar-inset, 0px) / 2, 4px);
+  margin-top: calc(-1 * var(--titlebar-inset, 0px));
+  scroll-padding-top: calc(var(--titlebar-inset, 0px) + 24px);
+  mask-image:
+    linear-gradient(#000, #000),
+    linear-gradient(to bottom,
+      rgb(0 0 0 / calc(1 - var(--fade-on))) var(--fade-from),
+      rgb(0 0 0 / calc(1 - var(--fade-on) * 0.95)) calc(var(--fade-from) + var(--fade-len) * 0.12),
+      rgb(0 0 0 / calc(1 - var(--fade-on) * 0.81)) calc(var(--fade-from) + var(--fade-len) * 0.25),
+      rgb(0 0 0 / calc(1 - var(--fade-on) * 0.48)) calc(var(--fade-from) + var(--fade-len) * 0.5),
+      rgb(0 0 0 / calc(1 - var(--fade-on) * 0.14)) calc(var(--fade-from) + var(--fade-len) * 0.75),
+      rgb(0 0 0 / calc(1 - var(--fade-on) * 0.05)) calc(var(--fade-from) + var(--fade-len) * 0.88),
+      #000 calc(var(--fade-from) + var(--fade-len))),
+    var(--fade-end, linear-gradient(#000, #000));
+  mask-composite: add, intersect, add;
+  mask-size: 16px calc(100% - var(--titlebar-inset, 0px)), calc(100% - 16px) 100%, calc(100% - 16px) 100%;
+  mask-position: 100% 100%, 0 0, 0 0;
+  mask-repeat: no-repeat;
+}
+/* Not no-drag, as other scrollers are: that would stop the titlebar over it
+   from dragging the window. */
+main .titlebar-fade { -webkit-app-region: initial; }
+@supports (animation-timeline: scroll()) {
+  .titlebar-fade {
+    --fade-on: 0;
+    --fade-len: max(var(--titlebar-inset, 0px), 24px);
+    animation: titlebar-fade linear both;
+    animation-timeline: scroll(self);
+    animation-range: 0 32px;
+  }
 }
 /* Pages whose title scrolls with them sit it right under the titlebar
-   (PageHeader), level with the sidebar's brand row. The scroller reaches 8px
-   up under the titlebar's empty band, so its fade and its clip edge stay
-   clear of the header's buttons and their shadows. */
-.titlebar-fade--page { --fade-top: 4px; margin-top: -8px; padding-top: 8px; }
+   (PageHeader). At least 8px of room keeps the clip edge clear of the header's
+   buttons and their shadows. */
+.titlebar-fade--page {
+  margin-top: calc(-1 * max(var(--titlebar-inset, 0px), 8px));
+  padding-top: max(var(--titlebar-inset, 0px), 8px);
+}
 /* A collection or detail page (components/collection/Page.tsx). Past a 1080px
    column the gutter takes the spare width, so the content centres. On a phone
    the end clears the button floating over it. */
@@ -564,26 +599,16 @@ input, textarea { font-family: inherit; }
 /* A breadcrumb with no titlebar to sit in takes the page's gutter, less the
    crumb's own 6px. */
 .page > .app-header-inline { padding-inline: 0; margin-left: -6px; }
-.titlebar-fade {
-  -webkit-mask-size: 100% 100%, 16px 100%;
-          mask-size: 100% 100%, 16px 100%;
-  -webkit-mask-position: 0 0, 100% 0;
-          mask-position: 0 0, 100% 0;
-  -webkit-mask-repeat: no-repeat;
-          mask-repeat: no-repeat;
-}
 /* The drawer's open button, in the band's quieter ink and 32px target. */
 .app-titlebar__lead { flex: none; display: flex; align-items: center; padding-left: 12px; }
 .app-titlebar__lead > .icon-btn { width: 32px; height: 32px; border-radius: var(--r-8); color: var(--ink-3); }
 /* The sidebar's share of the window's top band: window controls, its toggle,
    then the workspace switch at its end. It is the switch's container, so the
    labels hide when the sidebar is too narrow. */
-/* The row shares the titlebar's height, so its centre stays on the
-   titlebar's; pulled up 5px underneath, the brand row sits level with page
-   titles (PageHeader). */
+/* The titlebar's height, so the controls stay level with the page header's
+   and with the macOS window controls. */
 .app-sidebar__head {
   height: var(--titlebar-h);
-  margin-bottom: -5px;
   flex: none;
   display: flex;
   align-items: center;
@@ -599,7 +624,7 @@ input, textarea { font-family: inherit; }
    its fill. */
 .app-sidebar__head .workspace-mode-switch > span[aria-hidden]:not([data-toggle-pill]) { visibility: hidden; }
 .app-sidebar__head .workspace-mode-switch > button { flex: none; min-height: 24px; height: 24px; }
-.app-sidebar > .app-brand { margin-bottom: var(--space-2); }
+.app-sidebar > .app-brand { margin-top: var(--space-1); }
 .app-sidebar__body .scroll-clean { padding-right: 10px; }
 .app-titlebar__slot {
   flex: 1;
@@ -616,7 +641,8 @@ input, textarea { font-family: inherit; }
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  /* With a crumb's own 6px, its text starts on the page title's 32px edge. */
+  /* With a crumb's own 6px, its text starts 32px in, a page's narrowest
+     gutter. It stays there while the content below centres or makes room. */
   padding: 0 12px 0 26px;
   overflow: hidden;
 }
@@ -685,6 +711,9 @@ input, textarea { font-family: inherit; }
 .side-panel__resize:hover::after { background: var(--line-2); }
 .side-panel__resize:focus-visible { outline: none; box-shadow: 2px 0 0 var(--accent); }
 .side-panel.is-floating .side-panel__resize { display: none; }
+/* The sidebar's divider takes no room, and starts below the titlebar, which
+   drags the window. */
+.sidebar-resizer { position: relative; z-index: 3; flex: none; width: 0; margin-top: var(--titlebar-h); }
 
 /* Right-panel sections read like the sidebar's groups: no rule between them,
    space does the grouping, and a section's chevron shows only while its
@@ -2326,8 +2355,8 @@ body .first-artifact-tip .btn:focus-visible { box-shadow: 0 0 0 2px var(--surfac
   .sidebar-rail__group--reveal > * { animation: none; }
 }
 /* Room for the macOS traffic lights over the rail's top: the logo button
-   starts 14px under them (lights centred at 32px, src/main/app.ts). */
-.sidebar-rail__lights { align-self: stretch; height: 40px; flex-shrink: 0; }
+   starts 14px under them (centred in the titlebar, src/main/app.ts). */
+.sidebar-rail__lights { align-self: stretch; height: calc(var(--titlebar-h) / 2 + 8px); flex-shrink: 0; }
 .app-sidebar .sidebar-rail__btn {
   width: 36px;
   height: 36px;
@@ -2360,46 +2389,21 @@ body .first-artifact-tip .btn:focus-visible { box-shadow: 0 0 0 2px var(--surfac
   border-color: color-mix(in srgb, var(--accent) 55%, transparent);
   box-shadow: var(--sh-1);
 }
-/* The usage gauge: a ring for the tighter limit, a "$" badge while
-   the balance pays, and the coin alone for an account with no limits. Colour
-   follows "the next task is likely to stop", never the share alone. */
-.usage-gauge__icon { position: relative; display: inline-flex; }
-.usage-gauge__ring.is-loading { animation: usage-gauge-pulse 1.4s ease-in-out infinite; }
-@keyframes usage-gauge-pulse { 50% { opacity: 0.45; } }
-@media (prefers-reduced-motion: reduce) { .usage-gauge__ring.is-loading { animation: none; } }
+/* The usage gauge's "$" badge, while the balance pays. Colour follows "the
+   next task is likely to stop", never the share alone. */
 .usage-gauge__badge {
-  position: absolute;
-  right: -6px;
-  top: -6px;
-  width: 15px;
-  height: 15px;
+  width: 16px;
+  height: 16px;
+  flex: none;
   border-radius: 50%;
-  border: 2px solid var(--sidebar-bg, var(--surface));
-  box-sizing: content-box;
-  font: 700 9.5px/15px var(--font-sans);
+  font: 700 9.5px/16px var(--font-sans);
   text-align: center;
   color: var(--surface);
   background: var(--ink-2);
 }
-.usage-gauge__badge.is-inline { position: static; border: 0; width: 16px; height: 16px; line-height: 16px; flex: none; }
-.usage-gauge__coin {
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  box-sizing: border-box;
-  border: 1.8px solid var(--ink-2);
-  font: 700 11px/16.4px var(--font-sans);
-  text-align: center;
-  color: var(--ink-2);
-  background: var(--surface-3);
-}
 .usage-gauge__badge.is-quiet { background: var(--ink-3); }
 .usage-gauge__badge.is-warn { background: var(--warning); }
 .usage-gauge__badge.is-danger { background: var(--danger); }
-.usage-gauge__coin.is-quiet { border-color: var(--ink-3); color: var(--ink-3); background: transparent; }
-.usage-gauge__coin.is-warn { border-color: var(--warning); color: var(--warning-text); background: var(--warning-bg); }
-.usage-gauge__coin.is-danger { border-color: var(--danger); color: var(--danger-text); background: var(--danger-bg); }
-.usage-gauge__coin.is-error { border-style: dashed; border-color: var(--ink-3); color: var(--ink-3); background: transparent; }
 .usage-gauge__bar {
   display: flex;
   flex-direction: column;
@@ -2416,15 +2420,7 @@ body .first-artifact-tip .btn:focus-visible { box-shadow: 0 0 0 2px var(--surfac
   cursor: pointer;
 }
 .usage-gauge__bar:hover { background: color-mix(in srgb, var(--ink) 4%, transparent); }
-.usage-gauge__bar:focus-visible, .usage-gauge__rail-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-/* The expanded sidebar's break between the scrolling task list and the docked
-   footer (ENG-5766). Space rather than a rule: the task titles sit a step
-   below the footer's ink, so the balance no longer reads as one more task. */
-.sidebar-dock-divider {
-  height: 0;
-  margin-top: var(--space-3);
-  flex-shrink: 0;
-}
+.usage-gauge__bar:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .sidebar-rail__update { position: relative; display: inline-flex; }
 /* The rail's top (ENG-4923): the logo, which turns into the expand control
    on hover or keyboard focus. The two cross-fade in place, the logo easing
@@ -2489,60 +2485,60 @@ body[data-skin="8bit"] .sidebar-rail__inbox { border-radius: 0; }
 .app-sidebar .section-label:hover .lucide-chevron-down,
 .app-sidebar .section-label:focus-within .lucide-chevron-down { opacity: 1; }
 
-/* Recent row — same shape, mono meta on the right */
+/* A task row (SidebarTaskRow), the same in Cowork and Code Mode. */
+.recent-row { position: relative; }
 .app-sidebar .recent-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  /* Match .nav-item exactly so nav rows and task/pinned rows read as one
-     consistent list, matched to the nav rows (ENG-1038: both tightened to 30). */
-  min-height: 30px;
-  padding: 0 var(--space-2-5);
-  border-radius: var(--r);
+  /* Match .nav-item exactly so nav rows and task rows read as one consistent
+     list (ENG-1038: both tightened to 30). */
+  height: 30px;
   font-family: var(--font-sans);
   font-size: var(--text-13);
-  /* A step below the nav rows' ink, so the places to go and the task list
-     read as two kinds of row. */
-  color: var(--ink-3);
+  /* The nav rows' ink. The section headings stay a step quieter, so the eye
+     lands on the tasks. */
+  color: var(--ink-2);
   cursor: pointer;
   transition: background var(--dur-hover) ease, color var(--dur-hover) ease;
-  border: 0; background: transparent; width: 100%; text-align: left;
 }
-.app-sidebar .recent-item:hover {
-  background: color-mix(in srgb, var(--ink) 4%, transparent);
-  color: var(--ink);
-}
+/* The fill follows the row, not the button, so it holds while the pointer is
+   on the menu button. */
+.recent-row:hover .recent-item { background: color-mix(in srgb, var(--ink) 4%, transparent); color: var(--ink); }
+.recent-row.is-selected .recent-item { background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); }
+.recent-row .recent-item:focus-visible { outline: 0; box-shadow: inset var(--ring); }
+/* Archived: greyed, back to full strength under the pointer. */
+.recent-row.is-archived:not(:hover, :focus-within, .is-selected) { opacity: 0.55; }
 /* A task title runs to the row's end and fades out there instead of
-   ellipsizing. While the row's menu button floats over its end, the fade
-   finishes --title-clip earlier, clear of the button. A mask, so the fade
-   holds over the row's hover and selected fills in either theme. */
-.recent-row__title,
-.code-sidebar-session__title {
+   ellipsizing. Without an aside holding the row's end, the menu button floats
+   over the title, so while it shows the fade finishes --title-clip earlier,
+   clear of the button. A mask, so the fade holds over the row's hover and
+   selected fills in either theme. */
+.recent-row__title {
   --title-clip: 0px;
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   -webkit-mask-image: linear-gradient(to right, #000 calc(100% - var(--title-clip) - 28px), transparent calc(100% - var(--title-clip)));
           mask-image: linear-gradient(to right, #000 calc(100% - var(--title-clip) - 28px), transparent calc(100% - var(--title-clip)));
 }
-.recent-row__title.is-clipped { --title-clip: 20px; }
-
-/* Currently-open task — same quiet neutral fill as the active nav item,
-   so "which conversation am I in" reads without shouting. */
-.app-sidebar .recent-item.is-selected,
-.app-sidebar .recent-item.is-selected:hover {
-  background: color-mix(in srgb, var(--ink) 6%, transparent);
-  color: var(--ink);
-}
+.recent-row.has-mark .recent-row__title { color: var(--ink); font-weight: 500; }
+.recent-row:not(.has-aside):is(:hover, :has(:focus-visible, [data-popup-open])) .recent-row__title { --title-clip: 20px; }
+.recent-row__aside { flex: none; max-width: 45%; display: inline-flex; align-items: center; gap: var(--space-1-5); overflow: hidden; color: var(--ink-4); font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
+/* The menu button takes the row's end on hover, keyboard focus, and while its
+   menu is open; the mark or age gives way to it. */
+.recent-row__menu { position: absolute; top: 50%; right: 4px; opacity: 0; transform: translateY(-50%); }
+.recent-row:is(:hover, :has(:focus-visible, [data-popup-open])) .recent-row__menu { opacity: 1; }
+.recent-row:is(:hover, :has(:focus-visible, [data-popup-open])) .recent-row__aside { opacity: 0; }
+.recent-row__spinner { flex: none; width: 11px; height: 11px; border: 1.5px solid color-mix(in srgb, var(--accent) 25%, transparent); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .recent-row__spinner { animation: none; } }
 
 /* Footer status bar */
 .anton-sidebar__footer {
   /* The sidebar body is inset 6px (px-1.5); the footer runs edge to edge,
      and its contents keep the same inset as the rows above. */
   margin-inline: -6px;
-  /* More room below than above, so the account row sits clear of the
-     window's bottom edge. */
-  padding: 10px 16px 14px;
+  padding: 9px 16px 11px;
+  border-top: 1px solid var(--line);
+  flex: none;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -2554,6 +2550,8 @@ body[data-skin="8bit"] .sidebar-rail__inbox { border-radius: 0; }
   gap: var(--space-1-5);
   min-width: 0;
 }
+/* Two lines of text. */
+.app-sidebar .nav-item.account-row { height: 40px; }
 .backend-status-control {
   display: inline-flex;
   align-items: center;
@@ -2649,53 +2647,6 @@ body[data-theme="dark"] .backend-status-control.is-busy .status-text__live {
   50%      { opacity: 0.45; }
 }
 
-.anton-sidebar__footer-settings {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  width: 100%;
-  padding: var(--space-1-5) var(--space-2);
-  border-radius: var(--r-8);
-  border: none;
-  background: transparent;
-  color: var(--ink-3);
-  font-family: var(--font-body);
-  font-size: var(--text-sm);
-  cursor: pointer;
-  transition: background var(--dur-hover) ease, color var(--dur-hover) ease;
-  text-align: left;
-}
-.anton-sidebar__footer-settings:hover {
-  background: var(--surface-2);
-  color: var(--ink);
-}
-.anton-sidebar__footer-settings.is-on {
-  color: var(--ink);
-  background: var(--surface-2);
-}
-
-/* Footer controls stand as tall as the account row beside them (a 22px
-   avatar inside 6px of padding), with its 8px corners and the same quiet
-   hover: an ink tint, no accent colour or glow. */
-.anton-sidebar__footer-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px; height: 34px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--r-8);
-  background: transparent;
-  color: var(--ink-3);
-  cursor: pointer;
-  transition: background var(--dur-hover) ease, color var(--dur-hover) ease;
-}
-.anton-sidebar__footer-btn:hover,
-.anton-sidebar__footer-btn.is-on {
-  background: color-mix(in srgb, var(--ink) 6%, transparent);
-  color: var(--ink);
-}
-
 /* Switching mode fades the new view in rather than cutting to it. Opacity
    only, and not held once it ends: a transform, or an animation still filling
    forwards, makes the view a stacking context, which traps its fixed-position
@@ -2704,6 +2655,15 @@ body[data-theme="dark"] .backend-status-control.is-busy .status-text__live {
 .workspace-mode-panel:not([hidden]),
 .mode-enter { animation: mode-enter 240ms var(--ease-out, ease) backwards; }
 @media (prefers-reduced-motion: reduce) { .workspace-mode-panel:not([hidden]), .mode-enter { animation: none; } }
+/* Home is both: keep the titlebar's scroll fade beside the entrance. */
+@supports (animation-timeline: scroll()) {
+  .titlebar-fade.mode-enter {
+    animation: mode-enter 240ms var(--ease-out, ease) backwards, titlebar-fade linear both;
+    animation-timeline: auto, scroll(self);
+    animation-range: normal, 0 32px;
+  }
+  @media (prefers-reduced-motion: reduce) { .titlebar-fade.mode-enter { animation-name: none, titlebar-fade; } }
+}
 
 /* Hide focus ring on mouse-clicked buttons so a stray Space/Enter
    later in the session doesn't re-trigger the last-clicked nav item.
@@ -3812,6 +3772,7 @@ body[data-theme="dark"] .mshell__drawer-title {
     flex-wrap: wrap;
     gap: 0;
     margin-top: 0;
+    margin-inline: -11px;
     opacity: 1;
   }
   .mshell .chat-transcript-col .turn-actions .btn.icon {
@@ -4173,6 +4134,8 @@ body[data-theme="dark"] .mshell__drawer-title {
      close: one small cluster under the turn. */
   gap: var(--space-0-5);
   margin-top: var(--space-1);
+  /* The buttons' inset, so the first icon starts on the text's edge. */
+  margin-inline: -5px;
   color: var(--ink-4);
   opacity: 0;
   transition: opacity var(--dur-hover) ease;

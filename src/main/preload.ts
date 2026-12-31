@@ -128,6 +128,9 @@ contextBridge.exposeInMainWorld('antontron', {
   // and .pdf files only when this is true, so an older shell keeps opening
   // them in the default app.
   supportsDocumentPreview: true,
+  // The macOS window controls are centred for the 52px titlebar. An older
+  // shell centres them for a 64px one, so the renderer keeps that height there.
+  hasSlimTitlebar: true,
   // The name an artifact frame mounts with: the frame then reaches only its
   // own artifact's server routes (server-frame-access.ts). The renderer
   // registers frames only where this is a function.

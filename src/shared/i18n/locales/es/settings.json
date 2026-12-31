@@ -169,14 +169,6 @@
       "subtitle": "Contadores en Proyectos / Programadas / Artefactos / Apps conectadas, y el tiempo transcurrido en cada fila de Recientes.",
       "ariaLabel": "Contadores del panel de navegación"
     },
-    "themeToggle": {
-      "title": "Botón para cambiar el tema",
-      "subtitle": "Control de claro/oscuro en el botón de visualización de la esquina de la ventana."
-    },
-    "styleToggle": {
-      "title": "Botón para cambiar al estilo 8-bit",
-      "subtitle": "Control de estilo Normal/8-Bit en el mismo botón. Con ambos activados, el botón abre la configuración de visualización."
-    },
     "setByOrg": "Lo define tu organización.",
     "yourStyle": {
       "title": "Tu estilo",

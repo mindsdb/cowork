@@ -6,6 +6,8 @@ interface AntonTronAPI {
   codeModeAvailable?: boolean;
   /** True on shells whose main process guards the document preview frame. */
   supportsDocumentPreview?: boolean;
+  /** True on shells that centre the macOS window controls in the 52px titlebar. */
+  hasSlimTitlebar?: boolean;
   /** The name to mount an artifact frame with, on shells that scope artifact frames to their own routes. */
   registerArtifactFrame?: (url: string) => Promise<string | null>;
   /** True on shells that keep preview listener requests off proxies and out of the OS browser. */

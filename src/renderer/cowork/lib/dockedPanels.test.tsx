@@ -6,13 +6,13 @@ import { AppHeaderScope } from '../components/appHeader';
 
 describe('panelCrowdsSidebar', () => {
   it('leaves the sidebar open while the page beside a docked panel keeps 560px', () => {
-    // 1200 − 288 (sidebar) − 320 = 592
+    // 1200 − 256 (sidebar) − 320 = 624
     expect(panelCrowdsSidebar(1200, 320)).toBe(false);
-    // 1100 − 268 − 320 = 512
+    // 1100 − 256 − 320 = 524
     expect(panelCrowdsSidebar(1100, 320)).toBe(true);
-    // A wider panel needs a wider window: 1500 − 344 − 560 = 596; 1400 − 336 − 560 = 504
-    expect(panelCrowdsSidebar(1500, 560)).toBe(false);
-    expect(panelCrowdsSidebar(1400, 560)).toBe(true);
+    // A wider panel needs a wider window: 1400 − 256 − 560 = 584; 1300 − 256 − 560 = 484
+    expect(panelCrowdsSidebar(1400, 560)).toBe(false);
+    expect(panelCrowdsSidebar(1300, 560)).toBe(true);
   });
 
   it('never crowds without a docked panel', () => {

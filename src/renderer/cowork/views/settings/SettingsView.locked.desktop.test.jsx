@@ -33,6 +33,5 @@ it('keeps the Style picker on desktop', () => {
   />);
   expect(screen.getByRole('group', { name: 'Style' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: '8-Bit style' })).toBeInTheDocument();
-  expect(screen.getByLabelText('8-bit style toggle button')).toBeInTheDocument();
   expect(screen.queryByText('Set by this deployment. Light and dark stay your choice.')).toBeNull();
 });

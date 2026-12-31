@@ -1154,25 +1154,27 @@ following a deep link would reach a dialog they cannot submit.
 
 Each Get Plus or Upgrade control opens the console's plan confirmation through `useUpgradeOffer`, with `?upgrade=<tier>&start_surface=cowork_<placement>` on the link. The same click records `upgrade_clicked` with `placement`, `start_surface`, `tier` and `from_tier`, and `surface` stays `desktop` or `web`, as on every event. The placements live in `UPGRADE_PLACEMENTS` in `src/renderer/lib/startSurface.ts`. A placement outside that list gets no start surface on the link or the event, and a click with no placement records `placement: 'unknown'`. The Manage link and the Add funds and auto top up links carry no start surface.
 
-The left rail carries a usage gauge (`components/usage/UsageGauge.jsx`), decided
-by `deriveUsageGauge` in `lib/usageGauge.js`. Collapsed, it is a ring showing the
-limit closest to running out; in the wide sidebar it is a bar above the account
-row. Each shows a share left and, once a limit is at 20% or less, when more is
-available. The limits refresh continuously (usage stops counting 5 hours or 7 days
-after it happens), so the time is when room starts to come back, never a full
-refill. While the balance pays for the next task (a model the allowance does not
-cover, a used-up limit the balance carries on past, or an account with no
-allowance), the ring carries a "$" badge, or shows a coin alone when there are no
-limits to draw. Colour means the next task is likely to stop, as the banners do:
-amber at 20% or less and red at 10% or less only when nothing would take over.
-Either gauge opens a panel with what pays, the limits, the balance, the plan offer
-for a personal organization's owner, and Manage usage, which opens Settings >
-Usage. The pick the gauge reads is App's `currentTaskModel`, passed through
-`HubUsageContext` as `model` and `coveredByTier`. Free's two windows come from
-auth's `plan.windows`; an older auth sends none and the gauge shows Free's one
-figure. `usage_panel_opened` and `usage_panel_action` count opens and actions.
-Open `/usage-gauge-fixture.html` under `npm run dev:renderer` for every state,
-with `?theme=dark` for the dark pass.
+The account row at the bottom of the sidebar shows the usage gauge
+(`components/usage/UsageGauge.jsx`), decided by `deriveUsageGauge` in
+`lib/usageGauge.js`. The row has one slot beside the name, and `footerSlot` in
+`lib/footerSlot.ts` picks what fills it: usage about to stop the next task, then an
+app update, then what is left of the limit closest to running out. On the collapsed
+rail the first two are a dot on the avatar. The account menu holds all of it: the
+plan with its meter, which opens Settings > Usage, the next plan for a personal
+organization's owner, and the update. The limits refresh continuously (usage stops
+counting 5 hours or 7 days after it happens), so the time is when room starts to
+come back, never a full refill. While the balance pays for the next task (a model
+the allowance does not cover, a used-up limit the balance carries on past, or an
+account with no allowance), the slot shows the balance. Colour means the next task
+is likely to stop, as the banners do: amber at 20% or less and red at 10% or less
+only when nothing would take over. The mobile drawer has a bar above the account
+instead, which opens a panel with what pays, the limits, the balance, the plan offer
+and Manage usage. The pick the gauge reads is App's `currentTaskModel`, passed
+through `HubUsageContext` as `model` and `coveredByTier`. Free's two windows come
+from auth's `plan.windows`; an older auth sends none and the gauge shows Free's one
+figure. `usage_panel_opened` and `usage_panel_action` count opens and actions. Open
+`/usage-gauge-fixture.html` under `npm run dev:renderer` for every state, with
+`?theme=dark` for the dark pass.
 
 Settings carries the same figures under Usage, on desktop and on the hosted web
 build alike: the free grant with its reset date, the balance, the spend for the

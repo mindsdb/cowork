@@ -12,6 +12,7 @@
 // CoworkLayout, so AppCore stays intact until the v2 decomposition.
 import { createContext, useContext, useEffect, useRef } from 'react';
 import {
+  UNSAFE_DataRouterContext as DataRouterContext,
   createBrowserRouter,
   createMemoryRouter,
   RouterProvider,
@@ -168,13 +169,23 @@ export function initialNavState() {
 // Route elements
 // ---------------------------------------------------------------------------
 
+/**
+ * Reads the path the router is going to, or is at. `useLocation` lags it while
+ * a chat loads and again until the chat is drawn, so a click in between would
+ * be compared with the wrong page.
+ */
+function useHeadingTo() {
+  const { router } = useContext(DataRouterContext);
+  return () => (router.state.navigation.location ?? router.state.location).pathname;
+}
+
 // Renders AppCore's shell (which embeds the <Outlet/> + the route-keyed view
 // switch) and hosts the state→URL bridge. The first run is skipped so a
 // deep-link / refresh (URL→state, via the child effects) wins on mount.
 function CoworkLayout() {
+  const headingTo = useHeadingTo();
   const { shell, route, activeTaskId, selectedProjectId, selectedScheduleId } = useCowork();
   const navigate = useNavigate();
-  const location = useLocation();
   const firstRun = useRef(true);
   const target = pathForRoute(route, activeTaskId, selectedProjectId, selectedScheduleId);
 
@@ -185,9 +196,9 @@ function CoworkLayout() {
     }
     // null = optimistic/tmp conversation: leave the URL until the canonical id adopts.
     if (target == null) return;
-    if (location.pathname !== target) navigate(target);
-    // Depend only on `target`: reacting to `location.pathname` too would fight
-    // the URL→state sync.
+    if (headingTo() !== target) navigate(target);
+    // Depend only on `target`: reacting to the location too would fight the
+    // URL→state sync.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [target]);
 
@@ -208,8 +219,12 @@ function HomeRoute() {
 function ConversationRoute() {
   const { conversationId } = useParams();
   const loaded = useLoaderData();
+  const { pathname } = useLocation();
   const { openConversation } = useCowork();
+  const headingTo = useHeadingTo();
   useEffect(() => {
+    // The person picked something else before this chat was drawn.
+    if (headingTo() !== pathname) return;
     openConversation(conversationId, loaded);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conversationId, loaded]);

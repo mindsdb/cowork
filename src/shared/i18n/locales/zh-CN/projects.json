@@ -632,9 +632,6 @@
       "couldNotComplete": "无法完成此任务。",
       "noProviderMobile": "在“设置”中连接你自己的提供商。"
     },
-    "displayToggle": {
-      "switchStyle": "切换到 {style} 风格"
-    },
     "conversationHistory": {
       "thinking": "正在思考…",
       "runningTask": "正在运行任务…",

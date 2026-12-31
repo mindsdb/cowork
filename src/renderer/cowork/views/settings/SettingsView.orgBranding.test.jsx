@@ -341,7 +341,7 @@ describe('Settings → Appearance: Your style, then Display', () => {
       expect(within(stylePart).getAllByLabelText(label).length).toBeGreaterThan(0);
     }
     expect(within(stylePart).getByLabelText('Greeting text')).not.toBeDisabled();
-    for (const label of ['Show where figures came from', 'Animated background', 'Nav-panel counters', 'Theme toggle button', '8-bit style toggle button']) {
+    for (const label of ['Show where figures came from', 'Animated background', 'Nav-panel counters']) {
       expect(within(displayPart).getByLabelText(label)).toBeInTheDocument();
       expect(within(stylePart).queryByLabelText(label)).toBeNull();
     }
@@ -349,7 +349,7 @@ describe('Settings → Appearance: Your style, then Display', () => {
 
   it('offers each setting exactly once', () => {
     renderSettings({ orgBranding: branding(), hostedMindsHub: true });
-    for (const label of ['Greeting text', 'Animated background', 'Theme toggle button']) {
+    for (const label of ['Greeting text', 'Animated background']) {
       expect(screen.getAllByLabelText(label)).toHaveLength(1);
     }
   });

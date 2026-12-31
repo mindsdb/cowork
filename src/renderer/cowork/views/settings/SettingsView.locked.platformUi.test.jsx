@@ -37,8 +37,6 @@ it('shows the locked style without a picker and keeps the theme a choice', async
   expect(screen.getByText('Normal')).toBeInTheDocument();
   expect(screen.queryByRole('group', { name: 'Style' })).toBeNull();
   expect(screen.queryByRole('button', { name: '8-Bit style' })).toBeNull();
-  expect(screen.queryByLabelText('8-bit style toggle button')).toBeNull();
-  expect(screen.getByLabelText('Theme toggle button')).toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: 'Light theme' }));
   expect(onThemeChange).toHaveBeenCalledWith('light');
 });

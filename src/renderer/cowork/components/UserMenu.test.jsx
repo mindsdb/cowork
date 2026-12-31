@@ -9,6 +9,7 @@ const hostMock = vi.hoisted(() => ({
     logout: vi.fn(async () => { }),
   },
   openExternal: vi.fn(async () => { }),
+  getAccessToken: vi.fn(async () => null),
 }));
 vi.mock('../../platform/host', () => hostMock);
 const analyticsMock = vi.hoisted(() => ({
@@ -77,6 +78,16 @@ const openMenu = () => {
   fireEvent.click(screen.getByRole('button', { name: /Hazem Ahmed/ }));
 };
 
+/* The organization's links and the help links are fly-outs: `flyoutItem` reads
+   the one that is open. */
+const openFlyout = (name) => {
+  openMenu();
+  fireEvent.click(screen.getByRole('menuitem', { name }));
+};
+const openOrganization = () => openFlyout(/^Organization/);
+const openHelp = () => openFlyout(/^Help and API/);
+const flyoutItem = (name) => within(screen.getAllByRole('menu').at(-1)).getByRole('menuitem', { name });
+
 beforeEach(() => {
   hostMock.openExternal.mockClear();
   hostMock.host.logout.mockClear();
@@ -91,19 +102,17 @@ beforeEach(() => {
 });
 
 describe('UserMenu — footer row (ENG-1408)', () => {
-  it('renders name · org with an initials placeholder when there is no picture', () => {
+  it('renders the name and org with an initials placeholder when there is no picture', () => {
     renderMenu(<UserMenu user={user} theme="light" />);
     const row = screen.getByRole('button', { name: /Hazem Ahmed/ });
     expect(row.textContent).toContain('Hazem Ahmed');
-    expect(row.textContent).toContain('·');
     expect(row.textContent).toContain('MindsDB');
-    expect(row.textContent).toContain('HA'); // initials placeholder
+    expect(row.textContent).toMatch(/^H/); // initial placeholder
   });
 
   it('keeps just the name when the account has no organization', () => {
     renderMenu(<UserMenu user={{ ...user, org: null }} theme="light" />);
     const row = screen.getByRole('button', { name: /Hazem Ahmed/ });
-    expect(row.textContent).not.toContain('·');
     expect(row.textContent).not.toContain('MindsDB');
   });
 
@@ -131,15 +140,14 @@ describe('UserMenu — dropdown (ENG-1545 curated items)', () => {
     expect(screen.queryByRole('menuitem', { name: /Settings/ })).toBeNull();
   });
 
-  it('heads the menu with the account and names the organization in its own section', () => {
-    renderMenu(<UserMenu user={user} />);
+  it('keeps the menu to a few rows, with the organization and help links in fly-outs', () => {
+    renderMenu(<UserMenu user={user} onOpenAppearance={vi.fn()} />);
     openMenu();
-    // Same shape as the console: who you are on top, which organization below.
-    expect(screen.getByText('hazem@example.com')).toBeInTheDocument();
-    expect(screen.getByText('Organization')).toBeInTheDocument();
-    expect(screen.getAllByText('MindsDB').length).toBeGreaterThan(0);
-    for (const label of ['Settings', 'Billing & Usage', 'Members', 'API keys', 'API docs', 'Help & Feedback', 'Logout']) {
-      expect(screen.getByRole('menuitem', { name: new RegExp(label) })).toBeInTheDocument();
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent))
+      .toEqual(['Settings', 'Appearance', 'OrganizationMindsDB', 'Help and API', 'Logout']);
+    fireEvent.click(screen.getByRole('menuitem', { name: /^Organization/ }));
+    for (const label of [/MindsDB/, /Billing & Usage/, /Members/, /Manage organization/]) {
+      expect(flyoutItem(label)).toBeInTheDocument();
     }
   });
 
@@ -164,23 +172,23 @@ describe('UserMenu — dropdown (ENG-1545 curated items)', () => {
      organization listed yet, that is all they can carry. Support is not the
      console and stays bare. */
   it.each([
-    ['Billing & Usage', consoleUrlFor(MINDS_BILLING_URL, { subject: 'user-1' })],
-    ['Members', consoleUrlFor(MINDS_MEMBERS_URL, { subject: 'user-1' })],
-    ['API keys', consoleUrlFor(MINDS_API_KEY_URL, { subject: 'user-1' })],
-    ['API docs', MINDS_API_DOCS_URL],
-    ['Help & Feedback', MINDS_SUPPORT_URL],
-  ])('opens %s in the OS browser', (label, url) => {
+    ['Billing & Usage', openOrganization, consoleUrlFor(MINDS_BILLING_URL, { subject: 'user-1' })],
+    ['Members', openOrganization, consoleUrlFor(MINDS_MEMBERS_URL, { subject: 'user-1' })],
+    ['API keys', openHelp, consoleUrlFor(MINDS_API_KEY_URL, { subject: 'user-1' })],
+    ['API docs', openHelp, MINDS_API_DOCS_URL],
+    ['Help & Feedback', openHelp, MINDS_SUPPORT_URL],
+  ])('opens %s in the OS browser', (label, open, url) => {
     renderMenu(<UserMenu user={user} />);
-    openMenu();
-    fireEvent.click(screen.getByRole('menuitem', { name: new RegExp(label) }));
+    open();
+    fireEvent.click(flyoutItem(new RegExp(label)));
     expect(hostMock.openExternal).toHaveBeenCalledWith(url);
   });
 
   it('names the active organization on console links so the browser lands on it (ENG-3274)', () => {
     orgsMock.state = { orgs: [ACME, PERSONAL], activeOrg: ACME, activeOrgId: ACME.id, switching: false };
     renderMenu(<UserMenu user={user} />);
-    openMenu();
-    fireEvent.click(screen.getByRole('menuitem', { name: /Members/ }));
+    openOrganization();
+    fireEvent.click(flyoutItem(/Members/));
     const opened = new URL(hostMock.openExternal.mock.calls[0][0]);
     expect(`${opened.origin}${opened.pathname}`).toBe(MINDS_MEMBERS_URL);
     expect(opened.searchParams.get('organization')).toBe(ACME.id);
@@ -231,8 +239,8 @@ describe('UserMenu — dropdown (ENG-1545 curated items)', () => {
 describe('UserMenu — billing route is measured as navigation (ENG-1533)', () => {
   it('records trigger=nav on Billing & Usage', () => {
     renderMenu(<UserMenu user={user} />);
-    openMenu();
-    fireEvent.click(screen.getByRole('menuitem', { name: /Billing & Usage/ }));
+    openOrganization();
+    fireEvent.click(flyoutItem(/Billing & Usage/));
     expect(analyticsMock.trackBillingOpened).toHaveBeenCalledWith('nav');
     expect(hostMock.openExternal).toHaveBeenCalledWith(
       consoleUrlFor(MINDS_BILLING_URL, { subject: 'user-1' }),
@@ -243,21 +251,21 @@ describe('UserMenu — billing route is measured as navigation (ENG-1533)', () =
     hostMock.host.isMobileShell = true;
     try {
       renderMenu(<UserMenu user={user} onOpenSettings={vi.fn()} />);
-      openMenu();
+      openOrganization();
       expect(screen.queryByRole('menuitem', { name: /Billing & Usage/ })).toBeNull();
-      expect(screen.getByRole('menuitem', { name: /Members/ })).toBeInTheDocument();
+      expect(flyoutItem(/Members/)).toBeInTheDocument();
       expect(screen.getByRole('menuitem', { name: /Settings/ })).toBeInTheDocument();
     } finally {
       hostMock.host.isMobileShell = false;
     }
   });
 
-  it.each([['Members'], ['Help & Feedback'], ['Settings']])(
+  it.each([['Members', openOrganization], ['Help & Feedback', openHelp], ['Settings', openMenu]])(
     'records nothing for %s — it is not a billing route',
-    (label) => {
+    (label, open) => {
       renderMenu(<UserMenu user={user} onOpenSettings={vi.fn()} />);
-      openMenu();
-      fireEvent.click(screen.getByRole('menuitem', { name: new RegExp(label) }));
+      open();
+      fireEvent.click(flyoutItem(new RegExp(label)));
       expect(analyticsMock.trackBillingOpened).not.toHaveBeenCalled();
     },
   );
@@ -266,21 +274,11 @@ describe('UserMenu — billing route is measured as navigation (ENG-1533)', () =
 // ENG-4288: sign-in lands in Cowork, so the menu is where a developer finds
 // API keys and docs. Each link has its own event, and neither borrows another's.
 describe('UserMenu — API keys and API docs (ENG-4288)', () => {
-  it('sits with the console links, after Members and before Help & Feedback', () => {
-    renderMenu(<UserMenu user={user} />);
-    openMenu();
-    const labels = screen.getAllByRole('menuitem').map((item) => item.textContent);
-    const at = (label) => labels.findIndex((text) => text.includes(label));
-    expect(at('Members')).toBeLessThan(at('API keys'));
-    expect(at('API keys')).toBeLessThan(at('API docs'));
-    expect(at('API docs')).toBeLessThan(at('Help & Feedback'));
-  });
-
   it('opens the console API keys page for this account and organization, and records the click', () => {
     orgsMock.state = { orgs: [ACME, PERSONAL], activeOrg: ACME, activeOrgId: ACME.id, switching: false };
     renderMenu(<UserMenu user={user} />);
-    openMenu();
-    fireEvent.click(screen.getByRole('menuitem', { name: /API keys/ }));
+    openHelp();
+    fireEvent.click(flyoutItem(/API keys/));
     expect(hostMock.openExternal).toHaveBeenCalledWith(
       consoleUrlFor(MINDS_API_KEY_URL, { organizationId: ACME.id, subject: 'user-1' }),
     );
@@ -294,8 +292,8 @@ describe('UserMenu — API keys and API docs (ENG-4288)', () => {
      whichever organization the browser has active. */
   it('names the organization from the token when the listing has not landed', () => {
     renderMenu(<UserMenu user={{ ...user, orgId: 'org-from-token' }} />);
-    openMenu();
-    fireEvent.click(screen.getByRole('menuitem', { name: /API keys/ }));
+    openHelp();
+    fireEvent.click(flyoutItem(/API keys/));
     const opened = new URL(hostMock.openExternal.mock.calls[0][0]);
     expect(`${opened.origin}${opened.pathname}`).toBe(MINDS_API_KEY_URL);
     expect(opened.searchParams.get('organization')).toBe('org-from-token');
@@ -304,20 +302,20 @@ describe('UserMenu — API keys and API docs (ENG-4288)', () => {
 
   it('opens the API docs and records the click', () => {
     renderMenu(<UserMenu user={user} />);
-    openMenu();
-    fireEvent.click(screen.getByRole('menuitem', { name: /API docs/ }));
+    openHelp();
+    fireEvent.click(flyoutItem(/API docs/));
     expect(hostMock.openExternal).toHaveBeenCalledWith(MINDS_API_DOCS_URL);
     expect(analyticsMock.trackMenuApiDocsClicked).toHaveBeenCalledOnce();
     expect(analyticsMock.trackMenuApiKeysClicked).not.toHaveBeenCalled();
     expect(analyticsMock.trackBillingOpened).not.toHaveBeenCalled();
   });
 
-  it.each([['Billing & Usage'], ['Members'], ['Help & Feedback'], ['Settings']])(
+  it.each([['Billing & Usage', openOrganization], ['Members', openOrganization], ['Help & Feedback', openHelp], ['Settings', openMenu]])(
     'records neither developer event for %s',
-    (label) => {
+    (label, open) => {
       renderMenu(<UserMenu user={user} onOpenSettings={vi.fn()} />);
-      openMenu();
-      fireEvent.click(screen.getByRole('menuitem', { name: new RegExp(label) }));
+      open();
+      fireEvent.click(flyoutItem(new RegExp(label)));
       expect(analyticsMock.trackMenuApiKeysClicked).not.toHaveBeenCalled();
       expect(analyticsMock.trackMenuApiDocsClicked).not.toHaveBeenCalled();
     },
@@ -388,16 +386,15 @@ describe('UserMenu — organization picker', () => {
   it('names a personal organization Personal before the listing lands', () => {
     withOrgs([], null);
     renderMenu(<UserMenu user={{ ...user, org: PERSONAL_LABEL }} />);
-    expect(screen.getByRole('button', { name: /Hazem Ahmed/ }).textContent)
-      .toContain(PERSONAL_LABEL);
+    openMenu();
+    expect(screen.getByRole('menuitem', { name: /^Organization/ })).toHaveTextContent(`Organization${PERSONAL_LABEL}`);
   });
 
   it('still names it Personal after the listing lands, rather than swapping to auth\'s long label', () => {
     withOrgs([ACME, PERSONAL], PERSONAL);
     renderMenu(<UserMenu user={{ ...user, org: PERSONAL_LABEL }} />);
-    const footer = screen.getByRole('button', { name: /Hazem Ahmed/ }).textContent;
-    expect(footer).toContain(PERSONAL_LABEL);
-    expect(footer).not.toContain("hazem@example.com's organization");
+    openMenu();
+    expect(screen.getByRole('menuitem', { name: /^Organization/ })).toHaveTextContent(`Organization${PERSONAL_LABEL}`);
   });
 
   it('keeps the branded name in the footer and switcher when a partial membership listing arrives', () => {
@@ -417,9 +414,9 @@ describe('UserMenu — organization picker', () => {
     withOrgs([ACME, partial], partial);
     rerender(menu());
     expect(footer()).toHaveTextContent('Northwind');
-    openMenu();
-    expect(screen.getByRole('menuitem', { name: /Northwind/ })).toHaveAttribute('data-disabled');
-    expect(screen.getByRole('menuitem', { name: /acme.example/ })).toBeInTheDocument();
+    openOrganization();
+    expect(flyoutItem(/Northwind/)).toHaveAttribute('data-disabled');
+    expect(flyoutItem(/acme.example/)).toBeInTheDocument();
   });
 
   it("shows each organization's own icon, else its initial", () => {
@@ -430,11 +427,11 @@ describe('UserMenu — organization picker', () => {
     // The footer row shows the active org's icon beside its name.
     const footer = screen.getByRole('button', { name: /Hazem Ahmed/ });
     expect(footer.querySelector('img[data-testid="org-icon-image"]')).toHaveAttribute('src', icon);
-    openMenu();
-    const acmeRow = screen.getByRole('menuitem', { name: /acme\.example/ });
+    openOrganization();
+    const acmeRow = flyoutItem(/acme\.example/);
     expect(acmeRow.querySelector('img[data-testid="org-icon-image"]')).toHaveAttribute('src', icon);
     // An icon from any other host is ignored, and the initial tile shows instead.
-    const globexRow = screen.getByRole('menuitem', { name: /Globex/ });
+    const globexRow = flyoutItem(/Globex/);
     expect(globexRow.querySelector('img')).toBeNull();
     expect(globexRow.querySelector('[data-testid="org-icon-initial"]')).toHaveTextContent('G');
   });
@@ -448,11 +445,11 @@ describe('UserMenu — organization picker', () => {
     try {
       withOrgs([{ ...ACME, iconUrl: 'https://images.globex.com/old.png' }, beta, gamma], ACME);
       renderMenu(<UserMenu user={user} />);
-      openMenu();
-      expect(screen.getByRole('menuitem', { name: /acme\.example/ }).querySelector('img')).toHaveAttribute('src', fromEndpoint);
-      expect(screen.getByRole('menuitem', { name: /Beta/ }).querySelector('img')).toHaveAttribute('src', fromAttribute);
+      openOrganization();
+      expect(flyoutItem(/acme\.example/).querySelector('img')).toHaveAttribute('src', fromEndpoint);
+      expect(flyoutItem(/Beta/).querySelector('img')).toHaveAttribute('src', fromAttribute);
       // A root-relative URL is never rendered.
-      const gammaRow = screen.getByRole('menuitem', { name: /Gamma/ });
+      const gammaRow = flyoutItem(/Gamma/);
       expect(gammaRow.querySelector('img')).toBeNull();
       expect(gammaRow.querySelector('[data-testid="org-icon-initial"]')).toHaveTextContent('G');
     } finally {
@@ -464,8 +461,8 @@ describe('UserMenu — organization picker', () => {
     const icon = `https://${AUTH_IMAGE_HOST}/v1/organizations/org-acme/branding/icon?v=1`;
     withOrgs([{ ...ACME, iconUrl: icon }, PERSONAL], PERSONAL);
     renderMenu(<UserMenu user={user} />);
-    openMenu();
-    const acmeRow = screen.getByRole('menuitem', { name: /acme\.example/ });
+    openOrganization();
+    const acmeRow = flyoutItem(/acme\.example/);
     fireEvent.error(acmeRow.querySelector('img'));
     expect(acmeRow.querySelector('img')).toBeNull();
     expect(acmeRow.querySelector('[data-testid="org-icon-initial"]')).toHaveTextContent('A');
@@ -474,9 +471,9 @@ describe('UserMenu — organization picker', () => {
   it('lists every organization with a check on the active one', () => {
     withOrgs([ACME, PERSONAL], ACME);
     renderMenu(<UserMenu user={user} />);
-    openMenu();
-    const active = screen.getByRole('menuitem', { name: /acme\.example/ });
-    const other = screen.getByRole('menuitem', { name: /Personal/ });
+    openOrganization();
+    const active = flyoutItem(/acme\.example/);
+    const other = flyoutItem(/Personal/);
     expect(active).toHaveAttribute('data-disabled');
     expect(other).not.toHaveAttribute('data-disabled');
   });
@@ -484,8 +481,8 @@ describe('UserMenu — organization picker', () => {
   it('switches to the organization that was clicked', () => {
     withOrgs([ACME, PERSONAL], ACME);
     renderMenu(<UserMenu user={user} />);
-    openMenu();
-    fireEvent.click(screen.getByRole('menuitem', { name: /Personal/ }));
+    openOrganization();
+    fireEvent.click(flyoutItem(/Personal/));
     expect(orgsMock.switchOrg).toHaveBeenCalledWith('org-personal');
   });
 
@@ -497,8 +494,8 @@ describe('UserMenu — organization picker', () => {
     try {
       withOrgs([ACME, PERSONAL], ACME);
       const first = renderMenu(<UserMenu user={user} />);
-      openMenu();
-      fireEvent.click(screen.getByRole('menuitem', { name: /Personal/ }));
+      openOrganization();
+      fireEvent.click(flyoutItem(/Personal/));
       await waitFor(() => expect(readLastOrgId(user.sub)).toBe('org-personal'));
       first.unmount();
 
@@ -524,8 +521,8 @@ describe('UserMenu — organization picker', () => {
     orgsMock.switchOrg.mockReturnValue(new Promise((resolve) => { settle = resolve; }));
     withOrgs([ACME, PERSONAL], ACME);
     renderMenu(<UserMenu user={user} />);
-    openMenu();
-    fireEvent.click(screen.getByRole('menuitem', { name: /Personal/ }));
+    openOrganization();
+    fireEvent.click(flyoutItem(/Personal/));
 
     await waitFor(() => expect(screen.queryByRole('menuitem', { name: /Personal/ })).toBeNull());
     expect(screen.getByRole('button', { name: /Hazem Ahmed/ }).textContent).toContain('acme.example');
@@ -542,9 +539,8 @@ describe('UserMenu — organization picker', () => {
      */
     withOrgs([PERSONAL], PERSONAL);
     renderMenu(<UserMenu user={user} />);
-    openMenu();
-    expect(screen.getByText('Organization')).toBeInTheDocument();
-    const only = screen.getByRole('menuitem', { name: /Personal/ });
+    openOrganization();
+    const only = flyoutItem(/Personal/);
     expect(only).toHaveAttribute('data-disabled');
   });
 
@@ -557,12 +553,9 @@ describe('UserMenu — organization picker', () => {
      */
     withOrgs([], null);
     renderMenu(<UserMenu user={user} />);
-    openMenu();
-    expect(screen.getByText('Organization')).toBeInTheDocument();
-    expect(screen.getByRole('menuitem', { name: /MindsDB/ })).toHaveAttribute('data-disabled');
-    for (const label of ['Settings', 'Billing & Usage', 'Members', 'Help & Feedback', 'Logout']) {
-      expect(screen.getByRole('menuitem', { name: new RegExp(label) })).toBeInTheDocument();
-    }
+    openOrganization();
+    expect(flyoutItem(/MindsDB/)).toHaveAttribute('data-disabled');
+    expect(flyoutItem(/Members/)).toBeInTheDocument();
   });
 
   /* Someone else's personal organization: the claim names it by its
@@ -576,8 +569,8 @@ describe('UserMenu — organization picker', () => {
         <UserMenu user={{ ...user, org: idName }} />
       </OrgBrandingNameContext.Provider>,
     );
-    openMenu();
-    expect(screen.getByRole('menuitem', { name: /Acme/ })).toHaveAttribute('data-disabled');
+    openOrganization();
+    expect(flyoutItem(/Acme/)).toHaveAttribute('data-disabled');
     expect(screen.queryByText(idName)).toBeNull();
   });
 
@@ -588,20 +581,20 @@ describe('UserMenu — organization picker', () => {
     expect(screen.queryByText(/personal_/)).toBeNull();
   });
 
-  it('drops the organization section only when nothing can name one', () => {
+  it('keeps the links but lists no organization when nothing can name one', () => {
     withOrgs([], null);
     renderMenu(<UserMenu user={{ ...user, org: null }} />);
-    openMenu();
-    expect(screen.queryByText('Organization')).toBeNull();
-    expect(screen.getByRole('menuitem', { name: /Settings/ })).toBeInTheDocument();
+    openOrganization();
+    expect(within(screen.getAllByRole('menu').at(-1)).getAllByRole('menuitem').map((item) => item.textContent))
+      .toEqual(['Billing & Usage', 'Members']);
   });
 
   it('says so when the switch is refused, and leaves the check where it was', async () => {
     orgsMock.switchOrg.mockResolvedValue({ ok: false, error: 'MindsHub would not switch. Nothing changed.' });
     withOrgs([ACME, PERSONAL], ACME);
     renderMenu(<UserMenu user={user} />);
-    openMenu();
-    fireEvent.click(screen.getByRole('menuitem', { name: /Personal/ }));
+    openOrganization();
+    fireEvent.click(flyoutItem(/Personal/));
     expect(await screen.findByText('MindsHub would not switch. Nothing changed.')).toBeInTheDocument();
     // Nothing is applied optimistically, so the trigger still names the one
     // the app is actually working in.
@@ -620,8 +613,8 @@ describe('UserMenu — organization picker', () => {
       // Landing records the company organization in use.
       await waitFor(() => expect(readLastOrgId(user.sub)).toBe('org-acme'));
 
-      openMenu();
-      fireEvent.click(screen.getByRole('menuitem', { name: /Personal/ }));
+      openOrganization();
+      fireEvent.click(flyoutItem(/Personal/));
 
       expect(await screen.findByText('MindsHub would not switch. Nothing changed.')).toBeInTheDocument();
       expect(readLastOrgId(user.sub)).toBe('org-acme');
@@ -644,8 +637,8 @@ describe('UserMenu — organization picker', () => {
       withOrgs([ACME, PERSONAL], ACME);
       orgsMock.switchOrg.mockResolvedValue({ ok: false, reloadRequired: true });
       renderMenu(<UserMenu user={user} />);
-      openMenu();
-      fireEvent.click(screen.getByRole('menuitem', { name: /Personal/ }));
+      openOrganization();
+      fireEvent.click(flyoutItem(/Personal/));
 
       await waitFor(() => expect(readLastOrgId(user.sub)).toBe('org-personal'));
     } finally {
@@ -661,8 +654,8 @@ describe('UserMenu — organization picker', () => {
     });
     withOrgs([ACME, PERSONAL], ACME);
     renderMenu(<UserMenu user={user} />);
-    openMenu();
-    fireEvent.click(screen.getByRole('menuitem', { name: /Personal/ }));
+    openOrganization();
+    fireEvent.click(flyoutItem(/Personal/));
 
     await waitFor(() => expect(orgsMock.switchOrg).toHaveBeenCalledWith('org-personal'));
     expect(screen.queryByText('The tenant may already have changed.')).toBeNull();
@@ -671,14 +664,14 @@ describe('UserMenu — organization picker', () => {
   it('offers Manage organization only once there is an organization to manage', () => {
     withOrgs([], null);
     const { unmount } = renderMenu(<UserMenu user={{ ...user, org: null }} />);
-    openMenu();
+    openOrganization();
     expect(screen.queryByRole('menuitem', { name: /Manage organization/ })).toBeNull();
     unmount();
 
     withOrgs([ACME, PERSONAL], ACME);
     renderMenu(<UserMenu user={user} />);
-    openMenu();
-    fireEvent.click(screen.getByRole('menuitem', { name: /Manage organization/ }));
+    openOrganization();
+    fireEvent.click(flyoutItem(/Manage organization/));
     expect(hostMock.openExternal).toHaveBeenCalledWith(
       consoleUrlFor(MINDS_GENERAL_URL, { organizationId: ACME.id, subject: 'user-1' }),
     );
@@ -686,9 +679,9 @@ describe('UserMenu — organization picker', () => {
 });
 
 describe('UserMenu — Perplexity-style account menu (ENG-4923)', () => {
-  it('heads the menu with the name and the email under it', () => {
-    renderMenu(<UserMenu user={user} />);
-    openMenu();
+  it('heads the rail\'s menu with the name and the email, which its avatar does not show', () => {
+    renderMenu(<UserMenu compact user={user} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Account' }));
     const menu = screen.getByRole('menu');
     expect(within(menu).getByText('Hazem Ahmed')).toBeInTheDocument();
     expect(within(menu).getByText('hazem@example.com')).toBeInTheDocument();
@@ -704,11 +697,5 @@ describe('UserMenu — Perplexity-style account menu (ENG-4923)', () => {
     renderMenu(<UserMenu user={user} />);
     openMenu();
     expect(screen.queryByRole('menuitem', { name: /Appearance/ })).toBeNull();
-  });
-
-  it('names the current language beside Language', () => {
-    renderMenu(<UserMenu user={user} />);
-    openMenu();
-    expect(screen.getByRole('menuitem', { name: /Language/ })).toHaveTextContent(/Match system \(English\)/);
   });
 });

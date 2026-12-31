@@ -352,6 +352,7 @@
     "apiKeys": "API 키",
     "apiDocs": "API 문서",
     "help": "도움말 및 피드백",
+    "helpAndApi": "도움말 및 API",
     "manageOrg": "조직 관리",
     "logout": "로그아웃",
     "signingOut": "로그아웃하는 중…",
@@ -362,7 +363,6 @@
     "soon": "곧 제공",
     "renameTask": "작업 이름 바꾸기",
     "runs": "{count, plural, other {#회 실행}}",
-    "agentWorking": "{agent}이(가) 이 작업을 진행하고 있습니다",
     "active": "진행 중",
     "updatedUnseen": "마지막으로 연 이후 업데이트됨",
     "finishedUnseen": "마지막으로 연 이후 완료됨",
@@ -371,6 +371,7 @@
     "scheduledTask": "예약된 작업",
     "expand": "사이드바 펼치기",
     "collapse": "사이드바 접기",
+    "resize": "사이드바 크기 조정",
     "rail": "탐색",
     "newTask": "새 작업",
     "newCodeTask": "새 코드 작업",
@@ -397,7 +398,8 @@
       "manualTooltip": "{product}의 새 버전을 사용할 수 있습니다. 설치 프로그램을 다운로드하고 앱을 종료한 다음 {step}",
       "manualTooltipVersion": "{product}의 새 버전({version})을 사용할 수 있습니다. 설치 프로그램을 다운로드하고 앱을 종료한 다음 {step}",
       "openToUpdate": "설치 프로그램을 열어 업데이트하세요.",
-      "dismiss": "업데이트 알림 닫기"
+      "dismiss": "업데이트 알림 닫기",
+      "slot": "{tone, select, progress {업데이트 중…} error {업데이트 실패} other {업데이트}}"
     },
     "status": {
       "details": "백엔드 상태 - 클릭하여 자세히 보기",

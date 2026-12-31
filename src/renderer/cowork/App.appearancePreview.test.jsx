@@ -18,8 +18,6 @@ vi.mock('./code/useCodeModeLifecycle', () => ({ useCodeModeLifecycle: () => {} }
 vi.mock('./views/settings/SettingsView', () => ({
   default: ({ onAppearancePreview, settings }) => <>
     <span data-testid="committed-favicon">{settings.favicon}</span>
-    <button onClick={() => onAppearancePreview('showThemeToggle', false)}>Preview style only</button>
-    <button onClick={() => onAppearancePreview('show8bitToggle', false)}>Preview no controls</button>
     <button onClick={() => onAppearancePreview(null)}>Clear preview</button>
     <button onClick={() => onAppearancePreview('favicon', 'data:image/webp;base64,cHJldmlldw==')}>Preview favicon</button>
   </>,
@@ -27,33 +25,14 @@ vi.mock('./views/settings/SettingsView', () => ({
 
 import App from './App';
 import { host } from '../platform/host';
-import { __resetDraftsForTests } from './lib/draftStore';
 import { fetchSettings } from './api';
 
 beforeEach(() => {
-  // Desktop chrome includes the corner display control.
   host.isWeb = false;
   fetchSettings.mockResolvedValue({});
 });
 afterEach(() => { document.head.querySelectorAll('link[rel="icon"]').forEach((link) => link.remove()); });
 
-
-describe('App appearance preview display controls', () => {
-  it('uses the preview switches for the integrated display toggle', async () => {
-    __resetDraftsForTests();
-    const user = userEvent.setup();
-    render(<App />);
-    await screen.findByRole('button', { name: 'Display settings' });
-    await user.click(await screen.findByRole('button', { name: /^(Open )?Settings$/ }));
-    await user.click(screen.getByRole('button', { name: 'Preview style only' }));
-    expect(screen.getByRole('button', { name: 'Switch to 8-Bit style', hidden: true })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Display settings', hidden: true })).toBeNull();
-    await user.click(screen.getByRole('button', { name: 'Preview no controls' }));
-    expect(screen.queryByRole('button', { name: 'Switch to 8-Bit style', hidden: true })).toBeNull();
-    await user.click(screen.getByRole('button', { name: 'Clear preview' }));
-    expect(screen.getByRole('button', { name: 'Display settings', hidden: true })).toBeInTheDocument();
-  });
-});
 
 describe('App favicon preview', () => {
   it('loads the saved icon, previews an edit, and restores the committed icon on preview clear', async () => {
@@ -79,7 +58,6 @@ describe('App favicon preview', () => {
     fetchSettings.mockResolvedValue({ favicon: 'data:image/png;base64,c2F2ZWQ=' });
     const user = userEvent.setup();
     render(<App />);
-    await screen.findByRole('button', { name: 'Display settings' });
     await user.click(await screen.findByRole('button', { name: /^(Open )?Settings$/ }));
     await waitFor(() => expect(screen.getByTestId('committed-favicon')).toHaveTextContent('data:image/png;base64,c2F2ZWQ='));
     expect(document.querySelector('link[rel="icon"]')).toHaveAttribute('href', '/desktop.svg');

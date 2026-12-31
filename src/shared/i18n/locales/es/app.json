@@ -92,10 +92,6 @@
     "confirm": "Eliminar proyecto",
     "failed": "No se pudo eliminar este proyecto. No se quitó nada; inténtalo de nuevo."
   },
-  "display": {
-    "settings": "Configuración de pantalla",
-    "toggleTheme": "Cambiar entre modo oscuro y claro"
-  },
   "compare": {
     "unavailableTitle": "Comparar modelos no está disponible aquí",
     "unavailableDescription": "No hay modelos para elegir en esta implementación, así que no hay nada que comparar. Tu operador decide qué modelos puedes elegir."

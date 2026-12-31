@@ -632,9 +632,6 @@
       "couldNotComplete": "이 작업을 완료하지 못했습니다.",
       "noProviderMobile": "설정에서 직접 공급자를 연결하세요."
     },
-    "displayToggle": {
-      "switchStyle": "{style} 스타일로 전환"
-    },
     "conversationHistory": {
       "thinking": "생각 중…",
       "runningTask": "작업 실행 중…",

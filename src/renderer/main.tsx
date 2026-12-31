@@ -25,7 +25,7 @@ import './styles.css';
 import { loadSkin } from './lib/skins';
 import { whenI18nReady } from './lib/i18n';
 import { purgeOrganizationScopedState, purgeStaleAccountState } from './cowork/lib/accountLocalState';
-import { accountSessionSync } from './platform/host';
+import { accountSessionSync, hasSlimTitlebar } from './platform/host';
 import { allowPreviewListenerInThisWindow } from './lib/previewListener';
 import { reset as resetOnboardingProgress } from './cowork/components/onboarding/onboardingStore';
 
@@ -53,6 +53,8 @@ if (purgedStaleAccount) resetOnboardingProgress();
 // one account works in several, and a switch changes the working context as
 // completely as a sign-in does.
 purgeOrganizationScopedState(shellSession?.organizationId ?? null);
+
+if (!hasSlimTitlebar) document.documentElement.style.setProperty('--titlebar-h', '64px');
 
 // Electron-only entry. The bridge is exposed by preload.ts before this
 // runs, so a missing `window.antontron` means we're loaded in a real

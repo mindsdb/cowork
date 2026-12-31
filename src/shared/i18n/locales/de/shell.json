@@ -352,6 +352,7 @@
     "apiKeys": "API-Schlüssel",
     "apiDocs": "API-Dokumentation",
     "help": "Hilfe und Feedback",
+    "helpAndApi": "Hilfe und API",
     "manageOrg": "Organisation verwalten",
     "logout": "Abmelden",
     "signingOut": "Abmeldung läuft…",
@@ -362,7 +363,6 @@
     "soon": "Bald",
     "renameTask": "Aufgabe umbenennen",
     "runs": "{count, plural, one {# Ausführung} other {# Ausführungen}}",
-    "agentWorking": "{agent} arbeitet an dieser Aufgabe",
     "active": "Aktiv",
     "updatedUnseen": "Seit dem letzten Öffnen aktualisiert",
     "finishedUnseen": "Seit dem letzten Öffnen abgeschlossen",
@@ -371,6 +371,7 @@
     "scheduledTask": "Geplante Aufgabe",
     "expand": "Seitenleiste ausklappen",
     "collapse": "Seitenleiste einklappen",
+    "resize": "Größe der Seitenleiste ändern",
     "rail": "Navigation",
     "newTask": "Neue Aufgabe",
     "newCodeTask": "Neue Code-Aufgabe",
@@ -397,7 +398,8 @@
       "manualTooltip": "Eine neue Version von {product} ist verfügbar. Laden Sie das Installationsprogramm herunter, beenden Sie die App und {step}",
       "manualTooltipVersion": "Eine neue Version von {product} ist verfügbar ({version}). Laden Sie das Installationsprogramm herunter, beenden Sie die App und {step}",
       "openToUpdate": "öffnen Sie es, um das Update zu installieren.",
-      "dismiss": "Update-Hinweis schließen"
+      "dismiss": "Update-Hinweis schließen",
+      "slot": "{tone, select, progress {Wird aktualisiert…} error {Update fehlgeschlagen} other {Update}}"
     },
     "status": {
       "details": "Backend-Status – für Details klicken",

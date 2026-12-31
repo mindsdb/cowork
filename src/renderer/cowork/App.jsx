@@ -21,11 +21,11 @@ import {
   waitToRetry, reconnectDelayMs, retryAt, droppedTurnTakenOver,
 } from './lib/droppedTurn';
 import { stampUserMessageId, withTurnQuestion } from './lib/stampUserMessageId';
-import { displayToggleMode, nextToggledSkin, styleToggleLabel } from './lib/displayToggle';
 // OnboardingShell removed — the desktop shell's renderer handles terms/install/
 // provider setup. The cowork app is mounted by CoworkApp.tsx only after
 // those gates pass, so AppCore renders unconditionally here.
 import Sidebar from './components/Sidebar';
+import { SidebarResizer } from './components/SidebarResizer';
 import ThemeModal from './components/ThemeModal';
 import AppShell from './components/AppShell';
 import AppTitlebar from './components/AppTitlebar';
@@ -118,7 +118,7 @@ import { clearDraftAttachments, getDraftAttachments, reloadDraftAttachmentsAfter
 import { connectEmail, returnToChat, useReturnToConnectors } from './hooks/useReturnToConnectors';
 import { useDraftAttachments } from './hooks/useDraftAttachments';
 import { useBreakpoint, useWindowWidth } from './hooks/useBreakpoint';
-import { DockedPanelsProvider, panelCrowdsSidebar, useDockedPanels } from './lib/dockedPanels';
+import { DockedPanelsProvider, panelCrowdsSidebar, sidebarMaxWidth, useDockedPanels } from './lib/dockedPanels';
 import { useBrowseAvailable } from './hooks/useBrowseAvailable';
 import { useGoogleDrivePicker } from './hooks/useGoogleDrivePicker';
 import { useNotionPagePicker } from './hooks/useNotionPagePicker';
@@ -8518,35 +8518,6 @@ function AppCore() {
     changeWorkspace(next);
   };
 
-  // Desktop sidebar-footer button. Each Appearance switch gates only its own
-  // control: both on opens Display settings, one on flips just that one.
-  const displayToggle = (() => {
-    switch (displayToggleMode(appearanceSettings, look.lockedByOrg)) {
-      case 'menu':
-        return {
-          label: tApp('display.settings'),
-          // Not sun/moon: this opens both controls, so it must not read as
-          // the direct theme flip.
-          icon: Ico.palette(14),
-          onClick: () => setThemeModalOpen(true),
-        };
-      case 'theme':
-        return {
-          label: tApp('display.toggleTheme'),
-          icon: theme === 'dark' ? Ico.sun(14) : Ico.moon(14),
-          onClick: () => setTheme((t) => (t === 'dark' ? 'light' : 'dark')),
-        };
-      case 'style':
-        return {
-          label: styleToggleLabel(skin),
-          icon: Ico.gamepad(14),
-          onClick: () => setSkin(nextToggledSkin(skin)),
-        };
-      default:
-        return null;
-    }
-  })();
-
   // The app chrome — sidebar, content column, modals. Still holds the
   // `route`-keyed view switch plus the router's <Outlet/>; handed to the router
   // via context.
@@ -8633,7 +8604,6 @@ function AppCore() {
             ? activeCodingSessionId
             : null}
           serverOnline={serverOnline}
-          agentLabel={agentLabel}
           isSsoConnected={ssoConnected}
           onNavigate={navigate}
           onSelectTask={(id) => selectTask(id, 'sidebar')}
@@ -8654,7 +8624,6 @@ function AppCore() {
           popout={sidebarPopout}
           lightsInset={titlebarLightsInset}
           brand={sidebarBrand}
-          displayToggle={displayToggle}
           onToggleCollapsed={sidebarPopout
             ? () => setNavPopoutOpen(false)
             : (sidebarCanCollapse ? toggleSidebarCollapsed : undefined)}
@@ -8663,7 +8632,6 @@ function AppCore() {
           onRenameTask={handleRenameTask}
           onDeleteTask={handleDeleteTask}
           onMoveTaskToProject={handleOpenMoveModal}
-          projects={runnableProjects}
           schedules={scheduled}
           onOpenSchedule={(scheduleId) => {
             if (sidebarPopout) setNavPopoutOpen(false);
@@ -8736,6 +8704,9 @@ function AppCore() {
           }}
         />
       </div>
+      )}
+      {!isMobile && !sidebarPopout && !sidebarCollapsedEffective && (
+        <SidebarResizer max={sidebarMaxWidth(windowWidth, dockedPanels.widest)} />
       )}
 
       {/* The content column: its titlebar row (the view's header) over the

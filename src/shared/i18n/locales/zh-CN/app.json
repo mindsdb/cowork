@@ -92,10 +92,6 @@
     "confirm": "删除项目",
     "failed": "无法删除此项目，未移除任何内容。请重试。"
   },
-  "display": {
-    "settings": "显示设置",
-    "toggleTheme": "切换深色/浅色模式"
-  },
   "compare": {
     "unavailableTitle": "此处无法使用“对比模型”",
     "unavailableDescription": "此部署中没有可供选择的模型，因此无法对比。可选模型由你的运营方决定。"

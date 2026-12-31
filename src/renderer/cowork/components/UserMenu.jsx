@@ -4,10 +4,11 @@ import { PLATFORM_UI } from '../../lib/deployment';
  * placeholder), display name, and org, opening a dropdown with the account
  * destinations. Parity with the web console's user menu (ENG-1408).
  *
- * The primary actions are Settings, Billing & Usage, Members, API keys, API
- * docs, Help & Feedback, and Logout. Manage organization appears when the
- * active organization has a readable label. External destinations carry an ↗ hint so the jump out of the
- * app is telegraphed before the click.
+ * The row has one slot beside the name (lib/footerSlot.ts): the usage, or an
+ * update, whichever matters most. The menu holds the rest: the plan and usage,
+ * the update, Settings and Appearance, then the organization's links and the
+ * help and API links in fly-outs. External destinations carry an ↗ hint so the
+ * jump out of the app is telegraphed before the click.
  *
  * **The organization picker lives here rather than in the rail**, and the
  * workspace picker's placement is the same decision read the other way. An
@@ -33,7 +34,6 @@ import {
   CreditCard,
   Download,
   KeyRound,
-  Languages,
   LogOut,
   Palette,
   Settings,
@@ -58,11 +58,12 @@ import { accountInitials } from '../lib/accountUser';
 import { trackBillingOpened, trackMenuApiDocsClicked, trackMenuApiKeysClicked } from '../lib/analytics';
 import { offersBilling } from '../lib/billingLinks';
 import { useUpgradeOffer } from '../hooks/useUpgradeOffer';
-import { badgeVariants } from './ui/Badge';
 import { cn } from '../lib/cn';
 import { openExternal } from '../../platform/host';
 import { desktopDownloadUrl, desktopOfferAvailable } from '../lib/desktopOffer';
-import { useLanguagePicker } from '../views/settings/LanguageSection';
+import { footerSlot } from '../lib/footerSlot';
+import { updateMenuItems } from '../lib/updateMenuItems';
+import { useUsageMenuRow } from './usage/UsageGauge';
 import {
   MINDS_API_DOCS_URL,
   MINDS_API_KEY_URL,
@@ -95,7 +96,14 @@ const externalItem = (t, Ico, label, url, beforeOpen) => ({
   },
 });
 
-function Avatar({ user, size = 22 }) {
+const SLOT_TONE = {
+  quiet: { text: 'text-ink-3', dot: null },
+  ready: { text: 'text-accent font-medium', dot: 'var(--accent)' },
+  warn: { text: 'text-warning-text', dot: 'var(--warning)' },
+  danger: { text: 'text-danger-text', dot: 'var(--danger)' },
+};
+
+function Avatar({ user, size = 20 }) {
   // Falls back to initials when the account has no picture claim — and when
   // the picture URL fails to load (stale/blocked avatar hosts must not leave
   // a broken-image glyph in the footer).
@@ -115,48 +123,12 @@ function Avatar({ user, size = 22 }) {
   return (
     <span
       aria-hidden="true"
-      style={{ width: size, height: size, fontSize: Math.round(size * 0.45) }}
-      className="rounded-full shrink-0 inline-flex items-center justify-center font-bold text-accent select-none bg-[color-mix(in_srgb,var(--accent)_18%,var(--surface))] border border-solid border-[color-mix(in_srgb,var(--accent)_35%,transparent)]"
+      style={{ width: size, height: size, fontSize: size / 2 }}
+      className="rounded-full shrink-0 inline-flex items-center justify-center font-semibold text-ink-2 select-none bg-[color-mix(in_srgb,var(--ink)_10%,transparent)]"
     >
-      {accountInitials(user)}
+      {[...accountInitials(user)][0]}
     </span>
   );
-}
-
-
-/* The plan this personal organization is on, and the next one up as a small
-   pill: Free → Get Plus, Plus → Upgrade to Pro, Pro names the plan only. Only
-   someone who may buy sees it (useUpgradeOffer), so a member's row is unchanged.
-   No `placement` means the plan alone: the menu header can't hold a control
-   the arrow keys reach, so the menu offers the plan as an item instead. */
-function PlanStatus({ upgrade, placement = null, className = '' }) {
-  const { t } = useTranslation('shell');
-  if (!upgrade.eligible || !upgrade.plan?.tier) return null;
-  return (
-    <div className={`flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-3 ${className}`}>
-      <span>{t('userMenu.plan', { tier: upgrade.plan.tier })}</span>
-      {placement && upgrade.tier && (
-        <button
-          type="button"
-          onClick={() => upgrade.open(upgrade.tier, placement)}
-          // The accent badge's look, as a control: a button can't hold a Badge's span semantics.
-          // Wraps rather than overflows in the narrowest sidebar with a long label; 11px is a pill's radius at one line and stays a rounded box at two.
-          className={cn(badgeVariants({ variant: 'accent', size: 'md' }), 'h-auto min-h-[22px] max-w-full py-0.5 rounded-[11px] whitespace-normal text-left font-semibold cursor-pointer [-webkit-app-region:no-drag] hover:brightness-95')}
-        >
-          {t('userMenu.upgradeTo', { tier: upgrade.tier })}
-        </button>
-      )}
-    </div>
-  );
-}
-
-/* The plan line in the sidebar, above the usage bar it explains ("Free plan ·
-   Get Plus" over "Session limit · 99% left") rather than under the account's
-   name. Lined up with the bar's right edge. Its clicks keep the `account_row`
-   placement, so the upgrade series stays one line across the move. */
-export function SidebarPlanStatus() {
-  const upgrade = useUpgradeOffer();
-  return <PlanStatus upgrade={upgrade} placement="account_row" className="justify-end pl-2 pr-5 pt-1" />;
 }
 
 // `compact`: the avatar alone, for the collapsed sidebar's icon rail
@@ -164,10 +136,13 @@ export function SidebarPlanStatus() {
 // `onOpenAppearance` opens Display settings (theme and style) from the menu.
 // `buttonRef` exposes the account button, for a caller that needs to return
 // focus to it.
-export function UserMenu({ user, onOpenSettings, onOpenAppearance, compact = false, buttonRef = null }) {
+export function UserMenu({
+  user, onOpenSettings, onOpenUsage, onOpenAppearance, compact = false, buttonRef = null,
+  updateBanner = null, onUpdateAction, onDismissUpdate,
+}) {
   const { t } = useTranslation('shell');
   const upgrade = useUpgradeOffer();
-  const language = useLanguagePicker();
+  const usage = useUsageMenuRow(onOpenUsage);
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [triggerEl, setTriggerEl] = useState(null);
@@ -201,9 +176,13 @@ export function UserMenu({ user, onOpenSettings, onOpenAppearance, compact = fal
 
   const displayName = user.name || user.username || user.email;
   const brandingOrgName = useOrgBrandingName();
+  const appT = sharedTranslator('app');
   const activeOrgName = PLATFORM_UI
-    ? activeOrganizationLabel(activeOrg, user, brandingOrgName, sharedTranslator('app'))
+    ? activeOrganizationLabel(activeOrg, user, brandingOrgName, appT)
     : null;
+  // "Personal" under a person's own name says nothing, so their plan goes there.
+  const rowOrgName = activeOrgName === appT('orgs.personal') ? null : activeOrgName;
+  const rowDetail = rowOrgName || (usage.gauge?.tier ? t('userMenu.plan', { tier: usage.gauge.tier }) : null);
   /* Console links say which organization and account they were opened for
      (ENG-3274), so the browser lands on this organization's page rather than
      whatever its own session has active. The listing's id is the one the
@@ -212,10 +191,6 @@ export function UserMenu({ user, onOpenSettings, onOpenAppearance, compact = fal
     organizationId: activeOrg?.id ?? user.orgId ?? null,
     subject: user.sub ?? null,
   });
-  // The console heads its menu with the email; fall back to whatever else names
-  // the account so the header is never empty.
-  const identity = user.email || user.username || user.name || null;
-
   // The switch puts up its own full-window cover (lib/orgSwitch.ts), so the
   // menu steps aside rather than holding a spinner.
   const pick = async (organizationId) => {
@@ -240,22 +215,16 @@ export function UserMenu({ user, onOpenSettings, onOpenAppearance, compact = fal
     });
   };
 
-  const sectionHeading = (text) => (
-    <div className="section-label">{text}</div>
-  );
-
   const activeRowHint = <Icon of={Check} size={14} className="text-accent" />;
 
   /**
    * One row per organization, the active one checked. Shown for a single
-   * organization too, the way the console shows it: a checked row answers
-   * "which organization am I in" outright, where an absent section leaves the
-   * reader to infer it. The row is not a destination, and a second click during
+   * organization too, the way the console shows it. The row is not a destination, and a second click during
    * an in-flight switch would race the first tenant transition.
    */
   const listedOrgRows = orgs.map((org) => {
     const isActive = org.id === activeOrg?.id;
-    const label = isActive ? activeOrgName : organizationLabel(org, sharedTranslator('app'));
+    const label = isActive ? activeOrgName : organizationLabel(org, appT);
     return {
       id: `organization-${org.id}`,
       // The org's own icon where it has one, else its initial.
@@ -285,90 +254,66 @@ export function UserMenu({ user, onOpenSettings, onOpenAppearance, compact = fal
   }] : [];
 
   const organizationRows = listedOrgRows.length ? listedOrgRows : claimOnlyOrgRow;
-  const orgRows = PLATFORM_UI && organizationRows.length ? [
-    { id: 'organization-group', heading: sectionHeading(t('userMenu.organization')) },
+  const organizationItems = [
     ...organizationRows,
-    { divider: true },
-  ] : [];
+    organizationRows.length > 0 && { divider: true },
+    // `nav`, not a paywall trigger (ENG-1533): nothing blocked this user, they
+    // went looking, so upgrade-intent analysis must be able to exclude it.
+    offersBilling() && externalItem(t, CreditCard, t('userMenu.billing'), consoleLink(MINDS_BILLING_URL), () => trackBillingOpened('nav')),
+    externalItem(t, UsersRound, t('userMenu.members'), consoleLink(MINDS_MEMBERS_URL)),
+    // Creating or leaving an organization is a full console flow, so the menu
+    // links out to it.
+    activeOrgName && externalItem(t, Settings, t('userMenu.manageOrg'), consoleLink(MINDS_GENERAL_URL)),
+  ];
+  const helpItems = [
+    externalItem(t, CircleHelp, t('userMenu.help'), MINDS_SUPPORT_URL),
+    externalItem(t, BookOpen, t('userMenu.apiDocs'), MINDS_API_DOCS_URL, () => trackMenuApiDocsClicked()),
+    externalItem(t, KeyRound, t('userMenu.apiKeys'), consoleLink(MINDS_API_KEY_URL), () => trackMenuApiKeysClicked()),
+  ];
+  const updateItems = updateMenuItems(t, updateBanner, { onAction: onUpdateAction, onDismiss: onDismissUpdate });
 
+  // Each group is drawn only when it has something in it, with one line between.
   const items = [
-    /**
-     * Identity header — who you are signed in as, matching the console. The
-     * organization is a separate fact with its own section below; letting it
-     * stand in for the account here meant a menu that never named the person
-     * and, when the organization could not be resolved, named nothing at all.
-     */
-    identity && {
+    // The rail's avatar names nobody, so its menu does.
+    [compact && {
       id: 'identity',
-      // The account at a glance, as the console and Perplexity head theirs
-      // (ENG-4923): picture, name, and the email under it when they differ.
       heading: (
-        <div className="flex items-center gap-2.5 min-w-0 py-1">
-          <Avatar key={user.picture || 'initials'} user={user} size={32} />
-          <div className="min-w-0">
-            <div className="text-13 font-semibold text-ink truncate" title={displayName}>
-              {displayName}
-            </div>
-            {user.email && user.email !== displayName && (
-              <div className="text-sm text-ink-3 truncate" title={user.email}>{user.email}</div>
-            )}
-            {/* The folded rail shows the avatar alone, so the plan lives here. */}
-            {compact && <PlanStatus upgrade={upgrade} className="mt-1" />}
-          </div>
+        <div className="min-w-0 py-1">
+          <div className="text-13 font-semibold text-ink truncate" title={displayName}>{displayName}</div>
+          {user.email && user.email !== displayName && (
+            <div className="text-sm text-ink-3 truncate" title={user.email}>{user.email}</div>
+          )}
         </div>
       ),
-    },
-    compact && identity && upgrade.tier && {
-      id: 'upgrade',
-      icon: <span className="inline-flex text-accent">{icon(Sparkles)}</span>,
-      label: t('userMenu.upgradeTo', { tier: upgrade.tier }),
-      onClick: () => upgrade.open(upgrade.tier, 'user_menu'),
-    },
-    identity && { divider: true },
-    ...orgRows,
-    { icon: icon(Settings), label: t('userMenu.settings'), onClick: onOpenSettings },
-    // `nav`, not a paywall trigger (ENG-1533): nothing blocked this user, they
-    // went looking. It has to be recorded — it is a real route to the billing
-    // page, and a capped user who dismisses the card and uses the menu instead
-    // is otherwise invisible — but any upgrade-intent analysis must exclude it.
-    PLATFORM_UI && offersBilling() && externalItem(t, CreditCard, t('userMenu.billing'), consoleLink(MINDS_BILLING_URL), () => trackBillingOpened('nav')),
-    PLATFORM_UI && externalItem(t, UsersRound, t('userMenu.members'), consoleLink(MINDS_MEMBERS_URL)),
-    { divider: true },
-    onOpenAppearance && { icon: icon(Palette), label: t('userMenu.appearance'), onClick: onOpenAppearance },
-    // Every language by its own name, the Settings header picker's list; the
-    // current one is named beside the row and checked in the fly-out.
-    {
-      icon: icon(Languages),
-      label: language.t('language.title'),
-      hint: language.options.find((o) => o.value === language.preference)?.label,
-      submenu: language.options.map((option) => ({
-        id: `language-${option.value}`,
-        label: option.label,
-        hint: option.value === language.preference ? activeRowHint : undefined,
-        onClick: () => language.choose(option.value),
-      })),
-    },
-    { divider: true },
-    // Developer links (ENG-4288). Sign-in lands in Cowork rather than the
-    // console, so a developer who came for the API needs a one-click route to
-    // keys and docs. MindsHub-only, like the console links around them: keys
-    // are a console page, and the docs describe the MindsHub API.
-    PLATFORM_UI && externalItem(t, KeyRound, t('userMenu.apiKeys'), consoleLink(MINDS_API_KEY_URL), () => trackMenuApiKeysClicked()),
-    PLATFORM_UI && externalItem(t, BookOpen, t('userMenu.apiDocs'), MINDS_API_DOCS_URL, () => trackMenuApiDocsClicked()),
-    PLATFORM_UI && externalItem(t, CircleHelp, t('userMenu.help'), MINDS_SUPPORT_URL),
-    // The hosted web build offers the desktop app, where Code and local
-    // folders run.
-    desktopOfferAvailable() && externalItem(t, Download, t('userMenu.installApp'), desktopDownloadUrl('account_menu')),
-    // Creating or leaving an organization is a full console flow, so the menu
-    // deep-links out rather than growing a second one that would open a
-    // browser anyway. Shown whenever there is an organization to manage.
-    ...(activeOrgName ? [externalItem(t, Building2, t('userMenu.manageOrg'), consoleLink(MINDS_GENERAL_URL))] : []),
-    // Logout on both shells: Electron clears the refresh token + stored keys via
-    // the bridge; web ends the Keycloak browser session (host.logout()). Both
-    // funnel through useLogout() and the ConfirmModal below.
-    { divider: true },
-    { icon: icon(LogOut), label: t('userMenu.logout'), danger: true, onClick: () => setLogoutConfirmOpen(true) },
-  ];
+    }],
+    [
+      usage.item,
+      upgrade.tier && {
+        id: 'upgrade',
+        icon: <span className="inline-flex text-accent">{icon(Sparkles)}</span>,
+        label: <span className="text-accent">{t('userMenu.upgradeTo', { tier: upgrade.tier })}</span>,
+        onClick: () => upgrade.open(upgrade.tier, 'user_menu'),
+      },
+    ],
+    updateItems,
+    [
+      { icon: icon(Settings), label: t('userMenu.settings'), onClick: onOpenSettings },
+      onOpenAppearance && { icon: icon(Palette), label: t('userMenu.appearance'), onClick: onOpenAppearance },
+      PLATFORM_UI && { id: 'organization', icon: icon(Building2), label: t('userMenu.organization'), hint: activeOrgName, submenu: organizationItems },
+      PLATFORM_UI && { id: 'help', icon: icon(CircleHelp), label: t('userMenu.helpAndApi'), submenu: helpItems },
+      // The hosted web build offers the desktop app, where Code and local
+      // folders run.
+      desktopOfferAvailable() && externalItem(t, Download, t('userMenu.installApp'), desktopDownloadUrl('account_menu')),
+    ],
+    [{ icon: icon(LogOut), label: t('userMenu.logout'), onClick: () => setLogoutConfirmOpen(true) }],
+  ]
+    .map((group) => group.filter(Boolean))
+    .filter((group) => group.length > 0)
+    .flatMap((group, i) => (i ? [{ divider: true }, ...group] : group));
+
+  const slot = footerSlot(usage.gauge, updateBanner);
+  const slotText = slot && (slot.kind === 'update' ? t('sidebar.update.slot', { tone: updateBanner.tone }) : usage.short);
+  const slotTone = SLOT_TONE[slot?.tone ?? 'quiet'];
 
   const trigger = compact ? (
     <button
@@ -376,12 +321,15 @@ export function UserMenu({ user, onOpenSettings, onOpenAppearance, compact = fal
       type="button"
       aria-haspopup="menu"
       aria-expanded={menuOpen}
-      aria-label={t('userMenu.account')}
+      aria-label={slotTone.dot ? `${t('userMenu.account')}, ${slotText}` : t('userMenu.account')}
       title={displayName}
       onClick={() => setMenuOpen((current) => !current)}
       className="w-9 h-9 inline-flex items-center justify-center rounded-lg border-0 bg-transparent cursor-pointer p-0 transition-colors hover:bg-[color-mix(in_srgb,var(--ink)_6%,transparent)] [-webkit-app-region:no-drag]"
     >
-      <Avatar key={user.picture || 'initials'} user={user} />
+      <span className="sidebar-rail__update">
+        <Avatar key={user.picture || 'initials'} user={user} size={22} />
+        {slotTone.dot && <span className="sidebar-rail__update-dot" style={{ background: slotTone.dot }} />}
+      </span>
     </button>
   ) : (
     <button
@@ -390,36 +338,28 @@ export function UserMenu({ user, onOpenSettings, onOpenAppearance, compact = fal
       aria-haspopup="menu"
       aria-expanded={menuOpen}
       onClick={() => setMenuOpen((current) => !current)}
-      // Hover fill is a 6% ink mix (the .recent-item.is-selected treatment),
-      // not a surface token — the light sidebar sits at ~#F4F4F4, which is
-      // what --surface-2 and --stone-100 resolve to, so any absolute surface
-      // fill disappears there. Mixing against --ink stays visible on any
-      // background and brightens correctly in dark mode.
-      className="flex items-center gap-2 flex-1 min-w-0 px-2 py-1.5 rounded-lg border-0 bg-transparent cursor-pointer text-left font-[inherit] transition-colors hover:bg-[color-mix(in_srgb,var(--ink)_6%,transparent)] [-webkit-app-region:no-drag]"
+      title={user.email || undefined}
+      className={cn('nav-item account-row [-webkit-app-region:no-drag]', menuOpen && 'active')}
     >
       {/* Keyed by the picture URL so a failed load doesn't stick to the
           initials fallback after the account picture changes. */}
-      <Avatar key={user.picture || 'initials'} user={user} />
-      <span className="min-w-0 flex-1 flex items-baseline gap-1.5 whitespace-nowrap">
-        <span className="min-w-0 truncate text-13 font-medium text-ink">{displayName}</span>
-        {activeOrgName && (
-          <>
-            <span aria-hidden="true" className="text-13 text-ink-4">·</span>
-            {/* Only an org with an icon shows one here, so the row reads as
-                before for everyone else. */}
-            {trustedOrgIcon(iconFor(activeOrg)) && (
-              <span className="self-center inline-flex">
-                <OrgIcon iconUrl={iconFor(activeOrg)} label={activeOrgName} size={14} fallback={false} />
-              </span>
+      <span className="-ml-0.5 inline-flex shrink-0"><Avatar key={user.picture || 'initials'} user={user} size={28} /></span>
+      <span className="min-w-0 flex-1 flex flex-col leading-tight">
+        <span className="truncate text-ink">{displayName}</span>
+        {rowDetail && (
+          <span className="flex min-w-0 items-center gap-1 text-sm text-ink-3">
+            {/* Only an org with an icon shows one here. */}
+            {rowOrgName && trustedOrgIcon(iconFor(activeOrg)) && (
+              <OrgIcon iconUrl={iconFor(activeOrg)} label={rowOrgName} size={12} fallback={false} />
             )}
-            <span className="min-w-0 truncate text-13 text-ink-3">{activeOrgName}</span>
-          </>
+            <span className="truncate">{rowDetail}</span>
+          </span>
         )}
       </span>
+      {slotText && <span className={cn('shrink-0 text-sm', slotTone.text)}>{slotText}</span>}
     </button>
   );
 
-  // The plan line sits above the usage bar (SidebarPlanStatus), not here.
   return (
     <>
       {trigger}

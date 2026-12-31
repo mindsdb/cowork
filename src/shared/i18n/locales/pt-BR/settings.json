@@ -169,14 +169,6 @@
       "subtitle": "Contadores em Projetos / Agendadas / Artefatos / Apps conectados, e o tempo decorrido em cada linha de Recentes.",
       "ariaLabel": "Contadores do painel de navegação"
     },
-    "themeToggle": {
-      "title": "Botão de alternar tema",
-      "subtitle": "Controle de claro/escuro no botão de exibição no canto da janela."
-    },
-    "styleToggle": {
-      "title": "Botão de alternar estilo 8-bit",
-      "subtitle": "Controle de estilo Normal/8-Bit no mesmo botão. Com os dois ativados, o botão abre as configurações de exibição."
-    },
     "setByOrg": "Definido pela sua organização.",
     "yourStyle": {
       "title": "Seu estilo",

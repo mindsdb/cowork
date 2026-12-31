@@ -632,9 +632,6 @@
       "couldNotComplete": "Diese Aufgabe konnte nicht abgeschlossen werden.",
       "noProviderMobile": "Verbinden Sie Ihren eigenen Anbieter in den Einstellungen."
     },
-    "displayToggle": {
-      "switchStyle": "Zum Stil {style} wechseln"
-    },
     "conversationHistory": {
       "thinking": "Denkt nach…",
       "runningTask": "Aufgabe läuft…",

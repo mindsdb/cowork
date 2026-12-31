@@ -1112,7 +1112,7 @@ export default function HomeView({
       data-mobile-compose={isMobile && showInteractiveSurface && !blocked || undefined}
       data-mobile-grid={showMobileGrid || undefined}
       data-home-page
-      className="relative flex-1 overflow-auto flex flex-col items-center justify-center pt-0 px-10 pb-[60px] bg-transparent mode-enter [container:home/inline-size]"
+      className="titlebar-fade relative flex-1 overflow-auto flex flex-col items-center [justify-content:safe_center] pt-[var(--titlebar-inset,0px)] px-10 pb-[60px] bg-transparent mode-enter [container:home/inline-size]"
     >
       {desktopWelcome && (
         // Out of the flow, so the centred greeting and composer do not move
@@ -1121,7 +1121,7 @@ export default function HomeView({
         // narrower panes, and longer languages and the plan offer widen them.
         <div
           role="status"
-          className="absolute top-[52px] left-1/2 -translate-x-1/2 z-10 max-w-[calc(100%-32px)] flex items-center gap-2 w-max rounded-lg border border-line bg-surface-2 pl-4 pr-1.5 py-1 text-sm text-ink-2 shadow-sm"
+          className="absolute top-[calc(var(--titlebar-inset,0px)+52px)] left-1/2 -translate-x-1/2 z-10 max-w-[calc(100%-32px)] flex items-center gap-2 w-max rounded-lg border border-line bg-surface-2 pl-4 pr-1.5 py-1 text-sm text-ink-2 shadow-sm"
         >
           <span className="min-w-0">{t('home.signupWelcome.fromDesktop', { product: productName('Cowork') })}</span>
           <button
@@ -1362,13 +1362,14 @@ export default function HomeView({
             />
             </>
           )}
-          {/* Everything below the composer lives in a zero-height wrapper:
-              the centered column lays out as if nothing is here, so the
-              greeting + composer never shift when pills swap for the
-              (taller) sample list or when active tasks appear. The content
-              overflows downward; the scroll container still reaches it
+          {/* Everything below the composer lives in a fixed-height wrapper, so
+              nothing shifts when the pills swap for the (taller) sample list
+              or active tasks appear. It counts for a third of the pills'
+              height: with none the page sits low, and with all of it the
+              heavier greeting and composer look too high. The rest overflows
+              downward; the scroll container still reaches it
               because descendant overflow extends the scrollable area. */}
-          <div className="home-suggestions w-full h-0 max-sm:h-auto overflow-visible flex flex-col items-center">
+          <div className="home-suggestions w-full h-[50px] max-sm:h-auto overflow-visible flex flex-col items-center">
             {/* What to do with an example placed in the box: a help card, as
                 the app gives other guidance, not loose text under the box. */}
             {/* Compare: what it does, in a word, and anything about either
@@ -1471,6 +1472,9 @@ export default function HomeView({
           </div>
         </div>
       )}
+      {/* While the orb plays, the space the composer and pills will hold, so
+          the greeting doesn't jump up when they arrive. */}
+      {!showInteractiveSurface && <div aria-hidden="true" className="w-full h-[201px] shrink-0 max-sm:hidden" />}
     </div>
   );
 }
