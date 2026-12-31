@@ -8,7 +8,7 @@ import type { StageStepDefinition, WorkItemEvent, WorkKind } from '../../../shar
 export const AGENT_STEPS: Readonly<Record<string, readonly string[]>> = {
   start_work: ['draft', 'ticket_draft', 'sign_off', 'create_ticket'],
   build: ['plan', 'code', 'sign_off'],
-  review: ['fix_plan', 'push_fixes', 'sign_off', 'ask_for_reviews'],
+  review: ['fix_plan', 'push_fixes', 'sign_off'],
   debug: ['reproduce', 'find_cause', 'plan_fix', 'fix', 'sign_off'],
   answer: ['answer'],
   pr_review: ['read_ask', 'review', 'reconcile', 'draft_comments', 'sign_off', 'post'],
@@ -18,7 +18,8 @@ export const AGENT_STEPS: Readonly<Record<string, readonly string[]>> = {
    item creates no ticket, and Review on a Debug item verifies the fix first. */
 export function stepsFor(agent: string, kind?: WorkKind | null, declared?: readonly StageStepDefinition[] | null): readonly string[] {
   if (declared?.length) {
-    const steps = declared.map(step => step.id);
+    // A Review launched before its last step went still holds it, and shownStep reads it as Sign-off.
+    const steps = declared.map(step => step.id).filter(step => step !== 'ask_for_reviews');
     // Plan may pick General at sign-off, after its sequence was pinned.
     return agent === 'start_work' && kind === 'general' ? steps.filter(step => step !== 'create_ticket') : steps;
   }
@@ -74,10 +75,11 @@ export function answeredSkillStops(events: readonly WorkItemEvent[], sessionId: 
   return answered;
 }
 
-/* The step to show for a stored `step`. No agent has a Picks step, but a work
-   item stored before it went can still hold `picks`, which shows as the
-   agent's first step, or as no step for an agent with none. */
+/* The step to show for a stored `step`. A work item stored before a step went
+   can still hold it. `picks` shows as the agent's first step, or as no step
+   for an agent with none, and Review's `ask_for_reviews` as its Sign-off. */
 export function shownStep(agent: string | null | undefined, kind: WorkKind | null | undefined, step: string | null): string | null {
+  if (step === 'ask_for_reviews') return 'sign_off';
   if (step !== 'picks') return step;
   return (agent && stepsFor(agent, kind)[0]) || null;
 }

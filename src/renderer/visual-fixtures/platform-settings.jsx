@@ -14,6 +14,7 @@ import { ToastProvider } from '../cowork/components/ui/Toast';
 import { FactoryProjectSettingsProvider } from '../cowork/factory/projectSettings/FactoryProjectSettings';
 import { LanguageHeaderSelect } from '../cowork/views/settings/LanguageSection';
 import { AUTH, BILLING, skillLayerRoute } from './skill-layers-scenario';
+import { KIND_SCENES, KindSaveRefused, kindStagesScenario } from './kind-stages-scenario';
 
 /* Render the real components against synthetic data, using the build's platform
    flag. With BUILD_TARGET=web, use Vite's /@fs/ URL for this checkout's
@@ -26,7 +27,9 @@ import { AUTH, BILLING, skillLayerRoute } from './skill-layers-scenario';
    bridge: the projects auth and billing, the R12-Kinds board's picks, and
    each kind's skill with its layer in the ENG-5314 boards' scenario
    (skill-layers-scenario.ts), in App's Settings dialog (its height and the
-   Language pick in its header). R12-Kinds-eng5314 draws it at 1440 by 920.
+   Language pick in its header). The stages and their steps are
+   kind-stages-scenario.ts's, whose other scenes ?kinds=<scene> shows, such as
+   ?kinds=layers or ?kinds=managed, and a save changes them here.
    ?records&standards opens Factory › Standards and learning on ?records'
    bridge, with coding standards of the user's own and no other standard.
    Composer accepts catalog=empty and readonly=true. The HTML entry stubs all
@@ -37,6 +40,7 @@ import { AUTH, BILLING, skillLayerRoute } from './skill-layers-scenario';
 const params = new URLSearchParams(window.location.search);
 const noop = () => {};
 const kinds = params.has('kinds');
+const kindStages = kindStagesScenario(KIND_SCENES.find(scene => scene === params.get('kinds')));
 const standards = params.has('standards');
 const model = { id: 'configured-model', name: 'Configured model' };
 const modelMeta = {
@@ -76,13 +80,32 @@ const KIND_ROWS = [
 /* The routes this module answers itself, before the scenario's. */
 const FACTORY_ROUTES = {
   '/factory/kind-of-work': KIND_ROWS,
+  /* The user's own skills, which a stage's Change menu lists. */
+  '/skills/': { skills: ['team-review-checklist', 'release-notes'].map(label => ({ label, name: label, description: '', declarative: '', enabled: true, projects: [] })) },
   '/factory/memory-folder': { default: null, project: null, effective: null },
 };
+/* The kind-stages routes: a read, one stage's save, and a kind's reset. */
+function kindStagesRoute(url, init) {
+  const [, rest] = url.pathname.split('/factory/kind-stages');
+  if (rest === undefined) return undefined;
+  const projectId = url.searchParams.get('project_id');
+  const [kind, stage] = rest.split('/').filter(Boolean);
+  if (!kind) return Response.json(kindStages.read(projectId));
+  if (stage === 'reset') return Response.json(kindStages.reset(projectId, kind));
+  try {
+    return Response.json(kindStages.save(projectId, kind, stage, JSON.parse(init.body)));
+  } catch (error) {
+    if (!(error instanceof KindSaveRefused)) throw error;
+    return Response.json({ detail: error.message }, { status: 409 });
+  }
+}
 if (kinds || standards) {
   const stub = window.fetch;
   window.fetch = async (input, init) => {
     const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url, location.href);
     const route = Object.keys(FACTORY_ROUTES).find((path) => url.pathname.endsWith(path));
+    const stages = route ? undefined : kindStagesRoute(url, init);
+    if (stages) return stages;
     const body = route ? FACTORY_ROUTES[route] : skillLayerRoute(url);
     return body === undefined ? stub(input, init) : Response.json(body);
   };
@@ -116,7 +139,7 @@ function SettingsFixture() {
         theme="dark" skin="normal" customTheme={{}}
         onThemeChange={noop} onSkinChange={noop} onCustomThemeChange={noop}
         agentLabel="Anton" serverOnline section={section} onSectionChange={setSection} factoryAccountKey="fixture"
-        {...(kinds && { factoryProjects: [AUTH, BILLING], factoryKindsProjectId: AUTH.id, factoryModels: KIND_MODELS, factoryModelMeta: KIND_MODEL_META })}
+        {...(kinds && { factoryProjects: [AUTH, BILLING], factoryKindsEntry: { projectId: AUTH.id }, factoryModels: KIND_MODELS, factoryModelMeta: KIND_MODEL_META })}
       />
       </FactoryProjectSettingsProvider>
     </ModalBody>

@@ -775,7 +775,7 @@ describe("a signed-off agent's time and its Continue", () => {
     const plan: ContinueAgent = { session_id: 'plan', harness: 'claude_code', state: 'idle' };
     expect(continueAsk(ticketSignOff(), plan, 'create_ticket', [], false)).toBeNull();
     expect(continueAsk(ticketSignOff(), plan, 'sign_off', [], false)).toBeNull();
-    expect(continueAsk(ticketSignOff(), plan, 'ask_for_reviews', [], true)).toBeNull();
+    expect(continueAsk(ticketSignOff(), plan, 'ticket_draft', [], true)).toBeNull();
     expect(continueAsk(signOff('plan', 'so-1', 'sign_off', true), plan, 'create_ticket', [], true)).toBeNull();
   });
 
@@ -798,13 +798,13 @@ describe("a signed-off agent's time and its Continue", () => {
     expect(continueAsk(events, review, 'sign_off', [{ ...waiting, session_id: 'other' }], false)).toBe('so-3');
   });
 
-  it('never offers it to a working, waiting or stopped agent, one past its Sign-off step, or an Anton agent', () => {
+  it('never offers it to a working, waiting or stopped agent, one at another step, or an Anton agent', () => {
     const events = signOff('review', 'so-1', 'sign_off', true);
     expect(continueAsk(events, { ...review, state: 'working' }, 'sign_off', [], false)).toBeNull();
     expect(continueAsk(events, { ...review, state: 'needs_you' }, 'sign_off', [], false)).toBeNull();
     expect(continueAsk(events, { ...review, state: 'stopped' }, 'sign_off', [], false)).toBeNull();
     expect(continueAsk(events, { ...review, state: null }, 'sign_off', [], false)).toBeNull();
-    expect(continueAsk(events, review, 'ask_for_reviews', [], false)).toBeNull();
+    expect(continueAsk(events, review, 'push_fixes', [], false)).toBeNull();
     expect(continueAsk(events, review, null, [], false)).toBeNull();
     expect(continueAsk(events, { ...review, harness: 'anton' }, 'sign_off', [], false)).toBeNull();
     expect(continueAsk(events, { ...review, harness: null }, 'sign_off', [], false)).toBeNull();

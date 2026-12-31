@@ -920,7 +920,6 @@ export default function SettingsView({
   factoryKindsEntry = null,
   factoryModels,
   factoryModelMeta,
-  onOpenFactorySkills,
   onOpenFactoryProject,
   /* The Factory Inbox, whose open "changed outside Cowork" cards on the
      standards show under their rows in Factory → Standards and learning.
@@ -2718,10 +2717,11 @@ export default function SettingsView({
 
   const renderFactoryKindsSection = () => (
     <SettingsSectionPanel>
-      <FactoryKindsPane key={JSON.stringify([factoryAccountKey, factoryKindsEntry?.projectId, factoryKindsEntry?.focusKind])}
+      <FactoryKindsPane key={JSON.stringify([factoryAccountKey, factoryKindsEntry?.projectId, factoryKindsEntry?.focusKind, factoryKindsEntry?.focusPart])}
         projects={factoryProjects.filter(project => project.id && canRunProject(project))
-          .map(project => ({ id: project.id, name: projectLabel(project) }))}
-        initialProjectId={factoryKindsEntry?.projectId} initialFocusKind={factoryKindsEntry?.focusKind} onOpenSkills={onOpenFactorySkills}
+          .map(project => ({ id: project.id, name: projectLabel(project), slug: project.name }))}
+        initialProjectId={factoryKindsEntry?.projectId} initialFocusKind={factoryKindsEntry?.focusKind}
+        initialFocusPart={factoryKindsEntry?.focusPart}
         models={factoryModels} modelMeta={factoryModelMeta} />
     </SettingsSectionPanel>
   );
