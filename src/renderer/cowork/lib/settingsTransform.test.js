@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  resolveVideoModel, clipOptions, CLIP_DEFAULTS, VIDEO_DURATION_MAX, VIDEO_DURATION_MIN, VIDEO_RATIOS,
   decisionModelsOf,
   resolveRoleModel,
   resolveModelPickerValue,
@@ -53,6 +54,8 @@ describe('shared browser settings', () => {
 
   it('round-trips Only show the browser when needed as a server setting', () => {
     expect(transformSettingsRows([{ key: 'browser_only_when_needed', value: 'false' }]).browserOnlyWhenNeeded).toBe(false);
+    expect(transformSettingsRows([{ key: 'learn_from_sites', value: 'false' }]).learnFromSites).toBe(false);
+    expect(diffSettingsForWrite({ learnFromSites: false }, { learnFromSites: true })).toEqual({ learn_from_sites: 'false' });
     expect(diffSettingsForWrite({ browserOnlyWhenNeeded: false }, { browserOnlyWhenNeeded: true }))
       .toEqual({ browser_only_when_needed: 'false' });
   });
@@ -1640,5 +1643,111 @@ describe('decision models (ENG-5770)', () => {
     // No MindsHub key: an empty list, and no default.
     expect(mergeRecommendedModels(held, { decisionModels: [] })).toMatchObject({ decisionModels: [], decisionModelDefault: '' });
     expect(mergeRecommendedModels(held, { recommendedModels: {} })).toMatchObject(held);
+  });
+});
+
+describe('video model and clip options (ENG-6075)', () => {
+  const MUSE = 'aurora-video-1';
+  const REEL = 'reel-video-1';
+
+  it("maps the server's video settings keys; a clip's duration and ratio are no setting", () => {
+    expect(diffSettingsForWrite({ videoModel: MUSE }, { videoModel: REEL })).toEqual({ video_model: MUSE });
+    expect(diffSettingsForWrite({ videoGenerationEnabled: false }, { videoGenerationEnabled: true }))
+      .toEqual({ video_generation_enabled: 'false' });
+    const rows = transformSettingsRows([
+      { key: 'video_generation_enabled', value: 'False', is_set: true },
+      // An older server's per-clip defaults are not read.
+      { key: 'video_duration', value: '12', is_set: true },
+      { key: 'video_ratio', value: '9:16', is_set: true },
+    ]);
+    expect(rows.videoGenerationEnabled).toBe(false);
+    expect(rows).not.toHaveProperty('videoDuration');
+    expect(rows).not.toHaveProperty('videoRatio');
+  });
+
+  it("keeps the server's video availability answer", () => {
+    const video = { available: false, reason: 'zdr_restricted', model: null };
+    expect(mergeRecommendedModels({}, { recommendedModels: { 'minds-cloud': ['a'] }, video }).videoAvailability).toEqual(video);
+    expect(mergeRecommendedModels({ videoAvailability: video }, { recommendedModels: {} }).videoAvailability).toEqual(video);
+  });
+
+  it('reads an unset video_model as no pick', () => {
+    expect(transformSettingsRows([{ key: 'video_model', value: MUSE, is_set: false }]).videoModel).toBeUndefined();
+    expect(transformSettingsRows([]).videoModels).toEqual([]);
+  });
+
+  it('takes the video list from the server and keeps it out of chat lists', () => {
+    const merged = mergeRecommendedModels({}, {
+      recommendedModels: { 'minds-cloud': ['mindshub_air', MUSE] },
+      videoModels: [MUSE, REEL],
+      videoModelDefault: MUSE,
+    });
+    expect(merged.videoModels).toEqual([MUSE, REEL]);
+    expect(merged.videoModelDefault).toBe(MUSE);
+    expect(merged.recommendedModels['minds-cloud']).toEqual(['mindshub_air']);
+  });
+
+  it('keeps the held video list when MindsHub could not be read, drops it when read empty', () => {
+    const held = { videoModels: [MUSE], videoModelDefault: MUSE };
+    expect(mergeRecommendedModels(held, { recommendedModels: { 'minds-cloud': [] }, videoModels: [] }).videoModels).toEqual([MUSE]);
+    const read = mergeRecommendedModels(held, { recommendedModels: { 'minds-cloud': ['mindshub_air'] }, videoModels: [] });
+    expect(read.videoModels).toEqual([]);
+    expect(read.videoModelDefault).toBe('');
+  });
+
+  it('resolves the pick: stored, then catalog default, then the first listed, never a compiled one', () => {
+    expect(resolveVideoModel(REEL, { catalogDefault: MUSE, models: [MUSE] })).toBe(REEL);
+    expect(resolveVideoModel('', { catalogDefault: MUSE, models: [REEL] })).toBe(MUSE);
+    expect(resolveVideoModel(undefined, { models: [REEL] })).toBe(REEL);
+    expect(resolveVideoModel(undefined, {})).toBe('');
+  });
+
+  it("normalizes a clip's options into the limits", () => {
+    expect(clipOptions(null)).toEqual(CLIP_DEFAULTS);
+    expect(CLIP_DEFAULTS).toMatchObject({ duration: 10, ratio: '16:9' });
+    expect(clipOptions({ duration: 99, ratio: '2:1', resolution: '4k', moderation: 'off' }))
+      .toEqual({ ...CLIP_DEFAULTS, duration: VIDEO_DURATION_MAX });
+    expect(clipOptions({ duration: 1.4, ratio: '21:9', moderation: 'low' }))
+      .toEqual({ duration: VIDEO_DURATION_MIN, ratio: '21:9', resolution: '720p', moderation: 'low' });
+    expect(VIDEO_RATIOS).toEqual(['16:9', '9:16', '4:3', '3:4', '1:1', '21:9']);
+  });
+});
+
+describe('generated audio settings (ENG-6108)', () => {
+  it('reads the audio list, the music default and availability, and keeps audio models out of chat lists', () => {
+    const audio = { available: true, reason: null, models: { music: 'music_v2', voiceover: 'tts_flash' }, voice: { id: 'v1', name: 'Rachel' } };
+    const merged = mergeRecommendedModels({}, {
+      recommendedModels: { 'minds-cloud': ['mindshub_air', 'tts_flash'] },
+      audioModels: ['music_v2', 'tts_flash'],
+      musicModels: ['music_v2'],
+      musicModelDefault: 'music_v2',
+      audio,
+    });
+    expect(merged.audioModels).toEqual(['music_v2', 'tts_flash']);
+    expect(merged.musicModels).toEqual(['music_v2']);
+    expect(merged.musicModelDefault).toBe('music_v2');
+    expect(merged.audioAvailability).toEqual(audio);
+    expect(merged.recommendedModels['minds-cloud']).toEqual(['mindshub_air']);
+  });
+
+  it("maps the person's voice and the music switch both ways", () => {
+    const rows = [
+      { key: 'voiceover_voice_id', value: 'v1', is_set: true },
+      { key: 'voiceover_voice_name', value: 'Rachel', is_set: true },
+      { key: 'music_generation_enabled', value: 'false', is_set: true },
+      { key: 'music_model', value: 'music_v2', is_set: false },
+    ];
+    const settings = transformSettingsRows(rows);
+    expect(settings.voiceoverVoiceId).toBe('v1');
+    expect(settings.voiceoverVoiceName).toBe('Rachel');
+    expect(settings.musicModel).toBeUndefined();
+    expect(transformSettingsRows([]).audioModels).toEqual([]);
+    expect(transformSettingsRows([]).musicModels).toEqual([]);
+  });
+
+  it('keeps the held music list when MindsHub could not be read, drops it when read empty', () => {
+    const held = { musicModels: ['music_v2'] };
+    expect(mergeRecommendedModels(held, { recommendedModels: { 'minds-cloud': [] }, musicModels: [] }).musicModels).toEqual(['music_v2']);
+    expect(mergeRecommendedModels(held, { recommendedModels: { 'minds-cloud': ['mindshub_air'] }, musicModels: [] }).musicModels).toEqual([]);
   });
 });

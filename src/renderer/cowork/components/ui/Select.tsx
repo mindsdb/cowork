@@ -229,7 +229,7 @@ function renderOptions(options: readonly MaybeOption[], itemClassName?: string):
 type TriggerRest = Omit<BaseSelect.Trigger.Props, 'className' | 'style' | 'children' | 'title' | 'id' | 'disabled' | 'value'>;
 
 export interface SelectProps extends TriggerRest {
-  value?: string;
+  value?: string | null;
   onValueChange?: (value: string) => void;
   open?: boolean;
   onOpenChange?: (open: boolean, details?: OpenChangeDetails) => void;

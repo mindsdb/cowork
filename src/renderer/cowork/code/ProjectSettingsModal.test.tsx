@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCodingCatalog } from './useCodingCatalog';
 
+import { baseBranchPicker, pickBaseBranch } from './baseBranchTestSupport';
 import type { CodeProject, PlaybookStatus, SkillLibraryItem } from './api';
 
 const { engines, models, pickCodeFolder, checkLibraryFolder, playbook, skillLibrary, githubRepositories } = vi.hoisted(() => ({
@@ -53,6 +54,7 @@ vi.mock('./api', () => ({
     playbook,
     skillLibrary,
     computers: vi.fn(async () => ({ items: [] })),
+    resourceBranches: vi.fn(async () => ({ items: [] })),
     workspaceModes: vi.fn(async () => ({ supported: ['worktree'], default: 'worktree' })),
     projectResources: vi.fn(async () => ({ items: [] })),
     resolveLocalResource: vi.fn(async (folder) => ({
@@ -196,9 +198,7 @@ describe('ProjectSettingsModal', () => {
     const props = { open: true, unified: true, busy: false, connections: [], onClose: vi.fn(), onSave, onReload: vi.fn(async () => {}) };
     const view = render(<ProjectSettingsModal {...props} project={old} />);
     await user.click(screen.getByRole('button', { name: /^cowork\b/ }));
-    const branch = screen.getByRole('textbox', { name: 'Base branch' });
-    await user.clear(branch);
-    await user.type(branch, 'release');
+    await pickBaseBranch(user, document.body, 'release');
     view.rerender(<ProjectSettingsModal {...props} project={latest} />);
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Project settings changed');
@@ -206,9 +206,8 @@ describe('ProjectSettingsModal', () => {
     expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
     await user.click(screen.getByRole('button', { name: 'Refresh' }));
     expect(props.onReload).toHaveBeenCalledOnce();
-    await waitFor(() => expect(branch).toHaveValue('staging'));
-    await user.clear(branch);
-    await user.type(branch, 'release');
+    await waitFor(() => expect(baseBranchPicker(document.body)).toHaveTextContent('staging'));
+    await pickBaseBranch(user, document.body, 'release');
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
     expect(onSave.mock.calls[1][0]).toMatchObject({
       expected_settings_revision: 'new', connections: [{ name: 'work' }], resources: [{ default_branch: 'release', connector_name: 'work' }],

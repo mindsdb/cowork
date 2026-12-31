@@ -6,6 +6,7 @@ import { changeLocale } from '../../../lib/i18n';
 import { LibraryPage, WorkItemDescription } from './LibraryPage';
 import type { TraySendRow } from '../../../../shared/factory-contract';
 import type { FileRestore, PageActor, PageFileState, PageSummary, WrittenVersion } from './pages';
+import { settledPageSaves } from './usePageSave';
 import { emptyTrayAnswer } from './trayFixtures';
 import { WorkItemOpenerProvider } from '../inbox/workItemOpener';
 import { openFactoryAgentPage } from '../agent/agentPage';
@@ -132,6 +133,20 @@ const pageProps = {
 };
 
 const heading = () => screen.getByRole('heading', { level: 1, name: summary.title });
+/* A fetched page may show its panel before it opens the editor. Wait for
+   the editor's controls before keeping a reference to a panel element. */
+const waitForPageEditor = () => screen.findByRole('button', { name: 'View Markdown' });
+
+/* The warning can appear while the edit session is still closing. Check
+   the warning on the read-only page, once its editor has left. */
+function waitForReadOnly(reason: string) {
+  return waitFor(() => {
+    expect(screen.getByText(reason)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'View Markdown' })).toBeNull();
+    expect(screen.queryByRole('textbox', { name: 'Markdown' })).toBeNull();
+  });
+}
+
 const MISSING = 'Clock test: its file is missing on disk.';
 /* The page's line names only the reason, as the canvas draws it. The Versions
    panel, which holds Restore back, adds that the page is read-only. */
@@ -142,15 +157,15 @@ it('checks a linked page again when its file changes into a link and back at the
   const state = sidecar(summary, 'ok');
   const opened = { ...summary, file_state: 'ok' as const, version: summary.head_version, body_markdown: 'Original version.' };
   const view = render(<LibraryPage {...pageProps} summary={summary} opened={opened} />);
-  expect(screen.getByText('Original version.')).toBeInTheDocument();
+  expect(await screen.findByText('Original version.')).toBeInTheDocument();
   expect(state.pageReads).toBe(0);
   state.disk = 'link';
   view.rerender(<LibraryPage {...pageProps} summary={{ ...summary, file_link: true }} opened={opened} />);
   const warning = "This file is a link, so Cowork doesn't read it.";
-  expect(await screen.findByText(warning)).toBeInTheDocument();
+  await waitForReadOnly(warning);
   state.disk = 'unreadable';
   view.rerender(<LibraryPage {...pageProps} summary={summary} opened={opened} />);
-  expect(await screen.findByText('Cowork can’t read this file.')).toBeInTheDocument();
+  await waitForReadOnly('Cowork can’t read this file.');
   expect(screen.queryByText(warning)).toBeNull();
 });
 
@@ -235,7 +250,8 @@ it('reads the page again when the file now holds what Cowork can\'t keep, and as
   /* An editor puts a Latin-1 copy back at the page's path after the page read. */
   state.disk = 'not_text';
   await user.click(screen.getByRole('button', { name: 'Restore file' }));
-  expect(await screen.findByText(NOT_TEXT)).toBeInTheDocument();
+  await waitForReadOnly(NOT_TEXT);
+  await act(async () => { await settledPageSaves(summary.page_id); });
   expect(screen.queryByText(MISSING)).toBeNull();
   expect(screen.queryByRole('alert')).toBeNull();
   expect(screen.queryByRole('dialog')).toBeNull();
@@ -277,7 +293,8 @@ it('confirms with Cowork\'s primary button, and returns focus through the busy R
   expect(restore).toHaveFocus();
   expect(restore).toHaveAttribute('aria-disabled', 'true');
   await act(async () => { release(); });
-  await waitFor(() => expect(screen.queryByText(NOT_TEXT)).toBeNull());
+  await waitForPageEditor();
+  expect(screen.queryByText(NOT_TEXT)).toBeNull();
   expect(heading()).toHaveFocus();
   expect(state.fileRequests).toEqual([{ confirmed: true }]);
 });
@@ -331,7 +348,7 @@ it('reads the page again when its file holds a version restore back, and then ho
   expect(within(dialog).getByRole('button', { name: 'Restore' })).toBeDisabled();
   /* The page read again, so its own line names the reason, and the panel holds Restore back. */
   expect(await screen.findByText(NOT_TEXT)).toBeInTheDocument();
-  expect(screen.getAllByText(READ_ONLY)).toHaveLength(2);
+  await waitFor(() => expect(screen.getAllByText(READ_ONLY)).toHaveLength(2));
   await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   expect(within(versions).queryByRole('button', { name: 'Restore version 1' })).toBeNull();
@@ -343,8 +360,8 @@ it('shows a work item note\'s missing-file line with Restore file alone, and put
   const note: PageSummary = { ...summary, page_id: 'note-1', kind: 'note', title: 'Fix login' };
   const state = sidecar(note, 'missing');
   render(<WorkItemDescription notesPageId="note-1" />);
-  expect(await screen.findByText('Fix login: its file is missing on disk.')).toBeInTheDocument();
-  expect(screen.getByText('Version 1 of the page.')).toBeInTheDocument();
+  expect(await screen.findByText('Version 1 of the page.')).toBeInTheDocument();
+  expect(screen.getByText('Fix login: its file is missing on disk.')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Remove from the Library' })).toBeNull();
   await user.click(screen.getByRole('button', { name: 'Restore file' }));
   await waitFor(() => expect(screen.queryByText('Fix login: its file is missing on disk.')).toBeNull());
@@ -365,25 +382,12 @@ it('shows a work item note\'s read-only line and asks before Restore file writes
   expect(state.fileRequests).toEqual([{ confirmed: true }]);
 });
 
-it("draws an agent's label in bold at the start of the block it added, and moves no block off its line", async () => {
-  const note = { ...summary, version: 2, body_markdown: 'Retry the sync job.\n\n- Keep the timeout.' };
-  vi.mocked(authFetch).mockImplementation(async () => json(note));
-  const labels = [{ line: '- Keep the timeout.', occurrence: 0, place: 'line' as const, label: 'Build, 12 min ago:' }];
-  const view = render(<WorkItemDescription notesPageId="p1" onOpenPage={vi.fn()} blockLabels={labels} />);
-  const label = await screen.findByText('Build, 12 min ago:');
-  expect(label.tagName).toBe('STRONG');
-  const item = label.closest('li') as HTMLElement;
-  expect(item).toHaveTextContent('Build, 12 min ago: Keep the timeout.');
-  expect(item.closest('[data-line]')?.getAttribute('data-line')).toBe('3');
-  view.rerender(<WorkItemDescription notesPageId="p1" onOpenPage={vi.fn()} />);
-  expect(screen.queryByText('Build, 12 min ago:')).toBeNull();
-  expect(screen.getByText('Keep the timeout.')).toBeVisible();
-});
-
 it('draws an image the description links from the project\'s Library, not only its alt text', async () => {
   const note = { ...summary, version: 2, body_markdown: 'Describe what the screenshot shows\n\n![shot](../images/0b6c.png)' };
   const asked: string[] = [];
   vi.mocked(authFetch).mockImplementation(async (url) => {
+    const tray = emptyTrayAnswer(url);
+    if (tray) return tray;
     if (!String(url).includes('/files/')) return json(note);
     asked.push(String(url).split('/files/')[1]);
     return new Response(new Blob([new Uint8Array([1, 2, 3])], { type: 'image/png' }), { status: 200 });
@@ -402,32 +406,15 @@ it('draws an image the description links from the project\'s Library, not only i
   }
 });
 
-/* A code block under the person's paragraph has no place for a label in the
-   Markdown, so the reader draws the label as a paragraph of its own before it. */
-it("draws the label of a block with no place for one in its Markdown right before that block", async () => {
-  const note = { ...summary, version: 2, body_markdown: 'Retry the sync job.\n\n```\nretry()\n```' };
-  vi.mocked(authFetch).mockImplementation(async () => json(note));
-  const labels = [{ line: '```', occurrence: 0, place: 'block' as const, label: 'Build, 12 min ago:' }];
-  render(<WorkItemDescription notesPageId="p1" onOpenPage={vi.fn()} blockLabels={labels} />);
-  const label = await screen.findByText('Build, 12 min ago:');
-  expect(label.tagName).toBe('STRONG');
-  expect(label.closest('p')).toHaveTextContent(/^Build, 12 min ago:$/);
-  const paragraph = screen.getByText('Retry the sync job.');
-  const code = document.querySelector('.anton-code-block') as HTMLElement;
-  expect(code.getAttribute('data-line')).toBe('3');
-  expect(paragraph.compareDocumentPosition(label) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(label.compareDocumentPosition(code) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-});
-
 it('opens a note link at its fragment in the requested pane and ignores it after leaving', async () => {
   const open = vi.fn();
   let resolve!: (value: Response) => void;
   const note = { ...summary, version: 1, body_markdown: '[Plan](library:plan#L4)' };
   const target = { ...summary, title: 'The plan', page_id: 'plan', version: 1, body_markdown: 'Plan.' };
-  vi.mocked(authFetch).mockImplementation(async path => path.endsWith('/p1') ? json(note)
-    : new Promise<Response>(done => { resolve = done; }));
+  vi.mocked(authFetch).mockImplementation(async path => emptyTrayAnswer(path) ?? (path.endsWith('/p1') ? json(note)
+    : new Promise<Response>(done => { resolve = done; })));
   const view = render(<WorkItemDescription notesPageId="p1" onOpenPage={open} />);
-  const link = await screen.findByRole('button', { name: 'Plan' });
+  const link = await screen.findByRole('link', { name: 'Plan' });
   fireEvent.click(link, { metaKey: true });
   await act(async () => resolve(json(target)));
   expect(open).toHaveBeenCalledExactlyOnceWith({ id: 'plan', title: 'The plan', projectId: 'auth', line: 4 }, target);
@@ -454,6 +441,8 @@ it('opens a note link to a file from the project\'s own Library folder by its pa
   const target = { ...folderPage, version: 1, body_markdown: 'Store.' };
   const lists: string[] = [];
   vi.mocked(authFetch).mockImplementation(async url => {
+    const tray = emptyTrayAnswer(url);
+    if (tray) return tray;
     const { pathname, searchParams } = new URL(url);
     if (pathname.endsWith('/pages')) {
       lists.push(searchParams.toString());
@@ -462,13 +451,13 @@ it('opens a note link to a file from the project\'s own Library folder by its pa
     return pathname.endsWith('/p1') ? json(note) : pathname.endsWith('/pg_folder') ? json(target) : json({}, 404);
   });
   render(<WorkItemDescription notesPageId="p1" onOpenPage={open} />);
-  fireEvent.click(await screen.findByRole('button', { name: 'Session store' }));
+  fireEvent.click(await screen.findByRole('link', { name: 'Session store' }));
   await waitFor(() => expect(open).toHaveBeenCalledExactlyOnceWith(
     { id: 'pg_folder', title: 'Session store', projectId: 'auth', line: 2 }, target));
   // The list read asks for the one page at the link's path, which the folder group may hold out of the list.
   expect(lists).toEqual(['project_id=auth&include_reminded=true&path=design%2FSession+store.md']);
 
-  fireEvent.click(screen.getByRole('button', { name: 'Gone' }));
+  fireEvent.click(screen.getByRole('link', { name: 'Gone' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('Page not found');
   expect(open).toHaveBeenCalledTimes(1);
 });
@@ -486,13 +475,15 @@ it('opens a note link to a file from the project\'s own Library folder whose nam
   const note = { ...summary, kind: 'note', version: 1, path: 'note/2026-12-04-auth-p1.md',
     body_markdown: `[Trace](../${folderPage.path})` } as const;
   vi.mocked(authFetch).mockImplementation(async url => {
+    const tray = emptyTrayAnswer(url);
+    if (tray) return tray;
     const { pathname } = new URL(url);
     if (pathname.endsWith('/pages')) return json({ pages: [summary, original, folderPage], watcher_stopped: null });
     const read = [note, original, target].find(page => pathname.endsWith('/' + page.page_id));
     return read ? json(read) : json({}, 404);
   });
   render(<WorkItemDescription notesPageId="p1" onOpenPage={open} />);
-  fireEvent.click(await screen.findByRole('button', { name: 'Trace' }));
+  fireEvent.click(await screen.findByRole('link', { name: 'Trace' }));
   await waitFor(() => expect(open).toHaveBeenCalledExactlyOnceWith(
     { id: 'pg_folder', title: 'Trace', projectId: 'auth' }, target));
   expect(screen.queryByRole('alert')).toBeNull();
@@ -508,12 +499,14 @@ it('opens a note link typed in NFC to a file from the project\'s own Library fol
   const folderPage = folderSource('pg_folder', 'Résumé', 'reports/Résumé.md');
   const target = { ...folderPage, version: 1, body_markdown: 'Résumé.' };
   vi.mocked(authFetch).mockImplementation(async url => {
+    const tray = emptyTrayAnswer(url);
+    if (tray) return tray;
     const { pathname } = new URL(url);
     if (pathname.endsWith('/pages')) return json({ pages: [summary, folderPage], watcher_stopped: null });
     return pathname.endsWith('/p1') ? json(note) : pathname.endsWith('/pg_folder') ? json(target) : json({}, 404);
   });
   render(<WorkItemDescription notesPageId="p1" onOpenPage={open} />);
-  fireEvent.click(await screen.findByRole('button', { name: 'Résumé' }));
+  fireEvent.click(await screen.findByRole('link', { name: 'Résumé' }));
   await waitFor(() => expect(open).toHaveBeenCalledExactlyOnceWith(
     { id: 'pg_folder', title: 'Résumé', projectId: 'auth' }, target));
   expect(screen.queryByRole('alert')).toBeNull();
@@ -530,12 +523,14 @@ it('opens a note link to a file from the project\'s own Library folder whose pat
   const folderPage = folderSource('pg_folder', 'Runbook', 'Reports/Runbook.md');
   const target = { ...folderPage, version: 1, body_markdown: 'Runbook.' };
   vi.mocked(authFetch).mockImplementation(async url => {
+    const tray = emptyTrayAnswer(url);
+    if (tray) return tray;
     const { pathname } = new URL(url);
     if (pathname.endsWith('/pages')) return json({ pages: [summary, folderPage], watcher_stopped: null });
     return pathname.endsWith('/p1') ? json(note) : pathname.endsWith('/pg_folder') ? json(target) : json({}, 404);
   });
   render(<WorkItemDescription notesPageId="p1" onOpenPage={open} />);
-  fireEvent.click(await screen.findByRole('button', { name: 'Runbook' }));
+  fireEvent.click(await screen.findByRole('link', { name: 'Runbook' }));
   await waitFor(() => expect(open).toHaveBeenCalledExactlyOnceWith(
     { id: 'pg_folder', title: 'Runbook', projectId: 'auth' }, target));
   expect(screen.queryByRole('alert')).toBeNull();
@@ -552,6 +547,8 @@ it('shows Page not found for a note link whose path two listed files match only 
   ];
   const reads: string[] = [];
   vi.mocked(authFetch).mockImplementation(async url => {
+    const tray = emptyTrayAnswer(url);
+    if (tray) return tray;
     const { pathname } = new URL(url);
     reads.push(pathname);
     if (pathname.endsWith('/pages')) return json({ pages: [summary, ...pages], watcher_stopped: null });
@@ -559,7 +556,7 @@ it('shows Page not found for a note link whose path two listed files match only 
     return pathname.endsWith('/p1') ? json(note) : page ? json({ ...page, version: 1, body_markdown: page.title }) : json({}, 404);
   });
   render(<WorkItemDescription notesPageId="p1" onOpenPage={open} />);
-  fireEvent.click(await screen.findByRole('button', { name: 'Runbook' }));
+  fireEvent.click(await screen.findByRole('link', { name: 'Runbook' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('Page not found');
   expect(open).not.toHaveBeenCalled();
   expect(reads.filter(path => path.endsWith('/pg_title') || path.endsWith('/pg_upper'))).toEqual([]);
@@ -567,59 +564,80 @@ it('shows Page not found for a note link whose path two listed files match only 
 
 it.each([
   ['findings', 'Finding'], ['design', 'Plan'], ['how_to', 'Answer'], ['state', 'Project notes'], ['source', 'Source'],
-] as const)('names a %s page\'s kind in the singular in a chip after the title, and draws no byline', (kind, word) => {
+] as const)('names a %s page\'s kind in the singular in a chip after the title, and draws no byline', async (kind, word) => {
   const page = { ...summary, kind };
   sidecar(page, 'ok');
   const opened = { ...page, file_state: 'ok' as const, version: page.head_version, body_markdown: 'Text.' };
   render(<LibraryPage {...pageProps} summary={page} opened={opened} />);
-  const chip = screen.getByText(`Kind: ${word}`).closest('.factory-kind-chip')!;
+  const chip = (await screen.findByText(`Kind: ${word}`)).closest('.factory-kind-chip')!;
   expect(heading()).not.toContainElement(chip as HTMLElement);
   expect(heading()).toHaveAccessibleName(summary.title);
   expect(heading().compareDocumentPosition(chip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(screen.queryByText(/^Written by Build/)).toBeNull();
 });
 
-it('lines the title row up as the title, the kind, Mark unread, then Read and Edit, with the menu in the row outside the workspace', () => {
+it('leaves a workspace panel focused and handles Z there until the user clicks into text', async () => {
+  sidecar(summary, 'ok');
+  const remind = vi.fn();
+  const view = render(<div data-factory-key-view="" tabIndex={-1}>
+    <LibraryPage {...pageProps} summary={summary} onRemind={remind} />
+  </div>);
+  const panel = view.container.firstElementChild as HTMLElement;
+  panel.focus();
+  const editor = await screen.findByRole('textbox', { name: 'Markdown' });
+  expect(panel).toHaveFocus();
+  fireEvent.keyDown(panel, { key: 'z' });
+  expect(remind).toHaveBeenCalledTimes(1);
+  act(() => editor.focus());
+  fireEvent.keyDown(editor, { key: 'z' });
+  expect(remind).toHaveBeenCalledTimes(1);
+});
+
+it('opens a writable finding without focus and puts the save state after the kind', async () => {
   const page = { ...summary, read_at: '2026-12-04T22:45:00Z' };
   sidecar(page, 'ok');
   const opened = { ...page, file_state: 'ok' as const, version: page.head_version, body_markdown: 'Text.' };
   render(<LibraryPage {...pageProps} summary={page} opened={opened} />);
+  await waitForPageEditor();
   const row = heading().closest<HTMLElement>('.library-page-title')!;
-  const order = [heading(), within(row).getByText('Kind: Finding'), within(row).getByRole('button', { name: 'Mark unread' }),
-    within(row).getByRole('button', { name: 'Read' }), within(row).getByRole('button', { name: 'More actions' })];
+  const order = [heading(), within(row).getByText('Kind: Finding'), within(row).getByText('Saved'),
+    within(row).getByRole('button', { name: 'More actions' })];
   order.slice(1).forEach((element, index) =>
     expect(order[index].compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy());
   expect(heading()).toHaveClass('library-page-title__name');
-  expect(within(row).getByRole('button', { name: 'Mark unread' })).not.toBeDisabled();
+  expect(screen.queryByRole('button', { name: /^(Read|Edit|Save|Done|Mark unread)$/ })).toBeNull();
+  expect(document.body).toHaveFocus();
 });
 
-it('puts the page updates, Remind me later, Copy address and Archive in its menu', async () => {
+it.each([true, false])('keeps page actions in row order and offers Mark unread only for a read page (read %s)', async read => {
   const user = userEvent.setup();
-  sidecar(summary, 'ok');
-  const opened = { ...summary, file_state: 'ok' as const, version: summary.head_version, body_markdown: 'Text.' };
-  render(<LibraryPage {...pageProps} summary={summary} opened={opened} onRemind={() => {}} onMoveToTrash={() => {}} />);
+  const page = { ...summary, read_at: read ? summary.updated_at : null };
+  sidecar(page, 'ok');
+  const opened = { ...page, file_state: 'ok' as const, version: page.head_version, body_markdown: 'Text.' };
+  const mark = vi.fn();
+  render(<LibraryPage {...pageProps} summary={page} opened={opened} onRemind={() => {}} onMoveToTrash={() => {}} onMarkUnread={mark} />);
+  await waitForPageEditor();
   await user.click(screen.getByRole('button', { name: 'More actions' }));
   expect((await screen.findAllByRole('menuitem')).map(item => item.textContent))
-    .toEqual(['Update it with an agent', expect.stringMatching(/^Remind me later/), 'Copy address', 'Archive']);
+    .toEqual([expect.stringMatching(/^Remind me later/), 'Update it with an agent', ...(read ? ['Mark unread'] : []),
+      'Copy address', expect.stringMatching(/^View Markdown/), 'Archive']);
+  if (read) {
+    await user.click(screen.getByRole('menuitem', { name: 'Mark unread' }));
+    expect(mark).toHaveBeenCalledWith(page);
+  }
 });
 
-it('holds Mark unread back while the page is unread', () => {
+it('draws no Library crumb, byline, Tray button or Versions button, and one aside, the right panel', async () => {
   sidecar(summary, 'ok');
   const opened = { ...summary, file_state: 'ok' as const, version: summary.head_version, body_markdown: 'Text.' };
   render(<LibraryPage {...pageProps} summary={summary} opened={opened} />);
-  expect(screen.getByRole('button', { name: 'Mark unread' })).toBeDisabled();
-});
-
-it('draws no Library crumb, byline, Tray button or Versions button, and one aside, the right panel', () => {
-  sidecar(summary, 'ok');
-  const opened = { ...summary, file_state: 'ok' as const, version: summary.head_version, body_markdown: 'Text.' };
-  render(<LibraryPage {...pageProps} summary={summary} opened={opened} />);
+  const panel = await screen.findByRole('complementary', { name: 'Details' });
   expect(screen.queryByRole('button', { name: 'Library' })).toBeNull();
   expect(screen.queryByRole('navigation')).toBeNull();
   expect(screen.queryByText(/^Written by /)).toBeNull();
   expect(screen.queryByRole('button', { name: /^Tray/ })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Versions' })).toBeNull();
-  expect(screen.getAllByRole('complementary')).toEqual([screen.getByRole('complementary', { name: 'Details' })]);
+  expect(screen.getAllByRole('complementary')).toEqual([panel]);
 });
 
 it('opens on the Page pill, and the Activity pill lists every version and compares one in its place', async () => {
@@ -644,7 +662,7 @@ it('shows the right panel by default with Properties, Comments and notes, and Ac
   sidecar(summary, 'ok');
   const opened = { ...summary, file_state: 'ok' as const, version: summary.head_version, body_markdown: 'Text.' };
   render(<LibraryPage {...pageProps} summary={summary} opened={opened} />);
-  const panel = screen.getByRole('complementary', { name: 'Details' });
+  const panel = await screen.findByRole('complementary', { name: 'Details' });
   expect(within(panel).getAllByRole('group').map(card => card.querySelector('b')!.textContent))
     .toEqual(['Properties', 'Comments and notes', 'Activity']);
   const properties = within(panel).getByRole('group', { name: 'Properties' });
@@ -672,7 +690,8 @@ it('links in Comments and notes only the threads no send carries, each in the cl
     new URL(url).pathname.endsWith('/pages/' + summary.page_id + '/threads') ? json(rows) : page(url, options));
   const opened = { ...summary, file_state: 'ok' as const, version: summary.head_version, body_markdown: 'Text.' };
   render(<LibraryPage {...pageProps} summary={summary} opened={opened} />);
-  const card = within(screen.getByRole('complementary', { name: 'Details' })).getByRole('group', { name: 'Comments and notes' });
+  const panel = await screen.findByRole('complementary', { name: 'Details' });
+  const card = within(panel).getByRole('group', { name: 'Comments and notes' });
   const link = await within(card).findByRole('button', { name: 'Open the thread · kept on the page' });
   expect(link).toHaveClass('btn-link', 'library-props__link');
   expect(link.closest('ul')).toHaveClass('library-props__threads');
@@ -683,11 +702,11 @@ it('links in Comments and notes only the threads no send carries, each in the cl
 /* The toggle shows and hides the panel, so it says whether the panel is
    expanded and names the panel it controls while the panel is there, rather
    than reading as pressed. */
-it('says on its toggle whether the right panel is expanded, and names the panel it controls', () => {
+it('says on its toggle whether the right panel is expanded, and names the panel it controls', async () => {
   sidecar(summary, 'ok');
   const opened = { ...summary, file_state: 'ok' as const, version: summary.head_version, body_markdown: 'Text.' };
   render(<LibraryPage {...pageProps} summary={summary} opened={opened} />);
-  const toggle = screen.getByRole('button', { name: 'Details' });
+  const toggle = await screen.findByRole('button', { name: 'Details' });
   const panel = screen.getByRole('complementary', { name: 'Details' });
   /* An info icon, where the split button draws two columns. */
   expect(toggle.querySelector('svg.lucide-info')).not.toBeNull();
@@ -700,11 +719,11 @@ it('says on its toggle whether the right panel is expanded, and names the panel 
   expect(toggle).not.toHaveAttribute('aria-controls');
 });
 
-it('closes the right panel from its toggle and widens the text column, and opens it again', () => {
+it('closes the right panel from its toggle and widens the text column, and opens it again', async () => {
   sidecar(summary, 'ok');
   const opened = { ...summary, file_state: 'ok' as const, version: summary.head_version, body_markdown: 'Text.' };
   render(<LibraryPage {...pageProps} summary={summary} opened={opened} />);
-  const toggle = screen.getByRole('button', { name: 'Details' });
+  const toggle = await screen.findByRole('button', { name: 'Details' });
   const main = screen.getByRole('tabpanel', { name: 'Page' });
   expect(main).toHaveAttribute('data-panel', 'open');
   fireEvent.click(toggle);
@@ -745,13 +764,13 @@ function paneOf(width: number) {
   };
 }
 
-it('starts with the right panel closed in a pane under 720 px, and its toggle opens it', () => {
+it('starts with the right panel closed in a pane under 720 px, and its toggle opens it', async () => {
   const pane = paneOf(600);
   try {
     sidecar(summary, 'ok');
     const opened = { ...summary, file_state: 'ok' as const, version: summary.head_version, body_markdown: 'Text.' };
     render(<LibraryPage {...pageProps} summary={summary} opened={opened} />);
-    const toggle = screen.getByRole('button', { name: 'Details' });
+    const toggle = await screen.findByRole('button', { name: 'Details' });
     expect(screen.queryByRole('complementary')).toBeNull();
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     expect(screen.getByRole('tabpanel', { name: 'Page' })).toHaveAttribute('data-panel', 'closed');
@@ -763,13 +782,13 @@ it('starts with the right panel closed in a pane under 720 px, and its toggle op
   }
 });
 
-it('opens the right panel in a pane of 720 px, follows the pane until the user toggles it, and keeps the user\'s choice', () => {
+it('opens the right panel in a pane of 720 px, follows the pane until the user toggles it, and keeps the user\'s choice', async () => {
   const pane = paneOf(720);
   try {
     sidecar(summary, 'ok');
     const opened = { ...summary, file_state: 'ok' as const, version: summary.head_version, body_markdown: 'Text.' };
     render(<LibraryPage {...pageProps} summary={summary} opened={opened} />);
-    const toggle = screen.getByRole('button', { name: 'Details' });
+    const toggle = await screen.findByRole('button', { name: 'Details' });
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
     pane.resize(500);
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
@@ -789,13 +808,13 @@ it('opens the right panel in a pane of 720 px, follows the pane until the user t
 /* The workspace hides a pane it doesn't show, which lays the page's box out
    0 px wide. That width says nothing about the pane, so the panel keeps the
    state its last width gave it. */
-it('keeps the right panel closed while a narrow pane hides, and follows the pane again once it shows wide', () => {
+it('keeps the right panel closed while a narrow pane hides, and follows the pane again once it shows wide', async () => {
   const pane = paneOf(600);
   try {
     sidecar(summary, 'ok');
     const opened = { ...summary, file_state: 'ok' as const, version: summary.head_version, body_markdown: 'Text.' };
     render(<LibraryPage {...pageProps} summary={summary} opened={opened} />);
-    const toggle = screen.getByRole('button', { name: 'Details' });
+    const toggle = await screen.findByRole('button', { name: 'Details' });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     pane.resize(0);
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
@@ -811,10 +830,11 @@ it('keeps the right panel closed while a narrow pane hides, and follows the pane
 it.each([
   ['Properties\' caret', () => within(screen.getByRole('group', { name: 'Properties' })).getByRole('button', { name: 'Properties' })],
   ['Activity\'s See all', () => within(screen.getByRole('group', { name: 'Activity' })).getByRole('button', { name: 'See all' })],
-])('closes the right panel with ] from %s, and gives focus back to the toggle', (_, control) => {
+])('closes the right panel with ] from %s, and gives focus back to the toggle', async (_, control) => {
   sidecar(summary, 'ok');
   const opened = { ...summary, file_state: 'ok' as const, version: summary.head_version, body_markdown: 'Text.' };
   render(<LibraryPage {...pageProps} summary={summary} opened={opened} />);
+  await screen.findByRole('complementary', { name: 'Details' });
   const target = control();
   target.focus();
   fireEvent.keyDown(target, { key: ']', metaKey: true });
@@ -829,7 +849,7 @@ it('names the writer and each version’s saver by kind in Properties, never by 
   sidecar(page, 'ok');
   const opened = { ...page, file_state: 'ok' as const, version: page.head_version, body_markdown: 'Text.' };
   render(<LibraryPage {...pageProps} summary={page} opened={opened} />);
-  const properties = screen.getByRole('group', { name: 'Properties' });
+  const properties = await screen.findByRole('group', { name: 'Properties' });
   expect(within(properties).getByText('Written by').nextElementSibling).toHaveTextContent(/^Build$/);
   expect(properties).not.toHaveTextContent('build-8cb51212');
 });
@@ -840,7 +860,7 @@ it('lists the page\'s work item, kind, writer, version and update time in Proper
   sidecar(page, 'ok');
   const opened = { ...page, file_state: 'ok' as const, version: page.head_version, body_markdown: 'Text.' };
   const view = render(<WorkItemOpenerProvider value={openItem}><LibraryPage {...pageProps} summary={page} opened={opened} /></WorkItemOpenerProvider>);
-  const properties = screen.getByRole('group', { name: 'Properties' });
+  const properties = await screen.findByRole('group', { name: 'Properties' });
   const rows = () => [...properties.querySelectorAll('dt')].map(term => [term.textContent, term.nextElementSibling!.textContent]);
   expect(rows().map(([term]) => term)).toEqual(['Work item', 'Kind', 'Written by', 'Version', 'Updated']);
   /* The version's saver joins its row once the version list names it. */
@@ -870,6 +890,7 @@ it("names Auto as the writer of a page with no writer whose versions Auto saves,
   const state = sidecar(log, 'ok');
   state.actor = { kind: 'auto', id: null };
   render(<LibraryPage {...pageProps} summary={log} />);
+  await waitForPageEditor();
   const properties = screen.getByRole('group', { name: 'Properties' });
   const rows = () => [...properties.querySelectorAll('dt')].map(term => [term.textContent, term.nextElementSibling!.textContent]);
   await waitFor(() => expect(rows()).toContainEqual(['Written by', 'Auto']));
@@ -880,11 +901,11 @@ it("names Auto as the writer of a page with no writer whose versions Auto saves,
     .toEqual(['Auto saved version 2', 'Auto saved version 1']);
 });
 
-it('names the project in Properties for a page with no work item', () => {
+it('names the project in Properties for a page with no work item', async () => {
   sidecar(summary, 'ok');
   const opened = { ...summary, file_state: 'ok' as const, version: summary.head_version, body_markdown: 'Text.' };
   render(<LibraryPage {...pageProps} summary={summary} opened={opened} />);
-  const properties = screen.getByRole('group', { name: 'Properties' });
+  const properties = await screen.findByRole('group', { name: 'Properties' });
   const first = properties.querySelector('dt')!;
   expect(first).toHaveTextContent('Project');
   expect(first.nextElementSibling).toHaveTextContent('Auth');
@@ -896,6 +917,7 @@ it('lists the latest 3 versions in the Activity card, and See all opens the Acti
   state.head = 5;
   const page = { ...summary, head_version: 5 };
   render(<LibraryPage {...pageProps} summary={page} />);
+  await waitForPageEditor();
   const card = screen.getByRole('group', { name: 'Activity' });
   await waitFor(() => expect(within(card).getAllByRole('listitem')).toHaveLength(3));
   expect(within(card).getAllByRole('listitem').map(item => item.querySelector('.library-activity__what')!.textContent))
@@ -915,6 +937,7 @@ it('moves focus into the Activity view after See all', async () => {
   state.head = 5;
   const page = { ...summary, head_version: 5 };
   render(<LibraryPage {...pageProps} summary={page} />);
+  await waitForPageEditor();
   const seeAll = within(screen.getByRole('group', { name: 'Activity' })).getByRole('button', { name: 'See all' });
   seeAll.focus();
   fireEvent.click(seeAll);
@@ -931,6 +954,7 @@ it('reads a version that names what it did as the saver, bold, then what it did 
   state.summaries[2] = 'Add the cause';
   const page = { ...summary, head_version: 2 };
   render(<LibraryPage {...pageProps} summary={page} />);
+  await waitForPageEditor();
   const card = screen.getByRole('group', { name: 'Activity' });
   await waitFor(() => expect(within(card).getAllByRole('listitem')).toHaveLength(2));
   const lines = within(card).getAllByRole('listitem').map(item => item.querySelector('.library-activity__what')!);
@@ -975,12 +999,12 @@ it('opens an old version from the Activity view with Open version', async () => 
   expect(await within(dialog).findByText('Version 1 of the page.')).toBeInTheDocument();
 });
 
-it('draws no kind chip for a page whose kind is in no Library group', () => {
+it('draws no kind chip for a page whose kind is in no Library group', async () => {
   const note: PageSummary = { ...summary, page_id: 'note-2', kind: 'note', title: 'Clock test' };
   sidecar(note, 'ok');
   const opened = { ...note, file_state: 'ok' as const, version: note.head_version, body_markdown: 'Text.' };
   const { container } = render(<LibraryPage {...pageProps} summary={note} opened={opened} />);
-  expect(heading()).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { level: 1, name: note.title })).toBeInTheDocument();
   expect(container.querySelector('.factory-kind-chip')).toBeNull();
 });
 

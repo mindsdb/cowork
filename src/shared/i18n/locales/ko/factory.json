@@ -20,7 +20,7 @@
     "for": "대상",
     "allProjects": "내 모든 프로젝트",
     "editSkills": "스킬에서 편집",
-    "intro": "각 작업 유형은 하나의 스킬입니다. 각 행에서 ‘새 작업 항목’과 같은 메뉴로 ‘기획’에 사용할 설정과 새 작업 항목의 시작 모드를 선택합니다. 단, ‘새 작업 항목’에서 선택한 모드가 프로젝트에 유지되어 있으면 그 모드가 우선합니다.",
+    "intro": "각 작업 유형은 하나의 스킬입니다. 각 행에서 ‘새 작업 항목’과 같은 메뉴로 ‘기획’에 사용할 설정과 새 작업 항목의 시작 모드를 선택합니다. 단, ‘새 작업 항목’에서 선택한 모드가 프로젝트에 유지되어 있거나 ‘새 작업 항목의 모드’가 자동이면 그 모드가 우선합니다.",
     "projectPriority": "이 프로젝트에 설정한 행이 모든 프로젝트에 적용되는 내 행보다 우선합니다.",
     "enginePriority": "이 행이 프로젝트의 코드 모드 기본값보다 우선합니다.",
     "kind": "유형",
@@ -192,14 +192,7 @@
     "sentBack": {
       "group": "메모와 {agent}이(가) 시작되지 않은 이유",
       "noteTitle": "다음 실행을 위한 메모",
-      "revised": {
-        "start_work": "인수인계에서 계획을 수정했습니다 · {time}",
-        "build": "인수인계에서 빌드를 수정했습니다 · {time}",
-        "review": "인수인계에서 리뷰를 수정했습니다 · {time}",
-        "debug": "인수인계에서 디버그를 수정했습니다 · {time}",
-        "answer": "인수인계에서 답변을 수정했습니다 · {time}",
-        "pr_review": "인수인계에서 PR 리뷰를 수정했습니다 · {time}"
-      },
+      "sent": "{agent}(으)로 반려했습니다 · {time}",
       "refusedTitle": "{agent}의 새 실행이 시작되지 않았습니다",
       "extraFolder": "프로젝트의 추가 폴더 중 하나가 없거나, 이동되었거나, 읽을 수 없습니다: {folder}. 폴더가 돌아오면 {agent}을(를) 다시 시작하세요.",
       "extraFolderUnnamed": "프로젝트의 추가 폴더 중 하나가 없거나, 이동되었거나, 읽을 수 없습니다. 폴더가 돌아오면 {agent}을(를) 다시 시작하세요.",
@@ -216,6 +209,18 @@
     "notNow": "나중에",
     "signOff": "최종 승인",
     "sendBack": "반려",
+    "sendBackTo": {
+      "open": "{agent}(으)로 반려",
+      "note": "{agent}의 새 실행에 전달할 메모",
+      "placeholder": "{agent}이(가) 무엇을 바꿔야 하나요?",
+      "send": "{agent} 다시 실행",
+      "keepsDraft": "{agent}이(가) 새 실행을 시작해 메모에 따라 이 초안을 수정합니다.",
+      "keepsCommits": "{agent}이(가) 이 브랜치에서 새 실행을 시작합니다. 커밋은 유지되며, 코드를 작성하기 전에 계획을 다시 세웁니다.",
+      "keepsCommitsThen": "{agent}이(가) 이 브랜치에서 새 실행을 시작합니다. 커밋은 유지되며, 코드를 작성하기 전에 계획을 다시 세웁니다. {agent}을(를) 최종 승인하면 {next}이(가) 다시 실행됩니다.",
+      "draft": "{agent}의 초안",
+      "report": "{agent}의 보고서",
+      "openReport": "보고서 열기"
+    },
     "signOffTo": {
       "start": {
         "start_work": "기획 시작",
@@ -231,16 +236,6 @@
       "postReview": "검토 게시"
     },
     "signOffStarts": "{agent} 최종 승인 후 {next} 시작",
-    "revise": {
-      "start_work": "기획 수정",
-      "build": "구현 수정",
-      "review": "검토 수정",
-      "debug": "디버그 수정",
-      "answer": "답변 수정",
-      "pr_review": "PR 검토 수정"
-    },
-    "reviseNote": "{agent}에 전달할 메모",
-    "revisePlaceholder": "{agent}이(가) 무엇을 바꿔야 하나요?",
     "nextPicks": "{agent} 선택: {picks}",
     "nextPicksTitle": "{agent} 선택",
     "stopHere": {
@@ -276,6 +271,7 @@
       "user_default": "사용자 기본값",
       "harness_default": "에이전트 실행 환경의 기본값",
       "recommended": "이 에이전트 실행 환경의 권장값",
+      "previous_launch": "이전 에이전트를 시작할 때 사용한 설정",
       "sent_back_attempt": "반려된 시도에서 사용한 선택"
     },
     "approvedPickUnavailable": "현재 모델 또는 실행 환경에서는 승인한 설정을 사용할 수 없습니다.",
@@ -284,11 +280,10 @@
     "description": "작업을 설명하거나 Linear 또는 GitHub 이슈 링크를 붙여넣으세요",
     "placeholder": "불안정한 로그인 테스트 수정",
     "kind": "작업 유형",
-    "kindPill": "유형: {kind}",
+    "kindQuestion": "어떤 작업인가요?",
+    "moreKinds": "더 보기",
     "noKind": "‘기획’이 결정",
-    "noKindName": "유형: ‘기획’이 결정",
     "noKindLead": "유형을 선택하지 않으면 ‘기획’이 인계할 때 유형을 제안하며, 작업 항목 페이지에서 변경할 수 있습니다.",
-    "noKindShort": "‘기획’이 제안합니다",
     "offReasons": {
       "project": "작업 항목을 만들려면 프로젝트를 선택하세요.",
       "text": "작업 항목을 만들려면 작업을 설명하세요."
@@ -340,7 +335,7 @@
       "updatePageNotInText": "페이지 주소가 더 이상 텍스트에 없어 에이전트가 페이지 없이 시작됩니다. 주소를 다시 넣은 다음 만들기를 클릭하세요.",
       "notADraftTodo": "이 할 일은 이미 시작되었거나 닫혔습니다.",
       "todoGone": "이 할 일은 더 이상 없습니다.",
-      "modeChanged": "이 상자에 표시된 뒤 프로젝트의 모드가 바뀌어 아무것도 만들지 않았습니다. 모드를 확인한 후 만들기를 클릭하세요."
+      "modeChanged": "이 상자에 표시된 뒤 모드가 바뀌어 아무것도 만들지 않았습니다. 모드를 확인한 후 만들기를 클릭하세요."
     },
     "prFixRefusals": {
       "pr_link_missing": "내 PR 수정을 사용하려면 내 PR의 링크를 붙여 넣으세요.",
@@ -371,10 +366,10 @@
     "mode": {
       "menu": "이 작업 항목의 모드",
       "pill": "모드: {mode}",
-      "foot": "선택한 모드는 이 프로젝트에 계속 적용됩니다.",
+      "foot": "선택한 모드는 이 프로젝트에 계속 적용됩니다. 단, 설정에서 새 작업 항목을 자동 모드로 시작하는 경우는 예외입니다.",
       "notes": {
         "manual": "요청마다 응답이 필요합니다.",
-        "auto": "Claude Code의 auto 모드가 결정할 수 있는 요청을 결정합니다. Linear, GitHub, push는 계속 사용자의 응답이 필요합니다."
+        "auto": "Claude Code의 auto 모드가 결정할 수 있는 요청을 결정합니다. Linear와 GitHub에 쓰는 작업과 push는 계속 사용자의 응답이 필요합니다."
       }
     },
     "cloneBodyNamed": "{agent}은(는) 로컬 사본에서 작업하는데, 다음 저장소가 아직 이 Mac에 없습니다: {repositories}. 복제할 때까지 시작이 꺼져 있습니다."
@@ -633,6 +628,7 @@
       "agentEnded": "에이전트 종료됨",
       "agentInterrupted": "에이전트 중단됨",
       "agentRelaunched": "에이전트 다시 시작됨",
+      "agentStopped": "에이전트 중지됨",
       "agentFailed": "에이전트 실패",
       "holdLost": "에이전트가 더 이상 기다리지 않습니다",
       "pageSuperseded": "이 페이지에 새 버전이 있습니다",
@@ -1222,6 +1218,12 @@
     },
     "messages": "메시지",
     "terminalUnavailable": "이 에이전트의 터미널을 사용할 수 없습니다.",
+    "terminalRestarted": "Cowork를 다시 시작하면 {agent}의 터미널 출력은 유지되지 않습니다.",
+    "terminalNotHere": "이 컴퓨터에는 {agent}의 터미널 출력이 없습니다.",
+    "terminalSavedChat": "저장된 대화를 읽으려면 채팅을 여세요.",
+    "terminalResume": "‘재개’를 선택하면 새 터미널에서 에이전트가 다시 시작됩니다.",
+    "terminalStarting": "{agent} 시작 중…",
+    "terminalOpenChat": "채팅 열기",
     "openFailed": "이 에이전트를 열 수 없습니다.",
     "backgroundOff": "Cowork 탭에서는 백그라운드 세션이 꺼져 있으며, /fork는 하위 에이전트를 시작합니다.",
     "messagesUnchecked": "다른 에이전트의 메시지는 여기에서 확인 없이 도착합니다.",
@@ -1334,6 +1336,16 @@
         "replyCut": "이 답변의 처음 8,192자를 표시합니다. 나머지는 터미널에 있습니다. 터미널에서 Ctrl+O를 누르세요.",
         "answerLength": "Cowork는 답변의 길이만 보관합니다. 답변은 터미널에 있습니다.",
         "commandNotStored": "Cowork는 이 명령과 출력을 저장하지 않았습니다. 둘 다 터미널에 있습니다."
+      },
+      "emptySaved": "저장된 프롬프트가 없습니다.",
+      "unsavedReply": "이 답변은 저장되지 않았습니다.",
+      "savedNotes": {
+        "outputCut": "이 출력의 처음 8KiB를 가린 상태로 표시합니다.",
+        "inputCut": "이 입력의 시작 부분을 표시합니다.",
+        "promptCut": "이 프롬프트의 처음 8,192자를 표시합니다.",
+        "replyCut": "이 답변의 처음 8,192자를 표시합니다.",
+        "answerLength": "Cowork는 답변의 길이만 보관합니다.",
+        "commandNotStored": "Cowork는 이 명령과 출력을 저장하지 않았습니다."
       },
       "codexNotes": {
         "outputCut": "이 출력의 처음 8KiB를 가린 상태로 표시합니다. 전체 출력은 터미널에 있습니다.",
@@ -1903,7 +1915,7 @@
     "start": "코디네이터 시작",
     "signedOut": "코디네이터를 시작하려면 Cowork에 로그인하세요.",
     "cardTitle": "{project}의 코디네이터를 시작할까요?",
-    "cardBody": "이 프로젝트의 작업 항목을 지켜보고, 질문에 답하고, 변경을 제안합니다. 승인 없이는 아무것도 바꾸지 않습니다.",
+    "cardBody": "이 프로젝트의 작업 항목을 지켜보고, 질문에 답하고, 작업 항목의 변경을 제안합니다. 제안은 사용자의 승인을 기다립니다.",
     "startFailed": "코디네이터를 시작할 수 없습니다. 다시 시도하세요.",
     "checkRepositories": "프로젝트의 저장소 설정을 확인한 후 다시 시도하세요.",
     "placeholder": "코디네이터에게 질문하기",
@@ -1981,15 +1993,60 @@
     "checkedOut": "먼저 {repo}을(를) {branch}에서 다른 브랜치로 전환하세요. 내 PR 수정은 별도 폴더에서 그 브랜치로 작업합니다.",
     "diverged": "내 {branch}에 PR에 없는 커밋이 있습니다. 먼저 푸시하거나 삭제하세요.",
     "invalid": "Git에서 이 이름을 브랜치 이름으로 쓸 수 없습니다. 이름을 바꾸면 시작할 수 있습니다.",
-    "gitFailed": "{repo}에 브랜치를 만들지 못했습니다. Git이 알려 준 문제를 해결한 뒤 시작을 다시 클릭하세요.",
-    "gitFailedAnywhere": "브랜치를 만들지 못했습니다. Git이 알려 준 문제를 해결한 뒤 시작을 다시 클릭하세요.",
-    "unanswered": "브랜치를 만들지 못했습니다. 시작을 다시 클릭하세요.",
+    "unanswered": "브랜치를 만들지 못했습니다. 다시 시도하세요.",
     "uncheckable": "이름을 확인하지 못했습니다. 시작하면 다시 확인합니다.",
     "noRepository": {
       "title": "이 프로젝트에 저장소를 추가하세요",
       "body": "{agent}는 코드를 작성하지만 이 프로젝트에는 저장소가 없습니다. 저장소가 생길 때까지 시작이 꺼져 있습니다.",
       "noRemoteBody": "{agent}은(는) 코드를 작성하지만 이 프로젝트의 폴더에는 원격이 없습니다. 프로젝트에 원격이 있는 저장소가 생길 때까지 시작이 꺼진 상태로 유지됩니다.",
       "settings": "프로젝트 설정"
+    }
+  },
+  "agentStart": {
+    "offWhile": "‘{agent}’ 시작 중에는 사용할 수 없습니다.",
+    "repositories": "저장소별 ‘{agent}’ 시작 상태",
+    "checking": "{count, plural, other {저장소 #개 확인 중}}",
+    "fetching": "{count, plural, other {저장소 #개 가져오는 중}}",
+    "making": "{count, plural, other {저장소 #개에 브랜치를 만드는 중}}",
+    "phase": {
+      "waiting": "대기 중",
+      "checking": "원격 확인 중",
+      "fetching": "{branch} 가져오는 중",
+      "fetchingBase": "기본 브랜치 가져오는 중",
+      "making": "브랜치 만드는 중",
+      "done": "완료",
+      "failed": "실패"
+    },
+    "meter": "{repo}: {phase}",
+    "failed": {
+      "lineOne": "{repo}에 브랜치를 만들지 못했습니다.",
+      "line": "{count, plural, other {저장소 #개에 브랜치를 만들지 못했습니다.}}",
+      "titleOne": "{repo}에 브랜치를 만들지 못했습니다",
+      "title": "{count, plural, other {저장소 #개에 브랜치를 만들지 못했습니다}}",
+      "group": "{repo} 실패",
+      "remove": "이 작업 항목에서 제거",
+      "removeNamed": "이 작업 항목에서 {repo} 제거",
+      "fix": "‘{agent}’이(가) 시작되지 않았습니다. Git이 알려 준 문제를 해결한 뒤 다시 시도하세요.",
+      "fixOrRemove": "{count, plural, other {‘{agent}’이(가) 시작되지 않았습니다. Git이 알려 준 문제를 해결하거나 실패한 저장소를 제거한 뒤 다시 시도하세요.}}"
+    },
+    "held": {
+      "shell": "이 버전의 Cowork는 이 실행 환경에서 ‘{agent}’을(를) 시작할 수 없습니다.",
+      "skillsRefused": "‘{agent}’이(가) 사용하는 스킬 때문에 시작할 수 없습니다. ‘자세히’를 열어 수정하세요.",
+      "skillsWarned": "‘{agent}’이(가) 사용하는 스킬에 경고가 있습니다. ‘자세히’를 열어 확인하세요.",
+      "readFailed": "‘{agent}’ 시작에 필요한 정보를 읽지 못했습니다. 다시 시도하세요.",
+      "reopened": "이 작업 항목의 저장소가 변경되었습니다. ‘시작’을 클릭하면 변경된 저장소로 ‘{agent}’을(를) 시작합니다.",
+      "removed": "이 작업 항목의 저장소가 변경되었습니다. ‘다시 시도’를 클릭하면 변경된 저장소로 ‘{agent}’을(를) 시작합니다.",
+      "notOnThem": "이 작업 항목의 저장소가 변경되었습니다. 변경된 저장소로는 ‘{agent}’을(를) 아직 시작하지 않았습니다."
+    },
+    "waiting": {
+      "folder": "다른 에이전트가 이 브랜치 폴더에서 작업 중입니다. 유휴 상태가 되면 ‘{agent}’이(가) 시작됩니다.",
+      "read": "‘{agent}’ 시작에 필요한 정보를 읽지 못했습니다. Cowork가 자동으로 다시 시도합니다.",
+      "notSent": "‘{agent}’이(가) 아직 시작되지 않았습니다. Cowork가 자동으로 다시 시도합니다."
+    },
+    "blocked": {
+      "taken": "{repo}에 이미 이 이름을 차지하는 브랜치가 있습니다. ‘자세히’에서 이름을 바꾸세요.",
+      "checkedOut": "{repo}에 PR의 브랜치가 체크아웃되어 있습니다. 먼저 다른 브랜치로 전환하세요.",
+      "diverged": "{repo}의 내 브랜치에 PR에 없는 커밋이 있습니다. 먼저 푸시하거나 삭제하세요."
     }
   },
   "records": {
@@ -2116,7 +2173,7 @@
     "untrustedSystem": "Codex는 더 이상 {file}에서 설정한 {setting}을(를) 지원하지 않으므로 이 설정으로는 시작되지 않습니다. 그 파일보다 우선하는 {userFile}에서 {key}을(를) 설정하세요.",
     "untrustedManaged": "Codex는 더 이상 {file}에서 설정한 {setting}을(를) 지원하지 않으므로 이 설정으로는 시작되지 않습니다. 그 파일은 관리자만 변경할 수 있습니다.",
     "askInInboxClaude": "{agent}은(는) Claude Code의 default 모드로 시작하므로 권한 요청이 받은 편지함으로 옵니다.",
-    "autoModeClaude": "{agent}은(는) Claude Code의 auto 모드로 시작하며, 이 모드가 결정할 수 있는 요청을 결정합니다. Linear, GitHub, push는 계속 받은 편지함에서 묻습니다.",
+    "autoModeClaude": "{agent}은(는) Claude Code의 auto 모드로 시작하며, 이 모드가 결정할 수 있는 요청을 결정합니다. Linear와 GitHub에 쓰는 작업과 push는 계속 받은 편지함에서 묻습니다.",
     "codexAsks": "{agent}은(는) 사용자의 Codex 규칙이 허용하는 것을 제외하고, 샌드박스 밖에서 무언가를 실행하기 전에 묻습니다. 그 요청은 받은 편지함으로 옵니다.",
     "codexAuto": "{agent}은(는) 수동 모드처럼 시작합니다. 사용자의 Codex 규칙이 허용하는 것을 제외하고, 샌드박스 밖에서 무언가를 실행하기 전에 묻습니다. 그 요청은 받은 편지함으로 옵니다.",
     "codexManagedNever": "{agent}은(는) Codex의 요청 없이 실행되므로 받은 편지함은 이 에이전트의 요청을 받지 않습니다. 관리자가 {setting}을(를) 설정합니다.",

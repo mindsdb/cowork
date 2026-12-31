@@ -58,6 +58,8 @@ export interface MarkdownContentProps {
   figureSources?: MarkdownFigure[] | null;
   onOpenFigureStep?: ((stepId: string) => void) | null;
   onViewFigureFile?: ((source: MarkdownFigureSource) => void) | null;
+  /* An answer's web sources (lib/webSources): each [n] naming one is a citation chip. */
+  webSources?: import('../../lib/webSources').WebSource[] | null;
   /* Loads an image from the document's own folder; null when its `src` may not load. */
   loadImage?: ((src: string) => Promise<Blob> | null) | null;
   /* The Library reader: the text parsed as written, each block's file line as
@@ -68,8 +70,6 @@ export interface MarkdownContentProps {
   readerPageId?: string;
   /* Opens a `library:` link in the reader; without it such a link is inert. */
   onLibraryLink?: ((href: string) => void) | null;
-  /* With `reader`, a label by line number, drawn in bold as a paragraph of its own before the block on that line. */
-  lineLabels?: ReadonlyMap<number, string> | null;
 }
 
 export const MarkdownContent: ComponentType<MarkdownContentProps>;

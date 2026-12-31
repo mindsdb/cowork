@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { AskDetails, AskRow, AskRowIcon, isRowStartKey, RowStartButton, startFromRow, StartOffNote, useKeptContent } from '../asks/AskRow';
 import { oneLine } from '../asks/askHeading';
 import Button from '../../components/ui/Button';
@@ -9,12 +9,16 @@ import { oneLineText } from '../../../../shared/factory-one-line';
 import { useTranslation } from '../../../lib/i18n';
 import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
 import { FactoryAskCards, type ExtraAskRow, type FactoryAskCardsProps } from '../asks/FactoryAskCards';
+import { answeredOnStage, StageStartContext } from '../asks/stageStart';
 import { agentProposal, isWorkItemCard, type FactoryAsk, type SelectedRepository } from '../asks/types';
 import { matchesNotificationOpening } from '../inbox/NotificationAsk';
 import { usePendingAgent, type StartState } from './HostedStartComposer';
 import { ProposalStart, type AnswerAsk, type ProposalRecovery } from './ProposalStart';
 import type { StartCatalog } from './StartPicks';
 import { readLaunchOpening } from './firstStart';
+import { savedGoEnd } from './handoffStart';
+import { startEndLine } from './startEndWords';
+import { useStartRecord } from './startRecord';
 import { useSavedStartFrame, type SavedStartFrame } from '../inbox/savedStartFrame';
 import { useTodoStartPhase } from './todoStart';
 import { useOpening, useFirstStart } from './useFirstStart';
@@ -78,10 +82,10 @@ function WorkItemStartPanel({ asks, answer, prompts = [], agentName, closeReques
   const cards = asks.filter(ask => {
     if (notification?.storeEpoch !== undefined && notification.storeEpoch !== ask.storeEpoch) return false;
     /* A newer opening of the notified ask is another ask to answer, except
-       the one an edit of a first start's card made, as a new kind or new
-       repositories. */
+       the one an edit of its own card made, as a new kind on a first start's
+       or new repositories on that or a hand-off's. */
     if (notification && ask.ask_id === notification.askId && !matchesNotificationOpening(ask, notification)
-      && !(isPreparedStart(ask) && isEditReopenReason(ask.launch_failure_reason))) return false;
+      && !((isPreparedStart(ask) || ask.handoff?.kind === 'next') && isEditReopenReason(ask.launch_failure_reason))) return false;
     return ask === notifiedAsk || nativePrompts.has(ask) || closing.has(ask) || (ask.work_item_id === workItemId
       && (projectId === undefined || ask.project_id === projectId) && isWorkItemCard(ask));
   });
@@ -135,8 +139,11 @@ function WorkItemStartPanel({ asks, answer, prompts = [], agentName, closeReques
     if (error) next.add(openedSeq); else next.delete(openedSeq);
     return next;
   }), []);
-  // The snapshot contains open asks only. A saved approval keeps its retry controls after navigation.
-  const missing = recoveries.filter(({ record, held }) => (record.state === 'approved' || held)
+  /* The snapshot contains open asks only. A saved approval keeps its retry
+     controls after navigation, but for the start the stage row shows, whose
+     launch still runs. */
+  const stageStart = useContext(StageStartContext);
+  const missing = recoveries.filter(({ record, held }) => (record.state === 'approved' || held) && !answeredOnStage(stageStart, record)
     && !cards.some(ask => ask.ask_id === record.ask_id && ask.opened_seq === record.opened_seq));
   /* While a Draft's "No agent yet." frame stands in a saved Start's place
      (savedStartFrame.ts), the saved Start draws no row, and the frame's
@@ -205,7 +212,10 @@ function SavedStartRow({ recovery, projectId, repositories, workItemTitle, answe
   const title = t('handoff.startNext', { agent });
   const line = record.start_line ?? '';
   const off = state !== null && !state.canStart && !state.busy && state.refused > 0;
-  const failed = state?.failed ?? false;
+  /* Why its last launch started no agent, once the card that ran it is gone. */
+  const end = savedGoEnd(useStartRecord({ ask_id: record.ask_id, opened_seq: record.opened_seq }));
+  const failed = end !== null || (state?.failed ?? false);
+  const failure = end ? startEndLine(end, agent, record.pick.harness, t) : t('startBox.answerFailed');
   const reportError = useEffectEvent((error: boolean) => onErrorChange(record.opened_seq, error));
   useEffect(() => {
     reportError(failed);
@@ -219,7 +229,7 @@ function SavedStartRow({ recovery, projectId, repositories, workItemTitle, answe
   useEffect(() => frame?.register(record.ask_id, record.opened_seq, () => setOpen(true)), [frame, record.ask_id, record.opened_seq]);
   return <>
     {!frame && <AskRow tone={failed ? 'error' : 'ask'} icon={<AskRowIcon kind="next_agent" tone={failed ? 'error' : 'ask'} />}
-      kind={failed ? t('asks.rows.error') : title} text={failed ? t('startBox.answerFailed') : oneLine(line)} title={failed ? undefined : oneLineText(line)}
+      kind={failed ? t('asks.rows.error') : title} text={failed ? failure : oneLine(line)} title={failed ? failure : oneLineText(line)}
       note={off && !failed ? <StartOffNote /> : null} onDetails={() => setOpen(true)} onKeyDown={rowKey}>
       {failed && <Button size="sm" onClick={() => setOpen(true)}>{t('asks.rows.retry')}</Button>}
       {!off && !failed && <RowStartButton state={state} content={content} onReview={() => setOpen(true)} />}

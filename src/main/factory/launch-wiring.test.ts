@@ -104,6 +104,7 @@ import type { TrayReopenChecker, TrayReopener } from './tray-reopen';
 import { createSendQueue, type SendQueue } from './send-queue';
 import type { TypingTerminal } from './launcher';
 import type { SendQueueSnapshot, SendTypeOutcome, SendTypeRequest } from '../../shared/factory-send-queue';
+import { settingsPredateStart } from './session-files';
 import { readFactoryMemory } from './memory-reading';
 import type { ConfigFiles } from './permission-keys';
 import { readPermissionReading } from './permission-reading';
@@ -1022,8 +1023,10 @@ describe('the launch IPC', () => {
       projectChecks: vi.fn(async () => [{ code: 'sideload_no_worktree', level: 'warning' }]),
       launch: vi.fn(async () => ({ ok: false, refusal: { code: 'go_unanswered' } })),
       agents: vi.fn(() => [{ sessionId: 's1' }]),
+      agentStatus: vi.fn(async () => ({ hosted: null, starting: true, restarted: false })),
       end: vi.fn(async () => ({ ok: true })),
       heldSetup: vi.fn(() => ({ code: 'setup_failed', output: 'setup', timedOut: false })),
+      runningStarts: vi.fn(() => ['ask_1']),
       checkBranch: vi.fn(async () => ({ ok: true, check: { name: 'jdoe/wi-12-fix', own: false, refusal: null, startable: true, repositories: [] } })),
       page: vi.fn(() => ({ items: [] })),
       write: vi.fn(),
@@ -1079,6 +1082,7 @@ describe('the launch IPC', () => {
     await call(IPC.FACTORY_LAUNCH, fromTop, 'ask_1', undefined, { ...options, checkContext: { projectId: '' } });
     expect(fake.launch).not.toHaveBeenCalled();
     expect(await call(IPC.FACTORY_HELD_SETUP, fromTop, 'ask_1')).toMatchObject({ code: 'setup_failed' });
+    expect(call(IPC.FACTORY_RUNNING_STARTS, fromTop)).toEqual(['ask_1']);
     expect(call(IPC.FACTORY_AGENTS, fromTop)).toEqual([{ sessionId: 's1' }]);
     call(IPC.FACTORY_TERMINAL_PAGE, fromTop, 's1', 4);
     expect(fake.page).toHaveBeenCalledWith('s1', 4);
@@ -1520,6 +1524,7 @@ describe('the launch IPC', () => {
     expect(call(IPC.FACTORY_AGENTS, fromSubframe)).toEqual([]);
     expect(await call(IPC.FACTORY_HELD_SETUP, fromSubframe, 'ask_1')).toBeNull();
     expect(fake.heldSetup).not.toHaveBeenCalled();
+    expect(call(IPC.FACTORY_RUNNING_STARTS, fromSubframe)).toEqual([]);
     expect(call(IPC.FACTORY_TERMINAL_PAGE, fromSubframe, 's1', 0)).toBeNull();
     call(IPC.FACTORY_TERMINAL_INPUT, fromSubframe, 's1', 'x');
     call(IPC.FACTORY_TERMINAL_RESIZE, fromSubframe, 's1', 100, 30);
@@ -1671,6 +1676,33 @@ describe('the launch IPC', () => {
     }
   });
 
+  it('wires the desktop launcher to the private settings check for Terminal status', () => {
+    registerFactoryLaunchIpc(() => null);
+    expect(wiring.deps?.settingsPredateStart).toBe(settingsPredateStart);
+  });
+
+  it('restricts Terminal status to the current main frame and a valid session and launch', async () => {
+    const fake = launcher();
+    let allowed = true;
+    registerFactoryLaunchHandlers(fake as unknown as FactoryLauncher, () => window, () => allowed);
+    const missing = { hosted: null, starting: false, restarted: false };
+    expect(await call(IPC.FACTORY_AGENT_STATUS, fromSubframe, AGENT, 7)).toEqual(missing);
+    expect(await call(IPC.FACTORY_AGENT_STATUS, fromTop, '../other', 7)).toEqual(missing);
+    expect(await call(IPC.FACTORY_AGENT_STATUS, fromTop, [AGENT], 7)).toEqual(missing);
+    for (const seq of [0, -1, 1.25, '7']) {
+      expect(await call(IPC.FACTORY_AGENT_STATUS, fromTop, AGENT, seq)).toEqual(missing);
+    }
+    expect(fake.agentStatus).not.toHaveBeenCalled();
+    expect(await call(IPC.FACTORY_AGENT_STATUS, fromTop, AGENT, 7)).toEqual({ ...missing, starting: true });
+    expect(fake.agentStatus).toHaveBeenCalledExactlyOnceWith(AGENT, 7);
+    for (const seq of [null, undefined]) {
+      expect(await call(IPC.FACTORY_AGENT_STATUS, fromTop, AGENT, seq)).toEqual({ ...missing, starting: true });
+    }
+    const pending = call(IPC.FACTORY_AGENT_STATUS, fromTop, AGENT, 7);
+    allowed = false;
+    expect(await pending).toEqual(missing);
+  });
+
   it('binds reads to the document’s account and drops in-flight replies after navigation', async () => {
     const fake = launcher();
     let navigate!: () => void;
@@ -1681,6 +1713,7 @@ describe('the launch IPC', () => {
     const memory = call(IPC.FACTORY_MEMORY_READ, fromTop);
     const permission = call(IPC.FACTORY_PERMISSION_READ, fromTop, { harness: 'codex_tab', workingFolder: '/w/repo' });
     const setup = call(IPC.FACTORY_HELD_SETUP, fromTop, 'ask_1');
+    const status = call(IPC.FACTORY_AGENT_STATUS, fromTop, AGENT, 7);
     const originalDocument = captureFactoryLaunchDocument(bound);
     expect(originalDocument?.()).toBe(true);
     server.owner = 'a2';
@@ -1693,6 +1726,7 @@ describe('the launch IPC', () => {
     expect(await permission).toBeNull();
     expect(await setup).toBeNull();
     expect(originalDocument?.()).toBe(false);
+    expect(await status).toEqual({ hosted: null, starting: false, restarted: false });
     expect(captureFactoryLaunchDocument(bound)?.()).toBe(true);
   });
 
@@ -1957,8 +1991,9 @@ describe('the restore IPC', () => {
     const sent = vi.fn();
     const bound = { isDestroyed: () => false, webContents: { mainFrame: top, send: sent, on: vi.fn() } } as unknown as BrowserWindow;
     bindFactoryLaunchDocument(bound);
+    emitTo(() => bound)({ type: 'status', sessionId: AGENT });
     emitTo(() => bound)({ type: 'relaunched', sessionId: AGENT });
-    expect(sent.mock.calls).toEqual([[IPC.FACTORY_AGENT_RELAUNCHED, AGENT]]);
+    expect(sent.mock.calls).toEqual([[IPC.FACTORY_AGENT_STATUS_CHANGED, AGENT], [IPC.FACTORY_AGENT_RELAUNCHED, AGENT]]);
   });
 
   it('pushes a relaunch an extra folder stopped to the window on its own channel', () => {

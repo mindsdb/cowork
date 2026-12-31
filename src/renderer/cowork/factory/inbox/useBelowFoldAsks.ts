@@ -1,6 +1,6 @@
 import { useCallback, useLayoutEffect, useMemo, useState, type RefObject } from 'react';
 import { askProjectionKey } from '../asks/types';
-import type { InboxEntry } from './inboxModel';
+import { everyAsk, type InboxEntry } from './inboxModel';
 import type { FactoryInbox } from './useFactoryInbox';
 
 /** The controller stays mounted while the sidebar is collapsed or the drawer is closed. */
@@ -8,11 +8,12 @@ export function useBelowFoldAsks(store: string, epoch: number | undefined, entri
   /* A reminded work item keeps its asks among the openings, so one the user
      saw before the reminder (WorkItemRemindHost marks them seen) doesn't
      count as new when the item comes back. It is off the side bar meanwhile,
-     so its asks don't count as new until then. */
-  const needsYou = useMemo(() => entries.filter(entry => entry.standing === 'needs_you'), [entries]);
-  const openings = useMemo(() => new Set(needsYou.flatMap(entry => entry.asks.map(askProjectionKey))), [needsYou]);
+     so its asks don't count as new until then. A session's ask counts wherever
+     its work item stands, since the session has a Needs you row of its own. */
+  const needsYou = useMemo(() => entries.filter(entry => entry.standing === 'needs_you' || entry.sessions.some(session => session.asks.length > 0)), [entries]);
+  const openings = useMemo(() => new Set(needsYou.flatMap(entry => everyAsk(entry).map(askProjectionKey))), [needsYou]);
   const away = useMemo(() => new Set(needsYou.filter(entry => entry.remindedUntil)
-    .flatMap(entry => entry.asks.map(askProjectionKey))), [needsYou]);
+    .flatMap(entry => everyAsk(entry).map(askProjectionKey))), [needsYou]);
   const [tracked, setTracked] = useState<{ store: string; epoch: number; openings: Set<string>; pending: Set<string> }>();
   /* The openings follow the entries during render, React's pattern for state
      that follows a prop. An opening that is new in this store and epoch stays
@@ -75,7 +76,10 @@ export function useVisibleAsks(list: RefObject<HTMLElement | null>, inbox: Facto
       const visible = new Set(Array.from(list.current.querySelectorAll<HTMLElement>('[data-needs-you-item]'))
         .filter(visibleInList).map(row => row.dataset.needsYouItem));
       // A visible held row can still be showing an older opening of this item.
-      markAsksSeen(entries.filter(entry => visible.has(entry.item.id)).flatMap(entry => entry.asks.map(askProjectionKey)));
+      markAsksSeen(entries.flatMap(entry => [
+        ...(visible.has(entry.item.id) ? entry.asks : []),
+        ...entry.sessions.filter(session => visible.has(session.agent.session_id)).flatMap(session => session.asks),
+      ]).map(askProjectionKey));
     }
     // A modal can uncover the sidebar without scrolling, resizing or moving focus.
     const overlay = new MutationObserver(measure);

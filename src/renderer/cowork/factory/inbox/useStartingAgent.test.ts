@@ -1,7 +1,8 @@
 import { act, renderHook } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import type { FactoryAsk } from '../asks/types';
 import { launchSavedStart } from '../start/savedStartLaunch';
+import { forgetStartElsewhere, forgetStartRecords, keepStartElsewhere } from '../start/startRecord';
 import { ask, snapshot, workItemUuid } from './inboxFixtures';
 import type { InboxSnapshot } from './inboxModel';
 import { useStartingAgent } from './useStartingAgent';
@@ -14,6 +15,8 @@ const launching = ask('first-1', { kind: 'next_agent', work_item_id: ID, opened_
 function follow(asks: readonly FactoryAsk[], state: InboxSnapshot) {
   return renderHook(props => useStartingAgent(ID, props.asks, props.state), { initialProps: { asks, state } });
 }
+
+beforeEach(() => forgetStartRecords());
 
 describe('useStartingAgent', () => {
   it('names the agent from the answer until the read after its launch', () => {
@@ -45,6 +48,22 @@ describe('useStartingAgent', () => {
     expect([view.result.current, other.result.current]).toEqual(['review', null]);
     await act(async () => { end(); await launch; });
     expect(view.result.current).toBe('review');
+    view.rerender({ asks: [], state: snapshot({}) });
+    expect(view.result.current).toBeNull();
+  });
+
+  /* A reload took the window's own answer. */
+  it('names the agent of a start that desktop main still runs, once its ask closed, until the read after its launch', () => {
+    const next: FactoryAsk = { ...launching, ask_id: 'next', state: 'open', submitting: undefined, proposal: { ...PLAN, flow_agent: 'build' },
+      handoff: { kind: 'next', flow_agent: 'start_work', report_written: true } };
+    const before = snapshot({});
+    const view = follow([next], before);
+    act(() => keepStartElsewhere(next));
+    expect(view.result.current).toBeNull();
+    view.rerender({ asks: [], state: before });
+    expect(view.result.current).toBe('build');
+    act(() => forgetStartElsewhere('next'));
+    expect(view.result.current).toBe('build');
     view.rerender({ asks: [], state: snapshot({}) });
     expect(view.result.current).toBeNull();
   });

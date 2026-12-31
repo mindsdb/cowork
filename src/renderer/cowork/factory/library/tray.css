@@ -49,6 +49,9 @@
   position: absolute;
   z-index: 5;
   box-sizing: border-box;
+  /* Moving the toolbar left to fit must not change the height we measured
+     to place it above the selection. Wrap only for the full pane width. */
+  width: max-content;
   max-width: 100%;
   flex-wrap: wrap;
   align-items: center;

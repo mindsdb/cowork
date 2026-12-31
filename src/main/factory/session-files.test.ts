@@ -21,6 +21,7 @@ import {
   rewriteSessionFolder,
   sessionFilePaths,
   sessionFolderPath,
+  settingsPredateStart,
   writeSessionFolder,
   type CapabilityTokens,
   type SessionFolderContents,
@@ -134,7 +135,7 @@ describe('writeSessionFolder', () => {
         telemetry: { choice: 'cowork', sidecarPort: 47_831, token: tokens.telemetry },
         ultracodeInSettings: false,
         autoMemoryDirectory: null, askFirst: false, editRules: NO_EDIT_RULES,
-        readFolders: [],
+        readFolders: [], refusedFolders: [],
       }),
       mcpConfig: buildMcpConfig(home, folder),
       pluginManifest: buildPluginManifest(),
@@ -146,6 +147,31 @@ describe('writeSessionFolder', () => {
   }
 
   const mode = async (path: string): Promise<number> => (await lstat(path)).mode & 0o777;
+
+  it.each(['claude_code', 'codex_tab'])('checks the private %s settings against the process start', async (harness) => {
+    const paths = sessionFilePaths(sessionFolderPath(home, SESSION_ID));
+    expect(await settingsPredateStart(home, SESSION_ID)).toBe(false);
+    const files = contents(mintCapabilityTokens(), harness === 'codex_tab' ? { settings: {} } : {});
+    expect(await writeSessionFolder(paths, files)).toEqual({ ok: true });
+    const changed = (await lstat(paths.settings)).ctimeMs;
+    expect(await settingsPredateStart(home, SESSION_ID, changed)).toBe(false);
+    expect(await settingsPredateStart(home, SESSION_ID, changed + 1)).toBe(true);
+    for (const dir of [paths.folder, join(paths.folder, '..')]) {
+      const original = await mode(dir);
+      await chmod(dir, 0o770);
+      expect(await settingsPredateStart(home, SESSION_ID, changed + 1)).toBe(false);
+      await chmod(dir, original);
+    }
+    await chmod(paths.settings, 0o644);
+    expect(await settingsPredateStart(home, SESSION_ID, Number.MAX_SAFE_INTEGER)).toBe(false);
+    await rm(paths.settings);
+    await mkdir(paths.settings, { mode: 0o600 });
+    expect(await settingsPredateStart(home, SESSION_ID, Number.MAX_SAFE_INTEGER)).toBe(false);
+    await chmod(paths.settings, 0o700);
+    await rm(paths.settings, { recursive: true });
+    await symlink(paths.memory, paths.settings);
+    expect(await settingsPredateStart(home, SESSION_ID, Number.MAX_SAFE_INTEGER)).toBe(false);
+  });
 
   it('writes every file with mode 0600 in folders with mode 0700', async () => {
     const paths = sessionFilePaths(sessionFolderPath(home, SESSION_ID));
@@ -325,7 +351,7 @@ describe('rewriteSessionFolder', () => {
         telemetry: { choice: 'cowork', sidecarPort: port, token: tokens.telemetry },
         ultracodeInSettings: false,
         autoMemoryDirectory: null, askFirst: false, editRules: NO_EDIT_RULES,
-        readFolders: [],
+        readFolders: [], refusedFolders: [],
       }),
       mcpConfig: buildMcpConfig(home, folder),
       pluginManifest: buildPluginManifest(),
@@ -518,7 +544,7 @@ describe('rewriteSessionFolder', () => {
         accountHome: home, sessionFolder: paths().folder, claudeVersion: '2.1.335', sendGateHolds: true, configFolders: { tab: '/Users/tester/.claude', personal: '/Users/tester/.claude' }, asks: { rules: buildAskRules([]), readGate: null },
         telemetry: { choice: 'cowork', sidecarPort: 51_002, token: tokens.telemetry }, ultracodeInSettings: args.ultracode === 'settings',
         autoMemoryDirectory: null, askFirst: false, editRules: NO_EDIT_RULES,
-        readFolders: [],
+        readFolders: [], refusedFolders: [],
       });
       expect(await rewriteSessionFolder(paths(), contents(tokens, 51_002, { settings }))).toEqual({ ok: true });
       expect(JSON.parse(await readFile(paths().settings, 'utf8')).ultracode === true).toBe(carried);

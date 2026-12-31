@@ -9,10 +9,12 @@ import { host as platformHost } from '../../../platform/host';
 import { FactorySignInProvider } from '../account/FactorySignIn';
 import { setFactoryServiceAnswering } from '../account/useFactoryAccount';
 import type {
-  CoordinatorLifecycle, FactoryCoordinator, FactoryCoordinatorStart, SendRecordRow, SessionEvent, ToolUsedData, TurnStartedData,
+  CoordinatorLifecycle, FactoryCoordinator, FactoryCoordinatorStart, SendRecordRow, SessionEvent, ToolUsedData, TurnStartedData, WorkItemMode,
 } from '../../../../shared/factory-contract';
 import type { CodexBundledModel, FactoryHealthBridge } from '../../../../shared/factory-cli';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
+import type { ClaudePermissionReading, CodexPermissionReading, PermissionReadRequest } from '../../../../shared/factory-permission';
+import { sharedTranslator } from '../../../lib/i18n';
 import type { FactorySendQueueBridge, ReturnedText, SendHoldReason, SendQueueSnapshot } from '../../../../shared/factory-send-queue';
 import { HubUsageContext, type HubUsageContextValue } from '../../lib/hubUsageContext';
 import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
@@ -35,15 +37,19 @@ import { readStartPrefill, StartRequestError } from '../start/startRequest';
 import type { WorkspaceRoute } from '../workspace/workspaceModel';
 import { WorkspaceViewShownContext } from '../workspace/workspaceViewContext';
 import { readCoordinator, startCoordinator, type CoordinatorStartAnswer } from './coordinatorApi';
+import { CoordinatorPage } from './CoordinatorPage';
 import { CoordinatorPanel, type CoordinatorPanelProps } from './CoordinatorPanel';
 import { heldCoordinatorStart, holdCoordinatorStart, releaseCoordinatorStart } from './heldStart';
 import { storeComposerPick } from './composerPick';
 import { bringCoordinator, bringCoordinatorWithNoClick, startAsCoordinatorBring, type NoClickBring } from './coordinatorOnStart';
 import { DEFAULT_START_PICK } from '../start/StartPicks';
+import { noteModePick, noteModeSetting } from '../start/useStartPrefill';
 
 const host = vi.hoisted(() => ({
   previewStoppedAgent: vi.fn(), promptStoppedCoordinator: vi.fn(), continueStoppedAgent: vi.fn(),
   supportsHostedClaude: vi.fn(), preflight: vi.fn(), projectChecks: vi.fn(), readMemory: vi.fn(), launch: vi.fn(), write: vi.fn(),
+  agentStatus: vi.fn(), onOpened: () => () => {}, onExit: () => () => {}, onData: () => () => {},
+  readPermission: vi.fn(), previewWorktree: vi.fn(), checkBranch: vi.fn(), heldSetup: vi.fn(),
 }));
 const fetchProject = vi.hoisted(() => vi.fn());
 /* No shell bridge unless a test gives one, as in the web build. */
@@ -66,7 +72,9 @@ vi.mock('./coordinatorApi', async importActual => ({
 }));
 vi.mock('../../lib/clipboard', async actual => ({ ...await actual<typeof import('../../lib/clipboard')>(), copyText: vi.fn() }));
 vi.mock('../inbox/useFactoryInbox', () => ({ useFactoryInbox: vi.fn() }));
-vi.mock('../asks/useFactoryAsks', () => ({ useFactoryAsks: vi.fn(), useFollowPart: vi.fn() }));
+vi.mock('../asks/useFactoryAsks', async actual => ({
+  ...await actual<typeof import('../asks/useFactoryAsks')>(), useFactoryAsks: vi.fn(), useFollowPart: vi.fn(),
+}));
 vi.mock('../agent/agentPage', async actual => ({
   ...await actual<typeof import('../agent/agentPage')>(), openFactoryAgentPage: vi.fn(), openFactoryAgentTerminal: vi.fn(),
 }));
@@ -104,11 +112,12 @@ function followStoreMoves(listener: () => void) {
 
 type CardHarness = 'claude_code' | 'codex_tab';
 /* The sidecar's opening for a start card's harness: the harness's own
-   defaults unless `fields` names a model and an effort. */
+   defaults unless `fields` names a model and an effort, in Manual unless
+   `mode` says otherwise. */
 function opening(harness: CardHarness, source: ResolvedStartPrefill['prefill_source'] = 'harness_default',
-  fields: { model: string | null; effort: string | null } = { model: null, effort: null }): ResolvedStartPrefill {
+  fields: { model: string | null; effort: string | null } = { model: null, effort: null }, mode: WorkItemMode = 'manual'): ResolvedStartPrefill {
   return { prefill_source: source, prefill: {
-    harness, launch_mode: harness === 'claude_code' ? 'own_login' : null, ...fields, ultracode: false, mode: 'manual',
+    harness, launch_mode: harness === 'claude_code' ? 'own_login' : null, ...fields, ultracode: false, mode,
   } };
 }
 
@@ -213,6 +222,8 @@ beforeEach(() => {
   host.preflight.mockResolvedValue([]);
   host.projectChecks.mockResolvedValue([]);
   host.readMemory.mockResolvedValue({ level: 'normal', swap: '' });
+  /* No permission settings read, so the start card names no mode, unless a test gives some. */
+  host.readPermission.mockResolvedValue(null);
   host.launch.mockResolvedValue(success);
   fetchProject.mockResolvedValue({ resources: [{ kind: 'repository', local_path: '/work/project' }] });
   health.bridge = null;
@@ -344,12 +355,13 @@ describe('with no coordinator', () => {
     render(<CoordinatorPanel {...props} />);
     expect(await screen.findByText('No coordinator yet.')).toBeVisible();
     expect(cardTitle()).toBeVisible();
-    expect(screen.getByText(/watches this project’s work items/)).toBeVisible();
+    expect(screen.getByText('It watches this project’s work items, answers your questions and proposes changes to them. '
+      + 'A proposal waits for your approval.')).toBeVisible();
     expect(screen.queryByRole('textbox', { name: /work item/i })).toBeNull();
     expect(readCoordinator).toHaveBeenCalledWith('p1', expect.any(AbortSignal));
     await waitFor(() => expect(startButton()).toBeEnabled());
 
-    /* The card holds its words alone, with no Not now, since every Cowork
+    /* The card holds words and no button, with no Not now, since every Cowork
        project has a coordinator. Start the coordinator stands in Send's
        place, in the composer's row with the picks, right under the card. */
     const card = cardTitle()!.closest('section')!;
@@ -918,6 +930,67 @@ it("keeps an ended coordinator's replies over the start card", async () => {
   expect(lines.compareDocumentPosition(cardTitle()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
+describe("the ended coordinator's Chat on its page", () => {
+  const ended = agent('coord-1', null, { name: 'alpha coordinator', flow_agent: 'coordinator', group: 'ended', state: 'done',
+    launched_at: '2026-12-04T11:00:00Z', launch_seq: 2, line_code: null });
+  const prompt = 'What is left on the retry?';
+
+  function page(listed: InboxSnapshot, route: WorkspaceRoute) {
+    const windowAsks = { ...asksState, answer: vi.fn(), undoRuleSave: vi.fn(), snapshot: listed, subscribeStoreMoved: followStoreMoves,
+      followPart: vi.fn(() => () => {}) };
+    const load = { snapshot: listed, loading: false, failed: false, stale: false, live: true, syncedAt: null, retry: vi.fn() };
+    return <CoordinatorPage {...props} route={route} active focused onOpenHarness={vi.fn()} onBack={vi.fn()} onOutcome={vi.fn()}
+      inbox={{ windowAsks, load, latest: [], asks: [], answer: windowAsks.answer }} />;
+  }
+
+  beforeEach(() => {
+    vi.mocked(readCoordinator).mockResolvedValue(none);
+    host.agentStatus.mockResolvedValue({ hosted: null, starting: false, restarted: true });
+  });
+
+  it.each(['claude_code', 'codex_tab'] as const)('shows the saved %s prompt on a Terminal link and on Open Chat', async harness => {
+    const listed = snapshot({ sessions: [{ ...ended, harness }] });
+    history({ events: [{ ...prompted(3, '2026-12-04T11:01:00Z', prompt, harness), partial_fields: ['prompt'] }] });
+    render(page(listed, { kind: 'coordinator', projectId: 'p1', section: 'terminal' }));
+    const checkChat = async () => {
+      await waitFor(() => expect(screen.getByText(prompt)).toBeVisible());
+      expect(useSessionEvents).toHaveBeenLastCalledWith('coord-1', { active: true, recordsDeleted: false, store: listed });
+      expect(screen.queryByRole('button', { name: 'Open Terminal' })).toBeNull();
+      expect(screen.getByText('Showing the first 8,192 characters of this prompt.')).toBeVisible();
+      expect(startButton()).toBeVisible();
+      expect(screen.getByPlaceholderText('Send starts the coordinator for alpha')).toBeVisible();
+    };
+    await checkChat();
+    await userEvent.click(screen.getByRole('tab', { name: 'Terminal' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Open Chat' }));
+    await checkChat();
+    expect(startCoordinator).not.toHaveBeenCalled();
+  });
+
+  it('drops the old history as soon as another coordinator owns the project, before its row arrives', async () => {
+    const route: WorkspaceRoute = { kind: 'coordinator', projectId: 'p1' };
+    history({ events: [prompted(3, '2026-12-04T11:01:00Z', prompt)] });
+    const view = render(page(snapshot({ sessions: [ended] }), route));
+    expect(await screen.findByText(prompt)).toBeVisible();
+    vi.mocked(readCoordinator).mockResolvedValue({ ...running, coordinator: { ...running.coordinator!, session_id: 'coord-2' } });
+    act(() => storeMoved?.());
+    await waitFor(() => expect(screen.queryByText(prompt)).toBeNull());
+    expect(screen.getByPlaceholderText('Ask the coordinator')).toBeVisible();
+    const replacement = agent('coord-2', null, { flow_agent: 'coordinator' });
+    history({ events: [{ ...prompted(5, '2026-12-04T11:06:00Z', 'Another prompt'), session_id: 'coord-2', partial_fields: ['prompt'] }] });
+    view.rerender(page(snapshot({ sessions: [ended, replacement] }), route));
+    expect(screen.getByText('Another prompt')).toBeVisible();
+    expect(useSessionEvents).toHaveBeenLastCalledWith('coord-2', expect.objectContaining({ active: true }));
+    expect(screen.getByRole('button', { name: 'Open Terminal' })).toBeVisible();
+  });
+
+  it('keeps the start card without reading deleted history', async () => {
+    render(page(snapshot({ sessions: [{ ...ended, records_deleted: true }] }), { kind: 'coordinator', projectId: 'p1' }));
+    expect(await screen.findByText('No coordinator yet.')).toBeVisible();
+    expect(useSessionEvents).not.toHaveBeenCalled();
+  });
+});
+
 describe("the coordinator's rule request", () => {
   const request = ask('rule/1', { kind: 'rule_proposal', session_id: 'coord-1', agent_name: 'alpha coordinator', summary: 'Remember a rule',
     answerable_in: ['inbox'], storeEpoch: 1, rules: [{ slot: 'rules', rule_kind: 'always', text: 'Log retries.', quote: 'please log each retry',
@@ -989,6 +1062,47 @@ describe("the coordinator's rule request", () => {
     expect(screen.queryByText(/^from /, { selector: '.factory-rule-item *' })).toBeNull();
     expect(screen.getAllByRole('button', { name: 'Save selected' })).toHaveLength(1);
   });
+});
+
+/* A coordinator proposed the agent that a hand-off waits to start. The hand-off's
+   own card shows elsewhere, and the proposal's Start here answers it. */
+describe("the coordinator's proposal of a later agent", () => {
+  it("starts through the open hand-off, and asks the store for its work item's repositories", async () => {
+    vi.mocked(readCoordinator).mockResolvedValue(running);
+    const proposal = { flow_agent: 'build' as const, harness: 'claude_code' as const, launch_mode: 'own_login' as const, model: null, effort: null, ultracode: false,
+      start_line: 'Build the export.', proposed_by_session_id: 'coord-1', proposed_by_name: 'alpha coordinator' };
+    const next = ask('next', { kind: 'next_agent', session_id: 'plan-1', work_item_id: workItemUuid(12), opened_seq: 12, storeEpoch: 1,
+      handoff: { kind: 'next', flow_agent: 'start_work', report_written: true }, proposal: { ...proposal, proposed_by_session_id: null, proposed_by_name: null } });
+    asksState.asks = [ask('proposed', { kind: 'next_agent', session_id: 'coord-1', work_item_id: workItemUuid(12), opened_seq: 30, storeEpoch: 1, proposal }), next];
+    host.readPermission.mockResolvedValue(null);
+    host.previewWorktree.mockResolvedValue({ kind: 'unreachable' });
+    host.checkBranch.mockResolvedValue({ ok: false, error: 'unavailable' });
+    host.heldSetup.mockResolvedValue(null);
+    const followPart = vi.fn(() => () => {});
+    const inbox = snapshot({ sessions: [agent('coord-1', null, { flow_agent: 'coordinator' })], work_items: [workItem(12)] });
+    vi.mocked(useFactoryAsks).mockImplementation(() => ({
+      ...asksState, loading: false, answer: vi.fn(), undoRuleSave: vi.fn(), snapshot: inbox, syncedAt: null, fileRead: 0, libraryWrites: { workItems: new Map(), pages: new Map() },
+      streamOpens: 0, retry: vi.fn(), followUsage: vi.fn(() => () => {}), followPart, live: true, epoch: inbox.epoch, workItemChanges: new WorkItemFrameCounter(),
+      subscribeStoreMoved: followStoreMoves,
+    }));
+    render(<CoordinatorPanel {...props} />);
+    await waitFor(() => expect(document.querySelector('[data-factory-ask="proposed"]')).not.toBeNull());
+    expect(useFollowPart).toHaveBeenLastCalledWith(followPart, 'repositories', true);
+    expect(document.querySelector('[data-factory-ask="next"]')).toBeNull();
+    expect(screen.queryByText('Start turns on once the work item’s current agent hands off to Build.')).toBeNull();
+  });
+});
+
+/* The checks the sign-off shows of the next agent's start read its work
+   item's repositories, which a lean read leaves out. */
+it("asks the store for the repositories while a sign-off in its chat starts the next agent", async () => {
+  vi.mocked(readCoordinator).mockResolvedValue(running);
+  asksState.asks = [ask('sign-off', { kind: 'sign_off', session_id: 'coord-1', opened_seq: 7,
+    handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: true,
+      then: { next_agent: 'build', goes_on: null, next_pick: null, send_back_to: 'start_work' } } })];
+  render(<CoordinatorPanel {...props} />);
+  expect(await screen.findByRole('button', { name: 'Start build' })).toBeVisible();
+  expect(useFollowPart).toHaveBeenLastCalledWith(expect.any(Function), 'repositories', true);
 });
 
 describe("the coordinator's change card", () => {
@@ -2083,11 +2197,12 @@ describe("the start card's picks", () => {
       codexModels: async () => ({ kind: 'models', models }),
     };
   }
-  /* The sidecar recommends a pick for each harness. */
-  function recommends() {
+  /* The sidecar recommends a pick for each harness, and answers `mode` for
+     the project's next work item with no kind. */
+  function recommends(mode: WorkItemMode = 'manual') {
     vi.mocked(readStartPrefill).mockImplementation(async (_project, _kind, _signal, harness) => {
       const asked = harness === 'codex_tab' ? harness : 'claude_code';
-      return opening(asked, 'recommended', RECOMMENDED[asked]);
+      return opening(asked, 'recommended', RECOMMENDED[asked], mode);
     });
   }
   /* The model and effort the picks show; a model that takes no level shows no effort. */
@@ -2118,11 +2233,13 @@ describe("the start card's picks", () => {
   it('opens on the recommended pick for Claude on both paths, and starts on it', async () => {
     await opened();
     await waitFor(() => expect(shown()).toEqual(['Claude · your sign-in', 'Opus 5.5', 'High']));
-    expect(readStartPrefill).toHaveBeenCalledExactlyOnceWith('p1', null, expect.any(AbortSignal), 'claude_code');
+    /* One read for the picks, and one for the mode the card names. */
+    const read = ['p1', null, expect.any(AbortSignal), 'claude_code'];
+    expect(vi.mocked(readStartPrefill).mock.calls).toEqual([read, read]);
     await switchTo('Claude · MindsHub');
     expect(shown()).toEqual(['Claude · MindsHub', 'Opus 5.5', 'High']);
     /* Both Claude paths run one harness, so the change reads nothing again. */
-    expect(readStartPrefill).toHaveBeenCalledOnce();
+    expect(readStartPrefill).toHaveBeenCalledTimes(2);
     await switchTo('Claude · your sign-in');
     await waitFor(() => expect(startButton()).toBeEnabled());
     await userEvent.click(startButton());
@@ -2146,7 +2263,7 @@ describe("the start card's picks", () => {
   it("opens on the user's saved default as the sidecar answers it, a model outside the menu included", async () => {
     vi.mocked(readStartPrefill).mockResolvedValue(opening('claude_code', 'user_default', { model: 'claude-fable-5-2', effort: null }));
     await opened();
-    await waitFor(() => expect(shown()).toEqual(['Claude · your sign-in', 'Fable 5.2', null]));
+    await waitFor(() => expect(shown()).toEqual(['Claude · your sign-in', 'Fable 5.2', 'Effort']));
   });
 
   it("takes the new harness's recommendation on a change of harness while the picks are untouched", async () => {
@@ -2161,9 +2278,9 @@ describe("the start card's picks", () => {
   it("keeps the user's model on a change to a path that offers it, and takes the recommendation on one that doesn't", async () => {
     await opened();
     await waitFor(() => expect(shown()).toEqual(['Claude · your sign-in', 'Opus 5.5', 'High']));
-    await pickModel('Haiku 5.5');
+    await pickModel('Haiku');
     /* Haiku takes no High, so its effort is Haiku's own. */
-    expect(shown()).toEqual(['Claude · your sign-in', 'Haiku 5.5', 'Effort']);
+    expect(shown()).toEqual(['Claude · your sign-in', 'Haiku', null]);
     await switchTo('Claude · MindsHub');
     expect(shown()).toEqual(['Claude · MindsHub', 'Haiku 5.5', 'Effort']);
     /* Codex lists no Haiku, so the card opens on Codex's recommendation. */
@@ -2181,8 +2298,8 @@ describe("the start card's picks", () => {
     vi.mocked(readStartPrefill).mockClear();
     const second = await opened();
     expect(shown()).toEqual(['Claude · your sign-in', 'Opus 5.5', 'Low']);
-    /* The user's own pick reads no opening. */
-    expect(readStartPrefill).not.toHaveBeenCalled();
+    /* The user's own pick reads no opening: the one read is for the mode the card names. */
+    expect(readStartPrefill).toHaveBeenCalledOnce();
     await userEvent.click(startButton());
     await waitFor(() => expect(startCoordinator).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
       pick: { model: 'claude-opus-5-5', effort: 'low', ultracode: false },
@@ -2226,14 +2343,16 @@ describe("the start card's picks", () => {
     await opened();
     expect(shown()).toEqual(['Claude · your sign-in', 'Haiku 5.5', 'Low']);
     expect(screen.getByRole('combobox', { name: 'Model' })).toBeDisabled();
-    expect(readStartPrefill).not.toHaveBeenCalled();
+    /* The one read is for the mode the card names. */
+    expect(readStartPrefill).toHaveBeenCalledOnce();
     /* The go is used or refused elsewhere, and the card opens as untouched. */
     act(() => releaseCoordinatorStart('p1', 'box-ask'));
   });
 
   it("shows the harness's own default where the catalog lists no Claude model, as offline", async () => {
     await opened({});
-    await waitFor(() => expect(readStartPrefill).toHaveBeenCalledOnce());
+    /* The picks' read, and the read for the mode the card names. */
+    await waitFor(() => expect(readStartPrefill).toHaveBeenCalledTimes(2));
     await settle();
     expect(shown()).toEqual(['Claude · your sign-in', 'Model', 'Effort']);
     await userEvent.click(startButton());
@@ -2267,7 +2386,7 @@ describe("the start card's picks", () => {
   it("leaves the harness's own default, with Start usable, when the read fails", async () => {
     vi.mocked(readStartPrefill).mockRejectedValue(new StartRequestError('Couldn’t load the starting picks.'));
     await opened();
-    await waitFor(() => expect(readStartPrefill).toHaveBeenCalledOnce());
+    await waitFor(() => expect(readStartPrefill).toHaveBeenCalledTimes(2));
     await settle();
     expect(shown()).toEqual(['Claude · your sign-in', 'Model', 'Effort']);
     expect(screen.queryByText('Couldn’t load the starting picks.')).toBeNull();
@@ -2288,14 +2407,14 @@ describe("the start card's picks", () => {
   });
 
   it('drops a late answer for a harness the user already left', async () => {
-    let answerClaude!: (answer: ResolvedStartPrefill) => void;
+    const answerClaude: ((answer: ResolvedStartPrefill) => void)[] = [];
     vi.mocked(readStartPrefill).mockImplementation((_project, _kind, _signal, harness) => harness === 'codex_tab'
       ? Promise.resolve(opening('codex_tab', 'recommended', RECOMMENDED.codex_tab))
-      : new Promise(resolve => { answerClaude = resolve; }));
+      : new Promise(resolve => { answerClaude.push(resolve); }));
     await opened();
     await switchTo('Codex');
     await waitFor(() => expect(shown()).toEqual(['Codex · your sign-in', 'GPT-6.1-Sol', 'Medium']));
-    await act(async () => answerClaude(opening('claude_code', 'recommended', RECOMMENDED.claude_code)));
+    await act(async () => answerClaude.forEach(answer => answer(opening('claude_code', 'recommended', RECOMMENDED.claude_code))));
     await settle();
     expect(shown()).toEqual(['Codex · your sign-in', 'GPT-6.1-Sol', 'Medium']);
   });
@@ -2317,5 +2436,173 @@ describe("the start card's picks", () => {
     await userEvent.click(startButton());
     await runs();
     expect(picks()).toEqual(['Opus 5.5', 'High']);
+  });
+
+  /* The card says how its coordinator starts in the words of a work item's
+     agent card: the Mode the project's next work item with no kind starts in,
+     on the pick the composer shows. */
+  describe('and how the card says the coordinator starts', () => {
+    const claudeReading = (fields: Partial<ClaudePermissionReading> = {}): ClaudePermissionReading => ({
+      harness: 'claude_code', unreadable: null, autoModeDisabled: false, configDirFromEnv: false, ...fields,
+    });
+    const codexReading = (fields: Partial<CodexPermissionReading> = {}): CodexPermissionReading => ({
+      harness: 'codex_tab', approvalPolicy: null, sandboxMode: null, defaultPermissions: null, unknown: null, adminFile: null, managed: null,
+      configFile: '/Users/dev/.codex/config.toml', codexHomeFromEnv: false, ...fields,
+    });
+    /* The settings files each harness's read answers. */
+    function settingsRead(claude = claudeReading(), codex = codexReading()) {
+      host.readPermission.mockImplementation(async ({ harness }: PermissionReadRequest) => harness === 'codex_tab' ? codex : claude);
+    }
+    const words = sharedTranslator('factory');
+    const line = (key: 'autoModeClaude' | 'askInInboxClaude' | 'codexAsks') => words('permission.' + key, { agent: 'Coordinator' });
+    /* The card's whole line, or null while it shows none. */
+    const says = () => cardTitle()!.closest('section')!.querySelector('[data-factory-permission]')?.textContent ?? null;
+
+    beforeEach(() => settingsRead());
+
+    it.each([
+      { name: 'auto mode in Auto', mode: 'auto', fields: {}, key: 'autoModeClaude' },
+      { name: 'Inbox asks in Manual', mode: 'manual', fields: {}, key: 'askInInboxClaude' },
+      { name: 'Inbox asks in Auto where a settings file turns auto mode off', mode: 'auto', fields: { autoModeDisabled: true }, key: 'askInInboxClaude' },
+    ] as const)('names $name on Claude Code', async ({ mode, fields, key }) => {
+      recommends(mode);
+      settingsRead(claudeReading(fields));
+      await opened();
+      await waitFor(() => expect(says()).toBe(line(key)));
+      expect(host.readPermission).toHaveBeenLastCalledWith({ harness: 'claude_code', workingFolder: null, baseRef: null });
+    });
+
+    it.each([
+      { model: 'claude-haiku-4-5', key: 'askInInboxClaude' }, { model: 'claude-opus-5-5', key: 'autoModeClaude' },
+    ] as const)('goes by the model the user picked in Auto: $model', async ({ model, key }) => {
+      recommends('auto');
+      storeComposerPick(props.storeKey, props.projectId, { pick: { ...DEFAULT_START_PICK, model }, own: true });
+      await opened();
+      await waitFor(() => expect(says()).toBe(line(key)));
+    });
+
+    it.each(['manual', 'auto'] as const)('says a Codex coordinator asks in the Inbox, with the project in %s', async mode => {
+      recommends(mode);
+      await opened();
+      await switchTo('Codex');
+      await waitFor(() => expect(says()).toBe(line('codexAsks')));
+    });
+
+    it('names no mode while the read runs, and names it once the read answers', async () => {
+      const answers: ((answer: ResolvedStartPrefill) => void)[] = [];
+      vi.mocked(readStartPrefill).mockImplementation(() => new Promise(resolve => { answers.push(resolve); }));
+      await opened();
+      await waitFor(() => expect(host.readPermission).toHaveBeenCalled());
+      await settle();
+      expect(says()).toBeNull();
+      await act(async () => answers.forEach(answer => answer(opening('claude_code', 'harness_default', undefined, 'auto'))));
+      await waitFor(() => expect(says()).toBe(line('autoModeClaude')));
+    });
+
+    it('names no mode after the read fails, and names it once Factory’s access comes back', async () => {
+      vi.mocked(readStartPrefill).mockRejectedValue(new StartRequestError('Couldn’t load the starting picks.'));
+      await opened();
+      await waitFor(() => expect(host.readPermission).toHaveBeenCalled());
+      await settle();
+      expect(says()).toBeNull();
+      recommends('auto');
+      act(() => { setFactoryServiceAnswering(false); setFactoryServiceAnswering(true); });
+      await waitFor(() => expect(says()).toBe(line('autoModeClaude')));
+    });
+
+    /* The sidecar's next answers carry another model too, which the picks
+       would show if they read again. */
+    it('follows a Mode pick and a save of the setting, and leaves the picks as they are', async () => {
+      const answers = (model: string, mode: WorkItemMode) => vi.mocked(readStartPrefill)
+        .mockResolvedValue(opening('claude_code', 'user_default', { model, effort: null }, mode));
+      answers('claude-opus-5-5', 'manual');
+      await opened();
+      const held = ['Claude · your sign-in', 'Opus 5.5', 'Effort'];
+      await waitFor(() => expect(shown()).toEqual(held));
+      await waitFor(() => expect(says()).toBe(line('askInInboxClaude')));
+      answers('claude-fable-5-2', 'auto');
+      act(() => noteModePick(props.projectId));
+      expect(shown()).toEqual(held);
+      await waitFor(() => expect(says()).toBe(line('autoModeClaude')));
+      expect(shown()).toEqual(held);
+      answers('claude-fable-5-2', 'manual');
+      act(() => noteModeSetting());
+      expect(shown()).toEqual(held);
+      await waitFor(() => expect(says()).toBe(line('askInInboxClaude')));
+      expect(shown()).toEqual(held);
+    });
+
+    const unread = claudeReading({ unreadable: { scope: 'user', problem: 'not_json' } });
+    const UNREAD_ROW = /^Permissions: unknown, since ~\/\.claude\/settings\.json/;
+
+    /* The launcher refuses this file only after the worktrees exist, and no
+       launch check names it before. */
+    it('names a settings file it can’t read, and keeps Start off until the file reads', async () => {
+      settingsRead(unread);
+      render(<CoordinatorPanel {...props} {...catalog} />);
+      await waitFor(() => expect(says()).toMatch(UNREAD_ROW));
+      expect(startButton()).toBeDisabled();
+      settingsRead();
+      act(() => { window.dispatchEvent(new Event('focus')); });
+      await waitFor(() => expect(startButton()).toBeEnabled());
+      expect(says()).toBe(line('askInInboxClaude'));
+    });
+
+    it('names that file with no mode after the read of the mode fails', async () => {
+      vi.mocked(readStartPrefill).mockRejectedValue(new StartRequestError('Couldn’t load the starting picks.'));
+      settingsRead(unread);
+      render(<CoordinatorPanel {...props} {...catalog} />);
+      await waitFor(() => expect(says()).toMatch(UNREAD_ROW));
+      expect(says()).not.toContain('Coordinator starts');
+      expect(startButton()).toBeDisabled();
+    });
+
+    /* The user's own config.toml holds the setting. The launch check names it
+       only where the Project's checkouts settle on it. */
+    describe('and Codex no longer supports a setting', () => {
+      const retired: LaunchCheck = { code: 'codex_config_retired_setting', level: 'refusal',
+        detail: { file: '/Users/dev/.codex/config.toml', key: 'approval_policy', setting: 'approval_policy = "untrusted"', fix: 'remove' } };
+      /* Holds each Codex launch check read until the test answers it. */
+      let answer: (checks: LaunchCheck[]) => Promise<void>;
+      const codexRead = () => waitFor(() =>
+        expect(host.readPermission).toHaveBeenCalledWith(expect.objectContaining({ harness: 'codex_tab' })));
+
+      beforeEach(async () => {
+        const held: ((checks: LaunchCheck[]) => void)[] = [];
+        answer = async checks => {
+          await waitFor(() => expect(held.length).toBeGreaterThan(0));
+          await act(async () => held.splice(0).forEach(resolve => resolve(checks)));
+        };
+        host.preflight.mockImplementation((harness?: string) => harness === 'codex_tab'
+          ? new Promise(resolve => { held.push(resolve); }) : Promise.resolve([]));
+        settingsRead(claudeReading(), codexReading({ approvalPolicy: 'untrusted' }));
+        await opened();
+        await switchTo('Codex');
+        await codexRead();
+        await settle();
+      });
+
+      it('leaves it to the launch check that names it, also while the checks are read', async () => {
+        expect(says()).toBeNull();
+        await answer([retired]);
+        expect(await screen.findByText(/sets approval_policy = "untrusted", which Codex no longer supports/)).toBeVisible();
+        expect(says()).toBeNull();
+        act(() => { window.dispatchEvent(new Event('focus')); });
+        await settle();
+        expect(says()).toBeNull();
+        await answer([retired]);
+        expect(says()).toBeNull();
+      });
+
+      it('names it where no launch check does, also while the checks are read again', async () => {
+        await answer([]);
+        await waitFor(() => expect(says()).toContain('approval_policy = "untrusted"'));
+        act(() => { window.dispatchEvent(new Event('focus')); });
+        await settle();
+        expect(says()).toContain('approval_policy = "untrusted"');
+        await answer([]);
+        expect(says()).toContain('approval_policy = "untrusted"');
+      });
+    });
   });
 });

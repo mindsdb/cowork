@@ -288,6 +288,7 @@
       }
     },
     "reconnecting": "Trying to reconnect",
+    "gettingUpdates": "Getting the latest updates",
     "reconnectIn": "Couldn’t reach the task. Trying again in {seconds, plural, one {# second} other {# seconds}}.",
     "reconnectNow": "Try now",
     "nextSteps": {
@@ -421,6 +422,19 @@
       "handedBack": "Handed back — continued",
       "stopped": "Hand-over stopped",
       "ended": "Hand-over ended"
+    },
+    "rows": {
+      "length": "Length",
+      "look": "Look",
+      "shape": "Shape",
+      "sound": "Sound",
+      "music": "Music",
+      "voice": "Voice",
+      "pace": "Pace",
+      "language": "Language",
+      "quality": "Quality",
+      "several": "{row} (choose one or more)",
+      "more": "More options"
     }
   },
   "codingTerminal": {
@@ -494,7 +508,8 @@
     "artifactBadge": "artifact",
     "skillBadge": "skill",
     "stepFailed": "Failed",
-    "stepRecovered": "Ended with an error"
+    "stepRecovered": "Ended with an error",
+    "sourcesCount": "{count, plural, one {# source} other {# sources}}"
   },
   "phaseProgress": {
     "thinking": {
@@ -572,6 +587,28 @@
     "openStep": "Open step",
     "ariaLabel": "{figure}, {state}",
     "popoverTitle": "Where {figure} came from"
+  },
+  "evidence": {
+    "title": "Evidence · {count, plural, one {# source} other {# sources}}",
+    "foundSoFar": "Found so far",
+    "cited": "cited",
+    "show": "Show evidence",
+    "hide": "Hide evidence",
+    "quote": "“{quote}”",
+    "open": "Open ↗",
+    "citationLabel": "Source {n}: {site}",
+    "searching": "Searching the web…",
+    "searchingFor": "Searching the web for “{query}”…",
+    "more": "+{count} more"
+  },
+  "sources": {
+    "summary": "Sources · {cited} cited · {more} more",
+    "summaryCited": "Sources · {cited} cited",
+    "summaryNone": "Sources · {count, plural, one {# source} other {# sources}}",
+    "alsoConsulted": "Also consulted",
+    "show": "Show sources",
+    "hide": "Hide sources",
+    "stepMore": "+{count}"
   },
   "markdown": {
     "artifactLocalLinkTitle": "This file is in the Artifacts panel — open or download it there",
@@ -829,6 +866,7 @@
   },
   "browser": {
     "close": "Close browser",
+    "resize": "Resize the browser",
     "shared": "Browser mode",
     "title": "Browser",
     "unreachable": "The browser isn't reachable",
@@ -877,6 +915,7 @@
     "done": "Done",
     "takeOver": "Take over",
     "newTab": "New tab",
+    "closeTab": "Close {tab}",
     "closedTitle": "This task's browser is closed",
     "closedDescription": "{agent} opens it again when it needs it.",
     "squeezed": "Make the window bigger to see the page",
@@ -925,6 +964,7 @@
       "thisTask": "This task",
       "held": "You have this browser: its tabs show when you hand it back.",
       "showing": "Showing",
+      "closeTab": "Close a tab (saved for later)",
       "closeOthers": "{count, plural, one {Close the other tab (saved for later)} other {Close the other # tabs (saved for later)}}",
       "noneMine": "No browser open for this task.",
       "reopen": "Reopen {tab}",
@@ -981,7 +1021,13 @@
     "stopListening": "Stop listening and end the call",
     "tapForUpdate": "Tap for a spoken update",
     "activityStep": "Now: {step}",
-    "activityRequest": "On it: {request}"
+    "activityRequest": "On it: {request}",
+    "relayFallback": "The ElevenLabs voice isn't responding, so this call continues in a GPT-Live voice.",
+    "librarySubtitle": "Play a sample, then pick the voice calls speak in.",
+    "groupGptLive": "GPT-Live",
+    "groupElevenLabs": "ElevenLabs",
+    "moreVoices": "More voices…",
+    "relayFallbackFunds": "Your balance is low, so this call continues in a GPT-Live voice."
   },
   "connectorDraft": {
     "notSaved": "Connector template · not saved",
@@ -1080,5 +1126,26 @@
     "tierAct": "On screen",
     "tierThink": "From the screen",
     "tierAgent": "With {agent}"
+  },
+  "voices": {
+    "playSample": "Play a sample of {name}",
+    "stopSample": "Stop the sample of {name}",
+    "sampleFailed": "The sample couldn't play",
+    "libraryTitle": "Voices",
+    "librarySubtitle": "Play a sample, then pick one. It becomes your default voice.",
+    "search": "Search voices",
+    "language": "Language",
+    "accent": "Accent",
+    "gender": "Gender",
+    "any": "Any",
+    "loadFailed": "The voice list couldn't load. Try again in a moment.",
+    "loading": "Loading voices",
+    "none": "No voice matches.",
+    "cancel": "Cancel",
+    "use": "Use {name}",
+    "choose": "Choose a voice",
+    "more": "More voices",
+    "answer": "Use the voice {name} ({id})",
+    "previewUnavailable": "Preview unavailable"
   }
 }

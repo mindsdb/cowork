@@ -161,6 +161,17 @@ describe('FactorySideBar', () => {
     expect(rule('.factory-sidebar__scroll')).toMatch(/min-height: 0/);
   });
 
+  it('keeps 10px between New and the Inbox row, and leaves Cowork’s own New task as it is', () => {
+    renderSideBar({ onStartWork: vi.fn() });
+    const wrap = screen.getByRole('button', { name: /New work item/ }).parentElement;
+    expect(wrap).toHaveClass('anton-sidebar__cta-wrap');
+    expect(wrap?.nextElementSibling).toContainElement(screen.getByRole('button', { name: 'Inbox' }));
+    const css = (file: string) => readFileSync(resolve(process.cwd(), 'src/renderer/cowork', file), 'utf8');
+    expect(css('factory/workspace/factory-workspace.css'))
+      .toMatch(/\.factory-sidebar \.anton-sidebar__cta-wrap \{\s*padding-bottom: 10px;\s*\}/);
+    expect(css('styles/globals.css')).toContain('.anton-sidebar__cta-wrap { padding: 2px 10px 1px; }');
+  });
+
   it('lets a view mark its row open only on one of its pages', () => {
     renderSideBar({ view: 'inbox', views: { inbox: <div /> }, rowActive: { inbox: false } });
     expect(screen.getByRole('button', { name: 'Inbox' })).not.toHaveAttribute('aria-current');

@@ -455,6 +455,7 @@ describe('New and reminded entries', () => {
         unread_params: { agent: 'build', target: 'docs', folder: '/Users/me/code/cowork/docs', inside: 'mindsdb/cowork' } },
       { entry_key: workItemUuid(5), last_read_seq: 0, marked_seq: 9, unread_reason: 'ask.skill_stop', unread_params: { agent: 'build', step: 'Design' } },
       { entry_key: workItemUuid(6), last_read_seq: 0, marked_seq: 9, unread_reason: 'ask.skill_stop', unread_params: { agent: 'build', step: null } },
+      { entry_key: workItemUuid(7), last_read_seq: 0, marked_seq: 9, unread_reason: 'stopped_by', unread_params: { agent: 'build', stopped_by: 'u2' } },
     ] });
     expect(parsed.unread).toEqual([
       { entry_key: workItemUuid(1), last_read_seq: 2, marked_seq: 7, unread_reason: 'ask.permission.command',
@@ -466,6 +467,7 @@ describe('New and reminded entries', () => {
         unread_params: { agent: 'build', target: 'docs', folder: '/Users/me/code/cowork/docs', inside: 'mindsdb/cowork' } },
       { entry_key: workItemUuid(5), last_read_seq: 0, marked_seq: 9, unread_reason: 'ask.skill_stop', unread_params: { agent: 'build', step: 'Design' } },
       { entry_key: workItemUuid(6), last_read_seq: 0, marked_seq: 9, unread_reason: 'ask.skill_stop', unread_params: { agent: 'build' } },
+      { entry_key: workItemUuid(7), last_read_seq: 0, marked_seq: 9, unread_reason: 'stopped_by', unread_params: { agent: 'build', stopped_by: 'u2' } },
     ]);
     expect(parseInboxSnapshot({ epoch: 1, as_of_seq: 9 }).unread).toEqual([]);
     expect(() => parseInboxSnapshot({ epoch: 1, as_of_seq: 9, unread: [{ entry_key: workItemUuid(1), last_read_seq: -1, marked_seq: 2 }] }))
@@ -620,6 +622,35 @@ describe('the snapshot', () => {
     expect(read(null, null).work_items[0].parts[0].failure).toBeNull();
     expect(() => read(7, null)).toThrow(MalformedBody);
     expect(() => read(null, 7)).toThrow(MalformedBody);
+  });
+
+  it('reads where a sub-session came from and what it reported, and neither on any other agent', () => {
+    const read = (fields: Record<string, unknown>) => parseInboxSnapshot({
+      epoch: 1, as_of_seq: 3, sessions: [{ ...agent('s1', null), ...fields }],
+    }).sessions[0];
+    const link = { parent_session_id: 'b1', root_agent: 'build', numbers: [1, 2], fork_of: null, may_write: true };
+    const sent = { asked_at: '2026-12-29T19:00:00Z', to: 'findings', arrived_at: null };
+    expect(read({ sub_session: link, sub_session_report: { ...sent, mail_id: null } })).toMatchObject({ sub_session: link, sub_session_report: sent });
+    expect(read({})).not.toHaveProperty('sub_session');
+    expect(read({})).not.toHaveProperty('sub_session_report');
+    for (const wrong of [{ numbers: [] }, { numbers: [0] }, { root_agent: 'sub_session' }, { may_write: null }]) {
+      expect(() => read({ sub_session: { ...link, ...wrong } })).toThrow(MalformedBody);
+    }
+    expect(() => read({ sub_session_report: { ...sent, to: 'nobody' } })).toThrow(MalformedBody);
+  });
+
+  it('drops a session whose start failed once another start takes its number', () => {
+    const start = (id: string, minute: number, fields: Partial<InboxAgent>) => ({
+      ...agent(id, workItemUuid(1)), flow_agent: 'sub_session', launched_at: `2026-12-29T19:0${minute}:00Z`,
+      sub_session: { parent_session_id: 'b1', root_agent: 'build', numbers: [1, 2], fork_of: null, may_write: true }, ...fields,
+    });
+    const failed = { state: 'failed', group: 'stopped', conversation_count: 0 } as const;
+    const shown = (...sessions: unknown[]) => parseInboxSnapshot({ epoch: 1, as_of_seq: 3, sessions }).sessions.map(row => row.session_id);
+    expect(shown(start('first', 1, failed))).toEqual(['first']);
+    expect(shown(start('first', 1, failed), start('second', 2, failed))).toEqual(['second']);
+    expect(shown(start('first', 1, failed), start('second', 2, {}))).toEqual(['second']);
+    /* It failed after it had started, so its work is its own. */
+    expect(shown(start('first', 1, { ...failed, conversation_count: 1 }), start('second', 2, {}))).toEqual(['first', 'second']);
   });
 
   it('reads the stops approved in the attempts an agent continues, and none where the sidecar sends none', () => {
@@ -1302,6 +1333,18 @@ describe("the asks an agent's page shows above its Terminal", () => {
     ], { ...scope, agent: codexAgent, showsPrompts: true, hostedClaude: false });
     expect(prompts.map(row => row.ask_id)).toEqual(['held', 'tab-only', 'plan-mode']);
     expect(cards.map(row => row.ask_id)).toEqual(['held', 'tab-only', 'plan-mode', 'sign-off']);
+  });
+
+  /* The window can draw the close and the reopen of such an ask one at a time. */
+  it("keeps the next agent's hand-off between the close and the reopen that a change of repositories makes, and no longer", () => {
+    const next = own('next', { kind: 'next_agent', handoff: { ...handoff, kind: 'next' }, opened_seq: 12 });
+    const closed = { ...next, state: 'withdrawn' as const, withdrawal_reason: 'repositories_changed' };
+    const reopened = { ...next, opened_seq: 13 };
+    const shown = (...rows: Parameters<typeof agentPageAsks>[0]) => agentPageAsks(rows, scope).cards;
+    expect(shown(closed)).toEqual([closed]);
+    expect(shown(closed, reopened)).toEqual([reopened]);
+    expect(shown(closed, { ...reopened, state: 'answered' })).toEqual([]);
+    expect(shown({ ...closed, withdrawal_reason: 'work_item_closed' })).toEqual([]);
   });
 
   it('keeps only open sign-offs of this agent, work item and project, even without a hand-off', () => {

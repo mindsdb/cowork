@@ -16,11 +16,13 @@ import { ReclaimWorktree, useWorktreeAuthority } from '../start/WorktreeCheck';
 import { writesCode } from '../../../../shared/factory-worktree';
 import { acceptedAntonTrayTurns } from './antonTrayTurns';
 import { startLineNote } from './chatModel';
-import { CoworkLine } from './CoworkLine';
+import { sessionStartText } from '../subSessions/sessionStart';
+import { SessionStartLine } from '../subSessions/SessionStartLine';
 import {
   composerTextChanged, holdsReopenDraft, reopenSendFailure, sendTrayReopenDraft, trayReopenDraft, unbindTrayReopenDraft, useTrayReopenDraft,
   useTrayReopenReleased,
 } from '../library/trayReopenDrafts';
+import './factory-chat.css';
 
 function streamingMessage(state) {
   return { role: '_streaming', content: answerBody(state), _roundText: roundText(state),
@@ -288,7 +290,7 @@ export function AntonAgentChat({ sessionId, projectId, active, ended, stopped, o
   }
   const project = task && { id: projectId, name: task.projectName, path: task.projectPath };
   const selected = pick ?? { harness: 'anton', model: task?.model ?? null, effort: task?.reasoningEffort ?? null, ultracode: false };
-  return <section className="flex min-h-0 flex-1 flex-col" aria-label={name}>
+  return <section className="factory-chat flex min-h-0 flex-1 flex-col" aria-label={name}>
     {error && <Alert role="alert" variant="danger" className="mx-[22px] mt-3" actions={phase === 'missing' && onOpenWorkItem
       ? <Button size="sm" onClick={onOpenWorkItem}>{t('handoff.openWorkItem')}</Button>
       : <Button size="sm" onClick={() => setRetry(n => n + 1)}>{t('startBox.retry')}</Button>}>{error}</Alert>}
@@ -300,9 +302,11 @@ export function AntonAgentChat({ sessionId, projectId, active, ended, stopped, o
     </Alert>}
     {task && <ChatView pane task={task} project={project} agentLabel={name} projectedQuestionIds={projectedQuestionIds}
       onLoadEarlierMessages={loadEarlier} loadingEarlierMessages={loadingEarlier} worktreeSessionId={sessionId}
-      renderStartLine={line => <CoworkLine line="start_line" agentName={name} text={startLineNote(line)} />} />}
-    {writing && !ended && <ReclaimWorktree sessionId={sessionId} name={name} call={authority.call} refresh={authority.refresh} />}
-    {task && (!ended || reopenDraft || (reopenShown && !released)) && <div className="mx-4 mb-3 [--composer-max-width:100%]">
+      renderStartLine={line => <SessionStartLine sessionId={sessionId} agentName={name} start={sessionStartText(line)} text={startLineNote(line)} />} />}
+    {writing && !ended && <div className="chat-column">
+      <ReclaimWorktree sessionId={sessionId} name={name} call={authority.call} refresh={authority.refresh} />
+    </div>}
+    {task && (!ended || reopenDraft || (reopenShown && !released)) && <div className="chat-column pt-2 pb-[var(--factory-chat-foot)] [--composer-max-width:100%]">
       <Composer conversationId={sessionId} draftKey={sessionId} project={project} hideMeta hideUsage
         prefill={reopenDraft && { text: reopenDraft.text, bump: reopenDraft.serial }}
         onValueChange={value => composerTextChanged(sessionId, value)}

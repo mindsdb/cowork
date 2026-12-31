@@ -38,17 +38,17 @@ The screenshots mark each control you use with an amber ring and a number, in th
 ## What you need
 
 - **A Mac with Apple silicon.** Factory's agents run in terminal tabs that need one. On any other computer, Start stays off with "Terminal tabs need a Mac with Apple silicon".
-- **Claude Code**, installed, signed in, and on your shell's `PATH`. In a new terminal, `claude --version` prints its version. Use version 2.1.337 or later, since Cowork follows older versions less fully. Factory's Claude agents run your own Claude Code, on your own plan. Factory starts each one in Claude Code's default permission mode, so its permission asks come to Factory's Inbox, and your Claude Code settings stay as you set them.
+- **Claude Code**, installed, signed in, and on your shell's `PATH`. In a new terminal, `claude --version` prints its version. Use version 2.1.337 or later, since Cowork follows older versions less fully. Factory's Claude agents run your own Claude Code, on your own plan. A work item's **Mode** says how Factory starts each one. **Manual** starts it in Claude Code's default permission mode, so its permission asks come to Factory's Inbox, and **Auto** starts it in Claude Code's auto mode, which decides the asks it can. Your Claude Code settings stay as you set them.
 - **A MindsHub account.** The Preview build signs in to MindsHub's staging service.
 - **A GitHub account.** An agent can push a branch and open a draft pull request only on a repository where your account has write access.
 - **The GitHub CLI, `gh`**, signed in with `gh auth login`. GitHub can refuse Cowork's own GitHub connection, for example in an organization that hasn't approved it. Then a Claude Code or Codex agent pushes with your own `git` and opens the draft pull request with `gh`, and each command asks you first. [Step 4](#4-connect-github-and-linear) says more.
 
 ## 1. Install the Preview build
 
-Each build of the `factory-m0` branch updates one comment on [cowork#1714](https://github.com/mindsdb/cowork/pull/1714), headed **Installers built**, with its installers. That pull request stays open as a draft and never merges, and the comment stays in place.
+Each build of the `factory-m0` branch updates one comment on [cowork#1714](https://github.com/mindsdb/cowork/pull/1714), headed **Installers built**, with the installers it built. The comment keeps the newest installer of each platform and names the commit it came from. That pull request stays open as a draft and never merges, and the comment stays in place.
 
 1. Open the [Installers built comment](https://github.com/mindsdb/cowork/pull/1714#issuecomment-7802972860).
-2. In the **macOS installer (.pkg)** row, click the link. The file's name reads like `mindshub-cowork-2.26.12.14.1-preview-cda5937.pkg`.
+2. In the **macOS installer (.pkg)** row, click the `downloads.mindshub.ai` link. The file's name reads like `mindshub-cowork-2.26.12.14.1-preview-cda5937.pkg`.
 3. Open the file, and follow the installer.
 
 The installer adds **MindsHub Cowork (Preview)** to your Applications. It keeps its data in `~/.cowork-preview`, apart from any other Cowork on your Mac.
@@ -238,7 +238,7 @@ A teammate's own writing register replaces the team's whole file. Put the rules 
 
 ## 12. Choose who runs each kind of work
 
-Open **Settings**, and under **Factory**, click **Kinds of work**. Each kind of work has a row: its skill, Plan's harness, model and effort, and whether it **Starts in** Manual or Auto. **Reset to the shipped picks** brings a row back. To change the picks for one project only, open its Project settings, and in the **Factory** section, click **Edit for this project** next to **Kinds of work**.
+Open **Settings**, and under **Factory**, click **Kinds of work**. Each kind of work has a row: its skill, Plan's harness, model and effort, and whether it **Starts in** Manual or Auto. **Starts in** counts only while **Mode for new work items**, on the **Work** page under **Factory**, is Manual, and the **Mode** you last picked for a work item in the project comes before it. **Reset to the shipped picks** brings a row back. To change the picks for one project only, open its Project settings, and in the **Factory** section, click **Edit for this project** next to **Kinds of work**.
 
 ![Kinds of work, with the Small fix row's harness pick marked 1 and its Starts in pick marked 2](images/16-kinds-of-work.png)
 
@@ -250,11 +250,11 @@ A harness is the agent program that runs the work, and who pays for it:
 - **Codex · your sign-in** runs your own Codex, on your ChatGPT plan or key.
 - **Anton** runs MindsHub's own agent. General ships on it.
 
-**Manual** needs you at every ask. **Auto** answers the asks it can for agents that run on MindsHub: Build, Debug and Review plans and sign-offs, the next agent's start, and a question that comes with a suggested answer. Auto never answers Plan's sign-off or a command ask, and never answers for an agent on your own sign-in. Anything that reaches other people, such as a pull request, always needs you.
+**Manual** needs you at every ask. **Auto** answers the asks it can for agents that run on MindsHub: Build, Debug and Review plans and sign-offs, the next agent's start, and a question that comes with a suggested answer. In the Inbox, Auto never answers Plan's sign-off or a command ask, and never answers for an agent on your own sign-in. On any sign-in, each Claude Code agent of an Auto work item also starts in Claude Code's auto mode, which decides the asks it can, so a command it approves runs without reaching the Inbox. Anything that reaches other people, such as a pull request, always needs you.
 
 ## 13. Talk to the coordinator
 
-Each project has one coordinator. Click **Coordinator** in Factory's side bar to open its page, with its **Chat**, **Terminal** and **Messages**. Type in **Ask the coordinator** to ask it anything about the project's work, for example `What's open in this project, and what waits on me?`. It proposes changes, and it changes nothing without your approval.
+Each project has one coordinator. Click **Coordinator** in Factory's side bar to open its page, with its **Chat**, **Terminal** and **Messages**. Type in **Ask the coordinator** to ask it anything about the project's work, for example `What's open in this project, and what waits on me?`. It proposes changes to the project's work items, and a proposal waits for your approval.
 
 ![The coordinator's page, with its Ask the coordinator box marked 1](images/17-coordinator.png)
 

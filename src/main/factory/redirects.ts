@@ -1107,10 +1107,11 @@ const PROMPT_LOG_KEEP_CHARS = 786_432;
    after main's, so a second Esc sooner than DOUBLE_ESC_MS reads as a double,
    one up to SINGLE_ESC_MS as either, and a later one as a lone Esc. */
 const DOUBLE_ESC_MS = 400;
-/* The SessionStart sources of a launch: a new session, and a resumed one.
+/* The SessionStart sources of a launch: a new session, a resumed one, and a
+   sub-session's, which starts as a copy of its parent's conversation.
    Claude Code runs the hook only once its folder trust dialog is answered,
    and /clear and /compact start no launch. */
-const LAUNCH_STARTS: ReadonlySet<string> = new Set(['startup', 'resume']);
+const LAUNCH_STARTS: ReadonlySet<string> = new Set(['startup', 'resume', 'fork']);
 const SINGLE_ESC_MS = 1_000;
 /* Claude Code 2.1.337 fires Interrupt 37 to 156 ms after the Esc or Ctrl+C
    that stopped the turn, so the key an Interrupt reports came less than this

@@ -237,10 +237,10 @@
     "unchangedLines": "{count, plural, other {# 行未更改}}"
   },
   "edit": {
-    "view": "视图",
-    "read": "阅读",
-    "edit": "编辑",
-    "save": "保存",
+    "quietSaved": "已保存",
+    "quietSaving": "正在保存…",
+    "waitForMerge": "未保存：有更新的版本可用",
+    "viewMarkdown": "查看 Markdown",
     "loadingEditor": "正在加载编辑器…",
     "editorLabel": "Markdown",
     "hint": "正在编辑“{title}”。要离开编辑器，请按 Esc 键，然后按 Tab 键。",
@@ -436,9 +436,6 @@
   "descriptionEdit": {
     "shared": "你和智能体共同维护此描述",
     "yours": "你维护此描述",
-    "edit": "点击编辑",
-    "headEdit": "编辑",
-    "done": "完成",
     "versions": "版本"
   },
   "traySent": {

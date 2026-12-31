@@ -128,14 +128,7 @@
     "sentBack": {
       "group": "Your note and why {agent} didn’t start",
       "noteTitle": "Your note for the next run",
-      "revised": {
-        "start_work": "You revised the plan at the hand-off · {time}",
-        "build": "You revised the build at the hand-off · {time}",
-        "review": "You revised the review at the hand-off · {time}",
-        "debug": "You revised the debug run at the hand-off · {time}",
-        "answer": "You revised the answer at the hand-off · {time}",
-        "pr_review": "You revised the PR review at the hand-off · {time}"
-      },
+      "sent": "You sent {agent} back · {time}",
       "refusedTitle": "{agent}’s new run didn’t start",
       "extraFolder": "One of the project’s extra folders is missing, moved or can’t be read: {folder}. Start {agent} again once the folder is back.",
       "extraFolderUnnamed": "One of the project’s extra folders is missing, moved or can’t be read. Start {agent} again once the folder is back.",
@@ -152,6 +145,18 @@
     "notNow": "Not now",
     "signOff": "Sign off",
     "sendBack": "Send back",
+    "sendBackTo": {
+      "open": "Send back to {agent}",
+      "note": "Note for {agent}’s new run",
+      "placeholder": "What should {agent} change?",
+      "send": "Run {agent} again",
+      "keepsDraft": "{agent} starts a new run and revises this draft with your note.",
+      "keepsCommits": "{agent} starts a new run on this branch. It keeps the commits and plans again before it codes.",
+      "keepsCommitsThen": "{agent} starts a new run on this branch. It keeps the commits and plans again before it codes. {next} runs again after you sign off {agent}.",
+      "draft": "{agent}’s draft",
+      "report": "{agent}’s report",
+      "openReport": "Open report"
+    },
     "signOffTo": {
       "start": {
         "start_work": "Start plan",
@@ -167,16 +172,6 @@
       "postReview": "Post review"
     },
     "signOffStarts": "Sign off {agent} and start {next}",
-    "revise": {
-      "start_work": "Revise plan",
-      "build": "Revise build",
-      "review": "Revise review",
-      "debug": "Revise debug",
-      "answer": "Revise answer",
-      "pr_review": "Revise PR review"
-    },
-    "reviseNote": "Note for {agent}",
-    "revisePlaceholder": "What should {agent} change?",
     "nextPicks": "{agent}’s picks: {picks}",
     "nextPicksTitle": "{agent}’s picks",
     "stopHere": {
@@ -212,6 +207,7 @@
       "user_default": "Your default picks",
       "harness_default": "The harness’s own defaults",
       "recommended": "Recommended for this harness",
+      "previous_launch": "The picks the previous agent ran on",
       "sent_back_attempt": "The picks the sent-back attempt ran on"
     },
     "approvedPickUnavailable": "The approved picks are unavailable with the current model or harness.",
@@ -220,11 +216,10 @@
     "description": "Describe the work or paste a Linear or GitHub issue link",
     "placeholder": "Fix the flaky login test",
     "kind": "Kind of work",
-    "kindPill": "Kind: {kind}",
+    "kindQuestion": "What kind of work?",
+    "moreKinds": "More",
     "noKind": "Plan decides",
-    "noKindName": "Kind: Plan decides",
     "noKindLead": "With no kind picked, Plan proposes one as it hands off, and you can change it on the work item’s page.",
-    "noKindShort": "Plan proposes one",
     "offReasons": {
       "project": "Pick a project to create the work item.",
       "text": "Describe the work to create it."
@@ -276,7 +271,7 @@
       "updatePageNotInText": "The page’s address is no longer in the text, so the agent would start without it. Add it back, then click Create.",
       "notADraftTodo": "This to-do already started or closed.",
       "todoGone": "This to-do is gone.",
-      "modeChanged": "The project’s Mode changed after this box showed it, so nothing was created. Check the Mode, then click Create."
+      "modeChanged": "The Mode changed after this box showed it, so nothing was created. Check the Mode, then click Create."
     },
     "prFixRefusals": {
       "pr_link_missing": "Paste a link to your PR to use Fix my PR.",
@@ -307,10 +302,10 @@
     "mode": {
       "menu": "Mode for this work item",
       "pill": "Mode: {mode}",
-      "foot": "Your pick stays for this project.",
+      "foot": "Your pick stays for this project, unless Settings starts new work items in Auto.",
       "notes": {
         "manual": "Needs you at every ask.",
-        "auto": "Claude Code’s auto mode decides the asks it can. Linear, GitHub and push still need you."
+        "auto": "Claude Code’s auto mode decides the asks it can. Writes to Linear and GitHub, and pushes, still need you."
       }
     },
     "cloneBodyNamed": "{agent} works in a local copy, and this Mac has none yet of: {repositories}. Start stays off until it does."
@@ -569,6 +564,7 @@
       "agentEnded": "Agent ended",
       "agentInterrupted": "Agent interrupted",
       "agentRelaunched": "Agent relaunched",
+      "agentStopped": "Agent stopped",
       "agentFailed": "Agent failed",
       "holdLost": "The agent stopped waiting",
       "pageSuperseded": "A newer version of the page is available",
@@ -1158,6 +1154,12 @@
     },
     "messages": "Messages",
     "terminalUnavailable": "This agent’s Terminal is unavailable.",
+    "terminalRestarted": "Cowork doesn’t keep {agent}’s Terminal output across restarts.",
+    "terminalNotHere": "{agent}’s Terminal output isn’t on this computer.",
+    "terminalSavedChat": "Open Chat to read the saved conversation.",
+    "terminalResume": "Resume starts it again in a new Terminal.",
+    "terminalStarting": "Starting {agent}…",
+    "terminalOpenChat": "Open Chat",
     "openFailed": "Couldn’t open this agent.",
     "backgroundOff": "Background sessions are off in Cowork tabs, and /fork starts a subagent.",
     "messagesUnchecked": "Messages from your other agents arrive unchecked here.",
@@ -1270,6 +1272,16 @@
         "replyCut": "Showing the first 8,192 characters of this reply. The rest is in the Terminal: press Ctrl+O there.",
         "answerLength": "Cowork keeps only the answer’s length. The answer is in the Terminal.",
         "commandNotStored": "Cowork didn’t store this command or its output. They’re in the Terminal."
+      },
+      "emptySaved": "No prompts were saved.",
+      "unsavedReply": "This reply wasn’t saved.",
+      "savedNotes": {
+        "outputCut": "Showing the first 8 KiB of this output, redacted.",
+        "inputCut": "Showing the start of this input.",
+        "promptCut": "Showing the first 8,192 characters of this prompt.",
+        "replyCut": "Showing the first 8,192 characters of this reply.",
+        "answerLength": "Cowork keeps only the answer’s length.",
+        "commandNotStored": "Cowork didn’t store this command or its output."
       },
       "codexNotes": {
         "outputCut": "Showing the first 8 KiB of this output, redacted. The full output is in the Terminal.",
@@ -1839,7 +1851,7 @@
     "start": "Start the coordinator",
     "signedOut": "Sign in to Cowork to start a coordinator.",
     "cardTitle": "Start a coordinator for {project}?",
-    "cardBody": "It watches this project’s work items, answers your questions and proposes changes. It changes nothing without your approval.",
+    "cardBody": "It watches this project’s work items, answers your questions and proposes changes to them. A proposal waits for your approval.",
     "startFailed": "Couldn’t start the coordinator. Try again.",
     "checkRepositories": "Check the Project’s repository settings, then try again.",
     "placeholder": "Ask the coordinator",
@@ -1917,15 +1929,60 @@
     "checkedOut": "Switch {repo} off {branch} first: Fix my PR works on that branch in its own folder.",
     "diverged": "Your {branch} has commits the PR doesn’t. Push them or remove them first.",
     "invalid": "Git can’t use this as a branch name. Edit it to turn Start on.",
-    "gitFailed": "Cowork couldn’t make the branch in {repo}. Fix what Git says, then click Start to try again.",
-    "gitFailedAnywhere": "Cowork couldn’t make the branch. Fix what Git says, then click Start to try again.",
-    "unanswered": "Cowork couldn’t make the branch. Click Start to try again.",
+    "unanswered": "Cowork couldn’t make the branch. Try again.",
     "uncheckable": "Cowork couldn’t check the name. Start checks again.",
     "noRepository": {
       "title": "Add a repository to this project",
       "body": "{agent} writes code, and this project has no repository. Start stays off until it has one.",
       "noRemoteBody": "{agent} writes code, and this project’s folders have no remote. Start stays off until the project has a repository with a remote.",
       "settings": "Project settings"
+    }
+  },
+  "agentStart": {
+    "offWhile": "This is off while {agent} starts.",
+    "repositories": "{agent}’s start in each repository",
+    "checking": "{count, plural, one {Checking # repository} other {Checking # repositories}}",
+    "fetching": "{count, plural, one {Fetching # repository} other {Fetching # repositories}}",
+    "making": "{count, plural, one {Making the branch in # repository} other {Making the branch in # repositories}}",
+    "phase": {
+      "waiting": "Waiting",
+      "checking": "Checking the remote",
+      "fetching": "Fetching {branch}",
+      "fetchingBase": "Fetching the base branch",
+      "making": "Making the branch",
+      "done": "Done",
+      "failed": "Failed"
+    },
+    "meter": "{repo}: {phase}",
+    "failed": {
+      "lineOne": "Cowork couldn’t make the branch in {repo}.",
+      "line": "{count, plural, one {Cowork couldn’t make the branch in # repository.} other {Cowork couldn’t make the branch in # repositories.}}",
+      "titleOne": "Cowork couldn’t make the branch in {repo}",
+      "title": "{count, plural, one {Cowork couldn’t make the branch in # repository} other {Cowork couldn’t make the branch in # repositories}}",
+      "group": "{repo} failed",
+      "remove": "Remove from this work item",
+      "removeNamed": "Remove {repo} from this work item",
+      "fix": "{agent} didn’t start. Fix what Git says, then try again.",
+      "fixOrRemove": "{count, plural, one {{agent} didn’t start. Fix what Git says, or remove the repository that failed, then try again.} other {{agent} didn’t start. Fix what Git says, or remove the repositories that failed, then try again.}}"
+    },
+    "held": {
+      "shell": "This version of Cowork can’t start {agent} on this harness.",
+      "skillsRefused": "A skill that {agent} uses keeps it from starting. Open Details to fix it.",
+      "skillsWarned": "A skill that {agent} uses has a warning. Open Details to review it.",
+      "readFailed": "Cowork couldn’t read what {agent} needs to start. Try again.",
+      "reopened": "This work item’s repositories changed. Click Start to start {agent} on them.",
+      "removed": "This work item’s repositories changed. Click Retry to start {agent} on them.",
+      "notOnThem": "This work item’s repositories changed. {agent} hasn’t started on them yet."
+    },
+    "waiting": {
+      "folder": "Another agent is working in this branch’s folder. {agent} starts when it’s idle.",
+      "read": "Cowork couldn’t read what {agent} needs to start. It tries again by itself.",
+      "notSent": "{agent} hasn’t started yet. Cowork tries again by itself."
+    },
+    "blocked": {
+      "taken": "{repo} already has a branch that takes this name. Edit the name in Details.",
+      "checkedOut": "{repo} has the PR’s branch checked out. Switch it to another branch first.",
+      "diverged": "Your branch in {repo} has commits the PR doesn’t. Push them or remove them first."
     }
   },
   "records": {
@@ -2036,7 +2093,7 @@
     "for": "For",
     "allProjects": "all your projects",
     "editSkills": "Edit in Skills",
-    "intro": "Each kind is a skill. Its row sets Plan’s picks, with the same menus as New work item, and the mode a new work item starts in, unless New work item kept a Mode pick for the project.",
+    "intro": "Each kind is a skill. Its row sets Plan’s picks, with the same menus as New work item, and the mode a new work item starts in, unless New work item kept a Mode pick for the project or Mode for new work items is Auto.",
     "projectPriority": "A row for this project wins over your own row here.",
     "enginePriority": "A row here wins over the project’s Code mode default.",
     "kind": "Kind",
@@ -2116,7 +2173,7 @@
     "untrustedSystem": "Codex no longer supports {setting}, which {file} sets, and won’t start with it. Set {key} in {userFile}, which outranks that file.",
     "untrustedManaged": "Codex no longer supports {setting}, which {file} sets, and won’t start with it. Only an administrator can change that file.",
     "askInInboxClaude": "{agent} starts in Claude Code’s default mode, so its permission asks come to the Inbox.",
-    "autoModeClaude": "{agent} starts in Claude Code’s auto mode, which decides the asks it can. Linear, GitHub and push still ask in the Inbox.",
+    "autoModeClaude": "{agent} starts in Claude Code’s auto mode, which decides the asks it can. Writes to Linear and GitHub, and pushes, still ask in the Inbox.",
     "codexAsks": "{agent} asks before it runs anything outside its sandbox, except what your own Codex rules allow. Its asks come to the Inbox.",
     "codexAuto": "{agent} starts as in Manual: it asks before it runs anything outside its sandbox, except what your own Codex rules allow. Its asks come to the Inbox.",
     "codexManagedNever": "{agent} runs without Codex’s asks, so the Inbox gets none from it. An administrator sets {setting}.",

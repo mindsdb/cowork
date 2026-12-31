@@ -47,8 +47,10 @@ html, body, #root {
 
 /* Override the kit's near-black dark default with a deep navy that
    matches antontron's previous dark palette. Light theme keeps the
-   kit's near-white. */
-body.gf-theme-dark  { background: #0a1426; }
+   kit's near-white. --page-bg names the window's fill for a part that must
+   cover what scrolls under it, such as a sticky header; a look whose fill is
+   its --bg sets none, so read it as var(--page-bg, var(--bg)). */
+body.gf-theme-dark  { --page-bg: #0a1426; background: var(--page-bg); }
 
 /* Dim the gravity-field canvas overall — the kit's base alpha values
    are tuned for full visibility, but we want a more whisper-quiet

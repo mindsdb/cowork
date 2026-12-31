@@ -64,27 +64,27 @@ it.each([
   render(<HostedTabs answer={answer} />);
   const chat = within(screen.getByRole('region', { name: 'Transcript' }));
   const strip = within(screen.getByRole('region', { name: 'Ask strip' }));
-  await userEvent.click(await chat.findByRole('button', { name: 'Revise plan' }));
-  const field = chat.getByRole('textbox', { name: 'Note for Plan' });
+  await userEvent.click(await chat.findByRole('button', { name: 'Send back to Plan' }));
+  const field = chat.getByRole('textbox', { name: 'Note for Plan’s new run' });
   fireEvent.change(field, { target: { value: draftNote } });
-  expect(chat.getByRole('button', { name: 'Revise plan' })).toBeDisabled();
+  expect(chat.getByRole('button', { name: 'Run Plan again' })).toBeDisabled();
 
   await userEvent.click(screen.getByRole('button', { name: 'Terminal' }));
-  const trigger = await strip.findByRole('button', { name: 'Revise plan' });
+  const trigger = await strip.findByRole('button', { name: 'Send back to Plan' });
   expect(trigger).toBeEnabled();
   await userEvent.click(trigger);
-  const editor = within(await screen.findByRole('dialog', { name: 'Note for Plan' }));
-  const input = editor.getByRole('textbox', { name: 'Note for Plan' });
+  const editor = within(await screen.findByRole('dialog', { name: 'Note for Plan’s new run' }));
+  const input = editor.getByRole('textbox', { name: 'Note for Plan’s new run' });
   expect(input).toHaveValue(draftNote);
-  expect(editor.getByRole('button', { name: 'Revise plan' })).toBeDisabled();
+  expect(editor.getByRole('button', { name: 'Run Plan again' })).toBeDisabled();
 
   const correction = 'Cover offline retries.';
   fireEvent.change(input, { target: { value: correction } });
-  expect(editor.getByRole('button', { name: 'Revise plan' })).toBeEnabled();
+  expect(editor.getByRole('button', { name: 'Run Plan again' })).toBeEnabled();
   await userEvent.keyboard('{Escape}');
   await userEvent.click(screen.getByRole('button', { name: 'Chat' }));
-  expect(await chat.findByRole('textbox', { name: 'Note for Plan' })).toHaveValue(correction);
+  expect(await chat.findByRole('textbox', { name: 'Note for Plan’s new run' })).toHaveValue(correction);
   expect(answer).not.toHaveBeenCalled();
-  await userEvent.click(chat.getByRole('button', { name: 'Revise plan' }));
+  await userEvent.click(chat.getByRole('button', { name: 'Run Plan again' }));
   expect(answer).toHaveBeenCalledExactlyOnceWith('plan', { decision: 'send_back', opened_seq: 7, note: correction });
 });

@@ -28,6 +28,7 @@ import {
   ViewToggle,
   CollectionState,
   CardGrid,
+  GroupHeader,
   ListGroup,
   useCollectionShortcut,
   useCollectionView,
@@ -673,6 +674,8 @@ export default function ProjectsView({
   // The project whose card that page marks as the one in use.
   currentProjectId = null,
   onCreateProject,
+  // Factory's projects start shared with everyone at the organization.
+  forOrganization = false,
   onDeleteProject,
   // Makes a project the caller's default for new tasks (ENG-5823): the
   // parent calls the server, says how it went and refetches.
@@ -1089,11 +1092,11 @@ export default function ProjectsView({
           effectiveView === 'grid' ? (
             <div className="flex flex-col gap-6">
               {sections.map((section) => (
-                <section key={section.id} aria-label={section.title} className="flex flex-col gap-3">
-                  <div className="flex items-center gap-2 font-body text-13 font-semibold text-ink">
-                    <SharingSectionTitle section={section} className="m-0 text-13 font-semibold" />
-                    <span className="font-normal text-ink-4" data-testid="section-count">{section.projects.length}</span>
-                  </div>
+                <section key={section.id} aria-label={section.title} className="flex flex-col gap-2">
+                  <GroupHeader
+                    title={<SharingSectionTitle section={section} />}
+                    description={<span data-testid="section-count">{section.projects.length}</span>}
+                  />
                   {renderGrid(section.projects)}
                 </section>
               ))}
@@ -1104,7 +1107,7 @@ export default function ProjectsView({
                 <div key={section.id}>
                   {renderList(section.projects, {
                     'aria-label': section.title,
-                    title: <SharingSectionTitle section={section} className="m-0 text-13 font-semibold" />,
+                    title: <SharingSectionTitle section={section} />,
                     description: <span data-testid="section-count">{section.projects.length}</span>,
                   })}
                 </div>
@@ -1138,6 +1141,7 @@ export default function ProjectsView({
         from="projects_page"
         open={creating}
         cloneRepositories
+        forOrganization={forOrganization}
         onClose={() => setCreating(false)}
         onCreated={(result) => {
           // Reuse the existing parent callback so the App-level

@@ -128,14 +128,7 @@
     "sentBack": {
       "group": "Tu nota y por qué {agent} no se inició",
       "noteTitle": "Tu nota para la próxima ejecución",
-      "revised": {
-        "start_work": "Revisaste el plan en el traspaso · {time}",
-        "build": "Revisaste la compilación en el traspaso · {time}",
-        "review": "Revisaste la revisión en el traspaso · {time}",
-        "debug": "Revisaste la depuración en el traspaso · {time}",
-        "answer": "Revisaste la respuesta en el traspaso · {time}",
-        "pr_review": "Revisaste la revisión del PR en el traspaso · {time}"
-      },
+      "sent": "Devolviste el trabajo a {agent} · {time}",
       "refusedTitle": "La nueva ejecución de {agent} no se inició",
       "extraFolder": "Falta una de las carpetas adicionales del proyecto, se movió o no se puede leer: {folder}. Vuelve a iniciar {agent} cuando la carpeta esté de nuevo disponible.",
       "extraFolderUnnamed": "Falta una de las carpetas adicionales del proyecto, se movió o no se puede leer. Vuelve a iniciar {agent} cuando la carpeta esté de nuevo disponible.",
@@ -152,6 +145,18 @@
     "notNow": "Ahora no",
     "signOff": "Dar el visto bueno",
     "sendBack": "Devolver",
+    "sendBackTo": {
+      "open": "Devolver a {agent}",
+      "note": "Nota para la nueva ejecución de {agent}",
+      "placeholder": "¿Qué debe cambiar {agent}?",
+      "send": "Volver a ejecutar {agent}",
+      "keepsDraft": "{agent} inicia una nueva ejecución y corrige este borrador con tu nota.",
+      "keepsCommits": "{agent} inicia una nueva ejecución en esta rama. Conserva los commits y vuelve a planificar antes de escribir código.",
+      "keepsCommitsThen": "{agent} inicia una nueva ejecución en esta rama. Conserva los commits y vuelve a planificar antes de escribir código. {next} se ejecuta de nuevo después de que des el visto bueno a {agent}.",
+      "draft": "Borrador de {agent}",
+      "report": "Informe de {agent}",
+      "openReport": "Abrir informe"
+    },
     "signOffTo": {
       "start": {
         "start_work": "Iniciar planificación",
@@ -167,16 +172,6 @@
       "postReview": "Publicar revisión"
     },
     "signOffStarts": "Dar el visto bueno a {agent} e iniciar {next}",
-    "revise": {
-      "start_work": "Corregir planificación",
-      "build": "Corregir implementación",
-      "review": "Corregir revisión",
-      "debug": "Corregir depuración",
-      "answer": "Corregir respuesta",
-      "pr_review": "Corregir revisión de PR"
-    },
-    "reviseNote": "Nota para {agent}",
-    "revisePlaceholder": "¿Qué debe cambiar {agent}?",
     "nextPicks": "Selección de {agent}: {picks}",
     "nextPicksTitle": "Selección de {agent}",
     "stopHere": {
@@ -212,6 +207,7 @@
       "user_default": "Tu selección predeterminada",
       "harness_default": "Valores predeterminados del programa del agente",
       "recommended": "Recomendado para este programa del agente",
+      "previous_launch": "Las opciones con las que se ejecutó el agente anterior",
       "sent_back_attempt": "Las opciones con las que se ejecutó el intento devuelto"
     },
     "approvedPickUnavailable": "Las opciones aprobadas no están disponibles con el modelo o el entorno de ejecución actual.",
@@ -220,11 +216,10 @@
     "description": "Describe el trabajo o pega un enlace a una incidencia de Linear o GitHub",
     "placeholder": "Arreglar la prueba de inicio de sesión inestable",
     "kind": "Tipo de trabajo",
-    "kindPill": "Tipo: {kind}",
+    "kindQuestion": "¿Qué tipo de trabajo?",
+    "moreKinds": "Más",
     "noKind": "Lo decide Planificación",
-    "noKindName": "Tipo: lo decide Planificación",
     "noKindLead": "Si no eliges un tipo, Planificación propone uno al entregar el trabajo, y puedes cambiarlo en la página del elemento de trabajo.",
-    "noKindShort": "Planificación propone uno",
     "offReasons": {
       "project": "Elige un proyecto para crear el elemento de trabajo.",
       "text": "Describe el trabajo para crearlo."
@@ -276,7 +271,7 @@
       "updatePageNotInText": "La dirección de la página ya no está en el texto, así que el agente se iniciaría sin ella. Vuelve a añadirla y haz clic en Crear.",
       "notADraftTodo": "Este pendiente ya se inició o se cerró.",
       "todoGone": "Este pendiente ya no existe.",
-      "modeChanged": "El modo del proyecto cambió después de que este cuadro lo mostrara, así que no se creó nada. Revisa el modo y haz clic en Crear."
+      "modeChanged": "El modo cambió después de que este cuadro lo mostrara, así que no se creó nada. Revisa el modo y haz clic en Crear."
     },
     "prFixRefusals": {
       "pr_link_missing": "Pega un enlace a tu PR para usar Corregir mi PR.",
@@ -307,10 +302,10 @@
     "mode": {
       "menu": "Modo de este elemento de trabajo",
       "pill": "Modo: {mode}",
-      "foot": "Tu elección se mantiene para este proyecto.",
+      "foot": "Tu elección se mantiene para este proyecto, salvo que Configuración inicie los nuevos elementos de trabajo en Automático.",
       "notes": {
         "manual": "Te necesita en cada solicitud.",
-        "auto": "El modo auto de Claude Code decide las solicitudes que puede. Linear, GitHub y push siguen necesitándote."
+        "auto": "El modo auto de Claude Code decide las solicitudes que puede. Las escrituras en Linear y GitHub y los push siguen necesitándote."
       }
     },
     "cloneBodyNamed": "{agent} trabaja en una copia local, y este Mac aún no tiene ninguna de: {repositories}. Iniciar seguirá desactivado hasta que la tenga."
@@ -569,6 +564,7 @@
       "agentEnded": "El agente ha finalizado",
       "agentInterrupted": "Se interrumpió el agente",
       "agentRelaunched": "Se reinició el agente",
+      "agentStopped": "Se detuvo el agente",
       "agentFailed": "El agente falló",
       "holdLost": "El agente ha dejado de esperar",
       "pageSuperseded": "Hay una versión más reciente de la página",
@@ -1158,6 +1154,12 @@
     },
     "messages": "Mensajes",
     "terminalUnavailable": "El Terminal de este agente no está disponible.",
+    "terminalRestarted": "Cowork no conserva la salida del Terminal de {agent} entre reinicios.",
+    "terminalNotHere": "La salida del Terminal de {agent} no está en este equipo.",
+    "terminalSavedChat": "Abre el chat para leer la conversación guardada.",
+    "terminalResume": "Al elegir «Reanudar», el agente vuelve a iniciarse en un nuevo Terminal.",
+    "terminalStarting": "Iniciando {agent}…",
+    "terminalOpenChat": "Abrir el chat",
     "openFailed": "No se pudo abrir este agente.",
     "backgroundOff": "Las sesiones en segundo plano están desactivadas en las pestañas de Cowork, y /fork inicia un subagente.",
     "messagesUnchecked": "Los mensajes de tus otros agentes llegan aquí sin revisar.",
@@ -1270,6 +1272,16 @@
         "replyCut": "Se muestran los primeros 8192 caracteres de esta respuesta. El resto está en el terminal: pulsa Ctrl+O allí.",
         "answerLength": "Cowork solo guarda la longitud de la respuesta. La respuesta está en el terminal.",
         "commandNotStored": "Cowork no guardó este comando ni su salida. Están en el terminal."
+      },
+      "emptySaved": "No se guardó ningún mensaje de entrada.",
+      "unsavedReply": "Esta respuesta no se guardó.",
+      "savedNotes": {
+        "outputCut": "Se muestran los primeros 8 KiB de esta salida, con datos ocultos.",
+        "inputCut": "Se muestra el inicio de esta entrada.",
+        "promptCut": "Se muestran los primeros 8192 caracteres de este prompt.",
+        "replyCut": "Se muestran los primeros 8192 caracteres de esta respuesta.",
+        "answerLength": "Cowork solo guarda la longitud de la respuesta.",
+        "commandNotStored": "Cowork no guardó este comando ni su salida."
       },
       "codexNotes": {
         "outputCut": "Se muestran los primeros 8 KiB de esta salida, con datos ocultos. La salida completa está en el terminal.",
@@ -1839,7 +1851,7 @@
     "start": "Iniciar el coordinador",
     "signedOut": "Inicia sesión en Cowork para iniciar un coordinador.",
     "cardTitle": "¿Iniciar un coordinador para {project}?",
-    "cardBody": "Vigila los elementos de trabajo de este proyecto, responde a tus preguntas y propone cambios. No cambia nada sin tu aprobación.",
+    "cardBody": "Vigila los elementos de trabajo de este proyecto, responde a tus preguntas y propone cambios en ellos. Cada propuesta espera tu aprobación.",
     "startFailed": "No se pudo iniciar el coordinador. Inténtalo de nuevo.",
     "checkRepositories": "Revisa la configuración de los repositorios del proyecto y vuelve a intentarlo.",
     "placeholder": "Pregunta al coordinador",
@@ -1917,15 +1929,60 @@
     "checkedOut": "Primero saca {repo} de {branch}: Corregir mi PR trabaja en esa rama en su propia carpeta.",
     "diverged": "Tu {branch} tiene commits que el PR no tiene. Haz push de ellos o elimínalos primero.",
     "invalid": "Git no puede usar esto como nombre de rama. Cámbialo para activar Iniciar.",
-    "gitFailed": "Cowork no pudo crear la rama en {repo}. Corrige lo que indica Git y vuelve a hacer clic en Iniciar.",
-    "gitFailedAnywhere": "Cowork no pudo crear la rama. Corrige lo que indica Git y vuelve a hacer clic en Iniciar.",
-    "unanswered": "Cowork no pudo crear la rama. Vuelve a hacer clic en Iniciar.",
+    "unanswered": "Cowork no pudo crear la rama. Vuelve a intentarlo.",
     "uncheckable": "Cowork no pudo comprobar el nombre. Iniciar lo comprueba de nuevo.",
     "noRepository": {
       "title": "Añade un repositorio a este proyecto",
       "body": "{agent} escribe código y este proyecto no tiene ningún repositorio. Iniciar seguirá desactivado hasta que tenga uno.",
       "noRemoteBody": "{agent} escribe código y las carpetas de este proyecto no tienen ningún remoto. Iniciar seguirá desactivado hasta que el proyecto tenga un repositorio con un remoto.",
       "settings": "Configuración del proyecto"
+    }
+  },
+  "agentStart": {
+    "offWhile": "No está disponible mientras se inicia {agent}.",
+    "repositories": "El inicio de {agent} en cada repositorio",
+    "checking": "{count, plural, one {Comprobando # repositorio} other {Comprobando # repositorios}}",
+    "fetching": "{count, plural, one {Obteniendo # repositorio} other {Obteniendo # repositorios}}",
+    "making": "{count, plural, one {Creando la rama en # repositorio} other {Creando la rama en # repositorios}}",
+    "phase": {
+      "waiting": "En espera",
+      "checking": "Comprobando el remoto",
+      "fetching": "Obteniendo {branch}",
+      "fetchingBase": "Obteniendo la rama base",
+      "making": "Creando la rama",
+      "done": "Listo",
+      "failed": "Error"
+    },
+    "meter": "{repo}: {phase}",
+    "failed": {
+      "lineOne": "Cowork no pudo crear la rama en {repo}.",
+      "line": "{count, plural, one {Cowork no pudo crear la rama en # repositorio.} other {Cowork no pudo crear la rama en # repositorios.}}",
+      "titleOne": "Cowork no pudo crear la rama en {repo}",
+      "title": "{count, plural, one {Cowork no pudo crear la rama en # repositorio} other {Cowork no pudo crear la rama en # repositorios}}",
+      "group": "Error en {repo}",
+      "remove": "Quitar de este elemento de trabajo",
+      "removeNamed": "Quitar {repo} de este elemento de trabajo",
+      "fix": "{agent} no se inició. Corrige lo que indica Git y vuelve a intentarlo.",
+      "fixOrRemove": "{count, plural, one {{agent} no se inició. Corrige lo que indica Git, o quita el repositorio que falló, y vuelve a intentarlo.} other {{agent} no se inició. Corrige lo que indica Git, o quita los repositorios que fallaron, y vuelve a intentarlo.}}"
+    },
+    "held": {
+      "shell": "Esta versión de Cowork no puede iniciar {agent} en este entorno.",
+      "skillsRefused": "Una habilidad que usa {agent} impide que se inicie. Abre Detalles para corregirla.",
+      "skillsWarned": "Una habilidad que usa {agent} tiene una advertencia. Abre Detalles para revisarla.",
+      "readFailed": "Cowork no pudo leer lo que {agent} necesita para iniciarse. Inténtalo de nuevo.",
+      "reopened": "Los repositorios de este elemento de trabajo cambiaron. Haz clic en Iniciar para iniciar {agent} con ellos.",
+      "removed": "Los repositorios de este elemento de trabajo cambiaron. Haz clic en Reintentar para iniciar {agent} con ellos.",
+      "notOnThem": "Los repositorios de este elemento de trabajo cambiaron. {agent} aún no se ha iniciado con ellos."
+    },
+    "waiting": {
+      "folder": "Otro agente está trabajando en la carpeta de esta rama. {agent} se inicia cuando esté inactivo.",
+      "read": "Cowork no pudo leer lo que {agent} necesita para iniciarse. Lo intenta de nuevo por sí solo.",
+      "notSent": "{agent} aún no se ha iniciado. Cowork lo intenta de nuevo por sí solo."
+    },
+    "blocked": {
+      "taken": "{repo} ya tiene una rama que ocupa este nombre. Cambia el nombre en Detalles.",
+      "checkedOut": "{repo} tiene activa la rama del PR. Primero cámbialo a otra rama.",
+      "diverged": "Tu rama en {repo} tiene commits que el PR no tiene. Haz push de ellos o elimínalos primero."
     }
   },
   "records": {
@@ -2036,7 +2093,7 @@
     "for": "Para",
     "allProjects": "todos tus proyectos",
     "editSkills": "Editar en Habilidades",
-    "intro": "Cada tipo es una habilidad. Su fila define las opciones de Planificación con los mismos menús que Nuevo elemento de trabajo, y el modo en que comienza un nuevo elemento de trabajo, salvo que Nuevo elemento de trabajo haya guardado una elección de modo para el proyecto.",
+    "intro": "Cada tipo es una habilidad. Su fila define las opciones de Planificación con los mismos menús que Nuevo elemento de trabajo, y el modo en que comienza un nuevo elemento de trabajo, salvo que Nuevo elemento de trabajo haya guardado una elección de modo para el proyecto o que «Modo para nuevos elementos de trabajo» sea Automático.",
     "projectPriority": "La fila de este proyecto tiene prioridad sobre tu fila para todos los proyectos.",
     "enginePriority": "Esta fila tiene prioridad sobre la configuración predeterminada del modo Código del proyecto.",
     "kind": "Tipo",
@@ -2116,7 +2173,7 @@
     "untrustedSystem": "Codex ya no admite {setting}, que establece {file}, y no se inicia con él. Define {key} en {userFile}, que tiene prioridad sobre ese archivo.",
     "untrustedManaged": "Codex ya no admite {setting}, que establece {file}, y no se inicia con él. Solo un administrador puede cambiar ese archivo.",
     "askInInboxClaude": "{agent} se inicia en el modo predeterminado de Claude Code, así que sus solicitudes de permiso llegan a la Bandeja de entrada.",
-    "autoModeClaude": "{agent} se inicia en el modo auto de Claude Code, que decide las solicitudes que puede. Linear, GitHub y push siguen preguntando en la Bandeja de entrada.",
+    "autoModeClaude": "{agent} se inicia en el modo auto de Claude Code, que decide las solicitudes que puede. Las escrituras en Linear y GitHub y los push siguen preguntando en la Bandeja de entrada.",
     "codexAsks": "{agent} pregunta antes de ejecutar algo fuera de su sandbox, salvo lo que permiten tus propias reglas de Codex. Sus solicitudes llegan a la Bandeja de entrada.",
     "codexAuto": "{agent} se inicia como en Manual: pregunta antes de ejecutar algo fuera de su sandbox, salvo lo que permiten tus propias reglas de Codex. Sus solicitudes llegan a la Bandeja de entrada.",
     "codexManagedNever": "{agent} se ejecuta sin las solicitudes de Codex, así que la Bandeja de entrada no recibe ninguna de él. Un administrador establece {setting}.",

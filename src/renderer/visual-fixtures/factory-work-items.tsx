@@ -3,6 +3,7 @@ import { StrictMode, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import '../cowork/styles/globals.css';
+import '../cowork/styles/skin-8bit.css';
 import '../styles.css';
 import '../cowork/styles/tailwind.css';
 import AppTitlebar from '../cowork/components/AppTitlebar';
@@ -32,16 +33,19 @@ import { terminalPanel } from '../cowork/terminal/panelState';
 import { UserTerminalDock } from '../cowork/terminal/UserTerminalPanel';
 import { initialWorkspace, workspaceReducer } from '../cowork/factory/workspace/workspaceModel';
 import { closeResponse } from './factory-close';
+import { startRepositoriesResponse } from './factory-start-repositories';
 import { boardLayout, boardSample, WORK_ITEM_TAB_BOARDS } from './factory-workspace-samples';
 import { useTranslation } from '../lib/i18n';
 import type { PageSave } from '../cowork/factory/library/pages';
 import {
-  FACTORY_START_PREFILL_PATH, FACTORY_TRAY_NOTES_PATH, FACTORY_TRAY_SENDS_PATH, type SessionEventsPage, type StartPrefill, type TraySendList,
+  FACTORY_START_PREFILL_PATH, FACTORY_TRAY_NOTES_PATH, FACTORY_TRAY_SENDS_PATH, type SessionEventsPage, type StartPrefill, type TrayAnchor, type TrayNote,
+  type TrayNoteCreate, type TrayNoteList, type TraySendList, type TraySendRow,
   type WorkItemEventsPage,
 } from '../../shared/factory-contract';
-import { FINDING_ID, isScene, LOGIN_ID, PROJECT_ID, SCENE_REPOSITORY, sceneOf } from './factory-work-item-scenes';
+import { FINDING_ID, isScene, LOGIN_ID, PLAN_HARNESSES, PROJECT_ID, SCENE_REPOSITORY, sceneOf } from './factory-work-item-scenes';
 import { FINDINGS_SYNC_STATES, isOneOf } from '../../shared/factory-contract';
 import { FindingsStates, partsState } from './factory-findings-states';
+import { buildStartResponse } from './factory-build-start';
 import { versionListOf } from '../cowork/factory/library/versionListFixtures';
 
 /* ENG-4813's work item page boards, drawn by the app's own parts in the
@@ -65,16 +69,24 @@ import { versionListOf } from '../cowork/factory/library/versionListFixtures';
    library). The capture opens the More menu, the Due calendar and the
    Activity view, and folds the side bar's groups the board folds.
    The wi- scenes draw ENG-5776's boards on the flaky login test's page at
-   11:02 AM on Tue 1 Dec 2026, with Build's terminal or Review's chat. A
+   11:02 AM on Tue 1 Dec 2026, with Build's terminal or Review's chat, and
+   &view=agent opens the scene's agent on its own page. On
+   wi-handoff-warning, &checks names what holds Build's start, and on a
+   scene of Plan's sign-off &plan=codex_engine or &plan=anton runs Plan
+   there, with no Terminal. A
    version the page saves of a note lands in `window.fixtureSaves`, in the
-   order it came, and the note reads as that version from then on. */
+   order it came, and the note reads as that version from then on. ?tray=note
+   and ?tray=thread put a note, or an answered send, in its Description's tray.
+   ?file=unreadable makes every page's file one Cowork can't read. */
 
 const params = new URLSearchParams(window.location.search);
 const sceneName = params.get('scene');
 const findingsState = params.get('sync');
+const planOn = params.get('plan');
 if (!isScene(sceneName)) throw new Error(`?scene must name a board's scene, not ${sceneName}`);
 const scene = sceneOf(sceneName, { longPage: params.get('page') === 'long', noComment: params.get('comment') === 'none',
-  fullChips: params.get('chips') === 'full', findingsState: params.get('view') === 'states' ? 'conflict'
+  fullChips: params.get('chips') === 'full', manyRepositories: params.get('repositories') === 'many',
+  ...(isOneOf(PLAN_HARNESSES, planOn) && { planOn }), findingsState: params.get('view') === 'states' ? 'conflict'
     : isOneOf(FINDINGS_SYNC_STATES, findingsState) ? findingsState : undefined });
 const board = params.get('board');
 const tabBoard = board && WORK_ITEM_TAB_BOARDS.includes(board) ? board : null;
@@ -124,25 +136,50 @@ const fixtureSaves: FixtureSave[] = [];
 Object.assign(window, { fixtureSaves });
 /* A saved version of a note, which the page and its versions read from then on. */
 function savedPage(pageId: string) {
-  const page = scene.pages.find(candidate => candidate.page_id === pageId);
+  const found = scene.pages.find(candidate => candidate.page_id === pageId);
+  const page = found && params.get('file') === 'unreadable' ? { ...found, file_state: 'unreadable' as const } : found;
   const saves = fixtureSaves.filter(save => save.page_id === pageId);
   const last = saves.at(-1);
   if (!page || !last) return page;
   const version = page.version + saves.length;
   return { ...page, body_markdown: last.body_markdown, version, head_version: version };
 }
+/* What the Description's tray holds: with ?tray=note, one note on its first
+   line of words, and with ?tray=thread, one answered send about that line. */
+const notesPageId = scene.snapshot.work_items.find(item => item.id === scene.workItemId)?.notes_page_id;
+const described = scene.pages.find(row => row.page_id === notesPageId);
+const firstWords = described?.body_markdown.split('\n').findIndex(line => /^[A-Za-z]/.test(line)) ?? -1;
+const trayAnchor: TrayAnchor | null = described && firstWords >= 0 ? {
+  page_id: described.page_id, version: described.version, block_line: firstWords + 1,
+  quote: described.body_markdown.split('\n')[firstWords].split(' ').slice(0, 3).join(' '), end_quote: null, prefix: '', suffix: '',
+} : null;
+const TRAY_AT = '2026-12-01T15:52:00.000Z';
+const trayNotes: TrayNote[] = trayAnchor && params.get('tray') === 'note' ? [{
+  note_id: 'note-1', page_id: trayAnchor.page_id, project_id: PROJECT_ID, anchor: trayAnchor, note: 'Which run was this?', created_at: TRAY_AT,
+}] : [];
+const traySends: TraySendRow[] = trayAnchor && params.get('tray') === 'thread' ? [{
+  send_id: 'send-1', page_id: trayAnchor.page_id, project_id: PROJECT_ID, session_id: 'build', agent_name: 'Build', state: 'answered',
+  reason: null, note_count: 1, created_at: TRAY_AT, updated_at: TRAY_AT, read_at: TRAY_AT, answered_at: TRAY_AT, resolved_at: null,
+  reply: 'The 2:14 AM run.', answered_version: described?.version ?? null, closed: false, notes: [], work_item_id: scene.workItemId,
+  sent_notes: [{ note_id: 'note-1', anchor: trayAnchor, note: 'Which run was this?', line: trayAnchor.block_line }], sent_message: null,
+  passages: [{ note_id: 'note-1', number: 1, resolved_version: trayAnchor.version, line: trayAnchor.block_line, anchor: trayAnchor }],
+}] : [];
 const codingRoute = /\/coding\/sessions\/([^/]+)(\/events)?$/;
 const sessionEventsRoute = /\/factory\/sessions\/([^/]+)\/events$/;
 const versionsRoute = /\/factory\/library\/pages\/([^/]+)\/versions(?:\/(\d+))?$/;
 window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(input instanceof Request ? input.url : input, window.location.href);
   const path = url.pathname;
+  const saved = startRepositoriesResponse(scene, path, init, storeMoved);
+  if (saved) return Promise.resolve(saved);
   if (path === '/api/v1/connectors/connections/') return answer(CONNECTIONS);
-  if (sceneName === 'plan-handoff') {
+  const start = buildStartResponse(scene, path, init);
+  if (start) return start;
+  if (sceneName === 'plan-handoff' || sceneName === 'wi-start-build' || sceneName === 'wi-handoff-warning' || scene.startRepositories) {
     if (path === '/api/v1/coding/projects/' + PROJECT_ID) return answer({ ...codeProject,
       resources: codeProject.resources?.map(repo => ({ ...repo, local_path: '/Users/alex/Projects/mindsdb/cowork' })) });
     if (path.endsWith('/factory/version')) {
-      return answer({ factory_api_version: '0123456789ab', factory_api_markers: ['skill-dependencies'] });
+      return answer({ factory_api_version: '0123456789ab', factory_api_markers: ['skill-dependencies', ...(sceneName === 'wi-handoff-warning' ? ['sign-off-next-start'] : [])] });
     }
     if (path.endsWith('/factory/skill-dependencies')) {
       const roots = ['small-fix', 'kickoff-ticket'];
@@ -174,11 +211,23 @@ window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
   if (path === FACTORY_TRAY_SENDS_PATH && url.searchParams.has('work_item_id')) {
     return answer({ sends: url.searchParams.get('work_item_id') === scene.workItemId ? scene.sends : [] } satisfies TraySendList);
   }
-  /* The tray of the Library page the scene opens: its notes and its sends. */
-  if (path === FACTORY_TRAY_NOTES_PATH && scene.tray) return answer(scene.tray);
-  if (path === FACTORY_TRAY_SENDS_PATH && scene.tray && url.searchParams.has('page_id')) {
-    return answer({ sends: scene.sends.filter(send => send.page_id === url.searchParams.get('page_id')) } satisfies TraySendList);
+  /* The tray of the Library page the scene opens, or of its work item's
+     Description: its notes, its sends and their threads. */
+  if (path === FACTORY_TRAY_NOTES_PATH && init?.method === 'POST') {
+    const { page_id, anchor, note } = JSON.parse(String(init.body)) as TrayNoteCreate;
+    const row: TrayNote = { note_id: 'note-' + (trayNotes.length + 1), page_id, project_id: PROJECT_ID, anchor, note: note ?? null,
+      created_at: new Date().toISOString() };
+    trayNotes.push(row);
+    return answer(row, 201);
   }
+  if (path === FACTORY_TRAY_NOTES_PATH) {
+    return answer(scene.tray ?? { notes: trayNotes.filter(row => row.page_id === url.searchParams.get('page_id')), writer: null,
+      returned: null } satisfies TrayNoteList);
+  }
+  if (path === FACTORY_TRAY_SENDS_PATH && url.searchParams.has('page_id')) {
+    return answer({ sends: [...scene.sends, ...traySends].filter(send => send.page_id === url.searchParams.get('page_id')) } satisfies TraySendList);
+  }
+  if (/\/factory\/library\/pages\/[^/]+\/threads$/.test(path)) return answer([]);
   /* No work item was a to-do with comments. */
   if (/\/factory\/work-items\/[^/]+\/comments$/.test(path)) return answer({ comments: [] });
   /* The current agent's chat, and an engine agent's Code task. */
@@ -191,6 +240,12 @@ window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
   if (coding && scene.coding?.session.id === decodeURIComponent(coding[1])) {
     const { session, events } = scene.coding;
     return coding[2] ? answer({ items: events, next_seq: events.length }) : answer(session);
+  }
+  if (scene.conversation) {
+    const { id, messages } = scene.conversation;
+    if (path.endsWith('/conversations/' + id)) return answer({ id, title: 'Plan', projectId: PROJECT_ID, harness: 'anton', model: 'claude-opus-5-5' });
+    if (path.endsWith(`/conversations/${id}/items`)) return answer(messages);
+    if (path.endsWith('/responses/in-flight')) return answer({ in_flight: false, has_buffer: false, latest_seq: 0 });
   }
   if (path.endsWith('/factory/library/pages')) return answer({ pages: scene.pages });
   if (path.endsWith('/factory/library/preferences')) return answer(defaultPreferences);
@@ -233,21 +288,35 @@ window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
   }
   return answer({ detail: 'not_found' }, 404);
 };
+/* The page's open streams, which a scene that takes writes tells of each one. */
+const streams = new Set<EventTarget>();
+function storeMoved() {
+  for (const stream of streams) stream.dispatchEvent(new Event('factory-state-changed'));
+}
 window.EventSource = class extends EventTarget {
   onopen?: () => void;
   private timer: ReturnType<typeof setTimeout>;
+  private readonly moved = () => { this.dispatchEvent(new MessageEvent('factory-state-changed', { data: '{}' })); };
   constructor() {
     super();
+    streams.add(this);
     this.timer = setTimeout(() => this.onopen?.(), 10);
+    window.addEventListener('fixture:state-changed', this.moved);
   }
-  close() { clearTimeout(this.timer); }
+  close() {
+    clearTimeout(this.timer);
+    window.removeEventListener('fixture:state-changed', this.moved);
+    streams.delete(this);
+  }
 } as unknown as typeof EventSource;
 
 /* The scene's work item's page, the work items list for R12, or the finding for ENG-5501. */
 function sceneLayout() {
   const title = scene.snapshot.work_items.find(item => item.id === scene.workItemId)?.title;
+  const agentId = scene.terminal?.agent.sessionId ?? scene.coding?.session.id ?? scene.conversation?.id;
   const route = sceneName === 'project' ? { kind: 'inbox' as const }
     : scene.findingsSync && params.get('view') === 'library' ? { kind: 'page' as const, id: scene.findingsSync.page_id, workItemId: scene.workItemId }
+    : params.get('view') === 'agent' && agentId ? { kind: 'agent' as const, id: agentId, workItemId: scene.workItemId }
     : sceneName === 'library' ? { kind: 'page' as const, id: FINDING_ID, workItemId: LOGIN_ID }
     : { kind: 'workItem' as const, id: scene.workItemId, title };
   return workspaceReducer(initialWorkspace(), { type: 'open', route, options: {} });

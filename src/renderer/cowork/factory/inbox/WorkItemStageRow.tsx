@@ -29,7 +29,7 @@
  * - Hand-off, while a sign-off ask waits: the stage's name, then the
  *   hand-off line (the done steps, then the waiting Sign-off step). A
  *   sign-off that says what its answers lead to (`handoff.then`) ends the
- *   line with its hand-off controls, "Revise plan, Claude · Opus 5.5 ·
+ *   line with its hand-off controls, "Send back to Plan, Claude · Opus 5.5 ·
  *   High ▾ | Start build ⌘↵, ⋯", which the host's cards (`answers`) draw
  *   there (StageLine), and its Sign-off step opens its Details. Where
  *   the line has no room for the folded steps and the controls, the
@@ -57,7 +57,7 @@
  * waits for a live Inbox stream. ⌘↵ in the row presses its Resume.
  */
 import { createPortal } from 'react-dom';
-import { useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactElement, type ReactNode, type RefObject } from 'react';
 import { Popover } from '@base-ui/react/popover';
 import { ArrowRight, Check, ChevronDown, ChevronRight } from 'lucide-react';
 import { firstAgentFor, type FlowAgent, type WorkItemEvent } from '../../../../shared/factory-contract';
@@ -69,6 +69,7 @@ import { useElementWidth } from '../../hooks/useElementWidth';
 import { agentExit } from '../agent/agentExit';
 import { useMindsHubAccess } from '../agent/MindsHubAccess';
 import { resumeFailedLine } from '../agent/resumeFailedLine';
+import { terminalCanResume } from '../agent/terminalState';
 import { useHostedAgent } from '../agent/useHostedAgent';
 import { useRelaunch } from '../agent/useRelaunch';
 import { agentTitle } from '../agents/agentsLabels';
@@ -79,6 +80,7 @@ import { isRowStartKey } from '../asks/AskRow';
 import { focusAsk } from '../asks/focusAsk';
 import { StageAnswerContext, type StageAnswer } from '../asks/stageAnswer';
 import { endsStageLine, StageLineContext, type StageLine } from '../asks/stageLine';
+import { StageStartContext } from '../asks/stageStart';
 import { StateDot } from '../parts';
 import { PauseStopButton } from '../PauseStopButton';
 import { NoteResumeButton, offersNoteResume } from '../resume/NoteResumeButton';
@@ -90,6 +92,7 @@ import { isPreparedStart } from './PreparedStartCard';
 import type { AnswerRequest } from './WorkItemControls';
 import { dateTitle, partsCountWords, stepTimeLabel, stepWords } from './inboxLabels';
 import { isDraftTodo, openingKind, type InboxAgent, type InboxEntry } from './inboxModel';
+import { StartMenu, StartRepositories, startState, StartWords, useStageStart } from './StageStart';
 import { doneRun, stageRowView, type StageRowView, type StageStep, type StepMark } from './stageRowView';
 import { workDot, workWordKey } from './stageState';
 import { shortcutHint } from '../../components/ui/ActionBar';
@@ -112,6 +115,8 @@ export interface WorkItemStageRowProps {
   answers: ReactNode;
   /* The Inbox stream is live; Pause, Stop and Resume wait on it. */
   live: boolean;
+  /* The session the Terminal can point to Resume for, until the action leaves. */
+  onResumeChange?: (sessionId: string | null) => void;
   /* Where the host's cards draw: the page's strip at the top of its left
      pane. Null while that slot mounts, so the cards mount once, in the
      slot. Unset, they draw under the line. */
@@ -130,7 +135,7 @@ export interface WorkItemStageRowProps {
 
 export type WorkItemNotification = Extract<FactoryNotificationTarget, { kind: 'agent' | 'work-item' }>;
 
-export function WorkItemStageRow({ entry, agent, starting = null, events, windowSkillStops, answers, live, cardsSlot, chatSlot = null, notification,
+export function WorkItemStageRow({ entry, agent, starting = null, events, windowSkillStops, answers, live, onResumeChange, cardsSlot, chatSlot = null, notification,
   answerRequest = null }: WorkItemStageRowProps) {
   const { t } = useTranslation('factoryInbox');
   const { t: factoryT } = useTranslation('factory');
@@ -155,28 +160,42 @@ export function WorkItemStageRow({ entry, agent, starting = null, events, window
   /* The line's end, where a sign-off that says what it leads to draws its
      controls, and what opens that sign-off's Details. */
   const [lineEnd, setLineEnd] = useState<HTMLDivElement | null>(null);
+  const [lineUnder, setLineUnder] = useState<HTMLDivElement | null>(null);
   const openDetails = useRef<(() => void) | null>(null);
   /* The agent the first agent's card names, while the card shows. */
   const [named, setNamed] = useState<FlowAgent | null>(null);
+  /* The next agent's start, which the row shows in the current stage's place. */
+  const { shown: nextStart, joined } = useStageStart(entry, starting, agent);
+  /* A start that ended leaves the row to the current agent while that one
+     works or asks, as after the person wrote to it again. The start's own ask
+     says why it ended. */
+  const shownStart = nextStart?.start.end && (view?.mode === 'working' || view?.mode === 'asks') ? null : nextStart;
+  const startsStage = shownStart?.start ?? null;
+  const cardsStart = startsStage ?? joined;
+  const keepsFocus = useKeptFocus(row, startsStage?.id ?? null);
   const lineAsk = (view?.mode === 'handoff' || view?.mode === 'ended') && endsStageLine(view.ask) ? view.ask : null;
-  const stageLine: StageLine | null = lineAsk ? { ask: lineAsk, end: lineEnd, openDetails } : null;
+  const stageLine: StageLine | null = lineAsk ? { ask: lineAsk, end: lineEnd, under: lineUnder, openDetails } : null;
   /* With no session, the host's cards still show: a Start proposal, a
      change card's Undo, a setup retry. Each card draws nothing when it has
      nothing to show. The line names the first agent while its card waits,
-     and while its launch runs. */
+     and while its launch runs, with the progress of a start that makes a
+     branch. */
   if (!view) {
-    const first = starting ?? named ?? waitingFirstAgent(entry);
-    const state = starting ? 'working' : 'needs_you';
+    const first = starting ?? startsStage?.agent ?? named ?? waitingFirstAgent(entry);
+    const state = starting || startsStage ? 'working' : 'needs_you';
     const cards = <div className="factory-stage-row__cards">
-      <NameFirstAgentContext.Provider value={setNamed}>{answers}</NameFirstAgentContext.Provider>
+      <StageStartContext.Provider value={cardsStart}>
+        <NameFirstAgentContext.Provider value={setNamed}>{answers}</NameFirstAgentContext.Provider>
+      </StageStartContext.Provider>
     </div>;
     return <>
       {first && <div className="factory-stage-row" data-mode={state} role="region" aria-label={t('stageRow.label')}>
-        <div className="factory-stage-row__line"><p className="factory-stage-row__words">
+        <div className="factory-stage-row__line">{shownStart ? <StartWords shown={shownStart} /> : <p className="factory-stage-row__words">
           <StateDot state={workDot(state)} />
           <b className="factory-stage-row__stage">{t('agents.' + first)}</b>
           <Dot /><span className="factory-stage-row__state">{t(workWordKey(state))}</span>
-        </p></div>
+        </p>}</div>
+        {shownStart && <StartRepositories shown={shownStart} item={entry.item} />}
       </div>}
       {cardsSlot === undefined ? <div className="factory-stage-row" data-mode="none">{cards}</div> : cardsSlot && createPortal(cards, cardsSlot)}
     </>;
@@ -194,7 +213,16 @@ export function WorkItemStageRow({ entry, agent, starting = null, events, window
   let line: ReactNode;
   let onOpenStep: (() => void) | undefined;
   let stageAnswer: StageAnswer | null = null;
-  if (view.mode === 'handoff') {
+  if (shownStart) {
+    /* The sign-off whose click began the start keeps its place at the line's
+       end, hidden, until its answer arrives: an answer that failed says so on
+       that card. */
+    line = <div className="factory-stage-row__line">
+      <StartWords key="start" shown={shownStart} />
+      {!shownStart.start.end && <div key="actions" className="factory-stage-row__actions"><StartMenu agent={shownStart.start.agent} /></div>}
+      {stageLine && <div key="end" ref={setLineEnd} className="factory-stage-row__end" hidden />}
+    </div>;
+  } else if (view.mode === 'handoff') {
     const { ask } = view;
     /* The Sign-off step opens the sign-off's Details where the line holds
        its controls, and otherwise goes to its row under the line. */
@@ -209,7 +237,7 @@ export function WorkItemStageRow({ entry, agent, starting = null, events, window
       <b className="factory-stage-row__stage">{stage}</b>
       <StepsLine steps={view.steps} stage={stage} stoppedWord={stoppedWord} onOpenStep={onOpenStep}
         opens={stageLine ? 'details' : 'row'} />
-      {stageLine && <div ref={setLineEnd} className="factory-stage-row__end" />}
+      {stageLine && <div key="end" ref={setLineEnd} className="factory-stage-row__end" />}
     </div>;
   } else if (view.mode === 'asks') {
     const { ask, cutOff } = view;
@@ -261,7 +289,7 @@ export function WorkItemStageRow({ entry, agent, starting = null, events, window
       <div key="actions" className="factory-stage-row__actions">
         {STOP_MODES.has(view.mode) && <StopAction key={view.agent.session_id} agent={view.agent} name={stage} live={live} />}
         {view.mode === 'ended' && stageLine && <div ref={setLineEnd} className="factory-stage-row__end" />}
-        {(view.mode === 'stopped' || view.mode === 'resting') && <ResumeAction agent={view.agent} name={stage} live={live} />}
+        {(view.mode === 'stopped' || view.mode === 'resting') && <ResumeAction agent={view.agent} name={stage} live={live} onResumeChange={onResumeChange} />}
       </div>
     </div>;
   }
@@ -286,22 +314,55 @@ export function WorkItemStageRow({ entry, agent, starting = null, events, window
      (StageLine), from here. */
   const cards = <div className={view.mode === 'handoff' && !stageLine ? 'factory-stage-row__cards factory-stage-row__handoff' : 'factory-stage-row__cards'}>
     <StageAnswerContext.Provider value={stageAnswer}>
-      <StageLineContext.Provider value={stageLine}>{answers}</StageLineContext.Provider>
+      <StageLineContext.Provider value={stageLine}>
+        <StageStartContext.Provider value={cardsStart}>{answers}</StageStartContext.Provider>
+      </StageLineContext.Provider>
     </StageAnswerContext.Provider>
   </div>;
 
   /* The key handler sits on a presentation wrapper that draws no box
      (display: contents), as FactoryAskCard's stage line does, so the
      region keeps its role and its place in the page's column. */
-  return <div role="presentation" className="contents" onKeyDown={onKeyDown}><div ref={row} className="factory-stage-row" data-mode={view.mode} data-state={view.state} role="region" aria-label={t('stageRow.label')}>
+  const mode = shownStart ? 'start' : view.mode;
+  const state = shownStart ? startState(shownStart.start) : view.state;
+  const stepsShow = !shownStart && view.mode !== 'working' && view.mode !== 'handoff';
+  return <div role="presentation" className="contents" onKeyDown={onKeyDown} {...keepsFocus}><div ref={row} className="factory-stage-row" data-mode={mode} data-state={state} role="region" aria-label={t('stageRow.label')} tabIndex={-1}>
+    <p role="status" className="sr-only">{shownStart && !shownStart.start.end ? t('workItemPage.draft.starting', { agent: t('agents.' + shownStart.start.agent) }) : ''}</p>
     {line}
-    {view.mode !== 'working' && view.mode !== 'handoff' && <div className="factory-stage-row__steps-row">
+    {stageLine && !shownStart && view.mode === 'handoff' && <div ref={setLineUnder} className="factory-stage-row__under" />}
+    {shownStart && <StartRepositories shown={shownStart} item={entry.item} />}
+    {stepsShow && <div className="factory-stage-row__steps-row">
       <StepsLine steps={view.steps} stage={stage} stoppedWord={stoppedWord}
         onOpenStep={view.mode === 'asks' ? onOpenStep : undefined} />
     </div>}
-    {view.mode === 'asks' && <AskRowRefusal ask={view.ask} />}
+    {!shownStart && view.mode === 'asks' && <AskRowRefusal ask={view.ask} />}
     {cardsSlot === undefined ? cards : cardsSlot && createPortal(cards, cardsSlot)}
   </div></div>;
+}
+
+/* Keeps the focus on the row when a start takes the place of the control
+   that had it, such as Start build, or a Retry in the strip under the row.
+   Both hide or leave as the start begins, and the focus would then fall to
+   the page. `startId` names the start the row shows. A control that left with
+   no start is forgotten, so a later start takes no focus and scrolls nothing. */
+function useKeptFocus(row: RefObject<HTMLDivElement | null>, startId: string | null) {
+  /* The control last focused in the row or in its cards, which a portal
+     draws elsewhere. A control that leaves the page sends no blur. */
+  const focused = useRef<Element | null>(null);
+  const shownId = useRef(startId);
+  useLayoutEffect(() => {
+    const last = focused.current;
+    const began = shownId.current !== startId;
+    shownId.current = startId;
+    if (!last || (last.isConnected && !last.closest('[hidden]'))) return;
+    focused.current = null;
+    const active = document.activeElement;
+    if (began && (active === last || active === document.body || active === null)) row.current?.focus({ preventScroll: true });
+  });
+  return {
+    onFocus: (event: FocusEvent) => { focused.current = event.target; },
+    onBlur: (event: FocusEvent) => { if (event.target.isConnected && !event.target.closest('[hidden]')) focused.current = null; },
+  };
 }
 
 /* The first agent whose Start the work item waits on, as its card opens, or
@@ -399,19 +460,31 @@ const KEYED_MODES: ReadonlySet<StageRowView['mode']> = new Set(['stopped', 'rest
    row the note Resume doesn't cover, relaunches its closed launch, by the
    rule the agent's page reads (agentExit), and names why a refused relaunch
    launched nothing. Until the stream is live either shows turned off. */
-function ResumeAction({ agent, name, live }: { agent: InboxAgent; name: string; live: boolean }) {
+function ResumeAction({ agent, name, live, onResumeChange }: {
+  agent: InboxAgent; name: string; live: boolean; onResumeChange?: WorkItemStageRowProps['onResumeChange'];
+}) {
   const { t } = useTranslation('factory');
   const hostedHarness = agent.harness === 'claude_code' || agent.harness === 'codex_tab';
   const { hosted } = useHostedAgent(hostedHarness ? agent.session_id : null, true);
   const mindsHubAccess = useMindsHubAccess(agent.project_id).get(agent.session_id);
   const resume = useRelaunch(agent.session_id, hosted?.launchSeq, 'resumeAgent');
+  const note = offersNoteResume(agent);
+  const resumable = agentExit(hosted, agent, Boolean(mindsHubAccess)).resumable;
+  /* Report the actual control, including a closed launch's direct Resume.
+     The note offers Start new agent instead if the transcript is missing. */
+  const canResume = live && (note ? terminalCanResume(agent) : resumable && !resume.pending);
+  useLayoutEffect(() => {
+    if (!canResume || !onResumeChange) return;
+    onResumeChange(agent.session_id);
+    return () => onResumeChange(null);
+  }, [canResume, onResumeChange, agent.session_id]);
   const hint = <kbd aria-hidden="true" className="factory-stage-row__kbd">{shortcutHint(STAGE_KEY)}</kbd>;
   const label = <>{t('agent.resume')}{hint}</>;
-  if (offersNoteResume(agent)) {
+  if (note) {
     if (!live) return <Button size="sm" variant="primary" disabled>{label}</Button>;
     return <NoteResumeButton agent={agent} name={name} variant="primary" hint={hint} keyShortcuts={STAGE_KEY} />;
   }
-  if (!agentExit(hosted, agent, Boolean(mindsHubAccess)).resumable) return null;
+  if (!resumable) return null;
   return <>
     {resume.failed && <span className="factory-stage-row__failed" role="alert">{resumeFailedLine(resume, t)}</span>}
     <Button size="sm" variant="primary" aria-keyshortcuts={STAGE_KEY} disabled={!live || resume.pending}

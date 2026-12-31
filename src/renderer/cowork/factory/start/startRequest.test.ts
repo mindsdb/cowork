@@ -197,7 +197,7 @@ it('reads a 409 mode_changed as a definite refusal that made nothing', async () 
   expect(error).toBeInstanceOf(StartCreateRefused);
   expect(error.refusal).toBeNull();
   expect(error.message).toBe(sharedTranslator('factory')('startBox.errors.modeChanged'));
-  expect(error.message).toBe('The project’s Mode changed after this box showed it, so nothing was created. Check the Mode, then click Create.');
+  expect(error.message).toBe('The Mode changed after this box showed it, so nothing was created. Check the Mode, then click Create.');
   expect(startRefusal(409, JSON.stringify(body))).toBe('mode_changed');
   expect(startRefusal(500, JSON.stringify(body))).toBeNull();
   vi.mocked(authFetch).mockResolvedValue(Response.json(body, { status: 500 }));
@@ -290,6 +290,15 @@ it('says a to-do the sidecar no longer finds is gone, and only for a Start that 
   const plain = await createStartWorkItem(request, signal, 'Alpha').catch(cause => cause);
   expect(plain.refusal).toBeUndefined();
   expect(plain.message).toBe('Couldn’t create this work item. Try again.');
+});
+
+it('asks for a repository when the to-do names none of its Project’s several, and only for a Start that names a to-do', async () => {
+  const body = { detail: 'This to-do has no repository, and its project has several. Select one, then start it.', reason: 'no_repository_selected' };
+  vi.mocked(authFetch).mockImplementation(async () => Response.json(body, { status: 422 }));
+  const error = await createStartWorkItem({ ...request, work_item_id: receipt.id }, signal, 'Alpha').catch(cause => cause);
+  expect(error).toBeInstanceOf(StartCreateRefused);
+  expect(error.message).toBe('Select a repository for this work item first.');
+  expect(startRefusal(422, JSON.stringify(body))).toBe('invalid_input');
 });
 
 it.each([

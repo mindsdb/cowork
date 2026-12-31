@@ -54,6 +54,7 @@ Anton · MindsHub · Cowork · a deployment's brand name · model and provider n
 | Backend | Backend | Backend | Technical term, kept |
 | Step (of a task) | Paso | Etapa | |
 | Figure (a number in an answer) | Cifra | Número | |
+| Evidence (web sources behind an answer) / cited | Evidencia / citada | Evidências / citada | |
 | Match system | Igual que el sistema | Igual ao sistema | |
 | Doc (a Cowork doc) | Documento | Documento | |
 | Tab / Block (in a doc) | Pestaña / Bloque | Guia / Bloco | |
@@ -73,9 +74,10 @@ Anton · MindsHub · Cowork · a deployment's brand name · model and provider n
 | Build plan (Build's step: its plan of work) | Plan de implementación | Plano de implementação | Build's name plus *plan*, so it never equals the agent Plan. FR *Plan de réalisation*, DE *Umsetzungsplan*, IT *Piano di implementazione*, JA 実装プラン (never 実装計画, since 計画 names the agent), KO 구현 계획, ZH 构建计划. Approve build plan: JA 実装プランを承認, like 修正プランを承認 |
 | Stop (a step that a skill declares and that waits for your approval) | Parada | Parada | FR *point d’arrêt*, DE *Stopp*, IT *punto di arresto*, JA 停止ポイント, KO 중지 지점, ZH 停止点. Its answer takes the approve verb, never the Sign-off word. The markers `(stop)` and `(work)` stay as typed |
 | Sign-off (noun: the step and the ask kind) | Visto bueno | Validação | The noun of the Sign off button, never "Your sign-off". FR *Validation*, DE *Freigabe*, IT *Benestare*, JA 最終承認, KO 최종 승인, ZH 签核. Kept short: the ask row's kind column is 64 to 84px. The Sign off button: ES *Dar el visto bueno*, PT *Validar*, FR *Valider*, DE *Freigeben*, IT *Dai il benestare*, JA 最終承認する, KO 최종 승인, ZH 签核. Never the approve verb, which names what you give a plan |
-| Revise (a sign-off's Send back, named for the stage it runs again: Revise plan, Revise build) | Corregir (*Corregir planificación*) | Refazer (*Refazer planejamento*) | The verb, then the stage as its agent is named. FR *Reprendre* (*Reprendre « Planification »*), DE *überarbeiten* (*„Planung“ überarbeiten*), IT *Rivedi* (*Rivedi pianificazione*), JA ～をやり直す (*計画をやり直す*), KO ～ 수정 (*기획 수정*), ZH 修改～ (*修改规划*). Never the Send back word itself, which stays on a sign-off with no named stage. DE and FR quote the agent's name here, as in every hand-off label, its tooltip and Stop here's confirm (*„Umsetzung“ starten*, *Lancer « Réalisation »*), so it never reads as the common noun |
+| Send back to (a sign-off's button that opens the note, named for the stage it runs again: Send back to Plan, Send back to Build) | Devolver a (*Devolver a Implementación*) | Devolver para (*Devolver para Implementação*) | The Send back word, which a sign-off with no named stage shows alone, then the stage as its agent is named. FR *Renvoyer à* (*Renvoyer à « Réalisation »*), DE *zurückgeben* (*An „Umsetzung“ zurückgeben*), IT *Rimanda a* (*Rimanda a Implementazione*), JA ～に差し戻す (*実装に差し戻す*), KO ～(으)로 반려 (*구현(으)로 반려*), ZH 退回给～ (*退回给构建*). The button that sends its note takes the Run again words and the agent's name: ES *Volver a ejecutar Implementación*, PT *Executar Implementação novamente*, FR *Relancer « Réalisation »*, DE *„Umsetzung“ erneut ausführen*, IT *Esegui di nuovo Implementazione*, JA *実装を再実行*, KO *구현 다시 실행*, ZH *重新运行构建*. DE and FR quote the agent's name in both, as in every hand-off label, its tooltip and Stop here's confirm (*„Umsetzung“ starten*, *Lancer « Réalisation »*), so it never reads as the common noun |
 | Stop here (a sign-off's button that closes the work item and skips the stages after it) | Detener aquí | Parar aqui | FR *Arrêter ici*, DE *Hier aufhören*, IT *Fermati qui*, JA ここで終了, KO 여기서 중단, ZH 到此为止. Its confirm's cancel is Keep working: ES *Seguir trabajando*, PT *Continuar trabalhando*, FR *Continuer à travailler*, DE *Weiterarbeiten*, IT *Continua a lavorare*, JA 作業を続ける, KO 계속 작업, ZH 继续工作 |
 | Approval / approve (what you give a plan; "your go" is retired) | Aprobación / aprobar | Aprovação / aprovar | FR *approbation / approuver*, DE *Genehmigung / genehmigen*, IT *approvazione / approvare*, JA 承認, KO 승인, ZH 批准 |
+| Session (an agent the person starts from another agent's work, "Session 1") | Sesión | Sessão | FR *Session*, DE *Sitzung*, IT *Sessione*, JA セッション, KO 세션, ZH 会话 (always with its number or 新建/启动 beside it, since 会话 alone also means the sign-in session). Its start button is *Iniciar sesión de trabajo* in ES and *Iniciar sessão de trabalho* in PT: *Iniciar sesión* alone means sign in |
 | Run again (the ended agent's button that makes a new attempt) | Volver a ejecutar | Executar novamente | FR *Relancer*, DE *Erneut ausführen*, IT *Esegui di nuovo*, JA 再実行, KO 다시 실행, ZH 重新运行 |
 | Stage (Plan, Build, Review and the others) / Step (what an agent does inside its stage) | Etapa / Paso | Etapa / Passo | Two words in every locale. FR *Phase / Étape*, DE *Phase / Schritt*, IT *Fase / Passo*, JA ステージ / ステップ, KO 단계 / 스텝, ZH 阶段 / 步骤 |
 | Needs you (a stage, an agent or an ask that waits on the user) | Te necesita | Precisa de você | One phrase wherever it shows, never "Waits on you". A group of them takes the plural (*Te necesitan*, *Precisam de você*). FR *A besoin de vous*, DE *Braucht Sie* (the group too), IT *Ha bisogno di te*, JA 対応が必要, KO 응답 필요, ZH 需要你处理 |
@@ -109,6 +111,7 @@ Anton · MindsHub · Cowork · a deployment's brand name · model and provider n
 | English | Japanese |
 |---|---|
 | Settings | 設定 |
+| Evidence (web sources behind an answer) / cited | 根拠 / 引用 |
 | Appearance | 外観 |
 | Language | 言語 |
 | Match system | システムに合わせる |
@@ -176,6 +179,7 @@ Anton · MindsHub · Cowork · a deployment's brand name · model and provider n
 | English | German |
 |---|---|
 | Settings | Einstellungen |
+| Evidence (web sources behind an answer) / cited | Belege / zitiert |
 | Appearance / Theme / Light / Dark | Darstellung / Design / Hell / Dunkel |
 | Language / Match system | Sprache / Wie im System |
 | Default / Custom | Standard / Benutzerdefiniert |
@@ -220,6 +224,7 @@ Anton · MindsHub · Cowork · a deployment's brand name · model and provider n
 | English | French |
 |---|---|
 | Settings | Paramètres |
+| Evidence (web sources behind an answer) / cited | Preuves / citée |
 | Appearance / Theme / Light / Dark | Apparence / Thème / Clair / Sombre |
 | Language / Match system | Langue / Comme le système |
 | Default / Custom | Par défaut / Personnalisé |
@@ -264,6 +269,7 @@ Anton · MindsHub · Cowork · a deployment's brand name · model and provider n
 | English | Korean |
 |---|---|
 | Settings | 설정 |
+| Evidence (web sources behind an answer) / cited | 근거 / 인용됨 |
 | Appearance / Theme / Light / Dark | 모양 / 테마 / 라이트 / 다크 |
 | Language / Match system | 언어 / 시스템 설정 따르기 |
 | Default / Custom | 기본값 / 사용자 지정 |
@@ -308,6 +314,7 @@ Anton · MindsHub · Cowork · a deployment's brand name · model and provider n
 | English | Italian |
 |---|---|
 | Settings | Impostazioni |
+| Evidence (web sources behind an answer) / cited | Prove / citata |
 | Appearance / Theme / Light / Dark | Aspetto / Tema / Chiaro / Scuro |
 | Language / Match system | Lingua / Come il sistema |
 | Default / Custom | Predefinito / Personalizzato |
@@ -352,6 +359,7 @@ Anton · MindsHub · Cowork · a deployment's brand name · model and provider n
 | English | Simplified Chinese |
 |---|---|
 | Settings | 设置 |
+| Evidence (web sources behind an answer) / cited | 依据 / 已引用 |
 | Appearance / Theme / Light / Dark | 外观 / 主题 / 浅色 / 深色 |
 | Language / Match system | 语言 / 跟随系统 |
 | Default / Custom | 默认 / 自定义 |

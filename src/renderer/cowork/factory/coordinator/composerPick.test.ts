@@ -27,6 +27,16 @@ describe('shownComposerPick', () => {
     expect(shownComposerPick({ pick: hosted, own: false }, recommended, catalog, null)).toEqual({ ...opus, launch_mode: 'mindshub' });
   });
 
+  it('follows a family across sign-in changes without saving the catalog version as a user pick', () => {
+    const family = { ...opus, model: 'opus' };
+    const opening = { ...recommended, prefill: { ...recommended.prefill, ...family } };
+    const next = changedComposerPick(UNTOUCHED_COMPOSER_PICK, family, { ...opus, launch_mode: 'mindshub' });
+    expect(next).toEqual({ pick: hosted, own: false });
+    expect(shownComposerPick(next, opening, catalog, null)).toEqual({ ...opus, launch_mode: 'mindshub' });
+    expect(shownComposerPick(next, { ...opening, prefill_source: 'user_default' }, catalog, null)).toEqual({ ...opus, launch_mode: 'mindshub' });
+    expect(shownComposerPick(next, opening, {}, null)).toEqual({ ...family, launch_mode: 'mindshub' });
+  });
+
   it('shows the harness default until the opening comes', () => {
     expect(shownComposerPick({ pick: codex, own: false }, null, catalog, null)).toEqual(codex);
   });
@@ -63,6 +73,27 @@ describe('changedComposerPick', () => {
     expect(changedComposerPick(untouched, opus, { ...opus, ultracode: true })).toEqual({ pick: { ...opus, ultracode: true }, own: true });
     /* The harness's own default is a pick the user can make too. */
     expect(changedComposerPick(untouched, opus, { ...opus, model: null, effort: null })).toEqual({ pick: DEFAULT_START_PICK, own: true });
+  });
+
+  it.each([false, true])('keeps the family across a MindsHub effort edit (user picked the family: %s)', picked => {
+    const family = { ...opus, model: 'opus' };
+    const opening = { ...recommended, prefill: { ...recommended.prefill, ...family } };
+    const initial = picked ? { pick: family, own: true } : untouched;
+    const switched = changedComposerPick(initial, family, { ...opus, launch_mode: 'mindshub' }, opening);
+    const shown = shownComposerPick(switched, opening, catalog, null);
+    const edited = changedComposerPick(switched, shown, { ...shown, effort: 'low' }, picked ? null : opening);
+    expect(shownComposerPick(edited, null, catalog, null)).toEqual({ ...opus, launch_mode: 'mindshub', effort: 'low' });
+    const back = changedComposerPick(edited, { ...shown, effort: 'low' }, { ...opus, effort: 'low' });
+    expect(back).toEqual({ pick: { ...family, effort: 'low' }, own: true });
+  });
+
+  it('keeps a version explicitly picked on MindsHub when returning to a personal sign-in', () => {
+    const opening = { ...recommended, prefill: { ...recommended.prefill, model: 'opus' } };
+    const shown = { ...opus, launch_mode: 'mindshub' } as const;
+    const pin = { ...shown, model: 'claude-haiku-5-5', effort: 'low' };
+    const edited = changedComposerPick({ pick: hosted, own: false }, shown, pin, opening);
+    const personal = { ...opus, model: pin.model, effort: pin.effort };
+    expect(changedComposerPick(edited, pin, personal)).toEqual({ pick: personal, own: true });
   });
 
   it('keeps an untouched card untouched on a change of path or harness, without the opening’s picks', () => {

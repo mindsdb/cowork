@@ -14,10 +14,13 @@ import type { FactoryAsk } from './types';
 export type AutoTagKind = 'answers' | 'waits';
 
 /** The tag an ask's line ends with, or null where it shows none: in a
- * Manual work item, where the card doesn't know the mode, and on a closed ask. */
-export function autoTagKind(ask: FactoryAsk, mode: WorkItemMode | undefined): AutoTagKind | null {
-  if (mode !== 'auto' || ask.state !== 'open') return null;
-  return ask.auto ? 'answers' : 'waits';
+ * Manual work item, where the card doesn't know the mode, and on a closed ask.
+ * `lastStart`: 'running' while a start of the ask's agent on the person's own
+ * pick runs, so the ask waits on nobody, and 'ended' once a start ended that Auto
+ * makes no other of, so the tag never says that Auto answers. */
+export function autoTagKind(ask: FactoryAsk, mode: WorkItemMode | undefined, lastStart: 'running' | 'ended' | null = null): AutoTagKind | null {
+  if (mode !== 'auto' || ask.state !== 'open' || lastStart === 'running') return null;
+  return ask.auto && lastStart === null ? 'answers' : 'waits';
 }
 
 export function AutoTag({ kind }: { kind: AutoTagKind }) {

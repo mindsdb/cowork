@@ -237,10 +237,10 @@
     "unchangedLines": "{count, plural, one {# línea sin cambios} other {# líneas sin cambios}}"
   },
   "edit": {
-    "view": "Vista",
-    "read": "Leer",
-    "edit": "Editar",
-    "save": "Guardar",
+    "quietSaved": "Guardado",
+    "quietSaving": "Guardando…",
+    "waitForMerge": "Sin guardar: hay una versión más reciente",
+    "viewMarkdown": "Ver Markdown",
     "loadingEditor": "Cargando el editor…",
     "editorLabel": "Markdown",
     "hint": "Estás editando «{title}». Pulsa Esc y luego Tab para salir del editor.",
@@ -436,9 +436,6 @@
   "descriptionEdit": {
     "shared": "Tú y los agentes la mantenéis al día",
     "yours": "Tú la mantienes al día",
-    "edit": "haz clic para editar",
-    "headEdit": "Editar",
-    "done": "Listo",
     "versions": "Versiones"
   },
   "traySent": {

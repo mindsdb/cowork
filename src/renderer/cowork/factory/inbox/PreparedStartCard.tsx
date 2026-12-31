@@ -51,6 +51,11 @@
  * change, keeps its Start off until they end. The foot also says where the
  * to-do came from (`source`).
  *
+ * A Start of an agent that makes a branch, as Fix my PR's first Review does,
+ * keeps a start record while it runs (beginFirstStart), so the page's stage row
+ * and the lists show how far the branch got, as for a hand-off's agent. The
+ * card itself says how it ended.
+ *
  * ⌘↵ presses Start while the focus is inside the card. A Create leaves the
  * focus on the card itself, and a key held since then starts nothing.
  */
@@ -60,7 +65,7 @@ import {
 } from '../../../../shared/factory-contract';
 import type { CodexCheckout, LaunchAnswer, LaunchResult } from '../../../../shared/factory-launch';
 import { settingsStopStart } from '../../../../shared/factory-permission';
-import type { BranchTarget } from '../../../../shared/factory-branch';
+import { makesBranch, type BranchTarget } from '../../../../shared/factory-branch';
 import type { WorktreeTarget } from '../../../../shared/factory-worktree';
 import { factoryLaunch } from '../../../platform/host';
 import { useTranslation } from '../../../lib/i18n';
@@ -81,8 +86,10 @@ import {
   needsAutoClick, PermissionLine, permissionPick, permissionTarget, usePermissionView,
 } from '../start/PermissionLine';
 import type { AnswerAsk } from '../start/ProposalStart';
-import { DEFAULT_START_PICK, startEffortLevels, StartPicks, SuggestedTag, useOpeningPick, type StartCatalog } from '../start/StartPicks';
+import { DEFAULT_START_PICK, keepClaudeAlias, resolveClaudeAlias, startEffortLevels, StartPicks, SuggestedTag, useOpeningPick, type StartCatalog } from '../start/StartPicks';
 import type { ShownChecks } from '../start/useHostedPreflight';
+import { branchRefusalRetries } from '../start/startEndWords';
+import { beginFirstStart, type StartRun } from '../start/startRecord';
 import { useBranchLine } from '../start/useBranchLine';
 import { startTodo, useTodoStartPhase } from '../start/todoStart';
 import { useStartPrefill } from '../start/useStartPrefill';
@@ -208,6 +215,7 @@ export function PreparedStartCard({ ask, item, source, workItemMode, live, revea
   const suggestion = item.suggestion ?? null;
   const [own, setOwn] = useState<CardPicks>(() => startBoxPicks(ask));
   const held = useRef<HeldGo | null>(null);
+  const run = useRef<StartRun | null>(null);
   /* A change of harness waits for Codex's models, and Start waits for it. */
   const [switching, setSwitching] = useState(false);
   /* A kind picked in the Start box stays; with none, the suggested kind takes its place until the user picks one here. */
@@ -230,24 +238,23 @@ export function PreparedStartCard({ ask, item, source, workItemMode, live, revea
   const row = prefill.opening;
   const levelsFor = (pick: FactoryStartPick) => startEffortLevels(pick, modelMeta);
   /* A recommended row shows as this card's menus offer it, as in the Start box. */
+  const claudeMode = own.harness && own.pick ? own.pick.launch_mode : row?.prefill.launch_mode;
   const rowPick: FactoryStartPick | null = useOpeningPick(row ? {
     ...(row.prefill.harness !== 'claude_code' && { harness: row.prefill.harness }),
-    ...(row.prefill.harness === 'claude_code' && row.prefill.launch_mode === 'mindshub' && { launch_mode: 'mindshub' as const }),
-    model: row.prefill.model, effort: row.prefill.effort, ultracode: row.prefill.ultracode,
+    ...(row.prefill.harness === 'claude_code' && claudeMode === 'mindshub' && { launch_mode: 'mindshub' as const }),
+    model: row.model_alias ?? row.prefill.model, effort: row.prefill.effort, ultracode: row.prefill.ultracode,
   } : null, row?.prefill_source, { models, modelMeta });
   /* The row, the suggestion over it, then the picks the user made in the
      Start box or here: a harness of the user's own takes the user's whole
      pick, and on the row's harness the user's own login or MindsHub wins, as
      in the Start box. */
-  let pick: FactoryStartPick | null = null;
+  let selectedPick: FactoryStartPick | null = null;
   if (rowPick) {
     const userPick = own.pick;
-    pick = layeredPick(rowPick, suggestion, userPick && heldPicks(rowPick, own, userPick), userPick, levelsFor);
-    if (userPick && own.harness) {
-      pick = (userPick.harness ?? 'claude_code') === (rowPick.harness ?? 'claude_code')
-        ? menuPick({ ...pick, launch_mode: userPick.launch_mode }) : userPick;
-    }
+    selectedPick = userPick && own.harness && (userPick.harness ?? 'claude_code') !== (rowPick.harness ?? 'claude_code')
+      ? userPick : layeredPick(rowPick, suggestion, userPick && heldPicks(rowPick, own, userPick), userPick, levelsFor);
   }
+  const pick = selectedPick && resolveClaudeAlias(selectedPick, { models, modelMeta }, row?.prefill.model);
   /* The permission line for the picked harness, which says how the work
      item's Mode starts the agent. It shows while the card knows the Mode, or
      while a settings file stops Start. */
@@ -259,7 +266,7 @@ export function PreparedStartCard({ ask, item, source, workItemMode, live, revea
   const permissionShown = settingsStop || workItemMode !== undefined;
   const autoClick = pick !== null && needsAutoClick(pick, ask ?? undefined);
   const goPick = pick && permissionPick(pick, ask?.permission);
-  const repositories = useStartCardRepositories({ item, ask, agent, fixed, onAwaitReopen });
+  const repositories = useStartCardRepositories({ item, ask, agent, fixed, needsBranch: makesBranch(flowAgent, kind), onAwaitReopen });
   /* The to-do's Start, which this card or an earlier one of the to-do began. */
   const starting = useTodoStartPhase(item.id) !== null;
   /* Fix my PR's Review takes the PR's branch. No other first agent makes one. */
@@ -273,6 +280,11 @@ export function PreparedStartCard({ ask, item, source, workItemMode, live, revea
     agentFolder: ask?.agent_folder ?? null, pick: goPick ?? DEFAULT_START_PICK, modelMeta, ready: live && goPick !== null,
     startOff: settingsStop || switching || starting || branch.startOff || repositories.unread || repositories.blocksStart,
     failureMessage: t('workItemPage.startCard.failed', { agent }), onStart: go,
+    onBegin: ask && hasOpeningSequence(ask.opened_seq) && branch.active ? (chosen, accepted) => {
+      run.current = beginFirstStart({ ask_id: ask.ask_id, opened_seq: ask.opened_seq!, store_epoch: ask.storeEpoch, work_item_id: item.id, agent: flowAgent,
+        pick: menuPick(chosen), own_pick: false, accepted });
+      return run.current;
+    } : undefined,
   });
   const shownPick = goPick && start.shownPick;
   const suggested = suggestion && rowPick && shownPick ? suggestionHolds(shownPick, rowPick, suggestion, levelsFor) : null;
@@ -309,6 +321,7 @@ export function PreparedStartCard({ ask, item, source, workItemMode, live, revea
       ? [branch.target, undefined, codexCheckouts] : branch.target ? [branch.target] : [];
     const send = (target: FactoryAsk) => {
       const body: LaunchAnswer = { decision: 'start', opened_seq: target.opened_seq!, pick: chosen, memory_level: memory };
+      run.current?.asks(body);
       return onAnswer(target.ask_id, body, shownChecks, ...trailing);
     };
     branch.clearRefusal();
@@ -428,7 +441,12 @@ export function PreparedStartCard({ ask, item, source, workItemMode, live, revea
   function changePick(next: FactoryStartPick) {
     if (!shownPick) return;
     const switched = (next.harness ?? 'claude_code') !== harness;
-    setOwn(current => ({ kind: current.kind, rowHarness: switched ? next.harness ?? 'claude_code' : current.rowHarness, harness: true, pick: menuPick(next),
+    const changed = menuPick(keepClaudeAlias(selectedPick, shownPick, next));
+    if (!switched && (next.launch_mode ?? 'own_login') !== (shownPick.launch_mode ?? 'own_login')) {
+      setOwn(current => ({ ...current, harness: true, pick: changed }));
+      return;
+    }
+    setOwn(current => ({ kind: current.kind, rowHarness: switched ? next.harness ?? 'claude_code' : current.rowHarness, harness: true, pick: changed,
       ...(switched ? switchedPicks(next) : changedPicks(shownPick, next, { model: current.model, effort: current.effort })) }));
   }
 
@@ -464,7 +482,7 @@ export function PreparedStartCard({ ask, item, source, workItemMode, live, revea
       </div>
       {!repositories.unread && <>
         <span className="factory-wi-prepared__label" aria-hidden>{t('workItemPage.startCard.repositories.label')}</span>
-        <StartCardRepositories projectId={item.project_id} edits={repositories} suggested={suggestedRepositories} fixed={fixed} disabled={busy} />
+        <StartCardRepositories projectId={item.project_id} edits={repositories} suggested={suggestedRepositories} disabled={busy} />
       </>}
       <span className="factory-wi-prepared__label">{factory('startBox.runsOn')}</span>
       <div className="factory-wi-prepared__picks">
@@ -495,7 +513,7 @@ export function PreparedStartCard({ ask, item, source, workItemMode, live, revea
       {tag && <AutoTag kind={tag} />}
       <Button size="sm" variant="primary" disabled={!start.canStart} aria-busy={busy || undefined} aria-keyshortcuts="Meta+Enter"
         onClick={() => { void start.submit(); }}>
-        {start.gate === 'warned' ? factory('launch.startAnyway') : factory('startBox.start')}<kbd aria-hidden="true" className="ml-1.5 text-xs opacity-75">⌘↵</kbd>
+        {factory(branchRefusalRetries(branch.refusal) ? 'asks.rows.retry' : start.gate === 'warned' ? 'launch.startAnyway' : 'startBox.start')}<kbd aria-hidden="true" className="ml-1.5 text-xs opacity-75">⌘↵</kbd>
       </Button>
     </div>
   </section></div>;

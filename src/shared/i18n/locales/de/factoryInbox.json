@@ -43,6 +43,12 @@
     "dropHelp": "Das Arbeitselement wird verworfen. Sie können das Verwerfen rückgängig machen.",
     "closeWaits": "Schließen ist möglich, sobald Cowork wieder verbunden ist.",
     "dropWaits": "Verwerfen ist möglich, sobald Cowork wieder verbunden ist.",
+    "missing": {
+      "lead": "{count, plural, one {Das Projekt wurde gelöscht, und Cowork kann diesen Checkout nicht finden oder überprüfen. Nicht gesicherte Arbeit darin kann Cowork daher nicht auflisten. Cowork entfernt dort nichts.} other {Das Projekt wurde gelöscht, und Cowork kann diese Checkouts nicht finden oder überprüfen. Nicht gesicherte Arbeit darin kann Cowork daher nicht auflisten. Cowork entfernt dort nichts.}}",
+      "path": "Letzter bekannter Pfad: {path}",
+      "noPath": "Cowork hat keinen Pfad dafür gespeichert.",
+      "folder": "Arbeitsbaum-Ordner, der auf dem Datenträger bleibt: {folder}"
+    },
     "branches": {
       "title": "{count, plural, one {Den nicht gepushten Branch behalten?} other {Die nicht gepushten Branches behalten?}}",
       "closeLead": "{count, plural, one {Diese Commits gibt es nur auf diesem Computer. Beim Schließen bleibt der Branch erhalten und sein Arbeitsbaum wird entfernt.} other {Diese Commits gibt es nur auf diesem Computer. Beim Schließen bleiben die Branches erhalten und ihre Arbeitsbäume werden entfernt.}}",
@@ -261,7 +267,9 @@
     "debug": "Fehlersuche",
     "answer": "Antwort",
     "pr_review": "PR-Prüfung",
-    "coordinator": "Koordination"
+    "coordinator": "Koordination",
+    "sub_session": "Sitzung",
+    "sub_session_numbered": "Sitzung {number}"
   },
   "steps": {
     "draft": "Entwurf",
@@ -554,7 +562,6 @@
       }
     },
     "description": {
-      "addedBy": "{agent}, {time}:",
       "none": "Noch keine Beschreibung."
     },
     "controls": {
@@ -564,7 +571,6 @@
     },
     "deniedDraft": {
       "title": "PR-Entwurf abgelehnt. Es wurde nichts gepusht.",
-      "revise": "Mit Notiz zurückgeben",
       "review": "Ohne PR prüfen",
       "local": "Die lokalen Änderungen werden ohne PR geprüft.",
       "changed": "Die Anfrage für den PR-Entwurf hat sich geändert. Prüfen Sie die aktuelle Anfrage."
@@ -619,7 +625,7 @@
       "pick": "In den Projekteinstellungen eine auswählen"
     },
     "mode": {
-      "autoNote": "Automatisch beantwortet nur, was ab jetzt geöffnet wird, und nur mit MindsHub. Mit Ihrer eigenen Anmeldung oder Ihrem eigenen Schlüssel braucht Sie weiterhin, was im Posteingang ankommt. Unabhängig von der Anmeldung läuft jeder Claude-Code-Agent, der ab jetzt startet, im Auto-Modus von Claude Code, der die Anfragen entscheidet, die er kann. Linear, GitHub und Push brauchen Sie weiterhin. Automatisch startet den nächsten Agenten nur, wenn der Vorschlag und die Zeile der Arbeitsart beide einen Agententyp auf MindsHub vorsehen. Ist die Zeile nicht verfügbar, gilt die Standardauswahl. Für Agenten auf MindsHub kann Automatisch weiterhin Pläne genehmigen, Arbeit abnehmen und Fragen mit einer vorgeschlagenen Option beantworten."
+      "autoNote": "Automatisch beantwortet nur, was ab jetzt geöffnet wird, und nur mit MindsHub. Mit Ihrer eigenen Anmeldung oder Ihrem eigenen Schlüssel braucht Sie weiterhin, was im Posteingang ankommt. Unabhängig von der Anmeldung läuft jeder Claude-Code-Agent, der ab jetzt startet, im Auto-Modus von Claude Code, der die Anfragen entscheidet, die er kann. Bei Schreibzugriffen auf Linear und GitHub sowie bei Pushes werden Sie weiterhin gebraucht. Automatisch startet den nächsten Agenten nur, wenn der Vorschlag und die Zeile der Arbeitsart beide einen Agententyp auf MindsHub vorsehen. Ist die Zeile nicht verfügbar, gilt die Standardauswahl. Für Agenten auf MindsHub kann Automatisch weiterhin Pläne genehmigen, Arbeit abnehmen und Fragen mit einer vorgeschlagenen Option beantworten."
     },
     "startCard": {
       "kind": "Art",
@@ -639,7 +645,11 @@
         "fixed": "{agent} bereitet die Ordner dieser Repositorys bereits vor, daher können sie jetzt nicht mehr geändert werden.",
         "failed": "Cowork konnte die Repositorys nicht speichern. Versuchen Sie es erneut.",
         "noReopen": "Die Karte wurde mit den neuen Repositorys nicht erneut geöffnet, daher wurde nichts gestartet. Versuchen Sie es erneut.",
-        "addToProject": "Repository hinzufügen…"
+        "addToProject": "Repository hinzufügen…",
+        "question": "Welche Repositorys braucht {agent}?",
+        "startOff": "Wählen Sie zuerst ein Repository für dieses Arbeitselement aus. Bis dahin bleibt „Starten“ aus.",
+        "signedOffNoBranch": "{agent} ist freigegeben, und Cowork hat keinen Branch erstellt.",
+        "saving": "Wird gespeichert…"
       },
       "does": {
         "start_work": "„Planung“ liest das Arbeitselement und entwirft einen Plan für Ihre Freigabe.",
@@ -825,7 +835,9 @@
     },
     "notes_answered": "{agent} hat auf Ihre Notizen geantwortet",
     "reminder_due": "Ihre Erinnerung ist fällig",
+    "stopped_by": "{agent} wurde von {person} gestoppt",
     "unnamed": {
+      "stoppedBy": "{agent} wurde von einem Teammitglied gestoppt",
       "permission": "{agent} bittet um eine Berechtigung",
       "reachesPeople": "{agent} möchte andere Personen kontaktieren",
       "findings": "Neuer Befund",

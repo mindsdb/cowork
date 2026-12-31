@@ -314,5 +314,72 @@
   },
   "terminalImage": {
     "pathRefused": "画像は保存されましたが、フォルダーのパスに入力できない文字が含まれているため、追加されませんでした。"
+  },
+  "session": {
+    "startedFrom": "{agent}から開始",
+    "noReportYet": "{agent}にまだレポートを送っていません",
+    "reported": "{agent}にレポートを送りました",
+    "reportInFindings": "レポートを調査結果に追加しました",
+    "waitingForReport": "レポートを待っています",
+    "sendReport": "{agent}にレポートを送る",
+    "addReport": "レポートを調査結果に追加",
+    "askFailed": "レポートを依頼できませんでした。もう一度お試しください。",
+    "cannotReport": {
+      "stopped": "実行中ではないため、レポートを送れません。",
+      "asks": "あなたの回答を待っているため、レポートを送れません。"
+    },
+    "end": {
+      "noReport": "{agent}にまだレポートを送っていません。どちらの場合も{agent}は作業を続けます。",
+      "noReportParentEnded": "まだレポートを書いていません。{agent}は終了しているため、レポートは調査結果に入ります。",
+      "reported": "レポートを送りました。{agent}は作業を続けます。",
+      "reportedParentEnded": "{agent}にレポートを送りました。{agent}は終了しています。",
+      "reportInFindings": "レポートは調査結果にあります。",
+      "filesLost": "{count, plural, other {コミットされていないファイル # 件が失われます。}}",
+      "moreFiles": "{count, plural, other {ほか # 件}}",
+      "endsWhen": "{agent}が受け取ると終了します。",
+      "endsWhenInFindings": "レポートが調査結果に入ると終了します。",
+      "now": "レポートなしで今すぐ終了",
+      "sendThenEnd": "レポートを送ってから終了",
+      "withoutReport": "レポートなしで終了"
+    },
+    "start": {
+      "new": "新しいセッション",
+      "start": "セッションを開始",
+      "starting": "開始しています…",
+      "retry": "再試行",
+      "what": "何をさせますか？",
+      "toolbar": "選択したテキスト",
+      "copying": "ブランチをコピーしています",
+      "with": {
+        "copyWithBranch": "{agent}の会話と、ブランチの最新コミットの専用コピーから始まります。{agent}は作業を続けます。",
+        "copy": "{agent}の会話から始まります。{agent}は作業を続けます。",
+        "selection": "選択したテキストと{agent}の調査結果から始まります。{agent}の会話は含まれません。",
+        "findings": "{agent}の調査結果から始まります。{agent}の会話は含まれません。"
+      },
+      "sameFolder": "{agent}と同じフォルダーで作業します。",
+      "readOnly": "ファイルを読み取れますが、変更はできません。",
+      "asksFirst": "ファイルを読み取ります。変更する前に確認を求めます。",
+      "didNotStart": "{session}は開始されませんでした",
+      "gitFailed": "Git がブランチをコピーできませんでした。以下の問題を解決してから、再試行してください。",
+      "noteTooLong": "{max, number} 文字以内に短くしてください。",
+      "passageTooLong": "選択範囲が長すぎます。選択するテキストを減らしてください。",
+      "started": {
+        "copy": "{session}は{agent}の会話から始まりました。",
+        "selection": "{session}は、選択したテキストと{agent}の調査結果から始まりました。{agent}の会話は含まれません。",
+        "findings": "{session}は{agent}の調査結果から始まりました。{agent}の会話は含まれません。"
+      },
+      "refused": {
+        "too_deep": "セッションは 10 階層までのため、ここから新しいセッションは開始できません。",
+        "work_item_closed": "この作業項目は終了しています。",
+        "work_item_not_started": "この作業項目はまだ開始されていません。",
+        "coordinator": "コーディネーターはセッションを開始できません。",
+        "opening_changed": "これを開いた後に{agent}の状態が変わりました。セッションが何から始まるかを確認してから、開始してください。",
+        "folder_unavailable": "Git がブランチをコピーできませんでした。もう一度お試しください。",
+        "start_request_conflict": "セッションを開始できませんでした。もう一度お試しください。",
+        "unsupported_pick": "{agent}の実行環境はこのモデルまたは推論の強度に対応していません。別のものを選んでください。",
+        "unknown_session": "{agent}はもう存在しません。",
+        "failed": "セッションを開始できませんでした。もう一度お試しください。"
+      }
+    }
   }
 }

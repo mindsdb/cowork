@@ -128,14 +128,7 @@
     "sentBack": {
       "group": "你的备注以及 {agent} 未启动的原因",
       "noteTitle": "给下一次运行的备注",
-      "revised": {
-        "start_work": "你在交接时修改了计划 · {time}",
-        "build": "你在交接时修改了构建 · {time}",
-        "review": "你在交接时修改了审查 · {time}",
-        "debug": "你在交接时修改了调试 · {time}",
-        "answer": "你在交接时修改了回答 · {time}",
-        "pr_review": "你在交接时修改了 PR 审查 · {time}"
-      },
+      "sent": "你已退回给{agent} · {time}",
       "refusedTitle": "{agent} 的新一次运行未能启动",
       "extraFolder": "项目的某个额外文件夹缺失、已移动或无法读取：{folder}。文件夹恢复后，请再次启动 {agent}。",
       "extraFolderUnnamed": "项目的某个额外文件夹缺失、已移动或无法读取。文件夹恢复后，请再次启动 {agent}。",
@@ -152,6 +145,18 @@
     "notNow": "暂不启动",
     "signOff": "签核",
     "sendBack": "退回",
+    "sendBackTo": {
+      "open": "退回给{agent}",
+      "note": "给{agent}新一次运行的备注",
+      "placeholder": "{agent}应修改什么？",
+      "send": "重新运行{agent}",
+      "keepsDraft": "{agent}会开始新一次运行，并按你的备注修改这份草稿。",
+      "keepsCommits": "{agent}会在此分支上开始新一次运行。它会保留提交，并在写代码前重新规划。",
+      "keepsCommitsThen": "{agent}会在此分支上开始新一次运行。它会保留提交，并在写代码前重新规划。你签核{agent}后，{next}会再次运行。",
+      "draft": "{agent}的草稿",
+      "report": "{agent}的报告",
+      "openReport": "打开报告"
+    },
     "signOffTo": {
       "start": {
         "start_work": "开始规划",
@@ -167,16 +172,6 @@
       "postReview": "发布审查"
     },
     "signOffStarts": "签核{agent}并开始{next}",
-    "revise": {
-      "start_work": "修改规划",
-      "build": "修改构建",
-      "review": "修改审查",
-      "debug": "修改调试",
-      "answer": "修改回答",
-      "pr_review": "修改 PR 审查"
-    },
-    "reviseNote": "给{agent}的备注",
-    "revisePlaceholder": "{agent}应修改什么？",
     "nextPicks": "{agent}的选项：{picks}",
     "nextPicksTitle": "{agent}的选项",
     "stopHere": {
@@ -212,6 +207,7 @@
       "user_default": "你的默认选择",
       "harness_default": "代理运行环境的默认设置",
       "recommended": "此代理运行环境的推荐设置",
+      "previous_launch": "上一个智能体启动时使用的设置",
       "sent_back_attempt": "被退回的尝试所用的选择"
     },
     "approvedPickUnavailable": "当前模型或运行环境不支持已批准的设置。",
@@ -220,11 +216,10 @@
     "description": "描述工作内容，或粘贴 Linear 或 GitHub 的议题链接",
     "placeholder": "修复不稳定的登录测试",
     "kind": "工作类型",
-    "kindPill": "类型：{kind}",
+    "kindQuestion": "要做哪类工作？",
+    "moreKinds": "更多",
     "noKind": "由“规划”决定",
-    "noKindName": "类型：由“规划”决定",
     "noKindLead": "未选择类型时，“规划”会在交接时提议一个类型，你可以在工作项页面上更改。",
-    "noKindShort": "由“规划”提议",
     "offReasons": {
       "project": "选择一个项目以创建工作项。",
       "text": "描述工作内容以创建工作项。"
@@ -276,7 +271,7 @@
       "updatePageNotInText": "页面地址已不在文本中，智能体将在没有该页面的情况下开始。请把地址加回去，然后点击“创建”。",
       "notADraftTodo": "此待办事项已开始或已关闭。",
       "todoGone": "此待办事项已不存在。",
-      "modeChanged": "此框显示项目的模式后，该模式已更改，因此未创建任何内容。请检查模式，然后点击“创建”。"
+      "modeChanged": "此框显示模式后，该模式已更改，因此未创建任何内容。请检查模式，然后点击“创建”。"
     },
     "prFixRefusals": {
       "pr_link_missing": "粘贴你的 PR 链接，即可使用“修复我的 PR”。",
@@ -307,10 +302,10 @@
     "mode": {
       "menu": "此工作项的模式",
       "pill": "模式：{mode}",
-      "foot": "你的选择会保留用于此项目。",
+      "foot": "你的选择会保留用于此项目，除非设置中让新工作项以自动模式启动。",
       "notes": {
         "manual": "每个请求都需要你处理。",
-        "auto": "Claude Code 的 auto 模式会决定它能决定的请求。Linear、GitHub 和 push 仍需要你处理。"
+        "auto": "Claude Code 的 auto 模式会决定它能决定的请求。写入 Linear 和 GitHub 以及 push 仍需要你处理。"
       }
     },
     "cloneBodyNamed": "{agent} 在本地副本中工作，而这台 Mac 上还没有以下仓库的副本：{repositories}。在克隆之前，开始按钮保持关闭。"
@@ -569,6 +564,7 @@
       "agentEnded": "智能体已结束运行",
       "agentInterrupted": "智能体的运行已中断",
       "agentRelaunched": "智能体已重新启动",
+      "agentStopped": "智能体已停止",
       "agentFailed": "智能体运行失败",
       "holdLost": "智能体已停止等待",
       "pageSuperseded": "此页面有较新的版本",
@@ -1158,6 +1154,12 @@
     },
     "messages": "消息",
     "terminalUnavailable": "此智能体的终端不可用。",
+    "terminalRestarted": "Cowork 重启后不会保留 {agent} 的终端输出。",
+    "terminalNotHere": "这台计算机上没有 {agent} 的终端输出。",
+    "terminalSavedChat": "打开聊天即可阅读已保存的对话。",
+    "terminalResume": "选择“恢复”会在新终端中重新启动该智能体。",
+    "terminalStarting": "正在启动 {agent}…",
+    "terminalOpenChat": "打开聊天",
     "openFailed": "无法打开此智能体。",
     "backgroundOff": "Cowork 标签页中的后台会话已关闭，/fork 会启动一个子智能体。",
     "messagesUnchecked": "来自其他智能体的消息在这里未经检查。",
@@ -1270,6 +1272,16 @@
         "replyCut": "显示此回复的前 8,192 个字符。其余内容在终端中：在终端中按 Ctrl+O。",
         "answerLength": "Cowork 只保存回答的长度。回答在终端中。",
         "commandNotStored": "Cowork 没有保存此命令及其输出。它们在终端中。"
+      },
+      "emptySaved": "没有保存的提示词。",
+      "unsavedReply": "此回复未保存。",
+      "savedNotes": {
+        "outputCut": "显示此输出的前 8 KiB，已脱敏。",
+        "inputCut": "显示此输入的开头。",
+        "promptCut": "显示此提示词的前 8,192 个字符。",
+        "replyCut": "显示此回复的前 8,192 个字符。",
+        "answerLength": "Cowork 只保存回答的长度。",
+        "commandNotStored": "Cowork 没有保存此命令及其输出。"
       },
       "codexNotes": {
         "outputCut": "显示此输出的前 8 KiB，已脱敏。完整输出在终端中。",
@@ -1839,7 +1851,7 @@
     "start": "启动协调者",
     "signedOut": "请登录 Cowork 以启动协调者。",
     "cardTitle": "为 {project} 启动协调者？",
-    "cardBody": "它会关注此项目的工作项、回答你的问题并提出更改建议。未经你批准，它不会做任何更改。",
+    "cardBody": "它会关注此项目的工作项、回答你的问题，并提议对这些工作项做出更改。每项提议都会等待你批准。",
     "startFailed": "无法启动协调者。请重试。",
     "checkRepositories": "请检查项目的代码仓库设置，然后重试。",
     "placeholder": "向协调者提问",
@@ -1917,15 +1929,60 @@
     "checkedOut": "请先将 {repo} 从 {branch} 切换到其他分支：“修复我的 PR”会在单独的文件夹中处理该分支。",
     "diverged": "你的 {branch} 有 PR 中没有的提交。请先推送或删除这些提交。",
     "invalid": "Git 无法使用此分支名称。修改后即可开始。",
-    "gitFailed": "Cowork 无法在 {repo} 中创建分支。请按 Git 的提示修复，然后再次点击开始。",
-    "gitFailedAnywhere": "Cowork 无法创建分支。请按 Git 的提示修复，然后再次点击开始。",
-    "unanswered": "Cowork 无法创建分支。请再次点击开始。",
+    "unanswered": "Cowork 无法创建分支。请重试。",
     "uncheckable": "Cowork 无法检查名称。点击开始时会再次检查。",
     "noRepository": {
       "title": "为此项目添加仓库",
       "body": "{agent} 会编写代码，但此项目没有仓库。在添加仓库之前，开始按钮保持关闭。",
       "noRemoteBody": "{agent} 会编写代码，但此项目的文件夹都没有远程。在项目有带远程的仓库之前，“开始”将保持禁用。",
       "settings": "项目设置"
+    }
+  },
+  "agentStart": {
+    "offWhile": "“{agent}”启动期间不可用。",
+    "repositories": "“{agent}”在各仓库中的启动进度",
+    "checking": "{count, plural, other {正在检查 # 个仓库}}",
+    "fetching": "{count, plural, other {正在拉取 # 个仓库}}",
+    "making": "{count, plural, other {正在 # 个仓库中创建分支}}",
+    "phase": {
+      "waiting": "等待中",
+      "checking": "正在检查远程仓库",
+      "fetching": "正在拉取 {branch}",
+      "fetchingBase": "正在拉取基础分支",
+      "making": "正在创建分支",
+      "done": "完成",
+      "failed": "失败"
+    },
+    "meter": "{repo}：{phase}",
+    "failed": {
+      "lineOne": "Cowork 无法在 {repo} 中创建分支。",
+      "line": "{count, plural, other {Cowork 无法在 # 个仓库中创建分支。}}",
+      "titleOne": "Cowork 无法在 {repo} 中创建分支",
+      "title": "{count, plural, other {Cowork 无法在 # 个仓库中创建分支}}",
+      "group": "{repo} 失败",
+      "remove": "从此工作项中移除",
+      "removeNamed": "从此工作项中移除 {repo}",
+      "fix": "“{agent}”没有启动。请按 Git 的提示修复，然后重试。",
+      "fixOrRemove": "{count, plural, other {“{agent}”没有启动。请按 Git 的提示修复，或移除失败的仓库，然后重试。}}"
+    },
+    "held": {
+      "shell": "此版本的 Cowork 无法在此运行环境中启动“{agent}”。",
+      "skillsRefused": "“{agent}”使用的一项技能使其无法启动。请打开“详情”进行修复。",
+      "skillsWarned": "“{agent}”使用的一项技能有警告。请打开“详情”查看。",
+      "readFailed": "Cowork 无法读取“{agent}”启动所需的信息。请重试。",
+      "reopened": "此工作项的仓库已更改。点击“开始”即可在这些仓库上启动“{agent}”。",
+      "removed": "此工作项的仓库已更改。点击“重试”即可在这些仓库上启动“{agent}”。",
+      "notOnThem": "此工作项的仓库已更改。尚未在这些仓库上启动“{agent}”。"
+    },
+    "waiting": {
+      "folder": "另一个代理正在此分支的文件夹中工作。待其空闲后，“{agent}”会自动启动。",
+      "read": "Cowork 无法读取“{agent}”启动所需的信息。它会自动重试。",
+      "notSent": "“{agent}”尚未启动。Cowork 会自动重试。"
+    },
+    "blocked": {
+      "taken": "{repo} 中已有分支占用此名称。请在“详情”中修改名称。",
+      "checkedOut": "{repo} 当前检出的是 PR 的分支。请先切换到其他分支。",
+      "diverged": "你在 {repo} 中的分支有 PR 中没有的提交。请先推送或删除这些提交。"
     }
   },
   "records": {
@@ -2036,7 +2093,7 @@
     "for": "适用于",
     "allProjects": "你的所有项目",
     "editSkills": "在“技能”中编辑",
-    "intro": "每种工作类型都对应一项技能。你可以在对应行使用与“新建工作项”相同的菜单，设置“规划”的选项，以及新工作项的初始模式。但如果“新建工作项”为该项目保留了模式选择，则以该选择为准。",
+    "intro": "每种工作类型都对应一项技能。你可以在对应行使用与“新建工作项”相同的菜单，设置“规划”的选项，以及新工作项的初始模式。但如果“新建工作项”为该项目保留了模式选择，或“新工作项的模式”为自动，则以其为准。",
     "projectPriority": "此项目的设置优先于你为所有项目设置的同类型选项。",
     "enginePriority": "此处的设置优先于项目的代码模式默认设置。",
     "kind": "类型",
@@ -2116,7 +2173,7 @@
     "untrustedSystem": "Codex 不再支持 {file} 设置的 {setting}，有它时无法启动。请在 {userFile} 中设置 {key}，它的优先级高于该文件。",
     "untrustedManaged": "Codex 不再支持 {file} 设置的 {setting}，有它时无法启动。只有管理员可以更改该文件。",
     "askInInboxClaude": "{agent} 以 Claude Code 的 default 模式启动，因此其权限请求会进入收件箱。",
-    "autoModeClaude": "{agent} 以 Claude Code 的 auto 模式启动，由该模式决定它能决定的请求。Linear、GitHub 和 push 仍会在收件箱中请求。",
+    "autoModeClaude": "{agent} 以 Claude Code 的 auto 模式启动，由该模式决定它能决定的请求。写入 Linear 和 GitHub 以及 push 仍会在收件箱中请求。",
     "codexAsks": "{agent} 在沙盒之外运行任何内容之前都会先请求，但你自己的 Codex 规则允许的内容除外。其请求会进入收件箱。",
     "codexAuto": "{agent} 的启动方式与手动模式相同：在沙盒之外运行任何内容之前都会先请求，但你自己的 Codex 规则允许的内容除外。其请求会进入收件箱。",
     "codexManagedNever": "{agent} 在没有 Codex 请求的情况下运行，因此收件箱不会收到它的请求。管理员设置了 {setting}。",

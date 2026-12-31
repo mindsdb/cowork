@@ -257,6 +257,20 @@ function threadOn(words: string, line: number, state: LibraryThread['state'] = '
   };
 }
 
+it('puts threads beside the text, or one under another after it when the tray stacks them', async () => {
+  const threads = threadsOf([threadOn('second paragraph', 5)]);
+  const { view, show } = await edit({ tray: trayOf({ threads }) });
+  /* The thread redraws as it finds its words, so each check reads it anew. */
+  const margin = () => screen.getByText('Whose words?').closest<HTMLElement>('.library-thread-margin');
+  await waitFor(() => expect(view.scrollDOM).toContainElement(margin()));
+  show({ tray: trayOf({ threads, stacksThreads: true }) });
+  await waitFor(() => {
+    expect(margin()).not.toBeNull();
+    expect(view.dom).not.toContainElement(margin());
+  });
+  expect(view.dom.compareDocumentPosition(margin()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
 it('says to merge first when Attach here meets unsaved words while a newer version waits, for a comment', async () => {
   const user = userEvent.setup();
   const state = sidecar(4);
@@ -271,6 +285,7 @@ it('says to merge first when Attach here meets unsaved words while a newer versi
   await user.click(await screen.findByRole('button', { name: 'Attach here' }));
   expect(await within(await toolbar()).findByRole('alert')).toHaveTextContent('A newer version of this page waits. Merge it first, then try again.');
   expect(screen.getByRole('textbox', { name: 'Comment' })).toHaveValue('Whose words?');
+  expect(threads.create).not.toHaveBeenCalled();
   expect(state.saves).toEqual([]);
 });
 

@@ -78,19 +78,50 @@ describe("a running Claude Code agent's info line", () => {
   });
 
   it('says before a model pick that the next turn reads the conversation again, and saves the pick at once', async () => {
-    render(line());
+    const view = render(line());
     await userEvent.click(model());
     const menu = screen.getByRole('dialog', { name: 'Build’s model' });
     expect(within(menu).getByText('On another model, Build’s next turn reads the whole conversation again.')).toBeVisible();
     expect(within(menu).getByText('Applies from Build’s next turn.')).toBeVisible();
-    expect(within(menu).getAllByRole('radio').map(item => [item.textContent, item.getAttribute('aria-checked')])).toEqual([['Opus 5.5', 'true'], ['Sonnet 5.5', 'false']]);
+    expect(within(menu).getAllByRole('radio').map(item => [item.textContent, item.getAttribute('aria-checked')])).toEqual([
+      ['Opus 5.5', 'true'], ['Fable', 'false'], ['Opus', 'false'], ['Sonnet', 'false'], ['Haiku', 'false'],
+    ]);
     expect(restart()).toBeDisabled();
-    await userEvent.click(within(menu).getByRole('radio', { name: 'Sonnet 5.5' }));
+    await userEvent.click(within(menu).getByRole('radio', { name: 'Sonnet' }));
     await settle();
-    expect(bodies()).toEqual([SONNET_HIGH]);
-    expect(model()).toHaveAccessibleName('Build’s model: Sonnet 5.5');
+    expect(bodies()).toEqual([{ ...SONNET_HIGH, model: 'sonnet' }]);
+    expect(model()).toHaveAccessibleName('Build’s model: Sonnet');
+    view.rerender(line({ agent: { ...HOSTED, launchSeq: 42, model: 'sonnet' },
+      row: row({ launch_seq: 42, pick: { ...SONNET_HIGH, model: 'claude-sonnet-5-6' } }) }));
+    expect(model()).toHaveAccessibleName('Build’s model: Sonnet 5.6');
     /* Nothing restarted on its own from here: the window's asker does that. */
     expect(host.restartForPicks).not.toHaveBeenCalled();
+  });
+
+  it('shows the reported version when a newly chosen family resolves to the original pin', async () => {
+    const view = render(line());
+    await userEvent.click(model());
+    await userEvent.click(screen.getByRole('radio', { name: 'Opus' }));
+    await settle();
+    expect(model()).toHaveAccessibleName('Build’s model: Opus');
+    view.rerender(line({ agent: { ...HOSTED, launchSeq: 42, model: 'opus' }, row: row({ launch_seq: 42 }) }));
+    expect(model()).toHaveAccessibleName('Build’s model: Opus 5.5');
+  });
+
+  it('offers only served versions on a running MindsHub agent even with an older pin', async () => {
+    const agentRow = row({ pick: { ...OPUS_HIGH, launch_mode: 'mindshub', model: 'claude-opus-5-4' } });
+    const view = render(line({ row: agentRow, models: [] }));
+    expect(model()).toHaveAccessibleName('Build’s model: Opus 5.4');
+    expect(model()).toBeDisabled();
+    expect(effort()).toBeEnabled();
+    view.rerender(line({ row: agentRow }));
+    expect(model()).toBeEnabled();
+    expect(model()).toHaveAccessibleName('Build’s model: Opus 5.4');
+    await userEvent.click(model());
+    expect(screen.getAllByRole('radio').map(item => item.textContent)).toEqual(['Opus 5.5', 'Sonnet 5.5']);
+    await userEvent.click(screen.getByRole('radio', { name: 'Sonnet 5.5' }));
+    await settle();
+    expect(bodies()).toEqual([SONNET_HIGH]);
   });
 
   it('restarts now on Low with Ultracode, naming the launch it shows', async () => {
@@ -126,7 +157,7 @@ describe("a running Claude Code agent's info line", () => {
     vi.mocked(authFetch).mockResolvedValueOnce(new Response('{}', { status: 500 }));
     render(line({ row: row({ runs_on: SONNET_HIGH }) }));
     await userEvent.click(model());
-    await userEvent.click(screen.getByRole('radio', { name: 'Sonnet 5.5' }));
+    await userEvent.click(screen.getByRole('radio', { name: 'Sonnet' }));
     await settle();
     expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t save Build’s picks. Try again.');
     expect(model()).toHaveAccessibleName('Build’s model: Opus 5.5');

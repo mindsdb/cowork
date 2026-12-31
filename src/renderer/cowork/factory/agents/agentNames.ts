@@ -98,7 +98,8 @@ export function agentNamesTogether(t: Translate, snapshot: NamedSnapshot | null,
     const agent = resolve(sessions, ref);
     const title = titleOf(t, agent);
     const number = agent.row ? startNumber(sessions, agent.row) : agentNumber(agent.name);
-    const numbered = title !== agent.name && number !== null && number > 1 ? `${title} ${number}` : title;
+    /* A session's own title carries its number already. */
+    const numbered = agent.flow_agent !== 'sub_session' && title !== agent.name && number !== null && number > 1 ? `${title} ${number}` : title;
     const item = agent.work_item_id;
     const itemTitle = item && snapshot?.work_items.find(row => row.id === item)?.title;
     return {

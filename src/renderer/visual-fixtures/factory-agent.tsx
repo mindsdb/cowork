@@ -1,4 +1,4 @@
-import { fixtureAgent, handoffBefore, handoffPicks, planAgent, signOffCase } from './factory-agent-bridge';
+import { fixtureAgent, handoffBefore, handoffPicks, missingTerminal, planAgent, signOffCase } from './factory-agent-bridge';
 import { AUTH, skillLayerRoute } from './skill-layers-scenario';
 import { StrictMode, useEffect, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -32,6 +32,10 @@ import { WorkItemActionsProvider } from '../cowork/factory/keys/workItemActions'
    box and the next-agent ask show. The fixture’s bridge supplies a recorded
    launch so the Terminal can be viewed on its own.
    Open with `npm run dev:renderer` at /factory-agent-fixture.html;
+   ?case=ended or ?case=stopped requests Review's Terminal after a restart.
+   Select Terminal again to see the explanation and try Open Chat.
+   ?case=elsewhere shows the same page with no evidence of a restart.
+   ?case=starting shows Plan before the Terminal opens.
    ?case=exited shows the agent after it exited, ?case=exited-alone after its
    process was killed without Cowork asking (code 137), with Resume and End
    agent in its tab's header, ?case=codex-trust a Codex tab's trust step,
@@ -56,7 +60,7 @@ import { WorkItemActionsProvider } from '../cowork/factory/keys/workItemActions'
    as the rows of the agent page and the work item page, in full in the
    coordinator panel, short and long, at the narrowest width, for Review,
    after a restart and with input that didn't type, and Plan's sign-off row
-   with Revise plan, its picks pill joined to Start build, and Stop here in
+   with Send back to Plan, its picks pill joined to Start build, and Stop here in
    its ⋯ menu at the narrowest width, ?case=plan-picks the
    plan ask's Effort and Ultracode rows in R7-PlanAsk's four cases
    (the second case after Use the suggestion), ?case=chat the agent's
@@ -76,7 +80,7 @@ import { WorkItemActionsProvider } from '../cowork/factory/keys/workItemActions'
 
 const params = new URLSearchParams(window.location.search);
 document.body.dataset.skin = 'normal';
-document.body.dataset.theme = params.get('theme') === 'dark' || signOffCase || handoffPicks ? 'dark' : 'light';
+document.body.dataset.theme = params.get('theme') === 'dark' || signOffCase || missingTerminal || handoffPicks ? 'dark' : 'light';
 const locale = normalizeLocale(params.get('lng'));
 document.body.style.background = 'var(--bg)';
 document.documentElement.style.overflow = 'auto';
@@ -410,7 +414,7 @@ function ChatStates() {
 }
 
 const chatEventsRoute = /\/api\/v1\/factory\/sessions\/([^/]+)\/events$/;
-if (chatCase || statesCase) {
+if (chatCase || statesCase || missingTerminal) {
   /* The stream opens and stays quiet, so the Chat shows what it read. The
      Reconnecting panel's stream fails once it opens. */
   window.EventSource = class extends EventTarget {
@@ -439,6 +443,15 @@ const fixtureFetch = window.fetch.bind(window);
 window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(input instanceof Request ? input.url : input, window.location.href);
   const events = chatEventsRoute.exec(url.pathname);
+  if (missingTerminal && events) {
+    const items = missingTerminal === 'starting' ? [] : REVIEW_CHAT;
+    return Response.json({ items, as_of_seq: 40, epoch: 1, more: false });
+  }
+  if (missingTerminal && url.pathname.endsWith('/factory/answers')) {
+    const asks = signOffCase === 'signed' ? [{ ...SIGN_OFF_ASK, state: 'answered', decision: 'sign_off',
+      closed_at: today(16, 43), answered_at: today(16, 43) }] : [];
+    return Response.json({ asks, next_before: null });
+  }
   if (chatCase && events) {
     return Response.json({ items: CHAT_EVENTS, as_of_seq: CHAT_EVENTS.length, epoch: 1, more: false });
   }
@@ -446,12 +459,15 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   if (read) return read;
   /* The sign-off cases read the work item's events and, once Review is
      signed off, its continue route, which finds the line due. */
+  if (missingTerminal && signOffCase !== 'signed' && workItemEventsRoute.test(url.pathname)) {
+    return Response.json({ items: [], as_of_seq: 40, epoch: 1, more: false });
+  }
   if (signOffCase && workItemEventsRoute.test(url.pathname)) {
     return Response.json({ items: SIGN_OFF_EVENTS, as_of_seq: 40, epoch: 1, more: false });
   }
   if (signOffCase && continueRoute.test(url.pathname)) {
     return init?.method === 'POST' ? Response.json({ delivery: 'window', ask_id: SIGN_OFF_ASK.ask_id, line: 'sign_off' })
-      : Response.json(signOffCase === 'signed' ? { due: true, ask_id: SIGN_OFF_ASK.ask_id, line: 'sign_off' } : { due: false, ask_id: null, line: null });
+      : Response.json(signOffCase === 'signed' && !missingTerminal ? { due: true, ask_id: SIGN_OFF_ASK.ask_id, line: 'sign_off' } : { due: false, ask_id: null, line: null });
   }
   /* &before: a sidecar that serves the sign-off's Before Build starts. */
   if (handoffBefore && url.pathname.endsWith('/factory/version')) {
@@ -555,7 +571,7 @@ const noop = () => {};
 const closeNothing = () => false;
 const answerNothing = async () => {};
 /* Plan's sign-off in a work item that runs Build and Review, in the hand-off
-   board's order: Revise plan, then Build's picks joined to Start build ⌘↵,
+   board's order: Send back to Plan, then Build's picks joined to Start build ⌘↵,
    then ⋯ with Stop here. Build's sign-off before its draft PR opens no next
    agent, so its Open draft PR has no picks. */
 /* Build's effort: Xhigh in D-NextMore-Line-eng5314-r2's state (&before=layers), else High. */
@@ -729,6 +745,15 @@ const today = (hours: number, minutes: number) => {
   at.setHours(hours, minutes, 0, 0);
   return at.toISOString();
 };
+const REVIEW_CHAT = [
+  prompted(2, '16:18', 'Which errors should the sync job retry?'),
+  used(3, '16:19', 'Read', { file_path: 'src/sync/job.ts' }, JOB_TS),
+  replied(4, '16:21', 'Retry timeouts and temporary server errors. A 400 means the request itself needs to change, so the job should return that error immediately.\n\n'
+    + 'The delay doubles on each attempt. I’d cap it so a slow server can’t hold up the queue for too long.'),
+  prompted(5, '16:24', 'Cap the delay at four seconds and check that the job never retries a 400.'),
+  replied(6, '16:39', 'I capped the delay at four seconds. The new test confirms the job stops after the first 400.\n\n'
+    + 'All 14 sync tests passed. I pushed the fix to `feat/add-retry-sync-job`.'),
+].map(event => ({ ...event, session_id: fixtureAgent.sessionId, at: today(16, new Date(event.at).getUTCMinutes()) }));
 const SYNC_JOB = workItem(12, { title: 'Add retry to the sync job', work_kind: 'feature', flow_step: 'review', agent_step: 'sign_off',
   branch: 'feat/add-retry-sync-job', session_ids: ['plan', 'build', fixtureAgent.sessionId, 'answer', 'backoff'] });
 const SIGN_OFF_ASK = ask('review-sign-off', {
@@ -753,13 +778,25 @@ const SIGN_OFF_EVENTS = [
   ...(signOffCase === 'signed'
     ? [signOffEvent(22, 'ask.answered', today(16, 43), { ask_id: 'review-sign-off', decision: 'sign_off', continue_line: true })] : []),
 ];
-const signOffPage = signOffCase ? snapshot({
-  work_items: [SYNC_JOB],
+const startingItem = workItem(18, { title: 'Fix the flaky login test', work_kind: 'feature', flow_step: 'start_work', agent_step: null,
+  session_ids: [fixtureAgent.sessionId] });
+const signOffPage = missingTerminal === 'starting' ? snapshot({
+  work_items: [startingItem],
+  sessions: [agent(fixtureAgent.sessionId, startingItem.id, { name: 'Plan', flow_agent: 'start_work', state: 'starting',
+    line_code: 'starting', launch_seq: 1, conversation_count: 0 })],
+}) : signOffCase ? snapshot({
+  work_items: [missingTerminal === 'ended' || missingTerminal === 'elsewhere'
+    ? { ...SYNC_JOB, state: 'done', closed_reason: 'done' }
+    : missingTerminal === 'stopped' ? { ...SYNC_JOB, agent_step: 'push_fixes' } : SYNC_JOB],
   sessions: [
     agent('plan', SYNC_JOB.id, { name: 'Plan', flow_agent: 'start_work', group: 'ended', state: 'done', launched_at: today(9, 14) }),
     agent('build', SYNC_JOB.id, { group: 'ended', state: 'done', launched_at: today(9, 52) }),
     agent(fixtureAgent.sessionId, SYNC_JOB.id, { name: fixtureAgent.name, flow_agent: 'review', launched_at: today(15, 31),
-      ...(signOffCase === 'waiting'
+      ...(signOffCase === 'stopped'
+        ? { group: 'stopped', state: 'stopped', line_code: 'stopped', action_code: 'resume', launch_seq: 1, state_since: today(16, 43) }
+        : missingTerminal
+        ? { group: 'ended', state: 'done', line_code: 'ended_by_user', launch_seq: 1, state_since: today(16, 43) }
+        : signOffCase === 'waiting'
         ? { group: 'needs_you', state: 'needs_you', line_code: 'needs_you', state_since: today(16, 39) }
         : { group: 'idle', state: 'idle', line_code: 'idle', state_since: today(16, 43) }) }),
     agent('answer', SYNC_JOB.id, { harness: 'anton', name: 'Ask about retry limits', group: 'idle', state: 'idle', launched_at: today(15, 57) }),
@@ -833,8 +870,8 @@ const page = params.get('case') === 'plan-cards' ? <PlanCards /> : handoffPicks 
   <main data-shot={params.get('case') === 'exited-alone' ? 'agent-exited-alone' : params.get('case') === 'codex-trust' ? 'agent-codex-trust'
     : params.get('case') === 'plan-restart' ? 'agent-plan-restart'
     : planPage || signOffPage ? 'agent-' + params.get('case') : chatCase ? 'agent-chat' : 'agent-page'}
-    style={{ height: planPage || signOffPage ? '100vh' : 620, width: 1100, display: 'flex', border: '1px solid var(--line)' }}>
-    <FactoryAgentTab sessionId={fixtureAgent.sessionId} section={chatCase ? 'chat' : 'terminal'} active receipt={fixtureAgent}
+    style={{ height: planPage || signOffPage ? '100vh' : 620, width: missingTerminal ? 'min(1100px, 100vw)' : 1100, display: 'flex', border: '1px solid var(--line)' }}>
+    <FactoryAgentTab sessionId={fixtureAgent.sessionId} section={chatCase ? 'chat' : 'terminal'} active receipt={missingTerminal ? null : fixtureAgent}
       inbox={{ load: { snapshot: planPage ?? signOffPage, loading: false, stale: false, failed: false, live: (planPage ?? signOffPage) !== null,
         syncedAt: null, retry() {} },
         latest: [], asks: planPage ? planCards : SIGN_OFF_ASKS, answer: async () => undefined }}

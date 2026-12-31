@@ -85,6 +85,11 @@ export function closeResponse(path: string, init: RequestInit | undefined, snaps
     unpushed_branches: dirty && selected.length ? [new URLSearchParams(window.location.search).has('offline')
       ? { work_item_id: selected[0].id, repo: 'sync', branch: 'retry-sync', commits: 0, compare_error: 'remote_unreachable' as const }
       : { work_item_id: selected[0].id, repo: 'sync', branch: 'retry-sync', commits: 2, compare_error: null }] : [],
+    /* ?missing draws a deleted project's checkout that Cowork can't find. */
+    missing_checkouts: selected.length && new URLSearchParams(window.location.search).has('missing') ? [{
+      work_item_id: selected[0].id, repo: 'acme/sync', branch: 'retry-sync', path: '/Users/alex/Projects/sync',
+      folder: '/Users/alex/.cowork/factory/worktrees/workspaces/bw_3f9a1c2e/sync',
+    }] : [],
     unavailable: [], confirmation_token: null, undo_token: null, undo_until: null,
   };
   if (body.replay_only || (body.pending && !selected.every(item =>
@@ -92,7 +97,8 @@ export function closeResponse(path: string, init: RequestInit | undefined, snaps
     return Response.json({ ...checked, kind: 'stale', results: [] });
   }
   if (ids.length !== selected.length || !selected.every(item => canMoveWorkItem(item, action))) return new Response(null, { status: 409 });
-  if (!body.confirm && (checked.open_asks.length || checked.running_agents.length || checked.uncommitted_files.length)) {
+  if (!body.confirm && (checked.open_asks.length || checked.running_agents.length || checked.uncommitted_files.length
+    || checked.missing_checkouts.length)) {
     checked.needs_confirm = true;
     checked.confirmation_token = 'fixture-only';
   } else {

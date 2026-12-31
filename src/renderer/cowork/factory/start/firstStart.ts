@@ -1,5 +1,5 @@
 import {
-  CODEX_START_EFFORTS, ENGINE_PERMISSION_MODES, FLOW_AGENTS, WORK_ITEM_MODES, WORK_KINDS, MODEL_ID_PATTERN, PREFILL_SOURCES, START_HARNESSES, firstAgentFor, harnessOffers,
+  CLAUDE_MODEL_ALIASES, CODEX_START_EFFORTS, ENGINE_PERMISSION_MODES, FLOW_AGENTS, WORK_ITEM_MODES, WORK_KINDS, MODEL_ID_PATTERN, PREFILL_SOURCES, START_HARNESSES, firstAgentFor, harnessOffers,
   isServiceHarness, isOneOf,
   type EnginePermissionMode, type FactoryFirstStart, type FactoryLaunchOpening, type FactoryStartPick, type StartHarness, type StartPrefill,
 } from '../../../../shared/factory-contract';
@@ -26,6 +26,7 @@ export type ResolvedStartPrefill = StartPrefill & { prefill: FactoryStartPick & 
 export function validStartPrefill(opening: StartPrefill | null | undefined): opening is ResolvedStartPrefill {
   const pick = opening?.prefill;
   return !!opening && PREFILL_SOURCES.includes(opening.prefill_source) && isOneOf(WORK_ITEM_MODES, pick?.mode) && validPick(pick)
+    && (opening.model_alias == null || (pick.harness === 'claude_code' && isOneOf(CLAUDE_MODEL_ALIASES, opening.model_alias)))
     && ((pick.harness === 'claude_code' && (pick.launch_mode === 'own_login' || pick.launch_mode === 'mindshub')) || (pick.harness === 'codex_engine' && pick.launch_mode === null
       && (pick.effort === null || CODEX_START_EFFORTS.some(level => level === pick.effort)))
       || ((pick.harness === 'codex_tab' || pick.harness === 'anton') && pick.launch_mode === null));
@@ -80,6 +81,13 @@ export function samePick(a: FactoryStartPick, b: FactoryStartPick): boolean {
   return (a.harness ?? 'claude_code') === (b.harness ?? 'claude_code') && (a.launch_mode ?? 'own_login') === (b.launch_mode ?? 'own_login')
     && a.model === b.model && a.effort === b.effort && a.ultracode === b.ultracode
     && (a.engine_permission_mode ?? null) === (b.engine_permission_mode ?? null);
+}
+
+/* Whether `pick` is the person's own for the start of an ask that proposes
+   `proposal`, not the one the ask would start on by itself. A pick they saw
+   and left as it was is no choice: Auto may start on it too. */
+export function isOwnPick(pick: FactoryStartPick, proposal: Parameters<typeof proposalPick>[0]): boolean {
+  return !samePick(menuPick(pick), proposalPick(proposal));
 }
 
 export type LaunchOpening = FactoryLaunchOpening | (FactoryFirstStart & { start_line?: never });

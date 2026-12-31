@@ -43,6 +43,12 @@
     "dropHelp": "O item de trabalho é descartado. Você pode desfazer essa ação.",
     "closeWaits": "O fechamento aguarda o Cowork se reconectar.",
     "dropWaits": "O descarte aguarda o Cowork se reconectar.",
+    "missing": {
+      "lead": "{count, plural, one {O projeto foi excluído e o Cowork não consegue encontrar nem verificar esta cópia local do repositório, então não pode listar o trabalho não salvo nela. O Cowork não remove nada dali.} other {O projeto foi excluído e o Cowork não consegue encontrar nem verificar estas cópias locais dos repositórios, então não pode listar o trabalho não salvo nelas. O Cowork não remove nada dali.}}",
+      "path": "Último caminho conhecido: {path}",
+      "noPath": "O Cowork não tem registro do caminho dela.",
+      "folder": "Pasta da árvore de trabalho que permanece no disco: {folder}"
+    },
     "branches": {
       "title": "{count, plural, one {Manter a branch não enviada?} other {Manter as branches não enviadas?}}",
       "closeLead": "{count, plural, one {Estes commits estão só neste computador. Ao fechar, a branch é mantida e a árvore de trabalho dela é removida.} other {Estes commits estão só neste computador. Ao fechar, as branches são mantidas e as árvores de trabalho delas são removidas.}}",
@@ -261,7 +267,9 @@
     "debug": "Depuração",
     "answer": "Resposta",
     "pr_review": "Revisão de PR",
-    "coordinator": "Coordenação"
+    "coordinator": "Coordenação",
+    "sub_session": "Sessão",
+    "sub_session_numbered": "Sessão {number}"
   },
   "steps": {
     "draft": "Rascunho",
@@ -554,7 +562,6 @@
       }
     },
     "description": {
-      "addedBy": "{agent}, {time}:",
       "none": "Ainda não há descrição."
     },
     "controls": {
@@ -564,7 +571,6 @@
     },
     "deniedDraft": {
       "title": "PR em rascunho recusada. Nenhuma alteração foi enviada.",
-      "revise": "Devolver com uma nota",
       "review": "Revisar sem PR",
       "local": "As alterações locais serão revisadas sem uma PR.",
       "changed": "A solicitação de PR em rascunho mudou. Confira a solicitação mais recente."
@@ -619,7 +625,7 @@
       "pick": "Escolha uma nas Configurações do projeto"
     },
     "mode": {
-      "autoNote": "O Automático responde apenas ao que abrir daqui em diante, e só no MindsHub. Com seu próprio login ou sua própria chave, o que chega à caixa de entrada ainda precisa de você. Com qualquer login, cada agente do Claude Code que iniciar daqui em diante roda no modo auto do Claude Code, que decide as solicitações que pode. Linear, GitHub e push ainda precisam de você. O Automático só inicia o próximo agente se tanto a proposta quanto a linha do tipo de trabalho indicarem um ambiente do MindsHub. Se a linha estiver indisponível, vale a configuração padrão. Para agentes em execução no MindsHub, o modo automático ainda pode aprovar planos, dar o aval ao trabalho e responder a perguntas com uma opção sugerida."
+      "autoNote": "O Automático responde apenas ao que abrir daqui em diante, e só no MindsHub. Com seu próprio login ou sua própria chave, o que chega à caixa de entrada ainda precisa de você. Com qualquer login, cada agente do Claude Code que iniciar daqui em diante roda no modo auto do Claude Code, que decide as solicitações que pode. Gravações no Linear e no GitHub e pushes ainda precisam de você. O Automático só inicia o próximo agente se tanto a proposta quanto a linha do tipo de trabalho indicarem um ambiente do MindsHub. Se a linha estiver indisponível, vale a configuração padrão. Para agentes em execução no MindsHub, o modo automático ainda pode aprovar planos, dar o aval ao trabalho e responder a perguntas com uma opção sugerida."
     },
     "startCard": {
       "kind": "Tipo",
@@ -639,7 +645,11 @@
         "fixed": "{agent} já está preparando as pastas destes repositórios, então eles não podem mudar agora.",
         "failed": "O Cowork não conseguiu salvar os repositórios. Tente novamente.",
         "noReopen": "O cartão não foi reaberto com os novos repositórios, então nada foi iniciado. Tente novamente.",
-        "addToProject": "Adicionar repositório…"
+        "addToProject": "Adicionar repositório…",
+        "question": "De quais repositórios {agent} precisa?",
+        "startOff": "Primeiro selecione um repositório para este item de trabalho. Iniciar fica desativado até você fazer isso.",
+        "signedOffNoBranch": "{agent} está validado, e o Cowork não criou nenhuma branch.",
+        "saving": "Salvando…"
       },
       "does": {
         "start_work": "Planejamento lê o item de trabalho e redige um plano para a sua validação.",
@@ -825,7 +835,9 @@
     },
     "notes_answered": "{agent} respondeu às suas notas",
     "reminder_due": "Chegou a hora do seu lembrete",
+    "stopped_by": "{agent} foi parado por {person}",
     "unnamed": {
+      "stoppedBy": "{agent} foi parado por alguém da sua equipe",
       "permission": "{agent} pede permissão",
       "reachesPeople": "{agent} pede para contatar outras pessoas",
       "findings": "Nova descoberta",

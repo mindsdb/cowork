@@ -44,6 +44,7 @@ const COORDINATOR_ROW = row({
 interface Harness {
   readonly deps: FactoryRestoreDeps;
   readonly cards: Array<[string, RestoreCard]>;
+  readonly queued: Set<string>;
   generation: string | null;
   scope: string | null;
 }
@@ -54,12 +55,16 @@ function harness(options: {
   readonly overrides?: Partial<FactoryRestoreDeps>;
 } = {}): Harness {
   const cards: Array<[string, RestoreCard]> = [];
-  const state: Harness = { cards, generation: 'secret-1', scope: 'account:org', deps: undefined as unknown as FactoryRestoreDeps };
+  const state: Harness = { cards, queued: new Set(), generation: 'secret-1', scope: 'account:org', deps: undefined as unknown as FactoryRestoreDeps };
   const deps: FactoryRestoreDeps = {
     generation: () => state.generation,
     currentScope: () => state.scope,
     restorableTabs: vi.fn(async () => (options.listed ? options.listed() : { ok: true as const, tabs: [row(), COORDINATOR_ROW] })),
     holdsSession: vi.fn(() => false),
+    queueRestore: vi.fn((sessionId: string) => {
+      state.queued.add(sessionId);
+      return () => { state.queued.delete(sessionId); };
+    }),
     missingTranscript: vi.fn(async () => false),
     reportMissingTranscript: vi.fn(async () => true),
     relaunch: vi.fn(async (sessionId: string, relaunch: RelaunchOptions) => (options.relaunch ? options.relaunch(sessionId, relaunch) : { ok: true as const })),
@@ -78,6 +83,50 @@ function harness(options: {
 }
 
 describe('the restore pass', () => {
+  it('shows the next agent while a stale process blocks the first restore and clears a skipped row promptly', async () => {
+    const h = harness({ listed: () => ({ ok: true, tabs: [
+      row({ pid: 4242 }), COORDINATOR_ROW, row({ session_id: 'stopped', inspect_only: true }),
+    ] }) });
+    let answer!: (line: string) => void;
+    vi.mocked(h.deps.commandLine).mockReturnValueOnce(new Promise(resolve => { answer = resolve; }));
+    let finish!: () => void;
+    vi.mocked(h.deps.relaunch).mockReturnValueOnce(new Promise(resolve => { finish = () => resolve({ ok: true }); }));
+    const pass = createFactoryRestore(h.deps).run();
+    await vi.waitFor(() => expect(h.deps.commandLine).toHaveBeenCalledWith(4242));
+    expect([...h.queued]).toEqual([BUILD, COORDINATOR]);
+    expect(h.deps.relaunch).not.toHaveBeenCalled();
+    answer(`claude --resume ${BUILD_CONVERSATION}`);
+    await vi.waitFor(() => expect(h.deps.relaunch).toHaveBeenCalledWith(COORDINATOR, expect.anything()));
+    expect([...h.queued]).toEqual([COORDINATOR]);
+    finish();
+    await pass;
+    expect(h.queued.size).toBe(0);
+    expect(h.deps.queueRestore).not.toHaveBeenCalledWith('stopped');
+  });
+
+  it('clears the whole queue on an exception and allows the next pass to try again', async () => {
+    const h = harness();
+    vi.mocked(h.deps.relaunch).mockRejectedValueOnce(new Error('unavailable'));
+    const restore = createFactoryRestore(h.deps);
+    await restore.run();
+    expect(h.queued.size).toBe(0);
+    expect(h.deps.relaunch).toHaveBeenCalledOnce();
+    await restore.run();
+    expect(h.deps.relaunch).toHaveBeenCalledTimes(3);
+    expect(h.queued.size).toBe(0);
+  });
+
+  it('never queues an old list after a sidecar change', async () => {
+    const h = harness();
+    vi.mocked(h.deps.restorableTabs).mockImplementationOnce(async () => {
+      h.generation = 'next';
+      return { ok: true, tabs: [row()] };
+    });
+    await createFactoryRestore(h.deps).run();
+    expect(h.deps.queueRestore).not.toHaveBeenCalled();
+    expect(h.deps.relaunch).not.toHaveBeenCalled();
+  });
+
   it('relaunches each restorable agent in turn with the restore intent, its newest launch and no page', async () => {
     const order: string[] = [];
     let running = 0;
@@ -191,6 +240,7 @@ describe('the restore pass', () => {
     vi.mocked(h.deps.relaunch).mockImplementationOnce(async () => { h.scope = 'other'; return { ok: true }; });
     const restore = createFactoryRestore(h.deps);
     await restore.run();
+    expect(h.queued.size).toBe(0);
     expect(h.deps.relaunch).toHaveBeenCalledTimes(1);
     h.scope = 'account:org';
     await restore.run();
@@ -204,6 +254,12 @@ describe('a claude the last run left behind', () => {
     expect(namesConversation(`claude --session-id ${BUILD_CONVERSATION}`, BUILD_CONVERSATION)).toBe(true);
     expect(namesConversation(`claude --session-id ${BUILD_CONVERSATION}0`, BUILD_CONVERSATION)).toBe(false);
     expect(namesConversation('node server.js', BUILD_CONVERSATION)).toBe(false);
+  });
+
+  it("isn't the sub-session's that only copies its conversation", () => {
+    const fork = `claude --name sub --resume ${BUILD_CONVERSATION} --fork-session --session-id ${FIRST_CONVERSATION} --settings /x`;
+    expect(namesConversation(fork, BUILD_CONVERSATION)).toBe(false);
+    expect(namesConversation(fork, FIRST_CONVERSATION)).toBe(true);
   });
 
   it('gets SIGHUP before the relaunch, so two processes never share one conversation', async () => {
@@ -342,6 +398,8 @@ describe('a claude the last run left behind', () => {
     await createFactoryRestore(h.deps).run();
     expect(vi.mocked(h.deps.commandLine).mock.calls).toEqual([[4242], [5151]]);
     expect(h.deps.signalGroup).not.toHaveBeenCalled();
+    expect(vi.mocked(h.deps.queueRestore).mock.calls).toEqual([[BUILD], [COORDINATOR]]);
+    expect(h.queued.size).toBe(0);
     expect(h.deps.relaunch).toHaveBeenCalledTimes(3);
   });
 });

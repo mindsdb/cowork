@@ -412,6 +412,7 @@ export function FactoryAgentsView({
       return [
         <AgentRow key={agent.session_id} rowRef={agent.session_id === reveal?.id ? focusRow : undefined} agent={agent} work={workOf(agent)}
           mindsHubAccess={mindsHubAccess.get(agent.session_id)} step={row.step} attempts={attempts} quiet={row.quiet} attemptsOpen={attemptsOpen}
+          kept={row.kept} place={row.place} parent={row.parent} namesParent={row.namesParent}
           onToggleAttempts={() => { setDismissed(revealAgent); toggleAttempts(key); }} listId={listId}
           cost={costs.get(agent.session_id)} showCost={showCost} ask={asks.get(agent.session_id)} now={now} models={models}
           artifacts={agentArtifacts(artifacts, agent)} onEnd={setEnding} onDeleteRecords={setDeleting} onOpenAgent={onOpenAgent}

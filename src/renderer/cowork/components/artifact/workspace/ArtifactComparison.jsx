@@ -148,7 +148,8 @@ export function ArtifactComparison({
   // `seq` counts jumps, so stepping onto the same change (the only one, or a
   // full lap) still scrolls to and flashes it again.
   const [jump, setJump] = useState({ index: 0, seq: 0 });
-  const [flashIndex, setFlashIndex] = useState(-1);
+  const [finishedJump, setFinishedJump] = useState(null);
+  const flashIndex = jump.seq && jump !== finishedJump ? jump.index : -1;
   const step = useCallback((direction) => {
     if (navCount < 1) return;
     setJump((current) => ({
@@ -173,12 +174,8 @@ export function ArtifactComparison({
     scrollSourceTo(beforeRef.current, jump.index, change.beforeStart);
     scrollSourceTo(afterRef.current, jump.index, change.afterStart);
     if (jump.seq === 0) return undefined;
-    setFlashIndex(jump.index);
-    const timer = setTimeout(() => setFlashIndex(-1), HTML_COMPARISON_HIGHLIGHT_MS);
-    return () => {
-      clearTimeout(timer);
-      setFlashIndex(-1);
-    };
+    const timer = setTimeout(() => setFinishedJump(jump), HTML_COMPARISON_HIGHLIGHT_MS);
+    return () => clearTimeout(timer);
   }, [changes, jump, showVisual]);
 
   if (!comparison) return null;

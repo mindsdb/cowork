@@ -12,14 +12,11 @@ import { useConfirm } from '../../components/ConfirmModal';
 import { ComposerFrame } from '../../components/chat/ComposerFrame';
 // @ts-expect-error ProjectPicker.jsx has no declaration file.
 import ProjectPicker from '../../components/ProjectPicker';
-import Ico from '../../components/Icons';
 import Button from '../../components/ui/Button';
-import Select from '../../components/ui/Select';
 import { Tooltip } from '../../components/ui/Tooltip';
 import { isRowStartKey } from '../asks/AskRow';
 import { focusAskOnceMounted, focusOpenAsk } from '../asks/focusAsk';
 import { prepareWithCoordinator } from '../coordinator/askCoordinator';
-import { flowFor } from '../flow';
 import { markWorkItemRead } from '../workItems';
 import { imageWords } from '../library/imageIntake';
 import { onFactoryProjectPicked, pickFactoryProject, readFactoryProject } from '../factoryProject';
@@ -29,8 +26,9 @@ import { useFactoryServiceAnswering, useFactorySignedOut } from '../account/useF
 import { SignInLine } from '../account/FactorySignIn';
 import { createStartWorkItem, PrFixRefused, StartCreateRefused, StartModeChanged, startRequestBody, StartRequestError, StartTicketsUnlinked } from './startRequest';
 import { changedPicks, heldPicks, layeredPick, shownOwnPicks, switchedPicks, type OwnPicks } from './coordinatorSuggestion';
-import { DEFAULT_START_PICK, StartPicks, startEffortLevels, supportedStartPick, useOpeningPick, type StartCatalog } from './StartPicks';
+import { DEFAULT_START_PICK, keepClaudeAlias, resolveClaudeAlias, StartPicks, startEffortLevels, supportedStartPick, useOpeningPick, type StartCatalog } from './StartPicks';
 import { ModePill } from './ModePill';
+import { StartKindPicker } from './StartKindPicker';
 import type { ConnectorConnection } from '../../api';
 import { hasLinearIssueLink, LinearConnectionNotice } from './LinearConnectionNotice';
 import { SampleStarts, type AfterSampleSetUp } from './SampleStarts';
@@ -78,7 +76,8 @@ interface StartDraft {
 /* The pick an opening's row puts in the box, on the Claude path the user
    picked when the row runs Claude Code. */
 function openingPick(opening: ResolvedStartPrefill, claudeMode: StartDraft['selectedClaudeMode']): FactoryStartPick {
-  const { harness, launch_mode, model, effort, ultracode } = opening.prefill;
+  const { harness, launch_mode, effort, ultracode } = opening.prefill;
+  const model = opening.model_alias ?? opening.prefill.model;
   const hosted = harness === 'claude_code' && (claudeMode ?? launch_mode) === 'mindshub';
   return { ...(harness !== 'claude_code' && { harness }), ...(hosted && { launch_mode: 'mindshub' as const }), model, effort, ultracode };
 }
@@ -295,9 +294,6 @@ export interface FactoryStartBoxProps extends StartCatalog {
 
 export type StartFocusRequest = object;
 
-/* The kind menu's value for no kind: Plan picks one as it hands off. */
-const NO_KIND = 'no-kind';
-
 /* Create's tooltip as the board draws Start's: its foot 19 px over the
    button's top, and its right edge 19 px past the button's, 5 px past the
    box's. */
@@ -320,6 +316,8 @@ function StartDraftForm({
     storageKey, initialProjectId, pageUpdate && !shownOpenings.has(pageUpdate) ? pageUpdate.unsaved : null,
   ), readFactoryProject(storeKey), projects));
   const current = useRef(draft);
+  /* The draft before the arrows' first step through the kinds, and after their last. */
+  const kindSteps = useRef<{ from: StartDraft; to: StartDraft } | null>(null);
   /* Aborts a Create under way when the box leaves. Its request stays in the
      saved draft, so the next box's Create sends it again. */
   const lifetime = useRef<AbortController | null>(null);
@@ -411,15 +409,17 @@ function StartDraftForm({
   /* The read runs after an edit of the picks too, for the mode the project's
      next work item starts in: the edited picks stay, and the Mode pill
      follows a kind picked after them. It runs again after a Mode pick in any
-     Start box of the project (noteModePick). Signed out, the read would be
-     refused for the reason the sign-in line gives, so it waits for the
+     Start box of the project (noteModePick), and after a save of "Mode for
+     new work items" in Settings (noteModeSetting). Signed out, the read would
+     be refused for the reason the sign-in line gives, so it waits for the
      sign-in. */
   const resolution = useStartPrefill(!draft.request && !signedOut ? project?.id ?? null : null, shownKind, harness,
     { serviceOnly: engine && !claude, followsModePicks: true });
   const draftOpening = manualOpening ?? resolution.opening;
   /* The mode the Mode pill shows: the one a sent request names, or else the
-     user's pick, else the mode the read answers: the project's last pick,
-     else the kind's mode, else the mode for new work items. */
+     user's pick, else the mode the read answers: Auto while the mode for new
+     work items is Auto, else the project's last pick, else the kind's mode,
+     else Manual. */
   const sentMode = draft.request && (draft.request.mode ?? draft.request.shown_mode);
   const shownMode: WorkItemMode = sentMode ?? draft.mode ?? (resolution.opening ?? draftOpening)?.prefill.mode ?? 'manual';
   /* Edited picks keep the opening they were made on, whose mode can be
@@ -433,7 +433,7 @@ function StartDraftForm({
     draftOpening?.prefill_source, { models, modelMeta });
   /* A recommended model the menus don't offer shows as the harness's own
      default, and the picks' source says so. */
-  const draftSource = draftOpening?.prefill_source === 'recommended' && rowPick?.model !== draftOpening.prefill.model
+  const draftSource = draftOpening?.prefill_source === 'recommended' && !rowPick?.model && draftOpening.prefill.model !== null
     ? 'harness_default' : draftOpening?.prefill_source;
   const shownSource = draft.request ? draft.request.opening?.prefill_source : draftSource;
   const initialHarness = harness ?? (!claude && engine ? 'codex_engine' : 'claude_code');
@@ -444,8 +444,11 @@ function StartDraftForm({
     ...(harness === 'claude_code' && draft.selectedClaudeMode === 'mindshub' && { launch_mode: 'mindshub' }) });
   /* A request waiting for its answer shows the pick it sent. */
   if (draft.request) shownPick = draft.request.pick;
-  else if (manualOpening) shownPick = startBoxPick(draft.pick);
-  else if (rowPick) shownPick = layered(rowPick);
+  else {
+    if (manualOpening) shownPick = startBoxPick(draft.pick);
+    else if (rowPick) shownPick = layered(rowPick);
+    shownPick = resolveClaudeAlias(shownPick, { models, modelMeta }, draftOpening?.prefill.model);
+  }
   /* No terminal starts here, so the menus offer every pick, and the first
      agent's card fits it to this computer's Claude Code. While the model
      menu loads, no effort can be checked against it, so the pick stays. */
@@ -479,13 +482,14 @@ function StartDraftForm({
     if (next !== before) save(next);
   }));
 
-  function edit(changes: Partial<Pick<StartDraft, 'text' | 'kind' | 'projectId' | 'pick'>>) {
-    const before = current.current;
+  function edit(changes: Partial<Pick<StartDraft, 'text' | 'kind' | 'projectId' | 'pick'>>, before = current.current) {
     if (before.request) return;
     setError('');
     if (changes.text !== undefined && changes.text !== before.text) images.edited(before.text, changes.text);
     const projectChanged = changes.projectId !== undefined && changes.projectId !== before.projectId;
     const kindChanged = changes.kind !== undefined && changes.kind !== before.kind;
+    const selectedPick = manualOpening || ownPicks.model ? before.pick
+      : draftOpening && openingPick(draftOpening, before.selectedClaudeMode);
     if (projectChanged) {
       save(onProject({ ...before, ...changes }, changes.projectId ?? null));
       /* A project the user picks in the chip becomes Factory's project,
@@ -508,15 +512,28 @@ function StartDraftForm({
          Picks the user didn't change are the old harness's opening, such as
          its recommended one, so they stay behind. */
       const keptPicks = ownPicks.model || ownPicks.effort ? switchedPicks(changes.pick) : undefined;
-      if (available(selectedHarness)) save({ ...before, pick: sameHarnessOpening || keptPicks ? changes.pick : DEFAULT_START_PICK,
+      const pick = sameHarnessOpening ? keepClaudeAlias(selectedPick, shownPick, changes.pick)
+        : keptPicks ? changes.pick : DEFAULT_START_PICK;
+      if (available(selectedHarness)) save({ ...before, pick,
         manualOpening: sameHarnessOpening ?? undefined, selectedHarness, ownPicks: sameHarnessOpening ? before.ownPicks : keptPicks,
         selectedClaudeMode: selectedHarness === 'claude_code' ? changes.pick.launch_mode ?? 'own_login' : undefined });
     } else if (changes.pick && draftOpening) {
       save({ ...before, ...changes, projectId: project?.id ?? before.projectId, manualOpening: draftOpening,
-        ownPicks: changedPicks(shownPick, changes.pick, before.ownPicks) });
+        pick: keepClaudeAlias(selectedPick, shownPick, changes.pick), ownPicks: changedPicks(shownPick, changes.pick, before.ownPicks) });
     } else {
       save({ ...before, ...changes });
     }
+  }
+
+  /* The arrows pass kinds on their way to one, and a change from one kind to
+     another drops the model, the effort and the harness. So every step changes
+     the draft from before the first one, and the kind they stop on keeps what
+     a click on it would. After any other change of the box, the next step is a
+     first one again. */
+  function pickKind(kind: StartDraft['kind'], stepped: boolean) {
+    const from = kindSteps.current?.to === current.current ? kindSteps.current.from : current.current;
+    edit({ kind }, from);
+    kindSteps.current = stepped ? { from, to: current.current } : null;
   }
 
   /* A pick in the project chip. While the text links images this box stored
@@ -649,8 +666,9 @@ function StartDraftForm({
       } else setError(cause instanceof StartRequestError ? cause.message : t('startBox.createFailed'));
     } finally {
       creating.current = false;
-      /* The project's next work item starts in a sent pick, so every Start
-         box of the project reads its opening again. */
+      /* While the mode for new work items is Manual, the project keeps a sent
+         pick and its next work item starts in it, so every Start box of the
+         project reads its opening again. */
       if (request.mode) noteModePick(request.project_id);
       if (!signal.aborted) setBusy(false);
     }
@@ -719,6 +737,8 @@ function StartDraftForm({
     {!embedded && <h1 className="m-0 text-2xl font-semibold text-ink">{t('startBox.title')}</h1>}
     {projectConfirmation}
     <div role="presentation" className="flex flex-col gap-3" onKeyDown={onKeyDown}>
+      <StartKindPicker kind={shownKind} onChange={pickKind} onLeave={() => { kindSteps.current = null; }}
+        disabled={frozen} onOpenSkills={onOpenSkills} />
       <ComposerFrame key={generation} className="factory-start__frame factory-start__frame--box p-3">
         <fieldset className="m-0 min-w-0 border-0 p-0" disabled={frozen}>
           <textarea ref={description} className="factory-start__text"
@@ -740,39 +760,6 @@ function StartDraftForm({
               <ProjectPicker projects={projects} project={project}
                 onChange={(next: ProjectChoice | null) => { void pickProject(next?.id ?? null); }} />
             </span>
-            <Select variant="pill" size="sm" className="factory-start__kind" showLabel={false} value={shownKind ?? NO_KIND}
-              ariaLabel={shownKind ? t('startBox.kind') : t('startBox.noKindName')} title={shownKind ? t('startBox.kindLabels.' + shownKind) : t('startBox.noKindName')}
-              menuWidth={340} menuMaxHeight={380} menuItemClassName="py-[6px] data-[highlighted]:text-ink" menuAlign="start" menuKeepSide menuLabel={t('startBox.kind')} onValueChange={value => {
-                if (value === 'edit-in-skills') return onOpenSkills?.();
-                if (value === NO_KIND) return edit({ kind: null });
-                const kind = WORK_KINDS.find(entry => entry === value);
-                if (kind) edit({ kind });
-              }} options={[
-                /* One line per option: the name, then at the right the agents a
-                   kind runs, or for "Plan decides" a short note whose whole sentence
-                   is the row's tooltip. The pill reads "Kind: <name>", as the Mode
-                   pill beside it reads "Mode: <name>": no kind reads "Kind: Plan
-                   decides", its own name (noKindName), which its aria-label and
-                   title read too. Edit in Skills stays at the list's foot while the
-                   kinds scroll. */
-                { value: NO_KIND, label: t('startBox.noKind'), triggerLabel: t('startBox.noKindName'),
-                  title: t('startBox.noKindLead'), ...kindNote(t('startBox.noKindShort')) },
-                { separator: true },
-                ...WORK_KINDS.map(kind => ({ value: kind, label: t('startBox.kindLabels.' + kind),
-                  triggerLabel: t('startBox.kindPill', { kind: t('startBox.kindLabels.' + kind) }),
-                  ...kindNote(flowFor(kind).map(agent => writer('writers.' + agent)).join(' → ')) })),
-                ...(onOpenSkills ? [
-                  { separator: true, pinned: true },
-                  {
-                    value: 'edit-in-skills',
-                    icon: <span className="inline-flex text-accent">{Ico.cube(14)}</span>,
-                    label: <span className="text-accent">{t('startBox.editInSkills')}</span>,
-                    meta: t('startBox.forThisProject'),
-                    metaClassName: 'text-ink-3',
-                    pinned: true,
-                  },
-                ] : []),
-              ]} />
             <ModePill mode={shownMode} onChange={mode => { if (!current.current.request) save({ ...current.current, mode }); }} />
           </fieldset>
         </div>
@@ -821,14 +808,4 @@ function StartDraftForm({
     {embedded && !isWeb && !draft.request && projectsLoaded && <SampleStarts projects={projects} pickedId={draft.projectId ?? initialProjectId}
       onExample={fillExample} />}
   </Frame>;
-}
-
-/* A kind menu row's note at its right, such as a kind's flow. The name keeps
-   its width, and a long note ends in an ellipsis before it. */
-function kindNote(note: string) {
-  return {
-    meta: <span className="truncate">{note}</span>,
-    textClassName: 'flex-none',
-    metaClassName: 'flex-1 min-w-0 justify-end text-[11.5px] text-ink-3',
-  };
 }

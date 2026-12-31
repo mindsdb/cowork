@@ -18,7 +18,8 @@
    the text. An old version's dialog centers it at 640 px. A Library page
    puts it on the main column's 22 px edge, as the title and the pills sit,
    with no maximum: the text takes every pixel between that edge and the
-   gutter before the outline, at every pane size, in Read and in Edit. */
+   gutter before the outline. The live preview has its own smaller gutter
+   in library-page.css. */
 .library-reader-column {
   box-sizing: border-box;
   width: min(640px, calc(100% - 62px));
@@ -62,6 +63,22 @@
 /* A quoted passage's 2 px bar, in the line color its class names. The app
    runs without Tailwind's reset, so the class's width alone draws no bar. */
 :is(.library-reader-column, .cm-live-preview) .markdown-content blockquote { border-left-style: solid; }
+/* A checklist, here and in a work item's Description that Cowork can't
+   write. Its own class replaces the list classes, so without these rules
+   each item draws a bullet beside its box, outside the text. A checklist
+   inside another sits 20 px in, as a list does. */
+.library-reader-column .contains-task-list,
+.library-in-place > .markdown-content .contains-task-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-left: 0;
+  list-style: none;
+}
+.library-reader-column .contains-task-list .contains-task-list,
+.library-in-place > .markdown-content .contains-task-list .contains-task-list { margin-top: 6px; padding-left: 20px; }
+.library-reader-column .task-list-item,
+.library-in-place > .markdown-content .task-list-item { margin-top: 0; list-style: none; }
 .library-reader-main > .library-reader-notice { width: min(640px, calc(100% - 62px)); margin-inline: 22px 0; box-sizing: border-box; }
 .library-page .library-reader-main > .library-reader-notice { width: calc(100% - 62px); }
 
@@ -208,4 +225,6 @@
   color: var(--warning-text);
   font-size: 13px;
   line-height: 1.5;
+  /* Keep fractional glyph widths so the short footer fits on Linux too. */
+  text-rendering: geometricPrecision;
 }
