@@ -32,7 +32,7 @@ describe('navItemsForHost — the Factory group', () => {
     expect(ids(items)).toEqual([
       'agent', 'factoryWork', 'factoryKinds', 'factoryProjects', 'factoryNotifications', 'factoryTerminal', 'factoryRecords',
       'factoryHealth', 'factoryStandards', 'codingAgent', 'computers',
-      'appearance', 'desktop', 'channels', 'updates', 'backend', 'usage', 'account',
+      'appearance', 'desktop', 'updates', 'backend', 'usage', 'account',
     ]);
     const groups = [...new Set(items.map((item) => item.group))];
     expect(groups).toEqual(['General', 'Factory', 'Code', 'App', 'System']);

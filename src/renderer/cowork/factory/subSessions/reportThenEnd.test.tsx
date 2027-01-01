@@ -11,6 +11,7 @@ vi.mock('../agents/agentsRequests', () => ({ readCloseCheck: calls.check, endAge
 
 const SUB = 'sub-1';
 const BEFORE = '2026-12-29T18:00:00Z', ASKED = '2026-12-29T19:00:00Z', ARRIVED = '2026-12-29T19:01:00Z';
+const AFTER = '2026-12-29T19:00:05Z', LATER = '2026-12-29T19:00:30Z';
 const row = (fields: Partial<InboxAgent> = {}) => agent(SUB, 'w1', { flow_agent: 'sub_session', group: 'idle', state: 'idle', ...fields });
 const report = (asked_at: string | null, arrived_at: string | null) => ({ sub_session_report: { asked_at, to: 'parent' as const, arrived_at } });
 const quiet: CloseCheck = {
@@ -68,6 +69,9 @@ describe('Report, then end', () => {
   it.each<[string, Partial<CloseCheck>]>([
     ['a question that came later', { open_asks: [ask('q1'), ask('q2')] }],
     ['more uncommitted files', { uncommitted_files: ['a.py', 'b.py'], uncommitted_count: 2 }],
+    ['as many files, one of them new', { open_asks: [ask('q1')], uncommitted_files: ['b.py'], uncommitted_count: 1 }],
+    ['a higher count past the files it names', { uncommitted_files: ['a.py'], uncommitted_count: 2 }],
+    ['a folder it can no longer read', { uncommitted_files: ['a.py'], uncommitted_count: 1, unread_folders: ['api'] }],
   ])('stops at %s, which the person never agreed to lose', async (_case, later) => {
     calls.check.mockResolvedValue({ ...quiet, ...later });
     const view = mount();
@@ -75,6 +79,13 @@ describe('Report, then end', () => {
     await show(view, report(ASKED, ARRIVED));
     expect(calls.end).not.toHaveBeenCalled();
     expect(view.result.current).toBe('changed');
+  });
+
+  it('ends with less to lose than the dialog named', async () => {
+    const view = mount();
+    await press({}, { ...quiet, open_asks: [ask('q1')], uncommitted_files: ['a.py'], uncommitted_count: 1, unread_folders: ['api'] });
+    await show(view, report(ASKED, ARRIVED));
+    expect(calls.end.mock.calls).toEqual([[SUB, []]]);
   });
 
   it('ends with what the dialog named still open, by its ids', async () => {
@@ -95,6 +106,76 @@ describe('Report, then end', () => {
     await show(view, { ...report(ASKED, ARRIVED), group: 'working' });
     await show(view, report(ASKED, ARRIVED));
     expect(calls.end).toHaveBeenCalledOnce();
+  });
+
+  it('tries again on a newer row that came while the check ran', async () => {
+    let answer!: (check: CloseCheck) => void;
+    calls.check.mockReturnValueOnce(new Promise<CloseCheck>(resolve => { answer = resolve; }));
+    const view = mount();
+    await press();
+    await show(view, report(ASKED, ARRIVED));
+    await show(view, report(ASKED, ARRIVED));
+    expect(calls.check).toHaveBeenCalledOnce();
+    await act(async () => { answer({ ...quiet, running_turn: true }); });
+    expect(calls.check).toHaveBeenCalledTimes(2);
+    expect(calls.end).toHaveBeenCalledOnce();
+  });
+
+  describe('leaves the wait once no report can come', () => {
+    const working = { ...report(ASKED, null), group: 'working' as const, state_since: AFTER };
+    const rested = { ...report(ASKED, null), state_since: LATER };
+
+    it.each(['needs_you', 'stopped'] as const)('when the session is in %s, whose row says why', async (group) => {
+      const view = mount();
+      await press();
+      await show(view, working);
+      await show(view, { ...rested, group });
+      expect(view.result.current).toBeNull();
+    });
+
+    it.each(['claude_code', 'codex_tab', 'codex_engine', 'anton'] as const)('when the turn it asked in ended without one (%s)', async (harness) => {
+      const view = mount();
+      await press({ harness });
+      await show(view, { ...working, harness });
+      expect(view.result.current).toBe('waiting');
+      await show(view, { ...rested, harness });
+      expect(view.result.current).toBe('no_report');
+    });
+
+    it('but not at the end of the turn that ran before an Anton agent takes its line', async () => {
+      const view = mount();
+      await press({ harness: 'anton', group: 'working', state_since: BEFORE });
+      await show(view, { ...report(ASKED, null), harness: 'anton', state_since: AFTER });
+      expect(view.result.current).toBe('waiting');
+      await show(view, { ...working, harness: 'anton' });
+      await show(view, { ...rested, harness: 'anton' });
+      expect(view.result.current).toBe('no_report');
+    });
+
+    it('but not while its text or a wakeup is on its way', async () => {
+      const view = mount();
+      await press();
+      await show(view, { ...rested, text_on_its_way: true });
+      await show(view, { ...rested, pending_wakeups: 1 });
+      expect(view.result.current).toBe('waiting');
+    });
+
+    it('when its line never reached the agent', async () => {
+      const view = mount();
+      await press(report(BEFORE, ARRIVED));
+      await show(view, working);
+      await show(view, report(BEFORE, ARRIVED));
+      expect(view.result.current).toBe('not_asked');
+    });
+
+    it('when a newer turn made its report old', async () => {
+      const view = mount();
+      await press();
+      await show(view, { ...report(ASKED, ARRIVED), group: 'working' });
+      await show(view, { ...report(null, null), group: 'working' });
+      expect(view.result.current).toBe('changed');
+      expect(calls.end).not.toHaveBeenCalled();
+    });
   });
 
   it.each([['failed', 'failed'], ['close_check_changed', 'changed'], ['not_found', null]])('says how a refused end went (%s)', async (reason, phase) => {

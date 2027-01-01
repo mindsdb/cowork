@@ -29,6 +29,14 @@ const page = readCss('work-item-page.css');
 const controls = readCss('work-item-controls.css');
 const askCards = readCss('../asks/ask-cards.css');
 
+describe("the side bar's agent rows", () => {
+  it('uses only variables a style sheet defines', () => {
+    const defined = new Set([...readCss('../../styles/globals.css').matchAll(/(--[\w-]+)\s*:/g)].map(([, name]) => name));
+    const used = [...readCss('side-bar-agents.css').matchAll(/var\((--[\w-]+)/g)].map(([, name]) => name);
+    expect(used.filter(name => !defined.has(name))).toEqual([]);
+  });
+});
+
 describe("the Work items list's time column", () => {
   const GROWS = '.factory-work-row .factory-row__time:has(.factory-work-took, .factory-time--words, .btn)';
   const TOOK = '.factory-work-row .factory-row__time:has(.factory-work-took)';

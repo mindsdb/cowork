@@ -2549,6 +2549,23 @@ export const LIBRARY_WATCH_ENTRY_LIMIT = 10_000;
    does to a work item edit (src/main/server-token-listener.ts). */
 export const FACTORY_LIBRARY_PAGES_PATH = '/api/v1/factory/library/pages';
 
+/* Mirrored in cowork-server's cowork/factory/contract.py.
+   A POST that only reads: its body is the TrayAnchor of a selected passage,
+   and it answers PassageWriter. */
+export const FACTORY_LIBRARY_PASSAGE_WRITER_PATH = FACTORY_LIBRARY_PAGES_PATH + '/{page_id}/passage-writer';
+
+/** The path that answers who wrote a passage of one page. */
+export function passageWriterPath(pageId: string): string {
+  return FACTORY_LIBRARY_PASSAGE_WRITER_PATH.replace('{page_id}', encodeURIComponent(pageId));
+}
+
+/* The agent that wrote a selected passage. Mirrored as PassageWriter in
+   cowork-server's cowork/factory/library_threads.py. */
+export interface PassageWriter {
+  /* Null when a person wrote it, or no single agent did. */
+  readonly session_id: string | null;
+}
+
 /** Mirrored in cowork/factory/contract.py. Titles count Unicode code points. */
 export const LIBRARY_MAX_TITLE_CHARS = 512;
 
