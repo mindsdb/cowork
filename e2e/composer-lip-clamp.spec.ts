@@ -11,7 +11,7 @@ let renderer: FixtureRenderer | undefined;
 test.beforeAll(async () => {
   test.setTimeout(WARM_UP_TIMEOUT_MS + 30_000);
   renderer = await startFixtureRenderer();
-  await warm(renderer, LAUNCH, (page) => expect(page.locator('.code-composer-lip__text')).toBeVisible({ timeout: WARM_UP_TIMEOUT_MS }));
+  await warm(renderer, LAUNCH, (page) => expect(page.locator('.composer-lip__text')).toBeVisible({ timeout: WARM_UP_TIMEOUT_MS }));
 });
 
 
@@ -22,7 +22,7 @@ test.afterAll(() => {
 
 test('keeps a long composer lip notice to two lines, with the full text on hover', async () => {
   await withCodeFixture(renderer!, LAUNCH, async (page) => {
-    const text = page.locator('.code-composer-lip__text');
+    const text = page.locator('.composer-lip__text');
     await expect(text).toBeVisible({ timeout: 30_000 });
 
     const layout = await text.evaluate((element) => {

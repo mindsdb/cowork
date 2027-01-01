@@ -20,11 +20,6 @@
       "count": 1
     }
   },
-  "src/renderer/cowork/code/DecisionTray.tsx": {
-    "jsx-a11y/no-noninteractive-element-interactions": {
-      "count": 1
-    }
-  },
   "src/renderer/cowork/code/DraftPullRequestSection.tsx": {
     "jsx-a11y/label-has-associated-control": {
       "count": 1
@@ -101,17 +96,9 @@
       "count": 1
     }
   },
-  "src/renderer/cowork/components/AskUserCard.jsx": {
-    "jsx-a11y/no-noninteractive-element-interactions": {
-      "count": 1
-    }
-  },
   "src/renderer/cowork/components/Composer.jsx": {
     "jsx-a11y/interactive-supports-focus": {
       "count": 1
-    },
-    "jsx-a11y/mouse-events-have-key-events": {
-      "count": 2
     },
     "jsx-a11y/no-static-element-interactions": {
       "count": 2
@@ -246,11 +233,6 @@
       "count": 2
     }
   },
-  "src/renderer/cowork/components/doc/DocCard.jsx": {
-    "jsx-a11y/no-static-element-interactions": {
-      "count": 1
-    }
-  },
   "src/renderer/cowork/components/doc/DocTabs.jsx": {
     "jsx-a11y/click-events-have-key-events": {
       "count": 1
@@ -345,7 +327,7 @@
       "count": 1
     },
     "jsx-a11y/no-static-element-interactions": {
-      "count": 4
+      "count": 2
     }
   },
   "src/renderer/cowork/views/CustomizeView.jsx": {

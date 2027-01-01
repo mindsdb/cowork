@@ -73,7 +73,7 @@ const failedTurn = (code, extra = {}) => [
   { role: 'user', content: 'draw me a chart' },
   { role: 'error', content: 'server text', code, ...extra },
 ];
-const card = (title) => within(screen.getByText(title).parentElement);
+const card = (title) => within((screen.getByText(title).closest('.composer-lip, .chat-card-shell') ?? screen.getByText(title).closest('p')));
 
 beforeEach(() => {
   account.current = { orgIsPersonal: true, orgId: 'org-1', sub: 'user-1' };
@@ -127,8 +127,8 @@ describe('BalanceEmptyCard: the plan for a Free organization with a saved card',
     const stop = card('Task stopped');
     expect(stop.getByText(/Or get Plus for a larger allowance instead of paying as you go\./)).toBeInTheDocument();
     // The plan is the primary way on; Add funds stays beside it.
-    expect(stop.getByRole('button', { name: 'Get Plus' }).className).toMatch(/\bprimary\b/);
-    expect(stop.getByRole('button', { name: 'Add funds' }).className).not.toMatch(/\bprimary\b/);
+    expect(stop.getByRole('button', { name: 'Get Plus' }).className).toMatch(/text-accent-2/);
+    expect(stop.getByRole('button', { name: 'Add funds' }).className).not.toMatch(/text-accent-2/);
     await userEvent.click(stop.getByRole('button', { name: 'Get Plus' }));
     const url = new URL(vi.mocked(host.openExternal).mock.calls.at(-1)[0]);
     expect(url.searchParams.get('upgrade')).toBe('plus');
@@ -356,7 +356,6 @@ describe('window_allowance_exhausted card', () => {
     render(withUsage(usageWith(PLUS), (
       <WindowAllowanceExhaustedCard resetAt={null} allowanceWindow="5h" isBillingOwner />
     )));
-    expect(screen.getByText('Usage')).toBeInTheDocument();
     expect(screen.queryByText('Billing')).toBeNull();
     expect(screen.getByText("You've used your session limit. Paused until more is available.")).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/balance|wallet|funds|API rates|\$/i);

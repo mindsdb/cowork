@@ -1,7 +1,6 @@
 import { useState } from 'react';
-import Ico from '../components/Icons';
 import { Textarea } from '../components/ui/Input';
-import { DecisionTray, isTrayShortcut } from './DecisionTray';
+import DecisionCard from '../components/DecisionCard';
 import { useTranslation } from '../../lib/i18n';
 
 export function PlanDecision({ busy, onBuild, onRevise }: {
@@ -17,22 +16,20 @@ export function PlanDecision({ busy, onBuild, onRevise }: {
     setError('');
     try { await operation(); } catch (reason) { setError(reason instanceof Error ? reason.message : t('planDecision.error')); }
   };
-  return <DecisionTray
+  return <DecisionCard
+    className="mt-5"
+    takesFocus
     label={t('planDecision.label')}
-    kind={t('planDecision.kind')}
-    icon={Ico.list(12)}
+    question={<h2 className="m-0 text-sm font-normal">{t('planDecision.question')}</h2>}
+    error={error}
+    onEnter={editing || busy ? undefined : () => void act(onBuild)}
     actions={{
       secondary: { label: editing ? t('planDecision.cancelRevision') : t('planDecision.revise'), disabled: busy, onClick: () => setEditing(value => !value) },
       primary: editing
         ? { label: t('planDecision.update'), disabled: busy || !changes.trim(), onClick: () => void act(() => onRevise(changes.trim())) }
         : { label: t('planDecision.build'), disabled: busy, shortcut: 'Enter', tooltip: t('planDecision.buildTooltip'), onClick: () => void act(onBuild) },
     }}
-    onKeyDown={event => {
-      if (!editing && !busy && isTrayShortcut(event, 'Enter') && !(event.target instanceof HTMLButtonElement)) { event.preventDefault(); void act(onBuild); }
-    }}
   >
-    <h2 className="code-decision-tray__question">{t('planDecision.question')}</h2>
     {editing && <Textarea aria-label={t('planDecision.changesAriaLabel')} placeholder={t('planDecision.changesPlaceholder')} value={changes} onChange={setChanges} rows={3} disabled={busy} />}
-    {error && <p className="code-decision__error" role="alert">{error}</p>}
-  </DecisionTray>;
+  </DecisionCard>;
 }

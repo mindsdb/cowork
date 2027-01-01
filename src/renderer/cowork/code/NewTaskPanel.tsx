@@ -2,18 +2,20 @@ import { useEffect, useState } from 'react';
 import type { ConnectorConnection } from '../api';
 import Ico from '../components/Icons';
 import ModelSelect from '../components/ModelSelect';
-import Alert from '../components/ui/Alert';
+import type { ActionSpec } from '../components/ui/ActionBar';
+import LipFrame, { type LipTone } from '../components/LipFrame';
 import Button from '../components/ui/Button';
 import Select from '../components/ui/Select';
 import Spinner from '../components/ui/Spinner';
 import Tooltip from '../components/ui/Tooltip';
 import { Textarea } from '../components/ui/Input';
+import { ComposerFrame } from '../components/chat/ComposerFrame';
+import SendButton from '../components/chat/SendButton';
 import { useFitTextarea } from '../components/chat/useFitTextarea';
 import type { ModelPickerMeta, ModelPickerSource } from '../lib/modelPickerOptions';
 import { useTranslation } from '../../lib/i18n';
 import type { CodeProject, CreateCodeTaskInput, SkillLibraryItem, TaskMode } from './api';
 import './task-control.css';
-import { effortOptions } from './reasoning';
 import { CodeCommandPalette, type CodePaletteItem } from './CodeCommandPalette';
 import { CodeProjectPicker } from './CodeProjectPicker';
 import { ExecutionTargetSelect } from './ExecutionTargetSelect';
@@ -85,6 +87,7 @@ export function NewTaskPanel({
   catalog?: CodingCatalog;
 }) {
   const { t } = useTranslation('code');
+  const [sourcesOpen, setSourcesOpen] = useState(false);
   const [sourceLoading, setSourceLoading] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const [taskMode, setTaskMode] = useState<TaskMode>('build');
@@ -95,7 +98,7 @@ export function NewTaskPanel({
   });
   const {
     prompt, setPrompt, catalogError,
-    engineId, setEngineId, model, setModel, engineLoading, permissionMode, setPermissionMode, setReasoningEffort, effortLevels, resolvedEffort,
+    engineId, setEngineId, model, setModel, engineLoading, permissionMode, setPermissionMode, setReasoningEffort, resolvedEffort,
     attachments, setAttachments, promptRef, modelOptions, refreshModels,
     availableEngines, attachFiles, selectedProject, sourceContexts, setSourceContexts, taskReady,
     startUnavailable, readinessMessage, readinessKind, handleStart, engineCommands, engineLabel,
@@ -135,6 +138,41 @@ export function NewTaskPanel({
     }
     input.focusText();
   };
+  // One condition at a time above the box, with whatever resolves it. A failed
+  // attempt says so in the same place and keeps its actions to try again.
+  const checkingModes = busy || draft.workspaceModesLoading;
+  const failure = error || catalogError || draft.workspaceModeCheckError || draft.initializeGitError;
+  const setup = draft.initializeOnStart ? t('workspaceMode.initializeOnStart')
+    : [
+      draft.workspaceModeOptions.windows_local_setup && t('workspaceMode.setupNotice'),
+      (!draft.workspaceModesLoading || gitUnavailable || sandboxSetup) && (windowsLocal && gitUnavailable ? t('workspaceMode.gitOptional') : worktreeUnavailable),
+    ].filter(Boolean).join(' ');
+  const setupActions: ActionSpec[] = [
+    ...(draft.workspaceModeOptions.windows_local_setup ? [{
+      label: t('workspaceMode.setupLocal'), tooltip: t('workspaceMode.setupDetail'), disabled: checkingModes || draft.initializingGit,
+      onClick: () => void draft.recheckWorkspaceModes('local'),
+    }] : []),
+    ...(gitUnavailable ? [
+      { label: t('workspaceMode.installGitWindows'), onClick: () => void openCodeExternalUrl('https://git-scm.com/downloads/win') },
+      { label: t('workspaceMode.checkAgain'), disabled: checkingModes, onClick: () => void draft.recheckWorkspaceModes() },
+    ] : []),
+    ...(sandboxSetup ? [{ label: t('workspaceMode.setupSandbox'), disabled: checkingModes, onClick: () => void draft.recheckWorkspaceModes('sandbox') }] : []),
+    ...(!gitUnavailable && !draft.initializeOnStart && setup && draft.workspaceModeOptions.can_initialize_git ? [{
+      label: t('workspaceMode.initializeGit'), disabled: checkingModes || draft.initializingGit, onClick: () => void draft.initializeGit(),
+    }] : []),
+  ];
+  const connectMindsHub = async () => {
+    setConnecting(true);
+    try {
+      await onConnectMindsHub?.();
+    } finally {
+      setConnecting(false);
+    }
+  };
+  const notice: { tone: LipTone; text: string; actions: ActionSpec[] } | null = needsMindsHub
+    ? { tone: 'danger', text: t('newTask.mindsHubRequired'), actions: [{ label: connecting ? t('newTask.connecting') : t('newTask.connectMindsHub'), disabled: connecting, onClick: () => void connectMindsHub() }] }
+    : failure ? { tone: 'danger', text: failure, actions: setupActions }
+      : setup ? { tone: 'neutral', text: setup, actions: setupActions } : null;
   const input = useComposerInput({
     prompt, setPrompt, textareaRef: promptRef, attachFiles, projectId: selectedProjectId, onChoose: choosePaletteItem,
     commands: [...(canPlan ? [planModeCommand(taskMode === 'plan')] : []), ...engineCommands.filter((command) => command.action !== 'client' && command.name !== 'plan')],
@@ -161,153 +199,52 @@ export function NewTaskPanel({
           </div>
         </div>
 
-        <section
-          className={`code-start-composer${input.dragging ? ' is-dragging-files' : ''}`}
+        {notice && (
+          <LipFrame
+            role={notice.tone === 'danger' ? 'alert' : 'status'}
+            tone={notice.tone}
+            body={notice.text}
+            actions={notice.actions.length > 2
+              ? { primary: notice.actions[0], overflow: notice.actions.slice(1) }
+              : { primary: notice.actions[0], secondary: notice.actions[1] }}
+          />
+        )}
+        <ComposerFrame
+          role="region"
+          className="code-start-composer composer-wrap"
+          dragging={input.dragging}
           aria-label={t('newTask.composerAriaLabel')}
           {...input.dropProps}
         >
           {input.dragging && <div className="code-drop-hint">{t('newTask.dropHint')}</div>}
-          <div className="code-start-project-bar">
-            <CodeProjectPicker
-              projects={projects}
-              value={selectedProjectId}
-              disabled={busy}
-              onValueChange={onProjectChange}
-              onCreateProject={onCreateProject}
-            />
-            {selectedProject ? (
-              <Button
-                icon
-                variant="subtle"
-                size="sm"
-                onClick={onOpenProjectSettings}
-                disabled={busy}
-                aria-label={t('newTask.editProject', { name: selectedProject.name })}
-              >
-                {Ico.settings(14)}
-              </Button>
-            ) : (
-              <Tooltip content={standaloneFolderPath}>
-                <Button
-                  variant={standaloneFolderPath ? 'subtle' : 'tinted'}
-                  size="sm"
-                  className="code-standalone-folder-picker"
-                  onClick={() => void chooseStandaloneFolder()}
-                  disabled={busy}
-                  aria-label={standaloneFolderPath ? t('newTask.changeFolder', { name: standaloneFolderName }) : t('newTask.chooseFolder')}
-                >
-                  <span className="code-standalone-folder-picker__icon" aria-hidden="true">{Ico.folder(14)}</span>
-                  <span className="code-standalone-folder-picker__label">{standaloneFolderName || t('newTask.chooseFolder')}</span>
-                </Button>
-              </Tooltip>
-            )}
-            {selectedProject && (
-              <div className="code-task-execution-controls">
-                <TaskRepositoriesControl
-                  key={`${selectedProject.id}:${computerId}`}
-                  projectId={selectedProject.id}
-                  resources={projectResources}
-                  resourceStates={resourceStates}
-                  computers={allComputers}
-                  selectedIds={resourceIds}
-                  setup={draft.repositorySetup}
-                  local={localTarget}
-                  disabled={busy || executionLoading}
-                  onRefresh={draft.recheckProjectFolders}
-                  onApply={(ids, setup) => {
-                    setResourceIds(ids);
-                    draft.setRepositorySetup(setup);
-                  }}
-                />
-                {draft.workspaceModeChoice && draft.workspaceMode && (
-                  <WorkspaceModeSelect
-                    value={draft.workspaceMode}
-                    onValueChange={draft.setWorkspaceMode}
-                    disabled={busy || executionLoading || draft.workspaceModesLoading}
-                  />
-                )}
-                {!draft.workspaceModesLoading && !draft.workspaceModeChoice && draft.workspaceMode === 'in_place' && (
-                  <span className="meta-pill" title={t('workspaceMode.local.title')}>{t('taskBar.localFolder', { count: selectedProject ? resourceIds.length : 1 })}</span>
-                )}
-                <ExecutionTargetSelect
-                  computers={allComputers}
-                  computerId={computerId}
-                  onComputerChange={setComputerId}
-                  disabled={busy || executionLoading}
-                  availableComputerIds={computers.map(computer => computer.id)}
-                  unavailableReason={t('newTask.localResources')}
-                  onOpen={refreshComputers}
-                />
-              </div>
-            )}
-            {!selectedProject && (
-              <div className="code-task-execution-controls">
-                {draft.workspaceModeChoice && draft.workspaceMode && (
-                  <WorkspaceModeSelect
-                    value={draft.workspaceMode}
-                    onValueChange={draft.setWorkspaceMode}
-                    disabled={busy}
-                  />
-                )}
-                {!draft.workspaceModesLoading && !draft.workspaceModeChoice && draft.workspaceMode === 'in_place' && (
-                  <span className="meta-pill" title={t('workspaceMode.local.title')}>{t('taskBar.localFolder', { count: selectedProject ? resourceIds.length : 1 })}</span>
-                )}
-                <ExecutionTargetSelect
-                  computers={allComputers}
-                  computerId={computerId}
-                  onComputerChange={setComputerId}
-                  disabled={busy}
-                  loading={executionLoading}
-                  localOnly
-                  onOpen={refreshComputers}
-                />
-              </div>
-            )}
-          </div>
-          {draft.workspaceModeOptions.windows_local_setup && (
-            <div className="flex flex-wrap items-center gap-2 px-2 py-2 text-xs text-ink-2">
-              <span>{t('workspaceMode.setupNotice')}</span>
-              <Button size="sm" title={t('workspaceMode.setupDetail')} disabled={busy || draft.workspaceModesLoading || draft.initializingGit}
-                onClick={() => void draft.recheckWorkspaceModes('local')}>
-                {t('workspaceMode.setupLocal')}
-              </Button>
-            </div>
-          )}
-          {worktreeUnavailable && (!draft.workspaceModesLoading || gitUnavailable || sandboxSetup) && (
-            <div className="flex flex-wrap items-center gap-x-2 px-2 py-2 text-xs text-ink-2">
-              <span>{windowsLocal && gitUnavailable ? t('workspaceMode.gitOptional') : worktreeUnavailable}</span>
-              {gitUnavailable && <>
-                <Button size="sm" variant="subtle" onClick={() => void openCodeExternalUrl('https://git-scm.com/downloads/win')}>
-                  {t('workspaceMode.installGitWindows')}
-                </Button>
-                <Button size="sm" variant="subtle" disabled={busy || draft.workspaceModesLoading} onClick={() => void draft.recheckWorkspaceModes()}>
-                  {t('workspaceMode.checkAgain')}
-                </Button>
-              </>}
-              {sandboxSetup && (
-                <Button size="sm" disabled={busy || draft.workspaceModesLoading} onClick={() => void draft.recheckWorkspaceModes('sandbox')}>
-                  {t('workspaceMode.setupSandbox')}
-                </Button>
-              )}
-              {!gitUnavailable && !draft.initializeOnStart && draft.workspaceModeOptions.can_initialize_git && (
-                <Button size="sm" variant="subtle" disabled={busy || draft.initializingGit || draft.workspaceModesLoading} onClick={() => void draft.initializeGit()}>
-                  {t('workspaceMode.initializeGit')}
-                </Button>
-              )}
-            </div>
-          )}
-          {draft.workspaceModeCheckError && <Alert variant="danger">{draft.workspaceModeCheckError}</Alert>}
-          {draft.initializeGitError && <Alert variant="danger">{draft.initializeGitError}</Alert>}
           {input.palette && (
             <CodeCommandPalette {...input.palette} agentLabel={engineLabel} onViewSkill={setDetailItem} />
           )}
+          <PromptReferenceChips
+            items={attachments}
+            busy={busy}
+            onRemove={(attachmentPath) => setAttachments((current) => current.filter((item) => item.path !== attachmentPath))}
+          />
+          <TaskSourceLinks
+            open={sourcesOpen}
+            onOpenChange={setSourcesOpen}
+            key={selectedProject?.id ?? 'standalone'}
+            project={selectedProject}
+            availableConnections={connections}
+            value={sourceContexts}
+            onChange={setSourceContexts}
+            onOpenConnectors={onOpenConnectors}
+            onProjectConnectionsChange={onProjectConnectionsChange}
+            onAddingChange={setSourceLoading}
+            busy={busy}
+          />
           <Textarea
             ref={promptRef}
             value={prompt}
             onChange={(value) => {
               setPrompt(value);
             }}
-            rows={6}
+            rows={1}
             placeholder={t('newTask.promptPlaceholder')}
             aria-label={t('newTask.promptAriaLabel')}
             disabled={busy}
@@ -323,34 +260,16 @@ export function NewTaskPanel({
               start();
             }}
           />
-
-          <PromptReferenceChips
-            items={attachments}
-            busy={busy}
-            onRemove={(attachmentPath) => setAttachments((current) => current.filter((item) => item.path !== attachmentPath))}
-          />
-          <TaskSourceLinks
-            key={selectedProject?.id ?? 'standalone'}
-            project={selectedProject}
-            availableConnections={connections}
-            value={sourceContexts}
-            onChange={setSourceContexts}
-            onOpenConnectors={onOpenConnectors}
-            onProjectConnectionsChange={onProjectConnectionsChange}
-            onAddingChange={setSourceLoading}
-            busy={busy}
-          />
-
-          <div className="code-start-composer__controls">
+          <div className="composer-toolbar">
             {input.fileInput}
-            <ComposerAddMenu disabled={busy} onAttach={input.pickFiles}
+            <ComposerAddMenu disabled={busy} onAttach={input.pickFiles} onAddSource={() => setSourcesOpen(true)}
               planMode={taskMode === 'plan'} onPlanChange={canPlan || taskMode === 'plan' ? enabled => setTaskMode(enabled ? 'plan' : 'build') : undefined} />
             <PermissionSelect
               value={permissionMode}
               onValueChange={setPermissionMode}
               disabled={busy}
             />
-            <span className="code-start-composer__spacer" />
+            <span className="flex-1" />
             <Select
               value={engineId}
               onValueChange={setEngineId}
@@ -375,34 +294,80 @@ export function NewTaskPanel({
               placeholder={t('newTask.modelPlaceholder')}
               emptyText={t('newTask.noModels')}
               disabled={busy || modelOptions.length === 0}
+              modelEfforts={modelMeta.modelEfforts}
+              effort={resolvedEffort || ''}
+              onEffortChange={setReasoningEffort}
             />
-            {effortLevels && (
-              <Select
-                value={resolvedEffort || ''}
-                onValueChange={setReasoningEffort}
-                options={effortOptions(effortLevels, selectedProject?.default_reasoning_effort)}
-                variant="unstyled"
-                size="sm"
-                ariaLabel={t('newTask.effortLabel')}
-                menuLabel={t('newTask.effortLabel')}
-                placeholder={t('newTask.effortPlaceholder')}
-                disabled={busy}
-                className="meta-pill code-composer-picker code-effort-picker"
-              />
-            )}
-            <Button
-              variant="primary"
-              size="sm"
-              className="code-start-task-button"
+            <SendButton
+              label={busy ? t('newTask.starting') : draft.initializeOnStart ? t('workspaceMode.initializeAndStart') : taskMode === 'plan' ? t('newTask.startPlanning') : t('newTask.startTask')}
               disabled={startUnavailable || planUnavailable}
               onClick={start}
               aria-describedby={readinessText ? 'code-start-readiness' : undefined}
             >
-              {busy ? <Spinner className="text-sm" /> : Ico.send(14)}
-              {busy ? t('newTask.starting') : draft.initializeOnStart ? t('workspaceMode.initializeAndStart') : taskMode === 'plan' ? t('newTask.startPlanning') : t('newTask.startTask')}
-            </Button>
+              {busy ? <Spinner className="text-sm" /> : undefined}
+            </SendButton>
           </div>
-        </section>
+        </ComposerFrame>
+        <div className="meta-row code-start-context">
+          <CodeProjectPicker
+            projects={projects}
+            value={selectedProjectId}
+            disabled={busy}
+            onValueChange={onProjectChange}
+            onCreateProject={onCreateProject}
+            onEditProject={onOpenProjectSettings}
+          />
+          {selectedProject ? (
+            <TaskRepositoriesControl
+              key={`${selectedProject.id}:${computerId}`}
+              projectId={selectedProject.id}
+              resources={projectResources}
+              resourceStates={resourceStates}
+              computers={allComputers}
+              selectedIds={resourceIds}
+              setup={draft.repositorySetup}
+              local={localTarget}
+              disabled={busy || executionLoading}
+              onRefresh={draft.recheckProjectFolders}
+              onApply={(ids, setup) => {
+                setResourceIds(ids);
+                draft.setRepositorySetup(setup);
+              }}
+            />
+          ) : (
+            <Tooltip content={standaloneFolderPath}>
+              <Button
+                variant={standaloneFolderPath ? 'subtle' : 'tinted'}
+                size="sm"
+                className="max-w-[240px]"
+                onClick={() => void chooseStandaloneFolder()}
+                disabled={busy}
+                aria-label={standaloneFolderPath ? t('newTask.changeFolder', { name: standaloneFolderName }) : t('newTask.chooseFolder')}
+              >
+                <span className="truncate">{standaloneFolderName || t('newTask.chooseFolder')}</span>
+              </Button>
+            </Tooltip>
+          )}
+          {draft.workspaceModeChoice && draft.workspaceMode ? (
+            <WorkspaceModeSelect
+              value={draft.workspaceMode}
+              onValueChange={draft.setWorkspaceMode}
+              disabled={busy || (!!selectedProject && (executionLoading || draft.workspaceModesLoading))}
+            />
+          ) : !draft.workspaceModesLoading && draft.workspaceMode === 'in_place' && (
+            <span className="meta-pill" title={t('workspaceMode.local.title')}>{t('taskBar.localFolder', { count: selectedProject ? resourceIds.length : 1 })}</span>
+          )}
+          <ExecutionTargetSelect
+            computers={allComputers}
+            computerId={computerId}
+            onComputerChange={setComputerId}
+            disabled={busy || (!!selectedProject && executionLoading)}
+            onOpen={refreshComputers}
+            {...(selectedProject
+              ? { availableComputerIds: computers.map(computer => computer.id), unavailableReason: t('newTask.localResources') }
+              : { localOnly: true, loading: executionLoading })}
+          />
+        </div>
         {selectedProject && draft.repositorySetup && (
           <div className="code-repository-summary">
             <span>{Ico.code(12)}</span>
@@ -423,28 +388,6 @@ export function NewTaskPanel({
             </div>
           )}
         </div>
-        {onConnectMindsHub && needsMindsHub ? (
-          <Alert variant="danger">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span>{t('newTask.mindsHubRequired')}</span>
-              <Button
-                size="sm"
-                variant="subtle"
-                disabled={connecting}
-                onClick={async () => {
-                  setConnecting(true);
-                  try {
-                    await onConnectMindsHub();
-                  } finally {
-                    setConnecting(false);
-                  }
-                }}
-              >
-                {connecting ? t('newTask.connecting') : t('newTask.connectMindsHub')}
-              </Button>
-            </div>
-          </Alert>
-        ) : (error || catalogError) && <Alert variant="danger">{error || catalogError}</Alert>}
         <SkillDetailModal item={detailItem} onClose={() => setDetailItem(null)} />
       </div>
     </main>

@@ -448,22 +448,9 @@ describe('CodeComposer', () => {
     expect(screen.getByRole('button', { name: 'Stop coding agent' })).toBeInTheDocument();
   });
 
-  it('lets the user explicitly steer the current turn', async () => {
-    const user = userEvent.setup();
-    const { onSend } = renderComposer();
-    await user.type(screen.getByRole('textbox', { name: 'Follow-up instruction' }), 'Keep the UI compact');
-    await user.click(screen.getByRole('combobox', { name: 'Instruction delivery' }));
-    await user.click(screen.getByRole('option', { name: 'Steer' }));
-    expect(screen.getByRole('button', { name: 'Steer current turn' })).toHaveTextContent('Steer');
-    expect(screen.queryByText(/Guide now|Guide the active turn/)).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Steer current turn' }));
-    await waitFor(() => expect(onSend).toHaveBeenCalledWith('Keep the UI compact', 'steer', []));
-  });
-
   it('queues follow-ups during a question instead of treating them as an answer', async () => {
     const { onSend } = renderComposer({ ...baseSession, status: 'awaiting_approval', pending_question: { id: 'question-1', questions: [] } });
     fireEvent.change(screen.getByRole('textbox', { name: 'Follow-up instruction' }), { target: { value: 'Add a README afterwards' } });
-    expect(screen.getByRole('combobox', { name: 'Instruction delivery' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Queue instruction' }));
     await waitFor(() => expect(onSend).toHaveBeenCalledWith('Add a README afterwards', 'queue', []));
     expect(screen.getByRole('button', { name: 'Stop coding agent' })).toBeEnabled();

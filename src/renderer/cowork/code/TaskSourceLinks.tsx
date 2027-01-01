@@ -27,6 +27,8 @@ import { useTranslation } from '../../lib/i18n';
 const SEARCH_DELAY_MS = 250;
 
 export function TaskSourceLinks({
+  open,
+  onOpenChange,
   project,
   availableConnections,
   value,
@@ -36,6 +38,8 @@ export function TaskSourceLinks({
   onAddingChange,
   busy,
 }: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   project: CodeProject | null;
   availableConnections?: ConnectorConnection[];
   value: SourceContext[];
@@ -46,7 +50,6 @@ export function TaskSourceLinks({
   busy: boolean;
 }) {
   const { t } = useTranslation('code');
-  const [open, setOpen] = useState(false);
   const [provider, setProvider] = useState<DeveloperProvider>('github');
   const [query, setQuery] = useState('');
   const [link, setLink] = useState('');
@@ -109,7 +112,7 @@ export function TaskSourceLinks({
     const parsed = parseDeveloperSourceUrl(sourceUrl);
     if (!parsed) {
       setError(t('taskSourceLinks.invalidLink'));
-      setOpen(true);
+      onOpenChange(true);
       return;
     }
     const connection = connectionForSource(connections, parsed, preferredConnection)
@@ -117,7 +120,7 @@ export function TaskSourceLinks({
       || connectionForSource(connections, parsed);
     if (!connection) {
       setError(t('taskSourceLinks.chooseAccount', { provider: developerProviderLabel(parsed.provider) }));
-      setOpen(true);
+      onOpenChange(true);
       return;
     }
     addInFlight.current = true;
@@ -135,16 +138,16 @@ export function TaskSourceLinks({
       if (!mounted.current) return;
       onChange([...value.filter((item) => item.url !== context.url), context]);
       setLink('');
-      setOpen(false);
+      onOpenChange(false);
     } catch (reason) {
       if (!mounted.current) return;
       setError(reason instanceof Error ? reason.message : t('taskSourceLinks.loadFailed'));
-      setOpen(true);
+      onOpenChange(true);
     } finally {
       addInFlight.current = false;
       if (mounted.current) setAdding(false);
     }
-  }, [busy, connectionName, connections, ensureProjectConnection, onChange, project, t, value]);
+  }, [busy, connectionName, connections, ensureProjectConnection, onChange, onOpenChange, project, t, value]);
 
   useEffect(() => {
     if (!open || !connectionName || busy || adding) return undefined;
@@ -215,13 +218,10 @@ export function TaskSourceLinks({
           onChoose={(item) => void addSource(item.url, item.connection_name)}
           onAddLink={() => void addSource(link)}
           onOpenConnectors={onOpenConnectors}
-          onClose={() => { setOpen(false); setError(''); }}
+          onClose={() => { onOpenChange(false); setError(''); }}
           busy={busy || adding}
         />
       )}
-      <Button size="sm" variant="subtle" className="code-add-source" onClick={() => { setOpen((current) => !current); setError(''); }} disabled={busy || adding}>
-        {Ico.link(12)} {value.length ? t('taskSourceLinks.addAnother') : t('taskSourceLinks.add')}
-      </Button>
     </div>
   );
 }

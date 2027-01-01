@@ -5,6 +5,7 @@ import { useTranslation } from '../../lib/i18n';
 
 
 const NEW_PROJECT_VALUE = '__new_code_project__';
+const EDIT_PROJECT_VALUE = '__edit_code_project__';
 const NO_PROJECT_VALUE = '__no_code_project__';
 
 export function CodeProjectPicker({
@@ -13,14 +14,17 @@ export function CodeProjectPicker({
   disabled,
   onValueChange,
   onCreateProject,
+  onEditProject,
 }: {
   projects: CodeProject[];
   value: string | null;
   disabled?: boolean;
   onValueChange: (id: string | null) => void;
   onCreateProject: () => void;
+  onEditProject: () => void;
 }) {
   const { t } = useTranslation('code');
+  const selected = projects.find((project) => project.id === value);
   const items = [
     ...projects.map((project) => ({
       value: project.id,
@@ -35,6 +39,7 @@ export function CodeProjectPicker({
       value={value || NO_PROJECT_VALUE}
       onValueChange={(next: string) => {
         if (next === NEW_PROJECT_VALUE) onCreateProject();
+        else if (next === EDIT_PROJECT_VALUE) onEditProject();
         else if (next === NO_PROJECT_VALUE) onValueChange(null);
         else if (next) onValueChange(next);
       }}
@@ -50,7 +55,7 @@ export function CodeProjectPicker({
           key: 'create',
           name: null,
           className: 'code-project-picker__create-group',
-          items: [{ value: NEW_PROJECT_VALUE, label: t('projectPicker.newProject'), icon: Ico.plus(14) }],
+          items: [...(selected ? [{ value: EDIT_PROJECT_VALUE, label: t('newTask.editProject', { name: selected.name }), icon: Ico.settings(14) }] : []), { value: NEW_PROJECT_VALUE, label: t('projectPicker.newProject'), icon: Ico.plus(14) }],
         },
       ]}
       placeholder={t('projectPicker.noProject')}
@@ -58,19 +63,14 @@ export function CodeProjectPicker({
       searchAriaLabel={t('projectPicker.search')}
       emptyText={t('projectPicker.noResults')}
       variant="unstyled"
-      className="code-project-picker"
+      className="meta-pill"
       ariaLabel={t('projectPicker.ariaLabel')}
       menuLabel={t('projectPicker.menuLabel')}
       disabled={disabled}
-      renderValue={(selected: { value: string; label: string; tag?: string } | null) => (
+      renderValue={() => (
         <>
-          <span className="code-project-picker__icon" aria-hidden="true">
-            {selected?.value === NO_PROJECT_VALUE || !selected ? Ico.openFolder(14) : Ico.folder(14)}
-          </span>
-          <span className="code-project-picker__copy">
-            <span className="code-project-picker__label">{selected?.label || t('projectPicker.noProject')}</span>
-            {selected?.tag && selected.value !== NEW_PROJECT_VALUE && selected.value !== NO_PROJECT_VALUE && <small>{selected.tag}</small>}
-          </span>
+          {selected ? Ico.folder(14) : Ico.openFolder(14)}
+          <span className="truncate">{selected?.name || t('projectPicker.noProject')}</span>
         </>
       )}
     />

@@ -11,7 +11,7 @@
 // the whole chain the way a user meets it, because a field surviving one hop and
 // not the next is exactly the failure that shipped.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -142,6 +142,15 @@ const artifactStep = (overrides = {}) => ({
   },
 });
 
+/* An action behind the card's "…", opening the menu when it is closed. Null
+   when the card does not offer it. */
+const inMenu = (name) => {
+  const more = screen.queryByRole('button', { name: 'More actions', hidden: true });
+  if (!more) return null;
+  if (more.getAttribute('aria-expanded') !== 'true') fireEvent.click(more);
+  return screen.queryByRole('menuitem', { name });
+};
+
 describe('inline artifact workspace payload', () => {
   it('reaches the viewer card without dropping identity or permissions', () => {
     const step = artifactStep({ capabilities: { role: 'owner', canEdit: true, canComment: true } });
@@ -219,7 +228,7 @@ describe('inline artifact banner in org mode', () => {
     const user = userEvent.setup();
     render(<ChatView task={taskWithArtifact(artifactStep())} />);
 
-    await user.click(screen.getByRole('button', { name: 'Shared link' }));
+    await user.click(inMenu('Shared link'));
 
     expect(openExternal).toHaveBeenCalledWith(PUBLISHED_URL);
   });
@@ -236,7 +245,7 @@ describe('inline artifact banner in org mode', () => {
     await user.click(screen.getByRole('button', { name: 'Preview' }));
 
     expect(screen.getByTestId('artifact-viewer')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Shared link' })).toBeNull();
+    expect(inMenu('Shared link')).toBeNull();
   });
 
   it('previews a published full-stack app beside Share, like a page (ENG-4687)', async () => {
@@ -250,7 +259,7 @@ describe('inline artifact banner in org mode', () => {
     render(<ChatView task={taskWithArtifact(artifactStep({ type: 'fullstack-stateless-app' }))} />);
 
     expect(screen.queryByRole('button', { name: 'Open' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Share' })).toBeInTheDocument();
+    expect(inMenu('Share')).not.toBeNull();
     await user.click(screen.getByRole('button', { name: 'Preview' }));
 
     expect(openExternal).not.toHaveBeenCalled();
@@ -269,7 +278,7 @@ describe('inline artifact banner in org mode', () => {
 
     expect(screen.queryByRole('button', { name: 'Open' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Preview' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Shared link' })).toBeNull();
+    expect(inMenu('Shared link')).toBeNull();
   });
 
   it('keeps Download behind "More actions" when the shared link is shown', async () => {
@@ -295,7 +304,7 @@ describe('inline artifact banner in org mode', () => {
     const user = userEvent.setup();
     render(<ChatView task={taskWithArtifact(artifactStep())} />);
 
-    screen.getByRole('button', { name: 'Shared link' }).focus();
+    inMenu('Shared link').focus();
     await user.keyboard('{Enter}');
 
     expect(openExternal).toHaveBeenCalledWith(PUBLISHED_URL);
@@ -349,7 +358,7 @@ describe('inline artifact banner in org mode', () => {
     try {
       render(<ChatView task={taskWithArtifact(artifactStep())} />);
 
-      await user.click(screen.getByRole('button', { name: 'Shared link' }));
+      await user.click(inMenu('Shared link'));
 
       expect(openExternal).toHaveBeenCalledWith(PUBLISHED_URL);
       expect(opened).not.toHaveBeenCalled();
@@ -405,7 +414,7 @@ describe('inline artifact banner in org mode', () => {
     const reason = 'This artifact cannot be previewed and has no shared link yet.';
     expect(screen.getByLabelText(reason)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Current time' })).toHaveAttribute('title', reason);
-    expect(screen.queryByRole('button', { name: 'Download' })).toBeNull();
+    expect(inMenu('Download')).toBeNull();
   });
 
   it('saves a file nobody shared, and says why once the save went through', async () => {
@@ -477,7 +486,7 @@ describe('inline artifact banner in org mode', () => {
       publishedUrl: '',
     }))} />);
 
-    expect(screen.queryByRole('button', { name: 'Download' })).toBeNull();
+    expect(inMenu('Download')).toBeNull();
     expect(screen.getByLabelText('This artifact cannot be previewed and has no shared link yet.')).toBeInTheDocument();
   });
 
@@ -489,7 +498,7 @@ describe('inline artifact banner in org mode', () => {
     render(<ChatView task={taskWithArtifact(artifactStep({ publishedUrl: '' }))} />);
 
     expect(screen.getByRole('button', { name: 'Preview' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Download' })).toBeInTheDocument();
+    expect(inMenu('Download')).not.toBeNull();
   });
 
   it('previews a markdown artifact, not only HTML', () => {
@@ -510,7 +519,7 @@ describe('inline artifact banner in org mode', () => {
     }))} />);
 
     expect(screen.getByRole('button', { name: 'Preview' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Shared link' })).toBeInTheDocument();
+    expect(inMenu('Shared link')).not.toBeNull();
   });
 
   it('reads "Open link", not "Shared link", while the link reaches only its owner', async () => {
@@ -525,8 +534,8 @@ describe('inline artifact banner in org mode', () => {
       ownerOnly: true,
     }))} />);
 
-    expect(screen.getByRole('button', { name: 'Open link' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Shared link' })).toBeNull();
+    expect(inMenu('Open link')).not.toBeNull();
+    expect(inMenu('Shared link')).toBeNull();
   });
 
   it('stays clickable when the client could not canonicalize the path', async () => {
@@ -785,21 +794,14 @@ describe('inline artifact card layout hooks', () => {
     expect(card.closest('.chat-transcript-col')).not.toBeNull();
 
     expect(actions).toContainElement(screen.getByRole('button', { name: 'Preview' }));
-    // The secondary and the overflow trigger live in the footer's own
-    // grouped element, which the grid places as the location bar's end.
-    const tools = card.querySelector(':scope > .chat-artifact-card__tools');
-    expect(tools).not.toBeNull();
-    for (const label of ['Shared link', 'More actions']) {
-      expect(tools).toContainElement(screen.getByRole('button', { name: label }));
-    }
+    expect(actions).toContainElement(screen.getByRole('button', { name: 'More actions' }));
   });
 
   it('keeps the action status out of the button row', async () => {
     /*
      * A status message long enough to matter used to sit inside the button
-     * row and squeeze the filename track next to it down to nothing. It now
-     * takes a row of its own, which only works while it is a child of the
-     * card rather than of the actions element.
+     * row and squeeze the filename track next to it down to nothing. It
+     * takes the line under the title instead.
      */
     setOrgMode(true);
     downloadArtifactFile.mockResolvedValueOnce(false);
@@ -810,10 +812,9 @@ describe('inline artifact card layout hooks', () => {
     await user.click(await screen.findByRole('menuitem', { name: 'Download' }));
 
     const card = container.querySelector('.chat-artifact-card');
-    const status = card.querySelector(':scope > .chat-artifact-card__status');
+    const status = card.querySelector('.chat-artifact-card__text > .chat-artifact-card__status');
     expect(status).not.toBeNull();
     expect(card.querySelector('.chat-artifact-card__actions')).not.toContainElement(status);
-    expect(card.querySelector('.chat-artifact-card__tools')).not.toContainElement(status);
   });
 
   it('announces an action result through a region that was already mounted', async () => {
@@ -964,7 +965,7 @@ describe('a file with no preview on local web and nothing to download', () => {
     const user = userEvent.setup();
     const { container } = render(<ChatView task={taskWithArtifact(fileStep('.zip', overrides))} />);
 
-    expect(screen.queryByRole('button', { name: 'Download' })).toBeNull();
+    expect(inMenu('Download')).toBeNull();
     await user.click(cardOf(container));
     await user.click(screen.getByRole('button', { name: 'Current time' }));
 
@@ -992,7 +993,7 @@ describe.each(FIXTURES.documentPreviewExtensions)('a %s card when the document g
     const { container } = render(<ChatView task={taskWithArtifact(fileStep(ext))} />);
 
     expect(screen.getByRole('button', { name: 'Preview' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Download' })).toBeInTheDocument();
+    expect(inMenu('Download')).not.toBeNull();
     await user.click(cardOf(container));
 
     expect(screen.getByTestId('artifact-viewer')).toBeInTheDocument();
@@ -1004,14 +1005,14 @@ describe.each(FIXTURES.documentPreviewExtensions)('a %s card when the document g
     const user = userEvent.setup();
     render(<ChatView task={taskWithArtifact(fileStep(ext))} />);
 
-    await user.click(screen.getByRole('button', { name: 'Download' }));
+    await user.click(inMenu('Download'));
 
     expect(downloadArtifactFile).toHaveBeenCalledTimes(1);
     expect(screen.queryByText(NO_PREVIEW_DOWNLOADED_NOTE)).toBeNull();
     expect(screen.queryByTestId('artifact-viewer')).toBeNull();
   });
 
-  it('opens the viewer on desktop, with a visible Open that hands the file to the default app', async () => {
+  it('opens the viewer on desktop, with an Open behind … that hands the file to the default app', async () => {
     setOrgMode(false);
     openPath.mockResolvedValue({ ok: true });
     const user = userEvent.setup();
@@ -1021,9 +1022,9 @@ describe.each(FIXTURES.documentPreviewExtensions)('a %s card when the document g
     expect(screen.getByTestId('artifact-viewer')).toBeInTheDocument();
     expect(openPath).not.toHaveBeenCalled();
 
-    await user.click(screen.getByRole('button', { name: 'Open' }));
+    await user.click(inMenu('Open'));
     expect(openPath).toHaveBeenCalledWith(`/proj/.anton/artifacts/data/data${ext}`);
-    expect(screen.queryByRole('button', { name: 'Download' })).toBeNull();
+    expect(inMenu('Download')).toBeNull();
   });
 });
 
@@ -1139,7 +1140,7 @@ describe('a live-turn .xlsx card on local web', () => {
 });
 
 describe('Share on the inline artifact card', () => {
-  const share = () => screen.queryByRole('button', { name: 'Share' });
+  const share = () => inMenu('Share');
 
   it.each([
     ['desktop', false],
@@ -1253,21 +1254,12 @@ describe('Share on the inline artifact card', () => {
     expect(share()).not.toBeNull();
   });
 
-  it('keeps Preview filled and puts an outlined Share after it', () => {
+  it('outlines Preview and keeps Share behind it', () => {
     render(<ChatView task={taskWithArtifact(artifactStep())} />);
 
-    const preview = screen.getByRole('button', { name: 'Preview' });
-    expect(preview).toHaveClass('btn', 'primary');
-    expect(share()).toHaveClass('btn', 'default');
-    expect(share()).not.toHaveClass('primary');
-    expect(preview.compareDocumentPosition(share()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  });
-
-  it('keeps Preview as the filled action where there is no Share', () => {
-    const path = '/proj/.anton/artifacts/data/file.csv';
-    render(<ChatView task={taskWithArtifact(artifactStep({ ext: '.csv', file_path: path, path }))} />);
-
-    expect(screen.getByRole('button', { name: 'Preview' })).toHaveClass('btn', 'primary');
+    expect(screen.getByRole('button', { name: 'Preview' })).toHaveClass('btn', 'default');
+    expect(screen.queryByRole('button', { name: 'Share' })).toBeNull();
+    expect(share()).not.toBeNull();
   });
 
   it('opens the viewer with the Share dialog, named as opened from the chat card', async () => {

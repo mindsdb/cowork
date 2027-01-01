@@ -1,10 +1,10 @@
-// A model pill and a reasoning-effort pill, for surfaces away from the
+// A model pill with its reasoning effort, for surfaces away from the
 // composer that send a request on a model: the artifact viewer's chat bar
 // (ENG-4227). Built from the composer's own parts so it looks and behaves the
 // same: <ModelSelect> over buildModelPickerOptions, Auto then Model Router
 // (or the operator default) first, the operator's picker policy
-// (lib/modelPicker) when platform UI is off, and the effort <Select> shown
-// only for a model that advertises levels.
+// (lib/modelPicker) when platform UI is off, and effort only for a model that
+// advertises levels.
 //
 // The one difference from the composer is the default effort: a bar request
 // runs at "medium" when the model offers it (`pickedEffort`), since a quick
@@ -19,7 +19,7 @@ import {
 import { buildModelPickerOptions, modelRouterStatus, offeredModels, splitRouterOptions } from '../lib/modelPickerOptions';
 import { routerDetailFields } from './ModelSelect.jsx';
 import {
-  MODEL_DEFAULT_VALUE, effortLevelsFor, effortOptions, operatorEffortOptions,
+  MODEL_DEFAULT_VALUE, effortLevelsFor, operatorEffortOptions,
 } from '../code/reasoning';
 import { PLATFORM_UI } from '../../lib/deployment';
 import { modelPickerMode, operatorEffortLevels } from '../../lib/modelPicker';
@@ -97,7 +97,6 @@ export function ModelEffortPicker({
 
   const value = options.some((o) => o.value === model?.id) ? model.id : MODEL_ROUTER_ID;
   const shown = pickedEffort({ model, effort, modelMeta, operatorPicker });
-  const levels = operatorPicker ? null : effortLevelsFor(model?.id, modelMeta?.modelEfforts);
   const operatorLevels = operatorPicker ? operatorEffortLevels(realModelId(model)) : [];
 
   return (
@@ -114,20 +113,10 @@ export function ModelEffortPicker({
         className={className}
         ariaLabel={t('composer.model.choose')}
         placeholder={t('composer.model.select')}
+        modelEfforts={operatorPicker ? undefined : modelMeta?.modelEfforts}
+        effort={shown}
+        onEffortChange={onEffortChange}
       />
-      {PLATFORM_UI && !operatorPicker && levels && (
-        <Select
-          // A model with no default sends none and runs at the server's
-          // choice; the pill then names the first level it offers.
-          value={shown || levels.levels[0]}
-          onValueChange={onEffortChange}
-          options={effortOptions(levels)}
-          variant="unstyled"
-          className={className}
-          ariaLabel={t('composer.model.effort')}
-          menuLabel={t('composer.model.effort')}
-        />
-      )}
       {operatorPicker && operatorLevels.length > 0 && (
         <Select
           value={shown || MODEL_DEFAULT_VALUE}

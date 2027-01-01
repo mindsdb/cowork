@@ -120,8 +120,9 @@ describe('the row form', () => {
     expect(screen.getByRole('button', { name: 'postgres' })).toBeInTheDocument();
   });
 
-  it('shows what was picked once answered, every control settled', () => {
+  it('shows what was picked once answered, every control settled', async () => {
     renderCard(promo({ answer: { status: 'answered', values: ['length:15', 'look:bold', 'shape:16:9', 'sound:voice'] } }));
+    await userEvent.click(screen.getByRole('button', { expanded: false }));
     expect(screen.getByRole('button', { name: '15s' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: '15s' })).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Send' })).toBeNull();

@@ -92,7 +92,7 @@ describe('UsageBar', () => {
 
     // A different state: shows again.
     rerender(<UsageBar warning={balanceLow} />);
-    expect(screen.getByText('Balance running low.')).toBeInTheDocument();
+    expect(screen.getByText('Balance running low')).toBeInTheDocument();
   });
 
   it('a closed low-balance bar comes back at the next step down, before the balance empties', async () => {
@@ -100,15 +100,15 @@ describe('UsageBar', () => {
     const atStep = (step, usd) => ({ ...balanceLow, dismissKey: `balance_low:${step}`, body: `You have $${usd} left.` });
     const { rerender } = render(<UsageBar warning={atStep(0, '18.00')} usageKnown />);
     await user.click(screen.getByRole('button', { name: 'Dismiss' }));
-    expect(screen.queryByText('Balance running low.')).toBeNull();
+    expect(screen.queryByText('Balance running low')).toBeNull();
 
     // Still draining inside the same step: the person is not asked twice.
     rerender(<UsageBar warning={atStep(0, '12.00')} usageKnown />);
-    expect(screen.queryByText('Balance running low.')).toBeNull();
+    expect(screen.queryByText('Balance running low')).toBeNull();
 
     // A step lower, and still above zero: the offer to top up is back.
     rerender(<UsageBar warning={atStep(1, '8.42')} usageKnown />);
-    expect(screen.getByText('Balance running low.')).toBeInTheDocument();
+    expect(screen.getByText('Balance running low')).toBeInTheDocument();
   });
 
   it('offers auto top up as a one-click choice for the owner', async () => {
@@ -177,7 +177,7 @@ describe('UsageBar', () => {
     await user.click(screen.getByRole('button', { name: 'Dismiss' }));
     rerender(<UsageBar warning={null} usageKnown />);
     rerender(<UsageBar warning={freeLow} usageKnown />);
-    expect(screen.getByText('12% of your free allowance left.')).toBeInTheDocument();
+    expect(screen.getByText('12% of your free allowance left')).toBeInTheDocument();
   });
 
   it('keeps a dismissal across a launch: nothing to show yet is not "healthy"', async () => {
@@ -193,17 +193,6 @@ describe('UsageBar', () => {
     second.rerender(<UsageBar warning={null} usageKnown={false} />);
     second.rerender(<UsageBar warning={freeLow} usageKnown />);
     expect(screen.queryByText(/of your free allowance left/)).toBeNull();
-  });
-  it('paints every status tone over a solid base so the conversation cannot show through', () => {
-    // The dark theme's status -bg tokens are translucent; the tint alone would
-    // let scrolled chat content read through the bar.
-    for (const tone of ['info', 'warning', 'danger']) {
-      const { unmount } = render(<UsageBar warning={{ ...balanceLow, tone }} />);
-      const bar = document.querySelector('.usage-bar');
-      expect(bar.classList).toContain('bg-bg');
-      expect(bar.className).toContain(`linear-gradient(var(--${tone}-bg)`);
-      unmount();
-    }
   });
 });
 

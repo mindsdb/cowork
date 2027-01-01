@@ -1028,9 +1028,9 @@ describe('CompareView', () => {
     });
     await openDetail(cmp, { 'conv-a': session('conv-a', asked('a')), 'conv-b': session('conv-b', asked('b')) });
 
-    const optionA = await screen.findByRole('button', { name: /Postgres a/ });
-    const optionB = screen.getByRole('button', { name: /Postgres b/ });
-    expect(optionA.disabled).toBe(true);
+    const optionB = await screen.findByRole('button', { name: /Postgres b/ });
+    // The side that takes no messages keeps the question as one settled line.
+    expect(screen.queryByRole('button', { name: /Postgres a/ })).toBeNull();
     expect(optionB.disabled).toBe(false);
     fireEvent.click(optionB);
     await waitFor(() => expect(api.streamMessage).toHaveBeenCalledTimes(1));

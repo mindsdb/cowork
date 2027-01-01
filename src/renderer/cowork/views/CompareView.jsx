@@ -19,6 +19,7 @@ import { SearchInput, SortPill } from '../components/collection';
 import Ico from '../components/Icons';
 import { buildModelPickerOptions, offeredModels } from '../lib/modelPickerOptions';
 import { ComposerFrame } from '../components/chat/ComposerFrame';
+import SendButton from '../components/chat/SendButton';
 import { modelPickerMode } from '../../lib/modelPicker';
 import { modelMaker } from '../lib/modelCatalog';
 import { initialStreamState, reduceStream } from '../lib/responseStreamAdapter';
@@ -1218,23 +1219,17 @@ function ComparisonDetail({ comparisonId, models, modelMeta, projects, agentLabe
               <textarea
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
-                rows={2}
+                rows={1}
                 placeholder={target === 'both' ? t('compare.followUpBoth') : t('compare.followUpOne', { name: names[target] })}
                 aria-label={t('compare.followUp')}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); }
                 }}
-                className="block w-full border-0 outline-0 resize-none bg-transparent font-[family-name:var(--font-sans)] text-[length:var(--text-md)] leading-normal text-strong px-5 pt-3.5 pb-1 min-h-[56px] placeholder:text-[color:var(--ink-4)]"
               />
               <div className="composer-toolbar">
-                <span className="text-xs text-ink-4 px-2 truncate">
-                  {target === 'both' ? t('compare.bothGet') : t('compare.onlyOneGets', { name: names[target] })}
-                </span>
                 <span className="flex-1" />
                 <SendToPicker target={target} names={names} onChange={setTarget} />
-                <button type="button" className="send-btn" aria-label={t('comments.composer.send')} disabled={!draft.trim()} onClick={submit}>
-                  {Ico.send(16)}
-                </button>
+                <SendButton label={t('comments.composer.send')} disabled={!draft.trim()} onClick={submit} />
               </div>
             </>
           )}

@@ -974,8 +974,6 @@
     "modelMenuLabel": "モデル",
     "modelPlaceholder": "モデルを選択",
     "noModels": "利用できるコーディングモデルはありません",
-    "effortLabel": "推論レベル",
-    "effortPlaceholder": "レベル",
     "starting": "開始中…",
     "startPlanning": "プランを作成",
     "startTask": "タスクを開始",
@@ -1161,7 +1159,6 @@
     "searchFailed": "接続済みの作業を検索できませんでした。",
     "linkedAriaLabel": "リンクされた作業",
     "remove": "{label}を削除",
-    "addAnother": "IssueまたはPRをさらに追加",
     "add": "IssueまたはPRを追加"
   },
   "activity": {
@@ -1268,7 +1265,6 @@
       "max": "最大"
     },
     "levelEffort": "推論レベル：{level}",
-    "projectDefault": "プロジェクトのデフォルト",
     "modelDefault": "モデルのデフォルト",
     "default": "デフォルト",
     "defaultEffort": "デフォルトの推論レベル"
@@ -1351,7 +1347,6 @@
     "dropHint": "ファイルをドロップして添付",
     "placeholder": {
       "queueWhileWaiting": "エージェントの待機中に追加の指示をキューに入れる…",
-      "steer": "現在の作業の方向を修正…",
       "followUp": "このターンの後に実行する指示を追加…",
       "notStarted": "続けるには新しいタスクを開始してください",
       "recoverable": "タスクを再開してから、続け方を指示…",
@@ -1363,14 +1358,8 @@
     "pendingPermission": "現在のターン：{current} · 次のターン：{next}",
     "permissionsLocked": "権限は現在のターンが終わってから変更できます",
     "stopAriaLabel": "コーディングエージェントを停止",
-    "stop": "停止",
-    "deliveryAriaLabel": "指示の送り方",
-    "queue": "キュー",
-    "steer": "方向修正",
-    "steerAriaLabel": "現在のターンの方向を修正",
     "queueAriaLabel": "指示をキューに追加",
-    "sendAriaLabel": "追加の指示を送信",
-    "send": "送信"
+    "sendAriaLabel": "追加の指示を送信"
   },
   "promptQueue": {
     "ariaLabel": "キューに入っている指示",
@@ -1403,13 +1392,13 @@
     "hideDetails": "詳細を非表示",
     "showDetails": "詳細を表示",
     "details": "詳細",
-    "moreOptions": "その他のオプション",
     "dismiss": "閉じる",
     "viewBudgets": "予算を表示",
     "allowWrites": "編集を許可",
     "upgrade": "{tier, select, plus {Plusにする} pro {Proにアップグレード} other {アップグレード}}",
     "viewUsage": "使用量を表示",
-    "turnOnBalanceUse": "残高の利用をオンにする"
+    "turnOnBalanceUse": "残高の利用をオンにする",
+    "showDecision": "表示"
   },
   "composerNotices": {
     "thisModel": "このモデル",
@@ -1498,6 +1487,9 @@
     },
     "writesHeld": {
       "body": "このフォルダには変更をレビューまたは元に戻すための Git 履歴がないため、エージェントは編集のたびに確認します。"
+    },
+    "waiting": {
+      "title": "あなたの回答を待っています"
     }
   },
   "planModeCommand": {
@@ -1587,7 +1579,6 @@
   "planDecision": {
     "error": "続行できませんでした。もう一度お試しください。",
     "label": "プランを確認",
-    "kind": "プランの準備完了",
     "cancelRevision": "修正をキャンセル",
     "revise": "プランを修正",
     "update": "プランを更新",
@@ -1610,40 +1601,28 @@
   "approval": {
     "kinds": {
       "command": {
-        "label": "ターミナル",
         "question": "このコマンドを実行しますか？"
       },
       "fileChange": {
-        "label": "ファイルの変更",
         "question": "保護されたファイルを変更しますか？"
       },
       "network": {
-        "label": "アクセス",
         "question": "追加のアクセスを許可しますか？"
       },
       "elevated": {
-        "label": "管理者権限",
         "question": "管理者権限での操作を承認しますか？"
       },
       "site": {
-        "label": "ウェブサイト",
         "question": "このサイトに接続しますか？"
       }
     },
-    "deny": "拒否",
-    "alwaysAllow": "常に許可",
-    "alwaysAllowTooltip": "今回を許可し、このタスクの間は下に示すコマンドも許可します",
     "site": {
       "allowForTask": "このタスクで許可",
-      "allowForTaskTooltip": "このタスクの残りの間、このサイトを許可します",
       "note": "コマンドは、読み取れるファイルを含むデータをこのサイトに送信できます。「1回だけ許可」はこのターンが終わるまで有効です。"
     },
     "label": "承認が必要です",
-    "kind": "承認",
-    "allowOnce": "1回だけ許可",
     "fallbackQuestion": "エージェントが承認を求めています",
     "alwaysAllowKeeps": "このタスクの間、「常に許可」は次で始まるすべてのコマンドを許可します:",
-    "confirm": "もう一度クリックして許可",
     "warnings": {
       "any_code": "このコマンドに限らず、エージェントが任意のコードを実行できるようになります。",
       "editable_scripts": "エージェントが編集できるスクリプトを実行するため、エージェントはそれを通じて任意のコードを実行できます。"
@@ -1665,7 +1644,9 @@
       },
       "network": "ネットワークアクセス",
       "other": "Codex が送ったとおりの次の内容も許可されます:"
-    }
+    },
+    "alwaysAllowMenu": "常に許可…",
+    "alwaysAllowQuestion": "このようなコマンドを常に許可しますか？"
   },
   "promptReferences": {
     "desktopOnly": "ローカルファイルの添付はデスクトップアプリで利用できます。",
@@ -1713,6 +1694,7 @@
     "installGitWindows": "Git for Windowsをインストール",
     "checkAgain": "再確認",
     "checkFailed": "Gitの確認ができませんでした。もう一度お試しください。",
-    "setupSandbox": "サンドボックスを設定"
+    "setupSandbox": "サンドボックスを設定",
+    "initializeOnStart": "このタスクを開始すると、プロジェクトフォルダーで Git も初期化されます。"
   }
 }
