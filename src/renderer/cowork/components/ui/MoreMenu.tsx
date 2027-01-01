@@ -50,6 +50,8 @@ export interface MoreMenuProps {
   /** For a list of rows: the button's id, and the ids that name it with its row. */
   id?: string;
   labelledBy?: string;
+  /** Runs as the menu opens, such as to read what an item needs. */
+  onOpen?: () => void;
 }
 
 const ICON_SIZE: Record<MoreMenuSize, IconSize> = { xs: 14, sm: 16, md: 16 };
@@ -90,7 +92,7 @@ export function moreMenuItems(items: MoreMenuItems): MoreMenuItem[] {
   return items.flatMap((item) => (!item ? [] : 'length' in item ? moreMenuItems(item) : [item]));
 }
 
-export function MoreMenu({ items, size = 'sm', side = 'bottom', quiet = false, label, id, labelledBy }: MoreMenuProps) {
+export function MoreMenu({ items, size = 'sm', side = 'bottom', quiet = false, label, id, labelledBy, onOpen }: MoreMenuProps) {
   const { t } = useTranslation('shell');
   const shown = moreMenuItems(items).map(menuItem);
   if (shown.length === 0) return null;
@@ -106,6 +108,7 @@ export function MoreMenu({ items, size = 'sm', side = 'bottom', quiet = false, l
       side={side}
       align="end"
       ariaLabel={name}
+      onOpenChange={(open) => { if (open) onOpen?.(); }}
     />
   );
 }

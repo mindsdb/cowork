@@ -1,6 +1,8 @@
 /*
  * New session and To-do on the text selected in an agent's Chat: a toolbar
- * over the selection, and a menu at a right-click on it. The wrapper names
+ * over the selection, and a menu at a right-click on it. A right-click beside
+ * the selection keeps desktop main's menu, as does one on no selection, where
+ * macOS selects the word under the pointer first. The wrapper names
  * the Chat's session and agent, so a quote taken from it links back to that
  * session (captureSelection).
  */
@@ -11,11 +13,13 @@ import { useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
 import Menu from '../../components/ui/Menu';
 import { menuItem } from '../../components/ui/MoreMenu';
+import { Tooltip } from '../../components/ui/Tooltip';
 import { copyText } from '../../lib/clipboard';
 import { captureSelection, CHAT_AGENT_ATTRIBUTE, CHAT_SESSION_ATTRIBUTE, type SelectionCapture } from '../capture/captureSelection';
 import { openCapture } from '../capture/captureStore';
 import { isFactoryField } from '../keys/factoryKeys';
 import { copyHint } from './copyHint';
+import { useToolbarKeys } from '../library/useToolbarKeys';
 import { useNewSession, useNewSessionItem, type NewSession } from './newSession';
 import '../library/tray.css';
 import './new-session.css';
@@ -36,6 +40,14 @@ function selectedIn(root: HTMLElement | null): Selected | null {
   return text && root.contains(range.startContainer) && root.contains(range.endContainer) && !isFactoryField(from) ? { text, range } : null;
 }
 
+/* The space between two lines of one selection, which no line's box covers. */
+const LINE_SLACK = 4;
+
+function isOver({ clientX: x, clientY: y }: PointerEvent, range: Range): boolean {
+  return Array.from(range.getClientRects()).some(line =>
+    x >= line.left && x <= line.right && y >= line.top - LINE_SLACK && y <= line.bottom + LINE_SLACK);
+}
+
 /* The part of the window the text around the range scrolls in. */
 function viewOf(range: Range): { top: number; bottom: number } {
   let at = range.startContainer instanceof Element ? range.startContainer : range.startContainer.parentElement;
@@ -45,10 +57,18 @@ function viewOf(range: Range): { top: number; bottom: number } {
   return { top: 0, bottom: window.innerHeight };
 }
 
-function SelectionBar({ range, session, onNewSession, onTodo }: { range: Range; session: NewSession; onNewSession: () => void; onTodo: () => void }) {
+function SelectionBar({ range, session, onNewSession, onTodo, onHide }: {
+  range: Range; session: NewSession; onNewSession: () => void; onTodo: () => void; onHide: () => void;
+}) {
   const { t } = useTranslation('factoryAgents');
   const { t: factory } = useTranslation('factory');
   const bar = useRef<HTMLDivElement>(null);
+  /* What had focus before the bar took it, which Esc gives it back to. */
+  const cameFrom = useRef<HTMLElement | null>(null);
+  const onKeyDown = useToolbarKeys(bar, () => {
+    cameFrom.current?.focus();
+    onHide();
+  });
   /* Follows the text as the Chat scrolls, and hides once the text has left the view. */
   useLayoutEffect(() => {
     const place = () => {
@@ -70,9 +90,15 @@ function SelectionBar({ range, session, onNewSession, onTodo }: { range: Range; 
     };
   }, [range]);
   /* A press on the bar keeps the selection its buttons act on. */
-  return createPortal(<div ref={bar} role="toolbar" tabIndex={-1} aria-label={t('session.start.toolbar')} className="library-tray-toolbar factory-chat-selection-bar"
-    onMouseDown={event => event.preventDefault()}>
-    <Button variant="subtle" size="sm" disabled={Boolean(session.offReason)} title={session.offReason} onClick={onNewSession}>{t('session.start.new')}</Button>
+  return createPortal(<div ref={bar} role="toolbar" tabIndex={-1} aria-label={t('session.start.toolbar')} aria-orientation="horizontal"
+    className="library-tray-toolbar factory-chat-selection-bar" onMouseDown={event => event.preventDefault()} onKeyDown={onKeyDown}
+    onFocus={({ relatedTarget: from }) => {
+      if (from instanceof HTMLElement && !bar.current?.contains(from)) cameFrom.current = from;
+    }}>
+    <Tooltip content={session.offReason}>
+      <Button variant="subtle" size="sm" aria-disabled={session.offReason ? true : undefined}
+        onClick={() => { if (!session.offReason) onNewSession(); }}>{t('session.start.new')}</Button>
+    </Tooltip>
     <Button variant="subtle" size="sm" onClick={onTodo}>{factory('tray.toolbar.todo')}</Button>
   </div>, document.body);
 }
@@ -89,6 +115,8 @@ export function ChatSelection({ sessionId, agentName, active, children }: {
   const session = useNewSession(sessionId);
   const [selected, setSelected] = useState<Selected | null>(null);
   const [menu, setMenu] = useState<{ at: DOMRect; selected: Selected; capture: SelectionCapture | null } | null>(null);
+  /* Whether the press that opens a menu began over the selection already there. Null with no such press, as from the keyboard. */
+  const pressedOver = useRef<boolean | null>(null);
   const offered = active && session !== null;
   useEffect(() => {
     if (!offered) return;
@@ -96,7 +124,12 @@ export function ChatSelection({ sessionId, agentName, active, children }: {
     const read = () => setSelected(selectedIn(root.current));
     /* The bar waits for the end of a drag, so it never sits under the pointer. */
     const change = () => { if (!dragging || !selectedIn(root.current)) read(); };
-    const press = (event: PointerEvent) => { dragging = event.button === 0; };
+    const press = (event: PointerEvent) => {
+      dragging = event.button === 0;
+      const opensMenu = !dragging || event.ctrlKey;
+      const now = opensMenu ? selectedIn(root.current) : null;
+      pressedOver.current = opensMenu ? now !== null && isOver(event, now.range) : null;
+    };
     const release = () => { dragging = false; read(); };
     document.addEventListener('selectionchange', change);
     document.addEventListener('pointerdown', press, true);
@@ -116,7 +149,9 @@ export function ChatSelection({ sessionId, agentName, active, children }: {
   };
   const item = useNewSessionItem(session, () => { if (menu) start(menu.selected); });
   function openMenu(event: MouseEvent) {
-    const now = offered && !isFactoryField(event.target) ? selectedIn(root.current) : null;
+    const over = pressedOver.current ?? true;
+    pressedOver.current = null;
+    const now = offered && over && !isFactoryField(event.target) ? selectedIn(root.current) : null;
     if (!now) return;
     /* Keeps desktop main's own Copy menu from opening too. */
     event.preventDefault();
@@ -125,7 +160,7 @@ export function ChatSelection({ sessionId, agentName, active, children }: {
   return <div ref={root} className="contents" {...{ [CHAT_SESSION_ATTRIBUTE]: sessionId, [CHAT_AGENT_ATTRIBUTE]: agentName }} onContextMenu={openMenu}>
     {children}
     {offered && session && selected && !menu && <SelectionBar range={selected.range} session={session} onNewSession={() => start(selected)}
-      onTodo={() => openCapture(captureSelection() ?? undefined)} />}
+      onTodo={() => openCapture(captureSelection() ?? undefined)} onHide={() => setSelected(null)} />}
     {menu && item && <Menu open anchor={menu.at} align="start" onClose={() => setMenu(null)} finalFocus={false} items={[
       menuItem(item),
       { id: 'todo', label: t('tray.toolbar.todo'), onClick: () => openCapture(menu.capture ?? undefined) },

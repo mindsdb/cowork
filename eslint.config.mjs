@@ -64,11 +64,6 @@ export const SHARED_PART_EXCEPTIONS = [
     files: [`${COWORK}/components/artifact/workspace/ArtifactHtmlComparison.jsx`],
   },
   {
-    copy: 'role="tablist"',
-    reason: 'A copy of ToggleGroup: the agent a channel uses.',
-    files: [`${COWORK}/views/ChannelsView.jsx`],
-  },
-  {
     copy: 'role="menu"',
     reason: "The phone's floating action button opens its menu in place, with its own motion.",
     files: [`${COWORK}/components/MobileShell.jsx`],

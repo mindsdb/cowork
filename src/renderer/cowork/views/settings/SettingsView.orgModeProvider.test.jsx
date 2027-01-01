@@ -23,7 +23,6 @@ vi.mock('../../../platform/host', () => ({
   getAccessToken: vi.fn(async () => ''),
 }));
 vi.mock('../../lib/analytics', () => ({ trackSettingsOpened: vi.fn(), trackSettingsSectionViewed: vi.fn(), trackSettingsChanged: vi.fn(), resetDeviceIdentity: vi.fn() }));
-vi.mock('../ChannelsView', () => ({ default: () => <div data-testid="channels-stub" /> }));
 
 import SettingsView from './SettingsView';
 import { transformSettingsRows } from '../../lib/settingsTransform';

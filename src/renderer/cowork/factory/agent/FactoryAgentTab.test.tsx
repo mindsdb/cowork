@@ -146,6 +146,7 @@ import type { FactoryAsk } from '../asks/types';
 import { currentLocale } from '../../../lib/i18n';
 import { clockTime } from '../inbox/inboxLabels';
 import { agent, ask, DRAFT_PR_GRANT, draftPrAsk, keptAsk, minutesAgo, NOW, workItem, snapshot, workItemUuid } from '../inbox/inboxFixtures';
+import { sessionOf } from '../subSessions/sessionFixtures';
 import type { InboxAgent, InboxSnapshot, InboxWorkItem } from '../inbox/inboxModel';
 import { createSendQueueStore, SendQueueStoreProvider } from '../queue/sendQueueStore';
 import { listSendRecords } from '../queue/sendRecords';
@@ -741,6 +742,15 @@ describe('an agent in the workspace', () => {
     view.unmount();
     expect(launch.setVisible.mock.calls).toEqual([[AGENT.sessionId, true], [AGENT.sessionId, false]]);
     expect(launch.endAgent).not.toHaveBeenCalled();
+  });
+
+  it("counts an agent outside its kind's flow among the work item's agents, without the sessions started from them", () => {
+    const started = sessionOf(AGENT.sessionId, item.id, [1]);
+    const debug = { ...agentRow, session_id: 'debug-12', flow_agent: 'debug' as const };
+    const inbox = inboxWith(snapshot({ sessions: [agentRow, started, debug],
+      work_items: [{ ...item, session_ids: [AGENT.sessionId, started.session_id, debug.session_id] }] }));
+    render(<FactoryAgentTab {...props} sessionId="debug-12" inbox={inbox} receipt={{ ...AGENT, sessionId: 'debug-12', flowAgent: 'debug' }} />);
+    expect(screen.getByText('Agent 2 of 2')).toBeVisible();
   });
 
   it("names End agent's confirm by the agent's kind, and keeps its handle where it is mid-turn", async () => {

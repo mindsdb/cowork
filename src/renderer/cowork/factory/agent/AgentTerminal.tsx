@@ -196,7 +196,13 @@ export function AgentTerminal({ sessionId, launchSeq, projectId = null, running 
   const sessionOffered = useRef(false);
   useLayoutEffect(() => { sessionOffered.current = session !== null; });
   const [menu, setMenu] = useState<TerminalMenuAt | null>(null);
-  const newSession = useNewSessionItem(session, () => { if (menu) session?.open(menu.selection, { text: menu.text, source: 'terminal' }); });
+  /* New session's box takes the keyboard from the menu. */
+  const opensBox = useRef(false);
+  const newSession = useNewSessionItem(session, () => {
+    if (!menu) return;
+    opensBox.current = true;
+    session?.open(menu.selection, { text: menu.text, source: 'terminal' });
+  });
   const watchInput = useCallback<TerminalInputWatch>((term, root) => {
     const stopSource = watchSource(term, root);
     const stopMenu = watchTerminalMenu(term, root, { mac: isMac(), offered: () => sessionOffered.current, open: setMenu });
@@ -279,7 +285,12 @@ export function AgentTerminal({ sessionId, launchSeq, projectId = null, running 
   const line = <p role="status" className={'factory-agent__image-line ' + (imageLine?.kind === 'refused' ? 'text-warning-text' : 'text-ink-3')}>
     {imageLine?.text}
   </p>;
-  const selectionMenu = menu && newSession && <Menu open anchor={menu.pointer} align="start" onClose={() => setMenu(null)} finalFocus={false} items={[
+  const leaveMenu = () => {
+    if (!opensBox.current) focusTerminal.current?.();
+    opensBox.current = false;
+    return false;
+  };
+  const selectionMenu = menu && newSession && <Menu open anchor={menu.pointer} align="start" onClose={() => setMenu(null)} finalFocus={leaveMenu} items={[
     menuItem(newSession), { id: 'copy', label: t('asks.copy'), hint: copyHint(true), onClick: () => { void copyText(menu.text); } },
   ]} />;
   if (!findable) return <>{line}{view}{selectionMenu}</>;
