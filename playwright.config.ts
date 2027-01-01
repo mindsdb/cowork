@@ -4,7 +4,7 @@ import { browserFixtureConfigs } from './e2e/helpers/fixture-configs';
 /** The spec patterns the browser-only fixture configs claim, so a new fixture is
  *  excluded here by adding its config alone. */
 function browserFixtureSpecs(): (string | RegExp)[] {
-  return browserFixtureConfigs(__dirname).flatMap(({ config }) => [config.testMatch!].flat());
+  return browserFixtureConfigs().flatMap(({ config }) => [config.testMatch!].flat());
 }
 
 // E2E launch smoke (qa.md §5c Tier-2). Drives the REAL Electron app via
