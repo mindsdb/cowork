@@ -50,7 +50,7 @@ import { PageTrayBody, usePageTrayHost, usePageWriterName } from './usePageTrayH
 import { clockTime } from './versionLabels';
 import { agentNameOf } from '../agents/agentNames';
 import { useInboxSnapshot } from '../inbox/inboxSnapshot';
-import { findingsAgent, useNewSession } from '../subSessions/newSession';
+import { useFindingsSession } from '../subSessions/newSession';
 import { updatePageItems } from './updatePageAction';
 import { acceptsFactoryShortcut, dialogOwnsFactoryKeys, remindOnZ } from '../keys/factoryKeys';
 import { shiftShortcut, shiftShortcutAria, usesMacShortcuts } from '../../lib/shortcutLabel';
@@ -586,7 +586,7 @@ function MarkdownPage({
      page with no version yet. */
   const firstReadRefused = !page && failure?.kind === 'refused' ? failure.refusal : null;
   const summary = listed || !page ? initial : page;
-  const newSession = useNewSession(findingsAgent(inbox, canonicalItem, summary.writer_session_id));
+  const newSession = useFindingsSession(canonicalItem);
   useEffect(() => { if (page) onDisplayed(page); }, [page, onDisplayed]);
   const article = useRef<HTMLElement>(null);
   /* Anchor the reminder picker to the menu in the workspace bar. */

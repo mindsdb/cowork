@@ -331,11 +331,14 @@
     "end": {
       "noReport": "它尚未向{agent}发送报告。无论如何，{agent}都会继续工作。",
       "noReportParentEnded": "它尚未撰写报告。{agent}已结束，因此报告会放入发现。",
+      "noReportCame": "它已完成工作，但没有发送报告。",
       "reported": "它已发送报告。{agent}会继续工作。",
       "reportedParentEnded": "它已向{agent}发送报告。{agent}已结束。",
       "reportInFindings": "它的报告已在发现中。",
+      "workedSince": "发送该报告后，它又继续工作了。",
       "filesLost": "{count, plural, other {# 个未提交的文件将丢失。}}",
       "moreFiles": "{count, plural, other {另有 # 个}}",
+      "unreadFolders": "{count, plural, other {Cowork 无法读取这些文件夹。其中未提交的文件将丢失。}}",
       "endsWhen": "{agent}收到后它就会结束。",
       "endsWhenInFindings": "报告放入发现后它就会结束。",
       "now": "立即结束，不发送报告",
@@ -347,6 +350,7 @@
       "start": "启动会话",
       "starting": "正在启动…",
       "retry": "重试",
+      "discard": "放弃",
       "what": "它应该做什么？",
       "toolbar": "选中的文本",
       "copying": "正在复制分支",
@@ -363,6 +367,7 @@
       "gitFailed": "Git 无法复制分支。请解决下面的问题，然后重试。",
       "noteTooLong": "请缩短到 {max, number} 个字符以内。",
       "passageTooLong": "选中的内容太长。请少选一些文本。",
+      "writerUnread": "无法确认这段内容是哪个智能体写的。请重试。",
       "started": {
         "copy": "{session}已从{agent}的对话开始。",
         "selection": "{session}已从你选中的内容和{agent}的发现开始，不包含{agent}的对话。",
@@ -378,6 +383,7 @@
         "start_request_conflict": "无法启动会话。请重试。",
         "unsupported_pick": "{agent}的运行环境不支持此模型或推理强度。请另选一个。",
         "unknown_session": "{agent}已不存在。",
+        "no_agent": "此工作项没有可用来启动会话的智能体。",
         "failed": "无法启动会话。请重试。"
       }
     }

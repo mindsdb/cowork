@@ -46,7 +46,6 @@ vi.mock('../../lib/analytics', () => ({
   trackSettingsOpened: vi.fn(), trackSettingsSectionViewed: vi.fn(), trackSettingsChanged: vi.fn(),
   resetDeviceIdentity: spies.resetDeviceIdentity,
 }));
-vi.mock('../ChannelsView', () => ({ default: () => <div data-testid="channels-stub" /> }));
 
 import SettingsView from './SettingsView';
 import { LOGOUT_BUSY_LOCK_MS } from '../../hooks/useLogout';

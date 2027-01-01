@@ -851,9 +851,11 @@ test("hides what waits on you once nothing waits, and starts the agents 18px und
   const waits = page.locator('.factory-wi__waits');
   await waits.locator(':scope > *').evaluateAll(nodes => nodes.forEach(node => node.replaceChildren()));
   await expect(waits).toHaveCSS('display', 'none');
-  const rest = await box(page.locator('.factory-wi__rest'));
-  const agents = await box(page.locator('.factory-wi').getByRole('region', { name: 'Agents', exact: true }));
-  expect(agents.y - rest.y).toBeCloseTo(18 + 1, 0);
+  /* Read until the layout settles: on a slow machine the column is still
+     moving when the box first hides. */
+  const rest = page.locator('.factory-wi__rest');
+  const agents = page.locator('.factory-wi').getByRole('region', { name: 'Agents', exact: true });
+  await expect.poll(async () => (await box(agents)).y - (await box(rest)).y).toBeCloseTo(18 + 1, 0);
 });
 
 test("draws each agent's row with no empty context, and its state 168px wide before the time", async ({ page }) => {

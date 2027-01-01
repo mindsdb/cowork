@@ -15,6 +15,7 @@ import {
   trayNotePath,
   trayResolvePath,
   trayTakeBackPath,
+  passageWriterPath,
 } from '../../shared/factory-contract';
 import { FACTORY_SIGNED_IN_HEADER, WINDOW_PROOF_HEADER } from '../../shared/server-launch';
 import { guardDocumentPreviewFrames, type GuardedFrame } from '../document-preview-guard';
@@ -32,6 +33,8 @@ const MAIN_CONTENTS_ID = 7;
 const TRAY_READS = [
   ['GET', `${FACTORY_TRAY_NOTES_PATH}?page_id=pg_1`],
   ['GET', `${FACTORY_TRAY_SENDS_PATH}?page_id=pg_1`],
+  /* A POST for its body alone: it writes nothing. */
+  ['POST', passageWriterPath('pg_1')],
 ] as const;
 const TRAY_WRITES = [
   ['POST', FACTORY_TRAY_ANTON_RESPONSE_PATH],
@@ -57,6 +60,8 @@ describe("the window's tray routes", () => {
     ['POST', trayDeliveryPath('ts_1')],
     ['POST', trayCoordinatorPath('ts_1')],
     ['GET', FACTORY_TRAY_PREVIEW_PATH],
+    ['GET', passageWriterPath('pg_1')],
+    ['POST', `${passageWriterPath('pg_1')}/extra`],
     ['POST', FACTORY_TRAY_DELIVERY_PATH],
     ['GET', trayNotePath('tn_1')],
     ['DELETE', FACTORY_TRAY_NOTES_PATH],

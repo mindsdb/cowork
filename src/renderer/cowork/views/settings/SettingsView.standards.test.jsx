@@ -25,7 +25,6 @@ vi.mock('../../lib/analytics', () => ({
   resetDeviceIdentity: vi.fn(), trackBillingOpened: vi.fn(),
   trackSettingsOpened: vi.fn(), trackSettingsSectionViewed: vi.fn(), trackSettingsChanged: vi.fn(),
 }));
-vi.mock('../ChannelsView', () => ({ default: () => <div data-testid="channels-stub" /> }));
 vi.mock('../../factory/standards/standardsApi', async importOriginal => ({
   ...(await importOriginal()),
   listStandards: vi.fn(async () => ['coding', 'writing', 'review'].map(kind => ({
