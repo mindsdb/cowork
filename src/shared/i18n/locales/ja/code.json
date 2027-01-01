@@ -1407,7 +1407,6 @@
     "plan": "プラン"
   },
   "composerLip": {
-    "showMore": "{count, plural, other {ほか#件のお知らせを表示}}",
     "addCredits": "クレジットを追加",
     "reopening": "再開中…",
     "reopen": "タスクを再開",
@@ -1418,7 +1417,8 @@
     "dismiss": "閉じる",
     "viewBudgets": "予算を表示",
     "allowWrites": "編集を許可",
-    "turnOnBalanceUse": "残高の利用をオンにする"
+    "turnOnBalanceUse": "残高の利用をオンにする",
+    "showNotice": "{title}を表示"
   },
   "composerNotices": {
     "thisModel": "このモデル",

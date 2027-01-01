@@ -79,3 +79,25 @@
 @media (max-width: 700px) {
   .code-composer-dock { --code-attach-inset: 6px; }
 }
+/* Notices waiting behind the lip peek out above it as card edges, each narrower than the one in front. */
+.code-notice-edge {
+  display: block; box-sizing: border-box; flex: none; height: 12px; padding: 0; margin: 0 auto;
+  width: calc(min(var(--code-measure), 100%) - var(--code-attach-inset, 11px) * 2 - var(--edge-step) * 2);
+  border: 1px solid var(--border-01); border-bottom: 0; border-radius: 12px 12px 0 0;
+  background: var(--surface-2); cursor: pointer; transition: height var(--dur-hover);
+  animation: code-notice-edge-in 160ms ease-out;
+}
+.code-notice-edge.is-depth-1 { --edge-step: 12px; }
+.code-notice-edge.is-depth-2 { --edge-step: 24px; height: 10px; }
+.code-notice-edge:hover, .code-notice-edge:focus-visible { height: 16px; }
+.code-notice-edge:focus-visible { outline: 0; box-shadow: var(--ring); }
+.code-notice-edge.is-info { border-color: var(--info-border); background: linear-gradient(color-mix(in srgb, var(--accent) 22%, transparent), color-mix(in srgb, var(--accent) 22%, transparent)), var(--bg); }
+.code-notice-edge.is-warning { border-color: var(--warning-border); background: linear-gradient(color-mix(in srgb, var(--warning) 22%, transparent), color-mix(in srgb, var(--warning) 22%, transparent)), var(--bg); }
+.code-notice-edge.is-danger { border-color: var(--danger-border); background: linear-gradient(color-mix(in srgb, var(--danger) 22%, transparent), color-mix(in srgb, var(--danger) 22%, transparent)), var(--bg); }
+/* A swap: the card coming forward rises out of the stack, and the one it replaced settles back as an edge. */
+.code-composer-dock > .code-composer-lip { animation: code-notice-front-in 160ms ease-out; }
+@keyframes code-notice-front-in { from { opacity: 0; transform: translateY(8px) scale(0.98); } to { opacity: 1; transform: none; } }
+@keyframes code-notice-edge-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .code-notice-edge, .code-composer-dock > .code-composer-lip { animation: none; }
+}

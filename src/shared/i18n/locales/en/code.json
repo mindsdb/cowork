@@ -1407,7 +1407,6 @@
     "plan": "Plan"
   },
   "composerLip": {
-    "showMore": "{count, plural, one {Show # more notice} other {Show # more notices}}",
     "addCredits": "Add credits",
     "reopening": "Reopening…",
     "reopen": "Reopen task",
@@ -1418,7 +1417,8 @@
     "dismiss": "Dismiss",
     "viewBudgets": "View budgets",
     "allowWrites": "Allow edits",
-    "turnOnBalanceUse": "Turn on balance use"
+    "turnOnBalanceUse": "Turn on balance use",
+    "showNotice": "Show {title}"
   },
   "composerNotices": {
     "thisModel": "This model",

@@ -1407,7 +1407,6 @@
     "plan": "规划"
   },
   "composerLip": {
-    "showMore": "{count, plural, other {再显示 # 条通知}}",
     "addCredits": "充值",
     "reopening": "正在重新打开…",
     "reopen": "重新打开任务",
@@ -1418,7 +1417,8 @@
     "dismiss": "忽略",
     "viewBudgets": "查看预算",
     "allowWrites": "允许编辑",
-    "turnOnBalanceUse": "开启余额使用"
+    "turnOnBalanceUse": "开启余额使用",
+    "showNotice": "显示{title}"
   },
   "composerNotices": {
     "thisModel": "此模型",

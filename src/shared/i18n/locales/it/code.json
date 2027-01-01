@@ -1407,7 +1407,6 @@
     "plan": "Piano"
   },
   "composerLip": {
-    "showMore": "{count, plural, one {Mostra # altro avviso} other {Mostra altri # avvisi}}",
     "addCredits": "Aggiungi crediti",
     "reopening": "Riapertura…",
     "reopen": "Riapri attività",
@@ -1418,7 +1417,8 @@
     "dismiss": "Ignora",
     "viewBudgets": "Visualizza budget",
     "allowWrites": "Consenti modifiche",
-    "turnOnBalanceUse": "Attiva uso del saldo"
+    "turnOnBalanceUse": "Attiva uso del saldo",
+    "showNotice": "Mostra {title}"
   },
   "composerNotices": {
     "thisModel": "Questo modello",

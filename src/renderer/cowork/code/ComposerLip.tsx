@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import Button from '../components/ui/Button';
 import UsageCallout, { type CalloutAction } from '../components/UsageCallout';
 import { useUsageActionLinks } from '../hooks/useUsageActionLinks';
 import { useHubUsageContext } from '../lib/hubUsageContext';
@@ -8,14 +7,29 @@ import { useTranslation } from '../../lib/i18n';
 import './task-control.css';
 
 
-/** Steps to the next notice waiting behind the lip. */
-export function MoreNotices({ count, onShow }: { count: number; onShow: () => void }) {
+/**
+ * The notices waiting behind the one shown, as card edges peeking out above
+ * it, nearest last. Choosing an edge brings that notice to the front.
+ */
+export function NoticeStack({ behind, onShow }: { behind: ComposerNotice[]; onShow: (key: string) => void }) {
   const { t } = useTranslation('code');
-  if (count < 1) return null;
+  const edges = behind.slice(0, 2).reverse();
   return (
-    <Button size="xs" variant="subtle" aria-label={t('composerLip.showMore', { count })} onClick={onShow}>
-      +{count}
-    </Button>
+    <>
+      {edges.map((notice, i) => {
+        const label = notice.title || notice.body || (notice.queue ? t('promptQueue.ariaLabel') : '');
+        return (
+          <button
+            key={notice.key}
+            type="button"
+            className={`code-notice-edge is-${notice.tone} is-depth-${edges.length - i}`}
+            aria-label={t('composerLip.showNotice', { title: label })}
+            title={label}
+            onClick={() => onShow(notice.key)}
+          />
+        );
+      })}
+    </>
   );
 }
 
@@ -26,10 +40,8 @@ type Link = CalloutAction;
  * The notice above Code's composer, drawn as chat's usage bar: full copy and
  * every action as a link. A usage warning offers chat's own actions.
  */
-export function ComposerLip({ notice, more = 0, onShowMore = () => {}, onChooseModel, onAddCredits, onViewBudgets = () => {}, onTurnOnBalanceUse = () => {}, onViewUsage, onReopen, onAllowWrites = () => {}, onDismiss }: {
+export function ComposerLip({ notice, onChooseModel, onAddCredits, onViewBudgets = () => {}, onTurnOnBalanceUse = () => {}, onViewUsage, onReopen, onAllowWrites = () => {}, onDismiss }: {
   notice: ComposerNotice;
-  more?: number;
-  onShowMore?: () => void;
   onChooseModel: () => void;
   onAddCredits: (billingTrigger: string) => void;
   onViewBudgets?: () => void;
@@ -79,7 +91,6 @@ export function ComposerLip({ notice, more = 0, onShowMore = () => {}, onChooseM
       title={notice.title}
       body={notice.body}
       actions={links}
-      extra={more > 0 ? <MoreNotices count={more} onShow={onShowMore} /> : null}
       onDismiss={notice.dismissible ? () => onDismiss(notice.key) : null}
       dismissLabel={t('composerLip.dismiss')}
     >

@@ -17,7 +17,8 @@ vi.mock('../hooks/useUpgradeOffer', () => ({
 }));
 
 import type { CodingEvent, CodingSession } from './api';
-import { ComposerLip } from './ComposerLip';
+import { ComposerLip, NoticeStack } from './ComposerLip';
+import type { ComposerNotice } from './composerNotices';
 import { accountFailure, failureNotice, messageNotice, pickNotice, recoveryNotice, usageNotice, writesNotice } from './composerNotices';
 import { USAGE_ACTIONS, formatResetTime } from '../lib/usageWarnings';
 import { MINDS_BALANCE_USE_URL, MINDS_BILLING_URL, consoleUrlFor } from '../../lib/mindsUrls';
@@ -571,5 +572,30 @@ describe('ComposerLip for a member who cannot add funds', () => {
     expect(screen.getByText(body)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add credits' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Choose model' })).toBeInTheDocument();
+  });
+});
+
+
+describe('NoticeStack', () => {
+  const card = (key: string, title: string): ComposerNotice => ({ key, tone: 'warning', title });
+
+  it('draws at most two edges, nearest last, and brings the chosen notice forward', () => {
+    const onShow = vi.fn();
+    render(<NoticeStack behind={[card('a', 'Allow edits'), card('b', 'Workspace'), card('c', 'Third')]} onShow={onShow} />);
+    const edges = screen.getAllByRole('button');
+    expect(edges.map((edge) => edge.getAttribute('aria-label'))).toEqual(['Show Workspace', 'Show Allow edits']);
+    expect(edges[1]).toHaveClass('is-depth-1');
+    fireEvent.click(edges[1]);
+    expect(onShow).toHaveBeenCalledWith('a');
+  });
+
+  it('names the queue, which has no title of its own', () => {
+    render(<NoticeStack behind={[{ key: 'queue', tone: 'neutral', title: '', queue: true }]} onShow={() => {}} />);
+    expect(screen.getByRole('button', { name: 'Show Queued instructions' })).toBeInTheDocument();
+  });
+
+  it('draws nothing with nothing behind', () => {
+    const { container } = render(<NoticeStack behind={[]} onShow={() => {}} />);
+    expect(container).toBeEmptyDOMElement();
   });
 });

@@ -1407,7 +1407,6 @@
     "plan": "Plan"
   },
   "composerLip": {
-    "showMore": "{count, plural, one {Afficher # autre avis} other {Afficher # autres avis}}",
     "addCredits": "Ajouter des crédits",
     "reopening": "Réouverture…",
     "reopen": "Rouvrir la tâche",
@@ -1418,7 +1417,8 @@
     "dismiss": "Ignorer",
     "viewBudgets": "Voir les budgets",
     "allowWrites": "Autoriser les modifications",
-    "turnOnBalanceUse": "Activer l’utilisation du solde"
+    "turnOnBalanceUse": "Activer l’utilisation du solde",
+    "showNotice": "Afficher {title}"
   },
   "composerNotices": {
     "thisModel": "Ce modèle",

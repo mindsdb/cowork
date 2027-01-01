@@ -16,21 +16,21 @@ function renderNotices(initial: Array<ComposerNotice | null>, scope = 'task-1') 
 
 
 describe('useComposerNotice', () => {
-  it('shows the most blocking notice and counts the rest behind it, the queue included', () => {
+  it('shows the most blocking notice with the rest behind it, next first, the queue included', () => {
     const { result } = renderNotices([paused, messageNotice('workspace', 'Uncommitted changes.'), queue]);
 
     expect(result.current.notice?.key).toBe('recovery:paused');
-    expect(result.current.more).toBe(2);
+    expect(result.current.behind.map((notice) => notice.key)).toEqual(['workspace:Uncommitted changes.', 'queue']);
   });
 
-  it('steps through the waiting notices and back to the first', () => {
-    const { result } = renderNotices([messageNotice('workspace', 'Uncommitted changes.'), queue]);
+  it('brings a waiting notice to the front, and the one it replaced waits behind it', () => {
+    const { result } = renderNotices([paused, messageNotice('workspace', 'Uncommitted changes.'), queue]);
 
-    act(() => result.current.showNext());
+    act(() => result.current.show('queue'));
     expect(result.current.notice?.key).toBe('queue');
-    expect(result.current.more).toBe(1);
-    act(() => result.current.showNext());
-    expect(result.current.notice?.key).toBe('workspace:Uncommitted changes.');
+    expect(result.current.behind.map((notice) => notice.key)).toEqual(['recovery:paused', 'workspace:Uncommitted changes.']);
+    act(() => result.current.show('recovery:paused'));
+    expect(result.current.notice?.key).toBe('recovery:paused');
   });
 
   it('shows a dismissed error again when a retry fails with the same message', () => {
@@ -57,7 +57,7 @@ describe('useComposerNotice', () => {
   it('returns to the top notice when a new one arrives, and resets on another task', () => {
     const warning = messageNotice('workspace', 'Uncommitted changes.');
     const { result, rerender } = renderNotices([warning, queue]);
-    act(() => result.current.showNext());
+    act(() => result.current.show('queue'));
     rerender({ candidates: [paused, warning, queue], taskId: 'task-1' });
     expect(result.current.notice?.key).toBe('recovery:paused');
 

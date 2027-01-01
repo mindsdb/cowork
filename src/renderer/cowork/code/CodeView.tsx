@@ -17,7 +17,7 @@ import { CodeSkillsView } from './CodeSkillsView';
 import { DeliveryAutomationMonitor } from './DeliveryAutomationMonitor';
 import { EventTimeline } from './EventTimeline';
 import { useDockInset } from '../components/chat/useDockInset';
-import { ComposerLip } from './ComposerLip';
+import { ComposerLip, NoticeStack } from './ComposerLip';
 import { PromptQueue } from './ComposerMenus';
 import { accountFailure, failureNotice, messageNotice, queueNotice, recoveryNotice, releaseNotice, usageNotice, writesNotice } from './composerNotices';
 import { ExtensionsModal, type ExtensionTab } from './ExtensionsModal';
@@ -323,18 +323,21 @@ export default function CodeView({
       coveredByTier: modelMeta?.modelCoveredByTier?.[session.model] ?? null,
     })
     : null;
-  // One lip at a time, most blocking first; queued follow-ups, then the usage warning, come last.
+  // One lip in front, most blocking first; the rest wait behind it as a stack.
+  // A usage warning that stops the next send (red) leads the task's own
+  // controls; a softer one can hold for hours, so it waits behind them.
+  const usage = usageNotice(usageWarning);
+  const usageBlocks = usage?.tone === 'danger';
   const lip = useComposerNotice(session ? [
     turnFailure,
     recoveryNotice(session, latestSessionEvent, latestErrorEvent, taskRecovering, recreationPlan),
     releaseNotice(session),
     messageNotice('error', conversationError),
     messageNotice('workspace', workspaceWarning === conversationError ? '' : workspaceWarning),
+    usageBlocks ? usage : null,
     writesNotice(session),
     queueNotice(session),
-    // The account's usage warning comes last: it can hold for hours, and must
-    // not hide the task's own short-lived controls (Allow edits, the queue).
-    usageNotice(usageWarning),
+    usageBlocks ? null : usage,
   ] : [], selectedId);
   // A new task gets the same usage callout, for the model picked in its draft.
   const [draftModel, setDraftModel] = useState<string | null>(defaultModel ?? null);
@@ -602,6 +605,7 @@ export default function CodeView({
                   onOpenReview={can('review') ? openReview : undefined}
                 />
                 <div ref={dockRef} className="code-composer-dock">
+                  <NoticeStack behind={lip.behind} onShow={lip.show} />
                   {lip.notice?.queue ? (
                     <PromptQueue
                       items={session.queued_instructions || []}
@@ -619,15 +623,11 @@ export default function CodeView({
                         () => codingApi.removeQueued(session.id, instructionId),
                         true,
                       )}
-                      more={lip.more}
-                      onShowMore={lip.showNext}
                     />
                   ) : lip.notice && (
                     <ComposerLip
                       key={lip.notice.key}
                       notice={lip.notice}
-                      more={lip.more}
-                      onShowMore={lip.showNext}
                       onChooseModel={() => setControlsOpen(true)}
                       onAddCredits={(billingTrigger) => {
                         trackBillingOpened(billingTrigger, 'code');

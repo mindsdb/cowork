@@ -76295,38 +76295,38 @@
       "text": "448d5d3878d0"
     }
   },
-  "code:composerLip.showMore": {
+  "code:composerLip.showNotice": {
     "de": {
-      "from": "41bc70f2076c",
-      "text": "4595fa232e33"
+      "from": "523f47358106",
+      "text": "463674192025"
     },
     "es": {
-      "from": "41bc70f2076c",
-      "text": "f76364b53a0d"
+      "from": "523f47358106",
+      "text": "9aa4238cc265"
     },
     "fr": {
-      "from": "41bc70f2076c",
-      "text": "4c38dd12017a"
+      "from": "523f47358106",
+      "text": "a5e8f1b0d42b"
     },
     "it": {
-      "from": "41bc70f2076c",
-      "text": "0aa02375d847"
+      "from": "523f47358106",
+      "text": "1c76524a3e23"
     },
     "ja": {
-      "from": "41bc70f2076c",
-      "text": "0f54c0f81440"
+      "from": "523f47358106",
+      "text": "f1a1a93e7934"
     },
     "ko": {
-      "from": "41bc70f2076c",
-      "text": "1d3abfdfae2f"
+      "from": "523f47358106",
+      "text": "4625ec3a339c"
     },
     "pt-BR": {
-      "from": "41bc70f2076c",
-      "text": "ab8a52fb6b49"
+      "from": "523f47358106",
+      "text": "9aa4238cc265"
     },
     "zh-CN": {
-      "from": "41bc70f2076c",
-      "text": "6467cd9cf4e2"
+      "from": "523f47358106",
+      "text": "a041b3683a29"
     }
   },
   "code:composerLip.turnOnBalanceUse": {

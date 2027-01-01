@@ -1407,7 +1407,6 @@
     "plan": "Plan"
   },
   "composerLip": {
-    "showMore": "{count, plural, one {# weiteren Hinweis anzeigen} other {# weitere Hinweise anzeigen}}",
     "addCredits": "Guthaben aufladen",
     "reopening": "Wird wieder geöffnet…",
     "reopen": "Aufgabe wieder öffnen",
@@ -1418,7 +1417,8 @@
     "dismiss": "Ausblenden",
     "viewBudgets": "Budgets anzeigen",
     "allowWrites": "Bearbeitungen erlauben",
-    "turnOnBalanceUse": "Guthabennutzung aktivieren"
+    "turnOnBalanceUse": "Guthabennutzung aktivieren",
+    "showNotice": "{title} anzeigen"
   },
   "composerNotices": {
     "thisModel": "Dieses Modell",

@@ -1407,7 +1407,6 @@
     "plan": "계획"
   },
   "composerLip": {
-    "showMore": "{count, plural, other {알림 #개 더 보기}}",
     "addCredits": "크레딧 추가",
     "reopening": "다시 여는 중…",
     "reopen": "작업 다시 열기",
@@ -1418,7 +1417,8 @@
     "dismiss": "닫기",
     "viewBudgets": "예산 보기",
     "allowWrites": "편집 허용",
-    "turnOnBalanceUse": "잔액 사용 켜기"
+    "turnOnBalanceUse": "잔액 사용 켜기",
+    "showNotice": "{title} 표시"
   },
   "composerNotices": {
     "thisModel": "이 모델",
