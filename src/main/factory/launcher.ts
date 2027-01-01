@@ -43,7 +43,7 @@ import { normalizeLocale, type SupportedLocale } from '../../shared/i18n/locales
 import type { ClaudeProcess } from './agent-list';
 import type { ProcessRow } from '../server-os';
 import type { AgentProcesses } from './agent-processes';
-import { STOP_PROMPT_NOT_TYPED, stopTurnForNote, typeStopPrompt, type CleanupHolder, type StoppedCoordinator, type StoppedProcessEnd, type StopKey, type StopTerminal } from './agent-stop';
+import { STOP_PROMPT_NOT_TYPED, endCodexCommands, stopTurnForNote, typeStopPrompt, type CleanupHolder, type StoppedCoordinator, type StoppedProcessEnd, type StopKey, type StopTerminal } from './agent-stop';
 import { RESUME_INPUTS } from '../../shared/factory-resume';
 import { terminalHold, waitOutLastKey } from './terminal-hold';
 import { claudeAsks, gateHolds } from './ask-rules';
@@ -4311,6 +4311,10 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         typePrompt(text, prompt) {
           const typing = typingNow();
           return typing ? typeStopPrompt(typing, harness, text, TYPING_CLOCK, prompt) : Promise.resolve(STOP_PROMPT_NOT_TYPED);
+        },
+        endCommands() {
+          const typing = typingNow();
+          return typing ? endCodexCommands(typing, TYPING_CLOCK) : Promise.resolve(STOP_PROMPT_NOT_TYPED);
         },
         writeKey(key) {
           if (!current()) return false;

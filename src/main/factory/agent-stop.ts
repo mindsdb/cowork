@@ -5,7 +5,8 @@ import {
   type StopRequest, type StopStep, type TrayPrompt, isOneOf,
 } from '../../shared/factory-contract';
 import { checkTypedBox, readScreenTurn, readScreenVerdict, screenOf, showsVimInsert } from './claude-screen';
-import { checkCodexComposer, readCodexVerdict } from './codex-screen';
+import { CODEX_STOP_COMMAND } from './codex-args';
+import { checkCodexComposer, codexTookCommand, readCodexVerdict } from './codex-screen';
 import type { EndAgentResult } from '../../shared/factory-launch';
 import { FACTORY_SIGNED_IN_HEADER } from '../../shared/server-launch';
 import { launchHeaders, type SidecarTarget } from './launch-client';
@@ -131,8 +132,10 @@ export type StopPromptResult =
   | { readonly kind: 'not_typed'; readonly draft: boolean; readonly unclear?: 'passing' | 'lasting' }
   | { readonly kind: 'typed_not_sent' };
 
-export const STOP_PROMPT_NOT_TYPED: StopPromptResult = { kind: 'not_typed', draft: false };
-const STOP_PROMPT_DRAFT: StopPromptResult = { kind: 'not_typed', draft: true };
+type PromptNotTyped = Extract<StopPromptResult, { kind: 'not_typed' }>;
+
+export const STOP_PROMPT_NOT_TYPED: PromptNotTyped = { kind: 'not_typed', draft: false };
+const STOP_PROMPT_DRAFT: PromptNotTyped = { kind: 'not_typed', draft: true };
 /* The key log's causes that hold every later typing too, until a prompt the user sends. */
 const LASTING_CAUSES = ['command', 'vim_keys', 'overflow'] as const satisfies readonly NotClearCause[];
 
@@ -152,6 +155,8 @@ export interface StopTerminal {
   waitOutLastKey(wanted: () => boolean): Promise<void>;
   /** Types `text` as the user's input, then Enter (typeStopPrompt). */
   typePrompt(text: string, prompt: StopPromptContext): Promise<StopPromptResult>;
+  /** Ends the commands a Codex tab's stopped turn left running (endCodexCommands). */
+  endCommands(): Promise<StopPromptResult>;
 }
 
 export interface StopConnection extends SidecarTarget {
@@ -332,9 +337,10 @@ function promptScreenStep(terminal: StopPromptTerminal, editorMode: EditorMode, 
  * Claude Code box as a tray send does (tray-send.ts, step 5), and the box
  * that then reads empty counts as typed nothing. A box that holds exactly one
  * of the caller's `ownTexts` is pressed out the same way before the typing.
+ * `ownCommand` lets a command of Cowork's own into a Codex tab (typeMessage).
  */
 export async function typeStopPrompt(
-  terminal: StopPromptTerminal, harness: TypingHarness, text: string, clock: TypingClock, prompt: StopPromptContext,
+  terminal: StopPromptTerminal, harness: TypingHarness, text: string, clock: TypingClock, prompt: StopPromptContext, ownCommand = false,
 ): Promise<StopPromptResult> {
   if (!terminal.running() || terminal.submitHeld() || await terminal.inputHold()) return STOP_PROMPT_NOT_TYPED;
   const editorMode = await terminal.editorMode();
@@ -376,7 +382,7 @@ export async function typeStopPrompt(
   const result = await typeMessage({
     parts: [{ kind: 'typed', text }], harness, boxBefore: 'empty', target: terminal, clock, mark,
     screenAllows: claude ? promptScreenStep(terminal, editorMode, clock) : async () => (await checkCodexComposer(codexVerdict, clock)).answer,
-    holdEnterUntil,
+    holdEnterUntil, ownCommand,
   });
   if (result.kind === 'submitted') return { kind: 'entered', writtenAt: result.confirmed ? result.enteredAt : null };
   const draft = result.kind === 'stopped' && result.cause === 'user_input' ? STOP_PROMPT_DRAFT : STOP_PROMPT_NOT_TYPED;
@@ -388,6 +394,19 @@ export async function typeStopPrompt(
   if (!emptied) return { kind: 'typed_not_sent' };
   /* The box holds nothing after the key of the user's that stopped the typing. */
   return draft.kind === 'not_typed' && draft.draft ? { ...draft, unclear: 'passing' } : draft;
+}
+
+/*
+ * Types Codex's own `/stop`, which ends the commands its stopped turn left
+ * running in the background, and waits until Codex took it, so the note that
+ * follows finds the composer empty. Codex 0.180.0's Esc ends the turn and no
+ * command. It types under typeStopPrompt's rules, so text of the user's in
+ * the composer holds it, as it holds the note.
+ */
+export async function endCodexCommands(terminal: StopPromptTerminal, clock: TypingClock): Promise<StopPromptResult> {
+  const typed = await typeStopPrompt(terminal, 'codex_tab', CODEX_STOP_COMMAND, clock, { askedSincePrompt: false, recentPrompts: [] }, true);
+  if (typed.kind === 'entered') await codexTookCommand(async () => screenOf(await terminal.screen()), clock);
+  return typed;
 }
 
 /* What a Pause's key reads and presses in the agent's terminal. */
@@ -464,6 +483,9 @@ export function createAgentStops(deps: StopDependencies) {
   /* The Pause attempts whose stop key went to the agent's terminal, whose note
      then types after a key of Cowork's own and not of the user's. */
   const wrapUpsAfterKey = new Set<string>();
+  /* Those of them whose Codex tab took the command that ends what the stopped
+     turn left running (endCodexCommands), which goes in once. */
+  const codexCommandsEnded = new Set<string>();
   /* The closed items' agents and the deleted projects' coordinators whose end
      is underway, so a ready poll meanwhile ends each one once. */
   const endsUnderway = new Set<string>();
@@ -668,7 +690,8 @@ export function createAgentStops(deps: StopDependencies) {
      the wrap-up turn through hooks, so no watch follows the receipt. A note
      after Cowork's own stop key first waits until the screen shows what that
      key left in the box, before it takes the terminal's turn, so a tray send
-     doesn't wait behind it. */
+     doesn't wait behind it. In a Codex tab, the command that ends what the
+     stopped turn left running goes in before the note. */
   async function wrapUp(connection: BoundConnection, cmd: StopCommand) {
     if (cmd.harness === 'codex_engine' || cmd.harness === 'anton') { await report(connection, cmd, 'unconfirmed'); return; }
     const id = cmd.attempt_id;
@@ -701,15 +724,25 @@ export function createAgentStops(deps: StopDependencies) {
     if (!await authorize(connection, cmd)) return;
     if (claude && !await idleClaude(connection, cmd)) return;
     if (!connection.current()) { await report(connection, cmd, 'unconfirmed'); return; }
+    const afterKey = wrapUpsAfterKey.has(cmd.attempt_id);
+    /* An unclear prompt may hold nothing, so only a box that holds text names the user's draft. */
+    const notTyped = (result: PromptNotTyped) => (
+      report(connection, cmd, 'unconfirmed', undefined, result.draft && !result.unclear ? { reason: 'draft' } : {})
+    );
+    if (afterKey && !claude && !codexCommandsEnded.has(cmd.attempt_id)) {
+      const ended = await terminal.endCommands();
+      if (ended.kind === 'not_typed') { await notTyped(ended); return; }
+      /* A command that sits in the composer with no Enter holds the note as
+         the user's own text does, and the next hand-over reads it there. */
+      if (ended.kind === 'typed_not_sent') { await notTyped(STOP_PROMPT_DRAFT); return; }
+      codexCommandsEnded.add(cmd.attempt_id);
+      if (!connection.current()) { await report(connection, cmd, 'unconfirmed'); return; }
+    }
     const typing = await terminal.typePrompt(WRAP_UP_TEXT, {
       askedSincePrompt: cmd.asked_since_prompt, recentPrompts: recentPromptsOf(cmd.recent_prompts), listedIdle: claude,
-      ...(wrapUpsAfterKey.has(cmd.attempt_id) && { screenOverKeys: true, ownTexts: terminal.ownTexts }),
+      ...(afterKey && { screenOverKeys: true, ownTexts: terminal.ownTexts }),
     });
-    if (typing.kind === 'not_typed') {
-      /* An unclear prompt may hold nothing, so only a box that holds text names the user's draft. */
-      await report(connection, cmd, 'unconfirmed', undefined, typing.draft && !typing.unclear ? { reason: 'draft' } : {});
-      return;
-    }
+    if (typing.kind === 'not_typed') { await notTyped(typing); return; }
     wrapUpsTyped.add(cmd.attempt_id);
     slot.entered = typing.kind === 'entered';
     if (typing.kind === 'typed_not_sent') { await report(connection, cmd, 'typed_not_sent'); return; }
@@ -932,6 +965,7 @@ export function createAgentStops(deps: StopDependencies) {
       wrapUpsTyped.clear();
       wrapUpsInFlight.clear();
       wrapUpsAfterKey.clear();
+      codexCommandsEnded.clear();
     },
   };
 }

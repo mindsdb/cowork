@@ -101,7 +101,7 @@ async function run(cell: Cell): Promise<Outcome> {
   const writeKey = vi.fn<StopTerminal['writeKey']>(() => true);
   const typePrompt = vi.fn<StopTerminal['typePrompt']>(async () => ({ kind: 'entered', writtenAt: '2026-12-17T00:00:00.000Z' }));
   const terminal: StopTerminal = { harness: 'claude_code', writeKey, typePrompt, ownTexts: [], waitOutLastKey: async () => undefined,
-    stopTurn: async () => writeKey('escape') };
+    stopTurn: async () => writeKey('escape'), endCommands: async () => ({ kind: 'entered', writtenAt: null }) };
   const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     if (new URL(String(input)).pathname !== STOP_OBSERVATION_PATH) {
       return Response.json({ commands: commands.splice(0), pending: false, watches: [] });

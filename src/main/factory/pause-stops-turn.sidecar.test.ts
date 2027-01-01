@@ -9,6 +9,7 @@ vi.mock('../server-process', () => ({ getServerOrigin: () => 'http://127.0.0.1:2
 
 import { WRAP_UP_TEXT } from '../../shared/factory-contract';
 import { createAgentStops, type ClaudeAgentRead, type StopTerminal } from './agent-stop';
+import { CODEX_STOP_COMMAND } from './codex-args';
 import { createTypingTurns } from './tray-send';
 
 /*
@@ -141,6 +142,7 @@ function desktopFor(agent: Agent) {
     harness: tab, ownTexts: [], waitOutLastKey: async () => undefined,
     writeKey: press, stopTurn: () => press('escape'),
     typePrompt: async (text) => { agent.did.push(text); return { kind: 'entered', writtenAt: new Date().toISOString() }; },
+    endCommands: async () => { agent.did.push(CODEX_STOP_COMMAND); return { kind: 'entered', writtenAt: new Date().toISOString() }; },
   };
   const unused = () => { throw new Error('A Pause ends no process'); };
   return createAgentStops({
@@ -198,11 +200,13 @@ describe.skipIf(!SIDECAR)('a Pause in the middle of a turn, with the paired side
       /* The sidecar itself gives a stream's agent the text. */
       if (key === 'cancel') return;
       await stops.ready();
-      await vi.waitFor(() => expect(agent.did).toEqual([key, WRAP_UP_TEXT]));
+      /* Codex's Esc leaves the turn's commands running, so Cowork ends them before it asks for the note. */
+      const typed = harness === 'codex_tab' ? [CODEX_STOP_COMMAND, WRAP_UP_TEXT] : [WRAP_UP_TEXT];
+      await vi.waitFor(() => expect(agent.did).toEqual([key, ...typed]));
       await stops.ready();
       await agent.writesItsNote();
       expect(await agent.reads()).toEqual(['stopped', 'stopped_wrote_note']);
-      expect(agent.did).toEqual([key, WRAP_UP_TEXT]);
+      expect(agent.did).toEqual([key, ...typed]);
     } finally {
       stops.clear();
     }

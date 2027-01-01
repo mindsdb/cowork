@@ -199,6 +199,22 @@ export function readCodexTurn(screen: ScreenSnapshot | null): TrayScreenTurn | n
   return status.state === 'working' || status.state === 'blocked' ? 'working' : 'idle';
 }
 
+/* How long Codex may take to show that it took a command of Cowork's own. */
+const COMMAND_SETTLE_MS = 3_000;
+
+/* Waits until Codex took the command of its own that Cowork entered
+   (terminal-typing.ts's `ownCommand`): the turn reads idle and the composer
+   clear, as Codex 0.178.0 draws both once it did. Codex keeps a command it
+   refuses in the composer. False when that doesn't show in time. */
+export async function codexTookCommand(screenNow: () => Promise<ScreenSnapshot | null>, clock: TypingClock): Promise<boolean> {
+  for (const until = clock.now() + COMMAND_SETTLE_MS; clock.now() < until;) {
+    await clock.sleep(TYPED_BOX_POLL_MS);
+    const screen = await screenNow();
+    if (readCodexTurn(screen) === 'idle' && codexScreenClear(screen)) return true;
+  }
+  return false;
+}
+
 /* The check before Cowork's Enter in a Codex tab, after its one paste: the
    composer must show text that nothing covers. It reads again every
    TYPED_BOX_POLL_MS, up to TYPED_BOX_WAIT_MS, while the composer still

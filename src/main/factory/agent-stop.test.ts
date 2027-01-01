@@ -10,9 +10,10 @@ import {
   type TrayPrompt, type HostedTraySendAnswer as TraySendAnswer,
 } from '../../shared/factory-contract';
 import {
-  STOP_PROMPT_NOT_TYPED, createAgentStops, stopTurnForNote, typeStopPrompt, type ClaudeAgentRead, type CleanupHolder, type ClosingAgent, type StoppedCoordinator, type StoppedProcessEnd, type StopKeyReceipt, type StopPromptContext,
+  STOP_PROMPT_NOT_TYPED, createAgentStops, endCodexCommands, stopTurnForNote, typeStopPrompt, type ClaudeAgentRead, type CleanupHolder, type ClosingAgent, type StoppedCoordinator, type StoppedProcessEnd, type StopKeyReceipt, type StopPromptContext,
   type StopPromptResult, type StopPromptTerminal, type StopTerminal,
 } from './agent-stop';
+import { CODEX_STOP_COMMAND } from './codex-args';
 import type { EndAgentResult } from '../../shared/factory-launch';
 import { KEY_ECHO_MS } from '../../shared/factory-send-queue';
 import type { ClaudeHookSeen } from './cowork-hook';
@@ -44,7 +45,8 @@ function harness(commands = [cmd]) {
   const typePrompt = vi.fn<StopTerminal['typePrompt']>(async () => ENTERED);
   const waitOutLastKey = vi.fn<StopTerminal['waitOutLastKey']>(async () => undefined);
   const stopTurn = vi.fn<StopTerminal['stopTurn']>(async () => writeKey('escape'));
-  const terminal: StopTerminal = { harness: 'claude_code', writeKey, stopTurn, typePrompt, ownTexts: OWN_TEXTS, waitOutLastKey };
+  const endCommands = vi.fn<StopTerminal['endCommands']>(async () => ENTERED);
+  const terminal: StopTerminal = { harness: 'claude_code', writeKey, stopTurn, typePrompt, ownTexts: OWN_TEXTS, waitOutLastKey, endCommands };
   const calls: { path: string; body: Record<string, unknown>; init?: RequestInit }[] = [];
   let pending = false;
   let seq = 3;
@@ -83,7 +85,7 @@ function harness(commands = [cmd]) {
     endCoordinator,
   });
   return {
-    stops, releaseStoppedWriter, endClosedAgent, endStopped, endCoordinator, writeKey, stopTurn, typePrompt, waitOutLastKey, calls, observe, commands, terminal, claudeRow, fetch, watches, cancel, typingTurns,
+    stops, releaseStoppedWriter, endClosedAgent, endStopped, endCoordinator, writeKey, stopTurn, typePrompt, endCommands, waitOutLastKey, calls, observe, commands, terminal, claudeRow, fetch, watches, cancel, typingTurns,
     changeStore: () => { current = false; },
     navigate: (newStore: string) => { document++; storeKey = newStore; connected = true; },
     disconnect: () => { document++; connected = false; },
@@ -1199,6 +1201,72 @@ describe("a Pause's two steps", () => {
     expect(h.writeKey.mock.calls).toEqual([['escape']]);
   });
 
+  /* A Codex tab after its Pause's Esc, with its note given out. */
+  async function codexNote(): Promise<ReturnType<typeof harness>> {
+    const h = harness([{ ...stopTurn, harness: 'codex_tab' }]);
+    h.terminal.harness = 'codex_tab';
+    await h.stops.stop(id);
+    h.commands.push({ ...note, harness: 'codex_tab' });
+    return h;
+  }
+
+  it("ends what a Codex tab's stopped turn left running before it types the note", async () => {
+    const h = await codexNote();
+    await h.stops.ready();
+    expect(h.endCommands).toHaveBeenCalledOnce();
+    expect(h.endCommands.mock.invocationCallOrder[0]).toBeGreaterThan(h.writeKey.mock.invocationCallOrder[0]);
+    expect(h.endCommands.mock.invocationCallOrder[0]).toBeLessThan(h.typePrompt.mock.invocationCallOrder[0]);
+  });
+
+  it.each<[string, StopPromptResult, { reason?: string }]>([
+    ["the user's text holds the composer", DRAFT, { reason: 'draft' }],
+    ['the command sits there with no Enter', TYPED_NOT_SENT, { reason: 'draft' }],
+    ['something else holds the keys', STOP_PROMPT_NOT_TYPED, {}],
+  ])('types no note while %s, and tries the command again with the next one', async (_name, held, reason) => {
+    const h = await codexNote();
+    h.endCommands.mockResolvedValueOnce(held);
+    await h.stops.ready();
+    expect(h.typePrompt).not.toHaveBeenCalled();
+    const last = h.calls.filter(c => c.path === STOP_OBSERVATION_PATH).at(-1)?.body;
+    expect(last).toMatchObject({ outcome: 'unconfirmed', step: 'note', ...reason });
+    expect(last?.reason).toBe(reason.reason);
+    h.commands.push({ ...note, harness: 'codex_tab' });
+    await h.stops.ready();
+    expect(h.endCommands).toHaveBeenCalledTimes(2);
+    expect(h.typePrompt).toHaveBeenCalledOnce();
+  });
+
+  it('sends the command once, also when the note itself has to be typed again', async () => {
+    const h = await codexNote();
+    h.typePrompt.mockResolvedValueOnce(STOP_PROMPT_NOT_TYPED);
+    await h.stops.ready();
+    h.commands.push({ ...note, harness: 'codex_tab' });
+    await h.stops.ready();
+    expect(h.endCommands).toHaveBeenCalledOnce();
+    expect(h.typePrompt).toHaveBeenCalledTimes(2);
+  });
+
+  it('types no note once the store it was for closed during the command', async () => {
+    const h = await codexNote();
+    h.endCommands.mockImplementationOnce(async () => { h.changeStore(); return ENTERED; });
+    await h.stops.ready();
+    expect(h.typePrompt).not.toHaveBeenCalled();
+  });
+
+  /* A Codex agent whose turn ended by itself keeps what it runs in the background, such as a dev server. */
+  it.each([
+    ['a Codex tab whose turn no key of a Pause stopped', 'codex_tab', note],
+    ['a Claude Code tab, whose Esc ends its commands', 'claude_code', stopTurn],
+  ] as const)('ends no commands in %s', async (_name, kind, first) => {
+    const h = harness([{ ...first, harness: kind }]);
+    h.terminal.harness = kind;
+    await h.stops.stop(id);
+    h.read('idle');
+    if (first === stopTurn) { h.commands.push({ ...note, harness: kind }); await h.stops.ready(); }
+    expect(h.typePrompt).toHaveBeenCalledOnce();
+    expect(h.endCommands).not.toHaveBeenCalled();
+  });
+
   it('asks the ready path at once when a Codex tab ended its turn before the receipt of its Esc', async () => {
     const h = harness([{ ...stopTurn, harness: 'codex_tab' }]);
     h.terminal.harness = 'codex_tab';
@@ -1918,6 +1986,19 @@ describe('typeStopPrompt', () => {
   ])('types nothing into a Codex tab that shows %s', async (_name, label, result) => {
     const t = await codexPrompt(label);
     await expect(typeStopPrompt(t.terminal, 'codex_tab', WRAP_UP_TEXT, t.clock, NO_PROMPT)).resolves.toEqual(result);
+    expect(t.write).not.toHaveBeenCalled();
+  });
+
+  it("pastes Codex's own stop command as one paste, then Enter, and waits until the composer is empty again", async () => {
+    const t = await codexPrompt();
+    await expect(endCodexCommands(t.terminal, t.clock)).resolves.toEqual({ kind: 'entered', writtenAt: expect.any(String) });
+    expect(t.write.mock.calls).toEqual([[`${PASTE_START}${CODEX_STOP_COMMAND}${PASTE_END}`], ['\r']]);
+    expect(CODEX_STOP_COMMAND).toBe('/stop ');
+  });
+
+  it("types no stop command over the user's draft in a Codex tab", async () => {
+    const t = await codexPrompt('main-120x40.ansi#draft');
+    await expect(endCodexCommands(t.terminal, t.clock)).resolves.toEqual(DRAFT);
     expect(t.write).not.toHaveBeenCalled();
   });
 

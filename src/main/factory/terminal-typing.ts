@@ -63,7 +63,8 @@ import type { TrayPart } from '../../shared/factory-contract';
  * - A message whose first non-blank character is `!` or `/` is refused before
  *   anything is written. Claude Code reads either one, typed or pasted, as a
  *   shell line or a command. Only Cowork's own command to a Codex tab
- *   (`ownCommand`, codex-args.ts's codexPermissionsCommand) gets past it. The check reads the message as Claude Code
+ *   (`ownCommand`, codex-args.ts's codexPermissionsCommand and
+ *   CODEX_STOP_COMMAND) gets past it. The check reads the message as Claude Code
  *   submits it (claude-submit-text.ts's submittedText), so a character it
  *   drops at submit, such as U+200B, hides neither. A message that holds
  *   nothing once those are gone is refused as empty.
