@@ -1545,6 +1545,7 @@
       "stopped_then_sent": "Gestoppt und dann Ihre nächste Nachricht gesendet",
       "stopped_then_peer_message": "Gestoppt, dann kam eine Nachricht aus einer anderen Sitzung an",
       "stopped": "Ohne abgeschlossene Pause gestoppt",
+      "stopping_turn": "Stoppt seinen Durchgang",
       "stopping_wrap_up": "Schreibt seine Notiz",
       "stop_wrap_up_waits_ask": "Pausiert nach Ihrer Antwort",
       "stop_wrap_up_waits_limit": "Pausiert, wenn das Nutzungslimit endet",
@@ -1561,7 +1562,11 @@
       "waiting_set": "Pause nicht abgeschlossen: Er hat eine Wartezeit gesetzt, bevor er seine Notiz schrieb",
       "dialog": "Pause nicht abgeschlossen: Ein Dialog im Terminal des Agenten hindert Cowork daran, nach seiner Notiz zu fragen",
       "no_row": "Pause nicht abgeschlossen: Cowork findet das Terminal des Agenten nicht, um nach seiner Notiz zu fragen",
-      "not_typed": "Pause nicht abgeschlossen: Cowork konnte ihn nicht nach seiner Notiz fragen"
+      "not_typed": "Pause nicht abgeschlossen: Cowork konnte ihn nicht nach seiner Notiz fragen",
+      "turn_running": "Pause nicht abgeschlossen: Sein Durchgang läuft noch",
+      "turn_dialog": "Pause nicht abgeschlossen: In seinem Terminal ist ein Dialog offen",
+      "turn_no_row": "Pause nicht abgeschlossen: Cowork findet sein Terminal nicht",
+      "note_running": "Pause nicht abgeschlossen: Er schreibt noch seine Notiz"
     }
   },
   "tray": {

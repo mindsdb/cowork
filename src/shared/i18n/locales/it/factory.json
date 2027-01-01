@@ -1545,6 +1545,7 @@
       "stopped_then_sent": "Arrestato, poi è stato inviato il tuo messaggio successivo",
       "stopped_then_peer_message": "Arrestato, poi è arrivato un messaggio da un’altra sessione",
       "stopped": "Arrestato senza una pausa completa",
+      "stopping_turn": "Sta arrestando il turno",
       "stopping_wrap_up": "Sta scrivendo la sua nota",
       "stop_wrap_up_waits_ask": "Va in pausa dopo la tua risposta",
       "stop_wrap_up_waits_limit": "Va in pausa alla fine del limite di utilizzo",
@@ -1561,7 +1562,11 @@
       "waiting_set": "Pausa non completata: ha impostato un’attesa prima di scrivere la sua nota",
       "dialog": "Pausa non completata: una finestra di dialogo nel suo terminale impedisce a Cowork di chiedergli la sua nota",
       "no_row": "Pausa non completata: Cowork non trova il suo terminale per chiedergli la sua nota",
-      "not_typed": "Pausa non completata: Cowork non è riuscito a chiedergli la sua nota"
+      "not_typed": "Pausa non completata: Cowork non è riuscito a chiedergli la sua nota",
+      "turn_running": "Pausa non completata: il suo turno è ancora in corso",
+      "turn_dialog": "Pausa non completata: nel suo terminale è aperta una finestra di dialogo",
+      "turn_no_row": "Pausa non completata: Cowork non trova il suo terminale",
+      "note_running": "Pausa non completata: sta ancora scrivendo la sua nota"
     }
   },
   "tray": {

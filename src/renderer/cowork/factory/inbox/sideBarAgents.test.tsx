@@ -4,9 +4,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { onOpenFactoryAgentPage } from '../agent/agentPage';
 import { sessionOf } from '../subSessions/sessionFixtures';
 import { agent, ask, minutesAgo, NOW, snapshot, workItem, workItemUuid } from './inboxFixtures';
-import { buildEntries, everyAsk, type InboxAgent, type InboxSnapshot } from './inboxModel';
+import { buildEntries, everyAsk, type InboxAgent, type InboxEntry, type InboxSnapshot } from './inboxModel';
 import { SessionLine, SideBarAgentRow } from './SideBarAgentRow';
-import { sideBarAgents, workingSessions } from './sideBarAgents';
+import { pauseOf, sideBarAgents, workingSessions } from './sideBarAgents';
 import type { FactoryInbox } from './useFactoryInbox';
 
 const ID = workItemUuid(1);
@@ -44,6 +44,29 @@ describe("a session's work item", () => {
     const value = store([build, sessionOf('build', ID, [1], { group: 'needs_you', state: 'needs_you' })], [permission('s1')],
       { snoozed_until: new Date(NOW + 3_600_000).toISOString() });
     expect(rowsOf(value)).toEqual([]);
+  });
+});
+
+describe("the pause a work item's own row shows", () => {
+  const stopping = agent('build', ID, { group: 'working', state: 'stopping', line_code: 'stopping_turn' });
+  const paused = agent('build', ID, { group: 'stopped', state: 'stopped', line_code: 'stopped_wrote_note' });
+  const at = { flow_step: 'build', agent_step: 'code', session_ids: ['build'] } as const;
+  const entryFor = (row: InboxAgent, item = {}, asks: ReturnType<typeof ask>[] = []) => buildEntries(store([row], asks, { ...at, ...item }), NOW)[0];
+
+  it("is its current agent's: Pausing, then Paused, and none while it works or after a Stop", () => {
+    expect([stopping, paused, build, { ...paused, line_code: 'stopped' as const }].map(row => pauseOf(entryFor(row)))).toEqual(['pausing', 'paused', null, null]);
+  });
+
+  it('is none while the work item waits on the user, once its stage is signed off or it closed, and while its next agent starts', () => {
+    expect(pauseOf(entryFor({ ...stopping, group: 'needs_you', state: 'needs_you', line_code: 'stop_wrap_up_waits_ask' }, {}, [permission('build')]))).toBeNull();
+    expect(pauseOf(entryFor(paused, { done_stage_session: 'build' }))).toBeNull();
+    expect(pauseOf(entryFor(stopping, { state: 'done' }))).toBeNull();
+    const start = { id: 's', agent: 'build', stage: 'checking', since: minutesAgo(0), asked: false, end: null, answers: [] } as unknown as InboxEntry['start'];
+    expect(pauseOf({ ...entryFor(paused), start })).toBeNull();
+  });
+
+  it('is none for a work item with no agent yet', () => {
+    expect(pauseOf(buildEntries(store([], [], { flow_step: null, agent_step: null }), NOW)[0])).toBeNull();
   });
 });
 

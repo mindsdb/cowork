@@ -98,7 +98,7 @@ export const LINE_CODES = [
   'starting', 'waiting_on_trust', 'waiting_on_setup', 'waiting_on_approval', 'working', 'needs_you', 'waiting_outside',
   'stopping_now', 'stop_no_row', 'stop_dialog', 'stop_force_offered', 'stop_unconfirmed',
   'stop_pending_ask', 'stop_pending_limit', 'stopped_then_sent', 'stopped_then_peer_message', 'stop_codex_unconfirmed',
-  'stopping_wrap_up', 'stop_wrap_up_waits_ask', 'stop_wrap_up_waits_limit', 'stop_wrap_up_unfinished',
+  'stopping_turn', 'stopping_wrap_up', 'stop_wrap_up_waits_ask', 'stop_wrap_up_waits_limit', 'stop_wrap_up_unfinished',
   'stop_wrap_up_waits_draft', 'stop_wrap_up_typed_not_sent', 'stop_wrap_up_waits_outside',
   'stopped_wrote_note', 'stopped_no_note',
   'background_tasks', 'recurring_crons', 'wait_ended', 'limit_reached', 'idle', 'stopped', 'interrupted',
@@ -122,8 +122,14 @@ export interface AgentPick {
    note, as line_args.cause names it with stop_wrap_up_unfinished: work the
    agent left outside its turn, or a note request Cowork couldn't put to it,
    because a dialog is open in its terminal (`dialog`), Cowork can't find its
-   terminal (`no_row`), or for any other reason, on any harness (`not_typed`). */
-export const WRAP_UP_CAUSES = ['background_tasks', 'recurring_crons', 'waiting_set', 'dialog', 'no_row', 'not_typed'] as const;
+   terminal (`no_row`), or for any other reason, on any harness (`not_typed`).
+   The `turn_` causes are of the step before the note, which stops the turn: it
+   still runs (`turn_running`), or a dialog (`turn_dialog`) or a terminal Cowork
+   can't find (`turn_no_row`) kept the key back. `note_running` is a note the
+   agent still writes past its time. */
+export const WRAP_UP_CAUSES = [
+  'background_tasks', 'recurring_crons', 'waiting_set', 'dialog', 'no_row', 'not_typed', 'turn_running', 'turn_dialog', 'turn_no_row', 'note_running',
+] as const;
 export type WrapUpCause = typeof WRAP_UP_CAUSES[number];
 
 /* The values a row's state line names: SessionRow.line_args. */

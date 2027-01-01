@@ -56,7 +56,7 @@ const MENU_NAME = 'More for Build';
    time, its step, its line and its picks. */
 const BUILD_NAME = /^Build · /;
 const REVIEW_NAME = /^Review · /;
-const PAUSE_HINT = 'Writes a note on where it is, then pauses. You can resume it any time.';
+const PAUSE_HINT = 'Stops its turn, writes a note on where it is, then pauses. You can resume it any time.';
 const STOP_HINT = 'Ends it at once, without a note.';
 const RECORDS_LINE = 'Records deleted · its findings and PRs stay';
 
@@ -864,7 +864,7 @@ describe("an Agents row's Pause and its wrap-up lines", () => {
 
   it('offers no Pause on a pausing, stopped, interrupted, failed, ended or starting row, and Stop on a pausing one alone', async () => {
     for (const [group, state, line_code, stops] of [
-      ['working', 'stopping', 'stopping_wrap_up', true], ['needs_you', 'needs_you', 'stop_wrap_up_waits_ask', true],
+      ['working', 'stopping', 'stopping_turn', true], ['working', 'stopping', 'stopping_wrap_up', true], ['needs_you', 'needs_you', 'stop_wrap_up_waits_ask', true],
       ['working', 'limit_reached', 'stop_wrap_up_waits_limit', true], ['working', 'stopping', 'stop_wrap_up_waits_draft', true],
       ['working', 'stopping', 'stop_wrap_up_typed_not_sent', true],
       ['stopped', 'stopped', 'stopped', false], ['stopped', 'stopped', 'stopped_wrote_note', false],
@@ -895,12 +895,17 @@ describe("an Agents row's Pause and its wrap-up lines", () => {
   });
 
   it.each([
+    ['stopping_turn', null, 'Stopping its turn'],
     ['stopping_wrap_up', null, 'Writing its note'],
     ['stop_wrap_up_waits_draft', null, 'Pause waits for your unsent text in its terminal'],
     ['stop_wrap_up_typed_not_sent', null, 'The request for its note is typed, not sent. Press Enter in its terminal, or use Stop.'],
     ['stop_wrap_up_unfinished', 'background_tasks', 'Pause not finished: it left background tasks running before writing its note'],
     ['stop_wrap_up_unfinished', 'recurring_crons', 'Pause not finished: it scheduled a recurring task before writing its note'],
     ['stop_wrap_up_unfinished', 'waiting_set', 'Pause not finished: it set a wait before writing its note'],
+    ['stop_wrap_up_unfinished', 'turn_running', 'Pause not finished: its turn is still running'],
+    ['stop_wrap_up_unfinished', 'turn_dialog', 'Pause not finished: a dialog is open in its terminal'],
+    ['stop_wrap_up_unfinished', 'turn_no_row', 'Pause not finished: Cowork can’t find its terminal'],
+    ['stop_wrap_up_unfinished', 'note_running', 'Pause not finished: still writing its note'],
   ] as const)('reads Pausing with its line at %s (cause: %s), and its button stops it now', async (line_code, cause, text) => {
     const stopNow = vi.spyOn(factoryLaunch, 'stopNow').mockResolvedValue(true);
     render(rowOf({ ...pausing, line_code, line_args: { ...build.line_args, cause } }));

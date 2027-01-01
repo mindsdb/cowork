@@ -39,10 +39,12 @@ import { useHoldHandlers, type FactoryInbox } from './useFactoryInbox';
 import { NewDot, NewLineText, useNewLineText } from './NewMark';
 import { workWordKey } from './stageState';
 import { addedByCoordinator, CoordinatorTimeMark } from './CoordinatorMark';
-import { sideBarAgents, workingSessions } from './sideBarAgents';
+import { pauseOf, sideBarAgents, workingSessions } from './sideBarAgents';
+import { agentChipKey } from './agentControl';
 import { SessionLine, SideBarAgentRow, sideBarAgentStop } from './SideBarAgentRow';
 
-/* A row's dot: amber while it waits on the user, cyan while an agent runs, dim while idle. A to-do has no agent, so no dot. */
+/* A row's dot: amber while it waits on the user, cyan while an agent runs, dim while idle. A to-do has no agent, so no
+   dot. A work item whose agent pauses or paused shows the pause mark in its place (pauseOf). */
 const ROW_DOTS: Readonly<Record<EntryStanding, DotState | null>> = {
   needs_you: 'needs_you', in_progress: 'working', idle: 'idle', todos: null, done: 'done', dropped: null, combined: null,
 };
@@ -100,7 +102,8 @@ function Row({ entry, now, selection, tabOpen, onOpenItem, onMenu, menuOpen, key
   const id = entry.item.id;
   /* The row's own page shows: it is the current page. One of its agents or pages shows: it is the current work item. */
   const current = selection ? (selection.agentId || selection.pageId ? 'true' : 'page') : undefined;
-  const dot = ROW_DOTS[entry.standing];
+  const pause = pauseOf(entry);
+  const dot = pause ?? ROW_DOTS[entry.standing];
   /* A New row's line says what changed, in place of its bar and step. A start of its next agent is later than that
      change, so the row says how the start stands. */
   const changed = useNewLineText(entry);
@@ -122,7 +125,7 @@ function Row({ entry, now, selection, tabOpen, onOpenItem, onMenu, menuOpen, key
             : retained ? <span>{stateLabel(t, entry, now, i18n.language)}</span>
               /* A Draft to-do runs no agent yet, so its line names the one its Start starts. */
               : isDraftTodo(entry.item) ? <span className="factory-progress-label">{t('agents.' + firstAgentFor(openingKind(entry.item)))}</span>
-                : <ProgressLine entry={entry} wait={wait} />}
+                : <ProgressLine entry={entry} wait={wait} word={pause && t(agentChipKey(pause))} />}
           {time && <span className="ml-auto inline-flex shrink-0 items-center gap-[5px] whitespace-nowrap">
             {addedByCoordinator(entry.item) && <CoordinatorTimeMark />}
             {'kind' in time ? <PartTime kind={time.kind} value={time.value} title={time.title} /> : <span className="factory-time" title={time.title}>{time.words}</span>}

@@ -83,7 +83,7 @@
     "deleteRecords": "Delete records…",
     "deleteRecordsOnceStopped": "Delete records… (once it pauses or stops)",
     "pause": "Pause",
-    "pauseHint": "Writes a note on where it is, then pauses. You can resume it any time.",
+    "pauseHint": "Stops its turn, writes a note on where it is, then pauses. You can resume it any time.",
     "stop": "Stop",
     "stopHint": "Ends it at once, without a note.",
     "signedOff": "Signed off",
@@ -234,7 +234,7 @@
   "stopAll": {
     "action": "Pause all",
     "title": "Pause all agents?",
-    "body": "Each working agent, the coordinator included, writes a note on where it is, then pauses. Idle agents stop as they are. Open sign-offs stay in the Inbox. Resuming any agent brings the coordinator back first.",
+    "body": "Each working agent, the coordinator included, stops its turn, writes a note on where it is, then pauses. Idle agents stop as they are. Open sign-offs stay in the Inbox. Resuming any agent brings the coordinator back first.",
     "stopNowCaption": "Stops every agent right away, without the notes. An agent that is already pausing finishes its note.",
     "failed": "Cowork couldn’t pause the agents. Try again.",
     "stopFailed": "Cowork couldn’t stop the agents. Try again."

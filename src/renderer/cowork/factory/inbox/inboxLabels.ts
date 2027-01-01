@@ -162,13 +162,13 @@ export function stepWords(step: string): string {
    marked done on an earlier step, or before Plan picked its kind,
    keeps the step its agent reported last, since nobody signed that agent
    off. A step named as its agent is, as Answer's one step is, reads once:
-   "Answer". */
-export function stepLabel(t: Translate, entry: InboxEntry): string | null {
+   "Answer". `word` takes the step's place, as in "Build · Pausing". */
+export function stepLabel(t: Translate, entry: InboxEntry, word: string | null = null): string | null {
   const { agent, step } = entry.progress;
   const { state, work_kind: kind } = entry.item;
   const signedOff = state === 'done' && agent !== null && kind !== null && flowFor(kind).at(-1) === agent;
-  const stepText = signedOff ? t('progress.signedOff')
-    : step && step !== agent ? entry.progress.label ?? t('steps.' + step, { defaultValue: stepWords(step) }) : null;
+  const stepText = word ?? (signedOff ? t('progress.signedOff')
+    : step && step !== agent ? entry.progress.label ?? t('steps.' + step, { defaultValue: stepWords(step) }) : null);
   const shown = [agent && t('agents.' + agent), stepText].filter((part): part is string => Boolean(part));
   return shown.length ? shown.join(' · ') : null;
 }
@@ -183,10 +183,11 @@ export function partsCountWords(t: Translate, parts: PartsCount): string {
 }
 
 /* A row's label: the agent and its step, then Build's parts count
-   (partsCountWords), as "Build · Code · 1 of 3 parts done". */
-export function progressLabel(t: Translate, entry: InboxEntry): string | null {
+   (partsCountWords), as "Build · Code · 1 of 3 parts done". `word` takes the
+   step's place (stepLabel). */
+export function progressLabel(t: Translate, entry: InboxEntry, word: string | null = null): string | null {
   const { parts } = entry.progress;
-  return [stepLabel(t, entry), parts && partsCountWords(t, parts)].filter(Boolean).join(' · ') || null;
+  return [stepLabel(t, entry, word), parts && partsCountWords(t, parts)].filter(Boolean).join(' · ') || null;
 }
 
 /* The bar's name for screen readers and its tooltip, in the shared states'

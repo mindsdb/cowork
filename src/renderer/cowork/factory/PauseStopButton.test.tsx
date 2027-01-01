@@ -1,13 +1,14 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PauseStopButton, STOP_SETTLES_MS, type PauseStopButtonProps } from './PauseStopButton';
-import type { StopRequests } from './useStopNow';
+import { factoryLaunch } from '../../platform/host';
+import { useStopRequests, type StopRequests } from './useStopNow';
 
 const PAUSE: PauseStopButtonProps['button'] = { kind: 'pause' };
 const STOP: PauseStopButtonProps['button'] = { kind: 'stop', options: { interruptPending: true } };
 
-function requestsOf(state: StopRequests['state'] = 'ready') {
-  return { state, verb: 'stop', pause: vi.fn(async () => {}), stop: vi.fn(async () => {}) } satisfies StopRequests;
+function requestsOf(state: StopRequests['state'] = 'ready', verb: StopRequests['verb'] = 'pause') {
+  return { state, verb, pause: vi.fn(async () => {}), stop: vi.fn(async () => {}) } satisfies StopRequests;
 }
 
 const buttonOf = (button: PauseStopButtonProps['button'], requests: StopRequests, props: Partial<PauseStopButtonProps> = {}) =>
@@ -16,6 +17,7 @@ const buttonOf = (button: PauseStopButtonProps['button'], requests: StopRequests
 beforeEach(() => { vi.useFakeTimers({ toFake: ['performance'] }); });
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
@@ -27,7 +29,7 @@ describe('PauseStopButton', () => {
     render(buttonOf(PAUSE, requests));
     const button = screen.getByRole('button', { name: 'Pause Build' });
     expect(button).toHaveTextContent(/^Pause$/);
-    expect(button).toHaveAccessibleDescription('Writes a note on where it is, then pauses. You can resume it any time.');
+    expect(button).toHaveAccessibleDescription('Stops its turn, writes a note on where it is, then pauses. You can resume it any time.');
     fireEvent.click(button);
     expect(requests.pause).toHaveBeenCalledOnce();
     expect(requests.stop).not.toHaveBeenCalled();
@@ -79,7 +81,30 @@ describe('PauseStopButton', () => {
     expect(fireEvent.keyDown(button, { key: 'Tab', repeat: true })).toBe(true);
   });
 
-  it('is off while a request is on its way, and while its caller turns it off, and keeps the focus', () => {
+  /* Desktop main answers a Pause once the agent's turn stopped, and the row reads Pausing before that. */
+  it("stops the agent while the Pause's own request is still on its way, and is off while the Stop's is", () => {
+    const view = render(buttonOf(STOP, requestsOf('sending', 'pause')));
+    const button = screen.getByRole('button', { name: 'Stop Build' });
+    expect(button).not.toHaveAttribute('aria-disabled', 'true');
+    view.rerender(buttonOf(STOP, requestsOf('sending', 'stop')));
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it("keeps the Stop's own state when the Pause's request ends after it began", async () => {
+    let endPause!: (accepted: boolean) => void;
+    let endStop!: (accepted: boolean) => void;
+    vi.spyOn(factoryLaunch, 'stop').mockReturnValue(new Promise(done => { endPause = done; }));
+    vi.spyOn(factoryLaunch, 'stopNow').mockReturnValue(new Promise(done => { endStop = done; }));
+    const { result } = renderHook(() => useStopRequests('build'));
+    act(() => { void result.current.pause(); });
+    act(() => { void result.current.stop(); });
+    await act(async () => { endPause(false); });
+    expect([result.current.state, result.current.verb]).toEqual(['sending', 'stop']);
+    await act(async () => { endStop(true); });
+    expect([result.current.state, result.current.verb]).toEqual(['accepted', 'stop']);
+  });
+
+  it('is off while its request is on its way, and while its caller turns it off, and keeps the focus', () => {
     const view = render(buttonOf(PAUSE, requestsOf()));
     const button = screen.getByRole('button', { name: 'Pause Build' });
     button.focus();

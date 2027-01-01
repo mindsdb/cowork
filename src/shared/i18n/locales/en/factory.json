@@ -1545,6 +1545,7 @@
       "stopped_then_sent": "Stopped, then sent your next message",
       "stopped_then_peer_message": "Stopped, then another session’s message came in",
       "stopped": "Stopped before a clean pause",
+      "stopping_turn": "Stopping its turn",
       "stopping_wrap_up": "Writing its note",
       "stop_wrap_up_waits_ask": "Pauses after you answer",
       "stop_wrap_up_waits_limit": "Pauses when the usage limit ends",
@@ -1561,7 +1562,11 @@
       "waiting_set": "Pause not finished: it set a wait before writing its note",
       "dialog": "Pause not finished: a dialog in its terminal keeps Cowork from asking for its note",
       "no_row": "Pause not finished: Cowork can’t find its terminal to ask for its note",
-      "not_typed": "Pause not finished: Cowork couldn’t ask it for its note"
+      "not_typed": "Pause not finished: Cowork couldn’t ask it for its note",
+      "turn_running": "Pause not finished: its turn is still running",
+      "turn_dialog": "Pause not finished: a dialog is open in its terminal",
+      "turn_no_row": "Pause not finished: Cowork can’t find its terminal",
+      "note_running": "Pause not finished: still writing its note"
     }
   },
   "tray": {
