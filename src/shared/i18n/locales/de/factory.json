@@ -1970,6 +1970,19 @@
       "diverged": "Ihr Branch in {repo} hat Commits, die der PR nicht hat. Pushen oder entfernen Sie sie zuerst."
     }
   },
+  "queuedStart": {
+    "group": "Start des nächsten Agenten",
+    "offer": "„{holder}“ arbeitet noch in diesem Ordner. „{agent}“ startet, sobald „{holder}“ inaktiv ist.",
+    "waits": "Startet, sobald „{holder}“ inaktiv ist",
+    "background": "„{holder}“ hat eine laufende Aufgabe hinterlassen",
+    "taskRuns": "{task} läuft noch in diesem Ordner.",
+    "aTaskRuns": "Eine Aufgabe läuft noch in diesem Ordner.",
+    "cut": "Der letzte Zug von „{holder}“ wurde abgebrochen",
+    "cutNext": "„{agent}“ ist nicht von selbst gestartet. Prüfen Sie den Ordner und klicken Sie dann auf „Starten“.",
+    "otherAgent": "„{holder}“ hat diesen Ordner jetzt",
+    "otherAgentNext": "„{agent}“ ist nicht von selbst gestartet. Klicken Sie auf „Starten“, um den Agenten nach „{holder}“ zu starten.",
+    "cancelFailed": "Cowork konnte diesen Start nicht abbrechen. Versuchen Sie es erneut."
+  },
   "records": {
     "title": "Einträge",
     "lead": "Was Agenten getan haben, ihre Zeit und Kosten und die Kopien ihrer Transkripte in Cowork, gespeichert auf diesem Mac.",

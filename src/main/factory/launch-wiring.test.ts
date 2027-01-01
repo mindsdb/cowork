@@ -75,13 +75,14 @@ import type { AgentStops } from './agent-stop';
 import { ENTER_WRITE_WINDOW_MS } from './hook-relay';
 import { IPC } from '../../shared/ipc-channels';
 import { setDiagnosticSink } from '../../shared/diagnostics';
+import { QUEUED_START_MARKER, QUEUED_STARTS_PATH, type ReadyQueuedStart } from '../../shared/factory-queued-start';
 import { WORKTREE_INVALID_REQUEST, WORKTREE_UNREACHABLE } from '../../shared/factory-worktree';
 import type { FactoryLauncher, FactoryLauncherDeps, LaunchRecovery } from './launcher';
 import type { TrayReopenCheckOutcome, TraySendOutcome } from '../../shared/factory-tray';
 import {
   CLAUDE_TRUST_ANSWERS_MAX, CLAUDE_TRUST_TARGET_MAX_CHARS, CLAUDE_TRUST_WAIT_FOLDER_MAX_CHARS, CODEX_HOME_MAX_CHARS, type HostedTabSpawned, type RestorableTab,
 } from '../../shared/factory-contract';
-import type { HostedAgentInfo, QuitAskAgents, RestoreCard } from '../../shared/factory-launch';
+import type { HostedAgentInfo, LaunchResult, QuitAskAgents, RestoreCard } from '../../shared/factory-launch';
 import { ChatDraftStore } from './chat-drafts';
 import { readLoginShellEnv } from './login-shell-env';
 import {
@@ -90,7 +91,8 @@ import {
   folderExists, forkFactoryPtyHost, forkPtyChild, gitReadEnv, gitRoots, inCoworkClaudeConfig, isOwnersLauncherScope, launchRecoveryStore, launchSidecarTarget,
   mainCheckoutRoot, QUIT_LIST_WAIT_MS,
   storeSidecarTarget,
-  quitAskAgents, sumKeptOnQuit, readPtyHostMessage, parsePlanRestartRequest, pushSendQueue, registerFactoryLaunchHandlers, registerFactoryLaunchIpc,
+  quitAskAgents, sumKeptOnQuit, readPtyHostMessage, parsePlanRestartRequest, pushQueuedStart, pushSendQueue, readQueuedStartOptions, registerFactoryLaunchHandlers, registerFactoryLaunchIpc,
+  registerFactoryQueuedStartHandler,
   parsePicksRestartRequest, registerFactoryPicksRestartHandler, registerFactoryPlanRestartHandler, registerFactorySendQueueHandlers, registerFactoryResumeHandlers, registerFactoryTrayHandler, registerFactoryTrayReopenHandlers,
   registerFactoryTrayRetryHandler,
   spelledRealpath, stopsEndingResumes,
@@ -98,7 +100,7 @@ import {
 } from './launch-wiring';
 import { findTrustRoots, trustedRoots, trustRoot, type TrustRootDeps } from './claude-trust';
 import type { PlanRestartService } from './plan-restart';
-import type { RestorableTabsResult } from './launch-client';
+import { FACTORY_API_VERSION_PATH, type RestorableTabsResult } from './launch-client';
 import type { TrayRetrier, TraySender, TrayTyping } from './tray-send';
 import type { TrayReopenChecker, TrayReopener } from './tray-reopen';
 import { createSendQueue, type SendQueue } from './send-queue';
@@ -338,6 +340,97 @@ describe("the plan restart IPC", () => {
     current = false;
     expect(await call({ senderFrame: top }, request)).toEqual({ kind: 'refused' });
     expect(restart.request).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('the queued Starts', () => {
+  const top = { name: 'top' };
+  const QUEUED_AT = '2026-12-30T15:04:05.123456+00:00';
+  const window = { isDestroyed: () => false, webContents: { mainFrame: top } } as unknown as BrowserWindow;
+  const call = (event: object, ...args: unknown[]) => electron.handlers.get(IPC.FACTORY_QUEUED_START_CANCEL)!(event, ...args);
+  const row: ReadyQueuedStart = {
+    ask_id: 'ask_1', queued_at: QUEUED_AT, project_id: 'proj_alpha', work_item_id: '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f', work_kind: 'feature',
+    flow_agent: 'review', part_label: null,
+    answer: { decision: 'start', opened_seq: 7, pick: { harness: 'codex_tab', model: null, effort: null, ultracode: false }, memory_level: null },
+    accepted: {
+      acknowledged_warnings: [], skill_warning_revision: null, check_context: null,
+      codex_checkouts: [{ path: '~/src/repo', baseRef: 'main', includeCopy: true }],
+    },
+    branch_name: null, ui_locale: 'en', expected_holder: '3b2f6a9e-1c44-4d5e-9e8a-000000000001',
+  };
+
+  it("hands a Cancel from the main window's top frame on, and refuses any other caller or argument", async () => {
+    const starter = { cancel: vi.fn(async () => ({ ok: false as const, reason: 'began' as const })) };
+    let current = true;
+    registerFactoryQueuedStartHandler(starter, () => window, () => current);
+    expect(await call({ senderFrame: top }, 'ask_1', QUEUED_AT)).toEqual({ ok: false, reason: 'began' });
+    expect(starter.cancel).toHaveBeenCalledExactlyOnceWith('ask_1', QUEUED_AT);
+    for (const args of [[], ['ask_1'], ['', QUEUED_AT], [7, QUEUED_AT], ['ask_1', null], ['ask_1', 'yesterday'], ['ask_1', QUEUED_AT + ' '.repeat(64)]]) {
+      expect(await call({ senderFrame: top }, ...args)).toEqual({ ok: false, reason: 'failed' });
+    }
+    expect(await call({ senderFrame: { name: 'frame' } }, 'ask_1', QUEUED_AT)).toEqual({ ok: false, reason: 'failed' });
+    current = false;
+    expect(await call({ senderFrame: top }, 'ask_1', QUEUED_AT)).toEqual({ ok: false, reason: 'failed' });
+    expect(starter.cancel).toHaveBeenCalledOnce();
+  });
+
+  it('pushes a change to the main window while its document belongs to the current store', () => {
+    const sent: unknown[][] = [];
+    const bound = { isDestroyed: () => false, webContents: { send: (...args: unknown[]) => { sent.push(args); } } } as unknown as BrowserWindow;
+    const change = { askId: 'ask_1', phase: 'began', refusal: null } as const;
+    let access = true;
+    const push = pushQueuedStart(() => bound, () => access);
+    push(change);
+    access = false;
+    push(change);
+    pushQueuedStart(() => null, () => true)(change);
+    expect(sent).toEqual([[IPC.FACTORY_QUEUED_START_CHANGED, change]]);
+  });
+
+  it("reads a listed click's options as the window's own, with its checkouts expanded, and none that don't pass the same check", () => {
+    expect(readQueuedStartOptions(row)).toMatchObject({
+      expectedOpenedSeq: 7, harness: 'codex_tab', uiLocale: 'en', codexCheckouts: [{ path: path.join(os.homedir(), 'src/repo'), baseRef: 'main', includeCopy: true }],
+    });
+    for (const bad of [{ ...row, work_item_id: 'wi_3' }, { ...row, expected_holder: '..' },
+      { ...row, accepted: { ...row.accepted, codex_checkouts: [{ path: '../repo', baseRef: null, includeCopy: false }] } },
+      { ...row, accepted: { ...row.accepted, skill_warning_revision: 'newer' } }]) {
+      expect(readQueuedStartOptions(bad)).toBeNull();
+    }
+  });
+
+  it('starts one agent for a queued Start whose page loads again during the launch, and aborts nothing', async () => {
+    /* A generation of its own, since the markers are read once for each. */
+    server.generation = 'queued-starts';
+    let navigate!: () => void;
+    const bound = { ...window, webContents: { mainFrame: top, send: vi.fn(), on: (_event: string, fn: () => void) => { navigate = fn; } } } as unknown as BrowserWindow;
+    let ready: readonly ReadyQueuedStart[] = [row];
+    let reads = 0;
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const { pathname } = new URL(url);
+      if (pathname === FACTORY_API_VERSION_PATH) return Response.json({ factory_api_markers: [QUEUED_START_MARKER] });
+      if (pathname !== QUEUED_STARTS_PATH) return new Response(null, { status: 404 });
+      reads += 1;
+      return Response.json({ ready, waiting: 0 });
+    }));
+    try {
+      registerFactoryLaunchIpc(() => bound);
+      if (!wiring.launcher) throw new Error('the app launcher was not built');
+      let finish!: (result: LaunchResult) => void;
+      const launchQueued = vi.spyOn(wiring.launcher, 'launchQueued').mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+      bindFactoryLaunchDocument(bound);
+      await vi.waitFor(() => expect(launchQueued).toHaveBeenCalledOnce());
+      const before = reads;
+      navigate();
+      await vi.waitFor(() => expect(reads).toBeGreaterThan(before));
+      await new Promise((resolve) => { setTimeout(resolve, 10); });
+      expect(launchQueued).toHaveBeenCalledOnce();
+      expect(launchQueued.mock.calls[0][2].signal.aborted).toBe(false);
+      ready = [];
+      finish({ ok: true, agent: { sessionId: '3b2f6a9e-1c44-4d5e-9e8a-000000000002' } } as LaunchResult);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    }
   });
 });
 
@@ -1458,6 +1551,24 @@ describe('the launch IPC', () => {
     expect(fake.previewWorktree).toHaveBeenCalledOnce();
     expect(fake.worktreeAuthority).toHaveBeenCalledOnce();
     expect(fake.reacquireWorktree).toHaveBeenCalledOnce();
+  });
+
+  it('passes on the taking of a background task, and nothing with any value but true', async () => {
+    const fake = { ...launcher(), previewWorktree: vi.fn(async () => ({ kind: 'ok', value: true })) };
+    registerFactoryLaunchHandlers(fake as unknown as FactoryLauncher, () => window, () => true);
+    const opening = { ask_id: 'ask_1', opened_seq: 7, work_item_id: WORK_ITEM_ID, flow_agent: 'review', take_background: true };
+    const worktree = { workItemId: WORK_ITEM_ID, flowAgent: 'review', expectedHolder: AGENT, takeBackground: true };
+    await call(IPC.FACTORY_WORKTREE_PREVIEW, fromTop, opening);
+    expect(fake.previewWorktree).toHaveBeenCalledExactlyOnceWith(opening);
+    await call(IPC.FACTORY_LAUNCH, fromTop, 'ask_1', undefined, { expectedOpenedSeq: 7, worktree });
+    expect(fake.launch).toHaveBeenCalledExactlyOnceWith('ask_1', undefined, { expectedOpenedSeq: 7, worktree });
+    for (const bad of [false, null, 'true', 1]) {
+      expect(await call(IPC.FACTORY_WORKTREE_PREVIEW, fromTop, { ...opening, take_background: bad })).toEqual(WORKTREE_INVALID_REQUEST);
+      expect(await call(IPC.FACTORY_LAUNCH, fromTop, 'ask_1', undefined, { expectedOpenedSeq: 7, worktree: { ...worktree, takeBackground: bad } }))
+        .toEqual({ ok: false, refusal: { code: 'not_main_frame' } });
+    }
+    expect(fake.previewWorktree).toHaveBeenCalledOnce();
+    expect(fake.launch).toHaveBeenCalledOnce();
   });
 
   it('passes an engine launch that names its work item by its canonical ID, and launches nothing for another spelling', async () => {

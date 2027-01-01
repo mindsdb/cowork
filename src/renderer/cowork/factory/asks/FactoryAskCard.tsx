@@ -3,12 +3,14 @@ import { createPortal } from 'react-dom';
 import { ChevronDown, MessageCircle } from 'lucide-react';
 import { currentLocale, useTranslation } from '../../../lib/i18n';
 import { isAntonRefusal, type FactoryAgentInfo, type LaunchResult } from '../../../../shared/factory-launch';
+import { waitsInQueue } from '../../../../shared/factory-queued-start';
 import { claudeEffortLevels, keepClaudeAlias, resolveClaudeAlias, startHarnessPath, type StartCatalog } from '../start/StartPicks';
 import { harnessName } from '../harness/harnessName';
 import type { LaunchOpening } from '../start/firstStart';
 import { FailedRepositories } from '../start/FailedRepositories';
 import { startEndOf, startFailed as startEndFailed, startWaits as startEndWaits } from '../start/handoffStart';
 import { ProposalStart, type ProposalRecovery, type AnswerAsk } from '../start/ProposalStart';
+import { CancelQueuedStart, EndQueueHolder, queueWords, useCancelQueuedStart } from '../start/QueueLine';
 import { endAsksForStart, endReadsSettings, startEndLine } from '../start/startEndWords';
 import { startWaitsOnPerson, useKeptStartPick, useStartRecord } from '../start/startRecord';
 import { useRepositoryRemoval } from '../start/useRepositoryRemoval';
@@ -201,6 +203,13 @@ function claimAnnouncement(ask: FactoryAsk, minute: boolean): 'minute' | 'opened
   if (entry.opened) return null;
   entry.opened = true;
   return 'opened';
+}
+
+/* Makes the ask's opening due again, for one whose Start waits by itself: it
+   says so once more when it needs the person. */
+function unclaimAnnouncement(ask: FactoryAsk): void {
+  const entry = ask.announcementState ?? standaloneAnnouncements.get(ask);
+  if (entry) entry.opened = false;
 }
 
 /* A withdrawn ask's label, by the reason the sidecar wrote. The keys include
@@ -1061,10 +1070,11 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
         projectId={startAsk.auto_start_hold_personal_row ? null : startAsk.project_id} /> : null;
   /* The kind-specific hold already explains an own-login reopen. Other
      launch failures keep their refusal, including an Anton suggestion
-     over a kind row that still uses MindsHub. */
+     over a kind row that still uses MindsHub. A queued Start came after
+     that failure and says what it waits on itself. */
   /* A Send back's redo that an extra folder stopped says so in its own red
      card beside the note (SentBackCards). */
-  const launchNote = open && ask.kind === 'next_agent' && isOneOf(ASK_REOPEN_REASONS, ask.launch_failure_reason)
+  const launchNote = open && ask.kind === 'next_agent' && !ask.queued_start && isOneOf(ASK_REOPEN_REASONS, ask.launch_failure_reason)
     && !(autoHold && ask.launch_failure_reason === 'own_login_changed') && !folderStoppedRedo(ask)
     ? <LaunchRefusalNote agent={kind} harness={ask.proposal?.harness} projectId={ask.project_id}
       refusal={{ code: 'launch_failed', reason: ask.launch_failure_reason }} /> : null;
@@ -1433,8 +1443,10 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
   const endedStart = startEnd && !handoff?.sent_back && startEndFailed(startEnd) ? startEnd : null;
   const startedAgent = proposal ? t('writers.' + proposal.proposal.flow_agent, { ns: 'factoryLibrary' }) : kind;
   /* Whose need the ask is: the agent that didn't start, once its start ended,
-     as the stage row names it. */
-  const needer = startEnd && !handoff?.sent_back && !startEndWaits(startEnd) ? startedAgent : agent;
+     as the stage row names it, or whose queue needs them. */
+  const needer = (startEnd && !handoff?.sent_back && !startEndWaits(startEnd)) || ask.queued_start ? startedAgent : agent;
+  /* Cancel on the Start that waits for its folder. */
+  const queuedCancel = useCancelQueuedStart(ask, startedAgent);
   /* The live region gets its words from here, not from state, so an
      announcement never re-renders the card. Its words follow the agent the
      ask waits on, which a start that ended after the opening changes. A
@@ -1442,6 +1454,9 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
   useEffect(() => {
     if (!open || !announce) {
       announced.current = null;
+    } else if (waitsInQueue(ask)) {
+      announced.current = null;
+      unclaimAnnouncement(ask);
     } else {
       /* Once More time moves the deadline, the minute warning no longer
          holds: each copy clears its own, whichever copy gave it. */
@@ -1496,8 +1511,8 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
      in its one-line plan, and in a row, which shows it beside its buttons
      and again at the end of its Details' subtitle. */
   const startRunning = startRecord?.state.kind === 'running';
-  const tag = autoTagKind(ask, workItemMode, startRunning ? keptPick && 'running'
-    : keptPick || (startRecord && startWaitsOnPerson(startRecord)) ? 'ended' : null);
+  const tag = autoTagKind(ask, workItemMode, startRunning ? keptPick && 'running' : waitsInQueue(ask) ? 'running'
+    : keptPick || ask.queued_start || (startRecord && startWaitsOnPerson(startRecord)) ? 'ended' : null);
   const subtitle = tag ? <TaggedLine kind={tag}><span>{line}</span></TaggedLine> : line;
   /* A plan card shows the plan under its question with its line breaks: the
      plan as the agent wrote it, or the summary when the ask carries no plan. */
@@ -1950,8 +1965,15 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
     /* A Send back's redo says "Sent back" in the row's narrow kind column,
        and its Start names the agent ("Start Plan again"); its card and
        Details keep the whole "Plan's draft is sent back". */
+    /* A queued Start says what it waits on. One that waits by itself names its
+       agent, and one that needs the person asks for the Start again. */
+    const queue = open && proposalShown ? ask.queued_start ?? null : null;
+    const queueShown = errorMessage === null ? queue : null;
+    const queueWaits = queueShown !== null && waitsInQueue(ask);
+    const queueLine = queueShown && queueWords(queueShown, startedAgent, (keptPick ?? ask.proposal)?.harness, t);
     const rowKind = errorMessage !== null ? t('asks.rows.error')
-      : handoff?.sent_back && headings.next ? t(workWordKey('sent_back'), { ns: 'factoryInbox' })
+      : queueWaits ? startedAgent
+      : handoff?.sent_back && headings.next && !queueShown ? t(workWordKey('sent_back'), { ns: 'factoryInbox' })
         : headings.next ?? (ask.kind === 'sign_off' ? t('asks.kinds.sign_off') : kind);
     /* A Claude Code agent's own plan and question name their tool in the
        summary, so the row says what is ready, or asks the question. */
@@ -1967,12 +1989,12 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
        Cowork's words what happens next, from the agent's name and the note
        the user sent it back with. It never shows the hand-off's summary,
        whose words and page ids are the agent's; Details keeps it whole. */
-    const sentBackRow = Boolean(handoff?.sent_back) && proposalShown;
+    const sentBackRow = Boolean(handoff?.sent_back) && proposalShown && !queueShown;
     const redoAgent = sentBackRow && proposal ? t('writers.' + proposal.proposal.flow_agent, { ns: 'factoryLibrary' }) : null;
     const sentBackLine = redoAgent === null ? null : sentBackNote ? t('handoff.sentBackLine', { agent: redoAgent, note: sentBackNote })
       : t('handoff.sentBackLineNoNote', { agent: redoAgent });
-    const rowText: ReactNode = errorMessage ?? sentBackLine ?? grantLine ?? repositoryLine ?? antonHeading ?? oneLine(hookLine ?? detailsText ?? asked ?? summary);
-    const rowTitle = errorMessage ?? sentBackLine ?? (ask.kind === 'permission' && headings.grant ? undefined
+    const rowText: ReactNode = errorMessage ?? queueLine?.text ?? sentBackLine ?? grantLine ?? repositoryLine ?? antonHeading ?? oneLine(hookLine ?? detailsText ?? asked ?? summary);
+    const rowTitle = errorMessage ?? queueLine?.text ?? sentBackLine ?? (ask.kind === 'permission' && headings.grant ? undefined
       : repositoryLine ?? antonHeading ?? oneLineText(hookLine ?? detailsText ?? asked ?? summary));
     /* An error's Details opens where its failure and Retry show: a Start's
        on the Before tab, and an answer's beside the answer. A Start that
@@ -2062,7 +2084,7 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
       || (endedStart !== null && startState !== null && startState.unread) || (ask.state === 'answered' && !recovery);
     const startLabel = startEnd && !endAsksForStart(startEnd) ? t('asks.rows.retry') : handoff?.sent_back ? t('handoff.startAgain', { agent: startedAgent }) : undefined;
     const retryStart = endedStart === null || endStands ? null
-      : retryInDetails ? <Button size="sm" onClick={openDetails}>{t('asks.rows.retry')}</Button>
+      : retryInDetails ? <Button key="retry" size="sm" onClick={openDetails}>{t('asks.rows.retry')}</Button>
       : startOff ? null : <RowStartButton key="start" state={startState} content={detailsContent} onReview={reviewStart} label={startLabel} />;
     const gitFailures = startEnd?.kind === 'refused' && startEnd.refusal.code === 'branch_refused' && startEnd.refusal.refusal.error === 'git_failed'
       ? startEnd.refusal.refusal.failures : null;
@@ -2075,7 +2097,25 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
       {endReason ?? needNote}
       {gitFailures && <FailedRepositories failures={gitFailures} removal={removal} />}
     </> : null;
-    const answers = endedStart ? retryStart : errorMessage !== null
+    /* While another agent still works in the folder, the row says that its
+       Start waits for that agent, as the card does, unless Auto's own start
+       already says so. */
+    const offerNote = !queue && errorMessage === null && proposalShown && !startOff && !(startEnd && startEndWaits(startEnd))
+      ? startState?.queueOffer ?? null : null;
+    const queueDetail = queueLine?.detail ?? offerNote;
+    const queueNote = queueDetail || queuedCancel.line ? <>
+      {queueDetail && <p className="factory-ask-row__queue">{queueDetail}</p>}
+      {queuedCancel.line && <p className="factory-ask-row__queue" role="status">{queuedCancel.line}</p>}
+    </> : null;
+    const cancelQueue = queue && <CancelQueuedStart key="cancel" queued={queuedCancel} />;
+    /* A launch that held on warnings alone goes past them, as the card's Start does. */
+    const warned = queue?.hold?.checks.length && queue.hold.checks.every(check => check.level === 'warning');
+    const answers = endedStart ? [retryStart, cancelQueue] : queueShown ? [
+      queueShown.waits_on === 'end_agent' && <EndQueueHolder key="end" queue={queueShown} />,
+      !queueWaits && queueShown.waits_on !== 'end_agent' && !startOff && <RowStartButton key="start" state={startState} content={detailsContent} onReview={reviewStart}
+        label={warned ? t('launch.startAnyway') : startLabel} />,
+      cancelQueue,
+    ] : errorMessage !== null
       ? (resend ? <Button size="sm" onClick={() => { if (lastAnswer.current) answerAgain(lastAnswer.current); }}>{t('asks.rows.retry')}</Button>
         : !failedAnswer && !failedStart?.antonRefusal && <Button size="sm" onClick={openDetails}>{t('asks.rows.retry')}</Button>)
       : [
@@ -2097,7 +2137,7 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
     /* The note that says what Allow lets Codex do, and the line under the
        row that says why the answers are off, show in place of a Claude Code
        plan's input state. */
-    const rowNote = errorMessage !== null ? endedStart && startOff && !retryInDetails ? <StartOffNote /> : null : startOff ? <StartOffNote />
+    const rowNote = queueWaits ? null : errorMessage !== null ? endedStart && startOff && !retryInDetails ? <StartOffNote /> : null : startOff ? <StartOffNote />
       /* A redo waits on its Start, so it shows no state, such as its closed sign-off's Answered. */
       : status !== 'open' && !sentBackRow ? <span className="factory-ask-row__state">{t(terminalInDetails ? 'asks.rows.terminalTab' : 'asks.states.' + status)}</span>
       : sandboxNote ? <Tooltip content={sandboxNote} side="top" align="start" className="break-words">
@@ -2129,12 +2169,13 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
       {stageLine?.under && createPortal(nextNotes(nextStartId), stageLine.under)}
     </div> : <>
       <AskRow tone={errorMessage !== null ? 'error' : 'ask'}
-        icon={<AskRowIcon kind={ask.kind} tone={errorMessage !== null ? 'error' : 'ask'} pageQuestion={pageQuestion} sentBack={sentBackRow} />}
+        icon={<AskRowIcon kind={ask.kind} tone={errorMessage !== null ? 'error' : 'ask'} pageQuestion={pageQuestion} sentBack={sentBackRow} waits={queueWaits} />}
         kind={rowKind} text={rowText} label={rowLabel} title={rowTitle} description={estimate} note={<>{tag && <AutoTag kind={tag} />}{rowNote}</>}
         reason={errorMessage === null ? repositoryReason ?? undefined : undefined}
-        supplement={heldLine || autoHold || endNote ? <>{heldLine}{autoHold}{endNote}</> : undefined} actions={rowActions} actionsDescribedBy={describedBy} folding={folding} onDetails={repositoryAdd ? undefined : openDetails} rowRef={rowElement} onKeyDown={rowKey}
+        supplement={heldLine || autoHold || endNote || queueNote ? <>{heldLine}{queueNote}{autoHold}{endNote}</> : undefined} actions={rowActions} actionsDescribedBy={describedBy} folding={folding} onDetails={repositoryAdd ? undefined : openDetails} rowRef={rowElement} onKeyDown={rowKey}
         data={{ ...cardIdentity, 'data-factory-ask-kind': ask.kind, 'data-plan-row': ask.kind === 'plan_review' || estimate ? '' : undefined,
-          'data-tagged': tag ? '' : undefined, 'data-start-ended': endNote ? '' : undefined, 'data-sent-back': sentBackRow ? '' : undefined }}
+          'data-tagged': tag ? '' : undefined, 'data-start-ended': endNote ? '' : undefined, 'data-sent-back': sentBackRow ? '' : undefined,
+          'data-queue': queueWaits ? 'waits' : queueShown || offerNote ? 'asks' : undefined }}
         live={<div ref={liveRegion} role="status" aria-live="polite" className="sr-only" />}>
         {answers}
       </AskRow>

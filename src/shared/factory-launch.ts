@@ -20,6 +20,7 @@ import {
   type RelaunchIntent, type RelaunchRefusal,
 } from './factory-contract';
 import type { LaunchCheck, LaunchCheckContext } from './factory-launch-checks';
+import type { CancelQueuedStartResult, QueuedStartChange } from './factory-queued-start';
 import type { PermissionReading, PermissionReadRequest } from './factory-permission';
 
 /* A refusal header's value, which the sidecar percent-encodes with
@@ -78,6 +79,10 @@ export type LaunchAnswer = FactoryProposalStart & {
   readonly coordinator_proposal?: CoordinatorProposalLink;
   readonly by_auto?: true;
   readonly by_send_back?: true;
+  /* Desktop main's own: the queued Start this go uses up (QueuedStart's
+     queued_at), on the stored click it sends back. The sidecar records the go
+     only while that queue stands and the folder is free. */
+  readonly queued_at?: string;
 };
 
 export interface LaunchOptions {
@@ -733,6 +738,13 @@ export interface FactoryLaunchBridge {
   /* The asks whose start runs now, which a window that reloads reads back.
      Absent on an older preload. */
   runningStarts?(): Promise<readonly string[]>;
+  /* Cancels the ask's queued Start that `queuedAt` names, one that desktop
+     main is already preparing included. Absent on an older preload, which
+     starts no queued ask, so the window queues only when this is here. */
+  cancelQueuedStart?(askId: string, queuedAt: string): Promise<CancelQueuedStartResult>;
+  /* A queued Start that desktop main began or ended. Returns its
+     unsubscribe. */
+  onQueuedStart?(callback: (change: QueuedStartChange) => void): () => void;
   /* Whether the work item's branch name is free in each of its repositories,
      asked while the next-agent ask shows. An older shell answers
      `unavailable`. */

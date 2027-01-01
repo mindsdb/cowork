@@ -665,6 +665,8 @@ interface HostedStartProps extends StartCatalog {
     shownChecks: ShownChecks, codexCheckouts?: readonly CodexCheckout[]) => Promise<LaunchResult | null>;
   /* The checks ask for something Start needs (StartState). */
   asks?: boolean;
+  /* What a click does while another agent works in the folder (StartState). */
+  queueOffer?: string | null;
   /* A hand-off's card in Details: the checks sit in the Before tab, and the
      picks, the first refusal's fix or Not now, Start and a ⋯ menu with the
      rest in the action row at the popup's foot. */
@@ -680,10 +682,13 @@ interface HostedStartProps extends StartCatalog {
    warning, or a launch warning the person hasn't gone past for this ask, waits
    for their confirmation. The row doesn't list the warnings, so its Start
    opens the checks instead of starting. `asks`: the card asks for
-   something Start needs, such as a repository, which is no refusal. */
+   something Start needs, such as a repository, which is no refusal.
+   `queueOffer`: the sentence that says a click queues the start behind the
+   agent that still works in the folder. */
 export interface StartState {
   canStart: boolean;
   asks: boolean;
+  queueOffer: string | null;
   confirms: boolean;
   busy: boolean;
   refused: number;
@@ -730,7 +735,7 @@ function refusalFixes(refusals: ReadonlyMap<string, RefusalAction | null>): Refu
 
 export function HostedStartComposer({ projectId, repositories, agentFolder = null, agent, flowAgent, workKind, pick, onPick, ready, startOff, startable, claudeOnly = false,
   freezePick, approvedPick, children, summary, handoff, underStart, startLine, models, modelMeta,
-  failureMessage, onBegin, onStart, onPendingConfirmed, heldRefusal, heldError, starting, retries = false, accepted = NO_CHECKS, pastWarnings = false, onReread, settingsFixed = false, details, asks = false }: HostedStartProps) {
+  failureMessage, onBegin, onStart, onPendingConfirmed, heldRefusal, heldError, starting, retries = false, accepted = NO_CHECKS, pastWarnings = false, onReread, settingsFixed = false, details, asks = false, queueOffer = null }: HostedStartProps) {
   const { t } = useTranslation('factory');
   /* A change of harness waits for Codex's models, and Start waits for it. */
   const [switching, setSwitching] = useState(false);
@@ -761,8 +766,8 @@ export function HostedStartComposer({ projectId, repositories, agentFolder = nul
   const unread = start.checks?.some(check => check.code === 'sidecar_waiting') ?? false;
   const antonRefusal = refusal !== null && isAntonRefusal(refusal) ? refusal : null;
   useEffect(() => {
-    reportState({ canStart: startNow, asks, confirms, busy, refused, failed, unread, antonRefusal, settingsFixed });
-  }, [startNow, asks, confirms, busy, refused, failed, unread, antonRefusal, settingsFixed]);
+    reportState({ canStart: startNow, asks, queueOffer, confirms, busy, refused, failed, unread, antonRefusal, settingsFixed });
+  }, [startNow, asks, queueOffer, confirms, busy, refused, failed, unread, antonRefusal, settingsFixed]);
   // ⌘↵ from any control in the card starts the work; the card only catches the key as it bubbles.
   const startKey = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === 'Enter' && event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey

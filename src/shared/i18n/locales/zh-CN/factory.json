@@ -1970,6 +1970,19 @@
       "diverged": "你在 {repo} 中的分支有 PR 中没有的提交。请先推送或删除这些提交。"
     }
   },
+  "queuedStart": {
+    "group": "下一个代理的启动",
+    "offer": "“{holder}”仍在此文件夹中工作。待“{holder}”空闲后，“{agent}”会自动启动。",
+    "waits": "待“{holder}”空闲后启动",
+    "background": "“{holder}”留下了一个正在运行的任务",
+    "taskRuns": "{task} 仍在此文件夹中运行。",
+    "aTaskRuns": "仍有任务在此文件夹中运行。",
+    "cut": "“{holder}”的上一轮被中断",
+    "cutNext": "“{agent}”没有自动启动。请检查文件夹，然后点击“开始”。",
+    "otherAgent": "“{holder}”现在占用此文件夹",
+    "otherAgentNext": "“{agent}”没有自动启动。点击“开始”可在“{holder}”之后启动它。",
+    "cancelFailed": "Cowork 无法取消此次启动。请重试。"
+  },
   "records": {
     "title": "记录",
     "lead": "智能体做过的事、所用的时间和费用，以及 Cowork 保存的转录副本，都保存在这台 Mac 上。",

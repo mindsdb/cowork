@@ -1,6 +1,7 @@
 /* Snapshot fixtures for the Inbox's tests, in the shape cowork-server's
    `GET /api/v1/factory/state` answers. */
 import type { DraftPr } from '../../../../shared/factory-contract';
+import type { QueuedStart } from '../../../../shared/factory-queued-start';
 import type { FactoryAsk, KeptAsk } from '../asks/types';
 import type { WorkItem } from '../workItems';
 import type { InboxAgent, InboxSnapshot, InboxWorkItem } from './inboxModel';
@@ -63,6 +64,15 @@ export function ask(askId: string, fields: Partial<FactoryAsk> = {}): FactoryAsk
     summary: 'Run npm test?', questions: [], grant: null, secret: false, state: 'open', opened_at: minutesAgo(2),
     expires_at: null, sent_at: null, refused_at: null, answerable_in: ['inbox', 'tab'], decision: null,
     repeatedly_asking: false, repeatedly_asking_until: null, queue_blocked: false, ...fields,
+  };
+}
+
+/* A Start of the next agent that waits for Build's turn to end, as its open
+   ask's row carries it. */
+export function queuedStart(fields: Partial<QueuedStart> = {}): QueuedStart {
+  return {
+    queued_at: '2026-12-14T09:00:00.000000Z', click: { pick: { model: null, effort: null, ultracode: false }, start_line: null, warnings: [] }, waits_on: 'turn', holder: { session_id: 'build', flow_agent: 'build', name: 'build-12' },
+    task: null, hold: null, needs_you: false, ...fields,
   };
 }
 

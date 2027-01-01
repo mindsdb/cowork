@@ -14,15 +14,20 @@
  *   start the next stage is no such wait, so a stage the user signed off
  *   doesn't read Needs you while its hand-off waits.
  * - Stopped: its agent ended without a hand-off, and the ended card waits.
+ * - Finishing: the user signed the stage off, and the agent they signed off
+ *   still runs its turn, or its next one is on its way.
  * - Done: the user signed the stage off, as the sidecar says
- *   (InboxWorkItem.done_stage_session), whatever its agent still finishes.
+ *   (InboxWorkItem.done_stage_session). A background task its agent left
+ *   running doesn't hold the word.
  * - Working: an agent of the stage works, or its hand-off is under way.
- * - Stopped: anything else, such as an agent whose turn ended partway.
+ * - Idle: its newest agent is between turns, and can take another.
+ * - Stopped: anything else, such as an agent that stopped or failed partway.
  *
- * An agent reads Needs you, Working, Done or Stopped. One that doesn't run a
- * turn is Done once its stage or its part is, and Stopped before that, so
+ * An agent reads Needs you, Working, Done, Idle or Stopped. One that doesn't
+ * run a turn is Done once its stage or its part is. Before that it is Idle
+ * between turns, since it can take another, and Stopped once it ended, so
  * finished work and stuck work never read the same. An earlier attempt whose
- * work a later one did again is Stopped: its own work was never accepted. A
+ * work a later one did again is never Done: its own work was never accepted. A
  * session has no stage: between turns it is Done once its report arrived, and
  * Needs you until then, since only the user's next message or press moves it.
  */
@@ -32,7 +37,7 @@ import { agentPart, buildsAPart, newestAgentOfStep, workItemAgents } from '../..
 import { holdsAgent, isEndedCard, type AskKind, type FactoryAsk } from '../asks/types';
 import { flowFor } from '../flow';
 import type { DotState } from '../parts/StateDot';
-import { agentWorks, type InboxAgent, type InboxEntry, type InboxSnapshot } from './inboxModel';
+import { agentRuns, agentWorks, type InboxAgent, type InboxEntry, type InboxSnapshot } from './inboxModel';
 
 type AgentIds = Pick<InboxAgent, 'session_id' | 'project_id'>;
 
@@ -40,10 +45,17 @@ type AgentIds = Pick<InboxAgent, 'session_id' | 'project_id'>;
    say whether a later attempt replaced it. */
 export type AgentPlace = Pick<InboxEntry, 'item' | 'agents'>;
 
-/* `idle` is the coordinator's alone: it runs no stage, so between turns it
-   is neither done nor stopped. */
+/* `idle` is between turns with work left: an agent, the stage it runs, and the
+   coordinator, which runs no stage. */
 export type AgentWork = 'needs_you' | 'working' | 'stopped' | 'done' | 'idle';
-export type StageState = Exclude<AgentWork, 'idle'> | 'sent_back' | 'not_started';
+/* `finishing` is a stage's alone: its agent reads Working meanwhile. */
+export type StageState = AgentWork | 'finishing' | 'sent_back' | 'not_started';
+
+/* Whether the user's sign-off is behind the stage, so nothing names a step it
+   is at: it is done, or its signed-off agent still finishes its turn. */
+export function stageSignedOff(state: StageState): boolean {
+  return state === 'done' || state === 'finishing';
+}
 
 /* The word for each state: a key of the `factoryInbox` catalog. */
 export function workWordKey(state: AgentWork | StageState): string {
@@ -51,7 +63,7 @@ export function workWordKey(state: AgentWork | StageState): string {
 }
 
 const WORK_DOTS: Readonly<Record<AgentWork | StageState, DotState>> = {
-  needs_you: 'needs_you', working: 'working', stopped: 'stopped', done: 'done', idle: 'idle', sent_back: 'needs_you', not_started: 'idle',
+  needs_you: 'needs_you', working: 'working', finishing: 'working', stopped: 'stopped', done: 'done', idle: 'idle', sent_back: 'needs_you', not_started: 'idle',
 };
 
 /* A state's dot. A failed agent reads Stopped and keeps Failed's red dot. */
@@ -138,6 +150,18 @@ function needsUser(agent: InboxAgent, asks: readonly FactoryAsk[]): boolean {
     || !agentWorks(agent) && !!(signOffAsk(asks, agent) ?? agentAsk(asks, agent));
 }
 
+/* Whether the agent runs a turn now, or the text that starts its next one is
+   on its way. A background task or a wakeup of its own alone is neither. */
+function runsOn(agent: InboxAgent): boolean {
+  return agentRuns(agent) || agent.state === 'idle' && agent.text_on_its_way;
+}
+
+/* Whether an agent that runs no turn can take another: it neither ended nor
+   stopped partway. */
+function betweenTurns(agent: InboxAgent): boolean {
+  return agent.group !== 'stopped' && agent.group !== 'ended' && agent.state !== 'failed';
+}
+
 /** The state of `stage`, one of the agents of the work item's kind's flow
     (flowFor). `entry.asks` are its open blocking asks, oldest first. */
 export function stageState(entry: Pick<InboxEntry, 'item' | 'agents' | 'asks'>, stage: FlowAgent): StageState {
@@ -155,10 +179,12 @@ export function stageState(entry: Pick<InboxEntry, 'item' | 'agents' | 'asks'>, 
   if (asked) return 'needs_you';
   const newest = newestAgentOfStep(item, agents);
   if (newest && endedAsk(asks, newest)) return 'stopped';
+  if (agents.some(agent => agent.session_id === item.done_stage_session && runsOn(agent))) return 'finishing';
   if (item.done_stage_session !== null) return 'done';
   if (own.some(agentWorks) || item.handoff_under_way) return 'working';
   /* No agent has run the stage yet, and what is open is the user's Start. */
-  return own.length === 0 && asks.length > 0 ? 'needs_you' : 'stopped';
+  if (own.length === 0 && asks.length > 0) return 'needs_you';
+  return newest && betweenTurns(newest) ? 'idle' : 'stopped';
 }
 
 /* Whether the part or the stage an agent ran is finished, by that agent: an
@@ -233,12 +259,13 @@ export function agentWork(agent: InboxAgent, place: AgentPlace | null, asks: rea
   const ended = agent.group === 'ended';
   if (agent.flow_agent === 'coordinator') return ended ? 'done' : 'idle';
   if (agent.flow_agent === 'sub_session') return ended || agent.sub_session_report?.arrived_at ? 'done' : 'needs_you';
-  if (!place) return ended ? 'done' : 'stopped';
+  if (!place) return ended ? 'done' : 'idle';
   if (wasSentBack(agent, place, asks)) return 'stopped';
   if (finished(agent, place)) return 'done';
   /* The user's answer is on its way to the stage's newest agent, which starts its next turn. */
   const next = !ended && place.item.handoff_under_way && newestAgentOfStep(place.item, place.agents)?.session_id === agent.session_id;
-  return next ? 'working' : 'stopped';
+  if (next) return 'working';
+  return ended ? 'stopped' : 'idle';
 }
 
 /** Whether the agent's work is what an open redo sends back, so its row says

@@ -327,6 +327,7 @@
   "workStates": {
     "needs_you": "Te necesita",
     "working": "Trabajando",
+    "finishing": "Terminando",
     "stopped": "Detenido",
     "done": "Hecho",
     "idle": "Inactivo",
@@ -356,6 +357,8 @@
       "done": "{agent} hecho",
       "needs_you": "{agent} te necesita",
       "working": "{agent} trabajando",
+      "finishing": "{agent} terminando",
+      "idle": "{agent} inactivo",
       "stopped": "{agent} detenido",
       "sent_back": "{agent} devuelto",
       "not_started": "{agent} a continuación"

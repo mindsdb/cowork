@@ -3,6 +3,14 @@ import {
   countOpenFactoryAsks, isCodexTabQuestion, isCoordinatorRequest, isFactoryNotificationEvent, isFactoryNotificationSnapshot, isRemindedLater,
   remindedWorkItemIds, type NotificationAsk,
 } from './factory-notifications';
+import type { QueuedStart } from './factory-queued-start';
+
+/* A Start the user clicked while Build still worked in its folder. */
+const QUEUED: QueuedStart = {
+  queued_at: '2026-12-14T09:00:00Z', click: { pick: { model: null, effort: null, ultracode: false }, start_line: null, warnings: [] },
+  waits_on: 'turn', holder: { session_id: 'build', flow_agent: 'build', name: 'build-12' },
+  task: null, hold: null, needs_you: false,
+};
 
 describe('the Factory open-ask count', () => {
   it('counts each open card once across work items and coordinators', () => {
@@ -28,6 +36,13 @@ describe('the Factory open-ask count', () => {
     ];
     expect(countOpenFactoryAsks(asks, [], reminded)).toBe(2);
     expect(countOpenFactoryAsks(asks, [])).toBe(3);
+  });
+
+  it('leaves out a next agent whose Start waits by itself for its folder, and counts it again once it needs the user', () => {
+    const next = { ask_id: 'next', kind: 'next_agent', state: 'open', work_item_id: 'w1' };
+    expect(countOpenFactoryAsks([{ ...next, queued_start: QUEUED }], [])).toBe(0);
+    expect(countOpenFactoryAsks([{ ...next, queued_start: { ...QUEUED, waits_on: 'cut', needs_you: true } }], [])).toBe(1);
+    expect(countOpenFactoryAsks([{ ...next, queued_start: null }], [])).toBe(1);
   });
 
   /* The snapshot keeps a reminder that came due until the sidecar releases
@@ -98,6 +113,10 @@ describe('the desktop Factory wire contract', () => {
     expect(isFactoryNotificationSnapshot({ ...snapshot, future: 3 })).toBe(true);
     const antonAsk = { ...snapshot.open_asks[0], source: 'anton_stream', harness: 'anton' };
     expect(isFactoryNotificationSnapshot({ ...snapshot, open_asks: [antonAsk] })).toBe(true);
+    /* The queue of a next agent's Start, from a sidecar that keeps one. */
+    const queued = (queued_start: unknown) => isFactoryNotificationSnapshot({ ...snapshot, open_asks: [{ ...snapshot.open_asks[0], kind: 'next_agent', queued_start }] });
+    expect([queued(QUEUED), queued(null), queued(undefined)]).toEqual([true, true, true]);
+    expect([queued({ ...QUEUED, waits_on: 'a_later_wait' }), queued({ ...QUEUED, needs_you: undefined }), queued('queued')]).toEqual([false, false, false]);
     /* The steps a plan's banner reads, on the work item and on each part. */
     const stepped = { id: 'w', title: 'Repair', flow_step: 'review', agent_step: 'fix_plan',
       parts: [{ label: 'parser', state: 'running', session_id: 's', agent_step: 'fix_plan' }, { label: 'docs', state: 'proposed', session_id: null }] };

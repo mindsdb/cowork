@@ -5,12 +5,14 @@ import {
   ERROR_SKILL_SOURCE_HEADER, GO_CHECK_PATH, LAUNCH_EXTRA_FOLDERS_MAX, NEWEST_LAUNCH_SEQ_HEADER, PLUGIN_SKILL_FILES_MAX, NO_CLAUDE_TRUST, RELAUNCH_REFUSALS, type TrayReopenRequest, type FlowAgent, type GoCheckAnswer, type GoCheckPick, type RelaunchRequest, type ClaudeRelaunchAnswer, type CodexRelaunchAnswer,
   type RestorableTab,
 } from '../../shared/factory-contract';
-import type { RelaunchNoReason, ResumeFailure, ResumeResult } from '../../shared/factory-launch';
+import type { LaunchAnswer, RelaunchNoReason, ResumeFailure, ResumeResult } from '../../shared/factory-launch';
+import type { ReadyQueuedStart } from '../../shared/factory-queued-start';
 import { FACTORY_SIGNED_IN_HEADER, WINDOW_PROOF_HEADER } from '../../shared/server-launch';
 import { UI_LOCALE_HEADER } from '../../shared/i18n/locales';
 import { WORKTREE_RECORDS_DELETED, WORKTREE_UNREACHABLE, type WorktreeOpening } from '../../shared/factory-worktree';
 import {
-  createLaunchClient, parseGoCheckAnswer, parseRelaunchAnswer, parseRestorableTabs, relaunchNoReason, reportMissingTranscript, sidecarTakesConfigDir, type SidecarTarget,
+  createLaunchClient, createQueuedStartClient, parseGoCheckAnswer, parseRelaunchAnswer, parseRestorableTabs, relaunchNoReason, reportMissingTranscript,
+  sidecarTakesConfigDir, type SidecarTarget,
 } from './launch-client';
 
 const SESSION = '3b2f6a9e-1c44-4d5e-9e8a-6f0b2a1c7d55';
@@ -1597,5 +1599,97 @@ describe('the Codex home a spawn record names', () => {
     const root = platform === 'win32' ? 'C:\\' : '/';
     expect(sidecarTakesConfigDir(root + 'a'.repeat(CODEX_HOME_MAX_CHARS - root.length), platform)).toBe(true);
     expect(sidecarTakesConfigDir(root + 'a'.repeat(CODEX_HOME_MAX_CHARS - root.length + 1), platform)).toBe(false);
+  });
+});
+
+describe('the queued Starts', () => {
+  const QUEUED_AT = '2026-12-30T15:04:05.123456+00:00';
+  const stored: LaunchAnswer = { decision: 'start', opened_seq: 7, pick: { model: null, effort: null, ultracode: false }, memory_level: null };
+  const click: LaunchAnswer = { ...stored, queued_at: QUEUED_AT };
+  const ready: ReadyQueuedStart = {
+    ask_id: 'ask_1', queued_at: QUEUED_AT, project_id: 'proj_alpha', work_item_id: '00000012-0000-4000-8000-000000000012', work_kind: 'feature',
+    flow_agent: 'review', part_label: null, answer: stored,
+    accepted: { acknowledged_warnings: [], skill_warning_revision: null, codex_checkouts: [], check_context: null },
+    branch_name: null, ui_locale: null, expected_holder: SESSION,
+  };
+  const hold = { code: 'checks', go: null, reason: null, checks: [{ code: 'claude_login', level: 'warning' }] } as never;
+  const refusedConnection = Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED', message: 'connect ECONNREFUSED' } });
+
+  function queued(answer: () => Response | Promise<Response>, sidecar: () => SidecarTarget | null = () => TARGET) {
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => answer());
+    return { fetch, api: createQueuedStartClient({ fetch, sidecar, callTimeoutMs: 50 }) };
+  }
+
+  it('reads the list with the window proof and the signed-in account, without the rows it can’t read', async () => {
+    const { fetch, api } = queued(() => json(200, { ready: [{ ...ready, holder_session_id: SESSION }, { ...ready, queued_at: null }, 'ask_2'], waiting: 2 }));
+    const list = await api.list();
+    expect(list?.ready.map(row => row.ask_id)).toEqual(['ask_1']);
+    expect(list?.waiting).toBe(2);
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(TARGET.origin + '/api/v1/factory/queued-starts', expect.objectContaining({
+      method: 'GET', redirect: 'error', headers: { ...TARGET.headers, [FACTORY_SIGNED_IN_HEADER]: '1' },
+    }));
+  });
+
+  it.each([[500, { ready: [], waiting: 0 }], [200, { ready: {}, waiting: 0 }], [200, { ready: [] }]])('reads no list from a %i with %j', async (status, body) => {
+    expect(await queued(() => json(status, body)).api.list()).toBeNull();
+  });
+
+  it('posts the stored click to the ask’s answer route as the window does, an odd id encoded', async () => {
+    const { fetch, api } = queued(() => json(200, {}));
+    expect(await api.answer('ask_1', click)).toEqual({ kind: 'recorded' });
+    expect(fetch).toHaveBeenLastCalledWith(TARGET.origin + '/api/v1/factory/asks/ask_1/answer', expect.objectContaining({
+      method: 'POST', body: JSON.stringify(click), headers: expect.objectContaining({ [FACTORY_SIGNED_IN_HEADER]: '1', 'Content-Type': 'application/json' }),
+    }));
+    await api.answer('ask:1/é', click);
+    expect(fetch.mock.lastCall?.[0]).toBe(
+      `${TARGET.origin}/api/v1/factory/asks/~${Buffer.from('ask:1/é', 'utf8').toString('base64url')}/answer?id_encoding=base64url`);
+  });
+
+  it.each([
+    [409, { reason: 'queue_waits' }, { code: 'worktree_busy' }],
+    [409, { reason: 'queue_changed' }, { code: 'go_refused', go: 'go_changed' }],
+    [409, { reason: 'go_changed' }, { code: 'go_refused', go: 'go_changed' }],
+    [409, { reason: 'code_worktree_unavailable' }, { code: 'launch_failed', reason: 'agent_writes_code' }],
+    [409, { reason: 'sign_off_required' }, { code: 'start_answer_refused', reason: 'ask_changed' }],
+    [422, { detail: 'codex_start_line_shell' }, { code: 'launch_failed', reason: 'start_line_refused' }],
+    [404, { detail: 'ask_not_found' }, { code: 'start_answer_refused', reason: 'ask_changed' }],
+    [401, {}, { code: 'go_unanswered' }],
+  ])('reads a %i with %j as a click that recorded no go', async (status, body, refusal) => {
+    expect(await queued(() => json(status, body)).api.answer('ask_1', click)).toEqual({ kind: 'refused', refusal });
+  });
+
+  it('tells a click that never left from one whose answer was lost', async () => {
+    const unsent = { kind: 'refused', refusal: { code: 'go_unanswered' } };
+    expect(await queued(() => json(200, {}), () => null).api.answer('ask_1', click)).toEqual(unsent);
+    expect(await queued(() => Promise.reject(refusedConnection)).api.answer('ask_1', click)).toEqual(unsent);
+    expect(await queued(() => Promise.reject(new TypeError('terminated'))).api.answer('ask_1', click)).toEqual({ kind: 'unknown' });
+    expect(await queued(() => json(503, {})).api.answer('ask_1', click)).toEqual({ kind: 'unknown' });
+  });
+
+  it('puts the hold on the queue it read, and once more without its checks when the sidecar refuses them', async () => {
+    const { fetch, api } = queued(() => json(200, { held: true }));
+    expect(await api.hold('ask_1', QUEUED_AT, hold)).toBe('held');
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(TARGET.origin + '/api/v1/factory/asks/ask_1/queued-start/hold', expect.objectContaining({
+      method: 'PUT', body: JSON.stringify({ queued_at: QUEUED_AT, hold }),
+    }));
+    fetch.mockResolvedValueOnce(json(422, { detail: [] }));
+    expect(await api.hold('ask_1', QUEUED_AT, hold)).toBe('held');
+    expect(JSON.parse(String(fetch.mock.lastCall?.[1]?.body))).toEqual({ queued_at: QUEUED_AT, hold: { code: 'checks', go: null, reason: null, checks: [] } });
+    expect(await queued(() => json(409, { reason: 'queue_changed' })).api.hold('ask_1', QUEUED_AT, hold)).toBe('gone');
+    expect(await queued(() => json(500, {})).api.hold('ask_1', QUEUED_AT, hold)).toBe('failed');
+  });
+
+  it('cancels the queue its queued_at names, and tells a start that began from a Cancel that failed', async () => {
+    const { fetch, api } = queued(() => json(200, { canceled: true }));
+    expect(await api.cancel('ask_1', QUEUED_AT)).toEqual({ ok: true });
+    expect(fetch.mock.lastCall?.[1]?.method).toBe('DELETE');
+    const url = new URL(String(fetch.mock.lastCall?.[0]));
+    expect(url.pathname).toBe('/api/v1/factory/asks/ask_1/queued-start');
+    /* The offset's plus sign reaches the sidecar as one. */
+    expect(url.searchParams.get('queued_at')).toBe(QUEUED_AT);
+    expect(await queued(() => json(409, { reason: 'start_began' })).api.cancel('ask_1', QUEUED_AT)).toEqual({ ok: false, reason: 'began' });
+    for (const answer of [() => json(409, { reason: 'queue_changed' }), () => json(404, {}), () => Promise.reject(refusedConnection)]) {
+      expect(await queued(answer).api.cancel('ask_1', QUEUED_AT)).toEqual({ ok: false, reason: 'failed' });
+    }
   });
 });

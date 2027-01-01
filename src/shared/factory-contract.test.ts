@@ -430,6 +430,11 @@ import type { SkillAdaptation, SkillAdaptRequest, SkillUpdate } from '../rendere
 import { compareFactoryApiMarkers, FACTORY_API_MARKERS } from '../renderer/cowork/factory/factoryVersion';
 import { AGENT_STEPS, stepsFor } from '../renderer/cowork/factory/agentSteps';
 import { MIN_RECORDED_CODEX_VERSION } from './factory-cli';
+import {
+  QUEUED_GO_REFUSALS, QUEUED_START_HOLD_PATH, QUEUED_START_MARKER, QUEUED_START_PATH, QUEUED_START_WAITS, QUEUED_STARTS_PATH,
+  QUEUE_START_REFUSALS, parseQueuedStart, type QueuedStart, type QueuedStartAccepted, type QueuedStartHold, type QueuedStarts,
+  type QueueStartRequest, type ReadyQueuedStart,
+} from './factory-queued-start';
 
 /* A direct run that synced the checkout's .venv to the lock would put the
    locked Anton back under a running make dev sidecar. */
@@ -779,6 +784,7 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
     expectTypeOf<CoordinatorProposalLink>().toEqualTypeOf<{ readonly ask_id: string; readonly opened_seq: number }>();
     expectTypeOf<Omit<LaunchAnswer, keyof Extract<FactoryProposalAnswer, { decision: 'start' }>>>().toEqualTypeOf<{
       readonly start_line?: string; readonly coordinator_proposal?: CoordinatorProposalLink; readonly by_auto?: true; readonly by_send_back?: true;
+      readonly queued_at?: string;
     }>();
   });
 
@@ -3565,6 +3571,59 @@ describe('the factory launch contract with the sidecar', () => {
       'print(json.dumps(get_args(EventSource)))',
     ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
     expect(JSON.parse(output)).toEqual([...EVENT_SOURCES]);
+  }, 30_000);
+
+  /* A renamed wait, field or refusal would leave a queued Start waiting for
+     good, or show its ask as waiting on the user. */
+  it.skipIf(!sidecar)("matches the paired sidecar's queued Start, and reads its queue back", () => {
+    const accepted = {
+      acknowledged_warnings: [{ code: 'skill_missing', level: 'warning', detail: { skill: 'review' } }],
+      skill_warning_revision: 'r1', codex_checkouts: [], check_context: null,
+    } satisfies Omit<Required<QueuedStartAccepted>, 'acknowledged_warnings'> & { acknowledged_warnings: unknown[] };
+    const request = {
+      answer: { decision: 'start', opened_seq: 7, pick: { harness: 'claude_code', model: 'opus', effort: 'high' }, memory_level: 'normal' },
+      holder_session_id: 'build-1', accepted, branch_name: null, ui_locale: 'en',
+    } satisfies Record<keyof QueueStartRequest, unknown>;
+    const hold = { code: 'go_refused', go: 'sign_off_required', reason: null, checks: [] } satisfies QueuedStartHold;
+    const view = {
+      queued_at: '2027-01-01T12:00:00Z',
+      click: { pick: { harness: 'claude_code', launch_mode: null, model: 'opus', effort: 'high', ultracode: false }, start_line: 'Review it.', warnings: [] },
+      waits_on: 'background', holder: { session_id: 'build-1', flow_agent: 'build', name: 'Build' },
+      task: 'pnpm dev', hold, needs_you: true,
+    } satisfies QueuedStart;
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from typing import get_args',
+      'from cowork.factory import contract',
+      'from cowork.factory.ask_records import QueuedStartHold, QueuedStartView, QueuedStartWait',
+      'from cowork.factory.queued_starts import HoldRequest, QueuedStartAccepted, QueuedStarts, QueueStartRequest, ReadyQueuedStart',
+      'sent = json.load(sys.stdin)',
+      'request = QueueStartRequest.model_validate(sent["request"])',
+      'held = HoldRequest.model_validate({"queued_at": sent["view"]["queued_at"], "hold": sent["view"]["hold"]})',
+      'print(json.dumps({',
+      '  "paths": [contract.QUEUED_START_PATH, contract.QUEUED_START_HOLD_PATH, contract.FACTORY_QUEUED_STARTS_PATH],',
+      '  "waits": get_args(QueuedStartWait), "refusals": get_args(contract.QueueStartRefusal), "go": get_args(contract.QueuedGoRefusal),',
+      '  "ready": sorted(ReadyQueuedStart.model_fields), "starts": sorted(QueuedStarts.model_fields),',
+      '  "accepted": sorted(QueuedStartAccepted.model_fields), "holdFields": sorted(QueuedStartHold.model_fields),',
+      '  "request": request.model_dump(mode="json"), "hold": held.hold.model_dump(mode="json"),',
+      '  "view": QueuedStartView.model_validate(sent["view"]).model_dump(mode="json")}))',
+    ].join('\n')], { encoding: 'utf8', input: JSON.stringify({ request, view }) });
+    const ready = {
+      ask_id: 0, queued_at: 0, project_id: 0, work_item_id: 0, work_kind: 0, flow_agent: 0, part_label: 0, answer: 0, accepted: 0,
+      branch_name: 0, ui_locale: 0, expected_holder: 0,
+    } satisfies Record<keyof ReadyQueuedStart, 0>;
+    const served = JSON.parse(output);
+    expect(served).toMatchObject({
+      paths: [QUEUED_START_PATH, QUEUED_START_HOLD_PATH, QUEUED_STARTS_PATH],
+      waits: [...QUEUED_START_WAITS], refusals: [...QUEUE_START_REFUSALS], go: [...QUEUED_GO_REFUSALS],
+      // The sidecar also lists the agent the click's card showed.
+      ready: [...Object.keys(ready), 'holder_session_id'].sort(),
+      starts: Object.keys({ ready: 0, waiting: 0 } satisfies Record<keyof QueuedStarts, 0>).sort(),
+      accepted: Object.keys(accepted).sort(), holdFields: Object.keys(hold).sort(), hold,
+    });
+    expect(served.request).toEqual(request);
+    expect(parseQueuedStart(served.view)).toEqual(view);
+    expect(FACTORY_API_MARKERS).toContain(QUEUED_START_MARKER);
   }, 30_000);
 
   /* A header or source renamed on one side records every Inbox answer to

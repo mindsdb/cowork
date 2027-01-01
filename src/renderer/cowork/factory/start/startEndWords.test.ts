@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { BranchRefusal } from '../../../../shared/factory-branch';
 import { LAUNCH_REFUSAL_CODES, type LaunchRefusal } from '../../../../shared/factory-launch';
+import type { QueuedStartHold } from '../../../../shared/factory-queued-start';
 import { sharedTranslator } from '../../../lib/i18n';
 import type { StartEnd } from './handoffStart';
-import { endAsksForStart, endRetriesOnCard, startEndLine } from './startEndWords';
+import { endAsksForStart, endRetriesOnCard, queueHoldLine, startEndLine } from './startEndWords';
 import type { HeldBy } from './startRecord';
 
 const line = (end: StartEnd) => startEndLine(end, 'Build', 'claude_code', sharedTranslator('factory'));
@@ -108,5 +109,27 @@ describe('the words of a start that ended without its agent', () => {
   it('names the card’s button Retry too, but for a launch’s refusal, which has its own there', () => {
     expect([held({ by: 'not_sent' }), held({ by: 'read_failed' }), held({ by: 'removed' }), branch({ error: 'unavailable' })].every(endRetriesOnCard)).toBe(true);
     expect([held({ by: 'reopened' }), branch({ error: 'ask_changed' }), refused(REFUSALS.launch_failed), refused(REFUSALS.start_answer_refused)].some(endRetriesOnCard)).toBe(false);
+  });
+});
+
+describe('the words of a queued Start that desktop main held', () => {
+  const hold = (code: QueuedStartHold['code'], fields: Partial<QueuedStartHold> = {}) =>
+    queueHoldLine({ code, go: null, reason: null, checks: [], ...fields }, 'Review', 'claude_code', sharedTranslator('factory'));
+
+  it.each(LAUNCH_REFUSAL_CODES)('says why %s held it, in one sentence with no code in it', code => {
+    const words = hold(code as QueuedStartHold['code']);
+    expect(words).toMatch(/^[A-Z].+/);
+    expect(words).not.toMatch(/[{}]|\b[a-z]+_[a-z]|launch\.|undefined/);
+  });
+
+  it.each<[QueuedStartHold['code'], Partial<QueuedStartHold>, string]>([
+    ['setup_failed', {}, 'Repository setup failed.'],
+    ['checks', { checks: [{ code: 'claude_version_unread', level: 'warning', detail: { reason: 'timed_out' } }] }, 'Claude Code'],
+    ['go_refused', { go: 'skill_missing' }, 'A skill that Review uses keeps it from starting. Open Details to fix it.'],
+    ['branch_refused', { reason: 'unavailable' }, 'Cowork couldn’t make the branch. Try again.'],
+    ['branch_refused', { reason: 'no_repository_selected' }, 'Select a repository'],
+    ['branch_refused', { reason: 'invalid_branch_name' }, 'Git can’t use this as a branch name.'],
+  ])("takes the words of a direct Start's refusal: %s %j", (code, fields, words) => {
+    expect(hold(code, fields)).toContain(words);
   });
 });

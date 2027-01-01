@@ -7,7 +7,8 @@
  *
  * - Working: "● Build · Code · Working" with Pause at the right, and nothing
  *   else. Where the agent's skill declares steps, the step is a button that
- *   opens the list of every step (AllSteps).
+ *   opens the list of every step (AllSteps). Once the user signed the stage
+ *   off, it reads "● Build · Finishing" until the agent's turn ends.
  * - Asks: "● Build asks: <question>" with Answer, which opens that ask's
  *   card alone in a popover, and Pause at the right. The steps row sits under
  *   it, and its "Code · Needs you" step opens the same popover. While the
@@ -94,7 +95,7 @@ import { dateTitle, partsCountWords, stepTimeLabel, stepWords } from './inboxLab
 import { isDraftTodo, openingKind, type InboxAgent, type InboxEntry } from './inboxModel';
 import { StartMenu, StartRepositories, startState, StartWords, useStageStart } from './StageStart';
 import { doneRun, stageRowView, type StageRowView, type StageStep, type StepMark } from './stageRowView';
-import { workDot, workWordKey } from './stageState';
+import { stageSignedOff, workDot, workWordKey } from './stageState';
 import { shortcutHint } from '../../components/ui/ActionBar';
 import { useNow } from './useNow';
 import './work-item-stage-row.css';
@@ -203,12 +204,12 @@ export function WorkItemStageRow({ entry, agent, starting = null, events, window
   const stage = agentTitle(t, view.agent);
   /* A split's count after the state: "1 of 2 parts done", or "1 failed". */
   const { parts } = entry.progress;
-  /* A done stage names no step: its agent may still finish one after Sign-off. */
-  const stepName = view.step && view.state !== 'done'
+  /* A signed-off stage names no step: its agent may still finish one after Sign-off. */
+  const stepName = view.step && !stageSignedOff(view.state)
     ? declaredLabel(view.agent.stage_steps, view.step) ?? t('steps.' + view.step, { defaultValue: stepWords(view.step) }) : null;
   const stateWord = t(workWordKey(view.state));
   /* A closed work item's stage reads Done while a stop the user never approved reads Stopped. */
-  const stoppedWord = t(workWordKey(view.state === 'sent_back' ? 'sent_back' : 'stopped'));
+  const stoppedWord = t(workWordKey(view.state === 'sent_back' || view.state === 'idle' ? view.state : 'stopped'));
 
   let line: ReactNode;
   let onOpenStep: (() => void) | undefined;

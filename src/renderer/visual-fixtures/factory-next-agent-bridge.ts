@@ -8,10 +8,13 @@
    agent in. A card on the user's own Codex reads a config.toml that sets
    never and full access, which the launch outranks, so its line names the
    Mode's start alone; with ?managed an administrator's file sets never,
-   which outranks the launch. Nothing here launches a process. */
+   which outranks the launch. With ?case=queue, Build still works in the
+   folder of the first row, whose Start would queue. Nothing here launches a
+   process. */
 
 import type { BranchTarget } from '../../shared/factory-branch';
 import type { ClaudePermissionReading, CodexPermissionReading, PermissionReadRequest } from '../../shared/factory-permission';
+import type { WorktreeOpening } from '../../shared/factory-worktree';
 import { LOGIN_TEST_BRANCH, SYNC_JOB_BRANCH, SYNC_JOB_ID } from './factory-sample-ids';
 
 const params = new URLSearchParams(window.location.search);
@@ -20,6 +23,7 @@ const FREE_WORKTREE = { kind: 'ok', value: {
   held_by: null, holder_session_id: null, holder_busy: false, holder_background: false, holder_state_since: null, uncommitted: [],
   ports: layers ? { WEB_PORT: 41020, API_PORT: 41021 } : {},
 } };
+const BUSY_WORKTREE = { ...FREE_WORKTREE, value: { ...FREE_WORKTREE.value, held_by: 'build-12', holder_session_id: 'build-3f9a1c2e', holder_busy: true } };
 const SETTINGS_READ: ClaudePermissionReading = {
   harness: 'claude_code', unreadable: null, autoModeDisabled: false, configDirFromEnv: false,
 };
@@ -48,7 +52,8 @@ Object.assign(window, { antontron: {
     checkBranch: async ({ workItemId }: BranchTarget) => ({ ok: true, check: {
       name: workItemId === SYNC_JOB_ID ? syncJobBranch : LOGIN_TEST_BRANCH, own: false, refusal: null, startable: true,
       repositories: [{ resource_id: 'res-northwind/web', repo: 'northwind/web', state: 'free', git: null }] } }),
-    previewWorktree: async () => FREE_WORKTREE,
+    previewWorktree: async ({ ask_id }: WorktreeOpening) => ask_id === 'queue-offer' ? BUSY_WORKTREE : FREE_WORKTREE,
+    cancelQueuedStart: async () => ({ ok: true }),
     worktreeAuthority: async () => FREE_WORKTREE,
     reacquireWorktree: async () => FREE_WORKTREE,
     launch: async () => ({ ok: false, refusal: { code: 'checks', checks: [] } }),

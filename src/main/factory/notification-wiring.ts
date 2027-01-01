@@ -9,11 +9,12 @@ import { createNotificationAuthorizationReader, type NotificationAuthorization }
 import { NotificationPreferencesStore, registerNotificationPreferencesIpc } from './notification-preferences';
 import { FactoryAskNotifier } from './ask-notifier';
 import {
-  dropDoneFactoryChatDrafts, factoryCoordinatorStopped, factorySendRecordChanged, factorySnapshotRead, factoryWorkItemClosed, launchSidecarTarget,
+  dropDoneFactoryChatDrafts, factoryCoordinatorStopped, factoryEventRead, factorySendRecordChanged, factorySnapshotRead, factoryWorkItemClosed,
+  launchSidecarTarget,
 } from './launch-wiring';
 import { changedSendRecord } from './send-queue';
 import { notificationLanguage } from './notification-language';
-import { startFactoryNotifierStream } from './notifier-stream';
+import { quietEvents, startFactoryNotifierStream } from './notifier-stream';
 import { fromMainWindowTopFrame } from './sender-frame';
 import { factoryRunEnabled } from './worktrees';
 
@@ -145,6 +146,7 @@ export function registerFactoryNotifications(
       if (closedWorkItem(event)) factoryWorkItemClosed();
       /* Only a coordinator works on no work item. */
       if (event.kind === 'stopped' && !event.work_item_id) factoryCoordinatorStopped();
+      if (!quietEvents.has(event.kind)) factoryEventRead();
       project = undefined;
       if (!event.work_item_id && !window()?.isFocused() && (
         (event.kind === 'ask.opened' && settings.current().asks)

@@ -8,6 +8,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
+import { QUEUED_START_MARKER, type CancelQueuedStartResult } from '../../../../shared/factory-queued-start';
 import type { ClaudePermissionReading, CodexPermissionReading, PermissionReading } from '../../../../shared/factory-permission';
 import type { FactoryVersionResult } from '../factoryVersion';
 import { ask, snapshot, workItem } from '../inbox/inboxFixtures';
@@ -28,6 +29,7 @@ const host = vi.hoisted(() => ({
   preflight: vi.fn<(harness?: string) => Promise<readonly LaunchCheck[]>>(async () => []), projectChecks: async () => [],
   readPermission: vi.fn<(target: { harness: string; workingFolder: string | null; baseRef: string | null }) => Promise<PermissionReading | null>>(async () => null),
   heldSetup: vi.fn(async () => null), agents: async () => [], onOpened: () => () => {},
+  cancelQueuedStart: undefined as (() => Promise<CancelQueuedStartResult>) | undefined,
 }));
 const version = vi.hoisted(() => ({ result: null as FactoryVersionResult | null }));
 const skillLayers = vi.hoisted(() => ({ load: { status: 'unavailable' } as SkillLayersLoad }));
@@ -86,8 +88,9 @@ beforeEach(() => {
   version.result = SERVED;
   skillLayers.load = { status: 'unavailable' };
   host.readPermission.mockReset().mockResolvedValue(reading());
-  host.previewWorktree.mockClear();
+  host.previewWorktree.mockReset();
   host.checkBranch.mockClear();
+  host.cancelQueuedStart = undefined;
 });
 afterEach(() => { signOffStarts.forgetSignOffStarts(); });
 
@@ -110,6 +113,21 @@ describe("Before Build starts in a sign-off's picks menu", () => {
     /* The reading is the folder the next agent starts in, which the sidecar names on the sign-off. */
     expect(host.readPermission).toHaveBeenCalledWith({ harness: 'claude_code', workingFolder: FOLDER.path, baseRef: FOLDER.base_ref });
     expect(primary()).toBeEnabled();
+  });
+
+  it('says that Build waits for the agent in the folder where its Start queues, and asks the person to wait where it can’t', async () => {
+    const busy = { kind: 'ok', value: { held_by: 'review-12', holder_session_id: 'review', holder_busy: true, holder_background: false, holder_state_since: null,
+      uncommitted: [], ports: {} } };
+    host.previewWorktree.mockImplementation(async () => busy as unknown as Awaited<ReturnType<typeof host.previewWorktree>>);
+    const view = render(card());
+    expect(await (await openMenu()).findByText('review-12 is working in this branch’s folder. Start when it’s idle.')).toBeVisible();
+    view.unmount();
+    version.result = { ...SERVED, markers: [...(SERVED.markers ?? []), QUEUED_START_MARKER] };
+    host.cancelQueuedStart = async () => ({ ok: true });
+    render(card());
+    const menu = await openMenu();
+    expect(await menu.findByText('review-12 is still working in this folder. Build starts when review-12 is idle.')).toBeVisible();
+    expect(menu.queryByText(/Start when it’s idle/)).toBeNull();
   });
 
   it("shows the start line for the harness the pill picks", async () => {

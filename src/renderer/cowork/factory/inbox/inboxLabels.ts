@@ -6,6 +6,7 @@
  */
 import i18n, { currentLocale, formatList } from '../../../lib/i18n';
 import type { FlowAgent, InboxNewLineCode, InboxNewLineParams } from '../../../../shared/factory-contract';
+import { waitsInQueue } from '../../../../shared/factory-queued-start';
 import { ruleItemsPhrase } from '../asks/ruleItemCounts';
 import { flowFor } from '../flow';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
@@ -201,7 +202,7 @@ export function barLabel(t: Translate, segments: readonly ProgressSegment[]): st
    (dayLabel). The side bar row draws its time with sideBarTimePart instead. */
 export function sideBarTime(t: Translate, entry: InboxEntry, now: number, locale: string): string | null {
   switch (entry.standing) {
-    case 'needs_you': return t(entry.asks.length ? 'row.waiting' : 'row.waitingInTerminal', { time: duration(t, entry.since, now) });
+    case 'needs_you': return t(entry.asks.some(ask => !waitsInQueue(ask)) ? 'row.waiting' : 'row.waitingInTerminal', { time: duration(t, entry.since, now) });
     case 'in_progress': return t('row.running', { time: duration(t, entry.since, now) });
     case 'idle': return t('row.idleSince', { day: dayLabel(entry.since, now, locale) });
     case 'todos': return t('row.added', { day: dayLabel(entry.since, now, locale) });

@@ -51,10 +51,12 @@ function useWorktreeRead<T>(key: string | null, read: () => Promise<WorktreeCall
 
 export function useWorktreePreview(opening: WorktreeOpening | null) {
   const askId = opening?.ask_id, seq = opening?.opened_seq, item = opening?.work_item_id, role = opening?.flow_agent, part = opening?.part_label;
+  const background = opening?.take_background;
   const read = useCallback((): Promise<WorktreeCall<WorktreePreview>> => askId && seq && item && role
-    ? factoryLaunch.previewWorktree({ ask_id: askId, opened_seq: seq, work_item_id: item, flow_agent: role, ...(part && { part_label: part }) })
-    : Promise.resolve(WORKTREE_UNREACHABLE), [askId, seq, item, role, part]);
-  return useWorktreeRead(opening ? JSON.stringify([askId, seq, item, role, part]) : null, read);
+    ? factoryLaunch.previewWorktree({ ask_id: askId, opened_seq: seq, work_item_id: item, flow_agent: role, ...(part && { part_label: part }),
+      ...(background && { take_background: background }) })
+    : Promise.resolve(WORKTREE_UNREACHABLE), [askId, seq, item, role, part, background]);
+  return useWorktreeRead(opening ? JSON.stringify([askId, seq, item, role, part, background]) : null, read);
 }
 
 /* The i18n key under worktree.refused for each refusal the sidecar or
@@ -95,7 +97,7 @@ function endsOnlyByEndAgent(holder: WorktreeHolder): holder is WorktreeHolder & 
 /* End agent on that holder, beside the line that names it, with End agent's
    own confirm. The confirm names the holder by its kind when the Inbox's
    snapshot lists it, else by its handle. */
-function EndHolder({ holder, onEnded }: { holder: WorktreeHolder & { holder_session_id: string }; onEnded: () => void }) {
+export function EndHolder({ holder, onEnded }: { holder: Pick<WorktreeHolder, 'held_by'> & { holder_session_id: string }; onEnded: () => void }) {
   const { t } = useTranslation('factoryAgents');
   const snapshot = useInboxSnapshot();
   const [open, setOpen] = useState(false);
@@ -109,9 +111,11 @@ function EndHolder({ holder, onEnded }: { holder: WorktreeHolder & { holder_sess
 }
 
 /* `agent`: the agent this Start starts, as the card names it. `onHolderEnded`
-   reads the folder again after End agent on its holder. */
-export function WorktreeCheck({ call, agent, onHolderEnded }: {
-  call: WorktreeCall<WorktreePreview> | undefined; agent: string; onHolderEnded: () => void;
+   reads the folder again after End agent on its holder. `busyLine` says what
+   the Start does behind a busy holder in place of asking to wait for it, and
+   null leaves the holder to the queue's own line (QueueLine). */
+export function WorktreeCheck({ call, agent, busyLine, onHolderEnded }: {
+  call: WorktreeCall<WorktreePreview> | undefined; agent: string; busyLine?: string | null; onHolderEnded: () => void;
 }) {
   const { t, i18n } = useTranslation('factory');
   const refusalText = useRefusalText();
@@ -132,7 +136,8 @@ export function WorktreeCheck({ call, agent, onHolderEnded }: {
       <Info className="factory-permission__icon" aria-hidden="true" size={14} />
       <span className="factory-permission__text">{before}{portWords}{after}</span>
     </p>}
-    {endsOnlyByEndAgent(preview) ? <p className="factory-launch-checks__check" data-level="warning">
+    {preview.holder_busy && busyLine !== undefined ? busyLine && <p className="factory-launch-checks__check">{busyLine}</p>
+      : endsOnlyByEndAgent(preview) ? <p className="factory-launch-checks__check" data-level="warning">
       {t('worktree.codexHolder', { holder: heldBy, agent })}
       <EndHolder holder={preview} onEnded={onHolderEnded} />
     </p> : holder && <p className="factory-launch-checks__check" data-level={preview.holder_busy ? 'warning' : undefined}>

@@ -327,6 +327,7 @@
   "workStates": {
     "needs_you": "需要你处理",
     "working": "工作中",
+    "finishing": "正在收尾",
     "stopped": "已停止",
     "done": "已完成",
     "idle": "空闲",
@@ -356,6 +357,8 @@
       "done": "{agent}：已完成",
       "needs_you": "{agent}：需要你处理",
       "working": "{agent}：工作中",
+      "finishing": "{agent}：正在收尾",
+      "idle": "{agent}：空闲",
       "stopped": "{agent}：已停止",
       "sent_back": "{agent}：已退回",
       "not_started": "{agent}：下一个"

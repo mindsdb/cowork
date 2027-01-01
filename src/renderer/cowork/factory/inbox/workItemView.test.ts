@@ -112,7 +112,7 @@ describe('the agents grouped by state', () => {
     expect(findings.map(row => row.page_id)).toEqual(['d', 'c', 'a', 'b']);
   });
 
-  it("reads each row's state: Needs you, Working, Stopped, signed off with its time, or Done", () => {
+  it("reads each row's state: Needs you, Working, Idle, Stopped, signed off with its time, or Done", () => {
     const working = agent('w', ID, { group: 'working', state: 'working' });
     const signed = agent('signed', ID, { flow_agent: 'build', group: 'ended', state: 'done' });
     const stopped = agent('s', ID, { group: 'stopped', state: 'stopped' });
@@ -129,7 +129,7 @@ describe('the agents grouped by state', () => {
       .flatMap(group => group.rows);
     expect(Object.fromEntries(rows.map(row => [row.agent.session_id, row.state]))).toEqual({
       build: { kind: 'needs_you' }, w: { kind: 'working' }, signed: { kind: 'signed_off', at: minutesAgo(5) }, anton: { kind: 'done' },
-      s: { kind: 'stopped' }, f: { kind: 'stopped' }, p: { kind: 'stopped' }, start: { kind: 'done' }, l: { kind: 'working' }, o: { kind: 'working' },
+      s: { kind: 'stopped' }, f: { kind: 'stopped' }, p: { kind: 'idle' }, start: { kind: 'done' }, l: { kind: 'working' }, o: { kind: 'working' },
     });
     expect(rows.find(row => row.agent === failed)?.dot).toBe('failed');
   });
@@ -227,7 +227,7 @@ describe('the agents grouped by state', () => {
     const rows = agentGroups(entryOf([review, closing, writer, signed], asks, { done_stage_session: 'signed' }), asksIn(asks), signOffEvents('signed', 4))
       .flatMap(group => group.rows);
     expect(Object.fromEntries(rows.map(row => [row.agent.session_id, row.state.kind]))).toEqual({
-      review: 'stopped', signed: 'signed_off', closing: 'stopped', writer: 'working',
+      review: 'stopped', signed: 'signed_off', closing: 'idle', writer: 'working',
     });
   });
 

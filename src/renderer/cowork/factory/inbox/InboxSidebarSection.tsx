@@ -95,7 +95,7 @@ function Row({ entry, now, selection, tabOpen, onOpenItem, onMenu, menuOpen, key
   const time = retained ? null : sideBarTimePart(t, entry, now, i18n.language);
   const line = waitLine(entry, now, factory, agentWords, t);
   /* A wait at a dialog in its terminal that Cowork can't name has no line of its own, so the row says where it waits. */
-  const waitContent = entry.standing !== 'needs_you' ? null : line ?? (entry.asks.length ? null : t('row.inTerminal'));
+  const waitContent = entry.standing !== 'needs_you' ? null : line ?? (waitingAsks(entry).length ? null : t('row.inTerminal'));
   const wait = waitContent ? { content: waitContent, text: nodeText(waitContent) } : null;
   const id = entry.item.id;
   /* The row's own page shows: it is the current page. One of its agents or pages shows: it is the current work item. */

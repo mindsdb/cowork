@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useState, type ReactNode } from 'react';
 import { FactoryAskCard } from '../asks/FactoryAskCard';
 import type { FactoryAsk } from '../asks/types';
-import { agent, ask, minutesAgo, snapshot, workItem, workItemUuid } from '../inbox/inboxFixtures';
+import { agent, ask, minutesAgo, queuedStart, snapshot, workItem, workItemUuid } from '../inbox/inboxFixtures';
 import { buildEntries, type InboxSnapshot } from '../inbox/inboxModel';
 import { openCapture } from '../capture/captureStore';
 import { FactoryKeysHost } from './FactoryKeysHost';
@@ -192,6 +192,21 @@ describe('scoped Factory shortcuts', () => {
     view.rerender(fixture({ page: false, actions: { openAsk }, state: snapshot({ work_items: [due, workItem(14)], open_asks: [waiting, later] }) }));
     fireEvent.keyDown(content, { key: 'a' });
     expect(openAsk).toHaveBeenLastCalledWith(waiting);
+  });
+
+  it('passes over a next agent whose Start waits by itself for its folder, and opens it once it needs the user', () => {
+    const queued = (fields: Parameters<typeof queuedStart>[0]) => ask('next', { kind: 'next_agent', opened_seq: 1, work_item_id: workItemUuid(12), queued_start: queuedStart(fields) });
+    const later = ask('later', { opened_seq: 2, work_item_id: workItemUuid(14) });
+    const openAsk = vi.fn();
+    const state = (next: FactoryAsk) => snapshot({ work_items: [workItem(12), workItem(14)], open_asks: [next, later] });
+    const view = render(fixture({ page: false, actions: { openAsk }, state: state(queued({})) }));
+    const content = screen.getByText('Content');
+    fireEvent.keyDown(content, { key: 'a' });
+    expect(openAsk).toHaveBeenCalledExactlyOnceWith(later);
+    const needs = queued({ waits_on: 'cut', needs_you: true });
+    view.rerender(fixture({ page: false, actions: { openAsk }, state: state(needs) }));
+    fireEvent.keyDown(content, { key: 'a' });
+    expect(openAsk).toHaveBeenLastCalledWith(needs);
   });
 
   it('leaves Z alone on the page of a closed work item', () => {

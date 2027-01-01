@@ -10,7 +10,7 @@
  */
 import { createPortal } from 'react-dom';
 import { Children, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
-import { ArrowRight, CircleAlert, CodeXml, FileText, ListChecks, MessageCircleQuestion, PenLine, Power, Shield, Undo2 } from 'lucide-react';
+import { ArrowRight, CircleAlert, Clock, CodeXml, FileText, ListChecks, MessageCircleQuestion, PenLine, Power, Shield, Undo2 } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
 import { ActionBar, shortcutHint, type ActionBarProps, type ActionSpec } from '../../components/ui/ActionBar';
 import Button from '../../components/ui/Button';
@@ -42,9 +42,12 @@ const KIND_ICONS: Partial<Record<AskKind, typeof Shield>> = {
 export type AskRowTone = 'ask' | 'error';
 
 /* A Send back's redo (`sentBack`) takes the send-back arrow, not the arrow
-   the stage row draws between its steps. */
-export function AskRowIcon({ kind, tone, pageQuestion = false, sentBack = false }: { kind?: AskKind; tone: AskRowTone; pageQuestion?: boolean; sentBack?: boolean }) {
-  const Glyph = tone === 'error' ? CircleAlert : sentBack ? Undo2 : pageQuestion ? FileText : (kind && KIND_ICONS[kind]) || MessageCircleQuestion;
+   the stage row draws between its steps. A Start that waits by itself for its
+   folder (`waits`) takes a clock. */
+export function AskRowIcon({ kind, tone, pageQuestion = false, sentBack = false, waits = false }: {
+  kind?: AskKind; tone: AskRowTone; pageQuestion?: boolean; sentBack?: boolean; waits?: boolean;
+}) {
+  const Glyph = tone === 'error' ? CircleAlert : waits ? Clock : sentBack ? Undo2 : pageQuestion ? FileText : (kind && KIND_ICONS[kind]) || MessageCircleQuestion;
   return <Glyph aria-hidden size={15} className="factory-ask-row__icon" data-kind={tone === 'error' ? 'error' : kind} />;
 }
 
@@ -304,10 +307,12 @@ export function StartOffNote() {
 /**
  * The rows list: "N need you", then the rows in the order the caller
  * gives, errors first. `count` leaves out the rows that wait hidden, and with
- * only those the list hides and keeps them mounted. Four rows show; a fifth makes the list scroll, with a
+ * only those the list hides and keeps them mounted. `queued` counts the Starts
+ * that wait by themselves for their folder: they need nobody, so with no other
+ * row the list shows them under no count. Four rows show; a fifth makes the list scroll, with a
  * scrollbar that always shows (ask-cards.css).
  */
-export function AskRows({ count, children }: { count: number; children: ReactNode }) {
+export function AskRows({ count, queued = 0, children }: { count: number; queued?: number; children: ReactNode }) {
   const { t } = useTranslation('factory');
   const list = useRef<HTMLDivElement>(null);
   /* With a fifth row, the list ends at the fourth row's foot, whatever the
@@ -329,8 +334,9 @@ export function AskRows({ count, children }: { count: number; children: ReactNod
     return () => observer.disconnect();
   });
   if (Children.count(children) === 0) return null;
-  return <section className="factory-ask-rows" hidden={count === 0} aria-label={t('asks.rows.waiting', { count })}>
-    <p className="factory-ask-rows__head"><b>{t('asks.rows.waiting', { count })}</b> <span>{t('asks.rows.order')}</span></p>
+  return <section className="factory-ask-rows" hidden={count === 0 && queued === 0}
+    aria-label={count === 0 && queued > 0 ? t('queuedStart.group') : t('asks.rows.waiting', { count })}>
+    {(count > 0 || queued === 0) && <p className="factory-ask-rows__head"><b>{t('asks.rows.waiting', { count })}</b> <span>{t('asks.rows.order')}</span></p>}
     <div ref={list} className="factory-ask-rows__list">{children}</div>
   </section>;
 }

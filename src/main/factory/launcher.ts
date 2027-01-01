@@ -52,7 +52,10 @@ import type { LaunchPreflight, ShellRead } from './launch-checks';
 import { MindsHubLaunchError, mindsHubConfigEnvironment, type TerminalToken } from '../coding-anthropic';
 import { mindshubConfigDir } from '../coding-resume';
 import { TERMINAL_ENV, withWorktreePorts } from './launch-env';
-import { relaunchNoReason, sidecarTakesConfigDir, type CallResult, type GoCheckNo, type LaunchClient, type ReopenResult, type TokenHashes } from './launch-client';
+import {
+  relaunchNoReason, sidecarTakesConfigDir, type CallResult, type GoCheckNo, type LaunchClient, type QueuedGoAnswer, type ReopenResult,
+  type TokenHashes,
+} from './launch-client';
 import { parseTraySendAnswer } from './tray-send';
 import {
   claudeAddDirs, claudeTrustReadings, findTrustRoots, trustedFolders, trustedRoots, trustWaitFolders, trustWaitOrder,
@@ -547,6 +550,21 @@ export const TYPING_CLOCK: TypingClock = {
   sleep: (ms) => new Promise((resolve) => { setTimeout(resolve, ms); }),
 };
 
+/* One launch of a queued Start, which desktop main runs with no page behind it
+   (queued-start.ts). */
+export interface QueuedLaunch {
+  /* Ends the launch at its next step: the user canceled the queued Start
+     before its go. */
+  readonly signal: AbortSignal;
+  /* Records the stored click as the ask's go. A start that makes a branch
+     never calls it, since the branch route records the go with the branch. */
+  readonly answer: () => Promise<QueuedGoAnswer>;
+  /* How far the go is, which only the launcher writes: `before` while none was
+     sent or the sidecar refused it, `sent` while its answer is out or lost,
+     and `recorded` once the sidecar holds it. */
+  go: 'before' | 'sent' | 'recorded';
+}
+
 export interface FactoryLauncher {
   /* A failed setup can close another launch without replacing the exited
      tab. Its terminal belongs to info.launchSeq and the note to resumeSeq. */
@@ -578,6 +596,9 @@ export interface FactoryLauncher {
   /* Desktop main may bind a confirmed continuation to the approving document.
      This callback is never a renderer launch option. */
   launch(askId: string, action?: SetupAction, options?: LaunchOptions, confirmationCurrent?: () => boolean): Promise<LaunchResult>;
+  /* Launches a queued Start as launch() does, except that it reads the
+     folder's holder before its go and records the go itself. */
+  launchQueued(askId: string, options: LaunchOptions, queued: QueuedLaunch): Promise<LaunchResult>;
   heldSetup(askId: string): Promise<HeldSetup | HeldBranch | null>;
   /* The asks whose start runs now in the current scope. */
   runningStarts(): readonly string[];
@@ -2597,7 +2618,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
 
   function openingOf(askId: string, openedSeq: number, target: WorktreeTarget): WorktreeOpening {
     return { work_item_id: target.workItemId, ask_id: askId, opened_seq: openedSeq, flow_agent: target.flowAgent,
-      ...(target.partLabel && { part_label: target.partLabel }) };
+      ...(target.partLabel && { part_label: target.partLabel }), ...(target.takeBackground && { take_background: true }) };
   }
 
   /* The preview, when the holder Start would take the folder from is still
@@ -2637,7 +2658,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     }
     return withHolderStopped(expected, since, () => deps.prepareWorktrees({ ...request, opening: {
       ask_id: askId, opened_seq: openedSeq, expected_holder_session_id: expected,
-      ...(target?.partLabel && { part_label: target.partLabel }),
+      ...(target?.partLabel && { part_label: target.partLabel }), ...(target?.takeBackground && { take_background: true }),
     } }));
   }
 
@@ -3089,7 +3110,8 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     return proceed(undefined, initialSkillWarningRevision);
   }
 
-  async function run(scope: string, askId: string, key: string, action: SetupAction | undefined, options: LaunchOptions, confirmationCurrent: () => boolean): Promise<LaunchResult> {
+  async function run(scope: string, askId: string, key: string, action: SetupAction | undefined, options: LaunchOptions,
+    confirmationCurrent: () => boolean, queued?: QueuedLaunch): Promise<LaunchResult> {
     const active = () => confirmationCurrent() && deps.currentScope() === scope && !stopping && !deps.quitting();
     const expected = options.expectedOpenedSeq;
     heldBranches.delete(key);
@@ -3121,10 +3143,16 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     async function prepareBranch(branch: BranchTarget): Promise<LaunchResult | null> {
       const approval = options.branchApproval === 'approved' ? options.expectedOpenedSeq : options.branchApproval;
       if (!active()) return { ok: false, refusal: { code: 'go_unanswered' } };
+      if (queued) queued.go = 'sent';
       const made = approval === undefined ? await deps.branch.create(branch, askId, active)
-        : await deps.branch.create(branch, askId, active, approval);
+        : queued ? await deps.branch.create(branch, askId, active, approval, queued.signal)
+          : await deps.branch.create(branch, askId, active, approval);
+      /* The sidecar records the go with the last branch, so each refusal it
+         names recorded none. An unavailable answer names nothing. */
+      if (queued) queued.go = made.ok ? 'recorded' : made.refusal.error === 'unavailable' ? 'sent' : 'before';
       if (!active()) return { ok: false, refusal: { code: 'go_unanswered' } };
       if (made.ok) return null;
+      if (made.refusal.error === 'queue_waits') return WORKTREE_BUSY;
       /* The branch route refused the Start's answer, so nothing holds a go
          for it: the card says the go changed, and Auto keeps nothing. */
       if (made.refusal.error === 'ask_changed' || made.refusal.error === AUTO_DECLINED) {
@@ -3140,13 +3168,35 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       heldBranches.set(key, { ...refusal, ...(openedSeq !== undefined && { openedSeq }), ...(click && { pick: click.pick }) });
       return { ok: false, refusal };
     }
+    /* A holder that turned busy since the card drew leaves Start off rather
+       than spend the go on a launch the sidecar would refuse. */
+    async function holderRefusal(): Promise<LaunchResult | null> {
+      if (!options.worktree?.expectedHolder || expected === undefined) return null;
+      const idle = await idleHolder(askId, expected, options.worktree);
+      if (!active()) return { ok: false, refusal: { code: 'go_unanswered' } };
+      return idle ? null : WORKTREE_BUSY;
+    }
+    /* A queued Start records its go here, after the holder read, so a folder
+       that is busy again spends none and the queue stands. */
+    async function queuedGo(queued: QueuedLaunch): Promise<LaunchResult | null> {
+      const busy = await holderRefusal();
+      if (busy) return busy;
+      if (branch) return prepareBranch(branch);
+      if (!active()) return { ok: false, refusal: { code: 'go_unanswered' } };
+      queued.go = 'sent';
+      const answered = await queued.answer();
+      if (answered.kind === 'refused') {
+        queued.go = 'before';
+        return { ok: false, refusal: answered.refusal };
+      }
+      if (answered.kind === 'recorded') queued.go = 'recorded';
+      return active() ? null : { ok: false, refusal: { code: 'go_unanswered' } };
+    }
     const uiLocale = normalizeLocale(options.uiLocale);
     const serviceItem = options.antonWorkItemId ?? options.engineWorkItemId;
     if (serviceItem && expected !== undefined) {
-      if (branch) {
-        const refused = await prepareBranch(branch);
-        if (refused) return refused;
-      }
+      const refused = queued ? await queuedGo(queued) : branch ? await prepareBranch(branch) : null;
+      if (refused) return refused;
       return launchService(options.antonWorkItemId ? 'anton' : 'codex_engine', scope, askId, key, serviceItem, expected, uiLocale,
         confirmationCurrent, options.skillWarningRevision, branch, options.worktree);
     }
@@ -3170,17 +3220,8 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     }
     const telemetry = codex ? codex.telemetry : await launchTelemetry(env, options.hostedProjectId);
     if (!active()) return { ok: false, refusal: { code: 'go_unanswered' } };
-    if (branch) {
-      const refused = await prepareBranch(branch);
-      if (refused) return refused;
-    }
-    /* A holder that turned busy since the card drew leaves Start off rather
-       than spend the go on a launch the sidecar would refuse. */
-    if (options.worktree?.expectedHolder && expected !== undefined) {
-      const idle = await idleHolder(askId, expected, options.worktree);
-      if (!active()) return { ok: false, refusal: { code: 'go_unanswered' } };
-      if (!idle) return WORKTREE_BUSY;
-    }
+    const refused = queued ? await queuedGo(queued) : (branch ? await prepareBranch(branch) : null) ?? await holderRefusal();
+    if (refused) return refused;
     const sessionId = deps.newUuid();
     if (expected !== undefined) {
       starting.set(sessionId, { scope, sessionId, operation: { kind: 'unconfirmed', askId, openedSeq: expected } });
@@ -3217,6 +3258,17 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       return launchAfterYes(scope, askId, key, go.answer, preflight, env, shellEffortOverride ?? go.answer.effort, telemetry, expected, branch,
         options.worktree, codex, options.acknowledgedWarnings ?? [], confirmationCurrent);
     });
+  }
+
+  async function launchOnce(askId: string, action: SetupAction | undefined, options: LaunchOptions, confirmationCurrent: () => boolean,
+    queued?: QueuedLaunch): Promise<LaunchResult> {
+    const scope = deps.currentScope();
+    if (!confirmationCurrent() || !scope || stopping || deps.quitting()) return { ok: false, refusal: { code: 'go_unanswered' } };
+    const key = JSON.stringify([scope, askId]);
+    if (launching.has(key)) return { ok: false, refusal: { code: 'launch_running' } };
+    const attempt = run(scope, askId, key, action, options, confirmationCurrent, queued);
+    launching.set(key, { scope, askId, result: attempt });
+    try { return await attempt; } finally { launching.delete(key); }
   }
 
   async function endAgent(
@@ -4119,14 +4171,20 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       const scope = deps.currentScope();
       return [...launching].filter(([, start]) => start.scope === scope).map(([, start]) => start.askId);
     },
-    async launch(askId, action, options = {}, confirmationCurrent = () => true) {
-      const scope = deps.currentScope();
-      if (!confirmationCurrent() || !scope || stopping || deps.quitting()) return { ok: false, refusal: { code: 'go_unanswered' } };
-      const key = JSON.stringify([scope, askId]);
-      if (launching.has(key)) return { ok: false, refusal: { code: 'launch_running' } };
-      const attempt = run(scope, askId, key, action, options, confirmationCurrent);
-      launching.set(key, { scope, askId, result: attempt });
-      try { return await attempt; } finally { launching.delete(key); }
+    launch: (askId, action, options = {}, confirmationCurrent = () => true) => launchOnce(askId, action, options, confirmationCurrent),
+    async launchQueued(askId, options, queued) {
+      const result = await launchOnce(askId, undefined, options, () => !queued.signal.aborted, queued);
+      if (queued.go !== 'sent') return result;
+      /* The go's answer was lost, so the launch's next step tells whether the
+         sidecar holds it. A step that got no answer either leaves it open. */
+      const refusal = result.ok ? null : result.refusal;
+      if (refusal?.code === 'go_unanswered' || refusal?.code === 'branch_refused') return result;
+      if (refusal?.code === 'go_refused' && (refusal.go === 'go_not_found' || refusal.go === 'go_changed')) {
+        queued.go = 'before';
+        return { ok: false, refusal: { code: 'go_unanswered' } };
+      }
+      queued.go = 'recorded';
+      return result;
     },
     async checkBranch(target) {
       const scope = deps.currentScope();

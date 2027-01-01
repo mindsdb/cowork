@@ -2,6 +2,7 @@ import { useCallback, useContext, useEffect, useEffectEvent, useId, useLayoutEff
 import { createPortal } from 'react-dom';
 import { COORDINATOR_LIFECYCLE_KINDS, isOneOf, type WorkItemMode } from '../../../../shared/factory-contract';
 import { isAntonRefusal, isHeldRefusal, type LaunchResult } from '../../../../shared/factory-launch';
+import { waitsInQueue } from '../../../../shared/factory-queued-start';
 import { LaunchRefusalNote, refusalFailsStart } from '../launch/LaunchChecks';
 import { useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
@@ -92,9 +93,9 @@ function repeatedGroup(ask: FactoryAsk) {
 
 /* A repeated agent's group shows an ask that waits on the user first: the
    kinds that put a work item under Needs you, then the rest, then one queued
-   behind another. */
+   behind another or whose own Start waits by itself. */
 function foldPriority(ask: FactoryAsk) {
-  if (ask.queue_blocked) return 2;
+  if (ask.queue_blocked || waitsInQueue(ask)) return 2;
   return BLOCKING_ASK_KINDS.has(ask.kind) ? 0 : 1;
 }
 
@@ -536,12 +537,16 @@ export function FactoryAskCards({ asks: given, handoffs = NO_HANDOFFS, revealedA
   };
   /* Errors first, then the rest, each newest first, but for a held row,
      which follows the row that holds it. The rows one ask holds follow it
-     oldest first, so the ask to answer next always sits right above. */
+     oldest first, so the ask to answer next always sits right above. A Start
+     that waits by itself for its folder needs nobody, so it comes last. */
   const listedRows = sorted.filter(ask => isRow(ask) && !onLine(ask) && !inChat(ask) && !inStage(ask)).sort(newestFirst);
   const rowAsks = [...heldAfterHolders(listedRows.filter(failed), revealedAsk),
-    ...heldAfterHolders(listedRows.filter(ask => !failed(ask)), revealedAsk)];
+    ...heldAfterHolders(listedRows.filter(ask => !failed(ask) && !waitsInQueue(ask)), revealedAsk),
+    ...listedRows.filter(ask => !failed(ask) && waitsInQueue(ask))];
   const shown = rowAsks.map(ask => place(ask, true)).filter(Boolean);
-  const waiting = rowAsks.filter(ask => !underWay(ask) && !folded(ask)).length;
+  const inReach = rowAsks.filter(ask => !underWay(ask) && !folded(ask));
+  const queued = inReach.filter(waitsInQueue).length;
+  const waiting = inReach.length - queued;
   /* One array, so a caller's row that becomes an error moves without
      remounting. */
   const listed = [...stopHereRows, ...extraRows.filter(extra => extra.error).map(extra => extra.row), ...shown,
@@ -571,10 +576,10 @@ export function FactoryAskCards({ asks: given, handoffs = NO_HANDOFFS, revealedA
      It hides once AskRows draws nothing and no card shows, and while a start
      answers every row it holds. */
   const count = listed.length - shown.length + waiting;
-  const allUnderWay = listed.length > 0 && count === 0 && cards.length === 0 && untyped.length === 0;
+  const allUnderWay = listed.length > 0 && count === 0 && queued === 0 && cards.length === 0 && untyped.length === 0;
   return <div className={allUnderWay ? 'hidden' : 'flex flex-col gap-2 empty:hidden'}>
     {cards}
-    <AskRows count={count}>{listed}</AskRows>
+    <AskRows count={count} queued={queued}>{listed}</AskRows>
     {untyped}
     {line}
     {chat}

@@ -107,12 +107,24 @@ export interface FactoryBranchDeps {
   readonly agentEnv: () => Promise<FactoryAgentEnv>;
 }
 
+/* The create's refusal of a queued Start's click while its folder isn't free
+   (QUEUED_GO_REFUSALS). Only desktop main hears it, and a later pass tries the
+   start again (queued-start.ts). */
+interface BranchQueueWaits {
+  readonly error: 'queue_waits';
+}
+
+export type BranchCreated =
+  | Extract<BranchCreateAnswer, { readonly ok: true }>
+  | { readonly ok: false; readonly refusal: BranchRefusal | BranchQueueWaits };
+
 /* `maySend` answers whether the call may still go: false once the store
    changed or the app quits, so a call that waited on the shell read posts
-   nothing to another store's sidecar. */
+   nothing to another store's sidecar. `signal` ends the wait for a create's
+   answer, for a queued Start the user canceled. */
 export interface FactoryBranch {
   check(target: BranchTarget, maySend: () => boolean): Promise<BranchCheckAnswer>;
-  create(target: BranchTarget, askId: string, maySend: () => boolean, approval?: LaunchAnswer | number): Promise<BranchCreateAnswer>;
+  create(target: BranchTarget, askId: string, maySend: () => boolean, approval?: LaunchAnswer | number, signal?: AbortSignal): Promise<BranchCreated>;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -175,7 +187,7 @@ export function parseBranchResult(body: unknown): BranchResult | null {
 }
 
 /* The refusal a failed create answer names, or null for any other answer. */
-export function parseBranchRefusal(status: number, body: unknown): BranchRefusal | null {
+export function parseBranchRefusal(status: number, body: unknown): BranchRefusal | BranchQueueWaits | null {
   if (!isRecord(body)) return null;
   if (status === 409 && isBranchBlockedError(body.error)) {
     const repositories = parseRepositories(body.repositories, CHECK_STATES);
@@ -184,6 +196,7 @@ export function parseBranchRefusal(status: number, body: unknown): BranchRefusal
   if (status === 409 && isNoRepositoryReason(body.error)) return { error: body.error };
   if (status === 409 && body.error === 'code_worktree_unavailable') return { error: 'code_worktree_unavailable' };
   if (status === 409 && body.error === 'ask_changed') return { error: 'ask_changed' };
+  if (status === 409 && body.error === 'queue_waits') return { error: 'queue_waits' };
   if (status === 409 && body.error === AUTO_DECLINED) return { error: AUTO_DECLINED };
   if (status === 422 && body.error === 'invalid_branch_name') return { error: 'invalid_branch_name' };
   /* The route's request model refuses the approval's Codex start line before
@@ -221,6 +234,7 @@ export function createFactoryBranch(deps: FactoryBranchDeps): FactoryBranch {
   /* The sidecar's answer, or null when no proven sidecar runs or the call may no longer go. */
   async function post(
     template: string, target: BranchTarget, deadlineMs: number, maySend: () => boolean, askId?: string, approval?: LaunchAnswer | number,
+    signal?: AbortSignal,
   ): Promise<SidecarAnswer | null> {
     const agentEnv = await deps.agentEnv();
     /* Read after the shell read, which can take 11 seconds: the store may
@@ -233,7 +247,7 @@ export function createFactoryBranch(deps: FactoryBranchDeps): FactoryBranch {
       ...check, ask_id: askId, ...(typeof approval === 'number' ? { resume_opened_seq: approval } : approval && { approval }),
     };
     const headers = approval === undefined ? sidecar.headers : { ...sidecar.headers, [FACTORY_SIGNED_IN_HEADER]: '1' };
-    return deps.send({ url: sidecar.origin + routePath(template, target.workItemId), headers, body, deadlineMs });
+    return deps.send({ url: sidecar.origin + routePath(template, target.workItemId), headers, body, deadlineMs, ...(signal && { signal }) });
   }
 
   function unreadable(event: string, answer: SidecarAnswer | null): void {
@@ -262,9 +276,9 @@ export function createFactoryBranch(deps: FactoryBranchDeps): FactoryBranch {
       unreadable('factory_branch_check_unanswered', answer);
       return { ok: false, error: 'unavailable' };
     },
-    async create(target, askId, maySend, approval) {
+    async create(target, askId, maySend, approval, signal) {
       const deadlineMs = deadline(target.workItemId, BRANCH_CREATE_DEADLINE_MS, BRANCH_CREATE_MS_PER_REPOSITORY);
-      const answer = await post(BRANCH_PATH, target, deadlineMs, maySend, askId, approval);
+      const answer = await post(BRANCH_PATH, target, deadlineMs, maySend, askId, approval, signal);
       noteTimeout(target.workItemId, answer);
       if (answer?.kind === 'answered') {
         if (answer.status === 200) {

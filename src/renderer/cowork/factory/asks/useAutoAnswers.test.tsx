@@ -7,8 +7,9 @@ import { diagnostic } from '../../../../shared/diagnostics';
 import type { FactoryMemoryReading, LaunchRefusal, LaunchResult } from '../../../../shared/factory-launch';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 import type { ClaudePermissionReading } from '../../../../shared/factory-permission';
+import { QUEUED_START_MARKER, type CancelQueuedStartResult } from '../../../../shared/factory-queued-start';
 import type { WorktreeCall, WorktreePreview } from '../../../../shared/factory-worktree';
-import { ask } from '../inbox/inboxFixtures';
+import { ask, queuedStart } from '../inbox/inboxFixtures';
 import { forgetSpawnChecks, useSpawnChecks } from '../start/spawnChecks';
 import { RepositoryNotCloned } from '../start/startRequest';
 import { START_READS_DEADLINE_MS } from '../start/readInTime';
@@ -33,12 +34,20 @@ const host = vi.hoisted(() => ({
   heldSetup: vi.fn(async (): Promise<unknown> => null),
   /* Absent on an older shell, which has no MindsHub launch. */
   mindshubNotices: undefined as (() => Promise<readonly never[]>) | undefined,
+  /* Absent on an older shell, which starts no queued ask. */
+  cancelQueuedStart: undefined as (() => Promise<CancelQueuedStartResult>) | undefined,
 }));
 const { heldSetup, previewWorktree } = host;
 vi.mock('../../../platform/host', async importActual => ({
   ...await importActual<typeof import('../../../platform/host')>(),
   factoryLaunch: host,
 }));
+/* The sidecar's markers, and the PUT that queues a Start behind a busy folder. */
+const queue = vi.hoisted(() => ({ version: vi.fn(), put: vi.fn() }));
+vi.mock('../useFactoryVersion', async importActual => ({
+  ...await importActual<typeof import('../useFactoryVersion')>(), readFactoryVersion: queue.version,
+}));
+vi.mock('./useFactoryAsks', async importActual => ({ ...await importActual<typeof import('./useFactoryAsks')>(), putQueuedStart: queue.put }));
 vi.mock('../../../../shared/diagnostics', () => ({ diagnostic: vi.fn() }));
 /* The Project the card's repository check reads (HostedStartComposer). */
 const fetchProject = vi.hoisted(() => vi.fn());
@@ -79,6 +88,8 @@ beforeEach(() => {
   host.supportsHostedClaude.mockReturnValue(true);
   host.supportsEngine.mockReturnValue(true);
   host.mindshubNotices = async () => [];
+  host.cancelQueuedStart = undefined;
+  queue.version.mockResolvedValue(null);
   host.readPermission.mockResolvedValue(null);
   host.readMemory.mockResolvedValue({ level: 'normal', swap: '0.00M' });
   skills.served.mockResolvedValue(false);
@@ -1330,7 +1341,7 @@ describe("the start record, as the sender's Starts write it", () => {
     }, { by: 'checks', checks: [WARNING] }],
     ["a harness this desktop can't launch", () => { host.supportsHostedClaude.mockReturnValue(false); }, { by: 'gate', hold: 'shell' }],
     ["a folder that didn't read", () => { previewWorktree.mockResolvedValue({ kind: 'unreachable' }); }, { by: 'gate', hold: 'folder_unread' }],
-    ['a busy holder', () => { previewWorktree.mockResolvedValue(preview(HOLDER, true)); }, { by: 'gate', hold: 'holder_busy' }],
+    ['a busy holder, where no Start queues', () => { previewWorktree.mockResolvedValue(preview(HOLDER, true)); }, { by: 'gate', hold: 'holder_busy' }],
     ['settings that read as unknown', () => { host.readPermission.mockResolvedValue(UNKNOWN_SETTINGS); }, { by: 'gate', hold: 'settings_unknown' }],
     ['a read that failed', () => { host.preflight.mockRejectedValue(new Error('no answer')); }, { by: 'read_failed' }],
   ])("names what held a sign-off's start: %s", async (_case, hold, held) => {
@@ -1356,7 +1367,8 @@ describe("the start record, as the sender's Starts write it", () => {
     expect(keptStartPick(opened())).toEqual(CHOSEN);
   });
 
-  /* A click gets one try, and only Auto's own Start and a redo's follow it. */
+  /* A click gets one try, and only Auto's own Start and a redo's follow it.
+     No Start queues here, so each one holds on the busy folder. */
   it.each<[string, Partial<FactoryAsk>, boolean, boolean]>([
     ["Auto's Start", AUTO, false, true], ["a Send back's redo", REDO, false, true],
     ["a sign-off's click in Manual", {}, true, false], ["a sign-off's click on a pick of the person's, in Auto", AUTO, true, false],
@@ -1370,6 +1382,71 @@ describe("the start record, as the sender's Starts write it", () => {
     previewWorktree.mockResolvedValue(preview(null));
     for (const delay of AUTO_LOCAL_RETRY_MS) await pass(delay);
     expect(answer).toHaveBeenCalledTimes(again ? 1 : 0);
+  });
+
+  describe('behind a busy folder, where the sidecar keeps a queued Start', () => {
+    beforeEach(() => {
+      host.cancelQueuedStart = async () => ({ ok: true });
+      queue.version.mockResolvedValue({ kind: 'version', version: 'a', markers: [QUEUED_START_MARKER], branch: null, commit: null });
+      queue.put.mockResolvedValue(undefined);
+      previewWorktree.mockResolvedValue(preview(HOLDER, true));
+    });
+
+    it("queues a sign-off's Start once, with its pick and the checks it read, and launches nothing", async () => {
+      request();
+      const { answer } = window([opened()]);
+      await vi.waitFor(() => expect(queue.put).toHaveBeenCalledOnce());
+      expect(queue.put).toHaveBeenCalledWith('next', expect.objectContaining({
+        answer: expect.objectContaining({ decision: 'start', opened_seq: 12, pick: expect.objectContaining(CHOSEN) }),
+        holder_session_id: HOLDER,
+        accepted: { acknowledged_warnings: [], skill_warning_revision: null, codex_checkouts: [], check_context: { projectId: 'p1', flowAgent: 'build' } },
+        branch_name: null,
+      }));
+      expect(queue.put.mock.calls[0][1].answer).not.toHaveProperty('by_auto');
+      await vi.waitFor(() => expect(startRecordOf(opened())).toBeNull());
+      expect(signOffStartFor(opened())).toBeNull();
+      expect(answer).not.toHaveBeenCalled();
+    });
+
+    it("says why on the card when the sidecar refuses the queue", async () => {
+      queue.put.mockRejectedValue(new StartAnswerRefused(409, 'ask_closed'));
+      request();
+      window([opened()]);
+      await vi.waitFor(() => expect(stateOf(opened())).toEqual({ kind: 'held', held: { by: 'answer_refused' } }));
+    });
+
+    it.each<[string, Partial<FactoryAsk>]>([["Auto's Start", AUTO], ["a Send back's redo", REDO]])('queues no start of its own: %s tries again', async (_case, fields) => {
+      vi.useFakeTimers();
+      const { answer } = window([opened(fields)]);
+      await pass();
+      expect(stateOf(opened())).toEqual({ kind: 'held', held: { by: 'gate', hold: 'holder_busy' }, again: true });
+      previewWorktree.mockResolvedValue(preview(null));
+      await pass(AUTO_LOCAL_RETRY_MS[0]);
+      expect(answer).toHaveBeenCalledOnce();
+      expect(queue.put).not.toHaveBeenCalled();
+    });
+
+    it('queues behind no Codex tab, which only End agent frees', async () => {
+      const held = preview(HOLDER, true);
+      previewWorktree.mockResolvedValue(held.kind === 'ok' ? { ...held, value: { ...held.value, holder_reason: 'holder_codex_terminal' } } : held);
+      request();
+      window([opened()]);
+      await vi.waitFor(() => expect(stateOf(opened())).toEqual({ kind: 'held', held: { by: 'gate', hold: 'holder_busy' } }));
+      expect(queue.put).not.toHaveBeenCalled();
+    });
+  });
+
+  it('sends nothing for an ask that holds a queued Start, whether it waits by itself or needs the person', async () => {
+    request();
+    for (const fields of [{}, { waits_on: 'cut', needs_you: true }] as const) {
+      const row = opened({ ...AUTO, queued_start: queuedStart(fields) });
+      expect(senderAnswer(row)).toBeNull();
+      const { answer, view } = window([row]);
+      await settle();
+      expect(answer).not.toHaveBeenCalled();
+      view.unmount();
+    }
+    expect(senderAnswer(opened(AUTO))).not.toBeNull();
   });
 
   it("waits on the person once the last of Auto's tries held", async () => {

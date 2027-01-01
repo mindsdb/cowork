@@ -2,17 +2,19 @@ import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, u
 import {
   ANSWER_REFUSALS, CODEX_START_LINE_SHELL, type FactoryStateInclude, COORDINATOR_LIFECYCLE_KINDS, HOSTED_HARNESSES, isOneOf,
   REPOSITORY_NOT_CLONED, START_DRAFT_SIGN_OFF_REFUSALS, type AnswerReceipt, type AnswerRefusal, type ContinueLine, type FactoryEventSource,
-  FINDINGS_WRITE_REFUSAL, type StartDraftSignOffRefusal,
+  FINDINGS_WRITE_REFUSAL, type FactoryStartPick, type StartDraftSignOffRefusal,
 } from '../../../../shared/factory-contract';
 import type { WorktreeTarget } from '../../../../shared/factory-worktree';
 import type { BranchTarget } from '../../../../shared/factory-branch';
 import type { CodexCheckout } from '../../../../shared/factory-launch';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
+import { QUEUED_START_PATH, type QueueStartRefusal, type QueueStartRequest } from '../../../../shared/factory-queued-start';
 import { sharedTranslator } from '../../../lib/i18n';
 import { parseRefusalBody, readRefusalObject } from '../../lib/httpRefusal';
-import { MindsHubCostRecordsPending, RepositoryNotCloned, StartRequestError, StartSignInRequired, startRefusal } from '../start/startRequest';
+import { MindsHubCostRecordsPending, RepositoryNotCloned, StartHeld, StartRequestError, StartSignInRequired, startRefusal } from '../start/startRequest';
 import { isOwnPick, launchHarness, menuPick, readFirstStart, readLaunchOpening, samePick } from '../start/firstStart';
 import { beginStart, endStart, startRuns, startSends, type AnswerRefusedWhy, type HeldBy, type StartRun } from '../start/startRecord';
+import { queueChanged, subscribeQueueChanges } from '../start/queuedStart';
 import type { ShownChecks } from '../start/useHostedPreflight';
 import { deliverFactoryPlanLine, deliverFactorySignOff, factoryLaunch } from '../../../platform/host';
 import { diagnostic } from '../../../../shared/diagnostics';
@@ -29,7 +31,7 @@ import { WorkspaceViewShownContext } from '../workspace/workspaceViewContext';
 import type { PageKind } from '../library/pages';
 import { useSendQueueStore } from '../queue/sendQueueStore';
 import type { SendTypeOutcome } from '../../../../shared/factory-send-queue';
-import { askRoute } from './askRoute';
+import { askContractRoute, askRoute } from './askRoute';
 import { WorkItemFrameCounter } from './workItemChanges';
 import { antonAnswer, postMoreTime } from './antonAnswer';
 import {
@@ -166,6 +168,7 @@ export function networkFailure(cause: unknown): boolean {
 /* What a hand-off's start record says when its answer threw `cause`. */
 export function heldAnswer(cause: unknown): HeldBy {
   if (answerNotSent(cause) || networkFailure(cause)) return { by: 'not_sent' };
+  if (cause instanceof StartHeld) return cause.held;
   if (cause instanceof RepositoryNotCloned) return { by: 'repositories', status: 'remote' };
   const why = answerRefusedWhy(cause);
   return { by: 'answer_refused', ...(why && { why }) };
@@ -220,6 +223,52 @@ export class StartLineRefused extends StartRequestError {
   }
 }
 
+/* What a refusal of a Start's answer throws, from the answer route and from
+   the queue's, or null for a refusal that no Start's words name. */
+function startRefused(status: number, text: string, pick: Pick<FactoryStartPick, 'launch_mode'>): Error | null {
+  /* A 401 about Factory's account is no MindsHub sign-in (startRefusal). */
+  if (pick.launch_mode === 'mindshub' && startRefusal(status, text) === 'sign_in') return new StartSignInRequired();
+  if (status === 409) {
+    const { code, message, body } = parseRefusalBody(text);
+    const reason = code ?? (body && typeof body === 'object' && 'reason' in body ? body.reason : message);
+    if (reason === 'mindshub_cost_records_pending') return new MindsHubCostRecordsPending();
+    if (reason === 'code_worktree_unavailable') return new StartWorktreeUnavailable();
+    if (reason === 'go_changed') return new StartGoChanged();
+    return new StartAnswerRefused(status, body && typeof body === 'object' && 'reason' in body && typeof body.reason === 'string' ? body.reason : null);
+  }
+  if (status !== 422) return null;
+  const body: Record<string, unknown> | null = readRefusalObject(text);
+  /* The card refuses such a line first (isRefusedCodexStartLine), so this
+     is the sidecar's own check of the same rule, before the go is spent. */
+  if (body?.detail === CODEX_START_LINE_SHELL) return new StartLineRefused();
+  return body?.reason === REPOSITORY_NOT_CLONED
+    ? new RepositoryNotCloned(Array.isArray(body.repositories) ? body.repositories.filter(name => typeof name === 'string') : []) : null;
+}
+
+/** Queues a Start behind the agent that works in its folder. The sidecar
+    keeps the click and records no go for it, so this resolves with nothing
+    to launch, and every view of the window's asks reads them again. A Start
+    that is queued already resolves too, since its row then shows that queue.
+    Any other refusal throws what the same refusal of the Start's answer
+    throws. */
+export async function putQueuedStart(askId: string, request: QueueStartRequest): Promise<void> {
+  const response = await authFetch(BASE + askContractRoute(QUEUED_START_PATH, askId), {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(request),
+  });
+  if (response.ok) {
+    queueChanged();
+    return;
+  }
+  const refused = startRefused(response.status, await response.text(), request.answer.pick);
+  if (refused instanceof StartAnswerRefused && refused.bodyReason === ('already_queued' satisfies QueueStartRefusal)) {
+    queueChanged();
+    return;
+  }
+  throw refused ?? new AskAnswerRefused(response.status, null);
+}
+
 /** Posts an answer and returns the sidecar's receipt. A refused rule answer
     throws an Error whose message is the body's reason or detail. A refused
     change card answer throws AskAnswerRefused, whose `bodyReason` is
@@ -247,26 +296,9 @@ export async function postFactoryAnswer(askId: string, answer: FactoryAnswerBody
        refusal the card acts on, such as `unsupported_start_proposal`. */
     if (('items' in answer && !isChangeAnswer(answer)) || 'retry' in answer) throw await ruleRefusal(response);
     const text = await response.text();
-    /* A 401 about Factory's account is no MindsHub sign-in (startRefusal). */
-    if ('pick' in answer && answer.pick.launch_mode === 'mindshub' && startRefusal(response.status, text) === 'sign_in') throw new StartSignInRequired();
-    if ('pick' in answer && response.status === 409) {
-      const { code, message, body } = parseRefusalBody(text);
-      const reason = code ?? (body && typeof body === 'object' && 'reason' in body ? body.reason : message);
-      if (reason === 'mindshub_cost_records_pending') throw new MindsHubCostRecordsPending();
-      if (reason === 'code_worktree_unavailable') throw new StartWorktreeUnavailable();
-      if (reason === 'go_changed') throw new StartGoChanged();
-      const bodyReason = body && typeof body === 'object' && 'reason' in body && typeof body.reason === 'string' ? body.reason : null;
-      throw new StartAnswerRefused(response.status, bodyReason);
-    }
+    const refused = 'pick' in answer ? startRefused(response.status, text, answer.pick) : null;
+    if (refused) throw refused;
     const body: Record<string, unknown> | null = readRefusalObject(text);
-    /* The card refuses such a line first (isRefusedCodexStartLine), so this
-       is the sidecar's own check of the same rule, before the go is spent. */
-    if ('pick' in answer && response.status === 422 && body?.detail === CODEX_START_LINE_SHELL) {
-      throw new StartLineRefused();
-    }
-    if ('pick' in answer && response.status === 422 && body?.reason === REPOSITORY_NOT_CLONED) {
-      throw new RepositoryNotCloned(Array.isArray(body.repositories) ? body.repositories.filter(name => typeof name === 'string') : []);
-    }
     const named = (value: unknown) => (typeof value === 'string' ? value : null);
     throw new AskAnswerRefused(response.status, named(body?.detail), answerRefusal(response.status, body), named(body?.reason));
   }
@@ -1074,6 +1106,8 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
     /* A note that any view of the window keeps or drops shows on this view's
        copy of the card too. */
     const stopNotes = subscribeUntypedNotes(show);
+    /* A Start that queued, and a queue that ended, show from the sidecar's own rows. */
+    const stopQueue = subscribeQueueChanges(() => refresh.current());
     /* A Start's new row shows from the Start box's answer, before the next
        read of the state, and stays through reads that come before it. */
     const stopStarted = subscribeStartedRows(rows => {
@@ -1134,6 +1168,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
       controller.abort();
       answerController?.abort();
       stopNotes();
+      stopQueue();
       stopStarted();
       stream?.close();
       clearTimeout(retry);

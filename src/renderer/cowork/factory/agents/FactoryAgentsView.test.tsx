@@ -412,7 +412,7 @@ describe('the Agents list', () => {
       ? { ...agent, state: 'idle', group: 'idle', line_code: 'idle' } : agent) };
     await waitFor(() => expect(Stream.instances[1]).toBeDefined(), { timeout: 2_000 });
     await openStream(1);
-    expect(stateWords('codex')).toMatch(/^Stopped · /);
+    expect(stateWords('codex')).toMatch(/^Idle · /);
     expect(row('codex')).not.toHaveTextContent(unavailable);
   });
 
@@ -517,7 +517,7 @@ describe('the Agents list', () => {
     expect(detailOf('s1')).toHaveTextContent(/^Asks show in its terminal: Cowork restarted while it ran · chat view unavailable$/);
     /* A wait that ended says so on the row's line, and its time is its time idle. */
     expect(lineOf('i2')).toHaveTextContent(/^Its wait ended: CI on PR #809$/);
-    expect(stateWords('i2')).toBe('Stopped · 5 min');
+    expect(stateWords('i2')).toBe('Idle · 5 min');
     expect(row('i2')).not.toHaveTextContent(clock(minutesAgo(5)));
     /* The chip holds the state's dot, and no row starts with one. */
     for (const id of ['coord', 'n1', 'n2', 'w1', 'w2', 'i1', 'i2', 's1']) {

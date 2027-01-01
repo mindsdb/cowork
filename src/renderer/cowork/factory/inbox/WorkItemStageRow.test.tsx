@@ -694,6 +694,13 @@ describe('the stage row', () => {
     });
   });
 
+  it('reads a signed-off stage whose agent still runs as Finishing, with no step, a working dot and Pause', () => {
+    show({ entry: entryOf(working, { done_stage_session: 'build' }), agent: working });
+    expect(region().querySelector('.factory-stage-row__words')).toHaveTextContent(/^Build·Finishing$/);
+    expect(region().querySelector('.factory-dot')).toHaveAttribute('data-state', 'working');
+    expect(stopControl()).toBeVisible();
+  });
+
   it('offers Resume on a stopped stage, over its steps', () => {
     const stopped = agent('build', ID, { group: 'stopped', state: 'stopped', action_code: 'resume', line_code: null });
     show({ entry: entryOf(stopped), agent: stopped });

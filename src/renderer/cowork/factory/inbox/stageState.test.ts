@@ -32,8 +32,21 @@ describe('a stage', () => {
     expect(states(entryOf({ done_stage_session: 'build' }, [plan, idleBuild], [nextReview]))).toEqual(['done', 'done', 'not_started']);
   });
 
-  it('reads done while the signed-off agent still opens its draft PR', () => {
-    expect(states(entryOf({ done_stage_session: 'build' }, [plan, build()]))[1]).toBe('done');
+  it('reads finishing while the signed-off agent still runs its turn, such as to open its draft PR', () => {
+    expect(states(entryOf({ done_stage_session: 'build' }, [plan, build()]))[1]).toBe('finishing');
+  });
+
+  it('reads finishing while text is on its way to the signed-off agent', () => {
+    expect(states(entryOf({ done_stage_session: 'build' }, [plan, { ...idleBuild, text_on_its_way: true }]))[1]).toBe('finishing');
+  });
+
+  it('reads done while the signed-off agent only waits on a task of its own', () => {
+    expect(states(entryOf({ done_stage_session: 'build' }, [plan, { ...idleBuild, pending_wakeups: 1 }]))[1]).toBe('done');
+  });
+
+  it('reads done once its agent is signed off, whatever another agent of the stage does', () => {
+    const earlier = agent('build-0', ID, { group: 'working', state: 'working' });
+    expect(states(entryOf({ done_stage_session: 'build' }, [plan, earlier, idleBuild]))[1]).toBe('done');
   });
 
   it('reads needs you when the signed-off agent asks something', () => {
@@ -47,7 +60,7 @@ describe('a stage', () => {
     ['waits at a prompt in its terminal', { group: 'needs_you', state: 'waiting_on_trust' }, [], 'needs_you'],
     ['sits idle under its sign-off', { group: 'idle', state: 'idle' }, [own('sign_off')], 'needs_you'],
     ['sits idle at a stop its skill declares', { group: 'idle', state: 'idle' }, [own('skill_stop', { skill_step_id: 'ux' })], 'needs_you'],
-    ['ended its turn partway', { group: 'idle', state: 'idle' }, [], 'stopped'],
+    ['is between turns', { group: 'idle', state: 'idle' }, [], 'idle'],
     ['stopped', { group: 'stopped', state: 'stopped' }, [], 'stopped'],
     ['failed and is filed as ended', { group: 'ended', state: 'failed' }, [], 'stopped'],
     ['failed', { group: 'stopped', state: 'failed' }, [], 'stopped'],
@@ -165,10 +178,10 @@ describe('an agent', () => {
     expect(agentWork(signer, entry, entry.asks)).toBe('needs_you');
   });
 
-  it('reads Done while idle once its stage is, and Stopped before that', () => {
+  it('reads Done while idle once its stage is, and Idle before that', () => {
     expect(agentWork(plan, item(), [])).toBe('done');
     expect(agentWork(idleBuild, item({ done_stage_session: 'build' }), [])).toBe('done');
-    expect(agentWork(idleBuild, item(), [])).toBe('stopped');
+    expect(agentWork(idleBuild, item(), [])).toBe('idle');
   });
 
   it.each<[string, Partial<InboxWorkItem>]>([
@@ -176,10 +189,10 @@ describe('an agent', () => {
     ['once the newest one is signed off', { done_stage_session: 'build-2' }],
     ['once the work item moved past the stage', { flow_step: 'review', agent_step: 'provisional' }],
     ['once the work item is done', { state: 'done' }],
-  ])("reads an earlier attempt Stopped %s, ended or idle", (_when, fields) => {
+  ])("reads an earlier attempt Idle while it is, and Stopped once it ended, %s", (_when, fields) => {
     const newest = agent('build-2', ID, { group: 'ended', state: 'done' });
-    for (const earlier of [idleBuild, build({ group: 'ended', state: 'done' })]) {
-      expect(agentWork(earlier, item(fields, [plan, earlier, newest]), [])).toBe('stopped');
+    for (const [earlier, work] of [[idleBuild, 'idle'], [build({ group: 'ended', state: 'done' }), 'stopped']] as const) {
+      expect(agentWork(earlier, item(fields, [plan, earlier, newest]), [])).toBe(work);
     }
     expect(agentWork(newest, item(fields, [plan, idleBuild, newest]), [])).toBe(Object.keys(fields).length ? 'done' : 'stopped');
   });
@@ -241,7 +254,7 @@ describe('an agent', () => {
     const part = { label: 'a', behavior: 'b', repository_ids: [], low_hours: 1, high_hours: 2, session_id: 'build-a', branch: null,
       ticket_ref: null, state: 'running', agent_step: null, failure: null } satisfies WorkItemPart;
     const worker = agent('build-a', ID, { part_label: 'a', group: 'idle', state: 'idle' });
-    expect(agentWork(worker, item({ parts: [part] }), [])).toBe('stopped');
+    expect(agentWork(worker, item({ parts: [part] }), [])).toBe('idle');
     expect(agentWork(worker, item({ parts: [{ ...part, state: 'done' }] }), [])).toBe('done');
   });
 
@@ -251,7 +264,7 @@ describe('an agent', () => {
     expect(agentWork(build({ group: 'stopped', state: 'stopped' }), item({ handoff_under_way: true }), [])).toBe('stopped');
     const newest = agent('build-2', ID, { group: 'idle', state: 'idle' });
     const both = item({ handoff_under_way: true }, [plan, idleBuild, newest]);
-    expect([agentWork(idleBuild, both, []), agentWork(newest, both, [])]).toEqual(['stopped', 'working']);
+    expect([agentWork(idleBuild, both, []), agentWork(newest, both, [])]).toEqual(['idle', 'working']);
   });
 
   it('keeps Idle for the coordinator, which runs no stage', () => {

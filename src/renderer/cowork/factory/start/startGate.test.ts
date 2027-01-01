@@ -48,6 +48,21 @@ describe("the gate a next-agent ask's Start reads, on its card and for Auto", ()
     expect(startHold({ ...CLEAR, preview: { ...FREE, ...HELD, holder_busy: true } })).toBe('holder_busy');
   });
 
+  it("holds no Start that can queue behind the busy agent, but for a Codex tab that only End agent frees", () => {
+    const busy = { ...FREE, ...HELD, holder_busy: true };
+    expect(startHold({ ...CLEAR, preview: busy, queues: true })).toBeNull();
+    expect(startHold({ ...CLEAR, preview: { ...busy, holder_reason: 'holder_codex_terminal' }, queues: true })).toBe('holder_busy');
+    /* A shared folder names no one agent to queue behind. */
+    expect(startHold({ ...CLEAR, preview: { ...busy, holder_session_id: null }, queues: true })).toBe('holder_busy');
+    expect(startHold({ ...CLEAR, preview: null, queues: true })).toBe('folder_unread');
+  });
+
+  it('shows the settings file that the busy agent hid, where the Start can queue', () => {
+    const busy = { ...FREE, ...HELD, holder_busy: true };
+    expect(startHold({ ...CLEAR, preview: busy, reading: UNKNOWN })).toBe('holder_busy');
+    expect(startHold({ ...CLEAR, preview: busy, reading: UNKNOWN, queues: true })).toBe('settings_unknown');
+  });
+
   it('reads no folder for an agent that writes no code', () => {
     expect(startHold({ ...CLEAR, writer: false, preview: null })).toBeNull();
   });
