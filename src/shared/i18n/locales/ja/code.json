@@ -1013,6 +1013,19 @@
       "addCredits": "クレジットを追加するか、利用可能なモデルを選択してください。",
       "addCreditsMember": "組織の管理者に残高の追加を依頼するか、利用可能なモデルを選択してください。",
       "noModels": "利用できるコーディングモデルがありません。",
+      "allLocked": "コードモードにはクレジットが必要です。タスクを開始するには、クレジットを追加してください。",
+      "allLockedMember": "コードモードにはクレジットが必要です。タスクを開始するには、組織の管理者に残高の追加を依頼してください。",
+      "allBudgetReached": "コードモードのモデルを対象とする予算を使い切りました。管理者に予算の引き上げを依頼してください。",
+      "balanceOff": {
+        "message": "{reason}{fix}",
+        "window": "プランの上限に達しました。",
+        "windowUntil": "プランの上限に達しました。{time}まで一時停止します。",
+        "tier": "ご利用のプランにはコードモードのモデルが含まれていません。",
+        "turnOn": "タスクを開始するには、残高の利用をオンにしてください。",
+        "turnOnFunds": "タスクを開始するには、残高の利用をオンにして残高を追加してください。",
+        "askOwner": "組織のオーナーに残高の利用をオンにするよう依頼してください。",
+        "askOwnerFunds": "組織のオーナーに残高の利用をオンにして残高を追加するよう依頼してください。"
+      },
       "chooseModel": "続行するにはモデルを選択してください。",
       "chooseFolder": "続行するにはフォルダを選択してください。",
       "budgetReached": "このモデルを対象とする予算を使い切りました。利用可能なモデルを選択するか、管理者に予算の引き上げを依頼してください。"
@@ -1394,7 +1407,6 @@
     "plan": "プラン"
   },
   "composerLip": {
-    "showMore": "{count, plural, other {ほか#件のお知らせを表示}}",
     "addCredits": "クレジットを追加",
     "reopening": "再開中…",
     "reopen": "タスクを再開",
@@ -1402,14 +1414,11 @@
     "chooseAnotherModel": "別のモデルを選択",
     "hideDetails": "詳細を非表示",
     "showDetails": "詳細を表示",
-    "details": "詳細",
-    "moreOptions": "その他のオプション",
     "dismiss": "閉じる",
     "viewBudgets": "予算を表示",
     "allowWrites": "編集を許可",
-    "upgrade": "{tier, select, plus {Plusにする} pro {Proにアップグレード} other {アップグレード}}",
-    "viewUsage": "使用量を表示",
-    "turnOnBalanceUse": "残高の利用をオンにする"
+    "turnOnBalanceUse": "残高の利用をオンにする",
+    "showNotice": "{title}を表示"
   },
   "composerNotices": {
     "thisModel": "このモデル",

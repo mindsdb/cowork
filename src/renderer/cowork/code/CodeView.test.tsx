@@ -110,12 +110,14 @@ vi.mock('./TaskBar', () => ({
   ),
 }));
 vi.mock('./NewTaskPanel', () => ({
-  NewTaskPanel: ({ error, onCreate, onConnectMindsHub }: {
+  NewTaskPanel: ({ error, onCreate, onConnectMindsHub, lip }: {
     error: string;
     onCreate: (input: object) => Promise<void>;
     onConnectMindsHub?: () => Promise<void>;
+    lip?: React.ReactNode;
   }) => (
     <div data-testid="new-task-panel" data-error={error}>
+      {lip}
       New task panel
       <button type="button" onClick={() => void onCreate({ path: '/work/app', prompt: 'Fix it', attachments: [] })}>Create stub</button>
       {onConnectMindsHub && <button type="button" onClick={() => void onConnectMindsHub()}>Connect MindsHub stub</button>}
@@ -520,6 +522,45 @@ describe('CodeView session-list reconciliation', () => {
     );
     expect(screen.getByRole('button', { name: 'Allow edits' })).toBeInTheDocument();
     expect(screen.queryByText(/of your free allowance left/)).toBeNull();
+    // The warning waits behind as a card edge, and choosing it brings it forward.
+    fireEvent.click(screen.getByRole('button', { name: /^Show .*free allowance left/ }));
+    expect(screen.getByText(/of your free allowance left/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Show .*Git history/ })).toBeInTheDocument();
+  });
+
+  it('puts a usage warning that stops the next send ahead of Allow edits', () => {
+    const held: CodingSession = { ...session('task-1'), model: 'gpt', status: 'completed', run_status: 'completed', last_error: null, writes_allowed: false };
+    mocks.useCodingSession.mockReturnValue({
+      session: held, events: [], latestEvents: {}, git: null, diff: [], loading: false, error: '',
+      refresh: vi.fn(async () => {}), refreshReview: vi.fn(async () => {}),
+    });
+    const soon = new Date(Date.now() + 2 * 3600 * 1000).toISOString();
+    const usage = {
+      reachable: true,
+      isBillingOwner: true,
+      plan: { tier: 'plus', status: 'active', renewsAt: null, cancelAtPeriodEnd: false, windows: [{ window: '5h', percentUsed: 100, resetsAt: soon }, { window: '7d', percentUsed: 10, resetsAt: soon }] },
+      balance: { usd: 0, canConsume: false, alert: 'depleted' },
+      autoTopUp: { enabled: false, status: 'ok' },
+    };
+    renderCode({ sessions: [held], selectedId: held.id, defaultModel: 'gpt', models: [{ id: 'gpt', name: 'GPT' }] }, { usage });
+    expect(screen.getByText(/Session limit used up/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Allow edits' })).toBeNull();
+    expect(screen.getByRole('button', { name: /^Show .*Git history/ })).toBeInTheDocument();
+  });
+
+  it('shows a new task the same usage callout an open task shows', async () => {
+    const usage = {
+      reachable: true,
+      isBillingOwner: true,
+      freeTokens: { limit: 100, remaining: 8, resetsAt: new Date(Date.now() + 3600 * 1000).toISOString() },
+      balance: { usd: 0, canConsume: false, alert: 'depleted' },
+      autoTopUp: { enabled: false, status: 'ok' },
+    };
+    renderCode({ newTask: true, defaultModel: 'mindshub_air', models: [{ id: 'mindshub_air', name: 'MindsHub Air' }] }, { usage });
+    const panel = await screen.findByTestId('new-task-panel');
+    const callout = panel.querySelector('.usage-bar.code-composer-lip');
+    expect(callout).not.toBeNull();
+    expect(callout?.textContent).toMatch(/free allowance/i);
   });
 
   it('says a billing stop once: the failure, not the usage warning beside it', () => {
@@ -568,7 +609,7 @@ describe('CodeView session-list reconciliation', () => {
       </HubUsageContext.Provider>,
     );
     expect(screen.getAllByRole('button', { name: 'Add credits' })).toHaveLength(1);
-    expect(screen.queryByRole('button', { name: /Show 1 more/ })).toBeNull();
+    expect(document.querySelector('.code-notice-edge')).toBeNull();
   });
 
   it("opens the session organization's Budgets tab from View budgets in the composer lip", () => {
@@ -923,9 +964,9 @@ describe('CodeView session-list reconciliation', () => {
 
     expect(await screen.findByText('The agent is between turns; queue this instruction instead.')).toBeInTheDocument();
     expect(mocks.steerQueued).toHaveBeenCalledWith(active.id, 'queued-1');
-    // The error takes the lip's one place; the queue waits one step behind it.
+    // The error takes the front; the queue waits behind it as a card edge.
     expect(screen.queryByRole('button', { name: 'Steer with queued instruction 1' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Show 1 more notice' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show Queued instructions' }));
     expect(screen.getByRole('button', { name: 'Steer with queued instruction 1' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Add to prompt' })).toBeEnabled();
   });

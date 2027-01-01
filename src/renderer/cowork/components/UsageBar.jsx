@@ -1,15 +1,8 @@
 import { useLiveAnnouncement } from '../hooks/useLiveAnnouncement';
-import { X } from 'lucide-react';
-import { Icon } from './ui/Icon';
-import { host } from '../../platform/host';
-import { trackBillingOpened, trackUsagePanelAction } from '../lib/analytics';
-import { planOf } from '../lib/subscriptionPlan';
-import { usageActionUrl } from '../lib/usageWarnings';
-import { useConsoleLink } from '../hooks/useConsoleLink';
-import { billingActions } from '../lib/billingLinks';
+import UsageCallout from './UsageCallout';
+import { useUsageActionLinks } from '../hooks/useUsageActionLinks';
 import { useUsageBarDismiss } from '../lib/usageBarDismiss';
 import { useTranslation } from '../../lib/i18n';
-import { useUsageActions } from '../hooks/useUpgradeOffer';
 import { useAccountUser } from '../hooks/useAccountUser';
 import { useHubUsageContext } from '../lib/hubUsageContext';
 
@@ -19,16 +12,6 @@ import { useHubUsageContext } from '../lib/hubUsageContext';
 // MindsHub console, and a close button. For warnings the person can still act
 // on before hitting a limit; what happens DURING a task goes in the chat
 // (ChatView's UsageAlertCard).
-//
-// Colors use the pre-mixed -bg/-border/-text tokens (see Alert.tsx for why
-// `bg-warning/10` cannot work against a var() color). The dark theme's status
-// -bg tokens are translucent, and the conversation scrolls behind the bar, so
-// each status tone paints its tint as an image over the solid page colour.
-const TONE = {
-  info: 'bg-bg bg-[image:linear-gradient(var(--info-bg),var(--info-bg))] border-info-border text-info-text',
-  warning: 'bg-bg bg-[image:linear-gradient(var(--warning-bg),var(--warning-bg))] border-warning-border text-warning-text',
-  danger: 'bg-bg bg-[image:linear-gradient(var(--danger-bg),var(--danger-bg))] border-danger-border text-danger-text',
-};
 
 // `dismissKey` narrows a dismissal to one step of a band the resource sits in
 // as it drains; everything else is dismissed by kind.
@@ -40,7 +23,6 @@ const keyOf = (d) => d.dismissKey ?? d.kind;
 // Usage, View usage goes there instead of to the console.
 export default function UsageBar({ warning, isBillingOwner = false, usageKnown = false, trigger = 'usage_notice', onViewUsage = null }) {
   const { t } = useTranslation('shell');
-  const consoleLink = useConsoleLink();
   // The usage context's organization is known before any warning can show;
   // the account hook resolves after the first paint and would read the shared
   // key for a moment, flashing a warning already closed in this organization.
@@ -54,8 +36,7 @@ export default function UsageBar({ warning, isBillingOwner = false, usageKnown =
     // "closed".
     resetWhenClear: usageKnown && !warning,
   });
-  // A plan upgrade on the bar (ENG-4186) shows only where one can be bought.
-  const usageActions = useUsageActions();
+  const actionLinks = useUsageActionLinks({ isBillingOwner, trigger, onViewUsage });
   const shown = warning && !dismissed.includes(keyOf(warning)) ? warning : null;
 
   // Announcing happens in a permanently mounted region, not through a role on
@@ -68,53 +49,18 @@ export default function UsageBar({ warning, isBillingOwner = false, usageKnown =
   const live = <div className="sr-only" role="status" aria-live="polite">{announcement}</div>;
 
   if (!shown) return live;
-  const tone = TONE[shown.tone] || TONE.warning;
-  const actions = usageActions.visible(billingActions(shown.actions));
   return (
     <>
       {live}
-      <div
+      <UsageCallout
         data-usage-notice={shown.kind}
-        // Tall enough to show the copy, then tucked under the composer: the
-        // bottom padding is what the composer's rounded top covers.
-        className={`usage-bar relative w-full rounded-t-[var(--r-xl)] border border-b-0 border-solid pl-4 pr-9 pt-2 pb-[22px] -mb-3.5 font-body text-13 leading-[1.45] ${tone}`}
-      >
-        <span className="font-semibold">{shown.title}.</span>{' '}
-        <span>{shown.body}</span>
-        {actions.length > 0 && (
-          <span className="flex flex-wrap gap-x-3 mt-0.5">
-            {actions.map((a) => (
-              <button
-                key={a.key}
-                type="button"
-                onClick={() => {
-                  if (usageActions.isUpgrade(a)) {
-                    usageActions.openUpgrade(a, 'usage_bar');
-                    return;
-                  }
-                  if (a.key === 'viewUsage' && onViewUsage) {
-                    trackUsagePanelAction('view_usage', planOf(hubUsage?.usage)?.tier ?? null, 'composer_banner');
-                    onViewUsage();
-                    return;
-                  }
-                  trackBillingOpened(a.key === 'turnOnBalanceUse' ? 'balance_use_off' : trigger);
-                  host.openExternal(consoleLink(usageActionUrl(a, { isBillingOwner })));
-                }}
-                className="border-0 bg-transparent p-0 m-0 font-body text-13 font-semibold underline underline-offset-2 text-[color:inherit] cursor-pointer hover:opacity-80"
-              >{a.label}</button>
-            ))}
-          </span>
-        )}
-        <button
-          type="button"
-          onClick={() => dismiss(keyOf(shown))}
-          aria-label={t('ui.toast.dismiss')}
-          title={t('ui.toast.dismiss')}
-          className="absolute top-1 right-1.5 inline-flex items-center justify-center w-7 h-7 rounded-md border-0 bg-transparent text-[color:inherit] opacity-70 cursor-pointer hover:opacity-100 hover:bg-[rgba(127,127,127,0.12)]"
-        >
-          <Icon of={X} size={14} />
-        </button>
-      </div>
+        tone={shown.tone}
+        title={shown.title}
+        body={shown.body}
+        actions={actionLinks(shown.actions)}
+        onDismiss={() => dismiss(keyOf(shown))}
+        dismissLabel={t('ui.toast.dismiss')}
+      />
     </>
   );
 }

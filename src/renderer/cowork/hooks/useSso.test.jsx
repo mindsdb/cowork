@@ -63,9 +63,36 @@ describe('useSso', () => {
     expect(result.current.ssoConnected).toBe(true);
   });
 
-  it('does not probe the token while settings is closed', async () => {
+  // ENG-5872: main never broadcasts a session restored at boot.
+  it('seeds connected from a stored session at mount on desktop', async () => {
+    hostMock.getAccessToken.mockResolvedValue('tok');
+    const { result } = await mount({ settingsOpen: false });
+    expect(hostMock.getAccessToken).toHaveBeenCalled();
+    expect(result.current.ssoConnected).toBe(true);
+  });
+
+  it('does not probe the token on web while settings is closed', async () => {
+    hostMock.host.isElectron = false;
     await mount({ settingsOpen: false });
     expect(hostMock.getAccessToken).not.toHaveBeenCalled();
+  });
+
+  // The mount probe is the one in flight here.
+  it('a pushed auth state wins over a probe that started before it', async () => {
+    let resolveProbe;
+    hostMock.getAccessToken.mockReturnValue(new Promise((resolve) => { resolveProbe = resolve; }));
+    const { result } = await mount();
+    act(() => hostMock.state.onAuthChangedCb({ authenticated: false }));
+    await act(async () => { resolveProbe('stale-token'); });
+    expect(result.current.ssoConnected).toBe(false);
+  });
+
+  it('a probe that starts after a pushed auth state still applies', async () => {
+    const { result, rerender, d } = await mount();
+    act(() => hostMock.state.onAuthChangedCb({ authenticated: false }));
+    hostMock.getAccessToken.mockResolvedValue('tok');
+    await act(async () => { rerender({ ...d, settingsOpen: true }); });
+    expect(result.current.ssoConnected).toBe(true);
   });
 
   it('successful sign-in flips connected, finalizes, and refreshes', async () => {

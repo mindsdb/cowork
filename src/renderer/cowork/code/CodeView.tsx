@@ -17,12 +17,13 @@ import { CodeSkillsView } from './CodeSkillsView';
 import { DeliveryAutomationMonitor } from './DeliveryAutomationMonitor';
 import { EventTimeline } from './EventTimeline';
 import { useDockInset } from '../components/chat/useDockInset';
-import { ComposerLip } from './ComposerLip';
+import { ComposerLip, NoticeStack } from './ComposerLip';
 import { PromptQueue } from './ComposerMenus';
 import { accountFailure, failureNotice, messageNotice, queueNotice, recoveryNotice, releaseNotice, usageNotice, writesNotice } from './composerNotices';
 import { ExtensionsModal, type ExtensionTab } from './ExtensionsModal';
 import { FilesPanel } from './FilesPanel';
 import { NewTaskPanel } from './NewTaskPanel';
+import { readinessBillingTarget } from './useNewTaskDraft';
 import { PreviewPanel } from './PreviewPanel';
 import { ReviewPanel } from './ReviewPanel';
 import { RuntimeControlsModal } from './RuntimeControlsModal';
@@ -53,7 +54,6 @@ import { MINDS_BALANCE_USE_URL, MINDS_BUDGETS_DENIAL_URL, consoleUrlFor } from '
 import { USAGE_ACTIONS, balanceKnownEmpty, deriveComposerWarning, usageActionUrl } from '../lib/usageWarnings';
 import { useHubUsageContext } from '../lib/hubUsageContext';
 import { asksAdminForFunds, asksOwnerForPlan } from '../lib/billingLinks';
-import { useUpgradeOffer } from '../hooks/useUpgradeOffer';
 import { openCodeExternalUrl } from './shellLinks';
 import { useTranslation } from '../../lib/i18n';
 import './code.css';
@@ -131,7 +131,6 @@ export default function CodeView({
   const { t } = useTranslation('code');
   const hubUsage = useHubUsageContext();
   const isBillingOwner = !!hubUsage?.usage?.isBillingOwner;
-  const upgrade = useUpgradeOffer();
   const [filesOpen, setFilesOpen] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(codeFixtureReviewOpen);
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -324,19 +323,36 @@ export default function CodeView({
       coveredByTier: modelMeta?.modelCoveredByTier?.[session.model] ?? null,
     })
     : null;
-  // One lip at a time, most blocking first; queued follow-ups, then the usage warning, come last.
+  // One lip in front, most blocking first; the rest wait behind it as a stack.
+  // A usage warning that stops the next send (red) leads the task's own
+  // controls; a softer one can hold for hours, so it waits behind them.
+  const usage = usageNotice(usageWarning);
+  const usageBlocks = usage?.tone === 'danger';
   const lip = useComposerNotice(session ? [
     turnFailure,
     recoveryNotice(session, latestSessionEvent, latestErrorEvent, taskRecovering, recreationPlan),
     releaseNotice(session),
     messageNotice('error', conversationError),
     messageNotice('workspace', workspaceWarning === conversationError ? '' : workspaceWarning),
+    usageBlocks ? usage : null,
     writesNotice(session),
     queueNotice(session),
-    // The account's usage warning comes last: it can hold for hours, and must
-    // not hide the task's own short-lived controls (Allow edits, the queue).
-    usageNotice(usageWarning, (tier) => upgrade.canOffer(tier)),
+    usageBlocks ? null : usage,
   ] : [], selectedId);
+  // A new task gets the same usage callout, for the model picked in its draft.
+  const [draftModel, setDraftModel] = useState<string | null>(defaultModel ?? null);
+  const handleDraftModelChange = useCallback((model: string | null) => {
+    setDraftModel(model);
+    onDraftModelChange?.(model);
+  }, [onDraftModelChange]);
+  const draftUsageWarning = hubUsage
+    ? deriveComposerWarning(hubUsage.usage, {
+      providerType: 'minds-cloud',
+      model: draftModel,
+      coveredByTier: draftModel ? modelMeta?.modelCoveredByTier?.[draftModel] ?? null : null,
+    })
+    : null;
+  const draftLip = useComposerNotice([usageNotice(draftUsageWarning)], 'new-task');
   const approval = session?.pending_approval?.id === resolvingApprovalId
     ? null
     : session?.pending_approval;
@@ -533,7 +549,19 @@ export default function CodeView({
             busy={busy}
             error={actionError || taskList.error}
             defaultEngineId={defaultEngineId}
-            onDraftModelChange={onDraftModelChange}
+            onDraftModelChange={handleDraftModelChange}
+            lipActions={draftLip.notice?.usageActions?.map((action) => action.key) ?? []}
+            lip={draftLip.notice && (
+              <ComposerLip
+                key={draftLip.notice.key}
+                notice={draftLip.notice}
+                onChooseModel={() => {}}
+                onAddCredits={() => {}}
+                onViewUsage={onOpenUsage}
+                onReopen={() => {}}
+                onDismiss={draftLip.dismiss}
+              />
+            )}
             defaultModel={defaultModel}
             models={models}
             modelMeta={modelMeta}
@@ -543,6 +571,11 @@ export default function CodeView({
               await onConnectMindsHub();
               setActionError('');
             } : undefined}
+            onOpenBilling={(action) => {
+              const { url, trigger } = readinessBillingTarget(action, isBillingOwner);
+              trackBillingOpened(trigger, 'code');
+              void openCodeExternalUrl(consoleUrlFor(url, { organizationId: account?.orgId ?? null, subject: account?.sub ?? null }));
+            }}
             projects={projects.projects}
             selectedProjectId={projects.selectedId}
             connections={connections}
@@ -572,6 +605,7 @@ export default function CodeView({
                   onOpenReview={can('review') ? openReview : undefined}
                 />
                 <div ref={dockRef} className="code-composer-dock">
+                  <NoticeStack behind={lip.behind} onShow={lip.show} />
                   {lip.notice?.queue ? (
                     <PromptQueue
                       items={session.queued_instructions || []}
@@ -589,15 +623,11 @@ export default function CodeView({
                         () => codingApi.removeQueued(session.id, instructionId),
                         true,
                       )}
-                      more={lip.more}
-                      onShowMore={lip.showNext}
                     />
                   ) : lip.notice && (
                     <ComposerLip
                       key={lip.notice.key}
                       notice={lip.notice}
-                      more={lip.more}
-                      onShowMore={lip.showNext}
                       onChooseModel={() => setControlsOpen(true)}
                       onAddCredits={(billingTrigger) => {
                         trackBillingOpened(billingTrigger, 'code');
@@ -614,7 +644,6 @@ export default function CodeView({
                           subject: account?.sub ?? null,
                         }));
                       }}
-                      onUpgrade={(tier) => upgrade.open(tier, 'code_composer')}
                       onTurnOnBalanceUse={() => {
                         trackBillingOpened('balance_use_off', 'code');
                         void openCodeExternalUrl(consoleUrlFor(MINDS_BALANCE_USE_URL, {

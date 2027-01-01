@@ -1,7 +1,6 @@
 import Ico from '../components/Icons';
 import Button from '../components/ui/Button';
 import type { InputReference, QueuedInstruction } from './api';
-import { MoreNotices } from './ComposerLip';
 import { useTranslation } from '../../lib/i18n';
 
 
@@ -12,8 +11,6 @@ export function PromptQueue({
   onSteer,
   onSend,
   onRemove,
-  more = 0,
-  onShowMore = () => {},
 }: {
   items: QueuedInstruction[];
   active: boolean;
@@ -22,9 +19,6 @@ export function PromptQueue({
   /** Given while the task is idle, to start the first queued instruction. */
   onSend?: (instructionId: string) => Promise<void>;
   onRemove: (instructionId: string) => Promise<void>;
-  /** Notices waiting behind the queue, which holds the composer lip's place. */
-  more?: number;
-  onShowMore?: () => void;
 }) {
   const { t } = useTranslation('code');
   if (items.length === 0) return null;
@@ -71,7 +65,6 @@ export function PromptQueue({
           </div>
         </div>
       ))}
-      {more > 0 && <span className="code-prompt-queue__more"><MoreNotices count={more} onShow={onShowMore} /></span>}
     </div>
   );
 }

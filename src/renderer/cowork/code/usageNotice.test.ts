@@ -21,24 +21,18 @@ describe('usageNotice', () => {
     expect(usageNotice(warning)).toBeNull();
   });
 
-  it('turns a used-up window with an empty balance into a red line that offers credits', () => {
-    const warning = deriveComposerWarning(read({ plan: plusWindow(100), balance: empty }));
+  it('turns a used-up window with an empty balance into a red line with chat\'s own actions', () => {
+    const warning = deriveComposerWarning(read({ plan: plusWindow(100), balance: empty }))!;
     const notice = usageNotice(warning)!;
-    expect(notice).toMatchObject({ tone: 'danger', icon: 'clock', addCredits: true, billingTrigger: 'usage_notice', dismissible: true });
+    expect(notice).toMatchObject({ tone: 'danger', dismissible: true });
     expect(notice.key).toBe('usage:window_exhausted');
     expect(notice.title).toMatch(/Session limit used up/);
+    expect(notice.usageActions).toEqual(warning.actions);
   });
 
-  it('offers the plan the warning names only where this session may buy it', () => {
-    const warning = deriveComposerWarning(read({ plan: plusWindow(100), balance: empty }));
-    expect(usageNotice(warning, () => true)!.upgradeTier).toBe('pro');
-    expect(usageNotice(warning, () => false)!.upgradeTier).toBeUndefined();
-  });
-
-  it('carries View usage when the warning does', () => {
-    const notice = usageNotice({ kind: 'free_low', tone: 'warning', title: '8% left', actions: [{ key: 'viewUsage' }] })!;
-    expect(notice).toMatchObject({ viewUsage: true, tone: 'warning', icon: 'warning' });
-    expect(notice.addCredits).toBeUndefined();
+  it('keeps an info tone, as chat draws it', () => {
+    const notice = usageNotice({ kind: 'free_used', tone: 'info', title: 'Free allowance used', actions: [] })!;
+    expect(notice.tone).toBe('info');
   });
 
   it('keys a stepped warning by its step, so a new step is a new line', () => {

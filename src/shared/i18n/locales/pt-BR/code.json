@@ -1013,6 +1013,19 @@
       "addCredits": "Adicione créditos ou escolha um modelo disponível.",
       "addCreditsMember": "Peça a um administrador da sua organização para adicionar fundos ou escolha um modelo disponível.",
       "noModels": "Nenhum modelo de código está disponível.",
+      "allLocked": "O Code precisa de créditos. Adicione créditos para iniciar uma tarefa.",
+      "allLockedMember": "O Code precisa de créditos. Peça a um administrador da sua organização para adicionar fundos para iniciar uma tarefa.",
+      "allBudgetReached": "Um orçamento que cobre os modelos do Code foi esgotado. Peça a um administrador para aumentá-lo.",
+      "balanceOff": {
+        "message": "{reason} {fix}",
+        "window": "Você atingiu o limite do plano.",
+        "windowUntil": "Você atingiu o limite do plano. Pausado até {time}.",
+        "tier": "Seu plano não inclui os modelos do Code.",
+        "turnOn": "Ative o uso do saldo para iniciar uma tarefa.",
+        "turnOnFunds": "Ative o uso do saldo e adicione fundos para iniciar uma tarefa.",
+        "askOwner": "Peça a um proprietário da sua organização para ativar o uso do saldo.",
+        "askOwnerFunds": "Peça a um proprietário da sua organização para ativar o uso do saldo e adicionar fundos."
+      },
       "chooseModel": "Escolha um modelo para continuar.",
       "chooseFolder": "Escolha uma pasta para continuar.",
       "budgetReached": "Um orçamento que cobre este modelo acabou. Escolha um modelo disponível ou peça a um administrador para aumentá-lo."
@@ -1394,7 +1407,6 @@
     "plan": "Plano"
   },
   "composerLip": {
-    "showMore": "{count, plural, one {Mostrar mais # aviso} other {Mostrar mais # avisos}}",
     "addCredits": "Adicionar créditos",
     "reopening": "Reabrindo…",
     "reopen": "Reabrir tarefa",
@@ -1402,14 +1414,11 @@
     "chooseAnotherModel": "Escolher outro modelo",
     "hideDetails": "Ocultar detalhes",
     "showDetails": "Mostrar detalhes",
-    "details": "Detalhes",
-    "moreOptions": "Mais opções",
     "dismiss": "Dispensar",
     "viewBudgets": "Ver orçamentos",
     "allowWrites": "Permitir edições",
-    "upgrade": "{tier, select, plus {Assinar Plus} pro {Mudar para Pro} other {Fazer upgrade}}",
-    "viewUsage": "Ver uso",
-    "turnOnBalanceUse": "Ativar uso do saldo"
+    "turnOnBalanceUse": "Ativar uso do saldo",
+    "showNotice": "Mostrar {title}"
   },
   "composerNotices": {
     "thisModel": "Este modelo",

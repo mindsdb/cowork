@@ -346,7 +346,7 @@ function fixtureState(name: string) {
     primary = session({ status: 'interrupted', run_status: 'interrupted', computer_status: 'offline', last_error: 'Computer disconnected' });
     events = [...BASE_EVENTS.slice(0, 8), event(11, 'error', { title: 'Agent error', text: 'Computer disconnected', phase: 'failed' })];
   } else if (name === 'long-notice') {
-    // Long copy for checking that the lip clamps to two lines.
+    // Long copy for checking that the lip shows it in full, under its height cap.
     primary = session({
       status: 'completed',
       workspace_warning: 'The source folder has uncommitted changes that are not in this task’s copy, including edits to the checkout form, the saved-card form, their validation rules, the shared payment fixtures, and the regression tests that cover them. Commit or stash them before merging.',

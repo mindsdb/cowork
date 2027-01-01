@@ -44,15 +44,6 @@ describe('PromptQueue', () => {
     expect(onSend).toHaveBeenCalledWith('queued-1');
   });
 
-  it('offers the notices waiting behind it once, on the first row', () => {
-    const onShowMore = vi.fn();
-    renderQueue({ more: 2, onShowMore });
-
-    fireEvent.click(screen.getByRole('button', { name: 'Show 2 more notices' }));
-    expect(onShowMore).toHaveBeenCalledOnce();
-    expect(screen.getAllByRole('button', { name: /more notice/ })).toHaveLength(1);
-  });
-
   it('renders nothing with no queued work', () => {
     const { container } = render(<PromptQueue items={[]} active busy={false} onSteer={vi.fn()} onRemove={vi.fn()} />);
     expect(container).toBeEmptyDOMElement();

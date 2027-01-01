@@ -39,10 +39,10 @@ export function useComposerNotice(candidates: Array<ComposerNotice | null | unde
   const index = notice ? visible.indexOf(notice) : -1;
   return {
     notice,
-    /** How many other notices wait behind the one shown. */
-    more: Math.max(0, visible.length - 1),
-    showNext: () => {
-      if (visible.length > 1) setStepped({ key: visible[(index + 1) % visible.length].key, keys: presentKeys, scope });
+    /** The other notices, next first, as they wait behind the one shown. */
+    behind: index < 0 ? [] : [...visible.slice(index + 1), ...visible.slice(0, index)],
+    show: (key: string) => {
+      if (visible.some((candidate) => candidate.key === key)) setStepped({ key, keys: presentKeys, scope });
     },
     dismiss: (key: string) => setDismissed((current) => new Set(current).add(key)),
   };

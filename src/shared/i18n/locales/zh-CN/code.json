@@ -1013,6 +1013,19 @@
       "addCredits": "请充值，或选择可用的模型。",
       "addCreditsMember": "请让你所在组织的管理员充值，或选择可用的模型。",
       "noModels": "没有可用的编程模型。",
+      "allLocked": "代码模式需要积分。请充值以开始任务。",
+      "allLockedMember": "代码模式需要积分。请让你所在组织的管理员充值以开始任务。",
+      "allBudgetReached": "覆盖代码模式模型的预算已用完。请让管理员提高预算。",
+      "balanceOff": {
+        "message": "{reason}{fix}",
+        "window": "已达套餐上限。",
+        "windowUntil": "已达套餐上限，已暂停至 {time}。",
+        "tier": "你的套餐不包含代码模式的模型。",
+        "turnOn": "开启余额使用即可开始任务。",
+        "turnOnFunds": "开启余额使用并充值即可开始任务。",
+        "askOwner": "请让你组织的所有者开启余额使用。",
+        "askOwnerFunds": "请让你组织的所有者开启余额使用并充值。"
+      },
       "chooseModel": "选择模型以继续。",
       "chooseFolder": "选择文件夹以继续。",
       "budgetReached": "适用于此模型的预算已用完。请选择可用的模型，或请管理员提高预算。"
@@ -1394,7 +1407,6 @@
     "plan": "规划"
   },
   "composerLip": {
-    "showMore": "{count, plural, other {再显示 # 条通知}}",
     "addCredits": "充值",
     "reopening": "正在重新打开…",
     "reopen": "重新打开任务",
@@ -1402,14 +1414,11 @@
     "chooseAnotherModel": "选择其他模型",
     "hideDetails": "隐藏详情",
     "showDetails": "显示详情",
-    "details": "详情",
-    "moreOptions": "更多选项",
     "dismiss": "忽略",
     "viewBudgets": "查看预算",
     "allowWrites": "允许编辑",
-    "upgrade": "{tier, select, plus {开通 Plus} pro {升级到 Pro} other {升级}}",
-    "viewUsage": "查看用量",
-    "turnOnBalanceUse": "开启余额使用"
+    "turnOnBalanceUse": "开启余额使用",
+    "showNotice": "显示{title}"
   },
   "composerNotices": {
     "thisModel": "此模型",

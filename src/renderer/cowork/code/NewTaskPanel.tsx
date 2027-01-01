@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { ConnectorConnection } from '../api';
 import Ico from '../components/Icons';
 import ModelSelect from '../components/ModelSelect';
@@ -26,7 +26,7 @@ import { SkillDetailModal } from './SkillDetailModal';
 import { TaskSourceLinks } from './TaskSourceLinks';
 import { TaskRepositoriesControl } from './TaskRepositoriesControl';
 import { useComposerInput } from './useComposerInput';
-import { useNewTaskDraft } from './useNewTaskDraft';
+import { useNewTaskDraft, type ReadinessAction } from './useNewTaskDraft';
 import { ComposerAddMenu } from './ComposerAddMenu';
 import { planModeCommand } from './planModeCommand';
 import type { CodingCatalog } from './useCodingCatalog';
@@ -60,6 +60,9 @@ export function NewTaskPanel({
   onCreateProject = onOpenProjectSettings,
   onCreate,
   onConnectMindsHub,
+  onOpenBilling,
+  lip = null,
+  lipActions = [],
   catalog,
 }: {
   suspended?: boolean;
@@ -82,6 +85,12 @@ export function NewTaskPanel({
   // Offered when a task is refused for want of MindsHub; absent where the app
   // has no sign-in to offer.
   onConnectMindsHub?: () => Promise<void>;
+  // Opens the billing page the readiness line links to when every model is locked.
+  onOpenBilling?: (action: ReadinessAction) => void;
+  /** The usage callout above the composer, the same one an open task shows. */
+  lip?: ReactNode;
+  /** The callout's action keys; the readiness line leaves out a billing link the callout already offers. */
+  lipActions?: string[];
   catalog?: CodingCatalog;
 }) {
   const { t } = useTranslation('code');
@@ -98,7 +107,7 @@ export function NewTaskPanel({
     engineId, setEngineId, model, setModel, engineLoading, permissionMode, setPermissionMode, setReasoningEffort, effortLevels, resolvedEffort,
     attachments, setAttachments, promptRef, modelOptions, refreshModels,
     availableEngines, attachFiles, selectedProject, sourceContexts, setSourceContexts, taskReady,
-    startUnavailable, readinessMessage, readinessKind, handleStart, engineCommands, engineLabel,
+    startUnavailable, readinessMessage, readinessAction, readinessKind, handleStart, engineCommands, engineLabel,
     standaloneFolderPath, standaloneFolderName, chooseStandaloneFolder,
     projectResources, resourceIds, setResourceIds, resourceStates,
     computers, allComputers, computerId, setComputerId, executionLoading, refreshComputers,
@@ -121,6 +130,10 @@ export function NewTaskPanel({
   const readinessText = sourceLoading ? t('newTask.loadingSource') : planUnavailable && !engineLoading && !catalogError
     ? t('newTask.planUnavailable')
     : needsMindsHub && draft.noCodingModels ? t('newTask.connectToStart') : readinessMessage;
+  // The billing link shows only beside the all-locked message that asked for it,
+  // and not while the usage callout above the composer offers the same step.
+  const calloutOffers = !!lip && !!readinessAction && lipActions.includes(readinessAction);
+  const readinessLink = onOpenBilling && !calloutOffers && readinessText === readinessMessage ? readinessAction : null;
   const readinessIcon = readinessKind === 'loading'
     ? <Spinner className="text-xs" />
     : readinessKind === 'folder'
@@ -161,6 +174,7 @@ export function NewTaskPanel({
           </div>
         </div>
 
+        {lip}
         <section
           className={`code-start-composer${input.dragging ? ' is-dragging-files' : ''}`}
           aria-label={t('newTask.composerAriaLabel')}
@@ -396,7 +410,7 @@ export function NewTaskPanel({
               className="code-start-task-button"
               disabled={startUnavailable || planUnavailable}
               onClick={start}
-              aria-describedby={readinessText ? 'code-start-readiness' : undefined}
+              aria-describedby={readinessText ? 'code-start-readiness-text' : undefined}
             >
               {busy ? <Spinner className="text-sm" /> : Ico.send(14)}
               {busy ? t('newTask.starting') : draft.initializeOnStart ? t('workspaceMode.initializeAndStart') : taskMode === 'plan' ? t('newTask.startPlanning') : t('newTask.startTask')}
@@ -414,12 +428,17 @@ export function NewTaskPanel({
           {readinessText && (
             <div
               id="code-start-readiness"
-              className={`code-start-readiness${planUnavailable || draft.folderWarningShown ? ' is-attention' : taskReady ? ' is-ready' : ''}`}
+              className={`code-start-readiness${planUnavailable || draft.folderWarningShown ? ' is-attention' : taskReady ? ' is-ready' : ''}${readinessLink ? ' has-action' : ''}`}
               role="status"
               aria-live="polite"
             >
               <span className="code-start-readiness__icon" aria-hidden="true">{readinessIcon}</span>
-              <span>{readinessText}</span>
+              <span id="code-start-readiness-text" className="code-start-readiness__text">{readinessText}</span>
+              {readinessLink && (
+                <button type="button" className="code-start-readiness__action" onClick={() => onOpenBilling?.(readinessLink)}>
+                  {t(readinessLink === 'addFunds' ? 'composerLip.addCredits' : 'composerLip.turnOnBalanceUse')}
+                </button>
+              )}
             </div>
           )}
         </div>
