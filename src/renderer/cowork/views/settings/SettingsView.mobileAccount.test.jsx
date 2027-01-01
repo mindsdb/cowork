@@ -38,7 +38,6 @@ vi.mock('../../../platform/host', () => ({
   getAccessToken: vi.fn(async () => jwt({ name: 'Ada Lovelace', email: 'ada@example.com' })),
 }));
 vi.mock('../../lib/analytics', () => ({ trackSettingsOpened: vi.fn(), trackSettingsSectionViewed: vi.fn(), trackSettingsChanged: vi.fn(), resetDeviceIdentity: vi.fn(), trackBillingOpened: vi.fn() }));
-vi.mock('../ChannelsView', () => ({ default: () => <div>Channels</div> }));
 
 import SettingsView from './SettingsView';
 

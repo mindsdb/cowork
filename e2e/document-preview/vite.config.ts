@@ -1,6 +1,6 @@
 /*
  * The document preview harness page, served on 127.0.0.1:5210 for
- * playwright.document-preview.config.ts.
+ * e2e/config/playwright.document-preview.config.ts.
  *
  * Before the server starts it regenerates the app's preview bundles, so the
  * page loads the same renderer bundles a build would. It also serves:

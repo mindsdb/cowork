@@ -74,7 +74,6 @@ vi.mock('../../factory/workPicks/FactoryKindsPane', () => ({
     return <section aria-label="Kinds of work"><span>{project?.name}</span> <span>{project?.slug}</span> <span>{initialFocusKind}</span> <span>{initialFocusPart}</span></section>;
   },
 }));
-vi.mock('../ChannelsView', () => ({ default: () => <div data-testid="channels-stub" /> }));
 
 import SettingsView from './SettingsView';
 import { authFetch } from '../../api';

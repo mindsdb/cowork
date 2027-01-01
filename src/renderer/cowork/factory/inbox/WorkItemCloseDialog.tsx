@@ -8,6 +8,7 @@ import { Modal, ModalBody, ModalFooter, ModalHeader } from '../../components/ui/
 import { agentNamesTogether } from '../agents/agentNames';
 import { closeCheckAskLine, slot, withSlots } from '../asks/askHeading';
 import { holdsAgent } from '../asks/types';
+import { LostFiles } from '../subSessions/LostFiles';
 import type { Translate } from './inboxLabels';
 import type { InboxSnapshot } from './inboxModel';
 import type { LifecycleOperation } from './workItemLifecycleJournal';
@@ -36,8 +37,9 @@ function agentLine(t: Translate, agent: CheckedAgent, name: string): string {
 }
 
 /* What the dialog shows: the open asks and running agents, then the local
-   changes, then, from the changes' Discard…, the confirm that deletes the
-   unpushed branches. Only Delete on that confirm sends keep_branches false. */
+   changes and the files its sessions lose, then, from the changes' Discard…,
+   the confirm that deletes the unpushed branches. Only Delete on that confirm
+   sends keep_branches false. */
 export type CloseDialogView = 'checks' | 'changes' | 'delete';
 
 export interface CloseDialogState {
@@ -129,14 +131,15 @@ export function WorkItemCloseDialog({ state, busy, live, snapshot, titleOf, choo
           </p>}
           {keeping ? <p className="m-0">
             {t(action === 'done' ? 'lifecycle.branches.closeLead' : 'lifecycle.branches.dropLead', { count: branches.length })}
-          </p> : changes && <p className="m-0">{t('lifecycle.changesHelp')}</p>}
+          </p> : changes && check.uncommitted_files.length > 0 && <p className="m-0">{t('lifecycle.changesHelp')}</p>}
           {ids.map(id => {
             const asks = openAsks.filter(row => row.work_item_id === id);
             const agents = check.running_agents.filter(row => row.work_item_id === id);
             const names = agentNamesTogether(t, snapshot, agents.map(agent => ({ sessionId: agent.session_id, name: agent.name })));
             const files = check.uncommitted_files.filter(row => row.work_item_id === id);
             const itemBranches = branches.filter(row => row.work_item_id === id);
-            if (changes ? !files.length && !itemBranches.length : !asks.length && !agents.length) return null;
+            const sessions = check.session_files.filter(row => row.work_item_id === id);
+            if (changes ? !files.length && !itemBranches.length && !sessions.length : !asks.length && !agents.length) return null;
             const fileRows = <ul className="m-0 grid list-disc gap-1 ps-5">
               {files.map(file => <li key={JSON.stringify([file.repo, file.branch, file.path])}><code>{file.repo} · {file.branch} · {file.path}</code></li>)}
             </ul>;
@@ -159,6 +162,11 @@ export function WorkItemCloseDialog({ state, busy, live, snapshot, titleOf, choo
                   <h3 className="m-0 text-[12px] font-semibold text-ink-3">{t('lifecycle.branches.filesHeading')}</h3>
                   {fileRows}
                 </> : fileRows)}
+                {/* The close ends each session and removes its folders, which no recovery folder keeps. */}
+                {sessions.map(row => <section key={row.session_id} className="grid gap-1">
+                  <h3 className="m-0 text-[12px] font-semibold text-ink-3">{t('agents.sub_session_numbered', { number: row.number })}</h3>
+                  <LostFiles files={row.files} count={row.count} unreadFolders={row.unread_folders} />
+                </section>)}
               </> : <>
                 {(asks.length > 0 || agents.length > 0) && <ul className="m-0 grid list-disc gap-1 ps-5">
                   {asks.map(ask => <li key={ask.ask_id}>{closeCheckAskLine(ask, t) || ask.ask_id}</li>)}

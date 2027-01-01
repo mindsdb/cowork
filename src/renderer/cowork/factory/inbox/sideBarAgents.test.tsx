@@ -68,7 +68,7 @@ describe('the rows', () => {
     render(<ul><SideBarAgentRow row={row} now={NOW} current={false} inbox={inbox} projectName={() => 'general'} /></ul>);
     const button = within(screen.getByRole('listitem')).getByRole('button');
     expect(button).toHaveTextContent('Session 1 · Add retry to the sync job');
-    expect(button).toHaveTextContent('Asks for your permission');
+    expect(within(button).getByText('Asks for your permission')).toHaveClass('text-accent-2', 'dark:text-cyan-300');
     await userEvent.click(button);
     expect(opened).toHaveBeenCalledWith('s1');
     stop();
