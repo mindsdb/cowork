@@ -135,7 +135,7 @@ describe('writeSessionFolder', () => {
         telemetry: { choice: 'cowork', sidecarPort: 47_831, token: tokens.telemetry },
         ultracodeInSettings: false,
         autoMemoryDirectory: null, askFirst: false, editRules: NO_EDIT_RULES,
-        readFolders: [], refusedFolders: [],
+        readFolders: [], refusedEdits: [],
       }),
       mcpConfig: buildMcpConfig(home, folder),
       pluginManifest: buildPluginManifest(),
@@ -309,6 +309,7 @@ describe('writeSessionFolder', () => {
       startLine: 'Start work',
       coworkTools: 'flags',
       sendGateHolds: true,
+      refusedEdits: [],
     });
     if (!result.ok) throw new Error(result.refused);
 
@@ -351,7 +352,7 @@ describe('rewriteSessionFolder', () => {
         telemetry: { choice: 'cowork', sidecarPort: port, token: tokens.telemetry },
         ultracodeInSettings: false,
         autoMemoryDirectory: null, askFirst: false, editRules: NO_EDIT_RULES,
-        readFolders: [], refusedFolders: [],
+        readFolders: [], refusedEdits: [],
       }),
       mcpConfig: buildMcpConfig(home, folder),
       pluginManifest: buildPluginManifest(),
@@ -536,7 +537,7 @@ describe('rewriteSessionFolder', () => {
     for (const [resumeEffort, carried] of [['high', true], [null, false]] as const) {
       const args = buildRelaunchArgs({
         answer: { ...answer, resume_effort: resumeEffort }, sessionFolder: paths().folder, transcriptMode: { kind: 'none' }, currentMode: null,
-        newHarnessSessionId: '0b6c9d1e-2f3a-4b5c-8d6e-7f8091a2b3c4', coworkTools: 'flags', sendGateHolds: true, extraFolders: [],
+        newHarnessSessionId: '0b6c9d1e-2f3a-4b5c-8d6e-7f8091a2b3c4', coworkTools: 'flags', sendGateHolds: true, refusedEdits: [], extraFolders: [],
       });
       if (!args.ok) throw new Error(args.refused);
       const tokens = mintCapabilityTokens();
@@ -544,7 +545,7 @@ describe('rewriteSessionFolder', () => {
         accountHome: home, sessionFolder: paths().folder, claudeVersion: '2.1.335', sendGateHolds: true, configFolders: { tab: '/Users/tester/.claude', personal: '/Users/tester/.claude' }, asks: { rules: buildAskRules([]), readGate: null },
         telemetry: { choice: 'cowork', sidecarPort: 51_002, token: tokens.telemetry }, ultracodeInSettings: args.ultracode === 'settings',
         autoMemoryDirectory: null, askFirst: false, editRules: NO_EDIT_RULES,
-        readFolders: [], refusedFolders: [],
+        readFolders: [], refusedEdits: [],
       });
       expect(await rewriteSessionFolder(paths(), contents(tokens, 51_002, { settings }))).toEqual({ ok: true });
       expect(JSON.parse(await readFile(paths().settings, 'utf8')).ultracode === true).toBe(carried);

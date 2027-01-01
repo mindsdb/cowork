@@ -1,4 +1,5 @@
-import { act, createEvent, fireEvent, render, waitFor } from '@testing-library/react';
+import { act, cleanup, createEvent, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HostedAgentInfo, TerminalChunk, TerminalPage } from '../../../../shared/factory-launch';
 
@@ -24,6 +25,8 @@ const xterm = vi.hoisted(() => ({
   focused: 0,
   /* How many times the view cleared its selection. */
   cleared: 0,
+  /* The selected text. */
+  selection: '',
   /* Whether the program turned bracketed paste on (mode 2004). */
   bracketed: false,
 }));
@@ -77,6 +80,7 @@ vi.mock('@xterm/xterm', () => ({
       const textarea = document.createElement('textarea');
       container.appendChild(textarea);
       this.textarea = textarea;
+      container.appendChild(document.createElement('div')).className = 'xterm-screen';
       textarea.addEventListener('keydown', (event) => {
         xterm.keyHandled = xterm.keyHandler?.(event) ?? true;
         if (!xterm.keyHandled) return;
@@ -104,8 +108,9 @@ vi.mock('@xterm/xterm', () => ({
       const data = text.replace(/\r?\n/g, '\r');
       xterm.onData?.(xterm.bracketed ? '\x1b[200~' + data + '\x1b[201~' : data);
     }
-    hasSelection() { return false; }
-    getSelection() { return ''; }
+    hasSelection() { return xterm.selection !== ''; }
+    getSelection() { return xterm.selection; }
+    getSelectionPosition() { return xterm.selection ? { start: { x: 0, y: 0 }, end: { x: 5, y: 0 } } : undefined; }
     write(data: string, callback?: () => void) {
       xterm.written.push(data);
       queueMicrotask(() => callback?.());
@@ -158,6 +163,9 @@ vi.mock('../../../platform/host', async (importOriginal) => {
 });
 
 import { usesMacShortcuts } from '../../lib/shortcutLabel';
+import { agent, snapshot, workItem, workItemUuid } from '../inbox/inboxFixtures';
+import { InboxSnapshotProvider } from '../inbox/inboxSnapshot';
+import { NewSessionOpenProvider } from '../subSessions/newSession';
 import { AgentTerminal } from './AgentTerminal';
 import { HostedAgentTerminal } from './HostedAgentTerminal';
 import { TerminalKeyboard } from './terminalKeyboard';
@@ -197,6 +205,7 @@ beforeEach(() => {
   xterm.keyHandled = null;
   xterm.failToOpen = false;
   xterm.bracketed = false;
+  xterm.selection = '';
   platform.mac = true;
   store.mockReset();
   attest.mockReset();
@@ -204,6 +213,41 @@ beforeEach(() => {
   launch.page.mockReset();
   launch.write.mockReset();
   launch.resize.mockReset();
+});
+
+describe('the menu at a right-click on selected text', () => {
+  const openSession = vi.fn();
+  async function openMenu() {
+    launch.page.mockResolvedValue(page([], 0));
+    const build = agent(SESSION, workItemUuid(1), { group: 'working', state: 'working' });
+    const { container } = render(<InboxSnapshotProvider value={snapshot({ sessions: [build], work_items: [workItem(1)] })}>
+      <NewSessionOpenProvider value={openSession}><AgentTerminal sessionId={SESSION} /></NewSessionOpenProvider>
+    </InboxSnapshotProvider>);
+    await waitFor(() => expect(xterm.onData).not.toBeNull());
+    xterm.selection = 'npm test';
+    fireEvent.contextMenu(container.querySelector('.xterm-screen')!);
+    await screen.findByRole('menu');
+    xterm.focused = 0;
+  }
+
+  it('gives the keyboard back to the Terminal after Copy and after Esc', async () => {
+    await openMenu();
+    await userEvent.click(screen.getByRole('menuitem', { name: /^Copy/ }));
+    await waitFor(() => expect(xterm.focused).toBe(1));
+    cleanup();
+    await openMenu();
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+    expect(xterm.focused).toBe(1);
+  });
+
+  it('leaves the keyboard to the box that New session opens', async () => {
+    await openMenu();
+    await userEvent.click(screen.getByRole('menuitem', { name: 'New session' }));
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+    expect(openSession).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ parentId: SESSION, passage: { text: 'npm test', source: 'terminal' } }));
+    expect(xterm.focused).toBe(0);
+  });
 });
 
 describe('AgentTerminal', () => {

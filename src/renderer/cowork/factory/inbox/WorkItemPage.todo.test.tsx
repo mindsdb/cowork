@@ -94,7 +94,7 @@ function sidecar(fields: Partial<Sidecar> = {}): Sidecar {
     if (move) {
       const check: CloseCheck = {
         kind: 'transition', closed: move[1] === 'done', dropped: move[1] === 'drop', needs_confirm: false, results: [{ ...todoItem(), dropped_from: null }],
-        open_asks: [], running_agents: [], uncommitted_files: [], unpushed_branches: [], missing_checkouts: [], unavailable: [],
+        open_asks: [], running_agents: [], uncommitted_files: [], session_files: [], unpushed_branches: [], missing_checkouts: [], unavailable: [],
         confirmation_token: null, undo_token: 'group-1', undo_until: new Date(Date.now() + 15_000).toISOString(),
       };
       return json(check);
