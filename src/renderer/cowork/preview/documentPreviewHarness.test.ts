@@ -3,7 +3,7 @@
  * e2e/document-preview/harness.ts: strayRequests, which every document preview
  * spec asserts with, and strayFrameDirectives, which openPreview runs inside
  * the frame. The specs themselves run only under
- * playwright.document-preview.config.ts. The cases for those two rules live in
+ * e2e/config/playwright.document-preview.config.ts. The cases for those two rules live in
  * documentPreview.test.yaml under `harness`. openPreview's own checks run here
  * too, against a fake Page whose preview frame is this happy-dom document.
  */

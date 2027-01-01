@@ -28,7 +28,8 @@ import { anchorFromRange, resolveAnchor, type TextRange } from './anchorResolver
 import { paintMarkNumbers, trayMarkLayer, type NumberedMark } from './trayMarks';
 import { placeNote, placeSent, type TrayPlacement, type TrayPlacements } from './trayModel';
 import { placeBox, SELECTION_ACTIONS, SELECTION_KEYS, SelectionToolbar, type SelectionAction, type SelectionBox } from './SelectionToolbar';
-import { useNewSessionItem, type NewSession } from '../subSessions/newSession';
+import { useNewSessionItem, type FindingsSession } from '../subSessions/newSession';
+import { usePassageSession } from './usePassageSession';
 import { rangeBox, type DraftSave, type HeldWords, type SelectedWords, type SurfaceFormats, type TraySurface } from './traySurface';
 import { SendThreads, type PlacedThread } from './SendThreads';
 import { ThreadDrafts } from './threadDrafts';
@@ -67,7 +68,7 @@ export interface ReaderTray {
   onNote: (anchor: TrayAnchor, note: string) => Promise<boolean>;
   /* Starts a session from the selected words; null on a page that is no work
      item's findings. */
-  newSession?: NewSession | null;
+  newSession?: FindingsSession | null;
   onToggle: () => void;
   /* Cmd+Enter. The tray decides whether a send can start. */
   onSend: () => void;
@@ -463,8 +464,12 @@ export function usePageTray({ tray, pageId, version, text, ready, surface, actio
     return true;
   }
 
+  const passage = usePassageSession(tray?.newSession ?? null, () => {
+    const words = surface.selection()?.words();
+    return words?.kind === 'stored' ? anchorOn(words.offsets) : null;
+  });
   /* The words, trimmed, and where they show in the window. */
-  const newSession = useNewSessionItem(tray?.newSession ?? null, () => {
+  const newSession = useNewSessionItem(passage.session, () => {
     const selection = surface.selection();
     const text = selection && selectedText(selection.words());
     if (!text) return;
@@ -472,7 +477,7 @@ export function usePageTray({ tray, pageId, version, text, ready, surface, actio
     const view = scroller?.getBoundingClientRect();
     const { box, range } = selection;
     setToolbar(null);
-    tray?.newSession?.open(range?.getBoundingClientRect() ?? new DOMRect((view?.left ?? 0) + box.left, (view?.top ?? 0) + box.top - (scroller?.scrollTop ?? 0),
+    passage.session?.open(range?.getBoundingClientRect() ?? new DOMRect((view?.left ?? 0) + box.left, (view?.top ?? 0) + box.top - (scroller?.scrollTop ?? 0),
       0, box.bottom - box.top), { text, source: 'findings' }, { ...(range && { range: range.cloneRange() }) });
   });
 
@@ -542,7 +547,7 @@ export function usePageTray({ tray, pageId, version, text, ready, surface, actio
         ...toolbar.formats, onFormat: format => surface.draft?.format(format), onStyle: style => surface.draft?.style(style),
       } : undefined}
       onHighlight={highlight} onNote={() => openNote()}
-      onComment={rows && canPlace ? () => openNote('comment') : undefined} onTodo={openTodo} newSession={newSession}
+      onComment={rows && canPlace ? () => openNote('comment') : undefined} onTodo={openTodo} newSession={newSession} onMore={passage.readWriter}
       onLeave={() => surface.focus()} alert={refusal && t('tray.draft.' + refusal)}
       picking={pickingText} saving={picking?.saving} failed={picking?.failed}
       onAttach={attachHere} onCancel={() => pickText(null)} />}

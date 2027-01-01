@@ -145,7 +145,7 @@ function expectCompleteReleaseInventory(jobs: Record<string, WorkflowJob>, args:
 }
 
 describe('browser fixture groups', () => {
-  const suites = readdirSync(new URL('../../', import.meta.url))
+  const suites = readdirSync(new URL('../../e2e/config/', import.meta.url))
     .flatMap(file => /^playwright\.(.+)\.config\.ts$/.exec(file)?.slice(1) ?? []).map(name => ({ name }));
   const groups = [...Object.keys(FIXTURE_GROUPS), REST_GROUP];
   const names = (group?: string) => suitesInGroup(suites, group).map(({ name }) => name);

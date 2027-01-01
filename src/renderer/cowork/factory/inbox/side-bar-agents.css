@@ -1,14 +1,10 @@
-/* What an agent's own row asks, in the accent. */
+/* What an agent's own row asks. */
 .factory-sidebar__asks {
   min-width: 0;
   overflow: hidden;
-  color: var(--accent-2);
   font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-[data-theme="dark"] .factory-sidebar__asks {
-  color: var(--cyan-300);
 }
 /* A working session under its work item's row: one line, its dot 23px past
    the row's own, on an elbow from it. */

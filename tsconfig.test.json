@@ -16,8 +16,6 @@
     "e2e/**/*.ts",
     "release-smoke/**/*.ts",
     "playwright.config.ts",
-    "playwright.release-smoke.config.ts",
-    "playwright.fixtures.config.ts",
     "src/**/*.d.ts",       // global.d.ts → vite/client (ImportMeta.env, used via host.ts imports)
     "src/**/*.test.ts",
     "src/**/*.test.tsx"

@@ -1,0 +1,1 @@
+With the window's proof, `POST /api/v1/factory/library/pages/{page_id}/passage-writer` takes one selected passage's anchor as its body, writes nothing, and answers `session_id`: the agent that wrote the passage, or null when no single agent did.

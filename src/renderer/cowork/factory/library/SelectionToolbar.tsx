@@ -7,7 +7,7 @@
  * which its buttons act on. It is one Tab stop: the arrow keys, Home and End
  * move along it.
  */
-import { useCallback, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
 import { Bold, ChevronDown, Code, Italic, Link, List, Type } from 'lucide-react';
 
 import { useTranslation } from '../../../lib/i18n';
@@ -24,6 +24,7 @@ import { useKeysGiveWay } from '../../components/ui/useKeysGiveWay';
 import { useElementWidthOf } from '../../hooks/useElementWidth';
 import { shiftShortcut, shiftShortcutAria, usesMacShortcuts } from '../../lib/shortcutLabel';
 import { visibleBand } from '../../lib/visibleBand';
+import { useToolbarKeys } from './useToolbarKeys';
 
 /* The letters the selection's actions take with Cmd and Shift, or Ctrl and
    Shift off macOS. */
@@ -66,6 +67,8 @@ interface SelectionToolbarProps {
   onTodo: () => void;
   /* New session, where the page is a work item's findings (useNewSessionItem). */
   newSession?: MoreMenuItem | null;
+  /* ⋯ opens. */
+  onMore?: () => void;
   /* Puts focus back in the page's text: Esc, and a closed Text menu. */
   onLeave: () => void;
   /* Why the last action made nothing. */
@@ -117,12 +120,8 @@ export function placeBox(box: HTMLElement, at: SelectionBox, container: HTMLElem
   box.style.left = `${place.left}px`;
 }
 
-function buttonsOf(toolbar: HTMLElement | null): HTMLButtonElement[] {
-  return toolbar ? Array.from(toolbar.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')) : [];
-}
-
 export function SelectionToolbar({
-  at, container, formats, onHighlight, onNote, onComment, onTodo, newSession, onLeave, alert, picking, saving, failed, onAttach,
+  at, container, formats, onHighlight, onNote, onComment, onTodo, newSession, onMore, onLeave, alert, picking, saving, failed, onAttach,
   onCancel,
 }: SelectionToolbarProps) {
   const { t: library } = useTranslation('factoryLibrary');
@@ -135,36 +134,14 @@ export function SelectionToolbar({
     toolbar.current = element;
     setRow(element);
   }, []);
-  const [stop, setStop] = useState(0);
   const width = useElementWidthOf(container);
   const size = width > 0 && width < NARROW_COLUMN ? 'xs' : 'sm';
   useLayoutEffect(() => {
-    const box = toolbar.current;
-    if (!box) return;
-    placeBox(box, at, container);
-    const buttons = buttonsOf(box);
-    const current = Math.min(stop, buttons.length - 1);
-    buttons.forEach((button, index) => { button.tabIndex = index === current ? 0 : -1; });
+    if (toolbar.current) placeBox(toolbar.current, at, container);
   });
+  const onKeyDown = useToolbarKeys(toolbar, picking ? null : onLeave);
 
   const keepSelection = (event: MouseEvent) => event.preventDefault();
-  const move = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === 'Escape' && !picking) {
-      event.preventDefault();
-      event.stopPropagation();
-      onLeave();
-      return;
-    }
-    const buttons = buttonsOf(toolbar.current);
-    const from = buttons.findIndex(button => button === event.target);
-    if (from < 0) return;
-    const to = { ArrowRight: from + 1, ArrowLeft: from - 1, Home: 0, End: buttons.length - 1 }[event.key];
-    if (to === undefined) return;
-    event.preventDefault();
-    const index = (to + buttons.length) % buttons.length;
-    setStop(index);
-    buttons[index].focus();
-  };
 
   const styleName = (style: TextStyle | 'bulletedList' | null) =>
     style === 'text' || style === null ? t('tray.toolbar.text')
@@ -175,7 +152,7 @@ export function SelectionToolbar({
   </Button>;
 
   return <div ref={attach} data-keys-out={keysOut ? '' : undefined} role="toolbar" aria-label={t('tray.toolbar.label')} aria-orientation="horizontal"
-    className="library-tray-toolbar" tabIndex={-1} onMouseDown={keepSelection} onKeyDown={move}>
+    className="library-tray-toolbar" tabIndex={-1} onMouseDown={keepSelection} onKeyDown={onKeyDown}>
     {picking ? <>
       <Button variant="subtle" size={size} disabled={saving} onClick={onAttach}>{library('margin.attach')}</Button>
       <Button variant="subtle" size={size} disabled={saving} onClick={onCancel}>{library('history.cancel')}</Button>
@@ -212,7 +189,7 @@ export function SelectionToolbar({
       {action('highlight', onHighlight)}
       {action('note', onNote)}
       {onComment && <Button variant="subtle" size={size} onClick={onComment}>{library('margin.comment')}</Button>}
-      <MoreMenu quiet size={size} items={[{
+      <MoreMenu quiet size={size} onOpen={onMore} items={[{
         id: 'todo', label: t('tray.toolbar.todo'), hint: shiftShortcut(SELECTION_KEYS.todo), onClick: onTodo,
         aria: { 'aria-keyshortcuts': shiftShortcutAria(SELECTION_KEYS.todo) },
       }, newSession]} />
