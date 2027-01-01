@@ -715,7 +715,7 @@ function TaskOutcome({
   const technicalDetail = typeof failure?.data.detail === 'string' ? failure.data.detail : '';
   const errorDetail = technicalDetail || session.last_error || failure?.text || '';
   return (
-    <ChatCardShell className="mt-5 mb-1" kind={status.label} state={session.status === 'failed' ? 'failed' : undefined}>
+    <ChatCardShell className="mt-5 mb-1" title={status.label} failed={session.status === 'failed'}>
       {errorDetail && session.status === 'failed' && (
         <details>
           <summary className="w-max cursor-pointer text-ink-3">{t('timeline.failureDetails')}</summary>
@@ -732,12 +732,15 @@ export const EventTimeline = memo(function EventTimeline({
   latestEvents,
   session,
   recovering = false,
+  decision = null,
   onOpenReview,
 }: {
   events: CodingEvent[];
   latestEvents: LatestEvents;
   session: CodingSession;
   recovering?: boolean;
+  /** The question, approval or plan the agent waits on, at the end of the conversation. */
+  decision?: ReactNode;
   onOpenReview?: () => void;
 }) {
   const { t } = useTranslation('code');
@@ -791,7 +794,8 @@ export const EventTimeline = memo(function EventTimeline({
     // A task just started here anchors its first message like any later send.
     if (previous == null ? takeTaskStarted(session.id) : latestUserSeq > previous) anchorLastTurn();
   }, [historyLoaded, latestUserSeq, anchorLastTurn, session.id]);
-  useEffect(() => { follow(); }, [latestEventSeq, session.status, follow]);
+  const deciding = !!decision;
+  useEffect(() => { follow(); }, [latestEventSeq, session.status, deciding, follow]);
   return (
     <ChatScroller
       stick={stick}
@@ -828,6 +832,7 @@ export const EventTimeline = memo(function EventTimeline({
         latestError={latestError}
         recovering={recovering}
       />
+      {decision}
     </ChatScroller>
   );
 }, (left, right) => (
@@ -839,5 +844,6 @@ export const EventTimeline = memo(function EventTimeline({
   && left.session.computer_status === right.session.computer_status
   && left.session.last_error === right.session.last_error
   && left.recovering === right.recovering
+  && left.decision === right.decision
   && left.onOpenReview === right.onOpenReview
 ));

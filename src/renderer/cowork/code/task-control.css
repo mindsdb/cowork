@@ -1,76 +1,19 @@
-/* The dock owns the composer's gutter, so anything attached to the composer
-   shares its column. Attachments are inset from the composer's edges and
-   tuck behind its top border, so they read as part of it rather than as a
-   second card. */
-.code-composer-dock { --code-attach-inset: 11px; --code-attach-overlap: 14px; position: absolute; inset: auto 0 0; z-index: 2; display: flex; flex-direction: column; padding: 8px var(--chat-gutter) 0; }
+/* The dock owns the composer's gutter, so the lip (components/composer-lip.css)
+   shares its column. */
+.code-composer-dock { position: absolute; inset: auto 0 0; z-index: 2; display: flex; flex-direction: column; padding: 8px var(--chat-gutter) 0; }
 /* Only the cards take the pointer; the transcript around them stays usable. */
 .code-composer-dock, .code-composer-dock .code-composer { pointer-events: none; }
 .code-composer-dock > :not(.code-composer), .code-composer-dock .code-composer > * { pointer-events: auto; }
 .code-composer-dock .code-composer__shell { z-index: 1; }
-/* Everything attached to the composer shares one inset, surface and tuck.
-   A later attachment paints over the tucked bottom of the one above it and
-   squares its own top corners, so a stack reads as one drawer. */
-.code-composer-lip,
-.code-decision-tray,
-.code-composer-dock .code-prompt-queue {
-  position: relative; z-index: 0; box-sizing: border-box;
-  width: calc(min(var(--code-measure), 100%) - var(--code-attach-inset) * 2);
-  margin: 0 auto calc(var(--code-attach-overlap) * -1);
-  border: 1px solid var(--border-01); border-bottom: 0; border-radius: var(--r-xl) var(--r-xl) 0 0;
-  background: var(--surface);
-}
-:is(.code-composer-lip, .code-prompt-queue) + .code-decision-tray { border-top-left-radius: 0; border-top-right-radius: 0; }
-/* A status line about the next send. Tone lives in the icon and a light wash. */
-/* Text is padded to the 24px button height, so one line centres on the actions and a second line wraps below them. */
-.code-composer-lip { padding: 6px 8px calc(6px + var(--code-attach-overlap)) 12px; color: var(--ink-2); font-size: var(--text-sm); line-height: 16px; }
-.code-composer-lip.is-warning { border-color: color-mix(in srgb, var(--warning) 28%, var(--border-01)); background: color-mix(in srgb, var(--warning) 6%, var(--surface)); }
-.code-composer-lip.is-danger { border-color: color-mix(in srgb, var(--danger) 28%, var(--border-01)); background: color-mix(in srgb, var(--danger) 5%, var(--surface)); }
-.code-composer-lip__row { display: flex; min-width: 0; align-items: flex-start; gap: var(--space-2); }
-.code-composer-lip__icon { display: inline-flex; flex: none; margin-top: var(--space-1-5); color: var(--ink-3); }
-.code-composer-lip.is-warning .code-composer-lip__icon { color: var(--warning); }
-.code-composer-lip.is-danger .code-composer-lip__icon { color: var(--danger); }
-.code-composer-lip__text { display: -webkit-box; min-width: 0; flex: 1; margin: var(--space-1) 0; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; color: var(--ink-3); }
-.code-composer-lip__text strong { color: var(--ink); font-weight: 560; }
-.code-composer-lip__actions { display: flex; flex: none; align-items: center; gap: var(--space-1); }
-.code-composer-lip__detail { max-height: 96px; margin: var(--space-1-5) 0 var(--space-0-5) var(--space-5); padding: var(--space-1-5) var(--space-2); overflow: auto; border-radius: var(--r); background: var(--surface-2); color: var(--ink-3); white-space: pre-wrap; font: 10px/1.45 var(--font-mono); }
-.code-decision-tray { max-height: 48vh; padding: 12px 12px calc(12px + var(--code-attach-overlap)); overflow-y: auto; color: var(--ink); transition: border-color var(--dur-hover); }
-/* Focus moves here on open so Enter and Escape answer the tray. That focus is
-   programmatic, so it draws nothing: the tray keeps its neutral edge and the
-   buttons show their own focus rings when tabbed to. */
-.code-decision-tray:focus { outline: 0; }
-.code-decision-tray__kind { display: flex; min-width: 0; align-items: center; gap: var(--space-1-5); margin-bottom: var(--space-1-5); color: var(--ink-3); font: 500 11px/16px var(--font-sans); }
-.code-decision-tray__kind > svg { flex: none; }
-.code-decision-tray__aside { min-width: 0; margin-left: auto; overflow: hidden; color: var(--ink-4); text-overflow: ellipsis; white-space: nowrap; font: 10.5px var(--font-mono); }
-.code-decision-tray__question { margin: 0; color: var(--ink); font: 600 13px/1.4 var(--font-sans); overflow-wrap: anywhere; }
-/* The command or patch under review: mono, capped at about eight lines, scrolling inside its own well. */
-.code-decision-tray__detail { max-height: calc(11px * 1.5 * 8 + 16px); margin: var(--space-2) 0 0; padding: var(--space-2) var(--space-2-5); overflow: auto; overscroll-behavior: contain; border-radius: var(--r-lg); background: var(--surface-2); color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; font: 11px/1.5 var(--font-mono); }
-.code-decision-tray__rule { margin: var(--space-2) 0 0; color: var(--ink-2); font-size: var(--text-sm); line-height: 1.4; overflow-wrap: anywhere; }
-.code-decision-tray__rule code { font: 11px/1.4 var(--font-mono); color: var(--ink); }
-.code-decision-tray__warning { margin: var(--space-1) 0 0; color: var(--danger); font-size: var(--text-sm); line-height: 1.4; }
-.code-decision-tray__grant { margin: var(--space-2) 0 0; color: var(--ink-2); font-size: var(--text-sm); line-height: 1.4; overflow-wrap: anywhere; }
-.code-decision-tray__grant p { margin: 0; }
-.code-decision-tray__grant ul { margin: var(--space-1) 0 0; padding-left: var(--space-4); max-height: calc(12px * 1.4 * 8); overflow: auto; overscroll-behavior: contain; }
-.code-decision-tray__grant code { font: 11px/1.4 var(--font-mono); color: var(--ink); }
-.code-decision-tray__actions { margin-top: var(--space-2-5); display: flex; align-items: center; gap: var(--space-1-5); flex-wrap: wrap; }
-/* When a tall decision scrolls, its actions stay on the visible edge above the
-   composer; the row's own padding covers content passing beneath it. Sticky
-   insets count from inside the tray's bottom padding, so -12px lands the row's
-   padding exactly on the composer's top edge. */
-.code-decision-tray__actions:last-child,
-.code-decision-tray__form > .code-decision-tray__actions:last-child {
-  position: sticky; z-index: 1; bottom: -12px;
-  margin: 0 0 -12px; padding: var(--space-2-5) 0 var(--space-3); background: var(--surface);
-}
-/* A risk note leads the action row, two lines at most. */
-.code-decision-tray__note { display: -webkit-box; margin: 0 var(--space-1-5) 0 0; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--ink-4); font-size: var(--text-xs); line-height: 1.4; }
-.code-decision-tray .code-decision__error { margin: var(--space-2) 0 0; color: var(--danger); font-size: var(--text-xs); }
-.code-decision-tray .code-question:first-child { margin-top: var(--space-0-5); }
-.code-question { min-width: 0; padding: 0; border: 0; margin: var(--space-2) 0 0; }
-.code-question legend { margin-bottom: var(--space-1-5); color: var(--ink); font-size: var(--text-13); font-weight: 600; overflow-wrap: anywhere; }
-.code-question__option { margin: var(--space-1) 0; }
-.code-question__option span { min-width: 0; overflow-wrap: anywhere; }
-.code-question__option strong { display: block; font-weight: 500; font-size: var(--text-13); }
-.code-question__option small { display: block; color: var(--ink-3); margin-top: var(--space-0-5); font-size: var(--text-sm); }
+/* What an approval asks to do. A long command or patch scrolls in place, so its answers stay in reach. */
+.code-approval__request, .code-approval__grant pre { max-height: 320px; margin: 0; overflow: auto; overscroll-behavior: contain; white-space: pre-wrap; font: var(--text-sm)/1.5 var(--font-mono); }
+.code-approval__grant { margin: 0; color: var(--ink-2); }
+.code-approval__grant p { margin: 0; }
+.code-approval__grant code { color: var(--ink); font: var(--text-xs)/1.4 var(--font-mono); }
+.code-approval__grant ul { max-height: 200px; margin: var(--space-1) 0 0; padding-left: var(--space-4); overflow: auto; overscroll-behavior: contain; }
+.code-question { min-width: 0; margin: 0; padding: 0; border: 0; }
+.code-question + .code-question { margin-top: var(--space-2); }
+.code-question legend { margin-bottom: var(--space-1-5); color: var(--ink); font-weight: 500; overflow-wrap: anywhere; }
 .code-question__custom { display: grid; gap: var(--space-1); font-size: var(--text-sm); color: var(--ink-3); margin-top: var(--space-2-5); }
 .code-plan-indicator { flex-shrink: 0; }
 .code-composer__delivery { display: flex; gap: var(--space-1-5); align-items: center; }
@@ -80,10 +23,6 @@
 .code-attention-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-2); padding: var(--space-1) var(--space-5); border-bottom: 1px solid var(--border-01); }
 .code-attention-bar p { width: 100%; margin: 0 0 var(--space-2); font-size: var(--text-sm); color: var(--ink-3); }
 @media (max-width: 760px) {
-  .code-decision-tray__actions > :has(> .code-decision-tray__note) { flex-basis: 100%; }
   .code-composer__actions { flex-wrap: wrap; }
   .code-composer__delivery { margin-left: auto; }
-}
-@media (max-width: 700px) {
-  .code-composer-dock { --code-attach-inset: 6px; }
 }

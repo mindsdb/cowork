@@ -158,7 +158,7 @@ describe('SkillCard shared-resource permissions', () => {
     render(<SkillCard skill={draft} projectName="billing" />);
     fireEvent.click(screen.getByRole('button', { name: 'Save skill' }));
 
-    expect(await screen.findByText('You do not have permission to replace this shared skill.'))
+    expect(await screen.findByText('You do not have permission to replace this shared skill.', { selector: '.chat-artifact-card__status' }))
       .toBeInTheDocument();
     expect(store.reload).toHaveBeenCalledTimes(1);
     expect(store.reload).toHaveBeenCalledWith({ afterCurrent: true });
@@ -185,7 +185,7 @@ describe('SkillCard shared-resource permissions', () => {
     await waitFor(() => expect(store.saveSkillAndSync).toHaveBeenCalledTimes(2));
     expect(store.reload).toHaveBeenCalledWith({ afterCurrent: true });
     expect(store.saveSkillAndSync.mock.calls[1][1]).toBe(true);
-    expect(screen.getByText('Saved to your skills')).toBeInTheDocument();
+    expect(screen.getByText('Saved to your skills', { selector: '.chat-artifact-card__status' })).toBeInTheDocument();
   });
 
   it('retries a desktop collision when the local catalogue cannot refresh', async () => {
@@ -200,7 +200,7 @@ describe('SkillCard shared-resource permissions', () => {
     render(<SkillCard skill={draft} projectName="billing" />);
     fireEvent.click(screen.getByRole('button', { name: 'Save skill' }));
 
-    expect(await screen.findByText('Saved to your skills')).toBeInTheDocument();
+    expect(await screen.findByText('Saved to your skills', { selector: '.chat-artifact-card__status' })).toBeInTheDocument();
     expect(store.saveSkillAndSync).toHaveBeenCalledTimes(2);
     expect(store.saveSkillAndSync.mock.calls[1][1]).toBe(true);
   });
@@ -214,7 +214,7 @@ describe('SkillCard shared-resource permissions', () => {
     render(<SkillCard skill={draft} projectName="billing" />);
     fireEvent.click(screen.getByRole('button', { name: 'Save skill' }));
 
-    expect(await screen.findByText(/Could not verify permission to replace/i))
+    expect(await screen.findByText(/Could not verify permission to replace/i, { selector: '.chat-artifact-card__status' }))
       .toBeInTheDocument();
     expect(store.saveSkillAndSync).toHaveBeenCalledTimes(1);
   });
@@ -240,7 +240,7 @@ describe('SkillCard create-time sharing', () => {
     const [payload, isEdit] = store.saveSkillAndSync.mock.calls[0];
     expect(isEdit).toBe(false);
     expect(payload).toMatchObject({ label: 'shared-skill', projects: ['billing'], shared: false });
-    expect(await screen.findByText('Saved to your skills')).toBeInTheDocument();
+    expect(await screen.findByText('Saved to your skills', { selector: '.chat-artifact-card__status' })).toBeInTheDocument();
     // Once saved, the choice belongs to the skill's page.
     expect(question()).not.toBeInTheDocument();
   });
@@ -265,7 +265,7 @@ describe('SkillCard create-time sharing', () => {
        never rides along, since a reader would apply the creator's scope. */
     expect(payload).toMatchObject({ label: 'shared-skill', shared: true });
     expect(payload).not.toHaveProperty('projects');
-    expect(await screen.findByText('Saved and shared with everyone')).toBeInTheDocument();
+    expect(await screen.findByText('Saved and shared with everyone', { selector: '.chat-artifact-card__status' })).toBeInTheDocument();
   });
 
   it("shows the server's refusal and keeps the choice for another try", async () => {
@@ -278,7 +278,7 @@ describe('SkillCard create-time sharing', () => {
     await user.click(await screen.findByRole('option', { name: /Everyone \(read-only\)/ }));
     await user.click(screen.getByRole('button', { name: 'Save skill' }));
 
-    expect(await screen.findByText(refusal)).toBeInTheDocument();
+    expect(await screen.findByText(refusal, { selector: '.chat-artifact-card__status' })).toBeInTheDocument();
     expect(store.reload).not.toHaveBeenCalled();
     expect(question()).toHaveTextContent('Everyone (read-only)');
     expect(screen.getByRole('button', { name: 'Save skill' })).toBeEnabled();
@@ -358,7 +358,7 @@ describe('SkillCard create-time sharing', () => {
 
     await waitFor(() => expect(question()).toHaveAttribute('data-disabled'));
     settle({ label: 'shared-skill' });
-    expect(await screen.findByText('Saved to your skills')).toBeInTheDocument();
+    expect(await screen.findByText('Saved to your skills', { selector: '.chat-artifact-card__status' })).toBeInTheDocument();
   });
 
   it('does not ask on a skill the caller cannot replace, even while the list refreshes', () => {
@@ -403,8 +403,9 @@ describe('SkillCard create-time sharing', () => {
     expect(update).not.toHaveProperty('shared');
     expect(await screen.findByText(
       "Saved over the existing skill. Who can use it didn't change: set it on the skill's page.",
+      { selector: '.chat-artifact-card__status' },
     )).toBeInTheDocument();
-    expect(screen.queryByText('Saved to your skills')).not.toBeInTheDocument();
+    expect(screen.queryByText('Saved to your skills', { selector: '.chat-artifact-card__status' })).not.toBeInTheDocument();
   });
 });
 
@@ -412,8 +413,9 @@ it('explains mobile skill downloads without claiming that the file was saved', (
   state.isMobileShell = true;
   try {
     render(<SkillCard skill={draft} projectName="billing" />);
-    fireEvent.click(screen.getByRole('button', { name: 'Download' }));
-    expect(screen.getByText(/Downloads are not available in the mobile app/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Download' }));
+    expect(screen.getByText(/Downloads are not available in the mobile app/, { selector: '.chat-artifact-card__status' })).toBeInTheDocument();
     expect(screen.queryByText('Downloaded')).not.toBeInTheDocument();
   } finally {
     state.isMobileShell = false;

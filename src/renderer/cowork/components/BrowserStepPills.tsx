@@ -28,23 +28,21 @@ type BrowserStepPillsProps = {
   pills: { url: string; site: string; action: string };
   size?: PillSize;
   className?: string;
-  wrap?: boolean;
 };
 
 /**
  * A held browser step's site and action as two pills (lib/browserStepPrompt.js):
  * the site without its www, its full address on hover, and the action. Each
- * pill truncates rather than widening the step row; a card the person
- * answers passes `wrap`, so both show whole on as many lines as they need.
+ * pill truncates rather than widening the step row.
  * With no site (a hand-over on a page with no web address), only the action
  * shows.
  */
-export default function BrowserStepPills({ pills, size = 'md', className, wrap = false }: BrowserStepPillsProps) {
+export default function BrowserStepPills({ pills, size = 'md', className }: BrowserStepPillsProps) {
   return (
-    <span className={cn(wrap ? 'flex min-w-0 max-w-full flex-wrap items-center gap-1' : 'inline-flex min-w-0 max-w-full items-center gap-1', className)}>
-      {pills.site ? <BrowserSitePill site={pills.site} url={pills.url} size={size} wrap={wrap} /> : null}
-      <Badge size={size} variant="muted" title={pills.action} className={wrap ? cn('min-w-0 max-w-full', WRAPS) : 'min-w-0'}>
-        <span className={wrap ? WRAPPED_TEXT : 'truncate'}>{pills.action}</span>
+    <span className={cn('inline-flex min-w-0 max-w-full items-center gap-1', className)}>
+      {pills.site ? <BrowserSitePill site={pills.site} url={pills.url} size={size} /> : null}
+      <Badge size={size} variant="muted" title={pills.action} className="min-w-0">
+        <span className="truncate">{pills.action}</span>
       </Badge>
     </span>
   );

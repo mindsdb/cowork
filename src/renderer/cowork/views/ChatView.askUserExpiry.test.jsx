@@ -46,7 +46,10 @@ const taskWith = (messages) => ({
   messages,
 });
 
-const option = (qid) => screen.getByRole('button', { name: new RegExp(`pg-${qid}`) });
+const option = (qid) => screen.getByRole('button', { name: new RegExp(`^pg-${qid}`) });
+
+// A settled card is one line, which opens to its options.
+const openReceipt = () => fireEvent.click(document.querySelector('section[data-state] > button[aria-expanded="false"]'));
 
 describe('ask_user card expiry is per question, not per conversation', () => {
   it('leaves an earlier turn\'s unanswered card dead while a new turn runs', () => {
@@ -65,6 +68,7 @@ describe('ask_user card expiry is per question, not per conversation', () => {
       />,
     );
 
+    openReceipt();
     expect(option('ask:old')).toBeDisabled();
     expect(option('ask:new')).toBeEnabled();
   });
@@ -87,6 +91,7 @@ describe('ask_user card expiry is per question, not per conversation', () => {
       />,
     );
 
+    openReceipt();
     expect(option('ask:old')).toBeDisabled();
     expect(screen.queryByText(/no longer active/i)).toBeNull();
   });
@@ -129,6 +134,7 @@ describe('ask_user card expiry is per question, not per conversation', () => {
       />,
     );
 
+    openReceipt();
     expect(option('ask:1')).toBeDisabled();
     expect(option('ask:2')).toBeEnabled();
   });
@@ -170,7 +176,8 @@ describe('ask_user card expiry is per question, not per conversation', () => {
         fireEvent.click(option('ask:old'));
         expect(onSend).toHaveBeenCalledWith('pg-ask:old', []);
       } else {
-        expect(option('ask:old')).toBeDisabled();
+        openReceipt();
+    expect(option('ask:old')).toBeDisabled();
       }
     });
 
@@ -182,7 +189,8 @@ describe('ask_user card expiry is per question, not per conversation', () => {
           inFlightSet={new Set(['conv-a'])}
         />,
       );
-      expect(option('ask:old')).toBeDisabled();
+      openReceipt();
+    expect(option('ask:old')).toBeDisabled();
       unmount();
 
       render(
@@ -197,7 +205,8 @@ describe('ask_user card expiry is per question, not per conversation', () => {
           inFlightSet={new Set()}
         />,
       );
-      expect(option('ask:old')).toBeDisabled();
+      openReceipt();
+    expect(option('ask:old')).toBeDisabled();
     });
 
     it('shows the pick that followed as its answer, not the timeout', () => {
@@ -212,8 +221,8 @@ describe('ask_user card expiry is per question, not per conversation', () => {
           inFlightSet={new Set(['conv-a'])}
         />,
       );
+      openReceipt();
       expect(option('ask:old')).toHaveAttribute('aria-pressed', 'true');
-      expect(screen.getByText('Answered:')).toBeInTheDocument();
       expect(screen.queryByText(/timed out/)).toBeNull();
     });
   });

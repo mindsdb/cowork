@@ -306,17 +306,6 @@ button:hover > * > .code-activity-group__copy,
 
 
 .code-composer { flex: none; padding: 0 0 22px; background: transparent; }
-/* Queued follow-ups share the composer attachment frame in task-control.css. */
-.code-prompt-queue { padding: 2px 4px calc(2px + var(--code-attach-overlap, 0px)); display: grid; grid-template-columns: minmax(0, 1fr) auto; }
-.code-prompt-queue__item { grid-column: 1; }
-/* Waiting notices sit beside the first row, so every row's actions stay aligned. */
-.code-prompt-queue__more { grid-column: 2; grid-row: 1; align-self: center; }
-.code-prompt-queue__item { min-height: 30px; padding: 1px 2px 1px 8px; display: flex; align-items: center; gap: var(--space-2); }
-.code-prompt-queue__icon { display: inline-flex; flex: none; color: var(--ink-4); }
-.code-prompt-queue__item p { min-width: 0; flex: 1; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); font-size: var(--text-sm); }
-.code-prompt-queue__item small { color: var(--ink-4); white-space: nowrap; font-size: 9.5px; }
-.code-prompt-queue__actions { display: flex; align-items: center; gap: 1px; }
-.code-prompt-queue__actions .btn:not(.icon) { gap: var(--space-1); }
 /* Border, shadow and focus ring come from the shared ComposerFrame (components/chat). */
 .code-composer__shell { width: min(var(--code-measure), 100%); margin: 0 auto; padding: 8px 10px 8px 13px; }
 .code-start-composer.is-dragging-files { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 18%, transparent), var(--sh-1); }

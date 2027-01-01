@@ -76,7 +76,7 @@ const TODAYS_BALANCE_COPY = 'Your balance ran out before this task finished. Add
 /* The stopped-task card itself. Inside the provider the composer's usage bar
    renders too, with its own "Add funds" and reset time, so card assertions are
    scoped to the card rather than the whole screen. */
-const stopCard = (title = 'Task stopped') => within(screen.getByText(title).parentElement);
+const stopCard = (title = 'Task stopped') => within((screen.getByText(title).closest('.composer-lip, .chat-card-shell') ?? screen.getByText(title).closest('p')));
 
 describe('model_not_found failure card', () => {
   it('names the offending model id and offers Open Settings (ENG-1358)', async () => {
@@ -427,12 +427,13 @@ describe('token_limit card names the limit that fired', () => {
      stopped, and resending its message on Air would only replay an old turn. */
   const FUNDED = { usd: 20, canConsume: true, hasToppedUp: true, alert: null };
 
-  it('an old stop after a top up, with Air room: the fixed copy and no switch', () => {
+  it('an old stop after a top up, with Air room: the fixed copy and nothing left to fix', () => {
     renderStop(hubUsage({ remaining: 80 }, { balance: FUNDED }));
     expect(stopCard().getByText(TODAYS_BALANCE_COPY)).toBeInTheDocument();
     expect(stopCard().queryByText(/this model can't run/)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Switch to MindsHub Air' })).toBeNull();
-    expect(stopCard().getByRole('button', { name: 'Add funds' })).toBeEnabled();
+    // The wallet pays again, so nothing stops the next message.
+    expect(screen.queryByRole('button', { name: 'Add funds' })).toBeNull();
   });
 
   it('an old stop after a top up, with the allowance spent: the fixed copy and no reset time', () => {
@@ -753,7 +754,6 @@ describe('server_busy failure card', () => {
   it('names a busy server, not a rate limit, and shows the server sentence', () => {
     render(<ChatView task={taskWith(failedTurn('server_busy', BODY))} />);
     expect(screen.getByText('The server is busy')).toBeInTheDocument();
-    expect(screen.getByText('Server')).toBeInTheDocument();
     expect(screen.getByText(BODY)).toBeInTheDocument();
     expect(screen.queryByText('Too many requests too quickly')).toBeNull();
     expect(screen.queryByText('Rate limit')).toBeNull();
@@ -821,7 +821,6 @@ describe('cowork_unavailable failure card', () => {
   it('names a server that isn\'t answering and shows the refusal\'s sentence', () => {
     render(<ChatView task={taskWith(failedTurn('cowork_unavailable', BODY))} />);
     expect(screen.getByText("The server isn't answering")).toBeInTheDocument();
-    expect(screen.getByText('Server')).toBeInTheDocument();
     expect(screen.getByText(BODY)).toBeInTheDocument();
     expect(screen.queryByText('Too many requests too quickly')).toBeNull();
   });

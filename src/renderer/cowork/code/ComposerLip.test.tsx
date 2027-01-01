@@ -64,23 +64,23 @@ describe('ComposerLip', () => {
 
     expect(screen.getByText('GPT 5.6 Sol needs credits.')).toBeInTheDocument();
     expect(screen.getByText('Add credits or choose another model, then continue in this task.')).toBeInTheDocument();
-    expect(container.querySelector('.code-composer-lip.is-danger')).not.toBeNull();
+    expect(container.querySelector('.composer-lip.is-danger')).not.toBeNull();
     expect(screen.queryByText(/server returned 402/)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Choose model' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Add credits' }));
     expect(onAddCredits).toHaveBeenCalledWith('token_limit');
 
-    await user.click(screen.getByRole('button', { name: 'More options' }));
+    await user.click(screen.getByRole('button', { name: 'More actions' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Choose another model' }));
     expect(onChooseModel).toHaveBeenCalledOnce();
-    await user.click(screen.getByRole('button', { name: 'More options' }));
+    await user.click(screen.getByRole('button', { name: 'More actions' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Show details' }));
     expect(screen.getByText('server returned 402 Payment Required')).toBeVisible();
   });
 
   it('shows a lone detail toggle as a plain button rather than a menu', () => {
     renderFailure('rate_limited', 'exceeded retry limit, last status: 429 Too Many Requests');
-    expect(screen.queryByRole('button', { name: 'More options' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'More actions' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Details' }));
     expect(screen.getByText(/429 Too Many Requests/)).toBeVisible();
   });
@@ -126,7 +126,7 @@ describe('ComposerLip', () => {
   it('shows a rate limit as a wait, not a failure, without offering a model change or credits', () => {
     const { container } = renderFailure('rate_limited', 'exceeded retry limit, last status: 429 Too Many Requests');
     expect(screen.getByText('MindsHub is receiving requests too quickly.')).toBeInTheDocument();
-    expect(container.querySelector('.code-composer-lip.is-warning')).not.toBeNull();
+    expect(container.querySelector('.composer-lip.is-warning')).not.toBeNull();
     expect(screen.queryByRole('button', { name: 'Choose model' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add credits' })).not.toBeInTheDocument();
   });
@@ -144,7 +144,7 @@ describe('ComposerLip', () => {
     // Reported under chat mode's billing_opened trigger for the same condition,
     // not as a drained wallet.
     expect(onAddCredits).toHaveBeenCalledWith(billingTrigger);
-    expect(screen.getByRole('button', { name: 'More options' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'More actions' })).toBeInTheDocument();
   });
 
   describe('a spent plan window with the balance empty', () => {
@@ -181,7 +181,7 @@ describe('ComposerLip', () => {
     expect(screen.getByText('GPT 5.6 Sol needs credits.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Add credits' }));
     expect(onAddCredits).toHaveBeenCalledWith('model_not_in_tier');
-    await user.click(screen.getByRole('button', { name: 'More options' }));
+    await user.click(screen.getByRole('button', { name: 'More actions' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Choose another model' }));
     expect(onChooseModel).toHaveBeenCalledOnce();
   });
@@ -209,7 +209,7 @@ describe('ComposerLip', () => {
       expect(onTurnOnBalanceUse).toHaveBeenCalledOnce();
       expect(onAddCredits).not.toHaveBeenCalled();
       // Choose model and the detail share the overflow menu.
-      expect(screen.getByRole('button', { name: 'More options' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'More actions' })).toBeInTheDocument();
     });
 
     it('says when the window frees up once the stop carries reset_at', () => {
@@ -307,7 +307,7 @@ describe('ComposerLip', () => {
     expect(screen.queryByRole('button', { name: 'Add credits' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'View budgets' }));
     expect(onViewBudgets).toHaveBeenCalledOnce();
-    await user.click(screen.getByRole('button', { name: 'More options' }));
+    await user.click(screen.getByRole('button', { name: 'More actions' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Choose another model' }));
     expect(onChooseModel).toHaveBeenCalledOnce();
   });

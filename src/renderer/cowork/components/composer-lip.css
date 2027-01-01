@@ -1,0 +1,44 @@
+/* What peeks out from behind the composer, in chat and Code Mode: one status
+   line about the next send, or the queue. It is inset from the composer's
+   edges and tucks behind its top border, so it reads as part of it. */
+.composer-lip,
+.prompt-queue {
+  --lip-inset: 11px; --lip-overlap: 14px;
+  position: relative; z-index: 0; box-sizing: border-box;
+  width: calc(min(var(--composer-max-width, var(--code-measure, 720px)), 100%) - var(--lip-inset) * 2);
+  margin: 0 auto calc(var(--lip-overlap) * -1);
+  border: 1px solid var(--line); border-bottom: 0; border-radius: var(--r-xl) var(--r-xl) 0 0;
+  background: var(--surface); font-family: var(--font-body);
+}
+/* Text is padded to the 24px button height, so one line centres on the actions and a second line wraps below them. */
+.composer-lip { padding: 6px 8px calc(6px + var(--lip-overlap)) 12px; color: var(--ink-2); font-size: var(--text-sm); line-height: 16px; }
+.composer-lip.is-warning { border-color: color-mix(in srgb, var(--warning) 28%, var(--line)); background: color-mix(in srgb, var(--warning) 6%, var(--surface)); }
+.composer-lip.is-danger { border-color: color-mix(in srgb, var(--danger) 28%, var(--line)); background: color-mix(in srgb, var(--danger) 5%, var(--surface)); }
+.composer-lip__row { display: flex; min-width: 0; align-items: flex-start; gap: var(--space-2); }
+.composer-lip__icon { display: inline-flex; flex: none; margin-top: var(--space-1-5); color: var(--ink-3); }
+.composer-lip.is-warning .composer-lip__icon { color: var(--warning); }
+.composer-lip.is-danger .composer-lip__icon { color: var(--danger); }
+.composer-lip__text { min-width: 0; flex: 1; margin: var(--space-1) 0; overflow-wrap: anywhere; color: var(--ink-3); }
+.composer-lip__text.is-clamped { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.composer-lip__actions { display: flex; flex: none; align-items: center; gap: var(--space-1); }
+.composer-lip__detail { max-height: 96px; margin: var(--space-1-5) 0 var(--space-0-5) var(--space-5); padding: var(--space-1-5) var(--space-2); overflow: auto; border-radius: var(--r); background: var(--surface-2); color: var(--ink-3); white-space: pre-wrap; font: 10px/1.45 var(--font-mono); }
+
+.prompt-queue { padding: 2px 4px calc(2px + var(--lip-overlap)); display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+/* A long queue scrolls instead of covering the conversation. */
+.prompt-queue__items { max-height: 154px; overflow-y: auto; overscroll-behavior: contain; }
+/* Waiting notices sit beside the first row, so every row's actions stay aligned. */
+.prompt-queue__more { margin-top: 3px; }
+.prompt-queue__item { min-height: 30px; padding: 1px 2px 1px 8px; display: flex; align-items: center; gap: var(--space-2); }
+.prompt-queue__icon { display: inline-flex; flex: none; color: var(--ink-4); }
+.prompt-queue__text { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); font-size: var(--text-sm); }
+.prompt-queue__item small { color: var(--ink-4); white-space: nowrap; font-size: var(--text-xs); }
+.prompt-queue__actions { display: flex; align-items: center; gap: 1px; }
+.prompt-queue__actions .btn:not(.icon) { gap: var(--space-1); }
+
+@media (max-width: 700px) {
+  .composer-lip, .prompt-queue { --lip-inset: 6px; }
+  /* The actions drop below the words rather than crush them. */
+  .composer-lip__row { flex-wrap: wrap; }
+  .composer-lip__text { flex: 1 1 190px; }
+  .composer-lip__actions { margin-left: auto; }
+}
