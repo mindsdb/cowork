@@ -2886,7 +2886,8 @@ describe('the factory launch contract with the sidecar', () => {
       '                    (FactoryCoordinatorReply, panel["replies"][0]), (FactoryCoordinatorStart, panel["started"][0])]:',
       '    model.model_validate(body)',
       '    if model is not FactoryStartRequest:',
-      '        assert set(body) == set(model.model_fields), (model.__name__, body, tuple(model.model_fields))',
+      '        dropped = {name for name, field in model.model_fields.items() if getattr(field, "exclude_if", None) is not None}',
+      '        assert set(body) - dropped == set(model.model_fields) - dropped and set(body) <= set(model.model_fields), (model.__name__, body, tuple(model.model_fields))',
       'assert set(request) | set(unpicked_request) == set(FactoryStartRequest.model_fields), tuple(FactoryStartRequest.model_fields)',
       'unpicked = FactoryStartRequest.model_validate(unpicked_request)',
       'assert (unpicked.work_kind, unpicked.mode, unpicked.shown_mode) == (None, None, "manual"), unpicked',
@@ -2906,7 +2907,8 @@ describe('the factory launch contract with the sidecar', () => {
       input: JSON.stringify([
         /* A window leaves `own_picks` out where the user made no pick, which the sidecar reads as null. */
         request, receipt, [answer, notNow], firstStart, panel, { ...unpickedRequest, own_picks: null }, unpickedFirstStart,
-        { project_id: panel.project_id, session_id: panel.lifecycle.session_id, ask_id: panel.lifecycle.ask_id, action: 'replace' } satisfies import('./factory-contract').CoordinatorLifecycleAction,
+        { project_id: panel.project_id, session_id: panel.lifecycle.session_id, ask_id: panel.lifecycle.ask_id, action: 'replace',
+          accepted: { acknowledged_warnings: [], skill_warning_revision: null, codex_checkouts: [] } } satisfies import('./factory-contract').CoordinatorLifecycleAction,
         FACTORY_COORDINATOR_LIFECYCLE_PATH, REPLACED_SESSION_HEADER, KNOWN_EXIT_HEADER,
       ]), encoding: 'utf8', timeout: 90_000,
     });
@@ -3217,6 +3219,7 @@ describe('the factory launch contract with the sidecar', () => {
     const session = {
       session_id: '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23', name: 'coord-alpha', state: 'stopped',
       launched_at: '2026-12-13T02:00:00Z', launch_seq: 3, harness: 'codex_tab', launch_mode: null, left_stopped: false,
+      started_from: { page_id: 'pg_0123456789abcdef0123456789abcdef', version: 2, writer_name: 'coord-old', written_at: '2026-12-13T01:58:00Z' },
     } satisfies FactoryCoordinatorSession;
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json, sys',
@@ -6432,6 +6435,7 @@ describe('the signed-in routes', () => {
     'GET /api/v1/factory/sessions/{session_id}/resume',
     'GET /api/v1/factory/sessions/{session_id}/resume/signal',
     'POST /api/v1/factory/coordinator/lifecycle',
+    'POST /api/v1/factory/coordinator/replacements/hold',
     'POST /api/v1/factory/sessions/{session_id}/resume/confirm',
     'POST /api/v1/factory/sessions/{session_id}/resume/continuation',
     'POST /api/v1/factory/sessions/{session_id}/resume/missing-transcript',

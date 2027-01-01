@@ -17,6 +17,10 @@ const restore = params.has('restore');
 const quit = params.has('quit');
 const stopped = params.has('stopped');
 const folder = params.has('folder');
+/* ?requests draws the coordinators' requests: the shell starts a Replace's
+   successor, reads its launch checks as the Start box does, and acts on no
+   click, so a Replace the user sends fails. */
+const requests = params.has('requests');
 
 const closedAt = new Date();
 closedAt.setHours(21, 41, 0, 0);
@@ -40,7 +44,7 @@ const QUIT_ASK = {
 
 /* The Start box members exist only with ?hosted, so every other case reads
    as a shell without the launcher, as before. */
-const START = hosted ? {
+const START = hosted || requests ? {
   supportsHostedClaude: () => true,
   /* The Start box's Tests case runs on Codex · MindsHub, as the Mode board draws it. */
   supportsEngine: () => true,
@@ -49,12 +53,13 @@ const START = hosted ? {
   preflight: async () => [],
   agents: async () => [],
   onOpened: () => () => {},
+  ...(requests && { startsReplacements: () => true, coordinatorLifecycle: async () => false }),
 } : {};
 
 /* Main's kept notice for the coordinator, as a restore leaves it. */
 const NOTICES = folder ? [{ sessionId: 'coord-1', folder: '/Users/alex/factory-notes' }] : [];
 
-window.antontron = hosted || restore || quit || folder ? {
+window.antontron = hosted || restore || quit || folder || requests ? {
   homeDir: '/Users/alex',
   factoryLaunch: {
     ...START,

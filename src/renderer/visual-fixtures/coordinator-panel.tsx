@@ -24,7 +24,9 @@ import { useAgentResume } from '../cowork/factory/resume/AgentResume';
    ?case=asks-long one whose question is many lines of Markdown, which
    ?case=asks-expired draws once its wait ran out;
    ?case=restart and ?case=replace draw the coordinator's Restart and Replace
-   cards, and ?case=restart-long the Restart card under a long transcript and
+   cards, ?case=writing and ?case=starting the Replace card while the old
+   coordinator writes its note and once its successor starts from it,
+   and ?case=restart-long the Restart card under a long transcript and
    an answered question; ?case=restart&note=markdown adds a Resume button
    that opens the stopped coordinator's note in its Resume popover, with the
    note in Markdown, and ?note=long a note the popover folds behind Details;

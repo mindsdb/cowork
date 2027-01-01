@@ -612,22 +612,30 @@ test("a long coordinator chat opens with its Restart card in view, after an answ
 });
 
 /* A coordinator's Replace card says why it opened, and Keep this one closes
-   the offer. Once the user's Replace is sent and the note is written, the
-   card shows the note to review before the new coordinator starts. */
-test("a coordinator's Replace card names why it opened, and shows the note at review", async ({ page }) => {
+   the offer. Once the user's Replace is sent, the card says the old
+   coordinator is writing its note, with no buttons, and then that the new
+   coordinator starts from that note, with no review. */
+test("a coordinator's Replace card names why it opened, and shows its writing and starting stages", async ({ page }) => {
   await page.setViewportSize({ width: 480, height: 900 });
   await page.goto('/coordinator-panel-fixture.html?style=normal&width=440&height=640&case=replace');
   const chat = page.getByRole('region', { name: 'Coordinator', exact: true });
   const offer = chat.getByRole('region', { name: 'Replace the coordinator?' });
   await expect(offer).toContainText('A second start found this project’s coordinator already running.');
+  await expect(offer.getByRole('button', { name: 'Replace' })).toBeEnabled();
   await expect(offer.getByRole('button', { name: 'Replace' })).toBeInViewport({ ratio: 1 });
   await expect(offer.getByRole('button', { name: 'Keep this one' })).toBeInViewport({ ratio: 1 });
   await shot('coordinator-replace-offer', chat);
-  await page.goto('/coordinator-panel-fixture.html?style=normal&width=440&height=640&case=review');
-  const review = chat.getByRole('region', { name: 'Replace the coordinator?' });
-  await expect(review).toContainText('The sync retry is in review.');
-  await expect(review.getByRole('button', { name: 'Keep this one' })).toHaveCount(0);
-  await shot('coordinator-replace-review', chat);
+  await page.goto('/coordinator-panel-fixture.html?style=normal&width=440&height=640&case=writing');
+  const writing = chat.getByRole('region', { name: 'Writing its note…' });
+  await expect(writing).toContainText('The new coordinator starts as soon as it’s written.');
+  await expect(writing.getByRole('button')).toHaveCount(0);
+  await shot('coordinator-replace-writing', chat);
+  await page.goto('/coordinator-panel-fixture.html?style=normal&width=440&height=640&case=starting');
+  const starting = chat.getByRole('region', { name: 'Starting the new coordinator…' });
+  await expect(starting).toContainText(/From its note, written /);
+  await expect(starting.getByRole('button', { name: 'Keep this one' })).toHaveCount(0);
+  await expect(starting.getByRole('button', { name: 'Replace' })).toHaveCount(0);
+  await shot('coordinator-replace-starting', chat);
 });
 
 /* The coordinators' requests in the Inbox's list, each a row of the Needs

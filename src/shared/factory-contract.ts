@@ -117,6 +117,7 @@ export const FACTORY_SIGNED_IN_ROUTES: readonly FactorySignedInRoute[] = [
   { method: 'POST', path: '/api/v1/factory/asks/{ask_id}/undo' },
   { method: 'POST', path: '/api/v1/factory/coordinator' },
   { method: 'POST', path: '/api/v1/factory/coordinator/lifecycle', mainOnly: true },
+  { method: 'POST', path: '/api/v1/factory/coordinator/replacements/hold', mainOnly: true },
   { method: 'DELETE', path: '/api/v1/factory/default-picks/{harness}' },
   { method: 'PUT', path: '/api/v1/factory/default-picks/{harness}' },
   { method: 'PUT', path: '/api/v1/factory/inbox/in-view' },
