@@ -862,3 +862,32 @@ test('restoring three work items and two terminals shows their counts in the res
   await expect(notice).toHaveCSS('line-height', '19.5px');
   await expect(page.locator('.factory-tabs').getByRole('tab')).toHaveCount(4);
 });
+
+test('Inbox tabs wrap before Sync at narrow widths and keep keyboard focus during the read', async ({ page }) => {
+  for (const [width, lang, label] of [[480, 'en', 'Sync'], [460, 'de', 'Synchronisieren']] as const) {
+    await page.goto(`/factory-workspace-fixture.html?view=inbox&width=${width}&lng=${lang}`);
+    const list = page.getByTestId('factory-work-items');
+    const button = list.getByRole('button', { name: label, exact: true });
+    await expect(button).toBeVisible();
+    const last = list.getByRole('tab').last();
+    const edge = await box(last);
+    expect(edge.x + edge.width).toBeLessThanOrEqual((await box(button)).x);
+    await page.evaluate(() => {
+      const previous = window.fetch;
+      window.fetch = async (input, init) => {
+        if (!String(input).endsWith('/inbox-sync')) return previous(input, init);
+        await new Promise(resolve => window.addEventListener('finish-sync', resolve, { once: true }));
+        return Response.json({ results: [] });
+      };
+    });
+    await button.focus();
+    await page.keyboard.press('Enter');
+    const busy = list.locator('button[aria-busy="true"]');
+    await expect(busy).toBeFocused();
+    await expect(busy).toBeDisabled();
+    await page.evaluate(() => window.dispatchEvent(new Event('finish-sync')));
+    await expect(list.getByRole('status')).toBeVisible();
+    await expect(button).toBeFocused();
+    await shot('inbox-sync-' + lang, list);
+  }
+});

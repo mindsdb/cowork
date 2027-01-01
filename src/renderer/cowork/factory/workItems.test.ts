@@ -3,7 +3,7 @@ import { authFetch } from '../api';
 import { WORK_ITEM_EVENTS_PATH, WORK_ITEM_NEXT_AGENT_PATH, type FindingsSyncState, type TodoCapture } from '../../../shared/factory-contract';
 import { MalformedBody } from './health/parseHelpers';
 import {
-  addWorkItemComment, captureTodo, deleteTodo, markWorkItemRead, patchWorkItem, reportAgentsInView, retryable, snoozeWorkItem, WorkItemPatchError,
+  addWorkItemComment, captureTodo, deleteTodo, syncInbox, markWorkItemRead, patchWorkItem, reportAgentsInView, retryable, snoozeWorkItem, WorkItemPatchError,
   WorkItemRequestError, workItemComments, workItemPath, type WorkItem, type WorkItemPatch,
   readFindingsSync, resolveFindingsSync, retryFindingsSync, setFindingsSyncConsent,
 } from './workItems';
@@ -241,5 +241,13 @@ describe("the Inbox's window writes", () => {
     await expect(snoozeWorkItem(item.id, '2026-12-05T14:00:00.000Z')).rejects.toMatchObject({ status: 409, code: 'work_item_closed' });
     vi.mocked(authFetch).mockResolvedValueOnce(Response.json({ detail: 'until_out_of_range' }, { status: 422 }));
     await expect(snoozeWorkItem(item.id, '2020-01-01T00:00:00.000Z')).rejects.toMatchObject({ status: 422, code: 'until_out_of_range' });
+  });
+});
+
+it('sends one manual Inbox sync without a filter, project, or owner', async () => {
+  vi.mocked(authFetch).mockReset().mockResolvedValueOnce(Response.json({ results: [] }));
+  await expect(syncInbox()).resolves.toEqual({ results: [] });
+  expect(authFetch).toHaveBeenCalledExactlyOnceWith('http://127.0.0.1:26866/api/v1/factory/inbox-sync', {
+    method: 'POST', signal: expect.any(AbortSignal), headers: undefined,
   });
 });

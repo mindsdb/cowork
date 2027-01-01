@@ -1,0 +1,1 @@
+POST /api/v1/factory/inbox-sync imports assigned Linear issues and GitHub review requests into draft to-dos, reports changes and notices per project and provider, and exposes linear_sync and github_sync origins and sync_status.

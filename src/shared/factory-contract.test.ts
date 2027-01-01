@@ -149,7 +149,8 @@ import {
   type SourceLink,
   type TodoCapture,
   type WorkItemComment,
-  FACTORY_TODOS_PATH,
+  FACTORY_TODOS_PATH, FACTORY_INBOX_SYNC_PATH, INBOX_SYNC_STATUSES, INBOX_SYNC_PROBLEMS,
+  type SyncResult, type SyncNotice, type InboxSyncResponse,
   TODO_NOTE_REFUSALS,
   TODO_REFUSALS,
   TODO_TEXT_MAX,
@@ -3921,6 +3922,7 @@ describe('the factory launch contract with the sidecar', () => {
      reads only some of a page summary's fields, and the test names the
      sidecar's others. */
   const windowWorkItem = {
+    sync_status: null,
     id: WORK_ITEM_ID, item_type: 'work_item', title: 'Fix the flaky login test', state: 'in_progress', flow_step: 'build',
     agent_step: 'code', project_id: '75ede942-5d41-457a-83bb-ac8ca2a5ec20',
     sources: [{ provider: 'linear', ref: 'EX-1', url: 'https://linear.app/example/issue/EX-1' },
@@ -6165,13 +6167,11 @@ it.skipIf(!markerSidecar).each([
    through the sidecar's PostToolUse stop: its marker says so, so a sidecar
    without the change reads as one this build is not written against
    (factoryVersion.js). */
-/* A work item the coordinator added carries added_by in its snapshot origin,
-   which cowork-server's test_factory_contract pins as ("coordinator",). A
-   capture's origin can't name it, since the sidecar refuses it there. */
+/* Only the sidecar can supply an origin mark. */
 it('reads the coordinator mark on a snapshot origin and never sends it in a capture', () => {
-  expect(WORK_ITEM_ORIGIN_ADDED_BY).toEqual(['coordinator']);
+  expect(WORK_ITEM_ORIGIN_ADDED_BY).toEqual(['coordinator', 'linear_sync', 'github_sync']);
   expect(FACTORY_API_MARKERS).toContain('coordinator-creates-work-item');
-  expectTypeOf<SnapshotWorkItemOrigin['added_by']>().toEqualTypeOf<'coordinator' | undefined>();
+  expectTypeOf<SnapshotWorkItemOrigin['added_by']>().toEqualTypeOf<'coordinator' | 'linear_sync' | 'github_sync' | undefined>();
   expectTypeOf<WorkItemOrigin>().not.toHaveProperty('added_by');
 });
 
@@ -6460,3 +6460,26 @@ describe('the signed-in routes', () => {
     expect(takesSecret.size).toBe(FACTORY_SIGNED_IN_ROUTES.filter((route) => route.mainOnly).length - PROOF_ONLY_MAIN_ROUTES.length);
   }, 30_000);
 });
+
+it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)('checks the Inbox sync route, enums and fields against the paired sidecar', () => {
+  const notice = { code: 'shared_team', projects: ['Studio', 'Web'], subject: 'ENG' } satisfies Required<SyncNotice>;
+  const result = { project_id: 'alpha', project: 'Studio', provider: 'linear', added: 3, updated: 1, status_changed: 2,
+    notices: [notice] } satisfies Required<SyncResult>;
+  const response = { results: [result] } satisfies Required<InboxSyncResponse>;
+  const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
+    'import json, sys',
+    'from typing import get_args',
+    'from cowork.factory.contract import FACTORY_INBOX_SYNC_PATH',
+    'from cowork.factory.inbox_contracts import InboxSyncResponse, SyncProblem, Provider',
+    'from cowork.factory.work_item_contracts import InboxSyncStatus, Origin',
+    'from cowork.factory.todo_routes import router',
+    'path = FACTORY_INBOX_SYNC_PATH.removeprefix("/api/v1/factory")',
+    'assert any(r.path == path and r.methods == {"POST"} for r in router.routes)',
+    'print(json.dumps([FACTORY_INBOX_SYNC_PATH, get_args(InboxSyncStatus), get_args(SyncProblem), get_args(Provider),',
+    '                  get_args(get_args(Origin.model_fields["added_by"].annotation)[0]),',
+    '                  InboxSyncResponse.model_validate_json(sys.stdin.read()).model_dump()]))',
+  ].join('\n')], { input: JSON.stringify(response), encoding: 'utf8', timeout: 25_000 });
+  expect(JSON.parse(output)).toEqual([FACTORY_INBOX_SYNC_PATH, INBOX_SYNC_STATUSES, INBOX_SYNC_PROBLEMS,
+    ['linear', 'github'], WORK_ITEM_ORIGIN_ADDED_BY, response]);
+  expect(FACTORY_API_MARKERS).toContain('inbox-sync');
+}, 30_000);
