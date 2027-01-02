@@ -1,7 +1,7 @@
 /*
  * What a page that shows a tray needs around its text: the notes and sends,
  * the threads, the thread to bring into view, and the dialogs the tray's
- * actions open. A Library page and a work item's Description both attach
+ * actions open. A Library page and a work item's User story both attach
  * their tray through it, so a note, a send or a reply acts the same in both.
  */
 import { useCallback, useState, type ReactNode } from 'react';

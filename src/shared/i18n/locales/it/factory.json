@@ -171,6 +171,8 @@
       "postReview": "Pubblica la revisione"
     },
     "signOffStarts": "Dai il benestare a {agent} e avvia {next}",
+    "replacesEdit": "La user story è cambiata mentre {agent} lavorava. Se dai il benestare, il piano la sostituisce, e quella versione resta in Versioni.",
+    "storyUnsaved": "La tua modifica alla user story non è salvata, quindi Cowork non ha inviato nulla. Apri la user story per vedere il motivo, poi riprova.",
     "nextPicks": "Scelte per {agent}: {picks}",
     "nextPicksTitle": "Scelte per {agent}",
     "stopHere": {
@@ -428,11 +430,16 @@
         "update": "Aggiorna il ticket"
       },
       "edit": "Modifica la bozza",
-      "agentDraft": "Usa la bozza dell’agente",
+      "storyText": "Usa il testo della user story",
+      "keepMine": "Mantieni il mio testo",
+      "behind": "La user story è cambiata mentre modificavi e il tuo testo non contiene quella modifica. Scegli il testo del ticket.",
       "title": "Titolo",
       "titleLimit": "Usa al massimo {limit, number} caratteri nel titolo.",
       "description": "Descrizione",
       "descriptionLimit": "Usa al massimo {limit, number} caratteri nella descrizione.",
+      "savesToStory": "Una modifica alla descrizione viene salvata nella user story.",
+      "replacesStory": "Una modifica alla descrizione sostituisce l’intera user story.",
+      "storyEmpty": "La user story è vuota. Aggiungi il testo qui o nella pagina dell’elemento di lavoro.",
       "status": "Stato",
       "relation": "Relazione",
       "relations": {
@@ -451,6 +458,7 @@
       "waits": "Il ticket sarà visibile agli altri in Linear, quindi ha bisogno di te anche in modalità Auto.",
       "refusals": {
         "linear_changed": "Questa scheda non è più aggiornata. Scegli «Non ora», poi chiedi all’agente di mostrarla di nuovo.",
+        "ticket_changed": "Questa scheda non era più aggiornata, quindi non è stato creato alcun ticket. Se la user story è cambiata, la scheda ora mostra il nuovo testo: controllalo, poi riprova. Se sulla scheda non è cambiato nulla, scegli «Non ora», poi chiedi all’agente di mostrarla di nuovo.",
         "linear_text_refused": "Cowork non può inviare questo testo a Linear. Accorcialo o rimuovi tutto ciò che sembra una password o una chiave di accesso, poi riprova."
       }
     },
@@ -632,12 +640,12 @@
       "fileRefused": "Cowork non può scrivere nel file di questo risultato. Apri il risultato per controllarlo."
     },
     "draftRefusals": {
-      "page_file_not_text": "Il file della descrizione di questa attività non è testo UTF-8 valido, quindi Approva non può aggiungervi la bozza. Correggi o sostituisci il file, poi approva di nuovo.",
-      "page_file_link": "Il file della descrizione di questa attività è un collegamento simbolico, quindi Approva non può aggiungervi la bozza. Sostituisci il collegamento con il file, poi approva di nuovo.",
-      "page_file_too_large": "Il file della descrizione di questa attività supera {limit} MB, quindi Approva non può aggiungervi la bozza. Accorcia la descrizione, poi approva di nuovo.",
-      "invalid_argument": "Con la bozza aggiunta, la descrizione di questa attività supererebbe {limit} MB, quindi Approva non può aggiungervi la bozza. Accorcia la descrizione e approva di nuovo, oppure rimanda indietro la bozza per averne una più breve.",
-      "page_file_unreadable": "Cowork non riesce a leggere il file della descrizione di questa attività, quindi Approva non può aggiungervi la bozza. Correggi i permessi del file o sostituiscilo, poi approva di nuovo.",
-      "not_found": "Questa attività non ha una pagina di descrizione, quindi Approva non può aggiungervi la bozza. Copia la bozza, poi avvia una nuova attività con essa."
+      "page_file_not_text": "Il file della user story non è testo UTF-8 valido, quindi Cowork non può salvarvi questo testo. Correggi o sostituisci il file, poi riprova.",
+      "page_file_link": "Il file della user story è un collegamento simbolico, quindi Cowork non può salvarvi questo testo. Sostituisci il collegamento con il file, poi riprova.",
+      "page_file_too_large": "Il file della user story supera {limit} MB, quindi Cowork non può salvarvi questo testo. Accorcia la user story, poi riprova.",
+      "invalid_argument": "Con questo testo, la user story supererebbe {limit} MB, quindi Cowork non può salvarlo. Accorcia il testo, oppure rimanda indietro il piano per averne uno più breve, poi riprova.",
+      "page_file_unreadable": "Cowork non riesce a leggere il file della user story, quindi non può salvarvi questo testo. Correggi i permessi del file o sostituiscilo, poi riprova.",
+      "not_found": "Questo elemento di lavoro non ha una user story, quindi Cowork non può salvare questo testo. Copia il testo, poi avvia un nuovo elemento di lavoro con esso."
     },
     "anton": {
       "asks": "Anton chiede: {question}",

@@ -137,7 +137,7 @@ it("gives a page the icon of its kind once it reports one, and a work item its p
   expect(result.current.items.describe(finding)).toEqual({ title: undefined, row: 'library' });
   act(() => result.current.items.report(finding, { outcome: 'ready', title: 'Login flake', workItem: { id: '12', title: 'Fix login' },
     kind: 'findings', project: auth }));
-  act(() => result.current.items.report(note, { outcome: 'ready', title: 'Loose note', kind: 'note' }));
+  act(() => result.current.items.report(note, { outcome: 'ready', title: 'Loose note', kind: 'user_story' }));
   expect(result.current.items.describe(finding)).toEqual({ title: 'Login flake', icon: Lightbulb, workItem: { id: '12', title: 'Fix login' } });
   /* A kind in no Library group has no icon of its own. */
   expect(result.current.items.describe(note)).toEqual({ title: 'Loose note', row: 'library' });

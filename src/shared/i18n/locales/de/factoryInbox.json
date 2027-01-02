@@ -467,7 +467,7 @@
     "rightHalf": "Die Agenten, die Erkenntnisse und die Details",
     "waits": "Was Sie braucht",
     "findingsFailed": "Die Erkenntnisse dieses Arbeitselements konnten nicht geladen werden.",
-    "descriptionFailed": "Der Verlauf der Beschreibung konnte nicht geladen werden.",
+    "descriptionFailed": "Der Verlauf der User Story konnte nicht geladen werden.",
     "loadError": "Dieses Arbeitselement konnte nicht geladen werden.",
     "activityFailed": "Die Aktivität dieses Arbeitselements konnte nicht geladen werden.",
     "detailsSummary": "ID, Quellen, Repositorys, Teile",
@@ -475,7 +475,7 @@
       "todo": "To-do"
     },
     "cards": {
-      "description": "Beschreibung",
+      "description": "User Story",
       "findings": "Erkenntnisse",
       "properties": "Eigenschaften",
       "stages": "Phasen",
@@ -524,7 +524,7 @@
         "agents": "Agenten",
         "findings": "Erkenntnisse",
         "comments": "Kommentare",
-        "description": "Beschreibung"
+        "description": "User Story"
       },
       "today": "Heute",
       "empty": "Hier ist noch nichts.",
@@ -540,9 +540,9 @@
       "youPausedAnAgent": "Sie haben einen Agenten pausiert",
       "endedWithoutHandoff": "{agent} wurde ohne Übergabe beendet",
       "wrote": "{agent} hat {title} geschrieben",
-      "description": "{agent} hat der Beschreibung eine Notiz hinzugefügt",
+      "description": "{agent} hat die User Story aktualisiert",
       "commented": "Sie haben {title} kommentiert",
-      "commentedOnDescription": "Sie haben die Beschreibung kommentiert",
+      "commentedOnDescription": "Sie haben die User Story kommentiert",
       "commentedOnPage": "Sie haben eine Seite kommentiert",
       "youCommented": "Sie haben kommentiert",
       "created": "Sie haben das Arbeitselement erstellt",
@@ -562,7 +562,7 @@
       }
     },
     "description": {
-      "none": "Noch keine Beschreibung."
+      "none": "Noch keine User Story."
     },
     "controls": {
       "notOpen": "Dieses Arbeitselement ist nicht in Bearbeitung.",
@@ -655,7 +655,9 @@
         "start_work": "„Planung“ liest das Arbeitselement und entwirft einen Plan für Ihre Freigabe.",
         "pr_review": "„PR-Prüfung“ liest den Pull Request und entwirft eine Prüfung für Ihre Freigabe.",
         "review": "„Prüfung“ liest Ihren Pull Request und entwirft einen Korrekturplan für Ihre Freigabe."
-      }
+      },
+      "notes": "Notizen des Koordinators",
+      "notesReading": "Das ist die Einschätzung des Koordinators, nicht Ihre Worte."
     },
     "planLine": {
       "approved": "{agent} hat Ihre Genehmigung seines Plans noch nicht erhalten.",
