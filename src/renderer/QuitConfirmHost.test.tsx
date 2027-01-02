@@ -102,18 +102,18 @@ describe('QuitConfirmHost', () => {
     expect(dialog.queryByRole('list')).toBeNull();
   });
 
-  it('counts what waits in the Inbox after the quit, with only its non-zero parts, in the singular and the plural', async () => {
+  it("counts what waits on the agents' pages after the quit, with only its non-zero parts, in the singular and the plural", async () => {
     render(<QuitConfirmHost />);
     push({ ...ASK, kept: { plans: 2, questions: 1, requests: 0 } });
     const dialog = within(await screen.findByRole('dialog', { name: 'Quit Cowork?' }));
-    expect(dialog.getByText('2 plans and a question need you. They’ll still be in your Inbox.')).toBeVisible();
+    expect(dialog.getByText('2 plans and a question need you. They’ll wait on their agents’ pages.')).toBeVisible();
 
     push({ ...ASK, id: 'quit-8', kept: { plans: 0, questions: 0, requests: 1 } });
-    expect(await dialog.findByText('A draft PR or Linear request needs you. It’ll still be in your Inbox.')).toBeVisible();
+    expect(await dialog.findByText('A draft PR or Linear request needs you. It’ll wait on its agent’s page.')).toBeVisible();
 
     push({ ...ASK, id: 'quit-9', kept: { plans: 1, questions: 3, requests: 2 } });
     expect(await dialog.findByText(
-      'A plan, 3 questions, and 2 draft PR or Linear requests need you. They’ll still be in your Inbox.')).toBeVisible();
+      'A plan, 3 questions, and 2 draft PR or Linear requests need you. They’ll wait on their agents’ pages.')).toBeVisible();
   });
 
   it('shows no count line when main sends none', async () => {

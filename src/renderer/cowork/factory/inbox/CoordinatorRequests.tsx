@@ -175,7 +175,7 @@ function CoordinatorRequestRow({ request, selecting, answer, projectName, onOpen
     const heading = askCardHeading(ask, ask.session_id ? agentRow(ask.session_id) : undefined, (key, options) => t(key, { ns: 'factory', ...options }));
     body = <AskRow tone="ask" icon={<AskRowIcon kind={shownKind(ask)} tone="ask" pageQuestion={isPageQuestion(ask)} />}
       kind={t('asks.kinds.' + ask.kind, { ns: 'factory' })} text={heading} title={typeof heading === 'string' ? heading : ask.summary}
-      data={{ ...askIdentity(ask), 'data-factory-ask-kind': ask.kind }}>
+      data={{ ...askIdentity(ask), 'data-factory-ask-kind': ask.kind, 'data-one-button': '' }}>
       <Button size="sm" disabled={!current} onClick={openChat}>{t('stageRow.answer')}</Button>
     </AskRow>;
   }

@@ -184,6 +184,11 @@
   .factory-request-row .factory-ask-row__text:has(~ .factory-ask-row__supplement) { max-width: max-content; }
   .factory-request-row .factory-ask-row > .factory-ask-row__supplement { flex: 1 1 auto; margin: 0; }
   .factory-request-row .factory-ask-row:has(> .factory-ask-row__supplement) > .factory-ask-row__controls { order: 1; }
+  /* One short button, such as a question's Answer, fits beside both lines
+     here too, so its row keeps the wide pane's grid. */
+  .factory-request-row .factory-ask-row[data-one-button] { grid-column: kind / time; grid-row: 1 / 3; display: grid; gap: 0; }
+  .factory-request-row .factory-ask-row[data-one-button] > .factory-ask-row__kind { margin-inline-end: 8px; }
+  .factory-request-row .factory-ask-row[data-one-button] > .factory-ask-row__controls { margin-inline-start: 12px; }
   .factory-request-row__time { display: none; }
 }
 /* A Needs you row's button, before the 112px time as a coordinator row's
