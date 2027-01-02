@@ -440,6 +440,7 @@
       "savesToStory": "Lo que edites en la descripción se guarda en la historia de usuario.",
       "replacesStory": "Lo que edites en la descripción reemplaza toda la historia de usuario.",
       "storyEmpty": "La historia de usuario está vacía. Añade su texto aquí o en la página del elemento de trabajo.",
+      "storyEmptyEditClosed": "La historia de usuario está vacía. Elige «{edit}» en «{menu}» para añadir su texto, o añádelo en la página del elemento de trabajo.",
       "status": "Estado",
       "relation": "Relación",
       "relations": {

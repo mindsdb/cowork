@@ -125,6 +125,15 @@ describe('a reply while the page has an open edit', () => {
     };
   }
 
+  it('finds a passage across two starred questions of shared findings, which the page draws without their keys', async () => {
+    vi.mocked(storeOpenPageEdit).mockResolvedValueOnce({
+      save: 'saved', stored: { version: 4, body: '## Needs your word\n\n* [q1] First?\n* [q2] Second?\n' }, sharedFindings: true,
+    });
+    const reply = await replies({ ...thread, anchor: { ...thread.anchor, quote: 'First? Second?' } });
+    expect(await reply()).toBe('accepted');
+    expect(traySend).toHaveBeenLastCalledWith(expect.objectContaining({ threadReply: expect.objectContaining({ version: 4, line: 3 }) }));
+  });
+
   it('finds a passage on the page’s own file card, whatever words its link has', async () => {
     vi.mocked(storeOpenPageEdit).mockResolvedValueOnce({
       save: 'saved', stored: { version: 4, body: 'New.\n\nSee [the raw sheet](project-file:runs.csv).\n' }, attachmentName: 'runs.csv',

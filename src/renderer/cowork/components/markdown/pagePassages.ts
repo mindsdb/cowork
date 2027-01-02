@@ -7,11 +7,12 @@ import remarkRehype from 'remark-rehype';
 import { unified } from 'unified';
 import { VFile } from 'vfile';
 
+import type { NeedsYourWordOptions } from './needsYourWord';
 import { normalizeMathDelimiters, readerPlugins, remarkHtmlComments, sanitizeSchema } from './readerPipeline';
 
 /* The reader's tree up to the point where it assigns source lines, passage
    labels and heading ids. The notes renderer adds KaTeX after this step. */
-export function readerProcessor() {
+export function readerProcessor(options?: NeedsYourWordOptions) {
   return unified()
     .use(remarkParse)
     .use(remarkGfm)
@@ -19,7 +20,7 @@ export function readerProcessor() {
     .use(remarkHtmlComments)
     .use(remarkRehype, { allowDangerousHtml: true })
     .use(rehypeSanitize, sanitizeSchema)
-    .use(readerPlugins());
+    .use(readerPlugins(options));
 }
 
 export interface PagePassage {
@@ -29,9 +30,9 @@ export interface PagePassage {
 
 /* Read only on a copy or a heading visit. The outline's abbreviated labels
    and a widget's fragment of the page cannot supply document-wide ids. */
-export function pagePassages(text: string): ReadonlyMap<number, PagePassage> {
+export function pagePassages(text: string, options?: NeedsYourWordOptions): ReadonlyMap<number, PagePassage> {
   const file = new VFile({ value: normalizeMathDelimiters(text, { keepLines: true }) });
-  const processor = readerProcessor();
+  const processor = readerProcessor(options);
   const tree = processor.runSync(processor.parse(file), file);
   const passages = new Map<number, PagePassage>();
   function walk(parent: Root | Element) {

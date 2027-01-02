@@ -648,7 +648,7 @@ function resetUndoHistory(view: EditorView) {
 function MarkdownEditorBody({
   handle, initialText, separator, initialLine, initialPlace, onChange, onSave, ariaLabel, hint, phrases, focusOnOpen = false,
   readOnly = false, className, extensions = [], onReadingBand, frontmatter = false, livePreview,
-  sourceMode = false, readerPageId, onLibraryLink, navigationTarget, onScrollPosition,
+  sourceMode = false, readerPageId, sharedFindings, onLibraryLink, navigationTarget, onScrollPosition,
 }: MarkdownEditorBodyProps) {
   const hintId = useId();
   const parentRef = useRef<HTMLDivElement>(null);
@@ -659,7 +659,8 @@ function MarkdownEditorBody({
      with its phrases: a change of phrases redraws the whole view, which
      would drop the scroll to initialLine on its way. */
   const [opened] = useState(() => ({
-    text: wellFormed(initialText), separator, initialLine, initialPlace, focusOnOpen, phrases, extensions, frontmatter, livePreview, readerPageId, sourceMode,
+    text: wellFormed(initialText), separator, initialLine, initialPlace, focusOnOpen, phrases, extensions, frontmatter, livePreview, readerPageId, sharedFindings,
+    sourceMode,
   }));
   /* The text while no view holds it: the opening text before the view
      mounts, which replaceText() may change, so the view opens on it, and the
@@ -702,6 +703,7 @@ function MarkdownEditorBody({
     };
     const preview = opened.livePreview?.(widgets, {
       readerPageId: opened.readerPageId,
+      sharedFindings: opened.sharedFindings,
       onLibraryLink: callbacksRef.current.onLibraryLink ? href => callbacksRef.current.onLibraryLink?.(href) : undefined,
     });
     previewRef.current = preview;

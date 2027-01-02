@@ -792,6 +792,21 @@ describe('Library reader "Needs your word" items', () => {
     expect(container.querySelectorAll('[data-needs-word-section]')).toHaveLength(1);
   });
 
+  it('marks a question after any list mark on shared findings alone, as a link or the host changes the page', async () => {
+    const starred = '## Needs your word\n\n* [q1] One?\n\n[other](library:pg_other)\n';
+    const linked = async () => ({ pageId: 'pg_other', text: '## Needs your word\n\n+ [q1] Two?\n', sharedFindings: true });
+    const questions = () => [...container.querySelectorAll('[data-needs-word="open"]')].map(item => item.textContent?.match(/\w+\?/)?.[0]);
+    const { container, rerender } = render(<LibraryReader pageId="pg_find" text={starred} loadPage={linked} />);
+    expect(container.querySelector('li[data-line="3"]')).toHaveTextContent('[q1] One?');
+    expect(questions()).toEqual([]);
+    rerender(<LibraryReader pageId="pg_find" text={starred} sharedFindings loadPage={linked} />);
+    expect(questions()).toEqual(['One?']);
+    rerender(<LibraryReader pageId="pg_find" text={starred} loadPage={linked} />);
+    expect(questions()).toEqual([]);
+    await act(async () => { fireEvent.click(screen.getByText('other')); });
+    expect(questions()).toEqual(['Two?']);
+  });
+
   it('opens the page at an item\'s line', () => {
     const { container } = render(<LibraryReader pageId="pg_find" text={FINDINGS} line={10} loadPage={loadPage} />);
     const lit = container.querySelector('.library-reader-flash');

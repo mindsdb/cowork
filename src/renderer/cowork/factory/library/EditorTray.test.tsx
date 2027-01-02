@@ -96,10 +96,14 @@ function trayOf(overrides: Partial<ReaderTray> = {}): ReaderTray {
   };
 }
 
-interface Shown { tray?: ReaderTray; version?: number; body?: string; head?: number; latest?: PageDetail | null; attachment?: string }
+interface Shown {
+  tray?: ReaderTray; version?: number; body?: string; head?: number; latest?: PageDetail | null; attachment?: string; sharedFindings?: boolean;
+}
 
-async function edit({ tray = trayOf(), version = 3, body = BODY, head = version, latest = null, attachment }: Shown = {}) {
-  const opened: PageDetail = { ...detail(version, body), ...attachment && { kind: 'source', attachment: { name: attachment } } };
+async function edit({ tray = trayOf(), version = 3, body = BODY, head = version, latest = null, attachment, sharedFindings }: Shown = {}) {
+  const opened: PageDetail = {
+    ...detail(version, body), ...attachment && { kind: 'source', attachment: { name: attachment } }, ...sharedFindings && { is_findings_document: true },
+  };
   const session = (given: { tray: ReaderTray; head: number; latest: PageDetail | null }) =>
     <PageEditSession page={opened} headVersion={given.head} agent="Build" writerSessionId="build-1" connected livePreview
       tray={given.tray} latest={given.latest} onFinished={() => {}}>{shown => shown.body}</PageEditSession>;
@@ -311,6 +315,15 @@ it('keeps a comment on the page’s own file card on its words, whatever words t
   await waitFor(() => expect(drawnWords().length).toBeGreaterThan(0));
   expect(threads.change).not.toHaveBeenCalled();
   expect((await storeOpenPageEdit(pageId))?.attachmentName).toBe('runs.csv');
+});
+
+it('keeps a comment across two starred questions of shared findings on their words, which the page draws without their keys', async () => {
+  sidecar(4);
+  const threads = threadsOf([threadOn('First? Second?', 3)]);
+  await edit({ tray: trayOf({ threads }), version: 4, sharedFindings: true, body: '## Needs your word\n\n* [q1] First?\n* [q2] Second?\n\n## Next\n' });
+  await waitFor(() => expect(drawnWords().join(' ')).toMatch(/First\?[^]*Second\?/));
+  expect(threads.change).not.toHaveBeenCalled();
+  expect((await storeOpenPageEdit(pageId))?.sharedFindings).toBe(true);
 });
 
 it('quotes the newer version, on its own line, for words both it and the draft hold', async () => {

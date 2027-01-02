@@ -1,14 +1,14 @@
 import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
-import { readNeedsYourWord as readPage } from './needsYourWord';
+import { readNeedsYourWord as readPage, type NeedsYourWordOptions } from './needsYourWord';
 
 /* The pages the cases below read. The paired test at the end reads them with
    the sidecar's parser too, less the large ones, which only time the read. */
 const casePages = new Set<string>();
 
-function readNeedsYourWord(markdown: string) {
+function readNeedsYourWord(markdown: string, options?: NeedsYourWordOptions) {
   if (markdown.length < 10_000) casePages.add(markdown);
-  return readPage(markdown);
+  return readPage(markdown, options);
 }
 
 const itemLines = (markdown: string) => [...readNeedsYourWord(markdown)?.items ?? []];
@@ -37,6 +37,29 @@ describe('readNeedsYourWord', () => {
   it('starts only at the exact heading and ends at a level-1 or level-2 heading', () => {
     expect(readNeedsYourWord('## Needs your word \n- [q1] One.')).toBeNull();
     expect(itemLines('## Needs your word\n### Sub\n- [q1] One.\n  ## End\n- [q2] Two.')).toEqual([3]);
+  });
+
+  it('reads an item after any list mark on shared findings, and only after a hyphen on any other page', () => {
+    const page = [
+      '## Needs your word', // 1
+      '- [q1] Hyphen.', // 2
+      '* [q2] Star.', // 3
+      '  **Answer (user):** Yes.', // 4
+      '+ [q3] Plus.', // 5
+      '* [q1] A repeat of q1.', // 6
+      ' * [q4] Not at column 0.', // 7
+      '*[q5] No space.', // 8
+      '1. [q6] A number.', // 9
+    ].join('\n');
+    const shared = readNeedsYourWord(page, { sharedFindings: true });
+    expect([...shared?.items ?? []]).toEqual([2, 3, 5]);
+    expect([...shared?.open ?? []]).toEqual([2, 5]);
+    /* The sidecar opens no ask for a starred line on any other page. The
+       answer under it goes to the item above, as the sidecar reads it. */
+    for (const section of [readNeedsYourWord(page), readNeedsYourWord(page, { sharedFindings: false })]) {
+      expect([...section?.items ?? []]).toEqual([2]);
+      expect([...section?.open ?? []]).toEqual([]);
+    }
   });
 
   it('stays linear on a large page with thousands of unclosed fences', () => {
@@ -203,18 +226,21 @@ describe('readNeedsYourWord', () => {
   // The paired contract test supplies the sidecar that asks these questions in
   // the Inbox: FACTORY_SIDECAR_CHECKOUT names a cowork-server checkout.
   const sidecar = process.env.FACTORY_SIDECAR_CHECKOUT;
-  it.skipIf(!sidecar)('reads the same questions, and the same ones as open, as the paired sidecar on every page above and on generated ones', () => {
+  it.skipIf(!sidecar).each([
+    ['a page of its own', false],
+    ['shared findings', true],
+  ])('reads the same questions, and the same ones as open, as the paired sidecar on every page above and on generated ones, as %s', (_name, sharedFindings) => {
     const pages = [...casePages, ...generatedPages(400)];
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json, sys',
       'from cowork.factory.findings_section import read_needs_your_word',
-      'reads = [read_needs_your_word(page) for page in json.load(sys.stdin.buffer)]',
+      `reads = [read_needs_your_word(page, shared=${sharedFindings ? 'True' : 'False'}) for page in json.load(sys.stdin.buffer)]`,
       'print(json.dumps([{"items": [item.line for item in items], "open": [item.line for item in items if not item.answered]}',
       '                  for items in reads]))',
     ].join('\n')], { input: JSON.stringify(pages), encoding: 'utf8', timeout: 25_000 });
     const asked = JSON.parse(output) as { items: number[]; open: number[] }[];
     const read = pages.map(page => {
-      const section = readPage(page);
+      const section = readPage(page, { sharedFindings });
       return { items: [...section?.items ?? []], open: [...section?.open ?? []] };
     });
     expect(asked).toHaveLength(pages.length);
@@ -240,7 +266,7 @@ function generatedPages(count: number): string[] {
   const starts = [...indents, '- ', '* ', '+ ', '1. ', '10) ', '- - ', '-\t', '-     ', '  - ', '\u0661. '];
   const fences = ['```', '```', '~~~', '````', '```sh', '``` `x`', '~~~ `x`'];
   const texts = ['Text.', 'Text.', '', '', ' ', '\t', '\uFEFF', '\u0085', '\u3000', '\f', '\x1c', '<!--', '-->', '<!-- x -->', '# Next', '### Sub', '## Needs your word'];
-  const question = () => `- [q${pick([1, 2, 3, 4, 5, 6])}] ${pick(['One?', 'Two?', 'Three?', 'Four?', '', ' \t', '\uFEFF'])}`;
+  const question = () => `${pick(['-', '-', '-', '*', '+'])} [q${pick([1, 2, 3, 4, 5, 6])}] ${pick(['One?', 'Two?', 'Three?', 'Four?', '', ' \t', '\uFEFF'])}`;
   const blocks: readonly (() => string[])[] = [
     () => [question()],
     () => [question(), '  **Answer (user):** Yes.'],

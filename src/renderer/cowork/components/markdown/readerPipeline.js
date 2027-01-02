@@ -350,9 +350,9 @@ export function rehypeStandaloneImages() {
 // Slugging here gives each Markdown document its own namespace and duplicate
 // counter. The shared renderer inserts these steps immediately after sanitize.
 // The Needs your word section goes first, so each block's passage label reads as drawn.
-export function readerPlugins(asWritten = false) {
+export function readerPlugins({ asWritten = false, sharedFindings = false } = {}) {
   /* The findings view removes question keys. An approval keeps them. */
-  return [...(asWritten ? [] : [rehypeNeedsYourWord]), rehypeSourceLines, rehypeStandaloneImages,
+  return [...(asWritten ? [] : [[rehypeNeedsYourWord, { sharedFindings }]]), rehypeSourceLines, rehypeStandaloneImages,
     [rehypeSlug, { prefix: 'doc-' }]];
 }
 

@@ -143921,6 +143921,40 @@
       "text": "e8e768e21186"
     }
   },
+  "factory:asks.linear.storyEmptyEditClosed": {
+    "de": {
+      "from": "4f4306009311",
+      "text": "64f4dbc92f6f"
+    },
+    "es": {
+      "from": "4f4306009311",
+      "text": "74b0c0ee0239"
+    },
+    "fr": {
+      "from": "4f4306009311",
+      "text": "8f4c5f8e5558"
+    },
+    "it": {
+      "from": "4f4306009311",
+      "text": "a1be444a89eb"
+    },
+    "ja": {
+      "from": "4f4306009311",
+      "text": "a7cb23595dd9"
+    },
+    "ko": {
+      "from": "4f4306009311",
+      "text": "f82823a49b39"
+    },
+    "pt-BR": {
+      "from": "4f4306009311",
+      "text": "a5b838fef585"
+    },
+    "zh-CN": {
+      "from": "4f4306009311",
+      "text": "a32042fcbbed"
+    }
+  },
   "factory:asks.linear.storyText": {
     "de": {
       "from": "6e47ca071b71",

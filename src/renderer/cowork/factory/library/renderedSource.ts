@@ -17,6 +17,7 @@ import rehypeKatex from 'rehype-katex';
 import { VFile } from 'vfile';
 
 import { splitFileText } from '../../components/markdown/markdownEditorText';
+import type { NeedsYourWordOptions } from '../../components/markdown/needsYourWord';
 import { readerProcessor } from '../../components/markdown/pagePassages';
 import { KATEX_OPTIONS, normalizeMathDelimiters, parseProjectFileHref } from '../../components/markdown/readerPipeline';
 // @ts-expect-error utils.js has no declaration file.
@@ -47,7 +48,7 @@ export interface RenderedSource {
   segments: readonly SourceSegment[];
 }
 
-export interface RenderedSourceOptions {
+export interface RenderedSourceOptions extends NeedsYourWordOptions {
   /* The page's stored attachment, whose `project-file:` link the reader
      draws as a card. */
   attachmentName?: string;
@@ -381,14 +382,14 @@ function documentOffsets(text: string, separator: string): (offset: number) => n
 
 /* The rendered text of a page's stored file and each word's place in the
    editor's document of it. */
-export function readRenderedSource(body: string, { attachmentName }: RenderedSourceOptions = {}): RenderedSource {
+export function readRenderedSource(body: string, { attachmentName, sharedFindings }: RenderedSourceOptions = {}): RenderedSource {
   const { text, separator } = splitFileText(body);
   const normalized = normalizeMathDelimiters(text, { keepLines: true });
   const places = normalizedPlaces(text, normalized);
   const toDocument = documentOffsets(text, separator);
   const found: (SourceRange | null)[] = [];
   const formulas: FormulaPlaces = new WeakMap();
-  const processor = readerProcessor()
+  const processor = readerProcessor({ sharedFindings })
     .use(() => notesFormulas(found))
     .use(rehypeKatex, KATEX_OPTIONS)
     .use(() => placesFormulas(found, formulas));

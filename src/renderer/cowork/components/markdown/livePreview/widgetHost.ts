@@ -2,13 +2,15 @@ import { createElement, Fragment, useSyncExternalStore, type JSX, type ReactNode
 import { createPortal } from 'react-dom';
 import { Facet, type Extension } from '@codemirror/state';
 
+import type { NeedsYourWordOptions } from '../needsYourWord';
+
 /* Where live preview's widgets render their React content. A widget's
    toDOM() makes the element CodeMirror places and mounts its content on it,
    and its destroy() unmounts it. The editor component renders every mounted
    entry through a portal, inside its own React tree, so the contexts of the
    editor's ancestors, such as the Library's image context, reach each
    widget. A root of its own per widget would lose them. */
-export interface PreviewLinks {
+export interface PreviewLinks extends NeedsYourWordOptions {
   readerPageId?: string;
   onLibraryLink?: (href: string) => void;
 }

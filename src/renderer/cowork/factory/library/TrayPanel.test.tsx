@@ -1905,6 +1905,17 @@ describe('Send', () => {
       expect(traySend).not.toHaveBeenCalled();
     });
 
+    it('sends a note across two starred questions of shared findings, which the page draws without their keys', async () => {
+      sidecar({ notes: [note('n1', anchor('runs passed. Every failure', 3))] });
+      traySend.mockResolvedValue({ kind: 'typed', sendId: 's1', agentName: 'build-1', state: 'typed' });
+      await show();
+      const panel = await openTray();
+      openEdit.left = { ...stored('## Needs your word\n\n* [q1] 17 of 20 runs passed.\n* [q2] Every failure?\n'), sharedFindings: true };
+      fireEvent.click(panel.getByRole('button', { name: /^Send/ }));
+      await settle();
+      expect(traySend.mock.calls[0][0].notes).toEqual([{ note_id: 'n1', resolved_version: 4, line: 3, number: 1 }]);
+    });
+
     it('sends a note on the page’s own file card, whatever words its link has', async () => {
       sidecar({ notes: [PART] });
       traySend.mockResolvedValue({ kind: 'typed', sendId: 's1', agentName: 'build-1', state: 'typed' });

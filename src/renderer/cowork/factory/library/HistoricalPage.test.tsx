@@ -43,6 +43,14 @@ it('reads the requested revision and renders its Markdown without interactive ch
   expect(authFetch).toHaveBeenCalledWith(versionPath, expect.objectContaining({ signal: expect.anything() }));
 });
 
+it.each([[true, 2], [false, 1]])('marks the questions the sidecar reads, on shared findings = %s', async (sharedFindings, questions) => {
+  vi.mocked(authFetch).mockResolvedValueOnce(revision('## Needs your word\n\n- [q1] One?\n\n* [q2] Two?\n'));
+  render(<HistoricalPage {...page} sharedFindings={sharedFindings} onClose={vi.fn()} />);
+  const dialog = await screen.findByRole('dialog', { name: page.title });
+  await within(dialog).findByText('One?');
+  expect(dialog.querySelectorAll('li[data-needs-word="open"]')).toHaveLength(questions);
+});
+
 it.each([
   ['missing revision', () => new Response(null, { status: 404 })],
   ['different revision', () => revision('Unrelated text', { version: 4 })],
