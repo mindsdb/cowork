@@ -590,7 +590,7 @@ describe('the Agents list', () => {
       line_code: 'wait_ended', line_args: { exit_code: null, background_tasks: 0, recurring_crons: 0, reason: 'CI', until: null, cause: null, trust_folder: null, more_folders: 0, answerable_any: false } })] });
     render(<Window />);
     await screen.findByRole('list', { name: 'No work item' });
-    expect(stateWords('i2')).toMatch(new RegExp(`^Stopped · ${new Date(ended).toLocaleDateString('en', { weekday: 'short' })}`));
+    expect(stateWords('i2')).toMatch(new RegExp(`^Idle · ${new Date(ended).toLocaleDateString('en', { weekday: 'short' })}`));
     expect(stateOf('i2').querySelector('.factory-agents__time')).toHaveAttribute('title', new Intl.DateTimeFormat('en', { dateStyle: 'full', timeStyle: 'short' }).format(Date.parse(ended)));
     expect(row('i2')).not.toHaveTextContent(clock(ended));
   });
@@ -819,7 +819,7 @@ describe("the Agents list's work item bars", () => {
     expect(within(end).getByRole('img', { name: 'Plan done, Build needs you, Review next' })).toBeVisible();
     expect([...end.querySelectorAll('.factory-progress-bar > i')].map(mark => mark.getAttribute('data-state'))).toEqual(['done', 'needs_you', 'not_started']);
     expect(end).toHaveTextContent(/^Build · Build plan$/);
-    expect(within(notes).getByRole('img', { name: 'Plan done, Build stopped, Review next' })).toBeVisible();
+    expect(within(notes).getByRole('img', { name: 'Plan done, Build idle, Review next' })).toBeVisible();
 
     /* The caret alone folds a linked bar. */
     await userEvent.click(screen.getByRole('button', { name: 'Fix the flaky login test Needs you' }));
