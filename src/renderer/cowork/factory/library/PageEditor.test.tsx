@@ -1882,7 +1882,7 @@ it('keeps a restored draft and Discard available while hidden and after the page
   page.rerender(<LibraryPage {...hidden} visible />);
   await openEditor();
   await act(() => vi.advanceTimersByTimeAsync(IDLE_MS + 100));
-  expect(screen.getByText(/Unsaved draft restored/)).toBeInTheDocument();
+  expect(await screen.findByText(/Unsaved draft restored/)).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Discard' })).toBeInTheDocument();
   expect(state.saves).toEqual([]);
 });
@@ -2286,7 +2286,7 @@ it('reports no failed closing save while another edit of the page holds the draf
     await waitFor(() => expect(within(left).queryByRole('textbox')).toBeNull());
     await settle();
     expect(state.saves).toHaveLength(1);
-    expect(within(right).getByText(/Unsaved draft restored/)).toBeInTheDocument();
+    expect(await within(right).findByText(/Unsaved draft restored/)).toBeInTheDocument();
     expect(reported).toEqual([]);
   } finally {
     stop();

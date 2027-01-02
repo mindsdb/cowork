@@ -439,7 +439,7 @@ it('holds a restored draft that rewords a paragraph of the signed plan, and Disc
   expect(await saveEdit(pageId)).toBe(false);
   expect(state.saves).toEqual([]);
 
-  expect(screen.getByText(/^Unsaved draft restored/)).toBeVisible();
+  expect(await screen.findByText(/^Unsaved draft restored/)).toBeVisible();
   await user.click(screen.getByRole('button', { name: 'Discard' }));
   await waitFor(() => expect(editorText()).toBe(signed));
   expect(screen.queryByText(/^Not saved/)).toBeNull();
@@ -1042,7 +1042,7 @@ it('never saves a recovered draft over a newer version that clashes with it', as
   const { unmount } = render(<WorkItemDescription notesPageId={pageId} onOpenPage={vi.fn()} />);
   await openEditor();
   expect(await screen.findByRole('button', { name: 'Keep yours' })).toBeVisible();
-  expect(screen.getByText(/^Unsaved draft restored/)).toBeVisible();
+  expect(await screen.findByText(/^Unsaved draft restored/)).toBeVisible();
   await advance(DRAFT_IDLE_MS * 1.5);
   vi.useRealTimers();
   unmount();
