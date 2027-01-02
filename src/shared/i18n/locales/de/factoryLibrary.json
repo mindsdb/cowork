@@ -504,7 +504,7 @@
     "reopenTeamSourcesUnreadable": "{agent} lässt sich nicht wieder öffnen: Cowork kann die Liste der Teamquellen nicht lesen. Prüfen Sie sie in der Skills-Bibliothek des Code-Modus und senden Sie dann erneut.",
     "coordinatorNotStarted": "Der Koordinator ist nicht gestartet, daher bleibt diese Sendung hier. Öffnen Sie die Seite des Koordinators, um ihn zu starten.",
     "coordinatorStarting": "Der Koordinator startet noch, daher bleibt diese Sendung hier. Versuchen Sie es erneut, sobald er bereit ist.",
-    "coordinatorReplacing": "Der Koordinator wird ersetzt, daher bleibt diese Sendung hier. Schließen Sie den Austausch auf der Seite des Koordinators ab und versuchen Sie es dann erneut."
+    "coordinatorReplacing": "Der Koordinator wird ersetzt, daher bleibt diese Sendung hier. Versuchen Sie es erneut, sobald der neue Koordinator gestartet ist."
   },
   "trayDelivery": {
     "recipient": "Empfänger",
@@ -545,9 +545,9 @@
     "transfer": "An den Koordinator senden",
     "replaceAttachedDraft": "Ihre ungesendete Nachricht an {agent} ersetzen und ihre Dateianhänge entfernen?",
     "coordinatorOffNotice": "Der Koordinator des Projekts {project} läuft nicht. Senden startet ihn, und Ihre Notizen gehen an ihn, sobald er bereit ist.",
-    "coordinatorReplacingNotice": "Der Koordinator des Projekts {project} wird ersetzt. Schließen Sie den Austausch auf der Seite des Koordinators ab und senden Sie dann.",
+    "coordinatorReplacingNotice": "Der Koordinator des Projekts {project} wird ersetzt. Senden Sie, sobald der neue Koordinator gestartet ist.",
     "coordinatorOff": "Er läuft nicht, also startet Senden ihn zuerst.",
-    "coordinatorReplacing": "Er wird ersetzt, daher wartet Senden, bis Sie den Austausch auf seiner Seite abschließen."
+    "coordinatorReplacing": "Er wird ersetzt, daher wartet „Senden“, bis der neue Koordinator gestartet ist."
   },
   "margin": {
     "comment": "Kommentieren",
@@ -575,7 +575,7 @@
     "startCoordinatorAndReply": "Koordinator starten und antworten",
     "coordinatorNotStarted": "Der Koordinator ist nicht gestartet, daher wurde Ihre Antwort nicht gesendet. Öffnen Sie die Seite des Koordinators, um ihn zu starten.",
     "coordinatorStarting": "Der Koordinator startet noch, daher wurde Ihre Antwort nicht gesendet. Antworten Sie erneut, sobald er bereit ist.",
-    "coordinatorReplacing": "Der Koordinator wird ersetzt. Schließen Sie den Austausch auf der Seite des Koordinators ab und antworten Sie dann."
+    "coordinatorReplacing": "Der Koordinator wird ersetzt. Antworten Sie, sobald der neue Koordinator gestartet ist."
   },
   "linearUpload": {
     "action": "In Linear hochladen…",

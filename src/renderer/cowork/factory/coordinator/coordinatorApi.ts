@@ -7,7 +7,7 @@
 import { isResumeNote } from '../../../../shared/factory-resume';
 import { authFetch, BASE } from '../../api';
 import {
-  COORDINATOR_LIFECYCLE_KINDS, type CoordinatorLifecycle, COORDINATOR_RUNNING, FACTORY_COORDINATOR_PATH, FLOW_AGENTS, HOSTED_HARNESSES, PROPOSAL_LAUNCH_MODES, SESSION_STATES, type FactoryCoordinator,
+  COORDINATOR_LIFECYCLE_KINDS, type CoordinatorLifecycle, type CoordinatorStartedFrom, COORDINATOR_RUNNING, type ReplaceCheck, type ReplaceHold, FACTORY_COORDINATOR_PATH, FLOW_AGENTS, HOSTED_HARNESSES, PROPOSAL_LAUNCH_MODES, SESSION_STATES, type FactoryCoordinator,
   type FactoryCoordinatorReply, type FactoryCoordinatorSession, type FactoryCoordinatorStart,
   type FactoryCoordinatorStartReceipt, type FactoryCoordinatorStartRequest,
 } from '../../../../shared/factory-contract';
@@ -50,24 +50,54 @@ function session(value: unknown): FactoryCoordinatorSession | null {
     || (value.left_stopped !== undefined && typeof value.left_stopped !== 'boolean')) {
     throw new CoordinatorAnswerUnreadable();
   }
+  const from = startedFrom(value.started_from);
   return {
     session_id: value.session_id, name: value.name, state: value.state, launched_at: value.launched_at,
     launch_seq: value.launch_seq as number, harness: value.harness,
     ...(value.launch_mode !== undefined && { launch_mode: value.launch_mode }),
     /* An earlier sidecar omits it: it records no Leave it stopped. */
     left_stopped: value.left_stopped === true,
+    ...(from && { started_from: from }),
   };
+}
+
+/* The note a Replace started the coordinator from. A sidecar that doesn't
+   send it started none from a note. */
+function startedFrom(value: unknown): CoordinatorStartedFrom | null {
+  if (value === undefined || value === null) return null;
+  if (!isRecord(value) || !filled(value.page_id) || !Number.isSafeInteger(value.version) || (value.version as number) < 1
+    || !filled(value.writer_name) || !isTime(value.written_at)) throw new CoordinatorAnswerUnreadable();
+  return { page_id: value.page_id, version: value.version as number, writer_name: value.writer_name, written_at: value.written_at };
+}
+
+function check(value: unknown): ReplaceCheck {
+  if (!isRecord(value) || !filled(value.code) || !isOneOf(['refusal', 'wait', 'warning'] as const, value.level)
+    || (value.detail !== undefined && !isRecord(value.detail))) throw new CoordinatorAnswerUnreadable();
+  return { code: value.code, level: value.level, ...(value.detail !== undefined && { detail: value.detail }) };
+}
+
+function hold(value: unknown): ReplaceHold | null {
+  if (value === undefined) return null;
+  if (!isRecord(value) || !filled(value.code) || !(value.go === null || filled(value.go))
+    || !(value.reason == null || filled(value.reason)) || !Array.isArray(value.checks)) {
+    throw new CoordinatorAnswerUnreadable();
+  }
+  return { code: value.code, go: value.go, reason: value.reason ?? null, checks: value.checks.map(check) };
 }
 
 function lifecycle(value: unknown, coordinator: FactoryCoordinatorSession | null): CoordinatorLifecycle | null {
   if (value == null) return null;
   if (!coordinator || !isRecord(value) || value.session_id !== coordinator.session_id || !filled(value.ask_id)
-    || !isOneOf(COORDINATOR_LIFECYCLE_KINDS, value.kind) || !isOneOf(['offer', 'writing', 'review'] as const, value.stage)
-    || !(value.stopped_at === null || isTime(value.stopped_at)) || !(value.note === null || isResumeNote(value.note))) {
+    || !isOneOf(COORDINATOR_LIFECYCLE_KINDS, value.kind) || !isOneOf(['offer', 'writing', 'starting', 'held'] as const, value.stage)
+    || !(value.stopped_at === null || isTime(value.stopped_at)) || !(value.note === null || isResumeNote(value.note))
+    || (value.replace_refused !== undefined && !isOneOf(['note_changed', 'note_invalid'] as const, value.replace_refused))) {
     throw new CoordinatorAnswerUnreadable();
   }
+  const held = hold(value.hold);
+  if ((value.stage === 'held') !== !!held) throw new CoordinatorAnswerUnreadable();
   return { ask_id: value.ask_id, session_id: coordinator.session_id, kind: value.kind, stage: value.stage,
-    stopped_at: value.stopped_at, note: value.note };
+    stopped_at: value.stopped_at, note: value.note, ...(held && { hold: held }),
+    ...(value.replace_refused !== undefined && { replace_refused: value.replace_refused }) };
 }
 
 function reply(value: unknown): FactoryCoordinatorReply {

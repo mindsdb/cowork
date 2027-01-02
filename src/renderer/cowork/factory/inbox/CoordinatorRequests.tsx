@@ -1,7 +1,9 @@
 /*
  * The coordinators' requests in the Inbox's list: each open ask that no work
  * item owns (isCoordinatorRequest) is a row of the Needs you group, under
- * its work items, drawn as a work item's row is: the state dot, "Coordinator
+ * its work items, and a Replace the user accepted is a row of In progress
+ * while it needs nothing of them (requestStanding). Each is drawn as a work
+ * item's row is: the state dot, "Coordinator
  * · project" where a work item has its title, what it asks and why on the
  * line under it, its buttons at the row's end and the time it has waited.
  * The Inbox's count reads the same rule, so each request it counts has one
@@ -29,7 +31,6 @@
  */
 import type { ReactNode } from 'react';
 import { COORDINATOR_LIFECYCLE_KINDS, isOneOf } from '../../../../shared/factory-contract';
-import { isCoordinatorRequest } from '../../../../shared/factory-notifications';
 import { currentLocale, useTranslation } from '../../../lib/i18n';
 import { Tooltip } from '../../components/ui/Tooltip';
 import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
@@ -43,7 +44,7 @@ import type { OpenLibraryTab } from '../library/LibraryPage';
 import { PartTime, StateDot } from '../parts';
 import type { AnswerAsk } from '../start/ProposalStart';
 import { dateTitle, duration } from './inboxLabels';
-import { compareAsks, requestRevision, type InboxSnapshot } from './inboxModel';
+import { compareAsks, requestRevision, requestStanding, type InboxSnapshot, type RequestStanding } from './inboxModel';
 import type { FactoryInbox } from './useFactoryInbox';
 import { useNow } from './useNow';
 import { showsProjectQuestions } from './workItemFilters';
@@ -57,14 +58,18 @@ export interface ListedRequest {
      or when the hold took a restored store's snapshot: the row keeps its
      place with its buttons off. */
   current: boolean;
+  /* The group its row sits in (requestStanding). */
+  standing: RequestStanding;
 }
 
-/** The Needs you group's request rows, which WorkItemsList draws under the group's work items. */
+/** The request rows, which WorkItemsList draws under each group's work items. */
 export interface RequestRows {
   /* The requests the filter chips show, oldest first. */
   shown: readonly ListedRequest[];
-  /* Every request the list holds, before the chips, for the group's count. */
+  /* Every request the list holds, before the chips, for the tabs' counts. */
   total: number;
+  /* The requests a group holds, before the chips, for its count. */
+  totalIn: (standing: RequestStanding) => number;
   /* The id J and K move to the row by (data-list-stop). */
   stop: (request: ListedRequest) => string;
   /* The row, with a checkbox's room in its lead while the list selects. */
@@ -84,7 +89,8 @@ function answersOff(ask: FactoryAsk, epoch: number): FactoryAsk {
  * request stands. When `listed` is a held snapshot, a request whose
  * projection closed, or whose fields that decide its row differ from the
  * held ones, or that `latest` no longer reads as a coordinator's request,
- * keeps its place with its answers off; with `restored`, the held snapshot
+ * keeps its place with its answers off, and a closed Replace or Restart
+ * draws the window's last copy of it; with `restored`, the held snapshot
  * is a restored store's, which the user never read, and every request's
  * answers are off.
  */
@@ -92,13 +98,23 @@ export function coordinatorRequests(listed: InboxSnapshot | null, latest: InboxS
   asks: readonly FactoryAsk[], restored = false): ListedRequest[] {
   if (!listed) return [];
   const held = listed !== latest;
-  return listed.open_asks.filter(row => isCoordinatorRequest(row, listed.sessions)).sort(compareAsks).map(ask => {
+  return listed.open_asks.flatMap(row => {
+    const standing = requestStanding(row, listed.sessions);
+    return standing ? [{ row, standing }] : [];
+  }).sort((a, b) => compareAsks(a.row, b.row)).map(({ row: ask, standing }) => {
     const key = askProjectionKey(ask);
     const live = asks.find(row => row.state === 'open' && row.ask_id === ask.ask_id && askProjectionKey(row) === key
       && row.storeEpoch === listed.epoch);
     const current = Boolean(live) && !restored
-      && (!held || (requestRevision(live!) === requestRevision(ask) && isCoordinatorRequest(live!, latest?.sessions ?? [])));
-    return { ask: current ? live! : answersOff(live ?? ask, listed.epoch), current };
+      && (!held || (requestRevision(live!) === requestRevision(ask) && requestStanding(live!, latest?.sessions ?? []) === standing));
+    /* A Replace or a Restart that closed while the list holds draws the
+       window's last copy of it, whose line says how the user's answer went on:
+       the held copy predates that answer and would offer Replace again. Any
+       other closed request keeps the held copy, whose buttons keep their place. */
+    const newest = live ?? (isOneOf(COORDINATOR_LIFECYCLE_KINDS, ask.kind)
+      ? asks.find(row => row.ask_id === ask.ask_id && askProjectionKey(row) === key && row.storeEpoch === listed.epoch)
+      : undefined);
+    return { ask: current ? live! : answersOff(newest ?? ask, listed.epoch), current, standing };
   });
 }
 
@@ -136,6 +152,7 @@ export function coordinatorRequestRows({ inbox, answer, projectName = () => unde
   return {
     shown: all.filter(({ ask }) => showsProjectQuestions(inbox.chips, ask.project_id)),
     total: all.length,
+    totalIn: standing => all.filter(request => request.standing === standing).length,
     stop: requestStop,
     row: (request, selecting) => <CoordinatorRequestRow key={requestStop(request)} request={request} selecting={selecting} {...context} />,
   };
@@ -166,7 +183,10 @@ function CoordinatorRequestRow({ request, selecting, answer, projectName, onOpen
     body = <FactoryAskCards key={JSON.stringify([epoch, askProjectionKey(ask)])} layout="rows" foldRepeated={false} asks={[ask]} onAnswer={answer}
       agentRow={agentRow} onOpenAgent={openFactoryAgentPage} onOpenTerminal={openFactoryAgentTerminal} onOpenPage={onOpenPage} />;
   } else if (drawn === 'lifecycle') {
-    body = <CoordinatorLifecycleRow ask={ask} current={current} readKey={readKey} agentName={coordinator} onOpenChat={openChat} onOpenPage={onOpenPage} />;
+    /* The coordinator's harness, which the ask names too while the snapshot lists no session for it. */
+    const harness = sessions.find(row => row.session_id === ask.session_id)?.harness ?? ask.harness;
+    body = <CoordinatorLifecycleRow ask={ask} current={current} readKey={readKey} agentName={coordinator}
+      harness={harness === 'claude_code' || harness === 'codex_tab' ? harness : null} onOpenPage={onOpenPage} />;
   } else {
     const heading = askCardHeading(ask, ask.session_id ? agentRow(ask.session_id) : undefined, (key, options) => t(key, { ns: 'factory', ...options }));
     body = <AskRow tone="ask" icon={<AskRowIcon kind={shownKind(ask)} tone="ask" pageQuestion={isPageQuestion(ask)} />}
@@ -179,7 +199,7 @@ function CoordinatorRequestRow({ request, selecting, answer, projectName, onOpen
     <span className="factory-request-row__lead" aria-hidden="true">
       {selecting && <span className="factory-request-row__check" />}<span className="factory-request-row__priority" />
     </span>
-    <StateDot state="needs_you" />
+    <StateDot state={request.standing === 'needs_you' ? 'needs_you' : 'working'} />
     {/* The name opens the coordinator's Chat, as a work item's title opens
         its page. Its hover hint is the app's own, which opens beside it. */}
     <Tooltip content={name} side="top" align="start">

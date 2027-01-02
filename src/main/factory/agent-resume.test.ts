@@ -141,22 +141,6 @@ describe('explicit resume from a note', () => {
     expect(h.confirmations).toMatchObject([{ revision: 'v1', reviewed }]);
   });
 
-  it('confirms Replace against the stopped coordinator then launches exactly one successor with the separate start line', async () => {
-    const old = target('old', { flow_agent: 'coordinator', work_item_id: null });
-    const h = harness(old);
-    vi.mocked(h.deps.launchContinuation).mockResolvedValue({ sessionId: 'new', launchSeq: 13, turnSeq: 0 });
-    const review = await h.previewStoppedAgent('old');
-    const choice = { project_id: old.project_id, ask_id: 'ask', start_line: 'User line.' };
-    expect(await h.replaceCoordinator('old', 'v1', [], { ...choice, project_id: 'other' })).toMatchObject({ reason: 'stale' });
-    expect(await h.replaceCoordinator('old', 'old-revision', [], choice)).toMatchObject({ reason: 'stale' });
-    expect(h.events.filter(event => event.endsWith('/confirm'))).toEqual([]);
-    expect(await h.replaceCoordinator('old', 'v1', [], choice)).toEqual({ ok: true });
-    expect(h.confirmations).toMatchObject([{ reviewed: true }]);
-    expect(h.deps.launchContinuation).toHaveBeenCalledExactlyOnceWith(expect.anything(), old, review, choice.start_line, choice);
-    expect(typeStopPrompt).not.toHaveBeenCalled();
-    expect(await h.replaceCoordinator('old', 'v1', [], choice)).toMatchObject({ reason: 'stale' });
-  });
-
   it('uses a direct coordinator message as the only confirmed input in the old conversation', async () => {
     const h = harness(target('old', { flow_agent: 'coordinator', work_item_id: null }));
     await h.previewStoppedAgent('old');

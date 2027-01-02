@@ -504,7 +504,7 @@
     "reopenTeamSourcesUnreadable": "{agent} can’t reopen: Cowork can’t read the list of team skill sources. Check them in Code’s Skills Library, then send again.",
     "coordinatorNotStarted": "The coordinator didn’t start, so this send stays here. Open the coordinator’s page to start it.",
     "coordinatorStarting": "The coordinator is still starting, so this send stays here. Try again once it’s ready.",
-    "coordinatorReplacing": "The coordinator is being replaced, so this send stays here. Finish the replacement on the coordinator’s page, then try again."
+    "coordinatorReplacing": "The coordinator is being replaced, so this send stays here. Try again once the new coordinator starts."
   },
   "trayDelivery": {
     "recipient": "Recipient",
@@ -545,9 +545,9 @@
     "transfer": "Send to the coordinator",
     "replaceAttachedDraft": "Replace your unsent message to {agent} and remove its attached files?",
     "coordinatorOffNotice": "The {project} project’s coordinator isn’t running. Send starts it, and your notes go to it once it’s ready.",
-    "coordinatorReplacingNotice": "The {project} project’s coordinator is being replaced. Finish the replacement on the coordinator’s page, then send.",
+    "coordinatorReplacingNotice": "The {project} project’s coordinator is being replaced. Send once the new coordinator starts.",
     "coordinatorOff": "It isn’t running, so Send starts it first.",
-    "coordinatorReplacing": "It’s being replaced, so Send waits until you finish the replacement on its page."
+    "coordinatorReplacing": "It’s being replaced, so Send waits until the new coordinator starts."
   },
   "margin": {
     "comment": "Comment",
@@ -575,7 +575,7 @@
     "startCoordinatorAndReply": "Start coordinator and reply",
     "coordinatorNotStarted": "The coordinator didn’t start, so your reply wasn’t sent. Open the coordinator’s page to start it.",
     "coordinatorStarting": "The coordinator is still starting, so your reply wasn’t sent. Reply again once it’s ready.",
-    "coordinatorReplacing": "The coordinator is being replaced. Finish the replacement on the coordinator’s page, then reply."
+    "coordinatorReplacing": "The coordinator is being replaced. Reply once the new coordinator starts."
   },
   "linearUpload": {
     "action": "Upload to Linear…",

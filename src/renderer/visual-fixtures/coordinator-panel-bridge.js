@@ -44,11 +44,11 @@ const NOTES = {
 };
 const longCase = fixtureCase === 'restart-long';
 const restartCase = fixtureCase === 'restart' || longCase;
-const lifecycle = ['replace', 'restart', 'restart-long', 'review', 'writing'].includes(fixtureCase) ? {
+const lifecycle = ['replace', 'restart', 'restart-long', 'starting', 'writing'].includes(fixtureCase) ? {
   session_id: SESSION.session_id, ask_id: 'coordinator-card', kind: restartCase ? 'coordinator_restart' : 'coordinator_replace',
-  stage: ['review', 'writing'].includes(fixtureCase) ? fixtureCase : 'offer',
-  stopped_at: fixtureCase === 'review' || restartCase ? minutesAgo(3) : null,
-  note: fixtureCase === 'review' || restartCase ? {
+  stage: ['starting', 'writing'].includes(fixtureCase) ? fixtureCase : 'offer',
+  stopped_at: fixtureCase === 'starting' || restartCase ? minutesAgo(3) : null,
+  note: fixtureCase === 'starting' || restartCase ? {
     page_id: 'pg_0123456789abcdef0123456789abcdef', version: 1,
     markdown: NOTES[params.get('note')] ?? 'The sync retry is in review. Check the two remaining findings before merging.',
     written_at: minutesAgo(3), writer_kind: 'session', writer_name: SESSION.name, changed_since_stop: false,
@@ -69,13 +69,13 @@ const QUESTION = {
   expires_at: null, sent_at: null, refused_at: null, answerable_in: ['inbox', 'tab'], decision: null,
   repeatedly_asking: false, repeatedly_asking_until: null, queue_blocked: false,
 };
-/* The open Replace ask whose card ?case=replace and ?case=review draw: a
-   second start found this coordinator running. At review the user's Replace
-   is sent and the note is written. */
-const REPLACE_ASK = ['replace', 'review'].includes(fixtureCase) ? {
+/* The open Replace ask whose card ?case=replace and ?case=starting draw: a
+   second start found this coordinator running. At starting the user's Replace
+   is sent and the note is written, and desktop main starts its successor. */
+const REPLACE_ASK = ['replace', 'starting'].includes(fixtureCase) ? {
   ...QUESTION, ask_id: 'coordinator-card', kind: 'coordinator_replace', summary: 'Replace the coordinator?', questions: [],
-  answerable_in: ['inbox'], opened_at: minutesAgo(6), sent_at: fixtureCase === 'review' ? minutesAgo(4) : null,
-  decision: fixtureCase === 'review' ? 'replace' : null,
+  answerable_in: ['inbox'], opened_at: minutesAgo(6), sent_at: fixtureCase === 'starting' ? minutesAgo(4) : null,
+  decision: fixtureCase === 'starting' ? 'replace' : null,
   proposal: { flow_agent: 'coordinator', harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false,
     start_line: '', replaces: SESSION.session_id, replace_reason: 'second_start', proposed_by_session_id: null, proposed_by_name: null },
 } : null;
@@ -221,6 +221,8 @@ window.EventSource = class {
 window.antontron = {
   factoryLaunch: {
     supportsHostedClaude: () => true,
+    startsReplacements: () => true,
+    coordinatorLifecycle: async () => true,
     heldSetup: async () => null,
     readMemory: async () => ({ level: 'normal', swap: '' }),
     preflight: async () => [],

@@ -1,7 +1,7 @@
 import { FACTORY_SIGNED_IN_HEADER } from '../../shared/server-launch';
 import type { HostedHarness } from '../../shared/factory-contract';
 import { KEY_ECHO_MS } from '../../shared/factory-send-queue';
-import { RESUME_INPUTS, SESSION_RESUME_PATH, SESSION_RESUME_SIGNAL_PATH, SESSION_RESUME_CONFIRM_PATH, SESSION_RESUME_RECEIPT_PATH, type ContinueResult, type CoordinatorReplacement, isResumePreview, isResumeSignal, type ResumeEdit, type ResumeHold, type ResumePreview, type ResumeSignal, type ResumeTarget } from '../../shared/factory-resume';
+import { RESUME_INPUTS, SESSION_RESUME_PATH, SESSION_RESUME_SIGNAL_PATH, SESSION_RESUME_CONFIRM_PATH, SESSION_RESUME_RECEIPT_PATH, type ContinueResult, isResumePreview, isResumeSignal, type ResumeEdit, type ResumeHold, type ResumePreview, type ResumeSignal, type ResumeTarget } from '../../shared/factory-resume';
 import { textRefusal } from './send-queue';
 import { typedKeys } from './terminal-typing';
 import { type StopConnection, type StopPromptContext, type StopPromptResult, typeStopPrompt, validStopSessionId } from './agent-stop';
@@ -26,7 +26,7 @@ export interface ResumeDependencies {
   readonly missingTranscript: (target: ResumeTarget) => Promise<boolean>;
   readonly stopPrevious: (target: ResumeTarget, harness: HostedHarness, current: () => boolean) => Promise<boolean>;
   readonly deliverNonterminal: (connection: StopConnection, target: ResumeTarget) => Promise<ResumeDispatch | null>;
-  readonly launchContinuation: (connection: StopConnection, target: ResumeTarget, preview: ResumePreview, startLine?: string, replacement?: CoordinatorReplacement) => Promise<ContinuationResult>;
+  readonly launchContinuation: (connection: StopConnection, target: ResumeTarget, preview: ResumePreview, startLine?: string) => Promise<ContinuationResult>;
   readonly now?: () => number;
   readonly sleep?: (ms: number) => Promise<void>;
 }
@@ -528,32 +528,6 @@ export function createAgentResume(deps: ResumeDependencies) {
     }
   }
 
-  async function replaceCoordinator(id: string, revision: string, edits: readonly ResumeEdit[], replacement: CoordinatorReplacement): Promise<ContinueResult> {
-    const entry = offer;
-    if (!entry?.connection.current() || entry.preview.revision !== revision || entry.preview.coordinator) return STALE;
-    const { connection, preview } = entry;
-    const target = preview.agent;
-    if (target.session_id !== id || target.project_id !== replacement.project_id || target.flow_agent !== 'coordinator'
-      || target.state !== 'stopped' || !target.note || edits.some(edit => edit.session_id !== id)) return STALE;
-    if (replacement.launch && target.harness !== replacement.launch.harness) return STALE;
-    const key = JSON.stringify([connection.storeKey, id]);
-    if (active.has(key)) return STALE;
-    active.add(key);
-    try {
-      const response = await request(connection, id, SESSION_RESUME_CONFIRM_PATH, { revision, edits, reviewed: true, replacement_ask_id: replacement.ask_id });
-      if (!response?.ok) return response?.status === 409 ? STALE : UNAVAILABLE;
-      const confirmed: unknown = await response.json();
-      if (!connection.current() || !isResumePreview(confirmed, id) || confirmed.coordinator
-        || confirmed.agent.flow_agent !== 'coordinator' || confirmed.agent.project_id !== target.project_id) return STALE;
-      const fresh = await deps.launchContinuation(connection, confirmed.agent, confirmed, replacement.start_line, replacement);
-      if (!fresh) return UNAVAILABLE;
-      if ('ok' in fresh) return fresh;
-      if (offer === entry) offer = null;
-      return OK;
-    } catch { return UNAVAILABLE; }
-    finally { active.delete(key); }
-  }
-
   /* An Ended Claude Code or Codex tab agent's conversation while a tray
      send waits on the go to reopen it, from its resume preview, so the
      hosted reopen checks the conversation the relaunch resumes
@@ -575,5 +549,5 @@ export function createAgentResume(deps: ResumeDependencies) {
      ends here. */
   function cancelForStopAll(): void { stopAlls++; }
 
-  return { previewStoppedAgent, continueStoppedAgent, replaceCoordinator, typeWhenReady, reopenTarget, cancelForStopAll };
+  return { previewStoppedAgent, continueStoppedAgent, typeWhenReady, reopenTarget, cancelForStopAll };
 }

@@ -1740,17 +1740,17 @@ describe('the page’s writer', () => {
       await show({ summary: WRITERLESS });
       const panel = await openTray();
       expect(panel.getByRole('status')).toHaveTextContent(
-        'The Auth project’s coordinator is being replaced. Finish the replacement on the coordinator’s page, then send.');
+        'The Auth project’s coordinator is being replaced. Send once the new coordinator starts.');
       expect(panel.getByRole('button', { name: 'Send to Coordinator' })).toBeDisabled();
       fireEvent.click(panel.getByText('Recipient', { selector: 'summary' }));
-      expect(panel.getByRole('radio', { name: /^Coordinator.*It’s being replaced, so Send waits until you finish the replacement on its page\./ }))
+      expect(panel.getByRole('radio', { name: /^Coordinator.*It’s being replaced, so Send waits until the new coordinator starts\./ }))
         .toBeChecked();
       expect(coordinatorBring.bring).not.toHaveBeenCalled();
     });
 
     it('holds Send, and starts nothing, while a Replace card holds a coordinator that isn’t running', async () => {
       coordinatorBring.read = { step: { kind: 'resume', session: coordinatorSession() }, coordinator: coordinatorSession(),
-        lifecycle: { ...REPLACING, stage: 'review' } };
+        lifecycle: { ...REPLACING, stage: 'starting' } };
       sidecar({ notes: [RUNS], writer: null, coordinator: { session_id: 'coord-auth', harness: 'claude_code', agent_name: 'Coordinator', state: 'stopped' } });
       await show({ summary: WRITERLESS });
       const panel = await openTray();

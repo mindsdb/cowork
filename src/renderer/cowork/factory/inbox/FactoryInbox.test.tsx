@@ -2,12 +2,13 @@ import { cleanup, act, fireEvent, render, screen, waitFor, within } from '@testi
 import { namedBy, openDetails, openMore, pickMore } from '../asks/askRowsTesting';
 import userEvent from '@testing-library/user-event';
 import { useEffect } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { authFetch, submitAnswer } from '../../api';
 import { ToastProvider } from '../../components/ui/Toast';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import type { FactoryNotificationTarget } from '../../../../shared/factory-notifications';
 import { factoryLaunch, host } from '../../../platform/host';
+import { codingApi } from '../../code/api';
 import { fakeFactoryAccount } from '../../../../../tests/helpers/factoryAccount';
 import { FactorySignInProvider } from '../account/FactorySignIn';
 import { setFactoryServiceAnswering } from '../account/useFactoryAccount';
@@ -131,6 +132,8 @@ function InboxWithAgentTabs() {
   </>;
 }
 
+/* A Project with no repository, whose checks a coordinator's Replace reads. */
+const NO_REPOSITORIES = { resources: [] } as unknown as Awaited<ReturnType<typeof codingApi.project>>;
 const group = (name: string) => screen.getByRole('list', { name });
 const rowTitles = (name: string) => within(group(name)).getAllByRole('button').map(button => button.textContent);
 
@@ -783,8 +786,13 @@ describe('the side bar', () => {
   });
 
   it('shows both projects of a grouped notification with their Replace and Restart rows, and leaves out a Replace whose note is being written', async () => {
+    factoryLaunch.startsReplacements = () => true;
+    onTestFinished(() => { delete factoryLaunch.startsReplacements; });
+    vi.spyOn(factoryLaunch, 'supportsHostedClaude').mockReturnValue(true);
+    vi.spyOn(factoryLaunch, 'preflight').mockResolvedValue([]);
+    vi.spyOn(codingApi, 'project').mockResolvedValue(NO_REPOSITORIES);
     const offers = [
-      ask('replace', { kind: 'coordinator_replace', project_id: 'p1', work_item_id: null, session_id: 'coord-1', opened_seq: 40 }),
+      ask('replace', { kind: 'coordinator_replace', project_id: 'p1', work_item_id: null, session_id: 'coord-1', opened_seq: 40, harness: 'claude_code' }),
       ask('restart', { kind: 'coordinator_restart', project_id: 'p2', work_item_id: null, session_id: 'coord-2', opened_seq: 41 }),
       ask('writing', { kind: 'coordinator_replace', project_id: 'p3', work_item_id: null, session_id: 'coord-3', opened_seq: 42, coordinator_writing: true }),
     ];
@@ -799,7 +807,7 @@ describe('the side bar', () => {
     expect(restart.getByRole('button', { name: /^More actions / })).toBeVisible();
     const replace = within(requestRow(/^Replace the coordinator\?/));
     expect(replace.getByRole('button', { name: 'Coordinator · Engineering' })).toBeVisible();
-    expect(replace.getByRole('button', { name: 'Replace' })).toBeEnabled();
+    await waitFor(() => expect(replace.getByRole('button', { name: 'Replace' })).toBeEnabled());
     expect(replace.getByRole('button', { name: 'Keep this one' })).toBeEnabled();
     expect(requestRows()).toHaveLength(2);
   });
@@ -3062,11 +3070,24 @@ describe("the coordinators' requests", () => {
     });
   }
   const lifecycle = vi.fn<NonNullable<typeof factoryLaunch.coordinatorLifecycle>>();
+  /* What a Replace click with no warning sends. */
+  const accepted = { acknowledged_warnings: [], skill_warning_revision: null, codex_checkouts: [] };
+  /* The rows under In progress, by what each says. */
+  const inProgressTexts = () => Array.from(within(screen.getByTestId('factory-work-items')).queryByRole('region', { name: 'In progress' })
+    ?.querySelectorAll('.factory-request-row .factory-ask-row__text') ?? []).map(line => line.textContent);
   beforeEach(() => {
     lifecycle.mockResolvedValue(true);
     factoryLaunch.coordinatorLifecycle = lifecycle;
+    /* A shell that starts an accepted Replace's successor, whose launch checks pass. */
+    factoryLaunch.startsReplacements = () => true;
+    vi.spyOn(factoryLaunch, 'supportsHostedClaude').mockReturnValue(true);
+    vi.spyOn(factoryLaunch, 'preflight').mockResolvedValue([]);
+    vi.spyOn(codingApi, 'project').mockResolvedValue(NO_REPOSITORIES);
   });
-  afterEach(() => { delete factoryLaunch.coordinatorLifecycle; });
+  afterEach(() => {
+    delete factoryLaunch.coordinatorLifecycle;
+    delete factoryLaunch.startsReplacements;
+  });
 
   it("draws a coordinator's permission as a row of the Needs you group, after its work items and in its count, with Deny, Allow once, Open Terminal and Details", async () => {
     state = fourGroups();
@@ -3166,7 +3187,7 @@ describe("the coordinators' requests", () => {
     expect(needsYou().getByRole('button', { name: /^Needs you\s*1$/ })).toBeVisible();
   });
 
-  it("leaves out a Replace whose note is being written, as the count does, and the ask of an agent that works on a work item, which that item's row holds", async () => {
+  it("puts a Replace whose note is being written under In progress, out of the count, and leaves out the ask of an agent that works on a work item, which that item's row holds", async () => {
     state = snapshot({ work_items: [workItem(1)], sessions: [coordinator('coord-1'), agent('build-1', workItemUuid(1))], open_asks: [
       ask('writing', { kind: 'coordinator_replace', session_id: 'coord-1', opened_seq: 40, coordinator_writing: true, proposal: REPLACE }),
       ask('item-agent', { session_id: 'build-1', opened_seq: 41, work_item_id: null }),
@@ -3181,35 +3202,76 @@ describe("the coordinators' requests", () => {
     render(<Counted />);
     await openStream();
     await waitFor(() => expect(listed()).toEqual(['counted']));
+    expect(inProgressTexts()).toEqual(['Writing its note… Waiting for the coordinator to write its note and stop. The new coordinator starts as soon as it’s written.']);
     /* The count holds the work item agent's permission for its work item. */
     expect(openAskCount).toBe(2);
   });
 
-  it("says why Replace is offered, with Keep this one and Replace, and once the old coordinator wrote its note, opens the Chat to review it", async () => {
+  it("says why Replace is offered, and after one click follows the Replace under In progress until a held start comes back with Retry", async () => {
     const offer = ask('replace', { kind: 'coordinator_replace', session_id: 'coord-1', opened_seq: 40, proposal: { ...REPLACE, replace_reason: 'second_start' } });
-    state = snapshot({ sessions: [coordinator('coord-1')], open_asks: [offer] });
-    const onOpen = vi.fn();
-    render(<Window onOpen={onOpen} />);
+    state = snapshot({ sessions: [coordinator('coord-1', 'p1', { harness: 'claude_code' })], open_asks: [offer] });
+    answering({ '/factory/coordinator?project_id=p1': () => json(coordinatorRead({ ask_id: 'replace', session_id: 'coord-1',
+      kind: 'coordinator_replace', stage: 'starting', stopped_at: minutesAgo(1), note: NOTE })) });
+    render(<Window />);
     await openStream();
     const row = within(await findRequestRow(/^Replace the coordinator\?/));
     expect(row.getByText('A second start found this project’s coordinator already running.')).toBeVisible();
     /* The row's group says what it asks once: its kind adds no second "Replace". */
     expect(row.getByRole('group', { name: 'Replace the coordinator? A second start found this project’s coordinator already running.' })).toBeVisible();
-    await userEvent.click(row.getByRole('button', { name: 'Replace' }));
-    await waitFor(() => expect(lifecycle).toHaveBeenCalledExactlyOnceWith({ project_id: 'p1', session_id: 'coord-1', ask_id: 'replace', action: 'replace' }));
-    await waitFor(() => expect(row.getByRole('button', { name: 'Replace' })).toBeEnabled());
+    const replace = row.getByRole('button', { name: 'Replace' });
+    await waitFor(() => expect(replace).toBeEnabled());
+    await userEvent.click(replace);
+    await waitFor(() => expect(lifecycle).toHaveBeenCalledExactlyOnceWith({ project_id: 'p1', session_id: 'coord-1', ask_id: 'replace', action: 'replace',
+      accepted }));
     /* The focus leaves the list for the side bar. */
     fireEvent.pointerLeave(screen.getByTestId('factory-work-items'));
     act(() => { screen.getByRole('button', { name: 'Inbox' }).focus(); });
-    /* The old coordinator wrote its note: the row's one button opens the Chat, whose card holds the note and its Start. */
-    await frame({ ...state, as_of_seq: 41, open_asks: [{ ...offer, sent_at: minutesAgo(0) }] });
-    const review = await within(requestRow(/^Replace the coordinator\?/)).findByRole('button', { name: 'Review its note' });
-    expect(within(requestRow(/^Replace the coordinator\?/)).queryByRole('button', { name: 'Replace' })).toBeNull();
-    await userEvent.click(review);
-    expect(onOpen).toHaveBeenLastCalledWith({ kind: 'coordinator', notification: {
-      kind: 'coordinator', projectId: 'p1', section: 'chat', askId: 'replace', storeEpoch: 1, openedSeq: 40,
-    } });
-    expect(lifecycle).toHaveBeenCalledTimes(1);
+    /* After the click the Replace needs nothing of the user: it moves under In progress, with no button. */
+    await frame({ ...state, as_of_seq: 41, open_asks: [{ ...offer, sent_at: minutesAgo(0), coordinator_writing: true }] });
+    await waitFor(() => expect(inProgressTexts()).toEqual([
+      'Writing its note… Waiting for the coordinator to write its note and stop. The new coordinator starts as soon as it’s written.']));
+    expect(requestRows()).toEqual([]);
+    await frame({ ...state, as_of_seq: 42, open_asks: [{ ...offer, sent_at: minutesAgo(0), coordinator_starting: true }] });
+    await waitFor(() => expect(inProgressTexts()).toEqual([expect.stringMatching(/^Starting the new coordinator… From its note, written .+\.$/)]));
+    /* A held start comes back under Needs you, with why and Retry. */
+    await frame({ ...state, as_of_seq: 43, open_asks: [{ ...offer, sent_at: minutesAgo(0),
+      replace_hold: { code: 'launch_failed', go: null, reason: 'spawn_failed', checks: [] } }] });
+    const held = within(await findRequestRow(/^Couldn’t start the new coordinator: Claude Code didn't start\./));
+    expect(inProgressTexts()).toEqual([]);
+    await userEvent.click(held.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(lifecycle).toHaveBeenLastCalledWith({ project_id: 'p1', session_id: 'coord-1', ask_id: 'replace', action: 'retry' }));
+    expect(lifecycle).toHaveBeenCalledTimes(2);
+  });
+
+  it('reads the checks again on a start a new warning held, shows the warning in the row, and Replace anyway accepts it', async () => {
+    const warning = { code: 'claude_below_2_1_337', level: 'warning', detail: { version: '2.1.300' } } as const;
+    vi.mocked(factoryLaunch.preflight).mockResolvedValue([warning]);
+    state = snapshot({ sessions: [coordinator('coord-1', 'p1', { harness: 'claude_code' })], open_asks: [ask('replace', {
+      kind: 'coordinator_replace', session_id: 'coord-1', opened_seq: 40, sent_at: minutesAgo(1), proposal: REPLACE,
+      replace_hold: { code: 'checks', go: null, reason: null, checks: [warning] } })] });
+    render(<Window />);
+    await openStream();
+    const row = within(await findRequestRow(/^A new warning came up after you clicked Replace\./));
+    expect(await row.findByText(/Claude Code needs an update/)).toBeVisible();
+    const anyway = row.getByRole('button', { name: 'Replace anyway' });
+    await waitFor(() => expect(anyway).toBeEnabled());
+    await userEvent.click(anyway);
+    await waitFor(() => expect(lifecycle).toHaveBeenCalledExactlyOnceWith({ project_id: 'p1', session_id: 'coord-1', ask_id: 'replace', action: 'accept',
+      accepted: { ...accepted, acknowledged_warnings: [warning] } }));
+  });
+
+  it('turns the row’s Replace off on a shell that starts no successor, and says to update, while Keep this one still closes it', async () => {
+    delete factoryLaunch.startsReplacements;
+    state = snapshot({ sessions: [coordinator('coord-1', 'p1', { harness: 'claude_code' })], open_asks: [
+      ask('replace', { kind: 'coordinator_replace', session_id: 'coord-1', opened_seq: 40, proposal: REPLACE })] });
+    render(<Window />);
+    await openStream();
+    const row = within(await findRequestRow(/^Replace the coordinator\?/));
+    expect(row.getByText('Update Cowork to replace the coordinator from here.')).toBeVisible();
+    expect(row.getByRole('button', { name: 'Replace' })).toBeDisabled();
+    await userEvent.click(row.getByRole('button', { name: 'Keep this one' }));
+    await waitFor(() => expect(lifecycle).toHaveBeenCalledExactlyOnceWith({ project_id: 'p1', session_id: 'coord-1', ask_id: 'replace', action: 'cancel' }));
+    expect(factoryLaunch.preflight).not.toHaveBeenCalled();
   });
 
   it('closes a Replace offer with Keep this one, and a Restart offer with Leave it stopped', async () => {
@@ -3322,6 +3384,7 @@ describe("the coordinators' requests", () => {
     render(<Window />);
     await openStream();
     const row = within(await findRequestRow(/^Replace the coordinator\?/));
+    await waitFor(() => expect(row.getByRole('button', { name: 'Replace' })).toBeEnabled());
     await userEvent.click(row.getByRole('button', { name: 'Replace' }));
     expect(await row.findByRole('alert')).toHaveTextContent('Couldn’t complete this action. Try again.');
   });
@@ -3338,7 +3401,7 @@ describe("the coordinators' requests", () => {
     const replace = within(await findRequestRow(/^Replace the coordinator\?/));
     const restart = within(requestRow(/^Restart the coordinator from its note\?/));
     await waitFor(() => expect(restart.getByRole('button', { name: 'Restart' })).toBeEnabled());
-    expect(replace.getByRole('button', { name: 'Replace' })).toBeEnabled();
+    await waitFor(() => expect(replace.getByRole('button', { name: 'Replace' })).toBeEnabled());
     await act(async () => { Stream.instances[0].onerror?.(); });
     await waitFor(() => expect(within(requestRow(/touch probe\.txt/)).getByRole('button', { name: 'Allow once' })).toBeDisabled());
     for (const [row, name] of [[replace, 'Replace'], [replace, 'Keep this one'], [restart, 'Restart'], [restart, 'Leave it stopped']] as const) {
@@ -3431,15 +3494,36 @@ describe("the coordinators' requests", () => {
     await openStream();
     await findRequestRow(/touch a\.txt/);
     fireEvent.pointerEnter(screen.getByTestId('factory-work-items'));
-    /* The Replace was sent from its Chat, and the prompt's deadline moved: both still wait, changed. */
-    await frame({ ...state, as_of_seq: 42, open_asks: [{ ...offer, sent_at: minutesAgo(0) }, { ...prompt, expires_at: minutesAgo(-20) }] }, 'ask.updated');
+    /* The Replace's start was held, and the prompt's deadline moved: both still wait, changed. */
+    await frame({ ...state, as_of_seq: 42, open_asks: [{ ...offer, sent_at: minutesAgo(0),
+      replace_hold: { code: 'launch_failed', go: null, reason: 'spawn_failed', checks: [] } }, { ...prompt, expires_at: minutesAgo(-20) }] }, 'ask.updated');
     expect(await screen.findByRole('button', { name: '2 updates · show them' })).toBeVisible();
     expect(listed()).toEqual(['replace', 'perm']);
-    expect(within(requestRow(/^Replace the coordinator\?/)).getByRole('button', { name: 'Review its note' })).toBeDisabled();
+    expect(within(requestRow(/^Couldn’t start the new coordinator/)).getByRole('button', { name: 'Retry' })).toBeDisabled();
     expect(within(requestRow(/touch a\.txt/)).getByRole('button', { name: 'Allow once' })).toBeDisabled();
     leaveList();
     await waitFor(() => expect(within(requestRow(/touch a\.txt/)).getByRole('button', { name: 'Allow once' })).toBeEnabled());
-    expect(within(requestRow(/^Replace the coordinator\?/)).getByRole('button', { name: 'Review its note' })).toBeEnabled();
+    expect(within(requestRow(/^Couldn’t start the new coordinator/)).getByRole('button', { name: 'Retry' })).toBeEnabled();
+  });
+
+  it('draws a Replace that closed while the list holds from its last copy, so the row never offers Replace again', async () => {
+    const offer = ask('replace', { kind: 'coordinator_replace', session_id: 'coord-1', opened_seq: 40, opened_at: minutesAgo(5), proposal: REPLACE });
+    state = snapshot({ sessions: [coordinator('coord-1')], open_asks: [offer] });
+    render(<Window />);
+    await openStream();
+    await findRequestRow(/^Replace the coordinator\?/);
+    /* The pointer stays on the row the user clicked Replace in. */
+    fireEvent.pointerEnter(screen.getByTestId('factory-work-items'));
+    await frame({ ...state, as_of_seq: 41, open_asks: [{ ...offer, sent_at: minutesAgo(0), coordinator_writing: true }] }, 'ask.updated');
+    await findRequestRow(/^Writing its note/);
+    /* The new coordinator started, which closes the Replace. */
+    await frame({ ...state, as_of_seq: 42, open_asks: [] }, 'ask.answered', { ask_id: 'replace', opened_seq: 40, decision: 'start' });
+    expect(await screen.findByRole('button', { name: '1 update · show it' })).toBeVisible();
+    const row = requestRow(/^Writing its note/);
+    expect(within(row).queryByRole('button', { name: 'Replace' })).toBeNull();
+    expect(requestTexts().filter(text => text?.startsWith('Replace the coordinator?'))).toEqual([]);
+    leaveList();
+    await waitFor(() => expect(requestRows()).toEqual([]));
   });
 
   it("keeps a row whose answer failed in its place, so the next request's Allow once never moves under the pointer", async () => {

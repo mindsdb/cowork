@@ -504,7 +504,7 @@
     "reopenTeamSourcesUnreadable": "{agent}을(를) 다시 열 수 없습니다: Cowork가 팀 소스 목록을 읽을 수 없습니다. 코드 모드 스킬 라이브러리에서 확인한 다음 다시 보내세요.",
     "coordinatorNotStarted": "코디네이터가 시작되지 않아 이 전송은 여기에 남아 있습니다. 코디네이터 페이지를 열어 시작하세요.",
     "coordinatorStarting": "코디네이터가 아직 시작 중이라 이 전송은 여기에 남아 있습니다. 준비되면 다시 시도하세요.",
-    "coordinatorReplacing": "코디네이터를 교체하는 중이라 이 전송은 여기에 남아 있습니다. 코디네이터 페이지에서 교체를 마친 뒤 다시 시도하세요."
+    "coordinatorReplacing": "코디네이터를 교체하는 중이라 이 전송은 여기에 남아 있습니다. 새 코디네이터가 시작되면 다시 시도하세요."
   },
   "trayDelivery": {
     "recipient": "받는 사람",
@@ -545,9 +545,9 @@
     "transfer": "코디네이터에게 보내기",
     "replaceAttachedDraft": "{agent}에게 보내지 않은 메시지를 바꾸고 첨부 파일을 삭제할까요?",
     "coordinatorOffNotice": "{project} 프로젝트의 코디네이터가 실행 중이 아닙니다. 보내기를 누르면 코디네이터가 시작되고, 준비되는 대로 메모가 전달됩니다.",
-    "coordinatorReplacingNotice": "{project} 프로젝트의 코디네이터를 교체하는 중입니다. 코디네이터 페이지에서 교체를 마친 뒤 보내세요.",
+    "coordinatorReplacingNotice": "{project} 프로젝트의 코디네이터를 교체하는 중입니다. 새 코디네이터가 시작되면 보내세요.",
     "coordinatorOff": "실행 중이 아니므로 보내기가 먼저 시작합니다.",
-    "coordinatorReplacing": "교체 중이므로 해당 페이지에서 교체를 마칠 때까지 보내기가 기다립니다."
+    "coordinatorReplacing": "교체하는 중이라 새 코디네이터가 시작될 때까지 보내기가 기다립니다."
   },
   "margin": {
     "comment": "댓글",
@@ -575,7 +575,7 @@
     "startCoordinatorAndReply": "코디네이터 시작 후 답장",
     "coordinatorNotStarted": "코디네이터가 시작되지 않아 답장을 보내지 못했습니다. 코디네이터 페이지를 열어 시작하세요.",
     "coordinatorStarting": "코디네이터가 아직 시작 중이라 답장을 보내지 못했습니다. 준비되면 다시 답장하세요.",
-    "coordinatorReplacing": "코디네이터를 교체하는 중입니다. 코디네이터 페이지에서 교체를 마친 뒤 답장하세요."
+    "coordinatorReplacing": "코디네이터를 교체하는 중입니다. 새 코디네이터가 시작되면 답장하세요."
   },
   "linearUpload": {
     "action": "Linear에 업로드…",

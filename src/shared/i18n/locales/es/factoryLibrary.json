@@ -504,7 +504,7 @@
     "reopenTeamSourcesUnreadable": "{agent} no se puede reabrir: Cowork no puede leer la lista de fuentes del equipo. Revísalas en la biblioteca de habilidades del modo Código y luego vuelve a enviar.",
     "coordinatorNotStarted": "El coordinador no se inició, así que este envío se queda aquí. Abre la página del coordinador para iniciarlo.",
     "coordinatorStarting": "El coordinador aún se está iniciando, así que este envío se queda aquí. Vuelve a intentarlo cuando esté listo.",
-    "coordinatorReplacing": "El coordinador se está reemplazando, así que este envío se queda aquí. Termina el reemplazo en la página del coordinador y vuelve a intentarlo."
+    "coordinatorReplacing": "El coordinador se está reemplazando, así que este envío se queda aquí. Inténtalo de nuevo cuando el nuevo coordinador haya empezado."
   },
   "trayDelivery": {
     "recipient": "Destinatario",
@@ -545,9 +545,9 @@
     "transfer": "Enviar al coordinador",
     "replaceAttachedDraft": "¿Reemplazar tu mensaje sin enviar a {agent} y quitar sus archivos adjuntos?",
     "coordinatorOffNotice": "El coordinador del proyecto {project} no está activo. Enviar lo inicia, y tus notas le llegan en cuanto esté listo.",
-    "coordinatorReplacingNotice": "El coordinador del proyecto {project} se está reemplazando. Termina el reemplazo en la página del coordinador y luego envía.",
+    "coordinatorReplacingNotice": "El coordinador del proyecto {project} se está reemplazando. Envía cuando el nuevo coordinador haya empezado.",
     "coordinatorOff": "No está activo, así que Enviar lo inicia primero.",
-    "coordinatorReplacing": "Se está reemplazando, así que Enviar espera hasta que termines el reemplazo en su página."
+    "coordinatorReplacing": "Se está reemplazando, así que Enviar espera hasta que el nuevo coordinador empiece."
   },
   "margin": {
     "comment": "Comentar",
@@ -575,7 +575,7 @@
     "startCoordinatorAndReply": "Iniciar el coordinador y responder",
     "coordinatorNotStarted": "El coordinador no se inició, así que tu respuesta no se envió. Abre la página del coordinador para iniciarlo.",
     "coordinatorStarting": "El coordinador aún se está iniciando, así que tu respuesta no se envió. Vuelve a responder cuando esté listo.",
-    "coordinatorReplacing": "El coordinador se está reemplazando. Termina el reemplazo en la página del coordinador y luego responde."
+    "coordinatorReplacing": "El coordinador se está reemplazando. Responde cuando el nuevo coordinador haya empezado."
   },
   "linearUpload": {
     "action": "Subir a Linear…",

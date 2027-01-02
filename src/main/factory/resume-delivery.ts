@@ -1,6 +1,8 @@
-import { SESSION_RESUME_CONTINUATION_PATH, type CoordinatorReplacement, type ResumePreview, type ResumeTarget } from '../../shared/factory-resume';
+import { SESSION_RESUME_CONTINUATION_PATH, type ResumePreview, type ResumeTarget } from '../../shared/factory-resume';
 import { makesBranch } from '../../shared/factory-branch';
-import { isOneOf, SESSION_ID_PATTERN, WORK_KINDS } from '../../shared/factory-contract';
+import { isOneOf, SESSION_ID_PATTERN, WORK_KINDS, type ReadyReplacement, type ReplaceCheck } from '../../shared/factory-contract';
+import type { CodexCheckout } from '../../shared/factory-launch';
+import { LAUNCH_CHECK_CODES, type LaunchCheck } from '../../shared/factory-launch-checks';
 import { writesCode } from '../../shared/factory-worktree';
 import { FACTORY_SIGNED_IN_HEADER } from '../../shared/server-launch';
 import type { ContinuationResult } from './agent-resume';
@@ -9,15 +11,35 @@ import type { FactoryLauncher } from './launcher';
 
 export { deliverNonterminalResume } from './resume-nonterminal';
 
-/** Spend the one-use go for the reviewed note through the regular hosted launcher. */
+/* The checkouts an accepted Replace's checks read, as the launch takes
+   them, with `~` expanded as `expand` does. */
+function acceptedCheckouts(replacement: ReadyReplacement, expand: (checkouts: readonly CodexCheckout[]) => readonly CodexCheckout[]): readonly CodexCheckout[] {
+  return expand(replacement.accepted.codex_checkouts.map(checkout => ({
+    path: checkout.path, baseRef: checkout.base_ref, includeCopy: checkout.include_copy,
+  })));
+}
+
+/* The warnings an accepted Replace showed that this desktop knows, as the
+   launch IPC takes them. A warning it doesn't know is left out, so the
+   launch holds on it rather than taking it as accepted. */
+function acceptedWarnings(checks: readonly ReplaceCheck[]): LaunchCheck[] {
+  return checks.filter((check): check is LaunchCheck => check.level === 'warning' && isOneOf(LAUNCH_CHECK_CODES, check.code));
+}
+
+/** Spend the one-use go for the reviewed note through the regular hosted
+    launcher. A coordinator's `replacement` starts from the note version its
+    Replace bound, so the call sends no start line, and the sidecar reads the
+    line from that version: a 409 answers `stale`, as when that Replace's
+    launch still holds the reservation (REPLACEMENT_PENDING). */
 export async function launchNoteContinuation(
-  connection: StopConnection, target: ResumeTarget, launcher: FactoryLauncher, preview: ResumePreview, startLine?: string, request = fetch, replacement?: CoordinatorReplacement,
+  connection: StopConnection, target: ResumeTarget, launcher: FactoryLauncher, preview: ResumePreview, startLine?: string, request = fetch,
+  replacement?: ReadyReplacement, expand: (checkouts: readonly CodexCheckout[]) => readonly CodexCheckout[] = checkouts => checkouts,
 ): Promise<ContinuationResult> {
   if (!connection.current() || (!target.note && !startLine?.trim()) || target.harness !== 'claude_code' && target.harness !== 'codex_tab') return null;
   const replacesCoordinator = !!replacement && target.flow_agent === 'coordinator' && target.session_id === preview.agent.session_id
-    && target.state === 'stopped' && !!target.note && !!startLine?.trim() && !preview.coordinator;
-  if (replacement && (!replacesCoordinator || replacement.project_id !== target.project_id || replacement.start_line !== startLine
-    || (replacement.launch && replacement.launch.harness !== target.harness))) return null;
+    && target.session_id === replacement.session_id && target.state === 'stopped' && startLine === undefined && !preview.coordinator
+    && target.note?.page_id === replacement.page_id && target.note.version === replacement.version;
+  if (replacement && (!replacesCoordinator || replacement.project_id !== target.project_id || replacement.harness !== target.harness)) return null;
   if (!replacesCoordinator && !(target.state === 'done' && target.flow_agent === 'coordinator') && !(target.replacement && target.harness === 'claude_code')) return null;
   if (target.project_id !== preview.agent.project_id || (target.session_id !== preview.agent.session_id
     && target.session_id !== preview.coordinator?.session_id)) return null;
@@ -28,8 +50,10 @@ export async function launchNoteContinuation(
       headers: { ...connection.headers, [FACTORY_SIGNED_IN_HEADER]: '1', 'Content-Type': 'application/json' },
       body: JSON.stringify({ revision: preview.revision, target_session_id: target.session_id,
         missing_transcript: !replacesCoordinator && preview.agent.replacement === true,
-        ...(replacesCoordinator && { replacement_ask_id: replacement.ask_id }), ...((replacesCoordinator || !target.note) && { start_line: startLine }) }),
+        ...(replacesCoordinator ? { replacement_ask_id: replacement.ask_id, note_page_id: replacement.page_id, note_version: replacement.version }
+          : !target.note && { start_line: startLine }) }),
     });
+    if (replacesCoordinator && response.status === 409 && connection.current()) return { ok: false, reason: 'stale' };
     if (!response.ok || !connection.current()) return null;
     const opening: unknown = await response.json();
     if (opening === null || typeof opening !== 'object') return null;
@@ -51,9 +75,9 @@ export async function launchNoteContinuation(
       ...(target.launch_mode === 'mindshub' && { hostedProjectId: target.project_id }),
       expectedOpenedSeq: answer.opened_seq, harness: target.harness,
       ...(replacement && target.harness === 'claude_code' && { checkContext: { projectId: target.project_id, flowAgent: target.flow_agent } }),
-      ...(replacement?.launch?.acknowledgedWarnings && { acknowledgedWarnings: replacement.launch.acknowledgedWarnings }),
-      ...(replacement?.launch?.skillWarningRevision && { skillWarningRevision: replacement.launch.skillWarningRevision }),
-      ...(replacement?.launch?.codexCheckouts && { codexCheckouts: replacement.launch.codexCheckouts }),
+      ...(replacement && { acknowledgedWarnings: acceptedWarnings(replacement.accepted.acknowledged_warnings) }),
+      ...(replacement?.accepted.skill_warning_revision && { skillWarningRevision: replacement.accepted.skill_warning_revision }),
+      ...(replacement?.accepted.codex_checkouts.length && { codexCheckouts: acceptedCheckouts(replacement, expand) }),
       ...(makesBranch(target.flow_agent, answer.work_kind) && target.work_item_id && { branchApproval: 'approved',
         branch: { workItemId: target.work_item_id, workKind: answer.work_kind, flowAgent: target.flow_agent, name: null } }),
       ...(writer && target.work_item_id && { worktree: { workItemId: target.work_item_id, flowAgent: target.flow_agent,

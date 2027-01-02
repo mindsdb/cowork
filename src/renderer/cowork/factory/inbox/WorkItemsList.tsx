@@ -11,8 +11,9 @@
  * hide. Clicking Inbox in the side bar opens the list on Open. `notice`
  * shows above the pills, as the card after an unexpected close does. On
  * Open and All, the coordinators' requests (`requests`) are rows of the
- * Needs you group under its work items, which hold with them, count in its
- * bar, and take J and K as its rows do (CoordinatorRequests).
+ * Needs you group under its work items, and an accepted Replace is a row of
+ * In progress. They hold with the work items, count in their group's bar, and
+ * take J and K as its rows do (CoordinatorRequests).
  */
 import { useId, type MouseEvent, type ReactNode } from 'react';
 import {
@@ -185,6 +186,19 @@ function Row({ entry, now, onOpen, keys, selecting, showReopen }: {
   />;
 }
 
+type ListGroup = ReturnType<typeof workItemsList>['groups'][number];
+
+/* The list's groups, with Needs you first and In progress after it added
+   where only coordinators' requests fill them. */
+function withRequestGroups(groups: readonly ListGroup[], hasRequests: (key: 'needs_you' | 'in_progress') => boolean): readonly ListGroup[] {
+  const shown = [...groups];
+  if (hasRequests('needs_you') && !shown.some(group => group.key === 'needs_you')) shown.unshift({ key: 'needs_you', total: 0, rows: [] });
+  if (hasRequests('in_progress') && !shown.some(group => group.key === 'in_progress')) {
+    shown.splice(shown[0]?.key === 'needs_you' ? 1 : 0, 0, { key: 'in_progress', total: 0, rows: [] });
+  }
+  return shown;
+}
+
 function WorkItemGroups({ list, onOpen, now, stale, showReopen, requests }: {
   list: ReturnType<typeof workItemsList>; onOpen: (id: string) => void; now: number; stale: boolean;
   showReopen: boolean; requests?: RequestRows;
@@ -193,10 +207,8 @@ function WorkItemGroups({ list, onOpen, now, stale, showReopen, requests }: {
   const folds = useGroupFolds<EntryStanding>();
   const ids = useId();
   const requestRows = requests?.shown ?? [];
-  /* The coordinators' requests wait on the user, so they make a Needs you group when no work item does. */
-  const groups = requestRows.length && !list.groups.some(group => group.key === 'needs_you')
-    ? [{ key: 'needs_you' as const, total: 0, rows: [] }, ...list.groups] : list.groups;
-  const requestsOf = (key: EntryStanding) => (key === 'needs_you' ? requestRows : []);
+  const requestsOf = (key: EntryStanding) => requestRows.filter(request => request.standing === key);
+  const groups = withRequestGroups(list.groups, key => requestsOf(key).length > 0);
   // J and K move through the rows on screen, so a folded group's rows drop out.
   const rows = groups.flatMap(group => (folds.isFolded(group.key) ? [] : group.rows));
   const stops = groups.flatMap(group => (folds.isFolded(group.key) ? []
@@ -218,7 +230,7 @@ function WorkItemGroups({ list, onOpen, now, stale, showReopen, requests }: {
         const name = t(GROUP_NAMES[group.key]);
         const groupRequests = requestsOf(group.key);
         /* The group's count holds its requests too, so it matches its rows. */
-        const requestTotal = group.key === 'needs_you' ? requests?.total ?? 0 : 0;
+        const requestTotal = group.key === 'needs_you' || group.key === 'in_progress' ? requests?.totalIn(group.key) ?? 0 : 0;
         return <section key={group.key} aria-label={name}>
           <GroupBar state={standingDot(group.key)} name={name} shown={group.rows.length + groupRequests.length} total={group.total + requestTotal}
             folded={folded} onToggle={() => folds.toggle(group.key)} controls={region} />

@@ -125,7 +125,9 @@ import {
   type FactoryStartReceipt,
   type FactoryProposalAnswer,
   type CoordinatorProposalLink,
+  type CoordinatorStartedFrom,
   type FactoryCoordinator,
+  type ReplaceHold,
   type FactoryCoordinatorSession,
   type FactoryModelMenu,
   type FactoryModelMenuEntry,
@@ -803,8 +805,8 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
     expectTypeOf<FactoryCoordinator>().toEqualTypeOf<{
       readonly lifecycle?: {
         readonly ask_id: string; readonly session_id: string; readonly kind: 'coordinator_restart' | 'coordinator_replace';
-        readonly stage: 'offer' | 'writing' | 'review'; readonly note: import('./factory-resume').ResumeNote | null;
-        readonly stopped_at: string | null;
+        readonly stage: 'offer' | 'writing' | 'starting' | 'held'; readonly note: import('./factory-resume').ResumeNote | null;
+        readonly stopped_at: string | null; readonly hold?: ReplaceHold; readonly replace_refused?: 'note_changed' | 'note_invalid';
       } | null;
       readonly project_id: string;
       readonly name: string;
@@ -812,6 +814,7 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
         readonly session_id: string; readonly name: string; readonly state: SessionState; readonly launched_at: string;
         readonly launch_seq: number; readonly harness: 'claude_code' | 'codex_tab';
         readonly launch_mode?: 'own_login' | 'mindshub' | null; readonly left_stopped: boolean;
+        readonly started_from?: CoordinatorStartedFrom;
       } | null;
       readonly replies: readonly {
         readonly id: string; readonly sender: string; readonly subject: string; readonly body: string; readonly sent_at: string;
@@ -2907,7 +2910,7 @@ describe('the factory launch contract with the sidecar', () => {
       project_id: request.project_id, name: 'coord-alpha',
       coordinator: { session_id: 's1', name: 'coord-alpha', state: 'stopped', launched_at: '2026-12-04T11:00:00Z', launch_seq: 4, harness: 'claude_code', launch_mode: 'mindshub',
         left_stopped: true },
-      lifecycle: { session_id: 's1', ask_id: 'ask-1', kind: 'coordinator_replace', stage: 'review', stopped_at: '2026-12-04T12:00:00Z',
+      lifecycle: { session_id: 's1', ask_id: 'ask-1', kind: 'coordinator_replace', stage: 'starting', stopped_at: '2026-12-04T12:00:00Z',
         note: { page_id: 'note-1', version: 1, markdown: 'Build the tests', written_at: '2026-12-04T11:59:00Z',
           writer_kind: 'session', writer_name: 'coord-alpha', changed_since_stop: false } },
       replies: [{ id: 'mail_1', sender: 'coord-alpha', subject: 'Work item 12', body: 'Build waits on your go.', sent_at: '2026-12-04T11:05:00Z' }],
@@ -2940,7 +2943,8 @@ describe('the factory launch contract with the sidecar', () => {
       '                    (FactoryCoordinatorReply, panel["replies"][0]), (FactoryCoordinatorStart, panel["started"][0])]:',
       '    model.model_validate(body)',
       '    if model is not FactoryStartRequest:',
-      '        assert set(body) == set(model.model_fields), (model.__name__, body, tuple(model.model_fields))',
+      '        dropped = {name for name, field in model.model_fields.items() if getattr(field, "exclude_if", None) is not None}',
+      '        assert set(body) - dropped == set(model.model_fields) - dropped and set(body) <= set(model.model_fields), (model.__name__, body, tuple(model.model_fields))',
       'assert set(request) | set(unpicked_request) == set(FactoryStartRequest.model_fields), tuple(FactoryStartRequest.model_fields)',
       'unpicked = FactoryStartRequest.model_validate(unpicked_request)',
       'assert (unpicked.work_kind, unpicked.mode, unpicked.shown_mode) == (None, None, "manual"), unpicked',
@@ -2960,7 +2964,8 @@ describe('the factory launch contract with the sidecar', () => {
       input: JSON.stringify([
         /* A window leaves `own_picks` out where the user made no pick, which the sidecar reads as null. */
         request, receipt, [answer, notNow], firstStart, panel, { ...unpickedRequest, own_picks: null }, unpickedFirstStart,
-        { project_id: panel.project_id, session_id: panel.lifecycle.session_id, ask_id: panel.lifecycle.ask_id, action: 'replace' } satisfies import('./factory-contract').CoordinatorLifecycleAction,
+        { project_id: panel.project_id, session_id: panel.lifecycle.session_id, ask_id: panel.lifecycle.ask_id, action: 'replace',
+          accepted: { acknowledged_warnings: [], skill_warning_revision: null, codex_checkouts: [] } } satisfies import('./factory-contract').CoordinatorLifecycleAction,
         FACTORY_COORDINATOR_LIFECYCLE_PATH, REPLACED_SESSION_HEADER, KNOWN_EXIT_HEADER,
       ]), encoding: 'utf8', timeout: 90_000,
     });
@@ -3271,6 +3276,7 @@ describe('the factory launch contract with the sidecar', () => {
     const session = {
       session_id: '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23', name: 'coord-alpha', state: 'stopped',
       launched_at: '2026-12-13T02:00:00Z', launch_seq: 3, harness: 'codex_tab', launch_mode: null, left_stopped: false,
+      started_from: { page_id: 'pg_0123456789abcdef0123456789abcdef', version: 2, writer_name: 'coord-old', written_at: '2026-12-13T01:58:00Z' },
     } satisfies FactoryCoordinatorSession;
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json, sys',
@@ -6496,6 +6502,7 @@ describe('the signed-in routes', () => {
     'GET /api/v1/factory/sessions/{session_id}/resume',
     'GET /api/v1/factory/sessions/{session_id}/resume/signal',
     'POST /api/v1/factory/coordinator/lifecycle',
+    'POST /api/v1/factory/coordinator/replacements/hold',
     'POST /api/v1/factory/sessions/{session_id}/resume/confirm',
     'POST /api/v1/factory/sessions/{session_id}/resume/continuation',
     'POST /api/v1/factory/sessions/{session_id}/resume/missing-transcript',

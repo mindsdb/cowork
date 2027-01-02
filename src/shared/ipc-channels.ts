@@ -158,7 +158,6 @@ export const IPC = {
      the ask is over. */
   FACTORY_COORDINATOR_LIFECYCLE: 'factory:coordinator-lifecycle',
   FACTORY_COORDINATOR_PROMPT: 'factory:coordinator-prompt',
-  FACTORY_COORDINATOR_REPLACE: 'factory:coordinator-replace',
   FACTORY_RESUME_CONTINUE: 'factory:resume-continue',
   FACTORY_RESUME_PREVIEW: 'factory:resume-preview',
   FACTORY_RESUME_AGENT: 'factory:resume-agent',

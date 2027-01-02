@@ -17,7 +17,7 @@ it.each<[string, string, LineCode]>([
   const coordinator = agent('coord-1', null, { flow_agent: 'coordinator', group: 'stopped', state: 'stopped', line_code });
   render(<InboxSnapshotProvider value={snapshot({ sessions: [coordinator] })}>
     <CoordinatorLifecycleRow ask={ask('restart', { kind: 'coordinator_restart', session_id: 'coord-1' })} current readKey="1" agentName="Coordinator"
-      onOpenChat={() => {}} />
+      harness="claude_code" />
   </InboxSnapshotProvider>);
   expect(await screen.findByText(new RegExp(`^${word} `))).toBeVisible();
   expect(screen.getByRole('button', { name: leave })).toBeEnabled();

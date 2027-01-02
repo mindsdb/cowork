@@ -504,7 +504,7 @@
     "reopenTeamSourcesUnreadable": "Impossibile riaprire {agent}: Cowork non riesce a leggere l’elenco delle origini del team. Controllale nella Libreria delle competenze della modalità Codice, poi invia di nuovo.",
     "coordinatorNotStarted": "Il coordinatore non si è avviato, quindi questo invio resta qui. Apri la pagina del coordinatore per avviarlo.",
     "coordinatorStarting": "Il coordinatore si sta ancora avviando, quindi questo invio resta qui. Riprova appena è pronto.",
-    "coordinatorReplacing": "Il coordinatore è in fase di sostituzione, quindi questo invio resta qui. Completa la sostituzione nella pagina del coordinatore, poi riprova."
+    "coordinatorReplacing": "Il coordinatore è in fase di sostituzione, quindi questo invio resta qui. Riprova quando il nuovo coordinatore è partito."
   },
   "trayDelivery": {
     "recipient": "Destinatario",
@@ -545,9 +545,9 @@
     "transfer": "Invia al coordinatore",
     "replaceAttachedDraft": "Sostituire il messaggio non inviato a {agent} e rimuovere i file allegati?",
     "coordinatorOffNotice": "Il coordinatore del progetto {project} non è attivo. Invia lo avvia, e le tue note gli arrivano appena è pronto.",
-    "coordinatorReplacingNotice": "Il coordinatore del progetto {project} è in fase di sostituzione. Completa la sostituzione nella pagina del coordinatore, poi invia.",
+    "coordinatorReplacingNotice": "Il coordinatore del progetto {project} è in fase di sostituzione. Invia quando il nuovo coordinatore è partito.",
     "coordinatorOff": "Non è attivo, quindi Invia lo avvia prima.",
-    "coordinatorReplacing": "È in fase di sostituzione, quindi Invia aspetta finché non completi la sostituzione nella sua pagina."
+    "coordinatorReplacing": "È in fase di sostituzione, quindi Invia attende che il nuovo coordinatore parta."
   },
   "margin": {
     "comment": "Commenta",
@@ -575,7 +575,7 @@
     "startCoordinatorAndReply": "Avvia il coordinatore e rispondi",
     "coordinatorNotStarted": "Il coordinatore non si è avviato, quindi la tua risposta non è stata inviata. Apri la pagina del coordinatore per avviarlo.",
     "coordinatorStarting": "Il coordinatore si sta ancora avviando, quindi la tua risposta non è stata inviata. Rispondi di nuovo appena è pronto.",
-    "coordinatorReplacing": "Il coordinatore è in fase di sostituzione. Completa la sostituzione nella pagina del coordinatore, poi rispondi."
+    "coordinatorReplacing": "Il coordinatore è in fase di sostituzione. Rispondi quando il nuovo coordinatore è partito."
   },
   "linearUpload": {
     "action": "Carica su Linear…",

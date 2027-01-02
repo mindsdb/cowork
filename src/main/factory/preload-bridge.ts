@@ -88,6 +88,7 @@ export function factoryLaunchBridge(ipc: Pick<IpcRenderer, 'invoke' | 'on' | 're
       ...(harness === undefined ? [] : checkouts === undefined ? [harness] : [harness, checkouts])),
     projectChecks: (context) => ipc.invoke(IPC.FACTORY_LAUNCH_PROJECT_CHECKS, context),
     supportsEngine: () => true,
+    startsReplacements: () => true,
     supportsHostedClaude: () => hostedAgentsRun(process.platform, process.arch),
     readMemory: () => ipc.invoke(IPC.FACTORY_MEMORY_READ),
     readPermission: (request) => ipc.invoke(IPC.FACTORY_PERMISSION_READ, request),
@@ -120,8 +121,6 @@ export function factoryLaunchBridge(ipc: Pick<IpcRenderer, 'invoke' | 'on' | 're
     previewStoppedAgent: sessionId => ipc.invoke(IPC.FACTORY_RESUME_PREVIEW, sessionId),
     coordinatorLifecycle: action => ipc.invoke(IPC.FACTORY_COORDINATOR_LIFECYCLE, action),
     promptStoppedCoordinator: (sessionId, revision, prompt) => ipc.invoke(IPC.FACTORY_COORDINATOR_PROMPT, sessionId, revision, prompt),
-    replaceCoordinator: (sessionId, revision, edits, replacement) =>
-      ipc.invoke(IPC.FACTORY_COORDINATOR_REPLACE, sessionId, revision, edits, replacement),
     continueStoppedAgent: (sessionId, revision, edits = [], reviewed = false) => ipc.invoke(IPC.FACTORY_RESUME_CONTINUE, sessionId, revision, edits, reviewed),
     resumeAgent: (sessionId, mode) => ipc.invoke(IPC.FACTORY_RESUME_AGENT, sessionId, ...(mode ? [mode] : [])),
     restartForPlan: (request) => ipc.invoke(IPC.FACTORY_PLAN_RESTART, request),

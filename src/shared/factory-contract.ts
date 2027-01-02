@@ -117,6 +117,7 @@ export const FACTORY_SIGNED_IN_ROUTES: readonly FactorySignedInRoute[] = [
   { method: 'POST', path: '/api/v1/factory/asks/{ask_id}/undo' },
   { method: 'POST', path: '/api/v1/factory/coordinator' },
   { method: 'POST', path: '/api/v1/factory/coordinator/lifecycle', mainOnly: true },
+  { method: 'POST', path: '/api/v1/factory/coordinator/replacements/hold', mainOnly: true },
   { method: 'DELETE', path: '/api/v1/factory/default-picks/{harness}' },
   { method: 'PUT', path: '/api/v1/factory/default-picks/{harness}' },
   { method: 'PUT', path: '/api/v1/factory/inbox/in-view' },
@@ -5654,21 +5655,117 @@ export interface SubSessionStartReceipt {
 export const COORDINATOR_LIFECYCLE_KINDS = ['coordinator_replace', 'coordinator_restart'] as const;
 export type CoordinatorLifecycleKind = typeof COORDINATOR_LIFECYCLE_KINDS[number];
 
+/* Mirrored in cowork-server's cowork/factory/coordinator_lifecycle.py as
+   LaunchCheck: a launch check as an accepted Replace or a held start keeps
+   it. `code` is a LaunchCheckCode or a newer shell's code. */
+export interface ReplaceCheck {
+  readonly code: string;
+  readonly level: 'refusal' | 'wait' | 'warning';
+  readonly detail?: object;
+}
+
+/* Mirrored there as CodexCheckout: CodexCheckout (factory-launch.ts) on the wire. */
+export interface ReplaceCheckout {
+  readonly path: string;
+  readonly base_ref: string | null;
+  readonly include_copy: boolean;
+}
+
+/* Mirrored there as AcceptedChecks: what a Replace click accepted, the
+   warnings it showed, the skill graph's warning revision and a Codex tab's
+   checkouts. Desktop main launches the successor with exactly these. */
+export interface AcceptedChecks {
+  readonly acknowledged_warnings: readonly ReplaceCheck[];
+  readonly skill_warning_revision: string | null;
+  readonly codex_checkouts: readonly ReplaceCheckout[];
+}
+
+/* Mirrored there as ReplaceHold: why desktop main didn't start an accepted
+   Replace's successor. `checks` when the launch checks held it, the
+   launcher's refusal code otherwise, `go` with the go check's refusal, and
+   `reason` with a failed launch's. */
+export interface ReplaceHold {
+  readonly code: string;
+  readonly go: string | null;
+  readonly reason?: string | null;
+  readonly checks: readonly ReplaceCheck[];
+}
+export const REPLACE_HOLD_CHECKS = 'checks';
+
+/* Whether `value` has AcceptedChecks' shape. The sidecar checks each value
+   and its bounds (AcceptedChecks in cowork/factory/ask_records.py). */
+export function isAcceptedChecks(value: unknown): value is AcceptedChecks {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  const accepted = value as Record<string, unknown>;
+  const records = (list: unknown) => Array.isArray(list) && list.every(row => typeof row === 'object' && row !== null && !Array.isArray(row));
+  return records(accepted.acknowledged_warnings) && records(accepted.codex_checkouts)
+    && (accepted.skill_warning_revision === null || typeof accepted.skill_warning_revision === 'string');
+}
+
+/* `accept` takes the warnings a held start showed, and `retry` tries a held
+   start again. */
+export const COORDINATOR_LIFECYCLE_ACTIONS = ['replace', 'cancel', 'accept', 'retry'] as const;
+
 export interface CoordinatorLifecycleAction {
   readonly project_id: string;
   readonly session_id: string;
   readonly ask_id: string;
-  readonly action: 'replace' | 'cancel';
+  readonly action: typeof COORDINATOR_LIFECYCLE_ACTIONS[number];
+  /* On `replace` and `accept` only, and required on `accept`. */
+  readonly accepted?: AcceptedChecks;
 }
+
+/* Why the Replace before a Restart card started nothing: its note changed
+   after the old coordinator wrote it, or it can't open a session. */
+export type ReplaceRefusal = 'note_changed' | 'note_invalid';
 
 export interface CoordinatorLifecycle {
   readonly session_id: string;
   readonly ask_id: string;
   readonly kind: CoordinatorLifecycleKind;
-  readonly stage: 'offer' | 'writing' | 'review';
+  /* `writing` until the old coordinator stops with its note, `starting`
+     while desktop main starts the new one, `held` once a start was held. */
+  readonly stage: 'offer' | 'writing' | 'starting' | 'held';
   readonly stopped_at: string | null;
   readonly note: import('./factory-resume').ResumeNote | null;
+  /* On a `held` card. */
+  readonly hold?: ReplaceHold;
+  /* On a Restart card. */
+  readonly replace_refused?: ReplaceRefusal;
 }
+
+/* Mirrored in cowork-server's cowork/factory/contract.py. GET lists the
+   owner's accepted Replaces, in every project, whose old coordinator stopped
+   with the note it wrote after the click. POST /hold records why desktop
+   main didn't start one. */
+export const FACTORY_COORDINATOR_REPLACEMENTS_PATH = FACTORY_COORDINATOR_PATH + '/replacements';
+export const FACTORY_COORDINATOR_REPLACEMENT_HOLD_PATH = FACTORY_COORDINATOR_REPLACEMENTS_PATH + '/hold';
+
+/* Mirrored in cowork-server's cowork/factory/coordinator_lifecycle.py. */
+export interface ReadyReplacement {
+  readonly project_id: string;
+  readonly ask_id: string;
+  readonly session_id: string;
+  readonly harness: HostedHarness;
+  /* The old coordinator's resume page and the version it wrote. */
+  readonly page_id: string;
+  readonly version: number;
+  readonly accepted: AcceptedChecks;
+}
+export interface FactoryReadyReplacements {
+  readonly replacements: readonly ReadyReplacement[];
+}
+export interface ReplaceHoldRequest {
+  readonly project_id: string;
+  readonly session_id: string;
+  readonly ask_id: string;
+  readonly hold: ReplaceHold;
+}
+
+/* Mirrored in cowork-server's cowork/factory/note_continuation.py: the 409's
+   `reason` of a replacement's continuation while that Replace's launch still
+   holds the reservation, as after a lost reply. */
+export const REPLACEMENT_PENDING = 'replacement_pending';
 
 /* Mirrored in cowork-server's cowork/factory/contract.py: the 409's `reason`
    of a coordinator start, and the go check's refusal, while the project's
@@ -5840,6 +5937,19 @@ export interface FactoryCoordinatorSession {
      stopped on this stop's Restart card, so entering Factory or picking the
      project leaves it stopped. False in any other state. */
   readonly left_stopped: boolean;
+  /* For a coordinator a Replace started: the old coordinator's note. */
+  readonly started_from?: CoordinatorStartedFrom;
+}
+
+/* Mirrored in cowork-server's cowork/factory/coordinator.py. */
+export interface CoordinatorStartedFrom {
+  /* The old coordinator's resume page and the version the start read. */
+  readonly page_id: string;
+  readonly version: number;
+  /* The old coordinator's name. */
+  readonly writer_name: string;
+  /* ISO 8601. */
+  readonly written_at: string;
 }
 
 /* Mirrored in cowork-server's cowork/factory/coordinator.py.

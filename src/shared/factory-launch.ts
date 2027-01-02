@@ -5,7 +5,7 @@
  * the launch; the agent's page is in src/renderer/cowork/factory/agent/.
  */
 
-import type { ContinueResult, CoordinatorReplacement, ResumeEdit, ResumePreview } from './factory-resume';
+import type { ContinueResult, ResumeEdit, ResumePreview } from './factory-resume';
 import {
   REFUSAL_CODES, WORKTREE_CALL_FAILURES, type WorktreeAuthority, type WorktreeCall, type WorktreeCallFailure, type WorktreeOpening,
   type WorktreePreview, type WorktreeRefusalCode, type WorktreeTarget,
@@ -712,6 +712,10 @@ export interface FactoryLaunchBridge {
   supportsHostedClaude(): boolean;
   /** Absent on an older preload. */
   supportsEngine?(): boolean;
+  /* Whether desktop main starts the successor of an accepted Replace on
+     its own (coordinator-replacement.ts). Absent on an older shell, whose
+     window must update before a Replace can start one. */
+  startsReplacements?(): boolean;
   readMemory(): Promise<FactoryMemoryReading | null>;
   /* The user's own permission setting for the next-agent ask's harness, read
      from the user's files at each call, or null where hosted agents can't
@@ -781,7 +785,6 @@ export interface FactoryLaunchBridge {
      them with `?.`. */
   coordinatorLifecycle?(action: CoordinatorLifecycleAction): Promise<boolean>;
   promptStoppedCoordinator?(sessionId: string, revision: string, prompt: string): Promise<ContinueResult>;
-  replaceCoordinator?(sessionId: string, revision: string, edits: readonly ResumeEdit[], replacement: CoordinatorReplacement): Promise<ContinueResult>;
   previewStoppedAgent?(sessionId: string): Promise<ResumePreview | null>;
   continueStoppedAgent?(sessionId: string, revision: string, edits?: readonly ResumeEdit[], reviewed?: boolean): Promise<ContinueResult>;
   /* Resume relaunches an agent whose process exited without Cowork asking, in the same Terminal. */

@@ -9,7 +9,7 @@ import {
   namesDroppedItem, parseStartedRows, withReadParts, withStartedRows,
   agentPageAsks, agentWorks, buildEntries, heldStops, stopKey, canMoveWorkItem, canRemindWorkItem, countUpdates, entrySignature, isOpenSlotChange, isOpenStandardChange, isOpenWorkItem,
   parseAnswerHistory, parseInboxSnapshot, parseKeptAsk, parseLinearWrite, sideBarGroups,
-  terminalPrompts, type InboxAgent, type InboxEntry, type WorkItemsTab,
+  terminalPrompts, countRequestUpdates, requestStanding, type InboxAgent, type InboxEntry, type WorkItemsTab,
 } from './inboxModel';
 import { workItemsList } from './workItemFilters';
 
@@ -1578,5 +1578,30 @@ describe("a Start's rows from its answer", () => {
     expect(withStartedRows({ ...read, left_out: ['repositories', 'dropped'] }, [started]).left_out).toEqual(['repositories', 'dropped']);
     const full = { ...started, work_items: [{ ...started.work_items[0], repositories: [] }] };
     expect(withStartedRows(read, [full]).left_out).toEqual([]);
+  });
+});
+
+describe("where a coordinator's request sits in the list", () => {
+  const coordinator = agent('coord-1', null, { flow_agent: 'coordinator' });
+  const build = agent('build-1', workItemUuid(1));
+  const replace = (fields: Parameters<typeof ask>[1] = {}) => ask('replace', { kind: 'coordinator_replace', session_id: 'coord-1', work_item_id: null, ...fields });
+
+  it.each([
+    ['an offer', {}, 'needs_you'],
+    ['a Replace whose note is being written', { sent_at: minutesAgo(1), coordinator_writing: true }, 'in_progress'],
+    ['a Replace whose successor starts', { sent_at: minutesAgo(1), coordinator_starting: true }, 'in_progress'],
+    ['a held start', { sent_at: minutesAgo(1), replace_hold: { code: 'launch_failed', go: null, reason: 'spawn_failed', checks: [] } }, 'needs_you'],
+    ['an answered Replace', { state: 'answered', coordinator_starting: true }, null],
+    ["a work item agent's Replace", { session_id: 'build-1', coordinator_writing: true }, null],
+    ['a Replace a work item names', { work_item_id: workItemUuid(1), coordinator_starting: true }, null],
+  ] as const)('puts %s in its group', (_name, fields, standing) => {
+    expect(requestStanding(replace(fields), [coordinator, build])).toBe(standing);
+  });
+
+  it('counts a change of an accepted Replace under In progress as an update of the held list', () => {
+    const held = snapshot({ sessions: [coordinator], open_asks: [replace({ sent_at: minutesAgo(1), coordinator_writing: true })] });
+    expect(countRequestUpdates(held, held)).toBe(0);
+    expect(countRequestUpdates(held, { ...held, open_asks: [replace({ sent_at: minutesAgo(1), coordinator_starting: true })] })).toBe(1);
+    expect(countRequestUpdates(held, { ...held, open_asks: [] })).toBe(1);
   });
 });

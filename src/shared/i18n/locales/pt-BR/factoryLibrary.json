@@ -504,7 +504,7 @@
     "reopenTeamSourcesUnreadable": "Não é possível reabrir {agent}: o Cowork não consegue ler a lista de fontes da equipe. Confira-as na biblioteca de habilidades do modo Código e envie de novo.",
     "coordinatorNotStarted": "O coordenador não iniciou, então este envio fica aqui. Abra a página do coordenador para iniciá-lo.",
     "coordinatorStarting": "O coordenador ainda está iniciando, então este envio fica aqui. Tente de novo assim que ele estiver pronto.",
-    "coordinatorReplacing": "O coordenador está sendo substituído, então este envio fica aqui. Conclua a substituição na página do coordenador e tente de novo."
+    "coordinatorReplacing": "O coordenador está sendo substituído, então este envio fica aqui. Tente de novo quando o novo coordenador começar."
   },
   "trayDelivery": {
     "recipient": "Destinatário",
@@ -545,9 +545,9 @@
     "transfer": "Enviar ao coordenador",
     "replaceAttachedDraft": "Substituir sua mensagem não enviada para {agent} e remover os arquivos anexados?",
     "coordinatorOffNotice": "O coordenador do projeto {project} não está em execução. Enviar o inicia, e suas notas chegam a ele assim que estiver pronto.",
-    "coordinatorReplacingNotice": "O coordenador do projeto {project} está sendo substituído. Conclua a substituição na página do coordenador e depois envie.",
+    "coordinatorReplacingNotice": "O coordenador do projeto {project} está sendo substituído. Envie quando o novo coordenador começar.",
     "coordinatorOff": "Ele não está em execução, então Enviar o inicia primeiro.",
-    "coordinatorReplacing": "Ele está sendo substituído, então Enviar espera até você concluir a substituição na página dele."
+    "coordinatorReplacing": "Ele está sendo substituído, então Enviar espera até o novo coordenador começar."
   },
   "margin": {
     "comment": "Comentar",
@@ -575,7 +575,7 @@
     "startCoordinatorAndReply": "Iniciar o coordenador e responder",
     "coordinatorNotStarted": "O coordenador não iniciou, então sua resposta não foi enviada. Abra a página do coordenador para iniciá-lo.",
     "coordinatorStarting": "O coordenador ainda está iniciando, então sua resposta não foi enviada. Responda de novo assim que ele estiver pronto.",
-    "coordinatorReplacing": "O coordenador está sendo substituído. Conclua a substituição na página do coordenador e depois responda."
+    "coordinatorReplacing": "O coordenador está sendo substituído. Responda quando o novo coordenador começar."
   },
   "linearUpload": {
     "action": "Enviar para o Linear…",
