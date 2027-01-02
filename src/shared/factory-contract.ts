@@ -124,6 +124,7 @@ export const FACTORY_SIGNED_IN_ROUTES: readonly FactorySignedInRoute[] = [
   { method: 'DELETE', path: '/api/v1/factory/kind-of-work/{work_kind}' },
   { method: 'PUT', path: '/api/v1/factory/kind-of-work/{work_kind}' },
   { method: 'POST', path: '/api/v1/factory/kind-of-work/{work_kind}/reset' },
+  { method: 'POST', path: '/api/v1/factory/kind-stages/{work_kind}/reset' },
   { method: 'POST', path: '/api/v1/factory/library/pages' },
   { method: 'POST', path: '/api/v1/factory/library/pages/attachment' },
   { method: 'GET', path: '/api/v1/factory/library/pages/attachment/availability' },
@@ -536,7 +537,7 @@ export type AnswerRefusal = (typeof ANSWER_REFUSALS)[number];
 /* Mirrored as AnswerReceipt in cowork-server's cowork/factory/ask_routes.py:
    what an answer's POST returns. `continue_line` is true when the answer
    signed off an agent whose own work goes on after its sign-off, such as
-   Review's Ask for reviews or PR review's Post, and the sidecar leaves it
+   Review's closing note or PR review's Post, and the sidecar leaves it
    out when false. `restart` is true when the answer approved a Claude Code
    agent's own plan with an effort or Ultracode its process doesn't run at:
    the sidecar allows the plan, stops the agent at the plan's PostToolUse
@@ -2167,11 +2168,13 @@ export interface FactorySkillPreview {
   })[];
   readonly warnings: readonly {
     readonly code: 'skill_disabled' | 'skill_depth' | 'skill_entry_budget' | 'skill_catalog_budget' | 'skill_step_invalid' | 'skill_step_reserved'
-      | 'skill_stop_reserved' | 'skill_steps_unused';
+      | 'skill_stop_reserved' | 'skill_stop_replaced' | 'skill_steps_unused' | 'stage_skill_disabled';
     /* On `skill_steps_unused`, the skill whose step declaration this launch's agent doesn't read. */
     readonly name: string;
     /* On `skill_step_reserved` and `skill_stop_reserved`, the id of the
-       Factory step that the declaration gave a label of its own. */
+       Factory step that the declaration gave a label of its own. On
+       `skill_stop_replaced`, the label of the stop that `name` declares and
+       the kind's own steps leave out. */
     readonly parent: string | null;
     /* Why Factory can't follow the step declaration, a StepsError code of
        cowork-server's cowork/factory/stage_steps.py. Only
@@ -2184,6 +2187,123 @@ export interface FactorySkillPreview {
     readonly chain: readonly string[];
   } | null;
 }
+
+/* Mirrored in cowork-server's cowork/factory/kind_stage_contract.py. GET
+   answers FactoryKindStages for the `project_id` in its query, or for a new
+   Project without one. PUT .../{work_kind}/{flow_agent} takes a
+   KindStageWrite and POST .../{work_kind}/reset takes no body, and both
+   answer the whole FactoryKindStages again. PUT refuses with 409
+   `stage_changed` when the stage's steps aren't the ones `shown` any more,
+   and `version_unused` when agents don't get the person's version here. */
+export const FACTORY_KIND_STAGES_PATH = '/api/v1/factory/kind-stages';
+export const KIND_STAGES_MARKER = 'kind-stages';
+
+/* `disabled`: the skill is switched off. `unavailable`: a layer holds it but
+   it can't be read. A start with a skill that isn't `ready` waits for the
+   person or is refused. */
+export const STAGE_SKILL_STATES = ['ready', 'disabled', 'missing', 'unavailable'] as const;
+/* `managed`: the organization's skill of the name wins. `own_skill`: Skills
+   holds a skill of the person's under the name that doesn't replace the
+   built-in, or a link in its place. `unavailable`: a layer's skill can't be
+   read. */
+export const KIND_LOCKS = ['managed', 'own_skill', 'unavailable'] as const;
+/* `factory`: only Factory sets the stage's steps. `managed`: the
+   organization's skill for the stage declares them. */
+export const STAGE_LOCKS = ['factory', 'managed'] as const;
+/* `managed`: a managed skill of the stage's own name, or one that a team's
+   version of the kind picks, declares steps. */
+export const STAGE_SKILL_LOCKS = ['managed'] as const;
+export const STEPS_BELOW = ['stage_skill', 'team'] as const;
+export const KIND_VERSION_FORMS = ['thin', 'copy'] as const;
+export const KIND_VERSION_APPLIES = ['yes', 'off', 'other_projects', 'managed'] as const;
+/* The agents whose own plan and sign-off Auto can approve
+   (cowork-server's cowork/factory/auto_mode.py). */
+export const AUTO_SIGN_OFF_AGENTS = ['build', 'debug', 'review'] as const satisfies readonly FlowAgent[];
+/* The longest label a step can have (StageStepWrite). */
+export const STAGE_STEP_LABEL_MAX = 80;
+
+/* A null label is one of Factory's own steps, which the window names. */
+export interface KindStageStep {
+  readonly id: string;
+  readonly label: string | null;
+  readonly kind: 'work' | 'stop';
+}
+
+export interface StageSkill {
+  readonly name: string;
+  readonly state: (typeof STAGE_SKILL_STATES)[number];
+  /* null when no layer holds the skill. */
+  readonly layer: SkillLayer | null;
+  readonly source_name: string | null;
+  readonly replaced: readonly SkillLayer[];
+}
+
+export interface KindStage {
+  readonly flow_agent: FlowAgent;
+  readonly skill: StageSkill;
+  /* The skill Factory built for the stage. */
+  readonly factory_skill: string;
+  readonly steps: readonly KindStageStep[];
+  /* The places a new step can go, each as the index in `steps` it takes. */
+  readonly slots: readonly number[];
+  /* The ids of Factory's steps the person can rename or remove, in order.
+     Both are empty where the stage doesn't run the person's own text. */
+  readonly rename_steps: readonly string[];
+  readonly remove_steps: readonly string[];
+  /* The kind's skill declares the steps, in place of the stage's skill. */
+  readonly steps_from_kind: boolean;
+  /* The person's own version declares them, so a save of null steps brings
+     back `steps_below`. */
+  readonly steps_are_mine: boolean;
+  readonly steps_below: (typeof STEPS_BELOW)[number];
+  /* The kinds whose stage takes its steps from the same skill. */
+  readonly shared_kinds: number;
+  /* The declaration can't be used, so the stage runs Factory's own steps and
+     its start waits for the person. */
+  readonly steps_invalid: boolean;
+  readonly steps_lock: (typeof STAGE_LOCKS)[number] | null;
+  readonly skill_lock: (typeof STAGE_SKILL_LOCKS)[number] | null;
+  /* The stage a sign-off's Send back runs, or null where it takes none. */
+  readonly send_back_to: FlowAgent | null;
+}
+
+/* The person's own version of a kind's skill. */
+export interface KindVersion {
+  readonly form: (typeof KIND_VERSION_FORMS)[number];
+  /* It holds text of its own, which a reset deletes. */
+  readonly has_text: boolean;
+  /* Whether agents get it in this Project. */
+  readonly applies: (typeof KIND_VERSION_APPLIES)[number];
+}
+
+export interface KindStages {
+  readonly work_kind: WorkKind;
+  readonly skill: StageSkill;
+  readonly version: KindVersion | null;
+  /* A reset deletes the person's version, one that can't be read included. */
+  readonly reset_deletes: boolean;
+  readonly lock: (typeof KIND_LOCKS)[number] | null;
+  readonly stages: readonly KindStage[];
+}
+
+export interface FactoryKindStages {
+  readonly project_id: string | null;
+  readonly kinds: readonly KindStages[];
+}
+
+/* One step of a save. Factory's own step is its id alone. A step of the
+   person's has a label, and an id only when it has been saved before. */
+export type StageStepWrite =
+  | { readonly id: string }
+  | { readonly id?: string; readonly label: string; readonly waits: boolean };
+
+/* One change to one stage. null takes what applies without the person's
+   version. `shown` is the stage's `steps` as the last answer gave them:
+   a save replaces every step there, so one made from an older view would
+   take out what another save added. */
+export type KindStageWrite =
+  | { readonly skill: string | null }
+  | { readonly steps: readonly StageStepWrite[] | null; readonly shown: readonly KindStageStep[] };
 
 /* Mirrored in cowork-server's cowork/factory/skill_layer_contract.py. GET
    answers SkillSourceUpdate: what a team Git skill source's fetched revision
@@ -2423,6 +2543,23 @@ export const LIBRARY_WATCH_ENTRY_LIMIT = 10_000;
    FACTORY_SIGNED_IN_HEADER (src/shared/server-launch.ts) to a POST here, as it
    does to a work item edit (src/main/server-token-listener.ts). */
 export const FACTORY_LIBRARY_PAGES_PATH = '/api/v1/factory/library/pages';
+
+/* Mirrored in cowork-server's cowork/factory/contract.py.
+   A POST that only reads: its body is the TrayAnchor of a selected passage,
+   and it answers PassageWriter. */
+export const FACTORY_LIBRARY_PASSAGE_WRITER_PATH = FACTORY_LIBRARY_PAGES_PATH + '/{page_id}/passage-writer';
+
+/** The path that answers who wrote a passage of one page. */
+export function passageWriterPath(pageId: string): string {
+  return FACTORY_LIBRARY_PASSAGE_WRITER_PATH.replace('{page_id}', encodeURIComponent(pageId));
+}
+
+/* The agent that wrote a selected passage. Mirrored as PassageWriter in
+   cowork-server's cowork/factory/library_threads.py. */
+export interface PassageWriter {
+  /* Null when a person wrote it, or no single agent did. */
+  readonly session_id: string | null;
+}
 
 /** Mirrored in cowork/factory/contract.py. Titles count Unicode code points. */
 export const LIBRARY_MAX_TITLE_CHARS = 512;

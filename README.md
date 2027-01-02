@@ -77,11 +77,11 @@ When the server advertises no local run limit (`max_concurrent_runs: null`), you
 
 After a restart, reopen an interrupted local task and send a follow-up to continue in its saved workspace. If the app stopped before it created the workspace, a portable Git task in Build mode can reopen on a compatible worker. Choose **Reopen task**, then confirm **Start fresh copy**. Plan tasks stay on the local computer. If the server finds no destination, the composer prompts you to start a new task.
 
-Factory agents load the skill their kind selects for the role and follow its requirements. Open **Settings › Factory › Kinds of work** for the dependency tree, or open an agent in **Agents** for its pinned skills. Claude Code lists its plugin skills under `/skills`. A Codex tab gets its skills in its own Git worktree. Start reports when a required resource cannot be copied. Factory uses the local single-user Skills library. Skills shared with a signed-in person are deferred. [Factory agent skills](FACTORY-DEV.md#factory-agent-skills)
+Factory agents load the skill their kind selects for the role and follow its requirements. Open **Settings › Factory › Kinds of work** and click a kind to see each of its stages: the skill the stage runs, the skills that load with it, and its steps. There you can run another skill in a stage, and add, edit or remove your own steps. Factory saves the change in your version of the kind’s skill, so only that kind changes, and in every project. While that version is switched off or limited to other projects, the page shows the steps that run without it and takes no change. Open an agent in **Agents** for its pinned skills. Claude Code lists its plugin skills under `/skills`. A Codex tab gets its skills in its own Git worktree. Start reports when a required resource cannot be copied. Factory uses the local single-user Skills library. Skills shared with a signed-in person are deferred. [Factory agent skills](FACTORY-DEV.md#factory-agent-skills)
 
 A Plan, Build, or Review skill can add its own steps to that agent's stage. On the Skills page, adapt the skill or edit your own, and clear **Use inherited steps** to fill in the **Steps** field. For example, `design: Design (stop), risks: Risks` adds a stop that waits for your answer, followed by a work step. An empty field uses Factory's default steps, and **Use inherited steps** takes the steps of the skill that yours replaces. Only the skill that Plan, Build, or Review runs uses steps, so the form of a kind's own skill and of the Debug, PR review, and Answer skills has no **Steps** field. A skill that serves several stages opens its stops in each.
 
-Start a new work item to see the labels in the stage row. At a stop, read the agent's summary and choose **Continue**, and the same agent goes on with the stage. Only you can answer a stop, in Auto as in Manual, and the next agent can't start before you do. Until you answer, a new summary from the agent replaces the one on the card. If Factory can't read a skill's steps, or a stop uses the id of one of Factory's own steps, the start card says so and waits for **Start anyway**, in Auto too. **Start** and **Retry** on an ask's row then open that warning first, as they do for a launch warning that no click of yours has accepted for that ask. [Steps a skill declares](https://github.com/mindsdb/cowork-server/blob/factory-m0/FACTORY.md#steps-a-skill-declares)
+Start a new work item to see the labels in the stage row. At a stop, read the agent's summary and choose **Continue**, and the same agent goes on with the stage. Only you can answer a stop, in Auto as in Manual, and the next agent can't start before you do. Until you answer, a new summary from the agent replaces the one on the card. If Factory can't read a skill's steps, a stop uses the id of one of Factory's own steps, or a kind's own steps leave out a stop of the skill its stage runs, the start card says so and waits for **Start anyway**, in Auto too. **Start** and **Retry** on an ask's row then open that warning first, as they do for a launch warning that no click of yours has accepted for that ask. A stop you removed yourself in **Kinds of work** holds nothing. [Steps a skill declares](https://github.com/mindsdb/cowork-server/blob/factory-m0/FACTORY.md#steps-a-skill-declares)
 
 If GitHub refuses a draft pull request because the connection’s fine-grained token lacks permission, Project settings shows a warning under that connection. Check the token’s Pull requests permission on GitHub, then replace the token in **Connect Apps and Data**.
 
@@ -91,13 +91,13 @@ To choose where Factory creates new worktrees on this computer, open **Settings 
 
 A work item's agents get worktrees only in the work item's repositories. The Start card lists them under **Repositories**: the coordinator picks them from the ticket, the Start text or the project's Context, and you can remove one or choose **+ Add** before Start. Plan's sign-off adds the repositories its plan names. An agent that needs another repository mid-run asks for it in the work item's ask row, and **Allow** gives it a worktree there. Build, Debug, and Review share a worktree for each repository on the work item's branch. The next-agent ask shows the files that carry over, the current holder, and the new agent’s development ports. Start becomes available when the holder finishes its turn. To write again from the stopped agent, choose **Resume agent** when its successor is idle. [Factory worktrees](FACTORY-DEV.md#agent-worktrees)
 
-In Factory Settings, open **Kinds of work** to set the harness, model, effort, and starting mode for any of the thirteen kinds. Choose a project in **For** to override your all-projects row there. **Remove project override** brings the all-projects row back into effect. **Reset to the shipped picks** restores Factory’s original settings for the kind in the selected scope. When you change the harness here or on a start, Factory keeps the model if the new harness offers it, and the effort if that model takes it there. Otherwise the new harness’s defaults apply.
+In Factory Settings, open **Kinds of work** to set the harness, model, effort, and starting mode for any of the thirteen kinds. Choose a project in **For** to override your all-projects row there. **Remove project override** brings the all-projects row back into effect. **Reset to Factory’s** in a kind’s ⋯ menu brings back Factory’s picks for the kind in the selected scope. If you have your own version of the kind’s skill, it deletes that version in every project, with its steps, its skills and any text you wrote, and the confirm says so first. When you change the harness here or on a start, Factory keeps the model if the new harness offers it, and the effort if that model takes it there. Otherwise the new harness’s defaults apply.
 
 On your Claude sign-in, choose **Fable**, **Opus**, **Sonnet** or **Haiku**. Claude Code selects the latest release in that family and the agent’s pill shows the version it reports. On MindsHub the menu lists the latest releases in its catalog. A model you pinned keeps its version. Changing only the effort leaves a family choice following new releases.
 
 The next agent opens on the previous agent’s harness and sign-in. When the kind uses that harness, the card takes the kind’s model and effort. Otherwise it carries over the previous launch’s picks. A **Suggested** tag marks a change the agent proposes. You can edit those picks before Start.
 
-On a work item in **Auto**, a held next-agent row explains when its kind selected a personal sign-in or Anton running outside MindsHub. Its settings action focuses the kind’s harness picker in **Settings › Factory › Kinds of work**. Edits apply to the work item’s project unless Auto skipped an unusable project override. In that case the action opens the all-projects row that supplied the pick. New hand-offs use the saved picks.
+On a work item in **Auto**, a held next-agent row explains when its kind selected a personal sign-in or Anton running outside MindsHub. Its settings action focuses the kind’s harness picker in **Settings › Factory › Kinds of work**. Edits apply to the work item’s project unless Auto skipped an unusable project override. In that case the action opens the kind for all projects, which supplied the pick. New hand-offs use the saved picks.
 
 Open a Factory harness menu, or a hand-off’s picks panel, to see the sign-in state for each row. **Sign in** opens the selected service’s own sign-in and keeps your current harness selection. If a Claude or Codex sign-in is still open in Terminal, choosing **Sign in** again brings Terminal forward. Reopen the menu or the panel after signing in or out to refresh it. If a CLI does not answer or Anton uses a provider key whose sign-in cannot be verified, the row says so.
 
@@ -173,6 +173,123 @@ A channel's state is not all under one folder. It spreads across several locatio
 | **OS keychain** — service `cowork-oauth-<kind>` / `cowork-oauth` | Connector OAuth refresh tokens | Per-kind service name |
 | **Legacy `~/.anton`** | Pre-channel global config (`.env`, `state.json`); still read as a fallback and migrated into the prod home once | prod only |
 
+#### Keeping a data home private
+
+At launch, [Cowork checks each installed channel’s home and account roots](src/main/cowork-home.ts).
+The active home must pass before the desktop uses its token store or migrates
+data. A failed check on a different channel leaves that channel unavailable.
+An unpackaged build with an absolute `COWORK_DEV_HOME` checks that home
+instead. Its Electron data and single-instance lock live under `electron/`
+unless the command line specifies `--user-data-dir`.
+
+**macOS and Linux.** Cowork sets each owned data home and account root to
+`0700`. On upgrade it also removes group and other permissions from existing
+entries. It preserves the owner’s execute bits. When a file has another hard
+link, Cowork makes a private copy before changing permissions so an outside
+name keeps its original mode. It skips mounted trees. If a volume cannot
+record owners or keep permissions, Cowork warns and uses the volume as it
+is. Other accounts may retain access there.
+
+**Windows.** Cowork relies on the user profile’s access list for homes inside
+the profile. For a home moved outside the profile, it checks the owner and
+sets a protected list granting full control to the user, SYSTEM and
+Administrators. This replaces **all** other grants on the folder, including
+grants added manually by an administrator. Plain explicit deny entries stay.
+When replacing the list, Cowork drops conditional and object-specific denies.
+Grant removal below the folder is limited to entries the desktop checks.
+Windows can prevent removal of a grant on a SYSTEM or Administrators entry,
+and an already open handle can retain its original access.
+
+Cowork waits up to three minutes for the Windows check on the active home.
+If it times out, check that the drive is available and restart Cowork.
+A temporary error reading an owner or applying a list stops
+the affected operation. On a drive confirmed to lack access lists, such as
+FAT or exFAT, Cowork warns and continues. If a machine policy blocks owner
+checks entirely, a relocated home may also be used with a warning. Keep the
+home in the user profile on a volume with access lists for protection.
+
+**Code mode.** The home check closes the `coding/` and
+`projects/<project>/.claude-mindshub/tasks/` containers, including those under
+accounts and organizations. It does not walk the checkouts inside them.
+[Each task](src/main/coding-workspace.ts) checks the project’s
+`.claude-mindshub`, requires real `config` and `tasks` directories and checks
+the checkout’s Claude settings, hooks and MCP configuration before trusting
+it, on first checkout and on reuse. On macOS and Linux, private config starts
+at `0700`. The home check never changes the project’s shared parent.
+
+**Repeat checks.** The home records a completed pass in `.private-modes`.
+The config check and legacy `~/.anton` hard-link pass use `.hard-links-cut`.
+Each accepts a `.done` alternate name. The desktop recognizes one JSON
+field, `tightenedAt`, with a UTC timestamp including milliseconds in a file
+of at most 256 bytes. Other shapes trigger a fresh check. Reopening the
+directory to other users invalidates the previous completion on the next
+pin. Windows records the applied root list in `.owner-only-list` after
+dependent checks succeed. A failed pass can be retried on the next launch
+or task. Do not create these markers manually.
+
+#### What to do if a check fails
+
+- **Linux reports another user’s FUSE mount.** The [start gate](src/main/start-gate.ts)
+  reads `/proc/self/mountinfo` before looking up protected paths. It checks
+  the homes, account and organization roots, and legacy `~/.anton`, including
+  destinations reached through links. A mount at, above or inside those
+  folders, or on an ambiguous path to one, can serve arbitrary data. Ask an
+  administrator to unmount the exact reported mount and confirm it is
+  detached. Deleting files or changing ownership cannot detach a mount.
+  Cowork omits copyable commands for paths it cannot display exactly. If a
+  missing directory makes the route ambiguous, create the intended private
+  directory with mode `0700` after verifying its parent. If the table itself
+  is unavailable, restore access to it and relaunch.
+- **Another account owns an entry.** Cowork leaves it in place and reports
+  up to five names and the total count. The sidecar, installer, server
+  maintenance and cached UI cannot use the refused home. A refusal discovered
+  after the sidecar starts stops it. Ask an administrator to inspect the
+  named entry, any links and the intended owner before replacing it with a
+  private copy. Avoid recursive ownership changes. Restart after repair.
+- **A directory link cannot be verified.** A readable file or directly
+  linked private library or vault that root or an administrator owns can
+  still be used when its route and contents are safe. Cowork limits checks
+  of external directories to 20,000 entries and five seconds per walk. It
+  avoids enumerating ancestors or unrelated trees reached through further
+  links. Ask an administrator to point the named link directly at a smaller
+  private directory and retry.
+- **A Windows access-list check failed.** Check that the user can read the
+  owner and change permissions, then retry. If PowerShell policy prevents
+  the volume check, use a local NTFS volume in the user profile or ask the
+  administrator to review the policy.
+- **The active account or its claim is unreadable.** Restore access to the
+  account records. Cowork keeps a second account on its own root even when
+  the first switch was interrupted before that root was created. It can
+  temporarily isolate a session it cannot identify. Do not delete another
+  account’s claim to make its data visible.
+
+#### What an upgrade may remove
+
+An older build may have left executable files writable by other accounts.
+The [home pass](src/main/private-files.ts) checks for this **before**
+tightening those files. Another owner, other-write permission, or group-write
+permission for a group with other users counts as exposure. Root and
+administrators are trusted. A private group is safe when its membership
+can be verified. A group whose members cannot be enumerated counts as
+exposed.
+
+- The home’s `uv/` contains `uv/tools/`, `uv/bin/` and the sibling rollback
+  cache `uv/.cowork-release-contracts/` for non-production channels. On
+  exposure the pass removes that home’s `uv/` so installation can rebuild
+  it. This pass leaves shared `~/.local/bin`, `~/.local/share/uv` and shared
+  Python installations alone. If cleanup or verification fails, Cowork
+  holds the affected executable until a successful check.
+- The legacy `~/.anton` scratchpad migration may remove **both**
+  `scratchpad-sessions/` and `scratchpad-venvs/` if either is exposed. This
+  can discard saved sessions, including when a group lookup cannot
+  establish who has write access. Back up valued sessions privately before
+  upgrading and verify group-directory access.
+- The first home pass discards the old `ui-cache/` even if no foreign
+  owner is found. The window uses the bundled renderer until that cache is
+  confirmed gone. The updater can download a fresh copy afterward.
+
+#### Other platform-specific locations
+
 The packaged bundle identity (`appId`, `productName`, icon, Linux package name) is also set per kind at build time (`scripts/channel-identity.mjs`), so non-prod builds install as distinct apps beside prod.
 
 Everything under the `~/.cowork-<kind>` home — the data home, uv install, and non-prod server logs — is identical on every OS; only `~` resolves differently. The three OS-managed locations follow each platform's convention:
@@ -230,7 +347,7 @@ In dev mode the server runs from source (`uv run cowork-server`), so local Pytho
 
 `npm run lint` runs ESLint on the application, scripts, Playwright suites, test helpers, and release smoke tests. It also runs the recommended JSX accessibility rules on the renderer with Oxlint. The CI lint job compares the suppression count for each file and rule with the PR base. After fixing an existing violation, run `npm run lint:prune` and include the updated baselines in the same change.
 
-The repository picker browser fixture scans the rendered controls with axe after loading the repository list and opening the URL field. Run `npx playwright test -c playwright.repository-picker.config.ts --grep accessibility` to check those states locally.
+The repository picker browser fixture scans the rendered controls with axe after loading the repository list and opening the URL field. Run `npx playwright test -c e2e/config/playwright.repository-picker.config.ts --grep accessibility` to check those states locally.
 
 Axe also scans the artifact card with a disabled action and its reason, an open figure-source popover, the Scheduled page with Run and the menu at rest, the empty Live Artifacts page, and the artifact viewer with a live preview open. Each spec's case has `accessibility` in its name, so the same `--grep` runs it with that fixture's config. The Tasks, collection, compare, and modal fixtures measure layout or timing and run no scan. The Tasks, collection, and compare fixtures build on parts of the collection kit: its page header, search, sort, rows, and row actions. The Scheduled page renders each of those parts, so its scan covers them. The modal fixture's dialog closes as soon as it opens, so it has no open state to scan.
 
@@ -531,7 +648,7 @@ Open **Activity** on a work item to see its closed asks, newest first. Each row 
 
 On Claude Code and Codex tabs, **Stop** leaves the sign-off open in the Inbox. **Pause all** lets the agent write a note first. While it writes, its row shows **Pausing** and offers **Stop**. Once the agent is **Paused** or **Stopped**, choose **Resume** to continue its conversation. You can sign off while the agent is stopped. It waits for Resume.
 
-Plan puts its draft in a sign-off card on the work item's page. The Inbox lists that work item under Needs you, and a click on its row opens the page. The draft waits until you choose Sign off or Send back. Sign off offers the next agent. Send back takes a note and starts a new Plan attempt with that note, on the picks the sent-back attempt ran on, with no further click. The work item's row then says Plan is revising. When a launch check holds that start, the card says the draft is sent back, and its Start reads Start Plan again. A Send back on any other agent's sign-off starts that agent again the same way. When the sidecar says what a sign-off leads to, its buttons name it: the primary reads Start build, Open draft PR, Create ticket, Ask for reviews or Post review, and one click signs off and does it. The buttons read left to right as the hand-off board draws them. The way back comes first, as quiet text: Send back to Plan, then Stop here. A rule follows. The way forward comes last, as one control: the next agent's picks pill joined to the primary, such as "Claude · Opus 5.5 · High | Start build". The next agent starts on the picks the pill shows: the picks the sidecar says the next agent's ask would propose, which are the kind's picks with the signed-off agent's suggestion laid over them. The pill always names the harness, and it opens New work item's picks to change them. Where the Sign off starts no next agent, the primary stands alone. Send back names the stage it runs again, such as Send back to Build, which Review's sign-off offers too. On a row and on the work item's stage line, it opens a popover with what goes back: the draft or the report, and Open report, which opens the whole of it. The note goes under it, with a line that says what the new run keeps, and Run Build again sends it. On the card and in Details, the same button opens the note box and then reads Run Build again. After Plan, Build and Debug, Stop here closes the work item once you confirm, and its confirm names the stages that won't run. Stop here signs the agent off, keeps Plan's draft on the work item's page as a Sign off does, and starts nothing: no next agent opens, and the agent's own work, such as Build's draft PR, doesn't go on. Cowork then closes the work item at that hand-off. Stop here's confirm is the only one when Close finds nothing but the sign-off and its agent. Anything else Close finds, such as another running agent or unpushed changes, still shows Close's checks. When the work item doesn't close, the work item's page and the agent's page say so until you dismiss the line, and you close it from its page.
+Plan puts its draft in a sign-off card on the work item's page. The Inbox lists that work item under Needs you, and a click on its row opens the page. The draft waits until you choose Sign off or Send back. Sign off offers the next agent. Send back takes a note and starts a new Plan attempt with that note, on the picks the sent-back attempt ran on, with no further click. The work item's row then says Plan is revising. When a launch check holds that start, the card says the draft is sent back, and its Start reads Start Plan again. A Send back on any other agent's sign-off starts that agent again the same way. When the sidecar says what a sign-off leads to, its buttons name it: the primary reads Start build, Open draft PR, Create ticket or Post review, and one click signs off and does it. The buttons read left to right as the hand-off board draws them. The way back comes first, as quiet text: Send back to Plan, then Stop here. A rule follows. The way forward comes last, as one control: the next agent's picks pill joined to the primary, such as "Claude · Opus 5.5 · High | Start build". The next agent starts on the picks the pill shows: the picks the sidecar says the next agent's ask would propose, which are the kind's picks with the signed-off agent's suggestion laid over them. The pill always names the harness, and it opens New work item's picks to change them. Where the Sign off starts no next agent, the primary stands alone. Send back names the stage it runs again, such as Send back to Build, which Review's sign-off offers too. On a row and on the work item's stage line, it opens a popover with what goes back: the draft or the report, and Open report, which opens the whole of it. The note goes under it, with a line that says what the new run keeps, and Run Build again sends it. On the card and in Details, the same button opens the note box and then reads Run Build again. After Plan, Build and Debug, Stop here closes the work item once you confirm, and its confirm names the stages that won't run. Stop here signs the agent off, keeps Plan's draft on the work item's page as a Sign off does, and starts nothing: no next agent opens, and the agent's own work, such as Build's draft PR, doesn't go on. Cowork then closes the work item at that hand-off. Stop here's confirm is the only one when Close finds nothing but the sign-off and its agent. Anything else Close finds, such as another running agent or unpushed changes, still shows Close's checks. When the work item doesn't close, the work item's page and the agent's page say so until you dismiss the line, and you close it from its page.
 
 New work item shows its box in a centered column, under a heading (`src/renderer/cowork/factory/workspace/FactoryStartColumn.tsx`). **Create** makes the work item, opens its page and starts no agent: the first agent's card there waits for your **Start**. The work item takes the title of the first Linear ticket, GitHub issue or pull request its text links. When Cowork can't read that title, the work item shows a title made from its text, and the source's title replaces it once Cowork can read it, unless you renamed the work item first. Create's tooltip says why Create is off. The picks' tooltip names where the picks came from.
 
@@ -539,7 +656,7 @@ Above the box, **What kind of work?** offers Feature, Small fix, Debug, PR revie
 
 The chips share one Tab stop. Use the Left and Right Arrow keys to change the selection and Tab to leave the group. Moving to **More** keeps the current selection until you pick a kind.
 
-The project and Mode sit below the text. The foot holds "Runs on", the agent, the model, and the effort, with Create at its right end. In a narrow pane, the chips and the picks wrap onto more lines. Create stays at the right of the last line, and a long project name wraps inside its pick (`src/renderer/cowork/factory/start/start-box.css`). `npm run test:e2e -- --config playwright.factory-start.config.ts` checks the box at 680, 480, and 404 px in a browser. **New** in the side bar, or ⌘N, opens the page with the caret in the box's text.
+The project and Mode sit below the text. The foot holds "Runs on", the agent, the model, and the effort, with Create at its right end. In a narrow pane, the chips and the picks wrap onto more lines. Create stays at the right of the last line, and a long project name wraps inside its pick (`src/renderer/cowork/factory/start/start-box.css`). `npm run test:e2e -- --config e2e/config/playwright.factory-start.config.ts` checks the box at 680, 480, and 404 px in a browser. **New** in the side bar, or ⌘N, opens the page with the caret in the box's text.
 
 A bare ticket id of the project's Linear team, such as `ENG-1234`, links the ticket as a pasted link does. When Create can't link an id, it makes nothing, your text stays, and a message under the box names each id. It says that the id "wasn’t found in this project’s Linear team", or that Cowork "couldn’t check" it. Click **Create** again to make the work item without linking those ids, or edit the text first.
 
@@ -567,7 +684,7 @@ Select a result to open and focus its destination. Selecting an agent opens its 
 
 ### Factory Inbox rows
 
-Click a work item or to-do anywhere on its Inbox row to open it, including its chips, due date, or time. A to-do opens on the same page as a work item, with the first agent’s card and its **Start**, which turns the to-do into a work item and starts the agent. **Mark done** is in the page’s More menu. To select rows, Command-click to toggle one or Shift-click to select a range. You can also drag to select text, use a row’s checkbox, or choose **Reopen** on a Done row while staying in the Inbox.
+Click a work item or to-do anywhere on its Inbox row to open it, including its chips, due date, or time. Each row says **Manual** or **Auto** after its kind, the mode that the switch on its page sets. In a narrow list the mode shows as an icon, a hand for Manual and a fast-forward mark for Auto, with its name on hover. A to-do opens on the same page as a work item, with the first agent’s card and its **Start**, which turns the to-do into a work item and starts the agent. **Mark done** is in the page’s More menu. To select rows, Command-click to toggle one or Shift-click to select a range. You can also drag to select text, use a row’s checkbox, or choose **Reopen** on a Done row while staying in the Inbox.
 
 On a hosted Claude Code or Codex agent’s **Chat** tab, read the ticket draft or proposed Linear sub-issues after the agent’s message. On **Terminal**, select the **Sign-off** step to focus the matching row. **Details** opens the summary. When the sign-off carries a stage handoff, its primary button shows what signing off will do.
 
@@ -643,7 +760,7 @@ Labeled desktop previews for PRs into `factory-m0` install cowork-server from `f
 
 Desktop main makes three values fresh for every launch of the sidecar, each 32 random bytes in hex: the bearer token, the window proof and the app secret. It sets `COWORK_APP_SECRET_STDIN=2` in the sidecar's environment and writes the three as one JSON line to its stdin, `{"app_secret": …, "auth_token": …, "window_proof": …, "stdin_held_open": true, "minds_api_origin": …}`, and keeps stdin open until it stops the sidecar. A sidecar that reads `stdin_held_open` moves the pipe off its stdin before it starts any process and exits when the pipe closes, so it outlives a crashed or force-quit app by seconds at most. Such a sidecar lists `stdin-watch` in its `/health` capabilities. An older sidecar ignores the key and keeps the pipe on its stdin, so main closes the pipe once it answers, and its children never inherit a stdin that does not end. The values live only in desktop main's memory (`src/main/server-auth.ts`, `src/main/app-secret.ts`) and in the sidecar's: nothing writes them to disk or into a process environment, which the agent's code would inherit. cowork-server takes its bearer token from this line alone and removes any `COWORK_AUTH_TOKEN` line from `~/.cowork/.env`. A sidecar whose `/api/v1/health/` does not report `app_secret_protocol: 2` is incompatible, and the start fails, with no legacy fallback. A sidecar that refuses the hand-off exits with one line, `cowork-server: <problem>`, which the start error in the backend help panel repeats. Desktop main never adopts a running sidecar, since only one it spawned in this launch holds this launch's values:
 
-- **Its own sidecar only.** Main records each sidecar it spawns, its process id, command and start time, in `.server_process.<key>.json` in the Cowork home, keyed on the app's userData folder (`src/main/server-record.ts`). At the next launch it stops that process and its children (its process group on macOS and Linux, its process tree on Windows), then spawns a fresh one. It stops it only while the record names this build's server command and the process is still the one it spawned: the pid and its recorded start time name one process, also after a version manager's shim `exec`s into the real program, and a record without a start time needs the process to still run the recorded command. A process whose start time or command line can't be read is left running, and its record is kept beside the new one, so the next launch checks it again. The sidecar gets SIGTERM first, and the pipe closes with it, so it drains for 1 s and ends its own children and tasks; what is left of its group goes after it. Main never stops a process it did not start: when anything else holds the sidecar's port at any address, another account's sidecar or a `cowork-server` started from a terminal included, a packaged build leaves it running and starts its own on a free port. A development build fails the start and names the holder instead, since Vite's proxy targets a fixed port. Later starts in the same app process keep the window's port and fail, naming the holder, while another process holds it.
+- **Its own sidecar only.** Main records each sidecar it spawns, its process id, command and start time, in `.server_process.<key>.json` in the Cowork home, keyed on the app's userData folder (`src/main/server-record.ts`). Each record is a new `0600` file renamed over its name, a record another account wrote, or a link to one, reads as none, and none is read, written or removed at or below the top of another account's FUSE mount. At the next launch it stops that process and its children (its process group on macOS and Linux, its process tree on Windows), then spawns a fresh one. It stops it only while the record names this build's server command and the process is still the one it spawned: the pid and its recorded start time name one process, also after a version manager's shim `exec`s into the real program, and a record without a start time needs the process to still run the recorded command. A process whose start time or command line can't be read is left running, and its record is kept beside the new one, so the next launch checks it again. The sidecar gets SIGTERM first, and the pipe closes with it, so it drains for 1 s and ends its own children and tasks; what is left of its group goes after it. Main never stops a process it did not start: when anything else holds the sidecar's port at any address, another account's sidecar or a `cowork-server` started from a terminal included, a packaged build leaves it running and starts its own on a free port. A development build fails the start and names the holder instead, since Vite's proxy targets a fixed port. Later starts in the same app process keep the window's port and fail, naming the holder, while another process holds it.
 - **Before either secret goes out**, the start checks that the `/health` answer proves this launch's app secret over a fresh challenge, and that the sidecar it spawned is the only process listening on the port (`src/main/server-os.ts`). A sidecar that binds its process id into the proof (`server_pid` and `app_secret_pid_proof`) must be the only listener; an older sidecar's listeners must belong to the process tree main spawned. A lookup that can't answer gets two retries, and the start error names the tool. On macOS, `lsof` run as this user lists no other user's socket, so the start also opens a fresh connection for every request to the port and drops every pooled one before the credentials go out. A start whose spawned process exits fails, whatever still answers the port. The sidecar's `/health` names no owner: the app stamps none, and the empty `OWNER` in the spawn environment outranks an `OWNER` line in a `.env` file.
 - **One Cowork per build kind.** A second launch focuses the first window and exits (`app.requestSingleInstanceLock()` in `app.ts`), so it never starts a second sidecar or stops the first one's. A launch while the first one quits relaunches the app once the quit ends. A lock refused because the userData folder isn't writable shows an error naming the folder instead of exiting as if Cowork were open. The lock follows the userData folder, which each build kind has its own of, so a release build and a development build run side by side. Two development checkouts share the userData folder, the Cowork home (`~/.cowork-dev`) and port 26866, so a second one needs its own `COWORK_DEV_HOME`, `COWORK_SERVER_PORT` and `VITE_RENDERER_PORT`. An unpackaged run with `COWORK_DEV_HOME` keeps its userData folder, and so its lock, in `<COWORK_DEV_HOME>/electron` unless `--user-data-dir` names another (`devUserDataDir` in `src/main/cowork-home.ts`). A run with `COWORK_DEV_HOME` set reads `DEV_MODE=live` as unset (see [DEV_MODE](#dev_mode-packaged-app-testing)), so the second checkout loads its dev server with `VITE_DEV=1`, which `npm run dev` sets.
 
@@ -1336,7 +1453,7 @@ per-case `id`s work the same way.
 
 Settings > Appearance carries "Show where figures came from", on by default and kept with the server's settings (`show_figure_sources`); the switch shows only when the server serves that key. With it on, each figure in a finished answer that cowork-server traced (the `response.figure_sources` event) is a button: a grey dotted underline when a step returned it, a solid amber one when no step did. A figure no step of this turn returned but one of the chat's earlier answers gave also gets the grey underline, and says "Repeated from an earlier answer" with no source listed. Hover or keyboard focus shows where it came from, and a click or Enter lists every source: its SQL and requests with a Copy button each, a web link, Open step, and View file. View file opens the file read only, as it is now: a project file by its path, offered only while the chat is in the project the answer ran in, or a file attached to the chat by its files-store id, offered only while the chat has a project, since the attachment route goes through it. Inside a table the figures share one tab stop and the arrow keys move between them. With the setting off, answers render with no marks.
 
-To see every mark without running such a turn, open `/figure-sources-fixture.html` under the same dev server; `?theme=dark` and the per-case `id`s work the same way. `npx playwright test --config playwright.figure-sources.config.ts` checks on that page that a figure's popover stays on screen on 375x667 and 320x568 phones and at 200% zoom.
+To see every mark without running such a turn, open `/figure-sources-fixture.html` under the same dev server; `?theme=dark` and the per-case `id`s work the same way. `npx playwright test --config e2e/config/playwright.figure-sources.config.ts` checks on that page that a figure's popover stays on screen on 375x667 and 320x568 phones and at 200% zoom.
 
 ---
 

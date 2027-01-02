@@ -12,7 +12,7 @@ import { IPC } from '../shared/ipc-channels';
 import { checkForUIUpdate, applyUIUpdate, getRendererPath, resolveBundledRendererLoad, resolveRendererLoad, hasInternet, rollbackUI, isServingOta, verifyServedUiCompat, fetchManifest, getCachedVersion, activatedUiVersion, lastUiApplyAttempt } from './ui-updater';
 import type { UpdateCheckResult } from './ui-updater';
 import { checkForServerUpdate, maybeUpdateServer, type BeforeServerStop, type ServerUpdateCheckResult } from './server-updater';
-import { isServerRunning } from './server-process';
+import { isServerRunning, serverStartIsRefused } from './server-process';
 import { countRunningTasks } from './running-tasks';
 import { decideUpdateApply, summarizeUpdateCheck, shellUpdateIsNewer, shellDownloadUrl, shellAutoUpdateIsActive, shellManualNoticeIsFallback, shellUpdaterNeverStarted } from './update-logic';
 import type { UpdateCheckSummary } from '../shared/update-types';
@@ -698,6 +698,9 @@ export interface UpdatePollDeps {
   checkShellManual(): Promise<ShellUpdateStatus>;
   getShellSnapshot(): Pick<ShellUpdateSnapshot, 'phase' | 'recoverable'>;
   isServerRunning(): boolean;
+  /** Whether the sidecar's start refuses the home or its `uv`
+   *  (`serverStartIsRefused`), so no server update applies. */
+  startRefused(): Promise<boolean>;
   getMode(): 'auto' | 'manual';
   applyUpdates(applyServer: boolean, applyUi: boolean, trigger: UpdateJournalTrigger): Promise<boolean>;
   recordCheck(check: OtaCheck): void;
@@ -763,7 +766,9 @@ export async function runUpdatePoll(deps: UpdatePollDeps, autoApply: boolean): P
   }
 
   // A down server turns an "available" server update into a recovery action:
-  // apply it regardless of mode (a newer build may be what fixes the boot).
+  // apply it regardless of mode (a newer build may be what fixes the boot),
+  // unless the sidecar's start refused the home or its uv: then the server is
+  // down by that refusal, and an update would run uv against that environment.
   const { applyServer, applyUi } = decideUpdateApply({
     serverUpdateAvailable: server.updateAvailable,
     uiUpdateAvailable: uiCandidate,
@@ -771,6 +776,7 @@ export async function runUpdatePoll(deps: UpdatePollDeps, autoApply: boolean): P
     isBootCheck: autoApply,
     mode: deps.getMode(),
     repairOnly: !!server.repair,
+    startRefused: server.updateAvailable && (await deps.startRefused()),
   });
 
   report(applyServer, applyUi);
@@ -838,6 +844,7 @@ export function initUpdater(
     checkShellManual: checkForShellUpdate,
     getShellSnapshot: getShellAutoUpdateSnapshot,
     isServerRunning,
+    startRefused: serverStartIsRefused,
     getMode,
     applyUpdates: async (applyServer, applyUi, trigger) => (await applyUpdates(getWindow, applyServer, applyUi, trigger)) === 'applied',
     recordCheck: (check) => recordCheck(getWindow, check),

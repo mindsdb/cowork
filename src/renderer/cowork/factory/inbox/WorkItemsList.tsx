@@ -6,7 +6,7 @@
  * where they stand, in "Priority, then due" order, each under a bar that
  * folds it and counts its rows, or "shown / total" while the chips hide some
  * of them. A row is the dense row: the priority, the state dot, the title,
- * its rule count, at most four chips (kind, step, asks, PRs), the due day
+ * its rule count, its chips (kind and mode, step, asks, PRs), the due day
  * and the time. Under the groups, a footer counts the work items the chips
  * hide. Clicking Inbox in the side bar opens the list on Open. `notice`
  * shows above the pills, as the card after an unexpected close does. On
@@ -31,7 +31,7 @@ import Button from '../../components/ui/Button';
 import { Tabs, TabPanel } from '../../components/ui/Tabs';
 import Ico from '../../components/Icons';
 import {
-  Chip, ChipIcon, DenseRow, FilterBar, FilterMenu, GroupBar, PartTime, PillsRow, ViewPill, WorkKindChip, AttentionChip,
+  Chip, ChipIcon, DenseRow, FilterBar, FilterMenu, GroupBar, PartTime, PillsRow, ViewPill, WorkKindChip, WorkModeChip, AttentionChip,
   WORK_KIND_ICONS, standingDot, useFilterMenu, useGroupFolds, type FilterProperty as FilterPart, type FilterSet,
 } from '../parts';
 import { CalendarGlyph } from '../parts/glyphs';
@@ -173,7 +173,8 @@ function Row({ entry, now, onOpen, keys, selecting, showReopen }: {
       {review && <button type="button" className="factory-work-rules" onClick={openFromClick}>{review}</button>}
     </>}
     chips={[
-      item.work_kind && <WorkKindChip kind={item.work_kind} />,
+      /* The kind and the mode share the first slot, as the step and the Coordinator chip share theirs. */
+      <>{item.work_kind && <WorkKindChip kind={item.work_kind} />}<WorkModeChip mode={item.mode} /></>,
       step,
       asks > 0 && <AttentionChip count={asks} />,
       item.prs.length > 0 && <PrChip prs={item.prs} />,
