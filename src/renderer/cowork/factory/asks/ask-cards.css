@@ -1091,6 +1091,20 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
 .factory-ask-line__controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 10px; min-width: 0; max-width: 100%; outline: none; }
 .factory-ask-line__error { color: var(--danger-text); font-size: 12px; }
 
+/* The line under Plan's sign-off that says the User story changed while Plan
+   worked, so the signed plan replaces that version: at the right, under the
+   buttons it speaks of, on the card, its row, the stage line and Details.
+   Stop here's confirm reads it as one of its lines. */
+.factory-ask__replaces-edit { margin: 0; color: var(--warning-text); font-size: 12.5px; line-height: 1.5; }
+.factory-ask > .factory-ask__replaces-edit { padding: 0 14px 12px; text-align: end; }
+.factory-ask.factory-ask--details > .factory-ask__replaces-edit { padding: 0 16px 12px; background: color-mix(in srgb, var(--bg) 60%, var(--surface)); }
+.factory-ask-row__supplement > .factory-ask__replaces-edit { padding-inline-start: 25px; text-align: end; }
+
+/* A ticket's card whose User story changed under the user's text: what
+   changed, and the two answers that let Create go on. */
+.factory-ask__ticket-behind { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.factory-ask__ticket-behind > p { flex-basis: 100%; margin: 0; color: var(--warning-text); font-size: 12.5px; line-height: 1.5; }
+
 .factory-ask__next-picks-popup .factory-picks-panel__rule {
   width: 100%;
   margin: 2px 0;

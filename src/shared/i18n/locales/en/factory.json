@@ -171,6 +171,8 @@
       "postReview": "Post review"
     },
     "signOffStarts": "Sign off {agent} and start {next}",
+    "replacesEdit": "The User story changed while {agent} worked. Signing off replaces it with the plan, and that version stays in Versions.",
+    "storyUnsaved": "Your edit of the User story isn’t saved, so Cowork sent nothing. Open the User story to see why, then try again.",
     "nextPicks": "{agent}’s picks: {picks}",
     "nextPicksTitle": "{agent}’s picks",
     "stopHere": {
@@ -428,11 +430,16 @@
         "update": "Update the issue"
       },
       "edit": "Edit the draft",
-      "agentDraft": "Use the agent’s draft",
+      "storyText": "Use the User story’s text",
+      "keepMine": "Keep my text",
+      "behind": "The User story changed while you edited, and your text doesn’t have that change. Choose the text for the ticket.",
       "title": "Title",
       "titleLimit": "Use {limit, number} characters or fewer in the title.",
       "description": "Description",
       "descriptionLimit": "Use {limit, number} characters or fewer in the description.",
+      "savesToStory": "An edit of the description saves to the User story.",
+      "replacesStory": "An edit of the description replaces the whole User story.",
+      "storyEmpty": "The User story is empty. Add its text here or on the work item’s page.",
       "status": "Status",
       "relation": "Relation",
       "relations": {
@@ -451,6 +458,7 @@
       "waits": "Creating it in Linear reaches other people, so it needs you in Auto too.",
       "refusals": {
         "linear_changed": "This card is out of date. Choose Not now, then ask the agent to show it again.",
+        "ticket_changed": "This card was out of date, so no ticket was created. If the User story changed, the card now shows its new text: check it, then try again. If nothing changed on the card, choose Not now, then ask the agent to show it again.",
         "linear_text_refused": "Cowork can’t send this text to Linear. Shorten it, or take out anything that looks like a password or a key, then try again."
       }
     },
@@ -636,12 +644,12 @@
       "fileRefused": "Cowork can’t write to this finding’s file. Open the finding to check it."
     },
     "draftRefusals": {
-      "page_file_not_text": "The work item’s description file isn’t valid UTF-8 text, so Sign off can’t add the draft to it. Fix or replace the file, then sign off again.",
-      "page_file_link": "The work item’s description file is a link, so Sign off can’t add the draft to it. Replace the link with the file, then sign off again.",
-      "page_file_too_large": "The work item’s description file is over {limit} MB, so Sign off can’t add the draft to it. Shorten the description, then sign off again.",
-      "invalid_argument": "The work item’s description would be over {limit} MB with the draft added, so Sign off can’t add the draft to it. Shorten the description and sign off again, or send the draft back for a shorter one.",
-      "page_file_unreadable": "Cowork can’t read the work item’s description file, so Sign off can’t add the draft to it. Fix the file’s permissions or replace the file, then sign off again.",
-      "not_found": "This work item has no description page, so Sign off can’t add the draft to it. Copy the draft, then start a new work item with it."
+      "page_file_not_text": "The User story’s file isn’t valid UTF-8 text, so Cowork can’t save this text to it. Fix or replace the file, then try again.",
+      "page_file_link": "The User story’s file is a link, so Cowork can’t save this text to it. Replace the link with the file, then try again.",
+      "page_file_too_large": "The User story’s file is over {limit} MB, so Cowork can’t save this text to it. Shorten the User story, then try again.",
+      "invalid_argument": "With this text, the User story would be over {limit} MB, so Cowork can’t save it. Shorten the text, or send the plan back for a shorter one, then try again.",
+      "page_file_unreadable": "Cowork can’t read the User story’s file, so it can’t save this text there. Fix the file’s permissions or replace the file, then try again.",
+      "not_found": "This work item has no User story, so Cowork can’t save this text. Copy the text, then start a new work item with it."
     },
     "anton": {
       "asks": "Anton asks: {question}",

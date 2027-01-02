@@ -506,12 +506,12 @@ describe("a report.written frame", () => {
       version: 4, concurrent_with: 3, concurrent_actor: 'external', actor_name: 'review-8b2d',
     });
     /* An append to a work item's note, as a coordinator makes, with the fields its data leaves out. */
-    expect(parseReportWritten(frame({ page_id: 'pg_note', report_kind: 'note', version: 2 }))).toEqual({
-      work_item_id: '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f', source: 'mcp', page_id: 'pg_note', report_kind: 'note',
+    expect(parseReportWritten(frame({ page_id: 'pg_note', report_kind: 'user_story', version: 2 }))).toEqual({
+      work_item_id: '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f', source: 'mcp', page_id: 'pg_note', report_kind: 'user_story',
       version: 2, concurrent_with: null, concurrent_actor: null, actor_name: null,
     });
     /* An event stored before events carried versions, on no work item, from a source this build doesn't know. */
-    expect(parseReportWritten(frame({ page_id: 'pg_note', report_kind: 'note', version: null }, { work_item_id: null, source: 'later' })))
+    expect(parseReportWritten(frame({ page_id: 'pg_note', report_kind: 'user_story', version: null }, { work_item_id: null, source: 'later' })))
       .toMatchObject({ work_item_id: null, source: null, version: null });
     /* An actor kind this build doesn't know says only that two saves raced. */
     expect(parseReportWritten(frame({ ...UPDATE, concurrent_actor: 'robot', actor_name: '' })))
@@ -519,7 +519,7 @@ describe("a report.written frame", () => {
   });
 
   it.each([
-    ['data that names no page', frame({ report_kind: 'note', version: 2 })],
+    ['data that names no page', frame({ report_kind: 'user_story', version: 2 })],
     ['a version that is no whole number from 1', frame({ ...UPDATE, version: '4' })],
     ['a raced version that is no whole number from 1', frame({ ...UPDATE, concurrent_with: 0 })],
     ['a work item that is no string', frame(UPDATE, { work_item_id: 42 })],

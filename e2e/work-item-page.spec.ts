@@ -16,7 +16,7 @@ import { buttonRow } from './helpers/button-row';
  * The findings scene, at 4:41:30 PM on Tue 1 Dec 2026: the cards in columns
  * of at least 360px under Overview's document, the agents' rows, one column
  * under 900px of page in the page's own order, what waits on you once
- * nothing waits, and the Details tab's Description card.
+ * nothing waits, and the Details tab's User story card.
  * Each clock is in the page's time zone (the config's).
  */
 
@@ -54,10 +54,13 @@ async function open(page: Page, width: number, height: number, scene = 'findings
   await expect(page.locator('.factory-wi-agent')).toHaveCount(5, { timeout: 20_000 });
   await expect(page.locator('.factory-wi').getByRole('group', { name: 'Findings', exact: true })).toBeVisible();
   await expect(page.locator('.factory-wi__doc')).toContainText('Story');
+  /* The document's diagram draws after its text and changes the document's
+     height, which moves every part under it. */
+  await expect(page.locator('.factory-wi__doc [data-mermaid-source] img')).toHaveJSProperty('complete', true, { timeout: 15_000 });
   await page.evaluate(() => document.fonts.ready);
 }
 
-/* The findings scene on its Details tab, whose Description is a card. */
+/* The findings scene on its Details tab, whose User story is a card. */
 async function openDetails(page: Page, width: number, height: number) {
   await open(page, width, height);
   await page.getByRole('tab', { name: 'Details', exact: true }).click();
@@ -65,7 +68,7 @@ async function openDetails(page: Page, width: number, height: number) {
 }
 
 function descriptionCard(page: Page) {
-  return page.getByRole('tabpanel').getByRole('group', { name: 'Description', exact: true });
+  return page.getByRole('tabpanel').getByRole('group', { name: 'User story', exact: true });
 }
 
 /* A wi- scene on Overview, once its terminal draws, or its chat for a stage
@@ -1138,7 +1141,7 @@ test('keeps each PR link with its state and CI in Properties, even in a narrow c
   expect(rows[2].y).toBeGreaterThanOrEqual(rows[1].y + rows[1].height);
 });
 
-test("edits the Details tab's Description in its card with no Edit or Done, and folds it to its head", async ({ page }) => {
+test("edits the Details tab's User story in its card with no Edit or Done, and folds it to its head", async ({ page }) => {
   await openDetails(page, 1440, 1610);
   const card = descriptionCard(page);
   await expect(card.getByRole('button', { name: /^(Edit|Done|click to edit)$/ })).toHaveCount(0);
@@ -1147,7 +1150,7 @@ test("edits the Details tab's Description in its card with no Edit or Done, and 
   await expect(editor).not.toBeFocused();
   await editor.click();
   await expect(editor).toBeFocused();
-  const fold = card.getByRole('button', { name: 'Description', exact: true });
+  const fold = card.getByRole('button', { name: 'User story', exact: true });
   await fold.click();
   await expect(fold).toHaveAttribute('aria-expanded', 'false');
   await expect(editor).toBeHidden();

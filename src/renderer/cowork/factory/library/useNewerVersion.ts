@@ -13,6 +13,10 @@ export interface UseNewerVersionOptions {
   headVersion: number;
   /* False while the sidecar is unreachable. Nothing lists until it is back. */
   connected: boolean;
+  /* The sidecar refused the draft's save, since a newer version holds text the
+     draft lacks. It lists at once, so the line that offers Show diff and Merge
+     shows beside the refusal. */
+  refused?: boolean;
   /* How often to list while the window is visible. */
   intervalMs?: number;
   /* Activity already loads the list on open, head change and reconnect. */
@@ -54,20 +58,21 @@ function newestOther(versions: readonly PageVersion[], baseVersion: number, ownV
 /*
  * Finds a version someone else saved while the user edits: the page's agent
  * or another agent, an edit outside Cowork, or a version by the user that
- * this edit didn't save. Cowork runs one window, so such a user version comes
- * from one of three places: a Restore in this window, in the edit's own
- * Versions panel or in a pane that shows the page in Read; an Inbox answer to
- * one of the page's questions; or the answer that the sidecar writes back
- * right after this edit's own save, when that save was based on a version
- * older than the answer. Listing the versions also runs the sidecar's
- * outside-change check, which keeps an outside edit as its own version before
- * it answers. The hook lists when it mounts, when the head moves, when the
- * window gains focus or shows again, and every `intervalMs` while the window
- * is visible. It lists nothing while disconnected. Each list aborts the one
- * before it, and a failed list keeps the last answer.
+ * this edit didn't save. Such a user version comes from an action outside this
+ * edit, such as a Restore of an older version, an Inbox answer to one of the
+ * page's questions, or an edit of the User story's text on its Linear ticket's
+ * card. The sidecar may write an answer back only after this edit's own save,
+ * when that save was based on a version older than the answer. Listing the
+ * versions also runs the sidecar's outside-change check, which keeps an
+ * outside edit as its own version before it answers. The hook lists when it
+ * mounts, when the head moves, when a save is refused for a newer version
+ * (`refused`), when the window gains focus or shows again, and every
+ * `intervalMs` while the window is visible. It lists nothing while
+ * disconnected. Each list aborts the one before it, and a failed list keeps
+ * the last answer.
  */
 export function useNewerVersion({
-  pageId, baseVersion, ownVersions, headVersion, connected, intervalMs = INTERVAL_MS, history,
+  pageId, baseVersion, ownVersions, headVersion, connected, refused = false, intervalMs = INTERVAL_MS, history,
 }: UseNewerVersionOptions): NewerVersions {
   const [attempt, retry] = useReducer((n: number) => n + 1, 0);
   const reloadHistory = history?.reload;
@@ -92,7 +97,8 @@ export function useNewerVersion({
     function listWhenVisible() {
       if (isAppVisible()) list();
     }
-    if (!reloadHistory) list();
+    /* Activity's own list misses only a refused save. */
+    if (!reloadHistory || refused) list();
     window.addEventListener('focus', list);
     const unsubscribeVisibility = subscribeAppVisibility(listWhenVisible);
     const timer = setInterval(listWhenVisible, intervalMs);
@@ -102,7 +108,7 @@ export function useNewerVersion({
       window.removeEventListener('focus', list);
       request?.abort();
     };
-  }, [pageId, headVersion, connected, intervalMs, reloadHistory, attempt]);
+  }, [pageId, headVersion, connected, refused, intervalMs, reloadHistory, attempt]);
   const shown = history ? history.versions : listing.pageId === pageId ? listing.versions : null;
   const versions = shown ?? NO_VERSIONS;
   return { newer: newestOther(versions, baseVersion, ownVersions), versions, reload: reloadHistory ?? retry };
