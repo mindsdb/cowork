@@ -1,6 +1,7 @@
 import { useId, useState } from 'react';
 import type { UserTerminalSettings, UserTerminalSettingsChange } from '../../../shared/user-terminal';
 import { useTranslation } from '../../lib/i18n';
+import { host } from '../../platform/host';
 import Button from '../components/ui/Button';
 import Select from '../components/ui/Select';
 import Switch from '../components/ui/Switch';
@@ -83,7 +84,7 @@ export function TerminalSettingsPane() {
           <div className="grid grid-cols-[1fr_340px] items-center py-[13px]">
             <div className="min-w-0">
               <div className="text-[13.5px] font-semibold text-ink">{t('userTerminal.settings.screenReader')}</div>
-              <p id={titleId + '-reader-help'} className="m-0 mt-0.5 text-sm text-ink-3">{t('userTerminal.settings.screenReaderHelp')}</p>
+              <p id={titleId + '-reader-help'} className="m-0 mt-0.5 text-sm text-ink-3">{t(host.isMac() ? 'userTerminal.settings.screenReaderHelpMac' : 'userTerminal.settings.screenReaderHelp')}</p>
             </div>
             <Switch
               className="justify-self-end"

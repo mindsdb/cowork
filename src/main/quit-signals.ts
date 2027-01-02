@@ -44,3 +44,35 @@ export async function installQuitSignalHandlers(
     });
   }
 }
+
+/* Chromium's switch that stops it from ending the app when the graphics
+   process can't start again. Chromium reads it at each failure. */
+const KEEP_WITHOUT_GPU = 'disable-gpu-process-crash-limit';
+export const SESSION_END_WAIT_MS = 2_000;
+
+/* A Linux logout signals every process of the app at once. The process that
+   starts Chromium's helpers ends first, so the graphics process can't start
+   again, and after three tries Chromium ends the app with a crash report,
+   often before the signal above is read. The first failed start turns that
+   limit off. When no signal follows, the limit comes back, so a graphics
+   failure outside a logout ends as it does without this. */
+export function keepAppThroughSessionEnd(
+  app: {
+    on: (event: 'child-process-gone', listener: (event: unknown, details: { type: string; reason: string }) => void) => unknown;
+    commandLine: { hasSwitch: (name: string) => boolean; appendSwitch: (name: string) => void; removeSwitch: (name: string) => void };
+  },
+  platform: NodeJS.Platform = process.platform,
+): void {
+  if (platform !== 'linux' || app.commandLine.hasSwitch(KEEP_WITHOUT_GPU)) return;
+  let held = false;
+  app.on('child-process-gone', (_event, details) => {
+    if (held || details.type !== 'GPU' || details.reason !== 'launch-failed') return;
+    held = true;
+    app.commandLine.appendSwitch(KEEP_WITHOUT_GPU);
+    setTimeout(() => {
+      if (signalled) return;
+      held = false;
+      app.commandLine.removeSwitch(KEEP_WITHOUT_GPU);
+    }, SESSION_END_WAIT_MS);
+  });
+}

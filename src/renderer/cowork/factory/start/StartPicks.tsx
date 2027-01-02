@@ -30,7 +30,7 @@ export const DEFAULT_START_PICK: FactoryStartPick = { model: null, effort: null,
 
 /* The harness menu's entry for a pick. It also keys the entry's label,
    `harnessMenu.<entry>` in the factory catalog. */
-export function startHarnessPath(pick: FactoryStartPick): StartPath {
+export function startHarnessPath(pick: Pick<FactoryStartPick, 'harness' | 'launch_mode'>): StartPath {
   return startPath(pick.harness, pick.launch_mode);
 }
 

@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from 'react';
+import { useId, useRef, type ReactNode } from 'react';
 
 import type { SkillLayerState } from '../../../../shared/factory-contract';
 import Ico from '../../components/Icons';
@@ -158,6 +158,7 @@ export function FactorySkillView({ label, projectId = null, onBack, onEditInSkil
 }
 
 export interface FactorySkillDialogProps extends Omit<FactorySkillViewProps, 'titleId'> {
+  open: boolean;
   onClose: () => void;
 }
 
@@ -165,13 +166,16 @@ export interface FactorySkillDialogProps extends Omit<FactorySkillViewProps, 'ti
    Kinds of work: a reader-sized dialog that takes the place of Project
    settings while it shows, as the provider in FactoryProjectSettings
    arranges. */
-export function FactorySkillDialog({ onClose, ...view }: FactorySkillDialogProps) {
+export function FactorySkillDialog({ open, onClose, onBack, ...view }: FactorySkillDialogProps) {
   const titleId = useId();
+  /* The Project settings that the back link opens take the focus themselves. */
+  const goesBack = useRef(false);
   return (
-    <Modal open onClose={onClose} size="lg" labelledBy={titleId}>
+    <Modal open={open} onClose={onClose} size="lg" labelledBy={titleId} waitsForSignInTab
+      finalFocus={onBack && (() => !goesBack.current)}>
       <ModalHeader onClose={onClose} />
       <ModalBody padding="0" background="var(--bg)">
-        <FactorySkillView {...view} titleId={titleId} />
+        <FactorySkillView {...view} onBack={onBack && (() => { goesBack.current = true; onBack(); })} titleId={titleId} />
       </ModalBody>
     </Modal>
   );

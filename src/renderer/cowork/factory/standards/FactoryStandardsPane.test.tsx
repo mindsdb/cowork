@@ -20,7 +20,7 @@ vi.mock('./standardsApi', async (importOriginal) => ({
 vi.mock('../../../platform/host', () => ({
   getAccessToken: () => Promise.resolve(null),
   onMindsHubCredentialChanged: () => () => {},
-  host: { getApiOrigin: () => 'http://127.0.0.1:26866', pickCodeFolder: vi.fn() },
+  host: { isMac: () => false, getApiOrigin: () => 'http://127.0.0.1:26866', pickCodeFolder: vi.fn() },
 }));
 /* The editor and the diff are CodeMirror views, which their own tests cover. */
 vi.mock('../../components/markdown/LazyMarkdownEditor', () => ({

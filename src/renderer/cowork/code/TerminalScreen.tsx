@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Terminal } from '@xterm/xterm';
 import type { TerminalSize } from '../../../shared/factory-launch';
+import { shortcutKey } from '../../../shared/letter-key';
 import {
   codingApi,
   openCodingTerminalStream,
@@ -17,6 +18,7 @@ import {
   type TerminalViewChunk,
 } from '../terminal/TerminalView';
 import { isFactoryField } from '../factory/keys/factoryKeys';
+import { usesMacShortcuts } from '../lib/shortcutLabel';
 import i18n from '../../lib/i18n';
 
 
@@ -71,7 +73,8 @@ function isFirstView(terminalId: string, page: TerminalPage): boolean {
 /* Cmd+C or Ctrl+C copies a selection, on every platform. Every other key goes
    to the shell, Ctrl+C with nothing selected included. */
 function codeTerminalKeyAction(event: TerminalKey, hasSelection: boolean): TerminalKeyAction {
-  return (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'c' && hasSelection ? 'copy' : 'terminal';
+  const key = usesMacShortcuts() ? event.key.toLowerCase() : shortcutKey(event);
+  return (event.metaKey || event.ctrlKey) && key === 'c' && hasSelection ? 'copy' : 'terminal';
 }
 
 

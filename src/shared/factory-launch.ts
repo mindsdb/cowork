@@ -699,11 +699,12 @@ export interface TerminalPage {
   readonly exitCode: number | null;
 }
 
-/* Where hosted agents run: Apple silicon Macs. The preload's
-   supportsHostedClaude tells the window, and desktop main answers the
-   permission read only here. */
+/* Where terminal tabs run, an agent's and the user's own: Macs with Apple
+   silicon, and Linux on x64 and arm64. The preload's supportsHostedClaude and
+   userTerminal tell the window, and desktop main answers the permission read
+   only here. */
 export function hostedAgentsRun(platform: string, arch: string): boolean {
-  return platform === 'darwin' && arch === 'arm64';
+  return (platform === 'darwin' && arch === 'arm64') || (platform === 'linux' && (arch === 'x64' || arch === 'arm64'));
 }
 
 /* The preload's `factoryLaunch` member. Every call answers only the main
@@ -931,6 +932,6 @@ export type LibraryFolderConfigRefusal = Extract<LibraryFolderRefusal, 'library_
 
 export interface FactoryMemoryReading {
   readonly level: MemoryLevel;
-  /** The amount of swap in use with the unit sysctl reported, such as 512.00M. */
+  /** The amount of swap in use with its unit, such as 512.00M. */
   readonly swap: string;
 }

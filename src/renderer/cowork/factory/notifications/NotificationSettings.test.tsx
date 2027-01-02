@@ -4,7 +4,8 @@ import { describe, expect, it, vi } from 'vitest';
 import type { FactoryNotificationPreferenceState } from '../../../../shared/factory-notification-bridge';
 import { NotificationSettings } from './NotificationSettings';
 
-vi.mock('../../../platform/host', () => ({ host: { factoryNotifications: null } }));
+const isMac = vi.hoisted(() => vi.fn(() => true));
+vi.mock('../../../platform/host', () => ({ host: { factoryNotifications: null, isMac } }));
 
 const defaults: FactoryNotificationPreferenceState = {
   scope: 'first', values: { asks: true, failures: true, notes: true, parts: true, badge: true },
@@ -20,6 +21,20 @@ function bridge() {
 }
 
 describe('Settings › Factory › Notifications', () => {
+  it('names macOS Focus on a Mac, and the computer’s Do Not Disturb with no Dock icon card elsewhere', async () => {
+    const mac = render(<NotificationSettings bridge={bridge()} />);
+    expect(await screen.findByRole('group', { name: 'Dock icon' })).toBeInTheDocument();
+    expect(screen.getByText('Only when the Cowork window isn’t in front. macOS Focus still decides what shows.')).toBeInTheDocument();
+    mac.unmount();
+    isMac.mockReturnValue(false);
+    try {
+      render(<NotificationSettings bridge={bridge()} />);
+      expect(await screen.findAllByRole('switch')).toHaveLength(4);
+      expect(screen.getByText('Only when the Cowork window isn’t in front. Your computer’s Do Not Disturb still decides what shows.')).toBeInTheDocument();
+      expect(screen.queryByRole('group', { name: 'Dock icon' })).toBeNull();
+    } finally { isMac.mockReturnValue(true); }
+  });
+
   it('shows five labeled switches in order and preserves keyboard focus and independent choices on save', async () => {
     const service = bridge();
     const user = userEvent.setup();

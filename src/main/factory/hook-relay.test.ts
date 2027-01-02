@@ -1,6 +1,6 @@
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { createConnection, createServer as createSocketServer, type Socket } from 'node:net';
 import { dirname, join } from 'node:path';
@@ -11,6 +11,7 @@ import {
 } from './hook-relay';
 import { CODEX_HOOK_EVENTS, codexShellHookCommand } from './codex-args';
 import { plainFormReason, UNCHECKED_DENY } from './codex-shell-check';
+import { PACKAGED_HOOK_SWITCH, LINUX_HOOK_SWITCHES, packagedHookArgs } from '../../shared/factory-launch-checks';
 import { type ClaudeHookSeen, type HookRunEnd, MAX_HOOK_BYTES, OBSERVATION_DEADLINE_MS, PLAN_STOP_DEADLINE_MS, PLAN_STOP_TOOL } from './cowork-hook';
 import { installCodexShellHelper, installHookShim, installSendGateHelper } from './hook-shim';
 import { createRedirectCounter } from './redirects';
@@ -67,11 +68,17 @@ async function response(socket: Socket): Promise<string> {
 /* What the relay writes back for a frame it reads: the marker, then the hook's answer. */
 const ACCEPTED = HOOK_FRAME_MARKER.toString('latin1');
 
+/* How this system compiles its native client, as scripts/build-factory-hook-client.sh does. */
+const scripts = join(__dirname, '../../../scripts');
+const NATIVE_CLIENT = process.platform === 'darwin'
+  ? { check: ['xcrun', '--find', 'clang'], build: ['xcrun', 'clang', '-O2', '-Wall', '-Wextra', '-Werror', '-fobjc-arc', '-framework', 'Foundation', join(scripts, 'factory-hook-relay-client.m')] }
+  : { check: ['cc', '--version'], build: ['cc', '-O2', '-Wall', '-Wextra', '-Werror', join(scripts, 'factory-hook-relay-client-linux.c')] };
+
 /* Why the compiled client's tests skip, or null when this host builds it. */
 function noCompiler(): string | null {
-  if (process.platform !== 'darwin') return 'the native client is macOS only (getpeereid, kqueue)';
-  const found = spawnSync('xcrun', ['--find', 'clang'], { stdio: 'ignore' });
-  return found.status === 0 ? null : 'no clang: xcrun --find clang failed';
+  if (process.platform !== 'darwin' && process.platform !== 'linux') return 'the native client is for macOS and Linux';
+  const [command, ...args] = NATIVE_CLIENT.check;
+  return spawnSync(command, args, { stdio: 'ignore' }).status === 0 ? null : `no C compiler: ${NATIVE_CLIENT.check.join(' ')} failed`;
 }
 const compilerMissing = noCompiler();
 
@@ -87,7 +94,7 @@ interface ClientRun {
 
 /* Runs the compiled client as cowork-hook's shim does, with `body` on its
    stdin and, for a Codex hook, `credential` on its fd 3. */
-async function runClient(client: string, args: string[], body: string, env: NodeJS.ProcessEnv = {}, credential?: string): Promise<ClientRun> {
+async function runClient(client: string, args: string[], body: string | Buffer, env: NodeJS.ProcessEnv = {}, credential?: string): Promise<ClientRun> {
   const child = spawn(client, args, { env, stdio: credential === undefined ? ['pipe', 'pipe', 'pipe'] : ['pipe', 'pipe', 'pipe', 'pipe'] });
   if (credential !== undefined) (child.stdio[3] as NodeJS.WritableStream).end(credential);
   const out: Buffer[] = [];
@@ -114,10 +121,10 @@ describe.skipIf(process.platform === 'win32')('the checkout Electron hook relay'
     tools = mkdtempSync('/tmp/cw-relay-tools-');
     peerChecker = join(tools, 'hook-relay-client');
     if (!compilerMissing) {
-      execFileSync('xcrun', ['clang', '-O2', '-fobjc-arc', '-framework', 'Foundation',
-        join(__dirname, '../../../scripts/factory-hook-relay-client.m'), '-o', peerChecker]);
+      const [command, ...args] = NATIVE_CLIENT.build;
+      execFileSync(command, [...args, '-o', peerChecker]);
     } else {
-      // The macOS native client uses getpeereid. Exercise framing on hosts that can't build it.
+      // Exercise framing on hosts that can't build the client.
       writeFileSync(peerChecker, `#!/bin/sh\nexit ${42 + HOOK_FRAME_MARKER[3]}\n`, { mode: 0o700 });
     }
   }, 30_000);
@@ -503,9 +510,13 @@ describe.skipIf(process.platform === 'win32')('the checkout Electron hook relay'
         return { run, took: performance.now() - start };
       };
       try {
-        const [plan, other] = await Promise.all([timed(postToolUse('ExitPlanMode')), timed(postToolUse('Bash'))]);
-        expect(plan.run).toMatchObject({ stdout: stop, code: 0 });
-        expect(plan.took).toBeGreaterThan(3_000);
+        const [plan, escaped, other] = await Promise.all([
+          timed(postToolUse('ExitPlanMode')), timed(postToolUse('ExitPlanMode').replace('ExitPlan', '\\u0045xitPlan')), timed(postToolUse('Bash')),
+        ]);
+        for (const waited of [plan, escaped]) {
+          expect(waited.run).toMatchObject({ stdout: stop, code: 0 });
+          expect(waited.took).toBeGreaterThan(3_000);
+        }
         expect(other.run).toMatchObject({ stdout: '', code: 0 });
         expect(other.took).toBeGreaterThanOrEqual(2_400);
         expect(other.took).toBeLessThan(3_000);
@@ -516,10 +527,10 @@ describe.skipIf(process.platform === 'win32')('the checkout Electron hook relay'
     }, 15_000);
 
     it("waits as long as cowork-hook.ts's deadlines", () => {
-      const source = readFileSync(join(__dirname, '../../../scripts/factory-hook-relay-client.m'), 'utf8');
+      const source = readFileSync(join(scripts, 'factory-hook-relay-client.h'), 'utf8');
       expect(/\bObservationMs = (\d+)/.exec(source)?.[1]).toBe(String(OBSERVATION_DEADLINE_MS));
       expect(/\bPlanStopMs = (\d+)/.exec(source)?.[1]).toBe(String(PLAN_STOP_DEADLINE_MS));
-      expect(source).toContain(`[tool isEqualToString:@"${PLAN_STOP_TOOL}"]`);
+      expect(source).toContain(`field_is(&names->tool, "${PLAN_STOP_TOOL}")`);
     });
 
     it('runs the hook cold with its whole body when the warm relay refuses the frame', async ctx => {
@@ -547,6 +558,7 @@ describe.skipIf(process.platform === 'win32')('the checkout Electron hook relay'
       const older = join(home, 'older');
       mkdirSync(older, { mode: 0o700 });
       const server = createSocketServer(socket => {
+        socket.on('error', () => socket.destroy());
         socket.once('data', () => socket.destroy());
       });
       server.listen(join(older, 'hook.relay'));
@@ -565,6 +577,7 @@ describe.skipIf(process.platform === 'win32')('the checkout Electron hook relay'
       const other = join(home, 'other-relay');
       mkdirSync(other, { mode: 0o700 });
       const server = createSocketServer(socket => {
+        socket.on('error', () => socket.destroy());
         socket.once('data', () => socket.end('{"x":1}'));
       });
       server.listen(join(other, 'hook.relay'));
@@ -578,9 +591,215 @@ describe.skipIf(process.platform === 'win32')('the checkout Electron hook relay'
       }
     });
 
+    /* Neither system queues a connection past the listener's backlog: macOS
+       refuses it, and Linux answers EAGAIN. The relay then holds none of the
+       hook, so the hook runs cold. */
+    it("runs the hook cold when the relay's queue is full", async ctx => {
+      if (compilerMissing) ctx.skip(compilerMissing);
+      const full = join(home, 'full-relay');
+      mkdirSync(full, { mode: 0o700 });
+      const socketPath = join(full, 'hook.relay');
+      const stalled = spawn(process.execPath, ['-e', `require('node:net').createServer().listen({ path: process.argv[1], backlog: 1 }, () => {
+        require('node:fs').writeSync(1, 'listening');
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0);
+      })`, socketPath], { stdio: ['ignore', 'pipe', 'ignore'] });
+      const queued: Socket[] = [];
+      try {
+        await once(stalled.stdout, 'data');
+        for (let i = 0; i < 4; i++) {
+          const socket = createConnection(socketPath);
+          queued.push(socket);
+          await new Promise(resolve => socket.once('connect', resolve).once('error', resolve));
+        }
+        expect(await runClient(peerChecker, args(socketPath), body)).toMatchObject({ stdout: '', code: 0 });
+        expect(readFileSync(join(coldOut, 'stdin'), 'utf8')).toBe(body);
+      } finally {
+        stalled.kill('SIGKILL');
+        for (const socket of queued) socket.destroy();
+      }
+    });
+
+    /* A packaged app's cold command, which the client passes on whole, so
+       the app takes it as a hook. */
+    it("runs a packaged app's hook cold with its switches and the installing desktop's home", async ctx => {
+      if (compilerMissing) ctx.skip(compilerMissing);
+      await relay.stop();
+      const switches = process.platform === 'linux' ? LINUX_HOOK_SWITCHES : [];
+      const packaged = [relay.socketPath, cold, PACKAGED_HOOK_SWITCH, ...switches, 'claude', folder];
+      expect(await runClient(peerChecker, packaged, body, { HOME: home, NODE_OPTIONS: 'fixture' })).toMatchObject({ code: 0, writeError: null });
+      expect(readFileSync(join(coldOut, 'stdin'), 'utf8')).toBe(body);
+      const coldArgs = readFileSync(join(coldOut, 'args'), 'utf8').trimEnd().split(' ');
+      expect(packagedHookArgs([cold, ...coldArgs], process.platform)).toEqual(['claude', folder]);
+      const env = readFileSync(join(coldOut, 'env'), 'utf8');
+      expect(env).toContain(`HOME=${home}\n`);
+      expect(env).not.toMatch(/ELECTRON_RUN_AS_NODE|NODE_OPTIONS/);
+    });
+
+    it('runs nothing for a command of another shape', async ctx => {
+      if (compilerMissing) ctx.skip(compilerMissing);
+      await relay.stop();
+      const switches = process.platform === 'linux' ? LINUX_HOOK_SWITCHES : [];
+      const socket = relay.socketPath;
+      for (const wrong of [
+        [socket, cold, PACKAGED_HOOK_SWITCH, ...switches, '--another', 'claude', folder],
+        [socket, cold, PACKAGED_HOOK_SWITCH, ...switches, 'claude'],
+        [socket, cold, '/helper/cowork-hook.js', ...LINUX_HOOK_SWITCHES, 'claude', folder],
+        [socket, cold, '--another', 'claude', folder],
+        [socket, 'electron', '/helper/cowork-hook.js', 'claude', folder],
+        [socket, cold, '/helper/cowork-hook.js', 'other', folder],
+        [socket, cold, '/helper/cowork-hook.js', 'claude', 'folder'],
+        [socket, cold, '/helper/cowork-hook.js', 'claude', '/' + 'x'.repeat(4096)],
+      ]) {
+        expect(await runClient(peerChecker, wrong, '', { HOME: home }), wrong.join(' ')).toMatchObject({ stdout: '', stderr: '', code: 0 });
+      }
+      expect(existsSync(join(coldOut, 'args'))).toBe(false);
+    });
+
+    /* Claude Code closes its end of a PermissionRequest's stdout as the user
+       answers in the tab, which cancels the ask. Its stdout is a socket when
+       Node makes it and a pipe when a shell does. */
+    describe.skipIf(compilerMissing !== null)("with a PermissionRequest whose stdout's reader goes away", () => {
+      async function cancels(start: () => ReturnType<typeof spawn>, leave: (child: ReturnType<typeof spawn>) => void): Promise<void> {
+        await relay.stop();
+        const ends: Array<Promise<HookRunEnd>> = [];
+        relay = await startHookRelay(home, peerChecker, (_sessionId, _hook, end) => { ends.push(end); });
+        const held = once(sidecar, 'request');
+        const child = start();
+        const closed = once(child, 'close');
+        child.stdin!.on('error', () => undefined);
+        child.stdin!.write(body); // No end: the reader alone ends the wait.
+        child.stdin!.end();
+        await held;
+        /* The hook waits while its reader stays. */
+        await new Promise(resolve => setTimeout(resolve, 200));
+        expect(child.exitCode).toBeNull();
+        leave(child);
+        await closed;
+        expect(await ends[0]).toBe('cancelled');
+        expect(existsSync(join(coldOut, 'stdin'))).toBe(false);
+      }
+
+      it('cancels the ask for a socket', async () => {
+        await cancels(
+          () => spawn(peerChecker, args(relay.socketPath), { env: {}, stdio: ['pipe', 'pipe', 'ignore'] }),
+          child => child.stdout!.destroy(),
+        );
+      });
+
+      it('cancels the ask for a pipe', async () => {
+        /* The shell's reader goes once its own stdin, fd 4 here, ends. */
+        await cancels(
+          () => spawn('/bin/sh', ['-c', '"$0" "$@" | /bin/cat <&4 >/dev/null', peerChecker, ...args(relay.socketPath)],
+            { env: {}, stdio: ['pipe', 'ignore', 'ignore', 'ignore', 'pipe'] }),
+          child => (child.stdio[4] as NodeJS.WritableStream).end(),
+        );
+      });
+    });
+
+    /* What the client reads of its input: `prints` for a PermissionRequest,
+       whose answer it prints, `forwards` for an input that names another
+       event, and `drops` for one that is no JSON object with an event, which
+       reaches no relay and runs nothing cold. */
+    describe.skipIf(compilerMissing !== null)('reading its input', () => {
+      const answer = '{"read":true}';
+      const nested = (arrays: number) => '{"hook_event_name":"PermissionRequest","x":' + '['.repeat(arrays) + ']'.repeat(arrays) + '}';
+      const withValue = (json: string) => `{"hook_event_name":"PermissionRequest","x":${json}}`;
+      let frames: number;
+      let server: ReturnType<typeof createSocketServer>;
+      let socketPath: string;
+
+      beforeEach(async () => {
+        frames = 0;
+        const folder = join(home, 'reading-relay');
+        mkdirSync(folder, { mode: 0o700 });
+        socketPath = join(folder, 'hook.relay');
+        server = createSocketServer(socket => {
+          socket.on('error', () => socket.destroy());
+          socket.once('data', () => {
+            frames += 1;
+            socket.resume();
+            socket.end(Buffer.concat([HOOK_FRAME_MARKER, Buffer.from(answer)]));
+          });
+        });
+        server.listen(socketPath);
+        await once(server, 'listening');
+      });
+      afterEach(() => { server.close(); });
+
+      async function reads(input: string | Buffer): Promise<'prints' | 'forwards' | 'drops'> {
+        const before = frames;
+        const run = await runClient(peerChecker, args(socketPath), input);
+        expect(run).toMatchObject({ stderr: '', code: 0 });
+        expect(existsSync(join(coldOut, 'stdin'))).toBe(false);
+        if (frames === before) return 'drops';
+        return run.stdout === answer ? 'prints' : 'forwards';
+      }
+
+      it.each<[string, string | Buffer, 'prints' | 'forwards' | 'drops']>([
+        ['white space around every part', ' \t\r\n{ "hook_event_name" : "PermissionRequest" , "x" : [ 1 , { } , [ ] ] } \n', 'prints'],
+        ['escapes in the key and the value', '{"hook\\u005Fevent_name":"\\u0050ermission\\u0052equest"}', 'prints'],
+        ['every escape', withValue('"\\"\\\\\\/\\b\\f\\n\\r\\t\\u00fF\\ud83d\\ude00"'), 'prints'],
+        ['raw characters of each UTF-8 length', withValue('"\u007f\u00e9\u20ac\ufeff\u{1f600}"'), 'prints'],
+        ['each kind of value', withValue('[true,false,null,"",0,-0,10,0.5,-1.25e+10,1E-3,{"a":{"b":[]}}]'), 'prints'],
+        ['a string far past a name', withValue(JSON.stringify('x'.repeat(1024 * 1024))), 'prints'],
+        ['the name in a nested object', '{"x":{"hook_event_name":"Stop"},"hook_event_name":"PermissionRequest"}', 'prints'],
+        ['the first of two events', '{"hook_event_name":"PermissionRequest","hook_event_name":"Stop"}', 'prints'],
+        ['the second of two events', '{"hook_event_name":"Stop","hook_event_name":"PermissionRequest"}', 'forwards'],
+        ['a string after an event that is none', '{"hook_event_name":1,"hook_event_name":"PermissionRequest"}', 'drops'],
+        ['the deepest nesting', nested(512), 'prints'],
+        ['a deeper nesting', nested(513), 'drops'],
+        ['a nesting that would fill the stack', '{"x":' + '['.repeat(2_000_000), 'drops'],
+        ['an event with a NUL past the name', '{"hook_event_name":"PermissionRequest\\u0000"}', 'forwards'],
+        ['an event cut short', '{"hook_event_name":"PermissionReques"}', 'forwards'],
+        ['a long event', JSON.stringify({ hook_event_name: 'PermissionRequest'.repeat(1000) }), 'forwards'],
+        ['an empty event', '{"hook_event_name":""}', 'forwards'],
+        ['a key with a NUL past the name', '{"hook_event_name\\u0000":"PermissionRequest"}', 'drops'],
+        ['only a nested event', '{"x":{"hook_event_name":"PermissionRequest"}}', 'drops'],
+        ['an array', '[{"hook_event_name":"PermissionRequest"}]', 'drops'],
+        ['an empty object', '{}', 'drops'],
+        ['no input', '', 'drops'],
+        ['only white space', ' \n', 'drops'],
+        ['text after the object', '{"hook_event_name":"PermissionRequest"}x', 'drops'],
+        ['a NUL after the object', '{"hook_event_name":"PermissionRequest"}\0', 'drops'],
+        ['an object cut short', '{"hook_event_name":"PermissionRequest"', 'drops'],
+        ['a string cut short', '{"hook_event_name":"PermissionRequest', 'drops'],
+        ['an escape cut short', '{"hook_event_name":"PermissionRequest\\', 'drops'],
+        ['a hex escape cut short', '{"hook_event_name":"\\u00', 'drops'],
+        ['an unknown escape', withValue('"\\x"'), 'drops'],
+        ['a hex escape with another letter', withValue('"\\u00g0"'), 'drops'],
+        ['a raw line break in a string', withValue('"a\nb"'), 'drops'],
+        ['a raw NUL in a string', withValue('"a\0b"'), 'drops'],
+        ['a leading zero', withValue('01'), 'drops'],
+        ['a bare minus sign', withValue('-'), 'drops'],
+        ['a point with no digit', withValue('1.'), 'drops'],
+        ['an exponent with no digit', withValue('1e+'), 'drops'],
+        ['a plus sign', withValue('+1'), 'drops'],
+        ['a word cut short', withValue('tru'), 'drops'],
+        ['a key with no quotes', '{hook_event_name:"PermissionRequest"}', 'drops'],
+        ['a missing colon', '{"hook_event_name" "PermissionRequest"}', 'drops'],
+        ['another kind of space', '\f{"hook_event_name":"PermissionRequest"}', 'drops'],
+        ['a byte that is no UTF-8', Buffer.from(withValue('"\xff"'), 'latin1'), 'drops'],
+        ['a character in more bytes than it takes', Buffer.from(withValue('"\xc0\xaf"'), 'latin1'), 'drops'],
+        ['a surrogate as UTF-8', Buffer.from(withValue('"\xed\xa0\x80"'), 'latin1'), 'drops'],
+        ['a code past the last character', Buffer.from(withValue('"\xf4\x90\x80\x80"'), 'latin1'), 'drops'],
+        ['a character cut short', Buffer.from(withValue('"\xe2\x82"'), 'latin1'), 'drops'],
+      ])('handles %s', async (_case, input, outcome) => {
+        expect(await reads(input)).toBe(outcome);
+      });
+
+      /* NSJSONSerialization refuses these valid values, and the Linux
+         client's own reader takes them as JSON.parse does. */
+      it.skipIf(process.platform !== 'linux').each([
+        ['half a surrogate pair, as JSON.stringify writes one', withValue(JSON.stringify('cut \ud83d'))],
+        ['two halves of the wrong order', withValue('"\\ude00\\ud83d"')],
+        ['a number past a double', withValue('1e400')],
+      ])('takes %s', async (_case, input) => {
+        expect(await reads(input)).toBe('prints');
+      });
+    });
+
     /* A Codex hook: `codex` and the account's factory folder, with the hook
        credential on fd 3, as cowork-hook's shim runs the client. */
-    /* Every case runs the compiled client, which only macOS builds. */
     describe.skipIf(compilerMissing !== null)('with a Codex hook', () => {
       let codexCold: string;
       const codexArgs = (socketPath: string) => [socketPath, codexCold, '/helper/cowork-hook.js', 'codex', join(home, 'factory')];
@@ -667,6 +886,7 @@ describe.skipIf(process.platform === 'win32')('the checkout Electron hook relay'
         mkdirSync(other, { mode: 0o700 });
         const answer = JSON.stringify({ continue: false, hookSpecificOutput: { hookEventName: kind, additionalContext: 'fixture context' } });
         const server = createSocketServer(socket => {
+          socket.on('error', () => socket.destroy());
           socket.once('data', () => socket.end(Buffer.concat([HOOK_FRAME_MARKER, Buffer.from(answer)])));
         });
         server.listen(join(other, 'hook.relay'));
@@ -708,7 +928,8 @@ describe.skipIf(process.platform === 'win32')('the checkout Electron hook relay'
       await relay.stop();
       installHookShim(home);
       for (const name of ['NODE_DEBUG', 'NODE_DEBUG_NATIVE', 'NODE_OPTIONS', 'NODE_REPL_EXTERNAL_MODULE', 'NODE_V8_COVERAGE',
-        'ELECTRON_ENABLE_LOGGING', 'ELECTRON_LOG_FILE', 'DYLD_INSERT_LIBRARIES', 'DYLD_LIBRARY_PATH', 'DYLD_FRAMEWORK_PATH']) {
+        'ELECTRON_ENABLE_LOGGING', 'ELECTRON_LOG_FILE', 'DYLD_INSERT_LIBRARIES', 'DYLD_LIBRARY_PATH', 'DYLD_FRAMEWORK_PATH',
+        'LD_PRELOAD', 'LD_LIBRARY_PATH', 'LD_AUDIT']) {
         vi.stubEnv(name, '');
       }
       process.execArgv = [];
@@ -740,6 +961,21 @@ describe.skipIf(process.platform === 'win32')('the checkout Electron hook relay'
         { event: 'factory_hook_relay_cold_stale_client', log_level: 'WARNING', logger: 'main.factory.hook-relay' },
       ].map((line) => expect.objectContaining(line)));
     });
+
+    it("takes a checkout's client built under a umask that lets the group write", async ctx => {
+      if (compilerMissing) ctx.skip(compilerMissing);
+      const checkout = join(home, 'checkout');
+      const scripts = join(__dirname, '../../../scripts');
+      for (const name of readdirSync(scripts).filter(file => /^(build-factory-hook-client|factory-(hook-relay-client|writer-session))/.test(file))) {
+        cpSync(join(scripts, name), join(checkout, 'scripts', name));
+      }
+      execFileSync('/bin/sh', ['-c', 'umask 002; exec sh scripts/build-factory-hook-client.sh'], { cwd: checkout });
+      const client = join(checkout, 'dist', 'main', 'main', 'factory', 'hook-relay-client');
+      const warm = await installWarmHookShim(home, undefined, client);
+      expect(coldWarnings(warn)).toEqual([]);
+      expect(warm).toBeDefined();
+      await warm?.stop();
+    }, 30_000);
 
     it('names a missing client as the cause', async () => {
       expect(await installWarmHookShim(home, undefined, join(home, 'no-client'))).toBeUndefined();
@@ -1090,6 +1326,9 @@ it('keeps hook credentials in isolated Electron when desktop main has Node instr
   expect(canHostHookRelay({ PATH: '/bin', NODE_ENV: 'production' }, ['--max-old-space-size=2048'])).toBe(true);
   expect(canHostHookRelay({ NODE_DEBUG: 'http' }, [])).toBe(false);
   expect(canHostHookRelay({ NODE_OPTIONS: '--require=instrumentation' }, [])).toBe(false);
+  for (const name of ['DYLD_INSERT_LIBRARIES', 'LD_PRELOAD', 'LD_LIBRARY_PATH', 'LD_AUDIT']) {
+    expect(canHostHookRelay({ [name]: '/tmp/fixture' }, []), name).toBe(false);
+  }
   expect(canHostHookRelay({}, ['--inspect'])).toBe(false);
   expect(canHostHookRelay({}, [], ['electron', '--remote-debugging-port=9222'])).toBe(false);
   expect(canHostHookRelay({}, [], ['electron', '-log-net-log=/tmp/fixture'])).toBe(false);

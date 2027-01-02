@@ -51,6 +51,16 @@ function opening(id: string, fields: Partial<FactoryAsk>): FactoryAsk {
     opened_seq: 15, storeEpoch: 1, opened_at: minutesAgo(1), repeatedly_asking: params.has('repeated'), ...fields });
 }
 
+/* Sub-issues that wait for the go: a full card, in the Chat or under the stage row. */
+function subIssues(): FactoryAsk {
+  return opening('sub-issues', { kind: 'reaches_people', source: 'sidecar', answerable_in: ['inbox'],
+    summary: 'Sub-issues of NW-128 · Add retry to the sync job', linear_write: {
+      kind: 'sub_issues', parent: 'NW-128', priority: 1, team_name: 'Northwind', team: 'ENG',
+      parts: ['Retry the fetch with backoff', 'Make the row write safe to repeat', 'Log each retry with its wait']
+        .map((part, index) => ({ label: ['a', 'b', 'c'][index], title: part, description: 'Changes the sync worker for NW-128.' })),
+    } });
+}
+
 function sceneAsks(): FactoryAsk[] {
   switch (scene) {
     case 'ticket':
@@ -60,12 +70,9 @@ function sceneAsks(): FactoryAsk[] {
           next_pick: { harness: 'claude_code', launch_mode: 'own_login', model: 'claude-opus-5-5', effort: 'high', ultracode: false },
         } } })];
     case 'sub-issues':
-      return [opening('sub-issues', { kind: 'reaches_people', source: 'sidecar', answerable_in: ['inbox'],
-        summary: 'Sub-issues of NW-128 · Add retry to the sync job', linear_write: {
-          kind: 'sub_issues', parent: 'NW-128', priority: 1, team_name: 'Northwind', team: 'ENG',
-          parts: ['Retry the fetch with backoff', 'Make the row write safe to repeat', 'Log each retry with its wait']
-            .map((part, index) => ({ label: ['a', 'b', 'c'][index], title: part, description: 'Changes the sync worker for NW-128.' })),
-        } })];
+      return [subIssues()];
+    case 'stage-card':
+      return [opening('question', { kind: 'question', source: 'hook', summary: 'Which branch?', opened_seq: 16 }), subIssues()];
     case 'terminal':
       return [opening('terminal', { kind: 'sign_off', source: 'sidecar', summary: 'Build added the retries and covered them with tests.',
         handoff: { kind: 'sign_off', flow_agent: 'build', report_written: true,
@@ -106,7 +113,7 @@ export function AskPage() {
   const asks = sceneAsks();
   const state = snapshot({ sessions: [member], work_items: [item], open_asks: asks });
   const entries = buildEntries(state);
-  if (scene === 'repeated' || scene === 'refusal' || params.has('repeated')) {
+  if (scene === 'repeated' || scene === 'refusal' || scene === 'stage-card' || params.has('repeated')) {
     return <div style={{ minHeight: 470, padding: 18 }}>
       <WorkItemStageRow agent={member} entry={entries[0]} events={[]} live
         answers={<FactoryAskCards layout="rows" asks={asks} onAnswer={answer} onOpenAgent={nothing} onOpenTerminal={nothing}

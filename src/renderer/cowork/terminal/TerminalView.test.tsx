@@ -50,6 +50,8 @@ vi.mock('@xterm/xterm', () => ({
     textarea: HTMLTextAreaElement | undefined;
     keyHandler: KeyHandler | null = null;
     dataHandler: ((data: string) => void) | null = null;
+    /* Like xterm, it sends nothing for the key after a lone AltGr. */
+    dropsNextKey = false;
     constructor(options: Record<string, unknown>) {
       if (xterm.failToOpen) throw new Error('xterm failed to load');
       this.options = { ...options };
@@ -64,6 +66,9 @@ vi.mock('@xterm/xterm', () => ({
       this.textarea = textarea;
       textarea.addEventListener('keydown', (event) => {
         if (!this.keyHandler?.(event)) return;
+        const dropped = this.dropsNextKey;
+        this.dropsNextKey = event.key === 'AltGraph';
+        if (dropped) return;
         const data = KEY_DATA[event.key] ?? (event.key.length === 1 ? event.key : '');
         if (data) this.dataHandler?.(data);
       });
@@ -86,6 +91,7 @@ vi.mock('@xterm/xterm', () => ({
       this.dataHandler = handler;
       xterm.onData = handler;
     }
+    input(data: string) { this.dataHandler?.(data); }
     hasSelection() { return xterm.selection !== ''; }
     getSelection() { return xterm.selection; }
     /* Like xterm, it parses a write later, answers a cursor position query
@@ -147,12 +153,14 @@ function source(initial: TerminalPage) {
 }
 
 function key(init: Partial<KeyboardEvent> & { key: string }): KeyboardEvent {
-  return { type: 'keydown', metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, preventDefault: vi.fn(), stopPropagation: vi.fn(), ...init } as unknown as KeyboardEvent;
+  return { type: 'keydown', code: '', metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, preventDefault: vi.fn(), stopPropagation: vi.fn(), ...init } as unknown as KeyboardEvent;
 }
 
 /* Presses a key in the terminal's textarea, as the browser does. */
 function press(view: { container: HTMLElement }, init: KeyboardEventInit & { key: string }): KeyboardEvent {
   const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init });
+  /* happy-dom reads AltGraph from altKey, which AltGr leaves false. */
+  if (init.modifierAltGraph) vi.spyOn(event, 'getModifierState').mockImplementation(name => name === 'AltGraph');
   view.container.querySelector('.screen textarea')!.dispatchEvent(event);
   return event;
 }
@@ -181,6 +189,8 @@ async function renderSplit(terminal: TerminalSource) {
 }
 
 beforeEach(() => {
+  /* The keys below are a Mac's, unless a test says otherwise. */
+  vi.spyOn(host, 'isMac').mockReturnValue(true);
   xterm.written = [];
   xterm.drawn = [];
   xterm.strings.promptLabel = '';
@@ -228,6 +238,33 @@ describe('terminalKeyAction, both ways', () => {
     ['Enter', { key: 'Enter' }],
   ] as const)('%s stays in the terminal', (_name, init) => {
     expect(terminalKeyAction(key(init), false)).toBe('terminal');
+  });
+
+  it.each([
+    ['Ctrl+Shift+C copies a selection', { key: 'C', ctrlKey: true, shiftKey: true }, true, 'copy'],
+    ['Ctrl+Shift+C with nothing selected', { key: 'C', ctrlKey: true, shiftKey: true }, false, 'terminal'],
+    ['Ctrl+C interrupts even with a selection', { key: 'c', ctrlKey: true }, true, 'terminal'],
+    ['Ctrl+Shift+Esc leaves', { key: 'Escape', ctrlKey: true, shiftKey: true }, false, 'leave'],
+    ['Esc reaches the shell', { key: 'Escape' }, false, 'terminal'],
+    ['Ctrl+Esc reaches the shell', { key: 'Escape', ctrlKey: true }, false, 'terminal'],
+    ['Ctrl+Alt+Shift+C, which AltGr types', { key: 'C', ctrlKey: true, altKey: true, shiftKey: true }, true, 'terminal'],
+    ['Ctrl+` hides the panel', { key: '`', code: 'Backquote', ctrlKey: true }, false, 'window'],
+    ['Ctrl+Shift+` opens a tab', { key: '~', code: 'Backquote', ctrlKey: true, shiftKey: true }, false, 'window'],
+    ['a backtick', { key: '`', code: 'Backquote' }, false, 'terminal'],
+    ['Ctrl+W deletes a word', { key: 'w', ctrlKey: true }, false, 'terminal'],
+    ['Ctrl+J is a line break', { key: 'j', ctrlKey: true }, false, 'terminal'],
+    ['Ctrl+T reaches the shell', { key: 't', ctrlKey: true }, false, 'terminal'],
+    ['Ctrl+Shift+C on a Russian keyboard copies', { key: 'С', code: 'KeyC', ctrlKey: true, shiftKey: true }, true, 'copy'],
+    ['Ctrl+Shift+C on Dvorak, where C is elsewhere, copies', { key: 'C', code: 'KeyI', ctrlKey: true, shiftKey: true }, true, 'copy'],
+    ["Ctrl+Shift with the key at C's place on Dvorak", { key: 'J', code: 'KeyC', ctrlKey: true, shiftKey: true }, true, 'terminal'],
+  ] as const)('off a Mac: %s', (_name, init, selection, expected) => {
+    expect(terminalKeyAction(key(init), selection, false)).toBe(expected);
+  });
+
+  it('keeps the Ctrl keys of other computers for the process on a Mac', () => {
+    expect(terminalKeyAction(key({ key: 'C', ctrlKey: true, shiftKey: true }), true, true)).toBe('terminal');
+    expect(terminalKeyAction(key({ key: 'Escape', ctrlKey: true, shiftKey: true }), false, true)).toBe('terminal');
+    expect(terminalKeyAction(key({ key: '`', code: 'Backquote', ctrlKey: true }), false, true)).toBe('terminal');
   });
 });
 
@@ -288,6 +325,109 @@ describe('TerminalView', () => {
     /* The mock passes a key the handler lets through to the process. */
     press(view, { key: 'Escape' });
     expect(terminal.write).toHaveBeenCalledWith('\x1b');
+  });
+
+  it('off a Mac, copies a selection on Ctrl+Shift+C and returns focus on Ctrl+Shift+Esc, with no keystroke to the process', async () => {
+    vi.mocked(host.isMac).mockReturnValue(false);
+    const writeText = vi.fn(async () => {});
+    const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    try {
+      const terminal = source(page([], 0));
+      const view = render(<div><button type="button">Work items</button><TerminalView source={terminal} label="zsh" className="screen" /></div>);
+      await waitFor(() => expect(xterm.onData).not.toBeNull());
+      const before = view.getByRole('button', { name: 'Work items' });
+      focusInto(view, before);
+      xterm.selection = 'npm test';
+      press(view, { key: 'C', ctrlKey: true, shiftKey: true });
+      expect(writeText).toHaveBeenCalledExactlyOnceWith('npm test');
+      expect(press(view, { key: 'Escape', ctrlKey: true, shiftKey: true }).defaultPrevented).toBe(true);
+      expect(document.activeElement).toBe(before);
+      expect(terminal.write).not.toHaveBeenCalled();
+    } finally {
+      if (clipboard) Object.defineProperty(navigator, 'clipboard', clipboard);
+      else Reflect.deleteProperty(navigator, 'clipboard');
+    }
+  });
+
+  it('off a Mac, sends the Ctrl chord xterm drops after a lone AltGr, once, and leaves a character it waits for to xterm', async () => {
+    vi.mocked(host.isMac).mockReturnValue(false);
+    const terminal = source(page([], 0));
+    const view = render(<TerminalView source={terminal} label="zsh" className="screen factory-agent__terminal" />);
+    await waitFor(() => expect(view.container.querySelector('.screen:not([inert]) textarea')).not.toBeNull());
+    press(view, { key: 'AltGraph', code: 'AltRight' });
+    expect(press(view, { key: 'w', code: 'KeyW', keyCode: 87, ctrlKey: true }).defaultPrevented).toBe(true);
+    expect(terminal.write.mock.calls).toEqual([['\x17']]);
+    press(view, { key: 'AltGraph', code: 'AltRight' });
+    press(view, { key: 'ц', code: 'KeyW', keyCode: 87, ctrlKey: true });
+    expect(terminal.write.mock.calls).toEqual([['\x17'], ['\x17']]);
+
+    press(view, { key: 'AltGraph', code: 'AltRight' });
+    expect(press(view, { key: '@', code: 'KeyQ', keyCode: 81 }).defaultPrevented).toBe(false);
+    press(view, { key: 'AltGraph', code: 'AltRight' });
+    press(view, { key: 'C', code: 'KeyC', keyCode: 67, ctrlKey: true, shiftKey: true });
+    expect(terminal.write).toHaveBeenCalledTimes(2);
+
+    /* On a Mac Ctrl+W stays xterm's alone. */
+    vi.mocked(host.isMac).mockReturnValue(true);
+    press(view, { key: 'AltGraph', code: 'AltRight' });
+    expect(press(view, { key: 'w', code: 'KeyW', keyCode: 87, ctrlKey: true }).defaultPrevented).toBe(false);
+    expect(terminal.write).toHaveBeenCalledTimes(2);
+  });
+
+  /* xterm sends nothing for a Ctrl chord whose keyCode is no letter's, nor for
+     the key after AltGr. The keyCodes are Chromium's on Linux. */
+  it.each([
+    ['Ctrl+; on Dvorak', { key: ';', code: 'KeyZ', keyCode: 186 }],
+    ["Ctrl+' on Dvorak", { key: "'", code: 'KeyQ', keyCode: 222 }],
+    ['Ctrl+; on Colemak', { key: ';', code: 'KeyP', keyCode: 186 }],
+    ['Ctrl+. on bepo', { key: '.', code: 'KeyV', keyCode: 190 }],
+    ['Ctrl+@ on German, typed with AltGr', { key: '@', code: 'KeyQ', keyCode: 81, modifierAltGraph: true }],
+  ])('off a Mac, sends no control character for %s', async (_name, init) => {
+    vi.mocked(host.isMac).mockReturnValue(false);
+    const terminal = source(page([], 0));
+    const view = render(<TerminalView source={terminal} label="zsh" className="screen factory-agent__terminal" />);
+    await waitFor(() => expect(view.container.querySelector('.screen:not([inert]) textarea')).not.toBeNull());
+    press(view, { key: 'AltGraph', code: 'AltRight' });
+    expect(press(view, { ...init, ctrlKey: true }).defaultPrevented).toBe(false);
+    expect(terminal.write).not.toHaveBeenCalled();
+  });
+
+  it("off a Mac, sends no control character for bepo's dead circumflex at Y's place", async () => {
+    vi.mocked(host.isMac).mockReturnValue(false);
+    const terminal = source(page([], 0));
+    const view = render(<TerminalView source={terminal} label="zsh" className="screen factory-agent__terminal" />);
+    await waitFor(() => expect(view.container.querySelector('.screen:not([inert]) textarea')).not.toBeNull());
+    press(view, { key: 'Dead', code: 'KeyY', keyCode: 89, ctrlKey: true });
+    expect(terminal.write).not.toHaveBeenCalled();
+  });
+
+  it('off a Mac, copies text selected in the screen reader list on Ctrl+Shift+C, and leaves Ctrl+C there to the browser', async () => {
+    vi.mocked(host.isMac).mockReturnValue(false);
+    const writeText = vi.fn(async () => {});
+    const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    try {
+      const view = render(<TerminalView source={source(page([], 0))} label="zsh" className="screen" />);
+      await waitFor(() => expect(view.container.querySelector('.screen:not([inert]) textarea')).not.toBeNull());
+      const row = view.container.querySelector('.screen')!.appendChild(document.createElement('div'));
+      const copies = (init: KeyboardEventInit) => {
+        writeText.mockClear();
+        const free = fireEvent.keyDown(row, { key: 'C', code: 'KeyC', keyCode: 67, ctrlKey: true, shiftKey: true, ...init });
+        return { free, copied: writeText.mock.calls };
+      };
+      expect(copies({})).toEqual({ free: true, copied: [] });
+      xterm.selection = 'npm test';
+      expect(copies({})).toEqual({ free: false, copied: [['npm test']] });
+      expect(copies({ key: 'С' })).toEqual({ free: false, copied: [['npm test']] });
+      expect(copies({ key: 'c', shiftKey: false })).toEqual({ free: true, copied: [] });
+      /* On a Mac the browser copies on Cmd+C. */
+      vi.mocked(host.isMac).mockReturnValue(true);
+      expect(copies({ key: 'c', shiftKey: false, ctrlKey: false, metaKey: true })).toEqual({ free: true, copied: [] });
+    } finally {
+      if (clipboard) Object.defineProperty(navigator, 'clipboard', clipboard);
+      else Reflect.deleteProperty(navigator, 'clipboard');
+    }
   });
 
   it('keeps Cmd+Esc from window Escape handlers and lets other Cmd chords reach them', async () => {

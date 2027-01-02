@@ -1,6 +1,6 @@
 import { EventEmitter } from 'events';
-import { afterEach, describe, it, expect, vi } from 'vitest';
-import { installQuitSignalHandlers, QUIT_SIGNALS, quitSignalled, resetQuitSignalsForTests } from './quit-signals';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
+import { installQuitSignalHandlers, keepAppThroughSessionEnd, QUIT_SIGNALS, quitSignalled, resetQuitSignalsForTests, SESSION_END_WAIT_MS } from './quit-signals';
 
 function fakeProcess() {
   const emitter = new EventEmitter();
@@ -82,4 +82,60 @@ describe('installQuitSignalHandlers', () => {
     proc.emit('SIGTERM');
     expect(quitSignalled()).toBe(true);
   });
+});
+
+describe('keepAppThroughSessionEnd', () => {
+  const LIMIT_OFF = 'disable-gpu-process-crash-limit';
+  function guarded(platform: NodeJS.Platform, launchedWith: string[] = []) {
+    const emitter = new EventEmitter();
+    const switches = new Set<string>(launchedWith);
+    keepAppThroughSessionEnd({
+      on: (event, listener) => emitter.on(event, listener),
+      commandLine: { hasSwitch: (name) => switches.has(name), appendSwitch: (name) => { switches.add(name); }, removeSwitch: (name) => { switches.delete(name); } },
+    }, platform);
+    return { switches, gone: (type: string, reason: string) => emitter.emit('child-process-gone', {}, { type, reason }) };
+  }
+
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); resetQuitSignalsForTests(); });
+
+  it('keeps the app running through a logout whose signal comes after the graphics process fails', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    const proc = fakeProcess();
+    const app = fakeApp();
+    const installed = installQuitSignalHandlers(app, proc);
+    app.ready();
+    await installed;
+    const { switches, gone } = guarded('linux');
+
+    gone('GPU', 'launch-failed');
+    expect([...switches]).toEqual([LIMIT_OFF]);
+    proc.emit('SIGTERM');
+    vi.advanceTimersByTime(SESSION_END_WAIT_MS);
+
+    expect([...switches]).toEqual([LIMIT_OFF]);
+  });
+
+  it('puts the limit back when no signal follows, and turns it off again at the next failure', () => {
+    const { switches, gone } = guarded('linux');
+    gone('GPU', 'launch-failed');
+    vi.advanceTimersByTime(SESSION_END_WAIT_MS);
+    expect(switches.size).toBe(0);
+    gone('GPU', 'launch-failed');
+    expect([...switches]).toEqual([LIMIT_OFF]);
+  });
+
+  it('keeps the switch of someone who started the app with it', () => {
+    const { switches, gone } = guarded('linux', [LIMIT_OFF]);
+    gone('GPU', 'launch-failed');
+    vi.advanceTimersByTime(SESSION_END_WAIT_MS);
+    expect([...switches]).toEqual([LIMIT_OFF]);
+  });
+
+  it.each([['linux', 'GPU', 'crashed'], ['linux', 'Utility', 'launch-failed'], ['darwin', 'GPU', 'launch-failed'], ['win32', 'GPU', 'launch-failed']] as const)(
+    'leaves the limit on for %s when %s reads %s', (platform, type, reason) => {
+      const { switches, gone } = guarded(platform);
+      gone(type, reason);
+      expect(switches.size).toBe(0);
+    });
 });

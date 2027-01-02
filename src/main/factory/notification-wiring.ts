@@ -25,6 +25,13 @@ export function closedWorkItem(event: { kind: string; data: Record<string, unkno
     && typeof state.new === 'string' && state.new !== 'draft' && state.new !== 'in_progress';
 }
 
+/* The address of each system's notification settings. Linux has none that
+   every desktop opens, so the notice there shows no button (InboxSidebarSection). */
+const NOTIFICATION_SETTINGS: Partial<Record<NodeJS.Platform, string>> = {
+  darwin: 'x-apple.systempreferences:com.apple.Notifications-Settings.extension',
+  win32: 'ms-settings:notifications',
+};
+
 function activeTarget() {
   if (!factoryRunEnabled()) return null;
   const sidecar = launchSidecarTarget();
@@ -99,8 +106,13 @@ export function registerFactoryNotifications(
     isFocused: () => window()?.isFocused() ?? false,
     asksEnabled: () => settings.current().asks,
     badgeEnabled: () => activeTarget() !== null && settings.current().badge,
-    /* `app.dock` is there only on macOS, the one platform Factory runs on. */
-    setBadge: (waiting) => { if (factoryRunEnabled()) app.dock?.setBadge(waiting ? '•' : ''); },
+    /* A Mac's Dock draws a dot. A Linux dock draws only a count, on the icon of
+       the .desktop file that package.json's desktopName names, so it shows 1. */
+    setBadge: (waiting) => {
+      if (!factoryRunEnabled()) return;
+      if (process.platform === 'linux') app.setBadgeCount(waiting ? 1 : 0);
+      else app.dock?.setBadge(waiting ? '•' : '');
+    },
     translate: (key, vars) => translate(key, vars),
     onFailed: () => { unavailableStore = activeTarget()?.storeKey; changed(); },
     onAvailable: () => { unavailableStore = undefined; systemDenied = false; changed(); },
@@ -179,8 +191,9 @@ export function registerFactoryNotifications(
     return { unavailable: !!store && (systemDenied || unavailableStore === store), click: pending?.click ?? null } satisfies FactoryNotificationStatus;
   });
   ipcMain.handle(IPC.FACTORY_NOTIFIER_SYSTEM_SETTINGS, (event) => {
-    if (!fromMainWindowTopFrame(event, window()) || !factoryRunEnabled()) throw new Error('refused');
-    return shell.openExternal('x-apple.systempreferences:com.apple.Notifications-Settings.extension');
+    const address = NOTIFICATION_SETTINGS[process.platform];
+    if (!fromMainWindowTopFrame(event, window()) || !factoryRunEnabled() || !address) throw new Error('refused');
+    return shell.openExternal(address);
   });
   app.on('browser-window-focus', (_event, focused) => {
     if (focused === window()) void readSystemSetting();

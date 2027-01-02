@@ -24,7 +24,7 @@ vi.mock('../components/rail', async (importOriginal) => ({
 vi.mock('../components/Composer', () => ({ default: ({ metaProjectTag }) => <div>Agent composer{metaProjectTag}</div> }));
 vi.mock('../components/task', () => ({ TaskList: () => null }));
 vi.mock('../components/project/NewProjectModal', () => ({ default: () => null }));
-vi.mock('../../platform/host', () => ({ host: { isWeb: true, isMobileShell: false } }));
+vi.mock('../../platform/host', () => ({ host: { isMac: () => false, isWeb: true, isMobileShell: false } }));
 
 import ProjectsView from './ProjectsView';
 import ProjectPicker from '../components/ProjectPicker';

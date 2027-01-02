@@ -160,10 +160,10 @@ describe('build-script mirrors of the channel table', () => {
       // so the packaged icon and the running window/dock icon can't drift apart.
       // Bare basename (resolved under directories.buildResources = assets/), the
       // same convention electron-builder.yml uses for `icon: icon.png`.
-      // macOS gets the .icns generated from that same PNG (generate-mac-icons.sh).
+      // macOS and Linux get the .icns generated from that same PNG (generate-mac-icons.sh).
       expect(id!.macIcon).toBe(CHANNELS[kind].iconName.replace(/\.png$/, '.icns'));
       expect(id!.winIcon).toBe(CHANNELS[kind].iconName);
-      expect(id!.linuxIcon).toBe(CHANNELS[kind].iconName);
+      expect(id!.linuxIcon).toBe(id!.macIcon);
     }
     // prod/dev (and unset) get NO overrides — prod must keep the
     // electron-builder.yml identity byte-for-byte; dev is never packaged.
@@ -194,7 +194,8 @@ describe('channel-identity — linux builder args', () => {
     expect(args).toEqual([
       '-c.appId=com.mindshub.cowork.preview',
       '-c.productName=MindsHub Cowork (Preview)',
-      '-c.linux.icon=icon-preview.png',
+      '-c.linux.icon=icon-preview.icns',
+      '-c.extraMetadata.desktopName=mindshub-cowork-preview.desktop',
       '-c.linux.executableName=mindshub-cowork-preview',
       '-c.deb.packageName=mindshub-cowork-preview',
     ]);
@@ -204,6 +205,34 @@ describe('channel-identity — linux builder args', () => {
     expect(linuxBuilderArgs('prod')).toEqual([]);
     expect(linuxBuilderArgs('dev')).toEqual([]);
     expect(linuxBuilderArgs('')).toEqual([]);
+  });
+
+  // From a PNG, electron-builder installs the 1024px size alone, which the
+  // hicolor theme has no folder for. From an .icns it writes the theme's sizes.
+  it('builds every packaged kind from an .icns in assets/', () => {
+    const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..');
+    const yml = readFileSync(path.join(root, 'electron-builder.yml'), 'utf8');
+    const icons = [/^linux:$[^]*?^ {2}icon: (\S+)$/m.exec(yml)?.[1], ...(['preview', 'stable'] as const).map((kind) => channelIdentity(kind)!.linuxIcon)];
+    expect(icons).toEqual(['icon.icns', 'icon-preview.icns', 'icon-staging.icns']);
+    for (const icon of icons) {
+      expect(readFileSync(path.join(root, 'assets', icon!)).toString('latin1', 0, 4)).toBe('icns');
+    }
+  });
+
+  // electron-builder names the .desktop file after linux.executableName, and
+  // Electron takes the app's desktop name from the packaged package.json. A
+  // dock ties the window and its badge to the file only when the two agree.
+  it("gives every packaged kind the desktop name of the .desktop file it installs", () => {
+    const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..');
+    const yml = readFileSync(path.join(root, 'electron-builder.yml'), 'utf8');
+    const { desktopName } = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')) as { desktopName: string };
+    const prodExecutable = /^linux:$[^]*?^ {2}executableName: (\S+)$/m.exec(yml)?.[1];
+    expect(desktopName).toBe(`${prodExecutable}.desktop`);
+    for (const kind of ['preview', 'stable'] as const) {
+      const args = linuxBuilderArgs(kind);
+      const executable = args.find((arg) => arg.startsWith('-c.linux.executableName='))!.split('=')[1];
+      expect(args).toContain(`-c.extraMetadata.desktopName=${executable}.desktop`);
+    }
   });
 });
 

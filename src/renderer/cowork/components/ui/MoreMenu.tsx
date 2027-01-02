@@ -17,6 +17,7 @@
 
 import { Ellipsis } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
+import { usesMacShortcuts } from '../../lib/shortcutLabel';
 import Button from './Button';
 import { Icon, type IconSize } from './Icon';
 import Menu, { type MenuItem } from './Menu';
@@ -56,13 +57,15 @@ export interface MoreMenuProps {
 
 const ICON_SIZE: Record<MoreMenuSize, IconSize> = { xs: 14, sm: 16, md: 16 };
 
-const KEY_GLYPHS: Record<string, string> = {
-  Enter: '↵', Escape: 'Esc', Meta: '⌘', Control: 'Ctrl', Alt: '⌥', Shift: '⇧',
-};
+const KEY_GLYPHS: Record<string, string> = { Enter: '↵', Escape: 'Esc' };
+const MAC_MODIFIERS: Record<string, string> = { Meta: '⌘', Control: 'Ctrl', Alt: '⌥', Shift: '⇧' };
+/* Off a Mac, Ctrl takes the Command key's place, as shortcutLabel.ts writes it. */
+const OTHER_MODIFIERS: Record<string, string> = { Meta: 'Ctrl+', Control: 'Ctrl+', Alt: 'Alt+', Shift: 'Shift+' };
 
-/** "Meta+Enter" → "⌘↵", the way the app writes key hints. */
+/** "Meta+Enter" → "⌘↵" on a Mac and "Ctrl+↵" elsewhere, the way the app writes key hints. */
 export function shortcutHint(shortcut: string): string {
-  return shortcut.split('+').map((key) => KEY_GLYPHS[key] ?? key).join('');
+  const modifiers = usesMacShortcuts() ? MAC_MODIFIERS : OTHER_MODIFIERS;
+  return shortcut.split('+').map((key) => modifiers[key] ?? KEY_GLYPHS[key] ?? key).join('');
 }
 
 /** An item as Menu draws it, for a menu that no ⋯ opens. */

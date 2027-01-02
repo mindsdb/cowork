@@ -19,6 +19,7 @@ import {
   dialogShows,
   findInputBox,
   historyKeyRecalls,
+  promptHooksShow,
   readBoxMessage,
   readBoxWords,
   readBoxWritten,
@@ -823,6 +824,111 @@ describe("Claude Code 2.1.348's CLAUDE_CONFIG_DIR warning under the box", () => 
     expect(rows.slice(2)).toEqual([`  ${DEV_RUN_FOLDER}/CLAUDE.md`, '  (see /memory)', '  + docs/CLAUDE.md']);
     expect(readScreenVerdict(await warnedScreen(90, rows), 'normal')).toEqual({ kind: 'clear' });
     expect(readScreenVerdict(await warnedScreen(90, [...rows, '  + docs/README.md']), 'normal')).toEqual({ kind: 'blocked', blocker: 'menu' });
+  });
+});
+
+/* Off macOS, Claude Code draws a reply's bullet, a tool call's and the lead's
+   in a teammate list as ● where macOS draws ⏺. */
+describe('the bullet Claude Code draws off macOS', () => {
+  const redrawn = (screen: ScreenSnapshot): ScreenSnapshot => ({
+    ...screen, rows: screen.rows.map((row) => row.map((run) => ({ ...run, text: run.text.replaceAll('⏺', '●') }))),
+  });
+
+  it('gives every recorded state the reads its macOS bullet gives', async () => {
+    const states = [...await REPLAYED, ...await REPLAYED_348].filter(({ screen }) => screen.rows.some((row) => row.some((run) => run.text.includes('⏺'))));
+    expect(states.length).toBeGreaterThan(50);
+    const reads = (screen: ScreenSnapshot, mode: EditorMode) => ({
+      verdict: readScreenVerdict(screen, mode), ready: screenReadyForEnter(screen, mode), turn: readScreenTurn(screen, mode),
+      dialog: readScreenDialog(screen), asks: toolMayAsk(screen), calls: waitingCalls(screen),
+    });
+    for (const { label, screen, editorMode } of states) expect(reads(redrawn(screen), editorMode), label).toEqual(reads(screen, editorMode));
+  });
+
+  it('leaves a list whose teammates all run out of the footer', async () => {
+    const { screen } = await fixtureScreen('team-listed-draft');
+    const running = redrawn({ ...screen, rows: screen.rows.map((row) => row.map((run) => ({ ...run, text: run.text.replace('◯', '●') }))) });
+    expect(readScreenVerdict(running, 'normal')).toEqual({ kind: 'text', glyphShown: true });
+  });
+
+  it('names a waiting tool call without its bullet', async () => {
+    const { screen } = await fixtureScreen('running-empty');
+    const rows = screen.rows.map((row) => row.map((run) => run.text).join(''));
+    const box = rows.findIndex((row) => /^─{10,}/u.test(row));
+    const above = ['● Bash(npm test)', '  ⎿  Waiting…', ...Array.from({ length: box - 2 }, () => '')].map((text) => (text ? [{ text, dim: false }] : []));
+    expect(waitingCalls({ ...screen, rows: [...above, ...screen.rows.slice(box)] })).toEqual(['Bash(npm test)']);
+  });
+});
+
+/* With Claude Code's Reduce motion setting on, a running turn's status row
+   keeps a still ● in the spinner's place, on every system. */
+describe('the status row Claude Code draws with Reduce motion on', () => {
+  const STATUS = /^[^\s\p{L}\p{N}❯⏺●!>](?= \p{L}[^…]*…(?: \(.*\))?$)/u;
+  const redraw = (screen: ScreenSnapshot, bullet: string): ScreenSnapshot => ({
+    ...screen,
+    rows: screen.rows.map((row) => {
+      const still = STATUS.test(row.map((run) => run.text).join('').trimEnd());
+      return row.map((run, at) => ({ ...run, text: (still && at === 0 ? run.text.replace(/^./u, '●') : run.text).replaceAll('⏺', bullet) }));
+    }),
+  });
+  /* The screen with `rows` over its input box in place of what it shows there. */
+  const over = async (...rows: string[]): Promise<ScreenSnapshot> => {
+    const { screen } = (await REPLAYED).find(({ label }) => label === 'running-empty')!;
+    const box = screen.rows.findIndex((row) => /^─{10,}/u.test(row.map((run) => run.text).join('')));
+    expect(box).toBeGreaterThan(rows.length);
+    const above = [...rows, ...Array.from({ length: box }, () => '')].slice(0, box).map((text) => (text ? [{ text, dim: false }] : []));
+    return { ...screen, rows: [...above, ...screen.rows.slice(box)] };
+  };
+
+  it.each([['macOS', '⏺'], ['Linux', '●']])('gives every recorded state the reads its spinner gives, with the bullet of %s', async (_system, bullet) => {
+    const states = [...await REPLAYED, ...await REPLAYED_348].filter(({ screen }) => screen.rows.some((row) => STATUS.test(row.map((run) => run.text).join('').trimEnd())));
+    expect(states.length).toBeGreaterThan(30);
+    const reads = (screen: ScreenSnapshot, mode: EditorMode) => ({
+      verdict: readScreenVerdict(screen, mode), ready: screenReadyForEnter(screen, mode), turn: readScreenTurn(screen, mode),
+      dialog: readScreenDialog(screen), asks: toolMayAsk(screen), calls: waitingCalls(screen), hooks: promptHooksShow(screen),
+    });
+    for (const { label, screen, editorMode } of states) expect(reads(redraw(screen, bullet), editorMode), label).toEqual(reads(screen, editorMode));
+  });
+
+  /* A stopped turn leaves no finished row, and neither does the lead's reply
+     while its teammates run. */
+  it.each([['tb-text-after-esc', 'idle'], ['team-listed', null]])('reads no running turn from a reply that starts “Let me think…” on %s', async (state, turn) => {
+    const { screen, editorMode } = [...await REPLAYED, ...await REPLAYED_348].find(({ label }) => label === state)!;
+    const linux = redraw(screen, '●');
+    const box = linux.rows.findIndex((row) => /^─{10,}/u.test(row.map((run) => run.text).join('')));
+    const last = linux.rows.slice(0, box).reduce((found, row, y) => (row[0]?.text.startsWith('●') ? y : found), -1);
+    expect(last).toBeGreaterThan(-1);
+    const thinks = { ...linux, rows: linux.rows.map((row, y) => (y === last ? [{ text: '● Let me think about this…', dim: false }] : row)) };
+    expect(readScreenTurn(screen, editorMode)).toBe('idle');
+    expect(readScreenTurn(thinks, editorMode)).toBe(turn);
+  });
+
+  /* Claude Code can leave the idle footer up for a frame while a turn runs (r10-100x24-3-escesc-second-esc). */
+  it('reads a running turn from a status row with its time over an idle footer', async () => {
+    const { screen } = (await REPLAYED).find(({ label }) => label === 'idle-empty')!;
+    const box = screen.rows.findIndex((row) => /^─{10,}/u.test(row.map((run) => run.text).join('')));
+    const still = { ...screen, rows: screen.rows.map((row, y) => (y < box - 1 ? [] : y === box - 1 ? [{ text: '● Composing… (12s · ↓ 290 tokens)', dim: false }] : row)) };
+    expect(readScreenTurn(still, 'normal')).toBe('working');
+  });
+
+  /* Rows Claude Code 2.1.358 drew with the setting on. */
+  it('reads the prompt hooks row', async () => {
+    expect(promptHooksShow(await over('❯ Say hello in one word.', '', '● Ebbing… (running UserPromptSubmit hooks… 0/2 · 0s)'))).toBe(true);
+  });
+
+  it.each([
+    ['the status row alone', ['● Bunning…'], 'nothing'],
+    ['a reply over the status row', ['● Let me look…', '', '● Bunning…'], 'output'],
+    ['a reply over a spinner', ['● Let me look…', '', '✻ Bunning…'], 'output'],
+    ['a finished reply that ends in an ellipsis', ['● And so on…', '', '✻ Worked for 3s'], 'output'],
+    ['a tool’s line', ['● Reading 1 file… (ctrl+o to expand)'], 'output'],
+    ['a status row caught half drawn', ['● Fermenting… (0s · ↓ 25 tok'], null],
+    ['a status row a narrow terminal wraps', ['● Swooping… (running PostToolUse hook ·', '0s · ↓ 25 tokens)', '  ⎿  Tip: Use /btw to ask'], null],
+    ['one wrapped after a dot', ['● Drizzling… (4s · ↓ 555 tokens', ' · thinking)'], null],
+    ['a wrapped reply', ['● Wait… (as the file', '  says)'], 'output'],
+    ['a reply with a second paragraph', ['● Wait… (as the file', '', '  The file says so)'], 'output'],
+  ])('tells %s from what the turn showed', async (_name, rows, after) => {
+    const message = screenMessage([{ kind: 'typed', text: 'Say hello in one word.' }]);
+    expect(readTakeBackScreen(await over('❯ Say hello in one word.', '', ...rows), message).after).toBe(after);
   });
 });
 

@@ -34,6 +34,8 @@ vi.mock('./keychain-service', () => ({
     keychain.of(root).set(`${engine}:${name}`, mode);
   },
   deleteMcpAccessMode: async (root: string, engine: string, name: string) => { keychain.of(root).delete(`${engine}:${name}`); },
+  isMcpAccessModeUnread: async () => false,
+  undoMcpAccessMode: async () => { throw new Error('only for a mode this run could not read'); },
   isMcpAccessModeMigrated: async (root: string) => keychain.migratedRoots.has(root),
   markMcpAccessModeMigrated: async (root: string) => { keychain.migratedRoots.add(root); },
 }));

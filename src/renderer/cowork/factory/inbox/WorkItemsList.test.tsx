@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { CHORD_PLATFORMS, runOn } from '../../../../../tests/helpers/chordPlatforms';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -90,7 +91,7 @@ describe('the Work items list', () => {
   it('uses modified row clicks and the checkbox to select without opening', async () => {
     const showItem = vi.fn();
     render(<List showItem={showItem} />);
-    fireEvent.click(within(row('A asks')).getByText('1 ask'), { metaKey: true });
+    fireEvent.click(within(row('A asks')).getByText('1 ask'), { ctrlKey: true });
     expect(within(row('A asks')).getByRole('checkbox')).toBeChecked();
     fireEvent.click(row('C stopped'), { shiftKey: true });
     expect(screen.getByRole('group', { name: '3 selected' })).toBeVisible();
@@ -101,11 +102,12 @@ describe('the Work items list', () => {
     expect(showItem).not.toHaveBeenCalled();
   });
 
-  it('opens only on a plain primary click', () => {
+  it.each(CHORD_PLATFORMS)('opens only on a plain primary click on $name', platform => {
+    runOn(platform);
     const showItem = vi.fn();
     render(<List showItem={showItem} />);
     const item = row('A asks');
-    for (const other of [{ ctrlKey: true }, { altKey: true }, { button: 1 }, { button: 2 }]) {
+    for (const other of [platform.chord, platform.otherChord, { altKey: true }, { button: 1 }, { button: 2 }]) {
       fireEvent.click(item, { detail: 1, ...other });
     }
     item.addEventListener('click', event => event.preventDefault(), { once: true });
@@ -283,7 +285,7 @@ describe('the Work items list', () => {
      its sticky foot pins it to the pane only while the list runs past it. */
   it('puts the selection bar 20px under the last row, pinned to the pane only past its foot', () => {
     render(<List />);
-    fireEvent.click(screen.getByRole('button', { name: 'B runs' }), { metaKey: true });
+    fireEvent.click(screen.getByRole('button', { name: 'B runs' }), { ctrlKey: true });
     const bar = screen.getByRole('group', { name: '1 selected' }).closest('[data-work-item-selection]')!;
     expect(bar).toHaveClass('sticky', 'bottom-1', 'mt-5');
     expect(bar).not.toHaveClass('mt-auto');

@@ -398,7 +398,7 @@ describe('a work item’s first agent', () => {
     await settle();
     expect(cardStart('small_fix')).toBeDisabled();
     fireEvent.click(cardStart('small_fix'));
-    fireEvent.keyDown(screen.getByRole('region', { name: 'Plan' }), { key: 'Enter', metaKey: true });
+    fireEvent.keyDown(screen.getByRole('region', { name: 'Plan' }), { key: 'Enter', ctrlKey: true });
     await settle();
     expect(started()).toEqual({ answers: 0, launches: 0 });
     fireEvent.click(screen.getByRole('button', { name: 'Open the list' }));

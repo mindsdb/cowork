@@ -15,7 +15,7 @@ const account = vi.hoisted(() => ({
   mindsHub: 'signed_in' as HarnessSignInState, anton: 'signed_in' as HarnessSignInState,
   signIn: vi.fn<() => Promise<void>>(),
 }));
-const shell = vi.hoisted(() => ({ supportsSignIn: true }));
+const shell = vi.hoisted(() => ({ supportsSignIn: true, showTab: null as ((id: string) => void) | null }));
 vi.mock('../account/HarnessAccountSignIn', () => ({ useHarnessAccountSignIn: () => account }));
 
 const cliVersions = vi.hoisted(() => vi.fn<() => Promise<FactoryCliVersions>>());
@@ -23,7 +23,10 @@ vi.mock('../../../platform/host', async importOriginal => {
   const actual = await importOriginal<typeof import('../../../platform/host')>();
   return { ...actual, host: { ...actual.host, factoryHealth: {
     cliVersions, get personalSignInStatus() { return shell.supportsSignIn ? personalSignInStatus : undefined; }, openPersonalSignIn,
-  } } };
+  }, userTerminal: { onShowTab: (callback: (id: string) => void) => {
+    shell.showTab = callback;
+    return () => { shell.showTab = null; };
+  } } } };
 });
 
 const entries = [
@@ -160,9 +163,9 @@ it.each([
   { name: 'engine and personal Claude shipped', availability: { ...allPaths, paths: ['claudeOwn', 'codexMindsHub'] },
     labels: ['Claude', 'Codex'] },
   { name: 'terminal tabs unsupported', availability: { ...allPaths, terminalTabs: false },
-    labels: ['Codex', 'Anton'] },
+    labels: ['Codex · MindsHub', 'Anton'] },
 ] satisfies { name: string; availability: HarnessAvailability; labels: string[] }[])(
-  'uses the plain name for each remaining single path with $name', async ({ availability, labels }) => {
+  'names a row by its family alone where the build has one path in it, with $name', async ({ availability, labels }) => {
     renderMenu(availability);
     const rows = within(await openMenu()).getAllByRole('menuitemradio');
     expect(rows).toHaveLength(labels.length);
@@ -323,6 +326,35 @@ it('lets a canceled sign-in be retried and never changes the current harness', a
   await userEvent.click(await within(menu).findByRole('menuitem', { name: /Sign in.*Codex/ }));
   expect(openPersonalSignIn).toHaveBeenCalledTimes(2);
   expect(onChange).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['leaves focus to the terminal', false],
+  ['gives a dialog its focus back', true],
+])('closes when the Terminal panel shows the login, and %s', async (_name, inDialog) => {
+  personalSignInStatus.mockResolvedValue('signed_out');
+  openPersonalSignIn.mockReturnValue(new Promise(() => {}));
+  const onOpenChange = vi.fn();
+  const picker = <HarnessMenu availability={{ paths: ['claudeOwn'], terminalTabs: true }} agent="Build" value="claudeOwn" onChange={vi.fn()} onOpenChange={onOpenChange} />;
+  render(<div {...(inDialog && { role: 'dialog', 'aria-modal': true })}>{picker}</div>);
+  const menu = await openMenu();
+  await userEvent.click(await within(menu).findByRole('menuitem', { name: /Sign in.*Claude/ }));
+  expect(screen.getByRole('menu')).toBeVisible();
+  const trigger = screen.getByRole('button', { name: /^Agents\b/, hidden: true });
+  const focused = vi.fn();
+  trigger.addEventListener('focus', focused);
+  act(() => shell.showTab?.('s1'));
+  await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+  expect(onOpenChange.mock.calls).toEqual([[true], [false]]);
+  expect(shell.showTab).toBeNull();
+  // The terminal takes focus once it has loaded, unless something else took it first.
+  if (inDialog) await waitFor(() => expect(trigger).toHaveFocus());
+  else await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)); });
+  expect(focused).toHaveBeenCalledTimes(inDialog ? 1 : 0);
+  // The next close, with Escape, gives the trigger focus as ever.
+  await openMenu();
+  await userEvent.keyboard('{Escape}');
+  await waitFor(() => expect(trigger).toHaveFocus());
 });
 
 it('opens Cowork sign-in from a signed-out MindsHub row and leaves an unknown Anton route unactionable', async () => {

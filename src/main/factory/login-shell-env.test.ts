@@ -11,6 +11,7 @@ import {
   parseLoginShellOutput,
   readLoginShellEnv,
   resetLoginShellEnvCache,
+  LINUX_SESSION_NAMES,
   SHELL_LAUNCH_NAMES,
 } from './login-shell-env';
 
@@ -138,8 +139,18 @@ describe('readLoginShellEnv', () => {
 
   it("starts the shell from the variables scripts/factory-dev.sh passes to a factory run's app", () => {
     const script = readFileSync(resolve(__dirname, '../../../scripts/factory-dev.sh'), 'utf-8');
-    const passedThrough = /^PASSED_THROUGH=\(([^)]*)\)$/m.exec(script)?.[1].trim().split(/\s+/);
-    expect(passedThrough).toEqual(SHELL_LAUNCH_NAMES);
+    const names = (list: string) => new RegExp(`^${list}=\\(([^)]*)\\)$`, 'm').exec(script)?.[1].trim().split(/\s+/);
+    expect(names('PASSED_THROUGH')).toEqual(SHELL_LAUNCH_NAMES);
+    expect(names('LINUX_SESSION')).toEqual(LINUX_SESSION_NAMES);
+  });
+
+  it.each([['linux', true], ['darwin', false]] as const)('passes the desktop session on to the shell on %s: %s', async (value, passed) => {
+    Object.defineProperty(process, 'platform', { value });
+    for (const name of LINUX_SESSION_NAMES) vi.stubEnv(name, `value of ${name}`);
+    shellPrints(`${START}${envOutput({ PATH: '/opt/bin' })}${END}`);
+    await readLoginShellEnv();
+    const [, , options] = execFileMock.mock.calls[0];
+    for (const name of LINUX_SESSION_NAMES) expect(options.env[name]).toBe(passed ? `value of ${name}` : undefined);
   });
 
   it("closes the shell's stdin, so an rc file that reads input ends the read", async () => {

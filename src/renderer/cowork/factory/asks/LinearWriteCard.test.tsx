@@ -191,7 +191,7 @@ describe("a Linear card's keys and buttons", () => {
     expect(answer).toHaveBeenCalledExactlyOnceWith('write', { decision: 'allow_once', title: ticket.title, description: ticket.description });
   });
 
-  it.each([[false, 'Ctrl↵', 'Control+Enter', '{Control>}{Enter}{/Control}', '{Meta>}{Enter}{/Meta}'],
+  it.each([[false, 'Ctrl+↵', 'Control+Enter', '{Control>}{Enter}{/Control}', '{Meta>}{Enter}{/Meta}'],
     [true, '⌘↵', 'Meta+Enter', '{Meta>}{Enter}{/Meta}', '{Control>}{Enter}{/Control}']] as const)(
     'shows and takes the chord of its platform alone, with a Mac: %s', async (mac, glyphs, shortcut, chord, otherChord) => {
       vi.spyOn(host, 'isMac').mockReturnValue(mac);

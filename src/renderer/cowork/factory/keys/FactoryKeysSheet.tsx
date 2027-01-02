@@ -1,96 +1,114 @@
 import { X } from 'lucide-react';
 import { useId } from 'react';
+import { userTerminalKey, type UserTerminalChord } from '../../../../shared/user-terminal-chords';
 import { useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
 import Kbd from '../../components/ui/Kbd';
 import { Modal, ModalBody } from '../../components/ui/Modal';
+import { modifierCap, usesMacShortcuts } from '../../lib/shortcutLabel';
 import './factoryKeysSheet.css';
+
+type KeyRow = readonly [label: string, ...keys: string[]];
 
 interface KeyGroup {
   title: string;
-  rows: readonly (readonly [label: string, ...keys: string[]])[];
+  rows: readonly KeyRow[];
 }
 
 /* These are the Factory key reference, including shortcuts owned by other views. */
-const columns: readonly (readonly KeyGroup[])[] = [
-  [{
-    title: 'keys.anywhere',
-    rows: [
-      ['keys.destinations', '⌘', '1', '2', '3'],
-      ['keys.searchAll', '⌘', 'K'],
-      ['keys.newWorkItem', '⌘', 'N'],
-      ['keys.capture', 'C'],
-      ['keys.captureText', '⇧', 'C'],
-      ['keys.oldestAsk', 'A'],
-      ['keys.hideSidebar', '⌘', 'B'],
-      ['keys.showKeys', '?'],
-    ],
-  }, {
-    /* A Library page takes these while its text has focus, in the reader and
-       in the editor. ] works in the reader and in the page's right panel. */
-    title: 'keys.reader',
-    rows: [
-      ['keys.highlight', '⌘', '⇧', 'H'],
-      ['keys.note', '⌘', '⇧', 'N'],
-      ['keys.captureText', '⌘', '⇧', 'C'],
-      ['keys.togglePanel', ']'],
-      ['keys.sendTray', '⌘', '↵'],
-    ],
-  }],
-  [{
-    title: 'keys.list',
-    rows: [
-      ['keys.move', 'J', 'K'],
-      ['keys.open', '↵'],
-      ['keys.selectMoving', '⇧', 'J'],
-      ['keys.selectAll', '⌘', 'A'],
-      ['keys.searchList', '/'],
-      ['keys.close', 'E'],
-      ['keys.drop', 'X'],
-      ['keys.remind', 'Z'],
-      ['selection.clear', 'esc'],
-    ],
-  }, {
-    title: 'keys.tabs',
-    rows: [
-      ['keys.closeTab', '⌘', 'W'],
-      ['keys.reopenTab', '⌘', '⇧', 'T'],
-      ['keys.nextTab', '⌃', 'Tab'],
-      ['keys.previousTab', '⌃', '⇧', 'Tab'],
-    ],
-  }],
-  [
-    {
-      title: 'keys.item',
+function keyColumns(): readonly (readonly KeyGroup[])[] {
+  const mac = usesMacShortcuts();
+  const mod = modifierCap('mod');
+  const shift = modifierCap('shift');
+  const control = modifierCap('control');
+  const panelKeys = (chord: UserTerminalChord) => {
+    const { key, shift: shifted } = userTerminalKey(chord, mac);
+    return shifted ? [mod, shift, key] : [mod, key];
+  };
+  /* In a terminal off a Mac, Ctrl alone belongs to the program. */
+  const terminalRows: readonly KeyRow[] = mac
+    ? [['keys.leaveTerminal', mod, 'esc']]
+    : [['keys.copyTerminal', mod, shift, 'C'], ['keys.leaveTerminal', mod, shift, 'esc']];
+  return [
+    [{
+      title: 'keys.anywhere',
       rows: [
-        ['keys.rename', 'F2'],
-        ['fields.priority', 'P'],
-        ['fields.due', 'D'],
+        ['keys.destinations', mod, '1', '2', '3'],
+        ['keys.searchAll', mod, 'K'],
+        ['keys.newWorkItem', mod, 'N'],
+        ['keys.capture', 'C'],
+        ['keys.captureText', shift, 'C'],
+        ['keys.oldestAsk', 'A'],
+        ['keys.hideSidebar', mod, 'B'],
+        ['keys.showKeys', '?'],
+      ],
+    }, {
+      /* A Library page takes these while its text has focus, in the reader and
+         in the editor. ] works in the reader and in the page's right panel. */
+      title: 'keys.reader',
+      rows: [
+        ['keys.highlight', mod, shift, 'H'],
+        ['keys.note', mod, shift, 'N'],
+        ['keys.captureText', mod, shift, 'C'],
+        ['keys.togglePanel', ']'],
+        ['keys.sendTray', mod, '↵'],
+      ],
+    }],
+    [{
+      title: 'keys.list',
+      rows: [
+        ['keys.move', 'J', 'K'],
+        ['keys.open', '↵'],
+        ['keys.selectMoving', shift, 'J'],
+        ['keys.selectAll', mod, 'A'],
+        ['keys.searchList', '/'],
         ['keys.close', 'E'],
         ['keys.drop', 'X'],
         ['keys.remind', 'Z'],
+        ['selection.clear', 'esc'],
       ],
-    },
-    {
-      title: 'keys.ask',
+    }, {
+      title: 'keys.tabs',
       rows: [
-        ['keys.approve', '⌘', '↵'],
-        ['keys.nextButton', 'Tab'],
-        ['keys.dismissAsk', 'esc'],
+        ['keys.closeTab', mod, 'W'],
+        ['keys.reopenTab', mod, shift, 'T'],
+        ['keys.nextTab', control, 'Tab'],
+        ['keys.previousTab', control, shift, 'Tab'],
       ],
-    },
-    {
-      title: 'keys.historyTerminal',
-      rows: [
-        ['keys.back', '⌘', '['],
-        ['keys.forward', '⌘', ']'],
-        ['keys.toggleTerminal', '⌘', 'J'],
-        ['keys.newTerminal', '⌘', 'T'],
-        ['keys.leaveTerminal', '⌘', 'esc'],
-      ],
-    },
-  ],
-];
+    }],
+    [
+      {
+        title: 'keys.item',
+        rows: [
+          ['keys.rename', 'F2'],
+          ['fields.priority', 'P'],
+          ['fields.due', 'D'],
+          ['keys.close', 'E'],
+          ['keys.drop', 'X'],
+          ['keys.remind', 'Z'],
+        ],
+      },
+      {
+        title: 'keys.ask',
+        rows: [
+          ['keys.approve', mod, '↵'],
+          ['keys.nextButton', 'Tab'],
+          ['keys.dismissAsk', 'esc'],
+        ],
+      },
+      {
+        title: 'keys.historyTerminal',
+        rows: [
+          ['keys.back', mod, '['],
+          ['keys.forward', mod, ']'],
+          ['keys.toggleTerminal', ...panelKeys('toggle')],
+          ['keys.newTerminal', ...panelKeys('new')],
+          ...terminalRows,
+        ],
+      },
+    ],
+  ];
+}
 
 const sheetStyles = {
   backdrop: {
@@ -123,7 +141,7 @@ export function FactoryKeysSheet({ open, onClose }: FactoryKeysSheetProps) {
       </header>
       <ModalBody padding="0 24px 22px" background="var(--surface-2)">
         <div className="grid gap-[26px] md:grid-cols-3">
-          {columns.map(groups => (
+          {keyColumns().map(groups => (
             <div key={groups[0].title} className="min-w-0 space-y-4">
               {groups.map(({ title, rows }) => (
                 <section key={title} aria-labelledby={`${titleId}-${title}`}>

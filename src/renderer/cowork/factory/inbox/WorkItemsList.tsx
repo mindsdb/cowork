@@ -33,6 +33,7 @@ import {
   Chip, ChipIcon, DenseRow, FilterBar, FilterMenu, GroupBar, PartTime, PillsRow, ViewPill, WorkKindChip, WorkModeChip, AttentionChip,
   WORK_KIND_ICONS, standingDot, useFilterMenu, useGroupFolds, type FilterProperty as FilterPart, type FilterSet,
 } from '../parts';
+import { usesMacShortcuts } from '../../lib/shortcutLabel';
 import { CalendarGlyph } from '../parts/glyphs';
 import type { RequestRows } from './CoordinatorRequests';
 import { everyAsk, WORK_ITEMS_TABS, waitingAsks, type EntryStanding, type InboxEntry, type InboxWorkItem, type WorkItemsTab } from './inboxModel';
@@ -142,7 +143,7 @@ function Row({ entry, now, onOpen, keys, selecting, showReopen }: {
   const step = addedByCoordinator(item) ? <>{progress}<CoordinatorChip /></> : progress;
 
   function openFromClick(event: MouseEvent<HTMLElement>) {
-    if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.altKey) return;
+    if (event.defaultPrevented || event.button !== 0 || (usesMacShortcuts() ? event.ctrlKey : event.metaKey) || event.altKey) return;
     if (!(event.target instanceof Element)) return;
     const control = event.target.closest(ROW_CONTROL);
     if (control && control !== event.currentTarget) return;

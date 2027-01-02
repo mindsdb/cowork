@@ -38,7 +38,7 @@ import { IPC } from '../../shared/ipc-channels';
 import type { UserTerminals } from './user-terminal';
 import { resetUserTerminalAvailable, setUserTerminalAvailable, takeUserTerminalChord, USER_TERMINAL_MENU_ID } from './user-terminal-keys';
 import {
-  checkFolder, endOtherAccountUserTerminals, forkShellHost, registerUserTerminalIpc, shellStartCode, userTerminalHandlers, userTerminalMenuItem,
+  checkFolder, endOtherAccountUserTerminals, forkShellHost, registerUserTerminalIpc, runSignInTab, shellStartCode, showSignInTab, userTerminalHandlers, userTerminalMenuItem,
 } from './user-terminal-wiring';
 
 function fakePtyChild() {
@@ -122,7 +122,7 @@ function handlersFor(terminals = fakeTerminals(), mainWindow: BrowserWindow | nu
 describe('user terminal IPC, both ways', () => {
   it('handles every window call the channel map names, and only those', () => {
     const { handlers } = handlersFor();
-    const pushed = new Set<string>([IPC.USER_TERMINAL_DATA, IPC.USER_TERMINAL_CHANGED, IPC.USER_TERMINAL_TOGGLE, IPC.USER_TERMINAL_NEW_TAB]);
+    const pushed = new Set<string>([IPC.USER_TERMINAL_DATA, IPC.USER_TERMINAL_CHANGED, IPC.USER_TERMINAL_TOGGLE, IPC.USER_TERMINAL_NEW_TAB, IPC.USER_TERMINAL_SHOW_TAB]);
     const named = Object.values(IPC).filter((channel) => channel.startsWith('user-terminal:') && !pushed.has(channel));
     expect(Object.keys(handlers).sort()).toEqual([...named].sort());
     expect(CALLS.map((call) => call.channel).sort()).toEqual([...named].sort());
@@ -287,9 +287,9 @@ describe('checkFolder', () => {
 });
 
 describe('View › Terminal', () => {
-  it('starts hidden, shows Cmd+J without registering it, and asks the window to toggle', () => {
-    const item = userTerminalMenuItem(() => window);
-    expect(item).toMatchObject({ label: 'Terminal', accelerator: 'CmdOrCtrl+J', registerAccelerator: false, visible: false });
+  it.each([['darwin', 'CmdOrCtrl+J'], ['linux', 'CmdOrCtrl+`'], ['win32', 'CmdOrCtrl+`']] as const)('starts hidden, shows its key on %s without registering it, and asks the window to toggle', (platform, accelerator) => {
+    const item = userTerminalMenuItem(() => window, platform);
+    expect(item).toMatchObject({ label: 'Terminal', accelerator, registerAccelerator: false, visible: false });
     (item.click as () => void)();
     expect(window.webContents.send).toHaveBeenCalledWith(IPC.USER_TERMINAL_TOGGLE);
   });
@@ -316,6 +316,43 @@ describe('a sign-out and an account switch', () => {
     } finally {
       account.root = '/accounts/a1';
       vi.unstubAllEnvs();
+    }
+  });
+});
+
+describe('a sign-in tab', () => {
+  const login = { harness: 'codexOwn', file: '/bin/sh', args: ['login'], env: { HOME: '/Users/me' }, timeoutMs: 600_000 } as const;
+  const send = vi.mocked(window.webContents.send);
+  const shown = () => send.mock.calls.filter(([channel]) => channel === IPC.USER_TERMINAL_SHOW_TAB);
+
+  it('starts nothing and answers false while the window shows no Terminal', async () => {
+    const child = fakePtyChild();
+    registerUserTerminalIpc(() => window);
+    send.mockClear();
+    await expect(runSignInTab(login)).resolves.toBe(false);
+    expect(child.start).not.toHaveBeenCalled();
+    expect(shown()).toEqual([]);
+  });
+
+  it('sends the window the tab to show and nothing of the command, and ends when the window loads a new document', async () => {
+    const child = fakePtyChild();
+    registerUserTerminalIpc(() => window);
+    setUserTerminalAvailable(true);
+    send.mockClear();
+    try {
+      const done = runSignInTab(login);
+      await vi.waitFor(() => expect(child.start).toHaveBeenCalledWith(expect.objectContaining({ cliPath: login.file, args: login.args, env: login.env })));
+      showSignInTab('claudeOwn');
+      expect(shown()).toEqual([[IPC.USER_TERMINAL_SHOW_TAB, expect.any(String)]]);
+      showSignInTab('codexOwn');
+      expect(shown()).toHaveLength(2);
+      expect(shown()[1]).toEqual(shown()[0]);
+      expect(child.start).toHaveBeenCalledTimes(1);
+      endOtherAccountUserTerminals();
+      await expect(done).resolves.toBe(false);
+      expect(child.stop).toHaveBeenCalledTimes(1);
+    } finally {
+      setUserTerminalAvailable(false);
     }
   });
 });

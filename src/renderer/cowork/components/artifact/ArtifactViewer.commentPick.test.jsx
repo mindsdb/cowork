@@ -57,6 +57,7 @@ vi.mock('../../../platform/host', () => ({
   host: {
     isElectron: false,
     isWeb: true,
+    isMac: () => false,
     isLocalApiOrigin: () => false,
     getApiOrigin: () => 'https://cowork.example',
     openExternal: vi.fn(),

@@ -46,7 +46,8 @@
   "notifications": {
     "settings": {
       "title": "Mitteilungen",
-      "intro": "Nur wenn das Cowork-Fenster im Hintergrund ist. Der macOS-Fokus bestimmt, was angezeigt wird.",
+      "intro": "Nur wenn das Cowork-Fenster im Hintergrund ist. Der Modus „Nicht stören“ Ihres Computers bestimmt, was angezeigt wird.",
+      "introMac": "Nur wenn das Cowork-Fenster im Hintergrund ist. Der macOS-Fokus bestimmt, was angezeigt wird.",
       "notifyWhen": "Mich benachrichtigen, wenn",
       "dock": "Dock-Symbol",
       "asks": "Ein Agent braucht Sie",
@@ -62,8 +63,9 @@
       "loadFailed": "Mitteilungseinstellungen konnten nicht geladen werden.",
       "saveFailed": "Änderung konnte nicht gespeichert werden. Versuchen Sie es erneut."
     },
-    "unavailable": "macOS zeigt keine Mitteilungen von Cowork an. Anfragen erreichen Sie deshalb nur hier.",
+    "unavailable": "Ihr Computer zeigt keine Mitteilungen von Cowork an. Anfragen erreichen Sie deshalb nur hier.",
     "systemSettings": "Systemeinstellungen › Mitteilungen öffnen",
+    "openSettings": "Mitteilungseinstellungen öffnen",
     "newAsks": "{count, plural, other {# neu}}",
     "banner": {
       "agentFailed": "{agent} ist fehlgeschlagen",
@@ -119,6 +121,8 @@
     "noteFirst": "Schreiben Sie zuerst einen Hinweis.",
     "openWorkItem": "Arbeitselement öffnen",
     "invalidStartLine": "Bearbeiten Sie die Startzeile, bevor Sie diesen Agenten starten.",
+    "startLineTooLong": "Diese Startzeile ist zu lang für einen Terminal-Tab. Kürzen Sie sie, oder wählen Sie Codex · MindsHub oder Anton.",
+    "startLineTooLongOnly": "Diese Startzeile ist zu lang für einen Terminal-Tab. Kürzen Sie sie.",
     "ended": "{agent} wurde ohne Übergabe beendet.",
     "sentBackDraft": "Der Entwurf von {agent} wurde zurückgeschickt",
     "sentBackWork": "Die Arbeit von {agent} wurde zurückgeschickt",
@@ -230,11 +234,15 @@
     "defaultModel": "Standardmodell",
     "defaultEffort": "Standardaufwand",
     "ultracode": "Ultracode",
-    "unsupported": "Terminal-Tabs benötigen einen Mac mit Apple-Chip",
-    "unsupportedBody": "„Starten“ bleibt auf diesem Mac aus.",
+    "unsupported": "Claude-Code- und Codex-Tabs laufen nicht auf diesem Computer",
+    "unsupportedWindows": "Claude-Code- und Codex-Tabs laufen noch nicht unter Windows",
+    "unsupportedIntelMac": "Claude-Code- und Codex-Tabs laufen nicht auf Intel-Macs",
+    "unsupportedBody": "„Starten“ bleibt für {pick} aus. Wählen Sie unter „Agenten“ Codex · MindsHub oder Anton, um {agent} auf diesem Computer zu starten.",
+    "unsupportedSignOffBody": "„Starten“ bleibt für {pick} aus. Wählen Sie auf dieser Karte für {agent} Codex · MindsHub oder Anton, um den Agenten auf diesem Computer zu starten.",
+    "unsupportedOnlyBody": "„Starten“ bleibt für {pick} aus.",
     "cloneRequired": "Klonen Sie dieses Repository, um darin einen Agenten zu starten.",
     "cloneTitle": "Klonen Sie das Repository dieses Projekts",
-    "cloneBody": "{agent} arbeitet in einer lokalen Kopie, und dieses Repository ist noch nicht auf diesem Mac. „Starten“ bleibt aus, bis es da ist.",
+    "cloneBody": "{agent} arbeitet in einer lokalen Kopie, und dieses Repository ist noch nicht auf diesem Computer. „Starten“ bleibt aus, bis es da ist.",
     "projectReadFailed": "Die Repositorys dieses Projekts konnten nicht gelesen werden",
     "projectReadFailedBody": "„Starten“ bleibt aus, bis Cowork sie lesen kann.",
     "preparing": "Wird vorbereitet",
@@ -309,7 +317,7 @@
         "auto": "Der Auto-Modus von Claude Code entscheidet die Anfragen, die er kann. Bei Schreibzugriffen auf Linear und GitHub sowie bei Pushes werden Sie weiterhin gebraucht."
       }
     },
-    "cloneBodyNamed": "{agent} arbeitet in einer lokalen Kopie, und auf diesem Mac fehlt sie noch für: {repositories}. „Starten“ bleibt aus, bis sie da ist."
+    "cloneBodyNamed": "{agent} arbeitet in einer lokalen Kopie, und auf diesem Computer fehlt sie noch für: {repositories}. „Starten“ bleibt aus, bis sie da ist."
   },
   "trySample": {
     "title": "Mit einem Beispiel ausprobieren",
@@ -343,12 +351,12 @@
   "start": {
     "couldNotStartTitle": "Cowork konnte diesen Build nicht starten",
     "serviceDidNotStart": "Der Dienst von Cowork ist nicht gestartet: {exitMessage}",
-    "workIsSafe": "Ihre Arbeitselemente und Agenten sind auf diesem Mac sicher.",
+    "workIsSafe": "Ihre Arbeitselemente und Agenten sind auf diesem Computer sicher.",
     "ifItFailsAgain": "Wenn es erneut fehlschlägt, checken Sie den vorherigen factory-m0-Commit aus und führen Sie dann make dev erneut aus.",
     "showLog": "Protokoll anzeigen",
     "quit": "Beenden",
     "newerDataTitle": "Diese Daten stammen aus einem neueren factory-m0-Commit",
-    "newerDataBody": "Ein neuerer Build hat die Factory-Daten auf diesem Mac geändert, und dieser Build kann sie nicht lesen. Aktualisieren Sie Ihren Checkout auf den neuesten factory-m0-Commit und führen Sie dann make dev erneut aus."
+    "newerDataBody": "Ein neuerer Build hat die Factory-Daten auf diesem Computer geändert, und dieser Build kann sie nicht lesen. Aktualisieren Sie Ihren Checkout auf den neuesten factory-m0-Commit und führen Sie dann make dev erneut aus."
   },
   "connections": {
     "title": "Verbindungen",
@@ -879,7 +887,7 @@
       "full": "Ein Projekt kann höchstens {count} zusätzliche Ordner haben.",
       "refusals": {
         "folder_not_absolute": "{folder} ist kein vollständiger Pfad zu einem Ordner. Wählen Sie den Ordner erneut aus.",
-        "folder_missing": "{folder} ist nicht vorhanden oder Cowork kann ihn nicht öffnen. Wählen Sie einen Ordner auf diesem Mac.",
+        "folder_missing": "{folder} ist nicht vorhanden oder Cowork kann ihn nicht öffnen. Wählen Sie einen Ordner auf diesem Computer.",
         "not_a_folder": "{folder} ist eine Datei. Wählen Sie einen Ordner.",
         "inside_private_storage": "{folder} ist der Datenordner von Cowork oder ein Ordner darin. Wählen Sie einen eigenen Ordner.",
         "contains_private_storage": "{folder} enthält den Datenordner von Cowork, sodass Agenten die Daten von Cowork ändern könnten. Wählen Sie einen kleineren Ordner.",
@@ -1347,7 +1355,7 @@
       "codex_project_config_untrusted": "{file} fügt {name} hinzu, und Codex vertraut diesem Repository noch nicht",
       "codexProjectConfigUntrustedBody": "Codex lädt diesen Server nur in einem Repository, dem es vertraut, und bis dahin kann Cowork ihn nicht zuerst fragen lassen. Öffnen Sie das Repository in Codex, wählen Sie „Trust and continue“ und versuchen Sie es dann erneut.",
       "codex_project_server_url_private": "{file} fügt {name} unter einer URL hinzu, die ein Geheimnis enthalten kann",
-      "codexProjectServerUrlPrivateBody": "Damit dieser Server zuerst fragt, müsste Cowork seine URL über die Befehlszeile an Codex übergeben, wo andere Programme auf diesem Mac sie lesen können. Die URL enthält einen Benutzernamen, eine Abfrage, ein Fragment oder einen Pfadteil, der wie ein Schlüssel aussieht. Jeder dieser Teile kann ein Geheimnis enthalten, deshalb übergibt Cowork sie nicht. Definieren Sie den Server in Ihrer eigenen config.toml von Codex und versuchen Sie es dann erneut.",
+      "codexProjectServerUrlPrivateBody": "Damit dieser Server zuerst fragt, müsste Cowork seine URL über die Befehlszeile an Codex übergeben, wo andere Programme auf diesem Computer sie lesen können. Die URL enthält einen Benutzernamen, eine Abfrage, ein Fragment oder einen Pfadteil, der wie ein Schlüssel aussieht. Jeder dieser Teile kann ein Geheimnis enthalten, deshalb übergibt Cowork sie nicht. Definieren Sie den Server in Ihrer eigenen config.toml von Codex und versuchen Sie es dann erneut.",
       "codex_server_name_unaddressable": "Cowork kann {name} in Codex nicht zuerst fragen lassen",
       "codexServerNameUnaddressableBody": "Eine Startüberschreibung von Codex erreicht nur Namen aus Buchstaben, Ziffern und _ - : @ /. Benennen Sie es in der config.toml von Codex um oder schalten Sie es aus und versuchen Sie es dann erneut.",
       "codex_server_name_reserved": "Die config.toml von Codex hat einen eigenen Server namens {name}",
@@ -1364,7 +1372,7 @@
       "shellReadExited": "{file} wurde mit Code {exit} beendet, daher startet {agent} mit einer einfachen Umgebung und dem PATH vom Start.",
       "shellReadTimedOut": "{file} brauchte länger als 10 Sekunden, daher startet {agent} mit einer einfachen Umgebung und dem PATH vom Start.",
       "shellReadEmpty": "{file} hat Cowork keine Umgebung geliefert, daher startet {agent} mit einer einfachen Umgebung und dem PATH vom Start.",
-      "shellReadUnsupported": "Cowork liest Ihre Shell-Einrichtung nur unter macOS, daher startet {agent} mit einer einfachen Umgebung und dem PATH vom Start.",
+      "shellReadUnsupported": "Cowork liest Ihre Shell-Einrichtung unter Windows nicht, daher startet {agent} mit einer einfachen Umgebung und dem PATH vom Start.",
       "claude_version_unread": "Cowork konnte die Version von Claude Code nicht lesen. Daher beantworten Sie die Fragen von {agent} in seinem Terminal.",
       "codexVersionUnread": "Cowork konnte die Version von Codex nicht lesen. Daher wird dieser Tab möglicherweise nicht vollständig aufgezeichnet.",
       "claude_below_2_1_310": "Aktualisieren Sie Claude Code, damit Subagenten und Cache-Schreibvorgänge vollständig erfasst werden",
@@ -1433,8 +1441,8 @@
     "failed": {
       "config_unreadable": "Cowork konnte die Berechtigungseinstellungen des Agenten nicht lesen",
       "go_check_unanswered": "der Dienst von Cowork hat nicht rechtzeitig geantwortet",
-      "start_line_refused": "seine Startzeile ist der Name eines Befehls von Claude Code",
-      "codexStartLineRefused": "seine Startzeile ist leer oder enthält ein Zeichen, das Codex nicht annimmt",
+      "start_line_refused": "seine Startzeile ist der Name eines Befehls von Claude Code oder ist zu lang",
+      "codexStartLineRefused": "seine Startzeile ist leer, ist zu lang oder enthält ein Zeichen, das Codex nicht annimmt",
       "model_refused": "{cli} nimmt diesen Modellnamen nicht an",
       "effort_refused": "{cli} nimmt diesen Aufwand nicht an",
       "permission_mode_refused": "{cli} nimmt diesen Berechtigungsmodus nicht an",
@@ -1862,7 +1870,7 @@
   "userTerminal": {
     "title": "Terminal",
     "tabs": "Terminal-Tabs",
-    "newKey": "Neues Terminal (⌘T)",
+    "newKey": "Neues Terminal ({shortcut})",
     "newIn": "Neues Terminal in",
     "newInAnother": "Neues Terminal in einem anderen Ordner",
     "thisProject": "dieses Projekt",
@@ -1899,7 +1907,7 @@
     "newFailed": "Es konnte kein neues Terminal geöffnet werden.",
     "renameFailed": "Der Tab konnte nicht umbenannt werden.",
     "closeFailed": "Der Tab konnte nicht geschlossen werden.",
-    "toggle": "Terminal (⌘J)",
+    "toggle": "Terminal ({shortcut})",
     "screenReaderPrompt": "Terminaleingabe",
     "screenReaderTooMuch": "Zu viel Ausgabe zum Vorlesen, navigieren Sie manuell zu den Zeilen, um sie zu lesen",
     "settings": {
@@ -1909,7 +1917,8 @@
       "defaultShellHelp": "Ein neuer Tab öffnet Ihre Login-Shell. Wählen Sie eine andere für neue Tabs.",
       "loginShell": "{shell} (Ihre Login-Shell)",
       "screenReader": "Bildschirmleser-Modus",
-      "screenReaderHelp": "Jeder Tab im Terminal-Panel wird Zeile für Zeile an VoiceOver ausgegeben, auch offene Tabs. Standardmäßig aus.",
+      "screenReaderHelp": "Jeder Tab im Terminal-Panel wird Zeile für Zeile an Ihren Bildschirmleser ausgegeben, auch offene Tabs. Standardmäßig aus.",
+      "screenReaderHelpMac": "Jeder Tab im Terminal-Panel wird Zeile für Zeile an VoiceOver ausgegeben, auch offene Tabs. Standardmäßig aus.",
       "loading": "Wird geladen…",
       "loadFailed": "Die Terminal-Einstellungen konnten nicht geladen werden.",
       "saveFailed": "Die Änderung konnte nicht gespeichert werden."
@@ -1983,8 +1992,8 @@
   },
   "records": {
     "title": "Einträge",
-    "lead": "Was Agenten getan haben, ihre Zeit und Kosten und die Kopien ihrer Transkripte in Cowork, gespeichert auf diesem Mac.",
-    "onThisMac": "Auf diesem Mac",
+    "lead": "Was Agenten getan haben, ihre Zeit und Kosten und die Kopien ihrer Transkripte in Cowork, gespeichert auf diesem Computer.",
+    "onThisComputer": "Auf diesem Computer",
     "deleteAll": {
       "title": "Alle Einträge löschen",
       "text": "Die Chatansicht, Zeit und Kosten und die Transkriptkopie jedes Agenten. Laufende Agenten laufen weiter.",
@@ -1992,7 +2001,7 @@
     },
     "confirm": {
       "title": "Alle Einträge von Factory löschen?",
-      "body": "Dadurch werden die Chatansicht jedes Agenten, seine Zeit und Kosten und die Kopien der Transkripte in Cowork von diesem Mac gelöscht. Ihre Arbeitselemente, Ergebnisse, Notizen und PRs bleiben.",
+      "body": "Dadurch werden die Chatansicht jedes Agenten, seine Zeit und Kosten und die Kopien der Transkripte in Cowork von diesem Computer gelöscht. Ihre Arbeitselemente, Ergebnisse, Notizen und PRs bleiben.",
       "note": "Dies kann nicht rückgängig gemacht werden.",
       "confirm": "Alle Einträge löschen",
       "deleting": "Wird gelöscht…"
@@ -2001,9 +2010,9 @@
     "pending": {
       "named": "{organization} enthält noch Einträge. Sie werden beim nächsten Start der Organisation gelöscht.",
       "namedUnmarked": "{organization} enthält noch Einträge. Löschen Sie erneut alle Einträge, um sie zu löschen.",
-      "notServedAgain": "Eine Organisation, der Sie nicht mehr angehören, enthält auf diesem Mac noch Einträge. Cowork löscht sie beim nächsten Start.",
-      "unnamed": "Auf diesem Mac sind noch Einträge, die Cowork keiner Organisation zuordnen kann.",
-      "unnamedUnmarked": "Auf diesem Mac sind noch Einträge, die Cowork keiner Organisation zuordnen kann. Löschen Sie erneut alle Einträge, um sie zu löschen."
+      "notServedAgain": "Eine Organisation, der Sie nicht mehr angehören, enthält auf diesem Computer noch Einträge. Cowork löscht sie beim nächsten Start.",
+      "unnamed": "Auf diesem Computer sind noch Einträge, die Cowork keiner Organisation zuordnen kann.",
+      "unnamedUnmarked": "Auf diesem Computer sind noch Einträge, die Cowork keiner Organisation zuordnen kann. Löschen Sie erneut alle Einträge, um sie zu löschen."
     }
   },
   "standards": {

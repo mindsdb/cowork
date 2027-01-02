@@ -98,7 +98,7 @@ const HOOK_FRAME_VERSION = 3;
    has read the whole frame and before it runs the hook, ahead of the hook's
    answer. A client that sees the connection close without them knows the
    relay ran nothing, so it runs the hook cold
-   (scripts/factory-hook-relay-client.m's FrameMarker). */
+   (scripts/factory-hook-relay-client.h's FrameMarker). */
 export const HOOK_FRAME_MARKER: Buffer = Buffer.from([0x43, 0x57, 0x48, HOOK_FRAME_VERSION]);
 /* The client's `--check-peer` exit status for a peer of this account: 42
    plus the version of the frame it writes. A client built before this
@@ -107,8 +107,8 @@ export const HOOK_FRAME_MARKER: Buffer = Buffer.from([0x43, 0x57, 0x48, HOOK_FRA
 const CHECK_PEER_ANSWER = 42 + HOOK_FRAME_VERSION;
 
 /* Whether the client says the peer on `stdin` runs as this account and that
-   it writes this relay's frame. macOS getpeereid(3) works on any socket the
-   client gets as its stdin, and the checker reads no bytes from it. */
+   it writes this relay's frame. The client asks the system who holds the
+   other end of the socket it gets as its stdin, and reads no bytes from it. */
 async function checkPeer(client: string, stdin: Socket | 'pipe', signal: AbortSignal): Promise<boolean> {
   const checker = spawn(client, ['--check-peer'], {
     env: {}, stdio: [stdin, 'ignore', 'ignore'], signal, killSignal: 'SIGKILL',
@@ -124,7 +124,7 @@ async function checkPeer(client: string, stdin: Socket | 'pipe', signal: AbortSi
 /* The harness a frame names, and what its key holds: a Claude hook's
    session folder, whose tokens.json the relay reads, or a Codex hook's
    credential, which Codex holds in its environment and cowork-hook's shim
-   pipes to the client's fd 3 (scripts/factory-hook-relay-client.m's
+   pipes to the client's fd 3 (scripts/factory-hook-relay-client.h's
    Harness). */
 export const FRAME_HARNESSES = { claude: 1, codex: 2 } as const;
 /* The longest key a frame may name: a session folder's path. */
@@ -396,6 +396,7 @@ export function canHostHookRelay(
   const instrumentation = [
     'NODE_DEBUG', 'NODE_DEBUG_NATIVE', 'NODE_OPTIONS', 'NODE_REPL_EXTERNAL_MODULE', 'NODE_V8_COVERAGE',
     'ELECTRON_ENABLE_LOGGING', 'ELECTRON_LOG_FILE', 'DYLD_INSERT_LIBRARIES', 'DYLD_LIBRARY_PATH', 'DYLD_FRAMEWORK_PATH',
+    'LD_PRELOAD', 'LD_LIBRARY_PATH', 'LD_AUDIT',
   ];
   if (inspector.url() !== undefined || instrumentation.some(name => env[name])) return false;
   // Prefer Chromium's own normalization, including switches supplied by the

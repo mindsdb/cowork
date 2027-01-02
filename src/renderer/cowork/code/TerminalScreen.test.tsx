@@ -481,7 +481,7 @@ describe('keys', () => {
     vi.stubGlobal('navigator', { ...window.navigator, clipboard: { writeText } });
     await open();
     xterm.selection = selection;
-    const event = { type: 'keydown', metaKey: false, ctrlKey: false, preventDefault: vi.fn(), stopPropagation: vi.fn(), ...init } as unknown as KeyboardEvent;
+    const event = { type: 'keydown', code: '', metaKey: false, ctrlKey: false, preventDefault: vi.fn(), stopPropagation: vi.fn(), ...init } as unknown as KeyboardEvent;
     return { reachesShell: xterm.keyHandler!(event), copied: writeText.mock.calls };
   }
 
@@ -489,12 +489,17 @@ describe('keys', () => {
     ['Ctrl+C copies a selection', { key: 'c', ctrlKey: true }],
     ['Cmd+C copies a selection', { key: 'c', metaKey: true }],
     ['Ctrl+C copies with Caps Lock on', { key: 'C', ctrlKey: true }],
+    ['Ctrl+C copies on a Russian keyboard', { key: 'с', code: 'KeyC', ctrlKey: true }],
+    ['Ctrl+Shift+C copies on a Russian keyboard', { key: 'С', code: 'KeyC', ctrlKey: true, shiftKey: true }],
+    ['Ctrl+C copies on Dvorak, where C is elsewhere', { key: 'c', code: 'KeyI', ctrlKey: true }],
   ])('%s', async (_name, init) => {
     expect(await press(init, 'npm test')).toEqual({ reachesShell: false, copied: [['npm test']] });
   });
 
   it.each([
     ['Ctrl+C interrupts with nothing selected', { key: 'c', ctrlKey: true }, ''],
+    ['Ctrl+C on a Russian keyboard interrupts with nothing selected', { key: 'с', code: 'KeyC', ctrlKey: true }, ''],
+    ["Ctrl+J, at C's place on Dvorak, reaches the shell with text selected", { key: 'j', code: 'KeyC', ctrlKey: true }, 'npm test'],
     ['a letter reaches the shell with text selected', { key: 'c' }, 'npm test'],
     ['Cmd+Esc stays in the terminal', { key: 'Escape', metaKey: true }, ''],
     ['Tab completes', { key: 'Tab' }, ''],

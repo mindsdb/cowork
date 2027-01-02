@@ -152,7 +152,7 @@ describe('images pasted into the Start box', () => {
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
   });
 
-  it('holds Create, ⌘↵ included, while an upload is on its way, and lets it go once the link is in', async () => {
+  it('holds Create, its chord included, while an upload is on its way, and lets it go once the link is in', async () => {
     render(<FactoryStartBox {...props} />);
     type('Fix the header');
     await waitFor(() => expectTurnedOn(create()));
@@ -162,7 +162,7 @@ describe('images pasted into the Start box', () => {
     expect(savingLine()).toBeVisible();
     expect(create()).toHaveAccessibleDescription(SAVING);
     expect(description()).toHaveAccessibleDescription(SAVING);
-    fireEvent.keyDown(description(), { key: 'Enter', metaKey: true });
+    fireEvent.keyDown(description(), { key: 'Enter', ctrlKey: true });
     fireEvent.click(create());
     answer();
     await waitFor(() => expect(description()).toHaveValue(`Fix the header\n![shot](${LINK})`));

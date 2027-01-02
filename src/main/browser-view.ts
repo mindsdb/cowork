@@ -60,7 +60,9 @@ import { browserViewPreferences, guardNavigation, navigationAllowed, refusedDest
 import type { PageRequests } from './browser-requests';
 import { CLOSE_UP_SCROLL_QUIET_MS, closeUpTarget, renderCloseUp, renderScreenshot, type Screenshot, screenshotScale } from './browser-screenshot';
 import type { TabFactory, TabHooks, TabView, ViewBounds } from './browser-sessions';
-import { takeUserTerminalChord } from './factory/user-terminal-keys';
+import { isLetterKey } from '../shared/letter-key';
+import type { UserTerminalChord } from '../shared/user-terminal-chords';
+import { ctrlChordOf, takeUserTerminalChord } from './factory/user-terminal-keys';
 
 /* A navigation the agent asks for answers once the page loads, or after this
    long with the page still loading; anton reads the page either way. It is
@@ -162,12 +164,15 @@ interface LoadError {
   url?: string;
 }
 
-/* Whether a key is a Latin letter's key the way the app menu matches its
-   shortcuts: by the character it types, or, on a layout without Latin letters
-   (Cyrillic, Greek, Hebrew), where that key types another character, by its
-   position. */
-function isLetterKey(input: Input, letter: string): boolean {
-  return input.key.toLowerCase() === letter || (input.code === `Key${letter.toUpperCase()}` && !/^[a-z]$/i.test(input.key));
+/* The Terminal panel's chord a press is, or null: Cmd+J or Cmd+T alone on
+   macOS, and the panel's Ctrl keys elsewhere (user-terminal-chords.ts). */
+function terminalChordOf(input: Input): UserTerminalChord | null {
+  if (input.isComposing) return null;
+  if (process.platform !== 'darwin') {
+    return ctrlChordOf(input);
+  }
+  if (!input.meta || input.control || input.shift) return null;
+  return isLetterKey(input, 'j') ? 'toggle' : isLetterKey(input, 't') ? 'new' : null;
 }
 
 function hostOf(address: string): string | null {
@@ -282,15 +287,13 @@ export class ElectronTab implements TabView {
         event.preventDefault();
         return;
       }
-      /* Cmd+J and Cmd+T alone are the Terminal's, which runs on macOS only.
-         The window's own key handler can't see this view's keys, so main
-         sends the chord to the window while it shows the Terminal. */
-      if (process.platform === 'darwin' && input.meta && !input.control && !input.shift && !input.isComposing) {
-        const chord = isLetterKey(input, 'j') ? 'toggle' : isLetterKey(input, 't') ? 'new' : null;
-        if (chord && takeUserTerminalChord(ctx.window(), chord, input.isAutoRepeat)) {
-          event.preventDefault();
-          return;
-        }
+      /* The window's own key handler can't see this view's keys, so main
+         sends the Terminal's chord to the window while it shows the
+         Terminal. */
+      const chord = terminalChordOf(input);
+      if (chord && takeUserTerminalChord(ctx.window(), chord, input.isAutoRepeat)) {
+        event.preventDefault();
+        return;
       }
       /* The person's reload chord, Command+R on macOS and Control+R
          elsewhere, reloads the site as a browser does, past the cache with

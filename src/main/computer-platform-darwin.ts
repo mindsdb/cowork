@@ -18,19 +18,9 @@ import { DEFAULT_TALK_SHORTCUT, PRIVACY_PANE_URLS, TALK_SHORTCUT_CHOICES } from 
 import type { InstalledApp } from './computer-actions';
 import { createBrowserTabs } from './browser-tabs';
 import type { ComputerPlatform, ExecFile, HelperLocation, PlatformDeps } from './computer-platform';
+import { repositoryRoot } from './repository-root';
 
 export const HELPER_BINARY_NAME = 'CoworkComputerHelper';
-
-/** The nearest folder at or above `from` that holds a package.json, or `from`. */
-export function repositoryRoot(from: string, exists: (file: string) => boolean): string {
-  let dir = path.resolve(from);
-  for (;;) {
-    if (exists(path.join(dir, 'package.json'))) return dir;
-    const parent = path.dirname(dir);
-    if (parent === dir) return path.resolve(from);
-    dir = parent;
-  }
-}
 
 /** Where the Swift helper is: Contents/Resources/computer-helper in a
     packaged app, the SwiftPM build folder in a run from the repository. Null

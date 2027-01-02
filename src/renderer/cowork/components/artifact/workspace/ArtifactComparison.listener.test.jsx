@@ -7,6 +7,7 @@ import { ArtifactComparison } from './ArtifactComparison';
 
 vi.mock('../../../../platform/host', () => ({
   host: {
+    isMac: () => false,
     getApiOrigin: () => 'http://127.0.0.1:4000',
     forgetPreviewListener: vi.fn(),
   },

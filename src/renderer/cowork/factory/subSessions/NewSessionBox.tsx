@@ -19,6 +19,7 @@ import { Textarea } from '../../components/ui/Input';
 import { OutsidePressLayer } from '../../components/ui/OutsidePressLayer';
 import Spinner from '../../components/ui/Spinner';
 import { useToastManager } from '../../components/ui/Toast';
+import { shortcut } from '../../lib/shortcutLabel';
 import { agentTitle } from '../agents/agentsLabels';
 import { isRowStartKey } from '../asks/AskRow';
 import { useInboxSnapshot } from '../inbox/inboxSnapshot';
@@ -243,7 +244,7 @@ function NewSessionBox({ shown, parent, request, draft, onDraft, onClose, onStar
             <div className="factory-new-session__foot">
               {busy && opening?.folder === 'worktrees' && <span role="status" className="factory-new-session__making"><Spinner />{t('session.start.copying')}</span>}
               {draft.held && !busy && <Button size="sm" variant="subtle" onClick={() => { onDraft(NO_DRAFT); onClose(); }}>{t('session.start.discard')}</Button>}
-              <Button size="sm" variant="primary" disabled={!start.canStart} onClick={submit}>{label}{!busy && <kbd aria-hidden="true">⌘↵</kbd>}</Button>
+              <Button size="sm" variant="primary" disabled={!start.canStart} onClick={submit}>{label}{!busy && <kbd aria-hidden="true">{shortcut('↵')}</kbd>}</Button>
             </div>
           </Popover.Popup>
         </Popover.Positioner>

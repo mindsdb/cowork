@@ -69,13 +69,26 @@ async function normalizeAppUpdateManifest(context) {
   console.log(`[after-pack] ${feed.channel} app-update.yml: channel=${SHELL_UPDATE_CHANNEL}, updaterCacheDirName=${scoped}${context.electronPlatformName === 'win32' ? ', publisherName pinned' : ''}`);
 }
 
-// Compile both slices before signing the macOS Factory preview. The relay
-// is executed directly by the agent, so it lives outside the asar.
-function buildFactoryRelay(context) {
-  if (context.electronPlatformName !== 'darwin' || process.env.COWORK_BUILD_KIND !== 'preview' ||
+// The relay client a Factory preview's hooks run, and look for in its resources
+// before they start the app. The agent executes it directly, so it lives
+// outside the asar. macOS gets both slices, compiled before signing. Linux
+// gets a static program for the runner's own architecture, so it runs on any
+// distribution's C library.
+function addFactoryResources(context) {
+  const platform = context.electronPlatformName;
+  if ((platform !== 'darwin' && platform !== 'linux') || process.env.COWORK_BUILD_KIND !== 'preview' ||
       process.env.COWORK_SERVER_REF !== 'factory-m0' || process.env.COWORK_SERVER_CHANNEL !== 'git') return;
   const folder = path.join(context.packager.getResourcesDir(context.appOutDir), 'factory');
   fs.mkdirSync(folder, { recursive: true });
+  if (platform === 'linux') {
+    const client = path.join(folder, 'hook-relay-client');
+    execFileSync('cc', ['-O2', '-Wall', '-Wextra', '-Werror', '-static',
+      path.join(root, 'scripts', 'factory-hook-relay-client-linux.c'), '-o', client]);
+    // hook-relay.ts runs no client that another account can write, whatever
+    // the builder's umask.
+    fs.chmodSync(client, 0o755);
+    return;
+  }
   execFileSync('xcrun', ['clang', '-O2', '-Wall', '-Wextra', '-Werror', '-fobjc-arc', '-framework', 'Foundation',
     '-arch', 'arm64', '-arch', 'x86_64', '-mmacosx-version-min=13.0',
     path.join(root, 'scripts', 'factory-hook-relay-client.m'), '-o', path.join(folder, 'hook-relay-client')]);
@@ -84,7 +97,7 @@ function buildFactoryRelay(context) {
 }
 
 exports.default = async function afterPack(context) {
-  buildFactoryRelay(context);
+  addFactoryResources(context);
   await normalizeAppUpdateManifest(context);
   await stripXattrs(context);
 };

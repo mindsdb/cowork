@@ -16,7 +16,7 @@ vi.mock('../components/rail', async (importOriginal) => ({
 vi.mock('../components/Composer', () => ({ default: () => <div>Agent composer</div> }));
 vi.mock('../components/task', () => ({ TaskList: () => null }));
 vi.mock('../components/project/NewProjectModal', () => ({ default: () => null }));
-const platform = vi.hoisted(() => ({ isWeb: true, isMobileShell: false }));
+const platform = vi.hoisted(() => ({ isMac: () => false, isWeb: true, isMobileShell: false }));
 vi.mock('../../platform/host', () => ({ host: platform, getAccessToken: async () => null }));
 
 import ProjectsView from './ProjectsView';

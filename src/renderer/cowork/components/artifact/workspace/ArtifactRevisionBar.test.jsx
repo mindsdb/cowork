@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
+import { host } from '../../../../platform/host';
 import { ArtifactRevisionBar } from './ArtifactRevisionBar';
 import { unpublishedChanges } from './unpublishedChanges';
 
@@ -208,5 +209,16 @@ describe('ArtifactRevisionBar unpublished changes', () => {
     );
     expect(screen.queryByRole('button', { name: /Publish/ })).toBeNull();
     expect(screen.getByText('Up to date')).toBeVisible();
+  });
+});
+
+describe('ArtifactRevisionBar save hint', () => {
+  it.each([[true, '⌘S'], [false, 'Ctrl+S']])('names the platform’s own key, on a Mac: %s', async (mac, key) => {
+    const isMac = vi.spyOn(host, 'isMac').mockReturnValue(mac);
+    render(<ArtifactRevisionBar revision={{ id: 'r', number: 1 }} revisions={[]} status="ready" dirty canEdit
+      onSave={vi.fn()} onDiscard={vi.fn()} onCompare={vi.fn()} />);
+    await userEvent.hover(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText(`Save revision (${key})`)).toBeInTheDocument();
+    isMac.mockRestore();
   });
 });

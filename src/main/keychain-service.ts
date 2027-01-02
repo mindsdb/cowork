@@ -3,29 +3,8 @@ import { diagnostic } from '../shared/diagnostics';
 import { buildKind } from './cowork-home';
 import { devRun } from './dev-run';
 import { keychainServiceName } from './channels';
-import { getFallbackPassword, setFallbackPassword, deleteFallbackPassword } from './keychain-fallback';
-
-// keytar is a native module — an eager top-level import forces every consumer
-// of this file (even one that never touches the keychain) to load that native
-// binding at module-load time, which fails on Linux CI without libsecret.
-// Load it lazily so importing this module (directly or transitively) stays
-// safe everywhere; the native module only loads when a function below
-// actually runs.
-/** The keytar module itself; callers use `getKeytar()`, which imports it only once. */
-async function importKeytar() {
-  return (await import('keytar')).default;
-}
-
-let keytarModule: ReturnType<typeof importKeytar> | null = null;
-
-/** keytar, imported once and shared, so calls that start together all use the same module. */
-async function getKeytar() {
-  keytarModule ??= importKeytar().catch((err: unknown) => {
-    keytarModule = null;
-    throw err;
-  });
-  return keytarModule;
-}
+import { openPasswordStore } from './password-store';
+import { getFallbackPassword, setFallbackPassword, setFallbackDeleted, deleteFallbackPassword, waitingAccounts, waitingChange } from './keychain-fallback';
 
 // Namespace the keychain service per channel so build kinds on one machine don't
 // share OAuth refresh tokens. prod keeps the historical 'cowork-oauth' (existing
@@ -45,14 +24,88 @@ function accountKey(engine: string, accountEmail: string): string {
 // single seam every export below goes through, so falling back to an
 // encrypted file here (see keychain-fallback.ts) covers refresh tokens and
 // the ENG-1241 static credentials/generation marker alike.
+//
+// On Linux a password store that stays locked, as after a Cancel, still holds
+// its older values, so a change it did not take waits in the file, wins on a
+// read (settledValue), and goes into the store once a later run opens it.
+type PasswordStore = Awaited<ReturnType<typeof openPasswordStore>>;
+
+let settledStore: Promise<PasswordStore> | null = null;
+
+/** The entries the store took a value for this run, so a copy left in a file
+ *  that could not be rewritten is the older of the two. */
+const storeIsNewer = new Set<string>();
+
+function entry(service: string, account: string): string {
+  return JSON.stringify([service, account]);
+}
+
+/** The change that waits in the file for the store, if the file holds one. */
+function newerInFile(service: string, account: string): string | null | undefined {
+  return storeIsNewer.has(entry(service, account)) ? undefined : waitingChange(service, account);
+}
+
+/** The open password store. On Linux it first takes the changes that wait for
+ *  it, before any other call of the run reaches it. */
+async function openStore(): Promise<PasswordStore> {
+  if (process.platform !== 'linux') return openPasswordStore();
+  settledStore ??= openPasswordStore().then(async (store) => {
+    for (const service of [SERVICE_NAME, ACCESS_MODE_SERVICE]) {
+      for (const account of waitingAccounts(service)) await settle(store, service, account);
+    }
+    return store;
+  }).catch((err: unknown) => {
+    settledStore = null;
+    throw err;
+  });
+  return settledStore;
+}
+
+async function settle(store: PasswordStore, service: string, account: string): Promise<void> {
+  const waiting = waitingChange(service, account);
+  if (waiting === undefined) return;
+  try {
+    const stored = await store.getPassword(service, account);
+    const value = settledValue(service, account, stored, waiting);
+    if (value === null) await store.deletePassword(service, account);
+    else if (value !== stored) await store.setPassword(service, account, value);
+    storeIsNewer.add(entry(service, account));
+    deleteFallbackPassword(service, account);
+  } catch (err) {
+    diagnostic("main.keychain-service", "WARNING", "keychain_service_waiting_change_failed_for", `[keychain-service] could not move the change that waits for ${service} into the password store:`, err);
+  }
+}
+
+const STRICTEST_FIRST = ['none', 'read', 'write'];
+
+/** What an entry reads as while a change waits in the file. The change is the
+ *  newer of the two. Agent code can write the file, though, so a change there
+ *  never raises an MCP connection's tool access over the store's, and never
+ *  takes back the store's migration marker. A deleted mode starts at read.
+ *  The list of pending sign-outs keeps both: a run that couldn't read the
+ *  store's list wrote its own from empty. */
+function settledValue(service: string, account: string, stored: string | null, waiting: string | null): string | null {
+  if (stored === null) return waiting;
+  if (service === SERVICE_NAME && account === PENDING_LOGOUT_INDEX) {
+    return JSON.stringify([...new Set([...pendingLogoutIds(stored), ...pendingLogoutIds(waiting)])]);
+  }
+  if (service !== ACCESS_MODE_SERVICE) return waiting;
+  if (account.startsWith(MIGRATION_ACCOUNT)) return stored;
+  return STRICTEST_FIRST.find((mode) => mode === stored || mode === (waiting ?? 'read')) ?? stored;
+}
+
 async function getPassword(service: string, account: string): Promise<string | null> {
   let value: string | null;
   try {
-    const keytar = await getKeytar();
+    const keytar = await openStore();
     value = await keytar.getPassword(service, account);
   } catch (err) {
     diagnostic("main.keychain-service", "WARNING", "keychain_service_keytar_getpassword_failed_for_using_file_fallback", `[keychain-service] keytar.getPassword failed for ${service}, using file fallback:`, err);
-    return getFallbackPassword(service, account);
+    return storeIsNewer.has(entry(service, account)) ? null : getFallbackPassword(service, account);
+  }
+  if (process.platform === 'linux') {
+    const waiting = newerInFile(service, account);
+    return waiting === undefined ? value : settledValue(service, account, value, waiting);
   }
   // Not found in the real keychain - check the fallback in case this entry
   // was written there during a prior outage (keytar throwing at write time)
@@ -62,23 +115,31 @@ async function getPassword(service: string, account: string): Promise<string | n
 
 async function setPassword(service: string, account: string, value: string): Promise<void> {
   try {
-    const keytar = await getKeytar();
+    const keytar = await openStore();
     await keytar.setPassword(service, account, value);
-    // Real write succeeded - clear any stale fallback copy so a later
-    // real-keychain deletion can never be shadowed by an old fallback value.
-    deleteFallbackPassword(service, account);
   } catch (err) {
     diagnostic("main.keychain-service", "WARNING", "keychain_service_keytar_setpassword_failed_for_using_file_fallback", `[keychain-service] keytar.setPassword failed for ${service}, using file fallback:`, err);
     setFallbackPassword(service, account, value);
+    storeIsNewer.delete(entry(service, account));
+    return;
   }
+  // Real write succeeded - clear any stale fallback copy so a later
+  // real-keychain deletion can never be shadowed by an old fallback value.
+  storeIsNewer.add(entry(service, account));
+  deleteFallbackPassword(service, account);
 }
 
 async function deletePassword(service: string, account: string): Promise<void> {
   try {
-    const keytar = await getKeytar();
+    const keytar = await openStore();
     await keytar.deletePassword(service, account);
+    storeIsNewer.add(entry(service, account));
   } catch (err) {
     diagnostic("main.keychain-service", "WARNING", "keychain_service_keytar_deletepassword_failed_for", `[keychain-service] keytar.deletePassword failed for ${service}:`, err);
+    if (process.platform === 'linux') {
+      if (setFallbackDeleted(service, account)) storeIsNewer.delete(entry(service, account));
+      return;
+    }
   }
   // Always clear the fallback entry too - a prior setPassword may have
   // written there regardless of how this delete's own keytar call went.
@@ -124,10 +185,33 @@ export async function deleteMcpAccessMode(storeRoot: string, engine: string, nam
   await deletePassword(ACCESS_MODE_SERVICE, accessModeAccount(storeRoot, engine, name));
 }
 
+/** Whether the store may hold a mode this run can't read: on Linux, a store
+ *  that gives no answer, with no change for this connection in the file. */
+export async function isMcpAccessModeUnread(storeRoot: string, engine: string, name: string): Promise<boolean> {
+  const account = accessModeAccount(storeRoot, engine, name);
+  if (process.platform !== 'linux' || newerInFile(ACCESS_MODE_SERVICE, account) !== undefined) return false;
+  try {
+    await (await openStore()).getPassword(ACCESS_MODE_SERVICE, account);
+    return false;
+  } catch {
+    return true;
+  }
+}
+
+/** Takes back a mode set while the store's own could not be read. It waits in
+ *  the file, so the store's stays as it was. One the store took is deleted. */
+export async function undoMcpAccessMode(storeRoot: string, engine: string, name: string): Promise<void> {
+  const account = accessModeAccount(storeRoot, engine, name);
+  if (newerInFile(ACCESS_MODE_SERVICE, account) === undefined) await deletePassword(ACCESS_MODE_SERVICE, account);
+  else deleteFallbackPassword(ACCESS_MODE_SERVICE, account);
+}
+
 // Set once every MCP connection of a store has its mode in the keychain. From
 // then on that store's vault-file mode is never read: cell code can write it.
+const MIGRATION_ACCOUNT = '__migration_done__|';
+
 function migrationAccount(storeRoot: string): string {
-  return `__migration_done__|${storeScope(storeRoot)}`;
+  return `${MIGRATION_ACCOUNT}${storeScope(storeRoot)}`;
 }
 
 export async function isMcpAccessModeMigrated(storeRoot: string): Promise<boolean> {
@@ -221,13 +305,17 @@ function pendingLogoutId(token: string): string {
   return crypto.createHash('sha256').update(token).digest('hex').slice(0, 16);
 }
 
-async function readPendingLogoutIndex(): Promise<string[]> {
+function pendingLogoutIds(index: string | null): string[] {
   try {
-    const ids = JSON.parse((await getPassword(SERVICE_NAME, PENDING_LOGOUT_INDEX)) ?? '[]');
+    const ids = JSON.parse(index ?? '[]');
     return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : [];
   } catch {
     return [];
   }
+}
+
+async function readPendingLogoutIndex(): Promise<string[]> {
+  return pendingLogoutIds(await getPassword(SERVICE_NAME, PENDING_LOGOUT_INDEX));
 }
 
 export async function listPendingLogouts(): Promise<string[]> {

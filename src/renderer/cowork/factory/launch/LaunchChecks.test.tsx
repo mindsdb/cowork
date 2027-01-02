@@ -144,7 +144,7 @@ describe('LaunchChecks', () => {
     );
     expect(privateUrl).toHaveTextContent(
       'refs/heads/wi-12:.codex/config.toml adds linear at a URL that may hold a secret'
-      + 'To make that server ask first, Cowork would have to pass its URL to Codex on the command line, where other programs on this Mac can read it. '
+      + 'To make that server ask first, Cowork would have to pass its URL to Codex on the command line, where other programs on this computer can read it. '
       + 'The URL has a user name, a query, a fragment or a path part that looks like a key. '
       + 'Any of these can hold a secret, so Cowork won’t pass it. '
       + 'Define the server in your own Codex config.toml, then retry.',
@@ -231,8 +231,8 @@ describe('RefusalCard', () => {
   });
 
   it('has no button when the refusal has no fix, and stays quiet as a note', () => {
-    render(<RefusalCard role="note" title="Terminal tabs need a Mac with Apple silicon" body="Start stays off on this Mac." />);
-    expect(screen.getByRole('note')).toHaveTextContent('Terminal tabs need a Mac with Apple silicon');
+    render(<RefusalCard role="note" title="Add a repository to this project" body="Start stays off until it has one." />);
+    expect(screen.getByRole('note')).toHaveTextContent('Add a repository to this project');
     expect(screen.queryByRole('button')).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
   });
@@ -424,9 +424,9 @@ describe('LaunchRefusalNote', () => {
     ['codex_tab', 'spawn_failed', "Build didn't start: Codex didn't start."],
     ['codex_tab', 'model_refused', "Build didn't start: Codex can't take this model name."],
     ['codex_tab', 'effort_refused', "Build didn't start: Codex can't take this effort."],
-    ['codex_tab', 'start_line_refused', "Build didn't start: its start line is blank or holds a character Codex can't take."],
+    ['codex_tab', 'start_line_refused', "Build didn't start: its start line is blank, is too long, or holds a character Codex can't take."],
     ['claude_code', 'spawn_failed', "Build didn't start: Claude Code didn't start."],
-    ['claude_code', 'start_line_refused', "Build didn't start: its start line is the name of a Claude Code command."],
+    ['claude_code', 'start_line_refused', "Build didn't start: its start line is the name of a Claude Code command, or is too long."],
     [undefined, 'model_refused', "Build didn't start: Claude Code can't take this model name."],
     /* The sidecar reopens a failed Anton first turn or engine start as spawn_failed. */
     ['anton', 'spawn_failed', "Build didn't start: Anton didn't start."],

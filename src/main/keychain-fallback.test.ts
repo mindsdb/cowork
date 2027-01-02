@@ -64,7 +64,7 @@ vi.mock('./private-files', async (importOriginal) => {
   return { ...actual, readOwnTextFileSync, throwIfHomeRefused };
 });
 
-import { getFallbackPassword, setFallbackPassword, deleteFallbackPassword } from './keychain-fallback';
+import { getFallbackPassword, setFallbackPassword, setFallbackDeleted, deleteFallbackPassword, waitingAccounts, waitingChange } from './keychain-fallback';
 
 const STORE_FILE = path.join(h.home, 'keychain-fallback.json');
 
@@ -92,6 +92,24 @@ describe('keychain-fallback', () => {
   it('round-trips a value through set/get', () => {
     setFallbackPassword('cowork-oauth', 'gmail:a@b.com', 'refresh-token-value');
     expect(getFallbackPassword('cowork-oauth', 'gmail:a@b.com')).toBe('refresh-token-value');
+  });
+
+  it('tells a delete that waits from no change and from a value it can’t read', () => {
+    setFallbackPassword('cowork-oauth', 'a', 'one');
+    setFallbackDeleted('cowork-oauth', 'b');
+    expect(['a', 'b', 'c'].map((account) => waitingChange('cowork-oauth', account))).toEqual(['one', null, undefined]);
+    expect(getFallbackPassword('cowork-oauth', 'b')).toBeNull();
+    fs.writeFileSync(STORE_FILE, JSON.stringify({ [JSON.stringify(['cowork-oauth', 'a'])]: 'broken' }));
+    expect(waitingChange('cowork-oauth', 'a')).toBeUndefined();
+  });
+
+  it('lists the accounts of one service, past a key it never wrote', () => {
+    setFallbackPassword('cowork-oauth', 'a', 'one');
+    setFallbackDeleted('cowork-oauth', 'b');
+    setFallbackPassword('cowork-oauth-dev', 'c', 'three');
+    const store = JSON.parse(fs.readFileSync(STORE_FILE, 'utf8'));
+    fs.writeFileSync(STORE_FILE, JSON.stringify({ ...store, '["cowork-oauth",': 'x', '["cowork-oauth",7]': 'x', other: 'x' }));
+    expect(waitingAccounts('cowork-oauth')).toEqual(['a', 'b']);
   });
 
   it('never stores the plaintext value on disk', () => {
@@ -152,6 +170,17 @@ describe('keychain-fallback', () => {
     expect(fs.readFileSync(STORE_FILE, 'utf8')).toBe(before);
     unread.store = false;
     expect(getFallbackPassword('cowork-oauth', 'linear:x@y.com')).toBe('keep-me-too');
+  });
+
+  it('lists no change and records no delete in a store it can’t read, without an error', () => {
+    setFallbackPassword('cowork-oauth', 'gmail:a@b.com', 'keep-me');
+    const before = fs.readFileSync(STORE_FILE, 'utf8');
+    unread.store = true;
+    expect(waitingAccounts('cowork-oauth')).toEqual([]);
+    expect(waitingChange('cowork-oauth', 'gmail:a@b.com')).toBeUndefined();
+    expect(() => setFallbackDeleted('cowork-oauth', 'gmail:a@b.com')).not.toThrow();
+    unread.store = false;
+    expect(fs.readFileSync(STORE_FILE, 'utf8')).toBe(before);
   });
 
   /* On Linux, a check that can't read the mount table can't tell whether

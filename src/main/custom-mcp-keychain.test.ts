@@ -1,5 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
+/* On Linux, opening the store writes an entry of its own, which password-store.test.ts covers. */
+Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true });
+
 /** The OS keychain as keytar sees it: service -> account -> password. */
 const os = vi.hoisted(() => ({ entries: new Map<string, Map<string, string>>(), fail: null as null | 'get' | 'set' | 'delete' | 'find', importFailuresLeft: 0 }));
 function service(name: string): Map<string, string> {
@@ -213,7 +216,7 @@ describe('keychain calls that start together', () => {
     const fresh = await import('./custom-mcp-keychain');
     os.importFailuresLeft = 1;
 
-    await expect(fresh.writePart(ROOT, ID, 'settings', 'first')).rejects.toThrow('native binding failed to load');
+    await expect(fresh.writePart(ROOT, ID, 'settings', 'first')).rejects.toThrow('the keychain could not be opened');
     await fresh.writePart(ROOT, ID, 'settings', 'second');
 
     expect(await fresh.readPart(ROOT, ID, 'settings')).toBe('second');

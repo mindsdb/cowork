@@ -1,8 +1,9 @@
-/* A stand-in for the desktop bridge on macOS, set before platform/host reads
-   it, for factory-work-items.tsx: the side bar leaves the traffic lights'
-   room as the Mac app does, and the signed-in account is Alex Morgan in
-   Northwind, whose initials mark a comment. The token is unsigned: only the
-   page decodes it, and no request leaves the page.
+/* A stand-in for the desktop bridge, set before platform/host reads it, for
+   factory-work-items.tsx: its platform is the browser's own, so on a Mac the
+   side bar leaves the traffic lights' room as the Mac app does, and the
+   signed-in account is Alex Morgan in Northwind, whose initials mark a
+   comment. The token is unsigned: only the page decodes it, and no request
+   leaves the page.
 
    A scene whose agent runs in a terminal or as an engine agent (Scene.
    terminal and Scene.coding, ENG-5776's wi- scenes) gets desktop main's
@@ -136,6 +137,7 @@ const factoryChatDrafts: FactoryChatDraftsBridge = {
 const launch = scene?.nextAsk ? { ...sessionLaunch(terminal), ...startLaunch, ...(params.has('checks') && nextStartChecks()) }
   : sceneName === 'wi-handoff-warning' ? { ...sessionLaunch(terminal), ...nextStartChecks() }
   : terminal || scene?.coding || scene?.conversation || sceneName === 'wi-starting' ? sessionLaunch(terminal) : sceneName === 'plan-handoff' ? nextAgentLaunch : undefined;
+const platform = /Mac/.test(navigator.userAgent) ? 'darwin' : /Windows/.test(navigator.userAgent) ? 'win32' : 'linux';
 const HAND_OFFS: readonly (string | null)[] = ['wi-handoff', 'wi-handoff-warning', 'wi-handoff-long', 'wi-start-build'];
 const handOff = HAND_OFFS.includes(sceneName) || scene?.startRepositories === true;
 
@@ -158,7 +160,7 @@ Object.assign(window, { antontron: {
   ...(handOff && { factoryHealth: { cliVersions: async () => ({
     claude: { kind: 'version', version: '2.1.337' }, codex: { kind: 'version', version: '0.173.0' } }) } }),
   homeDir: '/Users/alex',
-  getPlatform: () => 'darwin',
+  getPlatform: () => platform,
   getAccessToken: async () => TOKEN,
 } });
 

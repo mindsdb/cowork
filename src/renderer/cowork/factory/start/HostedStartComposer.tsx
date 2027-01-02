@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { factoryLaunch } from '../../../platform/host';
+import { factoryLaunch, getPlatform, isIntelMac } from '../../../platform/host';
 import { useTranslation } from '../../../lib/i18n';
 import { isServiceHarness, type FactoryStartPick, type FlowAgent, type HostedHarness, type MemoryLevel, type WorkKind } from '../../../../shared/factory-contract';
 import {
@@ -7,8 +7,9 @@ import {
   type SetupAction,
 } from '../../../../shared/factory-launch';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
-import { validHandoffStartLine } from '../../../../shared/factory-start-line';
+import { isLongStartLine, validHandoffStartLine } from '../../../../shared/factory-start-line';
 import { hasRemoteIdentity } from '../../../../shared/factory-worktree';
+import { answerChord } from '../asks/AskRow';
 import type { AskAgentFolder, SelectedRepository } from '../asks/types';
 import { heldAnswer } from '../asks/useFactoryAsks';
 import {
@@ -19,10 +20,12 @@ import { codingApi, projectResources, type RepositoryResource } from '../../code
 import { ComposerFrame } from '../../components/chat/ComposerFrame';
 import Button from '../../components/ui/Button';
 import { MoreMenu } from '../../components/ui/MoreMenu';
+import { useKeysGiveWay } from '../../components/ui/useKeysGiveWay';
+import { shortcut, shortcutAria, usesMacShortcuts } from '../../lib/shortcutLabel';
 import { launchGate, LaunchChecks, LaunchRefusalNote, RefusalCard, RefusalRegistryContext, refusalFailsStart, type LaunchGate, type RefusalAction, type RefusalRegistry } from '../launch/LaunchChecks';
 import { useOpenFactoryProjectSettings } from '../projectSettings/FactoryProjectSettings';
 import { useFactoryMemorySample } from '../useFactoryMemorySample';
-import { hasClaudeAlias, StartPicks, supportedStartPick, type StartCatalog } from './StartPicks';
+import { hasClaudeAlias, startHarnessPath, supportedStartPick, StartPicks, type StartCatalog } from './StartPicks';
 import { shellRunsHarness, shellRunsLaunchMode } from './startGate';
 import type { HeldBy, StartRun } from './startRecord';
 import type { SuggestedPick } from './suggestedPick';
@@ -348,6 +351,10 @@ export interface HostedStart {
   notCloned: readonly string[];
   /* False while a hand-off's edited start line is one this harness can't take. */
   validLine: boolean;
+  /* A terminal tab can't take the start line, because it is too long. */
+  longLine: boolean;
+  /* Whether Codex · MindsHub, whose limit is higher, takes the line as it is. */
+  engineTakesLine: boolean;
   /* Whether this Claude Code takes Ultracode at any effort; false until the
      checks answer. A surface that can't start runs no checks and shows its
      proposal as made, so it reads as flexible. */
@@ -443,6 +450,8 @@ export function useHostedStart({ projectId, flowAgent, workKind = null, reposito
   const gate = skillPreviewGate(shownChecks ? launchGate(shownChecks) : 'waiting', preview.read);
   const canLaunch = !busy && !incompatibleApproval && !waitingForCatalog && shellRunsHarness(pick.harness) && repoCheck === 'ready' && (gate === 'clear' || gate === 'warned');
   const validLine = startLine === undefined || validHandoffStartLine(startLine, pick.harness ?? 'claude_code');
+  const longLine = startLine !== undefined && !service && isLongStartLine(startLine);
+  const engineTakesLine = startLine !== undefined && validHandoffStartLine(startLine, 'codex_engine');
   const startReady = ready && canLaunch && !startOff && validLine;
   const hostedRefused = shownPick.launch_mode === 'mindshub' && refusal !== null && mindsHubRefuses(refusal);
   const canStart = startReady && !hostedRefused;
@@ -526,13 +535,13 @@ export function useHostedStart({ projectId, flowAgent, workKind = null, reposito
   }
   const reread = () => { setRefusal(null); onReread?.(); reads.reread(); };
   return {
-    projectId, supported, engineSupported, service, busy, submitting, gate, skillRead: preview.read, canLaunch, canStart, checks: shownChecks, passed, refusal, error, repoCheck, notCloned, validLine,
+    projectId, supported, engineSupported, service, busy, submitting, gate, skillRead: preview.read, canLaunch, canStart, checks: shownChecks, passed, refusal, error, repoCheck, notCloned, validLine, longLine, engineTakesLine,
     flexibleUltracode, shownPick, incompatibleApproval, waitingForCatalog,
     inFlight: () => inFlight.current, submit, reread,
   };
 }
 
-/* A repository of the opening that isn't cloned on this Mac, named when the
+/* A repository of the opening that isn't cloned on this computer, named when the
    sidecar refused the Start for it. Its own component, so only a surface
    that shows it reads the Project settings opener, which App's
    FactoryProjectSettingsProvider supplies. */
@@ -544,13 +553,25 @@ function CloneRepositoryNotice({ agent, projectId, notCloned }: { agent: string;
     action={{ label: t('branch.noRepository.settings'), onClick: () => openProjectSettings(projectId) }} />;
 }
 
+/* Names the computer whose shell runs no terminal tabs. */
+function unsupportedTitle(): string {
+  if (getPlatform() === 'win32') return 'startBox.unsupportedWindows';
+  return isIntelMac() ? 'startBox.unsupportedIntelMac' : 'startBox.unsupported';
+}
+
 /* What a start's own reads say before its click (useStartReads): a repository
    with no clone here, a Project Cowork couldn't read, the skill preview and
    the launch checks, each with its fix. A Start card shows them among its
    notes, and a sign-off under its buttons (NextAgentNotes). */
-export function StartReadNotes({ projectId, agent, supported, tabNotes, repoCheck, notCloned = NO_REPOSITORIES, skillRead, showRoleLines, checks, reread, children }: {
+export function StartReadNotes({ projectId, agent, pick, servicePicks = true, signOff = false, supported, tabNotes, repoCheck, notCloned = NO_REPOSITORIES, skillRead, showRoleLines, checks, reread, children }: {
   projectId: string | null;
   agent: string;
+  pick: Pick<FactoryStartPick, 'harness' | 'launch_mode'>;
+  /* False where the picks beside the notes offer no Codex · MindsHub or
+     Anton, so the refusal of a terminal pick doesn't point to them. */
+  servicePicks?: boolean;
+  /* A sign-off's pick sits on its card, not under Agents. */
+  signOff?: boolean;
   supported: boolean;
   /* Whether the start runs in a terminal tab, whose notes alone these are. */
   tabNotes: boolean;
@@ -566,7 +587,9 @@ export function StartReadNotes({ projectId, agent, supported, tabNotes, repoChec
 }) {
   const { t } = useTranslation('factory');
   return <>
-    {!supported && tabNotes && <RefusalCard role="note" title={t('startBox.unsupported')} body={t('startBox.unsupportedBody')} />}
+    {!supported && !isServiceHarness(pick.harness) && <RefusalCard role="note" title={t(unsupportedTitle())}
+      body={t(!servicePicks || factoryLaunch.supportsEngine?.() !== true ? 'startBox.unsupportedOnlyBody' : signOff ? 'startBox.unsupportedSignOffBody' : 'startBox.unsupportedBody',
+        { pick: t('harnessMenu.' + startHarnessPath(pick)), agent })} />}
     {(repoCheck === 'remote' || notCloned.length > 0) && projectId && <CloneRepositoryNotice agent={agent} projectId={projectId} notCloned={notCloned} />}
     {repoCheck === 'failed' && <RefusalCard title={t('startBox.projectReadFailed')} body={t('startBox.projectReadFailedBody')}
       action={{ label: t('startBox.retry'), onClick: reread }} />}
@@ -578,18 +601,22 @@ export function StartReadNotes({ projectId, agent, supported, tabNotes, repoChec
 
 /* Why the start can't run, or why its last click started nothing. A
    hand-off's card names its agent in `handoffAgent`: a Codex engine hand-off
-   shows none of the terminal tab's notes. */
-export function HostedStartNotes({ start, agent, handoffAgent, onOwnSignIn }: { start: HostedStart; agent: string; handoffAgent?: string; onOwnSignIn?: () => void }) {
+   shows none of the terminal tab's notes. `servicePicks` is false where the
+   picks beside the notes offer no Codex · MindsHub or Anton, so the refusal of
+   a terminal pick doesn't point to them. */
+export function HostedStartNotes({ start, agent, handoffAgent, servicePicks = true, onOwnSignIn }: {
+  start: HostedStart; agent: string; handoffAgent?: string; servicePicks?: boolean; onOwnSignIn?: () => void;
+}) {
   const { t } = useTranslation('factory');
-  const { projectId, supported, service, repoCheck, notCloned, checks, refusal, canLaunch, error, submit, reread, incompatibleApproval, waitingForCatalog, validLine } = start;
+  const { projectId, supported, service, repoCheck, notCloned, checks, refusal, canLaunch, error, submit, reread, incompatibleApproval, waitingForCatalog, validLine, longLine, engineTakesLine } = start;
   const tabNotes = handoffAgent === undefined ? start.shownPick.harness !== 'anton' : !service;
   return <>
     {/* A coordinator's card shows its start line read-only, so its note points
         to the hand-off's card, where the line can be edited. */}
-    {!validLine && <p role="alert">{handoffAgent === undefined
+    {!validLine && <p role="alert">{longLine ? t(servicePicks && engineTakesLine && factoryLaunch.supportsEngine?.() === true ? 'handoff.startLineTooLong' : 'handoff.startLineTooLongOnly') : handoffAgent === undefined
       ? t('asks.proposalStartLineRefused', { agent }) : t('handoff.invalidStartLine')}</p>}
     {incompatibleApproval && checks && !waitingForCatalog && <p role="alert">{t('startBox.approvedPickUnavailable')}</p>}
-    <StartReadNotes projectId={projectId} agent={agent} supported={supported} tabNotes={tabNotes} repoCheck={repoCheck} notCloned={notCloned}
+    <StartReadNotes projectId={projectId} agent={agent} pick={start.shownPick} servicePicks={servicePicks} supported={supported} tabNotes={tabNotes} repoCheck={repoCheck} notCloned={notCloned}
       skillRead={start.skillRead} checks={checks} reread={reread}
       showRoleLines={!checks?.some(check => check.code === 'factory_plugin_disabled' || check.code === 'codex_skills_no_repository')}>
       {/* No copy of the agent's Factory skills reaches a Codex tab yet, so the
@@ -734,6 +761,8 @@ export function HostedStartComposer({ projectId, repositories, agentFolder = nul
   const { t } = useTranslation('factory');
   /* A change of harness waits for Codex's models, and Start waits for it. */
   const [switching, setSwitching] = useState(false);
+  const [picksRow, setPicksRow] = useState<HTMLElement | null>(null);
+  const keysOut = useKeysGiveWay(picksRow) ? '' : undefined;
   const start = useHostedStart({
     projectId, flowAgent, workKind, repositories, agentFolder, pick, modelMeta, approvedPick, ready, startOff: startOff || switching, startable, startLine: handoff?.startLine ?? startLine, failureMessage, heldRefusal, heldError, starting,
     onReread, settingsFixed, onPendingConfirmed, onBegin, onStart,
@@ -747,10 +776,10 @@ export function HostedStartComposer({ projectId, repositories, agentFolder = nul
   const showWarning = confirms && details && !details.showChecks ? details.onShowChecks : undefined;
   const pressStart = showWarning ?? (() => { void submit(); });
   const startButton = (
-    <Button type="button" className="factory-start__go" data-factory-start="" aria-keyshortcuts="Meta+Enter" variant="primary" size="sm" disabled={!canStart || refusal?.code === 'setup_failed'}
+    <Button type="button" className="factory-start__go" data-factory-start="" aria-keyshortcuts={shortcutAria('Enter')} variant="primary" size="sm" disabled={!canStart || refusal?.code === 'setup_failed'}
       focusableWhenDisabled={busy} onClick={pressStart}>
       {busy ? t('startBox.preparing') : gate === 'warned' && !showWarning && (newWarnings || !pastWarnings) ? t('launch.startAnyway') : retries ? t('asks.rows.retry') : t('startBox.start')}
-      <kbd aria-hidden="true" className="ml-1 text-xs opacity-75">⌘↵</kbd>
+      <kbd aria-hidden="true" className="ml-1 text-xs opacity-75">{shortcut('↵')}</kbd>
     </Button>
   );
   const [refusals, registry] = useRefusalRegistry();
@@ -765,12 +794,12 @@ export function HostedStartComposer({ projectId, repositories, agentFolder = nul
   }, [startNow, asks, confirms, busy, refused, failed, unread, antonRefusal, settingsFixed]);
   // ⌘↵ from any control in the card starts the work; the card only catches the key as it bubbles.
   const startKey = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === 'Enter' && event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey
+    if (event.key === 'Enter' && answerChord(event, usesMacShortcuts()) && !event.altKey && !event.shiftKey
       && !event.nativeEvent.isComposing && !event.defaultPrevented) {
       event.preventDefault(); event.stopPropagation(); pressStart();
     }
   };
-  const startNotes = <HostedStartNotes start={start} agent={agent} handoffAgent={handoff?.flowAgent}
+  const startNotes = <HostedStartNotes start={start} agent={agent} handoffAgent={handoff?.flowAgent} servicePicks={!claudeOnly && !freezePick}
     onOwnSignIn={!busy && !freezePick && start.shownPick.launch_mode === 'mindshub' ? () => {
       start.reread();
       onPick({ ...start.shownPick, launch_mode: 'own_login' });
@@ -792,7 +821,7 @@ export function HostedStartComposer({ projectId, repositories, agentFolder = nul
       </div>
       {/* Details covers the page, whose stage row says it aloud otherwise. */}
       <p role="status" className="sr-only">{start.submitting ? t('workItemPage.draft.starting', { agent, ns: 'factoryInbox' }) : ''}</p>
-      <div className="factory-ask-details__actions">
+      <div ref={setPicksRow} className="factory-ask-details__actions" data-keys-out={keysOut}>
         <div className="factory-start__agent-picks factory-start__pick-group">
           {handoff && <span className="factory-start__runs-on">{t('handoff.runsOn', { agent })}</span>}
           {startPicks}
@@ -813,7 +842,7 @@ export function HostedStartComposer({ projectId, repositories, agentFolder = nul
       {/* A card's picks keep one row with Start at its right end. A hand-off's picks start the row and
           wrap in a narrow card, as the boards draw them. Any other card's picks sit at the right, and
           move to a line of their own in a frame narrower than the board's row. */}
-      <div className={handoff ? 'factory-start__picks factory-start__picks--wrap' : 'factory-start__picks'}>
+      <div ref={setPicksRow} className={handoff ? 'factory-start__picks factory-start__picks--wrap' : 'factory-start__picks'} data-keys-out={keysOut}>
         {!handoff && <span className="factory-start__spacer" aria-hidden="true" />}
         <div className="factory-start__agent-picks factory-start__pick-group">
           {handoff && <span className="factory-start__runs-on">{t('handoff.runsOn', { agent })}</span>}

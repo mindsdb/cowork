@@ -22,7 +22,7 @@ const toast = vi.hoisted(() => ({ add: vi.fn() }));
 
 vi.mock('../api', () => api);
 vi.mock('../components/ui/Toast', () => ({ useToastManager: () => toast }));
-vi.mock('../../platform/host', () => ({ host: { isWeb: true }, getAccessToken: async () => null }));
+vi.mock('../../platform/host', () => ({ host: { isMac: () => false, isWeb: true }, getAccessToken: async () => null }));
 /* The organization's name comes from the app's own organization list
    (useMindsOrgs' active organization), never from the capabilities. */
 const orgs = vi.hoisted(() => ({ activeOrg: null }));
@@ -293,7 +293,7 @@ describe('SkillsView with sharing in MindsHub mode', () => {
     const search = screen.getByRole('textbox', { name: 'Search skills' });
     expect(titleRow.contains(search)).toBe(false);
     expect(title.compareDocumentPosition(search) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.getByText('⌘K')).toBeInTheDocument();
+    expect(screen.getByText('Ctrl+K')).toBeInTheDocument();
     expect(screen.getByText('2 skills')).toBeInTheDocument();
 
     await user.type(search, 'weekly');

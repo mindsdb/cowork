@@ -56,6 +56,7 @@ import { USAGE_ACTIONS, balanceKnownEmpty, deriveComposerWarning, usageActionUrl
 import { useHubUsageContext } from '../lib/hubUsageContext';
 import { asksAdminForFunds, asksOwnerForPlan } from '../lib/billingLinks';
 import { useUpgradeOffer } from '../hooks/useUpgradeOffer';
+import { useHeldForSignInTab } from '../terminal/signInTab';
 import { openCodeExternalUrl } from './shellLinks';
 import { useTranslation } from '../../lib/i18n';
 import './code.css';
@@ -105,6 +106,7 @@ export default function CodeView({
   tasksProjectId?: string | null;
   connectorsOpen?: boolean;
   skillsOpen?: boolean;
+  /** Settings covers the window, or a sign-in tab needs the Terminal. */
   settingsOpen?: boolean;
   defaultEngineId: string;
   defaultModel: string;
@@ -288,6 +290,7 @@ export default function CodeView({
   const [connectorWrite, setConnectorWrite] = useState<{ projectId: string; from: string; to: string }>();
   const editorRoute = [skillScopeKey, newTask, projectsOpen, tasksOpen, tasksProjectId, connectorsOpen, skillsOpen, selectedId].join('|');
   const editorSuspended = connectorsOpen || skillsOpen || settingsOpen || !active;
+  useHeldForSignInTab(projectEditor !== null && active && !connectorsOpen && !skillsOpen);
   const [projectEditorRoute, setProjectEditorRoute] = useState(editorRoute);
   if (projectEditorRoute !== editorRoute) {
     setProjectEditorRoute(editorRoute);

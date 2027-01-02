@@ -18,7 +18,8 @@
 # since a build rewrites the dist/ folder a running app loads from.
 #
 # The build and the app see only the shell variables macOS gives an app opened
-# from Finder, plus SSH_AUTH_SOCK. Nothing else in the shell, such as a staging
+# from Finder, plus SSH_AUTH_SOCK and, on Linux, the variables that name the
+# desktop session. Nothing else in the shell, such as a staging
 # API URL, a provider key or a server ref, bakes into the build or reaches the
 # app. The script checks only that the .env files it refuses over exist, and
 # their mode; it never reads one.
@@ -57,6 +58,12 @@ cd "$repo_root"
 # what macOS gives an app opened from Finder, plus SSH_AUTH_SOCK so git over SSH
 # in a Code mode task reaches the developer's keys.
 PASSED_THROUGH=(HOME USER LOGNAME SHELL TMPDIR PATH LANG SSH_AUTH_SOCK)
+
+# On Linux, a program finds the screen, the session bus and the desktop through these.
+LINUX_SESSION=(DISPLAY WAYLAND_DISPLAY XAUTHORITY XDG_RUNTIME_DIR XDG_SESSION_TYPE XDG_CURRENT_DESKTOP KDE_SESSION_VERSION XDG_DATA_DIRS DBUS_SESSION_BUS_ADDRESS)
+if [[ "$OSTYPE" == linux* ]]; then
+  PASSED_THROUGH+=("${LINUX_SESSION[@]}")
+fi
 
 # The connector credentials file an installer stages system-wide when it finds no
 # console user. The variable exists for the tests, which point it into a temp folder.
@@ -183,7 +190,11 @@ build_step uv pip check --python "$server_dir/.venv"
 # npm rewrites node_modules/.package-lock.json on every install, so a newer one
 # means another install changed node_modules after the last npm ci here.
 lock_stamp=node_modules/.factory-dev-lock.sha256
-lock_sum="$(shasum -a 256 package-lock.json | cut -d' ' -f1)"
+if command -v shasum >/dev/null; then
+  lock_sum="$(shasum -a 256 package-lock.json | cut -d' ' -f1)"
+else
+  lock_sum="$(sha256sum package-lock.json | cut -d' ' -f1)"
+fi
 if [[ ! -f "$lock_stamp" || "$(cat "$lock_stamp")" != "$lock_sum" || node_modules/.package-lock.json -nt "$lock_stamp" ]]; then
   build_step npm ci
   printf '%s\n' "$lock_sum" >"$lock_stamp"
@@ -197,8 +208,6 @@ if [[ -z "$electron_binary" || ! -f "node_modules/electron/dist/$electron_binary
 fi
 
 build_step npm run build
-if [[ "$OSTYPE" == darwin* ]]; then
-  build_step npm run build:factory-hook-client
-fi
+build_step npm run build:factory-hook-client
 
 exec env -i ${kept[@]+"${kept[@]}"} "${FACTORY_ENV[@]}" ${run_env[@]+"${run_env[@]}"} node_modules/.bin/electron dist/main/main/index.js

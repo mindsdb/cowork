@@ -3,7 +3,8 @@ import { useTranslation } from '../../../lib/i18n';
 import { shortWorkItemId } from '../../../../shared/factory-worktree';
 import { selectedAmong, toggleId } from '../../components/collection/useSelection';
 import { Checkbox } from '../../components/ui/Checkbox';
-import { acceptsFactoryShortcut } from '../keys/factoryKeys';
+import { holdsCommand, usesMacShortcuts } from '../../lib/shortcutLabel';
+import { acceptsFactoryShortcut, factoryChordKey } from '../keys/factoryKeys';
 import { useWorkItemActions, type BlockableAction } from '../keys/workItemActions';
 import { canMoveWorkItem, canRemindWorkItem, type InboxEntry } from './inboxModel';
 
@@ -151,7 +152,7 @@ export function useWorkItemListKeys(entries: readonly InboxEntry[], open: (id: s
   function onRowClick(event: MouseEvent<HTMLElement>, id: string) {
     const target = event.target;
     if (!(target instanceof Element)) return;
-    if (select && (event.shiftKey || event.metaKey)) {
+    if (select && (event.shiftKey || holdsCommand(event))) {
       event.preventDefault();
       event.stopPropagation();
       if (event.shiftKey) selectRange(anchor.current ?? id, id);
@@ -172,9 +173,11 @@ export function useWorkItemListKeys(entries: readonly InboxEntry[], open: (id: s
 
   function onKeyDown(event: KeyboardEvent<HTMLElement>) {
     const target = event.target;
-    const key = event.key.toLowerCase();
-    const plainMove = !event.shiftKey && !event.metaKey && (key === 'j' || key === 'k');
-    if (!(target instanceof Element) || !event.currentTarget.contains(target) || event.altKey || event.ctrlKey ||
+    const command = holdsCommand(event);
+    const key = command ? factoryChordKey(event.nativeEvent) : event.key.toLowerCase();
+    const plainMove = !event.shiftKey && !command && (key === 'j' || key === 'k');
+    /* Of Cmd and Ctrl, the one that is not the platform's shortcut key takes nothing here. */
+    if (!(target instanceof Element) || !event.currentTarget.contains(target) || event.altKey || (usesMacShortcuts() ? event.ctrlKey : event.metaKey) ||
       !acceptsFactoryShortcut(event.nativeEvent, plainMove)) return;
     const id = target.closest<HTMLElement>(ROW)?.dataset.workItemId;
     const fromRow = id !== undefined && ids.includes(id);
@@ -191,7 +194,7 @@ export function useWorkItemListKeys(entries: readonly InboxEntry[], open: (id: s
       event.stopPropagation();
     }
 
-    if (event.metaKey) {
+    if (command) {
       if (key === 'a' && !event.shiftKey && ids.length) {
         take();
         if (select) setSelection(new Set(ids));

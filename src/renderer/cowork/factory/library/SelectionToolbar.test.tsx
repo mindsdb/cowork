@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
+import { CHORD_PLATFORMS, runOn } from '../../../../../tests/helpers/chordPlatforms';
 import { placeAtSelection, SelectionToolbar } from './SelectionToolbar';
 
 describe('placeAtSelection', () => {
@@ -80,4 +81,16 @@ it('has no formats where the page can’t be edited', () => {
 it('holds only Attach here and Cancel while the user picks new words', () => {
   shown({ picking: true });
   expect(screen.getAllByRole('button').map(button => button.textContent)).toEqual(['Attach here', 'Cancel']);
+});
+
+it.each(CHORD_PLATFORMS)('leaves out its key hints only off a Mac where they wrap it to another line, on $name', platform => {
+  runOn(platform);
+  /* One line high with a Mac's hints, and two with wider ones. */
+  const height = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) {
+    return this.querySelector('kbd')?.textContent === 'Ctrl+Shift+H' ? 66 : 36;
+  });
+  onTestFinished(() => { height.mockRestore(); });
+  shown();
+  expect(screen.getByRole('toolbar').hasAttribute('data-keys-out')).toBe(platform.name === 'Linux');
+  expect(screen.getByRole('button', { name: 'Highlight' })).toHaveAttribute('aria-keyshortcuts', platform.aria.replace('Enter', 'Shift+H'));
 });

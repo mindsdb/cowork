@@ -45,7 +45,7 @@ vi.mock('../components/ui/Toast', () => ({
 }));
 
 vi.mock('../../platform/host', () => ({
-  host: { isWeb: true },
+  host: { isMac: () => false, isWeb: true },
 }));
 
 import SkillsView from './SkillsView';

@@ -17,9 +17,10 @@ import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 're
 import { Check, Undo2, X } from 'lucide-react';
 import { CARD_CHANGED } from '../../../../shared/factory-contract';
 import { useTranslation } from '../../../lib/i18n';
-import { ActionBar, shortcutHint } from '../../components/ui/ActionBar';
+import { ActionBar } from '../../components/ui/ActionBar';
 import Button from '../../components/ui/Button';
 import { Checkbox } from '../../components/ui/Checkbox';
+import { shortcut, shortcutAria } from '../../lib/shortcutLabel';
 import type { InboxEntry } from '../inbox/inboxModel';
 import { useNow } from '../inbox/useNow';
 import type { AnswerAsk } from '../start/ProposalStart';
@@ -28,6 +29,7 @@ import {
   type ChangeTitle, type UndoableChange,
 } from './changeCard';
 import { undoChange, useChangeUndo } from './changeUndo';
+import { isRowStartKey } from './AskRow';
 import { answerableNow, type FactoryAsk, type WorkItemChange } from './types';
 import { AskAnswerRefused } from './useFactoryAsks';
 import '../parts/parts.css';
@@ -42,9 +44,6 @@ export interface CoordinatorChangeCardProps {
   /* The snapshot shows the card's coordinator ended, or no longer lists it. */
   coordinatorEnded: boolean;
 }
-
-/* Apply selected's keys, which the button shows as ⌘↵, as C-Change-Ended draws it. */
-const APPLY_KEYS = 'Meta+Enter';
 
 /* Why the last answer didn't go: the card gained a row after it drew, so
    nothing applied and the card waits for another click, or the send failed. */
@@ -82,14 +81,14 @@ export function CoordinatorChangeCard({ ask, onAnswer, titleOf, entries, coordin
   }
 
   function keyDown(event: KeyboardEvent<HTMLElement>) {
-    if (event.defaultPrevented || event.nativeEvent.isComposing || !canApply) return;
-    if (event.key !== 'Enter' || !event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || event.repeat) return;
+    if (!canApply || !isRowStartKey(event)) return;
     event.preventDefault();
     event.stopPropagation();
     void send(true);
   }
 
-  /* The card's keys bubble to the wrapper, which only catches them. */
+  /* The card's keys bubble to the wrapper, which only catches them. Apply
+     selected shows its chord, as C-Change-Ended draws it. */
   return <div role="presentation" className="contents" onKeyDown={keyDown}>
     <section role="group" aria-label={t('changes.label')} className="factory-change-card">
       <h3>{t('changes.heading')}</h3>
@@ -114,8 +113,8 @@ export function CoordinatorChangeCard({ ask, onAnswer, titleOf, entries, coordin
       <ActionBar
         secondary={{ label: t('changes.dismiss'), outlined: true, disabled: !ready, busy: sent === 'dismiss',
           onClick: () => { void send(false); } }}
-        primary={{ label: <>{t('changes.apply')}<span className="factory-change-card__keys" aria-hidden="true">{shortcutHint(APPLY_KEYS)}</span></>,
-          shortcut: APPLY_KEYS, disabled: !canApply, busy: sent === 'apply',
+        primary={{ label: <>{t('changes.apply')}<kbd className="factory-change-card__keys" aria-hidden="true">{shortcut('↵')}</kbd></>,
+          shortcut: shortcutAria('Enter'), disabled: !canApply, busy: sent === 'apply',
           onClick: () => { void send(true); } }} />
     </section>
   </div>;

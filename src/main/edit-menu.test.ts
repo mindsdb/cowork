@@ -49,4 +49,9 @@ describe('the app menu in app.ts', () => {
     expect(added).toBeGreaterThan(source.indexOf('const appMenu = Menu.buildFromTemplate(template);'));
     expect(source.indexOf('Menu.setApplicationMenu(appMenu);')).toBeGreaterThan(added);
   });
+
+  it('holds About in the app menu on a Mac and at the end of the Help menu elsewhere', () => {
+    expect(source.match(/label: app\.name,\s+submenu: \[\s+aboutItem,/)).toBeTruthy();
+    expect(source.slice(source.indexOf("role: 'help',"))).toMatch(/\.\.\.\(isMac \? \[\] : \[\{ type: 'separator' \} as const, aboutItem\]\),\s+\],/);
+  });
 });

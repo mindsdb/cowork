@@ -1026,14 +1026,16 @@ describe('dev-mode uv resolution', () => {
     vi.mocked(fs.existsSync).mockImplementation((p) => String(p).endsWith('pyproject.toml'));
   }
 
-  it.each(['dev', 'preview'])('installs the account hook and starts and stops the %s relay with its sidecar', async kind => {
+  it.each([
+    ['dev', 'darwin'], ['preview', 'darwin'], ['dev', 'linux'], ['preview', 'linux'],
+  ] as const)('installs the account hook and starts and stops the %s relay with its sidecar on %s', async (kind, platform) => {
     if (kind === 'dev') {
       enterDevMode();
     } else {
       vi.stubEnv('COWORK_SERVER_CHANNEL', 'git');
       vi.stubEnv('COWORK_SERVER_REF', 'factory-m0');
     }
-    setPlatform('darwin');
+    setPlatform(platform);
     envState.kind = kind;
     const entry = kind === 'preview' ? PACKAGED_HOOK_SWITCH : undefined;
     const client = kind === 'preview' ? packagedRelayClient(process.execPath) : undefined;
@@ -3245,8 +3247,10 @@ describe('app secret handoff', () => {
     expect(authHeader()).toEqual({ Authorization: `Bearer ${handoff.auth_token}`, [WINDOW_PROOF_HEADER]: handoff.window_proof });
   });
 
-  it.each([true, false])('sends Mac connector secrets only on stdin (server support: %s)', async (supported) => {
-    setPlatform('darwin');
+  it.each([
+    ['darwin', true], ['darwin', false], ['linux', true], ['linux', false],
+  ] as const)('sends connector secrets only on stdin on %s (server support: %s)', async (platform, supported) => {
+    setPlatform(platform);
     vi.stubEnv('github_client_secret', 'synthetic-inherited');
     vi.stubEnv('GOOGLE_DRIVE_CLIENT_ID', 'synthetic-public-id');
     const { loadBundledServerCredentials } = await import('./credential-provisioning');

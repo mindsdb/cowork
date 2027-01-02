@@ -510,7 +510,7 @@ describe('an agent in the workspace', () => {
       sessions: [{ ...agentRow, flow_agent: 'review' }] })), asks: [plan] };
     render(<FactoryAgentTab {...props} inbox={inbox} receipt={{ ...AGENT, flowAgent: 'review' }} section="terminal" />);
     const row = await screen.findByRole('group', { name });
-    expect(within(row).getAllByRole('button').map(button => button.textContent)).toEqual([approve + 'Ctrl↵', 'Details']);
+    expect(within(row).getAllByRole('button').map(button => button.textContent)).toEqual([approve + 'Ctrl+↵', 'Details']);
     expect(screen.queryByRole('button', { name: 'Keep planning' })).toBeNull();
   });
 
@@ -522,7 +522,7 @@ describe('an agent in the workspace', () => {
       session_ids: [AGENT.sessionId, 'newer-review'] }], sessions: [{ ...agentRow, flow_agent: 'review' }, newer] })), asks: [plan] };
     render(<FactoryAgentTab {...props} inbox={inbox} receipt={{ ...AGENT, flowAgent: 'review' }} section="terminal" />);
     const row = await screen.findByRole('group', { name: 'Plan approval Review’s plan is ready' });
-    expect(within(row).getAllByRole('button').map(button => button.textContent)).toEqual(['Approve planCtrl↵', 'Details']);
+    expect(within(row).getAllByRole('button').map(button => button.textContent)).toEqual(['Approve planCtrl+↵', 'Details']);
   });
 
   it("shows the questions on its own pages above Terminal and opens the finding at the item", async () => {
@@ -2961,7 +2961,7 @@ describe("an agent's sign-off on its page", () => {
     await waitFor(() => expect(row).toHaveFocus());
     expect(view.answer).not.toHaveBeenCalled();
     const primary = within(row).getByRole('button', { name: label });
-    expect(primary).toHaveAttribute('aria-keyshortcuts', 'Meta+Enter');
+    expect(primary).toHaveAttribute('aria-keyshortcuts', 'Control+Enter');
     await userEvent.click(primary);
     expect(view.answer).toHaveBeenCalledExactlyOnceWith('gate', { decision: 'sign_off', opened_seq: 6 });
   });

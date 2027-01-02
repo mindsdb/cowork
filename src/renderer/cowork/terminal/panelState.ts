@@ -53,6 +53,8 @@ export const terminalPanel = {
     return () => { listeners.delete(listener); };
   },
   show: () => set({ shown: true, focusRequest: state.focusRequest + 1 }),
+  /* Shows the panel and leaves focus to the caller. */
+  reveal: () => set({ ...state, shown: true }),
   hide: () => set({ ...state, shown: false }),
   toggle: () => (state.shown ? terminalPanel.hide() : terminalPanel.show()),
 };

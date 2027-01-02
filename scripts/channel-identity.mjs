@@ -8,7 +8,8 @@
 // Icon values are BARE basenames, matching the yml's own `icon: icon.png`:
 // electron-builder resolves them under directories.buildResources (= assets/). A
 // prefixed `assets/…` only resolved via the secondary projectDir fallback.
-// macIcon is the .icns built from the same PNG (scripts/generate-mac-icons.sh).
+// macIcon and linuxIcon are the .icns built from the same PNG
+// (scripts/generate-mac-icons.sh). electron-builder.yml says why Linux takes it.
 
 const IDENTITY = {
   preview: {
@@ -16,7 +17,7 @@ const IDENTITY = {
     productName: 'MindsHub Cowork (Preview)',
     macIcon: 'icon-preview.icns',
     winIcon: 'icon-preview.png',
-    linuxIcon: 'icon-preview.png',
+    linuxIcon: 'icon-preview.icns',
     linuxName: 'mindshub-cowork-preview',
   },
   // The `stable` kind targets the staging env (see channels.ts — envSlug/
@@ -29,7 +30,7 @@ const IDENTITY = {
     productName: 'MindsHub Cowork (Staging)',
     macIcon: 'icon-staging.icns',
     winIcon: 'icon-staging.png',
-    linuxIcon: 'icon-staging.png',
+    linuxIcon: 'icon-staging.icns',
     // Debian package AND executable name. Both must differ from prod's or dpkg
     // refuses to unpack the two over the same paths; lowercase per Debian
     // policy, and "staging" to match the alias the channel already publishes
@@ -51,6 +52,10 @@ export function channelIdentity(kindRaw) {
  * All three names matter: /opt/<dir> comes from productName, while the
  * /usr/bin symlink, .desktop file, icon and AppArmor profile all come from
  * executableName. Sharing any of them is a dpkg file conflict, not a merge.
+ *
+ * desktopName tells the running app its .desktop file, which electron-builder
+ * names after executableName. Docks match the window and its badge by it.
+ * package.json holds prod's.
  */
 export function linuxBuilderArgs(kindRaw) {
   const id = channelIdentity(kindRaw);
@@ -59,6 +64,7 @@ export function linuxBuilderArgs(kindRaw) {
     `-c.appId=${id.appId}`,
     `-c.productName=${id.productName}`,
     `-c.linux.icon=${id.linuxIcon}`,
+    `-c.extraMetadata.desktopName=${id.linuxName}.desktop`,
     `-c.linux.executableName=${id.linuxName}`,
     `-c.deb.packageName=${id.linuxName}`,
   ];

@@ -3,13 +3,14 @@
  * the image in the project's Library (imageIntake.ts) and pastes the image's
  * path into the agent's prompt, where Claude Code and Codex attach it.
  *
- * - A paste, on macOS only: Cmd+V reaches the window's paste there
- *   (terminalKeyAction), and a paste whose files are all images by their
- *   type (pastesOnlyImages) stops before xterm sees it. Otherwise xterm would
- *   send an empty bracketed paste, which makes Claude Code read the
- *   clipboard itself and attach a second copy. Any other paste, text or a
- *   Finder copy of a PDF, goes on to xterm as before, and Windows and Linux
- *   keep their paste as it is. A paste lands in the focused terminal.
+ * - A paste, on every platform: Cmd+V, or Ctrl+Shift+V and Shift+Insert off
+ *   a Mac, reaches the window's paste (terminalKeyAction; desktop main makes
+ *   Ctrl+Shift+V paste images too, bindWorkspaceClose), and a paste whose
+ *   files are all images by their type (pastesOnlyImages) stops before xterm
+ *   sees it. Otherwise xterm would send an empty bracketed paste, which makes
+ *   Claude Code read the clipboard itself and attach a second copy. Any other
+ *   paste, text or a file manager's copy of a PDF, goes on to xterm as before.
+ *   Ctrl+V goes to the program. A paste lands in the focused terminal.
  * - A drop, on every platform: a drop with an image stores its images and
  *   refuses the files beside them as unsupported, a drop of files with no
  *   image refuses them, and a drag of text goes on as before. A drop moves
@@ -90,9 +91,9 @@ function typingRefusal(term: Terminal, target: TerminalImageTarget, path: string
   return null;
 }
 
-/* Watches the Terminal's container for pastes (with `mac`) and drops of
-   images, and returns its cleanup. */
-export function watchTerminalImages(term: Terminal, root: HTMLElement, target: TerminalImageTarget, mac: boolean): () => void {
+/* Watches the Terminal's container for pastes and drops of images, and
+   returns its cleanup. */
+export function watchTerminalImages(term: Terminal, root: HTMLElement, target: TerminalImageTarget): () => void {
   let disposed = false;
   let line: TerminalImageLine | null = null;
   /* Each paste or drop uploads after the ones before it, so paths go in
@@ -154,7 +155,7 @@ export function watchTerminalImages(term: Terminal, root: HTMLElement, target: T
 
   const onPaste = (event: ClipboardEvent) => {
     const projectId = target.projectId();
-    if (!mac || projectId === null) return;
+    if (projectId === null) return;
     const found = pastedImageFiles(event.clipboardData);
     if (!pastesOnlyImages(found)) return;
     event.preventDefault();
