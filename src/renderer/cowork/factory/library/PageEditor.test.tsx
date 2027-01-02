@@ -109,6 +109,7 @@ const reshown = shownTwice('p25');
 const placed = shownTwice('p26');
 const closedFailing = shownTwice('p27');
 const handedOver = shownTwice('p28');
+const closedWaiting = shownTwice('p68');
 const ordered = shownTwice('p29');
 const closedTab = shownTwice('p30');
 const backedOut = shownTwice('p31');
@@ -229,7 +230,7 @@ afterEach(async () => {
   for (const page of [
     note, findings, compared, twice, twiceUnsaved, twiceRestored, twiceWaiting, twiceClaimed, hiddenRestored, unfocused,
     inTab, scrolled, diffOverDiff, strictRestored, savedDraft, inDialog, twiceLost, splitMarks, revisited, mixedBreaks,
-    imaged, hiddenTyped, trashed, reshownByMouse, savedFromBody, clickedText, reshown, placed, closedFailing, handedOver,
+    imaged, hiddenTyped, trashed, reshownByMouse, savedFromBody, clickedText, reshown, placed, closedFailing, handedOver, closedWaiting,
     ordered, idleSaved, retrySaved, retryMerged, lostMerged, sharedNote, closedTab, backedOut, tabKept, pastedInto,
     otherBarClicked, pastedThenSaved, pastedThenClosed,
     pastedThenReadOnly, pastedThenArchived, pastedThenSent, archivedRecovery,
@@ -2287,6 +2288,39 @@ it('reports no failed closing save while another edit of the page holds the draf
     expect(state.saves).toHaveLength(1);
     expect(within(right).getByText(/Unsaved draft restored/)).toBeInTheDocument();
     expect(reported).toEqual([]);
+  } finally {
+    stop();
+  }
+});
+
+it('sends a failed closing save no second time for a Cmd-S that still waited as the editor closed', async () => {
+  const reported: ClosingSaveFailure[] = [];
+  const stop = onClosingSaveFailure(failure => reported.push(failure));
+  try {
+    const state = sidecar(closedWaiting, [PAGE_1]);
+    const first = hold();
+    state.saveWait = first.wait;
+    const { rerender, unmount } = render(session(pageDetail(closedWaiting, 1, PAGE_1), 1));
+    const view = await openEditor();
+    append(view, 'One.\n');
+    pressSave();
+    await waitFor(() => expect(state.saves).toHaveLength(1));
+    /* The window hears of the version that save made before its answer. */
+    rerender(session(pageDetail(closedWaiting, 1, PAGE_1), 2));
+    append(view, 'Two.\n');
+    pressSave();
+    await settle();
+    unmount();
+    const last = hold();
+    state.saveWait = last.wait;
+    await first.release();
+    await waitFor(() => expect(state.saves).toHaveLength(2));
+    state.failures = ['network'];
+    await last.release();
+    await settle();
+    expect(reported).toHaveLength(1);
+    expect(state.saves.map(({ body_markdown: body }) => body)).toEqual([PAGE_1 + 'One.\n', PAGE_1 + 'One.\nTwo.\n']);
+    expect(readPageDraft(closedWaiting.page_id)?.text).toBe(PAGE_1 + 'One.\nTwo.\n');
   } finally {
     stop();
   }

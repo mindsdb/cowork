@@ -2188,6 +2188,24 @@ it('posts the text typed while Cmd-S sent a lost save again, without another pau
   expect(posts()[2]).toEqual({ base_version: 6, body_markdown: 'AB' });
 });
 
+it('sends a lost save again one post at a time when the pause and Cmd-S both waited for it', async () => {
+  answers = ['hold', 'hold', 'hold'];
+  const { result } = render({ idleMs: 1500, getHeadVersion: () => 5 });
+  edit(result, 'Draft');
+  act(() => { void result.current.save(); });
+  edit(result, 'Draft!');
+  edit(result, 'Draft');
+  await wait(1500);
+  act(() => { void result.current.save(); });
+  await act(async () => { held[0](new TypeError('Failed to fetch')); });
+  expect(posts()).toHaveLength(2);
+  await act(async () => { held[1](Response.json({ detail: { error: 'store_busy' } }, { status: 503 })); });
+  await act(async () => { held[2](created(6)); });
+  expect(new Set(saveIds()).size).toBe(1);
+  expect(readPageDraft(PAGE)).toBeNull();
+  expect(result.current.state).toEqual({ kind: 'saved', version: 6 });
+});
+
 it('sends text whose pause ended behind a slow post as soon as that post lands', async () => {
   answers = ['hold', created(7)];
   const { result } = render({ idleMs: 1500 });

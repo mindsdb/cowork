@@ -397,6 +397,8 @@ class PageSaver {
   private autoSaveSuspended = false;
   /* The closing save close() sent, until the editor opens again. */
   private closingRun: Promise<SaveOutcome> | null = null;
+  /* The revision whose text the last closing save took. */
+  private closingRevision: number | null = null;
   private readonly listeners = new Set<() => void>();
   private snapshot: PageSaveView;
 
@@ -480,6 +482,7 @@ class PageSaver {
      again, so neither is posted a second time. */
   private async closingSave(): Promise<void> {
     const revision = this.revision;
+    this.closingRevision = revision;
     if (this.running !== null && this.queued === null && this.posting === revision) await this.running;
     else if (this.refused === revision) return;
     else await this.saveRun();
@@ -553,9 +556,13 @@ class PageSaver {
   }
 
   /* A save the closed editor still asks for, such as a restored draft's on
-     leaving, is a closing save too. */
-  save = (): Promise<SaveOutcome> => (this.closed ? this.closing(this.saveRun()) : this.saveRun())
-    .then(() => this.outcome());
+     leaving, is a closing save too. One that waited as the editor closed has
+     the text close() sent, so it takes that save's answer: sent again, it
+     could land after the page said that the save failed. */
+  save = (): Promise<SaveOutcome> => {
+    if (this.closingRun && this.closingRevision === this.revision) return this.closingRun;
+    return (this.closed ? this.closing(this.saveRun()) : this.saveRun()).then(() => this.outcome());
+  };
 
   saveIfCurrent = (): Promise<SaveOutcome | null> => this.save().then(outcome => (this.holds() ? null : outcome));
 
