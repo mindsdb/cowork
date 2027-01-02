@@ -780,7 +780,8 @@ it('waits for the check of a draft it found, though the page’s newest version 
   expect(state.reads.page).toBe(before + 1);
   await act(async () => release());
   await openEditor();
-  expect(screen.getByRole('button', { name: 'Discard' })).toBeVisible();
+  /* The restored draft's Discard shows in the status region, two frames after it gets its line. */
+  expect(await screen.findByRole('button', { name: 'Discard' })).toBeVisible();
   await act(async () => { saved = await saveOpenPageEdit(pageId, { overNewer: false }); });
   expect(saved).toBe(true);
   expect(screen.queryByRole('button', { name: 'Discard' })).toBeNull();
