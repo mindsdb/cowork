@@ -36,6 +36,7 @@ import { READ_TIMEOUT_MS } from '../../lib/browseStatus';
 import BrowserSettingsSection, {
   approveStepsHelp,
   learnFromSitesHelp,
+  learnFromSitesWebHelp,
   onlyWhenNeededHelp,
   DESKTOP_SIGN_INS,
   NOT_ENTITLED,
@@ -343,15 +344,32 @@ describe('BrowserSettingsSection', () => {
     expect(setSetting).toHaveBeenCalledWith('learnFromSites', false);
   });
 
-  it('shows Learn from sites off only when the setting says false, and never on the web', async () => {
+  it('shows Learn from sites off only when the setting says false', async () => {
     shell.isWeb = false;
     shell.inApp = true;
     fetchBrowseStatus.mockResolvedValue(AVAILABLE);
-    const { unmount } = renderSection({ browserEnabled: true, learnFromSites: false });
+    renderSection({ browserEnabled: true, learnFromSites: false });
     expect(await screen.findByRole('switch', { name: 'Learn from sites' })).not.toBeChecked();
-    unmount();
+  });
+
+  it('offers Learn from sites on the web, with notes kept in the account', async () => {
     shell.isWeb = true;
     shell.inApp = false;
+    fetchBrowseStatus.mockResolvedValue(AVAILABLE);
+    const setSetting = vi.fn();
+    renderSection({ browserEnabled: true }, setSetting);
+    const toggle = await screen.findByRole('switch', { name: 'Learn from sites' });
+    expect(toggle).toBeChecked();
+    expect(screen.getByText(learnFromSitesWebHelp('Cowork'))).toBeInTheDocument();
+    expect(screen.queryByText(learnFromSitesHelp('Cowork'))).toBeNull();
+    fireEvent.click(toggle);
+    expect(setSetting).toHaveBeenCalledWith('learnFromSites', false);
+  });
+
+  it('does not offer Learn from sites on a desktop without its own browser', async () => {
+    shell.isWeb = false;
+    shell.inApp = false;
+    fetchBrowseStatus.mockResolvedValue(AVAILABLE);
     renderSection({ browserEnabled: true });
     await screen.findByRole('switch', { name: 'Approve browser steps' });
     expect(screen.queryByRole('switch', { name: 'Learn from sites' })).toBeNull();

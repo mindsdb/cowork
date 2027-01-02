@@ -82,6 +82,7 @@
     "onlyWhenNeededLearn": "Sobre mostrar o navegador só quando você for necessário",
     "learnFromSitesTitle": "Aprender com os sites",
     "learnFromSitesHelp": "{agent} guarda notas curtas sobre como cada site funciona e as lê na próxima visita, para perder menos etapas. As notas ficam neste computador. Depois de uma tarefa no navegador, um modelo as escreve a partir das etapas realizadas, sem o texto da página.",
+    "learnFromSitesWebHelp": "{agent} guarda notas curtas sobre como cada site funciona e as lê na próxima visita, para perder menos etapas. As notas ficam na sua conta e só você as usa. Depois de uma tarefa no navegador, um modelo as escreve a partir das etapas realizadas, sem o texto da página.",
     "decisionsAskAdmin": "Peça ao seu administrador para configurar um modelo de decisão para usar o navegador.",
     "decisionsSetUp": "Para escolher seus passos rápido, {agent} precisa de um modelo de decisão. Adicione o endpoint e a chave de API dele e depois teste.",
     "decisionsRemoved": "Desativado: não há mais um modelo de decisão.",

@@ -204169,6 +204169,40 @@
       "text": "9d89369e1f8f"
     }
   },
+  "settingsTools:browser.learnFromSitesWebHelp": {
+    "de": {
+      "from": "ac4a124fb69f",
+      "text": "5dd763ee3fb9"
+    },
+    "es": {
+      "from": "ac4a124fb69f",
+      "text": "a887d9bfae45"
+    },
+    "fr": {
+      "from": "ac4a124fb69f",
+      "text": "1525235a8c42"
+    },
+    "it": {
+      "from": "ac4a124fb69f",
+      "text": "a8839406ea4b"
+    },
+    "ja": {
+      "from": "ac4a124fb69f",
+      "text": "98c3f1900463"
+    },
+    "ko": {
+      "from": "ac4a124fb69f",
+      "text": "1e0b5adf9d83"
+    },
+    "pt-BR": {
+      "from": "ac4a124fb69f",
+      "text": "f66c40f50a41"
+    },
+    "zh-CN": {
+      "from": "ac4a124fb69f",
+      "text": "8090a970ce61"
+    }
+  },
   "settingsTools:browser.notEntitled": {
     "de": {
       "from": "15cab5fbd6d4",

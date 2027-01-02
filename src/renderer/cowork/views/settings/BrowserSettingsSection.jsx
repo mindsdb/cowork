@@ -121,6 +121,11 @@ export function learnFromSitesHelp(agentLabel) {
   return i18n.t('settingsTools:browser.learnFromSitesHelp', { agent: agentLabel });
 }
 
+/* On the web the notes are kept by the server, in the person's own account. */
+export function learnFromSitesWebHelp(agentLabel) {
+  return i18n.t('settingsTools:browser.learnFromSitesWebHelp', { agent: agentLabel });
+}
+
 export default function BrowserSettingsSection({ settings, setSetting, agentLabel = 'Anton', signedInToMindsHub = false }) {
   const { t } = useTranslation('settingsTools');
   // The last BrowseStatus answer (api.js), or null before the first one.
@@ -399,9 +404,12 @@ export default function BrowserSettingsSection({ settings, setSetting, agentLabe
               </Tooltip>
             </Section>
             {/* The person's setting (learn_from_sites), on unless turned off.
-                Only the desktop's own browser keeps lessons. */}
-            {inApp && (
-              <Section title={t('browser.learnFromSitesTitle')} subtitle={learnFromSitesHelp(agentLabel)}>
+                The desktop's own browser and the web's cloud turns keep lessons. */}
+            {(inApp || host.isWeb) && (
+              <Section
+                title={t('browser.learnFromSitesTitle')}
+                subtitle={inApp ? learnFromSitesHelp(agentLabel) : learnFromSitesWebHelp(agentLabel)}
+              >
                 <Switch
                   checked={learnsFromSites(settings)}
                   onCheckedChange={(on) => setSetting('learnFromSites', on)}
