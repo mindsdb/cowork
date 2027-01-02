@@ -1,3 +1,4 @@
+import { KEY_ECHO_MS } from '../../shared/factory-send-queue';
 import { readBoxWritten, readScreenTurn, readScreenVerdict, screenOf, type ScreenSnapshot } from './claude-screen';
 import type { TypingTerminal } from './launcher';
 import { type WrittenPart, writtenParts } from './terminal-typing';
@@ -21,6 +22,22 @@ export type CheckedTerminal = Pick<TypingTerminal, 'inputMark' | 'keyAgeMs' | 's
 export function ownWordsIn(screen: ScreenSnapshot | null, texts: readonly string[]): readonly WrittenPart[] | undefined {
   return texts.map(text => writtenParts([{ kind: 'typed', text }], 'claude_code', 'empty'))
     .find(words => readBoxWritten(screen, '', words) === 'whole');
+}
+
+/* The screen answers for the key log only once the last key had KEY_ECHO_MS
+   to show (redirects.ts's SendContext.screenOverKeys), and a Resume or a
+   Pause's note can come right after Cowork's own stop key, so it waits out the
+   rest. A key since `mark` ends the wait, as `current` does once it answers
+   false, and the checks of the typing that follows refuse it. */
+export async function waitOutLastKey(
+  terminal: Pick<TypingTerminal, 'running' | 'typedSince' | 'keyAgeMs'>, mark: number, current: () => boolean,
+  sleep: (ms: number) => Promise<void>,
+): Promise<void> {
+  while (current() && terminal.running() && !terminal.typedSince(mark)) {
+    const left = KEY_ECHO_MS - terminal.keyAgeMs();
+    if (left <= 0) return;
+    await sleep(left);
+  }
 }
 
 /* What holds the end of the process in `terminal`, or null for nothing.

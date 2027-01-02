@@ -1,7 +1,7 @@
 import { app, ipcMain, Notification, shell, type BrowserWindow } from 'electron';
 import { IPC } from '../../shared/ipc-channels';
 import type { FactoryNotificationStatus } from '../../shared/factory-notification-bridge';
-import type { FactoryNotificationTarget } from '../../shared/factory-notifications';
+import type { FactoryNotificationEvent, FactoryNotificationTarget } from '../../shared/factory-notifications';
 import { authHeader } from '../server-auth';
 import { activeStoreRoot, activeAccountDataRoot, factoryEditScope, canEditFactoryStore } from '../server-process';
 import { answeredSend, FactoryActivityNotifier, isActivityFailureCandidate, refreshForActivity } from './activity-notifier';
@@ -9,7 +9,8 @@ import { createNotificationAuthorizationReader, type NotificationAuthorization }
 import { NotificationPreferencesStore, registerNotificationPreferencesIpc } from './notification-preferences';
 import { FactoryAskNotifier } from './ask-notifier';
 import {
-  dropDoneFactoryChatDrafts, factoryCoordinatorStopped, factorySendRecordChanged, factorySnapshotRead, factoryWorkItemClosed, launchSidecarTarget,
+  dropDoneFactoryChatDrafts, factoryCoordinatorStopped, factoryPausingTurnChanged, factorySendRecordChanged, factorySnapshotRead, factoryWorkItemClosed,
+  launchSidecarTarget,
 } from './launch-wiring';
 import { changedSendRecord } from './send-queue';
 import { notificationLanguage } from './notification-language';
@@ -127,6 +128,23 @@ export function registerFactoryNotifications(
     translate: (key, vars) => translate(key, vars),
   });
   registerNotificationPreferencesIpc(window, settings, () => policy.refreshBadge());
+  /* The agents a Pause is stopping, from the store's events: cowork-server's
+     `stop.requested` says `how`, "wrap_up" for a Pause, and a Stop that takes
+     the Pause over, or the agent's `stopped`, ends it. The end of a pausing
+     agent's turn makes its note due, and a turn that starts by itself before
+     the note needs a key of its own. The set holds no Pause
+     from before the stream opened, which the Stop poll's own tick covers.
+     Claude Code can also open a turn in a paused agent when a command it left
+     in the background finishes, and the sidecar stops that one too. */
+  const pausing = new Set<string>();
+  function followPause(event: FactoryNotificationEvent) {
+    const id = event.session_id;
+    if (!id) return;
+    if (event.kind === 'stop.requested' && event.data.how === 'wrap_up') pausing.add(id);
+    else if (event.kind === 'stop.requested' || event.kind === 'stopped') pausing.delete(id);
+    else if ((event.kind === 'turn.ended' || event.kind === 'turn.started') && pausing.has(id)) factoryPausingTurnChanged();
+    else if (event.kind === 'turn.started' && event.data.opened_by === 'task_notification') factoryPausingTurnChanged();
+  }
   const stream = startFactoryNotifierStream({
     target: activeTarget,
     refreshForEvent: (event, state) => refreshForActivity(event, state)
@@ -145,6 +163,7 @@ export function registerFactoryNotifications(
       if (closedWorkItem(event)) factoryWorkItemClosed();
       /* Only a coordinator works on no work item. */
       if (event.kind === 'stopped' && !event.work_item_id) factoryCoordinatorStopped();
+      followPause(event);
       project = undefined;
       if (!event.work_item_id && !window()?.isFocused() && (
         (event.kind === 'ask.opened' && settings.current().asks)
@@ -160,6 +179,7 @@ export function registerFactoryNotifications(
     onReset: () => {
       policy.reset();
       activity.reset();
+      pausing.clear();
       unavailableStore = undefined;
       pending = null;
       changed();

@@ -4,9 +4,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { onOpenFactoryAgentPage } from '../agent/agentPage';
 import { sessionOf } from '../subSessions/sessionFixtures';
 import { agent, ask, minutesAgo, NOW, snapshot, workItem, workItemUuid } from './inboxFixtures';
-import { buildEntries, everyAsk, type InboxAgent, type InboxSnapshot } from './inboxModel';
+import { buildEntries, everyAsk, type InboxAgent, type InboxEntry, type InboxSnapshot } from './inboxModel';
 import { SessionLine, SideBarAgentRow } from './SideBarAgentRow';
-import { sideBarAgents, workingSessions } from './sideBarAgents';
+import { pauseOf, sideBarAgents, workingSessions } from './sideBarAgents';
 import type { FactoryInbox } from './useFactoryInbox';
 
 const ID = workItemUuid(1);
@@ -47,6 +47,29 @@ describe("a session's work item", () => {
   });
 });
 
+describe("the pause a work item's own row shows", () => {
+  const stopping = agent('build', ID, { group: 'working', state: 'stopping', line_code: 'stopping_turn' });
+  const paused = agent('build', ID, { group: 'stopped', state: 'stopped', line_code: 'stopped_wrote_note' });
+  const at = { flow_step: 'build', agent_step: 'code', session_ids: ['build'] } as const;
+  const entryFor = (row: InboxAgent, item = {}, asks: ReturnType<typeof ask>[] = []) => buildEntries(store([row], asks, { ...at, ...item }), NOW)[0];
+
+  it("is its current agent's: Pausing, then Paused, and none while it works or after a Stop", () => {
+    expect([stopping, paused, build, { ...paused, line_code: 'stopped' as const }].map(row => pauseOf(entryFor(row)))).toEqual(['pausing', 'paused', null, null]);
+  });
+
+  it('is none while the work item waits on the user, once its stage is signed off or it closed, and while its next agent starts', () => {
+    expect(pauseOf(entryFor({ ...stopping, group: 'needs_you', state: 'needs_you', line_code: 'stop_wrap_up_waits_ask' }, {}, [permission('build')]))).toBeNull();
+    expect(pauseOf(entryFor(paused, { done_stage_session: 'build' }))).toBeNull();
+    expect(pauseOf(entryFor(stopping, { state: 'done' }))).toBeNull();
+    const start = { id: 's', agent: 'build', stage: 'checking', since: minutesAgo(0), asked: false, end: null, answers: [] } as unknown as InboxEntry['start'];
+    expect(pauseOf({ ...entryFor(paused), start })).toBeNull();
+  });
+
+  it('is none for a work item with no agent yet', () => {
+    expect(pauseOf(buildEntries(store([], [], { flow_step: null, agent_step: null }), NOW)[0])).toBeNull();
+  });
+});
+
 describe("the coordinator's row", () => {
   const coordinator = (fields: Partial<InboxAgent>) => agent('coord', null, { name: 'Coordinator', flow_agent: 'coordinator', ...fields });
 
@@ -82,6 +105,27 @@ describe('the rows', () => {
     expect(button).toHaveTextContent('Coordinator · general');
     await userEvent.click(button);
     expect(inbox.showNotification).toHaveBeenCalledWith({ kind: 'coordinator', projectId: 'p1', section: 'chat' });
+  });
+
+  it.each([
+    ['Working', 'working', { state: 'working' as const }],
+    ['Pausing', 'pausing', { state: 'stopping' as const, line_code: 'stopping_turn' as const }],
+  ])("reads %s on a coordinator's row and draws that dot, and on a session's line", (word, dot, fields) => {
+    const coordinator = agent('coord', null, { flow_agent: 'coordinator', group: 'working', project_id: 'p1', ...fields });
+    const [row] = sideBarAgents(store([coordinator]), []);
+    const { container } = render(<><SideBarAgentRow row={row} now={NOW} current={false} inbox={inbox} projectName={() => 'general'} />
+      <SessionLine agent={sessionOf('build', ID, [1], { group: 'working', ...fields })} now={NOW} current={false} /></>);
+    expect(container.querySelector('.factory-progress-label')).toHaveTextContent(new RegExp(`^${word}$`));
+    expect([...container.querySelectorAll('.factory-dot')].map(mark => mark.getAttribute('data-state'))).toEqual([dot, dot]);
+  });
+
+  /* The line shows no state in words, so its mark says the one that isn't Working. */
+  it.each([
+    ['names the mark of a session that pauses', /^Pausing\s*Session 1\b/, { state: 'stopping' as const, line_code: 'stopping_turn' as const }],
+    ['names no mark of a working session', /^Session 1\b/, { state: 'working' as const }],
+  ])('%s to a screen reader', (_name, words, fields) => {
+    render(<SessionLine agent={sessionOf('build', ID, [1], { group: 'working', ...fields })} now={NOW} current={false} />);
+    expect(screen.getByRole('button')).toHaveAccessibleName(words);
   });
 
   it('draws a working session as one line', () => {

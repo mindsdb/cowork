@@ -356,6 +356,8 @@
       "done": "{agent}: 완료",
       "needs_you": "{agent}: 응답 필요",
       "working": "{agent}: 작업 중",
+      "pausing": "{agent}: 일시 중지하는 중",
+      "paused": "{agent}: 일시 중지됨",
       "stopped": "{agent}: 중지됨",
       "sent_back": "{agent}: 반려됨",
       "not_started": "{agent}: 다음"

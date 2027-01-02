@@ -679,6 +679,54 @@
           "turn": "idle"
         }
       ]
+    },
+    {
+      "file": "stop-120x40.ansi",
+      "codex": "0.180.0",
+      "cols": 120,
+      "rows": 40,
+      "states": [
+        {
+          "label": "idle-empty",
+          "offset": 12993,
+          "clear": true,
+          "ready": false,
+          "note": "a fresh launch",
+          "turn": "idle"
+        },
+        {
+          "label": "command-running",
+          "offset": 38551,
+          "clear": true,
+          "ready": false,
+          "note": "a turn left sleep 300 running in the background",
+          "turn": "working"
+        },
+        {
+          "label": "interrupted",
+          "offset": 61433,
+          "clear": true,
+          "ready": false,
+          "note": "Esc ended the turn, and the command still runs",
+          "turn": "idle"
+        },
+        {
+          "label": "stop-line",
+          "offset": 61614,
+          "clear": false,
+          "ready": true,
+          "note": "Cowork's /stop line with a closing space",
+          "turn": "idle"
+        },
+        {
+          "label": "stop-applied",
+          "offset": 62179,
+          "clear": true,
+          "ready": false,
+          "note": "Enter ran /stop, which ended the command",
+          "turn": "idle"
+        }
+      ]
     }
   ]
 }

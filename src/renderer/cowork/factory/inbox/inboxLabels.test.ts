@@ -340,6 +340,13 @@ describe('stepLabel', () => {
     expect(label({ flow_step: 'build', agent_step: null })).toBe('Build');
   });
 
+  it("puts a word in the step's place, and keeps the parts count after it", () => {
+    const [entry] = buildEntries(snapshot({ work_items: [workItem(1, { flow_step: 'build', agent_step: 'code' })] }));
+    expect(stepLabel(inbox, entry, 'Pausing')).toBe('Build · Pausing');
+    expect(progressLabel(inbox, { ...entry, progress: { ...entry.progress, parts: { done: 1, total: 3, failed: 0 } } }, 'Paused'))
+      .toBe('Build · Paused · 1 of 3 parts done');
+  });
+
   it("reads a step named as its agent once, as Answer's one step", () => {
     expect(label({ work_kind: 'general', flow_step: 'answer', agent_step: 'answer' })).toBe('Answer');
   });

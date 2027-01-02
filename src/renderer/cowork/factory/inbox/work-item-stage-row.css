@@ -68,13 +68,15 @@
   text-overflow: ellipsis;
 }
 
-/* Working in the boards' light cyan (`.wk`, #67E8F9 in Normal Dark), the
-   Ultracode ink, as the Inbox's New mark draws it (new-and-reminded.css). */
-.factory-stage-row[data-state="working"] .factory-stage-row__state {
+/* Working, and Pausing in its place, in the boards' light cyan (`.wk`,
+   #67E8F9 in Normal Dark), the Ultracode ink, as the Inbox's New mark draws
+   it (new-and-reminded.css). */
+.factory-stage-row[data-state="working"] .factory-stage-row__state,
+.factory-stage-row[data-state="pausing"] .factory-stage-row__state {
   color: var(--factory-ultracode-ink);
 }
 
-/* Why an ended stage stopped, after its state. */
+/* Why an ended stage stopped, and what a pause does, after the state. */
 .factory-stage-row__why {
   min-width: 0;
   overflow: hidden;
@@ -234,8 +236,7 @@ body .factory-stage-row .btn.factory-stage-row__answer[data-popup-open] {
 }
 
 .factory-stage-row__step[data-mark="needs_you"]::before,
-.factory-stage-row__step[data-mark="waiting"]::before,
-.factory-stage-row__step[data-mark="stopped"]::before {
+.factory-stage-row__step[data-mark="waiting"]::before {
   box-sizing: border-box;
   width: 7px;
   height: 7px;
@@ -247,13 +248,10 @@ body .factory-stage-row .btn.factory-stage-row__answer[data-popup-open] {
 
 /* A stopped step, and the row's Stopped dot: a filled disc in the Idle
    ink (#5A6A8A in Normal Dark), as the stage boards draw `.bst.stop .sdot`.
+   A paused agent's step takes the pause mark instead, as WI-Paused draws it.
    Lists and group bars keep Stopped's hollow ring (parts' StateDot). */
 .factory-stage-row__step[data-mark="stopped"] {
   color: var(--ink-2);
-}
-
-.factory-stage-row__step[data-mark="stopped"]::before {
-  background: var(--factory-ink-idle);
 }
 
 .factory-stage-row .factory-dot--hollow {

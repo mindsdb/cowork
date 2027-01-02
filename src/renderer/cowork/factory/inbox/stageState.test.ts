@@ -143,6 +143,20 @@ describe('an agent', () => {
     }
   });
 
+  it.each<[string, Partial<InboxAgent>, string]>([
+    ['its turn stops', { state: 'stopping', line_code: 'stopping_turn', action_code: 'stop_now' }, 'working'],
+    ['it writes its note', { state: 'stopping', line_code: 'stopping_wrap_up', action_code: 'stop_now' }, 'working'],
+    ['its note is done', { group: 'stopped', state: 'stopped', line_code: 'stopped_wrote_note', action_code: 'resume' }, 'stopped'],
+    ['it stopped with no note', { group: 'stopped', state: 'stopped', line_code: 'stopped_no_note', action_code: 'resume' }, 'stopped'],
+  ])("shows a Code mode or Anton agent's pause while %s with its sign-off open", (_when, fields, work) => {
+    for (const harness of ['codex_engine', 'anton'] as const) {
+      const signer = build({ ...fields, harness });
+      const entry = entryOf({ agent_step: 'sign_off' }, [plan, signer], [own('sign_off', { harness })]);
+      expect(agentWork(signer, entry, entry.asks)).toBe(work);
+      expect(entry.standing).toBe('needs_you');
+    }
+  });
+
   it('keeps other asks visible beside a sign-off, even once the agent wrote its note', () => {
     const pausing = build({ state: 'stopping', line_code: 'stopping_wrap_up', action_code: 'stop_now' });
     const paused = build({ group: 'stopped', state: 'stopped', line_code: 'stopped_wrote_note', action_code: 'resume' });
@@ -156,10 +170,9 @@ describe('an agent', () => {
   it.each<[Partial<InboxAgent>]>([
     [{ group: 'working', state: 'working', line_code: 'working' }],
     [{ harness: 'codex_engine', group: 'stopped', state: 'stopped', line_code: 'stopped' }],
-    [{ harness: 'anton', group: 'working', state: 'stopping', line_code: 'stopping_wrap_up' }],
     [{ harness: 'codex_tab', group: 'stopped', state: 'stopped', line_code: 'not_back', action_code: 'resume' }],
     [{ group: 'needs_you', state: 'needs_you', line_code: 'stop_wrap_up_waits_ask', action_code: 'stop_now' }],
-  ])('keeps the sign-off visible outside a hosted pause or stop (%o)', fields => {
+  ])('keeps the sign-off visible outside a pause or a hosted stop (%o)', fields => {
     const signer = build(fields);
     const entry = entryOf({}, [plan, signer], [own('sign_off')]);
     expect(agentWork(signer, entry, entry.asks)).toBe('needs_you');

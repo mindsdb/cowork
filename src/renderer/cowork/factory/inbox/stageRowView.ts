@@ -20,10 +20,13 @@
  *   its current step marked stopped, with no action: the redo's row in the
  *   page's strip holds Start.
  * - `working`: the agent runs (its group is working). The row reads
- *   "Build · Code · Working" with Pause, and nothing else.
+ *   "Build · Code · Working" with Pause, and nothing else. While the agent
+ *   pauses it reads "Build · Code · Pausing" with Stop, and what the pause
+ *   does, such as "Stopping its turn".
  * - `needs_you`: the agent waits on a prompt in its terminal with no ask
  *   here. The row reads "Build · Code · Needs you" with Pause, over the steps.
  * - `stopped`: the agent stopped, and the row offers Resume over the steps.
+ *   It reads Paused once the agent wrote its note, in place of Stopped.
  * - `resting`: the agent is idle or ended, over the steps. The row reads
  *   "Build · Done" once the stage is done, with every step through Sign-off
  *   done, and "Build · Code · Stopped" before that.
@@ -43,6 +46,7 @@ import type { FlowAgent, WorkItemEvent } from '../../../../shared/factory-contra
 import { agentStep } from '../../../../shared/factory-worktree';
 import { answeredSkillStops, declaredLabel, shownStep, stepsFor } from '../agentSteps';
 import type { FactoryAsk } from '../asks/types';
+import { agentChip, type StageChipState } from './agentControl';
 import type { InboxAgent, InboxEntry } from './inboxModel';
 import {
   agentAsk, cutOffAsks, endedAsk, isDeclaredStop, ownAsk, sentBackAsk, signOffAsk, stageState, stopApproved, type StageState,
@@ -69,6 +73,10 @@ interface StageBase {
   readonly agent: InboxAgent;
   /* What the stage reads (stageState), which its bar and the Stages card read too. */
   readonly state: StageState;
+  /* The word the line reads for it: the state, or Pausing or Paused in its
+     place while the agent pauses and once it did (agentChip). A line that
+     waits on the user's own click or answer keeps the state. */
+  readonly chip: StageChipState;
   /* The step the agent stands at, or null when nothing names one, as after
      the user approved a stop its skill declares. */
   readonly step: string | null;
@@ -195,7 +203,7 @@ export function stageRowView(entry: Pick<InboxEntry, 'item' | 'agents' | 'asks'>
   const settledWait = agent.state === 'needs_you' && entry.asks.some(ask => answered(ask) && ask.skill_step_id === reported && ownAsk(ask, agent));
   const state = settledWait ? 'working' : stageState({ ...entry, asks }, agent.flow_agent as FlowAgent);
   const approved = stopApproved(agent, reported, approvedStops);
-  const base = { agent, state, step: approved ? null : reported };
+  const base = { agent, state, chip: state, step: approved ? null : reported };
   function chips(facts: StepFacts): StageStep[] {
     return stageSteps(steps, facts).map(chip => {
       const label = declaredLabel(agent?.stage_steps, chip.name);
@@ -230,10 +238,11 @@ export function stageRowView(entry: Pick<InboxEntry, 'item' | 'agents' | 'asks'>
   if (ask) return { ...base, mode: 'asks', ask, cutOff: ask.kind === 'kept_ask' ? cutOffAsks(asks, agent).length : 0, steps: shown };
   const redo = sentBackAsk(asks, agent);
   if (redo && agent.group !== 'working') return { ...base, mode: 'sent_back', ask: redo, steps: shown };
+  const chip = agentChip(agent, state);
   if (agent.group === 'working' || settledWait) {
     const declares = agent.stage_steps?.some(definition => definition.label !== null);
-    return { ...base, mode: 'working', ...(declares && { expandedSteps: shown }) };
+    return { ...base, chip, mode: 'working', ...(declares && { expandedSteps: shown }) };
   }
   const mode = agent.group === 'needs_you' ? 'needs_you' : agent.group === 'stopped' ? 'stopped' : 'resting';
-  return { ...base, mode, steps: shown };
+  return { ...base, chip, mode, steps: shown };
 }

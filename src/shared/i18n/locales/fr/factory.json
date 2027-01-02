@@ -1557,6 +1557,7 @@
       "stopped_then_sent": "Arrêté, puis votre message suivant a été envoyé",
       "stopped_then_peer_message": "Arrêté, puis un message d’une autre session est arrivé",
       "stopped": "Arrêté sans mise en pause complète",
+      "stopping_turn": "Arrête son tour",
       "stopping_wrap_up": "Rédige sa note",
       "stop_wrap_up_waits_ask": "Se met en pause après votre réponse",
       "stop_wrap_up_waits_limit": "Se met en pause à la fin de la limite d’utilisation",
@@ -1573,7 +1574,11 @@
       "waiting_set": "Mise en pause inachevée : il a défini une attente avant d’écrire sa note",
       "dialog": "Mise en pause inachevée : une boîte de dialogue dans son terminal empêche Cowork de lui demander sa note",
       "no_row": "Mise en pause inachevée : Cowork ne trouve pas son terminal pour lui demander sa note",
-      "not_typed": "Mise en pause inachevée : Cowork n’a pas pu lui demander sa note"
+      "not_typed": "Mise en pause inachevée : Cowork n’a pas pu lui demander sa note",
+      "turn_running": "Mise en pause inachevée : son tour est toujours en cours",
+      "turn_dialog": "Mise en pause inachevée : une boîte de dialogue est ouverte dans son terminal",
+      "turn_no_row": "Mise en pause inachevée : Cowork ne trouve pas son terminal",
+      "note_running": "Mise en pause inachevée : il rédige encore sa note"
     }
   },
   "tray": {

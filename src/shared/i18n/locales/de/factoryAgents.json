@@ -83,7 +83,7 @@
     "deleteRecords": "Einträge löschen…",
     "deleteRecordsOnceStopped": "Einträge löschen… (sobald er pausiert oder gestoppt ist)",
     "pause": "Pausieren",
-    "pauseHint": "Schreibt eine Notiz zum aktuellen Stand und pausiert dann. Sie können ihn jederzeit fortsetzen.",
+    "pauseHint": "Stoppt seinen Durchgang, schreibt eine Notiz zum aktuellen Stand und pausiert dann. Sie können ihn jederzeit fortsetzen.",
     "stop": "Stoppen",
     "stopHint": "Beendet ihn sofort, ohne Notiz.",
     "signedOff": "Freigegeben",
@@ -234,7 +234,7 @@
   "stopAll": {
     "action": "Alle pausieren",
     "title": "Alle Agenten pausieren?",
-    "body": "Jeder arbeitende Agent, auch der Koordinator, schreibt eine Notiz zum aktuellen Stand und pausiert dann. Inaktive Agenten stoppen, wie sie sind. Offene Freigabeanfragen bleiben im Posteingang. Wenn Sie einen Agenten fortsetzen, kommt zuerst der Koordinator zurück.",
+    "body": "Jeder arbeitende Agent, auch der Koordinator, stoppt seinen Durchgang, schreibt eine Notiz zum aktuellen Stand und pausiert dann. Inaktive Agenten stoppen, wie sie sind. Offene Freigabeanfragen bleiben im Posteingang. Wenn Sie einen Agenten fortsetzen, kommt zuerst der Koordinator zurück.",
     "stopNowCaption": "Stoppt jeden Agenten sofort, ohne die Notizen. Ein Agent, der bereits pausiert wird, schreibt seine Notiz noch fertig.",
     "failed": "Cowork konnte die Agenten nicht pausieren. Versuchen Sie es erneut.",
     "stopFailed": "Cowork konnte die Agenten nicht stoppen. Versuchen Sie es erneut."

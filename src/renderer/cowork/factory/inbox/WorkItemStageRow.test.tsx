@@ -167,6 +167,16 @@ describe('steps declared by the launched skill', () => {
     expect(list.map(row => row.textContent)).toEqual(['ResearchDone', 'DesignWorking', 'Sign-off']);
   });
 
+  it('reads the current step Pausing in the list while the agent pauses', async () => {
+    const stops = { ...plan, state: 'stopping', group: 'working', line_code: 'stopping_turn', action_code: 'stop_now',
+      stage_steps: definitions.map(step => step.id === 'ux' ? { ...step, kind: 'work' as const } : step) } as const;
+    show({ entry: entryOf(stops, item), agent: stops });
+    expect(region().querySelector('.factory-stage-row__words')).toHaveTextContent('Plan·Design·PausingStopping its turn');
+    await userEvent.click(within(region()).getByRole('button', { name: 'Design, Plan’s steps' }));
+    const list = within(await screen.findByRole('dialog', { name: 'Plan’s steps' })).getAllByRole('listitem');
+    expect(list.map(row => row.textContent)).toEqual(['ResearchDone', 'DesignPausing', 'Sign-off']);
+  });
+
   it('reads a stop the user never approved Stopped in a closed work item, beside the stage’s Done', () => {
     const over = { ...plan, state: 'done', group: 'ended' } as const;
     show({ entry: entryOf(over, { ...item, state: 'done' }), agent: over });
@@ -318,10 +328,62 @@ describe('the stage row', () => {
     expect(screen.queryByRole('button', { name: 'Stop Build' })).toBeNull();
   });
 
-  it("puts Stop in Pause's place while the agent pauses, which ends it at once, and keeps the stage's own word", async () => {
+  const words = () => region().querySelector('.factory-stage-row__words');
+  const why = () => region().querySelector('.factory-stage-row__why');
+  const mark = () => region().querySelector('.factory-dot')?.getAttribute('data-state');
+
+  /* As WI-Pausing-StopsTurn, WI-Pausing-Note and WI-Pause-NotFinished draw it. */
+  it.each([
+    ['stopping_turn', null, 'Stopping its turn'],
+    ['stopping_wrap_up', null, 'Writing its note'],
+    ['stop_wrap_up_unfinished', 'turn_running', 'Pause not finished: its turn is still running'],
+    ['stop_wrap_up_unfinished', 'note_running', 'Pause not finished: still writing its note'],
+  ] as const)('reads Pausing with its mark and what the pause does at %s (cause: %s), and no steps', (line_code, cause, line) => {
+    const row: InboxAgent = { ...pausing, line_code, line_args: { ...pausing.line_args, cause } };
+    show({ entry: entryOf(row), agent: row });
+    expect(words()).toHaveTextContent(`Build·Code·Pausing${line}`);
+    expect(mark()).toBe('pausing');
+    expect(region()).toHaveAttribute('data-state', 'pausing');
+    /* A narrow split cuts the line, so its hover holds it whole. */
+    expect(why()).toHaveAttribute('title', line);
+    expect(screen.queryByRole('list')).toBeNull();
+  });
+
+  /* As WI-Paused draws it. */
+  it('reads Paused once the agent wrote its note, on the line and on its step, with Resume', () => {
+    const paused = agent('build', ID, { group: 'stopped', state: 'stopped', line_code: 'stopped_wrote_note', action_code: 'resume' });
+    show({ entry: entryOf(paused), agent: paused });
+    expect(words()).toHaveTextContent('Build·Code·PausedWrote its note');
+    expect(mark()).toBe('paused');
+    expect(stepsOf('Build')[1]).toHaveTextContent('CodePaused');
+    expect(stepsOf('Build')[1].querySelector('.factory-dot')).toHaveAttribute('data-state', 'paused');
+    expect(screen.getByRole('button', { name: 'Resume Build' })).toBeEnabled();
+  });
+
+  it('reads Pausing over the steps for an agent that waits outside its turn, whose step keeps its name alone', () => {
+    const row = agent('build', ID, { group: 'idle', state: 'waiting_outside', line_code: 'stop_wrap_up_waits_outside' });
+    show({ entry: entryOf(row), agent: row });
+    expect(words()).toHaveTextContent('Build·Code·PausingWrites its note and pauses when its wait ends');
+    expect(stepsOf('Build')[1]).toHaveTextContent(/^Code$/);
+  });
+
+  it('keeps Done for a signed-off stage whose agent paused, with no line of the pause', () => {
+    const paused = agent('build', ID, { group: 'stopped', state: 'stopped', line_code: 'stopped_wrote_note', action_code: 'resume' });
+    show({ entry: entryOf(paused, { done_stage_session: 'build' }), agent: paused });
+    expect(region()).toHaveAttribute('data-state', 'done');
+    expect(words()).not.toHaveTextContent('Paused');
+    expect(why()).toBeNull();
+  });
+
+  it('keeps a working stage with a Stop under way on Working, with no line of a pause', () => {
+    const stopping = { ...working, line_code: 'stopping_now' } as InboxAgent;
+    show({ entry: entryOf(stopping), agent: stopping });
+    expect(words()).toHaveTextContent(/^Build·Code·Working$/);
+  });
+
+  it("puts Stop in Pause's place while the agent pauses, which ends it at once", async () => {
     const stopNow = vi.spyOn(factoryLaunch, 'stopNow').mockResolvedValue(false);
     show({ entry: entryOf(pausing), agent: pausing });
-    expect(region()).toHaveTextContent('Build·Code·Working');
     expect(within(region()).getAllByRole('button').map(button => button.textContent)).toEqual(['Stop']);
     await userEvent.click(screen.getByRole('button', { name: 'Stop Build' }));
     expect(stopNow).toHaveBeenCalledExactlyOnceWith('build', false, true);
@@ -701,6 +763,7 @@ describe('the stage row', () => {
     expect(screen.getByRole('button', { name: 'Resume Build' })).toBeEnabled();
     expect(stopControl()).toBeNull();
     expect(stepsOf('Build')[1]).toHaveTextContent('CodeStopped');
+    expect(stepsOf('Build')[1].querySelector('.factory-dot')).toHaveAttribute('data-state', 'stopped');
     expect(stepsOf('Build')[1]).toHaveAttribute('aria-current', 'step');
   });
 

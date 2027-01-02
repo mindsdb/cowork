@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { agentButton, agentChip, agentDot, offersPause, offersStop, STOP_LINES, type AgentButton, type AgentChipState } from './agentControl';
+import { agentButton, agentChip, agentChipKey, agentDot, offersPause, offersStop, STOP_LINES, type AgentButton, type AgentChipState } from './agentControl';
 import { INACTIVE_SESSION_STATES, LINE_CODES, type LineCode } from './inboxModel';
-import type { AgentWork } from './stageState';
+import type { AgentWork, StageState } from './stageState';
 
 type Row = Parameters<typeof agentChip>[0];
 const row = (fields: Partial<Row>): Row => ({ state: 'working', line_code: 'working', action_code: null, records_deleted: false, ...fields });
@@ -21,7 +21,9 @@ const CASES: [string, Partial<Row>, AgentWork, AgentChipState, AgentButton | nul
   ['idles with a wakeup pending', { state: 'idle', line_code: 'idle' }, 'working', 'working', null],
   ['asks', { state: 'needs_you', line_code: 'needs_you' }, 'needs_you', 'needs_you', ANSWER],
   ['waits on a prompt in its terminal', { state: 'waiting_on_trust', line_code: 'waiting_on_trust', action_code: 'open_terminal' }, 'needs_you', 'needs_you', ANSWER],
+  ['stops its turn for a pause', { state: 'stopping', line_code: 'stopping_turn', action_code: 'stop_now' }, 'working', 'pausing', STOP],
   ['writes its note', { state: 'stopping', line_code: 'stopping_wrap_up', action_code: 'stop_now' }, 'working', 'pausing', STOP],
+  ['wrote its note, and its process ends', { state: 'stopping', line_code: 'stopping_wrap_up', action_code: null }, 'working', 'pausing', null],
   ['pauses once its ask closes', { state: 'needs_you', line_code: 'stop_wrap_up_waits_ask', action_code: 'stop_now' }, 'needs_you', 'needs_you', ANSWER],
   ['pauses once the limit ends, with no action of its own', { state: 'limit_reached', line_code: 'stop_wrap_up_waits_limit' }, 'working', 'pausing', STOP],
   ['pauses once its wait ends', { state: 'waiting_outside', line_code: 'stop_wrap_up_waits_outside', action_code: 'stop_now' }, 'working', 'pausing', STOP],
@@ -70,6 +72,19 @@ describe('the chip and the one button of an agent', () => {
     }
   });
 
+  /* A stage's word: Needs you, then Pausing, then Done, then Paused, then the rest. */
+  it.each<[StageState, string, string]>([
+    ['needs_you', 'needs_you', 'needs_you'], ['working', 'pausing', 'working'], ['done', 'pausing', 'done'], ['stopped', 'pausing', 'paused'],
+  ])('reads a stage that is %s as %s while its agent pauses, and as %s once it did', (stage, during, after) => {
+    expect(agentChip(row({ state: 'stopping', line_code: 'stopping_turn' }), stage)).toBe(during);
+    expect(agentChip(row({ state: 'stopped', line_code: 'stopped_wrote_note' }), stage)).toBe(after);
+  });
+
+  it("keeps a stage's own words, and words Pausing and Paused as an agent's chip does", () => {
+    expect([agentChipKey('sent_back'), agentChipKey('pausing'), agentChipKey('paused')])
+      .toEqual(['workStates.sent_back', 'agentStates.pausing', 'agentStates.paused']);
+  });
+
   it('draws the pause mark for Pausing and Paused, and the red dot for a failed agent', () => {
     expect([agentDot('pausing'), agentDot('paused'), agentDot('stopped'), agentDot('stopped', { state: 'failed' })])
       .toEqual(['pausing', 'paused', 'stopped', 'failed']);
@@ -87,7 +102,8 @@ describe('the Pause and Stop a menu offers', () => {
 
   it('holds Stop alone for an idle agent, which has no turn to end, and for one that pauses', () => {
     expect(offers({ state: 'idle', line_code: 'idle' })).toEqual([false, true]);
-    expect(offers({ state: 'stopping', line_code: 'stopping_wrap_up' })).toEqual([false, true]);
+    expect(offers({ state: 'stopping', line_code: 'stopping_wrap_up', action_code: 'stop_now' })).toEqual([false, true]);
+    expect(offers({ state: 'stopping', line_code: 'stopping_wrap_up', action_code: null })).toEqual([false, false]);
     expect(offers({ state: 'waiting_outside', line_code: 'stop_wrap_up_waits_outside' })).toEqual([false, true]);
   });
 

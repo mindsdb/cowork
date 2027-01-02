@@ -338,9 +338,9 @@ describe("a page's writer", () => {
 describe('the Stages card', () => {
   it("reads Done, the current agent's step while it needs you, and Not started", () => {
     expect(stageCardRows(entryOf())).toEqual([
-      { agent: 'start_work', state: 'done', step: null, parts: null },
-      { agent: 'build', state: 'needs_you', step: 'plan', parts: null },
-      { agent: 'review', state: 'not_started', step: null, parts: null },
+      { agent: 'start_work', state: 'done', step: null, parts: null, pause: null },
+      { agent: 'build', state: 'needs_you', step: 'plan', parts: null, pause: null },
+      { agent: 'review', state: 'not_started', step: null, parts: null, pause: null },
     ]);
   });
 });
@@ -852,9 +852,19 @@ describe("a split work item's parts", () => {
   it("counts the parts on the Stages card's Build row while it works, and not while it needs you", () => {
     const parts = [part('a'), part('b', { state: 'done' })];
     expect(stageCardRows(split([startWork, buildOwn, partA, partB], parts)).find(row => row.agent === 'build'))
-      .toEqual({ agent: 'build', state: 'working', step: 'code', parts: { done: 1, failed: 0, total: 2 } });
+      .toEqual({ agent: 'build', state: 'working', step: 'code', parts: { done: 1, failed: 0, total: 2 }, pause: null });
     const waiting = { ...buildOwn, group: 'needs_you' as const, state: 'needs_you' as const };
     expect(stageCardRows(split([startWork, waiting, partA, partB], parts)).find(row => row.agent === 'build')?.parts).toBeNull();
+  });
+
+  it("says on the Stages card that the current stage's agent pauses or paused, and that a running part still works", () => {
+    const stopping = { ...buildOwn, state: 'stopping', line_code: 'stopping_turn' } as const;
+    const paused = { ...buildOwn, group: 'stopped', state: 'stopped', line_code: 'stopped_wrote_note' } as const;
+    const buildRow = (own: InboxAgent, ...running: InboxAgent[]) => (
+      stageCardRows(split([startWork, own, ...running, partB], [part('b', { state: 'done' })])).find(row => row.agent === 'build'));
+    expect(buildRow(stopping)).toMatchObject({ step: 'code', parts: null, pause: 'pausing' });
+    expect(buildRow(paused)).toMatchObject({ step: 'code', parts: null, pause: 'paused' });
+    expect(buildRow(paused, partA)).toMatchObject({ state: 'working', pause: null });
   });
 
   it("lists Build once on Time and cost, with its parts' time and cost, and the shares still add up to 100", () => {

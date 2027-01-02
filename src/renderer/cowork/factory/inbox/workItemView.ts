@@ -27,7 +27,8 @@ import {
 import { sessionsByParent, sessionsUnder } from '../subSessions/sessionTree';
 import type { PartsCount } from './progress';
 import { openedHandoff } from './handoffEvents';
-import { agentChip, agentDot, type AgentChipState } from './agentControl';
+import { agentChip, agentDot, type AgentChipState, type PauseWord } from './agentControl';
+import { pauseOf } from './sideBarAgents';
 import { agentWork, wasSentBack, workDot, type AgentPlace, type AgentWork, type StageState } from './stageState';
 import { signedOffAt } from './workItemControlView';
 
@@ -259,16 +260,20 @@ export interface StageCardRow {
   /* Its parts count, such as 1 of 2 parts done, on the current stage's row
      while the work is split and the stage works; null otherwise. */
   parts: PartsCount | null;
+  /* Whether the current stage's agent pauses or paused, as the work item's
+     own row says it (pauseOf); null otherwise. */
+  pause: PauseWord | null;
 }
 
 /* One row per stage of the kind's flow, in the progress line's states. */
-export function stageCardRows(entry: Pick<InboxEntry, 'progress'>): StageCardRow[] {
+export function stageCardRows(entry: InboxEntry): StageCardRow[] {
   const { segments, agent, step, label, parts } = entry.progress;
   return segments.map(segment => {
     const current = segment.agent === agent && segment.state !== 'done';
+    const pause = current ? pauseOf(entry) : null;
     return {
       ...segment, ...(current && label && { label }),
-      step: current ? step : null, parts: current && segment.state === 'working' ? parts : null,
+      step: current ? step : null, parts: current && !pause && segment.state === 'working' ? parts : null, pause,
     };
   });
 }

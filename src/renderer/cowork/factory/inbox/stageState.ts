@@ -216,13 +216,13 @@ export function agentPlace(snapshot: InboxSnapshot | null | undefined, agent: Pi
     agents, or null for one the snapshot doesn't list; `asks` are the
     snapshot's open asks. */
 export function agentWork(agent: InboxAgent, place: AgentPlace | null, asks: readonly FactoryAsk[]): AgentWork {
-  /* A hosted agent can pause or stop with its sign-off still open. Keep
-     that ask on the stage and in the Inbox, but let the agent's row show
-     Stop or Resume unless another ask holds it. */
-  const stopped = agent.state === 'stopped' && (agent.line_code === 'stopped'
-    || agent.line_code === 'stopped_wrote_note' || agent.line_code === 'stopped_no_note');
-  const signOff = (agent.state === 'stopping' || stopped) && isOneOf(HOSTED_HARNESSES, agent.harness)
-    ? signOffAsk(asks, agent) : undefined;
+  /* An agent can pause, and a hosted one can stop, with its sign-off still
+     open. Keep that ask on the stage and in the Inbox, but let the agent's
+     row show Stop or Resume unless another ask holds it. */
+  const pauses = agent.state === 'stopping'
+    || (agent.state === 'stopped' && (agent.line_code === 'stopped_wrote_note' || agent.line_code === 'stopped_no_note'));
+  const stopped = agent.state === 'stopped' && agent.line_code === 'stopped' && isOneOf(HOSTED_HARNESSES, agent.harness);
+  const signOff = pauses || stopped ? signOffAsk(asks, agent) : undefined;
   if (needsUser(agent, signOff ? asks.filter(ask => ask !== signOff) : asks)) return 'needs_you';
   if (agentWorks(agent)) return 'working';
   /* A signed-off agent that failed or was interrupted later says so on its

@@ -17,10 +17,12 @@ const test = vi.hoisted(() => ({
   dropDone: vi.fn(),
   workItemClosed: vi.fn(),
   coordinatorStopped: vi.fn(),
+  pausingTurnChanged: vi.fn(),
   snapshotRead: vi.fn(),
   stream: undefined as {
     onSnapshot(snapshot: FactoryNotificationSnapshot, after: number): void;
     onEvent(event: unknown, readBefore: unknown, readProjectLabel: () => Promise<string | null>): Promise<void>;
+    onReset(): void;
   } | undefined,
 }));
 vi.mock('electron', () => ({
@@ -44,6 +46,7 @@ vi.mock('./launch-wiring', () => ({
   dropDoneFactoryChatDrafts: test.dropDone,
   factoryWorkItemClosed: test.workItemClosed,
   factoryCoordinatorStopped: test.coordinatorStopped,
+  factoryPausingTurnChanged: test.pausingTurnChanged,
   factorySnapshotRead: test.snapshotRead,
 }));
 vi.mock('./notifier-stream', () => ({ startFactoryNotifierStream: (options: NonNullable<typeof test.stream>) => {
@@ -55,6 +58,7 @@ vi.mock('./ask-notifier', () => ({ FactoryAskNotifier: class {
   permissionRestored() { test.permissionRestored(); }
   onSnapshot() {}
   onEvent() {}
+  reset() {}
 } }));
 vi.mock('./sender-frame', () => ({ fromMainWindowTopFrame: () => true }));
 
@@ -68,6 +72,7 @@ beforeEach(() => {
   test.dropDone.mockClear();
   test.workItemClosed.mockClear();
   test.coordinatorStopped.mockClear();
+  test.pausingTurnChanged.mockClear();
   test.snapshotRead.mockClear();
 });
 
@@ -268,4 +273,44 @@ it('asks the Stop poll when a coordinator stops, and for no other agent or event
   expect(test.coordinatorStopped).not.toHaveBeenCalled();
   await send('stopped', null);
   expect(test.coordinatorStopped).toHaveBeenCalledOnce();
+});
+
+/* The turn's end moves a Pause to its note, whose command the Stop poll's own
+   tick would bring up to five seconds later. */
+it("asks the Stop poll when a pausing agent's turn ends or starts, and for no other agent's turn", async () => {
+  registerFactoryNotifications(() => null, vi.fn(), unknown);
+  const send = (kind: string, session_id: string | null, data: Record<string, unknown> = {}) => test.stream!.onEvent({
+    kind, seq: 9, project_id: 'project', work_item_id: 'wi_1', session_id, at: '2026-12-30T00:00:00Z', data,
+  }, vi.fn(), async () => null);
+  /* A turn that starts by itself before the note needs a key of its own. */
+  const asked = async (session_id: string | null) => {
+    test.pausingTurnChanged.mockClear();
+    await send('turn.ended', session_id, { reason: 'interrupt' });
+    const ended = test.pausingTurnChanged.mock.calls.length;
+    await send('turn.started', session_id, { opened_by: 'peer_message' });
+    expect(test.pausingTurnChanged).toHaveBeenCalledTimes(2 * ended);
+    return ended;
+  };
+  expect(await asked('build-1')).toBe(0);
+  await send('stop.requested', 'build-1', { how: 'wrap_up' });
+  await send('stop.updated', 'build-1', { outcome: 'dispatched' });
+  expect(test.pausingTurnChanged).not.toHaveBeenCalled();
+  expect(await asked('build-1')).toBe(1);
+  expect(await asked('build-2')).toBe(0);
+  expect(await asked(null)).toBe(0);
+  /* The note's own turn ends too, and then the agent is Paused. */
+  expect(await asked('build-1')).toBe(1);
+  await send('stopped', 'build-1', { how: 'wrap_up' });
+  expect(await asked('build-1')).toBe(0);
+  /* A command the paused agent left in the background finished, and its notice opened a turn, which the sidecar stops. */
+  await send('turn.started', 'build-1', { opened_by: 'task_notification' });
+  expect(test.pausingTurnChanged).toHaveBeenCalledOnce();
+  /* A Stop that takes the Pause over needs no note. */
+  await send('stop.requested', 'build-1', { how: 'wrap_up' });
+  await send('stop.requested', 'build-1', { how: 'now' });
+  expect(await asked('build-1')).toBe(0);
+  /* Another store's agents start from none. */
+  await send('stop.requested', 'build-1', { how: 'wrap_up' });
+  test.stream!.onReset();
+  expect(await asked('build-1')).toBe(0);
 });

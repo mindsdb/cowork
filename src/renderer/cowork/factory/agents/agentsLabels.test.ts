@@ -682,8 +682,9 @@ describe('the lines of a pause', () => {
     expect(line(wrapUp(cause))).not.toMatch(/wrapUpCauses/);
   });
 
-  it('says a pause under way is writing its note, or what it waits on', () => {
+  it('says a pause under way stops its turn, writes its note, or what it waits on', () => {
     const working = (line_code: InboxAgent['line_code'], state: InboxAgent['state']) => agent('w1', '00000001-0000-4000-8000-000000000001', { state, line_code });
+    expect(line(working('stopping_turn', 'stopping'))).toBe('Stopping its turn');
     expect(line(working('stopping_wrap_up', 'stopping'))).toBe('Writing its note');
     expect(line(working('stop_wrap_up_waits_ask', 'needs_you'))).toBe('Pauses after you answer');
     expect(line(working('stop_wrap_up_waits_limit', 'limit_reached'))).toBe('Pauses when the usage limit ends');
@@ -699,7 +700,7 @@ describe('the lines of a pause', () => {
 
   it('colors a pause that goes on by itself as progress, and one that waits outside, needs the user or ended as a plain line', () => {
     for (const code of [
-      'stopping_wrap_up', 'stop_wrap_up_waits_ask', 'stop_wrap_up_waits_limit', 'stop_wrap_up_waits_draft',
+      'stopping_turn', 'stopping_wrap_up', 'stop_wrap_up_waits_ask', 'stop_wrap_up_waits_limit', 'stop_wrap_up_waits_draft',
       'stop_wrap_up_typed_not_sent',
     ] as const) {
       expect(lineTone(code), code).toBe('progress');

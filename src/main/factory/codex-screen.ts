@@ -138,6 +138,11 @@ export function readCodexComposer(screen: ScreenSnapshot): CodexComposer | null 
   return { glyph: [...texts[top]][0], text, top };
 }
 
+/* Whether the composer holds `command` and nothing else. */
+export function codexComposerHolds(screen: ScreenSnapshot | null, command: string): boolean {
+  return screen !== null && readCodexComposer(screen)?.text === command.trim();
+}
+
 function isGlyphRow(text: string): boolean {
   const chars = [...text];
   return (COMPOSER_GLYPHS.has(chars[0]) || chars[0] === SHELL_GLYPH) && (chars.length === 1 || chars[1] === ' ');
@@ -197,6 +202,35 @@ export function readCodexTurn(screen: ScreenSnapshot | null): TrayScreenTurn | n
   const status = screen?.status;
   if (!status) return null;
   return status.state === 'working' || status.state === 'blocked' ? 'working' : 'idle';
+}
+
+/* How long Codex may take to show that its turn ended, or that it took a
+   command of Cowork's own. */
+const COMMAND_SETTLE_MS = 3_000;
+
+/* The first screen that shows no turn running, or null when none does in
+   time. Codex's Interrupt hook can run before its screen shows the end of
+   the turn, and a turn the user starts after that keeps reading `working`. */
+export async function codexIdleScreen(screenNow: () => Promise<ScreenSnapshot | null>, clock: TypingClock): Promise<ScreenSnapshot | null> {
+  for (const until = clock.now() + COMMAND_SETTLE_MS;;) {
+    const screen = await screenNow();
+    if (readCodexTurn(screen) !== 'working') return screen;
+    if (clock.now() >= until) return null;
+    await clock.sleep(TYPED_BOX_POLL_MS);
+  }
+}
+
+/* Waits until Codex took the command of its own that Cowork entered
+   (terminal-typing.ts's `ownCommand`): the turn reads idle and the composer
+   clear, as Codex 0.178.0 draws both once it did. Codex keeps a command it
+   refuses in the composer. False when that doesn't show in time. */
+export async function codexTookCommand(screenNow: () => Promise<ScreenSnapshot | null>, clock: TypingClock): Promise<boolean> {
+  for (const until = clock.now() + COMMAND_SETTLE_MS; clock.now() < until;) {
+    await clock.sleep(TYPED_BOX_POLL_MS);
+    const screen = await screenNow();
+    if (readCodexTurn(screen) === 'idle' && codexScreenClear(screen)) return true;
+  }
+  return false;
 }
 
 /* The check before Cowork's Enter in a Codex tab, after its one paste: the

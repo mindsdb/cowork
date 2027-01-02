@@ -10,13 +10,17 @@ import {
   type TrayPrompt, type HostedTraySendAnswer as TraySendAnswer,
 } from '../../shared/factory-contract';
 import {
-  STOP_PROMPT_NOT_TYPED, createAgentStops, typeStopPrompt, type ClaudeAgentRead, type CleanupHolder, type ClosingAgent, type StoppedCoordinator, type StoppedProcessEnd, type StopKeyReceipt, type StopPromptContext,
+  STOP_PROMPT_NOT_TYPED, createAgentStops, endCodexCommands, stopTurnForNote, typeStopPrompt, type ClaudeAgentRead, type CleanupHolder, type ClosingAgent, type StoppedCoordinator, type StoppedProcessEnd, type StopKeyReceipt, type StopPromptContext,
   type StopPromptResult, type StopPromptTerminal, type StopTerminal,
 } from './agent-stop';
+import { CODEX_STOP_COMMAND } from './codex-args';
 import type { EndAgentResult } from '../../shared/factory-launch';
+import { KEY_ECHO_MS } from '../../shared/factory-send-queue';
 import type { ClaudeHookSeen } from './cowork-hook';
 import type { TypingTerminal } from './launcher';
-import { createRedirectCounter, type SendContext } from './redirects';
+import type { ScreenSnapshot } from './claude-screen';
+import { createRedirectCounter, type EditorMode, type SendContext } from './redirects';
+import { waitOutLastKey } from './terminal-hold';
 import { createTrayTyping, createTypingTurns, type TurnSlot } from './tray-send';
 
 const id = 'build-1';
@@ -26,16 +30,26 @@ const cmd = { session_id: id, attempt_id: 'attempt-1', harness: 'claude_code', h
 /* A stop prompt's context with no dialog answered in the tab and no recent prompt. */
 const NO_PROMPT: StopPromptContext = { askedSincePrompt: false, recentPrompts: [], listedIdle: true };
 const wrapUp = { ...cmd, how: 'wrap_up' };
+/* The two commands of one Pause: Stop's key to its running turn, then its note. */
+const stopTurn = { ...wrapUp, step: 'interrupt' };
+const note = { ...wrapUp, step: 'note' };
+/* The texts Cowork itself gave the agent, as the launcher's stop terminal lists them. */
+const OWN_TEXTS = [WRAP_UP_TEXT, 'Start work item 00000012.'];
 const TYPED_AT = '2026-12-05T00:00:12.345Z';
 const ENTERED: StopPromptResult = { kind: 'entered', writtenAt: TYPED_AT };
 const DRAFT: StopPromptResult = { kind: 'not_typed', draft: true };
 const UNCLEAR: StopPromptResult = { kind: 'not_typed', draft: true, unclear: 'passing' };
 const TYPED_NOT_SENT: StopPromptResult = { kind: 'typed_not_sent' };
+const OWN_COMMAND: StopPromptResult = { kind: 'not_typed', draft: true, ownCommand: true };
+const LASTING: StopPromptResult = { kind: 'not_typed', draft: false, unclear: 'lasting' };
 
 function harness(commands = [cmd]) {
   const writeKey = vi.fn<StopTerminal['writeKey']>(() => true);
   const typePrompt = vi.fn<StopTerminal['typePrompt']>(async () => ENTERED);
-  const terminal: StopTerminal = { harness: 'claude_code', writeKey, typePrompt };
+  const waitOutLastKey = vi.fn<StopTerminal['waitOutLastKey']>(async () => undefined);
+  const stopTurn = vi.fn<StopTerminal['stopTurn']>(async () => writeKey('escape'));
+  const endCommands = vi.fn<StopTerminal['endCommands']>(async () => ENTERED);
+  const terminal: StopTerminal = { harness: 'claude_code', writeKey, stopTurn, typePrompt, ownTexts: OWN_TEXTS, waitOutLastKey, endCommands };
   const calls: { path: string; body: Record<string, unknown>; init?: RequestInit }[] = [];
   let pending = false;
   let seq = 3;
@@ -74,7 +88,7 @@ function harness(commands = [cmd]) {
     endCoordinator,
   });
   return {
-    stops, releaseStoppedWriter, endClosedAgent, endStopped, endCoordinator, writeKey, typePrompt, calls, observe, commands, terminal, claudeRow, fetch, watches, cancel, typingTurns,
+    stops, releaseStoppedWriter, endClosedAgent, endStopped, endCoordinator, writeKey, stopTurn, typePrompt, endCommands, waitOutLastKey, calls, observe, commands, terminal, claudeRow, fetch, watches, cancel, typingTurns,
     changeStore: () => { current = false; },
     navigate: (newStore: string) => { document++; storeKey = newStore; connected = true; },
     disconnect: () => { document++; connected = false; },
@@ -85,6 +99,9 @@ function harness(commands = [cmd]) {
     loseTerminal: () => { hasTerminal = false; },
     setPending: (v: boolean) => { pending = v; },
     outcomes: () => calls.filter(c => c.path === STOP_OBSERVATION_PATH).map(c => c.body.outcome),
+    /* Each receipt's outcome with the step it names. */
+    receipts: () => calls.filter(c => c.path === STOP_OBSERVATION_PATH).map(c => [c.body.outcome, c.body.step]),
+    polls: () => calls.filter(c => c.path === STOP_READY_PATH).length,
   };
 }
 
@@ -1045,7 +1062,7 @@ describe('Stop types the wrap-up text once after the running turn ends', () => {
     h.terminal.harness = 'codex_tab';
     await h.stops.ready();
     await vi.advanceTimersByTimeAsync(15_000);
-    expect(h.typePrompt.mock.calls).toEqual([[WRAP_UP_TEXT, { ...NO_PROMPT, listedIdle: false }]]);
+    expect(h.typePrompt.mock.calls).toEqual([[WRAP_UP_TEXT, { ...NO_PROMPT, listedIdle: false, screenIdle: true }]]);
     expect(h.claudeRow).not.toHaveBeenCalled();
     expect(h.outcomes()).toEqual(['authorized', 'dispatched']);
   });
@@ -1087,6 +1104,704 @@ describe('Stop types the wrap-up text once after the running turn ends', () => {
     expect(h.typePrompt).not.toHaveBeenCalled();
     expect(h.writeKey).not.toHaveBeenCalled();
     expect(h.outcomes()).toEqual([]);
+  });
+});
+
+describe("a Pause's two steps", () => {
+  const CONFLICT = () => new Response(null, { status: 409 });
+  const ACCEPTED = () => new Response(null, { status: 204 });
+  const STOPPED = [['authorized', 'interrupt'], ['dispatched', 'interrupt']];
+  const NOTED = [['authorized', 'note'], ['dispatched', 'note']];
+  const AFTER_KEY: StopPromptContext = { ...NO_PROMPT, screenIdle: true, screenOverKeys: true, ownTexts: OWN_TEXTS };
+
+  it.each(['idle', 'busy'] as const)("sends one Esc with its step on each receipt, then reports nothing more while the agent reads %s", async (status) => {
+    const h = harness([stopTurn]);
+    await h.stops.stop(id);
+    expect(h.writeKey.mock.calls).toEqual([['escape']]);
+    expect(h.receipts()).toEqual(STOPPED);
+    const reads = h.claudeRow.mock.calls.length;
+    for (let tick = 0; tick < 6; tick++) {
+      h.read(status);
+      await vi.advanceTimersByTimeAsync(5_000);
+    }
+    /* No watch reads the agent list, so no `stopped` and no `force_offered`. */
+    expect(h.claudeRow).toHaveBeenCalledTimes(reads);
+    expect(h.receipts()).toEqual(STOPPED);
+    expect(h.writeKey.mock.calls).toEqual([['escape']]);
+    expect(h.typePrompt).not.toHaveBeenCalled();
+  });
+
+  it('asks for the note once the turn ended, after its own Esc had time to show, and outside the typing turn until then', async () => {
+    const h = harness([stopTurn]);
+    h.setPending(true);
+    await h.stops.stop(id);
+    h.read('idle');
+    let shown!: () => void;
+    h.waitOutLastKey.mockImplementationOnce(() => new Promise(done => { shown = done; }));
+    h.commands.push(note);
+    await vi.advanceTimersByTimeAsync(5_000);
+    const wanted = h.waitOutLastKey.mock.calls[0][0];
+    expect(wanted()).toBe(true);
+    expect(h.typePrompt).not.toHaveBeenCalled();
+    expect(h.typingTurns.current(id)).toBeUndefined();
+    expect(h.receipts()).toEqual(STOPPED);
+    shown();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.typePrompt.mock.calls).toEqual([[WRAP_UP_TEXT, AFTER_KEY]]);
+    expect(h.receipts()).toEqual([...STOPPED, ...NOTED]);
+    expect(h.writeKey.mock.calls).toEqual([['escape']]);
+    h.changeStore();
+    expect(wanted()).toBe(false);
+  });
+
+  it('types a note with no Esc of its own before it as every other wrap-up types, with no wait and nothing the screen answers for', async () => {
+    const h = harness([note]);
+    h.read('idle');
+    await h.stops.stop(id);
+    expect(h.waitOutLastKey).not.toHaveBeenCalled();
+    expect(h.typePrompt.mock.calls).toEqual([[WRAP_UP_TEXT, NO_PROMPT]]);
+    expect(h.receipts()).toEqual(NOTED);
+    expect(h.writeKey).not.toHaveBeenCalled();
+  });
+
+  it("forgets its own Esc once the store it sent it for closes", async () => {
+    const h = harness([stopTurn]);
+    await h.stops.stop(id);
+    h.stops.clear();
+    h.read('idle');
+    h.commands.push(note);
+    await h.stops.ready();
+    expect(h.waitOutLastKey).not.toHaveBeenCalled();
+    expect(h.typePrompt.mock.calls).toEqual([[WRAP_UP_TEXT, NO_PROMPT]]);
+  });
+
+  /* The Interrupt hook reaches the sidecar 37 to 156 ms after the Esc, often
+     before the key's receipt, which the sidecar then refuses. */
+  it('asks the ready path at once when the turn ended before the receipt of its Esc, and types the note', async () => {
+    const h = harness([stopTurn]);
+    h.observe.mockImplementationOnce(async () => ACCEPTED()).mockImplementationOnce(async () => {
+      h.read('idle');
+      h.commands.push(note);
+      return CONFLICT();
+    });
+    await h.stops.stop(id);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.polls()).toBe(1);
+    expect(h.receipts()).toEqual([...STOPPED, ...NOTED]);
+    expect(h.typePrompt.mock.calls).toEqual([[WRAP_UP_TEXT, AFTER_KEY]]);
+    expect(h.writeKey.mock.calls).toEqual([['escape']]);
+  });
+
+  it('sends one Esc into a Codex tab, and types the note after it', async () => {
+    const h = harness([{ ...stopTurn, harness: 'codex_tab' }]);
+    h.terminal.harness = 'codex_tab';
+    await h.stops.stop(id);
+    h.commands.push({ ...note, harness: 'codex_tab' });
+    await h.stops.ready();
+    expect(h.typePrompt.mock.calls).toEqual([[WRAP_UP_TEXT, { ...AFTER_KEY, listedIdle: false }]]);
+    expect(h.receipts()).toEqual([...STOPPED, ...NOTED]);
+    expect(h.writeKey.mock.calls).toEqual([['escape']]);
+  });
+
+  /* A Codex tab after its Pause's Esc, with its note given out. */
+  async function codexNote(): Promise<ReturnType<typeof harness>> {
+    const h = harness([{ ...stopTurn, harness: 'codex_tab' }]);
+    h.terminal.harness = 'codex_tab';
+    await h.stops.stop(id);
+    h.commands.push({ ...note, harness: 'codex_tab' });
+    return h;
+  }
+
+  it("ends what a Codex tab's stopped turn left running before it types the note", async () => {
+    const h = await codexNote();
+    await h.stops.ready();
+    expect(h.endCommands).toHaveBeenCalledOnce();
+    expect(h.endCommands.mock.invocationCallOrder[0]).toBeGreaterThan(h.writeKey.mock.invocationCallOrder[0]);
+    expect(h.endCommands.mock.invocationCallOrder[0]).toBeLessThan(h.typePrompt.mock.invocationCallOrder[0]);
+  });
+
+  /* The running command has to end within 5 seconds of the click, which is as long as the wait for a key's echo. */
+  it("ends a Codex tab's commands at once after the Esc, with no wait for the key to show", async () => {
+    const h = await codexNote();
+    h.waitOutLastKey.mockImplementation(() => new Promise(resolve => { setTimeout(resolve, KEY_ECHO_MS); }));
+    void h.stops.ready();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.endCommands).toHaveBeenCalledOnce();
+    expect(h.typePrompt).toHaveBeenCalledOnce();
+  });
+
+  it('says that the terminal is gone when a Pause finds none for its key, and a Stop only that it went unconfirmed', async () => {
+    const pause = harness([{ ...stopTurn, harness: 'codex_tab' }]);
+    pause.loseTerminal();
+    await pause.stops.stop(id);
+    expect(pause.outcomes()).toEqual(['no_row']);
+    const stop = harness([{ ...cmd, harness: 'codex_tab' }]);
+    stop.loseTerminal();
+    await stop.stops.stopNow(id, false);
+    expect(stop.outcomes()).toEqual(['unconfirmed']);
+  });
+
+  it.each<[string, StopPromptResult, { reason?: string }]>([
+    ["the user's text holds the composer", DRAFT, { reason: 'draft' }],
+    ['the command sits there with no Enter', TYPED_NOT_SENT, {}],
+    ['the command still sits there from the last try', OWN_COMMAND, {}],
+    ['something else holds the keys', STOP_PROMPT_NOT_TYPED, {}],
+  ])('types no note while %s, and tries the command again with the next one', async (_name, held, reason) => {
+    const h = await codexNote();
+    h.endCommands.mockResolvedValueOnce(held);
+    await h.stops.ready();
+    expect(h.typePrompt).not.toHaveBeenCalled();
+    const last = h.calls.filter(c => c.path === STOP_OBSERVATION_PATH).at(-1)?.body;
+    expect(last).toMatchObject({ outcome: 'unconfirmed', step: 'note', ...reason });
+    expect(last?.reason).toBe(reason.reason);
+    h.commands.push({ ...note, harness: 'codex_tab' });
+    await h.stops.ready();
+    expect(h.endCommands).toHaveBeenCalledTimes(2);
+    expect(h.typePrompt).toHaveBeenCalledOnce();
+  });
+
+  it('names no draft when the note itself finds the command still in the composer', async () => {
+    const h = await codexNote();
+    h.typePrompt.mockResolvedValueOnce(OWN_COMMAND);
+    await h.stops.ready();
+    expect(h.receipts().at(-1)).toEqual(['unconfirmed', 'note']);
+    expect(h.calls.at(-1)?.body).not.toHaveProperty('reason');
+  });
+
+  /* A refused Esc stopped no turn, so what the agent runs in the background stays. */
+  it.each<[string, readonly (false | 'unknown' | true)[], number]>([
+    ['leaves the commands running after an Esc the terminal refused', [false], 0],
+    ['ends the commands after an Esc whose receipt never came', ['unknown'], 1],
+    ['ends the commands after a refused second Esc, since the first one went', [true, false], 1],
+    ['ends the commands after a second Esc that went, when the first was refused', [false, true], 1],
+  ])('%s, and types the note in a Codex tab', async (_name, answers, ended) => {
+    const h = harness([]);
+    h.terminal.harness = 'codex_tab';
+    for (const answer of answers) {
+      h.writeKey.mockReturnValueOnce(answer === 'unknown' ? Promise.resolve(answer) : answer);
+      h.commands.push({ ...stopTurn, harness: 'codex_tab' });
+      await h.stops.ready();
+    }
+    h.commands.push({ ...note, harness: 'codex_tab' });
+    await h.stops.ready();
+    expect(h.endCommands).toHaveBeenCalledTimes(ended);
+    expect(h.typePrompt).toHaveBeenCalledOnce();
+  });
+
+  /* The Interrupt hook can bring the note before the key's receipt. */
+  it('ends the commands for a note that comes while the Esc is still on its way', async () => {
+    const h = harness([{ ...stopTurn, harness: 'codex_tab' }]);
+    h.terminal.harness = 'codex_tab';
+    let written!: (receipt: StopKeyReceipt) => void;
+    h.writeKey.mockReturnValueOnce(new Promise(done => { written = done; }));
+    const pausing = h.stops.stop(id);
+    await vi.advanceTimersByTimeAsync(0);
+    h.commands.push({ ...note, harness: 'codex_tab' });
+    await h.stops.ready();
+    expect(h.endCommands).toHaveBeenCalledOnce();
+    written({ writtenAt: TYPED_AT });
+    await pausing;
+  });
+
+  it("sends no Esc for a Pause into a Codex tab whose screen reads idle, and a Stop's Esc as before", async () => {
+    const h = harness([{ ...stopTurn, harness: 'codex_tab' }]);
+    h.terminal.harness = 'codex_tab';
+    const screen = { ...inputScreen('', 80), status: { state: 'done', kind: null } } as const;
+    h.stopTurn.mockImplementation(() => stopTurnForNote({
+      harness: 'codex_tab', screen: async () => ({ kind: 'read', screen }), inputMark: () => 0, typedSince: () => false, writeKey: h.writeKey,
+    }, { now: () => Date.now(), sleep: async () => undefined }));
+    await h.stops.stop(id);
+    expect(h.writeKey).not.toHaveBeenCalled();
+    expect(h.receipts()).toEqual([['authorized', 'interrupt'], ['unconfirmed', 'interrupt']]);
+    h.commands.push({ ...note, harness: 'codex_tab' });
+    await h.stops.ready();
+    expect(h.endCommands).not.toHaveBeenCalled();
+    expect(h.typePrompt).toHaveBeenCalledOnce();
+    h.commands.push({ ...cmd, attempt_id: 'attempt-2', harness: 'codex_tab' });
+    await h.stops.stopNow(id, false);
+    expect(h.writeKey.mock.calls).toEqual([['escape']]);
+  });
+
+  it('sends the command once, also when the note itself has to be typed again', async () => {
+    const h = await codexNote();
+    h.typePrompt.mockResolvedValueOnce(STOP_PROMPT_NOT_TYPED);
+    await h.stops.ready();
+    h.commands.push({ ...note, harness: 'codex_tab' });
+    await h.stops.ready();
+    expect(h.endCommands).toHaveBeenCalledOnce();
+    expect(h.typePrompt).toHaveBeenCalledTimes(2);
+  });
+
+  it('types no note once the store it was for closed during the command', async () => {
+    const h = await codexNote();
+    h.endCommands.mockImplementationOnce(async () => { h.changeStore(); return ENTERED; });
+    await h.stops.ready();
+    expect(h.typePrompt).not.toHaveBeenCalled();
+  });
+
+  /* A Codex agent whose turn ended by itself keeps what it runs in the background, such as a dev server. */
+  it.each([
+    ['a Codex tab whose turn no key of a Pause stopped', 'codex_tab', note],
+    ['a Claude Code tab, whose Esc ends its commands', 'claude_code', stopTurn],
+  ] as const)('ends no commands in %s', async (_name, kind, first) => {
+    const h = harness([{ ...first, harness: kind }]);
+    h.terminal.harness = kind;
+    await h.stops.stop(id);
+    h.read('idle');
+    if (first === stopTurn) { h.commands.push({ ...note, harness: kind }); await h.stops.ready(); }
+    expect(h.typePrompt).toHaveBeenCalledOnce();
+    expect(h.endCommands).not.toHaveBeenCalled();
+  });
+
+  it('asks the ready path at once when a Codex tab ended its turn before the receipt of its Esc', async () => {
+    const h = harness([{ ...stopTurn, harness: 'codex_tab' }]);
+    h.terminal.harness = 'codex_tab';
+    h.observe.mockImplementationOnce(async () => ACCEPTED()).mockImplementationOnce(async () => CONFLICT());
+    await h.stops.stop(id);
+    expect(h.polls()).toBe(1);
+  });
+
+  it.each([
+    ['Code mode', { harness: 'codex_engine', engine_turn_id: 'turn-1' }, '/api/v1/coding/sessions/build-1/cancel', { expected_turn_id: 'turn-1' }],
+    ['Anton', { harness: 'anton', engine_turn_id: 'run-1' }, '/api/v1/responses/cancel', { conversation_id: 'conversation', expected_run_id: 'run-1' }],
+  ])("cancels the running turn of a %s agent by its id, and asks the ready path at once only when the turn ended first", async (_name, engine, path, body) => {
+    for (const stale of [false, true]) {
+      const h = harness([{ ...stopTurn, ...engine }]);
+      h.observe.mockImplementationOnce(async () => ACCEPTED()).mockImplementationOnce(async () => (stale ? CONFLICT() : ACCEPTED()));
+      await h.stops.stop(id);
+      expect(h.calls.filter(c => c.path === path).map(c => c.body)).toEqual([body]);
+      expect(h.receipts()).toEqual([['authorized', 'interrupt'], ['awaiting_confirmation', 'interrupt']]);
+      expect(h.polls()).toBe(stale ? 1 : 0);
+      expect(h.writeKey).not.toHaveBeenCalled();
+      expect(h.typePrompt).not.toHaveBeenCalled();
+    }
+  });
+
+  /* A Stop's late receipt from an engine asks nothing, as before. */
+  it.each([{ harness: 'codex_engine', engine_turn_id: 'turn-1' }, { harness: 'anton', engine_turn_id: 'run-1' }])(
+    "asks nothing after a Stop's late receipt from $harness, and names no step", async (engine) => {
+      const h = harness([{ ...cmd, ...engine }]);
+      h.observe.mockImplementationOnce(async () => ACCEPTED()).mockImplementationOnce(async () => CONFLICT());
+      await h.stops.stopNow(id, false);
+      expect(h.receipts()).toEqual([['authorized', undefined], ['awaiting_confirmation', undefined]]);
+      expect(h.polls()).toBe(0);
+    });
+
+  it('sends no Esc to a turn that ended before the key, and says so with its step', async () => {
+    const before = harness([stopTurn]);
+    before.read('idle');
+    await before.stops.stop(id);
+    expect(before.receipts()).toEqual([['unconfirmed', 'interrupt']]);
+    const between = harness([stopTurn]);
+    between.observe.mockImplementationOnce(async () => { between.read('idle'); return ACCEPTED(); });
+    await between.stops.stop(id);
+    expect(between.receipts()).toEqual([['authorized', 'interrupt'], ['unconfirmed', 'interrupt']]);
+    for (const h of [before, between]) expect(h.writeKey).not.toHaveBeenCalled();
+  });
+
+  it.each([['dialog', 'dialog'], ['missing', 'no_row']] as const)('sends no Esc over a %s row, and names the step', async (condition, outcome) => {
+    const h = harness([stopTurn]);
+    if (condition === 'dialog') h.read('busy', 'permission');
+    else h.failRead();
+    await h.stops.stop(id);
+    expect(h.writeKey).not.toHaveBeenCalled();
+    expect(h.receipts()).toEqual([[outcome, 'interrupt']]);
+  });
+
+  /* A message the agent had queued opens a new turn as the Esc ends the first one. */
+  it('sends one more Esc for the turn a queued message opened, then types the note once', async () => {
+    const h = harness([stopTurn]);
+    await h.stops.stop(id);
+    h.read('busy', null, 2);
+    h.commands.push({ ...stopTurn, turn_index: 2 });
+    await h.stops.ready();
+    expect(h.writeKey.mock.calls).toEqual([['escape'], ['escape']]);
+    h.read('idle', null, 2);
+    h.commands.push({ ...note, turn_index: 2 });
+    await h.stops.ready();
+    expect(h.receipts()).toEqual([...STOPPED, ...STOPPED, ...NOTED]);
+    expect(h.typePrompt.mock.calls).toEqual([[WRAP_UP_TEXT, AFTER_KEY]]);
+  });
+
+  it('reports nothing for an Esc whose receipt never came, sends no other, and types the note once the turn ended', async () => {
+    const h = harness([stopTurn]);
+    h.writeKey.mockResolvedValueOnce('unknown');
+    await h.stops.stop(id);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(h.receipts()).toEqual([['authorized', 'interrupt']]);
+    h.read('idle');
+    h.commands.push(note);
+    await h.stops.ready();
+    expect(h.typePrompt.mock.calls).toEqual([[WRAP_UP_TEXT, AFTER_KEY]]);
+    expect(h.writeKey.mock.calls).toEqual([['escape']]);
+  });
+
+  it('reports an Esc the terminal refused as unconfirmed, and still types the note over it', async () => {
+    const h = harness([stopTurn]);
+    h.writeKey.mockReturnValueOnce(false);
+    await h.stops.stop(id);
+    expect(h.receipts()).toEqual([['authorized', 'interrupt'], ['unconfirmed', 'interrupt']]);
+    h.read('idle');
+    h.commands.push(note);
+    await h.stops.ready();
+    expect(h.typePrompt.mock.calls).toEqual([[WRAP_UP_TEXT, AFTER_KEY]]);
+  });
+
+  it('keeps the step on a receipt it sends again', async () => {
+    const h = harness([stopTurn]);
+    h.observe.mockImplementationOnce(async () => ACCEPTED()).mockImplementationOnce(async () => new Response(null, { status: 503 }));
+    await h.stops.stop(id);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.receipts()).toEqual([...STOPPED, ['dispatched', 'interrupt']]);
+    expect(h.writeKey.mock.calls).toEqual([['escape']]);
+  });
+
+  /* The sidecar gives a Stop its own attempt while the Pause's isn't authorized yet, and refuses the Pause's grant. */
+  it('sends one Esc when a Stop comes before the Pause is authorized', async () => {
+    const h = harness([stopTurn]);
+    let answer!: (response: Response) => void;
+    h.observe.mockImplementationOnce(() => new Promise(done => { answer = done; }));
+    const pausing = h.stops.stop(id);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.receipts()).toEqual([['authorized', 'interrupt']]);
+    h.commands.push({ ...cmd, attempt_id: 'attempt-2' });
+    await h.stops.stopNow(id, false);
+    expect(h.writeKey.mock.calls).toEqual([['escape']]);
+    answer(CONFLICT());
+    await pausing;
+    expect(h.writeKey.mock.calls).toEqual([['escape']]);
+    expect(h.calls.filter(c => c.path === STOP_OBSERVATION_PATH).map(c => [c.body.attempt_id, c.body.outcome, c.body.step])).toEqual([
+      ['attempt-1', 'authorized', 'interrupt'], ['attempt-2', 'authorized', undefined], ['attempt-2', 'dispatched', undefined],
+    ]);
+  });
+
+  /* After that, the Stop takes the Pause's attempt over, so its reply holds no command, and the next poll its watch. */
+  it("sends one Esc when a Stop comes while the Pause's key is on its way, and confirms the stop from the Stop's watch", async () => {
+    const h = harness([stopTurn]);
+    let written!: (receipt: StopKeyReceipt) => void;
+    h.writeKey.mockReturnValueOnce(new Promise(done => { written = done; }));
+    const pausing = h.stops.stop(id);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.writeKey.mock.calls).toEqual([['escape']]);
+    h.setPending(true);
+    await expect(h.stops.stopNow(id, false)).resolves.toBe(true);
+    const sentAt = new Date().toISOString();
+    written({ writtenAt: sentAt });
+    await pausing;
+    expect(h.receipts()).toEqual(STOPPED);
+    h.watches.push({ ...cmd, sent_at: sentAt, force_offered: false });
+    await vi.advanceTimersByTimeAsync(5_000);
+    h.read('idle');
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.receipts()).toEqual([...STOPPED, ['stopped', undefined]]);
+    expect(h.writeKey.mock.calls).toEqual([['escape']]);
+    expect(h.typePrompt).not.toHaveBeenCalled();
+  });
+
+  /* The Stop's own reply said nothing is pending, so only the key's receipt starts the poll that brings the watch. */
+  it("fetches the Stop's watch after the key's receipt when the sidecar's last answer left nothing to poll for", async () => {
+    const h = harness([stopTurn]);
+    let written!: (receipt: StopKeyReceipt) => void;
+    h.writeKey.mockReturnValueOnce(new Promise(done => { written = done; }));
+    const pausing = h.stops.stop(id);
+    await vi.advanceTimersByTimeAsync(0);
+    await h.stops.stopNow(id, false);
+    const sentAt = new Date().toISOString();
+    written({ writtenAt: sentAt });
+    await pausing;
+    h.watches.push({ ...cmd, sent_at: sentAt, force_offered: false });
+    await vi.advanceTimersByTimeAsync(5_000);
+    h.read('idle');
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.receipts()).toEqual([...STOPPED, ['stopped', undefined]]);
+  });
+
+  /* The sidecar refuses it for a Pause, and moves a Stop that took the key over to "Codex hasn't confirmed". */
+  it("says 10 seconds after a Codex tab's key that Codex hasn't confirmed it, for a Stop that took the key over", async () => {
+    const h = harness([{ ...stopTurn, harness: 'codex_tab' }]);
+    h.terminal.harness = 'codex_tab';
+    await h.stops.stop(id);
+    await vi.advanceTimersByTimeAsync(9_000);
+    expect(h.receipts()).toEqual(STOPPED);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(h.receipts()).toEqual([...STOPPED, ['awaiting_confirmation', 'interrupt']]);
+  });
+
+  /* A message's turn took the first note back, and its end gave the note out again. */
+  it('types a note given out again while the first one still waits for the Esc to show', async () => {
+    const h = harness([stopTurn]);
+    await h.stops.stop(id);
+    h.read('idle');
+    let shown!: () => void;
+    h.waitOutLastKey.mockImplementationOnce(() => new Promise(done => { shown = done; }));
+    h.commands.push(note);
+    void h.stops.ready();
+    await vi.advanceTimersByTimeAsync(0);
+    h.commands.push(note);
+    void h.stops.ready();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.typePrompt).not.toHaveBeenCalled();
+    h.observe.mockImplementationOnce(async () => CONFLICT());
+    shown();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.receipts().slice(2)).toEqual([['authorized', 'note'], ...NOTED]);
+    expect(h.typePrompt).toHaveBeenCalledOnce();
+  });
+
+  it("sends no reason when the prompt isn't clear for a cause other than text in the box", async () => {
+    const h = harness([note]);
+    h.read('idle');
+    h.typePrompt.mockResolvedValueOnce(UNCLEAR);
+    await h.stops.ready();
+    expect(h.calls.at(-1)?.body).toEqual({
+      session_id: id, attempt_id: 'attempt-1', step: 'note', outcome: 'unconfirmed', at: expect.any(String),
+    });
+  });
+
+  it.each([
+    ['a step on a Stop', { ...cmd, step: 'interrupt' }],
+    ["a note's step on a Stop", { ...cmd, step: 'note' }],
+    ['a step it does not know', { ...wrapUp, step: 'later' }],
+    ['a step that is no text', { ...wrapUp, step: 1 as unknown as string }],
+    ['a forced key for a Pause', { ...stopTurn, force: true }],
+  ])('refuses a reply that holds %s', async (_name, command) => {
+    const h = harness([command]);
+    await expect(h.stops.ready()).resolves.toBe(false);
+    expect(h.writeKey).not.toHaveBeenCalled();
+    expect(h.typePrompt).not.toHaveBeenCalled();
+    expect(h.receipts()).toEqual([]);
+  });
+
+  it("reads a command whose step is null as one that names none: a Stop's key, and a wrap-up's note", async () => {
+    const stop = harness([{ ...cmd, step: null } as typeof cmd]);
+    await stop.stops.ready();
+    expect(stop.writeKey.mock.calls).toEqual([['escape']]);
+    expect(stop.receipts()).toEqual([['authorized', undefined], ['dispatched', undefined]]);
+    const pause = harness([{ ...wrapUp, step: null } as typeof cmd]);
+    pause.read('idle');
+    await pause.stops.ready();
+    expect(pause.typePrompt.mock.calls).toEqual([[WRAP_UP_TEXT, NO_PROMPT]]);
+    expect(pause.receipts()).toEqual([['authorized', undefined], ['dispatched', undefined]]);
+  });
+
+  /* One Pause of a Claude Code agent through the real key log, screen reader
+     and prompt typing. `putBack` is what the Esc leaves in the box, and
+     `after` a key of the user's one second later, with what it leaves there.
+     `vim` is the mode a vim box starts in, whose first Esc in insert mode
+     only leaves that mode. `left` is what still runs after the Esc while the
+     agent list reads busy: a background command, or a turn. */
+  async function pause({ putBack = '', vim, after, left }: {
+    readonly putBack?: string; readonly vim?: 'insert' | 'normal'; readonly after?: { readonly key: string; readonly box: string };
+    readonly left?: 'command' | 'turn';
+  }) {
+    const editorMode: EditorMode = vim ? 'vim' : 'normal';
+    let mode = vim;
+    let running = true;
+    const h = harness([stopTurn]);
+    const counter = createRedirectCounter({
+      fetch: vi.fn(async () => Response.json({ recorded: true })), origin: () => 'http://127.0.0.1:26866', headers: () => ({}),
+      now: () => new Date(), monotonicNow: () => Date.now(), timeoutMs: 1_000,
+    });
+    const clock = { now: () => Date.now(), sleep: (ms: number) => new Promise<void>(done => { setTimeout(done, ms); }) };
+    let box = '';
+    const written: { readonly data: string; readonly at: number }[] = [];
+    const typing = {
+      running: () => true, inputHold: async () => null, submitHeld: () => false, editorMode: async () => editorMode,
+      screen: async () => {
+        const shown = inputScreen(box, 80);
+        const rest = left === 'command' ? '  ⏸ manual mode on · 1 shell · ↓ to manage' : '  ? for shortcuts';
+        const footer = mode === 'insert' ? '  -- INSERT --' : running ? '  esc to interrupt' : rest;
+        return { kind: 'read' as const, screen: vim || left ? { ...shown, rows: [...shown.rows, [{ text: footer, dim: false }]] } : shown };
+      },
+      promptInput: (context: SendContext) => counter.promptInput(id, { ...context, permissionMode: null }),
+      keyAgeMs: () => counter.keyAgeMs(id), inputMark: () => counter.inputMark(), typedSince: (mark: number) => counter.keysSince(id, mark),
+      toolPending: () => false, coworkWordsPressedOut: () => counter.coworkWordsPressedOut(id),
+      write: async (data: string) => {
+        written.push({ data, at: Date.now() });
+        box = data === '\r' || data === '\x15' ? '' : box + data;
+        void counter.input(id, data, { typedByCowork: true });
+        return { writtenAt: new Date().toISOString() };
+      },
+    } satisfies StopPromptTerminal & Partial<TypingTerminal>;
+    h.typePrompt.mockImplementation((text, prompt) => typeStopPrompt(typing, 'claude_code', text, clock, prompt));
+    h.waitOutLastKey.mockImplementation(wanted => waitOutLastKey(typing, typing.inputMark(), wanted, clock.sleep));
+    h.writeKey.mockImplementation((key) => {
+      void counter.input(id, key === 'escape' ? '\x1b' : 'a', { typedByCowork: true, asKey: true });
+      if (key === 'insert') mode = 'insert';
+      else if (mode === 'insert') mode = 'normal';
+      else {
+        running = left === 'turn';
+        box = putBack;
+        h.read(left ? 'busy' : 'idle');
+      }
+      return true;
+    });
+    h.stopTurn.mockImplementation(() => stopTurnForNote({ ...typing, harness: 'claude_code', writeKey: h.writeKey }, clock));
+    const escAt = Date.now();
+    h.observe.mockImplementationOnce(async () => ACCEPTED()).mockImplementationOnce(async () => { h.commands.push(note); return CONFLICT(); });
+    const stopping = h.stops.stop(id);
+    if (vim) await vi.advanceTimersByTimeAsync(1_000);
+    await stopping;
+    if (after !== undefined) {
+      await vi.advanceTimersByTimeAsync(1_000);
+      await counter.input(id, after.key, { typedByCowork: false });
+      box = after.box;
+    }
+    await vi.advanceTimersByTimeAsync(KEY_ECHO_MS + 2_000);
+    return { keys: h.writeKey.mock.calls.flat(), receipt: h.calls.filter(c => c.path === STOP_OBSERVATION_PATH).at(-1)?.body, typed: written.map(each => each.data), waited: written.map(each => each.at - escAt) };
+  }
+  const WROTE = { step: 'note', outcome: 'dispatched' };
+
+  it("types the note over its own Esc, once the Esc is KEY_ECHO_MS old", async () => {
+    const paused = await pause({});
+    expect(paused.typed).toEqual([WRAP_UP_TEXT, '\r']);
+    expect(paused.waited[0]).toBeGreaterThanOrEqual(KEY_ECHO_MS);
+    expect(paused.receipt).toMatchObject(WROTE);
+  });
+
+  /* Claude Code 2.1.358 lists an agent busy while a command it left in the background runs, also between turns. */
+  it('types the note while a command the turn left in the background still runs, and none while the screen shows a turn', async () => {
+    const command = await pause({ left: 'command' });
+    expect(command.typed).toEqual([WRAP_UP_TEXT, '\r']);
+    expect(command.receipt).toMatchObject(WROTE);
+    const turn = await pause({ left: 'turn' });
+    expect(turn.typed).toEqual([]);
+    expect(turn.receipt).toMatchObject({ step: 'note', outcome: 'unconfirmed' });
+    expect(turn.receipt).not.toHaveProperty('reason');
+  });
+
+  it('presses out a start line of its own that the Esc put back, then types the note', async () => {
+    const paused = await pause({ putBack: 'Start work item 00000012.' });
+    expect(paused.typed).toEqual(['\x15', WRAP_UP_TEXT, '\r']);
+    expect(paused.receipt).toMatchObject(WROTE);
+  });
+
+  it("leaves a prompt of the user's that the Esc put back, and says the draft holds the note", async () => {
+    const paused = await pause({ putBack: 'fix the intro' });
+    expect(paused.typed).toEqual([]);
+    expect(paused.receipt).toMatchObject({ step: 'note', outcome: 'unconfirmed', reason: 'draft' });
+  });
+
+  it("types nothing over a key of the user's that came while it waited, and names a draft only when the box holds text", async () => {
+    const draft = await pause({ after: { key: 'w', box: 'w' } });
+    expect(draft.typed).toEqual([]);
+    expect(draft.receipt).toMatchObject({ step: 'note', outcome: 'unconfirmed', reason: 'draft' });
+    const recalled = await pause({ after: { key: '\x1b[A', box: '' } });
+    expect(recalled.typed).toEqual([]);
+    expect(recalled.receipt).toMatchObject({ step: 'note', outcome: 'unconfirmed' });
+    expect(recalled.receipt).not.toHaveProperty('reason');
+  });
+
+  it("stops a turn from vim's insert mode with a second Esc and types the note there, and types none in normal mode", async () => {
+    const insert = await pause({ vim: 'insert' });
+    expect(insert.keys).toEqual(['escape', 'escape', 'insert']);
+    expect(insert.typed).toEqual([WRAP_UP_TEXT, '\r']);
+    expect(insert.receipt).toMatchObject(WROTE);
+    const normal = await pause({ vim: 'normal' });
+    expect(normal.keys).toEqual(['escape']);
+    expect(normal.typed).toEqual([]);
+    expect(normal.receipt).toMatchObject({ step: 'note', outcome: 'unconfirmed' });
+    expect(normal.receipt).not.toHaveProperty('reason');
+  });
+
+  /* Cowork presses no text out of a vim box, its own included (tray-send.ts's mayClearBox). */
+  it.each(['fix the intro', 'Start work item 00000012.'])('puts a vim box that holds text back in insert mode, where the text holds the note: %s', async (putBack) => {
+    const paused = await pause({ vim: 'insert', putBack });
+    expect([paused.keys, paused.typed]).toEqual([['escape', 'escape', 'insert'], []]);
+    expect(paused.receipt).toMatchObject({ step: 'note', outcome: 'unconfirmed', reason: 'draft' });
+  });
+
+  it("types nothing into a vim box the user left in normal mode, and names a draft only for text of their own", async () => {
+    const draft = await pause({ vim: 'normal', putBack: 'fix the intro' });
+    expect([draft.keys, draft.typed]).toEqual([['escape'], []]);
+    expect(draft.receipt).toMatchObject({ step: 'note', outcome: 'unconfirmed', reason: 'draft' });
+    const own = await pause({ vim: 'normal', putBack: 'Start work item 00000012.' });
+    expect([own.keys, own.typed]).toEqual([['escape'], []]);
+    expect(own.receipt).toMatchObject({ step: 'note', outcome: 'unconfirmed' });
+    expect(own.receipt).not.toHaveProperty('reason');
+  });
+});
+
+describe('stopTurnForNote', () => {
+  interface VimAgent {
+    /* The Esc that leaves insert mode, or none that does. */
+    readonly leaves?: boolean;
+    /* The turn ends by itself as the first Esc goes in. */
+    readonly endsItself?: boolean;
+    /* The write, counted from 1, that a key of the user's follows. */
+    readonly userKeyAfter?: number;
+    readonly receipts?: readonly (boolean | StopKeyReceipt)[];
+    readonly harness?: 'claude_code' | 'codex_tab';
+    readonly insert?: boolean;
+    /* The text in the box. */
+    readonly box?: string;
+    /* The write, counted from 1, that a dialog in the box's place follows. */
+    readonly dialogAfter?: number;
+    /* The state Codex's status reports, or `unread` for no screen. */
+    readonly codex?: 'idle' | 'done' | 'working' | 'blocked' | 'unread';
+  }
+
+  /* A permission dialog in the box's place, under a turn that still runs. */
+  const DIALOG: ScreenSnapshot = { cols: 80, rows: [
+    '─'.repeat(80), ' Bash command', '', '   rm notes.txt', '', ' Do you want to proceed?', ' ❯ 1. Yes', '   2. No', '', ' Esc to cancel · esc to interrupt',
+  ].map(text => [{ text, dim: false }]) };
+
+  async function press({
+    leaves = true, endsItself = false, userKeyAfter, receipts = [], harness: kind = 'claude_code', insert = true, box = '', dialogAfter = Infinity, codex,
+  }: VimAgent) {
+    const keys: string[] = [];
+    let mode = insert ? 'insert' : 'normal';
+    let working = true;
+    let typed = false;
+    const receipt = await stopTurnForNote({
+      harness: kind,
+      screen: async () => {
+        if (codex === 'unread') return { kind: 'unread' as const, reason: 'timeout' as const };
+        if (keys.length >= dialogAfter) return { kind: 'read' as const, screen: DIALOG };
+        const shown = inputScreen(box, 80);
+        const footer = mode === 'insert' ? '  -- INSERT --' : working ? '  esc to interrupt' : '  ? for shortcuts';
+        const status = codex && { status: { state: codex, kind: null } };
+        return { kind: 'read' as const, screen: { ...shown, ...status, rows: [...shown.rows, [{ text: footer, dim: false }]] } };
+      },
+      inputMark: () => 0, typedSince: () => typed,
+      writeKey: (key) => {
+        keys.push(key);
+        if (key === 'insert') mode = 'insert';
+        else if (mode === 'insert') { if (leaves) mode = 'normal'; } else working = false;
+        if (endsItself) working = false;
+        if (keys.length === userKeyAfter) typed = true;
+        const answer = receipts[keys.length - 1] ?? true;
+        return typeof answer === 'boolean' ? answer : Promise.resolve(answer);
+      },
+    }, { now: () => Date.now(), sleep: async (ms) => { vi.setSystemTime(Date.now() + ms); } });
+    return { keys, receipt, mode, working };
+  }
+
+  it("answers with the second Esc's receipt, the one that stopped the turn", async () => {
+    const second = { writtenAt: TYPED_AT };
+    expect(await press({ receipts: [true, second, true] })).toEqual({ keys: ['escape', 'escape', 'insert'], receipt: second, mode: 'insert', working: false });
+  });
+
+  it.each<[string, VimAgent, readonly string[], boolean | StopKeyReceipt]>([
+    ['one Esc outside insert mode', { insert: false }, ['escape'], true],
+    ['one Esc in a Codex tab', { harness: 'codex_tab' }, ['escape'], true],
+    ['one Esc in a Codex tab that runs a turn', { harness: 'codex_tab', codex: 'working' }, ['escape'], true],
+    ['one Esc in a Codex tab that waits on an approval', { harness: 'codex_tab', codex: 'blocked' }, ['escape'], true],
+    ['one Esc in a Codex tab whose screen it cannot read', { harness: 'codex_tab', codex: 'unread' }, ['escape'], true],
+    ['nothing in a Codex tab whose turn ended', { harness: 'codex_tab', codex: 'done' }, [], false],
+    ['nothing in a Codex tab at its prompt', { harness: 'codex_tab', codex: 'idle' }, [], false],
+    ['the same keys over a box that holds text', { box: 'fix the intro' }, ['escape', 'escape', 'insert'], true],
+    ["nothing more once a dialog took the box's place", { dialogAfter: 1 }, ['escape'], true],
+    ["no insert key once a dialog took the box's place after the second Esc", { dialogAfter: 2 }, ['escape', 'escape'], true],
+    ['no second Esc once the turn ended by itself, and goes back to insert mode', { endsItself: true }, ['escape', 'insert'], true],
+    ['nothing more while insert mode still shows', { leaves: false }, ['escape'], true],
+    ["nothing more after a key of the user's", { userKeyAfter: 1 }, ['escape'], true],
+    ["no insert key after a key of the user's that came with the second Esc", { userKeyAfter: 2 }, ['escape', 'escape'], true],
+    ['nothing more after an Esc the pty refused', { receipts: [false] }, ['escape'], false],
+    ['nothing more after an Esc with no receipt', { receipts: ['unknown'] }, ['escape'], 'unknown'],
+    ['no insert key after a second Esc the pty refused', { receipts: [true, false] }, ['escape', 'escape'], false],
+  ])('presses %s', async (_name, agent, keys, receipt) => {
+    expect(await press(agent)).toMatchObject({ keys, receipt });
   });
 });
 
@@ -1144,7 +1859,7 @@ describe('typeStopPrompt', () => {
       write,
       coworkWordsPressedOut: pressedOut,
     };
-    return { terminal, screen, write, pressedOut, clock: { now: () => clock, sleep: async (ms: number) => { clock += ms; } } };
+    return { terminal, screen, write, pressedOut, key: () => { keyed = true; }, clock: { now: () => clock, sleep: async (ms: number) => { clock += ms; } } };
   }
 
   it("types the text into a Claude Code tab's empty box, then Enter, and answers Enter's time", async () => {
@@ -1166,6 +1881,18 @@ describe('typeStopPrompt', () => {
   it("types nothing over the user's draft in a Claude Code box, and says the draft held it", async () => {
     const t = promptTerminal({ draft: 'half a thought' });
     await expect(typeStopPrompt(t.terminal, 'claude_code', WRAP_UP_TEXT, t.clock, NO_PROMPT)).resolves.toEqual(DRAFT);
+    expect(t.write).not.toHaveBeenCalled();
+  });
+
+  /* Vim's normal mode shows no marker. The box still shows what it holds. */
+  it.each([
+    ["the user's draft", 'half a thought', DRAFT],
+    ["one of Cowork's own prompts", OWN_TEXTS[1], LASTING],
+    ['nothing', '', LASTING],
+  ])('types nothing into a vim box in normal mode that holds %s, and says what it holds', async (_name, draft, expected) => {
+    const t = promptTerminal({ draft });
+    await expect(typeStopPrompt({ ...t.terminal, editorMode: async () => 'vim' }, 'claude_code', WRAP_UP_TEXT, t.clock, { ...NO_PROMPT, ownTexts: OWN_TEXTS }))
+      .resolves.toEqual(expected);
     expect(t.write).not.toHaveBeenCalled();
   });
 
@@ -1266,12 +1993,12 @@ describe('typeStopPrompt', () => {
 
   /* A box that read empty before any press of Cowork's says nothing of
      where its words went, so the prompt log keeps them. */
-  it("presses nothing after a key of the user's: typed_not_sent while the box holds the words, the user's draft once it reads empty", async () => {
+  it("presses nothing after a key of the user's: typed_not_sent while the box holds the words, and not clear for now once it reads empty", async () => {
     const kept = promptTerminal({ keyAfterWrite: 'keeps' });
     await expect(typeStopPrompt(kept.terminal, 'claude_code', WRAP_UP_TEXT, kept.clock, NO_PROMPT)).resolves.toEqual(TYPED_NOT_SENT);
     expect(kept.write.mock.calls).toEqual([[WRAP_UP_TEXT]]);
     const cleared = promptTerminal({ keyAfterWrite: 'clears' });
-    await expect(typeStopPrompt(cleared.terminal, 'claude_code', WRAP_UP_TEXT, cleared.clock, NO_PROMPT)).resolves.toEqual(DRAFT);
+    await expect(typeStopPrompt(cleared.terminal, 'claude_code', WRAP_UP_TEXT, cleared.clock, NO_PROMPT)).resolves.toEqual(UNCLEAR);
     expect(cleared.write.mock.calls).toEqual([[WRAP_UP_TEXT]]);
     expect(kept.pressedOut).not.toHaveBeenCalled();
     expect(cleared.pressedOut).not.toHaveBeenCalled();
@@ -1412,6 +2139,86 @@ describe('typeStopPrompt', () => {
   ])('types nothing into a Codex tab that shows %s', async (_name, label, result) => {
     const t = await codexPrompt(label);
     await expect(typeStopPrompt(t.terminal, 'codex_tab', WRAP_UP_TEXT, t.clock, NO_PROMPT)).resolves.toEqual(result);
+    expect(t.write).not.toHaveBeenCalled();
+  });
+
+  it("pastes Codex's own stop command as one paste, then Enter, and waits until the composer is empty again", async () => {
+    const t = await codexPrompt();
+    await expect(endCodexCommands(t.terminal, t.clock)).resolves.toEqual({ kind: 'entered', writtenAt: expect.any(String) });
+    expect(t.write.mock.calls).toEqual([[`${PASTE_START}${CODEX_STOP_COMMAND}${PASTE_END}`], ['\r']]);
+    expect(CODEX_STOP_COMMAND).toBe('/stop ');
+  });
+
+  /* `codexPrompt` with the turn its screen shows, which `turn` answers on each read. */
+  async function codexTurns(turn: (reads: number) => 'working' | 'idle', label?: string) {
+    const t = await codexPrompt(label);
+    const read = t.screen.getMockImplementation()!;
+    let reads = 0;
+    t.screen.mockImplementation(async () => {
+      const shown = await read();
+      reads += 1;
+      return shown.kind === 'read' && shown.screen.status
+        ? { ...shown, screen: { ...shown.screen, status: { ...shown.screen.status, state: turn(reads) } } } : shown;
+    });
+    return t;
+  }
+
+  it("waits for a Codex screen that still shows the stopped turn, then types", async () => {
+    const t = await codexTurns(reads => (reads <= 3 ? 'working' : 'idle'));
+    await expect(endCodexCommands(t.terminal, t.clock)).resolves.toMatchObject({ kind: 'entered' });
+    expect(t.write).toHaveBeenCalledTimes(2);
+  });
+
+  it('types neither the command nor the note into a Codex turn the user started', async () => {
+    const command = await codexTurns(() => 'working');
+    await expect(endCodexCommands(command.terminal, command.clock)).resolves.toEqual(STOP_PROMPT_NOT_TYPED);
+    const text = await codexTurns(() => 'working');
+    await expect(typeStopPrompt(text.terminal, 'codex_tab', WRAP_UP_TEXT, text.clock, { ...NO_PROMPT, screenIdle: true }))
+      .resolves.toEqual(STOP_PROMPT_NOT_TYPED);
+    expect([command.write.mock.calls, text.write.mock.calls]).toEqual([[], []]);
+  });
+
+  it("holds the note when Codex doesn't show that it took the command", async () => {
+    const t = await codexPrompt();
+    const read = t.screen.getMockImplementation()!;
+    t.screen.mockImplementation(async () => {
+      const shown = await read();
+      return t.write.mock.calls.length === 2 && shown.kind === 'read' && shown.screen.status
+        ? { ...shown, screen: { ...shown.screen, status: { ...shown.screen.status, state: 'working' } } } : shown;
+    });
+    await expect(endCodexCommands(t.terminal, t.clock)).resolves.toEqual(STOP_PROMPT_NOT_TYPED);
+    expect(t.write).toHaveBeenCalledTimes(2);
+  });
+
+  it('holds the note when a key such as a Stop came after the command went in', async () => {
+    const t = await codexPrompt();
+    const write = t.write.getMockImplementation()!;
+    t.write.mockImplementation(async (data) => {
+      const receipt = await write(data);
+      if (data === '\r') t.key();
+      return receipt;
+    });
+    await expect(endCodexCommands(t.terminal, t.clock)).resolves.toEqual(STOP_PROMPT_NOT_TYPED);
+    expect(t.write).toHaveBeenCalledTimes(2);
+  });
+
+  it("types no stop command over the user's draft in a Codex tab", async () => {
+    const t = await codexPrompt('main-120x40.ansi#draft');
+    await expect(endCodexCommands(t.terminal, t.clock)).resolves.toEqual(DRAFT);
+    expect(t.write).not.toHaveBeenCalled();
+  });
+
+  /* A stop command that went in with no Enter stays in the composer, which reads as text. */
+  it.each([
+    ["exactly Cowork's own stop command as its own", '/stop', OWN_COMMAND],
+    ["a longer line as the user's draft", '/stop the server', DRAFT],
+  ])('reads a Codex composer that holds %s, for the command and for the note', async (_name, text, expected) => {
+    const t = await codexPrompt();
+    const shown = await t.screen();
+    if (shown.kind !== 'read') throw new Error('expected a screen');
+    t.screen.mockResolvedValue({ ...shown, screen: codexComposerShowing(shown.screen, text) });
+    await expect(endCodexCommands(t.terminal, t.clock)).resolves.toEqual(expected);
+    await expect(typeStopPrompt(t.terminal, 'codex_tab', WRAP_UP_TEXT, t.clock, { ...NO_PROMPT, screenIdle: true })).resolves.toEqual(expected);
     expect(t.write).not.toHaveBeenCalled();
   });
 

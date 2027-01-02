@@ -20,7 +20,8 @@ import { PASTE_END, PASTE_START } from '../../src/main/factory/terminal-typing';
  * quiet for most of a second with no synchronized-output frame open, or for
  * a running turn, whose spinner never goes quiet, at the end of its last
  * frame. The scratch folder's path is replaced by one of the same length,
- * so each offset holds. codex-screens.json gives each state's byte offset
+ * so each offset holds. A session recorded with another version names it in
+ * `codex`. codex-screens.json gives each state's byte offset
  * and its truth: `clear` when a paste of Cowork's lands in an empty
  * composer, `ready` when Enter submits the composer's text as a message, and
  * `turn` where the screen shows it. A state's `check` gives the screen
@@ -43,6 +44,8 @@ interface FixtureState extends CodexScreenAnswer {
 
 interface FixtureSession {
   readonly file: string;
+  /* The version it was recorded with, where the manifest's differs. */
+  readonly codex?: string;
   readonly cols: number;
   readonly rows: number;
   readonly states: readonly FixtureState[];

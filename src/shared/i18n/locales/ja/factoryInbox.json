@@ -356,6 +356,8 @@
       "done": "{agent}: 完了",
       "needs_you": "{agent}: 対応が必要",
       "working": "{agent}: 作業中",
+      "pausing": "{agent}: まもなく一時停止",
+      "paused": "{agent}: 一時停止中",
       "stopped": "{agent}: 停止済み",
       "sent_back": "{agent}: 差し戻し",
       "not_started": "{agent}: 次"

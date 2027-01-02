@@ -6,7 +6,7 @@
  * agent's own row (agentControl.ts), and only a request that never reached
  * the sidecar reads as failed.
  */
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { SessionState } from '../../../shared/factory-contract';
 import { factoryLaunch } from '../../platform/host';
 import { useTranslation } from '../../lib/i18n';
@@ -24,22 +24,23 @@ export interface StopNowOptions {
 /* What a control asked for last, which its failure names. */
 export type StopVerb = 'pause' | 'stop';
 
-/* Pause and Stop for one agent, sharing the state of the latest request.
+/* Pause and Stop for one agent, sharing the state of the latest request. A
+   Pause's request can still run when the user presses Stop, and its answer
+   then changes nothing.
    Once the agent's own state (`agentState`) says it no longer runs, the
    latest request is over, so its line goes and stays gone once the agent
    resumes. */
 export function useStopRequests(sessionId: string, agentState: SessionState | null = null) {
   const [state, setState] = useState<StopNowState>('ready');
   const [verb, setVerb] = useState<StopVerb>('stop');
+  const latest = useRef(0);
   if ((state === 'accepted' || state === 'failed') && agentState !== null && INACTIVE_SESSION_STATES.has(agentState)) setState('ready');
   async function send(asked: StopVerb, request: () => Promise<boolean>) {
+    const own = ++latest.current;
     setVerb(asked);
     setState('sending');
-    try {
-      setState(await request() ? 'accepted' : 'failed');
-    } catch {
-      setState('failed');
-    }
+    const ended = await request().then(accepted => (accepted ? 'accepted' : 'failed'), () => 'failed' as const);
+    if (own === latest.current) setState(ended);
   }
   return {
     state,

@@ -759,8 +759,8 @@ export interface FactoryLaunchBridge {
   /** Interrupt an agent. A launch sequence binds the request to the launch the user confirmed. */
   stopNow(sessionId: string, force?: boolean, interruptPending?: boolean, launchSeq?: number, closeWorkItemId?: string, closeOperationId?: string): Promise<boolean>;
   stopAllNow(): Promise<boolean>;
-  /* Pause one agent, or every agent in the current store: the running turn
-     ends, then the agent writes its resume card. */
+  /* Pause one agent, or every agent in the current store: Cowork stops the
+     running turn, then the agent writes its resume card. */
   stop(sessionId: string, launchSeq?: number, closeWorkItemId?: string, closeOperationId?: string): Promise<boolean>;
   stopAll(): Promise<boolean>;
   /* The buffered output after `after`, or null for an unknown agent. */

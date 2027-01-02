@@ -1699,6 +1699,7 @@ export function registerFactoryLaunchIpc(mainWindow: () => BrowserWindow | null)
     restart: (request) => currentLauncher.restartAgent(request.sessionId, request.launchSeq, { effort: request.effort, ultracode: request.ultracode }),
     typeWhenReady: (sessionId, launchSeq, text) => resume.typeWhenReady(sessionId, launchSeq, text, HELD_GO_HOOK_WAIT_MS),
     typed: (sessionId, launchSeq) => currentLauncher.planGoTyped(sessionId, launchSeq),
+    typesFixedLine: (sessionId, text) => currentLauncher.typesFixedLine(sessionId, text),
     untyped: (sessionId, launchSeq, text) => currentLauncher.planGoUntyped(sessionId, launchSeq, text),
   });
   registerFactoryPlanRestartHandler(planRestart, mainWindow);
@@ -1775,6 +1776,13 @@ export function factoryWorkItemClosed(): void {
    nothing to wait for, so the poll starts again here and learns whose process
    to end. */
 export function factoryCoordinatorStopped(): void {
+  void agentStops?.ready();
+}
+
+/* A turn of an agent that a Pause stops ended or started: the Stop poll asks
+   at once for the note's command, or for another key, which its next tick
+   would bring up to five seconds later. */
+export function factoryPausingTurnChanged(): void {
   void agentStops?.ready();
 }
 

@@ -508,6 +508,13 @@ export function codexPermissionsCommand(setting: CodexSetting | CodexOwnProfileS
   return `/permissions ${profile} --approval-policy=${setting.approvalPolicy} --reviewer=user `;
 }
 
+/* The command that ends every command a running Codex 0.180.0 still runs in
+   the background. Esc ends its turn and leaves those running, and a Pause
+   stops them too, so Cowork types this after a Pause's Esc (agent-stop.ts's
+   endCodexCommands), as the stop-120x40 screen fixture records. The space at
+   its end closes the command list, as in codexPermissionsCommand. */
+export const CODEX_STOP_COMMAND = '/stop ';
+
 /* The `-c` value that names the session's folder to Cowork's MCP server.
    Every launch and resume past the trust step passes it, and restore.ts's
    stale-process guard looks for it in a leftover codex's command line. */

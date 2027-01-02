@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { CODEX_SCREEN_MANIFEST, codexFixtureScreen, codexFixtureScreens, renderCodexScreen } from '../../../tests/helpers/codexScreens';
 import { dialogShows } from './claude-screen';
-import { codexReadyForEnter, codexScreenClear, readCodexComposer, readCodexTurn, readCodexVerdict, readProgramStatus } from './codex-screen';
+import { CODEX_STOP_COMMAND } from './codex-args';
+import { codexComposerHolds, codexReadyForEnter, codexScreenClear, codexTookCommand, readCodexComposer, readCodexTurn, readCodexVerdict, readProgramStatus } from './codex-screen';
 
 /*
  * The Codex screen check against Codex 0.178.0's own recorded screens
@@ -23,6 +24,7 @@ describe('the Codex screen check on Codex 0.178.0 fixtures', () => {
       'resume-120x40.ansi#resumed-mcp-starting', 'resume-120x40.ansi#working-reconnecting', 'narrow-80x24.ansi#draft-wrapped',
       'narrow-80x24.ansi#exec-approval', 'permissions-120x40.ansi#permissions-applied', 'spaces-120x40.ansi#permissions-line-space',
       'usage-120x40.ansi#notice-done', 'usage-120x40.ansi#notice-working', 'usage-120x40.ansi#notice-slash-popup', 'usage-80x24.ansi#notice-done',
+      'stop-120x40.ansi#interrupted', 'stop-120x40.ansi#stop-line', 'stop-120x40.ansi#stop-applied',
     ]));
   });
 
@@ -33,11 +35,11 @@ describe('the Codex screen check on Codex 0.178.0 fixtures', () => {
     expect(wrong).toEqual([]);
   });
 
-  it('measures both ways: no false clear and no false ready in 76 states, and holds only under the shortcuts help or a list', async () => {
+  it('measures both ways: no false clear and no false ready in 81 states, and holds only under the shortcuts help or a list', async () => {
     const replayed = (await REPLAYED).map((r) => ({
       label: r.label, truth: r.truth, clear: codexScreenClear(r.screen), ready: codexReadyForEnter(r.screen),
     }));
-    expect(replayed).toHaveLength(76);
+    expect(replayed).toHaveLength(81);
     expect(replayed.filter((r) => r.clear && !r.truth.clear).map((r) => r.label)).toEqual([]);
     expect(replayed.filter((r) => r.ready && !r.truth.ready).map((r) => r.label)).toEqual([]);
     expect(replayed.filter((r) => (r.truth.clear && !r.clear) || (r.truth.ready && !r.ready)).map((r) => r.label)).toEqual([
@@ -84,6 +86,16 @@ describe('the Codex screen check on Codex 0.178.0 fixtures', () => {
     expect(await text('main-120x40.ansi#image-attached')).toBe('[Image #1]');
     expect(await text('main-120x40.ansi#long-paste')).toBe('[Pasted Content 1500 chars]');
     expect(await text('narrow-80x24.ansi#draft-wrapped')).toContain('\n');
+  });
+
+  it("takes Cowork's own /stop line for its own, and the composer clear again once Codex ran it", async () => {
+    const held = (await REPLAYED).filter((r) => codexComposerHolds(r.screen, CODEX_STOP_COMMAND)).map((r) => r.label);
+    expect(held).toEqual(['stop-120x40.ansi#stop-line']);
+    const applied = (await codexFixtureScreen('stop-120x40.ansi#stop-applied')).screen;
+    await expect(codexTookCommand(async () => applied, { now: () => 0, sleep: async () => {} })).resolves.toBe(true);
+    const line = (await codexFixtureScreen('stop-120x40.ansi#stop-line')).screen;
+    let now = 0;
+    await expect(codexTookCommand(async () => line, { now: () => now, sleep: async (ms) => { now += ms; } })).resolves.toBe(false);
   });
 
   it("reads every recorded Codex screen as a dialog by Claude Code's check, which held Cowork's Enter in each", async () => {

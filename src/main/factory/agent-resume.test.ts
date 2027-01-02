@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { inputScreen } from '../../../tests/helpers/claudeScreens';
 import { promptDigest } from '../../shared/claude-submit-text';
 import { readScreenVerdict, type ScreenSnapshot } from './claude-screen';
 import { createRedirectCounter } from './redirects';
@@ -265,6 +266,30 @@ describe('explicit resume from a note', () => {
     expect(write.mock.calls.map(([data]) => data)).toEqual(allowed ? ['Continue from your resume card.', '\r'] : []);
     expect(h.receipts).toHaveLength(allowed ? 1 : 0);
   });
+
+  /* The box holds nothing of the user's after their key, so no unsent text stands in the way of another try. */
+  it.each([['', 'terminal_busy'], ['my draft', 'unsent_text']] as const)(
+    "says why it sent nothing once a key of the user's stopped its typing and the box reads %j", async (left, reason) => {
+      const h = harness();
+      let box = '';
+      let keyed = false;
+      const write = vi.fn(async () => {
+        keyed = true;
+        box = left;
+        return { writtenAt: '2026-12-13T11:02:00Z' };
+      });
+      const typing = h.deps.launcher.typingTerminal('worker')!;
+      vi.spyOn(h.deps.launcher, 'typingTerminal').mockReturnValue({
+        ...typing, typedSince: () => keyed, inputHold: async () => null, submitHeld: () => false, editorMode: async () => 'normal',
+        toolPending: () => false, promptInput: () => ({ kind: 'clear' }), screen: async () => ({ kind: 'read', screen: inputScreen(box, 80) }), write,
+      });
+      const actual = await vi.importActual<typeof import('./agent-stop')>('./agent-stop');
+      vi.mocked(typeStopPrompt).mockImplementationOnce(actual.typeStopPrompt);
+      await h.previewStoppedAgent('worker');
+      expect(await h.click()).toEqual({ ok: false, reason, session_id: 'worker' });
+      expect(write).toHaveBeenCalledOnce();
+      expect(h.receipts).toEqual([]);
+    });
 
   it.each([
     {},

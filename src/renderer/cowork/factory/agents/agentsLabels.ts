@@ -166,7 +166,7 @@ export function stateLine(t: Translate, inbox: Translate, agent: InboxAgent, now
     }
     case 'stopping_now': case 'stop_no_row': case 'stop_dialog': case 'stop_force_offered': case 'stop_unconfirmed':
     case 'stop_pending_ask': case 'stop_pending_limit': case 'stopped_then_sent': case 'stopped_then_peer_message': case 'stop_codex_unconfirmed':
-    case 'stopping_wrap_up': case 'stop_wrap_up_waits_ask': case 'stop_wrap_up_waits_limit': case 'stopped_no_note':
+    case 'stopping_turn': case 'stopping_wrap_up': case 'stop_wrap_up_waits_ask': case 'stop_wrap_up_waits_limit': case 'stopped_no_note':
     case 'stop_wrap_up_waits_draft': case 'stop_wrap_up_typed_not_sent': case 'stop_wrap_up_waits_outside':
     case 'stopped': case 'stopped_wrote_note':
       return t('stop.lines.' + agent.line_code, { ns: 'factory' });

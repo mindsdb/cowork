@@ -356,6 +356,8 @@
       "done": "{agent}：已完成",
       "needs_you": "{agent}：需要你处理",
       "working": "{agent}：工作中",
+      "pausing": "{agent}：正在暂停",
+      "paused": "{agent}：已暂停",
       "stopped": "{agent}：已停止",
       "sent_back": "{agent}：已退回",
       "not_started": "{agent}：下一个"

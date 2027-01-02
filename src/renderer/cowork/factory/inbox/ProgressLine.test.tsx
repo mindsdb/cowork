@@ -171,6 +171,27 @@ describe('the progress line', () => {
     expect(screen.queryByRole('button', { name: /update/ })).toBeNull();
   });
 
+  /* As the WI-Pausing and WI-Paused boards draw the side bar: the word in the step's place, the mark in the dot's. */
+  it("reads Build · Pausing, then Build · Paused, with the pause mark in the side bar's row alone, and keeps the step in Work items", async () => {
+    render(<Window />);
+    await openStream();
+    const id = workItemUuid(12);
+    const dot = () => sideBarRow(id).querySelector('.factory-dot')?.getAttribute('data-state');
+    for (const [word, mark, row] of [
+      ['Pausing', 'pausing', { group: 'working', state: 'stopping', line_code: 'stopping_turn' }],
+      ['Paused', 'paused', { group: 'stopped', state: 'stopped', line_code: 'stopped_wrote_note' }],
+    ] as const) {
+      const next = onBuild('code');
+      next.sessions = next.sessions.map(session => (session.session_id === 'b12' ? { ...session, ...row } : session));
+      next.as_of_seq = word === 'Pausing' ? 41 : 42;
+      await frame(next, 'session.state');
+      await waitFor(() => expect(line(sideBarRow(id)).label).toBe('Build · ' + word));
+      expect(dot()).toBe(mark);
+      expect(line(sideBarRow(id)).bar).toBe(`Plan done, Build ${word.toLowerCase()}, Review next`);
+      expect(line(workItemsRow(id)).label).toBe('Build · Code');
+    }
+  });
+
   it('counts parts from fixture part.state events, keeps the count when a part drops, and shows a failed part', async () => {
     state = onBuild('code', { parts: [part('a', 'running'), part('b', 'running')] });
     render(<Window />);

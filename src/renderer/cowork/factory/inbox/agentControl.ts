@@ -1,17 +1,18 @@
 /*
  * What an agent's stop is doing, and the one control its row shows for it:
- * the Agents list, the coordinator's row and page, a work item's stage row,
- * the agent's own page and search all read it here.
+ * the Agents list, the coordinator's row and page, a work item's stage row
+ * and its row in the side bar, the agent's own page and search all read it
+ * here.
  *
- * Pause is the sidecar's stop with a wrap-up: the agent ends its turn, writes
- * a note on where it is, then rests. Stop ends it at once and asks for no
- * note, and it sends Ctrl+C once Esc failed (`force_stop`).
+ * Pause is the sidecar's stop with a wrap-up: Cowork stops the agent's turn,
+ * the agent writes a note on where it is, then it rests. Stop ends it at once
+ * and asks for no note, and it sends Ctrl+C once Esc failed (`force_stop`).
  *
  * The chip (agentChip) says what the agent reads (agentWork), with two words
  * of a pause's own: Pausing while the wrap-up runs or waits, and Paused once
  * the agent wrote its note. Every other end of a stop reads Stopped. A Stop
- * under way keeps the word it had, so Pausing always means that a note was
- * asked for.
+ * under way keeps the word it had, so Pausing always means that a note
+ * follows.
  *
  * The control (agentButton) is the first that applies:
  * - Answer: the agent needs the user.
@@ -24,18 +25,20 @@
 import type { SessionState } from '../../../../shared/factory-contract';
 import type { StopNowOptions } from '../useStopNow';
 import { INACTIVE_SESSION_STATES, type InboxAgent, type LineCode } from './inboxModel';
-import { workDot, type AgentWork } from './stageState';
+import { workDot, workWordKey, type AgentWork, type StageState } from './stageState';
 import type { DotState } from '../parts/StateDot';
 
-export type AgentChipState = AgentWork | 'pausing' | 'paused';
+export type PauseWord = 'pausing' | 'paused';
+export type AgentChipState = AgentWork | PauseWord;
+export type StageChipState = StageState | PauseWord;
 
 type StopFields = Pick<InboxAgent, 'state' | 'line_code' | 'action_code' | 'records_deleted'>;
 
-/* The lines of a pause that hasn't finished: its wrap-up runs, waits on an
-   ask, a usage limit, the user's unsent text or a wait outside its turn, was
-   typed but not sent, or left work outside its turn before the note. */
+/* The lines of a pause that hasn't finished: its turn stops, its wrap-up
+   runs, waits on an ask, a usage limit, the user's unsent text or a wait
+   outside its turn, was typed but not sent, or it couldn't finish. */
 export const PAUSE_LINES: ReadonlySet<LineCode> = new Set([
-  'stopping_wrap_up', 'stop_wrap_up_waits_ask', 'stop_wrap_up_waits_limit', 'stop_wrap_up_waits_draft', 'stop_wrap_up_typed_not_sent',
+  'stopping_turn', 'stopping_wrap_up', 'stop_wrap_up_waits_ask', 'stop_wrap_up_waits_limit', 'stop_wrap_up_waits_draft', 'stop_wrap_up_typed_not_sent',
   'stop_wrap_up_waits_outside', 'stop_wrap_up_unfinished',
 ]);
 
@@ -76,11 +79,20 @@ function pausing(agent: StopFields): boolean {
   return (agent.state === 'stopping' && agent.line_code !== 'stopping_now') || lineIn(agent, PAUSE_LINES);
 }
 
+/* Whether a pause wrote its note and Cowork ends the coordinator's process
+   now: the sidecar keeps the pause's line and offers no action, since no turn
+   is left that a Stop could end. */
+function endsItsProcess(agent: StopFields): boolean {
+  return agent.state === 'stopping' && agent.line_code === 'stopping_wrap_up' && agent.action_code === null;
+}
+
 /* The word an agent's chip reads, where `work` is what it reads otherwise
-   (agentWork, or the coordinator's coordinatorWork). An agent that needs the
-   user says so first, whatever its pause does. An agent whose records the
+   (agentWork, or the coordinator's coordinatorWork), and the word its stage
+   reads, where `work` is the stage's own state (stageState). An agent that
+   needs the user says so first, whatever its pause does. A stage the user
+   signed off reads Done once its agent paused. An agent whose records the
    user deleted can't resume, so it reads Stopped. */
-export function agentChip(agent: StopFields, work: AgentWork): AgentChipState {
+export function agentChip<Work extends AgentWork | StageState>(agent: StopFields, work: Work): Work | PauseWord {
   if (work === 'needs_you') return work;
   if (pausing(agent)) return 'pausing';
   if (work === 'stopped' && agent.state === 'stopped' && agent.line_code === 'stopped_wrote_note' && !agent.records_deleted) return 'paused';
@@ -89,14 +101,19 @@ export function agentChip(agent: StopFields, work: AgentWork): AgentChipState {
 
 /* The word for a chip: a key of the `factoryInbox` catalog. A stage's own
    Stopped keeps its key, so a word here changes no stage. */
-export function agentChipKey(chip: AgentChipState): string {
-  return chip === 'pausing' || chip === 'paused' ? 'agentStates.' + chip : 'workStates.' + chip;
+export function agentChipKey(chip: AgentChipState | StageChipState): string {
+  return pauses(chip) ? 'agentStates.' + chip : workWordKey(chip);
+}
+
+/* Whether a chip says that the agent pauses or paused. */
+export function pauses(chip: AgentChipState | StageChipState): chip is PauseWord {
+  return chip === 'pausing' || chip === 'paused';
 }
 
 /* The dot or the mark for a chip. A failed agent reads Stopped and keeps
    Failed's red dot, as workDot has it. */
-export function agentDot(chip: AgentChipState, agent?: Pick<InboxAgent, 'state'>): DotState {
-  return chip === 'pausing' || chip === 'paused' ? chip : workDot(chip, agent);
+export function agentDot(chip: AgentChipState | StageChipState, agent?: Pick<InboxAgent, 'state'>): DotState {
+  return pauses(chip) ? chip : workDot(chip, agent);
 }
 
 /* What Stop sends to an agent whose stop state is `agent`. It always
@@ -109,6 +126,7 @@ export function stopOptions(agent: Pick<InboxAgent, 'action_code'>): StopNowOpti
 /* Whether the agent's menu offers Stop: any state the sidecar takes one in,
    a pause under way, and a Stop whose line offers another. */
 export function offersStop(agent: StopFields): boolean {
+  if (endsItsProcess(agent)) return false;
   if (pausing(agent) || agent.action_code === 'force_stop' || agent.action_code === 'stop_now') return true;
   return agent.state !== null && STOP_STATES.has(agent.state) && !lineIn(agent, STOP_UNDER_WAY_LINES);
 }
@@ -142,6 +160,7 @@ export type AgentButton =
 export function agentButton(agent: StopFields, work: AgentWork): AgentButton | null {
   const chip = agentChip(agent, work);
   if (chip === 'needs_you') return { kind: 'answer' };
+  if (endsItsProcess(agent)) return null;
   if (chip === 'pausing' || agent.action_code === 'force_stop' || agent.action_code === 'stop_now') {
     return { kind: 'stop', options: stopOptions(agent) };
   }
