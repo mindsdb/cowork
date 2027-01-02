@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { EditorView } from '@codemirror/view';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-import type { TrayNote } from '../../../../shared/factory-contract';
+import { passageWriterPath, type TrayAnchor, type TrayNote } from '../../../../shared/factory-contract';
 import { authFetch } from '../../api';
 /* The session loads the editor as its own chunk. Loading it here first keeps
    that load out of each test's wait for the editor. */
@@ -14,6 +14,7 @@ import { clearPageDraft, flushPageDrafts } from './pageDraft';
 import { PageEditSession, storeOpenPageEdit } from './PageEditor';
 import type { PageDetail, PageSave, PageVersionDetail } from './pages';
 import type { LibraryThread, ReaderThreads } from './threadModel';
+import type { NewSession } from '../subSessions/newSession';
 import { readRenderedSource } from './renderedSource';
 import { usePageTray, type ReaderTray } from './trayReader';
 import type { TraySurface } from './traySurface';
@@ -100,6 +101,21 @@ function sidecarWithVersion4(body: string) {
     return Response.json(versions.find(({ version }) => path.endsWith('/versions/' + version)));
   });
   return { saves, answerReads };
+}
+
+/* Answers who wrote a passage with its version's name, and keeps each anchor it was asked about. */
+function writerOfEachVersion() {
+  const asked: TrayAnchor[] = [];
+  const answer = vi.mocked(authFetch).getMockImplementation()!;
+  vi.mocked(authFetch).mockImplementation(async (url, options = {}) => {
+    if (new URL(String(url)).pathname !== passageWriterPath(pageId)) return answer(url, options);
+    const anchor: TrayAnchor = JSON.parse(String(options.body));
+    asked.push(anchor);
+    return Response.json({ session_id: 'writer-of-' + anchor.version });
+  });
+  const open = vi.fn<(writer: string | null, text: string | undefined) => void>();
+  const newSession = { from: (writer: string | null): NewSession => ({ offReason: undefined, open: (_anchor, passage) => open(writer, passage?.text) }) };
+  return { asked, open, newSession };
 }
 
 function threadsOf(rows: LibraryThread[] = []): ReaderThreads {
@@ -296,6 +312,64 @@ it('makes and saves nothing on unsaved words while the draft clashes with a newe
   expect(tray.onNote).toHaveBeenCalledWith(expect.objectContaining({ version: 5, block_line: 5, quote: 'new words' }), 'Which ones?');
   expect(saves.map(({ base_version, body_markdown }) => [base_version, body_markdown]))
     .toEqual([[4, BODY.replace('stays.', 'stays with new words.')]]);
+});
+
+it('starts a session on an agent’s words in a clash from the agent that wrote them, and on the user’s own from none', async () => {
+  const user = userEvent.setup();
+  const { saves, answerReads } = sidecarWithVersion4(BODY.replace('The second paragraph stays.', 'Build rewrote it all.'));
+  const { asked, open, newSession } = writerOfEachVersion();
+  const { view, show } = await edit({ tray: trayOf({ newSession }) });
+  change(view, 'stays.', 'stays with new words.');
+  answerReads();
+  show({ head: 4 });
+  await screen.findByRole('button', { name: 'Keep yours' });
+  for (const [words, writer] of [['second paragraph', 'writer-of-3'], ['new words', null], ['clock after', 'writer-of-4']] as const) {
+    select(view, words);
+    await user.click(within(await toolbar()).getByRole('button', { name: 'More actions' }));
+    const item = screen.getByRole('menuitem', { name: 'New session' });
+    await waitFor(() => expect(item).not.toHaveAttribute('aria-disabled', 'true'));
+    await user.click(item);
+    expect(open).toHaveBeenLastCalledWith(writer, words);
+  }
+  expect(asked.map(({ version, block_line, quote }) => [version, block_line, quote])).toEqual([[3, 5, 'second paragraph'], [4, 3, 'clock after']]);
+  expect(saves).toEqual([]);
+});
+
+it('reads who wrote the selected words again when a version joins under the open menu', async () => {
+  const user = userEvent.setup();
+  const { answerReads } = sidecarWithVersion4(BODY.replace('paragraph stays.', 'paragraph moves to Friday.'));
+  const { asked, open, newSession } = writerOfEachVersion();
+  const { view, show } = await edit({ tray: trayOf({ newSession }) });
+  select(view, 'The second paragraph stays.');
+  await user.click(within(await toolbar()).getByRole('button', { name: 'More actions' }));
+  await waitFor(() => expect(asked.map(({ version }) => version)).toEqual([3]));
+  answerReads();
+  show({ head: 4 });
+  await waitFor(() => expect(view.state.doc.toString()).toContain('moves to Friday.'));
+  await waitFor(() => expect(asked.map(({ version }) => version)).toEqual([3, 4]));
+  const item = screen.getByRole('menuitem', { name: 'New session' });
+  await waitFor(() => expect(item).not.toHaveAttribute('aria-disabled', 'true'));
+  await user.click(item);
+  expect(open).toHaveBeenCalledExactlyOnceWith('writer-of-4', asked[1].quote);
+});
+
+it('reads no writer again for a version that joins once the toolbar has gone', async () => {
+  const user = userEvent.setup();
+  const { answerReads } = sidecarWithVersion4(BODY.replace('paragraph stays.', 'paragraph moves to Friday.'));
+  const { asked, newSession } = writerOfEachVersion();
+  const { view, show } = await edit({ tray: trayOf({ newSession }) });
+  select(view, 'The second paragraph stays.');
+  await user.click(within(await toolbar()).getByRole('button', { name: 'More actions' }));
+  await waitFor(() => expect(asked).toHaveLength(1));
+  await user.keyboard('{Escape}');
+  act(() => { view.dispatch({ selection: { anchor: 0 } }); });
+  await waitFor(() => expect(screen.queryByRole('toolbar', { name: 'Selection' })).toBeNull());
+  answerReads();
+  show({ head: 4 });
+  await waitFor(() => expect(view.state.doc.toString()).toContain('moves to Friday.'));
+  select(view, 'moves to Friday.');
+  await toolbar();
+  expect(asked).toHaveLength(1);
 });
 
 it('waits for a newer version on its way into the draft before a highlight on unsaved words, and saves both', async () => {

@@ -24,10 +24,12 @@ export interface PassagePlace {
 }
 
 /* The words a selection covers. `stored` words are in the surface's text,
-   and `draft` words only in what the user typed since. */
+   and `draft` words only in the open text. `earlier` is where the version
+   before the surface's text holds them, as in a paragraph that the newest
+   version changed and that still clashes. */
 export type SelectedWords =
   | { kind: 'stored'; offsets: TextRange }
-  | { kind: 'draft'; quote: string };
+  | { kind: 'draft'; quote: string; earlier?: SurfaceText & { offsets: TextRange } };
 
 export interface SurfaceSelection {
   box: SelectionBox;
