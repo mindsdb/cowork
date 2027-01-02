@@ -447,6 +447,12 @@ export interface RecommendedModels {
   routerModels?: string[];
   /** The catalog's `default_for: ["image"]` model, when it declares one. */
   imageModelDefault?: string;
+  /** Video models the person's providers serve (ENG-6075), never in a chat bucket. */
+  videoModels?: string[];
+  /** The catalog's default video model, when it declares one. */
+  videoModelDefault?: string;
+  /** Whether video can be generated now, and why not (ENG-6075). */
+  video?: { available: boolean; reason: string | null; message?: string; model: string | null; profile?: Record<string, unknown> };
   [key: string]: unknown;
 }
 
@@ -527,6 +533,13 @@ export function testDecisionModel(target?: {
   url?: string | null;
   apiKey?: string | null;
   model?: string | null;
+}): Promise<{ ok: boolean; error: string | null; ms?: number }>;
+/** Runs one search through the web search provider given, or the stored one where left out
+ *  (a key of '***' is the stored one; a baseUrl of '' is the provider's own endpoint). */
+export function testWebSearch(target?: {
+  provider?: 'mindshub' | 'exa' | 'brave' | null;
+  baseUrl?: string | null;
+  apiKey?: string | null;
 }): Promise<{ ok: boolean; error: string | null; ms?: number }>;
 /** '' on the web and on any failure. */
 export function revealSettingKey(name: string): Promise<string>;
@@ -1036,30 +1049,6 @@ export function declineBrowserStep(sessionId: string, pendingId: string): Promis
 export function signOutOfBrowserSites(): Promise<{ cleared: boolean }>;
 /** Web only: a fresh viewer link for one session. */
 export function embedBrowser(sessionId: string): Promise<BrowserEmbed>;
-
-// ─── Channels ────────────────────────────────────────────────────────────────
-
-/** Never rejects: a failed read is an empty list. */
-export function fetchChannelPlugins(): Promise<any[]>;
-/** Never rejects: a failed read answers zero counts and no channels. */
-export function fetchChannelStatus(): Promise<any>;
-/** Never rejects: a failed read is an empty list. */
-export function fetchChannelInstallations(): Promise<any[]>;
-/** `{ harness, options }`. Never rejects: a failed read answers '' and no options. */
-export function fetchChannelAgent(): Promise<any>;
-export function setChannelAgent(harness: string): Promise<any>;
-export function fetchChannelConfig(channelType: string): Promise<any>;
-export function saveChannelConfig(channelType: string, values?: Record<string, unknown> | null): Promise<any>;
-export function deleteChannelConfig(channelType: string): Promise<any>;
-export function reloadChannel(channelType: string): Promise<any>;
-export function setupChannel(channelType: string): Promise<any>;
-export function teardownChannel(channelType: string): Promise<any>;
-export function testChannelConnection(channelType: string): Promise<any>;
-/** Never rejects: a failed read is an empty list. Without a channel type, every channel's bindings. */
-export function fetchChannelBindings(channelType?: string | null): Promise<any[]>;
-export function createChannelBinding(payload?: Record<string, unknown> | null): Promise<any>;
-export function updateChannelBinding(bindingId: string, patch?: Record<string, unknown> | null): Promise<any>;
-export function deleteChannelBinding(bindingId: string): Promise<any>;
 
 // ─── Attachments And Context ─────────────────────────────────────────────────
 

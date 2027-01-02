@@ -15,7 +15,6 @@
       "appearance": "外観",
       "branding": "ブランディング",
       "desktop": "デスクトップ",
-      "channels": "チャネル",
       "updates": "アップデート",
       "backend": "バックエンド",
       "usage": "使用量",
@@ -325,7 +324,13 @@
       "planningSubtitle": "推論、オーケストレーション、応答に使用されます。",
       "codingSubtitle": "スクラッチパッドでのコード生成に使用されます。",
       "image": "画像モデル",
-      "imageSubtitle": "画像の生成と編集に使用されます。"
+      "imageSubtitle": "画像の生成と編集に使用されます。",
+      "video": "動画モデル",
+      "videoSubtitle": "動画クリップの生成に使用されます。",
+      "music": "音楽モデル",
+      "musicSubtitle": "動画の生成音楽に使われます。",
+      "voiceover": "ナレーションの音声",
+      "voiceoverSubtitle": "動画のナレーションに使う既定の音声です。"
     },
     "providerLabel": "プロバイダ：",
     "modelLabel": "モデル：",
@@ -363,7 +368,32 @@
     "modelBudgetReached": "対象の予算を使い切ったため、{model}を実行できません。",
     "viewBudgets": "予算を表示",
     "imageModelNeedsMindsHub": "画像生成は MindsHub で実行されます。画像モデルを選ぶには、LLMプロバイダ で MindsHub を追加してください。",
-    "imageModelHint": "画像の生成に使用するモデルを選択します。"
+    "imageModelHint": "画像の生成に使用するモデルを選択します。",
+    "video": {
+      "modelHint": "動画クリップの生成に使用するモデルを選択します。",
+      "enabled": "動画生成",
+      "reasons": {
+        "video_disabled": "組織で動画生成がオフになっています。",
+        "not_on_mindshub": "動画生成は MindsHub で実行されます。動画モデルを選ぶには、LLMプロバイダ で MindsHub を追加してください。",
+        "no_video_model": "利用できる動画モデルはまだありません。MindsHub で提供されるとここに表示されます。",
+        "zdr_restricted": "動画生成はオフです。組織でデータ保持ゼロが必須になっていますが、動画モデルはこれに対応していません。",
+        "zdr_unknown": "現在動画生成は利用できません。データ保持ゼロの設定を確認できませんでした。しばらくしてからもう一度お試しください。"
+      },
+      "costNote": "生成は動画の秒数単位で課金され、データ保持ゼロの対象外です。",
+      "tryIt": "クリップを生成"
+    },
+    "showMore": "さらに表示",
+    "showLess": "表示を減らす",
+    "zdrGenerationOff": "組織でゼロデータ保持が有効なため、画像・動画・音楽・ナレーションの生成はオフです。",
+    "music": {
+      "enabled": "音楽の生成",
+      "unavailable": "生成音楽には MindsHub が必要で、このアカウントでは利用できません。",
+      "modelHint": "音楽を生成するモデル"
+    },
+    "voiceover": {
+      "automatic": "動画ごとに選択",
+      "change": "変更"
+    }
   },
   "memory": {
     "title": "メモリ",
@@ -566,7 +596,13 @@
     "voiceHelp": "選ぶと試聴できます。新しい音声ごとに{agent}が短い一言を話します。",
     "zdrSubtitle": "データ保持ゼロが有効な間はオフです。",
     "floatingTitle": "ウィジェットをフローティングウィンドウで表示",
-    "floatingHelp": "通話のウィジェットをデスクトップ上の専用ウィンドウで開きます。オフにするとアプリ内にのみ表示されます。"
+    "floatingHelp": "通話のウィジェットをデスクトップ上の専用ウィンドウで開きます。オフにするとアプリ内にのみ表示されます。",
+    "change": "変更",
+    "librarySubtitle": "サンプルを聞いて、通話で使う音声を選んでください。",
+    "groups": {
+      "gptLive": "GPT-Live",
+      "elevenlabs": "ElevenLabs"
+    }
   },
   "zdrUnknownSubtitle": "現在ご利用いただけません。しばらくしてからもう一度お試しください。"
 }

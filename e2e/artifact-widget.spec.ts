@@ -3,7 +3,7 @@ import { test, expect } from '@playwright/test';
 /* happy-dom has no layout, so whether the HUD's list of steps follows its newest entry needs a real browser (the
    owner's screenshot: the newest step, "Fetch prices…", sat below the panel's fold and the widget looked stale). The
    fixture's window is 420x300; &many=1 streams forty steps, some growing in place. Run with
-   `npx playwright test --config playwright.artifact-widget.config.ts`. */
+   `npx playwright test --config e2e/config/playwright.artifact-widget.config.ts`. */
 
 test('the list of steps is what scrolls, and it keeps its newest entry in view', async ({ page }) => {
   await page.goto('/artifact-widget-fixture.html?generating=1&many=1');

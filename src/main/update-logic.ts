@@ -464,13 +464,18 @@ export function decideUpdateApply(input: {
   isBootCheck: boolean;
   mode: 'auto' | 'manual';
   repairOnly?: boolean;
+  /** The sidecar's start refuses the home or its `uv` (`serverStartIsRefused`
+   *  in server-process.ts). The server is then down because the start
+   *  refused it, and an update would run uv against the refused environment,
+   *  so no server update applies, the serverDown override included. */
+  startRefused?: boolean;
 }): UpdateApplyDecision {
-  const { serverUpdateAvailable, uiUpdateAvailable, serverDown, isBootCheck, mode, repairOnly } = input;
+  const { serverUpdateAvailable, uiUpdateAvailable, serverDown, isBootCheck, mode, repairOnly, startRefused = false } = input;
   const autoOk = isBootCheck && mode === 'auto';
   // A stream repair is boot-only: it gets no mid-session banner, so boot must
   // apply it even in manual mode, and the serverDown override never fires it.
   return {
-    applyServer: serverUpdateAvailable && (repairOnly ? isBootCheck : (serverDown || autoOk)),
+    applyServer: serverUpdateAvailable && !startRefused && (repairOnly ? isBootCheck : (serverDown || autoOk)),
     applyUi: uiUpdateAvailable && autoOk,
   };
 }

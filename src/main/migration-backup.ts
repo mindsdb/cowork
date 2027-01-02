@@ -38,6 +38,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { CHANNELS } from './channels';
 import { retryOnTransientLock } from './fs-retry';
+import { refusalOfFileAt } from './private-files';
 import {
   decideMigrationCleanup,
   decideMigrationRestore,
@@ -186,6 +187,32 @@ export type MigrationCleanupResult =
   | { readonly status: 'discarded' }
   | { readonly status: 'kept'; readonly reason: 'held' | 'restore-intent' }
   | { readonly status: 'failed'; readonly error: string };
+
+/* Throws why nothing is looked up, written, renamed or removed beside the
+   database at `databasePath`, before any lookup there: a name this module
+   uses there, or `marker`, the pending credential clear marker a restore
+   writes again, is refused by the check every file a home or an account root
+   holds goes through (`refusalOfFileAt` in private-files.ts). On Linux that
+   is a store at or below the top of a FUSE mount another account made,
+   whose daemon would answer each lookup there and get each write, or a mount
+   table that can't be read; on any system, a store in a home this process
+   refused. The start of a server already refuses such a home before it
+   spawns; this covers the restores and cleanups that run after a start, and
+   the cleanup at sign-out. */
+function throwIfStoreFilesRefused(databasePath: string, marker: string | null = null): void {
+  const names = [
+    databasePath,
+    migrationBackupPath(databasePath),
+    migrationBackupTempPath(databasePath),
+    migrationRestoreIntentPath(databasePath),
+    ...SQLITE_SIDE_FILE_SUFFIXES.map((suffix) => databasePath + suffix),
+    ...(marker === null ? [] : [marker]),
+  ];
+  for (const name of names) {
+    const refused = refusalOfFileAt(name);
+    if (refused !== null) throw refused;
+  }
+}
 
 /* lstat that answers null only when nothing is there (ENOENT, ENOTDIR). Any
    other error is thrown, so a store that cannot be read is never taken for one
@@ -382,7 +409,8 @@ async function carryOut(
  * owes. Call under the lifecycle lock, after the port reap.
  * `proveServerStopped` answers whether nothing holds the server's port; it is
  * asked only when a restore is owed. A `failed` result means the spawn must
- * not happen.
+ * not happen: `inspect` too where the store's files are refused
+ * (throwIfStoreFilesRefused), before any lookup there.
  */
 export async function finishInterruptedRestore(
   databasePath: string,
@@ -390,6 +418,7 @@ export async function finishInterruptedRestore(
 ): Promise<MigrationRestoreResult> {
   let facts: RestoreFileFacts;
   try {
+    throwIfStoreFilesRefused(databasePath);
     facts = readRestoreFileFacts(databasePath);
   } catch (error) {
     return restoreFailed('inspect', error);
@@ -402,11 +431,13 @@ export async function finishInterruptedRestore(
  * The spawn record of a target: the copy's identity just before its server is
  * spawned, so a restore after that start can tell a copy the start wrote from
  * one that was already there. Call after finishInterruptedRestore. Null when
- * the copy cannot be inspected; that start then neither restores nor deletes
+ * the copy cannot be inspected, or the store's files are refused
+ * (throwIfStoreFilesRefused); that start then neither restores nor deletes
  * the backup.
  */
 export function migrationSpawnOf(target: MigrationTarget): MigrationSpawn | null {
   try {
+    throwIfStoreFilesRefused(target.databasePath);
     const stats = lstatIfPresent(migrationBackupPath(target.databasePath));
     return { ...target, copyAtSpawn: stats ? identityOf(stats) : null };
   } catch (error) {
@@ -433,6 +464,8 @@ function markerToRewrite(spawn: MigrationTarget, credentialClearOf: CredentialCl
  * lifecycle lock. `serverStopped` says the server is known to be gone; without
  * it the restore is only owed, and the next spawn finishes it.
  * `credentialClearOf` is pending-credential-clear's credentialClearState.
+ * Where the store's files are refused (throwIfStoreFilesRefused), it fails
+ * with `inspect` before any lookup there, the marker's included.
  */
 export async function restoreMigrationBackup(
   spawn: MigrationSpawn,
@@ -442,6 +475,8 @@ export async function restoreMigrationBackup(
 ): Promise<MigrationRestoreResult> {
   let facts: RestoreFileFacts;
   try {
+    // Before the marker's lookup too (markerToRewrite).
+    throwIfStoreFilesRefused(spawn.databasePath, spawn.credentialClearAtSpawn.markerPath);
     facts = readRestoreFileFacts(spawn.databasePath);
   } catch (error) {
     return restoreFailed('inspect', error);
@@ -454,9 +489,12 @@ export async function restoreMigrationBackup(
  * Delete a store's backup and any temp beside it, at a moment the cleanup
  * decision allows. Never throws: a backup that cannot be deleted costs disk
  * space only, because a later start restores only a copy that start wrote.
+ * Where the store's files are refused (throwIfStoreFilesRefused), it fails
+ * before any lookup there, and the backup stays.
  */
 export function cleanUpMigrationBackup(databasePath: string, moment: MigrationCleanupMoment): MigrationCleanupResult {
   try {
+    throwIfStoreFilesRefused(databasePath);
     const restoreIntentExists = lstatIfPresent(migrationRestoreIntentPath(databasePath)) !== null;
     const decision = decideMigrationCleanup({ moment, restoreIntentExists });
     if (decision.action === 'keep') return { status: 'kept', reason: decision.reason };

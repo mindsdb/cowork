@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import {
-  LOCK_MAX_MS, lockBlocks, lockedBlocks, opsBlockIds, releaseMissing, releaseWritten, touchesLocked, useLockedBlocks,
+  LOCK_MAX_MS, lockBlocks, lockedBlocks, opsBlockIds, ownLocked, releaseMissing, releaseWritten, setLockedElsewhere, touchesLocked,
+  useLockedBlocks,
 } from './agentLocks';
 
 const docOf = (...ids) => ({ tabs: [{ id: 't_1', blocks: ids.map((id) => ({ id, type: 'paragraph' })) }] });
@@ -35,6 +36,22 @@ describe('agentLocks', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('holds what others\' agents have in hand too, until they say otherwise', () => {
+    const doc = newDoc();
+    const release = lockBlocks(doc, ['b_1']);
+    setLockedElsewhere(doc, ['b_1', 'b_2']);
+    expect(lockedBlocks(doc)).toEqual(new Set(['b_1', 'b_2']));
+    expect(ownLocked(doc)).toEqual(['b_1']);
+    const same = lockedBlocks(doc);
+    setLockedElsewhere(doc, ['b_1', 'b_2']);
+    expect(lockedBlocks(doc)).toBe(same);
+    release();
+    releaseWritten(doc, { b_2: Date.now() + 1 });
+    expect(lockedBlocks(doc)).toEqual(new Set(['b_1', 'b_2']));
+    setLockedElsewhere(doc, []);
+    expect(lockedBlocks(doc).size).toBe(0);
   });
 
   it('locks nothing for no blocks', () => {
@@ -90,4 +107,12 @@ describe('agentLocks', () => {
     act(() => release());
     expect(result.current.size).toBe(0);
   });
+});
+
+it('a lock covers typing, splitting and joining in a doc edited together', () => {
+  const ops = [
+    { op: 'text', id: 'a', field: 'text', edit: ['x'] }, { op: 'split', id: 'b', at: 0, block: { id: 'n' } }, { op: 'merge', from: 'd', to: 'c' },
+  ];
+  expect(opsBlockIds(ops)).toEqual(['a', 'b', 'd', 'c']);
+  expect(touchesLocked([ops[2]], new Set(['c']))).toBe(true);
 });

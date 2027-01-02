@@ -10,8 +10,9 @@
  * never attached during the person's turn. A step that ends during the
  * person's turn answers without the page, and a page read or screenshot that
  * control changed under answers 409. The API only hands the browser to the
- * person; only the person hands it back, with Done in the pane (over IPC from
- * the app's main frame), which records holder agent by person.
+ * person; the person hands it back, with Done in the pane (over IPC from the
+ * app's main frame), or a hand-over watch does it for them
+ * (browser-handover-watch.ts). Both record holder agent by person.
  *
  * At most MAX_LIVE_SESSIONS tasks stay live: opening another closes the least
  * recently used one, and the person's own use counts as use. A task idle for
@@ -30,18 +31,21 @@ import {
   type Control,
   type ControlAnswer,
   type ControlRequest,
+  type InspectAnswer,
+  type InspectRequest,
   type PageSnapshot,
   type PaneDrawAnswer,
   type PaneShowAnswer,
   type SessionInfo,
   type Site,
+  type SliderStop,
   type StepAction,
   type StepRequest,
   type Tab,
   type WaitFor,
 } from '../shared/browser-contract';
 import { diagnostic } from '../shared/diagnostics';
-import { type HandOverWatch, WATCH_TICK_MS, watchTick } from './browser-handover-watch';
+import { type HandOverWatch, promisesHandBack, WATCH_TICK_MS, watchesUntouched, watchTick } from './browser-handover-watch';
 import { refusedDestination } from './browser-profile';
 import type { Screenshot } from './browser-screenshot';
 
@@ -85,12 +89,15 @@ export interface TabView {
   canGoBack(): boolean;
   canGoForward(): boolean;
   read(maxText: number): Promise<PageSnapshot>;
-  act(request: StepRequest): Promise<void>;
+  /** Runs a step; a select that left a slider beside the value asked returns the stop on its other side. */
+  act(request: StepRequest): Promise<SliderStop | void>;
   /** Waits for the page to react to the step `act` just ran. Never throws;
       abortInput ends it. */
   settleAfterStep(): Promise<void>;
   /** With `element`, a close-up of that element. */
   screenshot(annotate: boolean, quality: number, element?: number): Promise<Screenshot>;
+  /** The cleaned HTML fragment around one element or point. */
+  inspect(request: InspectRequest): Promise<InspectAnswer>;
   load(url: string): Promise<void>;
   back(): Promise<void>;
   forward(): Promise<void>;
@@ -118,6 +125,8 @@ export interface TabHooks {
   personInput(): void;
   popupAllowed(): boolean;
   adopt(tab: TabView): void;
+  /** The tab's page is gone without the session closing it: a sign-in popup that closed itself. */
+  pageClosed(tab: TabView): void;
   login(request: LoginRequest): void;
   download(download: BrowserDownload): void;
   /** Whether the person took the browser themselves (Take over), not one the
@@ -159,6 +168,8 @@ function every(tick: () => void, ms: number): () => void {
 interface TabEntry {
   id: string;
   view: TabView;
+  /** For a popup that came to the front: the tab shown before it, shown again when it closes itself. */
+  returnTo?: string;
 }
 
 interface TaskSession {
@@ -173,6 +184,9 @@ interface TaskSession {
   lastUsed: number;
   lastAgentStepAt: number;
   lastPersonInputAt: number;
+  /** The person's last act: input, a pane navigation, a tab switch or close.
+      It ends a hand-over watch for a page that changes untouched. */
+  lastPersonActedAt: number;
   login: LoginRequest | null;
   downloads: BrowserDownload[];
   /** A hand-over that comes back by itself once the person did what it waits for. */
@@ -266,6 +280,7 @@ export class BrowserSessions {
       lastUsed: now,
       lastAgentStepAt: 0,
       lastPersonInputAt: 0,
+      lastPersonActedAt: 0,
       login: null,
       downloads: [],
       watch: null,
@@ -295,6 +310,7 @@ export class BrowserSessions {
       changed: () => this.emitState(session),
       personInput: () => {
         session.lastPersonInputAt = this.now();
+        session.lastPersonActedAt = session.lastPersonInputAt;
         session.lastUsed = session.lastPersonInputAt;
       },
       popupAllowed: () => {
@@ -309,10 +325,26 @@ export class BrowserSessions {
         }
         const entry = this.addTab(session, null, view);
         /* While the agent holds the browser a popup opens in the background,
-           so a page can't swap the tab the person is looking at. */
-        if (session.control.holder === 'human') this.activate(session, entry.id);
-        else entry.view.park(this.bounds ?? DEFAULT_BOUNDS);
+           so a page can't swap the tab the person is looking at, unless it
+           follows the person's own input outside an agent step: they may
+           click and type without Take over. */
+        const personOpened = !session.stepRunning
+          && session.lastPersonInputAt > session.lastAgentStepAt
+          && this.now() - session.lastPersonInputAt <= POPUP_INPUT_WINDOW_MS;
+        if (session.control.holder === 'human' || personOpened) {
+          entry.returnTo = session.activeTabId;
+          this.activate(session, entry.id);
+        } else {
+          entry.view.park(this.bounds ?? DEFAULT_BOUNDS);
+        }
         this.emitState(session);
+      },
+      /* Not queued as closeTab is: until the dead tab leaves the list, every
+         state read of it throws. */
+      pageClosed: (view) => {
+        const entry = session.tabs.find((t) => t.view === view);
+        if (!this.sessions.has(session.id) || !entry) return;
+        this.dropTab(session, entry);
       },
       login: (request) => {
         session.login?.respond(null);
@@ -427,7 +459,16 @@ export class BrowserSessions {
      person may have typed or browsed while it ran. */
   private async agentRead<T>(session: TaskSession, read: () => Promise<T>): Promise<T> {
     const seq = session.control.seq;
-    const result = await read();
+    const tab = this.active(session);
+    let result: T;
+    try {
+      result = await read();
+    } catch (error) {
+      if (session.tabs.includes(tab)) throw error;
+      const closed = new BridgeError('tab_not_found', 'The tab closed itself during the read, as a sign-in popup does once it is done. Another tab of the task is active now.');
+      closed.cause = error;
+      throw closed;
+    }
     if (session.control.seq !== seq) throw new BridgeError('human_in_control', 'The browser passed to the person during the read.');
     return result;
   }
@@ -442,8 +483,9 @@ export class BrowserSessions {
     return this.enqueue(session, async () => {
       const tab = this.active(session);
       session.stepRunning = INPUT_STEPS.has(request.step.action);
+      let otherStop: SliderStop | void;
       try {
-        await tab.view.act(request);
+        otherStop = await tab.view.act(request);
       } finally {
         session.stepRunning = false;
         session.lastAgentStepAt = this.now();
@@ -453,13 +495,20 @@ export class BrowserSessions {
       if (SETTLE_STEPS.has(request.step.action) && session.control.holder !== 'human') await tab.view.settleAfterStep();
       this.emitState(session);
       const current = this.active(session);
-      const answer: ActionAnswer = { ok: true, url: current.view.url() };
+      const answer: ActionAnswer = { ok: true, url: current.view.url(), ...(otherStop ? { other_stop: otherStop } : {}) };
       /* The step ran, so it answers 200 even when the browser passed to the
-         person during it or during its read, but without the page. anton then
-         asks for the page, and that call gets 409 while the person holds it. */
+         person during it or during its read, or the tab closed itself during
+         the read, but without the page. anton then asks for the page, and that
+         call gets 409 while the person holds it. */
       if (request.includePage && session.control.holder !== 'human') {
         const seq = session.control.seq;
-        const page = await current.view.read(3000);
+        let page: PageSnapshot;
+        try {
+          page = await current.view.read(3000);
+        } catch (error) {
+          if (session.tabs.includes(current)) throw error;
+          return { ...answer, url: this.active(session).view.url() };
+        }
         if (session.control.seq === seq) answer.page = page;
       }
       return answer;
@@ -471,13 +520,18 @@ export class BrowserSessions {
     return this.enqueue(session, () => this.agentRead(session, () => this.active(session).view.screenshot(annotate, quality, element)));
   }
 
+  inspect(id: string, request: InspectRequest): Promise<InspectAnswer> {
+    const session = this.ensure(id);
+    return this.enqueue(session, () => this.agentRead(session, () => this.active(session).view.inspect(request)));
+  }
+
   /** POST /sessions/{id}/control: the agent hands the browser to the person,
       with what the hand-over waits for when it comes back by itself, and
       answers whether it watches for that, as the pane's state says. */
   control(id: string, request: ControlRequest): ControlAnswer {
     const session = this.ensure(id);
     const control = this.setControl(session, request.holder, request.reason, 'agent', request.waitFor);
-    const watching = session.watch !== null;
+    const watching = promisesHandBack(session.watch);
     if (session.watch) void this.readWatched(session);
     return { ...control, watching };
   }
@@ -495,8 +549,16 @@ export class BrowserSessions {
       return;
     }
     if (session.watch !== watch || session.control.seq !== watch.seq || !this.sessions.has(session.id)) return;
-    if (watchTick(watch, page, { now: this.now(), lastPersonInputAt: session.lastPersonInputAt })) {
-      this.setControl(session, 'agent', '', 'person');
+    const verdict = watchTick(watch, page, {
+      now: this.now(), lastPersonInputAt: session.lastPersonInputAt, lastPersonActedAt: session.lastPersonActedAt,
+    });
+    if (verdict === 'hand_back') {
+      const untouched = watchesUntouched(watch.waitFor);
+      this.setControl(session, 'agent', '', 'person', undefined, untouched);
+    } else if (verdict === 'stop') {
+      session.watch = null;
+      this.syncWatchClock();
+      this.emitState(session);
     }
   }
 
@@ -517,8 +579,10 @@ export class BrowserSessions {
 
   /* Control changes before any tab is told, so a tab that fails to stop its
      step or watch its secret fields never leaves the browser with the agent. */
-  private setControl(session: TaskSession, holder: Control['holder'], reason: string, by: Control['by'], waitFor?: WaitFor): Control {
-    session.control = { holder, reason, since: this.now(), seq: session.control.seq + 1, by };
+  private setControl(
+    session: TaskSession, holder: Control['holder'], reason: string, by: Control['by'], waitFor?: WaitFor, untouched = false,
+  ): Control {
+    session.control = { holder, reason, since: this.now(), seq: session.control.seq + 1, by, ...(untouched ? { untouched: true } : {}) };
     // Any change of hands ends a watch; only an agent's hand-over that waits for something starts one.
     session.watch = holder === 'human' && waitFor
       ? { waitFor, seq: session.control.seq, handedAt: this.now(), before: null, lastKey: null }
@@ -571,21 +635,27 @@ export class BrowserSessions {
     });
   }
 
-  /** Closing the last tab leaves a blank one. */
   closeTab(id: string, tabId: string): Promise<void> {
     const session = this.ensure(id);
     return this.enqueue(session, async () => {
       const entry = session.tabs.find((t) => t.id === tabId);
       if (!entry) throw new BridgeError('tab_not_found', `no tab ${tabId}`);
-      session.tabs = session.tabs.filter((t) => t !== entry);
-      entry.view.close();
-      if (!session.tabs.length) this.addTab(session, null);
-      if (session.activeTabId === tabId || !session.tabs.some((t) => t.id === session.activeTabId)) {
-        this.activate(session, session.tabs[session.tabs.length - 1].id);
-      } else {
-        this.emitState(session);
-      }
+      this.dropTab(session, entry);
     });
+  }
+
+  /* Closing the last tab leaves a blank one. Closing the active tab activates
+     the tab a popup came from, else the last in the list. */
+  private dropTab(session: TaskSession, entry: TabEntry): void {
+    session.tabs = session.tabs.filter((t) => t !== entry);
+    entry.view.close();
+    if (!session.tabs.length) this.addTab(session, null);
+    if (session.activeTabId === entry.id || !session.tabs.some((t) => t.id === session.activeTabId)) {
+      const back = session.tabs.find((t) => t.id === entry.returnTo) ?? session.tabs[session.tabs.length - 1];
+      this.activate(session, back.id);
+    } else {
+      this.emitState(session);
+    }
   }
 
   /** The sites on record, with whether this profile still holds a cookie for each. */
@@ -691,6 +761,7 @@ export class BrowserSessions {
     const session = this.person(id);
     if (!session) return;
     session.lastPersonInputAt = this.now();
+    session.lastPersonActedAt = session.lastPersonInputAt;
     const view = this.active(session).view;
     await (where === 'back' ? view.back() : where === 'forward' ? view.forward() : view.reload());
   }
@@ -710,12 +781,33 @@ export class BrowserSessions {
     if (url === null) return;
     existing.lastUsed = this.now();
     existing.lastPersonInputAt = this.now();
+    existing.lastPersonActedAt = existing.lastPersonInputAt;
     await this.active(existing).view.load(url);
   }
 
   personActivateTab(id: string, tabId: string): void {
     const session = this.person(id);
-    if (session && session.tabs.some((t) => t.id === tabId)) this.activate(session, tabId);
+    if (!session || !session.tabs.some((t) => t.id === tabId)) return;
+    // Acting, so an untouched watch never takes the browser mid sign-in. Not
+    // input: the popup clock stays the page's own.
+    session.lastPersonActedAt = this.now();
+    this.activate(session, tabId);
+  }
+
+  /** The person closes a tab whoever holds the browser. It waits for a running
+      agent step, and does nothing while a site's sign-in prompt is open. */
+  personCloseTab(id: string, tabId: string): Promise<void> {
+    const session = this.person(id);
+    if (!session) return Promise.resolve();
+    session.lastPersonInputAt = this.now();
+    session.lastPersonActedAt = session.lastPersonInputAt;
+    const next = session.queue.then(async () => {
+      if (!this.sessions.has(session.id) || session.login) return;
+      const entry = session.tabs.find((t) => t.id === tabId);
+      if (entry) this.dropTab(session, entry);
+    });
+    session.queue = next.catch(() => undefined);
+    return next;
   }
 
   /** Take over: the person holds the browser until they click Done. */
@@ -761,7 +853,7 @@ export class BrowserSessions {
       canGoForward: view.canGoForward(),
       tabs: session.tabs.map((t) => this.tabOf(t, session)),
       control: { ...session.control },
-      watching: session.watch !== null,
+      watching: promisesHandBack(session.watch),
       login: session.login ? { host: session.login.host } : null,
       downloads: [...session.downloads],
     };

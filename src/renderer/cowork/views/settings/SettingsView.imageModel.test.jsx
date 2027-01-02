@@ -3,7 +3,7 @@
    rows above it list none of them, and with nothing saved it shows the
    catalog's image-role default without writing it. */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { setOrgMode } from '../../../lib/orgMode';
@@ -26,10 +26,18 @@ vi.mock('../../lib/analytics', () => ({
   resetDeviceIdentity: vi.fn(),
   trackBillingOpened: vi.fn(),
 }));
-vi.mock('../ChannelsView', () => ({ default: () => <div data-testid="channels-stub" /> }));
 
 import SettingsView from './SettingsView';
 import { mergeRecommendedModels } from '../../lib/settingsTransform';
+
+// The image, video, music, voice-over and decision models sit under Show more (ENG-6108).
+function renderOpen(ui) {
+  const view = render(ui);
+  const more = screen.queryByRole('button', { name: 'Show more' });
+  if (more) fireEvent.click(more);
+  return view;
+}
+
 
 const FLARE = 'gpt-image-2.6-flare';
 const SUNBURST = 'gpt-image-2.6-sunburst';
@@ -103,7 +111,7 @@ beforeEach(() => {
 describe('SettingsView: Image model row', () => {
   it('sits with the other model rows and lists only image models', async () => {
     const user = userEvent.setup();
-    render(<Harness initialSettings={settingsWith()} onSave={onSave} />);
+    renderOpen(<Harness initialSettings={settingsWith()} onSave={onSave} />);
 
     expect(screen.getByText('Image model')).toBeInTheDocument();
     expect(screen.getByText('Used to generate and edit images.')).toBeInTheDocument();
@@ -117,7 +125,7 @@ describe('SettingsView: Image model row', () => {
 
   it('keeps image models out of the chat pickers', async () => {
     const user = userEvent.setup();
-    render(<Harness initialSettings={settingsWith()} onSave={onSave} />);
+    renderOpen(<Harness initialSettings={settingsWith()} onSave={onSave} />);
 
     await user.click(screen.getByTitle(/Pick the model used for planning/));
     const names = optionNames();
@@ -127,7 +135,7 @@ describe('SettingsView: Image model row', () => {
 
   it("shows the catalog's image default when nothing is saved, and an untouched save writes no image model", async () => {
     const user = userEvent.setup();
-    render(<Harness initialSettings={settingsWith({}, { imageModelDefault: SUNBURST })} onSave={onSave} />);
+    renderOpen(<Harness initialSettings={settingsWith({}, { imageModelDefault: SUNBURST })} onSave={onSave} />);
 
     expect(imagePicker()).toHaveTextContent('GPT Image 2.6 Sunburst');
 
@@ -139,19 +147,19 @@ describe('SettingsView: Image model row', () => {
   });
 
   it('falls back to GPT Image 2.6 Flare when the catalog declares no image default', () => {
-    render(<Harness initialSettings={settingsWith({}, { imageModels: [SUNBURST, FLARE], imageModelDefault: '' })} onSave={onSave} />);
+    renderOpen(<Harness initialSettings={settingsWith({}, { imageModels: [SUNBURST, FLARE], imageModelDefault: '' })} onSave={onSave} />);
     expect(imagePicker()).toHaveTextContent('GPT Image 2.6 Flare');
   });
 
   it('shows a server default the list lacks as one to re-pick, never another model', () => {
-    render(<Harness initialSettings={settingsWith({}, { imageModelDefault: 'nano-banana' })} onSave={onSave} />);
+    renderOpen(<Harness initialSettings={settingsWith({}, { imageModelDefault: 'nano-banana' })} onSave={onSave} />);
     expect(imagePicker()).toHaveTextContent(/legacy — re-select a model/);
     expect(imagePicker()).not.toHaveTextContent('GPT Image 2.6 Flare');
   });
 
   it('shows the saved choice over the default, and saves a new pick', async () => {
     const user = userEvent.setup();
-    render(<Harness initialSettings={settingsWith({ imageModel: SUNBURST })} onSave={onSave} />);
+    renderOpen(<Harness initialSettings={settingsWith({ imageModel: SUNBURST })} onSave={onSave} />);
     expect(imagePicker()).toHaveTextContent('GPT Image 2.6 Sunburst');
 
     await user.click(imagePicker());
@@ -163,18 +171,18 @@ describe('SettingsView: Image model row', () => {
   });
 
   it('names a saved image model the catalog dropped as one to re-pick', () => {
-    render(<Harness initialSettings={settingsWith({ imageModel: 'gpt-image-1-mini' })} onSave={onSave} />);
+    renderOpen(<Harness initialSettings={settingsWith({ imageModel: 'gpt-image-1-mini' })} onSave={onSave} />);
     expect(imagePicker()).toHaveTextContent(/legacy — re-select a model/);
   });
 
   it('says how to unlock an image model the wallet cannot pay for', () => {
-    render(<Harness initialSettings={settingsWith({}, { modelEnabled: { sonnet: true, [FLARE]: false, [SUNBURST]: false } })} onSave={onSave} />);
+    renderOpen(<Harness initialSettings={settingsWith({}, { modelEnabled: { sonnet: true, [FLARE]: false, [SUNBURST]: false } })} onSave={onSave} />);
     const row = imagePicker().closest('.grid.gap-1\\.5');
     expect(within(row).getByText(/GPT Image 2\.6 Flare needs credits/)).toBeInTheDocument();
   });
 
   it('points a user without MindsHub at it instead of an empty picker', () => {
-    render(<Harness
+    renderOpen(<Harness
       initialSettings={settingsWith({
         providers: [{ type: 'anthropic', apiKey: '***' }],
         providerTypeLabels: { anthropic: 'Anthropic' },
@@ -192,7 +200,7 @@ describe('SettingsView: Image model row', () => {
   it("points an org member at nothing: the org runs on its managed MindsHub, with no providers section", () => {
     setOrgMode(true);
     // Org mode stores no MindsHub key, so the card reads unconfigured.
-    render(<Harness
+    renderOpen(<Harness
       initialSettings={settingsWith({ providers: [] }, { imageModels: [], imageModelDefault: '' })}
       onSave={onSave}
     />);
@@ -203,19 +211,19 @@ describe('SettingsView: Image model row', () => {
 
   it('still offers the image picker in org mode when the catalog lists image models', () => {
     setOrgMode(true);
-    render(<Harness initialSettings={settingsWith({ providers: [] })} onSave={onSave} />);
+    renderOpen(<Harness initialSettings={settingsWith({ providers: [] })} onSave={onSave} />);
     expect(imagePicker()).toHaveTextContent('GPT Image 2.6 Flare');
   });
 
   it('hides the picker once a later MindsHub read lists no image models', () => {
     const held = settingsWith();
     const refreshed = { ...held, ...mergeRecommendedModels(held, { recommendedModels: { 'minds-cloud': ['sonnet'] }, imageModels: [] }) };
-    render(<Harness initialSettings={refreshed} onSave={onSave} />);
+    renderOpen(<Harness initialSettings={refreshed} onSave={onSave} />);
     expect(screen.queryByText('Image model')).toBeNull();
   });
 
   it('draws no row when MindsHub is connected but lists no image models', () => {
-    render(<Harness initialSettings={settingsWith({}, { imageModels: [], imageModelDefault: '' })} onSave={onSave} />);
+    renderOpen(<Harness initialSettings={settingsWith({}, { imageModels: [], imageModelDefault: '' })} onSave={onSave} />);
     expect(screen.queryByText('Image model')).toBeNull();
   });
 });

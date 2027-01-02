@@ -8,6 +8,8 @@
 // `inlineToHtml` / `htmlToInline` translate it for contentEditable.
 
 import { currentLocale, sharedTranslator } from '../../../lib/i18n';
+import { isTextBlock, LIST_TYPES, newId } from './blockIdentity';
+export { isTextBlock, isListBlock, LIST_TYPES, TEXT_TYPES, newId } from './blockIdentity';
 import { validateTheme } from './docTheme';
 
 const tr = sharedTranslator('docs');
@@ -20,26 +22,6 @@ const tr = sharedTranslator('docs');
  * @typedef {{ title: string, rev: number, updated_at?: string, tabs: DocTab[] }} Doc
  * @typedef {{ op: string, [field: string]: any }} DocOp
  */
-
-export const TEXT_TYPES = ['paragraph', 'heading', 'bullet', 'numbered', 'task', 'quote', 'callout'];
-export const LIST_TYPES = ['bullet', 'numbered', 'task'];
-
-const ALPHABET = 'abcdefghijklmnopqrstuvwxyz0123456789';
-
-/** A fresh id in the server's shape (`b_` + 8 chars), so the server keeps it. */
-export function newId(prefix = 'b_') {
-  let id = '';
-  // Six random bits per draw, kept only below 36, so every character is equally likely.
-  while (id.length < 8) {
-    for (const b of crypto.getRandomValues(new Uint8Array(16))) {
-      if ((b & 63) < ALPHABET.length) id += ALPHABET[b & 63];
-    }
-  }
-  return prefix + id.slice(0, 8);
-}
-
-export const isTextBlock = (b) => !!b && TEXT_TYPES.includes(b.type);
-export const isListBlock = (b) => !!b && LIST_TYPES.includes(b.type);
 
 // ─── Inline Markdown ⇄ HTML ─────────────────────────────────────────────
 
@@ -655,6 +637,7 @@ export function applyLocal(doc, ops, { tab: tabId } = {}) {
         if (next.type !== 'task') delete next.done;
         else next.done = !!next.done;
         if (next.type !== 'heading') delete next.level;
+        if (tab.blocks[i].type === 'callout' && next.type !== 'callout') delete next.title;
         if (next.type === 'callout' && !next.tone) next.tone = 'info';
         if (next.type === 'table') syncStatusOptions(next);
         mark(next);
@@ -864,6 +847,7 @@ export function undoStillApplies(doc, { ops, after }) {
   const then = blocksOf(after);
   const plain = (b) => b && Object.fromEntries(Object.entries(b).filter(([k]) => k !== 'v' && k !== 'by'));
   const asLeft = (id) => now.has(id) && sameValue(plain(now.get(id)), plain(then.get(id)));
+  const cell = (blocks, op) => blocks.get(op.table)?.rows?.find((r) => r.id === op.row)?.cells[op.col];
   const tabTitle = (d, id) => d.tabs.find((t) => t.id === id)?.title;
   // A tab the undo would remove still holds just what the write left in it,
   // so undoing "add a tab" never takes the agent's text written there since.
@@ -882,6 +866,9 @@ export function undoStillApplies(doc, { ops, after }) {
       case 'delete_tab': return tabAsLeft(op.tab);
       case 'add_tab': return tabTitle(doc, op.id) === undefined;
       case 'rename_tab': return tabTitle(doc, op.tab) === tabTitle(after, op.tab);
+      // Only what the undo would write counts: text typed beside it since stays.
+      case 'update': return now.has(op.id) && Object.keys(op.set).every((k) => sameValue(now.get(op.id)[k], then.get(op.id)?.[k]));
+      case 'update_cell': return cell(now, op) === cell(then, op);
       case 'rename_doc': return doc.title === after.title;
       // Another window may have changed the theme since; undoing would take that with it.
       case 'set_theme': return sameValue(doc.theme ?? null, after.theme ?? null);

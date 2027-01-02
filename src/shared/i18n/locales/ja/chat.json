@@ -288,6 +288,7 @@
       }
     },
     "reconnecting": "再接続しています",
+    "gettingUpdates": "最新の状況を取得しています",
     "reconnectIn": "タスクに接続できませんでした。{seconds, plural, other {#秒後}}に再試行します。",
     "reconnectNow": "今すぐ再試行",
     "nextSteps": {
@@ -421,6 +422,19 @@
       "handedBack": "返却済み — 再開しました",
       "stopped": "引き継ぎを停止しました",
       "ended": "引き継ぎが終了しました"
+    },
+    "rows": {
+      "length": "長さ",
+      "look": "見た目",
+      "shape": "形",
+      "sound": "サウンド",
+      "music": "音楽",
+      "voice": "音声",
+      "pace": "テンポ",
+      "language": "言語",
+      "quality": "品質",
+      "several": "{row}（1つ以上選択）",
+      "more": "その他のオプション"
     }
   },
   "codingTerminal": {
@@ -469,7 +483,8 @@
     "artifactBadge": "アーティファクト",
     "skillBadge": "スキル",
     "stepFailed": "失敗",
-    "stepRecovered": "エラーで終了"
+    "stepRecovered": "エラーで終了",
+    "sourcesCount": "{count, plural, other {#件のソース}}"
   },
   "phaseProgress": {
     "thinking": {
@@ -547,6 +562,28 @@
     "openStep": "ステップを開く",
     "ariaLabel": "{figure}、{state}",
     "popoverTitle": "{figure}の出典"
+  },
+  "evidence": {
+    "title": "根拠 · {count, plural, other {#件のソース}}",
+    "foundSoFar": "これまでの検索結果",
+    "cited": "引用",
+    "show": "根拠を表示",
+    "hide": "根拠を非表示",
+    "quote": "「{quote}」",
+    "open": "開く ↗",
+    "citationLabel": "ソース {n}：{site}",
+    "searching": "ウェブを検索中…",
+    "searchingFor": "「{query}」をウェブで検索中…",
+    "more": "+{count}件"
+  },
+  "sources": {
+    "summary": "ソース · {cited}件を引用 · ほか{more}件",
+    "summaryCited": "ソース · {cited}件を引用",
+    "summaryNone": "ソース · {count, plural, other {#件}}",
+    "alsoConsulted": "その他の参照先",
+    "show": "ソースを表示",
+    "hide": "ソースを非表示",
+    "stepMore": "+{count}"
   },
   "markdown": {
     "artifactLocalLinkTitle": "このファイルはアーティファクトのパネルにあります。そこから開くかダウンロードしてください",
@@ -804,6 +841,7 @@
   },
   "browser": {
     "close": "ブラウザを閉じる",
+    "resize": "ブラウザのサイズを変更",
     "shared": "ブラウザモード",
     "title": "ブラウザ",
     "unreachable": "ブラウザに接続できません",
@@ -852,6 +890,7 @@
     "done": "完了",
     "takeOver": "引き継ぐ",
     "newTab": "新しいタブ",
+    "closeTab": "{tab}を閉じる",
     "closedTitle": "このタスクのブラウザは閉じています",
     "closedDescription": "必要になると{agent}が再び開きます。",
     "squeezed": "ページを表示するにはウィンドウを大きくしてください",
@@ -900,6 +939,7 @@
       "thisTask": "このタスク",
       "held": "このブラウザはあなたが操作中です。返すとタブが表示されます。",
       "showing": "表示中",
+      "closeTab": "タブを閉じる（後で使えるよう保存）",
       "closeOthers": "{count, plural, other {ほかの#個のタブを閉じる（後で使えるよう保存）}}",
       "noneMine": "このタスクで開いているブラウザはありません。",
       "reopen": "{tab}を再度開く",
@@ -956,7 +996,13 @@
     "stopListening": "聞き取りを止めて通話を終了",
     "tapForUpdate": "タップすると進み具合を音声で伝えます",
     "activityStep": "現在: {step}",
-    "activityRequest": "対応中: {request}"
+    "activityRequest": "対応中: {request}",
+    "relayFallback": "ElevenLabs の音声が応答しないため、この通話は GPT-Live の音声で続けます。",
+    "librarySubtitle": "サンプルを聞いて、通話で使う音声を選んでください。",
+    "groupGptLive": "GPT-Live",
+    "groupElevenLabs": "ElevenLabs",
+    "moreVoices": "その他の音声…",
+    "relayFallbackFunds": "残高が少ないため、この通話は GPT-Live の音声で続けます。"
   },
   "connectorDraft": {
     "notSaved": "コネクタのテンプレート · 未保存",
@@ -1055,5 +1101,26 @@
     "tierAct": "画面で操作",
     "tierThink": "画面から回答",
     "tierAgent": "{agent} が担当"
+  },
+  "voices": {
+    "playSample": "{name} のサンプルを再生",
+    "stopSample": "{name} のサンプルを停止",
+    "sampleFailed": "サンプルを再生できませんでした",
+    "libraryTitle": "音声",
+    "librarySubtitle": "サンプルを聞いて選んでください。選んだ音声が既定になります。",
+    "search": "音声を検索",
+    "language": "言語",
+    "accent": "アクセント",
+    "gender": "性別",
+    "any": "すべて",
+    "loadFailed": "音声の一覧を読み込めませんでした。少し待ってからもう一度お試しください。",
+    "loading": "音声を読み込んでいます",
+    "none": "一致する音声がありません。",
+    "cancel": "キャンセル",
+    "use": "{name} を使う",
+    "choose": "音声を選択",
+    "more": "その他の音声",
+    "answer": "音声 {name}（{id}）を使う",
+    "previewUnavailable": "プレビューを利用できません"
   }
 }

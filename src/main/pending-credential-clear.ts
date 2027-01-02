@@ -18,9 +18,11 @@ import { diagnostic } from '../shared/diagnostics';
 
 import * as fs from 'fs';
 import * as path from 'path';
+import { readOwnTextFileSync, throwIfFileRefused, writePrivateFileSync } from './private-files';
 import {
   ORGS_DIR,
   accountDataHome,
+  isReachedThroughAnotherAccountsLink,
   listOrgSegments,
   orgStoreRoot,
   readAccountClaim,
@@ -47,6 +49,20 @@ const SERVER_IGNORES_FILE = '.server-ignores-pending-credentials';
 // The markers a sign-out wrote before any server had said whether it reads
 // them, one store root per line, kept until the next server answers.
 const UNCONFIRMED_CLEARS_FILE = '.pending-credential-clear-unconfirmed';
+
+/* What is at `entry`, by its own lstat, which follows no link at that name,
+ * or undefined where nothing is there or it can't be looked at, as existsSync
+ * answers false then. A link another account planted at one of these names,
+ * while an older build left the home open, leads where that account decides,
+ * as into its FUSE mount, whose daemon would answer a look through the link as
+ * it likes, or never, and so hang the main process at sign-out. */
+function entryAt(entry: string): fs.Stats | undefined {
+  try {
+    return fs.lstatSync(entry, { throwIfNoEntry: false });
+  } catch {
+    return undefined;
+  }
+}
 
 /** An account root and every organization store under it. */
 function accountStores(accountRoot: string): string[] {
@@ -81,7 +97,13 @@ function incumbentOwnsDefaultRoot(home: string): boolean {
  * An unknown server is marked anyway, through `markStoresForSignOut`, which
  * keeps the list so the first answer can take the markers back.
  * A store with no database is left out, as it holds no keys, except the
- * active one, whose sidecar may not have created it yet.
+ * active one, whose sidecar may not have created it yet. Any entry at the
+ * database's name counts, by its own lstat (`entryAt`), a link included, which
+ * is never followed: such a store is marked, the direction that clears more.
+ * None for an account root reached through a link another account owns, at
+ * `accounts` or at the root's own name (`isReachedThroughAnotherAccountsLink`):
+ * that account decides where it leads, so no store below it is the user's,
+ * and each look there would follow it.
  */
 export function storesToClearAtSignOut(
   home: string,
@@ -91,6 +113,7 @@ export function storesToClearAtSignOut(
 ): string[] {
   if (serverClears === false) return [];
   const accountRoot = accountDataHome(home, active);
+  if (isReachedThroughAnotherAccountsLink(home, accountRoot)) return [];
   let candidates: string[];
   if (active.kind !== 'unknown') {
     candidates = accountStores(accountRoot);
@@ -100,7 +123,7 @@ export function storesToClearAtSignOut(
     candidates = [orgStoreRoot(accountRoot, readActiveOrg(accountRoot))];
   }
 
-  const stores = candidates.filter((root) => fs.existsSync(path.join(root, STORE_DATABASE_FILE)));
+  const stores = candidates.filter((root) => entryAt(path.join(root, STORE_DATABASE_FILE)) !== undefined);
   const activeIsCandidate = activeStore !== null
     && (activeStore === accountRoot || path.dirname(activeStore) === path.join(accountRoot, ORGS_DIR));
   if (activeIsCandidate && !stores.includes(activeStore)) stores.push(activeStore);
@@ -120,15 +143,20 @@ const markSequences = new Map<string, number>();
  * anyway. Creating any other would read as a new partition.
  * Side effects: counts the mark, writes the marker files, and deletes the
  * pre-migration backup beside each store's database, which holds the keys
- * from before the clear.
+ * from before the clear. Each marker is a new 0600 file renamed over its name
+ * (`writePrivateFileSync`), so a link or a file another account planted at
+ * that name, while an older build left the store open, is replaced rather
+ * than written through.
  */
 export function markStoresForCredentialClear(stores: string[], activeStore: string | null): void {
   for (const root of stores) {
     const key = path.resolve(root);
     markSequences.set(key, (markSequences.get(key) ?? 0) + 1);
     try {
+      // Before the store is made, which would look it up in a refused home, as another account's FUSE mount.
+      throwIfFileRefused(path.join(root, PENDING_CLEAR_MARKER));
       if (root === activeStore) fs.mkdirSync(root, { recursive: true });
-      fs.writeFileSync(path.join(root, PENDING_CLEAR_MARKER), '', { encoding: 'utf-8', mode: 0o600 });
+      writePrivateFileSync(path.join(root, PENDING_CLEAR_MARKER), '');
     } catch (err) {
       diagnostic("main.pending-credential-clear", "WARNING", "logout_could_not_mark_a_store_for_its_credential_clear_s", '[logout] could not mark a store for its credential clear: %s', root, err);
     }
@@ -136,9 +164,11 @@ export function markStoresForCredentialClear(stores: string[], activeStore: stri
   }
 }
 
-/** Whether a store still has a clear pending. */
+/** Whether a store still has a clear pending: any entry at the marker's
+ *  name, by its own lstat (`entryAt`), a link included, which is never
+ *  followed. */
 export function hasPendingCredentialClear(storeRoot: string): boolean {
-  return fs.existsSync(path.join(storeRoot, PENDING_CLEAR_MARKER));
+  return entryAt(path.join(storeRoot, PENDING_CLEAR_MARKER)) !== undefined;
 }
 
 /** A store's marker, whether it exists, and how many times this app run has
@@ -156,13 +186,15 @@ export function credentialClearState(storeRoot: string): CredentialClearState {
  * Record whether the server this install just started reads markers.
  *
  * Args: `home` is the shared Cowork home; `clears` what its /health said.
- * Side effects: writes one of two files in `home` and removes the other. Best
- * effort: a lost write only means one sign-out falls back to the previous answer.
+ * Side effects: writes one of two files in `home`, as a new 0600 file renamed
+ * over its name (`writePrivateFileSync`), which never writes through a link
+ * another account planted there, and removes the other. Best effort: a lost
+ * write only means one sign-out falls back to the previous answer.
  */
 export function recordServerClearsPendingCredentials(home: string, clears: boolean): void {
   const [keep, drop] = clears ? [SERVER_CLEARS_FILE, SERVER_IGNORES_FILE] : [SERVER_IGNORES_FILE, SERVER_CLEARS_FILE];
   try {
-    fs.writeFileSync(path.join(home, keep), '', { encoding: 'utf-8', mode: 0o600 });
+    writePrivateFileSync(path.join(home, keep), '');
     fs.rmSync(path.join(home, drop), { force: true });
   } catch (err) {
     diagnostic("main.pending-credential-clear", "WARNING", "server_could_not_record_whether_the_backend_clears_a_pending_store", '[server] could not record whether the backend clears a pending store', err);
@@ -170,10 +202,13 @@ export function recordServerClearsPendingCredentials(home: string, clears: boole
 }
 
 /** Whether the server this install last started reads markers, as recorded on
- *  disk, or null when no server has ever answered. */
+ *  disk, or null when no server has ever answered. A record counts only as a
+ *  regular file, by its own lstat (`entryAt`), as `recordServerClearsPendingCredentials`
+ *  writes it: a link at either name is never followed, and reads as unknown,
+ *  so a sign-out still marks the stores and keeps their list. */
 export function installedServerClearsPendingCredentials(home: string): boolean | null {
-  if (fs.existsSync(path.join(home, SERVER_CLEARS_FILE))) return true;
-  if (fs.existsSync(path.join(home, SERVER_IGNORES_FILE))) return false;
+  if (entryAt(path.join(home, SERVER_CLEARS_FILE))?.isFile()) return true;
+  if (entryAt(path.join(home, SERVER_IGNORES_FILE))?.isFile()) return false;
   return null;
 }
 
@@ -183,15 +218,21 @@ export function installedServerClearsPendingCredentials(home: string): boolean |
  *
  * Args: `home` is the shared Cowork home; `stores` the roots to be marked.
  * Returns whether the list now holds them.
- * Side effects: appends to a file in `home`.
+ * Side effects: adds them to a file in `home`. The user's own list is read
+ * (`readOwnTextFileSync`, which reads one another account wrote, or a link to
+ * one, as none), and the merged list is a new 0600 file renamed over the name
+ * (`writePrivateFileSync`), so nothing is written through a link or into a
+ * file another account planted there. A list whose owner Cowork could not
+ * check (`OwnerUnread`) may be the user's own, so it stays as it is, and this
+ * returns false.
  */
 export function holdUnconfirmedClears(home: string, stores: string[]): boolean {
   if (stores.length === 0) return true;
   try {
-    fs.appendFileSync(path.join(home, UNCONFIRMED_CLEARS_FILE), stores.map((s) => `${s}\n`).join(''), {
-      encoding: 'utf-8',
-      mode: 0o600,
-    });
+    const file = path.join(home, UNCONFIRMED_CLEARS_FILE);
+    const held = readOwnTextFileSync(file) ?? '';
+    const separator = held === '' || held.endsWith('\n') ? '' : '\n';
+    writePrivateFileSync(file, `${held}${separator}${stores.map((s) => `${s}\n`).join('')}`);
     return true;
   } catch (err) {
     diagnostic("main.pending-credential-clear", "WARNING", "logout_could_not_record_the_stores_marked_before_the_backend_answered", '[logout] could not record the stores marked before the backend answered', err);
@@ -249,10 +290,14 @@ export function forgetServerClearsPendingCredentials(home: string): void {
  */
 export function settleUnconfirmedClears(home: string, clears: boolean): void {
   const file = path.join(home, UNCONFIRMED_CLEARS_FILE);
-  if (!fs.existsSync(file)) return;
+  // By its own lstat, which never follows a link at that name (`entryAt`).
+  if (entryAt(file) === undefined) return;
   try {
     if (!clears) {
-      const stores = fs.readFileSync(file, 'utf-8').split('\n').filter(Boolean);
+      /* A list another account wrote while an older build left the home open
+       * names no store of the user's (readOwnTextFileSync). One whose owner
+       * Cowork could not check throws, and stays, with its markers, for later. */
+      const stores = (readOwnTextFileSync(file) ?? '').split('\n').filter(Boolean);
       for (const root of stores) fs.rmSync(path.join(root, PENDING_CLEAR_MARKER), { force: true });
     }
     fs.rmSync(file, { force: true });

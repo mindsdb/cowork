@@ -16,7 +16,7 @@
  */
 
 /** GET /healthz's `api`. Bumped with any shape change, in anton's fixtures too. */
-export const BROWSER_HOST_API = 1;
+export const BROWSER_HOST_API = 2;
 
 /** A task's session id and a project key. anton's BrowserConfig and the renderer's
     Browser step use the same pattern. */
@@ -54,6 +54,12 @@ export const MAX_SAVED_TABS_PER_PROJECT = 100;
 /** Screenshots are scaled down to this width; `coords: "screenshot"` points
     scale back up by the same factor. The web pod uses the same width. */
 export const MAX_SCREENSHOT_WIDTH = 1024;
+
+/** An inspect fragment's size: at most this many characters of HTML, and this
+    many parents climbed above the target (inspect.json `limits`). The web pod
+    holds the same numbers. */
+export const FRAGMENT_CHARS = 2000;
+export const FRAGMENT_LEVELS = 4;
 
 /** A wait step's ceiling, and the hand-over reason's length cap: a longer
     reason gets 400, as on the web pod (anton cuts it at 300 before sending). */
@@ -101,6 +107,9 @@ export interface Control {
   since: number;
   seq: number;
   by: ControlBy;
+  /** Only on the hand-back a `changes_untouched` watch made: the page changed
+      while the person never acted. Any later change drops it. */
+  untouched?: true;
 }
 
 /** POST /sessions/{id}/control's answer: the control record, and whether
@@ -139,6 +148,8 @@ export interface PageElement {
   value?: string;
   /** A secret field (password, one-time code, card): its value is never sent. */
   value_hidden?: true;
+  /** A text field's picks shown beside it, in a field that takes several values. */
+  chosen?: string[];
   type?: 'password';
   checked?: boolean;
   disabled?: true;
@@ -238,11 +249,30 @@ export interface PageSnapshot {
   dialog?: PageDialog;
 }
 
+/** POST /sessions/{id}/inspect: a cleaned HTML fragment of one place on the
+    page. Each numbered node carries its number as `n`, and `elements` holds
+    its page list element, and only those. */
+export interface InspectAnswer {
+  url: string;
+  html: string;
+  elements: PageElement[];
+  truncated: boolean;
+}
+
+/** A stop on a slider's scale, with what the slider shows there when that was read. */
+export interface SliderStop {
+  value: number;
+  text?: string;
+}
+
 /** POST /sessions/{id}/action. */
 export interface ActionAnswer {
   ok: true;
   url: string;
   page?: PageSnapshot;
+  /** After a select that left a slider beside the value asked, not on it: the stop on the value's other side
+      next to the handle's, when the step read it. */
+  other_stop?: SliderStop;
 }
 
 export interface Tab {
@@ -510,6 +540,26 @@ export function parseStepRequest(body: unknown): Parsed<StepRequest> {
   return ok({ step: step.value, coords, includePage: body.include_page === true });
 }
 
+/** POST /sessions/{id}/inspect, checked: one target, an element or a point
+    (in page CSS pixels, or the latest screenshot's when `coords` is
+    "screenshot"). */
+export interface InspectRequest {
+  target: StepTarget;
+  coords: 'page' | 'screenshot';
+}
+
+export function parseInspectRequest(body: unknown): Parsed<InspectRequest> {
+  if (!isRecord(body)) return refuse('body must be a JSON object');
+  const coords = body.coords ?? 'page';
+  if (coords !== 'page' && coords !== 'screenshot') return refuse('coords must be "page" or "screenshot"');
+  const at = point(body);
+  if (at && body.element !== undefined) return refuse('inspect takes "element" or "x" and "y", not both');
+  if (at) return at.ok ? ok({ target: at.value, coords }) : at;
+  const element = elementId(body.element);
+  if (element === null) return refuse('inspect needs a positive integer "element" or "x" and "y"');
+  return ok({ target: { element }, coords });
+}
+
 /** POST /sessions. */
 export interface OpenSessionRequest {
   sessionId: string;
@@ -533,15 +583,17 @@ export type ControlRequest = { holder: 'human'; reason: string; waitFor?: WaitFo
 
 /** What a hand-over waits for, so the browser comes back by itself once the
     person did it: a checkbox, radio or switch checked, a field filled (its
-    value never read out), or the page changed. */
+    value never read out), or the page changed. `changes_untouched` comes back
+    only while the person has not acted since the hand-over; once they do,
+    only Done ends it. */
 export type WaitFor =
   | { element: number; state: 'checked' | 'filled' }
-  | { page: 'changes' };
+  | { page: 'changes' | 'changes_untouched' };
 
 export function parseWaitFor(value: unknown): WaitFor | null {
   if (!isRecord(value)) return null;
   const keys = Object.keys(value).sort().join(',');
-  if (keys === 'page') return value.page === 'changes' ? { page: 'changes' } : null;
+  if (keys === 'page') return value.page === 'changes' || value.page === 'changes_untouched' ? { page: value.page } : null;
   if (keys !== 'element,state') return null;
   const { element, state } = value;
   if (typeof element !== 'number' || !Number.isInteger(element) || element < 0) return null;
@@ -559,7 +611,7 @@ export function parseControlRequest(body: unknown): Parsed<ControlRequest> & { p
   }
   if (body.wait_for === undefined || body.wait_for === null) return ok({ holder: 'human', reason });
   const waitFor = parseWaitFor(body.wait_for);
-  if (!waitFor) return refuse('wait_for must be {"element": <id>, "state": "checked" | "filled"} or {"page": "changes"}');
+  if (!waitFor) return refuse('wait_for must be {"element": <id>, "state": "checked" | "filled"} or {"page": "changes" | "changes_untouched"}');
   return ok({ holder: 'human', reason, waitFor });
 }
 
@@ -722,6 +774,8 @@ export interface InAppBrowserBridge {
   forward(sessionId: string): Promise<void>;
   reload(sessionId: string): Promise<void>;
   activateTab(sessionId: string, tabId: string): Promise<void>;
+  /** The person closes a tab, whoever holds the browser. The last tab leaves a blank one. */
+  closeTab(sessionId: string, tabId: string): Promise<void>;
   takeOver(sessionId: string): Promise<void>;
   handBack(sessionId: string): Promise<void>;
   /** null cancels the sign-in prompt. */

@@ -15,7 +15,6 @@
       "appearance": "Apariencia",
       "branding": "Marca",
       "desktop": "Escritorio",
-      "channels": "Canales",
       "updates": "Actualizaciones",
       "backend": "Backend",
       "usage": "Uso",
@@ -325,7 +324,13 @@
       "planningSubtitle": "Se usa para razonar, orquestar y responder.",
       "codingSubtitle": "Se usa para generar código en el scratchpad.",
       "image": "Modelo de imagen",
-      "imageSubtitle": "Se usa para generar y editar imágenes."
+      "imageSubtitle": "Se usa para generar y editar imágenes.",
+      "video": "Modelo de video",
+      "videoSubtitle": "Se usa para generar clips de video.",
+      "music": "Modelo de música",
+      "musicSubtitle": "Se usa para la música generada en los vídeos.",
+      "voiceover": "Voz de locución",
+      "voiceoverSubtitle": "La voz predeterminada para las locuciones de vídeo."
     },
     "providerLabel": "Proveedor:",
     "modelLabel": "Modelo:",
@@ -363,7 +368,32 @@
     "modelBudgetReached": "{model} no puede ejecutarse porque se agotó un presupuesto que lo cubre.",
     "viewBudgets": "Ver presupuestos",
     "imageModelNeedsMindsHub": "La generación de imágenes funciona con MindsHub. Añádelo en Proveedores de LLM para elegir un modelo de imagen.",
-    "imageModelHint": "Elige el modelo que se usa para generar imágenes."
+    "imageModelHint": "Elige el modelo que se usa para generar imágenes.",
+    "video": {
+      "modelHint": "Elige el modelo que se usa para generar clips de video.",
+      "enabled": "Generación de video",
+      "reasons": {
+        "video_disabled": "La generación de video está desactivada para tu organización.",
+        "not_on_mindshub": "La generación de video funciona con MindsHub. Agrégalo en Proveedores de LLM para elegir un modelo de video.",
+        "no_video_model": "Todavía no hay ningún modelo de video disponible. Aparecerá aquí cuando MindsHub lo ofrezca.",
+        "zdr_restricted": "La generación de video está desactivada: tu organización exige retención cero de datos, y los modelos de video no la ofrecen.",
+        "zdr_unknown": "La generación de video no está disponible ahora: no se pudo comprobar la retención de datos cero. Vuelve a intentarlo en breve."
+      },
+      "costNote": "La generación se cobra por segundo de video y no está cubierta por la retención cero de datos.",
+      "tryIt": "Generar un clip"
+    },
+    "showMore": "Mostrar más",
+    "showLess": "Mostrar menos",
+    "zdrGenerationOff": "La generación de imágenes, vídeo, música y locución está desactivada porque tu organización usa retención de datos cero.",
+    "music": {
+      "enabled": "Generación de música",
+      "unavailable": "La música generada necesita MindsHub y no está disponible para esta cuenta.",
+      "modelHint": "El modelo que genera la música"
+    },
+    "voiceover": {
+      "automatic": "Se elige para cada vídeo",
+      "change": "Cambiar"
+    }
   },
   "memory": {
     "title": "Memoria",
@@ -566,7 +596,13 @@
     "voiceHelp": "Elige una para escucharla. {agent} dice una frase corta con cada voz nueva.",
     "zdrSubtitle": "Desactivado mientras la retención cero de datos esté activada.",
     "floatingTitle": "Mostrar widgets como ventanas flotantes",
-    "floatingHelp": "Los widgets de una llamada se abren en su propia ventana en el escritorio. Desactivado, solo se muestran en la app."
+    "floatingHelp": "Los widgets de una llamada se abren en su propia ventana en el escritorio. Desactivado, solo se muestran en la app.",
+    "change": "Cambiar",
+    "librarySubtitle": "Escucha una muestra y elige la voz de tus llamadas.",
+    "groups": {
+      "gptLive": "GPT-Live",
+      "elevenlabs": "ElevenLabs"
+    }
   },
   "zdrUnknownSubtitle": "No disponible en este momento. Vuelve a intentarlo en un momento."
 }

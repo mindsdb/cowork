@@ -23,7 +23,6 @@ vi.mock('../../../platform/host', () => ({
   getAccessToken: vi.fn(async () => ''),
 }));
 vi.mock('../../lib/analytics', () => ({ trackSettingsOpened: vi.fn(), trackSettingsSectionViewed: vi.fn(), trackSettingsChanged: vi.fn(), resetDeviceIdentity: vi.fn() }));
-vi.mock('../ChannelsView', () => ({ default: () => <div data-testid="channels-stub" /> }));
 
 import SettingsView from './SettingsView';
 import { transformSettingsRows } from '../../lib/settingsTransform';
@@ -197,7 +196,7 @@ describe('Agent settings outside a hosted organization (Desktop)', () => {
 
   it('still shows and keeps the configured own endpoint', async () => {
     const { container } = render(<Harness initial={stuckSettings()} onSave={vi.fn()} />);
-    expect(container.textContent).toMatch(/Provider:api\.openai\.com/);
+    expect(container.textContent).toMatch(/api\.openai\.com/);
     cleanup();
 
     const patch = await save(stuckSettings());

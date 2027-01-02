@@ -2,7 +2,8 @@
 // backend is not installed, release boot routing. Pulled out of app.ts so the
 // order can be tested. app.ts wires the real calls in.
 
-import fs from 'fs';
+import { updateEnvFile } from './dotenv-update';
+import { OwnerUnread } from './private-files';
 
 import { diagnostic } from '../shared/diagnostics';
 import type { TokenRefreshResult } from './minds-auth';
@@ -63,7 +64,7 @@ async function refreshStoredSession(deps: BootAuthDeps): Promise<void> {
     // Tokens are already cleared by refreshTokensOnly. The strip runs on
     // installed boots only: a not-installed boot leaves `.env` as it is,
     // because the OpenAI line may be the user's own key.
-    if (deps.antonInstalled) stripApiKeys(deps.getEnvPath());
+    if (deps.antonInstalled) await stripApiKeys(deps.getEnvPath());
   } else if (outcome.status === 'transient') {
     diagnostic("main.app", "WARNING", "auth_boot_token_refresh_failed_transiently_keeping_session_retry_scheduled", '[auth] boot token refresh failed transiently — keeping session, retry scheduled');
   } else if (outcome.status === 'handoff_pending') {
@@ -75,9 +76,13 @@ async function refreshStoredSession(deps: BootAuthDeps): Promise<void> {
 }
 
 /** Remove the OpenAI and MindsHub API key lines from `.env`, keeping the rest. */
-function stripApiKeys(envPath: string): void {
-  if (!fs.existsSync(envPath)) return;
-  const lines = fs.readFileSync(envPath, 'utf-8').split('\n')
-    .filter(l => !l.startsWith('ANTON_OPENAI_API_KEY=') && !l.startsWith('ANTON_MINDS_API_KEY='));
-  fs.writeFileSync(envPath, lines.join('\n'), 'utf-8');
+async function stripApiKeys(envPath: string): Promise<void> {
+  try {
+    await updateEnvFile(envPath, (existing) => existing === null ? null : existing.split('\n')
+      .filter(line => !line.startsWith('ANTON_OPENAI_API_KEY=') && !line.startsWith('ANTON_MINDS_API_KEY='))
+      .join('\n'));
+  } catch (err) {
+    if (!(err instanceof OwnerUnread)) throw err;
+    diagnostic("main.app", "WARNING", "auth_left_stale_credentials_in_a_dotenv_whose_owner_it_could_not_check", '[auth] left the dotenv as it is: Cowork could not check who owns it', err);
+  }
 }

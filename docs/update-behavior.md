@@ -525,6 +525,8 @@ Each delete and the rename get several seconds of retries against file locks on 
 
 **When it is deleted.** A restore leaves no copy behind, because the copy becomes the database. A start that succeeds deletes it, unless the updater holds it across its start of a new build. The updater deletes it once it accepts the build, which is after the auth probe passes. A sign-out deletes it beside every store it marks, so a copy of the cleared keys does not survive. cowork-server deletes a backup older than its own process at a start with nothing pending. Nothing deletes a backup while `<db>.pre-migration.restoring` exists. A backup the app fails to delete costs disk space only, because a later start restores only a copy written during that start.
 
+**A store the app may not look into.** Before each restore, each read of the copy at spawn and each deletion, the app asks of every name it uses beside the database, and of the marker a restore writes again, whether Cowork may look it up (`refusalOfFileAt` in `src/main/private-files.ts`). On Linux it may not at or below the top of a FUSE mount another account made, whose daemon would answer each lookup there, or while the mount table can't be read. On any system it may not in a home this launch refused. There the app looks nothing up: a restore fails as `inspect`, so a spawn it guards does not happen, a start whose copy it could not read neither restores nor deletes it, and a deletion fails and leaves the backup.
+
 **What it does not cover.**
 
 - The restore puts back `cowork.db` only. Files a newer build wrote after migrating, such as skills or memory layouts, stay as it left them.

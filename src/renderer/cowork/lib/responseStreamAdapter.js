@@ -5,6 +5,7 @@ import { browserStep, withBrowserStep } from './browserSession';
 import { BROWSER_ACTION_BADGE, BROWSER_TOOL, browserActionLabel, browserActionStep } from './browserSteps';
 import { parseFigureSources } from './figureSources';
 import { parseServedModels } from './servedModels';
+import { addStepSources, isStepSourcesEvent, parseStepSources, parseWebSources } from './webSources';
 import { GENERATE_IMAGE_TOOL, generatedImagesFromEvent } from './generatedImage';
 import i18n from '../../lib/i18n';
 
@@ -44,12 +45,18 @@ const TOKEN_CAP_CODES = new Set([
 //                                 it, `.cleared` takes it off screen. Never
 //                                 persisted, so only a live turn has one.
 //   response.browser_session_opened — the agent opened the person's
-//                                 browser; carries `session_id` only → one
+//                                 browser; carries `session_id` and, when the
+//                                 agent asks to open the pane, `show` → one
 //                                 Browser step per session
 //   response.artifact_created   — an artifact this turn produced (any type);
 //                                 carries an `artifact` payload → one card
 //   response.figure_sources     — where each figure in the final answer came
 //                                 from; sent once, before response.completed
+//   response.web_sources        — the web search the answer rests on (query,
+//                                 timing, route, numbered sources the answer
+//                                 cites as [n]); sent once, before the answer.
+//                                 With origin "agent_step": the sources one of
+//                                 the agent's steps found, added to the turn
 //   thought.tool_call.result    — (under response.in_progress) a tool's own
 //                                 result, today only generate_image's: the
 //                                 image it wrote → one inline `Image` step
@@ -171,6 +178,22 @@ export function initialStreamState() {
     /** Which model answered a reply on a router, off `response.served_models`
      *  (lib/servedModels). Null when the turn sent none. */
     servedModels: null,
+    /** The web search the turn's answer rests on, off `response.web_sources`
+     *  (lib/webSources): `{ query, searchMs, route, sources }`. The answer
+     *  cites a source as [n]; which ones it has cited is read from the answer
+     *  text (citedSourceNumbers). Null when the turn sent none: no search, or
+     *  a server that predates the event. */
+    webSources: null,
+    /** The server is still searching the web for this turn: its searching
+     *  step (`thought.progress`, phase `web_search`), `{ query, startedAt }`.
+     *  The evidence panel shows it as its searching line. Cleared when the
+     *  sources arrive, when the answer starts without them, or at the end. */
+    webSearching: null,
+    /** The sources the agent's steps found, off `response.web_sources`
+     *  updates with `origin: "agent_step"` (lib/webSources StepSources):
+     *  numbered turn-wide, each listed under the step that found it. Null
+     *  when no step searched. */
+    stepSources: null,
     /** The answer the server saved, off `response.completed`: every round's
      *  text, narration before a tool call included, where `bodyText` keeps
      *  only what came after the last tool call plus any restored answer.
@@ -443,6 +466,8 @@ function promoteToAnswer(state) {
     ...state,
     bodyIsAnswer: true,
     steps: withoutLiveNote(state.steps),
+    // An answer that starts without sources has no search left to show.
+    webSearching: null,
     firstTake: CLEARED_TAKE,
     takeBeforeAnswer: shown ? state.firstTake : null,
   };
@@ -629,6 +654,7 @@ export function reduceStream(state, event, now = Date.now, { replay = false } = 
       currentThought: null,
       firstTake: CLEARED_TAKE,
       assistantMessageId: event.assistant_message_id ?? state.assistantMessageId,
+      webSearching: null,
       incompleteReason: event.response?.status === 'incomplete'
         ? (event.response.incomplete_details?.reason || null)
         : null,
@@ -648,6 +674,7 @@ export function reduceStream(state, event, now = Date.now, { replay = false } = 
       endedAt: eventTs,
       currentThought: null,
       firstTake: CLEARED_TAKE,
+      webSearching: null,
       incompleteReason: 'user_stopped',
     };
   }
@@ -705,6 +732,7 @@ export function reduceStream(state, event, now = Date.now, { replay = false } = 
       // Stable wire code (e.g. 'token_limit') so the renderer can show a
       // richer affordance — the out-of-credits card — instead of plain text.
       errorCode: event.code || null,
+      webSearching: null,
       currentThought: null,
       firstTake: CLEARED_TAKE,
       // Present only when a partial assistant row was persisted before the
@@ -1044,6 +1072,29 @@ export function reduceStream(state, event, now = Date.now, { replay = false } = 
   if (type === 'response.served_models') {
     const servedModels = parseServedModels(event);
     return servedModels ? { ...state, servedModels } : state;
+  }
+
+  /* The web search the answer rests on (ENG-6076), shown as evidence above
+     it. Sent once the turn is routed; a later one (the direct answer handed
+     the turn to the agent) replaces it. Replayed from the saved events. */
+  if (type === 'response.web_sources' && isStepSourcesEvent(event)) {
+    const update = parseStepSources(event);
+    if (!update) return state;
+    // A null tool_use_id belongs to the latest running step.
+    let key = update.toolUseId ? `tool:${update.toolUseId}` : null;
+    if (!key) {
+      const running = [...state.steps].reverse().find((step) => step.status === 'in_progress') || state.steps.at(-1);
+      key = running ? `step:${running.id}` : 'turn';
+    }
+    return { ...state, stepSources: addStepSources(state.stepSources, update, key) };
+  }
+  if (type === 'response.web_sources') {
+    const parsed = parseWebSources(event);
+    if (!parsed) return state;
+    // A resend (the icons arrived, or the route changed) replaces the sources
+    // but keeps the turn's key, so the panel keeps what the person chose.
+    const webSources = { ...parsed, turnKey: state.webSources?.turnKey ?? {} };
+    return { ...state, webSources, webSearching: null };
   }
 
   // ── thought.* sub-events live under response.in_progress ──────────
@@ -1472,6 +1523,15 @@ export function reduceStream(state, event, now = Date.now, { replay = false } = 
         }
         return { ...state, steps };
       }
+    }
+
+    /* The server is searching the web before the answer (ENG-6076): the
+       evidence panel's searching line, until the sources arrive. Not a step:
+       the panel stands for the search. */
+    if (phase === 'web_search') {
+      if (state.webSources || state.bodyIsAnswer || state.status === 'done' || state.status === 'error') return state;
+      const query = typeof event.query === 'string' ? event.query.trim() : '';
+      return { ...state, webSearching: { query, startedAt: state.webSearching?.startedAt ?? eventTs } };
     }
 
     // anton is deliberately idle, waiting out a velocity rate-limit before

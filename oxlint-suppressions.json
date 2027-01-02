@@ -180,7 +180,7 @@
       "count": 1
     }
   },
-  "src/renderer/cowork/components/artifact/ViewerModeRail.jsx": {
+  "src/renderer/cowork/components/artifact/ViewerModeRail.tsx": {
     "jsx-a11y/interactive-supports-focus": {
       "count": 1
     }
@@ -226,7 +226,7 @@
       "count": 1
     }
   },
-  "src/renderer/cowork/components/browser/BrowserFrame.jsx": {
+  "src/renderer/cowork/components/browser/BrowserFrame.tsx": {
     "jsx-a11y/no-static-element-interactions": {
       "count": 1
     }
