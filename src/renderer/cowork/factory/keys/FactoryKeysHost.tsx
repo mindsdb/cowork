@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { isCoordinatorRequest, remindedWorkItemIds, waitsWithReminder } from '../../../../shared/factory-notifications';
+import { waitsInQueue } from '../../../../shared/factory-queued-start';
 import { focusAsk, focusAskOnceMounted } from '../asks/focusAsk';
 import { isAgentQuestion, isPageQuestion, isWorkItemCard, type FactoryAsk } from '../asks/types';
 import { canMoveWorkItem, canRemindWorkItem, compareAsks } from '../inbox/inboxModel';
@@ -95,9 +96,10 @@ export function FactoryKeysHost({ inbox, pageVisible = false, coordinatorVisible
       } else if (key === 'a') {
         const snapshot = inbox.load.snapshot;
         if (!snapshot) return;
-        /* An ask on a work item reminded later waits with it, as the open-ask count leaves it out. */
+        /* An ask on a work item reminded later waits with it, and one whose queued Start waits by itself asks
+           nothing yet, as the open-ask count leaves both out. */
         const reminded = remindedWorkItemIds(snapshot.work_items, Date.now());
-        const waiting = snapshot.open_asks.filter(ask => ask.state === 'open' && !waitsWithReminder(ask, reminded)).sort(compareAsks);
+        const waiting = snapshot.open_asks.filter(ask => ask.state === 'open' && !waitsInQueue(ask) && !waitsWithReminder(ask, reminded)).sort(compareAsks);
         /* Where an ask is answered off the view: its work item's page, or a
            coordinator's request on its Chat. */
         const opens = (ask: FactoryAsk) => isCoordinatorRequest(ask, snapshot.sessions) || (isWorkItemCard(ask) && (ask.work_item_id

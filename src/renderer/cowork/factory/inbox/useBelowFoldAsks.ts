@@ -1,7 +1,12 @@
 import { useCallback, useLayoutEffect, useMemo, useState, type RefObject } from 'react';
+import { waitsInQueue } from '../../../../shared/factory-queued-start';
 import { askProjectionKey } from '../asks/types';
 import { everyAsk, type InboxEntry } from './inboxModel';
 import type { FactoryInbox } from './useFactoryInbox';
+
+/* An ask whose queued Start waits by itself is no opening, so it counts as new
+   again once it needs the user. */
+const openingKeys = (entry: InboxEntry) => everyAsk(entry).filter(ask => !waitsInQueue(ask)).map(askProjectionKey);
 
 /** The controller stays mounted while the sidebar is collapsed or the drawer is closed. */
 export function useBelowFoldAsks(store: string, epoch: number | undefined, entries: InboxEntry[]) {
@@ -11,9 +16,8 @@ export function useBelowFoldAsks(store: string, epoch: number | undefined, entri
      so its asks don't count as new until then. A session's ask counts wherever
      its work item stands, since the session has a Needs you row of its own. */
   const needsYou = useMemo(() => entries.filter(entry => entry.standing === 'needs_you' || entry.sessions.some(session => session.asks.length > 0)), [entries]);
-  const openings = useMemo(() => new Set(needsYou.flatMap(entry => everyAsk(entry).map(askProjectionKey))), [needsYou]);
-  const away = useMemo(() => new Set(needsYou.filter(entry => entry.remindedUntil)
-    .flatMap(entry => everyAsk(entry).map(askProjectionKey))), [needsYou]);
+  const openings = useMemo(() => new Set(needsYou.flatMap(openingKeys)), [needsYou]);
+  const away = useMemo(() => new Set(needsYou.filter(entry => entry.remindedUntil).flatMap(openingKeys)), [needsYou]);
   const [tracked, setTracked] = useState<{ store: string; epoch: number; openings: Set<string>; pending: Set<string> }>();
   /* The openings follow the entries during render, React's pattern for state
      that follows a prop. An opening that is new in this store and epoch stays

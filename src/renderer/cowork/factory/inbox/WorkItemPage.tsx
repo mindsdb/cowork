@@ -65,6 +65,7 @@
  */
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { WorkItemTab } from '../../../../shared/factory-workspace';
+import { waitsInQueue } from '../../../../shared/factory-queued-start';
 import { Bell } from 'lucide-react';
 import type { MenuItem } from '../../components/ui/Menu';
 import { useTranslation } from '../../../lib/i18n';
@@ -509,7 +510,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
       <StateDot state={STANDING_DOTS[standing]} />{retainedLabel(t, entry) ?? t(standingWordsKey(standing))}
     </span>}
   </>;
-  const openAsks = everyAsk(entry).length;
+  const openAsks = everyAsk(entry).filter(ask => !waitsInQueue(ask)).length;
   const details: [string, ReactNode][] = [
     [t('fields.id'), <CopyValue key={item.id} value={item.id} />],
     [t('fields.sources'), item.sources.length > 0 && <Lines items={item.sources.map(source =>

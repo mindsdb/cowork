@@ -72,6 +72,19 @@ describe('WorktreeCheck', () => {
     expect(screen.queryByRole('button', { name: 'End agent' })).toBeNull();
   });
 
+  it('says what a Start that queues does in place of asking to wait, and nothing beside a queue', () => {
+    const offer = 'Build is still working in this folder. Review starts when Build is idle.';
+    const view = render(<WorktreeCheck call={{ kind: 'ok', value: PREVIEW }} agent="Review" busyLine={offer} onHolderEnded={vi.fn()} />);
+    expect(screen.getByText(offer)).not.toHaveAttribute('data-level');
+    expect(screen.queryByText(/Start when it’s idle/)).toBeNull();
+    view.rerender(<WorktreeCheck call={{ kind: 'ok', value: { ...PREVIEW, ...CODEX_HOLDER } }} agent="Review" busyLine={null} onHolderEnded={vi.fn()} />);
+    expect(view.container.querySelector('.factory-launch-checks__check')).toBeNull();
+    /* An idle holder still reads as it does for any Start. */
+    view.rerender(<WorktreeCheck call={{ kind: 'ok', value: { ...PREVIEW, holder_busy: false } }} agent="Review" busyLine={offer} onHolderEnded={vi.fn()} />);
+    expect(screen.queryByText(offer)).toBeNull();
+    expect(view.container.querySelector('.factory-launch-checks__check')).not.toBeNull();
+  });
+
   it("gives a Codex holder its own line with End agent, and reads the folder again once it ended", async () => {
     const onHolderEnded = preview({ ...PREVIEW, ...CODEX_HOLDER });
     const line = screen.getByText('build-12’s Codex runs in its terminal. End it to start Review here.');

@@ -182,6 +182,10 @@ export interface WorktreeOpening {
   work_item_id: string;
   flow_agent: WriterRole;
   part_label?: string;
+  /* The user's Start takes the folder from an agent whose turn ended and left
+     a task running, which the start ends. That agent then reads free. Sent
+     only to a sidecar that serves QUEUED_START_MARKER. */
+  take_background?: true;
 }
 
 /* Why a busy holder never turns idle on its own. Mirrors HolderReason in
@@ -295,6 +299,8 @@ export interface WorktreeTarget {
   readonly flowAgent: WriterRole;
   readonly expectedHolder: string | null;
   readonly partLabel?: string;
+  /* WorktreeOpening's take_background, which the prepare sends too. */
+  readonly takeBackground?: true;
 }
 
 /* The writer's folder a Start names to desktop main: the folder's holder as
@@ -303,7 +309,7 @@ export interface WorktreeTarget {
 export function startWorktreeTarget(opening: WorktreeOpening, preview: WorktreePreview): WorktreeTarget | undefined {
   return preview.holder_session_id || opening.part_label
     ? { workItemId: opening.work_item_id, flowAgent: opening.flow_agent, expectedHolder: preview.holder_session_id,
-      ...(opening.part_label && { partLabel: opening.part_label }) }
+      ...(opening.part_label && { partLabel: opening.part_label }), ...(opening.take_background && { takeBackground: true }) }
     : undefined;
 }
 

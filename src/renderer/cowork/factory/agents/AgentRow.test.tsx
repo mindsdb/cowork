@@ -417,7 +417,7 @@ describe('an Agents row', () => {
       [{ group: 'working', state: 'working', line_code: 'working' }, 'Working', 'working'],
       [{ group: 'working', state: 'stopping', line_code: 'stopping_wrap_up', action_code: 'stop_now' }, 'Pausing', 'pausing'],
       [{ group: 'stopped', state: 'stopped', line_code: 'stopped_wrote_note' }, 'Paused', 'paused'],
-      [{ group: 'idle', state: 'idle', line_code: 'idle' }, 'Stopped', 'stopped'],
+      [{ group: 'idle', state: 'idle', line_code: 'idle' }, 'Idle', 'idle'],
       [{ group: 'stopped', state: 'stopped', line_code: 'stopped' }, 'Stopped', 'stopped'],
       [{ group: 'stopped', state: 'failed', line_code: 'failed' }, 'Stopped', 'stopped', 'failed'],
       [{ group: 'ended', state: 'done', line_code: 'done' }, 'Done', 'done'],
@@ -575,7 +575,7 @@ describe('an Agents row', () => {
     expect(within(rowEl('a1')).getByText('Anton · Sonnet 5.5')).toBeVisible();
     expect(within(rowEl('a1')).getByText('Anton · Sonnet 5.5')).not.toHaveAttribute('title');
     expect(rowEl('a1')).not.toHaveTextContent('Medium');
-    expect(stateOf('a1')).toEqual(['Stopped', '3 h']);
+    expect(stateOf('a1')).toEqual(['Idle', '3 h']);
   });
 
   it("names an Anton agent's MindsHub model by the name Cowork's composer gives it", () => {

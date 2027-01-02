@@ -265,6 +265,29 @@ describe('while the next agent starts', () => {
   });
 });
 
+/* A Start clicked while the current agent works can queue behind it, so its
+   checks name no new stage. */
+describe('while the click’s checks run beside an agent in its turn', () => {
+  const working = agent('plan-1', ID, { flow_agent: 'start_work', name: 'Plan', group: 'working', state: 'working', line_code: 'working' });
+
+  it('keeps the working agent’s stage until the start asks the sidecar', () => {
+    render(<Page asks={[next]} current={working} />);
+    const before = words()?.textContent;
+    expect(before).toMatch(/^Plan·/);
+    const started = begin();
+    expect(words()).toHaveTextContent(before!);
+    act(() => started.ended());
+    expect(words()).toHaveTextContent(before!);
+  });
+
+  it('shows the new stage once the start asked, as when it takes no folder', () => {
+    render(<Page asks={[next]} current={working} />);
+    const started = begin();
+    act(() => started.asks());
+    expect(words()).toHaveTextContent(/^Build·Working/);
+  });
+});
+
 describe('while a work item’s first agent makes its branch', () => {
   const first = ask('first', { kind: 'next_agent', work_item_id: ID, opened_seq: 3, summary: 'Fix the PR.', handoff: null,
     proposal: { flow_agent: 'review', work_kind: 'pr_fix', harness: 'claude_code', ...PICK, start_line: 'Fix it.', proposed_by_session_id: null, proposed_by_name: null } });

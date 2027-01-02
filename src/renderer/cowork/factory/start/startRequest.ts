@@ -10,6 +10,7 @@ import { sharedTranslator } from '../../../lib/i18n';
 import { parseRefusalBody, readRefusalObject } from '../../lib/httpRefusal';
 import { validStartPrefill, type ResolvedStartPrefill } from './firstStart';
 import { showStartedRows } from './startedRows';
+import type { HeldBy } from './startRecord';
 import { parseStartedRows } from '../inbox/inboxModel';
 import { diagnostic } from '../../../../shared/diagnostics';
 
@@ -18,6 +19,12 @@ const LOGGER = 'renderer.factory';
 const t = sharedTranslator('factory');
 
 export class StartRequestError extends Error {}
+
+/* A Start that its own read of the folder stopped before it asked the
+   sidecar. `held` is what its start record says (heldAnswer). */
+export class StartHeld extends StartRequestError {
+  constructor(message: string, readonly held: HeldBy) { super(message); }
+}
 
 /* The refusals of the to-do a Start request names as `work_item_id`, each of
    which a retry with it repeats: the to-do already started or closed, it is

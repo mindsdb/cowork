@@ -112,6 +112,21 @@ describe('the rows of open asks', () => {
     expect(declarations(asks, '.factory-ask-rows__list > * + *').get('border-top')).toBe('1px solid var(--surface-3)');
   });
 
+  /* WI-Queue-Waiting, WI-Queue-Stopped and WI-Queue-Task: at the narrowest
+     width the words give way, and Start, Cancel and Details keep theirs. */
+  it("keeps a queued Start's buttons whole, and shrinks or wraps its words", () => {
+    expect(declarations(asks, '.factory-ask-row .btn').get('flex')).toBe('none');
+    const words = declarations(asks, '.factory-ask-row__text');
+    expect(['min-width', 'overflow', 'text-overflow'].map(property => words.get(property))).toEqual(['0', 'hidden', 'ellipsis']);
+    const kind = declarations(asks, '.factory-ask-row[data-queue] .factory-ask-row__kind');
+    expect(['width', 'min-width', 'max-width'].map(property => kind.get(property))).toEqual(['auto', '64px', '100%']);
+    const supplement = declarations(asks, '.factory-ask-row__supplement');
+    expect(['flex', 'min-width', 'overflow-wrap'].map(property => supplement.get(property))).toEqual(['0 0 100%', '0', 'anywhere']);
+    const next = declarations(asks, '.factory-ask-row__queue');
+    expect(next.get('min-width')).toBe('0');
+    expect(next.has('white-space')).toBe(false);
+  });
+
   it("draws a sign-off's and a Send back's kind in the waiting text color, and every other kind muted", () => {
     expect(declarations(asks, '.factory-ask-row__kind').get('color')).toBe('var(--ink-3)');
     expect(declarations(asks, '.factory-ask-row[data-factory-ask-kind="sign_off"]:not([data-tone="error"]) .factory-ask-row__kind').get('color'))

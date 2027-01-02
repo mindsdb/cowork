@@ -70,7 +70,7 @@
 
 /* Working in the boards' light cyan (`.wk`, #67E8F9 in Normal Dark), the
    Ultracode ink, as the Inbox's New mark draws it (new-and-reminded.css). */
-.factory-stage-row[data-state="working"] .factory-stage-row__state {
+.factory-stage-row:is([data-state="working"], [data-state="finishing"]) .factory-stage-row__state {
   color: var(--factory-ultracode-ink);
 }
 

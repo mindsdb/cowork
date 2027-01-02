@@ -134,6 +134,7 @@ describe('factoryLaunchBridge', () => {
     await bridge.launch('ask_1', undefined, options);
     await bridge.heldSetup('ask_1');
     await bridge.runningStarts?.();
+    await bridge.cancelQueuedStart?.('ask_1', '2026-12-30T15:04:05Z');
     const target = { workItemId: '00000012-0000-4000-8000-000000000012', flowAgent: 'build' as const, name: 'jdoe/wi-12-fix' };
     await bridge.checkBranch(target);
     await bridge.setVisible('s1', false);
@@ -168,6 +169,7 @@ describe('factoryLaunchBridge', () => {
       [IPC.FACTORY_LAUNCH, 'ask_1', undefined, options],
       [IPC.FACTORY_HELD_SETUP, 'ask_1'],
       [IPC.FACTORY_RUNNING_STARTS],
+      [IPC.FACTORY_QUEUED_START_CANCEL, 'ask_1', '2026-12-30T15:04:05Z'],
       [IPC.FACTORY_BRANCH_CHECK, target],
       [IPC.FACTORY_TERMINAL_VISIBILITY, 's1', false],
       [IPC.FACTORY_END_AGENT, 's1', ['ask_1', 'ask_2']],
@@ -195,7 +197,8 @@ describe('factoryLaunchBridge', () => {
     const onData = vi.fn();
     const onExit = vi.fn();
     const onOpened = vi.fn();
-    const unsubscribe = [bridge.onData(onData), bridge.onExit(onExit), bridge.onOpened(onOpened)];
+    const onQueuedStart = vi.fn();
+    const unsubscribe = [bridge.onData(onData), bridge.onExit(onExit), bridge.onOpened(onOpened), bridge.onQueuedStart?.(onQueuedStart)];
     const push = (channel: string, ...args: unknown[]) => {
       for (const listener of ipc.listeners.get(channel) ?? []) listener({} as IpcRendererEvent, ...args);
     };
@@ -204,12 +207,15 @@ describe('factoryLaunchBridge', () => {
     push(IPC.FACTORY_TERMINAL_EXIT, 's1', 0);
     push(IPC.FACTORY_TERMINAL_EXIT, 's2', 137, true);
     push(IPC.FACTORY_AGENT_OPENED, { sessionId: 's1' });
-    for (const stop of unsubscribe) stop();
+    push(IPC.FACTORY_QUEUED_START_CHANGED, { askId: 'ask_1', phase: 'began', refusal: null });
+    for (const stop of unsubscribe) stop?.();
     push(IPC.FACTORY_TERMINAL_DATA, 's1', { seq: 2, data: 'gone' });
+    push(IPC.FACTORY_QUEUED_START_CHANGED, { askId: 'ask_1', phase: 'ended', refusal: null });
 
     expect(onData.mock.calls).toEqual([['s1', { seq: 1, data: 'hi' }]]);
     expect(onExit.mock.calls).toEqual([['s1', 0], ['s2', 137, true]]);
     expect(onOpened.mock.calls).toEqual([[{ sessionId: 's1' }]]);
+    expect(onQueuedStart.mock.calls).toEqual([[{ askId: 'ask_1', phase: 'began', refusal: null }]]);
     expect(ipc.listeners.get(IPC.FACTORY_TERMINAL_DATA)?.size).toBe(0);
   });
 

@@ -1,5 +1,8 @@
 import { isNoRepositoryReason, type BranchBlockedError, type BranchFailures, type BranchRefusal, type BranchRepositoryState } from '../../../../shared/factory-branch';
+import { GO_REFUSALS, isOneOf } from '../../../../shared/factory-contract';
+import type { QueuedStartHold } from '../../../../shared/factory-queued-start';
 import { repositoryName } from '../asks/repositoryName';
+import { ASK_REOPEN_REASONS } from '../asks/types';
 import { heldChecksLine, launchRefusalLine, type LaunchHarness } from '../launch/LaunchChecks';
 import { needsRepositories, startWaits, type StartEnd } from './handoffStart';
 import type { AnswerRefusedWhy, HeldBy } from './startRecord';
@@ -105,6 +108,38 @@ export function branchRefusalLine(refusal: BranchRefusal, t: Translate): string 
 export function startEndLine(end: StartEnd, agent: string, harness: LaunchHarness, t: Translate): string {
   if (end.kind === 'held') return (startWaits(end) ? waitingLine(end.held, agent, t) : null) ?? heldLine(end.held, agent, t);
   return end.refusal.code === 'branch_refused' ? branchRefusalLine(end.refusal.refusal, t) : launchRefusalLine(end.refusal, agent, harness, t);
+}
+
+/* A branch refusal of a queued Start, whose hold names the error alone. The
+   branch line of the ask's Details names the repository. */
+function branchHoldLine(error: string | null, t: Translate): string {
+  if (error === 'no_repository_selected') return t(SELECT_REPOSITORY);
+  if (isNoRepositoryReason(error)) return t('branch.noRepository.title');
+  if (error === 'ask_changed' || error === 'auto_declined') return t('startBox.proposalChanged');
+  return t(OTHER_LINES[error as BranchRefusal['error']] ?? 'branch.unanswered');
+}
+
+/** Why desktop main started no agent for a queued Start, in the words a
+ * direct Start's refusal shows. The hold keeps the refusal's codes and its
+ * checks, so a refusal whose words name a folder, a skill or MindsHub's own
+ * reason takes its general line. */
+export function queueHoldLine(hold: QueuedStartHold, agent: string, harness: LaunchHarness, t: Translate): string {
+  if (hold.checks.length > 0) return heldChecksLine(hold.checks, agent, t);
+  switch (hold.code) {
+    case 'branch_refused': return branchHoldLine(hold.reason, t);
+    case 'start_answer_refused': return t('startBox.proposalChanged');
+    case 'go_refused':
+      if (hold.go === 'skill_missing' || hold.go === 'skill_cycle') return t('agentStart.held.skillsRefused', { agent });
+      return isOneOf(GO_REFUSALS, hold.go) ? launchRefusalLine({ code: 'go_refused', go: hold.go }, agent, harness, t) : t('startBox.answerFailed');
+    case 'launch_failed':
+      return isOneOf(ASK_REOPEN_REASONS, hold.reason) ? launchRefusalLine({ code: 'launch_failed', reason: hold.reason }, agent, harness, t)
+        : t('startBox.answerFailed');
+    case 'checks':
+    case 'spawn_checks':
+    case 'mindshub_unavailable':
+    case 'library_folder_overlaps_config': return t('startBox.answerFailed');
+    default: return t(`launch.refusals.${hold.code}`, { agent });
+  }
 }
 
 /** Whether the button beside the words of `end` reads Start and not Retry:

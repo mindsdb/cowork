@@ -327,6 +327,7 @@
   "workStates": {
     "needs_you": "対応が必要",
     "working": "作業中",
+    "finishing": "仕上げ中",
     "stopped": "停止済み",
     "done": "完了",
     "idle": "アイドル",
@@ -356,6 +357,8 @@
       "done": "{agent}: 完了",
       "needs_you": "{agent}: 対応が必要",
       "working": "{agent}: 作業中",
+      "finishing": "{agent}: 仕上げ中",
+      "idle": "{agent}: アイドル",
       "stopped": "{agent}: 停止済み",
       "sent_back": "{agent}: 差し戻し",
       "not_started": "{agent}: 次"

@@ -18,6 +18,7 @@ import { GROUP_ORDER } from '../agents/agentsModel';
 import type { PageSummary, PageVersion } from '../library/pages';
 import type { WorkItem, WorkItemPart } from '../workItems';
 import { agentPart, buildsAPart } from '../../../../shared/factory-worktree';
+import { waitsInQueue } from '../../../../shared/factory-queued-start';
 import type { DotState } from '../parts/StateDot';
 import type { PartTimeKind } from '../parts/PartTime';
 import {
@@ -28,7 +29,7 @@ import { sessionsByParent, sessionsUnder } from '../subSessions/sessionTree';
 import type { PartsCount } from './progress';
 import { openedHandoff } from './handoffEvents';
 import { agentChip, agentDot, type AgentChipState } from './agentControl';
-import { agentWork, wasSentBack, workDot, type AgentPlace, type AgentWork, type StageState } from './stageState';
+import { agentWork, stageSignedOff, wasSentBack, workDot, type AgentPlace, type AgentWork, type StageState } from './stageState';
 import { signedOffAt } from './workItemControlView';
 
 /* The time each state's rows show, with its icon: how long a Needs you agent
@@ -38,8 +39,8 @@ const STATE_TIMES: Readonly<Record<AgentRowGroup, PartTimeKind>> = {
   needs_you: 'waiting', working: 'running', stopped: 'stopped', done: 'done',
 };
 
-/* The groups of a work item's agents: the four states an agent reads
-   (agentWork), in the page's order. A pausing agent lists under Working and a
+/* The groups of a work item's agents: the states an agent reads (agentWork),
+   in the page's order. A pausing agent lists under Working, and an idle or a
    paused one under Stopped (ROW_GROUPS). Its coordinator joins no work item. */
 export const AGENT_ROW_GROUPS = ['needs_you', 'working', 'stopped', 'done'] as const satisfies readonly AgentWork[];
 export type AgentRowGroup = (typeof AGENT_ROW_GROUPS)[number];
@@ -56,13 +57,13 @@ const ROW_ORDER: Readonly<Record<AgentRowGroup, AgentGroup>> = {
    the user signed the agent off is not known, so a done row reads `unknown`,
    with no words. */
 export type AgentRowState =
-  | { kind: AgentRowGroup | 'pausing' | 'paused' | 'sent_back' | 'unknown' }
+  | { kind: AgentRowGroup | 'idle' | 'pausing' | 'paused' | 'sent_back' | 'unknown' }
   | { kind: 'signed_off'; at: string };
 
 /* The group each state lists under. A redo waits on the user's Start, so Sent
    back lists under Needs you, as WI-SentBack-Strip draws it. */
 const ROW_GROUPS: Readonly<Record<AgentRowState['kind'], AgentRowGroup>> = {
-  needs_you: 'needs_you', sent_back: 'needs_you', working: 'working', pausing: 'working', stopped: 'stopped', paused: 'stopped',
+  needs_you: 'needs_you', sent_back: 'needs_you', working: 'working', pausing: 'working', stopped: 'stopped', idle: 'stopped', paused: 'stopped',
   done: 'done', signed_off: 'done', unknown: 'done',
 };
 
@@ -100,11 +101,11 @@ export interface PartRowView extends Omit<AgentRowView, 'parts'> {
   /* The work item's part, once the work item lists it; until then the row
      knows only its label. */
   part: WorkItemPart | undefined;
-  /* Why a stopped part stopped, while its row reads Stopped. */
+  /* Why a stopped part stopped, while its row reads Stopped or Idle. */
   failure: string | null;
   /* The row offers Run again, which starts the part's agent afresh on its
-     part: while the row reads Stopped. A paused part's agent comes back
-     through Resume on its own page. */
+     part: while the row reads Stopped or Idle. A paused part's agent comes
+     back through Resume on its own page. */
   runAgain: boolean;
 }
 
@@ -140,14 +141,14 @@ export function creatorAgent(item: Pick<WorkItem, 'origin'>, sessions: readonly 
 /* The open asks of `agent` that wait on the user, from every open ask the
    snapshot holds: the count its chip shows. */
 export function agentAskCount(asks: readonly FactoryAsk[], agent: InboxAgent): number {
-  return asks.filter(ask => ask.session_id === agent.session_id && ask.state === 'open' && BLOCKING_ASK_KINDS.has(ask.kind)).length;
+  return asks.filter(ask => ask.session_id === agent.session_id && ask.state === 'open' && BLOCKING_ASK_KINDS.has(ask.kind) && !waitsInQueue(ask)).length;
 }
 
 /* A row's state (AgentRowState) for its `chip`, but Sent back, which agentRow
    reads first. `events`: the work item's history, or null before it has
    loaded. */
 function agentRowState(agent: InboxAgent, chip: AgentChipState, events: readonly WorkItemEvent[] | null): AgentRowState {
-  if (chip !== 'done') return { kind: chip === 'idle' ? 'stopped' : chip };
+  if (chip !== 'done') return { kind: chip };
   if (events === null) return { kind: 'unknown' };
   const at = signedOffAt(events, agent.session_id);
   return at ? { kind: 'signed_off', at } : { kind: 'done' };
@@ -181,7 +182,7 @@ function agentRow(place: AgentPlace, agent: InboxAgent, snapshot: InboxSnapshot 
   const group = ROW_GROUPS[state.kind];
   let time = STATE_TIMES[group];
   if (agent.state === 'failed') time = 'failed';
-  else if (state.kind === 'paused') time = 'paused';
+  else if (state.kind === 'paused' || state.kind === 'idle') time = state.kind;
   return {
     agent, group, state, time,
     dot: sentBack ? workDot('sent_back') : agentDot(chip, agent),
@@ -198,7 +199,7 @@ function partRow(place: AgentPlace, agent: InboxAgent, snapshot: InboxSnapshot |
   const row = agentRow(place, agent, snapshot, events);
   const part = agentPart(place.item, agent);
   const failed = part?.state === 'failed' && (row.group === 'done' || row.state.kind === 'paused');
-  const stopped = failed || row.state.kind === 'stopped';
+  const stopped = failed || row.state.kind === 'stopped' || row.state.kind === 'idle';
   return {
     ...row,
     ...(failed && { group: 'stopped', state: { kind: 'stopped' }, dot: 'stopped', time: 'stopped' }),
@@ -252,7 +253,7 @@ export function agentGroups(entry: Pick<InboxEntry, 'item' | 'agents'>, snapshot
 export interface StageCardRow {
   agent: FlowAgent;
   state: StageState;
-  /* The current stage's step, such as `plan`, until the stage is done. */
+  /* The current stage's step, such as `plan`, until the stage is signed off. */
   step: string | null;
   /* The skill's own name for that step, when it declares one. */
   label?: string;
@@ -265,7 +266,7 @@ export interface StageCardRow {
 export function stageCardRows(entry: Pick<InboxEntry, 'progress'>): StageCardRow[] {
   const { segments, agent, step, label, parts } = entry.progress;
   return segments.map(segment => {
-    const current = segment.agent === agent && segment.state !== 'done';
+    const current = segment.agent === agent && !stageSignedOff(segment.state);
     return {
       ...segment, ...(current && label && { label }),
       step: current ? step : null, parts: current && segment.state === 'working' ? parts : null,

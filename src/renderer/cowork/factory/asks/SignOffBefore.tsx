@@ -34,6 +34,7 @@ import { refusesCodexSetting } from '../launch/LaunchChecks';
 import { BranchLine } from '../start/BranchLine';
 import { PermissionLine, permissionTarget, usePermissionView, type PermissionView } from '../start/PermissionLine';
 import { useBranchLine } from '../start/useBranchLine';
+import { useQueueOffer } from '../start/QueueLine';
 import { WorktreeCheck, useWorktreePreview } from '../start/WorktreeCheck';
 import { skillLines } from '../skills/skillLayerLabels';
 import { useSkillDependenciesSupported } from '../skills/skillDependencies';
@@ -87,6 +88,7 @@ export function SignOffBefore({ ask, nextAgent, agent, pick, checks, startChecks
   const opening = ask.work_item_id && ask.opened_seq && writesCode(nextAgent)
     ? { ask_id: ask.ask_id, opened_seq: ask.opened_seq, work_item_id: ask.work_item_id, flow_agent: nextAgent } : null;
   const preview = useWorktreePreview(opening);
+  const queueOffer = useQueueOffer(preview.call?.kind === 'ok' ? preview.call.value : null, agent);
   const hasDependencies = useSkillDependenciesSupported();
   const skillLayers = useSkillLayers({ projectId: ask.project_id, enabled: !hasDependencies });
   const skills = !hasDependencies && skillLayers.load.status === 'ready'
@@ -102,7 +104,7 @@ export function SignOffBefore({ ask, nextAgent, agent, pick, checks, startChecks
     <div className="factory-ask__next-start" role="group" aria-labelledby={headingId}>
     {branch.active && <BranchLine line={branch} agent={agent} projectId={ask.project_id} launching={false} readOnly />}
     {permission && <PermissionLine view={permission} flowAgent={nextAgent} agent={agent} workItemMode={workItemMode} model={pick.model} />}
-    {opening && <WorktreeCheck call={preview.call} agent={agent} onHolderEnded={preview.refresh} />}
+    {opening && <WorktreeCheck call={preview.call} agent={agent} busyLine={queueOffer ?? undefined} onHolderEnded={preview.refresh} />}
     {line && <div className="factory-ask__next-start-line">
       <div className="factory-ask__next-start-line-head">
         <span id={startLineLabel}>{t('handoff.startLine')}</span>

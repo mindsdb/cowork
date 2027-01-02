@@ -57,7 +57,7 @@ describe('the stage row view', () => {
 
     it('keeps the stop as the step an idle agent stopped at while the user has not approved it', () => {
       const view = at('ux', builder({ group: 'idle', state: 'idle' }), [opened, withdrawn]);
-      expect(view).toMatchObject({ mode: 'resting', state: 'stopped', step: 'ux' });
+      expect(view).toMatchObject({ mode: 'resting', state: 'idle', step: 'ux' });
       expect(marks(view)).toEqual(['plan:done', 'ux:stopped', 'code:todo', 'risks:todo', 'sign_off:todo']);
     });
 
@@ -123,6 +123,21 @@ describe('the stage row view', () => {
     const view = stageRowView(entryOf(working), working, []);
     expect(view).toMatchObject({ mode: 'working', step: 'code' });
     expect(marks(view)).toBeNull();
+  });
+
+  it('reads a signed-off agent that still runs its turn as finishing, with Pause and every step behind it', () => {
+    const steps = [{ id: 'ux', label: 'Design', kind: 'stop' }, { id: 'code', label: null, kind: 'work' }, { id: 'sign_off', label: null, kind: 'stop' }] as const;
+    const signed = agent('build', ID, { line_code: null, stage_steps: steps });
+    const view = stageRowView(entryOf(signed, { agent_step: 'code', done_stage_session: 'build' }), signed, []);
+    expect(view).toMatchObject({ mode: 'working', state: 'finishing' });
+    expect(view?.mode === 'working' && view.expandedSteps?.map(step => step.name + ':' + step.mark)).toEqual(['ux:done', 'code:done', 'sign_off:done']);
+  });
+
+  it('reads a signed-off agent that left a background task running as finishing, over its steps, all done', () => {
+    const waiting = agent('build', ID, { group: 'idle', state: 'waiting_outside', line_code: 'background_tasks', background_tasks: 1 });
+    const view = stageRowView(entryOf(waiting, { done_stage_session: 'build' }), waiting, []);
+    expect(view).toMatchObject({ mode: 'resting', state: 'finishing' });
+    expect(marks(view)).toEqual(['plan:done', 'code:done', 'sign_off:done']);
   });
 
   it("reads the agent's open question as asks, the current step as needs you, and prefers a question to a permission", () => {
@@ -258,10 +273,10 @@ describe("the steps' times", () => {
     expect(view?.step).toBe('sign_off');
   });
 
-  it("marks an idle agent's current step stopped while its stage isn't signed off", () => {
+  it("reads idle, at the step its agent is at, while that agent is between turns and its stage isn't signed off", () => {
     const idle = agent('build', ID, { group: 'idle', state: 'idle' });
     const view = stageRowView(entryOf(idle), idle, []);
-    expect(view).toMatchObject({ mode: 'resting', state: 'stopped' });
+    expect(view).toMatchObject({ mode: 'resting', state: 'idle' });
     expect(marks(view)).toEqual(['plan:done', 'code:stopped', 'sign_off:todo']);
   });
 

@@ -20,13 +20,15 @@
  *   its current step marked stopped, with no action: the redo's row in the
  *   page's strip holds Start.
  * - `working`: the agent runs (its group is working). The row reads
- *   "Build · Code · Working" with Pause, and nothing else.
+ *   "Build · Code · Working" with Pause, and nothing else. Once the user
+ *   signed the stage off, it reads "Build · Finishing" until the agent works no more (stageState).
  * - `needs_you`: the agent waits on a prompt in its terminal with no ask
  *   here. The row reads "Build · Code · Needs you" with Pause, over the steps.
  * - `stopped`: the agent stopped, and the row offers Resume over the steps.
  * - `resting`: the agent is idle or ended, over the steps. The row reads
  *   "Build · Done" once the stage is done, with every step through Sign-off
- *   done, and "Build · Code · Stopped" before that.
+ *   done, "Build · Finishing" over the same steps while a signed-off agent
+ *   waits on a background task, and "Build · Code · Stopped" before that.
  *
  * A work item with no current agent has no row. The steps come from the
  * agent's own step list (stepsFor) and the step it stands at (agentStep,
@@ -45,7 +47,7 @@ import { answeredSkillStops, declaredLabel, shownStep, stepsFor } from '../agent
 import type { FactoryAsk } from '../asks/types';
 import type { InboxAgent, InboxEntry } from './inboxModel';
 import {
-  agentAsk, cutOffAsks, endedAsk, isDeclaredStop, ownAsk, sentBackAsk, signOffAsk, stageState, stopApproved, type StageState,
+  agentAsk, cutOffAsks, endedAsk, isDeclaredStop, ownAsk, sentBackAsk, signOffAsk, stageSignedOff, stageState, stopApproved, type StageState,
 } from './stageState';
 import { signedOffAt } from './workItemControlView';
 
@@ -86,9 +88,11 @@ export type StageRowView =
   | StageBase & { readonly mode: 'needs_you' | 'stopped' | 'resting'; readonly steps: readonly StageStep[] };
 
 /* What the step the agent stands at reads in each state of its stage. A done
-   stage has no such step: every step through Sign-off is behind the agent. */
+   or finishing stage has no such step: every step through Sign-off is behind
+   the agent. Where no turn runs, the step is marked stopped and takes its
+   stage's word, such as Idle. */
 const CURRENT_MARKS: Readonly<Record<StageState, StepMark>> = {
-  needs_you: 'needs_you', sent_back: 'stopped', stopped: 'stopped', working: 'current', done: 'current', not_started: 'todo',
+  needs_you: 'needs_you', sent_back: 'stopped', stopped: 'stopped', idle: 'stopped', working: 'current', finishing: 'current', done: 'current', not_started: 'todo',
 };
 
 /* What stageSteps reads besides the step list. */
@@ -103,7 +107,7 @@ export interface StepFacts {
   readonly waiting?: boolean;
   /* When each step finished (stepDoneTimes). */
   readonly doneAt?: ReadonlyMap<string, string>;
-  /* The stage is done (stageState), so every step through Sign-off is too,
+  /* The stage is signed off (stageSignedOff), so every step through Sign-off is done,
      or every step where the stage has no Sign-off, and so is the step its
      agent ended at. */
   readonly stageDone?: boolean;
@@ -218,7 +222,7 @@ export function stageRowView(entry: Pick<InboxEntry, 'item' | 'agents' | 'asks'>
     && steps.slice(Math.max(steps.indexOf(reported ?? ''), 0)).some(name => isDeclaredStop(agent, name) && !approvedStops.has(name));
   const facts: StepFacts = {
     current: reported, currentMark: approved ? 'todo' : stopLeft ? 'stopped' : CURRENT_MARKS[state], doneAt,
-    stageDone: state === 'done' && !stopLeft,
+    stageDone: stageSignedOff(state) && !stopLeft,
     signedAt: steps.includes('sign_off') ? signedOffAt(events, agent.session_id) : null,
     endedAt: agent.state === 'done' ? agent.state_since : null,
   };

@@ -18,6 +18,7 @@ const test = vi.hoisted(() => ({
   workItemClosed: vi.fn(),
   coordinatorStopped: vi.fn(),
   snapshotRead: vi.fn(),
+  eventRead: vi.fn(),
   stream: undefined as {
     onSnapshot(snapshot: FactoryNotificationSnapshot, after: number): void;
     onEvent(event: unknown, readBefore: unknown, readProjectLabel: () => Promise<string | null>): Promise<void>;
@@ -45,11 +46,15 @@ vi.mock('./launch-wiring', () => ({
   factoryWorkItemClosed: test.workItemClosed,
   factoryCoordinatorStopped: test.coordinatorStopped,
   factorySnapshotRead: test.snapshotRead,
+  factoryEventRead: test.eventRead,
 }));
-vi.mock('./notifier-stream', () => ({ startFactoryNotifierStream: (options: NonNullable<typeof test.stream>) => {
-  test.stream = options;
-  return { refresh() {}, stop() {} };
-} }));
+vi.mock('./notifier-stream', async (importOriginal) => ({
+  ...await importOriginal<typeof import('./notifier-stream')>(),
+  startFactoryNotifierStream: (options: NonNullable<typeof test.stream>) => {
+    test.stream = options;
+    return { refresh() {}, stop() {} };
+  },
+}));
 vi.mock('./ask-notifier', () => ({ FactoryAskNotifier: class {
   constructor(options: FactoryAskNotifierOptions) { test.options = options; }
   permissionRestored() { test.permissionRestored(); }
@@ -69,6 +74,7 @@ beforeEach(() => {
   test.workItemClosed.mockClear();
   test.coordinatorStopped.mockClear();
   test.snapshotRead.mockClear();
+  test.eventRead.mockClear();
 });
 
 const unknown = async () => 'unknown' as const;
@@ -268,4 +274,16 @@ it('asks the Stop poll when a coordinator stops, and for no other agent or event
   expect(test.coordinatorStopped).not.toHaveBeenCalled();
   await send('stopped', null);
   expect(test.coordinatorStopped).toHaveBeenCalledOnce();
+});
+
+/* Any event but a quiet one can free a folder or end a queue. */
+it('asks the queued Starts at every event but the quiet ones', async () => {
+  registerFactoryNotifications(() => null, vi.fn(), unknown);
+  const send = (kind: string) => test.stream!.onEvent({
+    kind, seq: 9, project_id: 'project', work_item_id: 'wi_1', session_id: 'build', at: '2026-12-30T00:00:00Z', data: {},
+  }, vi.fn(), async () => null);
+  for (const quiet of ['tool.used', 'turn.started', 'usage.request']) await send(quiet);
+  expect(test.eventRead).not.toHaveBeenCalled();
+  for (const kind of ['stopped', 'stop.requested']) await send(kind);
+  expect(test.eventRead).toHaveBeenCalledTimes(2);
 });

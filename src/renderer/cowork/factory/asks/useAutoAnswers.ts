@@ -62,7 +62,11 @@
  * leaves the card open on the person's pick for their own Start, and Auto
  * sends nothing for that ask while its start record keeps the pick. A pill the
  * person left as it was names the ask's own pick, so it keeps none, and Auto
- * answers the ask as it says.
+ * answers the ask as it says. Where another agent still works in the folder,
+ * that try queues the Start as a card's click does (queuedStart.ts), and
+ * desktop main starts the agent once the folder is free. Auto's own Start and
+ * a redo's never queue. The sender sends nothing for an ask that holds a
+ * queued Start.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { makesBranch, type BranchTarget } from '../../../../shared/factory-branch';
@@ -79,6 +83,7 @@ import { readSkillPreview, skillDependenciesServed } from '../skills/skillDepend
 import { isOwnPick, menuPick, proposalPick } from '../start/firstStart';
 import { codexTrustCheckouts, readRepositoryCheck } from '../start/HostedStartComposer';
 import { keepSpawnChecks } from '../start/spawnChecks';
+import { queuedStartServed, queueHolder, queueRequest } from '../start/queuedStart';
 import { shellRunsLaunchMode, startHold, type StartHold } from '../start/startGate';
 import { readInTime } from '../start/readInTime';
 import {
@@ -91,7 +96,7 @@ import {
 import { NO_KEPT_STARTS, startAnswered, startDone, startFailed, startSent, withoutSuperseded, type KeptStarts } from './keptStarts';
 import { askForRepositories, dropSignOffStart, NO_SIGN_OFF_CHECKS, signOffStartFor, type SignOffChecks } from './signOffStarts';
 import { hasOpeningSequence, type AutoAnswer, type FactoryAnswerBody, type FactoryAsk } from './types';
-import { answerNotSent, heldAnswer, networkFailure, StartAnswerRefused, StartGoChanged } from './useFactoryAsks';
+import { answerNotSent, heldAnswer, networkFailure, putQueuedStart, StartAnswerRefused, StartGoChanged } from './useFactoryAsks';
 
 const LOGGER = 'renderer.factory.auto-answers';
 
@@ -117,6 +122,9 @@ export interface AutoAnswerCall {
   /* A Codex tab Start's checkouts, whose Codex config its checks read and
      desktop main reads again before the go. */
   readonly codexCheckouts?: readonly CodexCheckout[];
+  /* The session that still works in the writer's folder, which a sign-off's
+     Start queues behind. Absent for a Start that goes now. */
+  readonly behind?: string;
 }
 
 /* useFactoryAsks's `answer`, the one path each card's click takes. A Start
@@ -189,9 +197,11 @@ const SEND_BACK_START: SenderAnswer = { decision: 'send_back_start' };
    try or from a card's Start, the sender sends nothing for the ask, also once
    it opened again on other repositories, so the agent never starts on a pick
    the person didn't choose. Nor does it after Git failed the start, also once
-   the person took a repository off: that saves the list and starts nothing. */
+   the person took a repository off: that saves the list and starts nothing.
+   An ask that holds a queued Start has its click, so the sender leaves it to
+   desktop main and the person. */
 export function senderAnswer(ask: FactoryAsk): SenderAnswer | null {
-  if (ask.state !== 'open' || ask.kind === 'skill_stop') return null;
+  if (ask.state !== 'open' || ask.kind === 'skill_stop' || ask.queued_start) return null;
   const signedOff = signOffStartFor(ask);
   if (signedOff) return { decision: 'sign_off_start', signOffAskId: signedOff.ask_id, pick: signedOff.pick, shown: signedOff.shown,
     ...(signedOff.list !== undefined && { list: signedOff.list }) };
@@ -260,7 +270,8 @@ async function memoryLevel(): Promise<MemoryLevel | null> {
    go (`go`). Their pick carries no ask_first: the work item's Mode sets the
    agent's permission at the go. A sign-off's click that chose a pick in the stage's picks
    pill starts on that pick, and every read and hold below reads it in place
-   of the proposal's. */
+   of the proposal's. Where another agent works in its folder, it names that
+   agent (`behind`), and the Start queues. */
 async function startCall(ask: FactoryAsk, go: StartGo): Promise<AutoAnswerCall | NoCall> {
   const proposal = ask.proposal;
   if (!proposal || !hasOpeningSequence(ask.opened_seq)) return UNREADABLE;
@@ -344,7 +355,9 @@ async function startCall(ask: FactoryAsk, go: StartGo): Promise<AutoAnswerCall |
   const folder = ask.agent_folder ?? null;
   const reading = hosted === 'claude_code' ? await factoryLaunch.readPermission({ harness: 'claude_code', workingFolder: folder?.path ?? null,
     baseRef: folder?.base_ref ?? null, ...(chosen.launch_mode === 'mindshub' && { launchMode: 'mindshub', projectId: ask.project_id }) }) : null;
-  const hold = startHold({ pick: chosen, writer, preview, reading }) ?? (shellRunsLaunchMode(chosen.launch_mode) ? null : 'shell');
+  const holder = go.by === 'sign_off' ? queueHolder(preview) : null;
+  const behind = holder !== null && await queuedStartServed() ? holder : null;
+  const hold = startHold({ pick: chosen, writer, preview, reading, queues: behind !== null }) ?? (shellRunsLaunchMode(chosen.launch_mode) ? null : 'shell');
   if (hold !== null) {
     diagnostic(LOGGER, 'INFO', 'factory_auto_start_waits_on_gate', { hold, go: go.by });
     return { outcome: HOLD_OUTCOMES[hold], held: { by: 'gate', hold } };
@@ -354,7 +367,7 @@ async function startCall(ask: FactoryAsk, go: StartGo): Promise<AutoAnswerCall |
   /* The warnings the person saw on the sign-off, and no other. */
   const shownChecks: ShownChecks = { ...shownStartChecks(context, chosen.launch_mode, accepted), ...(skillWarningRevision && { skillWarningRevision }) };
   return { body, shownChecks, ...(hosted && { hosted }), ...(codexCheckouts.length > 0 && { codexCheckouts }),
-    ...(branch && { branch }), ...(worktree && { worktree }) };
+    ...(branch && { branch }), ...(worktree && { worktree }), ...(behind !== null && { behind }) };
 }
 
 /* The answer `auto` names for `ask`, in the body each card's click sends, or
@@ -523,6 +536,11 @@ async function sendWithRetries(ask: FactoryAsk, auto: SenderAnswer, deps: AutoSe
     }
     run?.asks(call.body);
     try {
+      if (call.behind !== undefined && 'pick' in call.body) {
+        await putQueuedStart(ask.ask_id, queueRequest(call.body, call.behind, call.shownChecks ?? {}, call.branch, call.codexCheckouts));
+        run?.ended();
+        return 'sent';
+      }
       const result = await deps.answer(ask.ask_id, call.body, call.shownChecks, call.branch, call.worktree,
         ...(call.codexCheckouts ? [call.codexCheckouts] as const : []));
       const declined = Boolean(start && result && launchDeclined(result));

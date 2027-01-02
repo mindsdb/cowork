@@ -327,6 +327,7 @@
   "workStates": {
     "needs_you": "응답 필요",
     "working": "작업 중",
+    "finishing": "마무리 중",
     "stopped": "중지됨",
     "done": "완료",
     "idle": "유휴",
@@ -356,6 +357,8 @@
       "done": "{agent}: 완료",
       "needs_you": "{agent}: 응답 필요",
       "working": "{agent}: 작업 중",
+      "finishing": "{agent}: 마무리 중",
+      "idle": "{agent}: 유휴",
       "stopped": "{agent}: 중지됨",
       "sent_back": "{agent}: 반려됨",
       "not_started": "{agent}: 다음"

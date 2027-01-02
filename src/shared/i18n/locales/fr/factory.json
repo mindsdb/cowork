@@ -1982,6 +1982,19 @@
       "diverged": "Votre branche dans {repo} a des commits que la PR n’a pas. Poussez-les ou supprimez-les d’abord."
     }
   },
+  "queuedStart": {
+    "group": "Le démarrage du prochain agent",
+    "offer": "« {holder} » travaille encore dans ce dossier. « {agent} » démarre dès que « {holder} » est inactif.",
+    "waits": "Démarre dès que « {holder} » est inactif",
+    "background": "« {holder} » a laissé une tâche en cours",
+    "taskRuns": "{task} s’exécute encore dans ce dossier.",
+    "aTaskRuns": "Une tâche s’exécute encore dans ce dossier.",
+    "cut": "Le dernier tour de « {holder} » a été interrompu",
+    "cutNext": "« {agent} » n’a pas démarré tout seul. Vérifiez le dossier, puis cliquez sur Démarrer.",
+    "otherAgent": "« {holder} » occupe maintenant ce dossier",
+    "otherAgentNext": "« {agent} » n’a pas démarré tout seul. Cliquez sur Démarrer pour le lancer après « {holder} ».",
+    "cancelFailed": "Cowork n’a pas pu annuler ce démarrage. Réessayez."
+  },
   "records": {
     "title": "Enregistrements",
     "lead": "Ce que les agents ont fait, leur temps et leur coût, et les copies de leurs transcriptions dans Cowork, conservés sur ce Mac.",

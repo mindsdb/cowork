@@ -1982,6 +1982,19 @@
       "diverged": "Your branch in {repo} has commits the PR doesn’t. Push them or remove them first."
     }
   },
+  "queuedStart": {
+    "group": "The next agent’s start",
+    "offer": "{holder} is still working in this folder. {agent} starts when {holder} is idle.",
+    "waits": "Starts when {holder} is idle",
+    "background": "{holder} left a task running",
+    "taskRuns": "{task} still runs in this folder.",
+    "aTaskRuns": "A task still runs in this folder.",
+    "cut": "{holder}’s last turn was cut short",
+    "cutNext": "{agent} didn’t start by itself. Check the folder, then click Start.",
+    "otherAgent": "{holder} has this folder now",
+    "otherAgentNext": "{agent} didn’t start by itself. Click Start to start it after {holder}.",
+    "cancelFailed": "Cowork couldn’t cancel this start. Try again."
+  },
   "records": {
     "title": "Records",
     "lead": "What agents did, their time and cost, and Cowork’s copies of their transcripts, kept on this Mac.",

@@ -1,4 +1,5 @@
 import { COORDINATOR_LIFECYCLE_KINDS, isOneOf, type UnreadEntry } from './factory-contract';
+import { parseQueuedStart, waitsInQueue, type QueuedStart } from './factory-queued-start';
 
 // The notification reader uses this subset of cowork-server's FactoryState
 // and event envelope. Other Factory features may extend either payload.
@@ -17,6 +18,9 @@ export interface NotificationAsk {
   secret?: boolean;
   coordinator_writing?: boolean;
   launch_failure_reason?: string | null;
+  /* The user's Start that the sidecar keeps on a next-agent ask until its
+     folder is free (waitsInQueue). */
+  queued_start?: QueuedStart | null;
   /* An Anton agent's ask carries source `anton_stream` and harness `anton`
      (isAntonAsk in the renderer's asks/types.ts), except its Linear ask,
      whose source is `mcp` and which its `linear_write` marks, and a Codex tab's Plan mode
@@ -133,6 +137,7 @@ function isAsk(value: unknown): value is NotificationAsk {
     && (value.state === undefined || typeof value.state === 'string')
     && (value.coordinator_writing === undefined || typeof value.coordinator_writing === 'boolean')
     && (value.secret === undefined || typeof value.secret === 'boolean')
+    && (value.queued_start == null || parseQueuedStart(value.queued_start) !== null)
     && optionalText(value.launch_failure_reason) && optionalText(value.agent_name) && optionalText(value.work_item_id)
     && optionalText(value.session_id) && optionalText(value.page_id)
     && optionalText(value.source) && optionalText(value.harness);
@@ -194,7 +199,7 @@ const countedKinds = new Set([
   ...COORDINATOR_LIFECYCLE_KINDS,
 ]);
 
-type CountableAsk = Pick<NotificationAsk, 'ask_id' | 'kind' | 'state' | 'work_item_id' | 'session_id' | 'coordinator_writing'>;
+type CountableAsk = Pick<NotificationAsk, 'ask_id' | 'kind' | 'state' | 'work_item_id' | 'session_id' | 'coordinator_writing' | 'queued_start'>;
 
 /** The snapshot's session row as the count reads it: which work item its agent works on. */
 type AskSession = Pick<NotificationSession, 'session_id' | 'work_item_id'>;
@@ -218,8 +223,11 @@ export function lightsCoordinator(ask: CountableAsk): boolean {
   return isActionableCoordinatorAsk(ask) || isWaitingChangeCard(ask);
 }
 
+/* An open ask that no agent and no queue holds back. One whose queued Start
+   waits by itself for its folder asks nothing of the user until its
+   `needs_you` turns true. */
 function waitsOnUser(ask: CountableAsk): boolean {
-  return (ask.state === undefined || ask.state === 'open') && !ask.coordinator_writing;
+  return (ask.state === undefined || ask.state === 'open') && !ask.coordinator_writing && !waitsInQueue(ask);
 }
 
 /** Whether an open ask is of a kind that posts a banner, which the Dock and

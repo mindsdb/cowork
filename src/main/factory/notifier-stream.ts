@@ -45,7 +45,7 @@ function cursor(value: unknown): Cursor {
    frame: a broken connection can end midway through any field or code point. */
 /* A quiet event checkpoints only every CHECKPOINT_BATCH events: a tool step's tool.used comes at every step of a turn, and
    a Codex tab's model_request.observed comes at the start and the end of every model request. */
-const quietEvents = new Set(['tool.used', 'usage.request', 'model_request.observed', 'turn.started', 'model.changed', 'effort.changed']);
+export const quietEvents = new Set(['tool.used', 'usage.request', 'model_request.observed', 'turn.started', 'model.changed', 'effort.changed']);
 const CHECKPOINT_BATCH = 64;
 
 async function* frames(response: Response, signal: AbortSignal, needsCheckpoint = () => false) {

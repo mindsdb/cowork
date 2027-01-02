@@ -412,7 +412,7 @@ describe('the Agents list', () => {
       ? { ...agent, state: 'idle', group: 'idle', line_code: 'idle' } : agent) };
     await waitFor(() => expect(Stream.instances[1]).toBeDefined(), { timeout: 2_000 });
     await openStream(1);
-    expect(stateWords('codex')).toMatch(/^Stopped · /);
+    expect(stateWords('codex')).toMatch(/^Idle · /);
     expect(row('codex')).not.toHaveTextContent(unavailable);
   });
 
@@ -517,7 +517,7 @@ describe('the Agents list', () => {
     expect(detailOf('s1')).toHaveTextContent(/^Asks show in its terminal: Cowork restarted while it ran · chat view unavailable$/);
     /* A wait that ended says so on the row's line, and its time is its time idle. */
     expect(lineOf('i2')).toHaveTextContent(/^Its wait ended: CI on PR #809$/);
-    expect(stateWords('i2')).toBe('Stopped · 5 min');
+    expect(stateWords('i2')).toBe('Idle · 5 min');
     expect(row('i2')).not.toHaveTextContent(clock(minutesAgo(5)));
     /* The chip holds the state's dot, and no row starts with one. */
     for (const id of ['coord', 'n1', 'n2', 'w1', 'w2', 'i1', 'i2', 's1']) {
@@ -590,7 +590,7 @@ describe('the Agents list', () => {
       line_code: 'wait_ended', line_args: { exit_code: null, background_tasks: 0, recurring_crons: 0, reason: 'CI', until: null, cause: null, trust_folder: null, more_folders: 0, answerable_any: false } })] });
     render(<Window />);
     await screen.findByRole('list', { name: 'No work item' });
-    expect(stateWords('i2')).toMatch(new RegExp(`^Stopped · ${new Date(ended).toLocaleDateString('en', { weekday: 'short' })}`));
+    expect(stateWords('i2')).toMatch(new RegExp(`^Idle · ${new Date(ended).toLocaleDateString('en', { weekday: 'short' })}`));
     expect(stateOf('i2').querySelector('.factory-agents__time')).toHaveAttribute('title', new Intl.DateTimeFormat('en', { dateStyle: 'full', timeStyle: 'short' }).format(Date.parse(ended)));
     expect(row('i2')).not.toHaveTextContent(clock(ended));
   });
@@ -819,7 +819,7 @@ describe("the Agents list's work item bars", () => {
     expect(within(end).getByRole('img', { name: 'Plan done, Build needs you, Review next' })).toBeVisible();
     expect([...end.querySelectorAll('.factory-progress-bar > i')].map(mark => mark.getAttribute('data-state'))).toEqual(['done', 'needs_you', 'not_started']);
     expect(end).toHaveTextContent(/^Build · Build plan$/);
-    expect(within(notes).getByRole('img', { name: 'Plan done, Build stopped, Review next' })).toBeVisible();
+    expect(within(notes).getByRole('img', { name: 'Plan done, Build idle, Review next' })).toBeVisible();
 
     /* The caret alone folds a linked bar. */
     await userEvent.click(screen.getByRole('button', { name: 'Fix the flaky login test Needs you' }));

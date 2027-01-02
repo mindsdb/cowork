@@ -28,6 +28,7 @@ import {
 } from '../../../../shared/factory-contract';
 import type { StartAgainRow } from '../../../../shared/factory-launch';
 import type { StartLineHeads } from '../../../../shared/factory-start-line';
+import { parseQueuedStart, waitsInQueue } from '../../../../shared/factory-queued-start';
 import { isCoordinatorRequest, isRemindedLater } from '../../../../shared/factory-notifications';
 import { workItemAgents } from '../../../../shared/factory-worktree';
 import { diagnostic } from '../../../../shared/diagnostics';
@@ -1278,7 +1279,7 @@ function ask(value: unknown): FactoryAsk {
      read them, so the ask waits on the user and shows no rows. A kept
      card's `kept` goes on as parsed above, never as sent. */
   const { plan_picks: planPicks, auto, auto_start_hold: startHold, auto_start_hold_personal_row: personalRow,
-    anton_write_approval: approval, launch_failure_reason: reopenReason, launch_failure_folder: failedFolder, kept: _sentKept, ...rest } = row;
+    anton_write_approval: approval, launch_failure_reason: reopenReason, launch_failure_folder: failedFolder, queued_start: queued, kept: _sentKept, ...rest } = row;
   const shownPicks = parsePlanPicks(planPicks);
   const autoAnswer = parseAutoAnswer(auto);
   /* A write approval this build can't read is left out, as the sidecar
@@ -1306,6 +1307,8 @@ function ask(value: unknown): FactoryAsk {
     /* Why the sidecar reopened the ask, read as the reasons this build
        names, and any other as `other`. */
     ...(reopenReason !== undefined && { launch_failure_reason: parseReopenReason(reopenReason) }),
+    /* A queue this build can't read reads as none, so the ask waits on the user. */
+    ...(queued !== undefined && { queued_start: parseQueuedStart(queued) }),
     /* A folder this build can't read reads as none, so the card names no folder. */
     ...(failedFolder !== undefined && { launch_failure_folder: typeof failedFolder === 'string' && failedFolder ? failedFolder : null }),
     terminal_reason: terminalReason,
@@ -1772,7 +1775,7 @@ export function buildEntries(snapshot: InboxSnapshot, now = Date.now(), stopping
     const asks = open.filter(ask => !ofSessions.has(ask));
     const start = isOpenWorkItem(item) ? starts.get(item.id) : undefined;
     const answered = answeredByStart(start, asks);
-    const openAsks = asks.filter(ask => !answered.includes(ask));
+    const openAsks = asks.filter(ask => !answered.includes(ask) && !waitsInQueue(ask));
     /* An agent in the needs-you group is busy (agentBusy); a stopped one never waits. */
     const waiting = agents.filter(a => a.group === 'needs_you' && a.flow_agent !== 'sub_session' && !answered.some(ask => ask.session_id === a.session_id));
     const retained = retainedAgents({ item, agents }).filter(agent => !stopping.has(stopKey(agent.session_id, agent.launch_seq)));
@@ -1791,12 +1794,19 @@ export function buildEntries(snapshot: InboxSnapshot, now = Date.now(), stopping
     return {
       item, standing, asks, agents, sessions, retained, since: standing === 'in_progress' && start?.end === null ? start.since : sinceOf(standing, item, agents, wait), wait, prompt,
       hasOutsideEdit: outsideEdits.some(change => outsideEditBelongsTo(change, item)) && SIDE_BAR_GROUPS.includes(standing as SideBarGroup),
-      progress: progressOf({ item, asks: openAsks, agents }, start), reviewCounts: ruleCounts.get(item.id) ?? NO_RULE_ITEMS,
+      progress: progressOf({ item, asks: openAsks, agents }, startMayQueue({ start, agents }) ? undefined : start), reviewCounts: ruleCounts.get(item.id) ?? NO_RULE_ITEMS,
       newLine: newLines.get(item.id) ?? null,
       remindedUntil: isRemindedLater(item, now) ? item.snoozed_until : null,
       ...(start && { start }),
     };
   });
+}
+
+/** Whether the click's checks still run while an agent of the work item is in
+    its turn. The start can queue behind that agent, so until it asks the
+    sidecar the stage stays the working agent's. */
+export function startMayQueue({ start, agents }: Pick<InboxEntry, 'start' | 'agents'>): boolean {
+  return start?.end === null && !start.asked && agents.some(agent => agent.group === 'working' && agent.flow_agent !== 'sub_session');
 }
 
 /* The asks that the click behind a running start answers, which wait on
@@ -1805,10 +1815,12 @@ function answeredByStart(start: HandoffStart | undefined, asks: readonly Factory
   return start?.end === null ? asks.filter(open => start.answers.includes(open.ask_id)) : [];
 }
 
-/** The entry's open blocking asks that wait on the person. */
+/** The entry's open blocking asks that wait on the person: neither answered by
+    the click behind a running start, nor waiting by themselves for their
+    folder (waitsInQueue). */
 export function waitingAsks({ asks, start }: Pick<InboxEntry, 'asks' | 'start'>): readonly FactoryAsk[] {
   const answered = answeredByStart(start, asks);
-  return asks.filter(open => !answered.includes(open));
+  return asks.filter(open => !answered.includes(open) && !waitsInQueue(open));
 }
 
 /* Urgent (1), High, Medium, Low, then No priority (0). */
@@ -1896,7 +1908,7 @@ export function inWorkItemsTab(entry: InboxEntry, tab: WorkItemsTab): boolean {
    latest snapshot in place (withLatestProgress). */
 export function entrySignature(entry: InboxEntry): string {
   const { item } = entry;
-  return JSON.stringify([entry.standing, entry.since, entry.asks.length, entry.retained.length, entry.reviewCounts, entry.hasOutsideEdit, item.title, item.priority, item.due,
+  return JSON.stringify([entry.standing, entry.since, entry.asks.length, entry.asks.filter(waitsInQueue).length, entry.retained.length, entry.reviewCounts, entry.hasOutsideEdit, item.title, item.priority, item.due,
     item.work_kind, item.changed_seq, entry.sessions.map(({ agent, asks }) => [agent.session_id, agent.group, asks.length]), entry.asks.at(0)?.ask_id ?? null, entry.prompt?.line_code ?? null, entry.newLine, entry.remindedUntil]);
 }
 

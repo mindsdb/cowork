@@ -3,13 +3,13 @@ import { sharedTranslator } from '../../../lib/i18n';
 import { agentsList } from '../agents/agentsModel';
 import { MalformedBody } from '../health/parseHelpers';
 import type { RuleItem } from '../asks/types';
-import { agent, ask, DRAFT_PR, fourGroups, KEPT_QUESTION, keptAsk, minutesAgo, NOW, snapshot, trustAndPermission, workItem, workItemUuid } from './inboxFixtures';
+import { agent, ask, DRAFT_PR, fourGroups, KEPT_QUESTION, keptAsk, minutesAgo, NOW, queuedStart, snapshot, trustAndPermission, workItem, workItemUuid } from './inboxFixtures';
 import { reviewCountLabel, sideBarTime, sideBarTimePart, stateLabel } from './inboxLabels';
 import {
   namesDroppedItem, parseStartedRows, withReadParts, withStartedRows,
   agentPageAsks, agentWorks, buildEntries, heldStops, stopKey, canMoveWorkItem, canRemindWorkItem, countUpdates, entrySignature, isOpenSlotChange, isOpenStandardChange, isOpenWorkItem,
   parseAnswerHistory, parseInboxSnapshot, parseKeptAsk, parseLinearWrite, sideBarGroups,
-  terminalPrompts, type InboxAgent, type InboxEntry, type WorkItemsTab,
+  terminalPrompts, waitingAsks, type InboxAgent, type InboxEntry, type WorkItemsTab,
 } from './inboxModel';
 import { workItemsList } from './workItemFilters';
 
@@ -106,6 +106,27 @@ describe('the side bar groups', () => {
       open_asks: [ask('next', { kind: 'next_agent', work_item_id: id })],
     }))[0];
     expect(entry.standing).toEqual('needs_you');
+  });
+
+  it('stands a work item whose next Start waits by itself with its agents, and under Needs you once the Start needs the user', () => {
+    const id = workItemUuid(1);
+    const entryOf = (fields: Parameters<typeof queuedStart>[0], build: Partial<InboxAgent> = {}) => buildEntries(snapshot({
+      work_items: [workItem(1, { done_stage_session: 'build', session_ids: ['build'] })], sessions: [agent('build', id, build)],
+      open_asks: [ask('next', { kind: 'next_agent', session_id: 'build', work_item_id: id, queued_start: queuedStart(fields) })],
+    }))[0];
+    const waits = entryOf({});
+    expect([waits.standing, waits.asks.length, waitingAsks(waits)]).toEqual(['in_progress', 1, []]);
+    expect(entryOf({ waits_on: 'ready', holder: null }, { state: 'idle', group: 'idle' }).standing).toBe('idle');
+    const needs = entryOf({ waits_on: 'cut', needs_you: true });
+    expect([needs.standing, waitingAsks(needs).length]).toEqual(['needs_you', 1]);
+    expect(entrySignature(needs)).not.toBe(entrySignature(waits));
+  });
+
+  it('reads the queue an ask carries, and none for one this window can’t read, so the ask waits on the user', () => {
+    const read = (queued: unknown) => parseInboxSnapshot({ epoch: 1, as_of_seq: 3, open_asks: [
+      { ...ask('next', { kind: 'next_agent', opened_seq: 3 }), queued_start: queued }] }).open_asks[0].queued_start;
+    expect(read(queuedStart())).toEqual(queuedStart());
+    expect([read(null), read({ ...queuedStart(), waits_on: 'a_later_wait' })]).toEqual([null, null]);
   });
 
   it.each(['rule_proposal', 'memory_change', 'work_item_change'])(

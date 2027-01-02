@@ -1982,6 +1982,19 @@
       "diverged": "Tu rama en {repo} tiene commits que el PR no tiene. Haz push de ellos o elimínalos primero."
     }
   },
+  "queuedStart": {
+    "group": "El inicio del siguiente agente",
+    "offer": "{holder} sigue trabajando en esta carpeta. {agent} se inicia cuando {holder} esté inactivo.",
+    "waits": "Se inicia cuando {holder} esté inactivo",
+    "background": "{holder} dejó una tarea en ejecución",
+    "taskRuns": "{task} sigue en ejecución en esta carpeta.",
+    "aTaskRuns": "Una tarea sigue en ejecución en esta carpeta.",
+    "cut": "El último turno de {holder} se interrumpió",
+    "cutNext": "{agent} no se inició por sí solo. Revisa la carpeta y haz clic en Iniciar.",
+    "otherAgent": "{holder} tiene ahora esta carpeta",
+    "otherAgentNext": "{agent} no se inició por sí solo. Haz clic en Iniciar para iniciarlo después de {holder}.",
+    "cancelFailed": "Cowork no pudo cancelar este inicio. Inténtalo de nuevo."
+  },
   "records": {
     "title": "Registros",
     "lead": "Lo que hicieron los agentes, su tiempo y costo, y las copias de sus transcripciones en Cowork, guardados en esta Mac.",

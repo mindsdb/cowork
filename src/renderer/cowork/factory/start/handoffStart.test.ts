@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LaunchRefusal } from '../../../../shared/factory-launch';
 import { NO_SIGN_OFF_CHECKS, type SignOffStart } from '../asks/signOffStarts';
 import type { FactoryAsk } from '../asks/types';
-import { agent, ask, minutesAgo, NOW, snapshot, workItem, workItemUuid } from '../inbox/inboxFixtures';
+import { agent, ask, minutesAgo, NOW, queuedStart, snapshot, workItem, workItemUuid } from '../inbox/inboxFixtures';
 import { buildEntries, waitingAsks } from '../inbox/inboxModel';
 import { handoffStarts, needsRepositories, startEndOf, startFailed, type StartEnd } from './handoffStart';
 import { beginStart, forgetStartRecords, startRecordOf, type StartOf, type StartRecord, type StartRun } from './startRecord';
@@ -110,6 +110,17 @@ describe('why the last start ended', () => {
     expect(unread.map(needsRepositories)).toEqual([false, false]);
     expect(unread.map(startFailed)).toEqual([true, true]);
     expect([startFailed({ kind: 'held', held: { by: 'reopened' } }), startFailed({ kind: 'held', held: { by: 'removed' } })]).toEqual([false, false]);
+  });
+
+  it('is none for a Start that waits in the queue, and a failed click’s where the queue needs the person', () => {
+    const failed: LaunchRefusal = { code: 'launch_failed', reason: 'spawn_failed' };
+    const record = recorded(run => run.ended({ ok: false, refusal: failed }));
+    const waits = next({ launch_failure_reason: 'spawn_failed', queued_start: queuedStart() });
+    expect([startEndOf(waits, null), startEndOf(waits, record)]).toEqual([null, null]);
+    /* The queue came after the failure the ask names, so the row says what the queue waits on. */
+    const stopped = { ...waits, queued_start: queuedStart({ waits_on: 'cut', needs_you: true }) };
+    expect(startEndOf(stopped, null)).toBeNull();
+    expect(startEndOf(stopped, record)).toEqual({ kind: 'refused', refusal: failed });
   });
 
   it('is none for the person’s own edit, a first agent’s ask, and a closed ask', () => {
