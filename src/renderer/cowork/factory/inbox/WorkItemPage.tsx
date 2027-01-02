@@ -27,7 +27,7 @@
  * frame (WorkItemControls), or a muted line.
  *
  * - Overview: the session window on the left and the work item's document on
- *   the right, each scrolling on its own. The document is the Description
+ *   the right, each scrolling on its own. The document is the User story
  *   bare, as Linear draws a description, which takes typing in place, with
  *   its Comments and notes card under it while that holds something, or a
  *   muted line when the work item has none. Under the document's end the
@@ -40,9 +40,9 @@
  *   survives a switch.
  * - Terminal and Chat: the session window alone, across the page, as the
  *   terminal or as the chat.
- * - Details: two halves, the Description card on the left, which takes
+ * - Details: two halves, the User story card on the left, which takes
  *   typing in place too and holds Versions, and the right side's cards
- *   on the right. The card is a second Description of the same note, drawn
+ *   on the right. The card is a second editor of the same User story, drawn
  *   only while Details shows. The Library keeps the two to one edit, as it
  *   does for two panes of one page: an edit that opens in one finishes the
  *   other's (PageEditor's finishPageEdit).
@@ -356,7 +356,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   }, [visible, tab, routeTab]);
   /* The Chat tab's transcript end, where the stage row's asked card sits. */
   const [chatEnd, setChatEnd] = useState<HTMLDivElement | null>(null);
-  /* The More menu's Versions of the page, for the Details tab's Description:
+  /* The More menu's Versions of the page, for the Details tab's User story:
      it counts up on each ask and drops to 0 once Details hides, so the next
      visit to Details opens no panel by itself. */
   const [versionsRequest, setVersionsRequest] = useState(0);
@@ -382,8 +382,8 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   };
   usePageAction('priority', item.id, navigationActive, () => edit('priority'));
   usePageAction('due', item.id, navigationActive, () => edit('due'));
-  /* The page list, the description and its versions read again for a change to any Library file, or a version saved for this work item.
-     The description and its versions also read again for a version saved to its note, which the page list leaves out, and the page list for a
+  /* The page list, the User story and its versions read again for a change to any Library file, or a version saved for this work item.
+     The User story and its versions also read again for a version saved to its note, which the page list leaves out, and the page list for a
      version saved to a page it shows. */
   /* A kept page that another view hides reads nothing until it shows again. */
   const fileRead = useHeldWhileHidden(workItemFileRead(load, item.id, item.notes_page_id));
@@ -462,7 +462,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   const signOffLine = lineFor('signOff', agent?.session_id);
   const signOffNotice = signOffLine && <NoticeLine text={signOffLine.text}
     retry={signOffLine.retry && signOffBy ? () => calls.signOff(signOffBy) : undefined} />;
-  /* Versions of the page shows the Details tab with the Description's
+  /* Versions of the page shows the Details tab with the User story's
      Versions panel open. */
   const openVersions = () => {
     setTab('details');
@@ -523,7 +523,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
     [t('fields.openAsks'), openAsks > 0 && String(openAsks)],
     [t('fields.combinedFrom'), item.combined_from.length > 0 && <Lines items={item.combined_from.map(id => titleOf(id) ?? shortWorkItemId(id))} />],
   ];
-  /* The Description's own props, which both of its tabs share. */
+  /* The User story's own props, which both of its tabs share. */
   const descriptionProps = item.notes_page_id ? {
     notesPageId: item.notes_page_id, fileRead, onOpenPage, navigationActive, visible, connected, trayChanged: change.sends,
   } : null;

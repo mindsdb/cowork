@@ -470,7 +470,7 @@
     "rightHalf": "エージェント、調査結果、詳細",
     "waits": "対応が必要なもの",
     "findingsFailed": "この作業項目の調査結果を読み込めませんでした。",
-    "descriptionFailed": "説明の履歴を読み込めませんでした。",
+    "descriptionFailed": "ユーザーストーリーの履歴を読み込めませんでした。",
     "loadError": "この作業項目を読み込めませんでした。",
     "activityFailed": "この作業項目のアクティビティを読み込めませんでした。",
     "detailsSummary": "ID、ソース、リポジトリ、パーツ",
@@ -478,7 +478,7 @@
       "todo": "To-do"
     },
     "cards": {
-      "description": "説明",
+      "description": "ユーザーストーリー",
       "findings": "調査結果",
       "properties": "プロパティ",
       "stages": "ステージ",
@@ -527,7 +527,7 @@
         "agents": "エージェント",
         "findings": "調査結果",
         "comments": "コメント",
-        "description": "説明"
+        "description": "ユーザーストーリー"
       },
       "today": "今日",
       "empty": "まだ何もありません。",
@@ -543,9 +543,9 @@
       "youPausedAnAgent": "あなたがエージェントを一時停止しました",
       "endedWithoutHandoff": "{agent} は引き継ぎを行わずに終了しました",
       "wrote": "{agent} が {title} を書きました",
-      "description": "{agent} が説明にメモを追加しました",
+      "description": "{agent} がユーザーストーリーを更新しました",
       "commented": "あなたが {title} にコメントしました",
-      "commentedOnDescription": "あなたが説明にコメントしました",
+      "commentedOnDescription": "あなたがユーザーストーリーにコメントしました",
       "commentedOnPage": "あなたがページにコメントしました",
       "youCommented": "あなたがコメントしました",
       "created": "あなたが作業項目を作成しました",
@@ -565,7 +565,7 @@
       }
     },
     "description": {
-      "none": "説明はまだありません。"
+      "none": "ユーザーストーリーはまだありません。"
     },
     "controls": {
       "notOpen": "この作業項目は進行中ではありません。",
@@ -658,7 +658,9 @@
         "start_work": "「計画」が作業項目を読み、最終承認に向けて計画の下書きを作成します。",
         "pr_review": "「PRレビュー」がプルリクエストを読み、最終承認に向けてレビューの下書きを作成します。",
         "review": "「レビュー」があなたのプルリクエストを読み、最終承認に向けて修正計画の下書きを作成します。"
-      }
+      },
+      "notes": "コーディネーターのメモ",
+      "notesReading": "これはコーディネーターの見解であり、あなたの言葉ではありません。"
     },
     "planLine": {
       "approved": "{agent} はまだプランの承認を受け取っていません。",
