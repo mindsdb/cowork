@@ -621,7 +621,6 @@ test("a hosted agent's Chat in a split hides the Prompts rail and gives Send its
   const composer = page.locator('.factory-hosted-chat__composer');
   await expectInside(composer);
   for (const words of ['Claude · your sign-in', 'Opus 5.5', 'High']) expect(await whole(composer.getByText(words, { exact: true }))).toBe(true);
-  expect(await whole(composer.locator('button[role="combobox"] .truncate'))).toBe(true);
   const send = await box(composer.locator('.send-slot'));
   const frame = await box(composer.locator('.composer-frame'));
   expect(send.width).toBe(30);
@@ -692,7 +691,7 @@ for (const order of TAILWIND_ORDERS) {
     await open(page, 'chat', WIDE);
     await orderTailwind(page, order);
     const picks = page.locator('.factory-hosted-chat__composer .composer-toolbar .meta-pill');
-    await expect(picks).toHaveCount(3);
+    await expect(picks).toHaveCount(2);
     for (const pick of await picks.all()) await expectComposerPick(pick);
   });
 

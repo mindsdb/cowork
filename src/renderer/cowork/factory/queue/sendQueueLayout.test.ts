@@ -128,7 +128,8 @@ describe('the Terminal’s least height in an agent’s tab', () => {
     /* Only a panel that holds the Terminal keeps a floor. */
     const panel = declarations(agent, '.factory-agent-tab__terminal-panel:has(.factory-agent__terminal)');
     expect(panel.get('min-height'))
-      .toBe('calc(0.75rem + var(--factory-agent-terminal-min) + 18px + var(--factory-agent-queue-room) + var(--factory-agent-lines-room))');
+      .toBe('calc(0.75rem + var(--factory-agent-terminal-min) + 18px + var(--factory-agent-note-room) + var(--factory-agent-queue-room) + var(--factory-agent-lines-room))');
+    expect(panel.get('--factory-agent-note-room')).toBe('0px');
     expect(panel.get('--factory-agent-queue-room')).toBe('0px');
     expect(panel.get('--factory-agent-lines-room')).toBe('0px');
     /* The rules that set the rooms share the floor's specificity, so they
@@ -136,6 +137,7 @@ describe('the Terminal’s least height in an agent’s tab', () => {
     const floorAt = agent.indexOf('.factory-agent-tab__terminal-panel:has(.factory-agent__terminal) {');
     expect(agent.indexOf('.factory-agent-tab__terminal-panel:has(> .factory-send-queue--terminal) {')).toBeGreaterThan(floorAt);
     expect(agent.indexOf('.factory-agent-tab__terminal-panel:has(> .factory-agent__lines) {')).toBeGreaterThan(floorAt);
+    expect(agent.indexOf('.factory-agent-tab__terminal-panel:has(> .factory-agent-picks__note) {')).toBeGreaterThan(floorAt);
     expect(declarations(agent, '.factory-agent-tab__terminal-panel:has(> .factory-send-queue--terminal)').get('--factory-agent-queue-room'))
       .toBe('calc(1rem + var(--factory-agent-queue-min))');
     /* The panel asks for the first item whole, its buttons too, less the
@@ -143,7 +145,7 @@ describe('the Terminal’s least height in an agent’s tab', () => {
        does. */
     const barred = declarations(agent, '.factory-agent-tab__terminal-panel:has(> .factory-send-queue--terminal)');
     expect(barred.get('flex-basis')?.replace(/\s+/g, ' ')).toBe('min( calc(0.75rem + var(--factory-agent-terminal-min) + 18px + 1rem '
-      + '+ var(--factory-agent-queue-item) + var(--factory-agent-lines-room, 0px)), calc(100% - var(--factory-agent-ask-room)) )');
+      + '+ var(--factory-agent-queue-item) + var(--factory-agent-lines-room, 0px) + var(--factory-agent-note-room, 0px)), calc(100% - var(--factory-agent-ask-room)) )');
     expect(barred.get('container-type')).toBe('size');
     expect(Number(declarations(agent, '.factory-agent-tab__cards').get('flex-shrink'))).toBeGreaterThanOrEqual(1000);
     /* Three lines of words, their 4 px gap and three lines of the reason at
@@ -182,6 +184,17 @@ describe('the Terminal’s least height in an agent’s tab', () => {
     const lines = declarations(agent, '.factory-agent-tab__terminal-panel > .factory-agent__lines');
     expect(lines.get('min-height')).toBe('0');
     expect(lines.get('overflow-y')).toBe('auto');
+  });
+
+  /* The note sits 10px under the box, inside the box's 18px bottom margin,
+     and adds two lines of 12px type and the 14px under them. */
+  it('holds room for two lines of the note under the Terminal', () => {
+    const picks = readCss('src/renderer/cowork/factory/agent/agent-picks.css');
+    expect(declarations(picks, '.factory-agent-picks__note').get('font')).toBe('400 12px/1.5 var(--font-sans)');
+    expect(declarations(picks, '.factory-agent-picks__note').get('flex')).toBe('none');
+    expect(declarations(agent, '.factory-agent-tab__terminal-panel > .factory-agent-picks__note').get('margin')).toBe('-8px 22px 14px');
+    expect(declarations(agent, '.factory-agent-tab__terminal-panel:has(> .factory-agent-picks__note)').get('--factory-agent-note-room'))
+      .toBe(`${2 * 1.5 * 12 - 8 + 14}px`);
   });
 
   it('lets the cards and the queue bar give way, each scrolling inside its cap', () => {

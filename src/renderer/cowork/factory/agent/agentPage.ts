@@ -62,13 +62,18 @@ export function catalogModelName(model: string, models: readonly ModelPickerSour
   return name ? withoutClaude(name) : modelName(model);
 }
 
+/* "Claude Code 2.1.322", or "Claude Code" while nothing named the version. */
+export function claudeVersion(agent: Pick<HostedAgentInfo, 'cliVersion'>, t: Translate): string {
+  return agent.cliVersion ? t('agent.claudeCodeVersion', { version: agent.cliVersion }) : t('agent.claudeCode');
+}
+
 /* "Claude Code 2.1.322 · Opus 5.5 · xhigh · ultracode · plan mode". The
    user's own Codex reads "codex · <folder>": its command and its working
    folder, with no folder line under it. */
 export function agentTopLine(agent: HostedAgentInfo, t: Translate): string {
   if (agent.harness === 'codex_tab') return t('agent.codexTopLine', { path: agent.cwd });
   const parts = [
-    agent.cliVersion ? t('agent.claudeCodeVersion', { version: agent.cliVersion }) : t('agent.claudeCode'),
+    claudeVersion(agent, t),
     agent.model ? modelName(agent.model) : t('agent.defaultModel'),
   ];
   if (agent.effort) parts.push(agent.effort);

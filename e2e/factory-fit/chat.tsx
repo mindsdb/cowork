@@ -4,8 +4,10 @@
    gives each prompt its reply. The Chat sits in
    a pane that scrolls, as a work item's tab panel does. */
 import { useState } from 'react';
+import type { HostedAgentInfo } from '../../src/shared/factory-launch';
 import { HostedAgentChat } from '../../src/renderer/cowork/factory/agent/HostedAgentChat';
 import { HostedAgentComposer } from '../../src/renderer/cowork/factory/agent/HostedAgentComposer';
+import { useRunningPicks } from '../../src/renderer/cowork/factory/agent/useRunningPicks';
 import { agent, workItemUuid } from '../../src/renderer/cowork/factory/inbox/inboxFixtures';
 import { createSendQueueStore, SendQueueStoreProvider } from '../../src/renderer/cowork/factory/queue/sendQueueStore';
 
@@ -40,16 +42,21 @@ const QUEUE = createSendQueueStore({
   type: async () => ({ kind: 'taken' }), act: async () => ({ kind: 'taken' }), snapshot: async () => ({ queues: [], returned: [] }), onChanged: () => () => {},
 } as never);
 
+const HOSTED: HostedAgentInfo = {
+  sessionId: SESSION, launchSeq: 1, name: 'Build', flowAgent: 'build', workItemId: workItemUuid(1), cliVersion: '2.1.322',
+  model: 'claude-opus-5-5', effort: 'high', ultracode: false, running: true, exitCode: null, permissionMode: null, cwd: '/work', commit: null,
+};
+
 export function Chat() {
   useState(() => answerReads(new URLSearchParams(location.search).get('read') === 'failed'));
   const row = agent(SESSION, workItemUuid(1), { name: 'Build', pick: { model: 'claude-opus-5-5', effort: 'high', ultracode: false, launch_mode: 'own_login' } });
+  const picks = useRunningPicks({ sessionId: SESSION, harness: 'claude_code', row, hosted: HOSTED });
   return <div data-testid="chat-pane" style={{ height: 620, display: 'flex', overflow: 'auto' }}>
     <SendQueueStoreProvider value={QUEUE}>
       <HostedAgentChat sessionId={SESSION} harness="claude_code" agentName="Build" watchLevel="full" watchCause={null} terminalPrompt={null}
         recordsDeleted={false} store={{ epoch: 1, seq: EVENTS.length } as never} active onOpenTerminal={() => undefined}
-        footer={<HostedAgentComposer sessionId={SESSION} harness="claude_code" agentName="Build" live picksHeld={false} row={row}
-          hosted={{ sessionId: SESSION, launchSeq: 1, name: 'Build', flowAgent: 'build', workItemId: workItemUuid(1), cliVersion: '2.1.322',
-            model: 'claude-opus-5-5', effort: 'high', ultracode: false, running: true, exitCode: null, permissionMode: null, cwd: '/work', commit: null }} />} />
+        footer={<HostedAgentComposer sessionId={SESSION} harness="claude_code" agentName="Build" live picks={picks} row={row}
+          projectId={null} />} />
     </SendQueueStoreProvider>
   </div>;
 }

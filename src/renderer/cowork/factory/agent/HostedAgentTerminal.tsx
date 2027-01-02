@@ -12,13 +12,13 @@ import { StartLine } from '../start/StartLine';
 import type { StartCatalog } from '../start/StartPicks';
 import { ReclaimWorktree, useWorktreeAuthority } from '../start/WorktreeCheck';
 import { AgentTerminal } from './AgentTerminal';
-import { agentFolderLine, agentTopLine, modeLabel, restartingLine } from './agentPage';
-import { InfoLinePicks, picksText } from './InfoLinePicks';
+import { agentFolderLine, agentTopLine, claudeVersion, modeLabel, restartingLine } from './agentPage';
+import { AgentPicks } from './AgentPicks';
 import { startAgainFailedLine } from './resumeFailedLine';
 import { tookHeldGo } from './sessionEvents';
 import type { TerminalKeyboard } from './terminalKeyboard';
 import type { Relaunch } from './useRelaunch';
-import { useRunningPicks } from './useRunningPicks';
+import { lineShowsPicks, type RunningPicks } from './useRunningPicks';
 import { useSessionEvents } from './useSessionEvents';
 import './agent-page.css';
 
@@ -30,58 +30,44 @@ function lastRanOn(row: InboxAgent | null | undefined): Partial<Pick<HostedAgent
   return { ...(ran?.model && { model: ran.model }), ...(ran?.effort && { effort: ran.effort, ultracode: ran.ultracode === true }) };
 }
 
-/* One line above a hosted Claude Code agent's Terminal names the version, the
-   picks, the folder and the branch a writer works on. Its info button holds
-   the two notes about this Terminal, on hover or focus, and a click or a key
-   opens them too, so a click never closes what it should show. The page puts
-   it above the agent's open cards. A Codex tab's own lines sit in its
-   Terminal (HostedAgentTerminal). The line keeps to one line and ends with …
-   when it is longer, with the info button at its end; hover shows it whole. */
-/* While a Claude Code agent runs, its model and effort are controls
-   (InfoLinePicks) that show its picks. A running coordinator keeps its picks (`picksHeld`), so its
-   line stays text, as a stopped agent's does. */
-export function HostedAgentLine({ agent, branch, row, picksHeld = false, models, modelMeta }: StartCatalog & {
-  agent: HostedAgentInfo; branch?: string | null; row?: InboxAgent | null; picksHeld?: boolean;
+/* One line above a Claude Code agent's Terminal names its harness, its picks,
+   the version, the mode, the folder and the branch a writer works on. The
+   page passes its one useRunningPicks, which the agent's Chat shows too.
+   While the agent takes no pick at all, the line is text and names what its
+   process ran on last. With no tab in this run (`agent` null), nothing knows
+   the version, the mode or the folder, so the branch follows the picks.
+   Its info button holds the two notes about this Terminal, on hover or focus,
+   and a click or a key opens them too, so a click never closes what it should
+   show. The page puts the line above the agent's open cards. A Codex tab's own
+   lines sit in its Terminal (HostedAgentTerminal). The line keeps to one line:
+   its text ends with … first, and the picks and the info button stay whole. */
+export function HostedAgentLine({ agent, agentName, flowAgent, branch, row, picks, models, modelMeta }: StartCatalog & {
+  agent: HostedAgentInfo | null; agentName: string; flowAgent: string; branch?: string | null; row?: InboxAgent | null; picks: RunningPicks;
 }) {
   const { t } = useTranslation('factory');
   const notesId = useId();
   const [aboutOpen, setAboutOpen] = useState(false);
-  const picks = useRunningPicks({ sessionId: agent.sessionId, harness: 'claude_code', row, hosted: agent });
-  const name = agentTitle(t, { name: agent.name, flow_agent: agent.flowAgent });
   const notes = `${t('agent.backgroundOff')} ${t('agent.messagesUnchecked')}`;
-  const folder = agentFolderLine(agent, homeDir, writesCode(agent.flowAgent) ? branch : null);
-  const controls = agent.running && Boolean(row) && !picksHeld && restartingLine(t, name, agent) === null;
-  /* The line ends with … where it is longer than its place, so what matters less comes last. */
-  const line = controls ? [modeLabel(agent, t), folder].filter(Boolean).join(' · ') : `${agentTopLine({ ...agent, ...lastRanOn(row) }, t)} · ${folder}`;
+  const ownBranch = writesCode(agent?.flowAgent ?? flowAgent) ? branch : null;
+  const folder = agent ? agentFolderLine(agent, homeDir, ownBranch) : ownBranch;
+  const controls = lineShowsPicks(picks.control, flowAgent);
+  let parts = [folder];
+  if (agent && controls) parts = [claudeVersion(agent, t), modeLabel(agent, t), folder];
+  else if (agent) parts = [agentTopLine({ ...agent, ...lastRanOn(row) }, t), folder];
+  const line = parts.filter(Boolean).join(' · ');
   return <div className="factory-agent__line">
-    {controls && <>
-      <span className="factory-agent__line-part" title={t('agent.picks.harnessFixed', { agent: name })}>
-        {agent.cliVersion ? t('agent.claudeCodeVersion', { version: agent.cliVersion }) : t('agent.claudeCode')}
-      </span>
-      <span aria-hidden>·</span>
-      <InfoLinePicks agentName={name} picks={picks} models={models} modelMeta={modelMeta} />
-      <span aria-hidden>·</span>
-    </>}
-    <span className="factory-agent__line-text" title={line}>{line}</span>
-    <Tooltip content={notes} open={aboutOpen} onOpenChange={setAboutOpen} closeOnClick={false}>
-      <Button icon variant="subtle" size="sm" className="factory-agent__about" aria-label={t('agent.aboutTerminal')} aria-describedby={notesId}
-        aria-expanded={aboutOpen} onClick={() => setAboutOpen(true)}>
-        <Info aria-hidden size={13} />
-      </Button>
-    </Tooltip>
+    {controls && <AgentPicks place="line" agentName={agentName} picks={picks} models={models} modelMeta={modelMeta} />}
+    <span className="factory-agent__line-rest">
+      {line && <span className="factory-agent__line-text" title={line}>{line}</span>}
+      <Tooltip content={notes} open={aboutOpen} onOpenChange={setAboutOpen} closeOnClick={false}>
+        <Button icon variant="subtle" size="sm" className="factory-agent__about" aria-label={t('agent.aboutTerminal')} aria-describedby={notesId}
+          aria-expanded={aboutOpen} onClick={() => setAboutOpen(true)}>
+          <Info aria-hidden size={13} />
+        </Button>
+      </Tooltip>
+    </span>
     <span id={notesId} hidden>{notes}</span>
   </div>;
-}
-
-/* Beside a running Claude Code agent's Terminal while a saved pick waits for
-   the agent's next start (InboxAgent.runs_on): what it restarts on, and when. */
-export function WaitingRestart({ agent, row }: { agent: HostedAgentInfo | null | undefined; row: InboxAgent | null | undefined }) {
-  const { t } = useTranslation('factory');
-  if (!agent?.running || agent.picksRestart || agent.planRestart || !row?.runs_on || !row.pick) return null;
-  const name = agentTitle(t, { name: agent.name, flow_agent: agent.flowAgent });
-  return <p className="factory-agent__note" role="status">
-    {t(row.state === 'idle' || row.state === 'needs_you' ? 'agent.picks.waitingRest' : 'agent.picks.waitingTurn', { agent: name, picks: picksText(row.pick, t) })}
-  </p>;
 }
 
 /* The trust line, by why Codex didn't run Cowork's hooks or what they can't
@@ -149,8 +135,8 @@ function UntypedPlanGo({ agent, line }: { agent: string; line: string }) {
 /* `startAgain`: the trust step's Start or Resume, given while the agent's tab
    shows its trust step, which an ended agent no longer offers. The tab holds
    it, so a pending click outlives this Terminal while the tab is hidden. */
-export function HostedAgentTerminal({ agent, row, startAgain, focused, keyboard, projectId = null }: {
-  agent: HostedAgentInfo; row?: InboxAgent | null; startAgain?: Relaunch; focused?: boolean; keyboard?: TerminalKeyboard;
+export function HostedAgentTerminal({ agent, startAgain, focused, keyboard, projectId = null }: {
+  agent: HostedAgentInfo; startAgain?: Relaunch; focused?: boolean; keyboard?: TerminalKeyboard;
   /* The agent's project, whose Library stores the images pasted or dropped
      into its Terminal; null while the page doesn't know it. */
   projectId?: string | null;
@@ -172,8 +158,9 @@ export function HostedAgentTerminal({ agent, row, startAgain, focused, keyboard,
      picks: from before it ends the process until the agent runs again, and
      for a plan until the new launch's go typed. The Terminal sends
      none of the user's keys meanwhile, so nothing the user types lands in
-     the process that ends, or ahead of the go in the one that starts. */
-  const restarting = restartingLine(t, name, agent);
+     the process that ends, or ahead of the go in the one that starts. The
+     page's PicksNote says so under the Terminal. */
+  const restarting = restartingLine(t, name, agent) !== null;
   const { launchSeq } = agent;
   const events = useSessionEvents(agent.sessionId, { active: untypedGo !== null && launchSeq !== undefined, recordsDeleted: null, store: null });
   const prompted = launchSeq !== undefined && tookHeldGo(events.events, launchSeq);
@@ -184,8 +171,6 @@ export function HostedAgentTerminal({ agent, row, startAgain, focused, keyboard,
     {codex && <p className="factory-agent__note">{t('agent.ownCodex', { agent: name })}</p>}
     {/* The picker shows only while Codex runs. */}
     {codex && agent.running && agent.pickHint && <PickHint line={agent.pickHint} />}
-    {restarting !== null && <p className="factory-agent__note" role="status">{restarting}</p>}
-    <WaitingRestart agent={agent} row={row} />
     {untypedGo !== null && !prompted && <UntypedPlanGo agent={name} line={untypedGo} />}
     {agent.projectSkillsOff && <p className="factory-agent__top-line">{t('agent.messagesUnchecked')}</p>}
     {(codex || agent.setupOutput) && <div className="factory-agent__lines">
@@ -204,6 +189,6 @@ export function HostedAgentTerminal({ agent, row, startAgain, focused, keyboard,
       projectId={projectId} running={agent.running}
       findable={(agent.harness ?? 'claude_code') === 'claude_code'}
       readOnly={writer && state.call?.kind !== 'unreachable' && !(state.call?.kind === 'ok' && state.call.value.authorized)}
-      keysOff={restarting !== null} />
+      keysOff={restarting} />
   </>;
 }

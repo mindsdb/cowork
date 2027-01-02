@@ -2,7 +2,10 @@ import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SessionEvent, TurnOpener } from '../../../../shared/factory-contract';
 import type { HostedAgentInfo } from '../../../../shared/factory-launch';
+import { agent as inboxAgent } from '../inbox/inboxFixtures';
 import { HostedAgentTerminal } from './HostedAgentTerminal';
+import { PicksNote } from './PicksNote';
+import { useRunningPicks } from './useRunningPicks';
 import { useSessionEvents } from './useSessionEvents';
 
 /* The Terminal's own view needs xterm, so it keeps the gate it was drawn
@@ -93,30 +96,35 @@ describe("the Terminal's note of a plan's go that Cowork didn't type", () => {
 describe("the Terminal's note of a plan's restart", () => {
   const LINE = 'Restarting Build on effort high with Ultracode off.';
   const restarting: HostedAgentInfo = { ...build, untypedPlanGo: null, planRestart: { effort: 'high', ultracode: false } };
+  /* The Terminal with the note its pages draw under it. */
+  function Terminal({ agent }: { agent: HostedAgentInfo }) {
+    const { note } = useRunningPicks({ sessionId: SESSION, harness: 'claude_code', row: inboxAgent(SESSION, build.workItemId), hosted: agent });
+    return <><HostedAgentTerminal agent={agent} /><PicksNote agentName="Build" note={note} /></>;
+  }
 
   it('names the agent, the effort as its lowercase word and Ultracode, says nothing else, and takes none of the user\'s keys', () => {
-    const view = render(<HostedAgentTerminal agent={restarting} />);
+    const view = render(<Terminal agent={restarting} />);
     const note = screen.getByRole('status');
     expect(note).toHaveTextContent(LINE);
     expect(note.textContent).toBe(LINE);
     expect(terminal.keysOff).toBe(true);
     /* Nothing on the page reads as a failure or a refusal. */
     expect(view.container.textContent).not.toMatch(/Error|Denied|Interrupted/);
-    view.rerender(<HostedAgentTerminal agent={{ ...restarting, planRestart: { effort: 'xhigh', ultracode: true } }} />);
+    view.rerender(<Terminal agent={{ ...restarting, planRestart: { effort: 'xhigh', ultracode: true } }} />);
     expect(screen.getByRole('status')).toHaveTextContent('Restarting Build on effort xhigh with Ultracode on.');
   });
 
   it("shows the note while the process that ends has exited, and keys come back once it's gone", () => {
-    const view = render(<HostedAgentTerminal agent={{ ...restarting, running: false }} />);
+    const view = render(<Terminal agent={{ ...restarting, running: false }} />);
     expect(screen.getByRole('status')).toHaveTextContent(LINE);
     expect(terminal.keysOff).toBe(true);
-    view.rerender(<HostedAgentTerminal agent={{ ...restarting, planRestart: null }} />);
+    view.rerender(<Terminal agent={{ ...restarting, planRestart: null }} />);
     expect(screen.queryByText(LINE)).toBeNull();
     expect(terminal.keysOff).toBe(false);
   });
 
   it('gives way to the go Cowork could not type, which takes the keys again', () => {
-    render(<HostedAgentTerminal agent={{ ...restarting, planRestart: null, untypedPlanGo: GO }} />);
+    render(<Terminal agent={{ ...restarting, planRestart: null, untypedPlanGo: GO }} />);
     expect(screen.queryByText(LINE)).toBeNull();
     expect(screen.getByText(NOTE)).toBeVisible();
     expect(terminal.keysOff).toBe(false);

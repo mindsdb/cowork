@@ -1300,7 +1300,6 @@
       "composer": {
         "placeholder": "Message {agent}",
         "nextResume": "{agent} takes this at its next resume.",
-        "nextTurn": "{agent} takes this from its next turn.",
         "picksFailed": "Couldn’t save {agent}’s picks. Try again.",
         "picksLocked": "Cowork can’t change {agent}’s model or effort.",
         "picksHeld": "{agent} keeps its model and effort while it runs.",

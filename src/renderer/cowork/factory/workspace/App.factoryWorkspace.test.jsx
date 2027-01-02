@@ -1168,7 +1168,7 @@ describe('Factory\'s side bar in the window', { timeout: 30_000 }, () => {
     await user.click(await within(groups()).findByRole('button', { name: /^B runs/ }));
     /* The side bar lists work items only, so the agent opens from its work item's page. */
     await screen.findByRole('heading', { name: 'B runs' });
-    await user.click(within(shownView('B runs')).getByRole('button', { name: /^Build/ }));
+    await user.click(within(shownView('B runs')).getByRole('button', { name: /^Build(?!’s)/ }));
     await waitFor(() => expect(breadcrumb()).toHaveTextContent('B runs›Build'));
 
     await user.click(within(groups()).getByRole('button', { name: /A asks/ }));
@@ -1215,7 +1215,7 @@ describe('New work item in Factory', { timeout: 30_000 }, () => {
       await screen.findByRole('heading', { name: 'B runs' });
       if (origin === 'an agent inside a work item') {
         const item = shownView('B runs');
-        await user.click(within(item).getByRole('button', { name: /^Build/ }));
+        await user.click(within(item).getByRole('button', { name: /^Build(?!’s)/ }));
         expect(await screen.findByRole('tab', { name: 'Terminal' })).toBeVisible();
       }
     }

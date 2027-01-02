@@ -114,6 +114,7 @@ export const EXCEPTIONS = [
       ARTIFACTS,
       ASK_CARDS,
       START_BOX,
+      `${COWORK}/factory/agent/agent-picks.css`,
       `${COWORK}/factory/harness/harness-menu.css`,
       `${COWORK}/factory/workPicks/work-picks.css`,
     ],

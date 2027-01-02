@@ -1355,7 +1355,6 @@
       "composer": {
         "placeholder": "{agent}에게 메시지 보내기",
         "nextResume": "{agent}이(가) 다음에 재개될 때 이 설정을 적용합니다.",
-        "nextTurn": "{agent}이(가) 다음 차례부터 이 설정을 적용합니다.",
         "picksFailed": "{agent}의 선택을 저장하지 못했습니다. 다시 시도하세요.",
         "picksLocked": "Cowork는 {agent}의 모델이나 추론 강도를 변경할 수 없습니다.",
         "picksHeld": "{agent}이(가) 실행되는 동안에는 모델과 추론 강도가 바뀌지 않습니다.",

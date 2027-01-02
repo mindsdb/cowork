@@ -125,9 +125,9 @@ vi.mock('./HostedAgentChat', () => ({
     </div>,
 }));
 vi.mock('./HostedAgentComposer', () => ({
-  HostedAgentComposer: ({ sessionId, harness, agentName, live, picksHeld, row, hosted }: HostedAgentComposerProps) =>
+  HostedAgentComposer: ({ sessionId, harness, agentName, live, picks, picksOnLine, row }: HostedAgentComposerProps) =>
     <div data-testid="composer" data-session={sessionId} data-harness={harness} data-agent={agentName} data-live={String(live)}
-      data-picks-held={String(picksHeld)} data-row={String(Boolean(row))} data-hosted={String(Boolean(hosted))} />,
+      data-picks={picks.control} data-picks-on-line={String(Boolean(picksOnLine))} data-row={String(Boolean(row))} />,
 }));
 vi.mock('../factoryRead', async actual => ({ ...await actual<typeof import('../factoryRead')>(), readFactoryRoute: vi.fn() }));
 import { readFactoryRoute } from '../factoryRead';
@@ -1556,21 +1556,22 @@ describe("a hosted Claude Code agent's page", () => {
   });
 
   /* The composer sends and keeps its text while the agent runs or can
-     resume, as End agent shows. The coordinator's picks stay as they are
+     resume, as End agent shows, and an agent that ended for good takes no
+     pick. The coordinator's picks stay as they are
      while its newest launch is open, as the sidecar's picks route holds
      them, which this run's tab shows as its process running: Stop keeps the
      process, and an exit on its own closes the launch. */
   it("puts the composer at its Chat's foot, live while the agent runs or can resume, with a running coordinator's picks held", async () => {
     const composer = () => screen.getByTestId('composer');
     const stopped = { group: 'stopped', state: 'stopped' } as const;
-    const cases: [HostedAgentInfo, string, { live: string; picksHeld: string }, Partial<typeof agentRow>?][] = [
-      [AGENT, 'build', { live: 'true', picksHeld: 'false' }],
-      [{ ...AGENT, running: false, exitCode: 137, resumable: true }, 'build', { live: 'true', picksHeld: 'false' }],
-      [{ ...AGENT, running: false, exitCode: 0, resumable: false }, 'build', { live: 'false', picksHeld: 'false' }],
-      [{ ...AGENT, flowAgent: 'coordinator' }, 'coordinator', { live: 'true', picksHeld: 'true' }],
-      [{ ...AGENT, flowAgent: 'coordinator' }, 'coordinator', { live: 'true', picksHeld: 'true' }, stopped],
-      [{ ...AGENT, flowAgent: 'coordinator', running: false, exitCode: 137, resumable: true }, 'coordinator', { live: 'true', picksHeld: 'false' }],
-      [{ ...AGENT, flowAgent: 'coordinator', running: false, exitCode: null, resumable: true }, 'coordinator', { live: 'true', picksHeld: 'false' }],
+    const cases: [HostedAgentInfo, string, { live: string; picks: string }, Partial<typeof agentRow>?][] = [
+      [AGENT, 'build', { live: 'true', picks: 'on' }],
+      [{ ...AGENT, running: false, exitCode: 137, resumable: true }, 'build', { live: 'true', picks: 'on' }],
+      [{ ...AGENT, running: false, exitCode: 0, resumable: false }, 'build', { live: 'false', picks: 'none' }],
+      [{ ...AGENT, flowAgent: 'coordinator' }, 'coordinator', { live: 'true', picks: 'off' }],
+      [{ ...AGENT, flowAgent: 'coordinator' }, 'coordinator', { live: 'true', picks: 'off' }, stopped],
+      [{ ...AGENT, flowAgent: 'coordinator', running: false, exitCode: 137, resumable: true }, 'coordinator', { live: 'true', picks: 'on' }],
+      [{ ...AGENT, flowAgent: 'coordinator', running: false, exitCode: null, resumable: true }, 'coordinator', { live: 'true', picks: 'on' }],
     ];
     for (const [hosted, flow, expected, more] of cases) {
       launch.agents.mockResolvedValue([hosted]);
@@ -1578,7 +1579,7 @@ describe("a hosted Claude Code agent's page", () => {
       const view = render(<FactoryAgentTab {...props} inbox={inboxWith(snapshot({ work_items: [item], sessions: [row] }))} receipt={hosted} />);
       await act(async () => {});
       expect(within(screen.getByTestId('hosted-chat')).getByTestId('composer').dataset).toMatchObject({
-        session: AGENT.sessionId, harness: 'claude_code', row: 'true', hosted: 'true', ...expected,
+        session: AGENT.sessionId, harness: 'claude_code', row: 'true', picksOnLine: 'false', ...expected,
       });
       view.unmount();
     }
@@ -1588,11 +1589,11 @@ describe("a hosted Claude Code agent's page", () => {
     const kept = render(<FactoryAgentTab {...props}
       inbox={inboxWith(snapshot({ work_items: [item], sessions: [{ ...agentRow, flow_agent: 'coordinator' }] }))} />);
     await act(async () => {});
-    expect(composer().dataset).toMatchObject({ hosted: 'false', picksHeld: 'false' });
+    expect(composer().dataset).toMatchObject({ live: 'true', picks: 'on' });
     kept.unmount();
     render(<FactoryAgentTab {...props} inbox={inboxWith(snapshot({ work_items: [item], sessions: [{ ...agentRow, group: 'ended' }] }))}
       receipt={AGENT} />);
-    expect(composer()).toHaveAttribute('data-live', 'false');
+    expect(composer().dataset).toMatchObject({ live: 'false', picks: 'none' });
   });
 
   it("selects the Terminal from a Chat note's Open Terminal, and types nothing into it", async () => {
@@ -1636,7 +1637,7 @@ describe("a hosted Claude Code agent's page", () => {
     );
     expect(about).toHaveClass('btn', 'subtle', 'sm', 'icon');
     const line = about.closest('.factory-agent__line')!;
-    expect(line).toHaveTextContent(/^Claude Code 2\.1\.322·Opus 5\.5·High·plan mode · \/Users\/me\/\.cowork\/worktrees\/wt_1 \(fix\/flaky-login\)Background/);
+    expect(line).toHaveTextContent(/^Claude · your sign-inOpus 5\.5HighClaude Code 2\.1\.322 · plan mode · \/Users\/me\/\.cowork\/worktrees\/wt_1 \(fix\/flaky-login\)Background/);
     expect(screen.getAllByText(/Background sessions are off/).every(node => node.closest('[hidden]'))).toBe(true);
     /* The line sits above the cards and the Terminal. */
     expect(line.compareDocumentPosition(screen.getByTestId('terminal')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -2064,10 +2065,10 @@ describe("the Terminal's lines", () => {
     expect(chip).not.toHaveTextContent('Ended');
     expect(within(chip).getByText('Restarting')).toHaveClass('text-ink-3');
     expect(chip.querySelector('.bg-accent')).not.toBeNull();
-    /* The Terminal names the restart above its output, and nothing reads as a failure. */
+    /* The restart is named under the Terminal's output, and nothing reads as a failure. */
     const note = screen.getByText(RESTART_LINE);
-    expect(note).toHaveClass('factory-agent__note');
-    expect(note.compareDocumentPosition(screen.getByTestId('terminal')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(note).toHaveClass('factory-agent-picks__note');
+    expect(note.compareDocumentPosition(screen.getByTestId('terminal')) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
     expect(screen.queryByText(/Error|Denied|Interrupted/)).toBeNull();
     /* The launch that takes the go keeps it, then the go typed. */
     const reads = launch.agents.mock.calls.length;

@@ -71,8 +71,18 @@
   white-space: nowrap;
 }
 
-.factory-agent__line-part {
-  flex: none;
+/* The words after the picks and the info button. The words give way before
+   the picks do, and the button keeps its room. */
+.factory-agent__line-rest {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: 6px;
+  min-width: 22px;
+}
+
+.factory-agent-picks + .factory-agent__line-rest {
+  margin-left: 2px;
 }
 
 .factory-agent__line-text {
@@ -364,19 +374,36 @@
 
 /* While the Terminal's panel holds the Terminal, the panel never gets
    shorter than its top padding, the Terminal's least height and its box's
-   bottom margin. While a queue bar shows, it also holds the bar's first
-   item down to its reason and the bar's margins, and while the setup
-   script's output or a Codex tab's own lines show, their padding. As room
-   runs out, the Terminal gives rows first, down to its least height, then
-   those lines and the queue bar, down to their padding and the first item
-   whole (the panel's basis, which leaves one open ask its room), then the
-   cards, and last the bar again, down to the first item's reason. A panel
-   with no Terminal, such as while the registry loads, holds no floor. The
-   rules that set the rooms come after this one, so they win. */
+   bottom margin, and the picks' note while one shows. While a queue bar
+   shows, it also holds the bar's first item down to its reason and the bar's
+   margins, and while the setup script's output or a Codex tab's own lines
+   show, their padding. As room runs out, the Terminal gives rows first, down
+   to its least height, then those lines and the queue bar, down to their
+   padding and the first item whole (the panel's basis, which leaves one open
+   ask its room), then the cards, and last the bar again, down to the first
+   item's reason. A panel with no Terminal, such as while the registry loads,
+   holds no floor. The rules that set the rooms come after this one, so they
+   win. */
 .factory-agent-tab__terminal-panel:has(.factory-agent__terminal) {
   --factory-agent-queue-room: 0px;
   --factory-agent-lines-room: 0px;
-  min-height: calc(0.75rem + var(--factory-agent-terminal-min) + 18px + var(--factory-agent-queue-room) + var(--factory-agent-lines-room));
+  --factory-agent-note-room: 0px;
+  min-height: calc(0.75rem + var(--factory-agent-terminal-min) + 18px + var(--factory-agent-note-room) + var(--factory-agent-queue-room) + var(--factory-agent-lines-room));
+}
+
+/* The picks' note (PicksNote) sits 10px under the Terminal's box, inside the
+   box's own bottom margin. A panel at its least height keeps two lines of it. */
+.factory-agent-tab__terminal-panel > .factory-agent-picks__note {
+  margin: -8px 22px 14px;
+}
+
+.factory-agent-tab__terminal-panel:has(> .factory-agent-picks__note) {
+  --factory-agent-note-room: 42px;
+}
+
+/* With no Terminal over it, the note follows the line that says so. */
+.factory-agent-tab__terminal-panel:not(:has(.factory-agent__terminal)) > .factory-agent-picks__note {
+  margin-top: 6px;
 }
 
 .factory-agent-tab__terminal-panel:has(> .factory-send-queue--terminal) {
@@ -388,7 +415,7 @@
   --factory-agent-queue-room: calc(1rem + var(--factory-agent-queue-min));
   container-type: size;
   flex-basis: min(
-    calc(0.75rem + var(--factory-agent-terminal-min) + 18px + 1rem + var(--factory-agent-queue-item) + var(--factory-agent-lines-room, 0px)),
+    calc(0.75rem + var(--factory-agent-terminal-min) + 18px + 1rem + var(--factory-agent-queue-item) + var(--factory-agent-lines-room, 0px) + var(--factory-agent-note-room, 0px)),
     calc(100% - var(--factory-agent-ask-room))
   );
 }

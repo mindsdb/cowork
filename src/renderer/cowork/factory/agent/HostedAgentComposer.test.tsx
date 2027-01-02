@@ -32,6 +32,7 @@ import { createSendQueueStore, SendQueueStoreProvider } from '../queue/sendQueue
 import { announceRecordsDelete } from '../records/recordsDeletes';
 import { CHAT_DRAFT_WRITE_DELAY_MS, resetChatDraftsForTests } from './chatDrafts';
 import { HostedAgentComposer, type HostedAgentComposerProps } from './HostedAgentComposer';
+import { useRunningPicks } from './useRunningPicks';
 
 const SESSION = '3b2f6a9e-1c44-4d5e-9e8a-6f0b2a1c7d55';
 const OTHER = '7c1d2e3f-4a5b-4c6d-8e7f-901a2b3c4d5e';
@@ -45,7 +46,8 @@ const ROW = agent(SESSION, workItemUuid(12), {
 });
 /* The same agent on one Claude path, or as a sidecar that sends no path names it. */
 const rowOn = (launchMode: 'own_login' | 'mindshub' | null) => ({ ...ROW, pick: { ...ROW.pick, launch_mode: launchMode } });
-const pill = () => document.querySelector('.harness-menu-trigger');
+const harnessLabel = () => document.querySelector('.factory-agent-picks__harness');
+const isOff = (control: HTMLElement) => control.getAttribute('aria-disabled') === 'true';
 const settle = () => act(() => new Promise<void>(resolve => { setTimeout(resolve, 0); }));
 /* Longer than the write's pause, so a write that was coming has come. */
 const pause = () => act(() => new Promise<void>(resolve => { setTimeout(resolve, CHAT_DRAFT_WRITE_DELAY_MS + 100); }));
@@ -74,16 +76,23 @@ function fakeQueue(initial: SendQueueSnapshot = { queues: [], returned: [] }) {
 /* Desktop main's store, which a reload or a relaunch reads again. */
 const main = new Map<string, string>();
 
+/* The composer over the pick its page shares, from the agent's row and tab. */
+type PageProps = Omit<HostedAgentComposerProps, 'picks'> & { hosted: HostedAgentInfo | null };
+function PageComposer({ hosted, ...props }: PageProps) {
+  const picks = useRunningPicks({ sessionId: props.sessionId, harness: props.harness, row: props.row, hosted });
+  return <HostedAgentComposer {...props} picks={picks} />;
+}
+
 /* The composer, whose rerender changes only the props it names. */
-function renderComposer(props: Partial<HostedAgentComposerProps> = {}, queue = fakeQueue()) {
-  let current: HostedAgentComposerProps = {
-    sessionId: SESSION, harness: 'claude_code', agentName: 'Build', live: true, picksHeld: false, row: ROW, hosted: HOSTED, projectId: null, ...props,
+function renderComposer(props: Partial<PageProps> = {}, queue = fakeQueue()) {
+  let current: PageProps = {
+    sessionId: SESSION, harness: 'claude_code', agentName: 'Build', live: true, row: ROW, hosted: HOSTED, projectId: null, ...props,
   };
-  const wrap = (next: HostedAgentComposerProps) => <SendQueueStoreProvider value={queue.store}><HostedAgentComposer {...next} /></SendQueueStoreProvider>;
+  const wrap = (next: PageProps) => <SendQueueStoreProvider value={queue.store}><PageComposer {...next} /></SendQueueStoreProvider>;
   const view = render(wrap(current));
   return {
     ...view, queue,
-    rerender: (more: Partial<HostedAgentComposerProps>) => {
+    rerender: (more: Partial<PageProps>) => {
       current = { ...current, ...more };
       view.rerender(wrap(current));
     },
@@ -92,9 +101,15 @@ function renderComposer(props: Partial<HostedAgentComposerProps> = {}, queue = f
 
 const box = () => screen.getByPlaceholderText<HTMLTextAreaElement>('Message Build');
 const send = () => screen.getByRole('button', { name: 'Send' });
-const effort = () => screen.getByRole('button', { name: 'Effort' });
+const effort = () => screen.getByRole('button', { name: /^Build’s effort/ });
+const model = () => screen.getByRole('button', { name: /^Build’s model/ });
+async function pickEffort(level: string) {
+  await userEvent.click(effort());
+  await userEvent.click(screen.getByRole('button', { name: level }));
+  await settle();
+}
 const ready = () => waitFor(() => expect(box()).toBeEnabled());
-const lines = () => [...document.querySelectorAll('.factory-hosted-chat__foot')].map(line => line.textContent).filter(Boolean);
+const lines = () => [...document.querySelectorAll('.factory-hosted-chat__foot, .factory-agent-picks__note')].map(line => line.textContent).filter(Boolean);
 
 function returned(more: Partial<ReturnedText> = {}): ReturnedText {
   return {
@@ -214,93 +229,89 @@ describe("a hosted agent's Chat composer", () => {
 });
 
 describe("a hosted agent's picks in its Chat", () => {
-  it('saves a pick to the agent’s picks route, and says it takes it from its next turn until its process runs on it', async () => {
+  it('saves a pick to the agent’s picks route, and says what it restarts on and when until its process runs on it', async () => {
     let answerSave!: (response: Response) => void;
     vi.mocked(authFetch).mockImplementation(() => new Promise(resolve => { answerSave = resolve; }));
     const { rerender } = renderComposer();
     await ready();
     expect(effort()).toHaveTextContent(/^High$/);
-    await userEvent.click(effort());
-    await userEvent.click(screen.getByRole('menuitemradio', { name: 'Max' }));
-    /* The picks wait while the save runs. */
-    expect(effort()).toBeDisabled();
+    await pickEffort('Max');
+    /* The picks wait while the save runs, and nothing says yet that the agent restarts on them. */
+    expect(isOff(effort())).toBe(true);
+    expect(lines()).toEqual([]);
     await act(async () => { answerSave(answer(200, { model: 'claude-opus-5-5', effort: 'max', ultracode: false })); });
     await settle();
-    expect(effort()).toBeEnabled();
+    expect(isOff(effort())).toBe(false);
     const [url, init] = vi.mocked(authFetch).mock.calls[0] as [string, RequestInit];
     expect(url).toMatch(new RegExp(`/factory/sessions/${SESSION}/picks$`));
     expect(init.method).toBe('PUT');
     expect(JSON.parse(String(init.body))).toEqual({ model: 'claude-opus-5-5', effort: 'max', ultracode: false });
     expect(effort()).toHaveTextContent(/^Max$/);
-    expect(lines()).toEqual(['Build takes this from its next turn.']);
+    const waits = 'Build restarts on Opus 5.5 · Max when this turn ends.';
+    expect(lines()).toEqual([waits]);
     const max = { ...ROW.pick, effort: 'max' };
     rerender({ row: { ...ROW, pick: max, runs_on: ROW.pick } });
-    expect(lines()).toEqual(['Build takes this from its next turn.']);
+    expect(lines()).toEqual([waits]);
     rerender({ row: { ...ROW, pick: max }, hosted: { ...HOSTED, launchSeq: 3 } });
     expect(lines()).toEqual([]);
   });
 
   it('says a stopped agent takes a pick at its next resume', async () => {
     vi.mocked(authFetch).mockResolvedValue(answer(200, { model: 'claude-opus-5-5', effort: 'max', ultracode: false }));
-    renderComposer({ hosted: { ...HOSTED, running: false } });
+    renderComposer({ hosted: { ...HOSTED, running: false, resumable: true } });
     await ready();
-    await userEvent.click(effort());
-    await userEvent.click(screen.getByRole('menuitemradio', { name: 'Max' }));
-    await settle();
+    await pickEffort('Max');
     expect(lines()).toEqual(['Build takes this at its next resume.']);
   });
 
-  it('saves Ultracode from its switch with the effort, and the pill reads “Xhigh” beside the switch', async () => {
+  it('saves Ultracode from the effort menu, and the pill names it beside the effort', async () => {
     vi.mocked(authFetch).mockResolvedValue(answer(200, { model: 'claude-opus-5-5', effort: 'xhigh', ultracode: true }));
     renderComposer({ row: { ...ROW, pick: { model: 'claude-opus-5-5', effort: 'xhigh', ultracode: false } } });
     await ready();
+    expect(screen.queryByRole('switch', { name: 'Ultracode' })).toBeNull();
+    await userEvent.click(effort());
     await userEvent.click(screen.getByRole('switch', { name: 'Ultracode' }));
     await settle();
     expect(JSON.parse(String(vi.mocked(authFetch).mock.calls[0][1]!.body))).toEqual({ model: 'claude-opus-5-5', effort: 'xhigh', ultracode: true });
-    expect(effort()).toHaveTextContent(/^Xhigh$/);
+    expect(effort()).toHaveTextContent(/^Xhigh · Ultracode$/);
     expect(screen.getByRole('switch', { name: 'Ultracode' })).toHaveAttribute('aria-checked', 'true');
   });
 
-  /* A null effort is Default effort, so the next resume passes no --effort,
+  /* A null effort is Default effort, so the next start passes no --effort,
      which is all a model that takes no level runs at. */
   it('picks Default effort when the user switches from Opus at High to Haiku, which takes no level, and sends a null effort', async () => {
     vi.mocked(authFetch).mockResolvedValue(answer(200, { model: 'haiku', effort: null, ultracode: false }));
     const models = [{ id: 'claude-opus-5-5', name: 'Claude Opus 5.5' }, { id: 'claude-haiku-5-5', name: 'Claude Haiku 5.5' }];
     renderComposer({ models });
     await ready();
-    expect(effort()).toHaveTextContent(/^High$/);
-    await userEvent.click(screen.getByRole('combobox', { name: 'Model' }));
-    await userEvent.click(screen.getByRole('option', { name: 'Haiku' }));
+    await userEvent.click(model());
+    await userEvent.click(screen.getByRole('radio', { name: 'Haiku' }));
     await settle();
     expect(vi.mocked(authFetch)).toHaveBeenCalledTimes(1);
     expect(JSON.parse(String(vi.mocked(authFetch).mock.calls[0][1]!.body))).toEqual({ model: 'haiku', effort: null, ultracode: false });
-    expect(screen.getByRole('combobox', { name: 'Model' })).toHaveTextContent('Haiku');
-    expect(effort()).toHaveAccessibleDescription('Selected: Default effort');
+    expect(model()).toHaveTextContent('Haiku');
+    expect(effort()).toHaveTextContent('Default effort');
     await userEvent.click(effort());
-    expect(screen.getAllByRole('menuitemradio').map(item => [item.textContent, item.getAttribute('aria-checked')]))
-      .toEqual([['Default effort', 'true']]);
-    expect(lines()).toEqual(['Build takes this from its next turn.']);
+    expect(within(screen.getByRole('group', { name: 'Effort' })).getAllByRole('button').map(item => [item.textContent, item.getAttribute('aria-pressed')]))
+      .toEqual([['Default', 'true']]);
+    expect(lines()).toEqual(['Build restarts on Haiku · Default effort when this turn ends.']);
   });
 
-  /* Desktop main passes Ultracode only beside --effort, so Ultracode with
-     Default effort never reaches the agent. */
-  it.each([
-    ['picks Default effort while Ultracode is on', { effort: 'xhigh', ultracode: true }, 'Default effort', /^Xhigh$/],
-    ['turns Ultracode on under Default effort', { effort: null, ultracode: false }, 'Ultracode', /^Effort$/],
-  ])('asks for an effort, and sends nothing, when the user %s', async (_name, held, item, shown) => {
-    renderComposer({ row: { ...ROW, pick: { model: 'claude-opus-5-5', ...held } } });
+  /* Desktop main passes Ultracode only beside --effort, so Default effort
+     turns it off, and turning it on asks for an effort first. */
+  it('saves Default effort with Ultracode off, then asks for an effort, and sends nothing, when Ultracode turns on', async () => {
+    vi.mocked(authFetch).mockImplementation(async (_url, init) => new Response(String(init!.body), { status: 200 }));
+    renderComposer({ row: { ...ROW, pick: { model: 'claude-opus-5-5', effort: 'xhigh', ultracode: true } }, hosted: { ...HOSTED, cliVersion: '2.1.355' } });
     await ready();
-    if (item === 'Ultracode') await userEvent.click(screen.getByRole('switch', { name: 'Ultracode' }));
-    else {
-      await userEvent.click(effort());
-      await userEvent.click(screen.getByRole('menuitemradio', { name: item }));
-    }
+    await pickEffort('Default');
+    expect(JSON.parse(String(vi.mocked(authFetch).mock.calls[0][1]!.body))).toEqual({ model: 'claude-opus-5-5', effort: null, ultracode: false });
+    expect(effort()).toHaveTextContent(/^Default effort$/);
+    await userEvent.click(screen.getByRole('switch', { name: 'Ultracode' }));
     await settle();
-    expect(authFetch).not.toHaveBeenCalled();
-    expect(effort()).toHaveTextContent(shown);
+    expect(authFetch).toHaveBeenCalledOnce();
     expect(lines()).toEqual(['Pick an effort to use Ultracode.']);
-    expect(screen.getByRole('switch', { name: 'Ultracode' })).toHaveAttribute('aria-checked', String(held.ultracode));
-    expect(effort()).toBeEnabled();
+    expect(screen.getByRole('switch', { name: 'Ultracode' })).toHaveAttribute('aria-checked', 'false');
+    expect(isOff(effort())).toBe(false);
   });
 
   /* Only a failure a later try can get past says to try again. */
@@ -313,9 +324,7 @@ describe("a hosted agent's picks in its Chat", () => {
     vi.mocked(authFetch).mockResolvedValueOnce(response);
     renderComposer();
     await ready();
-    await userEvent.click(effort());
-    await userEvent.click(screen.getByRole('menuitemradio', { name: 'Max' }));
-    await settle();
+    await pickEffort('Max');
     expect(effort()).toHaveTextContent(/^High$/);
     expect(lines()).toEqual([line]);
   });
@@ -327,14 +336,15 @@ describe("a hosted agent's picks in its Chat", () => {
     vi.mocked(authFetch).mockResolvedValue(answer(200, { model: 'claude-opus-5-5', effort: 'xhigh', ultracode: true }));
     const { rerender } = renderComposer({ row: { ...ROW, pick: { model: 'claude-opus-5-5', effort: 'xhigh', ultracode: false } } });
     await ready();
+    await userEvent.click(effort());
     await userEvent.click(screen.getByRole('switch', { name: 'Ultracode' }));
     await settle();
-    expect(lines()).toEqual(['Build takes this from its next turn.']);
+    const waits = 'Build restarts on Opus 5.5 · Xhigh · Ultracode when this turn ends.';
+    expect(lines()).toEqual([waits]);
     const runs_on = { model: 'claude-opus-5-5', effort: 'xhigh', ultracode: false };
     rerender({ row: { ...ROW, pick: { model: 'claude-opus-5-5', effort: 'xhigh', ultracode: true }, runs_on } });
-    expect(effort()).toHaveTextContent(/^Xhigh$/);
-    expect(screen.getByRole('switch', { name: 'Ultracode' })).toHaveAttribute('aria-checked', 'true');
-    expect(lines()).toEqual(['Build takes this from its next turn.']);
+    expect(effort()).toHaveTextContent(/^Xhigh · Ultracode$/);
+    expect(lines()).toEqual([waits]);
     rerender({ row: { ...ROW, pick: { model: 'claude-opus-5-5', effort: 'low', ultracode: false } } });
     expect(effort()).toHaveTextContent(/^Low$/);
     expect(lines()).toEqual([]);
@@ -344,20 +354,17 @@ describe("a hosted agent's picks in its Chat", () => {
     vi.mocked(authFetch).mockResolvedValueOnce(answer(500, { detail: 'boom' }));
     renderComposer();
     await ready();
-    await userEvent.click(effort());
-    await userEvent.click(screen.getByRole('menuitemradio', { name: 'Max' }));
-    await settle();
+    await pickEffort('Max');
     expect(effort()).toHaveTextContent(/^High$/);
     expect(lines()).toEqual(['Couldn’t save Build’s picks. Try again.']);
-    expect(effort()).toBeEnabled();
+    expect(isOff(effort())).toBe(false);
 
     vi.mocked(authFetch).mockResolvedValueOnce(answer(409, { detail: 'picks_locked' }));
-    await userEvent.click(effort());
-    await userEvent.click(screen.getByRole('menuitemradio', { name: 'Low' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Low' }));
     await settle();
     expect(effort()).toHaveTextContent(/^High$/);
     expect(lines()).toEqual(['Cowork can’t change Build’s model or effort.']);
-    expect(effort()).toBeEnabled();
+    expect(isOff(effort())).toBe(false);
   });
 
   it('locks a Codex tab’s picks, under its own pill', async () => {
@@ -365,7 +372,7 @@ describe("a hosted agent's picks in its Chat", () => {
     await ready();
     expect(container.querySelector('.harness-menu-trigger')).toHaveTextContent('Codex · your sign-in');
     expect(screen.getByRole('combobox', { name: 'Model' })).toBeDisabled();
-    expect(effort()).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Effort' })).toBeDisabled();
     expect(lines()).toEqual(['Cowork can’t change Build’s model or effort.']);
   });
 
@@ -376,41 +383,42 @@ describe("a hosted agent's picks in its Chat", () => {
     ['its launch, before its row loads', { row: undefined, hosted: { ...HOSTED, launchMode: 'mindshub' } }, 'Claude · MindsHub'],
     ['its launch, before its row loads', { row: undefined, hosted: { ...HOSTED, launchMode: 'own_login' } }, 'Claude · your sign-in'],
     ['its launch, where its row names no path', { row: rowOn(null), hosted: { ...HOSTED, launchMode: 'mindshub' } }, 'Claude · MindsHub'],
+    ['neither, without a guess, where its row and its launch name none', { row: rowOn(null), hosted: HOSTED }, 'Claude'],
   ] as const)('names the Claude path a Claude Code agent runs on, from %s', async (_source, props, name) => {
     renderComposer(props);
     await ready();
-    expect(pill()).toHaveTextContent(name);
-    expect(screen.getByTitle(name)).toBeVisible();
-  });
-
-  it('names Claude alone where neither the row nor the launch names a path, and never guesses one', async () => {
-    renderComposer({ row: rowOn(null), hosted: HOSTED });
-    await ready();
-    expect(pill()?.textContent?.trim()).toBe('Agents Claude');
+    expect(harnessLabel()?.textContent).toBe(name);
+    /* The label is the first part a narrow box cuts, so hover reads it whole. */
+    expect(harnessLabel()).toHaveAttribute('title', `${name}\nBuild runs on Claude Code until its stage ends`);
   });
 
   it('follows the agent onto the other Claude path when a relaunch moves its row, and keeps a saved pick’s path', async () => {
     vi.mocked(authFetch).mockResolvedValue(answer(200, { model: 'claude-opus-5-5', effort: 'medium', ultracode: false }));
     const { rerender } = renderComposer({ row: rowOn('mindshub') });
     await ready();
-    await userEvent.click(effort());
-    await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Medium' }));
-    await waitFor(() => expect(effort()).toHaveTextContent(/^Medium$/));
-    expect(pill()).toHaveTextContent('Claude · MindsHub');
+    await pickEffort('Medium');
+    expect(effort()).toHaveTextContent(/^Medium$/);
+    expect(harnessLabel()).toHaveTextContent('Claude · MindsHub');
     rerender({ row: rowOn('own_login') });
-    expect(pill()).toHaveTextContent('Claude · your sign-in');
+    expect(harnessLabel()).toHaveTextContent('Claude · your sign-in');
   });
 
-  it.each([['claude_code', 'Claude · your sign-in'], ['codex_tab', 'Codex · your sign-in']] as const)(
-    'reads each of a %s agent’s picks whole on hover, for a narrow composer that cuts them', async (harness, name) => {
-      renderComposer({ harness });
-      await ready();
-      expect(screen.getByTitle(name)).toHaveTextContent(name);
-      const model = screen.getByRole('combobox', { name: 'Model' });
-      expect(model.title).not.toBe('');
-      expect(model).toHaveTextContent(model.title);
-      expect(within(effort()).getByTitle('High')).toBeVisible();
-    });
+  it('reads each pick whole on hover, for a narrow composer that cuts it', async () => {
+    renderComposer();
+    await ready();
+    expect(within(model()).getByTitle('Opus 5.5')).toBeVisible();
+    expect(within(effort()).getByTitle('High')).toBeVisible();
+  });
+
+  it("reads each of a Codex tab's picks whole on hover, for a narrow composer that cuts them", async () => {
+    renderComposer({ harness: 'codex_tab' });
+    await ready();
+    expect(screen.getByTitle('Codex · your sign-in')).toHaveTextContent('Codex · your sign-in');
+    const codexModel = screen.getByRole('combobox', { name: 'Model' });
+    expect(codexModel.title).not.toBe('');
+    expect(codexModel).toHaveTextContent(codexModel.title);
+    expect(within(screen.getByRole('button', { name: 'Effort' })).getByTitle('High')).toBeVisible();
+  });
 
   /* happy-dom does no layout, so the rules are locked as written. */
   it('wraps the picks in a narrow composer, then shortens them with an ellipsis, and never Send', () => {
@@ -425,20 +433,35 @@ describe("a hosted agent's picks in its Chat", () => {
     expect(app).toMatch(/\n\.send-slot \{[^}]*flex-shrink: 0;/);
   });
 
-  it('locks the coordinator’s picks while it runs, and the picks of an agent that ended for good', async () => {
-    const { rerender } = renderComposer({ picksHeld: true });
+  it('shows the picks off for a running coordinator, before the row loads, and for an agent that ended for good', async () => {
+    const coordinator = { ...ROW, flow_agent: 'coordinator' };
+    const { rerender } = renderComposer({ row: coordinator });
     await ready();
-    expect(screen.getByRole('combobox', { name: 'Model' })).toBeDisabled();
-    expect(effort()).toBeDisabled();
+    const off = () => [isOff(model()), isOff(effort())];
+    expect(off()).toEqual([true, true]);
     expect(lines()).toEqual(['Build keeps its model and effort while it runs.']);
-    expect(document.querySelector('.factory-hosted-chat__foot.text-ink-3')).toHaveTextContent('Build keeps its model and effort while it runs.');
-    rerender({ picksHeld: false });
-    expect(effort()).toBeEnabled();
+    expect(document.querySelector('.factory-agent-picks__note.is-failed')).toBeNull();
+    rerender({ row: coordinator, hosted: { ...HOSTED, running: false, resumable: true } });
+    expect(off()).toEqual([false, false]);
     expect(lines()).toEqual([]);
-    rerender({ live: false });
-    expect(effort()).toBeDisabled();
+    rerender({ row: undefined, hosted: HOSTED });
+    expect(off()).toEqual([true, true]);
+    rerender({ row: { ...ROW, group: 'ended' }, hosted: null, live: false });
+    expect(off()).toEqual([true, true]);
+    await userEvent.click(effort());
+    expect(screen.queryByRole('dialog')).toBeNull();
     expect(lines()).toEqual([]);
     expect(authFetch).not.toHaveBeenCalled();
+  });
+
+  it("draws no control, and not Cowork's own model picker, where the page keeps the control on its line, and still says where the picks stand", async () => {
+    const { rerender } = renderComposer({ picksOnLine: true, row: { ...ROW, runs_on: { model: 'claude-sonnet-5-5', effort: 'high', ultracode: false } } });
+    await ready();
+    expect(document.querySelector('.composer-toolbar .meta-pill, .composer-toolbar [role="combobox"]')).toBeNull();
+    expect(lines()).toEqual(['Build restarts on Opus 5.5 · High when this turn ends.']);
+    /* A Codex tab's picks still show locked there. */
+    rerender({ harness: 'codex_tab' });
+    expect(screen.getByRole('combobox', { name: 'Model' })).toBeDisabled();
   });
 });
 
@@ -620,6 +643,28 @@ describe("a hosted agent's unsent Chat text", () => {
     rerender({ sessionId: OTHER, live: false });
     await ready();
     expect(host.read).not.toHaveBeenCalled();
+  });
+
+  it('keeps the box, its words and the keyboard focus while Cowork restarts the agent', async () => {
+    const view = renderComposer();
+    await ready();
+    const words = box();
+    await userEvent.type(words, 'and log the wait');
+    const pressed = effort();
+    act(() => { pressed.focus(); });
+
+    view.rerender({ live: false, hosted: { ...HOSTED, running: false, exitCode: 0, picksRestart: true } });
+    await settle();
+    expect(lines()).toContain('Restarting Build on your new picks.');
+    expect(effort()).toBe(pressed);
+    view.rerender({ live: true, hosted: { ...HOSTED, launchSeq: 3 } });
+    await settle();
+
+    expect(box()).toBe(words);
+    expect(words).toHaveValue('and log the wait');
+    expect(effort()).toBe(pressed);
+    expect(pressed).toHaveFocus();
+    expect(host.read).toHaveBeenCalledTimes(1);
   });
 
   it('reads the kept text again when an agent counted as ended turns out to run', async () => {

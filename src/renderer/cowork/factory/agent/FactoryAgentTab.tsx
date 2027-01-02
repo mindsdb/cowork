@@ -62,6 +62,8 @@ import { ContinueCard } from './ContinueCard';
 import { EngineAgentChat, EngineAgentRecordsDeleted } from './EngineAgentChat';
 import { HostedAgentChat } from './HostedAgentChat';
 import { HostedAgentComposer } from './HostedAgentComposer';
+import { PicksNote } from './PicksNote';
+import { lineShowsPicks, useRunningPicks } from './useRunningPicks';
 import { useHeldWhileHidden } from '../workspace/workspaceViewContext';
 
 type Section = 'chat' | 'terminal' | 'messages' | 'history';
@@ -174,6 +176,8 @@ function AgentVisit({ sessionId, section, navigation, notification, receipt, inb
   const hostedClaude = !engine && harness === 'claude_code';
   /* A Claude Code or Codex tab agent's Chat reads its session's events. */
   const hostedChat = !engine && (harness === 'claude_code' || harness === 'codex_tab') ? harness : null;
+  /* The Terminal's line, the Chat's composer and the note under each show these picks. */
+  const picks = useRunningPicks({ sessionId, harness: hostedChat, row, hosted });
   /* An Anton agent runs in the sidecar, so desktop main's registry never
      lists it, and its receipt stands for it until its row arrives. A Claude
      Code or Codex tab receipt stands only while the registry holds the
@@ -280,6 +284,12 @@ function AgentVisit({ sessionId, section, navigation, notification, receipt, inb
   /* How the process ended, and whether a relaunch can bring the agent back
      (agentExit), which the work item's stage row reads the same way. */
   const { ends, trustStep, exitedAlone, resumable } = agentExit(hosted, row, Boolean(mindsHubAccess));
+  /* A Claude Code agent's info line, over its Terminal. An agent that Cowork
+     kept to resume over its own restart has no tab in this run, or one with
+     no output, and its line still takes a pick for that resume. */
+  const claudeTab = hostedClaude && hosted?.harness !== 'codex_tab';
+  const lineShows = claudeTab && (Boolean(hosted && !missingOutput)
+    || (registry !== 'loading' && !starting && lineShowsPicks(picks.control, flowAgent)));
   /* The page shows one Resume. A row the note Resume covers
      (offersNoteResume) opens its note first, away from a trust step, whose
      Terminal offers its own button; the coordinator's page shows that
@@ -392,8 +402,8 @@ function AgentVisit({ sessionId, section, navigation, notification, receipt, inb
         <Tab value="messages">{t('agent.messages')}{row && row.unread_mail > 0 && <span className="ml-1 tabular-nums">{row.unread_mail}</span>}</Tab>
         <Tab value="history">{t('history.tab')}{historyCount !== null && <>{' '}<span className="factory-agent-tab__count">{historyCount}</span></>}</Tab>
       </TabList>}
-      {hosted && !missingOutput && view === 'terminal' && hosted.harness !== 'codex_tab' && <HostedAgentLine agent={hosted} branch={item?.branch} row={row}
-        picksHeld={flowAgent === 'coordinator'} models={models} modelMeta={modelMeta} />}
+      {view === 'terminal' && lineShows && <HostedAgentLine agent={hosted} agentName={title} flowAgent={flowAgent} branch={item?.branch} row={row}
+        picks={picks} models={models} modelMeta={modelMeta} />}
       {/* The cards give way to the Terminal's least height (agent-page.css). */}
       {cards && <div className="factory-agent-tab__cards">
         <FactoryAskCards layout="rows" retainStarts inAgentView asks={cards}
@@ -416,7 +426,7 @@ function AgentVisit({ sessionId, section, navigation, notification, receipt, inb
             terminalPrompt={terminalPromptText(translateAgents, row ?? null)} trustWait={trustWait} recordsDeleted={row ? row.records_deleted : null}
             store={load.snapshot ?? null} active={active && view === 'chat'} terminalMissing={missingOutput} onOpenTerminal={openTerminal} draftSlot={setDraftSlot}
             footer={<HostedAgentComposer sessionId={sessionId} harness={hostedChat} agentName={title} live={live} projectId={projectId ?? null}
-              picksHeld={flowAgent === 'coordinator' && running} row={row} hosted={hosted} models={models} modelMeta={modelMeta} />} />
+              picks={picks} row={row} models={models} modelMeta={modelMeta} />} />
           : <>
             {antonHandoffs.length > 0 && <div className="chat-column mb-3">
               <FactoryAskCards layout="rows" retainStarts inAgentView asks={antonHandoffs} revealedAsk={stepAsk} agentName={() => title}
@@ -439,7 +449,7 @@ function AgentVisit({ sessionId, section, navigation, notification, receipt, inb
         </ChatSelection>
       </TabPanel>}
       {hasTerminal && <TabPanel value="terminal" keepMounted={terminalKept} className="factory-agent-tab__terminal-panel flex flex-1 flex-col [&[hidden]]:hidden">
-        {terminalKept && hosted && <HostedAgentTerminal key={recordsCleared ? 'cleared' : 'kept'} agent={hosted} row={row} startAgain={trustStep ? startAgain : undefined} focused={focused && terminalVisible} keyboard={keyboard}
+        {terminalKept && hosted && <HostedAgentTerminal key={recordsCleared ? 'cleared' : 'kept'} agent={hosted} startAgain={trustStep ? startAgain : undefined} focused={focused && terminalVisible} keyboard={keyboard}
           projectId={projectId ?? null} />}
         {!hosted && registry === 'loading' && <p role="status" className="factory-agent-tab__empty">{t('loading', { ns: 'factoryLibrary' })}</p>}
         {stoppedTrustStep !== null && <TrustStep startAgain={startAgain} resumes={stoppedTrustStep.intent === 'resume'} />}
@@ -449,6 +459,7 @@ function AgentVisit({ sessionId, section, navigation, notification, receipt, inb
         {absent && !missingOutput && stoppedTrustStep === null && <p role="status" className="factory-agent-tab__empty">{t('agent.terminalUnavailable')}</p>}
         {registry === 'failed' && <Alert role="alert" variant="danger" className="mx-[22px] mt-3"
           actions={<Button size="sm" onClick={retry}>{t('launch.retry')}</Button>}>{t('load.error', { ns: 'factoryAgents' })}</Alert>}
+        {claudeTab && <PicksNote agentName={title} note={picks.note} />}
         {/* An approved plan's input that came back unsent, what became of the
             messages Chat typed into the agent's tab, and what waits to be
             typed, at the Terminal's foot. */}
