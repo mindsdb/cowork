@@ -158,15 +158,18 @@ export function findingsWriteRefused(cause: unknown): boolean {
     && cause.detail === FINDINGS_WRITE_REFUSAL.detail;
 }
 
-/* The code with which the sidecar refused `ask`'s Plan Sign off or
-   Stop here because the work item's description can't take the draft, or
-   null for every other failure. Both answers add the draft. The sidecar
-   wrote nothing of such an answer, and the sign-off stays open
-   (`_add_signed_draft` in cowork-server's
-   cowork/factory/handoff_answers.py). */
+/* The code with which the sidecar refused an answer whose text the work
+   item's User story can't take, or null for every other failure: Plan's Sign
+   off or Stop here, which save the plan there (`_save_signed_draft` in
+   cowork-server's cowork/factory/handoff_answers.py), or a Linear ticket's
+   Create, which saves the user's edit there (`answer_linear` in
+   cowork/factory/linear_writes.py). The sidecar wrote nothing of such an
+   answer, and the ask stays open. */
 export function startDraftRefusal(ask: FactoryAsk | undefined, body: AskAnswer, cause: unknown): StartDraftSignOffRefusal | null {
   if (!(cause instanceof AskAnswerRefused) || cause.status !== 409) return null;
-  if (!('decision' in body) || (body.decision !== 'sign_off' && body.decision !== 'stop_here') || ask?.handoff?.flow_agent !== 'start_work') return null;
+  const signsPlan = 'decision' in body && (body.decision === 'sign_off' || body.decision === 'stop_here') && ask?.handoff?.flow_agent === 'start_work';
+  const createsTicket = 'title' in body && ask?.linear_write?.kind === 'ticket';
+  if (!signsPlan && !createsTicket) return null;
   return START_DRAFT_SIGN_OFF_REFUSALS.find(code => code === cause.bodyReason) ?? null;
 }
 
@@ -567,12 +570,11 @@ interface FactoryAsksOptions {
 /* For each work item and each Library page that a `report.written` frame
    named, how many snapshot reads landed after such a frame: one read counts
    each of them once, however many frames named it. A frame for a work item's
-   note counts its page and not its work item, since the work item's page
-   list leaves notes out. A work item's page lists its pages again when the
-   count of its work item moves (workItemPagesRead), and reads its
-   description again when that count or the count of its note page moves
-   (workItemFileRead), so a version saved to another work item's page reads
-   nothing there. */
+   User story counts its page and not its work item, since the work item's page
+   list leaves it out. A work item's page lists its pages again when the
+   count of its work item moves (workItemPagesRead), and reads its User story
+   again when that count or the count of that page moves (workItemFileRead),
+   so a version saved to another work item's page reads nothing there. */
 export interface LibraryWrites {
   readonly workItems: ReadonlyMap<string, number>;
   readonly pages: ReadonlyMap<string, number>;
@@ -580,9 +582,9 @@ export interface LibraryWrites {
 
 const NO_LIBRARY_WRITES: LibraryWrites = { workItems: new Map(), pages: new Map() };
 
-/* The kind of a work item's note page, as a `report.written` frame's
+/* The kind of a work item's User story, as a `report.written` frame's
    `report_kind` names it. */
-const NOTE_KIND: PageKind = 'note';
+const USER_STORY_KIND: PageKind = 'user_story';
 
 /* `counts` with each of `ids` counted once more. */
 function countedOnce(counts: ReadonlyMap<string, number>, ids: ReadonlySet<string>): ReadonlyMap<string, number> {
@@ -694,7 +696,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
     let filesChanged = true;
     /* The work items and Library pages that `report.written` frames named
        since the last snapshot landed: each names a version a session saved
-       to a page, such as an agent's append to a work item's description.
+       to a page, such as an agent's change to a work item's User story.
        The snapshot that follows them counts each once (`libraryWrites`). */
     let writtenItems = new Set<string>();
     let writtenPages = new Set<string>();
@@ -718,7 +720,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
        (SESSION_JOIN_KIND), until a snapshot lists it; the store's next epoch
        forgets those. Any other frame that names a session and a work item
        joins nothing: the coordinator works on no work item, and its append
-       to one's description names that work item and the coordinator's own
+       to one's User story names that work item and the coordinator's own
        session. */
     let sessionItems = new Map<string, string>();
     const joinedItems = new Map<string, string>();
@@ -924,15 +926,15 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
           if (frame.kind === 'send_record.changed' || frame.kind === 'work_item.comment_added') return;
           if (frame.kind === 'tray_send.changed' && frame.data.state !== 'answered') return;
           /* A version a session saved to a Library page, such as an agent's
-             append to a work item's description, changes a file that no
+             change to a work item's User story, changes a file that no
              Inbox row holds. The snapshot read this frame brings counts its
              work item and its page (`libraryWrites`), so the pages that show
-             them read their files again, and no other page does. A note's
-             version counts its page only (LibraryWrites). A frame whose
+             them read their files again, and no other page does. A User
+             story's version counts its page only (LibraryWrites). A frame whose
              fields don't match ReportWritten counts nothing. */
           if (frame.written) {
             const { work_item_id: writtenItem, report_kind: writtenKind } = frame.written;
-            if (writtenItem !== null && writtenKind !== NOTE_KIND) writtenItems.add(writtenItem);
+            if (writtenItem !== null && writtenKind !== USER_STORY_KIND) writtenItems.add(writtenItem);
             writtenPages.add(frame.written.page_id);
           }
           const usage = frame.kind === 'usage.request';
@@ -1345,7 +1347,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
          cowork/factory/sign_off_line.py, `claim_plan_line` in
          cowork/factory/plan_line.py), so the line is safe to try whether or
          not the answer committed. A Plan Sign off that the sidecar
-         refused because the description can't take the draft committed
+         refused because the User story can't take the draft committed
          nothing, so no line is tried, and the card says why. */
       const tab = lineTab(opening);
       const line = answerLine(opening, body);

@@ -171,6 +171,8 @@
       "postReview": "Publicar revisión"
     },
     "signOffStarts": "Dar el visto bueno a {agent} e iniciar {next}",
+    "replacesEdit": "La historia de usuario cambió mientras {agent} trabajaba. Al dar el visto bueno, la reemplazas por el plan, y esa versión se conserva en Versiones.",
+    "storyUnsaved": "Tu edición de la historia de usuario no está guardada, así que Cowork no envió nada. Abre la historia de usuario para ver el motivo y vuelve a intentarlo.",
     "nextPicks": "Selección de {agent}: {picks}",
     "nextPicksTitle": "Selección de {agent}",
     "stopHere": {
@@ -428,11 +430,16 @@
         "update": "Actualizar el ticket"
       },
       "edit": "Editar el borrador",
-      "agentDraft": "Usar el borrador del agente",
+      "storyText": "Usar el texto de la historia de usuario",
+      "keepMine": "Conservar mi texto",
+      "behind": "La historia de usuario cambió mientras editabas y tu texto no incluye ese cambio. Elige el texto del ticket.",
       "title": "Título",
       "titleLimit": "Usa {limit, number} caracteres como máximo en el título.",
       "description": "Descripción",
       "descriptionLimit": "Usa {limit, number} caracteres como máximo en la descripción.",
+      "savesToStory": "Lo que edites en la descripción se guarda en la historia de usuario.",
+      "replacesStory": "Lo que edites en la descripción reemplaza toda la historia de usuario.",
+      "storyEmpty": "La historia de usuario está vacía. Añade su texto aquí o en la página del elemento de trabajo.",
       "status": "Estado",
       "relation": "Relación",
       "relations": {
@@ -451,6 +458,7 @@
       "waits": "Otras personas verán el ticket en Linear, así que también te necesita en modo automático.",
       "refusals": {
         "linear_changed": "Esta tarjeta está desactualizada. Elige «Ahora no» y luego pídele al agente que vuelva a mostrarla.",
+        "ticket_changed": "Esta tarjeta estaba desactualizada, así que no se creó ningún ticket. Si la historia de usuario cambió, la tarjeta ya muestra su nuevo texto: revísalo y vuelve a intentarlo. Si nada cambió en la tarjeta, elige «Ahora no» y luego pídele al agente que vuelva a mostrarla.",
         "linear_text_refused": "Cowork no puede enviar este texto a Linear. Acórtalo o quita todo lo que parezca una contraseña o una clave de acceso, y vuelve a intentarlo."
       }
     },
@@ -632,12 +640,12 @@
       "fileRefused": "Cowork no puede escribir en el archivo de este hallazgo. Abre el hallazgo para revisarlo."
     },
     "draftRefusals": {
-      "page_file_not_text": "El archivo de la descripción de este elemento de trabajo no es texto UTF-8 válido, así que Dar el visto bueno no puede añadirle el borrador. Corrige o reemplaza el archivo y vuelve a dar el visto bueno.",
-      "page_file_link": "El archivo de la descripción de este elemento de trabajo es un enlace simbólico, así que Dar el visto bueno no puede añadirle el borrador. Reemplaza el enlace por el archivo y vuelve a dar el visto bueno.",
-      "page_file_too_large": "El archivo de la descripción de este elemento de trabajo supera los {limit} MB, así que Dar el visto bueno no puede añadirle el borrador. Acorta la descripción y vuelve a dar el visto bueno.",
-      "invalid_argument": "Con el borrador añadido, la descripción de este elemento de trabajo superaría los {limit} MB, así que Dar el visto bueno no puede añadirle el borrador. Acorta la descripción y vuelve a dar el visto bueno, o devuelve el borrador para recibir uno más corto.",
-      "page_file_unreadable": "Cowork no puede leer el archivo de la descripción de este elemento de trabajo, así que Dar el visto bueno no puede añadirle el borrador. Corrige los permisos del archivo o reemplázalo y vuelve a dar el visto bueno.",
-      "not_found": "Este elemento de trabajo no tiene página de descripción, así que Dar el visto bueno no puede añadirle el borrador. Copia el borrador y empieza con él un nuevo elemento de trabajo."
+      "page_file_not_text": "El archivo de la historia de usuario no es texto UTF-8 válido, así que Cowork no puede guardar este texto en él. Corrige o reemplaza el archivo y vuelve a intentarlo.",
+      "page_file_link": "El archivo de la historia de usuario es un enlace simbólico, así que Cowork no puede guardar este texto en él. Reemplaza el enlace por el archivo y vuelve a intentarlo.",
+      "page_file_too_large": "El archivo de la historia de usuario supera los {limit} MB, así que Cowork no puede guardar este texto en él. Acorta la historia de usuario y vuelve a intentarlo.",
+      "invalid_argument": "Con este texto, la historia de usuario superaría los {limit} MB, así que Cowork no puede guardarlo. Acorta el texto, o devuelve el plan para recibir uno más corto, y vuelve a intentarlo.",
+      "page_file_unreadable": "Cowork no puede leer el archivo de la historia de usuario, así que no puede guardar este texto en él. Corrige los permisos del archivo o reemplázalo y vuelve a intentarlo.",
+      "not_found": "Este elemento de trabajo no tiene historia de usuario, así que Cowork no puede guardar este texto. Copia el texto y empieza con él un nuevo elemento de trabajo."
     },
     "anton": {
       "asks": "Anton pregunta: {question}",

@@ -1,13 +1,23 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { EditorView } from '@codemirror/view';
-import { afterEach, expect, it, vi } from 'vitest';
-import { FACTORY_TRAY_NOTES_PATH, FACTORY_TRAY_SENDS_PATH, type TrayNote } from '../../../../shared/factory-contract';
+import type { ReactNode } from 'react';
+import { afterEach, expect, it, onTestFinished, vi } from 'vitest';
 import { authFetch } from '../../api';
 /* The session loads the editor as its own chunk. Loading it here first keeps
    that load out of each test's wait for the editor. */
+import '../../components/markdown/MarkdownEditor';
 import '../../components/markdown/livePreviewEditor';
+import { FACTORY_TRAY_NOTES_PATH, FACTORY_TRAY_SENDS_PATH, type TrayNote } from '../../../../shared/factory-contract';
+import { FactoryAskCards } from '../asks/FactoryAskCards';
+import { pickMore } from '../asks/askRowsTesting';
+import { forgetSignOffStarts } from '../asks/signOffStarts';
+import type { FactoryAsk } from '../asks/types';
+import { ask, snapshot, workItem } from '../inbox/inboxFixtures';
+import { InboxSnapshotProvider } from '../inbox/inboxSnapshot';
+import { WorkItemActionsProvider } from '../keys/workItemActions';
 import { LibraryPage, WorkItemDescription } from './LibraryPage';
+import { hasOpenPageEdit, PageEditSession, saveOpenPageEdit } from './PageEditor';
 import { clearPageDraft, flushPageDrafts, readPageDraft, writePageDraft } from './pageDraft';
 import type { PageActor, PageFileState, PageSave, PageSummary, PageVersion } from './pages';
 import { emptyTrayAnswer } from './trayFixtures';
@@ -29,11 +39,17 @@ const IN_PLACE_IDLE_MS = 1500;
 const DRAFT_IDLE_MS = 120_000;
 /* Each test opens its own note: the window remembers the versions it saved of each page. */
 const PAGE_IDS = [
-  'in-place-saves', 'in-place-caption', 'in-place-read-only', 'in-place-focus', 'in-place-follows', 'in-place-typed',
-  'in-place-save-500', 'in-place-save-409', 'in-place-other-base', 'in-place-read-fails', 'in-place-switch-first',
-  'in-place-switch-second', 'in-place-library', 'in-place-versions', 'in-place-letter', 'in-place-marks', 'in-place-link',
-  'in-place-retired', 'in-place-tabs', 'in-place-restored-idle', 'in-place-restored-tab', 'in-place-restored-newer', 'in-place-tray',
-  'in-place-tray-failed',
+  'in-place-saves', 'in-place-read-only', 'in-place-focus', 'in-place-follows', 'in-place-typed', 'in-place-save-500',
+  'in-place-save-409', 'in-place-other-base', 'in-place-signed', 'in-place-signed-newest', 'in-place-signed-kept',
+  'in-place-signed-merges', 'in-place-signed-library', 'in-place-signed-unsaved', 'in-place-signed-library-unsaved',
+  'in-place-clash', 'in-place-checking', 'in-place-closed-lands', 'in-place-closed-fails', 'in-place-ticket-newer',
+  'in-place-ticket-closed', 'in-place-lost', 'in-place-lost-ticket', 'in-place-lost-sign-off',
+  'in-place-lost-stop-here', 'in-place-lost-unread', 'in-place-lost-now', 'in-place-lost-now-ticket',
+  'in-place-lost-checking', 'in-place-read-fails', 'in-place-switch-first', 'in-place-switch-second',
+  'in-place-library', 'in-place-versions', 'in-place-caption', 'in-place-letter', 'in-place-marks', 'in-place-link',
+  'in-place-retired', 'in-place-tabs', 'in-place-restored-idle', 'in-place-restored-tab', 'in-place-restored-newer',
+  'in-place-tray', 'in-place-tray-failed', 'in-place-lost-typed-on', 'in-place-signed-edit',
+  'in-place-follow-read-fails', 'in-place-follow-typed',
 ];
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
@@ -46,12 +62,13 @@ afterEach(async () => {
   for (const id of PAGE_IDS) clearPageDraft(id);
   flushPageDrafts();
   localStorage.clear();
+  forgetSignOffStarts();
   vi.resetAllMocks();
 });
 
 function noteOf(pageId: string): PageSummary {
   return {
-    page_id: pageId, project_id: 'auth', project_name: 'Auth', kind: 'note', title: 'Fix login',
+    page_id: pageId, project_id: 'auth', project_name: 'Auth', kind: 'user_story', title: 'Fix login',
     path: `note/2026-12-06-fix-login-${pageId}.md`, work_item_id: '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f',
     work_item_title: 'Fix login', writer_session_id: null, writer_flow_agent: null, read_at: null, asked: null,
     head_version: 1, updated_at: CREATED, trashed_at: null, file_missing: false,
@@ -74,7 +91,7 @@ interface SidecarAnswers {
   /* A version's read, by its number. */
   version?: (version: number, answer: () => Response) => Response | Promise<Response>;
   /* A save; its version is only stored when the answer is the sidecar's own. */
-  save?: () => Response | null;
+  save?: (save: Omit<PageSave, 'save_id'>) => Response | null;
   /* A tray read, by its path, in place of an empty tray's. */
   tray?: (pathname: string) => Response | null;
 }
@@ -107,7 +124,7 @@ function sidecar(page: PageSummary, bodies: string[], fileState: PageFileState =
     if (list && options.method === 'POST') {
       const { save_id: saveId, ...save }: PageSave = JSON.parse(String(options.body));
       expect(saveId).toMatch(/^[0-9a-f-]{36}$/);
-      const refused = answers.save?.() ?? null;
+      const refused = answers.save?.(save) ?? null;
       if (refused) return refused;
       saves.push(save);
       versions.push({ version: head().version + 1, body: save.body_markdown, actor: YOU, base: save.base_version });
@@ -130,6 +147,7 @@ function sidecar(page: PageSummary, bodies: string[], fileState: PageFileState =
     return answers.page ? answers.page(reads.page, answer) : answer();
   });
   return {
+    head,
     saves,
     reads,
     answers,
@@ -307,6 +325,518 @@ it.each([
   expect(view.dom.compareDocumentPosition(failure) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
+/* What a sign-off leaves: the request the user typed on, the plan that
+   replaced it whole as version 2, and a sidecar that takes no save from
+   before that version. */
+const REQUEST = 'Fix the clock.\n\nIt shows the wrong hour on the login page.\n';
+const PLAN = '# User story\n\nThe login clock reads the browser’s time zone.\n\n## State\n\nNothing started.\n';
+const LACKS_PLAN = 'Not saved: this text doesn’t have the plan you signed off; merge the newer version to save it';
+
+interface SignedPlanCase {
+  plan?: string;
+  /* What to draw in place of the User story. */
+  page?: ReactNode;
+  /* Whether the pause in typing never ends, so the editor saves nothing by itself. */
+  holdsPause?: boolean;
+}
+
+/* Types on the request, then signs the plan off elsewhere. Answers the
+   editor and the base of each save the sidecar refused. */
+async function typeOverSignedPlan(pageId: string, { plan = PLAN, page, holdsPause = false }: SignedPlanCase = {}) {
+  const state = sidecar(noteOf(pageId), [REQUEST]);
+  render(page ?? <WorkItemDescription notesPageId={pageId} onOpenPage={vi.fn()} />);
+  const editor = await openEditor();
+  state.write(plan);
+  const refused: number[] = [];
+  state.answers.save = ({ base_version }) => {
+    if (base_version >= 2) return null;
+    refused.push(base_version);
+    return json({ detail: { error: 'user_story_signed', signed_version: 2 } }, 409);
+  };
+  if (holdsPause) vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  append(editor, 'Only for signed-in users.\n');
+  vi.useRealTimers();
+  return { state, view: editor, refused };
+}
+
+/* `page` in a window whose Inbox names `version` as the note's signed one. */
+const signedAt = (version: number, pageId: string, page: ReactNode) =>
+  <InboxSnapshotProvider value={snapshot({ work_items: [workItem(1, { notes_page_id: pageId, signed_story_version: version })] })}>
+    {page}
+  </InboxSnapshotProvider>;
+
+/* Saves the open edit as Plan's Sign off does. */
+async function saveEdit(pageId: string): Promise<boolean> {
+  let saved = false;
+  await act(async () => { saved = await saveOpenPageEdit(pageId); });
+  return saved;
+}
+
+/* The editor's text, which a new document shows in a view of its own. */
+const editorText = () => EditorView.findFromDOM(document.querySelector<HTMLElement>('.cm-editor')!)?.state.doc.toString();
+
+const libraryProps = {
+  listed: true, connected: true, onLinkedPage: () => {}, onDisplayed: () => {}, onMarkUnread: () => {}, markDisabled: false, markError: null,
+};
+
+it('leads from a signed plan’s refusal through a clash to a save: Discard opens the plan, and the next edit lands', async () => {
+  /* happy-dom fires selectionchange inside a focused CodeMirror's own update,
+     which CodeMirror refuses, so the live preview never takes the real focus. */
+  const focus = vi.spyOn(EditorView.prototype, 'focus').mockImplementation(() => {});
+  onTestFinished(() => focus.mockRestore());
+  const user = userEvent.setup();
+  const { state, view, refused } = await typeOverSignedPlan('in-place-signed');
+  expect(await saveEdit('in-place-signed')).toBe(false);
+  expect(await screen.findByText(LACKS_PLAN)).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  expect(view.state.doc.toString()).toBe(REQUEST + 'Only for signed-in users.\n');
+  expect(readPageDraft('in-place-signed')).toMatchObject({ baseVersion: 1, text: REQUEST + 'Only for signed-in users.\n' });
+
+  await user.click(await screen.findByRole('button', { name: 'Merge' }));
+  const clash = within(await screen.findByRole('alert'));
+  expect(clash.getByText('Copy what you want to keep first: Discard drops your draft and opens the newest version.')).toBeVisible();
+  expect(clash.getAllByRole('button').map(button => button.textContent)).toEqual(['Back to the draft', 'Discard']);
+
+  await user.click(clash.getByRole('button', { name: 'Discard' }));
+  await waitFor(() => expect(editorText()).toBe(PLAN));
+  expect(screen.queryByText(/^Not saved/)).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Merge' })).toBeNull();
+  expect(readPageDraft('in-place-signed')).toBeNull();
+  /* The plan opened as the sidecar holds it, so nothing is saved until the user types. */
+  expect(await saveEdit('in-place-signed')).toBe(true);
+  expect(state.saves).toEqual([]);
+
+  await typeAndPause(await openEditor(), '\nOnly for signed-in users.\n');
+  await waitFor(() => expect(state.saves).toEqual([{ base_version: 2, body_markdown: PLAN + '\nOnly for signed-in users.\n' }]));
+  expect(await screen.findByText('Saved')).toBeInTheDocument();
+  expect(refused).toEqual([1]);
+});
+
+it('leads the Library’s page of the User story the same way', async () => {
+  const user = userEvent.setup();
+  const pageId = 'in-place-signed-library';
+  const focus = vi.spyOn(EditorView.prototype, 'focus').mockImplementation(() => {});
+  onTestFinished(() => focus.mockRestore());
+  const { state, refused } = await typeOverSignedPlan(pageId, { page: <LibraryPage {...libraryProps} summary={noteOf(pageId)} /> });
+  expect(await saveEdit(pageId)).toBe(false);
+  expect(await screen.findByText(LACKS_PLAN)).toBeVisible();
+  await user.click(await screen.findByRole('button', { name: 'Merge' }));
+  await user.click(await screen.findByRole('button', { name: 'Discard' }));
+  await waitFor(() => expect(editorText()).toBe(PLAN));
+  await typeAndPause(await openEditor(), '\nMine.\n');
+  await waitFor(() => expect(state.saves).toEqual([{ base_version: 2, body_markdown: PLAN + '\nMine.\n' }]));
+  expect(refused).toEqual([1]);
+});
+
+it.each([
+  ['in place', 'in-place-signed-unsaved',
+    (pageId: string) => <WorkItemDescription notesPageId={pageId} onOpenPage={vi.fn()} />],
+  ['on the Library’s page', 'in-place-signed-library-unsaved',
+    (pageId: string) => <LibraryPage {...libraryProps} summary={noteOf(pageId)} />],
+])('offers Discard for the signed plan %s when Merge comes before any save', async (_where, pageId, page) => {
+  const user = userEvent.setup();
+  const focus = vi.spyOn(EditorView.prototype, 'focus').mockImplementation(() => {});
+  onTestFinished(() => focus.mockRestore());
+  const { state, refused } = await typeOverSignedPlan(pageId, { page: signedAt(2, pageId, page(pageId)), holdsPause: true });
+  act(() => { window.dispatchEvent(new Event('focus')); });
+  await user.click(await screen.findByRole('button', { name: 'Merge' }));
+  const clash = within(await screen.findByRole('alert'));
+  expect(clash.getAllByRole('button').map(button => button.textContent)).toEqual(['Back to the draft', 'Discard']);
+  await user.click(clash.getByRole('button', { name: 'Discard' }));
+  await waitFor(() => expect(editorText()).toBe(PLAN));
+  expect(readPageDraft(pageId)).toBeNull();
+  await typeAndPause(await openEditor(), '\nMine.\n');
+  await waitFor(() => expect(state.saves).toEqual([{ base_version: 2, body_markdown: PLAN + '\nMine.\n' }]));
+  expect(refused).toEqual([]);
+});
+
+it('opens the version Merge stopped on where the editor follows no newer version', async () => {
+  const user = userEvent.setup();
+  const pageId = 'in-place-signed-edit';
+  const opened = { ...noteOf(pageId), version: 1, body_markdown: REQUEST, file_state: 'ok' as const };
+  await typeOverSignedPlan(pageId, {
+    page: <PageEditSession page={opened} headVersion={1} agent={null} writerSessionId={null} connected onFinished={() => {}}>
+      {edit => <>{edit.notices.map(({ key, line }) => <div key={key}>{line}</div>)}{edit.body}</>}
+    </PageEditSession>,
+  });
+  await saveEdit(pageId);
+  await user.click(await screen.findByRole('button', { name: 'Merge' }));
+  await user.click(await screen.findByRole('button', { name: 'Discard' }));
+  await waitFor(() => expect(editorText()).toBe(PLAN));
+  expect(screen.queryByRole('button', { name: 'Merge' })).toBeNull();
+});
+
+it('opens the newest version on Discard when another was saved after Merge stopped', async () => {
+  const focus = vi.spyOn(EditorView.prototype, 'focus').mockImplementation(() => {});
+  onTestFinished(() => focus.mockRestore());
+  const user = userEvent.setup();
+  const pageId = 'in-place-signed-newest';
+  const { state } = await typeOverSignedPlan(pageId);
+  await saveEdit(pageId);
+  await user.click(await screen.findByRole('button', { name: 'Merge' }));
+  const discard = await screen.findByRole('button', { name: 'Discard' });
+  state.write(PLAN.replace('Nothing started.', 'Built.'));
+  await user.click(discard);
+  await waitFor(() => expect(editorText()).toBe(PLAN.replace('Nothing started.', 'Built.')));
+  await typeAndPause(await openEditor(), '\nMine.\n');
+  await waitFor(() => expect(state.saves.map(save => save.base_version)).toEqual([3]));
+});
+
+it('keeps the draft and its base on Back to the draft, so no later save replaces the signed plan', async () => {
+  const user = userEvent.setup();
+  const pageId = 'in-place-signed-kept';
+  const { state, view, refused } = await typeOverSignedPlan(pageId);
+  await saveEdit(pageId);
+  await user.click(await screen.findByRole('button', { name: 'Merge' }));
+  await user.click(await screen.findByRole('button', { name: 'Back to the draft' }));
+  expect(view.state.doc.toString()).toBe(REQUEST + 'Only for signed-in users.\n');
+  /* The pause's save waits behind the plan's version, so the sidecar gets none to refuse. */
+  await typeAndPause(view, 'And on the start page.\n');
+  await settle();
+  expect(screen.getByText(LACKS_PLAN)).toBeVisible();
+  expect(refused).toEqual([1]);
+  expect(state.saves).toEqual([]);
+  expect(readPageDraft(pageId)).toMatchObject({ baseVersion: 1 });
+});
+
+it('offers no Discard on a clash whose draft builds on the signed plan', async () => {
+  const pageId = 'in-place-clash';
+  const state = sidecar(noteOf(pageId), ['First line.']);
+  const { rerender } = render(signedAt(1, pageId, <WorkItemDescription notesPageId={pageId} onOpenPage={vi.fn()} />));
+  const view = await openEditor();
+  act(() => view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: 'My line.' }, userEvent: 'input.type' }));
+  state.write('The agent’s line.');
+  rerender(signedAt(1, pageId, <WorkItemDescription notesPageId={pageId} onOpenPage={vi.fn()} fileRead={1} />));
+  await userEvent.click(await screen.findByRole('button', { name: 'Merge' }));
+  expect(await screen.findByRole('button', { name: 'Back to the draft' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Discard' })).toBeNull();
+});
+
+it('saves a draft that joins the signed plan with no clash once Merge brings the plan in', async () => {
+  const pageId = 'in-place-signed-merges';
+  const { state, view } = await typeOverSignedPlan(pageId, { plan: REQUEST.replace('Fix the clock.', 'The signed plan.') });
+  expect(await saveEdit(pageId)).toBe(false);
+  await userEvent.click(await screen.findByRole('button', { name: 'Merge' }));
+  const merged = REQUEST.replace('Fix the clock.', 'The signed plan.') + 'Only for signed-in users.\n';
+  await waitFor(() => expect(view.state.doc.toString()).toBe(merged));
+  expect(screen.queryByText(LACKS_PLAN)).toBeNull();
+  expect(await saveEdit(pageId)).toBe(true);
+  expect(state.saves).toEqual([{ base_version: 2, body_markdown: merged }]);
+});
+
+/* Leaves the note with a draft that its editor's closing save couldn't land. */
+async function leaveUnsaved(pageId: string, text: string) {
+  const state = sidecar(noteOf(pageId), [PLAN]);
+  const { unmount } = render(<WorkItemDescription notesPageId={pageId} onOpenPage={vi.fn()} />);
+  const view = await openEditor();
+  state.answers.save = () => json({ detail: { error: 'page_file_read_only' } }, 409);
+  append(view, text);
+  unmount();
+  return state;
+}
+
+it('answers that the page lacks a draft until its opening has checked it, then saves it', async () => {
+  const pageId = 'in-place-checking';
+  const state = await leaveUnsaved(pageId, 'Mine.\n');
+  await settledPageSaves(pageId);
+  state.answers.save = undefined;
+  state.write(PLAN + 'The agent’s line.\n');
+  let release = () => {};
+  state.answers.version = (version, answer) => (version === 1
+    ? new Promise(resolve => { release = () => resolve(answer()); }) : answer());
+  render(<WorkItemDescription notesPageId={pageId} onOpenPage={vi.fn()} />);
+  await waitFor(() => expect(state.reads.versions).toEqual([1]));
+  expect(hasOpenPageEdit(pageId)).toBe(true);
+  expect(await saveEdit(pageId)).toBe(false);
+  expect(state.saves).toEqual([]);
+  await act(async () => release());
+  await openEditor();
+  expect(await saveEdit(pageId)).toBe(true);
+  expect(state.saves).toEqual([{ base_version: 1, body_markdown: PLAN + 'Mine.\n' }]);
+});
+
+it.each([['lands', true], ['fails', false]])('waits for the save of an edit that just closed, and answers that the page has it when it %s', async (how, lands) => {
+  const pageId = 'in-place-closed-' + how;
+  const state = sidecar(noteOf(pageId), [PLAN]);
+  const { unmount } = render(<WorkItemDescription notesPageId={pageId} onOpenPage={vi.fn()} />);
+  append(await openEditor(), 'Mine.\n');
+  let answer = () => {};
+  const held = new Promise<void>(resolve => { answer = resolve; });
+  const answered = vi.mocked(authFetch).getMockImplementation()!;
+  vi.mocked(authFetch).mockImplementation(async (url, options) => {
+    if (options?.method === 'POST') await held;
+    return answered(url, options);
+  });
+  if (!lands) state.answers.save = () => json({ detail: { error: 'page_file_read_only' } }, 409);
+  unmount();
+  expect(hasOpenPageEdit(pageId)).toBe(false);
+  let saved: boolean | null = null;
+  void saveOpenPageEdit(pageId).then(landed => { saved = landed; });
+  await settle();
+  expect(saved).toBeNull();
+  answer();
+  await waitFor(() => expect(saved).toBe(lands));
+  expect(readPageDraft(pageId)?.text ?? null).toBe(lands ? null : PLAN + 'Mine.\n');
+  /* A draft no edit holds stays unsaved until its page opens it again. */
+  expect(await saveOpenPageEdit(pageId)).toBe(lands);
+});
+
+/* An ask of Plan's beside its work item's page. */
+function planDesk(pageId: string, planAsk: FactoryAsk, page: ReactNode) {
+  return <InboxSnapshotProvider value={snapshot({ work_items: [workItem(1, { notes_page_id: pageId })] })}>
+    <WorkItemActionsProvider value={{ close: () => true }}>
+      {page}
+      <FactoryAskCards asks={[planAsk]} onAnswer={answerAsk} onOpenTerminal={() => {}} />
+    </WorkItemActionsProvider>
+  </InboxSnapshotProvider>;
+}
+/* Plan's ticket, whose Create lands only on the page's newest version. */
+function ticketDesk(pageId: string, state: ReturnType<typeof sidecar>, page: ReactNode) {
+  const story = state.head();
+  return planDesk(pageId, ask('ticket-' + pageId, {
+    kind: 'reaches_people', source: 'mcp', work_item_id: workItem(1).id, answerable_in: ['inbox'],
+    linear_write: { kind: 'ticket', team: 'ENG', priority: 1, title: 'Fix the clock', description: story.body, story_version: story.version },
+  }), page);
+}
+const answerAsk = vi.fn(async () => {});
+const createTicket = () => userEvent.click(screen.getByRole('button', { name: 'Create the ticket' }));
+const UNSAVED = /^Your edit of the User story isn’t saved, so Cowork sent nothing\./;
+
+it('creates no ticket from a draft beside an unmerged newer version, and saves it for the ticket once merged', async () => {
+  const pageId = 'in-place-ticket-newer';
+  const focus = vi.spyOn(EditorView.prototype, 'focus').mockImplementation(() => {});
+  onTestFinished(() => focus.mockRestore());
+  const state = sidecar(noteOf(pageId), [PLAN]);
+  const desk = (read: number) => ticketDesk(pageId, state, <LibraryPage {...libraryProps} summary={noteOf(pageId)} refreshRead={read} />);
+  const { rerender } = render(desk(0));
+  append(await openEditor(), 'Mine.\n');
+  const newer = PLAN.replace('The login clock reads', 'The login clock shows');
+  state.write(newer);
+  rerender(desk(1));
+  const merge = await screen.findByRole('button', { name: 'Merge' });
+  await createTicket();
+  expect(await screen.findByText(UNSAVED)).toBeVisible();
+  expect(answerAsk).not.toHaveBeenCalled();
+  expect(state.saves).toEqual([]);
+  await userEvent.click(merge);
+  await waitFor(() => expect(editorText()).toBe(newer + 'Mine.\n'));
+  await createTicket();
+  await waitFor(() => expect(answerAsk).toHaveBeenCalledOnce());
+  expect(state.saves).toEqual([{ base_version: 2, body_markdown: newer + 'Mine.\n' }]);
+});
+
+it('creates no ticket while the edit that just closed can’t save', async () => {
+  const pageId = 'in-place-ticket-closed';
+  const state = await leaveUnsaved(pageId, 'Mine.\n');
+  render(ticketDesk(pageId, state, null));
+  await createTicket();
+  expect(await screen.findByText(UNSAVED)).toBeVisible();
+  expect(answerAsk).not.toHaveBeenCalled();
+  expect(readPageDraft(pageId)).toMatchObject({ baseVersion: 1, text: PLAN + 'Mine.\n' });
+});
+
+/* Lands each save and loses its answer. */
+function loseAnswers(state: ReturnType<typeof sidecar>) {
+  state.answers.save = save => {
+    state.write(save.body_markdown, save.base_version);
+    return json({}, 500);
+  };
+}
+
+it('creates the ticket for an edit in place whose save landed and lost its answer, once the window read the page again', async () => {
+  const pageId = 'in-place-lost';
+  const focus = vi.spyOn(EditorView.prototype, 'focus').mockImplementation(() => {});
+  onTestFinished(() => focus.mockRestore());
+  const state = sidecar(noteOf(pageId), [PLAN]);
+  const page = (read: number) => <WorkItemDescription notesPageId={pageId} onOpenPage={vi.fn()} fileRead={read} />;
+  const { rerender } = render(ticketDesk(pageId, state, page(0)));
+  loseAnswers(state);
+  const view = await openEditor();
+  await typeAndPause(view, 'Mine.\n');
+  await waitFor(() => expect(state.head()).toMatchObject({ version: 2, body: PLAN + 'Mine.\n' }));
+  expect(readPageDraft(pageId)).toMatchObject({ baseVersion: 1, text: PLAN + 'Mine.\n' });
+  rerender(ticketDesk(pageId, state, page(1)));
+  await waitFor(() => expect(readPageDraft(pageId)).toBeNull());
+
+  await createTicket();
+  await waitFor(() => expect(answerAsk).toHaveBeenCalledOnce());
+  expect(readPageDraft(pageId)).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Merge' })).toBeNull();
+  expect(screen.queryByText(/^Not saved/)).toBeNull();
+  /* The same editor goes on from that version, and the save isn't sent again. */
+  state.answers.save = undefined;
+  await typeAndPause(view, 'More.\n');
+  await waitFor(() => expect(state.saves).toEqual([{ base_version: 2, body_markdown: PLAN + 'Mine.\nMore.\n' }]));
+});
+
+it('saves what the user types on in the same line after a save on the Library’s page lost its answer', async () => {
+  const pageId = 'in-place-lost-typed-on';
+  const focus = vi.spyOn(EditorView.prototype, 'focus').mockImplementation(() => {});
+  onTestFinished(() => focus.mockRestore());
+  const state = sidecar(noteOf(pageId), [PLAN]);
+  const desk = (read: number) => ticketDesk(pageId, state, <LibraryPage {...libraryProps} summary={noteOf(pageId)} refreshRead={read} />);
+  const { rerender } = render(desk(0));
+  loseAnswers(state);
+  const view = await openEditor();
+  await typeAndPause(view, 'Mine.');
+  await waitFor(() => expect(state.head()).toMatchObject({ version: 2, body: PLAN + 'Mine.' }));
+  state.answers.save = undefined;
+  append(view, ' More.');
+  rerender(desk(1));
+  await waitFor(() => expect(state.saves).toEqual([{ base_version: 2, body_markdown: PLAN + 'Mine. More.' }]));
+  expect(screen.queryByRole('button', { name: 'Merge' })).toBeNull();
+  await createTicket();
+  await waitFor(() => expect(answerAsk).toHaveBeenCalledOnce());
+});
+
+/* Leaves the note with a draft whose closing save landed and lost its answer. */
+async function leaveLost(pageId: string) {
+  const state = sidecar(noteOf(pageId), [PLAN]);
+  const { unmount } = render(<WorkItemDescription notesPageId={pageId} onOpenPage={vi.fn()} />);
+  const view = await openEditor();
+  loseAnswers(state);
+  append(view, 'Mine.\n');
+  unmount();
+  await settledPageSaves(pageId);
+  await waitFor(() => expect(state.head()).toMatchObject({ version: 2, body: PLAN + 'Mine.\n' }));
+  expect(readPageDraft(pageId)).toMatchObject({ baseVersion: 1, text: PLAN + 'Mine.\n' });
+  return state;
+}
+
+const signOffAsk = (pageId: string) => ask('sign-off-' + pageId, {
+  kind: 'sign_off', session_id: 'plan-1', work_item_id: workItem(1).id, answerable_in: ['inbox'], opened_seq: 16, summary: PLAN,
+  handoff: {
+    kind: 'sign_off', flow_agent: 'start_work', report_written: true,
+    then: { next_agent: 'build', goes_on: null, send_back_to: 'start_work', next_pick: null },
+  },
+});
+
+it.each([
+  ['Create', 'in-place-lost-ticket', 'allow_once', createTicket],
+  ['Sign off', 'in-place-lost-sign-off', 'sign_off', () => userEvent.click(screen.getByRole('button', { name: 'Start build' }))],
+  ['Stop here', 'in-place-lost-stop-here', 'stop_here', async () => {
+    await pickMore('Stop here');
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Stop here?' })).getByRole('button', { name: 'Stop here' }));
+  }],
+])('sends %s with the page closed when its closing save landed and lost its answer', async (_answer, pageId, decision, go) => {
+  const state = await leaveLost(pageId);
+  render(decision === 'allow_once' ? ticketDesk(pageId, state, null) : planDesk(pageId, signOffAsk(pageId), null));
+  const before = state.reads.page;
+  await go();
+  await waitFor(() => expect(answerAsk).toHaveBeenCalledOnce());
+  expect(answerAsk).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ decision }));
+  expect(state.reads.page).toBe(before + 1);
+  expect(readPageDraft(pageId)).toBeNull();
+  expect(state.saves).toEqual([]);
+  /* An editor that opens on an older read of the page reads it again first. */
+  expect(await settledPageSaves(pageId)).toBe(2);
+});
+
+it('sends nothing with the page closed when the page can’t be read to compare', async () => {
+  const pageId = 'in-place-lost-unread';
+  const state = await leaveLost(pageId);
+  state.answers.page = () => json({}, 500);
+  render(ticketDesk(pageId, state, null));
+  await createTicket();
+  expect(await screen.findByText(UNSAVED)).toBeVisible();
+  expect(answerAsk).not.toHaveBeenCalled();
+  expect(readPageDraft(pageId)).not.toBeNull();
+});
+
+it.each([
+  ['Sign off', 'in-place-lost-now', true], ['Create', 'in-place-lost-now-ticket', false],
+])('counts the save that %s sends itself as landed when only its answer was lost', async (_answer, pageId, overNewer) => {
+  const state = sidecar(noteOf(pageId), [PLAN]);
+  render(<WorkItemDescription notesPageId={pageId} onOpenPage={vi.fn()} />);
+  const view = await openEditor();
+  loseAnswers(state);
+  append(view, 'Mine.\n');
+  let saved = false;
+  await act(async () => { saved = await saveOpenPageEdit(pageId, { overNewer }); });
+  expect(saved).toBe(true);
+  expect(state.head()).toMatchObject({ version: 2, body: PLAN + 'Mine.\n' });
+  expect(await screen.findByText('Saved')).toBeInTheDocument();
+  expect(readPageDraft(pageId)).toBeNull();
+});
+
+it('waits for the check of a draft it found, though the page’s newest version already holds the draft', async () => {
+  const pageId = 'in-place-lost-checking';
+  const state = await leaveUnsaved(pageId, 'Mine.\n');
+  await settledPageSaves(pageId);
+  state.answers.save = undefined;
+  state.write(PLAN + 'The agent’s line.\n');
+  let release = () => {};
+  state.answers.version = (version, answer) => (version === 1
+    ? new Promise(resolve => { release = () => resolve(answer()); }) : answer());
+  const { rerender } = render(<WorkItemDescription notesPageId={pageId} onOpenPage={vi.fn()} />);
+  await waitFor(() => expect(state.reads.versions).toEqual([1]));
+  state.write(PLAN + 'Mine.\n');
+  rerender(<WorkItemDescription notesPageId={pageId} onOpenPage={vi.fn()} fileRead={1} />);
+  await settle();
+  const before = state.reads.page;
+  let saved = true;
+  await act(async () => { saved = await saveOpenPageEdit(pageId, { overNewer: false }); });
+  expect(saved).toBe(false);
+  expect(state.reads.page).toBe(before + 1);
+  await act(async () => release());
+  await openEditor();
+  expect(screen.getByRole('button', { name: 'Discard' })).toBeVisible();
+  await act(async () => { saved = await saveOpenPageEdit(pageId, { overNewer: false }); });
+  expect(saved).toBe(true);
+  expect(screen.queryByRole('button', { name: 'Discard' })).toBeNull();
+  expect(readPageDraft(pageId)).toBeNull();
+  expect(state.saves).toEqual([]);
+});
+
+/* Lets the requests the sidecar answered, and what they started, run to
+   their end, with the clock faked or not. */
+async function flushTasks() {
+  for (let task = 0; task < 3; task += 1) await act(() => new Promise(resolve => { setImmediate(resolve); }));
+}
+
+it('shows the newer line when a follow can’t read the newer version', async () => {
+  const state = sidecar(noteOf('in-place-follow-read-fails'), ['First line.']);
+  state.answers.version = (version, answer) => (version === 2 ? json({}, 500) : answer());
+  render(<WorkItemDescription notesPageId="in-place-follow-read-fails" onOpenPage={vi.fn()} />);
+  const view = await openEditor();
+  state.write('First line.\nThe agent’s line.');
+  /* The version list learns of the version before the page is read again, so the follow reads it by its number. */
+  act(() => { window.dispatchEvent(new Event('focus')); });
+  expect(await screen.findByRole('button', { name: 'Merge' })).toBeVisible();
+  /* The follow tried the version, and left it to the line. */
+  expect(state.reads.versions).toContain(2);
+  expect(view.state.doc.toString()).toBe('First line.');
+});
+
+it('leaves the newer version to its line, and keeps the typed text, when the user types while a follow reads it', async () => {
+  const state = sidecar(noteOf('in-place-follow-typed'), ['First line.']);
+  let release: () => void = () => {};
+  const held = new Promise<void>(resolve => { release = resolve; });
+  state.answers.version = async (version, answer) => {
+    if (version === 2) await held;
+    return answer();
+  };
+  render(<WorkItemDescription notesPageId="in-place-follow-typed" onOpenPage={vi.fn()} />);
+  const view = await openEditor();
+  state.write('First line.\nThe agent’s line.');
+  act(() => { window.dispatchEvent(new Event('focus')); });
+  await waitFor(() => expect(state.reads.versions).toContain(2));
+
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  append(view, '\nMine.');
+  await act(async () => { release(); });
+  await flushTasks();
+  /* The follow found text its base doesn't hold, so it merged nothing in. */
+  expect(view.state.doc.toString()).toBe('First line.\nMine.');
+  expect(screen.getByRole('button', { name: 'Merge' })).toBeVisible();
+  await advance(IN_PLACE_IDLE_MS);
+  await advance(100);
+  vi.useRealTimers();
+  /* The pause's save waits for the merge, so it can't drop the agent's line. */
+  expect(await screen.findByText('Not saved: a newer version is available')).toBeVisible();
+  expect(state.saves).toEqual([]);
+});
+
 it('reads the page a bounded number of times after a read fails, however often it draws', async () => {
   const pageId = 'in-place-read-fails';
   const state = sidecar(noteOf(pageId), ['First line.']);
@@ -371,13 +901,9 @@ it('saves the typed line once, on its own note, when the work item changes durin
 it('shows a line typed in place in the Library’s page of the note once the save lands, with no Edit click', async () => {
   const note = noteOf('in-place-library');
   const state = sidecar(note, ['First line.']);
-  const libraryProps = {
-    summary: note, listed: true, connected: true, onLinkedPage: () => {}, onDisplayed: () => {},
-    onMarkUnread: () => {}, markDisabled: false, markError: null,
-  };
   const both = (refreshRead: number) => <>
     <WorkItemDescription notesPageId="in-place-library" onOpenPage={vi.fn()} />
-    <div data-testid="library"><LibraryPage {...libraryProps} navigationActive={false} refreshRead={refreshRead} /></div>
+    <div data-testid="library"><LibraryPage {...libraryProps} summary={note} navigationActive={false} refreshRead={refreshRead} /></div>
   </>;
   const { rerender } = render(both(0));
   const library = within(screen.getByTestId('library'));
@@ -416,7 +942,7 @@ it('opens the Versions panel each time versionsRequest moves above 0, and leaves
   expect(panel()).toBeVisible();
 });
 
-it('says who keeps the Description up to date, with Versions, where the page asks for the caption', async () => {
+it('says who keeps the User story up to date, with Versions, where the page asks for the caption', async () => {
   sidecar(noteOf('in-place-caption'), ['First line.']);
   const at = (caption?: 'shared' | 'yours') =>
     <WorkItemDescription notesPageId="in-place-caption" onOpenPage={vi.fn()} caption={caption} />;
@@ -488,7 +1014,7 @@ it('closes the editor when the file becomes read-only, and keeps the typed line 
   expect((await openEditor()).state.sliceDoc()).toBe('First line.\nA typed line.');
 });
 
-/* A work item's page: Overview's Description stays mounted, and Details
+/* A work item's page: Overview's User story stays mounted, and Details
    draws its own only while its tab shows. */
 function Tabs({ pageId, tab }: { pageId: string; tab: 'overview' | 'details' }) {
   return <>
