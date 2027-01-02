@@ -130,6 +130,11 @@ describe('plainText', () => {
     expect(plainText('> quoted <b>bold</b>')).toBe('quoted bold');
   });
 
+  it('leaves no tag behind when removing one joins another', () => {
+    expect(plainText('<<b>script>alert(1)</<b>script>')).toBe('alert(1)');
+    expect(plainText('<<<i>b>script>nested')).toBe('nested');
+  });
+
   it('keeps ordinary text, snake_case and arithmetic alone', () => {
     expect(plainText('Use snake_case_names and 2*3*4 = 24.')).toBe('Use snake_case_names and 2*3*4 = 24.');
     expect(plainText(null)).toBe('');
