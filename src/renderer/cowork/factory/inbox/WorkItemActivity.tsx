@@ -115,7 +115,7 @@ function withNames(text: string, agent: string, { title, head }: SlotValues = {}
 }
 
 /* A comment's heading, by the page it was made on: "You commented on
-   {title}", "You commented on the description", or, for a page the work
+   {title}", "You commented on the User story", or, for a page the work
    item no longer lists, "You commented on a page". */
 const COMMENT_WORDS: Readonly<Record<CommentPage['on'], string>> = {
   page: 'workItemPage.activity.commented',

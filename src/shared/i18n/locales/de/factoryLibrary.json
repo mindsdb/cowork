@@ -59,7 +59,7 @@
   "pageLoadError": "Diese Seite konnte nicht geladen werden.",
   "retry": "Erneut versuchen",
   "loading": "Wird geladen…",
-  "description": "Beschreibung",
+  "description": "User Story",
   "workItem": "Arbeitselement",
   "unreadFirst": "Ungelesene zuerst",
   "unreadOnly": "Anzeigen: nur ungelesene Seiten",
@@ -311,6 +311,7 @@
       "page_file_unreadable": "Cowork kann die Datei der Seite nicht lesen",
       "page_file_too_large": "die Datei der Seite ist zu groß",
       "page_file_link": "die Datei der Seite ist ein symbolischer Link",
+      "user_story_signed": "dieser Text enthält den von Ihnen freigegebenen Plan nicht. Führen Sie die neuere Version zusammen, um ihn zu speichern",
       "not_found": "die Seite existiert nicht mehr",
       "invalid": "die Bibliothek hat den Text abgelehnt",
       "outdated": "die Bibliothek ist älter als dieses Fenster und kann keine Änderungen speichern",
@@ -331,6 +332,7 @@
       "external": "Zusammenführen angehalten: Sie und eine Bearbeitung außerhalb von Cowork haben dieselben Zeilen geändert. Jeder Konflikt ist markiert.",
       "user": "Zusammenführen angehalten: Ihr Entwurf und eine andere Speicherung von Ihnen haben dieselben Zeilen geändert. Jeder Konflikt ist markiert.",
       "back": "Zurück zum Entwurf",
+      "copyFirst": "Kopieren Sie zuerst, was Sie behalten möchten: „Verwerfen“ löscht Ihren Entwurf und öffnet die neueste Version.",
       "yourDraft": "Ihr Entwurf",
       "mark": "Konflikt:"
     }

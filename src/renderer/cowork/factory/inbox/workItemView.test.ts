@@ -106,7 +106,7 @@ describe('the agents grouped by state', () => {
   });
 
   it('lists every page of the work item but its description, newest first, whoever wrote it', () => {
-    const pages = [page('a', 'build', 30), page('b', 'start', 50), page('c', 'build', 5), page('note', 'build', 1, { kind: 'note' }),
+    const pages = [page('a', 'build', 30), page('b', 'start', 50), page('c', 'build', 5), page('note', 'build', 1, { kind: 'user_story' }),
       page('d', null, 2), page('other', 'build', 1, { work_item_id: workItemUuid(13) }), page('gone', 'build', 1, { trashed_at: minutesAgo(1) })];
     const findings = workItemFindings(entryOf(), pages);
     expect(findings.map(row => row.page_id)).toEqual(['d', 'c', 'a', 'b']);
@@ -630,7 +630,7 @@ describe('the Activity timeline', () => {
 
   it('names the page each comment was made on: a page the work item lists by its title, the description, or neither', () => {
     const findings = workItemFindings(entryOf(), [page('c', 'build', 5), page('t', 'build', 3, { trashed_at: minutesAgo(1) }),
-      page('note', null, 2, { kind: 'note', title: 'Add retry to the sync job' })]);
+      page('note', null, 2, { kind: 'user_story', title: 'Add retry to the sync job' })]);
     const sends = [{ ...send('s1', 'build', 4), page_id: 'c' }, send('s2', 'build', 5), { ...send('s3', 'build', 6), page_id: 't' },
       { ...send('s4', 'build', 7), page_id: 'elsewhere' }];
     const entries = activityEntries(entryOf(), findings, [], undefined, { events: [], sends, comments: [] });

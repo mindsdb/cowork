@@ -718,7 +718,7 @@ describe("the stream's state a work item's page follows", () => {
     expect(changes.of(item)).toEqual({ events: 1, sends: 0, chat: 0, comments: 0 });
   });
 
-  /* The coordinator works on no work item. Its append to one's description
+  /* The coordinator works on no work item. Its append to one's User story
      names that work item and the coordinator's own session, and only a
      launch joins a session to a work item. */
   it("counts a coordinator's append for its work item and none of the coordinator's later frames, while a launch still joins its session", async () => {
@@ -731,7 +731,7 @@ describe("the stream's state a work item's page follows", () => {
     await waitFor(() => expect(view.result.current.live).toBe(true));
     const changes = view.result.current.workItemChanges;
     const stream = Stream.instances[0];
-    act(() => stream.frame('report.written', { page_id: 'pg_note', report_kind: 'note', version: 2 }, 13,
+    act(() => stream.frame('report.written', { page_id: 'pg_note', report_kind: 'user_story', version: 2 }, 13,
       { session_id: 'coordinator-1', work_item_id: appendedTo }));
     const appended = changes.of(appendedTo);
     expect(appended).toEqual({ events: 1, sends: 0, chat: 0, comments: 0 });
@@ -841,7 +841,7 @@ it('reads the Inbox again for an answered tray send', async () => {
   expect(fetch).toHaveBeenCalledTimes(reads + 1);
 });
 
-/* An agent's append to a work item's description comes as `report.written`
+/* An agent's append to a work item's User story comes as `report.written`
    with no state change, so the snapshot read the frame brings counts the
    frame's page, and its work item unless the page is a note
    (`libraryWrites`), which that work item's page reads its files again on.
@@ -877,7 +877,7 @@ it("counts a report.written frame's page, and its work item for a page other tha
   let finishRead!: (value: Response) => void;
   fetch.mockImplementationOnce(() => new Promise(resolve => { finishRead = resolve; }));
   await act(async () => {
-    stream.frame('report.written', { page_id: 'pg_note', report_kind: 'note', version: 3 }, 15, { work_item_id: item, session_id: 's1' });
+    stream.frame('report.written', { page_id: 'pg_note', report_kind: 'user_story', version: 3 }, 15, { work_item_id: item, session_id: 's1' });
     await vi.advanceTimersByTimeAsync(INBOX_FRAME_READ_MS);
   });
   expect(fetch).toHaveBeenCalledTimes(++reads);
@@ -889,8 +889,8 @@ it("counts a report.written frame's page, and its work item for a page other tha
      Only the finding counts its work item. */
   await act(async () => {
     stream.frame('report.written', { page_id: 'pg_findings', report_kind: 'findings', version: 1 }, 16, { work_item_id: item });
-    stream.frame('report.written', { page_id: 'pg_note', report_kind: 'note', version: 4 }, 17, { work_item_id: item });
-    stream.frame('report.written', { page_id: 'pg_other', report_kind: 'note', version: 2 }, 18, { work_item_id: other });
+    stream.frame('report.written', { page_id: 'pg_note', report_kind: 'user_story', version: 4 }, 17, { work_item_id: item });
+    stream.frame('report.written', { page_id: 'pg_other', report_kind: 'user_story', version: 2 }, 18, { work_item_id: other });
     stream.frame('report.written', { page_id: 'pg_other_findings', report_kind: 'findings', version: 1 }, 19, { work_item_id: other });
     await vi.advanceTimersByTimeAsync(INBOX_FRAME_READ_MS);
   });
@@ -2716,11 +2716,11 @@ describe('a Sign off whose agent goes on after it', () => {
     expect(signOffLine).not.toHaveBeenCalled();
   });
 
-  /* Only Plan's Sign off refused because the description can't take
+  /* Only Plan's Sign off refused because the User story can't take
      the draft is sure to have written nothing, and tries no line (a refused
      Sign off of Plan's draft, below). Plan's Sign off with a lost
      receipt or a second click's ask_closed may have committed, and another
-     agent's Sign off writes no description, so each still tries the line. */
+     agent's Sign off writes no User story, so each still tries the line. */
   const startWork: FactoryAsk = {
     ...signOff, agent_name: 'Start work', handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: false },
   };
@@ -2822,10 +2822,10 @@ describe("the answer to a Codex tab writer's plan", () => {
   });
 });
 
-/* Plan's Sign off adds the draft to the work item's description in the
+/* Plan's Sign off saves the draft as the work item's User story in the
    sidecar's own write, which refuses it with 409 and the Library's code when
-   the description can't take the draft. Nothing of the answer stays, and the
-   same Sign off goes through once the user fixes the description. */
+   the page can't take the draft. Nothing of the answer stays, and the same
+   Sign off goes through once the user fixes the page. */
 describe("a refused Sign off of Plan's draft", () => {
   const draft: FactoryAsk = {
     ...open, ask_id: 'draft-1', agent_name: 'Start work', kind: 'sign_off', grant: null, opened_seq: 16,
@@ -2856,19 +2856,19 @@ describe("a refused Sign off of Plan's draft", () => {
   }
 
   it.each([
-    ['page_file_not_text', 'The work item’s description file isn’t valid UTF-8 text, so Sign off can’t add the draft to it. Fix or replace the file, then sign off again.'],
-    ['page_file_link', 'The work item’s description file is a link, so Sign off can’t add the draft to it. Replace the link with the file, then sign off again.'],
-    ['page_file_too_large', 'The work item’s description file is over 2 MB, so Sign off can’t add the draft to it. Shorten the description, then sign off again.'],
-    ['invalid_argument', 'The work item’s description would be over 2 MB with the draft added, so Sign off can’t add the draft to it. Shorten the description and sign off again, or send the draft back for a shorter one.'],
-    ['page_file_unreadable', 'Cowork can’t read the work item’s description file, so Sign off can’t add the draft to it. Fix the file’s permissions or replace the file, then sign off again.'],
-    ['not_found', 'This work item has no description page, so Sign off can’t add the draft to it. Copy the draft, then start a new work item with it.'],
+    ['page_file_not_text', 'The User story’s file isn’t valid UTF-8 text, so Cowork can’t save this text to it. Fix or replace the file, then try again.'],
+    ['page_file_link', 'The User story’s file is a link, so Cowork can’t save this text to it. Replace the link with the file, then try again.'],
+    ['page_file_too_large', 'The User story’s file is over 2 MB, so Cowork can’t save this text to it. Shorten the User story, then try again.'],
+    ['invalid_argument', 'With this text, the User story would be over 2 MB, so Cowork can’t save it. Shorten the text, or send the plan back for a shorter one, then try again.'],
+    ['page_file_unreadable', 'Cowork can’t read the User story’s file, so it can’t save this text there. Fix the file’s permissions or replace the file, then try again.'],
+    ['not_found', 'This work item has no User story, so Cowork can’t save this text. Copy the text, then start a new work item with it.'],
   ])('says what %s means and what to do, keeps the card open with Sign off on, and closes it once Sign off goes through', async (reason, sentence) => {
     const posts = await showRefused(draft, reason);
     await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(sentence));
     expect(screen.getByRole('article')).toHaveAttribute('data-factory-ask-state', 'open');
     expect(screen.getByRole('button', { name: 'Sign off' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Send back' })).toBeEnabled();
-    /* The user fixed the description, and the same Sign off goes through and closes the card. */
+    /* The user fixed the User story, and the same Sign off goes through and closes the card. */
     fireEvent.click(screen.getByRole('button', { name: 'Sign off' }));
     await waitFor(() => expect(screen.getByRole('article')).toHaveAttribute('data-factory-ask-state', 'answered'));
     expect(screen.getByRole('button', { name: 'Start work · Answered' })).toBeVisible();
@@ -2882,7 +2882,7 @@ describe("a refused Sign off of Plan's draft", () => {
      would refuse, and the card says why. */
   it.each(START_DRAFT_SIGN_OFF_REFUSALS)("tries no sign-off line in a hosted agent's tab after %s, and says why", async reason => {
     await showRefused({ ...draft, harness: 'claude_code' }, reason);
-    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Sign off can’t add the draft'));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toMatch(/Cowork can’t (save|read)/));
     expect(screen.getByRole('article')).toHaveAttribute('data-factory-ask-state', 'open');
     expect(signOffLine).not.toHaveBeenCalled();
   });
@@ -2894,7 +2894,7 @@ describe("a refused Sign off of Plan's draft", () => {
     expect(signOffLine).not.toHaveBeenCalled();
   });
 
-  /* Only Plan's Sign off writes the description: another agent's
+  /* Only Plan's Sign off writes the User story: another agent's
      sign-off refused with the same code keeps the card's general line. */
   it("reads the same code on Build's Sign off as an answer Cowork couldn't send", async () => {
     await showRefused({ ...draft, agent_name: 'Build', handoff: { kind: 'sign_off', flow_agent: 'build', report_written: true } }, 'page_file_not_text');
