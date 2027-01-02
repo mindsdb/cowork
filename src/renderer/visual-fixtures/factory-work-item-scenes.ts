@@ -590,7 +590,7 @@ function cutOffScene(): Scene {
   };
 }
 
-/* ENG-6100's WI-ReplyRow at 11:02 AM: Build on the sync job ended its turn at
+/* The reply row at 11:02 AM: Build on the sync job ended its turn at
    10:28 AM on a question it only wrote in its reply, and waits for an answer. */
 function replyScene(): Scene {
   const base = cutOffScene();
