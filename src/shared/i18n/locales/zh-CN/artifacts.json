@@ -445,6 +445,9 @@
     "artifactName": "工件名称"
   },
   "body": {
+    "editorFailed": "无法打开编辑器。",
+    "comparisonFailed": "无法打开对比视图。",
+    "reloadApp": "重新加载以重试",
     "previewWatermark": "预览",
     "downloadFull": "下载完整文件",
     "openFullInOs": "在系统中打开完整文件",

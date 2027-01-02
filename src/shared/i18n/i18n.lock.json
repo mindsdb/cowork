@@ -9859,6 +9859,40 @@
       "text": "2ce7ceadf93e"
     }
   },
+  "artifacts:body.comparisonFailed": {
+    "de": {
+      "from": "7fc11f359a6c",
+      "text": "f1c1fc2d7fad"
+    },
+    "es": {
+      "from": "7fc11f359a6c",
+      "text": "02b16f3af050"
+    },
+    "fr": {
+      "from": "7fc11f359a6c",
+      "text": "4be74e418259"
+    },
+    "it": {
+      "from": "7fc11f359a6c",
+      "text": "22845b16f4f3"
+    },
+    "ja": {
+      "from": "7fc11f359a6c",
+      "text": "8d621e06dde2"
+    },
+    "ko": {
+      "from": "7fc11f359a6c",
+      "text": "a8817aec8042"
+    },
+    "pt-BR": {
+      "from": "7fc11f359a6c",
+      "text": "daa12815502f"
+    },
+    "zh-CN": {
+      "from": "7fc11f359a6c",
+      "text": "a85ab8bedf1f"
+    }
+  },
   "artifacts:body.downloadFull": {
     "de": {
       "from": "c8691797a7bc",
@@ -9891,6 +9925,40 @@
     "zh-CN": {
       "from": "c8691797a7bc",
       "text": "655102f93fc3"
+    }
+  },
+  "artifacts:body.editorFailed": {
+    "de": {
+      "from": "f540ee9eaf80",
+      "text": "c18e4b362ff6"
+    },
+    "es": {
+      "from": "f540ee9eaf80",
+      "text": "7b892c21a4b3"
+    },
+    "fr": {
+      "from": "f540ee9eaf80",
+      "text": "18a3dc76d703"
+    },
+    "it": {
+      "from": "f540ee9eaf80",
+      "text": "0bd26167b172"
+    },
+    "ja": {
+      "from": "f540ee9eaf80",
+      "text": "0d16ec2c72a9"
+    },
+    "ko": {
+      "from": "f540ee9eaf80",
+      "text": "8538e8d070ca"
+    },
+    "pt-BR": {
+      "from": "f540ee9eaf80",
+      "text": "1271a1c04a0a"
+    },
+    "zh-CN": {
+      "from": "f540ee9eaf80",
+      "text": "c451448fd95f"
     }
   },
   "artifacts:body.imageFailed": {
@@ -10027,6 +10095,40 @@
     "zh-CN": {
       "from": "e0762fbfecd6",
       "text": "397f3866a07f"
+    }
+  },
+  "artifacts:body.reloadApp": {
+    "de": {
+      "from": "e6e704c7af79",
+      "text": "4507538fe809"
+    },
+    "es": {
+      "from": "e6e704c7af79",
+      "text": "720731a1a1dd"
+    },
+    "fr": {
+      "from": "e6e704c7af79",
+      "text": "a553b71835e5"
+    },
+    "it": {
+      "from": "e6e704c7af79",
+      "text": "a60220f0383f"
+    },
+    "ja": {
+      "from": "e6e704c7af79",
+      "text": "e26092ff78c8"
+    },
+    "ko": {
+      "from": "e6e704c7af79",
+      "text": "6598ffaa4d7c"
+    },
+    "pt-BR": {
+      "from": "e6e704c7af79",
+      "text": "4e2210b8eca2"
+    },
+    "zh-CN": {
+      "from": "e6e704c7af79",
+      "text": "ea966a3ffc76"
     }
   },
   "artifacts:body.resolveFailed": {

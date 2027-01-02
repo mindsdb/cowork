@@ -133,7 +133,7 @@ export default function CodeView({
   const isBillingOwner = !!hubUsage?.usage?.isBillingOwner;
   const upgrade = useUpgradeOffer();
   const [filesOpen, setFilesOpen] = useState(false);
-  const [reviewOpen, setReviewOpen] = useState(codeFixtureReviewOpen);
+  const [reviewOpen, setReviewOpen] = useState(() => import.meta.env.DEV && codeFixtureReviewOpen());
   const [previewOpen, setPreviewOpen] = useState(false);
   const openReview = useCallback(() => {
     setReviewOpen(true);
@@ -252,7 +252,7 @@ export default function CodeView({
     // Leaving Connectors by any other route (the sidebar, opening a task) ends
     // the hand-back, so a later standalone visit adds nothing to that project.
     if (seenView.connectorsOpen !== connectorsOpen && !connectorsOpen) setConnectorReturn(null);
-    setReviewOpen(codeFixtureReviewOpen());
+    setReviewOpen(import.meta.env.DEV && codeFixtureReviewOpen());
     setFilesOpen(false);
     setPreviewOpen(false);
     setTerminalFocusId(null);

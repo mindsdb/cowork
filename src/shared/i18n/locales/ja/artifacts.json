@@ -445,6 +445,9 @@
     "artifactName": "アーティファクト名"
   },
   "body": {
+    "editorFailed": "エディターを開けませんでした。",
+    "comparisonFailed": "比較を開けませんでした。",
+    "reloadApp": "再読み込みして再試行",
     "previewWatermark": "プレビュー",
     "downloadFull": "ファイル全体をダウンロード",
     "openFullInOs": "ファイル全体をOSで開く",
