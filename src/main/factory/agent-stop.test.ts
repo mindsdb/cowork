@@ -1059,7 +1059,7 @@ describe('Stop types the wrap-up text once after the running turn ends', () => {
     h.terminal.harness = 'codex_tab';
     await h.stops.ready();
     await vi.advanceTimersByTimeAsync(15_000);
-    expect(h.typePrompt.mock.calls).toEqual([[WRAP_UP_TEXT, { ...NO_PROMPT, listedIdle: false }]]);
+    expect(h.typePrompt.mock.calls).toEqual([[WRAP_UP_TEXT, { ...NO_PROMPT, listedIdle: false, codexIdle: true }]]);
     expect(h.claudeRow).not.toHaveBeenCalled();
     expect(h.outcomes()).toEqual(['authorized', 'dispatched']);
   });
@@ -1195,8 +1195,7 @@ describe("a Pause's two steps", () => {
     await h.stops.stop(id);
     h.commands.push({ ...note, harness: 'codex_tab' });
     await h.stops.ready();
-    expect(h.waitOutLastKey).toHaveBeenCalledOnce();
-    expect(h.typePrompt.mock.calls).toEqual([[WRAP_UP_TEXT, { ...AFTER_KEY, listedIdle: false }]]);
+    expect(h.typePrompt.mock.calls).toEqual([[WRAP_UP_TEXT, { ...AFTER_KEY, listedIdle: false, codexIdle: true }]]);
     expect(h.receipts()).toEqual([...STOPPED, ...NOTED]);
     expect(h.writeKey.mock.calls).toEqual([['escape']]);
   });
@@ -1216,6 +1215,27 @@ describe("a Pause's two steps", () => {
     expect(h.endCommands).toHaveBeenCalledOnce();
     expect(h.endCommands.mock.invocationCallOrder[0]).toBeGreaterThan(h.writeKey.mock.invocationCallOrder[0]);
     expect(h.endCommands.mock.invocationCallOrder[0]).toBeLessThan(h.typePrompt.mock.invocationCallOrder[0]);
+  });
+
+  /* The running command has to end within 5 seconds of the click, which is as long as the wait for a key's echo. */
+  it("ends a Codex tab's commands at once after the Esc, with no wait for the key to show", async () => {
+    const h = await codexNote();
+    h.waitOutLastKey.mockImplementation(() => new Promise(resolve => { setTimeout(resolve, KEY_ECHO_MS); }));
+    void h.stops.ready();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.endCommands).toHaveBeenCalledOnce();
+    expect(h.typePrompt).toHaveBeenCalledOnce();
+  });
+
+  it('says that the terminal is gone when a Pause finds none for its key, and a Stop only that it went unconfirmed', async () => {
+    const pause = harness([{ ...stopTurn, harness: 'codex_tab' }]);
+    pause.loseTerminal();
+    await pause.stops.stop(id);
+    expect(pause.outcomes()).toEqual(['no_row']);
+    const stop = harness([{ ...cmd, harness: 'codex_tab' }]);
+    stop.loseTerminal();
+    await stop.stops.stopNow(id, false);
+    expect(stop.outcomes()).toEqual(['unconfirmed']);
   });
 
   it.each<[string, StopPromptResult, { reason?: string }]>([
@@ -1718,7 +1738,7 @@ describe('typeStopPrompt', () => {
       write,
       coworkWordsPressedOut: pressedOut,
     };
-    return { terminal, screen, write, pressedOut, clock: { now: () => clock, sleep: async (ms: number) => { clock += ms; } } };
+    return { terminal, screen, write, pressedOut, key: () => { keyed = true; }, clock: { now: () => clock, sleep: async (ms: number) => { clock += ms; } } };
   }
 
   it("types the text into a Claude Code tab's empty box, then Enter, and answers Enter's time", async () => {
@@ -1994,6 +2014,59 @@ describe('typeStopPrompt', () => {
     await expect(endCodexCommands(t.terminal, t.clock)).resolves.toEqual({ kind: 'entered', writtenAt: expect.any(String) });
     expect(t.write.mock.calls).toEqual([[`${PASTE_START}${CODEX_STOP_COMMAND}${PASTE_END}`], ['\r']]);
     expect(CODEX_STOP_COMMAND).toBe('/stop ');
+  });
+
+  /* `codexPrompt` with the turn its screen shows, which `turn` answers on each read. */
+  async function codexTurns(turn: (reads: number) => 'working' | 'idle', label?: string) {
+    const t = await codexPrompt(label);
+    const read = t.screen.getMockImplementation()!;
+    let reads = 0;
+    t.screen.mockImplementation(async () => {
+      const shown = await read();
+      reads += 1;
+      return shown.kind === 'read' && shown.screen.status
+        ? { ...shown, screen: { ...shown.screen, status: { ...shown.screen.status, state: turn(reads) } } } : shown;
+    });
+    return t;
+  }
+
+  it("waits for a Codex screen that still shows the stopped turn, then types", async () => {
+    const t = await codexTurns(reads => (reads <= 3 ? 'working' : 'idle'));
+    await expect(endCodexCommands(t.terminal, t.clock)).resolves.toMatchObject({ kind: 'entered' });
+    expect(t.write).toHaveBeenCalledTimes(2);
+  });
+
+  it('types neither the command nor the note into a Codex turn the user started', async () => {
+    const command = await codexTurns(() => 'working');
+    await expect(endCodexCommands(command.terminal, command.clock)).resolves.toEqual(STOP_PROMPT_NOT_TYPED);
+    const text = await codexTurns(() => 'working');
+    await expect(typeStopPrompt(text.terminal, 'codex_tab', WRAP_UP_TEXT, text.clock, { ...NO_PROMPT, codexIdle: true }))
+      .resolves.toEqual(STOP_PROMPT_NOT_TYPED);
+    expect([command.write.mock.calls, text.write.mock.calls]).toEqual([[], []]);
+  });
+
+  it("holds the note when Codex doesn't show that it took the command", async () => {
+    const t = await codexPrompt();
+    const read = t.screen.getMockImplementation()!;
+    t.screen.mockImplementation(async () => {
+      const shown = await read();
+      return t.write.mock.calls.length === 2 && shown.kind === 'read' && shown.screen.status
+        ? { ...shown, screen: { ...shown.screen, status: { ...shown.screen.status, state: 'working' } } } : shown;
+    });
+    await expect(endCodexCommands(t.terminal, t.clock)).resolves.toEqual(STOP_PROMPT_NOT_TYPED);
+    expect(t.write).toHaveBeenCalledTimes(2);
+  });
+
+  it('holds the note when a key such as a Stop came after the command went in', async () => {
+    const t = await codexPrompt();
+    const write = t.write.getMockImplementation()!;
+    t.write.mockImplementation(async (data) => {
+      const receipt = await write(data);
+      if (data === '\r') t.key();
+      return receipt;
+    });
+    await expect(endCodexCommands(t.terminal, t.clock)).resolves.toEqual(STOP_PROMPT_NOT_TYPED);
+    expect(t.write).toHaveBeenCalledTimes(2);
   });
 
   it("types no stop command over the user's draft in a Codex tab", async () => {

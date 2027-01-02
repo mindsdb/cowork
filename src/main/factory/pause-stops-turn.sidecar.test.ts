@@ -197,13 +197,14 @@ describe.skipIf(!SIDECAR)('a Pause in the middle of a turn, with the paired side
         await agent.ends('interrupt');
       }
       expect(await agent.reads()).toEqual(['stopping', 'stopping_wrap_up']);
-      /* The sidecar itself gives a stream's agent the text. */
-      if (key === 'cancel') return;
-      await stops.ready();
-      /* Codex's Esc leaves the turn's commands running, so Cowork ends them before it asks for the note. */
-      const typed = harness === 'codex_tab' ? [CODEX_STOP_COMMAND, WRAP_UP_TEXT] : [WRAP_UP_TEXT];
-      await vi.waitFor(() => expect(agent.did).toEqual([key, ...typed]));
-      await stops.ready();
+      /* The sidecar itself gives a stream's agent the text, so desktop main types none there. Codex's Esc leaves the
+         turn's commands running, so Cowork ends them before it asks for the note. */
+      const typed = key === 'cancel' ? [] : harness === 'codex_tab' ? [CODEX_STOP_COMMAND, WRAP_UP_TEXT] : [WRAP_UP_TEXT];
+      if (typed.length > 0) {
+        await stops.ready();
+        await vi.waitFor(() => expect(agent.did).toEqual([key, ...typed]));
+        await stops.ready();
+      }
       await agent.writesItsNote();
       expect(await agent.reads()).toEqual(['stopped', 'stopped_wrote_note']);
       expect(agent.did).toEqual([key, ...typed]);

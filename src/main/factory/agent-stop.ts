@@ -6,7 +6,7 @@ import {
 } from '../../shared/factory-contract';
 import { checkTypedBox, readScreenTurn, readScreenVerdict, screenOf, showsVimInsert } from './claude-screen';
 import { CODEX_STOP_COMMAND } from './codex-args';
-import { checkCodexComposer, codexTookCommand, readCodexVerdict } from './codex-screen';
+import { checkCodexComposer, codexIdleScreen, codexTookCommand, readCodexVerdict } from './codex-screen';
 import type { EndAgentResult } from '../../shared/factory-launch';
 import { FACTORY_SIGNED_IN_HEADER } from '../../shared/server-launch';
 import { launchHeaders, type SidecarTarget } from './launch-client';
@@ -109,9 +109,10 @@ export type StopKeyReceipt = TerminalWriteReceipt;
    user sent there. `ownTexts` are prompts Cowork itself gave the agent: a stop
    before the agent answered makes Claude Code put the interrupted prompt back
    in the box, and a box that holds exactly one of these holds nothing of the
-   user's. */
+   user's. `codexIdle` types into a Codex tab only once its screen shows no
+   turn running (codexIdleScreen), since no agent list says so for Codex. */
 export type StopPromptContext = Pick<SendContext, 'askedSincePrompt' | 'recentPrompts' | 'screenOverKeys' | 'screenOverLines' | 'listedIdle'>
-  & { readonly ownTexts?: readonly string[] };
+  & { readonly ownTexts?: readonly string[]; readonly codexIdle?: boolean };
 
 /*
  * What a stop's prompt typing left in the agent's box (typeStopPrompt):
@@ -350,10 +351,10 @@ export async function typeStopPrompt(
   const mark = terminal.inputMark();
   const markedAt = clock.now();
   const claude = harness === 'claude_code';
-  const codexVerdict = async () => readCodexVerdict(screenOf(await terminal.screen()));
-  const screen = claude ? screenOf(await terminal.screen()) : null;
-  const verdict = claude ? readScreenVerdict(screen, editorMode) : await codexVerdict();
-  const { ownTexts = [], ...context } = prompt;
+  const { ownTexts = [], codexIdle = false, ...context } = prompt;
+  const screenNow = async () => screenOf(await terminal.screen());
+  const screen = await (!claude && codexIdle ? codexIdleScreen(screenNow, clock) : screenNow());
+  const verdict = claude ? readScreenVerdict(screen, editorMode) : readCodexVerdict(screen);
   const ownText = claude && verdict.kind === 'text' ? ownWordsIn(screen, ownTexts) : undefined;
   /* Vim's normal mode takes letters as commands. The Esc that left the box
      there counts as one of vim's keys, so going back to insert mode doesn't
@@ -362,9 +363,9 @@ export async function typeStopPrompt(
   if (verdict.kind !== 'clear' && !ownText) return verdict.kind === 'text' ? STOP_PROMPT_DRAFT : STOP_PROMPT_NOT_TYPED;
   /* A Codex tab's composer, which read empty, stands for its prompt
      (tray-send.ts, step 4). The callers type only once the writer reads
-     idle: the wrap-up after a fresh read of the agent list (idleClaude),
-     Continue once the relaunched writer's hooks are ready
-     (agent-resume.ts). A Claude Code screen that shows a turn running says
+     idle: the wrap-up after a fresh read of the agent list (idleClaude) or
+     of Codex's screen (`codexIdle`), Continue once the relaunched writer's
+     hooks are ready (agent-resume.ts). A Claude Code screen that shows a turn running says
      the writer no longer is. */
   const input = claude ? terminal.promptInput({
     ...context, editorMode, screenIdleClear: readScreenTurn(screen, editorMode) !== 'working', screenGated: true, sinceMarkMs: clock.now() - markedAt,
@@ -381,7 +382,7 @@ export async function typeStopPrompt(
   /* The box or composer is empty before the typing. */
   const result = await typeMessage({
     parts: [{ kind: 'typed', text }], harness, boxBefore: 'empty', target: terminal, clock, mark,
-    screenAllows: claude ? promptScreenStep(terminal, editorMode, clock) : async () => (await checkCodexComposer(codexVerdict, clock)).answer,
+    screenAllows: claude ? promptScreenStep(terminal, editorMode, clock) : async () => (await checkCodexComposer(async () => readCodexVerdict(await screenNow()), clock)).answer,
     holdEnterUntil, ownCommand,
   });
   if (result.kind === 'submitted') return { kind: 'entered', writtenAt: result.confirmed ? result.enteredAt : null };
@@ -401,12 +402,17 @@ export async function typeStopPrompt(
  * running in the background, and waits until Codex took it, so the note that
  * follows finds the composer empty. Codex 0.180.0's Esc ends the turn and no
  * command. It types under typeStopPrompt's rules, so text of the user's in
- * the composer holds it, as it holds the note.
+ * the composer holds it, as it holds the note. A command that Codex didn't
+ * take, and a key since, such as a Stop's, keep the note from following it.
  */
 export async function endCodexCommands(terminal: StopPromptTerminal, clock: TypingClock): Promise<StopPromptResult> {
-  const typed = await typeStopPrompt(terminal, 'codex_tab', CODEX_STOP_COMMAND, clock, { askedSincePrompt: false, recentPrompts: [] }, true);
-  if (typed.kind === 'entered') await codexTookCommand(async () => screenOf(await terminal.screen()), clock);
-  return typed;
+  const mark = terminal.inputMark();
+  const typed = await typeStopPrompt(
+    terminal, 'codex_tab', CODEX_STOP_COMMAND, clock, { askedSincePrompt: false, recentPrompts: [], codexIdle: true }, true,
+  );
+  if (typed.kind !== 'entered') return typed;
+  const took = await codexTookCommand(async () => screenOf(await terminal.screen()), clock);
+  return took && !terminal.typedSince(mark) ? typed : STOP_PROMPT_NOT_TYPED;
 }
 
 /* What a Pause's key reads and presses in the agent's terminal. */
@@ -687,11 +693,13 @@ export function createAgentStops(deps: StopDependencies) {
      main (cowork-server's deliver_anton_wrap_ups, in
      cowork/factory/anton_wrap_up.py). A command for either reports
      unconfirmed, types nothing and takes no typing turn. The sidecar follows
-     the wrap-up turn through hooks, so no watch follows the receipt. A note
-     after Cowork's own stop key first waits until the screen shows what that
-     key left in the box, before it takes the terminal's turn, so a tray send
-     doesn't wait behind it. In a Codex tab, the command that ends what the
-     stopped turn left running goes in before the note. */
+     the wrap-up turn through hooks, so no watch follows the receipt. In a
+     Claude Code tab, a note after Cowork's own stop key first waits until the
+     screen shows what that key left in the box, before it takes the
+     terminal's turn, so a tray send doesn't wait behind it. A Codex tab
+     waits for none of that: its composer's own text says what is there. The
+     command that ends what the stopped turn left running goes in at once,
+     and the note after it. */
   async function wrapUp(connection: BoundConnection, cmd: StopCommand) {
     if (cmd.harness === 'codex_engine' || cmd.harness === 'anton') { await report(connection, cmd, 'unconfirmed'); return; }
     const id = cmd.attempt_id;
@@ -702,7 +710,9 @@ export function createAgentStops(deps: StopDependencies) {
     const typing = (async () => {
       await before?.catch(() => undefined);
       if (wrapUpsTyped.has(id)) return;
-      if (wrapUpsAfterKey.has(id)) await deps.terminal(cmd.session_id)?.waitOutLastKey(connection.current);
+      if (wrapUpsAfterKey.has(id) && cmd.harness === 'claude_code') {
+        await deps.terminal(cmd.session_id)?.waitOutLastKey(connection.current);
+      }
       await deps.typingTurns.take(cmd.session_id, slot, () => typeWrapUp(connection, cmd, slot));
     })();
     wrapUpsInFlight.set(id, typing);
@@ -740,6 +750,7 @@ export function createAgentStops(deps: StopDependencies) {
     }
     const typing = await terminal.typePrompt(WRAP_UP_TEXT, {
       askedSincePrompt: cmd.asked_since_prompt, recentPrompts: recentPromptsOf(cmd.recent_prompts), listedIdle: claude,
+      ...(!claude && { codexIdle: true }),
       ...(afterKey && { screenOverKeys: true, ownTexts: terminal.ownTexts }),
     });
     if (typing.kind === 'not_typed') { await notTyped(typing); return; }
@@ -795,6 +806,7 @@ export function createAgentStops(deps: StopDependencies) {
     const terminal = deps.terminal(cmd.session_id);
     const claude = cmd.harness === 'claude_code';
     if (claude && !await usableClaude(connection, cmd, cmd.force)) return;
+    if (!terminal && forNote) { await report(connection, cmd, 'no_row'); return; }
     if (!terminal || terminal.harness !== cmd.harness) { await report(connection, cmd, 'unconfirmed'); return; }
     if (!await authorize(connection, cmd)) return;
     const final = claude ? await usableClaude(connection, cmd, true) : null;

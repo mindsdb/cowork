@@ -199,8 +199,21 @@ export function readCodexTurn(screen: ScreenSnapshot | null): TrayScreenTurn | n
   return status.state === 'working' || status.state === 'blocked' ? 'working' : 'idle';
 }
 
-/* How long Codex may take to show that it took a command of Cowork's own. */
+/* How long Codex may take to show that its turn ended, or that it took a
+   command of Cowork's own. */
 const COMMAND_SETTLE_MS = 3_000;
+
+/* The first screen that shows no turn running, or null when none does in
+   time. Codex's Interrupt hook can run before its screen shows the end of
+   the turn, and a turn the user starts after that keeps reading `working`. */
+export async function codexIdleScreen(screenNow: () => Promise<ScreenSnapshot | null>, clock: TypingClock): Promise<ScreenSnapshot | null> {
+  for (const until = clock.now() + COMMAND_SETTLE_MS;;) {
+    const screen = await screenNow();
+    if (readCodexTurn(screen) !== 'working') return screen;
+    if (clock.now() >= until) return null;
+    await clock.sleep(TYPED_BOX_POLL_MS);
+  }
+}
 
 /* Waits until Codex took the command of its own that Cowork entered
    (terminal-typing.ts's `ownCommand`): the turn reads idle and the composer

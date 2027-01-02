@@ -302,6 +302,9 @@ it("asks the Stop poll when a pausing agent's turn ends or starts, and for no ot
   expect(await asked('build-1')).toBe(1);
   await send('stopped', 'build-1', { how: 'wrap_up' });
   expect(await asked('build-1')).toBe(0);
+  /* A command the paused agent left in the background finished, and its notice opened a turn, which the sidecar stops. */
+  await send('turn.started', 'build-1', { opened_by: 'task_notification' });
+  expect(test.pausingTurnChanged).toHaveBeenCalledOnce();
   /* A Stop that takes the Pause over needs no note. */
   await send('stop.requested', 'build-1', { how: 'wrap_up' });
   await send('stop.requested', 'build-1', { how: 'now' });

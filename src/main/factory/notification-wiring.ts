@@ -133,7 +133,9 @@ export function registerFactoryNotifications(
      the Pause over, or the agent's `stopped`, ends it. The end of a pausing
      agent's turn makes its note due, and a turn that starts by itself before
      the note needs a key of its own. The set holds no Pause
-     from before the stream opened, which the Stop poll's own tick covers. */
+     from before the stream opened, which the Stop poll's own tick covers.
+     Claude Code can also open a turn in a paused agent when a command it left
+     in the background finishes, and the sidecar stops that one too. */
   const pausing = new Set<string>();
   function followPause(event: FactoryNotificationEvent) {
     const id = event.session_id;
@@ -141,6 +143,7 @@ export function registerFactoryNotifications(
     if (event.kind === 'stop.requested' && event.data.how === 'wrap_up') pausing.add(id);
     else if (event.kind === 'stop.requested' || event.kind === 'stopped') pausing.delete(id);
     else if ((event.kind === 'turn.ended' || event.kind === 'turn.started') && pausing.has(id)) factoryPausingTurnChanged();
+    else if (event.kind === 'turn.started' && event.data.opened_by === 'task_notification') factoryPausingTurnChanged();
   }
   const stream = startFactoryNotifierStream({
     target: activeTarget,
