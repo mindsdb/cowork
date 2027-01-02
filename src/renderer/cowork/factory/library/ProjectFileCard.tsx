@@ -22,9 +22,10 @@ const PROBLEM_KEYS: Record<LibraryFileProblem, string> = {
 };
 
 /* A `project-file:` link on a Library page: the file's name, with Open (the
-   default app) and Show in Finder on desktop. The web app has no local folder
-   to open, so it shows the name only. Inline markup throughout, since the
-   card sits inside the paragraph that held the link. */
+   default app) and Show in Finder, or Show in folder off a Mac, on desktop.
+   The web app has no local folder to open, so it shows the name only. Inline
+   markup throughout, since the card sits inside the paragraph that held the
+   link. */
 export function ProjectFileCard({ pageId, name }: ProjectFileCardProps) {
   const { t } = useTranslation('factoryLibrary');
   const [problem, setProblem] = useState<LibraryFileProblem | null>(null);
@@ -57,7 +58,7 @@ export function ProjectFileCard({ pageId, name }: ProjectFileCardProps) {
             {Ico.externalLink(14)} {t('fileCard.open')}
           </Button>
           <Button size="sm" onClick={() => onAction('reveal')}>
-            {Ico.folder(14)} {t('fileCard.reveal')}
+            {Ico.folder(14)} {t(host.isMac() ? 'fileCard.showInFinder' : 'fileCard.showInFolder')}
           </Button>
         </span>
       )}

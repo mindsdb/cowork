@@ -71,6 +71,8 @@ import { factoryLaunch } from '../../../platform/host';
 import { useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
 import Select from '../../components/ui/Select';
+import { useKeysGiveWay } from '../../components/ui/useKeysGiveWay';
+import { shortcut, shortcutAria } from '../../lib/shortcutLabel';
 import { isRowStartKey } from '../asks/AskRow';
 import { AutoTag, autoTagKind } from '../asks/AutoTag';
 import { askIdentity } from '../asks/focusAsk';
@@ -119,6 +121,8 @@ export function isPreparedStart(ask: FactoryAsk): boolean {
 
 /* The kind menu's value for no kind: Plan picks one as it hands off. */
 const NO_KIND = 'no-kind';
+/* The waiting pick where no terminal tab runs, one object across renders. */
+const SERVICE_START_PICK: FactoryStartPick = { ...DEFAULT_START_PICK, harness: 'codex_engine' };
 /* Only the Start box makes a Fix my PR work item. */
 const CARD_KINDS = WORK_KINDS.filter(kind => kind !== 'pr_fix');
 
@@ -218,6 +222,8 @@ export function PreparedStartCard({ ask, item, source, workItemMode, live, revea
   const run = useRef<StartRun | null>(null);
   /* A change of harness waits for Codex's models, and Start waits for it. */
   const [switching, setSwitching] = useState(false);
+  const [foot, setFoot] = useState<HTMLElement | null>(null);
+  const keysOut = useKeysGiveWay(foot);
   /* A kind picked in the Start box stays; with none, the suggested kind takes its place until the user picks one here. */
   const kind = own.kind !== undefined ? own.kind : openingKind(item);
   const suggestedKind = item.work_kind === null && own.kind === undefined ? kind : null;
@@ -273,11 +279,12 @@ export function PreparedStartCard({ ask, item, source, workItemMode, live, revea
   const branch = useBranchLine(item.id, flowAgent, kind);
   /* The checks every next-agent Start reads, for the picks and kind the
      card shows. Until the kind's row answers, the card shows no picks and
-     Start stays off. */
+     Start stays off, and where no terminal tab runs, the waiting pick is one
+     that can, so the card refuses no pick that nobody made. */
   const start = useHostedStart({
     projectId: item.project_id, flowAgent, workKind: kind,
     repositories: ask ? repositories.asked : repositories.chosen.length > 0 ? repositories.chosen : undefined,
-    agentFolder: ask?.agent_folder ?? null, pick: goPick ?? DEFAULT_START_PICK, modelMeta, ready: live && goPick !== null,
+    agentFolder: ask?.agent_folder ?? null, pick: goPick ?? (engine && !claude ? SERVICE_START_PICK : DEFAULT_START_PICK), modelMeta, ready: live && goPick !== null,
     startOff: settingsStop || switching || starting || branch.startOff || repositories.unread || repositories.blocksStart,
     failureMessage: t('workItemPage.startCard.failed', { agent }), onStart: go,
     onBegin: ask && hasOpeningSequence(ask.opened_seq) && branch.active ? (chosen, accepted) => {
@@ -505,15 +512,15 @@ export function PreparedStartCard({ ask, item, source, workItemMode, live, revea
         model={goPick?.model} />}
       <HostedStartNotes start={start} agent={agent} />
     </div>
-    <div className="factory-wi-prepared__foot">
+    <div ref={setFoot} className="factory-wi-prepared__foot" data-keys-out={keysOut ? '' : undefined}>
       <div className="factory-wi-prepared__line">
         {suggests && <span>{factory('handoff.suggests', { agent: writer('writers.coordinator') })}</span>}
         {source}
       </div>
       {tag && <AutoTag kind={tag} />}
-      <Button size="sm" variant="primary" disabled={!start.canStart} aria-busy={busy || undefined} aria-keyshortcuts="Meta+Enter"
+      <Button size="sm" variant="primary" disabled={!start.canStart} aria-busy={busy || undefined} aria-keyshortcuts={shortcutAria('Enter')}
         onClick={() => { void start.submit(); }}>
-        {factory(branchRefusalRetries(branch.refusal) ? 'asks.rows.retry' : start.gate === 'warned' ? 'launch.startAnyway' : 'startBox.start')}<kbd aria-hidden="true" className="ml-1.5 text-xs opacity-75">⌘↵</kbd>
+        {factory(branchRefusalRetries(branch.refusal) ? 'asks.rows.retry' : start.gate === 'warned' ? 'launch.startAnyway' : 'startBox.start')}<kbd aria-hidden="true" className="ml-1.5 text-xs opacity-75">{shortcut('↵')}</kbd>
       </Button>
     </div>
   </section></div>;

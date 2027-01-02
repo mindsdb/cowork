@@ -46,7 +46,8 @@
   "notifications": {
     "settings": {
       "title": "Notifiche",
-      "intro": "Solo quando la finestra di Cowork è in secondo piano. La modalità Full immersion di macOS decide cosa mostrare.",
+      "intro": "Solo quando la finestra di Cowork è in secondo piano. La modalità Non disturbare del tuo computer decide cosa mostrare.",
+      "introMac": "Solo quando la finestra di Cowork è in secondo piano. La modalità Full immersion di macOS decide cosa mostrare.",
       "notifyWhen": "Avvisami quando",
       "dock": "Icona del Dock",
       "asks": "Un agente ha bisogno di te",
@@ -62,8 +63,9 @@
       "loadFailed": "Impossibile caricare le impostazioni delle notifiche.",
       "saveFailed": "Impossibile salvare la modifica. Riprova."
     },
-    "unavailable": "macOS non mostra le notifiche di Cowork. Ricevi le richieste solo qui.",
+    "unavailable": "Il tuo computer non mostra le notifiche di Cowork. Ricevi le richieste solo qui.",
     "systemSettings": "Apri Impostazioni di Sistema › Notifiche",
+    "openSettings": "Apri le impostazioni delle notifiche",
     "newAsks": "{count, plural, one {# nuova} other {# nuove}}",
     "banner": {
       "agentFailed": "{agent} non è riuscito",
@@ -228,11 +230,15 @@
     "defaultModel": "Modello predefinito",
     "defaultEffort": "Impegno predefinito",
     "ultracode": "Ultracode",
-    "unsupported": "Le schede del terminale richiedono un Mac con chip Apple",
-    "unsupportedBody": "Avvia resta disattivato su questo Mac.",
+    "unsupported": "Le schede di Claude Code e Codex non funzionano su questo computer",
+    "unsupportedWindows": "Le schede di Claude Code e Codex non funzionano ancora su Windows",
+    "unsupportedIntelMac": "Le schede di Claude Code e Codex non funzionano sui Mac con Intel",
+    "unsupportedBody": "Avvia resta disattivato per {pick}. Scegli Codex · MindsHub o Anton in Agenti per avviare {agent} su questo computer.",
+    "unsupportedSignOffBody": "Avvia resta disattivato per {pick}. Scegli Codex · MindsHub o Anton per {agent} in questa scheda per avviarlo su questo computer.",
+    "unsupportedOnlyBody": "Avvia resta disattivato per {pick}.",
     "cloneRequired": "Clona questo repository per avviare un agente al suo interno.",
     "cloneTitle": "Clona il repository di questo progetto",
-    "cloneBody": "{agent} lavora in una copia locale, e questo repository non è ancora su questo Mac. Avvia resta disattivato finché non c’è.",
+    "cloneBody": "{agent} lavora in una copia locale, e questo repository non è ancora su questo computer. Avvia resta disattivato finché non c’è.",
     "projectReadFailed": "Impossibile leggere i repository di questo progetto",
     "projectReadFailedBody": "Avvia resta disattivato finché Cowork non riesce a leggerli.",
     "preparing": "Preparazione",
@@ -307,7 +313,7 @@
         "auto": "La modalità auto di Claude Code decide le richieste che può. Le scritture su Linear e GitHub e i push hanno ancora bisogno di te."
       }
     },
-    "cloneBodyNamed": "{agent} lavora in una copia locale, e questo Mac non ne ha ancora una di: {repositories}. Avvia resta disattivato finché manca."
+    "cloneBodyNamed": "{agent} lavora in una copia locale, e questo computer non ne ha ancora una di: {repositories}. Avvia resta disattivato finché manca."
   },
   "trySample": {
     "title": "Provalo su un esempio",
@@ -341,12 +347,12 @@
   "start": {
     "couldNotStartTitle": "Cowork non è riuscito ad avviare questa build",
     "serviceDidNotStart": "Il servizio di Cowork non si è avviato: {exitMessage}",
-    "workIsSafe": "I tuoi elementi di lavoro e i tuoi agenti sono al sicuro su questo Mac.",
+    "workIsSafe": "I tuoi elementi di lavoro e i tuoi agenti sono al sicuro su questo computer.",
     "ifItFailsAgain": "Se fallisce di nuovo, fai il checkout del commit precedente di factory-m0, poi esegui di nuovo make dev.",
     "showLog": "Mostra il log",
     "quit": "Esci",
     "newerDataTitle": "Questi dati provengono da un commit di factory-m0 più recente",
-    "newerDataBody": "Una build più recente ha modificato i dati della factory su questo Mac e questa build non riesce a leggerli. Aggiorna il checkout all’ultimo commit di factory-m0, poi esegui di nuovo make dev."
+    "newerDataBody": "Una build più recente ha modificato i dati della factory su questo computer e questa build non riesce a leggerli. Aggiorna il checkout all’ultimo commit di factory-m0, poi esegui di nuovo make dev."
   },
   "connections": {
     "title": "Connessioni",
@@ -871,7 +877,7 @@
       "full": "Un progetto può avere al massimo {count} cartelle aggiuntive.",
       "refusals": {
         "folder_not_absolute": "{folder} non è un percorso completo di una cartella. Scegli di nuovo la cartella.",
-        "folder_missing": "{folder} non esiste, o Cowork non riesce ad aprirla. Scegli una cartella su questo Mac.",
+        "folder_missing": "{folder} non esiste, o Cowork non riesce ad aprirla. Scegli una cartella su questo computer.",
         "not_a_folder": "{folder} è un file. Scegli una cartella.",
         "inside_private_storage": "{folder} è la cartella dati di Cowork, o una cartella al suo interno. Scegli una cartella tua.",
         "contains_private_storage": "{folder} contiene la cartella dati di Cowork, quindi gli agenti potrebbero modificare i dati di Cowork. Scegli una cartella più piccola.",
@@ -1339,7 +1345,7 @@
       "codex_project_config_untrusted": "{file} aggiunge {name}, e Codex non considera ancora attendibile questo repository",
       "codexProjectConfigUntrustedBody": "Codex carica quel server solo in un repository che considera attendibile, e fino ad allora Cowork non può farlo chiedere prima. Apri il repository in Codex, scegli «Trust and continue», poi riprova.",
       "codex_project_server_url_private": "{file} aggiunge {name} a un URL che può contenere un segreto",
-      "codexProjectServerUrlPrivateBody": "Per far sì che quel server chieda prima, Cowork dovrebbe passare il suo URL a Codex dalla riga di comando, dove altri programmi su questo Mac possono leggerlo. L’URL contiene un nome utente, una query, un frammento o una parte del percorso che sembra una chiave. Ognuno di questi può contenere un segreto, quindi Cowork non lo passerà. Definisci il server nel tuo config.toml di Codex, poi riprova.",
+      "codexProjectServerUrlPrivateBody": "Per far sì che quel server chieda prima, Cowork dovrebbe passare il suo URL a Codex dalla riga di comando, dove altri programmi su questo computer possono leggerlo. L’URL contiene un nome utente, una query, un frammento o una parte del percorso che sembra una chiave. Ognuno di questi può contenere un segreto, quindi Cowork non lo passerà. Definisci il server nel tuo config.toml di Codex, poi riprova.",
       "codex_server_name_unaddressable": "Cowork non può far chiedere prima {name} in Codex",
       "codexServerNameUnaddressableBody": "Una sostituzione di avvio di Codex raggiunge solo nomi fatti di lettere, cifre e _ - : @ /. Rinominalo o disattivalo nel config.toml di Codex, poi riprova.",
       "codex_server_name_reserved": "Il config.toml di Codex ha un proprio server chiamato {name}",
@@ -1356,7 +1362,7 @@
       "shellReadExited": "{file} è terminato con codice {exit}, quindi {agent} parte con un ambiente semplice e il PATH dell’avvio.",
       "shellReadTimedOut": "{file} ha impiegato più di 10 secondi, quindi {agent} parte con un ambiente semplice e il PATH dell’avvio.",
       "shellReadEmpty": "{file} non ha fornito alcun ambiente a Cowork, quindi {agent} parte con un ambiente semplice e il PATH dell’avvio.",
-      "shellReadUnsupported": "Cowork legge la configurazione della tua shell solo su macOS, quindi {agent} parte con un ambiente semplice e il PATH dell’avvio.",
+      "shellReadUnsupported": "Cowork non legge la configurazione della tua shell su Windows, quindi {agent} parte con un ambiente semplice e il PATH dell’avvio.",
       "claude_version_unread": "Cowork non è riuscito a leggere la tua versione di Claude Code, quindi rispondi alle richieste di {agent} nel suo Terminale.",
       "codexVersionUnread": "Cowork non è riuscito a leggere la tua versione di Codex, quindi potrebbe non registrare questa scheda per intero.",
       "claude_below_2_1_310": "Aggiorna Claude Code per registrare per intero i subagenti e le scritture nella cache",
@@ -1851,7 +1857,7 @@
   "userTerminal": {
     "title": "Terminale",
     "tabs": "Schede del terminale",
-    "newKey": "Nuovo terminale (⌘T)",
+    "newKey": "Nuovo terminale ({shortcut})",
     "newIn": "Nuovo terminale in",
     "newInAnother": "Nuovo terminale in un’altra cartella",
     "thisProject": "questo progetto",
@@ -1888,7 +1894,7 @@
     "newFailed": "Impossibile aprire un nuovo terminale.",
     "renameFailed": "Impossibile rinominare la scheda.",
     "closeFailed": "Impossibile chiudere la scheda.",
-    "toggle": "Terminale (⌘J)",
+    "toggle": "Terminale ({shortcut})",
     "screenReaderPrompt": "Input del terminale",
     "screenReaderTooMuch": "Troppo output da annunciare, spostati manualmente sulle righe per leggerle",
     "settings": {
@@ -1898,7 +1904,8 @@
       "defaultShellHelp": "Una nuova scheda apre la tua shell di login. Scegline un’altra per le nuove schede.",
       "loginShell": "{shell} (la tua shell di login)",
       "screenReader": "Modalità lettore di schermo",
-      "screenReaderHelp": "Ogni scheda del pannello Terminale viene letta riga per riga da VoiceOver, comprese quelle aperte. Disattivata per impostazione predefinita.",
+      "screenReaderHelp": "Ogni scheda del pannello Terminale viene letta riga per riga dal tuo lettore di schermo, comprese quelle aperte. Disattivata per impostazione predefinita.",
+      "screenReaderHelpMac": "Ogni scheda del pannello Terminale viene letta riga per riga da VoiceOver, comprese quelle aperte. Disattivata per impostazione predefinita.",
       "loading": "Caricamento…",
       "loadFailed": "Impossibile caricare le impostazioni del terminale.",
       "saveFailed": "Impossibile salvare la modifica."
@@ -1972,8 +1979,8 @@
   },
   "records": {
     "title": "Record",
-    "lead": "Cosa hanno fatto gli agenti, il loro tempo e costo e le copie delle loro trascrizioni in Cowork, conservati su questo Mac.",
-    "onThisMac": "Su questo Mac",
+    "lead": "Cosa hanno fatto gli agenti, il loro tempo e costo e le copie delle loro trascrizioni in Cowork, conservati su questo computer.",
+    "onThisComputer": "Su questo computer",
     "deleteAll": {
       "title": "Elimina tutti i record",
       "text": "La vista della chat, il tempo e costo e la copia della trascrizione di ogni agente. Gli agenti in esecuzione continuano a funzionare.",
@@ -1981,7 +1988,7 @@
     },
     "confirm": {
       "title": "Eliminare tutti i record di Factory?",
-      "body": "Vengono eliminati da questo Mac la vista della chat di ogni agente, il suo tempo e costo e le copie delle trascrizioni in Cowork. I tuoi elementi di lavoro, risultati, note e PR restano.",
+      "body": "Vengono eliminati da questo computer la vista della chat di ogni agente, il suo tempo e costo e le copie delle trascrizioni in Cowork. I tuoi elementi di lavoro, risultati, note e PR restano.",
       "note": "Non puoi annullare questa azione.",
       "confirm": "Elimina tutti i record",
       "deleting": "Eliminazione…"
@@ -1990,9 +1997,9 @@
     "pending": {
       "named": "{organization} contiene ancora dei record. Verranno eliminati al suo prossimo avvio.",
       "namedUnmarked": "{organization} contiene ancora dei record. Elimina di nuovo tutti i record per eliminarli.",
-      "notServedAgain": "Un’organizzazione di cui non fai più parte contiene ancora dei record su questo Mac. Cowork li eliminerà al suo prossimo avvio.",
-      "unnamed": "Su questo Mac ci sono ancora record che Cowork non riesce ad associare a un’organizzazione.",
-      "unnamedUnmarked": "Su questo Mac ci sono ancora record che Cowork non riesce ad associare a un’organizzazione. Elimina di nuovo tutti i record per eliminarli."
+      "notServedAgain": "Un’organizzazione di cui non fai più parte contiene ancora dei record su questo computer. Cowork li eliminerà al suo prossimo avvio.",
+      "unnamed": "Su questo computer ci sono ancora record che Cowork non riesce ad associare a un’organizzazione.",
+      "unnamedUnmarked": "Su questo computer ci sono ancora record che Cowork non riesce ad associare a un’organizzazione. Elimina di nuovo tutti i record per eliminarli."
     }
   },
   "standards": {

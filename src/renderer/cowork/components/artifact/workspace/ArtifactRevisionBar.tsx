@@ -1,6 +1,7 @@
 import Ico from '../../Icons';
 import { Button, Select, Tooltip } from '../../ui';
 import i18n, { useTranslation } from '../../../../lib/i18n';
+import { shortcut } from '../../../lib/shortcutLabel';
 
 function revisionLabel(revision?: Revision | null) {
   if (!revision) return i18n.t('revisionBar.draft', { ns: 'artifacts' });
@@ -108,7 +109,7 @@ export function ArtifactRevisionBar({
       {canEdit && dirty && !saveInEditor && (
         <div className="artifact-revision-actions">
           <Button variant="subtle" onClick={onDiscard}>{t('revisionBar.discard')}</Button>
-          <Tooltip content={t('revisionBar.saveTooltip')}>
+          <Tooltip content={t('revisionBar.saveTooltip', { shortcut: shortcut('S') })}>
             <Button onClick={onSave} disabled={status === 'saving'}>
               {Ico.save(14)} {t('revisionBar.save')}
             </Button>

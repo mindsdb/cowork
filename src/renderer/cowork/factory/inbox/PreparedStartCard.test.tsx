@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { CHORD_PLATFORMS, runOn } from '../../../../../tests/helpers/chordPlatforms';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { firstAgentFor, WORK_KINDS, type FactorySkillPreview, type StartOwnPicks, type WorkItemMode, type WorkItemSuggestion, type WorkKind } from '../../../../shared/factory-contract';
 import type { LaunchResult } from '../../../../shared/factory-launch';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
@@ -9,7 +10,7 @@ import type { ResolvedStartPrefill } from '../start/firstStart';
 import type { StartCatalog } from '../start/StartPicks';
 
 const host = vi.hoisted(() => ({
-  supportsHostedClaude: () => true, supportsEngine: vi.fn(() => false), readMemory: async () => null,
+  supportsHostedClaude: vi.fn(() => true), supportsEngine: vi.fn(() => false), readMemory: async () => null,
   preflight: vi.fn<() => Promise<readonly LaunchCheck[]>>(), projectChecks: vi.fn<() => Promise<readonly LaunchCheck[]>>(),
   heldSetup: vi.fn(async () => null), launch: vi.fn(), onOpened: vi.fn(() => () => {}), agents: async () => [],
   readPermission: vi.fn<() => Promise<ClaudePermissionReading | CodexPermissionReading | null>>(), checkBranch: vi.fn(async () => ({ ok: false, error: 'unavailable' } as const)),
@@ -128,6 +129,7 @@ beforeEach(() => {
   host.preflight.mockReset().mockResolvedValue([]);
   host.projectChecks.mockReset().mockResolvedValue([]);
   host.readPermission.mockReset().mockResolvedValue(null);
+  host.supportsHostedClaude.mockReset().mockReturnValue(true);
   host.supportsEngine.mockReset().mockReturnValue(false);
   fetchProject.mockReset().mockResolvedValue({ resources: [{ kind: 'repository', id: 'r1', local_path: '/work/auth' }] });
   vi.mocked(authFetch).mockReset().mockImplementation(async input => {
@@ -263,7 +265,7 @@ describe('Plan’s card on a prepared work item', () => {
     show('debug', suggestion({ model: 'claude-sonnet-5-5', depth: null }));
     await waitFor(() => expect(model()).toHaveTextContent(/^Sonnet 5\.5Suggested$/));
     await waitFor(() => expect(startButton()).toBeEnabled());
-    expect(startButton()).toHaveTextContent(/^Start⌘↵$/);
+    expect(startButton()).toHaveTextContent(/^StartCtrl\+↵$/);
     expect(answer).not.toHaveBeenCalled();
     await userEvent.click(startButton());
     await waitFor(() => expect(answer).toHaveBeenCalledOnce());
@@ -419,12 +421,22 @@ describe('Plan’s card on a prepared work item', () => {
     });
   });
 
+  it('refuses no terminal pick before the row answers where no terminal tab runs', async () => {
+    host.supportsHostedClaude.mockReturnValue(false);
+    host.supportsEngine.mockReturnValue(true);
+    vi.mocked(readStartPrefill).mockReturnValue(new Promise(() => {}));
+    show('debug', null);
+    await waitFor(() => expect(readStartPrefill).toHaveBeenCalled());
+    expect(startButton()).toBeDisabled();
+    expect(within(card()).queryByText(/Start stays off/)).toBeNull();
+  });
+
   it('keeps Start off and says so while a repository of the project needs a clone', async () => {
     fetchProject.mockResolvedValue({ resources: [{ kind: 'repository', id: 'r1', local_path: '' }] });
     show('debug', null);
     await waitFor(() => expect(effort()).toHaveTextContent(/^Xhigh$/));
     expect(await within(card()).findByText("Clone this project’s repository")).toBeVisible();
-    expect(within(card()).getByText(/Plan works in a local copy, and this repository isn’t on this Mac yet/)).toBeVisible();
+    expect(within(card()).getByText(/Plan works in a local copy, and this repository isn’t on this computer yet/)).toBeVisible();
     expect(startButton()).toBeDisabled();
     await userEvent.click(within(card()).getByRole('button', { name: 'Project settings' }));
     expect(openSettings).toHaveBeenCalledExactlyOnceWith('p1');
@@ -458,7 +470,7 @@ describe('Plan’s card on a prepared work item', () => {
     const warning: LaunchCheck = { code: 'effort_env_exported', level: 'warning' };
     host.preflight.mockResolvedValue([warning]);
     show('small_fix', null);
-    await waitFor(() => expect(startButton()).toHaveTextContent(/^Start anyway⌘↵$/));
+    await waitFor(() => expect(startButton()).toHaveTextContent(/^Start anywayCtrl\+↵$/));
     expect(within(card()).getByText(/Your shell sets CLAUDE_CODE_EFFORT_LEVEL, which overrides the effort picked for Plan/)).toBeVisible();
     expect(startButton()).toBeEnabled();
     await userEvent.click(startButton());
@@ -881,7 +893,7 @@ describe('the first agent’s card', () => {
     opened(null, suggestion({ repositories: ['r1'], repositories_from: 'ticket' }));
     await waitFor(() => expect(effort()).toHaveTextContent(/^LowSuggested$/));
     const text = card().textContent!;
-    const order = ['Plan', 'One flaky test.', 'Kind', 'Repositories', 'Runs on', 'Coordinator suggests these picks', 'Start⌘↵'].map(part => text.indexOf(part));
+    const order = ['Plan', 'One flaky test.', 'Kind', 'Repositories', 'Runs on', 'Coordinator suggests these picks', 'StartCtrl+↵'].map(part => text.indexOf(part));
     expect(order).not.toContain(-1);
     expect(order).toEqual([...order].sort((a, b) => a - b));
     expect(within(within(card()).getByRole('list', { name: 'Repositories for this work item' })).getByRole('listitem')).toHaveTextContent(/^authSuggested$/);
@@ -963,25 +975,40 @@ describe('the first agent’s card', () => {
     await waitFor(() => expect(within(region).getByRole('button', { name: /^Retry/ })).toBeEnabled());
   });
 
-  it('starts on ⌘↵ only while the focus is inside the card, and not for a key held since Create', async () => {
+  it.each(CHORD_PLATFORMS)('leaves out the key hint only off a Mac where the hint wraps the foot, on $name', async platform => {
+    runOn(platform);
+    const height = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.querySelector('.btn.primary kbd')?.textContent === 'Ctrl+↵' ? 64 : 47;
+    });
+    onTestFinished(() => { height.mockRestore(); });
     show('small_fix', null);
     await waitFor(() => expect(startButton()).toBeEnabled());
-    fireEvent.keyDown(document.body, { key: 'Enter', metaKey: true });
+    expect(startButton().closest('.factory-wi-prepared__foot')?.hasAttribute('data-keys-out')).toBe(platform.name === 'Linux');
+  });
+
+  it.each(CHORD_PLATFORMS)('starts on $hint on $name only while the focus is inside the card, and not for a key held since Create', async platform => {
+    runOn(platform);
+    show('small_fix', null);
+    await waitFor(() => expect(startButton()).toBeEnabled());
+    expect(startButton()).toHaveTextContent('Start' + platform.hint);
+    expect(startButton()).toHaveAttribute('aria-keyshortcuts', platform.aria);
+    fireEvent.keyDown(document.body, { key: 'Enter', ...platform.chord });
     act(() => card().focus());
     expect(card()).toHaveFocus();
-    fireEvent.keyDown(card(), { key: 'Enter', metaKey: true, repeat: true });
+    fireEvent.keyDown(card(), { key: 'Enter', ...platform.chord, repeat: true });
+    fireEvent.keyDown(card(), { key: 'Enter', ...platform.otherChord });
     fireEvent.keyDown(card(), { key: 'Enter' });
     await act(async () => {});
     expect(answer).not.toHaveBeenCalled();
-    fireEvent.keyDown(card(), { key: 'Enter', metaKey: true });
+    fireEvent.keyDown(card(), { key: 'Enter', ...platform.chord });
     await waitFor(() => expect(answer).toHaveBeenCalledOnce());
   });
 
-  it('starts nothing on ⌘↵ in a menu the card opened outside itself', async () => {
+  it('starts nothing on Ctrl+Enter in a menu the card opened outside itself', async () => {
     show('small_fix', null);
     await waitFor(() => expect(startButton()).toBeEnabled());
     await userEvent.click(within(card()).getByRole('button', { name: 'Add' }));
-    fireEvent.keyDown(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Add repository…' }), { key: 'Enter', metaKey: true });
+    fireEvent.keyDown(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Add repository…' }), { key: 'Enter', ctrlKey: true });
     await act(async () => {});
     expect(answer).not.toHaveBeenCalled();
   });
@@ -1036,7 +1063,7 @@ describe('the first agent’s card', () => {
     show('small_fix', null);
     await waitFor(() => expect(startButton()).toBeEnabled());
     await userEvent.click(startButton());
-    expect(await within(card()).findByText(/this Mac has none yet of: auth, billing/)).toBeVisible();
+    expect(await within(card()).findByText(/this computer has none yet of: auth, billing/)).toBeVisible();
     expect(within(card()).queryByRole('alert')).toBeNull();
     await userEvent.click(within(card()).getByRole('button', { name: 'Project settings' }));
     expect(openSettings).toHaveBeenCalledExactlyOnceWith('p1');
@@ -1221,7 +1248,7 @@ describe('the Repositories row on Plan’s card', () => {
     });
   });
 
-  it('starts on ⌘↵ after a chip is removed from the keyboard', async () => {
+  it('starts on Ctrl+Enter after a chip is removed from the keyboard', async () => {
     const view = render(page([opening(['r1', 'r2'])], TWO));
     await waitFor(() => expect(startButton()).toBeEnabled());
     act(() => within(card()).getByRole('button', { name: 'Remove cowork' }).focus());
@@ -1230,7 +1257,7 @@ describe('the Repositories row on Plan’s card', () => {
     expect(within(card()).getByRole('button', { name: 'Remove auth' })).toHaveFocus();
     view.rerender(page([reopenedWith(['r1'])], REPOSITORIES));
     await waitFor(() => expect(startButton()).toBeEnabled());
-    await userEvent.keyboard('{Meta>}{Enter}{/Meta}');
+    await userEvent.keyboard('{Control>}{Enter}{/Control}');
     await waitFor(() => expect(answer).toHaveBeenCalledExactlyOnceWith('start-1', expect.objectContaining({ opened_seq: 13 }), checked));
   });
 
@@ -1635,7 +1662,7 @@ describe('the first agent’s card on a to-do', () => {
     await userEvent.click(await within(card()).findByRole('button', { name: 'Remove auth' }));
     await waitFor(() => expect(startButton()).toBeDisabled());
     expect(within(card()).getByRole('note')).toHaveTextContent('Select a repository for this work item first.');
-    fireEvent.keyDown(card(), { key: 'Enter', metaKey: true });
+    fireEvent.keyDown(card(), { key: 'Enter', ctrlKey: true });
     await act(async () => {});
     expect(creates).toEqual([]);
     held = ['r2'];

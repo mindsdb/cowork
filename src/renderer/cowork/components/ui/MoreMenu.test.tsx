@@ -38,7 +38,7 @@ describe('MoreMenu', () => {
     await open();
     const item = await screen.findByRole('menuitem', { name: /^Stop here/ });
     expect(item).toHaveAttribute('aria-keyshortcuts', 'Meta+Enter');
-    expect(item).toHaveTextContent('Stop here⌘↵');
+    expect(item).toHaveTextContent('Stop hereCtrl+↵');
     await userEvent.click(item);
     expect(onClick).toHaveBeenCalledOnce();
   });

@@ -96,7 +96,7 @@
   "comments": {
     "toolbar": {
       "ariaLabel": "Comments toolbar",
-      "comment": "Comment — click an element (⌥ selects the container)",
+      "comment": "Comment — click an element ({key} selects the container)",
       "navigate": "Navigate",
       "navigateHint": "Use the page as usual, with the comments pinned on it",
       "commentLabel": "Comment"
@@ -209,7 +209,7 @@
     "history": "History",
     "option": "Revision {number} · {summary}{current, select, yes { (current)} other {}}",
     "discard": "Discard",
-    "saveTooltip": "Save revision (⌘S)",
+    "saveTooltip": "Save revision ({shortcut})",
     "save": "Save",
     "notPublished": "Not published",
     "publishChanges": "Publish changes",

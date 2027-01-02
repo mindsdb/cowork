@@ -394,7 +394,8 @@
   "fileCard": {
     "label": "プロジェクトファイル",
     "open": "開く",
-    "reveal": "Finderで表示",
+    "showInFinder": "Finderで表示",
+    "showInFolder": "フォルダで表示",
     "projectMissing": "Coworkはこのファイルのプロジェクトを見つけられなくなりました。",
     "fileMissing": "元のファイルはこのプロジェクトにありません。",
     "projectsLoadFailed": "Coworkはプロジェクトを読み込めませんでした。もう一度お試しください。",

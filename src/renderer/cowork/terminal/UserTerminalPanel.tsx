@@ -10,6 +10,7 @@ import Button from '../components/ui/Button';
 import Menu from '../components/ui/Menu';
 import Tooltip from '../components/ui/Tooltip';
 import { Icon } from '../components/ui/Icon';
+import { shortcut } from '../lib/shortcutLabel';
 import { dialogOwnsFactoryKeys } from '../factory/keys/factoryKeys';
 import { ResizeHandle } from '../factory/workspace/ResizeHandle';
 import { TEXT_SLOT, withTextSlot } from '../lib/textSlot';
@@ -438,6 +439,7 @@ interface HeaderProps {
    aria-current, each with its close button beside it. */
 function Header({ tabs, active, home, choices, onSelect, onOpen, onNew, onChoose, onClose, onRename, onRenameStart }: HeaderProps) {
   const { t } = useTranslation('factory');
+  const newLabel = t('userTerminal.newKey', { shortcut: shortcut('T') });
   const [renaming, setRenaming] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const cancelled = useRef(false);
@@ -566,8 +568,8 @@ function Header({ tabs, active, home, choices, onSelect, onOpen, onNew, onChoose
           );
         })}
       </div>
-      <Tooltip content={t('userTerminal.newKey')}>
-        <button type="button" className="user-terminal__icon-btn user-terminal__new" aria-label={t('userTerminal.newKey')} onClick={onNew}>
+      <Tooltip content={newLabel}>
+        <button type="button" className="user-terminal__icon-btn user-terminal__new" aria-label={newLabel} onClick={onNew}>
           <Icon of={Plus} size={12} />
         </button>
       </Tooltip>
@@ -594,7 +596,7 @@ function Header({ tabs, active, home, choices, onSelect, onOpen, onNew, onChoose
         ]}
       />
       <button type="button" className="user-terminal__hide" onClick={() => terminalPanel.hide()}>
-        {t('userTerminal.hide')}<kbd>⌘J</kbd>
+        {t('userTerminal.hide')}<kbd>{shortcut('J')}</kbd>
       </button>
     </header>
   );

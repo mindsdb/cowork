@@ -1,6 +1,7 @@
-import { test, expect, type Locator, type Page } from '@playwright/test';
+import { test, expect, type Browser, type Locator, type Page } from '@playwright/test';
 import { axeViolations } from './helpers/axe';
 import { buttonRow } from './helpers/button-row';
+import { ENTER_HINTS, USER_AGENTS, type Platform } from './helpers/user-agents';
 import { workItemUuid } from '../src/renderer/cowork/factory/inbox/inboxFixtures';
 import { LIBRARY_KIND_ICONS } from '../src/renderer/cowork/factory/parts/kindIcons';
 import { WORK_KINDS } from '../src/shared/factory-contract';
@@ -774,7 +775,10 @@ test.describe("a Claude Code agent's own plan and question", () => {
       await expect(buttons.getByRole('button')).toHaveCount(2);
       await expect.poll(async () => await buttonRow(buttons.getByRole('button'), buttons)).toMatchObject({ lines: 1, heights: [28], inside: true });
       const approval = buttons.locator('.btn.primary');
-      await expect(approval.locator('kbd')).toBeInViewport({ ratio: 1 });
+      /* The key hint is whole, or off a Mac left out where it would cut the words. */
+      const keys = approval.locator('kbd');
+      if (await keys.textContent() === '⌘↵' || await buttons.getAttribute('data-keys-out') === null) await expect(keys).toBeInViewport({ ratio: 1 });
+      else await expect(keys).toBeHidden();
       const words = approval.locator('span');
       await expect(words).toHaveCSS('text-overflow', 'ellipsis');
       if (lang === 'en') expect(await words.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
@@ -802,6 +806,89 @@ test.describe("a Claude Code agent's own plan and question", () => {
       if (inRow) return;
       await items.first().click();
       await expect(page.getByRole('dialog').getByRole('textbox')).toBeFocused();
+    });
+  }
+
+  /* One frame of the cards and rows, on `platform` in `lang`. */
+  async function openFrame(browser: Browser, baseURL: string | undefined, platform: Platform, state: string, lang: string) {
+    const page = await browser.newPage({ userAgent: USER_AGENTS[platform], baseURL });
+    await openAgent(page, `?case=plan-cards&lng=${lang}`);
+    await expect(page.locator('html')).toHaveAttribute('lang', lang);
+    await page.evaluate(() => document.fonts.ready);
+    const frame = page.locator(`[data-state="${state}"]`);
+    await expect(frame.locator('kbd').first()).toHaveText(ENTER_HINTS[platform]);
+    return frame;
+  }
+
+  /* "Ctrl+↵" is wider than a Mac's "⌘↵", so off a Mac the buttons leave the
+     hint out where it would cut a word, and Revise folds at a Mac's width.
+     `buttons` leaves out those that a closed Details keeps. */
+  async function sameButtonsAtEveryWidth(browser: Browser, baseURL: string | undefined, state: string, lang: string, buttons: string, widths: readonly number[]) {
+    const [mac, linux] = [await openFrame(browser, baseURL, 'mac', state, lang), await openFrame(browser, baseURL, 'linux', state, lang)];
+    const drawnAt = (frame: Locator, width: number) => frame.evaluate((element: HTMLElement, at) => {
+      element.style.width = at.width + 'px';
+      /* The card takes the frame's width, never more for its words. */
+      element.style.gridTemplateColumns = 'minmax(0, 1fr)';
+      const row = element.querySelector(at.buttons)!;
+      return {
+        labels: [...row.querySelectorAll('button')].map(button => button.querySelector('span')?.textContent),
+        cut: [...row.querySelectorAll('.truncate, .factory-ask__next-picks-text')].filter(words => words.scrollWidth > words.clientWidth).map(words => words.textContent),
+      };
+    }, { width, buttons });
+    for (const width of widths) {
+      await expect.poll(async () => {
+        const [onMac, onLinux] = [await drawnAt(mac, width), await drawnAt(linux, width)];
+        return { labels: JSON.stringify(onMac.labels) === JSON.stringify(onLinux.labels), cutMore: onLinux.cut.filter(words => !onMac.cut.includes(words)) };
+      }, `${width}px`).toEqual({ labels: true, cutMore: [] });
+    }
+    await mac.page().close();
+    await linux.page().close();
+  }
+
+  for (const lang of ['en', 'it'] as const) {
+    test(`the hand-off row shows the same buttons and whole words on Linux as on a Mac, at every width, in ${lang}`, async ({ browser, baseURL }) => {
+      await sameButtonsAtEveryWidth(browser, baseURL, '18 · The hand-off row', lang, '.factory-ask__buttons.factory-ask-row__controls',
+        Array.from({ length: 51 }, (_, index) => 290 + index * 7));
+    });
+  }
+
+  /* Widths where a Mac's "⌘↵" leaves Keep planning whole and "Ctrl+↵" beside Approve plan would cut it. */
+  for (const [card, state, lang, widths] of [
+    ["the coordinator's plan card", '5 · Coordinator panel: its own plan in full', 'en', [274, 280, 286, 292]],
+    ["the coordinator's plan card", '5 · Coordinator panel: its own plan in full', 'fr', [352, 358, 364, 370, 376]],
+    ["Build's plan card", '14 · Build plan with estimate', 'es', [406, 412, 418, 424, 430]],
+    ["Build's plan card", '14 · Build plan with estimate', 'fr', [436, 442, 448, 454, 460]],
+  ] as const) {
+    test(`${card} cuts no more words on Linux than on a Mac, in ${lang}`, async ({ browser, baseURL }) => {
+      await sameButtonsAtEveryWidth(browser, baseURL, state, lang, '.code-decision-tray__actions', widths);
+    });
+  }
+
+  /* This frame grows with the card's words, so a hint or a Revise that comes
+     and goes changes the width it is measured in. */
+  for (const lang of ['ko', 'zh-CN'] as const) {
+    test(`the hand-off card at 280px keeps Revise and its key hint still from frame to frame, in ${lang}`, async ({ browser, baseURL }) => {
+      const drawnAt280 = async (platform: Platform) => {
+        const frame = await openFrame(browser, baseURL, platform, '19 · The hand-off card', lang);
+        const states = await frame.evaluate(async (element: HTMLElement) => {
+          const nextFrame = () => new Promise(resolve => { requestAnimationFrame(resolve); });
+          element.style.width = '280px';
+          for (let settling = 0; settling < 6; settling += 1) await nextFrame();
+          const seen: { revise: boolean; keysOut: boolean }[] = [];
+          for (let at = 0; at < 24; at += 1) {
+            await nextFrame();
+            const row = element.querySelector('.factory-ask__buttons')!;
+            seen.push({ revise: row.querySelector('.factory-ask__revise') !== null, keysOut: row.hasAttribute('data-keys-out') });
+          }
+          return seen;
+        });
+        await frame.page().close();
+        for (const state of states) expect(state).toEqual(states[0]);
+        return states[0];
+      };
+      const [mac, linux] = [await drawnAt280('mac'), await drawnAt280('linux')];
+      expect(mac.keysOut).toBe(false);
+      expect(linux.revise).toBe(mac.revise);
     });
   }
 

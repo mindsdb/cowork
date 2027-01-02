@@ -7,6 +7,7 @@ import userEvent from '@testing-library/user-event';
 const hostMock = vi.hoisted(() => ({
   isWeb: true,
   isElectron: false,
+  isMac: () => false,
   getApiOrigin: () => 'http://127.0.0.1:26866',
   getAccessToken: vi.fn(async () => null),
 }));

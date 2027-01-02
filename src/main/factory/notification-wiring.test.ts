@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { FactoryAskNotifierOptions } from './ask-notifier';
 import type { BrowserWindow } from 'electron';
 import type { NotificationAuthorization } from './notification-authorization';
@@ -13,6 +13,7 @@ const test = vi.hoisted(() => ({
   appEvents: new Map<string, (...args: unknown[]) => unknown>(),
   permissionRestored: vi.fn(),
   setBadge: vi.fn(),
+  openExternal: vi.fn(),
   factoryRun: true,
   dropDone: vi.fn(),
   workItemClosed: vi.fn(),
@@ -28,7 +29,7 @@ vi.mock('electron', () => ({
     getLocale: () => 'en', dock: { setBadge: test.setBadge },
     on: (name: string, fn: (...args: unknown[]) => unknown) => test.appEvents.set(name, fn),
   },
-  shell: {}, Notification: vi.fn(),
+  shell: { openExternal: test.openExternal }, Notification: vi.fn(),
   ipcMain: { handle: (channel: string, fn: (...args: unknown[]) => unknown) => test.handlers.set(channel, fn) },
 }));
 vi.mock('../server-process', () => ({
@@ -71,6 +72,8 @@ beforeEach(() => {
   test.snapshotRead.mockClear();
 });
 
+afterEach(() => { vi.restoreAllMocks(); });
+
 const unknown = async () => 'unknown' as const;
 
 it('draws a dot with no number on the Dock while something waits, clears it after, and leaves the Dock alone outside a Factory run', () => {
@@ -82,6 +85,23 @@ it('draws a dot with no number on the Dock while something waits, clears it afte
   test.factoryRun = false;
   test.options!.setBadge(true);
   expect(test.setBadge).toHaveBeenCalledTimes(2);
+});
+
+it.each([
+  ['darwin', 'x-apple.systempreferences:com.apple.Notifications-Settings.extension'], ['win32', 'ms-settings:notifications'],
+] as const)('opens the notification settings of %s', (platform, url) => {
+  vi.spyOn(process, 'platform', 'get').mockReturnValue(platform);
+  registerFactoryNotifications(() => null, vi.fn(), unknown);
+  test.handlers.get(IPC.FACTORY_NOTIFIER_SYSTEM_SETTINGS)!({});
+  expect(test.openExternal).toHaveBeenLastCalledWith(url);
+});
+
+it('opens no address on Linux, whose desktops share none for these settings', () => {
+  vi.spyOn(process, 'platform', 'get').mockReturnValue('linux');
+  test.openExternal.mockClear();
+  registerFactoryNotifications(() => null, vi.fn(), unknown);
+  expect(() => test.handlers.get(IPC.FACTORY_NOTIFIER_SYSTEM_SETTINGS)!({})).toThrow('refused');
+  expect(test.openExternal).not.toHaveBeenCalled();
 });
 
 it('drops a queued click and the failed-alert status on an account switch before the restart hook runs', () => {

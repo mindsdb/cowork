@@ -37,8 +37,15 @@ describe('SearchInput', () => {
     expect(onChange).toHaveBeenCalledWith('a');
   });
 
-  it.each([[undefined, true], ['', false], [null, false]])('shortcut=%j shows the ⌘K hint: %s', (shortcut, shown) => {
+  it.each([[undefined, true], ['', false], [null, false]])('shortcut=%j shows the Ctrl+K hint off a Mac: %s', (shortcut, shown) => {
     render(<SearchInput value="" onChange={() => {}} {...(shortcut === undefined ? {} : { shortcut })} />);
-    expect(!!screen.queryByText('⌘K')).toBe(shown);
+    expect(!!screen.queryByText('Ctrl+K')).toBe(shown);
+  });
+
+  it('shows ⌘K on a Mac', () => {
+    const userAgent = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Macintosh)');
+    render(<SearchInput value="" onChange={() => {}} />);
+    expect(screen.getByText('⌘K')).toBeInTheDocument();
+    userAgent.mockRestore();
   });
 });

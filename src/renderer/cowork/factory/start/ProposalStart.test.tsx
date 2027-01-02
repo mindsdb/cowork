@@ -641,14 +641,14 @@ describe("a first agent's card with a settings file Cowork can't use", () => {
   const unknownRow = () => screen.findByText((_, node) => node?.tagName === 'SPAN' && node.classList.contains('factory-permission__text')
     && node.textContent === 'Permissions: unknown, since ~/.claude/settings.json isn’t valid JSON. Claude Code skips that file, so the agent can’t start until you fix it.');
 
-  it('keeps Start off, and a click and ⌘↵ send no answer and launch nothing', async () => {
+  it('keeps Start off, and a click and its chord send no answer and launch nothing', async () => {
     host.readPermission.mockResolvedValue(reading);
     render(cards(proposed('start_work')));
     expect(await unknownRow()).toBeVisible();
     await waitFor(() => expect(host.preflight).toHaveBeenCalled());
     expect(start()).toBeDisabled();
     await userEvent.click(start());
-    fireEvent.keyDown(start(), { key: 'Enter', metaKey: true });
+    fireEvent.keyDown(start(), { key: 'Enter', ctrlKey: true });
     expect(onAnswer).not.toHaveBeenCalled();
     expect(host.launch).not.toHaveBeenCalled();
   });
@@ -727,7 +727,7 @@ describe("the checks a Codex tab's spawn refused after the go", () => {
     expect(within(reopenedCard()!).getByText(reserved)).toBeVisible();
     expect(start()).toBeDisabled();
     await userEvent.click(start());
-    fireEvent.keyDown(start(), { key: 'Enter', metaKey: true });
+    fireEvent.keyDown(start(), { key: 'Enter', ctrlKey: true });
     expect(onAnswer).toHaveBeenCalledOnce();
   });
 

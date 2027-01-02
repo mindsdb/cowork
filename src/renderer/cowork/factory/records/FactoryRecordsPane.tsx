@@ -1,7 +1,7 @@
 /*
  * Settings › Factory › Records. Delete all records… asks desktop main to have
  * the sidecar delete every agent's records in the store it serves now, and
- * main then marks the account's other stores on this Mac, each of which
+ * main then marks the account's other stores on this computer, each of which
  * deletes its records at its next start. Until then the pane lists each store
  * that still holds them, from the list main reports, refreshed when the pane
  * opens and after every Delete all: by its organization's name where it can,
@@ -103,7 +103,7 @@ export function FactoryRecordsPane({ bridge = host.factoryRecords, orgs }: Facto
 
   /* A read that answers after a newer one started is dropped, a bridge
      change included. A read that fails keeps the list the pane last showed:
-     main answers it from the folders on this Mac and refuses only a frame
+     main answers it from the folders on this computer and refuses only a frame
      that isn't the main window's own, so a failure says nothing about the
      stores. */
   const readPending = useCallback(() => {
@@ -160,8 +160,8 @@ export function FactoryRecordsPane({ bridge = host.factoryRecords, orgs }: Facto
         <h2 id={titleId} className="font-body text-[22px] font-semibold text-ink m-0">{t('records.title')}</h2>
         <p className="m-0 mt-1.5 text-[13px] text-ink-3">{t('records.lead')}</p>
       </div>
-      <div role="group" aria-labelledby={titleId + '-mac'} className="rounded-card border border-solid border-line bg-surface px-[18px] py-0.5">
-        <h3 id={titleId + '-mac'} className="mb-0.5 mt-3.5 text-base font-semibold text-ink">{t('records.onThisMac')}</h3>
+      <div role="group" aria-labelledby={titleId + '-computer'} className="rounded-card border border-solid border-line bg-surface px-[18px] py-0.5">
+        <h3 id={titleId + '-computer'} className="mb-0.5 mt-3.5 text-base font-semibold text-ink">{t('records.onThisComputer')}</h3>
         {/* The board's settings row: the text in the first column and the
             button in a 340px column at the end. The stores that still hold
             records are listed under the row's text, each after a clock. */}

@@ -123,7 +123,7 @@
     "row": "{title} auswählen",
     "all": "{selected} von {total} ausgewählt",
     "count": "{count} ausgewählt",
-    "hint": "J und K navigieren · ↵ öffnet · ⇧J erweitert die Auswahl · Umschalt-Klick wählt einen Bereich · ⌘A wählt alle aus · Esc hebt die Auswahl auf",
+    "hint": "J und K navigieren · ↵ öffnet · {extend} erweitert die Auswahl · Umschalt-Klick wählt einen Bereich · {selectAll} wählt alle aus · Esc hebt die Auswahl auf",
     "priority": "Priorität",
     "due": "Fälligkeit",
     "remind": "Später erinnern (Z)",
@@ -442,7 +442,7 @@
       "writing": "Schreibstil",
       "review": "Review-Regeln"
     },
-    "writer": "Ein Programm auf diesem Mac",
+    "writer": "Ein Programm auf diesem Computer",
     "message": {
       "project": "{writer} {attribution, select, suspected {hat möglicherweise} other {hat}} in diesem Projekt den Eintrag „{slot}“ geändert ({time}). Behalten Sie die Änderung oder stellen Sie Ihre letzte Version wieder her.",
       "global": "{writer} {attribution, select, suspected {hat möglicherweise} other {hat}} den globalen Eintrag „{slot}“ geändert ({time}). Behalten Sie die Änderung oder stellen Sie Ihre letzte Version wieder her.",

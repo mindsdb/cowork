@@ -123,7 +123,7 @@
     "row": "{title} 선택",
     "all": "{total}개 중 {selected}개 선택됨",
     "count": "{count}개 선택됨",
-    "hint": "J와 K로 이동 · ↵로 열기 · ⇧J로 이동하며 선택 · Shift-클릭으로 범위 선택 · ⌘A로 모두 선택 · Esc로 선택 해제",
+    "hint": "J와 K로 이동 · ↵로 열기 · {extend}로 이동하며 선택 · Shift-클릭으로 범위 선택 · {selectAll}로 모두 선택 · Esc로 선택 해제",
     "priority": "우선순위",
     "due": "기한",
     "remind": "나중에 알림 (Z)",
@@ -442,7 +442,7 @@
       "writing": "글쓰기 스타일",
       "review": "리뷰 규칙"
     },
-    "writer": "이 Mac의 프로그램",
+    "writer": "이 컴퓨터의 프로그램",
     "message": {
       "project": "{time}, {writer}에서 이 프로젝트의 {slot} 항목을 {attribution, select, suspected {수정한 것으로 추정됩니다} other {수정했습니다}}. 변경 사항을 유지하거나 이전 버전으로 되돌릴 수 있습니다.",
       "global": "{time}, {writer}에서 전역 {slot} 항목을 {attribution, select, suspected {수정한 것으로 추정됩니다} other {수정했습니다}}. 변경 사항을 유지하거나 이전 버전으로 되돌릴 수 있습니다.",

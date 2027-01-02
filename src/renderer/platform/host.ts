@@ -279,6 +279,12 @@ export function isMac(): boolean {
   return getPlatform() === 'darwin';
 }
 
+/** A Mac whose shell says it runs on an Intel processor. A shell that
+    doesn't name its processor reads as no Intel Mac. */
+export function isIntelMac(): boolean {
+  return isMac() && typeof bridge.getArch === 'function' && bridge.getArch() === 'x64';
+}
+
 // ---- API origin / OAuth redirect ---------------------------------------
 
 // Where the cowork SPA addresses its FastAPI backend.
@@ -3098,6 +3104,7 @@ export const host = {
   onInAppBrowserRegistered,
   getPlatform,
   isMac,
+  isIntelMac,
   getApiOrigin,
   isLocalApiOrigin,
   accountOwnershipPending,

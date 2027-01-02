@@ -394,7 +394,8 @@
   "fileCard": {
     "label": "Fichier du projet",
     "open": "Ouvrir",
-    "reveal": "Afficher dans le Finder",
+    "showInFinder": "Afficher dans le Finder",
+    "showInFolder": "Afficher dans le dossier",
     "projectMissing": "Cowork ne trouve plus le projet de ce fichier.",
     "fileMissing": "Le fichier d’origine n’est plus dans ce projet.",
     "projectsLoadFailed": "Cowork n’a pas pu charger vos projets. Réessayez.",

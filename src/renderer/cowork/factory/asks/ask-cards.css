@@ -802,7 +802,7 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
    on one line at the row's end. A hand-off's picks pill ends its words in an
    ellipsis down to its minimum width, and Send back and the primary beside it
    stay whole: where Send back's words don't fit, it goes in the ⋯ menu
-   (useFolds). In a row with no Send back the primary's words end in one, where
+   (useRowFit). In a row with no Send back the primary's words end in one, where
    the longest ones, such as Italian's for a plan, have no room at 300px. */
 .factory-ask__buttons { display: flex; flex: 0 1 auto; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; max-width: 100%; }
 .factory-ask__buttons > .btn { flex: none; }
@@ -852,7 +852,7 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
   font-weight: 500;
   white-space: nowrap;
 }
-/* With Send back in the ⋯ menu (useFolds), the pill takes only the room that the
+/* With Send back in the ⋯ menu (useRowFit), the pill takes only the room that the
    primary leaves, down to 44px, and then the primary's words end in an
    ellipsis, as Italian's longest do at 300px. */
 .factory-ask__buttons[data-folded] > .factory-ask__way-forward { display: inline-flex; min-width: 0; }

@@ -651,7 +651,7 @@ export function CoordinatorChat({ view, windowAsks, storeKey, projectId, project
           prompts go, in the card's text rather than the panel's larger default.
           The launcher clears it once the project has a coordinator. */}
       <div className="flex flex-col gap-2 text-sm text-ink-2 empty:hidden [&_p]:m-0">
-        <HostedStartNotes start={launcher} agent={agent} onOwnSignIn={ownSignIn} />
+        <HostedStartNotes start={launcher} agent={agent} servicePicks={false} onOwnSignIn={ownSignIn} />
       </div>
       {/* The picks start a coordinator. One that runs keeps its own, as the
           sidecar holds them, so the line says why they are off; a stopped,

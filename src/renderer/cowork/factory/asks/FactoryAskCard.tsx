@@ -22,7 +22,7 @@ import Button from '../../components/ui/Button';
 import { Tab, TabList, Tabs } from '../../components/ui/Tabs';
 import { Tooltip } from '../../components/ui/Tooltip';
 import { Input, Textarea } from '../../components/ui/Input';
-import { usesMacShortcuts } from '../../lib/shortcutLabel';
+import { shortcut, usesMacShortcuts } from '../../lib/shortcutLabel';
 import { oneLineText } from '../../../../shared/factory-one-line';
 import {
   ANSWERED_ON_PAGE_REASON, FINAL_HANDOFF_WITHDRAWAL, LIBRARY_MAX_BODY_BYTES, LINEAR_ANSWER_REFUSALS, LINEAR_DECISIONS, LINEAR_DESCRIPTION_MAX_CHARS, LINEAR_TITLE_MAX_CHARS,
@@ -47,7 +47,7 @@ import {
 } from './askHeading';
 import { AskRefusal, AskRowRefusal } from './AskRefusal';
 import {
-  answerChord, AskButtons, AskDetails, AskRow, AskRowIcon, DetailsActions, isRowKey, isRowStartKey, RowStartButton, startFromRow, StartOffNote,
+  answerChord, AskButtons, AskDetails, AskRow, AskRowIcon, DetailsActions, isRowStartKey, RowStartButton, startFromRow, StartOffNote,
   useKeptContent, type AskButtonsProps,
 } from './AskRow';
 import { PlanBox, PlanLineWait, planFirstLine, PlanPickRows, planRestartLine, UntypedNoteAlert } from './PlanAsk';
@@ -148,7 +148,7 @@ type DetailsTab = 'text' | 'checks';
    off, which takes ⌘↵; the redo's start line; the note a Deny goes with; a
    Linear ticket's title; or the + Add of a start that needs a repository. */
 const DETAILS_FOCUS = {
-  primary: '.factory-ask-details__actions button[aria-keyshortcuts="Meta+Enter"]',
+  primary: '.factory-ask-details__actions button:is([aria-keyshortcuts="Meta+Enter"], [aria-keyshortcuts="Control+Enter"])',
   startLine: '.factory-handoff__line textarea',
   note: 'textarea.factory-ask__note-input',
   ticket: '.factory-ask__linear-preview input',
@@ -1206,7 +1206,7 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
       onClick: () => void send({ decision: 'not_now', opened_seq: openedSeq, memory_level: memoryLevel }) };
   } else if (open && !tabOnly && !ask.secret && ask.kind === 'skill_stop' && hasOpeningSequence(openedSeq)) {
     actions.primary = {
-      label: t('agent.continue.button'), shortcut: 'Meta+Enter', disabled: !canAnswer,
+      label: t('agent.continue.button'), shortcut: answerShortcut, disabled: !canAnswer,
       onClick: () => void send({ decision: 'continue_step', opened_seq: openedSeq }),
     };
   } else if (open && !tabOnly && !ask.secret && ask.kind === 'permission') {
@@ -1217,7 +1217,7 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
        The engine takes no note. */
     const describedBy = queued ? queuedLineId : outsideSandbox ? sandboxLineId : undefined;
     actions.primary = {
-      label: t('asks.allow'), shortcut: 'Meta+Enter', disabled: !canAnswer, describedBy,
+      label: t('asks.allow'), shortcut: answerShortcut, disabled: !canAnswer, describedBy,
       onClick: () => void send({ decision: 'allow_once' }),
     };
     const deny = { label: t('asks.deny'), outlined: true, disabled: !canAnswer, offReason, describedBy,
@@ -1267,8 +1267,8 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
        the D-DraftPR board draws them. */
     const describedBy = queued ? queuedLineId : undefined;
     actions.primary = {
-      label: <><span className="min-w-0 truncate">{t('asks.allow')}</span><kbd aria-hidden="true" className="factory-ask__key">⌘↵</kbd></>,
-      shortcut: 'Meta+Enter', disabled: !canAnswer, describedBy, onClick: () => void send({ decision: 'allow_once' }),
+      label: <><span className="min-w-0 truncate">{t('asks.allow')}</span><kbd aria-hidden="true" className="factory-ask__key">{shortcut('↵')}</kbd></>,
+      shortcut: answerShortcut, disabled: !canAnswer, describedBy, onClick: () => void send({ decision: 'allow_once' }),
     };
     actions.secondary = { label: t('asks.deny'), outlined: true, disabled: !canAnswer, describedBy, onClick: () => void send({ decision: 'deny' }) };
   } else if (open && !tabOnly && !ask.secret && repositoryAdd) {
@@ -1313,7 +1313,7 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
       actions.secondary = { label: t('handoff.notNow'), disabled: !canAnswer,
         onClick: () => void send({ decision: 'not_now', opened_seq: openedSeq, memory_level: memoryLevel }) };
     } else if (approvablePlan(ask, handoff)) {
-      actions.primary = { label: approvePlanLabel(t, handoff.flow_agent, agentRow?.step), shortcut: 'Meta+Enter', disabled: !canAnswer,
+      actions.primary = { label: approvePlanLabel(t, handoff.flow_agent, agentRow?.step), shortcut: answerShortcut, disabled: !canAnswer,
         onClick: () => void send({ decision: 'approve_review_edits', opened_seq: openedSeq }) };
       /* A Codex tab writer's plan also takes Keep planning, with the note its
          revised plan follows. The note stays in the plan's record, and Cowork
@@ -1328,13 +1328,13 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
     } else if (handoff.kind === 'ended') {
       const rerun = () => void send({ decision: 'rerun', opened_seq: openedSeq, memory_level: memoryLevel });
       if (ask.proposal) {
-        actions.primary = { label: t('startBox.start'), shortcut: 'Meta+Enter', disabled: !canAnswer,
+        actions.primary = { label: t('startBox.start'), shortcut: answerShortcut, disabled: !canAnswer,
           onClick: () => void send({ decision: 'start', opened_seq: openedSeq, memory_level: memoryLevel }) };
         actions.secondary = { label: t('handoff.rerun'), disabled: !canAnswer, onClick: rerun };
       } else if (inLine) {
         /* At the end of the stage line, as WI-Linear-a5-Rerun draws it, Run
            again is the stage's one action, and ⌘↵ presses it. */
-        actions.primary = { label: t('handoff.rerun'), shortcut: 'Meta+Enter', disabled: !canAnswer, onClick: rerun };
+        actions.primary = { label: t('handoff.rerun'), shortcut: answerShortcut, disabled: !canAnswer, onClick: rerun };
       } else {
         actions.secondary = { label: t('handoff.rerun'), disabled: !canAnswer, onClick: rerun };
       }
@@ -1344,7 +1344,7 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
          one click signs off and starts it (signOff). With a warning under
          it, the click starts that agent past it, as a Start card's does. */
       const primary: ActionSpec = { label: nextStart.warned ? t('launch.startAnyway') : signOffLabel(t, handoff.flow_agent, signOffThen), tooltip: signOffTooltip(t, handoff.flow_agent, signOffThen),
-        shortcut: 'Meta+Enter', disabled: !canAnswer || draftMissing || nextChecks?.hold === true,
+        shortcut: answerShortcut, disabled: !canAnswer || draftMissing || nextChecks?.hold === true,
         onClick: () => void signOff({ decision: 'sign_off', opened_seq: openedSeq }) };
       actions.primary = primary;
       /* Send back shows where `then` names the stage it runs again, and is
@@ -1395,7 +1395,7 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
       setFolded(true);
       if (planLive) focusPlanCard.current = true;
       else summaryButton.current?.focus();
-    } else if (event.key === 'Enter' && (chordAnywhere ? answerChord(event, mac) : event.metaKey && !event.ctrlKey)
+    } else if (event.key === 'Enter' && answerChord(event, mac)
       && !event.altKey && !event.shiftKey && !event.repeat && canAnswer) {
       /* The chord on the focused primary presses it here: Chromium on macOS
          sends no keypress for a Cmd chord, so the button gets no click of its
@@ -2084,8 +2084,8 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
           aria-describedby={describedBy} onClick={() => void send({ answers: [{ index: 0, values: [optionValue(option)], text: null }] })}>{option.label}</Button>),
         ((answerable && !rowChoices) || answersInDetails) && <Button key="answer" size="sm" variant="primary" aria-describedby={describedBy}
           onClick={openDetails}>{t('asks.rows.answer')}</Button>,
-        reviewSignOff && <Button key="review" size="sm" variant="primary" aria-keyshortcuts="Meta+Enter" aria-describedby={describedBy} onClick={reviewDraft}>
-          {t('asks.rows.reviewSignOff')}<kbd aria-hidden="true" className="ml-1 text-xs opacity-75">⌘↵</kbd></Button>,
+        reviewSignOff && <Button key="review" size="sm" variant="primary" aria-keyshortcuts={answerShortcut} aria-describedby={describedBy} onClick={reviewDraft}>
+          {t('asks.rows.reviewSignOff')}<kbd aria-hidden="true" className="ml-1 text-xs opacity-75">{shortcut('↵')}</kbd></Button>,
         proposalShown && !startOff && <RowStartButton key="start" state={startState} content={detailsContent} onReview={reviewStart} label={startLabel} />,
       ];
     /* A row too narrow for Send back holds it in ⋯, and there it opens Details
@@ -2103,10 +2103,9 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
       : sandboxNote ? <Tooltip content={sandboxNote} side="top" align="start" className="break-words">
         <span id={rowNoteId} className="factory-ask-row__note">{sandboxNote}</span></Tooltip>
       : heldLine ? null : planInputState;
-    /* ⌘↵ presses the row's Start or primary. A Claude Code agent's plan
-       takes the platform's chord, as its Details does. */
+    /* The platform's chord presses the row's Start or primary, as in Details. */
     function rowKey(event: KeyboardEvent<HTMLDivElement>) {
-      if (!(hookPlan ? isRowKey(event, mac) : isRowStartKey(event))) return;
+      if (!isRowStartKey(event)) return;
       if (proposalShown) { event.preventDefault(); startFromRow({ state: startState, content: detailsContent, onReview: reviewStart }); }
       else if (reviewSignOff) { event.preventDefault(); reviewDraft(); }
       else if (showPrimary && actions.primary?.shortcut && !actions.primary.disabled) { event.preventDefault(); actions.primary.onClick?.(); }

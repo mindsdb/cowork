@@ -18,6 +18,7 @@ import { Spinner, Tooltip } from '../../ui';
 import { XIcon } from '../comments/icons';
 import { PanelGuide } from '../PanelGuide';
 import { useTranslation } from '../../../../lib/i18n';
+import { shortcut } from '../../../lib/shortcutLabel';
 
 /** The panel's frame: the header with its close, and the slot the editor
     fills (`slotRef` receives the slot's element). */
@@ -194,7 +195,7 @@ export function SaveDiscardButtons({ actions }) {
       <button type="button" className="is-secondary artifact-discard-edit" disabled={saving} onClick={actions.onDiscard}>
         {t('revisionBar.discard')}
       </button>
-      <Tooltip content={t('revisionBar.saveTooltip')}>
+      <Tooltip content={t('revisionBar.saveTooltip', { shortcut: shortcut('S') })}>
         <button
           type="button"
           className="artifact-save-edit"

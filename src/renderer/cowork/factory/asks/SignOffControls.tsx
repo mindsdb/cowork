@@ -31,7 +31,7 @@ import { useInboxSnapshot } from '../inbox/inboxSnapshot';
 import { useNow } from '../inbox/useNow';
 import type { ConfirmedAsk } from '../keys/workItemActions';
 import { useCliVersions } from '../useCliVersions';
-import { AskRow, AskRowIcon, FoldedAnswer, RowButton, useFolds } from './AskRow';
+import { AskRow, AskRowIcon, FoldedAnswer, RowButton, useRowFit } from './AskRow';
 import { AskText } from './AskText';
 import { ScrollBox } from './ScrollBox';
 import { dropStopHereFailure, inStopHereScope, useStopHereFailures, type StopHereFailure, type StopHereFailureScope } from './stopHereFailures';
@@ -258,12 +258,12 @@ export function HandOffForward({ handOff, describedBy }: HandOffButtonProps) {
  * stage line draw the same two answers in AskButtons. They keep one line:
  * the pill's words shorten with an ellipsis down to its minimum, and neither
  * Send back nor the primary is cut (ask-cards.css). Where that leaves Send
- * back no room for all of its words, it goes in the ⋯ menu (useFolds). */
+ * back no room for all of its words, it goes in the ⋯ menu (useRowFit). */
 export function HandOffActions({ handOff, describedBy, className, overflow = [] }: HandOffButtonProps & { className?: string; overflow?: MoreMenuItems }) {
   const sendBack = handOff?.sendBack ?? null;
-  const [row, folds] = useFolds(sendBack !== null);
+  const { row, folds, keysOut } = useRowFit(sendBack !== null);
   if (!handOff) return null;
-  return <div ref={row} data-folded={folds || undefined} className={cn('factory-ask__buttons', className)}>
+  return <div ref={row} data-folded={folds || undefined} data-keys-out={keysOut ? '' : undefined} className={cn('factory-ask__buttons', className)}>
     {folds ? <FoldedAnswer><HandOffSendBack handOff={handOff} /></FoldedAnswer> : <HandOffSendBack handOff={handOff} />}
     <HandOffForward handOff={handOff} describedBy={describedBy} />
     <MoreMenu side="top" items={[folds && sendBack, overflow]} />

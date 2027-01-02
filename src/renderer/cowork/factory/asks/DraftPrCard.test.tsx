@@ -50,8 +50,8 @@ describe('a draft PR card', () => {
     const deny = screen.getByRole('button', { name: 'Deny' });
     const allow = screen.getByRole('button', { name: 'Allow once' });
     expect(deny.compareDocumentPosition(allow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(allow).toHaveTextContent('Allow once⌘↵');
-    expect(allow).toHaveAttribute('aria-keyshortcuts', 'Meta+Enter');
+    expect(allow).toHaveTextContent('Allow onceCtrl+↵');
+    expect(allow).toHaveAttribute('aria-keyshortcuts', 'Control+Enter');
     expect(card).toHaveClass('factory-ask--draft-pr');
   });
 
@@ -143,14 +143,14 @@ describe('a draft PR card', () => {
     expect(onAnswer).toHaveBeenCalledExactlyOnceWith('draft', body);
   });
 
-  it('allows once on ⌘↵, and Esc leaves the card and its PR showing', async () => {
+  it('allows once on Ctrl+Enter, and Esc leaves the card and its PR showing', async () => {
     render(list([draftPrAsk('draft')]));
     screen.getByRole('article').focus();
     await userEvent.keyboard('{Escape}');
     expect(screen.getByRole('article').querySelector('.factory-ask__pr-body')).toBeVisible();
     expect(paragraphsOf(screen.getByRole('article'))).toEqual(BODY_PARAGRAPHS);
     expect(screen.getByRole('button', { name: 'Allow once' })).toBeVisible();
-    await userEvent.keyboard('{Meta>}{Enter}{/Meta}');
+    await userEvent.keyboard('{Control>}{Enter}{/Control}');
     expect(onAnswer).toHaveBeenCalledExactlyOnceWith('draft', { decision: 'allow_once' });
   });
 

@@ -9,6 +9,7 @@ import { HTML_VISUAL_EDITOR_SOURCE } from './htmlVisualEditorRuntime';
 
 const host = vi.hoisted(() => ({
   getApiOrigin: () => 'http://127.0.0.1:4000',
+  isMac: () => false,
   registersArtifactFrames: true,
   registerArtifactFrame: null,
 }));

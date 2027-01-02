@@ -23,11 +23,11 @@ afterEach(() => {
 
 const acme: MindsOrg = { id: 'org-acme', name: 'acme', displayName: 'Acme Labs', isPersonal: false };
 const personal: MindsOrg = { id: 'org-me', name: 'personal_u1', displayName: 'Personal Organization', isPersonal: true };
-const unnamed = 'Records Cowork can’t tie to an organization are still on this Mac.';
-const unnamedUnmarked = 'Records Cowork can’t tie to an organization are still on this Mac. Delete all records again to delete them.';
+const unnamed = 'Records Cowork can’t tie to an organization are still on this computer.';
+const unnamedUnmarked = 'Records Cowork can’t tie to an organization are still on this computer. Delete all records again to delete them.';
 const acmeLine = 'Acme Labs still holds records. It deletes them at its next start.';
 const acmeUnmarkedLine = 'Acme Labs still holds records. Delete all records again to delete them.';
-const notServedAgain = 'An organization you’re no longer in still holds records on this Mac. Cowork deletes them the next time it starts.';
+const notServedAgain = 'An organization you’re no longer in still holds records on this computer. Cowork deletes them the next time it starts.';
 
 /* Main's list of stores that each hold the records marker. */
 function marked(...orgIds: (string | null)[]): FactoryRecordsPending {
@@ -102,13 +102,13 @@ describe('pendingRecordsLines', () => {
 });
 
 describe('Settings › Factory › Records', () => {
-  it('shows the lead, the On this Mac card and the Delete all row, and reads the pending list when it opens', async () => {
+  it('shows the lead, the On this computer card and the Delete all row, and reads the pending list when it opens', async () => {
     const service = bridge({ pending: [marked('org-acme', null)] });
     render(<FactoryRecordsPane bridge={service} orgs={[acme]} />);
     const pane = screen.getByRole('region', { name: 'Records' });
-    expect(within(pane).getByText('What agents did, their time and cost, and Cowork’s copies of their transcripts, kept on this Mac.'))
+    expect(within(pane).getByText('What agents did, their time and cost, and Cowork’s copies of their transcripts, kept on this computer.'))
       .toBeInTheDocument();
-    const card = within(pane).getByRole('group', { name: 'On this Mac' });
+    const card = within(pane).getByRole('group', { name: 'On this computer' });
     expect(within(card).getByText('Delete all records')).toBeInTheDocument();
     const button = within(card).getByRole('button', { name: 'Delete all records…' });
     expect(button).toHaveAccessibleDescription('Every agent’s chat view, time and cost, and transcript copy. Running agents keep running.');
@@ -126,7 +126,7 @@ describe('Settings › Factory › Records', () => {
     render(<FactoryRecordsPane bridge={service} orgs={[]} />);
     await user.click(screen.getByRole('button', { name: 'Delete all records…' }));
     const dialog = await screen.findByRole('dialog', { name: 'Delete all of Factory’s records?' });
-    expect(within(dialog).getByText('This deletes every agent’s chat view, its time and cost, and Cowork’s copies of the transcripts, from this Mac. Your work items, findings, notes and PRs stay.'))
+    expect(within(dialog).getByText('This deletes every agent’s chat view, its time and cost, and Cowork’s copies of the transcripts, from this computer. Your work items, findings, notes and PRs stay.'))
       .toBeInTheDocument();
     expect(within(dialog).getByText('You can’t undo this.')).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
@@ -206,7 +206,7 @@ describe('Settings › Factory › Records', () => {
 
   it('lists the stores that still hold records under Delete all’s text, each after a clock, as F-Records-v2-Pending draws it', async () => {
     render(<FactoryRecordsPane bridge={bridge({ pending: [marked('org-acme', null)] })} orgs={[acme]} />);
-    const card = screen.getByRole('group', { name: 'On this Mac' });
+    const card = screen.getByRole('group', { name: 'On this computer' });
     const status = within(card).getByRole('status');
     const line = await within(status).findByText(acmeLine);
     /* The row's text column holds the title, the text and then the lines;
@@ -225,7 +225,7 @@ describe('Settings › Factory › Records', () => {
 
   it('puts 6px between the title and its lead, as the board does', () => {
     render(<FactoryRecordsPane bridge={null} orgs={[]} />);
-    expect(screen.getByText('What agents did, their time and cost, and Cowork’s copies of their transcripts, kept on this Mac.'))
+    expect(screen.getByText('What agents did, their time and cost, and Cowork’s copies of their transcripts, kept on this computer.'))
       .toHaveClass('mt-1.5');
   });
 

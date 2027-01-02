@@ -123,7 +123,7 @@
     "row": "Select {title}",
     "all": "{selected} of {total} selected",
     "count": "{count} selected",
-    "hint": "J and K move · ↵ opens · ⇧J selects as you move · Shift-click selects a range · ⌘A selects all · esc clears",
+    "hint": "J and K move · ↵ opens · {extend} selects as you move · Shift-click selects a range · {selectAll} selects all · esc clears",
     "priority": "Priority",
     "due": "Due",
     "remind": "Remind me later (Z)",
@@ -442,7 +442,7 @@
       "writing": "writing register",
       "review": "review rules"
     },
-    "writer": "A program on this Mac",
+    "writer": "A program on this computer",
     "message": {
       "project": "{writer} {attribution, select, suspected {may have edited} other {edited}} this project’s {slot} {time}. Keep the change, or go back to your last version.",
       "global": "{writer} {attribution, select, suspected {may have edited} other {edited}} your global {slot} {time}. Keep the change, or go back to your last version.",

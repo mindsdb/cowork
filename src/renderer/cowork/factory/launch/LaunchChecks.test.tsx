@@ -144,7 +144,7 @@ describe('LaunchChecks', () => {
     );
     expect(privateUrl).toHaveTextContent(
       'refs/heads/wi-12:.codex/config.toml adds linear at a URL that may hold a secret'
-      + 'To make that server ask first, Cowork would have to pass its URL to Codex on the command line, where other programs on this Mac can read it. '
+      + 'To make that server ask first, Cowork would have to pass its URL to Codex on the command line, where other programs on this computer can read it. '
       + 'The URL has a user name, a query, a fragment or a path part that looks like a key. '
       + 'Any of these can hold a secret, so Cowork won’t pass it. '
       + 'Define the server in your own Codex config.toml, then retry.',
@@ -231,8 +231,8 @@ describe('RefusalCard', () => {
   });
 
   it('has no button when the refusal has no fix, and stays quiet as a note', () => {
-    render(<RefusalCard role="note" title="Terminal tabs need a Mac with Apple silicon" body="Start stays off on this Mac." />);
-    expect(screen.getByRole('note')).toHaveTextContent('Terminal tabs need a Mac with Apple silicon');
+    render(<RefusalCard role="note" title="Add a repository to this project" body="Start stays off until it has one." />);
+    expect(screen.getByRole('note')).toHaveTextContent('Add a repository to this project');
     expect(screen.queryByRole('button')).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
   });
