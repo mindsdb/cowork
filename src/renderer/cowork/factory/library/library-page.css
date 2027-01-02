@@ -1,0 +1,308 @@
+/* A Library page in Linear's layout (R8-Reader-Linear-v3 on the Factory
+   canvas): the main column with its title row, the Page and Activity pills
+   and the view, and the 360px right panel of cards. Every left edge in the
+   main column sits on its 22px gutter. Colors are Cowork theme tokens. */
+
+.library-page {
+  display: flex;
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  min-height: 0;
+  outline: none;
+}
+.library-page__col {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.library-page__views {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* Keep the title and kind together. A long failure with a Retry action
+   can wrap below them in a narrow pane. */
+.library-page-title {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+  min-width: 0;
+  padding: 14px 22px 4px;
+}
+.library-page-title__lead {
+  display: flex;
+  flex: 1 1 360px;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.library-page-title__name {
+  min-width: 0;
+  margin: 0;
+  color: var(--ink);
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.library-page-title__name:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.library-page-title__end {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px 10px;
+  min-width: 0;
+  margin-left: auto;
+}
+
+/* Title action failures line up with the text below the pills. The
+   reader keeps 40 px for line labels, the editor uses A1's 28 px. */
+.library-page-lines {
+  box-sizing: border-box;
+  width: calc(100cqi - var(--library-outline) - 62px);
+  margin-inline-start: 22px;
+  display: grid;
+  flex: none;
+  gap: 8px;
+  padding-top: 4px;
+}
+.library-page-lines:empty {
+  display: none;
+}
+.library-page__views:has(.library-page-edit) .library-page-lines {
+  width: calc(100cqi - var(--library-outline) - 50px);
+}
+/* The outline takes its own width and leaves it all to the text on a
+   page with no headings. The outer column already puts the first line or
+   warning 14 px below the pills, so the preview needs no second inset. */
+.library-page-edit {
+  flex: 1;
+  min-width: 0;
+  margin-inline: 22px 28px;
+}
+.library-page-edit .cm-editor.cm-live-preview .cm-content { padding-top: 0; }
+.library-page-edit .cm-editor.cm-live-preview .cm-lp-inline-code { font-size: 12.5px; }
+
+/* A view under the pills, from the row's line to the pane's bottom. */
+.library-page__main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  outline: none;
+}
+.library-page__main[hidden] {
+  display: none;
+}
+.library-page__activity {
+  gap: 8px;
+  overflow-y: auto;
+  padding: 14px 22px 22px;
+}
+.library-page__activity > ol {
+  max-width: 640px;
+}
+
+/* The right panel: 360px of cards, 10px apart, on the panel surface. The
+   cards take the board's 12px corners and 36px headers. In a pane under
+   720px it takes half the page, so the main column, and the toggle that
+   closes the panel, keep the other half. */
+.library-panel {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 10px;
+  width: min(360px, 50%);
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px;
+  border-left: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface) 55%, var(--bg));
+}
+.library-panel .factory-panel-card {
+  gap: 0;
+  padding: 0 12px 12px;
+  border-radius: 12px;
+}
+.library-panel .factory-panel-card__head {
+  height: 36px;
+}
+.library-panel .factory-panel-card__toggle {
+  font-size: 13px;
+}
+
+/* Properties: a 92px label column and 26px rows. */
+.library-props {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  row-gap: 2px;
+  align-items: center;
+  margin: 0;
+  font-size: 12.5px;
+}
+.library-props dt {
+  display: flex;
+  align-items: center;
+  min-height: 26px;
+  color: var(--ink-3);
+}
+.library-props dd {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 26px;
+  margin: 0;
+  color: var(--ink);
+}
+.library-props dd small {
+  flex: none;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+/* The line about the writer's context is a sentence, so it wraps inside the
+   card, and Retry after it stays whole, with its words on the sentence's
+   baseline. */
+.library-props dd .library-props__sentence {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.library-props__text {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+/* Icon's scale has no 13px step, so it draws at 12 and the CSS sets 13. */
+.library-props__icon {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  color: var(--ink-3);
+}
+/* A property's link, on one line with an ellipsis when it is longer. */
+.library-props__link {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+/* Comments and notes' links to the page's comment threads: each quote fills
+   the card's width, wraps to two lines at most and then ends with … inside
+   the card. */
+.library-props__threads {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0 0 8px;
+  list-style: none;
+}
+.library-props__threads li {
+  min-width: 0;
+}
+.library-props__threads .library-props__link {
+  display: -webkit-box;
+  width: 100%;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* Activity: who saved each of the latest versions, what it did, and when. */
+.library-activity {
+  display: grid;
+  /* A long line cuts off with an ellipsis, so its time stays in the card. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.library-activity li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 26px;
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+.library-activity__what {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.library-activity__what b {
+  color: var(--ink);
+  font-weight: 500;
+}
+.library-activity time {
+  flex: none;
+  color: var(--ink-4);
+  font-size: 12px;
+}
+.library-activity__note {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+
+/* A work item's User story (WorkItemDescription) is the Library page's
+   editor with the text on its column's top edge. It scrolls with the column
+   around it, not on its own, so the toolbar and the note box at a selection
+   aren't cut in a note of one line. The live preview's theme sets the
+   content's padding with as many classes, less one. */
+/* A line's address chip stands in the 28px after the text. Overview's column
+   has 22px of them, and a card 12px. */
+.library-in-place .cm-editor.cm-live-preview .cm-content {
+  padding: 0;
+  padding-inline-end: 6px;
+}
+.factory-panel-card .library-in-place .cm-editor.cm-live-preview .cm-content {
+  padding-inline-end: 16px;
+}
+/* The reader, which shows a file Cowork can't write, spells a long line's
+   number out, as in L999. */
+.library-in-place > .markdown-content { padding-inline-end: 14px; }
+.factory-panel-card .library-in-place > .markdown-content { padding-inline-end: 24px; }
+/* The toolbar and the note box reach past a short note, over the cards
+   under it, so the editor stacks above them. */
+.library-in-place .cm-editor.cm-live-preview .cm-scroller {
+  z-index: 1;
+  overflow: visible;
+  container: library-in-place / inline-size;
+}
+/* A narrow column has no room for the toolbar's key hints and gaps, and
+   SelectionToolbar.tsx takes the smaller buttons at the same width. They
+   still name their keys to a screen reader. */
+@container library-in-place (width < 600px) {
+  .library-tray-toolbar { gap: 0; }
+  .library-tray-toolbar kbd { display: none; }
+  .library-tray-toolbar__line { margin-inline: 1px; }
+}
+/* The threads follow the text, across the column. */
+.library-in-place .library-thread-margin {
+  padding-block: 12px 0;
+  font-family: var(--font-body, inherit);
+}

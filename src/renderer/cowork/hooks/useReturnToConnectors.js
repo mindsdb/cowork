@@ -13,6 +13,10 @@ import { hasEmailConnection } from '../lib/nextSteps';
  * Leaving the task before it succeeds drops the return, so opening the task
  * later never jumps away from it. The spec moves with the task when its
  * temporary id becomes the server's (formStore's moveForm), and so does this.
+ *
+ * A chat that makes the connection itself has no such spec: `chatTarget(id)`
+ * names where that chat's form returns, or null. `onLeave(left, next)` says
+ * the person moved from the task `left` to `next`.
  */
 /**
  * Back to the chat a connect started from. Its next step reads the person's
@@ -68,21 +72,25 @@ export async function connectEmail({
   return false;
 }
 
-export function useReturnToConnectors({ route, taskId, onReturn }) {
+export function useReturnToConnectors({ route, taskId, onReturn, chatTarget = () => null, onLeave = () => {} }) {
   const returnTo = useEffectEvent(onReturn);
+  const targetOf = useEffectEvent((id, spec) => spec._return_to_connectors ?? chatTarget(id));
+  const leave = useEffectEvent(onLeave);
   const watching = useRef(null);
   useEffect(() => {
     const left = watching.current;
     if (left && (route !== 'task' || left !== taskId)) {
       const spec = getForm(left);
       if (spec?._return_to_connectors) patchForm(left, { form_id: spec.form_id, _return_to_connectors: null });
+      leave(left, route === 'task' ? taskId : null);
     }
     watching.current = route === 'task' ? taskId : null;
     if (route !== 'task' || !taskId) return undefined;
     const check = () => {
       const spec = getForm(taskId);
-      if (!spec?._is_success || !spec._return_to_connectors) return;
-      const target = spec._return_to_connectors;
+      if (!spec?._is_success) return;
+      const target = targetOf(taskId, spec);
+      if (!target) return;
       clearForm(taskId);
       returnTo(target);
     };

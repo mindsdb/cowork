@@ -1,0 +1,1 @@
+A Claude Code agent's AskUserQuestion ask keeps its questions for display when only its tab can answer it, and End agent's close check and the work item's Done check carry `question_texts` on each open Claude Code question.

@@ -1,0 +1,2008 @@
+{
+ "claude_code": "2.1.337",
+ "sessions": [
+  {
+   "name": "ctrlr-tab-same",
+   "cols": 120,
+   "rows": 32,
+   "sends": [
+    {
+     "scenario": "ctrlrsame",
+     "send": "zzsame",
+     "parts": [
+      [
+       "typed",
+       "Reply with the single word ok. zzsame"
+      ]
+     ],
+     "enter_ms": 5592
+    }
+   ],
+   "hooks": [],
+   "marks": [
+    {
+     "label": "ctrlrsame-arm",
+     "t_ms": 3454,
+     "typed": "Reply with the single word ok. zzsame"
+    },
+    {
+     "label": "ctrlrsame-enter",
+     "t_ms": 5592,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "ctrl-r",
+     "t_ms": 12626,
+     "key": [
+      "C-r"
+     ]
+    },
+    {
+     "label": "query",
+     "t_ms": 13433,
+     "typed": "zzsame"
+    },
+    {
+     "label": "accept",
+     "t_ms": 15007,
+     "key": [
+      "Tab"
+     ]
+    },
+    {
+     "label": "quit",
+     "t_ms": 22037,
+     "key": [
+      "C-c"
+     ]
+    },
+    {
+     "label": "quit",
+     "t_ms": 22639,
+     "key": [
+      "C-c"
+     ]
+    },
+    {
+     "label": "ctrlrsame-end",
+     "t_ms": 24200
+    }
+   ],
+   "frames": [
+    {
+     "t_ms": 2447,
+     "cursor": [
+      2,
+      6
+     ],
+     "rows": [
+      " ▐▛███▛█   Claude Code v2.1.337",
+      "▝▜██████▀  Opus 5.5 with high effort · Claude Team",
+      " ▝▝   ▝▝   /tmp/cowork-fixtures/ctrl-r-search-and-its-accept-replay-projs",
+      "",
+      "",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "❯ Try \"write a test for <filepath>\"",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents                                                 ● high · /effort",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      ""
+     ],
+     "dim": [
+      [
+       6,
+       2,
+       35
+      ]
+     ]
+    },
+    {
+     "t_ms": 3453,
+     "cursor": [
+      2,
+      6
+     ],
+     "rows": [
+      " ▐▛███▛█   Claude Code v2.1.337",
+      "▝▜██████▀  Opus 5.5 with high effort · Claude Team",
+      " ▝▝   ▝▝   /tmp/cowork-fixtures/ctrl-r-search-and-its-accept-replay-projs",
+      "",
+      "",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "❯ Try \"write a test for <filepath>\"",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents                                                 ● high · /effort",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      ""
+     ],
+     "dim": [
+      [
+       6,
+       2,
+       35
+      ]
+     ]
+    },
+    {
+     "t_ms": 5591,
+     "cursor": [
+      39,
+      6
+     ],
+     "rows": [
+      " ▐▛███▛█   Claude Code v2.1.337",
+      "▝▜██████▀  Opus 5.5 with high effort · Claude Team",
+      " ▝▝   ▝▝   /tmp/cowork-fixtures/ctrl-r-search-and-its-accept-replay-projs",
+      "",
+      "",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "❯ Reply with the single word ok. zzsame",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "  ⏵⏵ auto mode on (shift+tab to cycle)                                                                ● high · /effort",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      ""
+     ],
+     "dim": []
+    },
+    {
+     "t_ms": 7096,
+     "cursor": [
+      2,
+      12
+     ],
+     "rows": [
+      " ▐▛███▛█   Claude Code v2.1.337",
+      "▝▜██████▀  Opus 5.5 with high effort · Claude Team",
+      " ▝▝   ▝▝   /tmp/cowork-fixtures/ctrl-r-search-and-its-accept-replay-projs",
+      "",
+      "",
+      "❯ Reply with the single word ok. zzsame                                                                                 ",
+      "",
+      "⏺ ok",
+      "",
+      "✻ Sautéed for 1s · done 1:17 AM",
+      "",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "❯ ",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents                                                 ● high · /effort",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      ""
+     ],
+     "dim": []
+    },
+    {
+     "t_ms": 8602,
+     "cursor": [
+      2,
+      12
+     ],
+     "rows": [
+      " ▐▛███▛█   Claude Code v2.1.337",
+      "▝▜██████▀  Opus 5.5 with high effort · Claude Team",
+      " ▝▝   ▝▝   /tmp/cowork-fixtures/ctrl-r-search-and-its-accept-replay-projs",
+      "",
+      "",
+      "❯ Reply with the single word ok. zzsame                                                                                 ",
+      "",
+      "⏺ ok",
+      "",
+      "✻ Sautéed for 1s · done 1:17 AM",
+      "",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "❯ ",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents                                                 ● high · /effort",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      ""
+     ],
+     "dim": []
+    },
+    {
+     "t_ms": 12625,
+     "cursor": [
+      2,
+      12
+     ],
+     "rows": [
+      " ▐▛███▛█   Claude Code v2.1.337",
+      "▝▜██████▀  Opus 5.5 with high effort · Claude Team",
+      " ▝▝   ▝▝   /tmp/cowork-fixtures/ctrl-r-search-and-its-accept-replay-projs",
+      "",
+      "",
+      "❯ Reply with the single word ok. zzsame                                                                                 ",
+      "",
+      "⏺ ok",
+      "",
+      "✻ Sautéed for 1s · done 1:17 AM",
+      "",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "❯ ",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "  ⏵⏵ auto mode on (shift+tab to cycle)",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      ""
+     ],
+     "dim": []
+    },
+    {
+     "t_ms": 13432,
+     "cursor": [
+      18,
+      14
+     ],
+     "rows": [
+      " ▐▛███▛█   Claude Code v2.1.337",
+      "▝▜██████▀  Opus 5.5 with high effort · Claude Team",
+      " ▝▝   ▝▝   /tmp/cowork-fixtures/ctrl-r-search-and-its-accept-replay-projs",
+      "",
+      "",
+      "❯ Reply with the single word ok. zzsame                                                                                 ",
+      "",
+      "⏺ ok",
+      "",
+      "✻ Sautéed for 1s · done 1:17 AM",
+      "",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "❯ ",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "  search prompts:   ⏵⏵ auto mode on (shift+tab to cycle)",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      ""
+     ],
+     "dim": []
+    },
+    {
+     "t_ms": 15006,
+     "cursor": [
+      24,
+      14
+     ],
+     "rows": [
+      " ▐▛███▛█   Claude Code v2.1.337",
+      "▝▜██████▀  Opus 5.5 with high effort · Claude Team",
+      " ▝▝   ▝▝   /tmp/cowork-fixtures/ctrl-r-search-and-its-accept-replay-projs",
+      "",
+      "",
+      "❯ Reply with the single word ok. zzsame                                                                                 ",
+      "",
+      "⏺ ok",
+      "",
+      "✻ Sautéed for 1s · done 1:17 AM",
+      "",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "❯ Reply with the single word ok. zzsame",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "  search prompts: zzsame  ⏵⏵ auto mode on (shift+tab to cycle)",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      ""
+     ],
+     "dim": []
+    },
+    {
+     "t_ms": 15111,
+     "cursor": [
+      33,
+      12
+     ],
+     "rows": [
+      " ▐▛███▛█   Claude Code v2.1.337",
+      "▝▜██████▀  Opus 5.5 with high effort · Claude Team",
+      " ▝▝   ▝▝   /tmp/cowork-fixtures/ctrl-r-search-and-its-accept-replay-projs",
+      "",
+      "",
+      "❯ Reply with the single word ok. zzsame                                                                                 ",
+      "",
+      "⏺ ok",
+      "",
+      "✻ Sautéed for 1s · done 1:17 AM",
+      "",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "❯ Reply with the single word ok. zzsame",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "  ⏵⏵ auto mode on (shift+tab to cycle)",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      ""
+     ],
+     "dim": []
+    },
+    {
+     "t_ms": 15519,
+     "cursor": [
+      33,
+      12
+     ],
+     "rows": [
+      " ▐▛███▛█   Claude Code v2.1.337",
+      "▝▜██████▀  Opus 5.5 with high effort · Claude Team",
+      " ▝▝   ▝▝   /tmp/cowork-fixtures/ctrl-r-search-and-its-accept-replay-projs",
+      "",
+      "",
+      "❯ Reply with the single word ok. zzsame                                                                                 ",
+      "",
+      "⏺ ok",
+      "",
+      "✻ Sautéed for 1s · done 1:17 AM",
+      "",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "❯ Reply with the single word ok. zzsame",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "  ⏵⏵ auto mode on (shift+tab to cycle)",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      ""
+     ],
+     "dim": []
+    },
+    {
+     "t_ms": 16523,
+     "cursor": [
+      33,
+      12
+     ],
+     "rows": [
+      " ▐▛███▛█   Claude Code v2.1.337",
+      "▝▜██████▀  Opus 5.5 with high effort · Claude Team",
+      " ▝▝   ▝▝   /tmp/cowork-fixtures/ctrl-r-search-and-its-accept-replay-projs",
+      "",
+      "",
+      "❯ Reply with the single word ok. zzsame                                                                                 ",
+      "",
+      "⏺ ok",
+      "",
+      "✻ Sautéed for 1s · done 1:17 AM",
+      "",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "❯ Reply with the single word ok. zzsame",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "  ⏵⏵ auto mode on (shift+tab to cycle)",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      ""
+     ],
+     "dim": []
+    },
+    {
+     "t_ms": 19029,
+     "cursor": [
+      33,
+      12
+     ],
+     "rows": [
+      " ▐▛███▛█   Claude Code v2.1.337",
+      "▝▜██████▀  Opus 5.5 with high effort · Claude Team",
+      " ▝▝   ▝▝   /tmp/cowork-fixtures/ctrl-r-search-and-its-accept-replay-projs",
+      "",
+      "",
+      "❯ Reply with the single word ok. zzsame                                                                                 ",
+      "",
+      "⏺ ok",
+      "",
+      "✻ Sautéed for 1s · done 1:17 AM",
+      "",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "❯ Reply with the single word ok. zzsame",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "  ⏵⏵ auto mode on (shift+tab to cycle)",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      ""
+     ],
+     "dim": []
+    },
+    {
+     "t_ms": 22036,
+     "cursor": [
+      33,
+      12
+     ],
+     "rows": [
+      " ▐▛███▛█   Claude Code v2.1.337",
+      "▝▜██████▀  Opus 5.5 with high effort · Claude Team",
+      " ▝▝   ▝▝   /tmp/cowork-fixtures/ctrl-r-search-and-its-accept-replay-projs",
+      "",
+      "",
+      "❯ Reply with the single word ok. zzsame                                                                                 ",
+      "",
+      "⏺ ok",
+      "",
+      "✻ Sautéed for 1s · done 1:17 AM",
+      "",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "❯ Reply with the single word ok. zzsame",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "  ⏵⏵ auto mode on (shift+tab to cycle)",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      ""
+     ],
+     "dim": []
+    },
+    {
+     "t_ms": 24143,
+     "cursor": [
+      0,
+      18
+     ],
+     "rows": [
+      " ▐▛███▛█   Claude Code v2.1.337",
+      "▝▜██████▀  Opus 5.5 with high effort · Claude Team",
+      " ▝▝   ▝▝   /tmp/cowork-fixtures/ctrl-r-search-and-its-accept-replay-projs",
+      "",
+      "",
+      "❯ Reply with the single word ok. zzsame                                                                                 ",
+      "",
+      "⏺ ok",
+      "",
+      "✻ Sautéed for 1s · done 1:17 AM",
+      "",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "❯ ",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "  Press Ctrl-C again to exit",
+      "",
+      "Resume this session with:",
+      "claude --resume 00000000-0000-0000-0000-000000000000",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      ""
+     ],
+     "dim": [
+      [
+       16,
+       0,
+       25
+      ],
+      [
+       17,
+       0,
+       52
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "ctrlr-esc",
+   "cols": 120,
+   "rows": 32,
+   "sends": [
+    {
+     "scenario": "ctrlresc",
+     "send": "snd_crit13rt",
+     "parts": [
+      [
+       "typed",
+       "snd_crit13rt: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: "
+      ],
+      [
+       "typed",
+       "run the Bash command `sleep 25` once, then reply with the single word ok."
+      ],
+      [
+       "typed",
+       "\n[page.md:7](library:pg_crit13#L7)"
+      ]
+     ],
+     "enter_ms": 1
+    }
+   ],
+   "hooks": [],
+   "marks": [
+    {
+     "label": "ctrlresc-arm",
+     "t_ms": 0
+    },
+    {
+     "label": "ctrlresc-enter",
+     "t_ms": 1,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "prompt",
+     "t_ms": 4433,
+     "typed": "Reply with the single word ok."
+    },
+    {
+     "label": "prompt-enter",
+     "t_ms": 6275,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "ctrl-r",
+     "t_ms": 9289,
+     "key": [
+      "C-r"
+     ]
+    },
+    {
+     "label": "query",
+     "t_ms": 10094,
+     "typed": "single word"
+    },
+    {
+     "label": "accept",
+     "t_ms": 11967,
+     "key": [
+      "Escape"
+     ]
+    },
+    {
+     "label": "quit",
+     "t_ms": 18994,
+     "key": [
+      "C-c"
+     ]
+    },
+    {
+     "label": "quit",
+     "t_ms": 19594,
+     "key": [
+      "C-c"
+     ]
+    },
+    {
+     "label": "ctrlresc-end",
+     "t_ms": 21200
+    }
+   ],
+   "frames": [
+    {
+     "t_ms": 3426,
+     "cursor": [
+      2,
+      6
+     ],
+     "rows": [
+      " ▐▛███▛█   Claude Code v2.1.337",
+      "▝▜██████▀  Opus 5.5 with high effort · Claude Team",
+      " ▝▝   ▝▝   /tmp/cowork-fixtures/ctrl-r-search-and-its-accept-replay-projs",
+      "",
+      "",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "❯ Try \"edit <filepath> to…\"",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents                                                 ● high · /effort",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      ""
+     ],
+     "dim": [
+      [
+       6,
+       2,
+       27
+      ]
+     ]
+    },
+    {
+     "t_ms": 4433,
+     "cursor": [
+      2,
+      6
+     ],
+     "rows": [
+      " ▐▛███▛█   Claude Code v2.1.337",
+      "▝▜██████▀  Opus 5.5 with high effort · Claude Team",
+      " ▝▝   ▝▝   /tmp/cowork-fixtures/ctrl-r-search-and-its-accept-replay-projs",
+      "",
+      "",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "❯ Try \"edit <filepath> to…\"",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents                                                 ● high · /effort",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      ""
+     ],
+     "dim": [
+      [
+       6,
+       2,
+       27
+      ]
+     ]
+    },
+    {
+     "t_ms": 6274,
+     "cursor": [
+      32,
+      6
+     ],
+     "rows": [
+      " ▐▛███▛█   Claude Code v2.1.337",
+      "▝▜██████▀  Opus 5.5 with high effort · Claude Team",
+      " ▝▝   ▝▝   /tmp/cowork-fixtures/ctrl-r-search-and-its-accept-replay-projs",
+      "",
+      "",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "❯ Reply with the single word ok.",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "  ⏵⏵ auto mode on (shift+tab to cycle)                                                                ● high · /effort",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      ""
+     ],
+     "dim": []
+    },
+    {
+     "t_ms": 7779,
+     "cursor": [
+      2,
+      12
+     ],
+     "rows": [
+      " ▐▛███▛█   Claude Code v2.1.337",
+      "▝▜██████▀  Opus 5.5 with high effort · Claude Team",
+      " ▝▝   ▝▝   /tmp/cowork-fixtures/ctrl-r-search-and-its-accept-replay-projs",
+      "",
+      "",
+      "❯ Reply with the single word ok.                                                                                        ",
+      "",
+      "⏺ ok",
+      "",
+      "✻ Churned for 1s · done 1:14 AM",
+      "",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "❯ ",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents                                                 ● high · /effort",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      ""
+     ],
+     "dim": []
+    },
+    {
+     "t_ms": 9288,
+     "cursor": [
+      2,
+      12
+     ],
+     "rows": [
+      " ▐▛███▛█   Claude Code v2.1.337",
+      "▝▜██████▀  Opus 5.5 with high effort · Claude Team",
+      " ▝▝   ▝▝   /tmp/cowork-fixtures/ctrl-r-search-and-its-accept-replay-projs",
+      "",
+      "",
+      "❯ Reply with the single word ok.                                                                                        ",
+      "",
+      "⏺ ok",
+      "",
+      "✻ Churned for 1s · done 1:14 AM",
+      "",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "❯ ",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents                                                 ● high · /effort",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      ""
+     ],
+     "dim": []
+    },
+    {
+     "t_ms": 10093,
+     "cursor": [
+      18,
+      14
+     ],
+     "rows": [
+      " ▐▛███▛█   Claude Code v2.1.337",
+      "▝▜██████▀  Opus 5.5 with high effort · Claude Team",
+      " ▝▝   ▝▝   /tmp/cowork-fixtures/ctrl-r-search-and-its-accept-replay-projs",
+      "",
+      "",
+      "❯ Reply with the single word ok.                                                                                        ",
+      "",
+      "⏺ ok",
+      "",
+      "✻ Churned for 1s · done 1:14 AM",
+      "",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "❯ ",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "  search prompts:   ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents                               ● high · /effort",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      ""
+     ],
+     "dim": []
+    },
+    {
+     "t_ms": 11967,
+     "cursor": [
+      29,
+      19
+     ],
+     "rows": [
+      " ▐▛███▛█   Claude Code v2.1.337",
+      "▝▜██████▀  Opus 5.5 with high effort · Claude Team",
+      " ▝▝   ▝▝   /tmp/cowork-fixtures/ctrl-r-search-and-its-accept-replay-projs",
+      "",
+      "",
+      "❯ Reply with the single word ok.                                                                                        ",
+      "",
+      "⏺ ok",
+      "",
+      "✻ Churned for 1s · done 1:14 AM",
+      "",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "❯ snd_crit13rt: notes from the Library tray on page.md.",
+      "",
+      "  Passage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.",
+      "  [Pasted text #1 +4 lines]",
+      "  My note: run the Bash command `sleep 25` once, then reply with the single word ok.",
+      "  [page.md:7](library:pg_crit13#L7)",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "  search prompts: single word  ⏵⏵ auto mode on (shift+tab to cycle)                          ctrl+g to edit in VS Code",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      ""
+     ],
+     "dim": []
+    },
+    {
+     "t_ms": 12075,
+     "cursor": [
+      69,
+      16
+     ],
+     "rows": [
+      " ▐▛███▛█   Claude Code v2.1.337",
+      "▝▜██████▀  Opus 5.5 with high effort · Claude Team",
+      " ▝▝   ▝▝   /tmp/cowork-fixtures/ctrl-r-search-and-its-accept-replay-projs",
+      "",
+      "",
+      "❯ Reply with the single word ok.                                                                                        ",
+      "",
+      "⏺ ok",
+      "",
+      "✻ Churned for 1s · done 1:14 AM",
+      "",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "❯ snd_crit13rt: notes from the Library tray on page.md.",
+      "",
+      "  Passage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.",
+      "  [Pasted text #2 +4 lines]",
+      "  My note: run the Bash command `sleep 25` once, then reply with the single word ok.",
+      "  [page.md:7](library:pg_crit13#L7)",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "  ⏵⏵ auto mode on (shift+tab to cycle)                                                       ctrl+g to edit in VS Code",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      ""
+     ],
+     "dim": []
+    },
+    {
+     "t_ms": 12478,
+     "cursor": [
+      69,
+      16
+     ],
+     "rows": [
+      " ▐▛███▛█   Claude Code v2.1.337",
+      "▝▜██████▀  Opus 5.5 with high effort · Claude Team",
+      " ▝▝   ▝▝   /tmp/cowork-fixtures/ctrl-r-search-and-its-accept-replay-projs",
+      "",
+      "",
+      "❯ Reply with the single word ok.                                                                                        ",
+      "",
+      "⏺ ok",
+      "",
+      "✻ Churned for 1s · done 1:14 AM",
+      "",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "❯ snd_crit13rt: notes from the Library tray on page.md.",
+      "",
+      "  Passage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.",
+      "  [Pasted text #2 +4 lines]",
+      "  My note: run the Bash command `sleep 25` once, then reply with the single word ok.",
+      "  [page.md:7](library:pg_crit13#L7)",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "  ⏵⏵ auto mode on (shift+tab to cycle)                                                       ctrl+g to edit in VS Code",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      ""
+     ],
+     "dim": []
+    },
+    {
+     "t_ms": 13483,
+     "cursor": [
+      69,
+      16
+     ],
+     "rows": [
+      " ▐▛███▛█   Claude Code v2.1.337",
+      "▝▜██████▀  Opus 5.5 with high effort · Claude Team",
+      " ▝▝   ▝▝   /tmp/cowork-fixtures/ctrl-r-search-and-its-accept-replay-projs",
+      "",
+      "",
+      "❯ Reply with the single word ok.                                                                                        ",
+      "",
+      "⏺ ok",
+      "",
+      "✻ Churned for 1s · done 1:14 AM",
+      "",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "❯ snd_crit13rt: notes from the Library tray on page.md.",
+      "",
+      "  Passage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.",
+      "  [Pasted text #2 +4 lines]",
+      "  My note: run the Bash command `sleep 25` once, then reply with the single word ok.",
+      "  [page.md:7](library:pg_crit13#L7)",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "  ⏵⏵ auto mode on (shift+tab to cycle)                                                       ctrl+g to edit in VS Code",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      ""
+     ],
+     "dim": []
+    },
+    {
+     "t_ms": 15987,
+     "cursor": [
+      69,
+      16
+     ],
+     "rows": [
+      " ▐▛███▛█   Claude Code v2.1.337",
+      "▝▜██████▀  Opus 5.5 with high effort · Claude Team",
+      " ▝▝   ▝▝   /tmp/cowork-fixtures/ctrl-r-search-and-its-accept-replay-projs",
+      "",
+      "",
+      "❯ Reply with the single word ok.                                                                                        ",
+      "",
+      "⏺ ok",
+      "",
+      "✻ Churned for 1s · done 1:14 AM",
+      "",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "❯ snd_crit13rt: notes from the Library tray on page.md.",
+      "",
+      "  Passage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.",
+      "  [Pasted text #2 +4 lines]",
+      "  My note: run the Bash command `sleep 25` once, then reply with the single word ok.",
+      "  [page.md:7](library:pg_crit13#L7)",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "  ⏵⏵ auto mode on (shift+tab to cycle)                                                                ● high · /effort",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      ""
+     ],
+     "dim": []
+    },
+    {
+     "t_ms": 18993,
+     "cursor": [
+      69,
+      16
+     ],
+     "rows": [
+      " ▐▛███▛█   Claude Code v2.1.337",
+      "▝▜██████▀  Opus 5.5 with high effort · Claude Team",
+      " ▝▝   ▝▝   /tmp/cowork-fixtures/ctrl-r-search-and-its-accept-replay-projs",
+      "",
+      "",
+      "❯ Reply with the single word ok.                                                                                        ",
+      "",
+      "⏺ ok",
+      "",
+      "✻ Churned for 1s · done 1:14 AM",
+      "",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "❯ snd_crit13rt: notes from the Library tray on page.md.",
+      "",
+      "  Passage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.",
+      "  [Pasted text #2 +4 lines]",
+      "  My note: run the Bash command `sleep 25` once, then reply with the single word ok.",
+      "  [page.md:7](library:pg_crit13#L7)",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "  ⏵⏵ auto mode on (shift+tab to cycle)                                                                ● high · /effort",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      ""
+     ],
+     "dim": []
+    },
+    {
+     "t_ms": 21101,
+     "cursor": [
+      0,
+      18
+     ],
+     "rows": [
+      " ▐▛███▛█   Claude Code v2.1.337",
+      "▝▜██████▀  Opus 5.5 with high effort · Claude Team",
+      " ▝▝   ▝▝   /tmp/cowork-fixtures/ctrl-r-search-and-its-accept-replay-projs",
+      "",
+      "",
+      "❯ Reply with the single word ok.                                                                                        ",
+      "",
+      "⏺ ok",
+      "",
+      "✻ Churned for 1s · done 1:14 AM",
+      "",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "❯ ",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "  Press Ctrl-C again to exit                                                                          ● high · /effort",
+      "",
+      "Resume this session with:",
+      "claude --resume 00000000-0000-0000-0000-000000000000",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      ""
+     ],
+     "dim": [
+      [
+       16,
+       0,
+       25
+      ],
+      [
+       17,
+       0,
+       52
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "ctrlr-tab-stale",
+   "cols": 120,
+   "rows": 32,
+   "sends": [
+    {
+     "scenario": "ctrlrstale",
+     "send": "qtoken_r07",
+     "parts": [
+      [
+       "typed",
+       "QTOKEN-r07-paste-oneline Reply with the single word OK. Filler follows:"
+      ]
+     ],
+     "enter_ms": 1
+    }
+   ],
+   "hooks": [],
+   "marks": [
+    {
+     "label": "ctrlrstale-arm",
+     "t_ms": 0
+    },
+    {
+     "label": "ctrlrstale-enter",
+     "t_ms": 1,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "prompt",
+     "t_ms": 4077,
+     "typed": "Reply with the single word ok. zzown"
+    },
+    {
+     "label": "prompt-enter",
+     "t_ms": 6160,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "ctrl-r",
+     "t_ms": 9171,
+     "key": [
+      "C-r"
+     ]
+    },
+    {
+     "label": "query",
+     "t_ms": 9975,
+     "typed": "single word ok. zzown"
+    },
+    {
+     "label": "accept",
+     "t_ms": 12464,
+     "key": [
+      "Tab"
+     ]
+    },
+    {
+     "label": "quit",
+     "t_ms": 19489,
+     "key": [
+      "C-c"
+     ]
+    },
+    {
+     "label": "quit",
+     "t_ms": 20090,
+     "key": [
+      "C-c"
+     ]
+    },
+    {
+     "label": "ctrlrstale-end",
+     "t_ms": 21700
+    }
+   ],
+   "frames": [
+    {
+     "t_ms": 3070,
+     "cursor": [
+      2,
+      6
+     ],
+     "rows": [
+      " ▐▛███▛█   Claude Code v2.1.337",
+      "▝▜██████▀  Opus 5.5 with high effort · Claude Team",
+      " ▝▝   ▝▝   /tmp/cowork-fixtures/ctrl-r-search-and-its-accept-replay-projs",
+      "",
+      "",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "❯ Try \"how does <filepath> work?\"",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents                                                 ● high · /effort",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      ""
+     ],
+     "dim": [
+      [
+       6,
+       2,
+       33
+      ]
+     ]
+    },
+    {
+     "t_ms": 4077,
+     "cursor": [
+      2,
+      6
+     ],
+     "rows": [
+      " ▐▛███▛█   Claude Code v2.1.337",
+      "▝▜██████▀  Opus 5.5 with high effort · Claude Team",
+      " ▝▝   ▝▝   /tmp/cowork-fixtures/ctrl-r-search-and-its-accept-replay-projs",
+      "",
+      "",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "❯ Try \"how does <filepath> work?\"",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents                                                 ● high · /effort",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      ""
+     ],
+     "dim": [
+      [
+       6,
+       2,
+       33
+      ]
+     ]
+    },
+    {
+     "t_ms": 6159,
+     "cursor": [
+      38,
+      6
+     ],
+     "rows": [
+      " ▐▛███▛█   Claude Code v2.1.337",
+      "▝▜██████▀  Opus 5.5 with high effort · Claude Team",
+      " ▝▝   ▝▝   /tmp/cowork-fixtures/ctrl-r-search-and-its-accept-replay-projs",
+      "",
+      "",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "❯ Reply with the single word ok. zzown",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "  ⏵⏵ auto mode on (shift+tab to cycle)                                                                ● high · /effort",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      ""
+     ],
+     "dim": []
+    },
+    {
+     "t_ms": 7664,
+     "cursor": [
+      2,
+      12
+     ],
+     "rows": [
+      " ▐▛███▛█   Claude Code v2.1.337",
+      "▝▜██████▀  Opus 5.5 with high effort · Claude Team",
+      " ▝▝   ▝▝   /tmp/cowork-fixtures/ctrl-r-search-and-its-accept-replay-projs",
+      "",
+      "",
+      "❯ Reply with the single word ok. zzown                                                                                  ",
+      "",
+      "⏺ ok",
+      "",
+      "✻ Brewed for 0s · done 1:14 AM",
+      "",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "❯ ",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents                                                 ● high · /effort",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      ""
+     ],
+     "dim": []
+    },
+    {
+     "t_ms": 9171,
+     "cursor": [
+      2,
+      12
+     ],
+     "rows": [
+      " ▐▛███▛█   Claude Code v2.1.337",
+      "▝▜██████▀  Opus 5.5 with high effort · Claude Team",
+      " ▝▝   ▝▝   /tmp/cowork-fixtures/ctrl-r-search-and-its-accept-replay-projs",
+      "",
+      "",
+      "❯ Reply with the single word ok. zzown                                                                                  ",
+      "",
+      "⏺ ok",
+      "",
+      "✻ Brewed for 0s · done 1:14 AM",
+      "",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "❯ ",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents                                                 ● high · /effort",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      ""
+     ],
+     "dim": []
+    },
+    {
+     "t_ms": 9974,
+     "cursor": [
+      18,
+      14
+     ],
+     "rows": [
+      " ▐▛███▛█   Claude Code v2.1.337",
+      "▝▜██████▀  Opus 5.5 with high effort · Claude Team",
+      " ▝▝   ▝▝   /tmp/cowork-fixtures/ctrl-r-search-and-its-accept-replay-projs",
+      "",
+      "",
+      "❯ Reply with the single word ok. zzown                                                                                  ",
+      "",
+      "⏺ ok",
+      "",
+      "✻ Brewed for 0s · done 1:14 AM",
+      "",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "❯ ",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "  search prompts:   ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents                               ● high · /effort",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      ""
+     ],
+     "dim": []
+    },
+    {
+     "t_ms": 12463,
+     "cursor": [
+      43,
+      14
+     ],
+     "rows": [
+      " ▐▛███▛█   Claude Code v2.1.337",
+      "▝▜██████▀  Opus 5.5 with high effort · Claude Team",
+      " ▝▝   ▝▝   /tmp/cowork-fixtures/ctrl-r-search-and-its-accept-replay-projs",
+      "",
+      "",
+      "❯ Reply with the single word ok. zzown                                                                                  ",
+      "",
+      "⏺ ok",
+      "",
+      "✻ Brewed for 0s · done 1:14 AM",
+      "",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "❯ QTOKEN-r07-paste-oneline Reply with the single word OK. Filler follows: [Pasted text #1]",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "  no matching prompt: single word ok. zzown  ⏵⏵ auto mode on (shift+tab to cycle)                     ● high · /effort",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      ""
+     ],
+     "dim": []
+    },
+    {
+     "t_ms": 12567,
+     "cursor": [
+      90,
+      12
+     ],
+     "rows": [
+      " ▐▛███▛█   Claude Code v2.1.337",
+      "▝▜██████▀  Opus 5.5 with high effort · Claude Team",
+      " ▝▝   ▝▝   /tmp/cowork-fixtures/ctrl-r-search-and-its-accept-replay-projs",
+      "",
+      "",
+      "❯ Reply with the single word ok. zzown                                                                                  ",
+      "",
+      "⏺ ok",
+      "",
+      "✻ Brewed for 0s · done 1:14 AM",
+      "",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "❯ QTOKEN-r07-paste-oneline Reply with the single word OK. Filler follows: [Pasted text #2]",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "  ⏵⏵ auto mode on (shift+tab to cycle)                                                                ● high · /effort",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      ""
+     ],
+     "dim": []
+    },
+    {
+     "t_ms": 12972,
+     "cursor": [
+      90,
+      12
+     ],
+     "rows": [
+      " ▐▛███▛█   Claude Code v2.1.337",
+      "▝▜██████▀  Opus 5.5 with high effort · Claude Team",
+      " ▝▝   ▝▝   /tmp/cowork-fixtures/ctrl-r-search-and-its-accept-replay-projs",
+      "",
+      "",
+      "❯ Reply with the single word ok. zzown                                                                                  ",
+      "",
+      "⏺ ok",
+      "",
+      "✻ Brewed for 0s · done 1:14 AM",
+      "",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "❯ QTOKEN-r07-paste-oneline Reply with the single word OK. Filler follows: [Pasted text #2]",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "  ⏵⏵ auto mode on (shift+tab to cycle)                                                                ● high · /effort",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      ""
+     ],
+     "dim": []
+    },
+    {
+     "t_ms": 13978,
+     "cursor": [
+      90,
+      12
+     ],
+     "rows": [
+      " ▐▛███▛█   Claude Code v2.1.337",
+      "▝▜██████▀  Opus 5.5 with high effort · Claude Team",
+      " ▝▝   ▝▝   /tmp/cowork-fixtures/ctrl-r-search-and-its-accept-replay-projs",
+      "",
+      "",
+      "❯ Reply with the single word ok. zzown                                                                                  ",
+      "",
+      "⏺ ok",
+      "",
+      "✻ Brewed for 0s · done 1:14 AM",
+      "",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "❯ QTOKEN-r07-paste-oneline Reply with the single word OK. Filler follows: [Pasted text #2]",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "  ⏵⏵ auto mode on (shift+tab to cycle)                                                                ● high · /effort",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      ""
+     ],
+     "dim": []
+    },
+    {
+     "t_ms": 16483,
+     "cursor": [
+      90,
+      12
+     ],
+     "rows": [
+      " ▐▛███▛█   Claude Code v2.1.337",
+      "▝▜██████▀  Opus 5.5 with high effort · Claude Team",
+      " ▝▝   ▝▝   /tmp/cowork-fixtures/ctrl-r-search-and-its-accept-replay-projs",
+      "",
+      "",
+      "❯ Reply with the single word ok. zzown                                                                                  ",
+      "",
+      "⏺ ok",
+      "",
+      "✻ Brewed for 0s · done 1:14 AM",
+      "",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "❯ QTOKEN-r07-paste-oneline Reply with the single word OK. Filler follows: [Pasted text #2]",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "  ⏵⏵ auto mode on (shift+tab to cycle)                                                                ● high · /effort",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      ""
+     ],
+     "dim": []
+    },
+    {
+     "t_ms": 19488,
+     "cursor": [
+      90,
+      12
+     ],
+     "rows": [
+      " ▐▛███▛█   Claude Code v2.1.337",
+      "▝▜██████▀  Opus 5.5 with high effort · Claude Team",
+      " ▝▝   ▝▝   /tmp/cowork-fixtures/ctrl-r-search-and-its-accept-replay-projs",
+      "",
+      "",
+      "❯ Reply with the single word ok. zzown                                                                                  ",
+      "",
+      "⏺ ok",
+      "",
+      "✻ Brewed for 0s · done 1:14 AM",
+      "",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "❯ QTOKEN-r07-paste-oneline Reply with the single word OK. Filler follows: [Pasted text #2]",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "  ⏵⏵ auto mode on (shift+tab to cycle)                                                                ● high · /effort",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      ""
+     ],
+     "dim": []
+    },
+    {
+     "t_ms": 21595,
+     "cursor": [
+      0,
+      18
+     ],
+     "rows": [
+      " ▐▛███▛█   Claude Code v2.1.337",
+      "▝▜██████▀  Opus 5.5 with high effort · Claude Team",
+      " ▝▝   ▝▝   /tmp/cowork-fixtures/ctrl-r-search-and-its-accept-replay-projs",
+      "",
+      "",
+      "❯ Reply with the single word ok. zzown                                                                                  ",
+      "",
+      "⏺ ok",
+      "",
+      "✻ Brewed for 0s · done 1:14 AM",
+      "",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "❯ ",
+      "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────",
+      "  Press Ctrl-C again to exit                                                                          ● high · /effort",
+      "",
+      "Resume this session with:",
+      "claude --resume 00000000-0000-0000-0000-000000000000",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      ""
+     ],
+     "dim": [
+      [
+       16,
+       0,
+       25
+      ],
+      [
+       17,
+       0,
+       52
+      ]
+     ]
+    }
+   ]
+  }
+ ]
+}

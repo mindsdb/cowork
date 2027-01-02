@@ -1,0 +1,834 @@
+7[r8[?25h[?25l[?2004h[?2031h[?1004h[<u[>5u[>4;2m]0;Claude Code]9;4;0;[?2026h[2G[38;2;215;119;87m▐[48;2;0;0;0m▛███▛█[12G[0;1mClaude Code [0;38;2;168;168;168mv2.1.355[m
+[38;2;215;119;87m▝▜[48;2;0;0;0m█████[49m█▀  [38;2;168;168;168mHaiku 5.5 with medium effort · Claude Ultra[m
+ [38;2;215;119;87m▝▝  [6G ▝▝  [11G [38;2;168;168;168m/tmp/cowork-fixtures/claude-code-2.1.355/screens/xxxxxxxxxxxxxxxxxxxxx/proj[m
+
+
+[38;2;136;136;136m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[m
+❯ [2mTry "fix lint errors"[m
+[38;2;136;136;136m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[m
+  [38;2;168;168;168m⏸ [5Gmanual mode on[m
+[3G[3A[?25h[?2026l]0;✳ Claude Code[?2026h[3B[20G[A[38;2;168;168;168m· [22G? for shortcuts · [40G← [42Gfor agents[m[3G[2A[?25h[?2026l[>0q[?u]7501;?[c[c[2K[8m[16G ─[6n[16G é[6n[16G ❤️[6n[16G 1️⃣[6n[16G 🇯🇵[6n[16G 👩🏽‍❤️‍💋‍👨🏿[6n[16G 🥱[6n[16G 🫠[6n[16G 🩷[6n[16G 🫩[6n[16G 🫪[6n[16G ─[2b[6n[16G [6n[c[m[2K[?2026h[3B[3A❯ [2mTry "fix lint errors"[m[K
+[38;2;136;136;136m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  [38;2;168;168;168m⏸ [5Gmanual mode on · [22G? for shortcuts · [40G← [42Gfor agents[m[K
+[K[3G[3A[?25h[?2026l[?2026h[3B[37G[A[K[3G[2A[?25h[?2026l(B[?2004h[<u[>5u[>4;2m[?2026h[3B[3G[3AR[K[19G[2B[K[4G[2A[?25h[?2026l[?2026h[3B[4G[3Ae[?25h[?2026l[?2026h[3B[5G[3Ap[?25h[?2026l[?2026h[3B[6G[3Al[?25h[?2026l[?2026h[3B[7G[3Ay[?25h[?2026l[?2026h[9G[?2026l[?2026h[3B[9G[3Aw[?25h[?2026l[?2026h[3B[10G[3Ai[?25h[?2026l[?2026h[3B[11G[3At[?25h[?2026l[?2026h[3B[12G[3Ah[?25h[?2026l[?2026h[14G[?2026l[?2026h[3B[14G[3At[?25h[?2026l[?2026h[3B[15G[3Ah[?25h[?2026l[?2026h[3B[16G[3Ae[?25h[?2026l[?2026h[18G[?2026l[?2026h[3B[18G[3As[?25h[?2026l[?2026h[3B[19G[3Ai[?25h[?2026l[?2026h[3B[20G[3An[?25h[?2026l[?2026h[3B[21G[3Ag[?25h[?2026l[?2026h[3B[22G[3Al[?25h[?2026l[?2026h[3B[23G[3Ae[?25h[?2026l[?2026h[25G[?2026l[?2026h[3B[25G[3Aw[?25h[?2026l[?2026h[3B[26G[3Ao[?25h[?2026l[?2026h[3B[27G[3Ar[?25h[?2026l[?2026h[3B[28G[3Ad[?25h[?2026l[?2026h[30G[?2026l[?2026h[3B[30G[3Ar[?25h[?2026l[?2026h[3B[31G[3Ae[?25h[?2026l[?2026h[3B[32G[3Aa[?25h[?2026l[?2026h[3B[33G[3Ad[?25h[?2026l[?2026h[3B[34G[3Ay[?25h[?2026l[?2026h[3B[35G[3A.[?25h[?2026l[?2026h[?25l[3B[K[4A[48;2;50;50;50;38;2;168;168;168m❯ [38;2;255;255;255mReply with the single word ready.[39m                                                                                     
+[m[K
+[38;2;215;119;87m· [3GNu[38;2;235;159;127mcle[38;2;215;119;87mating…[m[K
+[K
+[38;2;136;136;136m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[m
+[38;2;168;168;168m❯ [m
+[38;2;136;136;136m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[m
+  [38;2;168;168;168m⏸ [5Gmanual mode on · [22Gesc to interrupt[m
+[3G[3A[?25h[?2026l]0;◐ Claude Code]9;4;3;[?2026h[3B[6A[38;2;215;119;87m✢ N[38;2;235;159;127mucl[38;2;215;119;87me[m[3G[3B[?25h[?2026l[?2026h[3B[6A[38;2;215;119;87m✳ [3G[38;2;235;159;127mNuc[38;2;215;119;87ml[m[3G[3B[?25h[?2026l[?2026h[3B[6A[38;2;215;119;87m✶[m[3G[3B[?25h[?2026l[?2026h[3B[K[6A[38;2;255;255;255m⏺ [3G[mready[K
+
+[38;2;215;119;87m✶ [3G[38;2;235;159;127mNuc[38;2;215;119;87mleating…[m[K
+[K
+
+[38;2;168;168;168m❯ [m[K
+[38;2;136;136;136m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[m
+  [38;2;168;168;168m⏸ [5Gmanual mode on · [22Gesc to interrupt[m
+[3G[3A[?25h[?2026l[?2026h[3B[6G[6A[38;2;235;159;127mleating… [15G[38;2;168;168;168m(running Stop hook · [36G0s)[m[3G[3B[?25h[?2026l]0;◐ Ready word reply]0;✳ Ready word reply]9;4;0;[?2026h[3B[6A[38;2;168;168;168m✻ [3GBrewed for 0s · [19Gdone 3:40 AM[m[K[3B❯ [22G[2B[38;2;168;168;168m? for shortcuts[m[K[3G[2A[?25h[?2026l[?2026h[?25l[3B[K[3G[3A/
+
+  [38;2;177;185;249m❯ [5G/debug                      Turn on debug logging and investigate problems
+    [38;2;168;168;168m/claude-api[33GBuild and debug apps that use the Claude API[m
+    [38;2;168;168;168m/computer-use[33GLet Claude work in the apps on your Mac[m
+    [38;2;168;168;168m/workflow-authoring[33GLoad the reference for writing Workflow tool scripts[m
+    [38;2;168;168;168m/ship[33GOpen a pull request if there is none (on GitHub), review your change, then watch it[m
+    [38;2;168;168;168m/access[33GView the verification programs your account is in[m
+    [38;2;168;168;168m/add-dir[33GAdd a working directory[m
+    [38;2;168;168;168m/advisor[33GLet Claude consult a stronger model at key moments[m
+    [38;2;168;168;168m/artifacts[33GBrowse your published and shared artifacts[m
+    [38;2;168;168;168m/auto-mode-setup[33GTeach auto mode about your environment[m
+    [38;2;168;168;168m/autocompact[33GSet how full the context gets before auto-summarizing[m
+    [38;2;168;168;168m/autofix-pr[33GMonitor and autofix any issues with the current PR[m
+    [38;2;168;168;168m/background[33GSend this session to the background and free the terminal[m
+    [38;2;168;168;168m/branch[33GCreate a branch of the current conversation at this point[m
+    [38;2;168;168;168m/btw[33GAsk a side question without interrupting Claude[m
+    [38;2;168;168;168m↓ [7G101 more[m
+[4G[18A[?25h[?2026l[?2026h[?25l[18B[4G[18Am[6G[2B[38;2;177;185;249;1mm[22mcp  [33G[1mM[22manage MCP servers[m[K[6G[B[1mm[0;38;2;168;168;168model     [33GSwitch [0;1mm[0;38;2;168;168;168model (currently Haiku 5.5)[m[K[6G[B[1mm[0;38;2;168;168;168memory      [33GEdit CLAUDE.[0;1mm[0;38;2;168;168;168md files and memory settings[6G[B[0;1mm[8G[0;38;2;168;168;168mbile[12X[33GShow QR code to download the Claude [0;1mm[71G[0;38;2;168;168;168mbile app[m[K[7G[B[38;2;168;168;168mnow[33GTurn the snow off or on[m[K[6G[B[38;2;168;168;168mplugin ([0;1mm[0;38;2;168;168;168marketplace)[33G[0;1mM[0;38;2;168;168;168manage Claude Code plugins[m[K[6G[B[38;2;168;168;168mco[0;1mm[0;38;2;168;168;168mputer-use[33GLet Claude work in the apps on your [0;1mM[0;38;2;168;168;168mac[7G[Buto-[0;1mm[0;38;2;168;168;168mode-setup[33GTeach auto [0;1mm[46G[0;38;2;168;168;168mde about your environmen[71G[m[K[6G[B[38;2;168;168;168mre[0;1mm[0;38;2;168;168;168mote-env[33GChoose the default environ[0;1mm[0;38;2;168;168;168ment for cloud agents[6G[Bre[0;1mm[10G[0;38;2;168;168;168mte-control [33GControl this session fro[0;1mm [0;38;2;168;168;168myour phone or claude.ai/code[6G[Bfewer-per[0;1mm[0;38;2;168;168;168mission-prompts   Pre-approve safe read-only co[0;1mm[0;38;2;168;168;168mmands based on your usage[6G[Bter[0;1mm[0;38;2;168;168;168minal-setup[33GCheck ter[0;1mm[0;38;2;168;168;168minal setup (Shift+Enter already works in Ghostty)[6G[Btea[0;1mm[0;38;2;168;168;168m-onboarding[33GHelp tea[0;1mm[0;38;2;168;168;168mmates ramp on Claude Code with a guide from your usage[6G[Brena[0;1mm[0;38;2;168;168;168me[33GRena[0;1mm[40G[0;38;2;168;168;168mthe current conversation[m[K[6G[B[38;2;168;168;168mi[0;1mm[0;38;2;168;168;168mport[33GI[0;1mm[0;38;2;168;168;168mport config from another AI coding agent[m[K[7G[B[38;2;168;168;168m36 more[m[K[5G[17A[?25h[?2026l[?2026h[18B[5G[18Ac[7G[2B[38;2;177;185;249;1mc[33G[22mM[40G[1mMC[6G[B[0;38;2;168;168;168mclaude-api[33GBuild and debug apps that use the Claude API[6G[Bfewer-permission-prompts   Pre-approve safe read-only commands based on your usage[6G[Bdoctor[33GHealth-check your setup and fix issues: installation, unused extensions, duplicated or
+         [33Gbloated memory files, slow hooks, updates, permissions[6G[Bstatus[14X[33GShow version, account, model, [0;1mMC[0;38;2;168;168;168mP servers, and setup warnings
+[m[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K[6G[17A[?25h[?2026l[?2026h[18B[3G[18A[38;2;177;185;249m/mcp[8G[2B[1mp[42GP[65G[5B[39mP[m[7G[7A[?25h[?2026l[?2026h[?25l[18B[K[19A[48;2;50;50;50;38;2;168;168;168m❯ [38;2;255;255;255m/mcp[39m                                                                                                                  
+[m[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K[17A[?2026l[?2026h[K
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  [1mMCP servers[m
+  [38;2;168;168;168m5 servers[m
+
+    [1mclaude.ai[m
+  [38;2;177;185;249m❯ [5G[38;2;78;186;101m✔ [7G[38;2;177;185;249mclaude.ai Claude Docs[37G[38;2;168;168;168m9 tools[m
+
+    [1mPlugin MCPs [0;38;2;168;168;168m(/plugin to manage)[m
+    [38;2;78;186;101m✔ [7G[measel[37G[38;2;168;168;168m1 tool[m
+    [38;2;78;186;101m✔ [7G[mplugin:claude-platform:docs   [38;2;168;168;168m4 tools[m
+
+    [1mOther MCPs[m
+    [38;2;78;186;101m✔ [7G[mclaude-artifacts[37G[38;2;168;168;168m43 tools[m
+    [38;2;168;168;168m◯ [7G[mcomputer-use
+
+  [38;2;168;168;168mLearn more: ]8;id=c415zw;https://code.claude.com/docs/en/mcphttps://code.claude.com/docs/en/mcp]8;;[m
+
+  [38;2;168;168;168m↑/↓ to navigate · enter to view · esc to close[m
+[3G[13A[?2026l[?2026h[13B[K[2G[20A[48;2;50;50;50m [8G[m[K
+  [38;2;168;168;168m⎿ [5G [mMCP [10Gdialog dismissed
+[K
+[38;2;136;136;136m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[m❯ [K
+[38;2;136;136;136m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  [38;2;168;168;168m⏸ [5Gmanual mode on · [22G? for shortcuts
+[m[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K[3G[15A[?25h[?2026l[?2026h[?25l[3B[K[3G[3A/
+
+  [38;2;177;185;249m❯ [5G/debug                      Turn on debug logging and investigate problems
+    [38;2;168;168;168m/claude-api[33GBuild and debug apps that use the Claude API[m
+    [38;2;168;168;168m/computer-use[33GLet Claude work in the apps on your Mac[m
+    [38;2;168;168;168m/workflow-authoring[33GLoad the reference for writing Workflow tool scripts[m
+    [38;2;168;168;168m/ship[33GOpen a pull request if there is none (on GitHub), review your change, then watch it[m
+    [38;2;168;168;168m/access[33GView the verification programs your account is in[m
+    [38;2;168;168;168m/add-dir[33GAdd a working directory[m
+    [38;2;168;168;168m/advisor[33GLet Claude consult a stronger model at key moments[m
+    [38;2;168;168;168m/artifacts[33GBrowse your published and shared artifacts[m
+    [38;2;168;168;168m/auto-mode-setup[33GTeach auto mode about your environment[m
+    [38;2;168;168;168m/autocompact[33GSet how full the context gets before auto-summarizing[m
+    [38;2;168;168;168m/autofix-pr[33GMonitor and autofix any issues with the current PR[m
+    [38;2;168;168;168m/background[33GSend this session to the background and free the terminal[m
+    [38;2;168;168;168m/branch[33GCreate a branch of the current conversation at this point[m
+    [38;2;168;168;168m/btw[33GAsk a side question without interrupting Claude[m
+    [38;2;168;168;168m↓ [7G101 more[m
+[4G[18A[?25h[?2026l[?2026h[?25l[18B[4G[18Ap[6G[2B[38;2;177;185;249;1mp[22mlan [41G[1mp[22mlan mode or view the plan[m[K[6G[B[1mp[8G[0;38;2;168;168;168mugin (plugins)[33GManage Claude Code [0;1mp[0;38;2;168;168;168mlugins[m[K[6G[B[1mp[8G[0;38;2;168;168;168mwerup     [35Garn Claude Code features in short lessons[6G[B[0;1mp[0;38;2;168;168;168mermissions       [33GManage allow and deny tool [0;1mp[0;38;2;168;168;168mermission rules[m[K[6G[B[1mp[0;38;2;168;168;168mlugin-authoring[33GWrite a mod: a live [0;1mp[0;38;2;168;168;168mane, view or behaviour change in Claude Code[m[K[6G[B[1mp[0;38;2;168;168;168mrivacy-settings[38Gand u[0;1mp[0;38;2;168;168;168mdate your privacy settings[m[K[6G[B[38;2;168;168;168mlist-agents ([0;1mp[0;38;2;168;168;168meers)[33GList subagents, teammates, and other Claude sessions you can message[6G[Bloo[0;1mp [0;38;2;168;168;168m(proactive)[33GRe[0;1mp[0;38;2;168;168;168meat a prompt or command on an interval (e.g. /loop 5m /foo)[6G[Bclaude-a[0;1mp[0;38;2;168;168;168mi[34Guild and debug a[0;1mp[0;38;2;168;168;168mps that use the Claude API[6G[Bcom[0;1mp[0;38;2;168;168;168muter-use   [33GLet Claude work in the a[0;1mp[0;38;2;168;168;168mps on your Mac[6G[Bshi[0;1mp       [33G[0;38;2;168;168;168mO[0;1mp[0;38;2;168;168;168men a pull request if there is none (on GitHub), review your change, then watch it[6G[Bu[0;1mp[0;38;2;168;168;168mdate-config[33GChange settings: hooks, [0;1mp[0;38;2;168;168;168mermissions, environment variables[6G[Bdee[0;1mp[0;38;2;168;168;168m-research[33G[dynamic workflow] Dee[0;1mp [0;38;2;168;168;168mresearch harness — [76Gfan-out web searches, fetch sources, adver…[6G[Bcode-review[33G3 free /ultrareview · [55GReview the current diff or a [0;1mP[0;38;2;168;168;168mR for bugs[6G[Bfewer-[0;1mp[0;38;2;168;168;168mermission-prompts   [0;1mP[0;38;2;168;168;168mre-approve safe read-only commands based on your usage[7G[B49 more[m[K[5G[17A[?25h[?2026l[?2026h[?25l[18B[5G[18Ae[7G[2B[38;2;177;185;249;1me[22mrmissions[33GManage allow and deny tool [1mpe[22mrmission rules[6G[B[38;2;168;168;168mlist-agents ([0;1mpe[0;38;2;168;168;168mers)[33GList subagents, teammates, and other Claude sessions you can message[6G[Bfewer-[0;1mpe[0;38;2;168;168;168mrmission-prompts   Pre-approve safe read-only commands based on your usage[6G[Bu[0;1mp[0;38;2;168;168;168mdat[0;1me[0;38;2;168;168;168m-config[33GChange settings: hooks, [0;1mpe[0;38;2;168;168;168mrmissions, environment variables[6G[Bdataviz         [33GChart and dashboard design guidance[m[K[6G[B[38;2;168;168;168mrun-skill-generator[33GCreate a skill that knows how to run this project’s [85Gapp[6G[Brun                [34Gaunch this project’s [55Gapp to see your change working[m[K[6G[B[38;2;168;168;168msecurity-review [33GComplete a security review of the [0;1mpe[0;38;2;168;168;168mnding changes on the current branch[6G[Bdoctor    [33GHealth-check your setup and fix issues: installation, unused extensions, duplicated or
+   [14X[33Gbloated memory files, slow hooks, updates, [0;1mpe[0;38;2;168;168;168mrmissions[6G[Bclaude-approvals[33GEdit, explain, or tune a Claude Approvals policy file or classifier[m[K[6G[B[38;2;168;168;168mreload-plugins[33GActivate [0;1mpe[0;38;2;168;168;168mnding plugin changes in the current session[m[K
+[K
+[K
+[K
+[K[6G[17A[?25h[?2026l[?2026h[18B[6G[18Ar[8G[2B[38;2;177;185;249;1mr[62Gr[6G[B[0;38;2;168;168;168mfewer-[0;1mper[0;38;2;168;168;168mmission-prompts   Pre-approve safe read-only commands based on your usage[m[K[6G[B[38;2;168;168;168mupdate-config[11X[33GChange settings: hooks, [0;1mper[0;38;2;168;168;168mmissions, environment variables[6G[Bdataviz      [36Grt and dashboard design guidance[m[K[6G[B[38;2;168;168;168mrun-skill-generator[34Greate a skill that knows how to run this project’s [85Gapp[9G[B[16X[33GLaunch this project’s [55Gapp to see your change working[m[K[6G[B[38;2;168;168;168mdoctor[33GHealth-check your setup and fix issues: installation, unused extensions, duplicated or
+   [17X[33Gbloated memory files, slow hooks, updates, [0;1mper[0;38;2;168;168;168mmissions[m[K[6G[B[38;2;168;168;168mclaude-approvals[33GEdit, explain, or tune a Claude Approvals policy file or classifier[m[K
+[K
+[K
+[K[7G[13A[?25h[?2026l[?2026h[18B[7G[18Am[9G[2B[38;2;177;185;249;1mm[63Gm[15G[B[39mm[6G[B[0;38;2;168;168;168mterminal-setup[35Geck terminal setup (Shift+Enter already works in Ghostty)[6G[Bupdate-config[36Gnge settings: hooks, [0;1mperm[0;38;2;168;168;168missions, environment variables[6G[Bdoctor[13X[33GHealth-check your setup and fix issues: installation, unused extensions, duplicated or
+        [33Gbloated memory files, slow hooks, updates, [0;1mperm[0;38;2;168;168;168missions[6G[Bclaude-approvals[33GEdit, explain, or tune a Claude Approvals policy file or classifier[m[K
+[K
+[K[8G[10A[?25h[?2026l[?2026h[18B[8G[18Ai[10G[2B[38;2;177;185;249;1mi[64Gi[16G[B[39mi[61G[2Bi[80G[2Bi[m[9G[7A[?25h[?2026l[?2026h[18B[9G[18As[11G[2B[38;2;177;185;249;1ms[65Gs[17G[B[39ms[6G[B[0;38;2;168;168;168mupdate-config [35Gange settings: hooks, [0;1mpermis[0;38;2;168;168;168msions, environment variables[m[K[6G[B[38;2;168;168;168mdoctor       [33GHealth-check your setup and fix issues: installation, unused extensions, duplicated or
+           [33Gbloated memory files, slow hooks, updates, [0;1mpermis[0;38;2;168;168;168msions[m[K
+    [38;2;168;168;168m/claude-approvals[33GEdit, explain, or tune a Claude Approvals policy file or classifier
+[m[K[10G[8A[?25h[?2026l[?2026h[18B[10G[18As[12G[2B[38;2;177;185;249;1ms[66Gs[18G[B[39ms[63G[Bs[82G[2Bs[m[11G[6A[?25h[?2026l[?2026h[18B[11G[18Ai[13G[2B[38;2;177;185;249;1mi[67Gi[19G[B[39mi[64G[Bi[83G[2Bi[m[12G[6A[?25h[?2026l[?2026h[18B[12G[18Ao[14G[2B[38;2;177;185;249;1mo[68Go[20G[B[39mo[65G[Bo[84G[2Bo[m[13G[6A[?25h[?2026l[?2026h[18B[13G[18An[15G[2B[38;2;177;185;249;1mn[69Gn[21G[B[39mn[66G[Bn[85G[2Bn[m[14G[6A[?25h[?2026l[?2026h[18B[3G[18A[38;2;177;185;249m/permissions[16G[2B[1ms[60G[22mpermission[29G[B[0;1ms[67G[Bs
+[m[K
+[K
+[K[15G[7A[?25h[?2026l[?2026h[?25l[18B[K[19A[48;2;50;50;50;38;2;168;168;168m❯ [38;2;255;255;255m/permissions[39m                                                                                                          
+[m[K
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  [1mPermissions  [mRecently blocked  [48;2;177;185;249m[38;2;0;0;0m[1m Allow [m  Ask   Deny   Auto mode   Workspace
+[K
+  Claude Code won't ask before using allowed tools.[K
+
+  [38;2;168;168;168m⌕ [5Gtype to search
+
+  ❯ [5G[mAdd a new rule…
+    Bash(sleep:*)
+    mcp__computer-use__app_ax_find
+    mcp__computer-use__app_batch
+    mcp__computer-use__app_click
+    mcp__computer-use__app_drag
+    mcp__computer-use__app_focus
+    mcp__computer-use__app_key
+    mcp__computer-use__app_list_windows
+    [38;2;168;168;168m↓ [7G33 more
+[m
+  [38;2;168;168;168m↓ [5Gto navigate · [19G←/→ to switch · / to search · esc to close[m
+[35G[18A[?2026l[?2026h[H[2K[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[H [38;2;215;119;87m▐[48;2;0;0;0m▛███▛█[12G[0;1mClaude Code [0;38;2;168;168;168mv2.1.355[m
+[38;2;215;119;87m▝▜[48;2;0;0;0m█████[49m█▀  [38;2;168;168;168mHaiku 5.5 with medium effort · Claude Ultra[m
+ [38;2;215;119;87m▝▝  [6G ▝▝  [11G [38;2;168;168;168m/tmp/cowork-fixtures/claude-code-2.1.355/screens/xxxxxxxxxxxxxxxxxxxxx/proj[m
+
+
+[48;2;50;50;50;38;2;168;168;168m❯ [38;2;255;255;255mReply with the single word ready.[39m                                                                                     [m
+
+[38;2;255;255;255m⏺ [3G[mready
+
+[38;2;168;168;168m✻ [3GBrewed for 0s · [19Gdone 3:40 AM[m
+
+[48;2;50;50;50;38;2;168;168;168m❯[39m [38;2;255;255;255m/mcp[39m [m
+  [38;2;168;168;168m⎿ [5G [mMCP [10Gdialog dismissed
+
+[48;2;50;50;50;38;2;168;168;168m❯[39m [38;2;255;255;255m/permissions[39m [m
+  [38;2;168;168;168m⎿ [5G [mPermissions [18Gdialog dismissed
+
+[38;2;136;136;136m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[m
+❯ 
+[38;2;136;136;136m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[m
+  [38;2;168;168;168m⏸ [5Gmanual mode on · [22G? for shortcuts[m
+[3G[3A[?25h[?2026l[?2026h[?25l[3B[K[3G[3A/
+
+  [38;2;177;185;249m❯ [5G/debug                      Turn on debug logging and investigate problems
+    [38;2;168;168;168m/claude-api[33GBuild and debug apps that use the Claude API[m
+    [38;2;168;168;168m/computer-use[33GLet Claude work in the apps on your Mac[m
+    [38;2;168;168;168m/workflow-authoring[33GLoad the reference for writing Workflow tool scripts[m
+    [38;2;168;168;168m/ship[33GOpen a pull request if there is none (on GitHub), review your change, then watch it[m
+    [38;2;168;168;168m/access[33GView the verification programs your account is in[m
+    [38;2;168;168;168m/add-dir[33GAdd a working directory[m
+    [38;2;168;168;168m/advisor[33GLet Claude consult a stronger model at key moments[m
+    [38;2;168;168;168m/artifacts[33GBrowse your published and shared artifacts[m
+    [38;2;168;168;168m/auto-mode-setup[33GTeach auto mode about your environment[m
+    [38;2;168;168;168m/autocompact[33GSet how full the context gets before auto-summarizing[m
+    [38;2;168;168;168m/autofix-pr[33GMonitor and autofix any issues with the current PR[m
+    [38;2;168;168;168m/background[33GSend this session to the background and free the terminal[m
+    [38;2;168;168;168m/branch[33GCreate a branch of the current conversation at this point[m
+    [38;2;168;168;168m/btw[33GAsk a side question without interrupting Claude[m
+    [38;2;168;168;168m↓ [7G101 more[m
+[4G[18A[?25h[?2026l[?2026h[?25l[18B[4G[18Aa[6G[2B[38;2;177;185;249;1ma[22mccess[33GView the verific[1ma[22mtion programs your account is in[6G[B[0;1ma[0;38;2;168;168;168mdd-dir   [33G[0;1mA[0;38;2;168;168;168mdd a working directory[m[K[6G[B[1ma[0;38;2;168;168;168mdvisor     [39G[0;1ma[44G[0;38;2;168;168;168mconsult a stronger model at key moments[6G[B[0;1ma[0;38;2;168;168;168mrtifacts         [33GBrowse your published [0;1ma[0;38;2;168;168;168mnd shared artifacts[m[K[6G[B[1ma[0;38;2;168;168;168mutofix-pr[33GMonitor [0;1ma[0;38;2;168;168;168mnd autofix any issues with the current PR[m[K[6G[B[1ma[0;38;2;168;168;168mutocompact[33GSet how full the context gets before [0;1ma[0;38;2;168;168;168muto-summarizing[6G[B[0;1ma[0;38;2;168;168;168muto-mode-setup[33GTe[0;1ma[0;38;2;168;168;168mch auto mode about your environment[6G[Bdesktop ([0;1ma[0;38;2;168;168;168mpp)[33GContinue the current session in Cl[0;1ma[0;38;2;168;168;168mude Desktop[m[K[6G[B[38;2;168;168;168mmobile ([0;1ma[0;38;2;168;168;168mndroid)[33GShow QR code to downlo[0;1ma[0;38;2;168;168;168md the Claude mobile app
+    …rmissions [16G([0;1ma[0;38;2;168;168;168mllowed-tools)  M[0;1ma[0;38;2;168;168;168mnage allow and deny tool permission rules[6G[Bcl[0;1ma[0;38;2;168;168;168mude-api [33GBuild [0;1ma[0;38;2;168;168;168mnd debug apps that use the Claude API[m[K[6G[B[38;2;168;168;168mworkflow-[0;1ma[0;38;2;168;168;168muthoring[33GLo[0;1ma[0;38;2;168;168;168md the reference for writing Workflow tool scripts[6G[Bship      [33GOpen [0;1ma [0;38;2;168;168;168mpull request if there is none (on GitHub), review your change, then watch it[6G[Bupd[0;1ma[0;38;2;168;168;168mte-config[34Gh[0;1ma[0;38;2;168;168;168mnge settings: hooks, permissions, environment variables[6G[Bdeep-rese[0;1ma[0;38;2;168;168;168mrch[33G[dynamic workflow] Deep rese[0;1ma[0;38;2;168;168;168mrch harness — [76Gfan-out web searches, fetch sources, adver…[7G[B82 more[m[K[5G[17A[?25h[?2026l[?2026h[?25l[18B[5G[18Ag[2B[38;2;177;185;249mlist-[1mag[22ments[33GList sub[1mag[44G[22mnts, teammates, and other Claude sessions you can message[6G[B[38;2;168;168;168mus[0;1mag[0;38;2;168;168;168me-credits[33GConfigure us[0;1mag[0;38;2;168;168;168me credits or request them from your admin when you hit a limit[6G[Bus[0;1mag[0;38;2;168;168;168me  [33GShow session cost, plan us[0;1mag[0;38;2;168;168;168me, and activity stats[m[K[6G[B[38;2;168;168;168mclaude-api[34Guild and debug apps that use the Claude API[6G[Bdoctor    [33GHealth-check your setup and fix issues: installation, unused extensions, duplicated or
+   [13X[33Gbloated memory files, slow hooks, updates, permissions[6G[Bdataviz        [33GChart and dashboard design guidance[m[K[6G[B[38;2;168;168;168mcode-review  [33G3 free /ultrareview · [55GReview the current diff or a PR for bugs[6G[Bbatch           [33GPlan a large change; background [0;1mag[68G[0;38;2;168;168;168mnts each open a PR
+    /schedule [16X[33GCreate and man[0;1mag[0;38;2;168;168;168me scheduled tasks that run in the cloud[6G[Brun-skill-generator[33GCreate a skill that knows how to run this project’s [85Gapp[6G[Bimport[12X[33GImport config from another AI coding [0;1mag[0;38;2;168;168;168ment[m[K[6G[B[38;2;168;168;168mremote-env[33GChoose the default environment for cloud [0;1mag[0;38;2;168;168;168ments[m[K[7G[B[38;2;168;168;168mltrareview  [33G3 free left · [47GStart a cloud [0;1mag[0;38;2;168;168;168ment that finds and verifies bugs in your branch (~5-15
+   [15X[33Gmin, $5-$25 USD) · [52GRuns in a cloud session. See https://code.claude.com/docs/en/claud
+[m[K[6G[17A[?25h[?2026l[?2026h[?25l[18B[6G[18Ae[13G[2B[38;2;177;185;249;1me[43Ge[10G[B[39me[47Ge[10G[Be[61Ge[6G[2B[0;38;2;168;168;168mcode-review[33G3 free /ultrareview · [55GReview the current diff or a PR for bugs[m[K
+    [38;2;168;168;168m/batch[33GPlan a large change; background [0;1mage[0;38;2;168;168;168mnts each open a PR[m[K[7G[B[38;2;168;168;168moctor [33GHealth-check your setup and fix issues: installation, unused extensions, duplicated or
+   [13X[33Gbloated memory files, slow hooks, updates, permissions[m[K[6G[B[38;2;168;168;168mschedule[33GCreate and man[0;1mage [0;38;2;168;168;168mscheduled tasks that run in the cloud[6G[Brun-skill-generator[41G skill that knows how to run this project’s [85Gapp[6G[Bimport[13X[33GImport config from another AI coding [0;1mage[0;38;2;168;168;168mnt[m[K[6G[B[38;2;168;168;168mremote-env[33GChoose the default environment for cloud [0;1mage[0;38;2;168;168;168mnts[6G[Bultrareview[33G3 free left · [47GStart a cloud [0;1mage[0;38;2;168;168;168mnt that finds and verifies bugs in your branch (~5-15
+   [13X[33Gmin, $5-$25 USD) · [52GRuns in a cloud session. See https://code.claude.com/docs/en/claud…
+[m[K[7G[16A[?25h[?2026l[?2026h[18B[7G[18An[14G[2B[38;2;177;185;249;1mn[44Gn[8G[B[0;38;2;168;168;168mage[45Gage[8G[Bage[59Gage[6G[Brun-skill-generator[33GCreate a skill that knows how to run this project’s [85Gapp[7G[Blaude-api [33GBuild and debug apps that use the Claude API[m[K[6G[B[38;2;168;168;168mcode-review[33G3 free /ultrareview · [55GReview the current diff or[87Gfor bugs[6G[Bbatch [33GPlan a large change; background [0;1magen[0;38;2;168;168;168mts each open a PR[m[K
+    [38;2;168;168;168m/doctor[33GHealth-check your setup and fix issues: installation, unused extensions, duplicated or
+             [33Gbloated memory files, slow hooks, updates, permissions[m[K[6G[B[38;2;168;168;168mschedule[11X[41Gnd manage scheduled tasks that run in the cloud[73G[B[0;1mn[77G[Bn[64G[Bn[m[8G[14A[?25h[?2026l[?2026h[?25l[18B[8G[18At[15G[2B[38;2;177;185;249;1mt[45Gt[6G[B[0;38;2;168;168;168mclaude-api   [33GBuild and debug apps that use the Claude API[m[K[6G[B[38;2;168;168;168mcode-review[33G3 free /ultrareview · [55GReview the current diff or a PR for bugs[6G[Bbatch[14X[33GPlan a large change; background [0;1magent[0;38;2;168;168;168ms each open a PR[m[K[6G[B[38;2;168;168;168mdoctor    [33GHealth-check your setup and fix issues: installation, unused extensions, duplicated or
+   [13X[33Gbloated memory files, slow hooks, updates, permissions[m[K[6G[B[38;2;168;168;168mschedule[33GCreate and manage scheduled tasks that run in the cloud[6G[Brun-skill-generator[33GCreate a skill that knows how to run this project’s [85Gapp[m[K
+    [38;2;168;168;168m/import[33GImport config from another AI coding [0;1magent[m[K[6G[B[38;2;168;168;168mremote-env[34Ghoose the default environment for cloud [0;1magent[0;38;2;168;168;168ms[m[K[6G[B[38;2;168;168;168multrareview[33G3 free left · [47GStart a cloud [0;1magent [0;38;2;168;168;168mthat finds and verifies bugs in your branch (~5-15
+   [12X[33Gmin, $5-$25 USD) · [52GRuns in a cloud session. See https://code.claude.com/docs/en/claud…
+[m[K
+[K[9G[15A[?25h[?2026l[?2026h[18B[3G[18A[38;2;177;185;249m/agents[6G[2B[1magents     [33G[22m(removed) Ask Claude to create/manage sub[1magents[22m, or edit .claude/agents/[6G[B[38;2;168;168;168mlist-[0;1magents[33G[0;38;2;168;168;168mList sub[0;1magents[0;38;2;168;168;168m, teammates, and other Claude sessions you can message[6G[Bbatch      [33GPlan a large change; background [0;1magents [0;38;2;168;168;168meach open[86G[m[K[6G[B[38;2;168;168;168mrun-skill-generator[33GCreate a skill that knows how to run this project’s [85Gapp[6G[Bremote-env[33GChoose the default environment for cloud [0;1magents[m[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K[10G[13A[?25h[?2026l[?2026h[?25l[H[2K[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[K[1B[H [38;2;215;119;87m▐[48;2;0;0;0m▛███▛█[12G[0;1mClaude Code [0;38;2;168;168;168mv2.1.355[m
+[38;2;215;119;87m▝▜[48;2;0;0;0m█████[49m█▀  [38;2;168;168;168mHaiku 5.5 with medium effort · Claude Ultra[m
+ [38;2;215;119;87m▝▝  [6G ▝▝  [11G [38;2;168;168;168m/tmp/cowork-fixtures/claude-code-2.1.355/screens/xxxxxxxxxxxxxxxxxxxxx/proj[m
+
+
+[48;2;50;50;50;38;2;168;168;168m❯ [38;2;255;255;255mReply with the single word ready.[39m                                                                                     [m
+
+[38;2;255;255;255m⏺ [3G[mready
+
+[38;2;168;168;168m✻ [3GBrewed for 0s · [19Gdone 3:40 AM[m
+
+[48;2;50;50;50;38;2;168;168;168m❯[39m [38;2;255;255;255m/mcp[39m [m
+  [38;2;168;168;168m⎿ [5G [mMCP [10Gdialog dismissed
+
+[48;2;50;50;50;38;2;168;168;168m❯[39m [38;2;255;255;255m/permissions[39m [m
+  [38;2;168;168;168m⎿ [5G [mPermissions [18Gdialog dismissed
+
+[48;2;50;50;50;38;2;168;168;168m❯[39m [38;2;255;255;255m/agents[39m                                                                                                               [m
+  [38;2;168;168;168m⎿ [5G [mThe [10G/agents wizard has been removed.
+
+[6GAsk Claude to create or update subagents for you (e.g. "create a code-reviewer subagent that ..."),
+[6Gor edit the files directly:
+[8G• [10G.claude/agents/[32G(this project)
+[8G• [10G~/.claude/agents/[32G(all projects)
+
+[6GDocs: ]8;id=zu4zy1;https://code.claude.com/docs/en/sub-agents[94mhttps://code.claude.com/docs/en/sub-agents]8;;[m
+
+[38;2;136;136;136m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[m
+❯ 
+[38;2;136;136;136m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[m
+  [38;2;168;168;168m⏸ [5Gmanual mode on · [22G? for shortcuts[m
+[3G[3A[?25h[?2026l[?2026h[?25l[3B[K[3G[3A/
+
+  [38;2;177;185;249m❯ [5G/debug                      Turn on debug logging and investigate problems
+    [38;2;168;168;168m/claude-api[33GBuild and debug apps that use the Claude API[m
+    [38;2;168;168;168m/computer-use[33GLet Claude work in the apps on your Mac[m
+    [38;2;168;168;168m/workflow-authoring[33GLoad the reference for writing Workflow tool scripts[m
+    [38;2;168;168;168m/ship[33GOpen a pull request if there is none (on GitHub), review your change, then watch it[m
+    [38;2;168;168;168m/access[33GView the verification programs your account is in[m
+    [38;2;168;168;168m/add-dir[33GAdd a working directory[m
+    [38;2;168;168;168m/advisor[33GLet Claude consult a stronger model at key moments[m
+    [38;2;168;168;168m/artifacts[33GBrowse your published and shared artifacts[m
+    [38;2;168;168;168m/auto-mode-setup[33GTeach auto mode about your environment[m
+    [38;2;168;168;168m/autocompact[33GSet how full the context gets before auto-summarizing[m
+    [38;2;168;168;168m/autofix-pr[33GMonitor and autofix any issues with the current PR[m
+    [38;2;168;168;168m/background[33GSend this session to the background and free the terminal[m
+    [38;2;168;168;168m/branch[33GCreate a branch of the current conversation at this point[m
+    [38;2;168;168;168m/btw[33GAsk a side question without interrupting Claude[m
+    [38;2;168;168;168m↓ [7G101 more[m
+[4G[18A[?25h[?2026l[?2026h[?25l[18B[4G[18Ah[6G[2B[38;2;177;185;249;1mh[8G[22mlp [33GS[1mh[22mow help and available commands[m[K[6G[B[1mh[0;38;2;168;168;168mooks     [33GView [0;1mh[0;38;2;168;168;168mook configurations for tool events[m[K[6G[B[38;2;168;168;168mworkflow-aut[0;1mh[0;38;2;168;168;168moring[34Goad t[0;1mh[0;38;2;168;168;168me reference for writing Workflow tool scripts[6G[Bs[0;1mh[0;38;2;168;168;168mip[14X[33GOpen a pull request if t[0;1mh[0;38;2;168;168;168mere is none (on GitHub), review your change, then watch it[6G[Bdeep-researc[0;1mh[33G[0;38;2;168;168;168m[dynamic workflow] Deep researc[0;1mh [0;38;2;168;168;168mharness — [76Gfan-out web searches, fetch sources, adver…[6G[Bcode-review[33G3 free /ultrareview · [55GReview t[0;1mh[0;38;2;168;168;168me current diff or a PR for bugs[6G[Bplugin-aut[0;1mh[0;38;2;168;168;168moring[33GWrite a mod: a live pane, view or be[0;1mh[0;38;2;168;168;168maviour change in Claude Code[6G[Bw[0;1mh[0;38;2;168;168;168miteboard[33GMake a new W[0;1mh[0;38;2;168;168;168miteboard artifact from a brief[m[K[6G[B[38;2;168;168;168mc[0;1mh[0;38;2;168;168;168mrome   [33GOpen Claude in C[0;1mh[0;38;2;168;168;168mrome settings[m[K[6G[B[38;2;168;168;168mt[0;1mh[0;38;2;168;168;168meme          [33GC[0;1mh[36G[0;38;2;168;168;168mnge the theme[m[K[6G[B[38;2;168;168;168msc[0;1mh[0;38;2;168;168;168medule   [33GCreate and manage sc[0;1mh[55G[0;38;2;168;168;168mduled tasks that run in the cloud[6G[Bc[0;1mh[0;38;2;168;168;168mangelog [33GView release notes[m[K[6G[B[38;2;168;168;168minstall-git[0;1mh[0;38;2;168;168;168mub-app[35Gt up Claude Git[0;1mH[0;38;2;168;168;168mub Actions for a repository[m[K[7G[B[38;2;168;168;168matc[0;1mh [33G[0;38;2;168;168;168mPlan a large c[0;1mh[0;38;2;168;168;168mange; background agents each open a PR[m[K[7G[B[38;2;168;168;168mranc[0;1mh[33G[0;38;2;168;168;168mCreate a branc[0;1mh [0;38;2;168;168;168mof the current conversation at this point[7G[B24 more[m[K[5G[17A[?25h[?2026l[?2026h[?25l[18B[5G[18Ao[7G[2B[38;2;177;185;249;1mo[22moks[33GView [1mho[22mok configurations for tool events[6G[B[38;2;168;168;168mworkflow-aut[0;1mho[0;38;2;168;168;168mring[33GLoad the reference for writing Workflow tool scripts[6G[Bplugin-aut[0;1mho[0;38;2;168;168;168mring  [33GWrite a mod: a live pane, view or behaviour change in Claude Code[6G[Bdataviz[33GChart and dashboard design guidance[m[K[6G[B[38;2;168;168;168mupdate-config[33GChange settings: [0;1mho[0;38;2;168;168;168moks, permissions, environment variables[m[K[6G[B[38;2;168;168;168mship       [33GOpen a pull request if there is none (on GitHub), review your change, then watch it[6G[Bdoctor          [33GHealth-check your setup and fix issues: installation, unused extensions, duplicated or
+   [12X[33Gbloated memory files, slow [0;1mho[0;38;2;168;168;168moks, updates, permissions[6G[Beval-builder[33GMeasure [0;1mho[0;38;2;168;168;168mw well /code-review and Approvals classifiers work on this repo[6G[Brun-skill-generator[34Greate a skill that knows [0;1mho[0;38;2;168;168;168mw to run this project’s [85Gapp[6G[Bautocompact[33GSet [0;1mho[0;38;2;168;168;168mw full the context gets before auto-summarizing[m[K
+[K
+[K
+[K
+[K
+[K[6G[17A[?25h[?2026l[?2026h[18B[6G[18Ao[8G[2B[38;2;177;185;249;1mo[40Go[6G[B[0;38;2;168;168;168mupdate-config     [33GChange settings: [0;1mhoo[0;38;2;168;168;168mks, permissions, environment variables[16G[Bho[7G[Boctor [33GHealth-check your setup and fix issues: installation, unused extensions, duplicated or
+   [15X[33Gbloated memory files, slow [0;1mhoo[0;38;2;168;168;168mks, updates, permissions[m[K
+[K
+[K
+[K
+[K
+[K
+[K[7G[12A[?25h[?2026l[?2026h[18B[7G[18Ak[9G[2B[38;2;177;185;249;1mk[41Gk[53G[B[39mk[63G[3Bk[m[8G[6A[?25h[?2026l[?2026h[18B[3G[18A[38;2;177;185;249m/hooks[10G[2B[1ms[38G[22mhook[54G[B[0;1ms[64G[3Bs[m[9G[6A[?25h[?2026l[?2026h[?25l[18B[K[19A[48;2;50;50;50;38;2;168;168;168m❯ [38;2;255;255;255m/hooks[39m                                                                                                                
+[m[K
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  [1mHooks[m[K
+  [38;2;168;168;168m9 hooks on 9 events[m[K
+[K
+  [38;2;168;168;168mThis menu is read-only. To add or change a hook, edit settings.json or ask Claude. ]8;id=1pj8vua;https://code.claude.com/docs/en/hooksLearn more]8;;[m[K
+[K
+    [1mPreToolUse  [0;38;2;168;168;168mbefore tool execution
+  [38;2;177;185;249m❯ [5G[38;2;168;168;168m[Project] [38;2;177;185;249mpython3 /tmp/cowork-fixtures/claude-code-2.1.35sc… [66G  [38;2;168;168;168mcommand
+
+    [0;1mPostToolUse  [0;38;2;168;168;168mafter tool execution
+    [Project] [mpython3 /tmp/cowork-fixtures/claude-code-2.1.35sc… [66G  [38;2;168;168;168mcommand
+
+    [0;1mPermissionDenied  [0;38;2;168;168;168mafter auto mode denies a tool call
+    [Project] [mpython3 /tmp/cowork-fixtures/claude-code-2.1.35sc… [66G  [38;2;168;168;168mcommand
+
+    [0;1mNotification  [0;38;2;168;168;168mwhen notifications are sent
+    [Project] [mpython3 /tmp/cowork-fixtures/claude-code-2.1.35sc… [66G  [38;2;168;168;168mcommand
+[m
+    [1mStop  [0;38;2;168;168;168mright before Claude concludes its response[m
+    [38;2;168;168;168m[Project] [mpython3 /tmp/cowork-fixtures/claude-code-2.1.35sc… [66G  [38;2;168;168;168mcommand[m
+
+    [38;2;168;168;168m↓ [7G5 more[m
+
+  [38;2;168;168;168m↑/↓ to navigate · enter to view · esc to close[m
+[3G[17A[?2026l[?2026h[17B[K[2G[26A[48;2;50;50;50m [10G[m[K
+  [38;2;168;168;168m⎿ [5G [mHooks [12Gdialog dismissed
+[K
+[38;2;136;136;136m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[m❯ [K
+[38;2;136;136;136m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  [38;2;168;168;168m⏸ [5Gmanual mode on · [22G? for shortcuts[m[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K[3G[21A[?25h[?2026l[?2026h[?25l[3B[K[3G[3A/
+
+  [38;2;177;185;249m❯ [5G/debug                      Turn on debug logging and investigate problems
+    [38;2;168;168;168m/claude-api[33GBuild and debug apps that use the Claude API[m
+    [38;2;168;168;168m/computer-use[33GLet Claude work in the apps on your Mac[m
+    [38;2;168;168;168m/workflow-authoring[33GLoad the reference for writing Workflow tool scripts[m
+    [38;2;168;168;168m/ship[33GOpen a pull request if there is none (on GitHub), review your change, then watch it[m
+    [38;2;168;168;168m/access[33GView the verification programs your account is in[m
+    [38;2;168;168;168m/add-dir[33GAdd a working directory[m
+    [38;2;168;168;168m/advisor[33GLet Claude consult a stronger model at key moments[m
+    [38;2;168;168;168m/artifacts[33GBrowse your published and shared artifacts[m
+    [38;2;168;168;168m/auto-mode-setup[33GTeach auto mode about your environment[m
+    [38;2;168;168;168m/autocompact[33GSet how full the context gets before auto-summarizing[m
+    [38;2;168;168;168m/autofix-pr[33GMonitor and autofix any issues with the current PR[m
+    [38;2;168;168;168m/background[33GSend this session to the background and free the terminal[m
+    [38;2;168;168;168m/branch[33GCreate a branch of the current conversation at this point[m
+    [38;2;168;168;168m/btw[33GAsk a side question without interrupting Claude[m
+    [38;2;168;168;168m↓ [7G101 more[m
+[4G[18A[?25h[?2026l[?2026h[?25l[18B[4G[18Ar[6G[2B[38;2;177;185;249;1mr[22mun  [33GLaunch this p[1mr[22moject’s app [59Gto see your change working[6G[B[0;1mr[0;38;2;168;168;168mecap     [33GGene[0;1mr[0;38;2;168;168;168mate a one-line session recap now[m[K[6G[B[1mr[0;38;2;168;168;168madio       [34Gisten to Claude FM lo-fi [0;1mr[0;38;2;168;168;168madio[m[K[6G[B[1mr[0;38;2;168;168;168mename[12X[33G[0;1mR[0;38;2;168;168;168mename the current conversation[m[K[6G[B[1mr[0;38;2;168;168;168mesume[33G[0;1mR[0;38;2;168;168;168mesume a previous session[m[K[6G[B[1mr[0;38;2;168;168;168mewind[33G[0;1mR[0;38;2;168;168;168mestore earlier code, conversation, or both[m[K[6G[B[1mr[0;38;2;168;168;168mestart[33G[0;1mR[0;38;2;168;168;168mestart Claude Code and keep this session[6G[B[0;1mr[0;38;2;168;168;168memote-env[33GChoose the default envi[0;1mr[59G[0;38;2;168;168;168mment for cloud agents[m[K[6G[B[38;2;168;168;168mchangelog ([0;1mr[0;38;2;168;168;168melease-notes)  View [0;1mr[0;38;2;168;168;168melease note[51G[m[K[6G[B[1mr[0;38;2;168;168;168melease-notes  [33GW[0;1mr[0;38;2;168;168;168mite release notes for the project. Use when asked for release notes. (project)[6G[B[0;1mr[0;38;2;168;168;168meload-skills[33GPick up skills added o[0;1mr [0;38;2;168;168;168mchanged on disk during this session[6G[B[0;1mr[0;38;2;168;168;168memote-control (rc)[33GCont[0;1mr[39G[0;38;2;168;168;168ml this session from your phone or claude.ai/code[6G[B[0;1mr[0;38;2;168;168;168meload-plugins[33GActivate pending plugin changes in the cu[0;1mr[0;38;2;168;168;168mrent session[m[K[6G[B[1mr[0;38;2;168;168;168mate-limit-options[33GManage usage limits and upg[0;1mr[0;38;2;168;168;168made options[m[K[6G[B[1mr[0;38;2;168;168;168mun-skill-generator[33GC[0;1mr[0;38;2;168;168;168meate a skill that knows how to run this project’s [85Gapp[7G[B61 more[m[K[5G[17A[?25h[?2026l[?2026h[?25l[18B[5G[18Ae[7G[2B[38;2;177;185;249;1me[22mcap[33GGenerate a one-line session [1mre[22mcap now[m[K[7G[B[1me[0;38;2;168;168;168mname[33G[0;1mRe[36G[0;38;2;168;168;168mame the current conversation[m[K[7G[B[1me[0;38;2;168;168;168msume[33G[0;1mRe[36G[0;38;2;168;168;168mume a previous session[m[K[7G[B[1me[0;38;2;168;168;168mwind[34G[0;1me[0;38;2;168;168;168mstore earlier code, conversation, or both[7G[B[0;1me[9G[0;38;2;168;168;168mtart[34G[0;1me[36G[0;38;2;168;168;168mtart Claude Code and keep this session[7G[B[0;1me[0;38;2;168;168;168mmote-env[33GChoose the default environment for cloud agents[6G[Bchangelog ([0;1mre[0;38;2;168;168;168mlease-notes)  View [0;1mre[0;38;2;168;168;168mlease notes[m[K[7G[B[1me[0;38;2;168;168;168mlease-notes[33GWrite [0;1mre[0;38;2;168;168;168mlease notes for the project. Use when asked for release notes. (project)[6G[B[0;1mre[0;38;2;168;168;168mload-skills[12X[33GPick up skills added or changed on disk during this session[7G[B[0;1me[9G[0;38;2;168;168;168moad-plugins[33GActivate pending plugin changes in the cur[0;1mre[78G[0;38;2;168;168;168mt session[m[K[7G[B[1me[0;38;2;168;168;168mmote-control[33GControl this session from your phone or claude.ai/cod[87G[m[K[6G[B[38;2;168;168;168mclear ([0;1mre[0;38;2;168;168;168mset)      [33GStart a new session with empty context; loops carry over, and the old one stays in /r…[6G[Bcode-[0;1mre[0;38;2;168;168;168mview (review)[33G3 f[0;1mre[0;38;2;168;168;168me /ultrareview · [55GReview the current diff or a PR for bugs[6G[Bdeep-[0;1mre[0;38;2;168;168;168msearch     [33G[dynamic workflow] Deep [0;1mre[0;38;2;168;168;168msearch harness — [76Gfan-out web searches, fetch sources, adver…[6G[Bsecurity-[0;1mre[0;38;2;168;168;168mview    [34Gomplete a security [0;1mre[0;38;2;168;168;168mview of the pending changes on the current branch[7G[B26[m[6G[17A[?25h[?2026l[?2026h[?25l[18B[6G[18As[8G[2B[38;2;177;185;249;1ms[22mume[33G[1mRes[22mume a previous session[m[K[8G[B[1ms[0;38;2;168;168;168mtart[35G[0;1ms[0;38;2;168;168;168mtart Claude Code and keep this session[6G[Bclear ([0;1mres[0;38;2;168;168;168met)[33GStart a new session with empty context; loops carry over, and the old one stays in
+           [33G/[0;1mres[0;38;2;168;168;168mum[40G[m[K[6G[B[38;2;168;168;168mdeep-[0;1mres[0;38;2;168;168;168mearch[33G[dynamic workflow] Deep [0;1mres[0;38;2;168;168;168mearch harness — [76Gfan-out web searches, fetch sources,
+   [12X[33G                   adversarially verify claims, synthesize a cited report.[6G[Bworkflow-authoring         Load the reference for writing Workflow tool scripts[6G[Bbatch        [33GPlan a large change; background agents each open a PR[m[K[6G[B[38;2;168;168;168meval-builder [33GMeasure how well /code-review and Approvals classifiers work on this repo[6G[Bsubtask       [33GSend a subagent off with your full context; its [0;1mres[0;38;2;168;168;168mult comes back here[6G[Bcopy          [35Gpy the last [0;1mres[0;38;2;168;168;168mponse to clipboard (/copy 2 for the one before)[6G[Bfocus        [33GToggle focus view: just your prompt, summary, and [0;1mres[0;38;2;168;168;168mponse[m[K[6G[B[38;2;168;168;168mrewind              [33G[0;1mRes[0;38;2;168;168;168mtore earlier code, conversation, or both[m[K[6G[B[38;2;168;168;168mteleport     [33G[0;1mRes[0;38;2;168;168;168mume a cloud session here[m[K
+[K
+[K[7G[17A[?25h[?2026l[?2026h[18B[7G[18Au[9G[2B[38;2;177;185;249;1mu[36Gu[6G[B[0;38;2;168;168;168mdeep-research[33G[dynamic workflow] Deep research harness — [76Gfan-out web searches, fetch sources,
+                  [33G                   adversarially verify claims, synthesize a cited report.[m[K
+    [38;2;168;168;168m/restart[33GRestart Claude Code and keep this session[6G[Bclear        [33GStart a new session with empty context; loops carry over, and the old one stays in[33G[B/[0;1mresu[0;38;2;168;168;168mme[m[K[6G[2B[38;2;168;168;168meval-builder[33GMeasure how well /code-review and Approvals classifiers work on this repo[6G[Bsubtask     [33GSend a subagent off with your full context; its [0;1mresu[0;38;2;168;168;168mlt comes back here[m[K[6G[B[38;2;168;168;168mteleport[33G[0;1mResu[0;38;2;168;168;168mme a cloud session here[m[K
+[K
+[K
+[K
+[K[8G[15A[?25h[?2026l[?2026h[18B[8G[18Am[10G[2B[38;2;177;185;249;1mm[37Gm[6G[B[0;38;2;168;168;168mworkflow-authoring[33GLoad the reference for writing Workflow tool scripts[m[K
+    [38;2;168;168;168m/clear[33GStart a new session with empty context; loops carry over, and the old one stays in
+            [33G/[0;1mresum[0;38;2;168;168;168me[m[K[6G[B[38;2;168;168;168mteleport[33G[0;1mResum[0;38;2;168;168;168me a cloud session here[m[K
+[K
+[K
+[K
+[K
+[K[9G[11A[?25h[?2026l[?2026h[18B[3G[18A[38;2;177;185;249m/resume[11G[2B[1me[38Ge[3B[39me[38G[Be[m[10G[6A[?25h[?2026l[?2026h[?25l[18B[K[19A[48;2;50;50;50;38;2;168;168;168m❯ [38;2;255;255;255m/resume[39m                                                                                                               
+[m[K
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  [1mResume session[m[K
+[K
+  [38;2;255;255;255m· [5G[mLoading sessions…[K
+[K
+  [38;2;168;168;168mesc to close[m[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K[10A[?2026l[?2026h[K[18G[5A[38;2;168;168;168;1m(1 of 8)
+
+  [22m⌕ [5Gtype to search[m[K
+
+[K
+  [38;2;177;185;249m❯ [5Ghello.txt plan[m
+    [38;2;168;168;168m56 seconds ago · [22GHEAD · [29G356.4KB[m
+
+    AskUserQuestion proceed prompt
+    [38;2;168;168;168m1 minute ago · [20GHEAD · [27G280.5KB[m
+
+    Big.md file generation
+    [38;2;168;168;168m5 minutes ago · [21GHEAD · [28G320.2KB[m
+
+    Big.md file generation
+    [38;2;168;168;168m10 minutes ago · [22GHEAD · [29G322.8KB[m
+
+    Release notes skill
+    [38;2;168;168;168m13 minutes ago · [22GHEAD · [29G528.5KB[m
+
+  [38;2;168;168;168m↓ [5G[mRec-srv ask_proceed tool
+    [38;2;168;168;168m17 minutes ago · [22GHEAD · [29G349.8KB[m
+
+  [38;2;168;168;168mspace to preview · [22Genter to resume · [40Gctrl+a to show all projects · [70Gctrl+r to rename · [89Gctrl+e to archive · [109Gesc to[m
+  [38;2;168;168;168mclose[m
+[3G[20A[?2026l[?2026h[20B[75G[2A[38;2;168;168;168mb to only show current branch · [107Gctrl+r to
+  rename · [12Gctrl+e to archive · [32Gesc to close[m[3G[19A[?2026l[?2026h[20B[22A    [38;2;168;168;168mproj[m[3G[2B[?2026l[?2026h[20B[K[2G[28A[48;2;50;50;50m [11G[m[K
+  [38;2;168;168;168m⎿ [5G [mResume [13Gcancelled
+[K
+[38;2;136;136;136m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[m❯ 
+[38;2;136;136;136m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  [38;2;168;168;168m⏸ [5Gmanual mode on · [22G? for shortcuts
+[m[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K[3G[23A[?25h[?2026l[?2026h[?25l[3B[K[3G[3A/
+
+  [38;2;177;185;249m❯ [5G/debug                      Turn on debug logging and investigate problems
+    [38;2;168;168;168m/claude-api[33GBuild and debug apps that use the Claude API[m
+    [38;2;168;168;168m/computer-use[33GLet Claude work in the apps on your Mac[m
+    [38;2;168;168;168m/workflow-authoring[33GLoad the reference for writing Workflow tool scripts[m
+    [38;2;168;168;168m/ship[33GOpen a pull request if there is none (on GitHub), review your change, then watch it[m
+    [38;2;168;168;168m/access[33GView the verification programs your account is in[m
+    [38;2;168;168;168m/add-dir[33GAdd a working directory[m
+    [38;2;168;168;168m/advisor[33GLet Claude consult a stronger model at key moments[m
+    [38;2;168;168;168m/artifacts[33GBrowse your published and shared artifacts[m
+    [38;2;168;168;168m/auto-mode-setup[33GTeach auto mode about your environment[m
+    [38;2;168;168;168m/autocompact[33GSet how full the context gets before auto-summarizing[m
+    [38;2;168;168;168m/autofix-pr[33GMonitor and autofix any issues with the current PR[m
+    [38;2;168;168;168m/background[33GSend this session to the background and free the terminal[m
+    [38;2;168;168;168m/branch[33GCreate a branch of the current conversation at this point[m
+    [38;2;168;168;168m/btw[33GAsk a side question without interrupting Claude[m
+    [38;2;168;168;168m↓ [7G101 more[m
+[4G[18A[?25h[?2026l[?2026h[?25l[18B[4G[18Am[6G[2B[38;2;177;185;249;1mm[22mcp  [33G[1mM[22manage MCP servers[m[K[6G[B[1mm[0;38;2;168;168;168model     [33GSwitch [0;1mm[0;38;2;168;168;168model (currently Haiku 5.5)[m[K[6G[B[1mm[0;38;2;168;168;168memory      [33GEdit CLAUDE.[0;1mm[0;38;2;168;168;168md files and memory settings[6G[B[0;1mm[8G[0;38;2;168;168;168mbile[12X[33GShow QR code to download the Claude [0;1mm[71G[0;38;2;168;168;168mbile app[m[K[7G[B[38;2;168;168;168mnow[33GTurn the snow off or on[m[K[6G[B[38;2;168;168;168mplugin ([0;1mm[0;38;2;168;168;168marketplace)[33G[0;1mM[0;38;2;168;168;168manage Claude Code plugins[m[K[6G[B[38;2;168;168;168mco[0;1mm[0;38;2;168;168;168mputer-use[33GLet Claude work in the apps on your [0;1mM[0;38;2;168;168;168mac[7G[Buto-[0;1mm[0;38;2;168;168;168mode-setup[33GTeach auto [0;1mm[46G[0;38;2;168;168;168mde about your environmen[71G[m[K[6G[B[38;2;168;168;168mre[0;1mm[0;38;2;168;168;168mote-env[33GChoose the default environ[0;1mm[0;38;2;168;168;168ment for cloud agents[6G[Bre[0;1mm[10G[0;38;2;168;168;168mte-control [33GControl this session fro[0;1mm [0;38;2;168;168;168myour phone or claude.ai/code[6G[Bfewer-per[0;1mm[0;38;2;168;168;168mission-prompts   Pre-approve safe read-only co[0;1mm[0;38;2;168;168;168mmands based on your usage[6G[Bter[0;1mm[0;38;2;168;168;168minal-setup[33GCheck ter[0;1mm[0;38;2;168;168;168minal setup (Shift+Enter already works in Ghostty)[6G[Btea[0;1mm[0;38;2;168;168;168m-onboarding[33GHelp tea[0;1mm[0;38;2;168;168;168mmates ramp on Claude Code with a guide from your usage[6G[Brena[0;1mm[0;38;2;168;168;168me[33GRena[0;1mm[40G[0;38;2;168;168;168mthe current conversation[m[K[6G[B[38;2;168;168;168mi[0;1mm[0;38;2;168;168;168mport[33GI[0;1mm[0;38;2;168;168;168mport config from another AI coding agent[m[K[7G[B[38;2;168;168;168m36 more[m[K[5G[17A[?25h[?2026l[?2026h[?25l[18B[5G[18Ae[7G[2B[38;2;177;185;249;1me[22mmory[33GEdit CLAUDE.md files and [1mme[22mmory settings[6G[B[38;2;168;168;168msnow [33GTurn the snow off or on[m[K[6G[B[38;2;168;168;168mrena[0;1mme[33G[0;38;2;168;168;168mRena[0;1mme [0;38;2;168;168;168mthe current conversation[m[K[6G[B[38;2;168;168;168mthe[0;1mme [33G[0;38;2;168;168;168mChange the the[0;1mme[m[K[6G[B[38;2;168;168;168mchro[0;1mme[33G[0;38;2;168;168;168mOpen Claude in Chro[0;1mme [0;38;2;168;168;168msettings[6G[Bresu[0;1mme[14X[33G[0;38;2;168;168;168mResu[0;1mme [0;38;2;168;168;168ma previous sessio[58G[m[K[6G[B[38;2;168;168;168mdataviz     [33GChart and dashboard design guidance[m[K[6G[B[38;2;168;168;168mship[11X[33GOpen a pull request if there is none (on GitHub), review your change, then watch it[6G[Bupdate-config[35Gange settings: hooks, permissions, environ[0;1mme[0;38;2;168;168;168mnt variables[6G[Bsteward       [33GWatch your open pull request in this session and fix what co[0;1mme[0;38;2;168;168;168ms up[6G[Bclaude-api[14X[33GBuild and debug apps that use the Claude API[m[K[6G[B[38;2;168;168;168mcode-review   [33G3 free /ultrareview · [55GReview the current diff or a PR for bugs[6G[Bclaude-approvals[33GEdit, explain, or tune a Claude Approvals policy file or classifier[6G[Blist-agents[33GList subagents, teammates, and other Claude sessions you can [0;1mme[0;38;2;168;168;168mssage
+[m[K
+[K[6G[17A[?25h[?2026l[?2026h[18B[6G[18Am[8G[2B[38;2;177;185;249;1mm[60Gm[6G[B[0;38;2;168;168;168mupdate-config[33GChange settings: hooks, permissions, environment variables[6G[Bclaude-api[33GBuild and debug apps that use the Claude API
+[m[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K[7G[15A[?25h[?2026l[?2026h[18B[7G[18Ao[9G[2B[38;2;177;185;249;1mo[61Go[6G[B[0;38;2;168;168;168mremote-env   [35Goose the default environment for cloud agents[m[K[6G[B[38;2;168;168;168mremote-control[33GControl this session from your phone or claude.ai/code
+    /update-config[33GChange settings: hooks, permissions, environment variables
+    /claude-api[33GBuild and debug apps that use the Claude API[m[8G[6A[?25h[?2026l[?2026h[18B[8G[18Ar[10G[2B[38;2;177;185;249;1mr[62Gr[6G[B[0;38;2;168;168;168mupdate-config[35Gange settings: hooks, permissions, environment variables[6G[Bclaude-api    [33GBuild and debug apps that use the Claude API[m[K
+[K
+[K[9G[6A[?25h[?2026l[?2026h[18B[3G[18A[38;2;177;185;249m/memory[11G[2B[1my[63Gy[m[10G[2A[?25h[?2026l]0;◐ Ready word reply]9;4;3;[?2026h[?25l[18B[K[19A[48;2;50;50;50;38;2;168;168;168m❯ [38;2;255;255;255m/memory[39m                                                                                                               
+[m[K
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  [1mMemory[m[K
+[K
+  [38;2;255;255;255m· [5G[mLoading memory files…[K
+
+  [38;2;168;168;168mLearn more: ]8;id=1qzeytb;https://code.claude.com/docs/en/memoryhttps://code.claude.com/docs/en/memory]8;;[3G[2Besc to close
+[m[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K[8A[?2026l]0;✳ Ready word reply]9;4;0;[?2026h[K[5A  [38;2;168;168;168m❯ [5G[mAuto-memory  [38;2;168;168;168mon[m[K
+    [38;2;168;168;168mthis session doesn't read user settings
+[m[K
+  [38;2;177;185;249m❯ [5GUser instructions[28G[38;2;168;168;168mSaved in ~/.claude/CLAUDE.md
+    [mProject instructions   [38;2;168;168;168mSaved in ./CLAUDE.md
+    [mOpen auto-memory folder
+
+  [38;2;168;168;168mLearn more: ]8;id=1qzeytb;https://code.claude.com/docs/en/memoryhttps://code.claude.com/docs/en/memory]8;;[m
+
+  [38;2;168;168;168m↑/↓ to navigate · enter to select · esc to close[m
+[3G[7A[?2026l[?2026h[7B[K[2G[15A[48;2;50;50;50m [11G[m[K
+  [38;2;168;168;168m⎿ [5G [mClosed [13Gmemory
+[K
+[38;2;136;136;136m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[m❯ 
+[38;2;136;136;136m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  [38;2;168;168;168m⏸ [5Gmanual mode on · [22G? for shortcut[37G[m[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K[3G[10A[?25h[?2026l[?2026h[?25l[3B[K[3G[3A/
+
+  [38;2;177;185;249m❯ [5G/debug                      Turn on debug logging and investigate problems
+    [38;2;168;168;168m/claude-api[33GBuild and debug apps that use the Claude API[m
+    [38;2;168;168;168m/computer-use[33GLet Claude work in the apps on your Mac[m
+    [38;2;168;168;168m/workflow-authoring[33GLoad the reference for writing Workflow tool scripts[m
+    [38;2;168;168;168m/ship[33GOpen a pull request if there is none (on GitHub), review your change, then watch it[m
+    [38;2;168;168;168m/access[33GView the verification programs your account is in[m
+    [38;2;168;168;168m/add-dir[33GAdd a working directory[m
+    [38;2;168;168;168m/advisor[33GLet Claude consult a stronger model at key moments[m
+    [38;2;168;168;168m/artifacts[33GBrowse your published and shared artifacts[m
+    [38;2;168;168;168m/auto-mode-setup[33GTeach auto mode about your environment[m
+    [38;2;168;168;168m/autocompact[33GSet how full the context gets before auto-summarizing[m
+    [38;2;168;168;168m/autofix-pr[33GMonitor and autofix any issues with the current PR[m
+    [38;2;168;168;168m/background[33GSend this session to the background and free the terminal[m
+    [38;2;168;168;168m/branch[33GCreate a branch of the current conversation at this point[m
+    [38;2;168;168;168m/btw[33GAsk a side question without interrupting Claude[m
+    [38;2;168;168;168m↓ [7G101 more[m
+[4G[18A[?25h[?2026l[?2026h[?25l[18B[4G[18As[6G[2B[38;2;177;185;249;1ms[22mhip [33GOpen a pull reque[1ms[22mt if there is none (on GitHub), review your change, then watch it[6G[B[0;1ms[0;38;2;168;168;168mnow      [33GTurn the [0;1ms[0;38;2;168;168;168mnow off or on[m[K[6G[B[1ms[0;38;2;168;168;168mlides      [33GMake a new [0;1mS[0;38;2;168;168;168mlides deck artifact from a brief[6G[B[0;1ms[0;38;2;168;168;168mkills[12X[34Gi[0;1ms[0;38;2;168;168;168mt available skills[m[K[6G[B[1ms[0;38;2;168;168;168mtatus[33G[0;1mS[0;38;2;168;168;168mhow version, account, model, MCP servers, and setup warnings[m[K[6G[B[1ms[0;38;2;168;168;168mteward (ship:steward)[33GWatch your open pull reque[0;1ms[0;38;2;168;168;168mt in this session and fix what comes up[6G[B[0;1ms[0;38;2;168;168;168mubtask[33G[0;1mS[0;38;2;168;168;168mend a subagent off with your full context; its result comes back here[6G[B[0;1ms[0;38;2;168;168;168mandbox[33G◯ [35G[0;1ms[0;38;2;168;168;168mandbox disabled (⏎ to [58Gconfigure)[m[K[6G[B[1ms[0;38;2;168;168;168mchedule [33GCreate and manage [0;1ms[0;38;2;168;168;168mcheduled tasks that run in the cloud[6G[B[0;1ms[0;38;2;168;168;168mimplify       [33GClean up the changed code without changing behavior[6G[B[0;1ms[0;38;2;168;168;168mtickers   [33GCheck Claude Code [0;1ms[0;38;2;168;168;168mticker availability[m[K[6G[B[1ms[0;38;2;168;168;168mtatusline[33G[0;1mS[0;38;2;168;168;168met up the status line[m[K[6G[B[1ms[0;38;2;168;168;168mkill-doctor[33G[0;1mS[0;38;2;168;168;168mhow which loaded skills are unuse[73Gcosting context[m[K[6G[B[1ms[0;38;2;168;168;168mecurity-review[34Gomplete a [0;1ms[0;38;2;168;168;168mecurity review of the pending changes on the current branch[6G[B[0;1ms[0;38;2;168;168;168mend-to-project[33G[0;1mS[0;38;2;168;168;168mend this session's work to a Claude Project[m[K[7G[B[38;2;168;168;168m84 more[m[K[5G[17A[?25h[?2026l[?2026h[?25l[18B[5G[18At[7G[2B[38;2;177;185;249;1mt[22matus[33GShow version, account, model, MCP servers, and setup warnings[m[K[7G[B[1mt[0;38;2;168;168;168meward[33GWatch your open pull reque[0;1mst [0;38;2;168;168;168min this session and fix what comes up[7G[B[0;1mt[9G[0;38;2;168;168;168mckers[33GCheck Claude Code [0;1mst[0;38;2;168;168;168micker availability[m[K[7G[B[1mt[0;38;2;168;168;168matusline[33GSet up the [0;1mst[0;38;2;168;168;168matus line[6G[Busage ([0;1mst[0;38;2;168;168;168mats)[33GShow session co[0;1mst[0;38;2;168;168;168m, plan usage, and activity stats[m[K[6G[B[38;2;168;168;168min[0;1mst[11G[0;38;2;168;168;168mll-github-app    [33GSet up Claude GitHub Actions for a repository[m[K[6G[B[38;2;168;168;168min[0;1mst[11G[0;38;2;168;168;168mll-slack-app[33GIn[0;1mst[0;38;2;168;168;168mall the Claude Slack app[m[K[6G[B[38;2;168;168;168mli[0;1mst[0;38;2;168;168;168m-agents[33GLi[36G[0;1mt [0;38;2;168;168;168msubagents, teammates, and other Claude sessions you can message[6G[Boutput-[0;1mst[0;38;2;168;168;168myle[33GLi[0;1mst [0;38;2;168;168;168moutput styles or switch to one[m[K[6G[B[38;2;168;168;168mfa[0;1mst    [33G[0;38;2;168;168;168mToggle fa[0;1mst [0;38;2;168;168;168mmode (Opus 5.5)[m[K[6G[B[38;2;168;168;168mre[0;1mst[0;38;2;168;168;168mart [33GRe[0;1mst[0;38;2;168;168;168mart Claude Code and keep this session[6G[Bclaude-api[33GBuild and debug apps that use the Claude API[6G[Bcode-review [33G3 free /ultrareview · [55GReview the current diff or a PR for bugs[6G[Bplugin-authoring[33GWrite a mod: a live pane, view or behaviour change in Claude Code[m[K[6G[B[38;2;168;168;168mdoctor         [33GHealth-check your setup and fix issues: in[0;1mst[0;38;2;168;168;168mallation, unused extensions, duplicated o…[7G[B11[m[6G[17A[?25h[?2026l[?2026h[?25l[18B[6G[18Aa[8G[2B[38;2;177;185;249;1ma[8G[B[39ma[0;38;2;168;168;168mtusline[33GSet up the [0;1msta[0;38;2;168;168;168mtus line[m[K[6G[B[38;2;168;168;168musage ([0;1msta[0;38;2;168;168;168mts)[33GShow session cost, plan usage, and activity [0;1msta[0;38;2;168;168;168mts[6G[Bin[0;1msta[0;38;2;168;168;168mll-github-app[40GClaude GitHub Actions for a repository[6G[Bin[0;1msta[0;38;2;168;168;168mll-slack-app[33GIn[0;1msta[0;38;2;168;168;168mll the Claude Slack app[m[K[6G[B[38;2;168;168;168mre[10G[0;1ma[0;38;2;168;168;168mrt[11X[33GRe[0;1msta[0;38;2;168;168;168mrt Claude Code and keep this session[m[K[6G[B[38;2;168;168;168mplugin-authoring [33GWrite a mod: a live pane, view or behaviour change in Claude Code[6G[Bdoctor     [33GHealth-check your setup and fix issues: in[0;1msta[0;38;2;168;168;168mllation, unused extensions, duplicated o…[6G[Bclear       [33G[0;1mSta[0;38;2;168;168;168mrt a new session with empty context; loops carry over, and the old one stays in /r…[6G[Bclaude-api[33GBuild and debug apps that use the Claude API[6G[Bdataviz[33GChart and dashboard design guidance[m[K[7G[B[38;2;168;168;168mode-review[33G3 free /ultrareview · [55GReview the current diff or a PR for bugs[6G[Brun        [33GLaunch this project’s [55Gapp to see your change working[m[K[6G[B[38;2;168;168;168mschedule        [33GCreate and manage scheduled tasks that run in the cloud[m[K[6G[B[38;2;168;168;168mide   [33GManage IDE integrations[61Gshow [0;1msta[0;38;2;168;168;168mtus[m[K
+    [38;2;168;168;168m/ultrareview[33G3 free left · [47G[0;1mSta[0;38;2;168;168;168mrt a cloud agent that finds and verifies bugs in your branch (~5-15 …[m[7G[17A[?25h[?2026l[?2026h[18B[7G[18At[9G[2B[38;2;177;185;249;1mt[9G[B[39mt[47Gt[16G[Bt[80Gt[16G[Bt[8G[B[0;38;2;168;168;168msta[35Gsta[12G[B[0;1mt[35G[0;38;2;168;168;168msta[6G[Bdataviz         [33GChart and dashboard design guidance[m[K[6G[B[38;2;168;168;168mplugin-authoring[33GWrite a mod: a live pane, view or behaviour change in Claude Cod[98G[m[K[6G[B[38;2;168;168;168mide  [33GManage IDE integrations and show [0;1mstat[0;38;2;168;168;168mus[m[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K[8G[17A[?25h[?2026l[?2026h[18B[8G[18Au[10G[2B[38;2;177;185;249;1mu[10G[B[39mu[48Gu[12G[B       [77G[0;38;2;168;168;168mstat[6G[Bplugin-authoring  [33GWrite a mod: a live pane, view or behaviour change in Claude Code[7G[Bde[14X[33GManage IDE integrations and show [0;1mstatu[0;38;2;168;168;168ms
+[m[K
+[K
+[K
+[K[9G[10A[?25h[?2026l[?2026h[18B[3G[18A[38;2;177;185;249m/status[11G[2B[1ms[11G[B[39ms[49Gs[71G[3Bs[m[10G[6A[?25h[?2026l[?2026h[?25l[18B[K[19A[48;2;50;50;50;38;2;168;168;168m❯ [38;2;255;255;255m/status[39m                                                                                                               
+[m[K
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  [1mSettings [48;2;177;185;249;38;2;0;0;0m Status [22G[mConfig   Usage   Stats[K
+[K
+  [38;2;168;168;168mVersion:[22G[m2.1.355[K
+  [38;2;168;168;168mSession name:      [mReady word reply[K
+  [38;2;168;168;168mSession ID:[22G[md03fa687-2a4d-42fd-885c-159ce1aae097[K
+  [38;2;168;168;168mSession kind:[22G[minteractive
+  [38;2;168;168;168mPeer address:[22G[muds:/tmp/cc-socks/83754.sock
+  [38;2;168;168;168mcwd:[22G[m/tmp/cowork-fixtures/claude-code-2.1.355/screens/xxxxxxxxxxxxxxxxxxxxx/proj
+  [38;2;168;168;168mLogin method:[22G[mClaude Ultra account
+  [38;2;168;168;168mOrganization:[22G[mperson.name@example.test's Organization
+  [38;2;168;168;168mEmail:[22G[mperson.name@example.test
+  [38;2;168;168;168mCloud sessions:    [mNot set up · [35G/web-setup to connect GitHub
+
+  [38;2;168;168;168mModel:[22G[mhaiku (claude-haiku-5-5) · [49Gclaude-sonnet-5-6 in plan mode
+  [38;2;168;168;168mMCP servers:[22G[38;2;78;186;101m4 connected[m, [38;2;168;168;168m1 disabled · [48G/mcp
+  Setting sources:   [mShared project settings
+  [38;2;168;168;168mAuto mode server:  [mDisabled
+
+  [38;2;168;168;168m←/→ to switch · esc to close[m
+
+
+
+
+
+[13G[24A[?2026l[?2026h[24B[K[2G[27A[48;2;50;50;50m [11G[m[K
+  [38;2;168;168;168m⎿ [5G [mSettings [15Gdialog dismissed
+[K
+[38;2;136;136;136m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[m❯ 
+[38;2;136;136;136m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  [38;2;168;168;168m⏸ [5Gmanual mode on · [22G? for shortcuts[m[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K[3G[22A[?25h[?2026l[?2026h[?25l[3B[K[3G[3A/
+
+  [38;2;177;185;249m❯ [5G/debug                      Turn on debug logging and investigate problems
+    [38;2;168;168;168m/claude-api[33GBuild and debug apps that use the Claude API[m
+    [38;2;168;168;168m/computer-use[33GLet Claude work in the apps on your Mac[m
+    [38;2;168;168;168m/workflow-authoring[33GLoad the reference for writing Workflow tool scripts[m
+    [38;2;168;168;168m/ship[33GOpen a pull request if there is none (on GitHub), review your change, then watch it[m
+    [38;2;168;168;168m/access[33GView the verification programs your account is in[m
+    [38;2;168;168;168m/add-dir[33GAdd a working directory[m
+    [38;2;168;168;168m/advisor[33GLet Claude consult a stronger model at key moments[m
+    [38;2;168;168;168m/artifacts[33GBrowse your published and shared artifacts[m
+    [38;2;168;168;168m/auto-mode-setup[33GTeach auto mode about your environment[m
+    [38;2;168;168;168m/autocompact[33GSet how full the context gets before auto-summarizing[m
+    [38;2;168;168;168m/autofix-pr[33GMonitor and autofix any issues with the current PR[m
+    [38;2;168;168;168m/background[33GSend this session to the background and free the terminal[m
+    [38;2;168;168;168m/branch[33GCreate a branch of the current conversation at this point[m
+    [38;2;168;168;168m/btw[33GAsk a side question without interrupting Claude[m
+    [38;2;168;168;168m↓ [7G101 more[m
+[4G[18A[?25h[?2026l[?2026h[?25l[18B[4G[18Ad[6G[2B[38;2;177;185;249;1md[22miff [34Goggle the [1md[22miff panel showing uncommitted changes[6G[B[0;1md[0;38;2;168;168;168mebug     [33GTurn on [0;1md[0;38;2;168;168;168mebug logging and investigate problems[6G[B[0;1md[0;38;2;168;168;168mesign      [33GMake a new [0;1mD[0;38;2;168;168;168mesign artifact from a brief[6G[B[0;1md[8G[0;38;2;168;168;168mctor[12X[33GHealth-check your setup an[0;1md [0;38;2;168;168;168mfix issues: installation, unused extensions, duplicated o…[6G[B[0;1md[0;38;2;168;168;168mataviz[33GChart an[0;1md [0;38;2;168;168;168mdashboard design guidance[m[K[6G[B[1md[0;38;2;168;168;168mesktop[33GContinue the current session in Clau[0;1md[0;38;2;168;168;168me Desktop[m[K[6G[B[1md[0;38;2;168;168;168mesign-sync[33GSync your [0;1md[0;38;2;168;168;168mesign system to Claude Design[6G[B[0;1md[0;38;2;168;168;168meep-research[33G[dynamic workflow] [0;1mD[0;38;2;168;168;168meep research harness — [76Gfan-out web searches, fetch sources, adver…[6G[Bclau[0;1md[0;38;2;168;168;168me-api[34Guil[0;1md [0;38;2;168;168;168mand debug apps that use the Claude API[6G[Bup[0;1md[0;38;2;168;168;168mate-config  [33GChange settings: hooks, permissions, environment variables[6G[Bco[0;1md[0;38;2;168;168;168me-review[33G3 free /ultrareview · [55GReview the current [0;1md[0;38;2;168;168;168miff or a PR for bugs[7G[B[0;1md[0;38;2;168;168;168md-dir   [33GA[0;1md[0;38;2;168;168;168md a working director[56G[m[K[6G[B[38;2;168;168;168mskill-[0;1md[0;38;2;168;168;168moctor[34Ghow which loa[0;1md[0;38;2;168;168;168med skills are unuse[73Gcosting context[m[K[6G[B[38;2;168;168;168msen[0;1md[0;38;2;168;168;168m-to-project[33GSen[0;1md [0;38;2;168;168;168mthis session's work to a Claude Project[m[K[6G[B[38;2;168;168;168mletter[33GOpen your letter from the Clau[0;1md[65G [0;38;2;168;168;168mCode team[m[K[7G[B[38;2;168;168;168m37 more[m[K[5G[17A[?25h[?2026l[?2026h[?25l[18B[5G[18Ao[7G[2B[38;2;177;185;249;1mo[22mctor[33GHealth-check your setup and fix issues: installation, unused extensions, duplicated or
+          [33Gbloated memory files, slow hooks, updates, permissions[6G[B[38;2;168;168;168mskill-[0;1mdo[0;38;2;168;168;168mctor[33GShow which loaded skills are unused and costing context[6G[Brewind[33GRestore earlier code, conversation, or both[m[K[6G[B[38;2;168;168;168mverify [33GTry your change and report if it works[6G[Bclaude-api[33GBuild and debug apps that use the Claude API[m[K[6G[B[38;2;168;168;168mdataviz    [33GChart and dashboard design guidance[m[K[6G[B[38;2;168;168;168mworkflow-authoring[33GLoad the reference for writing Workflow tool scripts[m[K[6G[B[38;2;168;168;168mup[0;1md[0;38;2;168;168;168mate-c[0;1mo[0;38;2;168;168;168mnfig[33GChange settings: hooks, permissions, environment variables[6G[Bsimplify     [34Glean up the changed code without changing behavior[m[K[6G[B[38;2;168;168;168minit       [33GInitialize a new CLAUDE.md file with codebase [0;1mdo[0;38;2;168;168;168mcumentation[m[K[6G[B[38;2;168;168;168mmobile [33GShow QR code to [0;1mdo[0;38;2;168;168;168mwnload the Claude mobile app[6G[Bultrareview [33G3 free left · [47GStart a cloud agent that finds and verifies bugs in your branch (~5-15
+   [17X[33Gmin, $5-$25 USD) · [52GRuns in a cloud session. See https://code.claude.com/[0;1mdo[0;38;2;168;168;168mcs/en/claud…
+[m[K
+[K[6G[17A[?25h[?2026l[?2026h[18B[6G[18Ac[8G[2B[38;2;177;185;249;1mc[14G[2B[39mc[6G[B[0;38;2;168;168;168mdataviz[33GChart and dashboard design guidance[m[K[6G[2B[38;2;168;168;168minit      [33GInitialize a new CLAUDE.md file with codebase [0;1mdoc[0;38;2;168;168;168mumentation[6G[Bultrareview[33G3 free left · [47GStart a cloud agent that finds and verifies bugs in your branch (~5-15
+   [20X[33Gmin, $5-$25 USD) · [52GRuns in a cloud session. See https://code.claude.com/[0;1mdoc[0;38;2;168;168;168ms/en/claud…
+[m[K
+[K
+[K
+[K
+[K
+[K[7G[15A[?25h[?2026l[?2026h[18B[7G[18At[9G[2B[38;2;177;185;249;1mt[15G[2B[39mt
+[m[K
+[K
+[K
+[K
+[K[8G[9A[?25h[?2026l[?2026h[18B[8G[18Ao[10G[2B[38;2;177;185;249;1mo[16G[2B[39mo[m[9G[4A[?25h[?2026l[?2026h[18B[3G[18A[38;2;177;185;249m/doctor[11G[2B[1mr[17G[2B[39mr[m[10G[4A[?25h[?2026l]0;◐ Ready word reply]9;4;3;[?2026h[?25l[18B[K[19A[48;2;50;50;50;38;2;168;168;168m❯ [38;2;255;255;255m/doctor[39m                                                                                                               
+[m[K
+[38;2;215;119;87m✻ [3G[38;2;235;159;127mNe[38;2;215;119;87mwspapering…[m[K
+[K
+[38;2;136;136;136m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[38;2;168;168;168m❯ [m[K
+[38;2;136;136;136m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  [38;2;168;168;168m⏸ [5Gmanual mode on · [22Gesc to interrupt
+[m[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K[3G[13A[?25h[?2026l[?2026h[3B[6A[38;2;215;119;87m✽[4Ge[m[3G[3B[?25h[?2026l[?2026h[3B[3G[6A[38;2;215;119;87mN[m[3G[3B[?25h[?2026l[?2026h[3B[6A[38;2;215;119;87m✻[m[3G[3B[?25h[?2026l[?2026h[3B[6A[38;2;215;119;87m✶[m[3G[3B[?25h[?2026l[?2026h[3B[6A[38;2;215;119;87m✳[m[3G[3B[?25h[?2026l[?2026h[3B[6A[38;2;215;119;87m✢[m[3G[3B[?25h[?2026l]0;◑ Ready word reply[?2026h[3B[6A[38;2;215;119;87m·[m[3G[3B[?25h[?2026l[?2026h[3B[6A[38;2;215;119;87m✢[m[3G[3B[?25h[?2026l[?2026h[3B[6A[38;2;215;119;87m✳[m[3G[3B[?25h[?2026l[?2026h[3B[6A[38;2;215;119;87m✶[m[3G[3B[?25h[?2026l[?2026h[3B[6A[38;2;215;119;87m✻[m[3G[3B[?25h[?2026l]0;◐ Ready word reply[?2026h[3B[6A[38;2;215;119;87m✽[m[3G[3B[?25h[?2026l[?2026h[3B[6A[38;2;215;119;87m✻[m[3G[3B[?25h[?2026l[?2026h[3B[6A[38;2;215;119;87m✶[m[3G[3B[?25h[?2026l[?2026h[3B[6A[38;2;215;119;87m✳[m[3G[3B[?25h[?2026l[?2026h[3B[6A[38;2;215;119;87m✢[m[3G[3B[?25h[?2026l]0;◑ Ready word reply[?2026h[3B[6A[38;2;215;119;87m·[m[3G[3B[?25h[?2026l[?2026h[3B[6A[38;2;215;119;87m✢[m[3G[3B[?25h[?2026l[?2026h[3B[6A[38;2;215;119;87m✳[m[3G[3B[?25h[?2026l[?2026h[3B[6A[38;2;215;119;87m✶[m[3G[3B[?25h[?2026l]0;◐ Ready word reply[?2026h[3B[6A[38;2;215;119;87m✻[15G[38;2;235;159;127m…[m[3G[3B[?25h[?2026l[?2026h[3B[6A[38;2;215;119;87m✽[14G[38;2;235;159;127mg[m[3G[3B[?25h[?2026l[?2026h[3B[K[8A[38;2;136;136;136m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[m❯ 
+[38;2;136;136;136m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  [38;2;168;168;168m⏸ [5Gmanual mode on · [22G? for shortcuts
+[m[K
+[K
+[K
+[K[3G[6A[?25h[?2026l]0;✳ Ready word reply]9;4;0;[?2026h[?25l[3B[K[3G[3A/
+
+  [38;2;177;185;249m❯ [5G/debug                      Turn on debug logging and investigate problems
+    [38;2;168;168;168m/claude-api[33GBuild and debug apps that use the Claude API[m
+    [38;2;168;168;168m/computer-use[33GLet Claude work in the apps on your Mac[m
+    [38;2;168;168;168m/workflow-authoring[33GLoad the reference for writing Workflow tool scripts[m
+    [38;2;168;168;168m/ship[33GOpen a pull request if there is none (on GitHub), review your change, then watch it[m
+    [38;2;168;168;168m/access[33GView the verification programs your account is in[m
+    [38;2;168;168;168m/add-dir[33GAdd a working directory[m
+    [38;2;168;168;168m/advisor[33GLet Claude consult a stronger model at key moments[m
+    [38;2;168;168;168m/artifacts[33GBrowse your published and shared artifacts[m
+    [38;2;168;168;168m/auto-mode-setup[33GTeach auto mode about your environment[m
+    [38;2;168;168;168m/autocompact[33GSet how full the context gets before auto-summarizing[m
+    [38;2;168;168;168m/autofix-pr[33GMonitor and autofix any issues with the current PR[m
+    [38;2;168;168;168m/background[33GSend this session to the background and free the terminal[m
+    [38;2;168;168;168m/branch[33GCreate a branch of the current conversation at this point[m
+    [38;2;168;168;168m/btw[33GAsk a side question without interrupting Claude[m
+    [38;2;168;168;168m↓ [7G101 more[m
+[4G[18A[?25h[?2026l[?2026h[?25l[18B[4G[18Ap[6G[2B[38;2;177;185;249;1mp[22mlan [41G[1mp[22mlan mode or view the plan[m[K[6G[B[1mp[8G[0;38;2;168;168;168mugin (plugins)[33GManage Claude Code [0;1mp[0;38;2;168;168;168mlugins[m[K[6G[B[1mp[8G[0;38;2;168;168;168mwerup     [35Garn Claude Code features in short lessons[6G[B[0;1mp[0;38;2;168;168;168mermissions       [33GManage allow and deny tool [0;1mp[0;38;2;168;168;168mermission rules[m[K[6G[B[1mp[0;38;2;168;168;168mlugin-authoring[33GWrite a mod: a live [0;1mp[0;38;2;168;168;168mane, view or behaviour change in Claude Code[m[K[6G[B[1mp[0;38;2;168;168;168mrivacy-settings[38Gand u[0;1mp[0;38;2;168;168;168mdate your privacy settings[m[K[6G[B[38;2;168;168;168mlist-agents ([0;1mp[0;38;2;168;168;168meers)[33GList subagents, teammates, and other Claude sessions you can message[6G[Bloo[0;1mp [0;38;2;168;168;168m(proactive)[33GRe[0;1mp[0;38;2;168;168;168meat a prompt or command on an interval (e.g. /loop 5m /foo)[6G[Bclaude-a[0;1mp[0;38;2;168;168;168mi[34Guild and debug a[0;1mp[0;38;2;168;168;168mps that use the Claude API[6G[Bcom[0;1mp[0;38;2;168;168;168muter-use   [33GLet Claude work in the a[0;1mp[0;38;2;168;168;168mps on your Mac[6G[Bshi[0;1mp       [33G[0;38;2;168;168;168mO[0;1mp[0;38;2;168;168;168men a pull request if there is none (on GitHub), review your change, then watch it[6G[Bu[0;1mp[0;38;2;168;168;168mdate-config[33GChange settings: hooks, [0;1mp[0;38;2;168;168;168mermissions, environment variables[6G[Bdee[0;1mp[0;38;2;168;168;168m-research[33G[dynamic workflow] Dee[0;1mp [0;38;2;168;168;168mresearch harness — [76Gfan-out web searches, fetch sources, adver…[6G[Bdoctor[33GHealth-check your setu[0;1mp [0;38;2;168;168;168mand fix issues: installation, unused extensions, duplicated o…[6G[Bcode-review[33G3 free /ultrareview · [55GReview the current diff or a [0;1mP[0;38;2;168;168;168mR for bugs[7G[B49 more[m[K[5G[17A[?25h[?2026l[?2026h[?25l[18B[5G[18Al[7G[2B[38;2;177;185;249;1ml[42Gl[7G[B[39ml[53Gl[7G[Bl[0;38;2;168;168;168mugin-authoring[33GWrite a mod: a live pane, view or behaviour change in Claude Code[6G[Breload-[0;1mpl[0;38;2;168;168;168mugins[33GActivate pending [0;1mpl[0;38;2;168;168;168mugin changes in the current session[6G[Bsim[0;1mpl[0;38;2;168;168;168mify        [33GClean up the changed code without changing behavior[m[K[6G[B[38;2;168;168;168mdataviz         [33GChart and dashboard design guidance[m[K[6G[B[38;2;168;168;168mclaude-api         [33GBuild and debug apps that use the Claude API[m[K[6G[B[38;2;168;168;168mdoctor          [33GHealth-check your setup and fix issues: installation, unused extensions, du[0;1mpl[0;38;2;168;168;168micated or
+   [12X[33Gbloated memory files, slow hooks, updates, permissions[8G[Bde-review [33G3 free /ultrareview · [55GReview the current diff or a PR for bugs[7G[Bteward[33GWatch your open pull request in this session and fix what comes up[m[K[6G[B[38;2;168;168;168mbatch        [33G[0;1mPl[37G [0;38;2;168;168;168ma large change; background agents each open a PR[m[K[6G[B[38;2;168;168;168mupgrade      [33GUpgrade your [0;1mpl[0;38;2;168;168;168man for higher rate limits and more Opus[m[K[6G[B[38;2;168;168;168musage [33GShow session cost, [0;1mpl[0;38;2;168;168;168man usage, and activity stats[m[K
+[K
+[K[6G[17A[?25h[?2026l[?2026h[18B[6G[18Au[8G[2B[38;2;177;185;249;1mu[22mgin (plugins)[33GManage Claude Code [1mplu[22mgins[m[K[8G[B[1mu[12G[0;38;2;168;168;168m-authoring[33GWrite a mod: a live pane, view or behaviour change in Claude Code[6G[Breload-[0;1mplu[0;38;2;168;168;168mgins  [33GActivate pending [0;1mplu[0;38;2;168;168;168mgin changes in the current session[m[K[6G[B[38;2;168;168;168mdoctor        [33GHealth-check your setup and fix issues: installation, unused extensions, duplicated or
+             [33Gbloated memory files, slow hooks, updates, permissions[6G[Bcode-review[33G3 free /ultrareview · [55GReview the current diff or a PR for bugs[6G[Bsteward   [33GWatch your open pull request in this session and fix what comes up
+[m[K
+[K
+[K
+[K
+[K
+[K
+[K[7G[15A[?25h[?2026l[?2026h[18B[7G[18Ag[9G[2B[38;2;177;185;249;1mg[55Gg[9G[B[39mg[16G[Bg[53Gg[3B[m[K
+[K[8G[8A[?25h[?2026l[?2026h[18B[8G[18Ai[10G[2B[38;2;177;185;249;1mi[56Gi[10G[B[39mi[17G[Bi[54Gi[m[9G[4A[?25h[?2026l[?2026h[18B[3G[18A[38;2;177;185;249m/plugin[11G[2B[1mn[57Gn[11G[B[39mn[18G[Bn[55Gn[m[10G[4A[?25h[?2026l[?2026h[?25l[18B[K[19A[48;2;50;50;50;38;2;168;168;168m❯ [38;2;255;255;255m/plugins[39m                                                                                                              
+[m[K
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  [1mPlugins [48;2;177;185;249;38;2;0;0;0m Discover [m  Installed   Built-in   Marketplaces   Errors   Stats
+[K
+  [38;2;255;255;255m✳ [5G[mLoading plugins…[K
+[K
+  [38;2;168;168;168m←/→ to switch · esc to close[m[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K[12G[15A[?2026l[?2026h[5B[3A  [38;2;255;255;255m✶[m[12G[2A[?2026l[?2026h[5B[3A  [38;2;255;255;255m✻[m[12G[2A[?2026l[?2026h[5B[3A  [38;2;255;255;255m✽[m[12G[2A[?2026l[?2026h[5B[3A  [38;2;255;255;255m✶[m[12G[2A[?2026l[?2026h[5B[3A  [38;2;255;255;255m✳[m[12G[2A[?2026l[?2026h[5B[3A  [38;2;255;255;255m✢[m[12G[2A[?2026l[?2026h[5B[3A  [38;2;255;255;255m·[m[12G[2A[?2026l[?2026h[5B[3A  [38;2;255;255;255m✢[m[12G[2A[?2026l[?2026h[5B[K[11G[5A[1;7m Discover [3G[2B[0;38;2;168;168;168m⌕ [5GSearch plugins…[m[K
+
+   [38;2;177;185;249;1mAll 6888 [0;38;2;168;168;168m· [15GAnthropic Directory 6806 · [42Gclaude-plugins-official 314 · [72Ggitkraken 1  (ctrl+s to filter by marketplace)
+[m
+  [38;2;177;185;249m❯ [5G[m[ ] [38;2;177;185;249mfrontend-design[62G[38;2;168;168;168mAnthropic Directory · [84G1.3M installs[m
+[9G[38;2;168;168;168mFrontend design skill for UI/UX implementation[m
+    [ ] Superpowers[62G[38;2;168;168;168mAnthropic Directory · [84G1.2M installs[m
+[9G[38;2;168;168;168mCore skills library for Claude Code: TDD, debugging, collaboration patterns, and proven techniques[m
+    [ ] code-review[62G[38;2;168;168;168mAnthropic Directory · [84G483.2K installs[m
+[9G[38;2;168;168;168mAutomated code review for pull requests using multiple specialized agents with confidence-based scoring[m
+    [ ] context7[62G[38;2;168;168;168mAnthropic Directory · [84G445.8K installs[m
+[9G[38;2;168;168;168mUpstash Context7 MCP server for up-to-date documentation lookup. Connects to Context7's hosted remote MCP ser…[m
+    [ ] skill-creator[62G[38;2;168;168;168mAnthropic Directory · [84G433.8K installs[m
+[9G[38;2;168;168;168mCreate new skills, improve existing skills, and measure skill performance. Use when users want to create a sk…[m
+    [ ] code-simplifier[62G[38;2;168;168;168mAnthropic Directory · [84G374.2K installs[m
+[9G[38;2;168;168;168mAgent that simplifies and refines code for clarity, consistency, and maintainability while preserving functio…[m
+
+    [38;2;168;168;168m↓ [7G6882 more[m
+
+  [38;2;168;168;168m↑/↓ to navigate · ←/→ to switch · space to toggle · / to search · enter to select · esc to close[m
+[3G[16A[?2026l[?2026h[16B[K[2G[25A[48;2;50;50;50m [10G 
+
+[0;38;2;136;136;136m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[m❯ [K
+[38;2;136;136;136m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  [38;2;168;168;168m⏸ [5Gmanual mode on · [22G? for shortcuts
+[m[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K[3G[21A[?25h[?2026l[?2026h[3B[3G[3A[38;2;177;185;249m/doctor  [38;2;168;168;168m[prompt-audit [<path>]][19G[2B[m[K[11G[2A[?25h[?2026l[?2026h[3B[11G[3A/[K[?25h[?2026l[?2026h[3B[12G[3Aid[2me +5[m[13G[?25h[?2026l[?2026h[3B[14G[3Ae[K[14G[?25h[?2026l[?2026h[3B[11G[3A[38;2;177;185;249m/ide[m[?25h[?2026l[?2026h[?25l[3B[K[4A[48;2;50;50;50;38;2;168;168;168m❯ [38;2;255;255;255m/doctor /ide[39m                                                                                                          
+[m[K
+[38;2;215;119;87m✻ [3G[38;2;235;159;127mO[38;2;215;119;87mrbiting…[m[K
+[K
+[38;2;136;136;136m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[m
+[38;2;168;168;168m❯ [m
+[38;2;136;136;136m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[m
+  [38;2;168;168;168m⏸ [5Gmanual mode on · [22Gesc to interrupt[m
+[3G[3A[?25h[?2026l]0;◐ Ready word reply]9;4;3;[?2026h[3B[6A[38;2;215;119;87m✶ [3GO[m[3G[3B[?25h[?2026l[?2026h[3B[6A[38;2;215;119;87m✳[m[3G[3B[?25h[?2026l[?2026h[3B[6A[38;2;215;119;87m✢[m[3G[3B[?25h[?2026l[?2026h[3B[6A[38;2;215;119;87m·[m[3G[3B[?25h[?2026l[?2026h[3B[6A[38;2;215;119;87m✢[m[3G[3B[?25h[?2026l]0;◑ Ready word reply[?2026h[3B[6A[38;2;215;119;87m✳[m[3G[3B[?25h[?2026l[?2026h[3B[6A[38;2;215;119;87m✶[m[3G[3B[?25h[?2026l[?2026h[3B[6A[38;2;215;119;87m✻[m[3G[3B[?25h[?2026l[?2026h[3B[6A[38;2;215;119;87m✽[m[3G[3B[?25h[?2026l]0;◐ Ready word reply[?2026h[3B[6A[38;2;215;119;87m✻[m[3G[3B[?25h[?2026l[?2026h[3B[6A[38;2;215;119;87m✶[m[3G[3B[?25h[?2026l[?2026h[3B[6A[38;2;215;119;87m✳[m[3G[3B[?25h[?2026l[?2026h[3B[6A[38;2;215;119;87m✢[m[3G[3B[?25h[?2026l[?2026h[3B[6A[38;2;215;119;87m·[m[3G[3B[?25h[?2026l]0;◑ Ready word reply[?2026h[3B[6A[38;2;215;119;87m✢[m[3G[3B[?25h[?2026l[?2026h[3B[6A[38;2;215;119;87m✳[m[3G[3B[?25h[?2026l[?2026h[3B[6A[38;2;215;119;87m✶[m[3G[3B[?25h[?2026l[?2026h[3B[6A[38;2;215;119;87m✻[m[3G[3B[?25h[?2026l[?2026h[3B[6A[38;2;215;119;87m✽[m[3G[3B[?25h[?2026l[?2026h[3B[11G[6A[38;2;235;159;127m…[m[3G[3B[?25h[?2026l]0;◐ Ready word reply[?2026h[3B[6A[38;2;215;119;87m✻[10G[38;2;235;159;127mg[m[3G[3B[?25h[?2026l[?2026h[3B[6A[38;2;215;119;87m✶[m[3G[3B[?25h[?2026l[?2026h[3B[K[8A[38;2;136;136;136m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[m❯ 
+[38;2;136;136;136m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  [38;2;168;168;168m⏸ [5Gmanual mode on · [22G? for shortcuts
+[m[K
+[K
+[K
+[K[3G[6A[?25h[?2026l]0;✳ Ready word reply]9;4;0;[?2026h[?25l[3B[K[3G[3A/
+
+  [38;2;177;185;249m❯ [5G/debug                      Turn on debug logging and investigate problems
+    [38;2;168;168;168m/claude-api[33GBuild and debug apps that use the Claude API[m
+    [38;2;168;168;168m/computer-use[33GLet Claude work in the apps on your Mac[m
+    [38;2;168;168;168m/workflow-authoring[33GLoad the reference for writing Workflow tool scripts[m
+    [38;2;168;168;168m/ship[33GOpen a pull request if there is none (on GitHub), review your change, then watch it[m
+    [38;2;168;168;168m/access[33GView the verification programs your account is in[m
+    [38;2;168;168;168m/add-dir[33GAdd a working directory[m
+    [38;2;168;168;168m/advisor[33GLet Claude consult a stronger model at key moments[m
+    [38;2;168;168;168m/artifacts[33GBrowse your published and shared artifacts[m
+    [38;2;168;168;168m/auto-mode-setup[33GTeach auto mode about your environment[m
+    [38;2;168;168;168m/autocompact[33GSet how full the context gets before auto-summarizing[m
+    [38;2;168;168;168m/autofix-pr[33GMonitor and autofix any issues with the current PR[m
+    [38;2;168;168;168m/background[33GSend this session to the background and free the terminal[m
+    [38;2;168;168;168m/branch[33GCreate a branch of the current conversation at this point[m
+    [38;2;168;168;168m/btw[33GAsk a side question without interrupting Claude[m
+    [38;2;168;168;168m↓ [7G101 more[m
+[4G[18A[?25h[?2026l[?2026h[?25l[18B[4G[18Ae[6G[2B[38;2;177;185;249;1me[22mxit [33G[1mE[22mxit the CLI[m[K[6G[B[1me[0;38;2;168;168;168mffort    [33GS[0;1me[0;38;2;168;168;168mt the model's effort level[m[K[6G[B[1me[0;38;2;168;168;168mxport      [33G[0;1mE[0;38;2;168;168;168mxport this session to a file or clipboard[6G[B[0;1me[0;38;2;168;168;168mval-builder      [33GM[0;1me[36G[0;38;2;168;168;168msure how well /code-review and Approvals classifiers work on this repo[6G[Bd[0;1me[0;38;2;168;168;168mbug[33GTurn on d[0;1me[0;38;2;168;168;168mbug logging and investigate problems[m[K[6G[B[38;2;168;168;168mclaud[0;1me[0;38;2;168;168;168m-api[33GBuild and d[0;1me[0;38;2;168;168;168mbug apps that use the Claude API[m[K[6G[B[38;2;168;168;168mcomput[0;1me[0;38;2;168;168;168mr-use[33GL[0;1me[0;38;2;168;168;168mt Claude work in the apps on your Mac[6G[Bupdat[0;1me[0;38;2;168;168;168m-config[33GChang[0;1me [0;38;2;168;168;168msettings: hooks, permissions, environment variables[6G[Bd[0;1me[0;38;2;168;168;168mep-research[33G[dynamic workflow] D[0;1me[0;38;2;168;168;168mep research harness — [76Gfan-out web searches, fetch sources, adver…[6G[Bdoctor         [33GH[0;1me[36G[0;38;2;168;168;168mlth-check your setup and fix issues: installation, unused extensions, duplicated o…[6G[Br[0;1me[0;38;2;168;168;168mlease-notes[33GWrit[0;1me [0;38;2;168;168;168mrelease notes for the project. Use when asked for release notes. (project)[6G[Bcod[0;1me[0;38;2;168;168;168m-review[33G3 fr[0;1me[0;38;2;168;168;168me /ultrareview · [55GReview the current diff or a PR for bugs[6G[Bloop      [33GR[0;1me[0;38;2;168;168;168mpeat a prompt or command on an interval (e.g. /loop 5m /foo)[6G[Bs[0;1me[0;38;2;168;168;168mcurity-review[34Gompl[0;1me[0;38;2;168;168;168mte a security review of the pending changes on the current branch[6G[Bv[0;1me[0;38;2;168;168;168mrify[33GTry your chang[0;1me [0;38;2;168;168;168mand report if it works[m[K[7G[B[38;2;168;168;168m63 more[m[K[5G[17A[?25h[?2026l[?2026h[?25l[18B[5G[18Ax[7G[2B[38;2;177;185;249;1mx[34Gx[7G[B[39mx[0;38;2;168;168;168mp[33G[0;1mEx[0;38;2;168;168;168mport this session to a file or clipboard[6G[Bcont[0;1mex[0;38;2;168;168;168mt[33GShow what fills the cont[0;1mex[0;38;2;168;168;168mt[m[K[6G[B[38;2;168;168;168mupdate-config[33GChange settings: hooks, permissions, environment variables[m[K[6G[B[38;2;168;168;168mverify[34Gry your change and report if it works[m[K[11G[B[38;2;168;168;168me[44Ge[6G[Bworkflow-authoring[34Goad the reference for writing Workflow tool scripts[6G[Bdoctor       [33GHealth-check your setup and fix issues: installation, unused [0;1mex[0;38;2;168;168;168mtensions, duplicated or
+   [15X[33Gbloated memory files, slow hooks, updates, permissions[m[K[6G[B[38;2;168;168;168mcode-review[33G3 free /ultrareview · [55GReview the current diff or a PR for bugs[m[K[6G[B[38;2;168;168;168mbatch        [33GPlan a large change; background agents each open a PR[m[K[7G[B[38;2;168;168;168mlaude-approvals[33GEdit, [0;1mex[0;38;2;168;168;168mplain, or tune a Claude Approvals policy file or classifier
+[m[K
+[K
+[K
+[K[6G[17A[?25h[?2026l[?2026h[18B[6G[18Ap[8G[2B[38;2;177;185;249;1mp[22mort[35G[1mp[22mort this session to a file or clipboard[6G[B[38;2;168;168;168mclaude-approvals[33GEdit, [0;1mexp[0;38;2;168;168;168mlain, or tune a Claude Approvals policy file or classifier
+[m[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K[7G[13A[?25h[?2026l[?2026h[18B[7G[18Ao[9G[2B[38;2;177;185;249;1mo[36Go[6G[B[0;38;2;168;168;168mteleport        [33GResume a cloud session here[m[K[8G[3A[?25h[?2026l[?2026h[18B[8G[18Ar[10G[2B[38;2;177;185;249;1mr[37Gr[m[9G[2A[?25h[?2026l[?2026h[18B[3G[18A[38;2;177;185;249m/export[11G[2B[1mt[38Gt[m[10G[2A[?25h[?2026l]0;◐ Ready word reply]9;4;3;[?2026h[?25l[18B[K[19A[48;2;50;50;50;38;2;168;168;168m❯ [38;2;255;255;255m/export[39m                                                                                                               
+[m[K
+[38;2;215;119;87m✶ [3GMarinating…[m[K
+[K
+[38;2;136;136;136m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[38;2;168;168;168m❯ 
+[38;2;136;136;136m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  [38;2;168;168;168m⏸ [5Gmanual mode on · [22Gesc to interrupt
+[m[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K[3G[13A[?25h[?2026l]0;✳ Ready word reply]9;4;0;[?2026h[?25l[3B[K[6A────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  [1mExport conversation
+[m[K
+  [38;2;177;185;249m❯ [5GCopy to clipboard  [38;2;168;168;168mCopy the conversation to your system clipboard
+    [mSave to file       [38;2;168;168;168mSave the conversation to a file in the current directory[m[K
+[K
+  [38;2;168;168;168m↑/↓ to navigate · enter to select · esc to cancel[m
+[3G[4A[?2026l

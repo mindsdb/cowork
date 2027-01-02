@@ -14,7 +14,7 @@ vi.mock('./workspace/ArtifactComparison', () => ({
 }));
 const commentsChrome = vi.hoisted(() => ({ panel: null, toolbar: null }));
 vi.mock('./comments', () => ({
-  CommentsPanel: (props) => { commentsChrome.panel = props; return <div data-testid="comments-inbox" />; },
+  CommentsPanel: (props) => { commentsChrome.panel = props; return <div data-testid="comments-panel" />; },
   CommentsToolbar: (props) => { commentsChrome.toolbar = props; return <div data-testid="comments-toolbar" />; },
 }));
 const statsPanel = vi.hoisted(() => ({ props: null }));
@@ -87,8 +87,8 @@ function renderBody(
     },
     open: false,
     enabled: false,
-    inboxOpen: false,
-    setInboxOpen: vi.fn(),
+    commentsPanelOpen: false,
+    setCommentsPanelOpen: vi.fn(),
     markersShown: true,
     setMarkersShown: vi.fn(),
     onToggle: vi.fn(),
@@ -304,22 +304,22 @@ describe('ArtifactViewerBody stats panel', () => {
   });
 });
 
-// The Comments toggle opens the toolbar pill and the inbox together, and
+// The Comments toggle opens the toolbar pill and the Comments panel together, and
 // closing either one turns Comments off, the toggle included.
 describe('ArtifactViewerBody comments chrome', () => {
   const commentsOn = {
-    open: true, enabled: true, inboxOpen: true, userDir: 'u', reportId: 'r',
+    open: true, enabled: true, commentsPanelOpen: true, userDir: 'u', reportId: 'r',
   };
 
-  it('shows the toolbar with the inbox', () => {
+  it('shows the toolbar with the Comments panel', () => {
     render(renderBody('preview', {}, {}, undefined, commentsOn));
 
-    expect(screen.getByTestId('comments-inbox')).toBeInTheDocument();
+    expect(screen.getByTestId('comments-panel')).toBeInTheDocument();
     expect(screen.getByTestId('comments-toolbar')).toBeInTheDocument();
-    expect(commentsChrome.toolbar).not.toHaveProperty('onToggleInbox');
+    expect(commentsChrome.toolbar).not.toHaveProperty('onToggleCommentsPanel');
   });
 
-  it('turns Comments off from the inbox close', () => {
+  it('turns Comments off when the panel closes', () => {
     const onToggle = vi.fn();
     render(renderBody('preview', {}, {}, undefined, { ...commentsOn, onToggle }));
 
@@ -341,13 +341,13 @@ describe('ArtifactViewerBody comments chrome', () => {
   });
 });
 
-// One side panel for Live edit, the inbox and Stats (ENG-4455): it stays
-// mounted while any is open and swaps only its content, sliding in with the
-// first and out with the last.
+/* Live edit, Comments, and Stats share one side panel. It stays mounted
+ * while any is open and slides in with the first and out with the last.
+ */
 describe('ArtifactViewerBody side panel', () => {
   afterEach(() => vi.useRealTimers());
 
-  const commentsOn = { open: true, enabled: true, inboxOpen: true, userDir: 'u', reportId: 'r' };
+  const commentsOn = { open: true, enabled: true, commentsPanelOpen: true, userDir: 'u', reportId: 'r' };
   const statsController = { data: null, loading: true, error: null, reload: vi.fn(), setTracking: vi.fn() };
   const statsOn = { open: true, controller: statsController, accessMode: 'public', accessLoaded: true, onClose: vi.fn() };
   const panel = () => screen.getByTestId('viewer-side-panel');
@@ -356,14 +356,14 @@ describe('ArtifactViewerBody side panel', () => {
     const view = render(renderBody('preview', {}, {}, undefined, commentsOn));
     const node = panel();
     expect(node).toHaveAttribute('data-mode', 'comments');
-    expect(within(node).getByTestId('comments-inbox')).toBeInTheDocument();
+    expect(within(node).getByTestId('comments-panel')).toBeInTheDocument();
 
     view.rerender(renderBody('preview', {}, {}, statsOn, {}));
     expect(panel()).toBe(node);
     expect(node).toHaveAttribute('data-mode', 'stats');
     expect(node).not.toHaveClass('is-leaving');
     expect(within(node).getByTestId('stats-panel')).toBeInTheDocument();
-    expect(within(node).queryByTestId('comments-inbox')).toBeNull();
+    expect(within(node).queryByTestId('comments-panel')).toBeNull();
 
     view.rerender(renderBody('edit'));
     expect(panel()).toBe(node);
@@ -377,9 +377,9 @@ describe('ArtifactViewerBody side panel', () => {
     const view = render(renderBody('preview', {}, {}, undefined, commentsOn));
     expect(panel()).not.toHaveClass('is-leaving');
 
-    view.rerender(renderBody('preview', {}, {}, undefined, { ...commentsOn, open: false, inboxOpen: false }));
+    view.rerender(renderBody('preview', {}, {}, undefined, { ...commentsOn, open: false, commentsPanelOpen: false }));
     expect(panel()).toHaveClass('is-leaving');
-    expect(screen.getByTestId('comments-inbox')).toBeInTheDocument();
+    expect(screen.getByTestId('comments-panel')).toBeInTheDocument();
 
     act(() => { vi.advanceTimersByTime(160); });
     expect(screen.queryByTestId('viewer-side-panel')).toBeNull();

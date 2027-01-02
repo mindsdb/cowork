@@ -105,6 +105,8 @@ const ACTION_TRIGGER = 'project-action-trigger';
 function useProjectSlots({
   project,
   isSelected = false,
+  // The project in use, for a grid that stays when a card is picked.
+  isCurrent = false,
   tasks = [],
   scheduled = [],
   pinned = false,
@@ -227,7 +229,8 @@ function useProjectSlots({
     // The caller's default for new tasks (ENG-5823) sits beside the name.
     badges: showsDefaultBadge(project) ? <DefaultProjectBadge project={project} /> : undefined,
     sharingTag,
-    selected: isSelected || editing,
+    selected: isSelected || isCurrent || editing,
+    'aria-current': isCurrent || undefined,
     busy: deleting,
     onActivate: editing ? undefined : () => onOpen?.(project),
     // App.jsx marks a task active while a turn streams: the project's live work.

@@ -1,0 +1,36 @@
+/* The next-agent ask's permission line, as D-NextMore draws it: an icon, the
+   text in the muted ink of an info row, and its action at the row's right end. */
+.factory-permission__row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.factory-permission__icon {
+  flex: none;
+  align-self: center;
+  color: var(--ink-3, currentColor);
+}
+
+.factory-permission__row[data-level='warning'] .factory-permission__icon {
+  color: var(--warning, currentColor);
+}
+
+.factory-permission__text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.factory-permission__row:not([data-level]) .factory-permission__text {
+  color: var(--ink-3, var(--ink));
+}
+
+.factory-permission__text code {
+  color: var(--ink);
+  font: 400 12px/1.4 var(--font-mono, ui-monospace, monospace);
+}
+
+.factory-permission__action {
+  flex: none;
+  margin-left: auto;
+}

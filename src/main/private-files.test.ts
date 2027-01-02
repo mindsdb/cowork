@@ -4471,7 +4471,7 @@ describe('tightenHomeOnce', () => {
       const database = path.join(home, 'cowork.db');
       write(`${database}.pre-migration`, 0o600, 'backup');
       const clear = { markerPath: path.join(home, '.pending-credential-clear'), marked: false, markSequence: 0 };
-      const spawn = { databasePath: database, credentialClearAtSpawn: clear, copyAtSpawn: null };
+      const spawn = { databasePath: database, credentialClearAtSpawn: clear, recordsDeleteAtSpawn: { kind: 'none' as const }, copyAtSpawn: null };
       control.mountInfo = fuseLine(home, theirs());
       control.syncLookupsFail = new Set([home]);
 

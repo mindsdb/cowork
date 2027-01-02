@@ -1,0 +1,1 @@
+GET and PUT /api/v1/factory/projects/{project_id}/message-sessions read and save the names of the Claude Code sessions on this computer that the project's Claude Code agents may message with SendMessage. The PUT takes `names`, replaces the whole list and needs the window's proof. POST /api/v1/factory/hooks/send-gate on the hook socket answers whether one SendMessage call may go.

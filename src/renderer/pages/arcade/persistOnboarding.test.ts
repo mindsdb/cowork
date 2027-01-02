@@ -122,6 +122,7 @@ describe('resolveFinalizeOutcome', () => {
       lastStopIntentional: false,
       dataStoreRefusal: 'data_store_newer' as const,
       dataStorePath: '/home/user/.cowork/cowork.db',
+      lastCrash: null,
     };
     const RUNNING = { ...START_FAILED, running: true, lastError: null, lastErrorKind: null, dataStoreRefusal: null, dataStorePath: null };
 

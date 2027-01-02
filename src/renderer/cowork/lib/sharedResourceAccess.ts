@@ -109,7 +109,10 @@ export const otherActorLabel = () => tr('otherActor');
 
 /** A MindsHub person's name (or email) once known, else `fallback`
     ("Another member" unless given): the owner on a "Shared by …" line. */
-export function ownerDisplayName(person: { pending?: boolean; failed?: boolean; name?: string; email?: string } | null | undefined, fallback = otherActorLabel()) {
+export function ownerDisplayName<Fallback extends string | null = string>(
+  person: { pending?: boolean; failed?: boolean; name?: string | null; email?: string | null } | null | undefined,
+  fallback: Fallback = otherActorLabel() as Fallback,
+): string | Fallback {
   return (person && !person.pending && !person.failed && (person.name || person.email)) || fallback;
 }
 

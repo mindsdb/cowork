@@ -163,6 +163,7 @@ describe('DraftPullRequestSection', () => {
     await user.click(await screen.findByText('Checks'));
     expect(screen.getByRole('link', { name: 'Frontend tests' })).toHaveAttribute('href', 'https://github.com/checks/1');
     expect(screen.getByRole('link', { name: 'Frontend #42' })).toHaveAttribute('rel', 'noopener noreferrer');
+    for (const name of ['Frontend tests', 'Frontend #42']) expect(screen.getByRole('link', { name })).toHaveClass('btn-link', { exact: true });
     await user.click(screen.getByRole('button', { name: 'Mark ready' }));
     await user.click(screen.getAllByRole('button', { name: 'Mark ready' }).at(-1)!);
 

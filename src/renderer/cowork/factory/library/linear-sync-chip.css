@@ -1,0 +1,21 @@
+/* The chip's box and tints are LinearSyncChip's classes. This file holds its glyphs, its focus ring, and the card's bare word. */
+.factory-sync-chip { cursor: default; }
+.factory-sync-chip[role="button"] { cursor: pointer; }
+:is(.factory-sync-chip, .factory-sync-card):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.factory-sync-chip > span:first-child { align-items: center; gap: inherit; }
+.factory-sync-glyph, .factory-sync-ticket { flex: none; }
+.factory-sync-ticket { color: var(--ink-3); }
+[data-sync="failed"] .factory-sync-ticket { color: color-mix(in srgb, var(--danger) 75%, transparent); }
+[data-sync="synced"] .factory-sync-glyph { color: var(--success); }
+[data-sync="syncing"] .factory-sync-glyph { color: var(--accent); }
+.factory-sync-dot, .factory-sync-ring { flex: none; border-radius: 50%; }
+.factory-sync-dot { width: 6px; height: 6px; background: var(--warning); }
+.factory-sync-ring { box-sizing: border-box; width: 7px; height: 7px; border: 1.5px solid var(--factory-ink-idle); }
+
+.factory-sync-card { display: inline-flex; align-items: center; gap: 4px; border-radius: 3px; }
+.factory-sync-card .factory-sync-dot { width: 7px; height: 7px; }
+.factory-sync-card[data-sync="outdated"] { color: var(--warning-text); }
+.factory-sync-card[data-sync="failed"] { color: var(--danger); }

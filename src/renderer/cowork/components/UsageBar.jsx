@@ -1,5 +1,6 @@
 import { useLiveAnnouncement } from '../hooks/useLiveAnnouncement';
 import { X } from 'lucide-react';
+import Button from './ui/Button';
 import { Icon } from './ui/Icon';
 import { host } from '../../platform/host';
 import { trackBillingOpened, trackUsagePanelAction } from '../lib/analytics';
@@ -84,9 +85,9 @@ export default function UsageBar({ warning, isBillingOwner = false, usageKnown =
         {actions.length > 0 && (
           <span className="flex flex-wrap gap-x-3 mt-0.5">
             {actions.map((a) => (
-              <button
+              <Button
                 key={a.key}
-                type="button"
+                variant="link"
                 onClick={() => {
                   if (usageActions.isUpgrade(a)) {
                     usageActions.openUpgrade(a, 'usage_bar');
@@ -100,8 +101,7 @@ export default function UsageBar({ warning, isBillingOwner = false, usageKnown =
                   trackBillingOpened(a.key === 'turnOnBalanceUse' ? 'balance_use_off' : trigger);
                   host.openExternal(consoleLink(usageActionUrl(a, { isBillingOwner })));
                 }}
-                className="border-0 bg-transparent p-0 m-0 font-body text-13 font-semibold underline underline-offset-2 text-[color:inherit] cursor-pointer hover:opacity-80"
-              >{a.label}</button>
+              >{a.label}</Button>
             ))}
           </span>
         )}

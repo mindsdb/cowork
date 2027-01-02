@@ -1,0 +1,59 @@
+{
+  "commit": "93f157874",
+  "cases": {
+    "the first Save asks before it sends anything": {
+      "asked": true,
+      "sent": "GET"
+    },
+    "a picked folder says the Save is final": {
+      "final": true
+    },
+    "Esc after the Save sends nothing": {
+      "sent": "GET",
+      "saved": false
+    },
+    "no pick offers no Save and asks nothing": {
+      "save": false,
+      "asked": false,
+      "sent": "GET",
+      "line": "Folder: Cowork’s data folder"
+    },
+    "Look for new files asks nothing": {
+      "asked": false,
+      "sent": "GET,POST listing",
+      "status": "Listed 2 new files."
+    },
+    "Project settings' Save changes with a picked folder asks nothing and saves nothing": {
+      "asked": false,
+      "sent": "GET",
+      "alerts": "This folder isn’t saved yet. Save it with the button beside it, or close the dialog to drop it.",
+      "line": "Folder: ~/auth-docs"
+    },
+    "the Save saves the folder and hands focus to Look for new files": {
+      "sent": "GET,PATCH {\"folder\":\"/Users/me/auth-docs\"}",
+      "line": "Folder: ~/auth-docs",
+      "alerts": "",
+      "focus": "Look for new files",
+      "open": false
+    },
+    "a refusal keeps the pick and the row's Save": {
+      "sent": "GET,PATCH {\"folder\":\"/Users/me/auth-docs\"}",
+      "line": "Folder: ~/auth-docs",
+      "alerts": "This folder is a link. Pick the folder it points to.",
+      "save": true,
+      "focus": "the row’s Save"
+    },
+    "a folder already set shows the saved folder": {
+      "sent": "GET,PATCH {\"folder\":\"/Users/me/auth-docs\"},GET",
+      "line": "Folder: ~/auth-docs",
+      "alerts": "This project already has a Library folder.",
+      "save": false,
+      "focus": "Look for new files"
+    },
+    "desktop main's refusal sends no Save": {
+      "sent": "GET",
+      "alerts": "Another agent’s or tool’s settings folder is this folder, a folder inside it, or a folder that holds it, and page edits here would change those settings. Pick a different folder.",
+      "save": true
+    }
+  }
+}

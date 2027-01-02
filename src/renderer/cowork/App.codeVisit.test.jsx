@@ -5,17 +5,74 @@
 //
 // Mounting pattern copied from App.deleteTask.test.jsx.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { ask, fourGroups, workItemUuid } from './factory/inbox/inboxFixtures';
+
+/* A Factory sidecar's version read, in the shape fetchFactoryVersion gives:
+   its digest and markers, with no checkout named. */
+const SIDECAR = vi.hoisted(() => ({
+  kind: 'version', version: '0123456789ab', markers: ['factory-api-110'], branch: null, commit: null,
+}));
 
 const spies = vi.hoisted(() => ({
   codeModeEnabled: true,
+  inbox: null,
   trackCodeViewOpened: vi.fn(),
 }));
 
-vi.mock('./api');
+vi.mock('./api', async (importOriginal) => ({
+  ...(await importOriginal()),
+  authFetch: vi.fn(async url => String(url).split('?')[0].endsWith('/factory/state') && spies.inbox
+    ? new Response(JSON.stringify(spies.inbox), { status: 200 })
+    : new Response(null, { status: 404 })),
+  fetchHealth: vi.fn(async () => ({ status: 'ok', config_ready: true })),
+  fetchSessions: vi.fn(async () => []),
+  fetchSession: vi.fn(async () => ({ messages: [] })),
+  fetchConversationList: vi.fn(async () => []),
+  fetchProjects: vi.fn(async () => [{ name: 'general', path: '/tmp/general' }]),
+  fetchArtifacts: vi.fn(async () => []),
+  fetchSettings: vi.fn(async () => ({})),
+  fetchPins: vi.fn(async () => ({ pins: [] })),
+  fetchSchedules: vi.fn(async () => []),
+  fetchDatasources: vi.fn(async () => ({ connections: [] })),
+  fetchInFlightList: vi.fn(async () => []),
+  fetchInFlightStatus: vi.fn(async () => ({ in_flight: false })),
+  fetchRecommendedModels: vi.fn(async () => []),
+  fetchConnector: vi.fn(async () => ({})),
+  fetchSavedConnection: vi.fn(async () => ({})),
+  updateSettings: vi.fn(async () => ({})),
+  recordTaskVisit: vi.fn(async () => ({})),
+}));
 
-vi.mock('../platform/host');
+// The workspace switch only renders off the web, so isWeb is false here.
+vi.mock('../platform/host', async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    host: {
+      ...actual.host,
+      isElectron: false,
+      isWeb: false,
+      isMac: () => false,
+      getApiOrigin: () => 'http://localhost:1',
+      openPath: vi.fn(),
+      openExternal: vi.fn(),
+      onUpdateStatus: () => () => {},
+      onOAuthRefreshError: () => () => {},
+      onMindsHubAuthChanged: () => () => {},
+      serverDiagnostics: vi.fn(async () => ({})),
+      getShellUpdate: vi.fn(async () => null),
+    },
+    getAccessToken: vi.fn(async () => null),
+    getVersionInfo: vi.fn(async () => ({ app: '', ui: null, source: 'web' })),
+    isElectron: false,
+  };
+});
+
+vi.mock('./factory/useFactoryVersion', () => ({
+  useFactoryVersion: () => ({ result: spies.inbox ? SIDECAR : { kind: 'missing' }, refresh: () => {} }),
+}));
 
 vi.mock('./code/codeModeAccess', async (importOriginal) => ({
   ...(await importOriginal()),
@@ -37,7 +94,6 @@ vi.mock('./lib/analytics', async (importOriginal) => ({
 }));
 
 import App from './App';
-import { host } from '../platform/host';
 import { __resetDraftsForTests } from './lib/draftStore';
 import { FIRST_TASK_KEY } from './lib/firstRun';
 
@@ -48,12 +104,11 @@ const switchTo = async (user, name) => {
 };
 
 beforeEach(() => {
-  // The workspace switch only renders off the web.
-  host.isWeb = false;
   // An existing user: past the first visit's short sidebar and Home (ENG-5349).
   localStorage.setItem(FIRST_TASK_KEY, '1');
   __resetDraftsForTests();
   spies.codeModeEnabled = true;
+  spies.inbox = null;
   spies.trackCodeViewOpened.mockReset();
 });
 
@@ -86,3 +141,28 @@ describe('counting Code visits', () => {
     expect(spies.trackCodeViewOpened).not.toHaveBeenCalled();
   });
 });
+
+it('keeps A and ? in Code after leaving an open Factory Inbox', async () => {
+  const user = userEvent.setup();
+  spies.inbox = fourGroups();
+  spies.inbox.open_asks = [ask('review', { kind: 'next_agent', work_item_id: workItemUuid(2), opened_seq: 7,
+    proposal: {
+      flow_agent: 'pr_review', harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false,
+      start_line: 'PR review on work item 00000002 (pr review).', proposed_by_session_id: null, proposed_by_name: null,
+    } })];
+  render(<App />);
+  // The Inbox lives in Factory, so the visit goes through Factory's switch.
+  // An open ask names the waiting in the button: "Factory, something needs you".
+  await switchTo(user, /^Factory/);
+  await user.click(await screen.findByRole('button', { name: 'Inbox, 1 open ask' }));
+  await screen.findByRole('tablist', { name: 'Work items' });
+  await screen.findAllByText('B runs');
+  await switchTo(user, 'Code');
+  expect(await screen.findByText('Code workspace')).toBeVisible();
+  act(() => document.activeElement.blur());
+  expect(document.body).toHaveFocus();
+  expect(fireEvent.keyDown(document.body, { key: '?', shiftKey: true })).toBe(true);
+  expect(screen.queryByRole('dialog', { name: 'Keys' })).toBeNull();
+  expect(fireEvent.keyDown(document.body, { key: 'a' })).toBe(true);
+  expect(screen.getByText('Code workspace')).toBeVisible();
+}, 15_000);

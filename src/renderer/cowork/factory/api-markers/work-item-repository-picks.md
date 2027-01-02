@@ -1,0 +1,1 @@
+work_item_suggest takes repositories and repositories_from, which become the work item's repositories while the person has not changed them, a suggestion carries both, work_item_get lists project_repositories, and step_done takes repositories with Start work's sign-off. A Draft's first start reopens with reason repositories_changed when its repositories change.

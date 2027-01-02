@@ -10,6 +10,14 @@ import { useBlobImage } from '../../hooks/useBlobImage';
 
 const REMOTE_IMAGE_RE = /^https?:\/\//i;
 
+/* An image shown as its alt text: one this component couldn't load, and a
+   Library reader image with no file to show (factory/library/LibraryImage.tsx). */
+export function ImageAlt({ alt = '', title, className = '' }: { alt?: string; title?: string; className?: string }) {
+  return alt ? (
+    <span role="img" aria-label={alt} title={title} className={`italic text-ink-3 ${className}`.trim()}>{alt}</span>
+  ) : null;
+}
+
 type MarkdownImageProps = {
   src?: string;
   alt?: string;
@@ -22,10 +30,6 @@ export function MarkdownImage({ src = '', alt = '', title, loadImage }: Markdown
   const { src: objectUrl, failed } = useBlobImage(remote ? null : src, loadImage);
 
   if (remote) return <img src={src} alt={alt} title={title} />;
-  if (failed) {
-    return alt ? (
-      <span role="img" aria-label={alt} title={title} className="italic text-ink-3">{alt}</span>
-    ) : null;
-  }
+  if (failed) return <ImageAlt alt={alt} title={title} />;
   return objectUrl ? <img src={objectUrl} alt={alt} title={title} /> : null;
 }

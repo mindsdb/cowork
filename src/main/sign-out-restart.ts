@@ -31,6 +31,9 @@ import { withServerLifecycle } from './server-lifecycle';
 export interface SignOutFlushDeps {
   isServerRunning: () => boolean;
   isServerStarting: () => boolean;
+  /* Main restarts a sidecar that exited unasked after a wait. Sign-out stops
+     and starts that one too, rather than leave the restart to land later. */
+  serverRestartPending: () => boolean;
   stopServer: () => Promise<unknown>;
   startServer: () => Promise<unknown>;
   /*
@@ -62,7 +65,7 @@ const IDLE_OUTCOME: SignOutFlushOutcome = {
 let pending: Promise<SignOutFlushOutcome> | null = null;
 
 async function runFlush(deps: SignOutFlushDeps): Promise<SignOutFlushOutcome> {
-  if (!deps.isServerRunning() && !deps.isServerStarting()) return IDLE_OUTCOME;
+  if (!deps.isServerRunning() && !deps.isServerStarting() && !deps.serverRestartPending()) return IDLE_OUTCOME;
   try {
     /*
      * One lifecycle scope around the pair, not one each. The queue is

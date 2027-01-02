@@ -278,7 +278,11 @@
     "code": "Code",
     "coworkHint": "Cowork-Modus: Aufgaben zuweisen",
     "codeHint": "Code-Modus: Mit KI programmieren",
-    "compareHint": "Vergleichsmodus: Vergleichen, wie Modelle eine Aufgabe lösen"
+    "compareHint": "Vergleichsmodus: Vergleichen, wie Modelle eine Aufgabe lösen",
+    "factory": "Factory",
+    "factoryHint": "Factory-Modus: Agenten an Arbeitselementen arbeiten lassen",
+    "factoryWaiting": "Etwas braucht Sie",
+    "factoryWaitingName": "Factory, etwas braucht Sie"
   },
   "search": {
     "label": "{product} durchsuchen",

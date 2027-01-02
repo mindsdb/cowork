@@ -17,6 +17,7 @@
 // call onConfirm(payload) from inside this modal.
 
 import { useCallback, useEffect, useState, type ReactElement, type ReactNode } from 'react';
+import type { ModalProps } from './ui/Modal';
 import { Modal, ModalHeader, ModalBody, ModalFooter } from './ui/Modal';
 import { Alert, Button } from './ui';
 import { useTranslation } from '../../lib/i18n';
@@ -37,6 +38,8 @@ export interface ConfirmModalProps {
   error?: ReactNode;
   onClose: () => void;
   onConfirm?: () => void | Promise<void>;
+  /** Where focus goes when the dialog closes; Modal's finalFocus. */
+  finalFocus?: ModalProps['finalFocus'];
 }
 
 export type ConfirmOptions = Omit<ConfirmModalProps, 'open' | 'onClose' | 'onConfirm'>;
@@ -66,6 +69,9 @@ export function ConfirmModal({
   note,
   busyLabel,
   error,
+  // Where focus goes when the dialog closes (Modal's finalFocus); the
+  // element that opened it by default.
+  finalFocus,
   onConfirm,
   onClose,
 }: ConfirmModalProps) {
@@ -103,6 +109,7 @@ export function ConfirmModal({
       width="min(420px, 92vw)"
       labelledBy="confirm-modal-title"
       dismissible={!locked}
+      finalFocus={finalFocus}
     >
       <ModalHeader id="confirm-modal-title" title={title} onClose={onClose} />
       {/* ModalBody sets no text typography — carry the muted body style

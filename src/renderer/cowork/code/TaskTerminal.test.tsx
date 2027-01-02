@@ -33,6 +33,7 @@ const api = vi.hoisted(() => ({
 
 vi.mock('@xterm/xterm', () => ({
   Terminal: class {
+    static strings = {};
     cols = 80;
     rows = 24;
     options = {};
@@ -181,7 +182,7 @@ it('offers terminal recovery when loading the task terminal list fails', async (
   await user.click(screen.getByText('New terminal'));
 
   await waitFor(() => expect(api.createTerminal).toHaveBeenCalledWith('task-1'));
-  expect(api.startTerminal).toHaveBeenCalledWith('task-1', 'terminal-2', 80, 24, 'auto');
+  await waitFor(() => expect(api.startTerminal).toHaveBeenCalledWith('task-1', 'terminal-2', 80, 24, 'auto'));
   expect(await screen.findByRole('tab', { name: 'Terminal 2, Running' })).toBeInTheDocument();
 });
 

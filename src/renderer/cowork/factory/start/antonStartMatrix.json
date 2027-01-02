@@ -1,0 +1,18 @@
+{
+  "baseCommit": "d410bfff82395fae0a434ca04d61da5a12c4c6d0",
+  "headCommit": "e16226dfb79cf89504b558b39f7272332f545e14",
+  "headWorkingTree": "the merge of d410bfff8 that this file's commit records",
+  "harnesses": ["claude_code", "codex_engine", "codex_tab", "anton"],
+  "base": {
+    "terminal=false,service=false": {"kindDefaults": [], "firstStart": [], "handoff": []},
+    "terminal=false,service=true": {"kindDefaults": ["codex_engine"], "firstStart": ["codex_engine"], "handoff": ["codex_engine"]},
+    "terminal=true,service=false": {"kindDefaults": ["claude_code", "codex_tab"], "firstStart": ["claude_code", "codex_tab"], "handoff": ["claude_code", "codex_tab"]},
+    "terminal=true,service=true": {"kindDefaults": ["claude_code", "codex_engine", "codex_tab"], "firstStart": ["claude_code", "codex_engine", "codex_tab"], "handoff": ["claude_code", "codex_engine", "codex_tab"]}
+  },
+  "head": {
+    "terminal=false,service=false": {"kindDefaults": [], "firstStart": [], "handoff": []},
+    "terminal=false,service=true": {"kindDefaults": ["codex_engine", "anton"], "firstStart": ["codex_engine", "anton"], "handoff": ["codex_engine", "anton"]},
+    "terminal=true,service=false": {"kindDefaults": ["claude_code", "codex_tab"], "firstStart": ["claude_code", "codex_tab"], "handoff": ["claude_code", "codex_tab"]},
+    "terminal=true,service=true": {"kindDefaults": ["claude_code", "codex_engine", "codex_tab", "anton"], "firstStart": ["claude_code", "codex_engine", "codex_tab", "anton"], "handoff": ["claude_code", "codex_engine", "codex_tab", "anton"]}
+  }
+}

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BROWSER_REGISTRATION_PATH, BrowserRegistration, composeStartedHook } from './browser-register';
+import { setDiagnosticSink } from '../shared/diagnostics';
+import { BROWSER_REGISTRATION_PATH, BrowserRegistration, composeStartedHook, STARTED_HOOK_STEP_SLOW_MS } from './browser-register';
 
 interface Sent {
   url: string;
@@ -99,5 +100,43 @@ describe('composeStartedHook', () => {
       async () => { order.push('browser'); },
     )();
     expect(order).toEqual(['credential', 'browser']);
+  });
+
+  /* The lines desktop.log takes, in order, parsed, while the steps run on a
+     fake clock. */
+  function timedLines(): Record<string, unknown>[] {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const lines: Record<string, unknown>[] = [];
+    setDiagnosticSink((line) => lines.push(JSON.parse(line)));
+    return lines;
+  }
+
+  const afterMs = (ms: number) => async () => { await vi.advanceTimersByTimeAsync(ms); };
+
+  it("logs the hook's time and each step's, in order, once every step has ended, a failed one included", async () => {
+    const lines = timedLines();
+    try {
+      await composeStartedHook(afterMs(30), async () => { await afterMs(5)(); throw new Error('down'); }, afterMs(0))();
+    } finally {
+      setDiagnosticSink(null);
+      vi.useRealTimers();
+    }
+    expect(lines.map((line) => line.event)).toEqual(['server_started_hook_step_failed', 'server_started_hook_finished']);
+    expect(lines[1]).toMatchObject({ log_level: 'INFO', duration_ms: 35, step_durations_ms: [30, 5, 0] });
+  });
+
+  it('names a step still running after the slow mark, once, and logs the hook when it ends', async () => {
+    const lines = timedLines();
+    try {
+      await composeStartedHook(afterMs(1), afterMs(STARTED_HOOK_STEP_SLOW_MS + 500), afterMs(1))();
+    } finally {
+      setDiagnosticSink(null);
+      vi.useRealTimers();
+    }
+    expect(lines).toEqual([
+      expect.objectContaining({ event: 'server_started_hook_step_slow', log_level: 'WARNING', step_index: 1, duration_ms: STARTED_HOOK_STEP_SLOW_MS }),
+      expect.objectContaining({ event: 'server_started_hook_finished', step_durations_ms: [1, STARTED_HOOK_STEP_SLOW_MS + 500, 1] }),
+    ]);
   });
 });

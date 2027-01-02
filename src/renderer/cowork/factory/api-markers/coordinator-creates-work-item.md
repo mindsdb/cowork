@@ -1,0 +1,1 @@
+The MCP server serves work_item_create, which adds a work item on the coordinator's ask, with Plan's card open and no go, and a work item's origin carries added_by, coordinator for a work item the coordinator added, which the window's to-do capture refuses.

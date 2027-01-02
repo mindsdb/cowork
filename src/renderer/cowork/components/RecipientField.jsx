@@ -40,6 +40,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, useInsertionEffect } from 'react';
 import { createPortal } from 'react-dom';
 import Ico from './Icons';
+import Button from './ui/Button';
 import { openExternal } from '../../platform/host';
 import { MINDS_MEMBERS_URL } from '../../lib/mindsUrls';
 import {
@@ -90,12 +91,12 @@ const NAMES_FAILED = () => failedText('namesFailed');
 function RetryLink({ onClick, keepFocus = false }) {
   const { t } = useTranslation('library');
   return (
-    <button
-      type="button"
+    <Button
+      variant="link"
+      className="shrink-0"
       onMouseDown={keepFocus ? (e) => e.preventDefault() : undefined}
       onClick={onClick}
-      className="shrink-0 bg-transparent border-0 cursor-pointer p-0 font-body text-xs font-semibold text-accent"
-    >{t('recipients.retry')}</button>
+    >{t('recipients.retry')}</Button>
   );
 }
 
@@ -519,12 +520,11 @@ export function RecipientField({
         {directoryPeople.length === 0 ? (
           <>
             {t('recipients.noOneElse', { org })}
-            <button
-              type="button"
+            <Button
+              variant="link"
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => { openExternal(consoleLink(MINDS_MEMBERS_URL)); }}
-              className="bg-transparent border-0 cursor-pointer p-0 font-body text-xs font-semibold text-accent"
-            >{t('recipients.invitePeople')}</button>
+            >{t('recipients.invitePeople')}</Button>
           </>
         ) : t('recipients.everyoneInOrgAdded', { org })}
       </li>,

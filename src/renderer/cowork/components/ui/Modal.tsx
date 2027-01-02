@@ -31,7 +31,7 @@
 // Nothing inside the body scrolls on its own, except a capped code/log
 // block or a searchable list embedded in a longer form (a repo picker).
 
-import { createContext, useContext, useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Dialog } from '@base-ui/react/dialog';
 import Ico from '../Icons';
 import { useNativeOverlay } from '../../lib/nativeOverlay';
@@ -107,7 +107,11 @@ export interface ModalProps {
   placement?: 'center' | 'left' | 'right' | 'top' | 'bottom';
   leftOffset?: number;
   backdropWhenNested?: boolean;
+  slotStyles?: { backdrop?: CSSProperties; viewport?: CSSProperties; popup?: CSSProperties };
+  /** Where focus goes when the dialog opens, as Base UI's `Dialog.Popup` takes it. */
   initialFocus?: Dialog.Popup.Props['initialFocus'];
+  /** Where focus goes when the dialog closes, as Base UI's `Dialog.Popup` takes it. */
+  finalFocus?: Dialog.Popup.Props['finalFocus'];
   children?: ReactNode;
 }
 
@@ -150,10 +154,9 @@ export function Modal({
   // A dialog opened over another dialog gets no backdrop of its own (Base
   // UI's default), so the one under it stays as bright. This dims it too.
   backdropWhenNested = false,
-  // Where focus goes when the modal opens: Base UI's `initialFocus` (a ref,
-  // a function returning the element, or false). Omitted, the first focusable
-  // element gets it.
-  initialFocus,
+  slotStyles,
+  initialFocus, // Base UI's Dialog.Popup initialFocus: where focus goes when the dialog opens.
+  finalFocus, // Base UI's Dialog.Popup finalFocus: where focus goes when the dialog closes.
   children,
 }: ModalProps) {
   const sz = SIZES[size] || SIZES.md;
@@ -174,11 +177,15 @@ export function Modal({
   // 'escape-key' reason or the platform CloseWatcher — 'close-watcher' — on
   // Chromium/Electron). Backdrop opt-out is handled by disablePointerDismissal,
   // so no outside-press reason fires when closeOnBackdrop is false.
+  // A double click on a button that opens a dialog lands its second press on
+  // the dialog's own viewport, which Base UI counts as a press outside. A
+  // press that is the second or later of a multi-click doesn't close it.
   const handleOpenChange = (nextOpen: boolean, details?: Dialog.Root.ChangeEventDetails) => {
     if (nextOpen) return;
     // A string: Chromium's 'close-watcher' is not among Base UI's typed reasons.
     const reason: string | undefined = details?.reason;
     if ((reason === 'escape-key' || reason === 'close-watcher') && !escCloses) return;
+    if (reason === 'outside-press' && ((details?.event as UIEvent | undefined)?.detail ?? 0) >= 2) return;
     onClose?.();
   };
 
@@ -197,6 +204,27 @@ export function Modal({
     return () => clearTimeout(timer);
   }, [open]);
 
+  // The element that had focus as the dialog opened, read as it renders
+  // open, before Base UI moves focus into it. It stays after a close, which
+  // the return below reads.
+  const [opening, setOpening] = useState(() => ({ open, from: open ? document.activeElement : null }));
+  if (opening.open !== open) setOpening({ open, from: open ? document.activeElement : opening.from });
+  // Base UI gives focus back to that element when it is tabbable, and
+  // otherwise to the first tabbable element inside it. For an element the
+  // keyboard focused with tabIndex -1, such as a Factory ask's row, that is a
+  // button the user never chose, such as Sign off, which the next Space or
+  // Enter presses. Focus goes back to the element itself instead, unless it
+  // moved out of the dialog meanwhile.
+  const returnFocus = finalFocus ?? (() => {
+    const from = opening.from;
+    if (!(from instanceof HTMLElement) || from === document.body || !from.isConnected || from.tabIndex >= 0) return true;
+    queueMicrotask(() => {
+      const active = document.activeElement;
+      if (!active || active === document.body || popupRef.current?.contains(active)) from.focus({ preventScroll: true });
+    });
+    return false;
+  });
+
   return (
     <Dialog.Root
       actionsRef={actionsRef}
@@ -214,6 +242,7 @@ export function Modal({
             background: 'rgba(0,0,0,0.45)',
             backdropFilter: 'blur(2px)',
             WebkitBackdropFilter: 'blur(2px)',
+            ...slotStyles?.backdrop,
             // Frameless Electron window: keep clicks off the OS drag region.
             WebkitAppRegion: 'no-drag',
           }}
@@ -226,6 +255,7 @@ export function Modal({
             // `top`: command-palette anchoring, so the box grows downward as results arrive.
             ...(placement === 'top' ? { paddingTop: 'min(14vh, 120px)' } : {}),
             ...(placement === 'right' ? { paddingRight: 8 } : {}),
+            ...slotStyles?.viewport,
             ...(placement === 'left' ? {
               paddingLeft: `max(8px, min(${leftOffset}px, calc(100vw - ${typeof width === 'number' ? `${width}px` : width || sz.width} - 8px)))`,
             } : {}),
@@ -233,8 +263,10 @@ export function Modal({
           }}
         >
           <Dialog.Popup
+            aria-modal="true"
             ref={popupRef}
             initialFocus={initialFocus}
+            finalFocus={returnFocus}
             className={sheet ? `${FADE_POPUP} modal-sheet` : FADE_POPUP}
             aria-labelledby={labelledBy || undefined}
             aria-label={ariaLabel || undefined}
@@ -260,6 +292,7 @@ export function Modal({
               outline: 'none',
               // Backdrop is now a sibling, not an ancestor — carry the font here.
               fontFamily: FONT_BODY,
+              ...slotStyles?.popup,
             }}
           >
             <ModalContext.Provider value={{ dismissible }}>

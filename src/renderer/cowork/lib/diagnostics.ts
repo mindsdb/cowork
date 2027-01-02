@@ -35,13 +35,17 @@ export function scrubLog(text: string | null | undefined): string {
  *
  * rows: version rows from versionRows(). requestId: the turn's server-side
  * correlation id. code: the failure's wire code. log: raw recentLog, scrubbed
- * here and left out when empty. Returns plain text ready for the clipboard.
+ * here and left out when empty. crash: the last backend that exited unasked
+ * after it was healthy; main's automatic restarts empty the tail, so its exit
+ * and output go beside it, scrubbed and capped the same way. Returns plain
+ * text ready for the clipboard.
  */
-export function diagnosticsText({ rows, requestId, code, log }: {
+export function diagnosticsText({ rows, requestId, code, log, crash }: {
   rows: [string, string][] | null | undefined;
   requestId: string;
   code?: string | null;
   log?: string | null;
+  crash?: { at: number; exitCode: number | null; exitSignal: string | null; log: string } | null;
 }): string {
   const parts = (rows || []).map(([k, v]) => `${k}: ${v}`);
   parts.push(`Reference: ${requestId}`);
@@ -51,7 +55,19 @@ export function diagnosticsText({ rows, requestId, code, log }: {
   // from no snapshot at all, so it says nothing about the server at copy time.
   const backendMissing = (rows || []).some(([k, v]) => (k === 'Server' || k === 'Agent') && v === DASH);
   if (backendMissing) parts.push(`Note: ${DASH} means the server did not report that version.`);
-  const scrubbed = scrubLog(log).split('\n').slice(-LOG_TAIL_LINES).join('\n');
+  const scrubbed = logTail(log);
   if (scrubbed) parts.push('', 'Recent server log:', scrubbed);
+  if (crash) {
+    const exit = crash.exitSignal ? `, signal ${crash.exitSignal}`
+      : crash.exitCode != null ? `, exit code ${crash.exitCode}`
+      : '';
+    parts.push('', `Last crash: ${new Date(crash.at).toISOString()}${exit}`);
+    const crashLog = logTail(crash.log);
+    if (crashLog.trim()) parts.push('Last crash log:', crashLog);
+  }
   return parts.join('\n');
+}
+
+function logTail(text: string | null | undefined): string {
+  return scrubLog(text).split('\n').slice(-LOG_TAIL_LINES).join('\n');
 }

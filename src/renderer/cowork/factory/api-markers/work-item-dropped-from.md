@@ -1,0 +1,1 @@
+A dropped work item names the open state its Reopen gives back in `dropped_from`, `draft` or `in_progress`, and every other work item sends null, so the window moves a dropped work item on the click of Reopen.

@@ -1,18 +1,23 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-
-vi.mock('./server-process', () => ({
-  getServerPort: () => 26866,
-}));
-vi.mock('./server-auth', () => ({
-  authHeader: () => ({}),
-}));
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import * as cp from 'child_process';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
 
 const findOnPathMock = vi.hoisted(() => vi.fn());
+const getEnvPathMock = vi.hoisted(() => vi.fn(() => process.env.PATH ?? ''));
 vi.mock('./uv-paths', () => ({
   findOnPath: findOnPathMock,
+  getEnvPath: getEnvPathMock,
 }));
+/* The real execFile unless a test replaces it, as the bound test below does. */
+vi.mock('child_process', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('child_process')>();
+  return { ...actual, execFile: vi.fn(actual.execFile) };
+});
 
-import { detectClaudeCode, revealMindsApiKey } from './coding-mode';
+import { MIN_RELAUNCH_VERSION, claudeCodeVersion, detectClaudeCode, isOlderVersion } from './coding-mode';
+import { isOlderVersion as sharedIsOlderVersion } from '../shared/factory-cli';
 
 describe('detectClaudeCode', () => {
   beforeEach(() => findOnPathMock.mockReset());
@@ -31,47 +36,76 @@ describe('detectClaudeCode', () => {
   });
 });
 
-const fetchMock = () => globalThis.fetch as unknown as ReturnType<typeof vi.fn>;
-
-describe('revealMindsApiKey', () => {
+describe.skipIf(process.platform === 'win32')('claudeCodeVersion', () => {
+  let dir: string;
   beforeEach(() => {
-    globalThis.fetch = vi.fn() as unknown as typeof fetch;
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-version-'));
+    getEnvPathMock.mockReset().mockImplementation(() => process.env.PATH ?? '');
+  });
+  afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  /* A stand-in `claude` that prints `output` and exits with `code`. */
+  function fakeClaude(output: string, code = 0): string {
+    const file = path.join(dir, 'claude');
+    fs.writeFileSync(file, `#!/bin/sh\nprintf '%s\\n' '${output}'\nexit ${code}\n`, { mode: 0o755 });
+    return file;
+  }
+
+  it('reads the version from "<version> (Claude Code)"', async () => {
+    await expect(claudeCodeVersion(fakeClaude('2.1.322 (Claude Code)'))).resolves.toBe('2.1.322');
   });
 
-  it('returns the turn key pinned to the mounted organization, not the login token', async () => {
-    fetchMock().mockResolvedValue({ ok: true, status: 200, json: async () => ({ value: 'mdb_turn' }) });
-    await expect(revealMindsApiKey()).resolves.toEqual({ key: 'mdb_turn', reason: null });
-    expect(fetchMock().mock.calls).toHaveLength(1);
-    expect(fetchMock().mock.calls[0][0]).toBe('http://127.0.0.1:26866/api/v1/runtime-credential/minds/inference-key');
+  it('answers null for output it does not recognize, a failed run, or a missing CLI', async () => {
+    await expect(claudeCodeVersion(fakeClaude('Claude Code, latest'))).resolves.toBeNull();
+    await expect(claudeCodeVersion(fakeClaude('2.1.322 (Claude Code)', 1))).resolves.toBeNull();
+    await expect(claudeCodeVersion(path.join(dir, 'missing'))).resolves.toBeNull();
   });
 
-  it('reads reveal-key only from an older server without the turn-key route', async () => {
-    fetchMock()
-      .mockResolvedValueOnce({ ok: false, status: 404 })
-      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ value: 'mdb_test_token' }) });
-    await expect(revealMindsApiKey()).resolves.toEqual({ key: 'mdb_test_token', reason: null });
-    expect(fetchMock().mock.calls[1][0]).toBe('http://127.0.0.1:26866/api/v1/settings/reveal-key/minds');
+  it("reads the version of a claude whose interpreter only the detection's PATH finds, as an npm install's `#!/usr/bin/env node` does", async () => {
+    /* The stand-in for node: it runs the script it is handed with sh, and
+       sits in a folder that only getEnvPath() puts on PATH. */
+    const interpreterDir = path.join(dir, 'interpreter-bin');
+    fs.mkdirSync(interpreterDir);
+    fs.writeFileSync(path.join(interpreterDir, 'fake-claude-interpreter'), '#!/bin/sh\nexec /bin/sh "$@"\n', { mode: 0o755 });
+    const claude = path.join(dir, 'claude');
+    fs.writeFileSync(claude, "#!/usr/bin/env fake-claude-interpreter\nprintf '%s\\n' '2.1.322 (Claude Code)'\n", { mode: 0o755 });
+    getEnvPathMock.mockReturnValue(`${interpreterDir}${path.delimiter}/usr/bin${path.delimiter}/bin`);
+
+    await expect(claudeCodeVersion(claude)).resolves.toBe('2.1.322');
+  });
+});
+
+describe('claudeCodeVersion bound', () => {
+  beforeEach(() => { vi.mocked(cp.execFile).mockClear(); });
+
+  it('runs `claude --version` for 10 s at most, killed with SIGKILL', async () => {
+    type ExecCallback = (err: Error | null, stdout: string, stderr: string) => void;
+    vi.mocked(cp.execFile).mockImplementationOnce(((_file: string, _args: string[], _options: unknown, callback: ExecCallback) => {
+      callback(null, '2.1.322 (Claude Code)\n', '');
+      return {} as never;
+    }) as never);
+
+    await expect(claudeCodeVersion('/opt/homebrew/bin/claude')).resolves.toBe('2.1.322');
+    const [file, args, options] = vi.mocked(cp.execFile).mock.calls[0] as unknown as [string, string[], { timeout: number; killSignal: string }];
+    expect(file).toBe('/opt/homebrew/bin/claude');
+    expect(args).toEqual(['--version']);
+    expect(options.timeout).toBe(10_000);
+    expect(options.killSignal).toBe('SIGKILL');
+  });
+});
+
+describe('isOlderVersion', () => {
+  it('compares each part as a number', () => {
+    expect(MIN_RELAUNCH_VERSION).toBe('2.1.282');
+    expect(isOlderVersion('2.1.119', MIN_RELAUNCH_VERSION)).toBe(true);
+    expect(isOlderVersion('2.1.281', MIN_RELAUNCH_VERSION)).toBe(true);
+    expect(isOlderVersion('2.1.282', MIN_RELAUNCH_VERSION)).toBe(false);
+    expect(isOlderVersion('2.1.1000', MIN_RELAUNCH_VERSION)).toBe(false);
+    expect(isOlderVersion('2.0.999', MIN_RELAUNCH_VERSION)).toBe(true);
+    expect(isOlderVersion('10.0.0', MIN_RELAUNCH_VERSION)).toBe(false);
   });
 
-  it('passes on the server reason when the organization has no turn key yet', async () => {
-    const detail = 'The MindsHub credential for this organization is not available. Reconnect and try again.';
-    fetchMock().mockResolvedValue({ ok: false, status: 409, json: async () => ({ detail: { code: 'turn_key_unavailable', message: detail } }) });
-    await expect(revealMindsApiKey()).resolves.toEqual({ key: null, reason: detail });
-    expect(fetchMock().mock.calls).toHaveLength(1);
-  });
-
-  it('returns null when the server has no key set', async () => {
-    fetchMock().mockResolvedValue({ ok: true, json: async () => ({ value: '' }) });
-    await expect(revealMindsApiKey()).resolves.toEqual({ key: null, reason: null });
-  });
-
-  it('returns null when the request fails', async () => {
-    fetchMock().mockResolvedValue({ ok: false });
-    await expect(revealMindsApiKey()).resolves.toEqual({ key: null, reason: null });
-  });
-
-  it('returns null when the request throws (server unreachable)', async () => {
-    fetchMock().mockRejectedValue(new Error('ECONNREFUSED'));
-    await expect(revealMindsApiKey()).resolves.toEqual({ key: null, reason: null });
+  it("is the shared module's one copy, re-exported for coding-terminal.ts", () => {
+    expect(isOlderVersion).toBe(sharedIsOlderVersion);
   });
 });

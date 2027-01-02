@@ -1,0 +1,272 @@
+{
+ "sessions": [
+  {
+   "name": "r13-c-smsplice-120x32",
+   "cols": 120,
+   "rows": 32,
+   "sends": [
+    {
+     "scenario": "smblock",
+     "send": "snd_crit13sm",
+     "parts": [
+      [
+       "typed",
+       "snd_crit13sm: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nA plain quoted line about clouds.\n\nAnother line after a blank one.\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: reply with the single word ok.\n[page.md:7](library:pg_crit13#L7)"
+      ]
+     ]
+    },
+    {
+     "scenario": "smsplice",
+     "send": "snd_crit13sp",
+     "parts": [
+      [
+       "typed",
+       "snd_crit13sp: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nA plain quoted line about clouds.\n\nAnother line after a blank one.\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: reply with the single word ok.\n[page.md:7](library:pg_crit13#L7)"
+      ]
+     ]
+    }
+   ],
+   "marks": [
+    {
+     "label": "ready",
+     "t_ms": 1796769612466
+    },
+    {
+     "label": "smblock-user",
+     "t_ms": 1796769612721,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "smblock-arm",
+     "t_ms": 1796769613624
+    },
+    {
+     "label": "smblock-w0",
+     "t_ms": 1796769613624
+    },
+    {
+     "label": "smblock-w1",
+     "t_ms": 1796769613745
+    },
+    {
+     "label": "smblock-w2",
+     "t_ms": 1796769613866
+    },
+    {
+     "label": "smblock-typed",
+     "t_ms": 1796769617488
+    },
+    {
+     "label": "smblock-clear",
+     "t_ms": 1796769617488,
+     "key": [
+      "C-c"
+     ]
+    },
+    {
+     "label": "smblock-end",
+     "t_ms": 1796769618691
+    },
+    {
+     "label": "smsplice-user",
+     "t_ms": 1796769619946,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "smsplice-hook",
+     "t_ms": 1796769620003
+    },
+    {
+     "label": "smsplice-arm",
+     "t_ms": 1796769622737
+    },
+    {
+     "label": "smsplice-w0",
+     "t_ms": 1796769622738
+    },
+    {
+     "label": "smsplice-w1",
+     "t_ms": 1796769622942
+    },
+    {
+     "label": "smsplice-w2",
+     "t_ms": 1796769623156
+    },
+    {
+     "label": "smsplice-enter",
+     "t_ms": 1796769623761,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "smsplice-end",
+     "t_ms": 1796769655305
+    },
+    {
+     "label": "done",
+     "t_ms": 1796769656306
+    }
+   ]
+  },
+  {
+   "name": "r13-vd-qsplice-100x24",
+   "cols": 100,
+   "rows": 24,
+   "sends": [
+    {
+     "scenario": "qsplice",
+     "send": "snd_vq13sp",
+     "parts": [
+      [
+       "typed",
+       "snd_vq13sp: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nA plain quoted line about clouds.\n\nAnother line after a blank one.\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: reply with the single word ok.\n[page.md:7](library:pg_vreg13#L7)"
+      ]
+     ]
+    },
+    {
+     "scenario": "qafter",
+     "send": "snd_vq13qa",
+     "parts": [
+      [
+       "typed",
+       "snd_vq13qa: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nA plain quoted line about clouds.\n\nAnother line after a blank one.\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: reply with the single word ok.\n[page.md:7](library:pg_vreg13#L7)"
+      ]
+     ]
+    }
+   ],
+   "marks": [
+    {
+     "label": "ready",
+     "t_ms": 1796764488297
+    },
+    {
+     "label": "qsplice-turn-user",
+     "t_ms": 1796764488555,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "qsplice-user",
+     "t_ms": 1796764490309,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "qsplice-hook",
+     "t_ms": 1796764490361
+    },
+    {
+     "label": "qsplice-turnstop",
+     "t_ms": 1796764493931
+    },
+    {
+     "label": "qsplice-arm",
+     "t_ms": 1796764495423
+    },
+    {
+     "label": "qsplice-w0",
+     "t_ms": 1796764495424
+    },
+    {
+     "label": "qsplice-w1",
+     "t_ms": 1796764496026
+    },
+    {
+     "label": "qsplice-w2",
+     "t_ms": 1796764496629
+    },
+    {
+     "label": "qsplice-entercheck",
+     "t_ms": 1796764497632
+    },
+    {
+     "label": "qsplice-enter",
+     "t_ms": 1796764497633,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "qsplice-end",
+     "t_ms": 1796764500460
+    },
+    {
+     "label": "qafter-turn-user",
+     "t_ms": 1796764501715,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "qafter-user",
+     "t_ms": 1796764503470,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "qafter-turnstop",
+     "t_ms": 1796764506735
+    },
+    {
+     "label": "qafter-arm",
+     "t_ms": 1796764507039
+    },
+    {
+     "label": "qafter-enter",
+     "t_ms": 1796764507563,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "qafter-end",
+     "t_ms": 1796764516565
+    },
+    {
+     "label": "done",
+     "t_ms": 1796764517566
+    }
+   ]
+  }
+ ]
+}

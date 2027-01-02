@@ -1,0 +1,76 @@
+/* A New Inbox entry and a reminded work item, as the C-New-Line and
+   R11-Remind-Reminded boards draw them. The board round still waits on its
+   ok, so the whole look sits in this one file. The accent is the board's
+   #22D3EE and the Ultracode ink its #67E8F9 in Normal Dark; every other look
+   keeps its own values of both tokens. */
+
+/* The New dot: 6px, in the 7px slot the row's state dot uses, so the titles
+   stay aligned with the other rows. */
+.factory-new-dot {
+  width: 6px;
+  height: 6px;
+  margin: 0 .5px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+/* The one line on what changed: 12px, one line, cut with an ellipsis. */
+.factory-new-line {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--factory-ultracode-ink);
+  font-size: 12px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* In Work items the dot and the line follow the title in the row's context,
+   which they may fill before the line cuts, and the row takes an inset 2px
+   accent edge. */
+.factory-work-new {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  margin-left: 2px;
+  vertical-align: middle;
+}
+.factory-work-row[data-new] {
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+/* A New row's context takes only the room the title leaves, so a long line
+   ends in its ellipsis and never squeezes the title out. */
+.factory-work-row[data-new] .factory-row__context {
+  flex: 1 1 0;
+}
+
+/* A reminded work item's page: the muted chip with the bell, and Clear
+   reminder as a link, on a line under the title. Without a reminder the line
+   takes no room. */
+.factory-wi-reminder {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding: 0 22px;
+}
+.factory-wi-reminder:not(:empty) {
+  padding-bottom: 6px;
+}
+.factory-reminder {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  color: var(--ink-3);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.factory-reminder__clear {
+  margin: 0 4px;
+  white-space: nowrap;
+}

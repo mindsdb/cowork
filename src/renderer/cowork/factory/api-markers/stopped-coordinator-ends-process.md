@@ -1,0 +1,1 @@
+A Stop's answer lists each Claude Code coordinator that stopped while its process runs, in stopped_coordinators with session_id, attempt_id and launch_seq, and that coordinator's row reads stopping with stopping_now. A process_settled receipt on /api/v1/factory/agents/stop-observation says desktop main is done with the process, and the row then reads stopped.

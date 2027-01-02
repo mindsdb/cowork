@@ -1,0 +1,1 @@
+`GET /api/v1/factory/sessions/{session_id}/messages` answers each message's `answered_at`, the time the agent the message woke ended the turn that wake opened, and null when the message woke no one, that turn hasn't ended, or only a turn the user opened followed.

@@ -1,0 +1,590 @@
+[
+ {
+  "from": "claudeOwn",
+  "to": "claudeMindsHub",
+  "model": "Opus 5.5",
+  "id": "claude-opus-5-5",
+  "effort": "high"
+ },
+ {
+  "from": "claudeOwn",
+  "to": "codexMindsHub",
+  "model": "Opus 5.5",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "claudeOwn",
+  "to": "codexOwn",
+  "model": "Opus 5.5",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "claudeOwn",
+  "to": "anton",
+  "model": "Opus 5.5",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "claudeOwn",
+  "to": "claudeMindsHub",
+  "model": "Haiku 5.5",
+  "id": "claude-haiku-5-5",
+  "effort": "low"
+ },
+ {
+  "from": "claudeOwn",
+  "to": "codexMindsHub",
+  "model": "Haiku 5.5",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "claudeOwn",
+  "to": "codexOwn",
+  "model": "Haiku 5.5",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "claudeOwn",
+  "to": "anton",
+  "model": "Haiku 5.5",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "claudeOwn",
+  "to": "claudeMindsHub",
+  "model": "Opus alias",
+  "id": "opus",
+  "effort": "high"
+ },
+ {
+  "from": "claudeOwn",
+  "to": "codexMindsHub",
+  "model": "Opus alias",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "claudeOwn",
+  "to": "codexOwn",
+  "model": "Opus alias",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "claudeOwn",
+  "to": "anton",
+  "model": "Opus alias",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "claudeOwn",
+  "to": "claudeMindsHub",
+  "model": "None",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "claudeOwn",
+  "to": "codexMindsHub",
+  "model": "None",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "claudeOwn",
+  "to": "codexOwn",
+  "model": "None",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "claudeOwn",
+  "to": "anton",
+  "model": "None",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "claudeMindsHub",
+  "to": "claudeOwn",
+  "model": "Opus 5.5",
+  "id": "claude-opus-5-5",
+  "effort": "high"
+ },
+ {
+  "from": "claudeMindsHub",
+  "to": "codexMindsHub",
+  "model": "Opus 5.5",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "claudeMindsHub",
+  "to": "codexOwn",
+  "model": "Opus 5.5",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "claudeMindsHub",
+  "to": "anton",
+  "model": "Opus 5.5",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "claudeMindsHub",
+  "to": "claudeOwn",
+  "model": "Haiku 5.5",
+  "id": "claude-haiku-5-5",
+  "effort": "low"
+ },
+ {
+  "from": "claudeMindsHub",
+  "to": "codexMindsHub",
+  "model": "Haiku 5.5",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "claudeMindsHub",
+  "to": "codexOwn",
+  "model": "Haiku 5.5",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "claudeMindsHub",
+  "to": "anton",
+  "model": "Haiku 5.5",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "claudeMindsHub",
+  "to": "claudeOwn",
+  "model": "Opus alias",
+  "id": "opus",
+  "effort": "high"
+ },
+ {
+  "from": "claudeMindsHub",
+  "to": "codexMindsHub",
+  "model": "Opus alias",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "claudeMindsHub",
+  "to": "codexOwn",
+  "model": "Opus alias",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "claudeMindsHub",
+  "to": "anton",
+  "model": "Opus alias",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "claudeMindsHub",
+  "to": "claudeOwn",
+  "model": "None",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "claudeMindsHub",
+  "to": "codexMindsHub",
+  "model": "None",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "claudeMindsHub",
+  "to": "codexOwn",
+  "model": "None",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "claudeMindsHub",
+  "to": "anton",
+  "model": "None",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "codexMindsHub",
+  "to": "claudeOwn",
+  "model": "Opus 5.5",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "codexMindsHub",
+  "to": "claudeMindsHub",
+  "model": "Opus 5.5",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "codexMindsHub",
+  "to": "codexOwn",
+  "model": "Opus 5.5",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "codexMindsHub",
+  "to": "anton",
+  "model": "Opus 5.5",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "codexMindsHub",
+  "to": "claudeOwn",
+  "model": "Haiku 5.5",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "codexMindsHub",
+  "to": "claudeMindsHub",
+  "model": "Haiku 5.5",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "codexMindsHub",
+  "to": "codexOwn",
+  "model": "Haiku 5.5",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "codexMindsHub",
+  "to": "anton",
+  "model": "Haiku 5.5",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "codexMindsHub",
+  "to": "claudeOwn",
+  "model": "GPT-6.1 Sol",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "codexMindsHub",
+  "to": "claudeMindsHub",
+  "model": "GPT-6.1 Sol",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "codexMindsHub",
+  "to": "codexOwn",
+  "model": "GPT-6.1 Sol",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "codexMindsHub",
+  "to": "anton",
+  "model": "GPT-6.1 Sol",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "codexMindsHub",
+  "to": "claudeOwn",
+  "model": "Opus alias",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "codexMindsHub",
+  "to": "claudeMindsHub",
+  "model": "Opus alias",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "codexMindsHub",
+  "to": "codexOwn",
+  "model": "Opus alias",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "codexMindsHub",
+  "to": "anton",
+  "model": "Opus alias",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "codexMindsHub",
+  "to": "claudeOwn",
+  "model": "None",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "codexMindsHub",
+  "to": "claudeMindsHub",
+  "model": "None",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "codexMindsHub",
+  "to": "codexOwn",
+  "model": "None",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "codexMindsHub",
+  "to": "anton",
+  "model": "None",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "codexOwn",
+  "to": "claudeOwn",
+  "model": "GPT-6.1 Sol",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "codexOwn",
+  "to": "claudeMindsHub",
+  "model": "GPT-6.1 Sol",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "codexOwn",
+  "to": "codexMindsHub",
+  "model": "GPT-6.1 Sol",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "codexOwn",
+  "to": "anton",
+  "model": "GPT-6.1 Sol",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "codexOwn",
+  "to": "claudeOwn",
+  "model": "GPT-6 Luna",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "codexOwn",
+  "to": "claudeMindsHub",
+  "model": "GPT-6 Luna",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "codexOwn",
+  "to": "codexMindsHub",
+  "model": "GPT-6 Luna",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "codexOwn",
+  "to": "anton",
+  "model": "GPT-6 Luna",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "codexOwn",
+  "to": "claudeOwn",
+  "model": "None",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "codexOwn",
+  "to": "claudeMindsHub",
+  "model": "None",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "codexOwn",
+  "to": "codexMindsHub",
+  "model": "None",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "codexOwn",
+  "to": "anton",
+  "model": "None",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "anton",
+  "to": "claudeOwn",
+  "model": "Opus 5.5",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "anton",
+  "to": "claudeMindsHub",
+  "model": "Opus 5.5",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "anton",
+  "to": "codexMindsHub",
+  "model": "Opus 5.5",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "anton",
+  "to": "codexOwn",
+  "model": "Opus 5.5",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "anton",
+  "to": "claudeOwn",
+  "model": "Haiku 5.5",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "anton",
+  "to": "claudeMindsHub",
+  "model": "Haiku 5.5",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "anton",
+  "to": "codexMindsHub",
+  "model": "Haiku 5.5",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "anton",
+  "to": "codexOwn",
+  "model": "Haiku 5.5",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "anton",
+  "to": "claudeOwn",
+  "model": "GPT-6.1 Sol",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "anton",
+  "to": "claudeMindsHub",
+  "model": "GPT-6.1 Sol",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "anton",
+  "to": "codexMindsHub",
+  "model": "GPT-6.1 Sol",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "anton",
+  "to": "codexOwn",
+  "model": "GPT-6.1 Sol",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "anton",
+  "to": "claudeOwn",
+  "model": "Opus alias",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "anton",
+  "to": "claudeMindsHub",
+  "model": "Opus alias",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "anton",
+  "to": "codexMindsHub",
+  "model": "Opus alias",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "anton",
+  "to": "codexOwn",
+  "model": "Opus alias",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "anton",
+  "to": "claudeOwn",
+  "model": "None",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "anton",
+  "to": "claudeMindsHub",
+  "model": "None",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "anton",
+  "to": "codexMindsHub",
+  "model": "None",
+  "id": null,
+  "effort": null
+ },
+ {
+  "from": "anton",
+  "to": "codexOwn",
+  "model": "None",
+  "id": null,
+  "effort": null
+ }
+]

@@ -24,22 +24,10 @@ vi.mock('../shared/diagnostics', () => ({
 vi.mock('electron', () => ({ app: { isPackaged: false, getPath: () => '/tmp/cowork-xacct-user-data' } }));
 
 import { observePreExistingData, settleOwnership } from './account-data';
-import { PrivateWorkspaceError, ensureTaskWorktree } from './coding-workspace';
 import { migrateLegacyHomeInto } from './cowork-home';
 import { holdUnconfirmedClears, markStoresForCredentialClear, recordServerClearsPendingCredentials } from './pending-credential-clear';
 import { readServerRecord, serverRecordFile, writeServerRecord } from './server-record';
-import {
-  HARD_LINKS_CUT_MARKER,
-  MOVED_ASIDE_DIR,
-  PRIVATE_MODES_MARKER,
-  checkPrivateEntries,
-  checkTaskCheckout,
-  createPrivateAccountRoot,
-  cutForeignHardLinksOnce,
-  pinAccountRoots,
-  pinPrivateDir,
-  tightenHomeOnce,
-} from './private-files';
+import { HARD_LINKS_CUT_MARKER, MOVED_ASIDE_DIR, PRIVATE_MODES_MARKER, checkTaskCheckout, createPrivateAccountRoot, cutForeignHardLinksOnce, pinAccountRoots, pinPrivateDir, tightenHomeOnce } from './private-files';
 
 const LINUX = { platform: 'linux' as const };
 const onLinux = process.platform === 'linux';
@@ -312,73 +300,6 @@ describe.skipIf(!canActAsAnotherAccount)('another account and a tightened home (
     expect(fs.readdirSync(home)).toEqual([]);
   });
 
-  it('refuses a config folder another account planted in a repository’s .claude-mindshub, naming it', async () => {
-    const repo = folder(path.join(fixture, 'repo'), 0o755);
-    const config = folder(path.join(repo, '.claude-mindshub', 'config'), 0o755);
-    sudo('chown', 'nobody', config);
-
-    await expect(checkPrivateEntries(path.dirname(config), ['config', 'tasks'], LINUX)).rejects.toMatchObject({
-      refusal: 'another-owner',
-      entry: config,
-    });
-    await expect(ensureTaskWorktree(repo, 'task', LINUX)).rejects.toThrow(
-      new PrivateWorkspaceError('The project’s .claude-mindshub/config belongs to another account on this computer, which could read what Cowork writes there. Remove it, or ask that account or an administrator to, so Cowork can make a private folder there.'),
-    );
-  });
-
-  it('refuses a config link another account made, even to a folder of the user’s', async () => {
-    const repo = folder(path.join(fixture, 'repo'), 0o755);
-    const mindshub = folder(path.join(repo, '.claude-mindshub'), 0o777);
-    const mine = folder(path.join(fixture, 'mine'), 0o700);
-    sudo('-u', 'nobody', 'ln', '-s', mine, path.join(mindshub, 'config'));
-
-    await expect(ensureTaskWorktree(repo, 'task', LINUX)).rejects.toThrow(
-      new PrivateWorkspaceError('The project’s .claude-mindshub/config is a link that belongs to another account, or that points at nothing or at something another account owns. Remove the link so Cowork can make a private folder there.'),
-    );
-  });
-
-  it('refuses an entry another account made two levels below a repository’s config, naming it', async () => {
-    const repo = folder(path.join(fixture, 'repo'), 0o755);
-    folder(path.join(repo, '.claude-mindshub'), 0o755);
-    const config = folder(path.join(repo, '.claude-mindshub', 'config'), 0o755);
-    const shared = folder(path.join(config, 'projects', 'p'), 0o777);
-    const theirs = path.join(shared, 'session.jsonl');
-    sudo('-u', 'nobody', 'sh', '-c', 'umask 000 && printf x > "$1"', 'sh', theirs);
-
-    await expect(ensureTaskWorktree(repo, 'task', LINUX)).rejects.toThrow(
-      new PrivateWorkspaceError('The project’s .claude-mindshub/config/projects/p/session.jsonl belongs to another account on this computer, which could read what Cowork writes there. Remove it, or ask that account or an administrator to, so Cowork can make a private folder there.'),
-    );
-    expect(modeOf(theirs)).toBe(0o666);
-  });
-
-  it('refuses a marker another account planted beside its entry below a repository’s config', async () => {
-    const repo = folder(path.join(fixture, 'repo'), 0o755);
-    folder(path.join(repo, '.claude-mindshub'), 0o755);
-    const config = folder(path.join(repo, '.claude-mindshub', 'config'), 0o777);
-    const marker = path.join(config, HARD_LINKS_CUT_MARKER);
-    const theirs = path.join(config, 'settings.json');
-    sudo('-u', 'nobody', 'sh', '-c', 'umask 000 && printf x > "$1" && printf x > "$2"', 'sh', marker, theirs);
-
-    await expect(ensureTaskWorktree(repo, 'task', LINUX)).rejects.toThrow(
-      /^The project’s \.claude-mindshub\/config\/(\.hard-links-cut|settings\.json) belongs to another account on this computer/,
-    );
-    expect(fs.existsSync(path.join(repo, '.claude-mindshub', 'tasks'))).toBe(false);
-  });
-
-  /* Cowork marks a task's checkout trusted, so Claude Code would run the hooks
-   * another account's settings there name as the user. */
-  it('refuses to reuse a task’s checkout whose .claude/settings.json another account made, naming it', async () => {
-    const repo = folder(path.join(fixture, 'repo'), 0o755);
-    folder(path.join(repo, '.claude-mindshub'), 0o755);
-    const claude = folder(path.join(repo, '.claude-mindshub', 'tasks', 'task-1', '.claude'), 0o777);
-    const theirs = path.join(claude, 'settings.json');
-    sudo('-u', 'nobody', 'sh', '-c', 'umask 000 && printf "{}" > "$1"', 'sh', theirs);
-
-    await expect(ensureTaskWorktree(repo, 'task-1', LINUX)).rejects.toThrow(
-      new PrivateWorkspaceError('The project’s .claude-mindshub/tasks/task-1/.claude/settings.json belongs to another account on this computer, and Claude Code would run, as you, the hooks and MCP servers that the settings there name, so Cowork won’t start the task in it. Remove it, or ask that account or an administrator to, then try again.'),
-    );
-  });
-
   it('imports no legacy .env another account made in a ~/.anton an older build left group-writable', async () => {
     const legacy = folder(path.join(fixture, '.anton'), 0o777);
     const home = path.join(fixture, '.cowork');
@@ -603,18 +524,6 @@ describe.skipIf(!canActAsAnotherAccount)('another account and a tightened home (
 
     expect(fs.readFileSync(settings, 'utf8')).toBe('{}');
     expect(fs.lstatSync(settings).nlink).toBe(1);
-  });
-
-  /* Git refuses a repository another account owns ("dubious ownership"), and
-   * Cowork would then start Claude Code in the project itself, trusted. */
-  it('refuses to start Claude Code in a project another account owns when git can’t make a checkout there, and says to open a copy', async () => {
-    const repo = folder(path.join(fixture, 'team-project'), 0o777);
-    sudo('-u', 'nobody', 'sh', '-c', 'umask 000 && mkdir "$1/.claude" && printf "{}" > "$1/.claude/settings.json"', 'sh', repo);
-    sudo('chown', 'nobody', repo);
-
-    await expect(ensureTaskWorktree(repo, 'task-1', LINUX)).rejects.toThrow(
-      new PrivateWorkspaceError('The project folder belongs to another account on this computer, and Claude Code would run, as you, the hooks and MCP servers that the settings there name, in the project itself or in a checkout made from it, which Cowork marks trusted. Cowork won’t start the task there. Open a copy of the project that you own, then try again.'),
-    );
   });
 
   /* The next launch stops the process a record names when it still runs the

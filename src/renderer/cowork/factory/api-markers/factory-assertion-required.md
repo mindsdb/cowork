@@ -1,0 +1,1 @@
+Desktop main adds `X-Cowork-Factory-Signed-In: 1` on every route of `FACTORY_SIGNED_IN_ROUTES`, the routes that check the signed-in account through `start_owner`. A request on one of them without the header answers 401 `factory_assertion_required` while a signed-in account owns the window, and 401 `signed_in_account_required` while none does.

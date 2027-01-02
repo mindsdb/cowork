@@ -1,0 +1,1 @@
+An open next-agent ask can carry auto_start_hold when its kind row selected a personal sign-in, or selected Anton and Anton currently runs outside MindsHub. auto_start_hold_personal_row directs the settings action to the personal row when an unusable project override hides it.

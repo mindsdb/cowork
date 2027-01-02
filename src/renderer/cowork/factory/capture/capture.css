@@ -1,0 +1,177 @@
+/* Capture's box (R11-Capture): the title with its C key and the Esc hint,
+   the title field, the quote and the line naming where it came from in one
+   box, the Priority, Due and Project pills, and the footer's buttons. */
+.factory-capture {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  font-family: var(--font-body);
+  color: var(--ink);
+}
+
+.factory-capture__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ink-3);
+}
+.factory-capture__title {
+  font-weight: 600;
+}
+.factory-capture__head .kbd { margin-inline-start: 8px; }
+.factory-capture__hint {
+  min-width: 0;
+  margin-inline-start: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.factory-capture__title-box {
+  position: relative;
+  min-width: 0;
+}
+.factory-capture .factory-capture__field {
+  width: 100%;
+  font-size: 14px;
+}
+/* While the title gives up a word, the layer above draws the text. */
+.factory-capture .factory-capture__field--read {
+  color: transparent;
+  caret-color: var(--ink);
+}
+.factory-capture__read-layer {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  border: 0 solid transparent;
+  color: var(--ink);
+  white-space: pre;
+  pointer-events: none;
+}
+.factory-capture__read {
+  color: var(--factory-link-ink);
+}
+
+.factory-capture__source {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  padding: 8px 10px;
+  border-left: 2px solid var(--line-2);
+  border-radius: 0 8px 8px 0;
+  /* One step darker than the box around it. The board draws --surface in a
+     --surface-2 box; Cowork's Modal is --surface, so the step goes to --bg. */
+  background: var(--bg);
+}
+.factory-capture__quote {
+  margin: 0;
+  max-height: 120px;
+  overflow-y: auto;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.factory-capture__note {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--warning-text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.factory-capture__from {
+  margin: 0;
+  overflow: hidden;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--factory-ink-idle);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.factory-capture__pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.factory-capture__pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  max-width: 100%;
+  padding: 0 8px;
+  border: 1px solid var(--line-2);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink-2);
+  font: 500 12.5px/1 var(--font-body);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.factory-capture__chevron { flex: none; color: var(--ink-3); }
+.factory-capture__calendar { flex: none; width: 13px; height: 13px; color: var(--ink-3); }
+/* A pick the title's words made, such as "tomorrow"'s due day. */
+.factory-capture__pill[data-read] {
+  border-color: color-mix(in srgb, var(--accent) 50%, transparent);
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+.factory-capture__pill:hover:not(:disabled) { background: var(--surface-2); color: var(--ink); }
+.factory-capture__pill:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* No priority: the board's short dash, in the chevron's color. */
+.factory-capture__no-priority {
+  display: inline-block;
+  width: 9px;
+  height: 1.5px;
+  border-radius: 1px;
+  background: var(--ink-3);
+}
+.factory-capture__pill:disabled { cursor: default; opacity: 0.6; }
+
+.factory-capture__due {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.factory-capture__error {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--danger);
+}
+
+.factory-capture__foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.factory-capture__foot .kbd { margin-inline-start: 6px; }
+
+/* What Add also does for the project's coordinator, right-aligned under the
+   buttons in the box's own 10px gap, as the Capture board draws it. */
+.factory-capture__coordinator {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ink-3);
+  text-align: end;
+}
+
+/* The added toast's Open and Undo, beside each other under its title, drawn
+   as the toast's own action is. */
+.factory-capture-toast {
+  display: inline-flex;
+  gap: 14px;
+  margin-top: 2px;
+}

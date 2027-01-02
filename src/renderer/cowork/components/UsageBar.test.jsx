@@ -76,6 +76,7 @@ describe('UsageBar', () => {
   it('a member is sent to the billing page, not the add-credits dialog', async () => {
     const user = userEvent.setup();
     render(<UsageBar warning={balanceLow} isBillingOwner={false} />);
+    expect(screen.getByRole('button', { name: 'Add funds' })).toHaveClass('btn-link', { exact: true });
     await user.click(screen.getByRole('button', { name: 'Add funds' }));
     expect(hostMock.host.openExternal).toHaveBeenCalledWith(forOrg(MINDS_BILLING_URL));
   });

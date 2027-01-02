@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { useEffect, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -112,6 +115,16 @@ describe('when following pauses', () => {
     expect(probe.isStuck()).toBe(false);
   });
 
+  it('unpins on the first scroll up after following the content to its end', () => {
+    render(<Probe />);
+    act(() => fake.scrollReaderTo(box(), 1400));
+    fake.height = 2600;
+    act(() => probe.follow());
+    expect(box().scrollTop).toBe(2000);
+    act(() => fake.scrollReaderTo(box(), 1500));
+    expect(probe.isStuck()).toBe(false);
+  });
+
   it('unpins while the reader selects text in the transcript, and stays unpinned near the end', () => {
     render(<Probe />);
     act(() => fake.scrollReaderTo(box(), 1400));
@@ -162,6 +175,85 @@ describe('when following pauses', () => {
     grow();
     expect(screen.getByRole('button', { name: 'Scroll to latest' })).toBeInTheDocument();
     expect(probe.isStuck()).toBe(false);
+  });
+});
+
+describe('the focused control of a card at the end', () => {
+  let fake: FakeScrollBox;
+  let stick: StickToBottom;
+  function Card({ card = true }: { card?: boolean }) {
+    const own = useStickToBottom();
+    useEffect(() => { stick = own; });
+    return (
+      <>
+        <button type="button">Messages</button>
+        <ChatScroller stick={own} scrollProps={{ 'data-scroll': 'true' }} end={card && <button type="button">Add</button>}>
+          <button type="button">Copy</button>
+        </ChatScroller>
+      </>
+    );
+  }
+  beforeEach(() => {
+    fake = fakeScrollBox((el) => el.dataset?.scroll === 'true');
+    fake.height = 2000;
+    fake.client = 600;
+  });
+  afterEach(() => fake.restore());
+
+  // The view rests at 1400, then the content grows, so its end is at 1600.
+  // `name` takes the focus, its bottom edge `bottom` pixels into the view.
+  function growUnder(name: string, bottom: number, card = true) {
+    render(<Card card={card} />);
+    act(() => fake.scrollReaderTo(box(), 1400));
+    const control = screen.getByRole('button', { name });
+    control.getBoundingClientRect = () => ({ bottom } as DOMRect);
+    act(() => control.focus());
+    fake.height = 2200;
+    act(() => stick.follow());
+  }
+
+  it('keeps its place when the end would leave it out of sight', () => {
+    growUnder('Add', 200);
+    expect(box().scrollTop).toBe(1400);
+    act(() => fake.scrollReaderTo(box(), 1590));
+    expect(stick.isStuck()).toBe(true);
+  });
+
+  // A card at the end gives way to a taller one, and for one layout between
+  // them the content is short, so the browser moves the view up. Its scroll
+  // event comes after the taller card is in.
+  it('stays pinned as one card gives way to another', async () => {
+    const view = render(<Card card={false} />);
+    view.rerender(<Card />);
+    act(() => fake.scrollReaderTo(box(), 1400));
+    box().scrollTop = 1000;
+    fake.height = 2600;
+    screen.getByRole('button', { name: 'Add' }).replaceWith(document.createElement('p'));
+    await act(async () => {});
+    fireEvent.scroll(box());
+    expect(stick.isStuck()).toBe(true);
+    expect(box().scrollTop).toBe(2000);
+  });
+
+  // The transcript's own messages leave the reader's scroll to the reader.
+  it('leaves the view where it is as a message changes', async () => {
+    render(<Card />);
+    act(() => fake.scrollReaderTo(box(), 1400));
+    fake.height = 2600;
+    screen.getByRole('button', { name: 'Copy' }).append(document.createElement('i'));
+    await act(async () => {});
+    expect(box().scrollTop).toBe(1400);
+  });
+
+  it('follows the end when the control stays in view', () => {
+    growUnder('Add', 201);
+    expect(box().scrollTop).toBe(1600);
+  });
+
+  it.each([['a control of the transcript itself', 'Copy', true], ['a control of a transcript without a card', 'Copy', false],
+    ['a control above the transcript', 'Messages', true]])('follows the end past %s', (_case, name, card) => {
+    growUnder(name, -20, card);
+    expect(box().scrollTop).toBe(1600);
   });
 });
 
@@ -252,9 +344,28 @@ describe('a sent message held at the top', () => {
   });
 });
 
+describe("the transcript's end", () => {
+  it('follows the items and scrolls with them', () => {
+    function WithEnd() {
+      return <ChatScroller stick={useStickToBottom()} scrollProps={{ 'data-scroll': 'true' }} end={<p>Card</p>}><p>Conversation</p></ChatScroller>;
+    }
+    render(<WithEnd />);
+    expect(box()).toContainElement(screen.getByText('Card'));
+    expect(screen.getByText('Conversation').compareDocumentPosition(screen.getByText('Card')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
+
 describe('the transcript', () => {
   it('is a log, so new entries are announced politely', () => {
     render(<Transcript />);
     expect(screen.getByRole('log')).toBe(box());
+  });
+
+  /* happy-dom has no layout, so e2e/factory-fit.spec.ts measures what this
+     rule does: an open ask card's status line at the end of a long chat. */
+  it('is the box its absolutely positioned content is placed in, so that content scrolls and clips with it', () => {
+    const css = readFileSync(resolve(process.cwd(), 'src/renderer/cowork/components/chat/chat.css'), 'utf8');
+    const rules = [...css.matchAll(/(^|\n)\.chat-scroller__box \{([^}]*)\}/g)].map(match => match[2]);
+    expect(rules.join('\n')).toMatch(/position: relative/);
   });
 });

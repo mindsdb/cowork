@@ -89,3 +89,45 @@ describe('the finalize IPC handler forwards the flag', () => {
     expect(selectCall).toMatch(/chosenByUser:\s*chosenByUser === true/);
   });
 });
+
+describe('the finalize IPC handler moves the sidecar with the placement that waits for a start', () => {
+  /*
+   * Read from source for the same reason as above. A sign-in that lands while
+   * the sidecar starts must wait for that start and move the sidecar onto this
+   * account; a guard that answers "not placed" for any start in flight failed
+   * every such sign-in, and a handler that ignores the move's data-root change
+   * left the previous account's drafts on screen. finalizeSignIn
+   * (finalize-sign-in.ts) runs the steps in order; app.ts wires the move and
+   * the commit in, so this pins that wiring.
+   */
+  const src = readFileSync(resolve(__dirname, 'app.ts'), 'utf-8');
+  const start = src.indexOf('ipcMain.handle(IPC.MINDSHUB_FINALIZE');
+  const handler = start < 0 ? '' : src.slice(start, src.indexOf('\n  });', start));
+  const between = (from: string, to: string) => {
+    const at = handler.indexOf(from);
+    const end = handler.indexOf(to, at);
+    return at < 0 || end < 0 ? '' : handler.slice(at, end);
+  };
+  const move = between('moveSidecar:', 'awaitSignOutFlush:');
+  const commit = between('commit:', 'hasTermsConsent:');
+
+  it('locates the move and the commit at all, so the assertions below are not vacuous', () => {
+    expect(handler).toContain('finalizeSignIn({');
+    expect(move).toContain('moveSidecar:');
+    expect(commit).toContain('commitMindsSignIn()');
+  });
+
+  it('waits on placeSidecarOnCurrentAccountRoot, not the boolean guard that refuses a start in flight', () => {
+    expect(move).toMatch(/await placeSidecarOnCurrentAccountRoot\(\)/);
+    expect(handler).not.toContain('ensureSidecarOnCurrentAccountRoot');
+  });
+
+  it('fails the sign-in only when the move fails', () => {
+    expect(move).toMatch(/return placement\.kind !== 'move-failed';/);
+  });
+
+  it('reloads the windows when the move changed the data root', () => {
+    expect(move).toMatch(/movedDataRoot = placement\.kind === 'placed' && placement\.movedDataRoot/);
+    expect(commit).toMatch(/dataRootChanged: dataRootChanged \|\| movedDataRoot/);
+  });
+});

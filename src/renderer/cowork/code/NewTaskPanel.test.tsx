@@ -202,6 +202,20 @@ describe('NewTaskPanel', () => {
     searchWorkItems.mockResolvedValue({ items: [], incomplete: false });
   });
 
+  it('prompts for a repository and blocks mouse and keyboard starts on an empty project', async () => {
+    const onCreate = vi.fn();
+    const user = userEvent.setup();
+    render(<NewTaskPanel busy={false} error="" defaultEngineId="codex" defaultModel="gpt-5.6-sol"
+      models={models} modelMeta={modelMeta} {...projectProps} projects={[{ ...project, resources: [], folders: [] }]}
+      onCreate={onCreate} />);
+    await user.type(screen.getByRole('textbox', { name: 'Coding task' }), 'Fix it{Enter}');
+    expect(await screen.findByText('Add a repository or folder to this project in Project settings.')).toBeVisible();
+    const start = screen.getByRole('button', { name: 'Start task' });
+    expect(start).toBeDisabled();
+    await user.click(start);
+    expect(onCreate).not.toHaveBeenCalled();
+  });
+
   it('a submitted prompt is no longer available to carry into Cowork', async () => {
     __resetModeSwitchDraftForTests();
     try {
@@ -2379,9 +2393,15 @@ describe('NewTaskPanel', () => {
     );
     const image = new File(['image'], 'design.png', { type: 'image/png' });
     const composer = screen.getByRole('region', { name: 'Create coding task' });
+    /* The shared frame draws the box and its drag state. */
+    expect(composer).toHaveClass('composer-frame');
+    expect(composer).toContainElement(screen.getByRole('textbox', { name: 'Coding task' }));
+    fireEvent.dragEnter(composer, { dataTransfer: { files: [], types: ['Files'] } });
+    expect(composer).toHaveClass('is-dragging');
     fireEvent.drop(composer, {
       dataTransfer: { files: [image], types: ['Files'] },
     });
+    expect(composer).not.toHaveClass('is-dragging');
     expect(screen.getByText('design.png')).toBeInTheDocument();
   });
 });

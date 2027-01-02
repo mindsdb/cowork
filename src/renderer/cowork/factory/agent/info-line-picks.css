@@ -1,0 +1,120 @@
+/* The model and effort controls on a running agent's info line, in the line's
+   own type, and the small menus under them. */
+.factory-line-picks__control {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  height: 22px;
+  margin: -2px -5px;
+  padding: 0 5px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.factory-line-picks__control svg {
+  flex: none;
+  color: var(--ink-3);
+}
+
+.factory-line-picks__control:hover,
+.factory-line-picks__control[data-popup-open] {
+  background: var(--surface-3);
+  color: var(--ink);
+}
+
+.factory-line-picks__control[data-popup-open] svg {
+  color: var(--ink);
+}
+
+.factory-line-picks__menu {
+  display: flex;
+  box-sizing: border-box;
+  flex-direction: column;
+  gap: 6px;
+  width: 280px;
+  max-width: calc(100vw - 24px);
+  padding: 10px 12px 8px;
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+  background: var(--surface-raised);
+  box-shadow: var(--sh-popup);
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.factory-line-picks__menu.is-wide {
+  width: 396px;
+}
+
+.factory-line-picks__title {
+  margin-top: 2px;
+  color: var(--ink-3);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.factory-line-picks__models {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 -6px;
+}
+
+.factory-line-picks__model {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.factory-line-picks__model:hover,
+.factory-line-picks__model[data-checked] {
+  background: var(--ghost-hover);
+}
+
+.factory-line-picks__model[data-disabled] {
+  cursor: default;
+}
+
+.factory-line-picks__note,
+.factory-line-picks__failure {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
+.factory-line-picks__failure {
+  color: var(--warning-text);
+}
+
+.factory-line-picks__ultracode {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 28px;
+  padding: 0 2px;
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+
+.factory-line-picks__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  box-sizing: border-box;
+  min-height: 33px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  color: var(--ink-3);
+  font-size: 12px;
+}

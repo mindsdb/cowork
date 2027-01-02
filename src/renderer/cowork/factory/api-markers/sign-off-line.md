@@ -1,0 +1,1 @@
+A sign-off answer's `AnswerReceipt` and `Handoff` carry `continue_line` when the person signs off an agent whose own work goes on, and a send record takes the `sign_off_delivery` box with the answered sign-off's `ask_id`.

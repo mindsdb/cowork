@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="stylesheet" href="./gravity-field/gravity-field.css" />
+    <title>Factory workspace fixture</title>
+  </head>
+  <body>
+    <canvas id="gravity-field-bg" class="gravity-field" aria-hidden="true"></canvas>
+    <div id="root"></div>
+    <script src="./gravity-field/gravity-field.js"></script>
+    <script>
+      window.gravityField = window.GravityField.mount(document.getElementById('gravity-field-bg'), {
+        theme: new URLSearchParams(location.search).get('theme') === 'dark' ? 'dark' : 'light', trackPointer: false,
+      });
+    </script>
+    <script type="module" src="./visual-fixtures/factory-workspace.tsx"></script>
+  </body>
+</html>

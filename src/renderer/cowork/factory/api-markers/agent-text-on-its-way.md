@@ -1,0 +1,1 @@
+A snapshot session row carries `text_on_its_way`, true while an Idle agent's next turn waits only for text that desktop main queued or just typed, so the window reads the agent Working, as a close does.

@@ -1,0 +1,1 @@
+The current coordinator can use `library_read` to read any listed findings page in its Cowork project, including the page ID returned by `session_get`. This read gives the coordinator no permission to edit the page.

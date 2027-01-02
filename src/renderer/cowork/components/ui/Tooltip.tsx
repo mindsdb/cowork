@@ -16,6 +16,8 @@
 import type { CSSProperties, PointerEventHandler, ReactElement, ReactNode, RefObject } from 'react';
 import { Tooltip as BaseTooltip } from '@base-ui/react/tooltip';
 
+type CollisionAvoidance = BaseTooltip.Positioner.Props['collisionAvoidance'];
+
 // Used only until globals.css has loaded; the token sets the real delay.
 const DEFAULT_DELAY_MS = 0;
 
@@ -48,6 +50,10 @@ export interface TooltipProps {
   children: ReactElement;
   side?: 'top' | 'bottom' | 'left' | 'right';
   sideOffset?: number;
+  // Where along its side the bubble lines up with the trigger (Base UI's default: center).
+  align?: 'start' | 'center' | 'end';
+  // How far the bubble moves along its side from that line, in px.
+  alignOffset?: number;
   // Overrides the `--tooltip-delay` token for this one tooltip.
   delay?: number;
   className?: string;
@@ -58,6 +64,8 @@ export interface TooltipProps {
   onOpenChange?: (open: boolean) => void;
   // Whether a click on the trigger closes the hint (Base UI's default: yes).
   closeOnClick?: boolean;
+  // Where the bubble goes when its side doesn't fit (Base UI's default: the opposite side).
+  collisionAvoidance?: CollisionAvoidance;
 }
 
 const POPUP_STYLE: CSSProperties = {
@@ -80,12 +88,15 @@ export interface TooltipBubbleProps {
   children: ReactNode;
   side?: 'top' | 'bottom' | 'left' | 'right';
   sideOffset?: number;
+  align?: 'start' | 'center' | 'end';
+  alignOffset?: number;
   className?: string;
   unstyled?: boolean;
   // The element the bubble points at, when no Trigger of its Root does.
   anchor?: RefObject<Element | null>;
   onPointerEnter?: PointerEventHandler<HTMLDivElement>;
   onPointerLeave?: PointerEventHandler<HTMLDivElement>;
+  collisionAvoidance?: CollisionAvoidance;
 }
 
 /* The bubble itself: the portal, positioner and popup in this skin. Tooltip
@@ -96,15 +107,19 @@ export function TooltipBubble({
   children,
   side = 'bottom',
   sideOffset = 8,
+  align,
+  alignOffset,
   className,
   unstyled,
   anchor,
   onPointerEnter,
   onPointerLeave,
+  collisionAvoidance,
 }: TooltipBubbleProps) {
   return (
     <BaseTooltip.Portal>
-      <BaseTooltip.Positioner anchor={anchor} side={side} sideOffset={sideOffset} style={{ zIndex: 2000 }}>
+      <BaseTooltip.Positioner anchor={anchor} side={side} sideOffset={sideOffset} align={align} alignOffset={alignOffset}
+        collisionAvoidance={collisionAvoidance} style={{ zIndex: 2000 }}>
         <BaseTooltip.Popup
           className={className}
           style={unstyled ? undefined : POPUP_STYLE}
@@ -123,12 +138,15 @@ export function Tooltip({
   children,
   side = 'bottom',
   sideOffset = 8,
+  align,
+  alignOffset,
   delay,
   className,
   unstyled,
   open,
   onOpenChange,
   closeOnClick,
+  collisionAvoidance,
 }: TooltipProps) {
   // No content → render the trigger bare so callers can pass a
   // possibly-empty label without branching.
@@ -136,7 +154,8 @@ export function Tooltip({
   return (
     <BaseTooltip.Root open={open} onOpenChange={onOpenChange ? (next) => onOpenChange(next) : undefined}>
       <BaseTooltip.Trigger delay={delay ?? tokenDelay()} closeOnClick={closeOnClick} render={children} />
-      <TooltipBubble side={side} sideOffset={sideOffset} className={className} unstyled={unstyled}>
+      <TooltipBubble side={side} sideOffset={sideOffset} align={align} alignOffset={alignOffset} className={className} unstyled={unstyled}
+        collisionAvoidance={collisionAvoidance}>
         {content}
       </TooltipBubble>
     </BaseTooltip.Root>

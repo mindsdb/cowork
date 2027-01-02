@@ -8,6 +8,7 @@
 // `controller` is a useArtifactStats for the artifact: the settings come with
 // its stats, and a change saved here reaches an open Stats panel too.
 
+import Button from '../../ui/Button';
 import { Switch } from '../../ui/Switch';
 import { useTranslation } from '../../../../lib/i18n';
 import { TrackingRefusal } from '../stats/TrackingRefusal';
@@ -53,13 +54,12 @@ export function ViewerAnalyticsSettings({ controller }) {
             <span className="basis-full text-ink-4">{loadFailure.message}</span>
           )}
           {loadFailure?.retry !== false && (
-            <button
-              type="button"
+            <Button
+              variant="link"
               onClick={() => controller?.reload()}
-              className="cursor-pointer border-0 bg-transparent p-0 font-body text-xs font-medium text-accent"
             >
               {t('stats.retry')}
-            </button>
+            </Button>
           )}
         </div>
       )}

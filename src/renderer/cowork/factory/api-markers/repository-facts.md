@@ -1,0 +1,1 @@
+`memory_propose` and `memory_read` take a repository scope, and a rule card carries a repository fact item with the command the agent ran. Each work item repository names its facts tier in `tier_key`, and Memories lists repository facts at GET /api/v1/factory/memory/repositories and removes one at POST /api/v1/factory/memory/repositories/remove.

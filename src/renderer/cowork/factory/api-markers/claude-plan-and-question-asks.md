@@ -1,0 +1,1 @@
+The answer route takes a Claude Code agent's own plan ask (`plan_review`) with `plan_accepted` or `send_back` and an optional note of at most 4,000 characters. On Claude Code 2.1.337 and later, a Claude Code agent's question and plan asks open answerable in the Inbox as well as in its tab.

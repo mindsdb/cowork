@@ -1,0 +1,51 @@
+/* A work item's progress line: the bar, then its label. The segment colors
+   are the shared states' tokens, so the Inbox, Agents and a work item's page
+   agree in both themes. Running has its own token, which a custom style
+   leaves alone. A stopped segment is outlined, as a stopped agent's dot is, so
+   it never reads as one not started. */
+.factory-progress {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+.factory-progress-bar {
+  display: inline-flex;
+  flex: none;
+  gap: 3px;
+}
+.factory-progress-bar > i {
+  width: 22px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line-2);
+}
+.factory-progress-bar > i[data-state="done"] { background: var(--success); }
+.factory-progress-bar > i:is([data-state="needs_you"], [data-state="sent_back"]) { background: var(--warning); }
+.factory-progress-bar > i[data-state="working"] { background: var(--state-running); opacity: 0.55; }
+.factory-progress-bar > i[data-state="stopped"] {
+  border: 1px solid var(--factory-ink-idle);
+  box-sizing: border-box;
+  background: none;
+}
+.factory-progress-label {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+/* What a side bar row waits for, in the step label's place: one step
+   brighter in ink than the label, on one line cut with …, a command in it
+   monospace. */
+.factory-progress-wait {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.factory-progress-wait code {
+  font-family: var(--font-mono);
+  font-weight: normal;
+}

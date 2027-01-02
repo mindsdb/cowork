@@ -1,5 +1,5 @@
-// The composer at the bottom of the comments inbox, and the reply box of an
-// inbox card that holds its thread. With no `selector` it creates a general
+// The composer at the bottom of the Comments panel, and the reply box of a
+// comment thread card that holds its thread. With no `selector` it creates a general
 // comment about the whole artifact; with one (an element picked on the page in
 // comment mode) the comment is pinned there.
 //

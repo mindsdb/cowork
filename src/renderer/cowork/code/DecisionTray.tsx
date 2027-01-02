@@ -20,8 +20,10 @@ function isEditable(element: Element | null): boolean {
  * rather than sending the draft, unless the user is typing somewhere; taking
  * focus mid-sentence would turn their next Enter into a decision.
  */
-export function DecisionTray({ label, kind, icon, aside, actions, children, onKeyDown, onSubmit }: {
+export function DecisionTray({ label, kind, icon, aside, actions, children, onKeyDown, onSubmit, focusOnMount = true }: {
   label: string;
+  /** Inbox cards can arrive while the user works elsewhere in the window. */
+  focusOnMount?: boolean;
   kind?: string;
   icon?: ReactNode;
   /** Quiet context on the kind row, such as where a command runs. */
@@ -42,8 +44,8 @@ export function DecisionTray({ label, kind, icon, aside, actions, children, onKe
 }) {
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (!isEditable(document.activeElement)) ref.current?.focus({ preventScroll: true });
-  }, []);
+    if (focusOnMount && !isEditable(document.activeElement)) ref.current?.focus({ preventScroll: true });
+  }, [focusOnMount]);
   const bar = actions && <ActionBar menuSide="top" {...actions} className="code-decision-tray__actions" />;
   return (
     <section

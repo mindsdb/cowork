@@ -7,6 +7,7 @@
 import { execFile } from 'child_process';
 import * as fs from 'fs';
 import * as net from 'net';
+import { join } from 'node:path';
 
 export function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -309,6 +310,39 @@ export function isAlive(pid: number): boolean {
   }
 }
 
+/** Confirm every member of the hosted PTY session is parked by our group signal.
+ * A separate job-control group retains the lease until it exits. */
+export async function writerGroupStopped(pid: number, platform = process.platform,
+  macObserver = join(__dirname, 'factory', 'writer-session')): Promise<boolean | null> {
+  if (platform !== 'darwin' && platform !== 'linux') return null;
+  if (!Number.isSafeInteger(pid) || pid <= 1) return false;
+  const id = String(pid);
+  const args = platform === 'darwin' ? [id] : ['--sid', id, '-L', '-o', 'pid=,pgid=,stat='];
+  const command = platform === 'darwin' ? macObserver : '/bin/ps';
+  const deadline = Date.now() + 750;
+  let previous: string | undefined;
+  while (Date.now() < deadline) {
+    const output = await run(command, args, Math.max(1, deadline - Date.now()));
+    if (!output?.trim()) return false;
+    const members: string[] = [];
+    let leaderStopped = false;
+    let allStopped = true;
+    for (const line of output.trim().split('\n')) {
+      const [member, group, state, extra] = line.trim().split(/\s+/);
+      if (!/^\d+$/.test(member) || group !== id || !state || extra) return false;
+      if (member === id && state.startsWith('T')) leaderStopped = true;
+      if (!/^[TZ]/.test(state)) allStopped = false;
+      members.push(member);
+    }
+    // Two stable snapshots include children forked while the group signal was in flight.
+    const snapshot = leaderStopped && allStopped ? members.sort().join(',') : undefined;
+    if (snapshot !== undefined && snapshot === previous) return true;
+    previous = snapshot;
+    await sleep(20);
+  }
+  return false;
+}
+
 /* POSIX: whether any process is left in the group `pgid` leads. */
 function groupAlive(pgid: number): boolean {
   try {
@@ -369,6 +403,124 @@ export async function stopProcessTree(pid: number, graceMs = 2000): Promise<bool
     if (!(await waitUntil(() => !isAlive(pid), 1000))) return false;
   }
   return endGroup(pid, 2000);
+}
+
+/** One process as `ps` lists it: its parent, its group, its state (`T` while
+ *  stopped) and its start, which tells it from a later process with its pid. */
+export interface ProcessRow {
+  readonly pid: number;
+  readonly ppid: number;
+  readonly pgid: number;
+  readonly stat: string;
+  readonly startedAt: string;
+}
+
+/* macOS and Linux: every process, or null when `ps` can't list them. The
+   start is ps's lstart, which holds spaces, so it comes last. */
+async function listProcesses(): Promise<ProcessRow[] | null> {
+  if (process.platform !== 'darwin' && process.platform !== 'linux') return null;
+  const stdout = await run('ps', ['-A', '-o', 'pid=,ppid=,pgid=,stat=,lstart='], 3000, { ...process.env, LC_ALL: 'C' });
+  if (stdout === null) return null;
+  const rows: ProcessRow[] = [];
+  for (const line of stdout.split('\n')) {
+    const match = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+(.+?)\s*$/.exec(line);
+    if (match) rows.push({ pid: Number(match[1]), ppid: Number(match[2]), pgid: Number(match[3]), stat: match[4], startedAt: match[5] });
+  }
+  return rows;
+}
+
+/* `pid`'s row in `rows` and every row descended from it, by parent. */
+export function descendedFrom(rows: readonly ProcessRow[], pid: number): ProcessRow[] {
+  const children = new Map<number, ProcessRow[]>();
+  for (const row of rows) children.set(row.ppid, [...children.get(row.ppid) ?? [], row]);
+  const tree = rows.filter(row => row.pid === pid);
+  for (let i = 0; i < tree.length; i++) {
+    for (const child of children.get(tree[i].pid) ?? []) if (child.pid !== pid) tree.push(child);
+  }
+  return tree;
+}
+
+/**
+ * macOS and Linux: `pid` and every process descended from it, `pid` first, or
+ * null when `ps` can't list them or `pid` is gone. Claude Code starts each
+ * Bash command as the leader of a session of its own, so a signal to the
+ * group `pid` leads misses them, and they lose `pid` as their parent once it
+ * exits: a stop reads the tree before it signals.
+ */
+export async function processTree(pid: number): Promise<ProcessRow[] | null> {
+  const rows = await listProcesses();
+  const tree = rows && descendedFrom(rows, Math.trunc(pid));
+  return tree?.length ? tree : null;
+}
+
+/* Sends `signal` to each process of `tree` that still runs as `ps` listed
+   it, with the same start, and to the group each one of those leads, which
+   holds what it started that has since lost it as its parent. */
+async function signalProcesses(tree: readonly ProcessRow[], signal: NodeJS.Signals): Promise<boolean> {
+  const now = await listProcesses();
+  if (now === null) return false;
+  const running = new Map(now.map(row => [row.pid, row]));
+  let left = false;
+  for (const row of tree) {
+    const same = running.get(row.pid);
+    if (!same || same.startedAt !== row.startedAt) continue;
+    left = true;
+    if (same.pgid === same.pid) signalGroup(same.pid, signal);
+    else try { process.kill(same.pid, signal); } catch { /* gone */ }
+  }
+  return left;
+}
+
+/**
+ * macOS and Linux: ends `tree`, as processTree read it. With a `graceMs`,
+ * SIGTERM first, so a CLI runs its SessionEnd hooks, then SIGKILL to what
+ * outlives the grace; with none, SIGKILL at once, as for a frozen writer,
+ * which acts on no other signal and must not run again. Only processes that
+ * still run with the start the read saw get a signal, so a pid the OS gave a
+ * later process gets none.
+ */
+export async function endProcesses(tree: readonly ProcessRow[], graceMs = 0): Promise<void> {
+  if (graceMs > 0 && await signalProcesses(tree, 'SIGTERM')) {
+    const until = Date.now() + graceMs;
+    while (Date.now() < until && tree.some(row => isAlive(row.pid))) await sleep(100);
+  }
+  await signalProcesses(tree, 'SIGKILL');
+}
+
+/**
+ * macOS and Linux: SIGSTOP or SIGCONT to the writer's pty group, which `pid`
+ * leads, and to each group its descendants lead, so its running commands
+ * pause and go on with it. False when the pty group's signal fails or the
+ * processes can't be listed: a freeze that reached claude but not what it
+ * started would let a command keep writing in the folder after the transfer.
+ */
+export async function signalWriterTree(pid: number, signal: 'SIGSTOP' | 'SIGCONT'): Promise<boolean> {
+  try { process.kill(-pid, signal); } catch { return false; }
+  const tree = await processTree(pid);
+  if (tree === null) return false;
+  for (const row of tree) {
+    if (row.pgid !== row.pid || row.pid === pid) continue;
+    try { process.kill(-row.pid, signal); } catch { /* gone */ }
+  }
+  return true;
+}
+
+/** macOS and Linux: whether every process descended from `pid` is stopped,
+ *  in two reads in a row, so a command started while the signals were in
+ *  flight counts; null on Windows. */
+export async function descendantsStopped(pid: number): Promise<boolean | null> {
+  if (process.platform !== 'darwin' && process.platform !== 'linux') return null;
+  let previous: string | undefined;
+  const deadline = Date.now() + 750;
+  while (Date.now() < deadline) {
+    const tree = await processTree(pid);
+    if (tree === null) return false;
+    const snapshot = tree.every(row => /^[TZ]/.test(row.stat)) ? tree.map(row => row.pid).sort().join(',') : undefined;
+    if (snapshot !== undefined && snapshot === previous) return true;
+    previous = snapshot;
+    await sleep(20);
+  }
+  return false;
 }
 
 /**

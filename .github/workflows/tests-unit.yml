@@ -100,6 +100,24 @@ jobs:
       - run: node --test --test-name-pattern="signature inventory" scripts/windows-setup-contract.test.mjs
       - run: npm exec -- vitest run src/main/packaging-version.invariant.test.ts src/main/ui-file-protocol.test.ts
 
+  # The unit shards run on Ubuntu. Factory's agent process tree reads macOS's
+  # BSD ps, and its writer freeze reads the session through the
+  # writer-session helper, so these files' real-process tests run here too.
+  macos-process-tree:
+    if: ${{ !inputs.reuse-staging }}
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm exec -- vitest run --maxWorkers=2 src/main/server-os.test.ts src/main/factory/agent-processes.test.ts
+
   locked-server-install:
     needs: contract-changes
     if: ${{ !cancelled() && !inputs.reuse-staging && needs.contract-changes.outputs.locked-install != 'false' }}
@@ -365,7 +383,7 @@ jobs:
         with:
           command: npm ci --ignore-scripts
       - run: npm run lint
-      - run: node --test scripts/lint-suppressions.test.mjs scripts/dev-computer-helper.test.mjs
+      - run: node --test scripts/lint-suppressions.test.mjs scripts/dev-computer-helper.test.mjs scripts/check-shared-parts.test.mjs
       - name: Check and summarize lint suppressions
         # On a pull request HEAD is the merge commit, so its first parent is the
         # base branch as it stood when the merge was computed: the one commit the
@@ -397,6 +415,8 @@ jobs:
           command: npm ci
       - name: Verify PR test reuse decisions
         run: python3 -m unittest discover -s scripts -p test_ci_pr_evidence.py
+      - name: Verify the paired Factory tests' merge
+        run: python3 -m unittest discover -s scripts -p test_factory_paired_contract.py
       - name: Typecheck (main + renderer)
         run: npm run typecheck
       - name: Published macOS setup smoke contract
@@ -536,10 +556,16 @@ jobs:
       - run: npm run build:renderer
 
   # Layout checks happy-dom cannot make: every e2e/config/playwright.<name>.config.ts that
-  # points at e2e/ (e2e/config/playwright.fixtures.config.ts). About 40 s of tests locally.
+  # points at e2e/ (e2e/config/playwright.fixtures.config.ts). Each group of suites
+  # (FIXTURE_GROUPS in e2e/helpers/fixture-configs.ts) runs on its own machine,
+  # one test at a time, and `rest` runs every suite that no group names.
   browser-fixtures:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [work-item-page, library-reader, factory, pages, rest]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -569,9 +595,16 @@ jobs:
           command: npm ci
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
-      - name: Browser fixture suites
+      - name: Browser fixture suites, ${{ matrix.group }}
+        run: npm run test:fixtures -- --reporter=list,github,junit
+        env:
+          COWORK_SERVER_SOURCE: ${{ github.workspace }}/.ci-server
+          FIXTURE_GROUP: ${{ matrix.group }}
+          PLAYWRIGHT_JUNIT_OUTPUT_FILE: ${{ github.workspace }}/browser-fixtures.xml
+      # Every suite that holds one of these cases runs in the rest group.
+      - name: The required cases passed
+        if: matrix.group == 'rest'
         run: |
-          npm run test:fixtures -- --reporter=list,github,junit
           python3 scripts/check-native-results.py browser-fixtures.xml \
             --case 'repository picker accessibility with results and manual URL entry visible' \
             --case 'artifact card accessibility with a disabled action and its reason visible' \
@@ -582,12 +615,9 @@ jobs:
             --case 'picks made in the card and the viewer hold, and the state settles (index)' \
             --case 'picks made in the card and the viewer hold, and the state settles (count)' \
             --case 'picks made in the card and the viewer hold, and the state settles (echo)'
-        env:
-          COWORK_SERVER_SOURCE: ${{ github.workspace }}/.ci-server
-          PLAYWRIGHT_JUNIT_OUTPUT_FILE: ${{ github.workspace }}/browser-fixtures.xml
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: browser-fixture-traces
+          name: browser-fixture-traces-${{ matrix.group }}
           path: test-results/
           retention-days: 7

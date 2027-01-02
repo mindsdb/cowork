@@ -17,6 +17,9 @@ export interface DiffLineSelection {
   label: string;
 }
 
+/* The `---` and `+++` file lines head a file's patch, before its first hunk
+   or after a `diff ` line starts the next file. Inside a hunk they are a
+   deleted or added line that begins `--` or `++`, such as a Markdown rule. */
 export function parseDiffPatch(patch: string): DiffPatchLine[] {
   let oldLine = 0;
   let newLine = 0;
@@ -82,7 +85,14 @@ export function selectionDisplayLabel({ start, end }: DiffLineSelection): string
     : i18n.t('diffPatch.lines', { ns: 'code', start: Math.min(first, last), end: Math.max(first, last) });
 }
 
-export function DiffPatchView({ patch, onSelectionChange }: { patch: string; onSelectionChange: (selection: DiffLineSelection | null) => void }) {
+export interface DiffPatchViewProps {
+  patch: string;
+  /** Picks lines from the line-number gutter. Without it the diff is read only,
+   *  and the line numbers are plain text rather than buttons. */
+  onSelectionChange?: (selection: DiffLineSelection | null) => void;
+}
+
+export function DiffPatchView({ patch, onSelectionChange }: DiffPatchViewProps) {
   const { t } = useTranslation('code');
   const lines = useMemo(() => parseDiffPatch(patch), [patch]);
   const [anchor, setAnchor] = useState<number | null>(null);
@@ -93,7 +103,7 @@ export function DiffPatchView({ patch, onSelectionChange }: { patch: string; onS
     setAnchor(null);
     setFocus(null);
   }
-  const clearSelection = useEffectEvent(() => onSelectionChange(null));
+  const clearSelection = useEffectEvent(() => onSelectionChange?.(null));
   useEffect(() => { clearSelection(); }, [patch]);
   const select = (event: MouseEvent, line: DiffPatchLine) => {
     if (line.kind === 'header') return;
@@ -105,17 +115,21 @@ export function DiffPatchView({ patch, onSelectionChange }: { patch: string; onS
     const end = selected.at(-1);
     setAnchor(nextAnchor);
     setFocus(line.index);
-    onSelectionChange(start && end ? { start, end, label: selectionLabel(start, end) } : null);
+    onSelectionChange?.(start && end ? { start, end, label: selectionLabel(start, end) } : null);
   };
   const [low, high] = anchor == null || focus == null ? [-1, -1] : [anchor, focus].sort((a, b) => a - b);
   return (
     <div className="code-diff-patch" role="table" aria-label={t('diffPatch.ariaLabel')}>
       {lines.map((line) => (
         <div key={line.index} className={`code-diff-line is-${line.kind}${line.index >= low && line.index <= high && line.kind !== 'header' ? ' is-selected' : ''}`} role="row">
-          {line.kind === 'header' ? <span className="code-diff-line__spacer" /> : (
+          {line.kind === 'header' ? <span className="code-diff-line__spacer" /> : onSelectionChange ? (
             <button type="button" className="code-diff-line__number" onClick={(event) => select(event, line)} aria-label={t(line.kind === 'deletion' ? 'diffPatch.selectRemovedLine' : 'diffPatch.selectLine', { line: line.newLine || line.oldLine || 'diff' })}>
               <span>{line.oldLine ?? ''}</span><span>{line.newLine ?? ''}</span>
             </button>
+          ) : (
+            <span className="code-diff-line__number">
+              <span>{line.oldLine ?? ''}</span><span>{line.newLine ?? ''}</span>
+            </span>
           )}
           <code>{line.text || ' '}</code>
         </div>

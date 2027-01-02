@@ -59,11 +59,17 @@ vi.mock('./server-process', () => ({
   // the install does not proceed (ENG-3291). No sidecar runs here unless a
   // case says so.
   isServerRunning: () => env.serverRunning,
+  // No sidecar here dies unasked, so none waits for a restart.
+  serverRestartPending: () => false,
   stopServer: async () => { env.serverRunning = false; },
   forceReapServer: async () => undefined,
   startServer: async () => { env.serverRunning = true; env.serverStarts += 1; return { ok: true }; },
 }));
 vi.mock('./running-tasks', () => ({ countRunningTasks: async () => env.runningTasks }));
+// The boot install counts no terminal tab, since none runs at launch. The
+// mock keeps the real terminal wiring, and the Factory launch graph it loads,
+// out of the import.
+vi.mock('./factory/user-terminal-wiring', () => ({ countUserTerminalJobs: async () => 0 }));
 vi.mock('./shell-auto-updater', async (importActual) => {
   const actual = await importActual<typeof import('./shell-auto-updater')>();
   return { ...actual, createDefaultElectronUpdaterAdapter: () => env.adapter };

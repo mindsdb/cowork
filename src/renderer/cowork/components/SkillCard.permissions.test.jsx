@@ -419,3 +419,78 @@ it('explains mobile skill downloads without claiming that the file was saved', (
     state.isMobileShell = false;
   }
 });
+
+describe('SkillCard over a Factory built-in', () => {
+  const NOTE = 'shared-skill is a Factory built-in skill. Adapt it in Skills, or save yours under another name.';
+  /* The desktop's unedited seeded copy of a Factory built-in, as cowork-server
+     lists it: changed only through Adapt (a save over it is a 409), so not
+     editable. A sidecar that still marks it editable is held by `canAdapt`
+     alone. */
+  const seeded = {
+    label: 'shared-skill',
+    declarative: 'Shipped instructions.',
+    isBuiltin: true,
+    canEdit: false,
+    capabilities: { canEdit: false, canDelete: true, canDisable: false },
+    canAdapt: true,
+  };
+  const seededMarkedEditable = { ...seeded, canEdit: true, capabilities: { canEdit: true, canDelete: true, canDisable: true } };
+  const shapes = [['as the server lists it', seeded], ['when a sidecar marks it editable', seededMarkedEditable]];
+
+  beforeEach(() => {
+    state.isWeb = false;
+    state.catalogueStatus = 'loaded';
+  });
+
+  it.each(shapes)('withholds Save over a built-in the list holds as shipped, and says to adapt it, %s', (_, builtin) => {
+    state.skills = [builtin];
+    render(<SkillCard skill={draft} projectName="billing" />);
+
+    const save = screen.getByRole('button', { name: 'Read only' });
+    expect(save).toBeDisabled();
+    // A disabled button takes no hover, so the card says why under its name.
+    expect(screen.getByText(NOTE)).toBeInTheDocument();
+    fireEvent.click(save);
+    expect(store.saveSkillAndSync).not.toHaveBeenCalled();
+  });
+
+  it.each(shapes)('stops a create that collides with a built-in still as shipped, with no update after it, %s', async (_, builtin) => {
+    state.skills = [];
+    store.saveSkillAndSync.mockRejectedValueOnce(new Error('Skill already exists'));
+    store.reload.mockResolvedValueOnce({ ok: true, skills: [builtin] });
+
+    render(<SkillCard skill={draft} projectName="billing" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Save skill' }));
+
+    expect(await screen.findByText(NOTE)).toBeInTheDocument();
+    expect(store.reload).toHaveBeenCalledExactlyOnceWith({ afterCurrent: true });
+    expect(store.saveSkillAndSync).toHaveBeenCalledTimes(1);
+  });
+
+  it('still saves over an ordinary skill the caller may edit', async () => {
+    state.skills = [{ label: 'shared-skill', declarative: 'An older revision.', isBuiltin: false, capabilities: { canEdit: true } }];
+    store.saveSkillAndSync.mockResolvedValueOnce({ label: 'shared-skill' });
+
+    render(<SkillCard skill={draft} projectName="billing" />);
+    expect(screen.queryByText(NOTE)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Save skill' }));
+
+    expect(await screen.findByText('Saved to your skills')).toBeInTheDocument();
+    expect(store.saveSkillAndSync).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ label: 'shared-skill' }), true);
+  });
+
+  it('still saves over an ordinary skill found by a create collision', async () => {
+    state.skills = [];
+    store.saveSkillAndSync
+      .mockRejectedValueOnce(new Error('Skill already exists'))
+      .mockResolvedValueOnce({ label: 'shared-skill' });
+    store.reload.mockResolvedValueOnce({ ok: true, skills: [{ label: 'shared-skill', isBuiltin: false, capabilities: { canEdit: true } }] });
+
+    render(<SkillCard skill={draft} projectName="billing" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Save skill' }));
+
+    expect(await screen.findByText('Saved to your skills')).toBeInTheDocument();
+    expect(store.saveSkillAndSync).toHaveBeenCalledTimes(2);
+    expect(store.saveSkillAndSync.mock.calls[1][1]).toBe(true);
+  });
+});

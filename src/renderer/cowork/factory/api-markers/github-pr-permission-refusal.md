@@ -1,0 +1,1 @@
+The desktop connector summary can carry `github_pr_permission_refused` after GitHub refuses a fine-grained token during a draft pull request. Project settings shows the warning under the affected connection until its token changes.

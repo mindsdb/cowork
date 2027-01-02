@@ -1,0 +1,117 @@
+[
+ {
+  "input": "fix the intro",
+  "submitted": "fix the intro",
+  "digest": "7a9d4de9388b13dbdd3a62f971c8a008acc125dd285f1e566007feff9669262e"
+ },
+ {
+  "input": "a\r\nb\rc",
+  "submitted": "a\nb\nc",
+  "digest": "ea7fb08b7a2dc4619ffb7c7bb38d95a2047935fa165d71b12efd3852a2e6d0cc"
+ },
+ {
+  "input": "x\u2028y\u2029z\u000bw\fv\u0085u",
+  "submitted": "x\ny\nz\nw\nv\nu",
+  "digest": "eef6d9a0faf20fe5be13705dd4e389b5d04c518755805e70ccdf7447287ba870"
+ },
+ {
+  "input": "\u3164hidden\u180bfvs\ufff0end",
+  "submitted": "hiddenfvsend",
+  "digest": "469a1fb84bbb5b15a7edd74da428f38a4c27cc565361ae9b331bba7d5ae62023"
+ },
+ {
+  "input": "zw\u200bj\u200d",
+  "submitted": "zwj",
+  "digest": "473446a3133fe9db21cfbff8ed04dead8f8189e5de316fd0ec2205dc60165bcb"
+ },
+ {
+  "input": "emoji \ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67",
+  "submitted": "emoji \ud83d\udc68\ud83d\udc69\ud83d\udc67",
+  "digest": "1b56cd7d36feb6fd6c7db53ff616ff931f161748ca4d8a8231bfe85a218dc46b"
+ },
+ {
+  "input": "tag\udb40\udc41s",
+  "submitted": "tags",
+  "digest": "978c2f8941354cf552831bb8b5b648bb3748e83f5d0a69e3301569af01e1de93"
+ },
+ {
+  "input": "bidi\u202eevil\u202c",
+  "submitted": "bidievil",
+  "digest": "654038e49fec876e7e8fb01bc469df4f72feafcc54f921e986808559dbd0255e"
+ },
+ {
+  "input": "tab\there",
+  "submitted": "tab\there",
+  "digest": "4c4df4a5a8758766822adc19e006f96c24a0adf2967f26afcdb39de2139f2c69"
+ },
+ {
+  "input": "\u001b[31mred\u0007",
+  "submitted": "[31mred",
+  "digest": "8c98acaa9876d84c5e9000e8516d594df5781853322626160fe45ec56f74a0c6"
+ },
+ {
+  "input": "braille\u2800blank",
+  "submitted": "brailleblank",
+  "digest": "0a755493f4eec5d4db0f200b4977be4a87230e9b2f66f93fd01ee52d41b39666"
+ },
+ {
+  "input": "  \n go on \n ",
+  "submitted": "  \n go on \n ",
+  "digest": "b5013eb1c1b2db1f7eb99e0b780ab6c69f2d4e61657bb173f45f91a777fb8d50"
+ },
+ {
+  "input": "soft\u00adhyphen\u034fcgj",
+  "submitted": "softhyphencgj",
+  "digest": "da4151f88e3653c7d8f0d75afa08553c4444cc4c08cc08d1255c7fed067020a4"
+ },
+ {
+  "input": "\u65e5\u672c\u8a9e\u306e\u30c6\u30ad\u30b9\u30c8",
+  "submitted": "\u65e5\u672c\u8a9e\u306e\u30c6\u30ad\u30b9\u30c8",
+  "digest": "d4192d3b01dfa9f5b08388f13e5c7492e3cfdc5611bf8c77784dc97523f03efb"
+ },
+ {
+  "input": "\ud834\udd73music\ud834\udd7a",
+  "submitted": "music",
+  "digest": "80f189984e5ca70287d13342f6daa0db45cba3c131c4e46dc81360f3a4c4f690"
+ },
+ {
+  "input": "Swap \ud83e\udee9 for \ud83d\ude34",
+  "submitted": "Swap \ud83e\udee9 for \ud83d\ude34",
+  "digest": "98f9b1dba38d9803bdaf06fa8a2ef79dcaeb8d153e1d48b69b64812fb5fd33ba"
+ },
+ {
+  "input": "\u00a0wide\u3000",
+  "submitted": "\u00a0wide\u3000",
+  "digest": "ebf76c288096203e442e3823b5034b953bd6d14f94bedf0d286efc29613ad3c8"
+ },
+ {
+  "input": " \u3000 padded \u00a0 ",
+  "submitted": " \u3000 padded \u00a0 ",
+  "digest": "171de0012c38998d7da40568120f0604920aa8155e394234a878682942df16f3"
+ },
+ {
+  "input": "\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645",
+  "submitted": "\u0645\u06cc\u062e\u0648\u0627\u0647\u0645",
+  "digest": "e5d7172ca78e5c4e64ba641091a78f5bfed36781efd949cff7b0f021ae36dc3d"
+ },
+ {
+  "input": "lone\ud800surrogate",
+  "submitted": "lone\ufffdsurrogate",
+  "digest": "b0bc7ddcea25be2e0b56707dcecc4107cc2cba09f2a152adf342b25224c89094"
+ },
+ {
+  "input": "private\ue000use",
+  "submitted": "privateuse",
+  "digest": "3933c245841f630fb4117267ecea69a61ec2c0895fa656aaeb12161ece993763"
+ },
+ {
+  "input": "warn \u26a0\ufe0f sign",
+  "submitted": "warn \u26a0 sign",
+  "digest": "ee2a26275dc8481baab0737ad53f241ec7a596a18484da6fabcd60667101c040"
+ },
+ {
+  "input": "arabic\u0600sign",
+  "submitted": "arabicsign",
+  "digest": "cb87c304a9e6ef1333c1d838400b7d5e1e55f19ea9567caa62b6961ad998f66c"
+ }
+]

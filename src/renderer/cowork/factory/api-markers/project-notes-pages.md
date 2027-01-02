@@ -1,0 +1,1 @@
+Each Cowork project gets a README, Context, State and Log page when its coordinator starts. `library_write` saves `context`, `state` and `log` for the project's current coordinator only and refuses a Context or State save on an older version with `base_version_stale`, and `library_read` reads the four pages as `project:<kind>`.

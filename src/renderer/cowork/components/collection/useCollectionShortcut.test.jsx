@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { host } from '../../../platform/host';
 import { useCollectionShortcut } from './useCollectionShortcut';
 
 function Collection({ enabled = true, showInput = true }) {
@@ -58,6 +59,28 @@ describe('collection search shortcut routing', () => {
     view.rerender(<><section><Collection /></section><section hidden><Collection /></section></>);
     fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true });
     expect(cowork).toHaveFocus();
+  });
+
+  it('leaves macOS Control+K to a terminal below the page while Command+K still claims search', () => {
+    const platform = vi.spyOn(host, 'isMac').mockReturnValue(true);
+    try {
+      render(<><Collection /><div className="xterm"><textarea aria-label="Shell" /></div></>);
+      const search = screen.getByRole('textbox', { name: 'Collection search' });
+      const shell = screen.getByRole('textbox', { name: 'Shell' });
+      const shellKey = vi.fn();
+      shell.addEventListener('keydown', shellKey);
+      shell.focus();
+      expect(fireEvent.keyDown(shell, { key: 'k', ctrlKey: true })).toBe(true);
+      expect(shellKey).toHaveBeenCalledOnce();
+      expect(search).not.toHaveFocus();
+      expect(shell).toHaveFocus();
+      expect(fireEvent.keyDown(shell, { key: 'k', metaKey: true })).toBe(false);
+      expect(search).toHaveFocus();
+      shell.focus();
+      platform.mockReturnValue(false);
+      expect(fireEvent.keyDown(shell, { key: 'k', ctrlKey: true })).toBe(false);
+      expect(search).toHaveFocus();
+    } finally { platform.mockRestore(); }
   });
 
   it.each([{ shiftKey: true }, { altKey: true }, { ctrlKey: false }])('leaves other shortcuts alone: %j', modifiers => {

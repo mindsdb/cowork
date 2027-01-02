@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { withServerLifecycle } from './server-lifecycle';
+import { outsideServerLifecycle, withServerLifecycle } from './server-lifecycle';
 
 describe('withServerLifecycle', () => {
   it('serializes a queued maintenance transition behind an in-flight start', async () => {
@@ -33,5 +33,40 @@ describe('withServerLifecycle', () => {
       await Promise.resolve();
       return withServerLifecycle(async () => 'complete');
     })).resolves.toBe('complete');
+  });
+
+  it('queues a call from a timer armed outside the scope that armed it behind the scope holding the lock when it fires', async () => {
+    // The restart supervisor arms its timer from a sidecar's exit handler,
+    // which runs inside the scope of the start that spawned it. A timer keeps
+    // the scope it was armed in, so without outsideServerLifecycle its start
+    // would run inline, beside whatever holds the lock when it fires.
+    const order: string[] = [];
+    let callback!: Promise<void>;
+    let timerFired!: () => void;
+    const fired = new Promise<void>((resolve) => { timerFired = resolve; });
+    await withServerLifecycle(async () => {
+      outsideServerLifecycle(() => setTimeout(() => {
+        callback = withServerLifecycle(async () => { order.push('callback'); });
+        timerFired();
+      }, 5));
+    });
+
+    let releaseHolder!: () => void;
+    let holderEntered!: () => void;
+    const entered = new Promise<void>((resolve) => { holderEntered = resolve; });
+    const holder = withServerLifecycle(async () => {
+      order.push('holder');
+      holderEntered();
+      await new Promise<void>((resolve) => { releaseHolder = resolve; });
+      order.push('holder-complete');
+    });
+    await entered;
+    await fired;
+    await Promise.resolve();
+    expect(order).toEqual(['holder']);
+
+    releaseHolder();
+    await Promise.all([holder, callback]);
+    expect(order).toEqual(['holder', 'holder-complete', 'callback']);
   });
 });

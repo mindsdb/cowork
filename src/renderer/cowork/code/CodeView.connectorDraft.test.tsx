@@ -7,6 +7,7 @@ import { codingApi, type CodeComputer, type CodeProject, type CodingSession } fr
 import { resetSkillLibraryCache } from './useSkillLibrary';
 import { useCodeWorkspace } from './useCodeWorkspace';
 import type { ConnectorConnection } from '../api';
+import { ToastProvider } from '../components/ui/Toast';
 import CodeView from './CodeView';
 
 const mocks = vi.hoisted(() => ({
@@ -36,7 +37,7 @@ const computer = {
 function App({ initialView = 'task' }: { initialView?: string }) {
   const [view, setView] = useState(initialView);
   const [connections, setConnections] = useState<ConnectorConnection[]>([]);
-  return <>
+  return <ToastProvider>
     <button onClick={() => setView('projects')}>Navigate to projects</button>
     <button onClick={() => setView('task')}>Navigate to new task</button>
     <button onClick={() => setView('connectors')}>Navigate to connectors</button>
@@ -44,7 +45,7 @@ function App({ initialView = 'task' }: { initialView?: string }) {
       defaultEngineId="codex" defaultModel="gpt" models={[{ id: 'gpt', name: 'GPT' }, { id: 'other', name: 'Other model' }]} modelMeta={{ modelEnabled: { gpt: true, other: true } }}
       connections={connections} onConnectionsChange={setConnections} onSessionsChange={() => {}} onSelectionChange={() => {}}
       onOpenConnectors={() => setView('connectors')} onOpenProjects={() => setView('projects')} onOpenNewTask={() => setView('task')} />
-  </>;
+  </ToastProvider>;
 }
 
 describe('Task and project connector detours', () => {
@@ -179,14 +180,18 @@ describe('Task and project connector detours', () => {
     expect(screen.getByRole('textbox', { name: 'Project name' })).toHaveValue('');
   });
 
-  it.each(['new', 'existing'])('keeps the selected task project when %s project setup is cancelled after a connector detour', async (setup) => {
+  it.each([
+    { setup: 'new', unified: true },
+    { setup: 'new', unified: false },
+    { setup: 'existing', unified: true },
+  ])('keeps the task draft when $setup project setup is cancelled after a connector detour (unified: $unified)', async ({ setup, unified }) => {
     const project: CodeProject = {
       schema_version: 2, id: 'existing', name: 'Existing project', connections: [], folders: [],
       resources: [{ kind: 'local_folder', id: 'repo', name: 'my-app', path: '/work/my-app', computer_id: 'local', commands: [] }],
       environment: { variables: {}, port_names: [] }, default_engine_id: 'codex', default_model: 'gpt', permission_mode: 'supervised',
       created_at: '2026-09-25T09:00:00Z', updated_at: '2026-09-25T09:00:00Z',
     };
-    vi.mocked(codingApi.projects).mockResolvedValue({ items: [project] });
+    vi.mocked(codingApi.projects).mockResolvedValue({ items: [project], unified_projects: unified });
     const user = userEvent.setup();
     render(<App />);
     const prompt = await screen.findByRole('textbox', { name: 'Coding task' });
@@ -200,11 +205,14 @@ describe('Task and project connector detours', () => {
     } else {
       await user.click(screen.getByRole('button', { name: 'Edit Existing project' }));
     }
-    fireEvent.change(screen.getByRole('textbox', { name: 'Project name' }), { target: { value: 'Unsaved project edit' } });
+    const projectName = () => setup === 'new' && unified
+      ? screen.getByPlaceholderText('acme-engineering')
+      : screen.getByRole('textbox', { name: 'Project name' });
+    fireEvent.change(projectName(), { target: { value: 'Unsaved project edit' } });
     await user.click(screen.getByRole('button', { name: /^(Clone a repository|Add repository)/ }));
     await user.click(screen.getByRole('button', { name: 'Connect GitHub' }));
     await user.click(screen.getByRole('button', { name: 'Back to project settings' }));
-    expect(screen.getByRole('textbox', { name: 'Project name' })).toHaveValue('Unsaved project edit');
+    expect(projectName()).toHaveValue('Unsaved project edit');
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(screen.getByRole('textbox', { name: 'Coding task' })).toBe(prompt);

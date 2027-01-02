@@ -46,6 +46,22 @@ describe('ApprovalCard', () => {
     expect(screen.getByText('/w/docs').closest('p')).toHaveTextContent(
       'Codex also asks to write anywhere in this folder for the rest of the task: /w/docs',
     );
+    expect(screen.queryByText('Codex didn’t name the files it wants to change.')).toBeNull();
+  });
+
+  /* Codex sends a patch's files only on the thread's first run, so a file
+     change on a resumed thread, as after a plan's approval, names none. */
+  it.each([
+    ['no grant', null],
+    ['a folder alone', { paths: [], network: false, write_root: '/w/docs', other: null, files: [] }],
+  ])('says Codex named no files on a file change with %s', (_case, grant) => {
+    render(<ApprovalCard
+      approval={{ ...approval, kind: 'file_change', detail: 'Edit the docs', allow_session: false, session_rule: null, grant }}
+      busy={false}
+      onDecision={vi.fn()}
+    />);
+    expect(screen.getByText('Codex didn’t name the files it wants to change.')).toBeInTheDocument();
+    expect(screen.queryByText('Allow writes these files:')).toBeNull();
   });
 
   it('asks about a site by name and offers it for the turn or the task', () => {
@@ -97,6 +113,7 @@ describe('ApprovalCard', () => {
   it('shows no grant for a command, whose card shows the command itself', () => {
     render(<ApprovalCard approval={approval} busy={false} onDecision={vi.fn()} />);
     expect(screen.queryByText('Allow writes these files:')).toBeNull();
+    expect(screen.queryByText('Codex didn’t name the files it wants to change.')).toBeNull();
     expect(screen.queryByText('Allow gives the agent this access for this turn:')).toBeNull();
   });
 

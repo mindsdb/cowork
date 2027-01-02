@@ -71,6 +71,17 @@ describe('MemoriesView list', () => {
     expect(document.body.textContent).not.toMatch(/null|project-1/);
   });
 
+  it('keeps a supplied legacy slug while inventory lacks its project ID', async () => {
+    api.fetchMemory.mockResolvedValue({ sections: [{
+      scope: 'Project', projectName: 'billing', projectId: 'project-1',
+      files: [{ path: 'Project:project-1:rules', scope: 'Project', projectId: 'project-1', projectName: 'billing',
+        category: 'rules', content: 'Original rules.', capabilities: WRITABLE }],
+    }] });
+    show([{ id: 'different-id', name: 'billing', display_name: 'Another team' }]);
+    expect(await screen.findByRole('heading', { level: 2, name: 'billing' })).toBeInTheDocument();
+    expect(screen.queryByText('Another team')).toBeNull();
+  });
+
   it('offers search only on a long list, and stops filtering once the list is short', async () => {
     const many = Array.from({ length: 9 }, (_, i) => ({ ...rules, category: `topic${i}`, content: `Note ${i}` }));
     serve(many);

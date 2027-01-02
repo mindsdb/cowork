@@ -1,9 +1,10 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import yaml from 'js-yaml';
 import { describe, expect, it } from 'vitest';
+import { FIXTURE_GROUPS, REST_GROUP, suitesInGroup } from '../../e2e/helpers/fixture-configs';
 
 interface WorkflowStep {
   id?: string;
@@ -11,6 +12,7 @@ interface WorkflowStep {
   if?: string;
   uses?: string;
   run?: string;
+  with?: Record<string, string>;
   env?: Record<string, string>;
   'continue-on-error'?: boolean;
   'timeout-minutes'?: number;
@@ -142,6 +144,30 @@ function expectCompleteReleaseInventory(jobs: Record<string, WorkflowJob>, args:
   }
 }
 
+describe('browser fixture groups', () => {
+  const suites = readdirSync(new URL('../../e2e/config/', import.meta.url))
+    .flatMap(file => /^playwright\.(.+)\.config\.ts$/.exec(file)?.slice(1) ?? []).map(name => ({ name }));
+  const groups = [...Object.keys(FIXTURE_GROUPS), REST_GROUP];
+  const names = (group?: string) => suitesInGroup(suites, group).map(({ name }) => name);
+
+  it('gives every group a machine in CI', () => {
+    expect(unit['browser-fixtures'].strategy!.matrix).toEqual({ group: groups });
+    const run = unit['browser-fixtures'].steps!.find(step => step.run?.startsWith('npm run test:fixtures'))!;
+    expect(run.env!.FIXTURE_GROUP).toBe('${{ matrix.group }}');
+  });
+
+  it('runs every suite in exactly one group, a suite that no group names included', () => {
+    expect(groups.flatMap(names).sort()).toEqual(names().sort());
+    expect(suitesInGroup([...suites, { name: 'brand-new' }], REST_GROUP)).toContainEqual({ name: 'brand-new' });
+  });
+
+  it('refuses a group that does not exist, a suite with no config, and a suite in two groups', () => {
+    expect(() => suitesInGroup(suites, 'libary-reader')).toThrow(/No browser fixture group is named libary-reader/);
+    expect(() => suitesInGroup(suites, undefined, { pages: ['home-topp'] })).toThrow(/no config: home-topp/);
+    expect(() => suitesInGroup(suites, REST_GROUP, { a: ['modal'], b: ['modal'] })).toThrow(/more than once: modal/);
+  });
+});
+
 const GITHUB_STUB = 'gh() { echo "$RESPONSE"; }';
 
 /**
@@ -170,6 +196,25 @@ function runStep(run: string, env: Record<string, string>, stub = GITHUB_STUB) {
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
+}
+
+interface GitHubContext {
+  run_id: number;
+  event: { action: string; label: { name?: string }; pull_request: { number: number } };
+}
+
+/**
+ * Replace each `${{ }}` in a workflow value with its result. GitHub's `&&` and `||`
+ * return an operand, as JavaScript's do, so only its functions need a stand-in.
+ */
+function evaluate(value: string, github: GitHubContext): string {
+  const functions = {
+    contains: (list: unknown[], item: unknown) => list.includes(item),
+    format: (text: string, ...values: unknown[]) => text.replace(/\{(\d+)\}/g, (_match, index) => String(values[Number(index)])),
+    fromJSON: JSON.parse,
+  };
+  return value.replace(/\$\{\{(.+?)\}\}/g, (_match, expression: string) =>
+    String(new Function('github', ...Object.keys(functions), `return ${expression}`)(github, ...Object.values(functions))));
 }
 
 describe('PR tests', () => {
@@ -325,14 +370,7 @@ describe('PR tests', () => {
       "github.event.action != 'labeled' && github.event.action != 'unlabeled' || " +
       `contains(${INSTALLER_LABELS}, github.event.label.name)`,
     );
-    // An unrelated label skips the job, and its group belongs to its own run, so it
-    // cancels no installer build even if a skipped job joins its group.
-    expect(pipeline.installers.concurrency).toEqual({
-      group: 'pr-installers-${{ github.event.pull_request.number }}' +
-        "${{ (github.event.action == 'labeled' || github.event.action == 'unlabeled') && " +
-        `!contains(${INSTALLER_LABELS}, github.event.label.name) && format('-{0}', github.run_id) || '' }}`,
-      'cancel-in-progress': true,
-    });
+    expect(pipeline.installers.concurrency!['cancel-in-progress']).toBe(true);
     // A lock on the caller would hold every job of build-deploy.yml, so the next
     // revision's image would wait for the previous rollout.
     expect(pipeline['build-deploy'].concurrency).toBeUndefined();
@@ -360,6 +398,23 @@ describe('PR tests', () => {
       env: { SOURCE_URL: '${{ needs.test-suite.outputs.source-url }}' },
       run: expect.stringContaining('GITHUB_STEP_SUMMARY'),
     });
+  });
+
+  // Runs in one group cancel each other. A Windows build waits for its reviewer, so
+  // only its own label may cancel it. An unrelated label skips the job, and its group
+  // belongs to its own run, so it cancels no build even if a skipped job joins it.
+  it.each([
+    ['synchronize', undefined, 'pr-installers-7'],
+    ['opened', undefined, 'pr-installers-7'],
+    ['labeled', 'signed-macos-pkg', 'pr-installers-7'],
+    ['unlabeled', 'build-linux-deb', 'pr-installers-7'],
+    ['labeled', 'signed-windows-ev', 'pr-installers-7-windows'],
+    ['unlabeled', 'signed-windows-ev', 'pr-installers-7-windows'],
+    ['labeled', 'deploy', 'pr-installers-7-99'],
+  ])('puts the installers of a %s event (label %s) in the group %s', (action, label, group) => {
+    expect(evaluate(pipeline.installers.concurrency!.group, {
+      run_id: 99, event: { action, label: { name: label }, pull_request: { number: 7 } },
+    })).toBe(group);
   });
 
   it('cancels the label-run checks of the previous head on a push', () => {
@@ -570,5 +625,45 @@ describe('PR tests', () => {
       expect(run.status).toBe(0);
       expect(run.output).toBe(`status=${expected}`);
     });
+  });
+});
+
+describe('paired Factory contract', () => {
+  const steps = suite['factory-contract'].steps!;
+  const named = (name: string) => steps.find(step => step.name === name)!;
+
+  it('runs the script from this PR\'s merge, so a PR that changes it runs its own copy', () => {
+    const checkout = steps.find(step => step.with?.path === 'tooling')!;
+    expect(checkout.uses).toMatch(/^actions\/checkout@/);
+    expect(checkout.with).not.toHaveProperty('ref');
+    expect(checkout.with!['sparse-checkout']).toBe('scripts/factory_paired_contract.py');
+  });
+
+  it('merges both sides with their factory-m0 before it installs, then runs the paired tests', () => {
+    const merge = named('Merge each side with its factory-m0');
+    expect(merge.env).toEqual({ PR_HEAD: '${{ github.event.pull_request.head.sha }}', HEAD_REF: '${{ github.head_ref }}' });
+    expect(merge.run).toBe(
+      'python3 tooling/scripts/factory_paired_contract.py prepare --pr-side cowork --cowork-head "$PR_HEAD" --pair-branch "$HEAD_REF"',
+    );
+    expect(steps.map(step => step.name ?? step.uses!.split('@')[0])).toEqual([
+      'actions/checkout', 'Merge each side with its factory-m0', 'actions/setup-node', 'astral-sh/setup-uv', 'Run the paired Factory tests',
+    ]);
+    expect(named('Run the paired Factory tests').run).toBe('python3 tooling/scripts/factory_paired_contract.py test');
+  });
+
+  it('cannot fail and leave PR tests green', () => {
+    const job = suite['factory-contract'];
+    expect(job.if).toBe("github.base_ref == 'factory-m0'");
+    expect(job).not.toHaveProperty('continue-on-error');
+    expect(job).not.toHaveProperty('permissions');
+    for (const step of steps) {
+      expect(step).not.toHaveProperty('continue-on-error');
+      expect(step).not.toHaveProperty('if');
+    }
+  });
+
+  it('verifies the script\'s merge rules on every PR', () => {
+    const typecheck = unit.typecheck.steps!.map(step => step.run);
+    expect(typecheck).toContain('python3 -m unittest discover -s scripts -p test_factory_paired_contract.py');
   });
 });

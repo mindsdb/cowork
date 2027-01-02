@@ -1,0 +1,4489 @@
+{
+ "sessions": [
+  {
+   "name": "d120x32n1-s1",
+   "cols": 120,
+   "rows": 32,
+   "sends": [
+    {
+     "scenario": "esc",
+     "send": "snd_d11s10esc",
+     "parts": [
+      [
+       "typed",
+       "snd_d11s10esc: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: reply with the single word ok.\n[page.md:7](library:pg_probe11#L7)"
+      ]
+     ],
+     "enter_ms": 1796701717845,
+     "key_ms": 1796701718108
+    },
+    {
+     "scenario": "escesc",
+     "send": "snd_d11s11escesc",
+     "parts": [
+      [
+       "typed",
+       "snd_d11s11escesc: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: reply with the single word ok.\n[page.md:7](library:pg_probe11#L7)"
+      ]
+     ],
+     "enter_ms": 1796701724399,
+     "key_ms": 1796701724665
+    },
+    {
+     "scenario": "earlyesc0",
+     "send": "snd_d11s12earlyesc0",
+     "parts": [
+      [
+       "typed",
+       "snd_d11s12earlyesc0: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: reply with the single word ok.\n[page.md:7](library:pg_probe11#L7)"
+      ]
+     ],
+     "enter_ms": 1796701731055
+    },
+    {
+     "scenario": "earlyesc40",
+     "send": "snd_d11s13earlyesc40",
+     "parts": [
+      [
+       "typed",
+       "snd_d11s13earlyesc40: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: reply with the single word ok.\n[page.md:7](library:pg_probe11#L7)"
+      ]
+     ],
+     "enter_ms": 1796701737331,
+     "key_ms": 1796701737387
+    },
+    {
+     "scenario": "earlyesc",
+     "send": "snd_d11s14earlyesc",
+     "parts": [
+      [
+       "typed",
+       "snd_d11s14earlyesc: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: reply with the single word ok.\n[page.md:7](library:pg_probe11#L7)"
+      ]
+     ],
+     "enter_ms": 1796701743678
+    },
+    {
+     "scenario": "hookesc",
+     "send": "snd_d11s15hookesc",
+     "parts": [
+      [
+       "typed",
+       "snd_d11s15hookesc: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: reply with the single word ok.\n[page.md:7](library:pg_probe11#L7)"
+      ]
+     ],
+     "enter_ms": 1796701750156,
+     "key_ms": 1796701751370
+    },
+    {
+     "scenario": "esctext",
+     "send": "snd_d11s16esctext",
+     "parts": [
+      [
+       "typed",
+       "snd_d11s16esctext: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: reply with the single word ok.\n[page.md:7](library:pg_probe11#L7)"
+      ]
+     ],
+     "enter_ms": 1796701758811,
+     "key_ms": 1796701761197
+    }
+   ],
+   "hooks": [
+    {
+     "t_ms": 1796701717908,
+     "phase": "start",
+     "who": "relay",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s10esc: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701717909,
+     "phase": "start",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s10esc: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701717909,
+     "phase": "end",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": null,
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701718235,
+     "phase": "start",
+     "who": "relay",
+     "event": "Interrupt",
+     "first": "",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701724455,
+     "phase": "start",
+     "who": "relay",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s11escesc: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701724456,
+     "phase": "start",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s11escesc: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701724456,
+     "phase": "end",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": null,
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701724762,
+     "phase": "start",
+     "who": "relay",
+     "event": "Interrupt",
+     "first": "",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701731101,
+     "phase": "start",
+     "who": "relay",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s12earlyesc0: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701731102,
+     "phase": "start",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s12earlyesc0: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701731102,
+     "phase": "end",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": null,
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701731157,
+     "phase": "start",
+     "who": "relay",
+     "event": "Interrupt",
+     "first": "",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701737379,
+     "phase": "start",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s13earlyesc40: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701737379,
+     "phase": "end",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": null,
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701737379,
+     "phase": "start",
+     "who": "relay",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s13earlyesc40: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701737491,
+     "phase": "start",
+     "who": "relay",
+     "event": "Interrupt",
+     "first": "",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701743731,
+     "phase": "start",
+     "who": "relay",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s14earlyesc: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701743733,
+     "phase": "start",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s14earlyesc: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701750197,
+     "phase": "start",
+     "who": "relay",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s15hookesc: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701750197,
+     "phase": "start",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s15hookesc: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701758853,
+     "phase": "start",
+     "who": "relay",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s16esctext: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701758854,
+     "phase": "start",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s16esctext: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701758854,
+     "phase": "end",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": null,
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701761291,
+     "phase": "start",
+     "who": "relay",
+     "event": "Interrupt",
+     "first": "",
+     "agent_id": null
+    }
+   ],
+   "marks": [
+    {
+     "label": "idle-start",
+     "t_ms": 1796701717077
+    },
+    {
+     "label": "esc-typed",
+     "t_ms": 1796701717838
+    },
+    {
+     "label": "esc-enter",
+     "t_ms": 1796701717845,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "esc-esc1",
+     "t_ms": 1796701718108,
+     "key": [
+      "Escape"
+     ]
+    },
+    {
+     "label": "esc-end",
+     "t_ms": 1796701720955
+    },
+    {
+     "label": "escesc-typed",
+     "t_ms": 1796701724392
+    },
+    {
+     "label": "escesc-enter",
+     "t_ms": 1796701724399,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "escesc-esc1",
+     "t_ms": 1796701724665,
+     "key": [
+      "Escape"
+     ]
+    },
+    {
+     "label": "escesc-esc2",
+     "t_ms": 1796701724775,
+     "key": [
+      "Escape"
+     ]
+    },
+    {
+     "label": "escesc-end",
+     "t_ms": 1796701727616
+    },
+    {
+     "label": "earlyesc0-typed",
+     "t_ms": 1796701731055
+    },
+    {
+     "label": "earlyesc0-enter-esc",
+     "t_ms": 1796701731062,
+     "key": [
+      "Enter",
+      "Escape"
+     ]
+    },
+    {
+     "label": "earlyesc0-end",
+     "t_ms": 1796701733899
+    },
+    {
+     "label": "earlyesc40-typed",
+     "t_ms": 1796701737331
+    },
+    {
+     "label": "earlyesc40-enter",
+     "t_ms": 1796701737331,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "earlyesc40-esc",
+     "t_ms": 1796701737387,
+     "key": [
+      "Escape"
+     ]
+    },
+    {
+     "label": "earlyesc40-end",
+     "t_ms": 1796701740238
+    },
+    {
+     "label": "earlyesc-typed",
+     "t_ms": 1796701743678
+    },
+    {
+     "label": "earlyesc-enter-esc",
+     "t_ms": 1796701743686,
+     "key": [
+      "Enter",
+      "Escape"
+     ]
+    },
+    {
+     "label": "earlyesc-end",
+     "t_ms": 1796701746538
+    },
+    {
+     "label": "hookesc-typed",
+     "t_ms": 1796701750150
+    },
+    {
+     "label": "hookesc-enter",
+     "t_ms": 1796701750156,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "hookesc-esc",
+     "t_ms": 1796701751370,
+     "key": [
+      "Escape"
+     ]
+    },
+    {
+     "label": "hookesc-end",
+     "t_ms": 1796701755219
+    },
+    {
+     "label": "esctext-typed",
+     "t_ms": 1796701758804
+    },
+    {
+     "label": "esctext-enter",
+     "t_ms": 1796701758811,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "esctext-esc",
+     "t_ms": 1796701761197,
+     "key": [
+      "Escape"
+     ]
+    },
+    {
+     "label": "esctext-end",
+     "t_ms": 1796701764032
+    }
+   ]
+  },
+  {
+   "name": "d100x24n3-s2",
+   "cols": 100,
+   "rows": 24,
+   "sends": [
+    {
+     "scenario": "block2",
+     "send": "snd_d11s20block2",
+     "parts": [
+      [
+       "typed",
+       "snd_d11s20block2: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 1 on this passage.\n[page.md:7](library:pg_probe11#L7)\n\nPassage 2 at page.md:11. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nA plain quoted line about clouds.\n\nAnother line after a blank one.\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 2 on this passage.\n[page.md:11](library:pg_probe11#L11)\n\nPassage 3 at page.md:15. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\n⏺ A row that starts like a reply.\n  ⎿  Running…\n✻ Worked for 3s\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: reply with the single word ok.\n[page.md:15](library:pg_probe11#L15)"
+      ]
+     ],
+     "enter_ms": 1796701718453
+    },
+    {
+     "scenario": "blockjson",
+     "send": "snd_d11s21blockjson",
+     "parts": [
+      [
+       "typed",
+       "snd_d11s21blockjson: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 1 on this passage.\n[page.md:7](library:pg_probe11#L7)\n\nPassage 2 at page.md:11. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nA plain quoted line about clouds.\n\nAnother line after a blank one.\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 2 on this passage.\n[page.md:11](library:pg_probe11#L11)\n\nPassage 3 at page.md:15. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\n⏺ A row that starts like a reply.\n  ⎿  Running…\n✻ Worked for 3s\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: reply with the single word ok.\n[page.md:15](library:pg_probe11#L15)"
+      ]
+     ],
+     "enter_ms": 1796701726767
+    },
+    {
+     "scenario": "blockslow",
+     "send": "snd_d11s22blockslow",
+     "parts": [
+      [
+       "typed",
+       "snd_d11s22blockslow: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 1 on this passage.\n[page.md:7](library:pg_probe11#L7)\n\nPassage 2 at page.md:11. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nA plain quoted line about clouds.\n\nAnother line after a blank one.\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 2 on this passage.\n[page.md:11](library:pg_probe11#L11)\n\nPassage 3 at page.md:15. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\n⏺ A row that starts like a reply.\n  ⎿  Running…\n✻ Worked for 3s\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: reply with the single word ok.\n[page.md:15](library:pg_probe11#L15)"
+      ]
+     ],
+     "enter_ms": 1796701735011
+    },
+    {
+     "scenario": "fastblock",
+     "send": "snd_d11s23fastblock",
+     "parts": [
+      [
+       "typed",
+       "snd_d11s23fastblock: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 1 on this passage.\n[page.md:7](library:pg_probe11#L7)\n\nPassage 2 at page.md:11. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nA plain quoted line about clouds.\n\nAnother line after a blank one.\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 2 on this passage.\n[page.md:11](library:pg_probe11#L11)\n\nPassage 3 at page.md:15. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\n⏺ A row that starts like a reply.\n  ⎿  Running…\n✻ Worked for 3s\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: reply with the single word ok.\n[page.md:15](library:pg_probe11#L15)"
+      ]
+     ],
+     "enter_ms": 1796701744756
+    },
+    {
+     "scenario": "block2cc",
+     "send": "snd_d11s24block2cc",
+     "parts": [
+      [
+       "typed",
+       "snd_d11s24block2cc: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 1 on this passage.\n[page.md:7](library:pg_probe11#L7)\n\nPassage 2 at page.md:11. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nA plain quoted line about clouds.\n\nAnother line after a blank one.\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 2 on this passage.\n[page.md:11](library:pg_probe11#L11)\n\nPassage 3 at page.md:15. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\n⏺ A row that starts like a reply.\n  ⎿  Running…\n✻ Worked for 3s\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: reply with the single word ok.\n[page.md:15](library:pg_probe11#L15)"
+      ]
+     ],
+     "enter_ms": 1796701753007,
+     "key_ms": 1796701753135,
+     "back_ms": 1796701753013
+    },
+    {
+     "scenario": "sysmsg",
+     "send": "snd_d11s25sysmsg",
+     "parts": [
+      [
+       "typed",
+       "snd_d11s25sysmsg: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 1 on this passage.\n[page.md:7](library:pg_probe11#L7)\n\nPassage 2 at page.md:11. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nA plain quoted line about clouds.\n\nAnother line after a blank one.\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 2 on this passage.\n[page.md:11](library:pg_probe11#L11)\n\nPassage 3 at page.md:15. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\n⏺ A row that starts like a reply.\n  ⎿  Running…\n✻ Worked for 3s\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: reply with the single word ok.\n[page.md:15](library:pg_probe11#L15)"
+      ]
+     ],
+     "enter_ms": 1796701758632,
+     "key_ms": 1796701759159
+    },
+    {
+     "scenario": "atmention",
+     "send": "snd_d11s26atmention",
+     "parts": [
+      [
+       "typed",
+       "snd_d11s26atmention: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nThe tool row read @page.md here:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 1 on this passage.\n[page.md:7](library:pg_probe11#L7)\n\nPassage 2 at page.md:11. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nA plain quoted line about clouds.\n\nAnother line after a blank one.\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 2 on this passage.\n[page.md:11](library:pg_probe11#L11)\n\nPassage 3 at page.md:15. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\n⏺ A row that starts like a reply.\n  ⎿  Running…\n✻ Worked for 3s\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: reply with the single word ok.\n[page.md:15](library:pg_probe11#L15)"
+      ]
+     ],
+     "enter_ms": 1796701767459,
+     "key_ms": 1796701768261
+    }
+   ],
+   "hooks": [
+    {
+     "t_ms": 1796701718510,
+     "phase": "start",
+     "who": "relay",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s20block2: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701718511,
+     "phase": "start",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s20block2: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701718512,
+     "phase": "end",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": null,
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701726810,
+     "phase": "start",
+     "who": "relay",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s21blockjson: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701726810,
+     "phase": "start",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s21blockjson: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701726810,
+     "phase": "end",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": null,
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701735059,
+     "phase": "start",
+     "who": "relay",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s22blockslow: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701735060,
+     "phase": "start",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s22blockslow: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701736567,
+     "phase": "end",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": null,
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701744823,
+     "phase": "start",
+     "who": "relay",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s23fastblock: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701744824,
+     "phase": "start",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s23fastblock: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701744824,
+     "phase": "end",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": null,
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701753049,
+     "phase": "start",
+     "who": "relay",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s24block2cc: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701753050,
+     "phase": "start",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s24block2cc: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701753050,
+     "phase": "end",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": null,
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701758674,
+     "phase": "start",
+     "who": "relay",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s25sysmsg: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701758675,
+     "phase": "start",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s25sysmsg: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701758675,
+     "phase": "end",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": null,
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701759270,
+     "phase": "start",
+     "who": "relay",
+     "event": "Interrupt",
+     "first": "",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701767544,
+     "phase": "start",
+     "who": "relay",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s26atmention: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701767544,
+     "phase": "start",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s26atmention: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701767545,
+     "phase": "end",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": null,
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701768358,
+     "phase": "start",
+     "who": "relay",
+     "event": "Interrupt",
+     "first": "",
+     "agent_id": null
+    }
+   ],
+   "marks": [
+    {
+     "label": "idle-start",
+     "t_ms": 1796701717295
+    },
+    {
+     "label": "block2-typed",
+     "t_ms": 1796701718446
+    },
+    {
+     "label": "block2-enter",
+     "t_ms": 1796701718453,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "block2-end",
+     "t_ms": 1796701721314
+    },
+    {
+     "label": "blockjson-typed",
+     "t_ms": 1796701726761
+    },
+    {
+     "label": "blockjson-enter",
+     "t_ms": 1796701726767,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "blockjson-end",
+     "t_ms": 1796701729615
+    },
+    {
+     "label": "blockslow-typed",
+     "t_ms": 1796701735003
+    },
+    {
+     "label": "blockslow-enter",
+     "t_ms": 1796701735011,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "blockslow-end",
+     "t_ms": 1796701739364
+    },
+    {
+     "label": "fastblock-typed",
+     "t_ms": 1796701744749
+    },
+    {
+     "label": "fastblock-enter",
+     "t_ms": 1796701744756,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "fastblock-end",
+     "t_ms": 1796701747613
+    },
+    {
+     "label": "block2cc-typed",
+     "t_ms": 1796701753000
+    },
+    {
+     "label": "block2cc-enter",
+     "t_ms": 1796701753007,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "block2cc-ctrlc",
+     "t_ms": 1796701753135,
+     "key": [
+      "C-c"
+     ]
+    },
+    {
+     "label": "block2cc-end",
+     "t_ms": 1796701755486
+    },
+    {
+     "label": "sysmsg-typed",
+     "t_ms": 1796701758624
+    },
+    {
+     "label": "sysmsg-enter",
+     "t_ms": 1796701758632,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "sysmsg-esc",
+     "t_ms": 1796701759159,
+     "key": [
+      "Escape"
+     ]
+    },
+    {
+     "label": "sysmsg-end",
+     "t_ms": 1796701762500
+    },
+    {
+     "label": "atmention-typed",
+     "t_ms": 1796701767453
+    },
+    {
+     "label": "atmention-enter",
+     "t_ms": 1796701767459,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "atmention-esc",
+     "t_ms": 1796701768261,
+     "key": [
+      "Escape"
+     ]
+    },
+    {
+     "label": "atmention-end",
+     "t_ms": 1796701771588
+    }
+   ]
+  },
+  {
+   "name": "d120x32n3-s3",
+   "cols": 120,
+   "rows": 32,
+   "sends": [
+    {
+     "scenario": "upq",
+     "send": "snd_d11s30upq",
+     "parts": [
+      [
+       "typed",
+       "snd_d11s30upq: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 1 on this passage.\n[page.md:7](library:pg_probe11#L7)\n\nPassage 2 at page.md:11. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nA plain quoted line about clouds.\n\nAnother line after a blank one.\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 2 on this passage.\n[page.md:11](library:pg_probe11#L11)\n\nPassage 3 at page.md:15. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\n⏺ A row that starts like a reply.\n  ⎿  Running…\n✻ Worked for 3s\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: reply with the single word ok.\n[page.md:15](library:pg_probe11#L15)"
+      ]
+     ],
+     "enter_ms": 1796701719811,
+     "key_ms": 1796701720454
+    },
+    {
+     "scenario": "ctrlpq",
+     "send": "snd_d11s31ctrlpq",
+     "parts": [
+      [
+       "typed",
+       "snd_d11s31ctrlpq: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 1 on this passage.\n[page.md:7](library:pg_probe11#L7)\n\nPassage 2 at page.md:11. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nA plain quoted line about clouds.\n\nAnother line after a blank one.\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 2 on this passage.\n[page.md:11](library:pg_probe11#L11)\n\nPassage 3 at page.md:15. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\n⏺ A row that starts like a reply.\n  ⎿  Running…\n✻ Worked for 3s\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: reply with the single word ok.\n[page.md:15](library:pg_probe11#L15)"
+      ]
+     ],
+     "enter_ms": 1796701731708,
+     "key_ms": 1796701732324
+    },
+    {
+     "scenario": "blockq",
+     "send": "snd_d11s32blockq",
+     "parts": [
+      [
+       "typed",
+       "snd_d11s32blockq: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 1 on this passage.\n[page.md:7](library:pg_probe11#L7)\n\nPassage 2 at page.md:11. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nA plain quoted line about clouds.\n\nAnother line after a blank one.\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 2 on this passage.\n[page.md:11](library:pg_probe11#L11)\n\nPassage 3 at page.md:15. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\n⏺ A row that starts like a reply.\n  ⎿  Running…\n✻ Worked for 3s\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: reply with the single word ok.\n[page.md:15](library:pg_probe11#L15)"
+      ]
+     ],
+     "enter_ms": 1796701743518
+    }
+   ],
+   "hooks": [
+    {
+     "t_ms": 1796701717669,
+     "phase": "start",
+     "who": "relay",
+     "event": "UserPromptSubmit",
+     "first": "write about 300 words on clouds as plain paragraphs, with no headings, and use no tool.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701717671,
+     "phase": "start",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": "write about 300 words on clouds as plain paragraphs, with no headings, and use no tool.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701717672,
+     "phase": "end",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": null,
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701719854,
+     "phase": "start",
+     "who": "relay",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s30upq: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701719855,
+     "phase": "start",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s30upq: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701719855,
+     "phase": "end",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": null,
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701721981,
+     "phase": "start",
+     "who": "relay",
+     "event": "Stop",
+     "first": "",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701721982,
+     "phase": "start",
+     "who": "user",
+     "event": "Stop",
+     "first": "",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701721982,
+     "phase": "end",
+     "who": "user",
+     "event": "Stop",
+     "first": null,
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701729539,
+     "phase": "start",
+     "who": "relay",
+     "event": "UserPromptSubmit",
+     "first": "write about 300 words on clouds as plain paragraphs, with no headings, and use no tool.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701729540,
+     "phase": "start",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": "write about 300 words on clouds as plain paragraphs, with no headings, and use no tool.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701729540,
+     "phase": "end",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": null,
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701731747,
+     "phase": "start",
+     "who": "relay",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s31ctrlpq: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701731748,
+     "phase": "start",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s31ctrlpq: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701731748,
+     "phase": "end",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": null,
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701731910,
+     "phase": "start",
+     "who": "relay",
+     "event": "Stop",
+     "first": "",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701731912,
+     "phase": "start",
+     "who": "user",
+     "event": "Stop",
+     "first": "",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701731912,
+     "phase": "end",
+     "who": "user",
+     "event": "Stop",
+     "first": null,
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701735475,
+     "phase": "start",
+     "who": "relay",
+     "event": "Stop",
+     "first": "",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701735478,
+     "phase": "start",
+     "who": "user",
+     "event": "Stop",
+     "first": "",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701735478,
+     "phase": "end",
+     "who": "user",
+     "event": "Stop",
+     "first": null,
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701741342,
+     "phase": "start",
+     "who": "relay",
+     "event": "UserPromptSubmit",
+     "first": "write about 300 words on clouds as plain paragraphs, with no headings, and use no tool.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701741343,
+     "phase": "start",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": "write about 300 words on clouds as plain paragraphs, with no headings, and use no tool.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701741343,
+     "phase": "end",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": null,
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701743558,
+     "phase": "start",
+     "who": "relay",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s32blockq: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701743559,
+     "phase": "start",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s32blockq: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701743559,
+     "phase": "end",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": null,
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701745750,
+     "phase": "start",
+     "who": "relay",
+     "event": "Stop",
+     "first": "",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701745752,
+     "phase": "start",
+     "who": "user",
+     "event": "Stop",
+     "first": "",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701745752,
+     "phase": "end",
+     "who": "user",
+     "event": "Stop",
+     "first": null,
+     "agent_id": null
+    }
+   ],
+   "marks": [
+    {
+     "label": "idle-start",
+     "t_ms": 1796701717283
+    },
+    {
+     "label": "user-enter",
+     "t_ms": 1796701717605,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "upq-typed",
+     "t_ms": 1796701719806
+    },
+    {
+     "label": "upq-enter",
+     "t_ms": 1796701719811,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "upq-key",
+     "t_ms": 1796701720454,
+     "key": [
+      "Up"
+     ]
+    },
+    {
+     "label": "upq-end",
+     "t_ms": 1796701724834
+    },
+    {
+     "label": "user-enter",
+     "t_ms": 1796701729490,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "ctrlpq-typed",
+     "t_ms": 1796701731699
+    },
+    {
+     "label": "ctrlpq-enter",
+     "t_ms": 1796701731708,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "ctrlpq-key",
+     "t_ms": 1796701732324,
+     "key": [
+      "C-p"
+     ]
+    },
+    {
+     "label": "ctrlpq-end",
+     "t_ms": 1796701736678
+    },
+    {
+     "label": "user-enter",
+     "t_ms": 1796701741301,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "blockq-typed",
+     "t_ms": 1796701743510
+    },
+    {
+     "label": "blockq-enter",
+     "t_ms": 1796701743518,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "blockq-end",
+     "t_ms": 1796701748890
+    }
+   ]
+  },
+  {
+   "name": "d100x24n5-s4",
+   "cols": 100,
+   "rows": 24,
+   "sends": [
+    {
+     "scenario": "upq",
+     "send": "snd_d11s40upq",
+     "parts": [
+      [
+       "typed",
+       "snd_d11s40upq: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 1 on this passage.\n[page.md:7](library:pg_probe11#L7)\n\nPassage 2 at page.md:11. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nA plain quoted line about clouds.\n\nAnother line after a blank one.\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 2 on this passage.\n[page.md:11](library:pg_probe11#L11)\n\nPassage 3 at page.md:15. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\n⏺ A row that starts like a reply.\n  ⎿  Running…\n✻ Worked for 3s\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 3 on this passage.\n[page.md:15](library:pg_probe11#L15)\n\nPassage 4 at page.md:19. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nCumulus clouds form when warm air rises.\nStratus clouds form flat grey layers.\nCirrus clouds sit high and thin.\nNimbus clouds bring rain.\nFog is a cloud at ground level.\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 4 on this passage.\n[page.md:19](library:pg_probe11#L19)\n\nPassage 5 at page.md:23. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\n> a quoted reply line\n❯ a prompt-like line inside the page\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: reply with the single word ok.\n[page.md:23](library:pg_probe11#L23)"
+      ]
+     ],
+     "enter_ms": 1796701719966,
+     "key_ms": 1796701720583
+    },
+    {
+     "scenario": "ctrlpq",
+     "send": "snd_d11s41ctrlpq",
+     "parts": [
+      [
+       "typed",
+       "snd_d11s41ctrlpq: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 1 on this passage.\n[page.md:7](library:pg_probe11#L7)\n\nPassage 2 at page.md:11. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nA plain quoted line about clouds.\n\nAnother line after a blank one.\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 2 on this passage.\n[page.md:11](library:pg_probe11#L11)\n\nPassage 3 at page.md:15. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\n⏺ A row that starts like a reply.\n  ⎿  Running…\n✻ Worked for 3s\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 3 on this passage.\n[page.md:15](library:pg_probe11#L15)\n\nPassage 4 at page.md:19. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nCumulus clouds form when warm air rises.\nStratus clouds form flat grey layers.\nCirrus clouds sit high and thin.\nNimbus clouds bring rain.\nFog is a cloud at ground level.\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 4 on this passage.\n[page.md:19](library:pg_probe11#L19)\n\nPassage 5 at page.md:23. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\n> a quoted reply line\n❯ a prompt-like line inside the page\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: reply with the single word ok.\n[page.md:23](library:pg_probe11#L23)"
+      ]
+     ],
+     "enter_ms": 1796701733538,
+     "key_ms": 1796701734151
+    },
+    {
+     "scenario": "escctrlc",
+     "send": "snd_d11s42escctrlc",
+     "parts": [
+      [
+       "typed",
+       "snd_d11s42escctrlc: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 1 on this passage.\n[page.md:7](library:pg_probe11#L7)\n\nPassage 2 at page.md:11. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nA plain quoted line about clouds.\n\nAnother line after a blank one.\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 2 on this passage.\n[page.md:11](library:pg_probe11#L11)\n\nPassage 3 at page.md:15. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\n⏺ A row that starts like a reply.\n  ⎿  Running…\n✻ Worked for 3s\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 3 on this passage.\n[page.md:15](library:pg_probe11#L15)\n\nPassage 4 at page.md:19. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nCumulus clouds form when warm air rises.\nStratus clouds form flat grey layers.\nCirrus clouds sit high and thin.\nNimbus clouds bring rain.\nFog is a cloud at ground level.\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 4 on this passage.\n[page.md:19](library:pg_probe11#L19)\n\nPassage 5 at page.md:23. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\n> a quoted reply line\n❯ a prompt-like line inside the page\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: reply with the single word ok.\n[page.md:23](library:pg_probe11#L23)"
+      ]
+     ],
+     "enter_ms": 1796701745753,
+     "key_ms": 1796701746019
+    },
+    {
+     "scenario": "stoptyping",
+     "send": "snd_d11s43stoptyping",
+     "parts": [
+      [
+       "typed",
+       "snd_d11s43stoptyping: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 1 on this passage.\n[page.md:7](library:pg_probe11#L7)\n\nPassage 2 at page.md:11. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nA plain quoted line about clouds.\n\nAnother line after a blank one.\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 2 on this passage.\n[page.md:11](library:pg_probe11#L11)\n\nPassage 3 at page.md:15. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\n⏺ A row that starts like a reply.\n  ⎿  Running…\n✻ Worked for 3s\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 3 on this passage.\n[page.md:15](library:pg_probe11#L15)\n\nPassage 4 at page.md:19. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nCumulus clouds form when warm air rises.\nStratus clouds form flat grey layers.\nCirrus clouds sit high and thin.\nNimbus clouds bring rain.\nFog is a cloud at ground level.\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 4 on this passage.\n[page.md:19](library:pg_probe11#L19)\n\nPassage 5 at page.md:23. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\n> a quoted reply line\n❯ a prompt-like line inside the page\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: reply with the single word ok.\n[page.md:23](library:pg_probe11#L23)"
+      ]
+     ],
+     "key_ms": 1796701762497,
+     "written": [
+      [
+       "typed",
+       "snd_d11s43stoptyping: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+      ]
+     ]
+    }
+   ],
+   "hooks": [
+    {
+     "t_ms": 1796701717464,
+     "phase": "start",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": "write about 300 words on clouds as plain paragraphs, with no headings, and use no tool.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701717464,
+     "phase": "start",
+     "who": "relay",
+     "event": "UserPromptSubmit",
+     "first": "write about 300 words on clouds as plain paragraphs, with no headings, and use no tool.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701717464,
+     "phase": "end",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": null,
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701720007,
+     "phase": "start",
+     "who": "relay",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s40upq: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701720007,
+     "phase": "start",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s40upq: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701720007,
+     "phase": "end",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": null,
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701721478,
+     "phase": "start",
+     "who": "relay",
+     "event": "Stop",
+     "first": "",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701721479,
+     "phase": "start",
+     "who": "user",
+     "event": "Stop",
+     "first": "",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701721479,
+     "phase": "end",
+     "who": "user",
+     "event": "Stop",
+     "first": null,
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701731047,
+     "phase": "start",
+     "who": "relay",
+     "event": "UserPromptSubmit",
+     "first": "write about 300 words on clouds as plain paragraphs, with no headings, and use no tool.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701731048,
+     "phase": "start",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": "write about 300 words on clouds as plain paragraphs, with no headings, and use no tool.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701731048,
+     "phase": "end",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": null,
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701733580,
+     "phase": "start",
+     "who": "relay",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s41ctrlpq: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701733580,
+     "phase": "start",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s41ctrlpq: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701733581,
+     "phase": "end",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": null,
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701734181,
+     "phase": "start",
+     "who": "relay",
+     "event": "Stop",
+     "first": "",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701734182,
+     "phase": "start",
+     "who": "user",
+     "event": "Stop",
+     "first": "",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701734182,
+     "phase": "end",
+     "who": "user",
+     "event": "Stop",
+     "first": null,
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701745794,
+     "phase": "start",
+     "who": "relay",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s42escctrlc: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701745794,
+     "phase": "start",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s42escctrlc: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701745795,
+     "phase": "end",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": null,
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701746117,
+     "phase": "start",
+     "who": "relay",
+     "event": "Interrupt",
+     "first": "",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701760939,
+     "phase": "start",
+     "who": "relay",
+     "event": "UserPromptSubmit",
+     "first": "Probe11 user prompt: reply with the single word fine.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701760940,
+     "phase": "start",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": "Probe11 user prompt: reply with the single word fine.",
+     "agent_id": null
+    }
+   ],
+   "marks": [
+    {
+     "label": "idle-start",
+     "t_ms": 1796701717077
+    },
+    {
+     "label": "user-enter",
+     "t_ms": 1796701717404,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "upq-typed",
+     "t_ms": 1796701719959
+    },
+    {
+     "label": "upq-enter",
+     "t_ms": 1796701719966,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "upq-key",
+     "t_ms": 1796701720583,
+     "key": [
+      "Up"
+     ]
+    },
+    {
+     "label": "upq-end",
+     "t_ms": 1796701724938
+    },
+    {
+     "label": "user-enter",
+     "t_ms": 1796701730999,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "ctrlpq-typed",
+     "t_ms": 1796701733532
+    },
+    {
+     "label": "ctrlpq-enter",
+     "t_ms": 1796701733538,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "ctrlpq-key",
+     "t_ms": 1796701734151,
+     "key": [
+      "C-p"
+     ]
+    },
+    {
+     "label": "ctrlpq-end",
+     "t_ms": 1796701738548
+    },
+    {
+     "label": "escctrlc-typed",
+     "t_ms": 1796701745747
+    },
+    {
+     "label": "escctrlc-enter",
+     "t_ms": 1796701745753,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "escctrlc-esc1",
+     "t_ms": 1796701746019,
+     "key": [
+      "Escape"
+     ]
+    },
+    {
+     "label": "escctrlc-ctrlc",
+     "t_ms": 1796701746156,
+     "key": [
+      "C-c"
+     ]
+    },
+    {
+     "label": "escctrlc-end",
+     "t_ms": 1796701748997
+    },
+    {
+     "label": "user-enter",
+     "t_ms": 1796701760895,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "stoptyping-esc",
+     "t_ms": 1796701762497,
+     "key": [
+      "Escape"
+     ]
+    },
+    {
+     "label": "stoptyping-end",
+     "t_ms": 1796701764866
+    }
+   ]
+  },
+  {
+   "name": "d120x32n5-s5",
+   "cols": 120,
+   "rows": 32,
+   "sends": [
+    {
+     "scenario": "uphistory",
+     "send": "snd_d11s50uphistory",
+     "parts": [
+      [
+       "typed",
+       "snd_d11s50uphistory: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 1 on this passage.\n[page.md:7](library:pg_probe11#L7)\n\nPassage 2 at page.md:11. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nA plain quoted line about clouds.\n\nAnother line after a blank one.\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 2 on this passage.\n[page.md:11](library:pg_probe11#L11)\n\nPassage 3 at page.md:15. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\n⏺ A row that starts like a reply.\n  ⎿  Running…\n✻ Worked for 3s\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 3 on this passage.\n[page.md:15](library:pg_probe11#L15)\n\nPassage 4 at page.md:19. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nCumulus clouds form when warm air rises.\nStratus clouds form flat grey layers.\nCirrus clouds sit high and thin.\nNimbus clouds bring rain.\nFog is a cloud at ground level.\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 4 on this passage.\n[page.md:19](library:pg_probe11#L19)\n\nPassage 5 at page.md:23. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\n> a quoted reply line\n❯ a prompt-like line inside the page\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: reply with the single word ok.\n[page.md:23](library:pg_probe11#L23)"
+      ]
+     ],
+     "enter_ms": 1796701718612,
+     "key_ms": 1796701723686
+    },
+    {
+     "scenario": "uphistedit",
+     "send": "snd_d11s51uphistedit",
+     "parts": [
+      [
+       "typed",
+       "snd_d11s51uphistedit: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 1 on this passage.\n[page.md:7](library:pg_probe11#L7)\n\nPassage 2 at page.md:11. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nA plain quoted line about clouds.\n\nAnother line after a blank one.\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 2 on this passage.\n[page.md:11](library:pg_probe11#L11)\n\nPassage 3 at page.md:15. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\n⏺ A row that starts like a reply.\n  ⎿  Running…\n✻ Worked for 3s\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 3 on this passage.\n[page.md:15](library:pg_probe11#L15)\n\nPassage 4 at page.md:19. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nCumulus clouds form when warm air rises.\nStratus clouds form flat grey layers.\nCirrus clouds sit high and thin.\nNimbus clouds bring rain.\nFog is a cloud at ground level.\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 4 on this passage.\n[page.md:19](library:pg_probe11#L19)\n\nPassage 5 at page.md:23. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\n> a quoted reply line\n❯ a prompt-like line inside the page\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: reply with the single word ok.\n[page.md:23](library:pg_probe11#L23)"
+      ]
+     ],
+     "enter_ms": 1796701732773,
+     "key_ms": 1796701735262,
+     "edit_ms": 1796701736281
+    },
+    {
+     "scenario": "rewind",
+     "send": "snd_d11s52rewind",
+     "parts": [
+      [
+       "typed",
+       "snd_d11s52rewind: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 1 on this passage.\n[page.md:7](library:pg_probe11#L7)\n\nPassage 2 at page.md:11. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nA plain quoted line about clouds.\n\nAnother line after a blank one.\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 2 on this passage.\n[page.md:11](library:pg_probe11#L11)\n\nPassage 3 at page.md:15. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\n⏺ A row that starts like a reply.\n  ⎿  Running…\n✻ Worked for 3s\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 3 on this passage.\n[page.md:15](library:pg_probe11#L15)\n\nPassage 4 at page.md:19. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nCumulus clouds form when warm air rises.\nStratus clouds form flat grey layers.\nCirrus clouds sit high and thin.\nNimbus clouds bring rain.\nFog is a cloud at ground level.\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 4 on this passage.\n[page.md:19](library:pg_probe11#L19)\n\nPassage 5 at page.md:23. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\n> a quoted reply line\n❯ a prompt-like line inside the page\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: reply with the single word ok.\n[page.md:23](library:pg_probe11#L23)"
+      ]
+     ],
+     "enter_ms": 1796701745345,
+     "key_ms": 1796701750252,
+     "confirm_ms": 1796701751778
+    }
+   ],
+   "hooks": [
+    {
+     "t_ms": 1796701718673,
+     "phase": "start",
+     "who": "relay",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s50uphistory: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701718674,
+     "phase": "start",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s50uphistory: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701718675,
+     "phase": "end",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": null,
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701722126,
+     "phase": "start",
+     "who": "relay",
+     "event": "Stop",
+     "first": "",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701722127,
+     "phase": "start",
+     "who": "user",
+     "event": "Stop",
+     "first": "",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701722127,
+     "phase": "end",
+     "who": "user",
+     "event": "Stop",
+     "first": null,
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701732822,
+     "phase": "start",
+     "who": "relay",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s51uphistedit: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701732822,
+     "phase": "start",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s51uphistedit: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701732822,
+     "phase": "end",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": null,
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701733676,
+     "phase": "start",
+     "who": "relay",
+     "event": "Stop",
+     "first": "",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701733677,
+     "phase": "start",
+     "who": "user",
+     "event": "Stop",
+     "first": "",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701733677,
+     "phase": "end",
+     "who": "user",
+     "event": "Stop",
+     "first": null,
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701745385,
+     "phase": "start",
+     "who": "relay",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s52rewind: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701745386,
+     "phase": "start",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s52rewind: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701745386,
+     "phase": "end",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": null,
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701746241,
+     "phase": "start",
+     "who": "relay",
+     "event": "Stop",
+     "first": "",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701746242,
+     "phase": "start",
+     "who": "user",
+     "event": "Stop",
+     "first": "",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701746242,
+     "phase": "end",
+     "who": "user",
+     "event": "Stop",
+     "first": null,
+     "agent_id": null
+    }
+   ],
+   "marks": [
+    {
+     "label": "idle-start",
+     "t_ms": 1796701717078
+    },
+    {
+     "label": "uphistory-typed",
+     "t_ms": 1796701718604
+    },
+    {
+     "label": "uphistory-enter",
+     "t_ms": 1796701718612,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "uphistory-up",
+     "t_ms": 1796701723686,
+     "key": [
+      "Up"
+     ]
+    },
+    {
+     "label": "uphistory-end",
+     "t_ms": 1796701725539
+    },
+    {
+     "label": "uphistedit-typed",
+     "t_ms": 1796701732765
+    },
+    {
+     "label": "uphistedit-enter",
+     "t_ms": 1796701732773,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "uphistedit-up",
+     "t_ms": 1796701735262,
+     "key": [
+      "Up"
+     ]
+    },
+    {
+     "label": "uphistedit-x",
+     "t_ms": 1796701736281,
+     "key": [
+      "x"
+     ]
+    },
+    {
+     "label": "uphistedit-end",
+     "t_ms": 1796701738130
+    },
+    {
+     "label": "rewind-typed",
+     "t_ms": 1796701745339
+    },
+    {
+     "label": "rewind-enter",
+     "t_ms": 1796701745345,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "rewind-esc1",
+     "t_ms": 1796701747916,
+     "key": [
+      "Escape"
+     ]
+    },
+    {
+     "label": "rewind-esc2",
+     "t_ms": 1796701748082,
+     "key": [
+      "Escape"
+     ]
+    },
+    {
+     "label": "rewind-up",
+     "t_ms": 1796701749630,
+     "key": [
+      "Up"
+     ]
+    },
+    {
+     "label": "rewind-pick",
+     "t_ms": 1796701750253,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "rewind-confirm",
+     "t_ms": 1796701751778,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "rewind-end",
+     "t_ms": 1796701754124
+    }
+   ]
+  },
+  {
+   "name": "d100x24n1-s6",
+   "cols": 100,
+   "rows": 24,
+   "sends": [
+    {
+     "scenario": "fastblock",
+     "send": "snd_d11s60fastblock",
+     "parts": [
+      [
+       "typed",
+       "snd_d11s60fastblock: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: reply with the single word ok.\n[page.md:7](library:pg_probe11#L7)"
+      ]
+     ],
+     "enter_ms": 1796701717855
+    },
+    {
+     "scenario": "blockq",
+     "send": "snd_d11s61blockq",
+     "parts": [
+      [
+       "typed",
+       "snd_d11s61blockq: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: reply with the single word ok.\n[page.md:7](library:pg_probe11#L7)"
+      ]
+     ],
+     "enter_ms": 1796701725695
+    },
+    {
+     "scenario": "esc",
+     "send": "snd_d11s62esc",
+     "parts": [
+      [
+       "typed",
+       "snd_d11s62esc: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: reply with the single word ok.\n[page.md:7](library:pg_probe11#L7)"
+      ]
+     ],
+     "enter_ms": 1796701734690,
+     "key_ms": 1796701734956
+    },
+    {
+     "scenario": "rewind",
+     "send": "snd_d11s63rewind",
+     "parts": [
+      [
+       "typed",
+       "snd_d11s63rewind: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: reply with the single word ok.\n[page.md:7](library:pg_probe11#L7)"
+      ]
+     ],
+     "enter_ms": 1796701741264,
+     "key_ms": 1796701746174,
+     "confirm_ms": 1796701747696
+    }
+   ],
+   "hooks": [
+    {
+     "t_ms": 1796701717919,
+     "phase": "start",
+     "who": "relay",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s60fastblock: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701717921,
+     "phase": "start",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s60fastblock: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701717921,
+     "phase": "end",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": null,
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701723902,
+     "phase": "start",
+     "who": "relay",
+     "event": "UserPromptSubmit",
+     "first": "write about 300 words on clouds as plain paragraphs, with no headings, and use no tool.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701723902,
+     "phase": "start",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": "write about 300 words on clouds as plain paragraphs, with no headings, and use no tool.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701723902,
+     "phase": "end",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": null,
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701725740,
+     "phase": "start",
+     "who": "relay",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s61blockq: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701725740,
+     "phase": "start",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s61blockq: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701725740,
+     "phase": "end",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": null,
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701728232,
+     "phase": "start",
+     "who": "relay",
+     "event": "Stop",
+     "first": "",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701728233,
+     "phase": "start",
+     "who": "user",
+     "event": "Stop",
+     "first": "",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701728233,
+     "phase": "end",
+     "who": "user",
+     "event": "Stop",
+     "first": null,
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701734737,
+     "phase": "start",
+     "who": "relay",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s62esc: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701734737,
+     "phase": "start",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s62esc: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701734738,
+     "phase": "end",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": null,
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701735062,
+     "phase": "start",
+     "who": "relay",
+     "event": "Interrupt",
+     "first": "",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701741309,
+     "phase": "start",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s63rewind: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701741309,
+     "phase": "start",
+     "who": "relay",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s63rewind: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701741309,
+     "phase": "end",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": null,
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701742183,
+     "phase": "start",
+     "who": "relay",
+     "event": "Stop",
+     "first": "",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701742185,
+     "phase": "start",
+     "who": "user",
+     "event": "Stop",
+     "first": "",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796701742185,
+     "phase": "end",
+     "who": "user",
+     "event": "Stop",
+     "first": null,
+     "agent_id": null
+    }
+   ],
+   "marks": [
+    {
+     "label": "idle-start",
+     "t_ms": 1796701717077
+    },
+    {
+     "label": "fastblock-typed",
+     "t_ms": 1796701717847
+    },
+    {
+     "label": "fastblock-enter",
+     "t_ms": 1796701717855,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "fastblock-end",
+     "t_ms": 1796701720698
+    },
+    {
+     "label": "user-enter",
+     "t_ms": 1796701723852,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "blockq-typed",
+     "t_ms": 1796701725688
+    },
+    {
+     "label": "blockq-enter",
+     "t_ms": 1796701725695,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "blockq-end",
+     "t_ms": 1796701731077
+    },
+    {
+     "label": "esc-typed",
+     "t_ms": 1796701734683
+    },
+    {
+     "label": "esc-enter",
+     "t_ms": 1796701734690,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "esc-esc1",
+     "t_ms": 1796701734956,
+     "key": [
+      "Escape"
+     ]
+    },
+    {
+     "label": "esc-end",
+     "t_ms": 1796701737798
+    },
+    {
+     "label": "rewind-typed",
+     "t_ms": 1796701741256
+    },
+    {
+     "label": "rewind-enter",
+     "t_ms": 1796701741264,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "rewind-esc1",
+     "t_ms": 1796701743860,
+     "key": [
+      "Escape"
+     ]
+    },
+    {
+     "label": "rewind-esc2",
+     "t_ms": 1796701744025,
+     "key": [
+      "Escape"
+     ]
+    },
+    {
+     "label": "rewind-up",
+     "t_ms": 1796701745565,
+     "key": [
+      "Up"
+     ]
+    },
+    {
+     "label": "rewind-pick",
+     "t_ms": 1796701746174,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "rewind-confirm",
+     "t_ms": 1796701747696,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "rewind-end",
+     "t_ms": 1796701750049
+    }
+   ]
+  },
+  {
+   "name": "d100x24n3-s7",
+   "cols": 100,
+   "rows": 24,
+   "sends": [
+    {
+     "scenario": "fastblock",
+     "send": "snd_d11s70fastblock",
+     "parts": [
+      [
+       "typed",
+       "snd_d11s70fastblock: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 1 on this passage.\n[page.md:7](library:pg_probe11#L7)\n\nPassage 2 at page.md:11. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nA plain quoted line about clouds.\n\nAnother line after a blank one.\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 2 on this passage.\n[page.md:11](library:pg_probe11#L11)\n\nPassage 3 at page.md:15. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\n⏺ A row that starts like a reply.\n  ⎿  Running…\n✻ Worked for 3s\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: reply with the single word ok.\n[page.md:15](library:pg_probe11#L15)"
+      ]
+     ],
+     "enter_ms": 1796702046086
+    },
+    {
+     "scenario": "fastblock",
+     "send": "snd_d11s71fastblock",
+     "parts": [
+      [
+       "typed",
+       "snd_d11s71fastblock: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 1 on this passage.\n[page.md:7](library:pg_probe11#L7)\n\nPassage 2 at page.md:11. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nA plain quoted line about clouds.\n\nAnother line after a blank one.\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 2 on this passage.\n[page.md:11](library:pg_probe11#L11)\n\nPassage 3 at page.md:15. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\n⏺ A row that starts like a reply.\n  ⎿  Running…\n✻ Worked for 3s\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: reply with the single word ok.\n[page.md:15](library:pg_probe11#L15)"
+      ]
+     ],
+     "enter_ms": 1796702054438
+    },
+    {
+     "scenario": "blockq",
+     "send": "snd_d11s72blockq",
+     "parts": [
+      [
+       "typed",
+       "snd_d11s72blockq: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 1 on this passage.\n[page.md:7](library:pg_probe11#L7)\n\nPassage 2 at page.md:11. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nA plain quoted line about clouds.\n\nAnother line after a blank one.\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 2 on this passage.\n[page.md:11](library:pg_probe11#L11)\n\nPassage 3 at page.md:15. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\n⏺ A row that starts like a reply.\n  ⎿  Running…\n✻ Worked for 3s\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: reply with the single word ok.\n[page.md:15](library:pg_probe11#L15)"
+      ]
+     ],
+     "enter_ms": 1796702064146
+    },
+    {
+     "scenario": "fastblock",
+     "send": "snd_d11s73fastblock",
+     "parts": [
+      [
+       "typed",
+       "snd_d11s73fastblock: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 1 on this passage.\n[page.md:7](library:pg_probe11#L7)\n\nPassage 2 at page.md:11. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nA plain quoted line about clouds.\n\nAnother line after a blank one.\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 2 on this passage.\n[page.md:11](library:pg_probe11#L11)\n\nPassage 3 at page.md:15. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\n⏺ A row that starts like a reply.\n  ⎿  Running…\n✻ Worked for 3s\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: reply with the single word ok.\n[page.md:15](library:pg_probe11#L15)"
+      ]
+     ],
+     "enter_ms": 1796702074961
+    },
+    {
+     "scenario": "blockq",
+     "send": "snd_d11s74blockq",
+     "parts": [
+      [
+       "typed",
+       "snd_d11s74blockq: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 1 on this passage.\n[page.md:7](library:pg_probe11#L7)\n\nPassage 2 at page.md:11. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nA plain quoted line about clouds.\n\nAnother line after a blank one.\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 2 on this passage.\n[page.md:11](library:pg_probe11#L11)\n\nPassage 3 at page.md:15. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\n⏺ A row that starts like a reply.\n  ⎿  Running…\n✻ Worked for 3s\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: reply with the single word ok.\n[page.md:15](library:pg_probe11#L15)"
+      ]
+     ],
+     "enter_ms": 1796702084653
+    },
+    {
+     "scenario": "fastblock",
+     "send": "snd_d11s75fastblock",
+     "parts": [
+      [
+       "typed",
+       "snd_d11s75fastblock: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 1 on this passage.\n[page.md:7](library:pg_probe11#L7)\n\nPassage 2 at page.md:11. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nA plain quoted line about clouds.\n\nAnother line after a blank one.\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 2 on this passage.\n[page.md:11](library:pg_probe11#L11)\n\nPassage 3 at page.md:15. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\n⏺ A row that starts like a reply.\n  ⎿  Running…\n✻ Worked for 3s\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: reply with the single word ok.\n[page.md:15](library:pg_probe11#L15)"
+      ]
+     ],
+     "enter_ms": 1796702095404
+    }
+   ],
+   "hooks": [
+    {
+     "t_ms": 1796702046145,
+     "phase": "start",
+     "who": "relay",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s70fastblock: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702046147,
+     "phase": "start",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s70fastblock: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702046147,
+     "phase": "end",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": null,
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702054491,
+     "phase": "start",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s71fastblock: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702054491,
+     "phase": "start",
+     "who": "relay",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s71fastblock: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702054491,
+     "phase": "end",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": null,
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702061968,
+     "phase": "start",
+     "who": "relay",
+     "event": "UserPromptSubmit",
+     "first": "write about 300 words on clouds as plain paragraphs, with no headings, and use no tool.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702061969,
+     "phase": "start",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": "write about 300 words on clouds as plain paragraphs, with no headings, and use no tool.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702061969,
+     "phase": "end",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": null,
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702064191,
+     "phase": "start",
+     "who": "relay",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s72blockq: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702064191,
+     "phase": "start",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s72blockq: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702064191,
+     "phase": "end",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": null,
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702066415,
+     "phase": "start",
+     "who": "relay",
+     "event": "Stop",
+     "first": "",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702066416,
+     "phase": "start",
+     "who": "user",
+     "event": "Stop",
+     "first": "",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702066416,
+     "phase": "end",
+     "who": "user",
+     "event": "Stop",
+     "first": null,
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702075009,
+     "phase": "start",
+     "who": "relay",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s73fastblock: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702075010,
+     "phase": "start",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s73fastblock: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702075010,
+     "phase": "end",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": null,
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702082507,
+     "phase": "start",
+     "who": "relay",
+     "event": "UserPromptSubmit",
+     "first": "write about 300 words on clouds as plain paragraphs, with no headings, and use no tool.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702082507,
+     "phase": "start",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": "write about 300 words on clouds as plain paragraphs, with no headings, and use no tool.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702082507,
+     "phase": "end",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": null,
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702084697,
+     "phase": "start",
+     "who": "relay",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s74blockq: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702084697,
+     "phase": "start",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s74blockq: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702084698,
+     "phase": "end",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": null,
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702087985,
+     "phase": "start",
+     "who": "relay",
+     "event": "Stop",
+     "first": "",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702087985,
+     "phase": "start",
+     "who": "user",
+     "event": "Stop",
+     "first": "",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702087985,
+     "phase": "end",
+     "who": "user",
+     "event": "Stop",
+     "first": null,
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702095446,
+     "phase": "start",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s75fastblock: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702095446,
+     "phase": "end",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": null,
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702095446,
+     "phase": "start",
+     "who": "relay",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s75fastblock: notes from the Library tray on page.md.",
+     "agent_id": null
+    }
+   ],
+   "marks": [
+    {
+     "label": "idle-start",
+     "t_ms": 1796702044932
+    },
+    {
+     "label": "fastblock-typed",
+     "t_ms": 1796702046078
+    },
+    {
+     "label": "fastblock-enter",
+     "t_ms": 1796702046086,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "fastblock-end",
+     "t_ms": 1796702048929
+    },
+    {
+     "label": "fastblock-typed",
+     "t_ms": 1796702054429
+    },
+    {
+     "label": "fastblock-enter",
+     "t_ms": 1796702054438,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "fastblock-end",
+     "t_ms": 1796702057270
+    },
+    {
+     "label": "user-enter",
+     "t_ms": 1796702061922,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "blockq-typed",
+     "t_ms": 1796702064137
+    },
+    {
+     "label": "blockq-enter",
+     "t_ms": 1796702064146,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "blockq-end",
+     "t_ms": 1796702069494
+    },
+    {
+     "label": "fastblock-typed",
+     "t_ms": 1796702074953
+    },
+    {
+     "label": "fastblock-enter",
+     "t_ms": 1796702074961,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "fastblock-end",
+     "t_ms": 1796702077826
+    },
+    {
+     "label": "user-enter",
+     "t_ms": 1796702082465,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "blockq-typed",
+     "t_ms": 1796702084643
+    },
+    {
+     "label": "blockq-enter",
+     "t_ms": 1796702084653,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "blockq-end",
+     "t_ms": 1796702090010
+    },
+    {
+     "label": "fastblock-typed",
+     "t_ms": 1796702095394
+    },
+    {
+     "label": "fastblock-enter",
+     "t_ms": 1796702095404,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "fastblock-end",
+     "t_ms": 1796702098233
+    }
+   ]
+  },
+  {
+   "name": "d120x32n5-s8",
+   "cols": 120,
+   "rows": 32,
+   "sends": [
+    {
+     "scenario": "fastblock",
+     "send": "snd_d11s80fastblock",
+     "parts": [
+      [
+       "typed",
+       "snd_d11s80fastblock: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 1 on this passage.\n[page.md:7](library:pg_probe11#L7)\n\nPassage 2 at page.md:11. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nA plain quoted line about clouds.\n\nAnother line after a blank one.\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 2 on this passage.\n[page.md:11](library:pg_probe11#L11)\n\nPassage 3 at page.md:15. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\n⏺ A row that starts like a reply.\n  ⎿  Running…\n✻ Worked for 3s\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 3 on this passage.\n[page.md:15](library:pg_probe11#L15)\n\nPassage 4 at page.md:19. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nCumulus clouds form when warm air rises.\nStratus clouds form flat grey layers.\nCirrus clouds sit high and thin.\nNimbus clouds bring rain.\nFog is a cloud at ground level.\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 4 on this passage.\n[page.md:19](library:pg_probe11#L19)\n\nPassage 5 at page.md:23. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\n> a quoted reply line\n❯ a prompt-like line inside the page\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: reply with the single word ok.\n[page.md:23](library:pg_probe11#L23)"
+      ]
+     ],
+     "enter_ms": 1796702046450
+    },
+    {
+     "scenario": "blockq",
+     "send": "snd_d11s81blockq",
+     "parts": [
+      [
+       "typed",
+       "snd_d11s81blockq: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 1 on this passage.\n[page.md:7](library:pg_probe11#L7)\n\nPassage 2 at page.md:11. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nA plain quoted line about clouds.\n\nAnother line after a blank one.\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 2 on this passage.\n[page.md:11](library:pg_probe11#L11)\n\nPassage 3 at page.md:15. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\n⏺ A row that starts like a reply.\n  ⎿  Running…\n✻ Worked for 3s\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 3 on this passage.\n[page.md:15](library:pg_probe11#L15)\n\nPassage 4 at page.md:19. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nCumulus clouds form when warm air rises.\nStratus clouds form flat grey layers.\nCirrus clouds sit high and thin.\nNimbus clouds bring rain.\nFog is a cloud at ground level.\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 4 on this passage.\n[page.md:19](library:pg_probe11#L19)\n\nPassage 5 at page.md:23. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\n> a quoted reply line\n❯ a prompt-like line inside the page\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: reply with the single word ok.\n[page.md:23](library:pg_probe11#L23)"
+      ]
+     ],
+     "enter_ms": 1796702058059
+    },
+    {
+     "scenario": "fastblock",
+     "send": "snd_d11s82fastblock",
+     "parts": [
+      [
+       "typed",
+       "snd_d11s82fastblock: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 1 on this passage.\n[page.md:7](library:pg_probe11#L7)\n\nPassage 2 at page.md:11. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nA plain quoted line about clouds.\n\nAnother line after a blank one.\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 2 on this passage.\n[page.md:11](library:pg_probe11#L11)\n\nPassage 3 at page.md:15. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\n⏺ A row that starts like a reply.\n  ⎿  Running…\n✻ Worked for 3s\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 3 on this passage.\n[page.md:15](library:pg_probe11#L15)\n\nPassage 4 at page.md:19. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nCumulus clouds form when warm air rises.\nStratus clouds form flat grey layers.\nCirrus clouds sit high and thin.\nNimbus clouds bring rain.\nFog is a cloud at ground level.\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 4 on this passage.\n[page.md:19](library:pg_probe11#L19)\n\nPassage 5 at page.md:23. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\n> a quoted reply line\n❯ a prompt-like line inside the page\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: reply with the single word ok.\n[page.md:23](library:pg_probe11#L23)"
+      ]
+     ],
+     "enter_ms": 1796702070824
+    },
+    {
+     "scenario": "blockq",
+     "send": "snd_d11s83blockq",
+     "parts": [
+      [
+       "typed",
+       "snd_d11s83blockq: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 1 on this passage.\n[page.md:7](library:pg_probe11#L7)\n\nPassage 2 at page.md:11. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nA plain quoted line about clouds.\n\nAnother line after a blank one.\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 2 on this passage.\n[page.md:11](library:pg_probe11#L11)\n\nPassage 3 at page.md:15. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\n⏺ A row that starts like a reply.\n  ⎿  Running…\n✻ Worked for 3s\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 3 on this passage.\n[page.md:15](library:pg_probe11#L15)\n\nPassage 4 at page.md:19. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nCumulus clouds form when warm air rises.\nStratus clouds form flat grey layers.\nCirrus clouds sit high and thin.\nNimbus clouds bring rain.\nFog is a cloud at ground level.\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 4 on this passage.\n[page.md:19](library:pg_probe11#L19)\n\nPassage 5 at page.md:23. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\n> a quoted reply line\n❯ a prompt-like line inside the page\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: reply with the single word ok.\n[page.md:23](library:pg_probe11#L23)"
+      ]
+     ],
+     "enter_ms": 1796702082291
+    },
+    {
+     "scenario": "fastblock",
+     "send": "snd_d11s84fastblock",
+     "parts": [
+      [
+       "typed",
+       "snd_d11s84fastblock: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 1 on this passage.\n[page.md:7](library:pg_probe11#L7)\n\nPassage 2 at page.md:11. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nA plain quoted line about clouds.\n\nAnother line after a blank one.\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 2 on this passage.\n[page.md:11](library:pg_probe11#L11)\n\nPassage 3 at page.md:15. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\n⏺ A row that starts like a reply.\n  ⎿  Running…\n✻ Worked for 3s\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 3 on this passage.\n[page.md:15](library:pg_probe11#L15)\n\nPassage 4 at page.md:19. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nCumulus clouds form when warm air rises.\nStratus clouds form flat grey layers.\nCirrus clouds sit high and thin.\nNimbus clouds bring rain.\nFog is a cloud at ground level.\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 4 on this passage.\n[page.md:19](library:pg_probe11#L19)\n\nPassage 5 at page.md:23. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\n> a quoted reply line\n❯ a prompt-like line inside the page\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: reply with the single word ok.\n[page.md:23](library:pg_probe11#L23)"
+      ]
+     ],
+     "enter_ms": 1796702094950
+    },
+    {
+     "scenario": "block2",
+     "send": "snd_d11s85block2",
+     "parts": [
+      [
+       "typed",
+       "snd_d11s85block2: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 1 on this passage.\n[page.md:7](library:pg_probe11#L7)\n\nPassage 2 at page.md:11. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nA plain quoted line about clouds.\n\nAnother line after a blank one.\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 2 on this passage.\n[page.md:11](library:pg_probe11#L11)\n\nPassage 3 at page.md:15. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\n⏺ A row that starts like a reply.\n  ⎿  Running…\n✻ Worked for 3s\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 3 on this passage.\n[page.md:15](library:pg_probe11#L15)\n\nPassage 4 at page.md:19. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nCumulus clouds form when warm air rises.\nStratus clouds form flat grey layers.\nCirrus clouds sit high and thin.\nNimbus clouds bring rain.\nFog is a cloud at ground level.\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: note 4 on this passage.\n[page.md:19](library:pg_probe11#L19)\n\nPassage 5 at page.md:23. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\n> a quoted reply line\n❯ a prompt-like line inside the page\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: reply with the single word ok.\n[page.md:23](library:pg_probe11#L23)"
+      ]
+     ],
+     "enter_ms": 1796702104958
+    }
+   ],
+   "hooks": [
+    {
+     "t_ms": 1796702046511,
+     "phase": "start",
+     "who": "relay",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s80fastblock: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702046518,
+     "phase": "start",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s80fastblock: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702046518,
+     "phase": "end",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": null,
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702055472,
+     "phase": "start",
+     "who": "relay",
+     "event": "UserPromptSubmit",
+     "first": "write about 300 words on clouds as plain paragraphs, with no headings, and use no tool.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702055473,
+     "phase": "start",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": "write about 300 words on clouds as plain paragraphs, with no headings, and use no tool.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702055473,
+     "phase": "end",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": null,
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702058107,
+     "phase": "start",
+     "who": "relay",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s81blockq: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702058107,
+     "phase": "start",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s81blockq: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702058107,
+     "phase": "end",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": null,
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702060174,
+     "phase": "start",
+     "who": "relay",
+     "event": "Stop",
+     "first": "",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702060175,
+     "phase": "start",
+     "who": "user",
+     "event": "Stop",
+     "first": "",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702060175,
+     "phase": "end",
+     "who": "user",
+     "event": "Stop",
+     "first": null,
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702070880,
+     "phase": "start",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s82fastblock: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702070880,
+     "phase": "start",
+     "who": "relay",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s82fastblock: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702070880,
+     "phase": "end",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": null,
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702079762,
+     "phase": "start",
+     "who": "relay",
+     "event": "UserPromptSubmit",
+     "first": "write about 300 words on clouds as plain paragraphs, with no headings, and use no tool.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702079763,
+     "phase": "start",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": "write about 300 words on clouds as plain paragraphs, with no headings, and use no tool.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702079763,
+     "phase": "end",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": null,
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702082331,
+     "phase": "start",
+     "who": "relay",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s83blockq: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702082331,
+     "phase": "start",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s83blockq: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702082332,
+     "phase": "end",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": null,
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702085024,
+     "phase": "start",
+     "who": "relay",
+     "event": "Stop",
+     "first": "",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702085027,
+     "phase": "start",
+     "who": "user",
+     "event": "Stop",
+     "first": "",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702085027,
+     "phase": "end",
+     "who": "user",
+     "event": "Stop",
+     "first": null,
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702094991,
+     "phase": "start",
+     "who": "relay",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s84fastblock: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702094991,
+     "phase": "start",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s84fastblock: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702094991,
+     "phase": "end",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": null,
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702104999,
+     "phase": "start",
+     "who": "relay",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s85block2: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702105000,
+     "phase": "start",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s85block2: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702105000,
+     "phase": "end",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": null,
+     "agent_id": null
+    }
+   ],
+   "marks": [
+    {
+     "label": "idle-start",
+     "t_ms": 1796702044923
+    },
+    {
+     "label": "fastblock-typed",
+     "t_ms": 1796702046443
+    },
+    {
+     "label": "fastblock-enter",
+     "t_ms": 1796702046450,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "fastblock-end",
+     "t_ms": 1796702049298
+    },
+    {
+     "label": "user-enter",
+     "t_ms": 1796702055427,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "blockq-typed",
+     "t_ms": 1796702058052
+    },
+    {
+     "label": "blockq-enter",
+     "t_ms": 1796702058059,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "blockq-end",
+     "t_ms": 1796702063425
+    },
+    {
+     "label": "fastblock-typed",
+     "t_ms": 1796702070816
+    },
+    {
+     "label": "fastblock-enter",
+     "t_ms": 1796702070824,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "fastblock-end",
+     "t_ms": 1796702073649
+    },
+    {
+     "label": "user-enter",
+     "t_ms": 1796702079718,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "blockq-typed",
+     "t_ms": 1796702082284
+    },
+    {
+     "label": "blockq-enter",
+     "t_ms": 1796702082291,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "blockq-end",
+     "t_ms": 1796702087674
+    },
+    {
+     "label": "fastblock-typed",
+     "t_ms": 1796702094943
+    },
+    {
+     "label": "fastblock-enter",
+     "t_ms": 1796702094950,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "fastblock-end",
+     "t_ms": 1796702097800
+    },
+    {
+     "label": "block2-typed",
+     "t_ms": 1796702104952
+    },
+    {
+     "label": "block2-enter",
+     "t_ms": 1796702104958,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "block2-end",
+     "t_ms": 1796702107787
+    }
+   ]
+  },
+  {
+   "name": "d120x32n1-s9",
+   "cols": 120,
+   "rows": 32,
+   "sends": [
+    {
+     "scenario": "fastblock",
+     "send": "snd_d11s90fastblock",
+     "parts": [
+      [
+       "typed",
+       "snd_d11s90fastblock: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: reply with the single word ok.\n[page.md:7](library:pg_probe11#L7)"
+      ]
+     ],
+     "enter_ms": 1796702045709
+    },
+    {
+     "scenario": "fastblock",
+     "send": "snd_d11s91fastblock",
+     "parts": [
+      [
+       "typed",
+       "snd_d11s91fastblock: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: reply with the single word ok.\n[page.md:7](library:pg_probe11#L7)"
+      ]
+     ],
+     "enter_ms": 1796702052187
+    },
+    {
+     "scenario": "blockq",
+     "send": "snd_d11s92blockq",
+     "parts": [
+      [
+       "typed",
+       "snd_d11s92blockq: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: reply with the single word ok.\n[page.md:7](library:pg_probe11#L7)"
+      ]
+     ],
+     "enter_ms": 1796702060094
+    },
+    {
+     "scenario": "blockq",
+     "send": "snd_d11s93blockq",
+     "parts": [
+      [
+       "typed",
+       "snd_d11s93blockq: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: reply with the single word ok.\n[page.md:7](library:pg_probe11#L7)"
+      ]
+     ],
+     "enter_ms": 1796702070490
+    },
+    {
+     "scenario": "fastblock",
+     "send": "snd_d11s94fastblock",
+     "parts": [
+      [
+       "typed",
+       "snd_d11s94fastblock: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+      ],
+      [
+       "pasted",
+       "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+      ],
+      [
+       "typed",
+       "\nMy note: reply with the single word ok.\n[page.md:7](library:pg_probe11#L7)"
+      ]
+     ],
+     "enter_ms": 1796702079487
+    }
+   ],
+   "hooks": [
+    {
+     "t_ms": 1796702045770,
+     "phase": "start",
+     "who": "relay",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s90fastblock: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702045771,
+     "phase": "start",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s90fastblock: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702045771,
+     "phase": "end",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": null,
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702052236,
+     "phase": "start",
+     "who": "relay",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s91fastblock: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702052236,
+     "phase": "start",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s91fastblock: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702052236,
+     "phase": "end",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": null,
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702058283,
+     "phase": "start",
+     "who": "relay",
+     "event": "UserPromptSubmit",
+     "first": "write about 300 words on clouds as plain paragraphs, with no headings, and use no tool.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702058283,
+     "phase": "start",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": "write about 300 words on clouds as plain paragraphs, with no headings, and use no tool.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702058284,
+     "phase": "end",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": null,
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702060143,
+     "phase": "start",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s92blockq: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702060143,
+     "phase": "start",
+     "who": "relay",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s92blockq: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702060143,
+     "phase": "end",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": null,
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702062639,
+     "phase": "start",
+     "who": "user",
+     "event": "Stop",
+     "first": "",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702062640,
+     "phase": "end",
+     "who": "user",
+     "event": "Stop",
+     "first": null,
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702062640,
+     "phase": "start",
+     "who": "relay",
+     "event": "Stop",
+     "first": "",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702068680,
+     "phase": "start",
+     "who": "relay",
+     "event": "UserPromptSubmit",
+     "first": "write about 300 words on clouds as plain paragraphs, with no headings, and use no tool.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702068680,
+     "phase": "start",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": "write about 300 words on clouds as plain paragraphs, with no headings, and use no tool.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702068680,
+     "phase": "end",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": null,
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702070538,
+     "phase": "start",
+     "who": "relay",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s93blockq: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702070539,
+     "phase": "start",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s93blockq: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702070539,
+     "phase": "end",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": null,
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702071107,
+     "phase": "start",
+     "who": "relay",
+     "event": "Stop",
+     "first": "",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702071110,
+     "phase": "start",
+     "who": "user",
+     "event": "Stop",
+     "first": "",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702071110,
+     "phase": "end",
+     "who": "user",
+     "event": "Stop",
+     "first": null,
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702079533,
+     "phase": "start",
+     "who": "relay",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s94fastblock: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702079534,
+     "phase": "start",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": "snd_d11s94fastblock: notes from the Library tray on page.md.",
+     "agent_id": null
+    },
+    {
+     "t_ms": 1796702079534,
+     "phase": "end",
+     "who": "user",
+     "event": "UserPromptSubmit",
+     "first": null,
+     "agent_id": null
+    }
+   ],
+   "marks": [
+    {
+     "label": "idle-start",
+     "t_ms": 1796702044933
+    },
+    {
+     "label": "fastblock-typed",
+     "t_ms": 1796702045701
+    },
+    {
+     "label": "fastblock-enter",
+     "t_ms": 1796702045709,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "fastblock-end",
+     "t_ms": 1796702048549
+    },
+    {
+     "label": "fastblock-typed",
+     "t_ms": 1796702052180
+    },
+    {
+     "label": "fastblock-enter",
+     "t_ms": 1796702052187,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "fastblock-end",
+     "t_ms": 1796702055055
+    },
+    {
+     "label": "user-enter",
+     "t_ms": 1796702058237,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "blockq-typed",
+     "t_ms": 1796702060087
+    },
+    {
+     "label": "blockq-enter",
+     "t_ms": 1796702060094,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "blockq-end",
+     "t_ms": 1796702065459
+    },
+    {
+     "label": "user-enter",
+     "t_ms": 1796702068628,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "blockq-typed",
+     "t_ms": 1796702070481
+    },
+    {
+     "label": "blockq-enter",
+     "t_ms": 1796702070490,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "blockq-end",
+     "t_ms": 1796702075875
+    },
+    {
+     "label": "fastblock-typed",
+     "t_ms": 1796702079479
+    },
+    {
+     "label": "fastblock-enter",
+     "t_ms": 1796702079487,
+     "key": [
+      "Enter"
+     ]
+    },
+    {
+     "label": "fastblock-end",
+     "t_ms": 1796702082342
+    }
+   ]
+  }
+ ]
+}

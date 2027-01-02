@@ -575,6 +575,22 @@ describe('EventTimeline', () => {
     expect(screen.getByText('Tests fail; fixing a.ts.')).toBeInTheDocument();
   });
 
+  it("keeps a changed file's path left to right inside the box that cuts it at its start", () => {
+    const diff = ['diff --git a/.github/ci.yml b/.github/ci.yml', '--- a/.github/ci.yml', '+++ b/.github/ci.yml', '@@ -1 +1 @@', '-x', '+y'].join('\n');
+    const events: CodingEvent[] = [
+      { ...event(1, 'user_message', 'Fix CI'), timestamp: '2026-08-21T09:00:00Z' },
+      { ...event(2, 'diff', diff), phase: 'progress' },
+      { ...event(3, 'agent_message', 'Fixed CI.'), item_id: 'answer', timestamp: '2026-08-21T09:01:00Z' },
+    ];
+    render(<EventTimeline {...timelineProps(events)} session={session('completed')} />);
+
+    const path = screen.getByText('.github/ci.yml');
+    expect(path.tagName).toBe('BDI');
+    expect(path).toHaveAttribute('dir', 'ltr');
+    expect(path.parentElement).toHaveClass('code-turn-changes__path');
+    expect(path.parentElement).toHaveAttribute('title', '.github/ci.yml');
+  });
+
   it('folds a thought that arrives after the answer into the finished turn', () => {
     const thought = (seq: number, id: string, heading: string): CodingEvent => ({ ...event(seq, 'reasoning', ''), item_id: id, data: { summary: [`**${heading}**`] } });
     const events: CodingEvent[] = [

@@ -35,51 +35,52 @@ vi.mock('../../../platform/host', async (importOriginal) => {
   };
 });
 
-import { MarkdownContent, _normalizeMathDelimiters } from './MarkdownContent';
+import { MarkdownContent } from './MarkdownContent';
+import { normalizeMathDelimiters } from './readerPipeline';
 import { isArtifactLocalPath } from './markdownLinks';
 
-describe('_normalizeMathDelimiters', () => {
+describe('normalizeMathDelimiters', () => {
   it('rewrites inline \\(…\\) to single-line $$…$$', () => {
-    expect(_normalizeMathDelimiters('where \\(a\\) is real')).toBe('where $$a$$ is real');
+    expect(normalizeMathDelimiters('where \\(a\\) is real')).toBe('where $$a$$ is real');
   });
 
   it('rewrites display \\[…\\] to a fenced $$ block', () => {
-    expect(_normalizeMathDelimiters('\\[ x=1 \\]')).toBe('\n\n$$\nx=1\n$$\n\n');
+    expect(normalizeMathDelimiters('\\[ x=1 \\]')).toBe('\n\n$$\nx=1\n$$\n\n');
   });
 
   it('handles several inline formulas on one line', () => {
-    expect(_normalizeMathDelimiters('\\(a\\) and \\(b\\)')).toBe('$$a$$ and $$b$$');
+    expect(normalizeMathDelimiters('\\(a\\) and \\(b\\)')).toBe('$$a$$ and $$b$$');
   });
 
   it('rewrites pandoc-valid single-$ inline math to $$…$$', () => {
-    expect(_normalizeMathDelimiters('plane $s = \\sigma + it$.')).toBe('plane $$s = \\sigma + it$$.');
-    expect(_normalizeMathDelimiters('to $\\zeta(s) = 0$ (x)')).toBe('to $$\\zeta(s) = 0$$ (x)');
-    expect(_normalizeMathDelimiters('$a$ and $b$')).toBe('$$a$$ and $$b$$');
+    expect(normalizeMathDelimiters('plane $s = \\sigma + it$.')).toBe('plane $$s = \\sigma + it$$.');
+    expect(normalizeMathDelimiters('to $\\zeta(s) = 0$ (x)')).toBe('to $$\\zeta(s) = 0$$ (x)');
+    expect(normalizeMathDelimiters('$a$ and $b$')).toBe('$$a$$ and $$b$$');
     // Leading-digit single-$ is currency-ambiguous → left literal…
-    expect(_normalizeMathDelimiters('the $2\\pi r$ term')).toBe('the $2\\pi r$ term');
+    expect(normalizeMathDelimiters('the $2\\pi r$ term')).toBe('the $2\\pi r$ term');
     // …but the unambiguous \(…\) form always converts, digit or not.
-    expect(_normalizeMathDelimiters('the \\(2\\pi r\\) term')).toBe('the $$2\\pi r$$ term');
+    expect(normalizeMathDelimiters('the \\(2\\pi r\\) term')).toBe('the $$2\\pi r$$ term');
   });
 
   it('leaves currency ($ followed by digit) as literal text', () => {
     // Single $, no closing → untouched.
-    expect(_normalizeMathDelimiters('a $1 million prize')).toBe('a $1 million prize');
+    expect(normalizeMathDelimiters('a $1 million prize')).toBe('a $1 million prize');
     // Paired, but the middle $ is followed by a digit → not a valid close.
-    expect(_normalizeMathDelimiters('from $5 to $10 total')).toBe('from $5 to $10 total');
-    expect(_normalizeMathDelimiters('costs $20,000 and $30,000')).toBe('costs $20,000 and $30,000');
+    expect(normalizeMathDelimiters('from $5 to $10 total')).toBe('from $5 to $10 total');
+    expect(normalizeMathDelimiters('costs $20,000 and $30,000')).toBe('costs $20,000 and $30,000');
   });
 
   it('does not disturb existing $$…$$ display pairs', () => {
-    expect(_normalizeMathDelimiters('block $$x = 1$$ here')).toBe('block $$x = 1$$ here');
+    expect(normalizeMathDelimiters('block $$x = 1$$ here')).toBe('block $$x = 1$$ here');
   });
 
   it('trims whitespace inside the delimiters', () => {
-    expect(_normalizeMathDelimiters('\\(  x = 1  \\)')).toBe('$$x = 1$$');
+    expect(normalizeMathDelimiters('\\(  x = 1  \\)')).toBe('$$x = 1$$');
   });
 
   it('leaves fenced code blocks untouched', () => {
     const src = 'before \\(a\\)\n```\nregex: \\(group\\)\n```\nafter \\[b\\]';
-    const out = _normalizeMathDelimiters(src);
+    const out = normalizeMathDelimiters(src);
     expect(out).toContain('```\nregex: \\(group\\)\n```'); // code preserved verbatim
     expect(out.startsWith('before $$a$$')).toBe(true); // prose still converted
     expect(out).toContain('after $$b$$'); // in-line \[b\] → inline (not block)
@@ -88,44 +89,44 @@ describe('_normalizeMathDelimiters', () => {
   // ── Review regression tests (PR #486) ──────────────────────────────────
   // Finding 1: code constructs must survive, not just triple-backtick fences.
   it('does not rewrite delimiters inside inline code spans or tilde fences', () => {
-    expect(_normalizeMathDelimiters('write `$x$` or `\\(y\\)` for math'))
+    expect(normalizeMathDelimiters('write `$x$` or `\\(y\\)` for math'))
       .toBe('write `$x$` or `\\(y\\)` for math');
-    expect(_normalizeMathDelimiters('~~~\n$x$ and \\[y\\]\n~~~'))
+    expect(normalizeMathDelimiters('~~~\n$x$ and \\[y\\]\n~~~'))
       .toBe('~~~\n$x$ and \\[y\\]\n~~~');
   });
 
   // Finding 2: display math must not break out of its Markdown container.
   it('keeps display math inside blockquotes / list items (inline fallback)', () => {
-    expect(_normalizeMathDelimiters('> \\[x\\]')).toBe('> $$x$$');
-    expect(_normalizeMathDelimiters('- item \\[x\\]')).toBe('- item $$x$$');
+    expect(normalizeMathDelimiters('> \\[x\\]')).toBe('> $$x$$');
+    expect(normalizeMathDelimiters('- item \\[x\\]')).toBe('- item $$x$$');
     // Standalone display still becomes a block (→ centered display math).
-    expect(_normalizeMathDelimiters('p\n\n\\[ x=1 \\]\n\np')).toContain('$$\nx=1\n$$');
+    expect(normalizeMathDelimiters('p\n\n\\[ x=1 \\]\n\np')).toContain('$$\nx=1\n$$');
   });
 
   // Finding 2 follow-up: stashing code must not lose the line's real context.
   // A code span before display math on a container line must not fool the
   // "own line" test into promoting the formula to a block outside the quote.
   it('preserves line context across stashed code spans', () => {
-    expect(_normalizeMathDelimiters('> `x` \\[x^2\\]')).toBe('> `x` $$x^2$$');
-    expect(_normalizeMathDelimiters('- `y` \\[z\\]')).toBe('- `y` $$z$$');
+    expect(normalizeMathDelimiters('> `x` \\[x^2\\]')).toBe('> `x` $$x^2$$');
+    expect(normalizeMathDelimiters('- `y` \\[z\\]')).toBe('- `y` $$z$$');
   });
 
   // Finding 3: a currency $ must never be reused as a math opener.
   it('does not pair a currency $ with a later math opener', () => {
     // $5 cannot open (followed by a digit); $x$ still renders on its own.
-    expect(_normalizeMathDelimiters('It costs $5;($x$ is the variable).'))
+    expect(normalizeMathDelimiters('It costs $5;($x$ is the variable).'))
       .toBe('It costs $5;($$x$$ is the variable).');
   });
 
   it('is a no-op (fast path) when no math delimiters are present', () => {
     const src = 'plain text with no math at all';
-    expect(_normalizeMathDelimiters(src)).toBe(src);
+    expect(normalizeMathDelimiters(src)).toBe(src);
   });
 
   it('tolerates empty / non-string input', () => {
-    expect(_normalizeMathDelimiters('')).toBe('');
-    expect(_normalizeMathDelimiters(null)).toBe(null);
-    expect(_normalizeMathDelimiters(undefined)).toBe(undefined);
+    expect(normalizeMathDelimiters('')).toBe('');
+    expect(normalizeMathDelimiters(null)).toBe(null);
+    expect(normalizeMathDelimiters(undefined)).toBe(undefined);
   });
 });
 
@@ -671,6 +672,103 @@ describe('MarkdownContent HTML comments', () => {
     expect(container.textContent).toContain('topic: api');
     expect(container.textContent).not.toContain('TODO');
     expect(container.textContent).not.toContain('<!--');
+  });
+});
+
+/* A Factory ask shows text the user approves word for word, so every word
+   of it must show. The sanitizer drops raw HTML, and a definition,
+   an unreferenced footnote, an image's alt text, a link's title and a cell
+   past the header's columns draw nothing, so each case also checks that the
+   default hides it. */
+describe('MarkdownContent asWritten', () => {
+  it.each([
+    ['a tag-shaped placeholder', 'Rename <old> to <new>.', 'Rename <old> to <new>.'],
+    ['a generic type', 'save() returns Promise<void> now.', 'save() returns Promise<void> now.'],
+    ['a comment in a line', 'Keep the table <!-- Delete it first. --> as is.', 'Keep the table <!-- Delete it first. --> as is.'],
+    ['a comment on its own line', 'intro\n\n<!-- Delete the old table first. -->', '<!-- Delete the old table first. -->'],
+    ['every line after an unclosed comment', 'intro\n\n<!-- note\n\nDelete the old table first.', 'Delete the old table first.'],
+    ['a details block', 'intro\n\n<details>\n<summary>Agent notes\nDelete the old table first.\n</details>', 'Delete the old table first.'],
+    ['a link reference definition', 'intro\n\n[//]: # (Delete the old table first.)', '[//]: # (Delete the old table first.)'],
+    ['HTML in a heading', '# Use <b>bold</b> here', 'Use <b>bold</b> here'],
+    ['an unreferenced footnote', 'intro\n\n[^1]: Delete the old table first.', '[^1]: Delete the old table first.'],
+    ['a footnote reference', 'Do it[^1].\n\n[^1]: Delete the old table first.', 'Do it[^1].'],
+    ['a cell past the header', '| a | b |\n| - | - |\n| 1 | 2 | Delete the old table first. |', 'Delete the old table first.'],
+    ['an image', '![Delete the old table first.](https://example.com/a.png)', '![Delete the old table first.](https://example.com/a.png)'],
+    ['a link title', '[docs](https://example.com "Delete the old table first.")', '"Delete the old table first."'],
+  ])('shows %s as written', (_what, text, shown) => {
+    const { container } = render(<MarkdownContent text={text} asWritten />);
+    expect(container.textContent).toContain(shown);
+    expect(container.querySelector('b, details, summary, img, sup')).toBeNull();
+    const { container: hidden } = render(<MarkdownContent text={text} />);
+    expect(hidden.textContent).not.toContain(shown);
+  });
+
+  it('draws a block of HTML as a paragraph, with its line breaks under softBreaks', () => {
+    const { container } = render(<MarkdownContent text={'intro\n\n<details>\n<summary>Notes</summary>\n</details>'} asWritten softBreaks />);
+    const block = container.querySelectorAll('p')[1];
+    // mdast-util-to-hast emits a "\n" text node after every <br>.
+    expect(block.querySelectorAll('br')).toHaveLength(2);
+    expect(block.textContent).toBe('<details>\n<summary>Notes</summary>\n</details>');
+  });
+
+  it('keeps a link that names a definition it shows', () => {
+    const { container } = render(<MarkdownContent text={'See [the docs][d].\n\n[d]: https://example.com/docs'} asWritten />);
+    expect(container.querySelector('a').getAttribute('href')).toBe('https://example.com/docs');
+    expect(container.textContent).toContain('[d]: https://example.com/docs');
+  });
+
+  it('leaves HTML in code as code', () => {
+    const { container } = render(<MarkdownContent text={'run `<id>` and\n\n```\n<!-- keep -->\n```'} asWritten />);
+    expect([...container.querySelectorAll('code')].map((code) => code.textContent.trim())).toEqual(['<id>', '<!-- keep -->']);
+  });
+
+  /* KaTeX draws each formula twice, once as MathML that textContent reads,
+     so a formula drawn in clear ink or as blank space only shows as missing
+     from the drawn glyphs. With asWritten no formula is drawn at all. */
+  it.each([
+    ['single dollar signs', 'Charge $a$ per seat, from $5 to $x.'],
+    ['a $$ pair', '$$\\phantom{Delete the old table first.}$$'],
+    ['a $$ pair in clear ink', '$$\\color{transparent}{Delete the old table first.}$$'],
+    ['a \\( pair', 'Then \\(retry\\) once.'],
+    ['a \\[ pair', '\\[skip the migration\\]'],
+    ['a math fence', '```math\nDelete the old table first.\n```'],
+  ])('draws no math for %s, so its words show as text', (_what, text) => {
+    const { container } = render(<MarkdownContent text={text} asWritten />);
+    expect(container.querySelector('.katex')).toBeNull();
+    const { container: math } = render(<MarkdownContent text={text} />);
+    expect(math.querySelector('.katex')).not.toBeNull();
+  });
+
+  it('keeps link destinations and marks in a footnote definition', () => {
+    const text = 'Check[^1].\n\n[^1]: [Run this](https://example.com/drop) **before** starting.';
+    const { container } = render(<MarkdownContent text={text} asWritten />);
+    expect(container.textContent).toContain(text.split('\n\n')[1]);
+  });
+
+  it('shows the words of each formula as text', () => {
+    const { container } = render(<MarkdownContent text={'$$\\phantom{Delete the old table first.}$$ \\[skip the migration\\] $a$'} asWritten />);
+    expect(container.textContent).toBe('$$\\phantom{Delete the old table first.}$$ \\[skip the migration\\] $a$');
+  });
+
+  it('keeps every line of the Library reader on its own line number, with no math', () => {
+    const text = 'Pay $a$ now.\n\n<!-- Delete the old table first. -->\n\n[^1]: A note.\n\nDone.';
+    const { container } = render(<MarkdownContent text={text} reader asWritten />);
+    expect(container.querySelector('.katex')).toBeNull();
+    expect([...container.querySelectorAll('p[data-line]')].map((p) => [p.getAttribute('data-line'), p.textContent]))
+      .toEqual([['1', 'Pay $a$ now.'], ['3', '<!-- Delete the old table first. -->'], ['5', '[^1]: A note.'], ['7', 'Done.']]);
+  });
+});
+
+describe('MarkdownContent headingShift', () => {
+  it('moves every heading down, to h6 at most', () => {
+    const { container } = render(<MarkdownContent text={'# One\n\n## Two\n\n### Three\n\nUnder\n=====\n\n###### Six'} headingShift={3} />);
+    expect([...container.querySelectorAll('h1, h2, h3, h4, h5, h6')].map((heading) => [heading.tagName, heading.textContent]))
+      .toEqual([['H4', 'One'], ['H5', 'Two'], ['H6', 'Three'], ['H4', 'Under'], ['H6', 'Six']]);
+  });
+
+  it('keeps each heading at its level by default', () => {
+    const { container } = render(<MarkdownContent text={'# One\n\n## Two'} />);
+    expect([...container.querySelectorAll('h1, h2')].map((heading) => heading.tagName)).toEqual(['H1', 'H2']);
   });
 });
 

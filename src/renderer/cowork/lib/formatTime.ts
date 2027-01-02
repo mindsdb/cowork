@@ -7,7 +7,7 @@
 import i18n, { currentLocale } from '../../lib/i18n';
 
 type Timestamp = string | number | null | undefined;
-const tr = (key: string, vars?: { value: number }) => i18n.t(`messages.time.${key}`, { ns: 'projects', ...vars });
+const tr = (key: string, vars?: Record<string, string | number>) => i18n.t(`messages.time.${key}`, { ns: 'projects', ...vars });
 
 /* English keeps the system's date format, as it always has. */
 function dateLocale() {
@@ -37,6 +37,20 @@ export const relativeAge = (input: Timestamp) => age(input, (unit, value) => tr(
 
 const SHORT = { m: 'minutesShort', h: 'hoursShort', d: 'daysShort' };
 export const compactAge = (input: Timestamp) => age(input, (unit, count) => i18n.t(`common.time.${SHORT[unit]}`, { ns: 'shell', count }));
+
+/* The time a thing was saved, as the R12 boards write it: "today, 10:48 PM"
+   today, "Dec 8, 11:02 AM" on another day this year, and "Dec 8, 2025,
+   11:02 AM" in another year, since a saved fact can outlive its year. */
+export function dayAndTime(input: Timestamp, now: number = Date.now()): string | null {
+  if (!input) return null;
+  const ts = typeof input === 'number' ? input : Date.parse(input);
+  if (!Number.isFinite(ts)) return null;
+  const when = new Date(ts);
+  const time = when.toLocaleTimeString(dateLocale(), { hour: 'numeric', minute: '2-digit' });
+  if (when.toDateString() === new Date(now).toDateString()) return tr('todayAt', { time });
+  const year = when.getFullYear() === new Date(now).getFullYear() ? undefined : 'numeric';
+  return when.toLocaleString(dateLocale(), { year, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
 
 export function relativeTime(input: Timestamp) {
   if (!input) return null;

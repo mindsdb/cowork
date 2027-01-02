@@ -13,6 +13,7 @@ vi.mock('./server-process', () => ({
   startServer: vi.fn(async () => ({ ok: true, port: 26866 })),
   stopServer: vi.fn(async () => {}),
   isServerRunning: vi.fn(() => false),
+  serverRestartPending: vi.fn(() => false),
   // Pass-through: the real one gates startServer during a reinstall; here we
   // just run the wrapped fn so runUv still invokes execFile.
   withServerMaintenance: vi.fn(async (fn: () => Promise<unknown>) => fn()),
@@ -42,6 +43,7 @@ import {
   forgetServerCapability,
   isServerRunning,
   restoreMigrationBackupAfterStop,
+  serverRestartPending,
   serverStartIsRefused,
   startServer,
   stopServer,
@@ -153,14 +155,16 @@ describe('maybeUpdateServer (orchestration)', () => {
   });
 
   it.each([
-    { channel: 'pypi', wasRunning: true },
-    { channel: 'pypi', wasRunning: false },
-    { channel: 'git', wasRunning: true },
-    { channel: 'git', wasRunning: false },
-    { channel: 'git', wasRunning: true, failure: 'offline' },
-    { channel: 'pypi', wasRunning: true, failure: 'offline' },
-    { channel: 'pypi', wasRunning: true, failure: 'threw' },
-  ])('handles CA export failure ($channel, running: $wasRunning, restart failure: $failure)', async ({ channel, wasRunning, failure }) => {
+    { channel: 'pypi', wasRunning: true, restarting: false },
+    { channel: 'pypi', wasRunning: false, restarting: false },
+    { channel: 'pypi', wasRunning: false, restarting: true },
+    { channel: 'git', wasRunning: true, restarting: false },
+    { channel: 'git', wasRunning: false, restarting: false },
+    { channel: 'git', wasRunning: false, restarting: true },
+    { channel: 'git', wasRunning: true, restarting: false, failure: 'offline' },
+    { channel: 'pypi', wasRunning: true, restarting: false, failure: 'offline' },
+    { channel: 'pypi', wasRunning: true, restarting: false, failure: 'threw' },
+  ])('preserves the prior running state after CA export fails ($channel, running: $wasRunning, restart pending: $restarting, restart failure: $failure)', async ({ channel, wasRunning, restarting, failure }) => {
     const notify = vi.fn();
     setUpdateNotifier(notify);
     if (failure === 'threw') vi.mocked(startServer).mockRejectedValueOnce(new Error('offline'));
@@ -183,6 +187,8 @@ describe('maybeUpdateServer (orchestration)', () => {
       return {} as never;
     }) as never);
     vi.mocked(isServerRunning).mockReturnValueOnce(wasRunning);
+    // Read only when the sidecar is not running.
+    if (!wasRunning) vi.mocked(serverRestartPending).mockReturnValueOnce(restarting);
     vi.mocked(lockedServerInstallArgs).mockImplementationOnce(() => {
       throw Object.assign(new Error('CA export denied'), { code: 'EACCES' });
     });
@@ -204,10 +210,10 @@ describe('maybeUpdateServer (orchestration)', () => {
     }
     expect(lockedServerInstallArgs).toHaveBeenCalledOnce();
     expect(vi.mocked(cp.execFile).mock.calls.filter(([, args]) => Array.isArray(args) && args[0] === 'tool' && args[1] === 'install')).toHaveLength(0);
-    expect(stopServer).toHaveBeenCalledTimes(Number(wasRunning));
-    expect(startServer).toHaveBeenCalledTimes(Number(wasRunning));
+    expect(stopServer).toHaveBeenCalledTimes(Number(wasRunning || restarting));
+    expect(startServer).toHaveBeenCalledTimes(Number(wasRunning || restarting));
     expect(forgetServerCapability).not.toHaveBeenCalled();
-    if (wasRunning) {
+    if (wasRunning || restarting) {
       expect(vi.mocked(stopServer).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(lockedServerInstallArgs).mock.invocationCallOrder[0]);
       expect(vi.mocked(startServer).mock.invocationCallOrder[0]).toBeGreaterThan(vi.mocked(lockedServerInstallArgs).mock.invocationCallOrder[0]);
     }

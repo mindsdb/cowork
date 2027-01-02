@@ -1,0 +1,677 @@
+{
+  "commit": "b01853b9",
+  "readsPermission": true,
+  "codexTabLaunches": false,
+  "claude": [
+    {
+      "cell": "default",
+      "agent": "start_work",
+      "launched": {
+        "kind": "launched",
+        "flag": null,
+        "shown": "default"
+      },
+      "warns": false,
+      "startOff": false
+    },
+    {
+      "cell": "default",
+      "agent": "build",
+      "launched": {
+        "kind": "launched",
+        "flag": null,
+        "shown": "default"
+      },
+      "warns": false,
+      "startOff": false
+    },
+    {
+      "cell": "acceptEdits",
+      "agent": "start_work",
+      "launched": {
+        "kind": "launched",
+        "flag": null,
+        "shown": "acceptEdits"
+      },
+      "warns": false,
+      "startOff": false
+    },
+    {
+      "cell": "acceptEdits",
+      "agent": "build",
+      "launched": {
+        "kind": "launched",
+        "flag": null,
+        "shown": "acceptEdits"
+      },
+      "warns": false,
+      "startOff": false
+    },
+    {
+      "cell": "plan",
+      "agent": "start_work",
+      "launched": {
+        "kind": "launched",
+        "flag": null,
+        "shown": "plan"
+      },
+      "warns": false,
+      "startOff": false
+    },
+    {
+      "cell": "plan",
+      "agent": "build",
+      "launched": {
+        "kind": "launched",
+        "flag": null,
+        "shown": "plan"
+      },
+      "warns": false,
+      "startOff": false
+    },
+    {
+      "cell": "auto",
+      "agent": "start_work",
+      "launched": {
+        "kind": "launched",
+        "flag": null,
+        "shown": "auto"
+      },
+      "warns": false,
+      "startOff": false
+    },
+    {
+      "cell": "auto",
+      "agent": "build",
+      "launched": {
+        "kind": "launched",
+        "flag": null,
+        "shown": "auto"
+      },
+      "warns": false,
+      "startOff": false
+    },
+    {
+      "cell": "dontAsk",
+      "agent": "start_work",
+      "launched": {
+        "kind": "launched",
+        "flag": null,
+        "shown": "dontAsk"
+      },
+      "warns": true,
+      "startOff": false
+    },
+    {
+      "cell": "dontAsk",
+      "agent": "build",
+      "launched": {
+        "kind": "launched",
+        "flag": null,
+        "shown": "dontAsk"
+      },
+      "warns": true,
+      "startOff": false
+    },
+    {
+      "cell": "bypassPermissions",
+      "agent": "start_work",
+      "launched": {
+        "kind": "launched",
+        "flag": null,
+        "shown": "bypassPermissions"
+      },
+      "warns": true,
+      "startOff": false
+    },
+    {
+      "cell": "bypassPermissions",
+      "agent": "build",
+      "launched": {
+        "kind": "launched",
+        "flag": null,
+        "shown": "bypassPermissions"
+      },
+      "warns": true,
+      "startOff": false
+    },
+    {
+      "cell": "no default",
+      "agent": "start_work",
+      "launched": {
+        "kind": "launched",
+        "flag": null,
+        "shown": null
+      },
+      "warns": false,
+      "startOff": false
+    },
+    {
+      "cell": "no default",
+      "agent": "build",
+      "launched": {
+        "kind": "launched",
+        "flag": null,
+        "shown": null
+      },
+      "warns": false,
+      "startOff": false
+    },
+    {
+      "cell": "a user settings.json that is not JSON",
+      "agent": "start_work",
+      "launched": {
+        "kind": "refused",
+        "reason": "config_unreadable"
+      },
+      "warns": false,
+      "startOff": false
+    },
+    {
+      "cell": "a user settings.json that is not JSON",
+      "agent": "build",
+      "launched": {
+        "kind": "refused",
+        "reason": "config_unreadable"
+      },
+      "warns": false,
+      "startOff": false
+    },
+    {
+      "cell": "a project settings.json that is not JSON",
+      "agent": "start_work",
+      "launched": {
+        "kind": "refused",
+        "reason": "config_unreadable"
+      },
+      "warns": false,
+      "startOff": false
+    },
+    {
+      "cell": "a project settings.json that is not JSON",
+      "agent": "build",
+      "launched": {
+        "kind": "refused",
+        "reason": "config_unreadable"
+      },
+      "warns": false,
+      "startOff": false
+    },
+    {
+      "cell": "a local settings file that is not JSON",
+      "agent": "start_work",
+      "launched": {
+        "kind": "refused",
+        "reason": "config_unreadable"
+      },
+      "warns": false,
+      "startOff": false
+    },
+    {
+      "cell": "a local settings file that is not JSON",
+      "agent": "build",
+      "launched": {
+        "kind": "refused",
+        "reason": "config_unreadable"
+      },
+      "warns": false,
+      "startOff": false
+    },
+    {
+      "cell": "a user settings.json its owner can't read",
+      "agent": "start_work",
+      "launched": {
+        "kind": "refused",
+        "reason": "config_unreadable"
+      },
+      "warns": false,
+      "startOff": false
+    },
+    {
+      "cell": "a user settings.json its owner can't read",
+      "agent": "build",
+      "launched": {
+        "kind": "refused",
+        "reason": "config_unreadable"
+      },
+      "warns": false,
+      "startOff": false
+    },
+    {
+      "cell": "a user settings.json that links to no file",
+      "agent": "start_work",
+      "launched": {
+        "kind": "launched",
+        "flag": null,
+        "shown": null
+      },
+      "warns": false,
+      "startOff": false
+    },
+    {
+      "cell": "a user settings.json that links to no file",
+      "agent": "build",
+      "launched": {
+        "kind": "launched",
+        "flag": null,
+        "shown": null
+      },
+      "warns": false,
+      "startOff": false
+    },
+    {
+      "cell": "an ask that names no folder, with a project settings.json that is not JSON",
+      "agent": "start_work",
+      "launched": {
+        "kind": "refused",
+        "reason": "config_unreadable"
+      },
+      "warns": false,
+      "startOff": false
+    },
+    {
+      "cell": "an ask that names no folder, with a project settings.json that is not JSON",
+      "agent": "build",
+      "launched": {
+        "kind": "refused",
+        "reason": "config_unreadable"
+      },
+      "warns": false,
+      "startOff": false
+    },
+    {
+      "cell": "a worktree .mcp.json that is not JSON",
+      "agent": "start_work",
+      "launched": {
+        "kind": "refused",
+        "reason": "config_unreadable"
+      },
+      "warns": false,
+      "startOff": false
+    },
+    {
+      "cell": "a worktree .mcp.json that is not JSON",
+      "agent": "build",
+      "launched": {
+        "kind": "refused",
+        "reason": "config_unreadable"
+      },
+      "warns": false,
+      "startOff": false
+    },
+    {
+      "cell": "a managed settings file that is not JSON",
+      "agent": "start_work",
+      "launched": {
+        "kind": "refused",
+        "reason": "config_unreadable"
+      },
+      "warns": false,
+      "startOff": false
+    },
+    {
+      "cell": "a managed settings file that is not JSON",
+      "agent": "build",
+      "launched": {
+        "kind": "refused",
+        "reason": "config_unreadable"
+      },
+      "warns": false,
+      "startOff": false
+    },
+    {
+      "cell": "a shared settings file Git can't read at the base ref",
+      "agent": "start_work",
+      "launched": {
+        "kind": "launched",
+        "flag": null,
+        "shown": null
+      },
+      "warns": false,
+      "startOff": false
+    },
+    {
+      "cell": "a shared settings file Git can't read at the base ref",
+      "agent": "build",
+      "launched": {
+        "kind": "launched",
+        "flag": null,
+        "shown": null
+      },
+      "warns": false,
+      "startOff": false
+    },
+    {
+      "cell": "a lone project auto",
+      "agent": "start_work",
+      "launched": {
+        "kind": "launched",
+        "flag": null,
+        "shown": null
+      },
+      "warns": false,
+      "startOff": false
+    },
+    {
+      "cell": "a lone project auto",
+      "agent": "build",
+      "launched": {
+        "kind": "launched",
+        "flag": null,
+        "shown": null
+      },
+      "warns": false,
+      "startOff": false
+    },
+    {
+      "cell": "a lone project bypassPermissions",
+      "agent": "start_work",
+      "launched": {
+        "kind": "launched",
+        "flag": null,
+        "shown": "default"
+      },
+      "warns": false,
+      "startOff": false
+    },
+    {
+      "cell": "a lone project bypassPermissions",
+      "agent": "build",
+      "launched": {
+        "kind": "launched",
+        "flag": null,
+        "shown": "default"
+      },
+      "warns": false,
+      "startOff": false
+    },
+    {
+      "cell": "a project bypassPermissions on Claude Code 2.1.250",
+      "agent": "start_work",
+      "launched": {
+        "kind": "launched",
+        "flag": null,
+        "shown": "bypassPermissions"
+      },
+      "warns": true,
+      "startOff": false
+    },
+    {
+      "cell": "a project bypassPermissions on Claude Code 2.1.250",
+      "agent": "build",
+      "launched": {
+        "kind": "launched",
+        "flag": null,
+        "shown": "bypassPermissions"
+      },
+      "warns": true,
+      "startOff": false
+    },
+    {
+      "cell": "a user bypassPermissions with a byte-order mark",
+      "agent": "start_work",
+      "launched": {
+        "kind": "launched",
+        "flag": null,
+        "shown": "bypassPermissions"
+      },
+      "warns": true,
+      "startOff": false
+    },
+    {
+      "cell": "a user bypassPermissions with a byte-order mark",
+      "agent": "build",
+      "launched": {
+        "kind": "launched",
+        "flag": null,
+        "shown": "bypassPermissions"
+      },
+      "warns": true,
+      "startOff": false
+    },
+    {
+      "cell": "a rejected project mode over a user bypassPermissions",
+      "agent": "start_work",
+      "launched": {
+        "kind": "refused",
+        "reason": "config_unreadable"
+      },
+      "warns": true,
+      "startOff": false
+    },
+    {
+      "cell": "a rejected project mode over a user bypassPermissions",
+      "agent": "build",
+      "launched": {
+        "kind": "refused",
+        "reason": "config_unreadable"
+      },
+      "warns": true,
+      "startOff": false
+    },
+    {
+      "cell": "a rejected project mode over a user dontAsk",
+      "agent": "start_work",
+      "launched": {
+        "kind": "refused",
+        "reason": "config_unreadable"
+      },
+      "warns": true,
+      "startOff": false
+    },
+    {
+      "cell": "a rejected project mode over a user dontAsk",
+      "agent": "build",
+      "launched": {
+        "kind": "refused",
+        "reason": "config_unreadable"
+      },
+      "warns": true,
+      "startOff": false
+    },
+    {
+      "cell": "an engine proposal switched to Claude Code, with a user dontAsk",
+      "agent": "start_work",
+      "launched": {
+        "kind": "launched",
+        "flag": null,
+        "shown": "dontAsk"
+      },
+      "warns": true,
+      "startOff": false
+    },
+    {
+      "cell": "an engine proposal switched to Claude Code, with a user dontAsk",
+      "agent": "build",
+      "launched": {
+        "kind": "launched",
+        "flag": null,
+        "shown": "dontAsk"
+      },
+      "warns": true,
+      "startOff": false
+    },
+    {
+      "cell": "a user dontAsk that dotfiles link into place",
+      "agent": "start_work",
+      "launched": {
+        "kind": "launched",
+        "flag": null,
+        "shown": "dontAsk"
+      },
+      "warns": true,
+      "startOff": false
+    },
+    {
+      "cell": "a user dontAsk that dotfiles link into place",
+      "agent": "build",
+      "launched": {
+        "kind": "launched",
+        "flag": null,
+        "shown": "dontAsk"
+      },
+      "warns": true,
+      "startOff": false
+    },
+    {
+      "cell": "a user dontAsk in a ~/.claude that dotfiles link into place",
+      "agent": "start_work",
+      "launched": {
+        "kind": "launched",
+        "flag": null,
+        "shown": "dontAsk"
+      },
+      "warns": true,
+      "startOff": false
+    },
+    {
+      "cell": "a user dontAsk in a ~/.claude that dotfiles link into place",
+      "agent": "build",
+      "launched": {
+        "kind": "launched",
+        "flag": null,
+        "shown": "dontAsk"
+      },
+      "warns": true,
+      "startOff": false
+    },
+    {
+      "cell": "a checkout without, and a base branch with, dontAsk",
+      "agent": "start_work",
+      "launched": {
+        "kind": "launched",
+        "flag": null,
+        "shown": "dontAsk"
+      },
+      "warns": true,
+      "startOff": false
+    },
+    {
+      "cell": "a checkout without, and a base branch with, dontAsk",
+      "agent": "build",
+      "launched": {
+        "kind": "launched",
+        "flag": null,
+        "shown": "dontAsk"
+      },
+      "warns": true,
+      "startOff": false
+    },
+    {
+      "cell": "a checkout with, and a base branch without, dontAsk",
+      "agent": "start_work",
+      "launched": {
+        "kind": "launched",
+        "flag": null,
+        "shown": null
+      },
+      "warns": false,
+      "startOff": false
+    },
+    {
+      "cell": "a checkout with, and a base branch without, dontAsk",
+      "agent": "build",
+      "launched": {
+        "kind": "launched",
+        "flag": null,
+        "shown": null
+      },
+      "warns": false,
+      "startOff": false
+    },
+    {
+      "cell": "an empty local settings file",
+      "agent": "start_work",
+      "launched": {
+        "kind": "launched",
+        "flag": null,
+        "shown": null
+      },
+      "warns": false,
+      "startOff": false
+    },
+    {
+      "cell": "an empty local settings file",
+      "agent": "build",
+      "launched": {
+        "kind": "launched",
+        "flag": null,
+        "shown": null
+      },
+      "warns": false,
+      "startOff": false
+    },
+    {
+      "cell": "the manual alias",
+      "agent": "start_work",
+      "launched": {
+        "kind": "launched",
+        "flag": null,
+        "shown": "default"
+      },
+      "warns": false,
+      "startOff": false
+    },
+    {
+      "cell": "the manual alias",
+      "agent": "build",
+      "launched": {
+        "kind": "launched",
+        "flag": null,
+        "shown": "default"
+      },
+      "warns": false,
+      "startOff": false
+    }
+  ],
+  "codex": [
+    {
+      "cell": "no config.toml",
+      "warns": false
+    },
+    {
+      "cell": "on-request",
+      "warns": false
+    },
+    {
+      "cell": "on-request with workspace-write",
+      "warns": false
+    },
+    {
+      "cell": "untrusted",
+      "warns": false
+    },
+    {
+      "cell": "never",
+      "warns": true
+    },
+    {
+      "cell": "danger-full-access",
+      "warns": true
+    },
+    {
+      "cell": "never with danger-full-access",
+      "warns": true
+    },
+    {
+      "cell": "default_permissions = \":workspace\"",
+      "warns": false
+    },
+    {
+      "cell": "never with a custom profile",
+      "warns": true
+    },
+    {
+      "cell": "untrusted with danger-full-access",
+      "warns": true
+    },
+    {
+      "cell": "a granular approval table",
+      "warns": false
+    },
+    {
+      "cell": "an unparseable config.toml",
+      "warns": false
+    }
+  ]
+}

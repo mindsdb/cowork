@@ -15,6 +15,43 @@ permissions:
   contents: read
 
 jobs:
+  factory-contract:
+    if: github.base_ref == 'factory-m0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      # The script comes from this PR's merge, so a PR that changes it runs its
+      # own copy. It fetches both repositories itself.
+      - uses: actions/checkout@v4
+        with:
+          path: tooling
+          sparse-checkout: scripts/factory_paired_contract.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      # Merges this PR's head with cowork's factory-m0 as it is now, and the
+      # cowork-server branch of the same name, if there is one, with
+      # cowork-server's factory-m0. A rerun or a label event merges again.
+      - name: Merge each side with its factory-m0
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          HEAD_REF: ${{ github.head_ref }}
+        run: python3 tooling/scripts/factory_paired_contract.py prepare --pr-side cowork --cowork-head "$PR_HEAD" --pair-branch "$HEAD_REF"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: cowork/package-lock.json
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: "0.11.30"
+          python-version: "3.12"
+          cache-dependency-glob: cowork-server/uv.lock
+      # Runs every Cowork test that reads FACTORY_SIDECAR_CHECKOUT, and runs a
+      # failing file again on the two factory-m0 tips to tell a half-merged
+      # pair from this PR's own difference.
+      - name: Run the paired Factory tests
+        run: python3 tooling/scripts/factory_paired_contract.py test
+
   evidence:
     if: >-
       github.event.pull_request.head.repo.full_name == github.repository &&
@@ -55,6 +92,8 @@ jobs:
             --source-workflow staging-build-deploy.yml --promotion-wait-seconds 0 \
             --group 'run-unit-tests / windows-signing-contract' \
             --runner 'run-unit-tests / windows-signing-contract=windows-latest' \
+            --group 'run-unit-tests / macos-process-tree' \
+            --runner 'run-unit-tests / macos-process-tree=macos-latest' \
             --group 'run-unit-tests / locked-server-install' \
             --group 'run-unit-tests / typecheck' \
             --group 'run-unit-tests / unit-shard (1)' \

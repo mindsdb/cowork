@@ -1,0 +1,1 @@
+A Stop batch gains `ending_coordinators`: the session ids of the coordinators whose Cowork project was deleted and that have not ended. Desktop main ends each one through the end route with no `close`, and the state, the restorable tabs and search leave those coordinators out.

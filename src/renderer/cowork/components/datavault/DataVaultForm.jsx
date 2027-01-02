@@ -805,20 +805,18 @@ export function DataVaultForm({
               catch { window.open(m.help_url, '_blank', 'noreferrer'); }
             }
           };
-          const sharedClass = 'py-1 px-0 text-sm font-medium text-accent bg-transparent border-0 cursor-pointer font-[inherit] no-underline hover:underline';
           return hasHowTo ? (
-            <button
-              type="button"
+            <Button
+              variant="link"
               onClick={onClick}
-              className={sharedClass}
-            >{t('dataVault.howToLink')}</button>
+            >{t('dataVault.howToLink')}</Button>
           ) : (
             <a
               href={m.help_url}
               target="_blank"
               rel="noopener noreferrer"
               onClick={onClick}
-              className={sharedClass}
+              className="btn-link"
             >{t('dataVault.howToLink')}</a>
           );
         })()}
@@ -986,18 +984,18 @@ function MethodPicker({ spec, methods, onPick, onAuthorize, busy, onUseBrowser }
         </button>
         {hasHelp && (
           hasHowTo ? (
-            <button
-              type="button"
+            <Button
+              variant="link"
+              className="self-start"
               onClick={handleHelp}
-              className="self-start text-sm text-accent bg-transparent border-0 p-0 cursor-pointer font-medium font-[inherit] no-underline hover:underline"
-            >{t('dataVault.howToLink')}</button>
+            >{t('dataVault.howToLink')}</Button>
           ) : (
             <a
               href={hero.help_url}
               target="_blank"
               rel="noopener noreferrer"
               onClick={handleHelp}
-              className="self-start text-sm text-accent font-medium no-underline hover:underline"
+              className="btn-link self-start"
             >{t('dataVault.howToLink')}</a>
           )
         )}
@@ -1094,18 +1092,18 @@ function MethodPicker({ spec, methods, onPick, onAuthorize, busy, onUseBrowser }
             )}
             {hasHelp && (
               hasHowTo ? (
-                <button
-                  type="button"
+                <Button
+                  variant="link"
+                  className="mt-0.5 self-start"
                   onClick={handleHelp}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
                       e.stopPropagation();
                     }
                   }}
-                  className="self-start mt-0.5 text-sm text-accent bg-transparent border-0 p-0 cursor-pointer font-medium font-[inherit] no-underline hover:underline"
                 >
                   {t('dataVault.howToLink')}
-                </button>
+                </Button>
               ) : (
                 <a
                   href={m.help_url}
@@ -1117,7 +1115,7 @@ function MethodPicker({ spec, methods, onPick, onAuthorize, busy, onUseBrowser }
                       e.stopPropagation();
                     }
                   }}
-                  className="self-start mt-0.5 text-sm text-accent no-underline font-medium rounded hover:underline"
+                  className="btn-link mt-0.5 self-start"
                 >
                   {t('dataVault.howToLink')}
                 </a>

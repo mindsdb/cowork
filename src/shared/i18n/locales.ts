@@ -89,7 +89,13 @@ export function resolveLocale(
   return SOURCE_LOCALE;
 }
 
-/* What the server is told (X-Cowork-UI-Locale). The pseudo-locale is English
+/* Mirrored in cowork-server's cowork/common/ui_locale.py: the header that
+   names the app's language to the server. The window's requests carry it
+   (authFetch in src/renderer/cowork/api.js), and so does desktop main's go
+   check, so an Anton agent's first turn answers in it. */
+export const UI_LOCALE_HEADER = 'X-Cowork-UI-Locale';
+
+/* What the server is told (UI_LOCALE_HEADER). The pseudo-locale is English
    to everything outside the UI. */
 export function serverLocale(locale: AppLocale): SupportedLocale {
   return locale === PSEUDO_LOCALE ? SOURCE_LOCALE : locale;

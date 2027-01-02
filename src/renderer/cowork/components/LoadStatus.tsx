@@ -9,7 +9,7 @@
  *   <LoadStatus status={status} what="sharing settings" onRetry={retry} />
  */
 
-import { Alert, Spinner } from './ui';
+import { Alert, Button, Spinner } from './ui';
 import { LOAD_STATUS, type LoadStatus as LoadStatusValue } from '../lib/sharingContract';
 import { useTranslation } from '../../lib/i18n';
 
@@ -28,11 +28,11 @@ export function RetryAlert({ message, onRetry, variant = 'danger', className }: 
       <span className="flex items-center justify-between gap-3">
         <span>{message}</span>
         {onRetry && (
-          <button
-            type="button"
+          <Button
+            variant="link"
+            className="shrink-0"
             onClick={onRetry}
-            className="shrink-0 bg-transparent border-0 cursor-pointer p-0 font-body text-sm font-medium text-accent"
-          >{t('loadStatus.retry')}</button>
+          >{t('loadStatus.retry')}</Button>
         )}
       </span>
     </Alert>

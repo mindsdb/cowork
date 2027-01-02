@@ -52,15 +52,9 @@ export default function OwnWorkPanel({ onPickJob, onAttachFiles, waitingForMater
         {t('ownWork.jobsHeading')}
       </div>
       <Tabs value={group.id} onValueChange={(v) => setGroupId(v)}>
-        <TabList className="mb-1 flex-wrap gap-1.5 border-b-0" aria-label={t('ownWork.kindsLabel')}>
+        <TabList variant="pill" className="mb-1 flex-wrap" aria-label={t('ownWork.kindsLabel')}>
           {OWN_WORK_JOB_GROUPS.map((g) => (
-            <Tab
-              key={g.id}
-              value={g.id}
-              className="mb-0 rounded-full border border-solid border-line px-3 py-1 [font-family:inherit] text-sm font-medium text-[var(--ink-2)] hover:text-[var(--ink)] aria-[selected=true]:border-[var(--ink)] aria-[selected=true]:bg-[var(--ink)] aria-[selected=true]:text-[var(--surface)]"
-            >
-              {t(`ownWork.groups.${g.id}`)}
-            </Tab>
+            <Tab key={g.id} value={g.id}>{t(`ownWork.groups.${g.id}`)}</Tab>
           ))}
         </TabList>
         {OWN_WORK_JOB_GROUPS.map((g) => (

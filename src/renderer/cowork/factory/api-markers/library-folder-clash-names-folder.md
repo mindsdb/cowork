@@ -1,0 +1,1 @@
+A Library folder Save's `library_folder_project_folder` and `library_folder_in_use` refusals carry `folder`, the clashing folder as stored, `folder_kind` (`location`, `listed`, `repository`, `extra` or `library`) and `this_project` beside `project_name`. Install the server before the desktop, which requires the three fields.

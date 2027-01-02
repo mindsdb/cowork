@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Skills library visual fixture</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script>
+      // A desktop shell's bridge, set before platform/host reads it, so the
+      // Skills library reads each Factory skill's layer as it does on the
+      // desktop. serverStart says the local service runs, so a write's
+      // preflight passes; nothing here starts a process. homeDir is the
+      // home folder the team skill editor shows as "~". The module answers
+      // every read and write (see visual-fixtures/skills-library.jsx).
+      window.antontron = { serverStart: async () => ({ running: true }), homeDir: '/Users/alex' };
+      window.open = () => null;
+    </script>
+    <script type="module" src="./visual-fixtures/skills-library.jsx"></script>
+  </body>
+</html>

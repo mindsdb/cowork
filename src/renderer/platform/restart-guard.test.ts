@@ -39,6 +39,24 @@ describe('guardRestart', () => {
     expect(invoke).toHaveBeenNthCalledWith(2, { force: true });
   });
 
+  it('asks for terminal tabs that run a command even when no task runs', async () => {
+    const seen = mountAnswerer(true);
+    const invoke = vi.fn(async (options: { force?: boolean }) => (
+      options.force ? true : { confirm: true as const, runningTasks: 0, terminalJobs: 2 }
+    ));
+    expect(await guardRestart(invoke)).toBe(true);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toMatchObject({ runningTasks: 0, terminalJobs: 2 });
+    expect(invoke).toHaveBeenNthCalledWith(2, { force: true });
+  });
+
+  it('cancels a restart the terminal tabs asked about, and never forces', async () => {
+    mountAnswerer(false);
+    const invoke = vi.fn(async () => ({ confirm: true as const, runningTasks: 0, terminalJobs: 1 }));
+    expect(await guardRestart(invoke)).toBe('cancelled');
+    expect(invoke).toHaveBeenCalledTimes(1);
+  });
+
   it('calls onProceed only after a yes, right before the forced request', async () => {
     const seen = mountAnswerer(true);
     const calls: string[] = [];

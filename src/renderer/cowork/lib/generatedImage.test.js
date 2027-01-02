@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { GENERATE_IMAGE_TOOL, generatedImagesFromEvent, parseGeneratedImageResult, projectRelativeImagePath } from './generatedImage';
+import { GENERATE_IMAGE_TOOL, absoluteImagePath, generatedImagesFromEvent, parseGeneratedImageResult, projectRelativeImagePath } from './generatedImage';
 
 const RESULT = {
   path: 'images/cat.png',
@@ -129,5 +129,19 @@ describe('projectRelativeImagePath (ENG-4024)', () => {
     expect(projectRelativeImagePath('')).toBeNull();
     expect(projectRelativeImagePath('/')).toBeNull();
     expect(projectRelativeImagePath(undefined)).toBeNull();
+  });
+});
+
+describe('absoluteImagePath', () => {
+  it('keeps an absolute path, as the agent tab sends it to its worktree route', () => {
+    expect(absoluteImagePath('/Users/me/wt/docs/arch.png')).toBe('/Users/me/wt/docs/arch.png');
+    expect(absoluteImagePath(' C:\\wt\\docs\\arch.png ')).toBe('C:\\wt\\docs\\arch.png');
+  });
+
+  it('reads no relative path, no `..` and no non-string as one the route can serve', () => {
+    expect(absoluteImagePath('docs/arch.png')).toBeNull();
+    expect(absoluteImagePath('/Users/me/wt/../secret.png')).toBeNull();
+    expect(absoluteImagePath('C:\\wt\\..\\secret.png')).toBeNull();
+    expect(absoluteImagePath(undefined)).toBeNull();
   });
 });

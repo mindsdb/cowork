@@ -1,0 +1,1 @@
+`POST /api/v1/factory/library/pages/{page_id}/images` stores an image pasted into a Library page under the project's `images/` folder, named by the sidecar, and answers its path, its link relative to the page, its size and its media type.

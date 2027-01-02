@@ -1,0 +1,555 @@
+{
+  "cases": [
+    {
+      "name": "an unchanged page finds the selection at its line",
+      "version": 1,
+      "before": [
+        "# Deploy checklist",
+        "",
+        "Run the migrations before you restart the workers.",
+        "",
+        "Check the queue depth on the dashboard after the restart.",
+        "",
+        "Close the ticket when the queue drains."
+      ],
+      "after": null,
+      "select": {
+        "from": "queue depth on the dashboard",
+        "through": null,
+        "occurrence": 1
+      },
+      "block_line": 5,
+      "expect": {
+        "outcome": "found",
+        "line": 5,
+        "span": null
+      }
+    },
+    {
+      "name": "two lines added at the top move the selection from line 42 to line 44",
+      "version": 3,
+      "before": [
+        "# Cache notes",
+        "",
+        "Note 3 covers one more detail of how the cache behaves.",
+        "",
+        "Note 5 covers one more detail of how the cache behaves.",
+        "",
+        "Note 7 covers one more detail of how the cache behaves.",
+        "",
+        "Note 9 covers one more detail of how the cache behaves.",
+        "",
+        "Note 11 covers one more detail of how the cache behaves.",
+        "",
+        "Note 13 covers one more detail of how the cache behaves.",
+        "",
+        "Note 15 covers one more detail of how the cache behaves.",
+        "",
+        "Note 17 covers one more detail of how the cache behaves.",
+        "",
+        "Note 19 covers one more detail of how the cache behaves.",
+        "",
+        "Note 21 covers one more detail of how the cache behaves.",
+        "",
+        "Note 23 covers one more detail of how the cache behaves.",
+        "",
+        "Note 25 covers one more detail of how the cache behaves.",
+        "",
+        "Note 27 covers one more detail of how the cache behaves.",
+        "",
+        "Note 29 covers one more detail of how the cache behaves.",
+        "",
+        "Note 31 covers one more detail of how the cache behaves.",
+        "",
+        "Note 33 covers one more detail of how the cache behaves.",
+        "",
+        "Note 35 covers one more detail of how the cache behaves.",
+        "",
+        "Note 37 covers one more detail of how the cache behaves.",
+        "",
+        "Note 39 covers one more detail of how the cache behaves.",
+        "",
+        "",
+        "The cache keeps each page for ten minutes. It reads the file again when the page changes on disk. Nothing else expires it.",
+        "",
+        "Note 44 says the cache never holds a page it could not read.",
+        "",
+        "Note 46 says a restart empties the cache.",
+        "",
+        "Note 48 says the cache size has no limit yet.",
+        "",
+        "End of the cache notes."
+      ],
+      "after": [
+        "Version four adds this line at the top.",
+        "",
+        "# Cache notes",
+        "",
+        "Note 3 covers one more detail of how the cache behaves.",
+        "",
+        "Note 5 covers one more detail of how the cache behaves.",
+        "",
+        "Note 7 covers one more detail of how the cache behaves.",
+        "",
+        "Note 9 covers one more detail of how the cache behaves.",
+        "",
+        "Note 11 covers one more detail of how the cache behaves.",
+        "",
+        "Note 13 covers one more detail of how the cache behaves.",
+        "",
+        "Note 15 covers one more detail of how the cache behaves.",
+        "",
+        "Note 17 covers one more detail of how the cache behaves.",
+        "",
+        "Note 19 covers one more detail of how the cache behaves.",
+        "",
+        "Note 21 covers one more detail of how the cache behaves.",
+        "",
+        "Note 23 covers one more detail of how the cache behaves.",
+        "",
+        "Note 25 covers one more detail of how the cache behaves.",
+        "",
+        "Note 27 covers one more detail of how the cache behaves.",
+        "",
+        "Note 29 covers one more detail of how the cache behaves.",
+        "",
+        "Note 31 covers one more detail of how the cache behaves.",
+        "",
+        "Note 33 covers one more detail of how the cache behaves.",
+        "",
+        "Note 35 covers one more detail of how the cache behaves.",
+        "",
+        "Note 37 covers one more detail of how the cache behaves.",
+        "",
+        "Note 39 covers one more detail of how the cache behaves.",
+        "",
+        "",
+        "The cache keeps each page for ten minutes. It reads the file again when the page changes on disk. Nothing else expires it.",
+        "",
+        "Note 44 says the cache never holds a page it could not read.",
+        "",
+        "Note 46 says a restart empties the cache.",
+        "",
+        "Note 48 says the cache size has no limit yet.",
+        "",
+        "End of the cache notes."
+      ],
+      "select": {
+        "from": "It reads the file again when the page changes on disk.",
+        "through": null,
+        "occurrence": 1
+      },
+      "block_line": 42,
+      "expect": {
+        "outcome": "moved",
+        "line": 44,
+        "span": null
+      }
+    },
+    {
+      "name": "reworded words with the text before kept read as changed",
+      "version": 1,
+      "before": [
+        "# Billing",
+        "",
+        "The invoice job runs every night at two. It sums the usage rows for each workspace and writes one invoice per plan. Finance reads those invoices the next morning."
+      ],
+      "after": [
+        "# Billing",
+        "",
+        "The invoice job runs every night at two. A single query totals what every team used, then Finance reviews the result over coffee."
+      ],
+      "select": {
+        "from": "It sums the usage rows for each workspace",
+        "through": null,
+        "occurrence": 1
+      },
+      "block_line": 3,
+      "expect": {
+        "outcome": "changed",
+        "kept": "prefix"
+      }
+    },
+    {
+      "name": "reworded words with the text after kept read as changed",
+      "version": 1,
+      "before": [
+        "# Billing",
+        "",
+        "Finance reads the invoices each morning. The invoice job sums the usage rows for each workspace and writes one invoice per plan, then it emails the owner of every workspace."
+      ],
+      "after": [
+        "# Billing",
+        "",
+        "Accounting now gets a weekly digest instead. A new service totals the usage per team and writes one invoice per plan, then it emails the owner of every workspace."
+      ],
+      "select": {
+        "from": "sums the usage rows for each workspace",
+        "through": null,
+        "occurrence": 1
+      },
+      "block_line": 3,
+      "expect": {
+        "outcome": "changed",
+        "kept": "suffix"
+      }
+    },
+    {
+      "name": "a passage deleted with its surroundings reads as removed",
+      "version": 1,
+      "before": [
+        "# Runbook",
+        "",
+        "Restart the scheduler if the queue stalls.",
+        "",
+        "When the disk fills up, delete the oldest snapshots first and keep the last three. Then page the storage owner.",
+        "",
+        "Rotate the keys every ninety days.",
+        "",
+        "Escalate to the platform team after an hour."
+      ],
+      "after": [
+        "# Runbook",
+        "",
+        "Escalate to the platform team after an hour."
+      ],
+      "select": {
+        "from": "delete the oldest snapshots first and keep the last three",
+        "through": null,
+        "occurrence": 1
+      },
+      "block_line": 5,
+      "expect": {
+        "outcome": "removed"
+      }
+    },
+    {
+      "name": "a selection across bold text is found on the unchanged page",
+      "version": 1,
+      "before": [
+        "The fixture **resets the clock** before each test."
+      ],
+      "after": null,
+      "select": {
+        "from": "fixture resets the clock before",
+        "through": null,
+        "occurrence": 1
+      },
+      "block_line": 1,
+      "expect": {
+        "outcome": "found",
+        "line": 1,
+        "span": null
+      }
+    },
+    {
+      "name": "a selection across bold text is found after the bold is dropped and the line rewrapped",
+      "version": 1,
+      "before": [
+        "The fixture **resets the clock** before each test."
+      ],
+      "after": [
+        "The fixture resets the",
+        "clock before each test."
+      ],
+      "select": {
+        "from": "fixture resets the clock before",
+        "through": null,
+        "occurrence": 1
+      },
+      "block_line": 1,
+      "expect": {
+        "outcome": "found",
+        "line": 1,
+        "span": null
+      }
+    },
+    {
+      "name": "a sentence on the page twice resolves to the copy nearest the anchor, not the first",
+      "version": 1,
+      "before": [
+        "# Upload notes",
+        "",
+        "If an upload fails, retry it once more before you escalate. The worker restarts the job after a timeout. Then you check the log for errors and move on.",
+        "",
+        "Filler paragraph one talks about something else entirely.",
+        "",
+        "Filler paragraph two talks about something else entirely.",
+        "",
+        "Filler paragraph three talks about something else entirely.",
+        "",
+        "Filler paragraph four talks about something else entirely.",
+        "",
+        "Filler paragraph five talks about something else entirely.",
+        "",
+        "Filler paragraph six talks about something else entirely.",
+        "",
+        "Filler paragraph seven talks about something else entirely.",
+        "",
+        "Filler paragraph eight talks about something else entirely.",
+        "",
+        "Filler paragraph nine talks about something else entirely.",
+        "",
+        "Filler paragraph ten talks about something else entirely.",
+        "",
+        "Filler paragraph eleven talks about something else entirely.",
+        "",
+        "Filler paragraph twelve talks about something else entirely.",
+        "",
+        "Filler paragraph thirteen talks about something else entirely.",
+        "",
+        "If an upload fails, retry it once more before you escalate. The worker restarts the job after a timeout. Then you check the log for errors and move on.",
+        "",
+        "End of the upload notes."
+      ],
+      "after": null,
+      "select": {
+        "from": "The worker restarts the job after a timeout.",
+        "through": null,
+        "occurrence": 2
+      },
+      "block_line": 31,
+      "expect": {
+        "outcome": "found",
+        "line": 31,
+        "span": null
+      }
+    },
+    {
+      "name": "a selection over 500 characters across paragraphs is found with its full span",
+      "version": 1,
+      "before": [
+        "# Incident review",
+        "",
+        "The outage began at nine when the primary database ran out of connections. Every request that needed a fresh connection waited for the pool, and the pool never freed one because a migration held them all open for its whole run.",
+        "",
+        "The on-call engineer saw the latency alert first and paged the database owner. Together they found the migration in the process list, confirmed it was the one from the morning deploy, and stopped it by hand with a cancel request.",
+        "",
+        "Connections returned to the pool within a minute of the cancel. The error rate fell back to its usual level, the queues drained over the next ten minutes, and the status page went green again shortly after half past nine.",
+        "",
+        "The follow-up work sets a statement timeout on every migration, adds a pool saturation alert, and moves long migrations to a window outside business hours so a stuck one never blocks customer traffic again."
+      ],
+      "after": null,
+      "select": {
+        "from": "Every request that needed a fresh connection",
+        "through": "went green again shortly after half past nine.",
+        "occurrence": 1
+      },
+      "block_line": 3,
+      "expect": {
+        "outcome": "found",
+        "line": 3,
+        "span": null
+      }
+    },
+    {
+      "name": "a long selection with a word changed in its middle still resolves from quote to end quote",
+      "version": 1,
+      "before": [
+        "# Incident review",
+        "",
+        "The outage began at nine when the primary database ran out of connections. Every request that needed a fresh connection waited for the pool, and the pool never freed one because a migration held them all open for its whole run.",
+        "",
+        "The on-call engineer saw the latency alert first and paged the database owner. Together they found the migration in the process list, confirmed it was the one from the morning deploy, and stopped it by hand with a cancel request.",
+        "",
+        "Connections returned to the pool within a minute of the cancel. The error rate fell back to its usual level, the queues drained over the next ten minutes, and the status page went green again shortly after half past nine.",
+        "",
+        "The follow-up work sets a statement timeout on every migration, adds a pool saturation alert, and moves long migrations to a window outside business hours so a stuck one never blocks customer traffic again."
+      ],
+      "after": [
+        "# Incident review",
+        "",
+        "The outage began at nine when the primary database ran out of connections. Every request that needed a fresh connection waited for the pool, and the pool never freed one because a migration held them all open for its whole run.",
+        "",
+        "The on-call engineer saw the latency alert first and paged the database owner. Together they found the migration in the activity list, confirmed it was the one from the morning deploy, and stopped it by hand with a cancel request.",
+        "",
+        "Connections returned to the pool within a minute of the cancel. The error rate fell back to its usual level, the queues drained over the next ten minutes, and the status page went green again shortly after half past nine.",
+        "",
+        "The follow-up work sets a statement timeout on every migration, adds a pool saturation alert, and moves long migrations to a window outside business hours so a stuck one never blocks customer traffic again."
+      ],
+      "select": {
+        "from": "Every request that needed a fresh connection",
+        "through": "went green again shortly after half past nine.",
+        "occurrence": 1
+      },
+      "block_line": 3,
+      "expect": {
+        "outcome": "found",
+        "line": 3,
+        "span": null
+      }
+    },
+    {
+      "name": "a long selection with its tail reworded reads as changed",
+      "version": 1,
+      "before": [
+        "# Incident review",
+        "",
+        "The outage began at nine when the primary database ran out of connections. Every request that needed a fresh connection waited for the pool, and the pool never freed one because a migration held them all open for its whole run.",
+        "",
+        "The on-call engineer saw the latency alert first and paged the database owner. Together they found the migration in the process list, confirmed it was the one from the morning deploy, and stopped it by hand with a cancel request.",
+        "",
+        "Connections returned to the pool within a minute of the cancel. The error rate fell back to its usual level, the queues drained over the next ten minutes, and the status page went green again shortly after half past nine.",
+        "",
+        "The follow-up work sets a statement timeout on every migration, adds a pool saturation alert, and moves long migrations to a window outside business hours so a stuck one never blocks customer traffic again."
+      ],
+      "after": [
+        "# Incident review",
+        "",
+        "The outage began at nine when the primary database ran out of connections. Every request that needed a fresh connection waited for the pool, and the pool never freed one because a migration held them all open for its whole run.",
+        "",
+        "The on-call engineer saw the latency alert first and paged the database owner. Together they found the migration in the process list, confirmed it was the one from the morning deploy, and stopped it by hand with a cancel request.",
+        "",
+        "Connections returned to the pool within a minute of the cancel. The error rate fell back to its usual level, the queues drained over the next ten minutes, and the dashboards looked healthy a little later that morning.",
+        "",
+        "The follow-up work sets a statement timeout on every migration, adds a pool saturation alert, and moves long migrations to a window outside business hours so a stuck one never blocks customer traffic again."
+      ],
+      "select": {
+        "from": "Every request that needed a fresh connection",
+        "through": "went green again shortly after half past nine.",
+        "occurrence": 1
+      },
+      "block_line": 3,
+      "expect": {
+        "outcome": "changed",
+        "kept": "both"
+      }
+    },
+    {
+      "name": "a selection in a list item resolves to the innermost block line",
+      "version": 1,
+      "before": [
+        "- First paragraph of the item.",
+        "",
+        "  Second paragraph of the same item, which the reader selects from.",
+        "- Another item in the list."
+      ],
+      "after": null,
+      "select": {
+        "from": "Second paragraph of the same item",
+        "through": null,
+        "occurrence": 1
+      },
+      "block_line": 3,
+      "expect": {
+        "outcome": "found",
+        "line": 3,
+        "span": null
+      }
+    },
+    {
+      "name": "a word reworded to another never resolves inside a longer word that keeps its context",
+      "version": 1,
+      "before": [
+        "# Mascot vote",
+        "",
+        "Pick a cat for the team mascot before Friday.",
+        "",
+        "Pick a category for the prize as well."
+      ],
+      "after": [
+        "# Mascot vote",
+        "",
+        "Pick a dog for the team mascot before Friday.",
+        "",
+        "Pick a category for the prize as well."
+      ],
+      "select": {
+        "from": "cat",
+        "through": null,
+        "occurrence": 1
+      },
+      "block_line": 3,
+      "expect": {
+        "outcome": "changed",
+        "kept": "both"
+      }
+    },
+    {
+      "name": "a short repeated quote whose passage is reworded never moves onto another copy",
+      "version": 1,
+      "before": [
+        "# Release steps",
+        "",
+        "Tag the release, then run the smoke tests on staging before you announce it.",
+        "",
+        "Write the release notes while the build runs.",
+        "",
+        "After the announcement, repeat the smoke tests on production once more."
+      ],
+      "after": [
+        "# Release steps",
+        "",
+        "Tag the release, then ask QA to sign off before you announce it.",
+        "",
+        "Write the release notes while the build runs.",
+        "",
+        "After the announcement, repeat the smoke tests on production once more."
+      ],
+      "select": {
+        "from": "smoke tests",
+        "through": null,
+        "occurrence": 1
+      },
+      "block_line": 3,
+      "expect": {
+        "outcome": "changed",
+        "kept": "quote"
+      }
+    },
+    {
+      "name": "a passage that moved and kept the start of the text after it resolves as moved",
+      "version": 1,
+      "before": [
+        "# Upload notes",
+        "",
+        "Uploads go through the shared queue.",
+        "",
+        "The worker retries a failed upload three times. Then it pages the owner.",
+        "",
+        "Downloads never retry."
+      ],
+      "after": [
+        "# Upload notes",
+        "",
+        "Uploads go through the shared queue.",
+        "",
+        "Downloads never retry.",
+        "",
+        "The worker retries a failed upload three times. Then it pages the owner and stops."
+      ],
+      "select": {
+        "from": "The worker retries a failed upload three times",
+        "through": null,
+        "occurrence": 1
+      },
+      "block_line": 5,
+      "expect": {
+        "outcome": "moved",
+        "line": 7,
+        "span": null
+      }
+    },
+    {
+      "name": "a passage deleted near the page's edges reads as removed though its short context is elsewhere",
+      "version": 1,
+      "before": [
+        "A cat sat on the mat today.",
+        "",
+        "More text follows here."
+      ],
+      "after": [
+        "Something else entirely. A dog ran off."
+      ],
+      "select": {
+        "from": "cat sat on the mat",
+        "through": null,
+        "occurrence": 1
+      },
+      "block_line": 1,
+      "expect": {
+        "outcome": "removed"
+      }
+    }
+  ]
+}

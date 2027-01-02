@@ -1,0 +1,201 @@
+{
+  "commit": "3cb4130c",
+  "launches": [
+    {
+      "shape": "start_work",
+      "result": "launched",
+      "checks": [],
+      "args": [
+        "--name",
+        "start-work-12",
+        "--session-id",
+        "3b2f6a9e-1c44-4d5e-9e8a-000000000002",
+        "--settings",
+        "<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001/settings.json",
+        "--mcp-config",
+        "<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001/mcp.json",
+        "--plugin-dir",
+        "<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001/plugin",
+        "--append-system-prompt-file",
+        "<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001/memory.md",
+        "--model",
+        "claude-sonnet-5-5",
+        "--effort",
+        "high",
+        "--add-dir",
+        "<root>/other",
+        "--",
+        "Start work item 12."
+      ],
+      "envKeys": [
+        "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD",
+        "CLAUDE_CODE_DISABLE_AGENT_VIEW",
+        "COLORTERM",
+        "HOME",
+        "LANG",
+        "PATH",
+        "TERM"
+      ]
+    },
+    {
+      "shape": "build",
+      "result": "launched",
+      "checks": [],
+      "args": [
+        "--name",
+        "build-12",
+        "--session-id",
+        "3b2f6a9e-1c44-4d5e-9e8a-000000000002",
+        "--settings",
+        "<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001/settings.json",
+        "--mcp-config",
+        "<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001/mcp.json",
+        "--plugin-dir",
+        "<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001/plugin",
+        "--append-system-prompt-file",
+        "<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001/memory.md",
+        "--model",
+        "claude-sonnet-5-5",
+        "--effort",
+        "high",
+        "--add-dir",
+        "<root>/other",
+        "--",
+        "Start work item 12."
+      ],
+      "envKeys": [
+        "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD",
+        "CLAUDE_CODE_DISABLE_AGENT_VIEW",
+        "COLORTERM",
+        "HOME",
+        "LANG",
+        "PATH",
+        "TERM"
+      ]
+    },
+    {
+      "shape": "ask_first",
+      "result": "launched",
+      "checks": [],
+      "args": [
+        "--name",
+        "start-work-12",
+        "--session-id",
+        "3b2f6a9e-1c44-4d5e-9e8a-000000000002",
+        "--settings",
+        "<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001/settings.json",
+        "--mcp-config",
+        "<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001/mcp.json",
+        "--plugin-dir",
+        "<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001/plugin",
+        "--append-system-prompt-file",
+        "<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001/memory.md",
+        "--model",
+        "claude-sonnet-5-5",
+        "--effort",
+        "high",
+        "--permission-mode",
+        "default",
+        "--add-dir",
+        "<root>/other",
+        "--",
+        "Start work item 12."
+      ],
+      "envKeys": [
+        "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD",
+        "CLAUDE_CODE_DISABLE_AGENT_VIEW",
+        "COLORTERM",
+        "HOME",
+        "LANG",
+        "PATH",
+        "TERM"
+      ]
+    },
+    {
+      "shape": "old_claude_code",
+      "result": "checks",
+      "checks": [
+        {
+          "code": "claude_below_2_1_337",
+          "level": "warning",
+          "detail": {
+            "version": "2.1.250"
+          }
+        },
+        {
+          "code": "claude_below_2_1_310",
+          "level": "warning",
+          "detail": {
+            "version": "2.1.250"
+          }
+        }
+      ],
+      "args": null,
+      "envKeys": null
+    },
+    {
+      "shape": "resume",
+      "result": "launched",
+      "checks": [],
+      "args": [
+        "--name",
+        "start-work-12",
+        "--resume",
+        "6f1c1a52-0b7e-4d2a-9c33-0d8f1c2e7a44",
+        "--settings",
+        "<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001/settings.json",
+        "--mcp-config",
+        "<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001/mcp.json",
+        "--plugin-dir",
+        "<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001/plugin",
+        "--append-system-prompt-file",
+        "<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001/memory.md",
+        "--effort",
+        "high",
+        "--add-dir",
+        "<root>/other"
+      ],
+      "envKeys": [
+        "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD",
+        "CLAUDE_CODE_DISABLE_AGENT_VIEW",
+        "COLORTERM",
+        "HOME",
+        "LANG",
+        "PATH",
+        "TERM"
+      ]
+    },
+    {
+      "shape": "restore",
+      "result": "launched",
+      "checks": [],
+      "args": [
+        "--name",
+        "start-work-12",
+        "--resume",
+        "6f1c1a52-0b7e-4d2a-9c33-0d8f1c2e7a44",
+        "--settings",
+        "<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001/settings.json",
+        "--mcp-config",
+        "<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001/mcp.json",
+        "--plugin-dir",
+        "<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001/plugin",
+        "--append-system-prompt-file",
+        "<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001/memory.md",
+        "--effort",
+        "high",
+        "--add-dir",
+        "<root>/other"
+      ],
+      "envKeys": [
+        "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD",
+        "CLAUDE_CODE_DISABLE_AGENT_VIEW",
+        "COLORTERM",
+        "HOME",
+        "LANG",
+        "PATH",
+        "TERM"
+      ]
+    }
+  ]
+}

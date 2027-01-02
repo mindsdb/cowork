@@ -49,6 +49,26 @@ describe('useDraft', () => {
     window.dispatchEvent(new Event('pagehide'));
   });
 
+  // A surface whose text lives elsewhere, as a hosted agent's Chat does,
+  // reads and writes only its own store, and leaves the window's alone.
+  it('reads and writes the store the surface passes, and never the window’s', async () => {
+    const { useDraft } = await load();
+    const kept = new Map([['agent-1', 'kept elsewhere']]);
+    const store = { get: vi.fn((key) => kept.get(key) ?? ''), set: vi.fn((key, text) => { kept.set(key, text); }) };
+
+    const view = renderHook(({ k }) => useDraft(k, store), { initialProps: { k: 'agent-1' } });
+    expect(view.result.current[0]).toBe('kept elsewhere');
+    act(() => view.result.current[1]((text) => text + '!'));
+    expect(store.set).toHaveBeenLastCalledWith('agent-1', 'kept elsewhere!');
+    view.rerender({ k: 'agent-2' });
+    expect(view.result.current[0]).toBe('');
+    view.unmount();
+
+    window.dispatchEvent(new Event('pagehide'));
+    expect(mount(useDraft, 'agent-1').result.current[0]).toBe('');
+    expect(Object.keys(localStorage).filter((key) => localStorage.getItem(key)?.includes('kept elsewhere'))).toEqual([]);
+  });
+
   it('restores text after the composer unmounts and remounts', async () => {
     const { useDraft } = await load();
 

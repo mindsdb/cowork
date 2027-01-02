@@ -1,0 +1,1 @@
+Start takes own_picks with coordinator_prepares, which names the picks the user made in the Start box, and a next-agent proposal carries them, so Plan's card opens on them and a change of kind keeps them.

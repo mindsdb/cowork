@@ -1,7 +1,9 @@
 // `<SkillDetail>`: one skill, opened from a row on the Skills page, laid out
 // like every detail page: the name as the title with the description under it
 // and the actions at the right; one quiet line of facts (Project, Shared with,
-// Always on, Owner, Updated); then the instructions in a <PromptBlock>.
+// Always on, Owner, Updated); then the instructions in a <PromptBlock>, in the
+// Library's reader (sanitized, with no charts or forms, and Mermaid drawn in a
+// sandboxed frame).
 //
 // The audience is said once, in the properties line: "Everyone at ‹org›",
 // "Only me", or for a list a compact "Platform, Ana López +2" that
@@ -217,6 +219,8 @@ export default function SkillDetail({
         <PromptBlock
           title={t('skillDetail.instructions')}
           text={skill.declarative}
+          id={`skill-${skill.label}`}
+          reader
           empty={(
             <div className="flex flex-col items-start gap-3" data-testid="skill-instructions-empty">
               <p className="m-0 text-base text-ink-3">{t('skillDetail.noInstructions')}</p>

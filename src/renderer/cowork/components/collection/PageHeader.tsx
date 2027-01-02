@@ -2,6 +2,7 @@ import { Fragment } from 'react';
 import type { ReactNode } from 'react';
 import { Crumb, CrumbSep, CrumbCurrent } from '../ui/Crumb';
 import { AppHeader } from '../appHeader';
+import { cn } from '../../lib/cn';
 import { useTranslation } from '../../../lib/i18n';
 
 // The one page-header for every main view. Two shapes so depth and placement
@@ -24,6 +25,9 @@ import { useTranslation } from '../../../lib/i18n';
 // above it, a 28px title and deep top padding read as a landing page rather
 // than a work surface. A trail with a title puts its crumbs in the titlebar
 // and its title, subtitle and actions in the body, like the title shape.
+//
+// A page whose body sits on another edge passes `className` for its title row
+// and header, such as the Library page's `pl-4`.
 //
 // The subtitle has no width cap of its own: it wraps at the edge of the text
 // column (left of `actions`, or the full page without them), the same width
@@ -53,12 +57,14 @@ export interface PageHeaderProps {
   backLabel?: string;
   // both
   actions?: ReactNode;
+  // Classes that override the header's own, such as its inline padding.
+  className?: string;
 }
 
 export function PageHeader({
   title, subtitle,
   crumbs, current, onBack, backLabel: backLabelProp,
-  actions,
+  actions, className,
 }: PageHeaderProps) {
   const { t } = useTranslation('library');
   const backLabel = backLabelProp ?? t('collection.back');
@@ -100,7 +106,7 @@ export function PageHeader({
       return (
         <>
           {crumbBar}
-          <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 shrink-0 min-w-0 pb-5 pt-3">
+          <header className={cn('flex flex-wrap items-start justify-between gap-x-6 gap-y-3 shrink-0 min-w-0 pb-5 pt-3', className)}>
             <div className="min-w-0 flex-[1_1_18rem] flex flex-col gap-1">
               <h1 className="s-h2 m-0 text-ink [overflow-wrap:anywhere]">{title}</h1>
               {subtitle && (
@@ -117,7 +123,7 @@ export function PageHeader({
   }
 
   return (
-    <div className="flex flex-col gap-5 pb-5 pt-0 max-sm:pb-2 max-sm:pt-4">
+    <div className={cn('flex flex-col gap-5 pb-5 pt-0 max-sm:pb-2 max-sm:pt-4', className)}>
       {/* Wraps the actions below the title once the title column would drop
           under 18rem, so narrow windows stack instead of crushing the title. */}
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 min-w-0">

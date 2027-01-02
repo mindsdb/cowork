@@ -63,6 +63,8 @@ import {
   setUserSuppliedMindsKey,
   clearUserSuppliedMindsKey,
   forgetMindsCredential,
+  onInferenceIdentityChanged,
+  factoryInferenceIdentityReady,
   isMindsCredentialSidecarReachable,
 } from './minds-credential';
 
@@ -135,6 +137,14 @@ describe('resolveMindsCredential', () => {
     expect(await resolveMindsCredential()).toBe('mdb_users_own');
   });
 
+  it('discards a keychain read from an account that switched while it was pending', async () => {
+    (getMindsApiKey as Mock).mockImplementationOnce(async () => {
+      (resolveAccountRoot as Mock).mockReturnValue('next-account');
+      return 'mdb_previous';
+    }).mockResolvedValueOnce('mdb_selected');
+    expect(await resolveMindsCredential()).toBe('mdb_selected');
+  });
+
   it('has nothing to present when signed out with no key stored', async () => {
     (getAccessToken as Mock).mockReturnValue(null);
     expect(await resolveMindsCredential()).toBeNull();
@@ -151,6 +161,47 @@ describe('resolveMindsCredential', () => {
 });
 
 describe('pushMindsCredential', () => {
+  it('retires hosted tokens before switching the selected key, including offline, while preserving them on renewal', async () => {
+    const events: string[] = [];
+    await pushMindsCredential('session-one');
+    onInferenceIdentityChanged(async () => {
+      expect(factoryInferenceIdentityReady()).toBe(false);
+      events.push('retired');
+    });
+    try {
+      globalThis.fetch = vi.fn(async () => { events.push('published'); return new Response(null, { status: 204 }); });
+      await pushMindsCredential('session-two');
+      await pushMindsCredential('mdb_test_a');
+      await pushMindsCredential('mdb_test_a');
+      expect(events).toEqual(['published', 'retired', 'published', 'published']);
+      (isServerRunning as Mock).mockReturnValue(false);
+      await pushMindsCredential('mdb_test_b');
+      expect(factoryInferenceIdentityReady()).toBe(false);
+      (isServerRunning as Mock).mockReturnValue(true);
+      await pushMindsCredential('mdb_test_b');
+      await pushMindsCredential('session-three');
+      expect(factoryInferenceIdentityReady()).toBe(true);
+      expect(events.slice(4)).toEqual(['retired', 'published', 'retired', 'published']);
+    } finally {
+      onInferenceIdentityChanged(undefined);
+    }
+  });
+
+  it('does not deliver a saved key to a different account when the account changes during retirement', async () => {
+    const token = (sub: string) => 'e30.' + Buffer.from(JSON.stringify({ sub })).toString('base64url') + '.test';
+    (getAccessToken as Mock).mockReturnValue(token('first'));
+    await pushMindsCredential('mdb_test_old');
+    const calls = installFetch();
+    onInferenceIdentityChanged(async () => { (getAccessToken as Mock).mockReturnValue(token('next')); });
+    try {
+      expect(await pushMindsCredential('mdb_test_changed')).toBe(false);
+      expect(calls).toHaveLength(0);
+      expect(factoryInferenceIdentityReady()).toBe(false);
+    } finally {
+      onInferenceIdentityChanged(undefined);
+    }
+  });
+
   it('notifies live renderers only after the sidecar accepts the credential, without sending secrets', async () => {
     const send = vi.fn();
     const closedSend = vi.fn();
@@ -239,6 +290,22 @@ describe('pushMindsCredential', () => {
     const calls = installFetch();
     expect(await pushMindsCredential('a-token')).toBe(true);
     expect(JSON.parse(calls[0].body as string)).toEqual({ value: 'a-token', organization_id: 'org-a' });
+  });
+
+  it('sends the mounted organization for billing and the token organization for Factory access', async () => {
+    const claims = { sub: 'active-account', active_organization: { id: 'active-org' } };
+    const token = 'test.' + Buffer.from(JSON.stringify(claims)).toString('base64url') + '.test';
+    vi.mocked(getAccessToken).mockReturnValue(token);
+    vi.mocked(getRunningSidecarOrgId).mockReturnValueOnce('mounted-org');
+    const calls = installFetch();
+
+    expect(await pushMindsCredential(token)).toBe(true);
+    expect(JSON.parse(calls[0].body as string)).toEqual({
+      value: token,
+      accountId: 'active-account',
+      activeOrganizationId: 'active-org',
+      organization_id: 'mounted-org',
+    });
   });
 
   it('does not release a resume gate merely because a generic stale-token push landed', async () => {
@@ -381,6 +448,17 @@ describe('pushMindsCredential', () => {
 });
 
 describe('syncMindsCredential', () => {
+  it('pairs a selected device key with the active desktop account and organization, clearing both on sign-out', async () => {
+    const claims = { sub: 'active-account', active_organization: { id: 'active-org' } };
+    (getAccessToken as Mock).mockReturnValue('test.' + Buffer.from(JSON.stringify(claims)).toString('base64url') + '.test');
+    (getMindsApiKey as Mock).mockResolvedValue('mdb_test');
+    const calls = installFetch();
+    await syncMindsCredential();
+    expect(JSON.parse(calls[0].body as string)).toMatchObject({ accountId: 'active-account', activeOrganizationId: 'active-org' });
+    await forgetMindsCredential();
+    expect(JSON.parse(calls[1].body as string)).toEqual({ value: '' });
+  });
+
   it('hands over whatever resolveMindsCredential picked', async () => {
     (getMindsApiKey as Mock).mockResolvedValue('mdb_users_own');
     const calls = installFetch();
@@ -453,6 +531,22 @@ describe('a user-supplied key', () => {
     expect(isMindsResumeCredentialGateActive()).toBe(false);
   });
 
+  it.each(['account store', 'active organization'])('holds the saved key when the %s changes during the keychain write', async (change) => {
+    const token = (org: string) => 'test.' + Buffer.from(JSON.stringify({ sub: 'account-a', active_organization: { id: org } })).toString('base64url') + '.test';
+    vi.mocked(getAccessToken).mockReturnValue(token('org-a'));
+    vi.mocked(setMindsApiKey).mockImplementationOnce(async () => {
+      if (change === 'account store') vi.mocked(resolveAccountRoot).mockReturnValue('account-b');
+      else vi.mocked(getAccessToken).mockReturnValue(token('org-b'));
+    });
+    beginMindsResumeCredentialGate();
+    const calls = installFetch();
+
+    await expect(setUserSuppliedMindsKey('mdb_synthetic')).resolves.toBe(false);
+    expect(setMindsApiKey).toHaveBeenCalledWith(null, 'mdb_synthetic');
+    expect(calls).toHaveLength(0);
+    expect(isMindsResumeCredentialGateActive()).toBe(true);
+  });
+
   it('does not release the resume gate when the sidecar refuses the new key', async () => {
     beginMindsResumeCredentialGate();
     installFetch(500);
@@ -510,6 +604,36 @@ describe('a user-supplied key', () => {
 });
 
 describe('forgetMindsCredential (sign-out)', () => {
+  it('finishes sign-out with an empty sidecar and keychain after a concurrent Settings save', async () => {
+    let stored: string | null = null;
+    let release!: () => void;
+    const writing = new Promise<void>((resolve) => { release = resolve; });
+    vi.mocked(setMindsApiKey).mockImplementationOnce(async (_scope, key) => {
+      await writing;
+      stored = key;
+    });
+    vi.mocked(getMindsApiKey).mockImplementation(async () => stored);
+    vi.mocked(deleteMindsApiKey).mockImplementationOnce(async () => { stored = null; });
+    const calls = installFetch();
+    const save = setUserSuppliedMindsKey('mdb_pasted');
+    await vi.waitFor(() => expect(setMindsApiKey).toHaveBeenCalledOnce());
+    const signOut = forgetMindsCredential();
+    await expect(setUserSuppliedMindsKey('mdb_late')).resolves.toBe(false);
+    release();
+    await expect(save).resolves.toBe(false);
+    await signOut;
+    vi.mocked(getAccessToken).mockReturnValue(null);
+    expect(JSON.parse(calls.at(-1)!.body as string).value).toBe('');
+    await expect(resolveMindsCredential()).resolves.toBeNull();
+  });
+
+  it('discards a save queued under a different account before persisting the key', async () => {
+    const save = setUserSuppliedMindsKey('mdb_pasted');
+    vi.mocked(resolveAccountRoot).mockReturnValue('account-b');
+    await expect(save).resolves.toBe(false);
+    expect(setMindsApiKey).not.toHaveBeenCalled();
+  });
+
   it('still clears the sidecar when the keychain delete throws', async () => {
     // keychain-fallback's write is unguarded, so on a machine with no OS secure
     // store this can throw. Letting it through would skip the step that

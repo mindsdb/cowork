@@ -1,0 +1,1 @@
+A `written` tray delivery and a `written` send record can carry `writer_state` as `working`, when desktop main typed into a running turn that the sidecar answered idle for. The send then reads `next_step`.

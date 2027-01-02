@@ -1,0 +1,1 @@
+Tray sends and Chat and coordinator-panel send records gain `needs_attention` and `finished_unanswered` with their reasons, the submit and queue checks, Retry and Ask again through the tray retry route and the record `retry` write, the record resolve and list routes, the `send_record.changed` event, and each tray passage's `number`.

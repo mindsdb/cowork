@@ -86,6 +86,20 @@ describe('useCodeTaskList', () => {
     expect(sessions).toHaveBeenLastCalledWith(true);
   });
 
+  it('lists direct tasks and their forks when a Factory agent shares their project', async () => {
+    const direct = codingSession({ id: 'direct', project_id: 'proj' });
+    const fork = { ...direct, id: 'fork' };
+    const agent = { ...direct, id: 'agent', factory_owned: true };
+    sessions.mockResolvedValue({ items: [agent, direct, fork] });
+    const view = renderTaskList(false);
+    await act(async () => {});
+    expect(view.onSessionsChange).toHaveBeenLastCalledWith([direct, fork]);
+    expect(view.onSelectionChange).toHaveBeenLastCalledWith(direct.id, false);
+    await act(async () => {
+      expect(await view.result.current.load(undefined, true)).toEqual([direct, fork]);
+    });
+  });
+
   it('does not replace a management surface when an empty task refresh finishes', async () => {
     const pending = deferred<{ items: CodingSession[] }>();
     sessions.mockReturnValueOnce(pending.promise);

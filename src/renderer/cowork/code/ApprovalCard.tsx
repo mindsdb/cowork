@@ -23,8 +23,9 @@ const KINDS: Record<string, { key: string; icon: () => React.ReactNode }> = {
  * Allow once (filled, Enter). Always allow names the words it keeps, and when
  * they cover any code its first click arms it and a second click sends it.
  * The card shows what a click grants (`approval.grant`): the files a file
- * change writes and the folder it asks to write under, and the paths and
- * network an access request asks for, or a command asks to run with.
+ * change writes, or that Codex named none, and the folder it asks to write
+ * under, and the paths and network an access request asks for, or a command
+ * asks to run with.
  */
 export function ApprovalCard({
   approval,
@@ -87,6 +88,7 @@ export function ApprovalCard({
           <ul>{files.map((file, index) => <li key={`${index}:${file.path}`}>{t(`approval.grant.change.${file.kind}`)} <code>{file.path}</code></li>)}</ul>
         </div>
       )}
+      {approval.kind === 'file_change' && files.length === 0 && <p className="code-decision-tray__grant">{t('approval.grant.filesUnnamed')}</p>}
       {grant?.write_root && <p className="code-decision-tray__grant">{t('approval.grant.writeRoot')} <code>{grant.write_root}</code></p>}
       {grant && (grant.network || grant.paths.length > 0) && (
         <div className="code-decision-tray__grant">

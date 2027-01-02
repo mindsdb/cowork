@@ -3,6 +3,8 @@ import type { CSSProperties, ReactNode } from 'react';
 export interface ModelSelectOption {
   value: string;
   label: string;
+  /** The closed trigger's name for this option, when it differs from the menu row's. */
+  triggerLabel?: string;
   disabled?: boolean;
   /** The wallet or the spent allowance closes the row; an "Add credits" button attaches. */
   locked?: boolean;
@@ -34,7 +36,8 @@ export interface ModelSelectProps {
   placeholder?: string;
   emptyText?: string;
   menuLabel?: ReactNode;
-  variant?: 'field' | 'pill' | 'unstyled';
+  /** `menu-pill` is a pill drawn as a menu pill beside it: no maker mark, one down chevron. */
+  variant?: 'field' | 'pill' | 'menu-pill' | 'unstyled';
   size?: 'sm' | 'md';
   disabled?: boolean;
   loading?: boolean;
@@ -46,6 +49,9 @@ export interface ModelSelectProps {
   className?: string;
   style?: CSSProperties;
   zIndex?: number;
+  /** Drawn in the closed pill after the model's name, before the chevron. */
+  trailing?: ReactNode;
+  'aria-describedby'?: string;
 }
 
 /**

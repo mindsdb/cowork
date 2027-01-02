@@ -1,0 +1,1 @@
+The reader records the last matched version and line independently of the historical anchor, and replies can identify an explicit recipient. Hosted replies can recover an unacknowledged handoff by request and transport attempt, and Sent rows for margin replies identify their thread.

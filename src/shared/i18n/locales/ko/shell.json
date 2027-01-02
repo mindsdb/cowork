@@ -278,7 +278,11 @@
     "code": "코드",
     "coworkHint": "Cowork 모드: 작업 맡기기",
     "codeHint": "Code 모드: AI와 코딩하기",
-    "compareHint": "비교 모드: 작업에서 모델 성능 비교하기"
+    "compareHint": "비교 모드: 작업에서 모델 성능 비교하기",
+    "factory": "Factory",
+    "factoryHint": "Factory 모드: 작업 항목에서 에이전트 실행",
+    "factoryWaiting": "확인이 필요한 항목이 있습니다",
+    "factoryWaitingName": "Factory, 확인이 필요한 항목이 있습니다"
   },
   "search": {
     "label": "{product} 검색",
@@ -508,7 +512,7 @@
     "emptyDescription": "확인이 필요한 예약 실행이 여기에 표시됩니다.",
     "loadFailed": "알림을 불러올 수 없습니다.",
     "sections": {
-      "needs": "확인 필요",
+      "needs": "응답 필요",
       "problems": "문제",
       "finished": "완료"
     },

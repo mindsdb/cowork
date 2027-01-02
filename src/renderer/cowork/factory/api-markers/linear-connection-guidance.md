@@ -1,0 +1,1 @@
+Factory's Linear tools return `linear_connection_missing` with the steps to connect an account and select it for the project, `out_of_scope` with the step to set a missing team key, and `linear_connection_unusable` with the steps to reconnect a gone or expired account. A Linear ticket read outside the configured team names the project's team.

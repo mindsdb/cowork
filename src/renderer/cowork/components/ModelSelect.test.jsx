@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { useState } from 'react';
-import { render, screen, waitFor, within, fireEvent } from '@testing-library/react';
+import { act, render, screen, waitFor, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 const hostSpies = vi.hoisted(() => ({ openExternal: vi.fn() }));
@@ -662,5 +662,67 @@ describe('ModelSelect: the Auto router row', () => {
     expect(Number(svg.getAttribute('height'))).toBeLessThan(15);
     await user.click(screen.getByRole('combobox'));
     expect(screen.queryByText('Effort')).not.toBeInTheDocument();
+  });
+});
+
+describe("ModelSelect: the trigger label's width glide", () => {
+  /* happy-dom lays nothing out, so each label's width here is 7 px a
+     letter, or the inline width the glide pinned on it. */
+  function measured() {
+    return vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function width() {
+      return this.style.width ? parseFloat(this.style.width) : (this.textContent ?? '').length * 7;
+    });
+  }
+
+  it('drops the pinned width on its own timer when no animation frame ever runs', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const width = measured();
+    const frame = vi.spyOn(window, 'requestAnimationFrame').mockImplementation(() => 0);
+    try {
+      const { rerender } = render(<Harness initial="mindshub_air" />);
+      rerender(<Harness initial="sonnet" />);
+      const label = screen.getByText('Claude Sonnet 5');
+      /* The glide starts from the old label's width. */
+      expect(label.style.width).toBe(`${'MindsHub Air'.length * 7}px`);
+      act(() => { vi.advanceTimersByTime(260); });
+      expect(label.style.width).toBe('');
+      expect(label.getAttribute('style') ?? '').not.toMatch(/width/);
+    } finally {
+      frame.mockRestore();
+      width.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it('skips the glide in a hidden window, as at a relaunch, and leaves no inline width', () => {
+    const width = measured();
+    const frame = vi.spyOn(window, 'requestAnimationFrame').mockImplementation(() => 0);
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    try {
+      const { rerender } = render(<Harness initial="mindshub_air" />);
+      rerender(<Harness initial="sonnet" />);
+      expect(screen.getByText('Claude Sonnet 5').getAttribute('style') ?? '').not.toMatch(/width/);
+    } finally {
+      hidden.mockRestore();
+      frame.mockRestore();
+      width.mockRestore();
+    }
+  });
+
+  it('measures a new label at its own width when the text changes again mid-glide', () => {
+    const width = measured();
+    const frame = vi.spyOn(window, 'requestAnimationFrame').mockImplementation(() => 0);
+    try {
+      const { rerender } = render(<Harness initial="mindshub_air" />);
+      rerender(<Harness initial="sonnet" />);
+      rerender(<Harness initial="gpt-codex" />);
+      rerender(<Harness initial="mindshub_air" />);
+      /* The last glide starts from GPT 5.3 Codex's own width, which the run
+         before it measured after the first glide's pinned width came off. */
+      expect(screen.getByText('MindsHub Air').style.width).toBe(`${'GPT 5.3 Codex'.length * 7}px`);
+    } finally {
+      frame.mockRestore();
+      width.mockRestore();
+    }
   });
 });

@@ -1,0 +1,1 @@
+Draft PR asks can carry the agent’s optional `test_result` for this repository. A work item can offer a `denied_draft_pr` after Deny, and the next-agent request identifies that opening to ask for Review or send the writer back with a note.

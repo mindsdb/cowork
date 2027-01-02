@@ -30,10 +30,12 @@ import { diagnostic } from '../shared/diagnostics';
 // already written by the time it calls.
 
 import { BrowserWindow } from 'electron';
+import { createHash } from 'node:crypto';
 import { IPC } from '../shared/ipc-channels';
 import { getAccessToken, getRefreshToken, isAccessTokenExpired } from './token-store';
 import { getRunningSidecarOrgId, getServerPort, isServerRunning } from './server-process';
 import { authHeader } from './server-auth';
+import { desktopIdentityFromToken, sameDesktopIdentity, type DesktopIdentity } from './jwt';
 import { getMindsApiKey, setMindsApiKey, deleteMindsApiKey } from './keychain-service';
 import { settleMindsResumeCredentialGate } from './minds-resume-gate';
 import { readActiveAccount, resolveAccountRoot } from './account-data';
@@ -61,15 +63,20 @@ interface ResolvedMindsCredential {
 }
 
 async function resolveMindsCredentialSelection(): Promise<ResolvedMindsCredential> {
-  try {
-    const supplied = await getMindsApiKey(mindsKeyScope());
+  for (;;) {
+    const scope = mindsKeyScope();
+    const account = desktopIdentityFromToken(getAccessToken()).accountId;
+    let supplied: string | null = null;
+    try {
+      supplied = await getMindsApiKey(scope);
+    } catch (error) {
+      // A failed keychain read still permits the current account's session credential.
+      diagnostic("main.minds-credential", "WARNING", "minds_credential_could_not_read_the_stored_key", '[minds-credential] could not read the stored key', error);
+    }
+    // The keychain may have prompted or waited across an account switch.
+    if (scope !== mindsKeyScope() || account !== desktopIdentityFromToken(getAccessToken()).accountId) continue;
     if (supplied) return { value: supplied, userSupplied: true, usable: true };
-  } catch (error) {
-    // A keychain that cannot be read must not cost a signed-in user their
-    // session credential too. keychain-service already falls back to its
-    // encrypted file when keytar throws, so reaching here means both stores
-    // failed — fall through and present the token rather than nothing.
-    diagnostic("main.minds-credential", "WARNING", "minds_credential_could_not_read_the_stored_key", '[minds-credential] could not read the stored key', error);
+    break;
   }
   const accessToken = getAccessToken();
   return {
@@ -99,7 +106,30 @@ export async function hasUserSuppliedMindsCredential(): Promise<boolean> {
 // older, slower request can never finish after a newer refresh/logout handoff
 // and restore the credential the newer operation just replaced.
 let _credentialPushTail: Promise<void> = Promise.resolve();
+let pendingSignOuts = 0;
 let _catalogInvalidationPending = false;
+let inferenceIdentity: string | undefined;
+let inferenceIdentityUnpublished = false;
+
+/* While a changed identity is being retired and handed off, the old sidecar
+   credential must not mint or register access for a newly started tab. */
+export function factoryInferenceIdentityReady(): boolean {
+  return !inferenceIdentityUnpublished;
+}
+let inferenceIdentityChanged: (() => Promise<void>) | undefined;
+
+export function onInferenceIdentityChanged(listener: (() => Promise<void>) | undefined): void {
+  inferenceIdentityChanged = listener;
+}
+
+function observeInferenceIdentity(value: string | null, identity: DesktopIdentity): Promise<void> | undefined {
+  const savedKey = value?.startsWith('mdb_') ? createHash('sha256').update(value).digest('hex') : null;
+  const current = JSON.stringify([identity.accountId, identity.activeOrganizationId, Boolean(value), savedKey]);
+  const changed = inferenceIdentity !== undefined && inferenceIdentity !== current;
+  inferenceIdentity = current;
+  if (changed) inferenceIdentityUnpublished = true;
+  return changed ? inferenceIdentityChanged?.() : undefined;
+}
 
 export interface MindsCredentialSyncOptions {
   /** Account/key/organization changes and sidecar starts, never token rotation. */
@@ -147,6 +177,12 @@ async function pushMindsCredentialNow(
   // Keep a real change pending across a refused/offline handoff. The next
   // successful retry must notify, even when it arrives on a refresh tick.
   // This state is owned by the PUT queue, not by rotating JWT values.
+  const identity = desktopIdentityFromToken(value ? getAccessToken() : null);
+  const revocation = observeInferenceIdentity(value, identity);
+  if (revocation) {
+    await revocation;
+    if (value && !sameDesktopIdentity(identity, desktopIdentityFromToken(getAccessToken()))) return false;
+  }
   if (invalidateCatalog) _catalogInvalidationPending = true;
   if (!isServerRunning()) return false;
   const port = getServerPort();
@@ -163,13 +199,14 @@ async function pushMindsCredentialNow(
     const res = await fetch(`http://127.0.0.1:${port}/api/v1/runtime-credential/minds`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json', ...authHeader() },
-      // The sidecar mints a turn key for this organization, so its turns keep
-      // billing it whatever organization Keycloak has active.
       body: JSON.stringify({
         value: value ?? '',
-        ...(organizationId ? { organization_id: organizationId } : {}),
-        ...(!value && revokeToken ? { revoke_token: revokeToken } : {}),
+        accountId: identity.accountId ?? undefined,
+        activeOrganizationId: identity.activeOrganizationId ?? undefined,
+        organization_id: organizationId ?? undefined,
+        revoke_token: !value && revokeToken ? revokeToken : undefined,
       }),
+      redirect: 'error',
       signal: AbortSignal.timeout(PUSH_TIMEOUT_MS),
     });
     if (!res.ok) {
@@ -186,6 +223,7 @@ async function pushMindsCredentialNow(
       }
       return false;
     }
+    inferenceIdentityUnpublished = false;
     // Routine refreshes still deliver credentials but must not wipe a loaded
     // catalogue. Publish actual changes only after acceptance, without secrets.
     if (_catalogInvalidationPending) {
@@ -279,10 +317,18 @@ export async function establishMindsCredential(
 
 /** Store a user-supplied MindsHub key and hand it to the sidecar immediately. */
 export async function setUserSuppliedMindsKey(key: string): Promise<boolean> {
-  await setMindsApiKey(mindsKeyScope(), key);
-  const landed = await pushMindsCredential(key, { invalidateCatalog: true });
-  if (landed) settleMindsResumeCredentialGate(true);
-  return landed;
+  if (pendingSignOuts) return false;
+  const scope = mindsKeyScope();
+  const identity = desktopIdentityFromToken(getAccessToken());
+  const current = () => scope === mindsKeyScope() && sameDesktopIdentity(identity, desktopIdentityFromToken(getAccessToken()));
+  return enqueueCredentialPush(async () => {
+    if (pendingSignOuts || !current()) return false;
+    await setMindsApiKey(scope, key);
+    if (pendingSignOuts || !current()) return false;
+    const landed = await pushMindsCredentialNow(key, { invalidateCatalog: true });
+    if (landed) settleMindsResumeCredentialGate(true);
+    return landed;
+  });
 }
 
 /**
@@ -293,10 +339,14 @@ export async function setUserSuppliedMindsKey(key: string): Promise<boolean> {
  * be allowed to skip it — see `forgetMindsCredential` for why that is possible.
  */
 export async function clearUserSuppliedMindsKey(): Promise<boolean> {
-  await forgetStoredKey();
-  const result = await syncMindsCredentialSelection({ invalidateCatalog: true });
-  if (result.usable && result.landed) settleMindsResumeCredentialGate(true);
-  return result.landed;
+  const scope = mindsKeyScope();
+  return enqueueCredentialPush(async () => {
+    await forgetStoredKey(scope);
+    const selection = await resolveMindsCredentialSelection();
+    const landed = await pushMindsCredentialNow(selection.value, { invalidateCatalog: true });
+    if (selection.usable && landed) settleMindsResumeCredentialGate(true);
+    return landed;
+  });
 }
 
 /**
@@ -307,9 +357,9 @@ export async function clearUserSuppliedMindsKey(): Promise<boolean> {
  * OS secure store a delete can still throw. Both callers below have a second
  * step that matters more than this one, and neither may be skipped by it.
  */
-async function forgetStoredKey(): Promise<void> {
+async function forgetStoredKey(scope: string | null): Promise<void> {
   try {
-    await deleteMindsApiKey(mindsKeyScope());
+    await deleteMindsApiKey(scope);
   } catch (error) {
     diagnostic("main.minds-credential", "WARNING", "minds_credential_could_not_delete_the_stored_key", '[minds-credential] could not delete the stored key', error);
   }
@@ -326,6 +376,14 @@ async function forgetStoredKey(): Promise<void> {
  * is what `forgetStoredKey` is for.
  */
 export async function forgetMindsCredential(revokeToken: string | null = null): Promise<void> {
-  await forgetStoredKey();
-  await pushMindsCredential(null, { invalidateCatalog: true, revokeToken });
+  const scope = mindsKeyScope();
+  pendingSignOuts++;
+  try {
+    await enqueueCredentialPush(async () => {
+      await forgetStoredKey(scope);
+      await pushMindsCredentialNow(null, { invalidateCatalog: true, revokeToken });
+    });
+  } finally {
+    pendingSignOuts--;
+  }
 }

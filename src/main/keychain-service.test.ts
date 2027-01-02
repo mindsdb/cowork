@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 // keychain-service computes SERVICE_NAME at MODULE LOAD from buildKind(): prod
 // keeps the historical unnamespaced 'cowork-oauth' (existing users' refresh
@@ -74,6 +74,39 @@ describe('keychain-service — per-channel service namespacing', () => {
       expect(keytar.setPassword).toHaveBeenCalledWith(`cowork-oauth-${kind}`, 'gmail:a@b.com', 'tok');
     },
   );
+
+  describe('a named dev run (make dev RUN=<name>)', () => {
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    async function loadForRun(name: string) {
+      vi.stubEnv('COWORK_DEV_RUN', name);
+      vi.stubEnv('COWORK_SERVER_PORT', '26867');
+      vi.stubEnv('COWORK_DEV_HOME', `/Users/dev/.cowork-factory-${name}`);
+      return loadForKind('dev');
+    }
+
+    it('keeps its refresh tokens in cowork-oauth-dev-<name>', async () => {
+      const svc = await loadForRun('devruns');
+      await svc.setRefreshToken('gmail', 'a@b.com', 'tok');
+      expect(keytar.setPassword).toHaveBeenCalledWith('cowork-oauth-dev-devruns', 'gmail:a@b.com', 'tok');
+    });
+
+    it('keeps its MCP access modes in cowork-mcp-access-mode-dev-<name>', async () => {
+      const svc = await loadForRun('devruns');
+      await svc.setMcpAccessMode('/root', 'notion', 'Work', 'read');
+      expect(keytar.setPassword).toHaveBeenCalledWith('cowork-mcp-access-mode-dev-devruns', expect.stringContaining('|notion:Work'), 'read');
+    });
+
+    it('a plain dev run keeps cowork-oauth-dev and cowork-mcp-access-mode-dev', async () => {
+      vi.stubEnv('COWORK_DEV_RUN', '');
+      const svc = await loadForKind('dev');
+      await svc.setRefreshToken('gmail', 'a@b.com', 'tok');
+      await svc.setMcpAccessMode('/root', 'notion', 'Work', 'read');
+      expect(keytar.setPassword.mock.calls.map((call) => call[0])).toEqual(['cowork-oauth-dev', 'cowork-mcp-access-mode-dev']);
+    });
+  });
 
   it('delete routes through the same namespaced service', async () => {
     const svc = await loadForKind('preview');

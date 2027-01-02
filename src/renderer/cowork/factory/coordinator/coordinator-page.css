@@ -1,0 +1,320 @@
+/* The coordinator's page (R6-Coordinator-Load): the main column with the
+   title row, the pills row and the Chat or Terminal, and the 350px right
+   panel with the Load card and Properties. */
+.factory-coordinator-page {
+  container-type: inline-size;
+  display: flex;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+}
+.factory-coordinator-page__main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+.factory-coordinator-page__title {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px 22px 4px;
+}
+.factory-coordinator-page__project {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-3);
+  font-size: 12.5px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.factory-coordinator-page__title h1 {
+  margin: 0;
+  color: var(--ink);
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.factory-coordinator-page__state[data-state="needs_you"] {
+  color: var(--warning-text);
+}
+.factory-coordinator-page__state {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+/* A pause or a Stop that hasn't finished. After the state, on the title row's one
+   line: its button, which keeps its width, and the request's answer, which
+   gives way with an ellipsis before the switcher does. Under the title row:
+   its line, in the ink its Agents row gives it, whole, on as many
+   lines as the pane needs. */
+.factory-coordinator-page__stop-result {
+  flex: 0 99 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-3);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.factory-coordinator-page__stop-line {
+  flex: none;
+  margin: 0;
+  padding: 2px 22px 0;
+  font-size: 12.5px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+/* A wait on Claude Code's folder-trust prompt, under the title row as a
+   stop's line is: the line, with Answer and Open Terminal after it, which
+   wrap under it in a narrow pane. */
+.factory-coordinator-page__prompt-line {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 0;
+  padding: 2px 22px 0;
+  font-size: 12.5px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.factory-coordinator-page__tabs {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.factory-coordinator-page__panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.factory-coordinator-page__panel[hidden] {
+  display: none;
+}
+/* The one line of a view that has nothing to show yet, at the title's left edge. */
+.factory-coordinator-page__empty {
+  margin: 14px 22px;
+  color: var(--ink-3);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.factory-coordinator-page__details {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 10px;
+  width: 350px;
+  padding: 14px;
+  overflow-y: auto;
+  border-left: 1px solid var(--line);
+}
+/* A narrow pane gives the chat the room: the right panel closes under 760px,
+   and its toggle goes too, over the display that .btn sets. */
+@container (max-width: 760px) {
+  .factory-coordinator-page__details,
+  .factory-coordinator-page .factory-coordinator-page__toggle {
+    display: none;
+  }
+}
+
+/* A right panel's card. */
+.factory-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.factory-card__title {
+  margin: 0;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+.factory-card__title {
+  line-height: 16px;
+}
+/* The fold button keeps the title's 16px line, so the card's body starts
+   where the board's does. */
+.factory-card__title button {
+  display: inline-flex;
+  align-items: center;
+  height: 16px;
+  line-height: 16px;
+  vertical-align: top;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.factory-card__title button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.factory-card__chevron {
+  color: var(--ink-3);
+  transition: transform 120ms ease;
+}
+.factory-card__title button[aria-expanded="false"] .factory-card__chevron {
+  transform: rotate(-90deg);
+}
+.factory-properties {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  align-items: center;
+  gap: 9px 10px;
+  margin: 2px 2px 0;
+  font-size: 13px;
+}
+.factory-properties dt {
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+.factory-properties dd {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The harness and its model wrap onto a second line, never cut: "Claude ·
+   your sign-in" then "Opus 5.5". */
+.factory-properties dd.factory-properties__wraps {
+  overflow: visible;
+  white-space: normal;
+}
+
+/* The Load card: the 17px headline, the amber waiting line, the harness
+   lines and memory pressure with its three-step meter. */
+.factory-load__head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 2px 2px 4px;
+}
+.factory-load__head b {
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.factory-load__waiting {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--warning-text);
+  font-size: 12.5px;
+}
+.factory-load__waiting i {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--warning);
+}
+.factory-load__lines {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 4px 0 0;
+  border-top: 1px solid var(--line);
+  list-style: none;
+}
+.factory-load__line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 30px;
+  padding: 0 4px 0 2px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.factory-load__line:hover {
+  background: var(--surface-2);
+}
+.factory-load__line:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.factory-load__line svg {
+  flex: none;
+  color: var(--ink-3);
+}
+.factory-load__text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* A span, not a b: Normal Dark draws every b in the ink color. */
+.factory-load__harness {
+  color: var(--accent);
+  font-weight: 500;
+}
+.factory-load__none {
+  color: var(--ink-3);
+}
+.factory-load__needs-you {
+  color: var(--warning-text);
+}
+.factory-load__memory {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 4px 0 2px;
+  border-top: 1px solid var(--line);
+  color: var(--ink-2);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.factory-load__meter {
+  display: inline-flex;
+  flex: none;
+  gap: 3px;
+  margin-left: auto;
+}
+.factory-load__meter i {
+  width: 12px;
+  height: 5px;
+  border-radius: 2px;
+  background: var(--line-2);
+}
+.factory-load__meter i.factory-load__step--filled {
+  background: var(--ink-2);
+}
+.factory-load__note {
+  margin: 0;
+  padding: 0 2px;
+  color: var(--ink-3);
+  font-size: 12px;
+  line-height: 1.45;
+}

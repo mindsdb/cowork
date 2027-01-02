@@ -67,30 +67,71 @@ describe('every PR installer platform is gated by a label', () => {
   });
 
   // The caller starts this workflow when a PR opens, reopens, or gets a push, and
-  // when an installer label changes. The new run cancels the older build, so it
-  // rebuilds every labeled macOS or Linux platform.
+  // when an installer label changes. A push or a macOS or Linux label change cancels
+  // the older build of both, so it rebuilds every labeled one. A Windows label change
+  // cancels neither, and building them would list its older commit over a newer push's.
   it.skipIf(process.platform === 'win32').each([
-    [['signed-macos-pkg', 'build-linux-deb'], true, true],
-    [['signed-macos-pkg', 'deploy'], true, false],
-    [['build-linux-deb', 'signed-windows-ev'], false, true],
-    [['signed-windows-ev', 'documentation'], false, false],
-    [[], false, false],
-  ] as const)('selects every macOS or Linux platform the PR is labeled for: %j', (labels, macos, linux) => {
+    [['signed-macos-pkg', 'build-linux-deb'], '', true, true],
+    [['signed-macos-pkg', 'deploy'], '', true, false],
+    [['build-linux-deb', 'signed-windows-ev'], '', false, true],
+    [['signed-windows-ev', 'documentation'], '', false, false],
+    [[], '', false, false],
+    [['signed-macos-pkg', 'build-linux-deb', 'signed-windows-ev'], '', true, true],
+    [['signed-macos-pkg', 'build-linux-deb', 'signed-windows-ev'], 'build-linux-deb', true, true],
+    [['signed-macos-pkg', 'build-linux-deb', 'signed-windows-ev'], 'signed-windows-ev', false, false],
+    [['signed-macos-pkg', 'build-linux-deb'], 'signed-windows-ev', false, false],
+  ] as const)('selects the macOS and Linux platforms to build: labels %j, changed label "%s"', (labels, changed, macos, linux) => {
     const workflow = yaml.load(readFileSync(CALLER, 'utf8')) as {
-      jobs: { gate: { steps: { id: string; run: string; env: Record<string, string> }[] } };
+      jobs: { gate: { steps: { id: string; if: string; run: string; env: Record<string, string> }[] } };
     };
     const select = workflow.jobs.gate.steps.find(step => step.id === 'platforms')!;
-    expect(Object.keys(select.env)).toEqual(['LABELS']);
+    expect(select.if).toBe(
+      'github.event.pull_request.head.repo.full_name == github.repository && ' +
+      "github.head_ref != 'staging' && github.head_ref != 'main'",
+    );
+    expect(select.env).toEqual({
+      LABELS: '${{ toJSON(github.event.pull_request.labels.*.name) }}',
+      EVENT_LABEL: '${{ github.event.label.name }}',
+    });
     const folder = mkdtempSync(path.join(tmpdir(), 'installer-platforms-'));
     const output = path.join(folder, 'output');
     try {
       execFileSync('bash', ['-ec', select.run], {
-        env: { PATH: process.env.PATH, LABELS: JSON.stringify(labels), GITHUB_OUTPUT: output },
+        env: { PATH: process.env.PATH, LABELS: JSON.stringify(labels), EVENT_LABEL: changed, GITHUB_OUTPUT: output },
       });
       expect(readFileSync(output, 'utf8').trim().split('\n')).toEqual([`macos=${macos}`, `linux=${linux}`]);
     } finally {
       rmSync(folder, { recursive: true, force: true });
     }
+  });
+});
+
+it('pairs Factory previews with the Factory sidecar and Anton, and other previews with staging', () => {
+  // A PR onto factory-m0, and factory-m0's own PR onto staging, are Factory previews.
+  const workflow = yaml.load(readFileSync(CALLER, 'utf8')) as {
+    jobs: { 'build-installers': { with: Record<string, string> } };
+  };
+  const inputs = workflow.jobs['build-installers'].with;
+  const factory = "(github.base_ref == 'factory-m0' || github.head_ref == 'factory-m0')";
+  expect(inputs.server_ref).toBe(`\${{ ${factory} && 'factory-m0' || 'staging' }}`);
+  expect(inputs.server_channel).toBe(`\${{ ${factory} && 'git' || 'pypi' }}`);
+  expect(inputs.anton_ref).toBe(`\${{ ${factory} && 'factory-m0' || 'staging' }}`);
+});
+
+
+// The release role's trust admits staging and main only, and the preview
+// role's policy holds previews/ only, so each build kind has to name its own.
+describe('installer upload role', () => {
+  it('assumes the preview role for a preview and the release role otherwise', () => {
+    const upload = yaml.load(
+      readFileSync(path.join(REPO, '.github/workflows/upload-installer-to-s3.yml'), 'utf8'),
+    ) as { jobs: { upload: { steps: { uses?: string; with?: Record<string, string> }[] } } };
+    const roles = upload.jobs.upload.steps
+      .filter((step) => step.uses?.startsWith('aws-actions/configure-aws-credentials@'))
+      .map((step) => step.with?.['role-to-assume']);
+    expect(roles).toEqual([
+      "${{ inputs.build_kind == 'preview' && 'arn:aws:iam::065786718370:role/github-cowork-installer-preview' || 'arn:aws:iam::065786718370:role/github-cowork-installer' }}",
+    ]);
   });
 });
 
@@ -128,6 +169,7 @@ describe('Windows preview signing approval', () => {
   });
 
   it('checks who applied the Windows label only on a new eligible labeling event', () => {
+    expect(gate.outputs.eligible).toBe("${{ steps.platforms.outcome == 'success' }}");
     expect(gate.outputs.macos).toBe('${{ steps.platforms.outputs.macos }}');
     expect(gate.outputs.linux).toBe('${{ steps.platforms.outputs.linux }}');
     expect(authorize.if).toBe("steps.platforms.outcome == 'success' && github.event.action == 'labeled' && github.event.label.name == 'signed-windows-ev'");

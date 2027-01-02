@@ -1,6 +1,8 @@
 import * as crypto from 'crypto';
 import { diagnostic } from '../shared/diagnostics';
 import { buildKind } from './cowork-home';
+import { devRun } from './dev-run';
+import { keychainServiceName } from './channels';
 import { getFallbackPassword, setFallbackPassword, deleteFallbackPassword } from './keychain-fallback';
 
 // keytar is a native module — an eager top-level import forces every consumer
@@ -27,8 +29,9 @@ async function getKeytar() {
 
 // Namespace the keychain service per channel so build kinds on one machine don't
 // share OAuth refresh tokens. prod keeps the historical 'cowork-oauth' (existing
-// users' entries live there); non-prod kinds get 'cowork-oauth-<kind>'.
-const SERVICE_NAME = buildKind() === 'prod' ? 'cowork-oauth' : `cowork-oauth-${buildKind()}`;
+// users' entries live there); non-prod kinds get 'cowork-oauth-<kind>', and a
+// named dev run 'cowork-oauth-dev-<name>'.
+const SERVICE_NAME = keychainServiceName('cowork-oauth', buildKind(), devRun());
 
 function accountKey(engine: string, accountEmail: string): string {
   return `${engine}:${accountEmail}`;
@@ -98,7 +101,7 @@ export async function deleteRefreshToken(engine: string, accountEmail: string): 
 // cannot raise it by editing the vault file. A service of its own, keyed by the
 // store root the server runs on (each Cowork account and organization has its
 // own vault, and may name a connection the same) and the connection name.
-const ACCESS_MODE_SERVICE = buildKind() === 'prod' ? 'cowork-mcp-access-mode' : `cowork-mcp-access-mode-${buildKind()}`;
+const ACCESS_MODE_SERVICE = keychainServiceName('cowork-mcp-access-mode', buildKind(), devRun());
 
 // A hash, so the account name is short and holds no path characters.
 export function storeScope(storeRoot: string): string {

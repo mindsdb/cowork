@@ -1,4 +1,4 @@
-/* Entry point: the app itself (`app.ts`), or a one-shot headless HTML lint.
+/* Entry point for the app, its packaged Factory hook, and headless HTML lint.
  *
  * First, a packaged build deletes SSLKEYLOGFILE, NODE_TLS_REJECT_UNAUTHORIZED,
  * the CA names and the other names in SCRUBBED_LAUNCH_ENV from its
@@ -21,6 +21,7 @@
  * - `require`, not `import`: an `import` would load `app.ts` in lint mode too;
  * - a separate file, because a top-level `return` isn't allowed in a module. */
 import { app } from 'electron';
+import { PACKAGED_HOOK_SWITCH } from '../shared/factory-launch-checks';
 import * as inspector from 'node:inspector';
 import { diagnostic } from '../shared/diagnostics';
 import {
@@ -48,6 +49,8 @@ if (refusal) {
   diagnostic(LAUNCH_GUARD_LOGGER, 'ERROR', report.event);
   appendLaunchRefusalLog(() => app.getPath('logs'), report.event);
   app.exit(1);
+} else if (packaged && process.argv[1] === PACKAGED_HOOK_SWITCH) {
+  void import('./factory/packaged-hook').then(({ runPackagedHook }) => runPackagedHook(process.argv.slice(2)));
 } else if (process.env.ANTON_HTML_LINT_TARGET) {
   // eslint-disable-next-line @typescript-eslint/no-require-imports -- loaded only for an HTML lint run, before the app module would boot
   (require('./html-lint-host') as typeof import('./html-lint-host')).runHtmlLint();

@@ -1,6 +1,6 @@
 import { EventEmitter } from 'events';
 import { afterEach, describe, it, expect, vi } from 'vitest';
-import { installQuitSignalHandlers, QUIT_SIGNALS } from './quit-signals';
+import { installQuitSignalHandlers, QUIT_SIGNALS, quitSignalled, resetQuitSignalsForTests } from './quit-signals';
 
 function fakeProcess() {
   const emitter = new EventEmitter();
@@ -17,6 +17,7 @@ describe('installQuitSignalHandlers', () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.restoreAllMocks();
+    resetQuitSignalsForTests();
   });
 
   it.each(QUIT_SIGNALS)('quits on %s and logs which signal', async (signal) => {
@@ -65,5 +66,20 @@ describe('installQuitSignalHandlers', () => {
     app.ready();
     await installed;
     for (const signal of QUIT_SIGNALS) expect(proc.listenerCount(signal)).toBe(1);
+  });
+
+  /* The quit dialog in before-quit lets a signal's quit go ahead without
+     asking, because a signal does not come from the window. */
+  it('reports a signal quit, and only once a signal arrived', async () => {
+    const proc = fakeProcess();
+    const app = fakeApp();
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    const installed = installQuitSignalHandlers(app, proc);
+    app.ready();
+    await installed;
+
+    expect(quitSignalled()).toBe(false);
+    proc.emit('SIGTERM');
+    expect(quitSignalled()).toBe(true);
   });
 });

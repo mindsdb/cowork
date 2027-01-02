@@ -1,5 +1,6 @@
 import i18n, { currentLocale } from '../../lib/i18n';
 import type { CodingEvent } from './api';
+import { pathBasename as basename } from '../lib/pathBasename';
 import type { StepIconName } from '../components/steps/stepIcons';
 import type { StepStatus } from '../components/steps/stepStatus';
 
@@ -281,11 +282,6 @@ export function liveStatusLabel(events: CodingEvent[]): string {
     if (heading) return heading;
   }
   return t('activity.live.thinking');
-}
-
-
-function basename(path: string): string {
-  return path.split(/[\\/]/).filter(Boolean).at(-1) || path;
 }
 
 

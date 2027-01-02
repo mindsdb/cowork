@@ -13,7 +13,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { app } from 'electron';
 import { updateEnvFile } from './dotenv-update';
-import { accountDataHome, readActiveAccount } from './account-data';
+import { accountDataHome, readActiveAccount, type ActiveAccount } from './account-data';
 import { BUILD_KINDS, CHANNELS, normalizeBuildKind, type BuildKind } from './channels';
 import { HOME_PASS_WAIT_LIMIT_MS, holdForHomePass } from './home-pass-gate';
 import {
@@ -426,9 +426,9 @@ export function devUserDataDir(hasUserDataSwitch: boolean): string | null {
  * server process record — because those cannot be per-account without a bootstrap
  * cycle. Everything an account OWNS hangs off this instead.
  */
-export function accountDataRoot(): string {
+export function accountDataRoot(active?: ActiveAccount): string {
   const shared = coworkHome();
-  return accountDataHome(shared, readActiveAccount(shared));
+  return accountDataHome(shared, active ?? readActiveAccount(shared));
 }
 
 /**

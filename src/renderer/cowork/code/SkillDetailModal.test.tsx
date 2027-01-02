@@ -48,6 +48,18 @@ describe('SkillDetailModal', () => {
     expect(screen.getByRole('button', { name: 'Rendered' })).toBeInTheDocument();
   });
 
+  it('names a team standard by its kind under its file name', async () => {
+    const standard: SkillLibraryItem = {
+      ...item, id: 'src_team:standards/coding-standards.md', kind: 'standard', standard: 'coding', name: 'coding-standards.md',
+      description: '', origin: 'team', source_id: 'src_team', source_name: 'team-guides', path: 'standards/coding-standards.md',
+      version: 'a1b2c3d4e5f6',
+    };
+    skillDocument.mockResolvedValue({ item: standard, files: [standard.path], selected_path: standard.path, content: 'Run the tests.' });
+    render(<SkillDetailModal item={standard} onClose={vi.fn()} />);
+    expect(await screen.findByText('Run the tests.')).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'coding-standards.md' })).toHaveTextContent('team-guides · Coding standards · a1b2c3d4');
+  });
+
   it('navigates supporting files without leaving the viewer', async () => {
     const user = userEvent.setup();
     render(<SkillDetailModal item={item} onClose={vi.fn()} />);

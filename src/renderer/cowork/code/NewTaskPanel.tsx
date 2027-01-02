@@ -8,6 +8,7 @@ import Select from '../components/ui/Select';
 import Spinner from '../components/ui/Spinner';
 import Tooltip from '../components/ui/Tooltip';
 import { Textarea } from '../components/ui/Input';
+import { ComposerFrame } from '../components/chat/ComposerFrame';
 import { useFitTextarea } from '../components/chat/useFitTextarea';
 import type { ModelPickerMeta, ModelPickerSource } from '../lib/modelPickerOptions';
 import { useTranslation } from '../../lib/i18n';
@@ -161,8 +162,10 @@ export function NewTaskPanel({
           </div>
         </div>
 
-        <section
-          className={`code-start-composer${input.dragging ? ' is-dragging-files' : ''}`}
+        <ComposerFrame
+          className="code-start-composer"
+          role="region"
+          dragging={input.dragging}
           aria-label={t('newTask.composerAriaLabel')}
           {...input.dropProps}
         >
@@ -402,7 +405,7 @@ export function NewTaskPanel({
               {busy ? t('newTask.starting') : draft.initializeOnStart ? t('workspaceMode.initializeAndStart') : taskMode === 'plan' ? t('newTask.startPlanning') : t('newTask.startTask')}
             </Button>
           </div>
-        </section>
+        </ComposerFrame>
         {selectedProject && draft.repositorySetup && (
           <div className="code-repository-summary">
             <span>{Ico.code(12)}</span>

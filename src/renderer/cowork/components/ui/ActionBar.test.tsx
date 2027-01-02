@@ -29,6 +29,12 @@ describe('ActionBar', () => {
     expect(screen.getByRole('button', { name: 'Always allow' })).toHaveClass('default');
   });
 
+  it('draws an outlined secondary bordered beside the primary with no tertiary', () => {
+    render(<ActionBar secondary={{ label: 'More time', outlined: true }} primary={{ label: 'Send answer' }} />);
+    expect(screen.getByRole('button', { name: 'More time' })).toHaveClass('btn', 'default');
+    expect(screen.getByRole('button', { name: 'More time' })).not.toHaveClass('subtle');
+  });
+
   it('paints a danger tone as the destructive variant of each slot', () => {
     render(<ActionBar secondary={{ label: 'Discard', tone: 'danger' }} primary={{ label: 'Delete', tone: 'danger' }} />);
     expect(screen.getByRole('button', { name: 'Delete' })).toHaveClass('danger-solid');

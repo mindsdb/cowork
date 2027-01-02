@@ -1,0 +1,87 @@
+/* The coordinator's change card, as R6-A and C-Change draw it in Normal
+   Dark: one amber box, its heading in the amber ink, each row's sentence in
+   the ink and its second line in the muted ink. The answered card keeps the
+   box, as C-Change draws it, and mutes its heading. It keeps to the
+   replies' column, 94% of the panel and 620px at most, as the boards draw it
+   inside the coordinator's message. */
+.factory-change-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  max-width: min(620px, 94%);
+  padding: 12px;
+  border: 1px solid color-mix(in srgb, var(--warning) 35%, transparent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--warning) 6%, transparent);
+  color: var(--ink);
+}
+.factory-change-card:focus { outline: none; }
+.factory-change-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.factory-change-card h3 { margin: 0; color: var(--warning-text); font: 600 12.5px/1.5 var(--font-sans); }
+.factory-change-card[data-answered] h3 { color: var(--ink-3); }
+.factory-change-card__note,
+.factory-change-card__problem { margin: 0; color: var(--ink-2); font-size: 12px; line-height: 1.45; }
+.factory-change-card__problem { color: var(--warning-text); }
+.factory-change-card__rows { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
+
+.factory-change-row { display: flex; align-items: flex-start; gap: 10px; color: var(--ink); font: 400 13px/1.5 var(--font-sans); }
+.factory-change-row__text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.factory-change-row small { display: block; color: var(--ink-3); font-size: 12px; line-height: 1.5; }
+/* A row left unticked: its sentence takes the muted ink, which holds 4.5:1
+   on the card's tint, and never fades below it. */
+.factory-change-row[data-outcome="skipped"] { color: var(--ink-3); }
+
+/* The board's box: 16px, a 1.5px ring in the idle ink, filled with the
+   accent and a check in the board's dark teal once ticked. */
+.factory-change-row [role="checkbox"] {
+  margin-top: 2px;
+  border-width: 1.5px;
+  border-color: var(--factory-ink-idle);
+  background: transparent;
+}
+.factory-change-row [role="checkbox"]:is([aria-checked="true"], [data-checked]) {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #04202a;
+}
+.factory-change-row [role="checkbox"] svg { width: 11px; height: 11px; stroke-width: 3; }
+
+.factory-change-row__mark { display: inline-flex; flex: none; width: 14px; }
+.factory-change-row[data-outcome="applied"] .factory-change-row__mark { color: var(--success); }
+/* An applied row after its Undo: a grey undo arrow, as C-Change-Undone draws it. */
+.factory-change-row[data-undone] .factory-change-row__mark { color: var(--ink-3); }
+.factory-change-row[data-outcome="refused"] .factory-change-row__mark { color: var(--danger); }
+
+.factory-change-status:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Apply selected's ⌘↵, as C-Change-Ended draws it: 6px from the label,
+   of which the button's own gap gives 5px. */
+.factory-change-card__keys { margin-inline-start: 1px; font-size: 11px; opacity: .75; }
+
+/* In the light theme the muted ink falls below 4.5:1 on the card's amber
+   tint, so the second lines and an unticked row take the body ink there. */
+body:not([data-theme="dark"]) .factory-change-row small,
+body:not([data-theme="dark"]) .factory-change-row[data-outcome="skipped"] { color: var(--ink-2); }
+
+/* A work item page's Undo lines, over its main column, as C-Change-WorkItem
+   draws them: a neutral box in the hairline, not the amber ask frame, with a
+   green check, the change in the ink and its status in the muted ink. Each
+   box fits its words, about 304px, up to the column's width, where a long
+   change wraps. */
+.factory-change-receipts { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.factory-change-receipt {
+  display: flex;
+  align-items: center;
+  max-width: 100%;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.factory-change-receipt__mark { display: flex; flex: none; color: var(--success); }
+.factory-change-receipt[data-undone] .factory-change-receipt__mark { color: var(--ink-3); }
+.factory-change-receipt__text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.factory-change-receipt b { color: var(--ink); font-size: 13.5px; font-weight: 500; overflow-wrap: anywhere; }
+.factory-change-receipt .factory-change-status { color: var(--ink-3); font-size: 12px; }

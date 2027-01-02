@@ -1,0 +1,50 @@
+ ▐▛███▛█   Claude Code v2.1.337
+▝▜██████▀  Haiku 5.5 · Claude Ultra
+ ▝▝   ▝▝   /tmp/cowork-fixtures/r6-keys-project
+
+
+❯ /clear
+
+❯ Call the AskUserQuestion tool once, with exactly two questions in that one call: question 1 'Pick a color' (header 'Color') with options Red and Blue, and question 2 'Pick a size' (header 'Size')
+  with options Small and Large. After the answers come back, reply with them.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+←  ☒ Color  ☒ Size  ✔ Submit  →
+
+Review your answers
+
+ ● Pick a color
+   → Red
+ ● Pick a size
+   → Small
+
+❯ 1. Submit answers
+  2. Cancel
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

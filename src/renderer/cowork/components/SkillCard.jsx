@@ -22,6 +22,7 @@ import { Modal, ModalHeader, ModalBody } from './ui/Modal';
 import { Select } from './ui';
 import { MarkdownContent } from './markdown/MarkdownContent';
 import { saveSkillAndSync, useSkills } from '../lib/skillsStore';
+import { canAdaptSkill } from '../lib/skillAdaptContract';
 import { downloadBlob, downloadUnavailableMessage } from '../lib/browserDownload';
 import { deleteSkillDraft } from '../api';
 import { cn } from '../lib/cn';
@@ -96,8 +97,13 @@ export default function SkillCard({ skill, projectName }) {
   // atomically; a collision may become a PUT only after a fresh capability
   // response explicitly allows it.
   const existingSkill = catalogueLoaded ? knownSkill : null;
+  /* A Factory built-in still as shipped (`canAdapt`) changes only through
+     Adapt in Skills; cowork-server's PUT /skills/{slug} answers a save over it
+     with 409. So neither the known skill nor a create's collision saves. */
+  const builtinNote = t('skillCard.factoryBuiltin', { name: slug });
+  const isFactoryBuiltin = canAdaptSkill(knownSkill);
   const canSave = knownSkill
-    ? canUseSharedResource(knownSkill, 'canEdit')
+    ? !isFactoryBuiltin && canUseSharedResource(knownSkill, 'canEdit')
     : true;
   /* Saving a new skill asks who can use it, where the server lets this person
      share. An update never changes sharing, so neither a known skill's PUT nor
@@ -185,6 +191,10 @@ export default function SkillCard({ skill, projectName }) {
           const collision = refreshed?.ok && Array.isArray(refreshed.skills)
             ? refreshed.skills.find((candidate) => candidate.label === slug)
             : null;
+          if (canAdaptSkill(collision)) {
+            setStatus({ kind: 'error', text: builtinNote });
+            return;
+          }
           if (!canUseSharedResource(collision, 'canEdit')) {
             setStatus({
               kind: 'error',
@@ -253,10 +263,10 @@ export default function SkillCard({ skill, projectName }) {
             className="m-0 block min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left font-body text-base font-semibold text-ink underline-offset-[3px] hover:underline"
           >{name}</button>
           <span className="font-body text-xs text-ink-3">
-            {isSaved ? t('skillCard.saved') : t('skillCard.draft')}
+            {isFactoryBuiltin ? builtinNote : isSaved ? t('skillCard.saved') : t('skillCard.draft')}
           </span>
           {/* A disabled button takes no hover, so the reason is said here. */}
-          {!canSave && !saved && (
+          {!canSave && !saved && !isFactoryBuiltin && (
             <span className="font-body text-xs text-ink-4">{t('skillCard.noPermission')}</span>
           )}
         </div>
