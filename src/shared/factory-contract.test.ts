@@ -1225,6 +1225,7 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
       '    DraftPr(repo="mindsdb/cowork-server", head="debug/sync", base="main", title="Retry the sync job", body="", agent="debug", test_result={"status":"not_run"}),',
       '    DraftPr(repo="mindsdb/cowork", head="review/fixes", base="staging", title="Address the review", body="", test_result={"status":"passed"},',
       '            merge_after=["mindsdb/cowork-server#12"], agent="review", published_body_tail=_published_body_tail(body="", depends_on=depends_on)),',
+      '    DraftPr(repo="mindsdb/cowork", head="review/fixes", base="staging", title="Address the review", body="", agent="review", open_pr=455),',
       '    DraftPr(repo="mindsdb/cowork", head="build/a", base="staging", title="A", body="", agent="build",',
       '            failure=DraftPrFailure(missing="contents", reason="No write access")),',
       '    DraftPr(repo="mindsdb/cowork", head="build/b", base="staging", title="B", body="", agent="build",',
@@ -1261,12 +1262,13 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
       drafts: unknown[]; summaries: string[]; published: string[]; agents: string[]; literal: string[]; missing: string[]; ask: Record<string, unknown>;
       preview: unknown; long_preview: unknown; other: Record<string, unknown>; takes: boolean[];
     };
-    const question = english.asks.draftPr.question;
+    const { question, pushQuestion } = english.asks.draftPr;
     result.drafts.forEach((dump, index) => {
       const draft = parseDraftPr(dump);
       expect(draft).toEqual(dump);
       expect(publishedBody(draft!)).toBe(result.published[index]);
-      expect(question.replace('{head}', draft!.head).replace('{repo}', draft!.repo).replace('{base}', draft!.base)).toBe(result.summaries[index]);
+      expect(draft!.open_pr === undefined ? question.replace('{repo}', draft!.repo)
+        : pushQuestion.replace('{pr}', `${draft!.repo}#${draft!.open_pr}`)).toBe(result.summaries[index]);
     });
     /* The sidecar leaves the tail off a draft PR it adds no Depends-On lines to. */
     expect(result.drafts[1]).not.toHaveProperty('published_body_tail');
@@ -4015,7 +4017,7 @@ describe('the factory launch contract with the sidecar', () => {
       kind: 'transition', closed: false, dropped: false, needs_confirm: true, confirmation_token: null, undo_token: null, undo_until: null,
       results: [windowWorkItem],
       open_asks: [{ work_item_id, ask_id: 'plan', session_id: 'build', summary: 'Review the plan' },
-        { work_item_id, ask_id: 'draft', session_id: 'build', summary: 'Push jdoe/ENG-123-login-flake and open a draft PR on mindsdb/cowork into staging?',
+        { work_item_id, ask_id: 'draft', session_id: 'build', summary: 'Open a draft PR on mindsdb/cowork?',
           draft_pr: CHECKED_DRAFT_PR },
         { work_item_id, ask_id: 'linear', session_id: null, summary: 'Write to Linear', linear_kind: 'ticket' }],
       running_agents: [{ work_item_id, session_id: 'build', name: 'Build', harness: 'claude_code', launch_seq: 42, stop_capability: 'graceful', doing: 'needs_you' }],
@@ -5445,7 +5447,7 @@ describe('the Agents list contract with the sidecar', () => {
       session_id: 's1', name: 'build-12', running_turn: false, background_tasks: 0, recurring_crons: 0, pending_wakeups: 0,
       closes_question: false,
       open_asks: [
-        { ask_id: 'draft', kind: 'reaches_people', summary: 'Push jdoe/ENG-123-login-flake and open a draft PR on mindsdb/cowork into staging?',
+        { ask_id: 'draft', kind: 'reaches_people', summary: 'Open a draft PR on mindsdb/cowork?',
           draft_pr: CHECKED_DRAFT_PR },
         ...LINEAR_WRITE_KINDS.map(kind => ({ ask_id: kind, kind: 'reaches_people', summary: 'Write to Linear', linear_kind: kind }) as const),
         { ask_id: 'a1', kind: 'permission', summary: 'Run npm test?' },

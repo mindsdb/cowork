@@ -125,7 +125,7 @@ Each question or approval waits for you in three places: the **Inbox** (⌘1) un
 | **Write to …?** | To let Build edit a file in its worktree | **Allow once**, or **Deny** |
 | **Run …?** | To let Build run the tests and commit | **Allow once**, or **Deny** |
 | Build's sign-off | To accept the finished change | **Sign off**, or **Send back** |
-| **Push … and open a draft PR on … into …?** | To push the branch and open a draft pull request | **Allow once** (⌘↵), or **Deny** |
+| **Open a draft PR on …?** | To push the branch and open a draft pull request | **Allow once** (⌘↵), or **Deny**. **Show the whole description** opens a description longer than ten lines. |
 | **Start Review?** | To start Review on the change | **Start**, or **Not now** |
 
 Review then asks the same way: to run commands, to approve its fix plan with **Approve fix plan**, to push when it has fixes, and to sign off.

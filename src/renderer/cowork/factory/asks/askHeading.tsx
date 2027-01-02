@@ -179,19 +179,19 @@ export function grantQuestion(grant: Grant, t: Translate, others?: readonly stri
   return sentence(t('asks.grantQuestion.' + grant.type, { values: slot('values') }), { values: shown });
 }
 
-/* A draft PR ask's question, built from the push and PR its Allow once runs,
-   with the branch as code, as the D-DraftPR board draws it. The card, its
-   History row, the work item's close dialog and End agent's confirm all ask
-   it in the window's language, since the sidecar's summary holds the same
-   question in English only. */
-export function draftPrQuestion(draft: DraftPr, t: Translate): ReactNode {
-  return withSlots(t('asks.draftPr.question', { ns: 'factory', head: slot('head'), repo: draft.repo, base: draft.base }),
-    { head: <code>{draft.head}</code> });
+/* A draft PR ask's question, as the D-DraftPR boards draw it: a new draft PR,
+   or a push to the PR the branch already has open. The card, its History row,
+   the work item's close dialog and End agent's confirm all ask it in the
+   window's language, since the sidecar's summary holds the same question in
+   English only. */
+export function draftPrQuestion(draft: DraftPr, t: Translate): string {
+  return draft.open_pr === undefined ? t('asks.draftPr.question', { ns: 'factory', repo: draft.repo })
+    : t('asks.draftPr.pushQuestion', { ns: 'factory', pr: `${draft.repo}#${draft.open_pr}` });
 }
 
-/* The same question as plain text, for a title. */
-export function draftPrQuestionText(draft: DraftPr, t: Translate): string {
-  return t('asks.draftPr.question', { ns: 'factory', head: draft.head, repo: draft.repo, base: draft.base });
+/* The question with its branch and base, for a title. */
+export function draftPrQuestionTitle(draft: DraftPr, t: Translate): string {
+  return `${draftPrQuestion(draft, t)} · ${draft.head} → ${draft.base}`;
 }
 
 export interface AskHeadings {

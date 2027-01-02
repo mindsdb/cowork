@@ -112,7 +112,7 @@ export function draftPrAsk(askId: string, fields: Partial<FactoryAsk> = {}, draf
   const draftPr = { ...DRAFT_PR, ...draft };
   return ask(askId, {
     kind: 'reaches_people', source: 'mcp',
-    summary: `Push ${draftPr.head} and open a draft PR on ${draftPr.repo} into ${draftPr.base}?`, draft_pr: draftPr, ...fields,
+    summary: draftPr.open_pr === undefined ? `Open a draft PR on ${draftPr.repo}?` : `Push to ${draftPr.repo}#${draftPr.open_pr}?`, draft_pr: draftPr, ...fields,
   });
 }
 

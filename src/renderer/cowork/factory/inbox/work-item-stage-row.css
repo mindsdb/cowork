@@ -365,6 +365,9 @@ button.factory-stage-row__step:focus-visible {
   padding: 12px;
 }
 
+/* A draft PR's description needs a wider line, as D-DraftPR draws it. */
+.factory-stage-row__answers:has(.factory-ask--draft-pr:not(.factory-ask--kept)) { width: min(560px, calc(100vw - 40px)); }
+
 .factory-stage-row__answers .factory-ask--compact {
   overflow: visible;
   border: 0;

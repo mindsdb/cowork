@@ -95,7 +95,7 @@ describe("an open ask's line in End agent's confirm and the Done dialog", () => 
 
   it("keeps a draft PR's question, a Codex tab's Plan mode question and any other summary as they read", () => {
     expect(line({ kind: 'reaches_people', summary: 'Push?', draft_pr: DRAFT_PR }))
-      .toBe('Push jdoe/ENG-123-login-flake and open a draft PR on mindsdb/cowork into staging?');
+      .toBe('Open a draft PR on mindsdb/cowork?');
     expect(closeCheckAskLine({ kind: 'question', summary: 'request_user_input' }, agents)).toBe('Codex asks a question in its Terminal');
     expect(closeCheckAskLine({ summary: 'request_user_input' }, agents)).toBe('Codex asks a question in its Terminal');
     expect(line({ kind: 'question', summary: 'Which branch?' })).toBe('Which branch?');

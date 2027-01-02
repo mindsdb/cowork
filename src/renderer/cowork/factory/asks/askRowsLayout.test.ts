@@ -447,22 +447,20 @@ describe('a draft PR card above the rows', () => {
     expect(declarations(asks, '.factory-ask--draft-pr .code-decision-tray__question').get('line-height')).toBe('1.5');
   });
 
-  /* Deny and Allow once sit centered beside the text, so a body with no
-     height of its own would push them out of view. */
-  it('scrolls a long body in its own box, with its own line breaks', () => {
+  it('clips a folded description without a scroll box of its own', () => {
     const body = declarations(asks, '.factory-ask__pr-body');
-    expect(body.get('max-height')).toBe('18rem');
-    expect(body.get('overflow-y')).toBe('auto');
-    expect(body.get('overscroll-behavior')).toBe('contain');
-    expect(body.get('white-space')).toBe('pre-wrap');
-    /* Every Factory card's tray zeroes its paragraphs' margins, so the gap's rule must be more specific. */
-    expect(declarations(asks, '.factory-ask .code-decision-tray p').get('margin')).toBe('0');
-    expect(declarations(asks, '.factory-ask--draft-pr .factory-ask__pr-body > p + p').get('margin-top')).toBe('10px');
+    expect(body.get('overflow-y')).toBeUndefined();
+    expect(body.get('max-height')).toBeUndefined();
+    /* What Markdown positions, such as a link's screen reader words, stays inside the clip. */
+    expect(body.get('position')).toBe('relative');
+    expect(declarations(asks, '.factory-ask__pr-body[data-folded]').get('overflow-y')).toBe('clip');
+    /* A clip to the side would cut the first digit of a list's "10.". */
+    expect(declarations(asks, '.factory-ask__pr-body[data-folded]').get('overflow')).toBeUndefined();
   });
 
-  /* A narrow card wraps Deny and Allow once under the whole text, which can
-     put them below the agent tab's cards box. Neither the card nor its tray
-     may scroll, so the buttons stick to the edge of the box that does. */
+  /* An opened description can put the foot below the box that scrolls the
+     card. Neither the card nor its tray may scroll, so the foot sticks to the
+     edge of the box that does, on the card's own opaque fill. */
   it('keeps Deny and Allow once on the bottom edge of the box that scrolls the card', () => {
     expect(declarations(asks, '.factory-ask--draft-pr').get('overflow')).toBe('clip');
     const tray = declarations(asks, '.factory-ask--draft-pr > .code-decision-tray');
@@ -473,17 +471,19 @@ describe('a draft PR card above the rows', () => {
     expect(actions.get('position')).toBe('sticky');
     expect(actions.get('bottom')).toBe('0');
     expect(actions.get('background')).toBe('color-mix(in srgb, var(--warning) 6%, var(--surface))');
-    /* Wrapped onto a line of their own, the buttons' fill spans the card; beside the text, the text takes the free space. */
+    expect(declarations(asks, '.factory-ask--draft-pr:not(.factory-ask--kept)').get('background')).toBe(actions.get('background'));
+    /* The text takes the card's width, so the foot has a line of its own. */
     expect(actions.get('flex-grow')).toBe('1');
-    expect(declarations(asks, '.factory-ask--draft-pr > .code-decision-tray > .factory-ask__body').get('flex-grow')).toBe('1000');
+    expect(declarations(asks, '.factory-ask--draft-pr:not(.factory-ask--kept) > .code-decision-tray > .factory-ask__body').get('flex-basis')).toBe('100%');
     /* It has the specificity of every Factory card's static rule, so it wins only by coming after it. */
     const everyCard = '.factory-ask .code-decision-tray__actions:last-child';
     expect(declarations(asks, everyCard).get('position')).toBe('static');
     expect(asks.indexOf(`\n${sticky} {`)).toBeGreaterThan(asks.indexOf(`\n${everyCard} {`));
   });
 
-  it('draws the title a step above the body in the light theme', () => {
-    expect(declarations(asks, 'body:not([data-theme="dark"]) .factory-ask__pr-title').get('color')).toBe('var(--ink)');
+  it('draws the title a step above the body', () => {
+    expect(declarations(asks, '.factory-ask__pr-title').get('color')).toBe('var(--ink)');
+    expect(declarations(asks, '.factory-ask__pr-body').get('color')).toBe('var(--ink-2)');
   });
 });
 

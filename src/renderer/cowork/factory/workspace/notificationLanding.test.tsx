@@ -98,7 +98,7 @@ const KINDS: Record<string, Partial<FactoryAsk>> = {
   'sign-off hand-off': { kind: 'sign_off', summary: 'Check the parser.', handoff },
   'reaches_people': { kind: 'reaches_people', summary: 'Post to the team channel?' },
   'draft PR': { kind: 'reaches_people', source: 'mcp', draft_pr: DRAFT_PR,
-    summary: 'Push jdoe/ENG-123-login-flake and open a draft PR on mindsdb/cowork into staging?' },
+    summary: 'Open a draft PR on mindsdb/cowork?' },
   'work_item_change': { kind: 'work_item_change', summary: 'Split this work item?' },
 };
 

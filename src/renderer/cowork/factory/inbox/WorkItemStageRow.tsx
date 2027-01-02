@@ -74,7 +74,7 @@ import { useHostedAgent } from '../agent/useHostedAgent';
 import { useRelaunch } from '../agent/useRelaunch';
 import { agentTitle } from '../agents/agentsLabels';
 import { askAgentRow, askHeadings, keptHeading } from '../asks/askHeading';
-import type { FactoryAsk } from '../asks/types';
+import { isDraftPrAsk, type FactoryAsk } from '../asks/types';
 import { AskRowRefusal } from '../asks/AskRefusal';
 import { isRowStartKey } from '../asks/AskRow';
 import { focusAsk } from '../asks/focusAsk';
@@ -260,7 +260,7 @@ export function WorkItemStageRow({ entry, agent, starting = null, events, window
           <span className="factory-stage-row__question">{question}</span>
         </>}
       </p>
-      <AnswerPopover stage={stage} open={open} onOpenChange={next => setAnswering(next ? ask.ask_id : null)}>
+      <AnswerPopover stage={stage} wide={isDraftPrAsk(ask)} open={open} onOpenChange={next => setAnswering(next ? ask.ask_id : null)}>
         {cutOff > 1 && <p className="factory-stage-row__cut-head">
           <span className="factory-stage-row__cut-count">{t('stageRow.cutOff', { count: cutOff })}</span><Dot /><span>{t('stageRow.newestFirst')}</span>
         </p>}
@@ -379,7 +379,7 @@ function Dot() {
 /* The layer that closes a popover on a press anywhere else, which Electron's
    drag region and an iframe would swallow, and the popover's box. Both sit
    below the Details modal (80), so its buttons receive pointer events. */
-function StagePopover({ open, onOpenChange, trigger, label, className, align = 'start', sideOffset = 6, children }: {
+function StagePopover({ open, onOpenChange, trigger, label, className, align = 'start', sideOffset = 6, initialFocus, children }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   trigger: ReactElement;
@@ -388,6 +388,7 @@ function StagePopover({ open, onOpenChange, trigger, label, className, align = '
   /* Which edge of the trigger the popover lines up with. */
   align?: 'start' | 'end';
   sideOffset?: number;
+  initialFocus?: () => HTMLElement | null;
   children: ReactNode;
 }) {
   return <>
@@ -403,7 +404,7 @@ function StagePopover({ open, onOpenChange, trigger, label, className, align = '
       {/* Kept mounted, so an answer typed into a card survives a close. */}
       <Popover.Portal keepMounted>
         <Popover.Positioner side="bottom" align={align} sideOffset={sideOffset} style={{ zIndex: 79 }}>
-          <Popover.Popup className={'factory-popup factory-stage-row__popup ' + className} aria-label={label}>{children}</Popover.Popup>
+          <Popover.Popup className={'factory-popup factory-stage-row__popup ' + className} aria-label={label} initialFocus={initialFocus}>{children}</Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>
     </Popover.Root>
@@ -413,17 +414,24 @@ function StagePopover({ open, onOpenChange, trigger, label, className, align = '
 /* Answer, which opens the asked card under it, 8px below and lined up with
    its right edge, as WI-A3-Overview's CSS places it (`.apop`: right 0, top
    100% + 8px). */
-function AnswerPopover({ stage, open, onOpenChange, children }: {
+function AnswerPopover({ stage, wide, open, onOpenChange, children }: {
   stage: string;
+  /* A draft PR's card takes the wide popover, which opens from Answer's left
+     edge, so it stays off the side bar. */
+  wide: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   children: ReactNode;
 }) {
   const { t } = useTranslation('factoryInbox');
-  return <StagePopover open={open} onOpenChange={onOpenChange} label={t('stageRow.answersLabel', { stage })}
-    className="factory-stage-row__answers" align="end" sideOffset={8}
+  const answers = useRef<HTMLDivElement>(null);
+  /* The first control in a draft PR's card can be a link in its description,
+     below the fold, so the card itself takes the focus, as focusAsk gives it. */
+  const card = () => answers.current?.querySelector<HTMLElement>('[data-factory-ask]') ?? null;
+  return <StagePopover open={open} onOpenChange={onOpenChange} label={t('stageRow.answersLabel', { stage })} initialFocus={wide ? card : undefined}
+    className="factory-stage-row__answers" align={wide ? 'start' : 'end'} sideOffset={8}
     trigger={<Button size="sm" className="factory-stage-row__answer">{t('stageRow.answer')}<ChevronDown aria-hidden size={12} /></Button>}>
-    {children}
+    <div ref={answers} className="contents">{children}</div>
   </StagePopover>;
 }
 

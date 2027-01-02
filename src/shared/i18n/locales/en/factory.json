@@ -521,7 +521,11 @@
       "coordinator_restart": "Restart"
     },
     "draftPr": {
-      "question": "Push {head} and open a draft PR on {repo} into {base}?",
+      "question": "Open a draft PR on {repo}?",
+      "pushQuestion": "Push to {pr}?",
+      "keepsOwn": "The PR is already open, so it keeps its own title and description.",
+      "showWhole": "Show the whole description",
+      "showLess": "Show less",
       "mergesAfter": "Merges after {prs}",
       "tests": {
         "unreported": "No test run was reported.",

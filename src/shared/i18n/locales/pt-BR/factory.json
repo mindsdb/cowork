@@ -521,7 +521,11 @@
       "coordinator_restart": "Reinício"
     },
     "draftPr": {
-      "question": "Fazer push de {head} e abrir um PR em rascunho em {repo} para {base}?",
+      "question": "Abrir um PR em rascunho em {repo}?",
+      "pushQuestion": "Fazer push para {pr}?",
+      "keepsOwn": "O PR já está aberto, então mantém o próprio título e a própria descrição.",
+      "showWhole": "Mostrar a descrição completa",
+      "showLess": "Mostrar menos",
       "mergesAfter": "É mesclado depois de {prs}",
       "tests": {
         "unreported": "Nenhuma execução de testes foi relatada.",

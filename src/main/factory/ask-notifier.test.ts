@@ -277,13 +277,13 @@ describe('Factory ask notifications in desktop main', () => {
     /* The session's own name, which the Activity line never shows. */
     const named = (seq: number, asks: NotificationAsk[]) => ({ ...state(seq, asks),
       sessions: [{ session_id: 's', name: 'build-3f9a1c2e', work_item_id: 'w1', flow_agent: 'build' }] });
-    const draft = ask(1, { kind: 'reaches_people', summary: 'Push jdoe/ENG-123-login-flake and open a draft PR on mindsdb/cowork into staging?' });
+    const draft = ask(1, { kind: 'reaches_people', summary: 'Open a draft PR on mindsdb/cowork?' });
     const draftPr = { repo: 'mindsdb/cowork', head: 'jdoe/ENG-123-login-flake', base: 'staging', title: 'Fix the flaky login test',
       body: 'Waits for the cookie.', merge_after: [], agent: 'build' };
     d.notifier.onSnapshot(named(1, [draft]));
     d.notifier.onEvent(opened(draft, { grant: null, draft_pr: draftPr }));
     expect(d.banners[0].body).toBe('Build asks to push jdoe/ENG-123-login-flake and open a draft PR on mindsdb/cowork');
-    const review = ask(2, { kind: 'reaches_people', summary: 'Push jdoe/ENG-123-login-flake and open a draft PR on mindsdb/cowork into staging?' });
+    const review = ask(2, { kind: 'reaches_people', summary: 'Open a draft PR on mindsdb/cowork?' });
     d.advance(15_000);
     d.notifier.onSnapshot(named(2, [review]));
     /* The tool's own ask carries its grant, and the Depends-On lines after the body. */

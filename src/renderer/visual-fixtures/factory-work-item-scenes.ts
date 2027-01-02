@@ -43,9 +43,24 @@ import type { FindingsSyncState } from '../../shared/factory-contract';
    other wi-start- scenes start Build on a work item whose repositories can
    still change: three of the Project's 17, none before Plan's sign-off, and
    one with a 60-character name. */
-const FLAKY_SCENES = ['wi-design-stop', 'wi-long-steps', 'wi-working', 'wi-asks', 'wi-handoff', 'wi-handoff-warning', 'wi-handoff-long', 'wi-stopped',
+const FLAKY_SCENES = ['wi-design-stop', 'wi-long-steps', 'wi-working', 'wi-asks', 'wi-draft-pr', 'wi-draft-pr-push', 'wi-handoff', 'wi-handoff-warning', 'wi-handoff-long', 'wi-stopped',
   'wi-no-terminal', 'wi-no-terminal-handoff', 'wi-no-terminal-handoff-long', 'wi-no-terminal-next-long', 'wi-anton', 'wi-anton-build', 'wi-sent-back',
   'wi-signed-off', 'wi-review-sign-off', 'wi-start-build', 'wi-start-repositories', 'wi-start-no-repository', 'wi-start-long-repository'] as const;
+/* The D-DraftPR boards' description, longer than the ten lines the card shows. */
+const DRAFT_PR_BODY = `## What changes
+The sync job tries a failed call again, up to **three times**, with a longer wait each time. The status line shows each try’s number and its wait.
+- **Waits:** 1, 2 and 4 seconds, so a nightly run loses 7 seconds at most.
+- **Timeout:** each try keeps the API client’s own timeout.
+- **Giving up:** the status line shows the last error, and the job ends as failed.
+- **Logs:** one line for each try.
+
+## Where the tries come from
+The status line reads them from the server’s [sync attempts field](https://github.com/example/sync-service/pull/418).
+
+## Tests
+- A run with no retry.
+- A run that retried twice, then finished.
+- A run that gave up after \`tries: 3\`.`;
 type FlakySceneName = (typeof FLAKY_SCENES)[number];
 
 export const SCENES = ['start', 'wi-starting', 'plan-handoff', 'draft', 'more', 'due', 'account', 'activity', 'project', 'rerun', 'close', 'findings', 'library',
@@ -1250,6 +1265,14 @@ function flakyScene(name: FlakySceneName, options: SceneOptions = {}): Scene {
     questions: [{ text: 'Retry the login test 3 or 5 times in CI?', multi_select: false, is_other: true, options: [
       { label: '3', description: 'As other CI tests do' }, { label: '5', description: 'Hides more flakes' }] }],
   });
+  const draftPr = ask('build-draft-pr', {
+    kind: 'reaches_people', source: 'mcp', harness: 'claude_code', session_id: flakyBuild.session_id, work_item_id: flaky.id, agent_name: 'Build',
+    opened_at: tue(11, 0), opened_seq: 15, answerable_in: ['inbox'], expires_at: tue(11, 11), expiry_effect: 'no_answer',
+    summary: name === 'wi-draft-pr-push' ? 'Push to mindsdb/cowork#455?' : 'Open a draft PR on mindsdb/cowork?',
+    draft_pr: { repo: 'mindsdb/cowork', head: 'feat/add-retry-sync-job', base: 'staging', title: 'Add retry to the sync job', body: DRAFT_PR_BODY,
+      agent: 'build', test_result: { status: 'passed' }, merge_after: name === 'wi-draft-pr-push' ? [] : ['mindsdb/cowork-server#418'],
+      ...(name === 'wi-draft-pr-push' && { open_pr: 455 }) },
+  });
   const signOff = ask('build-sign-off', {
     kind: 'sign_off', source: 'sidecar', session_id: flakyBuild.session_id, work_item_id: flaky.id, agent_name: 'Build',
     handoff: { kind: 'sign_off', flow_agent: 'build', report_written: true }, answerable_in: ['inbox'], opened_at: tue(11, 0), opened_seq: 15,
@@ -1292,8 +1315,10 @@ function flakyScene(name: FlakySceneName, options: SceneOptions = {}): Scene {
     }
     case 'wi-working': break;
     case 'wi-asks':
+    case 'wi-draft-pr':
+    case 'wi-draft-pr-push':
       agents = [needsYou, flakyPlan];
-      asks = [question];
+      asks = [name === 'wi-asks' ? question : draftPr];
       terminal = flakyTerminal('asks');
       break;
     /* Plan at its sign-off, before Build starts, as WI-A5-HandOff draws it:
@@ -1549,6 +1574,8 @@ export function sceneOf(name: SceneName, options: SceneOptions = {}): Scene {
     case 'wi-long-steps':
     case 'wi-working':
     case 'wi-asks':
+    case 'wi-draft-pr':
+    case 'wi-draft-pr-push':
     case 'wi-handoff':
     case 'wi-handoff-warning':
     case 'wi-handoff-long':

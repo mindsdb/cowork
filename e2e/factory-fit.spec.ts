@@ -963,7 +963,7 @@ for (const { popup, fixes, kept, below, picksWrap } of [
    line at one height, inside the row, at a narrow pane's width and at a
    wide one's, also with the longer words of another language. At 300px, the
    narrowest, the longest languages' primaries may end in an ellipsis. */
-for (const layout of ['rows', 'cards'] as const) for (const [width, languages] of [[300, ['es', 'it']], [400, ['en', 'de']], [860, ['en', 'de']]] as const) for (const language of languages) {
+for (const layout of ['rows', 'cards'] as const) for (const [width, languages] of [[300, ['es', 'it']], [400, ['en', 'de']], [470, ['de', 'fr']], [860, ['en', 'de']]] as const) for (const language of languages) {
   test(`every ask's buttons keep one line and one height as ${layout} in a ${width}px pane, in ${language}`, async ({ page }) => {
     await page.addInitScript(lang => localStorage.setItem('cowork.language', lang), language);
     await open(page, `button-rows&layout=${layout}`, width);

@@ -521,7 +521,11 @@
       "coordinator_restart": "重启"
     },
     "draftPr": {
-      "question": "推送 {head} 并在 {repo} 上创建合并到 {base} 的草稿 PR？",
+      "question": "在 {repo} 上创建草稿 PR？",
+      "pushQuestion": "推送到 {pr}？",
+      "keepsOwn": "该 PR 已打开，因此会保留自己的标题和描述。",
+      "showWhole": "显示完整描述",
+      "showLess": "收起",
       "mergesAfter": "在 {prs} 之后合并",
       "tests": {
         "unreported": "未收到测试运行报告。",
