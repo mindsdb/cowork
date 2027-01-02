@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -389,6 +391,46 @@ describe('AskUserCard', () => {
     expect(container.querySelector('canvas')).toBeNull();
     expect(screen.queryByText(/side panel/i)).toBeNull();
     expect(screen.queryByText(/Form spec did not parse/i)).toBeNull();
+  });
+
+  describe('fenced text', () => {
+    const MESSAGE = 'The cart drops an item when two tabs save at once. '.repeat(12).trim();
+    const prompt = `**Allow this browser step?**\n\nIt may send the text in \`textbox "Add a comment"\`:\n\n\`\`\`\n${MESSAGE}\nSecond line\n\`\`\``;
+    const approval = [{ value: 'approve', label: 'Allow', detail: '' }, { value: 'cancel', label: "Don't allow", detail: '' }];
+    let style;
+    beforeEach(() => {
+      style = document.createElement('style');
+      style.textContent = readFileSync(resolve(__dirname, '../styles/globals.css'), 'utf8');
+      document.head.appendChild(style);
+    });
+    afterEach(() => style.remove());
+    const fence = (container) => {
+      const pre = container.querySelector('pre.anton-code-block-pre');
+      expect(pre).toHaveTextContent(MESSAGE);
+      return getComputedStyle(pre);
+    };
+
+    const inFactory = (container) => {
+      container.classList.add('factory-chat');
+      return fence(container);
+    };
+
+    it("wraps on a Factory agent's approval, so a long message reads with no sideways scrolling", () => {
+      const { container } = renderCard({ prompt, options: approval, allow_custom: false });
+      expect(inFactory(container).whiteSpace).toBe('pre-wrap');
+      expect(inFactory(container).overflowWrap).toBe('anywhere');
+    });
+
+    it("keeps its lines on a Factory agent's question", () => {
+      const { container } = renderCard({ prompt });
+      expect(inFactory(container).whiteSpace).toBe('pre');
+    });
+
+    it('keeps its lines on an approval in any other chat', () => {
+      const { container } = renderCard({ prompt, options: approval, allow_custom: false });
+      expect(fence(container).whiteSpace).toBe('pre');
+      expect(fence(container).overflowWrap).not.toBe('anywhere');
+    });
   });
 
   describe('a code line wider than the card', () => {

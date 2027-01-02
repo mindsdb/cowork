@@ -198,6 +198,7 @@ describe('inspect requests', () => {
     expect(parseInspectRequest({ x: 412, y: 230, coords: 'screenshot' })).toEqual({
       ok: true, value: { target: { x: 412, y: 230 }, coords: 'screenshot' },
     });
+    expect(parseInspectRequest({ element: 57, levels: 20 })).toEqual({ ok: true, value: { target: { element: 57 }, coords: 'page', levels: 20 } });
   });
 
   it.each([
@@ -205,6 +206,8 @@ describe('inspect requests', () => {
     [{ element: 57, x: 1, y: 2 }, 'both targets'],
     [{ element: 0 }, 'id 0'],
     [{ element: '57' }, 'a string id'],
+    [{ element: 57, levels: 0 }, 'no levels'],
+    [{ element: 57, levels: '20' }, 'a string of levels'],
     [{ x: 1 }, 'half a point'],
     [{ x: -1, y: 2 }, 'a negative point'],
     [{ element: 1, coords: 'window' }, 'unknown coords'],

@@ -280,8 +280,8 @@ export function libraryFolderOverlapText(overlap: LibraryFolderOverlap, t: Trans
 }
 
 /* Auto's two refusals of a go, which name Claude by default and Anton for
-   an Anton go: an Anton writer whose write approval doesn't card every
-   write, and Anton on the person's own provider key (auto_needs_click and
+   an Anton go: an Anton that may not ask before a write outside Cowork,
+   and Anton on the person's own provider key (auto_needs_click and
    auto_may_start in cowork-server's cowork/factory/go_records.py). */
 const ANTON_AUTO_REFUSALS: Partial<Record<GoRefusal, string>> = {
   go_auto_skips_asks: 'launch.refusals.goAutoSkipsAsksAnton',
@@ -363,11 +363,10 @@ function antonRefusalText(refusal: AntonTooOld, t: Translate): { title: string; 
       return { title: t('launch.refusals.antonNotInstalled'), body: t('launch.refusals.antonUpdate', { required }) };
     case 'too_old':
       return { title: t('launch.refusals.antonTooOld', { installed: refusal.installed }), body: t('launch.refusals.antonUpdate', { required }) };
+    /* At or above the required version, so naming that version would tell the
+       user to install what they have. */
     case 'missing_support':
-      return {
-        title: t('launch.refusals.antonMissingSupport', { installed: refusal.installed }),
-        body: t('launch.refusals.antonInstallSupported', { required }),
-      };
+      return { title: t('launch.refusals.antonTooOld', { installed: refusal.installed }), body: t('launch.refusals.anton_too_old') };
   }
 }
 

@@ -619,7 +619,7 @@ export class ElectronTab implements TabView {
         throw new BridgeError('bad_request', `the point (${x}, ${y}) is outside the page's view`);
       }
     }
-    const result = await this.inWorld<InspectResult>({ kind: 'inspect', target, maxChars: FRAGMENT_CHARS, maxLevels: FRAGMENT_LEVELS });
+    const result = await this.inWorld<InspectResult>({ kind: 'inspect', target, maxChars: FRAGMENT_CHARS, maxLevels: request.levels ?? FRAGMENT_LEVELS });
     if (!result.ok) {
       if ('element' in request.target) throw new BridgeError('stale_element', `element ${request.target.element} is no longer on the page`);
       throw new BridgeError('bad_request', 'nothing on the page is at that point');

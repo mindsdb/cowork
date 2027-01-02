@@ -194,14 +194,14 @@ describe("a next-agent ask's proposal", () => {
 /* A coordinator's proposal of a later agent starts through its work item's
    open hand-off to the same agent, which names that agent in its proposal. */
 /* Anton's write approval on a next-agent ask, as cowork-server's
-   AntonWriteApproval dumps it. Auto starts an Anton writer only while it
-   holds every write: on, with every write it can't check carded too. */
+   AntonWriteApproval dumps it. Auto starts an Anton agent only while each of
+   its writes outside Cowork waits on a card. */
 describe("a next-agent ask's Anton write approval", () => {
   it.each([
     ['on, carding every write', { on: true, unchecked: 'all' }, null],
     ['off', { on: false, unchecked: 'all' }, 'off'],
-    ['on, with its own unchecked writes uncarded', { on: true, unchecked: 'own' }, 'unchecked'],
-    ['on, with every unchecked write uncarded', { on: true, unchecked: 'off' }, 'unchecked'],
+    ['on, with its own unchecked writes uncarded', { on: true, unchecked: 'own' }, 'unread'],
+    ['on, with every unchecked write uncarded', { on: true, unchecked: 'off' }, 'unread'],
     ['on, in an Anton without the unchecked setting', { on: true, unchecked: null }, 'unread'],
   ] as const)('reads an approval that is %s, and says what keeps Auto from an Anton writer', (_label, value, gap) => {
     expect(parseAntonWriteApproval(value)).toEqual(value);

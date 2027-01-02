@@ -16,6 +16,7 @@ import {
 import { host } from '../../platform/host';
 import { saveApproveSteps, useBrowserPrefs } from '../lib/browserPrefs';
 import { parseBrowserStepPrompt, typedTextHasMarks, typedTextShown } from '../lib/browserStepPrompt';
+import { isApprovalCard } from '../lib/voice/callNeeds';
 import BrowserStepPills from './BrowserStepPills';
 import { Switch } from './ui/Switch';
 import { MarkdownContent, MarkdownPlainText } from './markdown/MarkdownContent';
@@ -329,10 +330,15 @@ export default function AskUserCard({ step, conversationId, onAnswered, onAnswer
       receipt={receipt}
     >
       {/* Only paragraphs reset their outer margins in the markdown sizes;
-          drop them for a leading heading or trailing list in the card. */}
+          drop them for a leading heading or trailing list in the card. A
+          Factory agent's approval wraps its fenced text (.approval-text in
+          globals.css). */}
       <div
         id={promptId}
-        className="mb-2 text-ink [&>.markdown-content>:first-child]:mt-0 [&>.markdown-content>:last-child]:mb-0"
+        className={cn(
+          'mb-2 text-ink [&>.markdown-content>:first-child]:mt-0 [&>.markdown-content>:last-child]:mb-0',
+          isApprovalCard(q) && 'approval-text',
+        )}
       >
         {promptBody}
       </div>

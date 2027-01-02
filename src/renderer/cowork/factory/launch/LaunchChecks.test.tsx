@@ -244,9 +244,11 @@ describe('LaunchRefusalNote', () => {
       title: 'Anton 2.1 is too old for Factory', body: 'Factory needs Anton 2.2 or newer. Update it in Settings › Backend, then try again.' },
     { refusal: { code: 'anton_too_old', problem: 'not_installed', required: '2.2' },
       title: 'Anton isn’t installed in Cowork’s service', body: 'Factory needs Anton 2.2 or newer. Update it in Settings › Backend, then try again.' },
-    /* At or above the required version, without the support Factory needs. */
+    /* At or above the required version, without what Factory needs, such as
+       asking before each write outside Cowork. */
     { refusal: { code: 'anton_too_old', problem: 'missing_support', installed: '2.3', required: '2.2' },
-      title: 'Anton 2.3 doesn’t have the worktree support Factory needs', body: 'Install 2.2 or a later build that has it.' },
+      title: 'Anton 2.3 is too old for Factory',
+      body: 'The Anton in Cowork’s service can’t run Factory agents. Update it in Settings › Backend, then try again.' },
   ])('says what is wrong for $refusal.problem and opens Backend settings from the refusal', async ({ refusal, title, body }) => {
     openBackendSettings.mockClear();
     render(<LaunchRefusalNote agent="Build" harness="anton" refusal={refusal} />);
@@ -338,11 +340,11 @@ describe('LaunchRefusalNote', () => {
     expect(screen.getByRole('alert').textContent).not.toMatch(/launch\.(checks|refusals|failed)\.|\{\w+\}/);
   });
 
-  /* Auto's two refusals of a go name Anton on an Anton go: an Anton writer
-     whose write approval doesn't card every write, and Anton on the
+  /* Auto's two refusals of a go name Anton on an Anton go: an Anton
+     that may not ask before a write outside Cowork, and Anton on the
      person's own provider key. Any other go keeps Claude's words. */
   it.each([
-    ['go_auto_skips_asks', 'anton', 'Auto can’t start Build on Anton until Anton’s write approval holds every write for a card in the Inbox.'],
+    ['go_auto_skips_asks', 'anton', 'Auto can’t start Build on Anton until Anton asks before each write outside Cowork.'],
     ['go_auto_skips_asks', 'claude_code', 'Auto can’t start Claude on MindsHub until Cowork can confirm this project’s settings allow Inbox asks.'],
     ['go_auto_own_login', 'anton', "Anton currently runs outside MindsHub. Click Start to launch Build."],
     ['go_auto_own_login', 'claude_code', "Auto doesn't start an agent on your own Claude sign-in. Click Start to launch Build."],
@@ -353,7 +355,7 @@ describe('LaunchRefusalNote', () => {
 
   it('keeps the words of every other go refusal on an Anton go', () => {
     render(<LaunchRefusalNote agent="Build" harness="anton" refusal={{ code: 'go_refused', go: 'go_used' }} />);
-    expect(screen.getByRole('alert').textContent).not.toMatch(/Anton’s write approval|provider key/);
+    expect(screen.getByRole('alert').textContent).not.toMatch(/until Anton asks|provider key/);
   });
 
   it('opens the Skills library from a dependency cycle and shows the chain to fix', async () => {

@@ -248,7 +248,7 @@ A harness is the agent program that runs the work, and who pays for it:
 - **Claude · MindsHub** runs Claude Code on your MindsHub credits.
 - **Codex · MindsHub** runs Codex on MindsHub's models and your MindsHub credits, with nothing to install. PR review, Tests and Dependency update ship on it.
 - **Codex · your sign-in** runs your own Codex, on your ChatGPT plan or key.
-- **Anton** runs MindsHub's own agent. General ships on it.
+- **Anton** runs MindsHub's own agent. General ships on it. It asks before each write outside Cowork that it can recognize, such as a message it sends, and not before a change to your project's files. A few writes go out with no card, such as a `git push`, or one from a program Anton doesn't know that has a sign-in of its own. Anton's [write check](https://github.com/mindsdb/anton/blob/main/docs/docs/developer/write-check.md#what-it-cant-hold) lists what it can't hold. When nobody answers a card within five minutes, Anton doesn't make the write. **More time** on the card gives you five more. In **Auto** too, you start each Anton agent yourself and answer its cards.
 
 **Manual** needs you at every ask. **Auto** answers the asks it can for agents that run on MindsHub: Build, Debug and Review plans and sign-offs, the next agent's start, and a question that comes with a suggested answer. In the Inbox, Auto never answers Plan's sign-off or a command ask, and never answers for an agent on your own sign-in. On any sign-in, each Claude Code agent of an Auto work item also starts in Claude Code's auto mode, which decides the asks it can, so a command it approves runs without reaching the Inbox. Anything that reaches other people, such as a pull request, always needs you.
 

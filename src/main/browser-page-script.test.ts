@@ -388,6 +388,289 @@ describe('the isolated-world page read', () => {
     expect(named('From')?.chosen).toEqual(['Amsterdam (AMS)']);
   });
 
+  describe('what vouches that a step changes nothing', () => {
+    const factsOf = (html: string) => {
+      document.body.innerHTML = html;
+      layout();
+      const page = snapshot(freshWorld());
+      expect(problems(pageShape, pageAnswer(page, []))).toEqual([]);
+      const [first] = page.elements;
+      return { href: first.href, opens: first.opens, in_form: first.in_form };
+    };
+    const withBase = (href: string, check: () => void) => {
+      const base = document.createElement('base');
+      base.href = href;
+      document.head.appendChild(base);
+      try {
+        check();
+      } finally {
+        base.remove();
+      }
+    };
+    const NOTHING = { href: undefined, opens: undefined, in_form: undefined };
+    const here = () => window.location.href.split('#')[0];
+
+    it.each([
+      ['<a data-box href="/pull/7">Commits</a>', '/pull/7'],
+      ['<a data-box href="https://code.example.test/a?b=1#c">Commits</a>', 'https://code.example.test/a?b=1#c'],
+      ['<a data-box href="?page=2">Next</a>', '?page=2'],
+      ['<a data-box href="/pull/7" data-hx-get="/x" class="btn">Commits</a>', '/pull/7'],
+      // Preloading, a tooltip, an event that isn't a press, a GET named as one.
+      ['<a data-box href="/pull/7" wire:navigate onmouseenter="warm()" @mouseenter="warm()">Commits</a>', '/pull/7'],
+      ['<a data-box href="/pull/7" data-action="mouseenter->tooltip#show focus:hover-card#open">Commits</a>', '/pull/7'],
+      ['<a data-box href="/pull/7" jsaction="mouseover:hint;focus:hint">Commits</a>', '/pull/7'],
+      ['<a data-box href="/pull/7" up-method="get">Commits</a>', '/pull/7'],
+      ['<a data-box href="/pull/7"><img src="/ada.png" alt="Ada" onerror="this.remove()"> <span tabindex="0" title="Two">2</span></a>', '/pull/7'],
+      ['<a data-box href="/pull/7">Commits<input type="hidden" value="7"></a>', '/pull/7'],
+    ])('gives a plain link its address: %s', (html, href) => {
+      expect(factsOf(html)).toEqual({ ...NOTHING, href: new URL(href, document.baseURI).href });
+    });
+
+    it.each([
+      '<a data-box href="#">Reply</a>',
+      '<a data-box href="#comment">Reply</a>',
+      '<a data-box href="">Reload</a>',
+      '<a data-box href="javascript:void(0)">Reply</a>',
+      '<a data-box href="mailto:ada@example.test">Write</a>',
+      '<a data-box href="https://">Broken</a>',
+      '<a data-box href="/x" onclick="save()">Save</a>',
+      '<a data-box href="/x" data-method="delete">Delete</a>',
+      '<a data-box href="/x" data-turbo-method="post">Star</a>',
+      '<a data-box href="/x" hx-post="/star">Star</a>',
+      '<a data-box href="/x" data-hx-delete="/star">Unstar</a>',
+      '<a data-box href="/x" role="button">Save</a>',
+      '<a data-box href="/x" onmousedown="save()">Save</a>',
+      '<a data-box href="/x" onmouseup="save()">Save</a>',
+      '<a data-box href="/x" onpointerdown="save()">Save</a>',
+      '<a data-box href="/x" onpointerup="save()">Save</a>',
+      '<a data-box href="/x" ontouchstart="save()">Save</a>',
+      '<a data-box href="/x" ontouchend="save()">Save</a>',
+      '<a data-box href="/x" @click="save()">Save</a>',
+      '<a data-box href="/x" @click.prevent="save()">Save</a>',
+      '<a data-box href="/x" x-on:click.prevent.once="save()">Save</a>',
+      '<a data-box href="/x" v-on:click="save()">Save</a>',
+      '<a data-box href="/x" wire:click.prevent="save">Save</a>',
+      '<a data-box href="/x" ng-click="save()">Save</a>',
+      '<a data-box href="/x" data-ng-click="save()">Save</a>',
+      '<a data-box href="/x" phx-click="save">Save</a>',
+      '<a data-box href="/x" hx-on:click="save()">Save</a>',
+      '<a data-box href="/x" up-method="post">Star</a>',
+      '<a data-box href="/x" data-action="click->ticket#archive">Archive</a>',
+      '<a data-box href="/x" data-action="mouseenter->tooltip#show ticket#archive:prevent">Archive</a>',
+      '<a data-box href="/x" data-action="click:ticket-row#archive">Archive</a>',
+      '<a data-box href="/x" data-action="archive">Archive</a>',
+      '<a data-box href="/x" jsaction="mouseover:hint; click:archive">Archive</a>',
+      '<a data-box href="/x" jsaction="archive">Archive</a>',
+      '<a data-box href="/x" data-confirm="Are you sure?">Cancel</a>',
+      '<a data-box href="/x" data-turbo-confirm="Are you sure?">Cancel</a>',
+      '<a data-box href="/x" hx-confirm="Are you sure?">Cancel</a>',
+      '<a data-box href="/x">Oak chair <button>Add to cart</button></a>',
+      '<a data-box href="/x"><span role="button">Like</span></a>',
+      '<a data-box href="/x"><span role="switch">Follow</span></a>',
+      '<a data-box href="/x"><span role="menuitem">Archive</span></a>',
+      '<a data-box href="/x">Fix the cart <input type="checkbox"></a>',
+      '<a data-box href="/x">Status <select><option>Open</option></select></a>',
+      '<a data-box href="/x">Reply <textarea></textarea></a>',
+      '<a data-box href="/x">A post <span onclick="like()">Like</span></a>',
+      '<span data-box role="link" href="/x" tabindex="0">Save</span>',
+      '<button data-box>Save</button>',
+    ])('gives no address for %s', (html) => {
+      expect(factsOf(html)).toEqual(NOTHING);
+    });
+
+    it('gives no address for the page\'s own address', () => {
+      expect(factsOf(`<a data-box href="${here()}">Here</a>`)).toEqual(NOTHING);
+      expect(factsOf(`<a data-box href="${here()}#top">Here</a>`)).toEqual(NOTHING);
+    });
+
+    it('gives no address within a page opened at one of its own sections', () => {
+      window.location.hash = 'files';
+      try {
+        expect(factsOf('<a data-box href="#top">Top</a>')).toEqual(NOTHING);
+      } finally {
+        window.location.hash = '';
+      }
+    });
+
+    it('reads a link against the page\'s base address, as a click does', () => {
+      withBase('https://docs.example.test/guide/', () => {
+        expect(factsOf('<a data-box href="setup">Setup</a>')).toEqual({ ...NOTHING, href: 'https://docs.example.test/guide/setup' });
+      });
+    });
+
+    it.each([
+      '<a data-box href="#">Merge</a>',
+      '<a data-box href=" #comment">Reply</a>',
+      '<a data-box href="">Delete ticket</a>',
+      '<a data-box role="link" tabindex="0">Archive</a>',
+    ])('gives no address for a button drawn as a link on a page with a base address: %s', (html) => {
+      withBase('https://docs.example.test/', () => expect(factsOf(html)).toEqual(NOTHING));
+    });
+
+    it('reads a link with a long data-action in one pass over it', () => {
+      const started = performance.now();
+      expect(factsOf(`<a data-box href="/x" data-action="${'a:'.repeat(100_000)}">Archive</a>`)).toEqual(NOTHING);
+      expect(performance.now() - started).toBeLessThan(2_000);
+    });
+
+    it('gives no address for a link around a web component\'s own button', () => {
+      document.body.innerHTML = '<a data-box href="/x">Fix the cart <star-button></star-button></a>';
+      document.querySelector('star-button')!.attachShadow({ mode: 'open' }).innerHTML = '<button>Star</button>';
+      layout();
+      expect(snapshot(freshWorld()).elements[0]).not.toHaveProperty('href');
+    });
+
+    it.each([
+      '<button data-box aria-haspopup="menu">More</button>',
+      '<button data-box aria-haspopup="true">More</button>',
+      '<button data-box aria-expanded="false">Checks</button>',
+      '<button data-box aria-expanded="true">Checks</button>',
+      '<details open><summary data-box>Details</summary></details>',
+    ])('marks an opener: %s', (html) => {
+      expect(factsOf(html)).toEqual({ ...NOTHING, opens: true });
+    });
+
+    it.each([
+      '<button data-box>More</button>',
+      '<button data-box aria-haspopup="false">Save</button>',
+      '<button data-box aria-haspopup="">Save</button>',
+      '<button data-box aria-expanded="undefined">Save</button>',
+      '<button data-box aria-controls="menu">Save</button>',
+    ])('marks no opener: %s', (html) => {
+      expect(factsOf(html)).toEqual(NOTHING);
+    });
+
+    it.each([
+      '<form><textarea data-box aria-label="Body"></textarea><button>Comment</button></form>',
+      '<form><input data-box aria-label="Title"><input type="submit" value="Save"></form>',
+      '<form><input data-box aria-label="Title"><input type="image" alt="Save"></form>',
+      '<input data-box aria-label="Title" form="issue"><form id="issue"><button type="submit" disabled>Create</button></form>',
+      '<form id="issue"><input data-box aria-label="Title"></form><button form="issue">Create</button>',
+      // A field takes a form's own names, which must not fail the read or hide the button.
+      '<form><input data-box name="querySelectorAll" aria-label="Title"><input name="elements"><button>Save</button></form>',
+    ])('marks a field whose form has a submit button: %s', (html) => {
+      expect(factsOf(html)).toEqual({ ...NOTHING, in_form: true });
+    });
+
+    it.each([
+      '<textarea data-box aria-label="Body"></textarea><button>Comment</button>',
+      '<form><textarea data-box aria-label="Body"></textarea></form>',
+      '<form><textarea data-box aria-label="Body"></textarea><button type="button">Comment</button><button type="reset">Clear</button></form>',
+      '<form><textarea data-box aria-label="Body"></textarea></form><form><button>Search</button></form>',
+      '<form><div data-box contenteditable aria-label="Body"></div><button>Comment</button></form>',
+      '<form><input data-box type="checkbox" aria-label="Agree"><button>Save</button></form>',
+      '<form><select data-box aria-label="Status"><option>Open</option></select><button>Save</button></form>',
+    ])('marks no other field: %s', (html) => {
+      expect(factsOf(html).in_form).toBeUndefined();
+    });
+
+    const searchesIn = (html: string) => {
+      document.body.innerHTML = html;
+      layout();
+      const page = snapshot(freshWorld());
+      expect(problems(pageShape, pageAnswer(page, []))).toEqual([]);
+      return page.elements[0].searches;
+    };
+
+    it.each([
+      '<form action="/find"><input data-box type="search" aria-label="Orders"></form>',
+      '<form action="/find"><input data-box role="searchbox" aria-label="Orders"></form>',
+      '<form action="/find"><input data-box type="search" role="combobox" aria-label="Orders"></form>',
+      '<form action="https://find.example.test/"><input data-box name="q" placeholder="Search orders"><button>Go</button></form>',
+      '<form method="GET"><input data-box type="search" aria-label="Orders"></form>',
+      '<form method="get"><input data-box type="search" aria-label="Orders"><button formmethod="get">Go</button></form>',
+      '<input data-box type="search" aria-label="Orders" form="find"><form id="find" action="/find"></form>',
+      '<form role="search"><input data-box aria-label="Orders"></form>',
+      '<form role="search" action="/find"><textarea data-box role="combobox" aria-label="Orders"></textarea></form>',
+      '<div role="search"><form><input data-box aria-label="Orders"><button>Go</button></form></div>',
+      '<div role="search"><input data-box aria-label="Orders"></div>',
+      '<search><input data-box aria-label="Orders"></search>',
+      // A form's own field names, which must not hide what it sends.
+      '<form action="/find"><input data-box type="search" aria-label="Orders"><input name="method"><input name="action"></form>',
+    ])('marks a field where Enter only searches: %s', (html) => {
+      expect(searchesIn(html)).toBe(true);
+    });
+
+    it.each([
+      // A settings form, a member picker and a script's form, whatever the field is called.
+      '<form method="post" action="/settings"><input data-box aria-label="Search description"><button>Save</button></form>',
+      '<form method="post" action="/settings"><input data-box type="search" aria-label="Orders"></form>',
+      '<form method="dialog"><input data-box type="search" aria-label="Orders"></form>',
+      '<form><input data-box type="search" aria-label="Orders"><button>Save</button></form>',
+      '<form action="#"><input data-box type="search" aria-label="Orders"></form>',
+      '<form action="javascript:void(0)"><input data-box type="search" aria-label="Orders"></form>',
+      '<input data-box role="combobox" placeholder="Search members">',
+      '<input data-box type="search" aria-label="Orders">',
+      // A form that sends a GET, and a field that isn't a search field.
+      '<form action="/invite"><input data-box aria-label="Email"></form>',
+      '<form action="/invite"><input data-box aria-label="Searchable title"></form>',
+      '<form action="/invite"><select data-box aria-label="Search in"><option>All</option></select></form>',
+      '<form action="/invite"><input data-box type="search" autocomplete="one-time-code" aria-label="Search code"></form>',
+      // A search landmark whose form writes, or that sits inside another form.
+      '<form role="search" method="post"><input data-box aria-label="Orders"></form>',
+      '<div role="search"><form method="dialog"><input data-box aria-label="Orders"></form></div>',
+      '<form><div role="search"><input data-box aria-label="Orders"></div><button>Save</button></form>',
+      '<div role="search" hx-post="/save"><input data-box aria-label="Orders"></div>',
+      // A write marked on the field, around it, on its form or on the form's button.
+      '<form action="/find"><input data-box type="search" hx-post="/save" aria-label="Orders"></form>',
+      '<form action="/find"><p data-hx-put="/save"><input data-box type="search" aria-label="Orders"></p></form>',
+      '<form action="/find" hx-patch="/save"><input data-box type="search" aria-label="Orders"></form>',
+      '<form action="/find" data-turbo-method="delete"><input data-box type="search" aria-label="Orders"></form>',
+      '<form action="/find"><input data-box type="search" aria-label="Orders"><button formmethod="post">Save</button></form>',
+      '<form action="/find"><input data-box type="search" aria-label="Orders"><button hx-post="/save">Save</button></form>',
+      '<form action="/find"><input data-box type="search" aria-label="Orders"><button formmethod="post">Save</button><button>Go</button></form>',
+      '<input data-box type="search" aria-label="Orders" form="find"><form id="find" action="/find" data-method="post"></form>',
+    ])('marks no search in %s', (html) => {
+      expect(searchesIn(html)).toBeUndefined();
+    });
+
+    it('gives the controls of a form with a submit button one number, in the order of the forms', () => {
+      const formsIn = (html: string) => {
+        document.body.innerHTML = html;
+        placeAll();
+        const page = snapshot(freshWorld());
+        expect(problems(pageShape, pageAnswer(page, []))).toEqual([]);
+        return Object.fromEntries(page.elements.map((e) => [e.name, e.form]));
+      };
+      expect(formsIn(`
+        <input aria-label="Before" form="second">
+        <form><input aria-label="No button"></form>
+        <form>
+          <input aria-label="Title"><input type="password" aria-label="Password"><select aria-label="Status"><option>Open</option></select>
+          <input type="checkbox" aria-label="Notify"><input type="radio" aria-label="Public"><input type="range" aria-label="Weight">
+          <span role="switch" aria-label="Pin"></span><button type="button">Preview</button><a href="/x">Help</a><button>Create</button>
+        </form>
+        <input aria-label="Outside"><button>Loose</button>
+        <form id="second"><input type="checkbox" aria-label="Agree"></form>
+        <input type="submit" value="Refund" form="second">`)).toEqual({
+        Before: 2, 'No button': undefined,
+        Title: 1, Password: 1, Status: 1, Notify: 1, Public: 1, Weight: 1, Pin: 1, Preview: undefined, Help: undefined, Create: 1,
+        Outside: undefined, Loose: undefined, Agree: 2, Refund: 2,
+      });
+    });
+
+    it('looks the submit buttons up once for a page with many fields', () => {
+      const buttonsRead = (fields: number) => {
+        document.body.innerHTML = `<form>${'<input aria-label="Title">'.repeat(fields)}<button>Save</button></form>`;
+        placeAll();
+        const button = document.querySelector('button')!;
+        let reads = 0;
+        Object.defineProperty(button, 'form', { configurable: true, get() { reads += 1; return document.querySelector('form'); } });
+        expect(snapshot(freshWorld()).elements.filter((e) => e.in_form)).toHaveLength(fields);
+        return reads;
+      };
+      expect(buttonsRead(60)).toBe(buttonsRead(2));
+    });
+
+    it('finds the submit button beside a field in an open shadow root', () => {
+      document.body.innerHTML = '<div id="host"></div>';
+      const root = document.getElementById('host')!.attachShadow({ mode: 'open' });
+      root.innerHTML = '<form><input aria-label="Title"><button>Save</button></form>';
+      for (const el of Array.from(root.querySelectorAll('input, button'))) place(el, 10, 10, 50, 20);
+      expect(snapshot(freshWorld()).elements.map((e) => e.in_form)).toEqual([true, undefined]);
+    });
+  });
+
   it('reads an ordinary field up to 200 characters', () => {
     document.body.innerHTML = `<textarea data-box aria-label="Note">${'n'.repeat(450)}</textarea><div data-box contenteditable aria-label="Editor">${'e'.repeat(450)}</div>`;
     layout();
@@ -1613,6 +1896,45 @@ describe('covered elements', () => {
   const byId = (id: string) => document.getElementById(id)!;
   const entry = (page: RawSnapshot, name: string) => page.elements.find((e) => e.name === name)!;
   const boxed = (page: RawSnapshot, name: string) => page.boxes.some((b) => b.id === entry(page, name).id);
+
+  /* In a browser a form's field takes the place of the form's own member of
+     that name. happy-dom keeps the member, so the test puts the field there. */
+  const shadowOnForm = (name: string) => {
+    const form = document.querySelector('form')!;
+    Object.defineProperty(form, name, { configurable: true, value: form.querySelector(`[name="${name}"]`) });
+  };
+
+  it.each([
+    ['around the other fields', '<form action="/find"><div><input data-box type="search" aria-label="Zip code"></div>#</form>'],
+    ['right above the other fields', '<form action="/find"><input data-box type="search" aria-label="Zip code">#</form>'],
+    ['above a check box its label draws', '<form action="/find"><div><input data-box type="search" aria-label="Zip code"></div><input data-box="0x0" id="near" type="checkbox"><label data-box for="near">Near me</label>#</form>'],
+    ['above a block that takes a click', '<form action="/find"><div><input data-box type="search" aria-label="Zip code"></div><div data-box style="cursor: pointer">Near me</div>#</form>'],
+    ['that takes the focus itself', '<form data-box action="/find" tabindex="0" aria-label="Stores"><div><input data-box type="search" aria-label="Zip code"></div>#</form>'],
+  ])('reads a page with a field named "closest" on a form %s', (_case, html) => {
+    document.body.innerHTML = html.replace('#', '<label><input data-box type="radio" name="closest">Closest</label><div><button data-box>Go</button></div>');
+    shadowOnForm('closest');
+    layout();
+    stackOf(...document.querySelectorAll('[data-box]'));
+    const page = snapshot(freshWorld());
+    expect(entry(page, 'Zip code')).toMatchObject({ searches: true, in_form: true, form: 1 });
+    expect(entry(page, 'Closest')).toMatchObject({ role: 'radio', form: 1 });
+  });
+
+  it('types into an editor right under a form with a field named "closest"', () => {
+    document.body.innerHTML = '<form><div data-box contenteditable="true" tabindex="0" aria-label="Note"></div><input name="closest"></form>';
+    shadowOnForm('closest');
+    layout();
+    const world = freshWorld();
+    const { id } = entry(snapshot(world), 'Note');
+    expect(pageWorld(document, world, { kind: 'focusField', id, select: false })).toMatchObject({ ok: true });
+  });
+
+  it('reads a link around a form with a field named "attributes"', () => {
+    document.body.innerHTML = '<a data-box href="/chair">Oak chair <form><select name="attributes"><option>Oak</option></select></form></a>';
+    shadowOnForm('attributes');
+    layout();
+    expect(entry(snapshot(freshWorld()), 'Oak chair Oak')).not.toHaveProperty('href');
+  });
 
   it('tells a step that a sticky header covers the element it located', () => {
     document.body.innerHTML = '<button id="filter">Superb: 9+</button><div id="header"></div>';

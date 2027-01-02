@@ -583,6 +583,13 @@ describe('inspect', () => {
     expect(sentTarget(contents)).toEqual({ kind: 'inspect', target: { x: 200, y: 100 }, maxChars: 2000, maxLevels: 4 });
   });
 
+  it('climbs as many parents above an element as the request names', async () => {
+    const { tab, contents } = setup();
+    answering(contents, 800, FRAGMENT);
+    await tab.inspect({ target: { element: 7 }, coords: 'page', levels: 20 });
+    expect(sentTarget(contents)).toEqual({ kind: 'inspect', target: { id: 7 }, maxChars: 2000, maxLevels: 20 });
+  });
+
   it('refuses a point outside the view before it reads the page', async () => {
     const { tab, contents } = setup();
     answering(contents, 800, FRAGMENT);

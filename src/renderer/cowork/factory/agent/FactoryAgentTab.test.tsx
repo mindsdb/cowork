@@ -1005,6 +1005,19 @@ describe("an Anton agent's tab", () => {
     expect(answer).toHaveBeenCalledExactlyOnceWith('anton-1', { answers: [{ index: 0, values: ['pg'], text: null }] });
   });
 
+  it.each([
+    ['only this tab may answer', { answerable_in: ['tab'] }],
+    ['hides a secret', { secret: true }],
+  ] as const)("leaves an ask that %s to the chat's own card, which holds its text and its answers", (_, fields) => {
+    launch.agents.mockResolvedValue([]);
+    const kept = { ...antonQuestion, ask_id: 'chat-only', question_id: 'write:1', summary: 'send POST to `slack.com`', ...fields } as FactoryAsk;
+    const inbox = { ...inboxWith(snapshot({ work_items: [item], sessions: [{ ...agentRow, harness: 'anton' }] })), asks: [antonQuestion, kept] };
+    render(<FactoryAgentTab {...props} inbox={inbox} />);
+    expect(screen.getByRole('heading', { name: 'Anton asks: Which database?' })).toBeVisible();
+    expect(screen.queryByText(/slack\.com/)).toBeNull();
+    expect(screen.getByTestId('anton-chat')).toHaveAttribute('data-projected-questions', 'ask:1');
+  });
+
   it('shows the Linear ticket card in Anton’s tab and submits its draft through the Factory answer route', async () => {
     launch.agents.mockResolvedValue([]);
     const ticket = ask('linear', { kind: 'reaches_people', source: 'mcp', harness: 'anton', session_id: AGENT.sessionId,

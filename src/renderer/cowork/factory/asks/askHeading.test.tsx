@@ -114,6 +114,16 @@ describe("an open ask's line in End agent's confirm and the Done dialog", () => 
     expect(container.querySelector('code')).toHaveTextContent(/^npm test$/);
   });
 
+  /* What these cards ask is an agent's own Markdown, as in their rows. */
+  it.each([
+    ['sign_off', 'TLDR; Fixed the flaky test in [#12](https://code.example.test/pull/12).', 'Fixed the flaky test in #12.'],
+    ['next_agent', 'TLDR; The build is ready for *Review*.', 'The build is ready for Review.'],
+    ['skill_stop', '- Which **region** should the deploy use?', 'Which region should the deploy use?'],
+    ['sign_off', 'TLDR;', 'TLDR;'],
+  ])('reads a %s summary of one line without its marks: %s', (kind, summary, words) => {
+    expect(line({ kind, summary })).toBe(words);
+  });
+
   it('leaves an empty summary empty, so the Done dialog names the ask by its id', () => {
     expect(closeCheckAskLine({ kind: 'sign_off', summary: '' }, agents)).toBe('');
     expect(closeCheckAskLine({ summary: '' }, agents) || 'ask-1').toBe('ask-1');
@@ -397,6 +407,33 @@ describe("a question's heading and the text under it", () => {
     expect(askHeadings(anton, factory)).toMatchObject({
       question: 'Anton asks: Add this initiative to Context?', anton: 'Anton asks: Add this initiative to Context?', questionText: UNDER,
     });
+  });
+
+  /* The summary quotes names as they are, and its marks are part of them. */
+  const APPROVALS = [
+    ['a host and a program', 'send POST to `slack.com`; run `gh`', 'send POST to slack.com; run gh'],
+    ['a file named with underscores', 'delete_file on github (path="src/__init__.py")', 'delete_file on github (path="src/__init__.py")'],
+    ['a folder named with underscores', 'delete_file on github (path="src/__tests__/cart.test.ts")', 'delete_file on github (path="src/__tests__/cart.test.ts")'],
+    ['a name that reads as a link', 'click button "Delete [all](forever)" on `app.example.test`', 'click button "Delete [all](forever)" on app.example.test'],
+    ['a title with emphasis', 'publish "**Draft** _plan_"', 'publish "**Draft** _plan_"'],
+    ['a list mark', '- run `gh`', '- run gh'],
+    ["a card's own Markdown", '**Launch the live app?**\n\nIt runs `npm start`.', 'Launch the live app?'],
+  ] as const;
+  const approval = (summary: string, fields: Partial<FactoryAsk> = {}) => asks(summary, {
+    source: 'anton_stream', harness: 'anton', conversation_id: 'c1', question_id: 'q1', expiry_effect: 'deny', ...fields,
+  });
+
+  it.each(APPROVALS)("names %s in an approval as it is, without its backticks", (_label, summary, heading) => {
+    expect(askHeadings(approval(summary), factory).anton).toBe('Anton asks: ' + heading);
+  });
+
+  it.each(APPROVALS)("names %s in End agent's confirm and the Done dialog as the approval's heading does", (_label, summary, heading) => {
+    expect(words(closeCheckAskLine({ kind: 'question', summary }, agents))).toBe(heading);
+    expect(words(closeCheckAskLine({ summary }, agents))).toBe(heading);
+  });
+
+  it("leaves Anton's question as written", () => {
+    expect(askHeadings(approval('Which `db`?', { expiry_effect: 'model_told' }), factory).anton).toBe('Anton asks: Which `db`?');
   });
 
   it('leaves a one-line question, one with no words, and a count of several as they read', () => {

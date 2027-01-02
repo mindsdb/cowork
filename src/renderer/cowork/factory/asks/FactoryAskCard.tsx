@@ -29,7 +29,7 @@ import {
   PLAN_NOTE_MAX_CHARS, PLAN_RESTART_UNAVAILABLE, type WorkItemMode,
 } from '../../../../shared/factory-contract';
 import {
-  agentProposal, answerableNow, ASK_REOPEN_REASONS, askProjectionKey, hasOpeningSequence, isAgentQuestion, isAntonAsk, isDraftPrAsk, isEngineAsk,
+  agentProposal, answerableNow, ASK_REOPEN_REASONS, askProjectionKey, hasOpeningSequence, isAgentQuestion, isAntonApproval, isAntonAsk, isDraftPrAsk, isEngineAsk,
   isHookPlan, isHookQuestion, isPageQuestion, isRepositoryAddAsk, LASTING_ALLOWS, optionValue, takesTypedAnswer, type AskAnswer, type AutoStartHold, type FactoryAsk, type LinearTicketDraft, type PlanAnswer,
   type QuestionReply, type RuleItem,
 } from './types';
@@ -846,6 +846,10 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
   const rowNoteId = radioGroupId + '-row-note';
   const antonLines = anton && ask.expiry_effect ? ANTON_LINES[ask.expiry_effect] : undefined;
   const antonWaits = antonLines?.waits;
+  /* A write Anton asks to approve: its fenced text wraps on the card and in
+     Details (.approval-text in globals.css), as on its card in the chat. */
+  const approval = anton && isAntonApproval(ask);
+  const approvalText = approval ? ' approval-text' : '';
   /* A coordinator's proposal keeps the coordinator's Start and Not now; a
      hand-off follows its own, even were it to name a proposer. */
   const coordinatorProposal = !ask.handoff && Boolean(ask.proposal?.proposed_by_session_id);
@@ -1608,7 +1612,7 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
      and never folds the card. It holds nothing to keep, so it renders only
      while open. */
   const wholeText = detailsOpen && <AskDetails open onClose={() => setDetailsOpen(false)} title={headings.next ?? label} subtitle={line} content={detailsContent}>
-    <article className="factory-ask factory-ask--details" tabIndex={-1}>
+    <article className={'factory-ask factory-ask--details' + approvalText} tabIndex={-1}>
       <div className="factory-ask-details__panel">
         {headings.questionText ? <DetailsQuestion headings={headings} />
           : <div className="factory-ask-details__text"><AskText text={summary} headingShift={1} /></div>}
@@ -1821,9 +1825,10 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
             {ask.kind === 'question' && !pageQuestion && open && !ask.sent_at && !tabOnly && ask.questions.map((question, index) => {
               const reply = replyAt(index);
               /* The summary heading already shows a first question that repeats
-                 it, so the heading names its group instead of a second legend. */
+                 it, so the heading names its group instead of a second legend.
+                 An approval's text shows under the heading (questionText). */
               const samePrompt = index === 0 && ((Boolean(ask.summary) && ask.summary === question.text)
-                || (hookQuestion && ask.questions.length === 1));
+                || (hookQuestion && ask.questions.length === 1) || approval);
               /* An engine or Anton question takes one value, as an MCP question
                  does, so its options are the same buttons. A pick sends a single
                  question; in a set, each pick stays marked until Send answer. A
@@ -1950,7 +1955,8 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
       <DraftPrFailureText repo={draftPr.repo} failure={draftPr.failure} /></p> : null;
     /* Details opens only on an ask with more than its one line to read: a
        hand-off, a plan, a Linear write, several questions, one of more than
-       one line, a declared stop's summary of more than one, or a draft PR,
+       one line, a write Anton asked to approve whose question says more than
+       its summary, a declared stop's summary of more than one, or a draft PR,
        whose read-only card holds its title, its body and why it didn't
        finish when it didn't. A permission or a Start's picks says all of it
        in the row. */
@@ -1962,7 +1968,7 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
         <span id={`${historyId}-kind`} className="factory-answer__kind">{agent && <><span className="factory-answer__agent">{agent}</span><span className="factory-answer__sep">{' · '}</span></>}<span>{historyKind(ask, t)}</span></span>
         <div className="factory-answer__asked">
           <p id={`${historyId}-asked`} className="factory-answer__question" title={(draftPr ? draftPrQuestionText(draftPr, t) : linear ? linearHeading
-            : repositoryLine ?? oneLineText(hookAsked ?? asked ?? summary)) || undefined}>
+            : repositoryLine ?? antonHeading ?? oneLineText(hookAsked ?? asked ?? summary)) || undefined}>
             {ask.kind === 'permission' && headings.grant ? headings.grant
               : draftPr || linear || repositoryAdd ? headings.question : antonHeading ?? oneLine(headings.next ?? hookAsked ?? asked ?? summary)}
           </p>
@@ -1977,7 +1983,7 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
       </div>
       {/* Details holds nothing to keep, such as a draft, so it renders only while open. */}
       {detailsOpen && <AskDetails open onClose={() => setDetailsOpen(false)} title={headings.next ?? label} subtitle={subtitle} content={detailsContent}>
-        <article ref={cardElement} className="factory-ask factory-ask--details factory-ask--history" tabIndex={-1}>
+        <article ref={cardElement} className={'factory-ask factory-ask--details factory-ask--history' + approvalText} tabIndex={-1}>
           <div className="factory-ask-details__panel">
             {shownText ? <div className="factory-ask-details__text">
               <AskText text={shownText} headingShift={1} />
@@ -2218,7 +2224,7 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
       <AskDetails open={detailsOpen} onClose={() => setDetailsOpen(false)} title={headings.next ?? label} aside={suggester} subtitle={subtitle}
         content={detailsContent} initialFocus={detailsFocus ? () => detailsContent.querySelector<HTMLElement>(DETAILS_FOCUS[detailsFocus]) : undefined}>
         <div role="presentation" className="contents" onKeyDown={keyDown}>
-          <article ref={cardElement} className="factory-ask factory-ask--details" tabIndex={-1}>
+          <article ref={cardElement} className={'factory-ask factory-ask--details' + approvalText} tabIndex={-1}>
             {/* Both tabs share the content below, which stays mounted, so there is no TabPanel.
                 The strip mounts as Details opens: Base UI gives a tab stop only to tabs that
                 mount inside the document, and the kept content first renders outside it. */}
@@ -2276,7 +2282,7 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
     <div role="presentation" className="contents"
       onFocus={event => { if (event.target === cardElement.current) setFolded(false); }}
       onKeyDown={folded ? undefined : keyDown}>
-    <article {...cardIdentity} ref={cardElement} className={cardClass} tabIndex={-1}>
+    <article {...cardIdentity} ref={cardElement} className={cardClass + approvalText} tabIndex={-1}>
       <div ref={liveRegion} role="status" aria-live="polite" className="sr-only" />
       <DecisionTray focusOnMount={false} label={endedSummary ?? label}
         actions={folded ? undefined : handOffShown ? { leading: <HandOffActions handOff={handOff} overflow={linkedActions.overflow} describedBy={nextNotesId} /> } : linkedActions}>

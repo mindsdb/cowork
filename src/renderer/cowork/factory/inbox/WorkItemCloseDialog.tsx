@@ -7,7 +7,7 @@ import { Radio, RadioGroup } from '../../components/ui/RadioGroup';
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '../../components/ui/Modal';
 import { agentNamesTogether } from '../agents/agentNames';
 import { closeCheckAskLine, slot, withSlots } from '../asks/askHeading';
-import { holdsAgent } from '../asks/types';
+import { holdsAgent, isAntonApproval } from '../asks/types';
 import { LostFiles } from '../subSessions/LostFiles';
 import type { Translate } from './inboxLabels';
 import type { InboxSnapshot } from './inboxModel';
@@ -169,7 +169,11 @@ export function WorkItemCloseDialog({ state, busy, live, snapshot, titleOf, choo
                 </section>)}
               </> : <>
                 {(asks.length > 0 || agents.length > 0) && <ul className="m-0 grid list-disc gap-1 ps-5">
-                  {asks.map(ask => <li key={ask.ask_id}>{closeCheckAskLine(ask, t) || ask.ask_id}</li>)}
+                  {asks.map(ask => {
+                    const known = snapshot?.open_asks.find(row => row.ask_id === ask.ask_id);
+                    const row = { ...ask, kind: known?.kind, approval: known && isAntonApproval(known) };
+                    return <li key={ask.ask_id}>{closeCheckAskLine(row, t) || ask.ask_id}</li>;
+                  })}
                   {agents.map((agent, index) => <li key={agent.session_id}>{agentLine(t, agent, names[index])}</li>)}
                 </ul>}
                 {agents.map((agent, index) => {

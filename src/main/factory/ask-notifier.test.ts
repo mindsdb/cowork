@@ -448,6 +448,17 @@ describe('Factory ask notifications in desktop main', () => {
       expect(d.banners[0].body).toBe('build-12: Claude Code stellt in seinem Terminal eine Frage');
     });
 
+    /* As its card's heading reads it (approvalLine). */
+    it('names an Anton approval’s file as it is and drops only its backticks, and leaves any other question as written', () => {
+      const anton = { kind: 'question', source: 'anton_stream', harness: 'anton', agent_name: 'build-12' } as const;
+      const write = ask(1, { ...anton, summary: 'delete_file on `github` (path="src/__init__.py")', expiry_effect: 'deny' });
+      expect(banner(write, {}, 'build')).toBe('Build: delete_file on github (path="src/__init__.py")');
+      const question = ask(1, { ...anton, summary: 'Which `db`?', expiry_effect: 'model_told' });
+      expect(banner(question, {}, 'build')).toBe('Build: Which `db`?');
+      const engine = ask(1, { ...anton, source: 'engine', harness: 'codex_engine', summary: 'Run `npm test`?', expiry_effect: 'deny' });
+      expect(banner(engine, {}, 'build')).toBe('Build: Run `npm test`?');
+    });
+
     it('keeps the summary of a form an MCP server asks for, which names the server', () => {
       const form = ask(1, { kind: 'question', summary: 'github asks for a reviewer', ...hook });
       expect(banner(form, { questions: [] }, 'build')).toBe('Build: github asks for a reviewer');

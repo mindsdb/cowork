@@ -179,8 +179,8 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
   const permissionFor = startable && ask ? permissionTarget(ask, shownHarness, pick.launch_mode, projectId) : null;
   const permissionAsk = routed ? route : ask;
   const autoClick = needsAutoClick(pick, permissionAsk);
-  /* Auto starts an Anton agent, one that writes no code included, only while
-     Anton's write approval holds every write, since every Anton agent can run
+  /* Auto starts an Anton agent, one that writes no code included, only where
+     it asks before each write outside Cowork, since every Anton agent can run
      a cell that writes (auto_answer in cowork-server's
      cowork/factory/auto_mode.py). Its card says why Auto won't. */
   const antonGap = startable && permissionAsk && shownHarness === 'anton'

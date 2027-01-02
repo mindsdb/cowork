@@ -4586,6 +4586,15 @@ body[data-theme="light"] .anton-inline-code {
   background: transparent;
   white-space: pre;
 }
+/* The text of a card that asks the person to approve a Factory agent's write,
+   in the agent's chat and in the Inbox: a fenced message wraps, so it reads
+   whole with no sideways scrolling. Its own line breaks stay. An approval in
+   any other chat scrolls sideways, as every code block does. */
+.factory-chat .approval-text .anton-code-block-pre,
+.factory-ask.approval-text .anton-code-block-pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .anton-code-block-pre code.hljs {
   display: inline;
   padding: 0;

@@ -8,13 +8,13 @@
 import { Fragment, isValidElement, type ReactNode } from 'react';
 import { CLAUDE_QUESTION_TOOL, CODEX_QUESTION_TOOL, type DraftPr, type LinearWriteKind } from '../../../../shared/factory-contract';
 import { claudeQuestionHeading } from '../../../../shared/factory-notifications';
-import { isLongText, oneLineParts, oneLineText, shortText, textUnderOneLine } from '../../../../shared/factory-one-line';
+import { approvalLine, approvalParts, isLongText, oneLineParts, shortText, textUnderOneLine } from '../../../../shared/factory-one-line';
 import { currentLocale } from '../../../lib/i18n';
 import { agentStep, plansAFix, writesCode } from '../../../../shared/factory-worktree';
 import { agentTitle } from '../agents/agentsLabels';
 import type { InboxAgent, InboxEntry } from '../inbox/inboxModel';
 import type { Translate } from '../inbox/inboxLabels';
-import { isAntonAsk, isCodexTabQuestion, isDraftPrAsk, isHookPlan, isHookQuestion, isRepositoryAddAsk, type FactoryAsk, type KeptShown, type RepositoryAddAsk } from './types';
+import { isAntonApproval, isAntonAsk, isCodexTabQuestion, isDraftPrAsk, isHookPlan, isHookQuestion, isRepositoryAddAsk, type FactoryAsk, type KeptShown, type RepositoryAddAsk } from './types';
 
 function usableDetails(values: string[]) {
   return values.length > 0 && values.every(value => value.trim() && !value.includes('[redacted]') && !value.includes('[truncated]'));
@@ -225,7 +225,9 @@ export interface AskHeadings {
   /* What the card draws as Markdown under a question of more than one line,
      such as the items and choices an agent restates in its ask_user
      question: the text without the line the heading says (textUnderOneLine).
-     Null on a one-line question, and on an ask of any other kind. */
+     On a write Anton asks to approve, whose heading is a summary of its own,
+     the whole question. Null on a one-line question, and on an ask of any
+     other kind. */
   questionText: string | null;
   /* What the card draws as Markdown under the question of a hand-off or a
      declared stop whose summary holds more than one line, such as the draft
@@ -323,8 +325,9 @@ export function askHeadings(ask: FactoryAsk, t: Translate, agent?: AskAgentRow):
   const own = isCodexTabQuestion(ask) ? t('asks.codexTabQuestion') : ask.summary;
   const summary = ended ?? own;
   const asked = own || ask.questions[0]?.text || null;
-  const anton = isAntonAsk(ask) && asked
-    ? t(ask.state === 'open' ? 'asks.anton.asks' : 'asks.anton.asked', { question: shortText(asked) }) : null;
+  const approval = isAntonAsk(ask) && isAntonApproval(ask);
+  const antonWords = asked && isAntonAsk(ask) ? (approval ? approvalLine(asked) : shortText(asked)) : null;
+  const anton = antonWords ? t(ask.state === 'open' ? 'asks.anton.asks' : 'asks.anton.asked', { question: antonWords }) : null;
   const grant = ask.kind === 'permission' && ask.grant ? grantQuestion(ask.grant, t) : null;
   const draftPr = isDraftPrAsk(ask) ? draftPrQuestion(ask.draft_pr, t) : null;
   const repositoryAdd = isRepositoryAddAsk(ask) ? repositoryAddQuestion(ask, t, agent) : null;
@@ -339,12 +342,16 @@ export function askHeadings(ask: FactoryAsk, t: Translate, agent?: AskAgentRow):
   /* A hand-off or a declared stop that asks its summary, in more lines than one, asks its one line. */
   const named = (Boolean(handoff) || ask.kind === 'skill_stop') && question === summary && isLongText(summary);
   const shownUnder = named ? textUnderOneLine(summary) : null;
+  /* An approval's summary is one line, and its question holds what the write
+     sends. An ask that only the agent's own page answers shows it there. */
+  const approvalText = approval && !askTabOnly(ask) ? ask.questions[0]?.text : null;
   return {
     ended, summary, asked, anton, grant,
     next: proposed ? t(handoff?.sent_back ? (proposed.flow_agent === 'start_work' ? 'handoff.sentBackDraft' : 'handoff.sentBackWork') : 'handoff.startNext',
       { agent: writer(proposed.flow_agent) }) : null,
     question: named ? oneLine(summary) : question,
-    questionText: questionWords !== null ? textUnderOneLine(questionWords) : null,
+    questionText: approvalText && approvalText !== asked ? approvalText
+      : questionWords !== null ? textUnderOneLine(questionWords) : null,
     handoffText: ask.proposal ? null : shownUnder,
     handoffFold: ask.proposal ? shownUnder : null,
   };
@@ -386,9 +393,12 @@ export function askCardHeading(ask: FactoryAsk, agent: AskAgentRow | undefined, 
 }
 
 /* An open ask as End agent's confirm and the work item's Done dialog list
-   it. `kind` is absent on the Done dialog's rows. */
+   it. The Done check's rows carry no `kind`, so the Done dialog takes it,
+   and whether the ask is a write Anton asked to approve, from the Inbox's
+   copy of the ask, and leaves both out when there is none. */
 export interface CloseCheckAskRow {
   kind?: string;
+  approval?: boolean;
   summary: string;
   draft_pr?: DraftPr;
   linear_kind?: LinearWriteKind;
@@ -409,16 +419,20 @@ export interface CloseCheckAskRow {
  * one (CLAUDE_QUESTION_TOOL) says it asks in its Terminal, and a Codex tab's
  * Plan mode question (CODEX_QUESTION_TOOL) reads as its card does. Any other
  * ask reads its summary's one line (oneLine), as its row does, so a draft
- * of many lines takes one line of the list. A summary whose one line holds
- * nothing stays as written, so an empty one lets the Done dialog fall back
- * to the ask's id.
+ * of many lines takes one line of the list. An approval's summary of one line
+ * keeps every character but its backticks, as its heading does
+ * (approvalParts), and so does a question's that may be an approval. A
+ * summary whose one line holds nothing stays as written, so an empty one lets
+ * the Done dialog fall back to the ask's id.
  */
 export function closeCheckAskLine(ask: CloseCheckAskRow, t: Translate): ReactNode {
   if (ask.draft_pr) return draftPrQuestion(ask.draft_pr, t);
   if (ask.linear_kind) return t('asks.linear.heading.' + ask.linear_kind, { ns: 'factory' });
   if (ask.question_texts) return shortLine(claudeQuestionHeading(ask.question_texts, t));
-  const summaryLine = oneLineText(ask.summary) ? oneLine(ask.summary) : ask.summary;
-  if (ask.kind !== undefined && ask.kind !== 'question') return summaryLine;
+  const question = ask.kind === undefined || ask.kind === 'question';
+  const parts = question && ask.approval !== false ? approvalParts(ask.summary) : oneLineParts(ask.summary);
+  const summaryLine = parts.some(part => part.text) ? lineNodes(parts) : ask.summary;
+  if (!question) return summaryLine;
   if (ask.summary === CLAUDE_QUESTION_TOOL) return claudeQuestionHeading([], t);
   return ask.summary === CODEX_QUESTION_TOOL ? t('asks.codexTabQuestion', { ns: 'factory' }) : summaryLine;
 }
@@ -432,9 +446,13 @@ export function nodeText(node: ReactNode): string {
   return '';
 }
 
+function lineNodes(parts: ReturnType<typeof oneLineParts>): ReactNode {
+  return parts.map((part, index) => part.code ? <code key={index}>{part.text}</code> : <Fragment key={index}>{part.text}</Fragment>);
+}
+
 /** The one line as nodes, each `code` span as code. */
 export function oneLine(text: string): ReactNode {
-  return oneLineParts(text).map((part, index) => part.code ? <code key={index}>{part.text}</code> : <Fragment key={index}>{part.text}</Fragment>);
+  return lineNodes(oneLineParts(text));
 }
 
 /** What names `text`: its one line as nodes when the text is long, else the

@@ -23,6 +23,9 @@ export interface NotificationAsk {
      question source `hook` and harness `codex_tab` (isCodexTabQuestion). */
   source?: string | null;
   harness?: string | null;
+  /* What the agent does once the ask's time runs out: `deny` on a write it
+     asks to approve (isAntonApproval). */
+  expiry_effect?: string | null;
 }
 
 export interface NotificationSession {
@@ -93,6 +96,13 @@ export function isCodexTabQuestion(ask: Pick<NotificationAsk, 'source' | 'harnes
   return ask.source === 'hook' && ask.harness === 'codex_tab' && ask.kind === 'question';
 }
 
+/** A write an Anton agent asks the user to approve, which Anton leaves out
+    once its time runs out. The renderer's ask card and desktop main's ask
+    notifier both read it here. */
+export function isAntonApproval(ask: Pick<NotificationAsk, 'source' | 'harness' | 'kind' | 'expiry_effect'>): boolean {
+  return ask.source === 'anton_stream' && ask.harness === 'anton' && ask.kind === 'question' && ask.expiry_effect === 'deny';
+}
+
 /** The translate function claudeQuestionHeading takes: the renderer's `t`
     of any namespace, or desktop main's ask notifier's translator, whose
     catalog is the factory namespace and which leaves `ns` unused. */
@@ -135,7 +145,7 @@ function isAsk(value: unknown): value is NotificationAsk {
     && (value.secret === undefined || typeof value.secret === 'boolean')
     && optionalText(value.launch_failure_reason) && optionalText(value.agent_name) && optionalText(value.work_item_id)
     && optionalText(value.session_id) && optionalText(value.page_id)
-    && optionalText(value.source) && optionalText(value.harness);
+    && optionalText(value.source) && optionalText(value.harness) && optionalText(value.expiry_effect);
 }
 
 function isSession(value: unknown): value is NotificationSession {

@@ -922,10 +922,9 @@ describe("an Anton hand-off's line on Anton's write approval", () => {
       start_line_heads: { claude_code: line, codex_engine: line, codex_tab: line, anton: line } },
     ...(approval && { anton_write_approval: approval }),
   });
-  const OFF = 'Anton’s write approval (ANTON_WRITE_APPROVAL) is off, so this agent’s writes run with no card in the Inbox, and Auto won’t start it.';
-  const UNCHECKED = 'Anton’s write approval lets some writes it can’t check run with no card (ANTON_WRITE_APPROVAL_UNCHECKED isn’t all), '
-    + 'so Auto won’t start this agent.';
-  const UNREAD = 'Cowork can’t read Anton’s write approval, so Auto won’t start this agent.';
+  const OFF = 'Questions are off on this server (COWORK_ASK_USER_ENABLED), so this agent’s writes outside Cowork are refused with no card, '
+    + 'and Auto won’t start it.';
+  const UNREAD = 'Cowork can’t tell whether Anton asks before each write outside Cowork, so Auto won’t start this agent.';
   const HOLDS: AntonWriteApproval = { on: true, unchecked: 'all' };
   const warnings = () => [...document.querySelectorAll('[data-factory-permission] [data-level="warning"]')].map(row => row.textContent);
 
@@ -937,13 +936,13 @@ describe("an Anton hand-off's line on Anton's write approval", () => {
 
   /* The settings the line names show as code. */
   it.each([
-    ['Build', 'is off', 'build', { on: false, unchecked: 'all' }, OFF, ['ANTON_WRITE_APPROVAL']],
-    ['Review', 'is off', 'review', { on: false, unchecked: 'all' }, OFF, ['ANTON_WRITE_APPROVAL']],
-    ['Build', 'leaves its own unchecked writes uncarded', 'build', { on: true, unchecked: 'own' }, UNCHECKED, ['ANTON_WRITE_APPROVAL_UNCHECKED', 'all']],
-    ['Debug', 'leaves every unchecked write uncarded', 'debug', { on: true, unchecked: 'off' }, UNCHECKED, ['ANTON_WRITE_APPROVAL_UNCHECKED', 'all']],
+    ['Build', 'is off', 'build', { on: false, unchecked: 'all' }, OFF, ['COWORK_ASK_USER_ENABLED']],
+    ['Review', 'is off', 'review', { on: false, unchecked: 'all' }, OFF, ['COWORK_ASK_USER_ENABLED']],
+    ['Build', 'leaves its own unchecked writes uncarded', 'build', { on: true, unchecked: 'own' }, UNREAD, []],
+    ['Debug', 'leaves every unchecked write uncarded', 'debug', { on: true, unchecked: 'off' }, UNREAD, []],
     ['Build', "can't be read", 'build', undefined, UNREAD, []],
     ['Review', "can't be read", 'review', undefined, UNREAD, []],
-    ['Answer', 'is off', 'answer', { on: false, unchecked: 'off' }, OFF, ['ANTON_WRITE_APPROVAL']],
+    ['Answer', 'is off', 'answer', { on: false, unchecked: 'off' }, OFF, ['COWORK_ASK_USER_ENABLED']],
     ['PR review', "can't be read", 'pr_review', undefined, UNREAD, []],
   ] as const)("says on %s's card why Auto won't start it while the write approval %s", async (_agent, _state, flowAgent, approval, text, code) => {
     render(cards(antonHandoff(flowAgent, approval)));
