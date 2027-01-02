@@ -397,11 +397,12 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
           ...(routed && { coordinator_proposal: { ask_id: ask.ask_id, opened_seq: ask.opened_seq! } }) };
         setSentRoute(target);
         const folder = queues && opening ? await readFolder(opening) : { holder: null, worktree };
-        run.current?.asks(body);
         if (folder.holder !== null) {
+          /* The run stays at its checks: nothing starts yet (startMayQueue). */
           await putQueuedStart(id, queueRequest(body, folder.holder, shownChecks, branch.target, codexCheckouts));
           return null;
         }
+        run.current?.asks(body);
         try {
           /* The trailing arguments go only when set. */
           result = await (codexCheckouts ? onAnswer(id, body, shownChecks, branch.target, folder.worktree, codexCheckouts)

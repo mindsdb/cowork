@@ -3184,7 +3184,6 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       const busy = await holderRefusal();
       if (busy) return busy;
       if (branch) return prepareBranch(branch);
-      if (!active()) return { ok: false, refusal: { code: 'go_unanswered' } };
       queued.go = 'sent';
       const answered = await queued.answer();
       if (answered.kind === 'refused') {

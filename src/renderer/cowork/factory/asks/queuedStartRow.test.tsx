@@ -11,7 +11,7 @@ import type { FactoryVersionResult } from '../factoryVersion';
 import { agent, ask, queuedStart, snapshot, workItem, workItemUuid } from '../inbox/inboxFixtures';
 import { InboxSnapshotProvider } from '../inbox/inboxSnapshot';
 import { forgetSpawnChecks } from '../start/spawnChecks';
-import { forgetStartRecords } from '../start/startRecord';
+import { forgetStartRecords, startRecordOf } from '../start/startRecord';
 import type { WorkItemRepository } from '../workItems';
 import { FactoryAskCards, type FactoryAskCardsProps } from './FactoryAskCards';
 import type { FactoryAsk } from './types';
@@ -131,6 +131,22 @@ describe('Start while another agent works in the folder', () => {
     expect(onAnswer).not.toHaveBeenCalled();
     expect(host.launch).not.toHaveBeenCalled();
     expect(puts()).toHaveLength(1);
+  });
+
+  /* The stage keeps the working agent for as long as the record stays at its
+     checks (startMayQueue). */
+  it('asks for no launch on its record while the queue’s PUT is out', async () => {
+    let during: unknown;
+    api.authFetch.mockImplementation(async (_url: string, init?: RequestInit) => {
+      if (init?.method !== 'PUT') return new Response(null, { status: 404 });
+      during = startRecordOf(next())?.state;
+      return Response.json({ queued_at: QUEUED_AT });
+    });
+    show([next()]);
+    await clickStart();
+    await waitFor(() => expect(puts()).toHaveLength(1));
+    expect(during).toMatchObject({ kind: 'running', stage: 'checking' });
+    await waitFor(() => expect(startRecordOf(next())).toBeNull());
   });
 
   it('starts at once, as today, where the click finds the folder free', async () => {

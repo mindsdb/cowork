@@ -1780,12 +1780,19 @@ export function buildEntries(snapshot: InboxSnapshot, now = Date.now(), stopping
     return {
       item, standing, asks, agents, sessions, retained, since: standing === 'in_progress' && start?.end === null ? start.since : sinceOf(standing, item, agents, wait), wait, prompt,
       hasOutsideEdit: outsideEdits.some(change => outsideEditBelongsTo(change, item)) && SIDE_BAR_GROUPS.includes(standing as SideBarGroup),
-      progress: progressOf({ item, asks: openAsks, agents }, start), reviewCounts: ruleCounts.get(item.id) ?? NO_RULE_ITEMS,
+      progress: progressOf({ item, asks: openAsks, agents }, startMayQueue({ start, agents }) ? undefined : start), reviewCounts: ruleCounts.get(item.id) ?? NO_RULE_ITEMS,
       newLine: newLines.get(item.id) ?? null,
       remindedUntil: isRemindedLater(item, now) ? item.snoozed_until : null,
       ...(start && { start }),
     };
   });
+}
+
+/** Whether the click's checks still run while an agent of the work item is in
+    its turn. The start can queue behind that agent, so until it asks the
+    sidecar the stage stays the working agent's. */
+export function startMayQueue({ start, agents }: Pick<InboxEntry, 'start' | 'agents'>): boolean {
+  return start?.end === null && !start.asked && agents.some(agent => agent.group === 'working' && agent.flow_agent !== 'sub_session');
 }
 
 /* The asks that the click behind a running start answers, which wait on
