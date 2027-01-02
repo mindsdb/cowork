@@ -9,7 +9,7 @@
  * groups never mix an ask from one moment with a work item from another.
  */
 import {
-  ASK_TERMINAL_REASONS, AUTO_START_HOLDS, CHOICE_WARNINGS, LASTING_ALLOWS, WITHHELD_REASONS, askProjectionKey, askSource, askWaitingSince, isAgentQuestion, isExternalWriteAsk, isHookPlan, isHookQuestion, isOpenMemoryChange, isPageQuestion,
+  ASK_TERMINAL_REASONS, AUTO_START_HOLDS, CHOICE_WARNINGS, LASTING_ALLOWS, WITHHELD_REASONS, askProjectionKey, askSource, askWaitingSince, isAgentQuestion, isExternalWriteAsk, isHookPlan, isHookQuestion, isOpenMemoryChange, isPageQuestion, isPageVersion,
   parseAntonWriteApproval, parseAskAgentFolder, parseAskPermission, parseAskProposal, parseAutoAnswer, parseDraftPr, parsePlanPicks, parseReopenReason, parseRepositoryAdd, suggestedOption, MEMORY_CHANGE_SCOPES, RULE_KINDS, RULE_SCOPES,
   SENT_BACK_MARKS, SIGN_OFF_GOES_ON, WORK_ITEM_CHANGE_ACTIONS, type AskOption, type AskQuestion, type FactoryAsk, type FactoryAskSnapshot, type KeptAsk, type KeptShown, type MemoryChange,
   type NextStagePick, type SentBack, type SignOffThen,
@@ -342,6 +342,15 @@ export interface InboxWorkItem extends Omit<WorkItem, 'repositories'> {
      or null: none stored, "Suggest each agent's picks" off, or a sidecar
      that predates the field. */
   suggestion?: WorkItemSuggestion | null;
+  /* What the project's coordinator noted for Plan, in Markdown: an agent's
+     reading of the work, never the user's words. Plan's start line quotes
+     them, so they come whatever "Suggest each agent's picks" says. Null where
+     it noted nothing, and absent on a sidecar that predates the field. */
+  coordinator_notes?: string | null;
+  /* The version of the User story that holds the plan the user signed off
+     last; null before a sign-off, and absent on a sidecar that predates the
+     field. */
+  signed_story_version?: number | null;
 }
 
 /* A New entry as the snapshot's `unread` part carries it (UnreadEntry in the
@@ -684,6 +693,8 @@ function workItem(value: unknown): InboxWorkItem {
     handoff_under_way: row.handoff_under_way === undefined ? false : boolean(row.handoff_under_way),
     done_stage_session: optionalText(row.done_stage_session),
     ...(row.suggestion !== undefined && { suggestion: readSuggestion(row.suggestion) }),
+    ...(row.coordinator_notes !== undefined && { coordinator_notes: optionalText(row.coordinator_notes) }),
+    ...(row.signed_story_version != null && { signed_story_version: count(row.signed_story_version) }),
   };
 }
 
@@ -1075,6 +1086,8 @@ export function parseLinearWrite(value: unknown): LinearWrite | undefined {
   switch (kind) {
     case 'ticket':
       return { ...team, kind, priority: priority(row.priority), ...linearTicketDraft(row),
+        ...(row.story_version != null && { story_version: count(row.story_version) }),
+        ...(row.replaces_story != null && { replaces_story: boolean(row.replaces_story) }),
         ...(row.published != null && { published: linearTicketDraft(row.published) }) };
     case 'sub_issues':
       return { ...team, kind, priority: priority(row.priority), parent: text(row.parent),
@@ -1356,6 +1369,7 @@ function signOffThen(value: unknown): SignOffThen | null {
     next_agent: nextAgent, goes_on: goesOn, send_back_to: sendBackTo,
     next_pick: nextAgent === null ? null : nextStagePick(then.next_pick),
     next_start_line_heads: nextAgent === null ? null : nextStartLineHeads(then.next_start_line_heads),
+    ...(isPageVersion(then.replaces_edit) && { replaces_edit: then.replaces_edit }),
   };
 }
 

@@ -19,7 +19,7 @@ import { useWorkspaceTabs } from '../workspace/useWorkspaceTabs';
 import { onClosingSaveFailure, type ClosingSaveFailure } from './closingSaveFailures';
 import { LibraryPage, WorkItemDescription } from './LibraryPage';
 import type { ImageEditor } from './imageIntake';
-import { PageEditSession, saveOpenPageEdit, storeOpenPageEdit, usePageEditBase } from './PageEditor';
+import { hasOpenPageEdit, PageEditSession, saveOpenPageEdit, storeOpenPageEdit, usePageEditBase } from './PageEditor';
 import { clearPageDraft, flushPageDrafts, readPageDraft } from './pageDraft';
 import type { StatusLine } from './StatusRegion';
 import { settledPageSaves } from './usePageSave';
@@ -48,9 +48,9 @@ const BUILD: PageActor = { kind: 'session', id: 'build-12a' };
 const START: PageActor = { kind: 'session', id: 'start-12' };
 const YOU: PageActor = { kind: 'user', id: 'owner' };
 
-/* A work item's note page, which most tests open in the editor. */
+/* A work item's User story, which most tests open in the editor. */
 const note: PageSummary = {
-  page_id: 'note-1', project_id: 'auth', project_name: 'Auth', kind: 'note', title: 'Fix login',
+  page_id: 'note-1', project_id: 'auth', project_name: 'Auth', kind: 'user_story', title: 'Fix login',
   path: 'note/2026-12-06-fix-login-note-1.md', work_item_id: '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f', work_item_title: 'Fix login',
   writer_session_id: null, writer_flow_agent: null, read_at: null, asked: null, head_version: 5,
   updated_at: CREATED, trashed_at: null, file_missing: false,
@@ -127,6 +127,7 @@ const pastedThenReadOnly = shownTwice('p60');
 const pastedThenArchived = shownTwice('p61');
 const pastedThenSent = shownTwice('p62');
 const archivedRecovery = shownTwice('p63');
+const pastedThenLanded = shownTwice('p66');
 const pastedThenDiscarded = shownTwice('p37');
 /* The same for an image dropped on the editor. */
 const droppedThenSaved = shownTwice('p43');
@@ -1242,6 +1243,22 @@ it('keeps the draft while its file is read-only', async () => {
   expect(localStorage.getItem('cowork:library-page-draft:p1:1')).not.toBeNull();
 });
 
+it('answers that the page lacks the draft when its file turned read-only while Activity shows', async () => {
+  const user = userEvent.setup();
+  const state = sidecar(findings, [PAGE_1]);
+  const page = render(<LibraryPage {...pageProps} summary={findings} />);
+  append(await openEditor(), 'Typed before the file changed.\n');
+  await user.click(screen.getByRole('tab', { name: 'Activity' }));
+  state.fileState = 'not_text';
+  page.rerender(<LibraryPage {...pageProps} summary={findings} refreshRead={1} />);
+  await settle();
+  expect(hasOpenPageEdit('p1')).toBe(true);
+  let saved: boolean | null = null;
+  await act(async () => { saved = await saveOpenPageEdit('p1'); });
+  expect(saved).toBe(false);
+  expect(state.saves).toEqual([]);
+});
+
 it('clears a draft that holds its base version\'s text, with no notice', async () => {
   sidecar(note, [NOTE_5]);
   storedDraft(note, 1, NOTE_5, Date.now() - 60_000);
@@ -1337,7 +1354,7 @@ it('keeps an outside version and a typed description when the work item rereads 
   expect(within(outside).getByText('Your editor · changed outside Cowork', { exact: true })).toBeVisible();
 });
 
-it('opens a note page, names the agent\'s new version by its label, and Merge keeps both texts on the new base', async () => {
+it('opens a User story, names the agent\'s new version by its label, and Merge keeps both texts on the new base', async () => {
   const user = userEvent.setup();
   const state = sidecar(note, ['One.\n', 'Two.\n', 'Three.\n', 'Four.\n', NOTE_5]);
   /* The work item's note as the Library lists it: no writer, so a version
@@ -2609,16 +2626,16 @@ it("saves a description open in Edit for a to-do's Start once a dropped image on
   dropImage(view, 'First sentence.'.length, pngFile('shot.png'));
   await waitFor(() => expect(posted).toHaveLength(1));
 
-  let saved = false;
-  act(() => { void saveOpenPageEdit(describedStart.page_id).then(() => { saved = true; }); });
+  let saved: boolean | null = null;
+  act(() => { void saveOpenPageEdit(describedStart.page_id).then(landed => { saved = landed; }); });
   await settle();
   expect(state.saves).toEqual([]);
-  expect(saved).toBe(false);
+  expect(saved).toBeNull();
   await upload.release();
   await waitFor(() => expect(saved).toBe(true));
   expect(state.saves).toEqual([{ base_version: 1, body_markdown: `First sentence.![shot](${IMAGE_LINK})` }]);
-  /* A page with no edit open saves nothing. */
-  await saveOpenPageEdit('no-open-edit');
+  /* A page with no edit open saves nothing, and leaves nothing unsaved. */
+  expect(await saveOpenPageEdit('no-open-edit')).toBe(true);
   expect(state.saves).toHaveLength(1);
 });
 
@@ -2717,6 +2734,32 @@ it.each([
   await settledPageSaves(summary.page_id);
   expect(state.saves).toEqual([]);
   expect(readPageDraft(summary.page_id)?.text).toContain('![trace](' + IMAGE_LINK + ')');
+});
+
+it('counts a draft as unsaved while its image is on its way, though the page holds the text typed so far', async () => {
+  const summary = pastedThenLanded;
+  const state = sidecar(summary, [PAGE_1]);
+  const upload = hold();
+  const posted = storesImages(IMAGE_LINK, upload.wait);
+  const show = (head: number) => <LibraryPage {...pageProps} summary={{ ...summary, head_version: head }} />;
+  const page = render(show(1));
+  const view = await openEditor();
+  append(view, 'Mine.\n');
+  agentSaves(state, PAGE_1 + 'Mine.\n', { actor: YOU, base: 1 });
+  pasteImage(view.contentDOM, pngFile('trace.png'));
+  await waitFor(() => expect(posted).toHaveLength(1));
+  page.rerender(show(2));
+  await screen.findByRole('button', { name: 'Merge' });
+
+  let saved: boolean | null = null;
+  await act(async () => { saved = await saveOpenPageEdit(summary.page_id, { overNewer: false }); });
+  expect(saved).toBe(false);
+  expect(readPageDraft(summary.page_id)).toMatchObject({ baseVersion: 1, text: PAGE_1 + 'Mine.\n' });
+  await upload.release();
+  await waitFor(() => expect(readPageDraft(summary.page_id)?.text).toContain('![trace](' + IMAGE_LINK + ')'));
+  await act(async () => { saved = await saveOpenPageEdit(summary.page_id, { overNewer: false }); });
+  expect(saved).toBe(false);
+  expect(state.saves).toEqual([]);
 });
 
 it.each(['before', 'after'])('restores a delayed paste when a read-only file becomes writable %s upload finishes', async when => {

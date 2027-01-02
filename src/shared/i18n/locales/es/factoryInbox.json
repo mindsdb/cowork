@@ -469,7 +469,7 @@
     "rightHalf": "Los agentes, los hallazgos y los detalles",
     "waits": "Lo que te necesita",
     "findingsFailed": "No se pudieron cargar los hallazgos de este elemento de trabajo.",
-    "descriptionFailed": "No se pudo cargar el historial de la descripción.",
+    "descriptionFailed": "No se pudo cargar el historial de la historia de usuario.",
     "loadError": "No se pudo cargar este elemento de trabajo.",
     "activityFailed": "No se pudo cargar la actividad de este elemento de trabajo.",
     "detailsSummary": "ID, fuentes, repositorios, partes",
@@ -477,7 +477,7 @@
       "todo": "Pendiente"
     },
     "cards": {
-      "description": "Descripción",
+      "description": "Historia de usuario",
       "findings": "Hallazgos",
       "properties": "Propiedades",
       "stages": "Etapas",
@@ -526,7 +526,7 @@
         "agents": "Agentes",
         "findings": "Hallazgos",
         "comments": "Comentarios",
-        "description": "Descripción"
+        "description": "Historia de usuario"
       },
       "today": "Hoy",
       "empty": "Aún no hay nada aquí.",
@@ -542,9 +542,9 @@
       "youPausedAnAgent": "Pausaste a un agente",
       "endedWithoutHandoff": "{agent} terminó sin hacer el traspaso",
       "wrote": "{agent} escribió {title}",
-      "description": "{agent} añadió una nota a la descripción",
+      "description": "{agent} actualizó la historia de usuario",
       "commented": "Comentaste en {title}",
-      "commentedOnDescription": "Comentaste en la descripción",
+      "commentedOnDescription": "Comentaste en la historia de usuario",
       "commentedOnPage": "Comentaste en una página",
       "youCommented": "Comentaste",
       "created": "Creaste el elemento de trabajo",
@@ -564,7 +564,7 @@
       }
     },
     "description": {
-      "none": "Aún no hay descripción."
+      "none": "Aún no hay historia de usuario."
     },
     "controls": {
       "notOpen": "Este elemento de trabajo no está en curso.",
@@ -657,7 +657,9 @@
         "start_work": "Planificación lee el elemento de trabajo y redacta un plan para tu visto bueno.",
         "pr_review": "Revisión de PR lee la pull request y redacta una revisión para tu visto bueno.",
         "review": "Revisión lee tu pull request y redacta un plan de correcciones para tu visto bueno."
-      }
+      },
+      "notes": "Notas del coordinador",
+      "notesReading": "Es la interpretación del coordinador, no tus palabras."
     },
     "planLine": {
       "approved": "{agent} aún no ha recibido tu aprobación de su plan.",

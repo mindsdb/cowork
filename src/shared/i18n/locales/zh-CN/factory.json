@@ -171,6 +171,8 @@
       "postReview": "发布审查"
     },
     "signOffStarts": "签核{agent}并开始{next}",
+    "replacesEdit": "用户故事在“{agent}”工作期间发生了更改。签核后会用计划替换它，该版本会保留在“版本”中。",
+    "storyUnsaved": "你对用户故事的编辑尚未保存，因此 Cowork 未发送任何内容。请打开用户故事查看原因，然后重试。",
     "nextPicks": "{agent}的选项：{picks}",
     "nextPicksTitle": "{agent}的选项",
     "stopHere": {
@@ -428,11 +430,16 @@
         "update": "更新议题"
       },
       "edit": "编辑草稿",
-      "agentDraft": "使用智能体的草稿",
+      "storyText": "使用用户故事的文本",
+      "keepMine": "保留我的文本",
+      "behind": "你编辑期间用户故事发生了更改，而你的文本不包含该更改。请选择工单使用的文本。",
       "title": "标题",
       "titleLimit": "标题请输入不超过 {limit, number} 个字符。",
       "description": "描述",
       "descriptionLimit": "描述请输入不超过 {limit, number} 个字符。",
+      "savesToStory": "对描述所做的编辑会保存到用户故事。",
+      "replacesStory": "对描述所做的编辑会替换整个用户故事。",
+      "storyEmpty": "用户故事为空。请在此处或工作项页面上添加文本。",
       "status": "状态",
       "relation": "关联",
       "relations": {
@@ -451,6 +458,7 @@
       "waits": "在 Linear 中创建工单后，其他人就能看到。因此即使在自动模式下也需要你处理。",
       "refusals": {
         "linear_changed": "此卡片已不是最新的。请选择“暂不”，然后让智能体重新显示它。",
+        "ticket_changed": "此卡片当时已不是最新的，因此未创建工单。如果用户故事已更改，卡片现在会显示新文本：请检查后重试。如果卡片上没有任何变化，请选择“暂不”，然后让智能体重新显示它。",
         "linear_text_refused": "Cowork 无法将此文本发送到 Linear。请缩短文本，或删去任何看起来像密码或访问密钥的内容，然后重试。"
       }
     },
@@ -632,12 +640,12 @@
       "fileRefused": "Cowork 无法写入此调查结果的文件。请打开调查结果查看。"
     },
     "draftRefusals": {
-      "page_file_not_text": "此工作项描述的文件不是有效的 UTF-8 文本，因此“签核”无法将草稿添加到描述中。请修复或替换该文件，然后再次签核。",
-      "page_file_link": "此工作项描述的文件是符号链接，因此“签核”无法将草稿添加到描述中。请用文件替换该链接，然后再次签核。",
-      "page_file_too_large": "此工作项描述的文件超过 {limit} MB，因此“签核”无法将草稿添加到描述中。请缩短描述，然后再次签核。",
-      "invalid_argument": "添加草稿后，此工作项的描述将超过 {limit} MB，因此“签核”无法将草稿添加到描述中。请缩短描述后再次签核，或退回草稿以获得更短的版本。",
-      "page_file_unreadable": "Cowork 无法读取此工作项描述的文件，因此“签核”无法将草稿添加到描述中。请修复该文件的权限或替换该文件，然后再次签核。",
-      "not_found": "此工作项没有描述页面，因此“签核”无法将草稿添加到描述中。请复制草稿，然后用它开始一个新的工作项。"
+      "page_file_not_text": "用户故事的文件不是有效的 UTF-8 文本，因此 Cowork 无法将此文本保存到其中。请修复或替换该文件，然后重试。",
+      "page_file_link": "用户故事的文件是符号链接，因此 Cowork 无法将此文本保存到其中。请用文件替换该链接，然后重试。",
+      "page_file_too_large": "用户故事的文件超过 {limit} MB，因此 Cowork 无法将此文本保存到其中。请缩短用户故事，然后重试。",
+      "invalid_argument": "保存此文本后，用户故事将超过 {limit} MB，因此 Cowork 无法保存。请缩短文本，或退回计划以获得更短的版本，然后重试。",
+      "page_file_unreadable": "Cowork 无法读取用户故事的文件，因此无法将此文本保存到其中。请修复该文件的权限或替换该文件，然后重试。",
+      "not_found": "此工作项没有用户故事，因此 Cowork 无法保存此文本。请复制该文本，然后用它开始一个新的工作项。"
     },
     "anton": {
       "asks": "Anton 提问：{question}",

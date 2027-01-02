@@ -403,6 +403,19 @@ it('stores nothing over a newer version that waits', async () => {
   expect(state.saves).toEqual([]);
 });
 
+it('stores a draft that the newer version holds already, as when its save landed and the answer was lost', async () => {
+  const state = sidecar(4);
+  const { view, show } = await edit();
+  change(view, 'stays.', 'goes.');
+  const landed = detail(4, BODY.replace('stays.', 'goes.'));
+  vi.mocked(authFetch).mockImplementation(async () => Response.json(landed));
+  show({ head: 4, latest: landed });
+  await act(async () => {
+    expect(await storeOpenPageEdit(pageId)).toEqual({ save: 'saved', stored: { version: 4, body: landed.body_markdown } });
+  });
+  expect(state.saves).toEqual([]);
+});
+
 it('places no note on a text of another version than the one it renders', () => {
   const tray = trayOf();
   const surface: TraySurface = {

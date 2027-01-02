@@ -469,7 +469,7 @@
     "rightHalf": "에이전트, 조사 결과, 세부 정보",
     "waits": "응답이 필요한 항목",
     "findingsFailed": "이 작업 항목의 조사 결과를 불러오지 못했습니다.",
-    "descriptionFailed": "설명 기록을 불러오지 못했습니다.",
+    "descriptionFailed": "사용자 스토리 기록을 불러오지 못했습니다.",
     "loadError": "이 작업 항목을 불러올 수 없습니다.",
     "activityFailed": "이 작업 항목의 활동을 불러올 수 없습니다.",
     "detailsSummary": "ID, 소스, 저장소, 파트",
@@ -477,7 +477,7 @@
       "todo": "할 일"
     },
     "cards": {
-      "description": "설명",
+      "description": "사용자 스토리",
       "findings": "조사 결과",
       "properties": "속성",
       "stages": "단계",
@@ -526,7 +526,7 @@
         "agents": "에이전트",
         "findings": "조사 결과",
         "comments": "댓글",
-        "description": "설명"
+        "description": "사용자 스토리"
       },
       "today": "오늘",
       "empty": "아직 아무것도 없습니다.",
@@ -542,9 +542,9 @@
       "youPausedAnAgent": "에이전트를 일시 중지했습니다",
       "endedWithoutHandoff": "{agent} 인계 없이 종료함",
       "wrote": "{agent}이(가) {title} 작성함",
-      "description": "{agent}이(가) 설명에 메모를 추가함",
+      "description": "{agent}이(가) 사용자 스토리를 업데이트함",
       "commented": "{title}에 댓글을 달았습니다",
-      "commentedOnDescription": "설명에 댓글을 달았습니다",
+      "commentedOnDescription": "사용자 스토리에 댓글을 달았습니다",
       "commentedOnPage": "페이지에 댓글을 달았습니다",
       "youCommented": "댓글을 달았습니다",
       "created": "작업 항목을 만들었습니다",
@@ -564,7 +564,7 @@
       }
     },
     "description": {
-      "none": "아직 설명이 없습니다."
+      "none": "아직 사용자 스토리가 없습니다."
     },
     "controls": {
       "notOpen": "이 작업 항목은 진행 중이 아닙니다.",
@@ -657,7 +657,9 @@
         "start_work": "‘기획’이 작업 항목을 읽고 최종 승인을 받을 계획 초안을 작성합니다.",
         "pr_review": "‘PR 검토’가 풀 리퀘스트를 읽고 최종 승인을 받을 검토 초안을 작성합니다.",
         "review": "‘검토’가 내 풀 리퀘스트를 읽고 최종 승인을 받을 수정 계획 초안을 작성합니다."
-      }
+      },
+      "notes": "코디네이터의 메모",
+      "notesReading": "코디네이터의 해석이며, 내가 쓴 말이 아닙니다."
     },
     "planLine": {
       "approved": "{agent}이(가) 아직 계획 승인을 받지 못했습니다.",
