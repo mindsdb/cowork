@@ -356,6 +356,7 @@ describe('the stage row', () => {
     expect(words()).toHaveTextContent('Build·Code·PausedWrote its note');
     expect(mark()).toBe('paused');
     expect(stepsOf('Build')[1]).toHaveTextContent('CodePaused');
+    expect(stepsOf('Build')[1].querySelector('.factory-dot')).toHaveAttribute('data-state', 'paused');
     expect(screen.getByRole('button', { name: 'Resume Build' })).toBeEnabled();
   });
 
@@ -762,6 +763,7 @@ describe('the stage row', () => {
     expect(screen.getByRole('button', { name: 'Resume Build' })).toBeEnabled();
     expect(stopControl()).toBeNull();
     expect(stepsOf('Build')[1]).toHaveTextContent('CodeStopped');
+    expect(stepsOf('Build')[1].querySelector('.factory-dot')).toHaveAttribute('data-state', 'stopped');
     expect(stepsOf('Build')[1]).toHaveAttribute('aria-current', 'step');
   });
 

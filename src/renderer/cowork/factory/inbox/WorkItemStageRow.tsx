@@ -82,7 +82,7 @@ import { focusAsk } from '../asks/focusAsk';
 import { StageAnswerContext, type StageAnswer } from '../asks/stageAnswer';
 import { endsStageLine, StageLineContext, type StageLine } from '../asks/stageLine';
 import { StageStartContext } from '../asks/stageStart';
-import { StateDot } from '../parts';
+import { StateDot, type DotState } from '../parts';
 import { PauseStopButton } from '../PauseStopButton';
 import { NoteResumeButton, offersNoteResume } from '../resume/NoteResumeButton';
 import { StopNowResult, useStopRequests } from '../useStopNow';
@@ -212,6 +212,8 @@ export function WorkItemStageRow({ entry, agent, starting = null, events, window
   const stateWord = t(agentChipKey(view.chip));
   /* A closed work item's stage reads Done while a stop the user never approved reads Stopped. */
   const stoppedWord = pauses(view.chip) ? stateWord : t(workWordKey(view.state === 'sent_back' ? 'sent_back' : 'stopped'));
+  /* Its step's mark: the line's own pause mark for a paused agent. */
+  const stopped: StoppedStep = { word: stoppedWord, dot: pauses(view.chip) ? view.chip : 'stopped' };
   /* What the pause does, or how it ended, in the Agents row's words. */
   const pauseLine = pauses(view.chip) ? stateLine(agentsT, t, view.agent, now) : null;
 
@@ -240,7 +242,7 @@ export function WorkItemStageRow({ entry, agent, starting = null, events, window
     };
     line = <div className="factory-stage-row__line" data-ends={stageLine ? 'handoff' : undefined}>
       <b className="factory-stage-row__stage">{stage}</b>
-      <StepsLine steps={view.steps} stage={stage} stoppedWord={stoppedWord} onOpenStep={onOpenStep}
+      <StepsLine steps={view.steps} stage={stage} stopped={stopped} onOpenStep={onOpenStep}
         opens={stageLine ? 'details' : 'row'} />
       {stageLine && <div key="end" ref={setLineEnd} className="factory-stage-row__end" />}
     </div>;
@@ -340,7 +342,7 @@ export function WorkItemStageRow({ entry, agent, starting = null, events, window
     {stageLine && !shownStart && view.mode === 'handoff' && <div ref={setLineUnder} className="factory-stage-row__under" />}
     {shownStart && <StartRepositories shown={shownStart} item={entry.item} />}
     {stepsShow && <div className="factory-stage-row__steps-row">
-      <StepsLine steps={view.steps} stage={stage} stoppedWord={stoppedWord}
+      <StepsLine steps={view.steps} stage={stage} stopped={stopped}
         onOpenStep={view.mode === 'asks' ? onOpenStep : undefined} />
     </div>}
     {!shownStart && view.mode === 'asks' && <AskRowRefusal ask={view.ask} />}
@@ -500,15 +502,20 @@ function ResumeAction({ agent, name, live, onResumeChange }: {
   </>;
 }
 
+/* The step a stopped agent stands at: its word, "Stopped", "Paused" or "Sent back", and its mark. */
+interface StoppedStep {
+  word: string;
+  dot: DotState;
+}
+
 /* A steps line: each step's chip with an arrow between, and two or more
    done steps at its start folded into one chip. Where a skill's own steps
    make the line wider than its room, which cuts the last ones off, a button
    after the room opens the list of every step. */
-function StepsLine({ steps, stage, stoppedWord, onOpenStep, opens = 'row' }: {
+function StepsLine({ steps, stage, stopped, onOpenStep, opens = 'row' }: {
   steps: readonly StageStep[];
   stage: string;
-  /* What the step a stopped agent stands at reads: "Stopped", "Paused" or "Sent back". */
-  stoppedWord: string;
+  stopped: StoppedStep;
   /* Opens what the waiting step waits on; unset, the step is no button. */
   onOpenStep: (() => void) | undefined;
   /* What the waiting Sign-off step opens, which its name says: the
@@ -532,11 +539,11 @@ function StepsLine({ steps, stage, stoppedWord, onOpenStep, opens = 'row' }: {
         {folded > 0 && <li><DoneFold steps={steps.slice(0, folded)} stage={stage} /></li>}
         {shown.map((step, index) => <li key={step.name} aria-current={isCurrent(step) ? 'step' : undefined}>
           {(index > 0 || folded > 0) && <ArrowRight aria-hidden size={12} />}
-          <StepChip step={step} label={label(step)} stoppedWord={stoppedWord} onOpen={onOpenStep} opens={opens} />
+          <StepChip step={step} label={label(step)} stopped={stopped} onOpen={onOpenStep} opens={opens} />
         </li>)}
       </ol>
     </div>
-    {cut && <AllSteps steps={steps} stage={stage} shown={t('stageRow.doneSteps', { count: steps.length })} stoppedWord={stoppedWord} />}
+    {cut && <AllSteps steps={steps} stage={stage} shown={t('stageRow.doneSteps', { count: steps.length })} stoppedWord={stopped.word} />}
   </>;
 }
 
@@ -574,10 +581,10 @@ const OPEN_SIGN_OFF: Readonly<Record<SignOffOpens, string>> = { row: 'stageRow.o
 
 /* One step's chip, in the look its mark gives it. The waiting step is a
    button while the line can open what it waits on. */
-function StepChip({ step, label, stoppedWord, onOpen, opens = 'row' }: {
+function StepChip({ step, label, stopped, onOpen, opens = 'row' }: {
   step: StageStep;
   label: string;
-  stoppedWord: string;
+  stopped: StoppedStep;
   onOpen?: () => void;
   opens?: SignOffOpens;
 }) {
@@ -600,7 +607,7 @@ function StepChip({ step, label, stoppedWord, onOpen, opens = 'row' }: {
     </button>;
   }
   if (step.mark === 'stopped') {
-    return <span className="factory-stage-row__step" data-mark="stopped"><b>{label}</b>{stoppedWord}</span>;
+    return <span className="factory-stage-row__step" data-mark="stopped"><StateDot state={stopped.dot} /><b>{label}</b>{stopped.word}</span>;
   }
   return <span className="factory-stage-row__step" data-mark={step.mark}>{label}</span>;
 }
