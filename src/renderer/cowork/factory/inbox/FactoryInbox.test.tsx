@@ -2890,6 +2890,26 @@ describe('an ask that closed before the answer arrived', () => {
     expect(below.some(row => note.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
   });
 
+  it('says it over the line that asks the next one when the popover closed meanwhile', async () => {
+    refused([question('second', 45, 'Retry 5 times?')]);
+    const answer = vi.mocked(authFetch).getMockImplementation()!;
+    let refuse = () => {};
+    const held = new Promise<void>(resolve => { refuse = resolve; });
+    vi.mocked(authFetch).mockImplementation(async (url, options) => {
+      if (String(url).includes('/answer')) await held;
+      return answer(url, options);
+    });
+    await answerFirst();
+    await userEvent.keyboard('{Escape}');
+    const stage = screen.getByRole('region', { name: 'Stage' });
+    await waitFor(() => expect(within(stage).getByRole('button', { name: /^Answer/ })).toHaveAttribute('aria-expanded', 'false'));
+    refuse();
+    const note = await within(stage).findByText('This ask was replaced. Answer the one below.', {}, { timeout: 1_000 });
+    const line = within(stage).getByText('Retry 5 times?');
+    expect(note.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(stage).getByRole('button', { name: /^Answer/ })).toHaveAttribute('aria-expanded', 'false');
+  });
+
   it('says only that it closed when nothing took its place', async () => {
     refused([]);
     await answerFirst();

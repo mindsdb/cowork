@@ -86,6 +86,7 @@ import type { FactoryAsk } from '../asks/types';
 import { AskRowRefusal } from '../asks/AskRefusal';
 import { isRowStartKey } from '../asks/AskRow';
 import { focusAsk } from '../asks/focusAsk';
+import { ReplacedAskNotes } from '../asks/ReplacedAskNote';
 import { replacementOf, useReplacedAsks } from '../asks/replacedAsks';
 import { StageAnswerContext, type StageAnswer } from '../asks/stageAnswer';
 import { endsStageLine, StageLineContext, type StageLine } from '../asks/stageLine';
@@ -229,6 +230,10 @@ export function WorkItemStageRow({ entry, agent, starting = null, events, window
   const stoppedWord = t(workWordKey(view.state === 'sent_back' || view.state === 'idle' ? view.state : 'stopped'));
 
   const cutOff = cutOffCards.length > 0 && <CutOffPopover key="cut-off" cards={cutOffCards} />;
+  /* The popover holds the asked ask's card, and a closed one would hide the
+     note over it, so the note then goes over the line that asks. The popover
+     stays closed, since opening it would take the focus from the Terminal. */
+  let noteOver: ReactNode = null;
   let line: ReactNode;
   let onOpenStep: (() => void) | undefined;
   let stageAnswer: StageAnswer | null = null;
@@ -265,6 +270,8 @@ export function WorkItemStageRow({ entry, agent, starting = null, events, window
     const open = answering === ask.ask_id;
     onOpenStep = () => setAnswering(ask.ask_id);
     stageAnswer = { ask, slot: open ? answerBox : chatSlot ?? answerBox };
+    if (!open && !chatSlot) noteOver = <ReplacedAskNotes asks={entry.asks}
+      stood={gone => gone.ask_id === ask.ask_id || replacementOf(gone, entry.asks)?.ask_id === ask.ask_id} />;
     const { question } = askHeadings(ask, factoryT, askAgentRow(view.agent, entry));
     line = <div className="factory-stage-row__line">
       <p className="factory-stage-row__words">
@@ -344,6 +351,7 @@ export function WorkItemStageRow({ entry, agent, starting = null, events, window
   const stepsShow = !shownStart && view.mode !== 'working' && view.mode !== 'handoff' && view.mode !== 'reply';
   return <div role="presentation" className="contents" onKeyDown={onKeyDown} {...keepsFocus}><div ref={row} className="factory-stage-row" data-mode={mode} data-state={state} role="region" aria-label={t('stageRow.label')} tabIndex={-1}>
     <p role="status" className="sr-only">{shownStart && !shownStart.start.end ? t('workItemPage.draft.starting', { agent: t('agents.' + shownStart.start.agent) }) : ''}</p>
+    {noteOver && <div className="factory-stage-row__note">{noteOver}</div>}
     {line}
     {stageLine && !shownStart && view.mode === 'handoff' && <div ref={setLineUnder} className="factory-stage-row__under" />}
     {shownStart && <StartRepositories shown={shownStart} item={entry.item} />}

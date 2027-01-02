@@ -28,6 +28,16 @@
   min-height: 46px;
 }
 
+/* The note of a replaced ask, over the line that asks the one below it. */
+.factory-stage-row__note {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+}
+
+.factory-stage-row__note:empty { display: none; }
+
 /* The stage's words: "● Build · Code · Working", or "● Build asks: …". A
    long question ends in an ellipsis, and its card holds it whole. */
 .factory-stage-row__words {
