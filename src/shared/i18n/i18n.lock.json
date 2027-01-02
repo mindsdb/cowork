@@ -171733,6 +171733,40 @@
       "text": "09e2cc51ec60"
     }
   },
+  "factory:parts.mode.label": {
+    "de": {
+      "from": "6208b2e99563",
+      "text": "92434f60e830"
+    },
+    "es": {
+      "from": "6208b2e99563",
+      "text": "9a63e399217b"
+    },
+    "fr": {
+      "from": "6208b2e99563",
+      "text": "57a9dd36ac4b"
+    },
+    "it": {
+      "from": "6208b2e99563",
+      "text": "2b7d785fc0a7"
+    },
+    "ja": {
+      "from": "6208b2e99563",
+      "text": "940423923ff1"
+    },
+    "ko": {
+      "from": "6208b2e99563",
+      "text": "f4ec92a156a6"
+    },
+    "pt-BR": {
+      "from": "6208b2e99563",
+      "text": "9a63e399217b"
+    },
+    "zh-CN": {
+      "from": "6208b2e99563",
+      "text": "5bfa20557d84"
+    }
+  },
   "factory:parts.time.combined": {
     "de": {
       "from": "da3b82b19ae0",

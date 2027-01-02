@@ -6,12 +6,12 @@
  * where they stand, in "Priority, then due" order, each under a bar that
  * folds it and counts its rows, or "shown / total" while the chips hide some
  * of them. A row is the dense row: the priority, the state dot, the title,
- * its rule count, at most four chips (kind, step, asks, PRs), the due day,
+ * its rule count, its chips (kind and mode, step, asks, PRs), the due day,
  * the time and, before it under Needs you, the one button that opens what the
  * row asks (NeedsYouButton), on the coordinator rows' right edge. Under the
- * groups, a footer counts the work items the chips
- * hide. Clicking Inbox in the side bar opens the list on Open. `notice`
- * shows above the pills, as the card after an unexpected close does. On
+ * groups, a footer counts the work items the chips hide. Clicking Inbox in
+ * the side bar opens the list on Open. `notice` shows above the pills, as the
+ * card after an unexpected close does. On
  * Open and All, the coordinators' requests (`requests`) are rows of the
  * Needs you group under its work items, which hold with them, count in its
  * bar, and take J and K as its rows do (CoordinatorRequests).
@@ -32,7 +32,7 @@ import Button from '../../components/ui/Button';
 import { Tabs, TabPanel } from '../../components/ui/Tabs';
 import Ico from '../../components/Icons';
 import {
-  Chip, ChipIcon, DenseRow, FilterBar, FilterMenu, GroupBar, PartTime, PillsRow, ViewPill, WorkKindChip, AttentionChip,
+  Chip, ChipIcon, DenseRow, FilterBar, FilterMenu, GroupBar, PartTime, PillsRow, ViewPill, WorkKindChip, WorkModeChip, AttentionChip,
   WORK_KIND_ICONS, standingDot, useFilterMenu, useGroupFolds, type FilterProperty as FilterPart, type FilterSet,
 } from '../parts';
 import { CalendarGlyph } from '../parts/glyphs';
@@ -179,7 +179,8 @@ function Row({ entry, inbox, now, onOpen, keys, selecting, showReopen }: {
       {review && <button type="button" className="factory-work-rules" onClick={openFromClick}>{review}</button>}
     </>}
     chips={[
-      item.work_kind && <WorkKindChip kind={item.work_kind} />,
+      /* The kind and the mode share the first slot, as the step and the Coordinator chip share theirs. */
+      <>{item.work_kind && <WorkKindChip kind={item.work_kind} />}<WorkModeChip mode={item.mode} /></>,
       step,
       asks > 0 && <span className="factory-work-asks flex"><AttentionChip count={asks} /></span>,
       item.prs.length > 0 && <PrChip prs={item.prs} />,

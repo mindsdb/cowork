@@ -40,12 +40,14 @@ describe("the side bar's agent rows", () => {
 describe("the Work items list's time column", () => {
   const GROWS = '.factory-work-row .factory-row__time:has(.factory-work-took, .factory-time--words, .btn)';
   const TOOK = '.factory-work-row .factory-row__time:has(.factory-work-took)';
+  const BESIDE_A_BUTTON = '.factory-work-row:has(.factory-row__action > .btn) .factory-row__time';
 
   it('keeps 112px on every other row, so their columns stay in line', () => {
     const column = declarations(parts, '.factory-row__time');
     expect([column.get('flex'), column.get('width')]).toEqual(['none', '112px']);
-    /* No rule of the list's sets the column's width but the one for the rows that grow. */
-    expect(list.match(/[^\n]*\.factory-row__time[^\n]*\{/g)).toEqual([GROWS + ' {', TOOK + ' {']);
+    /* No rule of the list's sets the column's width but the one for the rows that grow: the last only hides it. */
+    expect(list.match(/[^\n]*\.factory-row__time[^\n]*\{/g)?.map(rule => rule.trim())).toEqual([GROWS + ' {', TOOK + ' {', BESIDE_A_BUTTON + ' {']);
+    expect([...declarations(list, BESIDE_A_BUTTON)]).toEqual([['display', 'none']]);
   });
 
   it("grows past 112px for a row with Reopen and a to-do's added time, up to 55% of the row", () => {
@@ -235,5 +237,17 @@ describe("a coordinator request's row", () => {
     /* The narrow pane names the supplement in these three rules alone. */
     expect(narrow.match(/[^\n]*\.factory-ask-row__supplement[^\n]*\{/g)).toEqual([TEXT, SUPPLEMENT, CONTROLS].map(rule => '  ' + rule + ' {'));
     expect(wide.match(/[^\n]*\.factory-ask-row__supplement[^\n]*\{/g)).toEqual([SUPPLEMENT + ' {']);
+  });
+});
+
+describe("a work item row's chips in a narrow list", () => {
+  /* Each chip that hides leaves the title its room, and the mode outlasts the kind. */
+  it('hides the due day, the step, the kind and the PR in turn, and keeps the mode as an icon', () => {
+    const widths = [...list.matchAll(/@container \(max-width: (\d+)px\) \{\s*\.factory-work-row (\S+) \{ display: none; \}/g)]
+      .map(([, width, part]) => [part, Number(width)]);
+    expect(widths).toEqual([['.factory-row__due', 990], ['.factory-work-step', 850], ['.factory-kind-chip', 730], ['.factory-work-pr', 610]]);
+    expect(list).not.toMatch(/\.factory-mode-chip \{/);
+    const words = declarations(list, '.factory-work-row :is(.factory-mode-chip__name, .factory-coordinator-chip__name, .factory-new-line)');
+    expect([words.get('position'), words.get('clip-path')]).toEqual(['absolute', 'inset(50%)']);
   });
 });

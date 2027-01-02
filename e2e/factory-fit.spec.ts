@@ -349,6 +349,19 @@ for (const width of [WIDE, SPLIT]) {
   });
 }
 
+/* Just above each width at which a row with a button drops a part. Italian has the longest button of the nine languages. */
+for (const width of [1151, 991, 851, 731, 611, 520, 501, 450]) for (const language of ['en', 'de', 'it']) {
+  test(`a Needs you row's button leaves its title room in a ${width}px pane, in ${language}`, async ({ page }) => {
+    await page.clock.setFixedTime(new Date('2026-12-04T12:00:00Z'));
+    await page.addInitScript(lang => localStorage.setItem('cowork.language', lang), language);
+    await open(page, 'work&tab=open&asks=1', width);
+    const row = page.locator('.factory-work-row', { hasText: 'Keep the nightly import' });
+    expect((await box(row.locator('.factory-work-title'))).width).toBeGreaterThan(110);
+    await expect(row.locator('.factory-row__action .btn')).toBeVisible();
+    await expectInside(row);
+  });
+}
+
 for (const width of [WIDE, SPLIT]) {
   for (const tab of ['open', 'done']) {
     test(`the Work items list's ${tab} rows in a ${width}px pane show each time whole`, async ({ page }) => {
@@ -487,6 +500,10 @@ for (const { width, button } of [{ width: 1376, button: '1238 84 28' }, { width:
 /* Just above each width at which the list drops a part or narrows its names. */
 for (const width of [1011, 970, 721, 690]) for (const language of ['en', 'de', 'fr', 'it', 'ja']) {
   test(`the Agents list leaves its line and its attempts link room in a ${width}px pane with Show cost on, in ${language}`, async ({ page }) => {
+    /* The fixture's rows are dated back from the page's clock, the oldest by
+       30 hours. While that lands in the year before, its date prints the
+       year and the state column widens, so the page keeps a fixed clock. */
+    await page.clock.setFixedTime(new Date('2026-12-04T12:00:00Z'));
     await page.addInitScript(lang => localStorage.setItem('cowork.language', lang), language);
     await open(page, 'agents&cost=1', width);
     await shot(page, `agents-${width}-${language}-cost`);

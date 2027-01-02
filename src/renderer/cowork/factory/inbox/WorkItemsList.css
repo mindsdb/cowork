@@ -276,19 +276,36 @@
 
 /* In a narrow pane the chips give up their room so the title keeps about
    200px: first the due column, then the step chip, the kind and the PR chip.
-   The time stays, and so does the asks chip until the pane is too narrow
-   for it beside the row's button. */
-@container (max-width: 900px) {
+   The time stays. So do the Mode chip, the Coordinator chip and the New mark,
+   which keep their icon or dot and hide their words from sight once the PR
+   chip goes, and the asks chip, which goes with it on a row with a button. */
+@container (max-width: 1150px) {
+  /* A Needs you row's button takes the step chip's room. */
+  .factory-work-row:has(.factory-row__action > .btn) .factory-work-step { display: none; }
+}
+@container (max-width: 990px) {
   .factory-work-row .factory-row__due { display: none; }
 }
-@container (max-width: 760px) {
+@container (max-width: 850px) {
   .factory-work-row .factory-work-step { display: none; }
 }
-@container (max-width: 640px) {
+@container (max-width: 730px) {
   .factory-work-row .factory-kind-chip { display: none; }
 }
-@container (max-width: 520px) {
+@container (max-width: 610px) {
   .factory-work-row .factory-work-pr { display: none; }
   /* A Needs you row's button takes the asks chip's room, and says the same. */
-  .factory-work-row:has(.factory-row__action) .factory-work-asks { display: none; }
+  .factory-work-row:has(.factory-row__action > .btn) .factory-work-asks { display: none; }
+  .factory-work-row :is(.factory-mode-chip__name, .factory-coordinator-chip__name, .factory-new-line) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+@container (max-width: 500px) {
+  /* As on a coordinator's row, the button outlasts the time. */
+  .factory-work-row:has(.factory-row__action > .btn) .factory-row__time { display: none; }
 }
