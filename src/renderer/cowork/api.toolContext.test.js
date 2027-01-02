@@ -1,6 +1,6 @@
 // The side panel's MCP tool context: on the desktop the server requires the
 // app secret, which only the main process holds, so the request goes over IPC.
-// The web SPA and an older shell call the route directly; org mode asks nothing.
+// The web SPA and an older shell call the route directly, in org mode too.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const hostMock = vi.hoisted(() => ({
@@ -75,12 +75,24 @@ describe('fetchConnectionToolContext', () => {
     expect(sent[0].body).toEqual({ disabled_connections: OFF });
   });
 
-  it('asks nothing in org mode, whose turns run in a pod', async () => {
+  it('posts to the route from the web SPA in org mode', async () => {
     setOrgMode(true);
+    hostMock.isElectron = false;
+    hostMock.isWeb = true;
 
-    await expect(fetchConnectionToolContext(OFF)).resolves.toBeNull();
+    await expect(fetchConnectionToolContext(OFF)).resolves.toEqual([{ ...ROW, name: 'direct' }]);
 
-    expect(hostMock.connectionToolContext).not.toHaveBeenCalled();
+    expect(sent).toHaveLength(1);
+    expect(sent[0].url).toMatch(/\/api\/v1\/connectors\/connections\/tool-context$/);
+    expect(sent[0].body).toEqual({ disabled_connections: OFF });
+  });
+
+  it('goes through the main process on the desktop in org mode', async () => {
+    setOrgMode(true);
+    hostMock.connectionToolContext.mockResolvedValue({ ok: true, data: { connections: [ROW] } });
+
+    await expect(fetchConnectionToolContext(OFF)).resolves.toEqual([ROW]);
+
     expect(sent).toEqual([]);
   });
 });
