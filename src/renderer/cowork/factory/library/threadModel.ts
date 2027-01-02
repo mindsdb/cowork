@@ -1,4 +1,6 @@
-import { TRAY_NOTE_MAX_CHARS, TRAY_REASONS, type TrayReason, type TrayRecipientKind, type TraySendRow } from '../../../../shared/factory-contract';
+import {
+  passageWriterPath, TRAY_NOTE_MAX_CHARS, TRAY_REASONS, type PassageWriter, type TrayAnchor, type TrayReason, type TrayRecipientKind, type TraySendRow,
+} from '../../../../shared/factory-contract';
 import { libraryThreadsPath } from '../../../../shared/library-threads';
 import { authFetch } from '../../api';
 import { factoryRouteUrl } from '../factoryRead';
@@ -95,6 +97,21 @@ export async function listThreads(pageId: string, signal: AbortSignal): Promise<
   const body: unknown = await response.json();
   if (!Array.isArray(body)) throw new MalformedBody();
   return body.map(row => parseThread(row, pageId));
+}
+
+export function parsePassageWriter(value: unknown): PassageWriter {
+  const { session_id } = record(value);
+  return { session_id: session_id === null ? null : text(session_id) };
+}
+
+/* The agent that wrote the anchored words, or null when no single agent did. */
+export async function readPassageWriter(anchor: TrayAnchor, signal: AbortSignal): Promise<string | null> {
+  const response = await authFetch(factoryRouteUrl(passageWriterPath(anchor.page_id)).href, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(anchor), signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
+  });
+  if (!response.ok) throw new LibraryHttpError(response.status);
+  return parsePassageWriter(await response.json()).session_id;
 }
 
 export async function writeThread(pageId: string, threadId: string | undefined, body: object): Promise<void> {

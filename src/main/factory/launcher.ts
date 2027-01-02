@@ -93,7 +93,7 @@ import type { AgentRestart, HeldGoStart } from './plan-restart';
 import type { TranscriptMode } from './transcript-mode';
 import { readFooterMode, screenOf, type ScreenRead, type ScreenSnapshot, type ScreenUnread } from './claude-screen';
 import {
-  NO_AGENT_FOLDERS, agentConfigCheck, buildSessionSettings, launchEditRules, memoryFolderReachesConfig, type AgentFolders,
+  NO_AGENT_FOLDERS, agentConfigCheck, buildSessionSettings, launchEditRules, memoryFolderReachesConfig, refusedEditRules, type AgentFolders,
   type SessionTelemetry,
 } from './session-settings';
 import { TerminalBuffer } from './terminal-buffer';
@@ -1025,8 +1025,8 @@ interface SessionFilesRequest {
   readonly autoMemoryDirectory: string | null;
   /* The folders the agent reads and never writes, as the answer names them. */
   readonly readFolders: readonly string[];
-  /* SessionSettingsInput.refusedFolders. */
-  readonly refusedFolders: readonly string[];
+  /* SessionSettingsInput.refusedEdits. */
+  readonly refusedEdits: readonly string[];
   readonly pluginSkills: readonly PluginSkill[];
   /* The answer's ask_first. */
   readonly askFirst: boolean;
@@ -1918,7 +1918,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
 
   function argsInput(
     answer: GoCheckAnswer, harnessSessionId: string, folder: string, extraDirs: readonly string[], coworkTools: CoworkTools,
-    sendGateHolds: boolean,
+    denied: Pick<ClaudeArgsInput, 'sendGateHolds' | 'refusedEdits'>,
   ): ClaudeArgsInput {
     return {
       name: answer.name,
@@ -1931,7 +1931,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       permissionMode: answer.permission_mode,
       extraDirs,
       coworkTools,
-      sendGateHolds,
+      ...denied,
       startLine: answer.start_line,
     };
   }
@@ -2188,7 +2188,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       askFirst: request.askFirst,
       editRules: await launchEditRules({ approvedWorktrees: request.approvedWorktrees, autoMode: request.autoModeFolders }),
       readFolders: request.readFolders,
-      refusedFolders: request.refusedFolders,
+      refusedEdits: request.refusedEdits,
     });
     return {
       telemetry,
@@ -2770,7 +2770,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
             harnessSessionId = deps.newUuid();
             /* Only the picks and the start line are checked here. The spawn
                builds its own list, once it knows whether the gate holds. */
-            const check = buildClaudeArgs(argsInput(answer, harnessSessionId, folder, [], 'flags', false));
+            const check = buildClaudeArgs(argsInput(answer, harnessSessionId, folder, [], 'flags', { sendGateHolds: false, refusedEdits: [] }));
             if (!check.ok) throw new LaunchStepFailed(ARGS_REFUSAL_REASONS[check.refused]);
           }
           tokens = deps.mintTokens();
@@ -2908,8 +2908,10 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         const projectSkillsOff = pluginDisabled || coworkTools === 'none';
         const gates = launchGates({ keys, hooksLocked: answer.hooks_locked, tabEnv }, preflight.harnessVersion);
         const startLine = projectSkillsOff ? answer.start_line_without_plugin ?? answer.start_line : answer.start_line;
+        const refusedEdits = await refusedEditRules(answer.sub_session?.parent_folders ?? []);
         const args = buildClaudeArgs({
-          ...argsInput(answer, harnessSessionId, folder, [...claudeDirs, ...extraFolders], coworkTools, gates.sendGateHolds), startLine, pluginDisabled,
+          ...argsInput(answer, harnessSessionId, folder, [...claudeDirs, ...extraFolders], coworkTools, { sendGateHolds: gates.sendGateHolds, refusedEdits }),
+          startLine, pluginDisabled,
         });
         if (!args.ok) throw new LaunchStepFailed(ARGS_REFUSAL_REASONS[args.refused]);
         const permissionMode = answer.permission_mode ?? startingMode(keys, preflight.harnessVersion);
@@ -2918,7 +2920,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
           startMode: permissionMode, ultracode: args.ultracode, memoryMd: projectSkillsOff ? answer.memory_without_plugin ?? answer.memory_md : answer.memory_md,
           autoMemoryDirectory: answer.auto_memory_directory,
           readFolders: answer.read_folders,
-          refusedFolders: answer.sub_session?.parent_folders ?? [],
+          refusedEdits,
           pluginSkills,
           askFirst: answer.ask_first === true,
           /* The plan approval allows edits only in the worktrees the tab
@@ -3782,9 +3784,10 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       const prompt = reopen ? reopenPrompt(reopenSend, reopen.sendId, 'claude_code') : startLine ?? undefined;
       if (prompt === null) throw new LaunchStepFailed('spawn_failed');
       const gates = launchGates({ keys, hooksLocked: answer.hooks_locked, tabEnv }, preflight.harnessVersion);
+      const refusedEdits = await refusedEditRules(answer.sub_session?.parent_folders ?? []);
       const built = buildRelaunchArgs({
         answer, extraFolders, sessionFolder: folder, transcriptMode, currentMode: tabs.get(sessionId)?.info.currentMode ?? null, newHarnessSessionId: deps.newUuid(), coworkTools, pluginDisabled,
-        sendGateHolds: gates.sendGateHolds,
+        sendGateHolds: gates.sendGateHolds, refusedEdits,
         ...(prompt !== undefined && { prompt }),
       });
       if (!built.ok) throw new LaunchStepFailed(ARGS_REFUSAL_REASONS[built.refused]);
@@ -3794,7 +3797,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         startMode: permissionMode, ultracode: built.ultracode, memoryMd: projectSkillsOff ? answer.memory_without_plugin ?? answer.memory_md : answer.memory_md,
         autoMemoryDirectory: answer.auto_memory_directory,
         readFolders: answer.read_folders,
-        refusedFolders: answer.sub_session?.parent_folders ?? [],
+        refusedEdits,
         pluginSkills,
         askFirst: answer.ask_first,
         /* Start again relaunches the same launch, so the approval that gave

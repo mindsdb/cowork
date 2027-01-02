@@ -4,18 +4,19 @@
  *
  *   --name <name> --session-id <uuid>
  *   --settings <folder>/settings.json --mcp-config <folder>/mcp.json
- *   --plugin-dir <folder>/plugin [--disallowedTools SendMessage,SendFile]
+ *   --plugin-dir <folder>/plugin [--disallowedTools <rule>...]
  *   --append-system-prompt-file <folder>/memory.md
  *   [--model <id>] [--effort <level>] [--permission-mode <mode>]
  *   [--add-dir <dir>]... -- <start line>
  *
  * Where the send gate can't hold (gateHolds() in ask-rules.ts),
- * --disallowedTools takes SEND_TOOLS away beside settings.json's deny rules.
+ * --disallowedTools takes SEND_TOOLS away beside settings.json's deny rules,
+ * and it refuses a sub-session's edits in its parent's folders the same way.
  * Under managed settings that set allowManagedPermissionRulesOnly, Claude Code
  * ignores every permission rule in a --settings file and keeps the command
  * line's (code.claude.com/docs/en/settings-reference). Before 2.1.257 it drops
  * the command line's at the first settings reload under that key. The option
- * takes a list, so both tools go in one value, and a flag always follows it.
+ * takes every argument up to the next one, so a flag always follows it.
  *
  * Under managed settings that set disableSideloadFlags, Claude Code exits 1
  * on --plugin-dir and --mcp-config, so a launch whose Cowork tools aren't
@@ -76,8 +77,11 @@ export interface ClaudeArgsInput {
   /* Only `flags` passes --plugin-dir and --mcp-config. */
   readonly coworkTools: CoworkTools;
   readonly pluginDisabled?: boolean;
-  /* gateHolds() in ask-rules.ts: false passes --disallowedTools. */
+  /* gateHolds() in ask-rules.ts: false passes SEND_TOOLS with
+     --disallowedTools. */
   readonly sendGateHolds: boolean;
+  /* As SessionSettingsInput.refusedEdits, passed with --disallowedTools. */
+  readonly refusedEdits: readonly string[];
   readonly startLine: string;
 }
 
@@ -104,8 +108,11 @@ export interface ClaudeSessionArgsInput {
   /* Only `flags` passes --plugin-dir and --mcp-config. */
   readonly coworkTools: CoworkTools;
   readonly pluginDisabled?: boolean;
-  /* gateHolds() in ask-rules.ts: false passes --disallowedTools. */
+  /* gateHolds() in ask-rules.ts: false passes SEND_TOOLS with
+     --disallowedTools. */
   readonly sendGateHolds: boolean;
+  /* As SessionSettingsInput.refusedEdits, passed with --disallowedTools. */
+  readonly refusedEdits: readonly string[];
 }
 
 /* Where Ultracode goes: nowhere when it is off, `--effort ultracode` at
@@ -171,6 +178,7 @@ function sessionArgs(input: ClaudeSessionArgsInput, files: SessionFilePaths): Cl
   }
   const effort = input.effort;
   const ultracode = ultracodeCarrier(effort, input.ultracode);
+  const denied = [...(input.sendGateHolds ? [] : [SEND_TOOLS.join(',')]), ...input.refusedEdits];
 
   const args = [
     '--name', input.name,
@@ -179,7 +187,7 @@ function sessionArgs(input: ClaudeSessionArgsInput, files: SessionFilePaths): Cl
     '--settings', files.settings,
     ...(input.coworkTools === 'flags' ? ['--mcp-config', files.mcpConfig] : []),
     ...(input.coworkTools === 'flags' && !input.pluginDisabled ? ['--plugin-dir', files.pluginDir] : []),
-    ...(input.sendGateHolds ? [] : ['--disallowedTools', SEND_TOOLS.join(',')]),
+    ...(denied.length > 0 ? ['--disallowedTools', ...denied] : []),
     '--append-system-prompt-file', files.memory,
   ];
   if (input.model !== null) args.push('--model', input.model);

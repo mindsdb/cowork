@@ -15,7 +15,8 @@ import type { FactoryInbox, PendingMove, PendingMoves } from './useFactoryInbox'
 import type { WorkItem } from '../workItems';
 
 const pendingKey = (id: string, pending: PendingCheck) => JSON.stringify([id, pending.reason, pending.changed_seq]);
-const hasLocalChanges = (check: CloseCheck) => Boolean(check.uncommitted_files.length || check.unpushed_branches.length);
+const hasLocalChanges = (check: CloseCheck) => Boolean(
+  check.uncommitted_files.length || check.session_files.length || check.unpushed_branches.length);
 /* Whether Close's checks found nothing but the ask whose own confirm asked
    for the close and the agent that asked it, such as a sign-off's Stop here
    on its open sign-off and the agent that waits on it. */

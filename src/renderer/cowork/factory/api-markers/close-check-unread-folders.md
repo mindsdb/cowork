@@ -1,0 +1,1 @@
+A sub-session's close check carries `unread_folders`, the names of its folders Cowork couldn't read, and leaves it off with none. Each of its `uncommitted_files` starts with its repository's name and ` · ` when the session has several folders, and a private folder's files are listed too.
