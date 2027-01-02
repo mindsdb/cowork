@@ -388,6 +388,16 @@ for (const [width, height] of [[1440, 960], [1440, 520], [400, 700]] as const) f
     await buttonsShow();
     if (shots) await page.screenshot({ path: `${shots}/whole-${width}x${height}-${theme}.png` });
     expect(await card.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(0);
+    /* A fade over the foot says that more waits under it, until the popover's end. */
+    const fade = (end: boolean) => popup.evaluate(async (node, toEnd) => {
+      node.scrollTop = toEnd ? node.scrollHeight : 0;
+      await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+      return { scrolls: node.scrollHeight > node.clientHeight, opacity: getComputedStyle(node.querySelector('.code-decision-tray__actions')!, '::before').opacity };
+    }, end);
+    const top = await fade(false);
+    expect(top.opacity).toBe(top.scrolls ? '1' : '0');
+    expect((await fade(true)).opacity).toBe('0');
+    if (height === 520) expect(top.scrolls).toBe(true);
     /* No line of the description shows between the foot and the popover's bottom edge. */
     const strip = await foot.evaluate((node, popupNode) => {
       const edge = node.getBoundingClientRect();

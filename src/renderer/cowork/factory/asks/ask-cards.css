@@ -515,6 +515,21 @@ body:not([data-theme="dark"]) .factory-ask__compact-head .factory-ask__wait { co
      description would show. The card clips this at its own edge. */
   box-shadow: 0 16px 0 color-mix(in srgb, var(--warning) 6%, var(--surface));
 }
+/* While more of the card waits under the foot, its text fades out above it.
+   The fade follows the box that scrolls the card, and goes at its end or
+   when nothing scrolls. */
+.factory-ask--draft-pr:not(.factory-ask--kept) .code-decision-tray__actions:last-child::before {
+  content: '';
+  position: absolute;
+  inset: auto 0 100%;
+  height: 28px;
+  background: linear-gradient(to top, color-mix(in srgb, var(--warning) 6%, var(--surface)), transparent);
+  opacity: 0;
+  pointer-events: none;
+  animation: factory-ask-more-below linear both;
+  animation-timeline: scroll(nearest);
+}
+@keyframes factory-ask-more-below { 0%, 92% { opacity: 1; } to { opacity: 0; } }
 /* In a foot narrower than 26rem the report takes the whole line, so the
    buttons wrap under it together. A wider one holds both buttons beside it
    in every language. */
@@ -582,7 +597,11 @@ ins.factory-ask__linear-changed { border-left-color: var(--success); background:
 .factory-ask .factory-ask__pr-body .markdown-content :is(p, ol, ul, li, h1, h2, h3, h4, h5, h6) { margin: 0; }
 .factory-ask .factory-ask__pr-body ul { padding-left: 18px; }
 .factory-ask .factory-ask__pr-body ol { padding-left: 24px; }
-.factory-ask .factory-ask__pr-body .markdown-content blockquote { margin: 8px 0 0; }
+/* A checklist's boxes stand in for its bullets. */
+.factory-ask .factory-ask__pr-body .contains-task-list { padding-left: 0; list-style: none; }
+.factory-ask .factory-ask__pr-body .contains-task-list .contains-task-list { padding-left: 18px; }
+/* The app runs without Tailwind's reset, so the quote's bar needs a style. */
+.factory-ask .factory-ask__pr-body .markdown-content blockquote { margin: 8px 0 0; border-left-style: solid; }
 .factory-ask .factory-ask__pr-body :is(h1, h2, h3, h4, h5, h6) { color: var(--ink); font-weight: 600; }
 .factory-ask .factory-ask__pr-body .markdown-content * + :is(h1, h2, h3, h4, h5, h6) { margin-top: 8px; }
 .factory-ask .factory-ask__pr-body .markdown-content :is(p, ul, ol) + p { margin-top: 10px; }
