@@ -44,6 +44,7 @@ import type { FindingsSyncState } from '../../shared/factory-contract';
    still change: three of the Project's 17, none before Plan's sign-off, and
    one with a 60-character name. */
 const FLAKY_SCENES = ['wi-design-stop', 'wi-long-steps', 'wi-working', 'wi-asks', 'wi-handoff', 'wi-handoff-warning', 'wi-handoff-long', 'wi-stopped',
+  'wi-pausing-turn', 'wi-pausing-note', 'wi-pause-not-finished', 'wi-paused',
   'wi-no-terminal', 'wi-no-terminal-handoff', 'wi-no-terminal-handoff-long', 'wi-no-terminal-next-long', 'wi-anton', 'wi-anton-build', 'wi-sent-back',
   'wi-signed-off', 'wi-review-sign-off', 'wi-start-build', 'wi-start-repositories', 'wi-start-no-repository', 'wi-start-long-repository'] as const;
 type FlakySceneName = (typeof FLAKY_SCENES)[number];
@@ -1400,6 +1401,20 @@ function flakyScene(name: FlakySceneName, options: SceneOptions = {}): Scene {
         flakyPlan];
       terminal = flakyTerminal('stopped');
       break;
+    /* Build after the user's Pause, as ENG-6132's boards draw it: its turn stops, it writes its note, the note takes too long, and it paused. */
+    case 'wi-pausing-turn':
+      agents = [{ ...flakyBuild, group: 'working', state: 'stopping', line_code: 'stopping_turn', action_code: 'stop_now', state_since: tue(11, 1) }, flakyPlan];
+      break;
+    case 'wi-pausing-note':
+      agents = [{ ...flakyBuild, group: 'working', state: 'stopping', line_code: 'stopping_wrap_up', action_code: 'stop_now', state_since: tue(11, 1) }, flakyPlan];
+      break;
+    case 'wi-pause-not-finished':
+      agents = [{ ...flakyBuild, group: 'working', state: 'stopping', line_code: 'stop_wrap_up_unfinished', action_code: 'stop_now',
+        line_args: { ...flakyBuild.line_args, cause: 'note_running' }, state_since: tue(11, 0) }, flakyPlan];
+      break;
+    case 'wi-paused':
+      agents = [{ ...flakyBuild, group: 'stopped', state: 'stopped', line_code: 'stopped_wrote_note', action_code: 'resume', state_since: tue(11, 1) }, flakyPlan];
+      break;
     case 'wi-no-terminal':
       item = { ...flaky, flow_step: 'review', agent_step: 'push_fixes', session_ids: [...flaky.session_ids, REVIEW_ID] };
       agents = [
@@ -1552,6 +1567,10 @@ export function sceneOf(name: SceneName, options: SceneOptions = {}): Scene {
     case 'wi-handoff-warning':
     case 'wi-handoff-long':
     case 'wi-stopped':
+    case 'wi-pausing-turn':
+    case 'wi-pausing-note':
+    case 'wi-pause-not-finished':
+    case 'wi-paused':
     case 'wi-no-terminal':
     case 'wi-no-terminal-handoff':
     case 'wi-no-terminal-handoff-long':

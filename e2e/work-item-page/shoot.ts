@@ -103,6 +103,11 @@ const SHOTS: Shot[] = [
     },
   },
   { board: 'WI-A2-Stopped', scene: 'wi-stopped', tab: 'Overview' },
+  /* ENG-6132's boards: Build after the user's Pause. */
+  { board: 'WI-Pausing-StopsTurn', scene: 'wi-pausing-turn', tab: 'Overview' },
+  { board: 'WI-Pausing-Note', scene: 'wi-pausing-note', tab: 'Overview' },
+  { board: 'WI-Pause-NotFinished', scene: 'wi-pause-not-finished', tab: 'Overview' },
+  { board: 'WI-Paused', scene: 'wi-paused', tab: 'Overview' },
   /* Review ended without a hand-off at 11:13 AM, on the board's 11:14 AM. */
   { board: 'WI-Linear-a5-Rerun-eng4813', scene: 'rerun', tab: 'Overview', time: new Date('2026-12-01T11:14:00-05:00') },
   { board: 'WI-A2-Chat', scene: 'wi-no-terminal', tab: 'Overview' },
