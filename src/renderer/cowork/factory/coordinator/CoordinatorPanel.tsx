@@ -62,6 +62,7 @@ import { askProjectionKey, isPageQuestion } from '../asks/types';
 import type { OpenLibraryTab } from '../library/LibraryPage';
 import { writerSession } from '../library/trayModel';
 import { useFactoryAsks, useFollowPart, type WindowAsks } from '../asks/useFactoryAsks';
+import { CHAT_AGENT_ATTRIBUTE, CHAT_SESSION_ATTRIBUTE } from '../capture/captureSelection';
 import { useEventsWhileShown } from '../workspace/workspaceViewContext';
 import { dateTitle } from '../inbox/inboxLabels';
 import { buildEntries, INACTIVE_SESSION_STATES, type AgentPick, type InboxAgent, type InboxSnapshot } from '../inbox/inboxModel';
@@ -574,7 +575,10 @@ export function CoordinatorChat({ view, windowAsks, storeKey, projectId, project
   const hasEnded = (id: string | null) => (loaded !== null && id !== sessionId)
     || (snapshot !== null && !snapshot.sessions.some(row => row.session_id === id && row.group !== 'ended'));
 
-  return <div ref={panel} tabIndex={-1} role="region" aria-label={agent} className="flex h-full min-h-0 flex-col focus:outline-none">
+  /* The coordinator whose messages show, so a quote taken here links back to it. */
+  const shown = historyRow?.session_id ?? sessionId;
+  return <div ref={panel} tabIndex={-1} role="region" aria-label={agent} className="flex h-full min-h-0 flex-col focus:outline-none"
+    {...shown && { [CHAT_SESSION_ATTRIBUTE]: shown, [CHAT_AGENT_ATTRIBUTE]: agent }}>
     {/* Mounted throughout, so a screen reader hears the line when it comes. */}
     <div role="status" className={showReconnecting
       ? 'flex flex-col items-start gap-1.5 border-b border-t-0 border-x-0 border-solid border-line px-4 py-2 text-sm' : undefined}>

@@ -29,6 +29,14 @@ const page = readCss('work-item-page.css');
 const controls = readCss('work-item-controls.css');
 const askCards = readCss('../asks/ask-cards.css');
 
+describe("the side bar's agent rows", () => {
+  it('uses only variables a style sheet defines', () => {
+    const defined = new Set([...readCss('../../styles/globals.css').matchAll(/(--[\w-]+)\s*:/g)].map(([, name]) => name));
+    const used = [...readCss('side-bar-agents.css').matchAll(/var\((--[\w-]+)/g)].map(([, name]) => name);
+    expect(used.filter(name => !defined.has(name))).toEqual([]);
+  });
+});
+
 describe("the Work items list's time column", () => {
   const GROWS = '.factory-work-row .factory-row__time:has(.factory-work-took, .factory-time--words, .btn)';
   const TOOK = '.factory-work-row .factory-row__time:has(.factory-work-took)';
@@ -227,5 +235,17 @@ describe("a coordinator request's row", () => {
     /* The narrow pane names the supplement in these three rules alone. */
     expect(narrow.match(/[^\n]*\.factory-ask-row__supplement[^\n]*\{/g)).toEqual([TEXT, SUPPLEMENT, CONTROLS].map(rule => '  ' + rule + ' {'));
     expect(wide.match(/[^\n]*\.factory-ask-row__supplement[^\n]*\{/g)).toEqual([SUPPLEMENT + ' {']);
+  });
+});
+
+describe("a work item row's chips in a narrow list", () => {
+  /* Each chip that hides leaves the title its room, and the mode outlasts the kind. */
+  it('hides the due day, the step, the kind and the PR in turn, and keeps the mode as an icon', () => {
+    const widths = [...list.matchAll(/@container \(max-width: (\d+)px\) \{\s*\.factory-work-row (\S+) \{ display: none; \}/g)]
+      .map(([, width, part]) => [part, Number(width)]);
+    expect(widths).toEqual([['.factory-row__due', 990], ['.factory-work-step', 850], ['.factory-kind-chip', 730], ['.factory-work-pr', 610]]);
+    expect(list).not.toMatch(/\.factory-mode-chip \{/);
+    const words = declarations(list, '.factory-work-row :is(.factory-mode-chip__name, .factory-coordinator-chip__name, .factory-new-line)');
+    expect([words.get('position'), words.get('clip-path')]).toEqual(['absolute', 'inset(50%)']);
   });
 });

@@ -1074,7 +1074,7 @@ it('saves a recovered draft as its tab closes, before the other tab opens', asyn
   recovered(pageId);
   const { rerender } = render(<Tabs pageId={pageId} tab="details" />);
   await editorIn('details');
-  /* The status region shows a new line two frames after it mounts. */
+  /* The status region shows a new line two frames after it gets it. */
   expect(await screen.findByText(/Unsaved draft restored/)).toBeVisible();
   rerender(<Tabs pageId={pageId} tab="overview" />);
   expect((await editorIn('overview')).state.sliceDoc()).toBe('Recovered line.');

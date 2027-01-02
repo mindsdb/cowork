@@ -1497,6 +1497,9 @@
     "kind": {
       "label": "Art: {name}"
     },
+    "mode": {
+      "label": "Modus: {name}"
+    },
     "effort": {
       "label": "Aufwand: {level}, {filled} von {total}",
       "labelCodex": "Aufwand: {level}, {filled} von {total}, Codex"

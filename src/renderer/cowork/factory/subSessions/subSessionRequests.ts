@@ -20,14 +20,25 @@ import { FACTORY_READ_TIMEOUT_MS } from '../factoryRead';
 import { MalformedBody, count, oneOf, record, text } from '../health/parseHelpers';
 import { SUB_SESSION_ROOTS, type InboxAgent } from '../inbox/inboxModel';
 
-/* The sidecar refused: nothing started. `reason` is one the popover words,
-   `unknown_session` when the agent is gone, or null for any other. `git`:
-   Git's own error behind a `folder_unavailable`, when Git gave one. */
+/* The sidecar answered no. Under HTTP 500 nothing started; from there up, a
+   start may stand all the same (startMayStand). `reason` is one the popover
+   words, `unknown_session` when the agent is gone, or null for any other.
+   `git`: Git's own error behind a `folder_unavailable`, when Git gave one. */
 export class SubSessionRefused extends Error {
   constructor(readonly status: number, readonly reason: SubSessionRefusal | 'unknown_session' | null, readonly git: string | null = null) {
     super(`Sub-session request returned HTTP ${status}`);
   }
 }
+
+/* Whether a start that failed with `error` may have been recorded, as when
+   its answer was lost: only the same request can be sent again safely. */
+export function startMayStand(error: unknown): boolean {
+  return !(error instanceof SubSessionRefused) || error.status >= 500;
+}
+
+/* A start may fetch each repository's base branch first, which Git gets two
+   minutes for (GitRunner in cowork-server's cowork/coding). */
+const START_TIMEOUT_MS = 180_000;
 
 async function refused(response: Response): Promise<SubSessionRefused> {
   const body = readRefusalObject(await response.text());
@@ -64,11 +75,13 @@ export async function readSubSessionOpening(parentSessionId: string, signal: Abo
   return parseOpening(await response.json());
 }
 
-/* Takes no abort signal: the sidecar may record the go before it answers, and
-   the same `request_id` makes a second send of the same start safe. */
+/* Only its time limit stops it: the sidecar may record the go before it
+   answers, and the same `request_id` makes a second send of the same start
+   safe. */
 export async function startSubSession(request: SubSessionStartRequest): Promise<SubSessionStartReceipt> {
   const response = await authFetch(BASE + underBase(FACTORY_SUB_SESSIONS_PATH), {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(request),
+    signal: AbortSignal.timeout(START_TIMEOUT_MS),
   });
   if (response.status !== 201) throw await refused(response);
   const receipt = record(await response.json());
