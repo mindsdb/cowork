@@ -17,6 +17,7 @@ export { GroupBar, useGroupFolds } from './GroupBar';
 export type { GroupBarLink, GroupBarProps, GroupFolds } from './GroupBar';
 export { LibraryKindChip, WorkKindChip } from './KindChip';
 export { LIBRARY_KIND_ICONS, WORK_KIND_ICONS } from './kindIcons';
+export { WorkModeChip } from './ModeChip';
 export { PanelCard } from './PanelCard';
 export type { PanelCardProps } from './PanelCard';
 export { PartTime } from './PartTime';

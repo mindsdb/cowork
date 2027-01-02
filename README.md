@@ -684,7 +684,7 @@ Select a result to open and focus its destination. Selecting an agent opens its 
 
 ### Factory Inbox rows
 
-Click a work item or to-do anywhere on its Inbox row to open it, including its chips, due date, or time. A to-do opens on the same page as a work item, with the first agent’s card and its **Start**, which turns the to-do into a work item and starts the agent. **Mark done** is in the page’s More menu. To select rows, Command-click to toggle one or Shift-click to select a range. You can also drag to select text, use a row’s checkbox, or choose **Reopen** on a Done row while staying in the Inbox.
+Click a work item or to-do anywhere on its Inbox row to open it, including its chips, due date, or time. Each row says **Manual** or **Auto** after its kind, the mode that the switch on its page sets. In a narrow list the mode shows as an icon, a hand for Manual and a fast-forward mark for Auto, with its name on hover. A to-do opens on the same page as a work item, with the first agent’s card and its **Start**, which turns the to-do into a work item and starts the agent. **Mark done** is in the page’s More menu. To select rows, Command-click to toggle one or Shift-click to select a range. You can also drag to select text, use a row’s checkbox, or choose **Reopen** on a Done row while staying in the Inbox.
 
 On a hosted Claude Code or Codex agent’s **Chat** tab, read the ticket draft or proposed Linear sub-issues after the agent’s message. On **Terminal**, select the **Sign-off** step to focus the matching row. **Details** opens the summary. When the sign-off carries a stage handoff, its primary button shows what signing off will do.
 

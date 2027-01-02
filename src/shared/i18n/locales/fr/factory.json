@@ -1489,6 +1489,9 @@
     "kind": {
       "label": "Type : {name}"
     },
+    "mode": {
+      "label": "Mode : {name}"
+    },
     "effort": {
       "label": "Effort : {level}, {filled} sur {total}",
       "labelCodex": "Effort : {level}, {filled} sur {total}, Codex"
