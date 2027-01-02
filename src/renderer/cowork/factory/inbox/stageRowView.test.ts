@@ -134,6 +134,13 @@ describe('the stage row view', () => {
     expect(view?.mode === 'working' && view.expandedSteps?.map(step => step.name + ':' + step.mark)).toEqual(['ux:done', 'code:done', 'sign_off:done']);
   });
 
+  it('reads a signed-off agent that left a background task running as finishing, over its steps, all done', () => {
+    const waiting = agent('build', ID, { group: 'idle', state: 'waiting_outside', line_code: 'background_tasks', background_tasks: 1 });
+    const view = stageRowView(entryOf(waiting, { done_stage_session: 'build' }), waiting, []);
+    expect(view).toMatchObject({ mode: 'resting', state: 'finishing' });
+    expect(marks(view)).toEqual(['plan:done', 'code:done', 'sign_off:done']);
+  });
+
   it("reads the agent's open question as asks, the current step as needs you, and prefers a question to a permission", () => {
     const waiting = agent('build', ID, { group: 'needs_you', state: 'needs_you', line_code: null });
     const permission = ask('a1', { kind: 'permission', session_id: 'build', work_item_id: ID });

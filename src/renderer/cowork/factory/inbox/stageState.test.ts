@@ -41,8 +41,14 @@ describe('a stage', () => {
     expect(states(entryOf({ done_stage_session: 'build' }, [plan, { ...idleBuild, text_on_its_way: true }]))[1]).toBe('finishing');
   });
 
-  it('reads done while the signed-off agent only waits on a task of its own', () => {
-    expect(states(entryOf({ done_stage_session: 'build' }, [plan, { ...idleBuild, pending_wakeups: 1 }]))[1]).toBe('done');
+  it.each<[string, Partial<InboxAgent>]>([
+    ['a background task it left running', { state: 'waiting_outside', line_code: 'background_tasks', background_tasks: 1 }],
+    ['a wakeup it set', { pending_wakeups: 1 }],
+    ['its usage limit', { state: 'limit_reached' }],
+  ])('reads finishing while the signed-off agent waits on %s, and done after it', (_what, waits) => {
+    const signed = { done_stage_session: 'build' };
+    expect(states(entryOf(signed, [plan, { ...idleBuild, ...waits }]))).toEqual(['done', 'finishing', 'not_started']);
+    expect(states(entryOf(signed, [plan, idleBuild]))).toEqual(['done', 'done', 'not_started']);
   });
 
   it('reads done once its agent is signed off, whatever another agent of the stage does', () => {

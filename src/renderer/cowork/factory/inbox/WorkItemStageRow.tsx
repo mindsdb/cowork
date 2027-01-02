@@ -8,7 +8,7 @@
  * - Working: "● Build · Code · Working" with Pause at the right, and nothing
  *   else. Where the agent's skill declares steps, the step is a button that
  *   opens the list of every step (AllSteps). Once the user signed the stage
- *   off, it reads "● Build · Finishing" until the agent's turn ends.
+ *   off, it reads "● Build · Finishing" until the agent works no more.
  * - Asks: "● Build asks: <question>" with Answer, which opens that ask's
  *   card alone in a popover, and Pause at the right. The steps row sits under
  *   it, and its "Code · Needs you" step opens the same popover. While the
@@ -29,7 +29,8 @@
  *   Start.
  * - Idle or ended: "● Build · Done" once the stage is done, else
  *   "● Build · Code · Stopped", over the steps. An agent that waits outside
- *   its turn, on a background task or a wait, still takes Pause here.
+ *   its turn, on a background task or a wait, still takes Pause here, and
+ *   its signed-off stage reads "● Build · Finishing".
  * - Hand-off, while a sign-off ask waits: the stage's name, then the
  *   hand-off line (the done steps, then the waiting Sign-off step). A
  *   sign-off that says what its answers lead to (`handoff.then`) ends the
