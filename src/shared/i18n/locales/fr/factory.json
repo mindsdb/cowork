@@ -168,10 +168,11 @@
       },
       "draftPr": "Ouvrir la PR brouillon",
       "linearTicket": "Créer le ticket",
-      "askForReviews": "Demander des revues",
       "postReview": "Publier la revue"
     },
     "signOffStarts": "Valider « {agent} » et lancer « {next} »",
+    "replacesEdit": "La user story a changé pendant que « {agent} » travaillait. Si vous validez, le plan la remplace, et cette version reste dans « Versions ».",
+    "storyUnsaved": "Votre modification de la user story n’est pas enregistrée : Cowork n’a donc rien envoyé. Ouvrez la user story pour en voir la raison, puis réessayez.",
     "nextPicks": "Choix pour « {agent} » : {picks}",
     "nextPicksTitle": "Choix pour « {agent} »",
     "stopHere": {
@@ -429,11 +430,16 @@
         "update": "Mettre à jour le ticket"
       },
       "edit": "Modifier le brouillon",
-      "agentDraft": "Utiliser le brouillon de l’agent",
+      "storyText": "Utiliser le texte de la user story",
+      "keepMine": "Garder mon texte",
+      "behind": "La user story a changé pendant vos modifications, et votre texte ne contient pas ce changement. Choisissez le texte du ticket.",
       "title": "Titre",
       "titleLimit": "Utilisez au maximum {limit, number} caractères dans le titre.",
       "description": "Description",
       "descriptionLimit": "Utilisez au maximum {limit, number} caractères dans la description.",
+      "savesToStory": "Une modification de la description est enregistrée dans la user story.",
+      "replacesStory": "Une modification de la description remplace toute la user story.",
+      "storyEmpty": "La user story est vide. Ajoutez son texte ici ou sur la page de l’élément de travail.",
       "status": "Statut",
       "relation": "Relation",
       "relations": {
@@ -452,6 +458,7 @@
       "waits": "Le ticket sera visible par les autres dans Linear. Sa création a donc besoin de vous, même en mode Auto.",
       "refusals": {
         "linear_changed": "Cette carte n’est plus à jour. Choisissez « Pas maintenant », puis demandez à l’agent de l’afficher à nouveau.",
+        "ticket_changed": "Cette carte n’était plus à jour : aucun ticket n’a été créé. Si la user story a changé, la carte affiche maintenant son nouveau texte : vérifiez-le, puis réessayez. Si rien n’a changé sur la carte, choisissez « Pas maintenant », puis demandez à l’agent de l’afficher à nouveau.",
         "linear_text_refused": "Cowork ne peut pas envoyer ce texte à Linear. Raccourcissez-le ou retirez tout ce qui ressemble à un mot de passe ou à une clé d’accès, puis réessayez."
       }
     },
@@ -633,12 +640,12 @@
       "fileRefused": "Cowork ne peut pas écrire dans le fichier de ce constat. Ouvrez le constat pour le vérifier."
     },
     "draftRefusals": {
-      "page_file_not_text": "Le fichier de la description de cet élément de travail n’est pas un texte UTF-8 valide : Valider ne peut donc pas y ajouter le brouillon. Corrigez ou remplacez le fichier, puis validez à nouveau.",
-      "page_file_link": "Le fichier de la description de cet élément de travail est un lien symbolique : Valider ne peut donc pas y ajouter le brouillon. Remplacez le lien par le fichier, puis validez à nouveau.",
-      "page_file_too_large": "Le fichier de la description de cet élément de travail dépasse {limit} MB : Valider ne peut donc pas y ajouter le brouillon. Raccourcissez la description, puis validez à nouveau.",
-      "invalid_argument": "Avec le brouillon, la description de cet élément de travail dépasserait {limit} MB : Valider ne peut donc pas y ajouter le brouillon. Raccourcissez la description et validez à nouveau, ou renvoyez le brouillon pour en obtenir une version plus courte.",
-      "page_file_unreadable": "Cowork ne peut pas lire le fichier de la description de cet élément de travail : Valider ne peut donc pas y ajouter le brouillon. Corrigez les autorisations du fichier ou remplacez-le, puis validez à nouveau.",
-      "not_found": "Cet élément de travail n’a pas de page de description : Valider ne peut donc pas y ajouter le brouillon. Copiez le brouillon, puis commencez un nouvel élément de travail avec celui-ci."
+      "page_file_not_text": "Le fichier de la user story n’est pas un texte UTF-8 valide : Cowork ne peut donc pas y enregistrer ce texte. Corrigez ou remplacez le fichier, puis réessayez.",
+      "page_file_link": "Le fichier de la user story est un lien symbolique : Cowork ne peut donc pas y enregistrer ce texte. Remplacez le lien par le fichier, puis réessayez.",
+      "page_file_too_large": "Le fichier de la user story dépasse {limit} MB : Cowork ne peut donc pas y enregistrer ce texte. Raccourcissez la user story, puis réessayez.",
+      "invalid_argument": "Avec ce texte, la user story dépasserait {limit} MB : Cowork ne peut donc pas l’enregistrer. Raccourcissez le texte, ou renvoyez le plan pour en obtenir une version plus courte, puis réessayez.",
+      "page_file_unreadable": "Cowork ne peut pas lire le fichier de la user story, et ne peut donc pas y enregistrer ce texte. Corrigez les autorisations du fichier ou remplacez-le, puis réessayez.",
+      "not_found": "Cet élément de travail n’a pas de user story : Cowork ne peut donc pas enregistrer ce texte. Copiez le texte, puis commencez un nouvel élément de travail avec celui-ci."
     },
     "anton": {
       "asks": "Anton demande : {question}",
@@ -1490,6 +1497,9 @@
     "kind": {
       "label": "Type : {name}"
     },
+    "mode": {
+      "label": "Mode : {name}"
+    },
     "effort": {
       "label": "Effort : {level}, {filled} sur {total}",
       "labelCodex": "Effort : {level}, {filled} sur {total}, Codex"
@@ -2078,20 +2088,11 @@
     "defaultsTitle": "Vos choix par défaut",
     "for": "Pour",
     "allProjects": "tous vos projets",
-    "editSkills": "Modifier dans Compétences",
-    "intro": "Chaque type de travail correspond à une compétence. Sa ligne définit les choix de « Planification » avec les mêmes menus que « Nouvel élément de travail », ainsi que le mode initial des nouveaux éléments de travail, sauf si « Nouvel élément de travail » a conservé un choix de mode pour le projet ou si « Mode des nouveaux éléments de travail » est sur Automatique.",
-    "projectPriority": "La ligne propre à ce projet a priorité sur votre ligne commune à tous les projets.",
     "enginePriority": "Une ligne de ce tableau a priorité sur les réglages par défaut du mode Code du projet.",
-    "kind": "Type",
-    "skill": "Compétence",
-    "startPicks": "Programme de l’agent, modèle et effort pour « Planification »",
     "startsIn": "Mode initial",
     "manual": "Manuel",
     "auto": "Auto",
-    "rowActions": "Actions sur la ligne",
     "actions": "Actions pour {kind}",
-    "reset": "Rétablir les choix d’origine",
-    "resetHint": "Rétablir les choix et le mode fournis par Factory pour {kind}.",
     "remove": "Supprimer {kind}",
     "removeHint": "Les nouveaux éléments de type « {kind} » s’ouvrent avec vos choix par défaut. La compétence reste dans Compétences.",
     "removeOverride": "Supprimer les réglages propres au projet",
@@ -2388,6 +2389,84 @@
       "answer": "Répondre",
       "answerLabel": "Répondre si Claude Code peut travailler dans {name}",
       "answerLabelAgent": "Répondre si Claude Code peut travailler dans les dossiers qu'attend {agent}"
+    }
+  },
+  "kindPages": {
+    "changed": "Modifié",
+    "picks": "Choix",
+    "runsOn": "« {stage} » s’exécute avec",
+    "reset": "Rétablir les réglages de Factory pour « {kind} »",
+    "resetHint": "Les choix, les compétences et les étapes de Factory.",
+    "resetTitle": "Rétablir les réglages de Factory pour « {kind} » ?",
+    "resetConfirm": "Rétablir",
+    "resetting": "Rétablissement…",
+    "resetPicks": "Les choix pour « {stage} » redeviennent ceux de Factory.",
+    "resetPicksFor": "Les choix pour « {stage} » dans le projet {project} redeviennent ceux de Factory.",
+    "resetVersion": "Votre version de {skill} est supprimée dans tous les projets, avec ses étapes et ses compétences.",
+    "resetVersionText": "Votre version de {skill} est supprimée dans tous les projets, avec ses étapes, ses compétences et le texte que vous avez écrit.",
+    "savesIn": "Ce que vous modifiez ci-dessous est enregistré dans votre version de {skill}, qui continue de recevoir les mises à jour de Factory.",
+    "savedInVersion": "Enregistré dans votre version de {skill}, qui continue de recevoir les mises à jour de Factory.",
+    "savedInCopy": "Enregistré dans votre copie de {skill}.",
+    "versionOff": "Votre version de {skill} est désactivée, donc les phases ci-dessous s’exécutent sans elle.",
+    "versionElsewhere": "Votre version de {skill} est limitée à d’autres projets, donc les phases ci-dessous s’exécutent sans elle.",
+    "everyProject": "Elle s’applique dans tous les projets. Les choix ci-dessus concernent {project}.",
+    "lock": {
+      "managed": "Votre organisation gère {skill}.",
+      "own_skill": "L’une de vos compétences, ou un lien à sa place, s’appelle {skill}. Renommez-la ou supprimez-la pour modifier ce type de travail ici.",
+      "unavailable": "Cowork ne peut pas lire {skill}, donc ce type de travail ne peut pas démarrer. Vérifiez la compétence dans « Compétences »."
+    },
+    "lockPicks": "Vous pouvez toujours modifier les choix ci-dessus.",
+    "runs": "Utilise",
+    "skillOff": "Désactivée",
+    "skillMissing": "Manquante",
+    "change": "Changer",
+    "changeSkill": "Changer la compétence de « {stage} »",
+    "searchSkills": "Rechercher des compétences",
+    "factorySkill": "Compétence de Factory pour « {stage} »",
+    "yourSkills": "Vos compétences",
+    "teamSkills": "Compétences d’équipe",
+    "factorySetsSteps": "Factory définit les étapes de « {stage} ».",
+    "organizationSetsSteps": "Votre organisation définit les étapes de « {stage} ».",
+    "stepsFromSkill": "Étapes de {skill}, pour {count, plural, one {# type de travail} other {# types de travail}}",
+    "kindsOwnSteps": "Étapes propres à « {kind} »",
+    "teamsSteps": "Étapes de l’équipe pour « {kind} »",
+    "replacesTeam": "Remplacent celles de l’équipe",
+    "versionReplacesTeam": "Remplace celle de l’équipe",
+    "useTeamSteps": "Utiliser les étapes de l’équipe",
+    "useSkillSteps": "Utiliser les étapes de {skill}",
+    "stepsInvalid": "Factory ne peut pas lire ces étapes : « {stage} » utilise donc celles de Factory et ne démarre pas sans vous.",
+    "stepsOf": "Étapes de « {stage} »",
+    "needsApproval": "Nécessite votre approbation",
+    "needsApprovalOrAuto": "Nécessite votre approbation ou celle d’Auto",
+    "onlyWithLinear": "Seulement avec Linear, s’il n’y a pas encore de ticket",
+    "factoryStep": "Étape de Factory",
+    "lockedStep": "Cette étape ne peut pas être modifiée ici",
+    "edit": "Modifier",
+    "editStep": "Modifier « {step} »",
+    "addStep": "Ajouter une étape",
+    "addStepBefore": "Ajouter une étape avant « {step} »",
+    "stepEditor": "Étape",
+    "label": "Libellé",
+    "needsApprovalSwitch": "Nécessite votre approbation, même en mode Auto",
+    "remove": "Retirer",
+    "sendBack": "« Renvoyer » relance « {stage} ».",
+    "loadsWithIt": "Chargées avec elle",
+    "loadsNothing": "Aucune autre compétence.",
+    "readError": "Impossible de charger les phases.",
+    "teamSourcesError": "Cowork ne peut pas lire les compétences d’équipe de ce projet. Vérifiez ses sources d’équipe dans les paramètres du projet.",
+    "staleError": "Ce type de travail a été modifié ailleurs. Cowork l’a rechargé : vérifiez-le, puis enregistrez à nouveau.",
+    "lockedError": "Cet élément a été modifié ailleurs et ne peut plus être modifié ici. Rien n’a été enregistré.",
+    "stepErrors": {
+      "id": "Cowork ne peut pas enregistrer une étape avec ce libellé. Essayez-en un autre.",
+      "label": "Donnez à l’étape un libellé de 1 à 80 caractères.",
+      "marker": "Retirez les mots entre parenthèses à la fin du libellé.",
+      "repeated": "Une autre étape ressemble trop à celle-ci. Utilisez un autre libellé.",
+      "too_long": "Les libellés de cette phase sont trop longs au total. Raccourcissez-en un ou supprimez une étape.",
+      "too_many": "Cette phase a trop d’étapes. Supprimez-en une pour faire de la place.",
+      "one_line": "Le libellé contient un caractère invisible. Saisissez-le à nouveau.",
+      "order": "Les étapes ne peuvent pas suivre cet ordre. Ajoutez l’étape à un autre endroit.",
+      "reserved": "Factory réserve ce nom à l’une de ses propres étapes. Utilisez un autre libellé.",
+      "comma": "N’utilisez pas de virgule dans le libellé."
     }
   }
 }

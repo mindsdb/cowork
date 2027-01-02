@@ -29,9 +29,11 @@ type PickScope = string | null | typeof PERSONAL_DEFAULTS;
 // from the sidecar after outstanding edits to those rows have settled.
 const pendingWrites = new Map<Promise<void>, PickScope>();
 
+/* The rows of one scope. Another scope shows none until its own read
+   answers, and a write that ends after the scope changed leaves it alone. */
 export function usePickRows<Row>(scope: PickScope, load: (signal: AbortSignal) => Promise<Row[]>) {
-  const [rows, setRows] = useState<Row[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [held, setHeld] = useState<{ scope: PickScope; rows: Row[] } | null>(null);
+  const [failed, setFailed] = useState<{ scope: PickScope; error: string } | null>(null);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
@@ -44,13 +46,14 @@ export function usePickRows<Row>(scope: PickScope, load: (signal: AbortSignal) =
       }
     }
     void read().then(
-      result => { if (result && !controller.signal.aborted) { setRows(result); setError(null); } },
-      cause => { if (!controller.signal.aborted) setError(errorKey(cause, 'read')); },
+      result => { if (result && !controller.signal.aborted) { setHeld({ scope, rows: result }); setFailed(null); } },
+      cause => { if (!controller.signal.aborted) setFailed({ scope, error: errorKey(cause, 'read') }); },
     );
     return () => controller.abort();
   }, [scope, load, attempt]);
+  const setRows = (change: (rows: Row[]) => Row[]) => setHeld(current => (current?.scope === scope ? { scope, rows: change(current.rows) } : current));
   const retry = useCallback(() => setAttempt(count => count + 1), []);
-  return { rows, setRows, error, retry };
+  return { rows: held?.scope === scope ? held.rows : null, setRows, error: failed?.scope === scope ? failed.error : null, retry };
 }
 
 function errorKey(cause: unknown, action: 'read' | 'save'): string {
@@ -61,22 +64,39 @@ function errorKey(cause: unknown, action: 'read' | 'save'): string {
   return action === 'save' ? 'workPicks.saveError' : 'workPicks.readError';
 }
 
-export function usePickWrite(scope: PickScope) {
+/* One write at a time among everything that shares the gate. A write asked
+   for while another runs doesn't start. */
+export interface WriteGate {
+  readonly busy: boolean;
+  readonly run: (write: () => Promise<void>) => Promise<void>;
+}
+
+export function useWriteGate(): WriteGate {
   const locked = useRef(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  async function run(write: () => Promise<void>) {
+  const run = useCallback(async (write: () => Promise<void>) => {
     if (locked.current) return;
     locked.current = true;
     setBusy(true);
+    try { await write(); } finally { locked.current = false; setBusy(false); }
+  }, []);
+  return { busy, run };
+}
+
+/* The writes of one control, on a gate of its own or on the page's. */
+export function usePickWrite(scope: PickScope, shared?: WriteGate) {
+  const own = useWriteGate();
+  const gate = shared ?? own;
+  const [error, setError] = useState<string | null>(null);
+  const run = (write: () => Promise<void>) => gate.run(async () => {
     setError(null);
     const pending = Promise.resolve().then(write);
     pendingWrites.set(pending, scope);
     try { await pending; }
     catch (cause) { setError(errorKey(cause, 'save')); }
-    finally { pendingWrites.delete(pending); locked.current = false; setBusy(false); }
-  }
-  return { busy, error, run };
+    finally { pendingWrites.delete(pending); }
+  });
+  return { busy: gate.busy, error, run };
 }
 
 export function PickLoadState({ error, retry }: { error: string | null; retry: () => void }) {

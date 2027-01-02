@@ -16,7 +16,7 @@ import { buttonRow } from './helpers/button-row';
  * The findings scene, at 4:41:30 PM on Tue 1 Dec 2026: the cards in columns
  * of at least 360px under Overview's document, the agents' rows, one column
  * under 900px of page in the page's own order, what waits on you once
- * nothing waits, and the Details tab's Description card.
+ * nothing waits, and the Details tab's User story card.
  * Each clock is in the page's time zone (the config's).
  */
 
@@ -54,10 +54,13 @@ async function open(page: Page, width: number, height: number, scene = 'findings
   await expect(page.locator('.factory-wi-agent')).toHaveCount(5, { timeout: 20_000 });
   await expect(page.locator('.factory-wi').getByRole('group', { name: 'Findings', exact: true })).toBeVisible();
   await expect(page.locator('.factory-wi__doc')).toContainText('Story');
+  /* The document's diagram draws after its text and changes the document's
+     height, which moves every part under it. */
+  await expect(page.locator('.factory-wi__doc [data-mermaid-source] img')).toHaveJSProperty('complete', true, { timeout: 15_000 });
   await page.evaluate(() => document.fonts.ready);
 }
 
-/* The findings scene on its Details tab, whose Description is a card. */
+/* The findings scene on its Details tab, whose User story is a card. */
 async function openDetails(page: Page, width: number, height: number) {
   await open(page, width, height);
   await page.getByRole('tab', { name: 'Details', exact: true }).click();
@@ -65,7 +68,7 @@ async function openDetails(page: Page, width: number, height: number) {
 }
 
 function descriptionCard(page: Page) {
-  return page.getByRole('tabpanel').getByRole('group', { name: 'Description', exact: true });
+  return page.getByRole('tabpanel').getByRole('group', { name: 'User story', exact: true });
 }
 
 /* A wi- scene on Overview, once its terminal draws, or its chat for a stage
@@ -830,9 +833,11 @@ test("hides what waits on you once nothing waits, and starts the agents 18px und
   const waits = page.locator('.factory-wi__waits');
   await waits.locator(':scope > *').evaluateAll(nodes => nodes.forEach(node => node.replaceChildren()));
   await expect(waits).toHaveCSS('display', 'none');
-  const rest = await box(page.locator('.factory-wi__rest'));
-  const agents = await box(page.locator('.factory-wi').getByRole('region', { name: 'Agents', exact: true }));
-  expect(agents.y - rest.y).toBeCloseTo(18 + 1, 0);
+  /* Read until the layout settles: on a slow machine the column is still
+     moving when the box first hides. */
+  const rest = page.locator('.factory-wi__rest');
+  const agents = page.locator('.factory-wi').getByRole('region', { name: 'Agents', exact: true });
+  await expect.poll(async () => (await box(agents)).y - (await box(rest)).y).toBeCloseTo(18 + 1, 0);
 });
 
 test("draws each agent's row with no empty context, and its state 168px wide before the time", async ({ page }) => {
@@ -1096,7 +1101,7 @@ test('says in the PR row which repository has no GitHub connection, under the PR
   await expect(page.getByRole('dialog', { name: 'Project settings' })).toBeVisible();
 });
 
-test("edits the Details tab's Description in its card with no Edit or Done, and folds it to its head", async ({ page }) => {
+test("edits the Details tab's User story in its card with no Edit or Done, and folds it to its head", async ({ page }) => {
   await openDetails(page, 1440, 1610);
   const card = descriptionCard(page);
   await expect(card.getByRole('button', { name: /^(Edit|Done|click to edit)$/ })).toHaveCount(0);
@@ -1105,7 +1110,7 @@ test("edits the Details tab's Description in its card with no Edit or Done, and 
   await expect(editor).not.toBeFocused();
   await editor.click();
   await expect(editor).toBeFocused();
-  const fold = card.getByRole('button', { name: 'Description', exact: true });
+  const fold = card.getByRole('button', { name: 'User story', exact: true });
   await fold.click();
   await expect(fold).toHaveAttribute('aria-expanded', 'false');
   await expect(editor).toBeHidden();

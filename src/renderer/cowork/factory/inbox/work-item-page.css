@@ -1015,7 +1015,7 @@
   list-style: none;
 }
 /* An entry is a grid, in the card as in the view: the icon, then the
-   words, with what an entry shows under its words (a description note's
+   words, with what an entry shows under its words (a User story note's
    quote, a comment's thread, the asks' cards) on its own row under them. */
 .factory-wi-event {
   display: grid;

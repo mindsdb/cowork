@@ -217,7 +217,7 @@ it('groups every visible kind, omits descriptions, and opens the current report 
   const state = fixture([
     summary, { ...summary, kind: 'source', page_id: 'source', title: 'Log' },
     { ...summary, kind: 'learned', page_id: 'learned', title: 'Project discovery' },
-    { ...summary, kind: 'note', page_id: 'note', title: 'Private description' },
+    { ...summary, kind: 'user_story', page_id: 'note', title: 'Private description' },
   ]);
   state.markdown = 'A ![trace](https://example.org/a.png) and ![local](local.png).\n\n' +
     '```chartjs\n{"type":"pie"}\n```\n\n```data-vault-form\n{"title":"Interactive"}\n```';
@@ -611,7 +611,7 @@ it('draws the recorded attachment on a source page and keeps imported Markdown a
 });
 
 it('loads the work-item description with its exact text and reports a missing note', async () => {
-  const state = fixture([{ ...summary, kind: 'note' }]);
+  const state = fixture([{ ...summary, kind: 'user_story' }]);
   state.markdown = "  'draft'\nhttps://example.com/  ";
   const view = render(<WorkItemDescription notesPageId="p1" />);
   await waitFor(() => expect(view.container.querySelector('.cm-content')).not.toBeNull(), { timeout: 3000 });
@@ -1332,7 +1332,7 @@ function linkedPage(kind: PageKind, id = 'pg_0123456789abcdef0123456789abcdef'):
 }
 
 /* An image opens on its own page, which shows no text (ImagePage). */
-const TEXT_KINDS = ([...Object.values(libraryKinds).flat(), 'note', 'resume'] as PageKind[]).filter(kind => kind !== 'image');
+const TEXT_KINDS = ([...Object.values(libraryKinds).flat(), 'user_story', 'resume'] as PageKind[]).filter(kind => kind !== 'image');
 it.each(TEXT_KINDS)(
   'opens a relative %s page through the Library, even when missing from the list', async kind => {
     const linked = linkedPage(kind);
@@ -1794,7 +1794,7 @@ it('offers Archive on the row of a deletable kind and on no kept kind’s row', 
   expect(trash.previousElementSibling).toBe(screen.getByRole('separator'));
 });
 
-it.each([['findings', true], ['state', false], ['note', false]] as const)(
+it.each([['findings', true], ['state', false], ['user_story', false]] as const)(
   'offers Archive in the actions of a %s page: %s', async (kind, offered) => {
     const user = userEvent.setup();
     const page = { ...summary, kind };
@@ -3098,7 +3098,7 @@ it('removes a confirmed trashed page from the workspace when its open reader ref
 });
 
 it('keeps an unlisted private note until its own endpoint confirms removal', async () => {
-  const state = fixture([{ ...summary, kind: 'note' }]);
+  const state = fixture([{ ...summary, kind: 'user_story' }]);
   const serve = vi.mocked(authFetch).getMockImplementation()!;
   vi.mocked(authFetch).mockImplementation((url, options) => new URL(url).pathname.endsWith('/pages')
     ? Promise.resolve(json({ pages: [] })) : serve(url, options));

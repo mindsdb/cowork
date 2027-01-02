@@ -126,8 +126,13 @@ export interface ComboboxProps extends TriggerRest {
   style?: CSSProperties;
   zIndex?: number;
   disableAnchorTracking?: boolean;
-  /** The trigger's caret: `updown` (the default) for a picker, `down` among menu pills. */
-  caret?: 'updown' | 'down';
+  /** The trigger's caret: `updown` (the default) for a picker, `down` among menu pills,
+   * `none` where the trigger is a button that says what it does. */
+  caret?: 'updown' | 'down' | 'none';
+  /** Which edge of the trigger the popup lines up with. */
+  align?: 'start' | 'end';
+  /** The gap between the trigger and the popup, in px. */
+  sideOffset?: number;
 }
 
 export function Combobox({
@@ -156,6 +161,8 @@ export function Combobox({
   // The trigger's caret: `updown` for a picker, `down` where the trigger
   // sits among menu pills that draw one down chevron.
   caret = 'updown',
+  align = 'start',
+  sideOffset = 6,
   size = 'md',
   disabled = false,
   loading = false,
@@ -253,16 +260,16 @@ export function Combobox({
             </span>
           )}
         </span>
-        <span className="inline-flex shrink-0 text-ink-3">
+        {(loading || caret !== 'none') && <span className="inline-flex shrink-0 text-ink-3">
           {loading ? <Spinner style={{ color: 'currentColor' }} /> : caret === 'down' ? CARET_DOWN : CARET_UP_DOWN}
-        </span>
+        </span>}
       </BaseCombobox.Trigger>
       <BaseCombobox.Portal>
         <BaseCombobox.Backdrop className="fixed inset-0" />
         <BaseCombobox.Positioner
           className="box-border outline-none"
-          sideOffset={6}
-          align="start"
+          sideOffset={sideOffset}
+          align={align}
           style={{ zIndex }}
           disableAnchorTracking={disableAnchorTracking}
         >

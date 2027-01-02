@@ -185,6 +185,7 @@
     "needsYouFor": "Precisa de você · {time}",
     "inProgressFor": "Em andamento · {time}",
     "todo": "Afazer",
+    "todoDraft": "Rascunho",
     "done": "Concluído",
     "markedDone": "Concluído · marcado como concluído",
     "dropped": "Descartado",
@@ -272,15 +273,14 @@
     "sub_session_numbered": "Sessão {number}"
   },
   "steps": {
-    "draft": "Rascunho",
-    "ticket_draft": "Rascunho do ticket",
+    "draft": "Investigar",
+    "ticket_draft": "Escrever o plano",
     "sign_off": "Validação",
     "create_ticket": "Criar o ticket",
     "plan": "Plano de implementação",
     "code": "Código",
     "fix_plan": "Plano de correções",
     "push_fixes": "Enviar correções",
-    "ask_for_reviews": "Pedir revisões",
     "reproduce": "Reproduzir",
     "find_cause": "Encontrar a causa",
     "plan_fix": "Plano de correções",
@@ -467,7 +467,7 @@
     "rightHalf": "Os agentes, os resultados e os detalhes",
     "waits": "O que precisa de você",
     "findingsFailed": "Não foi possível carregar os resultados deste item de trabalho.",
-    "descriptionFailed": "Não foi possível carregar o histórico da descrição.",
+    "descriptionFailed": "Não foi possível carregar o histórico da história de usuário.",
     "loadError": "Não foi possível carregar este item de trabalho.",
     "activityFailed": "Não foi possível carregar a atividade deste item de trabalho.",
     "detailsSummary": "ID, fontes, repositórios, partes",
@@ -475,7 +475,7 @@
       "todo": "A fazer"
     },
     "cards": {
-      "description": "Descrição",
+      "description": "História de usuário",
       "findings": "Resultados",
       "properties": "Propriedades",
       "stages": "Etapas",
@@ -524,7 +524,7 @@
         "agents": "Agentes",
         "findings": "Resultados",
         "comments": "Comentários",
-        "description": "Descrição"
+        "description": "História de usuário"
       },
       "today": "Hoje",
       "empty": "Nada aqui ainda.",
@@ -540,9 +540,9 @@
       "youPausedAnAgent": "Você pausou um agente",
       "endedWithoutHandoff": "{agent} terminou sem repassar o trabalho",
       "wrote": "{agent} escreveu {title}",
-      "description": "{agent} adicionou uma nota à descrição",
+      "description": "{agent} atualizou a história de usuário",
       "commented": "Você comentou em {title}",
-      "commentedOnDescription": "Você comentou na descrição",
+      "commentedOnDescription": "Você comentou na história de usuário",
       "commentedOnPage": "Você comentou em uma página",
       "youCommented": "Você comentou",
       "created": "Você criou o item de trabalho",
@@ -562,7 +562,7 @@
       }
     },
     "description": {
-      "none": "Ainda não há descrição."
+      "none": "Ainda não há história de usuário."
     },
     "controls": {
       "notOpen": "Este item de trabalho não está em andamento.",
@@ -655,7 +655,9 @@
         "start_work": "Planejamento lê o item de trabalho e redige um plano para a sua validação.",
         "pr_review": "Revisão de PR lê o pull request e redige uma revisão para a sua validação.",
         "review": "Revisão lê o seu pull request e redige um plano de correções para a sua validação."
-      }
+      },
+      "notes": "Notas do coordenador",
+      "notesReading": "Esta é a leitura do coordenador, não as suas palavras."
     },
     "planLine": {
       "approved": "{agent} ainda não recebeu sua aprovação do plano.",

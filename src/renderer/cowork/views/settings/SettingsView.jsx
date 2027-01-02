@@ -28,7 +28,6 @@ import { useAccountUser } from '../../hooks/useAccountUser';
 import { useConsoleLink } from '../../hooks/useConsoleLink';
 import { useOrgMode } from '../../../lib/orgMode';
 import { isElectron } from '../../../platform/host';
-import ChannelsView from '../ChannelsView';
 import UpdatesSection from './UpdatesSection';
 import BackendSection from './BackendSection';
 import AccountSection from './AccountSection';
@@ -920,7 +919,6 @@ export default function SettingsView({
   factoryKindsEntry = null,
   factoryModels,
   factoryModelMeta,
-  onOpenFactorySkills,
   onOpenFactoryProject,
   /* The Factory Inbox, whose open "changed outside Cowork" cards on the
      standards show under their rows in Factory → Standards and learning.
@@ -2718,10 +2716,11 @@ export default function SettingsView({
 
   const renderFactoryKindsSection = () => (
     <SettingsSectionPanel>
-      <FactoryKindsPane key={JSON.stringify([factoryAccountKey, factoryKindsEntry?.projectId, factoryKindsEntry?.focusKind])}
+      <FactoryKindsPane key={JSON.stringify([factoryAccountKey, factoryKindsEntry?.projectId, factoryKindsEntry?.focusKind, factoryKindsEntry?.focusPart])}
         projects={factoryProjects.filter(project => project.id && canRunProject(project))
-          .map(project => ({ id: project.id, name: projectLabel(project) }))}
-        initialProjectId={factoryKindsEntry?.projectId} initialFocusKind={factoryKindsEntry?.focusKind} onOpenSkills={onOpenFactorySkills}
+          .map(project => ({ id: project.id, name: projectLabel(project), slug: project.name }))}
+        initialProjectId={factoryKindsEntry?.projectId} initialFocusKind={factoryKindsEntry?.focusKind}
+        initialFocusPart={factoryKindsEntry?.focusPart}
         models={factoryModels} modelMeta={factoryModelMeta} />
     </SettingsSectionPanel>
   );
@@ -3201,12 +3200,6 @@ export default function SettingsView({
     </SettingsSectionPanel>
   );
 
-  const renderChannelsSection = () => (
-    <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
-      <ChannelsView />
-    </div>
-  );
-
   const renderUpdatesSection = () => (
     <UpdatesSection
       footer={renderSaveFooter()}
@@ -3276,7 +3269,6 @@ export default function SettingsView({
       factoryRecords: renderFactoryRecordsSection,
       appearance: renderAppearanceSection,
       branding: renderBrandingSection,
-      channels: renderChannelsSection,
       updates: renderUpdatesSection,
       backend: renderBackendSection,
       usage: renderUsageSection,
@@ -3375,7 +3367,6 @@ export default function SettingsView({
       {effectiveSection === 'appearance' && renderAppearanceSection()}
       {effectiveSection === 'branding' && renderBrandingSection()}
       {effectiveSection === 'desktop' && renderDesktopSection()}
-      {effectiveSection === 'channels' && renderChannelsSection()}
       {effectiveSection === 'updates' && renderUpdatesSection()}
       {effectiveSection === 'backend' && renderBackendSection()}
       {effectiveSection === 'usage' && renderUsageSection()}

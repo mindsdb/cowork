@@ -48,14 +48,13 @@ function agentName(t: Translate, agent: FlowAgent): string {
 }
 
 /** The primary button's name: what the Sign off leads to, as `then` says.
- * The agent's own work that goes on reads as that work, such as Review's
- * Ask for reviews and PR review's Post review. With no `then`, it reads
- * Sign off. */
+ * The agent's own work that goes on reads as that work, such as PR
+ * review's Post review. Review's only closes its stage, so it reads Sign off,
+ * as every sign-off with no `then` does. */
 export function signOffLabel(t: Translate, flowAgent: FlowAgent, then: SignOffThen | null): string {
   if (then?.next_agent) return t('handoff.signOffTo.start.' + then.next_agent);
   if (then?.goes_on === 'draft_pr') return t('handoff.signOffTo.draftPr');
   if (then?.goes_on === 'linear_ticket') return t('handoff.signOffTo.linearTicket');
-  if (then?.goes_on === 'own_work' && flowAgent === 'review') return t('handoff.signOffTo.askForReviews');
   if (then?.goes_on === 'own_work' && flowAgent === 'pr_review') return t('handoff.signOffTo.postReview');
   return t('handoff.signOff');
 }
@@ -334,12 +333,23 @@ function SendBackPopover({ note, describedBy }: { note: SendBackNote; describedB
   </>;
 }
 
+/** The line under Plan's sign-off, and in Stop here's confirm, while the
+ * signed plan would replace a version of the User story that the user, the
+ * coordinator or an edit of the file made since Plan started
+ * (`then.replaces_edit`). */
+export function ReplacesEditLine() {
+  const { t } = useTranslation('factory');
+  return <p role="note" className="factory-ask__replaces-edit">{t('handoff.replacesEdit', { agent: agentName(t, 'start_work') })}</p>;
+}
+
 /** Stop here's confirm, in the Close dialog's look (WorkItemCloseDialog):
- * the stages it skips, that the work item closes, then Keep working and Stop
- * here. Only Stop here calls `onConfirm`. */
-export function StopHereDialog({ flowAgent, skips, onConfirm, onCancel }: {
+ * the stages it skips, that the work item closes, the version the plan
+ * replaces where there is one, then Keep working and Stop here. Only Stop here calls
+ * `onConfirm`. */
+export function StopHereDialog({ flowAgent, skips, replacesEdit, onConfirm, onCancel }: {
   flowAgent: FlowAgent;
   skips: readonly FlowAgent[];
+  replacesEdit: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
@@ -354,6 +364,7 @@ export function StopHereDialog({ flowAgent, skips, onConfirm, onCancel }: {
         <p className="m-0">{t('handoff.stopHere.skips', { stages, count: skips.length })}</p>
         <p className="m-0">{flowAgent === 'start_work'
           ? t('handoff.stopHere.closesPlan', { agent: agentName(t, flowAgent) }) : t('handoff.stopHere.closes')}</p>
+        {replacesEdit && <ReplacesEditLine />}
       </div>
     </ModalBody>
     <ModalFooter>

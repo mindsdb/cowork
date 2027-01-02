@@ -18,7 +18,6 @@ vi.mock('../../../platform/host', () => ({
   isElectron: false, getAccessToken: vi.fn(async () => ''),
 }));
 vi.mock('../../lib/analytics', () => ({ trackSettingsOpened: vi.fn(), trackSettingsSectionViewed: vi.fn(), trackSettingsChanged: vi.fn(), resetDeviceIdentity: vi.fn(), trackBillingOpened: vi.fn() }));
-vi.mock('../ChannelsView', () => ({ default: () => <div>Channels</div> }));
 
 import SettingsView, { MindsProbeNotice, UnavailableModelHint } from './SettingsView';
 import { fetchBrowseStatus } from '../../api';
@@ -42,8 +41,8 @@ function renderSettings(data = settings, onSave = vi.fn(async () => ({})), secti
   />);
 }
 
-it('offers Agent, Appearance and Channels and rejects an old Usage deep link', () => {
-  expect(navItemsForHost(true, true, true).map(({ id }) => id)).toEqual(['agent', 'appearance', 'channels']);
+it('offers Agent and Appearance and rejects an old Usage deep link', () => {
+  expect(navItemsForHost(true, true, true).map(({ id }) => id)).toEqual(['agent', 'appearance']);
   // No MindsHub platform, no MindsHub account to delete, even inside the mobile app.
   expect(navItemsForHost(true, true, true, { mobileShell: true }).map(({ id }) => id)).not.toContain('account');
   renderSettings(settings, undefined, 'usage');
