@@ -31,6 +31,11 @@
 //     label + value. `contains` is Base UI's locale-aware substring test.
 //   - `renderValue(selected)`: replaces the default trigger content
 //     (truncated label, or placeholder styling when nothing is selected).
+//   - `typedItem`: a last row for the typed text itself, such as
+//     "Use 'release'", for a picker that also takes a value it doesn't list.
+//     The filter must match it, as the default one does by its value. The
+//     caller builds it from `onQueryChange`, which reports the search text,
+//     and '' once it clears.
 //   - `footer`: a plain React node (not a render function — a domain picker
 //     that needs live values, e.g. ModelSelect's effort row, closes over
 //     them itself before passing the node down) rendered inside the popup
@@ -99,6 +104,8 @@ export interface ComboboxProps extends TriggerRest {
   groups?: ComboboxGroup[];
   filter?: (item: ComboboxItem, query: string, contains: (value: string, query: string) => boolean) => boolean;
   renderValue?: (selected: ComboboxItem | null) => ReactNode;
+  typedItem?: ComboboxItem | null;
+  onQueryChange?: (query: string) => void;
   footer?: ReactNode;
   placeholder?: string;
   searchPlaceholder?: string;
@@ -119,8 +126,13 @@ export interface ComboboxProps extends TriggerRest {
   style?: CSSProperties;
   zIndex?: number;
   disableAnchorTracking?: boolean;
-  /** The trigger's caret: `updown` (the default) for a picker, `down` among menu pills. */
-  caret?: 'updown' | 'down';
+  /** The trigger's caret: `updown` (the default) for a picker, `down` among menu pills,
+   * `none` where the trigger is a button that says what it does. */
+  caret?: 'updown' | 'down' | 'none';
+  /** Which edge of the trigger the popup lines up with. */
+  align?: 'start' | 'end';
+  /** The gap between the trigger and the popup, in px. */
+  sideOffset?: number;
 }
 
 export function Combobox({
@@ -137,6 +149,8 @@ export function Combobox({
   groups = [],
   filter,
   renderValue,
+  typedItem = null,
+  onQueryChange,
   footer,
   placeholder: placeholderProp,
   searchPlaceholder: searchPlaceholderProp,
@@ -147,6 +161,8 @@ export function Combobox({
   // The trigger's caret: `updown` for a picker, `down` where the trigger
   // sits among menu pills that draw one down chevron.
   caret = 'updown',
+  align = 'start',
+  sideOffset = 6,
   size = 'md',
   disabled = false,
   loading = false,
@@ -180,8 +196,9 @@ export function Combobox({
   // renders on the trigger via a synthesized entry — resilience for when
   // the saved value vanished from the list.
   const selected = useMemo((): ComboboxItem | null => {
-    if (value == null || value === '') return null;
-    return entries.find((o) => o.value === value) || { value, label: String(value) };
+    if (value == null) return null;
+    // An empty value is a selection only where the list has a row for it.
+    return entries.find((o) => o.value === value) || (value === '' ? null : { value, label: String(value) });
   }, [entries, value]);
   const { contains } = BaseCombobox.useFilter();
   /* An open popup counts as an overlay, so the desktop browser pane's
@@ -200,8 +217,9 @@ export function Combobox({
 
   return (
     <BaseCombobox.Root
-      items={groups}
+      items={typedItem ? [...groups, { key: 'typed', name: null, items: [typedItem] }] : groups}
       value={selected}
+      onInputValueChange={(text) => onQueryChange?.(text)}
       // No null guard needed, unlike Select (ENG-2416): Base UI's Combobox
       // only changes the value on user action, never when the item list
       // shrinks under it. Pinned in Combobox.test.jsx.
@@ -242,16 +260,16 @@ export function Combobox({
             </span>
           )}
         </span>
-        <span className="inline-flex shrink-0 text-ink-3">
+        {(loading || caret !== 'none') && <span className="inline-flex shrink-0 text-ink-3">
           {loading ? <Spinner style={{ color: 'currentColor' }} /> : caret === 'down' ? CARET_DOWN : CARET_UP_DOWN}
-        </span>
+        </span>}
       </BaseCombobox.Trigger>
       <BaseCombobox.Portal>
         <BaseCombobox.Backdrop className="fixed inset-0" />
         <BaseCombobox.Positioner
           className="box-border outline-none"
-          sideOffset={6}
-          align="start"
+          sideOffset={sideOffset}
+          align={align}
           style={{ zIndex }}
           disableAnchorTracking={disableAnchorTracking}
         >

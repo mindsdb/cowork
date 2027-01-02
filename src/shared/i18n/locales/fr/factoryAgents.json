@@ -314,5 +314,78 @@
   },
   "terminalImage": {
     "pathRefused": "L’image a été enregistrée, mais le chemin de son dossier contient un caractère qui ne peut pas être saisi. Elle n’a donc pas été ajoutée."
+  },
+  "session": {
+    "startedFrom": "Démarrée depuis {agent}",
+    "noReportYet": "N’a pas encore envoyé de rapport à {agent}",
+    "reported": "Rapport envoyé à {agent}",
+    "reportInFindings": "Rapport ajouté aux résultats",
+    "waitingForReport": "En attente de son rapport",
+    "sendReport": "Envoyer le rapport à {agent}",
+    "addReport": "Ajouter le rapport aux résultats",
+    "askFailed": "Impossible de demander son rapport. Réessayez.",
+    "cannotReport": {
+      "stopped": "Elle n’est pas en cours d’exécution et ne peut donc pas envoyer de rapport.",
+      "asks": "Elle attend votre réponse et ne peut donc pas envoyer de rapport."
+    },
+    "end": {
+      "noReport": "Elle n’a pas encore envoyé de rapport à {agent}. {agent} continue de travailler dans tous les cas.",
+      "noReportParentEnded": "Elle n’a pas encore écrit de rapport. {agent} est terminé, donc le rapport va dans les résultats.",
+      "noReportCame": "Elle a fini sans envoyer de rapport.",
+      "reported": "Elle a envoyé son rapport. {agent} continue de travailler.",
+      "reportedParentEnded": "Elle a envoyé son rapport à {agent}. {agent} est terminé.",
+      "reportInFindings": "Son rapport est dans les résultats.",
+      "workedSince": "Elle a continué de travailler depuis l’envoi de ce rapport.",
+      "filesLost": "{count, plural, one {# fichier sans commit sera perdu.} other {# fichiers sans commit seront perdus.}}",
+      "moreFiles": "{count, plural, one {et # autre} other {et # autres}}",
+      "unreadFolders": "{count, plural, one {Cowork n’a pas pu lire ce dossier. Les fichiers sans commit qu’il contient seront perdus.} other {Cowork n’a pas pu lire ces dossiers. Les fichiers sans commit qu’ils contiennent seront perdus.}}",
+      "endsWhen": "Elle se termine quand {agent} le reçoit.",
+      "endsWhenInFindings": "Elle se termine quand le rapport est dans les résultats.",
+      "now": "Terminer maintenant sans rapport",
+      "sendThenEnd": "Envoyer le rapport, puis terminer",
+      "withoutReport": "Terminer sans rapport"
+    },
+    "start": {
+      "new": "Nouvelle session",
+      "start": "Démarrer la session",
+      "starting": "Démarrage…",
+      "retry": "Réessayer",
+      "discard": "Abandonner",
+      "what": "Que doit-elle faire ?",
+      "toolbar": "Texte sélectionné",
+      "copying": "Copie de la branche",
+      "with": {
+        "copyWithBranch": "Commence avec la conversation de {agent} et sa propre copie du dernier commit de la branche. {agent} continue de travailler.",
+        "copy": "Commence avec la conversation de {agent}. {agent} continue de travailler.",
+        "selection": "Commence avec votre sélection et les résultats de {agent}, sans la conversation de {agent}.",
+        "findings": "Commence avec les résultats de {agent}, sans la conversation de {agent}."
+      },
+      "sameFolder": "Elle travaille dans le même dossier que {agent}.",
+      "readOnly": "Elle peut lire les fichiers, mais pas les modifier.",
+      "asksFirst": "Elle lit les fichiers. Elle vous demande avant d’en modifier un.",
+      "didNotStart": "{session} n’a pas démarré",
+      "gitFailed": "Git n’a pas pu copier la branche. Corrigez le problème ci-dessous, puis réessayez.",
+      "noteTooLong": "Raccourcissez ce texte à {max, number} caractères au maximum.",
+      "passageTooLong": "La sélection est trop longue. Sélectionnez moins de texte.",
+      "writerUnread": "Impossible de vérifier quel agent a écrit ceci. Réessayez.",
+      "started": {
+        "copy": "{session} a commencé avec la conversation de {agent}.",
+        "selection": "{session} a commencé avec votre sélection et les résultats de {agent}, sans la conversation de {agent}.",
+        "findings": "{session} a commencé avec les résultats de {agent}, sans la conversation de {agent}."
+      },
+      "refused": {
+        "too_deep": "Les sessions s’imbriquent sur dix niveaux, celle-ci ne peut donc pas en démarrer une autre.",
+        "work_item_closed": "Cet élément de travail est fermé.",
+        "work_item_not_started": "Cet élément de travail n’a pas encore commencé.",
+        "coordinator": "Le coordinateur ne peut pas démarrer de session.",
+        "opening_changed": "{agent} a changé depuis que vous avez ouvert ceci. Vérifiez avec quoi la session commence, puis démarrez-la.",
+        "folder_unavailable": "Git n’a pas pu copier la branche. Réessayez.",
+        "start_request_conflict": "Impossible de démarrer la session. Réessayez.",
+        "unsupported_pick": "L’environnement de {agent} ne prend pas en charge ce modèle ou cet effort. Choisissez-en un autre.",
+        "unknown_session": "{agent} n’est plus ici.",
+        "no_agent": "Cet élément de travail n’a aucun agent à partir duquel démarrer une session.",
+        "failed": "Impossible de démarrer la session. Réessayez."
+      }
+    }
   }
 }

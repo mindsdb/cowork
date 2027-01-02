@@ -61,7 +61,7 @@ import {
 import { guardRestart, type GuardedRestartResult } from './restart-guard';
 import type { LegacyStateVerdict } from '../cowork/lib/accountLocalState';
 import { isMobileShell, mobileShell } from '../lib/mobileShell';
-import { factoryLaunchHost, launchesInLanguage } from './factory-launch';
+import { factoryLaunchHost, launchesInLanguage, launchesWithFailuresListed } from './factory-launch';
 import { currentServerLocale } from '../lib/i18n';
 import { factoryTrayHost } from './factory-tray';
 import { factorySendQueueHost } from './factory-send-queue';
@@ -189,6 +189,7 @@ const NO_BROWSER: InAppBrowserBridge = {
   forward: async () => {},
   reload: async () => {},
   activateTab: async () => {},
+  closeTab: async () => {},
   takeOver: async () => {},
   handBack: async () => {},
   answerLogin: async () => {},
@@ -1152,7 +1153,9 @@ export async function restartServer(): Promise<void> {
 }
 
 export const factoryStart = factoryStartHost(isElectron ? bridge.factoryStart : undefined);
-export const factoryLaunch = launchesInLanguage(factoryLaunchHost(isElectron ? bridge.factoryLaunch : undefined), currentServerLocale);
+export const factoryLaunch = launchesInLanguage(
+  launchesWithFailuresListed(factoryLaunchHost(isElectron ? bridge.factoryLaunch : undefined)), currentServerLocale,
+);
 export const factoryTray = factoryTrayHost(isElectron ? bridge.factoryTray : undefined);
 export const factorySendQueue = factorySendQueueHost(isElectron ? bridge.factorySendQueue : undefined);
 export async function deliverFactoryMail(sessionId: string, mailBatchId: string) {
@@ -1179,6 +1182,11 @@ export async function deliverFactoryPlanLine(sessionId: string, askId: string, l
    desktop main writes the send record. */
 export async function answerFactoryKeptAsk(sessionId: string, askId: string, kept: KeptLine) {
   return factorySendQueue.answerKept?.(sessionId, askId, kept) ?? { kind: 'failed', failure: 'unavailable' } as const;
+}
+
+/* Types the line that asks a hosted sub-session for its report. */
+export async function askFactorySubSessionForReport(sessionId: string) {
+  return factorySendQueue.askForReport?.(sessionId) ?? { kind: 'failed', failure: 'unavailable' } as const;
 }
 
 /* Types the coordinator line of `box` for the work item or to-do

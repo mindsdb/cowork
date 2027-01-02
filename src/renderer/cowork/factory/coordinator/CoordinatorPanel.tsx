@@ -14,10 +14,10 @@
  * Restart or Replace card waits; nothing else moves a chat the user reads.
  *
  * While the Cowork project has no coordinator, the start card sits on the
- * composer with its words alone, and the composer starts one: Start the
- * coordinator stands in Send's place, with the picks beside it, and text in
- * the box goes to the new coordinator as its first message. While a bring
- * runs for the project, as on entering Factory or picking the project
+ * composer and says how the coordinator starts, and the composer starts one:
+ * Start the coordinator stands in Send's place, with the picks beside it, and
+ * text in the box goes to the new coordinator as its first message. While a
+ * bring runs for the project, as on entering Factory or picking the project
  * (useCoordinatorOnEntry), Start shows its starting state and the box sends
  * nothing, and a start clicked just before waits for that bring, so the card
  * never sends a second start beside it.
@@ -35,8 +35,9 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { CirclePlay } from 'lucide-react';
 import type {
-  FactoryCoordinatorReply, FactoryCoordinatorStart, FactoryStartPick, HostedHarness, MemoryLevel,
+  FactoryCoordinatorReply, FactoryCoordinatorStart, FactoryStartPick, HostedHarness, MemoryLevel, StartHarness,
 } from '../../../../shared/factory-contract';
+import { settingsStopStart } from '../../../../shared/factory-permission';
 import { COORDINATOR_LIFECYCLE_KINDS, isOneOf } from '../../../../shared/factory-contract';
 import { isHeldRefusal, type CodexCheckout, type FactoryAgentInfo, type LaunchResult, type SetupAction } from '../../../../shared/factory-launch';
 import type { ReturnedText, SendTypeOutcome } from '../../../../shared/factory-send-queue';
@@ -61,6 +62,7 @@ import { askProjectionKey, isPageQuestion } from '../asks/types';
 import type { OpenLibraryTab } from '../library/LibraryPage';
 import { writerSession } from '../library/trayModel';
 import { useFactoryAsks, useFollowPart, type WindowAsks } from '../asks/useFactoryAsks';
+import { CHAT_AGENT_ATTRIBUTE, CHAT_SESSION_ATTRIBUTE } from '../capture/captureSelection';
 import { useEventsWhileShown } from '../workspace/workspaceViewContext';
 import { dateTitle } from '../inbox/inboxLabels';
 import { buildEntries, INACTIVE_SESSION_STATES, type AgentPick, type InboxAgent, type InboxSnapshot } from '../inbox/inboxModel';
@@ -69,9 +71,11 @@ import { draftHolds, FAILURE_LINES, REFUSAL_LINES, sendFootText, type SendFootLi
 import { SendQueueList } from '../queue/SendQueueList';
 import { SendRecordList } from '../queue/SendRecordList';
 import { returnedTo, useSendQueueStore } from '../queue/sendQueueStore';
-import { HostedStartNotes, useHostedStart } from '../start/HostedStartComposer';
+import { showsStartRepositories } from '../start/HandoffRepositories';
+import { HostedStartNotes, useHostedStart, type HostedStart } from '../start/HostedStartComposer';
 import './coordinator-panel.css';
 import { launchHarness, menuPick, samePick, validPick } from '../start/firstStart';
+import { PermissionLine, permissionTarget, usePermissionView, type PermissionView } from '../start/PermissionLine';
 import type { ShownChecks } from '../start/useHostedPreflight';
 import { StartPicks, useCodexModels, type StartCatalog } from '../start/StartPicks';
 import { useStartPrefill } from '../start/useStartPrefill';
@@ -476,7 +480,9 @@ export function CoordinatorChat({ view, windowAsks, storeKey, projectId, project
   /* An untouched start card opens on the sidecar's opening for its harness:
      the user's saved default, else the harness's recommended pick. The read
      runs only for a card that shows it, and its answer counts only for the
-     harness it asked for, so a late one never replaces a later harness's. */
+     harness it asked for, so a late one never replaces a later harness's. It
+     follows no Mode pick, so the picks stay as they are: the card reads the
+     mode it names on its own (CoordinatorStartCard). */
   const opens = startable && !held && !kept.own;
   const opening = useStartPrefill(opens ? projectId : null, null, kept.pick.harness ?? 'claude_code').opening;
   const codexModels = useCodexModels(opens && kept.pick.harness === 'codex_tab');
@@ -484,9 +490,15 @@ export function CoordinatorChat({ view, windowAsks, storeKey, projectId, project
     ?? shownComposerPick(kept, opening, { models, modelMeta }, codexModels);
   /* A change of harness waits for Codex's models, and Start waits for it. */
   const [switching, setSwitching] = useState(false);
+  /* The start card's permission line. A Claude Code settings file it names as
+     unknown stops the launch after the worktrees exist, so Start stays off
+     until the file reads again, as on a next-agent card. */
+  const { view: permission } = usePermissionView(
+    startable ? permissionTarget({}, pick.harness ?? 'claude_code', pick.launch_mode, projectId) : null, null);
+  const settingsStop = permission?.kind === 'reading' && settingsStopStart(permission.reading);
   // The coordinator's worktrees, at each repository's default branch, get no include copy.
   const launcher = useHostedStart({
-    projectId, flowAgent: 'coordinator', includeCopy: false, pick, modelMeta, ready: !reconnecting, startOff: switching || signedOut, startable,
+    projectId, flowAgent: 'coordinator', includeCopy: false, pick, modelMeta, ready: !reconnecting, startOff: switching || signedOut || settingsStop, startable,
     failureMessage, onStart: start,
   });
   /* The picks start a coordinator. While one runs they are off and show
@@ -508,7 +520,7 @@ export function CoordinatorChat({ view, windowAsks, storeKey, projectId, project
   function changePick(next: FactoryStartPick) {
     /* A new pick is a new start: a lost answer's start goes no more. */
     dropUnansweredCoordinatorStart(projectId);
-    const change = changedComposerPick(kept, shownPick, next);
+    const change = changedComposerPick(kept, shownPick, next, opening);
     storeComposerPick(storeKey, projectId, change);
     setKept(change);
   }
@@ -537,9 +549,14 @@ export function CoordinatorChat({ view, windowAsks, storeKey, projectId, project
   const ruleAsks = asks.filter(ask => ask.kind === 'rule_proposal' && (ask.state === 'open' || ask.undoAvailable)
     && ask.project_id === projectId && ask.storeEpoch === snapshot?.epoch && ask.session_id !== null
     && (ask.session_id === sessionId || writerSession(snapshot, ask.session_id)?.flow_agent === 'coordinator'));
+  /* The hand-offs that the coordinator's proposals start through. */
+  const handoffs = asks.filter(ask => ask.kind === 'next_agent' && ask.handoff?.kind === 'next' && ask.project_id === projectId
+    && ask.storeEpoch === snapshot?.epoch);
   /* A fact names its repository by as much of its key as tells it from the
-     other repositories of the project's work items. */
-  useFollowPart(windowAsks.followPart, 'repositories', ruleAsks.length > 0);
+     other repositories of the project's work items. A proposal's Start shows
+     its work item's, and a sign-off that starts the next agent checks them
+     first. */
+  useFollowPart(windowAsks.followPart, 'repositories', ruleAsks.length > 0 || showsStartRepositories(chatAsks));
   const repositoryKeys = ruleAsks.length === 0 ? [] : [...new Set((snapshot?.work_items ?? []).filter(item => item.project_id === projectId)
     .flatMap(item => (item.repositories ?? []).flatMap(row => row.tier_key ? [row.tier_key] : [])))];
   /* One card per ask: the answered copy from the snapshot's recent cards,
@@ -558,7 +575,10 @@ export function CoordinatorChat({ view, windowAsks, storeKey, projectId, project
   const hasEnded = (id: string | null) => (loaded !== null && id !== sessionId)
     || (snapshot !== null && !snapshot.sessions.some(row => row.session_id === id && row.group !== 'ended'));
 
-  return <div ref={panel} tabIndex={-1} role="region" aria-label={agent} className="flex h-full min-h-0 flex-col focus:outline-none">
+  /* The coordinator whose messages show, so a quote taken here links back to it. */
+  const shown = historyRow?.session_id ?? sessionId;
+  return <div ref={panel} tabIndex={-1} role="region" aria-label={agent} className="flex h-full min-h-0 flex-col focus:outline-none"
+    {...shown && { [CHAT_SESSION_ATTRIBUTE]: shown, [CHAT_AGENT_ATTRIBUTE]: agent }}>
     {/* Mounted throughout, so a screen reader hears the line when it comes. */}
     <div role="status" className={showReconnecting
       ? 'flex flex-col items-start gap-1.5 border-b border-t-0 border-x-0 border-solid border-line px-4 py-2 text-sm' : undefined}>
@@ -592,7 +612,7 @@ export function CoordinatorChat({ view, windowAsks, storeKey, projectId, project
           names it by its kind, with a coordinator's lines. The panel is the
           Chat pill of the coordinator's own page, so its cards offer no
           Open the agent. */}
-      {chatAsks.length > 0 && <FactoryAskCards asks={chatAsks} inAgentView onAnswer={answer} onOpenTerminal={openFactoryAgentTerminal}
+      {chatAsks.length > 0 && <FactoryAskCards asks={chatAsks} handoffs={handoffs} inAgentView onAnswer={answer} onOpenTerminal={openFactoryAgentTerminal}
         onOpenPage={onOpenPage} agentRow={() => ({ name: session?.name ?? agent, flow_agent: 'coordinator' })} />}
       {ruleAsks.map(ask => <RuleCard key={JSON.stringify([ask.storeEpoch, askProjectionKey(ask)])} ask={ask} onAnswer={answer}
         onUndo={undoRuleSave} onOpenMemories={onOpenMemories} agentName={agent} agentEnded={hasEnded(ask.session_id)}
@@ -607,7 +627,7 @@ export function CoordinatorChat({ view, windowAsks, storeKey, projectId, project
     </ChatScroller>
     <footer data-start={startable || undefined}
       className={COLUMN + ' factory-coordinator-foot flex flex-col gap-2 pb-[18px] pt-2.5 [--composer-max-width:720px]'}>
-      {startable && <CoordinatorStartCard projectName={projectName} />}
+      {startable && <CoordinatorStartCard start={launcher} permission={permission} settingsStop={settingsStop} projectName={projectName} agent={agent} signedOut={signedOut} />}
       <SendRecordList sessionId={sessionId} box="dock" agent={agent} className="max-h-[30vh] shrink-0 overflow-y-auto overscroll-contain" />
       {/* The Restart card above offers the stopped coordinator's own restart, so a held item's line offers no Resume beside it. */}
       <SendQueueList sessionId={sessionId} session={sessionRow} className="factory-send-queue--panel shrink-0"
@@ -719,16 +739,52 @@ function SessionMessages({ sessionId, harness, lines, sender, quiet, recordsDele
 }
 
 /* The start card, which sits on the composer while the project has no
-   coordinator: its words alone, since the composer under it holds the picks
+   coordinator: its words, and the line a work item's agent card shows on how
+   its agent starts (PermissionLine). The composer under it holds the picks
    and Start the coordinator. Every Cowork project has a coordinator, so the
-   card offers no Not now. */
-function CoordinatorStartCard({ projectName }: { projectName: string }) {
+   card offers no Not now.
+
+   A Claude Code coordinator starts in the Mode the project's next work item
+   with no kind would (coordinator_go_pick in cowork-server's
+   cowork/factory/launches.py), which the sidecar's opening with no kind
+   answers. The card names no mode while that read runs or fails. The read is
+   apart from the picks' own and follows Mode picks and saves of the mode for
+   new work items, so either one moves the line and never the picks. A Codex
+   coordinator asks in the Inbox in both Modes, so its line is Manual's.
+
+   A settings file that keeps Start off shows whether or not the card knows
+   the mode. While the launch checks under the composer name a setting Codex no
+   longer supports, the card leaves out its line, which would name the same
+   setting. While they are read again, the card goes by their last answer, and
+   before their first it names nothing for Codex, so the line never comes and
+   goes. */
+function CoordinatorStartCard({ start, permission, settingsStop, projectName, agent, signedOut }: {
+  start: HostedStart;
+  /* What the user's own settings files read as for the pick. */
+  permission: PermissionView | null;
+  /* One of them keeps Start off (settingsStopStart). */
+  settingsStop: boolean;
+  projectName: string;
+  /* The coordinator's name, as the panel shows it. */
+  agent: string;
+  /* Signed out, the sidecar would refuse the read, so it waits for the sign-in. */
+  signedOut: boolean;
+}) {
   const { t } = useTranslation('factory');
   const cardTitle = useId();
+  const { projectId, shownPick, checks } = start;
+  const harness = shownPick.harness ?? 'claude_code';
+  const opening = useStartPrefill(harness === 'claude_code' && !signedOut ? projectId : null, null, 'claude_code', { followsModePicks: true }).opening;
+  const mode = harness === 'claude_code' ? opening?.prefill.mode : 'manual';
+  const named = checks?.some(check => check.code === 'codex_config_retired_setting');
+  const [answered, setAnswered] = useState<{ harness: StartHarness; named: boolean } | null>(null);
+  if (named !== undefined && (answered?.harness !== harness || answered.named !== named)) setAnswered({ harness, named });
+  const settingNamed = named ?? (answered?.harness === harness ? answered.named : harness === 'codex_tab');
   return <section aria-labelledby={cardTitle} className="flex flex-col gap-1.5 rounded-card border border-solid border-line-2 bg-surface px-3.5 py-3">
     <p className="m-0 text-[11px] font-semibold text-ink-3">{t('coordinator.none')}</p>
     <h3 id={cardTitle} className="m-0 text-[13.5px] font-semibold text-ink">{t('coordinator.cardTitle', { project: projectName })}</h3>
     <p className="m-0 text-[12.5px] leading-normal text-ink-2">{t('coordinator.cardBody')}</p>
+    {permission && (settingsStop || mode) && !settingNamed && <PermissionLine view={permission} flowAgent="coordinator" agent={agent} workItemMode={mode} model={shownPick.model} />}
   </section>;
 }
 

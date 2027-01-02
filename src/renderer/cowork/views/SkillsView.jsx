@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { SharingSectionTitle } from '../components/SharingSectionTitle';
 import { AccessTag } from '../components/AccessTag';
 import { projectLabelByName } from '../lib/projectLabel';
@@ -58,7 +58,7 @@ import {
 import i18n, { useTranslation } from '../../lib/i18n';
 import { useRequestedSkill } from '../factory/skills/skillsLibraryRequest';
 import { useSkillLayers } from '../factory/skills/useSkillLayers';
-import { SKILL_DEPENDENCIES_MARKER, SKILL_STAGE_STEPS_MARKER } from '../../../shared/factory-contract';
+import { KIND_STAGES_MARKER, SKILL_DEPENDENCIES_MARKER, SKILL_STAGE_STEPS_MARKER } from '../../../shared/factory-contract';
 import { servesFactoryApiMarker } from '../factory/factoryVersion';
 import { useFactoryVersion } from '../factory/useFactoryVersion';
 import {
@@ -583,6 +583,14 @@ function CreateSkillDropdown({ onWrite, onUpload, onCowork }) {
   return <Menu trigger={trigger} items={items} align="end" width={220} />;
 }
 
+// Keep local edits until the catalogue supplies a new snapshot. A skill
+// that disappears must not fall back to its original permissions.
+function openSkill(selection, skills) {
+  if (!selection) return null;
+  if (!skills || skills === selection.source) return selection.skill;
+  return skills.find((skill) => skill.label === selection.skill.label) ?? null;
+}
+
 /* Cowork's Skills page. `pickedProjectId` is Factory's picked Project, or
    null for none; the page shows that Project's team skills. Its reads of
    Code mode's skill library run in the account's skill scope
@@ -598,7 +606,7 @@ export default function SkillsView({ skillScopeKey = null, ...props }) {
   );
 }
 
-function SkillsPage({ onCreateWithCowork, onTryInChat, factoryEnabled = false, pickedProjectId = null, teamReadable }) {
+function SkillsPage({ onCreateWithCowork, onTryInChat, onOpenKind = null, factoryEnabled = false, pickedProjectId = null, teamReadable }) {
   const { t } = useTranslation('library');
   const sortOptions = [
     { id: 'name',   label: t('skills.sort.name') },
@@ -623,7 +631,17 @@ function SkillsPage({ onCreateWithCowork, onTryInChat, factoryEnabled = false, p
   /* The Project whose answer decides a built-in's "Replaced in" line. */
   const layerProjectId = team.status === 'ready' ? team.projectId : null;
   const [projects, setProjects]       = useState([]);
-  const [selected, setSelected]       = useState(null);
+  const [selection, setSelection]     = useState(null);
+  const selected = openSkill(selection, skills);
+  if (selection && !selected) setSelection(null);
+  const setSelected = (update) => {
+    setSelection((previous) => {
+      const current = openSkill(previous, skills);
+      const skill = typeof update === 'function' ? update(current) : update;
+      if (skill === current) return previous;
+      return skill ? { skill, source: skills } : null;
+    });
+  };
   const [modalSkill, setModalSkill]   = useState(null); // null = closed, undefined = new, skill = edit
   // The built-in whose Adapt dialog is open, and once it continues, the form
   // the editor adapts it in ('thin' | 'copy').
@@ -649,9 +667,10 @@ function SkillsPage({ onCreateWithCowork, onTryInChat, factoryEnabled = false, p
   /* A request from Factory opens the skill, and its Adapt dialog when the
      request asks and the skill can be adapted. */
   const openRequested = useCallback((skill, request) => {
-    setSelected(skill);
+    // No snapshot: the next render reads the catalogue entry by its label.
+    setSelection({ skill, source: null });
     if (request.adapt && canAdaptSkill(skill)) setAdapting(skill);
-  }, []);
+  }, [setAdapting]);
   useRequestedSkill(openRequested);
   const [uploadOpen, setUploadOpen]   = useState(false);
   const toastManager = useToastManager();
@@ -691,30 +710,19 @@ function SkillsPage({ onCreateWithCowork, onTryInChat, factoryEnabled = false, p
   const sharingStatus = sharing.status;
   const selectedSharedBy = sharedByEmail(selected);
 
+  const reloadOnMount = useEffectEvent(() => reload());
   useEffect(() => {
     fetchProjects().then(setProjects);
-    reload();
+    void reloadOnMount();
   }, []);
-
-  /* Re-points the skill open now, not the one this render saw: a request from
-     Factory that opens another skill in the same render has already moved the
-     selection. */
-  useEffect(() => {
-    if (!Array.isArray(skills)) return;
-    setSelected((current) => {
-      if (!current) return current;
-      return skills.find((skill) => skill.label === current.label) ?? current;
-    });
-  }, [skills]);
 
   /* The open skill always mirrors the shared catalogue. Mutation endpoints
      serialize a skill separately from the list, and a response that omits
      `capabilities` reads as a denial on hosted Cowork, so adopting one would
-     lock the creator out of the skill they just saved. The effect above
-     re-points `selected` at the reloaded entry; a save response only names
-     the skill for the toast. A save, an edit (its Projects included), an
-     adapt and an upload can each change which layer wins a Factory name, so
-     the layers are read again. */
+     lock the creator out of the skill they just saved. The open detail follows
+     the reloaded entry; a save response only names the skill for the toast. A
+     save, an edit (its Projects included), an adapt and an upload can each
+     change which layer wins a Factory name, so the layers are read again. */
   const onSkillSaved = (saved, {
     shared = false, stoppedSharing = false, sharedWithAudience = false, updatedSharing = false, adapted = false,
   } = {}) => {
@@ -776,7 +784,7 @@ function SkillsPage({ onCreateWithCowork, onTryInChat, factoryEnabled = false, p
 
   /* Applies on change, like the enabled switch: the control moves at once,
      and a refusal moves it back and shows the server's sentence. The reload
-     inside the write re-points the open skill through the effect above. */
+     inside the write re-points the open skill to the refreshed entry. */
   const changeSharing = async (skill, value) => {
     const targetLabel = skill.label;
     const shared = sharedFromValue(value);
@@ -835,8 +843,8 @@ function SkillsPage({ onCreateWithCowork, onTryInChat, factoryEnabled = false, p
 
   /* Turns a skill on or off for everyone: its own `enabled`. The switch
      moves at once; a refusal moves it back and shows the server's sentence.
-     The reload inside the save re-points the open skill through the effect
-     above; adopting the response here would trade the catalog entry for a
+     The reload inside the save re-points the open skill to the latest
+     entry; adopting the response here would trade the catalog entry for a
      serializer that need not carry capabilities. True once it is saved, and
      only for the latest request on the skill. The user's own copy of a
      Factory skill wins its name only while it is on, so a saved change reads
@@ -1424,6 +1432,7 @@ function SkillsPage({ onCreateWithCowork, onTryInChat, factoryEnabled = false, p
         adaptTeamItemId={adaptTeamItemId}
         factoryReferences={factoryReferences}
         supportsStageSteps={supportsStageSteps}
+        onOpenKind={servesFactoryApiMarker(factoryVersion, KIND_STAGES_MARKER) ? onOpenKind : null}
         // A saved adapt moves focus itself, to the Edit button above.
         finalFocus={() => focusEditFor.current === null}
         projects={projects}

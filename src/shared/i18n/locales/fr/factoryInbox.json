@@ -185,6 +185,7 @@
     "needsYouFor": "A besoin de vous · {time}",
     "inProgressFor": "En cours · {time}",
     "todo": "À faire",
+    "todoDraft": "Brouillon",
     "done": "Terminé",
     "markedDone": "Terminé · marqué comme terminé",
     "dropped": "Abandonné",
@@ -267,18 +268,19 @@
     "debug": "Débogage",
     "answer": "Réponse",
     "pr_review": "Revue de PR",
-    "coordinator": "Coordination"
+    "coordinator": "Coordination",
+    "sub_session": "Session",
+    "sub_session_numbered": "Session {number}"
   },
   "steps": {
-    "draft": "Brouillon",
-    "ticket_draft": "Brouillon du ticket",
+    "draft": "Recherche",
+    "ticket_draft": "Rédiger le plan",
     "sign_off": "Validation",
     "create_ticket": "Créer le ticket",
     "plan": "Plan de réalisation",
     "code": "Code",
     "fix_plan": "Plan de corrections",
     "push_fixes": "Pousser les corrections",
-    "ask_for_reviews": "Demander des revues",
     "reproduce": "Reproduire",
     "find_cause": "Trouver la cause",
     "plan_fix": "Plan de corrections",
@@ -560,7 +562,6 @@
       }
     },
     "description": {
-      "addedBy": "{agent}, {time} :",
       "none": "Pas encore de description."
     },
     "controls": {
@@ -570,7 +571,6 @@
     },
     "deniedDraft": {
       "title": "PR brouillon refusée. Aucune modification n’a été envoyée.",
-      "revise": "Renvoyer avec une note",
       "review": "Vérifier sans PR",
       "local": "Les modifications locales seront vérifiées sans PR.",
       "changed": "La demande de PR brouillon a changé. Consultez la dernière demande."
@@ -625,7 +625,7 @@
       "pick": "En choisir une dans les paramètres du projet"
     },
     "mode": {
-      "autoNote": "Automatique ne répond qu’à ce qui s’ouvre à partir de maintenant, et seulement sur MindsHub. Avec votre propre compte ou votre propre clé, ce qui arrive dans la boîte de réception a toujours besoin de vous. Avec n’importe quel compte, chaque agent Claude Code qui démarre à partir de maintenant fonctionne dans le mode auto de Claude Code, qui décide des demandes qu’il peut. Linear, GitHub et push ont toujours besoin de vous. Automatique démarre l’agent suivant uniquement si la proposition et la ligne du type de travail prévoient toutes deux un environnement sur MindsHub. Si cette ligne est indisponible, le choix par défaut s’applique. Pour les agents sur MindsHub, Automatique peut toujours approuver les plans, valider le travail et répondre aux questions avec une option suggérée."
+      "autoNote": "Automatique ne répond qu’à ce qui s’ouvre à partir de maintenant, et seulement sur MindsHub. Avec votre propre compte ou votre propre clé, ce qui arrive dans la boîte de réception a toujours besoin de vous. Avec n’importe quel compte, chaque agent Claude Code qui démarre à partir de maintenant fonctionne dans le mode auto de Claude Code, qui décide des demandes qu’il peut. Les écritures dans Linear et GitHub, ainsi que les push, ont toujours besoin de vous. Automatique démarre l’agent suivant uniquement si la proposition et la ligne du type de travail prévoient toutes deux un environnement sur MindsHub. Si cette ligne est indisponible, le choix par défaut s’applique. Pour les agents sur MindsHub, Automatique peut toujours approuver les plans, valider le travail et répondre aux questions avec une option suggérée."
     },
     "startCard": {
       "kind": "Type",
@@ -645,7 +645,11 @@
         "fixed": "{agent} prépare déjà les dossiers de ces dépôts, ils ne peuvent donc plus changer.",
         "failed": "Cowork n’a pas pu enregistrer les dépôts. Réessayez.",
         "noReopen": "La carte ne s’est pas rouverte avec les nouveaux dépôts, rien n’a donc démarré. Réessayez.",
-        "addToProject": "Ajouter un dépôt…"
+        "addToProject": "Ajouter un dépôt…",
+        "question": "De quels dépôts {agent} a-t-il besoin ?",
+        "startOff": "Sélectionnez d’abord un dépôt pour cet élément de travail. Démarrer reste désactivé en attendant.",
+        "signedOffNoBranch": "{agent} est validé, et Cowork n’a créé aucune branche.",
+        "saving": "Enregistrement…"
       },
       "does": {
         "start_work": "« Planification » lit l’élément de travail et rédige un plan pour votre validation.",
@@ -831,7 +835,9 @@
     },
     "notes_answered": "{agent} a répondu à vos notes",
     "reminder_due": "Votre rappel est arrivé à échéance",
+    "stopped_by": "{agent} a été arrêté par {person}",
     "unnamed": {
+      "stoppedBy": "{agent} a été arrêté par un membre de votre équipe",
       "permission": "{agent} demande une autorisation",
       "reachesPeople": "{agent} demande à contacter d’autres personnes",
       "findings": "Nouveau constat",

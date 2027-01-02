@@ -197,22 +197,22 @@ test('an empty Chat revision can be completed in Terminal and survives the retur
   await openAskPage(page, 'ticket', WIDE);
   const answers = await recordFitAnswers(page);
   const chat = page.getByRole('log').locator('[data-factory-ask="ticket"]');
-  await chat.getByRole('button', { name: 'Revise plan' }).click();
-  await expect(chat.getByRole('textbox', { name: 'Note for Plan' })).toHaveValue('');
+  await chat.getByRole('button', { name: 'Send back to Plan' }).click();
+  await expect(chat.getByRole('textbox', { name: 'Note for Plan’s new run' })).toHaveValue('');
   await page.getByRole('tab', { name: 'Terminal' }).click();
-  await page.locator('.factory-agent-tab__cards').getByRole('button', { name: 'Revise plan' }).click();
-  const editor = page.getByRole('dialog', { name: 'Note for Plan' });
-  const send = editor.getByRole('button', { name: 'Revise plan' });
+  await page.locator('.factory-agent-tab__cards').getByRole('button', { name: 'Send back to Plan' }).click();
+  const editor = page.getByRole('dialog', { name: 'Note for Plan’s new run' });
+  const send = editor.getByRole('button', { name: 'Run Plan again' });
   await expect(send).toBeDisabled();
   const revision = 'Cover recovery after a timeout.';
-  await editor.getByRole('textbox', { name: 'Note for Plan' }).fill(revision);
+  await editor.getByRole('textbox', { name: 'Note for Plan’s new run' }).fill(revision);
   await expect(send).toBeEnabled();
   await shot(page, 'terminal-revision-editor');
   await page.keyboard.press('Escape');
   await page.getByRole('tab', { name: 'Chat' }).click();
-  await expect(chat.getByRole('textbox', { name: 'Note for Plan' })).toHaveValue(revision);
+  await expect(chat.getByRole('textbox', { name: 'Note for Plan’s new run' })).toHaveValue(revision);
   expect(await answers.jsonValue()).toEqual([]);
-  await chat.getByRole('button', { name: 'Revise plan' }).click();
+  await chat.getByRole('button', { name: 'Run Plan again' }).click();
   await expect.poll(() => answers.jsonValue()).toEqual([{ askId: 'ticket', body: { decision: 'send_back', opened_seq: 15, note: revision } }]);
 });
 
@@ -484,8 +484,8 @@ for (const { width, button } of [{ width: 1376, button: '1238 84 28' }, { width:
   }
 }
 
-/* Just above each width at which the list drops a part. */
-for (const width of [970, 690]) for (const language of ['en', 'de', 'fr', 'it', 'ja']) {
+/* Just above each width at which the list drops a part or narrows its names. */
+for (const width of [1011, 970, 721, 690]) for (const language of ['en', 'de', 'fr', 'it', 'ja']) {
   test(`the Agents list leaves its line and its attempts link room in a ${width}px pane with Show cost on, in ${language}`, async ({ page }) => {
     await page.addInitScript(lang => localStorage.setItem('cowork.language', lang), language);
     await open(page, 'agents&cost=1', width);
@@ -1009,6 +1009,35 @@ for (const width of [400, 860]) for (const language of ['en', 'de']) {
       /* What the standard is keeps room to read beside the buttons, or over them. */
       expect.soft((await box(row.getByRole('heading'))).width).toBeGreaterThan(150);
     }
+  });
+}
+
+/* What holds the next agent's start takes a line each under the sign-off's
+   buttons. A long one wraps inside the pane, and never pushes a button to a
+   second line or out of the row. */
+for (const layout of ['rows', 'cards'] as const) for (const [width, language] of [[300, 'en'], [300, 'es'], [400, 'de'], [860, 'en']] as const) {
+  test(`a sign-off's warnings wrap under its one line of buttons as ${layout} in a ${width}px pane, in ${language}`, async ({ page }) => {
+    await page.addInitScript(lang => {
+      localStorage.setItem('cowork.language', lang);
+      /* The desktop's checks: the user's shell sets the effort, and the project's skills are off. */
+      Object.assign(window, { antontron: { factoryLaunch: {
+        supportsHostedClaude: () => true, supportsEngine: () => true, readPermission: async () => null, heldSetup: async () => null, readMemory: async () => null,
+        agents: async () => [], onOpened: () => () => {},
+        preflight: async () => [{ code: 'effort_env_exported', level: 'warning' }],
+        projectChecks: async () => [{ code: 'factory_plugin_disabled', level: 'warning' }],
+      } } });
+    }, language);
+    await open(page, `next-agent-checks&layout=${layout}`, width);
+    await expect(page.locator('html')).toHaveAttribute('lang', language);
+    const section = page.locator('[data-row="sign-off"]');
+    const lines = section.locator('.factory-ask__next-checks:visible');
+    await expect(lines.getByRole('listitem')).toHaveCount(2);
+    await shot(page, `next-agent-checks-${layout}-${width}-${language}`);
+    const buttons = section.locator('.factory-ask__buttons:visible').first();
+    const { lines: rows, heights, inside, wrapped } = await buttonRow(buttons.locator('button'), section);
+    expect({ rows, heights, inside, wrapped }).toEqual({ rows: 1, heights: [28], inside: true, wrapped: [] });
+    expect((await box(lines)).y).toBeGreaterThanOrEqual(bottom(await box(buttons)));
+    await expectInside(page.getByTestId('pane'));
   });
 }
 

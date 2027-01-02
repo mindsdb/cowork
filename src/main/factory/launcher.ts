@@ -25,7 +25,7 @@ import {
   type TrayRetryNote,
 } from '../../shared/factory-contract';
 import { makesBranch, type BranchCheckAnswer, type BranchTarget } from '../../shared/factory-branch';
-import { codexFolderSetting, codexRecommendation, effectiveClaudeMode, type CodexSetting, type PermissionAgent } from '../../shared/factory-permission';
+import { codexFolderSetting, codexRecommendation, effectiveClaudeMode, permissionAgent, type CodexSetting, type PermissionAgent } from '../../shared/factory-permission';
 import type {
   CodexCheckout, EndAgentResult, HeldBranch, HeldSetup, HostedAgentInfo, HostedAgentStatus, LaunchOptions, LaunchRefusal, LaunchResult,
   LibraryFolderOverlap, MindsHubNotice, RestoreStopNotice, ResumeFailure, ResumeResult, SetupAction, StartAgainIntent, StartAgainRow, StoppedLaunch,
@@ -90,7 +90,7 @@ import type { AgentRestart, HeldGoStart } from './plan-restart';
 import type { TranscriptMode } from './transcript-mode';
 import { readFooterMode, screenOf, type ScreenRead, type ScreenSnapshot, type ScreenUnread } from './claude-screen';
 import {
-  NO_AGENT_FOLDERS, agentConfigCheck, buildSessionSettings, launchEditRules, memoryFolderReachesConfig, type AgentFolders,
+  NO_AGENT_FOLDERS, agentConfigCheck, buildSessionSettings, launchEditRules, memoryFolderReachesConfig, refusedEditRules, type AgentFolders,
   type SessionTelemetry,
 } from './session-settings';
 import { TerminalBuffer } from './terminal-buffer';
@@ -579,6 +579,8 @@ export interface FactoryLauncher {
      This callback is never a renderer launch option. */
   launch(askId: string, action?: SetupAction, options?: LaunchOptions, confirmationCurrent?: () => boolean): Promise<LaunchResult>;
   heldSetup(askId: string): Promise<HeldSetup | HeldBranch | null>;
+  /* The asks whose start runs now in the current scope. */
+  runningStarts(): readonly string[];
   /* Whether the branch name is free, asked by the next-agent ask. */
   checkBranch(target: BranchTarget): Promise<BranchCheckAnswer>;
   previewWorktree(opening: WorktreeOpening): Promise<WorktreeCall<WorktreePreview>>;
@@ -992,7 +994,8 @@ interface SessionFilesRequest {
   readonly harnessVersion: string | null;
   /* The mode the agent starts in, the go's or the relaunch's, else the
      user's defaultMode, or null for Claude Code's built-in mode
-     (startingMode()). Its Linear and GitHub asks follow it. */
+     (startingMode()). Of the modes, only bypassPermissions changes the
+     agent's Linear and GitHub asks. */
   readonly startMode: string | null;
   readonly ultracode: UltracodeCarrier;
   readonly memoryMd: string;
@@ -1001,6 +1004,8 @@ interface SessionFilesRequest {
   readonly autoMemoryDirectory: string | null;
   /* The folders the agent reads and never writes, as the answer names them. */
   readonly readFolders: readonly string[];
+  /* SessionSettingsInput.refusedEdits. */
+  readonly refusedEdits: readonly string[];
   readonly pluginSkills: readonly PluginSkill[];
   /* The answer's ask_first. */
   readonly askFirst: boolean;
@@ -1125,9 +1130,22 @@ function staleLaunch(result: CallResult): boolean {
 }
 
 class LaunchStepFailed extends Error {
-  constructor(readonly reason: LaunchFailedReason) {
+  /* `git`: what stopped the agent's worktree, as folderProblem reads it. */
+  constructor(readonly reason: LaunchFailedReason, readonly git: string | null = null) {
     super(reason);
   }
+}
+
+/* What stopped a folder from being made, for the refusals that are about the
+   branch or its checkout. Another refusal's text names something else, such
+   as a port. */
+function folderProblem(result: PrepareResult): string | null {
+  if (result.ok || !('git' in result)) return null;
+  return result.error === 'checkout_failed' || result.error === 'base_branch_missing' || result.error === 'branch_taken' ? result.git : null;
+}
+
+function launchFailed(reason: LaunchFailedReason, git: string | null = null): LaunchRefusal {
+  return { code: 'launch_failed', reason, ...(git && { git }) };
 }
 
 /* A check the spawn's own config read refused, after the go: nothing
@@ -1282,7 +1300,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
      installed, the tab's pending row carries the wait through any retries. */
   const opening = new Map<string, string>();
   const queuedRestores = new Map<string, { scope: string; generation: string }>();
-  const launching = new Map<string, Promise<LaunchResult>>();
+  const launching = new Map<string, { readonly scope: string; readonly askId: string; readonly result: Promise<LaunchResult> }>();
   const heldSetups = new Map<string, {
     sessionId: string;
     refusal: HeldSetup;
@@ -1290,9 +1308,10 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     resume(action: SetupAction, skillWarningRevision?: string): Promise<LaunchResult>;
     cancel(): Promise<void>;
   }>();
-  /* The last branch refusal of each ask's start, so a card that remounts
-     after the answer still shows it and offers Start. The next launch of the
-     ask replaces it. */
+  /* The last branch refusal of each ask's start, with the opening it
+     refused, so a card that remounts after the answer, or after the window
+     reloads, still shows it and offers Start. The next launch of the ask
+     replaces it. */
   const heldBranches = new Map<string, HeldBranch>();
   const registrations = new Map<string, Registration>();
   const writes = new Map<string, PendingWrite>();
@@ -1878,11 +1897,12 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
 
   function argsInput(
     answer: GoCheckAnswer, harnessSessionId: string, folder: string, extraDirs: readonly string[], coworkTools: CoworkTools,
-    sendGateHolds: boolean,
+    denied: Pick<ClaudeArgsInput, 'sendGateHolds' | 'refusedEdits'>,
   ): ClaudeArgsInput {
     return {
       name: answer.name,
       harnessSessionId,
+      forkOf: answer.sub_session?.fork_of,
       sessionFolder: folder,
       model: answer.model,
       effort: answer.effort,
@@ -1890,7 +1910,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       permissionMode: answer.permission_mode,
       extraDirs,
       coworkTools,
-      sendGateHolds,
+      ...denied,
       startLine: answer.start_line,
     };
   }
@@ -2140,7 +2160,6 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       },
       asks: claudeAsks(linearOrGitHubToolServers(request.keys), {
         mode: request.startMode, claudeVersion: request.harnessVersion, hooksMayBeOff: request.gates.hooksMayBeOff,
-        autoModeDisabled: autoModeDisabled(request.keys.settings),
       }),
       telemetry,
       ultracodeInSettings: request.ultracode === 'settings',
@@ -2148,6 +2167,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       askFirst: request.askFirst,
       editRules: await launchEditRules({ approvedWorktrees: request.approvedWorktrees, autoMode: request.autoModeFolders }),
       readFolders: request.readFolders,
+      refusedEdits: request.refusedEdits,
     });
     return {
       telemetry,
@@ -2595,6 +2615,11 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
      runs unfrozen, after the user gave it the folder back. */
   async function prepare(request: PrepareRequest, askId: string, openedSeq: number | undefined, target: WorktreeTarget | undefined,
     resuming: boolean) {
+    if (request.flowAgent === 'sub_session') {
+      /* The start fixed the commit its folder takes, on the ask that names it. */
+      if (!openedSeq) throw new LaunchStepFailed('worktree_failed');
+      return deps.prepareWorktrees({ ...request, opening: { ask_id: askId, opened_seq: openedSeq, expected_holder_session_id: null } });
+    }
     if (!writesCode(request.flowAgent)) return deps.prepareWorktrees(request);
     if (!openedSeq || !request.workItemId
       || (target && (target.workItemId !== request.workItemId || target.flowAgent !== request.flowAgent))) {
@@ -2618,7 +2643,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
 
   async function launchAfterYes(
     scope: string, askId: string, key: string, answer: GoCheckAnswer, preflight: LaunchPreflight,
-    env: Readonly<Record<string, string>>, effectiveEffort: string | null, telemetryChoice: TelemetryChoice, openedSeq: number | undefined,
+    shellEnv: Readonly<Record<string, string>>, effectiveEffort: string | null, telemetryChoice: TelemetryChoice, openedSeq: number | undefined,
     branched: BranchTarget | undefined, target: WorktreeTarget | undefined, codex: CodexStart | undefined, acknowledged: readonly LaunchCheck[],
     confirmationCurrent: () => boolean,
   ): Promise<LaunchResult> {
@@ -2626,6 +2651,10 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     const epoch = inferenceEpoch;
     const accountHome = deps.accountHome();
     const launch = preflight.launch;
+    /* A sub-session copies its parent's conversation from the Claude Code
+       config folder the parent's process recorded, so it runs in that one. */
+    const forkConfigDir = answer.launch_mode === 'own_login' ? answer.sub_session?.fork_config_dir ?? null : null;
+    const env = forkConfigDir === null ? shellEnv : withClaudeConfigDir(shellEnv, forkConfigDir, homedir());
     const abort = new AbortController();
     let registration: Registration | undefined;
     let mayHaveTokens = false;
@@ -2720,7 +2749,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
             harnessSessionId = deps.newUuid();
             /* Only the picks and the start line are checked here. The spawn
                builds its own list, once it knows whether the gate holds. */
-            const check = buildClaudeArgs(argsInput(answer, harnessSessionId, folder, [], 'flags', false));
+            const check = buildClaudeArgs(argsInput(answer, harnessSessionId, folder, [], 'flags', { sendGateHolds: false, refusedEdits: [] }));
             if (!check.ok) throw new LaunchStepFailed(ARGS_REFUSAL_REASONS[check.refused]);
           }
           tokens = deps.mintTokens();
@@ -2740,7 +2769,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
           if (!result.ok) {
             releaseNeeded ||= result.status === 0 || result.status >= 500 || result.error === 'unexpected_answer';
             const reason = isWorktreesFolderUnavailable(result.error) || result.error === 'agent_writes_code' ? result.error : 'worktree_failed';
-            throw new LaunchStepFailed(reason);
+            throw new LaunchStepFailed(reason, folderProblem(result));
           }
           releaseNeeded = true;
           prepared = result;
@@ -2779,7 +2808,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
                _record_click and handoff_answers.py's _routed_proposal), so a
                Codex tab's ask-first agent is its flow agent, at the go as at
                every relaunch. */
-            askFirstAgent: answer.ask_first ? flowAgent : null, planApproved: false,
+            askFirstAgent: answer.ask_first ? permissionAgent(answer) : null, planApproved: false,
             args: codexGoArgs(answer), extraFolders, visible: true, announce: true, assertActive,
             forked: (host) => { pendingHost = host; },
             written: (path) => { writtenFolder = path; },
@@ -2858,8 +2887,10 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         const projectSkillsOff = pluginDisabled || coworkTools === 'none';
         const gates = launchGates({ keys, hooksLocked: answer.hooks_locked, tabEnv }, preflight.harnessVersion);
         const startLine = projectSkillsOff ? answer.start_line_without_plugin ?? answer.start_line : answer.start_line;
+        const refusedEdits = await refusedEditRules(answer.sub_session?.parent_folders ?? []);
         const args = buildClaudeArgs({
-          ...argsInput(answer, harnessSessionId, folder, [...claudeDirs, ...extraFolders], coworkTools, gates.sendGateHolds), startLine, pluginDisabled,
+          ...argsInput(answer, harnessSessionId, folder, [...claudeDirs, ...extraFolders], coworkTools, { sendGateHolds: gates.sendGateHolds, refusedEdits }),
+          startLine, pluginDisabled,
         });
         if (!args.ok) throw new LaunchStepFailed(ARGS_REFUSAL_REASONS[args.refused]);
         const permissionMode = answer.permission_mode ?? startingMode(keys, preflight.harnessVersion);
@@ -2868,6 +2899,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
           startMode: permissionMode, ultracode: args.ultracode, memoryMd: projectSkillsOff ? answer.memory_without_plugin ?? answer.memory_md : answer.memory_md,
           autoMemoryDirectory: answer.auto_memory_directory,
           readFolders: answer.read_folders,
+          refusedEdits,
           pluginSkills,
           askFirst: answer.ask_first === true,
           /* The plan approval allows edits only in the worktrees the tab
@@ -2909,7 +2941,8 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
           return await fail(error.reason, { code: 'library_folder_overlaps_config', overlap: error.overlap });
         }
         if (error instanceof MindsHubLaunchError) return await fail('tokens_failed', { code: 'mindshub_unavailable', reason: error.message });
-        const failed = await fail(error instanceof LaunchStepFailed ? error.reason : 'spawn_failed');
+        const failed = error instanceof LaunchStepFailed
+          ? await fail(error.reason, launchFailed(error.reason, error.git)) : await fail('spawn_failed');
         /* The sidecar reopened the ask, so its next Start makes a new go. */
         return error instanceof SpawnChecksRefused && !failed.ok && failed.refusal.code === 'launch_failed'
           ? { ok: false, refusal: { code: 'spawn_checks', checks: error.checks } } : failed;
@@ -3021,7 +3054,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
             }
           }
           const reason = active() && !prepared.ok && isWorktreesFolderUnavailable(prepared.error) ? prepared.error : 'worktree_failed';
-          return { ok: false, refusal: { code: 'launch_failed', reason } };
+          return { ok: false, refusal: launchFailed(reason, folderProblem(prepared)) };
         }
         const setup = prepared.answer.setup;
         if (setup && !setup.ok && action !== 'start_anyway') {
@@ -3104,7 +3137,9 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
          as the window refuses it first. */
       if (made.refusal.error === CODEX_START_LINE_SHELL) return { ok: false, refusal: { code: 'launch_failed', reason: 'start_line_refused' } };
       const refusal: HeldBranch = { code: 'branch_refused', refusal: made.refusal };
-      heldBranches.set(key, refusal);
+      const click = typeof options.branchApproval === 'object' ? options.branchApproval : undefined;
+      const openedSeq = expected ?? click?.opened_seq;
+      heldBranches.set(key, { ...refusal, ...(openedSeq !== undefined && { openedSeq }), ...(click && { pick: click.pick }) });
       return { ok: false, refusal };
     }
     const uiLocale = normalizeLocale(options.uiLocale);
@@ -3614,7 +3649,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
              Always choose a sandbox or profile on resume. Otherwise Codex
              can restore a writable folder the Project no longer lists.
              Only a verified current plan can start a writer approved. */
-          askFirstAgent: answer.flow_agent,
+          askFirstAgent: permissionAgent(answer),
           planApproved: answer.plan_approved && (intent === 'restore' || intent === 'resume'),
           args: startLine !== null
             ? codexGoArgs({ model: answer.model, effort: answer.effort, start_line: startLine })
@@ -3697,9 +3732,10 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       const prompt = reopen ? reopenPrompt(reopenSend, reopen.sendId, 'claude_code') : startLine ?? undefined;
       if (prompt === null) throw new LaunchStepFailed('spawn_failed');
       const gates = launchGates({ keys, hooksLocked: answer.hooks_locked, tabEnv }, preflight.harnessVersion);
+      const refusedEdits = await refusedEditRules(answer.sub_session?.parent_folders ?? []);
       const built = buildRelaunchArgs({
         answer, extraFolders, sessionFolder: folder, transcriptMode, currentMode: tabs.get(sessionId)?.info.currentMode ?? null, newHarnessSessionId: deps.newUuid(), coworkTools, pluginDisabled,
-        sendGateHolds: gates.sendGateHolds,
+        sendGateHolds: gates.sendGateHolds, refusedEdits,
         ...(prompt !== undefined && { prompt }),
       });
       if (!built.ok) throw new LaunchStepFailed(ARGS_REFUSAL_REASONS[built.refused]);
@@ -3709,6 +3745,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         startMode: permissionMode, ultracode: built.ultracode, memoryMd: projectSkillsOff ? answer.memory_without_plugin ?? answer.memory_md : answer.memory_md,
         autoMemoryDirectory: answer.auto_memory_directory,
         readFolders: answer.read_folders,
+        refusedEdits,
         pluginSkills,
         askFirst: answer.ask_first,
         /* Start again relaunches the same launch, so the approval that gave
@@ -4078,8 +4115,12 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       const key = JSON.stringify([scope, askId]);
       // A view can remount before worktree setup finishes. Its read must
       // include the eventual failure of the start already in progress.
-      await launching.get(key);
+      await launching.get(key)?.result;
       return deps.currentScope() === scope ? heldSetups.get(key)?.refusal ?? heldBranches.get(key) ?? null : null;
+    },
+    runningStarts() {
+      const scope = deps.currentScope();
+      return [...launching].filter(([, start]) => start.scope === scope).map(([, start]) => start.askId);
     },
     async launch(askId, action, options = {}, confirmationCurrent = () => true) {
       const scope = deps.currentScope();
@@ -4087,7 +4128,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       const key = JSON.stringify([scope, askId]);
       if (launching.has(key)) return { ok: false, refusal: { code: 'launch_running' } };
       const attempt = run(scope, askId, key, action, options, confirmationCurrent);
-      launching.set(key, attempt);
+      launching.set(key, { scope, askId, result: attempt });
       try { return await attempt; } finally { launching.delete(key); }
     },
     async checkBranch(target) {
@@ -4548,7 +4589,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       for (const abort of preparing.values()) abort.abort();
       const closed = [...tabs.values()].map((tab) => ended(tab, null, keepRows ? 'kept' : 'asked'));
       await Promise.allSettled([
-        ...closed, ...stopsUnderway, ...endsUnderway.keys(), ...launching.values(), ...relaunches.values(),
+        ...closed, ...stopsUnderway, ...endsUnderway.keys(), ...[...launching.values()].map((start) => start.result), ...relaunches.values(),
         ...[...heldSetups.values()].map((held) => held.cancel()),
       ]);
       await reconcile();

@@ -19,7 +19,6 @@ vi.mock('../../../platform/host', () => ({
   isElectron: false, getAccessToken: vi.fn(async () => ''),
 }));
 vi.mock('../../lib/analytics', () => ({ trackSettingsOpened: vi.fn(), trackSettingsSectionViewed: vi.fn(), trackSettingsChanged: vi.fn(), resetDeviceIdentity: vi.fn(), trackBillingOpened: vi.fn() }));
-vi.mock('../ChannelsView', () => ({ default: () => <div>Channels</div> }));
 
 import SettingsView from './SettingsView';
 

@@ -38,6 +38,7 @@ function input(overrides: Partial<ClaudeArgsInput> = {}): ClaudeArgsInput {
     extraDirs: [],
     coworkTools: 'flags',
     sendGateHolds: true,
+    refusedEdits: [],
     startLine: 'Start work on the linked issue',
     ...overrides,
   };
@@ -117,7 +118,7 @@ describe('buildClaudeArgs', () => {
   });
 
   /* --disallowedTools takes every argument after it up to the next option, so
-     it holds one value and a flag follows it whatever else a launch passes. */
+     a flag follows it whatever else a launch passes. */
   it.each(['flags', 'local_entry', 'none'] as const)('takes both send tools away where the send gate can’t hold, and swallows nothing, for %s', (coworkTools) => {
     for (const picks of [{}, { model: 'opus', effort: 'high', permissionMode: 'default', extraDirs: ['/w/one', '/w/two'] }]) {
       const held = args({ ...picks, coworkTools });
@@ -128,6 +129,17 @@ describe('buildClaudeArgs', () => {
       expect([...denied.slice(0, at), ...denied.slice(at + 2)]).toEqual(held);
       expect(operands(denied)).toEqual(['Start work on the linked issue']);
     }
+  });
+
+  it("refuses a sub-session's edits in its parent's folders on the command line too, beside the send tools", () => {
+    const refusedEdits = ['Edit(//w/the parent/**)', 'Edit(//w/a?b/**)'];
+    const denied = (sendGateHolds: boolean) => {
+      const argv = args({ refusedEdits, sendGateHolds });
+      expect(operands(argv)).toEqual(['Start work on the linked issue']);
+      return argv.slice(argv.indexOf('--disallowedTools') + 1, argv.indexOf('--append-system-prompt-file'));
+    };
+    expect(denied(true)).toEqual(refusedEdits);
+    expect(denied(false)).toEqual(['SendMessage,SendFile', ...refusedEdits]);
   });
 
   it('adds model, effort, permission mode and one --add-dir per extra repository before --', () => {
@@ -280,6 +292,14 @@ describe('buildClaudeArgs', () => {
     });
   });
 
+  it("copies a parent's conversation under its own id, and starts a new one without a parent", () => {
+    const forkOf = '5d2c1b0a-9f8e-4d7c-8b6a-5f4e3d2c1b0a';
+    expect(args({ forkOf }).slice(0, 7)).toEqual(['--name', 'build-12b', '--resume', forkOf, '--fork-session', '--session-id', HARNESS_ID]);
+    expect(operands(args({ forkOf }))).toEqual(['Start work on the linked issue']);
+    expect(args({ forkOf: null })).toEqual(args());
+    expect(() => buildClaudeArgs(input({ forkOf: 'not-a-uuid' }))).toThrow();
+  });
+
   it('throws on a value desktop main made wrong', () => {
     expect(() => buildClaudeArgs(input({ name: '' }))).toThrow();
     expect(() => buildClaudeArgs(input({ harnessSessionId: 'not-a-uuid' }))).toThrow();
@@ -294,6 +314,7 @@ describe("a relaunch's argument lists", () => {
   const relaunch = {
     name: 'build-12b', harnessSessionId: HARNESS_ID, sessionFolder: FOLDER, permissionMode: 'default', extraDirs: ['/w/one', '/w/two'], coworkTools: 'flags',
     sendGateHolds: true,
+    refusedEdits: [],
   } as const;
 
   it('give claude no prompt on a resume', () => {

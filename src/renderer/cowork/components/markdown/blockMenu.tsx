@@ -13,6 +13,7 @@ import {
 import type { SyntaxNode } from '@lezer/common';
 
 import i18n, { sharedTranslator, useTranslation } from '../../../lib/i18n';
+import { visibleBand } from '../../lib/visibleBand';
 import { Icon } from '../ui/Icon';
 import { awaitsImageLink } from '../../factory/library/pageImagePaste';
 import { siblingMark, type ListFormat } from './markdownCommands';
@@ -412,14 +413,15 @@ function menuAttributes(state: EditorState): Record<string, string> {
   };
 }
 
-/* Closes the menu once its line scrolls out of the editor's view, where
-   Enter would write a block the user can't see. */
+/* Closes the menu once its line scrolls out of view, in the editor's own
+   scroller or in one around it, where Enter would write a block the user
+   can't see. */
 const closeOutOfView = /*@__PURE__*/ EditorView.domEventObservers({
   scroll(_event, view) {
     const menu = view.state.field(blockMenuField);
     if (!menu) return;
     const line = view.coordsAtPos(menu.from);
-    const box = view.scrollDOM.getBoundingClientRect();
+    const box = visibleBand(view.scrollDOM);
     if (!line || line.bottom <= box.top || line.top >= box.bottom) view.dispatch({ effects: closeMenu.of(null) });
   },
 });

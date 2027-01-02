@@ -50,6 +50,8 @@ export interface MoreMenuProps {
   /** For a list of rows: the button's id, and the ids that name it with its row. */
   id?: string;
   labelledBy?: string;
+  /** Runs as the menu opens, such as to read what an item needs. */
+  onOpen?: () => void;
 }
 
 const ICON_SIZE: Record<MoreMenuSize, IconSize> = { xs: 14, sm: 16, md: 16 };
@@ -63,7 +65,8 @@ export function shortcutHint(shortcut: string): string {
   return shortcut.split('+').map((key) => KEY_GLYPHS[key] ?? key).join('');
 }
 
-function menuItem({ tone, busy, shortcut, offReason, describedBy, ...item }: MoreMenuItem): MenuItem {
+/** An item as Menu draws it, for a menu that no ⋯ opens. */
+export function menuItem({ tone, busy, shortcut, offReason, describedBy, ...item }: MoreMenuItem): MenuItem {
   const off = Boolean(item.disabled || busy);
   const why = off && offReason;
   return {
@@ -89,7 +92,7 @@ export function moreMenuItems(items: MoreMenuItems): MoreMenuItem[] {
   return items.flatMap((item) => (!item ? [] : 'length' in item ? moreMenuItems(item) : [item]));
 }
 
-export function MoreMenu({ items, size = 'sm', side = 'bottom', quiet = false, label, id, labelledBy }: MoreMenuProps) {
+export function MoreMenu({ items, size = 'sm', side = 'bottom', quiet = false, label, id, labelledBy, onOpen }: MoreMenuProps) {
   const { t } = useTranslation('shell');
   const shown = moreMenuItems(items).map(menuItem);
   if (shown.length === 0) return null;
@@ -105,6 +108,7 @@ export function MoreMenu({ items, size = 'sm', side = 'bottom', quiet = false, l
       side={side}
       align="end"
       ariaLabel={name}
+      onOpenChange={(open) => { if (open) onOpen?.(); }}
     />
   );
 }

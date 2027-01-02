@@ -14,6 +14,16 @@ export function farFromEnd(el: { scrollHeight: number; scrollTop: number; client
   return distanceFromBottom(el) > Math.max(400, el.clientHeight);
 }
 
+// Whether the end's view would leave the focused control of a card at the end
+// (ChatScroller's `end`) above it, out of sight.
+function endHidesFocus(el: HTMLElement): boolean {
+  const focused = document.activeElement;
+  const items = el.querySelector('[data-chat-items]');
+  if (!focused || !items || items.contains(focused) || !el.contains(focused)) return false;
+  const bottom = focused.getBoundingClientRect().bottom - el.getBoundingClientRect().top + el.scrollTop;
+  return bottom <= el.scrollHeight - el.clientHeight;
+}
+
 // A sent message comes to rest this far below the top of the transcript.
 export const ANCHOR_OFFSET_PX = 24;
 
@@ -123,9 +133,13 @@ export function useStickToBottom(existingRef?: RefObject<HTMLDivElement | null>)
     lastTop.current = el.scrollTop;
   }, [scrollRef, setStuck]);
 
+  // A card taller than the view can ask for a field near its top: the field
+  // keeps its place, and the reader's next scroll to the end pins again.
   const follow = useCallback(() => {
-    if (stuck.current && !anchored()) scrollToBottom('auto');
-  }, [scrollToBottom]);
+    if (!stuck.current || anchored()) return;
+    if (scrollRef.current && endHidesFocus(scrollRef.current)) setStuck(false);
+    else scrollToBottom('auto');
+  }, [scrollRef, scrollToBottom, setStuck]);
 
   // Re-measure as the content grows or shrinks: the reserved space, and how
   // far the reader now is from the end, since an answer growing below a still

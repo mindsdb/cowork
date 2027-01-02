@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { FactoryStartPick } from '../../../../shared/factory-contract';
 import { authFetch } from '../../api';
 import {
-  launchHarness, readFirstStart, readLaunchOpening, samePick, startBoxPick, validPick, validStartPrefill,
+  isOwnPick, launchHarness, readFirstStart, readLaunchOpening, samePick, startBoxPick, validPick, validStartPrefill,
 } from './firstStart';
 import { readStartPrefill } from './startRequest';
 
@@ -40,6 +40,7 @@ it("takes the user's own Codex with Codex's efforts and no Ultracode, and names 
   const opening = { prefill_source: 'kind_of_work_table', prefill: { ...tab, launch_mode: null, mode: 'manual' } } as const;
   expect(validStartPrefill(opening)).toBe(true);
   expect(validStartPrefill({ ...opening, prefill_source: 'recommended' })).toBe(true);
+  expect(validStartPrefill({ ...opening, prefill_source: 'previous_launch' })).toBe(true);
   expect(validStartPrefill({ ...opening, prefill: { ...opening.prefill, launch_mode: 'own_login' } })).toBe(false);
 
   expect(launchHarness(tab)).toEqual({ harness: 'codex_tab' });
@@ -151,4 +152,15 @@ describe("an opening of a work item in Auto", () => {
     vi.mocked(authFetch).mockResolvedValueOnce(Response.json(record(mode)));
     await expect(readFirstStart(ID, signal)).rejects.toThrow();
   });
+});
+
+it("tells the person's own pick from the one the ask proposes, however each writes its harness, payer and modes", () => {
+  const proposed = { harness: 'claude_code', launch_mode: null, model: 'claude-sonnet-5-5', effort: 'high', ultracode: false } as const;
+  const same: FactoryStartPick = { model: 'claude-sonnet-5-5', effort: 'high', ultracode: false };
+  expect(isOwnPick(same, proposed)).toBe(false);
+  expect(isOwnPick({ ...same, harness: 'claude_code', launch_mode: 'own_login', ask_first: true }, proposed)).toBe(false);
+  expect(isOwnPick({ ...same, harness: 'codex_engine', engine_permission_mode: 'workspace' }, { ...proposed, harness: 'codex_engine' })).toBe(false);
+  expect(isOwnPick({ ...same, launch_mode: 'mindshub' }, proposed)).toBe(true);
+  expect(isOwnPick({ ...same, effort: 'max' }, proposed)).toBe(true);
+  expect(isOwnPick({ ...same, harness: 'codex_tab' }, proposed)).toBe(true);
 });

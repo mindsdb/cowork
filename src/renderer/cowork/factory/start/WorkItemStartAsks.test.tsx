@@ -18,10 +18,13 @@ import { parseInboxSnapshot, terminalPrompts } from '../inbox/inboxModel';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 import type { ClaudePermissionReading, CodexPermissionReading } from '../../../../shared/factory-permission';
 import type { WorktreeCall, WorktreePreview } from '../../../../shared/factory-worktree';
+import { StageStartContext } from '../asks/stageStart';
 import type { FactoryAsk } from '../asks/types';
 import { PanelLookProvider } from '../workspace/panelVisible';
 import { forgetSettingsCauses } from './PermissionLine';
+import type { HandoffStart } from './handoffStart';
 import type { AnswerAsk } from './ProposalStart';
+import { followStarts, forgetStartRecords } from './startRecord';
 import { WorkItemStartAsks } from './WorkItemStartAsks';
 import { askRow, checksTab, closeDetails, openDetails } from '../asks/askRowsTesting';
 
@@ -50,6 +53,7 @@ vi.mock('./firstStart', async actual => ({ ...await actual<typeof import('./firs
 const shown = { checkContext: { projectId: 'p1', flowAgent: expect.any(String) } };
 beforeEach(() => {
   forgetSettingsCauses();
+  forgetStartRecords();
   vi.mocked(readLaunchOpening).mockReset().mockResolvedValue(null);
   vi.mocked(readFirstStart).mockReset().mockResolvedValue(null);
   host.heldSetup.mockReset().mockResolvedValue(null);
@@ -213,6 +217,27 @@ it("keeps a saved Start off until the store has read the work item's repositorie
   await waitFor(() => expect(start()).toBeEnabled());
 });
 
+/* Its go closes the ask before the launch answers, so the page reads a saved
+   Start for an agent that the stage row says is starting. */
+it('draws no saved Start for the start that the stage row shows, until that one ended', async () => {
+  vi.mocked(readLaunchOpening).mockResolvedValue({
+    ask_id: 'next', work_item_id: '00000001-0000-4000-8000-000000000001', opened_seq: 8, original_opening: false, state: 'approved', flow_agent: 'build', work_kind: 'feature',
+    pick: { model: 'opus', effort: 'high', ultracode: false }, start_line: 'Build it.', session_id: null,
+  });
+  const start: HandoffStart = { id: 'start:next', agent: 'build', harness: 'claude_code', ask_id: 'next', answers: ['next'], since: minutesAgo(1), asked: true, end: null };
+  const page = (stage: HandoffStart | null) => <StageStartContext.Provider value={stage}>
+    <WorkItemStartAsks asks={[]} answer={vi.fn()} storeKey="owner" projectId="p1" workItemId="00000001-0000-4000-8000-000000000001" repositories={[]} />
+  </StageStartContext.Provider>;
+  const view = render(page(start));
+  await waitFor(() => expect(readLaunchOpening).toHaveBeenCalled());
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)); });
+  expect(screen.queryByRole('button', { name: /^Start/ })).toBeNull();
+  view.rerender(page({ ...start, answers: ['another'] }));
+  expect(await screen.findByRole('button', { name: /^Start/ })).toBeVisible();
+  view.rerender(page(null));
+  expect(screen.getByRole('button', { name: /^Start/ })).toBeVisible();
+});
+
 it("puts a saved Start whose setup failed first, above the page's open asks", async () => {
   const failure = { code: 'setup_failed', timedOut: false, output: 'setup log' } as const;
   vi.mocked(readFirstStart).mockResolvedValue({
@@ -284,8 +309,8 @@ it.each([['codex_engine', 'Codex · MindsHub'], ['anton', 'Anton']] as const)('s
   }, {}, undefined);
 });
 
-it('offers the same concrete Claude catalog and per-model efforts on a retry proposal', async () => {
-  const proposal = {flow_agent:'start_work',harness:'claude_code',launch_mode:'own_login',model:null,effort:null,ultracode:false,start_line:'Start the work.',proposed_by_session_id:null, proposed_by_name:null} as const;
+it('offers the concrete Claude catalog and per-model efforts on a MindsHub retry proposal', async () => {
+  const proposal = {flow_agent:'start_work',harness:'claude_code',launch_mode:'mindshub',model:null,effort:null,ultracode:false,start_line:'Start the work.',proposed_by_session_id:null, proposed_by_name:null} as const;
   const row = ask('ask1',{kind:'next_agent',work_item_id:'00000001-0000-4000-8000-000000000001',opened_seq:1,proposal});
   render(<WorkItemStartAsks workItemMode="manual" asks={[row]} answer={vi.fn()} storeKey="owner" workItemId="00000001-0000-4000-8000-000000000001" projectId="p1"
     models={[{id:'claude-sonnet-4-5',name:'Sonnet for review'}]}
@@ -529,6 +554,24 @@ it('keeps a notified Claude permission in one card and excludes a later opening 
   expect(screen.queryByRole('button', { name: 'Open Terminal' })).toBeNull();
 });
 
+it("keeps a hand-off its notification opened through a change of repositories, and shows no other later opening of it", () => {
+  const next = ask('next', { kind: 'next_agent', session_id: 'plan-1', work_item_id: '00000001-0000-4000-8000-000000000001', storeEpoch: 2, opened_seq: 12,
+    summary: 'Plan is done.', handoff: { kind: 'next', flow_agent: 'start_work', report_written: true },
+    proposal: { flow_agent: 'answer', harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false, start_line: 'Answer it.',
+      proposed_by_session_id: null, proposed_by_name: null } });
+  const page = (row: FactoryAsk) => <WorkItemStartAsks workItemMode="manual" asks={[row]} answer={vi.fn()} storeKey="owner"
+    workItemId="00000001-0000-4000-8000-000000000001" projectId="p1"
+    notification={{ kind: 'work-item', workItemId: '00000001-0000-4000-8000-000000000001', askId: 'next', storeEpoch: 2, openedSeq: 12 }} />;
+  const view = render(page(next));
+  const shown = () => document.querySelector('[data-factory-ask="next"]');
+  const card = shown();
+  expect(card).not.toBeNull();
+  view.rerender(page({ ...next, opened_seq: 13, launch_failure_reason: 'repositories_changed' }));
+  expect(shown()).toBe(card);
+  view.rerender(page({ ...next, opened_seq: 14, launch_failure_reason: 'spawn_failed' }));
+  expect(shown()).toBeNull();
+});
+
 it("reveals a coordinator's proposal that its notification opened, beside the work item's other proposal", async () => {
   const proposal = { harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false,
     proposed_by_session_id: 'coord-1', proposed_by_name: 'coord-alpha' } as const;
@@ -692,7 +735,7 @@ const permissionRow = (text: string) => (_: string, node: Element | null) => nod
 /* A Claude Code agent's line on a Manual work item, and on an Auto one. */
 const claudeLine = (agent: string) => `${agent} starts in Claude Code’s default mode, so its permission asks come to the Inbox.`;
 const claudeAutoLine = (agent: string) =>
-  `${agent} starts in Claude Code’s auto mode, which decides the asks it can. Linear, GitHub and push still ask in the Inbox.`;
+  `${agent} starts in Claude Code’s auto mode, which decides the asks it can. Writes to Linear and GitHub, and pushes, still ask in the Inbox.`;
 /* A Codex agent's line on a Manual work item, and on an Auto one: a Codex
    tab's, then the engine's. */
 const codexLine = (agent: string) => `${agent} asks before it runs anything outside its sandbox, except what your own Codex rules allow. Its asks come to the Inbox.`;
@@ -1302,7 +1345,8 @@ it("drops this card's own settings refusal once the file it named reads again, b
   await waitFor(() => expect(start).toBeEnabled());
   await userEvent.click(start);
   expect(await screen.findByText(unknownUser)).toBeVisible();
-  expect(screen.getByText("Answer didn't start: Cowork couldn't read the agent's permission settings.")).toBeVisible();
+  /* On the card and on its row. */
+  expect(screen.getAllByText("Answer didn't start: Cowork couldn't read the agent's permission settings.")).toHaveLength(2);
   host.readPermission.mockResolvedValue(claudeReading());
   act(() => { window.dispatchEvent(new Event('focus')); });
   await waitFor(() => expect(screen.queryByText(/didn't start/)).toBeNull());
@@ -1376,6 +1420,35 @@ it("asks to start the next agent, leads its picks with who runs on them and offe
   expect(host.launch).not.toHaveBeenCalled();
 });
 
+it.each([null, 'sonnet'])('marks a suggested harness with model %s and no effort until the pick changes', async model => {
+  const suggested = { harness: 'claude_code', model, effort: null, ultracode: false } as const;
+  const row = ask('handoff-build', { kind: 'next_agent', work_item_id: '00000012-0000-4000-8000-000000000012', session_id: 'start-12', opened_seq: 51,
+    summary: 'Ready to build', handoff: { kind: 'next', flow_agent: 'start_work', report_written: true },
+    proposal: { ...suggested, flow_agent: 'build', launch_mode: 'own_login',
+      start_line: 'Build work item 00000012.', proposed_by_session_id: null, proposed_by_name: null,
+      suggestion: { by: 'start_work', pick: suggested } } });
+  const user = userEvent.setup();
+  render(<WorkItemStartAsks workItemMode="manual" asks={[row]} workItemId="00000012-0000-4000-8000-000000000012" storeKey="owner" projectId="p1" answer={vi.fn()} />);
+  await openDetails();
+  checksTab();
+  const harness = screen.getByRole('button', { name: /^Agents Claude/ });
+  expect(harness).toHaveTextContent('Suggested');
+  const menu = screen.getByRole('combobox', { name: 'Model' });
+  expect(menu).toHaveTextContent(model ? /^Sonnet$/ : /^Model$/);
+  expect(screen.getByRole('button', { name: 'Effort' })).toHaveTextContent(/^Effort$/);
+  if (model) {
+    await user.click(menu);
+    await user.click(await screen.findByRole('option', { name: 'Opus' }));
+    expect(harness).not.toHaveTextContent('Suggested');
+    await user.click(menu);
+    await user.click(await screen.findByRole('option', { name: 'Sonnet' }));
+    expect(harness).toHaveTextContent('Suggested');
+  }
+  await user.click(harness);
+  await user.click(await screen.findByRole('menuitemradio', { name: 'Codex · your sign-in' }));
+  expect(screen.getByRole('button', { name: /^Agents Codex/ })).not.toHaveTextContent('Suggested');
+});
+
 it("names the agent that suggested the picks beside the title, and tags the effort pill while it holds the suggestion", async () => {
   const row = ask('handoff-build', { kind: 'next_agent', work_item_id: '00000012-0000-4000-8000-000000000012', session_id: 'start-12', opened_seq: 51,
     summary: 'Ready to build', handoff: { kind: 'next', flow_agent: 'start_work', report_written: true },
@@ -1427,7 +1500,7 @@ function cardView(askId: string): CardView {
   const card = document.querySelector<HTMLElement>(`[data-factory-ask="${askId}"]`);
   if (!card) return 'gone';
   if (card.classList.contains('factory-ask--answered-line')) return 'folded';
-  return within(card).queryAllByRole('button', { name: /^(Start|Retry|Agents )/ }).length > 0 ? 'composer' : 'header';
+  return within(card).queryAllByRole('button', { name: /^(Start|Preparing|Retry|Agents )/ }).length > 0 ? 'composer' : 'header';
 }
 
 function startedPick(harness: StartHarness): FactoryStartPick {
@@ -1443,6 +1516,8 @@ function goRecord(flow_agent: 'answer' | 'build', fields: Pick<FactoryLaunchOpen
 const setupFailed = { code: 'setup_failed', output: 'Fix the checkout.', timedOut: false } as const;
 
 async function showCell(cell: MatrixCell): Promise<CardView> {
+  /* Every cell draws the same ask, and one cell's start never ends. */
+  forgetStartRecords();
   vi.mocked(readLaunchOpening).mockReset().mockResolvedValue(null);
   host.heldSetup.mockReset().mockResolvedValue(cell.state === 'held' || cell.state === 'claimed_held' ? setupFailed : null);
   host.readPermission.mockReset().mockImplementation(async target => target.harness === 'codex_tab' ? codexReading() : claudeReading());
@@ -1823,8 +1898,8 @@ const ASK_FIRST_STARTS_WORDS = [
    Codex agent's line, either Mode's words; and "for this agent only." under
    the base's Codex tab and engine pick. */
 const ASK_FIRST_DETAIL = new RegExp([
-  /for this agent only\./, /so its permission asks come to the Inbox\./, /Linear, GitHub and push still ask in the Inbox\./,
-  /[Ii]ts asks come to the Inbox\./, /starts as in Manual/,
+  /for this agent only\./, /so its permission asks come to the Inbox\./,
+  /Writes to Linear and GitHub, and pushes, still ask in the Inbox\./, /[Ii]ts asks come to the Inbox\./, /starts as in Manual/,
 ].map(words => words.source).join('|'));
 
 function startsShown(): AskFirstStarts {
@@ -2045,6 +2120,37 @@ it("takes a clicked first Start off the rows once its agent shows among the work
   vi.mocked(readFirstStart).mockResolvedValue({ ...approved, state: 'used', session_id: 'plan-12' });
   page.rerender(<WorkItemStartAsks asks={[first]} workItemMode="manual" agents={[agent('plan-12', STARTED_ITEM, { state: 'starting' })]} {...startedProps} />);
   await waitFor(() => expect(screen.queryByRole('region', { name: /needs? you/ })).toBeNull());
+});
+
+/* The answer closes the ask, so its card leaves until the page has read the
+   saved go, and the row that comes back never ran the launch. */
+it.each([
+  ['its ask', (gate: FactoryAsk) => [gate]],
+  ['no ask, as after navigation', () => []],
+] as const)('says why the sidecar refused the go a click recorded, with its Retry, on a row that holds %s', async (_case, listed) => {
+  host.readPermission.mockResolvedValue(claudeReading());
+  const gate = handoffGate('build');
+  const answered = { ...gate, state: 'answered', decision: 'start', answered_in: 'inbox' } as const;
+  let refuse!: (result: LaunchResult) => void;
+  const answer = vi.fn<AnswerAsk>(() => new Promise(resolve => { refuse = resolve; }));
+  const props = { ...startedProps, repositories: [], answer };
+  const page = render(<WorkItemStartAsks asks={[gate]} workItemMode="manual" {...props} />);
+  await waitFor(() => expect(within(askRow(/Start Build/)).getByRole('button', { name: /^Start/ })).toBeEnabled());
+  fireEvent.click(within(askRow(/Start Build/)).getByRole('button', { name: /^Start/ }));
+  await waitFor(() => expect(answer).toHaveBeenCalledOnce());
+
+  page.rerender(<WorkItemStartAsks asks={listed(answered)} workItemMode="manual" {...props} />);
+  act(() => followStarts([answered]));
+  expect(document.querySelector('.factory-ask-row')).toBeNull();
+  await act(async () => refuse({ ok: false, refusal: { code: 'go_refused', go: 'mcp_shim_unavailable' } }));
+
+  vi.mocked(readLaunchOpening).mockResolvedValue(goRecord('build', { state: 'approved', session_id: null, pick: startedPick('claude_code') }));
+  page.rerender(<WorkItemStartAsks asks={listed(answered)} workItemMode="manual" {...props} agents={[agent('start-12', STARTED_ITEM, { state: 'idle' })]} />);
+  const why = await screen.findAllByText(/Cowork couldn't install its MCP helper\./);
+  const row = why.map(words => words.closest<HTMLElement>('.factory-ask-row')).find(Boolean)!;
+  expect(row).toHaveAttribute('data-tone', 'error');
+  await waitFor(() => expect(within(row).getByRole('button', { name: /^Retry/ })).toBeEnabled());
+  expect(within(row).queryByRole('button', { name: /^Start/ })).toBeNull();
 });
 
 it("keeps the Start of a go whose launch never ran while the work item's agents stay as they were", async () => {

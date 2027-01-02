@@ -45,6 +45,15 @@ describe('a send in the Library reader', () => {
     expect(container).not.toHaveTextContent(build.name);
   });
 
+  it('sets a thread beside its passage, unless the tray stacks the threads', () => {
+    const placed = () => screen.getByRole('article', { name: 'reset the clock' }).closest<HTMLElement>('[data-top]')!.style.marginBlockStart;
+    const { unmount } = render(reader(tray([send])));
+    expect(placed()).toMatch(/px$/);
+    unmount();
+    render(reader({ ...tray([send]), stacksThreads: true }));
+    expect(placed()).toBe('');
+  });
+
   it('marks each sent passage, opens one thread for its first passage, and links the exact saved version', () => {
     const store = tray([send]);
     const { container, rerender } = render(reader(store));

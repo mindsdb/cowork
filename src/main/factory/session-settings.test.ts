@@ -34,6 +34,7 @@ import {
   readFolderRule,
   sendGateCommand,
   realPathOfNearest,
+  refusedEditRules,
   worktreeEditRules,
   type SessionSettingsInput,
 } from './session-settings';
@@ -72,6 +73,7 @@ function input(overrides: Partial<SessionSettingsInput> = {}): SessionSettingsIn
     askFirst: false,
     editRules: NO_EDIT_RULES,
     readFolders: [],
+    refusedEdits: [],
     ...overrides,
   };
 }
@@ -82,6 +84,28 @@ function shellWords(command: string): string[] {
 }
 
 describe('buildSessionSettings', () => {
+  it("refuses a sub-session's edits in its parent's folders, beside the send tools where the gate can't hold", () => {
+    const refusedEdits = ['Edit(//w/parent/**)'];
+    expect(buildSessionSettings(input({ refusedEdits })).permissions.deny).toEqual(refusedEdits);
+    expect(buildSessionSettings(input({ refusedEdits, sendGateHolds: false })).permissions.deny).toEqual([...SEND_TOOLS, ...refusedEdits]);
+    expect(buildSessionSettings(input()).permissions).not.toHaveProperty('deny');
+  });
+
+  /* A rule that named the folder above a hard name would refuse the
+     sub-session's own folder beside it, and one for the root every edit. */
+  it('names every refused folder, whatever its path holds, and never a folder above it', async () => {
+    const asIs = async (folder: string) => folder;
+    expect(await refusedEditRules([
+      '/w/parent', '/w/a*b', '/w/Code [old]/app (2), v{1}', '/w/#c!/d\\e', '/w/ends /in space ', '/w/line\nbreak', '/', '/w/parent/',
+      'C:\\Users\\me\\app',
+    ], asIs)).toEqual([
+      'Edit(//w/parent/**)', 'Edit(//w/a?b/**)', 'Edit(//w/Code ?old?/app ?2?? v?1?/**)', 'Edit(//w/?c?/d?e/**)', 'Edit(//w/ends?/in space?/**)',
+      'Edit(//w/line?break/**)', 'Edit(//c/Users/me/app/**)',
+    ]);
+    expect(await refusedEditRules(['/link/app'], async () => '/real/app')).toEqual(['Edit(//real/app/**)']);
+    expect(await refusedEditRules([])).toEqual([]);
+  });
+
   it('runs the cowork-hook shim on every event, with the timeouts and the PermissionRequest status line', () => {
     const settings = buildSessionSettings(input());
     const command = hookCommand(HOME, FOLDER);
@@ -243,8 +267,8 @@ describe('buildSessionSettings', () => {
       .toEqual([COWORK_ALLOW_RULE, 'Read(//Users/me/alpha/images/**)']);
   });
 
-  /* An agent that starts in auto mode gets the read gate after the tool
-     gate, and Claude Code runs both for a Linear or GitHub tool. */
+  /* An agent gets the read gate after the tool gate where it applies, and
+     Claude Code runs both for a Linear or GitHub tool. */
   it('adds the read gate as a second PreToolUse entry, before the send gate, and changes no other hook', () => {
     const gate = readGate(['linear']);
     const without = buildSessionSettings(input());
@@ -378,7 +402,8 @@ describe.skipIf(process.platform === 'win32')('worktreeEditRules', () => {
 /* Folders and the path their ask rules name in auto mode: the folder itself
    when an allow rule could name it, else the nearest folder above it that
    one could, with `**` for the names below it, so an ask never covers less
-   than its folder. */
+   than its folder. cowork-server's tests/factory/test_worktree_edit_rules.py
+   holds the same table for auto_mode_edit_asks(). */
 const ASK_VECTORS: readonly (readonly [string, string])[] = [
   ['/vectors/wt/cowork', '//vectors/wt/cowork'],
   ['/vectors/wt/a b', '//vectors/wt/a b'],

@@ -16,7 +16,6 @@
       "appearance": "外观",
       "branding": "品牌",
       "desktop": "桌面端",
-      "channels": "渠道",
       "updates": "更新",
       "backend": "后端",
       "usage": "用量",
@@ -334,7 +333,13 @@
       "planningSubtitle": "用于推理、编排和回复。",
       "codingSubtitle": "用于在草稿区生成代码。",
       "image": "图像模型",
-      "imageSubtitle": "用于生成和编辑图像。"
+      "imageSubtitle": "用于生成和编辑图像。",
+      "video": "视频模型",
+      "videoSubtitle": "用于生成视频片段。",
+      "music": "音乐模型",
+      "musicSubtitle": "用于视频中生成的音乐。",
+      "voiceover": "旁白配音",
+      "voiceoverSubtitle": "视频旁白的默认配音。"
     },
     "providerLabel": "服务商：",
     "modelLabel": "模型：",
@@ -372,7 +377,32 @@
     "modelBudgetReached": "适用的预算已用完，无法运行 {model}。",
     "viewBudgets": "查看预算",
     "imageModelNeedsMindsHub": "图像生成在 MindsHub 上运行。请在 LLM 服务商中添加 MindsHub 以选择图像模型。",
-    "imageModelHint": "选择用于生成图像的模型。"
+    "imageModelHint": "选择用于生成图像的模型。",
+    "video": {
+      "modelHint": "选择用于生成视频片段的模型。",
+      "enabled": "视频生成",
+      "reasons": {
+        "video_disabled": "你的组织已关闭视频生成。",
+        "not_on_mindshub": "视频生成在 MindsHub 上运行。请在 LLM 服务商中添加 MindsHub 以选择视频模型。",
+        "no_video_model": "暂无可用的视频模型。MindsHub 提供后会显示在这里。",
+        "zdr_restricted": "视频生成已关闭：你所在组织要求零数据保留，而视频模型无法满足此要求。",
+        "zdr_unknown": "视频生成暂不可用：无法检查零数据保留设置。请稍后再试。"
+      },
+      "costNote": "生成按视频秒数计费，且不受零数据保留保护。",
+      "tryIt": "生成片段"
+    },
+    "showMore": "显示更多",
+    "showLess": "收起",
+    "zdrGenerationOff": "你的组织启用了零数据保留，因此图片、视频、音乐和旁白配音生成已关闭。",
+    "music": {
+      "enabled": "音乐生成",
+      "unavailable": "生成音乐需要 MindsHub，此账户无法使用。",
+      "modelHint": "生成音乐所用的模型"
+    },
+    "voiceover": {
+      "automatic": "每个视频单独选择",
+      "change": "更改"
+    }
   },
   "memory": {
     "title": "记忆",
@@ -581,7 +611,13 @@
     "voiceHelp": "选择一个即可试听。每换一种新语音，{agent} 都会说一句简短的话。",
     "zdrSubtitle": "零数据保留开启期间此项关闭。",
     "floatingTitle": "以浮动窗口显示小组件",
-    "floatingHelp": "通话中的小组件会在桌面上的独立窗口中打开。关闭后只在应用内显示。"
+    "floatingHelp": "通话中的小组件会在桌面上的独立窗口中打开。关闭后只在应用内显示。",
+    "change": "更改",
+    "librarySubtitle": "先试听，再选择通话使用的配音。",
+    "groups": {
+      "gptLive": "GPT-Live",
+      "elevenlabs": "ElevenLabs"
+    }
   },
   "factoryWork": {
     "title": "工作",
@@ -606,7 +642,7 @@
       },
       "mode": {
         "label": "新工作项的模式",
-        "description": "手动模式的每个请求都需要你处理。自动模式会用建议的选择启动每个下一个智能体，批准 Build、Debug 和 Review 的计划并签核它们的工作，并用智能体建议的选项回答问题。遇到“规划”的草稿、会影响他人的操作、其规则未涵盖的请求或失败时，它需要你处理。自动模式的启动和回答仅在 MindsHub 上进行：它不会用你自己的 Claude 或 ChatGPT 登录启动任何智能体，也不会回答此类智能体提出的任何请求。无论使用哪种登录，在自动模式的工作项中，每个 Claude Code 智能体都会以 Claude Code 的 auto 模式启动，由该模式决定它能决定的请求。Linear、GitHub 和 push 仍需要你处理。"
+        "description": "手动模式的每个请求都需要你处理。自动模式会用建议的选择启动每个下一个智能体，批准 Build、Debug 和 Review 的计划并签核它们的工作，并用智能体建议的选项回答问题。遇到“规划”的草稿、会影响他人的操作、其规则未涵盖的请求或失败时，它需要你处理。自动模式的启动和回答仅在 MindsHub 上进行：它不会用你自己的 Claude 或 ChatGPT 登录启动任何智能体，也不会回答此类智能体提出的任何请求。无论使用哪种登录，在自动模式的工作项中，每个 Claude Code 智能体都会以 Claude Code 的 auto 模式启动，由该模式决定它能决定的请求。在此选择自动后，无论工作类型如何，每个新工作项都会以自动模式启动，每个项目的 Claude Code 协调员都会以 Claude Code 的 auto 模式启动。协调员的问题和计划仍需要你处理。为某个工作项选择手动只对该工作项生效。写入 Linear 和 GitHub 以及 push 仍需要你处理。"
       },
       "readFailed": "无法读取工作设置。",
       "retry": "重试",

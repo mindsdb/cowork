@@ -44,6 +44,17 @@ describe("the Agents list's session routes", () => {
     expect(vi.mocked(authFetch).mock.calls[0][0]).toBe('http://localhost/api/v1/factory/sessions/s1/close-check');
   });
 
+  it("reads the files a sub-session's end loses, and leaves them off every other check", async () => {
+    answer({ ...check, uncommitted_files: ['src/a.py'], uncommitted_count: 21 });
+    expect(await readCloseCheck('s1', new AbortController().signal)).toEqual({ ...check, uncommitted_files: ['src/a.py'], uncommitted_count: 21 });
+    answer({ ...check, unread_folders: ['api'] });
+    expect(await readCloseCheck('s1', new AbortController().signal)).toEqual({ ...check, unread_folders: ['api'] });
+    answer({ ...check, unread_folders: 'api' });
+    await expect(readCloseCheck('s1', new AbortController().signal)).rejects.toThrow(MalformedBody);
+    answer({ ...check, uncommitted_count: 'many' });
+    await expect(readCloseCheck('s1', new AbortController().signal)).rejects.toThrow(MalformedBody);
+  });
+
   /* The sidecar sends a Claude Code agent's own question's texts, and leaves
      the key off every other ask, as it does a draft PR's. */
   it("reads a Claude Code question's texts, and an ask whose texts are null as one without them", async () => {

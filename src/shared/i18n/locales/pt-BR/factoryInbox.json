@@ -185,6 +185,7 @@
     "needsYouFor": "Precisa de você · {time}",
     "inProgressFor": "Em andamento · {time}",
     "todo": "Afazer",
+    "todoDraft": "Rascunho",
     "done": "Concluído",
     "markedDone": "Concluído · marcado como concluído",
     "dropped": "Descartado",
@@ -267,18 +268,19 @@
     "debug": "Depuração",
     "answer": "Resposta",
     "pr_review": "Revisão de PR",
-    "coordinator": "Coordenação"
+    "coordinator": "Coordenação",
+    "sub_session": "Sessão",
+    "sub_session_numbered": "Sessão {number}"
   },
   "steps": {
-    "draft": "Rascunho",
-    "ticket_draft": "Rascunho do ticket",
+    "draft": "Investigar",
+    "ticket_draft": "Escrever o plano",
     "sign_off": "Validação",
     "create_ticket": "Criar o ticket",
     "plan": "Plano de implementação",
     "code": "Código",
     "fix_plan": "Plano de correções",
     "push_fixes": "Enviar correções",
-    "ask_for_reviews": "Pedir revisões",
     "reproduce": "Reproduzir",
     "find_cause": "Encontrar a causa",
     "plan_fix": "Plano de correções",
@@ -560,7 +562,6 @@
       }
     },
     "description": {
-      "addedBy": "{agent}, {time}:",
       "none": "Ainda não há descrição."
     },
     "controls": {
@@ -570,7 +571,6 @@
     },
     "deniedDraft": {
       "title": "PR em rascunho recusada. Nenhuma alteração foi enviada.",
-      "revise": "Devolver com uma nota",
       "review": "Revisar sem PR",
       "local": "As alterações locais serão revisadas sem uma PR.",
       "changed": "A solicitação de PR em rascunho mudou. Confira a solicitação mais recente."
@@ -625,7 +625,7 @@
       "pick": "Escolha uma nas Configurações do projeto"
     },
     "mode": {
-      "autoNote": "O Automático responde apenas ao que abrir daqui em diante, e só no MindsHub. Com seu próprio login ou sua própria chave, o que chega à caixa de entrada ainda precisa de você. Com qualquer login, cada agente do Claude Code que iniciar daqui em diante roda no modo auto do Claude Code, que decide as solicitações que pode. Linear, GitHub e push ainda precisam de você. O Automático só inicia o próximo agente se tanto a proposta quanto a linha do tipo de trabalho indicarem um ambiente do MindsHub. Se a linha estiver indisponível, vale a configuração padrão. Para agentes em execução no MindsHub, o modo automático ainda pode aprovar planos, dar o aval ao trabalho e responder a perguntas com uma opção sugerida."
+      "autoNote": "O Automático responde apenas ao que abrir daqui em diante, e só no MindsHub. Com seu próprio login ou sua própria chave, o que chega à caixa de entrada ainda precisa de você. Com qualquer login, cada agente do Claude Code que iniciar daqui em diante roda no modo auto do Claude Code, que decide as solicitações que pode. Gravações no Linear e no GitHub e pushes ainda precisam de você. O Automático só inicia o próximo agente se tanto a proposta quanto a linha do tipo de trabalho indicarem um ambiente do MindsHub. Se a linha estiver indisponível, vale a configuração padrão. Para agentes em execução no MindsHub, o modo automático ainda pode aprovar planos, dar o aval ao trabalho e responder a perguntas com uma opção sugerida."
     },
     "startCard": {
       "kind": "Tipo",
@@ -645,7 +645,11 @@
         "fixed": "{agent} já está preparando as pastas destes repositórios, então eles não podem mudar agora.",
         "failed": "O Cowork não conseguiu salvar os repositórios. Tente novamente.",
         "noReopen": "O cartão não foi reaberto com os novos repositórios, então nada foi iniciado. Tente novamente.",
-        "addToProject": "Adicionar repositório…"
+        "addToProject": "Adicionar repositório…",
+        "question": "De quais repositórios {agent} precisa?",
+        "startOff": "Primeiro selecione um repositório para este item de trabalho. Iniciar fica desativado até você fazer isso.",
+        "signedOffNoBranch": "{agent} está validado, e o Cowork não criou nenhuma branch.",
+        "saving": "Salvando…"
       },
       "does": {
         "start_work": "Planejamento lê o item de trabalho e redige um plano para a sua validação.",
@@ -831,7 +835,9 @@
     },
     "notes_answered": "{agent} respondeu às suas notas",
     "reminder_due": "Chegou a hora do seu lembrete",
+    "stopped_by": "{agent} foi parado por {person}",
     "unnamed": {
+      "stoppedBy": "{agent} foi parado por alguém da sua equipe",
       "permission": "{agent} pede permissão",
       "reachesPeople": "{agent} pede para contatar outras pessoas",
       "findings": "Nova descoberta",

@@ -314,5 +314,78 @@
   },
   "terminalImage": {
     "pathRefused": "Das Bild wurde gespeichert, aber der Pfad seines Ordners enthält ein Zeichen, das sich nicht eingeben lässt. Deshalb wurde es nicht hinzugefügt."
+  },
+  "session": {
+    "startedFrom": "Gestartet aus {agent}",
+    "noReportYet": "Hat noch keinen Bericht an {agent} gesendet",
+    "reported": "Bericht an {agent} gesendet",
+    "reportInFindings": "Bericht zu den Ergebnissen hinzugefügt",
+    "waitingForReport": "Wartet auf den Bericht",
+    "sendReport": "Bericht an {agent} senden",
+    "addReport": "Bericht zu den Ergebnissen hinzufügen",
+    "askFailed": "Der Bericht konnte nicht angefordert werden. Versuchen Sie es erneut.",
+    "cannotReport": {
+      "stopped": "Sie läuft nicht und kann daher keinen Bericht senden.",
+      "asks": "Sie wartet auf Ihre Antwort und kann daher keinen Bericht senden."
+    },
+    "end": {
+      "noReport": "Sie hat noch keinen Bericht an {agent} gesendet. {agent} arbeitet in jedem Fall weiter.",
+      "noReportParentEnded": "Sie hat noch keinen Bericht geschrieben. {agent} ist beendet, daher kommt der Bericht zu den Ergebnissen.",
+      "noReportCame": "Sie ist fertig, hat aber keinen Bericht gesendet.",
+      "reported": "Sie hat ihren Bericht gesendet. {agent} arbeitet weiter.",
+      "reportedParentEnded": "Sie hat ihren Bericht an {agent} gesendet. {agent} ist beendet.",
+      "reportInFindings": "Ihr Bericht steht in den Ergebnissen.",
+      "workedSince": "Seit diesem Bericht hat sie weitergearbeitet.",
+      "filesLost": "{count, plural, one {# nicht committete Datei geht verloren.} other {# nicht committete Dateien gehen verloren.}}",
+      "moreFiles": "{count, plural, one {und # weitere} other {und # weitere}}",
+      "unreadFolders": "{count, plural, one {Cowork konnte diesen Ordner nicht lesen. Nicht committete Dateien darin gehen verloren.} other {Cowork konnte diese Ordner nicht lesen. Nicht committete Dateien darin gehen verloren.}}",
+      "endsWhen": "Sie endet, sobald {agent} ihn erhält.",
+      "endsWhenInFindings": "Sie endet, sobald der Bericht in den Ergebnissen steht.",
+      "now": "Jetzt ohne Bericht beenden",
+      "sendThenEnd": "Bericht senden, dann beenden",
+      "withoutReport": "Ohne Bericht beenden"
+    },
+    "start": {
+      "new": "Neue Sitzung",
+      "start": "Sitzung starten",
+      "starting": "Wird gestartet…",
+      "retry": "Erneut versuchen",
+      "discard": "Verwerfen",
+      "what": "Was soll sie tun?",
+      "toolbar": "Ausgewählter Text",
+      "copying": "Branch wird kopiert",
+      "with": {
+        "copyWithBranch": "Startet mit der Unterhaltung von {agent} und einer eigenen Kopie des neuesten Commits des Branches. {agent} arbeitet weiter.",
+        "copy": "Startet mit der Unterhaltung von {agent}. {agent} arbeitet weiter.",
+        "selection": "Startet mit Ihrer Auswahl und den Ergebnissen von {agent}, ohne die Unterhaltung von {agent}.",
+        "findings": "Startet mit den Ergebnissen von {agent}, ohne die Unterhaltung von {agent}."
+      },
+      "sameFolder": "Sie arbeitet im selben Ordner wie {agent}.",
+      "readOnly": "Sie kann Dateien lesen, aber nicht ändern.",
+      "asksFirst": "Sie liest Dateien. Bevor sie eine ändert, werden Sie gefragt.",
+      "didNotStart": "{session} wurde nicht gestartet",
+      "gitFailed": "Git konnte den Branch nicht kopieren. Beheben Sie das Problem unten und versuchen Sie es dann erneut.",
+      "noteTooLong": "Kürzen Sie den Text auf höchstens {max, number} Zeichen.",
+      "passageTooLong": "Die Auswahl ist zu lang. Wählen Sie weniger Text aus.",
+      "writerUnread": "Es konnte nicht geprüft werden, welcher Agent dies geschrieben hat. Versuchen Sie es erneut.",
+      "started": {
+        "copy": "{session} wurde mit der Unterhaltung von {agent} gestartet.",
+        "selection": "{session} wurde mit Ihrer Auswahl und den Ergebnissen von {agent} gestartet, ohne die Unterhaltung von {agent}.",
+        "findings": "{session} wurde mit den Ergebnissen von {agent} gestartet, ohne die Unterhaltung von {agent}."
+      },
+      "refused": {
+        "too_deep": "Sitzungen lassen sich zehn Ebenen tief verschachteln, daher kann diese keine weitere starten.",
+        "work_item_closed": "Dieses Arbeitselement ist geschlossen.",
+        "work_item_not_started": "Dieses Arbeitselement wurde noch nicht gestartet.",
+        "coordinator": "Der Koordinator kann keine Sitzung starten.",
+        "opening_changed": "{agent} hat sich geändert, seit Sie dies geöffnet haben. Prüfen Sie, womit die Sitzung startet, und starten Sie sie dann.",
+        "folder_unavailable": "Git konnte den Branch nicht kopieren. Versuchen Sie es erneut.",
+        "start_request_conflict": "Die Sitzung konnte nicht gestartet werden. Versuchen Sie es erneut.",
+        "unsupported_pick": "Die Umgebung von {agent} unterstützt dieses Modell oder diesen Aufwand nicht. Wählen Sie etwas anderes.",
+        "unknown_session": "{agent} ist nicht mehr hier.",
+        "no_agent": "Dieses Arbeitselement hat keinen Agenten, von dem aus eine Sitzung starten kann.",
+        "failed": "Die Sitzung konnte nicht gestartet werden. Versuchen Sie es erneut."
+      }
+    }
   }
 }

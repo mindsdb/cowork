@@ -28,7 +28,7 @@ const LABELS: Record<StartPath, string> = {
   codexOwn: 'Codex · your sign-in', anton: 'Anton',
 };
 const PATHS = Object.keys(LABELS) as StartPath[];
-/* The model ids each harness's menu lists. GPT-6.1 Sol runs on three of them. */
+/* The ids each harness can keep on a switch. GPT-6.1 Sol runs on three of them. */
 const OFFERED: Record<StartPath, readonly string[]> = {
   claudeOwn: ['claude-opus-5-5', 'claude-haiku-5-5'], claudeMindsHub: ['claude-opus-5-5', 'claude-haiku-5-5'],
   codexMindsHub: ['opus', 'opus-5-5', 'haiku-5-5', 'gpt-sol-6-1'], codexOwn: ['gpt-6.1-sol', 'gpt-6-luna'],
@@ -98,19 +98,22 @@ describe('a change of harness', () => {
     if (out) return;
     const sameHarness = from.startsWith('claude') && to.startsWith('claude');
     const moving = model === 'Opus alias' && (from.startsWith('claude') !== to.startsWith('claude'));
-    const kept = sameHarness ? id : moving ? null : MODELS[model]?.[to] ?? null;
+    const resolves = from === 'claudeOwn' && to === 'claudeMindsHub' && model === 'Opus alias';
+    const kept = resolves ? 'claude-opus-5-5' : sameHarness ? id : moving ? null : MODELS[model]?.[to] ?? null;
     expect(next).toMatchObject({ model: kept, effort: kept && effort, ultracode: false });
     /* No switch leaves a model the new harness's menu doesn't list. */
     if (next.model && !sameHarness) expect(OFFERED[to]).toContain(next.model);
   });
 
-  it.skipIf(Boolean(out))('keeps every model the base kept, and adds only models the new harness offers', () => {
+  it.skipIf(Boolean(out))('keeps existing pins, resolves a personal alias on MindsHub and adds only models the new harness offers', () => {
     const base = JSON.parse(readFileSync(resolve(__dirname, 'fixtures/harness-switch-16d0ee51.json'), 'utf8')) as Cell[];
     expect(base).toHaveLength(cells.length);
     const changed = cells.filter((cell, index) => JSON.stringify(cell) !== JSON.stringify(base[index]));
-    expect(base.filter((cell, index) => cell.id !== null && cells[index].id !== cell.id)).toEqual([]);
+    expect(base.filter((cell, index) => cell.id !== null && cells[index].id !== cell.id)).toEqual([
+      { from: 'claudeOwn', to: 'claudeMindsHub', model: 'Opus alias', id: 'opus', effort: 'high' },
+    ]);
     expect(changed.every(cell => OFFERED[cell.to].includes(cell.id!))).toBe(true);
-    expect(changed).toHaveLength(28);
+    expect(changed).toHaveLength(29);
   });
 });
 

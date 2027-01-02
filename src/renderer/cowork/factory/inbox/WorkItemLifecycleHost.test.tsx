@@ -10,7 +10,7 @@ import { WorkItemLifecycleHost } from './WorkItemLifecycleHost';
 import { buildEntries, type InboxEntry, type InboxSnapshot, type InboxWorkItem } from './inboxModel';
 import { MalformedBody } from '../health/parseHelpers';
 import { agent, ask, DRAFT_PR, minutesAgo, snapshot, workItem } from './inboxFixtures';
-import { parseWorkItemCloseCheck, type CloseCheck, type MissingCheckout, type UnpushedBranch } from './workItemLifecycle';
+import { parseWorkItemCloseCheck, type CloseCheck, type MissingCheckout, type SessionFiles, type UnpushedBranch } from './workItemLifecycle';
 import { usePendingMoves, withMoves } from './useFactoryInbox';
 
 vi.mock('../../api', () => ({ BASE: '/api/v1', authFetch: vi.fn() }));
@@ -33,7 +33,7 @@ type Answer = Omit<CloseCheck, 'results'> & { results: InboxWorkItem[] };
 const undoUntil = (seconds = 15) => new Date(Date.now() + seconds * 1000).toISOString();
 function response(fields: Partial<Answer> = {}) {
   const check: Answer = { kind: 'transition', closed: true, dropped: false, needs_confirm: false, results: items, open_asks: [], running_agents: [],
-    uncommitted_files: [], unpushed_branches: [], missing_checkouts: [], unavailable: [], confirmation_token: null, undo_token: null,
+    uncommitted_files: [], session_files: [], unpushed_branches: [], missing_checkouts: [], unavailable: [], confirmation_token: null, undo_token: null,
     undo_until: fields.undo_token ? undoUntil() : null, ...fields };
   return Response.json(check);
 }
@@ -54,8 +54,8 @@ const findings: Partial<Answer> = {
 const closeHandoff = { session_id: 'build-12', sign_off_seq: 39, next_agent: 'review' as const, handoff_seq: 40 };
 /* A sign-off's Stop here, whose own confirm already asked to close the work item. */
 const confirmedAsk = { ask_id: 'sign-off-12', session_ids: ['build-12'] };
-/* The same Stop here after a Revise build, which left Build's earlier attempt open. */
-const confirmedAfterRevise = { ask_id: 'sign-off-12', session_ids: ['build-12', 'build-12-first'] };
+/* The same Stop here after a Send back to Build, which left Build's earlier attempt open. */
+const confirmedAfterSendBack = { ask_id: 'sign-off-12', session_ids: ['build-12', 'build-12-first'] };
 
 /* What each Stop here's close answered: whether its close began. */
 const began: (boolean | undefined)[] = [];
@@ -63,7 +63,7 @@ function Single() {
   const actions = useWorkItemActions();
   return <><button onClick={() => actions.close?.([ids[0]], closeHandoff)}>Finish hand-off</button>
     <button onClick={() => { began.push(actions.close?.([ids[0]], undefined, confirmedAsk)); }}>Stop here</button>
-    <button onClick={() => actions.close?.([ids[0]], undefined, confirmedAfterRevise)}>Stop here after a Revise</button>
+    <button onClick={() => actions.close?.([ids[0]], undefined, confirmedAfterSendBack)}>Stop here after a Send back</button>
     <button onClick={() => actions.drop?.([ids[0]])}>Drop first</button><button onClick={() => actions.reopen?.(ids[0])}>Reopen item</button></>;
 }
 /* The host over `entries`, whose snapshot is `inboxSnapshot`, else one
@@ -457,6 +457,41 @@ it('reads missing checkouts, reads a sidecar without them as none, and refuses a
   expect(() => parseWorkItemCloseCheck({ ...body, missing_checkouts: [{ ...rows[0], path: 3 }] })).toThrow(MalformedBody);
 });
 
+/* What the close loses with the folders of Session 2, started from the first work item's Build. */
+const sessionLoss = (fields: Partial<SessionFiles> = {}): SessionFiles => ({
+  work_item_id: ids[0], session_id: 's2', number: 2, files: ['api · draft.py', 'web · scratch.ts'], count: 21, unread_folders: ['docs'], ...fields,
+});
+
+it.each([['drop', 'Drop first'], ['done', 'Finish hand-off']] as const)(
+  'names the files each session loses, and asks before the %s', async (action, open) => {
+    reply({ needs_confirm: true, confirmation_token: 'checked-1', results: [items[0]], session_files: [sessionLoss()] });
+    reply({ closed: action === 'done', dropped: action === 'drop', results: [items[0]] });
+    mount();
+    fireEvent.click(screen.getByRole('button', { name: open }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Discard local changes?' }));
+    expect(dialog.getByRole('heading', { name: 'Session 2' })).toBeVisible();
+    expect(dialog.getByText('21 uncommitted files will be lost.')).toBeVisible();
+    expect(dialog.getAllByRole('listitem').map(row => row.textContent)).toEqual(['api · draft.py', 'web · scratch.ts', 'and 19 more', 'docs']);
+    expect(dialog.getByText('Cowork couldn’t read this folder. Uncommitted files in it will be lost.')).toBeVisible();
+    /* No recovery folder keeps a session's files. */
+    expect(dialog.queryByText(/recovery folder/)).toBeNull();
+    expect(authFetch).toHaveBeenCalledOnce();
+    fireEvent.click(dialog.getByRole('button', { name: 'Discard and continue' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const [preview, confirm] = sent();
+    expect(confirm).toEqual({ ...preview, confirm: true, confirmation_token: 'checked-1', keep_branches: true });
+  });
+
+it('reads the files of sessions, reads an answer without them as none, and refuses a malformed one', async () => {
+  const rows = [sessionLoss(), sessionLoss({ session_id: 's3', number: 3, files: [], count: 0 })];
+  const body = await response({ session_files: rows }).json() as Record<string, unknown>;
+  expect(parseWorkItemCloseCheck(body).session_files).toEqual(rows);
+  expect(parseWorkItemCloseCheck({ ...body, session_files: undefined }).session_files).toEqual([]);
+  for (const wrong of [{ count: '2' }, { files: 'draft.py' }, { unread_folders: null }, { number: 'two' }, { session_id: undefined }]) {
+    expect(() => parseWorkItemCloseCheck({ ...body, session_files: [{ ...rows[0], ...wrong }] })).toThrow(MalformedBody);
+  }
+});
+
 it('keeps the agent running when the response does not confirm the requested transition', async () => {
   reply({ ...findings, uncommitted_files: [], unpushed_branches: [] });
   reply({ closed: false, dropped: false, running_agents: findings.running_agents });
@@ -771,7 +806,7 @@ it("passes over the signed-off stage's earlier attempt too, and stops both", asy
   reply({ needs_confirm: true, confirmation_token: 'checked-1', open_asks: [signOffAsk], running_agents: [earlier, signingAgent], results: [items[0]] });
   reply({ closed: true, results: [items[0]], running_agents: [earlier, signingAgent] });
   mount();
-  fireEvent.click(screen.getByRole('button', { name: 'Stop here after a Revise' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Stop here after a Send back' }));
   await waitFor(() => expect(factoryLaunch.stop).toHaveBeenCalledTimes(2));
   expect(vi.mocked(factoryLaunch.stop).mock.calls.map(([session]) => session).sort()).toEqual(['build-12', 'build-12-first']);
   expect(screen.queryByRole('dialog')).toBeNull();
@@ -781,6 +816,7 @@ it.each<[string, Partial<Answer>]>([
   ['another running agent', { running_agents: [signingAgent, { ...signingAgent, session_id: 'review-12', name: 'Review', launch_seq: 33 }] }],
   ['another open ask', { open_asks: [signOffAsk, { work_item_id: ids[0], ask_id: 'permission-12', session_id: null, summary: 'Build asks to run make' }] }],
   ['uncommitted files', { uncommitted_files: findings.uncommitted_files }],
+  ['the files a session loses', { session_files: [{ work_item_id: ids[0], session_id: 's2', number: 2, files: ['a.py'], count: 1, unread_folders: [] }] }],
   ['an unpushed branch', { unpushed_branches: [{ work_item_id: ids[0], repo: 'queue', branch: 'retry-a', commits: 1, compare_error: null }] }],
   ["a deleted project's missing checkout", { missing_checkouts: [{ work_item_id: ids[0], repo: 'acme/sync', branch: 'retry-sync', path: null, folder: null }] }],
 ])("still shows a Stop here's checks for %s, with the sign-off among them", async (_label, more) => {

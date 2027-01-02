@@ -11,6 +11,12 @@ import { TerminalView, type TerminalInputWatch, type TerminalSource } from '../.
 import { dialogOwnsFactoryKeys, isFactoryField } from '../keys/factoryKeys';
 import { watchTerminalImages, type TerminalImageLine } from './terminalImages';
 import type { TerminalKeyboard } from './terminalKeyboard';
+import Menu from '../../components/ui/Menu';
+import { menuItem } from '../../components/ui/MoreMenu';
+import { copyText } from '../../lib/clipboard';
+import { copyHint } from '../subSessions/copyHint';
+import { useNewSession, useNewSessionItem } from '../subSessions/newSession';
+import { watchTerminalMenu, type TerminalMenuAt } from '../subSessions/terminalMenu';
 
 /* Feeds the line draft what produced each input: a trusted key, a paste or an
    IME commit. */
@@ -173,7 +179,10 @@ function jumpToPrompt(term: Terminal, direction: -1 | 1, landing: { current: Pro
    Library and its path into the agent's prompt (terminalImages.ts), with a
    line above the Terminal while it saves or when it isn't added.
    `projectId` names the project, null while the page doesn't know it, and
-   `running` says whether the agent's process still runs. */
+   `running` says whether the agent's process still runs.
+
+   A right-click on selected text offers New session and Copy, where the
+   agent takes a session. Any other right-click is the terminal's own. */
 export function AgentTerminal({ sessionId, launchSeq, projectId = null, running = true, focused = true, readOnly = false, keysOff = false, findable = false, keyboard }: {
   sessionId: string; launchSeq?: number; projectId?: string | null; running?: boolean; focused?: boolean; readOnly?: boolean; keysOff?: boolean;
   findable?: boolean;
@@ -182,7 +191,26 @@ export function AgentTerminal({ sessionId, launchSeq, projectId = null, running 
 }) {
   const { t } = useTranslation('factory');
   const [imageLine, setImageLine] = useState<TerminalImageLine | null>(null);
-  const { source, watchInput, setGate, setImageIntake } = useMemo(() => agentTerminalSource(sessionId, launchSeq), [sessionId, launchSeq]);
+  const { source, watchInput: watchSource, setGate, setImageIntake } = useMemo(() => agentTerminalSource(sessionId, launchSeq), [sessionId, launchSeq]);
+  const session = useNewSession(sessionId);
+  const sessionOffered = useRef(false);
+  useLayoutEffect(() => { sessionOffered.current = session !== null; });
+  const [menu, setMenu] = useState<TerminalMenuAt | null>(null);
+  /* New session's box takes the keyboard from the menu. */
+  const opensBox = useRef(false);
+  const newSession = useNewSessionItem(session, () => {
+    if (!menu) return;
+    opensBox.current = true;
+    session?.open(menu.selection, { text: menu.text, source: 'terminal' });
+  });
+  const watchInput = useCallback<TerminalInputWatch>((term, root) => {
+    const stopSource = watchSource(term, root);
+    const stopMenu = watchTerminalMenu(term, root, { mac: isMac(), offered: () => sessionOffered.current, open: setMenu });
+    return () => {
+      stopMenu();
+      stopSource();
+    };
+  }, [watchSource]);
   useLayoutEffect(() => { setImageIntake({ projectId, running, show: setImageLine }); }, [setImageIntake, projectId, running]);
   /* Before the terminal opens, so no key reaches a read-only view. */
   useLayoutEffect(() => { setGate({ readOnly, keysOff }); }, [setGate, readOnly, keysOff]);
@@ -257,7 +285,15 @@ export function AgentTerminal({ sessionId, launchSeq, projectId = null, running 
   const line = <p role="status" className={'factory-agent__image-line ' + (imageLine?.kind === 'refused' ? 'text-warning-text' : 'text-ink-3')}>
     {imageLine?.text}
   </p>;
-  if (!findable) return <>{line}{view}</>;
+  const leaveMenu = () => {
+    if (!opensBox.current) focusTerminal.current?.();
+    opensBox.current = false;
+    return false;
+  };
+  const selectionMenu = menu && newSession && <Menu open anchor={menu.pointer} align="start" onClose={() => setMenu(null)} finalFocus={leaveMenu} items={[
+    menuItem(newSession), { id: 'copy', label: t('asks.copy'), hint: copyHint(true), onClick: () => { void copyText(menu.text); } },
+  ]} />;
+  if (!findable) return <>{line}{view}{selectionMenu}</>;
   const closeFind = () => {
     setFinding(false);
     focusTerminal.current?.();
@@ -267,5 +303,6 @@ export function AgentTerminal({ sessionId, launchSeq, projectId = null, running 
     {finding && term && <TerminalFindBar terminal={term} inputRef={findInput} onClose={closeFind}
       onPrompt={direction => jumpToPrompt(term, direction, landing)} />}
     {view}
+    {selectionMenu}
   </div>;
 }

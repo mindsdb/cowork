@@ -1,12 +1,13 @@
 /*
  * The controls a sign-off shows when the sidecar says what its answers lead
  * to (`handoff.then`): the primary button named for what Sign off does, such
- * as "Start build", the next stage's picks pill joined to it, Revise named
+ * as "Start build", the next stage's picks pill joined to it, Send back named
  * for the stage it runs again, and Stop here with its confirm, in the ⋯
  * menu. The ask card, its row, the work item page's stage line and its
- * Details draw them in one order (HandOffActions). The row's and the line's Revise open its note in a
- * popover under it (RevisePopover). A list of asks shows the error row of a
- * Stop here whose work item didn't close (useStopHereFailureRows).
+ * Details draw them in one order (HandOffActions). The row's and the line's
+ * Send back opens its note in a popover under it (SendBackPopover). A list of
+ * asks shows the error row of a Stop here whose work item didn't close
+ * (useStopHereFailureRows).
  */
 import { useId, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { Popover } from '@base-ui/react/popover';
@@ -24,12 +25,15 @@ import { Modal, ModalBody, ModalFooter, ModalHeader } from '../../components/ui/
 import { OutsidePressLayer } from '../../components/ui/OutsidePressLayer';
 import { flowFor } from '../flow';
 import { harnessFamilyEntry } from '../harness/harnessOptions';
-import { pickParts, type Translate } from '../inbox/inboxLabels';
+import { pickParts, stepTimeLabel, type Translate } from '../inbox/inboxLabels';
 import type { InboxSnapshot } from '../inbox/inboxModel';
 import { useInboxSnapshot } from '../inbox/inboxSnapshot';
+import { useNow } from '../inbox/useNow';
 import type { ConfirmedAsk } from '../keys/workItemActions';
 import { useCliVersions } from '../useCliVersions';
-import { AskRow, AskRowIcon, RowButton, useFolds } from './AskRow';
+import { AskRow, AskRowIcon, FoldedAnswer, RowButton, useFolds } from './AskRow';
+import { AskText } from './AskText';
+import { ScrollBox } from './ScrollBox';
 import { dropStopHereFailure, inStopHereScope, useStopHereFailures, type StopHereFailure, type StopHereFailureScope } from './stopHereFailures';
 import { StartPicks, type StartCatalog } from '../start/StartPicks';
 import type { SuggestedPick } from '../start/suggestedPick';
@@ -44,14 +48,13 @@ function agentName(t: Translate, agent: FlowAgent): string {
 }
 
 /** The primary button's name: what the Sign off leads to, as `then` says.
- * The agent's own work that goes on reads as that work, such as Review's
- * Ask for reviews and PR review's Post review. With no `then`, it reads
- * Sign off. */
+ * The agent's own work that goes on reads as that work, such as PR
+ * review's Post review. Review's only closes its stage, so it reads Sign off,
+ * as every sign-off with no `then` does. */
 export function signOffLabel(t: Translate, flowAgent: FlowAgent, then: SignOffThen | null): string {
   if (then?.next_agent) return t('handoff.signOffTo.start.' + then.next_agent);
   if (then?.goes_on === 'draft_pr') return t('handoff.signOffTo.draftPr');
   if (then?.goes_on === 'linear_ticket') return t('handoff.signOffTo.linearTicket');
-  if (then?.goes_on === 'own_work' && flowAgent === 'review') return t('handoff.signOffTo.askForReviews');
   if (then?.goes_on === 'own_work' && flowAgent === 'pr_review') return t('handoff.signOffTo.postReview');
   return t('handoff.signOff');
 }
@@ -63,16 +66,39 @@ export function signOffTooltip(t: Translate, flowAgent: FlowAgent, then: SignOff
     ? t('handoff.signOffStarts', { agent: agentName(t, flowAgent), next: agentName(t, then.next_agent) }) : undefined;
 }
 
-/** Send back's name, by the stage it runs again (`then.send_back_to`), such
- * as "Revise plan" or "Revise build". */
-export function reviseLabel(t: Translate, sendBackTo: FlowAgent): string {
-  return t('handoff.revise.' + sendBackTo);
+/** A Send back's words, each named for the stage it runs again
+ * (`then.send_back_to`) by that stage's own label. */
+export interface SendBackWords {
+  /* The button that opens the note: "Send back to Build". */
+  open: string;
+  /* The note's label and placeholder: "Note for Build’s new run" and "What
+     should Build change?". */
+  note: string;
+  placeholder: string;
+  /* What the new run keeps, under the note and as the opening button's
+     tooltip. */
+  keeps: string;
+  /* The button that sends the note: "Run Build again". */
+  send: string;
 }
 
-/** The note box's label and placeholder for a Revise, by the stage it runs again. */
-export function reviseNote(t: Translate, sendBackTo: FlowAgent): { label: string; placeholder: string } {
+/** The words of the Send back on `flowAgent`'s sign-off. Plan's new run
+ * revises its draft (`read_sent_back_draft` in cowork-server's
+ * cowork/factory/handoffs.py), and any other stage's works on the branch and
+ * plans again. A later stage's Send back, such as Review's to Build, says that
+ * the later stage runs again too, after the user signs the redo off. */
+export function sendBackWords(t: Translate, flowAgent: FlowAgent, sendBackTo: FlowAgent): SendBackWords {
   const agent = agentName(t, sendBackTo);
-  return { label: t('handoff.reviseNote', { agent }), placeholder: t('handoff.revisePlaceholder', { agent }) };
+  const stage = { ns: 'factory', agent };
+  return {
+    open: t('handoff.sendBackTo.open', stage),
+    note: t('handoff.sendBackTo.note', stage),
+    placeholder: t('handoff.sendBackTo.placeholder', stage),
+    keeps: sendBackTo === 'start_work' ? t('handoff.sendBackTo.keepsDraft', stage)
+      : flowAgent === sendBackTo ? t('handoff.sendBackTo.keepsCommits', stage)
+        : t('handoff.sendBackTo.keepsCommitsThen', { ...stage, next: agentName(t, flowAgent) }),
+    send: t('handoff.sendBackTo.send', stage),
+  };
 }
 
 /** The stages Stop here skips: those after `flowAgent` in the kind's flow
@@ -156,27 +182,40 @@ export function NextPicksPill({ agent, pick, suggestion, onPick, disabled, befor
   </Popover.Root>;
 }
 
-/** What a sign-off's hand-off offers, where `then` names it: Revise and
+/** What a sign-off's hand-off offers, where `then` names it: Send back and
  * Stop here, each where the sign-off offers it, and the way
  * forward, the primary named for what Sign off leads to, with the next
  * stage's picks pill where it starts a next agent. */
 export interface HandOff {
-  revise: (ActionSpec & { label: string; offReason: string | undefined }) | null;
-  /* Revise's note, which the row's and the line's Revise open in a popover
-     (RevisePopover); null where the sign-off offers no Revise. */
-  note: ReviseNote | null;
+  /* The card's and Details' Send back, which opens their note box and then
+     sends it, so its label is the opening button's and then the sending
+     one's. */
+  sendBack: (ActionSpec & { label: string; offReason: string | undefined; tooltip: string }) | null;
+  /* Send back's note, which the row's and the line's Send back opens in a
+     popover (SendBackPopover); null where the sign-off offers no Send back. */
+  note: SendBackNote | null;
   picks: ReactNode;
   primary: ActionSpec;
 }
 
-/** Revise's note in its popover: the box's label and placeholder, as "Note
- * for Plan" and "What should Plan change?" (reviseNote), the note, which
- * every copy of the card shares (askDrafts), and the Send back that sends
- * it. */
-export interface ReviseNote {
+/** What a Send back returns: the signed-off agent's summary, under a heading
+ * that names it and when it came, such as "Plan’s draft · 1:40 PM", with the
+ * way to all of it. */
+export interface SendBackReport {
+  heading: string;
+  /* When it came, an ISO time. */
+  at: string;
+  text: string;
+  onOpen: () => void;
+}
+
+/** Send back's note in its popover: what goes back, or null for a sign-off
+ * that came with no summary, the words, the note, which every copy of the card
+ * shares (askDrafts), and the Send back that sends it. */
+export interface SendBackNote {
   canAnswer: boolean;
-  label: string;
-  placeholder: string;
+  words: SendBackWords;
+  report: SendBackReport | null;
   note: string;
   onNote: (note: string) => void;
   /* The note runs past its bound, which holds the send. */
@@ -190,16 +229,16 @@ interface HandOffButtonProps {
   describedBy?: string;
 }
 
-/** A hand-off's first answer, Revise. With `notePopover`, as on a row and
- * the stage line, it opens its note in a popover under it (RevisePopover);
+/** A hand-off's first answer, Send back. With `notePopover`, as on a row and
+ * the stage line, it opens its note in a popover under it (SendBackPopover);
  * the card and Details open their own note box. Nothing shows where the
- * sign-off offers no Revise. */
-export function HandOffRevise({ handOff, describedBy, notePopover = false }: HandOffButtonProps & { notePopover?: boolean }) {
-  if (!handOff?.revise) return null;
-  const { revise, note } = handOff;
-  if (notePopover && note) return <RevisePopover label={revise.label} note={note} describedBy={describedBy} />;
-  return <Button size="sm" variant="subtle" className="factory-ask__revise" disabled={revise.disabled} title={revise.label} aria-describedby={describedBy}
-    onClick={revise.onClick}><span className="truncate">{revise.label}</span></Button>;
+ * sign-off offers no Send back. */
+export function HandOffSendBack({ handOff, describedBy, notePopover = false }: HandOffButtonProps & { notePopover?: boolean }) {
+  if (!handOff?.sendBack) return null;
+  const { sendBack, note } = handOff;
+  if (notePopover && note) return <SendBackPopover note={note} describedBy={describedBy} />;
+  return <Button size="sm" variant="subtle" className="factory-ask__send-back" disabled={sendBack.disabled} title={sendBack.tooltip} aria-describedby={describedBy}
+    onClick={sendBack.onClick}><span className="truncate">{sendBack.label}</span></Button>;
 }
 
 /** A hand-off's second answer, the way forward as one control: the picks
@@ -214,52 +253,78 @@ export function HandOffForward({ handOff, describedBy }: HandOffButtonProps) {
 }
 
 /** A sign-off's row of buttons on its card and in its Details, in the order
- * of the shared parts board's Button row: Revise, the way forward, then the
+ * of the shared parts board's Button row: Send back, the way forward, then the
  * ⋯ menu with `overflow`: Stop here, and the way to the agent. A row and the
  * stage line draw the same two answers in AskButtons. They keep one line:
- * the pill's words shorten with an ellipsis down to its minimum, then
- * Revise's, and the primary is never cut (ask-cards.css). Where that leaves
- * Revise no room for its words, it goes in the ⋯ menu (useFolds). */
-export function HandOffActions({ handOff, className, overflow = [] }: { handOff: HandOff | null; className?: string; overflow?: MoreMenuItems }) {
-  const revise = handOff?.revise ?? null;
-  const [row, folds] = useFolds(revise !== null);
+ * the pill's words shorten with an ellipsis down to its minimum, and neither
+ * Send back nor the primary is cut (ask-cards.css). Where that leaves Send
+ * back no room for all of its words, it goes in the ⋯ menu (useFolds). */
+export function HandOffActions({ handOff, describedBy, className, overflow = [] }: HandOffButtonProps & { className?: string; overflow?: MoreMenuItems }) {
+  const sendBack = handOff?.sendBack ?? null;
+  const [row, folds] = useFolds(sendBack !== null);
   if (!handOff) return null;
   return <div ref={row} data-folded={folds || undefined} className={cn('factory-ask__buttons', className)}>
-    {!folds && <HandOffRevise handOff={handOff} />}
-    <HandOffForward handOff={handOff} />
-    <MoreMenu side="top" items={[folds && revise, overflow]} />
+    {folds ? <FoldedAnswer><HandOffSendBack handOff={handOff} /></FoldedAnswer> : <HandOffSendBack handOff={handOff} />}
+    <HandOffForward handOff={handOff} describedBy={describedBy} />
+    <MoreMenu side="top" items={[folds && sendBack, overflow]} />
   </div>;
 }
 
-/** Revise and its note's popover, as WI-Pick-A-Revise draws it: Revise opens
- * a 380px popover under it, left edges in line, with the note's label, a
- * four-line note that takes the focus, and one primary Revise, which stays
- * off until the note holds words and sends Send back with them. Escape and a
- * press outside close it, and the note stays (askDrafts). The line's other
- * buttons stay as they are meanwhile. A chord typed in the note stays in it,
- * so the row's ⌘↵ never signs off from the note. */
-function RevisePopover({ label, note, describedBy }: { label: string; note: ReviseNote; describedBy?: string }) {
+/** Send back and its note's popover, as WI-SendBack-Plan draws it: Send back
+ * opens a 460px popover under it, left edges in line. What goes back comes
+ * first, in a box of six lines that scrolls, with Open report beside its
+ * heading. The note's label and a four-line note follow, which takes the
+ * focus, then the line that says what the new run keeps, and one primary, "Run
+ * Plan again", which stays off until the note holds words. Escape, a press
+ * outside and Open report close it, and the note stays (askDrafts). The line's
+ * other buttons stay as they are meanwhile. A chord typed in the note stays in
+ * it, so the row's ⌘↵ never signs off from the note. */
+function SendBackPopover({ note, describedBy }: { note: SendBackNote; describedBy?: string }) {
   const { t } = useTranslation('factory');
   const [open, setOpen] = useState(false);
+  const now = useNow(60_000);
+  const opener = useRef<HTMLButtonElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const fieldId = useId();
+  const keepsId = useId();
   const limitId = useId();
+  const { words, report } = note;
   const sendOff = !note.canAnswer || !note.note.trim() || note.tooLong;
+  /* The focus goes back to Send back before the report opens. A page then takes it from there, since the page hides
+     this view (FactoryWorkspace), and Details gives it back there on close. */
+  const openReport = () => {
+    opener.current?.focus({ preventScroll: true });
+    setOpen(false);
+    report?.onOpen();
+  };
   return <>
     {open && <OutsidePressLayer onPress={() => setOpen(false)} zIndex={89} />}
     <Popover.Root open={open} onOpenChange={setOpen}>
-      <Popover.Trigger render={<Button size="sm" variant="subtle" toggle className="factory-ask__revise" disabled={!note.canAnswer}
-        title={label} aria-describedby={describedBy}><span className="truncate">{label}</span></Button>} />
+      <Popover.Trigger ref={opener} render={<Button size="sm" variant="subtle" toggle className="factory-ask__send-back" disabled={!note.canAnswer}
+        title={words.keeps} aria-describedby={describedBy}><span className="truncate">{words.open}</span></Button>} />
       <Popover.Portal>
-        <Popover.Positioner side="bottom" align="start" sideOffset={8} collisionPadding={12} style={{ zIndex: 90 }}>
-          <Popover.Popup className="factory-popup factory-ask__revise-popup" aria-label={note.label} initialFocus={field}
+        {/* A pane with no room for the left edges to meet moves the popover just far enough to fit. A short window
+            opens it over the line or scrolls it, and never puts it beside the button, over the stages. */}
+        <Popover.Positioner side="bottom" align="start" sideOffset={8} collisionPadding={12} collisionAvoidance={{ align: 'shift', fallbackAxisSide: 'none' }} style={{ zIndex: 90 }}>
+          <Popover.Popup className="factory-popup factory-ask__send-back-popup" aria-label={words.note} initialFocus={field}
             onKeyDown={event => { if (event.key === 'Enter') event.stopPropagation(); }}>
-            <label htmlFor={fieldId} className="factory-ask__revise-label">{note.label}</label>
-            <Textarea id={fieldId} ref={field} className="factory-ask__revise-input" rows={4} value={note.note} onChange={note.onNote}
-              placeholder={note.placeholder} aria-invalid={note.tooLong} aria-describedby={note.tooLong ? limitId : undefined} />
-            {note.tooLong && <p role="alert" id={limitId} className="factory-ask__revise-limit">{t('handoff.noteLimit')}</p>}
-            <div className="factory-ask__revise-foot">
-              <Button size="sm" variant="primary" disabled={sendOff} onClick={() => { setOpen(false); note.onSend(); }}>{label}</Button>
+            {report && <>
+              <div className="factory-ask__send-back-head">
+                <h3><b>{report.heading}</b> · {stepTimeLabel(report.at, now, currentLocale())}</h3>
+                <Button variant="link" onClick={openReport}>{t('handoff.sendBackTo.openReport')}</Button>
+              </div>
+              <ScrollBox label={report.heading} text={report.text} className="factory-ask__summary factory-ask__send-back-report"
+                frameClassName="factory-ask__summary-frame factory-ask__send-back-frame">
+                <AskText text={report.text} headingShift={3} />
+              </ScrollBox>
+            </>}
+            <label htmlFor={fieldId} className="factory-ask__send-back-label">{words.note}</label>
+            <Textarea id={fieldId} ref={field} className="factory-ask__send-back-input" rows={4} value={note.note} onChange={note.onNote}
+              placeholder={words.placeholder} aria-invalid={note.tooLong} aria-describedby={note.tooLong ? `${limitId} ${keepsId}` : keepsId} />
+            {note.tooLong && <p role="alert" id={limitId} className="factory-ask__send-back-limit">{t('handoff.noteLimit')}</p>}
+            <p id={keepsId} className="factory-ask__send-back-keeps">{words.keeps}</p>
+            <div className="factory-ask__send-back-foot">
+              <Button size="sm" variant="primary" disabled={sendOff} onClick={() => { setOpen(false); note.onSend(); }}>{words.send}</Button>
             </div>
           </Popover.Popup>
         </Popover.Positioner>
@@ -299,7 +364,7 @@ export function StopHereDialog({ flowAgent, skips, onConfirm, onCancel }: {
 
 /** What a Stop here's confirm covers: its sign-off ask, and every session of
  * the signed-off stage on the work item. That is the signed-off agent and
- * its earlier attempts, which a Revise leaves open, and the confirm closes
+ * its earlier attempts, which a Send back leaves open, and the confirm closes
  * the work item past them all. */
 export function stopHereConfirmed(snapshot: InboxSnapshot | null, askId: string, workItemId: string,
   flowAgent: FlowAgent, sessionId: string | null): ConfirmedAsk {

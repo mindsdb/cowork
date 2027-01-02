@@ -1,4 +1,4 @@
-import { parseThread } from './threadModel';
+import { parsePassageWriter, parseThread } from './threadModel';
 import { FACTORY_LIBRARY_THREAD_PATH, FACTORY_LIBRARY_THREADS_PATH, libraryThreadsPath } from '../../../../shared/library-threads';
 import { execFileSync } from 'node:child_process';
 import { renderHook, waitFor } from '@testing-library/react';
@@ -15,7 +15,7 @@ import {
 import { usePageImages } from './usePageImages';
 import { namesPageFile, relativePageTarget } from './relativePage';
 import { STATE_ANSWERS, type TrayRowAnswer } from './trayModel';
-import { FACTORY_LIBRARY_ATTACHMENT_AVAILABILITY_PATH, FACTORY_LIBRARY_ATTACHMENT_PATH, FACTORY_LIBRARY_FOLDER_TREE_PATH, FACTORY_LIBRARY_PAGES_PATH, LIBRARY_FOLDER_LEVEL_MAX, LIBRARY_FOLDER_LEVEL_PART, LIBRARY_MAX_BODY_BYTES, LIBRARY_MAX_FILE_BYTES, LIBRARY_MAX_TITLE_CHARS, LIBRARY_WATCH_ENTRY_LIMIT } from '../../../../shared/factory-contract';
+import { FACTORY_LIBRARY_ATTACHMENT_AVAILABILITY_PATH, FACTORY_LIBRARY_ATTACHMENT_PATH, FACTORY_LIBRARY_FOLDER_TREE_PATH, FACTORY_LIBRARY_PAGES_PATH, FACTORY_LIBRARY_PASSAGE_WRITER_PATH, passageWriterPath, type TrayAnchor, LIBRARY_FOLDER_LEVEL_MAX, LIBRARY_FOLDER_LEVEL_PART, LIBRARY_MAX_BODY_BYTES, LIBRARY_MAX_FILE_BYTES, LIBRARY_MAX_TITLE_CHARS, LIBRARY_WATCH_ENTRY_LIMIT } from '../../../../shared/factory-contract';
 import {
   ANALYSIS_KINDS, applyPageAction, deleteArchivedPage, DELETABLE_KINDS, FIRST_READ_REFUSALS, LISTED_FILE_KINDS, moveToTrash, PAGE_ACTOR_KINDS, PAGE_FILE_ORIGINS,
   PAGE_FILE_STATES, PASTED_IMAGE_MEDIA_TYPES, readFailure, readPage, refusedFileState, restoreFile, restoreFromTrash, undoPageAction,
@@ -35,6 +35,9 @@ vi.mock('../../api', async importOriginal => ({
   authFetch: vi.fn(),
   BASE: 'http://localhost/api/v1',
 }));
+
+/* The anchor of a selected passage, as the reader sends it. */
+const PASSAGE: TrayAnchor = { page_id: 'pg_1', version: 3, block_line: 11, quote: 'the selected text', end_quote: null, prefix: '', suffix: '' };
 
 /* The fields of a `report.written` frame's data that useLibraryPages reads. */
 const READ_FIELDS = {
@@ -90,6 +93,7 @@ const PROJECT_IMAGE_FIELDS = { ...PASTED_IMAGE_FIELDS, absolute_path: true } sat
    `PageActor.kind` allow (null when the field is missing). */
 interface SidecarContract {
   margin: { thread: unknown; list: string; item: string; create: string[]; reply: string[]; methods: string[] };
+  passage_writer: { path: string; methods: string[]; anchor: unknown; answers: unknown[] };
   /* The sidecar's own read of its marker folder, with the name rule it holds the folder to. */
   factory_api: { markers: string[]; pattern: string; max_chars: number };
   waiting_ask_kinds: string[];
@@ -192,7 +196,7 @@ from fastapi.testclient import TestClient
 from cowork.factory import contract as factory, library_contracts as contracts, library_routes as routes, tray
 from cowork.factory import library_action_contracts as actions
 from cowork.api.v1.endpoints.guards import require_single_user
-from cowork.factory import library_files, library_thread_routes
+from cowork.factory import library_files, library_thread_routes, library_threads
 from cowork.factory.library_threads import LibraryThread, ThreadCreate, ThreadEntry
 from cowork.factory.tray_contracts import TrayThreadReply
 from cowork.factory.library_actions import RECEIPT_RETENTION
@@ -348,11 +352,23 @@ margin = LibraryThread(
     send_ids=[], resolve_wait=None, returned=[],
 )
 print(json.dumps({
+    "passage_writer": {
+        "path": factory.FACTORY_LIBRARY_PASSAGE_WRITER_PATH,
+        "methods": sorted(
+            method for route in library_thread_routes.router.routes
+            if isinstance(route, APIRoute) and route.path.endswith("/passage-writer") for method in route.methods
+        ),
+        "anchor": contracts.Anchor.model_validate_json('${JSON.stringify(PASSAGE)}').model_dump(mode="json"),
+        "answers": [library_threads.PassageWriter(session_id=writer).model_dump(mode="json") for writer in ("plan-12", None)],
+    },
     "margin": {
         "thread": margin.model_dump(mode="json"), "list": factory.FACTORY_LIBRARY_THREADS_PATH,
         "item": factory.FACTORY_LIBRARY_THREAD_PATH, "create": sorted(ThreadCreate.model_fields),
         "reply": sorted(TrayThreadReply.model_fields),
-        "methods": sorted(method for route in library_thread_routes.router.routes for method in route.methods),
+        "methods": sorted(
+            method for route in library_thread_routes.router.routes
+            if isinstance(route, APIRoute) and "/threads" in route.path for method in route.methods
+        ),
     },
     "factory_api": {
         "markers": list(factory_api_markers()),
@@ -892,6 +908,15 @@ it.skipIf(!sidecar)('names each refusal the paired sidecar\'s save route answers
   expect(contract.window_proof_refusal).toMatchObject({ status: 403, headers: { 'X-Cowork-Reason': 'window_proof_required' } });
   vi.mocked(authFetch).mockResolvedValueOnce(received(contract.window_proof_refusal));
   expect(saveFailure(await savePageVersion('pg_1', save).catch((error: unknown) => error))).toBe('window_proof_required');
+}, 30_000);
+
+it.skipIf(!sidecar)('asks the paired sidecar who wrote a passage, as a read of the page’s document store', () => {
+  const { path, methods, anchor, answers } = readContract().passage_writer;
+  expect(path).toBe(FACTORY_LIBRARY_PASSAGE_WRITER_PATH);
+  expect(methods).toEqual(['POST']);
+  expect(anchor).toEqual({ ...PASSAGE, block_id: null });
+  expect(answers.map(parsePassageWriter)).toEqual([{ session_id: 'plan-12' }, { session_id: null }]);
+  expect(documentStoreRequest(passageWriterPath(PASSAGE.page_id), 'POST')).toBe('read');
 }, 30_000);
 
 it.skipIf(!sidecar)('reads the paired sidecar’s margin thread and binds each operation to its document store', () => {

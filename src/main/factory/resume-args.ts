@@ -4,7 +4,7 @@
  *
  *   --name <name> --resume <harness session id>
  *   --settings <folder>/settings.json --mcp-config <folder>/mcp.json
- *   --plugin-dir <folder>/plugin [--disallowedTools SendMessage,SendFile]
+ *   --plugin-dir <folder>/plugin [--disallowedTools <rule>...]
  *   --append-system-prompt-file <folder>/memory.md
  *   [--model <id>] [--effort <level>] [--permission-mode <mode>] [--add-dir <dir>]...
  *
@@ -32,8 +32,8 @@
  * and stripped of any worktree), so a folder taken off the list is gone from
  * the relaunch.
  *
- * --disallowedTools goes in where the send gate can't hold, as on a first
- * launch (launch-args.ts).
+ * --disallowedTools goes in where the send gate can't hold and for a
+ * sub-session, as on a first launch (launch-args.ts).
  *
  * Neither list carries `--` or a start line, so claude opens the conversation
  * and waits at its prompt: nothing starts a turn until the user types. A
@@ -70,6 +70,8 @@ export interface ClaudeResumeArgsInput {
   readonly pluginDisabled?: boolean;
   /* As ClaudeSessionArgsInput.sendGateHolds. */
   readonly sendGateHolds: boolean;
+  /* As ClaudeSessionArgsInput.refusedEdits. */
+  readonly refusedEdits: readonly string[];
 }
 
 /* `ultracode` says where Ultracode goes: settings.json carries
@@ -84,7 +86,7 @@ export function buildClaudeResumeArgs(input: ClaudeResumeArgsInput): ClaudeArgsR
     ultracode: input.resumeEffort !== null && input.ultracode,
     permissionMode: input.permissionMode,
     extraDirs: input.extraDirs,
-    coworkTools: input.coworkTools, pluginDisabled: input.pluginDisabled, sendGateHolds: input.sendGateHolds,
+    coworkTools: input.coworkTools, pluginDisabled: input.pluginDisabled, sendGateHolds: input.sendGateHolds, refusedEdits: input.refusedEdits,
   });
 }
 
@@ -92,6 +94,8 @@ export interface ClaudeFreshArgsInput {
   readonly name: string;
   /* The new conversation's id, which the hosted-tab row then records. */
   readonly harnessSessionId: string;
+  /* As ClaudeArgsInput.forkOf. */
+  readonly forkOf?: string | null;
   readonly sessionFolder: string;
   /* The agent's current model pick. */
   readonly model: string | null;
@@ -104,19 +108,21 @@ export interface ClaudeFreshArgsInput {
   readonly pluginDisabled?: boolean;
   /* As ClaudeSessionArgsInput.sendGateHolds. */
   readonly sendGateHolds: boolean;
+  /* As ClaudeSessionArgsInput.refusedEdits. */
+  readonly refusedEdits: readonly string[];
 }
 
 export function buildClaudeFreshArgs(input: ClaudeFreshArgsInput): ClaudeArgsResult {
   return buildClaudeSessionArgs({
     name: input.name,
-    conversation: { kind: 'new', harnessSessionId: input.harnessSessionId },
+    conversation: { kind: 'new', harnessSessionId: input.harnessSessionId, forkOf: input.forkOf },
     sessionFolder: input.sessionFolder,
     model: input.model,
     effort: input.effort,
     ultracode: input.effort !== null && input.ultracode,
     permissionMode: input.permissionMode,
     extraDirs: input.extraDirs,
-    coworkTools: input.coworkTools, pluginDisabled: input.pluginDisabled, sendGateHolds: input.sendGateHolds,
+    coworkTools: input.coworkTools, pluginDisabled: input.pluginDisabled, sendGateHolds: input.sendGateHolds, refusedEdits: input.refusedEdits,
   });
 }
 
@@ -190,6 +196,8 @@ export interface RelaunchArgsInput {
   readonly pluginDisabled?: boolean;
   /* As ClaudeSessionArgsInput.sendGateHolds. */
   readonly sendGateHolds: boolean;
+  /* As ClaudeSessionArgsInput.refusedEdits. */
+  readonly refusedEdits: readonly string[];
   /* The Project's extra folders the launcher checked, without any that is
      the working folder or a worktree, passed with --add-dir after
      answer.extra_dirs. */
@@ -227,13 +235,17 @@ export function buildRelaunchArgs(input: RelaunchArgsInput): RelaunchArgsResult 
   const result = fresh
     ? buildClaudeFreshArgs({
       name: answer.name, harnessSessionId, sessionFolder: input.sessionFolder, model: answer.model,
+      /* The start line says that the go's own process never reached Claude
+         Code, so the copy of the parent's conversation is still to make. An
+         empty conversation without one is the person's own /clear. */
+      forkOf: answer.start_line !== null ? answer.sub_session?.fork_of ?? null : null,
       effort: answer.resume_effort, ultracode: answer.ultracode, permissionMode, extraDirs,
-      coworkTools: input.coworkTools, pluginDisabled: input.pluginDisabled, sendGateHolds: input.sendGateHolds,
+      coworkTools: input.coworkTools, pluginDisabled: input.pluginDisabled, sendGateHolds: input.sendGateHolds, refusedEdits: input.refusedEdits,
     })
     : buildClaudeResumeArgs({
       name: answer.name, harnessSessionId, sessionFolder: input.sessionFolder, resumeEffort: answer.resume_effort,
       resumeModel: answer.resume_model, ultracode: answer.ultracode, permissionMode, extraDirs,
-      coworkTools: input.coworkTools, pluginDisabled: input.pluginDisabled, sendGateHolds: input.sendGateHolds,
+      coworkTools: input.coworkTools, pluginDisabled: input.pluginDisabled, sendGateHolds: input.sendGateHolds, refusedEdits: input.refusedEdits,
     });
   if (!result.ok) return result;
   return { ...result, args: prompt === undefined ? result.args : [...result.args, '--', prompt], harnessSessionId, fresh, permissionMode };

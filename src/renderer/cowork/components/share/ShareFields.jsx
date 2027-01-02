@@ -77,7 +77,7 @@ function RowError({ rowKey, status }) {
 }
 
 /* A row's role: a picker, or its name where it can't change. */
-function RoleControl({ kind, role, name, editable, onChange, disabled }) {
+function RoleControl({ kind, role, name, editable, onChange, disabled, editorOffered }) {
   const { t } = useTranslation('artifacts');
   if (!editable) {
     return <span className="shrink-0 font-body text-sm text-ink-3" data-testid="share-role">{roleLabel(kind, role)}</span>;
@@ -88,7 +88,7 @@ function RoleControl({ kind, role, name, editable, onChange, disabled }) {
       size="sm"
       value={role}
       onValueChange={onChange}
-      options={roleOptions(kind)}
+      options={roleOptions(kind, { editorOffered, role })}
       ariaLabel={t('shareDialog.roleFor', { name })}
       disabled={disabled}
       className="shrink-0"
@@ -142,7 +142,7 @@ function OwnerRow({ owner, kind, accountUser }) {
 /* The general access row: who beyond the people listed, with the role
    everyone gets, and Copy link beside it. */
 function GeneralAccessRow({
-  kind, state, readOnly, rolesOn, orgName, options, orgLockReason, restrictedLock, orgRoleFixed, onChange, status,
+  kind, state, readOnly, rolesOn, editorOffered, orgName, options, orgLockReason, restrictedLock, orgRoleFixed, onChange, status,
 }) {
   const { t } = useTranslation('artifacts');
   const label = generalAccessLabel(state.general, { kind, orgName });
@@ -176,6 +176,7 @@ function GeneralAccessRow({
         kind={kind}
         role={orgRole}
         name={label.title}
+        editorOffered={editorOffered}
         editable={!readOnly}
         disabled={busy}
         onChange={(next) => onChange(withRole(state, ORG_PRINCIPAL, next), GENERAL_KEY)}
@@ -223,6 +224,7 @@ function GeneralAccessRow({
  *   onChange: (next: object, key: string) => void,
  *   readOnly?: boolean,
  *   rolesOn?: boolean,
+ *   editorOffered?: boolean,
  *   owner?: { userId?: string | null, name?: string | null, you?: boolean } | null,
  *   yourRole?: string | null,
  *   orgName?: string | null,
@@ -239,7 +241,7 @@ function GeneralAccessRow({
  * }} props
  */
 export function ShareFields({
-  kind, value, onChange, readOnly = false, rolesOn = false, owner = null, yourRole = null,
+  kind, value, onChange, readOnly = false, rolesOn = false, editorOffered = true, owner = null, yourRole = null,
   orgName = null, teamsState = null, emailsOnly = false, allowExternal = false,
   generalOptions, orgLockReason = null, restrictedLockReason = null, orgRoleFixed = null, listWithheld = false, status = null,
   addLabel,
@@ -290,6 +292,7 @@ export function ShareFields({
                     kind={kind}
                     role={role}
                     name={item.primary}
+                    editorOffered={editorOffered && item.kind !== 'outside'}
                     editable={!readOnly}
                     disabled={busy}
                     onChange={(next) => onChange(withRole(state, key, next), key)}
@@ -352,6 +355,7 @@ export function ShareFields({
           state={state}
           readOnly={readOnly}
           rolesOn={rolesOn}
+          editorOffered={editorOffered}
           orgName={orgName}
           options={generalOptions}
           orgLockReason={orgLockReason}

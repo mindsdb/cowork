@@ -5,6 +5,10 @@ import type { TrayAnchor, TrayNote, TraySendRow } from '../../../../shared/facto
 
 vi.mock('../../lib/skillsStore', () => ({ useSkillNames: () => new Set() }));
 vi.mock('./mermaid/bundle', () => ({ loadMermaidBundle: () => new Promise(() => {}) }));
+const readWriter = vi.hoisted(() => vi.fn<typeof import('./threadModel').readPassageWriter>());
+vi.mock('./threadModel', async importActual => ({
+  ...await importActual<typeof import('./threadModel')>(), readPassageWriter: readWriter,
+}));
 vi.mock('../capture/captureStore', async importActual => ({
   ...await importActual<typeof import('../capture/captureStore')>(), openCapture: vi.fn(),
 }));
@@ -14,6 +18,7 @@ import { anchorFromRange, readRenderedSegments, readRenderedText, resolveAnchor 
 import { LibraryReader, type LibraryPageText } from './LibraryReader';
 import { TRAY_MARK, TRAY_MARK_LIFT, TRAY_MARK_NUMBER, TRAY_PENDING, trayMarkLayer } from './trayMarks';
 import type { TrayPlacements } from './trayModel';
+import type { NewSession } from '../subSessions/newSession';
 import type { ReaderTray } from './trayReader';
 import { offsetsToRange, rangeToOffsets } from './traySelection';
 
@@ -796,6 +801,74 @@ describe('Capture from the reader', () => {
     select(container, long);
     fireEvent.keyDown(pane, { key: 'C', shiftKey: true });
     expect(vi.mocked(openCapture).mock.calls[0][0]).toMatchObject({ quote: long, origin: { page_id: 'pg', line: 3 } });
+  });
+
+  describe('New session under ⋯', () => {
+    const user = userEvent.setup();
+    const open = vi.fn();
+    /* Each writer's own start, and none for words no one agent wrote. */
+    const from = vi.fn((writer: string | null): NewSession => ({
+      offReason: writer ? undefined : 'No agent.', open: (...given) => open(writer, ...given),
+    }));
+    beforeEach(() => { vi.clearAllMocks(); });
+    const reader = (tray: ReaderTray) => <LibraryReader pageId="pg" text={TEXT} version={3} loadPage={noPage} tray={tray} />;
+    async function more(container: HTMLElement, quote: string) {
+      await act(async () => {
+        select(container, quote);
+        document.dispatchEvent(new Event('selectionchange'));
+      });
+      await user.click(within(screen.getByRole('toolbar', { name: 'Selection' })).getByRole('button', { name: 'More actions' }));
+      return screen.findAllByRole('menuitem');
+    }
+    const item = () => screen.getByRole('menuitem', { name: /^New session/ });
+
+    it('starts from the agent that wrote the selected words, on a page two agents wrote', async () => {
+      readWriter.mockImplementation(async words => (words.block_line === 3 ? 'plan' : 'build'));
+      const { container } = render(reader(fakeTray({ newSession: { from } })));
+      await act(async () => {
+        select(container, 'runs passed');
+        document.dispatchEvent(new Event('selectionchange'));
+      });
+      expect(readWriter).not.toHaveBeenCalled();
+      for (const [quote, line, writer] of [['runs passed', 3, 'plan'], ['Part b', 5, 'build']] as const) {
+        expect((await more(container, quote)).map(entry => entry.textContent)).toEqual([expect.stringMatching(/^To-do/), 'New session']);
+        expect(readWriter).toHaveBeenLastCalledWith(expect.objectContaining({ page_id: 'pg', version: 3, block_line: line, quote }), expect.any(AbortSignal));
+        await waitFor(() => expect(item()).not.toHaveAttribute('aria-disabled', 'true'));
+        await user.click(item());
+        expect(open).toHaveBeenLastCalledWith(writer, expect.any(DOMRect), { text: quote, source: 'findings' }, { range: expect.any(Range) });
+        expect(screen.queryByRole('toolbar')).toBeNull();
+      }
+    });
+
+    it.each([
+      ['no agent to start from', () => readWriter.mockResolvedValue(null), 'No agent.'],
+      ['a writer it couldn’t read', () => readWriter.mockRejectedValue(new Error('offline')), 'Couldn’t check which agent wrote this. Try again.'],
+    ])('is off, with its reason, for %s', async (_name, given, reason) => {
+      given();
+      const { container } = render(reader(fakeTray({ newSession: { from } })));
+      await more(container, 'runs passed');
+      expect(await screen.findByText(reason)).toBeInTheDocument();
+      expect(item()).toHaveAttribute('aria-disabled', 'true');
+      await user.keyboard('{Escape}');
+    });
+
+    it('is off until the sidecar says who wrote the words', async () => {
+      const { promise, settle } = later<string | null>();
+      readWriter.mockReturnValue(promise);
+      const { container } = render(reader(fakeTray({ newSession: { from } })));
+      await more(container, 'runs passed');
+      expect(item()).toHaveAttribute('aria-disabled', 'true');
+      await act(async () => { settle('plan'); });
+      expect(item()).not.toHaveAttribute('aria-disabled', 'true');
+      await user.keyboard('{Escape}');
+    });
+
+    it('isn’t offered on a page that is no work item’s findings', async () => {
+      const { container } = render(reader(fakeTray()));
+      expect(await more(container, 'runs passed')).toHaveLength(1);
+      expect(readWriter).not.toHaveBeenCalled();
+      await user.keyboard('{Escape}');
+    });
   });
 
   it('opens Capture from the selection toolbar’s To-do and hides the toolbar', async () => {

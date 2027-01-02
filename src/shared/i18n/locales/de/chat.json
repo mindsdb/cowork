@@ -288,6 +288,7 @@
       }
     },
     "reconnecting": "Verbindung wird wiederhergestellt",
+    "gettingUpdates": "Neueste Aktualisierungen werden geladen",
     "reconnectIn": "Die Aufgabe ist nicht erreichbar. Neuer Versuch in {seconds, plural, one {# Sekunde} other {# Sekunden}}.",
     "reconnectNow": "Jetzt versuchen",
     "nextSteps": {
@@ -421,6 +422,19 @@
       "handedBack": "Zurückgegeben – weiter",
       "stopped": "Übergabe gestoppt",
       "ended": "Übergabe beendet"
+    },
+    "rows": {
+      "length": "Länge",
+      "look": "Look",
+      "shape": "Format",
+      "sound": "Ton",
+      "music": "Musik",
+      "voice": "Stimme",
+      "pace": "Tempo",
+      "language": "Sprache",
+      "quality": "Qualität",
+      "several": "{row} (eine oder mehrere wählen)",
+      "more": "Weitere Optionen"
     }
   },
   "codingTerminal": {
@@ -494,7 +508,8 @@
     "artifactBadge": "Artefakt",
     "skillBadge": "Skill",
     "stepFailed": "Fehlgeschlagen",
-    "stepRecovered": "Mit einem Fehler beendet"
+    "stepRecovered": "Mit einem Fehler beendet",
+    "sourcesCount": "{count, plural, one {# Quelle} other {# Quellen}}"
   },
   "phaseProgress": {
     "thinking": {
@@ -572,6 +587,28 @@
     "openStep": "Schritt öffnen",
     "ariaLabel": "{figure}, {state}",
     "popoverTitle": "Herkunft von {figure}"
+  },
+  "evidence": {
+    "title": "Belege · {count, plural, one {# Quelle} other {# Quellen}}",
+    "foundSoFar": "Bisher gefunden",
+    "cited": "zitiert",
+    "show": "Belege anzeigen",
+    "hide": "Belege ausblenden",
+    "quote": "„{quote}“",
+    "open": "Öffnen ↗",
+    "citationLabel": "Quelle {n}: {site}",
+    "searching": "Websuche läuft…",
+    "searchingFor": "Suche im Web nach „{query}“…",
+    "more": "+{count} weitere"
+  },
+  "sources": {
+    "summary": "Quellen · {cited} zitiert · {more} weitere",
+    "summaryCited": "Quellen · {cited} zitiert",
+    "summaryNone": "Quellen · {count, plural, one {# Quelle} other {# Quellen}}",
+    "alsoConsulted": "Ebenfalls herangezogen",
+    "show": "Quellen anzeigen",
+    "hide": "Quellen ausblenden",
+    "stepMore": "+{count}"
   },
   "markdown": {
     "artifactLocalLinkTitle": "Diese Datei befindet sich im Bereich „Artefakte“ – öffnen oder laden Sie sie dort herunter",
@@ -829,6 +866,7 @@
   },
   "browser": {
     "close": "Browser schließen",
+    "resize": "Browsergröße ändern",
     "shared": "Browsermodus",
     "title": "Browser",
     "unreachable": "Der Browser ist nicht erreichbar",
@@ -877,6 +915,7 @@
     "done": "Fertig",
     "takeOver": "Übernehmen",
     "newTab": "Neuer Tab",
+    "closeTab": "{tab} schließen",
     "closedTitle": "Der Browser dieser Aufgabe ist geschlossen",
     "closedDescription": "{agent} öffnet ihn wieder, wenn er benötigt wird.",
     "squeezed": "Vergrößern Sie das Fenster, um die Seite zu sehen",
@@ -925,6 +964,7 @@
       "thisTask": "Diese Aufgabe",
       "held": "Sie haben diesen Browser: Seine Tabs erscheinen, wenn Sie ihn zurückgeben.",
       "showing": "Angezeigt",
+      "closeTab": "Einen Tab schließen (für später gespeichert)",
       "closeOthers": "{count, plural, one {Den anderen Tab schließen (für später gespeichert)} other {Die anderen # Tabs schließen (für später gespeichert)}}",
       "noneMine": "Für diese Aufgabe ist kein Browser geöffnet.",
       "reopen": "{tab} erneut öffnen",
@@ -981,7 +1021,13 @@
     "stopListening": "Zuhören beenden und Anruf beenden",
     "tapForUpdate": "Tippen für ein gesprochenes Update",
     "activityStep": "Jetzt: {step}",
-    "activityRequest": "In Arbeit: {request}"
+    "activityRequest": "In Arbeit: {request}",
+    "relayFallback": "Die ElevenLabs-Stimme reagiert nicht, daher läuft dieser Anruf mit einer GPT-Live-Stimme weiter.",
+    "librarySubtitle": "Hören Sie eine Probe und wählen Sie die Stimme für Anrufe.",
+    "groupGptLive": "GPT-Live",
+    "groupElevenLabs": "ElevenLabs",
+    "moreVoices": "Weitere Stimmen…",
+    "relayFallbackFunds": "Ihr Guthaben ist niedrig, daher läuft dieser Anruf mit einer GPT-Live-Stimme weiter."
   },
   "connectorDraft": {
     "notSaved": "Connector-Vorlage · nicht gespeichert",
@@ -1080,5 +1126,26 @@
     "tierAct": "Auf dem Bildschirm",
     "tierThink": "Vom Bildschirm",
     "tierAgent": "Bei {agent}"
+  },
+  "voices": {
+    "playSample": "Hörprobe von {name} abspielen",
+    "stopSample": "Hörprobe von {name} stoppen",
+    "sampleFailed": "Die Hörprobe konnte nicht abgespielt werden",
+    "libraryTitle": "Stimmen",
+    "librarySubtitle": "Hören Sie eine Probe und wählen Sie eine Stimme. Sie wird Ihre Standardstimme.",
+    "search": "Stimmen suchen",
+    "language": "Sprache",
+    "accent": "Akzent",
+    "gender": "Geschlecht",
+    "any": "Alle",
+    "loadFailed": "Die Stimmenliste konnte nicht geladen werden. Versuchen Sie es gleich noch einmal.",
+    "loading": "Stimmen werden geladen",
+    "none": "Keine passende Stimme.",
+    "cancel": "Abbrechen",
+    "use": "{name} verwenden",
+    "choose": "Stimme wählen",
+    "more": "Weitere Stimmen",
+    "answer": "Verwende die Stimme {name} ({id})",
+    "previewUnavailable": "Hörprobe nicht verfügbar"
   }
 }

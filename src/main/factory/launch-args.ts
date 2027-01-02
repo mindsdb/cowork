@@ -4,18 +4,19 @@
  *
  *   --name <name> --session-id <uuid>
  *   --settings <folder>/settings.json --mcp-config <folder>/mcp.json
- *   --plugin-dir <folder>/plugin [--disallowedTools SendMessage,SendFile]
+ *   --plugin-dir <folder>/plugin [--disallowedTools <rule>...]
  *   --append-system-prompt-file <folder>/memory.md
  *   [--model <id>] [--effort <level>] [--permission-mode <mode>]
  *   [--add-dir <dir>]... -- <start line>
  *
  * Where the send gate can't hold (gateHolds() in ask-rules.ts),
- * --disallowedTools takes SEND_TOOLS away beside settings.json's deny rules.
+ * --disallowedTools takes SEND_TOOLS away beside settings.json's deny rules,
+ * and it refuses a sub-session's edits in its parent's folders the same way.
  * Under managed settings that set allowManagedPermissionRulesOnly, Claude Code
  * ignores every permission rule in a --settings file and keeps the command
  * line's (code.claude.com/docs/en/settings-reference). Before 2.1.257 it drops
  * the command line's at the first settings reload under that key. The option
- * takes a list, so both tools go in one value, and a flag always follows it.
+ * takes every argument up to the next one, so a flag always follows it.
  *
  * Under managed settings that set disableSideloadFlags, Claude Code exits 1
  * on --plugin-dir and --mcp-config, so a launch whose Cowork tools aren't
@@ -59,6 +60,8 @@ export interface ClaudeArgsInput {
   readonly name: string;
   /* The UUID Claude Code keeps this conversation under (HostedTab.harness_session_id). */
   readonly harnessSessionId: string;
+  /* The parent's conversation a sub-session starts as a copy of. */
+  readonly forkOf?: string | null;
   /* The session's folder, which holds every file the flags name. */
   readonly sessionFolder: string;
   /* null leaves the harness default: no flag. */
@@ -74,18 +77,21 @@ export interface ClaudeArgsInput {
   /* Only `flags` passes --plugin-dir and --mcp-config. */
   readonly coworkTools: CoworkTools;
   readonly pluginDisabled?: boolean;
-  /* gateHolds() in ask-rules.ts: false passes --disallowedTools. */
+  /* gateHolds() in ask-rules.ts: false passes SEND_TOOLS with
+     --disallowedTools. */
   readonly sendGateHolds: boolean;
+  /* As SessionSettingsInput.refusedEdits, passed with --disallowedTools. */
+  readonly refusedEdits: readonly string[];
   readonly startLine: string;
 }
 
 /* The conversation a launch opens: `new` starts one under the id with
    --session-id, and `resume` reopens the one Claude Code keeps under it with
-   --resume. */
-export interface ClaudeConversation {
-  readonly kind: 'new' | 'resume';
-  readonly harnessSessionId: string;
-}
+   --resume. A `new` one with `forkOf` starts as a copy of the conversation
+   that names, which Claude Code leaves as it is. */
+export type ClaudeConversation =
+  | { readonly kind: 'new'; readonly harnessSessionId: string; readonly forkOf?: string | null }
+  | { readonly kind: 'resume'; readonly harnessSessionId: string };
 
 /* Every flag of a launch but the start line. */
 export interface ClaudeSessionArgsInput {
@@ -102,8 +108,11 @@ export interface ClaudeSessionArgsInput {
   /* Only `flags` passes --plugin-dir and --mcp-config. */
   readonly coworkTools: CoworkTools;
   readonly pluginDisabled?: boolean;
-  /* gateHolds() in ask-rules.ts: false passes --disallowedTools. */
+  /* gateHolds() in ask-rules.ts: false passes SEND_TOOLS with
+     --disallowedTools. */
   readonly sendGateHolds: boolean;
+  /* As SessionSettingsInput.refusedEdits, passed with --disallowedTools. */
+  readonly refusedEdits: readonly string[];
 }
 
 /* Where Ultracode goes: nowhere when it is off, `--effort ultracode` at
@@ -139,6 +148,9 @@ function launchFiles(input: Pick<ClaudeSessionArgsInput, 'name' | 'conversation'
   if (!UUID_PATTERN.test(input.conversation.harnessSessionId)) {
     throw new Error(`${conversationFlag(input.conversation)} needs a lowercase UUID`);
   }
+  if (input.conversation.kind === 'new' && input.conversation.forkOf && !UUID_PATTERN.test(input.conversation.forkOf)) {
+    throw new Error('--fork-session needs the lowercase UUID of the conversation it copies');
+  }
   for (const dir of input.extraDirs) {
     if (!isAbsolute(dir) || dir.includes('\0')) throw new Error('Each --add-dir must be an absolute path');
   }
@@ -166,14 +178,16 @@ function sessionArgs(input: ClaudeSessionArgsInput, files: SessionFilePaths): Cl
   }
   const effort = input.effort;
   const ultracode = ultracodeCarrier(effort, input.ultracode);
+  const denied = [...(input.sendGateHolds ? [] : [SEND_TOOLS.join(',')]), ...input.refusedEdits];
 
   const args = [
     '--name', input.name,
+    ...(input.conversation.kind === 'new' && input.conversation.forkOf ? ['--resume', input.conversation.forkOf, '--fork-session'] : []),
     conversationFlag(input.conversation), input.conversation.harnessSessionId,
     '--settings', files.settings,
     ...(input.coworkTools === 'flags' ? ['--mcp-config', files.mcpConfig] : []),
     ...(input.coworkTools === 'flags' && !input.pluginDisabled ? ['--plugin-dir', files.pluginDir] : []),
-    ...(input.sendGateHolds ? [] : ['--disallowedTools', SEND_TOOLS.join(',')]),
+    ...(denied.length > 0 ? ['--disallowedTools', ...denied] : []),
     '--append-system-prompt-file', files.memory,
   ];
   if (input.model !== null) args.push('--model', input.model);
@@ -190,7 +204,7 @@ export function buildClaudeSessionArgs(input: ClaudeSessionArgsInput): ClaudeArg
 }
 
 export function buildClaudeArgs(input: ClaudeArgsInput): ClaudeArgsResult {
-  const session: ClaudeSessionArgsInput = { ...input, conversation: { kind: 'new', harnessSessionId: input.harnessSessionId } };
+  const session: ClaudeSessionArgsInput = { ...input, conversation: { kind: 'new', harnessSessionId: input.harnessSessionId, forkOf: input.forkOf } };
   const files = launchFiles(session);
   if (isRefusedStartLine(input.startLine)) return { ok: false, refused: 'start_line' };
   const result = sessionArgs(session, files);

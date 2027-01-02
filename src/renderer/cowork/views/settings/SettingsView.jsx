@@ -28,7 +28,6 @@ import { useAccountUser } from '../../hooks/useAccountUser';
 import { useConsoleLink } from '../../hooks/useConsoleLink';
 import { useOrgMode } from '../../../lib/orgMode';
 import { isElectron } from '../../../platform/host';
-import ChannelsView from '../ChannelsView';
 import UpdatesSection from './UpdatesSection';
 import BackendSection from './BackendSection';
 import AccountSection from './AccountSection';
@@ -38,7 +37,11 @@ import CodingAgentSettingsSection from './CodingAgentSettingsSection';
 import OrgBrandingFields from './OrgBrandingFields';
 import BrowserSettingsSection from './BrowserSettingsSection';
 import DecisionModelSettingsGroup from './DecisionModelSettingsGroup';
+import WebSearchSettingsGroup, { webSearchSettingsShown } from './WebSearchSettingsGroup';
 import VoiceSettingsSection from './VoiceSettingsSection';
+import VideoModelSettings from './VideoModelSettings';
+import AudioSettings from './AudioSettings';
+import Collapsible from '../../components/ui/Collapsible';
 import ComputerSettingsSection, { ComputerHelperNotBuilt } from './ComputerSettingsSection';
 import { llmViaMindsHub } from '../../lib/voice/voicePrefs';
 import ComputersSettingsSection from './ComputersSettingsSection';
@@ -916,7 +919,6 @@ export default function SettingsView({
   factoryKindsEntry = null,
   factoryModels,
   factoryModelMeta,
-  onOpenFactorySkills,
   onOpenFactoryProject,
   /* The Factory Inbox, whose open "changed outside Cowork" cards on the
      standards show under their rows in Factory → Standards and learning.
@@ -1030,6 +1032,8 @@ export default function SettingsView({
   const asksAdmin = asksAdminForFunds(hubUsage);
   const [saved, setSaved] = useState(false);
   const [saveError, setSaveError] = useState(null);
+  // A save the server refused over the web search URL: shown under the field (WebSearchSettingsGroup).
+  const [webSearchUrlError, setWebSearchUrlError] = useState(null);
   const [validation, setValidation] = useState(null);
   const [testing, setTesting] = useState(false);
   const [tested, setTested] = useState(false);
@@ -1055,7 +1059,9 @@ export default function SettingsView({
   // Per-role "refetching model list on dropdown open" flag — drives the
   // trigger's spinner so a still-open dropdown showing possibly-stale
   // locked/unlocked state doesn't read as done loading.
-  const [modelRefreshing, setModelRefreshing] = useState({ planning: false, coding: false, router: false, codingAgent: false, image: false });
+  const [modelRefreshing, setModelRefreshing] = useState({ planning: false, coding: false, router: false, codingAgent: false, image: false, video: false, music: false });
+  // Settings → Agent's Show more: the image, video, music, voice-over and decision models (ENG-6108).
+  const [moreModels, setMoreModels] = useState(false);
   // Start by distrusting a persisted provider failure. The mount-time check
   // below decides whether it is still real before failure UI is shown. A deployment
   // with testing disabled keeps the stored result without running connectivity tests.
@@ -1467,6 +1473,7 @@ export default function SettingsView({
     setTesting(true);
     resetTested();
     setSaveError(null);
+    setWebSearchUrlError(null);
     let result;
     try {
       result = await onSave(patch);
@@ -1480,6 +1487,12 @@ export default function SettingsView({
       }
     } catch (err) {
       setSaveError(err.message || t('footer.errors.saveFailed'));
+      // The server refuses a web search URL it can't use (not a web address,
+      // or an agent too old for a custom endpoint) with a 400 naming it.
+      const sentUrl = typeof patch.webSearchBaseUrl === 'string' ? patch.webSearchBaseUrl.trim() : '';
+      if (err?.status === 400 && sentUrl && /web search/i.test(err?.message || '')) {
+        setWebSearchUrlError({ url: sentUrl, message: err.message });
+      }
       setSaved(false);
       setTesting(false);
       return;
@@ -2222,10 +2235,77 @@ export default function SettingsView({
                     {showRouterRoleRow(settings.routing, settings.gate)
                       && RoleRow({ role: 'router', label: t('agent.roles.router') })}
                     {RoleRow({ role: 'coding', label: t('agent.roles.coding') })}
+                    {/* The main models stay in view; the rest wait under Show
+                        more (ENG-6108). Zero data retention keeps generated
+                        images, video and audio off, so their rows go, with
+                        one line saying why. */}
+                    <Collapsible
+                      open={moreModels}
+                      onOpenChange={setMoreModels}
+                      title={moreModels ? t('agent.showLess') : t('agent.showMore')}
+                    >
+                    {jevZdrOff ? (
+                      <p className="m-0 px-1 pb-2 text-sm text-ink-3" role="note">{t('agent.zdrGenerationOff')}</p>
+                    ) : (<>
                     {ImageModelRow()}
+                    {/* The model video generation runs on (ENG-6075).
+                        Personal, as the image model is: an org member sets
+                        their own. */}
+                    <VideoModelSettings
+                      settings={settings}
+                      setSetting={setSetting}
+                      orgMode={orgMode}
+                      mindsConnected={mindsConnected}
+                      orgReadOnly={orgReadOnly}
+                      onOpenChange={(isOpen) => refreshModelsOnOpen('video', isOpen)}
+                      loading={modelRefreshing.video}
+                      lockedHint={(model) => {
+                        const modelEnabled = settings.modelEnabled || {};
+                        if (!model || !isModelLocked(modelEnabled, model)) return null;
+                        return (
+                          <UnavailableModelHint
+                            label={displayModelLabel(model, settings.modelLabels || {})}
+                            restricted={isModelRestricted(modelEnabled, settings.modelDisabledReasons, model)}
+                            zdr={isModelZdrRestricted(modelEnabled, settings.modelDisabledReasons, model)}
+                            budgetReached={isModelBudgetReached(modelEnabled, settings.modelDisabledReasons, model)}
+                            windowLocked={(settings.modelDisabledReasons || {})[model] === WINDOW_ALLOWANCE_EXHAUSTED_REASON}
+                            tierLocked={isModelNotInTier(modelEnabled, settings.modelDisabledReasons, model)}
+                            isBillingOwner={isBillingOwner}
+                            asksAdmin={asksAdmin}
+                          />
+                        );
+                      }}
+                    />
+                    {/* Music and the default voice-over voice (ENG-6108). */}
+                    <AudioSettings
+                      settings={settings}
+                      setSetting={setSetting}
+                      orgReadOnly={orgReadOnly}
+                      onOpenChange={(isOpen) => refreshModelsOnOpen('music', isOpen)}
+                      loading={modelRefreshing.music}
+                      lockedHint={(model) => {
+                        const modelEnabled = settings.modelEnabled || {};
+                        if (!model || !isModelLocked(modelEnabled, model)) return null;
+                        return (
+                          <UnavailableModelHint
+                            label={displayModelLabel(model, settings.modelLabels || {})}
+                            restricted={isModelRestricted(modelEnabled, settings.modelDisabledReasons, model)}
+                            zdr={isModelZdrRestricted(modelEnabled, settings.modelDisabledReasons, model)}
+                            budgetReached={isModelBudgetReached(modelEnabled, settings.modelDisabledReasons, model)}
+                            windowLocked={(settings.modelDisabledReasons || {})[model] === WINDOW_ALLOWANCE_EXHAUSTED_REASON}
+                            tierLocked={isModelNotInTier(modelEnabled, settings.modelDisabledReasons, model)}
+                            isBillingOwner={isBillingOwner}
+                            asksAdmin={asksAdmin}
+                          />
+                        );
+                      }}
+                    />
+                    </>)}
                     {/* The decision model: Jev when signed in to MindsHub for
                         inference, else the organization's own endpoint, for
-                        whoever may set it (routing.canSetDecisionModel). */}
+                        whoever may set it (routing.canSetDecisionModel). It
+                        stays under zero data retention: an org's own
+                        endpoint is still its to set. */}
                     <OrgReadOnly locked={orgReadOnly} note={false}>
                       <DecisionModelSettingsGroup
                         embedded
@@ -2236,6 +2316,7 @@ export default function SettingsView({
                         readOnly={orgReadOnly}
                       />
                     </OrgReadOnly>
+                    </Collapsible>
                   </>
                 );
               })()}
@@ -2248,6 +2329,22 @@ export default function SettingsView({
             </div>
           )}
         </div>
+
+        {/* Where the agent searches the web off MindsHub; on MindsHub it is
+            included. Only on a server that has the settings and can apply
+            them (webSearchSettingsShown). */}
+        {webSearchSettingsShown(settings) && (
+          <OrgReadOnly locked={orgReadOnly} note={false}>
+            <WebSearchSettingsGroup
+              settings={settings}
+              setSetting={setSetting}
+              agentLabel={agentLabel || 'Anton'}
+              mindsConnected={mindsConnected}
+              readOnly={orgReadOnly}
+              urlError={webSearchUrlError}
+            />
+          </OrgReadOnly>
+        )}
 
         <SettingsGroup title={t('memory.title')}>
           {/* Saved as soon as it changes, as Standards and learning saves the
@@ -2619,10 +2716,11 @@ export default function SettingsView({
 
   const renderFactoryKindsSection = () => (
     <SettingsSectionPanel>
-      <FactoryKindsPane key={JSON.stringify([factoryAccountKey, factoryKindsEntry?.projectId, factoryKindsEntry?.focusKind])}
+      <FactoryKindsPane key={JSON.stringify([factoryAccountKey, factoryKindsEntry?.projectId, factoryKindsEntry?.focusKind, factoryKindsEntry?.focusPart])}
         projects={factoryProjects.filter(project => project.id && canRunProject(project))
-          .map(project => ({ id: project.id, name: projectLabel(project) }))}
-        initialProjectId={factoryKindsEntry?.projectId} initialFocusKind={factoryKindsEntry?.focusKind} onOpenSkills={onOpenFactorySkills}
+          .map(project => ({ id: project.id, name: projectLabel(project), slug: project.name }))}
+        initialProjectId={factoryKindsEntry?.projectId} initialFocusKind={factoryKindsEntry?.focusKind}
+        initialFocusPart={factoryKindsEntry?.focusPart}
         models={factoryModels} modelMeta={factoryModelMeta} />
     </SettingsSectionPanel>
   );
@@ -3102,12 +3200,6 @@ export default function SettingsView({
     </SettingsSectionPanel>
   );
 
-  const renderChannelsSection = () => (
-    <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
-      <ChannelsView />
-    </div>
-  );
-
   const renderUpdatesSection = () => (
     <UpdatesSection
       footer={renderSaveFooter()}
@@ -3177,7 +3269,6 @@ export default function SettingsView({
       factoryRecords: renderFactoryRecordsSection,
       appearance: renderAppearanceSection,
       branding: renderBrandingSection,
-      channels: renderChannelsSection,
       updates: renderUpdatesSection,
       backend: renderBackendSection,
       usage: renderUsageSection,
@@ -3276,7 +3367,6 @@ export default function SettingsView({
       {effectiveSection === 'appearance' && renderAppearanceSection()}
       {effectiveSection === 'branding' && renderBrandingSection()}
       {effectiveSection === 'desktop' && renderDesktopSection()}
-      {effectiveSection === 'channels' && renderChannelsSection()}
       {effectiveSection === 'updates' && renderUpdatesSection()}
       {effectiveSection === 'backend' && renderBackendSection()}
       {effectiveSection === 'usage' && renderUsageSection()}

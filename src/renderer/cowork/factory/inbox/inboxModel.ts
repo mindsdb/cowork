@@ -15,6 +15,7 @@ import {
   type NextStagePick, type SentBack, type SignOffThen,
   type LinearChange, type LinearTicketDraft, type LinearWrite, type PermissionGrant, type WorkItemChange, type WorkItemPriority,
 } from '../asks/types';
+import { reopensOnRepositories } from '../asks/cardOpenings';
 import { NO_RULE_ITEMS, addRuleItems, ruleItemTotal, type RuleItemCounts } from '../asks/ruleItemCounts';
 import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
 import {
@@ -23,6 +24,7 @@ import {
   WORK_ITEM_CHANGE_OUTCOMES, WORK_ITEM_CHANGE_REFUSALS, WORK_KINDS, type AgentLatestPage, type AnsweredPick, type FlowAgent,
   type ClaudeTrustWaitFolder, type CloseHandoff, type DeniedDraftPr, type FactoryStateInclude, type InboxNewLineCode, type InboxNewLineParams, type PlanRestart, type ProposalLaunchMode, type SessionState, type StartSignOff,
   type WorkItemSuggestion, type WorkKind,
+  type SubSessionLink,
 } from '../../../../shared/factory-contract';
 import type { StartAgainRow } from '../../../../shared/factory-launch';
 import type { StartLineHeads } from '../../../../shared/factory-start-line';
@@ -30,6 +32,7 @@ import { isCoordinatorRequest, isRemindedLater } from '../../../../shared/factor
 import { workItemAgents } from '../../../../shared/factory-worktree';
 import { diagnostic } from '../../../../shared/diagnostics';
 import type { WorkItem, WorkItemRepository } from '../workItems';
+import { NO_HANDOFF_STARTS, type HandoffStart, type HandoffStarts } from '../start/handoffStart';
 import { progressOf, type ProgressLine } from './progress';
 import { parseSuggestion } from '../start/coordinatorSuggestion';
 import type { SuggestedPick } from '../start/suggestedPick';
@@ -165,6 +168,11 @@ export interface InboxAgent {
   name: string;
   harness: AgentHarness | null;
   flow_agent: string;
+  /* The agent a sub-session was started from, and its place under it
+     (SessionRow.sub_session). Absent for every other agent. */
+  sub_session?: SubSessionLink;
+  /* Absent until the sub-session reported or was asked to. */
+  sub_session_report?: SubSessionReport;
   stage_steps?: readonly StageStepDefinition[];
   /* The ids of the declared stops the user approved in this session and in
      the attempts it continues (SnapshotSessionRow.approved_stops). Absent
@@ -392,13 +400,35 @@ export function isOpenSlotChange(ask: FactoryAsk): ask is FactoryAsk & { memory_
    other than `needs_you` itself. */
 export const TERMINAL_PROMPTS: ReadonlySet<LineCode> = new Set(['waiting_on_trust', 'waiting_on_setup', 'waiting_on_approval']);
 
+/* A session of a work item, with its own open asks of the kinds in
+   BLOCKING_ASK_KINDS, oldest first. */
+export interface EntrySession {
+  agent: InboxAgent;
+  asks: FactoryAsk[];
+}
+
+/* Whether the session needs the user now: an ask of its own, or a prompt in
+   its terminal. */
+export function sessionAsks({ agent, asks }: EntrySession): boolean {
+  return asks.length > 0 || agent.group === 'needs_you';
+}
+
+/* Every open blocking ask on the work item, its sessions' included. */
+export function everyAsk(entry: Pick<InboxEntry, 'asks' | 'sessions'>): FactoryAsk[] {
+  return [...entry.asks, ...entry.sessions.flatMap(session => session.asks)];
+}
+
 export interface InboxEntry {
   item: InboxWorkItem;
   standing: EntryStanding;
-  /* Its open asks of the kinds in BLOCKING_ASK_KINDS, oldest first. */
+  /* Its open asks of the kinds in BLOCKING_ASK_KINDS, oldest first, less its
+     sessions' own (`sessions`): a session runs beside the stages, so its ask
+     never moves the work item or shows on its stage row. */
   asks: FactoryAsk[];
   /* Every agent on it, in the order they joined. */
   agents: InboxAgent[];
+  /* The sessions people started from its agents' work, in the same order. */
+  sessions: EntrySession[];
   /* While it is done or dropped, its agents that still run and keep it
      under In progress (retainedAgents), less any the window is stopping. */
   retained: InboxAgent[];
@@ -419,6 +449,10 @@ export interface InboxEntry {
   prompt: InboxAgent | null;
   /* The bar and the label's agent, step and parts count. */
   progress: ProgressLine;
+  /* The start of its next agent that runs in this window, or that ended
+     without the agent, which the standing and the progress already count.
+     The item and the asks stay as the snapshot has them. */
+  start?: HandoffStart;
   /* Set while the entry is New: something changed since the user last
      opened it (the snapshot's `unread`). */
   newLine: NewLine | null;
@@ -705,7 +739,7 @@ function optionalStamp(value: unknown): string | null {
   return value === undefined || value === null ? null : stamp(value);
 }
 
-function texts(value: unknown): string[] {
+export function texts(value: unknown): string[] {
   return list(value).map(item => {
     if (typeof item !== 'string') throw new MalformedBody();
     return item;
@@ -791,6 +825,8 @@ function agent(value: unknown): InboxAgent {
       return { id: text(step.id), label: step.label === null ? null : text(step.label), kind: oneOf(['work', 'stop'] as const, step.kind) };
     }) }),
     ...(row.approved_stops != null && { approved_stops: texts(row.approved_stops) }),
+    ...(row.sub_session != null && { sub_session: subSessionLink(row.sub_session) }),
+    ...(row.sub_session_report != null && { sub_session_report: subSessionReport(row.sub_session_report) }),
     flow_agent: typeof row.flow_agent === 'string' ? row.flow_agent : '',
     pick: pick && { ...pick, launch_mode: known(PROPOSAL_LAUNCH_MODES, optionalText(pick.launch_mode)) } as AgentPick,
     runs_on: row.runs_on ? record(row.runs_on) as AgentPick : null,
@@ -826,6 +862,35 @@ function agent(value: unknown): InboxAgent {
   };
 }
 
+/* Mirrors SubSessionReport in cowork-server's cowork/factory/session_state.py. */
+export interface SubSessionReport {
+  /* The latest press of Report to {agent}; null when it only reported by itself. */
+  asked_at: string | null;
+  /* The parent's Messages, or, once the parent ended, the sub-session's own
+     section of the findings page. */
+  to: 'parent' | 'findings';
+  /* When its latest report arrived. A press clears it. */
+  arrived_at: string | null;
+}
+
+function subSessionReport(value: unknown): SubSessionReport {
+  const row = record(value);
+  return { asked_at: optionalStamp(row.asked_at), to: oneOf(['parent', 'findings'] as const, row.to), arrived_at: optionalStamp(row.arrived_at) };
+}
+
+/* The agents a sub-session's tree starts under. */
+export const SUB_SESSION_ROOTS = FLOW_AGENTS.filter((agent): agent is SubSessionLink['root_agent'] => agent !== 'coordinator' && agent !== 'sub_session');
+
+function subSessionLink(value: unknown): SubSessionLink {
+  const row = record(value);
+  const numbers = list(row.numbers).map(count);
+  if (numbers.length === 0 || numbers.includes(0)) throw new MalformedBody();
+  return {
+    parent_session_id: text(row.parent_session_id), root_agent: oneOf(SUB_SESSION_ROOTS, row.root_agent), numbers,
+    fork_of: optionalText(row.fork_of), may_write: boolean(row.may_write),
+  };
+}
+
 function flowAgent(value: unknown): FlowAgent | undefined {
   return known(FLOW_AGENTS, optionalText(value)) ?? undefined;
 }
@@ -843,14 +908,14 @@ function newLineParams(value: unknown): InboxNewLineParams {
   const other = flowAgent(row.other_agent);
   if (named) params.agent = named;
   if (other) params.other_agent = other;
-  for (const key of ['target', 'repo', 'summary', 'part', 'step', 'folder', 'inside'] as const) {
+  for (const key of ['target', 'repo', 'summary', 'part', 'step', 'folder', 'inside', 'stopped_by'] as const) {
     const words = optionalText(row[key]);
     if (words !== null) params[key] = words;
   }
-  const prNumber = optionalCount(row.number);
-  if (prNumber !== undefined) params.number = prNumber;
-  const held = optionalCount(row.count);
-  if (held !== undefined) params.count = held;
+  for (const key of ['number', 'count', 'agent_number', 'other_agent_number'] as const) {
+    const amount = optionalCount(row[key]);
+    if (amount !== undefined) params[key] = amount;
+  }
   if (row.checks !== undefined && row.checks !== null) params.checks = texts(row.checks);
   return params;
 }
@@ -1314,7 +1379,9 @@ function nextStagePick(value: unknown): NextStagePick | null {
   if (!isOneOf(START_HARNESSES, harness)) return null;
   if (launchMode !== null && !isOneOf(PROPOSAL_LAUNCH_MODES, launchMode)) return null;
   if ((model !== null && typeof model !== 'string') || (effort !== null && typeof effort !== 'string') || typeof ultracode !== 'boolean') return null;
-  return { harness, launch_mode: launchMode, model, effort, ultracode };
+  const alias = (value as Record<string, unknown>).model_alias;
+  if (alias != null && typeof alias !== 'string') return null;
+  return { harness, launch_mode: launchMode, model, effort, ultracode, ...(alias != null && { model_alias: alias }) };
 }
 
 /* A sign-off's kept suggestion this build can't read reads as none, so
@@ -1346,6 +1413,20 @@ function answeredPick(value: unknown): AnsweredPick {
   };
 }
 
+/* A session whose start failed gives its number back (_next_number in
+   cowork-server's cowork/factory/sub_sessions.py). Its row says that it
+   failed until another start takes the number, whose row then stands for
+   both. */
+function withoutRetriedStarts(sessions: InboxAgent[]): InboxAgent[] {
+  const launched = (row: InboxAgent) => row.launched_at ? Date.parse(row.launched_at) : 0;
+  return sessions.filter(row => {
+    if (!row.sub_session || row.state !== 'failed' || row.conversation_count > 0) return true;
+    const number = row.sub_session.numbers.at(-1);
+    return !sessions.some(other => other.work_item_id === row.work_item_id && other.sub_session?.numbers.at(-1) === number
+      && launched(other) > launched(row));
+  });
+}
+
 /**
  * The parts of a snapshot body the Inbox and the Agents list read, from the
  * window's one read. A sidecar from before `work_items`, `unread`,
@@ -1363,7 +1444,7 @@ export function parseInboxSnapshot(body: unknown): InboxSnapshot {
     recent_restarted_asks: snapshot.recent_restarted_asks === undefined ? [] : list(snapshot.recent_restarted_asks).map(ask),
     recent_rule_saves: snapshot.recent_rule_saves === undefined ? [] : list(snapshot.recent_rule_saves).map(ask),
     recent_change_cards: snapshot.recent_change_cards === undefined ? [] : list(snapshot.recent_change_cards).map(changeCardAsk),
-    sessions: snapshot.sessions === undefined ? [] : list(snapshot.sessions).map(agent),
+    sessions: snapshot.sessions === undefined ? [] : withoutRetriedStarts(list(snapshot.sessions).map(agent)),
     work_items: snapshot.work_items === undefined ? [] : list(snapshot.work_items).map(workItem),
     unread: snapshot.unread === undefined ? [] : list(snapshot.unread).map(unread),
     session_costs: snapshot.session_costs === undefined ? [] : list(snapshot.session_costs).map(sessionCost),
@@ -1592,6 +1673,9 @@ export function agentPageAsks(asks: readonly FactoryAsk[], scope: AgentPageScope
   const own = asks.filter(ask => {
     if (ask.project_id !== projectId || ask.work_item_id !== workItemId || ask.session_id !== sessionId) return false;
     if (isPageQuestion(ask)) return true;
+    /* A hand-off that a change of the work item's repositories closed opens
+       again at once, and its card stays between the two. */
+    if (reopensOnRepositories(ask, asks)) return Boolean(ask.handoff);
     /* The Sign-off step can focus a hook's open sign-off even when it
        has a summary and no hand-off controls. */
     return ask.state === 'open' && (ask.kind === 'sign_off' || ask.kind === 'skill_stop' || ask.handoff || (hostedClaude && isAgentQuestion(ask))
@@ -1625,7 +1709,8 @@ export function outsideEditBelongsTo(change: OpenMemoryChange, item: Pick<InboxW
  * agent belongs to no work item, such as a Code mode task's, makes no entry.
  * A work item stands in Needs you while it has an open blocking ask, or an
  * agent in the needs-you group, such as one at a trust prompt in its
- * terminal, even while another of its agents works.
+ * terminal, even while another of its agents works. A session's own ask or
+ * wait doesn't count (InboxEntry.sessions), and its work item stays In progress.
  *
  * ⌘K search's Needs you filter keeps the same rule as SQL, in `_work_items`
  * in cowork-server's cowork/factory/search.py. Change both together.
@@ -1635,8 +1720,9 @@ export function outsideEditBelongsTo(change: OpenMemoryChange, item: Pick<InboxW
 /* `stopping` names the launches (stopKey) whose Stop the window has asked
    for at a Close or Drop (useFactoryInbox): none of them keeps its work item
    under In progress, so the item moves on the click, as it will once they
-   end. */
-export function buildEntries(snapshot: InboxSnapshot, now = Date.now(), stopping: ReadonlySet<string> = NO_SESSIONS): InboxEntry[] {
+   end. `starts` are this window's starts of next agents. */
+export function buildEntries(snapshot: InboxSnapshot, now = Date.now(), stopping: ReadonlySet<string> = NO_SESSIONS,
+  starts: HandoffStarts = NO_HANDOFF_STARTS): InboxEntry[] {
   const newLines = new Map(snapshot.unread.map(row => [row.entry_key, { code: row.unread_reason, params: row.unread_params }]));
   const agentsById = new Map(snapshot.sessions.map(a => [a.session_id, a]));
   const agentsByItem = new Map<string, InboxAgent[]>();
@@ -1664,30 +1750,51 @@ export function buildEntries(snapshot: InboxSnapshot, now = Date.now(), stopping
     else asksByItem.set(itemId, [open]);
   }
   return snapshot.work_items.map(item => {
-    const asks = (asksByItem.get(item.id) ?? []).sort(compareAsks);
     const agents = workItemAgents(item, agentsById, agentsByItem.get(item.id) ?? []);
+    const open = (asksByItem.get(item.id) ?? []).sort(compareAsks);
+    const sessions = agents.filter(agent => agent.flow_agent === 'sub_session')
+      .map((agent): EntrySession => ({ agent, asks: open.filter(ask => ask.session_id === agent.session_id) }));
+    const ofSessions = new Set(sessions.flatMap(session => session.asks));
+    const asks = open.filter(ask => !ofSessions.has(ask));
+    const start = isOpenWorkItem(item) ? starts.get(item.id) : undefined;
+    const answered = answeredByStart(start, asks);
+    const openAsks = asks.filter(ask => !answered.includes(ask));
     /* An agent in the needs-you group is busy (agentBusy); a stopped one never waits. */
-    const waiting = agents.filter(a => a.group === 'needs_you');
+    const waiting = agents.filter(a => a.group === 'needs_you' && a.flow_agent !== 'sub_session' && !answered.some(ask => ask.session_id === a.session_id));
     const retained = retainedAgents({ item, agents }).filter(agent => !stopping.has(stopKey(agent.session_id, agent.launch_seq)));
     const standing = retained.length
-      ? 'in_progress' : workItemStanding(item, asks.length > 0 || waiting.length > 0, agents.some(agentBusy) || item.handoff_under_way);
+      ? 'in_progress' : workItemStanding(item, openAsks.length > 0 || waiting.length > 0,
+        agents.some(agentBusy) || item.handoff_under_way || start?.end === null);
     /* An agent with an open ask here waits through that ask, so only the
        other agents' waits compete with the oldest ask. */
-    const asking = new Set(asks.map(open => open.session_id));
-    const wait = standing === 'needs_you' ? firstWait(asks, waiting.filter(a => !asking.has(a.session_id))) : null;
+    const asking = new Set(openAsks.map(open => open.session_id));
+    const wait = standing === 'needs_you' ? firstWait(openAsks, waiting.filter(a => !asking.has(a.session_id))) : null;
     /* The line names a prompt only while no ask's heading takes its place,
        and only one the Agents list words: an agent that waits on another work
        item's ask names nothing here. */
-    const prompt = standing === 'needs_you' && asks.length === 0
+    const prompt = standing === 'needs_you' && openAsks.length === 0
       ? longestWaiting(waiting.filter(a => a.line_code !== null && TERMINAL_PROMPTS.has(a.line_code))) ?? null : null;
     return {
-      item, standing, asks, agents, retained, since: sinceOf(standing, item, agents, wait), wait, prompt,
+      item, standing, asks, agents, sessions, retained, since: standing === 'in_progress' && start?.end === null ? start.since : sinceOf(standing, item, agents, wait), wait, prompt,
       hasOutsideEdit: outsideEdits.some(change => outsideEditBelongsTo(change, item)) && SIDE_BAR_GROUPS.includes(standing as SideBarGroup),
-      progress: progressOf({ item, asks, agents }), reviewCounts: ruleCounts.get(item.id) ?? NO_RULE_ITEMS,
+      progress: progressOf({ item, asks: openAsks, agents }, start), reviewCounts: ruleCounts.get(item.id) ?? NO_RULE_ITEMS,
       newLine: newLines.get(item.id) ?? null,
       remindedUntil: isRemindedLater(item, now) ? item.snoozed_until : null,
+      ...(start && { start }),
     };
   });
+}
+
+/* The asks that the click behind a running start answers, which wait on
+   nobody while it runs. */
+function answeredByStart(start: HandoffStart | undefined, asks: readonly FactoryAsk[]): readonly FactoryAsk[] {
+  return start?.end === null ? asks.filter(open => start.answers.includes(open.ask_id)) : [];
+}
+
+/** The entry's open blocking asks that wait on the person. */
+export function waitingAsks({ asks, start }: Pick<InboxEntry, 'asks' | 'start'>): readonly FactoryAsk[] {
+  const answered = answeredByStart(start, asks);
+  return asks.filter(open => !answered.includes(open));
 }
 
 /* Urgent (1), High, Medium, Low, then No priority (0). */
@@ -1776,7 +1883,7 @@ export function inWorkItemsTab(entry: InboxEntry, tab: WorkItemsTab): boolean {
 export function entrySignature(entry: InboxEntry): string {
   const { item } = entry;
   return JSON.stringify([entry.standing, entry.since, entry.asks.length, entry.retained.length, entry.reviewCounts, entry.hasOutsideEdit, item.title, item.priority, item.due,
-    item.work_kind, item.changed_seq, entry.asks.at(0)?.ask_id ?? null, entry.prompt?.line_code ?? null, entry.newLine, entry.remindedUntil]);
+    item.work_kind, item.changed_seq, entry.sessions.map(({ agent, asks }) => [agent.session_id, agent.group, asks.length]), entry.asks.at(0)?.ask_id ?? null, entry.prompt?.line_code ?? null, entry.newLine, entry.remindedUntil]);
 }
 
 /* Held rows keep their place, group and time, and take each work item's

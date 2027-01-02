@@ -477,7 +477,14 @@ describe('LaunchRefusalNote', () => {
     expect(screen.queryByRole('button')).toBeNull();
   });
 
-  it.each(['not_main_frame', 'launch_running', 'go_unanswered', 'sidecar_outdated'] as const)('says why a launch with %s started nothing', (code) => {
+  it('says that the agent already starts as a plain line, since nothing failed', () => {
+    render(<LaunchRefusalNote agent="Build" harness="claude_code" refusal={{ code: 'launch_running' }} onRetry={vi.fn()} />);
+    expect(screen.getByRole('status')).toHaveTextContent('Build is already starting.');
+    expect(screen.queryByText('Build didn’t start')).toBeNull();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it.each(['not_main_frame', 'go_unanswered', 'sidecar_outdated'] as const)('says why a launch with %s started nothing', (code) => {
     render(<LaunchRefusalNote agent="Build" harness="claude_code" refusal={{ code }} />);
     expect(screen.getByRole('alert').textContent).not.toMatch(/launch\.(checks|refusals|failed)\.|\{\w+\}/);
   });
@@ -501,7 +508,7 @@ describe('refusalFailsStart', () => {
     ];
     const holds: LaunchRefusal[] = [
       { code: 'checks', checks: [] }, { code: 'spawn_checks', checks: [] }, { code: 'row_pending', sessionId: 's1' },
-      { code: 'branch_refused', refusal: { error: 'ask_changed' } }, { code: 'worktree_busy' },
+      { code: 'branch_refused', refusal: { error: 'ask_changed' } }, { code: 'worktree_busy' }, { code: 'launch_running' },
     ];
     expect(fails.map(refusalFailsStart)).toEqual(fails.map(() => true));
     expect(holds.map(refusalFailsStart)).toEqual(holds.map(() => false));

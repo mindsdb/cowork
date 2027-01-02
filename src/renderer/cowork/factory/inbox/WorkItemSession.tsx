@@ -44,6 +44,7 @@ import { agentFolderLine, openFactoryAgentPage, openFactoryAgentTerminal, restar
 import { EngineAgentChat, EngineAgentRecordsDeleted } from '../agent/EngineAgentChat';
 import { HostedAgentChat } from '../agent/HostedAgentChat';
 import { HostedAgentComposer } from '../agent/HostedAgentComposer';
+import { ChatSelection } from '../subSessions/ChatSelection';
 import { HostedAgentLine, TrustStep, WaitingRestart } from '../agent/HostedAgentTerminal';
 import { useKeptTerminal } from '../agent/keptTerminals';
 import { agentExit } from '../agent/agentExit';
@@ -254,7 +255,9 @@ function SessionWindow({ item, agent, view, launching, canResume = false, active
     {!opening && <SessionInfoLine agent={agent} hosted={hosted} branch={item.branch} models={models} catalog={catalog} modelMeta={modelMeta} />}
     <div className="factory-wi-session__window" data-view={shown} data-starting={opening || undefined}>
       {hostedHarness && <div className="factory-wi-session__pane factory-wi-session__terminal" hidden={shown !== 'terminal'}>{terminal}</div>}
-      <div className="factory-wi-session__pane factory-wi-session__chat" hidden={shown !== 'chat'}>{chat}</div>
+      <div className="factory-wi-session__pane factory-wi-session__chat" hidden={shown !== 'chat'}>
+        <ChatSelection sessionId={sessionId} agentName={title} active={chatShows}>{chat}</ChatSelection>
+      </div>
     </div>
     {/* The Cowork parts a terminal needs, under its box, never over it. The
         queue comes first, so no other part pushes a held item's reason under

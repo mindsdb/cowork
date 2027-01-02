@@ -185,6 +185,7 @@
     "needsYouFor": "対応が必要 · {time}",
     "inProgressFor": "進行中 · {time}",
     "todo": "ToDo",
+    "todoDraft": "下書き",
     "done": "完了",
     "markedDone": "完了 · 完了にしました",
     "dropped": "破棄",
@@ -267,18 +268,19 @@
     "debug": "デバッグ",
     "answer": "回答",
     "pr_review": "PRレビュー",
-    "coordinator": "コーディネーター"
+    "coordinator": "コーディネーター",
+    "sub_session": "セッション",
+    "sub_session_numbered": "セッション {number}"
   },
   "steps": {
-    "draft": "下書き",
-    "ticket_draft": "チケットの下書き",
+    "draft": "調査",
+    "ticket_draft": "プランを作成",
     "sign_off": "最終承認",
     "create_ticket": "チケットを作成",
     "plan": "実装プラン",
     "code": "コード",
     "fix_plan": "修正プラン",
     "push_fixes": "修正をプッシュ",
-    "ask_for_reviews": "レビューを依頼",
     "reproduce": "再現",
     "find_cause": "原因を特定",
     "plan_fix": "修正プラン",
@@ -560,7 +562,6 @@
       }
     },
     "description": {
-      "addedBy": "{agent}、{time}:",
       "none": "説明はまだありません。"
     },
     "controls": {
@@ -570,7 +571,6 @@
     },
     "deniedDraft": {
       "title": "下書き PR を拒否しました。変更はプッシュされていません。",
-      "revise": "メモを添えて差し戻す",
       "review": "PR なしでレビュー",
       "local": "PR を作成せずにローカルの変更をレビューします。",
       "changed": "下書き PR のリクエストが変更されました。最新のリクエストを確認してください。"
@@ -625,7 +625,7 @@
       "pick": "プロジェクト設定で選択"
     },
     "mode": {
-      "autoNote": "自動が回答するのは今後開かれるものだけで、MindsHub でのみ動作します。自分のサインインやキーでは、受信トレイに届いたものは引き続きあなたの対応が必要です。どのサインインでも、今後起動する Claude Code エージェントは Claude Code の auto モードで動作し、判断できる質問はこのモードが判断します。Linear、GitHub、push は引き続きあなたの対応が必要です。次のエージェントを自動で起動するには、提案と作業の種類の行の両方で MindsHub の実行環境が選ばれている必要があります。その行が使えない場合は既定の設定が適用されます。MindsHub で動作中のエージェントについては、引き続きプランの承認、作業の確認、推奨された選択肢での質問への回答ができます。"
+      "autoNote": "自動が回答するのは今後開かれるものだけで、MindsHub でのみ動作します。自分のサインインやキーでは、受信トレイに届いたものは引き続きあなたの対応が必要です。どのサインインでも、今後起動する Claude Code エージェントは Claude Code の auto モードで動作し、判断できる質問はこのモードが判断します。Linear と GitHub への書き込みと push は引き続きあなたの対応が必要です。次のエージェントを自動で起動するには、提案と作業の種類の行の両方で MindsHub の実行環境が選ばれている必要があります。その行が使えない場合は既定の設定が適用されます。MindsHub で動作中のエージェントについては、引き続きプランの承認、作業の確認、推奨された選択肢での質問への回答ができます。"
     },
     "startCard": {
       "kind": "種類",
@@ -645,7 +645,11 @@
         "fixed": "{agent}がこれらのリポジトリのフォルダをすでに準備しているため、今は変更できません。",
         "failed": "Cowork はリポジトリを保存できませんでした。もう一度お試しください。",
         "noReopen": "カードが新しいリポジトリで開き直されなかったため、何も開始されませんでした。もう一度お試しください。",
-        "addToProject": "リポジトリを追加…"
+        "addToProject": "リポジトリを追加…",
+        "question": "{agent}にはどのリポジトリが必要ですか？",
+        "startOff": "まずこの作業項目のリポジトリを選択してください。選択するまで開始できません。",
+        "signedOffNoBranch": "{agent}は最終承認済みで、Coworkはブランチを作成していません。",
+        "saving": "保存中…"
       },
       "does": {
         "start_work": "「計画」が作業項目を読み、最終承認に向けて計画の下書きを作成します。",
@@ -831,7 +835,9 @@
     },
     "notes_answered": "{agent} がメモに回答しました",
     "reminder_due": "リマインダーの時刻になりました",
+    "stopped_by": "{agent} は {person} によって停止されました",
     "unnamed": {
+      "stoppedBy": "{agent} はチームメンバーによって停止されました",
       "permission": "{agent} が許可を求めています",
       "reachesPeople": "{agent} が他の人への連絡を求めています",
       "findings": "新しい調査結果",

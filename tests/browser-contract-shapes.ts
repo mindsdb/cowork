@@ -51,7 +51,9 @@ export const controlShape = shape(
   },
   // Whether the host watches a hand-over for what it waits for (anton's
   // Control.watching, default false); a host that predates it omits it.
-  { watching: bool },
+  // untouched marks a hand-back made because the page changed while the
+  // person did nothing (anton's Control.untouched, default false).
+  { watching: bool, untouched: bool },
 );
 
 export const sessionInfoShape = shape(

@@ -185,6 +185,7 @@
     "needsYouFor": "Needs you · {time}",
     "inProgressFor": "In progress · {time}",
     "todo": "To-do",
+    "todoDraft": "Draft",
     "done": "Done",
     "markedDone": "Done · marked done",
     "dropped": "Dropped",
@@ -267,18 +268,19 @@
     "debug": "Debug",
     "answer": "Answer",
     "pr_review": "PR review",
-    "coordinator": "Coordinator"
+    "coordinator": "Coordinator",
+    "sub_session": "Session",
+    "sub_session_numbered": "Session {number}"
   },
   "steps": {
-    "draft": "Draft",
-    "ticket_draft": "Ticket draft",
+    "draft": "Research",
+    "ticket_draft": "Write the plan",
     "sign_off": "Sign-off",
     "create_ticket": "Create the ticket",
     "plan": "Build plan",
     "code": "Code",
     "fix_plan": "Fix plan",
     "push_fixes": "Push fixes",
-    "ask_for_reviews": "Ask for reviews",
     "reproduce": "Reproduce",
     "find_cause": "Find the cause",
     "plan_fix": "Fix plan",
@@ -560,7 +562,6 @@
       }
     },
     "description": {
-      "addedBy": "{agent}, {time}:",
       "none": "No description yet."
     },
     "controls": {
@@ -570,7 +571,6 @@
     },
     "deniedDraft": {
       "title": "Draft PR denied. Nothing was pushed.",
-      "revise": "Send back with a note",
       "review": "Review without a PR",
       "local": "Review will check the local changes without a PR.",
       "changed": "This draft PR request changed. Check the latest request."
@@ -625,7 +625,7 @@
       "pick": "Pick one in Project settings"
     },
     "mode": {
-      "autoNote": "Auto answers only what opens from now on, and only on MindsHub. On your own sign-in or key, what reaches the Inbox still needs you. On any sign-in, each Claude Code agent that starts from now on runs in Claude Code’s auto mode, which decides the asks it can. Linear, GitHub and push still need you. Auto starts the next agent only if the proposal and the kind’s row (or the default when that row is unavailable) both select a MindsHub harness. It can still approve plans, sign off, and answer questions with a suggested option for agents running on MindsHub."
+      "autoNote": "Auto answers only what opens from now on, and only on MindsHub. On your own sign-in or key, what reaches the Inbox still needs you. On any sign-in, each Claude Code agent that starts from now on runs in Claude Code’s auto mode, which decides the asks it can. Writes to Linear and GitHub, and pushes, still need you. Auto starts the next agent only if the proposal and the kind’s row (or the default when that row is unavailable) both select a MindsHub harness. It can still approve plans, sign off, and answer questions with a suggested option for agents running on MindsHub."
     },
     "startCard": {
       "kind": "Kind",
@@ -645,7 +645,11 @@
         "fixed": "{agent} is already preparing the folders of these repositories, so they can’t change now.",
         "failed": "Cowork couldn’t save the repositories. Try again.",
         "noReopen": "The card didn’t reopen with the new repositories, so nothing started. Try again.",
-        "addToProject": "Add repository…"
+        "addToProject": "Add repository…",
+        "question": "Which repositories does {agent} need?",
+        "startOff": "Select a repository for this work item first. Start stays off until you do.",
+        "signedOffNoBranch": "{agent} is signed off, and Cowork made no branch.",
+        "saving": "Saving…"
       },
       "does": {
         "start_work": "Plan reads the work item and drafts a plan for your sign-off.",
@@ -831,7 +835,9 @@
     },
     "notes_answered": "{agent} answered your notes",
     "reminder_due": "Your reminder came due",
+    "stopped_by": "{agent} was stopped by {person}",
     "unnamed": {
+      "stoppedBy": "{agent} was stopped by a teammate",
       "permission": "{agent} asks for permission",
       "reachesPeople": "{agent} asks to reach other people",
       "findings": "New finding",

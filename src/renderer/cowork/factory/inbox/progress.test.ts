@@ -77,7 +77,7 @@ describe('the bar', () => {
 
   it('reads all three done once Review is signed off', () => {
     const done = snapshot({
-      work_items: [workItem(1, { flow_step: 'review', agent_step: 'ask_for_reviews', session_ids: ['r1'], done_stage_session: 'r1' })],
+      work_items: [workItem(1, { flow_step: 'review', agent_step: 'sign_off', session_ids: ['r1'], done_stage_session: 'r1' })],
       sessions: [agent('r1', workItemUuid(1), { name: 'Review', flow_agent: 'review', state: 'done', group: 'ended' })],
     });
     expect(states(done)).toEqual(['done', 'done', 'done']);

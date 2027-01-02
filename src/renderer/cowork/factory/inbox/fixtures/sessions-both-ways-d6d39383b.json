@@ -1,0 +1,443 @@
+{
+ "works": {
+  "standing": "in_progress",
+  "progress": {
+   "segments": [
+    {
+     "agent": "start_work",
+     "state": "done"
+    },
+    {
+     "agent": "build",
+     "state": "working"
+    },
+    {
+     "agent": "review",
+     "state": "not_started"
+    }
+   ],
+   "agent": "build",
+   "step": "plan",
+   "parts": null
+  },
+  "waits_on": [],
+  "current": "build",
+  "stages": {
+   "start_work": "done",
+   "build": "working",
+   "review": "not_started"
+  },
+  "row": {
+   "mode": "working",
+   "state": "working",
+   "step": "plan"
+  },
+  "add": [
+   [
+    "next",
+    "review",
+    "off",
+    "sign_off"
+   ],
+   [
+    "again",
+    "build",
+    "build"
+   ]
+  ],
+  "start": null,
+  "sign_off": "build"
+ },
+ "rests": {
+  "standing": "idle",
+  "progress": {
+   "segments": [
+    {
+     "agent": "start_work",
+     "state": "done"
+    },
+    {
+     "agent": "build",
+     "state": "stopped"
+    },
+    {
+     "agent": "review",
+     "state": "not_started"
+    }
+   ],
+   "agent": "build",
+   "step": "plan",
+   "parts": null
+  },
+  "waits_on": [],
+  "current": "build",
+  "stages": {
+   "start_work": "done",
+   "build": "stopped",
+   "review": "not_started"
+  },
+  "row": {
+   "mode": "resting",
+   "state": "stopped",
+   "step": "plan"
+  },
+  "add": [
+   [
+    "next",
+    "review",
+    "off",
+    "sign_off"
+   ],
+   [
+    "again",
+    "build",
+    "build"
+   ]
+  ],
+  "start": null,
+  "sign_off": null
+ },
+ "asks for a permission": {
+  "standing": "needs_you",
+  "progress": {
+   "segments": [
+    {
+     "agent": "start_work",
+     "state": "done"
+    },
+    {
+     "agent": "build",
+     "state": "needs_you"
+    },
+    {
+     "agent": "review",
+     "state": "not_started"
+    }
+   ],
+   "agent": "build",
+   "step": "plan",
+   "parts": null
+  },
+  "waits_on": [
+   "build-permission"
+  ],
+  "current": "build",
+  "stages": {
+   "start_work": "done",
+   "build": "needs_you",
+   "review": "not_started"
+  },
+  "row": {
+   "mode": "asks",
+   "state": "needs_you",
+   "step": "plan"
+  },
+  "add": [
+   [
+    "next",
+    "review",
+    "off",
+    "sign_off"
+   ],
+   [
+    "again",
+    "build",
+    "build"
+   ]
+  ],
+  "start": null,
+  "sign_off": "build"
+ },
+ "waits for its sign-off": {
+  "standing": "needs_you",
+  "progress": {
+   "segments": [
+    {
+     "agent": "start_work",
+     "state": "done"
+    },
+    {
+     "agent": "build",
+     "state": "needs_you"
+    },
+    {
+     "agent": "review",
+     "state": "not_started"
+    }
+   ],
+   "agent": "build",
+   "step": "sign_off",
+   "parts": null
+  },
+  "waits_on": [
+   "build-sign_off"
+  ],
+  "current": "build",
+  "stages": {
+   "start_work": "done",
+   "build": "needs_you",
+   "review": "not_started"
+  },
+  "row": {
+   "mode": "handoff",
+   "state": "needs_you",
+   "step": "sign_off"
+  },
+  "add": [
+   [
+    "next",
+    "review",
+    "off",
+    "sign_off"
+   ],
+   [
+    "again",
+    "build",
+    "build"
+   ]
+  ],
+  "start": null,
+  "sign_off": "build"
+ },
+ "is signed off": {
+  "standing": "idle",
+  "progress": {
+   "segments": [
+    {
+     "agent": "start_work",
+     "state": "done"
+    },
+    {
+     "agent": "build",
+     "state": "stopped"
+    },
+    {
+     "agent": "review",
+     "state": "not_started"
+    }
+   ],
+   "agent": "build",
+   "step": "sign_off",
+   "parts": null
+  },
+  "waits_on": [],
+  "current": "build",
+  "stages": {
+   "start_work": "done",
+   "build": "stopped",
+   "review": "not_started"
+  },
+  "row": {
+   "mode": "resting",
+   "state": "stopped",
+   "step": "sign_off"
+  },
+  "add": [
+   [
+    "next",
+    "review",
+    "on",
+    null
+   ],
+   [
+    "again",
+    "build",
+    "build"
+   ]
+  ],
+  "start": [
+   "next",
+   "review"
+  ],
+  "sign_off": null
+ },
+ "hands off to Review": {
+  "standing": "needs_you",
+  "progress": {
+   "segments": [
+    {
+     "agent": "start_work",
+     "state": "done"
+    },
+    {
+     "agent": "build",
+     "state": "stopped"
+    },
+    {
+     "agent": "review",
+     "state": "not_started"
+    }
+   ],
+   "agent": "build",
+   "step": "sign_off",
+   "parts": null
+  },
+  "waits_on": [
+   "build-next_agent"
+  ],
+  "current": "build",
+  "stages": {
+   "start_work": "done",
+   "build": "stopped",
+   "review": "not_started"
+  },
+  "row": {
+   "mode": "resting",
+   "state": "stopped",
+   "step": "sign_off"
+  },
+  "add": [
+   [
+    "next",
+    "review",
+    "on",
+    null
+   ],
+   [
+    "again",
+    "build",
+    "build"
+   ]
+  ],
+  "start": null,
+  "sign_off": null
+ },
+ "stopped": {
+  "standing": "idle",
+  "progress": {
+   "segments": [
+    {
+     "agent": "start_work",
+     "state": "done"
+    },
+    {
+     "agent": "build",
+     "state": "stopped"
+    },
+    {
+     "agent": "review",
+     "state": "not_started"
+    }
+   ],
+   "agent": "build",
+   "step": "plan",
+   "parts": null
+  },
+  "waits_on": [],
+  "current": "build",
+  "stages": {
+   "start_work": "done",
+   "build": "stopped",
+   "review": "not_started"
+  },
+  "row": {
+   "mode": "stopped",
+   "state": "stopped",
+   "step": "plan"
+  },
+  "add": [
+   [
+    "next",
+    "review",
+    "off",
+    "sign_off"
+   ],
+   [
+    "again",
+    "build",
+    "build"
+   ]
+  ],
+  "start": null,
+  "sign_off": null
+ },
+ "ended": {
+  "standing": "idle",
+  "progress": {
+   "segments": [
+    {
+     "agent": "start_work",
+     "state": "done"
+    },
+    {
+     "agent": "build",
+     "state": "stopped"
+    },
+    {
+     "agent": "review",
+     "state": "not_started"
+    }
+   ],
+   "agent": "build",
+   "step": "plan",
+   "parts": null
+  },
+  "waits_on": [],
+  "current": "build",
+  "stages": {
+   "start_work": "done",
+   "build": "stopped",
+   "review": "not_started"
+  },
+  "row": {
+   "mode": "resting",
+   "state": "stopped",
+   "step": "plan"
+  },
+  "add": [
+   [
+    "next",
+    "review",
+    "on",
+    null
+   ],
+   [
+    "again",
+    "build",
+    null
+   ]
+  ],
+  "start": [
+   "next",
+   "review"
+  ],
+  "sign_off": null
+ },
+ "ended, on a done work item": {
+  "standing": "done",
+  "progress": {
+   "segments": [
+    {
+     "agent": "start_work",
+     "state": "done"
+    },
+    {
+     "agent": "build",
+     "state": "done"
+    },
+    {
+     "agent": "review",
+     "state": "done"
+    }
+   ],
+   "agent": "build",
+   "step": "plan",
+   "parts": null
+  },
+  "waits_on": [],
+  "current": "build",
+  "stages": {
+   "start_work": "done",
+   "build": "done",
+   "review": "done"
+  },
+  "row": {
+   "mode": "resting",
+   "state": "done",
+   "step": "plan"
+  },
+  "add": [],
+  "start": null,
+  "sign_off": null
+ }
+}

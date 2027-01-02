@@ -18,7 +18,7 @@ import { resolveConversationLoadState } from './lib/conversationLoadingGate';
 import { mergeMessagePage, reconcilePaginationState, knownRowIds } from './lib/mergeMessagePage';
 import {
   isDroppedStream, withoutDroppedRows, droppedError, stopReconnecting, historyEndsTurn,
-  waitToRetry, reconnectDelayMs, retryAt,
+  waitToRetry, reconnectDelayMs, retryAt, droppedTurnTakenOver,
 } from './lib/droppedTurn';
 import { stampUserMessageId, withTurnQuestion } from './lib/stampUserMessageId';
 import { displayToggleMode, nextToggledSkin, styleToggleLabel } from './lib/displayToggle';
@@ -262,6 +262,9 @@ import VoiceCallWindow from './components/VoiceCallWindow';
 import TopShortcuts from './components/TopShortcuts';
 import BlankBrowserPanel from './components/browser/BlankBrowserPanel';
 import { BrowserPanel } from './components/browser/BrowserPanel';
+import { browserGridColumns } from './components/doc/docLayout';
+import { Resizer } from './components/layout/SideColumn';
+import { useBrowserPaneShare } from './lib/browserPaneWidth';
 import { useVoiceCall, voiceCallRunning } from './lib/voice/useVoiceCall';
 import { callSnapshot, lookingTask } from './lib/voice/callSnapshot';
 import { APPS_FRESH_MS, createScreenContext, describeWork, lookedAt, ownWindowSensitive, splitAnswer, turnScreenDebug, withCowork } from './lib/voice/screenContext';
@@ -290,13 +293,14 @@ import { handBackBrowser } from './lib/browserHandBack';
 import {
   carriedPageFor, desktopTaskSession, latestBrowserSessionIdIn, offTaskBrowserId, pageOriginForContext,
 } from './lib/browserSession';
-import { VOICES, getVoicePrefs, llmViaMindsHub, setVoicePrefs, subscribeVoicePrefs, useVoicePrefs, voiceLabel } from './lib/voice/voicePrefs';
+import { VOICES, activeElevenLabsVoice, getVoicePrefs, llmViaMindsHub, setElevenLabsVoices, setVoicePrefs, subscribeVoicePrefs, useVoicePrefs, voiceLabel } from './lib/voice/voicePrefs';
 import { warmBrowserForSession } from './lib/browserWarmUp';
 import { readBrowseStatus } from './lib/browseStatus';
 import {
   approveCardsForPerson, browserApprovalIds, declineBrowserApproval, isAutoApprovedCard,
 } from './lib/browserApproval';
 import { forgetLegacyBrowserPrefs, setBrowserSettingSaver, syncBrowserPrefs } from './lib/browserPrefs';
+import { normalizeVoice, setVoiceoverSaver } from './lib/voiceLibrary';
 import { onAnyTurnEnd, reportTurnEnd, TURN_STOPPED, waitForTurnEnd } from './lib/voice/turnEnds';
 import { stopEverything, voiceWorkPending } from './lib/voice/stopKeys';
 import { operatorCallRow, sendDevText } from './lib/voice/devText';
@@ -871,6 +875,9 @@ function AppCore() {
   // Inference. Its requests go to Anton in the task callTaskIdRef names, and
   // callContextRef (set below) says what that task is about.
   const callTaskIdRef = useRef(null);
+  // The page beside the browser opened from Home or Projects, and that pane's width.
+  const offTaskAreaRef = useRef(null);
+  const offTaskBrowserPane = useBrowserPaneShare();
   // When the call that runs started (ms): the feed and the planner's context are that call's.
   const callStartRef = useRef(0);
   const callActionsRef = useRef(null);
@@ -906,7 +913,10 @@ function AppCore() {
     const seq = reads.seq;
     fetchVoiceStatus().then((status) => {
       if (seq !== reads.seq) return;
-      if (!status.failed) setVoiceAvailable(status.available);
+      if (!status.failed) {
+        setVoiceAvailable(status.available);
+        setElevenLabsVoices((status.elevenlabsVoices || []).map(normalizeVoice).filter(Boolean), status.elevenlabsDefaultVoice || null);
+      }
       if (status.available) return;
       if (attempt + 1 < VOICE_STATUS_TRIES) {
         reads.timer = setTimeout(() => readVoiceStatus(attempt + 1), VOICE_STATUS_RETRY_MS * (attempt + 1));
@@ -2566,8 +2576,10 @@ function AppCore() {
     if (isAntonConfigError(message, event)) {
       fetchHealth().then((h) => setHealth(h));
     }
-    if (dropped && reportsFailure) void recoverDroppedTurnRef.current?.(cid);
-  }, [markTurnEnded, releaseLiveSteps, releaseSlotClaim]);
+    // A turn that finished while the page was away: its artifacts too.
+    if (recovered && reportsFailure) reloadArtifactsAfterTurn();
+    if (dropped && reportsFailure) void recoverDroppedTurnRef.current?.(cid, { immediate: event?.woke === true });
+  }, [markTurnEnded, releaseLiveSteps, releaseSlotClaim, reloadArtifactsAfterTurn]);
 
   // Per-task streaming state is derived inside ChatView (it has the
   // task object via props). Don't compute it here — `activeTaskId` is
@@ -2687,7 +2699,7 @@ function AppCore() {
       clearTimeout(recheck);
     };
   }, [refreshMindsModels, readVoiceStatus, endCallForZdr, noteZdrRead]);
-  const { isMobile, isNarrow } = useBreakpoint();
+  const { isMobile, isNarrow, paneFloats } = useBreakpoint();
   const windowWidth = useWindowWidth();
 
   // iOS/Android auto-zoom workaround: toggle the viewport meta tag around
@@ -3042,7 +3054,7 @@ function AppCore() {
       routerRef.current.navigate(path);
     }
   }), []);
-  const [route, setRoute] = useState(initialNav.route); // home | task | projects | scheduled | schedule-detail | artifacts | channels | customize
+  const [route, setRoute] = useState(initialNav.route); // home | task | projects | scheduled | schedule-detail | artifacts | customize
   // Projects, Scheduled and Artifacts, from any entry point; the tracker keeps
   // the first of each per launch and ignores other routes.
   useEffect(() => {
@@ -3426,6 +3438,8 @@ function AppCore() {
   }, [noteZdrRead, setServerOnline, beginAntonRead]);
   // A held step's card can turn Approve browser steps off (its Skip approvals).
   useEffect(() => setBrowserSettingSaver(saveSettings), [saveSettings]);
+  // A voice card or the voice library saves the default voice-over voice (ENG-6108).
+  useEffect(() => setVoiceoverSaver(saveSettings), [saveSettings]);
 
   const activeTasks = tasks.filter((t) => t.status === 'active');
   const resolvedTask = tasks.find((t) => t.id === activeTaskId) || null;
@@ -3580,6 +3594,9 @@ function AppCore() {
           steps: streamState.steps,
           currentThought: streamState.currentThought,
           firstTake: visibleFirstTake(streamState.firstTake),
+          webSources: streamState.webSources,
+          webSearching: streamState.webSearching,
+          stepSources: streamState.stepSources,
           startedAt: streamState.startedAt,
           streamStatus: streamState.status,
           harness: streamState.harness,
@@ -3668,6 +3685,8 @@ function AppCore() {
                 harness: finalHarness,
                 ...(finalFigureSources ? { figureSources: finalFigureSources } : {}),
                 ...(streamState.servedModels ? { servedModels: streamState.servedModels } : {}),
+                ...(streamState.webSources ? { webSources: streamState.webSources } : {}),
+                ...(streamState.stepSources ? { stepSources: streamState.stepSources } : {}),
                 ...(finalAssistantMessageId ? { id: finalAssistantMessageId } : {}),
                 ...(finalIncompleteReason ? { incompleteReason: finalIncompleteReason } : {}),
               }] }
@@ -3719,13 +3738,16 @@ function AppCore() {
    * until it is back, then take the error away. A turn still running is
    * reattached (its stream replays from the start); one that finished
    * meanwhile has its answer, or its saved failure, loaded in place of the
-   * error: what opening the app again would show. It keeps trying while the
-   * error is on screen, a few seconds apart and then every half minute, with
-   * the error counting down to the next try, and tries at once when the app
-   * comes back (a phone unlocked). The error stays, without the countdown,
+   * error: what opening the app again would show. The first tries are quiet
+   * (ENG-6107): the chat says it is getting the latest updates, and only once
+   * QUIET_RECONNECT_TRIES have missed does the error show, counting down to
+   * the next try. It keeps trying, a few seconds apart and then every half
+   * minute, tries at once when the app comes back (a phone unlocked, the
+   * window focused) and, for a page that came back to a dead connection
+   * (`immediate`), right away. The error stays, without the countdown,
    * once the turn is gone without an ending or another turn takes over.
    */
-  const recoverDroppedTurn = useCallback(async (cid) => {
+  const recoverDroppedTurn = useCallback(async (cid, { immediate = false } = {}) => {
     if (!cid || droppedRecoveryRef.current.has(cid)) return;
     droppedRecoveryRef.current.add(cid);
     // Gone once the App unmounts, which ends the loop at its next check.
@@ -3733,18 +3755,28 @@ function AppCore() {
     const settle = (update) => setTasks((prev) => prev.map((t) => (
       t.id === cid && droppedError(t) ? update(t) : t
     )));
+    // Another path reattached to the turn while this one waited (opening
+    // the task, the in-flight poll): it is reached, so the drop's rows go,
+    // unless a newer question took the conversation over.
+    const reachedElsewhere = () => {
+      if (!liveStreamsRef.current.has(cid)) return;
+      settle((t) => (droppedTurnTakenOver(t.messages, droppedError(t))
+        ? t
+        : { ...t, messages: withoutDroppedRows(t.messages, droppedError(t)) }));
+    };
     try {
       for (let attempt = 0; ; attempt += 1) {
-        const delay = reconnectDelayMs(attempt);
-        settle((t) => ({ ...t, messages: retryAt(t.messages, Date.now() + delay) }));
+        // A page that came back to a dead connection tries at once.
+        const delay = immediate && attempt === 0 ? 0 : reconnectDelayMs(attempt);
+        settle((t) => ({ ...t, messages: retryAt(t.messages, Date.now() + delay, attempt) }));
         await waitToRetry(delay);
-        if (!droppedError(current()) || hasLiveTurnHere(cid)) return;
+        if (!droppedError(current()) || hasLiveTurnHere(cid)) return reachedElsewhere();
         settle((t) => ({ ...t, messages: retryAt(t.messages, null) }));
         let status;
         try {
           status = await fetchInFlightStatus(cid, { strict: true, timeoutMs: SHORT_REQUEST_TIMEOUT_MS });
         } catch { continue; } // Still offline.
-        if (!droppedError(current()) || hasLiveTurnHere(cid)) return;
+        if (!droppedError(current()) || hasLiveTurnHere(cid)) return reachedElsewhere();
         if (status?.in_flight) {
           if (await reconnectInFlight(cid).catch(() => false)) {
             settle((t) => ({ ...t, messages: withoutDroppedRows(t.messages, droppedError(t)) }));
@@ -3756,7 +3788,7 @@ function AppCore() {
         try {
           loaded = await loadSessionMessagesWithRetry(cid, { timeoutMs: SHORT_REQUEST_TIMEOUT_MS, unmountedRef });
         } catch { continue; }
-        if (!droppedError(current()) || hasLiveTurnHere(cid)) return;
+        if (!droppedError(current()) || hasLiveTurnHere(cid)) return reachedElsewhere();
         if (!loaded) continue;
         const knownIds = knownIdsOf(cid);
         settle((t) => {
@@ -3770,13 +3802,15 @@ function AppCore() {
             ...reconcilePaginationState(t, loaded),
           };
         });
+        // The turn finished while the connection was down: its artifacts too.
+        reloadArtifactsAfterTurn();
         return;
       }
     } finally {
       droppedRecoveryRef.current.delete(cid);
       settle((t) => ({ ...t, messages: stopReconnecting(t.messages) }));
     }
-  }, [hasLiveTurnHere, reconnectInFlight]);
+  }, [hasLiveTurnHere, reconnectInFlight, reloadArtifactsAfterTurn]);
   recoverDroppedTurnRef.current = recoverDroppedTurn;
 
   // Navigation intent only: flipping route + activeTaskId drives the URL to
@@ -4738,7 +4772,12 @@ function AppCore() {
   }), [settings.modelProviders, settings.routerModels, settings.modelFamilies, settings.modelEnabled, settings.modelDisabledReasons, settings.modelCoveredByTier, settings.modelEfforts, settings.planningReasoningEffort, planningModelId, planningProviderType, planningModelStored, refreshModelAvailability, mindsModelsLoading, mindsModelsUnavailable, refreshMindsModels]);
   // The composer's catalog and picker metadata for the artifact viewer's chat
   // bar (ENG-4227), the same ones the composer gets.
-  const modelPickerCtx = useMemo(() => ({ models, modelMeta }), [models, modelMeta]);
+  // Generating a video clip from the viewer (ENG-6075): whether video can be
+  // made now (the server's answer: the org's switch, a video model, zero data
+  // retention). A clip's duration and ratio are chosen in its dialog.
+  const videoAvailable = settings.videoAvailability?.available === true;
+  const videoGeneration = useMemo(() => ({ available: videoAvailable }), [videoAvailable]);
+  const modelPickerCtx = useMemo(() => ({ models, modelMeta, video: videoGeneration }), [models, modelMeta, videoGeneration]);
   // `model` and `coveredByTier` are the pick the current view sends with, so
   // the rail's usage gauge can say when the balance, not the allowance, pays.
   // Code reports the live draft selection or the open task model. Management
@@ -4836,11 +4875,13 @@ function AppCore() {
   }, [isMobile, effectiveWorkspaceMode, focusFactoryTab]);
   const openBackendSettings = useCallback(() => openSettings('backend'), [openSettings]);
 
-  const openProjectKinds = useCallback((projectId, focusKind) => {
-    setKindsEntry({ store: codeSkillScopeKey, projectId, focusKind });
+  /* `focusPart` is the part of the kind's page to open on: its picks unless the caller says otherwise. */
+  const openProjectKinds = useCallback((projectId, focusKind, focusPart) => {
+    setKindsEntry({ store: codeSkillScopeKey, projectId, focusKind, focusPart });
     setSettingsSection('factoryKinds');
     setSettingsOpen(true);
   }, [codeSkillScopeKey]);
+  const openKindPage = useCallback((kind) => openProjectKinds(null, kind, 'stages'), [openProjectKinds]);
   const projectMergeContext = useMemo(() => ({
     enabled: unifiedProjects, connections: connectors, accountScope: codeSkillScopeKey, factoryAvailable,
     onOpenProjectKinds: factoryAvailable ? openProjectKinds : undefined,
@@ -5544,6 +5585,9 @@ function AppCore() {
           steps: streamState.steps,
           currentThought: streamState.currentThought,
           firstTake: visibleFirstTake(streamState.firstTake),
+          webSources: streamState.webSources,
+          webSearching: streamState.webSearching,
+          stepSources: streamState.stepSources,
           startedAt: streamState.startedAt,
           streamStatus: streamState.status,
           harness: streamState.harness,
@@ -5702,6 +5746,8 @@ function AppCore() {
                 harness: finalHarness,
                 ...(finalFigureSources ? { figureSources: finalFigureSources } : {}),
                 ...(streamState.servedModels ? { servedModels: streamState.servedModels } : {}),
+                ...(streamState.webSources ? { webSources: streamState.webSources } : {}),
+                ...(streamState.stepSources ? { stepSources: streamState.stepSources } : {}),
                 ...(finalAssistantMessageId ? { id: finalAssistantMessageId } : {}),
                 ...(finalIncompleteReason ? { incompleteReason: finalIncompleteReason } : {}),
               }] }
@@ -6155,6 +6201,9 @@ function AppCore() {
           steps: streamState.steps,
           currentThought: streamState.currentThought,
           firstTake: visibleFirstTake(streamState.firstTake),
+          webSources: streamState.webSources,
+          webSearching: streamState.webSearching,
+          stepSources: streamState.stepSources,
           startedAt: streamState.startedAt,
           streamStatus: streamState.status,
           harness: streamState.harness,
@@ -6262,6 +6311,8 @@ function AppCore() {
                 harness: finalHarness,
                 ...(finalFigureSources ? { figureSources: finalFigureSources } : {}),
                 ...(streamState.servedModels ? { servedModels: streamState.servedModels } : {}),
+                ...(streamState.webSources ? { webSources: streamState.webSources } : {}),
+                ...(streamState.stepSources ? { stepSources: streamState.stepSources } : {}),
                 ...(finalAssistantMessageId ? { id: finalAssistantMessageId } : {}),
                 ...(finalIncompleteReason ? { incompleteReason: finalIncompleteReason } : {}),
               }] }
@@ -6733,8 +6784,9 @@ function AppCore() {
     // to it, a moment later so this answer gets back first.
     change_voice: ({ voice }) => {
       if (!VOICES.some((v) => v.value === voice)) return `There is no voice called ${voice}.`;
-      if (getVoicePrefs().voice === voice) return `Already speaking as ${voiceLabel(voice)}.`;
-      setTimeout(() => setVoicePrefs({ voice }), 300);
+      if (getVoicePrefs().voice === voice && !activeElevenLabsVoice()) return `Already speaking as ${voiceLabel(voice)}.`;
+      // One of GPT-Live's voices: an ElevenLabs voice picked before gives way to it.
+      setTimeout(() => setVoicePrefs({ voice, elevenlabs: null }), 300);
       return `Switching to ${voiceLabel(voice)}; the call reconnects in that voice.`;
     },
     // The person's own computer (ENG-5766): offered only to the desktop app on
@@ -6891,6 +6943,17 @@ function AppCore() {
   const offTaskPaneFloats = (host.isWeb && isNarrow) || isMobile || !(route === 'home' || route === 'projects') || (route === 'home' && gallery.open);
   const offTaskPaneProps = {
     floating: offTaskPaneFloats,
+    // The frame floats below paneFloats' width too, where a divider has no edge to move.
+    resizer: offTaskPaneFloats || paneFloats ? null : (
+      <Resizer
+        areaRef={offTaskAreaRef}
+        label={i18n.t('browser.resize', { ns: 'chat' })}
+        share={offTaskBrowserPane.share}
+        resizing={offTaskBrowserPane.resizing}
+        onResizing={offTaskBrowserPane.setResizing}
+        onShare={offTaskBrowserPane.setShare}
+      />
+    ),
     taskKey: route,
     agentLabel,
     onClose: closeOffTaskBrowser,
@@ -6914,7 +6977,11 @@ function AppCore() {
   // The same elements with the pane or without, so the page (and what is
   // typed in its composer) stays as it is when the pane opens beside it.
   const besideOffTask = (view) => (
-    <div className={`flex-1 min-h-0 ${dockOffTask ? 'grid grid-cols-[minmax(0,1fr)_minmax(440px,50%)]' : 'flex flex-col'}`}>
+    <div
+      ref={offTaskAreaRef}
+      className={`flex-1 min-h-0 ${dockOffTask ? 'grid' : 'flex flex-col'}`}
+      style={dockOffTask ? { gridTemplateColumns: browserGridColumns(offTaskBrowserPane.share) } : undefined}
+    >
       <div className="min-w-0 min-h-0 flex-1 flex flex-col">{view}</div>
       {dockOffTask && offTaskPane}
     </div>
@@ -7497,6 +7564,9 @@ function AppCore() {
           steps: streamState.steps,
           currentThought: streamState.currentThought,
           firstTake: visibleFirstTake(streamState.firstTake),
+          webSources: streamState.webSources,
+          webSearching: streamState.webSearching,
+          stepSources: streamState.stepSources,
           startedAt: streamState.startedAt,
           streamStatus: streamState.status,
           harness: streamState.harness,
@@ -7639,6 +7709,8 @@ function AppCore() {
                 harness: finalHarness,
                 ...(finalFigureSources ? { figureSources: finalFigureSources } : {}),
                 ...(streamState.servedModels ? { servedModels: streamState.servedModels } : {}),
+                ...(streamState.webSources ? { webSources: streamState.webSources } : {}),
+                ...(streamState.stepSources ? { stepSources: streamState.stepSources } : {}),
                 ...(finalAssistantMessageId ? { id: finalAssistantMessageId } : {}),
                 ...(finalIncompleteReason ? { incompleteReason: finalIncompleteReason } : {}),
               }] }
@@ -9005,7 +9077,7 @@ function AppCore() {
       notificationsUnavailable={factoryNotificationsUnavailable} startShortcut={START_WORK_SHORTCUT}
       selection={{ workItemId: factoryItemId, agentId: factoryRouteKind === 'agent' ? workspaceTabs.route.id : undefined,
         pageId: factoryRouteKind === 'page' ? workspaceTabs.route.id : undefined }}
-      openWorkItemIds={openWorkItemIds} />,
+      openWorkItemIds={openWorkItemIds} projectName={id => projects.find(project => project.id === id)?.name} />,
     status: <InboxReconnectingLine stale={factoryListInbox.load.stale} />,
   };
   const startProps = (projectId, pageUpdate = null, focusRequest = null) => ({
@@ -9050,6 +9122,7 @@ function AppCore() {
         currentProjectId={factoryWindowProjectId}
         onPickProject={pickFactoryProjectCard}
         onCreateProject={createFactoryProject}
+        forOrganization
         onDeleteProject={handleDeleteProject}
         onMakeDefaultProject={handleMakeDefaultProject}
         deletingProjectKeys={deletingProjectKeys}
@@ -9785,7 +9858,7 @@ function AppCore() {
 
         {/* The Skills page shows the team skills of Factory's picked project,
             while Cowork can still run it, as Factory's own views take it. */}
-        {route === 'skills' && <SkillsView factoryEnabled={factoryModeEnabled} onCreateWithCowork={handleNavigateHomeWithPrefill} onTryInChat={handleNavigateHomeWithPrefill}
+        {route === 'skills' && <SkillsView factoryEnabled={factoryModeEnabled} onOpenKind={factoryAvailable ? openKindPage : null} onCreateWithCowork={handleNavigateHomeWithPrefill} onTryInChat={handleNavigateHomeWithPrefill}
           skillScopeKey={codeSkillScopeKey}
           pickedProjectId={factoryPickedProjectId && canRunProjectId(factoryPickedProjectId) ? factoryPickedProjectId : null} />}
         {/* A link to Compare where it isn't offered: the operator picks every
@@ -9961,7 +10034,6 @@ function AppCore() {
               factoryKindsEntry={kindsEntry?.store === codeSkillScopeKey ? kindsEntry : null}
               factoryModels={factoryModels}
               factoryModelMeta={factoryModelMeta}
-              onOpenFactorySkills={() => openFactorySkills()}
               factoryProjects={projects}
               onOpenFactoryProject={openFactoryProject}
             />
@@ -10024,7 +10096,6 @@ function AppCore() {
                 factoryKindsEntry={kindsEntry?.store === codeSkillScopeKey ? kindsEntry : null}
                 factoryModels={factoryModels}
                 factoryModelMeta={factoryModelMeta}
-                onOpenFactorySkills={() => openFactorySkills()}
                 factoryProjects={projects}
                 onOpenFactoryProject={openFactoryProject}
               />

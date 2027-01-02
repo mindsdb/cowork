@@ -37,18 +37,22 @@ export type SkillAttribution = {
 
 /** Factory skill metadata as stored. An omitted mutation field leaves it alone,
  *  null restores inheritance and an empty string clears the declaration. */
-type FactorySkillFields = { factoryAgents?: string | null; factoryRequires?: string | null; factorySteps?: string | null };
+type FactorySkillFields = {
+  factoryAgents?: string | null; factoryRequires?: string | null; factorySteps?: string | null;
+  /** The steps a kind of work's skill declares for its own Plan, Build and Review. */
+  factoryStepsStartWork?: string | null; factoryStepsBuild?: string | null; factoryStepsReview?: string | null;
+};
 
 /** Server verdicts on one skill. A missing key is not a grant: hosted Cowork
  *  refuses the mutation, desktop keeps its historical local-owner behaviour
- *  (see lib/sharedResourceAccess.js). */
+ *  (see lib/sharedResourceAccess.ts). */
 export type SkillCapabilities = {
   canEdit?: boolean;
   canDelete?: boolean;
   canDisable?: boolean;
   /** Whether the caller may share this, their own skill, with everyone or
    *  stop sharing it. Unlike the keys above, a missing key is false
-   *  everywhere, desktop included (lib/skillSharing.js). */
+   *  everywhere, desktop included (lib/skillSharing.ts). */
   canShare?: boolean;
 };
 

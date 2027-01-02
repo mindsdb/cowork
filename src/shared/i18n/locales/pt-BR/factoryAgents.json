@@ -314,5 +314,78 @@
   },
   "terminalImage": {
     "pathRefused": "A imagem foi salva, mas o caminho da pasta contém um caractere que não pode ser digitado, por isso ela não foi adicionada."
+  },
+  "session": {
+    "startedFrom": "Iniciada a partir de {agent}",
+    "noReportYet": "Ainda não enviou um relatório para {agent}",
+    "reported": "Relatório enviado para {agent}",
+    "reportInFindings": "Relatório adicionado às descobertas",
+    "waitingForReport": "Aguardando o relatório",
+    "sendReport": "Enviar relatório para {agent}",
+    "addReport": "Adicionar relatório às descobertas",
+    "askFailed": "Não foi possível pedir o relatório. Tente de novo.",
+    "cannotReport": {
+      "stopped": "Ela não está em execução, então não pode enviar um relatório.",
+      "asks": "Ela está aguardando sua resposta, então não pode enviar um relatório."
+    },
+    "end": {
+      "noReport": "Ela ainda não enviou um relatório para {agent}. {agent} continua trabalhando de qualquer forma.",
+      "noReportParentEnded": "Ela ainda não escreveu um relatório. {agent} foi encerrado, então o relatório vai para as descobertas.",
+      "noReportCame": "Ela terminou sem enviar um relatório.",
+      "reported": "Ela enviou o relatório. {agent} continua trabalhando.",
+      "reportedParentEnded": "Ela enviou o relatório para {agent}. {agent} foi encerrado.",
+      "reportInFindings": "O relatório dela está nas descobertas.",
+      "workedSince": "Ela continuou trabalhando depois de enviar esse relatório.",
+      "filesLost": "{count, plural, one {# arquivo sem commit será perdido.} other {# arquivos sem commit serão perdidos.}}",
+      "moreFiles": "{count, plural, one {e mais #} other {e mais #}}",
+      "unreadFolders": "{count, plural, one {O Cowork não conseguiu ler esta pasta. Os arquivos sem commit dentro dela serão perdidos.} other {O Cowork não conseguiu ler estas pastas. Os arquivos sem commit dentro delas serão perdidos.}}",
+      "endsWhen": "Ela é encerrada quando {agent} o recebe.",
+      "endsWhenInFindings": "Ela é encerrada quando o relatório está nas descobertas.",
+      "now": "Encerrar agora sem relatório",
+      "sendThenEnd": "Enviar relatório e encerrar",
+      "withoutReport": "Encerrar sem relatório"
+    },
+    "start": {
+      "new": "Nova sessão",
+      "start": "Iniciar sessão de trabalho",
+      "starting": "Iniciando…",
+      "retry": "Tentar novamente",
+      "discard": "Descartar",
+      "what": "O que ela deve fazer?",
+      "toolbar": "Texto selecionado",
+      "copying": "Copiando o branch",
+      "with": {
+        "copyWithBranch": "Começa com a conversa de {agent} e a própria cópia do commit mais recente do branch. {agent} continua trabalhando.",
+        "copy": "Começa com a conversa de {agent}. {agent} continua trabalhando.",
+        "selection": "Começa com sua seleção e as descobertas de {agent}, sem a conversa de {agent}.",
+        "findings": "Começa com as descobertas de {agent}, sem a conversa de {agent}."
+      },
+      "sameFolder": "Ela trabalha na mesma pasta que {agent}.",
+      "readOnly": "Ela pode ler arquivos, mas não alterá-los.",
+      "asksFirst": "Ela lê arquivos. Ela pergunta a você antes de alterar um.",
+      "didNotStart": "{session} não foi iniciada",
+      "gitFailed": "O Git não conseguiu copiar o branch. Corrija o problema abaixo e tente novamente.",
+      "noteTooLong": "Reduza o texto para {max, number} caracteres ou menos.",
+      "passageTooLong": "A seleção é longa demais. Selecione menos texto.",
+      "writerUnread": "Não foi possível verificar qual agente escreveu isto. Tente novamente.",
+      "started": {
+        "copy": "{session} começou com a conversa de {agent}.",
+        "selection": "{session} começou com sua seleção e as descobertas de {agent}, sem a conversa de {agent}.",
+        "findings": "{session} começou com as descobertas de {agent}, sem a conversa de {agent}."
+      },
+      "refused": {
+        "too_deep": "As sessões vão até dez níveis, então esta não pode iniciar outra.",
+        "work_item_closed": "Este item de trabalho está fechado.",
+        "work_item_not_started": "Este item de trabalho ainda não começou.",
+        "coordinator": "O coordenador não pode iniciar uma sessão.",
+        "opening_changed": "{agent} mudou desde que você abriu isto. Confira com o que a sessão começa e depois inicie.",
+        "folder_unavailable": "O Git não conseguiu copiar o branch. Tente novamente.",
+        "start_request_conflict": "Não foi possível iniciar a sessão. Tente novamente.",
+        "unsupported_pick": "O ambiente de {agent} não aceita este modelo ou esforço. Escolha outro.",
+        "unknown_session": "{agent} não está mais aqui.",
+        "no_agent": "Este item de trabalho não tem um agente a partir do qual iniciar uma sessão.",
+        "failed": "Não foi possível iniciar a sessão. Tente novamente."
+      }
+    }
   }
 }

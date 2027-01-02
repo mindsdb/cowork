@@ -167,6 +167,7 @@ export interface SendQueueSnapshot {
    it leaves the queue unsent. */
 export const FIXED_LINE_BOXES = [
   'mail_delivery', 'sign_off_delivery', 'plan_delivery', 'coordinator_prepare', 'coordinator_suggest', 'kept_ask',
+  'sub_session_report',
 ] as const satisfies readonly SendBox[];
 export type FixedLineBox = (typeof FIXED_LINE_BOXES)[number];
 /* The fixed lines that ask the project's coordinator about new work, each
@@ -182,14 +183,16 @@ export type PlanLineKind = (typeof PLAN_LINE_KINDS)[number];
    `sign_off_delivery`, the answered plan and which of its lines for
    `plan_delivery`, the work item or to-do whose line it types for the
    coordinator's boxes, and the kept card and its Ask again or Answer for
-   `kept_ask`, whose line the sidecar builds. */
+   `kept_ask`. The sidecar builds the lines of SIDECAR_LINE_BOXES, and
+   `sub_session_report` names nothing more: it is the session's own. */
 export type SendBoxFields =
   | { readonly box: Exclude<SendBox, FixedLineBox> }
   | { readonly box: 'mail_delivery'; readonly mailBatchId: string }
   | { readonly box: 'sign_off_delivery'; readonly askId: string }
   | { readonly box: 'plan_delivery'; readonly askId: string; readonly line: PlanLineKind }
   | { readonly box: CoordinatorLineBox; readonly workItemId: string }
-  | { readonly box: 'kept_ask'; readonly askId: string; readonly kept: KeptLine };
+  | { readonly box: 'kept_ask'; readonly askId: string; readonly kept: KeptLine }
+  | { readonly box: 'sub_session_report' };
 /* The window's text send to the hosted tab of `sessionId`. */
 export type SendTypeRequest = SendBoxFields & {
   readonly sessionId: string;
@@ -331,6 +334,9 @@ export interface FactorySendQueueBridge {
      `sessionId`. The window names the card and the line's decision, and the
      sidecar builds the line when desktop main writes the send record. */
   answerKept?(sessionId: string, askId: string, kept: KeptLine): Promise<SendTypeOutcome>;
+  /* Types the line that asks the sub-session of `sessionId` for its report
+     into its hosted tab. The sidecar builds the line, as a kept card's. */
+  askForReport?(sessionId: string): Promise<SendTypeOutcome>;
   type(request: SendTypeRequest): Promise<SendTypeOutcome>;
   act(action: SendQueueAction): Promise<SendQueueActionOutcome>;
   snapshot(): Promise<SendQueueSnapshot>;
@@ -412,6 +418,10 @@ export function readSendTypeRequest(value: unknown): SendTypeRequest | null {
     const kept = readKeptLine(value.kept);
     if (value.text !== undefined || !askId(value.askId) || !kept) return null;
     return { sessionId: value.sessionId, box: value.box, text: '', askId: value.askId, kept };
+  }
+  /* As a kept card's: the record's answer fills the text. */
+  if (value.box === 'sub_session_report') {
+    return value.text === undefined ? { sessionId: value.sessionId, box: value.box, text: '' } : null;
   }
   if (isOneOf(COORDINATOR_LINE_BOXES, value.box)) {
     if (value.text !== undefined || typeof value.workItemId !== 'string' || !WORK_ITEM_ID.test(value.workItemId)) return null;

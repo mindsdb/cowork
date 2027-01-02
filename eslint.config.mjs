@@ -64,11 +64,6 @@ export const SHARED_PART_EXCEPTIONS = [
     files: [`${COWORK}/components/artifact/workspace/ArtifactHtmlComparison.jsx`],
   },
   {
-    copy: 'role="tablist"',
-    reason: 'A copy of ToggleGroup: the agent a channel uses.',
-    files: [`${COWORK}/views/ChannelsView.jsx`],
-  },
-  {
     copy: 'role="menu"',
     reason: "The phone's floating action button opens its menu in place, with its own motion.",
     files: [`${COWORK}/components/MobileShell.jsx`],
@@ -83,6 +78,7 @@ export const SHARED_PART_EXCEPTIONS = [
       `${COWORK}/components/SkillDetail.jsx`,
       `${COWORK}/components/artifact/ArtifactAddressPill.jsx`,
       `${COWORK}/components/artifact/PreviewErrorsButton.jsx`,
+      `${COWORK}/components/markdown/CitationChip.jsx`,
       `${COWORK}/components/markdown/FigureMark.jsx`,
       `${COWORK}/components/onboarding/FirstArtifactTip.tsx`,
       `${COWORK}/components/usage/UsageGauge.jsx`,
@@ -92,6 +88,7 @@ export const SHARED_PART_EXCEPTIONS = [
       `${COWORK}/factory/inbox/WorkItemProperties.tsx`,
       `${COWORK}/factory/inbox/WorkItemStageRow.tsx`,
       `${COWORK}/factory/parts/FilterMenu.tsx`,
+      `${COWORK}/factory/subSessions/NewSessionBox.tsx`,
       `${COWORK}/factory/resume/ResumeNotePopover.tsx`,
     ],
   },
@@ -119,9 +116,25 @@ export const SHARED_PART_EXCEPTIONS = [
     files: [`${COWORK}/components/artifact/comments/CommentsPanel.jsx`],
   },
   {
+    copy: '@base-ui/react/toggle',
+    reason: "A video's segment controls have their own look: the quick edit bar's scope and the clip dialog's source and mode.",
+    files: [
+      `${COWORK}/components/artifact/quickEdit/QuickEditBar.jsx`,
+      `${COWORK}/components/artifact/video/ClipDialog.jsx`,
+    ],
+  },
+  {
+    copy: '@base-ui/react/toggle-group',
+    reason: "A video's segment controls have their own look: the quick edit bar's scope and the clip dialog's source and mode.",
+    files: [
+      `${COWORK}/components/artifact/quickEdit/QuickEditBar.jsx`,
+      `${COWORK}/components/artifact/video/ClipDialog.jsx`,
+    ],
+  },
+  {
     copy: '@base-ui/react/toolbar',
     reason: "The artifact viewer's floating mode switch; components/ui has no Toolbar.",
-    files: [`${COWORK}/components/artifact/ModeSwitch.jsx`],
+    files: [`${COWORK}/components/artifact/ModeSwitch.tsx`],
   },
   {
     copy: '@base-ui/react/collapsible',

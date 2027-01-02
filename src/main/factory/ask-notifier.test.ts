@@ -369,6 +369,18 @@ describe('Factory ask notifications in desktop main', () => {
     });
 
     it.each([
+      ['plan', { kind: 'plan_review', summary: 'ExitPlanMode' }, { plan: '# Plan' }, 'Session 2’s plan is ready'],
+      ['question', { kind: 'question', summary: 'AskUserQuestion' }, { questions: [parser] }, 'Session 2: Which parser?'],
+    ] as const)('names a session’s %s by its number, since a work item can have several', (_, fields, data, body) => {
+      const d = desktop();
+      const own = ask(1, { ...hook, ...fields, session_id: 'n2', agent_name: 'session-3f9a1c2e-2' });
+      d.notifier.onSnapshot({ ...state(1, [own]),
+        sessions: [{ session_id: 'n2', name: 'session-3f9a1c2e-2', work_item_id: 'w1', flow_agent: 'sub_session' }] });
+      d.notifier.onEvent(opened(own, data));
+      expect(d.banners.map(row => row.body)).toEqual([body]);
+    });
+
+    it.each([
       ['the newest Review on the work item', 'review-new', 'Review’s fix plan is ready'],
       ['an older Review on the same work item', 'review-old', 'Review’s plan is ready'],
     ])('gives the work item’s Fix plan step to %s alone', (_, sessionId, body) => {

@@ -3,10 +3,17 @@ import { WORK_KINDS } from '../../../shared/factory-contract';
 import { useTranslation } from '../../lib/i18n';
 import { flowFor } from '../factory/flow';
 import { builtinSkillName } from '../lib/skillAdaptContract';
-import { Field, Input } from './ui';
+import { Button, Field, Input } from './ui';
 
 // The library allows up to 64 lowercase letters and digits separated by single hyphens.
 const validSkillName = name => name.length <= 64 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name);
+
+// A skill's Factory settings, by the names the API gives them.
+const FACTORY_FIELDS = ['factoryAgents', 'factoryRequires', 'factorySteps', 'factoryStepsStartWork', 'factoryStepsBuild', 'factoryStepsReview'];
+
+export function storedFactoryFields(skill) {
+  return Object.fromEntries(FACTORY_FIELDS.map(field => [field, skill?.[field]]));
+}
 
 // Only write a field the user edited. In a layered skill, an absent key
 // inherits the next layer's declaration and an explicitly empty key clears it.
@@ -42,10 +49,10 @@ export function skillReferenceFields(initial, label, edits) {
     changes.factoryRequires = slugs.join(', ');
   }
   const requiresInvalid = edits.factoryRequires !== undefined && slugs.some(slug => !validSkillName(slug));
-  return { rows, requires, requiresInvalid, changes };
+  return { kind, rows, requires, requiresInvalid, changes };
 }
 
-export function FactorySkillReferences({ fields, onChange, serverErrors, inputStyle }) {
+export function FactorySkillReferences({ fields, onChange, serverErrors, inputStyle, onOpenKind = null, kindLinkDisabled = false }) {
   const { t } = useTranslation('library');
   const { t: writers } = useTranslation('factoryLibrary');
   const id = useId();
@@ -66,6 +73,8 @@ export function FactorySkillReferences({ fields, onChange, serverErrors, inputSt
       </div>
       {serverErrors.factoryAgents && <p id={id + '-agents-error'} role="alert" className="mt-1.5 text-xs text-danger-text">{t('skillModal.factory.invalidAgents')}</p>}
       <p id={id + '-agents-help'} className="m-0 mt-1.5 text-xs leading-[1.45] text-ink-4">{t('skillModal.factory.agentsHelp')}</p>
+      {onOpenKind && <Button variant="link" size="sm" className="mt-1.5" disabled={kindLinkDisabled}
+        onClick={() => onOpenKind(fields.kind)}>{t('skillModal.factory.openKind')}</Button>}
     </div>}
     <Field label={t('skillModal.factory.requires')} help={t('skillModal.factory.requiresHelp')}
       error={fields.requiresInvalid || serverErrors.factoryRequires ? t('skillModal.factory.invalidRequires') : undefined}>

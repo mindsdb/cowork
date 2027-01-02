@@ -3,6 +3,7 @@ import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import type { ConnectorConnection, FactoryProjectConnections, FactoryProjectConnectionsPatch } from '../../api';
+import { baseBranchPicker, pickBaseBranch } from '../../code/baseBranchTestSupport';
 import type { CodeProject, CodeProjectUpdate, RepositoryResource, SkillLibraryPage, SkillLibrarySource } from '../../code/api';
 
 const { codingApi } = vi.hoisted(() => ({
@@ -23,6 +24,7 @@ const { codingApi } = vi.hoisted(() => ({
     resolveLocalResource: vi.fn(),
     cloneResource: vi.fn(),
     stopClone: vi.fn(),
+    resourceBranches: vi.fn(async () => ({ items: [] })),
     playbook: vi.fn(),
   },
 }));
@@ -189,9 +191,7 @@ async function openFromFactoryView(user: UserEvent, repositoryId?: string, view:
 
 async function setBranch(user: UserEvent, dialog: HTMLElement, rowName: string, branch: string) {
   await user.click(within(dialog).getByRole('button', { name: new RegExp(`^${rowName}\\b`) }));
-  const field = within(dialog).getByRole('textbox', { name: 'Base branch' });
-  await user.clear(field);
-  await user.type(field, branch);
+  await pickBaseBranch(user, dialog, branch);
 }
 
 // Each test fills a full Project settings dialog; on a loaded machine that
@@ -253,7 +253,7 @@ describe('FactoryProjectSettingsProvider', { timeout: 20_000 }, () => {
     });
     await user.click(await within(dialog).findByRole('button', { name: /^Hello-World\b/ }));
     expect(within(dialog).getByText('/Users/me/Projects/Hello-World')).toBeVisible();
-    expect(within(dialog).getByRole('textbox', { name: 'Base branch' })).toHaveAttribute('placeholder', 'Branch, such as main');
+    expect(baseBranchPicker(dialog)).toHaveTextContent('master');
     await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());

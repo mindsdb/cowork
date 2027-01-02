@@ -19,20 +19,11 @@
     "defaultsTitle": "自分の既定の選択",
     "for": "対象",
     "allProjects": "すべてのプロジェクト",
-    "editSkills": "スキルで編集",
-    "intro": "作業の種類ごとにスキルがあります。各行では、「新規作業項目」と同じメニューで「計画」の選択と、新しい作業項目の開始モードを設定します。ただし、「新規作業項目」で選んだモードがプロジェクトに引き継がれている場合は、そちらが優先されます。",
-    "projectPriority": "このプロジェクトに設定した行が、全プロジェクト用の行より優先されます。",
     "enginePriority": "この行は、プロジェクトのコードモードの既定値より優先されます。",
-    "kind": "種類",
-    "skill": "スキル",
-    "startPicks": "「計画」のハーネス、モデル、推論の強度",
     "startsIn": "開始モード",
     "manual": "手動",
     "auto": "自動",
-    "rowActions": "行の操作",
     "actions": "{kind}の操作",
-    "reset": "初期設定に戻す",
-    "resetHint": "{kind}の選択とモードをFactoryの初期設定に戻します。",
     "remove": "{kind}の設定を削除",
     "removeHint": "新しい{kind}の作業には自分の既定の選択が使われます。スキルはスキル一覧に残ります。",
     "removeOverride": "プロジェクト固有の設定を削除",
@@ -192,14 +183,7 @@
     "sentBack": {
       "group": "メモと {agent} が開始しなかった理由",
       "noteTitle": "次回の実行へのメモ",
-      "revised": {
-        "start_work": "引き継ぎで計画を修正しました · {time}",
-        "build": "引き継ぎでビルドを修正しました · {time}",
-        "review": "引き継ぎでレビューを修正しました · {time}",
-        "debug": "引き継ぎでデバッグを修正しました · {time}",
-        "answer": "引き継ぎで回答を修正しました · {time}",
-        "pr_review": "引き継ぎで PR レビューを修正しました · {time}"
-      },
+      "sent": "{agent}に差し戻しました · {time}",
       "refusedTitle": "{agent} の新しい実行は開始しませんでした",
       "extraFolder": "プロジェクトの追加フォルダーの 1 つが見つからないか、移動されたか、読み取れません: {folder}。フォルダーが戻ったら、{agent} をもう一度開始してください。",
       "extraFolderUnnamed": "プロジェクトの追加フォルダーの 1 つが見つからないか、移動されたか、読み取れません。フォルダーが戻ったら、{agent} をもう一度開始してください。",
@@ -216,6 +200,18 @@
     "notNow": "今はしない",
     "signOff": "最終承認する",
     "sendBack": "差し戻す",
+    "sendBackTo": {
+      "open": "{agent}に差し戻す",
+      "note": "{agent}の新しい実行へのメモ",
+      "placeholder": "{agent}に何を変更してほしいですか？",
+      "send": "{agent}を再実行",
+      "keepsDraft": "{agent}が新しい実行を開始し、メモに沿ってこの下書きを修正します。",
+      "keepsCommits": "{agent}がこのブランチで新しい実行を開始します。コミットは残り、コードを書く前にもう一度プランを立てます。",
+      "keepsCommitsThen": "{agent}がこのブランチで新しい実行を開始します。コミットは残り、コードを書く前にもう一度プランを立てます。{agent}を最終承認すると、{next}がもう一度実行されます。",
+      "draft": "{agent}の下書き",
+      "report": "{agent}のレポート",
+      "openReport": "レポートを開く"
+    },
     "signOffTo": {
       "start": {
         "start_work": "計画を開始",
@@ -227,20 +223,9 @@
       },
       "draftPr": "下書き PR を作成",
       "linearTicket": "チケットを作成",
-      "askForReviews": "レビューを依頼",
       "postReview": "レビューを投稿"
     },
     "signOffStarts": "{agent}を最終承認して{next}を開始",
-    "revise": {
-      "start_work": "計画をやり直す",
-      "build": "実装をやり直す",
-      "review": "レビューをやり直す",
-      "debug": "デバッグをやり直す",
-      "answer": "回答をやり直す",
-      "pr_review": "PRレビューをやり直す"
-    },
-    "reviseNote": "{agent}へのメモ",
-    "revisePlaceholder": "{agent}に何を変更してほしいですか？",
     "nextPicks": "{agent}の設定: {picks}",
     "nextPicksTitle": "{agent}の設定",
     "stopHere": {
@@ -276,6 +261,7 @@
       "user_default": "ユーザーの既定値",
       "harness_default": "エージェントの実行環境の既定値",
       "recommended": "このエージェントの実行環境の推奨設定",
+      "previous_launch": "前のエージェントの起動時に使われた設定",
       "sent_back_attempt": "差し戻された試行で使われた選択"
     },
     "approvedPickUnavailable": "現在のモデルまたは実行環境では、承認済みの設定を使用できません。",
@@ -284,11 +270,10 @@
     "description": "作業内容を入力するか、LinearまたはGitHubのIssueのリンクを貼り付けてください",
     "placeholder": "不安定なログインテストを修正する",
     "kind": "作業の種類",
-    "kindPill": "種類：{kind}",
+    "kindQuestion": "どのような作業ですか？",
+    "moreKinds": "その他",
     "noKind": "「計画」が決定",
-    "noKindName": "種類：「計画」が決定",
     "noKindLead": "種類を選ばない場合は、「計画」が引き継ぎ時に種類を提案します。提案された種類は作業項目のページで変更できます。",
-    "noKindShort": "「計画」が提案します",
     "offReasons": {
       "project": "作業項目を作成するにはプロジェクトを選択してください。",
       "text": "作成するには作業内容を入力してください。"
@@ -340,7 +325,7 @@
       "updatePageNotInText": "ページのアドレスがテキストにないため、エージェントはこのページなしで開始されます。アドレスを戻してから、「作成」をクリックしてください。",
       "notADraftTodo": "このToDoはすでに開始されたか閉じられています。",
       "todoGone": "このToDoはもうありません。",
-      "modeChanged": "このボックスに表示された後でプロジェクトのモードが変わったため、何も作成されませんでした。モードを確認してから、「作成」をクリックしてください。"
+      "modeChanged": "このボックスに表示された後でモードが変わったため、何も作成されませんでした。モードを確認してから、「作成」をクリックしてください。"
     },
     "prFixRefusals": {
       "pr_link_missing": "「自分のPRを修正」を使うには、自分のPRへのリンクを貼り付けてください。",
@@ -371,10 +356,10 @@
     "mode": {
       "menu": "この作業項目のモード",
       "pill": "モード：{mode}",
-      "foot": "選んだモードはこのプロジェクトで引き継がれます。",
+      "foot": "選んだモードはこのプロジェクトで引き継がれます。ただし、設定で新しい作業項目を自動モードで開始する場合を除きます。",
       "notes": {
         "manual": "質問のたびにあなたの対応が必要です。",
-        "auto": "Claude Code の auto モードが、判断できる質問を判断します。Linear、GitHub、push は引き続きあなたの対応が必要です。"
+        "auto": "Claude Code の auto モードが、判断できる質問を判断します。Linear と GitHub への書き込みと push は引き続きあなたの対応が必要です。"
       }
     },
     "cloneBodyNamed": "{agent}はローカルのコピーで作業しますが、次のリポジトリはまだこのMacにありません：{repositories}。クローンするまで開始できません。"
@@ -633,6 +618,7 @@
       "agentEnded": "エージェントが終了しました",
       "agentInterrupted": "エージェントが中断されました",
       "agentRelaunched": "エージェントが再起動されました",
+      "agentStopped": "エージェントが停止されました",
       "agentFailed": "エージェントが失敗しました",
       "holdLost": "エージェントは回答を待っていません",
       "pageSuperseded": "このページの新しいバージョンがあります",
@@ -1903,7 +1889,7 @@
     "start": "コーディネーターを開始",
     "signedOut": "コーディネーターを開始するにはCoworkにサインインしてください。",
     "cardTitle": "{project}のコーディネーターを開始しますか？",
-    "cardBody": "このプロジェクトの作業項目を見守り、質問に答え、変更を提案します。あなたの承認なしには何も変更しません。",
+    "cardBody": "このプロジェクトの作業項目を見守り、質問に答え、作業項目の変更を提案します。提案はあなたの承認を待ちます。",
     "startFailed": "コーディネーターを開始できませんでした。もう一度お試しください。",
     "checkRepositories": "プロジェクトのリポジトリ設定を確認して、もう一度お試しください。",
     "placeholder": "コーディネーターに質問",
@@ -1981,15 +1967,60 @@
     "checkedOut": "まず {repo} を {branch} から別のブランチに切り替えてください。「自分のPRを修正」は専用のフォルダでそのブランチを使って作業します。",
     "diverged": "あなたの {branch} にはPRにないコミットがあります。先にプッシュするか削除してください。",
     "invalid": "Git はこれをブランチ名として使えません。名前を変更すると開始できます。",
-    "gitFailed": "{repo} にブランチを作成できませんでした。Git のメッセージに従って修正し、もう一度開始をクリックしてください。",
-    "gitFailedAnywhere": "ブランチを作成できませんでした。Git のメッセージに従って修正し、もう一度開始をクリックしてください。",
-    "unanswered": "ブランチを作成できませんでした。もう一度開始をクリックしてください。",
+    "unanswered": "ブランチを作成できませんでした。もう一度お試しください。",
     "uncheckable": "名前を確認できませんでした。開始すると再確認します。",
     "noRepository": {
       "title": "このプロジェクトにリポジトリを追加してください",
       "body": "{agent} はコードを書きますが、このプロジェクトにはリポジトリがありません。リポジトリを追加するまで開始できません。",
       "noRemoteBody": "{agent} はコードを書きますが、このプロジェクトのフォルダーにはリモートがありません。プロジェクトにリモートのあるリポジトリができるまで、「開始」は無効のままです。",
       "settings": "プロジェクト設定"
+    }
+  },
+  "agentStart": {
+    "offWhile": "「{agent}」の開始中は使用できません。",
+    "repositories": "各リポジトリでの「{agent}」の開始状況",
+    "checking": "{count, plural, other {#件のリポジトリを確認中}}",
+    "fetching": "{count, plural, other {#件のリポジトリを取得中}}",
+    "making": "{count, plural, other {#件のリポジトリにブランチを作成中}}",
+    "phase": {
+      "waiting": "待機中",
+      "checking": "リモートを確認中",
+      "fetching": "{branch} を取得中",
+      "fetchingBase": "ベースブランチを取得中",
+      "making": "ブランチを作成中",
+      "done": "完了",
+      "failed": "失敗"
+    },
+    "meter": "{repo}: {phase}",
+    "failed": {
+      "lineOne": "{repo} にブランチを作成できませんでした。",
+      "line": "{count, plural, other {#件のリポジトリにブランチを作成できませんでした。}}",
+      "titleOne": "{repo} にブランチを作成できませんでした",
+      "title": "{count, plural, other {#件のリポジトリにブランチを作成できませんでした}}",
+      "group": "{repo} は失敗しました",
+      "remove": "この作業項目から削除",
+      "removeNamed": "{repo} をこの作業項目から削除",
+      "fix": "「{agent}」は開始しませんでした。Git のメッセージに従って修正してから、もう一度お試しください。",
+      "fixOrRemove": "{count, plural, other {「{agent}」は開始しませんでした。Git のメッセージに従って修正するか、失敗したリポジトリを削除してから、もう一度お試しください。}}"
+    },
+    "held": {
+      "shell": "このバージョンのCoworkでは、この実行環境で「{agent}」を開始できません。",
+      "skillsRefused": "「{agent}」が使うスキルが原因で開始できません。「詳細」を開いて修正してください。",
+      "skillsWarned": "「{agent}」が使うスキルに警告があります。「詳細」を開いて確認してください。",
+      "readFailed": "「{agent}」の開始に必要な情報を読み込めませんでした。もう一度お試しください。",
+      "reopened": "この作業項目のリポジトリが変わりました。「開始」をクリックすると、新しいリポジトリで「{agent}」を開始します。",
+      "removed": "この作業項目のリポジトリが変わりました。「再試行」をクリックすると、新しいリポジトリで「{agent}」を開始します。",
+      "notOnThem": "この作業項目のリポジトリが変わりました。新しいリポジトリでは「{agent}」をまだ開始していません。"
+    },
+    "waiting": {
+      "folder": "別のエージェントがこのブランチのフォルダーで作業中です。待機状態になると「{agent}」を開始します。",
+      "read": "「{agent}」の開始に必要な情報を読み込めませんでした。Cowork が自動でもう一度試します。",
+      "notSent": "「{agent}」はまだ開始していません。Cowork が自動でもう一度試します。"
+    },
+    "blocked": {
+      "taken": "{repo} にはこの名前を使うブランチがすでにあります。「詳細」で名前を変更してください。",
+      "checkedOut": "{repo} でPRのブランチがチェックアウトされています。先に別のブランチに切り替えてください。",
+      "diverged": "{repo} のあなたのブランチには、PRにないコミットがあります。先にプッシュするか削除してください。"
     }
   },
   "records": {
@@ -2115,7 +2146,7 @@
     "untrustedSystem": "Codex は {file} が設定している {setting} をサポートしなくなったため、これがあると起動しません。そのファイルより優先される {userFile} で {key} を設定してください。",
     "untrustedManaged": "Codex は {file} が設定している {setting} をサポートしなくなったため、これがあると起動しません。そのファイルを変更できるのは管理者だけです。",
     "askInInboxClaude": "{agent}は Claude Code の default モードで起動するため、権限の確認は受信トレイに届きます。",
-    "autoModeClaude": "{agent}は Claude Code の auto モードで起動し、判断できる権限の確認はこのモードが判断します。Linear、GitHub、push は引き続き受信トレイで確認します。",
+    "autoModeClaude": "{agent}は Claude Code の auto モードで起動し、判断できる権限の確認はこのモードが判断します。Linear と GitHub への書き込みと push は引き続き受信トレイで確認します。",
     "codexAsks": "{agent}は、あなた自身のCodexのルールが許可するものを除き、サンドボックスの外で何かを実行する前に確認します。その確認は受信トレイに届きます。",
     "codexAuto": "{agent}は手動モードと同じように起動します。あなた自身のCodexのルールが許可するものを除き、サンドボックスの外で何かを実行する前に確認します。その確認は受信トレイに届きます。",
     "codexManagedNever": "{agent}は Codex の確認なしで実行されるため、受信トレイに確認は届きません。管理者が {setting} を設定しています。",
@@ -2344,6 +2375,84 @@
       "answer": "回答する",
       "answerLabel": "Claude Code が {name} で作業してよいか回答する",
       "answerLabelAgent": "{agent} が待っているフォルダーで Claude Code が作業してよいか回答する"
+    }
+  },
+  "kindPages": {
+    "changed": "変更あり",
+    "picks": "選択",
+    "runsOn": "「{stage}」の実行設定",
+    "reset": "「{kind}」をFactoryの初期設定に戻す",
+    "resetHint": "選択、スキル、ステップがFactoryの初期設定に戻ります。",
+    "resetTitle": "「{kind}」をFactoryの初期設定に戻しますか？",
+    "resetConfirm": "戻す",
+    "resetting": "戻しています…",
+    "resetPicks": "「{stage}」の選択がFactoryの初期設定に戻ります。",
+    "resetPicksFor": "{project}での「{stage}」の選択がFactoryの初期設定に戻ります。",
+    "resetVersion": "「{skill}」のあなたの版が、ステップとスキルの指定も含めて、すべてのプロジェクトから削除されます。",
+    "resetVersionText": "「{skill}」のあなたの版が、ステップ、スキルの指定、あなたが書いた文章も含めて、すべてのプロジェクトから削除されます。",
+    "savesIn": "以下で変更した内容は「{skill}」のあなたの版に保存されます。Factoryの更新は引き続き反映されます。",
+    "savedInVersion": "「{skill}」のあなたの版に保存されています。Factoryの更新は引き続き反映されます。",
+    "savedInCopy": "「{skill}」のあなたのコピーに保存されています。",
+    "versionOff": "「{skill}」のあなたの版はオフになっているため、以下のステージはこの版を使わずに実行されます。",
+    "versionElsewhere": "「{skill}」のあなたの版はほかのプロジェクト専用のため、以下のステージはこの版を使わずに実行されます。",
+    "everyProject": "変更はすべてのプロジェクトに適用されます。上の選択は{project}用です。",
+    "lock": {
+      "managed": "「{skill}」は所属組織が管理しています。",
+      "own_skill": "あなたのスキル、またはその場所にあるリンクに「{skill}」という名前のものがあります。この作業の種類をここで変更するには、名前を変えるか削除してください。",
+      "unavailable": "Coworkが「{skill}」を読み取れないため、この種類を開始できません。「スキル」でこのスキルを確認してください。"
+    },
+    "lockPicks": "上の選択は変更できます。",
+    "runs": "実行するスキル:",
+    "skillOff": "オフ",
+    "skillMissing": "見つかりません",
+    "change": "変更",
+    "changeSkill": "「{stage}」のスキルを変更",
+    "searchSkills": "スキルを検索",
+    "factorySkill": "「{stage}」用のFactoryのスキル",
+    "yourSkills": "あなたのスキル",
+    "teamSkills": "チームのスキル",
+    "factorySetsSteps": "「{stage}」のステップはFactoryが設定しています。",
+    "organizationSetsSteps": "「{stage}」のステップは所属組織が設定しています。",
+    "stepsFromSkill": "「{skill}」のステップ（{count, plural, other {#種類の作業で使用}}）",
+    "kindsOwnSteps": "「{kind}」独自のステップ",
+    "teamsSteps": "「{kind}」用のチームのステップ",
+    "replacesTeam": "チーム版を置き換え",
+    "versionReplacesTeam": "チーム版を置き換え",
+    "useTeamSteps": "チームのステップを使用",
+    "useSkillSteps": "「{skill}」のステップを使用",
+    "stepsInvalid": "Factoryがこれらのステップを読み取れないため、「{stage}」はFactoryのステップで実行されます。自動では開始されず、あなたの操作を待ちます。",
+    "stepsOf": "「{stage}」のステップ",
+    "needsApproval": "あなたの承認が必要",
+    "needsApprovalOrAuto": "あなたか自動モードの承認が必要",
+    "onlyWithLinear": "Linearを使用し、チケットがまだない場合のみ",
+    "factoryStep": "Factoryのステップ",
+    "lockedStep": "このステップはここでは変更できません",
+    "edit": "編集",
+    "editStep": "「{step}」を編集",
+    "addStep": "ステップを追加",
+    "addStepBefore": "「{step}」の前にステップを追加",
+    "stepEditor": "ステップ",
+    "label": "ラベル",
+    "needsApprovalSwitch": "自動モードでもあなたの承認が必要",
+    "remove": "削除",
+    "sendBack": "差し戻すと、「{stage}」がもう一度実行されます。",
+    "loadsWithIt": "一緒に読み込むスキル",
+    "loadsNothing": "ほかのスキルはありません。",
+    "readError": "ステージを読み込めませんでした。",
+    "teamSourcesError": "Coworkがこのプロジェクトのチームのスキルを読み取れません。プロジェクト設定でチームのソースを確認してください。",
+    "staleError": "この作業の種類は別の場所で変更されました。Coworkが読み込み直したので、内容を確認してからもう一度保存してください。",
+    "lockedError": "これは別の場所で変更され、ここでは変更できなくなりました。何も保存されていません。",
+    "stepErrors": {
+      "id": "このラベルのステップは保存できません。別のラベルをお試しください。",
+      "label": "ステップには1～80文字のラベルを付けてください。",
+      "marker": "ラベルの末尾にあるかっこ書きを取ってください。",
+      "repeated": "ここにはよく似た別のステップがあります。別のラベルを使ってください。",
+      "too_long": "このステージのラベルは合計で長すぎます。どれかを短くするか、ステップを削除してください。",
+      "too_many": "このステージはステップが多すぎます。追加するには、どれかを削除してください。",
+      "one_line": "ラベルに目に見えない文字が含まれています。入力し直してください。",
+      "order": "ステップをこの順番に並べることはできません。別の場所に追加してください。",
+      "reserved": "この名前はFactoryが自身のステップに使っています。別のラベルを使ってください。",
+      "comma": "ラベルにはコンマを使わないでください。"
     }
   }
 }

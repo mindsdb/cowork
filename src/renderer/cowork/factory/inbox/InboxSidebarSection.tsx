@@ -4,7 +4,10 @@ import { stateLabel } from './inboxLabels';
  * the four groups of open work items, each with its count and a fold. The
  * side bar's own Inbox row, above them, opens every work item in the main
  * area. The work item in view is marked, so the side bar shows where the
- * user is. Its agents and findings show on its page, not here. While Factory
+ * user is. Its agents and findings show on its page, not here, but for its
+ * sessions: one that works is a line under its row, and one that asks has a
+ * row of its own in Needs you, as a coordinator that asks or works has one
+ * (SideBarAgentRow). While Factory
  * is signed out and Cowork's service answers (useFactorySignedOut), one line
  * with Sign in takes the place of the updates line, the load line and the
  * groups, and InboxReconnectingLine draws nothing.
@@ -21,8 +24,9 @@ import Button from '../../components/ui/Button';
 import Ico from '../../components/Icons';
 import { askAgentRow, askCardHeading, nodeText } from '../asks/askHeading';
 import { stateLine } from '../agents/agentsLabels';
+import { startFailed } from '../start/handoffStart';
 import { EnvNotice, type IgnoredEnvLine } from './EnvNotice';
-import { canMoveWorkItem, isDraftTodo, openingKind, sideBarGroups, SIDE_BAR_GROUPS, type EntryStanding, type InboxEntry, type SideBarGroup } from './inboxModel';
+import { canMoveWorkItem, isDraftTodo, openingKind, sideBarGroups, SIDE_BAR_GROUPS, waitingAsks, type EntryStanding, type InboxEntry, type SideBarGroup } from './inboxModel';
 import { sideBarTimePart, type Translate } from './inboxLabels';
 import { InboxLoadLine } from './InboxLoadState';
 import { useFactorySignedOut } from '../account/useFactoryAccount';
@@ -35,6 +39,8 @@ import { useHoldHandlers, type FactoryInbox } from './useFactoryInbox';
 import { NewDot, NewLineText, useNewLineText } from './NewMark';
 import { workWordKey } from './stageState';
 import { addedByCoordinator, CoordinatorTimeMark } from './CoordinatorMark';
+import { sideBarAgents, workingSessions } from './sideBarAgents';
+import { SessionLine, SideBarAgentRow, sideBarAgentStop } from './SideBarAgentRow';
 
 /* A row's dot: amber while it waits on the user, cyan while an agent runs, dim while idle. A to-do has no agent, so no dot. */
 const ROW_DOTS: Readonly<Record<EntryStanding, DotState | null>> = {
@@ -45,7 +51,8 @@ const GROUP_KEYS: Record<SideBarGroup, string> = {
   needs_you: 'groups.needsYou', in_progress: 'groups.inProgress', idle: 'groups.idle', todos: 'groups.todos',
 };
 
-/* The line under a Needs you row's title: the first heading of its oldest
+/* The line under a Needs you row's title: "Build didn't start" where its
+   oldest ask's last start failed, else the first heading of its oldest
    ask's card (askCardHeading), read with the asking agent's row at its step
    on this work item, so Review's fix plan reads as one, else the Agents
    list's line for the prompt its longest-waiting agent at one answers in its
@@ -55,8 +62,12 @@ const GROUP_KEYS: Record<SideBarGroup, string> = {
    gets none here, and Row says "Waiting in its terminal". A row in any other
    group has none of them, so it gets none either. */
 function waitLine(entry: InboxEntry, now: number, factory: Translate, agents: Translate, inbox: Translate): ReactNode {
-  const ask = entry.asks.at(0);
+  const ask = waitingAsks(entry).at(0);
   if (ask) {
+    const { start } = entry;
+    if (start?.end && startFailed(start.end) && start.ask_id === ask.ask_id) {
+      return factory('launch.refusals.title', { agent: factory('writers.' + start.agent, { ns: 'factoryLibrary' }) });
+    }
     const agent = entry.agents.find(a => a.session_id === ask.session_id);
     return askCardHeading(ask, agent && askAgentRow(agent, entry), factory);
   }
@@ -90,8 +101,10 @@ function Row({ entry, now, selection, tabOpen, onOpenItem, onMenu, menuOpen, key
   /* The row's own page shows: it is the current page. One of its agents or pages shows: it is the current work item. */
   const current = selection ? (selection.agentId || selection.pageId ? 'true' : 'page') : undefined;
   const dot = ROW_DOTS[entry.standing];
-  /* A New row's line says what changed, in place of its bar and step. */
-  const newLine = useNewLineText(entry);
+  /* A New row's line says what changed, in place of its bar and step. A start of its next agent is later than that
+     change, so the row says how the start stands. */
+  const changed = useNewLineText(entry);
+  const newLine = entry.start ? null : changed;
   return <li data-work-item-id={id} data-needs-you-item={entry.standing === 'needs_you' ? id : undefined}
     tabIndex={keys ? -1 : undefined} onClickCapture={keys ? event => keys.onRowClick(event, id) : undefined}
     className="flex flex-col rounded-sm focus:outline-2 focus:outline-solid focus:outline-accent">
@@ -117,6 +130,7 @@ function Row({ entry, now, selection, tabOpen, onOpenItem, onMenu, menuOpen, key
         </span>
       </span>
     </button>
+    {workingSessions(entry).map(agent => <SessionLine key={agent.session_id} agent={agent} now={now} current={selection?.agentId === agent.session_id} />)}
   </li>;
 }
 
@@ -133,7 +147,11 @@ interface InboxSidebarSectionProps {
   /* Where the active view is. Its work item is marked. */
   selection?: SideBarSelection;
   openWorkItemIds?: ReadonlySet<string>;
+  /* Names a coordinator's project on its row. */
+  projectName?: (id: string) => string | undefined;
 }
+
+const NO_PROJECT_NAME = () => undefined;
 
 export function InboxSidebarSection(props: InboxSidebarSectionProps) {
   const keysActive = props.keysActive ?? props.active;
@@ -141,7 +159,7 @@ export function InboxSidebarSection(props: InboxSidebarSectionProps) {
 }
 
 function InboxSidebarGroups({ inbox, active, visible = true, envLines, notificationsUnavailable, keysActive, startShortcut,
-  selection, openWorkItemIds }: InboxSidebarSectionProps) {
+  selection, openWorkItemIds, projectName = NO_PROJECT_NAME }: InboxSidebarSectionProps) {
   const { t } = useTranslation('factoryInbox');
   const signedOut = useFactorySignedOut();
   const now = useNow();
@@ -168,10 +186,14 @@ function InboxSidebarGroups({ inbox, active, visible = true, envLines, notificat
     if (needsYouTarget) section.current?.querySelector('#factory-inbox-group-needs_you')?.scrollIntoView?.({ block: 'nearest' });
   }, [target, needsYouTarget]);
   const groups = sideBarGroups(inbox.entries);
-  const hasEntries = inbox.entries.length > 0;
+  const agentRows = sideBarAgents(inbox.listSnapshot, inbox.entries);
+  const agentRowsOf = (group: SideBarGroup) => agentRows.filter(row => row.group === group);
+  const hasEntries = inbox.entries.length > 0 || agentRows.length > 0;
   const visibleEntries = signedOut ? [] : SIDE_BAR_GROUPS.flatMap(group => folded.has(group) ? [] : groups[group]);
   // The side bar moves and opens; a selection starts only in the Work items list.
-  const keys = useWorkItemListKeys(keysActive ? visibleEntries : [], inbox.showItem, { select: false });
+  const stops = signedOut ? [] : SIDE_BAR_GROUPS.flatMap(group => folded.has(group) ? []
+    : [...agentRowsOf(group).map(sideBarAgentStop), ...groups[group].map(entry => entry.item.id)]);
+  const keys = useWorkItemListKeys(keysActive ? visibleEntries : [], inbox.showItem, { select: false, stops: keysActive ? stops : [] });
   const targetItem = menu && visibleEntries.find(entry => entry.item.id === menu.id)?.item;
   if (menu && (!targetItem || !visible)) setMenu(null);
   const canClose = targetItem && lifecycle.close && targetItem.item_type !== 'todo' && canMoveWorkItem(targetItem, 'done');
@@ -210,6 +232,8 @@ function InboxSidebarGroups({ inbox, active, visible = true, envLines, notificat
     {/* An empty Inbox shows only its empty line, with no group headings. */}
     {!signedOut && inbox.load.snapshot && hasEntries && SIDE_BAR_GROUPS.map(group => {
       const rows = groups[group];
+      const agents = agentRowsOf(group);
+      const count = rows.length + agents.length;
       const open = !folded.has(group);
       const headingId = 'factory-inbox-group-' + group;
       const listId = headingId + '-rows';
@@ -217,18 +241,20 @@ function InboxSidebarGroups({ inbox, active, visible = true, envLines, notificat
         {/* The heading's own type, not .section-label, which the side bar pads for headings outside
             a nav list. The count follows the name. */}
         <div className="flex items-center gap-1 pt-2 pb-1 pl-1">
-          <button type="button" aria-expanded={open} aria-controls={open && rows.length > 0 ? listId : undefined}
+          <button type="button" aria-expanded={open} aria-controls={open && count > 0 ? listId : undefined}
             onClick={() => toggle(group)}
             className="flex min-w-0 flex-1 items-center gap-1.5 border-0 bg-transparent p-0 text-left text-xs font-medium text-ink-3 cursor-pointer">
             <span aria-hidden className="inline-flex">{open ? Ico.chevDown(12) : Ico.chevRight(12)}</span>
             <span id={headingId}>{t(GROUP_KEYS[group])}</span>
-            <span className="tabular-nums">{rows.length}</span>
+            <span className="tabular-nums">{count}</span>
             {group === 'needs_you' && inbox.newAskCount > 0 && <span className="text-[11px] font-semibold text-accent-2 dark:text-cyan-300" aria-live="polite">
               {t('notifications.newAsks', { ns: 'factory', count: inbox.newAskCount })}
             </span>}
           </button>
         </div>
-        {open && rows.length > 0 && <ul id={listId} aria-labelledby={headingId} className="m-0 p-0 list-none flex flex-col gap-px">
+        {open && count > 0 && <ul id={listId} aria-labelledby={headingId} className="m-0 p-0 list-none flex flex-col gap-px">
+          {agents.map(row => <SideBarAgentRow key={sideBarAgentStop(row)} row={row} now={now} inbox={inbox} projectName={projectName}
+            current={Boolean(row.entry) && selection?.agentId === row.agent?.session_id} />)}
           {rows.map(entry => <Row key={entry.item.id} entry={entry} now={now} keys={keysActive ? keys : undefined}
             selection={openItem === entry.item.id ? selection ?? { workItemId: openItem } : null}
             menuOpen={menu?.id === entry.item.id} onMenu={event => {

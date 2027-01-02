@@ -314,5 +314,78 @@
   },
   "terminalImage": {
     "pathRefused": "图片已保存，但其文件夹路径中含有无法输入的字符，因此未添加。"
+  },
+  "session": {
+    "startedFrom": "从{agent}启动",
+    "noReportYet": "尚未向{agent}发送报告",
+    "reported": "已向{agent}发送报告",
+    "reportInFindings": "报告已添加到发现",
+    "waitingForReport": "正在等待它的报告",
+    "sendReport": "向{agent}发送报告",
+    "addReport": "将报告添加到发现",
+    "askFailed": "无法请求它的报告。请重试。",
+    "cannotReport": {
+      "stopped": "它没有在运行，因此无法发送报告。",
+      "asks": "它正在等待您的回答，因此无法发送报告。"
+    },
+    "end": {
+      "noReport": "它尚未向{agent}发送报告。无论如何，{agent}都会继续工作。",
+      "noReportParentEnded": "它尚未撰写报告。{agent}已结束，因此报告会放入发现。",
+      "noReportCame": "它已完成工作，但没有发送报告。",
+      "reported": "它已发送报告。{agent}会继续工作。",
+      "reportedParentEnded": "它已向{agent}发送报告。{agent}已结束。",
+      "reportInFindings": "它的报告已在发现中。",
+      "workedSince": "发送该报告后，它又继续工作了。",
+      "filesLost": "{count, plural, other {# 个未提交的文件将丢失。}}",
+      "moreFiles": "{count, plural, other {另有 # 个}}",
+      "unreadFolders": "{count, plural, other {Cowork 无法读取这些文件夹。其中未提交的文件将丢失。}}",
+      "endsWhen": "{agent}收到后它就会结束。",
+      "endsWhenInFindings": "报告放入发现后它就会结束。",
+      "now": "立即结束，不发送报告",
+      "sendThenEnd": "发送报告后结束",
+      "withoutReport": "结束，不发送报告"
+    },
+    "start": {
+      "new": "新建会话",
+      "start": "启动会话",
+      "starting": "正在启动…",
+      "retry": "重试",
+      "discard": "放弃",
+      "what": "它应该做什么？",
+      "toolbar": "选中的文本",
+      "copying": "正在复制分支",
+      "with": {
+        "copyWithBranch": "从{agent}的对话开始，并使用分支最新提交的独立副本。{agent}会继续工作。",
+        "copy": "从{agent}的对话开始。{agent}会继续工作。",
+        "selection": "从你选中的内容和{agent}的发现开始，不包含{agent}的对话。",
+        "findings": "从{agent}的发现开始，不包含{agent}的对话。"
+      },
+      "sameFolder": "它与{agent}在同一文件夹中工作。",
+      "readOnly": "它可以读取文件，但不能更改文件。",
+      "asksFirst": "它会读取文件。更改文件前会先询问你。",
+      "didNotStart": "{session}未启动",
+      "gitFailed": "Git 无法复制分支。请解决下面的问题，然后重试。",
+      "noteTooLong": "请缩短到 {max, number} 个字符以内。",
+      "passageTooLong": "选中的内容太长。请少选一些文本。",
+      "writerUnread": "无法确认这段内容是哪个智能体写的。请重试。",
+      "started": {
+        "copy": "{session}已从{agent}的对话开始。",
+        "selection": "{session}已从你选中的内容和{agent}的发现开始，不包含{agent}的对话。",
+        "findings": "{session}已从{agent}的发现开始，不包含{agent}的对话。"
+      },
+      "refused": {
+        "too_deep": "会话最多十层，因此无法从这个会话再启动新会话。",
+        "work_item_closed": "此工作项已关闭。",
+        "work_item_not_started": "此工作项尚未开始。",
+        "coordinator": "协调者无法启动会话。",
+        "opening_changed": "你打开此框后，{agent}发生了变化。请确认会话从什么内容开始，然后再启动。",
+        "folder_unavailable": "Git 无法复制分支。请重试。",
+        "start_request_conflict": "无法启动会话。请重试。",
+        "unsupported_pick": "{agent}的运行环境不支持此模型或推理强度。请另选一个。",
+        "unknown_session": "{agent}已不存在。",
+        "no_agent": "此工作项没有可用来启动会话的智能体。",
+        "failed": "无法启动会话。请重试。"
+      }
+    }
   }
 }

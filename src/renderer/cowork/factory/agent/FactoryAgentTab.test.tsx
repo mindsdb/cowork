@@ -63,6 +63,9 @@ vi.mock('../../../platform/host', async actual => ({
       return () => { launch.statusChanged.delete(listener); };
     },
     supportsEngine: () => true,
+    /* What a next agent's Start card reads: nothing holds it. */
+    preflight: async () => [], readPermission: async () => null, readMemory: async () => null, heldSetup: async () => null,
+    checkBranch: async () => ({ ok: false, error: 'unavailable' }), previewWorktree: async () => ({ kind: 'unreachable' }),
     supportsHostedClaude: () => true,
     setVisible: launch.setVisible,
     endAgent: launch.endAgent,
@@ -143,6 +146,7 @@ import type { FactoryAsk } from '../asks/types';
 import { currentLocale } from '../../../lib/i18n';
 import { clockTime } from '../inbox/inboxLabels';
 import { agent, ask, DRAFT_PR_GRANT, draftPrAsk, keptAsk, minutesAgo, NOW, workItem, snapshot, workItemUuid } from '../inbox/inboxFixtures';
+import { sessionOf } from '../subSessions/sessionFixtures';
 import type { InboxAgent, InboxSnapshot, InboxWorkItem } from '../inbox/inboxModel';
 import { createSendQueueStore, SendQueueStoreProvider } from '../queue/sendQueueStore';
 import { listSendRecords } from '../queue/sendRecords';
@@ -738,6 +742,15 @@ describe('an agent in the workspace', () => {
     view.unmount();
     expect(launch.setVisible.mock.calls).toEqual([[AGENT.sessionId, true], [AGENT.sessionId, false]]);
     expect(launch.endAgent).not.toHaveBeenCalled();
+  });
+
+  it("counts an agent outside its kind's flow among the work item's agents, without the sessions started from them", () => {
+    const started = sessionOf(AGENT.sessionId, item.id, [1]);
+    const debug = { ...agentRow, session_id: 'debug-12', flow_agent: 'debug' as const };
+    const inbox = inboxWith(snapshot({ sessions: [agentRow, started, debug],
+      work_items: [{ ...item, session_ids: [AGENT.sessionId, started.session_id, debug.session_id] }] }));
+    render(<FactoryAgentTab {...props} sessionId="debug-12" inbox={inbox} receipt={{ ...AGENT, sessionId: 'debug-12', flowAgent: 'debug' }} />);
+    expect(screen.getByText('Agent 2 of 2')).toBeVisible();
   });
 
   it("names End agent's confirm by the agent's kind, and keeps its handle where it is mid-turn", async () => {
@@ -2905,13 +2918,13 @@ describe("an agent's sign-off on its page", () => {
     expect(screen.queryByRole('group', { name: 'Continue Review' })).toBeNull();
   });
 
-  it('shows a sign-off answered elsewhere on mount, at a later step too', async () => {
+  it("shows a sign-off answered elsewhere on mount, and Review's old last step as its Sign-off", async () => {
     historyEvents = signedOff();
     renderPage({ ...idleReview, state: 'working', group: 'working' }, { ...atSignOff, agent_step: 'ask_for_reviews' });
     const chip = await screen.findByText(signedLabel());
     expect(chip).toHaveAttribute('data-complete');
-    expect(chip.closest('li')).not.toHaveAttribute('aria-current');
-    expect(screen.getByText('Ask for reviews').closest('li')).toHaveAttribute('aria-current', 'step');
+    expect(document.querySelector('.factory-agent-tab__steps li:last-child')).toContainElement(chip);
+    expect(screen.queryByText(/ask for reviews/i)).toBeNull();
   });
 
   it("reads no work item history for an agent whose steps have no Sign-off step", async () => {
@@ -2952,7 +2965,7 @@ describe("an agent's sign-off on its page", () => {
 
   it.each([
     ['Sign off', null],
-    ['Ask for reviews', { next_agent: null, next_pick: null, goes_on: 'own_work', send_back_to: 'review' }],
+    ['Sign off', { next_agent: null, next_pick: null, goes_on: 'own_work', send_back_to: 'review' }],
   ] as const)('submits a stage hand-off once from its Terminal row’s %s action', async (label, then) => {
     const handoff = { kind: 'sign_off', flow_agent: 'review', report_written: true, then } as const;
     const view = renderPage({ ...idleReview, state: 'needs_you', group: 'needs_you' }, atSignOff, [{ ...gate, source: 'sidecar', handoff }]);
@@ -3029,7 +3042,7 @@ describe("an agent's sign-off on its page", () => {
     const dialog = await screen.findByRole('dialog');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Send back' }));
     await userEvent.type(within(dialog).getByRole('textbox', { name: 'Note for the next run' }), 'Pin the link to the commit.');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Send back' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Run again' }));
     expect(view.answer).toHaveBeenCalledExactlyOnceWith('gate', { decision: 'send_back', opened_seq: 6, note: 'Pin the link to the commit.' });
   });
 
@@ -3173,4 +3186,31 @@ it("asks the store for the dropped items only while the state lacks its agent's 
   followPart.mockClear();
   render(<FactoryAgentTab {...props} inbox={{ ...loaded, load: { ...loaded.load, followPart } }} receipt={AGENT} />);
   expect(followPart).not.toHaveBeenCalled();
+});
+
+/* A next agent's Start card shows its work item's repositories, which a lean
+   read leaves out, and keeps Start off until they read. */
+it("asks the store for the work items' repositories while the page shows a start that needs a branch", () => {
+  const followed = (kind: 'next_agent' | 'question') => {
+    const followPart = vi.fn<(part: FactoryStateInclude) => () => void>(() => () => {});
+    const start = ask('next', { kind, session_id: AGENT.sessionId, work_item_id: item.id, opened_seq: 12,
+      handoff: { kind: 'next', flow_agent: 'start_work', report_written: true },
+      proposal: { flow_agent: 'build', harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false, start_line: 'Build it.',
+        proposed_by_session_id: null, proposed_by_name: null } });
+    render(<FactoryAgentTab {...props} inbox={{ ...loaded, asks: [start], load: { ...loaded.load, followPart } }} receipt={AGENT} />).unmount();
+    return followPart.mock.calls.map(([part]) => part);
+  };
+  expect(followed('next_agent')).toEqual(['repositories']);
+  expect(followed('question')).toEqual([]);
+});
+
+/* A lean read leaves the repositories out too, and the checks a sign-off
+   shows of the next agent's start read them first. */
+it.each([['build', true], [null, false]] as const)("asks the store for the repositories only while the agent's sign-off starts the next agent: %s", (nextAgent, asked) => {
+  const followPart = vi.fn<(part: FactoryStateInclude) => () => void>(() => () => {});
+  const signOff = ask('sign-off', { kind: 'sign_off', session_id: AGENT.sessionId, work_item_id: AGENT.workItemId, project_id: item.project_id, opened_seq: 7,
+    handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: true,
+      then: { next_agent: nextAgent, goes_on: nextAgent ? null : 'linear_ticket', next_pick: null, send_back_to: 'start_work' } } });
+  render(<FactoryAgentTab {...props} inbox={{ ...loaded, asks: [signOff], load: { ...loaded.load, followPart } }} receipt={AGENT} />);
+  expect(followPart.mock.calls.some(([part]) => part === 'repositories')).toBe(asked);
 });

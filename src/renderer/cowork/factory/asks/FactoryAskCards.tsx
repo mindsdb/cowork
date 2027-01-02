@@ -1,7 +1,7 @@
-import { useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useState, type ReactElement, type ReactNode } from 'react';
+import { useCallback, useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type FocusEvent, type ReactElement, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { COORDINATOR_LIFECYCLE_KINDS, isOneOf, type WorkItemMode } from '../../../../shared/factory-contract';
-import { isAntonRefusal, isHeldRefusal, type LaunchRefusal, type LaunchResult } from '../../../../shared/factory-launch';
+import { isAntonRefusal, isHeldRefusal, type LaunchResult } from '../../../../shared/factory-launch';
 import { LaunchRefusalNote, refusalFailsStart } from '../launch/LaunchChecks';
 import { useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
@@ -12,8 +12,10 @@ import { StopNowResult, useStopRequests } from '../useStopNow';
 import { agentTitle } from '../agents/agentsLabels';
 import { readFirstStart, readLaunchOpening, type LaunchOpening } from '../start/firstStart';
 import { usePendingAgent } from '../start/HostedStartComposer';
+import { refusesGo } from '../start/startRecord';
 import { useOpening } from '../start/useFirstStart';
 import { AskCardCompact } from './askCardCompact';
+import { cardOpeningKey, drawnOpenings, followCardOpenings, NO_CARD_OPENINGS } from './cardOpenings';
 import { AskCardsInFull } from './askCardsInFull';
 import { FactoryAskCard, type AskCardProps } from './FactoryAskCard';
 import { AskRows } from './AskRow';
@@ -23,10 +25,15 @@ import type { AutoStarts } from './useAutoAnswers';
 import { useStopHereFailureRows } from './SignOffControls';
 import { isStageAnswer, StageAnswerContext } from './stageAnswer';
 import { inStageLine, StageLineContext } from './stageLine';
+import { answeredOnStage, StageStartContext } from './stageStart';
 import type { StopHereFailureScope } from './stopHereFailures';
 
 export interface FactoryAskCardsProps extends Pick<AskCardProps, 'onAnswer' | 'onOpenTerminal' | 'onStarted' | 'onOutcome' | 'announce' | 'models' | 'modelMeta' | 'onOpenPage' | 'inAgentView' | 'terminalBelow'> {
   asks: FactoryAsk[];
+  /** More asks that hold the hand-offs a coordinator's proposal in `asks`
+   * starts through (coordinatorRoute). They draw no card here. A list whose
+   * `asks` hold the hand-offs too, as the Inbox's does, names none. */
+  handoffs?: readonly FactoryAsk[];
   retainStarts?: boolean;
   /** An open sign-off comes before the other open asks. */
   signOffFirst?: boolean;
@@ -145,25 +152,13 @@ function StopRepeatedAgent({ sessionId, disconnected }: { sessionId: string; dis
   </>;
 }
 
-/* Whether a kept Start's note names its launch's refusal. A click's card
-   keeps the composer that launched, which shows a held refusal itself
-   (isHeldRefusal). A saved go's card ran no launch, so its composer shows
-   only the held refusals it reads again: desktop main's held setup and
-   branch (heldSetup), the checks the launch refused (setHostedChecks), and
-   a pending tab row, which the note never named. Its note names a busy
-   folder, an unconfirmed Anton start, and changed skill warnings when Auto
-   sent the launch before this composer opened. */
-function keptNoteNames(refusal: LaunchRefusal, savedGo: boolean): boolean {
-  if (!isHeldRefusal(refusal)) return true;
-  return savedGo && (refusal.code === 'worktree_busy' || refusal.code === 'anton_start_unconfirmed'
-    || (refusal.code === 'go_refused' && refusal.go === 'skill_warnings_changed'));
-}
-
 /* The card of a Start that Auto sent and whose launch started no agent. No
    click on this card made its go, so the card reads the go the sidecar saved,
    as a work item's page does for a saved Start (WorkItemStartAsks), and shows
    the picks and the line that go recorded, with its Start or its Retry.
-   `note` is the kept Start's note, under the card. The kept Start leaves
+   `note` is the kept Start's note, under the card or in a row's Details, and
+   `unread` the one of a go that didn't read, whose card shows no composer
+   that could name the refusal. The kept Start leaves
    through `onDone` once the sidecar holds no such go, as for an ask that
    closed another way, or once the go's agent started. */
 /* A kept Start whose launch started its agent before the sidecar saved the
@@ -175,7 +170,7 @@ function KeptStartWatch({ sessionId, onStarted }: { sessionId: string; onStarted
   return null;
 }
 
-function SavedGoCard({ note, onDone, ...card }: AskCardProps & { note: ReactNode; onDone: () => void }) {
+function SavedGoCard({ note, unread, onDone, ...card }: AskCardProps & { note: ReactNode; unread: ReactNode; onDone: () => void }) {
   const { ask } = card;
   const [revision, setRevision] = useState(0);
   const later = ask.handoff?.kind === 'next';
@@ -191,10 +186,13 @@ function SavedGoCard({ note, onDone, ...card }: AskCardProps & { note: ReactNode
   }, [done]);
   if (!read || done) return null;
   /* A read that failed shows the kept Start without its go, as a click's. */
-  if (!saved) return read.failed ? <><FactoryAskCard {...card} />{note}</> : null;
+  const under = saved ? note : unread;
+  const inRow = card.layout === 'row';
+  if (!saved && !read.failed) return null;
   return <>
-    <FactoryAskCard {...card} recovery={{ record, held: read.held, refresh: () => setRevision(value => value + 1) }} />
-    {note}
+    <FactoryAskCard {...card} keptNote={inRow ? under : undefined}
+      recovery={saved ? { record, held: read.held, refresh: () => setRevision(value => value + 1) } : undefined} />
+    {!inRow && under}
   </>;
 }
 
@@ -239,11 +237,58 @@ function StageCard({ ask, slot, children }: { ask: FactoryAsk; slot: HTMLElement
   </AskCardsInFull.Provider>, content);
 }
 
+const NO_HANDOFFS: readonly FactoryAsk[] = [];
+
+/* A sign-off's card leaves as its click signs off, with the focus of the
+   button it was, and the next agent's card comes in its place, in one update
+   or two. That card then takes the focus, unless the person moved it. On the
+   work item page, the stage row keeps it (useKeptFocus). */
+function useNextAgentFocus(asks: readonly FactoryAsk[]) {
+  const list = useRef<HTMLDivElement>(null);
+  const held = useRef<{ readonly by: Element; readonly signOff: FactoryAsk } | null>(null);
+  useLayoutEffect(() => {
+    if (!held.current || held.current.by.isConnected) return;
+    const { signOff } = held.current;
+    if (document.activeElement && document.activeElement !== document.body) {
+      held.current = null;
+      return;
+    }
+    const next = asks.find(ask => ask.state === 'open' && ask.handoff?.kind === 'next' && ask.project_id === signOff.project_id
+      && ask.work_item_id === signOff.work_item_id && ask.session_id === signOff.session_id);
+    const card = next && list.current?.querySelector<HTMLElement>(`[data-factory-ask="${CSS.escape(next.ask_id)}"]`);
+    if (!card) return;
+    held.current = null;
+    card.focus({ preventScroll: true });
+  });
+  return {
+    ref: list,
+    onFocus: (event: FocusEvent) => {
+      const id = event.target.closest('[data-factory-ask]')?.getAttribute('data-factory-ask');
+      const signOff = asks.find(ask => ask.ask_id === id && ask.kind === 'sign_off');
+      held.current = signOff ? { by: event.target, signOff } : null;
+    },
+    /* A button that turns off as it is clicked can blur to nothing. */
+    onBlur: (event: FocusEvent) => { if (event.relatedTarget) held.current = null; },
+  };
+}
+
 /** The Inbox, work-item page, and agent tab render the same Ask projection. */
-export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workItemTitle, workItemMode, onAnswer, onOpenAgent, inAgentView, onOpenTerminal, onOpenPage, onStarted, onOutcome, announce, models, modelMeta, recoveries, retainStarts, signOffFirst, autoStarts, onOpenWorkItem, terminalBelow,
+export function FactoryAskCards({ asks: given, handoffs = NO_HANDOFFS, revealedAsk, agentName, agentRow, workItemTitle, workItemMode, onAnswer, onOpenAgent, inAgentView, onOpenTerminal, onOpenPage, onStarted, onOutcome, announce, models, modelMeta, recoveries, retainStarts, signOffFirst, autoStarts, onOpenWorkItem, terminalBelow,
   layout = 'cards', extraRows = [], foldRepeated = true, stopHereFailures, transcript }: FactoryAskCardsProps) {
   const { t } = useTranslation('factory');
   const rows = layout === 'rows';
+  /* Names this list to the start a sign-off's click here asks for, so the
+     card that start leads to opens here alone (useRepositoryQuestion). */
+  const list = useId();
+  /* A next agent's card is one card through each change of the work item's
+     repositories (cardOpenings.ts). It follows the asks during render, React's
+     pattern for state that follows a prop. */
+  const [openings, setOpenings] = useState(NO_CARD_OPENINGS);
+  const drawn = followCardOpenings(openings, [...given, ...handoffs]);
+  if (drawn !== openings) setOpenings(drawn);
+  const asks = drawnOpenings(drawn, given);
+  const routes = [...asks, ...drawnOpenings(drawn, handoffs)];
+  const nextAgentFocus = useNextAgentFocus(asks);
   /* The sign-off whose buttons end the work item page's stage line. It
      draws there alone, outside any repeated agent's group. */
   const stageLine = useContext(StageLineContext);
@@ -254,6 +299,10 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
       && ask.handoff.flow_agent === 'start_work' && Boolean(ask.summary.trim()))
   );
   const inChat = (ask: FactoryAsk) => Boolean(transcript?.end) && hostedDraft(ask);
+  /* The start the work item page's stage row shows. A row it answers waits
+     hidden, with its composer, until the start ends. */
+  const stageStart = useContext(StageStartContext);
+  const underWay = (ask: FactoryAsk) => rows && !onLine(ask) && !inChat(ask) && answeredOnStage(stageStart, ask);
   const groupOf = (ask: FactoryAsk) => {
     if (!foldRepeated || onLine(ask) || inChat(ask)) return null;
     /* The Sign-off chip points to its own row even while other asks fold
@@ -277,7 +326,7 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
   /* A Stop here whose work item didn't close shows its error row here,
      since its answer closes the sign-off's card. */
   const stopHereRows = useStopHereFailureRows(stopHereFailures, asks);
-  /* The rows that show an error, by their projection key. */
+  /* The rows that show an error, by their card's key. */
   const [errors, setErrors] = useState<ReadonlySet<string>>(() => new Set());
   const errorChange = useCallback((key: string, error: boolean) => setErrors(current => {
     if (current.has(key) === error) return current;
@@ -361,6 +410,7 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
     const workItem = ask.work_item_id ? workItemTitle?.(ask.work_item_id, ask.project_id) : undefined;
     const mode = ask.work_item_id ? workItemMode?.(ask.work_item_id, ask.project_id) : undefined;
     const key = askProjectionKey(ask);
+    const cardName = cardOpeningKey(drawn, ask);
     // The answer POST can close an ask while desktop is still preparing the launch. Keep its composer
     // mounted in the originating view so its refusal, edited picks and retry controls survive.
     const answer: AskCardProps['onAnswer'] = async (...args) => {
@@ -393,25 +443,28 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
        A row's refused check, branch or worktree is no error: the row says
        Start is off, and Details holds the refusal. A held refusal keeps the
        card's composer, which shows its own note, so the card adds no second
-       copy, unless the composer never held it (keptNoteNames). */
+       copy. A saved go's composer names what refused that go too, from the
+       ask's start record. */
     const keptFailure = Boolean(refusal || failure?.failed) && ask.state !== 'open';
     const keptError = Boolean(failure?.failed || (refusal && refusalFailsStart(refusal))) && ask.state !== 'open';
-    const keptNote = keptFailure ? <>
+    const heldByCard = refusal !== undefined && isHeldRefusal(refusal);
+    const goRefused = refusal !== undefined && refusesGo(refusal);
+    const keptNote = (names: boolean) => (keptFailure ? <>
       {failure?.failed && !asRow && <p role="alert">{t('startBox.answerFailed')}</p>}
-      {refusal && keptNoteNames(refusal, savedGo) &&
+      {refusal && names &&
         <LaunchRefusalNote refusal={refusal} agent={t('writers.' + ask.proposal?.flow_agent, { ns: 'factoryLibrary' })}
           harness={ask.proposal?.harness} projectId={ask.project_id} />}
       {ask.work_item_id && onOpenWorkItem && <Button variant="link"
         onClick={() => onOpenWorkItem(ask.work_item_id!)}>{t('handoff.openWorkItem')}</Button>}
-    </> : null;
+    </> : null);
     const card = { ask, agent, workItem, workItemMode: mode, onOpenTerminal, onOpenAgent, inAgentView, onShowEarlierAsk, otherPaths, onOpenPage, onStarted, announce, models, modelMeta, terminalBelow,
-      agentRow: row, onAnswer: retainStarts ? answer : onAnswer, route: coordinatorRoute(ask, asks), onOutcome: retainStarts ? outcome : onOutcome,
+      agentRow: row, onAnswer: retainStarts ? answer : onAnswer, route: coordinatorRoute(ask, routes), list, onOutcome: retainStarts ? outcome : onOutcome,
       layout: inLine ? 'line' as const : asRow ? 'row' as const : inChat(ask) ? 'chat' as const : 'card' as const,
       keptError: asRow && keptError ? { antonRefusal: refusal && isAntonRefusal(refusal) ? refusal : null } : null,
-      keptNote: asRow && keptFailure ? keptNote : undefined, onErrorChange: (asRow && !inLine) || movableDraft ? (error: boolean) => errorChange(key, error) : undefined };
-    const cardKey = JSON.stringify([ask.storeEpoch, key]);
+      keptNote: asRow ? keptNote(!heldByCard) : undefined, onErrorChange: (asRow && !inLine) || movableDraft ? (error: boolean) => errorChange(cardName, error) : undefined };
+    const cardKey = JSON.stringify([ask.storeEpoch, cardName]);
     // The same parent and key preserve input and focus when a rate spike regroups cards.
-    return <div key={cardKey} ref={movableDraft ? undefined : notifyFor(ask)}
+    return <div key={cardKey} ref={movableDraft ? undefined : notifyFor(ask)} hidden={underWay(ask)}
       className={representsGroup ? 'factory-asks__repeated' : savedGo ? 'empty:hidden' : undefined}>
       {representsGroup && sessionId && <div className="factory-asks__repeated-head">
         <div className="factory-asks__repeated-title">
@@ -424,10 +477,10 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
         </div>
       </div>}
       {ask.kind === 'session_close' ? <SessionCloseCard ask={ask} workItem={workItem} workItemMode={mode} announce={announce} layout={asRow ? 'row' : 'card'} agent={row} />
-        : savedGo ? <SavedGoCard {...card} note={!asRow && keptFailure ? keptNote : null} onDone={() => autoStarts?.started(ask)} />
+        : savedGo ? <SavedGoCard {...card} note={keptNote(!heldByCard && !goRefused)} unread={keptNote(!heldByCard || goRefused)} onDone={() => autoStarts?.started(ask)} />
           : <FactoryAskCard {...card}
             recovery={recoveries?.find(({ record }) => record.ask_id === ask.ask_id && record.opened_seq === ask.opened_seq)} />}
-      {!asRow && !savedGo && keptFailure && keptNote}
+      {!asRow && !savedGo && keptNote(!heldByCard)}
       {refusal?.code === 'row_pending' && <KeptStartWatch sessionId={refusal.sessionId} onStarted={() => {
         setClicked(current => startDone(current, ask));
         autoStarts?.started(ask);
@@ -438,7 +491,7 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
   /* A Stop here's error row shows above the cards too. In full, an answered
      ask leaves, as it leaves the rows it stands for. */
   if (!rows) {
-    return <div className="flex flex-col gap-2 empty:hidden">
+    return <div className="flex flex-col gap-2 empty:hidden" {...nextAgentFocus}>
       {stopHereRows.length > 0 && <AskRows count={stopHereRows.length}>{stopHereRows}</AskRows>}
       {sorted.map(ask => render(ask, false))}
     </div>;
@@ -459,7 +512,7 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
      group folds it away. Only its slot moves into the transcript or strip.
      Ref callbacks connect the actual nodes at commit in either mount order. */
   const drafts = new Map(sorted.filter(hostedDraft).map(ask => {
-    const key = JSON.stringify([ask.storeEpoch, askProjectionKey(ask)]);
+    const key = JSON.stringify([ask.storeEpoch, cardOpeningKey(drawn, ask)]);
     const slot = hostedDraftSlot();
     const inline = onLine(ask);
     const view = render(ask, inline || (!inChat(ask) && isRow(ask)), inline);
@@ -479,7 +532,7 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
   const failed = (ask: FactoryAsk) => {
     const key = askProjectionKey(ask);
     const kept = pending.get(key);
-    return errors.has(key) || Boolean(ask.state !== 'open' && (kept?.failed || (kept?.refusal && refusalFailsStart(kept.refusal))));
+    return errors.has(cardOpeningKey(drawn, ask)) || Boolean(ask.state !== 'open' && (kept?.failed || (kept?.refusal && refusalFailsStart(kept.refusal))));
   };
   /* Errors first, then the rest, each newest first, but for a held row,
      which follows the row that holds it. The rows one ask holds follow it
@@ -488,6 +541,7 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
   const rowAsks = [...heldAfterHolders(listedRows.filter(failed), revealedAsk),
     ...heldAfterHolders(listedRows.filter(ask => !failed(ask)), revealedAsk)];
   const shown = rowAsks.map(ask => place(ask, true)).filter(Boolean);
+  const waiting = rowAsks.filter(ask => !underWay(ask) && !folded(ask)).length;
   /* One array, so a caller's row that becomes an error moves without
      remounting. */
   const listed = [...stopHereRows, ...extraRows.filter(extra => extra.error).map(extra => extra.row), ...shown,
@@ -514,10 +568,13 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
     </StageCard> : null;
   /* One wrapper whether or not a card shows, so the rows keep their parent,
      and with it their typed text and open Details, as a card comes or goes.
-     It hides once AskRows draws nothing and no card shows. */
-  return <div className="flex flex-col gap-2 empty:hidden">
+     It hides once AskRows draws nothing and no card shows, and while a start
+     answers every row it holds. */
+  const count = listed.length - shown.length + waiting;
+  const allUnderWay = listed.length > 0 && count === 0 && cards.length === 0 && untyped.length === 0;
+  return <div className={allUnderWay ? 'hidden' : 'flex flex-col gap-2 empty:hidden'}>
     {cards}
-    <AskRows count={listed.length}>{listed}</AskRows>
+    <AskRows count={count}>{listed}</AskRows>
     {untyped}
     {line}
     {chat}

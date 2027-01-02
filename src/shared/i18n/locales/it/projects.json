@@ -480,6 +480,7 @@
     },
     "browserSteps": {
       "open": "Apertura di {site}",
+      "show": "Visualizzazione del browser",
       "read": "Lettura della pagina",
       "look": "Osservazione della pagina",
       "act": "Lavoro sulla pagina",
@@ -942,6 +943,13 @@
       "location_agent_config": "Cowork non può usare {folder} come cartella di lavoro di questo progetto. La cartella è, contiene o si trova in una cartella con le impostazioni o le chiavi dei tuoi agenti, come ~/.ssh o ~/.claude, e gli agenti di un progetto modificano i file nella sua cartella di lavoro senza chiedere. Scegli un’altra cartella.",
       "location_cowork_data": "Cowork non può usare {folder} come cartella di lavoro di questo progetto. La cartella è, contiene o si trova in una cartella in cui Cowork conserva i propri dati e le proprie chiavi, come ~/.anton. Scegli un’altra cartella.",
       "location_project_folder": "Cowork non può usare {folder} come cartella di lavoro di questo progetto. La cartella è, contiene o si trova nella cartella o in una cartella aggiuntiva di un altro progetto, e gli agenti dei due progetti modificherebbero gli stessi file. Scegli un’altra cartella."
+    },
+    "audience": {
+      "org": "Tutti in {org} potranno modificare questo progetto. Puoi cambiarlo con Condividi.",
+      "organization": "Tutti nell’organizzazione potranno modificare questo progetto. Puoi cambiarlo con Condividi.",
+      "roleWithheld": "Solo tu potrai aprire questo progetto, perché il tuo ruolo non consente di condividere con tutta l’organizzazione.",
+      "unreachable": "Solo tu potrai aprire questo progetto finché non lo condividi, perché Cowork non è riuscito a raggiungere MindsHub.",
+      "notShared": "\"{name}\" è stato creato, ma solo tu puoi aprirlo. Usa Condividi per dare accesso ad altre persone."
     },
     "clear": "Cancella",
     "filesLabel": "File",

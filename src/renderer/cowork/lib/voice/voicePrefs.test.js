@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_VOICE, VOICES, getVoicePrefs, llmViaMindsHub, resetVoicePrefsForTests, setVoicePrefs, subscribeVoicePrefs } from './voicePrefs';
+import { DEFAULT_VOICE, VOICES, activeElevenLabsVoice, callVoiceLabel, getVoicePrefs, llmViaMindsHub, resetVoicePrefsForTests, setElevenLabsVoices, setVoicePrefs, subscribeVoicePrefs } from './voicePrefs';
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -9,7 +9,7 @@ beforeEach(() => {
 describe('voice preferences', () => {
   it('start on, in the default voice: Marin, the one marked default', () => {
     expect(DEFAULT_VOICE).toBe('marin');
-    expect(getVoicePrefs()).toEqual({ enabled: true, floatingWidgets: true, voice: 'marin' });
+    expect(getVoicePrefs()).toEqual({ enabled: true, floatingWidgets: true, voice: 'marin', elevenlabs: null });
     expect(VOICES.filter((v) => /default/.test(v.accent)).map((v) => v.value)).toEqual(['marin']);
   });
 
@@ -26,7 +26,7 @@ describe('voice preferences', () => {
     stop();
     expect(heard.mock.calls.map(([, info]) => info.voiceChanged)).toEqual([true, false]);
     resetVoicePrefsForTests();
-    expect(getVoicePrefs()).toEqual({ enabled: false, floatingWidgets: true, voice: 'willow' });
+    expect(getVoicePrefs()).toEqual({ enabled: false, floatingWidgets: true, voice: 'willow', elevenlabs: null });
   });
 
   it('fall back to the default for a voice that is no longer offered', () => {
@@ -43,5 +43,37 @@ describe('llmViaMindsHub', () => {
     expect(llmViaMindsHub(null)).toBe(true);
     expect(llmViaMindsHub({ planningProvider: 'anthropic' })).toBe(false);
     expect(llmViaMindsHub({ planningProvider: 'openai_compatible' })).toBe(false);
+  });
+});
+
+describe('ElevenLabs voices in voice mode (ENG-6109)', () => {
+  it('speaks in the picked voice only while it is listed, and names it', () => {
+    resetVoicePrefsForTests();
+    window.localStorage.clear();
+    setVoicePrefs({ voice: 'cedar', elevenlabs: { id: 'v1', name: 'Rachel' } });
+    expect(activeElevenLabsVoice()).toBeNull();
+    expect(callVoiceLabel()).toBe('Cedar');
+    setElevenLabsVoices([{ id: 'v1', name: 'Rachel' }]);
+    expect(activeElevenLabsVoice()).toEqual({ id: 'v1', name: 'Rachel' });
+    expect(callVoiceLabel()).toBe('Rachel');
+  });
+
+  it('tells listeners a voice changed when the ElevenLabs pick changes, and keeps it over a reload', () => {
+    resetVoicePrefsForTests();
+    window.localStorage.clear();
+    const seen = [];
+    const stop = subscribeVoicePrefs((_p, { voiceChanged }) => seen.push(voiceChanged));
+    setVoicePrefs({ elevenlabs: { id: 'v1', name: 'Rachel' } });
+    setVoicePrefs({ elevenlabs: { id: 'v1', name: 'Rachel' } });
+    setVoicePrefs({ elevenlabs: null });
+    stop();
+    expect(seen).toEqual([true, false, true]);
+    setVoicePrefs({ elevenlabs: { id: 'v2', name: 'Adam' } });
+    resetVoicePrefsForTests();
+    expect(getVoicePrefs().elevenlabs).toEqual({ id: 'v2', name: 'Adam' });
+    // A saved id that isn't a voice id is dropped.
+    window.localStorage.setItem('cowork.voiceCall', JSON.stringify({ elevenlabs: { id: '../x' } }));
+    resetVoicePrefsForTests();
+    expect(getVoicePrefs().elevenlabs).toBeNull();
   });
 });

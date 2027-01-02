@@ -1,5 +1,5 @@
 import { createContext, useContext, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { isHeldRefusal, type AntonRefusal, type LaunchRefusal, type LibraryFolderOverlap } from '../../../../shared/factory-launch';
+import { isAntonRefusal, isHeldRefusal, type AntonRefusal, type LaunchRefusal, type LibraryFolderOverlap } from '../../../../shared/factory-launch';
 import type { CodexSettingFix, LaunchCheck } from '../../../../shared/factory-launch-checks';
 import { useTranslation } from '../../../lib/i18n';
 import { host } from '../../../platform/host';
@@ -59,6 +59,12 @@ const SETTING_FIX_BODY: Record<CodexSettingFix, string> = {
   outrank: 'codexConfigRetiredOutrankBody',
   administrator: 'codexConfigRetiredAdminBody',
 };
+
+/** Whether a refusal among `checks` names a Codex setting Codex won't start
+ * on, which a Codex tab's permission line can name too. */
+export function refusesCodexSetting(checks: readonly LaunchCheck[]): boolean {
+  return checks.some(check => check.level === 'refusal' && isSettingCheck(check));
+}
 
 function refusalBody(check: RefusingCheck, agent: string, t: Translate): string {
   if (isSettingCheck(check)) return t(`launch.checks.${SETTING_FIX_BODY[check.detail.fix]}`, { agent, key: check.detail.key });
@@ -133,23 +139,33 @@ export interface RefusalRegistry {
 
 export const RefusalRegistryContext = createContext<RefusalRegistry | null>(null);
 
+/* Whether each RefusalCard inside draws as one line, its words then its fix
+   as a link, as a sign-off shows what would hold the next agent's start: the
+   sign-off itself can still go, so no card says it can't. The surface's own
+   live region reads the line, so it takes no role. */
+export const RefusalLinesContext = createContext(false);
+
 /* Whether a refusal failed the Start, so a row shows it as an error: a setup
    that failed, or a launch refused for good. A refused check, branch or
    worktree leaves the go in place for the user to fix on the Before tab, so
-   its row says "Start is off" instead. */
+   its row says "Start is off" instead. A start that already runs failed at
+   nothing. */
 export function refusalFailsStart(refusal: LaunchRefusal): boolean {
-  return refusal.code === 'setup_failed' || !(isHeldRefusal(refusal) || refusal.code === 'spawn_checks');
+  return refusal.code === 'setup_failed' || !(isHeldRefusal(refusal) || refusal.code === 'spawn_checks' || refusal.code === 'launch_running');
 }
 
-export function RefusalCard({ title, body, action, secondary, role = 'alert' }: {
+export function RefusalCard({ title, body, children, action, secondary, role = 'alert' }: {
   title: string;
   body: ReactNode;
+  /* What the refusal is about, under the body, such as the repositories that failed. */
+  children?: ReactNode;
   action?: RefusalAction;
   secondary?: RefusalAction;
   role?: 'alert' | 'note';
 }) {
   const { t } = useTranslation('factory');
   const registry = useContext(RefusalRegistryContext);
+  const asLine = useContext(RefusalLinesContext);
   const id = useId();
   /* The fix runs the card's newest action, whichever render registered it. */
   const latest = useRef(action);
@@ -160,11 +176,16 @@ export function RefusalCard({ title, body, action, secondary, role = 'alert' }: 
     registry.set(id, fixLabel === undefined ? null : { label: fixLabel, onClick: () => latest.current?.onClick() });
     return () => registry.remove(id);
   }, [registry, id, fixLabel]);
+  if (asLine) return <div className="factory-launch-checks__check" data-level="refusal">
+    <strong>{title}</strong> {body}
+    {action && <Button variant="link" className="factory-launch-checks__action" onClick={action.onClick}>{action.label}</Button>}
+  </div>;
   const primary = action && !registry && <Button type="button" variant="primary" size="sm" onClick={action.onClick}>{action.label}</Button>;
   return <div className="factory-launch-checks__card" data-level="refusal" role={role}>
     <p className="factory-launch-checks__kicker">{t('launch.refused')}</p>
     <p className="factory-launch-checks__title">{title}</p>
     <p className="factory-launch-checks__body">{body}</p>
+    {children}
     {secondary ? <div className="factory-launch-checks__actions">
       {primary}
       <Button type="button" variant="default" size="sm" onClick={secondary.onClick}>{secondary.label}</Button>
@@ -231,7 +252,7 @@ export function LaunchChecks({ checks, agent, projectId, heading = false, onRetr
 
 /* The harness a launch ran on. Absent means Claude Code, as in a
    FactoryStartPick from before the pick named one. */
-type LaunchHarness = AskProposal['harness'] | undefined;
+export type LaunchHarness = AskProposal['harness'] | undefined;
 
 /* Why a launch failed after the go. A reason the agent's CLI gives names
    that CLI, and Codex refuses a start line for what it holds (codex-args.ts
@@ -366,10 +387,51 @@ function AntonVersionRefusal({ refusal }: { refusal: AntonTooOld }) {
     action={openBackendSettings && { label: t('sidebar.openSettings', { ns: 'shell' }), onClick: openBackendSettings }} />;
 }
 
+/* A launch's refusal, or the reason a reopened ask's card names. */
+export type ShownRefusal = LaunchRefusal | { readonly code: 'launch_failed'; readonly reason: AskReopenReason };
+
+/* The sentence of a refusal that has no card of its own. */
+function refusalText(refusal: ShownRefusal, agent: string, harness: LaunchHarness, t: Translate): string {
+  if (refusal.code === 'anton_port_name_not_supported') return t('launch.refusals.antonPortName', { port: refusal.port });
+  if (refusal.code === 'go_refused') return refusal.go === 'go_changed' ? t('startBox.proposalChanged')
+    : t((harness === 'anton' && ANTON_AUTO_REFUSALS[refusal.go]) || `launch.refusals.${refusal.go}`, { agent });
+  if (refusal.code === 'start_answer_refused') return t('startBox.proposalChanged');
+  if (refusal.code === 'skill_unavailable') return skillUnavailableBody(refusal.skill, agent, t);
+  if (refusal.code === 'launch_failed') return isWorktreesFolderUnavailable(refusal.reason) ? t(`worktreesFolder.${refusal.reason}`)
+    : t('launch.refusals.launch_failed', { agent, reason: failedReason(refusal.reason, harness, t) });
+  return t(`launch.refusals.${refusal.code}`, { agent });
+}
+
+/** What `checks` hold a start on, in one line: the first that refuses, else
+ * the first. */
+export function heldChecksLine(checks: readonly LaunchCheck[], agent: string, t: Translate): string {
+  const check = checks.find(({ level }) => level === 'refusal') ?? checks.at(0);
+  return check ? checkText(check, agent, t) : t('startBox.answerFailed');
+}
+
+/** Why a launch started nothing, in one line, for a row that draws no card.
+ * It says what LaunchRefusalNote's card says first. A branch refusal has its
+ * own words (startEndLine). */
+export function launchRefusalLine(refusal: Exclude<ShownRefusal, { code: 'branch_refused' }>, agent: string, harness: LaunchHarness, t: Translate): string {
+  if ((refusal.code === 'go_refused' && refusal.go === 'mindshub_cost_records_pending')
+    || (refusal.code === 'launch_failed' && refusal.reason === 'mindshub_cost_records_pending')) return t('mindsHubLaunch.costPending');
+  if (refusal.code === 'mindshub_unavailable') return refusal.reason;
+  if (refusal.code === 'checks' || refusal.code === 'spawn_checks') return heldChecksLine(refusal.checks, agent, t);
+  if (refusal.code === 'setup_failed') return t(refusal.timedOut ? 'launch.refusals.setup_timed_out' : 'launch.refusals.setup_failed');
+  if (refusal.code === 'library_folder_overlaps_config') return libraryFolderOverlapText(refusal.overlap, t);
+  let named: ReturnType<typeof namedRefusalWords> | null = null;
+  if (refusal.code === 'extra_folder_unavailable') named = namedRefusalWords(refusal, agent, t);
+  else if (refusal.code === 'go_refused' && (refusal.go === 'skill_missing' || refusal.go === 'skill_cycle')) {
+    named = namedRefusalWords({ code: refusal.code, go: refusal.go, slug: refusal.slug, chain: refusal.chain }, agent, t);
+  }
+  if (named) return named.title ?? named.body;
+  if (refusal.code !== 'launch_failed' && isAntonRefusal(refusal)) return antonRefusalLine(refusal, t);
+  return refusalText(refusal, agent, harness, t);
+}
+
 /* Why a launch started nothing, on the first agent's card or on the ask. */
 export function LaunchRefusalNote({ refusal, agent, harness, projectId, onRetry, onStartAnyway, onOwnSignIn }: {
-  /* A launch's refusal, or the reason a reopened ask's card names. */
-  refusal: LaunchRefusal | { readonly code: 'launch_failed'; readonly reason: AskReopenReason };
+  refusal: ShownRefusal;
   agent: string;
   /* The harness the refused launch ran on, so a failure names its CLI. */
   harness: LaunchHarness;
@@ -420,18 +482,10 @@ export function LaunchRefusalNote({ refusal, agent, harness, projectId, onRetry,
       {onStartAnyway && <Button variant="link" className="factory-launch-checks__action" onClick={onStartAnyway}>{t('launch.startAnyway')}</Button>}
     </div>
   );
-  if (refusal.code === 'row_pending') return <p role="status">{t('launch.refusals.row_pending')}</p>;
+  if (refusal.code === 'row_pending' || refusal.code === 'launch_running') return <p role="status">{refusalText(refusal, agent, harness, t)}</p>;
   /* The ask's branch line (start/BranchLine.tsx) shows a branch refusal. */
   if (refusal.code === 'branch_refused') return null;
-  let text: string;
-  if (refusal.code === 'anton_port_name_not_supported') text = t('launch.refusals.antonPortName', { port: refusal.port });
-  else if (refusal.code === 'go_refused') text = refusal.go === 'go_changed' ? t('startBox.proposalChanged')
-    : t((harness === 'anton' && ANTON_AUTO_REFUSALS[refusal.go]) || `launch.refusals.${refusal.go}`, { agent });
-  else if (refusal.code === 'start_answer_refused') text = t('startBox.proposalChanged');
-  else if (refusal.code === 'skill_unavailable') text = skillUnavailableBody(refusal.skill, agent, t);
-  else if (refusal.code === 'launch_failed' && isWorktreesFolderUnavailable(refusal.reason)) text = t(`worktreesFolder.${refusal.reason}`);
-  else if (refusal.code === 'launch_failed') text = t('launch.refusals.launch_failed', { agent, reason: failedReason(refusal.reason, harness, t) });
-  else text = t(`launch.refusals.${refusal.code}`, { agent });
+  const text = refusalText(refusal, agent, harness, t);
   /* Anton's own refusals stand until Anton or the Project changes, so a
      Retry would only meet them again: another harness starts instead. */
   const standing = refusal.code === 'anton_port_name_not_supported' || (refusal.code === 'go_refused' && isAntonReopenReason(refusal.go));
