@@ -49,7 +49,7 @@ const FLAKY_SCENES = ['wi-design-stop', 'wi-long-steps', 'wi-working', 'wi-asks'
 type FlakySceneName = (typeof FLAKY_SCENES)[number];
 
 export const SCENES = ['start', 'wi-starting', 'plan-handoff', 'draft', 'more', 'due', 'account', 'activity', 'project', 'rerun', 'close', 'findings', 'library',
-  'repo-ask', 'repo-bases', 'repo-prs', 'repo-parts', 'cut-off', 'parts', 'parts-failed', 'parts-linear', 'findings-document', ...FLAKY_SCENES] as const;
+  'repo-ask', 'repo-bases', 'repo-prs', 'repo-parts', 'repo-unconnected', 'cut-off', 'parts', 'parts-failed', 'parts-linear', 'findings-document', ...FLAKY_SCENES] as const;
 export type SceneName = (typeof SCENES)[number];
 
 export function isScene(value: string | null): value is SceneName {
@@ -402,6 +402,27 @@ function repositoryScene(name: 'repo-bases' | 'repo-prs' | 'repo-parts'): Scene 
   ] : [];
   const item = { ...job, repositories: [sync, queue], parts, prs };
   return { ...base, projectRepositories, snapshot: { ...base.snapshot, work_items: [item, ...others] } };
+}
+
+/* WI-Properties-NoConnection: a 60-character branch in two repositories,
+   where Factory reads sync's PR and can't read queue's, since the Project
+   holds two GitHub accounts and queue has no pick. docs has no pick either,
+   and still only its base, 60 characters long. */
+function unconnectedScene(): Scene {
+  const base = repositoryScene('repo-prs');
+  const [job, ...others] = base.snapshot.work_items;
+  const [sync, queue] = job.repositories ?? [];
+  const docs: WorkItemRepository = { ...queue, resource_id: 'res-northwind-labs/docs', repo: 'northwind-labs/docs',
+    tier_key: 'github.com/northwind-labs/docs', branch_created_at: null,
+    base_branch: 'release/2.x-with-the-older-sync-protocol-and-every-long-note' };
+  const item = { ...job, branch: 'feat/add-retry-sync-job-with-backoff-and-one-safe-second-try',
+    repositories: [sync, queue, docs], prs: job.prs.filter(pr => pr.repo === sync.repo) };
+  return {
+    ...base, projectRepositories: [sync, queue, docs], snapshot: { ...base.snapshot, work_items: [item, ...others] },
+    connections: { ...CONNECTIONS, repository_connections: {
+      [sync.resource_id]: 'Northwind work', [queue.resource_id]: null, [docs.resource_id]: null,
+    } },
+  };
 }
 
 /* WI-Linear-a5-Start: Build signed off and idle since 11:00 AM with PR #812,
@@ -1524,6 +1545,7 @@ export function sceneOf(name: SceneName, options: SceneOptions = {}): Scene {
     case 'repo-bases':
     case 'repo-prs':
     case 'repo-parts': return repositoryScene(name);
+    case 'repo-unconnected': return unconnectedScene();
     case 'cut-off': return cutOffScene();
     case 'start': return startScene();
     case 'wi-starting': return startingScene();

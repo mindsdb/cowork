@@ -18,6 +18,8 @@ vi.mock('../../code/api', async importActual => ({
 vi.mock('../workItems', async importActual => ({
   ...await importActual<typeof import('../workItems')>(), patchWorkItem: vi.fn(),
 }));
+const openProjectSettings = vi.hoisted(() => vi.fn());
+vi.mock('../projectSettings/FactoryProjectSettings', () => ({ useOpenFactoryProjectSettings: () => openProjectSettings }));
 beforeEach(() => {
   forgetProjectRepositoriesForTests();
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -114,6 +116,42 @@ describe("the work item page's Properties card", () => {
       'queue#37 · open · CI passing', 'brook/api#37 · draft · CI pending', 'maple/tools#9 · closed · CI failing',
     ]);
     expect(propertyLines('Repositories')).toEqual(['tools from main']);
+  });
+
+  describe('the PR row beside a repository with no GitHub connection', () => {
+    const created = new Date(NOW).toISOString();
+    const repository = (id: string, branch_created_at: string | null = created) =>
+      ({ resource_id: id, repo: `orchard/${id}`, base_branch: 'main', branch_created_at, tier_key: null });
+    const line = (id: string) => `orchard/${id} has no GitHub connection. Pick one in Project settings`;
+    const queuePr = { repo: 'orchard/queue', number: 41, branch: 'feature/batch', session_id: 'build',
+      linked_by: 'branch' as const, state: 'draft' as const, ci: 'passing' as const, merge_after: [] };
+    const card = (unconnected: ReturnType<typeof repository>[], fields: Partial<InboxWorkItem>) =>
+      <WorkItemProperties unconnected={unconnected} item={workItem(4, { project_id: 'orchard', branch: 'feature/batch', ...fields })} />;
+    beforeEach(() => { fetchProject.mockReturnValue(new Promise(() => {})); });
+
+    it('names the repository once its branch exists, and opens Project settings on its picker', async () => {
+      const [queue, sync] = [repository('queue'), repository('sync')];
+      render(card([sync], { repositories: [queue, sync] }));
+      expect(propertyLines('PR')).toEqual([line('sync')]);
+      await userEvent.click(screen.getByRole('button', { name: 'Pick one in Project settings' }));
+      expect(openProjectSettings).toHaveBeenCalledExactlyOnceWith('orchard', { repositoryId: 'sync' });
+    });
+
+    it.each([
+      ['every repository has a connection', [], [repository('queue')], 'feature/batch'],
+      ['the unconnected repository has no branch yet', [repository('sync', null)], [repository('queue'), repository('sync', null)], 'feature/batch'],
+      ['the work item has no branch', [repository('sync', null)], [repository('sync', null)], null],
+    ])('says None yet when %s', (_, unconnected, repositories, branch) => {
+      render(card(unconnected, { repositories, branch }));
+      expect(screen.getByText('PR', { selector: 'dt' }).nextElementSibling).toHaveTextContent(/^None yet$/);
+      expect(screen.queryByRole('button', { name: 'Pick one in Project settings' })).toBeNull();
+    });
+
+    it('keeps the PRs Factory read above one line for each repository it can’t read', () => {
+      const unconnected = [repository('sync'), repository('docs', null), repository('api')];
+      render(card(unconnected, { repositories: [repository('queue'), ...unconnected], prs: [queuePr] }));
+      expect(propertyLines('PR')).toEqual(['orchard/queue#41 · draft · CI passing', line('sync'), line('api')]);
+    });
   });
 
   it('keeps the full PR link when the project read fails and leaves invalid repository paths as text', async () => {

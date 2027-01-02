@@ -23,7 +23,8 @@ import { SafeCodeExternalLink } from '../../code/SafeCodeExternalLink';
 import { CalendarGlyph } from '../parts/glyphs';
 import { DueCalendar } from '../parts/DueCalendar';
 import { Icon } from '../../components/ui/Icon';
-import { patchWorkItem, retryable, type WorkItem, type WorkItemWithoutRepositories } from '../workItems';
+import { useOpenFactoryProjectSettings } from '../projectSettings/FactoryProjectSettings';
+import { patchWorkItem, retryable, type WorkItem, type WorkItemRepository, type WorkItemWithoutRepositories } from '../workItems';
 import { PRIORITIES } from '../keys/workItemActions';
 import { agentTitle } from '../agents/agentsLabels';
 import { repositoryName } from '../asks/repositoryName';
@@ -198,13 +199,13 @@ function RepositoryBranches({ item }: { item: InboxWorkItem }) {
           <span className="factory-wi-props__line">
             <span>{repositoryName(row.repo, names)}</span>{' '}
             <span className="factory-wi-props__ref">
-              {branch ? on : t('workItemPage.properties.from')} <code>{branch || row.base_branch}</code>
+              <span>{branch ? on : t('workItemPage.properties.from')}</span>{' '}<code>{branch || row.base_branch}</code>
             </span>
           </span>
           {item.parts.map(part => part.branch && part.repository_ids?.includes(row.resource_id) &&
             <span className="factory-wi-props__line factory-wi-props__part" key={part.label}>
               <span>{t('workItemPage.properties.part', { label: part.label })}</span>{' '}
-              <span className="factory-wi-props__ref">{on} <code>{part.branch}</code></span>
+              <span className="factory-wi-props__ref"><span>{on}</span>{' '}<code>{part.branch}</code></span>
             </span>)}
         </Fragment>;
       })}
@@ -238,8 +239,25 @@ function PullRequests({ item }: { item: InboxWorkItem }) {
   });
 }
 
+/* One line for each repository whose PR Factory can't read, with the link
+   that opens the Project's settings on that repository's picker. */
+function UnreadRepositories({ projectId, repositories }: { projectId: string; repositories: readonly WorkItemRepository[] }) {
+  const { t } = useTranslation('factoryInbox');
+  const openProjectSettings = useOpenFactoryProjectSettings();
+  return repositories.map(repository => <span className="factory-wi-props__line factory-wi-props__unread" key={repository.resource_id}>
+    <span className="factory-wi-props__state">{t('workItemPage.account.line', { repo: repository.repo })}</span>{' '}
+    <Button variant="link" onClick={() => openProjectSettings(projectId, { repositoryId: repository.resource_id })}>
+      {t('workItemPage.account.pick')}
+    </Button>
+  </span>);
+}
+
 export interface WorkItemPropertiesProps {
   item: InboxWorkItem;
+  /* The work item's repositories with no GitHub connection (useAccountLine),
+     whose PRs Factory can't read. Empty until the page has read the
+     Project's connections. */
+  unconnected?: readonly WorkItemRepository[];
   projectName?: string;
   /* The agent that captured the work item; absent when the user created it. */
   creator?: InboxAgent;
@@ -248,7 +266,7 @@ export interface WorkItemPropertiesProps {
   onRequestHandled?: () => void;
 }
 
-export function WorkItemProperties({ item, projectName, creator, request, onRequestHandled }: WorkItemPropertiesProps) {
+export function WorkItemProperties({ item, unconnected = [], projectName, creator, request, onRequestHandled }: WorkItemPropertiesProps) {
   const { t, i18n } = useTranslation('factoryInbox');
   const now = useNow();
   const locale = i18n.language;
@@ -268,6 +286,9 @@ export function WorkItemProperties({ item, projectName, creator, request, onRequ
   const due = item.due ? dueDayLabel(t, item.due, now, locale) : t('selection.setDue');
   const ticket = ticketSource(item);
   const day = dayLabel(item.created_at, now, locale);
+  /* A repository without the work item's branch has no PR to read. */
+  const unread = unconnected.filter(repository => repository.branch_created_at);
+  const hasPullRequestLine = item.prs.length > 0 || unread.length > 0;
   return <>
     <dl className="factory-wi-props">
       <dt>{t('fields.priority')}</dt>
@@ -284,8 +305,11 @@ export function WorkItemProperties({ item, projectName, creator, request, onRequ
       </dd>
       <RepositoryBranches item={item} />
       <dt>{t('workItemPage.properties.pr')}</dt>
-      <dd className={item.prs.length ? 'factory-wi-props__list' : 'factory-wi-props__none'}>
-        {item.prs.length ? <PullRequests item={item} /> : t('workItemPage.properties.noneYet')}
+      <dd className={hasPullRequestLine ? 'factory-wi-props__list' : 'factory-wi-props__none'}>
+        {hasPullRequestLine ? <>
+          {item.prs.length > 0 && <PullRequests item={item} />}
+          {unread.length > 0 && <UnreadRepositories projectId={item.project_id} repositories={unread} />}
+        </> : t('workItemPage.properties.noneYet')}
       </dd>
       <dt>{t('workItemPage.properties.ticket')}</dt>
       <dd className={ticket ? undefined : 'factory-wi-props__none'}>

@@ -1,7 +1,8 @@
 /*
- * The account line's read: the work item's repositories that need a GitHub
- * account picked in Project settings. It joins the Project's connections
- * read (GET /projects/{project_id}/connections) to the work item's
+ * The read behind the account line and the Properties card's PR row: the work
+ * item's repositories that need a GitHub account picked in Project settings.
+ * It joins the Project's connections read
+ * (GET /projects/{project_id}/connections) to the work item's
  * repositories by the rule cowork-server's ProjectGitHubScope.connection
  * (cowork/factory/connector_reads.py) answers `connection_missing` and
  * `connection_ambiguous` by: a repository whose binding names no connection,
