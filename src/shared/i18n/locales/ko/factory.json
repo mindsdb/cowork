@@ -1543,6 +1543,9 @@
     "kind": {
       "label": "종류: {name}"
     },
+    "mode": {
+      "label": "모드: {name}"
+    },
     "effort": {
       "label": "노력: {level}, {total}단계 중 {filled}",
       "labelCodex": "노력: {level}, {total}단계 중 {filled}, Codex"

@@ -487,6 +487,10 @@ for (const { width, button } of [{ width: 1376, button: '1238 84 28' }, { width:
 /* Just above each width at which the list drops a part or narrows its names. */
 for (const width of [1011, 970, 721, 690]) for (const language of ['en', 'de', 'fr', 'it', 'ja']) {
   test(`the Agents list leaves its line and its attempts link room in a ${width}px pane with Show cost on, in ${language}`, async ({ page }) => {
+    /* The fixture's rows are dated back from the page's clock, the oldest by
+       30 hours. While that lands in the year before, its date prints the
+       year and the state column widens, so the page keeps a fixed clock. */
+    await page.clock.setFixedTime(new Date('2026-12-04T12:00:00Z'));
     await page.addInitScript(lang => localStorage.setItem('cowork.language', lang), language);
     await open(page, 'agents&cost=1', width);
     await shot(page, `agents-${width}-${language}-cost`);
