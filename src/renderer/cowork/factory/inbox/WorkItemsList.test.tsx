@@ -75,6 +75,7 @@ describe('the Work items list', () => {
       item,
       parts.getByRole('button', { name: 'A asks' }),
       parts.getByText('Feature'),
+      parts.getByText('Manual'),
       parts.getByRole('img', { name: /^Plan done, Build/ }),
       parts.getByText('1 ask'),
       parts.getByText('PR #812', { selector: '[aria-hidden="true"]' }),
@@ -213,13 +214,39 @@ describe('the Work items list', () => {
     expect(within(row('D to-do')).getByText('To-do')).toHaveClass('factory-chip');
   });
 
+  it('says each row\'s mode after its kind, on every view, and first on a row with no kind', () => {
+    const data = inboxData();
+    data.work_items = data.work_items.map(item => ({ ...item, mode: item.title === 'A asks' || item.title === 'F dropped' ? 'auto' : 'manual',
+      work_kind: item.title === 'B runs' ? null : 'feature' }));
+    render(<List tab="all" data={data} />);
+    const chips = (title: string) => [...row(title).querySelectorAll('.factory-row__chips > .factory-chip')]
+      .map(chip => chip.querySelector('.sr-only')?.textContent ?? null);
+    expect(chips('A asks').slice(0, 2)).toEqual(['Kind: Feature', 'Mode: Auto']);
+    expect(chips('B runs')[0]).toBe('Mode: Manual');
+    for (const title of ['C stopped', 'D to-do', 'E done', 'G combined']) expect(chips(title).slice(0, 2)).toEqual(['Kind: Feature', 'Mode: Manual']);
+    expect(chips('F dropped').slice(0, 2)).toEqual(['Kind: Feature', 'Mode: Auto']);
+  });
+
+  it("changes a row's mode when the list's next read carries the new one", () => {
+    const withMode = (mode: 'manual' | 'auto') => {
+      const data = inboxData();
+      data.work_items[0] = { ...data.work_items[0], mode };
+      return data;
+    };
+    const { rerender } = render(<List data={withMode('manual')} />);
+    expect(within(row('A asks')).getByText('Mode: Manual')).toBeInTheDocument();
+    rerender(<List data={withMode('auto')} />);
+    expect(within(row('A asks')).getByText('Mode: Auto')).toBeInTheDocument();
+    expect(within(row('A asks')).queryByText('Mode: Manual')).toBeNull();
+  });
+
   it("gives the coordinator's work item a Coordinator chip after its step chip, and every other row none", () => {
     render(<List edit={data => {
       const asks = data.work_items.findIndex(item => item.title === 'A asks');
       data.work_items[asks] = { ...data.work_items[asks], origin: { page_id: null, session_id: 'coord-1', url: null, line: null, added_by: 'coordinator' as const } };
     }} />);
-    const chip = within(row('A asks')).getByText('Coordinator');
-    expect(chip).toHaveClass('factory-chip');
+    const chip = within(row('A asks')).getByText('Coordinator').closest<HTMLElement>('.factory-chip')!;
+    expect(chip).not.toBeNull();
     expect(chip).toHaveAttribute('title', 'Added by Coordinator');
     const step = row('A asks').querySelector('.factory-work-step');
     expect(step).not.toBeNull();

@@ -4,7 +4,8 @@
  * the user's Start here. The agent is Plan, PR review on a PR review, or
  * Review on Fix my PR, and the card is named for it. Under the name, the card
  * says what the agent will do: the coordinator's reason, once it suggested
- * picks, or else the agent's own line.
+ * picks, or else the agent's own line. Plan's card folds the coordinator's
+ * notes under that, since Plan's start line quotes them (CoordinatorNotes).
  *
  * The rows are Kind, Repositories and Runs on. The card opens on the picks
  * the user made in the Start box, which the ask's proposal names
@@ -70,10 +71,12 @@ import type { WorktreeTarget } from '../../../../shared/factory-worktree';
 import { factoryLaunch } from '../../../platform/host';
 import { useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
+import { Collapsible } from '../../components/ui/Collapsible';
 import Select from '../../components/ui/Select';
 import { useKeysGiveWay } from '../../components/ui/useKeysGiveWay';
 import { shortcut, shortcutAria } from '../../lib/shortcutLabel';
 import { isRowStartKey } from '../asks/AskRow';
+import { AskText } from '../asks/AskText';
 import { AutoTag, autoTagKind } from '../asks/AutoTag';
 import { askIdentity } from '../asks/focusAsk';
 import type { FactoryAsk } from '../asks/types';
@@ -185,9 +188,22 @@ interface HeldGo {
   readonly fail: (cause: unknown, reopened: boolean) => void;
 }
 
+/* What the coordinator noted for Plan, folded until the user opens it, with a
+   line that says whose words they are. */
+function CoordinatorNotes({ notes }: { notes: string }) {
+  const { t } = useTranslation('factoryInbox');
+  return <Collapsible variant="compact" chevron="right" title={t('workItemPage.startCard.notes')} className="factory-wi-prepared__coordinator"
+    triggerClassName="w-fit flex-row-reverse justify-end gap-1.5" panelClassName="pt-0.5">
+    <div className="factory-wi-prepared__coordinator-text">
+      <AskText text={notes} headingShift={3} />
+      <p>{t('workItemPage.startCard.notesReading')}</p>
+    </div>
+  </Collapsible>;
+}
+
 /* What the card reads of its work item or to-do. */
 export type StartCardItem = Pick<InboxWorkItem,
-  'id' | 'project_id' | 'title' | 'notes_page_id' | 'mode' | 'work_kind' | 'suggestion' | 'repositories'>;
+  'id' | 'project_id' | 'title' | 'notes_page_id' | 'mode' | 'work_kind' | 'suggestion' | 'coordinator_notes' | 'repositories'>;
 
 export function PreparedStartCard({ ask, item, source, workItemMode, live, revealed = false, onAwaitReopen, onAnswer, onOutcome, models, modelMeta }: StartCatalog & {
   /* Null on a to-do, whose Start opens it. */
@@ -474,6 +490,7 @@ export function PreparedStartCard({ ask, item, source, workItemMode, live, revea
     <div>
       <h3 className="factory-wi-prepared__name">{agent}</h3>
       <p className="factory-wi-prepared__reason">{suggestion?.reason || t('workItemPage.startCard.does.' + flowAgent)}</p>
+      {flowAgent === 'start_work' && item.coordinator_notes && <CoordinatorNotes notes={item.coordinator_notes} />}
     </div>
     <div className="factory-wi-prepared__rows">
       <span className="factory-wi-prepared__label" aria-hidden>{t('workItemPage.startCard.kind')}</span>

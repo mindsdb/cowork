@@ -1,5 +1,6 @@
 import { marked } from 'marked';
 import { useEffect, useMemo, useState } from 'react';
+import type { FlowAgent } from '../../../../shared/factory-contract';
 import { useTranslation } from '../../../lib/i18n';
 import { ItemActivator } from '../../components/collection/itemParts';
 import { splitFileText } from '../../components/markdown/markdownEditorText';
@@ -23,14 +24,30 @@ import { versionAgent } from './workItemView';
 
 export type OpenFinding = (page: PageSummary, line?: number) => void;
 
+/* Each stage's heading, as the sidecar writes it on the page. */
+export const STAGE_HEADINGS: ReadonlyMap<string, FlowAgent> = new Map<string, FlowAgent>([
+  ['Plan', 'start_work'], ['Build', 'build'], ['Debug', 'debug'], ['Review', 'review'], ['Answer', 'answer'], ['PR review', 'pr_review'],
+]);
+/* A numbered session's heading, as the sidecar writes it on the page. */
+const SESSION_HEADING = /^Session ([1-9]\d*)$/;
+
+/* The page's sections that the card links, in the page's order. A stage's own
+   section is `## <Stage>`, and a session's is `## Session <number>`. Only one
+   that wrote a report has it. An older page holds its stages under
+   `## Findings`, beside the signed plan and the decisions. A stage that is in
+   both places links to its own section alone, so no two links share a name. */
 function documentSections(body: string) {
   const { text, separator } = splitFileText(body);
   const headings = markdownHeadings(text, separator, { frontmatter: true, ignoreComments: true });
   const lines = text.split(separator);
+  const own = new Set(headings.filter(({ level, label }) => level === 2 && (STAGE_HEADINGS.has(label) || SESSION_HEADING.test(label)))
+    .map(heading => heading.label));
   let inFindings = false;
   return headings.flatMap((heading, index) => {
     if (heading.level <= 2) inFindings = heading.level === 2 && heading.label === 'Findings';
+    if (heading.level === 2 && own.has(heading.label)) return [{ ...heading, count: 0, stage: true }];
     const stage = heading.level === 3 && inFindings;
+    if (stage && own.has(heading.label)) return [];
     if (!stage && !(heading.level === 2 && ['Signed plan', 'Decisions', 'Change log'].includes(heading.label))) return [];
     // Decisions can have a list under each stage, and hand-offs are timestamped
     // paragraphs. Old documents also use plain lists for their change log.
@@ -92,6 +109,12 @@ export function WorkItemFindings({ page, workItemId, ticket, agents, onOpenFindi
   const status = hasStatus ? linearSyncStatus({
     kind: 'findings', sync, failure, busy, blocked: !connected, editBase: headFromLinear ? openEditBase : undefined,
   }) : null;
+  const stageName = (heading: string) => {
+    const stage = STAGE_HEADINGS.get(heading);
+    if (stage) return library('writers.' + stage);
+    const number = SESSION_HEADING.exec(heading)?.[1];
+    return number ? t('agents.sub_session_numbered', { number }) : heading;
+  };
   const sectionLabels: Record<string, string> = { 'Signed plan': 'plan', 'Decisions': 'decisions', 'Change log': 'log' };
   return <PanelCard title={t('workItemPage.cards.findings')}>
     <div className="factory-wi-findings__row">
@@ -113,7 +136,7 @@ export function WorkItemFindings({ page, workItemId, ticket, agents, onOpenFindi
     </div>
     {sections.length > 0 && <ul className="factory-wi-findings__sections">
       {sections.map(section => <li key={section.line}><Button variant="link" onClick={() => onOpenFinding(page, section.line)}>
-        {section.stage ? t('workItemPage.findings.stage', { stage: section.label })
+        {section.stage ? t('workItemPage.findings.stage', { stage: stageName(section.label) })
           : t('workItemPage.findings.' + sectionLabels[section.label])}
         {section.count > 0 && <span> {section.count}</span>}
       </Button></li>)}

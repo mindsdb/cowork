@@ -29,8 +29,8 @@ export function optionNaming(id: string, option: AskOption, suggested: boolean) 
 
 /* A hand-off's, a plan's or a question's text as Markdown, with its line
    breaks as written: in a row's Details, in History's, and on the card under
-   the one line of a hand-off or a question. Sign off adds a hand-off's text to
-   the work item's description as written, so the words Markdown would hide
+   the one line of a hand-off or a question. Sign off saves Plan's text to the
+   work item's User story as written, so the words Markdown would hide
    show as text (MarkdownContent's asWritten): raw HTML, link definitions,
    footnotes, images, link targets and titles, code fence labels, every table
    cell and formulas as text. A code line past the box's edge is marked.

@@ -268,7 +268,7 @@
   font-size: 12.5px;
 }
 
-/* A work item's Description (WorkItemDescription) is the Library page's
+/* A work item's User story (WorkItemDescription) is the Library page's
    editor with the text on its column's top edge. It scrolls with the column
    around it, not on its own, so the toolbar and the note box at a selection
    aren't cut in a note of one line. The live preview's theme sets the
