@@ -22,7 +22,10 @@ export function addedByCoordinator(item: Pick<WorkItem, 'origin'>): boolean {
 export function CoordinatorChip() {
   const { t } = useTranslation('factoryInbox');
   const coordinator = t('agents.coordinator');
-  return <Chip lead={<ChipIcon icon={Compass} />} title={t('row.addedByCoordinator', { coordinator })}>{coordinator}</Chip>;
+  return <Chip lead={<ChipIcon icon={Compass} />}
+    title={t('row.addedByCoordinator', { coordinator })}>
+    <span className="factory-coordinator-chip__name">{coordinator}</span>
+  </Chip>;
 }
 
 /* The side bar row's 12px compass, before its time. */
