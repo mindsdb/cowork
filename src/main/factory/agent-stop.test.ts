@@ -1059,7 +1059,7 @@ describe('Stop types the wrap-up text once after the running turn ends', () => {
     h.terminal.harness = 'codex_tab';
     await h.stops.ready();
     await vi.advanceTimersByTimeAsync(15_000);
-    expect(h.typePrompt.mock.calls).toEqual([[WRAP_UP_TEXT, { ...NO_PROMPT, listedIdle: false, codexIdle: true }]]);
+    expect(h.typePrompt.mock.calls).toEqual([[WRAP_UP_TEXT, { ...NO_PROMPT, listedIdle: false, screenIdle: true }]]);
     expect(h.claudeRow).not.toHaveBeenCalled();
     expect(h.outcomes()).toEqual(['authorized', 'dispatched']);
   });
@@ -1109,7 +1109,7 @@ describe("a Pause's two steps", () => {
   const ACCEPTED = () => new Response(null, { status: 204 });
   const STOPPED = [['authorized', 'interrupt'], ['dispatched', 'interrupt']];
   const NOTED = [['authorized', 'note'], ['dispatched', 'note']];
-  const AFTER_KEY: StopPromptContext = { ...NO_PROMPT, screenOverKeys: true, ownTexts: OWN_TEXTS };
+  const AFTER_KEY: StopPromptContext = { ...NO_PROMPT, screenIdle: true, screenOverKeys: true, ownTexts: OWN_TEXTS };
 
   it.each(['idle', 'busy'] as const)("sends one Esc with its step on each receipt, then reports nothing more while the agent reads %s", async (status) => {
     const h = harness([stopTurn]);
@@ -1195,7 +1195,7 @@ describe("a Pause's two steps", () => {
     await h.stops.stop(id);
     h.commands.push({ ...note, harness: 'codex_tab' });
     await h.stops.ready();
-    expect(h.typePrompt.mock.calls).toEqual([[WRAP_UP_TEXT, { ...AFTER_KEY, listedIdle: false, codexIdle: true }]]);
+    expect(h.typePrompt.mock.calls).toEqual([[WRAP_UP_TEXT, { ...AFTER_KEY, listedIdle: false }]]);
     expect(h.receipts()).toEqual([...STOPPED, ...NOTED]);
     expect(h.writeKey.mock.calls).toEqual([['escape']]);
   });
@@ -1522,9 +1522,11 @@ describe("a Pause's two steps", () => {
      and prompt typing. `putBack` is what the Esc leaves in the box, and
      `after` a key of the user's one second later, with what it leaves there.
      `vim` is the mode a vim box starts in, whose first Esc in insert mode
-     only leaves that mode. */
-  async function pause({ putBack = '', vim, after }: {
+     only leaves that mode. `left` is what still runs after the Esc while the
+     agent list reads busy: a background command, or a turn. */
+  async function pause({ putBack = '', vim, after, left }: {
     readonly putBack?: string; readonly vim?: 'insert' | 'normal'; readonly after?: { readonly key: string; readonly box: string };
+    readonly left?: 'command' | 'turn';
   }) {
     const editorMode: EditorMode = vim ? 'vim' : 'normal';
     let mode = vim;
@@ -1541,8 +1543,9 @@ describe("a Pause's two steps", () => {
       running: () => true, inputHold: async () => null, submitHeld: () => false, editorMode: async () => editorMode,
       screen: async () => {
         const shown = inputScreen(box, 80);
-        const footer = mode === 'insert' ? '  -- INSERT --' : running ? '  esc to interrupt' : '  ? for shortcuts';
-        return { kind: 'read' as const, screen: vim ? { ...shown, rows: [...shown.rows, [{ text: footer, dim: false }]] } : shown };
+        const rest = left === 'command' ? '  ⏸ manual mode on · 1 shell · ↓ to manage' : '  ? for shortcuts';
+        const footer = mode === 'insert' ? '  -- INSERT --' : running ? '  esc to interrupt' : rest;
+        return { kind: 'read' as const, screen: vim || left ? { ...shown, rows: [...shown.rows, [{ text: footer, dim: false }]] } : shown };
       },
       promptInput: (context: SendContext) => counter.promptInput(id, { ...context, permissionMode: null }),
       keyAgeMs: () => counter.keyAgeMs(id), inputMark: () => counter.inputMark(), typedSince: (mark: number) => counter.keysSince(id, mark),
@@ -1561,9 +1564,9 @@ describe("a Pause's two steps", () => {
       if (key === 'insert') mode = 'insert';
       else if (mode === 'insert') mode = 'normal';
       else {
-        running = false;
+        running = left === 'turn';
         box = putBack;
-        h.read('idle');
+        h.read(left ? 'busy' : 'idle');
       }
       return true;
     });
@@ -1588,6 +1591,17 @@ describe("a Pause's two steps", () => {
     expect(paused.typed).toEqual([WRAP_UP_TEXT, '\r']);
     expect(paused.waited[0]).toBeGreaterThanOrEqual(KEY_ECHO_MS);
     expect(paused.receipt).toMatchObject(WROTE);
+  });
+
+  /* Claude Code 2.1.358 lists an agent busy while a command it left in the background runs, also between turns. */
+  it('types the note while a command the turn left in the background still runs, and none while the screen shows a turn', async () => {
+    const command = await pause({ left: 'command' });
+    expect(command.typed).toEqual([WRAP_UP_TEXT, '\r']);
+    expect(command.receipt).toMatchObject(WROTE);
+    const turn = await pause({ left: 'turn' });
+    expect(turn.typed).toEqual([]);
+    expect(turn.receipt).toMatchObject({ step: 'note', outcome: 'unconfirmed' });
+    expect(turn.receipt).not.toHaveProperty('reason');
   });
 
   it('presses out a start line of its own that the Esc put back, then types the note', async () => {
@@ -2040,7 +2054,7 @@ describe('typeStopPrompt', () => {
     const command = await codexTurns(() => 'working');
     await expect(endCodexCommands(command.terminal, command.clock)).resolves.toEqual(STOP_PROMPT_NOT_TYPED);
     const text = await codexTurns(() => 'working');
-    await expect(typeStopPrompt(text.terminal, 'codex_tab', WRAP_UP_TEXT, text.clock, { ...NO_PROMPT, codexIdle: true }))
+    await expect(typeStopPrompt(text.terminal, 'codex_tab', WRAP_UP_TEXT, text.clock, { ...NO_PROMPT, screenIdle: true }))
       .resolves.toEqual(STOP_PROMPT_NOT_TYPED);
     expect([command.write.mock.calls, text.write.mock.calls]).toEqual([[], []]);
   });

@@ -618,7 +618,8 @@ export interface SendContext {
      it closes: the screen shows any they left in the box. */
   readonly screenGated: boolean;
   /* Claude Code's agent list, read for this send, shows the writer idle and
-     waiting for nothing. With screenIdleClear, a dialog that only a
+     waiting for nothing, or only waiting for nothing where its turn is known
+     to have ended (agent-stop.ts's idleClaude). With screenIdleClear, a dialog that only a
      `permission_prompt` Notification reported is then gone. */
   readonly listedIdle?: boolean;
 }

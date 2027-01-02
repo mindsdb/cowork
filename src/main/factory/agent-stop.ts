@@ -109,10 +109,13 @@ export type StopKeyReceipt = TerminalWriteReceipt;
    user sent there. `ownTexts` are prompts Cowork itself gave the agent: a stop
    before the agent answered makes Claude Code put the interrupted prompt back
    in the box, and a box that holds exactly one of these holds nothing of the
-   user's. `codexIdle` types into a Codex tab only once its screen shows no
-   turn running (codexIdleScreen), since no agent list says so for Codex. */
+   user's. `screenIdle` types only once the agent's screen shows no turn
+   running: always for a Codex tab (codexIdleScreen), which no agent list
+   covers, and for the note after a Pause's own key in a Claude Code tab,
+   whose agent list row also reads busy while a command the stopped turn left
+   in the background runs. */
 export type StopPromptContext = Pick<SendContext, 'askedSincePrompt' | 'recentPrompts' | 'screenOverKeys' | 'screenOverLines' | 'listedIdle'>
-  & { readonly ownTexts?: readonly string[]; readonly codexIdle?: boolean };
+  & { readonly ownTexts?: readonly string[]; readonly screenIdle?: boolean };
 
 /*
  * What a stop's prompt typing left in the agent's box (typeStopPrompt):
@@ -351,9 +354,10 @@ export async function typeStopPrompt(
   const mark = terminal.inputMark();
   const markedAt = clock.now();
   const claude = harness === 'claude_code';
-  const { ownTexts = [], codexIdle = false, ...context } = prompt;
+  const { ownTexts = [], screenIdle = false, ...context } = prompt;
   const screenNow = async () => screenOf(await terminal.screen());
-  const screen = await (!claude && codexIdle ? codexIdleScreen(screenNow, clock) : screenNow());
+  const screen = await (!claude && screenIdle ? codexIdleScreen(screenNow, clock) : screenNow());
+  if (claude && screenIdle && readScreenTurn(screen, editorMode) === 'working') return STOP_PROMPT_NOT_TYPED;
   const verdict = claude ? readScreenVerdict(screen, editorMode) : readCodexVerdict(screen);
   const ownText = claude && verdict.kind === 'text' ? ownWordsIn(screen, ownTexts) : undefined;
   /* Vim's normal mode takes letters as commands. The Esc that left the box
@@ -364,7 +368,7 @@ export async function typeStopPrompt(
   /* A Codex tab's composer, which read empty, stands for its prompt
      (tray-send.ts, step 4). The callers type only once the writer reads
      idle: the wrap-up after a fresh read of the agent list (idleClaude) or
-     of Codex's screen (`codexIdle`), Continue once the relaunched writer's
+     of the agent's screen (`screenIdle`), Continue once the relaunched writer's
      hooks are ready (agent-resume.ts). A Claude Code screen that shows a turn running says
      the writer no longer is. */
   const input = claude ? terminal.promptInput({
@@ -408,7 +412,7 @@ export async function typeStopPrompt(
 export async function endCodexCommands(terminal: StopPromptTerminal, clock: TypingClock): Promise<StopPromptResult> {
   const mark = terminal.inputMark();
   const typed = await typeStopPrompt(
-    terminal, 'codex_tab', CODEX_STOP_COMMAND, clock, { askedSincePrompt: false, recentPrompts: [], codexIdle: true }, true,
+    terminal, 'codex_tab', CODEX_STOP_COMMAND, clock, { askedSincePrompt: false, recentPrompts: [], screenIdle: true }, true,
   );
   if (typed.kind !== 'entered') return typed;
   const took = await codexTookCommand(async () => screenOf(await terminal.screen()), clock);
@@ -671,8 +675,12 @@ export function createAgentStops(deps: StopDependencies) {
   }
 
   /* A Claude Code agent takes the wrap-up text only once its turn ended: the
-     row the command names (wrapUpTarget) reads idle with no dialog open. A
-     missing row and an open dialog report as themselves, as for a key, so
+     row the command names (wrapUpTarget) reads idle with no dialog open. After
+     a Pause's own key a busy row holds nothing by itself: the sidecar gives
+     the note out once the turn the key was for ended, and Claude Code 2.1.358
+     lists an agent busy for as long as a command it left in the background
+     runs. The screen then says whether a turn runs (`screenIdle`). A missing
+     row and an open dialog report as themselves, as for a key, so
      the sidecar can say what keeps the text once its limit passed
      (WRAP_UP_LIMIT in cowork-server's cowork/factory/session_wrap_up.py). */
   async function idleClaude(connection: BoundConnection, cmd: StopCommand) {
@@ -681,7 +689,7 @@ export function createAgentStops(deps: StopDependencies) {
     if (!row) { await report(connection, cmd, 'no_row'); return false; }
     if (!wrapUpTarget(cmd, row)) { await report(connection, cmd, 'unconfirmed'); return false; }
     if (row.waitingFor) { await report(connection, cmd, 'dialog'); return false; }
-    if (row.status !== 'idle') { await report(connection, cmd, 'unconfirmed'); return false; }
+    if (row.status !== 'idle' && !wrapUpsAfterKey.has(cmd.attempt_id)) { await report(connection, cmd, 'unconfirmed'); return false; }
     return true;
   }
 
@@ -750,7 +758,7 @@ export function createAgentStops(deps: StopDependencies) {
     }
     const typing = await terminal.typePrompt(WRAP_UP_TEXT, {
       askedSincePrompt: cmd.asked_since_prompt, recentPrompts: recentPromptsOf(cmd.recent_prompts), listedIdle: claude,
-      ...(!claude && { codexIdle: true }),
+      ...((afterKey || !claude) && { screenIdle: true }),
       ...(afterKey && { screenOverKeys: true, ownTexts: terminal.ownTexts }),
     });
     if (typing.kind === 'not_typed') { await notTyped(typing); return; }
