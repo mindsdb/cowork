@@ -10,7 +10,7 @@ import { agentTitle, dollars } from '../agents/agentsLabels';
 import { PartTime, StateDot } from '../parts';
 import { clockTime, hoursAndMinutes, partsCountWords, stepWords, type Translate } from './inboxLabels';
 import { agentChip, agentDot, type AgentChipState } from './agentControl';
-import { workWordKey } from './stageState';
+import { stageWordKey } from './stageState';
 import type { CostRow, CostSummary, StageCardRow } from './workItemView';
 
 /* "Done", "Not started", or the current stage's step and state, as in "Code ·
@@ -25,7 +25,7 @@ export function StagesCard({ rows }: { rows: StageCardRow[] }) {
       <span>{t('agents.' + row.agent)}</span>
       <span className="factory-wi-step__state">{[
         row.step && (row.label ?? t('steps.' + row.step, { defaultValue: stepWords(row.step) })),
-        row.parts ? partsCountWords(t, row.parts) : t(workWordKey(row.state)),
+        row.parts ? partsCountWords(t, row.parts) : t(stageWordKey(row.state, row.reply === true)),
       ].filter(Boolean).join(' · ')}</span>
     </li>)}
   </ul>;

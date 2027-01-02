@@ -253,6 +253,8 @@ export function agentGroups(entry: Pick<InboxEntry, 'item' | 'agents'>, snapshot
 export interface StageCardRow {
   agent: FlowAgent;
   state: StageState;
+  /* Set while the stage needs the user for a reply alone (waitsForReply). */
+  reply?: true;
   /* The current stage's step, such as `plan`, until the stage is signed off. */
   step: string | null;
   /* The skill's own name for that step, when it declares one. */
@@ -562,7 +564,7 @@ export function pageAgent(page: Pick<PageSummary, 'writer_session_id' | 'writer_
   return flowAgent ? { name: page.writer_name || flowAgent, flow_agent: flowAgent } : undefined;
 }
 
-/* The Activity timeline, newest first: the open asks, the agents' launches,
+/* The Activity timeline, newest first: the open asks and cut-off requests, the agents' launches,
    Stops and ends, the comments, a to-do's included, each finding, each description version an
    agent saved, and the work item's creation, by `creator` when an agent
    captured it. An open ended card stays out, since its agent's end entry
@@ -573,7 +575,7 @@ export function pageAgent(page: Pick<PageSummary, 'writer_session_id' | 'writer_
    Entries at the same time keep that order. `reader` is the signed-in
    person's user id in org mode, where a teammate can read the work item, and
    null on the desktop, whose events are all its one person's. */
-export function activityEntries(entry: Pick<InboxEntry, 'item' | 'agents' | 'asks' | 'sessions'>, findings: readonly PageSummary[],
+export function activityEntries(entry: Pick<InboxEntry, 'item' | 'agents' | 'asks' | 'cutOff' | 'sessions'>, findings: readonly PageSummary[],
   description: readonly DescriptionChange[], creator?: InboxAgent, history: ActivityHistory = NO_HISTORY,
   reader: string | null = null): ActivityEntry[] {
   const agents = new Map(entry.agents.map(agent => [agent.session_id, agent]));
@@ -584,7 +586,7 @@ export function activityEntries(entry: Pick<InboxEntry, 'item' | 'agents' | 'ask
      when the session ends (agent_ended in cowork-server's
      cowork/factory/handoffs.py), whatever the agent's row says, and a
      Failed or Interrupted row stays so at that end (session_state.py). */
-  const asks = everyAsk(entry);
+  const asks = [...everyAsk(entry), ...entry.cutOff];
   const endedCards = new Map(asks.flatMap(ask => (isEndedCard(ask) && ask.session_id ? [[ask.session_id, ask] as const] : [])));
   const entries: ActivityEntry[] = [
     ...asks.filter(ask => !isEndedCard(ask)).map((ask): ActivityEntry => ({ type: 'ask', key: 'ask:' + ask.ask_id,

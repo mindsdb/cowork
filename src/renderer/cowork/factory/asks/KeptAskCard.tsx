@@ -123,7 +123,7 @@ function KeptBody({ ask, kept, agent, onAnswer, onErrorChange, layout, label, li
   kept: KeptAsk; label: string; line: string; names: string[]; status: string | null; cardIdentity: Record<string, string | number | undefined>;
 }) {
   const { t } = useTranslation('factory');
-  /* The stage row's Answer popover already names the agent and the work item. */
+  /* The stage row's popover already names the agent and the work item. */
   const inPopover = useContext(AskCardsInFull) !== null;
   const row = layout === 'row';
   const [folded, setFolded] = useState(false);

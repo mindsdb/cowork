@@ -41,7 +41,7 @@ import {
   type HandoffDecision, type ProposalSuggestion, NEXT_STAGE_PICK_FIELDS, SIGN_OFF_GOES_ON, SIGN_OFF_THEN_FIELDS, type NextStagePick, type SignOffThen,
 } from '../renderer/cowork/factory/asks/types';
 import type { BranchCreateBody } from '../main/factory/branch';
-import { MAIL_BADGES, parseAnswerHistory, type AnswerHistoryPage } from '../renderer/cowork/factory/inbox/inboxModel';
+import { MAIL_BADGES, parseAnswerHistory, type AnswerHistoryPage, type ReplyWait } from '../renderer/cowork/factory/inbox/inboxModel';
 import { keptAnswersValid } from '../renderer/cowork/factory/asks/keptAnswers';
 import { flowFor } from '../renderer/cowork/factory/flow';
 import { BRANCH_BLOCKED_ERRORS, BRANCH_CHECK_STATES, BRANCH_CREATE_STATES, makesBranch } from './factory-branch';
@@ -3573,6 +3573,26 @@ describe('the factory launch contract with the sidecar', () => {
     expect(JSON.parse(output)).toEqual([...EVENT_SOURCES]);
   }, 30_000);
 
+  /* A renamed field would refuse the whole snapshot, and a missing one would
+     show no question to reply to. A turn the sidecar can't number is null. */
+  it.skipIf(!sidecar)("reads an agent's wait for a reply as the paired sidecar sends it", () => {
+    const waits = [
+      { question: 'Fix it here too?', cut: false, turn_index: 3, since: '2027-01-01T12:00:00Z' },
+      { question: 'the other half of it?', cut: true, turn_index: null, since: '2027-01-01T12:01:00Z' },
+    ] satisfies Required<ReplyWait>[];
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from cowork.factory.reply_waits import ReplyWait',
+      'print(json.dumps({"fields": sorted(ReplyWait.model_fields),',
+      '  "waits": [ReplyWait.model_validate(wait).model_dump(mode="json") for wait in json.load(sys.stdin)]}))',
+    ].join('\n')], { encoding: 'utf8', input: JSON.stringify(waits) });
+    const served = JSON.parse(output) as { fields: string[]; waits: unknown[] };
+    expect(served.fields).toEqual(Object.keys(waits[0]).sort());
+    const read = parseInboxSnapshot({ ...snapshot(), sessions: served.waits.map((reply_wait, index) => ({ ...agent('agent-' + index, null), reply_wait })) });
+    expect(read.sessions.map(row => row.reply_wait)).toEqual(waits);
+    expect(FACTORY_API_MARKERS).toContain('reply-wait');
+  }, 30_000);
+
   /* A renamed wait, field or refusal would leave a queued Start waiting for
      good, or show its ask as waiting on the user. */
   it.skipIf(!sidecar)("matches the paired sidecar's queued Start, and reads its queue back", () => {
@@ -6264,13 +6284,13 @@ it.skipIf(!markerSidecar)('holds the same Factory API markers as the paired side
    the team skill folders marker, the Undo time marker, the Create waits for
    Start marker, the Claude Code folder trust and trust wait markers, the
    message sessions marker, the markers of a screen read's text box and of
-   a send typed into a running turn, and the agent-view screen marker say the
-   same on each side, byte for byte, so a change to their text on one side
+   a send typed into a running turn, the agent-view screen marker, and the
+   reply wait's marker say the same on each side, byte for byte, so a change to their text on one side
    shows here. */
 it.skipIf(!markerSidecar).each([
   'suggested-picks-and-auto.md', 'plan-approval-as-shown.md', 'team-skill-folders.md', 'work-item-undo-until.md', 'create-waits-for-start.md',
   `${CLAUDE_TRUST_MARKER}.md`, `${CLAUDE_TRUST_WAIT_MARKER}.md`, `${MESSAGE_SESSIONS_MARKER}.md`, 'work-item-findings-document.md',
-  'tray-screen-box-text.md', 'typed-while-working.md', 'agent-view-screen-dialog.md',
+  'tray-screen-box-text.md', 'typed-while-working.md', 'agent-view-screen-dialog.md', 'reply-wait.md',
 ])(
   "holds the %s marker's text byte for byte as the paired sidecar", (name) => {
     const theirs = fs.readFileSync(path.join(markerSidecar!, 'cowork', 'factory', 'api_markers', name));

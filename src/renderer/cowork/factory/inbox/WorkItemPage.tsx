@@ -118,7 +118,7 @@ import { StartingTerminal } from '../agent/TerminalStatus';
 import { useStartingAgent } from './useStartingAgent';
 import { WorkItemSession, type SessionInbox } from './WorkItemSession';
 import { useTerminalKeyboard } from '../agent/terminalKeyboard';
-import { WorkItemStageRow, type WorkItemNotification } from './WorkItemStageRow';
+import { WorkItemStageRow, type WorkItemNotification, type WorkItemStageRowProps } from './WorkItemStageRow';
 import { WorkItemTitle, type WorkItemTitleHandle } from './WorkItemTitle';
 import { TodoCommentField, useTodoComment } from './TodoCommentField';
 import { createSavedStartOpeners, SavedStartFrameContext, type SavedStartFrame } from './savedStartFrame';
@@ -167,6 +167,8 @@ export interface WorkItemPageProps {
   models: readonly ModelPickerSource[] | undefined;
   /* The open asks' cards, which the stage row holds as its answers. */
   asks?: ReactNode;
+  /* The cards of its open cut-off requests, newest first, which a button on the stage row opens. */
+  cutOffCards?: WorkItemStageRowProps['cutOffCards'];
   /* A line every tab shows under the stage row, such as a stale load's. */
   notice?: ReactNode;
   /* The rest of the cards the Inbox shows, which close what needs you. */
@@ -344,7 +346,7 @@ function WorkItemAnswers({ entry, windowAsks, epoch, fileRead, visible, models, 
 }
 
 function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onOpenAgent, navigationActive, visible = true, connected,
-  models, asks, notice, children, modelMeta, inbox, notification, routeTab = 'overview', onTabChange }: WorkItemPageProps & { entry: InboxEntry }) {
+  models, asks, cutOffCards, notice, children, modelMeta, inbox, notification, routeTab = 'overview', onTabChange }: WorkItemPageProps & { entry: InboxEntry }) {
   const { t } = useTranslation('factoryInbox');
   const lifecycle = useWorkItemActions();
   const [tab, setTab] = useState<PageTab>(routeTab);
@@ -555,7 +557,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
         <ViewPill value="messages">{t('agent.messages', { ns: 'factory' })}</ViewPill>
       </PillsRow>
       <SavedStartFrameContext.Provider value={frame}>
-        <WorkItemStageRow entry={entry} agent={agent} starting={starting} events={events} windowSkillStops={windowSkillStops} answers={asks} live={live} cardsSlot={strip} notification={notification} answerRequest={calls.answerRequest}
+        <WorkItemStageRow entry={entry} agent={agent} starting={starting} events={events} windowSkillStops={windowSkillStops} answers={asks} live={live} cardsSlot={strip} notification={notification} answerRequest={calls.answerRequest} cutOffCards={cutOffCards}
           onResumeChange={setResumeFor}
           chatSlot={tab === 'chat' ? chatEnd : null} />
         {notice}

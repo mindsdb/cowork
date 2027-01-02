@@ -1226,19 +1226,51 @@ describe('a kept card', () => {
     expect(() => parseKeptAsk(null)).toThrow(MalformedBody);
   });
 
-  it('puts its work item under Needs you, though its agent works', () => {
+  it('moves its work item nowhere, and waits among its cut-off requests, oldest first', () => {
     const body = fourGroups();
-    expect(titles(sideBarGroups(buildEntries(body)).needs_you)).not.toContain('B runs');
-    body.open_asks = [...body.open_asks, keptAsk('kept-1', {}, { session_id: 'b1', work_item_id: workItemUuid(2) })];
-    expect(titles(sideBarGroups(buildEntries(body)).needs_you)).toEqual(['A asks', 'B runs']);
+    const before = buildEntries(body).find(row => row.item.id === workItemUuid(2))!;
+    const on = { session_id: 'b1', work_item_id: workItemUuid(2) };
+    const kept = [keptAsk('kept-2', {}, { ...on, opened_at: minutesAgo(5) }), keptAsk('kept-1', {}, { ...on, opened_at: minutesAgo(25) })];
+    body.open_asks = [...body.open_asks, ...kept];
+    const entry = buildEntries(body).find(row => row.item.id === workItemUuid(2))!;
+    expect(titles(sideBarGroups(buildEntries(body)).needs_you)).toEqual(['A asks']);
+    expect({ ...entry, cutOff: [] }).toEqual(before);
+    expect(entry.cutOff.map(row => row.ask_id)).toEqual(['kept-1', 'kept-2']);
+    expect(entrySignature(entry)).toBe(entrySignature(before));
+  });
+});
+
+describe('an agent that waits for a reply', () => {
+  const wait = { question: 'Fix it here too?', cut: false, turn_index: 3, since: minutesAgo(34) };
+  const idle = agent('b1', workItemUuid(2), { group: 'idle', state: 'idle', state_since: minutesAgo(35), reply_wait: wait });
+  const entryWith = (row: InboxAgent, open_asks: ReturnType<typeof ask>[] = []) =>
+    buildEntries(snapshot({ work_items: [workItem(2, { session_ids: ['b1'] })], sessions: [row], open_asks }))[0];
+
+  it('puts its work item under Needs you since the wait began, beside no ask', () => {
+    const entry = entryWith(idle);
+    expect(entry).toMatchObject({ standing: 'needs_you', since: wait.since, asks: [], prompt: null, wait: { kind: 'reply' } });
+    expect(sideBarTime(inbox, entry, NOW, 'en')).toBe('waiting 34 min');
+    expect(entryWith({ ...idle, reply_wait: undefined }).standing).toBe('idle');
+    /* The next question is another wait, so the lists tell them apart. */
+    expect(entrySignature(entry)).not.toBe(entrySignature(entryWith({ ...idle, reply_wait: { ...wait, turn_index: 4 } })));
   });
 
-  it("times its row from the original ask's opening, not the card's", () => {
-    const body = fourGroups();
-    body.open_asks = [...body.open_asks, keptAsk('kept-1', { original_opened_at: minutesAgo(25) },
-      { session_id: 'b1', work_item_id: workItemUuid(2), opened_at: minutesAgo(1) })];
-    const entry = buildEntries(body).find(row => row.item.id === workItemUuid(2))!;
-    expect(entry.since).toBe(minutesAgo(25));
+  it('waits with an ask from whichever began first', () => {
+    const on = { session_id: 'b1', work_item_id: workItemUuid(2) };
+    expect(entryWith(idle, [ask('later', { ...on, opened_at: minutesAgo(2) })]).wait?.kind).toBe('reply');
+    expect(entryWith(idle, [ask('earlier', { ...on, opened_at: minutesAgo(50) })]).wait?.kind).toBe('ask');
+  });
+
+  it("moves no work item for a session's question, whose own page shows it", () => {
+    expect(entryWith({ ...idle, flow_agent: 'sub_session' }).standing).not.toBe('needs_you');
+  });
+
+  it('reads from the sidecar as it is, and is absent from one that sends none', () => {
+    const read = (reply: object) => parseInboxSnapshot({ ...fourGroups(), sessions: [{ ...idle, ...reply }] }).sessions[0].reply_wait;
+    expect(read({ reply_wait: wait })).toEqual(wait);
+    expect(read({ reply_wait: { ...wait, turn_index: null, cut: true } })).toEqual({ ...wait, turn_index: null, cut: true });
+    expect(read({ reply_wait: undefined })).toBeUndefined();
+    expect(() => read({ reply_wait: { ...wait, cut: 'yes' } })).toThrow(MalformedBody);
   });
 });
 

@@ -5,8 +5,10 @@ import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { HostedAgentInfo, ResumeResult } from '../../../../shared/factory-launch';
 import { factoryLaunch } from '../../../platform/host';
+import { AskCardsInFull } from '../asks/askCardsInFull';
 import { focusAsk } from '../asks/focusAsk';
 import { FactoryAskCards, type FactoryAskCardsProps } from '../asks/FactoryAskCards';
+import { KeptAskCard } from '../asks/KeptAskCard';
 import type { FactoryAsk, NextStagePick } from '../asks/types';
 import type { WorkItemEvent } from '../../../../shared/factory-contract';
 import { agent, ask, keptAsk, minutesAgo, NOW, snapshot, workItem, workItemUuid } from './inboxFixtures';
@@ -25,6 +27,7 @@ const ANSWERS = <div data-testid="answers">The ask cards</div>;
 const working = agent('build', ID, { line_code: null });
 const pausing = agent('build', ID, { state: 'stopping', line_code: 'stopping_wrap_up', action_code: 'stop_now' });
 const waiting = agent('build', ID, { group: 'needs_you', state: 'needs_you', line_code: null });
+const REPLY = { question: 'Fix it here too?', cut: false, turn_index: 3, since: minutesAgo(5) };
 const question = ask('q1', { kind: 'question', session_id: 'build', work_item_id: ID, summary: QUESTION });
 /* Build's own question with two picks, as Claude Code's hook asks it. */
 const picks = ask('q3', { kind: 'question', session_id: 'build', work_item_id: ID, opened_seq: 3, harness: 'claude_code', source: 'hook',
@@ -660,17 +663,19 @@ describe('the stage row', () => {
       shown: { shows: 'draft_pr', draft_pr: { repo: 'mindsdb/cowork', head: 'feat/add-retry-sync-job', base: 'staging', title: 'Retry the sync job' } },
       original_kind: 'reaches_people', cut: 'timeout', actions: ['ask_again', 'dismiss'], answer_max_chars: null,
     }, { ...on, opened_at: minutesAgo(3) });
-    const stage = (asks: FactoryAsk[]) => <WorkItemStageRow entry={{ ...entryOf(waiting), asks }} agent={waiting} live events={[]}
-      answers={<FactoryAskCards layout="rows" asks={asks} onAnswer={answer} onOpenTerminal={vi.fn()} />} />;
+    const idle = agent('build', ID, { group: 'idle', state: 'idle', line_code: null });
+    /* The cards as the Inbox hands them over, newest first. */
+    const kept = (asks: FactoryAsk[]) => asks.map(ask => <AskCardsInFull.Provider key={ask.ask_id} value={ask}>
+      <KeptAskCard ask={ask} layout="card" closedLine={null} onAnswer={answer} workItem={undefined} agent="Build" />
+    </AskCardsInFull.Provider>);
 
-    it('asks with their count, and Answer opens them under the count in full, newest first, unfolded', async () => {
-      render(stage([plan, asked, draft]));
-      expect(region()).toHaveTextContent('Build asks:3 requests were cut off');
-      expect(stepsOf('Build').map(step => step.textContent)).toEqual(['Build plan', 'CodeNeeds you', 'Sign-off']);
-      await userEvent.click(screen.getByRole('button', { name: 'Answer' }));
-      const popup = within(await screen.findByRole('dialog', { name: 'What Build asks' }));
+    it('open from a button after the words in every mode, in full, newest first under their count, and change no word', async () => {
+      const view = show({ entry: entryOf(idle), agent: idle, cutOffCards: kept([draft, asked, plan]) });
+      expect(region().querySelector('.factory-stage-row__words')).toHaveTextContent(/^Build·Code·Idle$/);
+      expect(screen.queryByRole('button', { name: 'Answer' })).toBeNull();
+      await userEvent.click(screen.getByRole('button', { name: '3 cut-off requests' }));
+      const popup = within(await screen.findByRole('dialog', { name: '3 requests were cut off' }));
       const head = popup.getByText('3 requests were cut off');
-      expect(head).toHaveClass('factory-stage-row__cut-count');
       expect(head.parentElement).toHaveTextContent('3 requests were cut off·newest first');
       const cards = popup.getAllByRole('article');
       expect(cards.map(card => within(card).getByRole('heading').textContent))
@@ -680,18 +685,41 @@ describe('the stage row', () => {
         .toEqual(['Cut-off request · draft PR', 'Cut-off request · question', 'Cut-off request · plan']);
       expect(within(cards[2]).getByText('This copy of the plan may be cut. Ask again to see all of it.')).toBeVisible();
       expect(within(cards[1]).getByRole('textbox', { name: 'Your answer' })).toBeVisible();
-      expect(within(cards[1]).getByRole('button', { name: 'Send answer' })).toBeVisible();
-      expect(within(cards[0]).getByText('The agent stopped waiting before you answered.')).toHaveClass('factory-ask__kept-cut');
+      for (const name of ['Send answer', 'Ask again']) expect(within(cards[1]).getByRole('button', { name })).toBeVisible();
+      for (const [row, mode] of [[working, 'working'], [waiting, 'needs_you'], [{ ...idle, reply_wait: REPLY }, 'reply']] as const) {
+        view.unmount();
+        const next = show({ entry: entryOf(row), agent: row, cutOffCards: kept([asked]) });
+        expect(region()).toHaveAttribute('data-mode', mode);
+        expect(screen.getByRole('button', { name: '1 cut-off request' })).toBeVisible();
+        next.unmount();
+      }
     });
 
-    it("reads a lone one by its card's heading, with no count over the card", async () => {
-      render(stage([plan]));
-      expect(region()).toHaveTextContent('Build asks:The plan’s approval was cut off');
-      await userEvent.click(screen.getByRole('button', { name: 'Answer' }));
-      const popup = within(await screen.findByRole('dialog', { name: 'What Build asks' }));
-      expect(popup.getAllByRole('article')).toHaveLength(1);
-      expect(popup.queryByText(/requests? (was|were) cut off/)).toBeNull();
+    it('open from their own button beside a live ask, whose Answer holds none of them', async () => {
+      const live = { ...entryOf(waiting), asks: [question] };
+      show({ entry: live, agent: waiting, answers: cards([question]), cutOffCards: kept([plan]) });
+      await userEvent.click(answerButton());
+      expect(within(await screen.findByRole('dialog', { name: 'What Build asks' })).queryByText(/cut off/)).toBeNull();
+      await userEvent.click(screen.getByRole('button', { name: '1 cut-off request' }));
+      const popup = within(await screen.findByRole('dialog', { name: '1 request was cut off' }));
+      expect(popup.getByRole('heading', { name: 'The plan’s approval was cut off' })).toBeVisible();
+      expect(popup.queryByText('newest first')).toBeNull();
     });
+
+    it('draw no button with none', () => {
+      show({ entry: entryOf(idle), agent: idle });
+      expect(screen.queryByRole('button', { name: /cut-off/ })).toBeNull();
+    });
+  });
+
+  it('reads Waiting for your reply, with no steps, for an idle agent that waits for one', () => {
+    const row = agent('build', ID, { group: 'idle', state: 'idle', line_code: null, reply_wait: REPLY });
+    show({ entry: entryOf(row), agent: row });
+    expect(region()).toHaveAttribute('data-mode', 'reply');
+    expect(region().querySelector('.factory-stage-row__words')).toHaveTextContent(/^Build·Waiting for your reply$/);
+    expect(region().querySelector('.factory-dot')).toHaveAttribute('data-state', 'needs_you');
+    expect(stopControl()).toBeNull();
+    expect(screen.queryByRole('list', { name: 'Build’s steps' })).toBeNull();
   });
 
   it('reads a signed-off stage whose agent still runs as Finishing, with no step, a working dot and Pause', () => {

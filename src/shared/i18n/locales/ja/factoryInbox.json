@@ -175,6 +175,8 @@
     "dueToday": "今日",
     "waitingInTerminal": "ターミナルで{time}待機中",
     "inTerminal": "ターミナルで待機中",
+    "waitingForReply": "あなたの返信待ち",
+    "reply": "返信",
     "pr": "PR #{number}",
     "prs": "PR {count} 件",
     "prsLabel": "{count, plural, other {PR {numbers}}}",
@@ -875,6 +877,7 @@
     "openSignOff": "{step} で対応が必要です。承認へ移動します。",
     "openSignOffDetails": "{step} で対応が必要です。承認の詳細を開きます。",
     "cutOff": "{count, plural, other {# 件のリクエストが中断されました}}",
+    "cutOffRequests": "{count, plural, other {中断されたリクエスト # 件}}",
     "newestFirst": "新しい順"
   },
   "session": {

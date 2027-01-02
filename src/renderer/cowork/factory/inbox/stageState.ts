@@ -10,7 +10,9 @@
  *   item had moved past.
  * - Done: the work item has moved past the stage.
  * - Not started: the work item hasn't reached the stage.
- * - Needs you: an agent of the stage needs the user (needsUser). The offer to
+ * - Needs you: an agent of the stage needs the user (needsUser), or waits
+ *   for a reply (`reply_wait`), when the stage's words are "Waiting for your
+ *   reply" (waitsForReply) while the agent itself reads Idle. The offer to
  *   start the next stage is no such wait, so a stage the user signed off
  *   doesn't read Needs you while its hand-off waits.
  * - Stopped: its agent ended without a hand-off, and the ended card waits.
@@ -37,7 +39,7 @@ import { agentPart, buildsAPart, newestAgentOfStep, workItemAgents } from '../..
 import { holdsAgent, isEndedCard, type AskKind, type FactoryAsk } from '../asks/types';
 import { flowFor } from '../flow';
 import type { DotState } from '../parts/StateDot';
-import { agentRuns, agentWorks, type InboxAgent, type InboxEntry, type InboxSnapshot } from './inboxModel';
+import { agentRuns, agentWorks, replyingAgents, type InboxAgent, type InboxEntry, type InboxSnapshot } from './inboxModel';
 
 type AgentIds = Pick<InboxAgent, 'session_id' | 'project_id'>;
 
@@ -60,6 +62,12 @@ export function stageSignedOff(state: StageState): boolean {
 /* The word for each state: a key of the `factoryInbox` catalog. */
 export function workWordKey(state: AgentWork | StageState): string {
   return 'workStates.' + state;
+}
+
+/* The word a stage shows: its state's, but "Waiting for your reply" while it
+   needs the user for a reply alone (waitsForReply). */
+export function stageWordKey(state: StageState, reply: boolean): string {
+  return reply ? 'row.waitingForReply' : workWordKey(state);
 }
 
 const WORK_DOTS: Readonly<Record<AgentWork | StageState, DotState>> = {
@@ -92,18 +100,10 @@ export function ownAsk(ask: FactoryAsk, agent: AgentIds): boolean {
 const ASKING_KINDS: ReadonlySet<AskKind> = new Set(['permission', 'plan_review', 'reaches_people', 'skill_stop']);
 
 /* The agent's oldest open question that is no hand-off, else its oldest open
-   permission, plan or reach-people ask, else its oldest open cut-off request.
-   `asks` is oldest first. */
+   permission, plan or reach-people ask. `asks` is oldest first. */
 export function agentAsk(asks: readonly FactoryAsk[], agent: AgentIds): FactoryAsk | undefined {
   const own = asks.filter(ask => ownAsk(ask, agent) && !ask.handoff);
-  return own.find(ask => ask.kind === 'question') ?? own.find(ask => ASKING_KINDS.has(ask.kind))
-    ?? own.find(ask => ask.kind === 'kept_ask');
-}
-
-/* The agent's open cut-off requests: the kept cards of the asks a restart,
-   a quit or the time limit cut off (KeptAskCard). */
-export function cutOffAsks(asks: readonly FactoryAsk[], agent: AgentIds): FactoryAsk[] {
-  return asks.filter(ask => ask.kind === 'kept_ask' && ownAsk(ask, agent));
+  return own.find(ask => ask.kind === 'question') ?? own.find(ask => ASKING_KINDS.has(ask.kind));
 }
 
 /* The agent's open sign-off ask, which makes the stage row a hand-off, as the
@@ -142,9 +142,10 @@ function sentBackAgent({ item, agents }: AgentPlace, asks: readonly FactoryAsk[]
 
 /* Whether the agent needs the user: at a prompt in its terminal, or through
    an ask of its own that holds it (holdsAgent). Once it runs no turn, any ask
-   it left counts, such as a request a restart cut off, or the draft of a Plan
-   that ended before its Sign-off. A question on a page it wrote holds nothing
-   while it works. */
+   it left counts, such as the draft of a Plan that ended before its Sign-off.
+   A question on a page it wrote holds nothing while it works. A reply it
+   waits for isn't here: the agent reads Idle, and only its stage and its work
+   item need the user. */
 function needsUser(agent: InboxAgent, asks: readonly FactoryAsk[]): boolean {
   return agent.group === 'needs_you' || asks.some(ask => holdsAgent(ask, agent.session_id))
     || !agentWorks(agent) && !!(signOffAsk(asks, agent) ?? agentAsk(asks, agent));
@@ -172,7 +173,7 @@ export function stageState(entry: Pick<InboxEntry, 'item' | 'agents' | 'asks'>, 
   if (item.state === 'done') return 'done';
   /* The stage's parts count too: a part that asks holds its stage. */
   const own = agents.filter(agent => agent.flow_agent === stage);
-  const asked = at === current && own.some(agent => needsUser(agent, asks));
+  const asked = at === current && (own.some(agent => needsUser(agent, asks)) || replyingAgents(own).length > 0);
   if (!asked && sentBackAgent(entry, asks)?.flow_agent === stage) return 'sent_back';
   if (at < current) return 'done';
   if (at > current) return 'not_started';
@@ -185,6 +186,13 @@ export function stageState(entry: Pick<InboxEntry, 'item' | 'agents' | 'asks'>, 
   /* No agent has run the stage yet, and what is open is the user's Start. */
   if (own.length === 0 && asks.length > 0) return 'needs_you';
   return newest && betweenTurns(newest) ? 'idle' : 'stopped';
+}
+
+/** Whether `stage`, which reads `state`, needs the user for a reply alone: one
+    of its agents waits for one, and none needs the user otherwise. */
+export function waitsForReply({ agents, asks }: Pick<InboxEntry, 'agents' | 'asks'>, stage: FlowAgent, state: StageState): boolean {
+  const own = agents.filter(agent => agent.flow_agent === stage);
+  return state === 'needs_you' && replyingAgents(own).length > 0 && !own.some(agent => needsUser(agent, asks));
 }
 
 /* Whether the part or the stage an agent ran is finished, by that agent: an

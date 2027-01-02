@@ -189,13 +189,14 @@ export function isFactoryNotificationEvent(value: unknown): value is FactoryNoti
     && (value.partial_fields === undefined || (Array.isArray(value.partial_fields) && value.partial_fields.every(field => typeof field === 'string')));
 }
 
-/* The open asks that light the Dock's dot and that the Inbox counts. A kept card (`kept_ask`) counts,
-   since it waits on the user, though the notifier shows no banner for it
-   (FactoryAskNotifier, src/main/factory/ask-notifier.ts). So does an
-   agent's ask to add a repository to its work item (`repository_add`),
-   which holds the agent as a question does. */
+/* The open asks that light the Dock's dot and that the Inbox counts. An
+   agent's ask to add a repository to its work item (`repository_add`) counts,
+   since it holds the agent as a question does. A cut-off request (`kept_ask`)
+   doesn't: no agent waits on it, and its card stays on its agent's page. An
+   agent that waits for a reply (`reply_wait`) opens no ask, so it never
+   counts. */
 const countedKinds = new Set([
-  'permission', 'question', 'plan_review', 'next_agent', 'sign_off', 'skill_stop', 'reaches_people', 'repository_add', 'work_item_change', 'kept_ask',
+  'permission', 'question', 'plan_review', 'next_agent', 'sign_off', 'skill_stop', 'reaches_people', 'repository_add', 'work_item_change',
   ...COORDINATOR_LIFECYCLE_KINDS,
 ]);
 

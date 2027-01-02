@@ -175,6 +175,8 @@
     "dueToday": "今天",
     "waitingInTerminal": "已在终端中等待 {time}",
     "inTerminal": "正在终端中等待",
+    "waitingForReply": "正在等待你的回复",
+    "reply": "回复",
     "pr": "PR #{number}",
     "prs": "{count} 个 PR",
     "prsLabel": "{count, plural, other {PR {numbers}}}",
@@ -875,6 +877,7 @@
     "openSignOff": "{step} 需要你处理。前往签核。",
     "openSignOffDetails": "{step} 需要你处理。打开签核详情。",
     "cutOff": "{count, plural, other {# 个请求被中断了}}",
+    "cutOffRequests": "{count, plural, other {# 个已中断的请求}}",
     "newestFirst": "最新的在前"
   },
   "session": {

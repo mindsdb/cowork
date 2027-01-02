@@ -751,6 +751,19 @@
         "linear_write": "Linear-Anfrage"
       }
     },
+    "reply": {
+      "kind": "Antwort",
+      "waiting": "{agent} wartet auf Ihre Antwort",
+      "wentOn": "{agent} hat weitergemacht, daher wurde Ihre Antwort nicht gesendet.",
+      "label": "Ihre Antwort an {agent}",
+      "placeholder": "{agent} antworten",
+      "send": "Senden",
+      "openChat": "Chat öffnen",
+      "cut": "Nur das Ende der Frage wird angezeigt.",
+      "readWhole": "Ganze Antwort im Chat lesen"
+    },
+    "replaced": "Diese Anfrage wurde ersetzt. Beantworten Sie die Anfrage darunter.",
+    "closedFirst": "Diese Anfrage wurde geschlossen, bevor Ihre Antwort ankam.",
     "permission": {
       "lasting": "Ab jetzt erlauben",
       "scope": {
@@ -1313,7 +1326,7 @@
     "keptPlans": "{count, plural, one {ein Plan} other {# Pläne}}",
     "keptQuestions": "{count, plural, one {eine Frage} other {# Fragen}}",
     "keptRequests": "{count, plural, one {eine Draft-PR- oder Linear-Anfrage} other {# Draft-PR- oder Linear-Anfragen}}",
-    "kept": "{items} {count, plural, one {braucht Sie und bleibt in Ihrem Posteingang.} other {brauchen Sie und bleiben in Ihrem Posteingang.}}"
+    "kept": "{items} {count, plural, one {braucht Sie und wartet auf der Seite des Agenten.} other {brauchen Sie und warten auf den Seiten der Agenten.}}"
   },
   "launch": {
     "before": "Bevor {agent} startet",

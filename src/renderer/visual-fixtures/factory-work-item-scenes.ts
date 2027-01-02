@@ -49,7 +49,7 @@ const FLAKY_SCENES = ['wi-design-stop', 'wi-long-steps', 'wi-working', 'wi-asks'
 type FlakySceneName = (typeof FLAKY_SCENES)[number];
 
 export const SCENES = ['start', 'wi-starting', 'plan-handoff', 'draft', 'more', 'due', 'account', 'activity', 'project', 'rerun', 'close', 'findings', 'library',
-  'repo-ask', 'repo-bases', 'repo-prs', 'repo-parts', 'cut-off', 'parts', 'parts-failed', 'parts-linear', 'findings-document', ...FLAKY_SCENES] as const;
+  'repo-ask', 'repo-bases', 'repo-prs', 'repo-parts', 'cut-off', 'reply', 'parts', 'parts-failed', 'parts-linear', 'findings-document', ...FLAKY_SCENES] as const;
 export type SceneName = (typeof SCENES)[number];
 
 export function isScene(value: string | null): value is SceneName {
@@ -582,6 +582,24 @@ function cutOffScene(): Scene {
     ...base,
     snapshot: { ...base.snapshot, open_asks: [...cut, ...base.snapshot.open_asks.filter(row => row.ask_id !== 'add-repo')] },
     events: base.events.filter(row => row.seq < 24),
+  };
+}
+
+/* ENG-6100's WI-ReplyRow at 11:02 AM: Build on the sync job ended its turn at
+   10:28 AM on a question it only wrote in its reply, and waits for an answer. */
+function replyScene(): Scene {
+  const base = cutOffScene();
+  const since = tue(10, 28);
+  return {
+    ...base,
+    snapshot: {
+      ...base.snapshot, open_asks: base.snapshot.open_asks.filter(row => row.kind !== 'kept_ask'),
+      sessions: base.snapshot.sessions.map(row => (row.session_id !== 'build' ? row : {
+        ...row, group: 'idle', state: 'idle', state_since: since, last_signal_at: since,
+        reply_wait: { question: 'Do you want me to fix it here too? If not, I’ll leave it for its own work item.',
+          cut: false, turn_index: 3, since },
+      })),
+    },
   };
 }
 
@@ -1524,6 +1542,7 @@ export function sceneOf(name: SceneName, options: SceneOptions = {}): Scene {
     case 'repo-prs':
     case 'repo-parts': return repositoryScene(name);
     case 'cut-off': return cutOffScene();
+    case 'reply': return replyScene();
     case 'start': return startScene();
     case 'wi-starting': return startingScene();
     case 'plan-handoff': return planHandoffScene();

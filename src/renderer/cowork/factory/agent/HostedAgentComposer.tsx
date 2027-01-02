@@ -28,7 +28,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { HostedHarness } from '../../../../shared/factory-contract';
 import type { HostedAgentInfo } from '../../../../shared/factory-launch';
-import type { SendTypeOutcome } from '../../../../shared/factory-send-queue';
 import { useTranslation } from '../../../lib/i18n';
 import Composer from '../../components/Composer';
 import type { InboxAgent } from '../inbox/inboxModel';
@@ -38,6 +37,7 @@ import { returnedTo, useSendQueueStore } from '../queue/sendQueueStore';
 import { StartPicks, type StartCatalog } from '../start/StartPicks';
 import { useChatImages } from './chatImages';
 import { chatDraftStore, useChatDraft } from './chatDrafts';
+import { sendHostedText } from './chatSends';
 import { claudePath, PICKS_FAILURE_LINES, useRunningPicks } from './useRunningPicks';
 
 export interface HostedAgentComposerProps extends StartCatalog {
@@ -124,12 +124,7 @@ export function HostedAgentComposer({
   }
   async function sendNow(text: string) {
     setFootLine(null);
-    let outcome: SendTypeOutcome;
-    try {
-      outcome = await queue.type({ sessionId, box: 'chat_view', text });
-    } catch {
-      outcome = { kind: 'failed', failure: 'unavailable' };
-    }
+    const outcome = await sendHostedText(queue, sessionId, text);
     if (outcome.kind === 'typed') {
       setFootLine({ kind: 'typed', state: outcome.state });
     } else if (outcome.kind === 'refused' || outcome.kind === 'failed') {

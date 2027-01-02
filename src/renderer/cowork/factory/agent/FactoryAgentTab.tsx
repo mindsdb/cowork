@@ -22,6 +22,7 @@ import { openFactoryAgentPage, restartingLine } from './agentPage';
 import { agentStep, workItemAgents, writesCode } from '../../../../shared/factory-worktree';
 import { shownStep, stepsFor } from '../agentSteps';
 import { FactoryAskCards } from '../asks/FactoryAskCards';
+import { ReplacedAskNotes } from '../asks/ReplacedAskNote';
 import { ReturnedPlanInputs } from '../asks/PlanAsk';
 import { AnswerHistoryList } from '../asks/AnswerHistory';
 import { useAnswerHistory } from '../asks/useAnswerHistory';
@@ -399,7 +400,8 @@ function AgentVisit({ sessionId, section, navigation, notification, receipt, inb
           revealedAsk={stepAsk ?? notifiedAsk ?? livePrompt} terminalBelow={terminalBelow} agentName={() => title}
           agentRow={() => row && { ...row, step: currentStep }} onAnswer={inbox.answer} onOpenWorkItem={inbox.showItem}
           onOutcome={onLaunchOutcome} onOpenTerminal={openTerminal} onOpenPage={onOpenPage} workItemTitle={() => item?.title} workItemMode={() => item?.mode}
-          models={models} modelMeta={modelMeta} announce={focused} stopHereFailures={{ session_id: sessionId }} />
+          models={models} modelMeta={modelMeta} announce={focused} stopHereFailures={{ session_id: sessionId }}
+          stood={ask => ask.session_id === sessionId} />
       </div>}
       {row && <ContinueCard agent={row} name={title} step={currentStep} takesTicket={item?.takes_linear_ticket === true} signOff={signOff}
         running={Boolean(engine) || running} mayWrite={mayWrite} />}
@@ -416,6 +418,7 @@ function AgentVisit({ sessionId, section, navigation, notification, receipt, inb
             footer={<HostedAgentComposer sessionId={sessionId} harness={hostedChat} agentName={title} live={live} projectId={projectId ?? null}
               picksHeld={flowAgent === 'coordinator' && running} row={row} hosted={hosted} models={models} modelMeta={modelMeta} />} />
           : <>
+            <div className="chat-column mb-3 empty:hidden"><ReplacedAskNotes stood={ask => ask.session_id === sessionId} asks={inbox.asks} /></div>
             {antonHandoffs.length > 0 && <div className="chat-column mb-3">
               <FactoryAskCards layout="rows" retainStarts inAgentView asks={antonHandoffs} revealedAsk={stepAsk} agentName={() => title}
                 agentRow={() => row && { ...row, step: currentStep }} onAnswer={inbox.answer} onOpenWorkItem={inbox.showItem}

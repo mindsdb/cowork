@@ -4,7 +4,7 @@ import type { WorkItemPart } from '../workItems';
 import { agent, ask, snapshot, workItem, workItemUuid } from './inboxFixtures';
 import { buildEntries, type InboxAgent, type InboxEntry, type InboxWorkItem } from './inboxModel';
 import { stageRowView } from './stageRowView';
-import { agentWork, stageState, stepAnswered, stopApproved, wasSentBack, workDot, workTone } from './stageState';
+import { agentWork, stageState, stageWordKey, stepAnswered, stopApproved, waitsForReply, wasSentBack, workDot, workTone } from './stageState';
 
 const ID = workItemUuid(12);
 
@@ -24,6 +24,7 @@ const states = (entry: InboxEntry) => FLOW.map(stage => stageState(entry, stage)
 const plan = agent('plan', ID, { flow_agent: 'start_work', group: 'idle', state: 'idle' });
 const build = (fields: Partial<InboxAgent> = {}) => agent('build', ID, fields);
 const idleBuild = build({ group: 'idle', state: 'idle' });
+const REPLY = { question: 'Fix it here too?', cut: false, turn_index: 3, since: '2026-12-04T11:26:00Z' };
 const own = (kind: FactoryAsk['kind'], fields: Partial<FactoryAsk> = {}) => ask('a1', { kind, session_id: 'build', work_item_id: ID, ...fields });
 const nextReview = own('next_agent', { handoff: { kind: 'next', flow_agent: 'build', report_written: true } });
 
@@ -159,11 +160,33 @@ describe('an agent', () => {
   it('keeps other asks visible beside a sign-off, even once the agent wrote its note', () => {
     const pausing = build({ state: 'stopping', line_code: 'stopping_wrap_up', action_code: 'stop_now' });
     const paused = build({ group: 'stopped', state: 'stopped', line_code: 'stopped_wrote_note', action_code: 'resume' });
-    for (const kind of ['permission', 'question', 'skill_stop', 'kept_ask'] as const) {
+    for (const kind of ['permission', 'question', 'skill_stop'] as const) {
       const entry = entryOf({}, [plan, paused], [own('sign_off'), own(kind, { ask_id: 'a2' })]);
       expect(agentWork(paused, entry, entry.asks)).toBe('needs_you');
-      if (kind !== 'kept_ask') expect(agentWork(pausing, null, entry.asks)).toBe('needs_you');
+      expect(agentWork(pausing, null, entry.asks)).toBe('needs_you');
     }
+  });
+
+  it('reads Idle with a cut-off request, which no agent waits on, and so do its stage and its work item', () => {
+    const kept = own('kept_ask');
+    const entry = entryOf({}, [plan, idleBuild], [kept]);
+    expect([agentWork(idleBuild, entry, [kept]), stageState(entry, 'build'), entry.standing]).toEqual(['idle', 'idle', 'idle']);
+    expect(entry.cutOff).toEqual([kept]);
+  });
+
+  it('that waits for a reply reads Idle, while its stage and its work item need the user for that reply', () => {
+    const waits = { ...idleBuild, reply_wait: REPLY };
+    const entry = entryOf({}, [plan, waits]);
+    expect(agentWork(waits, entry, [])).toBe('idle');
+    const state = stageState(entry, 'build');
+    expect([state, entry.standing]).toEqual(['needs_you', 'needs_you']);
+    expect(stageWordKey(state, waitsForReply(entry, 'build', state))).toBe('row.waitingForReply');
+    expect(stageRowView(entry, waits, [])).toMatchObject({ mode: 'reply', state: 'needs_you', reply: true });
+    /* A cut-off request beside it hides nothing, and a live ask says more than the reply. */
+    expect(stageRowView(entryOf({}, [plan, waits], [own('kept_ask')]), waits, [])).toMatchObject({ mode: 'reply' });
+    const asked = entryOf({}, [plan, waits], [own('question')]);
+    expect(stageRowView(asked, waits, [])).toMatchObject({ mode: 'asks', reply: false });
+    expect(stageWordKey('needs_you', waitsForReply(asked, 'build', 'needs_you'))).toBe(stageWordKey('needs_you', false));
   });
 
   it.each<[Partial<InboxAgent>]>([
@@ -230,7 +253,6 @@ describe('an agent', () => {
   });
 
   it.each<[string, Partial<InboxAgent>, FactoryAsk]>([
-    ['a cut-off request', { group: 'idle', state: 'idle' }, own('kept_ask')],
     ['the unsigned work of an agent that ended', { group: 'ended', state: 'done' }, own('sign_off')],
     ['a question on a page of an agent at rest', { group: 'idle', state: 'idle' }, own('question', { page_id: 'p1' })],
   ])('and its stage both read Needs you for %s', (_what, fields, open) => {

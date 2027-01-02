@@ -751,6 +751,19 @@
         "linear_write": "Linear request"
       }
     },
+    "reply": {
+      "kind": "Reply",
+      "waiting": "{agent} is waiting for your reply",
+      "wentOn": "{agent} went on, so your reply wasn’t sent.",
+      "label": "Your reply to {agent}",
+      "placeholder": "Reply to {agent}",
+      "send": "Send",
+      "openChat": "Open Chat",
+      "cut": "Only the end of the question shows.",
+      "readWhole": "Read the whole reply in Chat"
+    },
+    "replaced": "This ask was replaced. Answer the one below.",
+    "closedFirst": "This ask closed before your answer arrived.",
     "permission": {
       "lasting": "Allow from now on",
       "scope": {
@@ -1313,7 +1326,7 @@
     "keptPlans": "{count, plural, one {a plan} other {# plans}}",
     "keptQuestions": "{count, plural, one {a question} other {# questions}}",
     "keptRequests": "{count, plural, one {a draft PR or Linear request} other {# draft PR or Linear requests}}",
-    "kept": "{items} {count, plural, one {needs you. It’ll still be in your Inbox.} other {need you. They’ll still be in your Inbox.}}"
+    "kept": "{items} {count, plural, one {needs you. It’ll wait on its agent’s page.} other {need you. They’ll wait on their agents’ pages.}}"
   },
   "launch": {
     "before": "Before {agent} starts",

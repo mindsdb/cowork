@@ -751,6 +751,19 @@
         "linear_write": "Linear 请求"
       }
     },
+    "reply": {
+      "kind": "回复",
+      "waiting": "{agent} 正在等待你的回复",
+      "wentOn": "{agent} 已继续工作，因此你的回复没有发送。",
+      "label": "你给 {agent} 的回复",
+      "placeholder": "回复 {agent}",
+      "send": "发送",
+      "openChat": "打开聊天",
+      "cut": "这里只显示问题的结尾部分。",
+      "readWhole": "在聊天中阅读完整回复"
+    },
+    "replaced": "此请求已被替换。请回答下面的请求。",
+    "closedFirst": "你的答复送达之前，此请求已关闭。",
     "permission": {
       "lasting": "从现在起允许",
       "scope": {
@@ -1313,7 +1326,7 @@
     "keptPlans": "{count, plural, other {# 个计划}}",
     "keptQuestions": "{count, plural, other {# 个问题}}",
     "keptRequests": "{count, plural, other {# 个草稿 PR 或 Linear 请求}}",
-    "kept": "{items}{count, plural, other {需要你处理，会一直留在你的收件箱中。}}"
+    "kept": "{items}{count, plural, other {需要你处理，会在其智能体的页面上等你。}}"
   },
   "launch": {
     "before": "{agent} 启动之前",

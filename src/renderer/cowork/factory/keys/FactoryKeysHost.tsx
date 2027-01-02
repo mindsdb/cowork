@@ -96,10 +96,11 @@ export function FactoryKeysHost({ inbox, pageVisible = false, coordinatorVisible
       } else if (key === 'a') {
         const snapshot = inbox.load.snapshot;
         if (!snapshot) return;
-        /* An ask on a work item reminded later waits with it, and one whose queued Start waits by itself asks
-           nothing yet, as the open-ask count leaves both out. */
+        /* An ask on a work item reminded later waits with it, one whose queued Start waits by itself asks
+           nothing yet, and no agent waits on a cut-off request, as the open-ask count leaves all three out. */
         const reminded = remindedWorkItemIds(snapshot.work_items, Date.now());
-        const waiting = snapshot.open_asks.filter(ask => ask.state === 'open' && !waitsInQueue(ask) && !waitsWithReminder(ask, reminded)).sort(compareAsks);
+        const waiting = snapshot.open_asks.filter(ask => ask.state === 'open' && ask.kind !== 'kept_ask' && !waitsInQueue(ask)
+          && !waitsWithReminder(ask, reminded)).sort(compareAsks);
         /* Where an ask is answered off the view: its work item's page, or a
            coordinator's request on its Chat. */
         const opens = (ask: FactoryAsk) => isCoordinatorRequest(ask, snapshot.sessions) || (isWorkItemCard(ask) && (ask.work_item_id

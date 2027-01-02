@@ -20,6 +20,8 @@ import { agentNameOf, agentNamesTogether } from '../agents/agentNames';
 import { offersNoteResume } from '../resume/NoteResumeButton';
 import { askAgentRow } from '../asks/askHeading';
 import { WorkItemChangeReceipts } from '../asks/CoordinatorChangeCard';
+import { AskCardsInFull } from '../asks/askCardsInFull';
+import { KeptAskCard } from '../asks/KeptAskCard';
 import { MemoryChangeCard } from '../asks/MemoryChangeCard';
 import { RuleCard } from '../asks/RuleCard';
 import { FactoryAskCards } from '../asks/FactoryAskCards';
@@ -40,6 +42,7 @@ import type { FactoryInbox } from './useFactoryInbox';
 import { InboxLoadLine, PAGE_STALE } from './InboxLoadState';
 import { askWorkItemId, inWorkItemsTab, isOpenSlotChange, outsideEditBelongsTo, terminalPrompts } from './inboxModel';
 import { useNow } from './useNow';
+import { currentAgent } from './workItemControlView';
 import { matchesChips } from './workItemFilters';
 
 export { InboxReconnectingLine, InboxSidebarSection } from './InboxSidebarSection';
@@ -161,6 +164,16 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
      it names on this work item, so the stage row opens its answers on it. */
   const notifiedHere = target?.askId && entry && asks.some(ask => ask.state === 'open' && matchesNotificationOpening(ask, target)
     && ask.project_id === entry.item.project_id && (ask.work_item_id === id || ask.work_item_id === null)) ? target : undefined;
+  /* The cards of the open cut-off requests, newest first, which a button on
+     the stage row opens, less those of its sessions, whose own pages show
+     them. Each names its agent where that isn't the row's own. */
+  const rowAgent = entry && currentAgent(entry);
+  const ofStages = entry?.cutOff.filter(cut => !entry.sessions.some(({ agent }) => agent.session_id === cut.session_id)) ?? [];
+  const cutOffCards = ofStages.flatMap(cut => asks.find(ask => ask.state === 'open' && askProjectionKey(ask) === askProjectionKey(cut)) ?? [])
+    .reverse().map(ask => <AskCardsInFull.Provider key={askProjectionKey(ask)} value={ask.session_id === rowAgent?.session_id ? ask : null}>
+      <KeptAskCard ask={ask} layout="card" closedLine={null} onAnswer={answer} workItem={undefined}
+        agent={ask.session_id ? agentName(ask.session_id) : undefined} />
+    </AskCardsInFull.Provider>);
   /* The open asks' cards, which the page's stage row draws on every tab. */
   const askCards = <>
     {/* Undo for a change card's row on this work item, above its asks: the same Undo as the card's in the coordinator's panel. */}
@@ -169,7 +182,7 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
       ? <WorkItemStartAsks storeKey={storeKey} workItemId={id} workItemTitle={entry?.item.title} workItemMode={entry?.item.mode} projectId={entry?.item.project_id} repositories={entry?.item.repositories} asks={asks} notification={target}
           answer={answer} prompts={prompts} agentName={agentName} closeRequests={closeRequests} agentRow={agentRow} onOpenPage={onOpenPage}
           models={models} modelMeta={modelMeta} onStarted={onStarted} workItem={entry?.item}
-          todoSource={entry?.item.item_type === 'todo' && <TodoSource item={entry.item} agents={load.snapshot?.sessions ?? []} onOpenPage={onOpenPage} onOpenAgent={onOpenAgent} />} live={load.live} agents={entry?.agents} />
+          replyAgents={entry?.agents} todoSource={entry?.item.item_type === 'todo' && <TodoSource item={entry.item} agents={load.snapshot?.sessions ?? []} onOpenPage={onOpenPage} onOpenAgent={onOpenAgent} />} live={load.live} agents={entry?.agents} />
       : prompts.length + closeRequests.length > 0 && <FactoryAskCards layout="rows" asks={[...prompts, ...closeRequests]} onAnswer={answer}
           workItemMode={() => entry?.item.mode} agentName={agentName} agentRow={agentRow} onOpenAgent={openFactoryAgentPage} onOpenTerminal={openFactoryAgentTerminal}
           onOpenPage={onOpenPage} />}
@@ -179,7 +192,7 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
     <WorkItemPage key={id} entry={entry} load={load} justAdded={justAdded} projectName={projectName} modelMeta={modelMeta}
       titleOf={other => inbox.latest.find(candidate => candidate.item.id === other)?.item.title}
       onOpenPage={onOpenPage} onOpenAgent={onOpenAgent} onBack={onBack} navigationActive={navigationActive} visible={visible} connected={connected} models={models}
-      asks={askCards} inbox={inbox} notification={notifiedHere} routeTab={workItemTab} onTabChange={onWorkItemTab}
+      asks={askCards} cutOffCards={cutOffCards} inbox={inbox} notification={notifiedHere} routeTab={workItemTab} onTabChange={onWorkItemTab}
       notice={load.stale && <InboxLoadLine load={load} hasEntries staleKeys={PAGE_STALE} />}>
       {review && <button type="button" className="factory-rule-count"
         onClick={() => rulesRef.current?.querySelector<HTMLElement>('article')?.focus()}>{review}</button>}

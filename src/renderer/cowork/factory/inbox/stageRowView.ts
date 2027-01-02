@@ -1,7 +1,7 @@
 /*
  * What a work item page's stage row shows, with no drawing. The row names
  * the current agent's stage (Plan, Build, Review) and the step it is at, and
- * it takes one of eight modes, read in this order:
+ * it takes one of nine modes, read in this order:
  *
  * - `handoff`: a sign-off ask of the agent waits. The steps row becomes the
  *   hand-off line: the done steps, then the waiting Sign-off step, with the
@@ -10,15 +10,17 @@
  *   (isEndedCard). The row reads "Review · Fix plan · Stopped" with Run
  *   again, over the steps, its current step marked stopped.
  * - `asks`: the agent waits on an open ask of its own that is no hand-off,
- *   a question first, else a permission, a plan or a reach-people ask, else
- *   its cut-off requests (kept cards). The row reads "Build asks: <question>",
- *   or "Build asks: 3 requests were cut off", with Answer and Pause, over the
- *   steps.
+ *   a question first, else a permission, a plan or a reach-people ask. The
+ *   row reads "Build asks: <question>", with Answer and Pause, over the steps.
  * - `sent_back`: the user sent the agent's work back, and its redo waits
  *   on the user's Start (`handoff.sent_back` `waits`), as when a launch
  *   check held it. The row reads "Build · Code · Sent back" over the steps,
  *   its current step marked stopped, with no action: the redo's row in the
  *   page's strip holds Start.
+ * - `reply`: an agent of the stage waits for a reply to a question it only
+ *   wrote in its own (`reply_wait`). The row reads "Build · Waiting for your
+ *   reply" with Pause and no steps, and the page's strip holds the question
+ *   and the box that answers it (ReplyRow).
  * - `working`: the agent runs (its group is working). The row reads
  *   "Build · Code · Working" with Pause, and nothing else. Once the user
  *   signed the stage off, it reads "Build · Finishing" until the turn ends.
@@ -28,6 +30,9 @@
  * - `resting`: the agent is idle or ended, over the steps. The row reads
  *   "Build · Done" once the stage is done, with every step through Sign-off
  *   done, and "Build · Code · Stopped" before that.
+ *
+ * A cut-off request (a kept card) takes no mode: in each of them the row
+ * holds a button that opens the work item's (InboxEntry.cutOff).
  *
  * A work item with no current agent has no row. The steps come from the
  * agent's own step list (stepsFor) and the step it stands at (agentStep,
@@ -46,7 +51,7 @@ import { answeredSkillStops, declaredLabel, shownStep, stepsFor } from '../agent
 import type { FactoryAsk } from '../asks/types';
 import type { InboxAgent, InboxEntry } from './inboxModel';
 import {
-  agentAsk, cutOffAsks, endedAsk, isDeclaredStop, ownAsk, sentBackAsk, signOffAsk, stageSignedOff, stageState, stopApproved, type StageState,
+  agentAsk, endedAsk, isDeclaredStop, ownAsk, sentBackAsk, signOffAsk, stageSignedOff, stageState, stopApproved, waitsForReply, type StageState,
 } from './stageState';
 import { signedOffAt } from './workItemControlView';
 
@@ -70,6 +75,8 @@ interface StageBase {
   readonly agent: InboxAgent;
   /* What the stage reads (stageState), which its bar and the Stages card read too. */
   readonly state: StageState;
+  /* The stage needs the user for a reply alone, so its words say so. */
+  readonly reply: boolean;
   /* The step the agent stands at, or null when nothing names one, as after
      the user approved a stop its skill declares. */
   readonly step: string | null;
@@ -77,13 +84,8 @@ interface StageBase {
 
 export type StageRowView =
   | StageBase & { readonly mode: 'working'; readonly expandedSteps?: readonly StageStep[] }
-  | StageBase & {
-    readonly mode: 'asks'; readonly ask: FactoryAsk; readonly steps: readonly StageStep[];
-    /* How many open cut-off requests the line reads, when `ask` is one of
-       them; else 0. */
-    readonly cutOff: number;
-  }
-  | StageBase & { readonly mode: 'handoff' | 'ended' | 'sent_back'; readonly ask: FactoryAsk; readonly steps: readonly StageStep[] }
+  | StageBase & { readonly mode: 'reply' }
+  | StageBase & { readonly mode: 'asks' | 'handoff' | 'ended' | 'sent_back'; readonly ask: FactoryAsk; readonly steps: readonly StageStep[] }
   | StageBase & { readonly mode: 'needs_you' | 'stopped' | 'resting'; readonly steps: readonly StageStep[] };
 
 /* What the step the agent stands at reads in each state of its stage. A done
@@ -198,7 +200,8 @@ export function stageRowView(entry: Pick<InboxEntry, 'item' | 'agents' | 'asks'>
   const settledWait = agent.state === 'needs_you' && entry.asks.some(ask => answered(ask) && ask.skill_step_id === reported && ownAsk(ask, agent));
   const state = settledWait ? 'working' : stageState({ ...entry, asks }, agent.flow_agent as FlowAgent);
   const approved = stopApproved(agent, reported, approvedStops);
-  const base = { agent, state, step: approved ? null : reported };
+  const reply = waitsForReply({ ...entry, asks }, agent.flow_agent as FlowAgent, state);
+  const base = { agent, state, reply, step: approved ? null : reported };
   function chips(facts: StepFacts): StageStep[] {
     return stageSteps(steps, facts).map(chip => {
       const label = declaredLabel(agent?.stage_steps, chip.name);
@@ -230,9 +233,10 @@ export function stageRowView(entry: Pick<InboxEntry, 'item' | 'agents' | 'asks'>
   const ended = endedAsk(asks, agent);
   if (ended) return { ...base, mode: 'ended', ask: ended, steps: shown };
   const ask = agentAsk(asks, agent);
-  if (ask) return { ...base, mode: 'asks', ask, cutOff: ask.kind === 'kept_ask' ? cutOffAsks(asks, agent).length : 0, steps: shown };
+  if (ask) return { ...base, mode: 'asks', ask, steps: shown };
   const redo = sentBackAsk(asks, agent);
   if (redo && agent.group !== 'working') return { ...base, mode: 'sent_back', ask: redo, steps: shown };
+  if (reply && agent.group !== 'working') return { ...base, mode: 'reply' };
   if (agent.group === 'working' || settledWait) {
     const declares = agent.stage_steps?.some(definition => definition.label !== null);
     return { ...base, mode: 'working', ...(declares && { expandedSteps: shown }) };

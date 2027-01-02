@@ -13,6 +13,7 @@ import {
 import { useSignOffStarts } from '../asks/signOffStarts';
 import type { FactoryAsk } from '../asks/types';
 import { useAutoAnswers, type AutoStarts } from '../asks/useAutoAnswers';
+import { useReplies, withoutSentReplies, type Replies } from '../asks/replies';
 import { useFactoryAsks, useFollowPart, type LibraryWrites, type WindowAsks } from '../asks/useFactoryAsks';
 import { useFactorySignedOut } from '../account/useFactoryAccount';
 import type { WorkItemFrameCounter } from '../asks/workItemChanges';
@@ -277,13 +278,16 @@ export interface PendingMoveView {
   /* The starts of next agents this window runs, or that ended without the
      agent, by work item id. */
   starts?: HandoffStarts;
+  /* The questions this window's replies answered, by session (replies.ts). */
+  sentReplies?: Replies['sent'];
 }
 
-/* The entries of `snapshot` with the window's moves, Stops and starts laid over it,
+/* The entries of `snapshot` with the window's moves, Stops, starts and replies laid over it,
    as the side bar, every list, the work item's page and the Agents list show
    them. */
 export function movedEntries(snapshot: InboxSnapshot, pending: PendingMoveView, now: number): InboxEntry[] {
-  return buildEntries(withMoves(snapshot, pending.moves), now, pending.stopping, pending.starts);
+  const moved = withMoves(snapshot, pending.moves);
+  return buildEntries(pending.sentReplies ? withoutSentReplies(moved, pending.sentReplies) : moved, now, pending.stopping, pending.starts);
 }
 
 /* The starts of `snapshot`'s work items, as this window's clicks and its
@@ -498,7 +502,8 @@ export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOp
   /* The moves this window asked for, over the latest snapshot and the held one alike. */
   const { moves, stopping, moveItems, clearMoves } = usePendingMoves(store, latestSnapshot);
   const starts = useHandoffStarts(latestSnapshot);
-  const pendingMoves: PendingMoveView = useMemo(() => ({ moves, stopping, starts }), [moves, stopping, starts]);
+  const { sent: sentReplies } = useReplies();
+  const pendingMoves: PendingMoveView = useMemo(() => ({ moves, stopping, starts, sentReplies }), [moves, stopping, starts, sentReplies]);
   /* The time a reminder counts against: it moves when the nearest reminder comes due. */
   const [clock, setClock] = useState(() => Date.now());
   const latest = useMemo(() => (latestSnapshot ? movedEntries(withReads(latestSnapshot, reads), pendingMoves, clock) : []),

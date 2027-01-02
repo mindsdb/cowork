@@ -9,6 +9,8 @@ import { agent, draftPrAsk, ask as openAsk, queuedStart, snapshot } from '../cow
 import { InboxSnapshotProvider } from '../cowork/factory/inbox/inboxSnapshot';
 import { FactoryAskCards } from '../cowork/factory/asks/FactoryAskCards';
 import type { AskAgentRow } from '../cowork/factory/asks/askHeading';
+import { recordReplacedAsk } from '../cowork/factory/asks/replacedAsks';
+import { writeReply } from '../cowork/factory/asks/replies';
 import type { FactoryAsk } from '../cowork/factory/asks/types';
 import { FactoryProjectSettingsProvider } from '../cowork/factory/projectSettings/FactoryProjectSettings';
 import { WorkItemStartAsks } from '../cowork/factory/start/WorkItemStartAsks';
@@ -79,7 +81,12 @@ import type { WorkItemSuggestion } from '../../shared/factory-contract';
    ?case=queue draws Build's hand-off to Review while an agent still works in
    the folder, as the WI-Queue boards draw it, a list for each row: the Start
    that would queue, then one that waits, one that Build's cut turn stopped
-   and one that Build's own task stopped. */
+   and one that Build's own task stopped.
+   ?case=reply draws the rows of the agents that wait for a reply, as the
+   WI-ReplyRow board does, in the 456px a 500px page leaves them: Build in
+   Claude Code, Plan on Codex · MindsHub with the end of a long question,
+   and Review, which went on before the text in its box was sent. Under them
+   is the note over an ask that took another's place (R7-Ask-Replaced). */
 
 const params = new URLSearchParams(window.location.search);
 const layers = params.has('layers');
@@ -239,6 +246,26 @@ const QUEUE_ASKS: FactoryAsk[] = [
 ];
 const QUEUE_SNAPSHOT = snapshot({ sessions: [agent(BUILD_SESSION, SYNC_JOB_ID, { name: 'build-12' })] });
 
+/* The agents that wait for a reply, and an ask that took the place of one the user answered. */
+const replyWait = (question: string, cut = false) => ({ question, cut, turn_index: 3, since: new Date(Date.now() - 34 * 60_000).toISOString() });
+const REPLY_AGENTS = [
+  agent(BUILD_SESSION, SYNC_JOB_ID, { name: 'build-12', flow_agent: 'build', group: 'idle', state: 'idle',
+    reply_wait: replyWait('Do you want me to fix it here too? If not, I’ll leave it for its own work item.') }),
+  agent('start-work-3f9a1c2e', SYNC_JOB_ID, { name: 'plan-12', flow_agent: 'start_work', harness: 'codex_engine', group: 'idle', state: 'idle',
+    reply_wait: replyWait('…and the second option keeps one queue for every project, which is simpler to run. Which of the two should the plan take?', true) }),
+  agent('review-3f9a1c2e', SYNC_JOB_ID, { name: 'review-12', flow_agent: 'review' }),
+];
+const REPLY_SNAPSHOT = snapshot({ sessions: REPLY_AGENTS });
+const replacedAsk = (id: string, command: string, order: number) => openAsk(id, {
+  kind: 'permission', opened_seq: order, agent_name: 'Build', project_id: 'p-1', work_item_id: SYNC_JOB_ID, session_id: BUILD_SESSION, summary: 'Bash',
+  opened_at: new Date(Date.now() - 60_000).toISOString(),
+  grant: { type: 'command', command, paths: [], hosts: [], arguments: [], patch: null, withheld: null, program: null, choices: [] },
+});
+if (params.get('case') === 'reply') {
+  writeReply('review-3f9a1c2e', replyWait('Should the findings go in one page, or one page for each repository?'), 'One page, please.');
+  recordReplacedAsk({ ask: replacedAsk('replaced', 'pnpm test', 30), closed: true });
+}
+
 const rowsCase = params.get('case');
 /* Plan's first start, open with no go, as Create leaves it, and the work
    item's kind and coord-auth's suggestion for each prepared case. */
@@ -356,6 +383,16 @@ function QueueRows() {
   </InboxSnapshotProvider>;
 }
 
+function ReplyRows() {
+  return <InboxSnapshotProvider value={REPLY_SNAPSHOT}>
+    <div style={{ width: 456, display: 'grid', gap: 16 }} data-shot="reply-rows">
+      <WorkItemStartAsks asks={[]} replyAgents={REPLY_AGENTS} workItemId={SYNC_JOB_ID} storeKey="fixture" projectId="p-1" answer={async () => {}}
+        models={MODELS} modelMeta={MODEL_META} live />
+      <FactoryAskCards asks={[replacedAsk('replacement', 'pnpm test --filter sync', 31)]} stood={() => true} onAnswer={async () => {}} onOpenTerminal={() => {}} />
+    </div>
+  </InboxSnapshotProvider>;
+}
+
 /* The card's top in the round-5761 boards' frame: the page head, its rule,
    and the right column's 18px. */
 const BOARD_CARD_TOP = Number(params.get('top')) || 74;
@@ -385,6 +422,7 @@ function Fixture() {
     {rowsCase === 'auto' ? <AutoCards /> :
     rowsCase === 'auto-rows' ? <AutoRows /> :
     queue ? <QueueRows /> :
+    rowsCase === 'reply' ? <ReplyRows /> :
     rowsCase === 'five' ? <FactoryAskCards layout="rows" inAgentView asks={five} onAnswer={async () => {}} onOpenTerminal={() => {}} /> :
     rowsCase === 'card' ? <FactoryAskCards asks={[ask]} onAnswer={async () => {}} onOpenTerminal={() => {}} models={MODELS} modelMeta={MODEL_META} /> :
     codexHarness ? <WorkItemStartAsks asks={[codexAsk]} workItemId={workItemId} storeKey="fixture" projectId={projectId}

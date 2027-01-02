@@ -41,7 +41,7 @@ import { PermissionChoices, PermissionRequest } from './PermissionChoices';
 import { AutoTag, autoTagKind, TaggedLine } from './AutoTag';
 import type { OpenLibraryTab } from '../library/LibraryPage';
 import { formatMegabytes } from '../library/sourcePages';
-import { AnswerNotSent, AskAnswerRefused, findingsWriteRefused, startDraftRefusal } from './useFactoryAsks';
+import { AnswerNotSent, answeredClosedAsk, AskAnswerRefused, findingsWriteRefused, startDraftRefusal } from './useFactoryAsks';
 import { QuestionHunks } from './QuestionHunks';
 import {
   approvePlanLabel, askHeadings, askTabOnly, buildsAfterPlan, draftPrQuestionText, grantQuestion, hookPlanWords, hookQuestionHeading, lonePath, nodeText,
@@ -939,8 +939,10 @@ function LiveAskCard({ ask, route, list, agent, agentRow, workItem, workItemMode
          withdrawn it, and the next snapshot shows which. A hand-off the
          sidecar opened again, because what its answers lead to changed after
          it opened, is no failure either: the card redraws from the reopened
-         ask's buttons and waits for a fresh click (handoffReopened). */
-      if (cause instanceof AskAnswerRefused && cause.reason) setRefused(true);
+         ask's buttons and waits for a fresh click (handoffReopened). Nor is
+         one because the ask had closed, which the note in its place says
+         (ReplacedAskNote); a page question says it on its card too. */
+      if (cause instanceof AskAnswerRefused && (cause.reason || (answeredClosedAsk(cause) && !isPageQuestion(ask)))) setRefused(true);
       else if (handoffReopened(ask, cause)) return false;
       else {
         setFailure(answerFailure(ask, body, cause, coordinatorProposal));

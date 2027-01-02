@@ -1118,7 +1118,7 @@ export function isEndedCard(ask: FactoryAsk): boolean {
  * (agentPageAsks). */
 export function isWorkItemCard(ask: FactoryAsk): boolean {
   return Boolean(ask.handoff) || ask.kind === 'sign_off' || ask.kind === 'skill_stop' || isAgentQuestion(ask) || isPageQuestion(ask) || isEngineAsk(ask) || isAntonAsk(ask)
-    || Boolean(agentProposal(ask)) || isExternalWriteAsk(ask) || isRepositoryAddAsk(ask) || ask.kind === 'kept_ask';
+    || Boolean(agentProposal(ask)) || isExternalWriteAsk(ask) || isRepositoryAddAsk(ask);
 }
 
 export function isOpenMemoryChange(ask: FactoryAsk): ask is FactoryAsk & { memory_change: MemoryChange } {

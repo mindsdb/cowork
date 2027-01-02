@@ -806,6 +806,19 @@
         "linear_write": "Linear 요청"
       }
     },
+    "reply": {
+      "kind": "답장",
+      "waiting": "{agent}: 답장을 기다리는 중",
+      "wentOn": "{agent}에서 작업을 계속 진행하여 답장을 보내지 않았습니다.",
+      "label": "{agent}에 보낼 답장",
+      "placeholder": "{agent}에 답장하기",
+      "send": "보내기",
+      "openChat": "채팅 열기",
+      "cut": "질문의 끝부분만 표시됩니다.",
+      "readWhole": "채팅에서 답변 전체 읽기"
+    },
+    "replaced": "이 요청은 다른 요청으로 바뀌었습니다. 아래 요청에 답변하세요.",
+    "closedFirst": "이 요청은 답변이 도착하기 전에 닫혔습니다.",
     "permission": {
       "lasting": "지금부터 허용",
       "scope": {
@@ -1368,7 +1381,7 @@
     "keptPlans": "{count, plural, other {계획 #개}}",
     "keptQuestions": "{count, plural, other {질문 #개}}",
     "keptRequests": "{count, plural, other {초안 PR 또는 Linear 요청 #개}}",
-    "kept": "{items}{count, plural, other {에 응답이 필요합니다. 받은 편지함에 그대로 남습니다.}}"
+    "kept": "{items}{count, plural, other {에 응답이 필요합니다. 에이전트 페이지에서 기다립니다.}}"
   },
   "launch": {
     "before": "{agent} 시작 전",

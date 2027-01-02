@@ -175,6 +175,8 @@
     "dueToday": "Hoy",
     "waitingInTerminal": "esperando en su terminal {time}",
     "inTerminal": "Esperando en su terminal",
+    "waitingForReply": "Espera tu respuesta",
+    "reply": "Responder",
     "pr": "PR #{number}",
     "prs": "{count} PR",
     "prsLabel": "{count, plural, one {PR {numbers}} other {PR {numbers}}}",
@@ -875,6 +877,7 @@
     "openSignOff": "{step} te necesita. Ve a la aprobación.",
     "openSignOffDetails": "{step} te necesita. Abre los detalles de la aprobación.",
     "cutOff": "{count, plural, one {Se interrumpió # solicitud} other {Se interrumpieron # solicitudes}}",
+    "cutOffRequests": "{count, plural, one {# solicitud interrumpida} other {# solicitudes interrumpidas}}",
     "newestFirst": "las más recientes primero"
   },
   "session": {

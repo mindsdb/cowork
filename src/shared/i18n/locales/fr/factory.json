@@ -751,6 +751,19 @@
         "linear_write": "demande Linear"
       }
     },
+    "reply": {
+      "kind": "Réponse",
+      "waiting": "{agent} attend votre réponse",
+      "wentOn": "{agent} a continué, votre réponse n’a donc pas été envoyée.",
+      "label": "Votre réponse à {agent}",
+      "placeholder": "Répondez à {agent}",
+      "send": "Envoyer",
+      "openChat": "Ouvrir la discussion",
+      "cut": "Seule la fin de la question s’affiche.",
+      "readWhole": "Lire toute la réponse dans la Discussion"
+    },
+    "replaced": "Cette demande a été remplacée. Répondez à celle ci-dessous.",
+    "closedFirst": "Cette demande s’est fermée avant l’arrivée de votre réponse.",
     "permission": {
       "lasting": "Autoriser désormais",
       "scope": {
@@ -1313,7 +1326,7 @@
     "keptPlans": "{count, plural, one {un plan} other {# plans}}",
     "keptQuestions": "{count, plural, one {une question} other {# questions}}",
     "keptRequests": "{count, plural, one {une demande de PR brouillon ou Linear} other {# demandes de PR brouillon ou Linear}}",
-    "kept": "{items} {count, plural, one {a besoin de vous et restera dans votre boîte de réception.} other {ont besoin de vous et resteront dans votre boîte de réception.}}"
+    "kept": "{items} {count, plural, one {a besoin de vous et attendra sur la page de son agent.} other {ont besoin de vous et attendront sur les pages de leurs agents.}}"
   },
   "launch": {
     "before": "Avant le démarrage de {agent}",

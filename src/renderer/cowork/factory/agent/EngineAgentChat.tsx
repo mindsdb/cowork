@@ -2,9 +2,9 @@ import type { WindowSpan } from '../../../../shared/factory-input';
 import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { EngineAgentInfo, LaunchResult } from '../../../../shared/factory-launch';
-import { ENGINE_RECORDS_DELETED, type FactoryStartPick } from '../../../../shared/factory-contract';
+import type { FactoryStartPick } from '../../../../shared/factory-contract';
 import { useTranslation } from '../../../lib/i18n';
-import { codingApi, codingErrorCode, type EngineCommand, type InputReference, type SessionUpdateBody } from '../../code/api';
+import { codingApi, type EngineCommand, type InputReference } from '../../code/api';
 import { ApprovalCard } from '../../code/ApprovalCard';
 import { PromptQueue } from '../../code/ComposerMenus';
 import { writesCode } from '../../../../shared/factory-worktree';
@@ -29,6 +29,7 @@ import {
   type TrayReopenDraft,
 } from '../library/trayReopenDrafts';
 import { openFactoryAgentTerminal } from './agentPage';
+import { engineSendFailure, sendEngineTurn } from './chatSends';
 import { startLineNote } from './chatModel';
 import { sessionStartText } from '../subSessions/sessionStart';
 import { SessionStartLine } from '../subSessions/SessionStartLine';
@@ -61,7 +62,6 @@ export function EngineAgentChat({ agent, inbox, revealedAsk, authority, active =
 }) {
   const { t } = useTranslation('factory');
   const { t: writer } = useTranslation('factoryLibrary');
-  const { t: agents } = useTranslation('factoryAgents');
   const detail = useCodingSession(agent.sessionId, active, { includeReview: false });
   const session = detail.session;
   const [draft, setDraft] = useState<{ original: string; pick: FactoryStartPick } | null>(null);
@@ -110,8 +110,7 @@ export function EngineAgentChat({ agent, inbox, revealedAsk, authority, active =
       await action();
       await detail.refresh();
     } catch (cause) {
-      setError(codingErrorCode(cause) === ENGINE_RECORDS_DELETED ? agents('chat.recordsDeleted', { name })
-        : cause instanceof Error ? cause.message : t('startBox.answerFailed'));
+      setError(engineSendFailure(cause, name, t));
       throw cause;
     } finally {
       pending(false);
@@ -152,11 +151,7 @@ export function EngineAgentChat({ agent, inbox, revealedAsk, authority, active =
       const extra: [] | [WindowSpan[]] = spans?.length ? [spans] : [];
       if (delivery === 'steer') return codingApi.steer(current.id, prompt, attachments, ...extra);
       if (delivery === 'queue') return codingApi.queue(current.id, prompt, attachments, ...extra);
-      const patch: SessionUpdateBody = {};
-      if (next.model && current.model !== next.model) patch.model = next.model;
-      if ((current.reasoning_effort ?? null) !== next.effort) patch.reasoning_effort = next.effort;
-      if (Object.keys(patch).length) await codingApi.updateSession(current.id, patch);
-      return codingApi.turn(current.id, prompt, attachments, ...extra);
+      return sendEngineTurn(current, prompt, next, attachments, spans);
     });
   }
   const owned = session?.id === agent.sessionId && session.factory_owned === true;
@@ -186,7 +181,8 @@ export function EngineAgentChat({ agent, inbox, revealedAsk, authority, active =
               inbox.latest.find(entry => entry.item.id === id && entry.item.project_id === project)?.item.title}
             workItemMode={(id, project) =>
               inbox.latest.find(entry => entry.item.id === id && entry.item.project_id === project)?.item.mode}
-            onOpenTerminal={onOpenTerminal} onOpenPage={onOpenPage} stopHereFailures={{ session_id: agent.sessionId }} />
+            onOpenTerminal={onOpenTerminal} onOpenPage={onOpenPage} stopHereFailures={{ session_id: agent.sessionId }}
+            stood={ask => ask.session_id === agent.sessionId} />
         </div>, cardsSlot)}
         <div className="code-composer-dock">
           {/* The dock pads the column's gutter, so the notice takes the composer's own width. */}

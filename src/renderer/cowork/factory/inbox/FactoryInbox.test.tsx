@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { authFetch, submitAnswer } from '../../api';
 import { ToastProvider } from '../../components/ui/Toast';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
-import type { FactoryNotificationTarget } from '../../../../shared/factory-notifications';
+import { countOpenFactoryAsks, type FactoryNotificationTarget } from '../../../../shared/factory-notifications';
 import { factoryLaunch, host } from '../../../platform/host';
 import { fakeFactoryAccount } from '../../../../../tests/helpers/factoryAccount';
 import { FactorySignInProvider } from '../account/FactorySignIn';
@@ -18,7 +18,10 @@ import { INBOX_FRAME_READ_MS } from '../asks/useFactoryAsks';
 import { LibraryPage, type OpenLibraryTab } from '../library/LibraryPage';
 import type { PageSummary, PageVersion } from '../library/pages';
 import { FactoryAskCards } from '../asks/FactoryAskCards';
+import { forgetReplacedAsks } from '../asks/replacedAsks';
+import { forgetReplies } from '../asks/replies';
 import { askProjectionKey, type AskProposal, type AskQuestion, type FactoryAsk } from '../asks/types';
+import { createSendQueueStore, SendQueueStoreProvider } from '../queue/sendQueueStore';
 import { factoryCountsOf, waitingCoordinatorProject } from '../workspace/counts';
 import agentWords from '../../../../shared/i18n/locales/en/factoryAgents.json';
 import { usesMacShortcuts } from '../../lib/shortcutLabel';
@@ -27,6 +30,7 @@ import { beginStart, forgetStartRecords, type StartRun } from '../start/startRec
 import { FactoryInboxMain, InboxReconnectingLine, InboxSidebarSection, useFactoryInbox, useIgnoredEnvLines, WorkItemOpenerProvider } from './FactoryInbox';
 import { agent, ask, fourGroups, keptAsk, minutesAgo, NOW, snapshot, trustAndPermission, workItem, workItemUuid } from './inboxFixtures';
 import { buildEntries, type InboxAgent, type InboxSnapshot } from './inboxModel';
+import { InboxSnapshotProvider } from './inboxSnapshot';
 import { dateTitle, dayLabel } from './inboxLabels';
 import type { SideBarSelection } from './InboxSidebarSection';
 import { notificationOpensAgent } from './useFactoryInbox';
@@ -70,6 +74,8 @@ beforeEach(() => {
   vi.stubGlobal('EventSource', Stream);
   resetDismissedEnvLines();
   forgetStartRecords();
+  forgetReplacedAsks();
+  forgetReplies();
   state = fourGroups();
   stateStatus = 200;
   envAnswer = () => json({ events: [] });
@@ -672,7 +678,7 @@ describe('the side bar', () => {
     expect(Stream.instances).toHaveLength(1);
   });
 
-  it("draws an open coordinator question as a row whose name opens the coordinator's Chat, and nothing once it is answered", async () => {
+  it("draws an open coordinator question as a row whose name and Answer open the coordinator's Chat, and nothing once it is answered", async () => {
     const question = ask('coordinator-question', {
       kind: 'question', harness: 'codex_engine', session_id: 'coordinator-1', work_item_id: null, opened_seq: 40,
       summary: 'Which milestone comes first?', questions: [{ text: 'Milestone', options: [], multi_select: false, is_other: true }],
@@ -686,15 +692,18 @@ describe('the side bar', () => {
     render(<Window onOpen={onOpen} projectName={id => id === 'p1' ? 'Compiler' : undefined} />);
     await openStream();
     const row = within(await findRequestRow('Which milestone comes first?'));
-    expect(row.getAllByRole('button').map(button => button.textContent)).toEqual(['Coordinator · Compiler']);
+    expect(row.getAllByRole('button').map(button => button.textContent)).toEqual(['Coordinator · Compiler', 'Answer']);
     expect(row.queryByRole('textbox')).toBeNull();
     expect(screen.queryByText('For the item')).toBeNull();
     /* A question no agent and no work item owns has its own project's row. */
     expect(within(requestRow('Library question')).getByRole('button', { name: 'Coordinator · other' })).toBeVisible();
-    await userEvent.click(row.getByRole('button', { name: 'Coordinator · Compiler' }));
-    expect(onOpen).toHaveBeenLastCalledWith({ kind: 'coordinator', notification: {
-      kind: 'coordinator', projectId: 'p1', section: 'chat', askId: 'coordinator-question', storeEpoch: 1, openedSeq: 40,
-    } });
+    for (const name of ['Coordinator · Compiler', 'Answer']) {
+      onOpen.mockClear();
+      await userEvent.click(row.getByRole('button', { name }));
+      expect(onOpen).toHaveBeenLastCalledWith({ kind: 'coordinator', notification: {
+        kind: 'coordinator', projectId: 'p1', section: 'chat', askId: 'coordinator-question', storeEpoch: 1, openedSeq: 40,
+      } });
+    }
     leaveList();
     state = snapshot({ as_of_seq: 41 });
     await act(async () => {
@@ -707,22 +716,27 @@ describe('the side bar', () => {
     expect(screen.queryByText(/Answered/)).toBeNull();
   });
 
-  it("draws the coordinator's kept plan as a request row with what was cut off and the plan's icon", async () => {
+  it("lists no request row for the coordinator's kept plan, and counts none: its own page holds the card", async () => {
     const kept = keptAsk('kept-plan', {
       original_kind: 'plan_review', shown: { shows: 'plan', plan: '1. Read the logs.', plan_truncated: false }, actions: ['ask_again', 'dismiss'],
       answer_max_chars: null, original_opened_at: minutesAgo(25),
     }, { session_id: 'coordinator-1', work_item_id: null, summary: 'Plan', opened_seq: 40, opened_at: minutesAgo(1) });
     state = snapshot({ open_asks: [kept], sessions: [agent('coordinator-1', null, { flow_agent: 'coordinator' })] });
-    const onOpen = vi.fn();
-    render(<Window onOpen={onOpen} projectName={id => id === 'p1' ? 'Compiler' : undefined} />);
+    const question = ask('coordinator-question', { kind: 'question', session_id: 'coordinator-1', work_item_id: null, opened_seq: 41,
+      summary: 'Which milestone comes first?', source: 'mcp', expiry_effect: 'no_answer' });
+    state = { ...state, open_asks: [...state.open_asks, question] };
+    let openAskCount: number | undefined;
+    function Counted() {
+      const inbox = useFactoryInbox({ enabled: true, storeKey: 'account-1', onOpen: () => {} });
+      useEffect(() => { openAskCount = inbox.openAskCount; });
+      return <FactoryInboxMain inbox={inbox} storeKey="account-1" />;
+    }
+    render(<Counted />);
     await openStream();
-    const row = await findRequestRow('The plan’s approval was cut off');
-    expect(row.querySelector('[data-factory-ask-kind]')?.getAttribute('data-factory-ask-kind')).toBe('kept_ask');
-    expect(within(row).getByText('Cut-off request')).toBeVisible();
-    /* The row has waited since the plan it carries on was shown, not since the cut. */
-    expect(row.querySelector('.factory-request-row__time')).toHaveTextContent('25 min');
-    await userEvent.click(within(row).getByRole('button', { name: 'Coordinator · Compiler' }));
-    expect(onOpen).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'coordinator' }));
+    /* Its live question still has a row and still counts. */
+    await findRequestRow('Which milestone comes first?');
+    expect(requestTexts()).toEqual(['Which milestone comes first?']);
+    expect(openAskCount).toBe(1);
   });
 
   it("keeps the coordinator's question under a Kind chip, narrows it by Project, and hides it under Rules", async () => {
@@ -804,7 +818,7 @@ describe('the side bar', () => {
     expect(requestRows()).toHaveLength(2);
   });
 
-  it("draws the coordinator's request to end as a row that says what it asks, with no button of its own", async () => {
+  it("draws the coordinator's request to end as a row that says what it asks, with an Answer and no End agent", async () => {
     state = snapshot({ open_asks: [ask('coordinator-close', {
       kind: 'session_close', harness: 'codex_engine', session_id: 'coordinator-1', work_item_id: null, opened_seq: 40,
       agent_name: 'coordinator-1', summary: 'End coordinator-1?', answerable_in: ['inbox'],
@@ -812,7 +826,7 @@ describe('the side bar', () => {
     render(<Window projectName={id => id === 'p1' ? 'Compiler' : undefined} />);
     await openStream();
     const row = within(await findRequestRow('End Coordinator?'));
-    expect(row.getAllByRole('button').map(button => button.textContent)).toEqual(['Coordinator · Compiler']);
+    expect(row.getAllByRole('button').map(button => button.textContent)).toEqual(['Coordinator · Compiler', 'Answer']);
     expect(row.queryByRole('button', { name: 'End agent' })).toBeNull();
   });
 
@@ -900,7 +914,7 @@ describe('the side bar', () => {
     await waitFor(() => expect(openAskCount).toBe(1));
     expect(screen.getByRole('tablist', { name: 'Work items' })).toBeVisible();
     const row = within(await findRequestRow('Anton asks: Which milestone comes first?'));
-    expect(row.getAllByRole('button').map(button => button.textContent)).toEqual(['Coordinator · Compiler']);
+    expect(row.getAllByRole('button').map(button => button.textContent)).toEqual(['Coordinator · Compiler', 'Answer']);
     expect(row.queryByRole('textbox')).toBeNull();
   });
 
@@ -2764,6 +2778,126 @@ it("names a repository on a work item's cards by as much of its key as tells it 
   expect(main.getByText('Repository · alice/cowork')).toHaveAttribute('title', fork);
 });
 
+describe('a work item whose agent waits for a reply', () => {
+  const WAIT = { question: 'Do you want me to fix it here too?', cut: false, turn_index: 3, since: minutesAgo(34) };
+  const sideBarRow = () => within(screen.getByRole('navigation', { name: 'Test sidebar' })).getByRole('button', { name: /A asks/ });
+  const main = () => within(screen.getByRole('main'));
+  beforeEach(() => {
+    state = fourGroups();
+    state.work_items[0] = workItem(1, { title: 'A asks', flow_step: 'build', agent_step: 'code', session_ids: ['a1'] });
+    state.sessions[0] = agent('a1', workItemUuid(1), { name: 'Build', state: 'idle', group: 'idle', line_code: null, reply_wait: WAIT });
+    state.open_asks = [];
+  });
+
+  it('stands under Needs you with a Reply, adds nothing to the count, and sends the reply from its page, which clears the row', async () => {
+    const type = vi.fn(async () => ({ kind: 'typed' as const, id: 'rec-1', agentName: 'Build', state: 'typed' as const }));
+    const queue = createSendQueueStore({ type, act: vi.fn(), snapshot: async () => ({ queues: [], returned: [] }), onChanged: () => () => {} });
+    /* The app hands the Inbox's newest snapshot to every view, which Send reads. */
+    render(<SendQueueStoreProvider value={queue}><InboxSnapshotProvider value={state}><Window /></InboxSnapshotProvider></SendQueueStoreProvider>);
+    await openStream();
+    const needsYou = await main().findByRole('region', { name: 'Needs you' });
+    expect(within(needsYou).getByText('Build is waiting for your reply')).toBeVisible();
+    expect(sideBarRow()).toHaveTextContent('Waiting for your reply');
+    expect(countOpenFactoryAsks(state.open_asks, state.sessions)).toBe(0);
+    await userEvent.click(within(needsYou).getByRole('button', { name: 'Reply' }));
+    /* The stage needs the user, and the strip holds the question. */
+    expect(await main().findByRole('region', { name: 'Stage' })).toHaveTextContent('Build·Waiting for your reply');
+    expect(main().getByText(WAIT.question)).toBeVisible();
+    await userEvent.type(main().getByRole('textbox', { name: 'Your reply to Build' }), 'Yes, here.');
+    await userEvent.click(main().getByRole('button', { name: /^Send/ }));
+    expect(type).toHaveBeenCalledExactlyOnceWith({ sessionId: 'a1', box: 'chat_view', text: 'Yes, here.' });
+    /* The row, the stage's words and the group clear before the sidecar's next snapshot. */
+    await waitFor(() => expect(main().queryByText(WAIT.question)).toBeNull());
+    expect(main().getByRole('region', { name: 'Stage' })).toHaveTextContent('Build·Code·Idle');
+    expect(sideBarRow()).not.toHaveTextContent('Waiting for your reply');
+    expect(vi.mocked(authFetch).mock.calls.some(([url]) => String(url).includes('/answer'))).toBe(false);
+  });
+
+  it("reads Idle in the agent's own header", async () => {
+    function AgentPage() {
+      const inbox = useFactoryInbox({ enabled: true, storeKey: 'account-1', onOpen: () => {} });
+      return <FactoryAgentTab sessionId="a1" inbox={inbox} active onOutcome={() => {}} onBack={() => {}} />;
+    }
+    render(<AgentPage />);
+    await openStream();
+    expect((await screen.findAllByText('Idle')).length).toBeGreaterThan(0);
+    expect(screen.queryByText('Needs you')).toBeNull();
+    expect(screen.queryByText('Waiting for your reply')).toBeNull();
+  });
+});
+
+describe('a work item with a cut-off request', () => {
+  beforeEach(() => {
+    state = fourGroups();
+    state.work_items[1] = workItem(2, { title: 'B runs', flow_step: 'build', agent_step: 'code', session_ids: ['b1'] });
+    state.sessions[1] = agent('b1', workItemUuid(2), { name: 'Build', state: 'idle', group: 'idle', line_code: null });
+    state.open_asks = [keptAsk('kept', {}, { work_item_id: workItemUuid(2), opened_seq: 7 })];
+  });
+
+  it('stays out of Needs you and the strip, and opens the request from the button on its stage row', async () => {
+    render(<Window />);
+    await openStream();
+    const sidebar = within(screen.getByRole('navigation', { name: 'Test sidebar' }));
+    await sidebar.findByRole('button', { name: /B runs/ });
+    expect(rowTitles('Needs you').join()).not.toContain('B runs');
+    expect(countOpenFactoryAsks(state.open_asks, state.sessions)).toBe(0);
+    await userEvent.click(sidebar.getByRole('button', { name: /B runs/ }));
+    const main = within(screen.getByRole('main'));
+    const stage = await main.findByRole('region', { name: 'Stage' });
+    expect(stage).toHaveTextContent('Build·Code·Idle');
+    expect(main.queryByText('Which database should the export read?')).toBeNull();
+    await userEvent.click(within(stage).getByRole('button', { name: '1 cut-off request' }));
+    const popup = within(await screen.findByRole('dialog', { name: '1 request was cut off' }));
+    expect(popup.getByRole('heading', { name: 'Which database should the export read?' })).toBeVisible();
+    for (const name of ['Send answer', 'Ask again']) expect(popup.getByRole('button', { name })).toBeVisible();
+    await userEvent.click(popup.getByRole('button', { name: 'More actions' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Dismiss' }));
+    expect(vi.mocked(authFetch)).toHaveBeenCalledWith('http://localhost/api/v1/factory/asks/kept/answer', expect.objectContaining({ method: 'POST' }));
+  });
+});
+
+describe('an ask that closed before the answer arrived', () => {
+  const question = (id: string, seq: number, summary: string) => ask(id, { kind: 'question', session_id: 'a1', work_item_id: workItemUuid(1),
+    agent_name: 'Build', harness: 'claude_code', source: 'mcp', expiry_effect: 'no_answer', opened_seq: seq, summary, grant: null, answerable_in: ['inbox'],
+    questions: [{ text: summary, options: [{ label: 'Yes', description: null }], multi_select: false, is_other: true }] });
+  const refused = (next: FactoryAsk[]) => {
+    const read = vi.mocked(authFetch).getMockImplementation()!;
+    vi.mocked(authFetch).mockImplementation(async (url, options) => {
+      if (!String(url).includes('/answer')) return read(url, options);
+      state = { ...state, as_of_seq: 50, open_asks: next };
+      return json({ reason: 'ask_closed', state: 'withdrawn' }, 409);
+    });
+  };
+  async function answerFirst() {
+    render(<Window />);
+    await openStream();
+    await userEvent.click(await within(screen.getByRole('navigation', { name: 'Test sidebar' })).findByRole('button', { name: /A asks/ }));
+    const answers = await openAnswers();
+    await userEvent.click(answers.getByRole('button', { name: 'Yes' }));
+  }
+  beforeEach(() => {
+    state = fourGroups();
+    state.work_items[0] = workItem(1, { title: 'A asks', flow_step: 'build', session_ids: ['a1'] });
+    state.open_asks = [question('first', 40, 'Retry 3 times?')];
+  });
+
+  it('says within a second that it was replaced, above the one that took its place', async () => {
+    refused([question('second', 45, 'Retry 5 times?')]);
+    await answerFirst();
+    const note = await screen.findByText('This ask was replaced. Answer the one below.', {}, { timeout: 1_000 });
+    expect(await screen.findAllByText('Retry 5 times?')).not.toHaveLength(0);
+    const below = screen.getAllByText('Retry 5 times?');
+    expect(below.some(row => note.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+  });
+
+  it('says only that it closed when nothing took its place', async () => {
+    refused([]);
+    await answerFirst();
+    expect(await screen.findByText('This ask closed before your answer arrived.', {}, { timeout: 1_000 })).toBeInTheDocument();
+    expect(screen.queryByText(/was replaced/)).toBeNull();
+  });
+});
+
 describe("the side bar's work item in view", () => {
   const finding = (id: string, workItemId: string, updated: string): PageSummary => ({
     page_id: id, project_id: 'p1', project_name: 'Engineering', kind: 'findings', title: `Finding ${id}`, path: `findings/${id}.md`,
@@ -3421,6 +3555,27 @@ describe("the coordinators' requests", () => {
     expect(answers()).toEqual(['perm-a/answer']);
     leaveList();
     await waitFor(() => expect(listed()).toEqual(['perm-a', 'perm-c']));
+  });
+
+  it('gives every row of Needs you its own button, and turns off a question’s Answer once its row is out of date', async () => {
+    state = fourGroups();
+    state.sessions.push(coordinator('coord-1'),
+      agent('reply-1', workItemUuid(5), { state: 'idle', group: 'idle', line_code: null, reply_wait: { question: 'Here too?', cut: false, turn_index: 1, since: minutesAgo(2) } }),
+      agent('trust-1', workItemUuid(6), { state: 'waiting_on_trust', group: 'needs_you', line_code: 'waiting_on_trust' }));
+    state.work_items.push(workItem(5, { title: 'E waits', session_ids: ['reply-1'] }), workItem(6, { title: 'F trusts', session_ids: ['trust-1'] }));
+    const question = ask('q', { kind: 'question', session_id: 'coord-1', summary: 'Which milestone comes first?', opened_seq: 41, grant: null });
+    state.open_asks.push(question);
+    render(<Window />);
+    await openStream();
+    await findRequestRow('Which milestone comes first?');
+    const rows = needsYou().getAllByRole('listitem');
+    const ends = rows.map(row => [row.querySelector('.factory-work-title')?.textContent, within(row).getAllByRole('button').at(-1)?.textContent]);
+    expect(Object.fromEntries(ends)).toEqual({ 'A asks': 'Answer', 'E waits': 'Reply', 'F trusts': 'Open Terminal', 'Coordinator · Engineering': 'Answer' });
+    expect(countOpenFactoryAsks(state.open_asks, state.sessions)).toBe(2);
+    const answer = within(requestRow('Which milestone comes first?')).getByRole('button', { name: 'Answer' });
+    fireEvent.pointerEnter(screen.getByTestId('factory-work-items'));
+    await frame({ ...state, as_of_seq: 43, open_asks: state.open_asks.slice(0, 1) }, 'ask.withdrawn', { ask_id: 'q', opened_seq: 41 });
+    await waitFor(() => expect(answer).toBeDisabled());
   });
 
   it('turns off the buttons of a held request that changed while the list holds, until the hold ends', async () => {

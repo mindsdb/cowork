@@ -16,8 +16,8 @@
  * isn't folded here, since the fold would hide asks the count holds. A
  * Replace or a Restart is a CoordinatorLifecycleRow. Each other request, such
  * as a question, a plan, a page question, a change card or a request to end,
- * says what it asks, and its row's name opens the coordinator's Chat, where
- * its card answers it.
+ * says what it asks, and its Answer and its row's name open the coordinator's
+ * Chat, where its card answers it.
  *
  * While the pointer or keyboard focus is in the list, the rows hold as the
  * work item rows do: their requests and their order come from the held
@@ -31,12 +31,14 @@ import type { ReactNode } from 'react';
 import { COORDINATOR_LIFECYCLE_KINDS, isOneOf } from '../../../../shared/factory-contract';
 import { isCoordinatorRequest } from '../../../../shared/factory-notifications';
 import { currentLocale, useTranslation } from '../../../lib/i18n';
+import Button from '../../components/ui/Button';
 import { Tooltip } from '../../components/ui/Tooltip';
 import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
 import { askAgentRow, askCardHeading } from '../asks/askHeading';
 import { AskRow, AskRowIcon } from '../asks/AskRow';
 import { FactoryAskCards } from '../asks/FactoryAskCards';
 import { askIdentity } from '../asks/focusAsk';
+import { ReplacedAskNotes } from '../asks/ReplacedAskNote';
 import { askProjectionKey, askWaitingSince, coordinatorAskTarget, isPageQuestion, shownKind, type FactoryAsk } from '../asks/types';
 import { CoordinatorLifecycleRow } from '../coordinator/CoordinatorLifecycleRow';
 import type { OpenLibraryTab } from '../library/LibraryPage';
@@ -102,6 +104,8 @@ export function coordinatorRequests(listed: InboxSnapshot | null, latest: InboxS
   });
 }
 
+const NO_ASKS: readonly FactoryAsk[] = [];
+
 /* The row's id among the list's J and K stops: one per opening of an ask. */
 function requestStop({ ask }: ListedRequest): string {
   return 'request:' + JSON.stringify([ask.project_id, ask.ask_id, askProjectionKey(ask)]);
@@ -141,7 +145,7 @@ export function coordinatorRequestRows({ inbox, answer, projectName = () => unde
   };
 }
 
-/* The kinds whose row has buttons of their own: the others say what they ask, and the row's name opens the Chat. */
+/* The kinds whose row answers in the list: the others say what they ask, and their one button opens the Chat. */
 function drawnAs(ask: FactoryAsk): 'permission' | 'lifecycle' | 'line' {
   if (ask.kind === 'permission') return 'permission';
   return isOneOf(COORDINATOR_LIFECYCLE_KINDS, ask.kind) ? 'lifecycle' : 'line';
@@ -171,7 +175,9 @@ function CoordinatorRequestRow({ request, selecting, answer, projectName, onOpen
     const heading = askCardHeading(ask, ask.session_id ? agentRow(ask.session_id) : undefined, (key, options) => t(key, { ns: 'factory', ...options }));
     body = <AskRow tone="ask" icon={<AskRowIcon kind={shownKind(ask)} tone="ask" pageQuestion={isPageQuestion(ask)} />}
       kind={t('asks.kinds.' + ask.kind, { ns: 'factory' })} text={heading} title={typeof heading === 'string' ? heading : ask.summary}
-      data={{ ...askIdentity(ask), 'data-factory-ask-kind': ask.kind }} />;
+      data={{ ...askIdentity(ask), 'data-factory-ask-kind': ask.kind }}>
+      <Button size="sm" disabled={!current} onClick={openChat}>{t('stageRow.answer')}</Button>
+    </AskRow>;
   }
   /* tabindex -1 lets the browser focus the row on a click off its buttons, which puts J and K's place on it, as on a work item's row. */
   return <div role="listitem" className="factory-row factory-work-row factory-request-row" data-list-stop={requestStop(request)}
@@ -186,6 +192,7 @@ function CoordinatorRequestRow({ request, selecting, answer, projectName, onOpen
       <button type="button" className="factory-work-title factory-request-row__name" onClick={openChat}>{name}</button>
     </Tooltip>
     <div className="factory-request-row__ask">{body}</div>
+    <ReplacedAskNotes stood={gone => gone.ask_id === ask.ask_id} asks={NO_ASKS} />
     {/* The full date and time in the app's hint too, over the time's end. */}
     <Tooltip content={dateTitle(askWaitingSince(ask), currentLocale())} side="top" align="end">
       <span className="factory-row__time factory-request-row__time">

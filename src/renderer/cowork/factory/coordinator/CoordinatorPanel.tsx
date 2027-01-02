@@ -57,6 +57,7 @@ import { useSessionEvents, type StorePosition } from '../agent/useSessionEvents'
 import { changeTitles } from '../asks/changeCard';
 import { CoordinatorChangeCard } from '../asks/CoordinatorChangeCard';
 import { FactoryAskCards } from '../asks/FactoryAskCards';
+import { ReplacedAskNotes } from '../asks/ReplacedAskNote';
 import { RuleCard } from '../asks/RuleCard';
 import { askProjectionKey, isPageQuestion } from '../asks/types';
 import type { OpenLibraryTab } from '../library/LibraryPage';
@@ -608,6 +609,7 @@ export function CoordinatorChat({ view, windowAsks, storeKey, projectId, project
           names it by its kind, with a coordinator's lines. The panel is the
           Chat pill of the coordinator's own page, so its cards offer no
           Open the agent. */}
+      <ReplacedAskNotes stood={ask => ask.session_id !== null && ask.session_id === sessionId} asks={chatAsks} />
       {chatAsks.length > 0 && <FactoryAskCards asks={chatAsks} handoffs={handoffs} inAgentView onAnswer={answer} onOpenTerminal={openFactoryAgentTerminal}
         onOpenPage={onOpenPage} agentRow={() => ({ name: session?.name ?? agent, flow_agent: 'coordinator' })} />}
       {ruleAsks.map(ask => <RuleCard key={JSON.stringify([ask.storeEpoch, askProjectionKey(ask)])} ask={ask} onAnswer={answer}

@@ -175,6 +175,8 @@
     "dueToday": "Today",
     "waitingInTerminal": "waiting in its terminal {time}",
     "inTerminal": "Waiting in its terminal",
+    "waitingForReply": "Waiting for your reply",
+    "reply": "Reply",
     "pr": "PR #{number}",
     "prs": "{count} PRs",
     "prsLabel": "{count, plural, one {PR {numbers}} other {PRs {numbers}}}",
@@ -875,6 +877,7 @@
     "openSignOff": "{step} needs you. Go to the sign-off.",
     "openSignOffDetails": "{step} needs you. Open the sign-off’s details.",
     "cutOff": "{count, plural, one {# request was cut off} other {# requests were cut off}}",
+    "cutOffRequests": "{count, plural, one {# cut-off request} other {# cut-off requests}}",
     "newestFirst": "newest first"
   },
   "session": {

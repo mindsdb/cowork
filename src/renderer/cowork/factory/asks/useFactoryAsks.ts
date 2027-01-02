@@ -33,6 +33,7 @@ import { useSendQueueStore } from '../queue/sendQueueStore';
 import type { SendTypeOutcome } from '../../../../shared/factory-send-queue';
 import { askContractRoute, askRoute } from './askRoute';
 import { WorkItemFrameCounter } from './workItemChanges';
+import { dropReplacedAsks, recordReplacedAsk } from './replacedAsks';
 import { antonAnswer, postMoreTime } from './antonAnswer';
 import {
   askProjectionKey, askSource, hasOpeningSequence, isAgentQuestion, isAntonAsk, isChangeAnswer, isEngineAsk, isHookPlan, isPageQuestion,
@@ -122,14 +123,34 @@ function answerRefusal(status: number, body: Record<string, unknown> | null): An
    null for every other refusal. `bodyReason` is the body's string reason as
    sent, such as a page question's `ask_closed` or `page_file_not_text`
    (cowork-server's AskBroker._reserve, cowork/factory/ask_broker.py), or
-   null when the body names none. */
+   null when the body names none. `askState` is the ask's state where the body
+   names it, as for an ask that closed before the answer arrived
+   (`window_conflict` there). */
 export class AskAnswerRefused extends Error {
   constructor(
     readonly status: number, readonly detail: string | null, readonly reason: AnswerRefusal | null = null,
-    readonly bodyReason: string | null = null,
+    readonly bodyReason: string | null = null, readonly askState: string | null = null,
   ) {
     super(String(status));
   }
+}
+
+/* What a refused answer says of its ask: that it closed, or that the answer
+   came too late for it (`lost`), or nothing of either. After hold_lost, the
+   next snapshot says whether the ask closed or waits on the agent's own page,
+   and after ask_reopened it brings the hand-off's new opening. */
+function goneAsk(cause: unknown): 'closed' | 'lost' | null {
+  if (!(cause instanceof AskAnswerRefused)) return null;
+  if (cause.askState !== null) return cause.askState === 'open' ? null : 'closed';
+  if (cause.reason === 'hold_lost' || cause.bodyReason === 'ask_reopened') return 'lost';
+  return cause.status === 404 || cause.bodyReason === 'ask_closed' ? 'closed' : null;
+}
+
+/** Whether the sidecar refused the answer because its ask had closed. The
+ * note in the ask's place says so (ReplacedAskNote), so its card shows no
+ * failure to send. */
+export function answeredClosedAsk(cause: unknown): boolean {
+  return goneAsk(cause) === 'closed';
 }
 
 export function findingsWriteRefused(cause: unknown): boolean {
@@ -300,7 +321,7 @@ export async function postFactoryAnswer(askId: string, answer: FactoryAnswerBody
     if (refused) throw refused;
     const body: Record<string, unknown> | null = readRefusalObject(text);
     const named = (value: unknown) => (typeof value === 'string' ? value : null);
-    throw new AskAnswerRefused(response.status, named(body?.detail), answerRefusal(response.status, body), named(body?.reason));
+    throw new AskAnswerRefused(response.status, named(body?.detail), answerRefusal(response.status, body), named(body?.reason), named(body?.state));
   }
   return response.json();
 }
@@ -1247,6 +1268,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
        its last known row too. */
     const known = opening ?? knownById.current(askId);
     const anton = known && isAntonAsk(known) ? known : null;
+    if (known) dropReplacedAsks(known);
     try {
       if ('more_time' in body) {
         if (!anton) throw new Error('More time is for an Anton ask');
@@ -1335,6 +1357,9 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
       if (error instanceof AskAnswerRefused && error.reason === 'moved_on' && opening && activeAnswerSignal.current === signal) {
         movedOn.current.add(askProjectionKey(opening));
       }
+      /* An answer that Cowork sent by itself was no click, so no note names it. */
+      const gone = 'by_auto' in body || 'by_send_back' in body ? null : goneAsk(error);
+      if (known && gone) recordReplacedAsk({ ask: known, closed: gone === 'closed' });
       /* The sidecar refused the Approve plan, or its POST failed, so Cowork
          typed none of its input: the plan's note keeps the words, also after
          this view unmounted and aborted the POST. An abort for a restore

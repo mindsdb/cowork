@@ -28,6 +28,7 @@ import { isStageAnswer, StageAnswerContext } from './stageAnswer';
 import { inStageLine, StageLineContext } from './stageLine';
 import { answeredOnStage, StageStartContext } from './stageStart';
 import type { StopHereFailureScope } from './stopHereFailures';
+import { useReplacedAskNotes, type ReplacedAskNote } from './ReplacedAskNote';
 
 export interface FactoryAskCardsProps extends Pick<AskCardProps, 'onAnswer' | 'onOpenTerminal' | 'onStarted' | 'onOutcome' | 'announce' | 'models' | 'modelMeta' | 'onOpenPage' | 'inAgentView' | 'terminalBelow'> {
   asks: FactoryAsk[];
@@ -79,6 +80,10 @@ export interface FactoryAskCardsProps extends Pick<AskCardProps, 'onAnswer' | 'o
    * first (useStopHereFailureRows): a work item's page names its work item,
    * and an agent's page its agent. A list that names neither shows none. */
   stopHereFailures?: StopHereFailureScope;
+  /** Whether an ask stood in this list, so an answer of the user's that found
+   * it closed shows its note here (useReplacedAskNotes). A list that says
+   * nothing shows none. */
+  stood?: (ask: FactoryAsk) => boolean;
 }
 
 export interface ExtraAskRow {
@@ -226,8 +231,8 @@ function HostedDraft({ mount, reveal, children }: {
    it draws in full, in the stage's compact look, and Escape closes the
    popover rather than folding the card. */
 function StageCard({ ask, slot, children }: { ask: FactoryAsk; slot: HTMLElement | null; children: ReactNode }) {
-  /* A column, so cut-off requests stand 8px apart, as the list's cards do. */
-  const [content] = useState(() => Object.assign(document.createElement('div'), { className: 'flex flex-col gap-2' }));
+  /* A column, so a note stands 10px over the card it points to. */
+  const [content] = useState(() => Object.assign(document.createElement('div'), { className: 'flex flex-col gap-2.5' }));
   useLayoutEffect(() => {
     if (!slot) return undefined;
     slot.appendChild(content);
@@ -275,7 +280,7 @@ function useNextAgentFocus(asks: readonly FactoryAsk[]) {
 
 /** The Inbox, work-item page, and agent tab render the same Ask projection. */
 export function FactoryAskCards({ asks: given, handoffs = NO_HANDOFFS, revealedAsk, agentName, agentRow, workItemTitle, workItemMode, onAnswer, onOpenAgent, inAgentView, onOpenTerminal, onOpenPage, onStarted, onOutcome, announce, models, modelMeta, recoveries, retainStarts, signOffFirst, autoStarts, onOpenWorkItem, terminalBelow,
-  layout = 'cards', extraRows = [], foldRepeated = true, stopHereFailures, transcript }: FactoryAskCardsProps) {
+  layout = 'cards', extraRows = [], foldRepeated = true, stopHereFailures, stood, transcript }: FactoryAskCardsProps) {
   const { t } = useTranslation('factory');
   const rows = layout === 'rows';
   /* Names this list to the start a sign-off's click here asks for, so the
@@ -318,15 +323,18 @@ export function FactoryAskCards({ asks: given, handoffs = NO_HANDOFFS, revealedA
   const stageAnswer = useContext(StageAnswerContext);
   const asked = rows ? asks.find(ask => isStageAnswer(stageAnswer, ask)) : undefined;
   const askedGroup = asked ? groupOf(asked) : null;
-  /* Asked on a cut-off request, the stage holds every open cut-off request
-     of that agent. */
-  const keptOfAsked = (ask: FactoryAsk) => asked?.kind === 'kept_ask' && ask.kind === 'kept_ask' && ask.state === 'open'
-    && ask.project_id === asked.project_id && ask.session_id === asked.session_id;
-  const inStage = (ask: FactoryAsk) => ask === asked || keptOfAsked(ask)
+  const inStage = (ask: FactoryAsk) => ask === asked
     || (askedGroup !== null && groupOf(ask) === askedGroup && !isExternalWriteAsk(ask));
   /* A Stop here whose work item didn't close shows its error row here,
      since its answer closes the sign-off's card. */
   const stopHereRows = useStopHereFailureRows(stopHereFailures, asks);
+  /* The note of an ask that closed before the user's answer arrived goes over
+     that ask while the list still holds it, and then over the one that took
+     its place: in the stage's card, or over this list. */
+  const replaced = useReplacedAskNotes(stood, asks);
+  const noteInStage = ({ ask, replacement }: ReplacedAskNote) => asked !== undefined && (replacement === asked || ask.ask_id === asked.ask_id);
+  const stageNotes = replaced.filter(noteInStage).map(({ note }) => note);
+  const notes = replaced.filter(note => !noteInStage(note)).map(({ note }) => note);
   /* The rows that show an error, by their card's key. */
   const [errors, setErrors] = useState<ReadonlySet<string>>(() => new Set());
   const errorChange = useCallback((key: string, error: boolean) => setErrors(current => {
@@ -494,6 +502,7 @@ export function FactoryAskCards({ asks: given, handoffs = NO_HANDOFFS, revealedA
   if (!rows) {
     return <div className="flex flex-col gap-2 empty:hidden" {...nextAgentFocus}>
       {stopHereRows.length > 0 && <AskRows count={stopHereRows.length}>{stopHereRows}</AskRows>}
+      {notes}
       {sorted.map(ask => render(ask, false))}
     </div>;
   }
@@ -565,19 +574,19 @@ export function FactoryAskCards({ asks: given, handoffs = NO_HANDOFFS, revealedA
      puts it. A proposed write keeps its full card, with its whole preview. */
   const stageItem = asked && sorted.find(ask => inStage(ask) && !folded(ask));
   const groupRow = Boolean(stageItem && askedGroup !== null && representatives.get(askedGroup) === stageItem && !isExternalWriteAsk(stageItem));
-  /* Cut-off requests list newest first, as the popover's heading says. */
-  const kept = asked?.kind === 'kept_ask' ? sorted.filter(keptOfAsked).sort((a, b) => openingOrder(b, a)) : [];
   const stage = stageAnswer && stageItem
     ? <StageCard ask={stageAnswer.ask} slot={stageAnswer.slot}>
-      {kept.length > 1 ? kept.map(ask => render(ask, false)) : render(stageItem, groupRow)}
+      {stageNotes}
+      {render(stageItem, groupRow)}
     </StageCard> : null;
   /* One wrapper whether or not a card shows, so the rows keep their parent,
      and with it their typed text and open Details, as a card comes or goes.
      It hides once AskRows draws nothing and no card shows, and while a start
      answers every row it holds. */
   const count = listed.length - shown.length + waiting;
-  const allUnderWay = listed.length > 0 && count === 0 && queued === 0 && cards.length === 0 && untyped.length === 0;
+  const allUnderWay = listed.length > 0 && count === 0 && queued === 0 && cards.length === 0 && untyped.length === 0 && notes.length === 0;
   return <div className={allUnderWay ? 'hidden' : 'flex flex-col gap-2 empty:hidden'}>
+    {notes}
     {cards}
     <AskRows count={count} queued={queued}>{listed}</AskRows>
     {untyped}

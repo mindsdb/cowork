@@ -145,11 +145,9 @@ describe('a work item without Terminal output', () => {
     expect(stage).toHaveAttribute('data-mode', 'sent_back');
     expect(within(stage).queryByRole('button', { name: 'Resume Build' })).toBeNull();
     expect(screen.queryByText(/Resume starts/)).toBeNull();
+    /* No agent waits on a cut-off request, so the stage offers Resume over one. */
     view.rerender(page(stopped, [keptAsk('cut', {}, subject)]));
-    expect(within(stage).getByRole('button', { name: 'Answer' })).toBeVisible();
-    expect(within(stage).queryByRole('button', { name: 'Resume Build' })).toBeNull();
-    expect(screen.queryByText(/Resume starts/)).toBeNull();
-    view.rerender(page());
+    expect(within(stage).queryByRole('button', { name: 'Answer' })).toBeNull();
     expect(within(stage).getByRole('button', { name: 'Resume Build' })).toBeEnabled();
     expect(screen.getByText('Resume starts it again in a new Terminal.')).toBeVisible();
     view.rerender(page({ ...stopped, line_code: 'transcript_missing' }));

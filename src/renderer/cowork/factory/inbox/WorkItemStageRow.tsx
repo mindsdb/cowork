@@ -15,6 +15,9 @@
  *   popover is closed and the Chat tab shows, the card sits at the chat's
  *   end (`chatSlot`, StageAnswer). The question never shows inside or over
  *   the terminal. The work item's other open asks show under the row.
+ * - Waiting for your reply: "● Build · Waiting for your reply" with no steps,
+ *   and with no Pause, since an idle agent takes none. The agent ended its turn on a question it only wrote in its
+ *   reply, and the strip's reply row holds it (ReplyRow).
  * - Needs you, with no ask here (a prompt in the agent's terminal):
  *   "● Build · Code · Needs you" with Pause, over the steps.
  * - Stopped: "● Build · Code · Stopped" with Resume ⌘↵, over the steps.
@@ -41,6 +44,10 @@
  *   agent the card starts on the kind it shows (NameFirstAgentContext), on a
  *   Draft to-do as on a new work item. It has no steps and no action, since
  *   that card holds Start.
+ *
+ * In every mode, a "1 cut-off request" button after the words opens the
+ * cards of the requests a restart, a quit or the time limit cut off
+ * (`cutOffCards`). No agent waits on them, so they change no word of the row.
  *
  * The host's cards show as the page's strip: in the slot the page gives
  * (`cardsSlot`), at the top of its left pane, or under the line when the
@@ -74,11 +81,12 @@ import { terminalCanResume } from '../agent/terminalState';
 import { useHostedAgent } from '../agent/useHostedAgent';
 import { useRelaunch } from '../agent/useRelaunch';
 import { agentTitle } from '../agents/agentsLabels';
-import { askAgentRow, askHeadings, keptHeading } from '../asks/askHeading';
+import { askAgentRow, askHeadings } from '../asks/askHeading';
 import type { FactoryAsk } from '../asks/types';
 import { AskRowRefusal } from '../asks/AskRefusal';
 import { isRowStartKey } from '../asks/AskRow';
 import { focusAsk } from '../asks/focusAsk';
+import { replacementOf, useReplacedAsks } from '../asks/replacedAsks';
 import { StageAnswerContext, type StageAnswer } from '../asks/stageAnswer';
 import { endsStageLine, StageLineContext, type StageLine } from '../asks/stageLine';
 import { StageStartContext } from '../asks/stageStart';
@@ -95,7 +103,7 @@ import { dateTitle, partsCountWords, stepTimeLabel, stepWords } from './inboxLab
 import { isDraftTodo, openingKind, type InboxAgent, type InboxEntry } from './inboxModel';
 import { StartMenu, StartRepositories, startState, StartWords, useStageStart } from './StageStart';
 import { doneRun, stageRowView, type StageRowView, type StageStep, type StepMark } from './stageRowView';
-import { stageSignedOff, workDot, workWordKey } from './stageState';
+import { stageSignedOff, stageWordKey, workDot, workWordKey } from './stageState';
 import { shortcutHint } from '../../components/ui/ActionBar';
 import { useNow } from './useNow';
 import './work-item-stage-row.css';
@@ -132,12 +140,16 @@ export interface WorkItemStageRowProps {
   notification?: WorkItemNotification;
   /* An ask that one of the page's controls goes to. The popover opens on it, once per request. */
   answerRequest?: AnswerRequest | null;
+  /* The cards of the work item's open cut-off requests (InboxEntry.cutOff), newest first. */
+  cutOffCards?: readonly ReactElement[];
 }
+
+const NO_CARDS: readonly ReactElement[] = [];
 
 export type WorkItemNotification = Extract<FactoryNotificationTarget, { kind: 'agent' | 'work-item' }>;
 
 export function WorkItemStageRow({ entry, agent, starting = null, events, windowSkillStops, answers, live, onResumeChange, cardsSlot, chatSlot = null, notification,
-  answerRequest = null }: WorkItemStageRowProps) {
+  answerRequest = null, cutOffCards = NO_CARDS }: WorkItemStageRowProps) {
   const { t } = useTranslation('factoryInbox');
   const { t: factoryT } = useTranslation('factory');
   const row = useRef<HTMLDivElement>(null);
@@ -158,6 +170,11 @@ export function WorkItemStageRow({ entry, agent, starting = null, events, window
     setRequested(answerRequest);
     if (answerRequest.askId === view.ask.ask_id) setAnswering(view.ask.ask_id);
   }
+  /* The ask answered in the popover was replaced, so the popover stays open on
+     the one that took its place, under the note that says so (ReplacedAskNote). */
+  const replaced = useReplacedAsks();
+  if (view?.mode === 'asks' && answering !== null && answering !== view.ask.ask_id
+    && replaced.some(({ ask }) => ask.ask_id === answering && replacementOf(ask, [view.ask]) !== null)) setAnswering(view.ask.ask_id);
   /* The line's end, where a sign-off that says what it leads to draws its
      controls, and what opens that sign-off's Details. */
   const [lineEnd, setLineEnd] = useState<HTMLDivElement | null>(null);
@@ -207,10 +224,11 @@ export function WorkItemStageRow({ entry, agent, starting = null, events, window
   /* A signed-off stage names no step: its agent may still finish one after Sign-off. */
   const stepName = view.step && !stageSignedOff(view.state)
     ? declaredLabel(view.agent.stage_steps, view.step) ?? t('steps.' + view.step, { defaultValue: stepWords(view.step) }) : null;
-  const stateWord = t(workWordKey(view.state));
+  const stateWord = t(stageWordKey(view.state, view.reply));
   /* A closed work item's stage reads Done while a stop the user never approved reads Stopped. */
   const stoppedWord = t(workWordKey(view.state === 'sent_back' || view.state === 'idle' ? view.state : 'stopped'));
 
+  const cutOff = cutOffCards.length > 0 && <CutOffPopover key="cut-off" cards={cutOffCards} />;
   let line: ReactNode;
   let onOpenStep: (() => void) | undefined;
   let stageAnswer: StageAnswer | null = null;
@@ -220,6 +238,7 @@ export function WorkItemStageRow({ entry, agent, starting = null, events, window
        that card. */
     line = <div className="factory-stage-row__line">
       <StartWords key="start" shown={shownStart} />
+      {cutOff}
       {!shownStart.start.end && <div key="actions" className="factory-stage-row__actions"><StartMenu agent={shownStart.start.agent} /></div>}
       {stageLine && <div key="end" ref={setLineEnd} className="factory-stage-row__end" hidden />}
     </div>;
@@ -238,18 +257,15 @@ export function WorkItemStageRow({ entry, agent, starting = null, events, window
       <b className="factory-stage-row__stage">{stage}</b>
       <StepsLine steps={view.steps} stage={stage} stoppedWord={stoppedWord} onOpenStep={onOpenStep}
         opens={stageLine ? 'details' : 'row'} />
+      {cutOff}
       {stageLine && <div key="end" ref={setLineEnd} className="factory-stage-row__end" />}
     </div>;
   } else if (view.mode === 'asks') {
-    const { ask, cutOff } = view;
+    const { ask } = view;
     const open = answering === ask.ask_id;
     onOpenStep = () => setAnswering(ask.ask_id);
     stageAnswer = { ask, slot: open ? answerBox : chatSlot ?? answerBox };
-    /* Cut-off requests read as their count, and a lone one as its card's
-       heading. The popover then lists them newest first, under the count. */
-    const question = cutOff > 1 ? t('stageRow.cutOff', { count: cutOff })
-      : ask.kind === 'kept_ask' && ask.kept ? keptHeading(ask.kept.shown, factoryT)
-        : askHeadings(ask, factoryT, askAgentRow(view.agent, entry)).question;
+    const { question } = askHeadings(ask, factoryT, askAgentRow(view.agent, entry));
     line = <div className="factory-stage-row__line">
       <p className="factory-stage-row__words">
         <StateDot state="needs_you" />
@@ -262,11 +278,9 @@ export function WorkItemStageRow({ entry, agent, starting = null, events, window
         </>}
       </p>
       <AnswerPopover stage={stage} open={open} onOpenChange={next => setAnswering(next ? ask.ask_id : null)}>
-        {cutOff > 1 && <p className="factory-stage-row__cut-head">
-          <span className="factory-stage-row__cut-count">{t('stageRow.cutOff', { count: cutOff })}</span><Dot /><span>{t('stageRow.newestFirst')}</span>
-        </p>}
         <div ref={setAnswerBox} className="factory-stage-row__answer-box" />
       </AnswerPopover>
+      {cutOff}
       <div key="actions" className="factory-stage-row__actions">
         <StopAction key={view.agent.session_id} agent={view.agent} name={stage} live={live} />
       </div>
@@ -277,7 +291,7 @@ export function WorkItemStageRow({ entry, agent, starting = null, events, window
       <p className="factory-stage-row__words">
         <StateDot state={workDot(view.state, view.agent)} />
         <b className="factory-stage-row__stage">{stage}</b>
-        {stepName && <><Dot />{workingSteps
+        {stepName && view.mode !== 'reply' && <><Dot />{workingSteps
           ? <AllSteps steps={workingSteps} stage={stage} shown={stepName} stoppedWord={stoppedWord} working />
           : <span>{stepName}</span>}</>}
         <Dot /><span className="factory-stage-row__state">{stateWord}</span>
@@ -285,6 +299,7 @@ export function WorkItemStageRow({ entry, agent, starting = null, events, window
         {parts && <span className="factory-stage-row__parts">{partsCountWords(t, parts)}</span>}
         {view.mode === 'ended' && <span className="factory-stage-row__why">{factoryT('handoff.ended', { agent: stage })}</span>}
       </p>
+      {cutOff}
       {/* The key, which the asks line's actions share, keeps the button and
           the time a new Stop ignores presses when the agent asks as it pauses. */}
       <div key="actions" className="factory-stage-row__actions">
@@ -326,7 +341,7 @@ export function WorkItemStageRow({ entry, agent, starting = null, events, window
      region keeps its role and its place in the page's column. */
   const mode = shownStart ? 'start' : view.mode;
   const state = shownStart ? startState(shownStart.start) : view.state;
-  const stepsShow = !shownStart && view.mode !== 'working' && view.mode !== 'handoff';
+  const stepsShow = !shownStart && view.mode !== 'working' && view.mode !== 'handoff' && view.mode !== 'reply';
   return <div role="presentation" className="contents" onKeyDown={onKeyDown} {...keepsFocus}><div ref={row} className="factory-stage-row" data-mode={mode} data-state={state} role="region" aria-label={t('stageRow.label')} tabIndex={-1}>
     <p role="status" className="sr-only">{shownStart && !shownStart.start.end ? t('workItemPage.draft.starting', { agent: t('agents.' + shownStart.start.agent) }) : ''}</p>
     {line}
@@ -428,8 +443,26 @@ function AnswerPopover({ stage, open, onOpenChange, children }: {
   </StagePopover>;
 }
 
+/* "1 cut-off request", which opens the cards of the requests that were cut
+   off, newest first, under their count. */
+function CutOffPopover({ cards }: { cards: readonly ReactElement[] }) {
+  const { t } = useTranslation('factoryInbox');
+  const [open, setOpen] = useState(false);
+  const count = cards.length;
+  const heading = t('stageRow.cutOff', { count });
+  return <StagePopover open={open} onOpenChange={setOpen} label={heading} className="factory-stage-row__answers factory-stage-row__cut-cards" sideOffset={8}
+    trigger={<Button size="sm" className="factory-stage-row__answer factory-stage-row__cut-off">
+      {t('stageRow.cutOffRequests', { count })}<ChevronDown aria-hidden size={12} /></Button>}>
+    <p className="factory-stage-row__cut-head">
+      <span className="factory-stage-row__cut-count">{heading}</span>
+      {count > 1 && <><Dot /><span>{t('stageRow.newestFirst')}</span></>}
+    </p>
+    <div className="flex flex-col gap-2.5">{cards}</div>
+  </StagePopover>;
+}
+
 /* The modes whose agent can still take a Pause or a Stop on the stage's line. */
-const STOP_MODES: ReadonlySet<StageRowView['mode']> = new Set(['working', 'needs_you', 'resting']);
+const STOP_MODES: ReadonlySet<StageRowView['mode']> = new Set(['working', 'reply', 'needs_you', 'resting']);
 
 /* Pause, or the Stop that takes its place while the agent pauses, with a
    failed request's line beside it. The row has its own Answer, so the button

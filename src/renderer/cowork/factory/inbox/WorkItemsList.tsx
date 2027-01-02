@@ -6,8 +6,10 @@
  * where they stand, in "Priority, then due" order, each under a bar that
  * folds it and counts its rows, or "shown / total" while the chips hide some
  * of them. A row is the dense row: the priority, the state dot, the title,
- * its rule count, at most four chips (kind, step, asks, PRs), the due day
- * and the time. Under the groups, a footer counts the work items the chips
+ * its rule count, at most four chips (kind, step, asks, PRs), the due day,
+ * the time and, before it under Needs you, the one button that opens what the
+ * row asks (NeedsYouButton), on the coordinator rows' right edge. Under the
+ * groups, a footer counts the work items the chips
  * hide. Clicking Inbox in the side bar opens the list on Open. `notice`
  * shows above the pills, as the card after an unexpected close does. On
  * Open and All, the coordinators' requests (`requests`) are rows of the
@@ -35,7 +37,7 @@ import {
 } from '../parts';
 import { CalendarGlyph } from '../parts/glyphs';
 import type { RequestRows } from './CoordinatorRequests';
-import { everyAsk, WORK_ITEMS_TABS, waitingAsks, type EntryStanding, type InboxEntry, type InboxWorkItem, type WorkItemsTab } from './inboxModel';
+import { everyAsk, replyingAgents, WORK_ITEMS_TABS, waitingAsks, type EntryStanding, type InboxEntry, type InboxWorkItem, type WorkItemsTab } from './inboxModel';
 import { calendarDate, closedLabel, dateTitle, dayLabel, dueDayLabel, duration, priorityLabel, reviewCountLabel, type Translate } from './inboxLabels';
 import { LIST_STALE, staleLine } from './InboxLoadState';
 import { StaleBar } from '../StaleBar';
@@ -44,6 +46,7 @@ import { useNow } from './useNow';
 import { useHoldHandlers, type FactoryInbox } from './useFactoryInbox';
 import { PriorityMark } from './PriorityMark';
 import { addedByCoordinator, CoordinatorChip } from './CoordinatorMark';
+import { NeedsYouButton, needsYouStep } from './NeedsYouButton';
 import { NewDot, NewLineText, useNewLineText } from './NewMark';
 import type { WorkKind } from '../workItems';
 import {
@@ -122,8 +125,8 @@ function PrChip({ prs }: { prs: InboxWorkItem['prs'] }) {
 
 const ROW_CONTROL = 'button, a, input, select, textarea, [contenteditable], [role="button"], [role="link"], [role="checkbox"], [role="menu"], [role="menuitem"]';
 
-function Row({ entry, now, onOpen, keys, selecting, showReopen }: {
-  entry: InboxEntry; now: number; onOpen: () => void; keys: WorkItemListKeys; selecting: boolean; showReopen: boolean;
+function Row({ entry, inbox, now, onOpen, keys, selecting, showReopen }: {
+  entry: InboxEntry; inbox: FactoryInbox; now: number; onOpen: () => void; keys: WorkItemListKeys; selecting: boolean; showReopen: boolean;
 }) {
   const { t, i18n } = useTranslation('factoryInbox');
   const { item } = entry;
@@ -135,6 +138,9 @@ function Row({ entry, now, onOpen, keys, selecting, showReopen }: {
   const newLine = useNewLineText(entry);
   const asks = waitingAsks({ asks: everyAsk(entry), start: entry.start }).length;
   const review = reviewCountLabel(t, entry);
+  const needs = needsYouStep(entry);
+  /* A row that waits only for a reply says whose, unless its New line already says what changed. */
+  const replying = needs?.kind === 'reply' && !newLine ? replyingAgents(entry.agents).at(0) : undefined;
   /* A dropped or combined work item stopped short of its flow, so its row draws no step chip. A to-do, which has
      no asks or PRs, draws To-do there. A work item the coordinator added draws the Coordinator chip after it. */
   const progress = entry.standing === 'todos' ? <Chip>{t('state.todo')}</Chip>
@@ -168,24 +174,26 @@ function Row({ entry, now, onOpen, keys, selecting, showReopen }: {
     name={<button type="button" className="factory-work-title" title={item.title} onClick={openFromClick}>{item.title}</button>}
     context={<>
       {entry.newLine && <span className="factory-work-new"><NewDot />{newLine && <NewLineText text={newLine} />}</span>}
+      {replying && <span>{t('asks.reply.waiting', { ns: 'factory', agent: t('agents.' + replying.flow_agent) })}</span>}
       {closed}
       {review && <button type="button" className="factory-work-rules" onClick={openFromClick}>{review}</button>}
     </>}
     chips={[
       item.work_kind && <WorkKindChip kind={item.work_kind} />,
       step,
-      asks > 0 && <AttentionChip count={asks} />,
+      asks > 0 && <span className="factory-work-asks flex"><AttentionChip count={asks} /></span>,
       item.prs.length > 0 && <PrChip prs={item.prs} />,
     ]}
     due={item.due ? <PartTime kind={item.due === calendarDate(now) ? 'dueToday' : 'due'} value={dueDayLabel(t, item.due, now, i18n.language)} /> : null}
+    action={needs && <NeedsYouButton step={needs} entry={entry} inbox={inbox} />}
     time={<span className="factory-work-row-time inline-flex items-center gap-2"><RowTime entry={entry} now={now} />
       {canReopen && <Button size="sm" onClick={() => reopen(item.id)}>{t('lifecycle.reopen')}</Button>}
     </span>}
   />;
 }
 
-function WorkItemGroups({ list, onOpen, now, stale, showReopen, requests }: {
-  list: ReturnType<typeof workItemsList>; onOpen: (id: string) => void; now: number; stale: boolean;
+function WorkItemGroups({ inbox, list, now, stale, showReopen, requests }: {
+  inbox: FactoryInbox; list: ReturnType<typeof workItemsList>; now: number; stale: boolean;
   showReopen: boolean; requests?: RequestRows;
 }) {
   const { t } = useTranslation('factoryInbox');
@@ -200,7 +208,7 @@ function WorkItemGroups({ list, onOpen, now, stale, showReopen, requests }: {
   const rows = groups.flatMap(group => (folds.isFolded(group.key) ? [] : group.rows));
   const stops = groups.flatMap(group => (folds.isFolded(group.key) ? []
     : [...group.rows.map(entry => entry.item.id), ...requestsOf(group.key).map(request => requests!.stop(request))]));
-  const keys = useWorkItemListKeys(rows, onOpen, { stops });
+  const keys = useWorkItemListKeys(rows, inbox.showItem, { stops });
   // The checkboxes and the "3 of 8 selected" line show only once a row is selected.
   const selecting = keys.selectedIds.length > 0;
   // The rows' keys bubble to this wrapper, which only catches them.
@@ -222,8 +230,8 @@ function WorkItemGroups({ list, onOpen, now, stale, showReopen, requests }: {
           <GroupBar state={standingDot(group.key)} name={name} shown={group.rows.length + groupRequests.length} total={group.total + requestTotal}
             folded={folded} onToggle={() => folds.toggle(group.key)} controls={region} />
           <div id={region} role="list" hidden={folded}>
-            {!folded && group.rows.map(entry => <Row key={entry.item.id} entry={entry} keys={keys} selecting={selecting} now={now} showReopen={showReopen}
-              onOpen={() => onOpen(entry.item.id)} />)}
+            {!folded && group.rows.map(entry => <Row key={entry.item.id} entry={entry} inbox={inbox} keys={keys} selecting={selecting} now={now} showReopen={showReopen}
+              onOpen={() => inbox.showItem(entry.item.id)} />)}
             {!folded && groupRequests.map(request => requests!.row(request, selecting))}
           </div>
         </section>;
@@ -334,7 +342,7 @@ export function WorkItemsList({ inbox, notice, projectName = () => undefined, re
             onClear={chips.length > 0 ? clear : undefined} clearLabel={t('filters.clear')}
             noMatchTitle={chips.length > 0 ? t('filters.noMatch') : t('load.noneInTab', { tab: t(TAB_KEYS[tab]) })}
             empty={{ icon: Ico.list(20), title: t('load.empty'), description: t('load.emptyDescription') }}>
-            <WorkItemGroups showReopen={tab === 'done'} key={tab + ':' + load.snapshot?.epoch} list={list} onOpen={inbox.showItem} now={now} stale={load.stale}
+            <WorkItemGroups showReopen={tab === 'done'} key={tab + ':' + load.snapshot?.epoch} inbox={inbox} list={list} now={now} stale={load.stale}
               requests={tabRequests} />
             {list.hidden > 0 && <p className="factory-work-hidden">
               {t('filters.hidden', { count: list.hidden })}

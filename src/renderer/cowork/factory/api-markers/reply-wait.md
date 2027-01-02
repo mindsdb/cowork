@@ -1,0 +1,1 @@
+An agent's row in the state carries reply_wait once the agent has sat Idle for a minute on a question it only wrote in its reply: the question, whether it was cut, its turn and since when. A kept_ask card no longer counts as needing the person in search.

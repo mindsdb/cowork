@@ -751,6 +751,19 @@
         "linear_write": "solicitação do Linear"
       }
     },
+    "reply": {
+      "kind": "Resposta",
+      "waiting": "{agent} está aguardando sua resposta",
+      "wentOn": "{agent} seguiu em frente, então sua resposta não foi enviada.",
+      "label": "Sua resposta para {agent}",
+      "placeholder": "Responda a {agent}",
+      "send": "Enviar",
+      "openChat": "Abrir o Chat",
+      "cut": "Só o final da pergunta aparece.",
+      "readWhole": "Ler a resposta inteira no Chat"
+    },
+    "replaced": "Esta solicitação foi substituída. Responda à que está abaixo.",
+    "closedFirst": "Esta solicitação foi encerrada antes de sua resposta chegar.",
     "permission": {
       "lasting": "Permitir de agora em diante",
       "scope": {
@@ -1313,7 +1326,7 @@
     "keptPlans": "{count, plural, one {um plano} other {# planos}}",
     "keptQuestions": "{count, plural, one {uma pergunta} other {# perguntas}}",
     "keptRequests": "{count, plural, one {uma solicitação de PR de rascunho ou do Linear} other {# solicitações de PR de rascunho ou do Linear}}",
-    "kept": "{items} {count, plural, one {precisa de você. Vai continuar na sua Caixa de entrada.} other {precisam de você. Vão continuar na sua Caixa de entrada.}}"
+    "kept": "{items} {count, plural, one {precisa de você. Vai esperar na página do agente.} other {precisam de você. Vão esperar nas páginas dos agentes.}}"
   },
   "launch": {
     "before": "Antes de {agent} começar",
