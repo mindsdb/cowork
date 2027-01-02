@@ -670,7 +670,7 @@ describe('the factory contract with the sidecar', () => {
   }, 30_000);
 
   /* parseReportWritten reads the events the sidecar's own model dumps: a
-     coordinator's append to a work item's note, and an update agent's save
+     coordinator's append to a work item's User story, and an update agent's save
      that raced an outside edit. */
   it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("reads the paired sidecar's ReportWritten events", () => {
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
@@ -679,13 +679,13 @@ describe('the factory contract with the sidecar', () => {
       'def event(**fields):',
       '    data = ReportWrittenData(**fields.pop("data"))',
       '    return ReportWritten(user_id="u1", project_id="p1", session_id="s1", harness="claude_code", data=data, **fields).model_dump(mode="json")',
-      'note = event(work_item_id="wi-1", source="mcp", data={"page_id": "pg_note", "report_kind": "note", "version": 2})',
+      'note = event(work_item_id="wi-1", source="mcp", data={"page_id": "pg_note", "report_kind": "user_story", "version": 2})',
       'update = event(work_item_id="wi-2", source="mcp", data={"page_id": "pg_f", "report_kind": "findings", "version": 4,',
       '               "concurrent_with": 3, "concurrent_actor": "external", "actor_name": "review-8b2d"})',
       'print(json.dumps([note, update]))',
     ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
     const [note, update] = JSON.parse(output);
-    expect(parseReportWritten(note)).toEqual({ work_item_id: 'wi-1', source: 'mcp', page_id: 'pg_note', report_kind: 'note', version: 2,
+    expect(parseReportWritten(note)).toEqual({ work_item_id: 'wi-1', source: 'mcp', page_id: 'pg_note', report_kind: 'user_story', version: 2,
       concurrent_with: null, concurrent_actor: null, actor_name: null });
     expect(parseReportWritten(update)).toEqual({ work_item_id: 'wi-2', source: 'mcp', page_id: 'pg_f', report_kind: 'findings', version: 4,
       concurrent_with: 3, concurrent_actor: 'external', actor_name: 'review-8b2d' });
@@ -4006,6 +4006,8 @@ describe('the factory launch contract with the sidecar', () => {
     close_handoff: { session_id: 'plan-2', sign_off_seq: 8, next_agent: 'build', handoff_seq: 9 },
     suggestion: { work_kind: 'small_fix', model: 'claude-sonnet-5-5', depth: 'lean', reason: 'One flaky test in one fixture.',
       coordinator_name: 'coord-auth', stored_at: '2026-12-04T11:00:00Z', repositories: ['cowork'], repositories_from: 'ticket' },
+    coordinator_notes: '- The test waits on a fixed port.',
+    signed_story_version: 3,
   } satisfies Required<InboxWorkItem>;
   it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)('reads every kind of finding from the paired sidecar lifecycle result', () => {
     const work_item_id = windowWorkItem.id;
@@ -4018,6 +4020,7 @@ describe('the factory launch contract with the sidecar', () => {
         { work_item_id, ask_id: 'linear', session_id: null, summary: 'Write to Linear', linear_kind: 'ticket' }],
       running_agents: [{ work_item_id, session_id: 'build', name: 'Build', harness: 'claude_code', launch_seq: 42, stop_capability: 'graceful', doing: 'needs_you' }],
       uncommitted_files: [{ work_item_id, repo: 'sync', branch: 'retry-sync', path: 'draft.txt' }],
+      session_files: [{ work_item_id, session_id: 's2', number: 2, files: ['sync · draft.txt'], count: 21, unread_folders: ['queue'] }],
       unpushed_branches: [{ work_item_id, repo: 'sync', branch: 'alex/fix', commits: 2, compare_error: null },
         ...BRANCH_COMPARE_ERRORS.map(compare_error => ({ work_item_id, repo: 'sync', branch: 'alex/' + compare_error, commits: 0, compare_error }))],
       missing_checkouts: [{ work_item_id, repo: 'sync', branch: 'alex/fix', path: '/work/sync', folder: '/worktrees/bw_1/sync' },
@@ -4036,6 +4039,7 @@ describe('the factory launch contract with the sidecar', () => {
     const parsed = parseWorkItemCloseCheck({ ...JSON.parse(output), results: check.results });
     expect(parsed.unpushed_branches).toEqual(check.unpushed_branches);
     expect(parsed.missing_checkouts).toEqual(check.missing_checkouts);
+    expect(parsed.session_files).toEqual(check.session_files);
   }, 30_000);
 
   /* A Done or Drop request's confirmation, single and bulk, as the window
@@ -4120,11 +4124,14 @@ describe('the factory launch contract with the sidecar', () => {
      off with the same fields, and the window's snapshot parser reads back
      what the sidecar serves: whether the Linear ticket can still be created,
      the Sign off that counts for the current Plan, whether a hand-off is on
-     its way, and the suggestion, null for a work item with none. */
+     its way, the suggestion and the coordinator's notes, each null for a
+     work item with none, and the User story's version that holds the plan
+     signed off last. */
   it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("reads a snapshot work item and its coordinator's suggestion under the paired sidecar's field names", () => {
     const unsuggested = { ...windowSnapshotWorkItem, id: '7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f', takes_linear_ticket: false,
       denied_draft_pr: { session_id: 'build-1', ask_id: 'draft-2', opened_seq: 11 },
-      start_sign_off: null, handoff_under_way: false, done_stage_session: null, close_handoff: null, suggestion: null } satisfies Required<InboxWorkItem>;
+      start_sign_off: null, handoff_under_way: false, done_stage_session: null, close_handoff: null, suggestion: null,
+      coordinator_notes: null, signed_story_version: null } satisfies Required<InboxWorkItem>;
     const signOff = windowSnapshotWorkItem.start_sign_off satisfies Required<StartSignOff>;
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
       'import json, sys',
@@ -4145,9 +4152,10 @@ describe('the factory launch contract with the sidecar', () => {
     ].join('\n')], { input: JSON.stringify([windowSnapshotWorkItem, unsuggested]), encoding: 'utf8', timeout: 25_000 });
     const served = parseInboxSnapshot({ epoch: 1, as_of_seq: windowSnapshotWorkItem.changed_seq, work_items: JSON.parse(output) });
     expect(served.work_items.map(item => [item.id, item.changed_seq, item.takes_linear_ticket, item.start_sign_off, item.handoff_under_way, item.close_handoff,
-      item.suggestion, item.denied_draft_pr])).toEqual([
-      [windowSnapshotWorkItem.id, windowSnapshotWorkItem.changed_seq, true, signOff, true, windowSnapshotWorkItem.close_handoff, windowSnapshotWorkItem.suggestion, undefined],
-      [unsuggested.id, unsuggested.changed_seq, false, null, false, null, null, unsuggested.denied_draft_pr],
+      item.suggestion, item.denied_draft_pr, item.coordinator_notes, item.signed_story_version])).toEqual([
+      [windowSnapshotWorkItem.id, windowSnapshotWorkItem.changed_seq, true, signOff, true, windowSnapshotWorkItem.close_handoff, windowSnapshotWorkItem.suggestion, undefined,
+        windowSnapshotWorkItem.coordinator_notes, 3],
+      [unsuggested.id, unsuggested.changed_seq, false, null, false, null, null, unsuggested.denied_draft_pr, null, null],
     ]);
   }, 30_000);
 });
@@ -5300,7 +5308,7 @@ const SESSION_COST_FIELDS = [
 const TODAY_TOTALS_FIELDS = ['since', 'usd_priced', 'unpriced_requests', 'working_seconds', 'agents_without_cost'] as const satisfies readonly (keyof TodayTotals)[];
 const CLOSE_CHECK_FIELDS = [
   'session_id', 'name', 'open_asks', 'running_turn', 'background_tasks', 'recurring_crons', 'pending_wakeups',
-  'closes_question', 'uncommitted_files', 'uncommitted_count',
+  'closes_question', 'uncommitted_files', 'uncommitted_count', 'unread_folders',
 ] as const satisfies readonly (keyof CloseCheck)[];
 const CLOSE_CHECK_ASK_FIELDS = ['ask_id', 'kind', 'summary', 'draft_pr', 'linear_kind', 'question_texts'] as const satisfies readonly (keyof CloseCheckAsk)[];
 const AGENTS_PREFERENCES_FIELDS = ['work_item_id', 'harness', 'show_cost'] as const satisfies readonly (keyof AgentsPreferences)[];
@@ -5340,7 +5348,7 @@ describe('the sub-session contract with the sidecar', () => {
       'opening, start, bare, receipt, link, launch, report = json.load(sys.stdin)',
       'for model, body, own in [(subs.SubSessionOpening, opening, set()), (subs.SubSessionStartRequest, start, set()), (subs.SubSessionStartRequest, bare, set()),',
       '                         (subs.SubSessionStartReceipt, receipt, set()), (SubSessionLink, link, set()), (contract.SubSessionLaunch, launch, set()),',
-      '                         (SubSessionReport, report, {"mail_id"})]:',
+      '                         (SubSessionReport, report, set())]:',
       '    model.model_validate(body)',
       '    assert set(body) | own == set(model.model_fields), (model.__name__, tuple(body), tuple(model.model_fields))',
       'print(json.dumps([[contract.FACTORY_SUB_SESSIONS_PATH, contract.SESSION_SUB_SESSION_PATH, contract.SESSION_SUB_SESSION_REPORT_PATH],',
@@ -6098,8 +6106,9 @@ describe("the work item page's reads and its next-agent route", () => {
 
   /* A Linear card approves exactly what it shows, so the window reads back
      every value of each card the sidecar builds: with and without the team's
-     name and the approved text, which the sidecar leaves out when it has
-     none, and with each kind of change. */
+     name, the approved text and the mark that an edit replaces the User
+     story, which the sidecar leaves out when it has none, and with each kind
+     of change. */
   it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("reads every Linear write preview from the paired sidecar", () => {
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
       'import json',
@@ -6113,6 +6122,7 @@ describe("the work item page's reads and its next-agent route", () => {
       '           LinearRelationChange(action="remove", type="related", left="SYS-12", right="SYS-14")]',
       'cards = [card for team in (dict(team="SYS"), dict(team="SYS", team_name="Systems")) for card in (',
       '    LinearTicketCard(**team, priority=1, **draft),',
+      '    LinearTicketCard(**team, priority=1, **draft, story_version=3, replaces_story=True),',
       '    LinearTicketCard(**team, priority=1, **draft, published=LinearDraft(title="Fix the sync job", description="")),',
       '    LinearPartsCard(**team, priority=1, parent="SYS-12", parts=parts),',
       '    LinearUpdateCard(**team, issue="SYS-12", changes=changes))]',
@@ -6120,10 +6130,10 @@ describe("the work item page's reads and its next-agent route", () => {
     ].join('\n')], { encoding: 'utf8' });
     const cards = JSON.parse(output) as Record<string, unknown>[];
     expect(cards.map(parseLinearWrite)).toEqual(cards);
-    expect(cards.map(card => [card.kind, 'team_name' in card, 'published' in card])).toEqual([
-      ['ticket', false, false], ['ticket', false, true], ['sub_issues', false, false], ['update', false, false],
-      ['ticket', true, false], ['ticket', true, true], ['sub_issues', true, false], ['update', true, false],
-    ]);
+    expect(cards.map(card => [card.kind, 'team_name' in card, 'published' in card, card.replaces_story])).toEqual([false, true].flatMap(named => [
+      ['ticket', named, false, undefined], ['ticket', named, false, true], ['ticket', named, true, undefined],
+      ['sub_issues', named, false, undefined], ['update', named, false, undefined],
+    ]));
   }, 30_000);
 
   /* A kind or a label one side adds fails the whole Inbox read, a limit that

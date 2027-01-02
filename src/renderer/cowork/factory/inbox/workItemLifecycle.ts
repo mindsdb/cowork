@@ -4,7 +4,7 @@ import {
 import { authFetch, BASE } from '../../api';
 import { parseDraftPr } from '../asks/types';
 import { count, MalformedBody, oneOf, record, text } from '../health/parseHelpers';
-import { OPEN_WORK_ITEM_STATES, optionalTexts, type OpenWorkItemState } from './inboxModel';
+import { OPEN_WORK_ITEM_STATES, optionalTexts, texts, type OpenWorkItemState } from './inboxModel';
 
 import type { CloseHandoff } from '../../../../shared/factory-contract';
 import type { WorkItem } from '../workItems';
@@ -66,6 +66,21 @@ export interface MissingCheckout extends ScopedFinding {
   /* The Factory worktree folder that stays on disk; null when none is there. */
   folder: string | null;
 }
+/* What the close loses with the folders of one session a person started from
+   the work item's agents: the files no commit holds. Its commits are kept.
+   Mirrors SessionFiles in cowork-server's
+   cowork/factory/lifecycle_contracts.py. */
+export interface SessionFiles extends ScopedFinding {
+  session_id: string;
+  /* The number in its name: 2 for Session 2. */
+  number: number;
+  /* Some of the paths, each with its repository's name in front when the
+     session has several folders. */
+  files: string[];
+  count: number;
+  /* The names of its folders Cowork couldn't read. */
+  unread_folders: string[];
+}
 /* A work item as a lifecycle answer carries it, with the fields the window
    reads: the sidecar sends the whole work item (WorkItem in cowork-server's
    cowork/factory/work_item_contracts.py). */
@@ -88,6 +103,7 @@ export interface CloseCheck {
   open_asks: CheckedAsk[];
   running_agents: CheckedAgent[];
   uncommitted_files: (ScopedFinding & { repo: string; branch: string; path: string })[];
+  session_files: SessionFiles[];
   unpushed_branches: UnpushedBranch[];
   missing_checkouts: MissingCheckout[];
   unavailable: (ScopedFinding & { reason: string })[];
@@ -164,6 +180,17 @@ function unpushedBranches(value: unknown): UnpushedBranch[] {
   });
 }
 
+/* Missing with no session that loses files. */
+function sessionFiles(value: unknown): SessionFiles[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) throw new MalformedBody();
+  return value.map(entry => {
+    const row = record(entry);
+    return { work_item_id: text(row.work_item_id), session_id: text(row.session_id), number: count(row.number),
+      files: texts(row.files), count: count(row.count), unread_folders: texts(row.unread_folders) };
+  });
+}
+
 /* A sidecar that predates the field finds no missing checkout: it answers one
    as `unavailable`. */
 function missingCheckouts(value: unknown): MissingCheckout[] {
@@ -185,6 +212,7 @@ export function parseWorkItemCloseCheck(value: unknown): CloseCheck {
     open_asks: checkedAsks(body.open_asks),
     running_agents: checkedAgents(body.running_agents),
     uncommitted_files: strings(body.uncommitted_files, ['work_item_id', 'repo', 'branch', 'path']),
+    session_files: sessionFiles(body.session_files),
     unpushed_branches: unpushedBranches(body.unpushed_branches),
     missing_checkouts: missingCheckouts(body.missing_checkouts),
     unavailable: strings(body.unavailable, ['work_item_id', 'reason']),

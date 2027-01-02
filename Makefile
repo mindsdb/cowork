@@ -65,6 +65,7 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  src/renderer/cowork/components/markdown/markdownReader.test.jsx \
 	  src/renderer/cowork/components/markdown/markdownEditorText.test.ts src/renderer/cowork/components/markdown/MarkdownEditor.test.tsx \
 	  src/renderer/cowork/components/markdown/markdownCommands.test.ts src/renderer/cowork/components/markdown/htmlToMarkdown.test.ts \
+	  src/renderer/cowork/components/markdown/needsYourWord.test.ts \
 	  src/renderer/cowork/components/markdown/MarkdownEditorFormat.test.tsx \
 	  src/renderer/cowork/components/markdown/LazyMarkdownEditor.test.jsx \
 	  src/renderer/cowork/components/artifact/ \
@@ -128,11 +129,11 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  src/renderer/cowork/components/SkillCard.permissions.test.jsx src/renderer/cowork/code/DiffPatchView.test.tsx \
 	  src/renderer/cowork/views/settings/UpdatesSection.factory.test.jsx \
 	  src/renderer/cowork/views/settings/UpdatesSection.health.test.jsx
-	@cd "$(CHECKOUT)" && npm run test:e2e -- --config playwright.harness-menu.config.ts
-	@cd "$(CHECKOUT)" && npm run test:e2e -- --config playwright.rule-input.config.ts
-	@cd "$(CHECKOUT)" && npm run test:e2e -- --config playwright.library-mermaid.config.ts --project chromium
-	@cd "$(CHECKOUT)" && npm run test:e2e -- --config playwright.library-reader.config.ts
-	@cd "$(CHECKOUT)" && npm run test:e2e -- --config playwright.skill-reader.config.ts
+	@cd "$(CHECKOUT)" && npm run test:e2e -- --config e2e/config/playwright.harness-menu.config.ts
+	@cd "$(CHECKOUT)" && npm run test:e2e -- --config e2e/config/playwright.rule-input.config.ts
+	@cd "$(CHECKOUT)" && npm run test:e2e -- --config e2e/config/playwright.library-mermaid.config.ts --project chromium
+	@cd "$(CHECKOUT)" && npm run test:e2e -- --config e2e/config/playwright.library-reader.config.ts
+	@cd "$(CHECKOUT)" && npm run test:e2e -- --config e2e/config/playwright.skill-reader.config.ts
 	@cd "$(SERVER_CHECKOUT)" && "$(TEST_VENV)/bin/python" -m pytest -q \
 	  tests/factory/test_search.py tests/factory/test_notifier_cursor.py \
 	  tests/factory/test_library_pages.py tests/factory/test_library_versions.py tests/factory/test_library_threads.py tests/factory/test_thread_dispatch.py \

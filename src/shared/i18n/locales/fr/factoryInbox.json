@@ -467,7 +467,7 @@
     "rightHalf": "Les agents, les constats et les détails",
     "waits": "Ce qui a besoin de vous",
     "findingsFailed": "Impossible de charger les constats de cet élément de travail.",
-    "descriptionFailed": "Impossible de charger l’historique de la description.",
+    "descriptionFailed": "Impossible de charger l’historique de la user story.",
     "loadError": "Impossible de charger cet élément de travail.",
     "activityFailed": "Impossible de charger l’activité de cet élément de travail.",
     "detailsSummary": "ID, sources, dépôts, parties",
@@ -475,7 +475,7 @@
       "todo": "À faire"
     },
     "cards": {
-      "description": "Description",
+      "description": "User story",
       "findings": "Constats",
       "properties": "Propriétés",
       "stages": "Phases",
@@ -524,7 +524,7 @@
         "agents": "Agents",
         "findings": "Constats",
         "comments": "Commentaires",
-        "description": "Description"
+        "description": "User story"
       },
       "today": "Aujourd’hui",
       "empty": "Rien ici pour l’instant.",
@@ -540,9 +540,9 @@
       "youPausedAnAgent": "Vous avez mis un agent en pause",
       "endedWithoutHandoff": "{agent} a terminé sans passer le relais",
       "wrote": "{agent} a écrit {title}",
-      "description": "{agent} a ajouté une note à la description",
+      "description": "{agent} a mis à jour la user story",
       "commented": "Vous avez commenté {title}",
-      "commentedOnDescription": "Vous avez commenté la description",
+      "commentedOnDescription": "Vous avez commenté la user story",
       "commentedOnPage": "Vous avez commenté une page",
       "youCommented": "Vous avez commenté",
       "created": "Vous avez créé l’élément de travail",
@@ -562,7 +562,7 @@
       }
     },
     "description": {
-      "none": "Pas encore de description."
+      "none": "Pas encore de user story."
     },
     "controls": {
       "notOpen": "Cet élément de travail n’est pas en cours.",
@@ -655,7 +655,9 @@
         "start_work": "« Planification » lit l’élément de travail et rédige un plan pour votre validation.",
         "pr_review": "« Revue de PR » lit la pull request et rédige une revue pour votre validation.",
         "review": "« Révision » lit votre pull request et rédige un plan de corrections pour votre validation."
-      }
+      },
+      "notes": "Notes du coordinateur",
+      "notesReading": "C’est l’interprétation du coordinateur, pas vos mots."
     },
     "planLine": {
       "approved": "{agent} n’a pas encore reçu votre approbation de son plan.",

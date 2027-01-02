@@ -564,13 +564,13 @@ export interface AnswerReceipt {
 export const PLAN_RESTART_UNAVAILABLE = 'plan_restart_unavailable';
 
 /* Mirrored as START_DRAFT_SIGN_OFF_REFUSALS in cowork-server's
-   cowork/factory/contract.py. The 409 `reason` of Start work's Sign off when
-   the work item's description can't take the signed draft: the description's
+   cowork/factory/contract.py. The 409 `reason` of an answer whose text the
+   work item's User story can't take: Plan's Sign off or Stop here, and a
+   Create that carries the user's edit on a Linear ticket's card. The page's
    file isn't text, became a link, is past the Library's size limit or can't
-   be read, the draft would take the description past that limit
-   (`invalid_argument`), or the work item has no description page
-   (`not_found`). Nothing of the answer stays, and the sign-off stays open.
-   The ask card words each code (FactoryAskCard.tsx). */
+   be read, the text is past that limit (`invalid_argument`), or the work item
+   has no User story (`not_found`). Nothing of the answer stays, and the ask
+   stays open. The ask card words each code (FactoryAskCard.tsx). */
 export const START_DRAFT_SIGN_OFF_REFUSALS = [
   'page_file_not_text', 'page_file_link', 'page_file_too_large', 'invalid_argument', 'page_file_unreadable', 'not_found',
 ] as const;
@@ -984,9 +984,11 @@ export const LINEAR_DESCRIPTION_MAX_CHARS = 65_536;
 /* Mirrored in cowork-server's cowork/factory/contract.py. Why the answer
    route refuses a Linear card, as the body's `reason`. `linear_changed`, a
    409: the Project's team or connection, or the work item's priority, changed
-   since the card opened. `linear_text_refused`, a 422: the title or the
-   description is blank, past its limit, or holds text Cowork hides as a
-   credential. The card stays open after both. */
+   since the card opened, or the answer names another version of the User story
+   than the ticket's card shows now. `linear_text_refused`, a 422: the title or
+   the description is blank, past its limit, or holds text Cowork hides as a
+   credential. The card stays open after both. A Create whose edit the User
+   story can't take answers a code of START_DRAFT_SIGN_OFF_REFUSALS. */
 export const LINEAR_ANSWER_REFUSALS = ['linear_changed', 'linear_text_refused'] as const;
 export type LinearAnswerRefusal = (typeof LINEAR_ANSWER_REFUSALS)[number];
 
@@ -2543,15 +2545,33 @@ export const LIBRARY_WATCH_ENTRY_LIMIT = 10_000;
    does to a work item edit (src/main/server-token-listener.ts). */
 export const FACTORY_LIBRARY_PAGES_PATH = '/api/v1/factory/library/pages';
 
+/* Mirrored in cowork-server's cowork/factory/contract.py.
+   A POST that only reads: its body is the TrayAnchor of a selected passage,
+   and it answers PassageWriter. */
+export const FACTORY_LIBRARY_PASSAGE_WRITER_PATH = FACTORY_LIBRARY_PAGES_PATH + '/{page_id}/passage-writer';
+
+/** The path that answers who wrote a passage of one page. */
+export function passageWriterPath(pageId: string): string {
+  return FACTORY_LIBRARY_PASSAGE_WRITER_PATH.replace('{page_id}', encodeURIComponent(pageId));
+}
+
+/* The agent that wrote a selected passage. Mirrored as PassageWriter in
+   cowork-server's cowork/factory/library_threads.py. */
+export interface PassageWriter {
+  /* Null when a person wrote it, or no single agent did. */
+  readonly session_id: string | null;
+}
+
 /** Mirrored in cowork/factory/contract.py. Titles count Unicode code points. */
 export const LIBRARY_MAX_TITLE_CHARS = 512;
 
 /* The kind of the event the sidecar appends for each version a session saves
-   to a Library page: a report an agent writes, and an agent's append to a
-   work item's note, whose `report_kind` is `note`. Mirrored as the `kind` of
-   ReportWritten in cowork-server's cowork/factory/events.py, which keeps no
-   constant of its own for it. The event's data names the page and the
-   version (WrittenVersion in src/renderer/cowork/factory/library/pages.ts). */
+   to a Library page: a report an agent writes, and an agent's change to a
+   work item's User story, whose `report_kind` is `user_story`. Mirrored as
+   the `kind` of ReportWritten in cowork-server's cowork/factory/events.py,
+   which keeps no constant of its own for it. The event's data names the page
+   and the version (WrittenVersion in
+   src/renderer/cowork/factory/library/pages.ts). */
 export const REPORT_WRITTEN_KIND = 'report.written';
 
 /** The same window and store bound the attachment and its page. */

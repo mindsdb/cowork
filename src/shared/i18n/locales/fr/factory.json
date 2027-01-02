@@ -171,6 +171,8 @@
       "postReview": "Publier la revue"
     },
     "signOffStarts": "Valider « {agent} » et lancer « {next} »",
+    "replacesEdit": "La user story a changé pendant que « {agent} » travaillait. Si vous validez, le plan la remplace, et cette version reste dans « Versions ».",
+    "storyUnsaved": "Votre modification de la user story n’est pas enregistrée : Cowork n’a donc rien envoyé. Ouvrez la user story pour en voir la raison, puis réessayez.",
     "nextPicks": "Choix pour « {agent} » : {picks}",
     "nextPicksTitle": "Choix pour « {agent} »",
     "stopHere": {
@@ -428,11 +430,16 @@
         "update": "Mettre à jour le ticket"
       },
       "edit": "Modifier le brouillon",
-      "agentDraft": "Utiliser le brouillon de l’agent",
+      "storyText": "Utiliser le texte de la user story",
+      "keepMine": "Garder mon texte",
+      "behind": "La user story a changé pendant vos modifications, et votre texte ne contient pas ce changement. Choisissez le texte du ticket.",
       "title": "Titre",
       "titleLimit": "Utilisez au maximum {limit, number} caractères dans le titre.",
       "description": "Description",
       "descriptionLimit": "Utilisez au maximum {limit, number} caractères dans la description.",
+      "savesToStory": "Une modification de la description est enregistrée dans la user story.",
+      "replacesStory": "Une modification de la description remplace toute la user story.",
+      "storyEmpty": "La user story est vide. Ajoutez son texte ici ou sur la page de l’élément de travail.",
       "status": "Statut",
       "relation": "Relation",
       "relations": {
@@ -451,6 +458,7 @@
       "waits": "Le ticket sera visible par les autres dans Linear. Sa création a donc besoin de vous, même en mode Auto.",
       "refusals": {
         "linear_changed": "Cette carte n’est plus à jour. Choisissez « Pas maintenant », puis demandez à l’agent de l’afficher à nouveau.",
+        "ticket_changed": "Cette carte n’était plus à jour : aucun ticket n’a été créé. Si la user story a changé, la carte affiche maintenant son nouveau texte : vérifiez-le, puis réessayez. Si rien n’a changé sur la carte, choisissez « Pas maintenant », puis demandez à l’agent de l’afficher à nouveau.",
         "linear_text_refused": "Cowork ne peut pas envoyer ce texte à Linear. Raccourcissez-le ou retirez tout ce qui ressemble à un mot de passe ou à une clé d’accès, puis réessayez."
       }
     },
@@ -632,12 +640,12 @@
       "fileRefused": "Cowork ne peut pas écrire dans le fichier de ce constat. Ouvrez le constat pour le vérifier."
     },
     "draftRefusals": {
-      "page_file_not_text": "Le fichier de la description de cet élément de travail n’est pas un texte UTF-8 valide : Valider ne peut donc pas y ajouter le brouillon. Corrigez ou remplacez le fichier, puis validez à nouveau.",
-      "page_file_link": "Le fichier de la description de cet élément de travail est un lien symbolique : Valider ne peut donc pas y ajouter le brouillon. Remplacez le lien par le fichier, puis validez à nouveau.",
-      "page_file_too_large": "Le fichier de la description de cet élément de travail dépasse {limit} MB : Valider ne peut donc pas y ajouter le brouillon. Raccourcissez la description, puis validez à nouveau.",
-      "invalid_argument": "Avec le brouillon, la description de cet élément de travail dépasserait {limit} MB : Valider ne peut donc pas y ajouter le brouillon. Raccourcissez la description et validez à nouveau, ou renvoyez le brouillon pour en obtenir une version plus courte.",
-      "page_file_unreadable": "Cowork ne peut pas lire le fichier de la description de cet élément de travail : Valider ne peut donc pas y ajouter le brouillon. Corrigez les autorisations du fichier ou remplacez-le, puis validez à nouveau.",
-      "not_found": "Cet élément de travail n’a pas de page de description : Valider ne peut donc pas y ajouter le brouillon. Copiez le brouillon, puis commencez un nouvel élément de travail avec celui-ci."
+      "page_file_not_text": "Le fichier de la user story n’est pas un texte UTF-8 valide : Cowork ne peut donc pas y enregistrer ce texte. Corrigez ou remplacez le fichier, puis réessayez.",
+      "page_file_link": "Le fichier de la user story est un lien symbolique : Cowork ne peut donc pas y enregistrer ce texte. Remplacez le lien par le fichier, puis réessayez.",
+      "page_file_too_large": "Le fichier de la user story dépasse {limit} MB : Cowork ne peut donc pas y enregistrer ce texte. Raccourcissez la user story, puis réessayez.",
+      "invalid_argument": "Avec ce texte, la user story dépasserait {limit} MB : Cowork ne peut donc pas l’enregistrer. Raccourcissez le texte, ou renvoyez le plan pour en obtenir une version plus courte, puis réessayez.",
+      "page_file_unreadable": "Cowork ne peut pas lire le fichier de la user story, et ne peut donc pas y enregistrer ce texte. Corrigez les autorisations du fichier ou remplacez-le, puis réessayez.",
+      "not_found": "Cet élément de travail n’a pas de user story : Cowork ne peut donc pas enregistrer ce texte. Copiez le texte, puis commencez un nouvel élément de travail avec celui-ci."
     },
     "anton": {
       "asks": "Anton demande : {question}",
@@ -1488,6 +1496,9 @@
     },
     "kind": {
       "label": "Type : {name}"
+    },
+    "mode": {
+      "label": "Mode : {name}"
     },
     "effort": {
       "label": "Effort : {level}, {filled} sur {total}",

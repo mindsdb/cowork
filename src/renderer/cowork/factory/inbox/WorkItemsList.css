@@ -265,16 +265,26 @@
 
 /* In a narrow pane the chips give up their room so the title keeps about
    200px: first the due column, then the step chip, the kind and the PR chip.
-   The asks chip and the time stay. */
-@container (max-width: 900px) {
+   The asks chip and the time stay. So do the Mode chip, the Coordinator chip
+   and the New mark, which keep their icon or dot and hide their words from
+   sight once the PR chip goes. */
+@container (max-width: 990px) {
   .factory-work-row .factory-row__due { display: none; }
 }
-@container (max-width: 760px) {
+@container (max-width: 850px) {
   .factory-work-row .factory-work-step { display: none; }
 }
-@container (max-width: 640px) {
+@container (max-width: 730px) {
   .factory-work-row .factory-kind-chip { display: none; }
 }
-@container (max-width: 520px) {
+@container (max-width: 610px) {
   .factory-work-row .factory-work-pr { display: none; }
+  .factory-work-row :is(.factory-mode-chip__name, .factory-coordinator-chip__name, .factory-new-line) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }

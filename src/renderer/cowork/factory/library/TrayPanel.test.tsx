@@ -781,12 +781,16 @@ describe('the Notes tab', () => {
 
   it('keeps the notes it last loaded while Cowork reconnects, and Send and Cmd+Enter wait', async () => {
     sidecar({ notes: [RUNS] });
+    /* The line names the minute the notes loaded, which the check below
+       reads later; a minute's edge between the two would fail it. */
+    const clock = (at: number) => new Date(at).toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit' });
+    const before = Date.now();
     const view = await show();
     const panel = await openTray();
     view.again({ connected: false });
     await settle();
-    const time = new Date(Date.now()).toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit' });
-    expect(panel.getByRole('status')).toHaveTextContent(`Reconnecting… your notes as of ${time}`);
+    const minutes = new Set([clock(before), clock(Date.now())]);
+    expect([...minutes].map(time => `Reconnecting… your notes as of ${time}`)).toContain(panel.getByRole('status').textContent);
     expect(panel.getByText('1 note on this page')).toBeInTheDocument();
     expect(panel.getByText('Send waits until Cowork reconnects.')).toBeInTheDocument();
     expect(panel.queryByRole('button', { name: /^Send/ })).toBeNull();
@@ -1392,7 +1396,7 @@ describe('the page’s writer', () => {
     expect(trayCard()).not.toHaveTextContent('build-1');
   });
 
-  it.each(['note', 'findings'] as const)('turns Send and Cmd+Enter off for a user-added %s page with no writer, and says why', async kind => {
+  it.each(['user_story', 'findings'] as const)('turns Send and Cmd+Enter off for a user-added %s page with no writer, and says why', async kind => {
     const summary = { ...SUMMARY, kind, writer_session_id: null, writer_flow_agent: null };
     sidecar({ pages: { pg: detail(summary) }, notes: [RUNS], writer: null });
     const view = await show({ summary });

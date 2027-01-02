@@ -8,6 +8,7 @@ import { lstat, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } fro
 import { devNull, tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { promisify } from 'node:util';
+import yaml from 'js-yaml';
 import type { ProcessRow } from '../server-os';
 import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi, type MockInstance } from 'vitest';
 
@@ -1728,6 +1729,11 @@ function expectLibraryFolderStopLogged(warn: MockInstance<typeof console.warn>, 
 
 describe('a launch on a yes', () => {
   const sidecar = process.env.FACTORY_SIDECAR_CHECKOUT;
+  const shipped = (slug: string) => readFile(join(sidecar!, 'cowork', 'skills_builtin', slug, 'SKILL.md'));
+  const pluginSkill = async (slug: string) => (await shipped(slug)).toString('utf8')
+    .replace('cowork.requires: "findings-format"', 'cowork.requires: "cowork-factory:findings-format"')
+    .replace('cowork.requires: "findings-format, work-item-format"', 'cowork.requires: "cowork-factory:findings-format, cowork-factory:work-item-format"');
+
   it.skipIf(!sidecar).each([
     { kind: 'small_fix', agent: 'start_work', skills: ['findings-format', 'small-fix', 'start-work', 'work-item-format'] },
     { kind: 'pr_review', agent: 'pr_review', skills: ['findings-format', 'pr-review'] },
@@ -1761,11 +1767,7 @@ describe('a launch on a yes', () => {
       expect(JSON.parse(await readFile(join(plugin, '.claude-plugin', 'plugin.json'), 'utf8'))).toEqual({ name: 'cowork-factory' });
       expect((await readdir(join(plugin, 'skills'))).sort()).toEqual(skills);
       for (const slug of skills) {
-        const source = await readFile(join(sidecar!, 'cowork', 'skills_builtin', slug, 'SKILL.md'), 'utf8');
-        const expected = source
-          .replace('cowork.requires: "findings-format"', 'cowork.requires: "cowork-factory:findings-format"')
-          .replace('cowork.requires: "findings-format, work-item-format"', 'cowork.requires: "cowork-factory:findings-format, cowork-factory:work-item-format"');
-        expect(await readFile(join(plugin, 'skills', slug, 'SKILL.md'), 'utf8')).toEqual(expected);
+        expect(await readFile(join(plugin, 'skills', slug, 'SKILL.md'), 'utf8')).toEqual(await pluginSkill(slug));
       }
     } finally {
       await rm(home, { recursive: true, force: true });
@@ -1798,7 +1800,7 @@ describe('a launch on a yes', () => {
       '    (folder / ".git" / "HEAD").write_text("ref: refs/heads/main\\n", encoding="utf-8")',
       '    runtime = SkillRuntimeResolver(SkillLibraryService(Path(root), CodeProjectStore(Path(root))))',
       '    layers = SkillLayers(managed=ManagedLayer.read(root=Path(managed)))',
-      '    skills = resolve_plugin_skills(runtime=runtime, session_id="paired", work_kind="small_fix", flow_agent="start_work", layers=layers)',
+      '    skills = resolve_plugin_skills(runtime=runtime, session_id="paired", work_kind="small_fix", flow_agent="start_work", layers=layers, namespace_requires=True)',
       'print(json.dumps([skill.model_dump() for skill in skills]))',
     ].join('\n')], { encoding: 'utf8', timeout: 90_000 });
     const answer = parseGoCheckAnswer({ ...yes(SESSION), plugin_skills: JSON.parse(stdout) }, SESSION);
@@ -1820,16 +1822,18 @@ describe('a launch on a yes', () => {
       const args = h.hosts[0].started[0].args;
       const skills = join(args[args.indexOf('--plugin-dir') + 1], 'skills');
       expect((await readdir(skills)).sort()).toEqual(['findings-format', 'small-fix', 'start-work', 'work-item-format']);
-      const shipped = (slug: string) => readFile(join(sidecar!, 'cowork', 'skills_builtin', slug, 'SKILL.md'));
       expect(await filesUnder(join(skills, 'start-work'))).toEqual({
         'SKILL.md': 0o600, 'references/lint.md': 0o600, 'replaced/built-in.md': 0o600, 'scripts/check.sh': 0o700,
       });
       expect(await readFile(join(skills, 'start-work', 'replaced', 'built-in.md'))).toEqual(await shipped('start-work'));
-      expect(await readFile(join(skills, 'start-work', 'SKILL.md'), 'utf8'))
-        .toMatch(/\n---\nFollow `replaced\/built-in\.md`, and read `references\/lint\.md` first\.\n$/);
+      const installed = await readFile(join(skills, 'start-work', 'SKILL.md'), 'utf8');
+      expect(yaml.load(installed.split('\n---\n')[0])).toMatchObject({
+        metadata: { 'cowork.requires': 'cowork-factory:findings-format, cowork-factory:work-item-format' },
+      });
+      expect(installed).toMatch(/\n---\nFollow `replaced\/built-in\.md`, and read `references\/lint\.md` first\.\n$/);
       for (const slug of ['findings-format', 'small-fix', 'work-item-format']) {
         expect(await filesUnder(join(skills, slug))).toEqual({ 'SKILL.md': 0o600 });
-        expect(await readFile(join(skills, slug, 'SKILL.md'))).toEqual(await shipped(slug));
+        expect(await readFile(join(skills, slug, 'SKILL.md'), 'utf8')).toEqual(await pluginSkill(slug));
       }
     } finally {
       await rm(home, { recursive: true, force: true });
@@ -3294,6 +3298,22 @@ describe("a sub-session's launch", () => {
     expect(vi.mocked(h.client.putHostedTab).mock.calls[0][1].harness_session_id).toBe(own);
     expect(flagValue(args, '--permission-mode')).toBe('acceptEdits');
     expect(h.deps.branch.create).not.toHaveBeenCalled();
+    const settings = vi.mocked(h.deps.writeFolder).mock.calls[0][1].settings as SessionSettings;
+    expect(settings.permissions.deny).toEqual(['Edit(//Users/me/wt/parent/**)']);
+    expect(flagValue(args, '--disallowedTools')).toBe('Edit(//Users/me/wt/parent/**)');
+  });
+
+  it("refuses its parent's folders again on every relaunch, in the settings and on the command line", async () => {
+    const parents = ['/Users/me/wt/parent', '/Users/me/wt/grand (parent)'];
+    const h = harness({ relaunch: (sessionId) => ({ ok: true, answer: relaunched({
+      session_id: sessionId, flow_agent: 'sub_session', sub_session: { ...facts, parent_folders: parents },
+    }) }) });
+    expect(await createFactoryLauncher(h.deps).relaunch(SESSION, { intent: 'restore', seq: 41, announce: false })).toEqual({ ok: true });
+    const rules = ['Edit(//Users/me/wt/parent/**)', 'Edit(//Users/me/wt/grand ?parent?/**)'];
+    const settings = vi.mocked(h.deps.rewriteFolder).mock.calls[0][1].settings as SessionSettings;
+    expect(settings.permissions.deny).toEqual(rules);
+    const { args } = h.hosts[0].started[0];
+    expect(args.slice(args.indexOf('--disallowedTools') + 1, args.indexOf('--append-system-prompt-file'))).toEqual(rules);
   });
 
   it("runs in the config folder the parent's process recorded", async () => {

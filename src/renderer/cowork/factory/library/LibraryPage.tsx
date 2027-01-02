@@ -50,7 +50,7 @@ import { PageTrayBody, usePageTrayHost, usePageWriterName } from './usePageTrayH
 import { clockTime } from './versionLabels';
 import { agentNameOf } from '../agents/agentNames';
 import { useInboxSnapshot } from '../inbox/inboxSnapshot';
-import { findingsAgent, useNewSession } from '../subSessions/newSession';
+import { useFindingsSession } from '../subSessions/newSession';
 import { updatePageItems } from './updatePageAction';
 import { acceptsFactoryShortcut, dialogOwnsFactoryKeys, remindOnZ } from '../keys/factoryKeys';
 import { shiftShortcut, shiftShortcutAria, usesMacShortcuts } from '../../lib/shortcutLabel';
@@ -147,7 +147,7 @@ function useEditWait(pageId: string) {
   return { begin, take, waiting: () => current.current !== null };
 }
 
-/* The Library and the work-item description can both show the same note.
+/* The Library and a work item's page can both show the same User story.
    Both claim its one edit and wait for an earlier closing save before
    choosing the version to open. An edit opens by itself and never takes
    focus. `writable` says the page shows and takes an edit now, and `active`
@@ -304,7 +304,7 @@ interface WorkItemDescriptionProps {
   versionsRequest?: number;
 }
 
-/* Descriptions and Library pages save after the same pause in typing. */
+/* User stories and Library pages save after the same pause in typing. */
 const IN_PLACE_IDLE_MS = 1500;
 
 /* A work item's or a to-do's note, open for typing as a Library page is:
@@ -323,7 +323,7 @@ export function WorkItemDescription(props: WorkItemDescriptionProps) {
   </section>;
 }
 
-/* The Description is the Library page's editor, tray, file warnings and
+/* The User story is the Library page's editor, tray, file warnings and
    Versions panel in the work item's column. */
 function Description({
   notesPageId: pageId, onOpenPage, navigationActive = true, visible = true, connected = true, trayChanged = 0, caption,
@@ -331,7 +331,7 @@ function Description({
 }: WorkItemDescriptionProps & { page: PageDetail; failed: boolean; retry: () => void }) {
   const { t } = useTranslation('factoryLibrary');
   /* The note's images, read as the Library reader reads a page's, so an
-     image pasted or dropped into the description shows. */
+     image pasted or dropped into the User story shows. */
   const pageImages = usePageImages(pageId, page.path, page.body_markdown, page.version);
   const box = useRef<HTMLElement>(null);
   const headingId = useId();
@@ -406,7 +406,7 @@ function Description({
     setYielded(false);
     setEditing({ page: current, claim });
   }
-  /* The Description opens its edit only while it shows, and leaves
+  /* The User story opens its edit only while it shows, and leaves
      it to the views that show meanwhile. It opens nothing after a failed
      read until a read answers: an opening behind this window's own save
      reads the page again, and a read that keeps failing would read again
@@ -582,7 +582,7 @@ function MarkdownPage({
      page with no version yet. */
   const firstReadRefused = !page && failure?.kind === 'refused' ? failure.refusal : null;
   const summary = listed || !page ? initial : page;
-  const newSession = useNewSession(findingsAgent(inbox, canonicalItem, summary.writer_session_id));
+  const newSession = useFindingsSession(canonicalItem);
   useEffect(() => { if (page) onDisplayed(page); }, [page, onDisplayed]);
   const article = useRef<HTMLElement>(null);
   /* Anchor the reminder picker to the menu in the workspace bar. */
