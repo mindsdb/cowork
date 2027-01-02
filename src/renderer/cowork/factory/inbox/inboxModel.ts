@@ -745,7 +745,7 @@ function optionalStamp(value: unknown): string | null {
   return value === undefined || value === null ? null : stamp(value);
 }
 
-function texts(value: unknown): string[] {
+export function texts(value: unknown): string[] {
   return list(value).map(item => {
     if (typeof item !== 'string') throw new MalformedBody();
     return item;

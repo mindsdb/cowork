@@ -49,7 +49,7 @@ export function SideBarAgentRow({ row, now, current, inbox, projectName }: {
           </span>
         </span>
         <span className="factory-sidebar__item-line flex h-[18px] min-w-0 items-center gap-2 pl-[15px] text-[11.5px] leading-[18px] text-ink-3">
-          <span className={asks ? 'factory-sidebar__asks' : 'factory-progress-label'} title={line}>{line}</span>
+          <span className={asks ? 'factory-sidebar__asks text-accent-2 dark:text-cyan-300' : 'factory-progress-label'} title={line}>{line}</span>
           <span className="ml-auto inline-flex shrink-0 items-center whitespace-nowrap">
             <PartTime kind={asks ? 'waiting' : 'running'} value={duration(t, row.since, now)} title={dateTitle(row.since, i18n.language)} />
           </span>

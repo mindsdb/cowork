@@ -1,14 +1,15 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { memo } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { SubSessionOpening } from '../../../../shared/factory-contract';
+import type { SubSessionOpening, SubSessionRefusal } from '../../../../shared/factory-contract';
 import type { FactoryAgentInfo, LaunchResult } from '../../../../shared/factory-launch';
 import { agent, snapshot, workItem, workItemUuid } from '../inbox/inboxFixtures';
 import type { InboxAgent, InboxWorkItem } from '../inbox/inboxModel';
 import { InboxSnapshotProvider } from '../inbox/inboxSnapshot';
 import { ChatSelection } from './ChatSelection';
-import { findingsAgent } from './newSession';
+import { useFindingsSession, useNewSession, type FindingsSession } from './newSession';
 import { NewSessionProvider } from './NewSessionBox';
 import { NewSessionMenu } from './NewSessionMenu';
 import { sessionOf } from './sessionFixtures';
@@ -39,13 +40,18 @@ const STARTED = { sessionId: 's1', workItemId: ID, name: 'session-1', flowAgent:
 const build = agent('build', ID, { group: 'working', state: 'working' });
 const onStarted = vi.fn();
 
-function page({ sessions = [build], item = workItem(1), sessionId = 'build' }: { sessions?: InboxAgent[]; item?: InboxWorkItem; sessionId?: string } = {}) {
-  return render(<InboxSnapshotProvider value={snapshot({ sessions, work_items: [item] })}>
-    <NewSessionProvider active onStarted={onStarted}>
+interface Page { sessions?: InboxAgent[]; item?: InboxWorkItem; sessionId?: string; active?: boolean }
+function PageView({ sessions = [build], item = workItem(1), sessionId = 'build', active = true }: Page) {
+  return <InboxSnapshotProvider value={snapshot({ sessions, work_items: [item] })}>
+    <NewSessionProvider active={active} onStarted={onStarted}>
       <div data-factory-key-view=""><ChatSelection sessionId={sessionId} agentName="Build" active><p>The store sends an empty header.</p></ChatSelection></div>
       <NewSessionMenu sessionId={sessionId} />
     </NewSessionProvider>
-  </InboxSnapshotProvider>);
+  </InboxSnapshotProvider>;
+}
+function page(given: Page = {}) {
+  const view = render(<PageView {...given} />);
+  return { show: (next: Page) => view.rerender(<PageView {...given} {...next} />) };
 }
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
 const item = (name: string | RegExp) => screen.getByRole('menuitem', { name });
@@ -58,10 +64,10 @@ async function startWith(note = 'Find out when.') {
   await waitFor(() => expect(button(/^Start session/)).toBeEnabled());
   await userEvent.click(button(/^Start session/));
 }
-function select() {
+function select(end = 9) {
   const text = screen.getByText('The store sends an empty header.').firstChild!;
   act(() => {
-    window.getSelection()!.setBaseAndExtent(text, 0, text, 9);
+    window.getSelection()!.setBaseAndExtent(text, 0, text, end);
     document.dispatchEvent(new Event('selectionchange'));
   });
 }
@@ -73,6 +79,8 @@ beforeEach(() => {
   calls.start.mockReset().mockResolvedValue(RECEIPT);
   calls.launch.mockReset().mockResolvedValue({ ok: true, agent: STARTED } satisfies LaunchResult);
 });
+
+afterEach(() => { vi.restoreAllMocks(); });
 
 describe('the box that starts a session', () => {
   it('starts one from the More menu with a note, then moves to it', async () => {
@@ -158,6 +166,108 @@ describe('the box that starts a session', () => {
     await userEvent.click(button('Retry'));
     expect(await screen.findByText(/^Starts with Build’s conversation/)).toBeInTheDocument();
   });
+
+  it.each<[SubSessionRefusal | 'unknown_session', boolean]>([
+    ['folder_unavailable', true], ['opening_changed', true], ['start_request_conflict', true],
+    ['too_deep', false], ['work_item_closed', false], ['work_item_not_started', false], ['coordinator', false], ['unsupported_pick', false],
+    ['unknown_session', false],
+  ])('offers Retry only where reading again can help (%s: %s)', async (reason, helps) => {
+    calls.read.mockRejectedValue(new SubSessionRefused(reason === 'unknown_session' ? 404 : 409, reason));
+    page();
+    await openFromMenu();
+    await waitFor(() => expect(document.querySelector('.factory-new-session__alert')).not.toBeNull());
+    expect(screen.queryAllByRole('button', { name: 'Retry' })).toHaveLength(helps ? 1 : 0);
+  });
+
+  it('keeps one start running when the person leaves the page, then opens no box and moves nobody', async () => {
+    let answer!: (receipt: typeof RECEIPT) => void;
+    calls.start.mockReturnValue(new Promise(resolve => { answer = resolve; }));
+    const { show } = page();
+    await openFromMenu();
+    await startWith();
+    show({ active: false });
+    expect(screen.queryByLabelText('What should it do?')).toBeNull();
+    show({ active: true });
+    expect(screen.getByLabelText('What should it do?')).toBeDisabled();
+    expect(button(/^Starting/)).toBeDisabled();
+    show({ active: false });
+    await act(async () => { answer(RECEIPT); });
+    await waitFor(() => expect(calls.launch).toHaveBeenCalledOnce());
+    show({ active: true });
+    expect(screen.queryByLabelText('What should it do?')).toBeNull();
+    expect(calls.start).toHaveBeenCalledOnce();
+    expect(onStarted).not.toHaveBeenCalled();
+  });
+
+  it('says that a start failed after the person left its page', async () => {
+    let fail!: (error: Error) => void;
+    calls.start.mockReturnValue(new Promise((_resolve, reject) => { fail = reject; }));
+    const { show } = page();
+    await openFromMenu();
+    await startWith();
+    show({ active: false });
+    await act(async () => { fail(new SubSessionRefused(409, 'work_item_closed')); });
+    expect(calls.toast).toHaveBeenCalledExactlyOnceWith({ title: 'Session 1 didn’t start', type: 'danger' });
+  });
+
+  it.each([
+    ['its answer was lost', new DOMException('Too slow', 'TimeoutError'), true],
+    ['the sidecar failed', new SubSessionRefused(500, null), true],
+    ['the sidecar refused it', new SubSessionRefused(409, 'start_request_conflict'), false],
+  ])('sends the same start again only when it may stand: %s', async (_name, error, same) => {
+    calls.start.mockRejectedValueOnce(error);
+    page();
+    await openFromMenu();
+    await startWith();
+    await waitFor(() => expect(button(/^Start session/)).toBeEnabled());
+    expect(screen.queryAllByRole('button', { name: 'Discard' })).toHaveLength(same ? 1 : 0);
+    await userEvent.click(button(/^Start session/));
+    await waitFor(() => expect(onStarted).toHaveBeenCalledOnce());
+    const [first, second] = calls.start.mock.calls.map(([request]) => request.request_id);
+    expect(second === first).toBe(same);
+  });
+
+  it('drops a held start at Discard, and for another passage, but not for the same one', async () => {
+    calls.start.mockRejectedValue(new DOMException('Too slow', 'TimeoutError'));
+    page();
+    select();
+    await userEvent.click(button('New session'));
+    await startWith();
+    const reopen = async (end: number) => {
+      await userEvent.keyboard('{Escape}');
+      select(end);
+      await userEvent.click(button('New session'));
+      return screen.findByLabelText('What should it do?');
+    };
+    await waitFor(() => expect(button('Discard')).toBeEnabled());
+    expect(await reopen(9)).toBeDisabled();
+    expect(await reopen(15)).toBeEnabled();
+    expect(document.querySelector('.factory-new-session blockquote')).toHaveTextContent('The store sends');
+    expect(screen.queryByRole('button', { name: 'Discard' })).toBeNull();
+    await userEvent.click(button(/^Start session/));
+    await userEvent.click(await screen.findByRole('button', { name: 'Discard' }));
+    expect(screen.queryByLabelText('What should it do?')).toBeNull();
+    await openFromMenu();
+    expect(await screen.findByLabelText('What should it do?')).toHaveValue('');
+  });
+
+  it('draws the page behind it once for each open, not for each key', async () => {
+    const drawn = vi.fn();
+    const Reader = memo(() => {
+      useNewSession('build');
+      drawn();
+      return null;
+    });
+    const value = snapshot({ sessions: [build], work_items: [workItem(1)] });
+    render(<InboxSnapshotProvider value={value}>
+      <NewSessionProvider active onStarted={onStarted}><Reader /><NewSessionMenu sessionId="build" /></NewSessionProvider>
+    </InboxSnapshotProvider>);
+    await openFromMenu();
+    await screen.findByLabelText('What should it do?');
+    const before = drawn.mock.calls.length;
+    await userEvent.type(screen.getByLabelText('What should it do?'), 'Find out when.');
+    expect(drawn).toHaveBeenCalledTimes(before);
+  });
 });
 
 describe('where New session shows', () => {
@@ -179,11 +289,33 @@ describe('where New session shows', () => {
     expect(screen.queryByRole('toolbar')).toBeNull();
   });
 
-  it('starts from the findings’ writer, else from the work item’s current agent', () => {
+  describe('on a work item’s findings', () => {
     const plan = agent('plan', ID, { flow_agent: 'start_work' });
-    const now = snapshot({ sessions: [plan, build], work_items: [workItem(1)] });
-    expect([findingsAgent(now, ID, 'plan'), findingsAgent(now, ID, null), findingsAgent(now, ID, 'gone'), findingsAgent(now, null, 'plan')])
-      .toEqual(['plan', 'build', 'build', null]);
+    function findings({ sessions = [plan, build], item = workItem(1), itemId = ID }: { sessions?: InboxAgent[]; item?: InboxWorkItem; itemId?: string | null } = {}) {
+      const read = vi.fn<(session: FindingsSession | null) => void>();
+      const Reader = () => { read(useFindingsSession(itemId)); return null; };
+      render(<InboxSnapshotProvider value={snapshot({ sessions, work_items: [item] })}>
+        <NewSessionProvider active onStarted={onStarted}><Reader /></NewSessionProvider>
+      </InboxSnapshotProvider>);
+      return read.mock.lastCall![0];
+    }
+
+    it.each([['plan', 'plan'], [null, 'build'], ['gone', 'build']])('starts from the words’ writer, else from the current agent (%s: %s)', async (writer, parent) => {
+      const session = findings()!.from(writer);
+      act(() => session.open(new DOMRect(), { text: 'It fails.', source: 'findings' }));
+      await waitFor(() => expect(calls.read).toHaveBeenCalledWith(parent, expect.anything()));
+    });
+
+    it.each<[string, Parameters<typeof findings>[0], string]>([
+      ['no agent', { sessions: [] }, 'This work item has no agent to start one from.'],
+      ['no agent, once it is closed', { sessions: [], item: workItem(1, { state: 'done' }) }, 'This work item is closed.'],
+    ])('is off with its reason with %s', (_name, given, reason) => {
+      expect(findings(given)!.from(null).offReason).toBe(reason);
+    });
+
+    it('isn’t offered on another page', () => {
+      expect(findings({ itemId: null })).toBeNull();
+    });
   });
 });
 
@@ -198,12 +330,67 @@ describe('text selected in a Chat', () => {
     await waitFor(() => expect(calls.start).toHaveBeenCalledWith(expect.objectContaining({ passage: { text: 'The store', source: 'chat' } })));
   });
 
-  it('offers New session, To-do and Copy at a right-click on it, and leaves any other to desktop', async () => {
-    page();
+  /* The selection's two lines, as the browser lays them out. */
+  const lines = [new DOMRect(100, 50, 200, 16), new DOMRect(20, 72, 80, 16)];
+  const rightClick = (clientX: number, clientY: number) => {
     const text = screen.getByText('The store sends an empty header.');
-    expect(fireEvent.contextMenu(text)).toBe(true);
+    fireEvent.pointerDown(text, { button: 2, clientX, clientY });
+    return !fireEvent.contextMenu(text, { button: 2, clientX, clientY });
+  };
+
+  it('opens its menu only for a right-click over the text already selected', () => {
+    vi.spyOn(Range.prototype, 'getClientRects').mockReturnValue(lines as unknown as DOMRectList);
+    page();
+    /* macOS selects the word under the pointer between the press and the menu. */
+    const text = screen.getByText('The store sends an empty header.');
+    fireEvent.pointerDown(text, { button: 2, clientX: 150, clientY: 58 });
     select();
-    expect(fireEvent.contextMenu(text)).toBe(false);
+    expect(fireEvent.contextMenu(text, { button: 2, clientX: 150, clientY: 58 })).toBe(true);
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect([rightClick(50, 58), rightClick(150, 95), rightClick(150, 80)]).toEqual([false, false, false]);
+    expect(rightClick(60, 69)).toBe(true);
+  });
+
+  it('opens its menu from the keyboard, which presses nothing', () => {
+    page();
+    select();
+    expect(fireEvent.contextMenu(screen.getByText('The store sends an empty header.'))).toBe(false);
+  });
+
+  it('is one Tab stop whose arrow keys move along it, and Esc gives the focus back', async () => {
+    page();
+    button('More actions').focus();
+    select();
+    const [first, second] = [button('New session'), button('To-do')];
+    expect([first.tabIndex, second.tabIndex]).toEqual([0, -1]);
+    act(() => first.focus());
+    await userEvent.keyboard('{ArrowRight}');
+    expect(second).toHaveFocus();
+    expect([first.tabIndex, second.tabIndex]).toEqual([-1, 0]);
+    await userEvent.keyboard('{ArrowRight}');
+    expect(first).toHaveFocus();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('toolbar')).toBeNull();
+    expect(button('More actions')).toHaveFocus();
+  });
+
+  it('says why New session is off when the keyboard reaches it', async () => {
+    page({ item: workItem(1, { state: 'done' }) });
+    select();
+    const off = button('New session');
+    expect(off).toHaveAttribute('aria-disabled', 'true');
+    act(() => off.focus());
+    expect(await screen.findByText('This work item is closed.')).toBeInTheDocument();
+    await userEvent.click(off);
+    expect(screen.queryByLabelText('What should it do?')).toBeNull();
+  });
+
+  it('offers New session, To-do and Copy at a right-click on it, and leaves any other to desktop', async () => {
+    vi.spyOn(Range.prototype, 'getClientRects').mockReturnValue(lines as unknown as DOMRectList);
+    page();
+    expect(rightClick(150, 58)).toBe(false);
+    select();
+    expect(rightClick(150, 58)).toBe(true);
     expect((await screen.findAllByRole('menuitem')).map(entry => entry.textContent)).toEqual(['New session', 'To-do', expect.stringMatching(/^Copy/)]);
     await userEvent.click(item('To-do'));
     expect(calls.capture).toHaveBeenCalledWith(expect.objectContaining({ quote: 'The store', origin: expect.objectContaining({ session_id: 'build' }) }));

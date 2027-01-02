@@ -331,11 +331,14 @@
     "end": {
       "noReport": "Elle n’a pas encore envoyé de rapport à {agent}. {agent} continue de travailler dans tous les cas.",
       "noReportParentEnded": "Elle n’a pas encore écrit de rapport. {agent} est terminé, donc le rapport va dans les résultats.",
+      "noReportCame": "Elle a fini sans envoyer de rapport.",
       "reported": "Elle a envoyé son rapport. {agent} continue de travailler.",
       "reportedParentEnded": "Elle a envoyé son rapport à {agent}. {agent} est terminé.",
       "reportInFindings": "Son rapport est dans les résultats.",
+      "workedSince": "Elle a continué de travailler depuis l’envoi de ce rapport.",
       "filesLost": "{count, plural, one {# fichier sans commit sera perdu.} other {# fichiers sans commit seront perdus.}}",
       "moreFiles": "{count, plural, one {et # autre} other {et # autres}}",
+      "unreadFolders": "{count, plural, one {Cowork n’a pas pu lire ce dossier. Les fichiers sans commit qu’il contient seront perdus.} other {Cowork n’a pas pu lire ces dossiers. Les fichiers sans commit qu’ils contiennent seront perdus.}}",
       "endsWhen": "Elle se termine quand {agent} le reçoit.",
       "endsWhenInFindings": "Elle se termine quand le rapport est dans les résultats.",
       "now": "Terminer maintenant sans rapport",
@@ -347,6 +350,7 @@
       "start": "Démarrer la session",
       "starting": "Démarrage…",
       "retry": "Réessayer",
+      "discard": "Abandonner",
       "what": "Que doit-elle faire ?",
       "toolbar": "Texte sélectionné",
       "copying": "Copie de la branche",
@@ -363,6 +367,7 @@
       "gitFailed": "Git n’a pas pu copier la branche. Corrigez le problème ci-dessous, puis réessayez.",
       "noteTooLong": "Raccourcissez ce texte à {max, number} caractères au maximum.",
       "passageTooLong": "La sélection est trop longue. Sélectionnez moins de texte.",
+      "writerUnread": "Impossible de vérifier quel agent a écrit ceci. Réessayez.",
       "started": {
         "copy": "{session} a commencé avec la conversation de {agent}.",
         "selection": "{session} a commencé avec votre sélection et les résultats de {agent}, sans la conversation de {agent}.",
@@ -378,6 +383,7 @@
         "start_request_conflict": "Impossible de démarrer la session. Réessayez.",
         "unsupported_pick": "L’environnement de {agent} ne prend pas en charge ce modèle ou cet effort. Choisissez-en un autre.",
         "unknown_session": "{agent} n’est plus ici.",
+        "no_agent": "Cet élément de travail n’a aucun agent à partir duquel démarrer une session.",
         "failed": "Impossible de démarrer la session. Réessayez."
       }
     }

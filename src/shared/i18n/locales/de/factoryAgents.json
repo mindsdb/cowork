@@ -331,11 +331,14 @@
     "end": {
       "noReport": "Sie hat noch keinen Bericht an {agent} gesendet. {agent} arbeitet in jedem Fall weiter.",
       "noReportParentEnded": "Sie hat noch keinen Bericht geschrieben. {agent} ist beendet, daher kommt der Bericht zu den Ergebnissen.",
+      "noReportCame": "Sie ist fertig, hat aber keinen Bericht gesendet.",
       "reported": "Sie hat ihren Bericht gesendet. {agent} arbeitet weiter.",
       "reportedParentEnded": "Sie hat ihren Bericht an {agent} gesendet. {agent} ist beendet.",
       "reportInFindings": "Ihr Bericht steht in den Ergebnissen.",
+      "workedSince": "Seit diesem Bericht hat sie weitergearbeitet.",
       "filesLost": "{count, plural, one {# nicht committete Datei geht verloren.} other {# nicht committete Dateien gehen verloren.}}",
       "moreFiles": "{count, plural, one {und # weitere} other {und # weitere}}",
+      "unreadFolders": "{count, plural, one {Cowork konnte diesen Ordner nicht lesen. Nicht committete Dateien darin gehen verloren.} other {Cowork konnte diese Ordner nicht lesen. Nicht committete Dateien darin gehen verloren.}}",
       "endsWhen": "Sie endet, sobald {agent} ihn erhält.",
       "endsWhenInFindings": "Sie endet, sobald der Bericht in den Ergebnissen steht.",
       "now": "Jetzt ohne Bericht beenden",
@@ -347,6 +350,7 @@
       "start": "Sitzung starten",
       "starting": "Wird gestartet…",
       "retry": "Erneut versuchen",
+      "discard": "Verwerfen",
       "what": "Was soll sie tun?",
       "toolbar": "Ausgewählter Text",
       "copying": "Branch wird kopiert",
@@ -363,6 +367,7 @@
       "gitFailed": "Git konnte den Branch nicht kopieren. Beheben Sie das Problem unten und versuchen Sie es dann erneut.",
       "noteTooLong": "Kürzen Sie den Text auf höchstens {max, number} Zeichen.",
       "passageTooLong": "Die Auswahl ist zu lang. Wählen Sie weniger Text aus.",
+      "writerUnread": "Es konnte nicht geprüft werden, welcher Agent dies geschrieben hat. Versuchen Sie es erneut.",
       "started": {
         "copy": "{session} wurde mit der Unterhaltung von {agent} gestartet.",
         "selection": "{session} wurde mit Ihrer Auswahl und den Ergebnissen von {agent} gestartet, ohne die Unterhaltung von {agent}.",
@@ -378,6 +383,7 @@
         "start_request_conflict": "Die Sitzung konnte nicht gestartet werden. Versuchen Sie es erneut.",
         "unsupported_pick": "Die Umgebung von {agent} unterstützt dieses Modell oder diesen Aufwand nicht. Wählen Sie etwas anderes.",
         "unknown_session": "{agent} ist nicht mehr hier.",
+        "no_agent": "Dieses Arbeitselement hat keinen Agenten, von dem aus eine Sitzung starten kann.",
         "failed": "Die Sitzung konnte nicht gestartet werden. Versuchen Sie es erneut."
       }
     }

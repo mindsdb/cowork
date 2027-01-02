@@ -15,6 +15,7 @@ import { dateTitle, dayLabel } from '../inbox/inboxLabels';
 import type { InboxAgent, SessionCost } from '../inbox/inboxModel';
 import { OpenTraySendsProvider } from '../library/openTraySends';
 import { createSendQueueStore, SendQueueStoreProvider } from '../queue/sendQueueStore';
+import { sessionOf } from '../subSessions/sessionFixtures';
 import { closeQueuedMenu, openQueuedMenu, pickQueuedAction } from '../../../../../tests/helpers/queuedActions';
 import {
   AgentRow, attemptRowId, AttemptRow, changeCardCoordinators, CoordinatorRow, coordinatorsDot, type AgentRowProps, type AttemptRowProps,
@@ -166,6 +167,21 @@ describe("a work item bar's +", () => {
     expect(open).toMatch(/background-color: transparent !important;/);
     /* The glyph brightens to the ink with the menu's own rule, as the board draws it. */
     expect(open).not.toMatch(/(^|[\s;{])color:/);
+  });
+});
+
+describe("Send report in a session's menu", () => {
+  const asked = { sub_session_report: { asked_at: minutesAgo(1), to: 'parent' as const, arrived_at: null } };
+
+  it.each<[string, Partial<InboxAgent>, string]>([
+    ['it waits for an answer', { group: 'needs_you', state: 'needs_you' }, 'It’s waiting for your answer, so it can’t send a report.'],
+    ['it isn’t running', { group: 'stopped', state: 'stopped' }, 'It isn’t running, so it can’t send a report.'],
+    ['its report is on its way', asked, 'Waiting for its report'],
+  ])('is off, with its reason, while %s', async (_name, fields, reason) => {
+    render(rowOf(sessionOf('n1', build.work_item_id!, [1], fields), { parent: build }));
+    const item = within(await openMenu('Session 1')).getByRole('menuitem', { name: /^Send report to Build/ });
+    expect(item).toHaveAttribute('aria-disabled', 'true');
+    expect(item).toHaveTextContent(reason);
   });
 });
 

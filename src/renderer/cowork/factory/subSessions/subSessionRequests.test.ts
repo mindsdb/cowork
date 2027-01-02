@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SubSessionStartRequest } from '../../../../shared/factory-contract';
 import { authFetch } from '../../api';
 import { MalformedBody } from '../health/parseHelpers';
-import { askForReport, readSubSessionOpening, startSubSession } from './subSessionRequests';
+import { askForReport, readSubSessionOpening, startMayStand, startSubSession } from './subSessionRequests';
 
 vi.mock('../../api', () => ({ authFetch: vi.fn(), BASE: 'http://localhost/api/v1' }));
 const host = vi.hoisted(() => ({ ask: vi.fn() }));
@@ -56,7 +56,23 @@ describe('the start', () => {
     expect(await startSubSession(request)).toEqual(receipt);
     const [url, init] = vi.mocked(authFetch).mock.calls[0];
     expect(url).toBe('http://localhost/api/v1/factory/sub-sessions');
-    expect(init).toMatchObject({ method: 'POST', body: JSON.stringify(request) });
+    expect(init).toMatchObject({ method: 'POST', body: JSON.stringify(request), signal: expect.any(AbortSignal) });
+  });
+
+  it('stops waiting for a start that never answers, which may stand', async () => {
+    const limit = AbortSignal.abort(new DOMException('Too slow', 'TimeoutError'));
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(limit);
+    vi.mocked(authFetch).mockImplementation(async (_url, init) => { throw (init?.signal as AbortSignal).reason; });
+    const error = await startSubSession(request).catch((reason: unknown) => reason);
+    expect(startMayStand(error)).toBe(true);
+    /* Longer than the 120 seconds the sidecar gives Git for one repository. */
+    expect(timeout.mock.calls[0][0]).toBeGreaterThan(120_000);
+    timeout.mockRestore();
+  });
+
+  it.each([[500, true], [409, false], [404, false]])('may stand after a %s: %s', async (status, stands) => {
+    answer({ reason: 'opening_changed' }, status);
+    expect(startMayStand(await startSubSession(request).catch((reason: unknown) => reason))).toBe(stands);
   });
 
   it('says when the start would be another than the popover showed', async () => {

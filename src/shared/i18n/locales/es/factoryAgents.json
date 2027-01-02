@@ -331,11 +331,14 @@
     "end": {
       "noReport": "Aún no ha enviado un informe a {agent}. {agent} sigue trabajando en cualquier caso.",
       "noReportParentEnded": "Aún no ha escrito un informe. {agent} ha finalizado, así que el informe va a los hallazgos.",
+      "noReportCame": "Terminó sin enviar un informe.",
       "reported": "Ya envió su informe. {agent} sigue trabajando.",
       "reportedParentEnded": "Ya envió su informe a {agent}. {agent} ha finalizado.",
       "reportInFindings": "Su informe está en los hallazgos.",
+      "workedSince": "Ha seguido trabajando desde que envió ese informe.",
       "filesLost": "{count, plural, one {Se perderá # archivo sin commit.} other {Se perderán # archivos sin commit.}}",
       "moreFiles": "{count, plural, one {y # más} other {y # más}}",
+      "unreadFolders": "{count, plural, one {Cowork no pudo leer esta carpeta. Los archivos sin commit que contenga se perderán.} other {Cowork no pudo leer estas carpetas. Los archivos sin commit que contengan se perderán.}}",
       "endsWhen": "Finaliza cuando {agent} lo reciba.",
       "endsWhenInFindings": "Finaliza cuando el informe esté en los hallazgos.",
       "now": "Finalizar ahora sin informe",
@@ -347,6 +350,7 @@
       "start": "Iniciar sesión de trabajo",
       "starting": "Iniciando…",
       "retry": "Reintentar",
+      "discard": "Descartar",
       "what": "¿Qué debe hacer?",
       "toolbar": "Texto seleccionado",
       "copying": "Copiando la rama",
@@ -363,6 +367,7 @@
       "gitFailed": "Git no pudo copiar la rama. Corrige el problema de abajo y vuelve a intentarlo.",
       "noteTooLong": "Acorta el texto a {max, number} caracteres o menos.",
       "passageTooLong": "La selección es demasiado larga. Selecciona menos texto.",
+      "writerUnread": "No se pudo comprobar qué agente escribió esto. Inténtalo de nuevo.",
       "started": {
         "copy": "{session} empezó con la conversación de {agent}.",
         "selection": "{session} empezó con tu selección y los hallazgos de {agent}, sin la conversación de {agent}.",
@@ -378,6 +383,7 @@
         "start_request_conflict": "No se pudo iniciar la sesión. Inténtalo de nuevo.",
         "unsupported_pick": "El entorno de {agent} no admite este modelo o esfuerzo. Elige otro.",
         "unknown_session": "{agent} ya no está aquí.",
+        "no_agent": "Este elemento de trabajo no tiene ningún agente desde el que iniciar una sesión.",
         "failed": "No se pudo iniciar la sesión. Inténtalo de nuevo."
       }
     }
