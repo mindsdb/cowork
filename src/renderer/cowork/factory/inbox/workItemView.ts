@@ -1,12 +1,12 @@
 /*
  * What a work item's page shows, worked out from the Inbox's entry, the
- * snapshot's costs, the Library's pages on the work item, the description's
+ * snapshot's costs, the Library's pages on the work item, the User story's
  * versions and the work item's history (useWorkItemHistory), with no
  * drawing: the agents grouped by state with each one's state words, the
  * Findings card's pages,
  * the Stages card's rows, the Time and cost card's sums and shares, the
  * Activity timeline with its filters, and the line it quotes from each block
- * an agent added to the description. WorkItemPage draws it.
+ * an agent added to the User story. WorkItemPage draws it.
  */
 import {
   LAUNCH_FAILED_REASONS, PROPOSAL_LAUNCH_MODES, REPORT_WRITTEN_KIND, isOneOf,
@@ -114,7 +114,7 @@ export interface AgentGroupView {
   rows: AgentRowView[];
 }
 
-/* The work item's findings: its Library pages but its own description,
+/* The work item's findings: its Library pages but its own User story,
    newest first. */
 export function workItemFindings(entry: Pick<InboxEntry, 'item'>, pages: readonly PageSummary[]): PageSummary[] {
   const { item } = entry;
@@ -367,7 +367,7 @@ export type EntryAgent = Pick<InboxAgent, 'name' | 'flow_agent'>;
 export type LaunchedPick = Pick<InboxAgent, 'harness' | 'pick'>;
 
 /* The page a comment's send was made from, as its heading names it: a page
-   the work item lists, by its title; the work item's description; or a
+   the work item lists, by its title; the work item's User story; or a
    page the work item no longer lists, such as one in the Trash or one
    moved to another work item. */
 export type CommentPage = { on: 'page'; title: string } | { on: 'description' } | { on: 'other' };
@@ -402,7 +402,7 @@ export function inFilter(entry: ActivityEntry, filter: ActivityFilter): boolean 
   return filter === 'all' || FILTER_OF[entry.type] === filter;
 }
 
-/* A description version an agent saved, with the line Activity quotes for
+/* A User story version an agent saved, with the line Activity quotes for
    each block it added (addedBlocks). */
 export interface DescriptionChange {
   version: PageVersion;
@@ -459,7 +459,7 @@ function windowStops(events: readonly WorkItemEvent[]): Set<string> {
   return new Set(events.flatMap(event => (event.kind === 'stop.requested' && event.source === 'window' ? stopAttempt(event) ?? [] : [])));
 }
 
-/* The page a comment names: the work item's description, else the page the
+/* The page a comment names: the work item's User story, else the page the
    work item lists, among `pages`, the work item's pages but its
    description (workItemFindings). */
 function commentPage(item: Pick<WorkItem, 'notes_page_id'>, pages: readonly PageSummary[], pageId: string): CommentPage {
@@ -562,7 +562,7 @@ export function pageAgent(page: Pick<PageSummary, 'writer_session_id' | 'writer_
 }
 
 /* The Activity timeline, newest first: the open asks, the agents' launches,
-   Stops and ends, the comments, a to-do's included, each finding, each description version an
+   Stops and ends, the comments, a to-do's included, each finding, each User story version an
    agent saved, and the work item's creation, by `creator` when an agent
    captured it. An open ended card stays out, since its agent's end entry
    already says the agent ended without a hand-off. Before the history has

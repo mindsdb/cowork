@@ -11,7 +11,7 @@ import { PendingPastes, REFUSAL_HOLD_MS } from '../library/pageImagePaste';
  * stored in the box's project Library folder (storeProjectImage), and its
  * Markdown link goes on a line of its own where the caret was at the paste
  * or the drop. The server's work item title skips lines that hold only image
- * links, and the link resolves from the work item's note page.
+ * links, and the link resolves from the work item's User story.
  */
 
 /* Where `pos` in `before` sits in `after`, when one edit made `after` of
